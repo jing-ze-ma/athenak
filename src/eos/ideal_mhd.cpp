@@ -61,8 +61,12 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
   const int nmkji = nmb*nkji;
 
   int nfloord_=0, nfloore_=0, nfloort_=0, nceilv_=0;
+  Real fdm_ = 0.0, fde_ = 0.0;   // mass and energy created by the floors (FloorBook)
+  int fdn_ = 0;   // active cells the density floor raised
+  const auto fvw_ = FloorVol();
   Kokkos::parallel_reduce("mhd_c2p",Kokkos::RangePolicy<>(DevExeSpace(), 0, nmkji),
-  KOKKOS_LAMBDA(const int &idx, int &sumd, int &sume, int &sumt, int &sumv) {
+  KOKKOS_LAMBDA(const int &idx, int &sumd, int &sume, int &sumt, int &sumv,
+                Real &sdm_, Real &sde_, int &sdn_) {
     int m = (idx)/nkji;
     int k = (idx - m*nkji)/nji;
     int j = (idx - m*nkji - k*nji)/ni;
@@ -77,6 +81,7 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
     u.my = cons(m,IM2,k,j,i);
     u.mz = cons(m,IM3,k,j,i);
     u.e  = cons(m,IEN,k,j,i);
+    const Real d0_ = u.d, e0_ = u.e;
 
     // load cell-centered fields into conserved state
     // use input CC fields if only testing floors with FOFC
@@ -170,6 +175,7 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
         // <mhd>/xe_tracer: keep the specific y of the cell (an empty cell keeps s)
         if (eos.ixe >= 0 && d_in > 0.0) cons(m,eos.ixe,k,j,i) *= u.d/d_in;
         sumd++;
+        if (fvw_(m,k,j,i) > 0.0) sdn_++;   // (an active cell)
       }
       if (efloor_used) {
         cons(m,IEN,k,j,i) = u.e;
@@ -205,14 +211,21 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
         prim(m,n,k,j,i) = cons(m,n,k,j,i)/u.d;
       }
     }
+    if (!only_testfloors) {
+      const Real fw = fvw_(m,k,j,i);
+      sdm_ += fw*(cons(m,IDN,k,j,i) - d0_);
+      sde_ += fw*(cons(m,IEN,k,j,i) - e0_);
+    }
   }, Kokkos::Sum<int>(nfloord_), Kokkos::Sum<int>(nfloore_),
-     Kokkos::Sum<int>(nfloort_), Kokkos::Sum<int>(nceilv_));
+     Kokkos::Sum<int>(nfloort_), Kokkos::Sum<int>(nceilv_),
+     Kokkos::Sum<Real>(fdm_), Kokkos::Sum<Real>(fde_), Kokkos::Sum<int>(fdn_));
 
   // store appropriate counters
   if (only_testfloors) {
     pmy_pack->pmesh->ecounter.nfofc += nfloord_;
   } else {
     pmy_pack->pmesh->ecounter.neos_dfloor += nfloord_;
+    FloorBook(fdm_, fde_, fdn_);
     pmy_pack->pmesh->ecounter.neos_efloor += nfloore_;
     pmy_pack->pmesh->ecounter.neos_tfloor += nfloort_;
     pmy_pack->pmesh->ecounter.neos_vceil  += nceilv_;

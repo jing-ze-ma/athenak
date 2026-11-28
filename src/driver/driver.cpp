@@ -1278,8 +1278,10 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, fl, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
-    if (global_variable::my_rank == 0 && pmesh->pmb_pack->phydro != nullptr) {
-      std::cout << "<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass "
+    const char *flu = (pmesh->pmb_pack->phydro != nullptr) ? "<hydro>" : "<mhd>";
+    if (global_variable::my_rank == 0 &&
+        (pmesh->pmb_pack->phydro != nullptr || pmesh->pmb_pack->pmhd != nullptr)) {
+      std::cout << flu << " EOS floors (all ranks, accepted steps, RK-weighted): mass "
                 << "created x vol=" << fl[0] << " energy created x vol=" << fl[1]
                 << " | FOFC first-order cell-stages=" << fl[2] << std::endl;
     }
@@ -1312,7 +1314,7 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       MPI_Allreduce(MPI_IN_PLACE, sk, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
       if (global_variable::my_rank == 0) {
-        std::cout << "<hydro> floor_pay skip cells (dfloor/vceil, all attempts, "
+        std::cout << flu << " floor_pay skip cells (dfloor/vceil, all attempts, "
                   << "RK-weighted): energy change x vol=" << sk[0] << " mass change x vol="
                   << sk[1] << std::endl;
       }

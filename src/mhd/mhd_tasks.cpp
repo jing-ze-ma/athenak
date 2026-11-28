@@ -820,6 +820,8 @@ TaskStatus MHD::RTStrangSplit(Driver *pdrive, int stage) {
 TaskStatus MHD::ConToPrim(Driver *pdrive, int stage) {
   if (sbf_on && sbf_want) SplitBvalSnap();
   if (c2p_track) C2PTrack(pdrive, stage, true);
+  // (the floor ledger, EventCounters flr_*_v: the change's weight in the step)
+  peos->flr_w = c2p_track::Weight(pdrive, stage, c2p_split || pdrive == nullptr);
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int &ng = indcs.ng;
   int n1m1 = indcs.nx1 + 2*ng - 1;

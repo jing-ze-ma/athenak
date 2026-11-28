@@ -69,8 +69,8 @@ void DualEnergy::Read(ParameterInput *pin, const std::string &block, const EOS_D
   // floor_pay_skip (recorded with floor_pay; default with a general EOS and <rad_vet>):
   // the dfloor / vceil cells too
   if (pay || Named(pin, blk, "floor_pay_skip")) {
-    pskip = pin->GetOrAddBoolean(blk, "floor_pay_skip", rad && blk == "hydro" &&
-        eos.IsGeneral() && recipe::Fix(pin, blk, "floor_pay_skip", "true", "false"));
+    pskip = pin->GetOrAddBoolean(blk, "floor_pay_skip", rad && eos.IsGeneral() &&
+        recipe::Fix(pin, blk, "floor_pay_skip", "true", "false"));
     if (pskip && !pay) Fatal("<" + blk + ">/floor_pay_skip needs floor_pay = rad*");
   }
   if (pay || Named(pin, blk, "fofc_retest")) {
