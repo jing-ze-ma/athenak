@@ -48,6 +48,7 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
   auto &x3v_ = pmy_pack->pcoord->x3v;
   auto &x3f_ = pmy_pack->pcoord->xx3f;
 
+  auto eos = eos_data;
   const int ni   = (iu - il + 1);
   const int nji  = (ju - jl + 1)*ni;
   const int nkji = (ku - kl + 1)*nji;
@@ -63,7 +64,14 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
     j += jl;
     k += kl;
 
-    const Real ud = cons(m,IDN,k,j,i);
+    // the density floor and the velocity ceiling as SingleC2P_GeneralMHD applies them
+    // (algebraic, no derived state): the x1 ghosts a boundary function rebuilds were not
+    // floored when the file was written, and the straight run's conversion of them was
+    Real ud = cons(m,IDN,k,j,i);
+    if (ud < eos.dfloor) {
+      ud = eos.dfloor;
+      cons(m,IDN,k,j,i) = ud;
+    }
     const Real di = 1.0/ud;
     const Real mx = cons(m,IM1,k,j,i);
     const Real my = cons(m,IM2,k,j,i);
@@ -92,13 +100,23 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
     }
 
     // the same expressions, in the same order, as SingleC2P_GeneralMHD
-    const Real e_k = 0.5*di*(SQR(mx) + SQR(my) + SQR(mz));
+    Real e_k = 0.5*di*(SQR(mx) + SQR(my) + SQR(mz));
     const Real e_m = 0.5*(SQR(bx) + SQR(by) + SQR(bz));
+    Real vx = di*mx, vy = di*my, vz = di*mz, ue = cons(m,IEN,k,j,i);
+    if (eos.vceil > 0.0 && !eos.defer_cons_floors) {
+      const Real vsq = SQR(vx) + SQR(vy) + SQR(vz);
+      if (vsq > SQR(eos.vceil)) {
+        const Real fs = eos.vceil/sqrt(vsq);
+        vx *= fs; vy *= fs; vz *= fs;
+        ue -= (1.0 - fs*fs)*e_k;
+        e_k *= fs*fs;
+      }
+    }
     prim(m,IDN,k,j,i) = ud;
-    prim(m,IVX,k,j,i) = di*mx;
-    prim(m,IVY,k,j,i) = di*my;
-    prim(m,IVZ,k,j,i) = di*mz;
-    prim(m,IEN,k,j,i) = (cons(m,IEN,k,j,i) - e_k - e_m);
+    prim(m,IVX,k,j,i) = vx;
+    prim(m,IVY,k,j,i) = vy;
+    prim(m,IVZ,k,j,i) = vz;
+    prim(m,IEN,k,j,i) = (ue - e_k - e_m);
     bcc(m,IBX,k,j,i) = bx;
     bcc(m,IBY,k,j,i) = by;
     bcc(m,IBZ,k,j,i) = bz;
