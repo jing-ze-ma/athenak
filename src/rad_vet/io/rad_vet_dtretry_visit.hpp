@@ -132,7 +132,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("impl_nstep", impl_nstep);
   v.value("impl_itsum", impl_itsum);
   v.value("impl_itmax", impl_itmax);
-  v.view("thin_frz", thin_frz);
   v.value("impl_res_fatal", impl_res_fatal);
   v.value("tmr_c0", tmr_c0);
   v.value("tmr_on", tmr_on);
@@ -147,30 +146,16 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("fref_hnst", fref_hnst);
   v.value("fref_hgam0", fref_hgam0);
   v.value("fref_hbeta", fref_hbeta);
-  v.view("gwd", gwd);
-  v.view("fmm_t", fmm_t);
   v.value("zl_rounds", zl_rounds);
   v.value("zl_halos", zl_halos);
-  v.value("impl_thsw", impl_thsw);
-  v.value("thsw_c1", thsw_c1);
-  v.value("thsw_h0", thsw_h0);
-  v.value("thsw_h1", thsw_h1);
-  v.value("impl_beam_fs", impl_beam_fs);
   v.value("impl_beam_hr", impl_beam_hr);
-  v.value("impl_hr_sf", impl_hr_sf);
-  v.value("hsf_ncell", hsf_ncell);
-  v.value("hsf_nsf", hsf_nsf);
   v.view("vgd_hr", vgd_hr);
   v.view("vgd_pin_cnt", vgd_pin_cnt);
   v.value("trans_on", trans_on);
   v.value("trans_x3", trans_x3);
   v.view("f0x2", f0x2);
   v.view("f0x3", f0x3);
-  v.value("impl_prec_fb", impl_prec_fb);
-  v.value("bcg_capped", bcg_capped);
-  v.view("odc", odc);
   v.view("ost", ost);
-  v.value("st_edges", st_edges);
   v.value("impl_onep", impl_onep);
   v.value("onep_qa", onep_qa);
   v.value("onep_qb", onep_qb);
@@ -180,8 +165,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("onep_actr", onep_actr);
   v.value("onep_prb", onep_prb);
   v.value("impl_pord", impl_pord);
-  v.value("impl_prec", impl_prec);
-  v.value("bcg_r0rel", bcg_r0rel);
   v.view("lay_part", lay_part);
   v.view("lay_part_h", lay_part_h);
   v.value("ew_fprev", ew_fprev);
@@ -230,8 +213,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_w1", t2_w1);
   v.value("t2_c31", t2_c31);
   v.value("t2_c32", t2_c32);
-  v.value("t2_lin_save", t2_lin_save);
-  v.value("t2_nclip", t2_nclip);
   v.view("t2k1", t2k1);
   v.view("t2k2", t2k2);
   v.view("t2inc", t2inc);
@@ -256,8 +237,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_rstv", t2_rstv);
   v.view("rss_stage", rss_stage);
   v.value("rss_stage_mode", rss_stage_mode);
-  v.value("vimp_now", vimp_now);
-  v.view("d3w", d3w);
   v.view("t2pf1", t2pf1);
   v.view("t2pf2", t2pf2);
   v.value("t2pf1_ok", t2pf1_ok);
@@ -277,15 +256,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_ffct_qmin", t2_ffct_qmin);
   v.value("am_vec", am_vec);
   v.view("amk1", amk1);
-  v.view("amk2", amk2);
-  v.view("aa_xc", aa_xc);
-  v.view("aa_fc", aa_fc);
-  v.view("aa_xp", aa_xp);
-  v.view("aa_fp", aa_fp);
-  v.value("aa_nh", aa_nh);
-  v.value("aa_head", aa_head);
-  v.value("aa_hasp", aa_hasp);
-  v.value("aa_fnp", aa_fnp);
   v.view("u0", u0);
   v.view("u1", u1);
   v.view("coarse_u0", coarse_u0);
@@ -297,7 +267,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("dtnew", dtnew);
   v.value("dt_sub", dt_sub);
   v.value("nsub", nsub);
-  v.value("icr_mode", icr_mode);
   v.value("icr_fmeas", icr_fmeas);
   v.view("icr_dm", icr_dm);
   v.value("icr_dm_dt", icr_dm_dt);
@@ -307,16 +276,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.dual("cs_seam", cs_seam);
   v.view("csg2", csg2);
   v.view("csg3", csg3);
-  v.view("cs_dxf_eff.x1f", cs_dxf_eff.x1f);
-  v.view("cs_dxf_eff.x2f", cs_dxf_eff.x2f);
-  v.view("cs_dxf_eff.x3f", cs_dxf_eff.x3f);
-  v.view("cs_area_eff.x1f", cs_area_eff.x1f);
-  v.view("cs_area_eff.x2f", cs_area_eff.x2f);
-  v.view("cs_area_eff.x3f", cs_area_eff.x3f);
-  v.view("cs_fn2", cs_fn2);
-  v.view("cs_fn3", cs_fn3);
-  v.view("cs_cn2", cs_cn2);
-  v.view("cs_cn3", cs_cn3);
   v.view("acl_cnt_d", acl_cnt_d);
   v.value("vgd_slab", vgd_slab);
   v.view("vgd_sx1v", vgd_sx1v);
@@ -861,8 +820,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 // not visited (pointers, const, threads, timers, MPI, ...):
 //   pos_un_drop : Real (protocol counter, kept monotonic)
 //   tmr_t : Kokkos::Timer
-//   pbval_d3 : MeshBoundaryValuesCC *
-//   pbval_sg : MeshBoundaryValuesCC *
 //   pbval_u : MeshBoundaryValuesCC *
 //   id : RadiationVetTaskIDs
 //   cln_gdx : const SolveArgs *

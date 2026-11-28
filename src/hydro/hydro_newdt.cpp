@@ -575,12 +575,6 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
       auto &x1v_ = pmy_pack->pcoord->x1v;
       auto &wtemp_ = pmy_pack->phydro->wtemp;
       const bool curv = (use_cubed_sphere || use_spherical_polar || cart_str1);
-      DvceArray4D<Real> tfz_;
-      bool havetf = false;
-      if (pmy_pack->pradvet != nullptr) {
-        tfz_ = pmy_pack->pradvet->thin_frz;
-        havetf = (tfz_.extent(0) > 0);
-      }
       const Real cdt = (pmy_pack->pradvet != nullptr ? pmy_pack->pradvet->c_light : 0.0)
                        *pmy_pack->pmesh->dt;
       const int is_ = is, nx1_ = nx1;
@@ -649,7 +643,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
         rv(11) = er;
         rv(12) = dd[adir];
         rv(13) = cdt*kp;
-        rv(14) = havetf ? tfz_(m,k,j,i) : -1.0;
+        rv(14) = -1.0;
         rv(15) = best;
         rv(16) = h[adir]/(fabs(v[adir]) + cs*(adir > 0 ? sc : 1.0));
         rv(17) = sc;

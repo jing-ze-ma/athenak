@@ -496,10 +496,8 @@ void RadiationVet::MemArenaSeal() {
   // each checkpoint takes the handles anew, so a retry after the move restores them
   if (marena_sealed || !marena_on || marena.data() == nullptr) return;
   marena_sealed = true;
-  DvceArray5D<Real> *cand[] = {&cln_w.o, &ost, &fmm_t, &odc, &d3w, &aa_xc, &aa_fc,
-                               &aa_xp, &aa_fp};
-  const char *nm[] = {"cln_wo", "ost", "fmm_t", "odc", "d3w", "aa_xc", "aa_fc", "aa_xp",
-                      "aa_fp"};
+  DvceArray5D<Real> *cand[] = {&cln_w.o, &ost};
+  const char *nm[] = {"cln_wo", "ost"};
   // grow to hold cln_w.o where it outgrows the intensities
   MemArenaGrow(static_cast<int64_t>(cln_w.o.span()));
   const int64_t have = static_cast<int64_t>(marena.extent(0));

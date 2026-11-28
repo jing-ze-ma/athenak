@@ -92,7 +92,7 @@ void RadiationVet::ScInit() {
   // nx3 = 1: axisymmetric; the phi band columns are the cell's own column with the
   // directions rotated by their phi offset (must map the set onto itself)
   if (!pm->multi_d) {ScFatal("needs a 3-D wedge or a 2-D axisymmetric mesh");}
-  if (!pm->three_d && vgd_slab != 1 && (impl_beam_hr || impl_beam_fs)) {
+  if (!pm->three_d && vgd_slab != 1 && impl_beam_hr) {
     ScFatal("2-D axisymmetric: no implicit_flux_beam");
   }
   if (ibc_x1max != VET_IBC_MARSHAK &&

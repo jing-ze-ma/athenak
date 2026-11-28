@@ -380,8 +380,7 @@ void RadiationVet::Time2Report() {
   if (global_variable::my_rank != 0) return;
   std::cout << "<rad_vet> time_scheme=" << (t2_beonly ? "sdirk2(be_only)" : "sdirk2")
             << ": stage steps=" << t2_nstep
-            << " backward-Euler steps=" << t2_nbe << " stage fallbacks=" << t2_nfall
-            << " vet clips=" << t2_nclip;
+            << " backward-Euler steps=" << t2_nbe << " stage fallbacks=" << t2_nfall;
   // global sums
   std::cout << " face_fct calls=" << t2_ffct_calls << " skipped(no face flux)="
             << t2_ffct_nop << " K1 flux from U^n=" << t2_ffct_fill << " limited cells="
@@ -425,10 +424,6 @@ void RadiationVet::ScCartReport() {
               << ", cap vet_x1_npass=" << vet_x1npass << "): builds=" << vet_x1_nbuild
               << " passes mean=" << vet_x1_npsum/vet_x1_nbuild << " max=" << vet_x1_npmax
               << " builds that hit the cap=" << vet_x1_ncap << std::endl;
-  }
-  if (impl_hr_sf) {
-    std::cout << "<rad_vet> implicit_hr_face=sf: cells with Jh > J (sf face ratios) "
-              << hsf_nsf << " of " << hsf_ncell << " cell-solves (rank 0)" << std::endl;
   }
 }
 

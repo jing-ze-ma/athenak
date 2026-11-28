@@ -1397,12 +1397,10 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     if (derived_var.extent(4) <= 1)
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
-    auto gw = pm->pmb_pack->pradvet->gwd;
-    const bool hv = (gw.extent_int(0) >= nmb);
     par_for("vet_gw_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int c = 0; c < 5; ++c) {
-        dv(m,i_dv+c,k,j,i) = hv ? gw(m,c,k,j,i) : 0.0;
+        dv(m,i_dv+c,k,j,i) = 0.0;
       }
     });
     i_dv += 5;
@@ -1442,13 +1440,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto cs_ = prm->cln_s;
     const bool hjr = hgd && !gx && (cs_.extent_int(0) >= nmb) &&
                      (cs_.extent_int(1) > radvet::CLN_JR);
-    const bool c1v = hsc && prm->thsw_c1;
-    const int mode = prm->impl_thsw;
-    const bool fs = (mode == radvet::VET_THSW_FS || mode == radvet::VET_THSW_FSKN ||
-                     mode == radvet::VET_THSW_FSQ || mode == radvet::VET_THSW_FSI ||
-                     mode == radvet::VET_THSW_FSE);
-    const bool fse = (mode == radvet::VET_THSW_FSE);
-    const Real h0 = prm->thsw_h0, h1 = prm->thsw_h1;
+    const Real h0 = 0.3, h1 = 0.6;   // the band of the removed thin switch
     par_for("vet_thsw_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real fb = -1.0, c1 = -1.0, ep = -1.0, jj = -1.0;
@@ -1459,10 +1451,6 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
           const Real b = vc_(m,radvet::VETRAY_H1+1,k,j,i);
           const Real c = vc_(m,radvet::VETRAY_H1+2,k,j,i);
           fb = fmin(sqrt(a*a + b*b + c*c)/jj, 1.0);
-          if (c1v) {
-            c1 = vc_(m,radvet::VETRAY_NL,k,j,i)/jj;
-            ep = vc_(m,radvet::VETRAY_EPS,k,j,i);
-          }
         }
       } else if (hgd && gh_(m,0,k,j,i) >= 0.0) {
         Real f2 = 0.0;
@@ -1480,8 +1468,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       }
       Real w = -1.0;
       if (fb >= 0.0) {
-        const Real g = (fs && c1 >= 0.0) ? fmax(fb, (fse ? ep : 1.0)*c1/1.5) : fb;
-        Real s = fmin(fmax((g - h0)/(h1 - h0), 0.0), 1.0);
+        Real s = fmin(fmax((fb - h0)/(h1 - h0), 0.0), 1.0);
         w = s*s*(3.0 - 2.0*s);
       }
       dv(m,i_dv  ,k,j,i) = fb;

@@ -217,9 +217,6 @@ class RadiationVet {
   DvceArray4D<Real> f0x1;       // face-normal comoving x1 flux (m,k,j,i), restart state
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
-  // implicit_thin_freeze: cells with c dt rho kappa_P below it keep their start-of-step
-  // opacities for the whole solve
-  DvceArray4D<Real> thin_frz;   // 1 = frozen cell of this solve
   // implicit_resid_fatal (0 off): stop when a solve ends with resid above it or
   // non-finite, before the write-back
   Real impl_res_fatal = 0.0;
@@ -254,26 +251,6 @@ class RadiationVet {
   DvceArray4D<Real> FrefWacc();
 
   // ---- implicit face fluxes (constants: rad_vet_implicit.hpp)
-  // half-range / thin-switch face options (read only when named):
-  //  implicit_hr_wscale_x1 / _lat: scale the half-range face coefficients (diagnostic)
-  //  implicit_hr_fcimp: dissipation form F = F_c(E') + w (c/2)(s_L E_L - s_R E_R),
-  //    s = h+ - h-, AL = 0, HCL >= 0, HCR <= 0 (M-matrix)
-  //  implicit_hr_recon_sfgate: plm on h only off the beams (Jh > J: donor)
-  //  implicit_hr_recon_lim = smooth0: slope 0 where the smoothness test failed
-  //  implicit_hr_recon_hjump = X: donor where |dh+| + |dh-| > X between neighbours;
-  //    _hjump_w = W: gate reach; implicit_hr_recon_kjump = K: donor where chi differs by
-  //    > K within W
-  //  implicit_hr_recon_hsmooth = C: donor where |dh+ - dh-|/(|dh+| + |dh-| + eps) > C
-  //    within W (eps = _hsmooth_eps)
-  //  implicit_hr_recon_hlim: sig = min(sig_E, sig_H+, sig_H-)
-  //  implicit_hr_recon_qe_tau = T: on cells with chi dx_d > T the slope is h_c dE sig/4
-  //  implicit_thin_gface = max | mean | jump (mean + (g_R - g_L)^2/_gface_d): face
-  //    thinness g_f of the switch weight
-  //  implicit_thin_gface_shell: x1-face g from shell means (repro::ShellSums)
-  //  implicit_hr_fsc: in the blend band the central branch takes c (h_L E_L + h_R E_R)/2
-  //  implicit_thin_gface_filter = L: x1-face g from a hat filter of half-width L
-  //  implicit_thin_gw_dump: g_L, g_R and weight AL of the last build (output vet_gw)
-  DvceArray5D<Real> gwd;
   // time2_face_fct: the restart file carries K1's face energy flux t2pf1 (one slab per
   // direction, kVetFaxRstMagic). Old files' implicit_hr_cmem_rst slabs: read, ignored.
   int FaxRstNslab() const {
@@ -282,42 +259,16 @@ class RadiationVet {
   }
   void FaxRstPack(DvceArray5D<Real> out, int nmb);
   bool FaxRstUnpack(DvceArray5D<Real> in, int nmb, int nsl);
-  // transverse (x2, x3; cs seams) faces, fmm_t(m,n,k,j,i) at the face: x2 [0] Llo,
-  // [1] Lhi (E'-linear coefficients, chat units), [2] G = cr F(E^k) - Llo E_lo -
-  // Lhi E_hi, [3] lam; x3 [4..7]; [8..11] F_L coefficients of a limited face (x2, x3),
-  // F_L = chat ((1 + s) E_lo - (1 - s) E_hi)/2; [12], [13] lagged off-diagonal part of
-  // the x2 / x3 flux (lab units). iw iw_fmm+3..+6: dt A/V of x2+, x2-, x3+, x3- faces.
-  DvceArray5D<Real> fmm_t;
   // Zalesak rounds exchange R only when a cell within 2 ng of a face
   // changed. Counters: rounds, exchanges done.
   // A round evaluates only cells whose stencil changed in the
   // previous round or its R exchange (others cannot be newly limited: bitwise)
   Real zl_rounds = 0.0, zl_halos = 0.0;
-  // implicit_thin_switch (VET_THSW_*): dt-free thin/thick weight frozen per solve
-  // (formal-solution |H|/J, C1, E^n Knudsen number); implicit_thin_corr adds the lagged
-  // formal-solution flux
-  int impl_thsw = 0;
-  bool thsw_c1 = false;           // the sweep accumulates VETRAY_NL
-  Real thsw_h0 = 0.3, thsw_h1 = 0.6;
-  // implicit_thin_h0_x1 / _h1_x1: thin-switch band of the x1 faces (_hx1_curv: only on
-  // curvilinear meshes); implicit_thin_recon = js (VetThinJs: ratios from the face mean
-  // of H+-); implicit_thin_bq = lin (outer Marshak q from the face-extrapolated H+);
-  // implicit_thin_hcsf = jh: hc/hcs take the sf donor scale Jh (vet_sc), j: the cell J
-  bool impl_beam_fs = false;    // implicit_flux_beam = fs: |f| = |H|/J of vet_sc
   // implicit_flux_beam = halfrange: F = (1 - w) F_central + w c (r+_L E_L + r-_R E_R),
   // r+- = H+-/J the half-range ratios along the normal, w = exp(-(tau_f/tau0)^2)
   // (implicit_blend = tau) or 1 (berthon)
   bool impl_beam_hr = false;
-  // implicit_hr_face = sf (default with vet_sc): face ratios from the face mean of the
-  // half-range fluxes over the donor scale Jh = max(J, outgoing SC face fluxes) where J
-  // does not carry the SC flux (VetHrSf); cell: the cell ratios
-  bool impl_hr_sf = false;
-  // implicit_hr_excess = iso (vet_gd): the part of E^n above the formal-solution J takes
-  // the isotropic half-range shape (+-1/4) (VetHrExcess)
-  double hsf_ncell = 0.0, hsf_nsf = 0.0;   // cell-solves, of which Jh > J (rank 0)
   DvceArray5D<Real> vgd_hr;   // (m, 6, k, j, i): r+_r r-_r r+_t r-_t r+_p r-_p
-  // with implicit_thin_switch = fs* or implicit_thin_corr vgd_hr has VET_VGD_HRNX
-  // components: + C1, eps, J
   Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_pin_cnt;
   // ---- implicit transverse (x2/x3) coupling
   bool trans_on{};              // transport == implicit and the mesh is multi-D
@@ -326,12 +277,8 @@ class RadiationVet {
                                   // restart state (trans_on only)
 
   // ---- the linear solve
-  int impl_prec_fb{};           // implicit_precond_fallback: -1 none, else impl_prec code
-  bool bcg_capped{};            // the last BiCGStab stopped at lin_maxit, test unmet
   // ---- Krylov GPU cost options (off: nothing allocated)
-  DvceArray5D<Real> odc;        // (m,3,k,j,i) operator cache
   DvceArray5D<Real> ost;        // (m,19,k,j,i) stencil
-  bool st_edges{};              // any edge coefficient is non-zero
   int impl_onep{};              // implicit_one_pass: check period N (0 = off)
   Real onep_qa[3]{}, onep_qb[3]{};  // last two measured contractions (be, stage 1, 2)
   Real onep_cnt[3]{};           // solves since the last measurement
@@ -342,11 +289,6 @@ class RadiationVet {
                                 // off: switched-off solves since it was switched off
   Real onep_prb[3]{};           // 1: on as a re-probe, not yet confirmed by an acceptance
   int impl_pord = 2;            // implicit_predictor_order of an old restart file
-  int impl_prec{};              // implicit_precond: 0 x1 line Jacobi, 1 symmetric
-                                // red-black transverse line Gauss-Seidel (block-local),
-                                // 2 its forward half, 3 mg (rbgs_fwd + block-local
-                                // semicoarsening), 4 mg_gc (mg + global coarse space)
-  Real bcg_r0rel{};             // max|b - A x0|/max|b| of the last BiCGStab call
   DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: per-MeshBlock
                                 // partials of VetLayReduce (sized on first use)
   Kokkos::View<Real*, Kokkos::HostSpace> lay_part_h;   // their host copy
@@ -417,8 +359,6 @@ class RadiationVet {
   // K1; stage 2 start = t2_w0 Y2 + t2_w1 U^n, t2inc = dt (t2_c31 K1 + t2_c32 K2);
   // diagonal g = 1 - 1/sqrt 2.
   Real t2_a21 = 0.0, t2_w0 = 0.5, t2_w1 = 0.5, t2_c31 = 0.0, t2_c32 = 0.0;
-  Real t2_lin_save{};           // implicit_lin_tol put back after a stage solve
-  Real t2_nclip{};              // vet_sc cells whose extrapolated tensor was clipped
   DvceArray5D<Real> t2k1;       // (m,VET_T2_NK,k,j,i) the FSAL slope K1 (restart state)
   DvceArray5D<Real> t2k2;       // (m,VET_T2_NK,k,j,i) the stage-2 slope K2
   DvceArray5D<Real> t2inc;      // (m,VET_T2_NK,k,j,i) old vector - stage start state
@@ -483,14 +423,6 @@ class RadiationVet {
   DvceArray5D<Real> rss_stage;   // (nmb, nch, k, j, i) read from the restart file
   int rss_stage_mode = -1;       // mode of rss_stage, -1 = nothing staged
 
-  // implicit_vimp_ewf: the lagged face enthalpy work E_f (1 + D_f) dv_f is taken as
-  // (1 + D_f)(E_L dv_L + E_R dv_R)/2, each kick with its own cell's E
-  bool vimp_now{};              // on for this step (the positivity fallback drops it)
-  // cubed sphere: 3-component exchange (scalar, face-normal pair) of iw slots c0..c0+2
-  DvceArray5D<Real> d3w;
-  MeshBoundaryValuesCC *pbval_d3 = nullptr;
-  // the implicit_hr_recon limiter ghosts (hr quad map across a seam)
-  MeshBoundaryValuesCC *pbval_sg = nullptr;
   // time2_face_fct: Zalesak positivity limiter on the face fluxes of the explicit stage
   // increment t2inc. Each stage solve stores t2pf(m,d,k,j,i) = (chat/c) F_applied with
   // its slope; the face part is G_f = A_f (c1 t2pf1 + c2 t2pf2), the rest cell-local.
@@ -515,16 +447,7 @@ class RadiationVet {
   Real t2_ffct_emin = 0.0, t2_ffct_nemp = 0.0, t2_ffct_qmin = 1.0e300;
   void Time2FaceFct(int stage, Real c1, Real c2);
   bool am_vec = false;             // <hydro>/am_vector: the vector form
-  DvceArray4D<Real> amk1, amk2;   // spin slopes (FSAL / stage 1)
-
-  // ---- Anderson acceleration of the Picard map, implicit_accel (ImplicitAccelApply)
-  DvceArray5D<Real> aa_xc;      // (m,nc,k,j,i) x_k, the scaled state entering the pass
-  DvceArray5D<Real> aa_fc;      // (m,nc,k,j,i) g_k = G(x_k) - x_k, scaled
-  DvceArray5D<Real> aa_xp, aa_fp;  // previous pass' pair, for the differences
-  int aa_nh{};                  // history columns in use
-  int aa_head{};                // ring head (column the next difference overwrites)
-  bool aa_hasp{};               // aa_xp/aa_fp hold a usable previous pass
-  Real aa_fnp{};                // ||g|| of the previous pass (< 0: none)
+  DvceArray4D<Real> amk1;         // spin slope (FSAL)
 
   // evolved variables
   DvceArray5D<Real> u0;         // (E, F1, F2, F3)
@@ -565,7 +488,6 @@ class RadiationVet {
   //! read the implicit-solver parameters, allocate its arrays
   void ImplicitInit(ParameterInput *pin);
   // IC radiation start, fresh starts only (rad_vet_steady.cpp)
-  int icr_mode = 0;             // ic_rad: 0 none, 1 fs, 2 relax, 3 fs_relax (IcRadInit)
   // icr_fmeas (set by a pgen): one more IcRadRun pass with the force on the gas; its net
   // x1 momentum deposit dm - dt rho a_ref goes to icr_dm (dt icr_dm_dt), the gas is
   // then restored
@@ -587,22 +509,9 @@ class RadiationVet {
   DualArray2D<BoundaryFlag> vetbcs;
   DualArray2D<int> cs_seam;
   DvceArray4D<Real> csg2, csg3;
-  // effective transverse geometry of the cs operator for kernels that read Coordinates
-  // (ImplicitVimpBuild): two-point x2/x3 distances and the seam areas; x1 copied
-  DvceFaceFld4D<Real> cs_dxf_eff{"vetcsdxf", 1, 1, 1, 1};
-  DvceFaceFld4D<Real> cs_area_eff{"vetcsarea", 1, 1, 1, 1};
-  // planar unit normals of the x2 faces (m, j = 0..n2, c) and x3 faces (m, k = 0..n3, c),
-  // along +x2 / +x3 (VetCsLat0)
-  DvceArray3D<Real> cs_fn2, cs_fn3;
-  // the same normals at cell centres (m, j or k incl. ghosts, c): lateral axes of the cs
-  // half-range ratios
-  DvceArray3D<Real> cs_cn2, cs_cn3;
   void CubedInit();
   //! print the timers and positivity totals of the implicit transport
   void ImplicitReport();
-  // dbg_energy_audit (output only): per solve, the change of gas energy + (c/chat) E
-  // between the marks of EAuditMark, by cell class (rest, floor gas, reset), with the
-  // boundary fluxes; rank 0 prints EAUDIT at mark 5 (mark 6: a discarded attempt)
   // acl_cnt_d: StageTimers clips over active cells (0 E raised, 1 |F| scaled)
   DvceArray1D<Real> acl_cnt_d;
   void EventTotals(Real *v);

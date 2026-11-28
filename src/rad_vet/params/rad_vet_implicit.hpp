@@ -80,13 +80,6 @@ constexpr int VET_IBC_EFIX     = 4;  // Dirichlet: boundary cell E frozen at its
 constexpr int VET_IBC_OUTFLOW  = 5;  // x2: F_f = max(+-F2_cell, 0), lagged
 constexpr int VET_IBC_X2FLUX   = 6;  // x2: F_f = ifx2_lo/hi from the pgen (SetX2FaceFlux)
 
-// implicit_thin_switch: dt-free face weight of the half-range blend (VetThinFace)
-constexpr int VET_THSW_FS   = 3;  // smoothstep of max(|H|/J, C1/1.5), C1 = <|I-S|>/J
-constexpr int VET_THSW_FSKN = 5;  // max(fs, kn)
-constexpr int VET_THSW_FSI  = 7;  // fs; h+- isotropic where the rays miss E^n (VetThinHr)
-constexpr int VET_THSW_FSE  = 8;  // max(|H|/J, eps C1/1.5), eps the thermal fraction
-constexpr int VET_THSW_FSQ  = 6;  // max(|H|/J, q_c C1/1.5), q_c = min(E^n/J, J/E^n)^qp
-
 // vet-positivity counters (pos_cnt_d / pos_cnt); energies volume-weighted
 constexpr int VET_POS_GAS    = 1;  // cell-solves where the gas eint limiter fired
 constexpr int VET_POS_GAS_DE = 2;  // energy moved gas <- radiation

@@ -443,103 +443,6 @@ void RadiationVet::CubedInit() {
   cs_seam.sync_device();
   Kokkos::deep_copy(csg2, g2h);
   Kokkos::deep_copy(csg3, g3h);
-  // effective transverse distances and areas (rad_vet.hpp)
-  {
-    auto *pc = pmy_pack->pcoord;
-    const int n1 = indcs.nx1 + 2*ng;
-    cs_dxf_eff = DvceFaceFld4D<Real>("vetcsdxf", nmb, n3, n2, n1);
-    cs_area_eff = DvceFaceFld4D<Real>("vetcsarea", nmb, n3, n2, n1);
-    Kokkos::deep_copy(cs_dxf_eff.x1f, pc->dxface.x1f);
-    Kokkos::deep_copy(cs_dxf_eff.x2f, pc->dxface.x2f);
-    Kokkos::deep_copy(cs_dxf_eff.x3f, pc->dxface.x3f);
-    Kokkos::deep_copy(cs_area_eff.x1f, pc->area.x1f);
-    Kokkos::deep_copy(cs_area_eff.x2f, pc->area.x2f);
-    Kokkos::deep_copy(cs_area_eff.x3f, pc->area.x3f);
-    auto dx2 = cs_dxf_eff.x2f, dx3 = cs_dxf_eff.x3f;
-    auto a2 = cs_area_eff.x2f, a3 = cs_area_eff.x3f;
-    auto sn2 = pc->sin_face_xi, sn3 = pc->sin_face_eta;
-    auto x1v = pc->x1v, x1f = pc->xx1f;
-    auto g2 = csg2, g3 = csg3;
-    auto cse = cs_seam.d_view;
-    const int js = indcs.js, je = indcs.je, ks = indcs.ks, ke = indcs.ke;
-    const int is = indcs.is, ie = indcs.ie;
-    par_for("vet_cs_eff2", DevExeSpace(), 0, nmb-1, ks, ke, js, je+1, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const bool sm = (j == js && cse(m,0) != 0) || (j == je+1 && cse(m,1) != 0);
-      const int sd = (j == js) ? 0 : 1;
-      if (sm) {
-        dx2(m,k,j,i) = x1v(m,i)*g2(m,1,k,sd);
-        a2(m,k,j,i) = 0.5*(x1f(m,i+1)*x1f(m,i+1) - x1f(m,i)*x1f(m,i))*g2(m,0,k,sd);
-      } else {
-        dx2(m,k,j,i) = dx2(m,k,j,i)*sn2(m,k,j);
-      }
-    });
-    par_for("vet_cs_eff3", DevExeSpace(), 0, nmb-1, ks, ke+1, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const bool sm = (k == ks && cse(m,2) != 0) || (k == ke+1 && cse(m,3) != 0);
-      const int sd = (k == ks) ? 0 : 1;
-      if (sm) {
-        dx3(m,k,j,i) = x1v(m,i)*g3(m,1,j,sd);
-        a3(m,k,j,i) = 0.5*(x1f(m,i+1)*x1f(m,i+1) - x1f(m,i)*x1f(m,i))*g3(m,0,j,sd);
-      } else {
-        dx3(m,k,j,i) = dx3(m,k,j,i)*sn3(m,k,j);
-      }
-    });
-  }
-  // planar face normals nhat_xi = (a - tan(xi_f) q)/sqrt(1 + tan^2), likewise eta; the
-  // face plane holds the origin, so the normal is constant along the column
-  {
-    Kokkos::realloc(cs_fn2, nmb, n2 + 1, 3);
-    Kokkos::realloc(cs_fn3, nmb, n3 + 1, 3);
-    auto f2h = Kokkos::create_mirror_view(cs_fn2);
-    auto f3h = Kokkos::create_mirror_view(cs_fn3);
-    auto &pan = pmy_pack->pmb->mb_panel;
-    for (int m = 0; m < nmb; ++m) {
-      Real fa[3], fb[3], fq[3];
-      cubed_sphere::PanelFrame(pan.h_view(m), fa, fb, fq);
-      for (int j = 0; j <= n2; ++j) {
-        const Real x = std::tan(0.25*M_PI*LeftEdgeX(j - indcs.js, indcs.nx2,
-                                                   msz.h_view(m).x2min,
-                                                   msz.h_view(m).x2max));
-        const Real nn = 1.0/std::sqrt(1.0 + x*x);
-        for (int c = 0; c < 3; ++c) {f2h(m,j,c) = (fa[c] - x*fq[c])*nn;}
-      }
-      for (int k = 0; k <= n3; ++k) {
-        const Real y = std::tan(0.25*M_PI*LeftEdgeX(k - indcs.ks, indcs.nx3,
-                                                   msz.h_view(m).x3min,
-                                                   msz.h_view(m).x3max));
-        const Real nn = 1.0/std::sqrt(1.0 + y*y);
-        for (int c = 0; c < 3; ++c) {f3h(m,k,c) = (fb[c] - y*fq[c])*nn;}
-      }
-    }
-    Kokkos::deep_copy(cs_fn2, f2h);
-    Kokkos::deep_copy(cs_fn3, f3h);
-    // cell-centre normals (same formula at xi_c, eta_c)
-    Kokkos::realloc(cs_cn2, nmb, n2, 3);
-    Kokkos::realloc(cs_cn3, nmb, n3, 3);
-    auto c2h = Kokkos::create_mirror_view(cs_cn2);
-    auto c3h = Kokkos::create_mirror_view(cs_cn3);
-    for (int m = 0; m < nmb; ++m) {
-      Real fa[3], fb[3], fq[3];
-      cubed_sphere::PanelFrame(pan.h_view(m), fa, fb, fq);
-      for (int j = 0; j < n2; ++j) {
-        const Real x = std::tan(0.25*M_PI*CellCenterX(j - indcs.js, indcs.nx2,
-                                                     msz.h_view(m).x2min,
-                                                     msz.h_view(m).x2max));
-        const Real nn = 1.0/std::sqrt(1.0 + x*x);
-        for (int c = 0; c < 3; ++c) {c2h(m,j,c) = (fa[c] - x*fq[c])*nn;}
-      }
-      for (int k = 0; k < n3; ++k) {
-        const Real y = std::tan(0.25*M_PI*CellCenterX(k - indcs.ks, indcs.nx3,
-                                                     msz.h_view(m).x3min,
-                                                     msz.h_view(m).x3max));
-        const Real nn = 1.0/std::sqrt(1.0 + y*y);
-        for (int c = 0; c < 3; ++c) {c3h(m,k,c) = (fb[c] - y*fq[c])*nn;}
-      }
-    }
-    Kokkos::deep_copy(cs_cn2, c2h);
-    Kokkos::deep_copy(cs_cn3, c3h);
-  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -612,14 +515,10 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
   impl_itmax = 0.0;
   trans_on = false;
   trans_x3 = false;
-  impl_prec_fb = -1;
-  bcg_capped = false;
-  bcg_r0rel = 0.0;
   ew_fprev = 0.0;
   ew_etaprev = 0.0;
   pred_ok = false;
   pred_dt = 0.0;
-  vimp_now = false;
   time_scheme = 0;
   t2_ok = false;
   t2_solve = 0;
@@ -630,17 +529,8 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
   t2_nfall = 0.0;
   t2_dtprev = 0.0;
   t2_vprev = false;
-  t2_nclip = 0.0;
   pred2_ok = false;
   pred2_dt = 0.0;
-  t2_lin_save = 0.0;
-  // Anderson acceleration
-  aa_nh = 0;
-  aa_head = 0;
-  aa_hasp = false;
-  aa_fnp = -1.0;
-  st_edges = true;
-  impl_prec = 0;
   e_floor = pin->GetOrAddReal("rad_vet","e_floor",(FLT_MIN));
 }
 

@@ -3092,7 +3092,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // a_ref travels in the restart files (kStarDicTag).  Needs star_ic_balance, ic_rad, the
   // WB pair, a fresh start; replaces star_ic_rad_atm_post.
   if (star_eq_ && !restart && !star_rmp) {
-    if (!star_bal_ || star_pm_ || (pvet->icr_mode == 0 && !pvet->cln_steady) || star_atp_)
+    if (!star_bal_ || star_pm_ || !pvet->cln_steady || star_atp_)
         {
       StarFatal("problem/star_ic_equil = true needs star_ic_balance = true, star_gravity "
                 "= wb, <rad_vet>/ic_rad != none (scheme = clean: steady_init = steady) "
@@ -3187,7 +3187,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   if (star_rmp) {
     // no <rad_vet>/ic_rad (the state is an evolved one), then the arrays
-    pvet->icr_mode = 0;
     StarRemapLoad(pmy_mesh_, star_rmp_fn, star_rmp_data, star_rmp_n);
     if (smhd) StarSeedField(pin, pmy_mesh_);   // (the remapped gas: no field)
     return;

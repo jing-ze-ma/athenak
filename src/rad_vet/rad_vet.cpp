@@ -312,8 +312,6 @@ RadiationVet::~RadiationVet() {
   Time2Report();      // time_scheme = sdirk2
   if (vet_sc) {ScCartReport();}
   delete pbval_u;
-  if (pbval_d3 != nullptr) {delete pbval_d3;}
-  if (pbval_sg != nullptr) {delete pbval_sg;}
   if (pbval_vs != nullptr) {delete pbval_vs;}
   if (pbval_hr != nullptr) {delete pbval_hr;}
   if (pbval_gd != nullptr) {delete pbval_gd;}
