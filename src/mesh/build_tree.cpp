@@ -18,6 +18,7 @@
 #include "coordinates/cell_locations.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
+#include "mesh/mesh_layers.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -111,6 +112,7 @@ void Mesh::BuildTreeFromScratch(ParameterInput *pin) {
   // Then N is logical level of root grid.  2^N implemented as left-shift (1<<root_level)
   for (root_level=0; ((1<<root_level) < nmbmax); root_level++) {}
   int current_level = root_level;
+  LayerSetup(pin);
 
   // Construct tree and create root grid
   panel_trees.resize(npanels);
@@ -329,7 +331,9 @@ void Mesh::BuildTreeFromScratch(ParameterInput *pin) {
   // initial mesh hierarchy construction is completed here
 //  ptree->CountMeshBlocks(nmb_total);
   nmb_total = 0;
-  for (int p = 0; p < npanels; ++p) {
+  const std::vector<LogicalLocation> lay_ll = LayerList();   // (empty: not layered)
+  if (layered) nmb_total = static_cast<int>(lay_ll.size());
+  for (int p = 0; p < npanels && !layered; ++p) {
     int nmb_panel;
     panel_trees[p]->CountMeshBlocks(nmb_panel);
     nmb_total += nmb_panel;
@@ -344,7 +348,8 @@ void Mesh::BuildTreeFromScratch(ParameterInput *pin) {
   // following returns LogicalLocation list sorted by Z-ordering, and total # of MBs
 //  ptree->CreateZOrderedLLList(lloc_eachmb, nullptr, nmb_total);
   int counttotal = 0;
-  for (int p = 0; p < npanels; ++p) {
+  for (int i = 0; i < nmb_total && layered; ++i) {lloc_eachmb[i] = lay_ll[i];}
+  for (int p = 0; p < npanels && !layered; ++p) {
     panel_trees[p]->CreateZOrderedLLList(counttotal, lloc_eachmb, nullptr, counttotal);
   }
 
@@ -373,6 +378,7 @@ void Mesh::BuildTreeFromScratch(ParameterInput *pin) {
   pmb_pack->AddMeshBlocks(pin);
 //  pmb_pack->pmb->SetNeighbors(ptree, rank_eachmb);
   pmb_pack->pmb->SetNeighbors(rank_eachmb);
+  if (layered) play = new LayerBV(pmb_pack);
   if (use_cubed_sphere && multilevel) {CheckCubedSphereRefinement(pmb_pack);}
 
   // Fix maximum number of MeshBlocks per rank with AMR
@@ -590,7 +596,23 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
   // restart file as part of LogicalLocation. Putting them all into panel 0 would be right
   // only for a single-panel mesh: blocks on different panels share logical coordinates,
   // so they would collide.
-  for (int i=0; i<nmb_total; i++) {
+  LayerSetup(pin);
+  if (layered) {
+    // the layers are rebuilt from the recorded keys and must give the file's blocks
+    const std::vector<LogicalLocation> ll = LayerList();
+    bool same = static_cast<int>(ll.size()) == nmb_total;
+    for (int i = 0; same && i < nmb_total; ++i) {
+      same = ll[i].lx1 == lloc_eachmb[i].lx1 && ll[i].lx2 == lloc_eachmb[i].lx2 &&
+             ll[i].lx3 == lloc_eachmb[i].lx3 && ll[i].level == lloc_eachmb[i].level;
+    }
+    if (!same) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<mesh>/layer_f, layer_x1 do not give the restart file's "
+                << "MeshBlocks" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
+  for (int i=0; i<nmb_total && !layered; i++) {
     int p = lloc_eachmb[i].panel;
     if (p < 0 || p >= npanels) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -604,7 +626,7 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
 
   // check the tree structure by making sure total # of MBs counted in tree same as the
   // number read from the restart file.
-  {
+  if (!layered) {
     int nnb = 0;
     for (int p = 0; p < npanels; ++p) {
       panel_trees[p]->CreateZOrderedLLList(nnb, lloc_eachmb, nullptr, nnb);
@@ -641,6 +663,7 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
   pmb_pack->AddMeshBlocks(pin);
 //  pmb_pack->pmb->SetNeighbors(ptree, rank_eachmb);
   pmb_pack->pmb->SetNeighbors(rank_eachmb);
+  if (layered) play = new LayerBV(pmb_pack);
   if (use_cubed_sphere && multilevel) {CheckCubedSphereRefinement(pmb_pack);}
 
   // Fix maximum number of MeshBlocks per rank with AMR

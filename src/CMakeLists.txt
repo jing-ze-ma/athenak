@@ -106,6 +106,7 @@ add_executable(
         mesh/load_balance.cpp
         mesh/mesh.cpp
         mesh/meshblock.cpp
+        mesh/mesh_layers.cpp
         mesh/meshblock_pack.cpp
         mesh/meshblock_tree.cpp
         mesh/mesh_refinement.cpp

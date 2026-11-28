@@ -46,6 +46,7 @@ class MeshBlock {
   // function to set data describing neighbors
 //  void SetNeighbors(std::unique_ptr<MeshBlockTree> &ptree, int *ranklist);
   void SetNeighbors(int *ranklist);
+  void SetNeighborsLayered(int *ranklist);   // (mesh/mesh_layers.cpp)
 
  private:
   // data
