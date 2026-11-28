@@ -1,0 +1,1504 @@
+CLEAN FCONE cycle 0 t2s 0 faces 4074212 momentum cut sum |dF| V/c^2 6.097768e+29
+CLEAN FCONE_LZ cycle 0 t2s 0 momentum removed (signed, V/c^2) x1 3.631451e+29 x2 8.877173e+17 x3 0.000000e+00
+CLEAN FCONE cycle 0 t2s 0 faces 3981208 momentum cut sum |dF| V/c^2 3.250740e+29
+CLEAN FCONE_LZ cycle 0 t2s 0 momentum removed (signed, V/c^2) x1 2.646374e+29 x2 2.136587e+17 x3 0.000000e+00
+CLEAN FCONE cycle 0 t2s 0 faces 3129280 momentum cut sum |dF| V/c^2 7.611332e+28
+CLEAN FCONE_LZ cycle 0 t2s 0 momentum removed (signed, V/c^2) x1 5.863625e+28 x2 1.158899e+16 x3 0.000000e+00
+CLEAN FCONE cycle 0 t2s 1 faces 71398674 momentum cut sum |dF| V/c^2 1.697431e+31
+CLEAN FCONE_LZ cycle 0 t2s 1 momentum removed (signed, V/c^2) x1 1.567623e+31 x2 8.332320e+17 x3 0.000000e+00
+CLEAN PLEDGER cycle 0 dt 9.685234e+01 hflx -2.528330e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266348e+35 cut -1.618570e+29 fwb 3.125861e+29 flr 4.441358e+22 mrg 0.000000e+00 gap 0.000000e+00 P -3.1292943577378724e+33 END -9.482869e+20 gross 1.103662e+34
+CLEAN FCONE cycle 1 t2s 2 faces 75347808 momentum cut sum |dF| V/c^2 9.194100e+30
+CLEAN FCONE_LZ cycle 1 t2s 2 momentum removed (signed, V/c^2) x1 8.647319e+30 x2 -2.809517e+18 x3 0.000000e+00
+CLEAN FCONE cycle 1 t2s 3 faces 72373188 momentum cut sum |dF| V/c^2 1.011054e+31
+CLEAN FCONE_LZ cycle 1 t2s 3 momentum removed (signed, V/c^2) x1 9.545767e+30 x2 9.678264e+17 x3 4.727008e+16
+CLEAN PLEDGER cycle 1 dt 9.685234e+01 hflx -2.528299e+35 ntel 2.437921e+19 src -4.795046e+35 rad 2.266345e+35 cut -3.141095e+29 fwb 3.247816e+29 flr -6.622443e+22 mrg 0.000000e+00 gap 0.000000e+00 P -7.0166367785498916e+33 END -1.069807e+21 gross 2.057969e+34
+CLEAN FCONE cycle 2 t2s 2 faces 70019008 momentum cut sum |dF| V/c^2 9.257621e+30
+CLEAN FCONE_LZ cycle 2 t2s 2 momentum removed (signed, V/c^2) x1 8.746653e+30 x2 -1.067961e+19 x3 -1.694265e+16
+CLEAN FCONE cycle 2 t2s 3 faces 64404269 momentum cut sum |dF| V/c^2 8.981189e+30
+CLEAN FCONE_LZ cycle 2 t2s 3 momentum removed (signed, V/c^2) x1 8.491246e+30 x2 5.591941e+24 x3 -1.083203e+24
+CLEAN PLEDGER cycle 2 dt 9.685236e+01 hflx -2.528245e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266340e+35 cut -3.056976e+29 fwb 3.033793e+29 flr -1.664606e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.1473286554457028e+34 END -1.981596e+21 gross 2.961646e+34
+CLEAN FCONE cycle 3 t2s 2 faces 61871872 momentum cut sum |dF| V/c^2 8.583993e+30
+CLEAN FCONE_LZ cycle 3 t2s 2 momentum removed (signed, V/c^2) x1 8.116661e+30 x2 -3.073196e+24 x3 5.183552e+23
+CLEAN FCONE cycle 3 t2s 3 faces 57227200 momentum cut sum |dF| V/c^2 8.379999e+30
+CLEAN FCONE_LZ cycle 3 t2s 3 momentum removed (signed, V/c^2) x1 7.894819e+30 x2 -7.686830e+23 x3 -5.451877e+23
+CLEAN PLEDGER cycle 3 dt 9.685240e+01 hflx -2.528199e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266333e+35 cut -2.838357e+29 fwb 2.805809e+29 flr -9.901505e+22 mrg 0.000000e+00 gap 0.000000e+00 P -1.6452005621592841e+34 END -1.806128e+21 gross 3.800234e+34
+CLEAN FCONE cycle 4 t2s 2 faces 54780733 momentum cut sum |dF| V/c^2 7.968047e+30
+CLEAN FCONE_LZ cycle 4 t2s 2 momentum removed (signed, V/c^2) x1 7.527900e+30 x2 3.582043e+23 x3 -4.051794e+23
+CLEAN FCONE cycle 4 t2s 3 faces 55411124 momentum cut sum |dF| V/c^2 7.944747e+30
+CLEAN FCONE_LZ cycle 4 t2s 3 momentum removed (signed, V/c^2) x1 7.478578e+30 x2 6.734238e+22 x3 1.270919e+24
+CLEAN PLEDGER cycle 4 dt 9.685245e+01 hflx -2.528160e+35 ntel -2.437918e+19 src -4.795046e+35 rad 2.266324e+35 cut -2.648620e+29 fwb 2.602930e+29 flr -1.268698e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.1897235950506969e+34 END -2.893668e+21 gross 4.569852e+34
+CLEAN FCONE cycle 5 t2s 2 faces 50836134 momentum cut sum |dF| V/c^2 7.434342e+30
+CLEAN FCONE_LZ cycle 5 t2s 2 momentum removed (signed, V/c^2) x1 7.020113e+30 x2 1.306349e+23 x3 8.819440e+21
+CLEAN FCONE cycle 5 t2s 3 faces 51060069 momentum cut sum |dF| V/c^2 7.744610e+30
+CLEAN FCONE_LZ cycle 5 t2s 3 momentum removed (signed, V/c^2) x1 7.289159e+30 x2 2.427232e+23 x3 1.150462e+24
+CLEAN PLEDGER cycle 5 dt 9.685251e+01 hflx -2.528127e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266314e+35 cut -2.502487e+29 fwb 2.425279e+29 flr -1.305777e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7752591684817681e+34 END -2.444884e+21 gross 5.274033e+34
+CLEAN FCONE cycle 6 t2s 2 faces 46282465 momentum cut sum |dF| V/c^2 7.040629e+30
+CLEAN FCONE_LZ cycle 6 t2s 2 momentum removed (signed, V/c^2) x1 6.621407e+30 x2 7.092483e+22 x3 -1.883269e+23
+CLEAN FCONE cycle 6 t2s 3 faces 46345675 momentum cut sum |dF| V/c^2 7.493738e+30
+CLEAN FCONE_LZ cycle 6 t2s 3 momentum removed (signed, V/c^2) x1 6.959075e+30 x2 -8.303230e+21 x3 3.708197e+23
+CLEAN PLEDGER cycle 6 dt 9.685258e+01 hflx -2.528101e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266304e+35 cut -2.369020e+29 fwb 2.271442e+29 flr -1.238319e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3955744661869231e+34 END 5.150512e+21 gross 5.964515e+34
+CLEAN FCONE cycle 7 t2s 2 faces 41515725 momentum cut sum |dF| V/c^2 6.697312e+30
+CLEAN FCONE_LZ cycle 7 t2s 2 momentum removed (signed, V/c^2) x1 6.239672e+30 x2 1.462195e+22 x3 -1.696980e+22
+CLEAN FCONE cycle 7 t2s 3 faces 42769318 momentum cut sum |dF| V/c^2 7.358114e+30
+CLEAN FCONE_LZ cycle 7 t2s 3 momentum removed (signed, V/c^2) x1 6.457384e+30 x2 9.472482e+21 x3 6.219914e+22
+CLEAN PLEDGER cycle 7 dt 9.685265e+01 hflx -2.528082e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266294e+35 cut -2.222065e+29 fwb 2.140527e+29 flr -1.117904e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0443898577929756e+34 END -5.339968e+20 gross 6.620253e+34
+CLEAN FCONE cycle 8 t2s 2 faces 36510645 momentum cut sum |dF| V/c^2 6.390983e+30
+CLEAN FCONE_LZ cycle 8 t2s 2 momentum removed (signed, V/c^2) x1 5.898044e+30 x2 -8.992612e+21 x3 1.288849e+21
+CLEAN FCONE cycle 8 t2s 3 faces 38517004 momentum cut sum |dF| V/c^2 7.276374e+30
+CLEAN FCONE_LZ cycle 8 t2s 3 momentum removed (signed, V/c^2) x1 6.084978e+30 x2 1.259802e+22 x3 7.202422e+20
+CLEAN PLEDGER cycle 8 dt 9.685272e+01 hflx -2.528069e+35 ntel 2.437911e+19 src -4.795046e+35 rad 2.266285e+35 cut -2.098456e+29 fwb 2.030490e+29 flr -9.257158e+22 mrg 0.000000e+00 gap 0.000000e+00 P -4.7150535310724877e+34 END -9.562352e+21 gross 7.236077e+34
+CLEAN FCONE cycle 9 t2s 2 faces 33297311 momentum cut sum |dF| V/c^2 6.202334e+30
+CLEAN FCONE_LZ cycle 9 t2s 2 momentum removed (signed, V/c^2) x1 5.646965e+30 x2 3.106529e+21 x3 5.550127e+19
+CLEAN FCONE cycle 9 t2s 3 faces 37667967 momentum cut sum |dF| V/c^2 7.248210e+30
+CLEAN FCONE_LZ cycle 9 t2s 3 momentum removed (signed, V/c^2) x1 5.889051e+30 x2 -7.648891e+21 x3 3.242795e+20
+CLEAN PLEDGER cycle 9 dt 9.685279e+01 hflx -2.528060e+35 ntel -2.437909e+19 src -4.795046e+35 rad 2.266276e+35 cut -2.015640e+29 fwb 1.939506e+29 flr -6.829989e+22 mrg 0.000000e+00 gap 0.000000e+00 P -5.4024046748350164e+34 END 4.311130e+21 gross 7.818916e+34
+CLEAN FCONE cycle 10 t2s 2 faces 30641995 momentum cut sum |dF| V/c^2 6.017632e+30
+CLEAN FCONE_LZ cycle 10 t2s 2 momentum removed (signed, V/c^2) x1 5.430761e+30 x2 -2.893933e+21 x3 -1.544484e+21
+CLEAN FCONE cycle 10 t2s 3 faces 34321843 momentum cut sum |dF| V/c^2 7.144049e+30
+CLEAN FCONE_LZ cycle 10 t2s 3 momentum removed (signed, V/c^2) x1 5.594452e+30 x2 8.213939e+21 x3 -3.044676e+21
+CLEAN PLEDGER cycle 10 dt 9.685285e+01 hflx -2.528056e+35 ntel -2.437908e+19 src -4.795046e+35 rad 2.266268e+35 cut -1.931329e+29 fwb 1.865516e+29 flr -3.763750e+22 mrg 0.000000e+00 gap 0.000000e+00 P -6.1021264272269135e+34 END 1.217901e+22 gross 8.398473e+34
+CLEAN FCONE cycle 11 t2s 2 faces 27285122 momentum cut sum |dF| V/c^2 5.870318e+30
+CLEAN FCONE_LZ cycle 11 t2s 2 momentum removed (signed, V/c^2) x1 5.217210e+30 x2 8.711206e+20 x3 -5.810408e+21
+CLEAN FCONE cycle 11 t2s 3 faces 31962820 momentum cut sum |dF| V/c^2 7.109999e+30
+CLEAN FCONE_LZ cycle 11 t2s 3 momentum removed (signed, V/c^2) x1 5.451662e+30 x2 1.187549e+22 x3 -8.306584e+21
+CLEAN PLEDGER cycle 11 dt 9.685291e+01 hflx -2.528054e+35 ntel 2.437906e+19 src -4.795046e+35 rad 2.266261e+35 cut -1.863353e+29 fwb 1.805604e+29 flr -6.330895e+21 mrg 0.000000e+00 gap 0.000000e+00 P -6.8102718287805614e+34 END -5.832865e+21 gross 9.019474e+34
+CLEAN FCONE cycle 12 t2s 2 faces 25537900 momentum cut sum |dF| V/c^2 5.764734e+30
+CLEAN FCONE_LZ cycle 12 t2s 2 momentum removed (signed, V/c^2) x1 5.088358e+30 x2 1.009067e+22 x3 -4.499799e+21
+CLEAN FCONE cycle 12 t2s 3 faces 29319447 momentum cut sum |dF| V/c^2 7.073608e+30
+CLEAN FCONE_LZ cycle 12 t2s 3 momentum removed (signed, V/c^2) x1 5.314839e+30 x2 1.493161e+22 x3 -2.615961e+21
+CLEAN PLEDGER cycle 12 dt 9.685297e+01 hflx -2.528055e+35 ntel 2.437905e+19 src -4.795046e+35 rad 2.266255e+35 cut -1.817107e+29 fwb 1.754912e+29 flr 2.765824e+22 mrg 0.000000e+00 gap 0.000000e+00 P -7.5234440703309046e+34 END -2.069438e+21 gross 9.629958e+34
+CLEAN FCONE cycle 13 t2s 2 faces 23037755 momentum cut sum |dF| V/c^2 5.623105e+30
+CLEAN FCONE_LZ cycle 13 t2s 2 momentum removed (signed, V/c^2) x1 4.926581e+30 x2 3.108592e+21 x3 -1.371996e+21
+CLEAN FCONE cycle 13 t2s 3 faces 26880958 momentum cut sum |dF| V/c^2 6.957752e+30
+CLEAN FCONE_LZ cycle 13 t2s 3 momentum removed (signed, V/c^2) x1 5.137404e+30 x2 3.741572e+22 x3 3.367495e+20
+CLEAN PLEDGER cycle 13 dt 9.685301e+01 hflx -2.528058e+35 ntel -2.437904e+19 src -4.795046e+35 rad 2.266250e+35 cut -1.758461e+29 fwb 1.704682e+29 flr 6.220571e+22 mrg 0.000000e+00 gap 0.000000e+00 P -8.2386824022766062e+34 END -1.437436e+22 gross 1.023039e+35
+CLEAN FCONE cycle 14 t2s 2 faces 20897209 momentum cut sum |dF| V/c^2 5.437364e+30
+CLEAN FCONE_LZ cycle 14 t2s 2 momentum removed (signed, V/c^2) x1 4.732793e+30 x2 1.990285e+22 x3 -2.526983e+20
+CLEAN FCONE cycle 14 t2s 3 faces 24668199 momentum cut sum |dF| V/c^2 6.674574e+30
+CLEAN FCONE_LZ cycle 14 t2s 3 momentum removed (signed, V/c^2) x1 4.856376e+30 x2 3.469430e+22 x3 1.373572e+21
+CLEAN PLEDGER cycle 14 dt 9.685305e+01 hflx -2.528063e+35 ntel 0.000000e+00 src -4.795046e+35 rad 2.266245e+35 cut -1.681139e+29 fwb 1.638746e+29 flr 9.947341e+22 mrg 0.000000e+00 gap 0.000000e+00 P -8.9534217394920641e+34 END 7.305147e+21 gross 1.082116e+35
+CLEAN FCONE cycle 15 t2s 2 faces 19055382 momentum cut sum |dF| V/c^2 5.108536e+30
+CLEAN FCONE_LZ cycle 15 t2s 2 momentum removed (signed, V/c^2) x1 4.408521e+30 x2 2.208714e+22 x3 -7.641442e+20
+CLEAN FCONE cycle 15 t2s 3 faces 22529627 momentum cut sum |dF| V/c^2 6.135080e+30
+CLEAN FCONE_LZ cycle 15 t2s 3 momentum removed (signed, V/c^2) x1 4.384132e+30 x2 6.191892e+22 x3 -3.021910e+21
+CLEAN PLEDGER cycle 15 dt 9.685309e+01 hflx -2.528069e+35 ntel -2.437902e+19 src -4.795046e+35 rad 2.266242e+35 cut -1.551550e+29 fwb 1.529566e+29 flr 1.431169e+23 mrg 0.000000e+00 gap 0.000000e+00 P -9.6654873298149813e+34 END 1.556738e+21 gross 1.140283e+35
+CLEAN FCONE cycle 16 t2s 2 faces 17506611 momentum cut sum |dF| V/c^2 4.537432e+30
+CLEAN FCONE_LZ cycle 16 t2s 2 momentum removed (signed, V/c^2) x1 3.853887e+30 x2 4.685178e+22 x3 -5.270660e+21
+CLEAN FCONE cycle 16 t2s 3 faces 20902515 momentum cut sum |dF| V/c^2 5.278263e+30
+CLEAN FCONE_LZ cycle 16 t2s 3 momentum removed (signed, V/c^2) x1 3.625692e+30 x2 5.407029e+22 x3 4.554930e+22
+CLEAN PLEDGER cycle 16 dt 9.685311e+01 hflx -2.528076e+35 ntel 0.000000e+00 src -4.795047e+35 rad 2.266240e+35 cut -1.334991e+29 fwb 1.339996e+29 flr 1.833186e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.0373197532364228e+35 END 2.252709e+20 gross 1.197605e+35
+CLEAN FCONE cycle 17 t2s 2 faces 16131932 momentum cut sum |dF| V/c^2 3.654745e+30
+CLEAN FCONE_LZ cycle 17 t2s 2 momentum removed (signed, V/c^2) x1 3.004434e+30 x2 5.898207e+22 x3 6.076264e+22
+CLEAN FCONE cycle 17 t2s 3 faces 19547864 momentum cut sum |dF| V/c^2 4.108066e+30
+CLEAN FCONE_LZ cycle 17 t2s 3 momentum removed (signed, V/c^2) x1 2.565145e+30 x2 3.865797e+22 x3 2.499382e+23
+CLEAN PLEDGER cycle 17 dt 9.685313e+01 hflx -2.528083e+35 ntel 0.000000e+00 src -4.795047e+35 rad 2.266239e+35 cut -1.013750e+29 fwb 1.041871e+29 flr 2.213524e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.1075066259899100e+35 END -3.372224e+21 gross 1.254164e+35
+CLEAN FCONE cycle 18 t2s 2 faces 14977311 momentum cut sum |dF| V/c^2 2.520942e+30
+CLEAN FCONE_LZ cycle 18 t2s 2 momentum removed (signed, V/c^2) x1 1.919294e+30 x2 4.014669e+22 x3 1.236176e+23
+CLEAN FCONE cycle 18 t2s 3 faces 18102984 momentum cut sum |dF| V/c^2 2.844286e+30
+CLEAN FCONE_LZ cycle 18 t2s 3 momentum removed (signed, V/c^2) x1 1.423434e+30 x2 5.968406e+22 x3 7.230608e+23
+CLEAN PLEDGER cycle 18 dt 9.685315e+01 hflx -2.528090e+35 ntel 0.000000e+00 src -4.795047e+35 rad 2.266239e+35 cut -6.253818e+28 fwb 6.528795e+28 flr 2.461855e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.1770008319495350e+35 END 4.186111e+21 gross 1.310066e+35
+CLEAN FCONE cycle 19 t2s 2 faces 13882199 momentum cut sum |dF| V/c^2 1.407834e+30
+CLEAN FCONE_LZ cycle 19 t2s 2 momentum removed (signed, V/c^2) x1 8.657341e+29 x2 1.948380e+22 x3 1.718962e+23
+CLEAN FCONE cycle 19 t2s 3 faces 16445858 momentum cut sum |dF| V/c^2 1.842223e+30
+CLEAN FCONE_LZ cycle 19 t2s 3 momentum removed (signed, V/c^2) x1 5.465701e+29 x2 4.018746e+22 x3 -1.038144e+22
+CLEAN PLEDGER cycle 19 dt 9.685315e+01 hflx -2.528098e+35 ntel 0.000000e+00 src -4.795047e+35 rad 2.266239e+35 cut -2.722304e+28 fwb 2.615483e+28 flr 2.663736e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.2457245977221796e+35 END 3.387914e+21 gross 1.365384e+35
+CLEAN FCONE cycle 20 t2s 2 faces 12804283 momentum cut sum |dF| V/c^2 7.003917e+29
+CLEAN FCONE_LZ cycle 20 t2s 2 momentum removed (signed, V/c^2) x1 2.156523e+29 x2 1.123837e+22 x3 7.719963e+22
+CLEAN FCONE cycle 20 t2s 3 faces 15105642 momentum cut sum |dF| V/c^2 1.354443e+30
+CLEAN FCONE_LZ cycle 20 t2s 3 momentum removed (signed, V/c^2) x1 1.680962e+29 x2 2.352470e+22 x3 -4.629177e+22
+CLEAN PLEDGER cycle 20 dt 9.685316e+01 hflx -2.528106e+35 ntel -4.875800e+19 src -4.795047e+35 rad 2.266241e+35 cut -7.111042e+27 fwb -8.589934e+26 flr 2.855707e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.3136287892277288e+35 END -1.722893e+21 gross 1.420194e+35
+CLEAN FCONE cycle 21 t2s 2 faces 12176915 momentum cut sum |dF| V/c^2 5.516274e+29
+CLEAN FCONE_LZ cycle 21 t2s 2 momentum removed (signed, V/c^2) x1 9.331107e+28 x2 1.509670e+21 x3 3.701771e+21
+CLEAN FCONE cycle 21 t2s 3 faces 14056356 momentum cut sum |dF| V/c^2 9.296939e+29
+CLEAN FCONE_LZ cycle 21 t2s 3 momentum removed (signed, V/c^2) x1 3.094382e+29 x2 6.569278e+21 x3 -4.675498e+20
+CLEAN PLEDGER cycle 21 dt 9.685315e+01 hflx -2.528113e+35 ntel -2.437900e+19 src -4.795047e+35 rad 2.266242e+35 cut -5.520843e+27 fwb -9.427125e+27 flr 3.009023e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.3806930754053612e+35 END -2.896777e+21 gross 1.474947e+35
+CLEAN FCONE cycle 22 t2s 2 faces 11721694 momentum cut sum |dF| V/c^2 4.211902e+29
+CLEAN FCONE_LZ cycle 22 t2s 2 momentum removed (signed, V/c^2) x1 1.691968e+29 x2 1.445094e+21 x3 -2.688219e+20
+CLEAN FCONE cycle 22 t2s 3 faces 13111292 momentum cut sum |dF| V/c^2 6.829464e+29
+CLEAN FCONE_LZ cycle 22 t2s 3 momentum removed (signed, V/c^2) x1 5.000044e+29 x2 -3.887691e+21 x3 -1.392177e+20
+CLEAN PLEDGER cycle 22 dt 9.685315e+01 hflx -2.528120e+35 ntel 0.000000e+00 src -4.795048e+35 rad 2.266244e+35 cut -9.379991e+27 fwb -5.336634e+27 flr 3.124089e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.4469029255608940e+35 END -7.206236e+21 gross 1.538823e+35
+CLEAN FCONE cycle 23 t2s 2 faces 11283979 momentum cut sum |dF| V/c^2 3.712630e+29
+CLEAN FCONE_LZ cycle 23 t2s 2 momentum removed (signed, V/c^2) x1 2.445841e+29 x2 -1.574735e+21 x3 -2.862205e+20
+CLEAN FCONE cycle 23 t2s 3 faces 12764491 momentum cut sum |dF| V/c^2 6.726265e+29
+CLEAN FCONE_LZ cycle 23 t2s 3 momentum removed (signed, V/c^2) x1 5.121472e+29 x2 2.372612e+20 x3 3.938676e+20
+CLEAN PLEDGER cycle 23 dt 9.685314e+01 hflx -2.528127e+35 ntel 0.000000e+00 src -4.795048e+35 rad 2.266246e+35 cut -1.138451e+28 fwb -3.137547e+26 flr 3.257479e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.5122646803362803e+35 END 3.266717e+21 gross 1.602661e+35
+CLEAN FCONE cycle 24 t2s 2 faces 11302808 momentum cut sum |dF| V/c^2 4.164000e+29
+CLEAN FCONE_LZ cycle 24 t2s 2 momentum removed (signed, V/c^2) x1 2.755277e+29 x2 -2.029738e+21 x3 1.017191e+20
+CLEAN FCONE cycle 24 t2s 3 faces 12450830 momentum cut sum |dF| V/c^2 6.260970e+29
+CLEAN FCONE_LZ cycle 24 t2s 3 momentum removed (signed, V/c^2) x1 4.062931e+29 x2 2.861375e+21 x3 7.224310e+20
+CLEAN PLEDGER cycle 24 dt 9.685313e+01 hflx -2.528133e+35 ntel 2.437901e+19 src -4.795048e+35 rad 2.266249e+35 cut -1.106289e+28 fwb -8.859324e+25 flr 3.395418e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.5767938570807792e+35 END -7.468386e+21 gross 1.666289e+35
+CLEAN FCONE cycle 25 t2s 2 faces 11202100 momentum cut sum |dF| V/c^2 4.554321e+29
+CLEAN FCONE_LZ cycle 25 t2s 2 momentum removed (signed, V/c^2) x1 2.797243e+29 x2 -2.931540e+21 x3 2.781760e+20
+CLEAN FCONE cycle 25 t2s 3 faces 11859483 momentum cut sum |dF| V/c^2 5.165926e+29
+CLEAN FCONE_LZ cycle 25 t2s 3 momentum removed (signed, V/c^2) x1 3.016871e+29 x2 -2.508275e+21 x3 5.691564e+20
+CLEAN PLEDGER cycle 25 dt 9.685311e+01 hflx -2.528140e+35 ntel 0.000000e+00 src -4.795048e+35 rad 2.266252e+35 cut -1.008745e+28 fwb -1.898333e+27 flr 3.484745e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.6404625264037702e+35 END 1.105327e+21 gross 1.729567e+35
+CLEAN FCONE cycle 26 t2s 2 faces 11015848 momentum cut sum |dF| V/c^2 4.543573e+29
+CLEAN FCONE_LZ cycle 26 t2s 2 momentum removed (signed, V/c^2) x1 2.709921e+29 x2 -3.891969e+20 x3 7.259583e+20
+CLEAN FCONE cycle 26 t2s 3 faces 11622330 momentum cut sum |dF| V/c^2 5.183969e+29
+CLEAN FCONE_LZ cycle 26 t2s 3 momentum removed (signed, V/c^2) x1 3.000704e+29 x2 -8.535368e+21 x3 6.058683e+20
+CLEAN PLEDGER cycle 26 dt 9.685309e+01 hflx -2.528146e+35 ntel 2.437902e+19 src -4.795049e+35 rad 2.266255e+35 cut -9.853101e+27 fwb -2.298352e+27 flr 3.589257e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.7032711974697677e+35 END -4.709249e+21 gross 1.792365e+35
+CLEAN FCONE cycle 27 t2s 2 faces 10874056 momentum cut sum |dF| V/c^2 4.624459e+29
+CLEAN FCONE_LZ cycle 27 t2s 2 momentum removed (signed, V/c^2) x1 2.731964e+29 x2 -1.153683e+21 x3 2.640065e+20
+CLEAN FCONE cycle 27 t2s 3 faces 11457183 momentum cut sum |dF| V/c^2 5.298634e+29
+CLEAN FCONE_LZ cycle 27 t2s 3 momentum removed (signed, V/c^2) x1 2.986888e+29 x2 -8.017624e+21 x3 -5.531609e+20
+CLEAN PLEDGER cycle 27 dt 9.685308e+01 hflx -2.528151e+35 ntel 2.437902e+19 src -4.795049e+35 rad 2.266258e+35 cut -9.893783e+27 fwb -1.787502e+27 flr 3.679404e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.7652210849418908e+35 END -6.454080e+21 gross 1.854556e+35
+CLEAN FCONE cycle 28 t2s 2 faces 10824451 momentum cut sum |dF| V/c^2 4.775128e+29
+CLEAN FCONE_LZ cycle 28 t2s 2 momentum removed (signed, V/c^2) x1 2.716182e+29 x2 2.365663e+21 x3 3.228205e+21
+CLEAN FCONE cycle 28 t2s 3 faces 11268658 momentum cut sum |dF| V/c^2 5.364054e+29
+CLEAN FCONE_LZ cycle 28 t2s 3 momentum removed (signed, V/c^2) x1 2.822243e+29 x2 -3.534199e+21 x3 9.877044e+20
+CLEAN PLEDGER cycle 28 dt 9.685306e+01 hflx -2.528157e+35 ntel -4.875805e+19 src -4.795049e+35 rad 2.266261e+35 cut -9.684452e+27 fwb -1.750693e+27 flr 3.754579e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.8263092642280591e+35 END 7.649335e+20 gross 1.916049e+35
+CLEAN FCONE cycle 29 t2s 2 faces 10773999 momentum cut sum |dF| V/c^2 4.879554e+29
+CLEAN FCONE_LZ cycle 29 t2s 2 momentum removed (signed, V/c^2) x1 2.613151e+29 x2 -7.627604e+21 x3 3.289193e+21
+CLEAN FCONE cycle 29 t2s 3 faces 11013172 momentum cut sum |dF| V/c^2 5.295841e+29
+CLEAN FCONE_LZ cycle 29 t2s 3 momentum removed (signed, V/c^2) x1 2.623515e+29 x2 2.001151e+21 x3 2.795672e+21
+CLEAN PLEDGER cycle 29 dt 9.685303e+01 hflx -2.528163e+35 ntel 0.000000e+00 src -4.795049e+35 rad 2.266265e+35 cut -9.222446e+27 fwb -1.970604e+27 flr 3.819551e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.8865271507873400e+35 END -5.663290e+21 gross 1.976770e+35
+CLEAN FCONE cycle 30 t2s 2 faces 10680010 momentum cut sum |dF| V/c^2 4.907927e+29
+CLEAN FCONE_LZ cycle 30 t2s 2 momentum removed (signed, V/c^2) x1 2.504459e+29 x2 5.829822e+20 x3 4.102423e+21
+CLEAN FCONE cycle 30 t2s 3 faces 10890463 momentum cut sum |dF| V/c^2 5.179554e+29
+CLEAN FCONE_LZ cycle 30 t2s 3 momentum removed (signed, V/c^2) x1 2.562380e+29 x2 -1.623925e+22 x3 1.519410e+21
+CLEAN PLEDGER cycle 30 dt 9.685301e+01 hflx -2.528168e+35 ntel 0.000000e+00 src -4.795050e+35 rad 2.266269e+35 cut -8.888397e+27 fwb -1.983143e+27 flr 3.878230e+23 mrg 0.000000e+00 gap 0.000000e+00 P -1.9458676453723742e+35 END 1.026947e+22 gross 2.036672e+35
+CLEAN FCONE cycle 31 t2s 2 faces 10607730 momentum cut sum |dF| V/c^2 4.902827e+29
+CLEAN FCONE_LZ cycle 31 t2s 2 momentum removed (signed, V/c^2) x1 2.447992e+29 x2 -6.631660e+21 x3 2.376978e+21
+CLEAN FCONE cycle 31 t2s 3 faces 10727000 momentum cut sum |dF| V/c^2 5.100943e+29
+CLEAN FCONE_LZ cycle 31 t2s 3 momentum removed (signed, V/c^2) x1 2.481164e+29 x2 -1.151485e+21 x3 3.868591e+21
+CLEAN PLEDGER cycle 31 dt 9.685299e+01 hflx -2.528174e+35 ntel -2.437904e+19 src -4.795050e+35 rad 2.266273e+35 cut -8.663790e+27 fwb -1.950735e+27 flr 3.932761e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.0043265445936821e+35 END -8.922042e+20 gross 2.095714e+35
+CLEAN FCONE cycle 32 t2s 2 faces 10458556 momentum cut sum |dF| V/c^2 4.858710e+29
+CLEAN FCONE_LZ cycle 32 t2s 2 momentum removed (signed, V/c^2) x1 2.380774e+29 x2 -1.023550e+22 x3 3.867112e+20
+CLEAN FCONE cycle 32 t2s 3 faces 10434927 momentum cut sum |dF| V/c^2 4.981476e+29
+CLEAN FCONE_LZ cycle 32 t2s 3 momentum removed (signed, V/c^2) x1 2.396445e+29 x2 1.866468e+21 x3 2.365653e+21
+CLEAN PLEDGER cycle 32 dt 9.685297e+01 hflx -2.528179e+35 ntel 0.000000e+00 src -4.795050e+35 rad 2.266277e+35 cut -8.408769e+27 fwb -1.987177e+27 flr 3.980671e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.0619063400656070e+35 END 1.238792e+21 gross 2.153875e+35
+CLEAN FCONE cycle 33 t2s 2 faces 10224401 momentum cut sum |dF| V/c^2 4.778020e+29
+CLEAN FCONE_LZ cycle 33 t2s 2 momentum removed (signed, V/c^2) x1 2.312440e+29 x2 -4.959570e+21 x3 1.759366e+21
+CLEAN FCONE cycle 33 t2s 3 faces 10166152 momentum cut sum |dF| V/c^2 4.876743e+29
+CLEAN FCONE_LZ cycle 33 t2s 3 momentum removed (signed, V/c^2) x1 2.336710e+29 x2 -8.393078e+21 x3 5.236431e+21
+CLEAN PLEDGER cycle 33 dt 9.685294e+01 hflx -2.528185e+35 ntel 0.000000e+00 src -4.795051e+35 rad 2.266281e+35 cut -8.176762e+27 fwb -2.008359e+27 flr 4.025291e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.1185982604067636e+35 END 3.406215e+21 gross 2.211153e+35
+CLEAN FCONE cycle 34 t2s 2 faces 9970009 momentum cut sum |dF| V/c^2 4.693436e+29
+CLEAN FCONE_LZ cycle 34 t2s 2 momentum removed (signed, V/c^2) x1 2.255110e+29 x2 -1.472710e+22 x3 5.798143e+21
+CLEAN FCONE cycle 34 t2s 3 faces 9898207 momentum cut sum |dF| V/c^2 4.775266e+29
+CLEAN FCONE_LZ cycle 34 t2s 3 momentum removed (signed, V/c^2) x1 2.286622e+29 x2 4.232311e+20 x3 -5.032072e+20
+CLEAN PLEDGER cycle 34 dt 9.685292e+01 hflx -2.528190e+35 ntel 0.000000e+00 src -4.795051e+35 rad 2.266284e+35 cut -7.982143e+27 fwb -2.010195e+27 flr 4.077393e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.1744131393366343e+35 END -2.656014e+21 gross 2.267542e+35
+CLEAN FCONE cycle 35 t2s 2 faces 9707847 momentum cut sum |dF| V/c^2 4.608943e+29
+CLEAN FCONE_LZ cycle 35 t2s 2 momentum removed (signed, V/c^2) x1 2.208556e+29 x2 -1.050492e+22 x3 8.835534e+20
+CLEAN FCONE cycle 35 t2s 3 faces 9609574 momentum cut sum |dF| V/c^2 4.691505e+29
+CLEAN FCONE_LZ cycle 35 t2s 3 momentum removed (signed, V/c^2) x1 2.255868e+29 x2 -9.330667e+21 x3 -3.912332e+21
+CLEAN PLEDGER cycle 35 dt 9.685289e+01 hflx -2.528196e+35 ntel 2.437907e+19 src -4.795051e+35 rad 2.266289e+35 cut -7.834348e+27 fwb -2.019230e+27 flr 4.110244e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.2293458969292700e+35 END 6.734457e+21 gross 2.323046e+35
+CLEAN FCONE cycle 36 t2s 2 faces 9441985 momentum cut sum |dF| V/c^2 4.515117e+29
+CLEAN FCONE_LZ cycle 36 t2s 2 momentum removed (signed, V/c^2) x1 2.157146e+29 x2 -1.218145e+22 x3 5.125435e+21
+CLEAN FCONE cycle 36 t2s 3 faces 9353415 momentum cut sum |dF| V/c^2 4.556603e+29
+CLEAN FCONE_LZ cycle 36 t2s 3 momentum removed (signed, V/c^2) x1 2.162449e+29 x2 -1.343085e+22 x3 -1.450661e+21
+CLEAN PLEDGER cycle 36 dt 9.685287e+01 hflx -2.528201e+35 ntel -2.437907e+19 src -4.795052e+35 rad 2.266292e+35 cut -7.609749e+27 fwb -2.026868e+27 flr 4.139830e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.2834100534933142e+35 END 7.693747e+21 gross 2.377702e+35
+CLEAN FCONE cycle 37 t2s 2 faces 9200050 momentum cut sum |dF| V/c^2 4.394606e+29
+CLEAN FCONE_LZ cycle 37 t2s 2 momentum removed (signed, V/c^2) x1 2.082353e+29 x2 -8.789554e+21 x3 1.437680e+21
+CLEAN FCONE cycle 37 t2s 3 faces 9113423 momentum cut sum |dF| V/c^2 4.437426e+29
+CLEAN FCONE_LZ cycle 37 t2s 3 momentum removed (signed, V/c^2) x1 2.111863e+29 x2 -1.486509e+22 x3 5.908422e+20
+CLEAN PLEDGER cycle 37 dt 9.685284e+01 hflx -2.528206e+35 ntel 2.437908e+19 src -4.795052e+35 rad 2.266296e+35 cut -7.371088e+27 fwb -2.030053e+27 flr 4.169493e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.3366142911050304e+35 END 1.385565e+20 gross 2.431536e+35
+CLEAN FCONE cycle 38 t2s 2 faces 8976601 momentum cut sum |dF| V/c^2 4.289243e+29
+CLEAN FCONE_LZ cycle 38 t2s 2 momentum removed (signed, V/c^2) x1 2.026519e+29 x2 -1.279800e+22 x3 -1.162212e+21
+CLEAN FCONE cycle 38 t2s 3 faces 8893744 momentum cut sum |dF| V/c^2 4.320994e+29
+CLEAN FCONE_LZ cycle 38 t2s 3 momentum removed (signed, V/c^2) x1 2.047476e+29 x2 -1.232894e+22 x3 2.844558e+21
+CLEAN PLEDGER cycle 38 dt 9.685282e+01 hflx -2.528211e+35 ntel -2.437909e+19 src -4.795052e+35 rad 2.266300e+35 cut -7.165435e+27 fwb -2.032938e+27 flr 4.200284e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.3889736714022778e+35 END 3.846953e+21 gross 2.484527e+35
+CLEAN FCONE cycle 39 t2s 2 faces 8769381 momentum cut sum |dF| V/c^2 4.185057e+29
+CLEAN FCONE_LZ cycle 39 t2s 2 momentum removed (signed, V/c^2) x1 1.966855e+29 x2 -1.957686e+22 x3 5.022837e+20
+CLEAN FCONE cycle 39 t2s 3 faces 8686690 momentum cut sum |dF| V/c^2 4.198840e+29
+CLEAN FCONE_LZ cycle 39 t2s 3 momentum removed (signed, V/c^2) x1 1.987901e+29 x2 -2.600545e+20 x3 3.044802e+20
+CLEAN PLEDGER cycle 39 dt 9.685280e+01 hflx -2.528216e+35 ntel 0.000000e+00 src -4.795053e+35 rad 2.266304e+35 cut -6.955203e+27 fwb -2.035081e+27 flr 4.225838e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.4405038190109674e+35 END 2.845311e+21 gross 2.536697e+35
+CLEAN FCONE cycle 40 t2s 2 faces 8570279 momentum cut sum |dF| V/c^2 4.069507e+29
+CLEAN FCONE_LZ cycle 40 t2s 2 momentum removed (signed, V/c^2) x1 1.908835e+29 x2 -1.589103e+22 x3 -4.618761e+20
+CLEAN FCONE cycle 40 t2s 3 faces 8482853 momentum cut sum |dF| V/c^2 4.074507e+29
+CLEAN FCONE_LZ cycle 40 t2s 3 momentum removed (signed, V/c^2) x1 1.929086e+29 x2 -1.853534e+22 x3 3.527883e+20
+CLEAN PLEDGER cycle 40 dt 9.685277e+01 hflx -2.528221e+35 ntel -2.437910e+19 src -4.795053e+35 rad 2.266308e+35 cut -6.749855e+27 fwb -2.035267e+27 flr 4.253800e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.4912217043702816e+35 END -1.750275e+21 gross 2.588064e+35
+CLEAN FCONE cycle 41 t2s 2 faces 8374877 momentum cut sum |dF| V/c^2 3.951299e+29
+CLEAN FCONE_LZ cycle 41 t2s 2 momentum removed (signed, V/c^2) x1 1.851404e+29 x2 -1.309643e+22 x3 5.703656e+19
+CLEAN FCONE cycle 41 t2s 3 faces 8289304 momentum cut sum |dF| V/c^2 3.948135e+29
+CLEAN FCONE_LZ cycle 41 t2s 3 momentum removed (signed, V/c^2) x1 1.870632e+29 x2 -1.700947e+22 x3 -2.823741e+21
+CLEAN PLEDGER cycle 41 dt 9.685275e+01 hflx -2.528226e+35 ntel 0.000000e+00 src -4.795053e+35 rad 2.266312e+35 cut -6.546347e+27 fwb -2.035233e+27 flr 4.275771e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.5411478118216748e+35 END -6.552526e+21 gross 2.638646e+35
+CLEAN FCONE cycle 42 t2s 2 faces 8191920 momentum cut sum |dF| V/c^2 3.831973e+29
+CLEAN FCONE_LZ cycle 42 t2s 2 momentum removed (signed, V/c^2) x1 1.795837e+29 x2 -1.958919e+22 x3 -1.303277e+21
+CLEAN FCONE cycle 42 t2s 3 faces 8105223 momentum cut sum |dF| V/c^2 3.822333e+29
+CLEAN FCONE_LZ cycle 42 t2s 3 momentum removed (signed, V/c^2) x1 1.812753e+29 x2 -2.689930e+22 x3 -1.193647e+21
+CLEAN PLEDGER cycle 42 dt 9.685273e+01 hflx -2.528231e+35 ntel 0.000000e+00 src -4.795054e+35 rad 2.266315e+35 cut -6.348078e+27 fwb -2.033808e+27 flr 4.298954e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.5903020428664713e+35 END -1.124717e+21 gross 2.688454e+35
+CLEAN FCONE cycle 43 t2s 2 faces 8014879 momentum cut sum |dF| V/c^2 3.713058e+29
+CLEAN FCONE_LZ cycle 43 t2s 2 momentum removed (signed, V/c^2) x1 1.740848e+29 x2 -1.080584e+22 x3 9.199956e+20
+CLEAN FCONE cycle 43 t2s 3 faces 7929280 momentum cut sum |dF| V/c^2 3.697791e+29
+CLEAN FCONE_LZ cycle 43 t2s 3 momentum removed (signed, V/c^2) x1 1.756026e+29 x2 -3.069404e+22 x3 -3.357926e+21
+CLEAN PLEDGER cycle 43 dt 9.685271e+01 hflx -2.528235e+35 ntel -2.437911e+19 src -4.795054e+35 rad 2.266319e+35 cut -6.152441e+27 fwb -2.032332e+27 flr 4.316352e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.6387079408647302e+35 END 8.476572e+21 gross 2.737512e+35
+CLEAN FCONE cycle 44 t2s 2 faces 7845316 momentum cut sum |dF| V/c^2 3.592797e+29
+CLEAN FCONE_LZ cycle 44 t2s 2 momentum removed (signed, V/c^2) x1 1.686830e+29 x2 -3.061799e+22 x3 -1.033697e+21
+CLEAN FCONE cycle 44 t2s 3 faces 7759376 momentum cut sum |dF| V/c^2 3.572302e+29
+CLEAN FCONE_LZ cycle 44 t2s 3 momentum removed (signed, V/c^2) x1 1.700671e+29 x2 -3.986976e+21 x3 -5.705516e+21
+CLEAN PLEDGER cycle 44 dt 9.685269e+01 hflx -2.528240e+35 ntel 0.000000e+00 src -4.795055e+35 rad 2.266323e+35 cut -5.960639e+27 fwb -2.029533e+27 flr 4.335052e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.6863893596452663e+35 END -1.157671e+21 gross 2.785830e+35
+CLEAN FCONE cycle 45 t2s 2 faces 7682137 momentum cut sum |dF| V/c^2 3.472540e+29
+CLEAN FCONE_LZ cycle 45 t2s 2 momentum removed (signed, V/c^2) x1 1.634362e+29 x2 -2.270204e+22 x3 -3.872639e+21
+CLEAN FCONE cycle 45 t2s 3 faces 7597527 momentum cut sum |dF| V/c^2 3.447980e+29
+CLEAN FCONE_LZ cycle 45 t2s 3 momentum removed (signed, V/c^2) x1 1.646867e+29 x2 -4.749534e+21 x3 -5.731639e+21
+CLEAN PLEDGER cycle 45 dt 9.685267e+01 hflx -2.528244e+35 ntel -2.437912e+19 src -4.795055e+35 rad 2.266326e+35 cut -5.774303e+27 fwb -2.026712e+27 flr 4.356011e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7333692669227443e+35 END -4.763522e+21 gross 2.833430e+35
+CLEAN FCONE cycle 46 t2s 2 faces 7524102 momentum cut sum |dF| V/c^2 3.355325e+29
+CLEAN FCONE_LZ cycle 46 t2s 2 momentum removed (signed, V/c^2) x1 1.583751e+29 x2 -3.205838e+22 x3 -5.152283e+21
+CLEAN FCONE cycle 46 t2s 3 faces 7440816 momentum cut sum |dF| V/c^2 3.330507e+29
+CLEAN FCONE_LZ cycle 46 t2s 3 momentum removed (signed, V/c^2) x1 1.594163e+29 x2 4.469847e+21 x3 -5.612556e+21
+CLEAN PLEDGER cycle 46 dt 9.685265e+01 hflx -2.528248e+35 ntel 0.000000e+00 src -4.795055e+35 rad 2.266329e+35 cut -5.593730e+27 fwb -2.023028e+27 flr 4.370155e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7796647868388558e+35 END -1.457239e+20 gross 2.880330e+35
+CLEAN FCONE cycle 47 t2s 2 faces 7371322 momentum cut sum |dF| V/c^2 3.241249e+29
+CLEAN FCONE_LZ cycle 47 t2s 2 momentum removed (signed, V/c^2) x1 1.534002e+29 x2 -2.443771e+22 x3 -3.573954e+21
+CLEAN FCONE cycle 47 t2s 3 faces 7291105 momentum cut sum |dF| V/c^2 3.214383e+29
+CLEAN FCONE_LZ cycle 47 t2s 3 momentum removed (signed, V/c^2) x1 1.542711e+29 x2 -1.170219e+22 x3 -7.385992e+21
+CLEAN PLEDGER cycle 47 dt 9.685263e+01 hflx -2.528252e+35 ntel 0.000000e+00 src -4.795056e+35 rad 2.266332e+35 cut -5.416600e+27 fwb -2.019075e+27 flr 4.381944e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.8253003322333637e+35 END 1.831709e+21 gross 2.926566e+35
+CLEAN FCONE cycle 48 t2s 2 faces 7227320 momentum cut sum |dF| V/c^2 3.128590e+29
+CLEAN FCONE_LZ cycle 48 t2s 2 momentum removed (signed, V/c^2) x1 1.485460e+29 x2 -3.064825e+22 x3 -5.234832e+21
+CLEAN FCONE cycle 48 t2s 3 faces 7149983 momentum cut sum |dF| V/c^2 3.100460e+29
+CLEAN FCONE_LZ cycle 48 t2s 3 momentum removed (signed, V/c^2) x1 1.493052e+29 x2 1.199886e+22 x3 -6.445179e+21
+CLEAN PLEDGER cycle 48 dt 9.685261e+01 hflx -2.528256e+35 ntel 2.437914e+19 src -4.795056e+35 rad 2.266336e+35 cut -5.244329e+27 fwb -2.014848e+27 flr 4.397971e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.8702962761729635e+35 END -1.672349e+21 gross 2.972163e+35
+CLEAN FCONE cycle 49 t2s 2 faces 7091105 momentum cut sum |dF| V/c^2 3.019426e+29
+CLEAN FCONE_LZ cycle 49 t2s 2 momentum removed (signed, V/c^2) x1 1.438362e+29 x2 -3.809775e+22 x3 -6.722693e+21
+CLEAN FCONE cycle 49 t2s 3 faces 7016672 momentum cut sum |dF| V/c^2 2.991908e+29
+CLEAN FCONE_LZ cycle 49 t2s 3 momentum removed (signed, V/c^2) x1 1.444422e+29 x2 3.936056e+21 x3 -4.784471e+21
+CLEAN PLEDGER cycle 49 dt 9.685259e+01 hflx -2.528260e+35 ntel -2.437914e+19 src -4.795057e+35 rad 2.266339e+35 cut -5.076720e+27 fwb -2.009902e+27 flr 4.415446e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.9146726541284050e+35 END 6.916547e+21 gross 3.017137e+35
+CLEAN FCONE cycle 50 t2s 2 faces 6961126 momentum cut sum |dF| V/c^2 2.914612e+29
+CLEAN FCONE_LZ cycle 50 t2s 2 momentum removed (signed, V/c^2) x1 1.393040e+29 x2 -2.032379e+22 x3 -7.737412e+21
+CLEAN FCONE cycle 50 t2s 3 faces 6886136 momentum cut sum |dF| V/c^2 2.886922e+29
+CLEAN FCONE_LZ cycle 50 t2s 3 momentum removed (signed, V/c^2) x1 1.398280e+29 x2 -2.437636e+22 x3 -1.279713e+21
+CLEAN PLEDGER cycle 50 dt 9.685257e+01 hflx -2.528264e+35 ntel 0.000000e+00 src -4.795057e+35 rad 2.266342e+35 cut -4.916106e+27 fwb -2.004724e+27 flr 4.428695e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.9584448765709994e+35 END -1.147073e+21 gross 3.061511e+35
+CLEAN FCONE cycle 51 t2s 2 faces 6833562 momentum cut sum |dF| V/c^2 2.813705e+29
+CLEAN FCONE_LZ cycle 51 t2s 2 momentum removed (signed, V/c^2) x1 1.349288e+29 x2 -4.324254e+22 x3 -8.806933e+21
+CLEAN FCONE cycle 51 t2s 3 faces 6763470 momentum cut sum |dF| V/c^2 2.786451e+29
+CLEAN FCONE_LZ cycle 51 t2s 3 momentum removed (signed, V/c^2) x1 1.353974e+29 x2 -5.472058e+20 x3 -1.080620e+22
+CLEAN PLEDGER cycle 51 dt 9.685256e+01 hflx -2.528267e+35 ntel 0.000000e+00 src -4.795058e+35 rad 2.266345e+35 cut -4.761304e+27 fwb -1.999391e+27 flr 4.439331e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0016371087572954e+35 END 6.674409e+21 gross 3.105275e+35
+CLEAN FCONE cycle 52 t2s 2 faces 6712956 momentum cut sum |dF| V/c^2 2.715992e+29
+CLEAN FCONE_LZ cycle 52 t2s 2 momentum removed (signed, V/c^2) x1 1.307132e+29 x2 -3.849232e+22 x3 -8.331819e+21
+CLEAN FCONE cycle 52 t2s 3 faces 6644833 momentum cut sum |dF| V/c^2 2.690911e+29
+CLEAN FCONE_LZ cycle 52 t2s 3 momentum removed (signed, V/c^2) x1 1.311084e+29 x2 7.162169e+21 x3 -5.828521e+21
+CLEAN PLEDGER cycle 52 dt 9.685254e+01 hflx -2.528271e+35 ntel 0.000000e+00 src -4.795058e+35 rad 2.266347e+35 cut -4.611939e+27 fwb -1.993730e+27 flr 4.453751e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0442695626531462e+35 END -6.561443e+21 gross 3.148434e+35
+CLEAN FCONE cycle 53 t2s 2 faces 6595800 momentum cut sum |dF| V/c^2 2.622979e+29
+CLEAN FCONE_LZ cycle 53 t2s 2 momentum removed (signed, V/c^2) x1 1.266207e+29 x2 -1.971212e+22 x3 -8.762103e+21
+CLEAN FCONE cycle 53 t2s 3 faces 6530314 momentum cut sum |dF| V/c^2 2.596787e+29
+CLEAN FCONE_LZ cycle 53 t2s 3 momentum removed (signed, V/c^2) x1 1.268865e+29 x2 -3.553771e+22 x3 -3.410808e+21
+CLEAN PLEDGER cycle 53 dt 9.685253e+01 hflx -2.528274e+35 ntel 0.000000e+00 src -4.795058e+35 rad 2.266350e+35 cut -4.466337e+27 fwb -1.987458e+27 flr 4.469616e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0863537537392345e+35 END 5.444536e+21 gross 3.191000e+35
+CLEAN FCONE cycle 54 t2s 2 faces 6484616 momentum cut sum |dF| V/c^2 2.532306e+29
+CLEAN FCONE_LZ cycle 54 t2s 2 momentum removed (signed, V/c^2) x1 1.226512e+29 x2 -4.087408e+22 x3 -4.152230e+21
+CLEAN FCONE cycle 54 t2s 3 faces 6420840 momentum cut sum |dF| V/c^2 2.505509e+29
+CLEAN FCONE_LZ cycle 54 t2s 3 momentum removed (signed, V/c^2) x1 1.228864e+29 x2 3.676137e+21 x3 -1.366605e+22
+CLEAN PLEDGER cycle 54 dt 9.685251e+01 hflx -2.528277e+35 ntel 0.000000e+00 src -4.795059e+35 rad 2.266353e+35 cut -4.326089e+27 fwb -1.981232e+27 flr 4.482518e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.1279074216554743e+35 END -4.013345e+21 gross 3.232980e+35
+CLEAN FCONE cycle 55 t2s 2 faces 6377989 momentum cut sum |dF| V/c^2 2.444078e+29
+CLEAN FCONE_LZ cycle 55 t2s 2 momentum removed (signed, V/c^2) x1 1.188730e+29 x2 -4.096265e+22 x3 -1.333261e+22
+CLEAN FCONE cycle 55 t2s 3 faces 6315956 momentum cut sum |dF| V/c^2 2.417452e+29
+CLEAN FCONE_LZ cycle 55 t2s 3 momentum removed (signed, V/c^2) x1 1.190591e+29 x2 1.629155e+21 x3 -3.961639e+21
+CLEAN PLEDGER cycle 55 dt 9.685249e+01 hflx -2.528281e+35 ntel 0.000000e+00 src -4.795059e+35 rad 2.266355e+35 cut -4.192394e+27 fwb -1.974599e+27 flr 4.499959e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.1689388098413451e+35 END -3.255974e+20 gross 3.274375e+35
+CLEAN FCONE cycle 56 t2s 2 faces 6274680 momentum cut sum |dF| V/c^2 2.358472e+29
+CLEAN FCONE_LZ cycle 56 t2s 2 momentum removed (signed, V/c^2) x1 1.152236e+29 x2 -3.126145e+22 x3 -4.088799e+21
+CLEAN FCONE cycle 56 t2s 3 faces 6215904 momentum cut sum |dF| V/c^2 2.333568e+29
+CLEAN FCONE_LZ cycle 56 t2s 3 momentum removed (signed, V/c^2) x1 1.153895e+29 x2 -4.650009e+22 x3 -2.716683e+22
+CLEAN PLEDGER cycle 56 dt 9.685248e+01 hflx -2.528284e+35 ntel 0.000000e+00 src -4.795060e+35 rad 2.266358e+35 cut -4.063540e+27 fwb -1.967854e+27 flr 4.512106e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2094563467825865e+35 END -1.036865e+22 gross 3.315186e+35
+CLEAN FCONE cycle 57 t2s 2 faces 6176583 momentum cut sum |dF| V/c^2 2.276796e+29
+CLEAN FCONE_LZ cycle 57 t2s 2 momentum removed (signed, V/c^2) x1 1.117049e+29 x2 -4.248666e+22 x3 -1.295793e+22
+CLEAN FCONE cycle 57 t2s 3 faces 6120762 momentum cut sum |dF| V/c^2 2.253660e+29
+CLEAN FCONE_LZ cycle 57 t2s 3 momentum removed (signed, V/c^2) x1 1.118918e+29 x2 -4.315459e+22 x3 -1.321660e+22
+CLEAN PLEDGER cycle 57 dt 9.685247e+01 hflx -2.528287e+35 ntel 0.000000e+00 src -4.795060e+35 rad 2.266360e+35 cut -3.939716e+27 fwb -1.960681e+27 flr 4.520993e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2494716907103041e+35 END 7.017877e+21 gross 3.355420e+35
+CLEAN FCONE cycle 58 t2s 2 faces 6082620 momentum cut sum |dF| V/c^2 2.198839e+29
+CLEAN FCONE_LZ cycle 58 t2s 2 momentum removed (signed, V/c^2) x1 1.083453e+29 x2 -1.368254e+22 x3 -1.789462e+22
+CLEAN FCONE cycle 58 t2s 3 faces 6028113 momentum cut sum |dF| V/c^2 2.178065e+29
+CLEAN FCONE_LZ cycle 58 t2s 3 momentum removed (signed, V/c^2) x1 1.085801e+29 x2 -6.237758e+22 x3 -2.055552e+22
+CLEAN PLEDGER cycle 58 dt 9.685245e+01 hflx -2.528290e+35 ntel 0.000000e+00 src -4.795061e+35 rad 2.266363e+35 cut -3.821781e+27 fwb -1.953671e+27 flr 4.527049e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2889803411512589e+35 END 7.957107e+21 gross 3.395073e+35
+CLEAN FCONE cycle 59 t2s 2 faces 5991419 momentum cut sum |dF| V/c^2 2.125162e+29
+CLEAN FCONE_LZ cycle 59 t2s 2 momentum removed (signed, V/c^2) x1 1.051728e+29 x2 -3.906139e+21 x3 -1.739251e+22
+CLEAN FCONE cycle 59 t2s 3 faces 5938542 momentum cut sum |dF| V/c^2 2.104897e+29
+CLEAN FCONE_LZ cycle 59 t2s 3 momentum removed (signed, V/c^2) x1 1.053521e+29 x2 -1.300678e+23 x3 -2.272922e+22
+CLEAN PLEDGER cycle 59 dt 9.685244e+01 hflx -2.528293e+35 ntel 0.000000e+00 src -4.795061e+35 rad 2.266365e+35 cut -3.709373e+27 fwb -1.946340e+27 flr 4.531380e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3279869063891885e+35 END -3.032246e+21 gross 3.434151e+35
+CLEAN FCONE cycle 60 t2s 2 faces 5904700 momentum cut sum |dF| V/c^2 2.054523e+29
+CLEAN FCONE_LZ cycle 60 t2s 2 momentum removed (signed, V/c^2) x1 1.021087e+29 x2 -4.222966e+22 x3 -2.542086e+22
+CLEAN FCONE cycle 60 t2s 3 faces 5854016 momentum cut sum |dF| V/c^2 2.035990e+29
+CLEAN FCONE_LZ cycle 60 t2s 3 momentum removed (signed, V/c^2) x1 1.023010e+29 x2 -4.470707e+22 x3 -1.447991e+22
+CLEAN PLEDGER cycle 60 dt 9.685242e+01 hflx -2.528297e+35 ntel 0.000000e+00 src -4.795062e+35 rad 2.266368e+35 cut -3.601492e+27 fwb -1.938765e+27 flr 4.532694e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3664913973553994e+35 END 6.919177e+21 gross 3.472654e+35
+CLEAN FCONE cycle 61 t2s 2 faces 5819992 momentum cut sum |dF| V/c^2 1.987013e+29
+CLEAN FCONE_LZ cycle 61 t2s 2 momentum removed (signed, V/c^2) x1 9.918210e+28 x2 -4.972400e+22 x3 -2.102015e+22
+CLEAN FCONE cycle 61 t2s 3 faces 5771758 momentum cut sum |dF| V/c^2 1.969834e+29
+CLEAN FCONE_LZ cycle 61 t2s 3 momentum removed (signed, V/c^2) x1 9.939154e+28 x2 3.188713e+22 x3 -2.304776e+22
+CLEAN PLEDGER cycle 61 dt 9.685241e+01 hflx -2.528300e+35 ntel 0.000000e+00 src -4.795062e+35 rad 2.266370e+35 cut -3.498502e+27 fwb -1.930845e+27 flr 4.532511e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4044837016937296e+35 END -4.411711e+21 gross 3.510587e+35
+CLEAN FCONE cycle 62 t2s 2 faces 5739938 momentum cut sum |dF| V/c^2 1.923489e+29
+CLEAN FCONE_LZ cycle 62 t2s 2 momentum removed (signed, V/c^2) x1 9.640829e+28 x2 6.393734e+21 x3 -2.219955e+22
+CLEAN FCONE cycle 62 t2s 3 faces 5692204 momentum cut sum |dF| V/c^2 1.907633e+29
+CLEAN FCONE_LZ cycle 62 t2s 3 momentum removed (signed, V/c^2) x1 9.658856e+28 x2 -1.721950e+23 x3 -1.359754e+22
+CLEAN PLEDGER cycle 62 dt 9.685239e+01 hflx -2.528303e+35 ntel 0.000000e+00 src -4.795063e+35 rad 2.266373e+35 cut -3.400419e+27 fwb -1.923434e+27 flr 4.528982e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4419598576598369e+35 END -1.091163e+22 gross 3.547952e+35
+CLEAN FCONE cycle 63 t2s 2 faces 5661860 momentum cut sum |dF| V/c^2 1.862241e+29
+CLEAN FCONE_LZ cycle 63 t2s 2 momentum removed (signed, V/c^2) x1 9.370564e+28 x2 4.420218e+22 x3 -1.236701e+22
+CLEAN FCONE cycle 63 t2s 3 faces 5616880 momentum cut sum |dF| V/c^2 1.848439e+29
+CLEAN FCONE_LZ cycle 63 t2s 3 momentum removed (signed, V/c^2) x1 9.402399e+28 x2 -1.686617e+23 x3 -2.115914e+22
+CLEAN PLEDGER cycle 63 dt 9.685238e+01 hflx -2.528307e+35 ntel 0.000000e+00 src -4.795063e+35 rad 2.266375e+35 cut -3.306573e+27 fwb -1.915650e+27 flr 4.527678e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4789166712856931e+35 END -5.366520e+21 gross 3.584757e+35
+CLEAN FCONE cycle 64 t2s 2 faces 5587812 momentum cut sum |dF| V/c^2 1.804124e+29
+CLEAN FCONE_LZ cycle 64 t2s 2 momentum removed (signed, V/c^2) x1 9.118556e+28 x2 -1.030157e+23 x3 -1.428212e+22
+CLEAN FCONE cycle 64 t2s 3 faces 5544094 momentum cut sum |dF| V/c^2 1.790280e+29
+CLEAN FCONE_LZ cycle 64 t2s 3 momentum removed (signed, V/c^2) x1 9.143076e+28 x2 1.215580e+23 x3 -1.187315e+22
+CLEAN PLEDGER cycle 64 dt 9.685237e+01 hflx -2.528310e+35 ntel 4.875840e+19 src -4.795064e+35 rad 2.266378e+35 cut -3.216981e+27 fwb -1.908249e+27 flr 4.523720e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5153458884066866e+35 END 3.213172e+21 gross 3.621011e+35
+CLEAN FCONE cycle 65 t2s 2 faces 5516477 momentum cut sum |dF| V/c^2 1.748840e+29
+CLEAN FCONE_LZ cycle 65 t2s 2 momentum removed (signed, V/c^2) x1 8.878696e+28 x2 -4.618479e+22 x3 -1.212748e+22
+CLEAN FCONE cycle 65 t2s 3 faces 5473492 momentum cut sum |dF| V/c^2 1.734745e+29
+CLEAN FCONE_LZ cycle 65 t2s 3 momentum removed (signed, V/c^2) x1 8.905453e+28 x2 -2.078669e+22 x3 -1.239479e+22
+CLEAN PLEDGER cycle 65 dt 9.685235e+01 hflx -2.528314e+35 ntel -2.437920e+19 src -4.795064e+35 rad 2.266380e+35 cut -3.132657e+27 fwb -1.899856e+27 flr 4.521099e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5512397710632424e+35 END 3.207823e+21 gross 3.656723e+35
+CLEAN FCONE cycle 66 t2s 2 faces 5446155 momentum cut sum |dF| V/c^2 1.695137e+29
+CLEAN FCONE_LZ cycle 66 t2s 2 momentum removed (signed, V/c^2) x1 8.647145e+28 x2 -3.698584e+22 x3 -1.322123e+22
+CLEAN FCONE cycle 66 t2s 3 faces 5406588 momentum cut sum |dF| V/c^2 1.683366e+29
+CLEAN FCONE_LZ cycle 66 t2s 3 momentum removed (signed, V/c^2) x1 8.685219e+28 x2 1.617461e+22 x3 -9.068172e+20
+CLEAN PLEDGER cycle 66 dt 9.685234e+01 hflx -2.528317e+35 ntel 2.437921e+19 src -4.795065e+35 rad 2.266383e+35 cut -3.052200e+27 fwb -1.891398e+27 flr 4.517270e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5865918553744998e+35 END 1.910415e+21 gross 3.691900e+35
+CLEAN FCONE cycle 67 t2s 2 faces 5380311 momentum cut sum |dF| V/c^2 1.644530e+29
+CLEAN FCONE_LZ cycle 67 t2s 2 momentum removed (signed, V/c^2) x1 8.433008e+28 x2 -7.305308e+22 x3 -1.003202e+22
+CLEAN FCONE cycle 67 t2s 3 faces 5339562 momentum cut sum |dF| V/c^2 1.634099e+29
+CLEAN FCONE_LZ cycle 67 t2s 3 momentum removed (signed, V/c^2) x1 8.472857e+28 x2 -8.695762e+21 x3 -1.558677e+21
+CLEAN PLEDGER cycle 67 dt 9.685232e+01 hflx -2.528321e+35 ntel -2.437921e+19 src -4.795065e+35 rad 2.266385e+35 cut -2.976897e+27 fwb -1.882792e+27 flr 4.513473e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6213971165091173e+35 END 4.843212e+21 gross 3.726563e+35
+CLEAN FCONE cycle 68 t2s 2 faces 5313761 momentum cut sum |dF| V/c^2 1.597128e+29
+CLEAN FCONE_LZ cycle 68 t2s 2 momentum removed (signed, V/c^2) x1 8.231153e+28 x2 -8.763254e+21 x3 -9.060850e+21
+CLEAN FCONE cycle 68 t2s 3 faces 5275026 momentum cut sum |dF| V/c^2 1.588724e+29
+CLEAN FCONE_LZ cycle 68 t2s 3 momentum removed (signed, V/c^2) x1 8.282007e+28 x2 -8.954303e+22 x3 -2.344374e+21
+CLEAN PLEDGER cycle 68 dt 9.685231e+01 hflx -2.528324e+35 ntel 0.000000e+00 src -4.795066e+35 rad 2.266388e+35 cut -2.906876e+27 fwb -1.874063e+27 flr 4.511221e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6556536187162281e+35 END 7.060695e+21 gross 3.760726e+35
+CLEAN FCONE cycle 69 t2s 2 faces 5250252 momentum cut sum |dF| V/c^2 1.552695e+29
+CLEAN FCONE_LZ cycle 69 t2s 2 momentum removed (signed, V/c^2) x1 8.044352e+28 x2 1.571666e+20 x3 -6.063420e+21
+CLEAN FCONE cycle 69 t2s 3 faces 5211719 momentum cut sum |dF| V/c^2 1.545536e+29
+CLEAN FCONE_LZ cycle 69 t2s 3 momentum removed (signed, V/c^2) x1 8.101709e+28 x2 -8.010390e+22 x3 -4.223327e+21
+CLEAN PLEDGER cycle 69 dt 9.685229e+01 hflx -2.528328e+35 ntel 0.000000e+00 src -4.795067e+35 rad 2.266391e+35 cut -2.841698e+27 fwb -1.865199e+27 flr 4.507604e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6893660505860359e+35 END -8.110564e+20 gross 3.794411e+35
+CLEAN FCONE cycle 70 t2s 2 faces 5188617 momentum cut sum |dF| V/c^2 1.511459e+29
+CLEAN FCONE_LZ cycle 70 t2s 2 momentum removed (signed, V/c^2) x1 7.870956e+28 x2 -1.152595e+23 x3 1.097746e+21
+CLEAN FCONE cycle 70 t2s 3 faces 5151451 momentum cut sum |dF| V/c^2 1.506215e+29
+CLEAN FCONE_LZ cycle 70 t2s 3 momentum removed (signed, V/c^2) x1 7.934551e+28 x2 6.163383e+22 x3 -9.955435e+21
+CLEAN PLEDGER cycle 70 dt 9.685227e+01 hflx -2.528332e+35 ntel 0.000000e+00 src -4.795067e+35 rad 2.266393e+35 cut -2.781217e+27 fwb -1.856200e+27 flr 4.504351e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7225341791584114e+35 END 8.386881e+20 gross 3.827630e+35
+CLEAN FCONE cycle 71 t2s 2 faces 5128597 momentum cut sum |dF| V/c^2 1.472652e+29
+CLEAN FCONE_LZ cycle 71 t2s 2 momentum removed (signed, V/c^2) x1 7.707010e+28 x2 4.634574e+22 x3 -7.104116e+21
+CLEAN FCONE cycle 71 t2s 3 faces 5093292 momentum cut sum |dF| V/c^2 1.470043e+29
+CLEAN FCONE_LZ cycle 71 t2s 3 momentum removed (signed, V/c^2) x1 7.781549e+28 x2 -1.593799e+23 x3 5.392051e+21
+CLEAN PLEDGER cycle 71 dt 9.685226e+01 hflx -2.528335e+35 ntel 0.000000e+00 src -4.795068e+35 rad 2.266396e+35 cut -2.724554e+27 fwb -1.847058e+27 flr 4.502251e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7551671532135792e+35 END -3.565603e+21 gross 3.860399e+35
+CLEAN FCONE cycle 72 t2s 2 faces 5070213 momentum cut sum |dF| V/c^2 1.437179e+29
+CLEAN FCONE_LZ cycle 72 t2s 2 momentum removed (signed, V/c^2) x1 7.555518e+28 x2 -1.139363e+23 x3 2.040655e+21
+CLEAN FCONE cycle 72 t2s 3 faces 5035493 momentum cut sum |dF| V/c^2 1.436208e+29
+CLEAN FCONE_LZ cycle 72 t2s 3 momentum removed (signed, V/c^2) x1 7.636561e+28 x2 1.484015e+23 x3 3.580136e+21
+CLEAN PLEDGER cycle 72 dt 9.685224e+01 hflx -2.528338e+35 ntel 0.000000e+00 src -4.795068e+35 rad 2.266398e+35 cut -2.671822e+27 fwb -1.837760e+27 flr 4.498479e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7872754841357807e+35 END -6.544847e+21 gross 3.892735e+35
+CLEAN FCONE cycle 73 t2s 2 faces 5013953 momentum cut sum |dF| V/c^2 1.404011e+29
+CLEAN FCONE_LZ cycle 73 t2s 2 momentum removed (signed, V/c^2) x1 7.413530e+28 x2 -5.719234e+22 x3 2.385052e+21
+CLEAN FCONE cycle 73 t2s 3 faces 4979739 momentum cut sum |dF| V/c^2 1.403299e+29
+CLEAN FCONE_LZ cycle 73 t2s 3 momentum removed (signed, V/c^2) x1 7.496121e+28 x2 1.039125e+22 x3 1.137061e+22
+CLEAN PLEDGER cycle 73 dt 9.685223e+01 hflx -2.528342e+35 ntel 0.000000e+00 src -4.795069e+35 rad 2.266401e+35 cut -2.621929e+27 fwb -1.828340e+27 flr 4.495918e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8188722071196203e+35 END 4.731906e+21 gross 3.924654e+35
+CLEAN FCONE cycle 74 t2s 2 faces 4957628 momentum cut sum |dF| V/c^2 1.372641e+29
+CLEAN FCONE_LZ cycle 74 t2s 2 momentum removed (signed, V/c^2) x1 7.282419e+28 x2 -7.574004e+22 x3 -1.032873e+21
+CLEAN FCONE cycle 74 t2s 3 faces 4925302 momentum cut sum |dF| V/c^2 1.373378e+29
+CLEAN FCONE_LZ cycle 74 t2s 3 momentum removed (signed, V/c^2) x1 7.364235e+28 x2 1.007566e+23 x3 2.752221e+22
+CLEAN PLEDGER cycle 74 dt 9.685221e+01 hflx -2.528345e+35 ntel 0.000000e+00 src -4.795069e+35 rad 2.266403e+35 cut -2.575630e+27 fwb -1.818812e+27 flr 4.491816e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8499653901655522e+35 END 5.509313e+21 gross 3.956162e+35
+CLEAN FCONE cycle 75 t2s 2 faces 4904311 momentum cut sum |dF| V/c^2 1.342929e+29
+CLEAN FCONE_LZ cycle 75 t2s 2 momentum removed (signed, V/c^2) x1 7.154885e+28 x2 -1.353804e+23 x3 9.131334e+21
+CLEAN FCONE cycle 75 t2s 3 faces 4873682 momentum cut sum |dF| V/c^2 1.344909e+29
+CLEAN FCONE_LZ cycle 75 t2s 3 momentum removed (signed, V/c^2) x1 7.245458e+28 x2 1.570784e+23 x3 1.304802e+22
+CLEAN PLEDGER cycle 75 dt 9.685220e+01 hflx -2.528348e+35 ntel -2.437924e+19 src -4.795070e+35 rad 2.266406e+35 cut -2.531577e+27 fwb -1.809192e+27 flr 4.489630e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8805874793470375e+35 END -8.713427e+21 gross 3.987275e+35
+CLEAN FCONE cycle 76 t2s 2 faces 4854736 momentum cut sum |dF| V/c^2 1.315207e+29
+CLEAN FCONE_LZ cycle 76 t2s 2 momentum removed (signed, V/c^2) x1 7.035651e+28 x2 5.948837e+22 x3 1.164923e+22
+CLEAN FCONE cycle 76 t2s 3 faces 4823853 momentum cut sum |dF| V/c^2 1.317871e+29
+CLEAN FCONE_LZ cycle 76 t2s 3 momentum removed (signed, V/c^2) x1 7.129742e+28 x2 -2.058937e+23 x3 1.936282e+22
+CLEAN PLEDGER cycle 76 dt 9.685218e+01 hflx -2.528351e+35 ntel 0.000000e+00 src -4.795070e+35 rad 2.266408e+35 cut -2.489908e+27 fwb -1.799492e+27 flr 4.487153e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9107538680834147e+35 END 5.856042e+21 gross 4.017996e+35
+CLEAN FCONE cycle 77 t2s 2 faces 4805270 momentum cut sum |dF| V/c^2 1.288861e+29
+CLEAN FCONE_LZ cycle 77 t2s 2 momentum removed (signed, V/c^2) x1 6.922373e+28 x2 -1.211009e+23 x3 1.064491e+22
+CLEAN FCONE cycle 77 t2s 3 faces 4774628 momentum cut sum |dF| V/c^2 1.292342e+29
+CLEAN FCONE_LZ cycle 77 t2s 3 momentum removed (signed, V/c^2) x1 7.018674e+28 x2 2.387783e+23 x3 4.692711e+22
+CLEAN PLEDGER cycle 77 dt 9.685217e+01 hflx -2.528354e+35 ntel -2.437925e+19 src -4.795071e+35 rad 2.266411e+35 cut -2.450204e+27 fwb -1.789708e+27 flr 4.484589e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9404811636061453e+35 END -3.484269e+21 gross 4.048339e+35
+CLEAN FCONE cycle 78 t2s 2 faces 4756375 momentum cut sum |dF| V/c^2 1.263762e+29
+CLEAN FCONE_LZ cycle 78 t2s 2 momentum removed (signed, V/c^2) x1 6.813808e+28 x2 -1.761878e+23 x3 1.830607e+22
+CLEAN FCONE cycle 78 t2s 3 faces 4725478 momentum cut sum |dF| V/c^2 1.268208e+29
+CLEAN FCONE_LZ cycle 78 t2s 3 momentum removed (signed, V/c^2) x1 6.914433e+28 x2 3.034946e+23 x3 3.571224e+22
+CLEAN PLEDGER cycle 78 dt 9.685216e+01 hflx -2.528356e+35 ntel 0.000000e+00 src -4.795072e+35 rad 2.266413e+35 cut -2.412380e+27 fwb -1.779836e+27 flr 4.481708e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9697927592690342e+35 END 3.604316e+21 gross 4.078310e+35
+CLEAN FCONE cycle 79 t2s 2 faces 4707619 momentum cut sum |dF| V/c^2 1.239854e+29
+CLEAN FCONE_LZ cycle 79 t2s 2 momentum removed (signed, V/c^2) x1 6.708228e+28 x2 -7.241804e+22 x3 2.289850e+22
+CLEAN FCONE cycle 79 t2s 3 faces 4678338 momentum cut sum |dF| V/c^2 1.244023e+29
+CLEAN FCONE_LZ cycle 79 t2s 3 momentum removed (signed, V/c^2) x1 6.809574e+28 x2 3.271568e+22 x3 5.881371e+21
+CLEAN PLEDGER cycle 79 dt 9.685214e+01 hflx -2.528359e+35 ntel 0.000000e+00 src -4.795072e+35 rad 2.266415e+35 cut -2.375236e+27 fwb -1.769888e+27 flr 4.480571e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9987147673391356e+35 END 3.978507e+21 gross 4.107913e+35
+CLEAN FCONE cycle 80 t2s 2 faces 4661094 momentum cut sum |dF| V/c^2 1.216471e+29
+CLEAN FCONE_LZ cycle 80 t2s 2 momentum removed (signed, V/c^2) x1 6.607059e+28 x2 3.054795e+22 x3 1.620441e+22
+CLEAN FCONE cycle 80 t2s 3 faces 4633009 momentum cut sum |dF| V/c^2 1.221098e+29
+CLEAN FCONE_LZ cycle 80 t2s 3 momentum removed (signed, V/c^2) x1 6.710886e+28 x2 -1.963538e+23 x3 2.127144e+22
+CLEAN PLEDGER cycle 80 dt 9.685213e+01 hflx -2.528361e+35 ntel 0.000000e+00 src -4.795073e+35 rad 2.266417e+35 cut -2.339828e+27 fwb -1.759850e+27 flr 4.478112e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0272667943864596e+35 END -3.987723e+20 gross 4.137157e+35
+CLEAN FCONE cycle 81 t2s 2 faces 4615863 momentum cut sum |dF| V/c^2 1.193221e+29
+CLEAN FCONE_LZ cycle 81 t2s 2 momentum removed (signed, V/c^2) x1 6.505015e+28 x2 -7.523257e+22 x3 1.019714e+22
+CLEAN FCONE cycle 81 t2s 3 faces 4589098 momentum cut sum |dF| V/c^2 1.198493e+29
+CLEAN FCONE_LZ cycle 81 t2s 3 momentum removed (signed, V/c^2) x1 6.618612e+28 x2 5.271391e+22 x3 1.991884e+22
+CLEAN PLEDGER cycle 81 dt 9.685212e+01 hflx -2.528363e+35 ntel 0.000000e+00 src -4.795073e+35 rad 2.266419e+35 cut -2.304865e+27 fwb -1.749684e+27 flr 4.477498e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0554671805683591e+35 END -4.430076e+21 gross 4.166044e+35
+CLEAN FCONE cycle 82 t2s 2 faces 4573290 momentum cut sum |dF| V/c^2 1.171228e+29
+CLEAN FCONE_LZ cycle 82 t2s 2 momentum removed (signed, V/c^2) x1 6.412853e+28 x2 3.937785e+22 x3 1.073784e+22
+CLEAN FCONE cycle 82 t2s 3 faces 4546191 momentum cut sum |dF| V/c^2 1.176977e+29
+CLEAN FCONE_LZ cycle 82 t2s 3 momentum removed (signed, V/c^2) x1 6.523549e+28 x2 -1.726911e+23 x3 1.138706e+22
+CLEAN PLEDGER cycle 82 dt 9.685211e+01 hflx -2.528365e+35 ntel -2.437927e+19 src -4.795074e+35 rad 2.266421e+35 cut -2.272077e+27 fwb -1.739380e+27 flr 4.474049e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0833419417832380e+35 END -1.367040e+21 gross 4.194568e+35
+CLEAN FCONE cycle 83 t2s 2 faces 4530233 momentum cut sum |dF| V/c^2 1.150421e+29
+CLEAN FCONE_LZ cycle 83 t2s 2 momentum removed (signed, V/c^2) x1 6.321838e+28 x2 -1.949811e+22 x3 1.531252e+22
+CLEAN FCONE cycle 83 t2s 3 faces 4504558 momentum cut sum |dF| V/c^2 1.156953e+29
+CLEAN FCONE_LZ cycle 83 t2s 3 momentum removed (signed, V/c^2) x1 6.433239e+28 x2 -3.570118e+22 x3 -1.048875e+21
+CLEAN PLEDGER cycle 83 dt 9.685209e+01 hflx -2.528367e+35 ntel 0.000000e+00 src -4.795075e+35 rad 2.266423e+35 cut -2.240066e+27 fwb -1.728983e+27 flr 4.472688e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1109006451781145e+35 END 4.285597e+21 gross 4.222738e+35
+CLEAN FCONE cycle 84 t2s 2 faces 4489570 momentum cut sum |dF| V/c^2 1.130933e+29
+CLEAN FCONE_LZ cycle 84 t2s 2 momentum removed (signed, V/c^2) x1 6.234800e+28 x2 -4.688321e+22 x3 1.451058e+22
+CLEAN FCONE cycle 84 t2s 3 faces 4464893 momentum cut sum |dF| V/c^2 1.138284e+29
+CLEAN FCONE_LZ cycle 84 t2s 3 momentum removed (signed, V/c^2) x1 6.346379e+28 x2 -8.532996e+22 x3 -7.915082e+20
+CLEAN PLEDGER cycle 84 dt 9.685208e+01 hflx -2.528369e+35 ntel 0.000000e+00 src -4.795075e+35 rad 2.266425e+35 cut -2.209402e+27 fwb -1.718541e+27 flr 4.471295e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1381625174795652e+35 END -1.961812e+20 gross 4.250549e+35
+CLEAN FCONE cycle 85 t2s 2 faces 4450068 momentum cut sum |dF| V/c^2 1.112337e+29
+CLEAN FCONE_LZ cycle 85 t2s 2 momentum removed (signed, V/c^2) x1 6.146202e+28 x2 3.758765e+22 x3 1.593774e+22
+CLEAN FCONE cycle 85 t2s 3 faces 4425680 momentum cut sum |dF| V/c^2 1.120747e+29
+CLEAN FCONE_LZ cycle 85 t2s 3 momentum removed (signed, V/c^2) x1 6.263446e+28 x2 -7.982832e+22 x3 -3.755184e+21
+CLEAN PLEDGER cycle 85 dt 9.685207e+01 hflx -2.528371e+35 ntel 0.000000e+00 src -4.795076e+35 rad 2.266427e+35 cut -2.178755e+27 fwb -1.708030e+27 flr 4.470060e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1651419394902658e+35 END -7.215614e+21 gross 4.278001e+35
+CLEAN FCONE cycle 86 t2s 2 faces 4410782 momentum cut sum |dF| V/c^2 1.094579e+29
+CLEAN FCONE_LZ cycle 86 t2s 2 momentum removed (signed, V/c^2) x1 6.059495e+28 x2 -5.603628e+22 x3 8.705898e+21
+CLEAN FCONE cycle 86 t2s 3 faces 4387545 momentum cut sum |dF| V/c^2 1.102767e+29
+CLEAN FCONE_LZ cycle 86 t2s 3 momentum removed (signed, V/c^2) x1 6.172668e+28 x2 2.323178e+22 x3 -5.930115e+21
+CLEAN PLEDGER cycle 86 dt 9.685206e+01 hflx -2.528372e+35 ntel 2.437928e+19 src -4.795076e+35 rad 2.266428e+35 cut -2.147769e+27 fwb -1.697426e+27 flr 4.466374e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1918415118158173e+35 END 3.559046e+21 gross 4.305095e+35
+CLEAN FCONE cycle 87 t2s 2 faces 4374241 momentum cut sum |dF| V/c^2 1.077130e+29
+CLEAN FCONE_LZ cycle 87 t2s 2 momentum removed (signed, V/c^2) x1 5.975028e+28 x2 -8.785723e+22 x3 9.886122e+21
+CLEAN FCONE cycle 87 t2s 3 faces 4351877 momentum cut sum |dF| V/c^2 1.084271e+29
+CLEAN FCONE_LZ cycle 87 t2s 3 momentum removed (signed, V/c^2) x1 6.080400e+28 x2 1.174140e+23 x3 9.659429e+21
+CLEAN PLEDGER cycle 87 dt 9.685205e+01 hflx -2.528374e+35 ntel 0.000000e+00 src -4.795077e+35 rad 2.266430e+35 cut -2.117187e+27 fwb -1.686730e+27 flr 4.466676e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2182710954346816e+35 END -4.003006e+21 gross 4.331830e+35
+CLEAN FCONE cycle 88 t2s 2 faces 4339053 momentum cut sum |dF| V/c^2 1.059655e+29
+CLEAN FCONE_LZ cycle 88 t2s 2 momentum removed (signed, V/c^2) x1 5.887811e+28 x2 -7.316418e+22 x3 9.615907e+21
+CLEAN FCONE cycle 88 t2s 3 faces 4317481 momentum cut sum |dF| V/c^2 1.066767e+29
+CLEAN FCONE_LZ cycle 88 t2s 3 momentum removed (signed, V/c^2) x1 5.989879e+28 x2 -9.131931e+22 x3 7.638788e+21
+CLEAN PLEDGER cycle 88 dt 9.685204e+01 hflx -2.528376e+35 ntel 0.000000e+00 src -4.795078e+35 rad 2.266432e+35 cut -2.086101e+27 fwb -1.675966e+27 flr 4.465349e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2444324683940379e+35 END -4.500211e+21 gross 4.358198e+35
+CLEAN FCONE cycle 89 t2s 2 faces 4304490 momentum cut sum |dF| V/c^2 1.042329e+29
+CLEAN FCONE_LZ cycle 89 t2s 2 momentum removed (signed, V/c^2) x1 5.798280e+28 x2 8.263952e+22 x3 1.163586e+22
+CLEAN FCONE cycle 89 t2s 3 faces 4283282 momentum cut sum |dF| V/c^2 1.049208e+29
+CLEAN FCONE_LZ cycle 89 t2s 3 momentum removed (signed, V/c^2) x1 5.897892e+28 x2 -1.397296e+23 x3 8.344091e+21
+CLEAN PLEDGER cycle 89 dt 9.685203e+01 hflx -2.528378e+35 ntel 0.000000e+00 src -4.795078e+35 rad 2.266433e+35 cut -2.054286e+27 fwb -1.665141e+27 flr 4.462640e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2703238670773506e+35 END -8.014115e+21 gross 4.384201e+35
+CLEAN FCONE cycle 90 t2s 2 faces 4271054 momentum cut sum |dF| V/c^2 1.025031e+29
+CLEAN FCONE_LZ cycle 90 t2s 2 momentum removed (signed, V/c^2) x1 5.707916e+28 x2 -5.320516e+22 x3 5.688811e+21
+CLEAN FCONE cycle 90 t2s 3 faces 4251037 momentum cut sum |dF| V/c^2 1.030447e+29
+CLEAN FCONE_LZ cycle 90 t2s 3 momentum removed (signed, V/c^2) x1 5.796988e+28 x2 -3.224353e+21 x3 8.068496e+21
+CLEAN PLEDGER cycle 90 dt 9.685202e+01 hflx -2.528380e+35 ntel 0.000000e+00 src -4.795079e+35 rad 2.266435e+35 cut -2.021343e+27 fwb -1.654246e+27 flr 4.461814e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2959463014062243e+35 END 4.195857e+21 gross 4.409839e+35
+CLEAN FCONE cycle 91 t2s 2 faces 4238808 momentum cut sum |dF| V/c^2 1.007295e+29
+CLEAN FCONE_LZ cycle 91 t2s 2 momentum removed (signed, V/c^2) x1 5.616062e+28 x2 -5.143006e+22 x3 6.783343e+21
+CLEAN FCONE cycle 91 t2s 3 faces 4219401 momentum cut sum |dF| V/c^2 1.011613e+29
+CLEAN FCONE_LZ cycle 91 t2s 3 momentum removed (signed, V/c^2) x1 5.692831e+28 x2 -7.483160e+22 x3 4.443776e+21
+CLEAN PLEDGER cycle 91 dt 9.685201e+01 hflx -2.528381e+35 ntel 0.000000e+00 src -4.795079e+35 rad 2.266436e+35 cut -1.987693e+27 fwb -1.643255e+27 flr 4.461043e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3212831530720005e+35 END -4.230535e+21 gross 4.435115e+35
+CLEAN FCONE cycle 92 t2s 2 faces 4208415 momentum cut sum |dF| V/c^2 9.892440e+28
+CLEAN FCONE_LZ cycle 92 t2s 2 momentum removed (signed, V/c^2) x1 5.519349e+28 x2 2.219127e+23 x3 5.420596e+21
+CLEAN FCONE cycle 92 t2s 3 faces 4189366 momentum cut sum |dF| V/c^2 9.918470e+28
+CLEAN FCONE_LZ cycle 92 t2s 3 momentum removed (signed, V/c^2) x1 5.580269e+28 x2 -5.918488e+23 x3 2.468777e+21
+CLEAN PLEDGER cycle 92 dt 9.685201e+01 hflx -2.528383e+35 ntel 0.000000e+00 src -4.795080e+35 rad 2.266438e+35 cut -1.951963e+27 fwb -1.632178e+27 flr 4.458888e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3463378389729248e+35 END -6.791370e+21 gross 4.460029e+35
+CLEAN FCONE cycle 93 t2s 2 faces 4178925 momentum cut sum |dF| V/c^2 9.708057e+28
+CLEAN FCONE_LZ cycle 93 t2s 2 momentum removed (signed, V/c^2) x1 5.421082e+28 x2 -3.899871e+22 x3 6.995658e+21
+CLEAN FCONE cycle 93 t2s 3 faces 4160948 momentum cut sum |dF| V/c^2 9.704315e+28
+CLEAN FCONE_LZ cycle 93 t2s 3 momentum removed (signed, V/c^2) x1 5.459862e+28 x2 -1.152680e+23 x3 -1.945246e+21
+CLEAN PLEDGER cycle 93 dt 9.685200e+01 hflx -2.528385e+35 ntel -2.437929e+19 src -4.795081e+35 rad 2.266440e+35 cut -1.915037e+27 fwb -1.621012e+27 flr 4.458699e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3710932224687117e+35 END 3.460319e+21 gross 4.484584e+35
+CLEAN FCONE cycle 94 t2s 2 faces 4150385 momentum cut sum |dF| V/c^2 9.510206e+28
+CLEAN FCONE_LZ cycle 94 t2s 2 momentum removed (signed, V/c^2) x1 5.318002e+28 x2 5.262119e+22 x3 4.332277e+20
+CLEAN FCONE cycle 94 t2s 3 faces 4132181 momentum cut sum |dF| V/c^2 9.485472e+28
+CLEAN FCONE_LZ cycle 94 t2s 3 momentum removed (signed, V/c^2) x1 5.341222e+28 x2 -1.796208e+23 x3 -1.691169e+21
+CLEAN PLEDGER cycle 94 dt 9.685199e+01 hflx -2.528388e+35 ntel 0.000000e+00 src -4.795081e+35 rad 2.266441e+35 cut -1.877093e+27 fwb -1.609751e+27 flr 4.456543e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3955425360775689e+35 END 9.212259e+21 gross 4.508780e+35
+CLEAN FCONE cycle 95 t2s 2 faces 4122023 momentum cut sum |dF| V/c^2 9.305123e+28
+CLEAN FCONE_LZ cycle 95 t2s 2 momentum removed (signed, V/c^2) x1 5.209242e+28 x2 -5.007111e+22 x3 -1.285835e+21
+CLEAN FCONE cycle 95 t2s 3 faces 4103273 momentum cut sum |dF| V/c^2 9.261305e+28
+CLEAN FCONE_LZ cycle 95 t2s 3 momentum removed (signed, V/c^2) x1 5.218318e+28 x2 8.894566e+21 x3 -2.942860e+21
+CLEAN PLEDGER cycle 95 dt 9.685198e+01 hflx -2.528390e+35 ntel 4.875860e+19 src -4.795082e+35 rad 2.266443e+35 cut -1.837293e+27 fwb -1.598398e+27 flr 4.456899e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4196758917036264e+35 END -4.003674e+20 gross 4.532621e+35
+CLEAN FCONE cycle 96 t2s 2 faces 4093515 momentum cut sum |dF| V/c^2 9.096199e+28
+CLEAN FCONE_LZ cycle 96 t2s 2 momentum removed (signed, V/c^2) x1 5.102312e+28 x2 -5.242024e+22 x3 -2.813266e+21
+CLEAN FCONE cycle 96 t2s 3 faces 4076081 momentum cut sum |dF| V/c^2 9.018955e+28
+CLEAN FCONE_LZ cycle 96 t2s 3 momentum removed (signed, V/c^2) x1 5.092248e+28 x2 4.165343e+22 x3 1.199394e+21
+CLEAN PLEDGER cycle 96 dt 9.685196e+01 hflx -2.528392e+35 ntel 0.000000e+00 src -4.795083e+35 rad 2.266445e+35 cut -1.797622e+27 fwb -1.586961e+27 flr 4.454009e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4434756817767453e+35 END -5.926609e+21 gross 4.556109e+35
+CLEAN FCONE cycle 97 t2s 2 faces 4066287 momentum cut sum |dF| V/c^2 8.880997e+28
+CLEAN FCONE_LZ cycle 97 t2s 2 momentum removed (signed, V/c^2) x1 4.998530e+28 x2 -9.113863e+22 x3 -2.706401e+21
+CLEAN FCONE cycle 97 t2s 3 faces 4048183 momentum cut sum |dF| V/c^2 8.794028e+28
+CLEAN FCONE_LZ cycle 97 t2s 3 momentum removed (signed, V/c^2) x1 4.973384e+28 x2 3.765624e+22 x3 -3.008861e+20
+CLEAN PLEDGER cycle 97 dt 9.685195e+01 hflx -2.528394e+35 ntel -2.437930e+19 src -4.795083e+35 rad 2.266447e+35 cut -1.759480e+27 fwb -1.575439e+27 flr 4.455029e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4669342112626910e+35 END 8.856252e+20 gross 4.579248e+35
+CLEAN FCONE cycle 98 t2s 2 faces 4039372 momentum cut sum |dF| V/c^2 8.672947e+28
+CLEAN FCONE_LZ cycle 98 t2s 2 momentum removed (signed, V/c^2) x1 4.890314e+28 x2 -2.596427e+22 x3 -7.655842e+20
+CLEAN FCONE cycle 98 t2s 3 faces 4022751 momentum cut sum |dF| V/c^2 8.579371e+28
+CLEAN FCONE_LZ cycle 98 t2s 3 momentum removed (signed, V/c^2) x1 4.860420e+28 x2 -4.985944e+22 x3 -2.345183e+21
+CLEAN PLEDGER cycle 98 dt 9.685194e+01 hflx -2.528397e+35 ntel 0.000000e+00 src -4.795084e+35 rad 2.266448e+35 cut -1.720841e+27 fwb -1.563834e+27 flr 4.454478e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4900390660493764e+35 END 1.426424e+22 gross 4.602036e+35
+CLEAN FCONE cycle 99 t2s 2 faces 4013789 momentum cut sum |dF| V/c^2 8.468082e+28
+CLEAN FCONE_LZ cycle 99 t2s 2 momentum removed (signed, V/c^2) x1 4.788392e+28 x2 -3.429948e+22 x3 -2.481431e+21
+CLEAN FCONE cycle 99 t2s 3 faces 3996292 momentum cut sum |dF| V/c^2 8.364338e+28
+CLEAN FCONE_LZ cycle 99 t2s 3 momentum removed (signed, V/c^2) x1 4.750072e+28 x2 -3.622165e+22 x3 -2.877333e+21
+CLEAN PLEDGER cycle 99 dt 9.685193e+01 hflx -2.528399e+35 ntel 0.000000e+00 src -4.795084e+35 rad 2.266450e+35 cut -1.684042e+27 fwb -1.552147e+27 flr 4.453747e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5127886475669435e+35 END 3.224963e+21 gross 4.624470e+35
+CLEAN FCONE cycle 100 t2s 2 faces 3987538 momentum cut sum |dF| V/c^2 8.269778e+28
+CLEAN FCONE_LZ cycle 100 t2s 2 momentum removed (signed, V/c^2) x1 4.686881e+28 x2 -3.527803e+22 x3 -2.752105e+21
+CLEAN FCONE cycle 100 t2s 3 faces 3971146 momentum cut sum |dF| V/c^2 8.173247e+28
+CLEAN FCONE_LZ cycle 100 t2s 3 momentum removed (signed, V/c^2) x1 4.650338e+28 x2 -3.402464e+22 x3 -1.027355e+21
+CLEAN PLEDGER cycle 100 dt 9.685192e+01 hflx -2.528402e+35 ntel -2.437931e+19 src -4.795085e+35 rad 2.266452e+35 cut -1.648441e+27 fwb -1.540377e+27 flr 4.453153e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5351638520561468e+35 END -1.001038e+22 gross 4.646555e+35
+CLEAN FCONE cycle 101 t2s 2 faces 3962550 momentum cut sum |dF| V/c^2 8.080582e+28
+CLEAN FCONE_LZ cycle 101 t2s 2 momentum removed (signed, V/c^2) x1 4.586628e+28 x2 -3.459774e+22 x3 -2.170988e+21
+CLEAN FCONE cycle 101 t2s 3 faces 3945648 momentum cut sum |dF| V/c^2 7.986353e+28
+CLEAN FCONE_LZ cycle 101 t2s 3 momentum removed (signed, V/c^2) x1 4.548610e+28 x2 -3.371583e+22 x3 -2.099954e+21
+CLEAN PLEDGER cycle 101 dt 9.685191e+01 hflx -2.528404e+35 ntel -4.875863e+19 src -4.795086e+35 rad 2.266454e+35 cut -1.612948e+27 fwb -1.528526e+27 flr 4.452681e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5571574844406851e+35 END 1.251585e+22 gross 4.668283e+35
+CLEAN FCONE cycle 102 t2s 2 faces 3937306 momentum cut sum |dF| V/c^2 7.901621e+28
+CLEAN FCONE_LZ cycle 102 t2s 2 momentum removed (signed, V/c^2) x1 4.490872e+28 x2 -3.597516e+22 x3 -1.815772e+21
+CLEAN FCONE cycle 102 t2s 3 faces 3921480 momentum cut sum |dF| V/c^2 7.805199e+28
+CLEAN FCONE_LZ cycle 102 t2s 3 momentum removed (signed, V/c^2) x1 4.446427e+28 x2 -2.976115e+22 x3 -3.373171e+21
+CLEAN PLEDGER cycle 102 dt 9.685189e+01 hflx -2.528407e+35 ntel 0.000000e+00 src -4.795086e+35 rad 2.266456e+35 cut -1.578529e+27 fwb -1.516594e+27 flr 4.452314e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5787644456124280e+35 END -3.905171e+21 gross 4.689657e+35
+CLEAN FCONE cycle 103 t2s 2 faces 3914166 momentum cut sum |dF| V/c^2 7.725164e+28
+CLEAN FCONE_LZ cycle 103 t2s 2 momentum removed (signed, V/c^2) x1 4.393522e+28 x2 -3.524894e+22 x3 -2.712815e+21
+CLEAN FCONE cycle 103 t2s 3 faces 3899031 momentum cut sum |dF| V/c^2 7.625746e+28
+CLEAN FCONE_LZ cycle 103 t2s 3 momentum removed (signed, V/c^2) x1 4.350799e+28 x2 -3.317358e+22 x3 1.633157e+21
+CLEAN PLEDGER cycle 103 dt 9.685188e+01 hflx -2.528410e+35 ntel 0.000000e+00 src -4.795087e+35 rad 2.266458e+35 cut -1.544389e+27 fwb -1.504582e+27 flr 4.452266e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5999801865014168e+35 END -1.831540e+21 gross 4.710671e+35
+CLEAN FCONE cycle 104 t2s 2 faces 3891604 momentum cut sum |dF| V/c^2 7.547660e+28
+CLEAN FCONE_LZ cycle 104 t2s 2 momentum removed (signed, V/c^2) x1 4.300223e+28 x2 -3.114870e+22 x3 -2.468246e+21
+CLEAN FCONE cycle 104 t2s 3 faces 3876791 momentum cut sum |dF| V/c^2 7.448807e+28
+CLEAN FCONE_LZ cycle 104 t2s 3 momentum removed (signed, V/c^2) x1 4.253982e+28 x2 -2.881772e+22 x3 -2.277627e+21
+CLEAN PLEDGER cycle 104 dt 9.685187e+01 hflx -2.528412e+35 ntel 2.437933e+19 src -4.795088e+35 rad 2.266460e+35 cut -1.511136e+27 fwb -1.492491e+27 flr 4.449225e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6207980388250509e+35 END -2.033936e+21 gross 4.731326e+35
+CLEAN FCONE cycle 105 t2s 2 faces 3869514 momentum cut sum |dF| V/c^2 7.380002e+28
+CLEAN FCONE_LZ cycle 105 t2s 2 momentum removed (signed, V/c^2) x1 4.208967e+28 x2 -3.302952e+22 x3 -1.872683e+21
+CLEAN FCONE cycle 105 t2s 3 faces 3854874 momentum cut sum |dF| V/c^2 7.282541e+28
+CLEAN FCONE_LZ cycle 105 t2s 3 momentum removed (signed, V/c^2) x1 4.160731e+28 x2 -2.812793e+22 x3 -2.649491e+21
+CLEAN PLEDGER cycle 105 dt 9.685186e+01 hflx -2.528415e+35 ntel -2.437933e+19 src -4.795088e+35 rad 2.266462e+35 cut -1.478761e+27 fwb -1.480320e+27 flr 4.449958e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6412140084812215e+35 END -2.949812e+21 gross 4.751619e+35
+CLEAN FCONE cycle 106 t2s 2 faces 3847612 momentum cut sum |dF| V/c^2 7.214698e+28
+CLEAN FCONE_LZ cycle 106 t2s 2 momentum removed (signed, V/c^2) x1 4.119369e+28 x2 -2.882086e+22 x3 -2.388540e+21
+CLEAN FCONE cycle 106 t2s 3 faces 3833486 momentum cut sum |dF| V/c^2 7.114892e+28
+CLEAN FCONE_LZ cycle 106 t2s 3 momentum removed (signed, V/c^2) x1 4.071297e+28 x2 -3.036963e+22 x3 -2.247877e+21
+CLEAN PLEDGER cycle 106 dt 9.685184e+01 hflx -2.528418e+35 ntel 2.437933e+19 src -4.795089e+35 rad 2.266465e+35 cut -1.447193e+27 fwb -1.468070e+27 flr 4.449054e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6612266698212364e+35 END 1.494406e+21 gross 4.771547e+35
+CLEAN FCONE cycle 107 t2s 2 faces 3827072 momentum cut sum |dF| V/c^2 7.054510e+28
+CLEAN FCONE_LZ cycle 107 t2s 2 momentum removed (signed, V/c^2) x1 4.033636e+28 x2 -3.172991e+22 x3 -2.227820e+21
+CLEAN FCONE cycle 107 t2s 3 faces 3813741 momentum cut sum |dF| V/c^2 6.958017e+28
+CLEAN FCONE_LZ cycle 107 t2s 3 momentum removed (signed, V/c^2) x1 3.985382e+28 x2 -2.985433e+22 x3 -2.138503e+21
+CLEAN PLEDGER cycle 107 dt 9.685183e+01 hflx -2.528420e+35 ntel 0.000000e+00 src -4.795090e+35 rad 2.266467e+35 cut -1.416952e+27 fwb -1.455741e+27 flr 4.448812e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6808327582343708e+35 END -1.249724e+21 gross 4.791107e+35
+CLEAN FCONE cycle 108 t2s 2 faces 3807808 momentum cut sum |dF| V/c^2 6.901734e+28
+CLEAN FCONE_LZ cycle 108 t2s 2 momentum removed (signed, V/c^2) x1 3.950183e+28 x2 -2.952730e+22 x3 -2.077492e+21
+CLEAN FCONE cycle 108 t2s 3 faces 3794444 momentum cut sum |dF| V/c^2 6.809480e+28
+CLEAN FCONE_LZ cycle 108 t2s 3 momentum removed (signed, V/c^2) x1 3.903159e+28 x2 -2.761139e+22 x3 -1.964704e+21
+CLEAN PLEDGER cycle 108 dt 9.685181e+01 hflx -2.528423e+35 ntel 0.000000e+00 src -4.795090e+35 rad 2.266469e+35 cut -1.387661e+27 fwb -1.443335e+27 flr 4.450644e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7000289863033906e+35 END 2.635404e+21 gross 4.810291e+35
+CLEAN FCONE cycle 109 t2s 2 faces 3788431 momentum cut sum |dF| V/c^2 6.755690e+28
+CLEAN FCONE_LZ cycle 109 t2s 2 momentum removed (signed, V/c^2) x1 3.869364e+28 x2 -3.063140e+22 x3 -1.918754e+21
+CLEAN FCONE cycle 109 t2s 3 faces 3775322 momentum cut sum |dF| V/c^2 6.666842e+28
+CLEAN FCONE_LZ cycle 109 t2s 3 momentum removed (signed, V/c^2) x1 3.823657e+28 x2 -2.698968e+22 x3 -1.810710e+21
+CLEAN PLEDGER cycle 109 dt 9.685180e+01 hflx -2.528426e+35 ntel 2.437934e+19 src -4.795091e+35 rad 2.266471e+35 cut -1.359307e+27 fwb -1.430850e+27 flr 4.449540e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7188168277862390e+35 END -3.708791e+21 gross 4.829110e+35
+CLEAN FCONE cycle 110 t2s 2 faces 3769385 momentum cut sum |dF| V/c^2 6.615302e+28
+CLEAN FCONE_LZ cycle 110 t2s 2 momentum removed (signed, V/c^2) x1 3.791023e+28 x2 -2.775202e+22 x3 -1.786351e+21
+CLEAN FCONE cycle 110 t2s 3 faces 3757550 momentum cut sum |dF| V/c^2 6.529715e+28
+CLEAN FCONE_LZ cycle 110 t2s 3 momentum removed (signed, V/c^2) x1 3.746484e+28 x2 -2.875737e+22 x3 -1.679781e+21
+CLEAN PLEDGER cycle 110 dt 9.685179e+01 hflx -2.528428e+35 ntel 0.000000e+00 src -4.795092e+35 rad 2.266473e+35 cut -1.331811e+27 fwb -1.418288e+27 flr 4.446398e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7372026919263127e+35 END 1.589954e+21 gross 4.847548e+35
+CLEAN FCONE cycle 111 t2s 2 faces 3751838 momentum cut sum |dF| V/c^2 6.480128e+28
+CLEAN FCONE_LZ cycle 111 t2s 2 momentum removed (signed, V/c^2) x1 3.715009e+28 x2 -2.954130e+22 x3 -1.648217e+21
+CLEAN FCONE cycle 111 t2s 3 faces 3740379 momentum cut sum |dF| V/c^2 6.397565e+28
+CLEAN FCONE_LZ cycle 111 t2s 3 momentum removed (signed, V/c^2) x1 3.671629e+28 x2 -2.952932e+22 x3 -1.539543e+21
+CLEAN PLEDGER cycle 111 dt 9.685177e+01 hflx -2.528431e+35 ntel -2.437935e+19 src -4.795092e+35 rad 2.266476e+35 cut -1.305134e+27 fwb -1.405647e+27 flr 4.447260e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7551833657858429e+35 END 3.535367e+21 gross 4.865613e+35
+CLEAN FCONE cycle 112 t2s 2 faces 3735325 momentum cut sum |dF| V/c^2 6.349566e+28
+CLEAN FCONE_LZ cycle 112 t2s 2 momentum removed (signed, V/c^2) x1 3.641015e+28 x2 -2.769398e+22 x3 -1.483524e+21
+CLEAN FCONE cycle 112 t2s 3 faces 3725079 momentum cut sum |dF| V/c^2 6.269684e+28
+CLEAN FCONE_LZ cycle 112 t2s 3 momentum removed (signed, V/c^2) x1 3.599058e+28 x2 -2.912160e+22 x3 -1.367613e+21
+CLEAN PLEDGER cycle 112 dt 9.685176e+01 hflx -2.528434e+35 ntel 2.437935e+19 src -4.795093e+35 rad 2.266478e+35 cut -1.279197e+27 fwb -1.392927e+27 flr 4.445996e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7727590542094604e+35 END -1.343456e+21 gross 4.883295e+35
+CLEAN FCONE cycle 113 t2s 2 faces 3719862 momentum cut sum |dF| V/c^2 6.223069e+28
+CLEAN FCONE_LZ cycle 113 t2s 2 momentum removed (signed, V/c^2) x1 3.569268e+28 x2 -2.657955e+22 x3 -1.366107e+21
+CLEAN FCONE cycle 113 t2s 3 faces 3709923 momentum cut sum |dF| V/c^2 6.145536e+28
+CLEAN FCONE_LZ cycle 113 t2s 3 momentum removed (signed, V/c^2) x1 3.528203e+28 x2 -2.799417e+22 x3 -1.265766e+21
+CLEAN PLEDGER cycle 113 dt 9.685174e+01 hflx -2.528436e+35 ntel 0.000000e+00 src -4.795094e+35 rad 2.266480e+35 cut -1.253997e+27 fwb -1.380131e+27 flr 4.443117e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7899304406651304e+35 END 1.765758e+21 gross 4.900600e+35
+CLEAN FCONE cycle 114 t2s 2 faces 3705652 momentum cut sum |dF| V/c^2 6.100473e+28
+CLEAN FCONE_LZ cycle 114 t2s 2 momentum removed (signed, V/c^2) x1 3.499369e+28 x2 -2.509699e+22 x3 -1.218854e+21
+CLEAN FCONE cycle 114 t2s 3 faces 3695868 momentum cut sum |dF| V/c^2 6.024916e+28
+CLEAN FCONE_LZ cycle 114 t2s 3 momentum removed (signed, V/c^2) x1 3.459292e+28 x2 -3.005082e+22 x3 -1.104822e+21
+CLEAN PLEDGER cycle 114 dt 9.685173e+01 hflx -2.528439e+35 ntel 0.000000e+00 src -4.795094e+35 rad 2.266482e+35 cut -1.229458e+27 fwb -1.367258e+27 flr 4.443805e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8067058103284351e+35 END -9.476404e+21 gross 4.917528e+35
+CLEAN FCONE cycle 115 t2s 2 faces 3691622 momentum cut sum |dF| V/c^2 5.981368e+28
+CLEAN FCONE_LZ cycle 115 t2s 2 momentum removed (signed, V/c^2) x1 3.431387e+28 x2 -2.932713e+22 x3 -1.097016e+21
+CLEAN FCONE cycle 115 t2s 3 faces 3683031 momentum cut sum |dF| V/c^2 5.907656e+28
+CLEAN FCONE_LZ cycle 115 t2s 3 momentum removed (signed, V/c^2) x1 3.391962e+28 x2 -2.447962e+22 x3 -1.003784e+21
+CLEAN PLEDGER cycle 115 dt 9.685171e+01 hflx -2.528441e+35 ntel 4.875873e+19 src -4.795095e+35 rad 2.266485e+35 cut -1.205561e+27 fwb -1.354308e+27 flr 4.443682e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8230916477144136e+35 END -1.673053e+21 gross 4.934079e+35
+CLEAN FCONE cycle 116 t2s 2 faces 3678929 momentum cut sum |dF| V/c^2 5.865233e+28
+CLEAN FCONE_LZ cycle 116 t2s 2 momentum removed (signed, V/c^2) x1 3.364923e+28 x2 -2.297159e+22 x3 -9.820032e+20
+CLEAN FCONE cycle 116 t2s 3 faces 3670765 momentum cut sum |dF| V/c^2 5.793182e+28
+CLEAN FCONE_LZ cycle 116 t2s 3 momentum removed (signed, V/c^2) x1 3.326432e+28 x2 -3.080700e+22 x3 -9.021274e+20
+CLEAN PLEDGER cycle 116 dt 9.685170e+01 hflx -2.528444e+35 ntel 0.000000e+00 src -4.795096e+35 rad 2.266487e+35 cut -1.182228e+27 fwb -1.341281e+27 flr 4.442152e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8390860031779504e+35 END -9.577704e+21 gross 4.950253e+35
+CLEAN FCONE cycle 117 t2s 2 faces 3666949 momentum cut sum |dF| V/c^2 5.751722e+28
+CLEAN FCONE_LZ cycle 117 t2s 2 momentum removed (signed, V/c^2) x1 3.300092e+28 x2 -2.534944e+22 x3 -8.739294e+20
+CLEAN FCONE cycle 117 t2s 3 faces 3659778 momentum cut sum |dF| V/c^2 5.681222e+28
+CLEAN FCONE_LZ cycle 117 t2s 3 momentum removed (signed, V/c^2) x1 3.262463e+28 x2 -2.549902e+22 x3 -8.094176e+20
+CLEAN PLEDGER cycle 117 dt 9.685168e+01 hflx -2.528446e+35 ntel -2.437937e+19 src -4.795096e+35 rad 2.266489e+35 cut -1.159463e+27 fwb -1.328177e+27 flr 4.442734e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8546938107941490e+35 END -3.987911e+20 gross 4.966051e+35
+CLEAN FCONE cycle 118 t2s 2 faces 3656216 momentum cut sum |dF| V/c^2 5.641013e+28
+CLEAN FCONE_LZ cycle 118 t2s 2 momentum removed (signed, V/c^2) x1 3.237070e+28 x2 -2.520541e+22 x3 -7.975798e+20
+CLEAN FCONE cycle 118 t2s 3 faces 3649464 momentum cut sum |dF| V/c^2 5.571819e+28
+CLEAN FCONE_LZ cycle 118 t2s 3 momentum removed (signed, V/c^2) x1 3.199944e+28 x2 -2.563880e+22 x3 -7.523273e+20
+CLEAN PLEDGER cycle 118 dt 9.685167e+01 hflx -2.528449e+35 ntel 0.000000e+00 src -4.795097e+35 rad 2.266491e+35 cut -1.137298e+27 fwb -1.314996e+27 flr 4.444328e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8699181974324828e+35 END -2.622242e+21 gross 4.981475e+35
+CLEAN FCONE cycle 119 t2s 2 faces 3646464 momentum cut sum |dF| V/c^2 5.532887e+28
+CLEAN FCONE_LZ cycle 119 t2s 2 momentum removed (signed, V/c^2) x1 3.175438e+28 x2 -2.457592e+22 x3 -7.240171e+20
+CLEAN FCONE cycle 119 t2s 3 faces 3640405 momentum cut sum |dF| V/c^2 5.465078e+28
+CLEAN FCONE_LZ cycle 119 t2s 3 momentum removed (signed, V/c^2) x1 3.139341e+28 x2 -2.448676e+22 x3 -6.808422e+20
+CLEAN PLEDGER cycle 119 dt 9.685165e+01 hflx -2.528451e+35 ntel -2.437938e+19 src -4.795098e+35 rad 2.266494e+35 cut -1.115678e+27 fwb -1.301739e+27 flr 4.445033e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8847687530540360e+35 END -8.464826e+21 gross 4.996529e+35
+CLEAN FCONE cycle 120 t2s 2 faces 3637633 momentum cut sum |dF| V/c^2 5.427208e+28
+CLEAN FCONE_LZ cycle 120 t2s 2 momentum removed (signed, V/c^2) x1 3.115742e+28 x2 -2.546986e+22 x3 -6.683785e+20
+CLEAN FCONE cycle 120 t2s 3 faces 3632294 momentum cut sum |dF| V/c^2 5.361023e+28
+CLEAN FCONE_LZ cycle 120 t2s 3 momentum removed (signed, V/c^2) x1 3.080474e+28 x2 -2.048829e+22 x3 -6.037344e+20
+CLEAN PLEDGER cycle 120 dt 9.685164e+01 hflx -2.528453e+35 ntel 0.000000e+00 src -4.795098e+35 rad 2.266496e+35 cut -1.094720e+27 fwb -1.288406e+27 flr 4.446570e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8992486943005005e+35 END -9.356334e+21 gross 5.011226e+35
+CLEAN FCONE cycle 121 t2s 2 faces 3629608 momentum cut sum |dF| V/c^2 5.324671e+28
+CLEAN FCONE_LZ cycle 121 t2s 2 momentum removed (signed, V/c^2) x1 3.057806e+28 x2 -2.224912e+22 x3 -5.944385e+20
+CLEAN FCONE cycle 121 t2s 3 faces 3625492 momentum cut sum |dF| V/c^2 5.260417e+28
+CLEAN FCONE_LZ cycle 121 t2s 3 momentum removed (signed, V/c^2) x1 3.023475e+28 x2 -1.850054e+22 x3 -5.345086e+20
+CLEAN PLEDGER cycle 121 dt 9.685163e+01 hflx -2.528456e+35 ntel 2.437939e+19 src -4.795099e+35 rad 2.266498e+35 cut -1.074393e+27 fwb -1.274997e+27 flr 4.447864e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9133571943148257e+35 END -1.318305e+21 gross 5.025559e+35
+CLEAN FCONE cycle 122 t2s 2 faces 3622963 momentum cut sum |dF| V/c^2 5.225306e+28
+CLEAN FCONE_LZ cycle 122 t2s 2 momentum removed (signed, V/c^2) x1 3.001600e+28 x2 -2.425574e+22 x3 -5.285979e+20
+CLEAN FCONE cycle 122 t2s 3 faces 3619615 momentum cut sum |dF| V/c^2 5.163038e+28
+CLEAN FCONE_LZ cycle 122 t2s 3 momentum removed (signed, V/c^2) x1 2.968362e+28 x2 -2.036475e+22 x3 -4.795257e+20
+CLEAN PLEDGER cycle 122 dt 9.685161e+01 hflx -2.528458e+35 ntel 0.000000e+00 src -4.795100e+35 rad 2.266500e+35 cut -1.054692e+27 fwb -1.261512e+27 flr 4.448680e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9271084956194415e+35 END 5.749535e+21 gross 5.039539e+35
+CLEAN FCONE cycle 123 t2s 2 faces 3617703 momentum cut sum |dF| V/c^2 5.129163e+28
+CLEAN FCONE_LZ cycle 123 t2s 2 momentum removed (signed, V/c^2) x1 2.947253e+28 x2 -2.087130e+22 x3 -4.699018e+20
+CLEAN FCONE cycle 123 t2s 3 faces 3615083 momentum cut sum |dF| V/c^2 5.068578e+28
+CLEAN FCONE_LZ cycle 123 t2s 3 momentum removed (signed, V/c^2) x1 2.914781e+28 x2 -2.064433e+22 x3 -4.346186e+20
+CLEAN PLEDGER cycle 123 dt 9.685160e+01 hflx -2.528460e+35 ntel 0.000000e+00 src -4.795101e+35 rad 2.266502e+35 cut -1.035613e+27 fwb -1.247950e+27 flr 4.448875e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9405046157271250e+35 END -4.004462e+21 gross 5.053170e+35
+CLEAN FCONE cycle 124 t2s 2 faces 3613412 momentum cut sum |dF| V/c^2 5.035764e+28
+CLEAN FCONE_LZ cycle 124 t2s 2 momentum removed (signed, V/c^2) x1 2.894363e+28 x2 -2.099725e+22 x3 -4.162941e+20
+CLEAN FCONE cycle 124 t2s 3 faces 3611168 momentum cut sum |dF| V/c^2 4.977203e+28
+CLEAN FCONE_LZ cycle 124 t2s 3 momentum removed (signed, V/c^2) x1 2.862957e+28 x2 -1.888500e+22 x3 -3.939420e+20
+CLEAN PLEDGER cycle 124 dt 9.685158e+01 hflx -2.528462e+35 ntel -2.437940e+19 src -4.795101e+35 rad 2.266504e+35 cut -1.017079e+27 fwb -1.234313e+27 flr 4.449531e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9535543623587740e+35 END 1.225732e+21 gross 5.066459e+35
+CLEAN FCONE cycle 125 t2s 2 faces 3610130 momentum cut sum |dF| V/c^2 4.945373e+28
+CLEAN FCONE_LZ cycle 125 t2s 2 momentum removed (signed, V/c^2) x1 2.843201e+28 x2 -2.225172e+22 x3 -3.729308e+20
+CLEAN FCONE cycle 125 t2s 3 faces 3609693 momentum cut sum |dF| V/c^2 4.888337e+28
+CLEAN FCONE_LZ cycle 125 t2s 3 momentum removed (signed, V/c^2) x1 2.812578e+28 x2 -1.637407e+22 x3 -3.401764e+20
+CLEAN PLEDGER cycle 125 dt 9.685157e+01 hflx -2.528464e+35 ntel -2.437940e+19 src -4.795102e+35 rad 2.266506e+35 cut -9.991240e+26 fwb -1.220601e+27 flr 4.449006e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9662608649998033e+35 END -2.508443e+21 gross 5.079411e+35
+CLEAN FCONE cycle 126 t2s 2 faces 3609079 momentum cut sum |dF| V/c^2 4.857593e+28
+CLEAN FCONE_LZ cycle 126 t2s 2 momentum removed (signed, V/c^2) x1 2.793547e+28 x2 -1.901016e+22 x3 -3.255155e+20
+CLEAN FCONE cycle 126 t2s 3 faces 3608947 momentum cut sum |dF| V/c^2 4.802137e+28
+CLEAN FCONE_LZ cycle 126 t2s 3 momentum removed (signed, V/c^2) x1 2.763822e+28 x2 -1.855528e+22 x3 -2.896190e+20
+CLEAN PLEDGER cycle 126 dt 9.685156e+01 hflx -2.528467e+35 ntel 0.000000e+00 src -4.795103e+35 rad 2.266508e+35 cut -9.817128e+26 fwb -1.206813e+27 flr 4.447328e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9786329828850478e+35 END -1.509525e+21 gross 5.092029e+35
+CLEAN FCONE cycle 127 t2s 2 faces 3608067 momentum cut sum |dF| V/c^2 4.772247e+28
+CLEAN FCONE_LZ cycle 127 t2s 2 momentum removed (signed, V/c^2) x1 2.745309e+28 x2 -1.867841e+22 x3 -2.940446e+20
+CLEAN FCONE cycle 127 t2s 3 faces 3608465 momentum cut sum |dF| V/c^2 4.718465e+28
+CLEAN FCONE_LZ cycle 127 t2s 3 momentum removed (signed, V/c^2) x1 2.716568e+28 x2 -1.604668e+22 x3 -2.828088e+20
+CLEAN PLEDGER cycle 127 dt 9.685154e+01 hflx -2.528469e+35 ntel 0.000000e+00 src -4.795103e+35 rad 2.266510e+35 cut -9.648096e+26 fwb -1.192951e+27 flr 4.447406e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9906729134480514e+35 END -4.709867e+21 gross 5.104324e+35
+CLEAN FCONE cycle 128 t2s 2 faces 3608365 momentum cut sum |dF| V/c^2 4.689422e+28
+CLEAN FCONE_LZ cycle 128 t2s 2 momentum removed (signed, V/c^2) x1 2.698605e+28 x2 -1.756600e+22 x3 -2.689026e+20
+CLEAN FCONE cycle 128 t2s 3 faces 3609925 momentum cut sum |dF| V/c^2 4.637054e+28
+CLEAN FCONE_LZ cycle 128 t2s 3 momentum removed (signed, V/c^2) x1 2.670598e+28 x2 -1.781256e+22 x3 -2.530585e+20
+CLEAN PLEDGER cycle 128 dt 9.685153e+01 hflx -2.528471e+35 ntel 0.000000e+00 src -4.795104e+35 rad 2.266512e+35 cut -9.484214e+26 fwb -1.179014e+27 flr 4.444901e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0023924401664684e+35 END -8.273272e+20 gross 5.116300e+35
+CLEAN FCONE cycle 129 t2s 2 faces 3609473 momentum cut sum |dF| V/c^2 4.608982e+28
+CLEAN FCONE_LZ cycle 129 t2s 2 momentum removed (signed, V/c^2) x1 2.653237e+28 x2 -1.645771e+22 x3 -2.425590e+20
+CLEAN FCONE cycle 129 t2s 3 faces 3612215 momentum cut sum |dF| V/c^2 4.558091e+28
+CLEAN FCONE_LZ cycle 129 t2s 3 momentum removed (signed, V/c^2) x1 2.625982e+28 x2 -1.804484e+22 x3 -2.277128e+20
+CLEAN PLEDGER cycle 129 dt 9.685152e+01 hflx -2.528473e+35 ntel 2.437941e+19 src -4.795105e+35 rad 2.266514e+35 cut -9.325062e+26 fwb -1.165002e+27 flr 4.442548e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0137933288577816e+35 END -8.124742e+21 gross 5.127961e+35
+CLEAN FCONE cycle 130 t2s 2 faces 3612719 momentum cut sum |dF| V/c^2 4.530661e+28
+CLEAN FCONE_LZ cycle 130 t2s 2 momentum removed (signed, V/c^2) x1 2.609061e+28 x2 -1.596105e+22 x3 -2.197033e+20
+CLEAN FCONE cycle 130 t2s 3 faces 3616058 momentum cut sum |dF| V/c^2 4.481049e+28
+CLEAN FCONE_LZ cycle 130 t2s 3 momentum removed (signed, V/c^2) x1 2.582700e+28 x2 -1.702046e+22 x3 -2.218645e+20
+CLEAN PLEDGER cycle 130 dt 9.685150e+01 hflx -2.528475e+35 ntel 2.437942e+19 src -4.795105e+35 rad 2.266516e+35 cut -9.170256e+26 fwb -1.150916e+27 flr 4.443053e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0248934592716724e+35 END -1.902113e+21 gross 5.139315e+35
+CLEAN FCONE cycle 131 t2s 2 faces 3616964 momentum cut sum |dF| V/c^2 4.454344e+28
+CLEAN FCONE_LZ cycle 131 t2s 2 momentum removed (signed, V/c^2) x1 2.566274e+28 x2 -1.766328e+22 x3 -2.140677e+20
+CLEAN FCONE cycle 131 t2s 3 faces 3621409 momentum cut sum |dF| V/c^2 4.405950e+28
+CLEAN FCONE_LZ cycle 131 t2s 3 momentum removed (signed, V/c^2) x1 2.540569e+28 x2 -1.414713e+22 x3 -1.498212e+20
+CLEAN PLEDGER cycle 131 dt 9.685149e+01 hflx -2.528477e+35 ntel 0.000000e+00 src -4.795106e+35 rad 2.266518e+35 cut -9.020101e+26 fwb -1.136752e+27 flr 4.437840e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0356903397784977e+35 END 1.470292e+21 gross 5.150376e+35
+CLEAN FCONE cycle 132 t2s 2 faces 3622128 momentum cut sum |dF| V/c^2 4.380232e+28
+CLEAN FCONE_LZ cycle 132 t2s 2 momentum removed (signed, V/c^2) x1 2.524743e+28 x2 -1.418594e+22 x3 -1.680078e+20
+CLEAN FCONE cycle 132 t2s 3 faces 3627909 momentum cut sum |dF| V/c^2 4.333106e+28
+CLEAN FCONE_LZ cycle 132 t2s 3 momentum removed (signed, V/c^2) x1 2.499634e+28 x2 -1.431984e+22 x3 -2.032349e+20
+CLEAN PLEDGER cycle 132 dt 9.685148e+01 hflx -2.528478e+35 ntel 0.000000e+00 src -4.795107e+35 rad 2.266520e+35 cut -8.874313e+26 fwb -1.122494e+27 flr 4.434189e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0461910146745892e+35 END 1.023249e+21 gross 5.161138e+35
+CLEAN FCONE cycle 133 t2s 2 faces 3630395 momentum cut sum |dF| V/c^2 4.308096e+28
+CLEAN FCONE_LZ cycle 133 t2s 2 momentum removed (signed, V/c^2) x1 2.484201e+28 x2 -1.562785e+22 x3 -1.793005e+20
+CLEAN FCONE cycle 133 t2s 3 faces 3637252 momentum cut sum |dF| V/c^2 4.262410e+28
+CLEAN FCONE_LZ cycle 133 t2s 3 momentum removed (signed, V/c^2) x1 2.460042e+28 x2 -1.185197e+22 x3 -1.191990e+20
+CLEAN PLEDGER cycle 133 dt 9.685147e+01 hflx -2.528480e+35 ntel 0.000000e+00 src -4.795108e+35 rad 2.266522e+35 cut -8.732375e+26 fwb -1.108156e+27 flr 4.434714e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0564084988679938e+35 END -3.875637e+21 gross 5.171611e+35
+CLEAN FCONE cycle 134 t2s 2 faces 3639899 momentum cut sum |dF| V/c^2 4.238059e+28
+CLEAN FCONE_LZ cycle 134 t2s 2 momentum removed (signed, V/c^2) x1 2.445065e+28 x2 -1.320043e+22 x3 -1.244567e+20
+CLEAN FCONE cycle 134 t2s 3 faces 3647950 momentum cut sum |dF| V/c^2 4.193263e+28
+CLEAN FCONE_LZ cycle 134 t2s 3 momentum removed (signed, V/c^2) x1 2.421335e+28 x2 -1.402977e+22 x3 -1.152815e+20
+CLEAN PLEDGER cycle 134 dt 9.685145e+01 hflx -2.528482e+35 ntel 0.000000e+00 src -4.795108e+35 rad 2.266524e+35 cut -8.594857e+26 fwb -1.093752e+27 flr 4.431421e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0663424924420028e+35 END -6.201726e+21 gross 5.181798e+35
+CLEAN FCONE cycle 135 t2s 2 faces 3650735 momentum cut sum |dF| V/c^2 4.169595e+28
+CLEAN FCONE_LZ cycle 135 t2s 2 momentum removed (signed, V/c^2) x1 2.406865e+28 x2 -1.269185e+22 x3 -1.146231e+20
+CLEAN FCONE cycle 135 t2s 3 faces 3661960 momentum cut sum |dF| V/c^2 4.126018e+28
+CLEAN FCONE_LZ cycle 135 t2s 3 momentum removed (signed, V/c^2) x1 2.383953e+28 x2 -1.242525e+22 x3 -9.732598e+19
+CLEAN PLEDGER cycle 135 dt 9.685144e+01 hflx -2.528484e+35 ntel 0.000000e+00 src -4.795109e+35 rad 2.266526e+35 cut -8.461040e+26 fwb -1.079277e+27 flr 4.430422e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0760043844313108e+35 END -8.163898e+21 gross 5.191706e+35
+CLEAN FCONE cycle 136 t2s 2 faces 3666188 momentum cut sum |dF| V/c^2 4.102900e+28
+CLEAN FCONE_LZ cycle 136 t2s 2 momentum removed (signed, V/c^2) x1 2.369823e+28 x2 -1.172886e+22 x3 -9.690110e+19
+CLEAN FCONE cycle 136 t2s 3 faces 3679497 momentum cut sum |dF| V/c^2 4.060236e+28
+CLEAN FCONE_LZ cycle 136 t2s 3 momentum removed (signed, V/c^2) x1 2.347487e+28 x2 -9.955010e+21 x3 -9.122132e+19
+CLEAN PLEDGER cycle 136 dt 9.685143e+01 hflx -2.528485e+35 ntel 0.000000e+00 src -4.795110e+35 rad 2.266527e+35 cut -8.331054e+26 fwb -1.064729e+27 flr 4.430272e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0853987814148724e+35 END -5.238012e+21 gross 5.201336e+35
+CLEAN FCONE cycle 137 t2s 2 faces 3683944 momentum cut sum |dF| V/c^2 4.037713e+28
+CLEAN FCONE_LZ cycle 137 t2s 2 momentum removed (signed, V/c^2) x1 2.333809e+28 x2 -1.194281e+22 x3 -1.302160e+20
+CLEAN FCONE cycle 137 t2s 3 faces 3699360 momentum cut sum |dF| V/c^2 3.996046e+28
+CLEAN FCONE_LZ cycle 137 t2s 3 momentum removed (signed, V/c^2) x1 2.312097e+28 x2 -8.367135e+21 x3 5.739660e+18
+CLEAN PLEDGER cycle 137 dt 9.685142e+01 hflx -2.528487e+35 ntel -2.437944e+19 src -4.795110e+35 rad 2.266529e+35 cut -8.204744e+26 fwb -1.050108e+27 flr 4.428865e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0945297119959646e+35 END 9.084241e+21 gross 5.210692e+35
+CLEAN FCONE cycle 138 t2s 2 faces 3704874 momentum cut sum |dF| V/c^2 3.973998e+28
+CLEAN FCONE_LZ cycle 138 t2s 2 momentum removed (signed, V/c^2) x1 2.298788e+28 x2 -9.325102e+21 x3 -1.082215e+20
+CLEAN FCONE cycle 138 t2s 3 faces 3720690 momentum cut sum |dF| V/c^2 3.933125e+28
+CLEAN FCONE_LZ cycle 138 t2s 3 momentum removed (signed, V/c^2) x1 2.277610e+28 x2 -8.983237e+21 x3 1.037436e+19
+CLEAN PLEDGER cycle 138 dt 9.685141e+01 hflx -2.528489e+35 ntel 0.000000e+00 src -4.795111e+35 rad 2.266531e+35 cut -8.081841e+26 fwb -1.035415e+27 flr 4.427055e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1034041593512309e+35 END 8.089253e+21 gross 5.219776e+35
+CLEAN FCONE cycle 139 t2s 2 faces 3726624 momentum cut sum |dF| V/c^2 3.911568e+28
+CLEAN FCONE_LZ cycle 139 t2s 2 momentum removed (signed, V/c^2) x1 2.264669e+28 x2 -7.535025e+21 x3 -5.019887e+19
+CLEAN FCONE cycle 139 t2s 3 faces 3744345 momentum cut sum |dF| V/c^2 3.871417e+28
+CLEAN FCONE_LZ cycle 139 t2s 3 momentum removed (signed, V/c^2) x1 2.244008e+28 x2 -1.054568e+22 x3 -5.955046e+19
+CLEAN PLEDGER cycle 139 dt 9.685140e+01 hflx -2.528490e+35 ntel 0.000000e+00 src -4.795112e+35 rad 2.266532e+35 cut -7.962097e+26 fwb -1.020650e+27 flr 4.429023e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1120247453723379e+35 END 3.538027e+21 gross 5.228594e+35
+CLEAN FCONE cycle 140 t2s 2 faces 3750877 momentum cut sum |dF| V/c^2 3.850337e+28
+CLEAN FCONE_LZ cycle 140 t2s 2 momentum removed (signed, V/c^2) x1 2.231460e+28 x2 -7.662425e+21 x3 -5.267597e+19
+CLEAN FCONE cycle 140 t2s 3 faces 3769458 momentum cut sum |dF| V/c^2 3.810716e+28
+CLEAN FCONE_LZ cycle 140 t2s 3 momentum removed (signed, V/c^2) x1 2.211323e+28 x2 -7.220407e+21 x3 -3.606549e+19
+CLEAN PLEDGER cycle 140 dt 9.685138e+01 hflx -2.528492e+35 ntel 0.000000e+00 src -4.795113e+35 rad 2.266534e+35 cut -7.845571e+26 fwb -1.005813e+27 flr 4.427095e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1203994065661239e+35 END 2.827822e+19 gross 5.237138e+35
+CLEAN FCONE cycle 141 t2s 2 faces 3777138 momentum cut sum |dF| V/c^2 3.790170e+28
+CLEAN FCONE_LZ cycle 141 t2s 2 momentum removed (signed, V/c^2) x1 2.199244e+28 x2 -7.401496e+21 x3 -4.488891e+19
+CLEAN FCONE cycle 141 t2s 3 faces 3799205 momentum cut sum |dF| V/c^2 3.751207e+28
+CLEAN FCONE_LZ cycle 141 t2s 3 momentum removed (signed, V/c^2) x1 2.179570e+28 x2 -6.167376e+21 x3 -2.484755e+19
+CLEAN PLEDGER cycle 141 dt 9.685137e+01 hflx -2.528494e+35 ntel -4.875890e+19 src -4.795113e+35 rad 2.266536e+35 cut -7.732481e+26 fwb -9.909044e+26 flr 4.425768e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1285244388227271e+35 END 2.064860e+20 gross 5.245419e+35
+CLEAN FCONE cycle 142 t2s 2 faces 3807345 momentum cut sum |dF| V/c^2 3.731246e+28
+CLEAN FCONE_LZ cycle 142 t2s 2 momentum removed (signed, V/c^2) x1 2.167974e+28 x2 -6.698859e+21 x3 -3.089118e+19
+CLEAN FCONE cycle 142 t2s 3 faces 3831480 momentum cut sum |dF| V/c^2 3.692938e+28
+CLEAN FCONE_LZ cycle 142 t2s 3 momentum removed (signed, V/c^2) x1 2.148798e+28 x2 -6.417367e+21 x3 -2.814265e+19
+CLEAN PLEDGER cycle 142 dt 9.685136e+01 hflx -2.528495e+35 ntel -2.437945e+19 src -4.795114e+35 rad 2.266537e+35 cut -7.622763e+26 fwb -9.759357e+26 flr 4.427265e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1364082652266185e+35 END 3.181443e+21 gross 5.253430e+35
+CLEAN FCONE cycle 143 t2s 2 faces 3839534 momentum cut sum |dF| V/c^2 3.673429e+28
+CLEAN FCONE_LZ cycle 143 t2s 2 momentum removed (signed, V/c^2) x1 2.137722e+28 x2 -5.483046e+21 x3 -3.642838e+19
+CLEAN FCONE cycle 143 t2s 3 faces 3862423 momentum cut sum |dF| V/c^2 3.635795e+28
+CLEAN FCONE_LZ cycle 143 t2s 3 momentum removed (signed, V/c^2) x1 2.119148e+28 x2 -5.778385e+21 x3 -2.226488e+19
+CLEAN PLEDGER cycle 143 dt 9.685135e+01 hflx -2.528497e+35 ntel 2.437946e+19 src -4.795115e+35 rad 2.266539e+35 cut -7.516742e+26 fwb -9.609831e+26 flr 4.425913e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1440434691283626e+35 END 1.833904e+21 gross 5.261180e+35
+CLEAN FCONE cycle 144 t2s 2 faces 3871090 momentum cut sum |dF| V/c^2 3.616977e+28
+CLEAN FCONE_LZ cycle 144 t2s 2 momentum removed (signed, V/c^2) x1 2.108559e+28 x2 -5.104250e+21 x3 -2.406013e+19
+CLEAN FCONE cycle 144 t2s 3 faces 3897908 momentum cut sum |dF| V/c^2 3.580328e+28
+CLEAN FCONE_LZ cycle 144 t2s 3 momentum removed (signed, V/c^2) x1 2.090607e+28 x2 -3.915792e+21 x3 -1.898902e+19
+CLEAN PLEDGER cycle 144 dt 9.685134e+01 hflx -2.528498e+35 ntel 2.437946e+19 src -4.795115e+35 rad 2.266541e+35 cut -7.414579e+26 fwb -9.460412e+26 flr 4.424962e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1514362908654587e+35 END 5.895958e+21 gross 5.268656e+35
+CLEAN FCONE cycle 145 t2s 2 faces 3907611 momentum cut sum |dF| V/c^2 3.562177e+28
+CLEAN FCONE_LZ cycle 145 t2s 2 momentum removed (signed, V/c^2) x1 2.080500e+28 x2 -2.783507e+21 x3 -9.034852e+19
+CLEAN FCONE cycle 145 t2s 3 faces 3937893 momentum cut sum |dF| V/c^2 3.526554e+28
+CLEAN FCONE_LZ cycle 145 t2s 3 momentum removed (signed, V/c^2) x1 2.063202e+28 x2 -1.293232e+21 x3 2.707025e+19
+CLEAN PLEDGER cycle 145 dt 9.685133e+01 hflx -2.528500e+35 ntel -2.437946e+19 src -4.795116e+35 rad 2.266542e+35 cut -7.316342e+26 fwb -9.310520e+26 flr 4.426608e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1585872074566372e+35 END 2.504128e+21 gross 5.275859e+35
+CLEAN FCONE cycle 146 t2s 2 faces 3948375 momentum cut sum |dF| V/c^2 3.509023e+28
+CLEAN FCONE_LZ cycle 146 t2s 2 momentum removed (signed, V/c^2) x1 2.053516e+28 x2 -2.079523e+21 x3 -1.915124e+19
+CLEAN FCONE cycle 146 t2s 3 faces 3978926 momentum cut sum |dF| V/c^2 3.474474e+28
+CLEAN FCONE_LZ cycle 146 t2s 3 momentum removed (signed, V/c^2) x1 2.036920e+28 x2 3.329743e+19 x3 -2.531429e+19
+CLEAN PLEDGER cycle 146 dt 9.685132e+01 hflx -2.528502e+35 ntel 2.437946e+19 src -4.795117e+35 rad 2.266544e+35 cut -7.221943e+26 fwb -9.159979e+26 flr 4.424506e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1654863030120496e+35 END 8.481822e+21 gross 5.282795e+35
+CLEAN FCONE cycle 147 t2s 2 faces 3989994 momentum cut sum |dF| V/c^2 3.457499e+28
+CLEAN FCONE_LZ cycle 147 t2s 2 momentum removed (signed, V/c^2) x1 2.027628e+28 x2 -1.213899e+20 x3 -1.658660e+19
+CLEAN FCONE cycle 147 t2s 3 faces 4022047 momentum cut sum |dF| V/c^2 3.423984e+28
+CLEAN FCONE_LZ cycle 147 t2s 3 momentum removed (signed, V/c^2) x1 2.011626e+28 x2 1.860027e+21 x3 -8.728453e+18
+CLEAN PLEDGER cycle 147 dt 9.685131e+01 hflx -2.528503e+35 ntel 0.000000e+00 src -4.795117e+35 rad 2.266546e+35 cut -7.131296e+26 fwb -9.008748e+26 flr 4.424767e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1721434593275460e+35 END -4.620608e+21 gross 5.289457e+35
+CLEAN FCONE cycle 148 t2s 2 faces 4033767 momentum cut sum |dF| V/c^2 3.407601e+28
+CLEAN FCONE_LZ cycle 148 t2s 2 momentum removed (signed, V/c^2) x1 2.002744e+28 x2 1.659592e+21 x3 -1.186550e+19
+CLEAN FCONE cycle 148 t2s 3 faces 4070448 momentum cut sum |dF| V/c^2 3.375013e+28
+CLEAN FCONE_LZ cycle 148 t2s 3 momentum removed (signed, V/c^2) x1 1.987375e+28 x2 3.367721e+21 x3 -1.229955e+19
+CLEAN PLEDGER cycle 148 dt 9.685129e+01 hflx -2.528505e+35 ntel 0.000000e+00 src -4.795118e+35 rad 2.266547e+35 cut -7.044228e+26 fwb -8.856838e+26 flr 4.424390e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1785465877431951e+35 END 6.128460e+21 gross 5.295844e+35
+CLEAN FCONE cycle 149 t2s 2 faces 4083966 momentum cut sum |dF| V/c^2 3.359157e+28
+CLEAN FCONE_LZ cycle 149 t2s 2 momentum removed (signed, V/c^2) x1 1.978849e+28 x2 3.630254e+21 x3 -1.121157e+19
+CLEAN FCONE cycle 149 t2s 3 faces 4121707 momentum cut sum |dF| V/c^2 3.327625e+28
+CLEAN FCONE_LZ cycle 149 t2s 3 momentum removed (signed, V/c^2) x1 1.964179e+28 x2 5.004055e+21 x3 -1.035565e+19
+CLEAN PLEDGER cycle 149 dt 9.685128e+01 hflx -2.528506e+35 ntel 0.000000e+00 src -4.795119e+35 rad 2.266549e+35 cut -6.960717e+26 fwb -8.704255e+26 flr 4.424794e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1846958356889851e+35 END -2.414322e+21 gross 5.301947e+35
+CLEAN FCONE cycle 150 t2s 2 faces 4136154 momentum cut sum |dF| V/c^2 3.312213e+28
+CLEAN FCONE_LZ cycle 150 t2s 2 momentum removed (signed, V/c^2) x1 1.955931e+28 x2 5.246219e+21 x3 -1.023779e+19
+CLEAN FCONE cycle 150 t2s 3 faces 4177103 momentum cut sum |dF| V/c^2 3.281692e+28
+CLEAN FCONE_LZ cycle 150 t2s 3 momentum removed (signed, V/c^2) x1 1.941945e+28 x2 6.742761e+21 x3 -9.230438e+18
+CLEAN PLEDGER cycle 150 dt 9.685127e+01 hflx -2.528508e+35 ntel -2.437948e+19 src -4.795120e+35 rad 2.266551e+35 cut -6.880633e+26 fwb -8.550998e+26 flr 4.423399e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1905820358284003e+35 END 1.644375e+21 gross 5.307768e+35
+CLEAN FCONE cycle 151 t2s 2 faces 4192076 momentum cut sum |dF| V/c^2 3.266699e+28
+CLEAN FCONE_LZ cycle 151 t2s 2 momentum removed (signed, V/c^2) x1 1.933990e+28 x2 6.825688e+21 x3 -9.055082e+18
+CLEAN FCONE cycle 151 t2s 3 faces 4233834 momentum cut sum |dF| V/c^2 3.237124e+28
+CLEAN FCONE_LZ cycle 151 t2s 3 momentum removed (signed, V/c^2) x1 1.920662e+28 x2 7.923785e+21 x3 -8.763271e+18
+CLEAN PLEDGER cycle 151 dt 9.685126e+01 hflx -2.528510e+35 ntel 0.000000e+00 src -4.795120e+35 rad 2.266552e+35 cut -6.803964e+26 fwb -8.397070e+26 flr 4.423531e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1962020272938144e+35 END 4.569913e+20 gross 5.313302e+35
+CLEAN FCONE cycle 152 t2s 2 faces 4249549 momentum cut sum |dF| V/c^2 3.222559e+28
+CLEAN FCONE_LZ cycle 152 t2s 2 momentum removed (signed, V/c^2) x1 1.913040e+28 x2 7.908837e+21 x3 -8.647544e+18
+CLEAN FCONE cycle 152 t2s 3 faces 4295586 momentum cut sum |dF| V/c^2 3.193884e+28
+CLEAN FCONE_LZ cycle 152 t2s 3 momentum removed (signed, V/c^2) x1 1.900347e+28 x2 9.523002e+21 x3 2.180635e+18
+CLEAN PLEDGER cycle 152 dt 9.685125e+01 hflx -2.528512e+35 ntel 2.437948e+19 src -4.795121e+35 rad 2.266554e+35 cut -6.730770e+26 fwb -8.242458e+26 flr 4.423984e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2015506821590622e+35 END -3.957930e+20 gross 5.318549e+35
+CLEAN FCONE cycle 153 t2s 2 faces 4313110 momentum cut sum |dF| V/c^2 3.179848e+28
+CLEAN FCONE_LZ cycle 153 t2s 2 momentum removed (signed, V/c^2) x1 1.893091e+28 x2 9.366060e+21 x3 -9.536332e+18
+CLEAN FCONE cycle 153 t2s 3 faces 4360366 momentum cut sum |dF| V/c^2 3.152114e+28
+CLEAN FCONE_LZ cycle 153 t2s 3 momentum removed (signed, V/c^2) x1 1.881010e+28 x2 1.150438e+22 x3 -1.634985e+19
+CLEAN PLEDGER cycle 153 dt 9.685124e+01 hflx -2.528514e+35 ntel -2.437948e+19 src -4.795122e+35 rad 2.266556e+35 cut -6.661078e+26 fwb -8.087170e+26 flr 4.423043e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2066158155884943e+35 END -2.320872e+20 gross 5.323498e+35
+CLEAN FCONE cycle 154 t2s 2 faces 4377797 momentum cut sum |dF| V/c^2 3.138589e+28
+CLEAN FCONE_LZ cycle 154 t2s 2 momentum removed (signed, V/c^2) x1 1.874118e+28 x2 1.180330e+22 x3 -8.254708e+18
+CLEAN FCONE cycle 154 t2s 3 faces 4424017 momentum cut sum |dF| V/c^2 3.111645e+28
+CLEAN FCONE_LZ cycle 154 t2s 3 momentum removed (signed, V/c^2) x1 1.862611e+28 x2 1.308523e+22 x3 -2.504933e+19
+CLEAN PLEDGER cycle 154 dt 9.685122e+01 hflx -2.528516e+35 ntel -2.437949e+19 src -4.795123e+35 rad 2.266558e+35 cut -6.594787e+26 fwb -7.931214e+26 flr 4.423131e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2113966816345384e+35 END -4.555607e+21 gross 5.328142e+35
+CLEAN FCONE cycle 155 t2s 2 faces 4442446 momentum cut sum |dF| V/c^2 3.098523e+28
+CLEAN FCONE_LZ cycle 155 t2s 2 momentum removed (signed, V/c^2) x1 1.856079e+28 x2 1.344922e+22 x3 -4.826910e+19
+CLEAN FCONE cycle 155 t2s 3 faces 4492060 momentum cut sum |dF| V/c^2 3.072431e+28
+CLEAN FCONE_LZ cycle 155 t2s 3 momentum removed (signed, V/c^2) x1 1.845145e+28 x2 1.575271e+22 x3 6.079434e+19
+CLEAN PLEDGER cycle 155 dt 9.685121e+01 hflx -2.528517e+35 ntel 0.000000e+00 src -4.795123e+35 rad 2.266559e+35 cut -6.531789e+26 fwb -7.774612e+26 flr 4.423260e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2158844140477123e+35 END -3.546393e+21 gross 5.332482e+35
+CLEAN FCONE cycle 156 t2s 2 faces 4511040 momentum cut sum |dF| V/c^2 3.059802e+28
+CLEAN FCONE_LZ cycle 156 t2s 2 momentum removed (signed, V/c^2) x1 1.838938e+28 x2 1.539673e+22 x3 -3.685198e+19
+CLEAN FCONE cycle 156 t2s 3 faces 4561299 momentum cut sum |dF| V/c^2 3.034627e+28
+CLEAN FCONE_LZ cycle 156 t2s 3 momentum removed (signed, V/c^2) x1 1.828541e+28 x2 1.720889e+22 x3 -1.142984e+19
+CLEAN PLEDGER cycle 156 dt 9.685120e+01 hflx -2.528519e+35 ntel 4.875899e+19 src -4.795124e+35 rad 2.266561e+35 cut -6.471919e+26 fwb -7.617356e+26 flr 4.422125e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2200689080087987e+35 END -5.070637e+21 gross 5.336511e+35
+CLEAN FCONE cycle 157 t2s 2 faces 4580337 momentum cut sum |dF| V/c^2 3.022473e+28
+CLEAN FCONE_LZ cycle 157 t2s 2 momentum removed (signed, V/c^2) x1 1.822623e+28 x2 1.698804e+22 x3 -7.494034e+18
+CLEAN FCONE cycle 157 t2s 3 faces 4634398 momentum cut sum |dF| V/c^2 2.998225e+28
+CLEAN FCONE_LZ cycle 157 t2s 3 momentum removed (signed, V/c^2) x1 1.812770e+28 x2 1.821869e+22 x3 -9.774567e+18
+CLEAN PLEDGER cycle 157 dt 9.685119e+01 hflx -2.528521e+35 ntel 0.000000e+00 src -4.795125e+35 rad 2.266563e+35 cut -6.414968e+26 fwb -7.459464e+26 flr 4.422911e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2239409201437674e+35 END -7.394935e+20 gross 5.340225e+35
+CLEAN FCONE cycle 158 t2s 2 faces 4655052 momentum cut sum |dF| V/c^2 2.986535e+28
+CLEAN FCONE_LZ cycle 158 t2s 2 momentum removed (signed, V/c^2) x1 1.807147e+28 x2 1.804423e+22 x3 -9.807924e+18
+CLEAN FCONE cycle 158 t2s 3 faces 4712514 momentum cut sum |dF| V/c^2 2.963260e+28
+CLEAN FCONE_LZ cycle 158 t2s 3 momentum removed (signed, V/c^2) x1 1.797892e+28 x2 1.974035e+22 x3 -9.531693e+18
+CLEAN PLEDGER cycle 158 dt 9.685117e+01 hflx -2.528524e+35 ntel -4.875900e+19 src -4.795125e+35 rad 2.266565e+35 cut -6.361028e+26 fwb -7.300934e+26 flr 4.421494e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2274920685692349e+35 END 1.758319e+21 gross 5.343621e+35
+CLEAN FCONE cycle 159 t2s 2 faces 4733724 momentum cut sum |dF| V/c^2 2.952018e+28
+CLEAN FCONE_LZ cycle 159 t2s 2 momentum removed (signed, V/c^2) x1 1.792566e+28 x2 2.022107e+22 x3 -9.407388e+18
+CLEAN FCONE cycle 159 t2s 3 faces 4792962 momentum cut sum |dF| V/c^2 2.929697e+28
+CLEAN FCONE_LZ cycle 159 t2s 3 momentum removed (signed, V/c^2) x1 1.783889e+28 x2 2.096890e+22 x3 -9.572352e+18
+CLEAN PLEDGER cycle 159 dt 9.685116e+01 hflx -2.528526e+35 ntel 0.000000e+00 src -4.795126e+35 rad 2.266567e+35 cut -6.310226e+26 fwb -7.141796e+26 flr 4.422435e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2307204369513139e+35 END -2.164287e+21 gross 5.346691e+35
+CLEAN FCONE cycle 160 t2s 2 faces 4815533 momentum cut sum |dF| V/c^2 2.918895e+28
+CLEAN FCONE_LZ cycle 160 t2s 2 momentum removed (signed, V/c^2) x1 1.778855e+28 x2 2.086305e+22 x3 -9.368243e+18
+CLEAN FCONE cycle 160 t2s 3 faces 4874877 momentum cut sum |dF| V/c^2 2.897481e+28
+CLEAN FCONE_LZ cycle 160 t2s 3 momentum removed (signed, V/c^2) x1 1.770770e+28 x2 2.201417e+22 x3 -7.073961e+18
+CLEAN PLEDGER cycle 160 dt 9.685115e+01 hflx -2.528528e+35 ntel 0.000000e+00 src -4.795127e+35 rad 2.266569e+35 cut -6.262503e+26 fwb -6.982045e+26 flr 4.422668e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2336076682620594e+35 END -7.175490e+20 gross 5.349431e+35
+CLEAN FCONE cycle 161 t2s 2 faces 4899315 momentum cut sum |dF| V/c^2 2.887099e+28
+CLEAN FCONE_LZ cycle 161 t2s 2 momentum removed (signed, V/c^2) x1 1.766025e+28 x2 2.245801e+22 x3 -1.095437e+19
+CLEAN FCONE cycle 161 t2s 3 faces 4966466 momentum cut sum |dF| V/c^2 2.866642e+28
+CLEAN FCONE_LZ cycle 161 t2s 3 momentum removed (signed, V/c^2) x1 1.758588e+28 x2 2.291528e+22 x3 -1.044094e+19
+CLEAN PLEDGER cycle 161 dt 9.685113e+01 hflx -2.528530e+35 ntel -2.437951e+19 src -4.795128e+35 rad 2.266571e+35 cut -6.217945e+26 fwb -6.821705e+26 flr 4.420456e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2361560498285626e+35 END 6.082067e+21 gross 5.351834e+35
+CLEAN FCONE cycle 162 t2s 2 faces 4991866 momentum cut sum |dF| V/c^2 2.856671e+28
+CLEAN FCONE_LZ cycle 162 t2s 2 momentum removed (signed, V/c^2) x1 1.754125e+28 x2 2.383819e+22 x3 -1.020575e+19
+CLEAN FCONE cycle 162 t2s 3 faces 5060681 momentum cut sum |dF| V/c^2 2.837159e+28
+CLEAN FCONE_LZ cycle 162 t2s 3 momentum removed (signed, V/c^2) x1 1.747302e+28 x2 2.457158e+22 x3 -1.374856e+19
+CLEAN PLEDGER cycle 162 dt 9.685112e+01 hflx -2.528532e+35 ntel 2.437951e+19 src -4.795128e+35 rad 2.266573e+35 cut -6.176630e+26 fwb -6.660744e+26 flr 4.421348e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2383593031912610e+35 END -1.008353e+22 gross 5.353901e+35
+CLEAN FCONE cycle 163 t2s 2 faces 5087135 momentum cut sum |dF| V/c^2 2.827602e+28
+CLEAN FCONE_LZ cycle 163 t2s 2 momentum removed (signed, V/c^2) x1 1.743125e+28 x2 2.484720e+22 x3 -1.142125e+19
+CLEAN FCONE cycle 163 t2s 3 faces 5157531 momentum cut sum |dF| V/c^2 2.808974e+28
+CLEAN FCONE_LZ cycle 163 t2s 3 momentum removed (signed, V/c^2) x1 1.736900e+28 x2 2.644553e+22 x3 -1.262612e+19
+CLEAN PLEDGER cycle 163 dt 9.685110e+01 hflx -2.528535e+35 ntel 2.437952e+19 src -4.795129e+35 rad 2.266575e+35 cut -6.138470e+26 fwb -6.499150e+26 flr 4.421459e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2402028133082190e+35 END -1.772031e+20 gross 5.355623e+35
+CLEAN FCONE cycle 164 t2s 2 faces 5186017 momentum cut sum |dF| V/c^2 2.799839e+28
+CLEAN FCONE_LZ cycle 164 t2s 2 momentum removed (signed, V/c^2) x1 1.733023e+28 x2 2.667304e+22 x3 -1.273198e+19
+CLEAN FCONE cycle 164 t2s 3 faces 5261261 momentum cut sum |dF| V/c^2 2.782147e+28
+CLEAN FCONE_LZ cycle 164 t2s 3 momentum removed (signed, V/c^2) x1 1.727450e+28 x2 2.775447e+22 x3 -5.476677e+18
+CLEAN PLEDGER cycle 164 dt 9.685109e+01 hflx -2.528537e+35 ntel 2.437952e+19 src -4.795130e+35 rad 2.266577e+35 cut -6.103533e+26 fwb -6.336893e+26 flr 4.419700e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2416824130337189e+35 END -6.002539e+21 gross 5.356999e+35
+CLEAN FCONE cycle 165 t2s 2 faces 5289748 momentum cut sum |dF| V/c^2 2.773411e+28
+CLEAN FCONE_LZ cycle 165 t2s 2 momentum removed (signed, V/c^2) x1 1.723837e+28 x2 2.818208e+22 x3 -6.637803e+18
+CLEAN FCONE cycle 165 t2s 3 faces 5368258 momentum cut sum |dF| V/c^2 2.756649e+28
+CLEAN FCONE_LZ cycle 165 t2s 3 momentum removed (signed, V/c^2) x1 1.718838e+28 x2 2.908556e+22 x3 5.577322e+18
+CLEAN PLEDGER cycle 165 dt 9.685107e+01 hflx -2.528539e+35 ntel 2.437953e+19 src -4.795130e+35 rad 2.266580e+35 cut -6.071742e+26 fwb -6.173817e+26 flr 4.420714e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2427937380337013e+35 END 8.270693e+20 gross 5.358027e+35
+CLEAN FCONE cycle 166 t2s 2 faces 5396806 momentum cut sum |dF| V/c^2 2.748311e+28
+CLEAN FCONE_LZ cycle 166 t2s 2 momentum removed (signed, V/c^2) x1 1.715490e+28 x2 2.936173e+22 x3 -4.841781e+18
+CLEAN FCONE cycle 166 t2s 3 faces 5477086 momentum cut sum |dF| V/c^2 2.732435e+28
+CLEAN FCONE_LZ cycle 166 t2s 3 momentum removed (signed, V/c^2) x1 1.711084e+28 x2 2.973105e+22 x3 -1.533731e+19
+CLEAN PLEDGER cycle 166 dt 9.685106e+01 hflx -2.528542e+35 ntel 0.000000e+00 src -4.795131e+35 rad 2.266582e+35 cut -6.042932e+26 fwb -6.010074e+26 flr 4.419934e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2435325883707557e+35 END 9.103020e+21 gross 5.358704e+35
+CLEAN FCONE cycle 167 t2s 2 faces 5507464 momentum cut sum |dF| V/c^2 2.724496e+28
+CLEAN FCONE_LZ cycle 167 t2s 2 momentum removed (signed, V/c^2) x1 1.708000e+28 x2 3.020477e+22 x3 -1.201771e+19
+CLEAN FCONE cycle 167 t2s 3 faces 5588780 momentum cut sum |dF| V/c^2 2.709498e+28
+CLEAN FCONE_LZ cycle 167 t2s 3 momentum removed (signed, V/c^2) x1 1.704149e+28 x2 3.130942e+22 x3 -7.082723e+19
+CLEAN PLEDGER cycle 167 dt 9.685104e+01 hflx -2.528544e+35 ntel -2.437953e+19 src -4.795132e+35 rad 2.266584e+35 cut -6.017103e+26 fwb -5.845823e+26 flr 4.419938e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2438955095584611e+35 END 3.810839e+20 gross 5.359023e+35
+CLEAN FCONE cycle 168 t2s 2 faces 5619334 momentum cut sum |dF| V/c^2 2.701939e+28
+CLEAN FCONE_LZ cycle 168 t2s 2 momentum removed (signed, V/c^2) x1 1.701315e+28 x2 3.068284e+22 x3 -1.447238e+19
+CLEAN FCONE cycle 168 t2s 3 faces 5705457 momentum cut sum |dF| V/c^2 2.687811e+28
+CLEAN FCONE_LZ cycle 168 t2s 3 momentum removed (signed, V/c^2) x1 1.698043e+28 x2 3.277748e+22 x3 -1.446447e+19
+CLEAN PLEDGER cycle 168 dt 9.685103e+01 hflx -2.528546e+35 ntel 0.000000e+00 src -4.795133e+35 rad 2.266586e+35 cut -5.994136e+26 fwb -5.681016e+26 flr 4.419246e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2438769538316491e+35 END 4.176747e+20 gross 5.358983e+35
+CLEAN FCONE cycle 169 t2s 2 faces 5739318 momentum cut sum |dF| V/c^2 2.680649e+28
+CLEAN FCONE_LZ cycle 169 t2s 2 momentum removed (signed, V/c^2) x1 1.695481e+28 x2 3.204060e+22 x3 -1.424283e+19
+CLEAN FCONE cycle 169 t2s 3 faces 5828112 momentum cut sum |dF| V/c^2 2.667442e+28
+CLEAN FCONE_LZ cycle 169 t2s 3 momentum removed (signed, V/c^2) x1 1.692808e+28 x2 3.236827e+22 x3 -1.564643e+19
+CLEAN PLEDGER cycle 169 dt 9.685101e+01 hflx -2.528549e+35 ntel 0.000000e+00 src -4.795133e+35 rad 2.266589e+35 cut -5.974188e+26 fwb -5.515631e+26 flr 4.418988e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2434748332681932e+35 END -4.372033e+21 gross 5.358588e+35
+CLEAN FCONE cycle 170 t2s 2 faces 5862375 momentum cut sum |dF| V/c^2 2.660638e+28
+CLEAN FCONE_LZ cycle 170 t2s 2 momentum removed (signed, V/c^2) x1 1.690480e+28 x2 3.243597e+22 x3 -2.877220e+19
+CLEAN FCONE cycle 170 t2s 3 faces 5953703 momentum cut sum |dF| V/c^2 2.648315e+28
+CLEAN FCONE_LZ cycle 170 t2s 3 momentum removed (signed, V/c^2) x1 1.688386e+28 x2 3.366182e+22 x3 -1.242947e+20
+CLEAN PLEDGER cycle 170 dt 9.685099e+01 hflx -2.528551e+35 ntel 0.000000e+00 src -4.795134e+35 rad 2.266591e+35 cut -5.957156e+26 fwb -5.349678e+26 flr 4.418924e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2426863938753339e+35 END 5.071691e+21 gross 5.357829e+35
+CLEAN FCONE cycle 171 t2s 2 faces 5989224 momentum cut sum |dF| V/c^2 2.641881e+28
+CLEAN FCONE_LZ cycle 171 t2s 2 momentum removed (signed, V/c^2) x1 1.686301e+28 x2 3.320913e+22 x3 -1.798290e+19
+CLEAN FCONE cycle 171 t2s 3 faces 6081933 momentum cut sum |dF| V/c^2 2.630395e+28
+CLEAN FCONE_LZ cycle 171 t2s 3 momentum removed (signed, V/c^2) x1 1.684752e+28 x2 3.285511e+22 x3 -1.849149e+19
+CLEAN PLEDGER cycle 171 dt 9.685098e+01 hflx -2.528554e+35 ntel 0.000000e+00 src -4.795135e+35 rad 2.266593e+35 cut -5.942989e+26 fwb -5.183167e+26 flr 4.418796e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2415120960160455e+35 END -6.866345e+21 gross 5.356709e+35
+CLEAN FCONE cycle 172 t2s 2 faces 6118458 momentum cut sum |dF| V/c^2 2.624336e+28
+CLEAN FCONE_LZ cycle 172 t2s 2 momentum removed (signed, V/c^2) x1 1.682915e+28 x2 3.347909e+22 x3 -1.903512e+19
+CLEAN FCONE cycle 172 t2s 3 faces 6210358 momentum cut sum |dF| V/c^2 2.613668e+28
+CLEAN FCONE_LZ cycle 172 t2s 3 momentum removed (signed, V/c^2) x1 1.681900e+28 x2 3.355589e+22 x3 -1.883034e+19
+CLEAN PLEDGER cycle 172 dt 9.685096e+01 hflx -2.528556e+35 ntel 4.875911e+19 src -4.795135e+35 rad 2.266595e+35 cut -5.931604e+26 fwb -5.016107e+26 flr 4.418576e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2399517916201269e+35 END -2.237665e+21 gross 5.355226e+35
+CLEAN FCONE cycle 173 t2s 2 faces 6246261 momentum cut sum |dF| V/c^2 2.607970e+28
+CLEAN FCONE_LZ cycle 173 t2s 2 momentum removed (signed, V/c^2) x1 1.680306e+28 x2 3.375471e+22 x3 -1.908448e+19
+CLEAN FCONE cycle 173 t2s 3 faces 6340420 momentum cut sum |dF| V/c^2 2.598101e+28
+CLEAN FCONE_LZ cycle 173 t2s 3 momentum removed (signed, V/c^2) x1 1.679797e+28 x2 3.327062e+22 x3 -1.905742e+19
+CLEAN PLEDGER cycle 173 dt 9.685094e+01 hflx -2.528559e+35 ntel 0.000000e+00 src -4.795136e+35 rad 2.266598e+35 cut -5.922929e+26 fwb -4.848503e+26 flr 4.417922e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2380051824346248e+35 END 8.717786e+21 gross 5.353381e+35
+CLEAN FCONE cycle 174 t2s 2 faces 6378261 momentum cut sum |dF| V/c^2 2.592775e+28
+CLEAN FCONE_LZ cycle 174 t2s 2 momentum removed (signed, V/c^2) x1 1.678432e+28 x2 3.432940e+22 x3 -1.876458e+19
+CLEAN FCONE cycle 174 t2s 3 faces 6479365 momentum cut sum |dF| V/c^2 2.583795e+28
+CLEAN FCONE_LZ cycle 174 t2s 3 momentum removed (signed, V/c^2) x1 1.678463e+28 x2 3.372173e+22 x3 -1.856836e+19
+CLEAN PLEDGER cycle 174 dt 9.685093e+01 hflx -2.528561e+35 ntel -4.875912e+19 src -4.795137e+35 rad 2.266600e+35 cut -5.916884e+26 fwb -4.680365e+26 flr 4.417657e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2356681626814619e+35 END -3.769805e+21 gross 5.351176e+35
+CLEAN FCONE cycle 175 t2s 2 faces 6519000 momentum cut sum |dF| V/c^2 2.578817e+28
+CLEAN FCONE_LZ cycle 175 t2s 2 momentum removed (signed, V/c^2) x1 1.677311e+28 x2 3.329977e+22 x3 -1.862263e+19
+CLEAN FCONE cycle 175 t2s 3 faces 6625926 momentum cut sum |dF| V/c^2 2.570685e+28
+CLEAN FCONE_LZ cycle 175 t2s 3 momentum removed (signed, V/c^2) x1 1.677855e+28 x2 3.333471e+22 x3 -1.844056e+19
+CLEAN PLEDGER cycle 175 dt 9.685091e+01 hflx -2.528563e+35 ntel -2.437957e+19 src -4.795138e+35 rad 2.266602e+35 cut -5.913461e+26 fwb -4.511701e+26 flr 4.417764e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2329483044653812e+35 END -3.313686e+21 gross 5.348607e+35
+CLEAN FCONE cycle 176 t2s 2 faces 6668781 momentum cut sum |dF| V/c^2 2.566080e+28
+CLEAN FCONE_LZ cycle 176 t2s 2 momentum removed (signed, V/c^2) x1 1.676932e+28 x2 3.274308e+22 x3 -1.846382e+19
+CLEAN FCONE cycle 176 t2s 3 faces 6784932 momentum cut sum |dF| V/c^2 2.558864e+28
+CLEAN FCONE_LZ cycle 176 t2s 3 momentum removed (signed, V/c^2) x1 1.678061e+28 x2 3.309443e+22 x3 -1.902124e+19
+CLEAN PLEDGER cycle 176 dt 9.685090e+01 hflx -2.528566e+35 ntel 2.437957e+19 src -4.795138e+35 rad 2.266605e+35 cut -5.912730e+26 fwb -4.342520e+26 flr 4.417050e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2298448030242588e+35 END -3.330405e+21 gross 5.345678e+35
+CLEAN FCONE cycle 177 t2s 2 faces 6829363 momentum cut sum |dF| V/c^2 2.554617e+28
+CLEAN FCONE_LZ cycle 177 t2s 2 momentum removed (signed, V/c^2) x1 1.677364e+28 x2 3.237884e+22 x3 -1.907328e+19
+CLEAN FCONE cycle 177 t2s 3 faces 6948745 momentum cut sum |dF| V/c^2 2.548303e+28
+CLEAN FCONE_LZ cycle 177 t2s 3 momentum removed (signed, V/c^2) x1 1.679077e+28 x2 3.282557e+22 x3 -1.709410e+19
+CLEAN PLEDGER cycle 177 dt 9.685088e+01 hflx -2.528568e+35 ntel 2.437957e+19 src -4.795139e+35 rad 2.266607e+35 cut -5.914858e+26 fwb -4.172830e+26 flr 4.417188e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2263603958351897e+35 END -1.712179e+22 gross 5.342392e+35
+CLEAN FCONE cycle 178 t2s 2 faces 6995099 momentum cut sum |dF| V/c^2 2.544416e+28
+CLEAN FCONE_LZ cycle 178 t2s 2 momentum removed (signed, V/c^2) x1 1.678614e+28 x2 3.191122e+22 x3 -1.406762e+19
+CLEAN FCONE cycle 178 t2s 3 faces 7117076 momentum cut sum |dF| V/c^2 2.538959e+28
+CLEAN FCONE_LZ cycle 178 t2s 3 momentum removed (signed, V/c^2) x1 1.680884e+28 x2 3.089867e+22 x3 -3.706926e+18
+CLEAN PLEDGER cycle 178 dt 9.685086e+01 hflx -2.528570e+35 ntel 0.000000e+00 src -4.795140e+35 rad 2.266609e+35 cut -5.919841e+26 fwb -4.002637e+26 flr 4.416801e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2225029072065055e+35 END 3.480151e+21 gross 5.338750e+35
+CLEAN FCONE cycle 179 t2s 2 faces 7163863 momentum cut sum |dF| V/c^2 2.535414e+28
+CLEAN FCONE_LZ cycle 179 t2s 2 momentum removed (signed, V/c^2) x1 1.680646e+28 x2 3.166070e+22 x3 -7.811242e+18
+CLEAN FCONE cycle 179 t2s 3 faces 7291010 momentum cut sum |dF| V/c^2 2.530802e+28
+CLEAN FCONE_LZ cycle 179 t2s 3 momentum removed (signed, V/c^2) x1 1.683467e+28 x2 3.067521e+22 x3 -1.506016e+19
+CLEAN PLEDGER cycle 179 dt 9.685085e+01 hflx -2.528572e+35 ntel 0.000000e+00 src -4.795140e+35 rad 2.266612e+35 cut -5.927573e+26 fwb -3.831952e+26 flr 4.415892e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2182734614525464e+35 END 3.875292e+21 gross 5.334752e+35
+CLEAN FCONE cycle 180 t2s 2 faces 7341190 momentum cut sum |dF| V/c^2 2.527634e+28
+CLEAN FCONE_LZ cycle 180 t2s 2 momentum removed (signed, V/c^2) x1 1.683470e+28 x2 3.092968e+22 x3 -1.601871e+19
+CLEAN FCONE cycle 180 t2s 3 faces 7478948 momentum cut sum |dF| V/c^2 2.523960e+28
+CLEAN FCONE_LZ cycle 180 t2s 3 momentum removed (signed, V/c^2) x1 1.686904e+28 x2 3.081905e+22 x3 -1.675921e+19
+CLEAN PLEDGER cycle 180 dt 9.685083e+01 hflx -2.528575e+35 ntel -2.437959e+19 src -4.795141e+35 rad 2.266614e+35 cut -5.938163e+26 fwb -3.660791e+26 flr 4.415847e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2136746069985629e+35 END 5.409916e+21 gross 5.330403e+35
+CLEAN FCONE cycle 181 t2s 2 faces 7534728 momentum cut sum |dF| V/c^2 2.521168e+28
+CLEAN FCONE_LZ cycle 181 t2s 2 momentum removed (signed, V/c^2) x1 1.687150e+28 x2 3.044321e+22 x3 -1.471852e+19
+CLEAN FCONE cycle 181 t2s 3 faces 7681531 momentum cut sum |dF| V/c^2 2.518489e+28
+CLEAN FCONE_LZ cycle 181 t2s 3 momentum removed (signed, V/c^2) x1 1.691236e+28 x2 3.051706e+22 x3 -1.591506e+19
+CLEAN PLEDGER cycle 181 dt 9.685081e+01 hflx -2.528577e+35 ntel -2.437959e+19 src -4.795142e+35 rad 2.266616e+35 cut -5.951810e+26 fwb -3.489163e+26 flr 4.416565e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2087157462740687e+35 END -4.634188e+21 gross 5.325705e+35
+CLEAN FCONE cycle 182 t2s 2 faces 7740641 momentum cut sum |dF| V/c^2 2.516078e+28
+CLEAN FCONE_LZ cycle 182 t2s 2 momentum removed (signed, V/c^2) x1 1.691710e+28 x2 3.016613e+22 x3 -1.601942e+19
+CLEAN FCONE cycle 182 t2s 3 faces 7896934 momentum cut sum |dF| V/c^2 2.514409e+28
+CLEAN FCONE_LZ cycle 182 t2s 3 momentum removed (signed, V/c^2) x1 1.696440e+28 x2 3.117809e+22 x3 -1.748707e+19
+CLEAN PLEDGER cycle 182 dt 9.685080e+01 hflx -2.528579e+35 ntel 0.000000e+00 src -4.795143e+35 rad 2.266618e+35 cut -5.968552e+26 fwb -3.317080e+26 flr 4.414486e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.2033986643515653e+35 END -1.015253e+22 gross 5.320660e+35
+CLEAN FCONE cycle 183 t2s 2 faces 7957184 momentum cut sum |dF| V/c^2 2.512377e+28
+CLEAN FCONE_LZ cycle 183 t2s 2 momentum removed (signed, V/c^2) x1 1.697135e+28 x2 3.053386e+22 x3 -1.734271e+19
+CLEAN FCONE cycle 183 t2s 3 faces 8116633 momentum cut sum |dF| V/c^2 2.511642e+28
+CLEAN FCONE_LZ cycle 183 t2s 3 momentum removed (signed, V/c^2) x1 1.702425e+28 x2 3.038999e+22 x3 -1.714510e+19
+CLEAN PLEDGER cycle 183 dt 9.685078e+01 hflx -2.528581e+35 ntel 0.000000e+00 src -4.795143e+35 rad 2.266621e+35 cut -5.988255e+26 fwb -3.144552e+26 flr 4.415113e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1977317089251976e+35 END -1.254235e+20 gross 5.315274e+35
+CLEAN FCONE cycle 184 t2s 2 faces 8177096 momentum cut sum |dF| V/c^2 2.510021e+28
+CLEAN FCONE_LZ cycle 184 t2s 2 momentum removed (signed, V/c^2) x1 1.703369e+28 x2 3.036570e+22 x3 -1.733668e+19
+CLEAN FCONE cycle 184 t2s 3 faces 8341725 momentum cut sum |dF| V/c^2 2.510210e+28
+CLEAN FCONE_LZ cycle 184 t2s 3 momentum removed (signed, V/c^2) x1 1.709189e+28 x2 3.068469e+22 x3 -1.777501e+19
+CLEAN PLEDGER cycle 184 dt 9.685077e+01 hflx -2.528583e+35 ntel 0.000000e+00 src -4.795144e+35 rad 2.266623e+35 cut -6.010778e+26 fwb -2.971585e+26 flr 4.415838e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1917157922211672e+35 END -6.368521e+19 gross 5.309550e+35
+CLEAN FCONE cycle 185 t2s 2 faces 8408351 momentum cut sum |dF| V/c^2 2.509019e+28
+CLEAN FCONE_LZ cycle 185 t2s 2 momentum removed (signed, V/c^2) x1 1.710391e+28 x2 3.050593e+22 x3 -1.811072e+19
+CLEAN FCONE cycle 185 t2s 3 faces 8585614 momentum cut sum |dF| V/c^2 2.510247e+28
+CLEAN FCONE_LZ cycle 185 t2s 3 momentum removed (signed, V/c^2) x1 1.716845e+28 x2 2.994260e+22 x3 -8.458754e+19
+CLEAN PLEDGER cycle 185 dt 9.685075e+01 hflx -2.528585e+35 ntel 0.000000e+00 src -4.795145e+35 rad 2.266625e+35 cut -6.036189e+26 fwb -2.798183e+26 flr 4.413660e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1853579935151867e+35 END -8.191179e+21 gross 5.303492e+35
+CLEAN FCONE cycle 186 t2s 2 faces 8653881 momentum cut sum |dF| V/c^2 2.509452e+28
+CLEAN FCONE_LZ cycle 186 t2s 2 momentum removed (signed, V/c^2) x1 1.718276e+28 x2 3.007774e+22 x3 -1.559666e+20
+CLEAN FCONE cycle 186 t2s 3 faces 8837996 momentum cut sum |dF| V/c^2 2.511639e+28
+CLEAN FCONE_LZ cycle 186 t2s 3 momentum removed (signed, V/c^2) x1 1.725304e+28 x2 3.023788e+22 x3 1.724215e+20
+CLEAN PLEDGER cycle 186 dt 9.685073e+01 hflx -2.528587e+35 ntel 0.000000e+00 src -4.795145e+35 rad 2.266627e+35 cut -6.064579e+26 fwb -2.624357e+26 flr 4.414321e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1786630921231234e+35 END 2.793495e+21 gross 5.297105e+35
+CLEAN FCONE cycle 187 t2s 2 faces 8912691 momentum cut sum |dF| V/c^2 2.511250e+28
+CLEAN FCONE_LZ cycle 187 t2s 2 momentum removed (signed, V/c^2) x1 1.726985e+28 x2 2.987662e+22 x3 -1.816171e+19
+CLEAN FCONE cycle 187 t2s 3 faces 9114340 momentum cut sum |dF| V/c^2 2.514437e+28
+CLEAN FCONE_LZ cycle 187 t2s 3 momentum removed (signed, V/c^2) x1 1.734655e+28 x2 3.065615e+22 x3 -2.330571e+19
+CLEAN PLEDGER cycle 187 dt 9.685072e+01 hflx -2.528589e+35 ntel 0.000000e+00 src -4.795146e+35 rad 2.266629e+35 cut -6.095944e+26 fwb -2.450118e+26 flr 4.414764e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1716402345136259e+35 END 4.165056e+21 gross 5.290385e+35
+CLEAN FCONE cycle 188 t2s 2 faces 9194505 momentum cut sum |dF| V/c^2 2.514486e+28
+CLEAN FCONE_LZ cycle 188 t2s 2 momentum removed (signed, V/c^2) x1 1.736626e+28 x2 3.059939e+22 x3 -1.851294e+19
+CLEAN FCONE cycle 188 t2s 3 faces 9409732 momentum cut sum |dF| V/c^2 2.518747e+28
+CLEAN FCONE_LZ cycle 188 t2s 3 momentum removed (signed, V/c^2) x1 1.745022e+28 x2 3.084947e+22 x3 -1.856135e+19
+CLEAN PLEDGER cycle 188 dt 9.685070e+01 hflx -2.528591e+35 ntel 0.000000e+00 src -4.795147e+35 rad 2.266631e+35 cut -6.130680e+26 fwb -2.275484e+26 flr 4.413550e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1642927494752152e+35 END 5.299667e+20 gross 5.283346e+35
+CLEAN FCONE cycle 189 t2s 2 faces 9495723 momentum cut sum |dF| V/c^2 2.519196e+28
+CLEAN FCONE_LZ cycle 189 t2s 2 momentum removed (signed, V/c^2) x1 1.747258e+28 x2 3.139297e+22 x3 -1.779094e+19
+CLEAN FCONE cycle 189 t2s 3 faces 9729836 momentum cut sum |dF| V/c^2 2.524546e+28
+CLEAN FCONE_LZ cycle 189 t2s 3 momentum removed (signed, V/c^2) x1 1.756419e+28 x2 3.073266e+22 x3 -1.624459e+19
+CLEAN PLEDGER cycle 189 dt 9.685069e+01 hflx -2.528593e+35 ntel 0.000000e+00 src -4.795147e+35 rad 2.266634e+35 cut -6.168952e+26 fwb -2.100470e+26 flr 4.414184e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1566301204146612e+35 END -5.212088e+21 gross 5.275984e+35
+CLEAN FCONE cycle 190 t2s 2 faces 9817380 momentum cut sum |dF| V/c^2 2.525374e+28
+CLEAN FCONE_LZ cycle 190 t2s 2 momentum removed (signed, V/c^2) x1 1.758917e+28 x2 3.074996e+22 x3 -1.667719e+19
+CLEAN FCONE cycle 190 t2s 3 faces 10057601 momentum cut sum |dF| V/c^2 2.531589e+28
+CLEAN FCONE_LZ cycle 190 t2s 3 momentum removed (signed, V/c^2) x1 1.768691e+28 x2 3.095701e+22 x3 -1.680253e+19
+CLEAN PLEDGER cycle 190 dt 9.685067e+01 hflx -2.528595e+35 ntel 2.437963e+19 src -4.795148e+35 rad 2.266636e+35 cut -6.210688e+26 fwb -1.925084e+26 flr 4.412738e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1486544578013074e+35 END -4.909676e+21 gross 5.268302e+35
+CLEAN FCONE cycle 191 t2s 2 faces 10153581 momentum cut sum |dF| V/c^2 2.532796e+28
+CLEAN FCONE_LZ cycle 191 t2s 2 momentum removed (signed, V/c^2) x1 1.771472e+28 x2 3.113041e+22 x3 -1.446199e+19
+CLEAN FCONE cycle 191 t2s 3 faces 10435165 momentum cut sum |dF| V/c^2 2.540125e+28
+CLEAN FCONE_LZ cycle 191 t2s 3 momentum removed (signed, V/c^2) x1 1.782129e+28 x2 3.194620e+22 x3 -6.336545e+19
+CLEAN PLEDGER cycle 191 dt 9.685066e+01 hflx -2.528597e+35 ntel 0.000000e+00 src -4.795149e+35 rad 2.266638e+35 cut -6.255860e+26 fwb -1.749340e+26 flr 4.412321e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1403693096783768e+35 END 1.618984e+21 gross 5.260305e+35
+CLEAN FCONE cycle 192 t2s 2 faces 10547830 momentum cut sum |dF| V/c^2 2.541805e+28
+CLEAN FCONE_LZ cycle 192 t2s 2 momentum removed (signed, V/c^2) x1 1.785288e+28 x2 3.266974e+22 x3 -3.414938e+19
+CLEAN FCONE cycle 192 t2s 3 faces 10892654 momentum cut sum |dF| V/c^2 2.550747e+28
+CLEAN FCONE_LZ cycle 192 t2s 3 momentum removed (signed, V/c^2) x1 1.797294e+28 x2 3.722268e+22 x3 -1.443460e+19
+CLEAN PLEDGER cycle 192 dt 9.685064e+01 hflx -2.528599e+35 ntel -2.437963e+19 src -4.795150e+35 rad 2.266640e+35 cut -6.305956e+26 fwb -1.573244e+26 flr 4.412833e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1317867524605641e+35 END 6.931905e+21 gross 5.251999e+35
+CLEAN FCONE cycle 193 t2s 2 faces 11033346 momentum cut sum |dF| V/c^2 2.553055e+28
+CLEAN FCONE_LZ cycle 193 t2s 2 momentum removed (signed, V/c^2) x1 1.800976e+28 x2 3.647349e+22 x3 -8.859055e+18
+CLEAN FCONE cycle 193 t2s 3 faces 11417243 momentum cut sum |dF| V/c^2 2.563930e+28
+CLEAN FCONE_LZ cycle 193 t2s 3 momentum removed (signed, V/c^2) x1 1.814640e+28 x2 3.883024e+22 x3 -2.440686e+19
+CLEAN PLEDGER cycle 193 dt 9.685063e+01 hflx -2.528600e+35 ntel -2.437964e+19 src -4.795150e+35 rad 2.266642e+35 cut -6.362973e+26 fwb -1.396699e+26 flr 4.411970e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1228979229546653e+35 END -4.240179e+21 gross 5.243386e+35
+CLEAN FCONE cycle 194 t2s 2 faces 11560132 momentum cut sum |dF| V/c^2 2.566764e+28
+CLEAN FCONE_LZ cycle 194 t2s 2 momentum removed (signed, V/c^2) x1 1.818746e+28 x2 3.962988e+22 x3 -1.480831e+19
+CLEAN FCONE cycle 194 t2s 3 faces 11959472 momentum cut sum |dF| V/c^2 2.579226e+28
+CLEAN FCONE_LZ cycle 194 t2s 3 momentum removed (signed, V/c^2) x1 1.833745e+28 x2 4.108846e+22 x3 -2.771759e+19
+CLEAN PLEDGER cycle 194 dt 9.685061e+01 hflx -2.528602e+35 ntel 0.000000e+00 src -4.795151e+35 rad 2.266644e+35 cut -6.426997e+26 fwb -1.219676e+26 flr 4.412493e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1137197024942060e+35 END -4.307186e+21 gross 5.234468e+35
+CLEAN FCONE cycle 195 t2s 2 faces 12113318 momentum cut sum |dF| V/c^2 2.582702e+28
+CLEAN FCONE_LZ cycle 195 t2s 2 momentum removed (signed, V/c^2) x1 1.838392e+28 x2 4.249391e+22 x3 -1.351101e+19
+CLEAN FCONE cycle 195 t2s 3 faces 12524721 momentum cut sum |dF| V/c^2 2.596593e+28
+CLEAN FCONE_LZ cycle 195 t2s 3 momentum removed (signed, V/c^2) x1 1.854571e+28 x2 4.244593e+22 x3 -2.680979e+19
+CLEAN PLEDGER cycle 195 dt 9.685060e+01 hflx -2.528604e+35 ntel -2.437964e+19 src -4.795152e+35 rad 2.266646e+35 cut -6.497472e+26 fwb -1.042386e+26 flr 4.412255e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.1042494642499575e+35 END 4.138484e+21 gross 5.225248e+35
+CLEAN FCONE cycle 196 t2s 2 faces 12684138 momentum cut sum |dF| V/c^2 2.600557e+28
+CLEAN FCONE_LZ cycle 196 t2s 2 momentum removed (signed, V/c^2) x1 1.859603e+28 x2 4.296189e+22 x3 -2.002036e+19
+CLEAN FCONE cycle 196 t2s 3 faces 13096371 momentum cut sum |dF| V/c^2 2.615269e+28
+CLEAN FCONE_LZ cycle 196 t2s 3 momentum removed (signed, V/c^2) x1 1.876389e+28 x2 4.140393e+22 x3 -1.853749e+19
+CLEAN PLEDGER cycle 196 dt 9.685059e+01 hflx -2.528606e+35 ntel 0.000000e+00 src -4.795152e+35 rad 2.266648e+35 cut -6.572875e+26 fwb -8.648504e+25 flr 4.410801e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0944905606823572e+35 END 6.929039e+21 gross 5.215730e+35
+CLEAN FCONE cycle 197 t2s 2 faces 13267062 momentum cut sum |dF| V/c^2 2.619515e+28
+CLEAN FCONE_LZ cycle 197 t2s 2 momentum removed (signed, V/c^2) x1 1.881639e+28 x2 3.927862e+22 x3 -1.833714e+19
+CLEAN FCONE cycle 197 t2s 3 faces 13701532 momentum cut sum |dF| V/c^2 2.635026e+28
+CLEAN FCONE_LZ cycle 197 t2s 3 momentum removed (signed, V/c^2) x1 1.899020e+28 x2 3.204208e+22 x3 -1.898041e+19
+CLEAN PLEDGER cycle 197 dt 9.685057e+01 hflx -2.528607e+35 ntel -4.875930e+19 src -4.795153e+35 rad 2.266649e+35 cut -6.651173e+26 fwb -6.870303e+25 flr 4.410571e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0844469159503525e+35 END 1.149164e+21 gross 5.205919e+35
+CLEAN FCONE cycle 198 t2s 2 faces 13852700 momentum cut sum |dF| V/c^2 2.639369e+28
+CLEAN FCONE_LZ cycle 198 t2s 2 momentum removed (signed, V/c^2) x1 1.904319e+28 x2 3.178919e+22 x3 -1.372038e+19
+CLEAN FCONE cycle 198 t2s 3 faces 14181000 momentum cut sum |dF| V/c^2 2.653963e+28
+CLEAN FCONE_LZ cycle 198 t2s 3 momentum removed (signed, V/c^2) x1 1.920782e+28 x2 2.706483e+22 x3 -2.851606e+19
+CLEAN PLEDGER cycle 198 dt 9.685056e+01 hflx -2.528609e+35 ntel 0.000000e+00 src -4.795154e+35 rad 2.266651e+35 cut -6.730177e+26 fwb -5.089465e+25 flr 4.410195e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0741216932569408e+35 END 2.720812e+21 gross 5.195811e+35
+CLEAN FCONE cycle 199 t2s 2 faces 14301341 momentum cut sum |dF| V/c^2 2.658528e+28
+CLEAN FCONE_LZ cycle 199 t2s 2 momentum removed (signed, V/c^2) x1 1.926240e+28 x2 2.639437e+22 x3 -1.755233e+19
+CLEAN FCONE cycle 199 t2s 3 faces 14589865 momentum cut sum |dF| V/c^2 2.672384e+28
+CLEAN FCONE_LZ cycle 199 t2s 3 momentum removed (signed, V/c^2) x1 1.941950e+28 x2 2.378014e+22 x3 -1.984009e+19
+CLEAN PLEDGER cycle 199 dt 9.685054e+01 hflx -2.528611e+35 ntel 0.000000e+00 src -4.795154e+35 rad 2.266653e+35 cut -6.806679e+26 fwb -3.306113e+25 flr 4.410913e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0635174978014597e+35 END -8.098829e+20 gross 5.185412e+35
+CLEAN FCONE cycle 200 t2s 2 faces 14709890 momentum cut sum |dF| V/c^2 2.677331e+28
+CLEAN FCONE_LZ cycle 200 t2s 2 momentum removed (signed, V/c^2) x1 1.947703e+28 x2 2.406561e+22 x3 -1.919966e+19
+CLEAN FCONE cycle 200 t2s 3 faces 14984161 momentum cut sum |dF| V/c^2 2.691029e+28
+CLEAN FCONE_LZ cycle 200 t2s 3 momentum removed (signed, V/c^2) x1 1.963165e+28 x2 2.298510e+22 x3 -1.739252e+19
+CLEAN PLEDGER cycle 200 dt 9.685053e+01 hflx -2.528612e+35 ntel -2.437966e+19 src -4.795155e+35 rad 2.266655e+35 cut -6.882085e+26 fwb -1.520415e+25 flr 4.410404e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0526345402582052e+35 END 1.131124e+20 gross 5.174720e+35
+CLEAN FCONE cycle 201 t2s 2 faces 15094321 momentum cut sum |dF| V/c^2 2.696089e+28
+CLEAN FCONE_LZ cycle 201 t2s 2 momentum removed (signed, V/c^2) x1 1.968963e+28 x2 2.246923e+22 x3 -1.840639e+19
+CLEAN FCONE cycle 201 t2s 3 faces 15340543 momentum cut sum |dF| V/c^2 2.709491e+28
+CLEAN FCONE_LZ cycle 201 t2s 3 momentum removed (signed, V/c^2) x1 1.984030e+28 x2 2.097455e+22 x3 -1.910478e+19
+CLEAN PLEDGER cycle 201 dt 9.685052e+01 hflx -2.528614e+35 ntel -2.437967e+19 src -4.795156e+35 rad 2.266657e+35 cut -6.956624e+26 fwb 2.674655e+24 flr 4.409686e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0414741581714584e+35 END 1.675309e+21 gross 5.163741e+35
+CLEAN FCONE cycle 202 t2s 2 faces 15438499 momentum cut sum |dF| V/c^2 2.714636e+28
+CLEAN FCONE_LZ cycle 202 t2s 2 momentum removed (signed, V/c^2) x1 1.989855e+28 x2 1.956095e+22 x3 -1.896170e+19
+CLEAN FCONE cycle 202 t2s 3 faces 15637069 momentum cut sum |dF| V/c^2 2.727318e+28
+CLEAN FCONE_LZ cycle 202 t2s 3 momentum removed (signed, V/c^2) x1 2.004115e+28 x2 1.839778e+22 x3 -1.853168e+19
+CLEAN PLEDGER cycle 202 dt 9.685050e+01 hflx -2.528616e+35 ntel 0.000000e+00 src -4.795156e+35 rad 2.266659e+35 cut -7.029442e+26 fwb 2.057406e+25 flr 4.409574e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0300384936008422e+35 END 5.515208e+21 gross 5.152468e+35
+CLEAN FCONE cycle 203 t2s 2 faces 15716831 momentum cut sum |dF| V/c^2 2.732715e+28
+CLEAN FCONE_LZ cycle 203 t2s 2 momentum removed (signed, V/c^2) x1 2.010138e+28 x2 1.774098e+22 x3 -1.855586e+19
+CLEAN FCONE cycle 203 t2s 3 faces 15874227 momentum cut sum |dF| V/c^2 2.744819e+28
+CLEAN FCONE_LZ cycle 203 t2s 3 momentum removed (signed, V/c^2) x1 2.023743e+28 x2 1.487697e+22 x3 -4.693334e+19
+CLEAN PLEDGER cycle 203 dt 9.685049e+01 hflx -2.528617e+35 ntel 2.437967e+19 src -4.795157e+35 rad 2.266661e+35 cut -7.100269e+26 fwb 3.849014e+25 flr 4.408478e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0183255276315214e+35 END -3.777558e+20 gross 5.140905e+35
+CLEAN FCONE cycle 204 t2s 2 faces 15940834 momentum cut sum |dF| V/c^2 2.750584e+28
+CLEAN FCONE_LZ cycle 204 t2s 2 momentum removed (signed, V/c^2) x1 2.030074e+28 x2 1.539153e+22 x3 -1.462754e+20
+CLEAN FCONE cycle 204 t2s 3 faces 16075605 momentum cut sum |dF| V/c^2 2.762516e+28
+CLEAN FCONE_LZ cycle 204 t2s 3 momentum removed (signed, V/c^2) x1 2.043431e+28 x2 1.384496e+22 x3 6.469622e+19
+CLEAN PLEDGER cycle 204 dt 9.685048e+01 hflx -2.528619e+35 ntel -2.437968e+19 src -4.795158e+35 rad 2.266663e+35 cut -7.170292e+26 fwb 5.639362e+25 flr 4.409257e+23 mrg 0.000000e+00 gap 0.000000e+00 P -5.0063316467622976e+35 END -1.400905e+21 gross 5.129056e+35
+CLEAN FCONE cycle 205 t2s 2 faces 16141064 momentum cut sum |dF| V/c^2 2.768647e+28
+CLEAN FCONE_LZ cycle 205 t2s 2 momentum removed (signed, V/c^2) x1 2.050064e+28 x2 1.369790e+22 x3 -2.029569e+19
+CLEAN FCONE cycle 205 t2s 3 faces 16271118 momentum cut sum |dF| V/c^2 2.780867e+28
+CLEAN FCONE_LZ cycle 205 t2s 3 momentum removed (signed, V/c^2) x1 2.063616e+28 x2 1.269158e+22 x3 -2.020957e+19
+CLEAN PLEDGER cycle 205 dt 9.685046e+01 hflx -2.528621e+35 ntel 2.437968e+19 src -4.795158e+35 rad 2.266664e+35 cut -7.240965e+26 fwb 7.419827e+25 flr 4.409476e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9940613303431171e+35 END -6.609453e+21 gross 5.116918e+35
+CLEAN FCONE cycle 206 t2s 2 faces 16335141 momentum cut sum |dF| V/c^2 2.787247e+28
+CLEAN FCONE_LZ cycle 206 t2s 2 momentum removed (signed, V/c^2) x1 2.070450e+28 x2 1.254547e+22 x3 -1.840773e+19
+CLEAN FCONE cycle 206 t2s 3 faces 16461349 momentum cut sum |dF| V/c^2 2.799817e+28
+CLEAN FCONE_LZ cycle 206 t2s 3 momentum removed (signed, V/c^2) x1 2.084261e+28 x2 1.158765e+22 x3 -4.997812e+18
+CLEAN PLEDGER cycle 206 dt 9.685045e+01 hflx -2.528622e+35 ntel 0.000000e+00 src -4.795159e+35 rad 2.266666e+35 cut -7.313099e+26 fwb 9.193719e+25 flr 4.407905e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9815110847734903e+35 END -6.648955e+20 gross 5.104488e+35
+CLEAN FCONE cycle 207 t2s 2 faces 16523638 momentum cut sum |dF| V/c^2 2.806411e+28
+CLEAN FCONE_LZ cycle 207 t2s 2 momentum removed (signed, V/c^2) x1 2.091275e+28 x2 1.125272e+22 x3 -8.771178e+18
+CLEAN FCONE cycle 207 t2s 3 faces 16648606 momentum cut sum |dF| V/c^2 2.819303e+28
+CLEAN FCONE_LZ cycle 207 t2s 3 momentum removed (signed, V/c^2) x1 2.105356e+28 x2 1.032649e+22 x3 -1.565059e+19
+CLEAN PLEDGER cycle 207 dt 9.685043e+01 hflx -2.528624e+35 ntel 2.437969e+19 src -4.795160e+35 rad 2.266668e+35 cut -7.386794e+26 fwb 1.096654e+26 flr 4.408207e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9686835344660355e+35 END 1.101332e+21 gross 5.091767e+35
+CLEAN FCONE cycle 208 t2s 2 faces 16709156 momentum cut sum |dF| V/c^2 2.826081e+28
+CLEAN FCONE_LZ cycle 208 t2s 2 momentum removed (signed, V/c^2) x1 2.112531e+28 x2 9.637911e+21 x3 -1.683998e+19
+CLEAN FCONE cycle 208 t2s 3 faces 16827920 momentum cut sum |dF| V/c^2 2.839219e+28
+CLEAN FCONE_LZ cycle 208 t2s 3 momentum removed (signed, V/c^2) x1 2.126812e+28 x2 9.298440e+21 x3 -1.901012e+19
+CLEAN PLEDGER cycle 208 dt 9.685042e+01 hflx -2.528626e+35 ntel 0.000000e+00 src -4.795160e+35 rad 2.266670e+35 cut -7.461933e+26 fwb 1.274075e+26 flr 4.408788e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9555700927998664e+35 END 7.960849e+21 gross 5.078751e+35
+CLEAN FCONE cycle 209 t2s 2 faces 16889280 momentum cut sum |dF| V/c^2 2.846194e+28
+CLEAN FCONE_LZ cycle 209 t2s 2 momentum removed (signed, V/c^2) x1 2.134160e+28 x2 8.395562e+21 x3 -1.943401e+19
+CLEAN FCONE cycle 209 t2s 3 faces 17006648 momentum cut sum |dF| V/c^2 2.859647e+28
+CLEAN FCONE_LZ cycle 209 t2s 3 momentum removed (signed, V/c^2) x1 2.148719e+28 x2 8.312289e+21 x3 -1.994779e+19
+CLEAN PLEDGER cycle 209 dt 9.685041e+01 hflx -2.528628e+35 ntel 0.000000e+00 src -4.795161e+35 rad 2.266672e+35 cut -7.538469e+26 fwb 1.451720e+26 flr 4.407442e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9421700413501065e+35 END 2.502124e+21 gross 5.065439e+35
+CLEAN FCONE cycle 210 t2s 2 faces 17065804 momentum cut sum |dF| V/c^2 2.866812e+28
+CLEAN FCONE_LZ cycle 210 t2s 2 momentum removed (signed, V/c^2) x1 2.156232e+28 x2 7.569980e+21 x3 -1.981772e+19
+CLEAN FCONE cycle 210 t2s 3 faces 17182065 momentum cut sum |dF| V/c^2 2.880624e+28
+CLEAN FCONE_LZ cycle 210 t2s 3 momentum removed (signed, V/c^2) x1 2.171099e+28 x2 7.705923e+21 x3 -2.011657e+19
+CLEAN PLEDGER cycle 210 dt 9.685039e+01 hflx -2.528629e+35 ntel 0.000000e+00 src -4.795162e+35 rad 2.266674e+35 cut -7.616598e+26 fwb 1.629597e+26 flr 4.406800e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9284817917763842e+35 END 8.064354e+21 gross 5.051835e+35
+CLEAN FCONE cycle 211 t2s 2 faces 17241045 momentum cut sum |dF| V/c^2 2.887957e+28
+CLEAN FCONE_LZ cycle 211 t2s 2 momentum removed (signed, V/c^2) x1 2.178760e+28 x2 7.179672e+21 x3 -2.025644e+19
+CLEAN FCONE cycle 211 t2s 3 faces 17354227 momentum cut sum |dF| V/c^2 2.902046e+28
+CLEAN FCONE_LZ cycle 211 t2s 3 momentum removed (signed, V/c^2) x1 2.193865e+28 x2 6.620799e+21 x3 -1.533910e+19
+CLEAN PLEDGER cycle 211 dt 9.685038e+01 hflx -2.528631e+35 ntel 0.000000e+00 src -4.795162e+35 rad 2.266676e+35 cut -7.696261e+26 fwb 1.807703e+26 flr 4.406783e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9145027149101944e+35 END 5.377807e+21 gross 5.037935e+35
+CLEAN FCONE cycle 212 t2s 2 faces 17413101 momentum cut sum |dF| V/c^2 2.909539e+28
+CLEAN FCONE_LZ cycle 212 t2s 2 momentum removed (signed, V/c^2) x1 2.201667e+28 x2 5.454993e+21 x3 -2.034635e+19
+CLEAN FCONE cycle 212 t2s 3 faces 17527398 momentum cut sum |dF| V/c^2 2.923909e+28
+CLEAN FCONE_LZ cycle 212 t2s 3 momentum removed (signed, V/c^2) x1 2.217016e+28 x2 3.222961e+21 x3 -2.041264e+19
+CLEAN PLEDGER cycle 212 dt 9.685036e+01 hflx -2.528633e+35 ntel -2.437970e+19 src -4.795163e+35 rad 2.266678e+35 cut -7.777265e+26 fwb 1.986049e+26 flr 4.407261e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.9002281676153778e+35 END 6.276208e+21 gross 5.023737e+35
+CLEAN FCONE cycle 213 t2s 2 faces 17586423 momentum cut sum |dF| V/c^2 2.931520e+28
+CLEAN FCONE_LZ cycle 213 t2s 2 momentum removed (signed, V/c^2) x1 2.224922e+28 x2 2.109254e+21 x3 -2.044708e+19
+CLEAN FCONE cycle 213 t2s 3 faces 17703128 momentum cut sum |dF| V/c^2 2.946149e+28
+CLEAN FCONE_LZ cycle 213 t2s 3 momentum removed (signed, V/c^2) x1 2.240493e+28 x2 -1.705660e+21 x3 -2.050183e+19
+CLEAN PLEDGER cycle 213 dt 9.685035e+01 hflx -2.528635e+35 ntel 0.000000e+00 src -4.795164e+35 rad 2.266679e+35 cut -7.859476e+26 fwb 2.164638e+26 flr 4.406657e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8856607682046898e+35 END 5.405921e+21 gross 5.009239e+35
+CLEAN FCONE cycle 214 t2s 2 faces 17764585 momentum cut sum |dF| V/c^2 2.953894e+28
+CLEAN FCONE_LZ cycle 214 t2s 2 momentum removed (signed, V/c^2) x1 2.248517e+28 x2 -2.367403e+21 x3 -2.034731e+19
+CLEAN FCONE cycle 214 t2s 3 faces 17888243 momentum cut sum |dF| V/c^2 2.968872e+28
+CLEAN FCONE_LZ cycle 214 t2s 3 momentum removed (signed, V/c^2) x1 2.264396e+28 x2 -5.647406e+21 x3 -1.505941e+19
+CLEAN PLEDGER cycle 214 dt 9.685034e+01 hflx -2.528637e+35 ntel 0.000000e+00 src -4.795164e+35 rad 2.266681e+35 cut -7.942972e+26 fwb 2.343461e+26 flr 4.406678e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8707911165300810e+35 END -8.935045e+20 gross 4.994434e+35
+CLEAN FCONE cycle 215 t2s 2 faces 17952341 momentum cut sum |dF| V/c^2 2.976800e+28
+CLEAN FCONE_LZ cycle 215 t2s 2 momentum removed (signed, V/c^2) x1 2.272588e+28 x2 -6.671554e+21 x3 -1.526593e+19
+CLEAN FCONE cycle 215 t2s 3 faces 18078753 momentum cut sum |dF| V/c^2 2.992208e+28
+CLEAN FCONE_LZ cycle 215 t2s 3 momentum removed (signed, V/c^2) x1 2.288864e+28 x2 -1.026654e+22 x3 -1.770212e+19
+CLEAN PLEDGER cycle 215 dt 9.685032e+01 hflx -2.528638e+35 ntel 2.437972e+19 src -4.795165e+35 rad 2.266683e+35 cut -8.028239e+26 fwb 2.522465e+26 flr 4.406562e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8556149583179892e+35 END 6.485175e+20 gross 4.979326e+35
+CLEAN FCONE cycle 216 t2s 2 faces 18145280 momentum cut sum |dF| V/c^2 3.000345e+28
+CLEAN FCONE_LZ cycle 216 t2s 2 momentum removed (signed, V/c^2) x1 2.297244e+28 x2 -1.232878e+22 x3 -1.184222e+19
+CLEAN FCONE cycle 216 t2s 3 faces 18279902 momentum cut sum |dF| V/c^2 3.016251e+28
+CLEAN FCONE_LZ cycle 216 t2s 3 momentum removed (signed, V/c^2) x1 2.313979e+28 x2 -1.682439e+22 x3 2.932280e+18
+CLEAN PLEDGER cycle 216 dt 9.685031e+01 hflx -2.528640e+35 ntel 4.875944e+19 src -4.795166e+35 rad 2.266685e+35 cut -8.115635e+26 fwb 2.701593e+26 flr 4.405680e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8401312265548087e+35 END 2.673803e+20 gross 4.963914e+35
+CLEAN FCONE cycle 217 t2s 2 faces 18346589 momentum cut sum |dF| V/c^2 3.024585e+28
+CLEAN FCONE_LZ cycle 217 t2s 2 momentum removed (signed, V/c^2) x1 2.322542e+28 x2 -1.950529e+22 x3 -2.162379e+19
+CLEAN FCONE cycle 217 t2s 3 faces 18487549 momentum cut sum |dF| V/c^2 3.041001e+28
+CLEAN FCONE_LZ cycle 217 t2s 3 momentum removed (signed, V/c^2) x1 2.339749e+28 x2 -2.581146e+22 x3 -4.378710e+18
+CLEAN PLEDGER cycle 217 dt 9.685029e+01 hflx -2.528642e+35 ntel -2.437972e+19 src -4.795166e+35 rad 2.266687e+35 cut -8.205306e+26 fwb 2.880760e+26 flr 4.405214e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8243351385867143e+35 END 1.359382e+22 gross 4.948190e+35
+CLEAN FCONE cycle 218 t2s 2 faces 18558416 momentum cut sum |dF| V/c^2 3.049562e+28
+CLEAN FCONE_LZ cycle 218 t2s 2 momentum removed (signed, V/c^2) x1 2.348524e+28 x2 -2.851052e+22 x3 -2.749885e+19
+CLEAN FCONE cycle 218 t2s 3 faces 18703625 momentum cut sum |dF| V/c^2 3.066501e+28
+CLEAN FCONE_LZ cycle 218 t2s 3 momentum removed (signed, V/c^2) x1 2.366218e+28 x2 -3.406696e+22 x3 -3.818793e+19
+CLEAN PLEDGER cycle 218 dt 9.685028e+01 hflx -2.528644e+35 ntel 0.000000e+00 src -4.795167e+35 rad 2.266689e+35 cut -8.297402e+26 fwb 3.059958e+26 flr 4.404846e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.8082276576012668e+35 END -1.180784e+21 gross 4.932151e+35
+CLEAN FCONE cycle 219 t2s 2 faces 18777814 momentum cut sum |dF| V/c^2 3.075280e+28
+CLEAN FCONE_LZ cycle 219 t2s 2 momentum removed (signed, V/c^2) x1 2.375194e+28 x2 -3.504017e+22 x3 -2.096658e+19
+CLEAN FCONE cycle 219 t2s 3 faces 18935529 momentum cut sum |dF| V/c^2 3.092813e+28
+CLEAN FCONE_LZ cycle 219 t2s 3 momentum removed (signed, V/c^2) x1 2.393440e+28 x2 -3.710857e+22 x3 -1.289352e+19
+CLEAN PLEDGER cycle 219 dt 9.685026e+01 hflx -2.528646e+35 ntel 2.437973e+19 src -4.795168e+35 rad 2.266691e+35 cut -8.391991e+26 fwb 3.239203e+26 flr 4.406334e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7918020209045636e+35 END 1.494374e+21 gross 4.915796e+35
+CLEAN FCONE cycle 220 t2s 2 faces 19012821 momentum cut sum |dF| V/c^2 3.101769e+28
+CLEAN FCONE_LZ cycle 220 t2s 2 momentum removed (signed, V/c^2) x1 2.402578e+28 x2 -3.784748e+22 x3 -1.680448e+19
+CLEAN FCONE cycle 220 t2s 3 faces 19184863 momentum cut sum |dF| V/c^2 3.119853e+28
+CLEAN FCONE_LZ cycle 220 t2s 3 momentum removed (signed, V/c^2) x1 2.421330e+28 x2 -3.884092e+22 x3 -1.697035e+19
+CLEAN PLEDGER cycle 220 dt 9.685025e+01 hflx -2.528648e+35 ntel 0.000000e+00 src -4.795168e+35 rad 2.266693e+35 cut -8.489050e+26 fwb 3.418309e+26 flr 4.405868e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7750530600967121e+35 END -3.990183e+21 gross 4.899124e+35
+CLEAN FCONE cycle 221 t2s 2 faces 19269909 momentum cut sum |dF| V/c^2 3.129037e+28
+CLEAN FCONE_LZ cycle 221 t2s 2 momentum removed (signed, V/c^2) x1 2.430677e+28 x2 -3.937851e+22 x3 -2.146446e+19
+CLEAN FCONE cycle 221 t2s 3 faces 19445716 momentum cut sum |dF| V/c^2 3.147698e+28
+CLEAN FCONE_LZ cycle 221 t2s 3 momentum removed (signed, V/c^2) x1 2.449956e+28 x2 -4.058548e+22 x3 -1.704443e+19
+CLEAN PLEDGER cycle 221 dt 9.685023e+01 hflx -2.528650e+35 ntel 2.437974e+19 src -4.795169e+35 rad 2.266695e+35 cut -8.588650e+26 fwb 3.597208e+26 flr 4.403957e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7579851405675187e+35 END -6.637238e+21 gross 4.882137e+35
+CLEAN FCONE cycle 222 t2s 2 faces 19527458 momentum cut sum |dF| V/c^2 3.156999e+28
+CLEAN FCONE_LZ cycle 222 t2s 2 momentum removed (signed, V/c^2) x1 2.459403e+28 x2 -4.152821e+22 x3 -1.977103e+19
+CLEAN FCONE cycle 222 t2s 3 faces 19705100 momentum cut sum |dF| V/c^2 3.175946e+28
+CLEAN FCONE_LZ cycle 222 t2s 3 momentum removed (signed, V/c^2) x1 2.478932e+28 x2 -4.402377e+22 x3 -2.222118e+19
+CLEAN PLEDGER cycle 222 dt 9.685022e+01 hflx -2.528652e+35 ntel 0.000000e+00 src -4.795170e+35 rad 2.266697e+35 cut -8.690178e+26 fwb 3.775892e+26 flr 4.404272e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7405820917588732e+35 END 4.988471e+21 gross 4.864824e+35
+CLEAN FCONE cycle 223 t2s 2 faces 19786932 momentum cut sum |dF| V/c^2 3.185401e+28
+CLEAN FCONE_LZ cycle 223 t2s 2 momentum removed (signed, V/c^2) x1 2.488520e+28 x2 -4.492310e+22 x3 -2.488986e+19
+CLEAN FCONE cycle 223 t2s 3 faces 19962320 momentum cut sum |dF| V/c^2 3.204624e+28
+CLEAN FCONE_LZ cycle 223 t2s 3 momentum removed (signed, V/c^2) x1 2.508290e+28 x2 -4.608236e+22 x3 -1.380176e+19
+CLEAN PLEDGER cycle 223 dt 9.685020e+01 hflx -2.528654e+35 ntel -2.437975e+19 src -4.795170e+35 rad 2.266699e+35 cut -8.793072e+26 fwb 3.954342e+26 flr 4.403981e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7228526770495572e+35 END 2.606032e+21 gross 4.847194e+35
+CLEAN FCONE cycle 224 t2s 2 faces 20043716 momentum cut sum |dF| V/c^2 3.214211e+28
+CLEAN FCONE_LZ cycle 224 t2s 2 momentum removed (signed, V/c^2) x1 2.517996e+28 x2 -4.612278e+22 x3 -2.028379e+19
+CLEAN FCONE cycle 224 t2s 3 faces 20222595 momentum cut sum |dF| V/c^2 3.233739e+28
+CLEAN FCONE_LZ cycle 224 t2s 3 momentum removed (signed, V/c^2) x1 2.538035e+28 x2 -4.461763e+22 x3 -1.834203e+19
+CLEAN PLEDGER cycle 224 dt 9.685019e+01 hflx -2.528656e+35 ntel 0.000000e+00 src -4.795171e+35 rad 2.266701e+35 cut -8.897262e+26 fwb 4.132538e+26 flr 4.403838e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.7047919652180216e+35 END -1.369003e+21 gross 4.829238e+35
+CLEAN FCONE cycle 225 t2s 2 faces 20307227 momentum cut sum |dF| V/c^2 3.243444e+28
+CLEAN FCONE_LZ cycle 225 t2s 2 momentum removed (signed, V/c^2) x1 2.547848e+28 x2 -4.381800e+22 x3 -2.046160e+19
+CLEAN FCONE cycle 225 t2s 3 faces 20493597 momentum cut sum |dF| V/c^2 3.263311e+28
+CLEAN FCONE_LZ cycle 225 t2s 3 momentum removed (signed, V/c^2) x1 2.568188e+28 x2 -4.119346e+22 x3 -2.055953e+19
+CLEAN PLEDGER cycle 225 dt 9.685017e+01 hflx -2.528658e+35 ntel 0.000000e+00 src -4.795171e+35 rad 2.266703e+35 cut -9.002811e+26 fwb 4.310477e+26 flr 4.403768e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6863951914239212e+35 END 4.455767e+21 gross 4.810957e+35
+CLEAN FCONE cycle 226 t2s 2 faces 20580440 momentum cut sum |dF| V/c^2 3.273170e+28
+CLEAN FCONE_LZ cycle 226 t2s 2 momentum removed (signed, V/c^2) x1 2.578141e+28 x2 -4.112934e+22 x3 -2.061125e+19
+CLEAN FCONE cycle 226 t2s 3 faces 20770554 momentum cut sum |dF| V/c^2 3.293419e+28
+CLEAN FCONE_LZ cycle 226 t2s 3 momentum removed (signed, V/c^2) x1 2.598821e+28 x2 -3.836576e+22 x3 -1.764372e+20
+CLEAN PLEDGER cycle 226 dt 9.685016e+01 hflx -2.528660e+35 ntel -2.437976e+19 src -4.795172e+35 rad 2.266706e+35 cut -9.109953e+26 fwb 4.488126e+26 flr 4.403938e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6676634403665370e+35 END -4.955981e+21 gross 4.792353e+35
+CLEAN FCONE cycle 227 t2s 2 faces 20858279 momentum cut sum |dF| V/c^2 3.303365e+28
+CLEAN FCONE_LZ cycle 227 t2s 2 momentum removed (signed, V/c^2) x1 2.608853e+28 x2 -3.846573e+22 x3 -1.518668e+20
+CLEAN FCONE cycle 227 t2s 3 faces 21038752 momentum cut sum |dF| V/c^2 3.323806e+28
+CLEAN FCONE_LZ cycle 227 t2s 3 momentum removed (signed, V/c^2) x1 2.629700e+28 x2 -3.616275e+22 x3 8.029768e+19
+CLEAN PLEDGER cycle 227 dt 9.685014e+01 hflx -2.528662e+35 ntel -2.437976e+19 src -4.795173e+35 rad 2.266708e+35 cut -9.218396e+26 fwb 4.665432e+26 flr 4.402588e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6485913669672990e+35 END -8.746788e+21 gross 4.773425e+35
+CLEAN FCONE cycle 228 t2s 2 faces 21119491 momentum cut sum |dF| V/c^2 3.333774e+28
+CLEAN FCONE_LZ cycle 228 t2s 2 momentum removed (signed, V/c^2) x1 2.639750e+28 x2 -3.532644e+22 x3 -2.247511e+19
+CLEAN FCONE cycle 228 t2s 3 faces 21296650 momentum cut sum |dF| V/c^2 3.354259e+28
+CLEAN FCONE_LZ cycle 228 t2s 3 momentum removed (signed, V/c^2) x1 2.660625e+28 x2 -3.268600e+22 x3 -1.688739e+19
+CLEAN PLEDGER cycle 228 dt 9.685012e+01 hflx -2.528664e+35 ntel 0.000000e+00 src -4.795173e+35 rad 2.266710e+35 cut -9.327345e+26 fwb 4.842345e+26 flr 4.402579e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6291779814001841e+35 END 7.540437e+21 gross 4.754177e+35
+CLEAN FCONE cycle 229 t2s 2 faces 21379382 momentum cut sum |dF| V/c^2 3.364332e+28
+CLEAN FCONE_LZ cycle 229 t2s 2 momentum removed (signed, V/c^2) x1 2.670774e+28 x2 -3.212256e+22 x3 -2.096252e+19
+CLEAN FCONE cycle 229 t2s 3 faces 21549337 momentum cut sum |dF| V/c^2 3.384953e+28
+CLEAN FCONE_LZ cycle 229 t2s 3 momentum removed (signed, V/c^2) x1 2.691768e+28 x2 -3.065838e+22 x3 -2.233434e+19
+CLEAN PLEDGER cycle 229 dt 9.685011e+01 hflx -2.528666e+35 ntel 2.437977e+19 src -4.795174e+35 rad 2.266712e+35 cut -9.436837e+26 fwb 5.018838e+26 flr 4.403457e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.6094320892572588e+35 END -1.018007e+22 gross 4.734603e+35
+CLEAN FCONE cycle 230 t2s 2 faces 21628004 momentum cut sum |dF| V/c^2 3.395093e+28
+CLEAN FCONE_LZ cycle 230 t2s 2 momentum removed (signed, V/c^2) x1 2.701983e+28 x2 -3.013658e+22 x3 -2.193618e+19
+CLEAN FCONE cycle 230 t2s 3 faces 21788753 momentum cut sum |dF| V/c^2 3.415806e+28
+CLEAN FCONE_LZ cycle 230 t2s 3 momentum removed (signed, V/c^2) x1 2.723069e+28 x2 -2.871036e+22 x3 -2.155654e+19
+CLEAN PLEDGER cycle 230 dt 9.685009e+01 hflx -2.528668e+35 ntel 0.000000e+00 src -4.795174e+35 rad 2.266714e+35 cut -9.546953e+26 fwb 5.194899e+26 flr 4.402397e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5893444766675602e+35 END 1.964177e+21 gross 4.714709e+35
+CLEAN FCONE cycle 231 t2s 2 faces 21865394 momentum cut sum |dF| V/c^2 3.426048e+28
+CLEAN FCONE_LZ cycle 231 t2s 2 momentum removed (signed, V/c^2) x1 2.733378e+28 x2 -2.852484e+22 x3 -2.241430e+19
+CLEAN FCONE cycle 231 t2s 3 faces 22028270 momentum cut sum |dF| V/c^2 3.446932e+28
+CLEAN FCONE_LZ cycle 231 t2s 3 momentum removed (signed, V/c^2) x1 2.754623e+28 x2 -2.897621e+22 x3 -2.255244e+19
+CLEAN PLEDGER cycle 231 dt 9.685008e+01 hflx -2.528670e+35 ntel 0.000000e+00 src -4.795175e+35 rad 2.266716e+35 cut -9.657794e+26 fwb 5.370519e+26 flr 4.402170e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5689191259292994e+35 END -1.160606e+21 gross 4.694497e+35
+CLEAN FCONE cycle 232 t2s 2 faces 22105623 momentum cut sum |dF| V/c^2 3.457281e+28
+CLEAN FCONE_LZ cycle 232 t2s 2 momentum removed (signed, V/c^2) x1 2.765032e+28 x2 -2.896798e+22 x3 -2.261366e+19
+CLEAN FCONE cycle 232 t2s 3 faces 22262462 momentum cut sum |dF| V/c^2 3.478339e+28
+CLEAN FCONE_LZ cycle 232 t2s 3 momentum removed (signed, V/c^2) x1 2.786441e+28 x2 -2.907409e+22 x3 -2.266552e+19
+CLEAN PLEDGER cycle 232 dt 9.685006e+01 hflx -2.528672e+35 ntel 0.000000e+00 src -4.795176e+35 rad 2.266718e+35 cut -9.769554e+26 fwb 5.545683e+26 flr 4.402325e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5481600721087227e+35 END -8.335512e+21 gross 4.673965e+35
+CLEAN FCONE cycle 233 t2s 2 faces 22336053 momentum cut sum |dF| V/c^2 3.488786e+28
+CLEAN FCONE_LZ cycle 233 t2s 2 momentum removed (signed, V/c^2) x1 2.796944e+28 x2 -2.926856e+22 x3 -2.229122e+19
+CLEAN FCONE cycle 233 t2s 3 faces 22485951 momentum cut sum |dF| V/c^2 3.509938e+28
+CLEAN FCONE_LZ cycle 233 t2s 3 momentum removed (signed, V/c^2) x1 2.818446e+28 x2 -3.033474e+22 x3 -4.534252e+19
+CLEAN PLEDGER cycle 233 dt 9.685004e+01 hflx -2.528674e+35 ntel -2.437978e+19 src -4.795176e+35 rad 2.266720e+35 cut -9.882151e+26 fwb 5.720388e+26 flr 4.402133e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5270650666485714e+35 END -3.804775e+21 gross 4.653123e+35
+CLEAN FCONE cycle 234 t2s 2 faces 22557254 momentum cut sum |dF| V/c^2 3.520479e+28
+CLEAN FCONE_LZ cycle 234 t2s 2 momentum removed (signed, V/c^2) x1 2.829040e+28 x2 -3.060101e+22 x3 -3.356227e+19
+CLEAN FCONE cycle 234 t2s 3 faces 22705178 momentum cut sum |dF| V/c^2 3.541700e+28
+CLEAN FCONE_LZ cycle 234 t2s 3 momentum removed (signed, V/c^2) x1 2.850613e+28 x2 -3.124870e+22 x3 -3.241954e+19
+CLEAN PLEDGER cycle 234 dt 9.685003e+01 hflx -2.528676e+35 ntel 2.437979e+19 src -4.795177e+35 rad 2.266722e+35 cut -9.995371e+26 fwb 5.894689e+26 flr 4.401587e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.5056439576585732e+35 END 1.060535e+22 gross 4.631971e+35
+CLEAN FCONE cycle 235 t2s 2 faces 22776187 momentum cut sum |dF| V/c^2 3.552321e+28
+CLEAN FCONE_LZ cycle 235 t2s 2 momentum removed (signed, V/c^2) x1 2.861281e+28 x2 -3.178570e+22 x3 -2.306411e+19
+CLEAN FCONE cycle 235 t2s 3 faces 22920951 momentum cut sum |dF| V/c^2 3.573739e+28
+CLEAN FCONE_LZ cycle 235 t2s 3 momentum removed (signed, V/c^2) x1 2.883040e+28 x2 -3.271110e+22 x3 -2.295294e+19
+CLEAN PLEDGER cycle 235 dt 9.685001e+01 hflx -2.528678e+35 ntel 0.000000e+00 src -4.795177e+35 rad 2.266724e+35 cut -1.010922e+27 fwb 6.068766e+26 flr 4.401338e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4838949663296187e+35 END 1.408866e+21 gross 4.610516e+35
+CLEAN FCONE cycle 236 t2s 2 faces 22989380 momentum cut sum |dF| V/c^2 3.584533e+28
+CLEAN FCONE_LZ cycle 236 t2s 2 momentum removed (signed, V/c^2) x1 2.893875e+28 x2 -3.301641e+22 x3 -2.293145e+19
+CLEAN FCONE cycle 236 t2s 3 faces 23128353 momentum cut sum |dF| V/c^2 3.606099e+28
+CLEAN FCONE_LZ cycle 236 t2s 3 momentum removed (signed, V/c^2) x1 2.915781e+28 x2 -3.369203e+22 x3 -2.271654e+19
+CLEAN PLEDGER cycle 236 dt 9.685000e+01 hflx -2.528680e+35 ntel 0.000000e+00 src -4.795178e+35 rad 2.266726e+35 cut -1.022428e+27 fwb 6.242136e+26 flr 4.404296e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4618215590789887e+35 END -8.251800e+21 gross 4.588759e+35
+CLEAN FCONE cycle 237 t2s 2 faces 23195335 momentum cut sum |dF| V/c^2 3.616970e+28
+CLEAN FCONE_LZ cycle 237 t2s 2 momentum removed (signed, V/c^2) x1 2.926692e+28 x2 -3.424548e+22 x3 -2.282268e+19
+CLEAN FCONE cycle 237 t2s 3 faces 23330587 momentum cut sum |dF| V/c^2 3.638700e+28
+CLEAN FCONE_LZ cycle 237 t2s 3 momentum removed (signed, V/c^2) x1 2.948756e+28 x2 -3.550841e+22 x3 -2.274871e+19
+CLEAN PLEDGER cycle 237 dt 9.684998e+01 hflx -2.528681e+35 ntel 2.437980e+19 src -4.795179e+35 rad 2.266728e+35 cut -1.034013e+27 fwb 6.414507e+26 flr 4.406158e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4394283903245819e+35 END -1.085808e+22 gross 4.566702e+35
+CLEAN FCONE cycle 238 t2s 2 faces 23397895 momentum cut sum |dF| V/c^2 3.649677e+28
+CLEAN FCONE_LZ cycle 238 t2s 2 momentum removed (signed, V/c^2) x1 2.959767e+28 x2 -3.624765e+22 x3 -2.267245e+19
+CLEAN FCONE cycle 238 t2s 3 faces 23538768 momentum cut sum |dF| V/c^2 3.671669e+28
+CLEAN FCONE_LZ cycle 238 t2s 3 momentum removed (signed, V/c^2) x1 2.982078e+28 x2 -3.424505e+22 x3 -9.505936e+18
+CLEAN PLEDGER cycle 238 dt 9.684997e+01 hflx -2.528683e+35 ntel 0.000000e+00 src -4.795179e+35 rad 2.266730e+35 cut -1.045699e+27 fwb 6.586908e+26 flr 4.406918e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.4167272020533500e+35 END -7.710397e+21 gross 4.544356e+35
+CLEAN FCONE cycle 239 t2s 2 faces 23606114 momentum cut sum |dF| V/c^2 3.682730e+28
+CLEAN FCONE_LZ cycle 239 t2s 2 momentum removed (signed, V/c^2) x1 2.993169e+28 x2 -3.612297e+22 x3 -2.240743e+19
+CLEAN FCONE cycle 239 t2s 3 faces 23742608 momentum cut sum |dF| V/c^2 3.704931e+28
+CLEAN FCONE_LZ cycle 239 t2s 3 momentum removed (signed, V/c^2) x1 3.015682e+28 x2 -3.618315e+22 x3 -2.232695e+19
+CLEAN PLEDGER cycle 239 dt 9.684995e+01 hflx -2.528685e+35 ntel 0.000000e+00 src -4.795180e+35 rad 2.266732e+35 cut -1.057495e+27 fwb 6.758652e+26 flr 4.413690e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3937207408225782e+35 END -5.863820e+21 gross 4.521723e+35
+CLEAN FCONE cycle 240 t2s 2 faces 23809413 momentum cut sum |dF| V/c^2 3.716107e+28
+CLEAN FCONE_LZ cycle 240 t2s 2 momentum removed (signed, V/c^2) x1 3.026883e+28 x2 -3.658278e+22 x3 -2.230770e+19
+CLEAN FCONE cycle 240 t2s 3 faces 23948602 momentum cut sum |dF| V/c^2 3.738519e+28
+CLEAN FCONE_LZ cycle 240 t2s 3 momentum removed (signed, V/c^2) x1 3.049604e+28 x2 -3.673996e+22 x3 -2.226667e+19
+CLEAN PLEDGER cycle 240 dt 9.684994e+01 hflx -2.528687e+35 ntel 2.437981e+19 src -4.795180e+35 rad 2.266734e+35 cut -1.069401e+27 fwb 6.929862e+26 flr 4.421002e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3704113802941220e+35 END -7.071574e+21 gross 4.498808e+35
+CLEAN FCONE cycle 241 t2s 2 faces 24017199 momentum cut sum |dF| V/c^2 3.749810e+28
+CLEAN FCONE_LZ cycle 241 t2s 2 momentum removed (signed, V/c^2) x1 3.060918e+28 x2 -3.719366e+22 x3 -2.225082e+19
+CLEAN FCONE cycle 241 t2s 3 faces 24160143 momentum cut sum |dF| V/c^2 3.772500e+28
+CLEAN FCONE_LZ cycle 241 t2s 3 momentum removed (signed, V/c^2) x1 3.083910e+28 x2 -3.770319e+22 x3 -2.220761e+19
+CLEAN PLEDGER cycle 241 dt 9.684992e+01 hflx -2.528688e+35 ntel 0.000000e+00 src -4.795181e+35 rad 2.266736e+35 cut -1.081428e+27 fwb 7.100523e+26 flr 4.428501e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3468150799692333e+35 END -1.059648e+21 gross 4.475615e+35
+CLEAN FCONE cycle 242 t2s 2 faces 24230900 momentum cut sum |dF| V/c^2 3.783898e+28
+CLEAN FCONE_LZ cycle 242 t2s 2 momentum removed (signed, V/c^2) x1 3.095326e+28 x2 -3.813621e+22 x3 -2.232711e+19
+CLEAN FCONE cycle 242 t2s 3 faces 24376103 momentum cut sum |dF| V/c^2 3.806890e+28
+CLEAN FCONE_LZ cycle 242 t2s 3 momentum removed (signed, V/c^2) x1 3.118605e+28 x2 -3.798406e+22 x3 -1.362821e+19
+CLEAN PLEDGER cycle 242 dt 9.684991e+01 hflx -2.528690e+35 ntel -2.437982e+19 src -4.795181e+35 rad 2.266738e+35 cut -1.093587e+27 fwb 7.270651e+26 flr 4.441543e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.3229333187642409e+35 END 5.277333e+20 gross 4.452156e+35
+CLEAN FCONE cycle 243 t2s 2 faces 24445887 momentum cut sum |dF| V/c^2 3.818391e+28
+CLEAN FCONE_LZ cycle 243 t2s 2 momentum removed (signed, V/c^2) x1 3.130119e+28 x2 -3.826871e+22 x3 -1.159505e+19
+CLEAN FCONE cycle 243 t2s 3 faces 24598059 momentum cut sum |dF| V/c^2 3.841703e+28
+CLEAN FCONE_LZ cycle 243 t2s 3 momentum removed (signed, V/c^2) x1 3.153706e+28 x2 -3.974928e+22 x3 -1.522533e+19
+CLEAN PLEDGER cycle 243 dt 9.684989e+01 hflx -2.528691e+35 ntel 0.000000e+00 src -4.795182e+35 rad 2.266740e+35 cut -1.105885e+27 fwb 7.440066e+26 flr 4.453663e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2987728662454732e+35 END 1.006335e+22 gross 4.428434e+35
+CLEAN FCONE cycle 244 t2s 2 faces 24672216 momentum cut sum |dF| V/c^2 3.853375e+28
+CLEAN FCONE_LZ cycle 244 t2s 2 momentum removed (signed, V/c^2) x1 3.165384e+28 x2 -3.909550e+22 x3 -1.618684e+19
+CLEAN FCONE cycle 244 t2s 3 faces 24824216 momentum cut sum |dF| V/c^2 3.877024e+28
+CLEAN FCONE_LZ cycle 244 t2s 3 momentum removed (signed, V/c^2) x1 3.189298e+28 x2 -3.942814e+22 x3 -1.788760e+19
+CLEAN PLEDGER cycle 244 dt 9.684988e+01 hflx -2.528693e+35 ntel -2.437983e+19 src -4.795183e+35 rad 2.266742e+35 cut -1.118351e+27 fwb 7.608739e+26 flr 4.466876e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2743475790869127e+35 END -7.965359e+20 gross 4.404455e+35
+CLEAN FCONE cycle 245 t2s 2 faces 24897776 momentum cut sum |dF| V/c^2 3.888775e+28
+CLEAN FCONE_LZ cycle 245 t2s 2 momentum removed (signed, V/c^2) x1 3.201051e+28 x2 -3.936751e+22 x3 -1.877609e+19
+CLEAN FCONE cycle 245 t2s 3 faces 25054814 momentum cut sum |dF| V/c^2 3.912680e+28
+CLEAN FCONE_LZ cycle 245 t2s 3 momentum removed (signed, V/c^2) x1 3.225207e+28 x2 -3.909268e+22 x3 -1.983438e+19
+CLEAN PLEDGER cycle 245 dt 9.684986e+01 hflx -2.528694e+35 ntel -2.437983e+19 src -4.795183e+35 rad 2.266744e+35 cut -1.130949e+27 fwb 7.776646e+26 flr 4.478314e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2496639480729412e+35 END 9.351916e+21 gross 4.380225e+35
+CLEAN FCONE cycle 246 t2s 2 faces 25129253 momentum cut sum |dF| V/c^2 3.924561e+28
+CLEAN FCONE_LZ cycle 246 t2s 2 momentum removed (signed, V/c^2) x1 3.237084e+28 x2 -3.948642e+22 x3 -1.584833e+19
+CLEAN FCONE cycle 246 t2s 3 faces 25289059 momentum cut sum |dF| V/c^2 3.948753e+28
+CLEAN FCONE_LZ cycle 246 t2s 3 momentum removed (signed, V/c^2) x1 3.261512e+28 x2 -3.984528e+22 x3 -2.536026e+19
+CLEAN PLEDGER cycle 246 dt 9.684985e+01 hflx -2.528696e+35 ntel -2.437983e+19 src -4.795184e+35 rad 2.266745e+35 cut -1.143680e+27 fwb 7.943765e+26 flr 4.484606e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.2247294448111435e+35 END -5.676169e+21 gross 4.355761e+35
+CLEAN FCONE cycle 247 t2s 2 faces 25365969 momentum cut sum |dF| V/c^2 3.960724e+28
+CLEAN FCONE_LZ cycle 247 t2s 2 momentum removed (signed, V/c^2) x1 3.273476e+28 x2 -3.988755e+22 x3 -2.059151e+19
+CLEAN FCONE cycle 247 t2s 3 faces 25532446 momentum cut sum |dF| V/c^2 3.985211e+28
+CLEAN FCONE_LZ cycle 247 t2s 3 momentum removed (signed, V/c^2) x1 3.298187e+28 x2 -4.004575e+22 x3 -2.025097e+19
+CLEAN PLEDGER cycle 247 dt 9.684984e+01 hflx -2.528697e+35 ntel 0.000000e+00 src -4.795184e+35 rad 2.266747e+35 cut -1.156539e+27 fwb 8.110053e+26 flr 4.487404e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1995534245665936e+35 END -4.120947e+19 gross 4.331056e+35
+CLEAN FCONE cycle 248 t2s 2 faces 25609630 momentum cut sum |dF| V/c^2 3.997272e+28
+CLEAN FCONE_LZ cycle 248 t2s 2 momentum removed (signed, V/c^2) x1 3.310236e+28 x2 -4.031778e+22 x3 -2.073458e+19
+CLEAN FCONE cycle 248 t2s 3 faces 25776555 momentum cut sum |dF| V/c^2 4.021979e+28
+CLEAN FCONE_LZ cycle 248 t2s 3 momentum removed (signed, V/c^2) x1 3.335156e+28 x2 -3.995135e+22 x3 -2.195761e+19
+CLEAN PLEDGER cycle 248 dt 9.684982e+01 hflx -2.528698e+35 ntel 2.437984e+19 src -4.795185e+35 rad 2.266749e+35 cut -1.169519e+27 fwb 8.275472e+26 flr 4.482611e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1741491606032356e+35 END 3.705464e+21 gross 4.306126e+35
+CLEAN FCONE cycle 249 t2s 2 faces 25855488 momentum cut sum |dF| V/c^2 4.034159e+28
+CLEAN FCONE_LZ cycle 249 t2s 2 momentum removed (signed, V/c^2) x1 3.347319e+28 x2 -4.004986e+22 x3 -2.188002e+19
+CLEAN FCONE cycle 249 t2s 3 faces 26021027 momentum cut sum |dF| V/c^2 4.059070e+28
+CLEAN FCONE_LZ cycle 249 t2s 3 momentum removed (signed, V/c^2) x1 3.372432e+28 x2 -3.978174e+22 x3 -2.178451e+19
+CLEAN PLEDGER cycle 249 dt 9.684981e+01 hflx -2.528699e+35 ntel 2.437984e+19 src -4.795185e+35 rad 2.266750e+35 cut -1.182612e+27 fwb 8.439987e+26 flr 4.472640e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1485233130935561e+35 END 1.328572e+21 gross 4.280979e+35
+CLEAN FCONE cycle 250 t2s 2 faces 26099926 momentum cut sum |dF| V/c^2 4.071389e+28
+CLEAN FCONE_LZ cycle 250 t2s 2 momentum removed (signed, V/c^2) x1 3.384729e+28 x2 -3.978594e+22 x3 -2.030772e+19
+CLEAN FCONE cycle 250 t2s 3 faces 26262471 momentum cut sum |dF| V/c^2 4.096545e+28
+CLEAN FCONE_LZ cycle 250 t2s 3 momentum removed (signed, V/c^2) x1 3.410080e+28 x2 -3.989808e+22 x3 -1.300257e+19
+CLEAN PLEDGER cycle 250 dt 9.684980e+01 hflx -2.528701e+35 ntel -2.437985e+19 src -4.795186e+35 rad 2.266752e+35 cut -1.195825e+27 fwb 8.603560e+26 flr 4.460956e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.1226838933294167e+35 END -2.065721e+21 gross 4.255623e+35
+CLEAN FCONE cycle 251 t2s 2 faces 26337394 momentum cut sum |dF| V/c^2 4.108949e+28
+CLEAN FCONE_LZ cycle 251 t2s 2 momentum removed (signed, V/c^2) x1 3.422462e+28 x2 -3.968647e+22 x3 -1.956161e+19
+CLEAN FCONE cycle 251 t2s 3 faces 26500754 momentum cut sum |dF| V/c^2 4.134297e+28
+CLEAN FCONE_LZ cycle 251 t2s 3 momentum removed (signed, V/c^2) x1 3.448001e+28 x2 -3.963426e+22 x3 -2.439943e+19
+CLEAN PLEDGER cycle 251 dt 9.684978e+01 hflx -2.528702e+35 ntel 2.437985e+19 src -4.795186e+35 rad 2.266754e+35 cut -1.209146e+27 fwb 8.766190e+26 flr 4.447480e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0966420886743013e+35 END -6.559899e+20 gross 4.230059e+35
+CLEAN FCONE cycle 252 t2s 2 faces 26554650 momentum cut sum |dF| V/c^2 4.144568e+28
+CLEAN FCONE_LZ cycle 252 t2s 2 momentum removed (signed, V/c^2) x1 3.458364e+28 x2 -3.955577e+22 x3 -2.169136e+19
+CLEAN FCONE cycle 252 t2s 3 faces 26702529 momentum cut sum |dF| V/c^2 4.174846e+28
+CLEAN FCONE_LZ cycle 252 t2s 3 momentum removed (signed, V/c^2) x1 3.488643e+28 x2 -3.890076e+22 x3 -2.188960e+19
+CLEAN PLEDGER cycle 252 dt 9.684977e+01 hflx -2.528703e+35 ntel -2.437985e+19 src -4.795187e+35 rad 2.266755e+35 cut -1.222292e+27 fwb 8.926514e+26 flr 4.435651e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0704065927355485e+35 END 5.304436e+21 gross 4.204305e+35
+CLEAN FCONE cycle 253 t2s 2 faces 26797800 momentum cut sum |dF| V/c^2 4.191161e+28
+CLEAN FCONE_LZ cycle 253 t2s 2 momentum removed (signed, V/c^2) x1 3.504751e+28 x2 -3.866215e+22 x3 -2.192990e+19
+CLEAN FCONE cycle 253 t2s 3 faces 26971461 momentum cut sum |dF| V/c^2 4.212370e+28
+CLEAN FCONE_LZ cycle 253 t2s 3 momentum removed (signed, V/c^2) x1 3.526320e+28 x2 -3.761431e+22 x3 -2.184994e+19
+CLEAN PLEDGER cycle 253 dt 9.684976e+01 hflx -2.528704e+35 ntel 2.437986e+19 src -4.795187e+35 rad 2.266757e+35 cut -1.237746e+27 fwb 9.082377e+26 flr 4.428522e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0439875125900882e+35 END -1.271583e+21 gross 4.178367e+35
+CLEAN FCONE cycle 254 t2s 2 faces 27022564 momentum cut sum |dF| V/c^2 4.220722e+28
+CLEAN FCONE_LZ cycle 254 t2s 2 momentum removed (signed, V/c^2) x1 3.534834e+28 x2 -3.786137e+22 x3 -2.197321e+19
+CLEAN FCONE cycle 254 t2s 3 faces 27159941 momentum cut sum |dF| V/c^2 4.244472e+28
+CLEAN FCONE_LZ cycle 254 t2s 3 momentum removed (signed, V/c^2) x1 3.558867e+28 x2 -3.918884e+22 x3 -2.196391e+19
+CLEAN PLEDGER cycle 254 dt 9.684975e+01 hflx -2.528705e+35 ntel 0.000000e+00 src -4.795188e+35 rad 2.266758e+35 cut -1.248605e+27 fwb 9.239255e+26 flr 4.421616e+23 mrg 0.000000e+00 gap 0.000000e+00 P -4.0173900358708465e+35 END -5.585075e+21 gross 4.152245e+35
+CLEAN FCONE cycle 255 t2s 2 faces 27244359 momentum cut sum |dF| V/c^2 4.260023e+28
+CLEAN FCONE_LZ cycle 255 t2s 2 momentum removed (signed, V/c^2) x1 3.574282e+28 x2 -3.825658e+22 x3 -7.356460e+19
+CLEAN FCONE cycle 255 t2s 3 faces 27404182 momentum cut sum |dF| V/c^2 4.287575e+28
+CLEAN FCONE_LZ cycle 255 t2s 3 momentum removed (signed, V/c^2) x1 3.602022e+28 x2 -4.050427e+22 x3 -2.043660e+20
+CLEAN PLEDGER cycle 255 dt 9.684974e+01 hflx -2.528706e+35 ntel 0.000000e+00 src -4.795188e+35 rad 2.266759e+35 cut -1.262895e+27 fwb 9.400310e+26 flr 4.414926e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9906292722155917e+35 END -6.608990e+21 gross 4.125958e+35
+CLEAN FCONE cycle 256 t2s 2 faces 27464766 momentum cut sum |dF| V/c^2 4.299721e+28
+CLEAN FCONE_LZ cycle 256 t2s 2 momentum removed (signed, V/c^2) x1 3.614203e+28 x2 -3.771306e+22 x3 -1.302248e+20
+CLEAN FCONE cycle 256 t2s 3 faces 27607180 momentum cut sum |dF| V/c^2 4.326664e+28
+CLEAN FCONE_LZ cycle 256 t2s 3 momentum removed (signed, V/c^2) x1 3.641356e+28 x2 -3.165892e+22 x3 7.787255e+19
+CLEAN PLEDGER cycle 256 dt 9.684973e+01 hflx -2.528706e+35 ntel 0.000000e+00 src -4.795189e+35 rad 2.266761e+35 cut -1.276908e+27 fwb 9.552293e+26 flr 4.412143e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9637138569351150e+35 END 3.843117e+21 gross 4.099509e+35
+CLEAN FCONE cycle 257 t2s 2 faces 27678423 momentum cut sum |dF| V/c^2 4.339616e+28
+CLEAN FCONE_LZ cycle 257 t2s 2 momentum removed (signed, V/c^2) x1 3.654281e+28 x2 -3.155144e+22 x3 -2.461411e+19
+CLEAN FCONE cycle 257 t2s 3 faces 27825348 momentum cut sum |dF| V/c^2 4.363872e+28
+CLEAN FCONE_LZ cycle 257 t2s 3 momentum removed (signed, V/c^2) x1 3.678825e+28 x2 -3.040214e+22 x3 -2.415612e+19
+CLEAN PLEDGER cycle 257 dt 9.684972e+01 hflx -2.528707e+35 ntel 0.000000e+00 src -4.795190e+35 rad 2.266762e+35 cut -1.290767e+27 fwb 9.709115e+26 flr 4.408447e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9366497682367342e+35 END -3.206467e+21 gross 4.072906e+35
+CLEAN FCONE cycle 258 t2s 2 faces 27888240 momentum cut sum |dF| V/c^2 4.376064e+28
+CLEAN FCONE_LZ cycle 258 t2s 2 momentum removed (signed, V/c^2) x1 3.691031e+28 x2 -3.067426e+22 x3 -2.380376e+19
+CLEAN FCONE cycle 258 t2s 3 faces 28036856 momentum cut sum |dF| V/c^2 4.403113e+28
+CLEAN FCONE_LZ cycle 258 t2s 3 momentum removed (signed, V/c^2) x1 3.718250e+28 x2 -3.014379e+22 x3 -2.454252e+19
+CLEAN PLEDGER cycle 258 dt 9.684971e+01 hflx -2.528708e+35 ntel 0.000000e+00 src -4.795190e+35 rad 2.266763e+35 cut -1.303998e+27 fwb 9.860009e+26 flr 4.404524e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.9094456093128185e+35 END -6.022695e+19 gross 4.046162e+35
+CLEAN FCONE cycle 259 t2s 2 faces 28109580 momentum cut sum |dF| V/c^2 4.416671e+28
+CLEAN FCONE_LZ cycle 259 t2s 2 momentum removed (signed, V/c^2) x1 3.731758e+28 x2 -3.003961e+22 x3 -2.394649e+19
+CLEAN FCONE cycle 259 t2s 3 faces 28264703 momentum cut sum |dF| V/c^2 4.443025e+28
+CLEAN FCONE_LZ cycle 259 t2s 3 momentum removed (signed, V/c^2) x1 3.758294e+28 x2 -2.769714e+22 x3 -2.663439e+19
+CLEAN PLEDGER cycle 259 dt 9.684970e+01 hflx -2.528708e+35 ntel 0.000000e+00 src -4.795191e+35 rad 2.266764e+35 cut -1.318286e+27 fwb 1.001297e+27 flr 4.402869e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8821081971335347e+35 END -7.338487e+21 gross 4.019280e+35
+CLEAN FCONE cycle 260 t2s 2 faces 28326376 momentum cut sum |dF| V/c^2 4.455330e+28
+CLEAN FCONE_LZ cycle 260 t2s 2 momentum removed (signed, V/c^2) x1 3.770584e+28 x2 -2.742986e+22 x3 -4.594021e+19
+CLEAN FCONE cycle 260 t2s 3 faces 28466130 momentum cut sum |dF| V/c^2 4.481777e+28
+CLEAN FCONE_LZ cycle 260 t2s 3 momentum removed (signed, V/c^2) x1 3.797168e+28 x2 -2.714422e+22 x3 -3.375737e+19
+CLEAN PLEDGER cycle 260 dt 9.684969e+01 hflx -2.528709e+35 ntel 2.437987e+19 src -4.795191e+35 rad 2.266765e+35 cut -1.331978e+27 fwb 1.016168e+27 flr 4.401028e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8546500520574607e+35 END -3.396702e+21 gross 3.992267e+35
+CLEAN FCONE cycle 261 t2s 2 faces 28530838 momentum cut sum |dF| V/c^2 4.494910e+28
+CLEAN FCONE_LZ cycle 261 t2s 2 momentum removed (signed, V/c^2) x1 3.810245e+28 x2 -2.612563e+22 x3 -4.135089e+19
+CLEAN FCONE cycle 261 t2s 3 faces 28678758 momentum cut sum |dF| V/c^2 4.521413e+28
+CLEAN FCONE_LZ cycle 261 t2s 3 momentum removed (signed, V/c^2) x1 3.836883e+28 x2 -2.543298e+22 x3 -4.110721e+19
+CLEAN PLEDGER cycle 261 dt 9.684968e+01 hflx -2.528710e+35 ntel 0.000000e+00 src -4.795192e+35 rad 2.266767e+35 cut -1.345965e+27 fwb 1.031140e+27 flr 4.399775e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.8270767362406676e+35 END -3.887598e+21 gross 3.965422e+35
+CLEAN FCONE cycle 262 t2s 2 faces 28720966 momentum cut sum |dF| V/c^2 4.531877e+28
+CLEAN FCONE_LZ cycle 262 t2s 2 momentum removed (signed, V/c^2) x1 3.847431e+28 x2 -2.481281e+22 x3 -2.608341e+19
+CLEAN FCONE cycle 262 t2s 3 faces 28867926 momentum cut sum |dF| V/c^2 4.564840e+28
+CLEAN FCONE_LZ cycle 262 t2s 3 momentum removed (signed, V/c^2) x1 3.880274e+28 x2 -2.394645e+22 x3 -3.971269e+19
+CLEAN PLEDGER cycle 262 dt 9.684967e+01 hflx -2.528710e+35 ntel -2.437988e+19 src -4.795192e+35 rad 2.266768e+35 cut -1.359715e+27 fwb 1.045473e+27 flr 4.397895e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7993981736841237e+35 END -2.309445e+21 gross 3.939255e+35
+CLEAN FCONE cycle 263 t2s 2 faces 28958712 momentum cut sum |dF| V/c^2 4.581777e+28
+CLEAN FCONE_LZ cycle 263 t2s 2 momentum removed (signed, V/c^2) x1 3.896957e+28 x2 -2.370862e+22 x3 -3.851352e+19
+CLEAN FCONE cycle 263 t2s 3 faces 29116130 momentum cut sum |dF| V/c^2 4.601953e+28
+CLEAN FCONE_LZ cycle 263 t2s 3 momentum removed (signed, V/c^2) x1 3.917488e+28 x2 -2.183947e+22 x3 4.580307e+18
+CLEAN PLEDGER cycle 263 dt 9.684966e+01 hflx -2.528711e+35 ntel 0.000000e+00 src -4.795192e+35 rad 2.266769e+35 cut -1.375903e+27 fwb 1.060063e+27 flr 4.396783e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7716228359847488e+35 END 1.575471e+21 gross 3.912954e+35
+CLEAN FCONE cycle 264 t2s 2 faces 29153244 momentum cut sum |dF| V/c^2 4.610220e+28
+CLEAN FCONE_LZ cycle 264 t2s 2 momentum removed (signed, V/c^2) x1 3.925928e+28 x2 -2.209180e+22 x3 -2.574178e+19
+CLEAN FCONE cycle 264 t2s 3 faces 29269726 momentum cut sum |dF| V/c^2 4.636433e+28
+CLEAN FCONE_LZ cycle 264 t2s 3 momentum removed (signed, V/c^2) x1 3.952352e+28 x2 -2.280604e+22 x3 -2.581510e+19
+CLEAN PLEDGER cycle 264 dt 9.684965e+01 hflx -2.528711e+35 ntel -2.437988e+19 src -4.795193e+35 rad 2.266770e+35 cut -1.386725e+27 fwb 1.074361e+27 flr 4.396313e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7437555593971701e+35 END -6.764712e+21 gross 3.886519e+35
+CLEAN FCONE cycle 265 t2s 2 faces 29345804 momentum cut sum |dF| V/c^2 4.653542e+28
+CLEAN FCONE_LZ cycle 265 t2s 2 momentum removed (signed, V/c^2) x1 3.969278e+28 x2 -2.331529e+22 x3 -2.578735e+19
+CLEAN FCONE cycle 265 t2s 3 faces 29488919 momentum cut sum |dF| V/c^2 4.682555e+28
+CLEAN FCONE_LZ cycle 265 t2s 3 momentum removed (signed, V/c^2) x1 3.998439e+28 x2 -2.232291e+22 x3 -2.575178e+19
+CLEAN PLEDGER cycle 265 dt 9.684964e+01 hflx -2.528712e+35 ntel 0.000000e+00 src -4.795193e+35 rad 2.266771e+35 cut -1.402289e+27 fwb 1.089382e+27 flr 4.395005e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.7158016771835357e+35 END 2.820908e+20 gross 3.859953e+35
+CLEAN FCONE cycle 266 t2s 2 faces 29536138 momentum cut sum |dF| V/c^2 4.694303e+28
+CLEAN FCONE_LZ cycle 266 t2s 2 momentum removed (signed, V/c^2) x1 4.010244e+28 x2 -2.033388e+22 x3 -2.577112e+19
+CLEAN FCONE cycle 266 t2s 3 faces 29653035 momentum cut sum |dF| V/c^2 4.721047e+28
+CLEAN FCONE_LZ cycle 266 t2s 3 momentum removed (signed, V/c^2) x1 4.037186e+28 x2 -1.590514e+22 x3 -2.475966e+19
+CLEAN PLEDGER cycle 266 dt 9.684963e+01 hflx -2.528712e+35 ntel 0.000000e+00 src -4.795194e+35 rad 2.266771e+35 cut -1.416502e+27 fwb 1.103176e+27 flr 4.394608e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6877727330663466e+35 END 2.060561e+21 gross 3.833265e+35
+CLEAN FCONE cycle 267 t2s 2 faces 29712879 momentum cut sum |dF| V/c^2 4.734205e+28
+CLEAN FCONE_LZ cycle 267 t2s 2 momentum removed (signed, V/c^2) x1 4.050283e+28 x2 -1.509612e+22 x3 -2.366759e+19
+CLEAN FCONE cycle 267 t2s 3 faces 29840378 momentum cut sum |dF| V/c^2 4.758797e+28
+CLEAN FCONE_LZ cycle 267 t2s 3 momentum removed (signed, V/c^2) x1 4.075073e+28 x2 -1.409186e+22 x3 -2.354191e+19
+CLEAN PLEDGER cycle 267 dt 9.684963e+01 hflx -2.528712e+35 ntel 0.000000e+00 src -4.795194e+35 rad 2.266772e+35 cut -1.430395e+27 fwb 1.117674e+27 flr 4.393515e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6596719211764518e+35 END -1.763473e+21 gross 3.806453e+35
+CLEAN FCONE cycle 268 t2s 2 faces 29893882 momentum cut sum |dF| V/c^2 4.771764e+28
+CLEAN FCONE_LZ cycle 268 t2s 2 momentum removed (signed, V/c^2) x1 4.088005e+28 x2 -1.422258e+22 x3 -2.332812e+19
+CLEAN FCONE cycle 268 t2s 3 faces 30028054 momentum cut sum |dF| V/c^2 4.800868e+28
+CLEAN FCONE_LZ cycle 268 t2s 3 momentum removed (signed, V/c^2) x1 4.117138e+28 x2 -1.370717e+22 x3 -3.786138e+19
+CLEAN PLEDGER cycle 268 dt 9.684962e+01 hflx -2.528713e+35 ntel -2.437989e+19 src -4.795195e+35 rad 2.266773e+35 cut -1.444142e+27 fwb 1.131348e+27 flr 4.392845e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6315061723667431e+35 END 1.194273e+22 gross 3.779521e+35
+CLEAN FCONE cycle 269 t2s 2 faces 30091189 momentum cut sum |dF| V/c^2 4.814947e+28
+CLEAN FCONE_LZ cycle 269 t2s 2 momentum removed (signed, V/c^2) x1 4.131115e+28 x2 -1.377828e+22 x3 -2.361531e+19
+CLEAN FCONE cycle 269 t2s 3 faces 30223070 momentum cut sum |dF| V/c^2 4.841915e+28
+CLEAN FCONE_LZ cycle 269 t2s 3 momentum removed (signed, V/c^2) x1 4.158144e+28 x2 -1.265325e+22 x3 -2.378192e+19
+CLEAN PLEDGER cycle 269 dt 9.684961e+01 hflx -2.528713e+35 ntel 2.437989e+19 src -4.795195e+35 rad 2.266774e+35 cut -1.459122e+27 fwb 1.145325e+27 flr 4.392293e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.6032807421739797e+35 END -6.442436e+20 gross 3.752479e+35
+CLEAN FCONE cycle 270 t2s 2 faces 30248451 momentum cut sum |dF| V/c^2 4.852268e+28
+CLEAN FCONE_LZ cycle 270 t2s 2 momentum removed (signed, V/c^2) x1 4.168562e+28 x2 -1.215799e+22 x3 -2.384882e+19
+CLEAN FCONE cycle 270 t2s 3 faces 30354349 momentum cut sum |dF| V/c^2 4.886035e+28
+CLEAN FCONE_LZ cycle 270 t2s 3 momentum removed (signed, V/c^2) x1 4.202081e+28 x2 -1.055710e+22 x3 -2.396336e+19
+CLEAN PLEDGER cycle 270 dt 9.684960e+01 hflx -2.528713e+35 ntel 0.000000e+00 src -4.795196e+35 rad 2.266775e+35 cut -1.472993e+27 fwb 1.158185e+27 flr 4.391476e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5749995505712751e+35 END 6.655890e+21 gross 3.725325e+35
+CLEAN FCONE cycle 271 t2s 2 faces 30391212 momentum cut sum |dF| V/c^2 4.899591e+28
+CLEAN FCONE_LZ cycle 271 t2s 2 momentum removed (signed, V/c^2) x1 4.215520e+28 x2 -1.015377e+22 x3 -2.398964e+19
+CLEAN FCONE cycle 271 t2s 3 faces 30487947 momentum cut sum |dF| V/c^2 4.927520e+28
+CLEAN FCONE_LZ cycle 271 t2s 3 momentum removed (signed, V/c^2) x1 4.243365e+28 x2 -7.776546e+21 x3 -2.411201e+19
+CLEAN PLEDGER cycle 271 dt 9.684960e+01 hflx -2.528713e+35 ntel 2.437990e+19 src -4.795196e+35 rad 2.266775e+35 cut -1.488961e+27 fwb 1.170218e+27 flr 4.391202e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5466722043878389e+35 END -2.788486e+21 gross 3.698062e+35
+CLEAN FCONE cycle 272 t2s 2 faces 30550715 momentum cut sum |dF| V/c^2 4.941079e+28
+CLEAN FCONE_LZ cycle 272 t2s 2 momentum removed (signed, V/c^2) x1 4.256759e+28 x2 -7.021403e+21 x3 -2.421072e+19
+CLEAN FCONE cycle 272 t2s 3 faces 30667395 momentum cut sum |dF| V/c^2 4.957948e+28
+CLEAN FCONE_LZ cycle 272 t2s 3 momentum removed (signed, V/c^2) x1 4.274014e+28 x2 -7.409721e+21 x3 -2.439549e+19
+CLEAN PLEDGER cycle 272 dt 9.684959e+01 hflx -2.528713e+35 ntel 0.000000e+00 src -4.795197e+35 rad 2.266776e+35 cut -1.502406e+27 fwb 1.184206e+27 flr 4.389910e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.5183005791546825e+35 END -4.024392e+21 gross 3.670691e+35
+CLEAN FCONE cycle 273 t2s 2 faces 30709001 momentum cut sum |dF| V/c^2 4.970242e+28
+CLEAN FCONE_LZ cycle 273 t2s 2 momentum removed (signed, V/c^2) x1 4.286317e+28 x2 -7.629308e+21 x3 -2.449726e+19
+CLEAN FCONE cycle 273 t2s 3 faces 30826149 momentum cut sum |dF| V/c^2 5.003031e+28
+CLEAN FCONE_LZ cycle 273 t2s 3 momentum removed (signed, V/c^2) x1 4.319048e+28 x2 -8.836171e+21 x3 -2.472913e+19
+CLEAN PLEDGER cycle 273 dt 9.684958e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795197e+35 rad 2.266777e+35 cut -1.514424e+27 fwb 1.197926e+27 flr 4.389946e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4898876916087728e+35 END 2.450527e+21 gross 3.643218e+35
+CLEAN FCONE cycle 274 t2s 2 faces 30882913 momentum cut sum |dF| V/c^2 5.020829e+28
+CLEAN FCONE_LZ cycle 274 t2s 2 momentum removed (signed, V/c^2) x1 4.336620e+28 x2 -7.615425e+21 x3 -2.478519e+19
+CLEAN FCONE cycle 274 t2s 3 faces 30988773 momentum cut sum |dF| V/c^2 5.049296e+28
+CLEAN FCONE_LZ cycle 274 t2s 3 momentum removed (signed, V/c^2) x1 4.365168e+28 x2 -1.916626e+21 x3 -2.494960e+19
+CLEAN PLEDGER cycle 274 dt 9.684958e+01 hflx -2.528714e+35 ntel -2.437990e+19 src -4.795198e+35 rad 2.266777e+35 cut -1.531725e+27 fwb 1.211686e+27 flr 4.390663e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4614327854819341e+35 END 5.155653e+21 gross 3.615645e+35
+CLEAN FCONE cycle 275 t2s 2 faces 30994253 momentum cut sum |dF| V/c^2 5.057602e+28
+CLEAN FCONE_LZ cycle 275 t2s 2 momentum removed (signed, V/c^2) x1 4.373672e+28 x2 2.110837e+19 x3 -2.480497e+19
+CLEAN FCONE cycle 275 t2s 3 faces 31075454 momentum cut sum |dF| V/c^2 5.087843e+28
+CLEAN FCONE_LZ cycle 275 t2s 3 momentum removed (signed, V/c^2) x1 4.403897e+28 x2 5.259856e+21 x3 -2.426580e+19
+CLEAN PLEDGER cycle 275 dt 9.684957e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795198e+35 rad 2.266778e+35 cut -1.544961e+27 fwb 1.223882e+27 flr 4.389096e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4329460450806438e+35 END -2.761521e+21 gross 3.587976e+35
+CLEAN FCONE cycle 276 t2s 2 faces 31149833 momentum cut sum |dF| V/c^2 5.104437e+28
+CLEAN FCONE_LZ cycle 276 t2s 2 momentum removed (signed, V/c^2) x1 4.420241e+28 x2 5.577952e+21 x3 -2.737103e+19
+CLEAN FCONE cycle 276 t2s 3 faces 31300180 momentum cut sum |dF| V/c^2 5.124636e+28
+CLEAN FCONE_LZ cycle 276 t2s 3 momentum removed (signed, V/c^2) x1 4.440712e+28 x2 6.551190e+21 x3 2.554267e+20
+CLEAN PLEDGER cycle 276 dt 9.684956e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795198e+35 rad 2.266779e+35 cut -1.560370e+27 fwb 1.237108e+27 flr 4.388925e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.4044279432414721e+35 END -3.491798e+21 gross 3.560210e+35
+CLEAN FCONE cycle 277 t2s 2 faces 31333670 momentum cut sum |dF| V/c^2 5.135207e+28
+CLEAN FCONE_LZ cycle 277 t2s 2 momentum removed (signed, V/c^2) x1 4.451382e+28 x2 4.262468e+21 x3 -1.636841e+19
+CLEAN FCONE cycle 277 t2s 3 faces 31474828 momentum cut sum |dF| V/c^2 5.169934e+28
+CLEAN FCONE_LZ cycle 277 t2s 3 momentum removed (signed, V/c^2) x1 4.485893e+28 x2 5.854990e+20 x3 -8.142875e+19
+CLEAN PLEDGER cycle 277 dt 9.684956e+01 hflx -2.528714e+35 ntel -2.437991e+19 src -4.795199e+35 rad 2.266779e+35 cut -1.572798e+27 fwb 1.249334e+27 flr 4.389160e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3758813276136306e+35 END -2.932771e+21 gross 3.532353e+35
+CLEAN FCONE cycle 278 t2s 2 faces 31539522 momentum cut sum |dF| V/c^2 5.187487e+28
+CLEAN FCONE_LZ cycle 278 t2s 2 momentum removed (signed, V/c^2) x1 4.503168e+28 x2 1.162364e+21 x3 1.923928e+18
+CLEAN FCONE cycle 278 t2s 3 faces 31684078 momentum cut sum |dF| V/c^2 5.216977e+28
+CLEAN FCONE_LZ cycle 278 t2s 3 momentum removed (signed, V/c^2) x1 4.532478e+28 x2 2.307396e+21 x3 7.657943e+19
+CLEAN PLEDGER cycle 278 dt 9.684955e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795199e+35 rad 2.266780e+35 cut -1.590517e+27 fwb 1.262791e+27 flr 4.389219e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3473093319006545e+35 END -5.917723e+21 gross 3.504403e+35
+CLEAN FCONE cycle 279 t2s 2 faces 31685792 momentum cut sum |dF| V/c^2 5.225059e+28
+CLEAN FCONE_LZ cycle 279 t2s 2 momentum removed (signed, V/c^2) x1 4.540680e+28 x2 4.834551e+21 x3 2.583063e+19
+CLEAN FCONE cycle 279 t2s 3 faces 31788925 momentum cut sum |dF| V/c^2 5.259749e+28
+CLEAN FCONE_LZ cycle 279 t2s 3 momentum removed (signed, V/c^2) x1 4.574932e+28 x2 1.094361e+22 x3 5.249266e+19
+CLEAN PLEDGER cycle 279 dt 9.684954e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795200e+35 rad 2.266781e+35 cut -1.604252e+27 fwb 1.274008e+27 flr 4.388616e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.3187129988884838e+35 END 5.102657e+21 gross 3.476362e+35
+CLEAN FCONE cycle 280 t2s 2 faces 31860977 momentum cut sum |dF| V/c^2 5.276373e+28
+CLEAN FCONE_LZ cycle 280 t2s 2 momentum removed (signed, V/c^2) x1 4.591197e+28 x2 1.268787e+22 x3 -2.292417e+19
+CLEAN FCONE cycle 280 t2s 3 faces 32017038 momentum cut sum |dF| V/c^2 5.296042e+28
+CLEAN FCONE_LZ cycle 280 t2s 3 momentum removed (signed, V/c^2) x1 4.610908e+28 x2 1.110322e+22 x3 -2.243414e+19
+CLEAN PLEDGER cycle 280 dt 9.684954e+01 hflx -2.528714e+35 ntel 0.000000e+00 src -4.795200e+35 rad 2.266781e+35 cut -1.620559e+27 fwb 1.286724e+27 flr 4.387386e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2900919650200267e+35 END 1.973518e+21 gross 3.448236e+35
+CLEAN FCONE cycle 281 t2s 2 faces 32048055 momentum cut sum |dF| V/c^2 5.306001e+28
+CLEAN FCONE_LZ cycle 281 t2s 2 momentum removed (signed, V/c^2) x1 4.620927e+28 x2 1.110310e+22 x3 -2.237310e+19
+CLEAN FCONE cycle 281 t2s 3 faces 32208160 momentum cut sum |dF| V/c^2 5.342638e+28
+CLEAN FCONE_LZ cycle 281 t2s 3 momentum removed (signed, V/c^2) x1 4.657171e+28 x2 1.060041e+22 x3 -1.373196e+19
+CLEAN PLEDGER cycle 281 dt 9.684953e+01 hflx -2.528715e+35 ntel 0.000000e+00 src -4.795200e+35 rad 2.266782e+35 cut -1.632747e+27 fwb 1.298033e+27 flr 4.388177e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2614453963877824e+35 END -4.767892e+21 gross 3.420025e+35
+CLEAN FCONE cycle 282 t2s 2 faces 32246971 momentum cut sum |dF| V/c^2 5.357610e+28
+CLEAN FCONE_LZ cycle 282 t2s 2 momentum removed (signed, V/c^2) x1 4.672017e+28 x2 8.420548e+21 x3 5.412264e+19
+CLEAN FCONE cycle 282 t2s 3 faces 32385392 momentum cut sum |dF| V/c^2 5.396838e+28
+CLEAN FCONE_LZ cycle 282 t2s 3 momentum removed (signed, V/c^2) x1 4.710722e+28 x2 9.758125e+21 x3 -5.092461e+19
+CLEAN PLEDGER cycle 282 dt 9.684953e+01 hflx -2.528715e+35 ntel -4.875983e+19 src -4.795201e+35 rad 2.266782e+35 cut -1.651011e+27 fwb 1.308946e+27 flr 4.388693e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2327798077559338e+35 END 2.676975e+21 gross 3.391726e+35
+CLEAN FCONE cycle 283 t2s 2 faces 32409642 momentum cut sum |dF| V/c^2 5.406524e+28
+CLEAN FCONE_LZ cycle 283 t2s 2 momentum removed (signed, V/c^2) x1 4.720428e+28 x2 1.436770e+22 x3 -1.963129e+19
+CLEAN FCONE cycle 283 t2s 3 faces 32514681 momentum cut sum |dF| V/c^2 5.430249e+28
+CLEAN FCONE_LZ cycle 283 t2s 3 momentum removed (signed, V/c^2) x1 4.744204e+28 x2 1.947409e+22 x3 -1.955431e+19
+CLEAN PLEDGER cycle 283 dt 9.684952e+01 hflx -2.528715e+35 ntel 0.000000e+00 src -4.795201e+35 rad 2.266783e+35 cut -1.666536e+27 fwb 1.319327e+27 flr 4.387389e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.2040875722285966e+35 END 8.870375e+20 gross 3.363342e+35
+CLEAN FCONE cycle 284 t2s 2 faces 32580242 momentum cut sum |dF| V/c^2 5.444201e+28
+CLEAN FCONE_LZ cycle 284 t2s 2 momentum removed (signed, V/c^2) x1 4.758004e+28 x2 2.122424e+22 x3 -1.955991e+19
+CLEAN FCONE cycle 284 t2s 3 faces 32740602 momentum cut sum |dF| V/c^2 5.465913e+28
+CLEAN FCONE_LZ cycle 284 t2s 3 momentum removed (signed, V/c^2) x1 4.779959e+28 x2 1.905471e+22 x3 -2.026443e+19
+CLEAN PLEDGER cycle 284 dt 9.684951e+01 hflx -2.528715e+35 ntel 0.000000e+00 src -4.795202e+35 rad 2.266783e+35 cut -1.679595e+27 fwb 1.332276e+27 flr 4.387176e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.1753755340544622e+35 END 3.855864e+21 gross 3.334877e+35
+CLEAN FCONE cycle 285 t2s 2 faces 32791388 momentum cut sum |dF| V/c^2 5.481640e+28
+CLEAN FCONE_LZ cycle 285 t2s 2 momentum removed (signed, V/c^2) x1 4.795582e+28 x2 1.610135e+22 x3 -1.999859e+19
+CLEAN FCONE cycle 285 t2s 3 faces 32957674 momentum cut sum |dF| V/c^2 5.521701e+28
+CLEAN FCONE_LZ cycle 285 t2s 3 momentum removed (signed, V/c^2) x1 4.835249e+28 x2 1.393705e+22 x3 -1.987589e+19
+CLEAN PLEDGER cycle 285 dt 9.684951e+01 hflx -2.528715e+35 ntel 0.000000e+00 src -4.795202e+35 rad 2.266784e+35 cut -1.694671e+27 fwb 1.344106e+27 flr 4.387884e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.1466450966570174e+35 END 8.795115e+21 gross 3.306324e+35
+CLEAN FCONE cycle 286 t2s 2 faces 32987257 momentum cut sum |dF| V/c^2 5.535202e+28
+CLEAN FCONE_LZ cycle 286 t2s 2 momentum removed (signed, V/c^2) x1 4.848683e+28 x2 1.511047e+22 x3 -1.963958e+19
+CLEAN FCONE cycle 286 t2s 3 faces 33113929 momentum cut sum |dF| V/c^2 5.569177e+28
+CLEAN FCONE_LZ cycle 286 t2s 3 momentum removed (signed, V/c^2) x1 4.882307e+28 x2 2.354825e+22 x3 7.119467e+18
+CLEAN PLEDGER cycle 286 dt 9.684950e+01 hflx -2.528715e+35 ntel -4.875984e+19 src -4.795202e+35 rad 2.266784e+35 cut -1.712767e+27 fwb 1.354488e+27 flr 4.387991e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.1178891491923473e+35 END -7.333206e+21 gross 3.277688e+35
+CLEAN FCONE cycle 287 t2s 2 faces 33183996 momentum cut sum |dF| V/c^2 5.582041e+28
+CLEAN FCONE_LZ cycle 287 t2s 2 momentum removed (signed, V/c^2) x1 4.894982e+28 x2 2.821314e+22 x3 6.479495e+18
+CLEAN FCONE cycle 287 t2s 3 faces 33354151 momentum cut sum |dF| V/c^2 5.596510e+28
+CLEAN FCONE_LZ cycle 287 t2s 3 momentum removed (signed, V/c^2) x1 4.909773e+28 x2 3.243522e+22 x3 -2.176807e+20
+CLEAN PLEDGER cycle 287 dt 9.684950e+01 hflx -2.528715e+35 ntel -2.437992e+19 src -4.795203e+35 rad 2.266785e+35 cut -1.727144e+27 fwb 1.366416e+27 flr 4.385822e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0891057735974997e+35 END 4.663403e+20 gross 3.248967e+35
+CLEAN FCONE cycle 288 t2s 2 faces 33403623 momentum cut sum |dF| V/c^2 5.609356e+28
+CLEAN FCONE_LZ cycle 288 t2s 2 momentum removed (signed, V/c^2) x1 4.922616e+28 x2 3.162795e+22 x3 -1.124605e+20
+CLEAN FCONE cycle 288 t2s 3 faces 33603880 momentum cut sum |dF| V/c^2 5.651075e+28
+CLEAN FCONE_LZ cycle 288 t2s 3 momentum removed (signed, V/c^2) x1 4.963790e+28 x2 2.910080e+22 x3 -1.068902e+20
+CLEAN PLEDGER cycle 288 dt 9.684949e+01 hflx -2.528715e+35 ntel -2.437992e+19 src -4.795203e+35 rad 2.266785e+35 cut -1.739610e+27 fwb 1.377198e+27 flr 4.385788e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0602958352786628e+35 END -2.198566e+20 gross 3.220162e+35
+CLEAN FCONE cycle 289 t2s 2 faces 33646541 momentum cut sum |dF| V/c^2 5.667066e+28
+CLEAN FCONE_LZ cycle 289 t2s 2 momentum removed (signed, V/c^2) x1 4.979598e+28 x2 2.714465e+22 x3 -3.633771e+19
+CLEAN FCONE cycle 289 t2s 3 faces 33806935 momentum cut sum |dF| V/c^2 5.707620e+28
+CLEAN FCONE_LZ cycle 289 t2s 3 momentum removed (signed, V/c^2) x1 5.019429e+28 x2 2.623675e+22 x3 -6.971095e+19
+CLEAN PLEDGER cycle 289 dt 9.684949e+01 hflx -2.528715e+35 ntel 2.437993e+19 src -4.795204e+35 rad 2.266786e+35 cut -1.759559e+27 fwb 1.386584e+27 flr 4.386032e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0314539026624840e+35 END 2.470083e+21 gross 3.191276e+35
+CLEAN FCONE cycle 290 t2s 2 faces 33875424 momentum cut sum |dF| V/c^2 5.719778e+28
+CLEAN FCONE_LZ cycle 290 t2s 2 momentum removed (signed, V/c^2) x1 5.031374e+28 x2 3.186381e+22 x3 -2.937597e+19
+CLEAN FCONE cycle 290 t2s 3 faces 34043248 momentum cut sum |dF| V/c^2 5.732875e+28
+CLEAN FCONE_LZ cycle 290 t2s 3 momentum removed (signed, V/c^2) x1 5.044703e+28 x2 4.001315e+22 x3 -2.949274e+19
+CLEAN PLEDGER cycle 290 dt 9.684948e+01 hflx -2.528716e+35 ntel 0.000000e+00 src -4.795204e+35 rad 2.266787e+35 cut -1.775076e+27 fwb 1.397996e+27 flr 4.384892e+23 mrg 0.000000e+00 gap 0.000000e+00 P -3.0025787742817784e+35 END 3.754619e+21 gross 3.162304e+35
+CLEAN FCONE cycle 291 t2s 2 faces 34066737 momentum cut sum |dF| V/c^2 5.743347e+28
+CLEAN FCONE_LZ cycle 291 t2s 2 momentum removed (signed, V/c^2) x1 5.055230e+28 x2 3.867943e+22 x3 -2.952366e+19
+CLEAN FCONE cycle 291 t2s 3 faces 34241678 momentum cut sum |dF| V/c^2 5.792160e+28
+CLEAN FCONE_LZ cycle 291 t2s 3 momentum removed (signed, V/c^2) x1 5.103084e+28 x2 3.564558e+22 x3 6.773968e+19
+CLEAN PLEDGER cycle 291 dt 9.684947e+01 hflx -2.528716e+35 ntel 0.000000e+00 src -4.795204e+35 rad 2.266787e+35 cut -1.787050e+27 fwb 1.407962e+27 flr 4.384498e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.9736714717038542e+35 END -8.137615e+20 gross 3.133246e+35
+CLEAN FCONE cycle 292 t2s 2 faces 34287587 momentum cut sum |dF| V/c^2 5.809827e+28
+CLEAN FCONE_LZ cycle 292 t2s 2 momentum removed (signed, V/c^2) x1 5.120386e+28 x2 3.402037e+22 x3 4.598146e+19
+CLEAN FCONE cycle 292 t2s 3 faces 34432772 momentum cut sum |dF| V/c^2 5.843820e+28
+CLEAN FCONE_LZ cycle 292 t2s 3 momentum removed (signed, V/c^2) x1 5.153749e+28 x2 3.643274e+22 x3 -1.284548e+20
+CLEAN PLEDGER cycle 292 dt 9.684947e+01 hflx -2.528716e+35 ntel 2.437993e+19 src -4.795205e+35 rad 2.266788e+35 cut -1.808523e+27 fwb 1.418756e+27 flr 4.384914e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.9447233814448313e+35 END 3.024832e+21 gross 3.104099e+35
+CLEAN FCONE cycle 293 t2s 2 faces 34465728 momentum cut sum |dF| V/c^2 5.851321e+28
+CLEAN FCONE_LZ cycle 293 t2s 2 momentum removed (signed, V/c^2) x1 5.161266e+28 x2 3.837012e+22 x3 -2.036574e+19
+CLEAN FCONE cycle 293 t2s 3 faces 34615583 momentum cut sum |dF| V/c^2 5.875855e+28
+CLEAN FCONE_LZ cycle 293 t2s 3 momentum removed (signed, V/c^2) x1 5.185631e+28 x2 4.342910e+22 x3 -1.731779e+19
+CLEAN PLEDGER cycle 293 dt 9.684946e+01 hflx -2.528716e+35 ntel -2.437993e+19 src -4.795205e+35 rad 2.266788e+35 cut -1.822006e+27 fwb 1.425356e+27 flr 4.383818e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.9157370081226017e+35 END -1.832061e+21 gross 3.074867e+35
+CLEAN FCONE cycle 294 t2s 2 faces 34677690 momentum cut sum |dF| V/c^2 5.892105e+28
+CLEAN FCONE_LZ cycle 294 t2s 2 momentum removed (signed, V/c^2) x1 5.201639e+28 x2 4.023648e+22 x3 -1.758217e+19
+CLEAN FCONE cycle 294 t2s 3 faces 34857601 momentum cut sum |dF| V/c^2 5.931630e+28
+CLEAN FCONE_LZ cycle 294 t2s 3 momentum removed (signed, V/c^2) x1 5.240569e+28 x2 3.613007e+22 x3 -1.919417e+19
+CLEAN PLEDGER cycle 294 dt 9.684945e+01 hflx -2.528716e+35 ntel 4.875987e+19 src -4.795205e+35 rad 2.266789e+35 cut -1.837743e+27 fwb 1.434789e+27 flr 4.382938e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.8867060742134199e+35 END -6.214330e+21 gross 3.045544e+35
+CLEAN FCONE cycle 295 t2s 2 faces 34925664 momentum cut sum |dF| V/c^2 5.949243e+28
+CLEAN FCONE_LZ cycle 295 t2s 2 momentum removed (signed, V/c^2) x1 5.257851e+28 x2 3.718151e+22 x3 -2.193837e+19
+CLEAN FCONE cycle 295 t2s 3 faces 35065603 momentum cut sum |dF| V/c^2 5.969756e+28
+CLEAN FCONE_LZ cycle 295 t2s 3 momentum removed (signed, V/c^2) x1 5.278569e+28 x2 3.870996e+22 x3 -2.434032e+19
+CLEAN PLEDGER cycle 295 dt 9.684945e+01 hflx -2.528717e+35 ntel 0.000000e+00 src -4.795206e+35 rad 2.266789e+35 cut -1.855678e+27 fwb 1.446018e+27 flr 4.383099e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.8576240579517179e+35 END -1.670140e+21 gross 3.016130e+35
+CLEAN FCONE cycle 296 t2s 2 faces 35093885 momentum cut sum |dF| V/c^2 5.981568e+28
+CLEAN FCONE_LZ cycle 296 t2s 2 momentum removed (signed, V/c^2) x1 5.290416e+28 x2 4.066075e+22 x3 -2.046444e+19
+CLEAN FCONE cycle 296 t2s 3 faces 35219036 momentum cut sum |dF| V/c^2 6.014780e+28
+CLEAN FCONE_LZ cycle 296 t2s 3 momentum removed (signed, V/c^2) x1 5.323461e+28 x2 4.323211e+22 x3 3.179341e+18
+CLEAN PLEDGER cycle 296 dt 9.684944e+01 hflx -2.528717e+35 ntel 0.000000e+00 src -4.795206e+35 rad 2.266790e+35 cut -1.868432e+27 fwb 1.455866e+27 flr 4.383285e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.8284903680520343e+35 END 3.832222e+21 gross 2.986624e+35
+CLEAN FCONE cycle 297 t2s 2 faces 35241521 momentum cut sum |dF| V/c^2 6.028921e+28
+CLEAN FCONE_LZ cycle 297 t2s 2 momentum removed (signed, V/c^2) x1 5.337492e+28 x2 4.579780e+22 x3 2.863079e+19
+CLEAN FCONE cycle 297 t2s 3 faces 35358200 momentum cut sum |dF| V/c^2 6.066657e+28
+CLEAN FCONE_LZ cycle 297 t2s 3 momentum removed (signed, V/c^2) x1 5.374660e+28 x2 5.149852e+22 x3 -1.971813e+18
+CLEAN PLEDGER cycle 297 dt 9.684944e+01 hflx -2.528717e+35 ntel 0.000000e+00 src -4.795206e+35 rad 2.266791e+35 cut -1.885453e+27 fwb 1.463675e+27 flr 4.382407e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7993029146296914e+35 END 3.334333e+21 gross 2.957025e+35
+CLEAN FCONE cycle 298 t2s 2 faces 35387906 momentum cut sum |dF| V/c^2 6.077413e+28
+CLEAN FCONE_LZ cycle 298 t2s 2 momentum removed (signed, V/c^2) x1 5.385339e+28 x2 5.427043e+22 x3 -2.973107e+19
+CLEAN FCONE cycle 298 t2s 3 faces 35530386 momentum cut sum |dF| V/c^2 6.106065e+28
+CLEAN FCONE_LZ cycle 298 t2s 3 momentum removed (signed, V/c^2) x1 5.413657e+28 x2 6.028002e+22 x3 -2.323214e+19
+CLEAN PLEDGER cycle 298 dt 9.684943e+01 hflx -2.528718e+35 ntel 0.000000e+00 src -4.795207e+35 rad 2.266791e+35 cut -1.901407e+27 fwb 1.473454e+27 flr 4.382800e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7700573200237272e+35 END 8.670513e+21 gross 2.927335e+35
+CLEAN FCONE cycle 299 t2s 2 faces 35621846 momentum cut sum |dF| V/c^2 6.124237e+28
+CLEAN FCONE_LZ cycle 299 t2s 2 momentum removed (signed, V/c^2) x1 5.431456e+28 x2 5.649238e+22 x3 -2.012263e+19
+CLEAN FCONE cycle 299 t2s 3 faces 35829412 momentum cut sum |dF| V/c^2 6.152405e+28
+CLEAN FCONE_LZ cycle 299 t2s 3 momentum removed (signed, V/c^2) x1 5.459388e+28 x2 4.760135e+22 x3 -1.763027e+19
+CLEAN PLEDGER cycle 299 dt 9.684942e+01 hflx -2.528718e+35 ntel -4.875988e+19 src -4.795207e+35 rad 2.266792e+35 cut -1.917624e+27 fwb 1.481643e+27 flr 4.381961e+23 mrg 0.000000e+00 gap 0.000000e+00 P -2.7407465546671343e+35 END 2.595271e+21 gross 2.897543e+35
