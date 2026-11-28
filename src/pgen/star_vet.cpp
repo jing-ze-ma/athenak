@@ -601,7 +601,7 @@ Real StarEmagCell(const DvceArray4D<Real> &b1, const DvceArray4D<Real> &b2,
 //! (StarIcPost, StarIcEquil): 0 without <mhd>
 struct StarEmagH {
   bool on = false;
-  DvceArray4D<Real>::HostMirror h;
+  HostArray4D<Real> h;
   Real operator()(const int m, const int k, const int j, const int i) const {
     return on ? h(m,k,j,i) : 0.0;
   }
