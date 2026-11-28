@@ -50,8 +50,36 @@ KOKKOS_INLINE_FUNCTION int Fd2(const int a) {return (a >= 0) ? a/2 : -((1 - a)/2
 KOKKOS_INLINE_FUNCTION Real MinMod(const Real a, const Real b) {
   return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
 }
-// the info slots of LayerBV::inf
-enum {kTyp, kG2, kG3, kN2, kN3, kB2, kB3, kNInf};
+// the info slots of LayerBV::inf: role (0 none, 1 this side is finer, 2 coarser), the
+// lateral and the x1 type (0 same, 1 the other layer is coarser, 2 finer), first global
+// lateral cell, the layer's cells, the staging bases (ghost kinds; face-sum kinds)
+enum {iTyp, iT2, iT1, iG2, iG3, iN2, iN3, iB2, iB3, iC2, iC3, iNInf};
+int TypeOf(const int fo, const int f) {return (fo == f) ? 0 : ((fo > f) ? 1 : 2);}
+// row r's interface on side s (0: below, 1: above), or role 0
+void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2, int &t1) {
+  role = t2 = t1 = 0;
+  const int ro = r + 2*s - 1;
+  if (ro < 0 || ro >= pm->lay_nrow) return;
+  t2 = TypeOf(pm->lay_f[ro], pm->lay_f[r]);
+  t1 = TypeOf(pm->lay_f1[ro], pm->lay_f1[r]);
+  role = (t2 == 1 || t1 == 1) ? 1 : ((t2 == 2 || t1 == 2) ? 2 : 0);
+}
+// the other layer's index range [a, e] of a receiver's lateral range g0 .. g0 + n - 1
+// (ghosts included unless csum: the face sums), and the staging base a
+void LatRange(const int t, const int g0, const int n, const int ng, const bool face,
+              const bool csum, int &a, int &e) {
+  const int fc = face ? 1 : 0;
+  if (csum) {
+    a = (t == 2) ? 2*g0 : g0;
+    e = (t == 2) ? 2*(g0 + n) - 1 + fc : g0 + n - 1 + fc;
+  } else if (t == 1) {
+    a = Fd2(g0 - ng) - 1; e = Fd2(g0 + n + ng - 1 + fc) + 1;
+  } else if (t == 2) {
+    a = 2*(g0 - ng); e = 2*(g0 + n + ng) - 1 + fc;
+  } else {
+    a = g0 - ng - 1; e = g0 + n + ng + fc;
+  }
+}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -69,7 +97,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   for (auto &t : LaySplit(pin->GetString("mesh", "layer_f"))) f.push_back(std::stoi(t));
   std::vector<Real> x;
   if (pin->DoesParameterExist("mesh", "layer_x1")) {
-    for (auto &t : LaySplit(pin->GetString("mesh", "layer_x1"))) x.push_back(std::stod(t));
+    for (auto &t : LaySplit(pin->GetString("mesh", "layer_x1"))) {
+      x.push_back(std::stod(t));
+    }
   }
   if (f.empty() || x.size() + 1 != f.size()) {
     LayFatal("layer_x1 must name one interface fewer than layer_f has layers");
@@ -80,11 +110,34 @@ void Mesh::LayerSetup(ParameterInput *pin) {
       LayFatal("each factor must be a power of 2 that divides the MeshBlocks along x2 "
                "(and x3)");
     }
-    if (l > 0 && f[l] != 2*f[l-1] && f[l-1] != 2*f[l]) {
-      LayFatal("neighbouring layers must differ by a factor 2 (2:1)");
+    if (l > 0 && f[l] != f[l-1] && f[l] != 2*f[l-1] && f[l-1] != 2*f[l]) {
+      LayFatal("neighbouring layers must differ by at most a factor 2 (2:1)");
     }
   }
-  lay_f.assign(nmb_rootx1, f[0]);
+  std::vector<int> f1(f.size(), 1);
+  if (pin->DoesParameterExist("mesh", "layer_f1")) {
+    f1.clear();
+    for (auto &t : LaySplit(pin->GetString("mesh", "layer_f1"))) {
+      f1.push_back(std::stoi(t));
+    }
+  }
+  if (f1.size() != f.size()) LayFatal("layer_f1 must name one factor per layer");
+  for (std::size_t l = 0; l < f.size(); ++l) {
+    if (f1[l] < 1 || (f1[l] & (f1[l] - 1)) != 0) LayFatal("layer_f1: powers of 2");
+    if (l > 0 && f1[l] != f1[l-1] && f1[l] != 2*f1[l-1] && f1[l-1] != 2*f1[l]) {
+      LayFatal("neighbouring layers' x1 factors must differ by at most 2 (2:1)");
+    }
+    if (l > 0 && f[l] == f[l-1] && f1[l] == f1[l-1]) {
+      LayFatal("neighbouring layers with the same factors are one layer");
+    }
+    // one side is coarser in every direction it changes
+    if (l > 0 && (f[l] - f[l-1])*(f1[l] - f1[l-1]) < 0) {
+      LayFatal("a layer cannot be coarser laterally and finer in x1 than its neighbour");
+    }
+  }
+  // the layer of each root row (the mesh's nx1 / meshblock nx1 rows), then the
+  // MeshBlock rows: a layer with x1 factor q joins q root rows into one
+  std::vector<int> lid(nmb_rootx1, 0);
   const Real tol = 1.0e-10*(mesh_size.x1max - mesh_size.x1min);
   for (std::size_t l = 0; l < x.size(); ++l) {
     int r0 = -1;
@@ -95,15 +148,35 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     if (r0 < 0 || (l > 0 && x[l] <= x[l-1])) {
       LayFatal("each layer_x1 must be an inner MeshBlock x1 edge, increasing");
     }
-    for (int r = r0; r < nmb_rootx1; ++r) lay_f[r] = f[l+1];
+    for (int r = r0; r < nmb_rootx1; ++r) lid[r] = static_cast<int>(l) + 1;
   }
+  lay_f.clear(); lay_f1.clear(); lay_x1e.clear();
+  for (int r = 0; r < nmb_rootx1;) {
+    const int l = lid[r], q = f1[l];
+    if (r + q > nmb_rootx1 || lid[r + q - 1] != l) {
+      LayFatal("a layer with x1 factor q needs a multiple of q mesh MeshBlock rows");
+    }
+    lay_f.push_back(f[l]);
+    lay_f1.push_back(q);
+    lay_x1e.push_back(LeftEdgeX(r, nmb_rootx1, mesh_size.x1min, mesh_size.x1max));
+    r += q;
+  }
+  lay_x1e.push_back(mesh_size.x1max);
+  lay_nrow = static_cast<int>(lay_f.size());
   if (mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic &&
-      lay_f.front() != lay_f.back()) {
-    LayFatal("a periodic x1 needs the same factor in the first and the last layer");
+      (lay_f.front() != lay_f.back() || lay_f1.front() != lay_f1.back())) {
+    LayFatal("a periodic x1 needs the same factors in the first and the last layer");
+  }
+  for (int r = 1; r < lay_nrow; ++r) {
+    if (lay_f1[r] != lay_f1[r-1] && pin->DoesBlockExist("mhd")) {
+      LayFatal("an x1 factor change is not supported with <mhd> yet");
+    }
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<mesh>: " << f.size() << " x1 layers, lateral factors";
     for (int v : f) std::cout << " " << v;
+    std::cout << ", x1 factors";
+    for (int v : f1) std::cout << " " << v;
     std::cout << std::endl;
   }
 }
@@ -135,7 +208,7 @@ void LayerCheck(MeshBlockPack *pp) {
 
 std::vector<LogicalLocation> Mesh::LayerList() const {
   std::vector<LogicalLocation> ll;
-  for (int r = 0; r < nmb_rootx1 && layered; ++r) {
+  for (int r = 0; r < lay_nrow && layered; ++r) {
     const int nb2 = nmb_rootx2/lay_f[r], nb3 = three_d ? nmb_rootx3/lay_f[r] : 1;
     for (int k = 0; k < nb3; ++k) {
       for (int j = 0; j < nb2; ++j) ll.push_back({r, j, k, root_level, 0});
@@ -157,7 +230,7 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
   for (int m = 0; m < nmb; ++m) {
     for (int n = 0; n < nnghbr; ++n) nghbr.h_view(m,n) = {-1, -1, -1, -1, -1, -1};
   }
-  const int nrow = pm->nmb_rootx1;
+  const int nrow = pm->lay_nrow;
   std::vector<int> off(nrow + 1, 0);
   for (int r = 0; r < nrow; ++r) {
     off[r+1] = off[r] + (pm->nmb_rootx2/pm->lay_f[r])*
@@ -178,7 +251,9 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
             if (!p1) continue;
             r = (r + nrow) % nrow;
           }
-          if (pm->lay_f[r] != pm->lay_f[l.lx1]) continue;   // an interface
+          if (pm->lay_f[r] != pm->lay_f[l.lx1] || pm->lay_f1[r] != pm->lay_f1[l.lx1]) {
+            continue;   // an interface
+          }
           const int nb2 = pm->nmb_rootx2/pm->lay_f[r];
           const int nb3 = pm->three_d ? pm->nmb_rootx3/pm->lay_f[r] : 1;
           int j = l.lx2 + ox2, k = l.lx3 + ox3;
@@ -192,7 +267,8 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
           }
           const int gid = off[r] + k*nb2 + j;
           NeighborBlock &nb = nghbr.h_view(m, NeighborIndex(ox1, ox2, ox3, 0, 0));
-          nb = {gid, l.level, ranklist[gid], NeighborIndex(-ox1, -ox2, -ox3, 0, 0), 0, -1};
+          nb = {gid, l.level, ranklist[gid], NeighborIndex(-ox1, -ox2, -ox3, 0, 0), 0,
+                -1};
         }
       }
     }
@@ -210,27 +286,31 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, ng = id.ng;
-  n1s = ng + 1;
+  n1s = 2*ng + 1;
   n2s = 2*(id.nx2 + 2*ng) + 2;
   n3s = pm->three_d ? 2*(id.nx3 + 2*ng) + 2 : 2;
   per2 = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
   per3 = pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
-  Kokkos::realloc(inf, 2*nmb, static_cast<int>(kNInf));
+  Kokkos::realloc(inf, 2*nmb, static_cast<int>(iNInf));
   for (int m = 0; m < nmb; ++m) {
     const LogicalLocation &l = pm->lloc_eachmb[pp->gids + m];
     for (int s = 0; s < 2; ++s) {
       int *q = &inf.h_view(2*m + s, 0);
-      for (int n = 0; n < kNInf; ++n) q[n] = 0;
-      const int ro = l.lx1 + 2*s - 1, f = pm->lay_f[l.lx1];
-      if (ro < 0 || ro >= pm->nmb_rootx1 || pm->lay_f[ro] == f) continue;
-      q[kTyp] = (pm->lay_f[ro] > f) ? 1 : 2;
-      q[kG2] = l.lx2*id.nx2;
-      q[kG3] = pm->three_d ? l.lx3*id.nx3 : 0;
-      q[kN2] = pm->mesh_indcs.nx2/f;
-      q[kN3] = pm->three_d ? pm->mesh_indcs.nx3/f : 1;
-      q[kB2] = (q[kTyp] == 1) ? Fd2(q[kG2] - ng) - 1 : 2*(q[kG2] - ng);
-      q[kB3] = !pm->three_d ? 0 : ((q[kTyp] == 1) ? Fd2(q[kG3] - ng) - 1 :
-                                                     2*(q[kG3] - ng));
+      for (int n = 0; n < iNInf; ++n) q[n] = 0;
+      SideTypes(pm, l.lx1, s, q[iTyp], q[iT2], q[iT1]);
+      if (q[iTyp] == 0) continue;
+      const int f = pm->lay_f[l.lx1];
+      int e;
+      q[iG2] = l.lx2*id.nx2;
+      q[iG3] = pm->three_d ? l.lx3*id.nx3 : 0;
+      q[iN2] = pm->mesh_indcs.nx2/f;
+      q[iN3] = pm->three_d ? pm->mesh_indcs.nx3/f : 1;
+      LatRange(q[iT2], q[iG2], id.nx2, ng, false, false, q[iB2], e);
+      LatRange(q[iT2], q[iG2], id.nx2, ng, false, true, q[iC2], e);
+      if (pm->three_d) {
+        LatRange(q[iT2], q[iG3], id.nx3, ng, false, false, q[iB3], e);
+        LatRange(q[iT2], q[iG3], id.nx3, ng, false, true, q[iC3], e);
+      }
     }
   }
   inf.modify_host();
@@ -273,9 +353,10 @@ void LayerBV::BuildPlan(Kind kind) {
   const int s1 = n1c + 1, s2 = n2c + 1;
   const bool f2 = (kind == kB2 || kind == kE3), f3 = (kind == kB3 || kind == kE2);
   const bool conly = (kind == kFlx || kind == kE2 || kind == kE3);
-  std::vector<int> off(pm->nmb_rootx1 + 1, 0);
-  for (int r = 0; r < pm->nmb_rootx1; ++r) {
-    off[r+1] = off[r] + (pm->nmb_rootx2/pm->lay_f[r])*(td ? pm->nmb_rootx3/pm->lay_f[r] : 1);
+  std::vector<int> off(pm->lay_nrow + 1, 0);
+  for (int r = 0; r < pm->lay_nrow; ++r) {
+    off[r+1] = off[r] + (pm->nmb_rootx2/pm->lay_f[r])*
+                        (td ? pm->nmb_rootx3/pm->lay_f[r] : 1);
   }
   const int me = global_variable::my_rank;
   std::map<int, std::vector<int>> sm, so, rm, ro;
@@ -283,42 +364,43 @@ void LayerBV::BuildPlan(Kind kind) {
     const LogicalLocation &l = pm->lloc_eachmb[b];
     const int rrank = pm->rank_eachmb[b];
     for (int s = 0; s < 2; ++s) {
-      const int row = l.lx1 + 2*s - 1, f = pm->lay_f[l.lx1];
-      if (row < 0 || row >= pm->nmb_rootx1 || pm->lay_f[row] == f) continue;
-      const int typ = (pm->lay_f[row] > f) ? 1 : 2;
-      if (conly && typ == 1) continue;
-      const int fo = pm->lay_f[row];
+      int role, t2, t1;
+      SideTypes(pm, l.lx1, s, role, t2, t1);
+      if (role == 0 || (conly && role == 1)) continue;
+      if (kind >= kB1 && kind <= kB3 && t1 != 0) continue;   // (<mhd>: no x1 change yet)
+      const int row = l.lx1 + 2*s - 1, fo = pm->lay_f[row];
       const int no2 = pm->mesh_indcs.nx2/fo, no3 = td ? pm->mesh_indcs.nx3/fo : 1;
       const int nb2 = no2/nx2, nb3 = td ? no3/nx3 : 1;
       // the other layer's lateral range of this receiver, its base and the x1 indices
       const int g2 = l.lx2*nx2, g3 = td ? l.lx3*nx3 : 0;
-      int a2, e2, a3 = 0, e3 = 0, b2, b3 = 0;
-      if (conly) {
-        a2 = 2*g2; e2 = 2*(g2 + nx2) - (f2 ? 0 : 1); b2 = 2*g2;
-        if (td) {a3 = 2*g3; e3 = 2*(g3 + nx3) - (f3 ? 0 : 1); b3 = 2*g3;}
-      } else if (typ == 1) {
-        a2 = Fd2(g2 - ng) - 1; e2 = Fd2(g2 + nx2 + ng - (f2 ? 0 : 1)) + 1; b2 = a2;
-        if (td) {a3 = Fd2(g3 - ng) - 1; e3 = Fd2(g3 + nx3 + ng - (f3 ? 0 : 1)) + 1; b3 = a3;}
-      } else {
-        a2 = 2*(g2 - ng); e2 = 2*(g2 + nx2 + ng) - (f2 ? 0 : 1); b2 = a2;
-        if (td) {a3 = 2*(g3 - ng); e3 = 2*(g3 + nx3 + ng) - (f3 ? 0 : 1); b3 = a3;}
-      }
+      int a2, e2, a3 = 0, e3 = 0;
+      LatRange(t2, g2, nx2, ng, f2, conly, a2, e2);
+      if (td) LatRange(t2, g3, nx3, ng, f3, conly, a3, e3);
+      const int b2 = a2, b3 = a3;
       if (!td && kind == kE2) e3 = 1;   // (2-D: both x3 faces of the edge)
-      int d0 = 0, d1 = ng - 1;
+      int d0 = 0, d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng - 1 : ng - 1);
       if (kind == kB1) {d0 = 1; d1 = ng;}
       if (conly) d1 = 0;
       for (int G3 = a3; G3 <= e3; ++G3) {
         int w3 = G3, lx3 = 0, k = id.ks + G3;
         if (td) {
           const int n3 = f3 ? no3 + 1 : no3;
-          if (per3) {w3 = ((G3 % no3) + no3) % no3;} else if (G3 < 0 || G3 >= n3) continue;
+          if (per3) {
+            w3 = ((G3 % no3) + no3) % no3;
+          } else if (G3 < 0 || G3 >= n3) {
+            continue;
+          }
           lx3 = std::min(w3/nx3, nb3 - 1);
           k = id.ks + w3 - lx3*nx3;
         }
         for (int G2 = a2; G2 <= e2; ++G2) {
           int w2 = G2;
           const int n2 = f2 ? no2 + 1 : no2;
-          if (per2) {w2 = ((G2 % no2) + no2) % no2;} else if (G2 < 0 || G2 >= n2) continue;
+          if (per2) {
+            w2 = ((G2 % no2) + no2) % no2;
+          } else if (G2 < 0 || G2 >= n2) {
+            continue;
+          }
           const int lx2 = std::min(w2/nx2, nb2 - 1);
           const int j = id.js + w2 - lx2*nx2;
           const int src = off[row] + lx3*nb2 + lx2, srank = pm->rank_eachmb[src];
@@ -430,7 +512,9 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     orc += nr;
   }
 #if MPI_PARALLEL_ENABLED
-  if (!req.empty()) MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
+  if (!req.empty()) {
+    MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
+  }
 #endif
   const int sz = n3s*n2s*n1s;
   Real *sp = st.data();
@@ -445,7 +529,8 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 //----------------------------------------------------------------------------------------
 //! \fn void LayerBV::FillCC
 //! \brief the ghost cells across the interfaces: fine side = minmod-limited lateral
-//! prolongation (children at -/+ 1/4 of the coarse width keep the coarse mean), coarse side
+//! prolongation (children at -/+ 1/4 of the coarse width keep the coarse mean), coarse
+//! side
 //! = mean of the children
 
 void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
@@ -466,33 +551,68 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   DvceArray4D<Real> ph = hp ? *phi : DvceArray4D<Real>("lay_nophi", 1, 1, 1, 1);
   par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
-    const int typ = in(ms, kTyp);
-    if (typ == 0) return;
+    const int role = in(ms, iTyp), t2 = in(ms, iT2), t1 = in(ms, iT1);
+    if (role == 0) return;
     const int m = ms/2, s = ms - 2*m;
-    const int g2 = in(ms, kG2) + j - js, g3 = td ? in(ms, kG3) + k - ks : 0;
-    if (!p2 && (g2 < 0 || g2 >= in(ms, kN2))) return;
-    if (td && !p3 && (g3 < 0 || g3 >= in(ms, kN3))) return;
+    const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
+    if (!p2 && (g2 < 0 || g2 >= in(ms, iN2))) return;
+    if (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3))) return;
     const int i = (s == 0) ? is - 1 - d : ie + 1 + d;
-    if (typ == 2) {
-      const int t2 = 2*g2 - in(ms, kB2), t3 = td ? 2*g3 - in(ms, kB3) : 0;
+    if (role == 2) {
+      // mean of the children along the finer directions, in a fixed order
+      const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
+      const int c1 = (t1 == 2) ? 2 : 1;
+      const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
+      const Real w = 1.0/(c1*c2*c3);
       for (int v = 0; v < nv; ++v) {
-        u(m,v,k,j,i) = td ? 0.25*((st(ms,v,t3,t2,d) + st(ms,v,t3,t2+1,d)) +
-                                  (st(ms,v,t3+1,t2,d) + st(ms,v,t3+1,t2+1,d)))
-                          : 0.5*(st(ms,v,0,t2,d) + st(ms,v,0,t2+1,d));
+        Real q = 0.0;
+        for (int a1 = 0; a1 < c1; ++a1) {
+          for (int a3 = 0; a3 < c3; ++a3) {
+            for (int a2 = 0; a2 < c2; ++a2) q += st(ms,v,u3+a3,u2+a2,c1*d+a1);
+          }
+        }
+        u(m,v,k,j,i) = w*q;
       }
       return;
     }
-    const int G2 = Fd2(g2), t2 = G2 - in(ms, kB2), no2 = in(ms, kN2)/2;
-    const int G3 = td ? Fd2(g3) : 0, t3 = td ? G3 - in(ms, kB3) : 0;
-    const int no3 = td ? in(ms, kN3)/2 : 1;
-    const bool ok2 = p2 || (G2 >= 1 && G2 + 1 < no2);
-    const bool ok3 = td && (p3 || (G3 >= 1 && G3 + 1 < no3));
+    // finer side: the parent and the child's offset (-/+ 1/4) along the coarser
+    // directions
+    const int fo = (t2 == 1) ? 2 : 1;
+    const int no2 = in(ms, iN2)/fo, no3 = td ? in(ms, iN3)/fo : 1;
+    const int G2 = (t2 == 1) ? Fd2(g2) : g2, G3 = (td && t2 == 1) ? Fd2(g3) : g3;
+    const int D = (t1 == 1) ? d/2 : d;
+    const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
+    const bool ok2 = t2 == 1 && (p2 || (G2 >= 1 && G2 + 1 < no2));
+    const bool ok3 = td && t2 == 1 && (p3 || (G3 >= 1 && G3 + 1 < no3));
     const Real w2 = (g2 - 2*G2 == 1) ? 0.25 : -0.25, w3 = (g3 - 2*G3 == 1) ? 0.25 : -0.25;
+    const Real w1 = (d - 2*D == 1) ? 0.25 : -0.25;
+    // x1 (other coarser in x1): the slope's inner neighbour of D = 0 is this side's own
+    // first two cells (and lateral children), restricted
+    const int ia = (s == 0) ? is : ie, ib = (s == 0) ? is + 1 : ie - 1;
+    const int ja = (t2 == 1) ? js + 2*G2 - in(ms, iG2) : j, nj = (t2 == 1) ? 2 : 1;
+    const int ka = (td && t2 == 1) ? ks + 2*G3 - in(ms, iG3) : k;
+    const int nk = (td && t2 == 1) ? 2 : 1;
+    const bool own = ja >= 0 && ja + nj <= u.extent_int(3) && ka >= 0 &&
+                     ka + nk <= u.extent_int(2);
+    const bool ok1 = t1 == 1 && (D > 0 || own);
     for (int v = 0; v < nv; ++v) {
-      const Real c = st(ms,v,t3,t2,d);
+      const Real c = st(ms,v,t3i,t2i,D);
       Real q = c;
-      if (ok2) q += w2*MinMod(c - st(ms,v,t3,t2-1,d), st(ms,v,t3,t2+1,d) - c);
-      if (ok3) q += w3*MinMod(c - st(ms,v,t3-1,t2,d), st(ms,v,t3+1,t2,d) - c);
+      if (ok2) q += w2*MinMod(c - st(ms,v,t3i,t2i-1,D), st(ms,v,t3i,t2i+1,D) - c);
+      if (ok3) q += w3*MinMod(c - st(ms,v,t3i-1,t2i,D), st(ms,v,t3i+1,t2i,D) - c);
+      if (ok1) {
+        Real cm;
+        if (D > 0) {
+          cm = st(ms,v,t3i,t2i,D-1);
+        } else {
+          cm = 0.0;
+          for (int kk = ka; kk < ka + nk; ++kk) {
+            for (int jj = ja; jj < ja + nj; ++jj) cm += u(m,v,kk,jj,ia) + u(m,v,kk,jj,ib);
+          }
+          cm /= 2*nj*nk;
+        }
+        q += w1*MinMod(c - cm, st(ms,v,t3i,t2i,D+1) - c);
+      }
       u(m,v,k,j,i) = q;
     }
     if (ien < 0) return;
@@ -508,7 +628,7 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     }
     if (hp) e -= r*ph(m,k,j,i);
     if (r > 0.0 && e > 0.0) return;
-    for (int v = 0; v < nv; ++v) u(m,v,k,j,i) = st(ms,v,t3,t2,d);
+    for (int v = 0; v < nv; ++v) u(m,v,k,j,i) = st(ms,v,t3i,t2i,D);
     Kokkos::atomic_add(&cnt(0), 1);
   });
 }
@@ -529,8 +649,12 @@ void LayerBV::FixFlux(const DvceArray5D<Real> &flx) {
   auto in = inf.d_view;
   par_for("lay_fixflx", DevExeSpace(), 0, 2*nmb - 1, 0, nv - 1, ks, id.ke, js, id.je,
   KOKKOS_LAMBDA(const int ms, const int v, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
+    if (in(ms, iT2) == 0) {   // the same lateral cells: the finer x1 side's flux
+      flx(m,v,k,j,i) = st(ms,v,td ? k - ks : 0,j - js,0);
+      return;
+    }
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
     flx(m,v,k,j,i) = td ? 0.25*((st(ms,v,t3,t2,0) + st(ms,v,t3,t2+1,0)) +
                                 (st(ms,v,t3+1,t2,0) + st(ms,v,t3+1,t2+1,0)))
@@ -540,7 +664,8 @@ void LayerBV::FixFlux(const DvceArray5D<Real> &flx) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void LayerBV::FixEMF
-//! \brief the coarse interface edges' E2, E3 = mean of the fine edges on them (line means)
+//! \brief the coarse interface edges' E2, E3 = mean of the fine edges on them (line
+//! means)
 
 void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -558,14 +683,14 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
   auto e2 = e.x2e, e3 = e.x3e;
   par_for("lay_fixe2", DevExeSpace(), 0, 2*nmb - 1, ks, td ? ke + 1 : ks + 1, js, je,
   KOKKOS_LAMBDA(const int ms, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : k - ks;
     e2(m,k,j,i) = 0.5*(s2(ms,0,t3,t2,0) + s2(ms,0,t3,t2+1,0));
   });
   par_for("lay_fixe3", DevExeSpace(), 0, 2*nmb - 1, ks, ke, js, je + 1,
   KOKKOS_LAMBDA(const int ms, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
     e3(m,k,j,i) = td ? 0.5*(s3(ms,0,t3,t2,0) + s3(ms,0,t3+1,t2,0)) : s3(ms,0,0,t2,0);
@@ -602,37 +727,38 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
   // coarse side: face means
   par_for("lay_fc1c", DevExeSpace(), 0, 2*nmb - 1, 1, ng, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, s = ms - 2*m;
-    const int g2 = in(ms, kG2) + j - js, g3 = td ? in(ms, kG3) + k - ks : 0;
-    if ((!p2 && (g2 < 0 || g2 >= in(ms, kN2))) ||
-        (td && !p3 && (g3 < 0 || g3 >= in(ms, kN3)))) return;
-    const int t2 = 2*g2 - in(ms, kB2), t3 = td ? 2*g3 - in(ms, kB3) : 0;
+    const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
+    if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
+        (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
+    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
     b1(m,k,j,(s == 0) ? is - d : ie + 1 + d) =
         td ? 0.25*((s1(ms,0,t3,t2,d) + s1(ms,0,t3,t2+1,d)) +
                    (s1(ms,0,t3+1,t2,d) + s1(ms,0,t3+1,t2+1,d)))
            : 0.5*(s1(ms,0,0,t2,d) + s1(ms,0,0,t2+1,d));
   });
-  par_for("lay_fc2c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng, je + ng + 1,
+  par_for("lay_fc2c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng,
+          je + ng + 1,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, s = ms - 2*m;
-    const int g2 = in(ms, kG2) + j - js, g3 = td ? in(ms, kG3) + k - ks : 0;
-    if ((!p2 && (g2 < 0 || g2 > in(ms, kN2))) ||
-        (td && !p3 && (g3 < 0 || g3 >= in(ms, kN3)))) return;
-    const int t2 = 2*g2 - in(ms, kB2), t3 = td ? 2*g3 - in(ms, kB3) : 0;
+    const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
+    if ((!p2 && (g2 < 0 || g2 > in(ms, iN2))) ||
+        (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
+    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
     b2(m,k,j,(s == 0) ? is - 1 - d : ie + 1 + d) =
         td ? 0.5*(s2(ms,0,t3,t2,d) + s2(ms,0,t3+1,t2,d)) : s2(ms,0,0,t2,d);
   });
   par_for("lay_fc3c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, td ? k1 + 1 : ks + 1,
           js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
-    if (in(ms, kTyp) != 2) return;
+    if (in(ms, iTyp) != 2) return;
     const int m = ms/2, s = ms - 2*m;
-    const int g2 = in(ms, kG2) + j - js, g3 = td ? in(ms, kG3) + k - ks : 0;
-    if ((!p2 && (g2 < 0 || g2 >= in(ms, kN2))) ||
-        (td && !p3 && (g3 < 0 || g3 > in(ms, kN3)))) return;
-    const int t2 = 2*g2 - in(ms, kB2), t3 = td ? 2*g3 - in(ms, kB3) : 0;
+    const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
+    if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
+        (td && !p3 && (g3 < 0 || g3 > in(ms, iN3)))) return;
+    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
     b3(m,k,j,(s == 0) ? is - 1 - d : ie + 1 + d) =
         0.5*(s3(ms,0,t3,t2,d) + s3(ms,0,t3,t2+1,d));
   });
@@ -641,14 +767,14 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
   const int nK = td ? Fd2(nx3 + ng - 1) - Fd2(-ng) + 1 : 1;
   par_for("lay_fcf", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, 0, nK - 1, 0, nJ - 1,
   KOKKOS_LAMBDA(const int ms, const int d, const int K, const int J) {
-    if (in(ms, kTyp) != 1) return;
+    if (in(ms, iTyp) != 1) return;
     const int m = ms/2, s = ms - 2*m;
-    const int g02 = in(ms, kG2), g03 = in(ms, kG3);
-    const int no2 = in(ms, kN2)/2, no3 = td ? in(ms, kN3)/2 : 1;
+    const int g02 = in(ms, iG2), g03 = in(ms, iG3);
+    const int no2 = in(ms, iN2)/2, no3 = td ? in(ms, iN3)/2 : 1;
     const int G2 = Fd2(g02 - ng) + J, G3 = td ? Fd2(g03 - ng) + K : 0;
     if (!p2 && (G2 < 0 || G2 >= no2)) return;
     if (td && !p3 && (G3 < 0 || G3 >= no3)) return;
-    const int t2 = G2 - in(ms, kB2), t3 = td ? G3 - in(ms, kB3) : 0;
+    const int t2 = G2 - in(ms, iB2), t3 = td ? G3 - in(ms, iB3) : 0;
     const bool ok2 = p2 || (G2 >= 1 && G2 + 1 < no2);
     const bool ok3 = td && (p3 || (G3 >= 1 && G3 + 1 < no3));
     const int ic = (s == 0) ? is - 1 - d : ie + 1 + d;           // the children's x1 cell
@@ -713,7 +839,7 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
       I3[0] = I3[1] = 0.0;
     }
     // writes (children inside the ghost range and the domain)
-    const int N2 = in(ms, kN2), N3 = in(ms, kN3);
+    const int N2 = in(ms, iN2), N3 = in(ms, iN3);
     auto okc2 = [&](const int jj) {
       const int g = g02 + jj - js;
       return jj >= js - ng && jj <= je + ng && (p2 || (g >= 0 && g < N2));
