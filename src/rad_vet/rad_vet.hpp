@@ -235,6 +235,11 @@ class RadiationVet {
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
                                 // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
+  // force_reference_tau (wb_arad, read only when named; < 0 = arad_ref fixed): each
+  // accepted step moves arad_ref by w = min(1, dt/tau) (tau = 0: 1) of the last
+  // write-back's residual a_rad - arad_ref, and the x1 walks' potentials (cln_fref 3, 4,
+  // WbRadPhi) by its line integral; cln_fref 0 = arad_ref (restart), 1 = the residual
+  Real fref_tau = -1.0;
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)
@@ -476,6 +481,8 @@ class RadiationVet {
                         const int nT, const int nD);
   //! reference acceleration of force_reference = wb_arad (caller keeps it alive)
   void SetForceReference(const DvceArray4D<Real> &a);
+  void FrefDynAccept(const Real dt);   // force_reference_tau: the accepted step's update
+  void FrefDynRestore();               // ... its arad_ref from a restart file
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   //! print v_max*tau_max/chat once, from the first Opacity task with a filled array
