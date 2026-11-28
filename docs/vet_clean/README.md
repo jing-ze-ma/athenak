@@ -19,7 +19,7 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
   radiation pays);
 - well-balanced: equilibrium envelopes stay at rest to below 1e-8 of the sound speed;
 - order of accuracy: the finest pairs of the test ladders give 1.8 (time) and 1.9-2.3 (grid +
-  time); also where the gas-radiation exchange is stiff (`time2_gtime_slope`);
+  time); also where the gas-radiation exchange is stiff (the slope-limited exchange);
 - bitwise restarts and dt retries;
 - bitwise across MPI rank counts (dumps, restart files, `hydro.hst`, `user.hst`), and across
   layouts of whole tiles (one MeshBlock along x1, and along x2 with theta ray walls);

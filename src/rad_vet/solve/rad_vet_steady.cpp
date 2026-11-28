@@ -151,7 +151,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     if (cln_nfail + cln_nneg > nf) {
       copy(false);
       dtr_fail = false;
-      cln_have_n = cln_have_p = cln_have_c = cln_have_1 = false;
+      cln_have_n = cln_have_c = false;
       if (global_variable::my_rank == 0) {
         std::printf("<rad_vet> clean_init steady pass %d: solve failed or E < 0 at %.0e "
                     "dt, undone\n", n, big ? fac : 1.0);
@@ -237,7 +237,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   t2_solve = st2;
   t2_ok = false;
   dtr_fail = false;
-  cln_have_n = cln_have_p = cln_have_c = cln_have_1 = false;
+  cln_have_n = cln_have_c = false;
   cln_tc = -1.0e300;
   pm->dt = dt0;
   (void) SetSubsteps(dt0);

@@ -74,17 +74,15 @@
    "maxdiff_fofc": 0.0,
    "maxdiff_merge": 0.0,
    "maxdiff_blockend": 0.0,
-   "maxdiff_gtime": 0.0,
-   "notes": 6,
-   "stored": 6,
+   "notes": 4,
+   "stored": 4,
    "warnings": 0
   },
   "min": {
    "moved_lat_wb": 1e-30,
    "moved_fofc": 1e-30,
    "moved_merge": 1e-30,
-   "moved_blockend": 1e-30,
-   "moved_gtime": 1e-30
+   "moved_blockend": 1e-30
   }
  },
  "restart_sp": {

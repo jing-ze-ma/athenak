@@ -42,6 +42,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
   // NOTE where a restart file of an older code has no such key; else clean key
   static const char *tab[][2] = {
     {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_bc_*", nullptr},
+    // Time2GasTime: the slope-limited exchange and the positive flux state (removed)
+    {"rad_vet/time2_gtime_slope", "+true"}, {"rad_vet/time2_gtime_pos", "+true"},
     // inner-flux time hooks: removed
     {"rad_vet/implicit_flux_x1min_mod_*", "x"},
     {"rad_vet/implicit_flux_x1min_ramp_*", "x"},
@@ -728,19 +730,23 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form
     cln_ysum = pmy_pack->pmesh->multi_d && !pmy_pack->pmesh->use_cubed_sphere;
-    // closure_form: predict | iterate | extrap | extrap1 | extrap2 | eddington | sphere
+    // closure_form: extrap1 | eddington | sphere.  Removed: extrap, extrap2 (a stored
+    // one runs extrap1 with a NOTE: the same restart channels), predict, iterate (their
+    // restart files hold other channels: FATAL)
     {std::string cl = pin->GetOrAddString("rad_vet","closure_form","extrap1");
-    cln_closit = (cl.compare("iterate") == 0);
-    cln_extrap = (cl.compare("extrap") == 0) ? 1 : ((cl.compare("extrap2") == 0) ? 2 :
-                 ((cl.compare("extrap1") == 0) ? 3 : 0));
+    if (cl == "extrap" || cl == "extrap2") {
+      recipe::Rule(pin, "rad_vet", "closure_form", "extrap1");
+      pin->SetString("rad_vet", "closure_form", "extrap1");
+      cl = "extrap1";
+    }
+    cln_extrap = (cl.compare("extrap1") == 0);
     cln_edd = (cl.compare("eddington") == 0);
     cln_sphere = (cl.compare("sphere") == 0);
-    if (!cln_closit && cln_extrap == 0 && !cln_edd && !cln_sphere &&
-        cl.compare("predict") != 0) {
+    if (!cln_extrap && !cln_edd && !cln_sphere) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_form = predict | iterate | extrap | extrap1 "
-                        "| "
-        << "extrap2 | eddington | sphere" << std::endl;
+        << std::endl << "<rad_vet>/closure_form = " << cl << ": extrap1 | eddington | "
+        << "sphere (predict, iterate, extrap, extrap2 were removed; a restart file of "
+        << "predict or iterate cannot be continued)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     if (cln_sphere) cln_sph_r = pin->GetReal("rad_vet","closure_sphere_radius");}

@@ -304,33 +304,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
     t2_w1 = tb.w1;
     t2_c31 = tb.c31;
     t2_c32 = tb.c32;
-    {
-      // time2_gtime_slope: Time2GasTime's slope-limited exchange.  Default true
-      const bool nm = pin->DoesParameterExist("rad_vet", "time2_gtime_slope");
-      t2_gts = pin->GetOrAddBoolean("rad_vet", "time2_gtime_slope",
-          recipe::Fix(pin, "rad_vet", "time2_gtime_slope", "true", "false"));
-      recipe::OldStored(pin, "rad_vet", "time2_gtime_slope", "false", "true");
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> time2_gtime_slope = " << (t2_gts ? "true" : "false")
-                  << (nm ? "" : " (default)") << std::endl;
-      }
-      // time2_gtime_pos: the positive form of the flux state (always with
-      // time2_gtime_slope).  Default true
-      const bool np = pin->DoesParameterExist("rad_vet", "time2_gtime_pos");
-      t2_gtp = pin->GetOrAddBoolean("rad_vet", "time2_gtime_pos",
-          recipe::Fix(pin, "rad_vet", "time2_gtime_pos", "true", "false"));
-      recipe::OldStored(pin, "rad_vet", "time2_gtime_pos", "false", "true");
-      if (t2_gts && !t2_gtp) {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                  << std::endl << "<rad_vet>/time2_gtime_slope = true needs "
-                  << "time2_gtime_pos = true" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> time2_gtime_pos = " << (t2_gtp ? "true" : "false")
-                  << (np ? "" : " (default)") << std::endl;
-      }
-    }
   }
   // a restart's time2_vet (alias time2_vet_col) = extrap2: the extrap2 channels of a file
   // of version < 4 (Time2RstNchWant)

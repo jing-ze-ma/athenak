@@ -374,8 +374,6 @@ class RadiationVet {
   void Time2GasTime(Driver *pdrive, int which);
   DvceArray5D<Real> t2hs;
   int t2_gt = 0;   // last Time2GasTime step of this stage loop
-  bool t2_gts = false;  // time2_gtime_slope: its eint by the limited exchange slope
-  bool t2_gtp = true;   // time2_gtime_pos: the positive flux state, u0 restored
   void Time2Restore(Driver *pdrive);
 
   bool t2_x2old = false;        // a restart's time2_vet (time2_vet_col) = extrap2
@@ -396,8 +394,6 @@ class RadiationVet {
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit (sets
                                                          // t2_nfv, t2_rstd3)
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
-  int t2_rcl = -1;              // closure channels of the file read (closure_form =
-                                // iterate, RstNcl; -1: this run's own layout)
   int t2_rskip = 0;             // a file's ring channels read with the ring off
   bool t2_rstd3 = false;        // version-1 file: the fkin block is d only (no K1_d)
   int t2_rstv = 5;              // clean file version: <= 3 zero predictor / extrap2
@@ -597,7 +593,6 @@ class RadiationVet {
   void PredictState(const bool use_k1);
   void RayMoments(DvceArray5D<Real> dst, const bool solve = true);
   void ClosureExtrap();
-  bool ExtrapSx() const {return cln_extrap == 3;}
   void ClosureAfterSolve();
   void ClosureIterate();
   void StageOpacity();
@@ -675,7 +670,6 @@ class RadiationVet {
   // ray intensity channels of the restart: the cs sc rays' (cln_fvi), and their last
   // build when a reflecting top mirrors it (cln_scmem: its top shell)
   int RstNfv() const;
-  int RstNcl() const;   // closure_form = iterate: the closure in place (cln_s)
   void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
@@ -771,7 +765,6 @@ class RadiationVet {
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid (an accepted solve wrote it): the
                                 // predictor and the budget's time error also in BE steps
-  static constexpr int cln_maxpic = 12;   // passes that update the lagged slopes
   bool cln_gflux = false;       // clean_stag_gflux: rays' face flux as flux factors
   bool cln_rfdone = false;      // its fill taken
   bool cln_rmdone = false;      // its start taken
@@ -823,9 +816,7 @@ class RadiationVet {
   int cln_fdg = -1;             // staggered bracket: face slot of its lagged flux DG
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
   bool cln_consist = false;     // closure_consistency: bracket C = F_ray - f(Ur), cell
-  bool cln_closit = false;      // closure_form: predict | iterate
-  int cln_extrap = 0;           // closure_form = extrap (1) | extrap2 (2)
-                                // | extrap1 (3, cell default)
+  bool cln_extrap = false;      // closure_form = extrap1 (the default)
   bool cln_edd = false;         // closure_form = eddington (D = I/3, no rays)
   bool cln_sphere = false;      // closure_form = sphere (spherical polar)
   Real cln_sph_r = 0.0;         // closure_sphere_radius
@@ -864,8 +855,7 @@ class RadiationVet {
   bool cln_rstold = false;      // restart from a file without the clean state
   bool cln_havec = false;       // a closure has been built
   bool cln_sout = false;        // cln_s holds a closure of this run (vet_vet output)
-  bool cln_cip = false;         // a closure is in place (closure_form = iterate: the
-                                // last iterate's, restart state)
+  bool cln_cip = false;         // a closure is in place
   // opac holds predicted opacities during the formal solution
   bool cln_opsaved = false;
   Real cln_tc = -1.0e300;       // time of the closure build
@@ -908,12 +898,12 @@ class RadiationVet {
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
-  // closure_form = extrap(2): ray moments (CLN_* layout, not normalised by J) of the
-  // converged states at t^n (cln_mn), t^{n-1} (cln_mp), the end of the last step solved
-  // (cln_mc) and the stage-1 solution (cln_m1), with their times and validity
-  DvceArray5D<Real> cln_mn, cln_mp, cln_mc, cln_m1;
-  Real cln_tn = -1.0e300, cln_tp = -1.0e300, cln_tm = -1.0e300, cln_t1 = -1.0e300;
-  bool cln_have_n = false, cln_have_p = false, cln_have_c = false, cln_have_1 = false;
+  // closure_form = extrap1: ray moments (CLN_* layout, not normalised by J) of the
+  // states at t^n (cln_mn) and of the last stage-1 closure (cln_mc), with their times
+  // and validity
+  DvceArray5D<Real> cln_mn, cln_mc;
+  Real cln_tn = -1.0e300, cln_tm = -1.0e300;
+  bool cln_have_n = false, cln_have_c = false;
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n

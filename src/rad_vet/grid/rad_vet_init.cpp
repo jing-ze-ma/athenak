@@ -54,7 +54,6 @@ void RadiationVet::InitArrays() {
   int n2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
-  // closure_form = iterate: not the closure a restart file holds (Time2RstSet)
   if (!cln_cip) {
     Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere,
                                                 cln_rfh),
@@ -67,9 +66,9 @@ void RadiationVet::InitArrays() {
   // staggered on the cubed sphere: cell terms and faces of FluxSolve
   if (pmy_pack->pmesh->use_cubed_sphere) Kokkos::realloc(cln_vf, nmb, 18, n3, n2, n1);
   // mem_arena: the shared slots follow cln_w.o (BindWorkVecs), unless the closure is
-  // built inside the solve (closure_form = iterate | extrap*)
+  // built inside the solve (closure_form = extrap1)
   cln_w.s = DvceArray5D<Real>();
-  if (!marena_on || cln_closit || cln_extrap > 0) {
+  if (!marena_on || cln_extrap) {
     Kokkos::realloc(cln_w.s, nmb, CLW_NS, n3, n2, n1);
   }
   // mem_arena: cln_w.o is made at the first solve, over the intensities (BindWorkVecs)
@@ -129,13 +128,11 @@ void RadiationVet::InitArrays() {
     cln_mgn.push_back(nc);
     cln_mg.emplace_back("cln_mg", nmb, CLS_N, nc[2], nc[1], nc[0]);
   }
-  if (cln_extrap > 0) {
+  if (cln_extrap) {
     // a restart may have read t^n and the end of the last step
     const int ns = cln_s.extent_int(1), c3 = indcs.nx3, c2 = indcs.nx2, c1 = indcs.nx1;
     if (cln_mn.extent_int(0) != nmb) Kokkos::realloc(cln_mn, nmb, ns, c3, c2, c1);
     if (cln_mc.extent_int(0) != nmb) Kokkos::realloc(cln_mc, nmb, ns, c3, c2, c1);
-    if (!ExtrapSx()) Kokkos::realloc(cln_mp, nmb, ns, c3, c2, c1);
-    if (cln_extrap == 2) Kokkos::realloc(cln_m1, nmb, ns, c3, c2, c1);
   }
   Mesh *pm = pmy_pack->pmesh;
   if (pm->multilevel) {
@@ -568,12 +565,10 @@ void RadiationVet::MemArenaBind() {
   if (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1) bind(cln_st);
   bind(cln_yl);
   bind(cln_vf);
-  if (ExtrapSx()) bind(cln_csy);   // (else RingMoments' scratch)
+  if (cln_extrap) bind(cln_csy);   // (else RingMoments' scratch)
   for (auto &a : cln_mg) bind(a);
   // (the closure built once per stage: no pass keeps the faces' coefficients over one)
-  if (!cln_closit) {
-    for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o);
-  }
+  for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o);
   // (the write-back's: their first use makes them, here already over the arena)
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
@@ -612,7 +607,7 @@ void RadiationVet::MemArenaBind() {
   }
   // K2 and its face fluxes: from the write-back of stage 1 to the end of the step; with
   // extrap1 no closure is built between them (sdirk2: the stage-2 solve writes K1)
-  if (cln_extrap == 3) {
+  if (cln_extrap) {
     bind(t2k2);
     bind(t2pf2);
     marena_k2 = true;

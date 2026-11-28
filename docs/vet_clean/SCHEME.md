@@ -401,7 +401,7 @@ The face terms are second order in space by design. What the tests measure:
   2.12, 2.26 (E) and 1.48, 1.95 (v); the finest pair differs by 4.36e-3 (E) and 9.81e-3 (v).
 
 The exchange is not stiff in either deck. Where it is stiff, the production tableau
-(SDIRK2) is second order with `time2_gtime_slope` (the default on a fresh
+(SDIRK2) is second order with the slope-limited exchange (once the key time2_gtime_slope, now fixed; the default on a fresh
 run; `order_stiff`, a trapped radiation-acoustic wave) and first order without it: on a
 radiation-acoustic wave (64 cells, dt halved) the successive orders of E without it are 1.08,
 1.04 at x = 100 and fall 1.51, 1.34, 1.20 at x = 1 and at x = 10 (an earlier

@@ -710,12 +710,11 @@ void RadiationVet::FaceBracket() {
 
 SolvePass RadiationVet::PassSetup() {
   SolvePass p;
-  // Newton iteration on the gas coupling, Picard passes on the lagged slopes and (with
-  // closure_form = iterate, at most clean_maxpic) the closure; one linear solve
-  // without these.  closure_form = extrap(2): the stage-1 solve takes the closure of
-  // its own first iterate once (pass 1), else the step is first order in time.
-  p.clos1 = (cln_extrap > 0) && (t2_solve == VET_T2S_STAGE1);
-  p.iterate = cln_feedback || cln_closit || p.clos1;
+  // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
+  // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
+  // of its own first iterate once (pass 1), else the step is first order in time.
+  p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
+  p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
   p.nmax = p.iterate ? cln_maxnl : 1;
@@ -761,7 +760,7 @@ void RadiationVet::FirstPass() {
 
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = cln_opt && cln_feedback;
-  p.clos = (cln_closit && p.n < cln_maxpic) || (p.clos1 && p.n == 1);
+  p.clos = p.clos1 && p.n == 1;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -804,7 +803,7 @@ void RadiationVet::PassRows(const SolvePass &p) {
 
 bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm
-  const bool cnext = (cln_closit && p.n + 1 < cln_maxpic) || (p.clos1 && p.n == 0);
+  const bool cnext = p.clos1 && p.n == 0;
   if (cnext) cln_ewr = cln_c1b ? -3.0 : -2.0;
   p.nit = SolveBiCGStab();
   if (cnext) cln_ewr = -1.0;

@@ -94,8 +94,8 @@ void RadiationVet::ClosureEddington() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureIterate
-//! \brief closure_form = iterate: closure from the formal solution of the current
-//! iterate's E, T and F
+//! \brief closure from the formal solution of the current iterate's E, T and F (extrap1:
+//! the stage-1 solve's pass 1)
 
 void RadiationVet::ClosureIterate() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -154,29 +154,20 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureAfterSolve
-//! \brief closure_form = extrap(2): store the ray moments of a converged solution: the
-//! step's last solve at t^{n+1}, extrap2 also stage 1 at its time.  extrap1: the stage-1
-//! closure's moments at t^n + (a21 + g) dt; only backward Euler solves here
+//! \brief closure_form = extrap1: store the stage-1 closure's moments at
+//! t^n + (a21 + g) dt, and a backward-Euler solve's at t^{n+1}
 
 void RadiationVet::ClosureAfterSolve() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
-  if (cln_extrap == 3 && t2_solve == VET_T2S_STAGE2) return;
-  if (cln_extrap == 3 && t2_solve == VET_T2S_STAGE1) {
+  if (t2_solve == VET_T2S_STAGE2) return;
+  if (t2_solve == VET_T2S_STAGE1) {
     RayMoments(cln_mc, false);
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
     cln_have_c = true;
     cln_cand_be = false;
     RingJump();
-    return;
-  }
-  if (t2_solve == VET_T2S_STAGE1) {
-    if (cln_extrap != 2) return;
-    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
-    RayMoments(cln_m1);
-    cln_t1 = time + (tb.a21 + tb.g)*dt;
-    cln_have_1 = true;
     return;
   }
   RayMoments(cln_mc);
@@ -227,25 +218,20 @@ void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   cln_nguard = 0;
-  const bool sx = ExtrapSx();   // (stage-1 moments before t^n+1)
-  // (stage 2 of sx: the line through two stage-1 sets, the last not from backward
-  // Euler, a restart or a ring jump)
-  const bool usec = sx && t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
+  // (stage 2: the line through two stage-1 sets, the last not from backward Euler, a
+  // restart or a ring jump)
+  const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  if (cln_extrap == 3 && t2_solve == VET_T2S_STAGE2 && !usec) return;
+  if (t2_solve == VET_T2S_STAGE2 && !usec) return;
 
-  // a new step: the end of the last step (sx: its stage-1 time) becomes t^n
-  if (cln_have_c && (cln_tm == time || (sx && cln_tm < time))) {
-    if (!sx) std::swap(cln_mp, cln_mn);   // (sx: two sets, the line never reads t^{n-1})
+  // a new step: the last stage-1 set (before t^n+1) becomes t^n's
+  if (cln_have_c && cln_tm <= time) {
     std::swap(cln_mn, cln_mc);
-    cln_tp = cln_tn;
     cln_tn = cln_tm;
-    cln_have_p = cln_have_n && !cln_cand_be;
     cln_have_n = true;
     cln_have_c = false;
-    cln_have_1 = false;
   }
-  if (!cln_have_n || !(cln_tn == time || (sx && cln_tn < time))) {
+  if (!cln_have_n || !(cln_tn <= time)) {
     BuildClosure();
     return;
   }
@@ -257,14 +243,10 @@ void RadiationVet::ClosureExtrap() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     ts = time + (tb.a21 + tb.g)*dt;
   }
-  const bool use1 = (cln_extrap == 2) && (t2_solve == VET_T2S_STAGE2) && cln_have_1 &&
-                    (cln_t1 > cln_tn);
-  const bool line = stage && (use1 || usec || (cln_have_p && !sx));
-  auto ma = (use1 || usec || sx) ? cln_mn : cln_mp;
-  auto mb = use1 ? cln_m1 : (usec ? cln_mc : cln_mn);
-  const Real tb = use1 ? cln_t1 : (usec ? cln_tm : cln_tn);
-  const Real ta = (use1 || usec) ? cln_tn : cln_tp;
-  const Real wx = line ? (ts - tb)/(tb - ta) : 0.0;
+  const bool line = stage && usec;
+  auto ma = cln_mn;
+  auto mb = usec ? cln_mc : cln_mn;
+  const Real wx = line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0;
   auto mn = usec ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -638,11 +620,10 @@ void RadiationVet::ClosureFill() {
 //! \brief the closure a stage solve starts with
 
 void RadiationVet::StageClosure() {
-  // from the gas before the stage increments; closure_form = iterate with no closure
-  // in place takes the predicted one
-  if (cln_extrap > 0) {
+  // from the gas before the stage increments
+  if (cln_extrap) {
     ClosureExtrap();
-  } else if (!cln_closit || !cln_cip) {
+  } else {
     BuildClosure();
   }
   if (cln_ring == 2) RingSolveSet();

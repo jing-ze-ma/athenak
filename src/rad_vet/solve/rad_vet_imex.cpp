@@ -69,15 +69,12 @@ bool RadiationVet::Time2Active() {
 //!   which = 2 (first in GasUpdate, gas Y = S + d): the gas becomes U* + d.
 //!   which = 3 (after the stage tasks): w0 is refreshed from the hydro's stage-2 flux
 //!     state U* + f d (f = 1/g non-stiff, -> 1 stiff), then u0 is U* + d again.
-//! time2_gtime_mom: momentum's f = 1/g in every cell; IEN takes its kinetic-energy
-//! change.  The flux state's eint increment (hs_ IEN, raw) is (f - 1) d's, or with
-//! time2_gtime_slope (1-g) dt minmod(K1, K2), K1 the last step's stage-2 slope of eint
-//! and K2 = d/(g dt) (f not used for the energy).  At which = 3 it is added to the gas
+//! Momentum's f = 1/g in every cell.  The flux state's eint increment (hs_ IEN, raw) is
+//! (1-g) dt minmod(K1, K2), K1 the last step's stage-2 slope of eint and K2 = d/(g dt)
+//! (f not used for the energy).  At which = 3 it is added to the gas
 //! the caps and floors left, in the Patankar form where it is negative (positive).  Its
 //! floors act on the primitives only: u0 is restored to U* + d as it was, so they
 //! create no energy and nothing is paid.
-//! time2_gtime_pos = false: the old flux state U* + f d,
-//! formed at which = 2 on the gas before the caps, its floors kept in u0.
 //! <mhd>: the solve takes B from S as it takes the momentum, B^n + g (B* - B^n), through
 //! its |B|^2/2 (emag0, held from which = 1 to 2); d of B is 0, so the gas U* + d and the
 //! flux state have B*, and the CT update of the hydro's stage 2 takes its EMFs from the
@@ -101,34 +98,25 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
     Kokkos::realloc(t2hs, nmb, nv, n3, n2, n1);
   }
   auto hs_ = t2hs;
-  // flux-state factor on d: 1/g + O(k dt), -> 1 where the exchange is stiff, k = ch rho
-  // kappa_E + 4 cl rho kappa_P a T^3/(rho c_v)
-  auto op_ = opac;
-  auto eos = fl.eos;
   auto phc = fl.phicc0;
   auto em_ = emag0;
   auto ccl = pmy_pack->pcoord->cos_cell;
   const bool etg = fl.use_etotgrav, csk = cs_geom, mh = fl.mhd;
-  const Real g = kT2G, cl = c_light, ch = chat, ar = arad, dt = pmy_pack->pmesh->dt;
+  const Real g = kT2G, dt = pmy_pack->pmesh->dt;
   if (which == 1 && mh) {
     EmagBuild(g);   // the solve's field: S's
     emag_hold = true;
   }
-  const bool gs = t2_gts, ps = t2_gtp;
   auto k1_ = t2k1;
   par_for("vet_t2_gtime", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    Real e = 0.0, xs = 0.0;
+    Real xs = 0.0;
     if (which == 2) {
       const Real dd = u0_(m,IDN,k,j,i);
       const Real eg = u0_(m,IEN,k,j,i) - CsKeMom(u0_(m,IM1,k,j,i), u0_(m,IM2,k,j,i),
                       u0_(m,IM3,k,j,i), csk ? ccl(m,k,j) : 0.0)/dd -
                       (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-      const Real tk = (eg > 0.0) ? eos.Temperature(dd, eg) : 0.0;
-      const Real z = dt*(ch*op_(m,VET_OP_E,k,j,i) + ((eg > 0.0) ?
-                     4.0*cl*op_(m,VET_OP_P,k,j,i)*ar*SQR(SQR(tk))/eg : 0.0));
-      e = (1.0 + g*z)/(g*(1.0 + z)) - 1.0;
-      if (gs) {
+      {
         const Real cc = csk ? ccl(m,k,j) : 0.0, r = u1_(m,IDN,k,j,i);
         Real p[3], q[3], s[3];   // momenta of U^n, U^n + g dt K1 and S
         for (int n = 0; n < 3; ++n) {
@@ -144,10 +132,9 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
                         (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
         const Real b = eg - es;
         xs = (a*b > 0.0) ? (1.0/g - 1.0)*((fabs(a) < fabs(b)) ? a : b) : 0.0;
-        e = 0.0;
       }
     }
-    if (which == 3 && ps) {
+    if (which == 3) {
       const Real c = csk ? ccl(m,k,j) : 0.0, r = u0_(m,IDN,k,j,i);
       const Real k0 = CsKeMom(u0_(m,IM1,k,j,i), u0_(m,IM2,k,j,i), u0_(m,IM3,k,j,i), c)/r;
       const Real k1 = CsKeMom(u0_(m,IM1,k,j,i) + hs_(m,IM1,k,j,i), u0_(m,IM2,k,j,i) +
@@ -166,25 +153,13 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
       } else if (which == 2) {
         const Real d = u - (un + g*(us - un));   // (0 where the solve left it)
         u0_(m,n,k,j,i) = us + d;
-        hs_(m,n,k,j,i) = ((n >= IM1 && n <= IM3) ? 1.0/g - 1.0 : e)*d;
+        hs_(m,n,k,j,i) = ((n >= IM1 && n <= IM3) ? 1.0/g - 1.0 : 0.0)*d;
       } else {
         u0_(m,n,k,j,i) = u + us;
-        if (ps) {hs_(m,n,k,j,i) = u;}   // (the register to restore)
+        hs_(m,n,k,j,i) = u;   // (the register to restore)
       }
     }
-    if (which == 2 && gs) {
-      hs_(m,IEN,k,j,i) = xs;
-    } else if (which == 2) {
-      // ps: (f - 1) d of the total energy less that of the kinetic; else IEN's with the
-      // momentum's f
-      const Real c = csk ? ccl(m,k,j) : 0.0, r = u0_(m,IDN,k,j,i) + hs_(m,IDN,k,j,i);
-      const Real s = e*g/(1.0 - g);
-      auto ke = [&](const Real q) {
-        return CsKeMom(u0_(m,IM1,k,j,i) + q*hs_(m,IM1,k,j,i), u0_(m,IM2,k,j,i) +
-                       q*hs_(m,IM2,k,j,i), u0_(m,IM3,k,j,i) + q*hs_(m,IM3,k,j,i), c)/r;
-      };
-      hs_(m,IEN,k,j,i) += ps ? ke(0.0) - ke(s) : ke(1.0) - ke(s);
-    }
+    if (which == 2) {hs_(m,IEN,k,j,i) = xs;}
   });
   if (which == 2 && mh) {
     emag_hold = false;
@@ -195,7 +170,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   MeshBoundaryValuesCC *pbu = mh ? fl.pm->pbval_u : fl.ph->pbval_u;
   auto cu0 = mh ? fl.pm->coarse_u0 : fl.ph->coarse_u0;
   const bool dpay = du.pay;
-  if (ps) {du.pay = du.book = false;}
+  du.pay = du.book = false;
   FluidRefresh(pdrive, false);   // ghosts + w0 of the flux state
   du.pay = dpay;
   du.book = true;
@@ -206,7 +181,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   par_for("vet_t2_gtime3g", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     if (k >= kl && k <= ku && j >= jl && j <= ju && i >= il && i <= iu) return;
-    for (int n = 0; n < nv; ++n) {hs_(m,n,k,j,i) = ps ? u0_(m,n,k,j,i) : 0.0;}
+    for (int n = 0; n < nv; ++n) {hs_(m,n,k,j,i) = u0_(m,n,k,j,i);}
   });
   (void) pbu->InitRecv(nv);
   (void) pbu->PackAndSendCC(hs_, cu0);
@@ -216,7 +191,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   par_for("vet_t2_gtime3", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     for (int n = 0; n < nv; ++n) {
-      u0_(m,n,k,j,i) = ps ? hs_(m,n,k,j,i) : u0_(m,n,k,j,i) - hs_(m,n,k,j,i);
+      u0_(m,n,k,j,i) = hs_(m,n,k,j,i);
     }
   });
 }

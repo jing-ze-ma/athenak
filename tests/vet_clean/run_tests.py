@@ -351,12 +351,11 @@ def restart_pair(c, deck, n, nr, over=None):
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
     NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
-    fofc_flag_exchange, merge_lat_mom / _blockend, time2_gtime_slope / _pos): a run with the old value,
+    fofc_flag_exchange, merge_lat_mom / _blockend): a run with the old value,
     its restart file, the key's line removed from it.  named: that file restarted with the
     old value against the file as written: bitwise (maxdiff); fixed: without naming it: the
     NOTE, no CLEAN WARNING, a different run; stored: the file as written prints the NOTE on
     the stored old value."""
-    sp = {'mesh/nx3': 16, 'mesh/nghost': 3}
     # (fofc: the density floor fires in most cells, block edges included)
     fo = {'meshblock/nx2': 8, 'meshblock/nx3': 8, 'hydro/dfloor': 0.9,
           'problem/cs2': 0.03, 'problem/rot': 4.0}
@@ -364,9 +363,7 @@ def t_restart_fixes(c):
              ('fofc', 'fofc_cs.athinput', fo, {'hydro/fofc_flag_exchange': 'false'}, 1),
              ('merge', 'merge_sp.athinput', {}, {'hydro/merge_lat_mom': 'rigid'}, 4),
              ('blockend', 'merge_sp.athinput', {'meshblock/nx2': 8, 'meshblock/nx3': 8},
-              {'hydro/merge_lat_blockend': 'flat'}, 4),
-             ('gtime', 'shell_sp.athinput', sp, {'rad_vet/time2_gtime_slope': 'false',
-                                                 'rad_vet/time2_gtime_pos': 'false'}, 4))
+              {'hydro/merge_lat_blockend': 'flat'}, 4))
     out = {'warnings': 0, 'notes': 0, 'stored': 0}
     for tag, deck, o, old, n in cases:
         w = dict(o, **dict(old, **{'output9/file_type': 'rst', 'output9/dcycle': n,
@@ -612,8 +609,7 @@ def coarsen(a):
 
 def t_order_stiff(c):
     """linear radiation-acoustic wave in the trapped regime (P_rad/P_gas 1, x = 100; 32
-    cells, one period, strict solves), time step T/64 ... T/512, with time2_gtime_slope:
-    the stiff exchange of sdirk2 converges at second order."""
+    cells, one period, strict solves), time step T/64 ... T/512: the stiff exchange of sdirk2 converges at second order."""
     cl, n = 1.0e3, 32
     ceq = vett.radwave_root(1.0, 1.0, cl)[3]
     kap = 100.0*cl*n/ceq
@@ -623,7 +619,7 @@ def t_order_stiff(c):
          'hydro/rad_signal_speed': 'true', 'hydro/rad_signal_speed_diff': 'true',
          'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
          'rad_vet/newton_conv': 'strict', 'rad_vet/solver_tol': 1e-14,
-         'rad_vet/newton_tol': 1e-13, 'rad_vet/time2_gtime_slope': 'true'}
+         'rad_vet/newton_tol': 1e-13}
     o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
     o.update({'problem/' + k: v for k, v in eig.items()})
     S = {'E': [], 'v': []}

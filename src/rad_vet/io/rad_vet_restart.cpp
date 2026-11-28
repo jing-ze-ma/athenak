@@ -148,13 +148,6 @@ int RadiationVet::RstNq() const {
   return CLN_N;
 }
 
-// closure_form = iterate: the closure in place is restart state (none in a file of
-// another closure, Time2RstAccept)
-int RadiationVet::RstNcl() const {
-  if (t2_rcl >= 0) return t2_rcl;  // a file's (Time2RstAccept)
-  return cln_closit ? NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh) : 0;
-}
-
 int RadiationVet::RstNfv() const {
   // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
@@ -180,8 +173,7 @@ int RadiationVet::Time2RstNchWant() {
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 + cln_lzt : 0)   // the reference, set
          + ((force_ref == VET_FREF_WB_MD) ? 10 : 0)           // wb_arad_md: 9, set
-         + ((cln_extrap > 0) ? 2*RstNq() + 1 : 0)    // extrap history
-         + RstNcl()                                     // iterate: the closure
+         + (cln_extrap ? 2*RstNq() + 1 : 0)         // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + ((cln_fsolve && cln_fkin) ? 6 : 0)       // stag fkin: d and its K1
@@ -198,26 +190,8 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     std::exit(EXIT_FAILURE);
   }
   t2_rstv = ver;
-  t2_rcl = -1;
   int nb = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
   t2_nfv = (cln_cssc || cln_scmem) ? nfile - nb : 0;
-  // a file of another closure_form: the iterate closure is skipped, or missing (the
-  // first solve takes the predicted closure)
-  const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh);
-  auto fits = [&](const int n) {
-    return cln_cssc ? (nfile - n == 0 || nfile - n == 12) : (nfile == n);
-  };
-  if (!cln_scmem && !fits(nb) && fits(cln_closit ? nb - ns : nb + ns)) {
-    t2_rcl = cln_closit ? 0 : ns;
-    nb += cln_closit ? -ns : ns;
-    t2_nfv = cln_cssc ? nfile - nb : 0;
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> NOTE: restart from a file of another closure_form: "
-                << (cln_closit ? "no closure in it, the first solve takes the predicted "
-                    "one" : "its closure (closure_form = iterate) is not read")
-                << std::endl;
-    }
-  }
   // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
   // refused without them, and one without them with them: 1 .. 11 channels over)
   const bool fho = cln_rfh ? t2_nfv != 0 : (t2_nfv > 0 && t2_nfv < 12);
@@ -251,7 +225,6 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   t2_rstv = 7;   // (the writer: version 7, after a restart from an older file too)
-  t2_rcl = -1;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -303,10 +276,10 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
     c += nr + 1;
   }
-  // closure_form = extrap*: the ray moments at t^n and at the end of the step, then
+  // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
   // t^n, that end time and the flags at i = 0..4
   const int nq = RstNq();
-  if (cln_extrap > 0) {
+  if (cln_extrap) {
     const bool have = (cln_mn.extent_int(0) >= m0 + nmb);
     auto a_ = a;
     auto &id = pmy_pack->pmesh->mb_indcs;
@@ -338,11 +311,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
       });
     }
     c += 2*nq + 1;
-  }
-  // closure_form = iterate: the closure in place, the last iterate's (RstNcl)
-  if (RstNcl() > 0) {
-    if (cln_s.extent_int(0) >= m0 + nmb) put(c, RstNcl(), cln_s, 0);
-    c += RstNcl();
   }
   // ring: the offsets and the pending Delta of the fields the ring carries
   // (interior cells, dense: RingRstCopy), then the ring's flag, block, the pending
@@ -469,7 +437,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     ch -= nr + 1;
   }
   const int nq = RstNq();
-  if (cln_extrap > 0) {
+  if (cln_extrap) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh);
@@ -500,19 +468,6 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       return;
     }
     ch -= 2*nq + 1;
-  }
-  if (RstNcl() > 0) {   // (closure_form = iterate: cln_s, with its ghosts)
-    if (ch < RstNcl()) {
-      if (!cln_closit) return;   // (an iterate run's file, read by another closure)
-      if (cln_s.extent_int(0) != nmb) {
-        Kokkos::realloc(cln_s, nmb, RstNcl(), w.extent_int(1), w.extent_int(2),
-                        w.extent_int(3));
-      }
-      DeepCopyAcross(Kokkos::subview(cln_s, mb, ch, AL, AL, AL), w);
-      cln_cip = true;
-      return;
-    }
-    ch -= RstNcl();
   }
   if (t2_rskip > 0) {  // the file's ring with the ring off: not read
     if (ch < t2_rskip) return;
