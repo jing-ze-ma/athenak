@@ -621,6 +621,9 @@ class RadiationVet {
   // volumes and face areas for ClosureFromSc and RayFaceSums (ScSlabArgs)
   DvceArray2D<Real> vgd_sx1v, vgd_sx1f;
   DvceArray4D<Real> vgd_svol, vgd_sar[3];
+  // x1 periodic: the half widths of the mesh's first cell (0: centre - face) and last
+  // cell (1: face - centre), the periodic image's chord (one value for any split)
+  DvceArray1D<Real> vgd_x1hw;
   void ScSlabGeom();
   void ScSlabArgs(SolveArgs &x) const;
   // its sets by key: the turn beta of the vet_sc set about x1, in [0, 2 pi) (ScRotate)

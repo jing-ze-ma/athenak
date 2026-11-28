@@ -136,7 +136,8 @@
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
           // from the periodic image of the other end (img)
           const bool psrc = (x1p_ == 1) && x1si_;
-          const bool img = (x1p_ == 2) && (inw ? (l == n1 - 1) : (l == lcb));
+          const bool img = (x1p_ == 2) && (inw ? ((l == n1 - 1) && (x1f_(m) & 2))
+                                               : (l == lcb));
           // the boundary beams entering the inner face in direction d (own cell)
           auto bmv = [&]() -> Real {
             Real b = 0.0;
@@ -184,12 +185,12 @@
               dso = (typ == 2) ? 0.5*ds
                                : fmin(fabs(cx1f(m,inw ? (i + 1) : i) - r)/amr, ds);
               if (img) {
-                // the image of the other end's cell centre, one period away
+                // the image of the other end's cell centre, one period away (several
+                // MeshBlocks along x1: handed to the x1 ghost, ScSweepX1)
                 typ = 1;
-                iu = inw ? is : ie;
+                iu = inw ? (x1m_ ? (ie + 1) : is) : (x1m_ ? (is - 1) : ie);
                 dso = fabs(cx1f(m,inw ? (ie + 1) : is) - r)/amr;
-                ds = dso + (inw ? (cx1v(m,is) - cx1f(m,is))
-                                : (cx1f(m,ie+1) - cx1v(m,ie)))/amr;
+                ds = dso + x1hw_(inw ? 0 : 1)/amr;
               }
             }
 #else

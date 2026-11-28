@@ -562,7 +562,6 @@ void RadiationVet::ScSlabSelect() {
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
   need(vet_x1per == (ibc_x1min == VET_IBC_PERIODIC),
        " a periodic x1 mesh needs vet_x1_periodic = true;");
-  need(nb1 == 1 || !vet_x1per, " several MeshBlocks along an x1-periodic mesh;");
   need(!pm->multilevel, " SMR/AMR;");
   need(pm->multi_d && pm->mb_indcs.nx1 >= 3, " a multi-D mesh, MeshBlock nx1 >= 3;");
   if (!lack.empty()) {
@@ -602,6 +601,8 @@ void RadiationVet::ScSlabGeom() {
   auto v_ = vgd_sx1v, f_ = vgd_sx1f;
   auto vl_ = vgd_svol;
   auto a0 = vgd_sar[0], a1 = vgd_sar[1], a2 = vgd_sar[2];
+  Kokkos::realloc(vgd_x1hw, 2);
+  auto hw_ = vgd_x1hw;
   auto &mbs = pmy_pack->pmb->mb_size;
   // x1 by the cell's index in the mesh: the same bits for any split along x1
   const Real ma = pmy_pack->pmesh->mesh_size.x1min, mb = pmy_pack->pmesh->mesh_size.x1max;
@@ -613,6 +614,10 @@ void RadiationVet::ScSlabGeom() {
       const int g = static_cast<int>(Kokkos::round((mbs.d_view(m).x1min - ma)/d1)) + i - is;
       f_(m,i) = LeftEdgeX(g, mn, ma, mb);
       if (i < c1) {v_(m,i) = CellCenterX(g, mn, ma, mb);}
+      if (m == 0 && i == 0) {
+        hw_(0) = CellCenterX(0, mn, ma, mb) - LeftEdgeX(0, mn, ma, mb);
+        hw_(1) = LeftEdgeX(mn, mn, ma, mb) - CellCenterX(mn - 1, mn, ma, mb);
+      }
     }
     if (k < c3 && j < c2 && i < c1) {vl_(m,k,j,i) = d1*d2*d3;}
     a0(m,k,j,i) = d2*d3;
@@ -691,6 +696,12 @@ void RadiationVet::ScSweepX1() {
   bool conv = false;
   for (int p = 0; p < vet_x1npass && !conv; ++p) {
     vgd_x1p = (p > 0 || warm) ? 2 : 1;
+    // several MeshBlocks along x1: the other end's exit shells to the end levels' x1
+    // ghosts (the wrap links of vgd_x1nb), read as the periodic image
+    if (vgd_x1p == 2 && vgd_nb1 > 1) {
+      ScX1Hand(false);
+      ScX1Hand(true);
+    }
     ScSweep();
     ++np;
     if (!adapt) {continue;}
@@ -733,12 +744,15 @@ Real RadiationVet::ScX1Exit(const bool cmp, Real &amax) {
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
   auto ent_ = vet_x1ent;
+  auto xf_ = vgd_x1f;
   Real dmax = 0.0;
   amax = 0.0;
   Kokkos::parallel_reduce("vet_vgd_x1exit", Kokkos::RangePolicy<>(DevExeSpace(), 0, ntot),
   KOKKOS_LAMBDA(const int t, Real &dl, Real &al) {
     const int j = t % nj, k = (t/nj) % nk, d = (t/(nj*nk)) % n, m = t/(nj*nk*n);
     const Real v = vi_(m,d,k+w,j+w,(dir_(d,0) < 0.0) ? is : ie);
+    // (several MeshBlocks along x1: only the mesh's ends are exit planes)
+    if (!(xf_(m) & ((dir_(d,0) < 0.0) ? 1 : 2))) {return;}
     if (cmp) {dl = fmax(dl, fabs(v - ent_(m,d,k+ks,j+js)));}
     al = fmax(al, v);
     ent_(m,d,k+ks,j+js) = v;
@@ -822,15 +836,16 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
   // the upwind cell of the shell's rays: the next shell, the periodic image, at the x1
   // end of the mesh the cell itself (only zeros: entries), else the x1 ghost (several
   // MeshBlocks along x1: handed to the next level after the pass, ScSlabFaceX1)
-  const bool per = vet_x1per;
-  const int upi = inw ? ((i < ie) ? i + 1 : (per ? is : -1))
-                      : ((i > is) ? i - 1 : (per ? ie : -1));
+  const bool per = vet_x1per, x1m = (vgd_nb1 > 1);
+  const int upi = inw ? ((i < ie) ? i + 1 : ((per && !x1m) ? is : -1))
+                      : ((i > is) ? i - 1 : ((per && !x1m) ? ie : -1));
   // the rays of the sweep's typ 1 branch (no entry at an x1 end), their upwind shell,
   // chord and foot as the shell kernel's
   const int lcut = vgd_scut, x1p = vgd_x1p;
   auto x1f_ = vgd_x1f;
   auto cx1v = vgd_sx1v;
   auto cx1f = vgd_sx1f;
+  auto hw_ = vgd_x1hw;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   auto dir_ = vgd_dir;
@@ -851,10 +866,11 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
     if ((m1 < 0.0) != inw) {return;}
     const int k = kc - ks + wb, j = jc - js + wb;   // (band index space)
     const int lcb = (x1f_(m) & 1) ? lcut : -1;
-    const bool img = (x1p == 2) && (inw ? (l == n1 - 1) : (l == lcb));
+    const bool img = (x1p == 2) && (inw ? ((l == n1 - 1) && (x1f_(m) & 2)) : (l == lcb));
     const bool ent = inw ? ((l == n1 - 1) && (x1f_(m) & 2) && !img)
                          : ((l == lcb) && !img);
-    const int iu = img ? (inw ? is : ie) : (inw ? (i + 1) : (i - 1));
+    const int iu = img ? (inw ? (x1m ? (ie + 1) : is) : (x1m ? (is - 1) : ie))
+                       : (inw ? (i + 1) : (i - 1));
     const Real r0 = cx1v(m,i);
     const int sj_ = lg_.Sj(m, wb), sk_ = lg_.Sk(m, wb);
     // the sweep's band read of shell iu (rays/sc_sph_sweep_body.inc rd; the slab has
@@ -883,8 +899,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
     if (!ent) {
       const Real wd = dir_(r,3), amr = fabs(m1);
       const Real ds = img ? (fabs(cx1f(m,inw ? (ie + 1) : is) - r0)/amr +
-                             (inw ? (cx1v(m,is) - cx1f(m,is))
-                                  : (cx1f(m,ie+1) - cx1v(m,ie)))/amr)
+                             hw_(inw ? 0 : 1)/amr)
                           : fabs(cx1v(m,iu) - r0)/amr;
       const Real fjg = (j + sj_) - ds*m2/lg_.Dx2(mbsize, m);
       const Real fkg = (k + sk_) - ((nx3b > 1) ? ds*m3/lg_.Dx3(mbsize, m) : 0.0);
@@ -928,7 +943,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
                    return rg_(ib*nmb + m,sq*n + r,kc-ks,jc-js);
                  },
                  ScSlabFaceW{cs, m, kc, jc, i, (upi >= 0) ? upi
-                             : ((x1f_(m) & (inw ? 2 : 1)) ? i
+                             : (((x1f_(m) & (inw ? 2 : 1)) && !per) ? i
                                 : (inw ? (ie + 1) : (is - 1)))});
   });
 }
@@ -953,6 +968,7 @@ void RadiationVet::ScSlabFaceX1(const bool inw) {
   auto b_ = vgd_x1b;
   auto r_ = vgd_x1r;
   auto xf_ = vgd_x1f;
+  const bool per = vet_x1per;
   par_for("vet_vgd_slab_x1pack", vgd_cur, 0, nmb1, 0, 11, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     b_(m,q*nk + t) = cs(m,s_[q],ks + t/nx2,js + t % nx2,isrc);
@@ -960,8 +976,9 @@ void RadiationVet::ScSlabFaceX1(const bool inw) {
   ScX1Pass(inw);   // (inward: to the level above)
   par_for("vet_vgd_slab_x1add", vgd_cur, 0, nmb1, 0, 11, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
-    // (a level with one before it: inward the levels below send up, outward down)
-    if (xf_(m) & (inw ? 1 : 2)) {return;}
+    // (a level with one before it: inward the levels below send up, outward down;
+    // x1 periodic: the end levels too, over the wrap links)
+    if (!per && (xf_(m) & (inw ? 1 : 2))) {return;}
     cs(m,s_[q],ks + t/nx2,js + t % nx2,idst) += r_(m,q*nk + t);
   });
 }

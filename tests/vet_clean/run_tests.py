@@ -1918,26 +1918,35 @@ def t_x1_blocks_sp(c):
 def t_x1_blocks_cart(c):
     """several MeshBlocks along x1 on a Cartesian mesh, <mesh>/layout_tile_x1: the open
     shadow (140 x 80, 16 x 16 lateral tiles, L 35) on 1, 2, 4 MeshBlocks along x1, 4 cycles,
-    bitwise (maxdiff_x1); its 2 MeshBlocks on 2 ranks bitwise (maxdiff_ranks); an unset
-    layout_tile_x1 with 2 MeshBlocks along x1 is FATAL (fatal_unset); no CLEAN WARNING.
-    (The slab sweep does not cover several MeshBlocks along an x1-periodic mesh: FATAL.)"""
-    o = {'time/nlim': 4, 'time/tlim': 1e30, 'mesh/layout_tile_x1': 35}
-    r = [c.run('rad_shadow.athinput', 'sh%d' % k, dict(o, **{'meshblock/nx1': 140//k}))
-         for k in (1, 2, 4)]
-    out = {'maxdiff_x1': max(vett.compare_dirs(r[0], r[1])[1],
-                             vett.compare_dirs(r[0], r[2])[1])}
-    s2 = c.run('rad_shadow.athinput', 'sh2_np2', dict(o, **{'meshblock/nx1': 70}), ranks=2)
-    out['maxdiff_ranks'] = vett.compare_dirs(r[1], s2)[1]
-    u = {k: v for k, v in o.items() if k != 'mesh/layout_tile_x1'}
+    bitwise (maxdiff_x1); its 2 MeshBlocks on 2 ranks bitwise (maxdiff_ranks); the periodic
+    radwave (128 x 4, L 32; the periodic x1 sweep at a fixed vet_x1_npass 16) the same
+    (maxdiff_x1_per, maxdiff_ranks_per); an unset layout_tile_x1 with 2 MeshBlocks along
+    x1 is FATAL (fatal_unset); no CLEAN WARNING."""
+    out, runs = {}, []
+    arms = (('', 'rad_shadow.athinput', 'sh', 140, {'mesh/layout_tile_x1': 35}),
+            ('_per', 'wave_cart.athinput', 'rw', 128,
+             {'mesh/layout_tile_x1': 32, 'rad_vet/vet_x1_npass': 16,
+              'rad_vet/vet_x1_ptol': 0.0}))
+    for tag, deck, nm, n1, ko in arms:
+        o = dict({'time/nlim': 4, 'time/tlim': 1e30}, **ko)
+        r = [c.run(deck, '%s%d' % (nm, k), dict(o, **{'meshblock/nx1': n1//k}))
+             for k in (1, 2, 4)]
+        out['maxdiff_x1' + tag] = max(vett.compare_dirs(r[0], r[1])[1],
+                                      vett.compare_dirs(r[0], r[2])[1])
+        s2 = c.run(deck, nm + '2_np2', dict(o, **{'meshblock/nx1': n1//2}), ranks=2)
+        out['maxdiff_ranks' + tag] = vett.compare_dirs(r[1], s2)[1]
+        runs += r + [s2]
+    u = {'time/nlim': 1, 'time/tlim': 1e30, 'meshblock/nx1': 70}
     try:
-        c.run('rad_shadow.athinput', 'unset', dict(u, **{'time/nlim': 1, 'meshblock/nx1': 70}))
+        c.run('rad_shadow.athinput', 'unset', u)
         out['fatal_unset'] = 0
     except RuntimeError:
         log = open(os.path.join(c.dir, 'unset', 'run.log')).read()
         out['fatal_unset'] = int('layout_tile_x1' in log and 'FATAL' in log)
     out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                          for d in r + [s2])
+                          for d in runs)
     return out
+
 
 def shadow_exact(d, nsub=4096):
     """E of the beams attenuated along straight rays back to x1min through the ellipse

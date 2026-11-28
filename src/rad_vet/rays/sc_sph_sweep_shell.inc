@@ -80,7 +80,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if VET_VGD_SWEEP_SLAB
   // x1 periodic: the pass's entry (ScSweepX1)
   const int x1p_ = vgd_x1p;
-  const bool x1si_ = vet_x1src;
+  const bool x1si_ = vet_x1src, x1m_ = (vgd_nb1 > 1);
+  auto x1hw_ = vgd_x1hw;
   // boundary beams (ImplBeamInit) of the inner face
   auto bmi_ = ibm_i;
   const int bmn_ = ibm_nr;

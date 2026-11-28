@@ -323,6 +323,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_sx1f", vgd_sx1f);
   v.view("vgd_svol", vgd_svol);
   for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("vgd_sar[]", vgd_sar[q0_]);}
+  v.view("vgd_x1hw", vgd_x1hw);
   v.value("vgd_slabset", vgd_slabset);
   v.value("vgd_x1p", vgd_x1p);
   v.view("vgd_rgs", vgd_rgs);

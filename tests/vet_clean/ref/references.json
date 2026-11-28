@@ -123,10 +123,12 @@
   }
  },
  "x1_blocks_cart": {
-  "_about": "Cartesian open shadow (lateral tiles), layout_tile_x1: 1 / 2 / 4 MeshBlocks along x1 bitwise, 2 ranks bitwise, unset key FATAL (the slab does not cover several MeshBlocks along an x1-periodic mesh)",
+  "_about": "Cartesian, layout_tile_x1: the open shadow (lateral tiles) and the periodic radwave (fixed vet_x1_npass 16) on 1 / 2 / 4 MeshBlocks along x1 bitwise, 2 ranks bitwise; unset key FATAL",
   "equal": {
    "maxdiff_ranks": 0.0,
    "maxdiff_x1": 0.0,
+   "maxdiff_ranks_per": 0.0,
+   "maxdiff_x1_per": 0.0,
    "fatal_unset": 1
   },
   "max": {

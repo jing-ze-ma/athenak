@@ -204,6 +204,18 @@ void RadiationVet::ScInit() {
       }
     }
   }
+  // x1 periodic (the slab): the end levels linked over the wrap (ScSweepX1,
+  // ScSlabFaceX1)
+  for (int m = 0; m < nmb && vgd_slab == 1 && vet_x1per && vgd_nb1 > 1; ++m) {
+    const LogicalLocation &l = pm->lloc_eachmb[pmy_pack->gids + m];
+    if (l.lx1 != 0 && l.lx1 != vgd_nb1 - 1) {continue;}
+    for (int g = 0; g < pm->nmb_total; ++g) {
+      const LogicalLocation &o = pm->lloc_eachmb[g];
+      if (o.lx2 == l.lx2 && o.lx3 == l.lx3 && o.lx1 == vgd_nb1 - 1 - l.lx1) {
+        vgd_x1nb[2*m + (l.lx1 == 0 ? 0 : 1)] = g;
+      }
+    }
+  }
   Kokkos::deep_copy(vgd_x1f, xf_h);
   Kokkos::realloc(vgd_x1mo, nmb);
   auto mo_h = Kokkos::create_mirror_view(vgd_x1mo);
