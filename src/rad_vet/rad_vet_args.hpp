@@ -22,6 +22,7 @@
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet_implicit.hpp"
 #include "reconstruct/plm.hpp"
+#include "utils/repro_sum.hpp"
 
 // CUDA: the face flux is not inlined (inlined, nvcc takes over an hour)
 #if defined(__CUDACC__)
@@ -305,6 +306,7 @@ struct SolveArgs {
                                // donor part, explicit part, C(E_k) (-1: central)
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)
   DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
+  DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   bool fa;                     // store the faces' momentum terms (CLF_PT, FaceDrag)
   bool drag;                   // clean_stag_vimp: implicit gas velocity
   bool upw;                    // clean_stag_upwind: donor-cell advective flux
@@ -452,29 +454,12 @@ void HaloShellCell(const HaloShell &s, int q, int &k, int &j, int &i) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void SlotAdd, SlotSum
-//! \brief counters of a kernel over many faces or cells: one atomic per thread in one of
-//! CLN_NSL slots (a single counter's atomics serialise all threads on a GPU), added to
-//! dst(n) after the kernel
+//! \brief counters of a kernel over many faces or cells: exact, utils/repro_sum.hpp
 
-constexpr int CLN_NSL = 4096;
-
-KOKKOS_INLINE_FUNCTION
-void SlotAdd(const DvceArray1D<Real> &v, const int n, const int m, const int k,
-             const int j, const int i, const Real a) {
-  Kokkos::atomic_add(&v(n*CLN_NSL + ((i + 61*j + 1021*k + 131*m) & (CLN_NSL - 1))), a);
-}
-
-template <typename T>
-void SlotSum(const DvceArray1D<Real> &v, const T &dst, const int nc) {
-  auto w = v;
-  auto d = dst;
-  Kokkos::parallel_for("cln_slot", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
-  KOKKOS_LAMBDA(const int n) {
-    Real s = 0.0;
-    for (int q = 0; q < CLN_NSL; ++q) s += w(n*CLN_NSL + q);
-    d(n) += s;
-  });
-}
+using repro::SlotView;
+using repro::SlotScratch;
+using repro::SlotAdd;
+using repro::SlotSum;
 
 //----------------------------------------------------------------------------------------
 //! \struct MgLevel

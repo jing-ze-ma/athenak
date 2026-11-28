@@ -376,6 +376,7 @@ void RadiationVet::WriteBack() {
   if (fdn > 0) fdc = DvceArray1D<Real>("cln_wbfdc", 1);
   const int fcy = pmy_pack->pmesh->ncycle, fts = t2_solve;
   auto pc_ = pos_cnt_d;
+  auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
   const bool pflr = impl_pos_floor, pfc = pflr;
   // the E floor's raise neither gas nor column covered (created, VET_POS_FLR_UN): its
   // change in this write-back, CLEAN WARNING below
@@ -403,6 +404,7 @@ void RadiationVet::WriteBack() {
   if (wmc) {
     xh.mcl = true;
     xh.mclc = DvceArray1D<Real>("cln_wbmcc", 4);
+    xh.mcls = SlotScratch("cln_mcsl", 3);
   }
   px = DevArgs(x, 0);   // the F solve took the slots; xh changed
   pxh = DevArgs(xh, 1);
@@ -581,7 +583,7 @@ void RadiationVet::WriteBack() {
             eos.ThermoAt(uh(m,IDN,k,j,i), t, e0, p, chi_rho, chi_t, cv);
             const Real vol = CellVolume(x, m, k, j, i);
             Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
-            Kokkos::atomic_add(&pc_(VET_POS_GAS_DE), (ei - e0)*vol);
+            SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, (ei - e0)*vol);
           }
         }
         // the work the row took (and q X) but the gas's kinetic energy did not receive
@@ -618,7 +620,7 @@ void RadiationVet::WriteBack() {
           den += take;
           e -= take;
           Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
-          Kokkos::atomic_add(&pc_(VET_POS_GAS_DE), take*vol);
+          SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
         }
         // implicit_pos_gas_cons: what E could not cover, from the column, below
         const Real un = need - (tk ? take : 0.0);
@@ -649,12 +651,12 @@ void RadiationVet::WriteBack() {
         den -= take;
         uh(m,IEN,k,j,i) -= take;
         x.w(m,CLW_JV,k,j,i) -= take;
-        Kokkos::atomic_add(&pc_(VET_POS_FLR_DE), take*vol);
+        SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, take*vol);
       }
       if (pfc) {
         pfd(m,k,j,i) = (efl - e - take)*vol;
       } else {
-        Kokkos::atomic_add(&pc_(VET_POS_FLR_UN), (efl - e - take)*vol);
+        SlotAdd(psl, VET_POS_FLR_UN, m, k, j, i, (efl - e - take)*vol);
       }
       if (fdn > 0 && Kokkos::atomic_fetch_add(&fdc(0), 1.0) < fdn) {
         printf("CLEAN WBFDIAG cycle %d t2s %d m %d kji %d %d %d rho %.4e T %.4e EO %.4e "
@@ -697,11 +699,13 @@ void RadiationVet::WriteBack() {
   }
   // (the write-back's own, not the probe's)
   if (wmc) Kokkos::deep_copy(DevExeSpace(), xh.mclc, 0.0);
+  if (wmc) Kokkos::deep_copy(DevExeSpace(), xh.mcls, 0);
   SolveFor("cln_wbcell", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     wbc(m, k, j, i, false);
   });
   if (wmc) {
+    SlotSum(xh.mcls, Kokkos::subview(xh.mclc, Kokkos::make_pair(1, 4)), 3);
     auto hm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), xh.mclc);
     Real r[4];
     for (int n = 0; n < 4; ++n) r[n] = GlobalReduce(hm(n), false);
@@ -791,8 +795,8 @@ void RadiationVet::WriteBack() {
         }
         un += fmax(def, 0.0);
       }
-      if (mv > 0.0) Kokkos::atomic_add(&pc_(VET_POS_FLR_MV), mv);
-      if (un > 0.0) Kokkos::atomic_add(&pc_(VET_POS_FLR_UN), un);
+      if (mv > 0.0) SlotAdd(psl, VET_POS_FLR_MV, m, k, j, 0, mv);
+      if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
       if (!pgc) return;
       // implicit_pos_gas_cons: the gas raise E could not cover, the same way, into the
       // cell's gas; what the column cannot give stays below e_min (the EOS floor ledger)
@@ -822,9 +826,10 @@ void RadiationVet::WriteBack() {
           gm += tk;
         }
       }
-      if (gm > 0.0) Kokkos::atomic_add(&pc_(VET_POS_GAS_DE), gm);
+      if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
     });
   }
+  SlotSum(psl, pc_, VET_POS_N);
   if (pflr) {
     Real un = 0.0;
     Kokkos::deep_copy(un, Kokkos::subview(pc_, VET_POS_FLR_UN));

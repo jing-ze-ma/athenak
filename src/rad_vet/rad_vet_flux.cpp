@@ -218,8 +218,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         rw = ScratchView<DvceArray4D<Real>>("cln_fwrw", nmb1 + 1, u0.extent_int(2),
                                             u0.extent_int(3), u0.extent_int(4));
       }
-      auto sl = ScratchView<DvceArray1D<Real>>("cln_csl", 6*CLN_NSL);
-      if (wbc) Kokkos::deep_copy(DevExeSpace(), sl, 0.0);
+      auto sl = wbc ? SlotScratch("cln_csl", 6) : SlotView();
       // the F slots of the lines (FluxLine) hold F_ray, then the solve's start again
       for (int pass = 0; pass < 2; ++pass) {
         for (int d = 0; d < x.nf; ++d) {
@@ -287,7 +286,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
                      (((d == 0) ? i > is : ((d == 1) ? j > js : k > ks)) ?
                       CellVolume(x, m, k-ek, j-ej, i-ei) : 0.0)));
           });
-          if (pj) FluxBalanceProject(d, CLF_N + 1, rs, rw, wbc);
+          if (pj) FluxBalanceProject(d, CLF_N + 1, rs, rw, sl);
         }
       }
       if (wbc) SlotSum(sl, fwc, 6);

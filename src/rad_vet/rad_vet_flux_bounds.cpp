@@ -135,8 +135,7 @@ void RadiationVet::FluxCone(const int e, const int kd) {
     GhostFill(cln_vf, 9 + f0, 6 - f0, true, 0, 1, FluxMask(f0));
     FluxCsShared();
   }
-  auto sl = ScratchView<DvceArray1D<Real>>("cln_csl", 6*CLN_NSL);
-  if (wbc) Kokkos::deep_copy(sl, 0.0);
+  auto sl = wbc ? SlotScratch("cln_csl", 6) : SlotView();
   for (int d = 0; d < x.nf; ++d) {
     const int dk = (d == 2), dj = (d == 1), di = (d == 0);
     auto fc = x.fc[d];
@@ -265,7 +264,7 @@ void RadiationVet::RingMatesInit(const int d, RingMates &rm) {
 
 void RadiationVet::FluxBalanceProject(const int d, const int slot,
                                       const DvceArray4D<Real> &rs,
-                                      const DvceArray4D<Real> &rw, const bool cnt) {
+                                      const DvceArray4D<Real> &rw, const SlotView &sl) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, nmb = pmy_pack->nmb_thispack;
   Mesh *pm = pmy_pack->pmesh;
@@ -277,7 +276,7 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
   const bool wrap = nr[d] == 1 && pm->mesh_bcs[2*d] == BoundaryFlag::periodic;
   SolveArgs x = MakeArgs();
   auto fc = x.fc[d];
-  auto fwc = cln_fwbc;
+  const bool cnt = sl.data() != nullptr;   // (the write-back's counters, SlotSum)
   const int td = (d > 0) ? repro::tile_n : repro::tile_n1;   // (x1: layout_tile_x1)
   const int tn = (td > 0) ? td : n, nc = n/tn;
   auto mu = ScratchView<DvceArray4D<Real>>("cln_fwmu" + std::to_string(d), nmb, nb, na,
@@ -350,7 +349,7 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
       sw += mq(m,b,a,2*c+1);
     }
     const Real q = (sw > 0.0) ? ss/sw : 0.0;
-    Real cn = 0.0, cp = 0.0, c1 = 0.0;   // (the line's counters: one atomic each)
+    Real cn = 0.0, cp = 0.0, c1 = 0.0;   // (the line's counters: one deposit each)
     for (int t = 0; t <= n; ++t) {   // (one MeshBlock round a periodic wrap: low face)
       int k, j, i, kr, jr, ir;
       face(t, a, b, k, j, i);
@@ -365,9 +364,9 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
       c1 += p;
     }
     if (!cnt) return;
-    Kokkos::atomic_add(&fwc(0), cn);
-    Kokkos::atomic_add(&fwc(1), cp);
-    if (d == 0) Kokkos::atomic_add(&fwc(2), c1);
+    SlotAdd(sl, 0, m, b, a, 0, cn);
+    SlotAdd(sl, 1, m, b, a, 0, cp);
+    if (d == 0) SlotAdd(sl, 2, m, b, a, 0, c1);
   });
 }
 

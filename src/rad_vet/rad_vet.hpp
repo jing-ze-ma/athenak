@@ -757,7 +757,8 @@ class RadiationVet {
   void FluxCsShared();
   void FluxCone(const int e, const int kd);
   void FluxBalanceProject(const int d, const int slot, const DvceArray4D<Real> &rs,
-                          const DvceArray4D<Real> &rw, const bool cnt);
+                          const DvceArray4D<Real> &rw,
+                          const DvceArray1D<std::int64_t> &sl);
   void FluxTie(const int e, const int kd, const bool pt = false);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0);
   Real FluxSweepChange();

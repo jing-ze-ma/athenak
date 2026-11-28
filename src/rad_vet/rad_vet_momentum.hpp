@@ -166,7 +166,7 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
       if (tc != t) {   // (counted; a write-back's also the gas momentum withheld)
         Kokkos::atomic_add(&x.mclc(0), 1.0);
         if (x.mclc.extent_int(0) > 1) {
-          Kokkos::atomic_add(&x.mclc(1+dir), (tc - t)*CellVolume(x, m, k, j, i));
+          SlotAdd(x.mcls, dir, m, k, j, i, (tc - t)*CellVolume(x, m, k, j, i));
         }
       }
       t = tc;

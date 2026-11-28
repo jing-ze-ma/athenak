@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -225,6 +226,81 @@ inline void AllMergeMax(ReproSum *v, const int n, Real &mx) {
 #else
   (void) v; (void) n; (void) mx;
 #endif
+}
+
+//! EXACT counters of a kernel over many faces or cells: SlotScratch(name, nc), nc
+//! counters of SLOT_NS slots each (one counter's atomics serialise the threads of a
+//! GPU).  SlotAdd splits a term exactly into three 32-bit integer parts on a FIXED grid
+//! of exponents (fold q counts units of 2^(32 q + SLOT_E0); the SLOT_NF folds hold every
+//! finite double) and adds them by int64 atomics (a non-finite term counts in fold
+//! SLOT_NF: the sum is then NaN).  Integer sums do not depend on the order of the terms,
+//! so SlotSum's value (the ranks' folds merged exactly; rank 0 adds it to dst(n), the
+//! others 0, so a rank sum of dst is exact) is the same for every run, thread order and
+//! rank count.  < 2^31 terms per call.
+constexpr int SLOT_NS = 256, SLOT_NF = 69, SLOT_E0 = -1184;
+using SlotView = DvceArray1D<std::int64_t>;
+
+inline SlotView SlotScratch(const char *name, const int nc) {
+  auto v = ScratchView<SlotView>(name, nc*SLOT_NS*(SLOT_NF + 1));
+  Kokkos::deep_copy(DevExeSpace(), v, 0);
+  return v;
+}
+
+KOKKOS_INLINE_FUNCTION
+void SlotAdd(const SlotView &v, const int n, const int m, const int k, const int j,
+             const int i, const Real a) {
+  if (a == 0.0) return;
+  std::int64_t *s = &v((n*SLOT_NS + ((i + 61*j + 1021*k + 131*m) & (SLOT_NS - 1)))*
+                       (SLOT_NF + 1));
+  if (!Kokkos::isfinite(a)) {Kokkos::atomic_add(&s[SLOT_NF], std::int64_t(1)); return;}
+  int ex;
+  (void) frexp(a, &ex);   // |a| < 2^ex
+  const int q0 = (ex - 32 - SLOT_E0 + 31)/32;   // the top fold
+  Real y = ldexp(a, -(32*q0 + SLOT_E0));   // exact, |y| < 2^32
+  for (int q = q0; q > q0 - 3; --q) {   // (96 bits: all of a's)
+    const std::int64_t t = static_cast<std::int64_t>(y);   // truncation
+    if (t != 0) Kokkos::atomic_add(&s[q], t);
+    y = (y - static_cast<Real>(t))*4294967296.0;
+  }
+}
+
+template <typename T>
+void SlotSum(const SlotView &v, const T &dst, const int nc) {
+  constexpr int nf = SLOT_NF + 1;
+  auto w = v;
+  auto f = ScratchView<SlotView>("repro_slf", nc*nf);
+  Kokkos::parallel_for("repro_slot", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc*nf),
+  KOKKOS_LAMBDA(const int idx) {
+    const int n = idx/nf, q = idx - n*nf;
+    std::int64_t s = 0;
+    for (int p = 0; p < SLOT_NS; ++p) s += w((n*SLOT_NS + p)*nf + q);
+    f(idx) = s;
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), f);
+  std::vector<std::int64_t> c(h.data(), h.data() + nc*nf);
+  const auto carry = [&]() {   // (each fold but the top in [0, 2^32))
+    for (int n = 0; n < nc; ++n) {
+      for (int q = 0; q < SLOT_NF - 1; ++q) {
+        const std::int64_t hi = c[n*nf + q] >> 32;
+        c[n*nf + q] -= hi*(static_cast<std::int64_t>(1) << 32);
+        c[n*nf + q + 1] += hi;
+      }
+    }
+  };
+  carry();
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, c.data(), nc*nf, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  carry();
+  if (global_variable::my_rank != 0) return;
+  auto hd = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dst);
+  for (int n = 0; n < nc; ++n) {
+    Real s = 0.0;   // (a fixed sequence of double operations on the exact folds)
+    for (int q = SLOT_NF - 1; q >= 0; --q) s += ldexp(static_cast<Real>(c[n*nf + q]),
+                                                       32*q + SLOT_E0);
+    hd(n) += (c[n*nf + SLOT_NF] > 0) ? std::numeric_limits<Real>::quiet_NaN() : s;
+  }
+  Kokkos::deep_copy(dst, hd);
 }
 
 //! convenience: n plain values -> n order-independent sums over all ranks, where each
