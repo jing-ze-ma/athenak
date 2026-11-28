@@ -403,6 +403,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_sphere", cln_sphere);
   v.value("cln_sph_r", cln_sph_r);
   v.value("cln_wo_nc", cln_wo_nc);
+  v.value("cln_becap", cln_becap);
   v.value("cln_budget", cln_budget);
   v.value("cln_bon", cln_bon);
   v.value("cln_tolb", cln_tolb);

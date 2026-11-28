@@ -908,6 +908,7 @@ class RadiationVet {
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange
+  bool cln_becap = false;       // newton_conv_ecap: S of the E row <= max(E, e_floor)
   bool cln_budget = false;      // newton_conv = budget (staggered default): StageSolve
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)

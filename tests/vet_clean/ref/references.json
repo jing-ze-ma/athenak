@@ -522,6 +522,15 @@
    "warnings": 0
   }
  },
+ "thin_noise": {
+  "_about": "thin waves (x = 1e-6) at 128-256 cells with newton_conv_ecap: max|E - <E>|/<E> over one period relative to its initial value (m128, m256: mhd_wave fast; h256: wave_cart); without the key 1e3 .. 6e5",
+  "max": {
+   "growth": 2.0
+  },
+  "equal": {
+   "warnings": 0
+  }
+ },
  "mhd_wb": {
   "max": {
    "static": 5e-08,

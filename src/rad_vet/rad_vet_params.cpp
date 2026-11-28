@@ -763,6 +763,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
     cln_budget = (cv == "budget");}
+    // newton_conv_ecap (read only when named; default false): the E row's budget S capped
+    // by max(E, e_floor), so a cell's accepted E change is at most the tolerance x E
+    // (streaming cells, c dt/dx >> 1, have S >> E)
+    cln_becap = pin->DoesParameterExist("rad_vet", "newton_conv_ecap") &&
+                pin->GetBoolean("rad_vet", "newton_conv_ecap");
     cln_bkap = pin->GetOrAddReal("rad_vet","newton_conv_kappa",1.0);
     // steady_init = given | steady: steady relaxes the radiation
     // before step 1

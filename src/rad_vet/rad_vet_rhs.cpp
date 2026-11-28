@@ -383,8 +383,13 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
 #endif
   const Real fse = 1.0e-12*smax[0];
   const Real fsg = fmax(1.0e-12*smax[1], 1.0e-300);
+  const bool ecap = cln_becap;
+  const Real efl = e_floor;
   SolveFor("cln_sfloor", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (ecap) {   // newton_conv_ecap
+      w(m,CLW_SE,k,j,i) = fmin(w(m,CLW_SE,k,j,i), fmax(fabs(w(m,CLW_EO,k,j,i)), efl));
+    }
     w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
   });

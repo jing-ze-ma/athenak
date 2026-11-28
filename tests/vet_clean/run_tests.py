@@ -1008,6 +1008,43 @@ def t_order_mhd(c):
     return out
 
 
+def thin_noise(c, tag, kind, n, over):
+    """max over the dumps of max|E - <E>|/<E>, over its initial value: a thin (x = 1e-6)
+    fast mhd_wave or radiation-acoustic wave_cart (P_rad/P_gas 1, one period, 16 dumps)"""
+    cl = 1.0e3
+    if kind == 'mhd':
+        o, deck = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0], 'mhd_wave.athinput'
+    else:
+        ceq = vett.radwave_root(1.0, 1.0, cl)[3]
+        kap = 1.0e-6*cl*64/ceq
+        w, ar, eig, _ = vett.radwave_root(1.0, kap, cl)
+        tl = 2.0*np.pi/w.real
+        o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/tlim': tl, 'rad_vet/c_light': cl,
+             'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0, 'problem/radwave_amp': 1e-3,
+             'output1/dt': tl/16, 'output2/dt': tl/16, 'hydro/rad_signal_speed': 'true'}
+        o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
+        o.update({'problem/' + k: v for k, v in eig.items()})
+        deck = 'wave_cart.athinput'
+    d = c.run(deck, tag, dict(o, **over))
+    a = [np.abs(r['vet_e'] - r['vet_e'].mean()).max()/abs(r['vet_e'].mean())
+         for r in (vett.read_bin(f) for f in vett.bins(d, 'vet'))]
+    return float(max(a)/a[0]), vett.warnings(open(os.path.join(d, 'run.log')).read())
+
+
+def t_thin_noise(c):
+    """the E noise of thin waves at 128-256 cells (c dt/dx >> 1, the E row's budget S >> E)
+    with newton_conv_ecap (the E row's budget capped by E): max|E - <E>|/<E> over the
+    period, relative to its initial value (mhd_wave fast at 128 and 256 cells, wave_cart at
+    256).  Runs with the key on until it is the default."""
+    k = {'rad_vet/newton_conv_ecap': 'true'}
+    out = {'growth': [], 'warnings': 0}
+    for tag, kind, n in (('m128', 'mhd', 128), ('m256', 'mhd', 256), ('h256', 'hyd', 256)):
+        g, wn = thin_noise(c, tag, kind, n, k)
+        out['growth'].append(g)
+        out['warnings'] += wn
+    return out
+
+
 MHDWAVE_SC = (('fast', 1.0, 100.0), ('alfven', 1.0, 1.0), ('fast', 10.0, 0.01),
               ('slow', 10.0, 0.01))
 
@@ -2369,6 +2406,7 @@ TESTS = [  # name, function, in --quick
     ('mhd_geneos', t_mhd_geneos, False),
     ('mhd_radwave', t_mhd_radwave, False),
     ('mhd_radwave_sc', t_mhd_radwave_sc, False),
+    ('thin_noise', t_thin_noise, False),
     ('mhd_wb', t_mhd_wb, False),
     ('mhd_vet', t_mhd_vet, False),
     ('mhd_rkg', t_mhd_rkg, False),
