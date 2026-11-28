@@ -528,7 +528,9 @@ void RadiationVet::ScInit() {
     Kokkos::realloc(vgd_m3, nmb, c3w, c2w, n, 3);
     Kokkos::realloc(vgd_w3, nmb, c3w, c2w, n, 3);
   }
-  if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
+  // (layered mesh, stage B: the Eddington closure sweeps no rays, so no halo lists)
+  const bool lay_edd = pmy_pack->pmesh->layered && cln_edd;
+  if (!vgd_csg && !lay_edd) {ScHaloInit();}   // cs lists made by ScCsInit
   if (vgd_gband || vgd_raw) {ScGlobalBandInit();}   // sph2.inc: after the slots
   if (vgd_thmir) {
     // vet_gd_theta_wall = mirror: the theta neighbour across a wall is the block itself
