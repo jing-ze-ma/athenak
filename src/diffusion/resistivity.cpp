@@ -89,9 +89,12 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
     // Strang-split super-step: with use_rkg_sts on any single-level mesh (with <rad_vet>
     // too: the halves wrap the radiation, driver.cpp) and the key absent, a fresh start
     // takes rkg_strang = true,
-    // rkg_strang_fuse = true and rkg_fuse_sync = none (recorded for the run's restarts);
+    // rkg_strang_fuse = true and rkg_fuse_sync = none (recorded for the run's restarts;
+    // with <rad_vet> outputs: every dump and the run's end then hold the closing half, so
+    // they do not depend on whether a round-off last step is taken);
     // a restart whose input lacks a key keeps the old default (off / outputs)
     const bool strang_ok = !pp->pmesh->multilevel;
+    const bool rvet = pin->DoesBlockExist("rad_vet");
     if (use_rkg_sts && strang_ok) {
       const char *ks[3] = {"rkg_strang", "rkg_strang_fuse", "rkg_fuse_sync"};
       for (int q = 0; q < 3; ++q) {
@@ -105,9 +108,10 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
           if (q < 2) {
             pin->GetOrAddBoolean("mhd", ks[q], true);
           } else {
-            pin->GetOrAddString("mhd", ks[q], "none");
+            pin->GetOrAddString("mhd", ks[q], rvet ? "outputs" : "none");
           }
-          recipe::Log(std::string("<mhd>/") + ks[q] + (q < 2 ? " = true" : " = none") +
+          recipe::Log(std::string("<mhd>/") + ks[q] + (q < 2 ? " = true" :
+                      (rvet ? " = outputs" : " = none")) +
                       " (default with STS on a single-level mesh)");
         } else {
           recipe::Log(std::string("<mhd>/") + ks[q] + (q < 2 ? " = false" : " = outputs")
