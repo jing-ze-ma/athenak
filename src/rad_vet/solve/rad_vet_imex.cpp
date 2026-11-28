@@ -55,7 +55,6 @@ const Real kT2G = imex_sdirk2::Gamma();   // shared tableau
 //! \brief true when the next step runs the two stage solves
 
 bool RadiationVet::Time2Active() {
-  if (time_scheme != VET_TIME_SDIRK2) return false;
   if (static_cast<int>(t2k1.extent(0)) < pmy_pack->nmb_thispack) {t2_ok = false;}
   return t2_ok;
 }
@@ -393,8 +392,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
 bool RadiationVet::Time2AutoBeBegin() {
   t2_abe_now = false;
   // t2_beonly: every step (the first too) is a skip step
-  const bool bo = t2_beonly && (time_scheme == VET_TIME_SDIRK2);
-  if (!bo && (t2_abe <= 0 || time_scheme != VET_TIME_SDIRK2 || t2_abe_left <= 0)) {
+  const bool bo = t2_beonly;
+  if (!bo && (t2_abe <= 0 || t2_abe_left <= 0)) {
     return false;
   }
   if (!bo && !Time2Active()) return false;   // no slope anyway (the BE path follows)
@@ -443,7 +442,6 @@ void RadiationVet::Time2AutoBeEnd(int kind, Real tw_a, Real tw_b) {
 
 bool RadiationVet::VsrcNoes() const {
   if (!vsrc_noes) return false;
-  if (time_scheme == VET_TIME_BE) return true;
   return (t2_solve != VET_T2S_STAGE1) && (t2_solve != VET_T2S_STAGE2);
 }
 
@@ -494,9 +492,8 @@ void RadiationVet::Time2Accept(Driver *pdrive) {
 //! (first step), a failed stage, or no sdirk2; under sdirk2 it stores K1
 
 void RadiationVet::BackwardEuler(Driver *pdrive) {
-  // sdirk2 without a valid slope: backward Euler, which stores K1
-  const bool vetbe2 = (time_scheme == VET_TIME_SDIRK2);
-  t2_solve = vetbe2 ? VET_T2S_BESTORE : VET_T2S_NONE;
+  // no valid slope: backward Euler, which stores K1
+  t2_solve = VET_T2S_BESTORE;
   int nsub = SetSubsteps(pmy_pack->pmesh->dt);
   // (history: boundary energy)
   BoundaryEnergyAcc(0, 0.0, 0.0, 0.0, pmy_pack->pmesh->dt);
@@ -507,12 +504,10 @@ void RadiationVet::BackwardEuler(Driver *pdrive) {
     (void) StageTimers(pdrive, 1);
   }
   (void) NewTimeStep(pdrive, 1);
-  if (vetbe2) {
-    t2_solve = VET_T2S_NONE;
-    t2_ok = true;
-    t2_nbe += 1.0;
-    t2_dtprev = pmy_pack->pmesh->dt;
-  }
+  t2_solve = VET_T2S_NONE;
+  t2_ok = true;
+  t2_nbe += 1.0;
+  t2_dtprev = pmy_pack->pmesh->dt;
 }
 
 }  // namespace radvet

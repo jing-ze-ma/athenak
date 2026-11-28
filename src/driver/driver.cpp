@@ -701,8 +701,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       dtr_retrying = false;
       // the sdirk2 wall split (rank 0, fenced; RadiationVet::Time2AutoBeEnd)
       radvet::RadiationVet *pm1w = pmesh->pmb_pack->pradvet;
-      const bool t2wall = (pm1w != nullptr) &&
-                          (pm1w->time_scheme == radvet::VET_TIME_SDIRK2);
+      const bool t2wall = (pm1w != nullptr);
       auto t2clk = [&]() {
         if (t2wall) {Kokkos::fence();}
         return std::chrono::steady_clock::now();

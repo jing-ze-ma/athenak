@@ -172,7 +172,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("pred_ok", pred_ok);
   v.value("pred_dt", pred_dt);
   v.view("ipred", ipred);
-  v.value("time_scheme", time_scheme);
   v.value("t2_ok", t2_ok);
   v.value("t2_solve", t2_solve);
   v.value("t2_fail", t2_fail);
@@ -197,6 +196,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_abe_left", t2_abe_left);
   v.value("t2_abe_now", t2_abe_now);
   v.value("t2_beonly", t2_beonly);
+  v.value("t2_rbe", t2_rbe);
   v.value("t2_abe_n", t2_abe_n);
   v.value("t2_abe_ntry", t2_abe_ntry);
   v.value("t2_abe_nok", t2_abe_nok);

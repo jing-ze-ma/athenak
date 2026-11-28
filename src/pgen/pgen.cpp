@@ -1903,8 +1903,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   // file without it leaves t2_ok = false: the first step is backward Euler.
   // a be_only run never uses the slope (each step is backward Euler); the same block
   // carries the clean scheme's state, with any time scheme
-  const bool t2_h2 = (pradvet != nullptr) &&
-                     (pradvet->time_scheme == radvet::VET_TIME_SDIRK2);
+  const bool t2_h2 = (pradvet != nullptr) && !pradvet->t2_rbe;
   const bool t2_want = t2_h2 && !pradvet->t2_beonly;
   const bool t2_acc = (pradvet != nullptr) && (nt2_file > 0) &&
                       pradvet->Time2RstAccept(nt2_file, nt2_ver);

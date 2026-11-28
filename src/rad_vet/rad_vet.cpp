@@ -239,9 +239,7 @@ void RadiationVet::SetX2FaceFlux(const DvceArray3D<Real> &flo,
 bool RadiationVet::FrefWaccOn() const {
   // also the backward-Euler steps of a sdirk2 run (first step, a
   // redo; not a helper solve)
-  const bool t2be = (time_scheme == VET_TIME_SDIRK2) &&
-                    (!t2_ok || FrefWaccStage());
-  return fref_wsplit && ((time_scheme == VET_TIME_BE) || t2be);
+  return fref_wsplit && (!t2_ok || FrefWaccStage());
 }
 
 bool RadiationVet::FrefWaccStage() const {

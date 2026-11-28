@@ -87,8 +87,9 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   }
   (void) pin->GetOrAddString("rad_vet","time_scheme",
                              (h2ok && !global_variable::restart_run) ? "sdirk2" : "be");
-  // be runs the sdirk2 backward-Euler path (t2_beonly) where sdirk2 is accepted
-  t2_beonly = h2ok && pin->GetString("rad_vet","time_scheme").compare("be") == 0;}
+  // be: every step on the sdirk2 path's backward-Euler solve (t2_beonly), on every mesh
+  // and with every integrator
+  t2_beonly = pin->GetString("rad_vet","time_scheme").compare("be") == 0;}
   trans_on = false;
   trans_x3 = false;
   impl_cfl = pin->GetOrAddReal("rad_vet","implicit_cfl",-1.0);
@@ -245,9 +246,6 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   if (vet_sc) {ScCartInit(pin);}
   ImplBeamInit(pin);
   Time2Init(pin);
-  if (time_scheme == VET_TIME_BE) {
-    Kokkos::realloc(u1, u1.extent(0), VET_NVAR, 1, 1, 1);
-  }
 }
 
 namespace {
@@ -258,36 +256,24 @@ const Real kT2G = imex_sdirk2::Gamma();   // shared tableau
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2Init
-//! \brief reads time_scheme (its default set by ImplicitInit) and the time2_* keys, and
-//! allocates the stage state
+//! \brief reads time_scheme (sdirk2 | be; its default set by ImplicitInit) and the
+//! time2_* keys, and allocates the stage state.  be (t2_beonly) runs every step as the
+//! sdirk2 path's backward-Euler solve after the hydro stages (one path for both)
 
 void RadiationVet::Time2Init(ParameterInput *pin) {
-  time_scheme = VET_TIME_BE;
-  if (pin->DoesParameterExist("rad_vet", "time_scheme")) {
-    std::string s = pin->GetString("rad_vet", "time_scheme");
-    if (s.compare("be") == 0) {
-      time_scheme = VET_TIME_BE;
-    } else if (s.compare("sdirk2") == 0) {
-      time_scheme = VET_TIME_SDIRK2;
-    } else {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/time_scheme = '" << s
-                << "' is not a choice (be | sdirk2)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
+  {std::string s = pin->GetString("rad_vet", "time_scheme");
+  if (s != "be" && s != "sdirk2") {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<rad_vet>/time_scheme = '" << s
+              << "' is not a choice (be | sdirk2)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }}
+  if (t2_beonly && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> time_scheme = be: the sdirk2 backward-Euler path on "
+                 "every step" << std::endl;
   }
-  // be with t2_beonly runs as sdirk2 with every step on the backward-Euler path
-  if (time_scheme == VET_TIME_BE && t2_beonly) {
-    time_scheme = VET_TIME_SDIRK2;
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> time_scheme = be: the sdirk2 backward-Euler path on "
-                   "every step" << std::endl;
-    }
-  }
-  if (time_scheme == VET_TIME_BE) {t2_beonly = false; return;}
-
   std::string integ = pin->GetString("time", "integrator");
-  if (integ.compare("rk2") != 0) {
+  if (!t2_beonly && integ.compare("rk2") != 0) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "<rad_vet>/time_scheme = sdirk2 needs <time>/integrator "
               << "= rk2 (its explicit part IS the Heun hydro)" << std::endl;

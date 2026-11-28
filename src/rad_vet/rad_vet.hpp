@@ -298,7 +298,6 @@ class RadiationVet {
   DvceArray5D<Real> ipred;      // (m,3,k,j,i): dE_prev, dT_prev, T^n of this step
 
   // ---- time_scheme = sdirk2: two implicit stage solves inside the Heun stages
-  int time_scheme{};            // VET_TIME_BE | VET_TIME_SDIRK2
   bool t2_ok{};                 // a valid FSAL slope K1 is stored
   int t2_solve{};               // what the next ImplicitSolve does (VET_T2S_*)
   bool t2_fail{};               // the last stage solve was not admissible
@@ -342,6 +341,7 @@ class RadiationVet {
   // time_scheme = be runs as sdirk2 with every step a time2_auto_be skip step
   // (Time2AutoBeBegin)
   bool t2_beonly = false;
+  bool t2_rbe = false;          // the restart file read has no slope channels (old be)
   // the next step's hydro CFL dt is taken again after the radiation
   // update, on the gas it wrote (a backward-Euler kick can exceed the pre-coupling CFL)
   Real t2_abe_n = 0.0;          // steps taken by time2_auto_be (counter)

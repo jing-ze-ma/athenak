@@ -3007,7 +3007,7 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
   // booking of the stage-1 reset of a failed sdirk2 stage loop at its redo
   Real rw = 1.0;
   bool t2rd = false;
-  if (rad && rbk_ && pmbp->pradvet->time_scheme == radvet::VET_TIME_SDIRK2) {
+  if (rad && rbk_) {
     auto *pvet = pmbp->pradvet;
     if (pvet->t2_ok) {
       if (s == 0) {

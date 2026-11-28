@@ -555,7 +555,7 @@ void RadiationVet::RotNewBlock() {
     vgd_rot_lastblk = b;
     return;
   }
-  if (b != vgd_rot_lastblk && time_scheme == VET_TIME_SDIRK2) {
+  if (b != vgd_rot_lastblk) {
     if (cln_ring == 2) t2_ok = false;
   }
   vgd_rot_lastblk = b;

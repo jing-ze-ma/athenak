@@ -374,7 +374,6 @@ void RadiationVet::EbndAccept(Real dt, bool t2step) {
 //! \brief end-of-run counters of the sdirk2 steps (rank 0)
 
 void RadiationVet::Time2Report() {
-  if (time_scheme != VET_TIME_SDIRK2) return;
   if (global_variable::my_rank != 0) return;
   std::cout << "<rad_vet> time_scheme=" << (t2_beonly ? "sdirk2(be_only)" : "sdirk2")
             << ": stage steps=" << t2_nstep

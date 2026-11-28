@@ -518,7 +518,6 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
   ew_etaprev = 0.0;
   pred_ok = false;
   pred_dt = 0.0;
-  time_scheme = 0;
   t2_ok = false;
   t2_solve = 0;
   t2_fail = false;

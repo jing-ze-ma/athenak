@@ -346,9 +346,6 @@ struct SolvePass {
 // implicit_predictor = step: int32 have, int32 ncomp, Real pred_dt; ncomp slabs of ipred
 constexpr char kVetPredRstMagic[8] = {'M', '1', 'P', 'R', 'E', 'D', '0', '1'};
 
-// time_scheme
-constexpr int VET_TIME_BE = 0;        // Lie splitting: Heun hydro, then one BE solve
-constexpr int VET_TIME_SDIRK2 = 1;  // SDIRK2: one stage solve inside each Heun stage
 // t2_solve: what the next ImplicitSolve does
 constexpr int VET_T2S_NONE = 0;     // plain backward Euler
 constexpr int VET_T2S_BESTORE = 1;  // backward Euler, K1 = (Y - rhs)/dt stored

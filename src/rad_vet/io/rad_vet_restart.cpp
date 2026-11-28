@@ -168,7 +168,7 @@ int RadiationVet::Time2RstNchWant() {
   // version >= 4: no ipred2 / extrap2 channels, ring offsets dense (RingRstCopy)
   const bool sk = t2_rstv >= 4;
   const int np = (impl_pord == 2) ? 5 : 3;
-  const int nt = (time_scheme != VET_TIME_SDIRK2) ? 0 :
+  const int nt = t2_rbe ? 0 :
          VET_T2_NK + (sk ? 0 : np) + (vet_sc ? VET_T2_NVET : 0)
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 + cln_lzt : 0)   // the reference, set
@@ -190,7 +190,23 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     std::exit(EXIT_FAILURE);
   }
   t2_rstv = ver;
+  // a file of the old pure backward-Euler path (time_scheme = be on a polar or non-rk2
+  // run before the two be paths were one): no slope channels, read as written
+  t2_rbe = false;
   int nb = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
+  if (t2_beonly && !(cln_cssc || cln_scmem) && nfile != nb) {
+    t2_rbe = true;
+    const int nr = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
+    if (nfile == nr) {
+      nb = nr;
+      if (global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> NOTE: restart from a file of the old pure backward-Euler "
+                  << "path (no slope channels)" << std::endl;
+      }
+    } else {
+      t2_rbe = false;
+    }
+  }
   t2_nfv = (cln_cssc || cln_scmem) ? nfile - nb : 0;
   // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
   // refused without them, and one without them with them: 1 .. 11 channels over)
@@ -224,6 +240,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 }
 
 int RadiationVet::Time2RstNch() {
+  t2_rbe = false;   // (the writer: this run's layout)
   t2_rstv = 7;   // (the writer: version 7, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
@@ -235,7 +252,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   auto mb = std::make_pair(0, nmb);
   auto ms = std::make_pair(m0, m0 + nmb);
   auto AL = Kokkos::ALL;
-  const bool h2 = (time_scheme == VET_TIME_SDIRK2);
   // a holds the record's channels w0 .. w1-1 (the writer streams the record in windows);
   // put copies the record channels c0 .. c0+n-1 = src's s0 .. s0+n-1 that fall inside,
   // one sets channel cc to v
@@ -258,12 +274,10 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   const int na3 = static_cast<int>(a.extent(2)), na2 = static_cast<int>(a.extent(3));
   const int na1 = static_cast<int>(a.extent(4)), nw = a.extent_int(1);
   int c = 0;
-  if (h2) {
-    put(c, VET_T2_NK, t2k1, 0);
-    c += VET_T2_NK;
-  }
+  put(c, VET_T2_NK, t2k1, 0);
+  c += VET_T2_NK;
   // version >= 4 layout: no predictor / extrap2 channels
-  if (h2 && vet_sc) {
+  if (vet_sc) {
     put(c, VET_T2_NVET, vet_prev, 0);
     c += VET_T2_NVET;
   }
@@ -371,7 +385,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
 void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   auto mb = std::make_pair(0, nmb);
   auto AL = Kokkos::ALL;
-  const bool h2 = (time_scheme == VET_TIME_SDIRK2);
+  const bool h2 = !t2_rbe;   // (an old pure backward-Euler file: no slope channels)
   // a file's predictor / extrap2 channels are read past (a NOTE once if nonzero)
   auto skip = [&w]() {
     static bool said = false;

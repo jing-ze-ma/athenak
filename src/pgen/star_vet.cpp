@@ -305,8 +305,7 @@ Real StarMltW(const Real t) {
 Real StarMltC(const Mesh *pm, const Real bdt) {
   if (!star_mtc_) return 0.0;
   const auto *pvet = pm->pmb_pack->pradvet;
-  return (pvet->time_scheme == radvet::VET_TIME_SDIRK2 &&
-          bdt == pvet->fref_hbeta[0]*pm->dt) ? pvet->t2_a21 + imex_sdirk2::Gamma() : 1.0;
+  return (bdt == pvet->fref_hbeta[0]*pm->dt) ? pvet->t2_a21 + imex_sdirk2::Gamma() : 1.0;
 }
 
 //! log-linear interpolation on the fine grid, clamped to its end nodes
