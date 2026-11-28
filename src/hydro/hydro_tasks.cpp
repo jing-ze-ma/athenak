@@ -261,7 +261,7 @@ TaskStatus Hydro::InitRecv(Driver *pdrive, int stage) {
     tstat = pbval_u->InitFluxRecv(nhydro+nscalars);
   }
   // see the note in SendFlux
-  if (pmy_pack->pmesh->use_cubed_sphere && (stage >= 0)) {
+  if (pmy_pack->pmesh->flux_seam && (stage >= 0)) {
     tstat = pbval_u->InitFluxSeamRecv(nhydro+nscalars);
   }
   if (tstat != TaskStatus::complete) return tstat;
@@ -512,7 +512,7 @@ TaskStatus Hydro::SendFlux(Driver *pdrive, int stage) {
   // interpolated ghosts; without this the update does not telescope across a seam and
   // mass and energy drift secularly. Mutually exclusive with the above: refinement and
   // the cubed sphere cannot both be on.
-  if (pmy_pack->pmesh->use_cubed_sphere) {
+  if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->PackAndSendFluxSeamCC(uflx);
   }
   return tstat;
@@ -530,7 +530,7 @@ TaskStatus Hydro::RecvFlux(Driver *pdrive, int stage) {
     tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
   }
   // see the note in SendFlux
-  if (pmy_pack->pmesh->use_cubed_sphere) {
+  if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
   return tstat;
@@ -1057,7 +1057,7 @@ TaskStatus Hydro::ClearSend(Driver *pdrive, int stage) {
   // On the cubed sphere the panel-seam flux exchange (SendFlux) uses the same flux_req
   // and must be waited on too (otherwise one MPI request per off-rank seam neighbour
   // leaks every stage).
-  if ((pmy_pack->pmesh->multilevel || pmy_pack->pmesh->use_cubed_sphere) &&
+  if ((pmy_pack->pmesh->multilevel || pmy_pack->pmesh->flux_seam) &&
       (stage >= 0)) {
     tstat = pbval_u->ClearFluxSend();
     if (tstat != TaskStatus::complete) return tstat;
@@ -1106,7 +1106,7 @@ TaskStatus Hydro::ClearRecv(Driver *pdrive, int stage) {
   // with SMR/AMR check receives of restricted fluxes of U complete
   // do not check flux receives when stage < 0 (i.e. ICs)
   // (and on the cubed sphere, the panel-seam flux receives; see ClearSend)
-  if ((pmy_pack->pmesh->multilevel || pmy_pack->pmesh->use_cubed_sphere) &&
+  if ((pmy_pack->pmesh->multilevel || pmy_pack->pmesh->flux_seam) &&
       (stage >= 0)) {
     tstat = pbval_u->ClearFluxRecv();
     if (tstat != TaskStatus::complete) return tstat;

@@ -640,6 +640,8 @@ Mesh::Mesh(ParameterInput *pin) :
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    sp_wrap_x2 = use_spherical_polar &&
+                 mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
     // the pole ghosts are filled only by use_polar_boundary (on spherical polar)
     const bool pi = mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::polar,
                po = mesh_bcs[BoundaryFace::outer_x2] == BoundaryFlag::polar;
@@ -655,6 +657,8 @@ Mesh::Mesh(ParameterInput *pin) :
     mesh_bcs[BoundaryFace::inner_x2] = BoundaryFlag::undef;
     mesh_bcs[BoundaryFace::outer_x2] = BoundaryFlag::undef;
   }
+
+  flux_seam = use_cubed_sphere || sp_wrap_x2;
 
   // Set BC flags for ix3/ox3 boundaries and error check
   if (three_d) {

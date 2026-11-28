@@ -145,6 +145,46 @@ bool SeamFaceGeom(const MeshBufferIndcs &ix, const int is, const int ie,
   sgn = (x2face ? (ix.bjs == js) : (ix.bks == ks)) ? -1.0 : 1.0;
   return true;
 }
+
+//! \brief Host check: is (m,n) with face buffer ix the x2-periodic wrap of a spherical-
+//! polar mesh (Mesh::sp_wrap_x2): a same-level x2 face at theta = x2min or x2max
+bool WrapPairH(MeshBlockPack *pp, const int m, const int n, const MeshBufferIndcs &ix) {
+  Mesh *pm = pp->pmesh;
+  auto &id = pm->mb_indcs;
+  const auto nb = pp->pmb->nghbr.h_view(m,n);
+  bool x2f; Real sg;
+  if (nb.gid < 0 || nb.lev != pp->pmb->mb_lev.h_view(m) ||
+      !SeamFaceGeom(ix, id.is, id.ie, id.js, id.ks, x2f, sg) || !x2f) return false;
+  const int lx2 = pm->lloc_eachmb[pp->pmb->mb_gid.h_view(m)].lx2;
+  return (sg < 0.0) ? (lx2 == 0)
+                    : (lx2 == (pm->nmb_rootx2 << (nb.lev - pm->root_level)) - 1);
+}
+
+//! \brief the (block, buffer) pairs of the wrap (WrapPairH), cached per boundary object
+DvceArray1D<int> WrapPairs(MeshBlockPack *pp, const void *key,
+                           const MeshBoundaryBuffer *b) {
+  static std::map<const void*, DvceArray1D<int>> cache;
+  static const bool hook_ = [] {
+    Kokkos::push_finalize_hook([] {cache.clear();});
+    return true;
+  }();
+  (void) hook_;
+  auto it = cache.find(key);
+  if (it != cache.end()) return it->second;
+  std::vector<int> l;
+  for (int m=0; m<pp->nmb_thispack; ++m) {
+    for (int n=0; n<pp->pmb->nnghbr; ++n) {
+      if (WrapPairH(pp, m, n, b[n].iflux_same[0])) l.push_back(m*pp->pmb->nnghbr + n);
+    }
+  }
+  DvceArray1D<int> d("sp_wrap_pairs", l.empty() ? 1 : l.size());
+  auto h = Kokkos::create_mirror_view(d);
+  h(0) = -1;
+  for (size_t q=0; q<l.size(); ++q) h(q) = l[q];
+  Kokkos::deep_copy(d, h);
+  cache[key] = d;
+  return d;
+}
 } // namespace
 
 //----------------------------------------------------------------------------------------
@@ -156,6 +196,10 @@ static int SeamFluxVl() {
 #else
   return 1;
 #endif
+}
+
+bool MeshBoundaryValuesCC::Wrap() const {
+  return pmy_pack->pmesh->sp_wrap_x2 && !seam_raw;
 }
 
 //----------------------------------------------------------------------------------------
@@ -184,7 +228,8 @@ TaskStatus MeshBoundaryValuesCC::InitFluxSeamRecv(const int nvars) {
     for (int n=0; n<nnghbr; ++n) {
       if ((nghbr.h_view(m,n).gid >= 0) &&
           SeamFaceGeom(recvbuf[n].iflux_same[0], is_, ie_, js_, ks_, x2f, sg) &&
-          SeamPairWantedH(pmy_pack, m, n, seam_same_panel)) {
+          (Wrap() ? WrapPairH(pmy_pack, m, n, recvbuf[n].iflux_same[0])
+                  : SeamPairWantedH(pmy_pack, m, n, seam_same_panel))) {
         int drank = nghbr.h_view(m,n).rank;
         if (drank != global_variable::my_rank) {
           // tag uses the local ID and buffer index of the *receiving* MeshBlock
@@ -234,9 +279,10 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
   const int sfm_ = pmy_pack->pmesh->cs_seam_flux;
   const int sfv_ = (seam_flux_var >= 0 && !sraw) ? seam_flux_var : -1;
 
-  const bool ssp_ = seam_same_panel;
-  auto xpp_ = ssp_ ? SamePanelFacePairs(pmy_pack, this)
-                   : CrossPanelPairs(pmy_pack, this);
+  const bool ssp_ = seam_same_panel, wrp_ = Wrap();
+  auto xpp_ = wrp_ ? WrapPairs(pmy_pack, this, recvbuf)
+                   : (ssp_ ? SamePanelFacePairs(pmy_pack, this)
+                           : CrossPanelPairs(pmy_pack, this));
   Kokkos::TeamPolicy<> policy(DevExeSpace(), (xpp_.extent_int(0)*nvar), Kokkos::AUTO,
                               SeamFluxVl());
   BvalsTeamFor("SeamFluxSendLocal", policy, KOKKOS_LAMBDA(TeamMember_t tmember) {
@@ -262,7 +308,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
     const int my_panel = mbpanel.d_view(m);
     const int dst_panel = nghbr.d_view(m,n).panel;
     // seam_same_panel
-    if ((dst_panel == my_panel) != ssp_) {
+    if (!wrp_ && (dst_panel == my_panel) != ssp_) {
       return;
     }
     // off-rank neighbours: second kernel
@@ -286,7 +332,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
 
     // the seam index map, exactly as in MeshBoundaryValuesCC::PackAndSendCC
     int aj = 1, bj = 0, ak = 1, bk = 0, sj = 1, sk = nj;
-    if (!ssp_) {   // one chart (seam_same_panel) = the identity map
+    if (!ssp_ && !wrp_) {   // one chart (seam_same_panel, the wrap): identity map
       const PanelBoundaries pb = GetPanelBoundary(my_panel, dst_panel);
       const int rev_a_preswap = (pb.swap_ax == 1) ? pb.rev_b : pb.rev_a;
       const int rev_b_preswap = (pb.swap_ax == 1) ? pb.rev_a : pb.rev_b;
@@ -310,7 +356,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
     const int vb = v - vv;
     const bool vpair = (vv == IM2) || (vv == IM3);
     const bool bpair = (sxb_ >= 0) && ((vv == sxb_) || (vv == sxb_ + 1));
-    const bool xform = !sxoff_ && !ssp_ && (vpair || bpair);
+    const bool xform = !sxoff_ && !ssp_ && !wrp_ && (vpair || bpair);
     const int p0 = vb + (bpair ? sxb_ : IM2);
     const bool first_ = bpair ? (vv == sxb_) : (vv == IM2);
 
@@ -380,7 +426,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
     const int my_panel = mbpanel.d_view(m);
     const int dst_panel = nghbr.d_view(m,n).panel;
     // seam_same_panel
-    if ((dst_panel == my_panel) != ssp_) {
+    if (!wrp_ && (dst_panel == my_panel) != ssp_) {
       return;
     }
     // on-rank neighbours: first kernel
@@ -402,7 +448,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
 
     // the seam index map, exactly as in MeshBoundaryValuesCC::PackAndSendCC
     int aj = 1, bj = 0, ak = 1, bk = 0, sj = 1, sk = nj;
-    if (!ssp_) {   // one chart (seam_same_panel) = the identity map
+    if (!ssp_ && !wrp_) {   // one chart (seam_same_panel, the wrap): identity map
       const PanelBoundaries pb = GetPanelBoundary(my_panel, dst_panel);
       const int rev_a_preswap = (pb.swap_ax == 1) ? pb.rev_b : pb.rev_a;
       const int rev_b_preswap = (pb.swap_ax == 1) ? pb.rev_a : pb.rev_b;
@@ -426,7 +472,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
     const int vb = v - vv;
     const bool vpair = (vv == IM2) || (vv == IM3);
     const bool bpair = (sxb_ >= 0) && ((vv == sxb_) || (vv == sxb_ + 1));
-    const bool xform = !sxoff_ && !ssp_ && (vpair || bpair);
+    const bool xform = !sxoff_ && !ssp_ && !wrp_ && (vpair || bpair);
     const int p0 = vb + (bpair ? sxb_ : IM2);
     const bool first_ = bpair ? (vv == sxb_) : (vv == IM2);
 
@@ -486,7 +532,8 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
     for (int n=0; n<nnghbr; ++n) {
       if ((nghbr_h.h_view(m,n).gid >= 0) &&
           SeamFaceGeom(sendbuf[n].iflux_same[0], is_h, ie_h, js_h, ks_h, x2f_h, sg_h) &&
-          SeamPairWantedH(pmy_pack, m, n, seam_same_panel)) {
+          (Wrap() ? WrapPairH(pmy_pack, m, n, sendbuf[n].iflux_same[0])
+                  : SeamPairWantedH(pmy_pack, m, n, seam_same_panel))) {
         int dn = nghbr_h.h_view(m,n).dest;
         int drank = nghbr_h.h_view(m,n).rank;
         if (drank != my_rank) {
@@ -539,7 +586,8 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
       if ((nghbr.h_view(m,n).gid >= 0) &&
           SeamFaceGeom(recvbuf[n].iflux_same[0], cs_indcs.is, cs_indcs.ie,
                        cs_indcs.js, cs_indcs.ks, x2f_h, sg_h) &&
-          SeamPairWantedH(pmy_pack, m, n, seam_same_panel) &&
+          (Wrap() ? WrapPairH(pmy_pack, m, n, recvbuf[n].iflux_same[0])
+                  : SeamPairWantedH(pmy_pack, m, n, seam_same_panel)) &&
           (nghbr.h_view(m,n).rank != global_variable::my_rank)) {
         int test;
         int ierr = MPI_Test(&(recvbuf[n].flux_req[m]), &test, MPI_STATUS_IGNORE);
@@ -616,7 +664,8 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
   }
   // only variable sfv_ (see bvals.hpp; this is an averaging mode)
   const int sfv_ = seam_flux_var;
-  auto xpp_ = CrossPanelPairs(pmy_pack, this);
+  const bool wrp_ = Wrap();
+  auto xpp_ = wrp_ ? WrapPairs(pmy_pack, this, recvbuf) : CrossPanelPairs(pmy_pack, this);
   Kokkos::TeamPolicy<> policy(DevExeSpace(), (xpp_.extent_int(0)*nvar), Kokkos::AUTO,
                               SeamFluxVl());
   BvalsTeamFor("SeamFluxRecv", policy, KOKKOS_LAMBDA(TeamMember_t tmember) {
@@ -639,7 +688,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
                       cs_indcs.js, cs_indcs.ks, x2face, sgn)) {
       return;
     }
-    if (nghbr.d_view(m,n).panel == mbpanel.d_view(m)) {
+    if (!wrp_ && nghbr.d_view(m,n).panel == mbpanel.d_view(m)) {
       return;
     }
 

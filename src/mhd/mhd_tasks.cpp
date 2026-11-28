@@ -160,7 +160,7 @@ TaskStatus MHD::InitRecv(Driver *pdrive, int stage) {
       if (tstat != TaskStatus::complete) return tstat;
     }
     // see the note in SendFlux
-    if (pmy_pack->pmesh->use_cubed_sphere) {
+    if (pmy_pack->pmesh->flux_seam) {
       tstat = pbval_u->InitFluxSeamRecv(nmhd+nscalars);
       if (tstat != TaskStatus::complete) return tstat;
     }
@@ -323,7 +323,7 @@ TaskStatus MHD::SendFlux(Driver *pdrive, int stage) {
   // mass and energy drift secularly. This is the cell-centred counterpart of the seam
   // EMF exchange that already makes the field single-valued. Mutually exclusive with the
   // above: refinement and the cubed sphere cannot both be on.
-  if (pmy_pack->pmesh->use_cubed_sphere) {
+  if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->PackAndSendFluxSeamCC(uflx);
   }
   return tstat;
@@ -341,7 +341,7 @@ TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
     tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
   }
   // see the note in SendFlux
-  if (pmy_pack->pmesh->use_cubed_sphere) {
+  if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
   return tstat;
@@ -944,7 +944,7 @@ TaskStatus MHD::ClearSend(Driver *pdrive, int stage) {
   if (stage >= 0) {
     // with SMR/AMR check sends of restricted fluxes of U complete
     // (and on the cubed sphere, the panel-seam flux sends: see Hydro::ClearSend)
-    if (pmy_pack->pmesh->multilevel || pmy_pack->pmesh->use_cubed_sphere) {
+    if (pmy_pack->pmesh->multilevel || pmy_pack->pmesh->flux_seam) {
       tstat = pbval_u->ClearFluxSend();
       if (tstat != TaskStatus::complete) return tstat;
     }
@@ -1004,7 +1004,7 @@ TaskStatus MHD::ClearRecv(Driver *pdrive, int stage) {
   // do not check flux receives when stage < 0 (i.e. ICs)
   if (stage >= 0) {
     // with SMR/AMR check receives of restricted fluxes of U complete
-    if (pmy_pack->pmesh->multilevel || pmy_pack->pmesh->use_cubed_sphere) {
+    if (pmy_pack->pmesh->multilevel || pmy_pack->pmesh->flux_seam) {
       tstat = pbval_u->ClearFluxRecv();
       if (tstat != TaskStatus::complete) return tstat;
     }
