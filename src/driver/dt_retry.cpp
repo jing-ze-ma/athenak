@@ -29,7 +29,6 @@
 #include "mhd/mhd.hpp"
 #include "diffusion/resistivity.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "hydro/hydro_dtretry_visit.hpp"
 #include "hydro/hydro_am.hpp"
 #include "hydro/hydro_am_dtretry_visit.hpp"

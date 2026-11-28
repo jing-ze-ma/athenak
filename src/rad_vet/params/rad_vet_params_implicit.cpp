@@ -23,7 +23,6 @@
 #include "hydro/hydro_am.hpp"
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/recipe.hpp"
 

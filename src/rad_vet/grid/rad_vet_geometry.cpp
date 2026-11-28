@@ -32,7 +32,6 @@
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cubed_sphere.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
 
 namespace radvet {

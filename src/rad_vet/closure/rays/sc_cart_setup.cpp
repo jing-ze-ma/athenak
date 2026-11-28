@@ -33,7 +33,6 @@
 #include "coordinates/grid_stretch.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/closure/rays/sc_cart_sum.hpp"
 #include "utils/recipe.hpp"
 

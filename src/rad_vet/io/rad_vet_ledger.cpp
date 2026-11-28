@@ -20,7 +20,6 @@
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"

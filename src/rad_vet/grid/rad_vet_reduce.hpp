@@ -14,7 +14,6 @@
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "utils/repro_sum.hpp"
 
 #if MPI_PARALLEL_ENABLED

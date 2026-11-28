@@ -173,7 +173,7 @@ class RadiationVet {
   // fold dtnew into Mesh::NewTimeStep (no sub-cycling, or no other module sets dt)
   bool sets_mesh_dt{};
 
-  // implicit transport (rad_vet_implicit.hpp)
+  // implicit transport (rad_vet_defs.hpp)
   int nstage{};                 // 1: one stage solve per task-list pass
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
@@ -250,7 +250,7 @@ class RadiationVet {
   // the accumulator, allocated to the shape of arad_ref
   DvceArray4D<Real> FrefWacc();
 
-  // ---- implicit face fluxes (constants: rad_vet_implicit.hpp)
+  // ---- implicit face fluxes (constants: rad_vet_defs.hpp)
   // time2_face_fct: the restart file carries K1's face energy flux t2pf1 (one slab per
   // direction, kVetFaxRstMagic). Old files' implicit_hr_cmem_rst slabs: read, ignored.
   int FaxRstNslab() const {

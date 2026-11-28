@@ -18,7 +18,6 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/grid_stretch.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #if defined(KOKKOS_ENABLE_CUDA)

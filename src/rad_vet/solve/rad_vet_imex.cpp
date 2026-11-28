@@ -34,7 +34,6 @@
 #include "hydro/hydro_am.hpp"
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/eint_from_cons.hpp"

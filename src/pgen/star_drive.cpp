@@ -26,7 +26,6 @@
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/time_table.hpp"
 #include "pgen/star_drive.hpp"

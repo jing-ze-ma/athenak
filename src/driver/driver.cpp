@@ -34,7 +34,6 @@
 #include "ion-neutral/ion-neutral.hpp"
 #include "radiation/radiation.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "driver.hpp"
 #include "diffusion/resistivity.hpp"
 #include "gravity/gravity.hpp"

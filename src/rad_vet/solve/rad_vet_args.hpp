@@ -20,7 +20,7 @@
 #include "globals.hpp"
 #include "bvals/bvals.hpp"
 #include "eos/eos.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
+#include "rad_vet/params/rad_vet_defs.hpp"
 #include "reconstruct/plm.hpp"
 #include "utils/repro_sum.hpp"
 

@@ -94,7 +94,6 @@
 #include "coordinates/cell_locations.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rad_vet_closure.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"

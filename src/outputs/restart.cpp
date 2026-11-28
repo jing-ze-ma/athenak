@@ -39,7 +39,6 @@
 #include "z4c/z4c.hpp"
 #include "radiation/radiation.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "srcterms/turb_driver.hpp"
 #include "pgen/pgen.hpp"
 #include "utils/two_stream_warm_rst.hpp"
