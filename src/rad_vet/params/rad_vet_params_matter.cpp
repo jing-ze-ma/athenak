@@ -344,6 +344,15 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  if (pin->DoesParameterExist("rad_vet", "force_reference_tau")) {
+    fref_tau = pin->GetReal("rad_vet", "force_reference_tau");
+    if (force_ref != VET_FREF_WB_ARAD || !(fref_tau >= 0.0)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/force_reference_tau needs force_reference = wb_arad "
+        << "and tau >= 0" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {
     const std::string hi = pin->DoesParameterExist("time", "integrator") ?

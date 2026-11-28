@@ -372,6 +372,12 @@ flux rows are written about the rays' own steady state (with `closure_consistenc
 (`steady_init = steady`) begins from the scheme's own discrete equilibrium. The remaining
 motion is at the solver-tolerance level, not round-off.
 
+With `force_reference_tau` (prototype, off by default) the reference follows the star. It
+changes only between accepted steps, so every stage and solve of a step holds one reference.
+The withheld force and its work are therefore booked exactly as with a fixed one. The change
+`w (a_rad - a_ref)` enters the hydro walks as half-cell line integrals (`WbRadPhi`, the
+`wb_arad_md` path), local to each cell, with no radial integration across blocks.
+
 A rotating ray set is a new angular discretisation at every turn, so its closure of the same
 static state differs by the set's pattern error (~1e-4 in F) and a static envelope has no
 discrete equilibrium to keep (v/c_s ~1e-4 - 1e-3). With `vet_rotate_avg_ema_wb = true` the

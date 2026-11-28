@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -27,6 +28,7 @@
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
+#include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/recipe.hpp"
 
@@ -215,6 +217,65 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
                 << (fref_wsplit ? "split" : "full") << std::endl;
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefDynAccept
+//! \brief force_reference_tau, after an accepted step (between steps, so every stage and
+//! solve of a step holds one reference: its work split and the ledger's books stay
+//! exact): arad_ref += w r, r = cln_fref 1 (the step's last write-back's residual, then
+//! cleared), w = min(1, dt/tau); the x1 walks' half-cell potentials of the change
+//! (cln_fref 3 face to centre, 4 centre to face, WbRadPhi) follow, ghosts exchanged
+
+void RadiationVet::FrefDynAccept(const Real dt) {
+  if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
+  const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, n1 = id.ie - is + 1;
+  const int nji = (id.je - js + 1)*n1, nkji = (id.ke - ks + 1)*nji;
+  Real mx[2] = {0.0, 0.0};   // max |r|, max |arad_ref| (CLEAN FREFDYN)
+  const int nt = pmy_pack->nmb_thispack*nkji;
+  Kokkos::parallel_reduce("vet_frefdyn", Kokkos::RangePolicy<DevExeSpace>(0, nt),
+  KOKKOS_LAMBDA(const int idx, Real &mr, Real &ma) {
+    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+    const int i = is + idx%n1;
+    const Real r = fr(m,1,k,j,i), d = w*r;
+    a(m,k,j,i) += d;
+    fr(m,0,k,j,i) = a(m,k,j,i);
+    fr(m,1,k,j,i) = 0.0;
+    fr(m,3,k,j,i) += d*(x1v(m,i) - x1f(m,i));
+    fr(m,4,k,j,i) += d*(x1f(m,i+1) - x1v(m,i));
+    mr = fmax(mr, fabs(r));
+    ma = fmax(ma, fabs(a(m,k,j,i)));
+  }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
+  GhostFill(cln_fref, 3, 2, true, 0);
+  cln_fref_set = true;
+  mx[0] = GlobalReduce(mx[0], true);
+  mx[1] = GlobalReduce(mx[1], true);
+  if (global_variable::my_rank == 0) {
+    std::printf("CLEAN FREFDYN cycle %d w %.6e max|a_rad - a_ref| %.6e max|a_ref| %.6e\n",
+                pmy_pack->pmesh->ncycle, w, mx[0], mx[1]);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefDynRestore
+//! \brief force_reference_tau on a restart: arad_ref of the file (cln_fref 0) over the
+//! problem generator's (Driver::Initialize, after it)
+
+void RadiationVet::FrefDynRestore() {
+  if (!(fref_tau >= 0.0) || !cln_fref_set) return;
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  par_for("vet_frefrst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    a(m,k,j,i) = fr(m,0,k,j,i);
+  });
 }
 
 //----------------------------------------------------------------------------------------
