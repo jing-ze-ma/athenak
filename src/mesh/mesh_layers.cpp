@@ -28,6 +28,7 @@
 #include "meshblock_pack.hpp"
 #include "nghbr_index.hpp"
 #include "mesh_layers.hpp"
+#include "prolongation.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
 
@@ -888,47 +889,7 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
         bi[c1][a2][a3] = pb1(D + 1, a2, a3);
       }
     }
-    const Real A1 = h2*h3, A2 = h1*h3, A3 = h1*h2;
-    if (c1 == 2) {
-      // the mid plane: the faces' mean, shifted so that the inner half's net flux is 0
-      Real fin = 0.0, fmid = 0.0, lat = 0.0;
-      for (int a3 = 0; a3 < c3; ++a3) {
-        for (int a2 = 0; a2 < c2; ++a2) {
-          bi[1][a2][a3] = 0.5*(bi[0][a2][a3] + bi[2][a2][a3]);
-          fin += A1*bi[0][a2][a3];
-          fmid += A1*bi[1][a2][a3];
-        }
-        lat += A2*(U2[0][a3] - L2[0][a3]);
-      }
-      for (int a2 = 0; a2 < c2 && td; ++a2) lat += A3*(U3[0][a2] - L3[0][a2]);
-      const Real dl = (fin - lat - fmid)/(c2*c3*A1);
-      for (int a3 = 0; a3 < c3; ++a3) {
-        for (int a2 = 0; a2 < c2; ++a2) bi[1][a2][a3] += dl;
-      }
-    }
-    // each x1 half: the interior lateral faces (c2 = 2)
-    for (int a1 = 0; a1 < c1; ++a1) {
-      if (c2 == 1) continue;
-      Real dv[2][2];
-      for (int a3 = 0; a3 < c3; ++a3) {
-        for (int a2 = 0; a2 < 2; ++a2) {
-          dv[a2][a3] = (bi[a1+1][a2][a3] - bi[a1][a2][a3])/h1;
-        }
-      }
-      if (td) {
-        const Real S3 = L3[a1][0] + L3[a1][1] -
-                        h3*(dv[0][0] + dv[1][0] + (U2[a1][0] - L2[a1][0])/h2);
-        const Real S2 = L2[a1][0] + L2[a1][1] -
-                        h2*(dv[0][0] + dv[0][1] + (U3[a1][0] - L3[a1][0])/h3);
-        const Real D2 = 0.5*((L2[a1][0] - L2[a1][1]) + (U2[a1][0] - U2[a1][1]));
-        I2[a1][0] = 0.5*(S2 + D2);
-        I2[a1][1] = 0.5*(S2 - D2);
-        I3[a1][0] = L3[a1][0] - h3*(dv[0][0] + (I2[a1][0] - L2[a1][0])/h2);
-        I3[a1][1] = S3 - I3[a1][0];
-      } else {
-        I2[a1][0] = I2[a1][1] = L2[a1][0] - h2*dv[0][0];
-      }
-    }
+    ProlongFCInteriorWidths(c1, c2, c3, td, h1, h2, h3, L2, U2, L3, U3, bi, I2, I3);
     // writes (children inside the ghost range and the domain)
     const int N2 = in(ms, iN2), N3 = in(ms, iN3);
     auto okc2 = [&](const int jj) {
