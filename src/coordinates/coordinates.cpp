@@ -1027,12 +1027,14 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
   const int aks = aidx.ks, ake = aidx.ke;
 
   int nceilv_ = 0;
+  Real fde_ = 0.0;   // floor ledger (EventCounters flr_de_v), as the hydro raise
+  auto cvol_ = volume;
   const int nkji = (ku - kl + 1)*(ju - jl + 1)*(iu - il + 1);
   const int nji = (ju - jl + 1)*(iu - il + 1);
   const int ni = (iu - il + 1);
   Kokkos::parallel_reduce("cs_raisev_mhd",
   Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int &idx, int &sumv) {
+  KOKKOS_LAMBDA(const int &idx, int &sumv, Real &sfde) {
     const int m = idx/nkji;
     const int k = (idx - m*nkji)/nji + kl;
     const int j = (idx - m*nkji - (k - kl)*nji)/ni + jl;
@@ -1078,6 +1080,7 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
       sumv++;
     }
     if (ceil_used || floored) {
+      if (act_) {sfde += cvol_(m,k,j,i)*(etot - u0(m,IEN,k,j,i));}
       u0(m,IEN,k,j,i) = etot;
     }
     w0(m,IVX,k,j,i) = v1;
@@ -1089,7 +1092,8 @@ void Coordinates::GnomonicEquiangleRaiseVelMHD(DvceArray5D<Real> &u0,
       wtemp_(m,k,j,i) = temp;
     }
     w0(m,IEN,k,j,i) = eint;
-  }, Kokkos::Sum<int>(nceilv_));
+  }, Kokkos::Sum<int>(nceilv_), Kokkos::Sum<Real>(fde_));
+  pmy_pack->pmesh->ecounter.flr_de_v += fde_*pmy_pack->pmhd->peos->flr_w;
   pmy_pack->pmesh->ecounter.neos_vceil += nceilv_;
   return;
 }
