@@ -83,6 +83,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
   // at all on the panel axes.  sp and Cartesian are untouched.
   const bool cs_ = pmy_pack->pmesh->use_cubed_sphere;
   auto &sncell_ = pmy_pack->pcoord->sin_cell;
+  auto &cncell_ = pmy_pack->pcoord->cos_cell;
   const bool multi_d_ = pmy_pack->pmesh->multi_d;
   const bool three_d_ = pmy_pack->pmesh->three_d;
 
@@ -226,6 +227,10 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
         Real w_bx = bcc0_(m,IBX,k,j,i);
         Real w_by = bcc0_(m,IBY,k,j,i);
         Real w_bz = bcc0_(m,IBZ,k,j,i);
+        // the x2 sweep's frame on the cubed sphere is {nhat_xi, e_eta, rhat}: its normal
+        // field is B.nhat_xi = s by - c bz, not bcc's B.e_xi, and B.e_eta = c by + s bz
+        const Real w_bn2 = cs_ ? sncell_(m,k,j)*w_by - cncell_(m,k,j)*w_bz : w_by;
+        const Real w_bt2 = cs_ ? cncell_(m,k,j)*w_by + sncell_(m,k,j)*w_bz : w_bz;
         Real cf;
         Real p = eos.IdealGasPressure(w0_(m,ipr_,k,j,i));
         // For a general EOS the pressure and Gamma_1 were evaluated once per cell in
@@ -247,11 +252,11 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
         max_dv1 = fabs(w0_(m,IVX,k,j,i)) + cf;
 
         if (eos.IsGeneral()) {
-          cf = eos.FastSpeedFromP(w_d, pg, g1, w_by, w_bz, w_bx);
+          cf = eos.FastSpeedFromP(w_d, pg, g1, w_bn2, w_bt2, w_bx);
         } else if (eos.is_ideal) {
-          cf = eos.IdealMHDFastSpeed(w_d, p, w_by, w_bz, w_bx);
+          cf = eos.IdealMHDFastSpeed(w_d, p, w_bn2, w_bt2, w_bx);
         } else {
-          cf = eos.IdealMHDFastSpeed(w_d, w_by, w_bz, w_bx);
+          cf = eos.IdealMHDFastSpeed(w_d, w_bn2, w_bt2, w_bx);
         }
         max_dv2 = fabs(w0_(m,IVY,k,j,i))
                  + (cs_ ? cf/sncell_(m,k,j) : cf);
@@ -302,9 +307,9 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
           }
           const bool ideal = (eos.is_ideal && !eos.IsGeneral());
           const Real gm1 = ideal ? (eos.gamma - 1.0) : 0.0;
-          const Real bb[3] = {w_bx, w_by, w_bz};
           Real cfd[3];
           for (int a = 0; a < 3; ++a) {
+            const Real bb[3] = {w_bx, (a == 1) ? w_bn2 : w_by, (a == 1) ? w_bt2 : w_bz};
             const Real pr = fmax(dd[a], 0.0)*er;
             Real ceq2;
             if (ideal) {
