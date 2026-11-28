@@ -32,6 +32,7 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 
@@ -230,6 +231,19 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
       a(m,c0+n,k,j,i) = h(m,o+n,k,j,i);
     });
     o += s.nc;
+  }
+  // layered mesh: the ghosts across the x1 interfaces (mesh/mesh_layers.cpp)
+  if (pmy_pack->pmesh->layered) {
+    if constexpr (std::is_same<T, Real>::value) {
+      for (auto &s : sg) {
+        pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc);
+      }
+    } else {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "GhostExchange: a non-Real array on a layered mesh"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
   }
   for (auto &s : sg) {
     if (s.phys) GhostPhys(s.a, s.c0, s.nc);
