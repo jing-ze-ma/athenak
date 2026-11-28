@@ -2507,7 +2507,8 @@ def t_cart_stretch(c):
     rad_marshak stretched 128 (_u uniform 128) against uniform 512, L1 of E over the fine
     one's.  wave_d*: the wave_cart box stretched (periodic, 40 cycles): drifts of the gas
     mass and of the gas + radiation energy; p_ledger: END and the radiation step's book
-    (rad, from cycle 1; rad0: cycle 0, the start-up of the face F) over the gross P."""
+    (rad; the first cycle's face F from the cells is a rebase, p_ledger::Rebase) over the
+    gross P."""
     out = {'warnings': 0}
     vm = lambda d: float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
     uni = {'mesh/use_grid_stretch_r': 'false'}
@@ -2631,8 +2632,7 @@ def t_cart_stretch(c):
     L = pledger(d)
     pb = lambda q, k: float(np.abs(q[k]*q['dt'][0]).max()/q['gross'][0])
     out['wave_dP_END'] = max(pb(q, 'END') for q in L)   # (gas + radiation P, its books
-    out['wave_dP_rad'] = max(pb(q, 'rad') for q in L[1:])   # over the gross sum V |p|)
-    out['wave_dP_rad0'] = pb(L[0], 'rad')
+    out['wave_dP_rad'] = max(pb(q, 'rad') for q in L)   # over the gross sum V |p|)
     out['warnings'] += warn(d)
     hu, rv = vett.bins(d, 'hydro_u'), vett.bins(d, 'vet')
     tot = []

@@ -197,6 +197,15 @@ inline void Take(Mesh *pm, const int c, const bool book) {
   have_base = true;
 }
 
+//! a change of representation, not of momentum (the first cycle's face fluxes from the
+//! cells, InitFaceFluxes): new sums, the step's base shifted by their jump, no book
+inline void Rebase(Mesh *pm) {
+  if (!on || !have_base) return;
+  const Real g[3] = {pg[0], pg[1], pg[2]}, r[3] = {pr[0], pr[1], pr[2]};
+  Take(pm, kGap, false);
+  for (int q = 0; q < 3; ++q) p0[q] += pg[q] - g[q] + pr[q] - r[q];
+}
+
 inline void Discard(Mesh *pm);
 inline void Mark(Mesh *pm, const char *name) {
   if (!on) return;

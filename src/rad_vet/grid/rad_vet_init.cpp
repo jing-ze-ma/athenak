@@ -37,6 +37,7 @@
 #include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/params/rad_vet_implicit.hpp"
+#include "utils/p_ledger.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 
@@ -716,7 +717,11 @@ void RadiationVet::SolveBegin() {
   // 1. starting face fluxes on the first cycle (restarts carry them)
   if (!cln_faces_set) {
     cln_faces_set = true;
-    if (pmy_pack->pmesh->ncycle == 0) InitFaceFluxes();
+    if (pmy_pack->pmesh->ncycle == 0) {
+      InitFaceFluxes();
+      // (the cell means move sum V F/c^2 at O(dx^2) unless symmetric: a rebase)
+      p_ledger::Rebase(pmy_pack->pmesh);
+    }
   }
 }
 
