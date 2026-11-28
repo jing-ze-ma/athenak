@@ -167,11 +167,6 @@ void Mesh::LayerSetup(ParameterInput *pin) {
       (lay_f.front() != lay_f.back() || lay_f1.front() != lay_f1.back())) {
     LayFatal("a periodic x1 needs the same factors in the first and the last layer");
   }
-  for (int r = 1; r < lay_nrow; ++r) {
-    if (lay_f1[r] != lay_f1[r-1] && pin->DoesBlockExist("mhd")) {
-      LayFatal("an x1 factor change is not supported with <mhd> yet");
-    }
-  }
   if (global_variable::my_rank == 0) {
     std::cout << "<mesh>: " << f.size() << " x1 layers, lateral factors";
     for (int v : f) std::cout << " " << v;
@@ -367,7 +362,6 @@ void LayerBV::BuildPlan(Kind kind) {
       int role, t2, t1;
       SideTypes(pm, l.lx1, s, role, t2, t1);
       if (role == 0 || (conly && role == 1)) continue;
-      if (kind >= kB1 && kind <= kB3 && t1 != 0) continue;   // (<mhd>: no x1 change yet)
       const int row = l.lx1 + 2*s - 1, fo = pm->lay_f[row];
       const int no2 = pm->mesh_indcs.nx2/fo, no3 = td ? pm->mesh_indcs.nx3/fo : 1;
       const int nb2 = no2/nx2, nb3 = td ? no3/nx3 : 1;
@@ -379,7 +373,10 @@ void LayerBV::BuildPlan(Kind kind) {
       const int b2 = a2, b3 = a3;
       if (!td && kind == kE2) e3 = 1;   // (2-D: both x3 faces of the edge)
       int d0 = 0, d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng - 1 : ng - 1);
-      if (kind == kB1) {d0 = 1; d1 = ng;}
+      if (kind == kB1) {
+        d0 = 1;
+        d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng : ng);
+      }
       if (conly) d1 = 0;
       for (int G3 = a3; G3 <= e3; ++G3) {
         int w3 = G3, lx3 = 0, k = id.ks + G3;
@@ -685,6 +682,7 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
   KOKKOS_LAMBDA(const int ms, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
+    if (in(ms, iT2) == 0) {e2(m,k,j,i) = s2(ms,0,k - ks,j - js,0); return;}
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : k - ks;
     e2(m,k,j,i) = 0.5*(s2(ms,0,t3,t2,0) + s2(ms,0,t3,t2+1,0));
   });
@@ -692,6 +690,7 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
   KOKKOS_LAMBDA(const int ms, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
+    if (in(ms, iT2) == 0) {e3(m,k,j,i) = s3(ms,0,k - ks,j - js,0); return;}
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
     e3(m,k,j,i) = td ? 0.5*(s3(ms,0,t3,t2,0) + s3(ms,0,t3+1,t2,0)) : s3(ms,0,0,t2,0);
   });
@@ -700,11 +699,17 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
 //----------------------------------------------------------------------------------------
 //! \fn void LayerBV::FillFC
 //! \brief the ghost face field across the interfaces. Coarse side: face means of the
-//! children. Fine side, per coarse parent cell: the children's faces on the coarse faces
-//! are the minmod-limited lateral prolongation (mean-preserving), the interface face is
-//! the fine block's own, and the interior x2 / x3 faces solve div B = 0 in each child
-//! (rank 3; the free mode: the interior x2 face's x3 variation = the mean of the coarse
-//! x2 faces'), so every ghost cell is divergence-free
+//! children. Fine side, per coarse parent cell (c1 x c2 x c3 children, c = 1 or 2):
+//! 1. the children's faces on the parent's faces: minmod-limited, mean-preserving
+//! prolongation along the refined tangential directions (along x1 the inner neighbour of
+//! the first parent is this side's own cells, restricted); the interface face is the fine
+//! block's own;
+//! 2. with c1 = 2 the interior x1 plane: the mean of the parent's two x1 faces, shifted
+//! so that the inner half's net flux vanishes;
+//! 3. in each x1 half with c2 = 2, the interior x2 / x3 faces solve div B = 0 in its
+//! 2 x 2 children (rank 3; the free mode: the interior x2 face's x3 variation = the mean
+//! of the parent's x2 faces'),
+//! so every ghost cell is divergence-free.
 
 void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -724,119 +729,205 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
   auto in = inf.d_view;
   auto b1 = b.x1f, b2 = b.x2f, b3 = b.x3f;
   auto &size = pmy_pack->pmb->mb_size;
-  // coarse side: face means
+  // x1 face / cell index at distance e from the interface on side s
+  auto xf = KOKKOS_LAMBDA(const int s, const int e) {
+    return (s == 0) ? is - e : ie + 1 + e;
+  };
+  auto xc = KOKKOS_LAMBDA(const int s, const int e) {
+    return (s == 0) ? is - 1 - e : ie + 1 + e;
+  };
+  // coarse side: face means over the children
   par_for("lay_fc1c", DevExeSpace(), 0, 2*nmb - 1, 1, ng, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m;
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
-    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
-    b1(m,k,j,(s == 0) ? is - d : ie + 1 + d) =
-        td ? 0.25*((s1(ms,0,t3,t2,d) + s1(ms,0,t3,t2+1,d)) +
-                   (s1(ms,0,t3+1,t2,d) + s1(ms,0,t3+1,t2+1,d)))
-           : 0.5*(s1(ms,0,0,t2,d) + s1(ms,0,0,t2+1,d));
+    const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
+    const int c1 = (t1 == 2) ? 2 : 1;
+    const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
+    Real q = 0.0;
+    for (int a3 = 0; a3 < c3; ++a3) {
+      for (int a2 = 0; a2 < c2; ++a2) q += s1(ms,0,u3+a3,u2+a2,c1*d);
+    }
+    b1(m,k,j,xf(s, d)) = q/(c2*c3);
   });
   par_for("lay_fc2c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng,
           je + ng + 1,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m;
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 > in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
-    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
-    b2(m,k,j,(s == 0) ? is - 1 - d : ie + 1 + d) =
-        td ? 0.5*(s2(ms,0,t3,t2,d) + s2(ms,0,t3+1,t2,d)) : s2(ms,0,0,t2,d);
+    const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
+    const int c1 = (t1 == 2) ? 2 : 1;
+    const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
+    Real q = 0.0;
+    for (int a1 = 0; a1 < c1; ++a1) {
+      for (int a3 = 0; a3 < c3; ++a3) q += s2(ms,0,u3+a3,u2,c1*d+a1);
+    }
+    b2(m,k,j,xc(s, d)) = q/(c1*c3);
   });
   par_for("lay_fc3c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, td ? k1 + 1 : ks + 1,
           js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m;
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 > in(ms, iN3)))) return;
-    const int t2 = 2*g2 - in(ms, iB2), t3 = td ? 2*g3 - in(ms, iB3) : 0;
-    b3(m,k,j,(s == 0) ? is - 1 - d : ie + 1 + d) =
-        0.5*(s3(ms,0,t3,t2,d) + s3(ms,0,t3,t2+1,d));
+    const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
+    const int c1 = (t1 == 2) ? 2 : 1;
+    const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
+    Real q = 0.0;
+    for (int a1 = 0; a1 < c1; ++a1) {
+      for (int a2 = 0; a2 < c2; ++a2) q += s3(ms,0,u3,u2+a2,c1*d+a1);
+    }
+    b3(m,k,j,xc(s, d)) = q/(c1*c2);
   });
-  // fine side: per coarse parent (d, G3, G2)
-  const int nJ = Fd2(nx2 + ng - 1) - Fd2(-ng) + 1;
-  const int nK = td ? Fd2(nx3 + ng - 1) - Fd2(-ng) + 1 : 1;
-  par_for("lay_fcf", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, 0, nK - 1, 0, nJ - 1,
-  KOKKOS_LAMBDA(const int ms, const int d, const int K, const int J) {
+  // fine side: per coarse parent (D, G3, G2)
+  const int nD = ng, nJ = nx2 + 2*ng, nK = td ? nx3 + 2*ng : 1;
+  par_for("lay_fcf", DevExeSpace(), 0, 2*nmb - 1, 0, nD - 1, 0, nK - 1, 0, nJ - 1,
+  KOKKOS_LAMBDA(const int ms, const int D, const int K, const int J) {
     if (in(ms, iTyp) != 1) return;
-    const int m = ms/2, s = ms - 2*m;
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
+    const int c1 = (t1 == 1) ? 2 : 1, c2 = (t2 == 1) ? 2 : 1;
+    const int c3 = (td && t2 == 1) ? 2 : 1;
+    if (c1*D > ng - 1) return;
     const int g02 = in(ms, iG2), g03 = in(ms, iG3);
-    const int no2 = in(ms, iN2)/2, no3 = td ? in(ms, iN3)/2 : 1;
-    const int G2 = Fd2(g02 - ng) + J, G3 = td ? Fd2(g03 - ng) + K : 0;
+    const int no2 = in(ms, iN2)/c2, no3 = td ? in(ms, iN3)/c3 : 1;
+    const int G2 = Fd2(g02 - ng)*(c2 - 1) + (2 - c2)*(g02 - ng) + J;
+    const int G3 = td ? Fd2(g03 - ng)*(c3 - 1) + (2 - c3)*(g03 - ng) + K : 0;
+    if (c2 == 2 && J > Fd2(g02 + nx2 + ng - 1) - Fd2(g02 - ng)) return;
+    if (td && c3 == 2 && K > Fd2(g03 + nx3 + ng - 1) - Fd2(g03 - ng)) return;
     if (!p2 && (G2 < 0 || G2 >= no2)) return;
     if (td && !p3 && (G3 < 0 || G3 >= no3)) return;
-    const int t2 = G2 - in(ms, iB2), t3 = td ? G3 - in(ms, iB3) : 0;
-    const bool ok2 = p2 || (G2 >= 1 && G2 + 1 < no2);
-    const bool ok3 = td && (p3 || (G3 >= 1 && G3 + 1 < no3));
-    const int ic = (s == 0) ? is - 1 - d : ie + 1 + d;           // the children's x1 cell
-    const int io = (s == 0) ? is - 1 - d : ie + 2 + d;           // their outer x1 face
-    const int ii = (s == 0) ? is - d : ie + 1 + d;               // their inner x1 face
-    // children: x2 half a, x3 half b; local cell / face indices
-    const int jc0 = js + 2*G2 - g02, kc0 = ks + (td ? 2*G3 - g03 : 0);
+    const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
+    const bool ok2 = c2 == 2 && (p2 || (G2 >= 1 && G2 + 1 < no2));
+    const bool ok3 = c3 == 2 && (p3 || (G3 >= 1 && G3 + 1 < no3));
+    const Real sg = (s == 0) ? -1.0 : 1.0;     // B1 along the distance from the interface
     const Real h1 = size.d_view(m).dx1, h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
-    // prolonged B1 at x1-face distance e (1..ng) for child (a, c)
-    auto p1 = [&](const int e, const int a, const int c) {
-      const Real v0 = s1(ms,0,t3,t2,e);
+    const int jc0 = js + c2*G2 - g02, kc0 = ks + (td ? c3*G3 - g03 : 0);
+    const int iif = xf(s, 0);
+    auto wv = [](const int a) {return a ? 0.25 : -0.25;};
+    // B1 (along the distance) on the parent's x1 face at coarse distance E, child
+    // (a2, a3)
+    auto pb1 = [&](const int E, const int a2, const int a3) {
+      if (E == 0) {
+        const int jj = jc0 + a2, kk = kc0 + a3;
+        if (jj >= 0 && jj < b1.extent_int(2) && kk >= 0 && kk < b1.extent_int(1)) {
+          return sg*b1(m,kk,jj,iif);
+        }
+      }
+      const int e = (E == 0) ? 1 : E;
+      const Real v0 = s1(ms,0,t3i,t2i,e);
       Real q = v0;
-      if (ok2) q += (a ? 0.25 : -0.25)*MinMod(v0 - s1(ms,0,t3,t2-1,e),
-                                              s1(ms,0,t3,t2+1,e) - v0);
-      if (ok3) q += (c ? 0.25 : -0.25)*MinMod(v0 - s1(ms,0,t3-1,t2,e),
-                                              s1(ms,0,t3+1,t2,e) - v0);
-      return q;
+      if (ok2) q += wv(a2)*MinMod(v0 - s1(ms,0,t3i,t2i-1,e), s1(ms,0,t3i,t2i+1,e) - v0);
+      if (ok3) q += wv(a3)*MinMod(v0 - s1(ms,0,t3i-1,t2i,e), s1(ms,0,t3i+1,t2i,e) - v0);
+      return sg*q;
     };
-    Real bo[2][2], bi[2][2], dv[2][2];
-    const int nc = td ? 2 : 1;
-    for (int c = 0; c < nc; ++c) {
-      for (int a = 0; a < 2; ++a) {
-        bo[a][c] = p1(d + 1, a, c);
-        const int jj = jc0 + a, kk = kc0 + c;
-        const bool in_arr = jj >= 0 && jj < b1.extent_int(2) && kk >= 0 &&
-                            kk < b1.extent_int(1);
-        bi[a][c] = (d == 0) ? (in_arr ? b1(m,kk,jj,ii) : p1(1, a, c)) : p1(d, a, c);
-        dv[a][c] = ((s == 0) ? (bi[a][c] - bo[a][c]) : (bo[a][c] - bi[a][c]))/h1;
+    // the x1 slope of a lateral face field at parent D (inner neighbour of D = 0: this
+    // side's own faces at distances 0, 1, restricted over the lateral children)
+    auto sl1 = [&](const DvceArray5D<Real> &st, const DvceArray4D<Real> &bf, const int t3,
+                   const int t2, const int j0, const int nj, const int k0f,
+                   const int nk) {
+      if (c1 != 2) return 0.0;
+      const Real v0 = st(ms,0,t3,t2,D), vp = st(ms,0,t3,t2,D+1);
+      Real vm;
+      if (D > 0) {
+        vm = st(ms,0,t3,t2,D-1);
+      } else {
+        if (j0 < 0 || j0 + nj > bf.extent_int(2) || k0f < 0 ||
+            k0f + nk > bf.extent_int(1)) {
+          return 0.0;
+        }
+        vm = 0.0;
+        for (int kk = k0f; kk < k0f + nk; ++kk) {
+          for (int jj = j0; jj < j0 + nj; ++jj) {
+            vm += bf(m,kk,jj,(s == 0) ? is : ie) + bf(m,kk,jj,(s == 0) ? is + 1 : ie - 1);
+          }
+        }
+        vm /= 2*nj*nk;
       }
-    }
-    // coarse x2 faces (lower q = 0, upper q = 1) split along x3; x3 faces split along x2
-    Real L2[2], U2[2], L3[2], U3[2], I2[2], I3[2];
+      return MinMod(v0 - vm, vp - v0);
+    };
+    // parent faces' children: L2/U2 (x2 faces lower / upper) [a1][a3], L3/U3 [a1][a2]
+    Real L2[2][2], U2[2][2], L3[2][2], U3[2][2], bi[3][2][2], I2[2][2], I3[2][2];
     for (int q = 0; q < 2; ++q) {
-      const Real v0 = s2(ms,0,t3,t2+q,d);
-      const Real sl = ok3 ? MinMod(v0 - s2(ms,0,t3-1,t2+q,d), s2(ms,0,t3+1,t2+q,d) - v0)
-                          : 0.0;
-      for (int c = 0; c < 2; ++c) {
-        const Real x = v0 + (c ? 0.25 : -0.25)*sl;
-        if (q == 0) {L2[c] = x;} else {U2[c] = x;}
+      const Real v0 = s2(ms,0,t3i,t2i+q,D);
+      const Real sl3 = ok3 ? MinMod(v0 - s2(ms,0,t3i-1,t2i+q,D),
+                                    s2(ms,0,t3i+1,t2i+q,D) - v0) : 0.0;
+      const Real sx = sl1(s2, b2, t3i, t2i + q, jc0 + c2*q, 1, kc0, c3);
+      for (int a1 = 0; a1 < 2; ++a1) {
+        for (int a3 = 0; a3 < 2; ++a3) {
+          const Real x = v0 + wv(a3)*sl3 + wv(a1)*sx;
+          if (q == 0) {L2[a1][a3] = x;} else {U2[a1][a3] = x;}
+        }
       }
     }
     for (int q = 0; q < 2; ++q) {
-      const int tq = td ? t3 + q : 0;
-      const Real v0 = s3(ms,0,tq,t2,d);
-      const Real sl = ok2 ? MinMod(v0 - s3(ms,0,tq,t2-1,d), s3(ms,0,tq,t2+1,d) - v0)
-                          : 0.0;
-      for (int a = 0; a < 2; ++a) {
-        const Real x = v0 + (a ? 0.25 : -0.25)*sl;
-        if (q == 0) {L3[a] = x;} else {U3[a] = x;}
+      const int tq = td ? t3i + q : 0;
+      const Real v0 = s3(ms,0,tq,t2i,D);
+      const Real sl2 = ok2 ? MinMod(v0 - s3(ms,0,tq,t2i-1,D),
+                                    s3(ms,0,tq,t2i+1,D) - v0) : 0.0;
+      const Real sx = td ? sl1(s3, b3, tq, t2i, jc0, c2, kc0 + c3*q, 1) : 0.0;
+      for (int a1 = 0; a1 < 2; ++a1) {
+        for (int a2 = 0; a2 < 2; ++a2) {
+          const Real x = v0 + wv(a2)*sl2 + wv(a1)*sx;
+          if (q == 0) {L3[a1][a2] = x;} else {U3[a1][a2] = x;}
+        }
       }
     }
-    if (td) {
-      const Real S3 = L3[0] + L3[1] - h3*(dv[0][0] + dv[1][0] + (U2[0] - L2[0])/h2);
-      const Real S2 = L2[0] + L2[1] - h2*(dv[0][0] + dv[0][1] + (U3[0] - L3[0])/h3);
-      const Real D2 = 0.5*((L2[0] - L2[1]) + (U2[0] - U2[1]));
-      I2[0] = 0.5*(S2 + D2);
-      I2[1] = 0.5*(S2 - D2);
-      I3[0] = L3[0] - h3*(dv[0][0] + (I2[0] - L2[0])/h2);
-      I3[1] = S3 - I3[0];
-    } else {
-      I2[0] = I2[1] = L2[0] - h2*dv[0][0];
-      I3[0] = I3[1] = 0.0;
+    // B1 (along the distance) on the children's x1 faces: bi[f][a2][a3], f = 0 inner,
+    // 1 mid (c1 = 2), c1 outer
+    for (int a3 = 0; a3 < c3; ++a3) {
+      for (int a2 = 0; a2 < c2; ++a2) {
+        bi[0][a2][a3] = pb1(D, a2, a3);
+        bi[c1][a2][a3] = pb1(D + 1, a2, a3);
+      }
+    }
+    const Real A1 = h2*h3, A2 = h1*h3, A3 = h1*h2;
+    if (c1 == 2) {
+      // the mid plane: the faces' mean, shifted so that the inner half's net flux is 0
+      Real fin = 0.0, fmid = 0.0, lat = 0.0;
+      for (int a3 = 0; a3 < c3; ++a3) {
+        for (int a2 = 0; a2 < c2; ++a2) {
+          bi[1][a2][a3] = 0.5*(bi[0][a2][a3] + bi[2][a2][a3]);
+          fin += A1*bi[0][a2][a3];
+          fmid += A1*bi[1][a2][a3];
+        }
+        lat += A2*(U2[0][a3] - L2[0][a3]);
+      }
+      for (int a2 = 0; a2 < c2 && td; ++a2) lat += A3*(U3[0][a2] - L3[0][a2]);
+      const Real dl = (fin - lat - fmid)/(c2*c3*A1);
+      for (int a3 = 0; a3 < c3; ++a3) {
+        for (int a2 = 0; a2 < c2; ++a2) bi[1][a2][a3] += dl;
+      }
+    }
+    // each x1 half: the interior lateral faces (c2 = 2)
+    for (int a1 = 0; a1 < c1; ++a1) {
+      if (c2 == 1) continue;
+      Real dv[2][2];
+      for (int a3 = 0; a3 < c3; ++a3) {
+        for (int a2 = 0; a2 < 2; ++a2) {
+          dv[a2][a3] = (bi[a1+1][a2][a3] - bi[a1][a2][a3])/h1;
+        }
+      }
+      if (td) {
+        const Real S3 = L3[a1][0] + L3[a1][1] -
+                        h3*(dv[0][0] + dv[1][0] + (U2[a1][0] - L2[a1][0])/h2);
+        const Real S2 = L2[a1][0] + L2[a1][1] -
+                        h2*(dv[0][0] + dv[0][1] + (U3[a1][0] - L3[a1][0])/h3);
+        const Real D2 = 0.5*((L2[a1][0] - L2[a1][1]) + (U2[a1][0] - U2[a1][1]));
+        I2[a1][0] = 0.5*(S2 + D2);
+        I2[a1][1] = 0.5*(S2 - D2);
+        I3[a1][0] = L3[a1][0] - h3*(dv[0][0] + (I2[a1][0] - L2[a1][0])/h2);
+        I3[a1][1] = S3 - I3[a1][0];
+      } else {
+        I2[a1][0] = I2[a1][1] = L2[a1][0] - h2*dv[0][0];
+      }
     }
     // writes (children inside the ghost range and the domain)
     const int N2 = in(ms, iN2), N3 = in(ms, iN3);
@@ -856,28 +947,43 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
       const int g = g03 + kk - ks;
       return td && kk >= ks - ng && kk <= ke + ng + 1 && (p3 || (g >= 0 && g <= N3));
     };
-    for (int c = 0; c < nc; ++c) {
-      const int kk = kc0 + c;
-      if (!okc3(kk)) continue;
-      for (int a = 0; a < 2; ++a) {
-        if (okc2(jc0 + a)) b1(m,kk,jc0+a,io) = bo[a][c];
-      }
-      const Real f2[3] = {L2[c], I2[c], U2[c]};
-      for (int q = 0; q < 3; ++q) {
-        if (okf2(jc0 + q)) b2(m,kk,jc0+q,ic) = f2[q];
-      }
-    }
-    for (int a = 0; a < 2; ++a) {
-      const int jj = jc0 + a;
-      if (!okc2(jj)) continue;
-      if (td) {
-        const Real f3[3] = {L3[a], I3[a], U3[a]};
-        for (int q = 0; q < 3; ++q) {
-          if (okf3(kc0 + q)) b3(m,kc0+q,jj,ic) = f3[q];
+    for (int a1 = 0; a1 < c1; ++a1) {
+      const int dd = c1*D + a1;
+      if (dd > ng - 1) continue;
+      const int ic = xc(s, dd), io = xf(s, dd + 1);
+      for (int a3 = 0; a3 < c3; ++a3) {
+        const int kk = kc0 + a3;
+        if (!okc3(kk)) continue;
+        for (int a2 = 0; a2 < c2; ++a2) {
+          if (okc2(jc0 + a2)) b1(m,kk,jc0+a2,io) = sg*bi[a1+1][a2][a3];
         }
-      } else {
-        b3(m,ks,jj,ic) = L3[a];
-        b3(m,ks+1,jj,ic) = L3[a];
+        if (c2 == 2) {
+          const Real f2[3] = {L2[a1][a3], I2[a1][a3], U2[a1][a3]};
+          for (int q = 0; q < 3; ++q) {
+            if (okf2(jc0 + q)) b2(m,kk,jc0+q,ic) = f2[q];
+          }
+        } else {
+          if (okf2(jc0)) b2(m,kk,jc0,ic) = L2[a1][a3];
+          if (okf2(jc0 + 1)) b2(m,kk,jc0+1,ic) = U2[a1][a3];
+        }
+      }
+      for (int a2 = 0; a2 < c2; ++a2) {
+        const int jj = jc0 + a2;
+        if (!okc2(jj)) continue;
+        if (td) {
+          if (c3 == 2) {
+            const Real f3[3] = {L3[a1][a2], I3[a1][a2], U3[a1][a2]};
+            for (int q = 0; q < 3; ++q) {
+              if (okf3(kc0 + q)) b3(m,kc0+q,jj,ic) = f3[q];
+            }
+          } else {
+            if (okf3(kc0)) b3(m,kc0,jj,ic) = L3[a1][a2];
+            if (okf3(kc0 + 1)) b3(m,kc0+1,jj,ic) = U3[a1][a2];
+          }
+        } else {
+          b3(m,ks,jj,ic) = L3[a1][a2];
+          b3(m,ks+1,jj,ic) = L3[a1][a2];
+        }
       }
     }
   });
