@@ -8,7 +8,7 @@
 //! lateral stress sums; the drag terms of the faces.
 //!
 //!  called from: rad_vet_flux.cpp, rad_vet_flux_bounds.cpp, rad_vet_newton.cpp,
-//!    rad_vet_oldvector.cpp, rad_vet_rhs.cpp, rad_vet_solver.cpp, rad_vet_tasks.cpp,
+//!    rad_vet_rhs.cpp, rad_vet_solver.cpp, rad_vet_tasks.cpp,
 //!    rad_vet_update.cpp
 //!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
 

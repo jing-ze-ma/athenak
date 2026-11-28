@@ -70,7 +70,7 @@ Paths are relative to `src/rad_vet/`.
 | `rad_vet_closure.cpp` | Which closure, predicted state, call of the rays |
 | `rad_vet_closure_rays.cpp`, `rad_vet_closure_faces.cpp` | Closure of a cell; ray sums on faces |
 | `rad_vet_closure_ring.cpp` | Rotating direction sets |
-| `rad_vet_oldvector.cpp`, `rad_vet_rhs.cpp` | Start of a stage; right-hand side |
+| `rad_vet_rhs.cpp` | Start of a stage; right-hand side |
 | `rad_vet_newton.cpp` | The passes: first iterate, gas temperature, momentum, stop test |
 | `rad_vet_solver.cpp` | Operator, preconditioner, BiCGStab |
 | `rad_vet_flux.cpp`, `rad_vet_flux_schur.cpp`, `rad_vet_flux_bounds.cpp`, `rad_vet_flux_seam.cpp` | Face fluxes |

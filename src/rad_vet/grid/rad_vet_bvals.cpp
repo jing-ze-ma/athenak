@@ -11,7 +11,7 @@
 //!    rad_vet_closure_rays.cpp, rad_vet_closure_ring.cpp, rad_vet_fct.cpp,
 //!    rad_vet_flux.cpp, rad_vet_flux_bounds.cpp, rad_vet_flux_schur.cpp,
 //!    rad_vet_flux_seam.cpp, rad_vet_gas.cpp, rad_vet_geometry.cpp, rad_vet_ledger.cpp,
-//!    rad_vet_newton.cpp, rad_vet_oldvector.cpp, rad_vet_rhs.cpp, rad_vet_solver.cpp,
+//!    rad_vet_newton.cpp, rad_vet_rhs.cpp, rad_vet_solver.cpp,
 //!    rad_vet_steady.cpp, rad_vet_tasks.cpp, rad_vet_update.cpp
 
 #include <algorithm>

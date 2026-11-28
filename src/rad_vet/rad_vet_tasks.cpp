@@ -29,7 +29,7 @@
 //!  called from: mesh/meshblock_pack.cpp (task lists), driver/driver.cpp
 //!  calls into: rad_vet_bvals.cpp, rad_vet_closure.cpp, rad_vet_closure_faces.cpp,
 //!    rad_vet_closure_ring.cpp, rad_vet_flux_seam.cpp, rad_vet_init.cpp,
-//!    rad_vet_ledger.cpp, rad_vet_newton.cpp, rad_vet_oldvector.cpp, rad_vet_rhs.cpp,
+//!    rad_vet_ledger.cpp, rad_vet_newton.cpp, rad_vet_rhs.cpp,
 //!    rad_vet_solver.cpp, rad_vet_steady.cpp, rad_vet_update.cpp, rays/sc_source.cpp
 
 #include <map>

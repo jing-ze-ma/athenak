@@ -6,7 +6,7 @@
 //! \file rad_vet_ledger.cpp
 //! \brief ledgers of L_z and boundary energy, timers, end-of-run reports.
 //!
-//!  called from: rad_vet.cpp, rad_vet_gas.cpp, rad_vet_imex.cpp, rad_vet_oldvector.cpp,
+//!  called from: rad_vet.cpp, rad_vet_gas.cpp, rad_vet_imex.cpp, rad_vet_rhs.cpp,
 //!    rad_vet_tasks.cpp, rad_vet_update.cpp, driver/driver.cpp, outputs/eventlog.cpp,
 //!    pgen/star_vet.cpp, pgen/tests/rad_vet_tests2.cpp
 //!  calls into: rad_vet_bvals.cpp, rad_vet_fct.cpp, rad_vet_init.cpp

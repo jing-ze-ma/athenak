@@ -203,7 +203,6 @@ add_executable(
         rad_vet/io/rad_vet_ledger.cpp
         rad_vet/rad_vet_newdt.cpp
         rad_vet/solve/rad_vet_newton.cpp
-        rad_vet/solve/rad_vet_oldvector.cpp
         rad_vet/matter/rad_vet_opacity.cpp
         rad_vet/params/rad_vet_params.cpp
         rad_vet/params/rad_vet_params_closure.cpp
