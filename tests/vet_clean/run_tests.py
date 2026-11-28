@@ -2486,21 +2486,28 @@ def cstr_widths(m):
 
 
 def t_cart_stretch(c):
-    """the stretched Cartesian x1 (closure_form = eddington: the ray slab is FATAL there;
-    rhse_cart f_stretch_r = 2, the bottom cells 7.4x finer than the top; else 1, 2.7x).
+    """the stretched Cartesian x1 (rhse_cart f_stretch_r = 2, the bottom cells 7.4x finer
+    than the top; else 1, 2.7x; closure_form = eddington unless named).
     wb: max v / c_s of the radiative envelope at rest, dynamic WB (wb_dirs = all, the flux
-    F0 imposed at x1min), uniform (_u) and stretched (_s); the static WB with eddington is
-    off balance on the uniform grid too.  layout: the radiating wave_cart box, 2 blocks
-    along x2 (layout_x2) or 2 x 2 along x1, x2 (layout_x1) on 2 ranks against 1 (largest
-    dump / history difference): x2 0; x1 as the trunk's own (_u, uniform: the F lines are
-    not yet joined across x1 MeshBlock ends).  restart: 20 straight vs 10 + 10 (0).
+    F0 imposed at x1min), uniform (_u), stretched (_s) and stretched with the ray closure
+    (_s_rays); the static WB with eddington is off balance on the uniform grid too.
+    mwb: the same under <mhd> (the curvilinear CT form, edge lengths and face areas), no
+    field and an oblique 0.02 one (_field); mdivb: max |div B| of its dumps.
+    wave / mwave: the radiating sound wave (wave_cart, 32 ... 256 cells) and the fast
+    magnetosonic wave (mhd_wave, 16 ... 128; radiation decoupled, x = 1e-6, so E is not
+    compared) on nested stretched grids: L1 of v_x, E (B_2) of the n run against the 2n
+    run restricted (dx-weighted pairs), over the perturbation; order = log2 of the ratios.
+    umbra / lit_err: t_shadow's measures with the ray closure, uniform and stretched.
+    layout: the radiating wave_cart box, 2 MeshBlocks along x2 (layout_x2) or 2 x 2 along
+    x1, x2 (layout_x1, layout_tile_x1 = 64) on 2 ranks against 1 (largest difference, 0;
+    _u uniform).  restart: 20 straight vs 10 + 10 (0).
     dif: the Gaussian pulse of rad_diffusion (tau_cell 1e3 at 128) on 64 ... 512 stretched
-    cells: L1 of E_n against the 2n run restricted (dx-weighted pairs: the grids nest),
-    order = log2 of the successive ratios; L1_u / L1_s: 128 uniform / stretched against
-    the exact Gaussian; dEr: drift of sum E dx (periodic, pure scatterer).  marshak:
+    cells, self-convergence as above; L1_u / L1_s: 128 uniform / stretched against the
+    exact Gaussian; dEr: drift of sum E dx (periodic, pure scatterer).  marshak:
     rad_marshak stretched 128 (_u uniform 128) against uniform 512, L1 of E over the fine
-    one's.  wave: the wave_cart box stretched (periodic, 40 cycles), drifts of the gas
-    mass and of the gas + radiation energy."""
+    one's.  wave_d*: the wave_cart box stretched (periodic, 40 cycles): drifts of the gas
+    mass and of the gas + radiation energy; p_ledger: END and the radiation step's book
+    (rad, from cycle 1; rad0: cycle 0, the start-up of the face F) over the gross P."""
     out = {'warnings': 0}
     vm = lambda d: float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
     uni = {'mesh/use_grid_stretch_r': 'false'}
@@ -2508,9 +2515,62 @@ def t_cart_stretch(c):
         d = c.run('rhse_cart.athinput', 'wb_' + g, dict(CSTR_DYN, **gs))
         out['warnings'] += warn(d)
         out['vmax_' + g] = vm(d)
+    d = c.run('rhse_cart.athinput', 'wb_s_rays', dict(CSTR_DYN, **{
+        'rad_vet/closure_form': 'extrap1'}))
+    out['warnings'] += warn(d)
+    out['vmax_s_rays'] = vm(d)
+    # <mhd>: the envelope (dynamic WB) without and with an oblique field; div B
+    mdyn = dict({k.replace('hydro/', 'mhd/'): v for k, v in CSTR_DYN.items()}, **{
+        'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 2.0,
+        'rad_vet/closure_form': 'eddington', 'output2/file_type': 'bin',
+        'output2/variable': 'mhd_divb', 'output2/dt': 0.5, 'output2/bin_double': 'true'})
+    for g, gs in (('u', uni), ('s', {})):
+        fld = {'problem/rh_b%d' % q: 0.02 for q in (1, 2, 3)}
+        for f, fo in (('', {}), ('_field', fld)):
+            d = c.run('mhd_rhse_ct.athinput', 'mwb_' + g + f, dict(mdyn, **gs, **fo))
+            out['warnings'] += warn(d)
+            out['mvmax_' + g + f] = vm(d)
+            out['mdivb_' + g + f] = divb_max(d)
+    # linear waves on nested stretched grids: the radiating sound wave (wave_cart) and
+    # the fast magnetosonic wave (mhd_wave), L1 of E_n against the 2n run restricted
+    for tag, deck in (('wave', 'wave_cart.athinput'), ('mwave', 'mhd_wave.athinput')):
+        F, ns = {}, ((16, 32, 64, 128) if tag == 'mwave' else (32, 64, 128, 256))
+        for n in ns:
+            if tag == 'mwave':
+                o = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0]
+                o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim']})
+            else:
+                o = {'mesh/nx1': n, 'meshblock/nx1': n}
+            d = c.run(deck, '%s%d' % (tag, n), dict(CSTR, **o))
+            out['warnings'] += warn(d)
+            w = vett.last_bin(d, 'mhd_w_bcc' if tag == 'mwave' else 'hydro_w')
+            F[n] = (cstr_widths(w), [x1prof(w, 'velx')] + ([x1prof(w, 'bcc2')] if
+                    tag == 'mwave' else [x1prof(vett.last_bin(d, 'vet'), 'vet_e')]))
+        e = []
+        for n in ns[:3]:
+            W, Wf = F[n][0], F[2*n][0]
+            e.append(max(float((np.abs(a - (b*Wf).reshape(-1, 2).sum(axis=1)/W)*W).sum() /
+                               (np.abs(a - a.mean())*W).sum())
+                         for a, b in zip(F[n][1], F[2*n][1])))
+        out[tag + '_L1'] = e
+        out[tag + '_order'] = [float(np.log2(e[q]/e[q + 1])) for q in range(2)]
+    out['mwave_order_fine'] = out['mwave_order'][-1]   # (16 cells: pre-asymptotic)
+    # the ray closure on the stretched grid: the shadow of an opaque clump
+    for g, gs in (('u', uni), ('s', {'mesh/use_grid_stretch_r': 'true',
+                                      'mesh/f_stretch_r': 1.0})):
+        a = c.run('rad_shadow.athinput', 'sh_' + g, gs)
+        b = c.run('rad_shadow.athinput', 'shn_' + g,
+                  dict(gs, **{'problem/shadow_ratio': 1.0}))
+        out['warnings'] += warn(a) + warn(b)
+        ma = vett.last_bin(a, 'vet')
+        x = ma['_x1v'] if g == 's' else vett.cell_centres(a)[0]
+        um, lit = shadow_cells(x, vett.cell_centres(a)[1])
+        ea, eb = ma['vet_e'][0], vett.last_bin(b, 'vet')['vet_e'][0]
+        out['umbra_' + g] = float(ea[um].sum()/eb[um].sum())
+        out['lit_err_' + g] = float(np.abs(ea[lit]/eb[lit] - 1.0).max())
     lay = dict(CSTR, **{'time/nlim': 20, 'time/tlim': 1e30, 'output2/dcycle': 20,
                         'output1/dcycle': 20, 'mesh/nx2': 8, 'meshblock/nx2': 8,
-                        'rad_vet/vet_x1_ptol': 0.0})   # (rays idle: eddington)
+                        'rad_vet/vet_x1_ptol': 0.0, 'mesh/layout_tile_x1': 64})
     for g, gs in (('', {}), ('_u', uni)):
         a = c.run('wave_cart.athinput', 'lay1' + g, dict(lay, **gs))
         for t, o in (('x2', {'meshblock/nx2': 4}),
@@ -2565,8 +2625,14 @@ def t_cart_stretch(c):
     # conservation on the radiating periodic box
     wv = dict(CSTR, **{'time/nlim': 40, 'time/tlim': 1e30, 'output3/file_type': 'bin',
                        'output3/variable': 'hydro_u', 'output3/dcycle': 40,
-                       'output3/bin_double': 'true', 'output1/dcycle': 40})
+                       'output3/bin_double': 'true', 'output1/dcycle': 40,
+                       'hydro/p_ledger': 'true'})
     d = c.run('wave_cart.athinput', 'wave', wv)
+    L = pledger(d)
+    pb = lambda q, k: float(np.abs(q[k]*q['dt'][0]).max()/q['gross'][0])
+    out['wave_dP_END'] = max(pb(q, 'END') for q in L)   # (gas + radiation P, its books
+    out['wave_dP_rad'] = max(pb(q, 'rad') for q in L[1:])   # over the gross sum V |p|)
+    out['wave_dP_rad0'] = pb(L[0], 'rad')
     out['warnings'] += warn(d)
     hu, rv = vett.bins(d, 'hydro_u'), vett.bins(d, 'vet')
     tot = []

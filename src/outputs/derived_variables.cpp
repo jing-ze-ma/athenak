@@ -1036,7 +1036,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto b0 = pm->pmb_pack->pmhd->b0;
     // on cubed-sphere and spherical-polar meshes report the finite-volume divergence
     // sum(area*B_face)/volume, the quantity constrained transport conserves
-    const bool curvi = (pm->use_cubed_sphere || pm->use_spherical_polar);
+    const bool curvi = (pm->use_cubed_sphere || pm->use_spherical_polar || pm->cart_str1);
     auto &area_ = pm->pmb_pack->pcoord->area;
     auto &vol_ = pm->pmb_pack->pcoord->volume;
     par_for("divb", DevExeSpace(), 0, (nmb-1), kl, ku, jl, ju, (is-ng), (ie+ng),

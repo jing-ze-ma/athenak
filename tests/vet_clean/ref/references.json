@@ -1163,22 +1163,39 @@
   }
  },
  "cart_stretch": {
-  "_about": "a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh, closure_form = eddington); bounds from the first measurement (vet-cartstretch, Orion CPU: vmax_u 3.4e-11, vmax_s 5.6e-11, dEr 6.2e-14, dif_order 1.99 2.00, L1_u 1.17e-3, L1_s 1.37e-3, marshak_L1 0.022, wave_dM 0, wave_dE 2.2e-16); layout_x1 (2 x 2 MeshBlocks: the trunk's F lines are not joined across x1 MeshBlock ends, the uniform grid differs as much, layout_x1_u 4.1e-10), L1_u and marshak_L1_u are reported, not bounded",
+  "_about": "a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh); bounds from the first measurement (vet-cartstretch on vet-next6, Orion CPU: vmax_u 3.4e-11, vmax_s 5.6e-11, vmax_s_rays 2.6e-8, mvmax 2.7e-11 ... 6.8e-11, mdivb <= 2.5e-13, wave_order 1.92 2.12, mwave_order 1.59 1.83 (16 cells pre-asymptotic: the finest pair bounded), dif_order 1.99 2.00, L1_s 1.37e-3, marshak_L1 0.022, umbra_s 5.79e-3 (uniform 5.81e-3), lit_err_s 0.013, wave_dP_END 1.4e-22, wave_dP_rad 1.7e-17, wave_dM 0, wave_dE 0); wave_dP_rad0 (3.1e-7, cycle 0: the start-up of the face F), L1_u, marshak_L1_u, umbra_u, lit_err_u reported, not bounded",
   "max": {
    "vmax_u": 1e-9,
    "vmax_s": 1e-9,
+   "vmax_s_rays": 5e-8,
+   "mvmax_u": 1e-9,
+   "mvmax_s": 1e-9,
+   "mvmax_u_field": 1e-9,
+   "mvmax_s_field": 1e-9,
+   "mdivb_u": 1e-11,
+   "mdivb_s": 1e-11,
+   "mdivb_u_field": 1e-11,
+   "mdivb_s_field": 1e-11,
    "dEr": 1e-12,
    "L1_s": 1.6e-3,
    "marshak_L1": 0.03,
+   "umbra_s": 0.02,
+   "lit_err_s": 0.02,
    "wave_dM": 1e-14,
-   "wave_dE": 1e-13
+   "wave_dE": 1e-13,
+   "wave_dP_END": 1e-15,
+   "wave_dP_rad": 1e-14
   },
   "min": {
-   "dif_order": 1.8
+   "dif_order": 1.8,
+   "wave_order": 1.8,
+   "mwave_order_fine": 1.8
   },
   "equal": {
    "layout_x2": 0.0,
+   "layout_x1": 0.0,
    "layout_x2_u": 0.0,
+   "layout_x1_u": 0.0,
    "restart_maxdiff": 0.0,
    "warnings": 0
   }

@@ -71,7 +71,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
   // of a term the flux replacement cannot influence.
   const bool cs_ = pmy_pack->pmesh->use_cubed_sphere;
   const bool sp_fofc_ = pmy_pack->pmesh->use_spherical_polar;
-  const bool curv_fofc_ = sp_fofc_ || cs_;
+  const bool curv_fofc_ = sp_fofc_ || cs_ || pmy_pack->pmesh->cart_str1;   // (A_f/V)
   // The gnomonic rotations the single-state solves below need.  Three (sin,cos) pairs:
   // the x1 sweep uses the CELL-centred pair, the x2 sweep the xi-FACE pair (staggered in
   // j), the x3 sweep the eta-FACE pair (staggered in k) -- the same staggering the

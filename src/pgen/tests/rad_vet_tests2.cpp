@@ -256,6 +256,9 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
   int nmb1 = (pmbp->nmb_thispack - 1);
   auto &size = pmbp->pmb->mb_size;
   auto u0 = pmbp->pradvet->u0;
+  // a stretched Cartesian x1 (Mesh::cart_str1): the Coordinates' x1 centres and faces
+  const bool str1 = pmy_mesh_->cart_str1;
+  auto cx1v = pmbp->pcoord->x1v, cx1f = pmbp->pcoord->xx1f;
 
   if (test.compare("shadow") == 0) {
     Real rho0 = pin->GetOrAddReal("problem","shadow_rho0",1.0);
@@ -299,7 +302,8 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       Real &x1min = size.d_view(m).x1min;
       Real &x2min = size.d_view(m).x2min;
       // (by the mesh index: the same state for any split into MeshBlocks)
-      Real x1v = VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1, ms.x1min, ms.x1max);
+      Real x1v = str1 ? cx1v(m,i) : VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1,
+                                                  ms.x1min, ms.x1max);
       Real x2v = VetMeshCentre(j-js, x2min, size.d_view(m).dx2, mn2, ms.x2min, ms.x2max);
       Real d = VetShadowRho(x1v, x2v, rho0, ratio, x0, y0, ax, ay, delta, dsq);
       uh(m,IDN,k,j,i) = d;
@@ -775,7 +779,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       par_for("vet_radwave_eig", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
       KOKKOS_LAMBDA(int m, int k, int j, int i) {
         auto &sz = size.d_view(m);
-        Real x1v = CellCenterX(i-is, nx1, sz.x1min, sz.x1max);
+        Real x1v = str1 ? cx1v(m,i) : CellCenterX(i-is, nx1, sz.x1min, sz.x1max);
         Real x2v = (nx2 > 1) ? CellCenterX(j-js, nx2, sz.x2min, sz.x2max) : 0.0;
         Real x3v = (nx3 > 1) ? CellCenterX(k-ks, nx3, sz.x3min, sz.x3max) : 0.0;
         Real ph = kx*x1v + ky*x2v + kz*x3v;
@@ -815,13 +819,15 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         par_for("vet_radwave_b", DevExeSpace(), 0,nmb1,0,n3,0,n2,0,n1,
         KOKKOS_LAMBDA(int m, int k, int j, int i) {
           auto &sz = size.d_view(m);
-          const Real xl = LeftEdgeX(i-is, nx1, sz.x1min, sz.x1max);
-          const Real xc = CellCenterX(i-is, nx1, sz.x1min, sz.x1max);
+          const int ic = (i < n1) ? i : n1 - 1;
+          const Real xl = str1 ? cx1f(m,i) : LeftEdgeX(i-is, nx1, sz.x1min, sz.x1max);
+          const Real xc = str1 ? cx1v(m,ic) : CellCenterX(i-is, nx1, sz.x1min, sz.x1max);
           const Real yl = LeftEdgeX(j-js, nx2, sz.x2min, sz.x2max);
           const Real yc = CellCenterX(j-js, nx2, sz.x2min, sz.x2max);
           const Real zl = LeftEdgeX(k-ks, nx3, sz.x3min, sz.x3max);
           const Real zc = CellCenterX(k-ks, nx3, sz.x3min, sz.x3max);
-          const Real d1 = sz.dx1, d2 = sz.dx2, d3 = sz.dx3;
+          const Real d1 = str1 ? cx1f(m,ic+1) - cx1f(m,ic) : sz.dx1;
+          const Real d2 = sz.dx2, d3 = sz.dx3;
           // component c of A at (x1, x2, x3)
           auto av = [&](const int c, const Real x1, const Real x2, const Real x3) {
             const Real ph = kx*x1 + ky*x2 + kz*x3, cp = cos(ph), sp = sin(ph);
@@ -862,6 +868,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
           auto &sz = size.d_view(m);
           Real x1v = (dir == 0) ? LeftEdgeX(i-is, nx1, sz.x1min, sz.x1max)
                                 : CellCenterX(i-is, nx1, sz.x1min, sz.x1max);
+          if (str1) {x1v = (dir == 0) ? cx1f(m,i) : cx1v(m,i);}
           Real x2v = 0.0, x3v = 0.0;
           if (nx2 > 1) {
             x2v = (dir == 1) ? LeftEdgeX(j-js, nx2, sz.x2min, sz.x2max)
@@ -890,7 +897,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       Real &x2max = size.d_view(m).x2max;
       Real &x3min = size.d_view(m).x3min;
       Real &x3max = size.d_view(m).x3max;
-      Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
+      Real x1v = str1 ? cx1v(m,i) : CellCenterX(i-is, nx1, x1min, x1max);
       Real x2v = (nx2 > 1) ? CellCenterX(j-js, nx2, x2min, x2max) : 0.0;
       Real x3v = (nx3 > 1) ? CellCenterX(k-ks, nx3, x3min, x3max) : 0.0;
       Real ph = kx*x1v + ky*x2v + kz*x3v;
@@ -1511,6 +1518,8 @@ void RadVetShadowGas(Mesh *pm, const Real bdt) {
   int nmb1 = (pmbp->nmb_thispack - 1);
   auto &size = pmbp->pmb->mb_size;
   auto uh = pmbp->phydro->u0;
+  const bool str1 = pm->cart_str1;
+  auto cx1v = pmbp->pcoord->x1v;
   Real rho0 = vet_sh2_rho0, ratio = vet_sh2_ratio, t0 = vet_sh2_t0;
   Real x0 = vet_sh2_x0, y0 = vet_sh2_y0, ax = vet_sh2_ax, ay = vet_sh2_ay;
   Real delta = vet_sh2_delta, gm1 = vet_sh2_gm1;
@@ -1522,7 +1531,8 @@ void RadVetShadowGas(Mesh *pm, const Real bdt) {
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real &x1min = size.d_view(m).x1min;
     Real &x2min = size.d_view(m).x2min;
-    Real x1v = VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1, ms.x1min, ms.x1max);
+    Real x1v = str1 ? cx1v(m,i) : VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1,
+                                                ms.x1min, ms.x1max);
     Real x2v = VetMeshCentre(j-js, x2min, size.d_view(m).dx2, mn2, ms.x2min, ms.x2max);
     Real d = VetShadowRho(x1v, x2v, rho0, ratio, x0, y0, ax, ay, delta, dsq);
     uh(m,IDN,k,j,i) = d;

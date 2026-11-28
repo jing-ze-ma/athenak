@@ -125,6 +125,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   }
 
   std::string test = pin->GetOrAddString("problem","vet_test","beam");
+  x1_stretch_ok = test == "rhse" || test == "thick_pulse" || test == "tophat" ||
+                  test == "radwave" || test == "shadow" || test == "marshak";
   // m1-mhd2: the uniform-gas tests below and radwave have an <mhd> mode (FluidRef,
   // optional uniform field problem/vet_b0_1..3).  The others (advect_pulse and the rest
   // of rad_vet_tests2.cpp) read phydro directly.

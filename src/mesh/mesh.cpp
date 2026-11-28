@@ -485,17 +485,22 @@ Mesh::Mesh(ParameterInput *pin) :
   if (cart_str1) {   // what still assumes a uniform x1 there
     std::string why;
     auto has = [&](const char *b, const char *k) {return pin->DoesParameterExist(b, k);};
-    if (pin->DoesBlockExist("mhd")) why += " <mhd> (CT EMF, MHD fluxes)";
+    if (has("mhd", "ohmic_resistivity") || (has("mhd", "ambipolar") &&
+        pin->GetString("mhd", "ambipolar") != "none")) {
+      why += " <mhd> ohmic_resistivity / ambipolar";
+    }
     if (pin->DoesBlockExist("radiation")) why += " <radiation>";
     if (pin->DoesBlockExist("gravity")) why += " <gravity> (self-gravity)";
     if (has("mesh_refinement", "refinement") &&
         pin->GetString("mesh_refinement", "refinement") != "none") {
       why += " mesh refinement";
     }
-    if (has("hydro", "isotropic_viscosity")) why += " hydro/isotropic_viscosity";
-    if (has("hydro", "isotropic_conduction") &&
-        pin->GetString("hydro", "isotropic_conduction") != "none") {
-      why += " hydro/isotropic_conduction";
+    for (const char *f : {"hydro", "mhd"}) {
+      if (has(f, "isotropic_viscosity")) why += " isotropic_viscosity";
+      if (has(f, "isotropic_conduction") &&
+          pin->GetString(f, "isotropic_conduction") != "none") {
+        why += " isotropic_conduction";
+      }
     }
     if (!why.empty()) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

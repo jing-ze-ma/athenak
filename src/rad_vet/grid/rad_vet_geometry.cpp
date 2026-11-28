@@ -572,13 +572,6 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
              "ix2_bc = ox2_bc = polar with use_polar_boundary, or a wedge clear of the "
              "poles)";
     }
-    // a stretched Cartesian x1: the metric arrays (SolveArgs::str1), but the Cartesian
-    // ray sweep (rays/sc_cart_sweep.cpp) steps a uniform x1
-    if (pm_->cart_str1 && pin->GetOrAddString("rad_vet", "closure_form",
-                                              "extrap1") != "eddington") {
-      why += " a stretched Cartesian x1 with the ray closure (name closure_form = "
-             "eddington)";
-    }
     if (pm_->use_grid_stretch_theta && !full_ok) {
       why += " mesh/use_grid_stretch_theta (needs transport = implicit on spherical "
              "polar)";

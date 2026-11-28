@@ -70,6 +70,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
 
   auto &use_cubed_sphere = pmy_pack->pmesh->use_cubed_sphere;
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
+  auto &cart_str1 = pmy_pack->pmesh->cart_str1;   // (the cell widths dx1_)
   auto &dx1_ = pmy_pack->pcoord->dx1;
   auto &dx2_ = pmy_pack->pcoord->dx2;
   auto &dx3_ = pmy_pack->pcoord->dx3;
@@ -157,7 +158,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
         min_dt1 = -1.0;
         return;
       }
-      if (use_cubed_sphere || use_spherical_polar) {
+      if (use_cubed_sphere || use_spherical_polar || cart_str1) {
         min_dt1 = fmin((dx1_(m,k,j,i)/fabs(w0_(m,IVX,k,j,i))), min_dt1);
         min_dt2 = fmin((dx2_(m,k,j,i)/fabs(w0_(m,IVY,k,j,i))), min_dt2);
         min_dt3 = fmin((dx3_(m,k,j,i)/fabs(w0_(m,IVZ,k,j,i))), min_dt3);
@@ -299,7 +300,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
           }
           const Real kt = fmax(kopc_(m,radvet::VET_OP_T,k,j,i), 0.0);
           Real h[3];
-          if (use_cubed_sphere || use_spherical_polar) {
+          if (use_cubed_sphere || use_spherical_polar || cart_str1) {
             h[0] = dx1_(m,k,j,i); h[1] = dx2_(m,k,j,i); h[2] = dx3_(m,k,j,i);
           } else {
             h[0] = mbsize.d_view(m).dx1; h[1] = mbsize.d_view(m).dx2;
@@ -352,7 +353,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
         return;
       }
       Real q1, q2, q3;
-      if (use_cubed_sphere || use_spherical_polar) {
+      if (use_cubed_sphere || use_spherical_polar || cart_str1) {
         q1 = dx1_(m,k,j,i)/max_dv1;
         q2 = dx2_(m,k,j,i)/max_dv2;
         q3 = dx3_(m,k,j,i)/max_dv3;
@@ -402,7 +403,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
     auto &wtemp_ = pmy_pack->pmhd->wtemp;
     auto &bccd_ = bcc0;
     auto eos_ = eos;
-    const bool curvilinear_ = (use_cubed_sphere || use_spherical_polar);
+    const bool curvilinear_ = (use_cubed_sphere || use_spherical_polar || cart_str1);
     const bool relativistic_ = (is_special_relativistic_ || is_general_relativistic_ ||
                                 is_dynamical_relativistic_);
     const int is_ = is, nx1_ = nx1;

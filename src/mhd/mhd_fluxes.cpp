@@ -233,7 +233,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
   // reconstruction as spherical polar; on a uniform radial grid nothing changes.
   // (x1v is the volume centroid on both spherical grids, so the plain uniform stencil
   // is off-centre even without a stretch; `reconstruct` governs the ANGULAR sweeps)
-  const bool str_r1_ = pmy_pack->pmesh->use_cubed_sphere;
+  const bool str_r1_ = pmy_pack->pmesh->use_cubed_sphere || pmy_pack->pmesh->cart_str1;
   const bool wall_ix1_ = wall_closed_ix1;
   const bool diode_ox1_ = diode_ox1;   // (mhd.hpp)
   const bool diode_btodd_ = diode_ox1_btodd;   // (mhd.hpp)

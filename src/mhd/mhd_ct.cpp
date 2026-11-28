@@ -40,6 +40,7 @@ TaskStatus MHD::CT(Driver *pdriver, int stage) {
 
   auto &use_cubed_sphere = pmy_pack->pmesh->use_cubed_sphere;
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
+  auto &cart_str1 = pmy_pack->pmesh->cart_str1;   // (edge lengths / face areas)
   auto &mb_bcs = pmy_pack->pmb->mb_bcs;
   auto &area1 = pmy_pack->pcoord->area.x1f;
   auto &area2 = pmy_pack->pcoord->area.x2f;
@@ -48,7 +49,7 @@ TaskStatus MHD::CT(Driver *pdriver, int stage) {
   auto &dxe2 = pmy_pack->pcoord->dxedge.x2e;
   auto &dxe3 = pmy_pack->pcoord->dxedge.x3e;
 
-  if (use_cubed_sphere || use_spherical_polar) {
+  if (use_cubed_sphere || use_spherical_polar || cart_str1) {
       //---- update B1 (only for 2D/3D problems)
       if (multi_d) {
         auto bx1f = b0.x1f;

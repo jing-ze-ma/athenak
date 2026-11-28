@@ -30,6 +30,7 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/cell_locations.hpp"
+#include "coordinates/grid_stretch.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/params/rad_vet_implicit.hpp"
@@ -604,16 +605,24 @@ void RadiationVet::ScSlabGeom() {
   Kokkos::realloc(vgd_x1hw, 2);
   auto hw_ = vgd_x1hw;
   auto &mbs = pmy_pack->pmb->mb_size;
-  // x1 by the cell's index in the mesh: the same bits for any split along x1
-  const Real ma = pmy_pack->pmesh->mesh_size.x1min, mb = pmy_pack->pmesh->mesh_size.x1max;
-  const int mn = pmy_pack->pmesh->mesh_indcs.nx1;
+  // x1 by the cell's index in the mesh: the same bits for any split along x1; a
+  // stretched x1 (Mesh::cart_str1): the Coordinates' x1 faces, centres and widths (also
+  // by the global index)
+  Mesh *pm = pmy_pack->pmesh;
+  const bool str1 = pm->cart_str1;
+  auto px1v = pmy_pack->pcoord->x1v, px1f = pmy_pack->pcoord->xx1f;
+  const Real ma = pm->mesh_size.x1min, mb = pm->mesh_size.x1max;
+  const int mn = pm->mesh_indcs.nx1;
   par_for("vet_vgd_slab_geom", DevExeSpace(), 0, nmb - 1, 0, c3, 0, c2, 0, c1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d1 = mbs.d_view(m).dx1, d2 = mbs.d_view(m).dx2, d3 = mbs.d_view(m).dx3;
+    const int ic = (i < c1) ? i : c1 - 1;
+    const Real d1 = str1 ? px1f(m,ic+1) - px1f(m,ic) : mbs.d_view(m).dx1;
+    const Real d2 = mbs.d_view(m).dx2, d3 = mbs.d_view(m).dx3;
     if (k == 0 && j == 0) {
-      const int g = static_cast<int>(Kokkos::round((mbs.d_view(m).x1min - ma)/d1)) + i - is;
-      f_(m,i) = LeftEdgeX(g, mn, ma, mb);
-      if (i < c1) {v_(m,i) = CellCenterX(g, mn, ma, mb);}
+      const int g = static_cast<int>(Kokkos::round((mbs.d_view(m).x1min - ma)
+                                                   /mbs.d_view(m).dx1)) + i - is;
+      f_(m,i) = str1 ? px1f(m,i) : LeftEdgeX(g, mn, ma, mb);
+      if (i < c1) {v_(m,i) = str1 ? px1v(m,i) : CellCenterX(g, mn, ma, mb);}
       if (m == 0 && i == 0) {
         hw_(0) = CellCenterX(0, mn, ma, mb) - LeftEdgeX(0, mn, ma, mb);
         hw_(1) = LeftEdgeX(mn, mn, ma, mb) - CellCenterX(mn - 1, mn, ma, mb);
@@ -624,6 +633,18 @@ void RadiationVet::ScSlabGeom() {
     a1(m,k,j,i) = d1*d3;
     a2(m,k,j,i) = d1*d2;
   });
+  if (str1) {   // the end cells' centre to face distances, as CoordCartesianStretch's
+    Real x[4] = {LeftEdgeX(0, mn, ma, mb), LeftEdgeX(1, mn, ma, mb),
+                 LeftEdgeX(mn - 1, mn, ma, mb), LeftEdgeX(mn, mn, ma, mb)};
+    for (Real &y : x) {
+      ApplyRStretch(pm->use_grid_stretch_r, pm->fStretchR, pm->use_grid_stretch_r_poly,
+                    pm->fStretchRPoly, ma, mb, y);
+    }
+    auto h = Kokkos::create_mirror_view(vgd_x1hw);
+    h(0) = 0.5*(x[0] + x[1]) - x[0];
+    h(1) = x[3] - 0.5*(x[2] + x[3]);
+    Kokkos::deep_copy(vgd_x1hw, h);
+  }
 }
 
 //----------------------------------------------------------------------------------------

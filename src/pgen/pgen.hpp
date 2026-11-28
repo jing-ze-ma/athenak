@@ -102,6 +102,7 @@ class ProblemGenerator {
   ~ProblemGenerator() = default;
 
   bool hot_jupiter;
+  bool x1_stretch_ok = false;   // sets x1 positions from pcoord (Mesh::cart_str1)
   HotJupiterParam hot_jupiter_param;
 
   // true if user BCs are specified on any face

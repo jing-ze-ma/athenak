@@ -1623,6 +1623,8 @@ void Coordinates::CoordCartesianStretch() {
   auto dx1_ = dx1; auto dx2_ = dx2; auto dx3_ = dx3;
   auto x1v_ = x1v; auto x2v_ = x2v; auto x3v_ = x3v;
   auto xx1f_ = xx1f; auto xx2f_ = xx2f; auto xx3f_ = xx3f;
+  auto dxe_ = dxedge;
+  const bool edges = dxedge.x1e.extent_int(3) > 1;   // (MHD only: the CT edge lengths)
   par_for("cart_str", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     auto xf = [&](const int n) {   // stretched x1 face n of this block
@@ -1649,6 +1651,15 @@ void Coordinates::CoordCartesianStretch() {
     }
     if (j == n2m1) {area_.x2f(m,k,j+1,i) = h1*h3; dxface_.x2f(m,k,j+1,i) = h2;}
     if (k == n3m1) {area_.x3f(m,k+1,j,i) = h1*h2; dxface_.x3f(m,k+1,j,i) = h3;}
+    if (edges) {   // e1 along x1 (h1), e2 along x2 (h2), e3 along x3 (h3), with the ends
+      for (int dk = 0; dk <= (k == n3m1); ++dk) {
+        for (int dj = 0; dj <= (j == n2m1); ++dj) {dxe_.x1e(m,k+dk,j+dj,i) = h1;}
+        for (int di = 0; di <= (i == n1m1); ++di) {dxe_.x2e(m,k+dk,j,i+di) = h2;}
+      }
+      for (int dj = 0; dj <= (j == n2m1); ++dj) {
+        for (int di = 0; di <= (i == n1m1); ++di) {dxe_.x3e(m,k,j+dj,i+di) = h3;}
+      }
+    }
     if (k == 0 && j == 0) {
       x1v_(m,i) = 0.5*(xl + xr);
       xx1f_(m,i) = xl;
