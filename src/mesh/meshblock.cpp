@@ -41,12 +41,17 @@ MeshBlock::MeshBlock(MeshBlockPack* ppack, int igids, int nmb) :
     // calculate physical size and set BCs of each MeshBlock in x1
     std::int32_t &lx1 = pm->lloc_eachmb[igids+m].lx1;
     std::int32_t &lev = pm->lloc_eachmb[igids+m].level;
-    std::int32_t nmbx1 = pm->nmb_rootx1 << (lev - pm->root_level);
+    // (layered: the rows' own x1 edges, mesh_layers.cpp)
+    std::int32_t nmbx1 = pm->layered ? pm->lay_nrow
+                                     : pm->nmb_rootx1 << (lev - pm->root_level);
+    auto x1e = [&](const int l) {
+      return pm->layered ? pm->lay_x1e[l] : LeftEdgeX(l, nmbx1, ms.x1min, ms.x1max);
+    };
     if (lx1 == 0) {
       mb_size.h_view(m).x1min = ms.x1min;
       mb_bcs.h_view(m,0) = pm->mesh_bcs[BoundaryFace::inner_x1];
     } else {
-      mb_size.h_view(m).x1min = LeftEdgeX(lx1, nmbx1, ms.x1min, ms.x1max);
+      mb_size.h_view(m).x1min = x1e(lx1);
       mb_bcs.h_view(m,0) = BoundaryFlag::block;
     }
 
@@ -54,7 +59,7 @@ MeshBlock::MeshBlock(MeshBlockPack* ppack, int igids, int nmb) :
       mb_size.h_view(m).x1max = ms.x1max;
       mb_bcs.h_view(m,1) = pm->mesh_bcs[BoundaryFace::outer_x1];
     } else {
-      mb_size.h_view(m).x1max = LeftEdgeX(lx1+1, nmbx1, ms.x1min, ms.x1max);
+      mb_size.h_view(m).x1max = x1e(lx1+1);
       mb_bcs.h_view(m,1) = BoundaryFlag::block;
     }
 

@@ -6,19 +6,21 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file mesh_layers.hpp
-//! \brief LAYERED LATERAL REFINEMENT: x1 layers of MeshBlocks, each with its own uniform
-//! lateral resolution, 2:1 between neighbouring layers; x1 is never refined.
+//! \brief LAYERED REFINEMENT: x1 layers of MeshBlocks, each with its own uniform
+//! resolution, 2:1 between neighbouring layers; every coarse-fine face is an x1 face.
 //!
 //! <mesh>/layer_f = f_0, f_1, ... (lateral coarsening of each layer from x1min up,
-//! relative to the mesh's nx2, nx3; powers of 2, neighbours differ by exactly 2) and
-//! <mesh>/layer_x1 = x_1, ... (the interfaces, on MeshBlock x1 edges). Every MeshBlock
-//! has the same cells and sits on the root level; the mesh is NOT multilevel. Inside a
-//! layer everything is the uniform mesh; only the x1 faces between layers (interfaces)
-//! are new, and LayerBV couples them:
-//! - ghost cells across an interface: fine side = limited mean-preserving lateral
-//! prolongation of the coarse cells (minmod; a cell whose prolonged state has no
-//! positive density or internal energy takes the coarse value, counted: LAYER line at the
-//! end of the run), coarse side = mean of the fine cells;
+//! relative to the mesh's nx2, nx3; powers of 2, neighbours differ by at most 2),
+//! <mesh>/layer_f1 (the same along x1, relative to the mesh's nx1; default all 1: x1 not
+//! refined) and <mesh>/layer_x1 = x_1, ... (the interfaces, on MeshBlock x1 edges).
+//! Every MeshBlock has the same cells and sits on the root level; the mesh is NOT
+//! multilevel. Inside a layer everything is the uniform mesh; only the x1 faces between
+//! layers (interfaces) are new, and LayerBV couples them:
+//! - ghost cells across an interface: fine side = limited mean-preserving prolongation
+//! of the coarse cells (minmod; along x1 the inner slope neighbour is the fine side's own
+//! cells, restricted; a cell whose prolonged state has no positive density or internal
+//! energy takes the coarse value, counted: LAYER line at the end of the run), coarse
+//! side = mean of the fine cells;
 //! - face fields: the same, divergence-free (the 2 x 2 x 1 children's interior faces
 //! solve div B = 0 cell by cell), the fine side's own interface face B1 kept;
 //! etotgrav: E carries rho Phi and is moved as it is, so Phi must depend on x1 alone
@@ -62,7 +64,7 @@ class LayerBV {
   MeshBlockPack *pmy_pack;
   Plan plan[kNKind];
   DvceArray5D<Real> stg[kNKind];   // staging (2 m + side, var, t3, t2, d)
-  DualArray2D<int> inf;            // (2 m + side): type, g0_2, g0_3, N2, N3, base2, base3
+  DualArray2D<int> inf;            // (2 m + side): the interface (mesh_layers.cpp, iTyp ..)
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
   int n1s, n2s, n3s;
   bool per2, per3;
@@ -70,6 +72,7 @@ class LayerBV {
   MPI_Comm comm;
 #endif
   void BuildPlan(Kind k);
-  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2, int e1);
+  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
+                int e1);
 };
 #endif  // MESH_MESH_LAYERS_HPP_

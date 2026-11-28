@@ -362,10 +362,12 @@ class Mesh {
   bool multi_d;               // flag to indicate 2D and 3D calculations
   bool multilevel;            // true for SMR and AMR
   bool adaptive;              // true only for AMR
-  // x1 layers with their own lateral resolution (<mesh>/layer_f, mesh/mesh_layers.cpp):
-  // lateral factor of each x1 root row (1 = the mesh's nx2, nx3); not multilevel
+  // x1 layers with their own resolution (<mesh>/layer_f, layer_f1; mesh/mesh_layers.cpp):
+  // factors of each MeshBlock row (1 = the mesh's nx1, nx2, nx3); not multilevel
   bool layered = false;
-  std::vector<int> lay_f;
+  int lay_nrow = 0;                // MeshBlock rows along x1
+  std::vector<int> lay_f, lay_f1;  // lateral and x1 factor of each row
+  std::vector<Real> lay_x1e;       // x1 edges of the rows
   LayerBV *play = nullptr;
   int LayF(int lx1) const {return layered ? lay_f[lx1] : 1;}
   void LayerSetup(ParameterInput *pin);
