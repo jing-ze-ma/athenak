@@ -481,7 +481,7 @@ class RadiationVet {
                         const int nT, const int nD);
   //! reference acceleration of force_reference = wb_arad (caller keeps it alive)
   void SetForceReference(const DvceArray4D<Real> &a);
-  void FrefDynAccept(const Real dt);   // force_reference_tau: the accepted step's update
+  void FrefDynAccept(const Real dt, const bool diag);   // force_reference_tau: per step
   void FrefDynRestore();               // ... its arad_ref from a restart file
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);

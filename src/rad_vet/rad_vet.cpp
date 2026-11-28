@@ -221,7 +221,7 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 //! cleared), w = min(1, dt/tau); the x1 walks' half-cell potentials of the change
 //! (cln_fref 3 face to centre, 4 centre to face, WbRadPhi) follow, ghosts exchanged
 
-void RadiationVet::FrefDynAccept(const Real dt) {
+void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
   auto fr = cln_fref;
@@ -230,29 +230,39 @@ void RadiationVet::FrefDynAccept(const Real dt) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, n1 = id.ie - is + 1;
   const int nji = (id.je - js + 1)*n1, nkji = (id.ke - ks + 1)*nji;
-  Real mx[2] = {0.0, 0.0};   // max |r|, max |arad_ref| (CLEAN FREFDYN)
   const int nt = pmy_pack->nmb_thispack*nkji;
-  Kokkos::parallel_reduce("vet_frefdyn", Kokkos::RangePolicy<DevExeSpace>(0, nt),
-  KOKKOS_LAMBDA(const int idx, Real &mr, Real &ma) {
-    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
-    const int i = is + idx%n1;
-    const Real r = fr(m,1,k,j,i), d = w*r;
+  // (diag, every <time>/ndiag cycles: CLEAN FREFDYN, max |r| / max |arad_ref| in 8 bands
+  // of the x1 index, before the update)
+  for (int b = 0; b < 8 && diag; ++b) {
+    const int i0 = is + b*n1/8, i1 = is + (b + 1)*n1/8;
+    Real mx[2] = {0.0, 0.0};
+    Kokkos::parallel_reduce("vet_frefdg", Kokkos::RangePolicy<DevExeSpace>(0, nt),
+    KOKKOS_LAMBDA(const int idx, Real &mr, Real &ma) {
+      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+      const int i = is + idx%n1;
+      if (i < i0 || i >= i1) return;
+      mr = fmax(mr, fabs(fr(m,1,k,j,i)));
+      ma = fmax(ma, fabs(a(m,k,j,i)));
+    }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
+    mx[0] = GlobalReduce(mx[0], true);
+    mx[1] = GlobalReduce(mx[1], true);
+    if (global_variable::my_rank != 0) continue;
+    if (b == 0) std::printf("CLEAN FREFDYN cycle %d w %.3e |r|/|a_ref|:",
+                            pmy_pack->pmesh->ncycle, w);
+    std::printf(" %.3e/%.3e%s", mx[0], mx[1], (b == 7) ? "\n" : "");
+  }
+  par_for("vet_frefdyn", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
+          id.je, is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = w*fr(m,1,k,j,i);
     a(m,k,j,i) += d;
     fr(m,0,k,j,i) = a(m,k,j,i);
     fr(m,1,k,j,i) = 0.0;
     fr(m,3,k,j,i) += d*(x1v(m,i) - x1f(m,i));
     fr(m,4,k,j,i) += d*(x1f(m,i+1) - x1v(m,i));
-    mr = fmax(mr, fabs(r));
-    ma = fmax(ma, fabs(a(m,k,j,i)));
-  }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
+  });
   GhostFill(cln_fref, 3, 2, true, 0);
   cln_fref_set = true;
-  mx[0] = GlobalReduce(mx[0], true);
-  mx[1] = GlobalReduce(mx[1], true);
-  if (global_variable::my_rank == 0) {
-    std::printf("CLEAN FREFDYN cycle %d w %.6e max|a_rad - a_ref| %.6e max|a_ref| %.6e\n",
-                pmy_pack->pmesh->ncycle, w, mx[0], mx[1]);
-  }
 }
 
 //----------------------------------------------------------------------------------------
