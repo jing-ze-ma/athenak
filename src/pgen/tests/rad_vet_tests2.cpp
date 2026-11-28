@@ -197,6 +197,15 @@ Real VetShadowRho(const Real x, const Real y, const Real rho0, const Real ratio,
   return rho0*(1.0 + (ratio - 1.0)*w);
 }
 
+//! the centre of cell i (from the MeshBlock's first) of a MeshBlock starting at bmin, by
+//! its index in the mesh [mmin, mmax] of N cells: the same bits for any split of the mesh
+KOKKOS_INLINE_FUNCTION
+Real VetMeshCentre(const int i, const Real bmin, const Real dx, const int N,
+                   const Real mmin, const Real mmax) {
+  const int g = static_cast<int>(Kokkos::round((bmin - mmin)/dx)) + i;
+  return CellCenterX(g, N, mmin, mmax);
+}
+
 } // namespace
 
 // prototypes for the hooks enrolled below
@@ -283,14 +292,15 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (restart) return;
     Real e_amb = fmax(ar*t0*t0*t0*t0, efl);
     auto uh = pmbp->phydro->u0;
+    const RegionSize ms = pmy_mesh_->mesh_size;
+    const int mn1 = pmy_mesh_->mesh_indcs.nx1, mn2 = pmy_mesh_->mesh_indcs.nx2;
     par_for("vet_shadow_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real &x1min = size.d_view(m).x1min;
-      Real &x1max = size.d_view(m).x1max;
       Real &x2min = size.d_view(m).x2min;
-      Real &x2max = size.d_view(m).x2max;
-      Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
-      Real x2v = CellCenterX(j-js, nx2, x2min, x2max);
+      // (by the mesh index: the same state for any split into MeshBlocks)
+      Real x1v = VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1, ms.x1min, ms.x1max);
+      Real x2v = VetMeshCentre(j-js, x2min, size.d_view(m).dx2, mn2, ms.x2min, ms.x2max);
       Real d = VetShadowRho(x1v, x2v, rho0, ratio, x0, y0, ax, ay, delta, dsq);
       uh(m,IDN,k,j,i) = d;
       uh(m,IM1,k,j,i) = 0.0;
@@ -1480,8 +1490,6 @@ void RadVetShadowGas(Mesh *pm, const Real bdt) {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*ng) : 1;
   int &is = indcs.is;
   int &js = indcs.js;
-  int nx1 = indcs.nx1;
-  int nx2 = indcs.nx2;
   int nmb1 = (pmbp->nmb_thispack - 1);
   auto &size = pmbp->pmb->mb_size;
   auto uh = pmbp->phydro->u0;
@@ -1489,15 +1497,15 @@ void RadVetShadowGas(Mesh *pm, const Real bdt) {
   Real x0 = vet_sh2_x0, y0 = vet_sh2_y0, ax = vet_sh2_ax, ay = vet_sh2_ay;
   Real delta = vet_sh2_delta, gm1 = vet_sh2_gm1;
   const bool dsq = vet_sh2_dsq, peq = vet_sh2_peq;
+  const RegionSize ms = pm->mesh_size;
+  const int mn1 = pm->mesh_indcs.nx1, mn2 = pm->mesh_indcs.nx2;
 
   par_for("vet_shadow_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real &x1min = size.d_view(m).x1min;
-    Real &x1max = size.d_view(m).x1max;
     Real &x2min = size.d_view(m).x2min;
-    Real &x2max = size.d_view(m).x2max;
-    Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
-    Real x2v = CellCenterX(j-js, nx2, x2min, x2max);
+    Real x1v = VetMeshCentre(i-is, x1min, size.d_view(m).dx1, mn1, ms.x1min, ms.x1max);
+    Real x2v = VetMeshCentre(j-js, x2min, size.d_view(m).dx2, mn2, ms.x2min, ms.x2max);
     Real d = VetShadowRho(x1v, x2v, rho0, ratio, x0, y0, ax, ay, delta, dsq);
     uh(m,IDN,k,j,i) = d;
     uh(m,IM1,k,j,i) = 0.0;

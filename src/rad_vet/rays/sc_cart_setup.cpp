@@ -591,7 +591,7 @@ void RadiationVet::ScSlabSelect() {
 
 void RadiationVet::ScSlabGeom() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, is = indcs.is, nx1 = indcs.nx1;
+  const int nmb = pmy_pack->nmb_thispack, is = indcs.is;
   const int c1 = indcs.nx1 + 2*indcs.ng;
   const int c2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
@@ -603,13 +603,16 @@ void RadiationVet::ScSlabGeom() {
   auto vl_ = vgd_svol;
   auto a0 = vgd_sar[0], a1 = vgd_sar[1], a2 = vgd_sar[2];
   auto &mbs = pmy_pack->pmb->mb_size;
+  // x1 by the cell's index in the mesh: the same bits for any split along x1
+  const Real ma = pmy_pack->pmesh->mesh_size.x1min, mb = pmy_pack->pmesh->mesh_size.x1max;
+  const int mn = pmy_pack->pmesh->mesh_indcs.nx1;
   par_for("vet_vgd_slab_geom", DevExeSpace(), 0, nmb - 1, 0, c3, 0, c2, 0, c1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real x0 = mbs.d_view(m).x1min, x1 = mbs.d_view(m).x1max;
     const Real d1 = mbs.d_view(m).dx1, d2 = mbs.d_view(m).dx2, d3 = mbs.d_view(m).dx3;
     if (k == 0 && j == 0) {
-      f_(m,i) = LeftEdgeX(i - is, nx1, x0, x1);
-      if (i < c1) {v_(m,i) = CellCenterX(i - is, nx1, x0, x1);}
+      const int g = static_cast<int>(Kokkos::round((mbs.d_view(m).x1min - ma)/d1)) + i - is;
+      f_(m,i) = LeftEdgeX(g, mn, ma, mb);
+      if (i < c1) {v_(m,i) = CellCenterX(g, mn, ma, mb);}
     }
     if (k < c3 && j < c2 && i < c1) {vl_(m,k,j,i) = d1*d2*d3;}
     a0(m,k,j,i) = d2*d3;
