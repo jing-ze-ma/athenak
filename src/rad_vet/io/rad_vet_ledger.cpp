@@ -74,7 +74,6 @@ void RadiationVet::ReportCounters() {
 //! rate in <rad_vet>/lz_ledger_rbt).
 
 void RadiationVet::LzBook(const Real s, const bool start, const Real sr) {
-  if (t2_inprobe) return;   // a helper solve, put back (Time2RotCorrect)
   const Real w = 0.5;
   if (t2_solve == VET_T2S_STAGE1) {
     cln_lzp = (start ? 0.0 : cln_lzp) + w*s;
@@ -390,10 +389,6 @@ void RadiationVet::Time2Report() {
             << t2_ffct_qmin << " (rank 0: rounds=" << zl_rounds << " R exchanges="
             << zl_halos;
   std::cout << ")";
-  if (vsc_rot && !cln_ring) {
-    std::cout << " set-change slope solves=" << vgd_rot_ncorr << " failed="
-              << vgd_rot_ncfail << " Picard passes=" << vgd_rot_ncpass;
-  }
   // RotAlignDt calls that shortened dt (NewTimeStep calls, incl. the start-up ones)
   if (vgd_rot_dt > 0.0) {std::cout << " rotate_align shortened dt=" << vgd_rot_nalign;}
   if (cln_ring) {

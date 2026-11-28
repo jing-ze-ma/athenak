@@ -240,7 +240,7 @@ bool RadiationVet::FrefWaccOn() const {
   // also the backward-Euler steps of a sdirk2 run (first step, a
   // redo; not a helper solve)
   const bool t2be = (time_scheme == VET_TIME_SDIRK2) &&
-                    (!t2_ok || FrefWaccStage()) && !t2_inprobe;
+                    (!t2_ok || FrefWaccStage());
   return fref_wsplit && ((time_scheme == VET_TIME_BE) || t2be);
 }
 

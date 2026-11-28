@@ -417,7 +417,7 @@ void RadiationVet::WriteBack() {
   // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
   // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
   // (dbg_inf: once, in the first stage-1 write-back of that cycle)
-  const bool dinf = (cln_dbginf == fcy) && t2_solve == VET_T2S_STAGE1 && !t2_inprobe &&
+  const bool dinf = (cln_dbginf == fcy) && t2_solve == VET_T2S_STAGE1 &&
                     global_variable::my_rank == 0;
   if (dinf) cln_dbginf = -1;
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
@@ -734,7 +734,7 @@ void RadiationVet::WriteBack() {
     }, repro::ReproRed<3, Kokkos::HostSpace>(v));
     repro::AllMerge(v.s, 3);
     const Real a[3] = {v.s[0].Value(), v.s[1].Value(), v.s[2].Value()};
-    p_ledger::Withheld(2, a, PSlope(t2_solve), h, !t2_inprobe);
+    p_ledger::Withheld(2, a, PSlope(t2_solve), h, true);
   }
   if (lzb) {   // (the L_z ledger: the stage's L_z as its slope, then booked)
     // (the radiation's torque through the physical x1 faces sr a flux: Lz_rflx)
@@ -892,7 +892,7 @@ void RadiationVet::WriteBack() {
 
 void RadiationVet::UpdateState(const SolvePass &p) {
   // a failed solve or a probe does not change the energy flux's memory
-  cln_dok = (p.nit >= 0) && !t2_inprobe;
+  cln_dok = (p.nit >= 0);
   WriteBack();
 }
 
@@ -911,7 +911,7 @@ void RadiationVet::VerdictState(const SolvePass &p) {
     }
     dtr_fail = true;
   }
-  if (cln_feedback && cln_neint > 0 && !p.t2stage && !dtr_on && !t2_inprobe &&
+  if (cln_feedback && cln_neint > 0 && !p.t2stage && !dtr_on &&
       global_variable::my_rank == 0) {
     std::printf("CLEAN WARNING cycle %d t2s %d: backward-Euler step accepted with %d "
                 "cells of gas eint below 0 / its floor, E < 0 or not finite (no "
@@ -935,7 +935,7 @@ void RadiationVet::VerdictState(const SolvePass &p) {
   // force_reference = clean: the reference is the force of the converged, accepted first
   // coupled solve (each iterate recaptures it; a failed one is redone)
   if (force_ref == VET_FREF_CLEAN && cln_feedback && !cln_vzero && p.nit >= 0 &&
-      p.nneg == 0 && !(p.t2stage && t2_fail) && !dtr_fail && !t2_inprobe) {
+      p.nneg == 0 && !(p.t2stage && t2_fail) && !dtr_fail) {
     cln_fref_set = true;
   }
 }

@@ -769,12 +769,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // <rad_vet>/time2_auto_be (off unless named): a step of a skip run takes
       // the backward-Euler redo path at once (t2_ok = false: no stages)
       if (pvet != nullptr) {(void) pvet->Time2AutoBeBegin();}
-      // slot 1 = the counters at the stage start; the helper solve
-      // below puts U^n back, so its counters are dropped (back to slot 1) too
+      // slot 1 = the counters at the stage start
       if (pctr_ != nullptr && pvet != nullptr) {pctr_->Save(pmesh, 1);}
-      // vet_gd_rotate_slope = correct, the slope's closure jump
-      const bool vethelp = (pvet != nullptr) && pvet->Time2RotCorrect(this, pmesh->dt);
-      if (vethelp && pctr_ != nullptr) {pctr_->Restore(pmesh, 1, 2);}
       const bool vett2 = (pvet != nullptr) && pvet->Time2Active();
       bool vett2fail = false;
       // Ebnd (energy-budget diagnostic; no-op unless a pgen turned it on)

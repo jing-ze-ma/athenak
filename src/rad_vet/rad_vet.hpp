@@ -378,7 +378,6 @@ class RadiationVet {
   bool t2_gtp = true;   // time2_gtime_pos: the positive flux state, u0 restored
   void Time2Restore(Driver *pdrive);
 
-  bool t2_inprobe = false;      // inside a helper solve (Time2RotCorrect)
   bool t2_x2old = false;        // a restart's time2_vet (time2_vet_col) = extrap2
   static constexpr Real kPredTcap = 1.1;   // first iterate: T within this factor of T^n
   // implicit_pos_floor: the E floor creates no energy.
@@ -1035,12 +1034,6 @@ class RadiationVet {
   double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)
   int64_t vgd_rot_lastblk = INT64_MIN;
   void RotNewBlock();
-  // a Cartesian rotating set without the ring, the first step of a new rotation block: a
-  // correction solve (Time2RotCorrect) of size dt_c = kT2G dt from U^n with the new set
-  // turns K1 into K1 + (I - dt_c A_new)^{-1} (f_new - f_old)(U^n)
-  bool t2_rotcorr = false;
-  double vgd_rot_ncorr = 0.0, vgd_rot_ncfail = 0.0, vgd_rot_ncpass = 0.0;
-  bool Time2RotCorrect(Driver *pdrive, Real dt);
   Real vgd_alpha = -1.0;       // current z-angle (-1: tables not built)
   // vet_gd_rotate_axis = z | 3d (default z on sp, 3d on the cubed sphere). 3d: the set of
   // block b is R_b n, R_b a 3-D rotation about a quasi-random axis (ScRot3); vgd_alpha

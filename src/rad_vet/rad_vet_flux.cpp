@@ -557,7 +557,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
     if (p_ledger::on && cln_feedback && !cln_vzero) {   // (the gas's s, unprojected)
       const Real a[3] = {GlobalReduce(h(3), false), GlobalReduce(h(4), false),
                          GlobalReduce(h(5), false)};
-      p_ledger::Withheld(1, a, PSlope(t2_solve), dt_sub, !t2_inprobe);
+      p_ledger::Withheld(1, a, PSlope(t2_solve), dt_sub, true);
     }
   }
   if (rms) {   // clean_rst_mshare: once, at the old file's first solution

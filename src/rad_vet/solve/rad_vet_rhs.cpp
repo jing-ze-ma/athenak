@@ -452,7 +452,7 @@ void RadiationVet::OldVector() {
   // clean_cs_lz_abs = 2: the increment's L_z, of the slopes' sums (Time2FormStage)
   if (cln_lzbook && fluid && feedback && stage) LzBook(cln_lzc, true, cln_lzr[3]);
   // p_ledger: the increment's gas momentum withheld (cone cut, fwb, reference force)
-  if (fluid && feedback && stage && !cln_vzero && !t2_inprobe) p_ledger::Start();
+  if (fluid && feedback && stage && !cln_vzero) p_ledger::Start();
   if (global_variable::my_rank == 0 && nn[2] > 0.0) {
     std::printf("CLEAN WARNING cycle %d t2s %d: stage start not finite in %.0f cells "
                 "(gas or E; the solve fails and the step is redone)\n",

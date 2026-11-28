@@ -184,7 +184,7 @@ void RadiationVet::FluxCone(const int e, const int kd) {
     Real q[3];   // (every rank: the sums are collective)
     for (int d = 0; d < 3; ++d) q[d] = GlobalReduce(h(2+d), false);
     if (cln_feedback && !cln_vzero) {
-      p_ledger::Withheld(0, q, PSlope(t2_solve), dt_sub, !t2_inprobe);
+      p_ledger::Withheld(0, q, PSlope(t2_solve), dt_sub, true);
     }
     if (n > 0.0 && cln_fclz) {
       if (global_variable::my_rank == 0) {

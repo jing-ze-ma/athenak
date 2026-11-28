@@ -522,14 +522,6 @@ Real t2nf_ = -1.0;
 // skb_un_ = the FLR_UN counter (rank-local, cumulative) at the last booking.
 bool skb_ = false;
 Real skb_un_ = 0.0;
-// (rbk_): a helper solve whose slope becomes K1 (Time2RotCorrect =
-// vet_gd_rotate_slope correct) puts U^n and its faces back, so the
-// stage-start faces t2f1 are NOT the faces of that K1: RyPerRadBook keeps the probe's
-// r_out faces (comoving + bath, per column) in rbk1_ and books the next stage-1 K1 part
-// from them when the probe's slope was kept (rbk1n_: vgd_rot_ncorr then)
-DvceArray3D<Real> rbk1_;
-bool rbk1_on_ = false;
-double rbk1n_ = 0.0;
 bool rbk_ = false;
 DvceArray3D<Real> bdvs_;   // ibadv_x1max at the step's first hydro stage (the K1 faces)
 // Two passive advective tracers, <hydro>/nscalars = 2 (0 = off: no
@@ -2015,7 +2007,7 @@ void RyPerVetPost(Mesh *pm) {
   // skipped
   if (skb_) {
     auto *pvet = pmbp->pradvet;
-    if (!pvet->t2_inprobe && pvet->pos_cnt_d.extent_int(0) >= radvet::VET_POS_N) {
+    if (pvet->pos_cnt_d.extent_int(0) >= radvet::VET_POS_N) {
       auto pcs = Kokkos::subview(pvet->pos_cnt_d, radvet::VET_POS_FLR_UN);
       Real un = 0.0;
       Kokkos::deep_copy(un, pcs);
@@ -2039,28 +2031,6 @@ void RyPerVetPost(Mesh *pm) {
 void RyPerRadBook(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
-  if (pvet->t2_inprobe) {
-    // helper solves whose result is put back; a probe's slope may become K1 (rbk1_)
-    auto &idp = pm->mb_indcs;
-    const int iep = idp.ie;
-    auto ffp = pvet->f0x1;
-    const bool hbp = pvet->iebath_hi_col_on && (pvet->ibadv_x1max.extent_int(0) > 0);
-    DvceArray3D<Real> bdp;
-    if (hbp) {bdp = pvet->ibadv_x1max;}
-    const int n0 = ffp.extent_int(0), n1 = ffp.extent_int(1), n2 = ffp.extent_int(2);
-    if (rbk1_.extent_int(0) != n0 || rbk1_.extent_int(1) != n1 ||
-        rbk1_.extent_int(2) != n2) {
-      rbk1_ = DvceArray3D<Real>("ryper_rbk1", n0, n1, n2);
-    }
-    auto r1 = rbk1_;
-    par_for("ryper_rbk1", DevExeSpace(), 0, n0 - 1, 0, n1 - 1, 0, n2 - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j) {
-      r1(m,k,j) = ffp(m,k,j,iep+1) + (hbp ? bdp(m,k,j) : 0.0);
-    });
-    rbk1_on_ = true;
-    rbk1n_ = pvet->vgd_rot_ncorr;
-    return;
-  }
   const Real g = 1.0 - 1.0/std::sqrt(2.0);
   const Real dt = pm->dt;
   Real wy = pvet->dt_sub, wk = 0.0;
@@ -2085,11 +2055,6 @@ void RyPerRadBook(Mesh *pm) {
   DvceArray3D<Real> bdv, bds;
   if (hbdv) {bdv = pvet->ibadv_x1max; bds = bdvs_;}
   const bool hbs = hbdv && hk && (bds.extent_int(0) > 0);
-  // K1 from a probe solve (see rbk1_): its own r_out faces
-  const bool kp = hk && rbk1_on_ && (pvet->vgd_rot_ncorr == rbk1n_ + 1.0);
-  if (hk) {rbk1_on_ = false;}
-  DvceArray3D<Real> kpf;
-  if (kp) {kpf = rbk1_;}
   array_sum::GlobalSum rs2;
   Kokkos::parallel_reduce("ryper_radbook", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           (nmb1 + 1)*nk*nj),
@@ -2104,7 +2069,7 @@ void RyPerRadBook(Mesh *pm) {
     const Real a = area1(m,k,j,ie+1);
     ay += (ff(m,k,j,ie+1) + (hbdv ? bdv(m,k,j) : 0.0))*a;
     if (hk) {
-      ak += (kp ? kpf(m,k,j) : (fk(m,k,j,ie+1) + (hbs ? bds(m,k,j) : 0.0)))*a;
+      ak += (fk(m,k,j,ie+1) + (hbs ? bds(m,k,j) : 0.0))*a;
     }
     sum += v;
   }, Kokkos::Sum<array_sum::GlobalSum>(rs2));
@@ -2121,7 +2086,7 @@ void RyPerRadBook(Mesh *pm) {
 void RyPerHoldBook(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
-  if (!pvet->impl_hold || pvet->t2_inprobe) return;
+  if (!pvet->impl_hold) return;
   const Real g = 1.0 - 1.0/std::sqrt(2.0);
   const Real dt = pm->dt;
   Real wy = pvet->dt_sub, wk = 0.0;
@@ -3471,7 +3436,6 @@ void RyPerFinal(ParameterInput *pin, Mesh *pm) {
   tcol4_ = DvceArray4D<Real>();
   spr_aref_ = DvceArray4D<Real>();
   bdvs_ = DvceArray3D<Real>();
-  rbk1_ = DvceArray3D<Real>();
 }
 
 //! thermo = general: log T, log rho of the column at psi (linear in psi, clamped)
