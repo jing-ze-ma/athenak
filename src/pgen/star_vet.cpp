@@ -4061,6 +4061,11 @@ void StarBC(Mesh *pm) {
       return mh ? StarEmagCell(bb1, bb2, bb3, hcsb, hcclb, hsnb, x1v, x1fb, x2v, x2fb,
                                x3v, x3fb, m, k, j, ii) : 0.0;
     };
+    // a ghost's kinetic energy: the cubed sphere's v2, v3 = m/rho are covariant (StarKeCs)
+    auto keg = [&](const Real dg, const Real v1, const Real v2, const Real v3) {
+      return hcsb ? StarKeCs(dg*v1, dg*v2, dg*v3, dg, hcclb(m,k,j))
+                  : 0.5*dg*(v1*v1 + v2*v2 + v3*v3);
+    };
     for (int side=0; side<2; ++side) {
       const bool lo = (side == 0);
       if (mbbcs.d_view(m, lo ? BoundaryFace::inner_x1 : BoundaryFace::outer_x1)
@@ -4185,7 +4190,7 @@ void StarBC(Mesh *pm) {
           uh(m,IM1,k,j,ig) = dg*v1;
           uh(m,IM2,k,j,ig) = dg*v2;
           uh(m,IM3,k,j,ig) = dg*v3;
-          uh(m,IEN,k,j,ig) = ea + 0.5*dg*(v1*v1 + v2*v2 + v3*v3) + dg*phicc(m,k,j,ig) +
+          uh(m,IEN,k,j,ig) = ea + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig) +
                              emc(ig);
           radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 2, 1.0, cl, efl);
         }
@@ -4265,7 +4270,7 @@ void StarBC(Mesh *pm) {
           uh(m,IM1,k,j,ig) = dg*v1;
           uh(m,IM2,k,j,ig) = dg*v2;
           uh(m,IM3,k,j,ig) = dg*v3;
-          uh(m,IEN,k,j,ig) = eg + 0.5*dg*(v1*v1 + v2*v2 + v3*v3) + dg*phicc(m,k,j,ig) +
+          uh(m,IEN,k,j,ig) = eg + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig) +
                              emc(ig);
           radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 2, 1.0, cl, efl);
         }
@@ -4315,7 +4320,7 @@ void StarBC(Mesh *pm) {
         uh(m,IM1,k,j,ig) = dg*v1;
         uh(m,IM2,k,j,ig) = dg*v2;
         uh(m,IM3,k,j,ig) = dg*v3;
-        uh(m,IEN,k,j,ig) = eg + 0.5*dg*(v1*v1 + v2*v2 + v3*v3) + dg*phicc(m,k,j,ig) +
+        uh(m,IEN,k,j,ig) = eg + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig) +
                            emc(ig);
         radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, lo ? 0 : 2,
                             lo ? -1.0 : 1.0, cl, efl);
