@@ -342,6 +342,8 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
     });
     return;
   }
+  auto dx1a = pmy_pack->pcoord->dx1;   // (a stretched Cartesian x1: its widths)
+  const bool str1 = pmy_pack->pmesh->cart_str1;
   par_for("wball_grav", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = w0_(m,IDN,k,j,i);
@@ -349,7 +351,8 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
     auto rp = [&](const int c) {return (rr.extent_int(0) > 0) ? rr(m,c,k,j,i) : 0.0;};
     if (with_x1) {
       // x1: the global scheme, (p_bg,i+1/2 - p_bg,i-1/2)/dx1
-      u0_(m,IM1,k,j,i) += bdt*(c1(m,13,k,j,i) - c1(m,11,k,j,i))/size.d_view(m).dx1;
+      u0_(m,IM1,k,j,i) += bdt*(c1(m,13,k,j,i) - c1(m,11,k,j,i))/
+                          (str1 ? dx1a(m,k,j,i) : size.d_view(m).dx1);
     }
     if (x2) {
       const Real pc = c2(m,12,k,j,i);

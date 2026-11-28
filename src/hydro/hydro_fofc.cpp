@@ -68,7 +68,8 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   // polar axis where the cot(theta) term is largest, would flag cells on the strength
   // of a term the flux replacement cannot influence.
   const bool cs_ = pmy_pack->pmesh->use_cubed_sphere;
-  const bool curv_ = cs_ || pmy_pack->pmesh->use_spherical_polar;
+  const bool curv_ = cs_ || pmy_pack->pmesh->use_spherical_polar ||
+                     pmy_pack->pmesh->cart_str1;   // (the A_f/V form)
   auto &vol_  = pmy_pack->pcoord->volume;
   auto &ar1_  = pmy_pack->pcoord->area.x1f;
   auto &ar2_  = pmy_pack->pcoord->area.x2f;

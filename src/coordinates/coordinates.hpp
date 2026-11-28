@@ -100,6 +100,7 @@ class Coordinates {
   DvceArray4D<Real> z_ov_rE;
 
   void CoordSphericalPolar();
+  void CoordCartesianStretch();   // Cartesian, stretched x1 (Mesh::cart_str1)
   // spherical-polar phi (<mesh>/sp_phi_global) and theta (<mesh>/layout_invariant) faces
   // and centres from the global cell index instead of the block's own edges, so the
   // coordinates are the same for every MeshBlock layout (default <mesh>/layout_invariant)

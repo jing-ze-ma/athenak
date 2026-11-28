@@ -49,6 +49,7 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
 
   auto &use_cubed_sphere = pmy_pack->pmesh->use_cubed_sphere;
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
+  auto &cart_str1 = pmy_pack->pmesh->cart_str1;   // (the metric arrays: A_f/V)
   auto &volume = pmy_pack->pcoord->volume;
   auto &area1 = pmy_pack->pcoord->area.x1f;
   auto &area2 = pmy_pack->pcoord->area.x2f;
@@ -65,7 +66,7 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
   KOKKOS_LAMBDA(TeamMember_t member, const int m, const int n, const int k, const int j) {
     ScrArray1D<Real> divf(member.team_scratch(scr_level), ncells1);
 
-    if (use_cubed_sphere || use_spherical_polar) {
+    if (use_cubed_sphere || use_spherical_polar || cart_str1) {
         // compute dF1/dx1
         par_for_inner(member, is, ie, [&](const int i) {
           divf(i) = (flx1(m,n,k,j,i+1)*area1(m,k,j,i+1)

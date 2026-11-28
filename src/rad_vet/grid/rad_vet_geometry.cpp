@@ -572,9 +572,12 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
              "ix2_bc = ox2_bc = polar with use_polar_boundary, or a wedge clear of the "
              "poles)";
     }
-    if (pm_->use_grid_stretch_r && !sp_ && !cs_) {why += " mesh/use_grid_stretch_r";}
-    if (pm_->use_grid_stretch_r_poly && !sp_ && !cs_) {
-      why += " mesh/use_grid_stretch_r_poly";
+    // a stretched Cartesian x1: the metric arrays (SolveArgs::str1), but the Cartesian
+    // ray sweep (rays/sc_cart_sweep.cpp) steps a uniform x1
+    if (pm_->cart_str1 && pin->GetOrAddString("rad_vet", "closure_form",
+                                              "extrap1") != "eddington") {
+      why += " a stretched Cartesian x1 with the ray closure (name closure_form = "
+             "eddington)";
     }
     if (pm_->use_grid_stretch_theta && !full_ok) {
       why += " mesh/use_grid_stretch_theta (needs transport = implicit on spherical "
@@ -589,7 +592,7 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
     if (!why.empty()) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet> (explicit and implicit transport) supports a "
-        << "uniform Cartesian mesh, a spherical-polar wedge or the full sphere and the "
+        << "Cartesian mesh, a spherical-polar wedge or the full sphere and the "
         << "cubed sphere; this input sets:"
         << why << "." << std::endl
         << "The VET kernels would run with Cartesian uniform-dx arithmetic on it."

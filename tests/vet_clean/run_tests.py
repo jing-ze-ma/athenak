@@ -2466,6 +2466,120 @@ def t_wb_star(c):
     return out
 
 
+# ---------------------------------------------------------------------------------------
+# a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh, Mesh::cart_str1)
+
+CSTR = {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0,
+        'rad_vet/closure_form': 'eddington'}
+CSTR_DYN = {'hydro/wellbalance_static': 'false',
+            'hydro/wellbalance_static_reconst': 'false',
+            'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true',
+            'hydro/wb_dirs': 'all',
+            'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_arad_md',
+            'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024}
+
+
+def cstr_widths(m):
+    """x1 cell widths of dump m (the coordinate record of a stretched grid)."""
+    f = m['_x1f']
+    return f[1:] - f[:-1]
+
+
+def t_cart_stretch(c):
+    """the stretched Cartesian x1 (closure_form = eddington: the ray slab is FATAL there;
+    rhse_cart f_stretch_r = 2, the bottom cells 7.4x finer than the top; else 1, 2.7x).
+    wb: max v / c_s of the radiative envelope at rest, dynamic WB (wb_dirs = all, the flux
+    F0 imposed at x1min), uniform (_u) and stretched (_s); the static WB with eddington is
+    off balance on the uniform grid too.  layout: the radiating wave_cart box, 2 blocks
+    along x2 (layout_x2) or 2 x 2 along x1, x2 (layout_x1) on 2 ranks against 1 (largest
+    dump / history difference): x2 0; x1 as the trunk's own (_u, uniform: the F lines are
+    not yet joined across x1 MeshBlock ends).  restart: 20 straight vs 10 + 10 (0).
+    dif: the Gaussian pulse of rad_diffusion (tau_cell 1e3 at 128) on 64 ... 512 stretched
+    cells: L1 of E_n against the 2n run restricted (dx-weighted pairs: the grids nest),
+    order = log2 of the successive ratios; L1_u / L1_s: 128 uniform / stretched against
+    the exact Gaussian; dEr: drift of sum E dx (periodic, pure scatterer).  marshak:
+    rad_marshak stretched 128 (_u uniform 128) against uniform 512, L1 of E over the fine
+    one's.  wave: the wave_cart box stretched (periodic, 40 cycles), drifts of the gas
+    mass and of the gas + radiation energy."""
+    out = {'warnings': 0}
+    vm = lambda d: float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
+    uni = {'mesh/use_grid_stretch_r': 'false'}
+    for g, gs in (('u', uni), ('s', {})):
+        d = c.run('rhse_cart.athinput', 'wb_' + g, dict(CSTR_DYN, **gs))
+        out['warnings'] += warn(d)
+        out['vmax_' + g] = vm(d)
+    lay = dict(CSTR, **{'time/nlim': 20, 'time/tlim': 1e30, 'output2/dcycle': 20,
+                        'output1/dcycle': 20, 'mesh/nx2': 8, 'meshblock/nx2': 8,
+                        'rad_vet/vet_x1_ptol': 0.0})   # (rays idle: eddington)
+    for g, gs in (('', {}), ('_u', uni)):
+        a = c.run('wave_cart.athinput', 'lay1' + g, dict(lay, **gs))
+        for t, o in (('x2', {'meshblock/nx2': 4}),
+                     ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4})):
+            b = c.run('wave_cart.athinput', 'lay_%s%s' % (t, g), dict(lay, **gs, **o),
+                      ranks=2)
+            out['layout_%s%s' % (t, g)] = vett.compare_dirs(a, b)[1]
+    out['restart_maxdiff'] = restart_pair(c, 'wave_cart.athinput', 20, 10, lay)['maxdiff']
+    # diffusion: self-convergence on nested stretched grids
+    tc, n0 = 1e3, 128
+    D = 1.0/(3.0*tc*n0)
+    t = 5e-4/(2.0*D)
+    dif = dict(CSTR, **{'rad_vet/kappa_s': tc*n0, 'time/tlim': t, 'time/dt_fixed': t/100})
+    E, W = {}, {}
+    for n in (64, 128, 256, 512):
+        d = c.run('rad_diffusion.athinput', 'dif%d' % n,
+                  dict(dif, **{'mesh/nx1': n, 'meshblock/nx1': n}))
+        out['warnings'] += warn(d)
+        m0, m1 = vett.read_bin(vett.bins(d, 'vet')[0]), vett.last_bin(d, 'vet')
+        E[n], W[n] = x1prof(m1, 'vet_e'), cstr_widths(m1)
+        if n == n0:
+            e0 = x1prof(m0, 'vet_e')
+            out['dEr'] = float(abs((E[n]*W[n]).sum()/(e0*W[n]).sum() - 1.0))
+            xs = m1['_x1v']
+    l1 = []
+    for n in (64, 128, 256):
+        r = (E[2*n]*W[2*n]).reshape(-1, 2).sum(axis=1)/W[n]
+        l1.append(float((np.abs(E[n] - r)*W[n]).sum()/((E[n] - 1e-3)*W[n]).sum()))
+    out['dif_L1'] = l1
+    out['dif_order'] = [float(np.log2(l1[q]/l1[q + 1])) for q in range(2)]
+    s2 = 0.05**2 + 4.0*D*t
+    for g, gs in (('u', uni), ('s', {})):
+        d = c.run('rad_diffusion.athinput', 'ex_' + g, dict(dif, **gs))
+        m1 = vett.last_bin(d, 'vet')
+        x = xs if g == 's' else vett.cell_centres(d)[0]
+        w = cstr_widths(m1) if g == 's' else np.full(len(x), 1.0/len(x))
+        ex = (0.05**2/s2)**0.5*np.exp(-(x - 0.5)**2/s2)
+        out['L1_' + g] = float((np.abs(x1prof(m1, 'vet_e') - 1e-3 - ex)*w).sum() /
+                               (ex*w).sum())
+    # Marshak: stretched against a fine uniform run
+    mw = {}
+    for g, gs in (('f', dict(uni, **{'mesh/nx1': 512, 'meshblock/nx1': 512})), ('u', uni),
+                  ('s', {})):
+        d = c.run('rad_marshak.athinput', 'mw_' + g, dict(CSTR, **gs))
+        out['warnings'] += warn(d)
+        m1 = vett.last_bin(d, 'vet')
+        mw[g] = (m1['_x1v'] if g == 's' else vett.cell_centres(d)[0], x1prof(m1, 'vet_e'))
+    for g in ('s', 'u'):
+        ef = np.interp(mw[g][0], *mw['f'])
+        k = 'marshak_L1' + ('' if g == 's' else '_u')
+        out[k] = float(np.abs(mw[g][1] - ef).sum()/np.abs(ef).sum())
+    # conservation on the radiating periodic box
+    wv = dict(CSTR, **{'time/nlim': 40, 'time/tlim': 1e30, 'output3/file_type': 'bin',
+                       'output3/variable': 'hydro_u', 'output3/dcycle': 40,
+                       'output3/bin_double': 'true', 'output1/dcycle': 40})
+    d = c.run('wave_cart.athinput', 'wave', wv)
+    out['warnings'] += warn(d)
+    hu, rv = vett.bins(d, 'hydro_u'), vett.bins(d, 'vet')
+    tot = []
+    for fu, fr in ((hu[0], rv[0]), (hu[-1], rv[-1])):
+        u, r = vett.read_bin(fu), vett.read_bin(fr)
+        w = cstr_widths(u)
+        tot.append(((x1prof(u, 'dens')*w).sum(),
+                    ((x1prof(u, 'ener') + x1prof(r, 'vet_e'))*w).sum()))
+    out['wave_dM'] = float(abs(tot[1][0]/tot[0][0] - 1.0))
+    out['wave_dE'] = float(abs(tot[1][1]/tot[0][1] - 1.0))
+    return out
+
+
 TESTS = [  # name, function, in --quick
     ('conservation_sp', t_conservation_sp, True),
     ('conservation_cs', t_conservation_cs, True),
@@ -2539,6 +2653,7 @@ TESTS = [  # name, function, in --quick
     ('radshock_m5', t_radshock_m5, False),
     ('marshak', t_marshak, False),
     ('advect_uniform', t_advect_uniform, True),
+    ('cart_stretch', t_cart_stretch, False),
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ]

@@ -96,7 +96,8 @@ void MeshVTKOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // those grids the file is a RECTILINEAR_GRID whose X/Y/Z_COORDINATES are the true
   // (stretched) face positions, mapped exactly as Coordinates maps them.  Every other
   // grid keeps STRUCTURED_POINTS byte for byte.
-  const bool coord_arrays = (pm->use_spherical_polar || pm->use_cubed_sphere) &&
+  const bool coord_arrays = (pm->use_spherical_polar || pm->use_cubed_sphere ||
+                             pm->cart_str1) &&
       (pm->use_grid_stretch_r || pm->use_grid_stretch_r_poly ||
        pm->use_grid_stretch_theta);
 

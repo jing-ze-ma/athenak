@@ -149,7 +149,7 @@ Real SphFaceFactor(const SolveArgs &x, const int q, const int dir, const int m,
 KOKKOS_INLINE_FUNCTION
 Real DivW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
           const int i, const int side) {
-  if (!x.sph && !x.cub) return x.idx[dir];
+  if (!x.geo) return x.idx[dir];
   const auto &a = (x.cub && dir == 0) ? x.ae0 : x.area[dir];
   return a(m,k+side*(dir == 2),j+side*(dir == 1),i+side*(dir == 0))/x.vol(m,k,j,i);
 }
@@ -159,13 +159,13 @@ Real DivW(const SolveArgs &x, const int dir, const int m, const int k, const int
 KOKKOS_INLINE_FUNCTION
 Real DivF(const SolveArgs &x, const int dir, const int m, const int k, const int j,
           const int i, const Real fl, const Real fh) {
-  if (!x.sph && !x.cub) return x.idx[dir]*(fh - fl);
+  if (!x.geo) return x.idx[dir]*(fh - fl);
   return DivW(x, dir, m, k, j, i, 1)*fh - DivW(x, dir, m, k, j, i, 0)*fl;
 }
 
 KOKKOS_INLINE_FUNCTION
 Real CellVolume(const SolveArgs &x, const int m, const int k, const int j, const int i) {
-  return (x.sph || x.cub) ? x.vol(m,k,j,i) : 1.0/(x.idx[0]*x.idx[1]*x.idx[2]);
+  return x.geo ? x.vol(m,k,j,i) : 1.0/(x.idx[0]*x.idx[1]*x.idx[2]);
 }
 
 //----------------------------------------------------------------------------------------
@@ -245,7 +245,7 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
     return {CsNormA(x, dir, m, k, j, i),
             0.5*(x.g(m,CLG_F+3,k,j,i) + x.g(m,CLG_F+3,kl,jl,i - (dir == 0))), 0.0, 0.0};
   }
-  if (!x.sph) return {x.idx[dir], 1.0, 0.0, 0.0};
+  if (!x.sph) return {x.geo ? 1.0/x.dxf[dir](m,k,j,i) : x.idx[dir], 1.0, 0.0, 0.0};
   return {SphFaceFactor(x, 0, dir, m, k, j, i), 1.0, SphFaceFactor(x, 4, dir, m, k, j, i),
           0.5*SphFaceFactor(x, 1, dir, m, k, j, i)};
 }
@@ -666,7 +666,7 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
     if (up + dn == 0) continue;
     const Real rb = !x.sph ? 1.0 : ((dir == 0) ? x.x1f(m,i) : x.x1v(m,i));
     const Real w = (up + dn == 2) ? 1.0 : 2.0;   // (the span: two cells or one)
-    const Real ib = !x.sph ? w*x.idx[b] :
+    const Real ib = (!x.sph && !(x.str1 && b == 0)) ? w*x.idx[b] :
                     ((b == 0) ? 2.0/(x.x1v(m,i+up) - x.x1v(m,i-dn)) :
                     ((b == 1) ? 2.0/(rb*(x.x2v(m,j+up) - x.x2v(m,j-dn))) :
                     w*x.idx[2]/(rb*((dir == 1) ? x.tg(m,3,j) : x.tg(m,2,j)))));

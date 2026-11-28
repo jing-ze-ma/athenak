@@ -93,6 +93,7 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
   const int nx1 = ic.nx1, nji = ic.nx2*nx1, nkji = ic.nx3*nji;
   const bool cur = pm->use_spherical_polar || pm->use_cubed_sphere;
   const int nc = cur ? 1 : 3;
+  const bool str1 = pm->cart_str1;   // (the metric V)
   const bool hr = rad && pp->pradvet != nullptr && pp->pradvet->f0x1.extent_int(0) > 0;
   const bool md = pm->multi_d, td = pm->three_d;
   auto vol = pp->pcoord->volume;   // (curvilinear only)
@@ -110,7 +111,7 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
     const int m = idx/nkji, k = (idx%nkji)/nji + ks, j = (idx%nji)/nx1 + js;
     const int i = idx%nx1 + is;
     const auto &z = sz.d_view(m);
-    const Real w = cur ? vol(m,k,j,i) : z.dx1*z.dx2*z.dx3;
+    const Real w = (cur || str1) ? vol(m,k,j,i) : z.dx1*z.dx2*z.dx3;
     for (int c = 0; c < nc; ++c) {
       const Real g = w*u(m,IM1+c,k,j,i);
       const bool hf = hr && (c == 0 || (c == 1 && md) || (c == 2 && td));
@@ -281,6 +282,7 @@ inline void Stage(MeshBlockPack *pp, const Real gam0, const Real gam1, const Rea
   const int is = ic.is, ie = ic.ie, js = ic.js, je = ic.je, ks = ic.ks, ke = ic.ke;
   const int nmb = pp->nmb_thispack, n1 = ic.nx1, n2 = ic.nx2, n3 = ic.nx3;
   const bool cur = pm->use_spherical_polar || pm->use_cubed_sphere;
+  const bool str1 = pm->cart_str1;   // (the metric A_f)
   const int nc = cur ? 1 : 3, nd = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);
   auto bcs = pp->pmb->mb_bcs;
   auto &sz = pp->pmb->mb_size;
@@ -303,7 +305,7 @@ inline void Stage(MeshBlockPack *pp, const Real gam0, const Real gam1, const Rea
       const int j = (d == 1) ? (s ? je + 1 : js) : ((d == 0) ? js + p : js + q);
       const int k = (d == 2) ? (s ? ke + 1 : ks) : ks + q;
       const auto &z = sz.d_view(m);
-      const Real ar = cur ? ((d == 0) ? a1(m,k,j,i) : ((d == 1) ? a2(m,k,j,i)
+      const Real ar = (cur || str1) ? ((d == 0) ? a1(m,k,j,i) : ((d == 1) ? a2(m,k,j,i)
                                                                 : a3(m,k,j,i)))
                     : ((d == 0) ? z.dx2*z.dx3 : ((d == 1) ? z.dx1*z.dx3 : z.dx1*z.dx2));
       for (int c = 0; c < nc; ++c) {

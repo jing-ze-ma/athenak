@@ -18,7 +18,8 @@ void FofcTrialRemoveGrav(MeshBlockPack *pp, DvceArray5D<Real> utest,
                          const DvceFaceFld4D<Real> &phif, const Real beta_dt,
                          const int il, const int iu, const int jl, const int ju,
                          const int kl, const int ku) {
-  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar;
+  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar ||
+                    pp->pmesh->cart_str1;   // (the A_f/V form)
   const bool multi_d = pp->pmesh->multi_d;
   const bool three_d = pp->pmesh->three_d;
   auto vol = pp->pcoord->volume;

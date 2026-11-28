@@ -60,7 +60,8 @@ Coordinates::Coordinates(ParameterInput *pin, MeshBlockPack *ppack) :
                                                 img_def);
   }
 
-  if (pmy_pack->pmesh->use_cubed_sphere || pmy_pack->pmesh->use_spherical_polar) {
+  if (pmy_pack->pmesh->use_cubed_sphere || pmy_pack->pmesh->use_spherical_polar ||
+      pmy_pack->pmesh->cart_str1) {
     // Total number of MeshBlocks on this rank to be used in array dimensioning
     int nmb = std::max((pmy_pack->nmb_thispack), (pmy_pack->pmesh->nmb_maxperrank));
     auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -139,6 +140,7 @@ Coordinates::Coordinates(ParameterInput *pin, MeshBlockPack *ppack) :
     }
     CoordSphericalPolar();
   }
+  if (pmy_pack->pmesh->cart_str1) CoordCartesianStretch();
   }
 
   // Check for relativistic dynamics
@@ -1583,6 +1585,90 @@ void Coordinates::CoordSphericalPolar() {
     }
   });
   BuildX2vRecon();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void Coordinates::CoordCartesianStretch
+//! \brief the metric arrays of a Cartesian mesh with a stretched x1 (Mesh::cart_str1):
+//! x1 faces are the stretched uniform faces of the GLOBAL face index (layout invariant),
+//! x1v their midpoint (the volume centroid), dxface.x1f the centroid distance; x2 and x3
+//! stay the uniform MeshBlock widths.
+
+void Coordinates::CoordCartesianStretch() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &size = pmy_pack->pmb->mb_size;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks, ng = indcs.ng;
+  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const int n1m1 = nx1 + 2*ng - 1;
+  const int n2m1 = (nx2 > 1) ? (nx2 + 2*ng - 1) : 0;
+  const int n3m1 = (nx3 > 1) ? (nx3 + 2*ng - 1) : 0;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  const bool str_r = pm->use_grid_stretch_r, str_rp = pm->use_grid_stretch_r_poly;
+  const Real fstr_r = pm->fStretchR;
+  const Real x1a = pm->mesh_size.x1min, x1b = pm->mesh_size.x1max;
+  const int nx1t = pm->mesh_indcs.nx1;
+  const bool per = pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic;
+  Real cpoly[NSTRETCH_R_POLY];
+  for (int n=0; n<NSTRETCH_R_POLY; ++n) cpoly[n] = pm->fStretchRPoly[n];
+  DvceArray1D<int> i0g("cart_str_i0", nmb1 + 1);   // the global x1 index of cell is
+  {
+    auto h = Kokkos::create_mirror_view(i0g);
+    for (int m = 0; m <= nmb1; ++m) {
+      h(m) = static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1)*nx1 - is;
+    }
+    Kokkos::deep_copy(i0g, h);
+  }
+  auto volume_ = volume; auto area_ = area; auto dxface_ = dxface;
+  auto dx1_ = dx1; auto dx2_ = dx2; auto dx3_ = dx3;
+  auto x1v_ = x1v; auto x2v_ = x2v; auto x3v_ = x3v;
+  auto xx1f_ = xx1f; auto xx2f_ = xx2f; auto xx3f_ = xx3f;
+  par_for("cart_str", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    auto xf = [&](const int n) {   // stretched x1 face n of this block
+      const int g = i0g(m) + n, q = per ? (g >= 0 ? g/nx1t : -((nx1t - 1 - g)/nx1t)) : 0;
+      Real x = LeftEdgeX(g - q*nx1t, nx1t, x1a, x1b);
+      ApplyRStretch(str_r, fstr_r, str_rp, cpoly, x1a, x1b, x);
+      return x + q*(x1b - x1a);   // (periodic x1: the ghosts are images of the far end)
+    };
+    const Real xl = xf(i), xr = xf(i+1);
+    const Real h1 = xr - xl, h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
+    dx1_(m,k,j,i) = h1;
+    dx2_(m,k,j,i) = h2;
+    dx3_(m,k,j,i) = h3;
+    volume_(m,k,j,i) = h1*h2*h3;
+    area_.x1f(m,k,j,i) = h2*h3;
+    area_.x2f(m,k,j,i) = h1*h3;
+    area_.x3f(m,k,j,i) = h1*h2;
+    dxface_.x1f(m,k,j,i) = 0.5*(xr - xf(i-1));
+    dxface_.x2f(m,k,j,i) = h2;
+    dxface_.x3f(m,k,j,i) = h3;
+    if (i == n1m1) {
+      area_.x1f(m,k,j,i+1) = h2*h3;
+      dxface_.x1f(m,k,j,i+1) = 0.5*(xf(i+2) - xl);
+    }
+    if (j == n2m1) {area_.x2f(m,k,j+1,i) = h1*h3; dxface_.x2f(m,k,j+1,i) = h2;}
+    if (k == n3m1) {area_.x3f(m,k+1,j,i) = h1*h2; dxface_.x3f(m,k+1,j,i) = h3;}
+    if (k == 0 && j == 0) {
+      x1v_(m,i) = 0.5*(xl + xr);
+      xx1f_(m,i) = xl;
+      if (i == n1m1) xx1f_(m,i+1) = xr;
+    }
+    if (k == 0 && i == 0) {
+      x2v_(m,j) = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+      xx2f_(m,j) = LeftEdgeX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+      if (j == n2m1) {
+        xx2f_(m,j+1) = LeftEdgeX(j+1-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+      }
+    }
+    if (j == 0 && i == 0) {
+      x3v_(m,k) = CellCenterX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max);
+      xx3f_(m,k) = LeftEdgeX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max);
+      if (k == n3m1) {
+        xx3f_(m,k+1) = LeftEdgeX(k+1-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max);
+      }
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------

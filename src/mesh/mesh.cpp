@@ -478,15 +478,37 @@ Mesh::Mesh(ParameterInput *pin) :
               << "RADIAL stretches are supported." << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // ...and on a Cartesian mesh every stretch would be silently IGNORED (the hydro/MHD
-  // Cartesian coordinates are uniform; rad_vet refuses them separately).
-  if (!use_spherical_polar && !use_cubed_sphere &&
-      (use_grid_stretch_r || use_grid_stretch_r_poly || use_grid_stretch_theta)) {
+  // On a Cartesian mesh the radial stretches map x1 (Coordinates::CoordCartesianStretch);
+  // the theta stretch has no coordinate to act on.
+  cart_str1 = !use_spherical_polar && !use_cubed_sphere &&
+              (use_grid_stretch_r || use_grid_stretch_r_poly);
+  if (cart_str1) {   // what still assumes a uniform x1 there
+    std::string why;
+    auto has = [&](const char *b, const char *k) {return pin->DoesParameterExist(b, k);};
+    if (pin->DoesBlockExist("mhd")) why += " <mhd> (CT EMF, MHD fluxes)";
+    if (pin->DoesBlockExist("radiation")) why += " <radiation>";
+    if (pin->DoesBlockExist("gravity")) why += " <gravity> (self-gravity)";
+    if (has("mesh_refinement", "refinement") &&
+        pin->GetString("mesh_refinement", "refinement") != "none") {
+      why += " mesh refinement";
+    }
+    if (has("hydro", "isotropic_viscosity")) why += " hydro/isotropic_viscosity";
+    if (has("hydro", "isotropic_conduction") &&
+        pin->GetString("hydro", "isotropic_conduction") != "none") {
+      why += " hydro/isotropic_conduction";
+    }
+    if (!why.empty()) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "a stretched Cartesian x1 (mesh/use_grid_stretch_r or "
+                << "_r_poly) is not implemented with:" << why << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
+  if (!use_spherical_polar && !use_cubed_sphere && use_grid_stretch_theta) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "mesh/use_grid_stretch_r, use_grid_stretch_r_poly and "
-              << "use_grid_stretch_theta act only with mesh/use_spherical_polar or "
-              << "mesh/use_cubed_sphere; on this Cartesian mesh they would be ignored. "
-              << "Remove them (or set them false)." << std::endl;
+              << std::endl << "mesh/use_grid_stretch_theta acts only with "
+              << "mesh/use_spherical_polar; on this Cartesian mesh it would be ignored."
+              << std::endl;
     std::exit(EXIT_FAILURE);
   }
   use_polar_boundary = pin->GetOrAddBoolean("mesh", "use_polar_boundary", false);

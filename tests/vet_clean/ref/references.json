@@ -1161,5 +1161,26 @@
    "restart_lines": 0,
    "warnings": 0
   }
+ },
+ "cart_stretch": {
+  "_about": "a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh, closure_form = eddington); bounds from the first measurement (vet-cartstretch, Orion CPU: vmax_u 3.4e-11, vmax_s 5.6e-11, dEr 6.2e-14, dif_order 1.99 2.00, L1_u 1.17e-3, L1_s 1.37e-3, marshak_L1 0.022, wave_dM 0, wave_dE 2.2e-16); layout_x1 (2 x 2 MeshBlocks: the trunk's F lines are not joined across x1 MeshBlock ends, the uniform grid differs as much, layout_x1_u 4.1e-10), L1_u and marshak_L1_u are reported, not bounded",
+  "max": {
+   "vmax_u": 1e-9,
+   "vmax_s": 1e-9,
+   "dEr": 1e-12,
+   "L1_s": 1.6e-3,
+   "marshak_L1": 0.03,
+   "wave_dM": 1e-14,
+   "wave_dE": 1e-13
+  },
+  "min": {
+   "dif_order": 1.8
+  },
+  "equal": {
+   "layout_x2": 0.0,
+   "layout_x2_u": 0.0,
+   "restart_maxdiff": 0.0,
+   "warnings": 0
+  }
  }
 }

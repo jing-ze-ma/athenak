@@ -156,11 +156,11 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
   auto gtrig_xi   = pmy_pack->pcoord->GnomonicTrigFaceXi();
   auto gtrig_eta  = pmy_pack->pcoord->GnomonicTrigFaceEta();
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
-  // A STRETCHED radial grid on the cubed sphere takes the same position-aware x1
-  // reconstruction as spherical polar; on a uniform radial grid nothing changes.
+  // A STRETCHED radial grid on the cubed sphere and a stretched Cartesian x1 take the
+  // same position-aware x1 reconstruction as spherical polar; elsewhere nothing changes.
   // (x1v is the volume centroid on both spherical grids, so the plain uniform stencil
   // is off-centre even without a stretch; `reconstruct` governs the ANGULAR sweeps)
-  const bool str_r1_ = pmy_pack->pmesh->use_cubed_sphere;
+  const bool str_r1_ = pmy_pack->pmesh->use_cubed_sphere || pmy_pack->pmesh->cart_str1;
   const bool wall_ix1_ = wall_closed_ix1;
   // <hydro>/wall_wb_onesided (hydro.hpp, reconstruct/wb_wall.hpp): every
   // geometry, on the x1 dynamic WB paths that read the x1 cache wbq0 (PLM)

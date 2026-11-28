@@ -85,7 +85,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
   const int ntot = (nmb1 + 1)*nk*nj*ni;
   const Real dv = MeshBlock0Dx(0)*MeshBlock0Dx(1)*MeshBlock0Dx(2);
-  const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere;   // volume sums
+  const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere || pm->cart_str1;  // V
   auto vol = pmy_pack->pcoord->volume;
   // totals of E and F (code units x volume)
   auto sums = [&](Real t[4]) {

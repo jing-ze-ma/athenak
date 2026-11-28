@@ -156,7 +156,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
   const Real g0 = pdrive->gam0[stage-1], g1 = pdrive->gam1[stage-1];
   const Real bdt = pdrive->beta[stage-1]*pm->dt;
   const Real dfl = flu.peos->eos_data.dfloor;
-  const bool curv = cs || pm->use_spherical_polar;
+  const bool curv = cs || pm->use_spherical_polar || pm->cart_str1;   // (A_f/V)
   auto &vol = pp->pcoord->volume;
   auto &a1 = pp->pcoord->area.x1f;
   auto &a2 = pp->pcoord->area.x2f;
@@ -298,6 +298,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
   const int ie = indcs.ie, je = indcs.je, ke = indcs.ke;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, nmb = pp->nmb_thispack;
   const bool cs = pm->use_cubed_sphere, sp = pm->use_spherical_polar, curv = cs || sp;
+  const bool mt = curv || pm->cart_str1;   // (the metric A_f, V; curv: radial momentum)
   const bool md = pm->multi_d, td = pm->three_d;
   const int nc = curv ? 1 : 3;
   auto &vol = pp->pcoord->volume;
@@ -322,9 +323,9 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     const auto &sz = size.d_view(m);
     const Real f = (d == 0) ? q1(m,kf,jf,iff) : ((d == 1) ? q2(m,kf,jf,iff)
                                                           : q3(m,kf,jf,iff));
-    const Real a = curv ? ((d == 0) ? a1(m,kf,jf,iff) : ((d == 1) ? a2(m,kf,jf,iff)
+    const Real a = mt ? ((d == 0) ? a1(m,kf,jf,iff) : ((d == 1) ? a2(m,kf,jf,iff)
                                                                  : a3(m,kf,jf,iff)))
-                        : 1.0/((d == 0) ? sz.dx1 : ((d == 1) ? sz.dx2 : sz.dx3));
+                      : 1.0/((d == 0) ? sz.dx1 : ((d == 1) ? sz.dx2 : sz.dx3));
     const int e = (d == 0) ? (s ? ie : is) : ((d == 1) ? (s ? je : js) : (s ? ke : ks));
     const int x = (d == 0) ? i : ((d == 1) ? j : k);
     const BoundaryFlag fl = bcs.d_view(m, 2*d + s);
@@ -363,10 +364,10 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     u0_(m,IM1,k,j,i) = t*(m1 - pf*f[0]) + pf*f[0];
     u0_(m,IM2,k,j,i) = t*(m2 - pf*f[1]) + pf*f[1];
     u0_(m,IM3,k,j,i) = t*(m3 - pf*f[2]) + pf*f[2];
-    const Real v = curv ? vol(m,k,j,i) : 1.0;
-    sdp += (m1 - u0_(m,IM1,k,j,i))*v*(curv ? 1.0 : sz.dx1*sz.dx2*sz.dx3);
+    const Real v = mt ? vol(m,k,j,i) : 1.0;
+    sdp += (m1 - u0_(m,IM1,k,j,i))*v*(mt ? 1.0 : sz.dx1*sz.dx2*sz.dx3);
     sk += 0.5*(1.0 - t*t)*fmax(msq - pf*pf, 0.0)/u0_(m,IDN,k,j,i)*
-          (curv ? v : sz.dx1*sz.dx2*sz.dx3);
+          (mt ? v : sz.dx1*sz.dx2*sz.dx3);
     // (the P taken per outflow weight; the physical faces' share leaves)
     Real qa = 0.0, qb = 0.0;
     for (int d = 0; d < nd; ++d) {
@@ -382,8 +383,8 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
                         m3 - u0_(m,IM3,k,j,i)};
     g0(m,0,k,j,i) = dm[0]*v/qa;
     g3(m,0,k,j,i) = u0_(m,IDN,k,j,i);
-    if (!curv) {g1(m,0,k,j,i) = dm[1]/qa; g2(m,0,k,j,i) = dm[2]/qa;}
-    const Real bw = qb/qa*(curv ? v : sz.dx1*sz.dx2*sz.dx3);
+    if (!curv) {g1(m,0,k,j,i) = dm[1]*v/qa; g2(m,0,k,j,i) = dm[2]*v/qa;}
+    const Real bw = qb/qa*(mt ? v : sz.dx1*sz.dx2*sz.dx3);
     b0 += dm[0]*bw;
     if (!curv) {b1 += dm[1]*bw; b2 += dm[2]*bw;}
   }, Kokkos::Sum<Real>(dp), Kokkos::Sum<Real>(dk), Kokkos::Sum<Real>(ob[0]),
@@ -457,17 +458,17 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
         const Real ga = srec ? ((d == 1) ? r2(m,5,kf,jf,iff) : r3(m,5,kf,jf,iff))
                              : g0(m,0,kn,jn,in_);
         if (u0_(m,IDN,k,j,i) < rd) {
-          sd += w*fabs(ga)*(curv ? 1.0 : vol0);
+          sd += w*fabs(ga)*(mt ? 1.0 : vol0);
           continue;
         }
         in[0] += w*ga;
         if (!curv) {in[1] += w*g1(m,0,kn,jn,in_); in[2] += w*g2(m,0,kn,jn,in_);}
       }
     }
-    const Real iv = curv ? 1.0/vol(m,k,j,i) : 1.0;
+    const Real iv = mt ? 1.0/vol(m,k,j,i) : 1.0;
     // (the kinetic energy it adds at most 1e-2 of the cell's eint: else scaled, the rest
     // not moved, counted)
-    const Real d = u0_(m,IDN,k,j,i), dq[3] = {in[0]*iv, in[1], in[2]};
+    const Real d = u0_(m,IDN,k,j,i), dq[3] = {in[0]*iv, in[1]*iv, in[2]*iv};
     Real a = 0.0, b = 0.0;
     for (int n = 0; n < nc; ++n) {
       a += 0.5*dq[n]*dq[n]/d;
@@ -476,7 +477,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     const Real cap = 1.0e-2*fmax(w0_(m,IEN,k,j,i), 0.0);
     const Real s = (a + b <= cap) ? 1.0 : ((a > 0.0) ? fmin(fmax((-b + sqrt(fmax(b*b +
                    4.0*a*cap, 0.0)))/(2.0*a), 0.0), 1.0) : 0.0);
-    if (s < 1.0) sd += (1.0 - s)*sqrt(2.0*a*d)/iv*(curv ? 1.0 : vol0);
+    if (s < 1.0) sd += (1.0 - s)*sqrt(2.0*a*d)/iv*(mt ? 1.0 : vol0);
     u0_(m,IM1,k,j,i) += s*dq[0];
     if (!curv) {u0_(m,IM2,k,j,i) += s*dq[1]; u0_(m,IM3,k,j,i) += s*dq[2];}
   }, Kokkos::Sum<Real>(drop));

@@ -90,6 +90,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
 
   auto &use_cubed_sphere = pmy_pack->pmesh->use_cubed_sphere;
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
+  auto &cart_str1 = pmy_pack->pmesh->cart_str1;   // (the cell widths dx1_)
   auto &dx1_ = pmy_pack->pcoord->dx1;
   auto &dx2_ = pmy_pack->pcoord->dx2;
   auto &dx3_ = pmy_pack->pcoord->dx3;
@@ -266,7 +267,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
       k += ks;
       j += js;
 
-      if (use_cubed_sphere || use_spherical_polar) {
+      if (use_cubed_sphere || use_spherical_polar || cart_str1) {
         const Real mf = mlat_ ? static_cast<Real>(mlfi_(m,i)) : 1.0;
         min_dt1 = fmin((dx1_(m,k,j,i)/fabs(w0_(m,IVX,k,j,i))), min_dt1);
         if (mlat_) {
@@ -334,7 +335,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
         Real cs1 = cs, cs2 = cs, cs3 = cs;
         if (rss_) {
           Real h[3];
-          if (use_cubed_sphere || use_spherical_polar) {
+          if (use_cubed_sphere || use_spherical_polar || cart_str1) {
             h[0] = dx1_(m,k,j,i); h[1] = dx2_(m,k,j,i); h[2] = dx3_(m,k,j,i);
             if (mlat_) {
               const Real mf = mlw_ ? MlatWidth(w0_, mlfi_(m,i), js, ks, m, k, j, i) :
@@ -368,7 +369,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
       }
       // the per-direction CFL widths h_d/(|v_d| + c_d)
       Real q1, q2, q3;
-      const bool curv = (use_cubed_sphere || use_spherical_polar);
+      const bool curv = (use_cubed_sphere || use_spherical_polar || cart_str1);
       if (curv) {
         q1 = dx1_(m,k,j,i)/max_dv1;
         if (mlat_) {
@@ -426,7 +427,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
     auto &x1v_ = pmy_pack->pcoord->x1v;
     auto &wtemp_ = pmy_pack->phydro->wtemp;
     auto eos_ = eos;
-    const bool curvilinear_ = (use_cubed_sphere || use_spherical_polar);
+    const bool curvilinear_ = (use_cubed_sphere || use_spherical_polar || cart_str1);
     const int is_ = is, nx1_ = nx1;
     par_for("hyd_dtdiag", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
       const Real d = w0_(dm,IDN,dk,dj,di);
@@ -494,7 +495,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
         cs = eos.iso_cs;
       }
       Real h1, h2, h3;
-      if (use_cubed_sphere || use_spherical_polar) {
+      if (use_cubed_sphere || use_spherical_polar || cart_str1) {
         h1 = dx1_(m,k,j,i); h2 = dx2_(m,k,j,i); h3 = dx3_(m,k,j,i);
       } else {
         h1 = mbsize.d_view(m).dx1; h2 = mbsize.d_view(m).dx2; h3 = mbsize.d_view(m).dx3;
@@ -573,7 +574,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
       const int dm = tg[1], dk = tg[2], dj = tg[3], di = tg[4];
       auto &x1v_ = pmy_pack->pcoord->x1v;
       auto &wtemp_ = pmy_pack->phydro->wtemp;
-      const bool curv = (use_cubed_sphere || use_spherical_polar);
+      const bool curv = (use_cubed_sphere || use_spherical_polar || cart_str1);
       DvceArray4D<Real> tfz_;
       bool havetf = false;
       if (pmy_pack->pradvet != nullptr) {

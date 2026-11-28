@@ -114,7 +114,8 @@ void HistoryOutput::LoadHydroHistoryData(HistoryData *pdata, Mesh *pm) {
   // often read for. Weight by the same volume the update divides by. (The momentum
   // columns are still components on the LOCAL basis there, which points a different way
   // in every cell, so summing them is meaningful only on a Cartesian grid.)
-  const bool curvi_ = (pm->use_cubed_sphere || pm->use_spherical_polar);
+  const bool curvi_ = (pm->use_cubed_sphere || pm->use_spherical_polar ||
+                       pm->cart_str1);
   auto &vol_ = pm->pmb_pack->pcoord->volume;
 
   // loop over all MeshBlocks in this pack
@@ -323,7 +324,8 @@ void HistoryOutput::LoadMHDHistoryData(HistoryData *pdata, Mesh *pm) {
   auto &size = pm->pmb_pack->pmb->mb_size;
   int &nhist_ = pdata->nhist;
   // see the note in LoadHydroHistoryData
-  const bool curvi_ = (pm->use_cubed_sphere || pm->use_spherical_polar);
+  const bool curvi_ = (pm->use_cubed_sphere || pm->use_spherical_polar ||
+                       pm->cart_str1);
   auto &vol_ = pm->pmb_pack->pcoord->volume;
 
   // loop over all MeshBlocks in this pack

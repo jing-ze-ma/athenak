@@ -54,7 +54,7 @@ def read_bin(path):
             if coord_arrays:   # x1f, x1v, x2f, ... (one MeshBlock along x1)
                 x = np.frombuffer(fp.read((2*(n1 + n2 + n3) + 3)*lsz),
                                   np.float64 if lsz == 8 else np.float32)
-                out['_x1v'] = x[n1 + 1:2*n1 + 1]
+                out['_x1f'], out['_x1v'] = x[:n1 + 1], x[n1 + 1:2*n1 + 1]
             a = np.fromfile(fp, dtype=vdt, count=n1*n2*n3*len(names))
             a = a.reshape(len(names), n3, n2, n1)
             o1, o2, o3 = lx[0]*mb[0], lx[1]*mb[1], lx[2]*mb[2] + (nb//nbp)*nx[2]

@@ -529,7 +529,8 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
           dp = (pr - pl + CsNormA(x, dir, m, k, j, i)*(tr[1] - tl[1]))/
                (0.5*(x.g(m,CLG_F+3,k,j,i) + x.g(m,CLG_F+3,k-dk,j-dj,i-di)));
         } else {
-          dp = (x.sph ? SphFaceFactor(x, 0, dir, m, k, j, i) : x.idx[dir])*(pr - pl);
+          dp = (x.sph ? SphFaceFactor(x, 0, dir, m, k, j, i) :
+                (x.str1 ? 1.0/x.dxf[dir](m,k,j,i) : x.idx[dir]))*(pr - pl);
           ds = x.sph ? SphFaceFactor(x, 4, dir, m, k, j, i)*(pr + pl) : 0.0;
         }
         const Real dc = 2.0*x.c*CellFaceDistance(x, dir, m, k, j, i);

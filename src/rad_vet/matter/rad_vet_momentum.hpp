@@ -128,7 +128,7 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
     const Real xc = x.op(m,VET_OP_T,k,j,i), xs = xc +
         x.op(m,VET_OP_T,k+o*dk,j+o*dj,i+o*di);
     Real wt = (x.hi && xs > 0.0) ? xc/xs : 0.5;
-    if (x.hi && (x.sph || x.cub)) {   // (each half cell its absorption of V_f F)
+    if (x.hi && x.geo) {   // (each half cell its absorption of V_f F)
       const int ko = k + o*dk, jo = j + o*dj, io = i + o*di;
       const Real vc = x.cub ? x.g(m,CLG_F+3,k,j,i) : x.vol(m,k,j,i);
       const Real vo = x.cub ? x.g(m,CLG_F+3,ko,jo,io) : x.vol(m,ko,jo,io);
@@ -180,7 +180,7 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
     auto de = [&](const int kk, const int jj, const int ii) {
       return fabs(x.cs(m,CLN_D11+dir,kk,jj,ii)*x.w(m,e,kk,jj,ii));
     };
-    const Real id = (x.sph || x.cub) ? 1.0/x.dxf[dir](m,kf,jf,iff) : x.idx[dir];
+    const Real id = x.geo ? 1.0/x.dxf[dir](m,kf,jf,iff) : x.idx[dir];
     if (mag) *mag += 0.5*((fabs(f) + fabs(g))/(x.c*x.c) + x.h*id*
                           (de(kf,jf,iff) + de(kf-dk,jf-dj,iff-di)));
   }
@@ -393,7 +393,7 @@ void GasChange(const SolveArgs &x, const int m, const int k, const int j,
 KOKKOS_INLINE_FUNCTION
 Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int k,
                       const int j, const int i) {
-  return (x.sph || x.cub) ? x.dxf[dir](m,k,j,i) : 1.0/x.idx[dir];
+  return x.geo ? x.dxf[dir](m,k,j,i) : 1.0/x.idx[dir];
 }
 
 //----------------------------------------------------------------------------------------
@@ -406,15 +406,15 @@ KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
             const int i, Real &wl, Real &wr, Real *tg = nullptr) {
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
-  const bool rad = (dir == 0 && (x.sph || x.cub));
+  const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
   const Real dl = rad ? x.x1f(m,i) - x.x1v(m,il) : 1.0;
   const Real dr = rad ? x.x1v(m,i) - x.x1f(m,i) : 1.0;
   const Real tl = fmax(x.op(m,VET_OP_T,kl,jl,il), 0.0)*dl;
   const Real tr = fmax(x.op(m,VET_OP_T,k,j,i), 0.0)*dr;
   wl = (tl + tr > 0.0) ? tr/(tl + tr) : 0.5;
   wr = 1.0 - wl;
-  const Real gl = rad ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
-  const Real gr = rad ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
+  const Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
+  const Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
   wl *= gl;
   wr *= gr;
   const Real hd = rad ? 1.0 : 0.5/x.idx[dir];   // (Cartesian: chi -> the half-cell depth)

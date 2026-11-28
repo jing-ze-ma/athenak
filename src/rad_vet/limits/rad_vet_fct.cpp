@@ -295,7 +295,8 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   auto ar1 = pmy_pack->pcoord->area.x1f;
   auto ar2 = pmy_pack->pcoord->area.x2f;
   auto ar3 = pmy_pack->pcoord->area.x3f;
-  const bool curv = (cs_geom || sph_geom) && vol.extent_int(0) > nmb1 &&
+  const bool curv = (cs_geom || sph_geom || pmy_pack->pmesh->cart_str1) &&
+                    vol.extent_int(0) > nmb1 &&
                     vol.extent_int(3) > 1 && ar1.extent_int(0) > nmb1;
   const bool hoi = impl_hold && (hold_m.extent_int(0) > nmb1);
   auto hm_ = hold_m;

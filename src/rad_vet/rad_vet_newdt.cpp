@@ -177,10 +177,13 @@ TaskStatus RadiationVet::NewTimeStep(Driver *pdriver, int stage) {
   const int nmkji = (pmy_pack->nmb_thispack)*nx3*nx2*nx1;
   const int nkji = nx3*nx2*nx1;
 
+  const bool str1 = pmy_pack->pmesh->cart_str1;   // (the stretched x1 widths dx1)
+  auto cdx1 = pmy_pack->pcoord->dx1;
+  const int is1 = indcs.is, js1 = indcs.js, ks1 = indcs.ks;
   Kokkos::parallel_reduce("RadVetNudt", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmkji),
   KOKKOS_LAMBDA(const int &idx, Real &min_dt1, Real &min_dt2, Real &min_dt3) {
     int m = (idx)/nkji;
-    min_dt1 = fmin((size.d_view(m).dx1), min_dt1);
+    min_dt1 = fmin(str1 ? cdx1(m,ks1,js1,is1 + idx%nx1) : size.d_view(m).dx1, min_dt1);
     min_dt2 = fmin((size.d_view(m).dx2), min_dt2);
     min_dt3 = fmin((size.d_view(m).dx3), min_dt3);
   }, Kokkos::Min<Real>(dt1), Kokkos::Min<Real>(dt2), Kokkos::Min<Real>(dt3));

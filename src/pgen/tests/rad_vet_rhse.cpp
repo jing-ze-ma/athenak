@@ -63,6 +63,7 @@ namespace {
 Real rh_g = 1.0, rh_gm = 0.0, rh_eddf = 0.0, rh_seed = 0.0, rh_rot = 0.0, rh_t0 = 1.0;
 int rh_round = 0;
 bool rh_sph = false;
+bool rh_xa = false;   // the Coordinates x1 arrays (sp, cs or a stretched Cartesian x1)
 
 //! the fluid (<hydro> or <mhd>) and its well-balancing members
 struct RhFluid : public radvet::FluidRef {
@@ -146,6 +147,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     std::exit(EXIT_FAILURE);
   }
   rh_sph = pmy_mesh_->use_spherical_polar || pmy_mesh_->use_cubed_sphere;
+  rh_xa = rh_sph || pmy_mesh_->cart_str1;
   rh_g = pin->GetOrAddReal("problem","rh_g",1.0);
   rh_gm = pin->GetOrAddReal("problem","rh_gm",1.0);
   rh_eddf = pin->GetOrAddReal("problem","rh_eddf",0.3);
@@ -190,6 +192,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   const bool teq = (pvet->kappa_p > 0.0);
   const Real a = pmy_mesh_->mesh_size.x1min, b = pmy_mesh_->mesh_size.x1max;
   const bool sph = rh_sph;
+  const bool xa = rh_xa;
   const Real g = rh_g, gm = rh_gm, ef = rh_eddf;
   // flux at the bottom: kappa F0/c = rh_eddf g(x1min)
   const Real f0 = ef*RhGravity(sph, g, gm, a)*cl/kap;
@@ -215,10 +218,10 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real xl = size.d_view(m).x1min, xr = size.d_view(m).x1max;
       auto phi = [&](const Real x) {return sph ? -gm/x : g*x;};
-      const Real c = phi(sph ? x1v(m,i) : CellCenterX(i-is, nx1, xl, xr));
+      const Real c = phi(xa ? x1v(m,i) : CellCenterX(i-is, nx1, xl, xr));
       pc(m,k,j,i) = c;
-      p1(m,k,j,i) = phi(sph ? xf(m,i) : LeftEdgeX(i-is, nx1, xl, xr));
-      p1(m,k,j,i+1) = phi(sph ? xf(m,i+1) : LeftEdgeX(i+1-is, nx1, xl, xr));
+      p1(m,k,j,i) = phi(xa ? xf(m,i) : LeftEdgeX(i-is, nx1, xl, xr));
+      p1(m,k,j,i+1) = phi(xa ? xf(m,i+1) : LeftEdgeX(i+1-is, nx1, xl, xr));
       p2(m,k,j,i) = c;
       if (j == n2 - 1) p2(m,k,j+1,i) = c;
       p3(m,k,j,i) = c;
@@ -248,7 +251,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   }
   par_for("rhse_ic", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real x = sph ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
+    const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
                                                 size.d_view(m).x1max);
     Real d, tau, f;
     RhseColumn(sph, x, a, b, rho0, t0, g, gm, ef, f0, kap, d, tau, f);
@@ -425,10 +428,11 @@ void RhseGravity(Mesh *pm, const Real bdt) {
   auto x1v = pmbp->pcoord->x1v;
   auto &size = pmbp->pmb->mb_size;
   const bool wbs = fl.wbs, sph = rh_sph;
+  const bool xa = rh_xa;
   const Real g = rh_g, gm = rh_gm;
   par_for("rhse_grav", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real x = sph ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
+    const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
                                                 size.d_view(m).x1max);
     const Real d = w0(m,IDN,k,j,i) - (wbs ? w0wb(m,IDN,k,j,i) : 0.0);
     const Real s = -bdt*RhGravity(sph, g, gm, x)*d;
@@ -501,6 +505,7 @@ void RhseWbGravity(Mesh *pm, const Real bdt) {
   auto &size = pmbp->pmb->mb_size;
   auto &pan = pmbp->pmb->mb_panel;
   const bool sph = rh_sph, cs = pm->use_cubed_sphere;
+  const bool xa = rh_xa;
   const Real g = rh_g, gm = rh_gm;
   auto fr = pvet->cln_fref;
   const bool mdo = pvet->cln_fref_set && pvet->fref_wsplit;
@@ -511,7 +516,7 @@ void RhseWbGravity(Mesh *pm, const Real bdt) {
           js+nx2-1, is, is+nx1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const auto &z = size.d_view(m);
-    const Real x = sph ? x1v(m,i) : CellCenterX(i-is, nx1, z.x1min, z.x1max);
+    const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, z.x1min, z.x1max);
     const Real d = w0(m,IDN,k,j,i);
     u0(m,IEN,k,j,i) -= bdt*RhGravity(sph, g, gm, x)*d*w0(m,IVX,k,j,i);
     Real ar[3] = {0.0, 0.0, 0.0};
@@ -557,6 +562,7 @@ void RhseHist(HistoryData *pdata, Mesh *pm) {
   auto vol = pmbp->pcoord->volume;
   auto &size = pmbp->pmb->mb_size;
   const bool sph = rh_sph;
+  const bool xa = rh_xa;
   const Real gam = fl.eos.gamma, ic = 1.0/pmbp->pradvet->c_light;
   // (the sums in a fixed order, repro::HistSums: rank-count and layout invariant)
   Real s[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
@@ -564,7 +570,7 @@ void RhseHist(HistoryData *pdata, Mesh *pm) {
   repro::HistSums("rhse_hist", pmbp->nmb_thispack, nkji, nx1,
   KOKKOS_LAMBDA(const int q, array_sum::GlobalSum &a) {
     const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/nx1, i = is + q%nx1;
-    const Real dv = sph ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
+    const Real dv = xa ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
                                           size.d_view(m).dx3;
     const Real d = w0(m,IDN,k,j,i);
     const Real v2 = SQR(w0(m,IVX,k,j,i)) + SQR(w0(m,IVY,k,j,i)) + SQR(w0(m,IVZ,k,j,i));

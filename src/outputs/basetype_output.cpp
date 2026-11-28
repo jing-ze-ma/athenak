@@ -220,7 +220,7 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
         "mhd_jz", "mhd_j2", "mhd_curv", "mhd_curv_alt", "mhd_jcon", "mhd_k_jxb",
         "mhd_curv_perp", "mhd_dynamo_ks", "rad_coord", "rad_fluid",
         "rad_coord_fluid"};
-    if (pm->use_spherical_polar || pm->use_cubed_sphere) {
+    if (pm->use_spherical_polar || pm->use_cubed_sphere || pm->cart_str1) {
       for (const char *v : cart_only) {
         if (out_params.variable.compare(v) == 0) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

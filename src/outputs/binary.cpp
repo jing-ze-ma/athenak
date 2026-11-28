@@ -90,7 +90,8 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // x3f[nout3+1], x3v[nout3], all of size "size of location").  x?v are the code's own
   // cell centres (the radial VOLUME CENTROID on both spherical grids, not the midpoint).
   // Every other grid keeps version 1.1 byte for byte.
-  const bool coord_arrays = (pm->use_spherical_polar || pm->use_cubed_sphere) &&
+  const bool coord_arrays = (pm->use_spherical_polar || pm->use_cubed_sphere ||
+                             pm->cart_str1) &&
       (pm->use_grid_stretch_r || pm->use_grid_stretch_r_poly ||
        pm->use_grid_stretch_theta);
 

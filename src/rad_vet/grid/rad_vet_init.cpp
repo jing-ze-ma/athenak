@@ -300,10 +300,12 @@ SolveArgs RadiationVet::MakeArgs() {
   x.cseam = (pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic)
             ? 0.5/tan(ms.x2min) + 0.5/tan(ms.x2max) : 0.0;   // (read on that wrap only)
   x.cub = pmy_pack->pmesh->use_cubed_sphere;
+  x.str1 = pmy_pack->pmesh->cart_str1;
+  x.geo = x.sph || x.cub || x.str1;
   x.ys = !x.cub && cln_ysum;
   x.lwb = x.cub && cln_latwb;
   x.yl = cln_yl;
-  if (x.sph) {
+  if (x.sph || x.str1) {
     auto *pc = pmy_pack->pcoord;
     x.vol = pc->volume;
     x.area[0] = pc->area.x1f;
@@ -314,6 +316,9 @@ SolveArgs RadiationVet::MakeArgs() {
     x.dxf[2] = pc->dxface.x3f;
     x.x1v = pc->x1v;
     x.x1f = pc->xx1f;
+  }
+  if (x.sph) {
+    auto *pc = pmy_pack->pcoord;
     x.x2v = pc->x2v;
     x.x2f = pc->xx2f;
     const int nmb = pmy_pack->nmb_thispack, n2 = pc->x2v.extent_int(1);
@@ -362,10 +367,15 @@ SolveArgs RadiationVet::MakeArgs() {
       Kokkos::realloc(cln_cx[1], nmb, n2);
       auto cx = cln_cx[0], cy = cln_cx[1];
       auto size = pmy_pack->pmb->mb_size.d_view;
+      auto pcx = pmy_pack->pcoord->x1v;   // (cart_str1: the stretched x1)
+      const bool str1 = x.str1;
       const int is = indcs.is, js = indcs.js, nx1 = indcs.nx1, nx2 = indcs.nx2;
       par_for("cln_cx", DevExeSpace(), 0, nmb - 1, 0, std::max(n1, n2) - 1,
       KOKKOS_LAMBDA(const int m, const int i) {
-        if (i < n1) cx(m,i) = CellCenterX(i - is, nx1, size(m).x1min, size(m).x1max);
+        if (i < n1) {
+          cx(m,i) = str1 ? pcx(m,i) : CellCenterX(i - is, nx1, size(m).x1min,
+                                                  size(m).x1max);
+        }
         if (i < n2) cy(m,i) = CellCenterX(i - js, nx2, size(m).x2min, size(m).x2max);
       });
     }

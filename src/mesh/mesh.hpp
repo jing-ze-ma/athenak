@@ -339,6 +339,7 @@ class Mesh {
   bool use_spherical_polar;   // true if using spherical polar grid
   bool use_grid_stretch_r;      // true if using grid stretching in r
   bool use_grid_stretch_r_poly; // true if using the polynomial radial stretch
+  bool cart_str1;               // a Cartesian mesh with either stretch along x1
   bool use_grid_stretch_theta;  // true if using grid stretching in theta
   Real fStretchR, fStretchTheta;
   // mesh/theta_plateau: uniform core + geometric caps (StretchThetaPlateau);

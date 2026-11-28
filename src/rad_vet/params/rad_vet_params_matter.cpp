@@ -249,6 +249,12 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     // spherical polar e3, Cartesian (-y, x)/R, the cubed sphere GnomonicPhiHat; the part
     // along it is kept, also where it alone exceeds floorcap_v), so that L_z is exact
     fcap_lz = pin->GetOrAddBoolean("rad_vet","floorcap_lz",lzd("floorcap_lz"));
+    if (fcap_lz && pmy_pack->pmesh->cart_str1) {   // (FloorCapMomentum: a uniform arm)
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<rad_vet>/floorcap_lz on a stretched Cartesian x1: "
+                << "name floorcap_lz = false" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     // floorcap_lz_spin (default with floorcap_lz, needs it): the cap scales the whole
     // velocity, so |v| <= floorcap_v, and gives the L_z it removes to the gas at or
     // above floorcap_rho as one rigid rotation (FloorGasCap)

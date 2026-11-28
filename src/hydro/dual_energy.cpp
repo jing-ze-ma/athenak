@@ -168,7 +168,8 @@ void DualEnergy::Post(MeshBlockPack *pp, DvceArray5D<Real> &u0, DvceArray5D<Real
   auto &indcs = pp->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
-  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar;
+  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar ||
+                    pp->pmesh->cart_str1;   // (V)
   auto vol_ = curv ? pp->pcoord->volume : DvceArray4D<Real>("duale_v", 1, 1, 1, 1);
   auto &size = pp->pmb->mb_size;
   const bool sel_ = on && armed && valid;
@@ -348,7 +349,7 @@ void DualEnergy::Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0,
   const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
   const int nji = nx2*nx1, nkji = nx3*nji, nt = u0.extent_int(0)*nkji;
   const bool cs = pp->pmesh->use_cubed_sphere;
-  const bool curv = cs || pp->pmesh->use_spherical_polar;
+  const bool curv = cs || pp->pmesh->use_spherical_polar || pp->pmesh->cart_str1;
   auto vol_ = curv ? pp->pcoord->volume : DvceArray4D<Real>("duale_v", 1, 1, 1, 1);
   auto &size = pp->pmb->mb_size;
   auto pnl = pp->pmb->mb_panel.d_view;
@@ -446,7 +447,8 @@ void DualEnergy::Worst(MeshBlockPack *pp, const DvceArray5D<Real> &u0,
   const int is = indcs.is, js = indcs.js, ks = indcs.ks;
   const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
   const int nmb = u0.extent_int(0), nji = nx2*nx1, nkji = nx3*nji;
-  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar;
+  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar ||
+                    pp->pmesh->cart_str1;   // (V)
   auto vol_ = curv ? pp->pcoord->volume : DvceArray4D<Real>("duale_v", 1, 1, 1, 1);
   auto &size = pp->pmb->mb_size;
   auto pre_ = pre;
@@ -555,7 +557,8 @@ Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
   const int ni = de.payv.extent_int(3), nj = de.payv.extent_int(2);
   const int nk = de.payv.extent_int(1);
   const int nmb = pp->nmb_thispack;
-  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar;
+  const bool curv = pp->pmesh->use_cubed_sphere || pp->pmesh->use_spherical_polar ||
+                    pp->pmesh->cart_str1;   // (V)
   auto vol_ = curv ? pp->pcoord->volume : DvceArray4D<Real>("duale_v", 1, 1, 1, 1);
   auto &size = pp->pmb->mb_size;
   auto payv_ = de.payv;

@@ -292,11 +292,13 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real mx1min = pmy_mesh_->mesh_size.x1min;
     Real dxm = (pmy_mesh_->mesh_size.x1max - mx1min)/
                static_cast<Real>(pmy_mesh_->mesh_indcs.nx1);
+    auto cx1v = pmbp->pcoord->x1v;   // (a stretched Cartesian x1: its centres)
+    const bool str1 = pmy_mesh_->cart_str1;
     par_for("vet_thickpulse_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real &x1min = size.d_view(m).x1min;
       Real &x1max = size.d_view(m).x1max;
-      Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
+      Real x1v = str1 ? cx1v(m,i) : CellCenterX(i-is, nx1, x1min, x1max);
       Real r2 = SQR(x1v - x0);
       Real rmx = fabs(x1v - x0);
       if (md) {

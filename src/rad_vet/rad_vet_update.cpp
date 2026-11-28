@@ -437,7 +437,8 @@ void RadiationVet::WriteBack() {
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
-          const Real l = !(x.sph || x.cub) ? 0.5/x.idx[n] : ((n == 0) ?
+          const bool lc = x.sph || x.cub || (x.str1 && n == 0);   // (else 0.5 dx)
+          const Real l = !lc ? 0.5/x.idx[n] : ((n == 0) ?
               fabs(cf1(m,iff) - cx1(m,i)) : ((n == 1) ? cx1(m,i)*fabs(cf2(m,jf) -
               cx2(m,j)) : cx1(m,i)*sin(cx2(m,j))*fabs(cf3(m,kf) - cx3(m,k))));
           fr(m,3+2*n+sd,k,j,i) = 2.0*s*cf[sd]*l;
@@ -509,9 +510,9 @@ void RadiationVet::WriteBack() {
       for (int n = 0; n < 3 && !prb; ++n) uh(m,IM1+n,k,j,i) += dh[n];
       // gas energy: exactly what the radiation gives up besides its flux divergence, so
       // total energy changes only by the face fluxes
-      Real div = x.idx[0]*(f1(m,k,j,i+1) - f1(m,k,j,i));
-      if (multi_d) div += x.idx[1]*(f2(m,k,j+1,i) - f2(m,k,j,i));
-      if (three_d) div += x.idx[2]*(f3(m,k+1,j,i) - f3(m,k,j,i));
+      Real div = DivF(x, 0, m, k, j, i, f1(m,k,j,i), f1(m,k,j,i+1));
+      if (multi_d) div += DivF(x, 1, m, k, j, i, f2(m,k,j,i), f2(m,k,j+1,i));
+      if (three_d) div += DivF(x, 2, m, k, j, i, f3(m,k,j,i), f3(m,k+1,j,i));
       // clean_stag_split: the faces store F^H, E moved by the energy flux; esrc is the
       // radiation's external source (the gas takes the exchange only)
       den = -(e - x.w(m,CLW_EO,k,j,i)) - ((xh.hi || x.sph || x.cub) ?
