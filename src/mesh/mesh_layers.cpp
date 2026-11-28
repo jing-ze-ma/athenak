@@ -31,6 +31,7 @@
 #include "prolongation.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
+#include "rad_vet/rad_vet.hpp"
 
 namespace {
 void LayFatal(const std::string &why) {
@@ -184,7 +185,14 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 
 void LayerCheck(MeshBlockPack *pp) {
   std::string no;
-  if (pp->pradvet != nullptr || pp->prad != nullptr) no = "radiation";
+  // (stage B: <rad_vet> with the Eddington closure on lateral layers)
+  if (pp->prad != nullptr) no = "<radiation>";
+  if (pp->pradvet != nullptr && !pp->pradvet->cln_edd) {
+    no = "<rad_vet> other than closure_form = eddington";
+  }
+  for (int r = 1; r < pp->pmesh->lay_nrow && pp->pradvet != nullptr; ++r) {
+    if (pp->pmesh->lay_f1[r] != pp->pmesh->lay_f1[r-1]) no = "<rad_vet> and layer_f1";
+  }
   if (pp->ppart != nullptr || pp->pgrav != nullptr || pp->padm != nullptr ||
       pp->pnr != nullptr || pp->pdyngr != nullptr) {
     no = "particles, self-gravity or relativity";
@@ -532,11 +540,14 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 //! = mean of the children
 
 void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
-                     const DvceArray4D<Real> *phi) {
+                     const DvceArray4D<Real> *phi, const int c0, int nc) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nv = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
+  const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
   const int n1 = u.extent_int(4);
-  Exchange(kCC, u.data(), nv*n3*n2*n1, n3*n2*n1, nv, n2, n1);
+  if (nc < 0) nc = na - c0;
+  const int nv = nc;
+  Exchange(kCC, u.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1, nv,
+           n2, n1);
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const bool td = pmy_pack->pmesh->three_d, p2 = per2, p3 = per3;
@@ -569,7 +580,7 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
             for (int a2 = 0; a2 < c2; ++a2) q += st(ms,v,u3+a3,u2+a2,c1*d+a1);
           }
         }
-        u(m,v,k,j,i) = w*q;
+        u(m,c0+v,k,j,i) = w*q;
       }
       return;
     }
@@ -605,13 +616,15 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
         } else {
           cm = 0.0;
           for (int kk = ka; kk < ka + nk; ++kk) {
-            for (int jj = ja; jj < ja + nj; ++jj) cm += u(m,v,kk,jj,ia) + u(m,v,kk,jj,ib);
+            for (int jj = ja; jj < ja + nj; ++jj) {
+              cm += u(m,c0+v,kk,jj,ia) + u(m,c0+v,kk,jj,ib);
+            }
           }
           cm /= 2*nj*nk;
         }
         q += w1*MinMod(c - cm, st(ms,v,t3i,t2i,D+1) - c);
       }
-      u(m,v,k,j,i) = q;
+      u(m,c0+v,k,j,i) = q;
     }
     if (ien < 0) return;
     const Real r = u(m,IDN,k,j,i);
@@ -626,7 +639,7 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     }
     if (hp) e -= r*ph(m,k,j,i);
     if (r > 0.0 && e > 0.0) return;
-    for (int v = 0; v < nv; ++v) u(m,v,k,j,i) = st(ms,v,t3i,t2i,D);
+    for (int v = 0; v < nv; ++v) u(m,c0+v,k,j,i) = st(ms,v,t3i,t2i,D);
     Kokkos::atomic_add(&cnt(0), 1);
   });
 }
