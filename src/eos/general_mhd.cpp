@@ -70,7 +70,8 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
   auto &use_spherical_polar = pmy_pack->pmesh->use_spherical_polar;
   // cubed sphere AND a stretched radial grid: the one case where the plain face
   // average is not the field at the cell centre.  See CellCenteredRadialFld.
-  const bool cs_str_x1_ = pmy_pack->pmesh->use_cubed_sphere;   // x1v is the centroid
+  const bool cs_str_x1_ = pmy_pack->pmesh->use_cubed_sphere;
+  auto &ccl_ = pmy_pack->pcoord->cos_cell;   // (the Alfven floor's |B|^2 on it)   // x1v is the centroid
   // ghosts behind a REFLECTING radial wall take mirror-consistent radial weights; see
   // CellCenteredRadialFldWall
   auto &wbc_ = pmy_pack->pmb->mb_bcs;
@@ -164,7 +165,12 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
     const Real d_in = u.d;   // the density before any floor
     bool vanoin_used = false;
     if (eos.va2max_inv > 0.0) {
-      const Real dva = (SQR(u.bx) + SQR(u.by) + SQR(u.bz))*eos.va2max_inv;
+      // (cubed sphere: u.by, u.bz are the face-normal B.nhat_xi, B.nhat_eta, so |B|^2
+      // takes the metric, (b2^2 + 2 c b2 b3 + b3^2)/s^2; FOFC's bcc is orthonormal)
+      const Real cva = cs_str_x1_ ? ccl_(m,k,j) : 0.0;
+      const Real dva = ((cs_str_x1_ && !only_testfloors) ? SQR(u.bx) + (SQR(u.by) +
+                        2.0*cva*u.by*u.bz + SQR(u.bz))/(1.0 - cva*cva)
+                        : SQR(u.bx) + SQR(u.by) + SQR(u.bz))*eos.va2max_inv;
       if (u.d < dva) {
         u.d = dva;
         vafloor_used = true;
