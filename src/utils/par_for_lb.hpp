@@ -1,11 +1,11 @@
-#ifndef RAD_VET_RAD_VET_PARFOR_HPP_
-#define RAD_VET_RAD_VET_PARFOR_HPP_
+#ifndef UTILS_PAR_FOR_LB_HPP_
+#define UTILS_PAR_FOR_LB_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
-//! \file rad_vet_parfor.hpp
+//! \file par_for_lb.hpp
 //! \brief 4-D par_for with Kokkos::LaunchBounds<256,2> and flattened 4-D reductions.
 //! The launch bound caps registers at 128 on CUDA (occupancy) and lifts the 1024-thread
 //! VGPR cap on HIP (no spills); the arithmetic equals athena's par_for.
@@ -76,4 +76,4 @@ inline void par_reduce_flat2(const std::string &name, const int &nl, const int &
 }
 
 } // namespace radvet
-#endif // RAD_VET_RAD_VET_PARFOR_HPP_
+#endif // UTILS_PAR_FOR_LB_HPP_

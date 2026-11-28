@@ -23,7 +23,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
-#include "rad_vet/grid/rad_vet_parfor.hpp"
+#include "utils/par_for_lb.hpp"
 #include "utils/eint_from_cons.hpp"
 
 namespace radvet {
