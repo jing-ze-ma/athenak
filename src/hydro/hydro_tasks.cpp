@@ -18,6 +18,7 @@
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/top_ghost_prim_copy.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
@@ -533,6 +534,7 @@ TaskStatus Hydro::RecvFlux(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f);
   return tstat;
 }
 
@@ -728,6 +730,10 @@ TaskStatus Hydro::SendU(Driver *pdrive, int stage) {
 
 TaskStatus Hydro::RecvU(Driver *pdrive, int stage) {
   TaskStatus tstat = pbval_u->RecvAndUnpackCC(u0, coarse_u0);
+  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1,
+                                  use_etotgrav ? &phicc0 : nullptr);
+  }
   // a ghost refresh; the next ConToPrim takes the split_bval_fast snapshot
   if (sbf_on && tstat == TaskStatus::complete) {
     sbf_want = true;

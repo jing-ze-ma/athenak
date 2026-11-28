@@ -240,6 +240,7 @@ constexpr PanelBoundaries GetPanelBoundary(int ps, int pe) {
 // Forward declarations required due to recursive definitions amongst mesh classes
 class MeshBlock;
 class MeshBlockPack;
+class LayerBV;
 class MeshBlockTree;
 class Mesh;
 
@@ -361,6 +362,14 @@ class Mesh {
   bool multi_d;               // flag to indicate 2D and 3D calculations
   bool multilevel;            // true for SMR and AMR
   bool adaptive;              // true only for AMR
+  // x1 layers with their own lateral resolution (<mesh>/layer_f, mesh/mesh_layers.cpp):
+  // lateral factor of each x1 root row (1 = the mesh's nx2, nx3); not multilevel
+  bool layered = false;
+  std::vector<int> lay_f;
+  LayerBV *play = nullptr;
+  int LayF(int lx1) const {return layered ? lay_f[lx1] : 1;}
+  void LayerSetup(ParameterInput *pin);
+  std::vector<LogicalLocation> LayerList() const;
 
   int nmb_rootx1, nmb_rootx2, nmb_rootx3; // # of MeshBlocks at root level in each dir
   int nmb_total;           // total number of MeshBlocks across all levels/ranks

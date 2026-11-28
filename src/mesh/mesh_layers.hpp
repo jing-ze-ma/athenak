@@ -1,0 +1,75 @@
+#ifndef MESH_MESH_LAYERS_HPP_
+#define MESH_MESH_LAYERS_HPP_
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file mesh_layers.hpp
+//! \brief LAYERED LATERAL REFINEMENT: x1 layers of MeshBlocks, each with its own uniform
+//! lateral resolution, 2:1 between neighbouring layers; x1 is never refined.
+//!
+//! <mesh>/layer_f = f_0, f_1, ... (lateral coarsening of each layer from x1min up,
+//! relative to the mesh's nx2, nx3; powers of 2, neighbours differ by exactly 2) and
+//! <mesh>/layer_x1 = x_1, ... (the interfaces, on MeshBlock x1 edges). Every MeshBlock
+//! has the same cells and sits on the root level; the mesh is NOT multilevel. Inside a
+//! layer everything is the uniform mesh; only the x1 faces between layers (interfaces)
+//! are new, and LayerBV couples them:
+//! - ghost cells across an interface: fine side = limited mean-preserving lateral
+//! prolongation of the coarse cells (minmod; a cell whose prolonged state has no
+//! positive density or internal energy takes the coarse value, counted: LAYER line at the
+//! end of the run), coarse side = mean of the fine cells;
+//! - face fields: the same, divergence-free (the 2 x 2 x 1 children's interior faces
+//! solve div B = 0 cell by cell), the fine side's own interface face B1 kept;
+//! etotgrav: E carries rho Phi and is moved as it is, so Phi must depend on x1 alone
+//! (the same in a coarse cell and its children), as for gravity along x1.
+//! - the coarse interface face's fluxes = mean of its fine sub-face fluxes, and its CT
+//! EMFs = mean of the fine edges on it: M, E, P exact, div B at round-off.
+//! The exchanges copy values (plans built once, static mesh), each receiver forms its
+//! ghosts in a fixed order: bitwise across rank counts and layouts.
+
+#include <vector>
+#include "athena.hpp"
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
+
+class MeshBlockPack;
+
+// FATAL on a module the layered mesh does not support yet (mesh/mesh.cpp, after physics)
+void LayerCheck(MeshBlockPack *pp);
+
+class LayerBV {
+ public:
+  explicit LayerBV(MeshBlockPack *pp);
+  ~LayerBV();
+  // ghost cells (u: conserved; b: face field of MHD or nullptr; ien: energy index or -1;
+  // phi: the potential with etotgrav or nullptr, for the positivity test only)
+  void FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
+              const DvceArray4D<Real> *phi);
+  void FillFC(const DvceFaceFld4D<Real> &b);   // ghost face field
+  void FixFlux(const DvceArray5D<Real> &flx);  // coarse interface faces (x1 fluxes)
+  void FixEMF(const DvceEdgeFld4D<Real> &e);   // coarse interface edges (E2, E3)
+
+ private:
+  enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
+  struct Plan {
+    std::vector<int> peer, scnt, rcnt;   // peer ranks, elements sent / received
+    DvceArray1D<int> sm, so, rm, ro;     // send: block, offset; recv: slot, offset
+    DvceArray1D<Real> sbuf, rbuf;
+    int ns = 0, nr = 0;
+  };
+  MeshBlockPack *pmy_pack;
+  Plan plan[kNKind];
+  DvceArray5D<Real> stg[kNKind];   // staging (2 m + side, var, t3, t2, d)
+  DualArray2D<int> inf;            // (2 m + side): type, g0_2, g0_3, N2, N3, base2, base3
+  DvceArray1D<int> nfb;            // positivity fallbacks (cells)
+  int n1s, n2s, n3s;
+  bool per2, per3;
+#if MPI_PARALLEL_ENABLED
+  MPI_Comm comm;
+#endif
+  void BuildPlan(Kind k);
+  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2, int e1);
+};
+#endif  // MESH_MESH_LAYERS_HPP_
