@@ -1,0 +1,128 @@
+## Items 1-2 (band = the W1 band window k20 20-32; v_r - shell mean; k20 = k per 20 deg; cpw = lateral cells per wavelength)
+
+### W1H: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 9.37e-09; 2e+04 1.56e-08; 3e+04 2.40e-08; 4e+04 1.80e-08; 5e+04 2.03e-08; 6e+04 1.03e-07; 7e+04 5.41e-07; 8e+04 7.35e-07; 9e+04 2.64e-06; 1e+05 4.38e-06; 1.1e+05 5.35e-06; 1.2e+05 6.64e-06; 1.3e+05 8.18e-06; 1.4e+05 1.03e-05; 1.5e+05 1.71e-05; 1.6e+05 1.97e-05; 1.7e+05 3.68e-05; 1.8e+05 5.17e-05; 1.9e+05 7.55e-05; 2e+05 1.34e-04; 2.1e+05 1.81e-04; 2.2e+05 3.19e-04; 2.3e+05 4.45e-04; 2.4e+05 7.56e-04; 2.5e+05 8.89e-04; 2.6e+05 1.47e-03; 2.7e+05 1.60e-03; 2.8e+05 2.49e-03; 2.9e+05 2.58e-03; 3e+05 3.56e-03; 3.1e+05 3.74e-03; 3.2e+05 4.65e-03; 3.3e+05 5.14e-03; 3.4e+05 5.52e-03; 3.5e+05 7.96e-03
+  - e-fold 1-2e5: 2.94e+04 s (ln-res rms 0.15) | 2-2.6e5: 2.46e+04 s (ln-res rms 0.08) | 2.6-3.5e5: 5.86e+04 s (ln-res rms 0.14)
+  - t 1.800e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 22.6 (cpw 11.3); band (20-32) rms 5.172e-05 km/s, axis share 0.89 (counting share 0.141)
+  - t 2.592e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 22.6 (cpw 11.3); band (20-32) rms 1.472e-03 km/s, axis share 0.94 (counting share 0.141)
+  - t 3.456e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 22.1 (cpw 11.6); band (20-32) rms 5.557e-03 km/s, axis share 0.96 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 9.80e-09; 2e+04 1.15e-08; 3e+04 1.91e-08; 4e+04 1.57e-08; 5e+04 2.06e-08; 6e+04 2.08e-07; 7e+04 4.71e-07; 8e+04 7.85e-07; 9e+04 2.56e-06; 1e+05 5.97e-06; 1.1e+05 7.62e-06; 1.2e+05 1.01e-05; 1.3e+05 1.21e-05; 1.4e+05 1.75e-05; 1.5e+05 2.97e-05; 1.6e+05 3.52e-05; 1.7e+05 6.50e-05; 1.8e+05 8.77e-05; 1.9e+05 1.43e-04; 2e+05 2.26e-04; 2.1e+05 3.14e-04; 2.2e+05 5.54e-04; 2.3e+05 8.06e-04; 2.4e+05 1.25e-03; 2.5e+05 1.77e-03; 2.6e+05 2.34e-03; 2.7e+05 2.89e-03; 2.8e+05 4.40e-03; 2.9e+05 4.45e-03; 3e+05 6.39e-03; 3.1e+05 6.74e-03; 3.2e+05 8.60e-03; 3.3e+05 9.51e-03; 3.4e+05 1.09e-02; 3.5e+05 1.49e-02
+  - e-fold 1-2e5: 2.71e+04 s (ln-res rms 0.13) | 2-2.6e5: 2.47e+04 s (ln-res rms 0.06) | 2.6-3.5e5: 5.52e+04 s (ln-res rms 0.10)
+  - t 1.800e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.0 (cpw 10.3); band (20-32) rms 8.771e-05 km/s, axis share 0.82 (counting share 0.141)
+  - t 2.592e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 23.5 (cpw 10.9); band (20-32) rms 2.342e-03 km/s, axis share 0.93 (counting share 0.141)
+  - t 3.456e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 23.3 (cpw 11.0); band (20-32) rms 1.052e-02 km/s, axis share 0.96 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 5.06e-09; 2e+04 9.84e-09; 3e+04 1.26e-08; 4e+04 1.50e-08; 5e+04 2.37e-08; 6e+04 4.15e-07; 7e+04 7.68e-07; 8e+04 1.51e-06; 9e+04 3.83e-06; 1e+05 6.85e-06; 1.1e+05 5.62e-06; 1.2e+05 8.05e-06; 1.3e+05 9.62e-06; 1.4e+05 1.27e-05; 1.5e+05 1.96e-05; 1.6e+05 2.35e-05; 1.7e+05 3.99e-05; 1.8e+05 6.18e-05; 1.9e+05 8.57e-05; 2e+05 1.32e-04; 2.1e+05 1.88e-04; 2.2e+05 3.11e-04; 2.3e+05 4.71e-04; 2.4e+05 6.75e-04; 2.5e+05 1.10e-03; 2.6e+05 1.44e-03; 2.7e+05 2.10e-03; 2.8e+05 3.07e-03; 2.9e+05 3.37e-03; 3e+05 4.46e-03; 3.1e+05 5.15e-03; 3.2e+05 5.46e-03; 3.3e+05 6.98e-03; 3.4e+05 7.18e-03; 3.5e+05 9.55e-03
+  - e-fold 1-2e5: 3.06e+04 s (ln-res rms 0.15) | 2-2.6e5: 2.40e+04 s (ln-res rms 0.04) | 2.6-3.5e5: 5.53e+04 s (ln-res rms 0.09)
+  - t 1.800e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 27.4 (cpw 9.3); band (20-32) rms 6.181e-05 km/s, axis share 0.87 (counting share 0.141)
+  - t 2.592e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.4 (cpw 10.1); band (20-32) rms 1.438e-03 km/s, axis share 0.93 (counting share 0.141)
+  - t 3.456e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 24.2 (cpw 10.6); band (20-32) rms 8.522e-03 km/s, axis share 0.98 (counting share 0.141)
+
+### W1L: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 1.45e-08; 2e+04 2.19e-08; 3e+04 2.91e-08; 4e+04 2.49e-08; 5e+04 2.92e-08; 6e+04 1.18e-07; 7e+04 5.09e-07; 8e+04 8.42e-07; 9e+04 2.94e-06; 1e+05 4.14e-06; 1.1e+05 6.77e-06; 1.2e+05 1.41e-05; 1.3e+05 2.44e-05; 1.4e+05 4.93e-05; 1.5e+05 8.27e-05; 1.6e+05 1.70e-04; 1.7e+05 3.80e-04; 1.8e+05 7.49e-04; 1.9e+05 1.32e-03; 2e+05 1.93e-03; 2.1e+05 2.27e-03; 2.2e+05 3.28e-03; 2.3e+05 4.96e-03; 2.4e+05 5.31e-03; 2.5e+05 7.34e-03; 2.6e+05 8.38e-03; 2.7e+05 1.18e-02; 2.8e+05 1.57e-02; 2.9e+05 1.43e-02; 3e+05 2.60e-02; 3.1e+05 2.34e-02; 3.2e+05 3.42e-02; 3.3e+05 4.48e-02; 3.4e+05 4.68e-02; 3.5e+05 7.91e-02
+  - e-fold 1-2e5: 1.53e+04 s (ln-res rms 0.10) | 2-2.6e5: 3.80e+04 s (ln-res rms 0.07) | 2.6-3.5e5: 4.38e+04 s (ln-res rms 0.12)
+  - t 1.800e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 28.2 (cpw 9.1); band (20-32) rms 7.488e-04 km/s, axis share 0.90 (counting share 0.141)
+  - t 2.592e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 27.0 (cpw 9.5); band (20-32) rms 8.381e-03 km/s, axis share 0.91 (counting share 0.141)
+  - t 3.456e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.9 (cpw 9.9); band (20-32) rms 6.214e-02 km/s, axis share 0.90 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 1.14e-08; 2e+04 1.65e-08; 3e+04 2.33e-08; 4e+04 1.95e-08; 5e+04 2.77e-08; 6e+04 2.38e-07; 7e+04 3.84e-07; 8e+04 7.81e-07; 9e+04 2.10e-06; 1e+05 5.47e-06; 1.1e+05 8.65e-06; 1.2e+05 1.54e-05; 1.3e+05 2.92e-05; 1.4e+05 6.71e-05; 1.5e+05 1.23e-04; 1.6e+05 2.41e-04; 1.7e+05 4.09e-04; 1.8e+05 9.73e-04; 1.9e+05 1.85e-03; 2e+05 2.40e-03; 2.1e+05 3.17e-03; 2.2e+05 4.24e-03; 2.3e+05 6.49e-03; 2.4e+05 8.69e-03; 2.5e+05 9.13e-03; 2.6e+05 1.38e-02; 2.7e+05 1.92e-02; 2.8e+05 2.34e-02; 2.9e+05 3.09e-02; 3e+05 3.56e-02; 3.1e+05 5.48e-02; 3.2e+05 7.30e-02; 3.3e+05 6.44e-02; 3.4e+05 1.24e-01; 3.5e+05 1.35e-01
+  - e-fold 1-2e5: 1.53e+04 s (ln-res rms 0.13) | 2-2.6e5: 3.48e+04 s (ln-res rms 0.10) | 2.6-3.5e5: 3.94e+04 s (ln-res rms 0.11)
+  - t 1.800e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 28.9 (cpw 8.9); band (20-32) rms 9.735e-04 km/s, axis share 0.92 (counting share 0.141)
+  - t 2.592e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 27.8 (cpw 9.2); band (20-32) rms 1.376e-02 km/s, axis share 0.95 (counting share 0.141)
+  - t 3.456e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 26.8 (cpw 9.6); band (20-32) rms 9.984e-02 km/s, axis share 0.90 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 7.65e-09; 2e+04 1.51e-08; 3e+04 1.47e-08; 4e+04 2.09e-08; 5e+04 2.44e-08; 6e+04 4.25e-07; 7e+04 8.34e-07; 8e+04 1.72e-06; 9e+04 3.40e-06; 1e+05 5.63e-06; 1.1e+05 6.09e-06; 1.2e+05 8.60e-06; 1.3e+05 1.49e-05; 1.4e+05 2.63e-05; 1.5e+05 4.63e-05; 1.6e+05 1.07e-04; 1.7e+05 2.03e-04; 1.8e+05 3.84e-04; 1.9e+05 6.62e-04; 2e+05 1.53e-03; 2.1e+05 2.77e-03; 2.2e+05 2.84e-03; 2.3e+05 3.73e-03; 2.4e+05 5.90e-03; 2.5e+05 7.42e-03; 2.6e+05 7.09e-03; 2.7e+05 8.15e-03; 2.8e+05 1.31e-02; 2.9e+05 1.62e-02; 3e+05 1.64e-02; 3.1e+05 2.43e-02; 3.2e+05 3.13e-02; 3.3e+05 4.13e-02; 3.4e+05 5.17e-02; 3.5e+05 5.36e-02
+  - e-fold 1-2e5: 1.64e+04 s (ln-res rms 0.22) | 2-2.6e5: 3.59e+04 s (ln-res rms 0.16) | 2.6-3.5e5: 4.27e+04 s (ln-res rms 0.11)
+  - t 1.800e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 29.1 (cpw 8.8); band (20-32) rms 3.843e-04 km/s, axis share 0.88 (counting share 0.141)
+  - t 2.592e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 28.6 (cpw 8.9); band (20-32) rms 7.091e-03 km/s, axis share 0.94 (counting share 0.141)
+  - t 3.456e+05: peak k20 30.0 (cpw 8.5), power-weighted k20 28.2 (cpw 9.1); band (20-32) rms 6.534e-02 km/s, axis share 0.96 (counting share 0.141)
+
+### W1L0: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 5.27e-08; 2e+04 2.31e-06; 3e+04 6.12e-04; 4e+04 3.41e-03; 5e+04 1.51e-02; 6e+04 2.95e-02; 7e+04 3.90e-02; 8e+04 4.25e-02; 9e+04 4.63e-02; 1e+05 4.81e-02; 1.1e+05 4.96e-02; 1.2e+05 5.09e-02; 1.3e+05 5.28e-02; 1.4e+05 5.42e-02; 1.5e+05 5.58e-02; 1.6e+05 5.47e-02; 1.7e+05 5.45e-02; 1.8e+05 5.10e-02; 1.9e+05 5.36e-02; 2e+05 5.76e-02; 2.1e+05 5.86e-02; 2.2e+05 5.94e-02; 2.3e+05 6.06e-02; 2.4e+05 5.94e-02; 2.5e+05 5.66e-02; 2.6e+05 5.61e-02; 2.7e+05 5.91e-02; 2.8e+05 5.96e-02; 2.9e+05 5.79e-02; 3e+05 5.76e-02; 3.1e+05 5.87e-02; 3.2e+05 5.90e-02; 3.3e+05 5.65e-02; 3.4e+05 5.77e-02; 3.5e+05 5.74e-02
+  - e-fold 1-2e5: 1.14e+06 s (ln-res rms 0.03) | 2-2.6e5: -1.11e+06 s (ln-res rms 0.02) | 2.6-3.5e5: -5.60e+06 s (ln-res rms 0.02)
+  - t 1.800e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 48.6 (cpw 5.3); band (20-32) rms 5.097e-02 km/s, axis share 0.17 (counting share 0.141)
+  - t 2.592e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 48.6 (cpw 5.3); band (20-32) rms 5.610e-02 km/s, axis share 0.17 (counting share 0.141)
+  - t 3.456e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 47.9 (cpw 5.3); band (20-32) rms 5.773e-02 km/s, axis share 0.27 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 1.65e-08; 2e+04 7.19e-08; 3e+04 2.45e-06; 4e+04 1.71e-05; 5e+04 8.78e-04; 6e+04 2.39e-03; 7e+04 4.18e-03; 8e+04 1.45e-02; 9e+04 3.26e-02; 1e+05 3.56e-02; 1.1e+05 3.22e-02; 1.2e+05 3.50e-02; 1.3e+05 3.52e-02; 1.4e+05 3.79e-02; 1.5e+05 3.79e-02; 1.6e+05 3.70e-02; 1.7e+05 3.73e-02; 1.8e+05 3.84e-02; 1.9e+05 3.85e-02; 2e+05 3.77e-02; 2.1e+05 3.85e-02; 2.2e+05 3.72e-02; 2.3e+05 3.93e-02; 2.4e+05 3.83e-02; 2.5e+05 3.69e-02; 2.6e+05 3.84e-02; 2.7e+05 3.80e-02; 2.8e+05 3.82e-02; 2.9e+05 3.84e-02; 3e+05 3.90e-02; 3.1e+05 3.92e-02; 3.2e+05 3.89e-02; 3.3e+05 3.93e-02; 3.4e+05 4.04e-02; 3.5e+05 3.94e-02
+  - e-fold 1-2e5: 6.71e+05 s (ln-res rms 0.03) | 2-2.6e5: -3.61e+07 s (ln-res rms 0.02) | 2.6-3.5e5: 1.69e+06 s (ln-res rms 0.01)
+  - t 1.800e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 46.5 (cpw 5.5); band (20-32) rms 3.835e-02 km/s, axis share 0.18 (counting share 0.141)
+  - t 2.592e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 46.6 (cpw 5.5); band (20-32) rms 3.843e-02 km/s, axis share 0.17 (counting share 0.141)
+  - t 3.456e+05: peak k20 54.0 (cpw 4.7), power-weighted k20 47.3 (cpw 5.4); band (20-32) rms 3.940e-02 km/s, axis share 0.17 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 9.78e-09; 2e+04 1.51e-08; 3e+04 2.67e-07; 4e+04 3.08e-06; 5e+04 8.30e-06; 6e+04 1.64e-05; 7e+04 1.08e-04; 8e+04 3.14e-04; 9e+04 1.42e-03; 1e+05 3.78e-03; 1.1e+05 8.65e-03; 1.2e+05 1.67e-02; 1.3e+05 2.00e-02; 1.4e+05 2.05e-02; 1.5e+05 2.14e-02; 1.6e+05 2.33e-02; 1.7e+05 2.65e-02; 1.8e+05 2.70e-02; 1.9e+05 2.66e-02; 2e+05 2.57e-02; 2.1e+05 2.64e-02; 2.2e+05 2.66e-02; 2.3e+05 2.67e-02; 2.4e+05 2.78e-02; 2.5e+05 2.60e-02; 2.6e+05 2.64e-02; 2.7e+05 2.63e-02; 2.8e+05 2.75e-02; 2.9e+05 2.81e-02; 3e+05 2.81e-02; 3.1e+05 2.62e-02; 3.2e+05 2.60e-02; 3.3e+05 2.54e-02; 3.4e+05 2.65e-02; 3.5e+05 2.65e-02
+  - e-fold 1-2e5: 7.66e+04 s (ln-res rms 0.28) | 2-2.6e5: 1.46e+08 s (ln-res rms 0.02) | 2.6-3.5e5: -1.87e+06 s (ln-res rms 0.03)
+  - t 1.800e+05: peak k20 60.0 (cpw 4.3), power-weighted k20 45.7 (cpw 5.6); band (20-32) rms 2.701e-02 km/s, axis share 0.21 (counting share 0.141)
+  - t 2.592e+05: peak k20 60.0 (cpw 4.3), power-weighted k20 46.1 (cpw 5.6); band (20-32) rms 2.641e-02 km/s, axis share 0.17 (counting share 0.141)
+  - t 3.456e+05: peak k20 60.0 (cpw 4.3), power-weighted k20 46.2 (cpw 5.5); band (20-32) rms 2.623e-02 km/s, axis share 0.14 (counting share 0.141)
+
+### W1E2: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 5.81e-09; 2e+04 1.95e-08; 3e+04 5.61e-08; 4e+04 5.02e-08; 5e+04 4.29e-08; 6e+04 2.13e-07; 7e+04 3.52e-07; 8e+04 3.24e-07; 9e+04 1.75e-06; 1e+05 1.69e-06; 1.1e+05 1.08e-06; 1.2e+05 1.10e-06; 1.3e+05 1.49e-06; 1.4e+05 1.33e-06; 1.5e+05 1.29e-06; 1.6e+05 1.16e-06; 1.7e+05 1.26e-06; 1.8e+05 1.27e-06; 1.9e+05 1.08e-06; 2e+05 1.62e-06; 2.1e+05 1.93e-06; 2.2e+05 1.44e-06; 2.3e+05 1.42e-06; 2.4e+05 1.10e-06; 2.5e+05 1.21e-06; 2.6e+05 1.49e-06; 2.7e+05 8.73e-07; 2.8e+05 1.38e-06; 2.9e+05 1.09e-06; 3e+05 2.64e-06; 3.1e+05 2.43e-06; 3.2e+05 2.13e-06; 3.3e+05 1.43e-06; 3.4e+05 1.61e-06; 3.5e+05 2.57e-06
+  - e-fold 1-2e5: -2.71e+06 s (ln-res rms 0.22) | 2-2.6e5: -1.17e+05 s (ln-res rms 0.16) | 2.6-3.5e5: 1.14e+05 s (ln-res rms 0.42)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.9 (cpw 23.5); band (20-32) rms 1.274e-06 km/s, axis share 0.62 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.1 (cpw 25.3); band (20-32) rms 1.488e-06 km/s, axis share 0.33 (counting share 0.141)
+  - t 3.456e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.3 (cpw 24.8); band (20-32) rms 1.916e-06 km/s, axis share 0.64 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 1.04e-08; 2e+04 2.12e-08; 3e+04 9.10e-08; 4e+04 3.85e-08; 5e+04 1.00e-07; 6e+04 3.87e-07; 7e+04 5.86e-07; 8e+04 8.76e-07; 9e+04 2.50e-06; 1e+05 2.27e-06; 1.1e+05 2.38e-06; 1.2e+05 1.73e-06; 1.3e+05 2.67e-06; 1.4e+05 3.31e-06; 1.5e+05 2.05e-06; 1.6e+05 2.49e-06; 1.7e+05 2.11e-06; 1.8e+05 2.01e-06; 1.9e+05 2.44e-06; 2e+05 4.62e-06; 2.1e+05 4.08e-06; 2.2e+05 2.69e-06; 2.3e+05 2.57e-06; 2.4e+05 3.09e-06; 2.5e+05 3.38e-06; 2.6e+05 2.41e-06; 2.7e+05 1.38e-06; 2.8e+05 1.67e-06; 2.9e+05 2.50e-06; 3e+05 3.61e-06; 3.1e+05 5.81e-06; 3.2e+05 4.36e-06; 3.3e+05 3.14e-06; 3.4e+05 4.01e-06; 3.5e+05 3.37e-06
+  - e-fold 1-2e5: 7.85e+05 s (ln-res rms 0.28) | 2-2.6e5: -2.28e+05 s (ln-res rms 0.19) | 2.6-3.5e5: 9.26e+04 s (ln-res rms 0.40)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.4 (cpw 24.6); band (20-32) rms 2.013e-06 km/s, axis share 0.61 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 9.9 (cpw 25.9); band (20-32) rms 2.406e-06 km/s, axis share 0.21 (counting share 0.141)
+  - t 3.456e+05: peak k20 10.0 (cpw 25.6), power-weighted k20 11.0 (cpw 23.2); band (20-32) rms 3.363e-06 km/s, axis share 0.46 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 8.39e-09; 2e+04 4.27e-08; 3e+04 4.75e-08; 4e+04 3.17e-08; 5e+04 4.73e-08; 6e+04 9.72e-07; 7e+04 8.66e-07; 8e+04 1.82e-06; 9e+04 3.90e-06; 1e+05 4.95e-06; 1.1e+05 3.44e-06; 1.2e+05 6.57e-06; 1.3e+05 4.28e-06; 1.4e+05 4.29e-06; 1.5e+05 4.79e-06; 1.6e+05 5.74e-06; 1.7e+05 5.23e-06; 1.8e+05 5.53e-06; 1.9e+05 4.03e-06; 2e+05 6.66e-06; 2.1e+05 9.01e-06; 2.2e+05 8.14e-06; 2.3e+05 9.00e-06; 2.4e+05 4.90e-06; 2.5e+05 5.39e-06; 2.6e+05 4.04e-06; 2.7e+05 2.74e-06; 2.8e+05 6.86e-06; 2.9e+05 5.98e-06; 3e+05 7.89e-06; 3.1e+05 9.83e-06; 3.2e+05 7.04e-06; 3.3e+05 5.76e-06; 3.4e+05 8.71e-06; 3.5e+05 7.39e-06
+  - e-fold 1-2e5: 5.34e+06 s (ln-res rms 0.21) | 2-2.6e5: -1.12e+05 s (ln-res rms 0.26) | 2.6-3.5e5: 1.19e+05 s (ln-res rms 0.30)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.6 (cpw 24.1); band (20-32) rms 5.528e-06 km/s, axis share 0.59 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.4 (cpw 24.5); band (20-32) rms 4.035e-06 km/s, axis share 0.22 (counting share 0.141)
+  - t 3.456e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.5 (cpw 24.3); band (20-32) rms 6.213e-06 km/s, axis share 0.29 (counting share 0.141)
+
+### W1: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 8.89e-09; 2e+04 1.60e-08; 3e+04 2.29e-08; 4e+04 1.79e-08; 5e+04 2.06e-08; 6e+04 1.02e-07; 7e+04 5.43e-07; 8e+04 7.44e-07; 9e+04 2.72e-06; 1e+05 4.27e-06; 1.1e+05 5.78e-06; 1.2e+05 7.40e-06; 1.3e+05 9.29e-06; 1.4e+05 1.04e-05; 1.5e+05 2.07e-05; 1.6e+05 2.29e-05; 1.7e+05 4.23e-05; 1.8e+05 6.47e-05; 1.9e+05 9.19e-05; 2e+05 1.47e-04; 2.1e+05 2.16e-04; 2.2e+05 3.59e-04; 2.3e+05 4.47e-04; 2.4e+05 8.50e-04; 2.5e+05 9.65e-04; 2.6e+05 1.72e-03; 2.7e+05 2.26e-03; 2.8e+05 3.00e-03; 2.9e+05 3.60e-03; 3e+05 4.12e-03; 3.1e+05 4.75e-03; 3.2e+05 5.34e-03; 3.3e+05 6.93e-03; 3.4e+05 7.05e-03; 3.5e+05 9.56e-03
+  - e-fold 1-2e5: 2.82e+04 s (ln-res rms 0.16) | 2-2.6e5: 2.48e+04 s (ln-res rms 0.09) | 2.6-3.5e5: 5.80e+04 s (ln-res rms 0.11)
+  - t 1.800e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 23.5 (cpw 10.9); band (20-32) rms 6.470e-05 km/s, axis share 0.86 (counting share 0.141)
+  - t 2.592e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 23.1 (cpw 11.1); band (20-32) rms 1.720e-03 km/s, axis share 0.96 (counting share 0.141)
+  - t 3.456e+05: peak k20 22.0 (cpw 11.6), power-weighted k20 22.6 (cpw 11.3); band (20-32) rms 7.818e-03 km/s, axis share 0.96 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 9.50e-09; 2e+04 1.17e-08; 3e+04 1.95e-08; 4e+04 1.57e-08; 5e+04 2.05e-08; 6e+04 2.08e-07; 7e+04 4.69e-07; 8e+04 7.80e-07; 9e+04 2.54e-06; 1e+05 6.00e-06; 1.1e+05 7.64e-06; 1.2e+05 1.16e-05; 1.3e+05 1.46e-05; 1.4e+05 2.01e-05; 1.5e+05 3.65e-05; 1.6e+05 4.26e-05; 1.7e+05 8.48e-05; 1.8e+05 1.23e-04; 1.9e+05 1.54e-04; 2e+05 3.21e-04; 2.1e+05 4.60e-04; 2.2e+05 6.33e-04; 2.3e+05 1.10e-03; 2.4e+05 1.45e-03; 2.5e+05 2.02e-03; 2.6e+05 3.20e-03; 2.7e+05 3.87e-03; 2.8e+05 5.90e-03; 2.9e+05 6.62e-03; 3e+05 7.75e-03; 3.1e+05 9.53e-03; 3.2e+05 1.05e-02; 3.3e+05 1.31e-02; 3.4e+05 1.47e-02; 3.5e+05 1.85e-02
+  - e-fold 1-2e5: 2.54e+04 s (ln-res rms 0.13) | 2-2.6e5: 2.53e+04 s (ln-res rms 0.07) | 2.6-3.5e5: 5.60e+04 s (ln-res rms 0.08)
+  - t 1.800e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.3 (cpw 10.1); band (20-32) rms 1.227e-04 km/s, axis share 0.90 (counting share 0.141)
+  - t 2.592e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 24.7 (cpw 10.4); band (20-32) rms 3.198e-03 km/s, axis share 0.95 (counting share 0.141)
+  - t 3.456e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 24.0 (cpw 10.7); band (20-32) rms 1.568e-02 km/s, axis share 0.97 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 5.22e-09; 2e+04 9.85e-09; 3e+04 1.25e-08; 4e+04 1.57e-08; 5e+04 2.40e-08; 6e+04 4.14e-07; 7e+04 7.63e-07; 8e+04 1.50e-06; 9e+04 3.87e-06; 1e+05 6.98e-06; 1.1e+05 6.31e-06; 1.2e+05 7.84e-06; 1.3e+05 9.50e-06; 1.4e+05 1.27e-05; 1.5e+05 2.06e-05; 1.6e+05 2.81e-05; 1.7e+05 4.90e-05; 1.8e+05 7.71e-05; 1.9e+05 9.58e-05; 2e+05 2.01e-04; 2.1e+05 2.60e-04; 2.2e+05 4.02e-04; 2.3e+05 7.35e-04; 2.4e+05 8.30e-04; 2.5e+05 1.47e-03; 2.6e+05 2.17e-03; 2.7e+05 2.73e-03; 2.8e+05 4.54e-03; 2.9e+05 5.14e-03; 3e+05 6.12e-03; 3.1e+05 8.03e-03; 3.2e+05 8.16e-03; 3.3e+05 1.07e-02; 3.4e+05 1.21e-02; 3.5e+05 1.26e-02
+  - e-fold 1-2e5: 2.79e+04 s (ln-res rms 0.20) | 2-2.6e5: 2.38e+04 s (ln-res rms 0.11) | 2.6-3.5e5: 5.35e+04 s (ln-res rms 0.10)
+  - t 1.800e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 26.4 (cpw 9.7); band (20-32) rms 7.711e-05 km/s, axis share 0.93 (counting share 0.141)
+  - t 2.592e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.7 (cpw 9.9); band (20-32) rms 2.168e-03 km/s, axis share 0.96 (counting share 0.141)
+  - t 3.456e+05: peak k20 26.0 (cpw 9.8), power-weighted k20 25.0 (cpw 10.3); band (20-32) rms 1.303e-02 km/s, axis share 0.99 (counting share 0.141)
+
+### W1E: 196 dumps, t 0.000e+00 - 3.500e+05
+- r 0.72 band rms [km/s] every 1e4 s: 1e+04 6.14e-09; 2e+04 2.45e-08; 3e+04 5.21e-08; 4e+04 4.71e-08; 5e+04 4.17e-08; 6e+04 2.08e-07; 7e+04 3.57e-07; 8e+04 3.31e-07; 9e+04 1.67e-06; 1e+05 1.66e-06; 1.1e+05 1.38e-06; 1.2e+05 1.47e-06; 1.3e+05 1.79e-06; 1.4e+05 1.40e-06; 1.5e+05 1.67e-06; 1.6e+05 2.12e-06; 1.7e+05 1.66e-06; 1.8e+05 2.13e-06; 1.9e+05 3.32e-06; 2e+05 1.52e-06; 2.1e+05 1.57e-06; 2.2e+05 2.12e-06; 2.3e+05 1.17e-06; 2.4e+05 1.04e-06; 2.5e+05 6.70e-07; 2.6e+05 1.52e-06; 2.7e+05 1.51e-06; 2.8e+05 1.16e-06; 2.9e+05 1.20e-06; 3e+05 1.23e-06; 3.1e+05 1.29e-06; 3.2e+05 1.12e-06; 3.3e+05 1.88e-06; 3.4e+05 1.44e-06; 3.5e+05 1.52e-06
+  - e-fold 1-2e5: 2.47e+05 s (ln-res rms 0.16) | 2-2.6e5: -9.74e+04 s (ln-res rms 0.23) | 2.6-3.5e5: 3.10e+05 s (ln-res rms 0.17)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 11.0 (cpw 23.2); band (20-32) rms 2.133e-06 km/s, axis share 0.53 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.0 (cpw 25.7); band (20-32) rms 1.522e-06 km/s, axis share 0.60 (counting share 0.141)
+  - t 3.456e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.4 (cpw 24.6); band (20-32) rms 2.085e-06 km/s, axis share 0.28 (counting share 0.141)
+- r 0.74 band rms [km/s] every 1e4 s: 1e+04 9.58e-09; 2e+04 2.38e-08; 3e+04 1.01e-07; 4e+04 3.96e-08; 5e+04 1.01e-07; 6e+04 3.99e-07; 7e+04 5.83e-07; 8e+04 8.63e-07; 9e+04 2.63e-06; 1e+05 2.26e-06; 1.1e+05 2.16e-06; 1.2e+05 2.88e-06; 1.3e+05 3.75e-06; 1.4e+05 3.50e-06; 1.5e+05 2.95e-06; 1.6e+05 3.11e-06; 1.7e+05 3.00e-06; 1.8e+05 4.47e-06; 1.9e+05 5.97e-06; 2e+05 3.20e-06; 2.1e+05 2.32e-06; 2.2e+05 4.07e-06; 2.3e+05 2.55e-06; 2.4e+05 1.53e-06; 2.5e+05 1.72e-06; 2.6e+05 2.65e-06; 2.7e+05 2.65e-06; 2.8e+05 2.41e-06; 2.9e+05 2.12e-06; 3e+05 3.09e-06; 3.1e+05 2.98e-06; 3.2e+05 1.75e-06; 3.3e+05 1.77e-06; 3.4e+05 2.29e-06; 3.5e+05 2.61e-06
+  - e-fold 1-2e5: 2.17e+05 s (ln-res rms 0.20) | 2-2.6e5: -2.18e+05 s (ln-res rms 0.27) | 2.6-3.5e5: -1.61e+06 s (ln-res rms 0.24)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.7 (cpw 23.9); band (20-32) rms 4.466e-06 km/s, axis share 0.40 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.3 (cpw 24.9); band (20-32) rms 2.647e-06 km/s, axis share 0.64 (counting share 0.141)
+  - t 3.456e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.8 (cpw 23.7); band (20-32) rms 4.588e-06 km/s, axis share 0.61 (counting share 0.141)
+- r 0.76 band rms [km/s] every 1e4 s: 1e+04 1.00e-08; 2e+04 4.64e-08; 3e+04 5.67e-08; 4e+04 3.87e-08; 5e+04 5.55e-08; 6e+04 9.70e-07; 7e+04 8.59e-07; 8e+04 1.86e-06; 9e+04 3.83e-06; 1e+05 3.38e-06; 1.1e+05 4.52e-06; 1.2e+05 5.59e-06; 1.3e+05 8.81e-06; 1.4e+05 5.90e-06; 1.5e+05 5.19e-06; 1.6e+05 6.44e-06; 1.7e+05 4.51e-06; 1.8e+05 5.92e-06; 1.9e+05 1.02e-05; 2e+05 8.55e-06; 2.1e+05 5.17e-06; 2.2e+05 3.80e-06; 2.3e+05 4.55e-06; 2.4e+05 5.50e-06; 2.5e+05 4.35e-06; 2.6e+05 4.74e-06; 2.7e+05 3.92e-06; 2.8e+05 4.91e-06; 2.9e+05 6.10e-06; 3e+05 9.04e-06; 3.1e+05 5.71e-06; 3.2e+05 5.78e-06; 3.3e+05 4.67e-06; 3.4e+05 7.21e-06; 3.5e+05 7.74e-06
+  - e-fold 1-2e5: 1.86e+05 s (ln-res rms 0.25) | 2-2.6e5: 1.11e+06 s (ln-res rms 0.25) | 2.6-3.5e5: 1.48e+06 s (ln-res rms 0.28)
+  - t 1.800e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.3 (cpw 25.0); band (20-32) rms 5.918e-06 km/s, axis share 0.25 (counting share 0.141)
+  - t 2.592e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 9.7 (cpw 26.4); band (20-32) rms 4.740e-06 km/s, axis share 0.36 (counting share 0.141)
+  - t 3.456e+05: peak k20 8.0 (cpw 32.0), power-weighted k20 10.6 (cpw 24.1); band (20-32) rms 7.716e-06 km/s, axis share 0.33 (counting share 0.141)
+
+## Item 1b: the W1 band window k20 20-32 at 0.74 R_ph,IC, t = 2.6e5 s (ratio to W1H)
+- W1H: 2.342e-03 km/s (1 x W1H)
+- W1L: 1.376e-02 km/s (5.88 x W1H)
+- W1L0: 3.843e-02 km/s (16.4 x W1H)
+- W1E2: 2.406e-06 km/s (0.00103 x W1H)
+- W1: 3.198e-03 km/s (1.37 x W1H)
+- W1E: 2.647e-06 km/s (0.00113 x W1H)
+
+## Item 3: side effects against W1H over 2-3.5e5 s (hst means; KE per unit solid angle, 1e39 erg/sr)
+- W1H: KE_int 10.9408 (1.000 x W1H), KEr_int 5.0619 (1.000 x), L_top 2.5776e+36 (1.0000 x), L_top/L_in 1.0015, Mdot_top mean 1.020e-07 (1 x W1H), last 2e4 s 1.758e-07 (1 x); rms v_r - mean [km/s] 0.90 10.8541 / 0.95 36.7055 / 1.00 38.9129 (1.000 / 1.000 / 1.000 x); dt median 12.13 s; s/cycle (second half) 0.760
+- W1L: KE_int 12.1530 (1.111 x W1H), KEr_int 5.3555 (1.058 x), L_top 2.5753e+36 (0.9991 x), L_top/L_in 1.0006, Mdot_top mean 2.233e-08 (0.219 x W1H), last 2e4 s 1.666e-08 (0.0948 x); rms v_r - mean [km/s] 0.90 11.4765 / 0.95 36.7506 / 1.00 39.0368 (1.057 / 1.001 / 1.003 x); dt median 12.13 s; s/cycle (second half) 0.756
+- W1L0: KE_int 19.8661 (1.816 x W1H), KEr_int 10.2730 (2.029 x), L_top 2.5711e+36 (0.9975 x), L_top/L_in 0.9990, Mdot_top mean 7.127e-08 (0.699 x W1H), last 2e4 s 5.507e-08 (0.313 x); rms v_r - mean [km/s] 0.90 11.1353 / 0.95 36.8912 / 1.00 39.2141 (1.026 / 1.005 / 1.008 x); dt median 11.72 s; s/cycle (second half) 0.759
+- W1E2: KE_int 12.3541 (1.129 x W1H), KEr_int 5.3906 (1.065 x), L_top 2.5746e+36 (0.9989 x), L_top/L_in 1.0004, Mdot_top mean 0.000e+00 (0 x W1H), last 2e4 s 0.000e+00 (0 x); rms v_r - mean [km/s] 0.90 10.6811 / 0.95 37.9927 / 1.00 40.3962 (0.984 / 1.035 / 1.038 x); dt median 12.13 s; s/cycle (second half) 0.774
+- W1: KE_int 12.6384 (1.155 x W1H), KEr_int 5.5730 (1.101 x), L_top 2.5776e+36 (1.0000 x), L_top/L_in 1.0015, Mdot_top mean 4.943e-05 (485 x W1H), last 2e4 s 4.882e-05 (278 x); rms v_r - mean [km/s] 0.90 nan / 0.95 nan / 1.00 nan (nan / nan / nan x); dt median 12.13 s; s/cycle (second half) 0.304
+- W1E: KE_int 11.6840 (1.068 x W1H), KEr_int 5.0541 (0.998 x), L_top 2.5768e+36 (0.9997 x), L_top/L_in 1.0012, Mdot_top mean 4.440e+08 (4.35e+15 x W1H), last 2e4 s 2.398e+05 (1.36e+12 x); rms v_r - mean [km/s] 0.90 nan / 0.95 nan / 1.00 nan (nan / nan / nan x); dt median 12.13 s; s/cycle (second half) 0.311
+
+## Item 4: W1H (41bbe91d6) against W1 (rel6, 27za), band k20 20-32 at 0.74
+- t 1.8e+05: W1H 8.771e-05, W1 1.227e-04 km/s (ratio 0.715)
+- t 2.6e+05: W1H 2.342e-03, W1 3.198e-03 km/s (ratio 0.732)
+- t 3.46e+05: W1H 1.052e-02, W1 1.568e-02 km/s (ratio 0.671)
+- e-fold at 0.74 (1-2e5 | 2-2.6e5 | 2.6-3.5e5): W1H 2.71e+04 s (ln-res rms 0.13) | 2.47e+04 s (ln-res rms 0.06) | 5.52e+04 s (ln-res rms 0.10); W1 2.54e+04 s (ln-res rms 0.13) | 2.53e+04 s (ln-res rms 0.07) | 5.60e+04 s (ln-res rms 0.08)
+
+figures: F1_band_rms_074.png F2_spectrum_074.png F3_KE_Mdot.png
+AN2 DONE 14:23:46
