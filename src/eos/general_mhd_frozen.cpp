@@ -47,6 +47,9 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
   auto &x2f_ = pmy_pack->pcoord->xx2f;
   auto &x3v_ = pmy_pack->pcoord->x3v;
   auto &x3f_ = pmy_pack->pcoord->xx3f;
+  // ghosts behind a reflecting radial wall: mirror-consistent weights, as there
+  auto &wbc_ = pmy_pack->pmb->mb_bcs;
+  const int wis_ = pmy_pack->pmesh->mb_indcs.is, wie_ = pmy_pack->pmesh->mb_indcs.ie;
 
   auto eos = eos_data;
   const int ni   = (iu - il + 1);
@@ -79,11 +82,16 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
 
     // cell-centred field from the face field, exactly as ConsToPrim forms it
     Real bx, by, bz;
+    const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
+    const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
     if (use_spherical_polar) {
       Real lw, rw;
       lw = (x1f_(m,i+1)-x1v_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
       rw = (x1v_(m,i)-x1f_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
-      bx = lw*b.x1f(m,k,j,i) + rw*b.x1f(m,k,j,i+1);
+      bx = ((rin_ && i < wis_) || (rout_ && i > wie_)) ?
+          CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_, rin_,
+                                    rout_) :
+          lw*b.x1f(m,k,j,i) + rw*b.x1f(m,k,j,i+1);
       lw = (x2f_(m,j+1)-x2v_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
       rw = (x2v_(m,j)-x2f_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
       by = lw*b.x2f(m,k,j,i) + rw*b.x2f(m,k,j+1,i);
@@ -92,8 +100,8 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
       bz = lw*b.x3f(m,k,j,i) + rw*b.x3f(m,k+1,j,i);
     } else {
       bx = cs_str_x1_ ?
-          CellCenteredRadialFld(b.x1f(m,k,j,i), b.x1f(m,k,j,i+1),
-                                x1f_(m,i), x1f_(m,i+1), x1v_(m,i)) :
+          CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_, rin_,
+                                    rout_) :
           0.5*(b.x1f(m,k,j,i) + b.x1f(m,k,j,i+1));
       by = 0.5*(b.x2f(m,k,j,i) + b.x2f(m,k,j+1,i));
       bz = 0.5*(b.x3f(m,k,j,i) + b.x3f(m,k+1,j,i));
