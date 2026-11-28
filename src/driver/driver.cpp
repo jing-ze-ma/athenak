@@ -869,7 +869,9 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         continue;
       }
       if (pvet != nullptr) {pvet->EbndAccept(pmesh->dt, vett2 && !vett2fail);}
-      if (pvet != nullptr) {pvet->FrefDynAccept(pmesh->dt);}   // force_reference_tau
+      if (pvet != nullptr) {   // force_reference_tau
+        pvet->FrefDynAccept(pmesh->dt, pmesh->ncycle % ndiag == 0);
+      }
       eint_ledger::Commit(pmesh);   // (no-op unless on)
       // <hydro|mhd>/floor_pay = rad: the energy this step's fluid floors and
       // dual selection created is taken from E_rad of the same cell, once, after every
