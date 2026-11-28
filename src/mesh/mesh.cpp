@@ -19,6 +19,7 @@
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "mesh.hpp"
+#include "mesh_layers.hpp"
 #include "utils/repro_sum.hpp"
 #include "coordinates/cell_locations.hpp"
 #include "refinement_criteria.hpp"
@@ -1075,6 +1076,7 @@ Mesh::~Mesh() {
   delete [] lloc_eachmb;
   delete [] gids_eachrank;
   delete [] nmb_eachrank;
+  delete play;
   delete pmb_pack;
   if (multilevel) {
     delete pmr;
@@ -1612,6 +1614,7 @@ void Mesh::AddCoordinatesAndPhysics(ParameterInput *pinput) {
     pmb_pack->AddCoordinates(pinput);
     pmb_pack->AddPhysics(pinput);
   }
+  if (layered) LayerCheck(pmb_pack);
 
   // Determine total number of particles across all ranks
   particles::Particles *ppart = pmb_pack->ppart;

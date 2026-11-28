@@ -67,7 +67,7 @@ MeshBlock::MeshBlock(MeshBlockPack* ppack, int igids, int nmb) :
       mb_bcs.h_view(m,3) = pm->mesh_bcs[BoundaryFace::outer_x2];
     } else {
       std::int32_t &lx2 = pm->lloc_eachmb[igids+m].lx2;
-      std::int32_t nmbx2 = pm->nmb_rootx2 << (lev - pm->root_level);
+      std::int32_t nmbx2 = (pm->nmb_rootx2 << (lev - pm->root_level))/pm->LayF(lx1);
       if (lx2 == 0) {
         mb_size.h_view(m).x2min = ms.x2min;
         mb_bcs.h_view(m,2) = pm->mesh_bcs[BoundaryFace::inner_x2];
@@ -94,7 +94,7 @@ MeshBlock::MeshBlock(MeshBlockPack* ppack, int igids, int nmb) :
       mb_bcs.h_view(m,5) = pm->mesh_bcs[BoundaryFace::outer_x3];
     } else {
       std::int32_t &lx3 = pm->lloc_eachmb[igids+m].lx3;
-      std::int32_t nmbx3 = pm->nmb_rootx3 << (lev - pm->root_level);
+      std::int32_t nmbx3 = (pm->nmb_rootx3 << (lev - pm->root_level))/pm->LayF(lx1);
       if (lx3 == 0) {
         mb_size.h_view(m).x3min = ms.x3min;
         mb_bcs.h_view(m,4) = pm->mesh_bcs[BoundaryFace::inner_x3];
@@ -154,6 +154,7 @@ MeshBlock::MeshBlock(MeshBlockPack* ppack, int igids, int nmb) :
 
 //void MeshBlock::SetNeighbors(std::unique_ptr<MeshBlockTree> &ptree, int *ranklist) {
 void MeshBlock::SetNeighbors(int *ranklist) {
+  if (pmy_pack->pmesh->layered) {SetNeighborsLayered(ranklist); return;}
   // min number of array elements needed to store MeshBlock neighbors withe SMR/AMR
   // Note not all buffers will be allocated for all nghbrs
   if (pmy_pack->pmesh->one_d) {nnghbr = 8;}

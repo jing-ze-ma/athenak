@@ -17,6 +17,7 @@
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/top_ghost_prim_copy.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
@@ -347,6 +348,7 @@ TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f);
   return tstat;
 }
 
@@ -607,6 +609,9 @@ TaskStatus MHD::SendE(Driver *pdrive, int stage) {
 TaskStatus MHD::RecvE(Driver *pdrive, int stage) {
   TaskStatus tstat = TaskStatus::complete;
   tstat = pbval_b->RecvAndUnpackFluxFC(efld);
+  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FixEMF(efld);
+  }
   return tstat;
 }
 
@@ -657,6 +662,13 @@ TaskStatus MHD::SendB(Driver *pdrive, int stage) {
 
 TaskStatus MHD::RecvB(Driver *pdrive, int stage) {
   TaskStatus tstat = pbval_b->RecvAndUnpackFC(b0, coarse_b0);
+  // layered mesh: the face field across the interfaces, then the cells (their
+  // positivity test takes the new ghost field)
+  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillFC(b0);
+    pmy_pack->pmesh->play->FillCC(u0, &b0, (nmhd > 4) ? IEN : -1,
+                                  use_etotgrav ? &phicc0 : nullptr);
+  }
   return tstat;
 }
 
