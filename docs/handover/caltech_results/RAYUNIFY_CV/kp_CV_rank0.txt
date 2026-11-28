@@ -1,0 +1,468 @@
+# total 145.154035 s
+      6.760739       3339 cln_rhsaf
+      5.667658      29856 vet_vgd_shell_int
+      5.205912      57090 cln_pcr2
+      3.776514       1588 cln_drag
+      2.973241       3339 cln_fs0
+      2.711179      11229 cln_apply_st
+      2.449395      30110 vet_vgd_spfs_sum
+      2.243235      83009 <deep_copy>
+      2.215191      19030 cls_restrict
+      2.000506      22178 vet_lay_red2
+      1.837176       3990 cln_cslat
+      1.627562        871 cln_velocity
+      1.551521      30618 vet_vgd_ring
+      1.531783       1113 cln_rhs
+      1.430915       2226 cln_fsjo
+      1.227596      35616 cln_fsjr
+      1.208480       2622 cln_fwc
+      1.150225      58936 cln_hd_pack
+      1.138624      58936 cln_hd_unpack
+      1.125116        127 cln_gd_fs
+      1.107146        898 Kokkos::View::initialization [] via memset
+      1.081442      29856 vet_vgd_shell_edge
+      1.065890        240 dfl_th
+      0.926401      57771 cln_ghost1
+      0.885580       2160 cln_facecoef
+      0.874571       3339 cln_fwb
+      0.865632        874 cln_stencil
+      0.858195       2622 cln_xdonor
+      0.850503      20779 cln_scale
+      0.828935        127 cln_gd
+      0.794610        242 cln_wbcell
+      0.765213      29983 vet_vgd_ipc_x
+      0.656063       2226 cln_fs2
+      0.640189       9515 cln_dot
+      0.637762       4523 cln_dot_x
+      0.633809        726 cln_wbxc
+      0.629962       1113 cln_fcone_l
+      0.629471       3339 cln_fs1
+      0.590604       1110 cln_newton
+      0.572791       3339 cln_fs3
+      0.563364      19030 cls_prolong
+      0.549095       1113 cln_fs2p
+      0.548023       3339 cln_fs2f
+      0.540995       1038 Kokkos::ViewFill-4D
+      0.532688      11229 cln_apply_st_sh
+      0.529085        726 cln_real
+      0.525633        240 hflux_x3
+      0.497562        240 hflux_x2
+      0.478924        237 cln_extrap
+      0.477991       6678 cln_fwbs
+      0.450347       2160 cln_sbracket
+      0.429643        600 duale_post
+      0.415024        240 hflux_x1
+      0.414879       2226 cln_fsjf
+      0.396635        840 hyd_c2p_gen
+      0.390185       3990 cln_cslat_sh
+      0.372667        239 cln_wbprb
+      0.368281       4992 cln_dot_s
+      0.361897        479 mlat_avg
+      0.345523       3339 cln_fcone_f
+      0.304001       1349 cln_beta
+      0.294770          2 Kokkos::View::initialization [rst-vett-mb] via memset
+      0.279318        479 duale_led
+      0.275624        242 HydroNudt2
+      0.272722        240 FOFC-flx
+      0.266895       3339 cln_fcone_b
+      0.248095       1355 cln_cstie
+      0.243486        127 cln_gd_thk
+      0.242867        726 cln_tiet
+      0.240027        874 cln_pcsetup
+      0.235935       1113 cln_fwbq
+      0.224789       2062 Kokkos::ViewCopy-4D
+      0.203057       4992 cln_pupdate
+      0.196435       1714 cln_dot_rst
+      0.186111        446 vet_t2_ffct_r
+      0.165764        357 vet_t2_gtime
+      0.162833         14 Kokkos::ViewCopy-5D
+      0.157694        717 cln_opac
+      0.156610        836 cln_advcoef
+      0.152165        240 wbcache
+      0.150242        242 cln_old
+      0.147629       4065 cln_cstie2
+      0.143021        240 h_update
+      0.139334         46 Kokkos::View::initialization [d_out_var_mirror] via memset
+      0.131477       1748 cls_galerkin
+      0.130202        240 hydro_am_transport
+      0.127201        241 duale_pay_col
+      0.122012        723 cln_slot
+      0.113112        239 cln_lzmc
+      0.111271        121 HistSums_row
+      0.110514        242 cln_wbdiv
+      0.102649       1113 cln_fwbp
+      0.099756        244 vet_opacity
+      0.094090        240 FOFC-newu
+      0.092778        240 dfl_gin
+      0.091708       1016 cln_gd_chc
+      0.091449        239 cln_wbfr
+      0.090185        116 vet_t2_clnrsm
+      0.088136        242 cln_iter0
+      0.082397        240 dfl_mom
+      0.082004        720 cln_rayj
+      0.081274        240 spsrc
+      0.077977       2052 SendBuff
+      0.075639       2052 RecvBuff
+      0.074484       1434 cln_sumc
+      0.073041        123 cln_raymom
+      0.072189         11 Kokkos::View::initialization [cc_outvar] via memset
+      0.071994        635 vet_vgd_unpack
+      0.071233       1105 cln_smax
+      0.070908        635 vet_vgd_halo
+      0.069737        121 star_hist_row
+      0.068529        127 cln_raycut
+      0.065785        240 FOFC-retest
+      0.065757        600 duale_pre
+      0.064809        238 vet_t2_inc
+      0.061335        127 cln_gd_cel
+      0.058778        239 cln_neint
+      0.058649        844 star_bc
+      0.056214       1105 cln_sfloor
+      0.053360       1110 cln_sbre
+      0.052777        240 star_grav_win
+      0.051854        240 dfl_f3
+      0.051663        240 dfl_f2
+      0.049324        479 duale_ledn
+      0.045244        254 vet_vgd_shell
+      0.042879        242 cln_pos_flr_cons
+      0.039875        240 dfl_f1
+      0.037340        726 cln_wbface
+      0.035719        240 FOFC-etotgrav
+      0.033987        714 cln_dinc
+      0.033101        240 SeamFluxSendMPI
+      0.030491        600 etotgravrem
+      0.030118        240 SeamStateRecvRaw
+      0.028195        381 vet_vgd_hxb_mark
+      0.027976        600 etotgravadd
+      0.027291        239 vet_floorcap
+      0.026220       1113 cln_fs3_sh
+      0.025333          2 vet_vgd_shl
+      0.024423        239 vet_floorcap_lz
+      0.021869        211 cln_cnorm
+      0.020699        127 cln_gd_lats
+      0.019465        469 cln_axpby
+      0.019383        121 cln_lztot
+      0.019228          2 Kokkos::View::initialization [rst-vets] via memset
+      0.016815        119 vet_t2_avg
+      0.016472       1113 cln_fwbr
+      0.016412        240 star_grav_fws_x
+      0.015463       1016 cln_gd_glc
+      0.014942        360 cln_fill_n
+      0.014525        241 duale_pay
+      0.014059        357 vet_t2_avgf
+      0.013863        239 cln_lzsi
+      0.013438          1 Kokkos::View::initialization [vet_vgd_tab_w3] via memset
+      0.013166        119 vet_t2_gtime3
+      0.013074        119 cln_clositer
+      0.013002        262 vet_vgd_hxb_need
+      0.012350        719 Kokkos::ViewFill-1D
+      0.012309        127 vet_ray_src
+      0.012227        262 vet_vgd_hxb_rlist
+      0.012164        239 cln_wbbnd
+      0.011889        242 cln_bmax
+      0.011320        239 cln_wbclose
+      0.011313        127 cln_gd_sws
+      0.011259        240 mlat_be_x2
+      0.011097        240 etotgrav1
+      0.010390        240 etotgrav2
+      0.010228        240 etotgrav3
+      0.010163        238 vet_t2_ffct_abs
+      0.009531        127 vet_vgd_csw
+      0.009323        127 cln_gd_col
+      0.009174        262 vet_vgd_hxb_slist
+      0.008632       1113 Kokkos::View::initialization [cln_rmc] via memset
+      0.008428        239 cln_copy
+      0.008373        240 FOFC-owner
+      0.008262        240 FOFC-flag
+      0.008150        240 FOFC-count
+      0.007798        254 vet_vgd_spfs_pass
+      0.007699        600 hydrobc_x1
+      0.007538        240 FOFC-reset
+      0.007374        240 vet_arena_wbq0
+      0.006771        600 hydrobc_etg
+      0.006698        262 vet_vgd_hxb_req
+      0.006642          1 Kokkos::View::initialization [vet_vgd_tab_m3] via memset
+      0.006000        240 hydro_am_bflx
+      0.005497          8 cln_predict
+      0.005340        119 vet_t2_gtime3g
+      0.005340        121 HistSums_blk
+      0.004443        127 cln_gd_chi
+      0.004387          1 Kokkos::View::initialization [vet_vgd_tab_mr] via memset
+      0.004032        238 cln_bndacc
+      0.004023        121 star_hist_blk
+      0.003913        240 star_wallflux
+      0.003880        120 star_hflx_blk
+      0.003843        240 SeamFluxSendLocal
+      0.003775        479 Kokkos::View::initialization [mlat_nfb] via memset
+      0.003552        480 Kokkos::View::initialization [dfl_c] via memset
+      0.003464        244 radvetbc_x1
+      0.003161        479 Kokkos::View::initialization [mlat_amin] via memset
+      0.003152         46 Kokkos::ViewCopy-3D
+      0.003070        479 Kokkos::View::initialization [mlat_cerr] via memset
+      0.002951        120 star_hflx_row
+      0.002947          1 spcoord
+      0.002722          1 Kokkos::View::initialization [rst-fax] via memset
+      0.002673        262 vet_vgd_hxb_bnd
+      0.002653        240 mlat_be_x3
+      0.002584          4 mlat_diag
+      0.002423          1 pf_rst_pack
+      0.002289          1 Kokkos::View::initialization [vet_vgd_tab_mp] via memset
+      0.002082        239 Kokkos::View::initialization [fcap_c] via memset
+      0.002066        240 Kokkos::View::initialization [dr_c] via memset
+      0.001860        239 Kokkos::View::initialization [cln_lzmc] via memset
+      0.001829        127 vet_vgd_ipc_k2
+      0.001772        240 Kokkos::View::initialization [fofc_xc] via memset
+      0.001573          2 vet_t2_clnrst
+      0.001567          1 nan_check
+      0.001289         46 Kokkos::View::initialization [d_out_var] via memset
+      0.001222          1 star_col
+      0.001095          8 cln_steady_sum
+      0.001056          1 Kokkos::View::initialization [vet_arena] via memset
+      0.001051          2 vet_face_out
+      0.000933          2 vet_t2_ffct_e
+      0.000865          2 cln_hd_id
+      0.000784          1 cln_tg
+      0.000784          1 mlat_fi
+      0.000670          1 Kokkos::View::initialization [star_phieff_mirror] via memset
+      0.000631          7 Kokkos::View::initialization [sbuf_dv]
+      0.000630          1 vet_vgd_spfs_area
+      0.000503          3 cln_steady_copy
+      0.000496          2 vet_vet_cln
+      0.000412          3 cln_steady_chg
+      0.000354          1 star_ic
+      0.000305          7 Kokkos::View::initialization [rbuf_dv]
+      0.000195          3 cln_f0
+      0.000185         32 Kokkos::View::initialization [_mirror] via memset
+      0.000181          9 Kokkos::View::initialization [derived-var] via memset
+      0.000146          1 Kokkos::View::initialization [cln_gd_ch] via memset
+      0.000128          1 star_ic_profile
+      0.000118          1 Kokkos::View::initialization [star_F_mirror] via memset
+      0.000113          1 Kokkos::View::initialization [star_E_mirror] via memset
+      0.000106          1 Kokkos::View::initialization [star_kt_mirror] via memset
+      0.000105          1 Kokkos::View::initialization [star_T_mirror] via memset
+      0.000101         14 Kokkos::View::initialization [uin] via memset
+      0.000096          1 mlat_uni
+      0.000091         44 Kokkos::View::initialization [DualView::modified_flags] via memset
+      0.000088         14 Kokkos::View::initialization [bin] via memset
+      0.000088         14 Kokkos::View::initialization [iin] via memset
+      0.000082          1 star_aref
+      0.000081          1 star_phi
+      0.000080          1 spcoord_add
+      0.000079          1 star_phieff
+      0.000077          2 Kokkos::View::initialization [mlat_blockend.x1f] via memset
+      0.000070          1 Kokkos::View::initialization [mlat_blockend.x2f] via memset
+      0.000070          7 Kokkos::View::initialization [rbuf_dv_mirror]
+      0.000070          7 Kokkos::View::initialization [sbuf_dv_mirror]
+      0.000068          1 Kokkos::View::initialization [mlat_blockend.x3f] via memset
+      0.000065          1 nan_irange
+      0.000065          1 cln_hd_chk
+      0.000065          2 Kokkos::View::initialization [cons] via memset
+      0.000064          1 star_icf
+      0.000061          2 Kokkos::View::initialization [cons1] via memset
+      0.000060          2 Kokkos::View::initialization [uflx.x1f] via memset
+      0.000060          2 Kokkos::View::initialization [prim] via memset
+      0.000060          2 Kokkos::View::initialization [uflx.x2f] via memset
+      0.000059          2 Kokkos::View::initialization [uflx.x3f] via memset
+      0.000058          2 Kokkos::View::initialization [utest] via memset
+      0.000056          3 Kokkos::View::initialization [cln_steady_f] via memset
+      0.000052          2 Kokkos::View::initialization [vet_u0] via memset
+      0.000050          2 Kokkos::View::initialization [vet_u1] via memset
+      0.000050          2 Kokkos::View::initialization [cln_fsjt] via memset
+      0.000049          6 Kokkos::View::initialization [cln_pcrl] via memset
+      0.000049          1 star_icf_profile
+      0.000048          1 Kokkos::View::initialization [cln_steady_u] via memset
+      0.000047          1 Kokkos::View::initialization [cln_gd_rf] via memset
+      0.000045          2 Kokkos::View::initialization [cln_mg] via memset
+      0.000044          1 Kokkos::View::initialization [cln_steady_g] via memset
+      0.000041          2 Kokkos::View::initialization [cln_sga0] via memset
+      0.000039          2 Kokkos::View::initialization [cln_sgd2] via memset
+      0.000039          2 Kokkos::View::initialization [cln_sga1] via memset
+      0.000039          2 Kokkos::View::initialization [cln_sgv] via memset
+      0.000038          2 Kokkos::View::initialization [cln_sgd1] via memset
+      0.000038          1 vet_vgd_trig
+      0.000033          1 Kokkos::View::initialization [cln_hdl_rbuf] via memset
+      0.000033          1 hyd_dtdiag
+      0.000033          1 Kokkos::View::initialization [cln_gd_gl] via memset
+      0.000032          3 Kokkos::View::initialization [phi_cc] via memset
+      0.000028         14 Kokkos::View::initialization [uin_mirror] via memset
+      0.000028          1 Kokkos::View::initialization [HistSums_row] via memset
+      0.000028         14 Kokkos::View::initialization [bin_mirror] via memset
+      0.000027         14 Kokkos::View::initialization [iin_mirror] via memset
+      0.000027          2 Kokkos::View::initialization [dfl_f0.x1f] via memset
+      0.000027          2 Kokkos::View::initialization [fofc_cnt] via memset
+      0.000026          2 Kokkos::View::initialization [area.x3f] via memset
+      0.000026          2 Kokkos::View::initialization [dxf.x3f] via memset
+      0.000026          2 Kokkos::View::initialization [volume] via memset
+      0.000026          2 Kokkos::View::initialization [cln_hdl_so] via memset
+      0.000026          2 Kokkos::View::initialization [cln_hdl_ro] via memset
+      0.000025          2 Kokkos::View::initialization [phi_fc.x3f] via memset
+      0.000025          2 Kokkos::View::initialization [dxf.x2f] via memset
+      0.000025          2 Kokkos::View::initialization [y_ov_rC] via memset
+      0.000025          2 Kokkos::View::initialization [area.x1f] via memset
+      0.000025          2 Kokkos::View::initialization [dxf.x1f] via memset
+      0.000025          2 Kokkos::View::initialization [dx1] via memset
+      0.000025          2 Kokkos::View::initialization [area.x2f] via memset
+      0.000025          2 Kokkos::View::initialization [phi_fc.x2f] via memset
+      0.000025          2 Kokkos::View::initialization [phi_fc.x1f] via memset
+      0.000024          2 Kokkos::View::initialization [dfl_f0.x3f] via memset
+      0.000024          2 Kokkos::View::initialization [x_ov_rD] via memset
+      0.000024          2 Kokkos::View::initialization [dx2] via memset
+      0.000024          2 Kokkos::View::initialization [dx3] via memset
+      0.000024          2 Kokkos::View::initialization [z_ov_rC] via memset
+      0.000024          2 Kokkos::View::initialization [dfl_f0.x2f] via memset
+      0.000023          1 Kokkos::View::initialization [cln_hdl_sbuf] via memset
+      0.000022          1 Kokkos::View::initialization [cln_fwrs] via memset
+      0.000021          1 Kokkos::View::initialization [cln_lxx] via memset
+      0.000021          1 Kokkos::View::initialization [fcap_lxx] via memset
+      0.000020          1 Kokkos::View::initialization [phi_cc_wb] via memset
+      0.000020          1 Kokkos::View::initialization [cln_hdl_x] via memset
+      0.000020          1 Kokkos::View::initialization [cln_fwrw] via memset
+      0.000020          1 Kokkos::View::initialization [cln_lxi] via memset
+      0.000019          1 Kokkos::View::initialization [cln_lzw] via memset
+      0.000019          1 Kokkos::View::initialization [cln_lzq] via memset
+      0.000019          1 Kokkos::View::initialization [phi_fc_wb] via memset
+      0.000019          1 Kokkos::View::initialization [fcap_lxi] via memset
+      0.000018          1 Kokkos::View::initialization [cln_hdl_y] via memset
+      0.000018          1 Kokkos::View::initialization [star_aref] via memset
+      0.000018          2 Kokkos::View::initialization [fofc] via memset
+      0.000018          1 Kokkos::View::initialization [cln_hdl_rd] via memset
+      0.000017          2 Kokkos::View::initialization [d] via memset
+      0.000016          6 Kokkos::View::initialization [cln_pcrl_mirror] via memset
+      0.000015          1 Kokkos::View::initialization [star_hist_row] via memset
+      0.000014          2 Kokkos::View::initialization [x3v] via memset
+      0.000014          1 Kokkos::View::initialization [cln_hdl_sc] via memset
+      0.000014          2 Kokkos::View::initialization [vet_uflx.x2f] via memset
+      0.000014          2 Kokkos::View::initialization [vet_vgd_body] via memset
+      0.000014          1 Kokkos::View::initialization [vet_vgd_tab_w] via memset
+      0.000014          1 Kokkos::View::initialization [star_phieff] via memset
+      0.000014          7 Kokkos::View::initialization [fc_outvar.x3f] via memset
+      0.000013          7 Kokkos::View::initialization [fc_outvar.x1f] via memset
+      0.000013          1 Kokkos::View::initialization [star_hflx_row] via memset
+      0.000013          2 Kokkos::View::initialization [x1v] via memset
+      0.000013          1 Kokkos::View::initialization [cln_fwrb2] via memset
+      0.000013          7 Kokkos::View::initialization [fc_outvar.x2f] via memset
+      0.000013          2 Kokkos::View::initialization [vet_uflx.x1f] via memset
+      0.000012          1 Kokkos::View::initialization [star_seed_modes] via memset
+      0.000012          2 Kokkos::View::initialization [xx2f] via memset
+      0.000012          2 Kokkos::View::initialization [vet_uflx.x3f] via memset
+      0.000012          2 Kokkos::View::initialization [x2v] via memset
+      0.000012          1 Kokkos::View::initialization [cln_fwmu2] via memset
+      0.000012          2 Kokkos::View::initialization [xx1f] via memset
+      0.000012          2 Kokkos::View::initialization [xx3f] via memset
+      0.000012          1 Kokkos::View::initialization [cln_hdl_ld] via memset
+      0.000011          1 Kokkos::View::initialization [cln_sgtg] via memset
+      0.000011          1 Kokkos::View::initialization [cln_hdl_rc] via memset
+      0.000011          1 Kokkos::View::initialization [cln_hdl_rf] via memset
+      0.000011          1 Kokkos::View::initialization [cln_hdl_sdp] via memset
+      0.000010          1 Kokkos::View::initialization [cln_hdl_sf] via memset
+      0.000010          1 Kokkos::View::initialization [star_E] via memset
+      0.000010          1 Kokkos::View::initialization [cln_fwmq2] via memset
+      0.000010          1 Kokkos::View::initialization [HistSums_blk] via memset
+      0.000010          1 Kokkos::View::initialization [vet_vgd_hxb_oc] via memset
+      0.000010          1 Kokkos::View::initialization [star_T] via memset
+      0.000009          1 Kokkos::View::initialization [star_kt] via memset
+      0.000009          1 Kokkos::View::initialization [star_F] via memset
+      0.000009          1 Kokkos::View::initialization [cs_spanel_pairs] via memset
+      0.000009          1 Kokkos::View::initialization [cln_csl] via memset
+      0.000009          1 Kokkos::View::initialization [star_hist_blk] via memset
+      0.000009          1 Kokkos::View::initialization [ru] via memset
+      0.000008          1 Kokkos::View::initialization [star_hflx_blk] via memset
+      0.000008          1 Kokkos::View::initialization [star_lin_fg] via memset
+      0.000008          1 Kokkos::View::initialization [cln_sgx] via memset
+      0.000008          1 Kokkos::View::initialization [vet_vgd_ipc_prb] via memset
+      0.000008          1 Kokkos::View::initialization [mb_gid] via memset
+      0.000008          1 Kokkos::View::initialization [primwb] via memset
+      0.000008          1 Kokkos::View::initialization [star_lin_er] via memset
+      0.000008          1 Kokkos::View::initialization [star_seed_ylm] via memset
+      0.000008          1 Kokkos::View::initialization [vet_vgd_ipc_cnt] via memset
+      0.000007          1 Kokkos::View::initialization [vet_vgd_hxb_pci] via memset
+      0.000007          1 Kokkos::View::initialization [vet_gd_wall_sym] via memset
+      0.000007          1 Kokkos::View::initialization [cln_hdl_ls] via memset
+      0.000007          1 Kokkos::View::initialization [vet_vgd_hxb_pst] via memset
+      0.000007          1 Kokkos::View::initialization [star_lin_d] via memset
+      0.000007          1 Kokkos::View::initialization [cln_hdl_ldp] via memset
+      0.000007          1 Kokkos::View::initialization [vet_vgd_edn] via memset
+      0.000007          1 Kokkos::View::initialization [vet_vgd_hxb_pcs] via memset
+      0.000007          1 Kokkos::View::initialization [star_lin_eg] via memset
+      0.000007          1 Kokkos::View::initialization [star_lin_f] via memset
+      0.000007          1 Kokkos::View::initialization [sp_phi_k0] via memset
+      0.000007          1 Kokkos::View::initialization [star_lin_ff] via memset
+      0.000007          1 Kokkos::View::initialization [mb_lev] via memset
+      0.000006          1 Kokkos::View::initialization [vet_vgd_hxb_pds] via memset
+      0.000006          1 Kokkos::View::initialization [vet_vgd_ipc_psig] via memset
+      0.000006          1 Kokkos::View::initialization [vet_gd_theta_seam_sym] via memset
+      0.000006          1 Kokkos::View::initialization [star_lin_off] via memset
+      0.000006          1 Kokkos::View::initialization [cos_cell] via memset
+      0.000006          1 Kokkos::View::initialization [sp_glob_lev] via memset
+      0.000006          1 Kokkos::View::initialization [vet_vgd_ipc_phalf] via memset
+      0.000006          1 Kokkos::View::initialization [vet_coarse_u0] via memset
+      0.000006          1 Kokkos::View::initialization [cln_hdl_lf] via memset
+      0.000006          1 Kokkos::View::initialization [vet_vgd_ipc_pslot] via memset
+      0.000006          1 Kokkos::View::initialization [star_wv] via memset
+      0.000006          1 Kokkos::View::initialization [vet_vgd_ipc_pcs] via memset
+      0.000006          1 Kokkos::View::initialization [excision_flux] via memset
+      0.000006          1 Kokkos::View::initialization [ccons] via memset
+      0.000006          1 Kokkos::View::initialization [excision_floor] via memset
+      0.000006          1 Kokkos::View::initialization [conswb] via memset
+      0.000006          1 Kokkos::View::initialization [areae.x3e] via memset
+      0.000006          1 Kokkos::View::initialization [dxe.x1e] via memset
+      0.000006          1 Kokkos::View::initialization [presfwb.x3f] via memset
+      0.000006          1 Kokkos::View::initialization [primfwb.x1f] via memset
+      0.000006          1 Kokkos::View::initialization [sin_face_eta] via memset
+      0.000006          1 Kokkos::View::initialization [mb_panel] via memset
+      0.000006          1 Kokkos::View::initialization [sin_face_xi] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsarea.x3f] via memset
+      0.000006          1 Kokkos::View::initialization [presfwb.x1f] via memset
+      0.000006          1 Kokkos::View::initialization [mbbcs] via memset
+      0.000006          1 Kokkos::View::initialization [primfwb.x3f] via memset
+      0.000006          1 Kokkos::View::initialization [dxe.x3e] via memset
+      0.000006          1 Kokkos::View::initialization [mbsize] via memset
+      0.000006          1 Kokkos::View::initialization [cprim] via memset
+      0.000006          1 Kokkos::View::initialization [cos_face_xi] via memset
+      0.000006          1 Kokkos::View::initialization [cos_face_eta] via memset
+      0.000006          1 Kokkos::View::initialization [areae.x1e] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsarea.x1f] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsdxf.x3f] via memset
+      0.000006          1 Kokkos::View::initialization [phi_fc] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsarea.x2f] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsdxf.x2f] via memset
+      0.000006          1 Kokkos::View::initialization [presfwb.x2f] via memset
+      0.000006          1 Kokkos::View::initialization [preswb] via memset
+      0.000006          1 Kokkos::View::initialization [sin_cell] via memset
+      0.000006          1 Kokkos::View::initialization [primfwb.x2f] via memset
+      0.000006          1 Kokkos::View::initialization [areae.x2e] via memset
+      0.000006          1 Kokkos::View::initialization [dxe.x2e] via memset
+      0.000006          1 Kokkos::View::initialization [vetcsdxf.x1f] via memset
+      0.000004          1 Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+      0.000004          1 Kokkos::View::initialization [vet_lay_part_h] via memset
+      0.000003          1 Kokkos::View::initialization [vet_vgd_tab_dir] via memset
+      0.000003          1 Kokkos::View::initialization [star_lin_off_mirror] via memset
+      0.000003          1 Kokkos::View::initialization [vet_vgd_hxb_pst_mirror] via memset
+      0.000003          1 Kokkos::View::initialization [cs_spanel_pairs_mirror] via memset
+      0.000003          1 Kokkos::View::initialization [vet_vgd_ipc_pslot_mirror] via memset
+      0.000003          1 Kokkos::View::initialization [vet_vgd_hxb_hb] via memset
+      0.000003          1 Kokkos::View::initialization [vet_vgd_hxb_pcs_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_ipc_prb_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_hxb_pci_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_hxb_pds_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_ipc_phalf_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_d_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_er_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_ff_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_eg_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_ipc_psig_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_ipc_pcs_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_vgd_hxb_sp] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_f_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_lin_fg_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [sp_phi_k0_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_seed_modes_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_gd_wall_sym_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [mb_lev_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [vet_gd_theta_seam_sym_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [star_seed_ylm_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [sp_glob_lev_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [mbbcs_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [mb_gid_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [mbsize_mirror] via memset
+      0.000002          1 Kokkos::View::initialization [mb_panel_mirror] via memset
