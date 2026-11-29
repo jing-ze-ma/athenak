@@ -315,7 +315,10 @@ void FloorTracerDrainCore(MeshBlockPack *pmy_pack, const DvceArray5D<Real> &u0,
   auto bcc_ = bcc;
   const bool hasb = (bcc.size() > 0);
   auto wder_ = wder;
-  auto vol = pmy_pack->pcoord->volume;
+  auto vol = pmy_pack->pcoord->volume;   // (allocated on the spherical meshes only)
+  const bool curv = pmy_pack->pmesh->use_cubed_sphere ||
+                    pmy_pack->pmesh->use_spherical_polar;
+  auto mbs = pmy_pack->pmb->mb_size;
   const bool hasder = (wder.size() > 0);
   const bool etg = (phi.size() > 0);
   auto phi_ = phi;
@@ -363,7 +366,8 @@ void FloorTracerDrainCore(MeshBlockPack *pmy_pack, const DvceArray5D<Real> &u0,
       w0_(m,isl,k,j,i) = snew/(rho - dm);
       if (hasder) wder_(m,IDPR,k,j,i) *= g;
       if (i >= is && i <= ie && j >= js && j <= je && k >= ks && k <= ke) {
-        const Real v = vol(m,k,j,i);
+        const Real v = curv ? vol(m,k,j,i)
+                            : mbs.d_view(m).dx1*mbs.d_view(m).dx2*mbs.d_view(m).dx3;
         adm += dm*v;
         ade += de*v;
       }
