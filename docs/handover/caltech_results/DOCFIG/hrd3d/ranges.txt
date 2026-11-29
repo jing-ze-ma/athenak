@@ -1,5 +1,10 @@
-# star dump t[d] T_ph_lo[K] T_ph_hi[K] max|v_r|[km/s] 3sigma_vr[km/s] clipped_fraction   (29v5: last dump of each run; photosphere = gas T at tau_R = 2/3 in matplotlib Blues_r (hot = light, cool = dark blue) over [lo, hi] = 1st-99th percentile of T_ph over the shown cap; quarter notch facing the viewer; faces v_r/(3 sigma_vr) clipped to -1..1 in reversed cmasher fusion: v_r > 0 outward = orange, inward = blue; camera: wedge central radial axis vertical (up), inner end down, azimuth along the diagonal (e_phi - e_theta)/sqrt2 toward the notch, elevation 35 deg; t9mlt half shell: the same construction about its central axis (theta 90, phi 90))
-bsg 114 57.000 12069 17102 75.44 25.95 0.0182
-m35mms 480 10.000 22145 43286 138.93 81.21 0.0133
-m35zams 480 10.000 41258 42117 18.37 7.63 0.0264
-t9mlt 249 31.042 15587 25952 246.45 104.45 0.0108
+# star dump t[d] T_ph_lo[K] T_ph_hi[K] max|v_r|_faces[km/s] 3sigma_vr_faces[km/s] clipped_fraction bar[R_sun] dTmax sigma_r[km/s] sigma_t[km/s] v_rms[km/s] zeta_est[km/s] dTrms dIrms
+# photosphere: gas T at tau_R = 2/3, Blues_r over [lo, hi] = 1-99 % of T_ph on the shown cap; dTmax = max |T_ph - <T_ph>|/<T_ph> (shown cap, <.> sin(theta)-weighted)
+# photospheric velocities: v_r, v_theta, v_phi at each column's tau_R = 2/3 (linear in r between the bracketing cell centres); each minus its shown-cap sin(theta)-weighted mean; sigma_r = weighted rms of v_r, sigma_t = sqrt(sigma_theta^2 + sigma_phi^2), v_rms = sqrt(sigma_r^2 + sigma_theta^2 + sigma_phi^2) (the inset's v_rms)
+# zeta_est = sqrt(2) v_rms / sqrt(3): a CRUDE macroturbulence estimate (isotropic line-of-sight dispersion x sqrt2), NOT a line-profile fit
+# faces: v_r/(3 sigma_vr) clipped to -1..1, reversed cmasher fusion (outward orange); camera: central radial axis vertical, inner end down, diagonal azimuth, elevation 35 deg; scale bar true scale at the photosphere point on the axis; labels all upright mathtext, black
+# dTrms = sin(theta)-weighted rms of (T_ph - <T_ph>)/<T_ph> over the shown cap; dIrms = rms of T_ph^4/<T_ph^4> - 1 (same weights). No photometric prediction here: that analysis is not final (the L_top series still carries the global oscillations of bsg / t9mlt).
+bsg 114 57.000 12069 17102 75.44 25.95 0.0182 10 0.3362 10.66 24.19 26.44 21.59 0.0608 0.2197
+m35mms 480 10.000 22145 43286 138.93 81.21 0.0133 1 0.6238 28.64 75.49 80.74 65.92 0.1153 0.4214
+m35zams 480 10.000 41258 42117 18.37 7.63 0.0264 0.1 0.0183 1.30 6.22 6.36 5.19 0.0036 0.0143
+t9mlt 249 31.042 15587 25952 246.45 104.45 0.0108 10 0.5284 29.49 92.35 96.94 79.15 0.0956 0.3699

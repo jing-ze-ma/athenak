@@ -1,0 +1,6 @@
+# scale and geometry of the pushed text-free PNGs (out12, d31bff4fe; a re-render reproduces them byte for byte)
+# star file size_px px_per_Rsun bar_Rsun bar_px tip_row tip_x bottom15%_x_range
+bsg hrd3d_bsg_00114.png 1600x1045 23.9491 10 239.5 1044 806-813 589-989
+m35mms hrd3d_m35mms_00480.png 1600x1194 244.7184 1 244.7 1193 803-810 585-1015
+m35zams hrd3d_m35zams_00480.png 1489x1600 2086.1607 0.1 208.6 1599 711-778 407-1079
+t9mlt hrd3d_t9mlt_00249.png 1600x1166 15.4945 10 154.9 1165 207-211 50-830
