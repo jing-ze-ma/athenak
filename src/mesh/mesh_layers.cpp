@@ -185,11 +185,8 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 
 void LayerCheck(MeshBlockPack *pp) {
   std::string no;
-  // (stage B: <rad_vet> with the Eddington closure on lateral layers)
+  // (stages B, C: <rad_vet> on lateral layers)
   if (pp->prad != nullptr) no = "<radiation>";
-  if (pp->pradvet != nullptr && !pp->pradvet->cln_edd) {
-    no = "<rad_vet> other than closure_form = eddington";
-  }
   for (int r = 1; r < pp->pmesh->lay_nrow && pp->pradvet != nullptr; ++r) {
     if (pp->pmesh->lay_f1[r] != pp->pmesh->lay_f1[r-1]) no = "<rad_vet> and layer_f1";
   }
