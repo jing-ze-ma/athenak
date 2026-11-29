@@ -95,6 +95,15 @@ struct MergeLatGeo {
   bool cs;
 };
 
+//! spherical polar: rhat, e_theta, e_phi at (theta t, phi p)
+KOKKOS_INLINE_FUNCTION
+void MlatBasisSp(const Real t, const Real p, Real *rh, Real *b1, Real *b2) {
+  const Real st = sin(t), ct = cos(t), sp = sin(p), cp = cos(p);
+  rh[0] = st*cp; rh[1] = st*sp; rh[2] = ct;
+  b1[0] = ct*cp; b1[1] = ct*sp; b1[2] = -st;
+  b2[0] = -sp;   b2[1] = cp;    b2[2] = 0.0;
+}
+
 //! cell-centre direction rhat, the two tangential unit vectors (sp e_theta, e_phi; cs
 //! e_xi, e_eta) and their cosine cc (sp 0)
 KOKKOS_INLINE_FUNCTION
@@ -115,11 +124,7 @@ void MlatBasis(const MergeLatGeo &g, const int m, const int k, const int j,
     }
     cc = g.ccell(m,k,j);
   } else {
-    const Real t = g.x2v(m,j), p = g.x3v(m,k);
-    const Real st = sin(t), ct = cos(t), sp = sin(p), cp = cos(p);
-    rh[0] = st*cp; rh[1] = st*sp; rh[2] = ct;
-    b1[0] = ct*cp; b1[1] = ct*sp; b1[2] = -st;
-    b2[0] = -sp;   b2[1] = cp;    b2[2] = 0.0;
+    MlatBasisSp(g.x2v(m,j), g.x3v(m,k), rh, b1, b2);
     cc = 0.0;
   }
 }
