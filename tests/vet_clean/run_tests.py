@@ -749,6 +749,86 @@ def divb_max(d):
                      for f in vett.bins(d, 'mhd_divb')))
 
 
+def cs_geom(d):
+    """cubed-sphere cell geometry of a one-MeshBlock-per-panel deck (uniform radial grid):
+    cos_cell, sin_cell (n2, n3), dx1, dx2, dx3 (n3, n2, n1) as coordinates.cpp forms them"""
+    m = vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())['mesh']
+    n1, n2, n3 = (int(m['nx%d' % q]) for q in (1, 2, 3))
+    rf = np.linspace(float(m['x1min']), float(m['x1max']), n1 + 1)
+    q = rf[:-1]/rf[1:]
+    rc = 0.25*(q*q + 1.0)/((q*q + q + 1.0)/3.0)*(rf[1:] + rf[:-1])
+    af = np.tan(0.25*np.pi*np.linspace(-1.0, 1.0, n2 + 1))
+    ac = np.tan(0.25*np.pi*0.5*(np.linspace(-1.0, 1.0, n2 + 1)[1:] +
+                                np.linspace(-1.0, 1.0, n2 + 1)[:-1]))
+    x, y = ac[None, :], ac[:, None]   # [k, j]: x = tan(xi_j), y = tan(eta_k)
+    c = -x*y/(np.sqrt(1 + x*x)*np.sqrt(1 + y*y))
+    s = np.sqrt(1 + x*x + y*y)/(np.sqrt(1 + x*x)*np.sqrt(1 + y*y))
+    xl, xr = af[None, :-1], af[None, 1:]
+    yl, yr = af[:-1, None], af[1:, None]
+    dxi = np.arccos((1 + xl*xr + y*y)/np.sqrt(1 + xl*xl + y*y)/np.sqrt(1 + xr*xr + y*y))
+    det = np.arccos((1 + x*x + yl*yr)/np.sqrt(1 + x*x + yl*yl)/np.sqrt(1 + x*x + yr*yr))
+    sh = (n3, n2, n1)
+    return (c, s, np.broadcast_to(rf[1:] - rf[:-1], sh), rc[None, None, :]*dxi[:, :, None],
+            rc[None, None, :]*det[:, :, None])
+
+
+def fast(d, p, g, bn, b2):
+    """fast magnetosonic speed, normal field bn, total |B|^2 b2"""
+    a2 = g*p/d
+    return np.sqrt(0.5*(a2 + b2/d + np.sqrt((a2 + b2/d)**2 - 4.0*a2*bn*bn/d)))
+
+
+def t_mhd_cs_metric(c):
+    """<mhd> on the cubed sphere against the metric (mhd_noise: covariant momentum,
+    face-normal B, cos_cell up to 0.5): (va) the Alfven floor valfven_max active in
+    about half the cells: rho >= |B|^2/v_A,max^2 of the orthonormal bcc in every cell
+    (under) and = in the floored ones; (dt) the first time step against the exact fast
+    speeds h_d/(|v^d| + c_f(B.nhat_d)/s) (x2: B.nhat_xi = s by - c bz); (ledger) 8 cycles
+    with the pressure and density floors firing: the mass and energy change of the closed
+    shell = the booked 'EOS floors' line (to its 7 printed digits)."""
+    base = {'mhd/eta_ohm_const': 0.0, 'mhd/eta_ad': 0.0}   # (no diffusion dt)
+    out = {}
+    va = 0.05
+    d = c.run('mhd_noise.athinput', 'va', dict(base, **{'mhd/valfven_max_cgs': va,
+                                                       'time/nlim': 0}))
+    w = vett.read_bin(vett.bins(d, 'mhd_w_bcc')[0])
+    r = w['dens']*va*va/(w['bcc1']**2 + w['bcc2']**2 + w['bcc3']**2)
+    out['va_under'] = float(max(0.0, (1.0 - r).max()))
+    out['va_floored'] = int((r < 1.0 + 1e-9).sum())
+    d = c.run('mhd_noise.athinput', 'dt', dict(base, **{'time/nlim': 1}))
+    w = vett.read_bin(vett.bins(d, 'mhd_w_bcc')[0])
+    cc, ss, h1, h2, h3 = cs_geom(d)
+    cc, ss = np.tile(cc, (6, 1))[:, :, None], np.tile(ss, (6, 1))[:, :, None]
+    h1, h2, h3 = (np.tile(h, (6, 1, 1)) for h in (h1, h2, h3))
+    dd, pp, g = w['dens'], (5.0/3.0 - 1.0)*w['eint'], 5.0/3.0
+    bx, by, bz = w['bcc1'], w['bcc2'], w['bcc3']
+    b2 = bx*bx + by*by + bz*bz
+    q = np.minimum(np.minimum(h1/(np.abs(w['velx']) + fast(dd, pp, g, bx, b2)),
+                              h2/(np.abs(w['vely']) + fast(dd, pp, g, ss*by - cc*bz, b2)/ss)),
+                   h3/(np.abs(w['velz']) + fast(dd, pp, g, bz, b2)/ss))
+    cfl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
+                ['time']['cfl_number'])
+    out['dt_err'] = float(abs(hst_col(os.path.join(d, 'mn.mhd.hst'), 'dt')[0]/(cfl*q.min())
+                              - 1.0))
+    def booked(sub, n):   # (the line counts the start-up conversion too: its own run)
+        d = c.run('mhd_noise.athinput', sub, dict(base, **{'mhd/pfloor': 0.45,
+                                                           'time/nlim': n}))
+        log = open(os.path.join(d, 'run.log')).read()
+        f = re.search(r'EOS floors.*mass created x vol=(\S+) energy created x vol=(\S+)',
+                      log)
+        return d, float(f.group(1)), float(f.group(2)), vett.warnings(log)
+    _, m0, e0, w0 = booked('ledger0', 0)
+    d, m8, e8, w8 = booked('ledger', 8)
+    u = os.path.join(d, 'mn.user.hst')
+    m, e = hst_col(u, 'M'), hst_col(u, 'Etot')
+    # (relative to the booked change: the line prints 7 digits)
+    out['led_dM'] = float(abs(m[-1] - m[0] - (m8 - m0))/abs(m[-1] - m[0]))
+    out['led_dE'] = float(abs(e[-1] - e[0] - (e8 - e0))/abs(e[-1] - e[0]))
+    out['led_floorE'] = float(abs(e8 - e0)/abs(e[0]))
+    out['warnings'] = w0 + w8
+    return out
+
+
 MHD_SP = {'mesh/use_cubed_sphere': 'false', 'mesh/use_spherical_polar': 'true',
           'mesh/x2min': 0.6, 'mesh/x2max': 2.2, 'mesh/x3min': 0.0,
           'mesh/x3max': 2.0943951023931953, 'mesh/ix2_bc': 'reflect',
@@ -2365,6 +2445,7 @@ TESTS = [  # name, function, in --quick
     ('nlte_eps1e-4', t_nlte_eps1e_4, False),
     ('thermal_eq', t_thermal_eq, False),
     ('mhd_equil', t_mhd_equil, True),
+    ('mhd_cs_metric', t_mhd_cs_metric, True),
     ('mhd_layout', t_mhd_layout, True),
     ('mhd_geneos', t_mhd_geneos, False),
     ('mhd_radwave', t_mhd_radwave, False),
