@@ -156,7 +156,7 @@ DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlu
 bool star_wbwin_ = false;
 bool star_wbdev_ = false;   // (wb_eos_total: the one-shot |w0 - bg|/p line)
 // the P_tot walk's radius and blend width (0: none), for StarAtmPhiEff's share of a_ref
-Real star_ptot_rs_ = 0.0, star_ptot_dw_ = 0.0;
+Real star_ptot_rs_ = 0.0, star_ptot_dw_ = 0.0, star_wb_pr4_ = 0.0;   // (+ 4 a/3)
 // he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
 // (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
 bool star_binf_ = false, star_bout_ = false;
@@ -1956,12 +1956,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (!pmbp->pradvet->fref_ptot_frz || pmbp->pradvet->fref_ptot_wfz) {
         star_ptot_rs_ = prs;
         star_ptot_dw_ = pdw;
-        // (a fresh star_ic_equil marches the gas walk alone: its column would lack P_rad)
-        if (star_eq_ && !restart) {
-          StarFatal("a fresh problem/star_ic_equil start with the P_tot walk "
-                    "(<rad_vet>/force_reference_ptot_*, wb_eos_total): restart instead",
-                    __LINE__);
-        }
+        star_wb_pr4_ = 4.0*pmbp->pradvet->arad/3.0;   // (the IC marches walk P_tot too)
       }
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
@@ -2141,7 +2136,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                           hpc(0,k0,j0,i-1), hpf(0,k0,j0,i), hpc(0,k0,j0,i),
                           hpf(0,k0,j0,i+1), hpc(0,k0,j0,i+1), s0, s1, s2, s3, s4,
-                          tc[i-1], tc[i], tc[i+1]);
+                          tc[i-1], tc[i], tc[i+1], nullptr, star_wb_pr4_*
+                          WBPtotWeight(hx1v(0,i), star_ptot_rs_, star_ptot_dw_));
       pimh = s1.p;
       piph = s3.p;
     };
@@ -5330,7 +5326,8 @@ void StarIcPost(Mesh *pm) {
     WBState s0, s1, s2, s3, s4;
     WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                         pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
+                        tc[i-1], tc[i], tc[i+1], nullptr,
+                        star_wb_pr4_*WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_));
     pimh = s1.p;
     piph = s3.p;
   };
@@ -5611,7 +5608,8 @@ void StarIcEquil(Mesh *pm) {
     WBState s0, s1, s2, s3, s4;
     WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                         pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
+                        tc[i-1], tc[i], tc[i+1], nullptr,
+                        star_wb_pr4_*WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_));
     pimh = s1.p;
     piph = s3.p;
   };
@@ -5736,7 +5734,9 @@ void StarIcEquil(Mesh *pm) {
   // by these shifts; the final StarAtmPhiEff rebuilds the same differences.  Solving a_i
   // WITH d_i is what makes the march converge: lagged (a = f/rho of the previous pass)
   // it amplifies a global rho error by ~ sum Gamma dr/H_p > 1 (diverged, run d1)
-  auto setphi = [&](const int i, const Real ai, const bool outward) {
+  auto setphi = [&](const int i, const Real ai0, const bool outward) {
+    // (the P_tot walk holds the share s of a_ref, as StarAtmPhiEff)
+    const Real ai = (1.0 - WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_))*ai0;
     if (outward) {
       const Real sh0 = pf[i+1];
       pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);
