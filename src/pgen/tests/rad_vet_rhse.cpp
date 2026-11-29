@@ -42,6 +42,7 @@
 #include <iostream>
 
 #include "athena.hpp"
+#include "utils/x1_rows.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "coordinates/coordinates.hpp"
@@ -452,12 +453,6 @@ void RhseRelax(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   RhFluid fl(pmbp);
   auto &indcs = pm->mb_indcs;
-  if (indcs.nx1 != pm->mesh_indcs.nx1) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "vet_test = rhse with wellbalance_dynamic needs one "
-              << "MeshBlock in x1" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   const int is = indcs.is, ie = indcs.ie;
   auto uh = fl.u0;
   auto pc = fl.phicc0;
@@ -466,18 +461,41 @@ void RhseRelax(Mesh *pm) {
   auto eos = fl.eos;
   const bool gen = eos.IsGeneral(), mhd = fl.mhd;
   auto em = mhd ? RhseEmag(pm) : DvceArray4D<Real>("rhse_e0", 1, 1, 1, 1);
-  // (with the x2, x3 ghosts, which the next steady start reads)
-  par_for("rhse_relax", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, uh.extent_int(2)-1,
-          0, uh.extent_int(3)-1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    for (int i = is; i < ie; ++i) {
-      const Real d = uh(m,IDN,k,j,i)*exp(-(pc(m,k,j,i+1) - pc(m,k,j,i) -
-                     fr(m,4,k,j,i) - fr(m,3,k,j,i+1))/t0);
-      uh(m,IDN,k,j,i+1) = d;
-      uh(m,IEN,k,j,i+1) = (gen ? eos.EnergyFromPressure(d, d*t0) : d*t0/gm1) +
-                          (mhd ? em(m,k,j,i+1) : 0.0);
-    }
-  });
+  // (with the x2, x3 ghosts, which the next steady start reads).  Several MeshBlocks
+  // along x1: row by row (utils/x1_rows.hpp); a row's first cell continues the walk from
+  // the x1-inner ghost, which carries the row below's last rho and its fref(4)
+  const int nrow = x1rows::Rows(pm);
+  auto row = x1rows::Of(pmbp);
+  DvceArray5D<Real> cr;
+  if (nrow > 1) {
+    cr = DvceArray5D<Real>("rhse_carry", pmbp->nmb_thispack, 2, uh.extent_int(2),
+                           uh.extent_int(3), uh.extent_int(4));
+  }
+  for (int r = 0; r < nrow; ++r) {
+    par_for("rhse_relax", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, uh.extent_int(2)-1,
+            0, uh.extent_int(3)-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      if (row(m) != r) return;
+      auto put = [&](const int i, const Real d) {
+        uh(m,IDN,k,j,i) = d;
+        uh(m,IEN,k,j,i) = (gen ? eos.EnergyFromPressure(d, d*t0) : d*t0/gm1) +
+                          (mhd ? em(m,k,j,i) : 0.0);
+      };
+      if (r > 0) {
+        put(is, cr(m,0,k,j,is-1)*exp(-(pc(m,k,j,is) - pc(m,k,j,is-1) -
+                                       cr(m,1,k,j,is-1) - fr(m,3,k,j,is))/t0));
+      }
+      for (int i = is; i < ie; ++i) {
+        put(i+1, uh(m,IDN,k,j,i)*exp(-(pc(m,k,j,i+1) - pc(m,k,j,i) -
+                                     fr(m,4,k,j,i) - fr(m,3,k,j,i+1))/t0));
+      }
+      if (nrow > 1) {
+        cr(m,0,k,j,ie) = uh(m,IDN,k,j,ie);
+        cr(m,1,k,j,ie) = fr(m,4,k,j,ie);
+      }
+    });
+    if (r + 1 < nrow) pmbp->pradvet->GhostFill(cr, 0, 2);
+  }
   pm->pgen->user_icpost_again = (++rh_round < 8);
   if (!pm->pgen->user_icpost_again) RhseBackground(pm);
 }
