@@ -397,6 +397,7 @@ class Hydro {
   // wb_prad_rmax, blended out over wb_prad_dw (WBPtotWeight; set by a problem
   // generator, <rad_vet>/force_reference_ptot_*); 0 = the gas alone
   Real wb_prad4 = 0.0, wb_prad_rmax = 0.0, wb_prad_dw = 0.0;
+  DvceArray1D<Real> wb_prb;   // (walkfrz: the frozen shell-mean P_rad per x1 cell)
   WBOption wb_option = isodensity;
   DvceArray5D<Real> u0wb;   // background conserved variables
   DvceArray5D<Real> w0wb;   // background primitive variables

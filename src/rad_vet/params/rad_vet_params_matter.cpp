@@ -359,6 +359,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     fref_ptot_rmax = pin->GetReal("rad_vet", "force_reference_ptot_rmax");
     fref_ptot_dw = pin->GetOrAddReal("rad_vet", "force_reference_ptot_width", 0.0);
     fref_ptot_frz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_freeze", false);
+    fref_ptot_wfz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_walkfrz", false);
+    fref_ptot_frz = fref_ptot_frz || fref_ptot_wfz;
     if (!(fref_tau >= 0.0) || !(fref_ptot_rmax > 0.0)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet>/force_reference_ptot_rmax needs force_reference_tau "
