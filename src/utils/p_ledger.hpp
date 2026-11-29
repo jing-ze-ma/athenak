@@ -41,6 +41,8 @@
 //! the L_z ledger's growth lzb and rbt, the radiation's torque through the physical x1
 //! faces (LzBook, a flux outside the ledger: Lz_rflx), so rad + lzb + rbt is the
 //! write-back's L_z neither holds; CLEAN LZLEDGER, user.hst LzL_* in place of Pr_*.
+//! <mhd>/p_ledger (read only when named; not with <rad_vet>): the same for the MHD gas
+//! (its momentum flux carries the Maxwell stress; hflx, ntel, src, flr, gap).
 
 #include <cmath>
 #include <cstdio>
@@ -54,6 +56,7 @@
 #include "coordinates/coordinates.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_am.hpp"
+#include "mhd/mhd.hpp"
 #include "outputs/outputs.hpp"
 #include "parameter_input.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -180,7 +183,8 @@ inline void Init(ParameterInput *pin) {
 //! book the change since the previous mark to class c (book = false: baseline only)
 inline void Take(Mesh *pm, const int c, const bool book) {
   Real s[7];
-  Sums(pm, pm->pmb_pack->phydro->u0, true, s);
+  auto *pp = pm->pmb_pack;
+  Sums(pm, (pp->phydro != nullptr) ? pp->phydro->u0 : pp->pmhd->u0, true, s);
   for (int q = 0; q < 3; ++q) {
     if (book && have_base) {
       bg[c][q] += s[q] - pg[q];
