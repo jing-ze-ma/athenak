@@ -83,6 +83,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // x1 periodic: the pass's entry (ScSweepX1)
   const int x1p_ = vgd_x1p;
   const bool x1si_ = vet_x1src, x1m_ = (vgd_nb1 > 1);
+  auto fi_ = vgd_x1fi;
   auto x1hw_ = vgd_x1hw;
   // boundary beams (ImplBeamInit) of the inner face
   auto bmi_ = ibm_i;
@@ -785,6 +786,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
 #endif
   }
+#if VET_VGD_SWEEP_SLAB
+  ScLayFx(true);   // (a fine-below top face's own sums)
+#endif
 #if VET_VGD_SWEEP_FS
   // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
   if (vgd_nb1 > 1) {

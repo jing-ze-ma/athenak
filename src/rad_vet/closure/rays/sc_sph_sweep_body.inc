@@ -501,8 +501,11 @@
           }
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
-          if (sfs_ && !x1pr_ && (inw ? ((x1f_(m) & 1) && l == lcb)
-                                     : ((x1f_(m) & 2) && l == n1 - 1))) {
+          // (and from the fine side of a 1:2 x1 interface, ScX1Layer)
+          if (sfs_ && ((!x1pr_ && (inw ? ((x1f_(m) & 1) && l == lcb)
+                                       : ((x1f_(m) & 2) && l == n1 - 1))) ||
+                       (inw ? ((fi_(m) & 1) && l == 0)
+                            : ((fi_(m) & 2) && l == n1 - 1)))) {
             const Real ex = exp(-ch0*fabs(cx1f(m,inw ? i : (i + 1)) - r)/fabs(mr));
             gq[2] = dir_(d,3)*nx*(iv*ex + (1.0 - ex)*s0);
           }
