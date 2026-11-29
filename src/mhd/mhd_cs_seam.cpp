@@ -360,12 +360,18 @@ void CsSeamMoveRadialGhosts(MeshBlockPack *pp, DvceFaceFld5D<Real> &fs, const in
   auto f2 = fs.x2f;
   auto f3 = fs.x3f;
   auto &size = pp->pmb->mb_size;
+  // (the seam faces: x2 = +-1 on the cubed sphere, the mesh's x2min / x2max on the
+  // spherical-polar wrap, which has no x3 seams)
+  const bool cub = pp->pmesh->use_cubed_sphere;
+  const Real x2a = pp->pmesh->mesh_size.x2min, x2b = pp->pmesh->mesh_size.x2max;
+  const Real lo2 = cub ? -1.0 + 1.0e-12 : x2a + 1.0e-12*(x2b - x2a);
+  const Real hi2 = cub ? 1.0 - 1.0e-12 : x2b - 1.0e-12*(x2b - x2a);
   seam_for("cs_seamfs_rg2", DevExeSpace(), 0, nmb1, ks, ke, 0, 3, 0, nfs1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int c, const int n) {
     const bool lo = (c & 1) == 0;
     const bool up = (c & 2) != 0;    // 0: row is-1 <-> set B at is; 1: ie+1 <-> ie
-    if (lo && !(size.d_view(m).x2min <= -1.0 + 1.0e-12)) return;
-    if (!lo && !(size.d_view(m).x2max >= 1.0 - 1.0e-12)) return;
+    if (lo && !(size.d_view(m).x2min <= lo2)) return;
+    if (!lo && !(size.d_view(m).x2max >= hi2)) return;
     const int jf = lo ? js : je+1;
     const int ig = up ? ie+1 : is-1, ib = up ? ie : is;
     if (fwd) {
@@ -374,6 +380,7 @@ void CsSeamMoveRadialGhosts(MeshBlockPack *pp, DvceFaceFld5D<Real> &fs, const in
       f2(m,n,k,jf,ig) = f2(m,nfs1+n,k,jf,ib);
     }
   });
+  if (!cub) return;
   seam_for("cs_seamfs_rg3", DevExeSpace(), 0, nmb1, js, je, 0, 3, 0, nfs1-1,
   KOKKOS_LAMBDA(const int m, const int j, const int c, const int n) {
     const bool lo = (c & 1) == 0;
@@ -639,7 +646,6 @@ void MHD::CsSeamFaceStates() {
   auto &eos_ = peos->eos_data;
   const int nder = eos_.IsGeneral() ? NDERIVED : 0;
   const int ob = nvars + NDERIVED;
-  const int nfs1 = cs_seam_nfs/2;
   DvceArray2D<int> nomlat;
   cs_seam::CsSeamPLMFill(pmy_pack, w0, nvars, 0, -1, eos_.pfloor, *pseamfs,
                          false, nomlat, is-1, ie+1);
@@ -653,6 +659,13 @@ void MHD::CsSeamFaceStates() {
   }
   cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, 0, is-1, ie+1);
   cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, ob+1, 1, is-1, ie+1);
+  SeamFsExchange();
+}
+
+//! \brief the exchange of the seam face-state record *pseamfs (pbval_fs, seam_raw), its
+//! radial ghost rows moved into the second record set and back
+void MHD::SeamFsExchange() {
+  const int nfs1 = cs_seam_nfs/2;
   CsSeamMoveRadialGhosts(pmy_pack, *pseamfs, nfs1, true);
   pbval_fs->InitFluxSeamRecv(cs_seam_nfs);
   pbval_fs->PackAndSendFluxSeamCC(*pseamfs);
@@ -660,6 +673,58 @@ void MHD::CsSeamFaceStates() {
   pbval_fs->ClearFluxSend();
   pbval_fs->ClearFluxRecv();
   CsSeamMoveRadialGhosts(pmy_pack, *pseamfs, nfs1, false);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void MHD::SpWrapUct
+//! \brief the sp theta wrap (sp_seam_mhd, uct): the UCT face stores of the first ghost
+//! layer taken from the neighbour's own cells (a one-layer halo): the wrap's ghost rows
+//! reconstruct their cells' field on the other side's geometry (uct1, uct3), and the
+//! wrap face's ghost columns are not the shared solve (uct2); the wrap's corner EMFs are
+//! then the same sum on both sides (at an internal block face the ghost stores are the
+//! neighbour's own already: no change)
+
+void MHD::SpWrapUct() {
+  for (DvceArray5D<Real> *u : {&uct1, &uct2, &uct3}) {
+    if (u->extent_int(0) == 0) continue;
+    while (pbval_us->InitRecv(6) == TaskStatus::incomplete) {}
+    while (pbval_us->PackAndSendCC(*u, *u) == TaskStatus::incomplete) {}
+    while (pbval_us->RecvAndUnpackCC(*u, *u) == TaskStatus::incomplete) {}
+    while (pbval_us->ClearSend() == TaskStatus::incomplete) {}
+    while (pbval_us->ClearRecv() == TaskStatus::incomplete) {}
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void MHD::WrapCheck
+//! \brief <mhd>/wrap_check: rank 0 prints the largest |difference| between the two sides
+//! of the sp theta wrap (one MeshBlock along x2: faces js and je+1 of the same block) of
+//! the x2 fluxes before the seam average (emf false) or of the EMFs E1, E3 on the wrap
+//! face before the edge exchange (emf true)
+
+void MHD::WrapCheck(const bool emf) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nv = emf ? 2 : uflx.x2f.extent_int(1);
+  auto f = uflx.x2f;
+  auto e1 = efld.x1e, e3 = efld.x3e;
+  Real d = 0.0;
+  Kokkos::parallel_reduce("mhd_wrapchk", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+      DevExeSpace(), {0, 0, ks, is}, {pmy_pack->nmb_thispack, nv, ke+2, ie+2}),
+  KOKKOS_LAMBDA(const int m, const int n, const int k, const int i, Real &dm) {
+    if (k > ke + ((emf && n == 0) ? 1 : 0) || i > ie + ((emf && n == 1) ? 1 : 0)) return;
+    const Real a = !emf ? f(m,n,k,js,i) - f(m,n,k,je+1,i)
+                        : ((n == 0) ? e1(m,k,js,i) - e1(m,k,je+1,i)
+                                    : e3(m,k,js,i) - e3(m,k,je+1,i));
+    dm = fmax(dm, fabs(a));
+  }, Kokkos::Max<Real>(d));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &d, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("MHD WRAPCHECK cycle %d %s %.3e\n", pmy_pack->pmesh->ncycle,
+                emf ? "emf" : "flux", d);
+  }
 }
 
 //----------------------------------------------------------------------------------------

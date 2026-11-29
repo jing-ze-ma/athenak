@@ -200,6 +200,10 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     auto x2f = pmbp->pcoord->xx2f, x3f = pmbp->pcoord->xx3f;
     const Real t0 = pmy_mesh_->mesh_size.x2min, t1 = pmy_mesh_->mesh_size.x2max;
     const Real nphi = 4.0*M_PI/(pmy_mesh_->mesh_size.x3max - pmy_mesh_->mesh_size.x3min);
+    // a theta-periodic wedge: the field threads the wrap (A periodic in theta, no wall)
+    const bool tper = !csm && !cart && pmy_mesh_->mesh_bcs[BoundaryFace::inner_x2] ==
+                      BoundaryFlag::periodic;
+    const int n2t = pmy_mesh_->mesh_indcs.nx2;
     par_for("am_wb_b", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke+1, js, je+1, is,
             ie+1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -215,10 +219,13 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
                      cos(x2f(m,jj))};
         if (csm) cubed_sphere::PanelToCart(pan.d_view(m), 0.25*M_PI*y2, 0.25*M_PI*y3, q);
         Real w = 1.0;   // (a theta wedge with walls: no field through them)
-        if (!csm) w = SQR(sin(M_PI*(x2f(m,jj) - t0)/(t1 - t0)));
+        if (!csm && !tper) w = SQR(sin(M_PI*(x2f(m,jj) - t0)/(t1 - t0)));
+        // (by the face's global index, the wrap's two faces bitwise the same)
+        const int g = static_cast<int>(lround((x2f(m,jj) - t0)/(t1 - t0)*n2t)) % n2t;
+        const Real q2 = tper ? 2.0*M_PI*g/n2t : 7.0*q[2];
         const Real p3 = csm ? sin(9.0*q[0] + 3.0*x1v(m,i))*sin(8.0*q[1] + 1.0)*
                               sin(7.0*q[2] + 2.0)
-                            : sin(nphi*x3f(m,kk) + 3.0*x1v(m,i))*sin(7.0*q[2] + 2.0);
+                            : sin(nphi*x3f(m,kk) + 3.0*x1v(m,i))*sin(q2 + 2.0);
         return bn*w*dl(m,kk,jj,i)*p3;
       };
       const Real s2 = cart ? sz.dx1*sz.dx3 : a2(m,k,j,i);

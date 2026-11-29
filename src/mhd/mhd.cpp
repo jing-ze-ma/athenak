@@ -1138,6 +1138,37 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
         CsSeamInit(pin);
       }
       CsSeamEmfXInit(pin);
+      // the sp theta wrap: cs_seam_mhd's face-state record and exchange (seam_wrap)
+      if (ppack->pmesh->sp_wrap_x2 && !use_fofc && !ppack->pmesh->multilevel &&
+          !use_wellbalance_static_reconst_perturb) {
+        sp_seam_mhd = true;
+        const int nmbs = std::max(nmb, ppack->pmesh->nmb_maxperrank);
+        auto &ind = ppack->pmesh->mb_indcs;
+        cs_seam_nfs = 2*(nmhd + nscalars + NDERIVED + 3);
+        pbval_fs = new MeshBoundaryValuesCC(ppack, pin, false);
+        pbval_fs->seam_raw = true;
+        pbval_fs->seam_wrap = true;
+        pbval_fs->InitializeBuffers(cs_seam_nfs);
+        pseamfs = new DvceFaceFld5D<Real>("sp_seamfs_mhd", nmbs, cs_seam_nfs,
+                                          ind.nx3 + 2*ind.ng, ind.nx2 + 2*ind.ng,
+                                          ind.nx1 + 2*ind.ng);
+        Kokkos::realloc(pseamfs->x1f, nmbs, cs_seam_nfs, 1, 1, 1);
+        Kokkos::realloc(pseamfs->x3f, nmbs, cs_seam_nfs, 1, 1, 1);
+        if (emf_uct || emf_uct_hlld) {   // the ghost rows' x1 / x3 face stores (SpWrapUct)
+          pbval_us = new MeshBoundaryValuesCC(ppack, pin, false);
+          pbval_us->exch_depth = 1;
+          pbval_us->InitializeBuffers(6);
+          pbval_us->SetVectorPairs(6, {});
+        }
+      }
+      wrap_check = pin->DoesParameterExist("mhd","wrap_check") &&
+                   pin->GetBoolean("mhd","wrap_check");
+      if (wrap_check && (!sp_seam_mhd || ppack->pmesh->nmb_rootx2 != 1)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<mhd>/wrap_check needs the shared sp theta wrap and "
+                  << "one MeshBlock along x2" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
 
       // allocate array of flags used with FOFC
       if (use_fofc) {

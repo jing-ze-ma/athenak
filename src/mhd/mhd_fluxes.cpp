@@ -269,9 +269,9 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
   // cs_seam_mhd: the neighbour's own seam face states (MHD::CsSeamFaceStates),
   // substituted on the ghost side of every panel-seam face (rows is-1..ie+1) after
   // the gnomonic face rotation
-  const bool cs_shr_ = cs_seam_mhd;
+  const bool cs_shr_ = cs_seam_mhd || sp_seam_mhd;
   if (wb_all) BuildWBCacheAll();   // (before the seam face states)
-  if (cs_shr_) {
+  if (cs_seam_mhd) {
     CsSeamFaceStates();
   }
   DvceArray5D<Real> sfs2_, sfs3_;
@@ -647,6 +647,17 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     }
 
     scr_level = TeamScratchLevel(scr_size, 0);
+    // the shared seam faces (as the hydro x2 sweep): x2 = +-1 on the cubed sphere, the
+    // mesh's x2min / x2max on the spherical-polar wrap, where a first pass (rec_)
+    // records each side's own reconstruction at its wrap face (SeamFsExchange)
+    const Real s2t_ = 1.0e-12*(pmy_pack->pmesh->mesh_size.x2max -
+                               pmy_pack->pmesh->mesh_size.x2min);
+    const Real s2lo_ = use_cubed_sphere ? -1.0 + 1.0e-12
+                                        : pmy_pack->pmesh->mesh_size.x2min + s2t_;
+    const Real s2hi_ = use_cubed_sphere ? 1.0 - 1.0e-12
+                                        : pmy_pack->pmesh->mesh_size.x2max - s2t_;
+    for (int pass = sp_seam_mhd ? 0 : 1; pass < 2; ++pass) {
+    const bool rec_ = (pass == 0);
     par_for_outer("mhd_flux2",DevExeSpace(),scr_size,scr_level,0,nmb1, kl, ku,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k) {
       ScrArray2D<Real> scr1(member.team_scratch(scr_level), nvars, ncells1);
@@ -660,6 +671,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
       ScrArray2D<Real> dscr3(member.team_scratch(scr_level), nder, ncells1);
 
       for (int j=jl; j<=ju; ++j) {
+        if (rec_ && j != js && j != je) continue;
         // Permute scratch arrays.
         auto wl     = scr1;
         auto wl_jp1 = scr2;
@@ -779,6 +791,24 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           }
 
         member.team_barrier();
+        if (rec_) {   // this side's own state at its wrap face: wr at js, wl at je+1
+          const bool lo = (j == js) && size_.d_view(m).x2min <= s2lo_;
+          if (k >= ks && k <= ke && (lo || (j == je && size_.d_view(m).x2max >= s2hi_))) {
+            const int jf = lo ? js : je+1;
+            par_for_inner(member, is-1, ie+1, [&](const int i) {
+              for (int n=0; n<nvars; ++n) sfs2_(m,n,k,jf,i) = lo ? wr(n,i) : wl_jp1(n,i);
+              for (int n=0; n<nder; ++n) {
+                sfs2_(m,nvars+n,k,jf,i) = lo ? dr(n,i) : dl_jp1(n,i);
+              }
+              for (int n=0; n<3; n+=2) {   // (B.r, B_phi; slot 1: the face's own by)
+                sfs2_(m,sfob_+n,k,jf,i) = lo ? br(n,i) : bl_jp1(n,i);
+              }
+              sfs2_(m,sfob_+1,k,jf,i) = by_(m,k,jf,i);
+            });
+          }
+          member.team_barrier();
+          continue;
+        }
 
         // a REFLECTING theta wall on spherical polar. The position-aware
         // x2 reconstruction is not mirror-symmetric about the wall (as the x1 one about a
@@ -836,11 +866,12 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &e12 = e12_;
           const auto &e32 = e32_;
           if (cs_shr_ && k >= ks && k <= ke &&
-              ((j == js && size.d_view(m).x2min <= -1.0 + 1.0e-12) ||
-               (j == je+1 && size.d_view(m).x2max >= 1.0 - 1.0e-12))) {
+              ((j == js && size.d_view(m).x2min <= s2lo_) ||
+               (j == je+1 && size.d_view(m).x2max >= s2hi_))) {
             member.team_barrier();
             const bool lo = (j == js);
-            const Real sf = gtrig_xi.sn(m,k,j), cf = gtrig_xi.cs(m,k,j);
+            const Real sf = use_cubed_sphere ? gtrig_xi.sn(m,k,j) : 1.0;
+            const Real cf = use_cubed_sphere ? gtrig_xi.cs(m,k,j) : 0.0;
             const auto &sfs = sfs2_;
             cs_seam::CsSeamGhostPrim(member, sfs, m, k, j, is-1, ie+1, lo, sf, cf, nvars,
                                      nder, IVY, IVZ, wl, wr, dl, dr);
@@ -850,6 +881,11 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
                 bl(0,i) = sfs(m,sfob_,k,j,i); bl(2,i) = sfs(m,sfob_+2,k,j,i);
               } else {
                 br(0,i) = sfs(m,sfob_,k,j,i); br(2,i) = sfs(m,sfob_+2,k,j,i);
+              }
+              // the sp wrap: its two copies of the face's B.n made one (their mean, the
+              // same sum on both sides), so both sides solve the same problem
+              if (!use_cubed_sphere) {
+                by_(m,k,j,i) = 0.5*(by_(m,k,j,i) + sfs(m,sfob_+1,k,j,i));
               }
             });
             member.team_barrier();
@@ -942,6 +978,8 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
         }
       } // end of loop over j
     });
+    if (rec_) SeamFsExchange();
+    }
   }
 
   //--------------------------------------------------------------------------------------
@@ -1142,7 +1180,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &flx3 = flx3_;
           const auto &e23 = e23_;
           const auto &e13 = e13_;
-          if (cs_shr_ && j >= js && j <= je &&
+          if (cs_shr_ && use_cubed_sphere && j >= js && j <= je &&
               ((k == ks && size.d_view(m).x3min <= -1.0 + 1.0e-12) ||
                (k == ke+1 && size.d_view(m).x3max >= 1.0 - 1.0e-12))) {
             member.team_barrier();

@@ -252,6 +252,7 @@ TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
     CalculateFluxes<MHD_RSolver::hlle_gr>(pdrive, stage);
   }
 
+  if (sp_seam_mhd && pbval_us != nullptr) SpWrapUct();
   // Call FOFC if necessary. It must run on the RIEMANN fluxes ALONE, before any
   // additive correction (diffusion, gravity flux, the well-balanced flux removal, and
   // the resistive fluxes in MHD): the published algorithm forms the trial update from
@@ -313,6 +314,7 @@ TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
 
 TaskStatus MHD::SendFlux(Driver *pdrive, int stage) {
   TaskStatus tstat = TaskStatus::complete;
+  if (wrap_check) WrapCheck(false);
   // Only execute BoundaryValues function with SMR/SMR
   if (pmy_pack->pmesh->multilevel)  {
     tstat = pbval_u->PackAndSendFluxCC(uflx);
@@ -591,6 +593,7 @@ TaskStatus MHD::EField(Driver *pdrive, int stage) {
 
 TaskStatus MHD::SendE(Driver *pdrive, int stage) {
   TaskStatus tstat = TaskStatus::complete;
+  if (wrap_check) WrapCheck(true);
   tstat = pbval_b->PackAndSendFluxFC(efld);
   return tstat;
 }
