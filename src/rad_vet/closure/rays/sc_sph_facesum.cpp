@@ -145,6 +145,7 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const boo
   auto fa_ = vgd_cfa;
   auto x1f = pmy_pack->pcoord->xx1f;
   auto x1f_ = vgd_x1f;
+  auto lcv_ = vgd_lcv;
   const int ir = inw ? (i + 1) : i, ix = inw ? i : (i + 1);
   // (exits: the first shell's inward rays, the top shell's outward rays)
   const bool xs = inw ? (l == lcut) : (l == n1 - 1);
@@ -152,7 +153,7 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const boo
   KOKKOS_LAMBDA(const int m, const int kc, const int jc) {
     if ((x1f_(m) >> 3) != lv) {return;}   // (the x1 level being swept)
     const int b = ib*nmb + m;
-    const bool xb = xs && (x1f_(m) & (inw ? 1 : 2));
+    const bool xb = inw ? (l == lcv_(m)) : (xs && (x1f_(m) & 2));
     const Real rr = SQR(x1f(m,ir)), rx = SQR(x1f(m,ix));
     const Real a0 = fa_(m,0,kc,jc), a1 = fa_(m,1,kc,jc), a2 = fa_(m,2,kc,jc);
     Real sr[4] = {0.0, 0.0, 0.0, 0.0}, sx[4] = {0.0, 0.0, 0.0, 0.0};

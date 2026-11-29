@@ -29,6 +29,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
   auto x1f_ = vgd_x1f;
+  auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   // outside the block: on-rank neighbours are read from their interior (re-indexed at
   // a wall), remote ones from the band filled per shell by ScHalo (vgd_raw: owner or
   // band, re-indexed at the read)
@@ -45,14 +46,15 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool thm = vgd_thmir || (vgd_thvac > 0) ||
                    (VET_VGD_SWEEP_SLAB && (vet_x2open || vet_x3open));
   const bool bfc = vet_bc_face;   // vet_bc_diff = face
-  const bool imir = (ibc_x1min == VET_IBC_REFLECT) && lcut == 0 &&
+  // (the mesh's inner face, no ray cut: vray_icut, several levels' lcut is a level's)
+  const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
                     (!VET_VGD_SWEEP_SLAB || vet_bc_mirror);
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
   constexpr int spe = 3;
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
   // inner emission at the physical inner face (icut = 0): black sphere of flux F_in
   // (vet_bc_inner, VetBcEmit: emit, or auto at a Marshak face)
-  const bool emi = VetBcEmit() && (lcut == 0) && ibc_x1min != VET_IBC_REFLECT;
+  const bool emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   const Real iemit = VetBathLo();
   // top bath (vet_bc_bath, Marshak outer x1, implicit_ebath_x1max != 0): carried by the
   // top shell's inward rays, attenuated from the top face (as vet_sc)
@@ -508,7 +510,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         if (df) {E_(Kokkos::atomic_fetch_add(&En_(), 1)) = L_(c);}
       });
     };
-    const int nsh = n1 - lcut;
     // vet_gd_halo_exact: read marks of shell i's band in this pass (when its record
     // does not match; same decision on every rank): the ghosts read by inward shell i-1
     // and outward shell i's turned rays (inward exchange) or outward shell i+1 (outward)
@@ -614,20 +615,30 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
-    for (int qq = 0; qq < nst*nsh; ++qq) {
-      const int q = qq % nsh, lv = inw ? (nst - 1 - qq/nsh) : qq/nsh;
+    // (several levels: each from its own cut, the levels below the cut not swept)
+    std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
+    for (int s = 0; s < nst; ++s) {
+      const int lv = inw ? (nst - 1 - s) : s, lc = (nst > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
+    int lend = inw ? lcut : (n1 - 1);   // (the pass's last shell)
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2], nsh = n1 - lc;
+      const int q = inw ? (n1 - 1 - l) : (l - lc);
+      lend = l;
       if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
-      const int l = inw ? (n1 - 1 - q) : (lcut + q);
       const int i = is + l;
       // the shell exchanged after this one (its mask is prepared while this shell's
       // messages travel)
-      if (q + 1 < n1 - lcut) {
-        const int in = is + (inw ? (n1 - 2 - q) : (lcut + q + 1));
+      if (q + 1 < nsh) {
+        const int in = is + (inw ? (n1 - 2 - q) : (lc + q + 1));
         vgd_hnext[0] = in;
         vgd_hnext[1] = inw ? 1 : 0;
         vgd_hnext[2] = inw ? vgd_wsi[in] : vgd_wso[in];
       } else if (inw) {
-        const int in = is + lcut;
+        const int in = is + lc;
         vgd_hnext[0] = in;
         vgd_hnext[1] = 0;
         vgd_hnext[2] = vgd_wso[in];
@@ -766,7 +777,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     }
     if (rga) {
       // last shell of the pass: saved (inward) and back to its compact slab
-      const int il = is + (inw ? lcut : (n1 - 1));
+      const int il = is + lend;
       if (vgd_rg_state[il] >= 0) {
         ScRingOp o;
         if (inw) {

@@ -91,7 +91,7 @@ void RadiationVet::ScSweepPost() {
   Kokkos::Timer tm;
   // the per-shell halo makes one sweep exact
   vgd_cur = DevExeSpace();
-  vgd_scut = vray_icut;
+  ScCutSet();
   tm.reset();
   ScSweepX1();   // (ScSweep; x1 periodic slab: its passes)
   Kokkos::fence();

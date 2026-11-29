@@ -31,7 +31,7 @@
 #undef VET_VGD_TT
 #endif
         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
-        const int lcb = (x1f_(m) & 1) ? lcut : -1;
+        const int lcb = lcv_(m);
         const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
 #if VET_VGD_SWEEP_SLAB
         const Real mr = nx;   // slab: r_hat = x1_hat
@@ -501,8 +501,7 @@
           }
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
-          if (sfs_ && !x1pr_ && (inw ? ((x1f_(m) & 1) && l == lcb)
-                                     : ((x1f_(m) & 2) && l == n1 - 1))) {
+          if (sfs_ && !x1pr_ && (inw ? (l == lcb) : ((x1f_(m) & 2) && l == n1 - 1))) {
             const Real ex = exp(-ch0*fabs(cx1f(m,inw ? i : (i + 1)) - r)/fabs(mr));
             gq[2] = dir_(d,3)*nx*(iv*ex + (1.0 - ex)*s0);
           }
@@ -510,7 +509,7 @@
 #if VET_VGD_SWEEP_FS
           // leaving through the inner (not past its tangent, else -1) or top face: the
           // chord from the centre at chi_0, S_0
-          if (inw ? ((x1f_(m) & 1) && l == lcb) : ((x1f_(m) & 2) && l == n1 - 1)) {
+          if (inw ? (l == lcb) : ((x1f_(m) & 2) && l == n1 - 1)) {
             const Real rb = cx1f(m,inw ? i : (i + 1));
             Real xe = -1.0;
             if (!inw || p2 < rb*rb) {

@@ -1370,6 +1370,7 @@ class RadiationVet {
   std::vector<int> vgd_shlv[2];   // (level): first code of the level in vgd_shl[pass]
   DvceArray2D<Real> vgd_x1b, vgd_x1r;    // (m, v): one shell to / from the x1 neighbour
   void ScX1Hand(const bool up);
+  void ScCutSet();
   void ScX1Pass(const bool up);
   DvceArray4D<int> vgd_rmap;   // (m, k, j, d): mirror direction at a reflecting top
   void ScTopMirror();
@@ -1608,7 +1609,12 @@ class RadiationVet {
 #if defined(KOKKOS_ENABLE_CUDA)
   DvceArray1D<char> vgd_bbuf2, vgd_bbuf3;   // CUDA gx-false closures
 #endif
-  int vgd_scut = 0;            // vray_icut the running sweep uses (sync: = vray_icut)
+  int vgd_scut = 0;            // vray_icut the running sweep uses (sync: = vray_icut;
+                               // several x1 levels: the lowest cut of a swept level)
+  // several x1 levels and the ray cut (ScCutSet): each level's own cut shell (n1: the
+  // level not swept) and each block's first swept shell (-1: none of its own)
+  std::vector<int> vgd_lcl;
+  DvceArray1D<int> vgd_lcv;
   DevExeSpace vgd_cur;         // instance the sweep/halo use
 #if MPI_PARALLEL_ENABLED
   MPI_Comm vgd_comm = MPI_COMM_WORLD;

@@ -2061,8 +2061,9 @@ def t_x1_blocks_sp(c):
     8: 1, 2 and 4 MeshBlocks along x1 bitwise (maxdiff_x1: the solve's x1 tiles, their
     F-line joins and sums do not depend on the split); 2 along x1 on 1 and 2 ranks
     bitwise (maxdiff_ranks); 4 along x1 straight vs a restart after 2 of 4 cycles
-    bitwise (maxdiff_restart); an open top with rad_vet/ray_cut = false, 1 vs 2 and 4
-    along x1 bitwise (maxdiff_x1_open), 2 without it FATAL; no CLEAN WARNING."""
+    bitwise (maxdiff_restart); an open top, thick enough for the ray cut, 1 vs 2 and 4
+    along x1, 4 on 2 ranks and 4 restarted bitwise (maxdiff_x1_open; ray_cut_shell the
+    cut of the 1 MeshBlock run); no CLEAN WARNING."""
     o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
          'meshblock/nx1': 16}
     a = c.run('shell_sp.athinput', 'r1', dict(o, **{'meshblock/nx1': 32}))
@@ -2073,20 +2074,24 @@ def t_x1_blocks_sp(c):
            'maxdiff_x1': max(vett.compare_dirs(a, b)[1], vett.compare_dirs(a, b4)[1])}
     out['maxdiff_restart'] = restart_pair(c, 'shell_sp.athinput', 4, 2,
                                           dict(o, **{'meshblock/nx1': 8}))['maxdiff']
-    # an open top (the ray cut applies): 1 MeshBlock along x1 with rad_vet/ray_cut =
-    # false vs 2 and 4 bitwise (maxdiff_x1_open); 2 without the key FATAL (ray_cut_fatal)
-    p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut': 'false'})
+    # an open top, scattering enough for the ray cut: 1 vs 2 and 4 MeshBlocks along x1
+    # bitwise (maxdiff_x1_open), the cut shell of the 1 MeshBlock run (ray_cut_shell)
+    # (tau 1.2 per cell, the gradient test off: the cut 9 cells below the top, across a
+    # level boundary on 4 MeshBlocks)
+    p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/kappa_s': 0.096,
+                   'rad_vet/ray_cut_r': 1000.0, 'rad_vet/clean_verbose': 1})
     a = c.run('shell_sp.athinput', 'o1', dict(p, **{'meshblock/nx1': 32}))
     out['maxdiff_x1_open'] = max(
         vett.compare_dirs(a, c.run('shell_sp.athinput', 'o2', p))[1],
         vett.compare_dirs(a, c.run('shell_sp.athinput', 'o4',
                                    dict(p, **{'meshblock/nx1': 8})))[1])
-    try:
-        c.run('shell_sp.athinput', 'o2_cut', dict(p, **{'rad_vet/ray_cut': None}))
-        out['ray_cut_fatal'] = 0
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'o2_cut', 'run.log')).read()
-        out['ray_cut_fatal'] = int('rad_vet/ray_cut' in log and 'FATAL' in log)
+    p4 = dict(p, **{'meshblock/nx1': 8})
+    out['maxdiff_x1_open'] = max(out['maxdiff_x1_open'], vett.compare_dirs(
+        a, c.run('shell_sp.athinput', 'o4_np2', p4, ranks=2))[1],
+        restart_pair(c, 'shell_sp.athinput', 4, 2, p4)['maxdiff'])
+    cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
+                      open(os.path.join(a, 'run.log')).read())
+    out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
     out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
                           for d in (b, b2, b4))
     return out

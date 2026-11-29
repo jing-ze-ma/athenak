@@ -801,6 +801,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
   v.value("vgd_scut", vgd_scut);
+  v.value("vgd_lcl", vgd_lcl);
+  v.view("vgd_lcv", vgd_lcv);
 }
 
 // not visited (pointers, const, threads, timers, MPI, ...):

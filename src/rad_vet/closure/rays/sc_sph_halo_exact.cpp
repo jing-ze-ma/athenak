@@ -390,7 +390,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   const int n1 = indcs.nx1, is = indcs.is;
   const int n1c = indcs.nx1 + 2*indcs.ng;
   const int lcut = vgd_scut;
-  const bool imir_ = (ibc_x1min == VET_IBC_REFLECT) && lcut == 0;
+  const bool imir_ = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0;
   const int wb = w;
   const int js = wb, je = wb + nx2 - 1, ks = wb, ke = wb + nx3 - 1;
   const int jlo = 0, jhi = je + wb - 1, klo = 0, khi = ke + wb - 1;

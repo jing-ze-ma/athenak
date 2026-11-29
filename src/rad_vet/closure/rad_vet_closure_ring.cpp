@@ -381,7 +381,7 @@ void RadiationVet::RingMoments() {
   }
   if (fuse) {
     const int qa = (cln_fvblk[0] < cln_fvblk[1]) ? 0 : 1, qb = 1 - qa;
-    vgd_scut = vray_icut;
+    ScCutSet();
     ScXfTables(cln_fvkey[qb]);
     vgd_xff_prep = true;
     ScSweep();
@@ -405,7 +405,7 @@ void RadiationVet::RingMoments() {
       cln_rq = q;
       cln_rqm = static_cast<int>(cln_fvblk[q] & 1);
       ScXfTables(cln_fvkey[q]);
-      vgd_scut = vray_icut;
+      ScCutSet();
       if (!fuse) ScSweepX1();
       if (cln_scmem) ScTopCopy();
       ClosureFromSc();

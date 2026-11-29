@@ -110,13 +110,15 @@
   }
  },
  "x1_blocks_sp": {
-  "_about": "shell_sp, layout_tile_x1 8: 1 / 2 / 4 MeshBlocks along x1 bitwise, 2 on 1 and 2 ranks bitwise, restart bitwise; open top with ray_cut = false 1 / 2 / 4 bitwise, without the key FATAL",
+  "_about": "shell_sp, layout_tile_x1 8: 1 / 2 / 4 MeshBlocks along x1 bitwise, 2 on 1 and 2 ranks bitwise, restart bitwise; open top with the ray cut on (tau 1.2 per cell: the cut across a level boundary on 4) 1 / 2 / 4 bitwise",
   "equal": {
    "maxdiff_ranks": 0.0,
    "maxdiff_restart": 0.0,
    "maxdiff_x1": 0.0,
-   "maxdiff_x1_open": 0.0,
-   "ray_cut_fatal": 1
+   "maxdiff_x1_open": 0.0
+  },
+  "min": {
+   "ray_cut_shell": 1
   },
   "max": {
    "warnings": 0

@@ -85,6 +85,31 @@ void RadiationVet::ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScCutSet
+//! \brief the sweep's cut from the ray cut vray_icut (a shell of the mesh's x1 column):
+//! one MeshBlock along x1, vgd_scut = vray_icut; several levels, level L's own cut
+//! min(max(vray_icut - L nx1, 0), nx1) (nx1: below the cut, not swept), vgd_scut the
+//! lowest over the swept levels, and each block's first swept shell (its inner face) in
+//! vgd_lcv: its cut on the cut level or level 0, else -1
+
+void RadiationVet::ScCutSet() {
+  const int nmb = pmy_pack->nmb_thispack, n1 = pmy_pack->pmesh->mb_indcs.nx1;
+  vgd_lcl.assign(vgd_nb1, 0);
+  vgd_scut = (vgd_nb1 > 1) ? n1 : vray_icut;
+  for (int lv = 0; lv < vgd_nb1 && vgd_nb1 > 1; ++lv) {
+    vgd_lcl[lv] = std::min(std::max(vray_icut - lv*n1, 0), n1);
+    if (vgd_lcl[lv] < n1) {vgd_scut = std::min(vgd_scut, vgd_lcl[lv]);}
+  }
+  if (vgd_lcv.extent_int(0) != nmb) {Kokkos::realloc(vgd_lcv, nmb);}
+  auto h = Kokkos::create_mirror_view(vgd_lcv);
+  for (int m = 0; m < nmb; ++m) {
+    const int lv = vgd_x1lv[m], lc = (vgd_nb1 > 1) ? vgd_lcl[lv] : vray_icut;
+    h(m) = (lv == 0 || lc > 0) ? lc : -1;
+  }
+  Kokkos::deep_copy(vgd_lcv, h);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScX1Hand
 //! \brief several MeshBlocks along x1: the boundary shell of every level to the x1
 //! ghost shell of the level above (up) or below, its band exchanged as a sweep shell
