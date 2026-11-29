@@ -1,0 +1,16 @@
+last-turnover mean (wedge): L_top 4.753117e+37  L_in 4.651217e+37 ; full sphere L_top 5.703741e+38  L_in 5.581461e+38
+last-turnover mean (wedge): L_top 1.024522e+37  L_in 1.025552e+37 ; full sphere L_top 1.061998e+39  L_in 1.063065e+39
+last-turnover mean (wedge): L_top 2.159961e+35  L_in 2.159837e+35 ; full sphere L_top 6.618661e+38  L_in 6.618281e+38
+  profile m35zams_t8.4780e+05.txt: t 8.478010e+05 cycle 243585, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.4960e+05.txt: t 8.496010e+05 cycle 244102, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5140e+05.txt: t 8.514000e+05 cycle 244619, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5320e+05.txt: t 8.532030e+05 cycle 245137, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5500e+05.txt: t 8.550030e+05 cycle 245654, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5680e+05.txt: t 8.568020e+05 cycle 246171, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5860e+05.txt: t 8.586010e+05 cycle 246688, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.6040e+05.txt: t 8.604010e+05 cycle 247205, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+  profile m35zams_t8.6220e+05.txt: t 8.622000e+05 cycle 247722, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+  profile m35zams_t8.6400e+05.txt: t 8.640000e+05 cycle 248240, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+last-turnover mean (wedge): L_top 1.481940e+39  L_in 8.763705e+38 ; full sphere L_top 4.191558e+39  L_in 2.478750e+39
+last-turnover mean (wedge): L_top 8.976824e+38  L_in 8.763705e+38 ; full sphere L_top 2.539029e+39  L_in 2.478750e+39
+DONE

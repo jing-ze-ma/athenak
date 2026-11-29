@@ -1,0 +1,107 @@
+== bsg
+bsg: L_top, L_in from /resnick/groups/carnegie_poc/jingze/prod_c1_1124/bsg/bsg3d.user.hst (columns [6]=L_top, [7]=L_in; 1 superseded rows after restarts dropped)
+definition (src/pgen/he_star_vet.cpp HeStarHist, same in all 3 production binaries): wedge sums over the x1 faces, F * area1 (area1 = r^2 dOmega);
+  L_top = outer face of the last active cell (clean staggered: CleanBndAcc energy through the top face / dt), L_in = inner face of the first active cell (same, bottom); erg/s, WEDGE only
+wedge: theta 1.047198-2.094395, phi 0.000000-1.047198, Omega = 1.047198e+00 sr; full sphere = wedge x 4pi/Omega = x 12.000000
+window: last turnover t 3.421892e+06-4.924800e+06 s (turnover 1.503e+06 s, from ../SUMMARY.txt), 9034 rows
+29h dump t 2.678400e+06 | hst row t 2.678429e+06 (dt +2.95e+01 s): L_top 4.930187e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.916225e+38  L_in 5.581461e+38) erg/s
+29h dump t 3.801600e+06 | hst row t 3.801654e+06 (dt +5.38e+01 s): L_top 4.736647e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.683976e+38  L_in 5.581461e+38) erg/s
+29h dump t 4.924800e+06 | hst row t 4.924800e+06 (dt +0.00e+00 s): L_top 4.687196e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.624635e+38  L_in 5.581461e+38) erg/s
+30a dump t 3.412910e+06 | hst row t 3.412912e+06 (dt +2.04e+00 s): L_top 4.770435e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.724522e+38  L_in 5.581461e+38) erg/s
+30a dump t 3.585730e+06 | hst row t 3.585729e+06 (dt -1.10e+00 s): L_top 4.818643e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.782371e+38  L_in 5.581461e+38) erg/s
+30a dump t 3.758490e+06 | hst row t 3.758486e+06 (dt -3.59e+00 s): L_top 4.758022e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.709627e+38  L_in 5.581461e+38) erg/s
+30a dump t 3.931280e+06 | hst row t 3.931280e+06 (dt -3.84e-02 s): L_top 4.754073e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.704887e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.104060e+06 | hst row t 4.104057e+06 (dt -3.18e+00 s): L_top 4.787051e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.744461e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.276940e+06 | hst row t 4.276941e+06 (dt +6.61e-01 s): L_top 4.710705e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.652846e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.406510e+06 | hst row t 4.406511e+06 (dt +5.24e-01 s): L_top 4.786232e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.743478e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.579260e+06 | hst row t 4.579259e+06 (dt -7.18e-01 s): L_top 4.685548e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.622658e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.752090e+06 | hst row t 4.752089e+06 (dt -8.71e-01 s): L_top 4.796491e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.755789e+38  L_in 5.581461e+38) erg/s
+30a dump t 4.924800e+06 | hst row t 4.924800e+06 (dt +0.00e+00 s): L_top 4.687196e+37  L_in 4.651217e+37  (full sphere x4pi/Omega: L_top 5.624635e+38  L_in 5.581461e+38) erg/s
+last-turnover mean (wedge): L_top 4.753117e+37  L_in 4.651217e+37 ; full sphere L_top 5.703741e+38  L_in 5.581461e+38
+== m35mms
+m35mms: L_top, L_in from /resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/m35mms.user.hst (columns [6]=L_top, [7]=L_in; 1 superseded rows after restarts dropped)
+definition (src/pgen/he_star_vet.cpp HeStarHist, same in all 3 production binaries): wedge sums over the x1 faces, F * area1 (area1 = r^2 dOmega);
+  L_top = outer face of the last active cell (clean staggered: CleanBndAcc energy through the top face / dt), L_in = inner face of the first active cell (same, bottom); erg/s, WEDGE only
+wedge: theta 1.396263-1.745329, phi 0.000000-0.349066, Omega = 1.212293e-01 sr; full sphere = wedge x 4pi/Omega = x 103.657869
+window: last turnover t 8.068996e+05-8.640000e+05 s (turnover 5.711e+04 s, from ../SUMMARY.txt), 4960 rows
+29h dump t 7.776100e+05 | hst row t 7.776063e+05 (dt -3.70e+00 s): L_top 1.026550e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.064100e+39  L_in 1.063065e+39) erg/s
+29h dump t 8.208000e+05 | hst row t 8.208016e+05 (dt +1.56e+00 s): L_top 1.012150e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.049173e+39  L_in 1.063065e+39) erg/s
+29h dump t 8.640000e+05 | hst row t 8.640000e+05 (dt +0.00e+00 s): L_top 1.046972e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.085269e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.064080e+05 | hst row t 8.064079e+05 (dt -9.45e-02 s): L_top 1.024648e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.062128e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.136060e+05 | hst row t 8.136060e+05 (dt +1.82e-02 s): L_top 1.024393e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.061864e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.190030e+05 | hst row t 8.190030e+05 (dt -2.99e-02 s): L_top 1.017924e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.055159e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.262090e+05 | hst row t 8.262088e+05 (dt -2.42e-01 s): L_top 1.028706e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.066335e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.316010e+05 | hst row t 8.316015e+05 (dt +4.90e-01 s): L_top 1.010979e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.047960e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.388010e+05 | hst row t 8.388011e+05 (dt +5.79e-02 s): L_top 1.030420e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.068111e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.442060e+05 | hst row t 8.442055e+05 (dt -4.68e-01 s): L_top 1.048229e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.086572e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.514100e+05 | hst row t 8.514104e+05 (dt +4.16e-01 s): L_top 1.016359e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.053537e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.568010e+05 | hst row t 8.568007e+05 (dt -2.74e-01 s): L_top 1.012002e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.049020e+39  L_in 1.063065e+39) erg/s
+30a dump t 8.640000e+05 | hst row t 8.640000e+05 (dt +0.00e+00 s): L_top 1.046972e+37  L_in 1.025552e+37  (full sphere x4pi/Omega: L_top 1.085269e+39  L_in 1.063065e+39) erg/s
+last-turnover mean (wedge): L_top 1.024522e+37  L_in 1.025552e+37 ; full sphere L_top 1.061998e+39  L_in 1.063065e+39
+== m35zams
+m35zams: L_top, L_in from /resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35zams/m35zams.user.hst (columns [6]=L_top, [7]=L_in; 1 superseded rows after restarts dropped)
+definition (src/pgen/he_star_vet.cpp HeStarHist, same in all 3 production binaries): wedge sums over the x1 faces, F * area1 (area1 = r^2 dOmega);
+  L_top = outer face of the last active cell (clean staggered: CleanBndAcc energy through the top face / dt), L_in = inner face of the first active cell (same, bottom); erg/s, WEDGE only
+wedge: theta 1.538752-1.602841, phi 0.000000-0.064000, Omega = 4.100961e-03 sr; full sphere = wedge x 4pi/Omega = x 3064.249876
+window: last turnover t 8.495312e+05-8.640000e+05 s (turnover 1.447e+04 s, estimated here from the last dump (wb.py method, 43 cells)), 4159 rows
+30a dump t 8.478010e+05 | hst row t 8.478014e+05 (dt +4.04e-01 s): L_top 2.159772e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618081e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.496010e+05 | hst row t 8.496008e+05 (dt -1.66e-01 s): L_top 2.160178e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.619327e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.514000e+05 | hst row t 8.514003e+05 (dt +2.63e-01 s): L_top 2.159845e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618306e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.532030e+05 | hst row t 8.532032e+05 (dt +1.74e-01 s): L_top 2.159726e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.617941e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.550030e+05 | hst row t 8.550026e+05 (dt -3.97e-01 s): L_top 2.160111e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.619120e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.568020e+05 | hst row t 8.568020e+05 (dt +3.30e-02 s): L_top 2.159951e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618628e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.586010e+05 | hst row t 8.586015e+05 (dt +4.63e-01 s): L_top 2.159870e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618381e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.604010e+05 | hst row t 8.604009e+05 (dt -1.07e-01 s): L_top 2.160020e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618840e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.622000e+05 | hst row t 8.622003e+05 (dt +3.22e-01 s): L_top 2.160139e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.619205e+38  L_in 6.618281e+38) erg/s
+30a dump t 8.640000e+05 | hst row t 8.640000e+05 (dt +0.00e+00 s): L_top 2.159748e+35  L_in 2.159837e+35  (full sphere x4pi/Omega: L_top 6.618007e+38  L_in 6.618281e+38) erg/s
+last-turnover mean (wedge): L_top 2.159961e+35  L_in 2.159837e+35 ; full sphere L_top 6.618661e+38  L_in 6.618281e+38
+  profile m35zams_t8.4780e+05.txt: t 8.478010e+05 cycle 243585, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.4960e+05.txt: t 8.496010e+05 cycle 244102, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5140e+05.txt: t 8.514000e+05 cycle 244619, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5320e+05.txt: t 8.532030e+05 cycle 245137, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5500e+05.txt: t 8.550030e+05 cycle 245654, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5680e+05.txt: t 8.568020e+05 cycle 246171, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.5860e+05.txt: t 8.586010e+05 cycle 246688, 384 rows, D_rr none (no vet_vet dump within 0.25 turnover)
+  profile m35zams_t8.6040e+05.txt: t 8.604010e+05 cycle 247205, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+  profile m35zams_t8.6220e+05.txt: t 8.622000e+05 cycle 247722, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+  profile m35zams_t8.6400e+05.txt: t 8.640000e+05 cycle 248240, 384 rows, D_rr m35zams.vet_vet.00020.bin var vet_d11 t 8.6400e+05
+== t9l62
+t9l62: L_top, L_in from /resnick/groups/carnegie_poc/jingze/prod_c4_1124/t9l62/t9l62.user.hst (columns [6]=L_top, [7]=L_in; 1 superseded rows after restarts dropped)
+definition (src/pgen/he_star_vet.cpp HeStarHist, same in all 3 production binaries): wedge sums over the x1 faces, F * area1 (area1 = r^2 dOmega);
+  L_top = outer face of the last active cell (clean staggered: CleanBndAcc energy through the top face / dt), L_in = inner face of the first active cell (same, bottom); erg/s, WEDGE only
+wedge: theta 0.785398-2.356194, phi 0.000000-3.141593, Omega = 4.442883e+00 sr; full sphere = wedge x 4pi/Omega = x 2.828427
+window: last turnover t 2.480225e+05-2.682000e+06 s (turnover 2.434e+06 s, from ../SUMMARY.txt), 26668 rows
+29h dump t 2.484100e+05 | hst row t 2.484098e+05 (dt -1.65e-01 s): L_top 8.872210e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.509440e+39  L_in 2.478750e+39) erg/s
+29h dump t 1.468800e+06 | hst row t 1.468803e+06 (dt +3.23e+00 s): L_top 1.487103e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 4.206163e+39  L_in 2.478750e+39) erg/s
+29h dump t 2.682000e+06 | hst row t 2.682000e+06 (dt +0.00e+00 s): L_top 1.185825e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.354020e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.484100e+05 | hst row t 2.484098e+05 (dt -1.65e-01 s): L_top 8.872210e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.509440e+39  L_in 2.478750e+39) erg/s
+30a dump t 5.184150e+05 | hst row t 5.184146e+05 (dt -3.62e-01 s): L_top 1.877163e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 5.309419e+39  L_in 2.478750e+39) erg/s
+30a dump t 7.884640e+05 | hst row t 7.884640e+05 (dt +3.15e-02 s): L_top 1.450140e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 4.101615e+39  L_in 2.478750e+39) erg/s
+30a dump t 1.058470e+06 | hst row t 1.058472e+06 (dt +1.53e+00 s): L_top 1.996072e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 5.645744e+39  L_in 2.478750e+39) erg/s
+30a dump t 1.328420e+06 | hst row t 1.328419e+06 (dt -1.02e+00 s): L_top 1.504353e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 4.254952e+39  L_in 2.478750e+39) erg/s
+30a dump t 1.598440e+06 | hst row t 1.598443e+06 (dt +3.16e+00 s): L_top 1.355059e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.832685e+39  L_in 2.478750e+39) erg/s
+30a dump t 1.868490e+06 | hst row t 1.868493e+06 (dt +2.90e+00 s): L_top 1.249570e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.534318e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.138490e+06 | hst row t 2.138489e+06 (dt -1.39e+00 s): L_top 1.255870e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.552136e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.408480e+06 | hst row t 2.408483e+06 (dt +2.66e+00 s): L_top 1.195295e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.380805e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.682000e+06 | hst row t 2.682000e+06 (dt +0.00e+00 s): L_top 1.185825e+39  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 3.354020e+39  L_in 2.478750e+39) erg/s
+last-turnover mean (wedge): L_top 1.481940e+39  L_in 8.763705e+38 ; full sphere L_top 4.191558e+39  L_in 2.478750e+39
+== t9mlt
+t9mlt: L_top, L_in from /resnick/groups/carnegie_poc/jingze/prod_mlt_1125/t9mlt/t9l62.user.hst (columns [6]=L_top, [7]=L_in; 1 superseded rows after restarts dropped)
+definition (src/pgen/he_star_vet.cpp HeStarHist, same in all 3 production binaries): wedge sums over the x1 faces, F * area1 (area1 = r^2 dOmega);
+  L_top = outer face of the last active cell (clean staggered: CleanBndAcc energy through the top face / dt), L_in = inner face of the first active cell (same, bottom); erg/s, WEDGE only
+wedge: theta 0.785398-2.356194, phi 0.000000-3.141593, Omega = 4.442883e+00 sr; full sphere = wedge x 4pi/Omega = x 2.828427
+window: last turnover t 2.166680e+06-2.682000e+06 s (turnover 5.154e+05 s, from ../SUMMARY.txt), 5384 rows
+29h dump t 1.911700e+06 | hst row t 1.911675e+06 (dt -2.54e+01 s): L_top 8.946161e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.530356e+39  L_in 2.478750e+39) erg/s
+29h dump t 2.300500e+06 | hst row t 2.300483e+06 (dt -1.71e+01 s): L_top 9.000604e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.545755e+39  L_in 2.478750e+39) erg/s
+29h dump t 2.682000e+06 | hst row t 2.682000e+06 (dt +0.00e+00 s): L_top 8.940531e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.528764e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.170810e+06 | hst row t 2.170814e+06 (dt +4.30e+00 s): L_top 9.022222e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.551870e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.224860e+06 | hst row t 2.224859e+06 (dt -1.40e+00 s): L_top 8.918167e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.522439e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.278850e+06 | hst row t 2.278846e+06 (dt -3.74e+00 s): L_top 9.014695e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.549741e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.343640e+06 | hst row t 2.343637e+06 (dt -2.74e+00 s): L_top 9.015727e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.550033e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.397610e+06 | hst row t 2.397611e+06 (dt +1.41e+00 s): L_top 9.004834e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.546952e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.451630e+06 | hst row t 2.451634e+06 (dt +4.18e+00 s): L_top 9.015462e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.549958e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.505660e+06 | hst row t 2.505662e+06 (dt +1.61e+00 s): L_top 8.940508e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.528758e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.570460e+06 | hst row t 2.570462e+06 (dt +2.42e+00 s): L_top 8.821356e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.495056e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.624460e+06 | hst row t 2.624463e+06 (dt +2.66e+00 s): L_top 8.892541e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.515190e+39  L_in 2.478750e+39) erg/s
+30a dump t 2.682000e+06 | hst row t 2.682000e+06 (dt +0.00e+00 s): L_top 8.940531e+38  L_in 8.763705e+38  (full sphere x4pi/Omega: L_top 2.528764e+39  L_in 2.478750e+39) erg/s
+last-turnover mean (wedge): L_top 8.976824e+38  L_in 8.763705e+38 ; full sphere L_top 2.539029e+39  L_in 2.478750e+39
