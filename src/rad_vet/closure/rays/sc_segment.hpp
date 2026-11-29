@@ -103,8 +103,7 @@ inline const F *ScClosureToDevice(const F &f, DvceArray1D<char> &buf) {
 [[noreturn]] inline void ScFatalAt(const char *file, const char *tag,
                                    const std::string &msg) {
   std::cout << "### FATAL ERROR in " << file << std::endl << tag << msg << std::endl;
-  // _Exit: skip static destructors behind live Kokkos views
-  std::_Exit(EXIT_FAILURE);
+  std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
 // face source S_f of the split segment; emit: 0 split, 1 emit, 2 jump, 3 jump with

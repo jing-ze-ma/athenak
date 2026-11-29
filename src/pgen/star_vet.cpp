@@ -348,8 +348,7 @@ Real StarCellUniform(const std::uint64_t idx, const std::uint64_t seed) {
 [[noreturn]] void StarFatal(const std::string &msg, const int line) {
   std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << line << std::endl
             << "star_vet: " << msg << std::endl;
-  // (_Exit: no static destructors behind live Kokkos views, as ScFatalAt)
-  std::_Exit(EXIT_FAILURE);
+  std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
 //! the problem key `k` (star_ic_profile*), or its deprecated name star_ic_linhao* when

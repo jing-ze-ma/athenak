@@ -1093,15 +1093,5 @@ void ParameterInput::ReportUnreadParameters() {
       std::cout << "### a key that only the command line names must be read" << std::endl;
     }
   }
-  // (every rank stops here; std::exit would destroy the problem generators' static Views
-  // with Kokkos still running: a segfault after this message)
-  if (nfatal > 0) {
-    std::cout << std::flush;
-    std::fflush(nullptr);   // (the open output files)
-#if MPI_PARALLEL_ENABLED
-    MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
-#else
-    std::_Exit(EXIT_FAILURE);
-#endif
-  }
+  if (nfatal > 0) std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
