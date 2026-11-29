@@ -357,8 +357,8 @@ def t_restart_fixes(c):
     NOTE, no CLEAN WARNING, a different run; stored: the file as written prints the NOTE on
     the stored old value."""
     sp = {'mesh/nx3': 16, 'mesh/nghost': 3}
-    # (fofc: the density floor fires in the thin cells, also at the block edges)
-    fo = {'meshblock/nx2': 8, 'meshblock/nx3': 8, 'hydro/dfloor': 0.3,
+    # (fofc: the density floor fires in most cells, block edges included)
+    fo = {'meshblock/nx2': 8, 'meshblock/nx3': 8, 'hydro/dfloor': 0.9,
           'problem/cs2': 0.03, 'problem/rot': 4.0}
     cases = (('lat_wb', 'shell_cs.athinput', {}, {'rad_vet/flux_balance_lat': 'false'}, 4),
              ('fofc', 'fofc_cs.athinput', fo, {'hydro/fofc_flag_exchange': 'false'}, 1),
