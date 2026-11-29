@@ -1400,7 +1400,8 @@ void Coordinates::CoordSphericalPolar() {
       // (a layered mesh: the row's own lateral count)
       h(m,1) = (nx2t << sh)/pmy_pack->pmesh->LayF(ll.lx1);
       h(m,2) = static_cast<int>(ll.lx3)*indcs.nx3;
-      h(m,3) = (nx3t << sh)/pmy_pack->pmesh->LayF(ll.lx1);
+      h(m,3) = (nx3t << sh)/(pmy_pack->pmesh->three_d ? pmy_pack->pmesh->LayF(ll.lx1)
+                                                      : 1);   // (2-D: one phi cell)
     }
     Kokkos::deep_copy(lvg, h);
   }
