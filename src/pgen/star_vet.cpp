@@ -640,9 +640,9 @@ Real StarN2Median(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
 //! \brief the mesh's radial column of a laterally uniform field a ((m,i) or (m,k,j,i),
 //! cells or faces) as one virtual block 0, g(0, row*nx1 + i) incl. the ghosts (x1rows).
 //! Every entry is written by ONE row's first lateral block (its active i; row 0 also its
-//! lower ghosts, the last row its upper ones) and summed over the ranks (exact), so every
-//! rank holds the same column; one row: block 0's own.  Scatter: every local block takes
-//! a(m,k,j,i) = g(0, row*nx1 + i).
+//! lower ghosts, the last row its upper ones; on the cubed sphere block 0's panel only)
+//! and summed over the ranks (exact), so every rank holds the same column; one row:
+//! block 0's own.  Scatter: every local block takes a(m,k,j,i) = g(0, row*nx1 + i).
 
 template <typename V>
 HostArray2D<Real> StarColGather(Mesh *pm, const V &a) {
@@ -653,7 +653,7 @@ HostArray2D<Real> StarColGather(Mesh *pm, const V &a) {
   HostArray2D<Real> g("star_col", 1, (nr - 1)*id.nx1 + n);
   for (int m = 0; m < pp->nmb_thispack; ++m) {
     const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
-    if (ll.lx2 != 0 || ll.lx3 != 0) continue;
+    if (ll.lx2 != 0 || ll.lx3 != 0 || ll.panel != pm->lloc_eachmb[0].panel) continue;
     const int i1 = (ll.lx1 == nr - 1) ? n - 1 : id.ie;
     for (int i = (ll.lx1 == 0) ? 0 : id.is; i <= i1; ++i) {
       if constexpr (V::rank == 2) {
