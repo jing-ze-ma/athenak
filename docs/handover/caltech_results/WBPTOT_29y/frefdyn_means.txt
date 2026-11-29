@@ -1,0 +1,6 @@
+bsg F lines 479 mean |r| bands 0-3: 14.58 412.4 285.4 152.8 | median: 13.47 396.1 272.3 145.8
+bsg Z lines 476 mean |r| bands 0-3: 14.27 391.1 277.5 142.3 | median: 14.04 374.9 270.9 129.3
+bsg Z/F mean ratio: 0.979 0.948 0.972 0.931  second-half: 0.948 0.962 0.992 0.941
+t9mlt F lines 199 mean |r| bands 0-1: 3339 2353 | median: 3199 2298
+t9mlt Z lines 196 mean |r| bands 0-1: 3341 2391 | median: 3218 2261
+t9mlt Z/F mean ratio: 1.001 1.016  second-half: 1.022 1.052

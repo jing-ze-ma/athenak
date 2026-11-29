@@ -1,0 +1,387 @@
+
+### t9mlt arm F
+- 2026-11-29 09:46:09 rc=0 end: Terminating on wall clock limit wall=28941 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-37700, elapsed every 50; the end-of-run line excluded): 2.8900
+- rows 9962; dt first 87.4 last 94.75 min 87.4; dt at 10 % steps: 87.4 95.03 94.72 95.13 95.12 95.04 95.04 94.76 94.89 95.24 94.75
+- FREFDYN first: `CLEAN FREFDYN cycle 27850 w 9.533e-299 |r|/|a_ref|: 3.258e+03/1.170e+03 2.812e+03/8.626e+02 2.538e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28026 (+189): `CLEAN FREFDYN cycle 28050 w 9.526e-299 |r|/|a_ref|: 3.169e+03/1.170e+03 2.195e+03/8.626e+02 1.822e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28140 (+303): `CLEAN FREFDYN cycle 28150 w 9.510e-299 |r|/|a_ref|: 3.905e+03/1.170e+03 2.300e+03/8.626e+02 2.139e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28254 (+417): `CLEAN FREFDYN cycle 28250 w 9.480e-299 |r|/|a_ref|: 2.990e+03/1.170e+03 2.144e+03/8.626e+02 1.977e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28368 (+531): `CLEAN FREFDYN cycle 28350 w 9.458e-299 |r|/|a_ref|: 3.057e+03/1.170e+03 2.177e+03/8.626e+02 2.375e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28482 (+645): `CLEAN FREFDYN cycle 28500 w 9.459e-299 |r|/|a_ref|: 2.938e+03/1.170e+03 2.302e+03/8.626e+02 2.099e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28596 (+759): `CLEAN FREFDYN cycle 28600 w 9.462e-299 |r|/|a_ref|: 2.983e+03/1.170e+03 2.285e+03/8.626e+02 1.791e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28710 (+873): `CLEAN FREFDYN cycle 28700 w 9.478e-299 |r|/|a_ref|: 3.413e+03/1.170e+03 3.143e+03/8.626e+02 2.136e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28824 (+987): `CLEAN FREFDYN cycle 28800 w 9.494e-299 |r|/|a_ref|: 3.761e+03/1.170e+03 2.656e+03/8.626e+02 1.747e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28938 (+1101): `CLEAN FREFDYN cycle 28950 w 9.510e-299 |r|/|a_ref|: 4.317e+03/1.170e+03 3.300e+03/8.626e+02 2.405e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29051 (+1214): `CLEAN FREFDYN cycle 29050 w 9.516e-299 |r|/|a_ref|: 4.221e+03/1.170e+03 3.097e+03/8.626e+02 1.847e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29165 (+1328): `CLEAN FREFDYN cycle 29150 w 9.521e-299 |r|/|a_ref|: 3.341e+03/1.170e+03 2.798e+03/8.626e+02 2.383e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29278 (+1441): `CLEAN FREFDYN cycle 29300 w 9.530e-299 |r|/|a_ref|: 2.535e+03/1.170e+03 2.297e+03/8.626e+02 1.606e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29391 (+1554): `CLEAN FREFDYN cycle 29400 w 9.531e-299 |r|/|a_ref|: 2.476e+03/1.170e+03 2.116e+03/8.626e+02 2.049e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29505 (+1668): `CLEAN FREFDYN cycle 29500 w 9.536e-299 |r|/|a_ref|: 2.941e+03/1.170e+03 2.143e+03/8.626e+02 2.088e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29618 (+1781): `CLEAN FREFDYN cycle 29600 w 9.521e-299 |r|/|a_ref|: 2.829e+03/1.170e+03 2.226e+03/8.626e+02 1.823e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29732 (+1895): `CLEAN FREFDYN cycle 29750 w 9.491e-299 |r|/|a_ref|: 3.729e+03/1.170e+03 2.318e+03/8.626e+02 1.900e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29845 (+2008): `CLEAN FREFDYN cycle 29850 w 9.467e-299 |r|/|a_ref|: 3.308e+03/1.170e+03 2.441e+03/8.626e+02 1.850e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29960 (+2123): `CLEAN FREFDYN cycle 29950 w 9.450e-299 |r|/|a_ref|: 2.925e+03/1.170e+03 2.077e+03/8.626e+02 1.761e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30074 (+2237): `CLEAN FREFDYN cycle 30050 w 9.451e-299 |r|/|a_ref|: 3.916e+03/1.170e+03 2.519e+03/8.626e+02 2.002e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30188 (+2351): `CLEAN FREFDYN cycle 30200 w 9.462e-299 |r|/|a_ref|: 2.599e+03/1.170e+03 2.326e+03/8.626e+02 1.835e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30302 (+2465): `CLEAN FREFDYN cycle 30300 w 9.474e-299 |r|/|a_ref|: 2.644e+03/1.170e+03 2.094e+03/8.626e+02 2.129e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30416 (+2579): `CLEAN FREFDYN cycle 30400 w 9.479e-299 |r|/|a_ref|: 2.739e+03/1.170e+03 2.198e+03/8.626e+02 1.986e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30530 (+2693): `CLEAN FREFDYN cycle 30550 w 9.479e-299 |r|/|a_ref|: 2.520e+03/1.170e+03 1.984e+03/8.626e+02 1.780e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30644 (+2807): `CLEAN FREFDYN cycle 30650 w 9.485e-299 |r|/|a_ref|: 4.213e+03/1.170e+03 1.966e+03/8.626e+02 2.003e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30758 (+2921): `CLEAN FREFDYN cycle 30750 w 9.500e-299 |r|/|a_ref|: 3.841e+03/1.170e+03 2.342e+03/8.626e+02 1.830e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30871 (+3034): `CLEAN FREFDYN cycle 30850 w 9.515e-299 |r|/|a_ref|: 4.871e+03/1.170e+03 2.066e+03/8.626e+02 1.641e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30985 (+3148): `CLEAN FREFDYN cycle 31000 w 9.506e-299 |r|/|a_ref|: 3.799e+03/1.170e+03 2.448e+03/8.626e+02 1.990e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31099 (+3262): `CLEAN FREFDYN cycle 31100 w 9.498e-299 |r|/|a_ref|: 3.318e+03/1.170e+03 2.387e+03/8.626e+02 1.910e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31212 (+3375): `CLEAN FREFDYN cycle 31200 w 9.498e-299 |r|/|a_ref|: 2.846e+03/1.170e+03 2.826e+03/8.626e+02 2.019e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31326 (+3489): `CLEAN FREFDYN cycle 31350 w 9.504e-299 |r|/|a_ref|: 3.316e+03/1.170e+03 2.129e+03/8.626e+02 2.073e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31440 (+3603): `CLEAN FREFDYN cycle 31450 w 9.510e-299 |r|/|a_ref|: 3.191e+03/1.170e+03 2.322e+03/8.626e+02 1.658e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31553 (+3716): `CLEAN FREFDYN cycle 31550 w 9.515e-299 |r|/|a_ref|: 3.018e+03/1.170e+03 2.052e+03/8.626e+02 1.775e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31667 (+3830): `CLEAN FREFDYN cycle 31650 w 9.503e-299 |r|/|a_ref|: 3.034e+03/1.170e+03 2.224e+03/8.626e+02 1.478e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31780 (+3943): `CLEAN FREFDYN cycle 31800 w 9.511e-299 |r|/|a_ref|: 4.390e+03/1.170e+03 2.856e+03/8.626e+02 1.913e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31894 (+4057): `CLEAN FREFDYN cycle 31900 w 9.505e-299 |r|/|a_ref|: 4.632e+03/1.170e+03 2.853e+03/8.626e+02 1.762e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32008 (+4171): `CLEAN FREFDYN cycle 32000 w 9.494e-299 |r|/|a_ref|: 4.879e+03/1.170e+03 2.239e+03/8.626e+02 2.745e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32121 (+4284): `CLEAN FREFDYN cycle 32100 w 9.500e-299 |r|/|a_ref|: 4.783e+03/1.170e+03 2.760e+03/8.626e+02 1.856e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32235 (+4398): `CLEAN FREFDYN cycle 32250 w 9.506e-299 |r|/|a_ref|: 3.402e+03/1.170e+03 2.615e+03/8.626e+02 2.425e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32349 (+4512): `CLEAN FREFDYN cycle 32350 w 9.496e-299 |r|/|a_ref|: 3.022e+03/1.170e+03 2.258e+03/8.626e+02 3.162e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32462 (+4625): `CLEAN FREFDYN cycle 32450 w 9.496e-299 |r|/|a_ref|: 2.685e+03/1.170e+03 2.265e+03/8.626e+02 2.352e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32576 (+4739): `CLEAN FREFDYN cycle 32600 w 9.510e-299 |r|/|a_ref|: 3.150e+03/1.170e+03 2.183e+03/8.626e+02 1.963e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32690 (+4853): `CLEAN FREFDYN cycle 32700 w 9.527e-299 |r|/|a_ref|: 3.211e+03/1.170e+03 2.057e+03/8.626e+02 2.254e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32803 (+4966): `CLEAN FREFDYN cycle 32800 w 9.508e-299 |r|/|a_ref|: 2.545e+03/1.170e+03 2.582e+03/8.626e+02 1.990e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32917 (+5080): `CLEAN FREFDYN cycle 32900 w 9.489e-299 |r|/|a_ref|: 2.555e+03/1.170e+03 3.333e+03/8.626e+02 2.054e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33031 (+5194): `CLEAN FREFDYN cycle 33050 w 9.474e-299 |r|/|a_ref|: 3.591e+03/1.170e+03 2.256e+03/8.626e+02 1.995e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33145 (+5308): `CLEAN FREFDYN cycle 33150 w 9.472e-299 |r|/|a_ref|: 4.297e+03/1.170e+03 2.129e+03/8.626e+02 1.788e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33259 (+5422): `CLEAN FREFDYN cycle 33250 w 9.470e-299 |r|/|a_ref|: 3.212e+03/1.170e+03 2.333e+03/8.626e+02 1.999e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33373 (+5536): `CLEAN FREFDYN cycle 33350 w 9.487e-299 |r|/|a_ref|: 3.307e+03/1.170e+03 2.137e+03/8.626e+02 2.016e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33486 (+5649): `CLEAN FREFDYN cycle 33500 w 9.512e-299 |r|/|a_ref|: 4.719e+03/1.170e+03 2.021e+03/8.626e+02 1.859e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33600 (+5763): `CLEAN FREFDYN cycle 33600 w 9.521e-299 |r|/|a_ref|: 4.179e+03/1.170e+03 2.118e+03/8.626e+02 2.600e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33713 (+5876): `CLEAN FREFDYN cycle 33700 w 9.516e-299 |r|/|a_ref|: 3.646e+03/1.170e+03 1.996e+03/8.626e+02 2.674e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33827 (+5990): `CLEAN FREFDYN cycle 33850 w 9.503e-299 |r|/|a_ref|: 2.758e+03/1.170e+03 2.386e+03/8.626e+02 2.486e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33940 (+6103): `CLEAN FREFDYN cycle 33950 w 9.498e-299 |r|/|a_ref|: 3.108e+03/1.170e+03 2.259e+03/8.626e+02 2.094e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34054 (+6217): `CLEAN FREFDYN cycle 34050 w 9.495e-299 |r|/|a_ref|: 2.954e+03/1.170e+03 2.389e+03/8.626e+02 1.952e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34168 (+6331): `CLEAN FREFDYN cycle 34150 w 9.499e-299 |r|/|a_ref|: 3.306e+03/1.170e+03 3.854e+03/8.626e+02 1.997e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34281 (+6444): `CLEAN FREFDYN cycle 34300 w 9.520e-299 |r|/|a_ref|: 3.917e+03/1.170e+03 2.662e+03/8.626e+02 1.895e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34395 (+6558): `CLEAN FREFDYN cycle 34400 w 9.516e-299 |r|/|a_ref|: 4.568e+03/1.170e+03 2.240e+03/8.626e+02 2.185e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34508 (+6671): `CLEAN FREFDYN cycle 34500 w 9.511e-299 |r|/|a_ref|: 3.259e+03/1.170e+03 2.019e+03/8.626e+02 1.826e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34622 (+6785): `CLEAN FREFDYN cycle 34600 w 9.491e-299 |r|/|a_ref|: 2.520e+03/1.170e+03 1.926e+03/8.626e+02 1.958e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34736 (+6899): `CLEAN FREFDYN cycle 34750 w 9.479e-299 |r|/|a_ref|: 2.850e+03/1.170e+03 2.751e+03/8.626e+02 1.847e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34850 (+7013): `CLEAN FREFDYN cycle 34850 w 9.478e-299 |r|/|a_ref|: 3.264e+03/1.170e+03 2.828e+03/8.626e+02 2.323e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34964 (+7127): `CLEAN FREFDYN cycle 34950 w 9.485e-299 |r|/|a_ref|: 3.826e+03/1.170e+03 2.108e+03/8.626e+02 2.001e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35078 (+7241): `CLEAN FREFDYN cycle 35100 w 9.504e-299 |r|/|a_ref|: 2.889e+03/1.170e+03 2.452e+03/8.626e+02 2.151e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35191 (+7354): `CLEAN FREFDYN cycle 35200 w 9.519e-299 |r|/|a_ref|: 2.613e+03/1.170e+03 2.300e+03/8.626e+02 1.716e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35305 (+7468): `CLEAN FREFDYN cycle 35300 w 9.518e-299 |r|/|a_ref|: 3.127e+03/1.170e+03 2.395e+03/8.626e+02 1.733e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35418 (+7581): `CLEAN FREFDYN cycle 35400 w 9.516e-299 |r|/|a_ref|: 2.655e+03/1.170e+03 2.219e+03/8.626e+02 2.117e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35532 (+7695): `CLEAN FREFDYN cycle 35550 w 9.514e-299 |r|/|a_ref|: 3.044e+03/1.170e+03 2.032e+03/8.626e+02 2.649e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35645 (+7808): `CLEAN FREFDYN cycle 35650 w 9.508e-299 |r|/|a_ref|: 2.687e+03/1.170e+03 2.425e+03/8.626e+02 1.791e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35759 (+7922): `CLEAN FREFDYN cycle 35750 w 9.495e-299 |r|/|a_ref|: 2.810e+03/1.170e+03 2.007e+03/8.626e+02 2.236e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35873 (+8036): `CLEAN FREFDYN cycle 35850 w 9.486e-299 |r|/|a_ref|: 2.634e+03/1.170e+03 3.081e+03/8.626e+02 2.065e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35987 (+8150): `CLEAN FREFDYN cycle 36000 w 9.485e-299 |r|/|a_ref|: 3.159e+03/1.170e+03 2.208e+03/8.626e+02 2.663e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36100 (+8263): `CLEAN FREFDYN cycle 36100 w 9.483e-299 |r|/|a_ref|: 2.583e+03/1.170e+03 2.125e+03/8.626e+02 2.086e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36215 (+8378): `CLEAN FREFDYN cycle 36200 w 9.462e-299 |r|/|a_ref|: 3.128e+03/1.170e+03 3.158e+03/8.626e+02 1.896e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36329 (+8492): `CLEAN FREFDYN cycle 36350 w 9.463e-299 |r|/|a_ref|: 3.603e+03/1.170e+03 2.311e+03/8.626e+02 1.597e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36443 (+8606): `CLEAN FREFDYN cycle 36450 w 9.473e-299 |r|/|a_ref|: 3.177e+03/1.170e+03 2.476e+03/8.626e+02 1.595e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36557 (+8720): `CLEAN FREFDYN cycle 36550 w 9.486e-299 |r|/|a_ref|: 3.523e+03/1.170e+03 2.766e+03/8.626e+02 1.753e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36670 (+8833): `CLEAN FREFDYN cycle 36650 w 9.505e-299 |r|/|a_ref|: 3.187e+03/1.170e+03 2.485e+03/8.626e+02 2.168e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36784 (+8947): `CLEAN FREFDYN cycle 36800 w 9.524e-299 |r|/|a_ref|: 3.648e+03/1.170e+03 2.133e+03/8.626e+02 2.091e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36897 (+9060): `CLEAN FREFDYN cycle 36900 w 9.499e-299 |r|/|a_ref|: 4.172e+03/1.170e+03 2.239e+03/8.626e+02 1.933e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37011 (+9174): `CLEAN FREFDYN cycle 37000 w 9.478e-299 |r|/|a_ref|: 2.884e+03/1.170e+03 2.342e+03/8.626e+02 2.804e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37125 (+9288): `CLEAN FREFDYN cycle 37100 w 9.463e-299 |r|/|a_ref|: 4.773e+03/1.170e+03 1.990e+03/8.626e+02 4.155e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37240 (+9403): `CLEAN FREFDYN cycle 37250 w 9.448e-299 |r|/|a_ref|: 3.199e+03/1.170e+03 2.097e+03/8.626e+02 2.102e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37354 (+9517): `CLEAN FREFDYN cycle 37350 w 9.450e-299 |r|/|a_ref|: 3.178e+03/1.170e+03 2.181e+03/8.626e+02 2.465e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37468 (+9631): `CLEAN FREFDYN cycle 37450 w 9.461e-299 |r|/|a_ref|: 2.883e+03/1.170e+03 2.375e+03/8.626e+02 3.053e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37582 (+9745): `CLEAN FREFDYN cycle 37600 w 9.477e-299 |r|/|a_ref|: 2.993e+03/1.170e+03 2.586e+03/8.626e+02 2.566e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37696 (+9859): `CLEAN FREFDYN cycle 37700 w 9.485e-299 |r|/|a_ref|: 2.961e+03/1.170e+03 2.060e+03/8.626e+02 1.795e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37799 (+9962): `CLEAN FREFDYN cycle 37750 w 9.487e-299 |r|/|a_ref|: 3.569e+03/1.170e+03 2.455e+03/8.626e+02 1.649e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 37750 w 9.487e-299 |r|/|a_ref|: 3.569e+03/1.170e+03 2.455e+03/8.626e+02 1.649e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00014.rst
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 8.937610e+38, 3.267432e+43, 1.210166e+43
+  - +1660: 8.840951e+38, 3.023493e+43, 1.238543e+43
+  - +3320: 8.938646e+38, 2.782702e+43, 1.287566e+43
+  - +4980: 8.980137e+38, 2.570070e+43, 1.334453e+43
+  - +6640: 9.026830e+38, 2.513475e+43, 1.408933e+43
+  - +8300: 8.930043e+38, 2.527297e+43, 1.464927e+43
+  - +9960: 8.991336e+38, 2.548221e+43, 1.492377e+43
+  - +9961: 8.990841e+38, 2.548177e+43, 1.492368e+43
+- CLEAN PLEDGER max |END|/gross 6.164e-16 (9962 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -4.814e-15, max |.| 9.160e-15 (9962 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +189: v_r/c_s 4.372e-02 -6.671e-01 | KE 5.998e+05 1.387e+04; shell means -> shellmeans_29y_t9mlt_F_+189.npz (vet dump yes)
+  - +303: v_r/c_s 4.429e-02 -7.274e-01 | KE 6.015e+05 1.369e+04; shell means -> shellmeans_29y_t9mlt_F_+303.npz (vet dump yes)
+  - +417: v_r/c_s 4.848e-02 -8.042e-01 | KE 6.061e+05 1.360e+04; shell means -> shellmeans_29y_t9mlt_F_+417.npz (vet dump yes)
+  - +531: v_r/c_s 5.412e-02 -8.581e-01 | KE 6.074e+05 1.352e+04; shell means -> shellmeans_29y_t9mlt_F_+531.npz (vet dump yes)
+  - +645: v_r/c_s 5.927e-02 -8.047e-01 | KE 6.026e+05 1.349e+04; shell means -> shellmeans_29y_t9mlt_F_+645.npz (vet dump yes)
+  - +759: v_r/c_s 6.280e-02 -6.313e-01 | KE 5.941e+05 1.353e+04; shell means -> shellmeans_29y_t9mlt_F_+759.npz (vet dump yes)
+  - +873: v_r/c_s 6.588e-02 -4.582e-01 | KE 5.852e+05 1.360e+04; shell means -> shellmeans_29y_t9mlt_F_+873.npz (vet dump yes)
+  - +987: v_r/c_s 6.772e-02 -3.293e-01 | KE 5.788e+05 1.383e+04; shell means -> shellmeans_29y_t9mlt_F_+987.npz (vet dump yes)
+  - +1101: v_r/c_s 6.715e-02 -2.219e-01 | KE 5.770e+05 1.410e+04; shell means -> shellmeans_29y_t9mlt_F_+1101.npz (vet dump yes)
+  - +1214: v_r/c_s 6.444e-02 -2.121e-01 | KE 5.784e+05 1.435e+04; shell means -> shellmeans_29y_t9mlt_F_+1214.npz (vet dump yes)
+  - +1328: v_r/c_s 6.100e-02 -2.846e-01 | KE 5.786e+05 1.460e+04; shell means -> shellmeans_29y_t9mlt_F_+1328.npz (vet dump yes)
+  - +1441: v_r/c_s 5.846e-02 -3.633e-01 | KE 5.752e+05 1.477e+04; shell means -> shellmeans_29y_t9mlt_F_+1441.npz (vet dump yes)
+  - +1554: v_r/c_s 5.677e-02 -4.427e-01 | KE 5.688e+05 1.482e+04; shell means -> shellmeans_29y_t9mlt_F_+1554.npz (vet dump yes)
+  - +1668: v_r/c_s 5.491e-02 -5.124e-01 | KE 5.616e+05 1.472e+04; shell means -> shellmeans_29y_t9mlt_F_+1668.npz (vet dump yes)
+  - +1781: v_r/c_s 5.206e-02 -5.378e-01 | KE 5.559e+05 1.468e+04; shell means -> shellmeans_29y_t9mlt_F_+1781.npz (vet dump yes)
+  - +1895: v_r/c_s 4.831e-02 -5.194e-01 | KE 5.529e+05 1.467e+04; shell means -> shellmeans_29y_t9mlt_F_+1895.npz (vet dump yes)
+  - +2008: v_r/c_s 4.400e-02 -5.229e-01 | KE 5.518e+05 1.467e+04; shell means -> shellmeans_29y_t9mlt_F_+2008.npz (vet dump yes)
+  - +2123: v_r/c_s 4.060e-02 -5.682e-01 | KE 5.511e+05 1.457e+04; shell means -> shellmeans_29y_t9mlt_F_+2123.npz (vet dump yes)
+  - +2237: v_r/c_s 3.946e-02 -6.234e-01 | KE 5.497e+05 1.442e+04; shell means -> shellmeans_29y_t9mlt_F_+2237.npz (vet dump yes)
+  - +2351: v_r/c_s 4.027e-02 -6.515e-01 | KE 5.454e+05 1.421e+04; shell means -> shellmeans_29y_t9mlt_F_+2351.npz (vet dump yes)
+  - +2465: v_r/c_s 4.208e-02 -6.266e-01 | KE 5.397e+05 1.395e+04; shell means -> shellmeans_29y_t9mlt_F_+2465.npz (vet dump yes)
+  - +2579: v_r/c_s 4.470e-02 -5.804e-01 | KE 5.354e+05 1.375e+04; shell means -> shellmeans_29y_t9mlt_F_+2579.npz (vet dump yes)
+  - +2693: v_r/c_s 4.781e-02 -5.634e-01 | KE 5.333e+05 1.363e+04; shell means -> shellmeans_29y_t9mlt_F_+2693.npz (vet dump yes)
+  - +2807: v_r/c_s 5.223e-02 -5.471e-01 | KE 5.322e+05 1.356e+04; shell means -> shellmeans_29y_t9mlt_F_+2807.npz (vet dump yes)
+  - +2921: v_r/c_s 5.763e-02 -5.681e-01 | KE 5.314e+05 1.358e+04; shell means -> shellmeans_29y_t9mlt_F_+2921.npz (vet dump yes)
+  - +3034: v_r/c_s 6.229e-02 -5.803e-01 | KE 5.299e+05 1.361e+04; shell means -> shellmeans_29y_t9mlt_F_+3034.npz (vet dump yes)
+  - +3148: v_r/c_s 6.522e-02 -5.651e-01 | KE 5.264e+05 1.366e+04; shell means -> shellmeans_29y_t9mlt_F_+3148.npz (vet dump yes)
+  - +3262: v_r/c_s 6.767e-02 -5.021e-01 | KE 5.205e+05 1.366e+04; shell means -> shellmeans_29y_t9mlt_F_+3262.npz (vet dump yes)
+  - +3375: v_r/c_s 6.755e-02 -4.445e-01 | KE 5.142e+05 1.373e+04; shell means -> shellmeans_29y_t9mlt_F_+3375.npz (vet dump yes)
+  - +3489: v_r/c_s 6.438e-02 -4.015e-01 | KE 5.083e+05 1.386e+04; shell means -> shellmeans_29y_t9mlt_F_+3489.npz (vet dump yes)
+  - +3603: v_r/c_s 5.937e-02 -3.505e-01 | KE 5.032e+05 1.407e+04; shell means -> shellmeans_29y_t9mlt_F_+3603.npz (vet dump yes)
+  - +3716: v_r/c_s 5.216e-02 -3.234e-01 | KE 4.996e+05 1.426e+04; shell means -> shellmeans_29y_t9mlt_F_+3716.npz (vet dump yes)
+  - +3830: v_r/c_s 4.500e-02 -3.609e-01 | KE 4.979e+05 1.440e+04; shell means -> shellmeans_29y_t9mlt_F_+3830.npz (vet dump yes)
+  - +3943: v_r/c_s 4.025e-02 -4.157e-01 | KE 4.973e+05 1.432e+04; shell means -> shellmeans_29y_t9mlt_F_+3943.npz (vet dump yes)
+  - +4057: v_r/c_s 3.780e-02 -4.535e-01 | KE 4.964e+05 1.407e+04; shell means -> shellmeans_29y_t9mlt_F_+4057.npz (vet dump yes)
+  - +4171: v_r/c_s 3.809e-02 -5.403e-01 | KE 4.945e+05 1.382e+04; shell means -> shellmeans_29y_t9mlt_F_+4171.npz (vet dump yes)
+  - +4284: v_r/c_s 3.996e-02 -6.049e-01 | KE 4.922e+05 1.372e+04; shell means -> shellmeans_29y_t9mlt_F_+4284.npz (vet dump yes)
+  - +4398: v_r/c_s 4.157e-02 -6.144e-01 | KE 4.900e+05 1.371e+04; shell means -> shellmeans_29y_t9mlt_F_+4398.npz (vet dump yes)
+  - +4512: v_r/c_s 4.362e-02 -6.058e-01 | KE 4.883e+05 1.367e+04; shell means -> shellmeans_29y_t9mlt_F_+4512.npz (vet dump yes)
+  - +4625: v_r/c_s 4.580e-02 -6.313e-01 | KE 4.857e+05 1.354e+04; shell means -> shellmeans_29y_t9mlt_F_+4625.npz (vet dump yes)
+  - +4739: v_r/c_s 4.790e-02 -6.847e-01 | KE 4.814e+05 1.342e+04; shell means -> shellmeans_29y_t9mlt_F_+4739.npz (vet dump yes)
+  - +4853: v_r/c_s 4.954e-02 -7.180e-01 | KE 4.774e+05 1.346e+04; shell means -> shellmeans_29y_t9mlt_F_+4853.npz (vet dump yes)
+  - +4966: v_r/c_s 5.180e-02 -7.369e-01 | KE 4.760e+05 1.365e+04; shell means -> shellmeans_29y_t9mlt_F_+4966.npz (vet dump yes)
+  - +5080: v_r/c_s 5.512e-02 -6.895e-01 | KE 4.777e+05 1.393e+04; shell means -> shellmeans_29y_t9mlt_F_+5080.npz (vet dump yes)
+  - +5194: v_r/c_s 5.820e-02 -6.191e-01 | KE 4.792e+05 1.417e+04; shell means -> shellmeans_29y_t9mlt_F_+5194.npz (vet dump yes)
+  - +5308: v_r/c_s 6.037e-02 -6.203e-01 | KE 4.785e+05 1.429e+04; shell means -> shellmeans_29y_t9mlt_F_+5308.npz (vet dump yes)
+  - +5422: v_r/c_s 6.142e-02 -6.615e-01 | KE 4.758e+05 1.417e+04; shell means -> shellmeans_29y_t9mlt_F_+5422.npz (vet dump yes)
+  - +5536: v_r/c_s 6.101e-02 -6.913e-01 | KE 4.733e+05 1.401e+04; shell means -> shellmeans_29y_t9mlt_F_+5536.npz (vet dump yes)
+  - +5649: v_r/c_s 5.933e-02 -6.750e-01 | KE 4.716e+05 1.390e+04; shell means -> shellmeans_29y_t9mlt_F_+5649.npz (vet dump yes)
+  - +5763: v_r/c_s 5.793e-02 -5.980e-01 | KE 4.707e+05 1.386e+04; shell means -> shellmeans_29y_t9mlt_F_+5763.npz (vet dump yes)
+  - +5876: v_r/c_s 5.637e-02 -5.252e-01 | KE 4.706e+05 1.394e+04; shell means -> shellmeans_29y_t9mlt_F_+5876.npz (vet dump yes)
+  - +5990: v_r/c_s 5.522e-02 -4.049e-01 | KE 4.703e+05 1.409e+04; shell means -> shellmeans_29y_t9mlt_F_+5990.npz (vet dump yes)
+  - +6103: v_r/c_s 5.371e-02 -3.051e-01 | KE 4.692e+05 1.413e+04; shell means -> shellmeans_29y_t9mlt_F_+6103.npz (vet dump yes)
+  - +6217: v_r/c_s 5.242e-02 -3.019e-01 | KE 4.675e+05 1.399e+04; shell means -> shellmeans_29y_t9mlt_F_+6217.npz (vet dump yes)
+  - +6331: v_r/c_s 5.181e-02 -3.769e-01 | KE 4.662e+05 1.370e+04; shell means -> shellmeans_29y_t9mlt_F_+6331.npz (vet dump yes)
+  - +6444: v_r/c_s 5.083e-02 -4.511e-01 | KE 4.659e+05 1.338e+04; shell means -> shellmeans_29y_t9mlt_F_+6444.npz (vet dump yes)
+  - +6558: v_r/c_s 5.002e-02 -5.055e-01 | KE 4.662e+05 1.305e+04; shell means -> shellmeans_29y_t9mlt_F_+6558.npz (vet dump yes)
+  - +6671: v_r/c_s 4.855e-02 -5.549e-01 | KE 4.664e+05 1.275e+04; shell means -> shellmeans_29y_t9mlt_F_+6671.npz (vet dump yes)
+  - +6785: v_r/c_s 4.679e-02 -6.042e-01 | KE 4.663e+05 1.252e+04; shell means -> shellmeans_29y_t9mlt_F_+6785.npz (vet dump yes)
+  - +6899: v_r/c_s 4.559e-02 -6.683e-01 | KE 4.659e+05 1.236e+04; shell means -> shellmeans_29y_t9mlt_F_+6899.npz (vet dump yes)
+  - +7013: v_r/c_s 4.454e-02 -7.251e-01 | KE 4.642e+05 1.227e+04; shell means -> shellmeans_29y_t9mlt_F_+7013.npz (vet dump yes)
+  - +7127: v_r/c_s 4.342e-02 -7.091e-01 | KE 4.619e+05 1.226e+04; shell means -> shellmeans_29y_t9mlt_F_+7127.npz (vet dump yes)
+  - +7241: v_r/c_s 4.252e-02 -6.002e-01 | KE 4.604e+05 1.235e+04; shell means -> shellmeans_29y_t9mlt_F_+7241.npz (vet dump yes)
+  - +7354: v_r/c_s 4.273e-02 -5.125e-01 | KE 4.600e+05 1.233e+04; shell means -> shellmeans_29y_t9mlt_F_+7354.npz (vet dump yes)
+  - +7468: v_r/c_s 4.518e-02 -4.889e-01 | KE 4.605e+05 1.222e+04; shell means -> shellmeans_29y_t9mlt_F_+7468.npz (vet dump yes)
+  - +7581: v_r/c_s 4.967e-02 -4.913e-01 | KE 4.600e+05 1.214e+04; shell means -> shellmeans_29y_t9mlt_F_+7581.npz (vet dump yes)
+  - +7695: v_r/c_s 5.557e-02 -4.837e-01 | KE 4.589e+05 1.229e+04; shell means -> shellmeans_29y_t9mlt_F_+7695.npz (vet dump yes)
+  - +7808: v_r/c_s 6.182e-02 -4.478e-01 | KE 4.591e+05 1.263e+04; shell means -> shellmeans_29y_t9mlt_F_+7808.npz (vet dump yes)
+  - +7922: v_r/c_s 6.718e-02 -3.614e-01 | KE 4.608e+05 1.304e+04; shell means -> shellmeans_29y_t9mlt_F_+7922.npz (vet dump yes)
+  - +8036: v_r/c_s 7.168e-02 -2.598e-01 | KE 4.635e+05 1.342e+04; shell means -> shellmeans_29y_t9mlt_F_+8036.npz (vet dump yes)
+  - +8150: v_r/c_s 7.464e-02 -2.342e-01 | KE 4.654e+05 1.378e+04; shell means -> shellmeans_29y_t9mlt_F_+8150.npz (vet dump yes)
+  - +8263: v_r/c_s 7.475e-02 -2.771e-01 | KE 4.669e+05 1.410e+04; shell means -> shellmeans_29y_t9mlt_F_+8263.npz (vet dump yes)
+  - +8378: v_r/c_s 7.236e-02 -3.486e-01 | KE 4.670e+05 1.429e+04; shell means -> shellmeans_29y_t9mlt_F_+8378.npz (vet dump yes)
+  - +8492: v_r/c_s 6.773e-02 -4.523e-01 | KE 4.653e+05 1.434e+04; shell means -> shellmeans_29y_t9mlt_F_+8492.npz (vet dump yes)
+  - +8606: v_r/c_s 6.170e-02 -5.822e-01 | KE 4.643e+05 1.421e+04; shell means -> shellmeans_29y_t9mlt_F_+8606.npz (vet dump yes)
+  - +8720: v_r/c_s 5.368e-02 -6.983e-01 | KE 4.645e+05 1.396e+04; shell means -> shellmeans_29y_t9mlt_F_+8720.npz (vet dump yes)
+  - +8833: v_r/c_s 4.486e-02 -7.649e-01 | KE 4.655e+05 1.360e+04; shell means -> shellmeans_29y_t9mlt_F_+8833.npz (vet dump yes)
+  - +8947: v_r/c_s 3.681e-02 -7.977e-01 | KE 4.664e+05 1.324e+04; shell means -> shellmeans_29y_t9mlt_F_+8947.npz (vet dump yes)
+  - +9060: v_r/c_s 3.040e-02 -8.204e-01 | KE 4.663e+05 1.281e+04; shell means -> shellmeans_29y_t9mlt_F_+9060.npz (vet dump yes)
+  - +9174: v_r/c_s 2.631e-02 -8.082e-01 | KE 4.662e+05 1.238e+04; shell means -> shellmeans_29y_t9mlt_F_+9174.npz (vet dump yes)
+  - +9288: v_r/c_s 2.575e-02 -7.856e-01 | KE 4.678e+05 1.205e+04; shell means -> shellmeans_29y_t9mlt_F_+9288.npz (vet dump yes)
+  - +9403: v_r/c_s 2.940e-02 -6.919e-01 | KE 4.697e+05 1.176e+04; shell means -> shellmeans_29y_t9mlt_F_+9403.npz (vet dump yes)
+  - +9517: v_r/c_s 3.731e-02 -5.620e-01 | KE 4.705e+05 1.151e+04; shell means -> shellmeans_29y_t9mlt_F_+9517.npz (vet dump yes)
+  - +9631: v_r/c_s 4.799e-02 -4.656e-01 | KE 4.719e+05 1.128e+04; shell means -> shellmeans_29y_t9mlt_F_+9631.npz (vet dump yes)
+  - +9745: v_r/c_s 5.908e-02 -4.288e-01 | KE 4.741e+05 1.117e+04; shell means -> shellmeans_29y_t9mlt_F_+9745.npz (vet dump yes)
+  - +9859: v_r/c_s 6.900e-02 -4.636e-01 | KE 4.755e+05 1.119e+04; shell means -> shellmeans_29y_t9mlt_F_+9859.npz (vet dump yes)
+  - +9962: v_r/c_s 7.524e-02 -5.447e-01 | KE 4.753e+05 1.129e+04; shell means -> shellmeans_29y_t9mlt_F_+9962.npz (vet dump yes)
+
+### t9mlt arm Z
+- 2026-11-29 09:46:03 rc=0 end: Terminating on wall clock limit wall=28936 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-37550, elapsed every 50; the end-of-run line excluded): 2.9339
+- rows 9810; dt first 87.4 last 94.9 min 87.4; dt at 10 % steps: 87.4 94.97 94.77 95.03 95 95.18 95.13 94.77 95.04 95.08 94.9
+- FREFDYN first: `CLEAN FREFDYN cycle 27850 w 1.000e+00 |r|/|a_ref|: 3.255e+03/1.172e+03 2.864e+03/9.275e+02 2.537e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28026 (+189): `CLEAN FREFDYN cycle 28050 w 1.000e+00 |r|/|a_ref|: 3.173e+03/1.172e+03 2.127e+03/9.275e+02 1.822e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28140 (+303): `CLEAN FREFDYN cycle 28150 w 1.000e+00 |r|/|a_ref|: 3.884e+03/1.172e+03 2.231e+03/9.275e+02 2.141e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28254 (+417): `CLEAN FREFDYN cycle 28250 w 1.000e+00 |r|/|a_ref|: 2.945e+03/1.172e+03 2.189e+03/9.275e+02 1.761e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28368 (+531): `CLEAN FREFDYN cycle 28350 w 1.000e+00 |r|/|a_ref|: 3.044e+03/1.172e+03 2.283e+03/9.275e+02 2.378e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28482 (+645): `CLEAN FREFDYN cycle 28500 w 1.000e+00 |r|/|a_ref|: 2.931e+03/1.172e+03 2.252e+03/9.275e+02 2.101e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28596 (+759): `CLEAN FREFDYN cycle 28600 w 1.000e+00 |r|/|a_ref|: 2.924e+03/1.172e+03 2.205e+03/9.275e+02 1.786e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28710 (+873): `CLEAN FREFDYN cycle 28700 w 1.000e+00 |r|/|a_ref|: 3.381e+03/1.172e+03 3.110e+03/9.275e+02 2.145e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28824 (+987): `CLEAN FREFDYN cycle 28800 w 1.000e+00 |r|/|a_ref|: 3.745e+03/1.172e+03 2.514e+03/9.275e+02 1.745e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28938 (+1101): `CLEAN FREFDYN cycle 28950 w 1.000e+00 |r|/|a_ref|: 4.305e+03/1.172e+03 3.253e+03/9.275e+02 2.422e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29051 (+1214): `CLEAN FREFDYN cycle 29050 w 1.000e+00 |r|/|a_ref|: 4.190e+03/1.172e+03 3.044e+03/9.275e+02 1.809e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29165 (+1328): `CLEAN FREFDYN cycle 29150 w 1.000e+00 |r|/|a_ref|: 3.402e+03/1.172e+03 2.837e+03/9.275e+02 2.319e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29278 (+1441): `CLEAN FREFDYN cycle 29300 w 1.000e+00 |r|/|a_ref|: 2.503e+03/1.172e+03 2.351e+03/9.275e+02 1.604e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29391 (+1554): `CLEAN FREFDYN cycle 29400 w 1.000e+00 |r|/|a_ref|: 2.723e+03/1.172e+03 2.159e+03/9.275e+02 2.052e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29505 (+1668): `CLEAN FREFDYN cycle 29500 w 1.000e+00 |r|/|a_ref|: 2.974e+03/1.172e+03 2.124e+03/9.275e+02 2.202e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29618 (+1781): `CLEAN FREFDYN cycle 29600 w 1.000e+00 |r|/|a_ref|: 3.007e+03/1.172e+03 2.128e+03/9.275e+02 2.924e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29732 (+1895): `CLEAN FREFDYN cycle 29750 w 1.000e+00 |r|/|a_ref|: 3.479e+03/1.172e+03 2.440e+03/9.275e+02 2.034e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29846 (+2009): `CLEAN FREFDYN cycle 29850 w 1.000e+00 |r|/|a_ref|: 3.624e+03/1.172e+03 2.530e+03/9.275e+02 1.921e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 29960 (+2123): `CLEAN FREFDYN cycle 29950 w 1.000e+00 |r|/|a_ref|: 2.849e+03/1.172e+03 2.142e+03/9.275e+02 1.897e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30074 (+2237): `CLEAN FREFDYN cycle 30050 w 1.000e+00 |r|/|a_ref|: 3.073e+03/1.172e+03 2.358e+03/9.275e+02 2.245e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30188 (+2351): `CLEAN FREFDYN cycle 30200 w 1.000e+00 |r|/|a_ref|: 2.871e+03/1.172e+03 2.446e+03/9.275e+02 2.070e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30302 (+2465): `CLEAN FREFDYN cycle 30300 w 1.000e+00 |r|/|a_ref|: 2.740e+03/1.172e+03 1.889e+03/9.275e+02 1.890e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30416 (+2579): `CLEAN FREFDYN cycle 30400 w 1.000e+00 |r|/|a_ref|: 2.963e+03/1.172e+03 2.153e+03/9.275e+02 1.828e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30530 (+2693): `CLEAN FREFDYN cycle 30550 w 1.000e+00 |r|/|a_ref|: 2.853e+03/1.172e+03 2.253e+03/9.275e+02 1.727e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30644 (+2807): `CLEAN FREFDYN cycle 30650 w 1.000e+00 |r|/|a_ref|: 4.759e+03/1.172e+03 2.130e+03/9.275e+02 1.760e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30758 (+2921): `CLEAN FREFDYN cycle 30750 w 1.000e+00 |r|/|a_ref|: 4.255e+03/1.172e+03 2.360e+03/9.275e+02 2.250e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30872 (+3035): `CLEAN FREFDYN cycle 30850 w 1.000e+00 |r|/|a_ref|: 5.000e+03/1.172e+03 2.029e+03/9.275e+02 1.807e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 30985 (+3148): `CLEAN FREFDYN cycle 31000 w 1.000e+00 |r|/|a_ref|: 3.224e+03/1.172e+03 2.342e+03/9.275e+02 2.124e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31099 (+3262): `CLEAN FREFDYN cycle 31100 w 1.000e+00 |r|/|a_ref|: 3.161e+03/1.172e+03 3.677e+03/9.275e+02 1.585e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31213 (+3376): `CLEAN FREFDYN cycle 31200 w 1.000e+00 |r|/|a_ref|: 3.248e+03/1.172e+03 2.449e+03/9.275e+02 1.953e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31326 (+3489): `CLEAN FREFDYN cycle 31350 w 1.000e+00 |r|/|a_ref|: 3.088e+03/1.172e+03 2.190e+03/9.275e+02 2.117e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31440 (+3603): `CLEAN FREFDYN cycle 31450 w 1.000e+00 |r|/|a_ref|: 4.587e+03/1.172e+03 2.236e+03/9.275e+02 2.043e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31554 (+3717): `CLEAN FREFDYN cycle 31550 w 1.000e+00 |r|/|a_ref|: 3.261e+03/1.172e+03 1.836e+03/9.275e+02 1.645e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31667 (+3830): `CLEAN FREFDYN cycle 31650 w 1.000e+00 |r|/|a_ref|: 3.238e+03/1.172e+03 2.166e+03/9.275e+02 2.306e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31781 (+3944): `CLEAN FREFDYN cycle 31800 w 1.000e+00 |r|/|a_ref|: 3.071e+03/1.172e+03 1.845e+03/9.275e+02 2.159e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 31895 (+4058): `CLEAN FREFDYN cycle 31900 w 1.000e+00 |r|/|a_ref|: 3.046e+03/1.172e+03 2.209e+03/9.275e+02 1.548e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32008 (+4171): `CLEAN FREFDYN cycle 32000 w 1.000e+00 |r|/|a_ref|: 3.807e+03/1.172e+03 1.878e+03/9.275e+02 1.783e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32122 (+4285): `CLEAN FREFDYN cycle 32100 w 1.000e+00 |r|/|a_ref|: 3.397e+03/1.172e+03 2.341e+03/9.275e+02 1.658e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32236 (+4399): `CLEAN FREFDYN cycle 32250 w 1.000e+00 |r|/|a_ref|: 2.983e+03/1.172e+03 2.016e+03/9.275e+02 1.978e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32349 (+4512): `CLEAN FREFDYN cycle 32350 w 1.000e+00 |r|/|a_ref|: 3.362e+03/1.172e+03 1.930e+03/9.275e+02 2.398e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32463 (+4626): `CLEAN FREFDYN cycle 32450 w 1.000e+00 |r|/|a_ref|: 2.928e+03/1.172e+03 2.156e+03/9.275e+02 2.304e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32577 (+4740): `CLEAN FREFDYN cycle 32600 w 1.000e+00 |r|/|a_ref|: 3.251e+03/1.172e+03 2.222e+03/9.275e+02 2.049e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32690 (+4853): `CLEAN FREFDYN cycle 32700 w 1.000e+00 |r|/|a_ref|: 3.990e+03/1.172e+03 2.533e+03/9.275e+02 2.318e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32804 (+4967): `CLEAN FREFDYN cycle 32800 w 1.000e+00 |r|/|a_ref|: 3.081e+03/1.172e+03 2.230e+03/9.275e+02 2.636e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 32918 (+5081): `CLEAN FREFDYN cycle 32900 w 1.000e+00 |r|/|a_ref|: 2.874e+03/1.172e+03 2.140e+03/9.275e+02 2.447e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33032 (+5195): `CLEAN FREFDYN cycle 33050 w 1.000e+00 |r|/|a_ref|: 2.871e+03/1.172e+03 1.924e+03/9.275e+02 1.800e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33146 (+5309): `CLEAN FREFDYN cycle 33150 w 1.000e+00 |r|/|a_ref|: 3.071e+03/1.172e+03 1.819e+03/9.275e+02 2.190e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33260 (+5423): `CLEAN FREFDYN cycle 33250 w 1.000e+00 |r|/|a_ref|: 2.719e+03/1.172e+03 2.308e+03/9.275e+02 3.408e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33374 (+5537): `CLEAN FREFDYN cycle 33350 w 1.000e+00 |r|/|a_ref|: 3.436e+03/1.172e+03 2.164e+03/9.275e+02 2.006e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33487 (+5650): `CLEAN FREFDYN cycle 33500 w 1.000e+00 |r|/|a_ref|: 3.782e+03/1.172e+03 1.679e+03/9.275e+02 2.018e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33601 (+5764): `CLEAN FREFDYN cycle 33600 w 1.000e+00 |r|/|a_ref|: 2.469e+03/1.172e+03 2.141e+03/9.275e+02 1.811e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33714 (+5877): `CLEAN FREFDYN cycle 33700 w 1.000e+00 |r|/|a_ref|: 3.374e+03/1.172e+03 2.338e+03/9.275e+02 1.791e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33828 (+5991): `CLEAN FREFDYN cycle 33850 w 1.000e+00 |r|/|a_ref|: 3.065e+03/1.172e+03 2.303e+03/9.275e+02 2.490e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 33942 (+6105): `CLEAN FREFDYN cycle 33950 w 1.000e+00 |r|/|a_ref|: 3.308e+03/1.172e+03 2.893e+03/9.275e+02 2.164e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34056 (+6219): `CLEAN FREFDYN cycle 34050 w 1.000e+00 |r|/|a_ref|: 3.213e+03/1.172e+03 2.027e+03/9.275e+02 2.961e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34169 (+6332): `CLEAN FREFDYN cycle 34150 w 1.000e+00 |r|/|a_ref|: 3.228e+03/1.172e+03 2.708e+03/9.275e+02 2.505e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34283 (+6446): `CLEAN FREFDYN cycle 34300 w 1.000e+00 |r|/|a_ref|: 3.760e+03/1.172e+03 2.075e+03/9.275e+02 2.471e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34396 (+6559): `CLEAN FREFDYN cycle 34400 w 1.000e+00 |r|/|a_ref|: 3.875e+03/1.172e+03 1.978e+03/9.275e+02 1.962e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34510 (+6673): `CLEAN FREFDYN cycle 34500 w 1.000e+00 |r|/|a_ref|: 2.426e+03/1.172e+03 2.081e+03/9.275e+02 1.834e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34624 (+6787): `CLEAN FREFDYN cycle 34600 w 1.000e+00 |r|/|a_ref|: 2.495e+03/1.172e+03 2.342e+03/9.275e+02 2.149e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34738 (+6901): `CLEAN FREFDYN cycle 34750 w 1.000e+00 |r|/|a_ref|: 3.561e+03/1.172e+03 2.061e+03/9.275e+02 1.934e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34852 (+7015): `CLEAN FREFDYN cycle 34850 w 1.000e+00 |r|/|a_ref|: 4.330e+03/1.172e+03 2.588e+03/9.275e+02 2.113e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 34966 (+7129): `CLEAN FREFDYN cycle 34950 w 1.000e+00 |r|/|a_ref|: 3.113e+03/1.172e+03 3.050e+03/9.275e+02 2.423e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35079 (+7242): `CLEAN FREFDYN cycle 35100 w 1.000e+00 |r|/|a_ref|: 3.268e+03/1.172e+03 2.506e+03/9.275e+02 2.133e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35193 (+7356): `CLEAN FREFDYN cycle 35200 w 1.000e+00 |r|/|a_ref|: 3.887e+03/1.172e+03 2.492e+03/9.275e+02 2.807e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35307 (+7470): `CLEAN FREFDYN cycle 35300 w 1.000e+00 |r|/|a_ref|: 4.083e+03/1.172e+03 2.214e+03/9.275e+02 2.580e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35420 (+7583): `CLEAN FREFDYN cycle 35400 w 1.000e+00 |r|/|a_ref|: 4.775e+03/1.172e+03 2.004e+03/9.275e+02 2.454e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35534 (+7697): `CLEAN FREFDYN cycle 35550 w 1.000e+00 |r|/|a_ref|: 3.562e+03/1.172e+03 2.684e+03/9.275e+02 2.798e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35647 (+7810): `CLEAN FREFDYN cycle 35650 w 1.000e+00 |r|/|a_ref|: 3.295e+03/1.172e+03 2.430e+03/9.275e+02 2.415e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35761 (+7924): `CLEAN FREFDYN cycle 35750 w 1.000e+00 |r|/|a_ref|: 4.039e+03/1.172e+03 2.784e+03/9.275e+02 2.754e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35875 (+8038): `CLEAN FREFDYN cycle 35850 w 1.000e+00 |r|/|a_ref|: 3.906e+03/1.172e+03 2.817e+03/9.275e+02 2.599e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 35989 (+8152): `CLEAN FREFDYN cycle 36000 w 1.000e+00 |r|/|a_ref|: 2.986e+03/1.172e+03 2.661e+03/9.275e+02 2.479e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36103 (+8266): `CLEAN FREFDYN cycle 36100 w 1.000e+00 |r|/|a_ref|: 3.754e+03/1.172e+03 2.210e+03/9.275e+02 2.088e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36217 (+8380): `CLEAN FREFDYN cycle 36200 w 1.000e+00 |r|/|a_ref|: 3.061e+03/1.172e+03 1.991e+03/9.275e+02 2.117e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36331 (+8494): `CLEAN FREFDYN cycle 36350 w 1.000e+00 |r|/|a_ref|: 3.406e+03/1.172e+03 1.907e+03/9.275e+02 2.044e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36445 (+8608): `CLEAN FREFDYN cycle 36450 w 1.000e+00 |r|/|a_ref|: 2.775e+03/1.172e+03 2.814e+03/9.275e+02 4.791e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36559 (+8722): `CLEAN FREFDYN cycle 36550 w 1.000e+00 |r|/|a_ref|: 2.792e+03/1.172e+03 2.947e+03/9.275e+02 2.111e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36673 (+8836): `CLEAN FREFDYN cycle 36650 w 1.000e+00 |r|/|a_ref|: 3.836e+03/1.172e+03 2.345e+03/9.275e+02 2.070e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36786 (+8949): `CLEAN FREFDYN cycle 36800 w 1.000e+00 |r|/|a_ref|: 2.948e+03/1.172e+03 2.318e+03/9.275e+02 2.281e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 36899 (+9062): `CLEAN FREFDYN cycle 36900 w 1.000e+00 |r|/|a_ref|: 3.611e+03/1.172e+03 3.300e+03/9.275e+02 2.464e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37013 (+9176): `CLEAN FREFDYN cycle 37000 w 1.000e+00 |r|/|a_ref|: 3.011e+03/1.172e+03 5.591e+03/9.275e+02 3.630e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37127 (+9290): `CLEAN FREFDYN cycle 37150 w 1.000e+00 |r|/|a_ref|: 4.536e+03/1.172e+03 3.117e+03/9.275e+02 2.060e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37242 (+9405): `CLEAN FREFDYN cycle 37250 w 1.000e+00 |r|/|a_ref|: 4.580e+03/1.172e+03 2.369e+03/9.275e+02 2.820e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37356 (+9519): `CLEAN FREFDYN cycle 37350 w 1.000e+00 |r|/|a_ref|: 3.183e+03/1.172e+03 2.260e+03/9.275e+02 2.794e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37470 (+9633): `CLEAN FREFDYN cycle 37450 w 1.000e+00 |r|/|a_ref|: 3.083e+03/1.172e+03 1.946e+03/9.275e+02 2.698e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37584 (+9747): `CLEAN FREFDYN cycle 37600 w 1.000e+00 |r|/|a_ref|: 3.148e+03/1.172e+03 2.193e+03/9.275e+02 1.976e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 37647 (+9810): `CLEAN FREFDYN cycle 37600 w 1.000e+00 |r|/|a_ref|: 3.148e+03/1.172e+03 2.193e+03/9.275e+02 1.976e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 37600 w 1.000e+00 |r|/|a_ref|: 3.148e+03/1.172e+03 2.193e+03/9.275e+02 1.976e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00014.rst
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 8.937610e+38, 3.267432e+43, 1.210166e+43
+  - +1635: 8.818952e+38, 3.017653e+43, 1.233168e+43
+  - +3270: 8.918609e+38, 2.777873e+43, 1.275663e+43
+  - +4905: 8.952412e+38, 2.556215e+43, 1.316881e+43
+  - +6540: 9.036545e+38, 2.470663e+43, 1.363831e+43
+  - +8175: 8.896331e+38, 2.435768e+43, 1.388388e+43
+  - +9809: 8.703289e+38, 2.436504e+43, 1.430708e+43
+- CLEAN PLEDGER max |END|/gross 6.283e-16 (9810 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -5.173e-15, max |.| 9.664e-15 (9810 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +189: v_r/c_s 4.360e-02 -6.669e-01 | KE 5.997e+05 1.386e+04; shell means -> shellmeans_29y_t9mlt_Z_+189.npz (vet dump yes)
+  - +303: v_r/c_s 4.414e-02 -7.270e-01 | KE 6.012e+05 1.368e+04; shell means -> shellmeans_29y_t9mlt_Z_+303.npz (vet dump yes)
+  - +417: v_r/c_s 4.828e-02 -8.037e-01 | KE 6.057e+05 1.360e+04; shell means -> shellmeans_29y_t9mlt_Z_+417.npz (vet dump yes)
+  - +531: v_r/c_s 5.383e-02 -8.575e-01 | KE 6.068e+05 1.351e+04; shell means -> shellmeans_29y_t9mlt_Z_+531.npz (vet dump yes)
+  - +645: v_r/c_s 5.890e-02 -8.038e-01 | KE 6.017e+05 1.347e+04; shell means -> shellmeans_29y_t9mlt_Z_+645.npz (vet dump yes)
+  - +759: v_r/c_s 6.235e-02 -6.309e-01 | KE 5.930e+05 1.350e+04; shell means -> shellmeans_29y_t9mlt_Z_+759.npz (vet dump yes)
+  - +873: v_r/c_s 6.538e-02 -4.584e-01 | KE 5.839e+05 1.356e+04; shell means -> shellmeans_29y_t9mlt_Z_+873.npz (vet dump yes)
+  - +987: v_r/c_s 6.715e-02 -3.306e-01 | KE 5.774e+05 1.378e+04; shell means -> shellmeans_29y_t9mlt_Z_+987.npz (vet dump yes)
+  - +1101: v_r/c_s 6.650e-02 -2.245e-01 | KE 5.755e+05 1.403e+04; shell means -> shellmeans_29y_t9mlt_Z_+1101.npz (vet dump yes)
+  - +1214: v_r/c_s 6.375e-02 -2.158e-01 | KE 5.767e+05 1.428e+04; shell means -> shellmeans_29y_t9mlt_Z_+1214.npz (vet dump yes)
+  - +1328: v_r/c_s 6.026e-02 -2.894e-01 | KE 5.767e+05 1.451e+04; shell means -> shellmeans_29y_t9mlt_Z_+1328.npz (vet dump yes)
+  - +1441: v_r/c_s 5.764e-02 -3.693e-01 | KE 5.730e+05 1.467e+04; shell means -> shellmeans_29y_t9mlt_Z_+1441.npz (vet dump yes)
+  - +1554: v_r/c_s 5.582e-02 -4.486e-01 | KE 5.664e+05 1.469e+04; shell means -> shellmeans_29y_t9mlt_Z_+1554.npz (vet dump yes)
+  - +1668: v_r/c_s 5.386e-02 -5.198e-01 | KE 5.591e+05 1.458e+04; shell means -> shellmeans_29y_t9mlt_Z_+1668.npz (vet dump yes)
+  - +1781: v_r/c_s 5.087e-02 -5.474e-01 | KE 5.533e+05 1.452e+04; shell means -> shellmeans_29y_t9mlt_Z_+1781.npz (vet dump yes)
+  - +1895: v_r/c_s 4.698e-02 -5.293e-01 | KE 5.504e+05 1.449e+04; shell means -> shellmeans_29y_t9mlt_Z_+1895.npz (vet dump yes)
+  - +2009: v_r/c_s 4.271e-02 -5.325e-01 | KE 5.493e+05 1.446e+04; shell means -> shellmeans_29y_t9mlt_Z_+2009.npz (vet dump yes)
+  - +2123: v_r/c_s 3.964e-02 -5.793e-01 | KE 5.488e+05 1.432e+04; shell means -> shellmeans_29y_t9mlt_Z_+2123.npz (vet dump yes)
+  - +2237: v_r/c_s 3.887e-02 -6.365e-01 | KE 5.471e+05 1.416e+04; shell means -> shellmeans_29y_t9mlt_Z_+2237.npz (vet dump yes)
+  - +2351: v_r/c_s 3.994e-02 -6.636e-01 | KE 5.421e+05 1.396e+04; shell means -> shellmeans_29y_t9mlt_Z_+2351.npz (vet dump yes)
+  - +2465: v_r/c_s 4.177e-02 -6.365e-01 | KE 5.363e+05 1.371e+04; shell means -> shellmeans_29y_t9mlt_Z_+2465.npz (vet dump yes)
+  - +2579: v_r/c_s 4.417e-02 -5.840e-01 | KE 5.321e+05 1.352e+04; shell means -> shellmeans_29y_t9mlt_Z_+2579.npz (vet dump yes)
+  - +2693: v_r/c_s 4.722e-02 -5.607e-01 | KE 5.298e+05 1.338e+04; shell means -> shellmeans_29y_t9mlt_Z_+2693.npz (vet dump yes)
+  - +2807: v_r/c_s 5.180e-02 -5.444e-01 | KE 5.283e+05 1.327e+04; shell means -> shellmeans_29y_t9mlt_Z_+2807.npz (vet dump yes)
+  - +2921: v_r/c_s 5.703e-02 -5.681e-01 | KE 5.275e+05 1.328e+04; shell means -> shellmeans_29y_t9mlt_Z_+2921.npz (vet dump yes)
+  - +3035: v_r/c_s 6.188e-02 -5.718e-01 | KE 5.264e+05 1.329e+04; shell means -> shellmeans_29y_t9mlt_Z_+3035.npz (vet dump yes)
+  - +3148: v_r/c_s 6.500e-02 -5.507e-01 | KE 5.233e+05 1.334e+04; shell means -> shellmeans_29y_t9mlt_Z_+3148.npz (vet dump yes)
+  - +3262: v_r/c_s 6.738e-02 -4.934e-01 | KE 5.172e+05 1.335e+04; shell means -> shellmeans_29y_t9mlt_Z_+3262.npz (vet dump yes)
+  - +3376: v_r/c_s 6.694e-02 -4.539e-01 | KE 5.103e+05 1.342e+04; shell means -> shellmeans_29y_t9mlt_Z_+3376.npz (vet dump yes)
+  - +3489: v_r/c_s 6.342e-02 -4.184e-01 | KE 5.040e+05 1.353e+04; shell means -> shellmeans_29y_t9mlt_Z_+3489.npz (vet dump yes)
+  - +3603: v_r/c_s 5.786e-02 -3.493e-01 | KE 4.983e+05 1.364e+04; shell means -> shellmeans_29y_t9mlt_Z_+3603.npz (vet dump yes)
+  - +3717: v_r/c_s 5.097e-02 -3.046e-01 | KE 4.937e+05 1.368e+04; shell means -> shellmeans_29y_t9mlt_Z_+3717.npz (vet dump yes)
+  - +3830: v_r/c_s 4.427e-02 -3.269e-01 | KE 4.909e+05 1.365e+04; shell means -> shellmeans_29y_t9mlt_Z_+3830.npz (vet dump yes)
+  - +3944: v_r/c_s 3.962e-02 -4.001e-01 | KE 4.900e+05 1.354e+04; shell means -> shellmeans_29y_t9mlt_Z_+3944.npz (vet dump yes)
+  - +4058: v_r/c_s 3.689e-02 -4.897e-01 | KE 4.895e+05 1.337e+04; shell means -> shellmeans_29y_t9mlt_Z_+4058.npz (vet dump yes)
+  - +4171: v_r/c_s 3.562e-02 -5.850e-01 | KE 4.880e+05 1.314e+04; shell means -> shellmeans_29y_t9mlt_Z_+4171.npz (vet dump yes)
+  - +4285: v_r/c_s 3.642e-02 -6.726e-01 | KE 4.862e+05 1.298e+04; shell means -> shellmeans_29y_t9mlt_Z_+4285.npz (vet dump yes)
+  - +4399: v_r/c_s 3.831e-02 -7.170e-01 | KE 4.847e+05 1.288e+04; shell means -> shellmeans_29y_t9mlt_Z_+4399.npz (vet dump yes)
+  - +4512: v_r/c_s 4.227e-02 -7.278e-01 | KE 4.832e+05 1.281e+04; shell means -> shellmeans_29y_t9mlt_Z_+4512.npz (vet dump yes)
+  - +4626: v_r/c_s 4.750e-02 -6.926e-01 | KE 4.802e+05 1.278e+04; shell means -> shellmeans_29y_t9mlt_Z_+4626.npz (vet dump yes)
+  - +4740: v_r/c_s 5.271e-02 -6.055e-01 | KE 4.765e+05 1.292e+04; shell means -> shellmeans_29y_t9mlt_Z_+4740.npz (vet dump yes)
+  - +4853: v_r/c_s 5.700e-02 -5.159e-01 | KE 4.743e+05 1.323e+04; shell means -> shellmeans_29y_t9mlt_Z_+4853.npz (vet dump yes)
+  - +4967: v_r/c_s 6.034e-02 -4.774e-01 | KE 4.735e+05 1.361e+04; shell means -> shellmeans_29y_t9mlt_Z_+4967.npz (vet dump yes)
+  - +5081: v_r/c_s 6.188e-02 -4.212e-01 | KE 4.738e+05 1.398e+04; shell means -> shellmeans_29y_t9mlt_Z_+5081.npz (vet dump yes)
+  - +5195: v_r/c_s 6.160e-02 -4.252e-01 | KE 4.731e+05 1.430e+04; shell means -> shellmeans_29y_t9mlt_Z_+5195.npz (vet dump yes)
+  - +5309: v_r/c_s 6.060e-02 -5.241e-01 | KE 4.701e+05 1.446e+04; shell means -> shellmeans_29y_t9mlt_Z_+5309.npz (vet dump yes)
+  - +5423: v_r/c_s 5.785e-02 -6.229e-01 | KE 4.657e+05 1.451e+04; shell means -> shellmeans_29y_t9mlt_Z_+5423.npz (vet dump yes)
+  - +5537: v_r/c_s 5.472e-02 -6.475e-01 | KE 4.611e+05 1.446e+04; shell means -> shellmeans_29y_t9mlt_Z_+5537.npz (vet dump yes)
+  - +5650: v_r/c_s 5.073e-02 -6.134e-01 | KE 4.582e+05 1.439e+04; shell means -> shellmeans_29y_t9mlt_Z_+5650.npz (vet dump yes)
+  - +5764: v_r/c_s 4.631e-02 -6.012e-01 | KE 4.575e+05 1.433e+04; shell means -> shellmeans_29y_t9mlt_Z_+5764.npz (vet dump yes)
+  - +5877: v_r/c_s 4.336e-02 -6.452e-01 | KE 4.589e+05 1.423e+04; shell means -> shellmeans_29y_t9mlt_Z_+5877.npz (vet dump yes)
+  - +5991: v_r/c_s 4.246e-02 -6.950e-01 | KE 4.611e+05 1.401e+04; shell means -> shellmeans_29y_t9mlt_Z_+5991.npz (vet dump yes)
+  - +6105: v_r/c_s 4.311e-02 -7.458e-01 | KE 4.626e+05 1.367e+04; shell means -> shellmeans_29y_t9mlt_Z_+6105.npz (vet dump yes)
+  - +6219: v_r/c_s 4.412e-02 -7.826e-01 | KE 4.624e+05 1.336e+04; shell means -> shellmeans_29y_t9mlt_Z_+6219.npz (vet dump yes)
+  - +6332: v_r/c_s 4.551e-02 -8.180e-01 | KE 4.602e+05 1.312e+04; shell means -> shellmeans_29y_t9mlt_Z_+6332.npz (vet dump yes)
+  - +6446: v_r/c_s 4.812e-02 -8.405e-01 | KE 4.580e+05 1.301e+04; shell means -> shellmeans_29y_t9mlt_Z_+6446.npz (vet dump yes)
+  - +6559: v_r/c_s 5.085e-02 -8.422e-01 | KE 4.581e+05 1.295e+04; shell means -> shellmeans_29y_t9mlt_Z_+6559.npz (vet dump yes)
+  - +6673: v_r/c_s 5.446e-02 -7.939e-01 | KE 4.595e+05 1.283e+04; shell means -> shellmeans_29y_t9mlt_Z_+6673.npz (vet dump yes)
+  - +6787: v_r/c_s 5.873e-02 -7.236e-01 | KE 4.613e+05 1.285e+04; shell means -> shellmeans_29y_t9mlt_Z_+6787.npz (vet dump yes)
+  - +6901: v_r/c_s 6.145e-02 -6.305e-01 | KE 4.618e+05 1.304e+04; shell means -> shellmeans_29y_t9mlt_Z_+6901.npz (vet dump yes)
+  - +7015: v_r/c_s 6.225e-02 -5.104e-01 | KE 4.602e+05 1.322e+04; shell means -> shellmeans_29y_t9mlt_Z_+7015.npz (vet dump yes)
+  - +7129: v_r/c_s 6.217e-02 -3.758e-01 | KE 4.584e+05 1.329e+04; shell means -> shellmeans_29y_t9mlt_Z_+7129.npz (vet dump yes)
+  - +7242: v_r/c_s 6.106e-02 -3.227e-01 | KE 4.564e+05 1.329e+04; shell means -> shellmeans_29y_t9mlt_Z_+7242.npz (vet dump yes)
+  - +7356: v_r/c_s 5.967e-02 -3.468e-01 | KE 4.540e+05 1.316e+04; shell means -> shellmeans_29y_t9mlt_Z_+7356.npz (vet dump yes)
+  - +7470: v_r/c_s 5.886e-02 -4.470e-01 | KE 4.526e+05 1.300e+04; shell means -> shellmeans_29y_t9mlt_Z_+7470.npz (vet dump yes)
+  - +7583: v_r/c_s 5.817e-02 -5.782e-01 | KE 4.528e+05 1.288e+04; shell means -> shellmeans_29y_t9mlt_Z_+7583.npz (vet dump yes)
+  - +7697: v_r/c_s 5.576e-02 -6.662e-01 | KE 4.544e+05 1.286e+04; shell means -> shellmeans_29y_t9mlt_Z_+7697.npz (vet dump yes)
+  - +7810: v_r/c_s 5.105e-02 -7.330e-01 | KE 4.551e+05 1.290e+04; shell means -> shellmeans_29y_t9mlt_Z_+7810.npz (vet dump yes)
+  - +7924: v_r/c_s 4.628e-02 -7.895e-01 | KE 4.535e+05 1.289e+04; shell means -> shellmeans_29y_t9mlt_Z_+7924.npz (vet dump yes)
+  - +8038: v_r/c_s 4.231e-02 -8.058e-01 | KE 4.512e+05 1.285e+04; shell means -> shellmeans_29y_t9mlt_Z_+8038.npz (vet dump yes)
+  - +8152: v_r/c_s 3.963e-02 -8.132e-01 | KE 4.511e+05 1.283e+04; shell means -> shellmeans_29y_t9mlt_Z_+8152.npz (vet dump yes)
+  - +8266: v_r/c_s 3.866e-02 -8.325e-01 | KE 4.536e+05 1.278e+04; shell means -> shellmeans_29y_t9mlt_Z_+8266.npz (vet dump yes)
+  - +8380: v_r/c_s 3.905e-02 -8.142e-01 | KE 4.560e+05 1.270e+04; shell means -> shellmeans_29y_t9mlt_Z_+8380.npz (vet dump yes)
+  - +8494: v_r/c_s 4.000e-02 -7.721e-01 | KE 4.564e+05 1.261e+04; shell means -> shellmeans_29y_t9mlt_Z_+8494.npz (vet dump yes)
+  - +8608: v_r/c_s 4.061e-02 -8.054e-01 | KE 4.556e+05 1.260e+04; shell means -> shellmeans_29y_t9mlt_Z_+8608.npz (vet dump yes)
+  - +8722: v_r/c_s 4.226e-02 -9.096e-01 | KE 4.543e+05 1.265e+04; shell means -> shellmeans_29y_t9mlt_Z_+8722.npz (vet dump yes)
+  - +8836: v_r/c_s 4.550e-02 -1.026e+00 | KE 4.531e+05 1.273e+04; shell means -> shellmeans_29y_t9mlt_Z_+8836.npz (vet dump yes)
+  - +8949: v_r/c_s 5.047e-02 -1.138e+00 | KE 4.531e+05 1.276e+04; shell means -> shellmeans_29y_t9mlt_Z_+8949.npz (vet dump yes)
+  - +9062: v_r/c_s 5.558e-02 -1.172e+00 | KE 4.534e+05 1.283e+04; shell means -> shellmeans_29y_t9mlt_Z_+9062.npz (vet dump yes)
+  - +9176: v_r/c_s 5.934e-02 -1.109e+00 | KE 4.538e+05 1.284e+04; shell means -> shellmeans_29y_t9mlt_Z_+9176.npz (vet dump yes)
+  - +9290: v_r/c_s 6.157e-02 -9.871e-01 | KE 4.539e+05 1.289e+04; shell means -> shellmeans_29y_t9mlt_Z_+9290.npz (vet dump yes)
+  - +9405: v_r/c_s 6.267e-02 -8.200e-01 | KE 4.539e+05 1.290e+04; shell means -> shellmeans_29y_t9mlt_Z_+9405.npz (vet dump yes)
+  - +9519: v_r/c_s 6.202e-02 -6.772e-01 | KE 4.530e+05 1.284e+04; shell means -> shellmeans_29y_t9mlt_Z_+9519.npz (vet dump yes)
+  - +9633: v_r/c_s 5.926e-02 -5.646e-01 | KE 4.519e+05 1.270e+04; shell means -> shellmeans_29y_t9mlt_Z_+9633.npz (vet dump yes)
+  - +9747: v_r/c_s 5.452e-02 -5.079e-01 | KE 4.518e+05 1.257e+04; shell means -> shellmeans_29y_t9mlt_Z_+9747.npz (vet dump yes)
+  - +9810: v_r/c_s 5.144e-02 -4.955e-01 | KE 4.521e+05 1.252e+04; shell means -> shellmeans_29y_t9mlt_Z_+9810.npz (vet dump yes)

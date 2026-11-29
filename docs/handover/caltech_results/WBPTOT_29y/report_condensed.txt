@@ -1,0 +1,116 @@
+
+#### bsg F
+- 2026-11-29 09:19:24 rc=0 end: Terminating on wall clock limit wall=28846 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-53550, elapsed every 50; the end-of-run line excluded): 1.2016
+- rows 23965; dt first 163.6 last 166.2 min 143.9; dt at 10 % steps: 163.6 169.3 159.9 166.4 169.5 169.4 144 168.8 169.5 167 166.2
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/F/rst/bsg3d.00014.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/F/rst/bsg3d.00015.rst
+- CLEAN PLEDGER max |END|/gross 1.816e-15 (23965 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 5.084e-14, max |.| 5.216e-14 (23965 rows)
+- FREFDYN |r| (bands 0-3; bands inside or straddling r_s) and a_ref:
+  - first (cycle 29700): 1.868e+01 / 3.556e+02, 4.662e+02 / 2.552e+02, 3.063e+02 / 2.598e+02, 1.802e+02 / 2.302e+02
+  - +263 (cycle 29920): 1.159e+01 / 3.556e+02, 3.983e+02 / 2.552e+02, 2.693e+02 / 2.598e+02, 1.479e+02 / 2.302e+02
+  - +4227 (cycle 33884): 1.723e+01 / 3.556e+02, 3.715e+02 / 2.552e+02, 2.174e+02 / 2.598e+02, 1.696e+02 / 2.302e+02
+  - +8167 (cycle 37824): 1.314e+01 / 3.556e+02, 3.916e+02 / 2.552e+02, 2.172e+02 / 2.598e+02, 1.614e+02 / 2.302e+02
+  - +12063 (cycle 41720): 1.224e+01 / 3.556e+02, 3.295e+02 / 2.552e+02, 3.368e+02 / 2.598e+02, 1.407e+02 / 2.302e+02
+  - +15950 (cycle 45607): 2.261e+01 / 3.556e+02, 3.005e+02 / 2.552e+02, 2.655e+02 / 2.598e+02, 1.316e+02 / 2.302e+02
+  - +19842 (cycle 49499): 1.406e+01 / 3.556e+02, 5.313e+02 / 2.552e+02, 2.353e+02 / 2.598e+02, 1.872e+02 / 2.302e+02
+  - +23762 (cycle 53419): 1.363e+01 / 3.556e+02, 3.922e+02 / 2.552e+02, 2.673e+02 / 2.598e+02, 1.576e+02 / 2.302e+02
+  - last (cycle 53600): 1.632e+01 / 3.556e+02, 4.046e+02 / 2.552e+02, 2.449e+02 / 2.598e+02, 1.653e+02 / 2.302e+02
+- shell means (r < r_s | r_s..wb_rmax): v_r/c_s and KE [erg/cm^3]:
+  - +263: v_r/c_s -3.112e-03 | -9.815e-02; KE 1.053e+05 | 1.201e+03
+  - +4227: v_r/c_s 1.082e-04 | -1.436e-01; KE 1.136e+05 | 1.090e+03
+  - +8167: v_r/c_s 4.955e-04 | -1.787e-01; KE 1.099e+05 | 9.092e+02
+  - +12063: v_r/c_s 1.150e-03 | -1.762e-01; KE 9.448e+04 | 1.258e+03
+  - +15950: v_r/c_s -1.474e-05 | -1.382e-01; KE 9.861e+04 | 9.236e+02
+  - +19842: v_r/c_s 1.936e-03 | -1.739e-01; KE 1.099e+05 | 1.197e+03
+  - +23762: v_r/c_s 1.853e-04 | -1.444e-01; KE 1.124e+05 | 1.159e+03
+  - +23965: v_r/c_s 6.224e-03 | -2.012e-01; KE 1.164e+05 | 1.197e+03
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int): +0: 4.686954e+37, 1.284351e+42, 7.617964e+41; +3994: 4.695527e+37, 1.353146e+42, 8.078789e+41; +7988: 4.741926e+37, 1.325001e+42, 7.750706e+41; +11982: 4.604312e+37, 1.137889e+42, 6.788475e+41; +15976: 4.679450e+37, 1.185612e+42, 6.859732e+41; +19970: 4.750160e+37, 1.332876e+42, 7.447560e+41; +23964: 4.756995e+37, 1.401896e+42, 8.385083e+41
+
+#### bsg Z
+- 2026-11-29 09:19:31 rc=0 end: Terminating on wall clock limit wall=28853 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-53400, elapsed every 50; the end-of-run line excluded): 1.2084
+- rows 23826; dt first 163.6 last 169.5 min 149.1; dt at 10 % steps: 163.6 168.8 155.8 161.2 156.8 167 169.4 169.4 169.4 160.2 169.5
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/Z/rst/bsg3d.00014.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/Z/rst/bsg3d.00015.rst
+- CLEAN PLEDGER max |END|/gross 1.918e-15 (23826 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 4.941e-14, max |.| 5.268e-14 (23826 rows)
+- FREFDYN |r| (bands 0-3; bands inside or straddling r_s) and a_ref:
+  - first (cycle 29700): 1.782e+01 / 3.570e+02, 4.459e+02 / 2.724e+02, 3.053e+02 / 2.573e+02, 1.363e+02 / 1.865e+02
+  - +263 (cycle 29920): 1.245e+01 / 3.570e+02, 3.772e+02 / 2.724e+02, 2.485e+02 / 2.573e+02, 1.571e+02 / 1.865e+02
+  - +4223 (cycle 33880): 1.609e+01 / 3.570e+02, 3.959e+02 / 2.724e+02, 2.243e+02 / 2.573e+02, 2.104e+02 / 1.865e+02
+  - +8163 (cycle 37820): 1.192e+01 / 3.570e+02, 4.133e+02 / 2.724e+02, 3.232e+02 / 2.573e+02, 8.809e+01 / 1.865e+02
+  - +12087 (cycle 41744): 1.891e+01 / 3.570e+02, 3.711e+02 / 2.724e+02, 2.194e+02 / 2.573e+02, 9.153e+01 / 1.865e+02
+  - +15980 (cycle 45637): 9.004e+00 / 3.570e+02, 6.141e+02 / 2.724e+02, 3.005e+02 / 2.573e+02, 2.373e+02 / 1.865e+02
+  - +19857 (cycle 49514): 1.103e+01 / 3.570e+02, 4.188e+02 / 2.724e+02, 2.721e+02 / 2.573e+02, 1.219e+02 / 1.865e+02
+  - +23796 (cycle 53453): 1.416e+01 / 3.570e+02, 3.672e+02 / 2.724e+02, 3.129e+02 / 2.573e+02, 1.724e+02 / 1.865e+02
+  - last (cycle 53450): 1.416e+01 / 3.570e+02, 3.672e+02 / 2.724e+02, 3.129e+02 / 2.573e+02, 1.724e+02 / 1.865e+02
+- shell means (r < r_s | r_s..wb_rmax): v_r/c_s and KE [erg/cm^3]:
+  - +263: v_r/c_s -3.074e-03 | -9.809e-02; KE 1.053e+05 | 1.201e+03
+  - +4223: v_r/c_s 7.872e-05 | -1.448e-01; KE 1.137e+05 | 1.075e+03
+  - +8163: v_r/c_s -5.271e-04 | -1.642e-01; KE 1.072e+05 | 8.633e+02
+  - +12087: v_r/c_s 5.477e-03 | -9.078e-02; KE 1.032e+05 | 7.975e+02
+  - +15980: v_r/c_s -2.419e-03 | -1.825e-03; KE 1.048e+05 | 8.889e+02
+  - +19857: v_r/c_s -3.218e-03 | -1.712e-01; KE 1.050e+05 | 1.192e+03
+  - +23796: v_r/c_s -5.550e-03 | -2.274e-01; KE 1.100e+05 | 1.164e+03
+  - +23826: v_r/c_s -5.891e-03 | -2.255e-01; KE 1.096e+05 | 1.152e+03
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int): +0: 4.686954e+37, 1.284351e+42, 7.617964e+41; +3971: 4.695592e+37, 1.342763e+42, 8.064552e+41; +7942: 4.698799e+37, 1.312677e+42, 7.526217e+41; +11913: 4.657082e+37, 1.227825e+42, 6.878345e+41; +15884: 4.643943e+37, 1.259645e+42, 7.379121e+41; +19855: 4.668950e+37, 1.265773e+42, 7.691731e+41; +23825: 4.705551e+37, 1.320177e+42, 7.832703e+41
+
+#### t9mlt F
+- 2026-11-29 09:46:09 rc=0 end: Terminating on wall clock limit wall=28941 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-37700, elapsed every 50; the end-of-run line excluded): 2.8900
+- rows 9962; dt first 87.4 last 94.75 min 87.4; dt at 10 % steps: 87.4 95.03 94.72 95.13 95.12 95.04 95.04 94.76 94.89 95.24 94.75
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00014.rst
+- CLEAN PLEDGER max |END|/gross 6.164e-16 (9962 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -4.814e-15, max |.| 9.160e-15 (9962 rows)
+- FREFDYN |r| (bands 0-1; bands inside or straddling r_s) and a_ref:
+  - first (cycle 27850): 3.258e+03 / 1.170e+03, 2.812e+03 / 8.626e+02
+  - +189 (cycle 28026): 3.169e+03 / 1.170e+03, 2.195e+03 / 8.626e+02
+  - +1781 (cycle 29618): 2.829e+03 / 1.170e+03, 2.226e+03 / 8.626e+02
+  - +3375 (cycle 31212): 2.846e+03 / 1.170e+03, 2.826e+03 / 8.626e+02
+  - +4966 (cycle 32803): 2.545e+03 / 1.170e+03, 2.582e+03 / 8.626e+02
+  - +6558 (cycle 34395): 4.568e+03 / 1.170e+03, 2.240e+03 / 8.626e+02
+  - +8150 (cycle 35987): 3.159e+03 / 1.170e+03, 2.208e+03 / 8.626e+02
+  - +9745 (cycle 37582): 2.993e+03 / 1.170e+03, 2.586e+03 / 8.626e+02
+  - last (cycle 37750): 3.569e+03 / 1.170e+03, 2.455e+03 / 8.626e+02
+- shell means (r < r_s | r_s..wb_rmax): v_r/c_s and KE [erg/cm^3]:
+  - +189: v_r/c_s 4.372e-02 | -6.671e-01; KE 5.998e+05 | 1.387e+04
+  - +1781: v_r/c_s 5.206e-02 | -5.378e-01; KE 5.559e+05 | 1.468e+04
+  - +3375: v_r/c_s 6.755e-02 | -4.445e-01; KE 5.142e+05 | 1.373e+04
+  - +4966: v_r/c_s 5.180e-02 | -7.369e-01; KE 4.760e+05 | 1.365e+04
+  - +6558: v_r/c_s 5.002e-02 | -5.055e-01; KE 4.662e+05 | 1.305e+04
+  - +8150: v_r/c_s 7.464e-02 | -2.342e-01; KE 4.654e+05 | 1.378e+04
+  - +9745: v_r/c_s 5.908e-02 | -4.288e-01; KE 4.741e+05 | 1.117e+04
+  - +9962: v_r/c_s 7.524e-02 | -5.447e-01; KE 4.753e+05 | 1.129e+04
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int): +0: 8.937610e+38, 3.267432e+43, 1.210166e+43; +1660: 8.840951e+38, 3.023493e+43, 1.238543e+43; +3320: 8.938646e+38, 2.782702e+43, 1.287566e+43; +4980: 8.980137e+38, 2.570070e+43, 1.334453e+43; +6640: 9.026830e+38, 2.513475e+43, 1.408933e+43; +8300: 8.930043e+38, 2.527297e+43, 1.464927e+43; +9960: 8.991336e+38, 2.548221e+43, 1.492377e+43; +9961: 8.990841e+38, 2.548177e+43, 1.492368e+43
+
+#### t9mlt Z
+- 2026-11-29 09:46:03 rc=0 end: Terminating on wall clock limit wall=28936 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-37550, elapsed every 50; the end-of-run line excluded): 2.9339
+- rows 9810; dt first 87.4 last 94.9 min 87.4; dt at 10 % steps: 87.4 94.97 94.77 95.03 95 95.18 95.13 94.77 95.04 95.08 94.9
+- final rst: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00014.rst
+- CLEAN PLEDGER max |END|/gross 6.283e-16 (9810 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -5.173e-15, max |.| 9.664e-15 (9810 rows)
+- FREFDYN |r| (bands 0-1; bands inside or straddling r_s) and a_ref:
+  - first (cycle 27850): 3.255e+03 / 1.172e+03, 2.864e+03 / 9.275e+02
+  - +189 (cycle 28026): 3.173e+03 / 1.172e+03, 2.127e+03 / 9.275e+02
+  - +1781 (cycle 29618): 3.007e+03 / 1.172e+03, 2.128e+03 / 9.275e+02
+  - +3376 (cycle 31213): 3.248e+03 / 1.172e+03, 2.449e+03 / 9.275e+02
+  - +4967 (cycle 32804): 3.081e+03 / 1.172e+03, 2.230e+03 / 9.275e+02
+  - +6559 (cycle 34396): 3.875e+03 / 1.172e+03, 1.978e+03 / 9.275e+02
+  - +8152 (cycle 35989): 2.986e+03 / 1.172e+03, 2.661e+03 / 9.275e+02
+  - +9747 (cycle 37584): 3.148e+03 / 1.172e+03, 2.193e+03 / 9.275e+02
+  - last (cycle 37600): 3.148e+03 / 1.172e+03, 2.193e+03 / 9.275e+02
+- shell means (r < r_s | r_s..wb_rmax): v_r/c_s and KE [erg/cm^3]:
+  - +189: v_r/c_s 4.360e-02 | -6.669e-01; KE 5.997e+05 | 1.386e+04
+  - +1781: v_r/c_s 5.087e-02 | -5.474e-01; KE 5.533e+05 | 1.452e+04
+  - +3376: v_r/c_s 6.694e-02 | -4.539e-01; KE 5.103e+05 | 1.342e+04
+  - +4967: v_r/c_s 6.034e-02 | -4.774e-01; KE 4.735e+05 | 1.361e+04
+  - +6559: v_r/c_s 5.085e-02 | -8.422e-01; KE 4.581e+05 | 1.295e+04
+  - +8152: v_r/c_s 3.963e-02 | -8.132e-01; KE 4.511e+05 | 1.283e+04
+  - +9747: v_r/c_s 5.452e-02 | -5.079e-01; KE 4.518e+05 | 1.257e+04
+  - +9810: v_r/c_s 5.144e-02 | -4.955e-01; KE 4.521e+05 | 1.252e+04
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int): +0: 8.937610e+38, 3.267432e+43, 1.210166e+43; +1635: 8.818952e+38, 3.017653e+43, 1.233168e+43; +3270: 8.918609e+38, 2.777873e+43, 1.275663e+43; +4905: 8.952412e+38, 2.556215e+43, 1.316881e+43; +6540: 9.036545e+38, 2.470663e+43, 1.363831e+43; +8175: 8.896331e+38, 2.435768e+43, 1.388388e+43; +9809: 8.703289e+38, 2.436504e+43, 1.430708e+43

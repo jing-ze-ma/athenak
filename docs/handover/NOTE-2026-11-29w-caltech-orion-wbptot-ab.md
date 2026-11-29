@@ -132,3 +132,50 @@
   - bsg F + Z: 8774640 (02-03), 2 GPUs each.
   - t9mlt F: 8774639 (02-09); t9mlt Z: 8774641 (02-11); 4 GPUs each.
 - All three holders are kept (USER). The morning NOTE follows with the 29y report list.
+
+## 29y overnight long runs: morning report (your 29y; F fixed vs Z frozen WB reference, e08e4a6b1)
+- All four runs ended normally on the 8 h wall clock limit (athena -t 08:00:00; final rst written).
+  - rc 0, CLEAN WARNING 0 (and no restart-key lines), FATAL 0, DT_RETRY 0 in all four.
+- **Output cadence: a script error.** My output2/3/5 command-line keys did not reach athena: the arm function called a helper that reused my variable name. So the deck cadences applied:
+  - hydro_w and vet every 43200 s of sim time for bsg (~262 cycles, 92 dumps per arm) and every 10800 s for t9mlt (~114 cycles, 86-87 dumps per arm);
+  - rst at the deck's output5 cadence, plus the final rst;
+  - vet_vet, vet_face and log at the deck cadence.
+  - The physics keys (F/Z reference keys, ledgers, nlim, final_restart) did apply, as the dump headers show. The results are valid; there are just more dumps than asked (about 975 GB in wbptot_1129/long, kept for now).
+  - The rst cleaner kept the newest 2 per arm.
+
+### Summary per star
+| | bsg F | bsg Z | t9mlt F | t9mlt Z |
+|---|---|---|---|---|
+| cycles | 23965 | 23826 | 9962 | 9810 |
+| s/cycle | 1.202 (2 GPUs) | 1.208 (2 GPUs) | 2.890 (4 GPUs) | 2.934 (4 GPUs) |
+| dt first / last / min [s] | 163.6 / 166.2 / 143.9 | 163.6 / 169.5 / 149.1 | 87.4 / 94.75 / 87.4 | 87.4 / 94.9 / 87.4 |
+| retries / CW / FATAL | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| PLEDGER max \|END\|/gross | 1.8e-15 | 1.9e-15 | 6.2e-16 | 6.3e-16 |
+| stardrive residual max | 5.2e-14 | 5.3e-14 | 9.2e-15 | 9.7e-15 |
+
+### CLEAN FREFDYN |a_rad - a_ref|, mean over all FREFDYN lines (every 50 cycles), inside r_s
+- bsg (bands 0-3):
+  - Z/F = 0.979, 0.948, 0.972, 0.931.
+  - Second half of the run: 0.948, 0.962, 0.992, 0.941.
+  - So frozen is 2-7 % lower, within the +-10 % 'equal' band; no runaway.
+- t9mlt (band 0 inside r_s, band 1 straddles):
+  - Z/F = 1.001, 1.016.
+  - Second half: 1.022, 1.052. Equal.
+- Snapshots at start and at about 1.5 h intervals, plus all dumps: report_condensed.txt and report_*_full.txt.
+
+### dt
+- Frozen leaves dt as fixed. bsg Z sampled at 10 % steps: 163.6-169.5 s, with a minimum of 149.1 (F: 143.9). t9mlt: about 95 s throughout in both arms.
+
+### Shell means for your |w0 - bg|/p
+- caltech_results/WBPTOT_29y/shellmeans_29y_<star>_<arm>_+<offset>.npz, one file per dump (357 files, 7 MB).
+  - Each holds r, rho, eint, T, E, F_r per x1 cell, sin(theta)-weighted.
+  - T = mu m_u (2/3 eint)/(k_B rho).
+- v_r/c_s and KE (r < r_s | r_s..wb_rmax) and L_top are in report_condensed.txt. The arms agree in both regions within the run-to-run scatter.
+
+### Final rst (kept, for a bitwise continuation)
+- bsg/F: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/F/rst/bsg3d.00014.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/F/rst/bsg3d.00015.rst 
+- bsg/Z: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/Z/rst/bsg3d.00014.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/bsg/Z/rst/bsg3d.00015.rst 
+- t9mlt/F: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/F/rst/t9l62.00014.rst 
+- t9mlt/Z: /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00013.rst /resnick/groups/carnegie_poc/jingze/wbptot_1129/long/t9mlt/Z/rst/t9l62.00014.rst 
+
+All three holders are kept (USER). They are idle since 09:46.
