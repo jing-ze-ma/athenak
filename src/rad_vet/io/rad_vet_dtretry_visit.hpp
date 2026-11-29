@@ -845,6 +845,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_sig : long long *
 //   vgd_ipc_err : int *
 //   vgd_ipc_seq : long long (protocol counter, kept monotonic)
+//   vgd_ipc_hsb : Kokkos::View<Real *, Kokkos::SharedHostPinnedSpace> (mixed IPC host staging, written before read)
+//   vgd_ipc_hrb : Kokkos::View<Real *, Kokkos::SharedHostPinnedSpace> (mixed IPC host staging, written before read)
 //   vgd_hlp : ScHlPend
 //   vgd_tabf : std::future<void>
 //   vgd_tex : DevExeSpace
