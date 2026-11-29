@@ -19,6 +19,7 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
@@ -393,6 +394,58 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
+  });
+  LayerSlopeRHS();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerSlopeRHS
+//! \brief layered mesh: the operator's ghosts across an interface are piecewise constant
+//! in the Krylov solve (a linear M-matrix operator, D4); the pass's E (CLW_EK) with the
+//! limited (minmod) slope of the coarse cells moves each fine sub-face's flux by c (E
+//! sloped - E constant) of its ghost, which the
+//! right-hand side takes explicitly, the coarse row as the mean of its sub-faces' (one
+//! flux per sub-face, as LayerOperatorMatch); no-op otherwise
+
+void RadiationVet::LayerSlopeRHS() {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered) return;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb = pmy_pack->nmb_thispack;
+  const int n3 = id.nx3 + 2*id.ng*pm->three_d, n2 = id.nx2 + 2*id.ng;
+  const int n1 = id.nx1 + 2*id.ng;
+  if (cln_lay.extent_int(0) != nmb) Kokkos::realloc(cln_lay, nmb, 2, n3, n2, n1 + 1);
+  if (cln_lays.extent_int(0) != nmb) Kokkos::realloc(cln_lays, nmb, 2, n3, n2, n1);
+  auto w = cln_w;
+  auto es = cln_lays;
+  par_for("cln_laysc", DevExeSpace(), 0, nmb - 1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    es(m,0,k,j,i) = w(m,CLW_EK,k,j,i);
+    es(m,1,k,j,i) = w(m,CLW_EK,k,j,i);
+  });
+  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 0, 1, true);    // sloped ghosts
+  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 1, 1, false);   // constant ghosts
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  auto lay = cln_lay;
+  auto rl = pm->play->Roles();
+  Kokkos::deep_copy(DevExeSpace(), lay, 0.0);
+  par_for("cln_laysf", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
+  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+    if (rl(2*m + s, 0) != 1) return;
+    const int f = s ? ie + 1 : is, g = s ? ie + 1 : is - 1;   // the face, its ghost cell
+    Real al, ar;
+    FaceWeights(*px, 0, m, k, j, f, al, ar);
+    lay(m,0,k,j,f) = (s ? ar : al)*(es(m,0,k,j,g) - es(m,1,k,j,g));
+  });
+  pm->play->FixFlux(cln_lay, 0, 1);   // the coarse faces: their sub-faces' mean
+  const Real h = x.h;
+  par_for("cln_laysb", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
+  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+    if (rl(2*m + s, 0) == 0) return;
+    const int i = s ? ie : is, f = s ? ie + 1 : is;
+    w(m,CLW_B,k,j,i) -= (s ? h : -h)*DivW(*px, 0, m, k, j, i, s)*lay(m,0,k,j,f);
   });
 }
 
