@@ -145,3 +145,22 @@ several MeshBlocks along x1 need <mesh>/layout_tile_x1 L (dividing meshblock nx1
 - K0r fenced line: `<rad_vet> vet_gd: rank 0 fenced seconds: source 6.050220e-01, sweeps 4.731192e+01 (of which per-shell halo+walls 4.662935e+01, of which MPI wait 1.673881e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
 - K0r (07424ce97) = K0n (89783b41a) within 0.4 % (0.818 vs 0.821 s/cycle; sweeps 0.3943 vs 0.3940). So 89783b41a costs nothing on one level. The +4 % against K0s2 on 8989c720c (0.789) comes from the vet-next7c base, not from 89783b41a.
 - K3n still waits for your OK on mesh/layout_tile_x1. Dumps deleted.
+
+## 29f: K3n = 128 256 128 + mesh/layout_tile_x1=0 on 89783b41a (athena_rns, md5 a68f849a), shell deck and keys as K0n, 02-11 alone, 4 GPUs
+- K3n athena_rns_89783b41a 4 GPU hpc-sm-02-11 rc=0 wall=263 s end: Terminating on cycle limit FATAL 0 CW 0 (layout_tile_x1=0)
+| arm | GPUs | s/cycle (61-119) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle | builds/cycle | cut shell | VET solve: clean stage steps s/cycle | Krylov it/cycle | stage - rays | total - stage (hydro + rest) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K3n | 4 | 1.8604 | 9.018e+06 | 0.0053 / 1.3725 (1.1849, 0.4816) | 1.0 | n/a | 1.9232 | 79.6 | 0.5454 | -0.0627 |
+| K0n | 4 | 0.8214 | 2.043e+07 | 0.0049 / 0.3940 (0.3886, 0.1391) | 1.0 | n/a | 0.9196 | 80.6 | 0.5207 | -0.0982 |
+| K3s | 4 | 2.0207 | 8.303e+06 | 0.0074 / 1.3643 (1.2545, 0.4835) | 1.0 | n/a | 2.0698 | 81.3 | 0.6981 | -0.0491 |
+| K0s2 | 4 | 0.7891 | 2.126e+07 | 0.0049 / 0.3373 (0.3340, 0.1403) | 1.0 | n/a | 0.8888 | 79.9 | 0.5466 | -0.0997 |
+- K3n log lines:
+  - `<rad_vet> vet_gd: rank 0 fenced seconds: source 6.316184e-01, sweeps 1.646955e+02 (of which per-shell halo+walls 1.421842e+02, of which MPI wait 5.779352e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+  - `<rad_vet> vet_gd halo (rank 0): exchanges 6.255700e+04, bytes sent 7.126181e+12 (1.139150e+08 per exchange), post 1.373338e-01 s, partners 1; band-clamped lateral reads (ALL ranks, all sweeps) 0.000000e+00`
+
+### Reading (cycles 61-119)
+- K3n / K0n on the same binary: **2.26x** s/cycle (1.860 vs 0.821). Sweeps 1.3725 vs 0.3940: **3.48x**. Halo+walls 1.185 vs 0.389 (3.05x); MPI wait 0.482 vs 0.139.
+- Against K3s (8989c720c): s/cycle -8 % (2.021 -> 1.860). The sweeps are unchanged (1.3643 -> 1.3725); halo+walls fall 1.255 -> 1.185 (-6 %); MPI wait is the same.
+- The overlap and the device-side ScX1Pass save about 0.07 s/cycle of halo+walls. The sweeps stay 3.5x K0n's, far from your target (close to K0n), and above your 2x floor.
+- The halo line shows 1 partner and 1.14e8 bytes per exchange for K3n, against 2 partners and 1.79e7 bytes on K0s2: each level's lateral block is 256 x 128 wide.
+- Dumps deleted.
