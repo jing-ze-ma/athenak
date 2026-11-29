@@ -17,27 +17,28 @@ namespace radvet {
 struct ScLG {
   bool on = false;
   Real x2a = 0.0, dx2 = 1.0, x3a = 0.0, dx3 = 1.0;
-  Kokkos::View<int**, DevMemSpace> o;            // (m, 0|1): global j|k of the first cell
+  Kokkos::View<int**, DevMemSpace> o;            // (m, 0|1|2): global j|k of the first
+                                                 // cell, the row's lateral factor
   Kokkos::View<int**, DevMemSpace>::HostMirror oh;
 
   template <class TB> KOKKOS_INLINE_FUNCTION
   Real Th(const TB &mb, const int m, const int j, const int js) const {
-    return on ? x2a + (static_cast<Real>(o(m,0) + j - js) + 0.5)*dx2
+    return on ? x2a + (static_cast<Real>(o(m,0) + j - js) + 0.5)*(dx2*o(m,2))
              : mb.d_view(m).x2min + (j - js + 0.5)*mb.d_view(m).dx2;
   }
   template <class TB> KOKKOS_INLINE_FUNCTION
   Real Ph(const TB &mb, const int m, const int k, const int ks) const {
-    return on ? x3a + (static_cast<Real>(o(m,1) + k - ks) + 0.5)*dx3
+    return on ? x3a + (static_cast<Real>(o(m,1) + k - ks) + 0.5)*(dx3*o(m,2))
              : mb.d_view(m).x3min + (k - ks + 0.5)*mb.d_view(m).dx3;
   }
   template <class TB> KOKKOS_INLINE_FUNCTION
-  Real Dx2(const TB &mb, const int m) const {return on ? dx2 : mb.d_view(m).dx2;}
+  Real Dx2(const TB &mb, const int m) const {return on ? dx2*o(m,2) : mb.d_view(m).dx2;}
   template <class TB> KOKKOS_INLINE_FUNCTION
-  Real Dx3(const TB &mb, const int m) const {return on ? dx3 : mb.d_view(m).dx3;}
+  Real Dx3(const TB &mb, const int m) const {return on ? dx3*o(m,2) : mb.d_view(m).dx3;}
   // js + floor((t - x2min_b)/dx2_b + 0.5): the band row (origin js) nearest the face t
   template <class TB> KOKKOS_INLINE_FUNCTION
   Real Jw(const TB &mb, const int m, const int js, const Real t) const {
-    return on ? (js - o(m,0)) + floor((t - x2a)/dx2 + 0.5)
+    return on ? (js - o(m,0)) + floor((t - x2a)/(dx2*o(m,2)) + 0.5)
              : js + floor((t - mb.d_view(m).x2min)/mb.d_view(m).dx2 + 0.5);
   }
   // the band-row / column offset to the global index (0 when off)
@@ -55,18 +56,18 @@ struct ScLG {
   // host versions (mb.h_view)
   template <class TB>
   Real ThH(const TB &mb, const int m, const int j, const int js) const {
-    return on ? x2a + (static_cast<Real>(oh(m,0) + j - js) + 0.5)*dx2
+    return on ? x2a + (static_cast<Real>(oh(m,0) + j - js) + 0.5)*(dx2*oh(m,2))
              : mb.h_view(m).x2min + (j - js + 0.5)*mb.h_view(m).dx2;
   }
   template <class TB>
   Real PhH(const TB &mb, const int m, const int k, const int ks) const {
-    return on ? x3a + (static_cast<Real>(oh(m,1) + k - ks) + 0.5)*dx3
+    return on ? x3a + (static_cast<Real>(oh(m,1) + k - ks) + 0.5)*(dx3*oh(m,2))
              : mb.h_view(m).x3min + (k - ks + 0.5)*mb.h_view(m).dx3;
   }
   template <class TB>
-  Real Dx2H(const TB &mb, const int m) const {return on ? dx2 : mb.h_view(m).dx2;}
+  Real Dx2H(const TB &mb, const int m) const {return on ? dx2*oh(m,2) : mb.h_view(m).dx2;}
   template <class TB>
-  Real Dx3H(const TB &mb, const int m) const {return on ? dx3 : mb.h_view(m).dx3;}
+  Real Dx3H(const TB &mb, const int m) const {return on ? dx3*oh(m,2) : mb.h_view(m).dx3;}
 };
 
 }  // namespace radvet
