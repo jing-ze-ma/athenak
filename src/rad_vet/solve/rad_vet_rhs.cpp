@@ -372,6 +372,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
+  LayerSlopeRHS();   // (every pass: not only with newton_conv = budget)
   if (!bud) return;
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;
@@ -395,7 +396,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
   });
-  LayerSlopeRHS();
 }
 
 //----------------------------------------------------------------------------------------
