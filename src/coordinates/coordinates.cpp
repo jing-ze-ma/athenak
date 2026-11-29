@@ -805,8 +805,18 @@ void Coordinates::GnomonicEquiangleRaiseVel(DvceArray5D<Real> &u0,
   // default kernel when no floor switch is enabled (EOS_Data::floors_legacy): kept
   // separate to preserve its floating-point results
   if (eos_data.floors_legacy) {
-    par_for("cs_raisev", DevExeSpace(), 0,nmb1, kl,ku, jl,ju, il,iu,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    // the floors' energy in active cells -> the floor ledger (flr_de_v), as below
+    auto &lid = pmy_pack->pmesh->mb_indcs;
+    const int lis = lid.is, lie = lid.ie, ljs = lid.js, lje = lid.je;
+    const int lks = lid.ks, lke = lid.ke;
+    auto lvol_ = volume;
+    Real lde_ = 0.0;
+    Kokkos::parallel_reduce("cs_raisev", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+                            DevExeSpace(), {0, kl, jl, il}, {nmb1 + 1, ku + 1, ju + 1, iu + 1}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &sde) {
+      const bool lact = (i >= lis && i <= lie && j >= ljs && j <= lje && k >= lks &&
+                         k <= lke);
+      const Real e_in = u0(m,IEN,k,j,i);
       const Real c = cos_cell_(m,k,j);
       const Real det = 1.0 - c*c;
       const Real d = u0(m,IDN,k,j,i);
@@ -855,7 +865,10 @@ void Coordinates::GnomonicEquiangleRaiseVel(DvceArray5D<Real> &u0,
         }
       }
       w0(m,IEN,k,j,i) = eint;
-    });
+      if (lact) {sde += lvol_(m,k,j,i)*(u0(m,IEN,k,j,i) - e_in);}
+    }, Kokkos::Sum<Real>(lde_));
+    pmy_pack->pmesh->ecounter.flr_de_v += lde_*((pmy_pack->phydro != nullptr) ?
+                                          pmy_pack->phydro->peos->flr_w : 1.0);
     return;
   }
 
