@@ -639,7 +639,8 @@ def t_order_space(c):
     ns = [16, 32, 64, 128]
     sol = {'E': [], 'v': []}
     for n in ns:
-        d = c.run('wave_cart.athinput', 'N%d' % n, {'mesh/nx1': n, 'meshblock/nx1': n})
+        d = c.run('wave_cart.athinput', 'N%d' % n, {'mesh/nx1': n, 'meshblock/nx1': n,
+                                                     'rad_vet/newton_conv': 'strict'})
         m, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
         sol['E'].append(m['vet_e'].mean(axis=(0, 1)))
         sol['v'].append(h['velx'].mean(axis=(0, 1)))
@@ -1099,7 +1100,7 @@ def t_order_mhd(c):
     (z ~ 1e6) with Ohmic and ambipolar diffusion (explicit in the stages; _rkg: by the
     Strang RKG super-steps around the step); successive
     orders of E, v_x and the transverse field.  Strict solves where the exchange is stiff
-    (the thin wave does not reach them: its own tolerances)."""
+    (the thin wave: newton_conv = strict at the default tolerances, from the deck)."""
     out = {}
     strict = {'rad_vet/newton_conv': 'strict', 'rad_vet/solver_tol': 1e-14,
               'rad_vet/newton_tol': 1e-13}
@@ -1403,7 +1404,7 @@ def t_radwave(c):
              'hydro/rad_signal_speed_diff': 'false' if diff == 'false' else 'true',
              'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false',
              'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
-             'problem/radwave_amp': amp, 'output2/dt': tl/32}
+             'problem/radwave_amp': amp, 'output2/dt': tl/32, 'rad_vet/newton_conv': 'strict'}
         if diff == 'phase':
             o['hydro/rad_signal_speed_phase'] = 'true'
         else:
@@ -2568,12 +2569,9 @@ def t_cart_stretch(c):
         for n in ns:
             if tag == 'mwave':
                 o = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0]
-                # (cfl 0.15: at 0.3 the coupled radiation's time error is the 64-cell
-                # run's error, on uniform grids as well)
-                o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim'],
-                          'time/cfl_number': 0.15})
+                o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim']})
             else:
-                o = {'mesh/nx1': n, 'meshblock/nx1': n}
+                o = {'mesh/nx1': n, 'meshblock/nx1': n, 'rad_vet/newton_conv': 'strict'}
             d = c.run(deck, '%s%d' % (tag, n), dict(CSTR, **o))
             out['warnings'] += warn(d)
             w = vett.last_bin(d, 'mhd_w_bcc' if tag == 'mwave' else 'hydro_w')

@@ -241,7 +241,7 @@
   }
  },
  "order_mhd": {
-  "_about": "fast wave under <mhd>, dt T/64 ... T/512, finest pair; arms: '' thin (x = 1e-6, its own tolerances: E stays at the solve tolerance, err ~ 1e-9, reported only), _stiff (x = 100), _ni (x = 1, Ohm + ambipolar); sdirk2",
+  "_about": "fast wave under <mhd>, dt T/64 ... T/512, finest pair; arms: '' thin (x = 1e-6, strict solves at the default tolerances: E err ~ 1e-9, reported only), _stiff (x = 100), _ni (x = 1, Ohm + ambipolar); sdirk2",
   "last": true,
   "min": {
    "order_v": 1.7,

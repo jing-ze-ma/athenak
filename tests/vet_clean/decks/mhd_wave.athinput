@@ -45,6 +45,7 @@ rad_signal_speed = true
 
 <rad_vet>
 closure_form = eddington
+newton_conv = strict
 c_light = 10
 e_floor = 1.0e-30
 kappa_p = 0.10000000000000001

@@ -45,6 +45,7 @@ rsolver = advect
 gamma = 1.666666666666667
 
 <rad_vet>
+newton_conv = strict
 c_light = 1.0
 e_floor = 1.0e-30
 kappa_p = 0.02
