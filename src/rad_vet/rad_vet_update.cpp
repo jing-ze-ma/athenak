@@ -111,7 +111,8 @@ static Real CsTorque(const SolveArgs &x, const int e, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::LayerMatch
 //! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
-//! of the fine sub-faces' (mesh_layers.cpp); no-op otherwise
+//! of the fine sub-faces' (spherical polar: area-weighted; mesh_layers.cpp); no-op
+//! otherwise
 
 void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
   Mesh *pm = pmy_pack->pmesh;
