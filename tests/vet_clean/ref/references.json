@@ -109,6 +109,10 @@
    "redo05_retry_lines": 1
   }
  },
+ "layer_rays": {
+  "_about": "rays across layer_f 1:2:1 interfaces (rhse_cart, extrap1, 4 ranks): 40 cycles vs 20 + restart bitwise, no CLEAN WARNING",
+  "equal": {"maxdiff": 0.0, "warnings": 0}
+ },
  "x1_blocks_sp": {
   "_about": "shell_sp, layout_tile_x1 8: 1 / 2 / 4 MeshBlocks along x1 bitwise, 2 on 1 and 2 ranks bitwise, restart bitwise",
   "equal": {

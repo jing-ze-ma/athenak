@@ -332,20 +332,40 @@ def t_merge_lat(c):
 # ---------------------------------------------------------------------------------------
 # restart and dt_retry: bitwise
 
-def restart_pair(c, deck, n, nr, over=None):
+def restart_pair(c, deck, n, nr, over=None, ranks=1):
     """n cycles straight vs nr cycles + restart to n: largest difference of the dumps."""
     o = dict(over or {}, **{'time/nlim': n})
-    a = c.run(deck, 'straight', o)
+    a = c.run(deck, 'straight', o, ranks=ranks)
     o.update({'time/nlim': nr, 'output9/file_type': 'rst', 'output9/dcycle': nr})
-    b = c.run(deck, 'restarted', o)
+    b = c.run(deck, 'restarted', o, ranks=ranks)
     rst = sorted(vett.glob_rst(b))[-1]
     for f in vett.bins(b) + vett.hsts(b):
         os.remove(f)
-    c.run(deck, 'restarted', {'time/nlim': n}, restart=os.path.relpath(rst, b))
+    c.run(deck, 'restarted', {'time/nlim': n}, restart=os.path.relpath(rst, b), ranks=ranks)
     for f in vett.glob_rst(b):
         os.remove(f)
     nf, mx, _ = vett.compare_dirs(a, b, last_only=True)
     return dict(files=nf, maxdiff=mx)
+
+
+def t_layer_rays(c):
+    """rays on a layered mesh (layer_f 1:2:1, the slab across both 1:2 interfaces): the
+    well-balanced scattering envelope (rhse_cart, extrap1) on 4 ranks, 40 cycles straight
+    vs 20 + a restart bitwise (maxdiff: no lagged ray state across an interface), no
+    CLEAN WARNING."""
+    o = {'hydro/wellbalance_static': 'false', 'hydro/wellbalance_static_reconst': 'false',
+         'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true', 'hydro/wb_dirs': 'all',
+         'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_arad_md',
+         'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024,
+         'mesh/use_grid_stretch_r': 'false', 'mesh/nx2': 8, 'mesh/x2max': 0.5,
+         'meshblock/nx2': 4, 'meshblock/nx1': 12, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 0, 'hydro/dfloor_flux_limit': 'false',
+         'rad_vet/closure_form': 'extrap1', 'mesh/layer_f': '1:2:1',
+         'mesh/layer_x1': '1.25:1.75'}
+    out = restart_pair(c, 'rhse_cart.athinput', 40, 20, o, ranks=4)
+    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, d, 'run.log')).read())
+                          for d in ('straight', 'restarted'))
+    return out
 
 
 def t_restart_fixes(c):
@@ -2660,6 +2680,7 @@ TESTS = [  # name, function, in --quick
     ('restart_cs', t_restart_cs, False),
     ('dt_retry', t_dt_retry, True),
     ('layout_tile', t_layout_tile, True),
+    ('layer_rays', t_layer_rays, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),
     ('hst_ranks', t_hst_ranks, False),
