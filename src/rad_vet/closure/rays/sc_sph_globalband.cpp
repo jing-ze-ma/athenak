@@ -62,7 +62,8 @@ void RadiationVet::ScGlobalBandInit() {
   const int ngb = pm->nmb_total;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, w = vgd_w;
   const int c2w = nx2 + 2*w, c3w = nx3 + 2*w;
-  const int nt2 = pm->mesh_indcs.nx2, nt3 = pm->mesh_indcs.nx3;
+  const int nt2m = pm->mesh_indcs.nx2, nt3m = pm->mesh_indcs.nx3;
+  const int nt2 = nt2m, nt3 = nt3m;
   const int nb2 = vgd_nb2, nb3 = vgd_nb3;
   if (pm->multilevel) {ScFatal("vet_gd_band_global: SMR/AMR not supported");}
   if (nb2*nx2 != nt2 || nb3*nx3 != nt3 || (vgd_pol && (nt3 % 2) != 0)) {
@@ -77,6 +78,8 @@ void RadiationVet::ScGlobalBandInit() {
   auto owner = [&](const int g, const int kk, const int jj, int &go, int &ko,
                    int &jo) -> bool {
     const LogicalLocation &l = pm->lloc_eachmb[g];
+    // (a layered mesh: the row's own lateral cell counts)
+    const int nt2 = nt2m/pm->LayF(l.lx1), nt3 = pm->three_d ? nt3m/pm->LayF(l.lx1) : nt3m;
     int J = l.lx2*nx2 + jj - w, K = l.lx3*nx3 + kk - w;
     if (!vgd_pol) {
       J = ((J % nt2) + nt2) % nt2;
@@ -142,9 +145,11 @@ void RadiationVet::ScGlobalBandInit() {
         // image across a phi wall only (keeps what its wall map reads, ScGbHaloC)
         const int jr = pm->lloc_eachmb[gr].lx2*nx2 + jj - w;
         const int kr = pm->lloc_eachmb[gr].lx3*nx3 + kk - w;
-        const bool pw = (kr < 0 || kr >= nt3);
-        const int tw = (vgd_pol || !(pw || jr < 0 || jr >= nt2)) ? 0
-                       : ((pw && jr >= 0 && jr < nt2 && vgd_raw && !vgd_thmir &&
+        const int fr = pm->LayF(pm->lloc_eachmb[gr].lx1);
+        const int nr2 = nt2/fr, nr3 = pm->three_d ? nt3/fr : nt3;
+        const bool pw = (kr < 0 || kr >= nr3);
+        const int tw = (vgd_pol || !(pw || jr < 0 || jr >= nr2)) ? 0
+                       : ((pw && jr >= 0 && jr < nr2 && vgd_raw && !vgd_thmir &&
                            vgd_thvac == 0) ? 2 : 1);
         if (rr == me && ro == me) {
           lb[d].insert(lb[d].end(), {gr - g0, kk, jj, go - g0, ko, jo, d});
