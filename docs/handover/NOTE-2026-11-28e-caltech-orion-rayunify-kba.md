@@ -42,3 +42,32 @@
   - The same two layouts without layout_tile (deck line removed): FATAL star_vet.cpp:726 `star_vet: needs ONE MeshBlock along x1 (meshblock/nx1 = mesh/nx1)`.
 - So on 8989c720c the star_vet pgen itself refuses several MeshBlocks along r, whatever the layout. Please lift that check in the pgen (and the tile check) if the bsg deck should run several levels. I did not patch anything.
 - K1/K2/K4 not run (28f); 37f021c12 not built.
+
+## 29b: one A/B pair on the shell deck (your 29b)
+- Binary: my kb2 is star_vet-only, so I built 8989c720c a second time with built_in_pgens: athena_kb2s_8989c720c, md5=2c2e2553. The first try with the star_vet binary FATALed "star_vet: needs <rad_vet>/opacity = table" (my mistake).
+- Deck: tests/vet_clean/decks/shell_sp.athinput at 8989c720c.
+  - The mesh/layout_tile line is deleted; layout_invariant_mode = tile is kept.
+  - The 27zy bsg <rad_vet> ray/direction keys are added: closure = sc, vet_gd_gl_nphi = 18, vet_gd_wall_interp / vet_gd_wall_sym / vet_gd_theta_seam_sym = true.
+  - Command line: mesh 256^3, nlim 120, ndiag 1, clean_verbose 1, outputs off. Run on 02-11 with the node alone, 4 GPUs.
+- K0s athena_kb2s_8989c720c 4 GPU hpc-sm-02-11 rc=0 wall=17 s end:  FATAL 4 CW 0
+- K3s athena_kb2s_8989c720c 4 GPU hpc-sm-02-11 rc=0 wall=277 s end: Terminating on cycle limit FATAL 0 CW 0
+
+### K0s (256 128 128): FATAL, a check (as you allowed, no variant tried)
+```
+### FATAL ERROR in /resnick/groups/carnegie_poc/jingze/wt_orion1121/kb2/src/rad_vet/rays/sc_halo.hpp
+<rad_vet>/vet_gd: vet_gd_theta_wall = mirror needs ONE MeshBlock along x2 (theta)
+```
+- On this deck theta has reflect walls (vet_gd_theta_wall = mirror). The mirror needs one MeshBlock along x2, and K0s has two. So K0s and K3s cannot both keep nx2 = 256 / 128 as written. A one-level arm with one block along theta would be 256 256 64 (4 blocks along phi). I did not run it.
+
+### K3s (128 256 128, two levels along r): ran
+| arm | GPUs | s/cycle (61-120) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle | builds/cycle | cut shell | VET solve: clean stage steps s/cycle | Krylov it/cycle | stage - rays | total - stage (hydro + rest) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K3s | 4 | 2.0670 | 8.117e+06 | 0.0074 / 1.3643 (1.2545, 0.4835) | 1.0 | n/a | 2.0698 | 81.3 | 0.6981 | -0.0029 |
+- Log lines:
+  - `Number of logical  levels of refinement = 1 (2 levels total)`
+  - `Number of physical levels of refinement = 0 (1 levels total)`
+  - `<rad_vet> clean_ray_cut: not applicable here (staggered sc rays on 3-D spherical polar or the cubed sphere, one MeshBlock along x1 only)`
+  - `<rad_vet> vet_gd: 1.210000e+02 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0.000000e+00`
+  - `<rad_vet> vet_gd: rank 0 fenced seconds: source 8.882621e-01, sweeps 1.637157e+02 (of which per-shell halo+walls 1.505448e+02, of which MPI wait 5.802344e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+- Ray sweeps take 1.364 s of 2.067 s per cycle. Of that, per-shell halo + walls is 1.255 s and MPI wait 0.484 s. The level-by-level sweep is dominated by the shell halo exchange here. There is no K0s number on this deck to compare against; for a one-level reference, the bsg K0 of 28e had sweeps 0.065 s/cycle (another grid and data).
+- Dumps deleted.
