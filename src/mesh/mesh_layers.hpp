@@ -27,6 +27,15 @@
 //! (the same in a coarse cell and its children), as for gravity along x1.
 //! - the coarse interface face's fluxes = mean of its fine sub-face fluxes, and its CT
 //! EMFs = mean of the fine edges on it: M, E, P exact, div B at round-off.
+//! Spherical polar (hydro, lateral layers): the same with the cells' volumes and the
+//! faces' areas (the fine side's, staged once): a coarse ghost is the volume mean, its
+//! momentum m_r the volume mean and its tangential part the one that keeps the
+//! children's L = sum V rhat x m (perpendicular to its rhat; merge_lat's basis moves);
+//! the prolongation keeps the volume mean (each child's offset from the parent's
+//! centroid);
+//! the coarse face's flux is sum A_f F_f / A_c, and of m_phi the torque form
+//! sum A_f Rbar_f F_f / (A_c Rbar_c) (Rbar the face's mean arm, as am_transport): M, E,
+//! the radial budget and L_z telescope.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -49,17 +58,20 @@ class LayerBV {
   // phi: the potential with etotgrav or nullptr, for the positivity test only)
   // (components c0 .. c0 + nc - 1 only; nc < 0: to the last; slope false: the fine side
   // takes its coarse cell's value, linear in u)
+  // (im: index of m_r in u, its basis moves on spherical polar; -1: scalars only)
   void FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
               const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1,
-              const bool slope = true);
+              const bool slope = true, const int im = -1);
   void FillFC(const DvceFaceFld4D<Real> &b);   // ghost face field
   // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
-  // last)
-  void FixFlux(const DvceArray5D<Real> &flx, const int c0 = 0, int nc = -1);
+  // last; im: index of m_r, m_phi = im + 2 in the torque form on spherical polar)
+  void FixFlux(const DvceArray5D<Real> &flx, const int c0 = 0, int nc = -1,
+               const int im = -1);
   void FixEMF(const DvceEdgeFld4D<Real> &e);   // coarse interface edges (E2, E3)
   // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
+  void Geometry();   // spherical polar: stages the other side's volumes, angles, areas
 
  private:
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
@@ -76,6 +88,8 @@ class LayerBV {
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
   int n1s, n2s, n3s;
   bool per2, per3;
+  bool sp = false;
+  DvceArray5D<Real> sgeo, sfa;   // staged (vol, x2v, x3v) cells, (A, A Rbar/r) x1 faces
 #if MPI_PARALLEL_ENABLED
   MPI_Comm comm;
 #endif

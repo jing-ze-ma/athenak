@@ -21,7 +21,11 @@
 //! = D, every cell's density times 10^(D (h - 1/2)), h a hash of its position; v_rand, a
 //! hashed Cartesian velocity of that size per component; vr, v_r = vr sin(pi (r -
 //! x1min)/(x1max - x1min)); vx, a uniform velocity along x; vortex = beta, the isentropic
-//! vortex (axis z, centre vortex_x, vortex_y, radius vortex_w; needs gm = 0).
+//! vortex (axis z, centre vortex_x, vortex_y, radius vortex_w; needs gm = 0); blob = A,
+//! an adiabatic pressure pulse p (1 + A exp(-|x - x_b|^2/blob_w^2)) about x_b = (blob_x,
+//! blob_y, blob_z) (a sound wave).
+//! <hydro>/wellbalance_dynamic: Phi = -gm/r in phicc0 / phi0 and the walked background's
+//! gravity (AddWbGravity) in place of the plain source.
 //! With <mhd> the field is the discrete curl of A = bnoise s(x) along x1 (rhat) on the x1
 //! edges (problem/bnoise): B_1 = 0 and div B = 0 to round-off. <mhd> also runs on a
 //! Cartesian mesh (gm = 0; periodic, unit box: s has its period; the basis is x, y, z).
@@ -110,6 +114,25 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   user_srcs_func = AmWbGravity;
   user_bcs_func = AmWbBCs;
   user_hist_func = AmWbHistory;
+  if (!mhd && pmbp->phydro->use_wellbalance_dynamic) {
+    auto pc = pmbp->phydro->phicc0, p1 = pmbp->phydro->phi0.x1f;
+    auto p2 = pmbp->phydro->phi0.x2f, p3 = pmbp->phydro->phi0.x3f;
+    auto xc = pmbp->pcoord->x1v, xf = pmbp->pcoord->xx1f;
+    const Real gm = amwb.gm;
+    const int n3 = pc.extent_int(1), n2 = pc.extent_int(2), n1 = pc.extent_int(3);
+    par_for("am_wb_phi", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, n3-1, 0, n2-1, 0,
+            n1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real c = -gm/xc(m,i);
+      pc(m,k,j,i) = c;
+      p1(m,k,j,i) = -gm/xf(m,i);
+      if (i == n1-1) p1(m,k,j,i+1) = -gm/xf(m,i+1);
+      p2(m,k,j,i) = c;
+      if (j == n2-1) p2(m,k,j+1,i) = c;
+      p3(m,k,j,i) = c;
+      if (k == n3-1) p3(m,k+1,j,i) = c;
+    });
+  }
   if (restart) return;
 
   const Real rot = pin->GetOrAddReal("problem", "rot", 0.0);
@@ -121,8 +144,10 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   const Real vr = key("vr", 0.0), vx0 = key("vx", 0.0), beta = key("vortex", 0.0);
   const Real xv = key("vortex_x", 0.0), yv = key("vortex_y", 0.0);
   const Real wv = key("vortex_w", 1.0);
+  const Real blob = key("blob", 0.0), xb = key("blob_x", 0.0), yb = key("blob_y", 0.0);
+  const Real zb = key("blob_z", 0.0), wb = key("blob_w", 1.0);
   const bool noise = drand != 0.0 || vrand != 0.0 || vr != 0.0 || vx0 != 0.0 ||
-                     beta != 0.0;
+                     beta != 0.0 || blob != 0.0;
   const Real rout = pmy_mesh_->mesh_size.x1max;
   const AmWbVars a = amwb;
   const Real gm1 = a.gamma - 1.0;
@@ -177,6 +202,10 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
       v[0] -= g*dy;
       v[1] += g*dx;
     }
+    const Real bx = r*rh[0] - xb, by = r*rh[1] - yb, bz = r*rh[2] - zb;
+    const Real gb = 1.0 + blob*exp(-(bx*bx + by*by + bz*bz)/(wb*wb));
+    p *= gb;
+    rho *= pow(gb, 1.0/a.gamma);
     auto hash = [&](const Real s) {
       const Real h = sin(r*(12.9898*rh[0] + 78.233*rh[1] + 37.719*rh[2]) + s)*43758.5453;
       return h - floor(h);
@@ -289,6 +318,8 @@ void AmWbGravity(Mesh *pm, const Real bdt) {
   const bool wbs = pmbp->phydro->use_wellbalance_static;
   auto x1v = pmbp->pcoord->x1v;
   const Real gm = amwb.gm;
+  const bool wbd = pmbp->phydro->use_wellbalance_dynamic;
+  if (wbd) pmbp->phydro->AddWbGravity(bdt, true);
   par_for("am_wb_grav", DevExeSpace(), 0, pmbp->nmb_thispack-1, indcs.ks, indcs.ke,
           indcs.js, indcs.je, indcs.is, indcs.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -296,7 +327,7 @@ void AmWbGravity(Mesh *pm, const Real bdt) {
     const Real g = -gm/(r*r);
     const Real d = w0(m,IDN,k,j,i);
     u0(m,IEN,k,j,i) += bdt*g*d*w0(m,IVX,k,j,i);
-    u0(m,IM1,k,j,i) += bdt*g*(wbs ? (d - w0wb(m,IDN,k,j,i)) : d);
+    if (!wbd) u0(m,IM1,k,j,i) += bdt*g*(wbs ? (d - w0wb(m,IDN,k,j,i)) : d);
   });
 }
 

@@ -1397,9 +1397,10 @@ void Coordinates::CoordSphericalPolar() {
       const auto &ll = pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m];
       const int sh = ll.level - rl;
       h(m,0) = static_cast<int>(ll.lx2)*indcs.nx2;
-      h(m,1) = nx2t << sh;
+      // (a layered mesh: the row's own lateral count)
+      h(m,1) = (nx2t << sh)/pmy_pack->pmesh->LayF(ll.lx1);
       h(m,2) = static_cast<int>(ll.lx3)*indcs.nx3;
-      h(m,3) = nx3t << sh;
+      h(m,3) = (nx3t << sh)/pmy_pack->pmesh->LayF(ll.lx1);
     }
     Kokkos::deep_copy(lvg, h);
   }
