@@ -155,6 +155,8 @@ DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlu
 // p -/+ rho dPhi_wb instead of the cached hydrostatic walk (see StarGravity)
 bool star_wbwin_ = false;
 bool star_wbdev_ = false;   // (wb_eos_total: the one-shot |w0 - bg|/p line)
+// the P_tot walk's radius and blend width (0: none), for StarAtmPhiEff's share of a_ref
+Real star_ptot_rs_ = 0.0, star_ptot_dw_ = 0.0;
 // he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
 // (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
 bool star_binf_ = false, star_bout_ = false;
@@ -1951,6 +1953,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (!pmbp->pradvet->fref_ptot_frz) fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
       fl.ph->wb_prad_rmax = prs;
       fl.ph->wb_prad_dw = pdw;
+      if (!pmbp->pradvet->fref_ptot_frz || pmbp->pradvet->fref_ptot_wfz) {
+        star_ptot_rs_ = prs;
+        star_ptot_dw_ = pdw;
+      }
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
     par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
@@ -5132,8 +5138,8 @@ void StarAtmPhiEff(const int ia, const int ie, const std::vector<Real> &a,
   const int n1 = static_cast<int>(pc0.size());
   pc = pc0;
   pf = pf0;
-  for (int i=ia; i<=ie; ++i) {
-    const Real ai = a[i - ia];
+  for (int i=ia; i<=ie; ++i) {   // (the P_tot walk holds the share s of a_ref)
+    const Real ai = (1.0 - WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_))*a[i - ia];
     pf[i+1] = pf[i] + (p0f[i+1] - p0f[i]) - ai*(x1f[i+1] - x1f[i]);
     pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);
   }
