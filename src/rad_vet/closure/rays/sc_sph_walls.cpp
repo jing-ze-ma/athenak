@@ -312,7 +312,8 @@ void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
 //! sums (the slab's F2, FX, F3 slots, per area): the interface face FX is not handed
 //! (each side's own, the coarse one the fine sub-faces' mean, FixFlux); a lateral face
 //! sum goes to the faces on it, a fine one's per-area mean (child-internal faces
-//! dropped), a coarse one's value on its fine faces (zero on the internal ones)
+//! dropped), a coarse one's value on its fine faces, on an internal one the mean of
+//! the coarse faces beside it
 
 void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
   Mesh *pm = pmy_pack->pmesh;
@@ -343,8 +344,14 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     if (ro(2*m + side,0) == 0) {return;}
     const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
-    const bool z = sums && ((q >= 4 && q < 8) || (ro(2*m + side,0) == 1 && !on));
-    r_(m,q*nk + t) = z ? 0.0 : t_(m,q,ks + t/nx2,js + t % nx2,idst);
+    const int k = ks + t/nx2, j = js + t % nx2;
+    Real v = (sums && q >= 4 && q < 8) ? 0.0 : t_(m,q,k,j,idst);
+    // (a finer receiver's face inside a coarse cell: the mean of the coarse faces on
+    // either side, so its two children share the coarse cell's lateral divergence)
+    if (sums && ro(2*m + side,0) == 1 && !on) {
+      v = 0.5*(v + ((q < 4) ? t_(m,q,k,j+1,idst) : t_(m,q,k+1,j,idst)));
+    }
+    r_(m,q*nk + t) = v;
   });
 }
 
