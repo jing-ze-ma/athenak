@@ -125,7 +125,7 @@ void RadiationVet::ScInit() {
     vgd_lg.dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/pm->mesh_indcs.nx2;
     vgd_lg.x3a = pm->mesh_size.x3min;
     vgd_lg.dx3 = (pm->mesh_size.x3max - pm->mesh_size.x3min)/pm->mesh_indcs.nx3;
-    Kokkos::realloc(vgd_lg.o, pmy_pack->nmb_thispack, 2);
+    Kokkos::realloc(vgd_lg.o, pmy_pack->nmb_thispack, 3);
     vgd_lg.oh = Kokkos::create_mirror_view(vgd_lg.o);
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const auto &ll = pm->lloc_eachmb[pmy_pack->gids + m];
@@ -135,6 +135,7 @@ void RadiationVet::ScInit() {
       }
       vgd_lg.oh(m,0) = static_cast<int>(ll.lx2)*pm->mb_indcs.nx2;
       vgd_lg.oh(m,1) = static_cast<int>(ll.lx3)*pm->mb_indcs.nx3;
+      vgd_lg.oh(m,2) = pm->LayF(ll.lx1);   // (a layered mesh: the row's spacing)
     }
     Kokkos::deep_copy(vgd_lg.o, vgd_lg.oh);
   }
