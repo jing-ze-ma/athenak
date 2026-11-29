@@ -357,6 +357,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // radiation pressure difference below this radius (the problem generator's)
   if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax")) {
     fref_ptot_rmax = pin->GetReal("rad_vet", "force_reference_ptot_rmax");
+    fref_ptot_dw = pin->GetOrAddReal("rad_vet", "force_reference_ptot_width", 0.0);
     if (!(fref_tau >= 0.0) || !(fref_ptot_rmax > 0.0)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet>/force_reference_ptot_rmax needs force_reference_tau "
