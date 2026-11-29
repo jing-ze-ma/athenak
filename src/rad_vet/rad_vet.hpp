@@ -35,6 +35,26 @@
 class Driver;
 
 namespace radvet {
+//! the ray cut's column test (RayCutWant; the problem generator's IC column): from i0
+//! outward the first cell whose optical depth tc(i) < 1 or whose |grad ln S| (g2 its
+//! square) is not below rr chi(i); then RayCutBack, the margin: 10 optical depths in
+template <class TC, class G2, class CH>
+KOKKOS_INLINE_FUNCTION
+int RayCutScan(const int i0, const int i1, const Real rr, const TC &tc, const G2 &g2,
+               const CH &chi) {
+  int i = i0;
+  for (; i <= i1 && !(tc(i) < 1.0); ++i) {
+    if (!(sqrt(g2(i)) < rr*chi(i))) break;
+  }
+  return i;
+}
+template <class TC>
+KOKKOS_INLINE_FUNCTION
+int RayCutBack(int lc, const TC &tcl) {
+  for (Real t = 0.0; lc > 0 && t < 10.0;) t += tcl(--lc);
+  return lc;
+}
+
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module

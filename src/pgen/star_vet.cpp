@@ -1890,6 +1890,39 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   if (pmbp->pradvet != nullptr && pmbp->pradvet->fref_ptot_auto) {   // (r_s from the cut)
     pmbp->pradvet->fref_rs_hook = [pmbp]() {StarPtotRs(pmbp);};
+    // the IC column's own ray cut (RayCutScan / RayCutBack, as RayCutWant's): chi =
+    // rho kappa_R, ln S = 4 ln T of the column, on block 0's x1 cells; r_s until the cut
+    {
+      auto &icd = pmbp->pmesh->mb_indcs;
+      auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
+      auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
+      const int n1c = icd.nx1 + 2*icd.ng;
+      std::vector<Real> lc(n1c), ls(n1c);
+      for (int i=0; i<n1c; ++i) {
+        const int n0 = static_cast<int>((hv(0,i) - star_rlo_)/star_dr_);
+        const int n = std::min(std::max(n0, 0), nf - 1);
+        lc[i] = log(fmax(hd[n]*hkt(n), 1.0e-300));
+        ls[i] = 4.0*log(fmax(hT(n), 1.0e-300));
+      }
+      const int is = icd.is, ie = icd.ie;
+      auto tc = [&](const int i) {return exp(lc[i])*(hf(0,i+1) - hf(0,i));};
+      auto g2 = [&](const int i) {
+        Real g = 0.0;
+        if (i > is) g = fabs(ls[i-1] - ls[i])/(hv(0,i) - hv(0,i-1));
+        if (i < ie) g = fmax(g, fabs(ls[i+1] - ls[i])/(hv(0,i+1) - hv(0,i)));
+        return g*g;
+      };
+      const int ic = radvet::RayCutScan(is, ie, pmbp->pradvet->cln_rcut_r, tc, g2,
+                                        [&](const int i) {return exp(lc[i]);});
+      const int l = radvet::RayCutBack(ic - is, [&](const int q) {return tc(is + q);});
+      const Real rc = (l > 0) ? hf(0,is + l) : 1.0e300;
+      const Real rs = std::min(rc, star_conv_r_);
+      if (rs < 1.0e299) pmbp->pradvet->fref_ptot_rmax = rs;
+      if (global_variable::my_rank == 0) {
+        std::printf("star_vet: wb_eos_total IC r_s %.6e (IC ray cut %.6e, convective "
+                    "onset %.6e)\n", rs, rc, star_conv_r_);
+      }
+    }
     if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rauto")) {   // (rst)
       star_rs_rst_ = pin->GetReal("rad_vet", "force_reference_ptot_rauto");
     }

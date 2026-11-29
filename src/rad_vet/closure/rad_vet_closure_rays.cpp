@@ -154,8 +154,7 @@ int RadiationVet::RayCutWant(const DvceArray5D<Real> &cs) {
   KOKKOS_LAMBDA(const int idx, int &lm) {
     const int m = idx/(nk*nj), k = ks + (idx/nj) % nk, j = js + idx % nj;
     auto tc = [&](const int i) {return exp(cs_(m,0,k,j,i))*(x.x1f(m,i+1) - x.x1f(m,i));};
-    int i = is;
-    for (; i <= ie && !(tc(i) < 1.0); ++i) {
+    auto g2 = [&](const int i) {
       Real r2 = 0.0;
       for (int dir = 0; dir < nf; ++dir) {
         const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -168,11 +167,12 @@ int RadiationVet::RayCutWant(const DvceArray5D<Real> &cs) {
         }
         r2 += g*g;
       }
-      if (!(sqrt(r2) < rr*exp(cs_(m,0,k,j,i)))) break;
-    }
+      return r2;
+    };
+    const int i = RayCutScan(is, ie, rr, tc, g2,
+                             [&](const int ii) {return exp(cs_(m,0,k,j,ii));});
     if (nst > 1) {A_(m,idx % (nk*nj)) = i - is; return;}
-    int lc = i - is;
-    for (Real t = 0.0; lc > 0 && t < 10.0;) t += tc(is + --lc);
+    const int lc = RayCutBack(i - is, [&](const int l) {return tc(is + l);});
     lm = (lc < lm) ? lc : lm;
   }, Kokkos::Min<int>(lmin));
   if (nst > 1) {
