@@ -197,8 +197,8 @@ void LayerCheck(MeshBlockPack *pp) {
       pp->pnr != nullptr || pp->pdyngr != nullptr) {
     no = "particles, self-gravity or relativity";
   }
-  if (pp->phydro != nullptr && (pp->phydro->use_fofc || pp->phydro->pmlat != nullptr)) {
-    no = "<hydro>/fofc or merge_lat";
+  if (pp->phydro != nullptr && (pp->phydro->pmlat != nullptr || pp->phydro->use_dfl)) {
+    no = "<hydro>/merge_lat or dfloor_flux_limit";
   }
   if (pp->pmhd != nullptr && pp->pmhd->use_fofc) no = "<mhd>/fofc";
   if (pp->phydro != nullptr && pp->pmhd != nullptr) no = "<hydro> with <mhd>";
