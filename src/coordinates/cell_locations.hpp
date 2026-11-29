@@ -87,4 +87,23 @@ Real CellCenteredRadialFldWall(const FaceView &b1f, const PosView &x1f,
   return wr*b1f(m,k,j,i) + wl*b1f(m,k,j,i+1);
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn bool ThetaGridMirror() / Real ThetaFaceMirror()
+//! \brief a uniform theta grid of nt cells on [ta, tb] symmetric about the equator
+//! (ThetaGridMirror), and its face f (0..nt) mirror-exact (ThetaFaceMirror): the face
+//! of the lower half, f or its image nt - f, so faces f and nt - f return the same
+//! bits; up = true above the equator (there sin t is the returned face's, cos t its
+//! negative)
+
+KOKKOS_INLINE_FUNCTION
+bool ThetaGridMirror(const bool stretched, const int nt, const Real ta, const Real tb) {
+  return !stretched && nt % 2 == 0 && fabs(ta + tb - M_PI) < 1.0e-12;
+}
+
+KOKKOS_INLINE_FUNCTION
+Real ThetaFaceMirror(const int f, const int nt, const Real ta, const Real tb, bool &up) {
+  up = (2*f > nt);
+  return LeftEdgeX(up ? (nt - f) : f, nt, ta, tb);
+}
+
 #endif // COORDINATES_CELL_LOCATIONS_HPP_
