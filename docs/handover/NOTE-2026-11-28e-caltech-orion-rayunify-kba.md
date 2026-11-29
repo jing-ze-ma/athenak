@@ -103,3 +103,25 @@
 - BUILD rns rc=0 wall=1021 s TUs=275
 - BUILD_OK rns md5=a68f849a73d48ba4ab041e9f07d7b101 prov=89783b41a8b5b559ea2c8badb46b717633a2fb46
 - (The gate line of rns is not applicable: built_in_pgens has no star pgen.)
+
+## 29d: arms (02-11 alone, 4 GPUs, 29b/29c shell deck and keys, nlim 120, athena_rns_89783b41a md5 a68f849a)
+- Tiny gate (star_vet build rn, md5 c392c7b2): pass1 = **3.722e-11**, the value your Orion CPU gives for this branch; my script flags anything but 3.720e-11 as FAIL. The run ended normally.
+- K3n athena_rns_89783b41a 4 GPU hpc-sm-02-11 rc=1 wall=13 s end:  FATAL 4 CW 0
+- K0n athena_rns_89783b41a 4 GPU hpc-sm-02-11 rc=0 wall=138 s end: Terminating on cycle limit FATAL 0 CW 0
+
+### K3n (128 256 128): FATAL, a new check on this base
+```
+### FATAL ERROR in /resnick/groups/carnegie_poc/jingze/wt_orion1121/rn/src/rad_vet/params/rad_vet_params.cpp at line 690
+several MeshBlocks along x1 need <mesh>/layout_tile_x1 L (dividing meshblock nx1; the same in every layout), else the solve depends on the x1 split (0: accept that)
+```
+- I did not try a variant. Adding mesh/layout_tile_x1=128 (it divides both 128 and 256) to both arms would satisfy it for a same-key A/B; say if you want that (about 10 minutes).
+
+### K0n (256 256 64), with the older binaries for reference (cycles 61-119)
+| arm | GPUs | s/cycle (61-119) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle  |
+|---|---|---|---|--- |
+| K0n | 4 | 0.8214 | 2.043e+07 | 0.0049 / 0.3940 (0.3886, 0.1391)  |
+| K0s2 | 4 | 0.7891 | 2.126e+07 | 0.0049 / 0.3373 (0.3340, 0.1403)  |
+| K3s | 4 | 2.0207 | 8.303e+06 | 0.0074 / 1.3643 (1.2545, 0.4835)  |
+- K0n rank 0 fenced line: `<rad_vet> vet_gd: rank 0 fenced seconds: source 5.832496e-01, sweeps 4.727837e+01 (of which per-shell halo+walls 4.663039e+01, of which MPI wait 1.669673e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+- K0n on 89783b41a is 4 % slower than K0s2 on 8989c720c (0.821 vs 0.789 s/cycle). Its sweeps are 0.394 vs 0.337 s/cycle; one level, so the overlap change should not act. Halo+walls 0.389 vs 0.334.
+- Dumps deleted.
