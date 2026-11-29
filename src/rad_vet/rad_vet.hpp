@@ -240,6 +240,10 @@ class RadiationVet {
   // write-back's residual a_rad - arad_ref, and the x1 walks' potentials (cln_fref 3, 4,
   // WbRadPhi) by its line integral; cln_fref 0 = arad_ref (restart), 1 = the residual
   Real fref_tau = -1.0;
+  // force_reference_ptot_rmax (> 0, read only when named): cln_fref 1 is the problem
+  // generator's residual of the walk's own reference (the hydro walks P_tot in the true
+  // Phi below it), no x1 walk potentials (cln_fref 3, 4) and no write-back capture
+  Real fref_ptot_rmax = 0.0;
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)

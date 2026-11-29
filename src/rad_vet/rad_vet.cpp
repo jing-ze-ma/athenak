@@ -226,6 +226,7 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
+  const bool pot = !(fref_ptot_rmax > 0.0);   // (P_tot walk: no potentials)
   auto fr = cln_fref;
   auto a = arad_ref;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
@@ -260,10 +261,12 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
     a(m,k,j,i) += d;
     fr(m,0,k,j,i) = a(m,k,j,i);
     fr(m,1,k,j,i) = 0.0;
-    fr(m,3,k,j,i) += d*(x1v(m,i) - x1f(m,i));
-    fr(m,4,k,j,i) += d*(x1f(m,i+1) - x1v(m,i));
+    if (pot) {
+      fr(m,3,k,j,i) += d*(x1v(m,i) - x1f(m,i));
+      fr(m,4,k,j,i) += d*(x1f(m,i+1) - x1v(m,i));
+    }
   });
-  GhostFill(cln_fref, 3, 2, true, 0);
+  if (pot) GhostFill(cln_fref, 3, 2, true, 0);
   cln_fref_set = true;
 }
 
