@@ -1166,6 +1166,8 @@
    "lz_cols": 1,
    "lz_bitwise": 0.0,
    "lz_restart_lines": 0,
+   "lz_restart_hst": 0.0,
+   "restart_hst": 0.0,
    "box_small_ncyc": 8,
    "box_violent_ncyc": 8,
    "sp_ncyc": 8,

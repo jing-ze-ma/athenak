@@ -1910,10 +1910,12 @@ def t_p_ledger(c):
     box, shell_sp).
     bitwise: the dumps and the old history columns of shell_sp with the ledger against the
     run without it (0: the ledger only reads); restart_lines: the CLEAN PLEDGER lines of
-    shell_sp restarted after 4 cycles that differ from the straight run's (0).
+    shell_sp restarted after 4 cycles that differ from the straight run's (0), restart_hst
+    its dumps and every history row against the straight run's (0).
     p_ledger_lz (shell_sp): CLEAN LZLEDGER's |END| over the sum of its |books| (lz_end),
     the LzL_* columns (lz_cols), its dumps and old columns against the run without it
-    (lz_bitwise 0) and its restarted lines (lz_restart_lines 0)."""
+    (lz_bitwise 0), its restarted lines (lz_restart_lines 0) and, with eddington, its
+    restarted dumps and history rows (lz_restart_hst 0)."""
     n = 8
     box = {'mesh/nghost': 3, 'mesh/nx1': n, 'mesh/nx2': n, 'mesh/nx3': n,
            'meshblock/nx1': n, 'meshblock/nx2': n, 'meshblock/nx3': n, 'mesh/x3max': 1.0,
@@ -1964,14 +1966,17 @@ def t_p_ledger(c):
     os.makedirs(os.path.join(c.dir, 'rst'), exist_ok=True)   # (4 + 4 against 8: the lines)
     sub = copy.copy(c)
     sub.dir = os.path.join(c.dir, 'rst')
-    restart_pair(sub, 'shell_sp.athinput', n, n//2, {'hydro/p_ledger': 'true'})
+    out['restart_hst'] = restart_pair(sub, 'shell_sp.athinput', n, n//2,
+                                      {'hydro/p_ledger': 'true'})['maxdiff']
     pl = lambda d: re.findall(r'CLEAN PLEDGER cycle (\d+) (.*)', open(os.path.join(
         sub.dir, d, 'run.log')).read())
     st = dict(pl('straight'))
     out['restart_lines'] = sum(st.get(k) != v for k, v in pl('restarted'))
     sub.dir = os.path.join(c.dir, 'rst_lz')
     os.makedirs(sub.dir, exist_ok=True)
-    restart_pair(sub, 'shell_sp.athinput', n, n//2, {'hydro/p_ledger_lz': 'true'})
+    # (eddington: the restart's first stage starts before the closure's arrays exist)
+    out['lz_restart_hst'] = restart_pair(sub, 'shell_sp.athinput', n, n//2, {
+        'hydro/p_ledger_lz': 'true', 'rad_vet/closure_form': 'eddington'})['maxdiff']
     pz = lambda d: re.findall(r'CLEAN LZLEDGER cycle (\d+) (.*)', open(os.path.join(
         sub.dir, d, 'run.log')).read())
     sz = dict(pz('straight'))

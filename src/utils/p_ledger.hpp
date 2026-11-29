@@ -125,6 +125,9 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
   repro::AllMerge(v.s, 7);
   for (int q = 0; q < 7; ++q) out[q] = v.s[q].Value();
   if (lz && pp->pradvet != nullptr) {   // (p_ledger_lz: L_z, LzTotal's parts)
+    // (a restart before its first solve: the closure's arrays now, for LzTotal; on a
+    // fresh start the ledger reads only, as before)
+    if (!pp->pradvet->cln_init && global_variable::restart_run) pp->pradvet->InitArrays();
     out[1] = pp->pradvet->LzTotal(1, &u);
     out[4] = rad ? pp->pradvet->LzTotal(2) : 0.0;
   }
@@ -178,11 +181,6 @@ inline void Init(ParameterInput *pin) {
 inline void Take(Mesh *pm, const int c, const bool book) {
   Real s[7];
   Sums(pm, pm->pmb_pack->phydro->u0, true, s);
-  auto *v = pm->pmb_pack->pradvet;
-  if (lz && (v == nullptr || !v->cln_init)) {   // (a restart before LzTotal: the file's)
-    s[1] = lz0[0];
-    s[4] = lz0[1];
-  }
   for (int q = 0; q < 3; ++q) {
     if (book && have_base) {
       bg[c][q] += s[q] - pg[q];
