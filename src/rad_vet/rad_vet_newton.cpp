@@ -372,6 +372,8 @@ Real RadiationVet::NewtonUpdate() {
     const Real tfl = fmax(cln_tol_nl, 10.0*cln_tol);
     const Real tlo = (cln_c1b || cln_bmn) ? cln_tol_nl : tfl;
     cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, tlo), cln_bmax) : tfl;
+    // newton_conv_ecap: no time-error relaxation (an E-scaled row accepts tlo x E)
+    if (cln_becap) cln_tolb = fmin(cln_tolb, tlo);
     cln_fe = 0.1*tfl;
   }
   // fwork: emission hc kP a T^4 of the new T for the face beta terms of the velocity
