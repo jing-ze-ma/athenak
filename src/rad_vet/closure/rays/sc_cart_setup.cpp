@@ -58,8 +58,10 @@ namespace {
 struct ScSlabFaceW {
   DvceArray5D<Real> cs;
   int m, k, j, i, iu;
+  int ix = -1;   // (a fine side of a 1:2 x1 interface: its exits to FX of cell ix)
   KOKKOS_INLINE_FUNCTION
   void operator()(const int kind, const int, const int n, const Real v) const {
+    if (ix >= 0 && n >= 4 && n < 8) {cs(m,CLN_FX+n-4,k,j,ix) += v; return;}
     const int c = (n < 4) ? CLN_F2 + n : ((n < 8) ? CLN_F1 + n - 4
                 : ((n < 12) ? CLN_FX + n - 8 : CLN_F3 + n - 12));
     if (c < cs.extent_int(1)) {cs(m,c,k,j,(kind == VSS_FN) ? iu : i) += v;}
@@ -863,6 +865,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
   // chord and foot as the shell kernel's
   const int lcut = vgd_scut, x1p = vgd_x1p;
   auto x1f_ = vgd_x1f;
+  auto fi_ = vgd_x1fi;
   auto cx1v = vgd_sx1v;
   auto cx1f = vgd_sx1f;
   auto hw_ = vgd_x1hw;
@@ -964,7 +967,35 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
                  },
                  ScSlabFaceW{cs, m, kc, jc, i, (upi >= 0) ? upi
                              : (((x1f_(m) & (inw ? 2 : 1)) && !per) ? i
-                                : (inw ? (ie + 1) : (is - 1)))});
+                                : (inw ? (ie + 1) : (is - 1))),
+                             (inw ? (i == is && (fi_(m) & 1)) : (i == ie && (fi_(m) & 2)))
+                             ? (inw ? is : (ie + 1)) : -1});
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScLayFx
+//! \brief a layered mesh: a fine side's top face below a 1:2 x1 interface is its ghost
+//! FX (the face's sums from its own rays, ScSlabFaceSum); saved after the sweep and put
+//! back after the ghost fill (which would take the coarse cell's)
+
+void RadiationVet::ScLayFx(const bool save) {
+  if (!vgd_x1lay || vgd_slab != 1 || !cln_consist) {return;}
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, ie = indcs.ie;
+  const int ks = indcs.ks, js = indcs.js;
+  if (vgd_x1fx.extent_int(0) != nmb1 + 1) {
+    Kokkos::realloc(vgd_x1fx, nmb1 + 1, 4, indcs.nx3, indcs.nx2);
+  }
+  auto cs = cln_s;
+  auto fx = vgd_x1fx;
+  auto fi_ = vgd_x1fi;
+  par_for("vet_vgd_layfx", DevExeSpace(), 0, nmb1, 0, 3, 0, indcs.nx3 - 1, 0,
+          indcs.nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
+    if (!(fi_(m) & 2)) {return;}
+    if (save) {fx(m,c,k,j) = cs(m,CLN_FX+c,ks+k,js+j,ie+1);}
+    else {cs(m,CLN_FX+c,ks+k,js+j,ie+1) = fx(m,c,k,j);}
   });
 }
 
@@ -993,7 +1024,7 @@ void RadiationVet::ScSlabFaceX1(const bool inw) {
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     b_(m,q*nk + t) = cs(m,s_[q],ks + t/nx2,js + t % nx2,isrc);
   });
-  ScX1Pass(inw);   // (inward: to the level above)
+  ScX1Pass(inw, 12, true);   // (inward: to the level above)
   par_for("vet_vgd_slab_x1add", vgd_cur, 0, nmb1, 0, 11, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     // (a level with one before it: inward the levels below send up, outward down;

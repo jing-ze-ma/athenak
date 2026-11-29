@@ -215,10 +215,20 @@ void RadiationVet::ScInit() {
   }
   Kokkos::deep_copy(vgd_x1f, xf_h);
   vgd_x1lay = false;
+  Kokkos::realloc(vgd_x1fi, nmb);
+  auto fi_h = Kokkos::create_mirror_view(vgd_x1fi);
+  for (int m = 0; m < nmb; ++m) {fi_h(m) = 0;}
   if (pm->layered) {
     auto ro = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pm->play->Roles());
-    for (int q = 0; q < 2*nmb; ++q) {vgd_x1lay = vgd_x1lay || (ro(q,0) != 0);}
+    for (int q = 0; q < 2*nmb; ++q) {
+      vgd_x1lay = vgd_x1lay || (ro(q,0) != 0);
+      if (ro(q,0) == 1) {fi_h(q/2) += 1 + (q % 2);}
+    }
+    if (vgd_x1lay && (indcs.nx2 % 2 != 0 || (indcs.nx3 > 1 && indcs.nx3 % 2 != 0))) {
+      ScFatal("a 1:2 x1 layer interface needs even meshblock nx2 (nx3)");
+    }
   }
+  Kokkos::deep_copy(vgd_x1fi, fi_h);
   Kokkos::realloc(vgd_x1sl, 2, nmb);
   auto sl_h = Kokkos::create_mirror_view(vgd_x1sl);
   for (int u = 0; u < 2; ++u) {
