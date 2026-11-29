@@ -2519,8 +2519,8 @@ def t_cart_stretch(c):
     """the stretched Cartesian x1 (rhse_cart f_stretch_r = 2, the bottom cells 7.4x finer
     than the top; else 1, 2.7x; closure_form = eddington unless named).
     wb: max v / c_s of the radiative envelope at rest, dynamic WB (wb_dirs = all, the flux
-    F0 imposed at x1min), uniform (_u), stretched (_s) and stretched with the ray closure
-    (_s_rays); the static WB with eddington is off balance on the uniform grid too.
+    F0 imposed at x1min), uniform (_u; _u_rows 4 MeshBlocks along x1), stretched (_s) and
+    stretched with the ray closure (_s_rays); the static WB with eddington is off balance on the uniform grid too.
     mwb: the same under <mhd> (the curvilinear CT form, edge lengths and face areas), no
     field and an oblique 0.02 one (_field); mdivb: max |div B| of its dumps.
     wave / mwave: the radiating sound wave (wave_cart, 32 ... 256 cells) and the fast
@@ -2546,6 +2546,11 @@ def t_cart_stretch(c):
         d = c.run('rhse_cart.athinput', 'wb_' + g, dict(CSTR_DYN, **gs))
         out['warnings'] += warn(d)
         out['vmax_' + g] = vm(d)
+    # 4 MeshBlocks along x1: the steady start's relaxed envelope as the one-block run's
+    d = c.run('rhse_cart.athinput', 'wb_u_rows', dict(CSTR_DYN, **uni, **{
+        'meshblock/nx1': 12, 'mesh/layout_tile_x1': 0}))
+    out['warnings'] += warn(d)
+    out['vmax_u_rows'] = vm(d)
     d = c.run('rhse_cart.athinput', 'wb_s_rays', dict(CSTR_DYN, **{
         'rad_vet/closure_form': 'extrap1'}))
     out['warnings'] += warn(d)

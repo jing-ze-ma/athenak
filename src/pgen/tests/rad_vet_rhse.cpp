@@ -496,6 +496,9 @@ void RhseRelax(Mesh *pm) {
     });
     if (r + 1 < nrow) pmbp->pradvet->GhostFill(cr, 0, 2);
   }
+  // the walked gas's x1 ghosts between rows (the driver's next SteadyStart converts and
+  // reads them; one row: only physical ghosts, which the steady start bounds itself)
+  if (nrow > 1) pmbp->pradvet->GhostFill(uh, 0, IEN + 1, false);
   pm->pgen->user_icpost_again = (++rh_round < 8);
   if (!pm->pgen->user_icpost_again) RhseBackground(pm);
 }
