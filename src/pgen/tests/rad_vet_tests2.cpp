@@ -979,7 +979,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                       pin->GetBoolean("problem","gas_teq") : false;
     // (read only when named): rad_eq_boost = true puts the radiation at the
     // exact fixed point of the implicit source in the gas_rot flow, with D = I/3:
-    // F0 = 0 -> F = (4/3) v E (covariant on cs), E0 = E (1 - (4/3) beta^2) = arad T^4
+    // F0 = 0 -> F = (4/3) v E (cs: the frame of y), E0 = E (1 - (4/3) beta^2) = arad T^4
     const bool reqb = pin->DoesParameterExist("problem","rad_eq_boost") &&
                       pin->GetBoolean("problem","rad_eq_boost");
     auto ccl_ = pmbp->pcoord->cos_cell;
@@ -1275,7 +1275,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         // the moving radiative equilibrium of the cell velocity (gas_rot,
         // gas_vr, gas_vth), the exact fixed point F0 = 0, E0 = arad T^4 for D = I/3
         // (chi = 1/3): f = beta (1 + chi), E = arad T^4 /
-        // ((1 + beta^2) - 2 beta f + beta^2 chi), F = c E f vhat (cs: covariant)
+        // ((1 + beta^2) - 2 beta f + beta^2 chi), F = c E f vhat (cs: the frame of y)
         const Real dd = uh(m,IDN,k,j,i);
         const Real w1 = uh(m,IM1,k,j,i)/dd, w2 = uh(m,IM2,k,j,i)/dd;
         const Real w3 = uh(m,IM3,k,j,i)/dd;
@@ -1292,6 +1292,24 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         u0(m,radvet::VET_F1,k,j,i) = fs*w1;
         u0(m,radvet::VET_F2,k,j,i) = fs*w2;
         u0(m,radvet::VET_F3,k,j,i) = fs*w3;
+        if (csm) {   // (cs: rad_vet's cell F is in the frame of y, r theta phi)
+          const Real c = ccl_(m,k,j);
+          const Real xi = 0.25*M_PI*CellCenterX(j-js, nx2, size.d_view(m).x2min,
+                                                 size.d_view(m).x2max);
+          const Real eta = 0.25*M_PI*CellCenterX(k-ks, nx3, size.d_view(m).x3min,
+                                                  size.d_view(m).x3max);
+          Real q[3], ta[3], tb[3], vt[3];
+          cubed_sphere::PanelToCart(mbpan.d_view(m), xi, eta, q);
+          cubed_sphere::PanelTangents(mbpan.d_view(m), xi, eta, ta, tb);
+          for (int b = 0; b < 3; ++b) {
+            vt[b] = ((w2 - c*w3)*ta[b] + (w3 - c*w2)*tb[b])/(1.0 - c*c);
+          }
+          const Real rh = sqrt(q[0]*q[0] + q[1]*q[1]);
+          const Real ph[3] = {-q[1]/rh, q[0]/rh, 0.0};
+          const Real th[3] = {ph[1]*q[2], -ph[0]*q[2], ph[0]*q[1] - ph[1]*q[0]};
+          u0(m,radvet::VET_F2,k,j,i) = fs*(vt[0]*th[0] + vt[1]*th[1] + vt[2]*th[2]);
+          u0(m,radvet::VET_F3,k,j,i) = fs*(vt[0]*ph[0] + vt[1]*ph[1] + vt[2]*ph[2]);
+        }
       }
     });
     // (read only when named): beam_f = f > 0 makes the shell a radially
