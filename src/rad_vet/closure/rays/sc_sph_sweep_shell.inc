@@ -607,11 +607,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // IPC (CUDA): the interior runs on the second stream vgd_es2, concurrent with the
     // exchange kernel on the sweep stream (events order the two)
 #if defined(KOKKOS_ENABLE_CUDA)
-    const bool pipc = vgd_hmpi && vgd_ipc_state == 1 && !xffs && nst == 1;
+    const bool pipc = vgd_hmpi && vgd_ipc_state == 1 && !xffs;
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && nst == 1;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     for (int qq = 0; qq < nst*nsh; ++qq) {
