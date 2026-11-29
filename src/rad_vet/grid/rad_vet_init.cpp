@@ -251,6 +251,17 @@ SolveArgs RadiationVet::MakeArgs() {
   x.h = dt_sub;
   x.c = c_light;
   for (int d = 0; d < 3; ++d) x.idx[d] = 1.0/MeshBlock0Dx(d);
+  x.lay = pmy_pack->pmesh->layered;
+  if (x.lay && cln_lidx.extent_int(0) != pmy_pack->nmb_thispack) {
+    Kokkos::realloc(cln_lidx, pmy_pack->nmb_thispack, 3);   // (once: static mesh)
+    auto h = Kokkos::create_mirror_view(cln_lidx);
+    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+      const int r = pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1;
+      for (int d = 0; d < 3; ++d) h(m,d) = 1.0/MeshBlock0Dx(d, r);
+    }
+    Kokkos::deep_copy(cln_lidx, h);
+  }
+  x.lidx = cln_lidx;
   const int bc[6] = {ibc_x1min, ibc_x1max, ibc_x2min, ibc_x2max, ibc_x3min, ibc_x3max};
   // an outflow face is the open one without an entering bath
   for (int s = 0; s < 6; ++s) {

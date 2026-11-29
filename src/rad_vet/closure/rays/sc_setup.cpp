@@ -220,6 +220,9 @@ void RadiationVet::ScInit() {
   auto fi_h = Kokkos::create_mirror_view(vgd_x1fi);
   for (int m = 0; m < nmb; ++m) {fi_h(m) = 0;}
   if (pm->layered) {
+    if (vgd_sth) {   // (the band's theta node table, ScThetaInit, is the mesh's rows)
+      ScFatal("a stretched theta grid on a layered mesh is not supported yet");
+    }
     auto ro = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pm->play->Roles());
     for (int q = 0; q < 2*nmb; ++q) {
       vgd_x1lay = vgd_x1lay || (ro(q,0) != 0);
@@ -435,13 +438,15 @@ void RadiationVet::ScInit() {
   } else {
     auto x1v_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cx1v);
     auto &mbs = pmy_pack->pmb->mb_size;
+    // the narrowest lateral cells (layout independent): block 0's; a layered mesh's
+    // finest rows, factor 1 (LayerSetup), whichever row a rank's first block is in
+    auto dx2n = [&]() {return pm->layered ? pm->mesh_size.dx2 : vgd_lg.Dx2H(mbs, 0);};
+    auto dx3n = [&]() {return pm->layered ? pm->mesh_size.dx3 : vgd_lg.Dx3H(mbs, 0);};
     const double t0 = pm->mesh_size.x2min, t1 = pm->mesh_size.x2max;
     const double smin = std::min(std::sin(t0), std::sin(t1));
     // stretched theta / full sphere: the narrowest row and the band latitude limit
     // (ScThetaDmin)
-    const double dmin = vgd_sth ? ScThetaDmin()
-                             : std::min(vgd_lg.Dx2H(mbs, 0),
-                                        smin*vgd_lg.Dx3H(mbs, 0));
+    const double dmin = vgd_sth ? ScThetaDmin() : std::min(dx2n(), smin*dx3n());
     // shell s is read (a) by s-1 inward, chord <= sqrt(r_s^2 - r_{s-1}^2), (b) by s+1
     // outward, chord <= sqrt(r_{s+1}^2 - r_s^2), (c) by s itself (turn / inner face),
     // chord <= 2 sqrt(r_s^2 - r_lo^2); angular offset <= chord / r_lo; + 2 cells
@@ -451,8 +456,7 @@ void RadiationVet::ScInit() {
     double tsl = 0.0;
     // (a set turning about x1: the bound of every turn, |n_perp| over the finer side)
     const bool srot = slb && vsc_rot && ScRotOn();
-    const double dxm = std::min(vgd_lg.Dx2H(mbs, 0),
-                                pm->three_d ? vgd_lg.Dx3H(mbs, 0) : 1.0e300);
+    const double dxm = std::min(dx2n(), pm->three_d ? dx3n() : 1.0e300);
     // (a turning vet_ring changes n_1: both ends of its turn range, VetRotBeta, where
     // the rays come closest to the x1 layers)
     const bool rring = srot && vet_ring_n > 0;
@@ -466,8 +470,8 @@ void RadiationVet::ScInit() {
       for (size_t q = 0; slb && q < sb.size()/4; ++q) {
         const double *u = &sb[4*q];
         const double t = (srot && !rring) ? std::sqrt(u[1]*u[1] + u[2]*u[2])/dxm
-                         : std::max(std::fabs(u[1])/vgd_lg.Dx2H(mbs, 0), pm->three_d ?
-                                    std::fabs(u[2])/vgd_lg.Dx3H(mbs, 0) : 0.0);
+                         : std::max(std::fabs(u[1])/dx2n(), pm->three_d ?
+                                    std::fabs(u[2])/dx3n() : 0.0);
         tsl = std::max(tsl, t/std::fabs(u[0]));
       }
     }

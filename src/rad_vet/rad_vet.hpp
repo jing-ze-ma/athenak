@@ -691,7 +691,7 @@ class RadiationVet {
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
              const bool pfo, const DvceArray5D<Real> &pf);
   SolveArgs MakeArgs();
-  Real MeshBlock0Dx(const int d) const;
+  Real MeshBlock0Dx(const int d, const int row = 0) const;
   const void *DevCopy(const void *p, const size_t n, const int s);
   template <class T> const T *SolveDev(const T &x, const int s) {
     return static_cast<const T *>(DevCopy(&x, sizeof(T), s));
@@ -928,6 +928,7 @@ class RadiationVet {
   DvceArray4D<Real> cln_ga[3], cln_gd[3];
   CsGeoArrays cln_gn;
   DvceArray3D<Real> cln_tg;   // spherical polar: SolveArgs::tg
+  DvceArray2D<Real> cln_lidx;   // a layered mesh: SolveArgs::lidx
   // vet_gd_theta_seam_sym: SolveArgs' geometry with the theta-periodic seam's ghost rows
   // their periodic images' (SeamImage): vol, area x1f / x2f, dxface x2f / x3f,
   // x2v, tg

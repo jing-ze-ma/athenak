@@ -38,6 +38,12 @@
 
 MeshVTKOutput::MeshVTKOutput(ParameterInput *pin, Mesh *pm, OutputParameters op) :
   BaseTypeOutput(pin, pm, op) {
+  if (pm->layered && op.gid < 0) {   // (WriteOutputFile: one uniform grid of nmb_root)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "vtk output of the whole mesh on a layered mesh (<mesh>/layer_f): its "
+              << "rows have their own cell sizes; use bin or a single gid" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   // create new directory for this output. Comments in binary.cpp constructor explain why
   mkdir("vtk",0775);
 }

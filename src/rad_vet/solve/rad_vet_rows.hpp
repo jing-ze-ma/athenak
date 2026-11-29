@@ -75,10 +75,10 @@ void StCross(const SolveArgs &x, const int m, const int k, const int j, const in
   if (up + dn == 0) return;
   const Real rb = !x.sph ? 1.0 : ((D == 0) ? x.x1f(m,iff) : x.x1v(m,iff));
   const Real w = (up + dn == 2) ? 1.0 : 2.0;
-  const Real ib = (!x.sph && !(x.str1 && B == 0)) ? w*x.idx[B] :
+  const Real ib = (!x.sph && !(x.str1 && B == 0)) ? w*InvDx(x, B, m) :
                   ((B == 0) ? 2.0/(x.x1v(m,iff+up) - x.x1v(m,iff-dn)) :
                   ((B == 1) ? 2.0/(rb*(x.x2v(m,jf+up) - x.x2v(m,jf-dn))) :
-                  w*x.idx[2]/(rb*sin((D == 1) ? x.x2f(m,jf) : x.x2v(m,jf)))));
+                  w*InvDx(x, 2, m)/(rb*sin((D == 1) ? x.x2f(m,jf) : x.x2v(m,jf)))));
   const Real q = 0.25*ib*cr;
   if (up) {
     StAdd<rk + bk, rj + bj, ri + bi>(x, ab, m, k, j, i, q, c);

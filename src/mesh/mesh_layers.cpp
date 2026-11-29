@@ -130,6 +130,10 @@ void Mesh::LayerSetup(ParameterInput *pin) {
       LayFatal("neighbouring layers must differ by at most a factor 2 (2:1)");
     }
   }
+  // (the whole-mesh counts and spacing read elsewhere are then the finest rows')
+  if (*std::min_element(f.begin(), f.end()) != 1) {
+    LayFatal("the finest layer's factor must be 1 (the mesh's nx2, nx3 are its cells)");
+  }
   std::vector<int> f1(f.size(), 1);
   if (pin->DoesParameterExist("mesh", "layer_f1")) {
     f1.clear();
@@ -138,6 +142,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     }
   }
   if (f1.size() != f.size()) LayFatal("layer_f1 must name one factor per layer");
+  if (*std::min_element(f1.begin(), f1.end()) != 1) {
+    LayFatal("layer_f1: the finest layer's factor must be 1 (the mesh's nx1)");
+  }
   for (int q : f1) {
     if (use_spherical_polar && q != 1) {
       LayFatal("layer_f1: spherical polar has lateral layers only (x1 factors 1)");
@@ -221,6 +228,10 @@ void LayerCheck(MeshBlockPack *pp) {
     no = "<mhd>/fofc or dfloor_flux_limit";
   }
   if (pp->phydro != nullptr && pp->pmhd != nullptr) no = "<hydro> with <mhd>";
+  if ((pp->phydro != nullptr && (pp->phydro->psbox_u || pp->phydro->porb_u)) ||
+      (pp->pmhd != nullptr && (pp->pmhd->psbox_u || pp->pmhd->porb_u))) {
+    no = "the shearing box (its x2 shifts walk the whole mesh's MeshBlock tree)";
+  }
   // (stage D: spherical polar with <hydro> or <mhd>, and <rad_vet> with closure_form =
   // eddington: D = I/3, x1 faces carry no L_z, the interface sums take the areas as the
   // hydro's)

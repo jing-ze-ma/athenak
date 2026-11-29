@@ -460,9 +460,10 @@ void RadiationVet::PreconditionerSetup() {
     FaceWeights(x, 0, m, k, j, i, al_m, ar_m);
     const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
     const Real pd = x.w(m,CLW_PD,k,j,i);   // (the work, RightHandSide)
-    Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd + x.h*x.idx[0]*(al_p - ar_m);
-    x.w(m,CLW_AM,k,j,i) = -x.h*x.idx[0]*al_m;
-    x.w(m,CLW_AP,k,j,i) = x.h*x.idx[0]*ar_p;
+    Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd +
+              x.h*InvDx(x, 0, m)*(al_p - ar_m);
+    x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;
+    x.w(m,CLW_AP,k,j,i) = x.h*InvDx(x, 0, m)*ar_p;
     if (x.geo) {   // (A_f/V weights, DivW)
       const Real wp = DivW(x, 0, m, k, j, i, 1), wm = DivW(x, 0, m, k, j, i, 0);
       a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd + x.h*(wp*al_p - wm*ar_m);
@@ -474,10 +475,10 @@ void RadiationVet::PreconditionerSetup() {
       FaceWeights(x, 1, m, k, j, i, al_m, ar_m);
       a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
                          DivW(x, 1, m, k, j, i, 0)*ar_m)
-                  : x.h*x.idx[1]*(al_p - ar_m);
+                  : x.h*InvDx(x, 1, m)*(al_p - ar_m);
       const bool cv = x.geo;
-      x.w(m,CLW_TM,k,j,i) = -x.h*al_m*(cv ? DivW(x, 1, m, k, j, i, 0) : x.idx[1]);
-      x.w(m,CLW_TM+1,k,j,i) = x.h*ar_p*(cv ? DivW(x, 1, m, k, j, i, 1) : x.idx[1]);
+      x.w(m,CLW_TM,k,j,i) = -x.h*al_m*(cv ? DivW(x, 1, m, k, j, i, 0) : InvDx(x, 1, m));
+      x.w(m,CLW_TM+1,k,j,i) = x.h*ar_p*(cv ? DivW(x, 1, m, k, j, i, 1) : InvDx(x, 1, m));
     }
     if (x.three_d) {
       FaceWeights(x, 2, m, k+1, j, i, al_p, ar_p);
@@ -485,9 +486,9 @@ void RadiationVet::PreconditionerSetup() {
       const bool cv = x.geo;
       a0 += cv ? x.h*(DivW(x, 2, m, k, j, i, 1)*al_p -
                       DivW(x, 2, m, k, j, i, 0)*ar_m)
-               : x.h*x.idx[2]*(al_p - ar_m);
-      x.w(m,CLW_TM+2,k,j,i) = -x.h*al_m*(cv ? DivW(x, 2, m, k, j, i, 0) : x.idx[2]);
-      x.w(m,CLW_TM+3,k,j,i) = x.h*ar_p*(cv ? DivW(x, 2, m, k, j, i, 1) : x.idx[2]);
+               : x.h*InvDx(x, 2, m)*(al_p - ar_m);
+      x.w(m,CLW_TM+2,k,j,i) = -x.h*al_m*(cv ? DivW(x, 2, m, k, j, i, 0) : InvDx(x, 2, m));
+      x.w(m,CLW_TM+3,k,j,i) = x.h*ar_p*(cv ? DivW(x, 2, m, k, j, i, 1) : InvDx(x, 2, m));
     }
     x.w(m,CLW_A0,k,j,i) = a0;
   });
