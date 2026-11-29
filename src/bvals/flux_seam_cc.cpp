@@ -155,9 +155,11 @@ bool WrapPairH(MeshBlockPack *pp, const int m, const int n, const MeshBufferIndc
   bool x2f; Real sg;
   if (nb.gid < 0 || nb.lev != pp->pmb->mb_lev.h_view(m) ||
       !SeamFaceGeom(ix, id.is, id.ie, id.js, id.ks, x2f, sg) || !x2f) return false;
-  const int lx2 = pm->lloc_eachmb[pp->pmb->mb_gid.h_view(m)].lx2;
-  return (sg < 0.0) ? (lx2 == 0)
-                    : (lx2 == (pm->nmb_rootx2 << (nb.lev - pm->root_level)) - 1);
+  const LogicalLocation &l = pm->lloc_eachmb[pp->pmb->mb_gid.h_view(m)];
+  // (a layered mesh: the row's own block count)
+  return (sg < 0.0) ? (l.lx2 == 0)
+                    : (l.lx2 == ((pm->nmb_rootx2 << (nb.lev - pm->root_level))/
+                                 pm->LayF(l.lx1)) - 1);
 }
 
 //! \brief the (block, buffer) pairs of the wrap (WrapPairH), cached per boundary object
