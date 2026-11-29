@@ -246,6 +246,29 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   const int is = id.is, js = id.js, ks = id.ks, n1 = id.ie - is + 1;
   const int nji = (id.je - js + 1)*n1, nkji = (id.ke - ks + 1)*nji;
   const int nt = pmy_pack->nmb_thispack*nkji;
+  // (force_reference_cell_dump N > 0, at the CLEAN FREFDYN cycles: CLEAN FREFCELL per x1
+  // cell of the first N, the shell means (volume, repro::ShellSums) of |r|, r and v_r)
+  if (diag && fref_cdump > 0) {
+    auto vol = pmy_pack->pcoord->volume;
+    auto ud = FluidRef::Get(pmy_pack).u0;
+    const int c1 = fr.extent_int(4);
+    std::vector<Real> rs;
+    repro::ShellSums("vet_frefcd", 4, c1, pmy_pack->nmb_thispack, ks, id.ke, js, id.je,
+                     is, id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
+                                              const int j, const int i) {
+      const Real v = vol(m,k,j,i), r = fr(m,dc,k,j,i);
+      return v*((q == 0) ? fabs(r) : ((q == 1) ? r : ((q == 2) ?
+             ud(m,IM1,k,j,i)/ud(m,IDN,k,j,i) : 1.0)));
+    }, rs);
+    auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1v);
+    for (int i = is; i < std::min(is + fref_cdump, id.ie + 1) &&
+                    global_variable::my_rank == 0; ++i) {
+      const Real vs = rs[3*c1 + i];
+      std::printf("CLEAN FREFCELL cycle %d i %d r %.6e |r| %.4e r %.4e v_r %.4e\n",
+                  pmy_pack->pmesh->ncycle, i - is, hx(0,i), rs[i]/vs, rs[c1 + i]/vs,
+                  rs[2*c1 + i]/vs);
+    }
+  }
   // (diag, every <time>/ndiag cycles: CLEAN FREFDYN, max |r| / max |arad_ref| in 8 bands
   // of the x1 index, before the update)
   for (int b = 0; b < 8 && diag; ++b) {

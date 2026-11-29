@@ -358,6 +358,9 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // wb_eos_total (read only when named): the WB walk below force_reference_ptot_rmax
   // takes the total LTE EOS p + a T^4/3, and the reference is that walk's own P_rad
   // force at every stage (no lag, no target)
+  if (pin->DoesParameterExist("rad_vet", "force_reference_cell_dump")) {   // (diagnostic)
+    fref_cdump = pin->GetInteger("rad_vet", "force_reference_cell_dump");
+  }
   if (pin->DoesParameterExist("rad_vet", "wb_eos_total")) {
     fref_stage = pin->GetBoolean("rad_vet", "wb_eos_total");
     if (fref_stage && !(fref_tau >= 0.0)) fref_tau = 0.0;
