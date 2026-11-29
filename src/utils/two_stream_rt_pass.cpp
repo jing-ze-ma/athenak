@@ -5921,10 +5921,14 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           u0(m,IM1,k,j,i) += f1*bdt;
           if (md_f) u0(m,IM2,k,j,i) += f2*bdt;
           if (td_f) u0(m,IM3,k,j,i) += f3*bdt;
-          u0(m,IEN,k,j,i) += (v1*f1 + v2*f2 + v3*f3)*bdt;
+          // (cubed sphere: f_a, m_a covariant on the unit tangents, the work g^ab f_a v_b)
+          const Real cc = cs_uc_ ? cosc_uc_(m,k,j) : 0.0;
+          const Real wk = cs_uc_ ? v1*f1 + (f2*(v2 - cc*v3) + f3*(v3 - cc*v2))/(1.0 - cc*cc)
+                                 : v1*f1 + v2*f2 + v3*f3;
+          u0(m,IEN,k,j,i) += wk*bdt;
           if (budg_) {
             const Real dvb = DX1(m,k,j,i)*size.d_view(m).dx2*size.d_view(m).dx3;
-            Kokkos::atomic_add(&bud_(10), (v1*f1 + v2*f2 + v3*f3)*bdt*dvb);
+            Kokkos::atomic_add(&bud_(10), wk*bdt*dvb);
           }
           if (fverb && wr > 0.0 && wr < 1.0) {
             // the hydrostatic balance of this cell: pressure gradient, gravity, source
