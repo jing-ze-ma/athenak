@@ -117,8 +117,6 @@ star_nfine = 262144
 star_ic_cols = 5
 star_bc_outer = copy
 star_bc_outer_r2 = true
-# the values the start-up decides (a restart with -i takes them from the deck)
-star_sponge_form = lawson
 
 <output1>
 file_type = hst

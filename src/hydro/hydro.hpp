@@ -366,6 +366,7 @@ class Hydro {
   MeshBoundaryValuesCC *pbval_fs = nullptr;
   DvceFaceFld5D<Real> *pseamfs = nullptr;
   void CsSeamFaceStates();
+  void SeamFsExchange();
   // <hydro>/merge_lat_blockend = flat | exchange (hydro_fluxes.cpp
   // MlatBlockendStates): with exchange, a 'narrow' merged group next to an INTERNAL
   // MeshBlock face is no longer flattened; the neighbour sends the one cell of the group

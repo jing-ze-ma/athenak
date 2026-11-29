@@ -496,8 +496,10 @@ class MeshBoundaryValuesCC : public MeshBoundaryValues {
   // ones) instead of the cross-panel seams, with the identity index map and no basis
   // transform (one chart). Hydro <hydro>/merge_lat_blockend = exchange.
   bool seam_same_panel = false;
-  // the *FluxSeamCC averaging over the x2-periodic wrap of a spherical-polar mesh
-  // (Mesh::sp_wrap_x2) in place of the panel seams; never with seam_raw
+  // the *FluxSeamCC exchange over the x2-periodic wrap of a spherical-polar mesh
+  // (Mesh::sp_wrap_x2) in place of the panel seams: the averaging, or with seam_raw and
+  // seam_wrap the hydro's shared wrap face states (identity map, no basis transform)
+  bool seam_wrap = false;
   bool Wrap() const;
   // (seam_raw only): which variables of the exchanged face record are
   // tangential COVARIANT vector pairs (re-expressed on the receiver's basis by
