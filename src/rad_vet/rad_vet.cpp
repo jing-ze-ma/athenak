@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -29,6 +30,8 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "utils/repro_sum.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/recipe.hpp"
 
@@ -224,8 +227,8 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
-  const bool pot = !(fref_ptot_rmax > 0.0);   // (P_tot walk: no potentials)
-  const int dc = pot ? 1 : 2;   // (the diagnostic's |a_rad - a_ref|: cln_fref 1, or 2)
+  const bool ptot = (fref_ptot_rmax > 0.0), pot = !ptot || fref_ptot_frz;
+  const int dc = ptot ? 2 : 1;   // (the diagnostic's |a_rad - a_ref|: cln_fref 2, or 1)
   auto fr = cln_fref;
   auto a = arad_ref;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
@@ -253,10 +256,30 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
                             pmy_pack->pmesh->ncycle, w);
     std::printf(" %.3e/%.3e%s", mx[0], mx[1], (b == 7) ? "\n" : "");
   }
+  // force_reference_ptot_freeze: once, the residual's shell mean (density-weighted,
+  // repro::ShellSums), then the reference stays as it is
+  if (ptot && fref_ptot_frz && cln_fref_set) return;
+  DvceArray1D<Real> rb;
+  if (ptot && fref_ptot_frz) {
+    auto vol = pmy_pack->pcoord->volume;
+    auto ud = FluidRef::Get(pmy_pack).u0;
+    const int c1 = fr.extent_int(4);
+    std::vector<Real> rs;
+    repro::ShellSums("vet_frefsh", 2, c1, pmy_pack->nmb_thispack, ks, id.ke, js, id.je,
+                     is, id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
+                                              const int j, const int i) {
+      return vol(m,k,j,i)*ud(m,IDN,k,j,i)*((q == 0) ? fr(m,1,k,j,i) : 1.0);
+    }, rs);
+    rb = DvceArray1D<Real>("vet_frefrb", c1);
+    auto hb = Kokkos::create_mirror_view(rb);
+    for (int i = 0; i < c1; ++i) hb(i) = (rs[c1 + i] > 0.0) ? rs[i]/rs[c1 + i] : 0.0;
+    Kokkos::deep_copy(rb, hb);
+  }
+  const bool sh = (rb.extent_int(0) > 0);
   par_for("vet_frefdyn", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
           id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = w*fr(m,1,k,j,i);
+    const Real d = w*(sh ? rb(i) : fr(m,1,k,j,i));
     a(m,k,j,i) += d;
     fr(m,0,k,j,i) = a(m,k,j,i);
     fr(m,1,k,j,i) = 0.0;
