@@ -176,6 +176,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       });
     });
   }
+  LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
   const bool xte = x.feedback;   // CLW_XA, CLW_XW
   const bool gpic = cln_gpic;   // clean_gas_newton_switch
   // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T

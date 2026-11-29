@@ -540,7 +540,8 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 //! = mean of the children
 
 void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
-                     const DvceArray4D<Real> *phi, const int c0, int nc) {
+                     const DvceArray4D<Real> *phi, const int c0, int nc,
+                     const bool slope) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
   const int n1 = u.extent_int(4);
@@ -591,8 +592,8 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const int G2 = (t2 == 1) ? Fd2(g2) : g2, G3 = (td && t2 == 1) ? Fd2(g3) : g3;
     const int D = (t1 == 1) ? d/2 : d;
     const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
-    const bool ok2 = t2 == 1 && (p2 || (G2 >= 1 && G2 + 1 < no2));
-    const bool ok3 = td && t2 == 1 && (p3 || (G3 >= 1 && G3 + 1 < no3));
+    const bool ok2 = slope && t2 == 1 && (p2 || (G2 >= 1 && G2 + 1 < no2));
+    const bool ok3 = slope && td && t2 == 1 && (p3 || (G3 >= 1 && G3 + 1 < no3));
     const Real w2 = (g2 - 2*G2 == 1) ? 0.25 : -0.25, w3 = (g3 - 2*G3 == 1) ? 0.25 : -0.25;
     const Real w1 = (d - 2*D == 1) ? 0.25 : -0.25;
     // x1 (other coarser in x1): the slope's inner neighbour of D = 0 is this side's own
@@ -603,7 +604,7 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const int nk = (td && t2 == 1) ? 2 : 1;
     const bool own = ja >= 0 && ja + nj <= u.extent_int(3) && ka >= 0 &&
                      ka + nk <= u.extent_int(2);
-    const bool ok1 = t1 == 1 && (D > 0 || own);
+    const bool ok1 = slope && t1 == 1 && (D > 0 || own);
     for (int v = 0; v < nv; ++v) {
       const Real c = st(ms,v,t3i,t2i,D);
       Real q = c;

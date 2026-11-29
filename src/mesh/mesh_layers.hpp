@@ -47,9 +47,11 @@ class LayerBV {
   ~LayerBV();
   // ghost cells (u: conserved; b: face field of MHD or nullptr; ien: energy index or -1;
   // phi: the potential with etotgrav or nullptr, for the positivity test only)
-  // (components c0 .. c0 + nc - 1 only; nc < 0: to the last)
+  // (components c0 .. c0 + nc - 1 only; nc < 0: to the last; slope false: the fine side
+  // takes its coarse cell's value, linear in u)
   void FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
-              const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1);
+              const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1,
+              const bool slope = true);
   void FillFC(const DvceFaceFld4D<Real> &b);   // ghost face field
   // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
   // last)
