@@ -288,6 +288,8 @@ struct SolveArgs {
   DvceArray3D<Real> beam;      // boundary beam flux at x1min (m, k-ks, j-js)
   DvceArray4D<Real> bstress;   // beam stress column c K_b1 at x1min (m, b, k-ks, j-js)
   Real h, c, idx[3];           // stage step, light speed, inverse cell widths
+  bool lay;                    // a layered mesh: the inverse widths by MeshBlock,
+  DvceArray2D<Real> lidx;      //   lidx(m, d) of its row (InvDx)
   int bc[6];                   // boundary types x1min, x1max, ..., x3max
   DvceArray2D<BoundaryFlag> mbc;  // boundary flags of the six faces of each MeshBlock
   Real ebath[6];               // boundary bath energy densities
@@ -337,6 +339,12 @@ struct SolveArgs {
   bool etg, mhd;
   DvceArray4D<Real> phi, emag;
 };
+
+// inverse cell width along x(d+1) of MeshBlock m (a layered mesh: its row's)
+KOKKOS_INLINE_FUNCTION
+Real InvDx(const SolveArgs &x, const int d, const int m) {
+  return x.lay ? x.lidx(m,d) : x.idx[d];
+}
 
 // staggered operator row: coefficients of E at the cell and its 18 face/edge neighbours.
 // Slot of (dk, dj, di): 0 the cell; 1 + 2 a + (d > 0) faces along axis a (i, j, k);

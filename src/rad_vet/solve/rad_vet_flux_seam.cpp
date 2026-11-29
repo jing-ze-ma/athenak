@@ -230,7 +230,7 @@ void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
         const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
         const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
         if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
-        const Real a = wq*s*((x.cub || x.sph) ? x.area[q](m,kf,jf,iff) : x.idx[q]);
+        const Real a = wq*s*((x.cub || x.sph) ? x.area[q](m,kf,jf,iff) : InvDx(x, q, m));
         if (!ex) {   // each component's P(s) - P(0) and the normal once
           Real dp[6], nf[3];
           for (int n = 0; n < 6; ++n) {

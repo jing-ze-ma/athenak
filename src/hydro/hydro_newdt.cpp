@@ -524,16 +524,20 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
     if (dtcell_on) {
       // the polar rows (global row < npol from either pole) and the rest
       const int npol = 7;
+      // (a layered mesh: the rows of the block's own x1 row, nrow/LayF)
       const int nrow = pmy_pack->pmesh->mesh_indcs.nx2;
       auto &mbl = pmy_pack->pmesh->lloc_eachmb;
       std::vector<int> lx2h(pmy_pack->nmb_thispack);
       for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
         lx2h[m] = mbl[pmy_pack->gids + m].lx2;
       }
-      DvceArray1D<int> lx2d("dtrep_lx2", pmy_pack->nmb_thispack);
+      DvceArray2D<int> lx2d("dtrep_lx2", pmy_pack->nmb_thispack, 2);
       {
         auto h = Kokkos::create_mirror_view(lx2d);
-        for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {h(m) = lx2h[m];}
+        for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+          h(m,0) = lx2h[m];
+          h(m,1) = nrow/pmy_pack->pmesh->LayF(mbl[pmy_pack->gids + m].lx1);
+        }
         Kokkos::deep_copy(lx2d, h);
       }
       for (int reg = 0; reg < 2; ++reg) {
@@ -548,8 +552,8 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
           const int k = (idx - m*nkji)/nji;
           const int j = (idx - m*nkji - k*nji)/nx1;
           const int i = idx - m*nkji - k*nji - j*nx1;
-          const int jg = lx2d(m)*n2b + j;
-          const int jp = (jg < nrow - 1 - jg) ? jg : (nrow - 1 - jg);
+          const int jg = lx2d(m,0)*n2b + j, nr = lx2d(m,1);
+          const int jp = (jg < nr - 1 - jg) ? jg : (nr - 1 - jg);
           const bool pol = (jp < npl);
           if (pol != (reg == 0)) {return;}
           const Real v = dtc_(m,k,j,i);

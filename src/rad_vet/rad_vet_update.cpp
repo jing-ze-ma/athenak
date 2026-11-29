@@ -456,7 +456,7 @@ void RadiationVet::WriteBack() {
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
           const bool lc = x.sph || x.cub || (x.str1 && n == 0);   // (else 0.5 dx)
-          const Real l = !lc ? 0.5/x.idx[n] : ((n == 0) ?
+          const Real l = !lc ? 0.5/InvDx(x, n, m) : ((n == 0) ?
               fabs(cf1(m,iff) - cx1(m,i)) : ((n == 1) ? cx1(m,i)*fabs(cf2(m,jf) -
               cx2(m,j)) : cx1(m,i)*sin(cx2(m,j))*fabs(cf3(m,kf) - cx3(m,k))));
           fr(m,3+2*n+sd,k,j,i) = 2.0*s*cf[sd]*l;

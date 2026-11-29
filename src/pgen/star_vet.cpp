@@ -4627,8 +4627,11 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   const Real icc = pvet->c_light/pvet->chat;
   auto lacc = pvet->cln_lacc;
   const Real ildt = lac ? 1.0/pvet->cln_ldt : 0.0;
-  // v1sq_wall: mean v_r^2 over the wall (first active) cells of the whole mesh
-  const Real inwall = 1.0/(static_cast<Real>(pm->mesh_indcs.nx2)*pm->mesh_indcs.nx3);
+  // v1sq_wall: mean v_r^2 over the wall (first active) cells of the whole mesh (a
+  // layered mesh: the cells of its first x1 row)
+  const int fw = pm->LayF(0), fw3 = pm->three_d ? fw : 1;
+  const Real inwall = 1.0/(static_cast<Real>(pm->mesh_indcs.nx2/fw)*
+                           (pm->mesh_indcs.nx3/fw3));
   const bool eso = pvet->esrc_on;
   auto es_ = pvet->esrc;
   const Real chc = pvet->chat/pvet->c_light;

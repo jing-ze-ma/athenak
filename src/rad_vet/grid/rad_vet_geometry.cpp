@@ -207,15 +207,17 @@ void RadiationVet::CsGeometry() {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::MeshBlock0Dx
 //! \brief cell width along x(d+1) of the mesh's MeshBlock 0: the same on every rank
-//! (a rank's own first MeshBlock differs by round-off)
+//! (a rank's own first MeshBlock differs by round-off); a layered mesh: of x1 row row,
+//! its own lateral block count (x1: every row's, rad_vet has no layer_f1, LayerCheck)
 
-Real RadiationVet::MeshBlock0Dx(const int d) const {
+Real RadiationVet::MeshBlock0Dx(const int d, const int row) const {
   auto *pm = pmy_pack->pmesh;
   auto &ms = pm->mesh_size;
   auto &id = pm->mb_indcs;
   const int lv = pm->lloc_eachmb[0].level - pm->root_level;
-  const int nr = ((d == 0) ? pm->nmb_rootx1 :
-                  ((d == 1) ? pm->nmb_rootx2 : pm->nmb_rootx3)) << lv;
+  const int nr = (((d == 0) ? pm->nmb_rootx1 :
+                   ((d == 1) ? pm->nmb_rootx2 : pm->nmb_rootx3)) << lv)/
+                 ((d == 0) ? 1 : pm->LayF(row));
   const Real a = (d == 0) ? ms.x1min : ((d == 1) ? ms.x2min : ms.x3min);
   const Real b = (d == 0) ? ms.x1max : ((d == 1) ? ms.x2max : ms.x3max);
   const int n = (d == 0) ? id.nx1 : ((d == 1) ? id.nx2 : id.nx3);

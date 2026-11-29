@@ -180,7 +180,7 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
     auto de = [&](const int kk, const int jj, const int ii) {
       return fabs(x.cs(m,CLN_D11+dir,kk,jj,ii)*x.w(m,e,kk,jj,ii));
     };
-    const Real id = x.geo ? 1.0/x.dxf[dir](m,kf,jf,iff) : x.idx[dir];
+    const Real id = x.geo ? 1.0/x.dxf[dir](m,kf,jf,iff) : InvDx(x, dir, m);
     if (mag) *mag += 0.5*((fabs(f) + fabs(g))/(x.c*x.c) + x.h*id*
                           (de(kf,jf,iff) + de(kf-dk,jf-dj,iff-di)));
   }
@@ -393,7 +393,7 @@ void GasChange(const SolveArgs &x, const int m, const int k, const int j,
 KOKKOS_INLINE_FUNCTION
 Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int k,
                       const int j, const int i) {
-  return x.geo ? x.dxf[dir](m,k,j,i) : 1.0/x.idx[dir];
+  return x.geo ? x.dxf[dir](m,k,j,i) : 1.0/InvDx(x, dir, m);
 }
 
 //----------------------------------------------------------------------------------------
@@ -417,7 +417,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   const Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
   wl *= gl;
   wr *= gr;
-  const Real hd = rad ? 1.0 : 0.5/x.idx[dir];   // (Cartesian: chi -> the half-cell depth)
+  // (Cartesian: chi -> the half-cell depth)
+  const Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
   if (tg) tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
 }
 

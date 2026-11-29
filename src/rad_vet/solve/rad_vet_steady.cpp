@@ -86,6 +86,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   const Real dv = MeshBlock0Dx(0)*MeshBlock0Dx(1)*MeshBlock0Dx(2);
   const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere || pm->cart_str1;  // V
   auto vol = pmy_pack->pcoord->volume;
+  const bool lay = pm->layered;
+  auto li = MakeArgs().lidx;   // (a layered mesh: each row's dv, InvDx)
   // totals of E and F (code units x volume)
   auto sums = [&](Real t[4]) {
     for (int c = 0; c < 4; ++c) {
@@ -95,7 +97,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       KOKKOS_LAMBDA(const int q, Real &sl) {
         const int m = q/(ni*nj*nk), k = ks + (q/(ni*nj))%nk;
         const int j = js + (q/ni)%nj, i = is + q%ni;
-        sl += (sph ? vol(m,k,j,i) : dv)*u0_(m,VET_E+c,k,j,i);
+        sl += (sph ? vol(m,k,j,i) : (lay ? 1.0/(li(m,0)*li(m,1)*li(m,2)) : dv))*
+              u0_(m,VET_E+c,k,j,i);
       }, Kokkos::Sum<Real>(a));
       t[c] = GlobalReduce(a, false);
     }
