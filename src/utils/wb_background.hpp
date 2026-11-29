@@ -416,6 +416,19 @@ void WBAdvance(const EOS_Data &eos, const int wb_opt, const Real d_c, const Real
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real WBPtotWeight
+//! \brief the share of the P_tot walk (and of its own reference) at radius r: 1 below
+//! rs - dw, 0 from rs on, a smoothstep in between (<rad_vet>/force_reference_ptot_*)
+
+KOKKOS_INLINE_FUNCTION
+Real WBPtotWeight(const Real r, const Real rs, const Real dw) {
+  if (!(r < rs)) return 0.0;
+  if (!(dw > 0.0) || r <= rs - dw) return 1.0;
+  const Real x = (rs - r)/dw;
+  return x*x*(3.0 - 2.0*x);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real WBPolySlopes
 //! \brief the POLYTROPIC background's dT/dPhi on each side of the anchor, a_m (inner
 //! walk) and a_p (outer walk); returns the blend weight w.  Where Phi is monotone across

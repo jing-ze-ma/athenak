@@ -242,8 +242,11 @@ class RadiationVet {
   Real fref_tau = -1.0;
   // force_reference_ptot_rmax (> 0, read only when named): cln_fref 1 is the problem
   // generator's residual of the walk's own reference (the hydro walks P_tot in the true
-  // Phi below it), no x1 walk potentials (cln_fref 3, 4) and no write-back capture
+  // Phi below it), no x1 walk potentials (cln_fref 3, 4); the write-back's a_rad - a_ref
+  // goes to cln_fref 2 (CLEAN FREFDYN)
   Real fref_ptot_rmax = 0.0;
+  Real fref_ptot_dw = 0.0;       // force_reference_ptot_width: the blend below the radius
+  DvceArray4D<Real> fref_a0;     // the pgen's arad_ref (FrefDynRestore), blended with
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)

@@ -361,7 +361,8 @@ void RadiationVet::WriteBack() {
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   // force_reference_tau: the residual acceleration a_rad - arad_ref (radial) into
   // cln_fref 1, the last write-back wins (FrefDynAccept); none outside the WB window
-  const bool fdy = (fref_tau >= 0.0) && !(fref_ptot_rmax > 0.0) && feedback;
+  const bool fdy = (fref_tau >= 0.0) && feedback;
+  const int fch = (fref_ptot_rmax > 0.0) ? 2 : 1;   // (P_tot: the diagnostic's channel)
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
   auto phc = fl.phicc_wb;
   auto cx1 = pmy_pack->pcoord->x1v, cx2 = pmy_pack->pcoord->x2v;
@@ -489,7 +490,7 @@ void RadiationVet::WriteBack() {
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
       if (fdy && !prb && !x.vzero) {
         const bool out = (phc(m,k,j,i) > phx) || (rmx > 0.0 && cx1(m,i) > rmx);
-        fr(m,1,k,j,i) = out ? 0.0 : RadialPart(x, m, k, j, i, dm)/(h*uh(m,IDN,k,j,i));
+        fr(m,fch,k,j,i) = out ? 0.0 : RadialPart(x, m, k, j, i, dm)/(h*uh(m,IDN,k,j,i));
       }
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
       if (lzb) lzw(m,k,j,i) = dlz;   // clean_cs_lz_abs = 2: LzBook

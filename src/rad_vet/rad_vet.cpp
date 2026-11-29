@@ -231,6 +231,7 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
   const bool pot = !(fref_ptot_rmax > 0.0);   // (P_tot walk: no potentials)
+  const int dc = pot ? 1 : 2;   // (the diagnostic's |a_rad - a_ref|: cln_fref 1, or 2)
   auto fr = cln_fref;
   auto a = arad_ref;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
@@ -248,7 +249,7 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
       if (i < i0 || i >= i1) return;
-      mr = fmax(mr, fabs(fr(m,1,k,j,i)));
+      mr = fmax(mr, fabs(fr(m,dc,k,j,i)));
       ma = fmax(ma, fabs(a(m,k,j,i)));
     }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
     mx[0] = GlobalReduce(mx[0], true);
@@ -280,6 +281,10 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
 //! problem generator's (Driver::Initialize, after it)
 
 void RadiationVet::FrefDynRestore() {
+  if (fref_ptot_rmax > 0.0 && fref_a0.extent_int(0) == 0) {   // (the pgen's, kept)
+    fref_a0 = DvceArray4D<Real>("vet_fref_a0", arad_ref.layout());
+    Kokkos::deep_copy(fref_a0, arad_ref);
+  }
   if (!(fref_tau >= 0.0) || !cln_fref_set) return;
   auto fr = cln_fref;
   auto a = arad_ref;
