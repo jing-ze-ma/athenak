@@ -2221,6 +2221,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       be[ia] = ec[ia];
     }
     Real bq = 1.0, bjf = 0.0;   // (the P_tot march: the scale q above J, its face)
+    Real cmis = 0.0;            // the column's own worst face mismatch |PR/PL - 1|
+    for (int i=is; i<ianc; ++i) {
+      Real pl0, pr0, pl1, pr1;
+      walk(i, bd[i], pl0, pr0);
+      walk(i+1, bd[i+1], pl1, pr1);
+      cmis = std::max(cmis, fabs(pr0/pl1 - 1.0));
+    }
     auto march = [&]() {
       // P_tot walk (PR_i(d) is not monotone): outward below J, the first cell with
       // s = 0; above, the gas march inward from the anchor, homogeneous in rho at fixed
@@ -2235,7 +2242,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         }
         Real lq = 0.0, lq0 = 0.0, f0 = 0.0;
         for (int it=0; it<30; ++it) {
-          for (int g=ianc+1; g<n1; ++g) {
+          {   // (the anchor cell alone; the cells above keep the column)
+            const int g = ianc + 1;
             Real p_, cr_, ct_, cv_;
             bd[g] = dc[g]*exp(lq);
             eos.ThermoAt(bd[g], tc[g], be[g], p_, cr_, ct_, cv_);
@@ -2437,7 +2445,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 << " at r = " << hx1v(0,imax) << ", max face residual |PR/PL - 1| = "
                 << rmax << ", wall cells a_ref (module form), last change " << wchg
                 << "; wall ghost/edge rho " << bd[is-1]/bd[is] << " T " << tc[is-1]/tc[is]
-                << bqs << std::endl;
+                << bqs << "; column's own worst face " << cmis << std::endl;
     }
   }
 
