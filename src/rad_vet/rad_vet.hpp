@@ -599,6 +599,21 @@ class RadiationVet {
   void TraceRays();
   void ClosureFromSc();
   void RayCut();
+  // the ray cut as an API (RayCut, rad_vet_closure_rays.cpp): the wanted first swept
+  // shell of ln chi, ln S (no hysteresis), RayCutOf with the ghosts filled here,
+  // RayCutApply the hysteresis and restart file; RayCutFromState the cut of the cell
+  // state (iw: chi, S = a T^4/pi; without sc rays or before the first build); the cut's
+  // inner-face radius (0: no cut; set by each RayCut / RayCutFromState of the run) and
+  // a count of its moves
+  int RayCutWant(const DvceArray5D<Real> &cs);
+  int RayCutOf(DvceArray5D<Real> cs);
+  void RayCutApply(const int lmin);
+  void RayCutFromState();
+  Real RayCutRadius(const int l);
+  Real RayCutRadius() const {return cln_rcut_rad;}
+  int RayCutVersion() const {return cln_rcut_ver;}
+  Real cln_rcut_rad = 0.0;
+  int cln_rcut_ver = 0;
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
   void RingSets(const Real tc, const int cyc);

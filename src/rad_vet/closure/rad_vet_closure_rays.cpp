@@ -37,15 +37,103 @@ namespace radvet {
 //! 10 optical depths back down the levels below), the same shell as one MeshBlock
 
 void RadiationVet::RayCut() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
   vray_icut = 0;
   if (!cln_rcut_on || !cln_init) return;
+  RayCutApply(RayCutWant(vray_cs));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayCutApply
+//! \brief the cut from its wanted shell: down at once, up after ray_cut_wait (both in the
+//! restart file); its radius and move count (RayCutRadius, RayCutVersion)
+
+void RadiationVet::RayCutApply(const int lmin) {
+  const int prev = cln_rcut;
+  cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
+  if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
+    cln_rcut = lmin;
+    cln_rcut_n = 0;
+  }
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && prev != cln_rcut) {
+    std::cout << "CLEAN ray cut cycle " << pmy_pack->pmesh->ncycle << " shell "
+              << prev << " -> " << cln_rcut << " (want " << lmin << ")" << std::endl;
+  }
+  if (pin_rcut_ != nullptr) {   // (without sc rays: no ray cut to store)
+    pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
+    pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
+  }
+  vray_icut = cln_rcut;
+  if (prev != cln_rcut) {cln_rcut_ver += 1;}
+  cln_rcut_rad = (cln_rcut > 0) ? RayCutRadius(cln_rcut) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayCutFromState
+//! \brief the cut of the cell state, as RayCut's of the rays' source: ln chi of the
+//! opacity iw, ln S = ln (a T^4/pi) (the gradient test is of ln S, its constant drops)
+
+void RadiationVet::RayCutFromState() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  DvceArray5D<Real> cs("cln_rcut_cs", pmy_pack->nmb_thispack, 2,
+                       (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1,
+                       (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1, id.nx1 + 2*id.ng);
+  auto iw_ = iw;
+  const Real ar = arad;
+  par_for("cln_rcut_state", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real t = iw_(m,VET_IW_TP,k,j,i);
+    cs(m,0,k,j,i) = log(fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300));
+    cs(m,1,k,j,i) = log(fmax(ar*t*t*t*t/M_PI, 1.0e-300));
+  });
+  RayCutApply(RayCutOf(cs));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::RayCutOf
+//! \brief RayCutWant of a caller's ln chi, ln S (m, 2, k, j, i), active cells set: its
+//! ghosts filled first (the IC march, without sc rays: one MeshBlock along x1)
+
+int RadiationVet::RayCutOf(DvceArray5D<Real> cs) {
+  if (vgd_nb1 == 1 && pmy_pack->pmesh->mesh_indcs.nx1 != pmy_pack->pmesh->mb_indcs.nx1) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "RayCutOf: several MeshBlocks along x1 need the sc rays (their x1 "
+              << "levels)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  GhostFill(cs, 0, 2);
+  return RayCutWant(cs);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::RayCutRadius
+//! \brief the radius of the inner face of shell l of the mesh's x1 column (all ranks)
+
+Real RadiationVet::RayCutRadius(const int l) {
+  const int n1 = pmy_pack->pmesh->mb_indcs.nx1, is = pmy_pack->pmesh->mb_indcs.is;
+  auto x1f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->xx1f);
+  Real r = -1.0e300;
+  for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+    if (pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1 == l/n1) {
+      r = std::max(r, x1f(m,is + l % n1));
+    }
+  }
+  return GlobalReduce(r, true);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::RayCutWant
+//! \brief the ray cut's wanted first swept shell of ln chi, ln S cs (its ghosts set),
+//! global over columns and ranks, before RayCut's hysteresis
+
+int RadiationVet::RayCutWant(const DvceArray5D<Real> &cs) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, n1 = indcs.nx1;
   const int nk = ke - ks + 1, nj = je - js + 1, nf = pmy_pack->pmesh->three_d ? 3 :
                                                   (pmy_pack->pmesh->multi_d ? 2 : 1);
   SolveArgs x = MakeArgs();
-  auto cs_ = vray_cs;
+  auto cs_ = cs;
   const Real rr = cln_rcut_r;
   // several levels: a column's state per block (S 0 searching, 1 its cut found here, 2
   // found here, 10 optical depths not yet reached, 3 found below; T the optical depth so
@@ -139,20 +227,7 @@ void RadiationVet::RayCut() {
     }, Kokkos::Min<int>(lmin));
   }
   lmin = -static_cast<int>(GlobalReduce(-lmin, true));
-  lmin = std::max(0, std::min(lmin, pmy_pack->pmesh->mesh_indcs.nx1 - 2));
-  const int prev = cln_rcut;
-  cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
-  if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
-    cln_rcut = lmin;
-    cln_rcut_n = 0;
-  }
-  if (global_variable::my_rank == 0 && cln_verbose > 0 && prev != cln_rcut) {
-    std::cout << "CLEAN ray cut cycle " << pmy_pack->pmesh->ncycle << " shell "
-              << prev << " -> " << cln_rcut << " (want " << lmin << ")" << std::endl;
-  }
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
-  vray_icut = cln_rcut;
+  return std::max(0, std::min(lmin, pmy_pack->pmesh->mesh_indcs.nx1 - 2));
 }
 
 //----------------------------------------------------------------------------------------
