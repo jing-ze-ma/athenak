@@ -32,6 +32,8 @@
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "utils/repro_sum.hpp"
+#include "utils/wb_background.hpp"
+#include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/recipe.hpp"
 
@@ -233,7 +235,8 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
-  const bool ptot = (fref_ptot_rmax > 0.0), pot = !ptot || fref_ptot_frz;
+  const bool ptot = (fref_ptot_rmax > 0.0);
+  const bool pot = !ptot || (fref_ptot_frz && !fref_ptot_wfz);
   const int dc = ptot ? 2 : 1;   // (the diagnostic's |a_rad - a_ref|: cln_fref 2, or 1)
   auto fr = cln_fref;
   auto a = arad_ref;
@@ -261,6 +264,16 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
     if (b == 0) std::printf("CLEAN FREFDYN cycle %d w %.3e |r|/|a_ref|:",
                             pmy_pack->pmesh->ncycle, w);
     std::printf(" %.3e/%.3e%s", mx[0], mx[1], (b == 7) ? "\n" : "");
+  }
+  if (fref_ptot_wfz && !cln_fref_set) {   // (walkfrz: arad_ref and P_rad bar, for rst)
+    auto pb = pmy_pack->phydro->wb_prb;
+    par_for("vet_frefwz", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
+            id.je, is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      fr(m,0,k,j,i) = a(m,k,j,i);
+      fr(m,5,k,j,i) = pb(i);
+    });
+    cln_fref_set = true;
   }
   // force_reference_ptot_freeze: once, the residual's shell mean (density-weighted,
   // repro::ShellSums), then the reference stays as it is
@@ -307,6 +320,47 @@ void RadiationVet::FrefDynRestore() {
   if (fref_ptot_rmax > 0.0 && fref_a0.extent_int(0) == 0) {   // (the pgen's, kept)
     fref_a0 = DvceArray4D<Real>("vet_fref_a0", arad_ref.layout());
     Kokkos::deep_copy(fref_a0, arad_ref);
+  }
+  if (fref_ptot_wfz) {   // the walk's frozen shell-mean P_rad: from the file or now
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int c1 = arad_ref.extent_int(3), nmb = pmy_pack->nmb_thispack;
+    std::vector<Real> pb(c1, 0.0), rs;
+    if (cln_fref_set) {
+      auto sv = Kokkos::subview(cln_fref, 0, 5, id.ks, id.js, Kokkos::ALL);
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sv);
+      for (int i = id.is; i <= id.ie; ++i) pb[i] = h(i);
+    } else {
+      auto vol = pmy_pack->pcoord->volume;
+      auto wt = FluidRef::Get(pmy_pack).wtemp;
+      const Real a3 = arad/3.0;
+      repro::ShellSums("vet_frefpr", 2, c1, nmb, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+                       KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                     const int i) {
+        return vol(m,k,j,i)*((q == 0) ? a3*SQR(SQR(WBT(wt, m, k, j, i))) : 1.0);
+      }, rs);
+      for (int i = id.is; i <= id.ie; ++i) pb[i] = rs[i]/rs[c1 + i];
+    }
+    for (int i = 0; i < c1; ++i) pb[i] = pb[std::min(std::max(i, id.is), id.ie)];
+    auto &db = pmy_pack->phydro->wb_prb;
+    db = DvceArray1D<Real>("hyd_wb_prb", c1);
+    auto hb = Kokkos::create_mirror_view(db);
+    for (int i = 0; i < c1; ++i) hb(i) = pb[i];
+    Kokkos::deep_copy(db, hb);
+    if (!cln_fref_set) {   // the reference: its share s of -d(P_rad bar), the kick's form
+      auto a = arad_ref, a0 = fref_a0;
+      auto ud = FluidRef::Get(pmy_pack).u0;
+      auto ar1 = pmy_pack->pcoord->area.x1f;
+      auto vol = pmy_pack->pcoord->volume;
+      auto x1v = pmy_pack->pcoord->x1v;
+      const Real rs0 = fref_ptot_rmax, dw = fref_ptot_dw;
+      par_for("vet_frefwa", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+              id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const Real s = WBPtotWeight(x1v(m,i), rs0, dw);
+        const Real f = -(ar1(m,k,j,i+1)*0.5*(db(i+1) - db(i)) +
+                         ar1(m,k,j,i)*0.5*(db(i) - db(i-1)))/vol(m,k,j,i);
+        a(m,k,j,i) = s*f/ud(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i);
+      });
+    }
   }
   if (!(fref_tau >= 0.0) || !cln_fref_set) return;
   auto fr = cln_fref;

@@ -1890,7 +1890,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     for (int n=0; n<nf; ++n) {
       // (<rad_vet>/force_reference_ptot_rmax: the walk's P_rad holds the share s of
       // a_ref, the potential the rest)
-      const Real ca = (prs > 0.0 && !pmbp->pradvet->fref_ptot_frz) ? cw[n] - cw[0] : 0.0;
+      const auto *pv = pmbp->pradvet;
+      const Real ca = (prs > 0.0 && (!pv->fref_ptot_frz || pv->fref_ptot_wfz)) ?
+                      cw[n] - cw[0] : 0.0;
       if (star_gmc_) {
         hp(n) = hphig[n] - (cum[n] - cin) + ca;
       } else {
@@ -1940,12 +1942,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // (star_gravity = pointmass: no WB pair, no reference force; phicc_wb aliases phicc0)
   if (!star_pm_) {
     ph->EnableWBEffectivePotential();
-    if (prs > 0.0 && !pmbp->pradvet->fref_ptot_frz) {
+    if (prs > 0.0) {
       if (fl.ph == nullptr || fl.ph->wb_all) {
         StarFatal("<rad_vet>/force_reference_ptot_rmax needs <hydro> with wb_dirs = x1",
                   __LINE__);
       }
-      fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
+      if (!pmbp->pradvet->fref_ptot_frz) fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
       fl.ph->wb_prad_rmax = prs;
       fl.ph->wb_prad_dw = pdw;
     }
@@ -3813,7 +3815,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // 1 (the last stage's wins; FrefDynAccept applies it between steps), blended with the
   // pgen's a_ref (fref_a0) by the walk's share s (WBPtotWeight)
   auto *pv = pmbp->pradvet;
-  if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && pv->cln_fref.extent_int(0) > 0) {
+  if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && !pv->fref_ptot_wfz &&
+      pv->cln_fref.extent_int(0) > 0) {
     auto fr = pv->cln_fref;
     auto ar = pv->arad_ref, a0 = pv->fref_a0;
     auto wt = fl.wtemp;

@@ -246,6 +246,7 @@ class RadiationVet {
   // goes to cln_fref 2 (CLEAN FREFDYN)
   Real fref_ptot_rmax = 0.0;
   bool fref_ptot_frz = false;    // force_reference_ptot_freeze: set once, gas-only walk
+  bool fref_ptot_wfz = false;    // force_reference_ptot_walkfrz: the walk's P_rad frozen
   Real fref_ptot_dw = 0.0;       // force_reference_ptot_width: the blend below the radius
   DvceArray4D<Real> fref_a0;     // the pgen's arad_ref (FrefDynRestore), blended with
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
