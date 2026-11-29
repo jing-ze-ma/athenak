@@ -268,6 +268,12 @@ class MHD {
   // seam-edge / cube-vertex EMFs are the sum of each panel's own-grid parts
   // (mhd_cs_seam.cpp). Fresh-start default on the cubed sphere (mhd.cpp).
   bool cs_seam_mhd = false;
+  // the spherical-polar theta wrap: the same shared face states (x2 faces, no basis
+  // transform), recorded by the x2 sweep's first pass (MhdFluxes)
+  bool sp_seam_mhd = false;
+  // <mhd>/wrap_check (read only when named; sp_seam_mhd, one MeshBlock along x2): the
+  // largest difference of the wrap's two sides, x2 fluxes and EMFs (WrapCheck)
+  bool wrap_check = false;
   MeshBoundaryValuesCC *pbval_fs = nullptr;
   MeshBoundaryValuesCC *pbval_us = nullptr;
   DvceFaceFld5D<Real> *pseamfs = nullptr;
@@ -276,6 +282,9 @@ class MHD {
   int cs_seam_nfs = 0;
   void CsSeamInit(ParameterInput *pin);
   void CsSeamFaceStates();
+  void SeamFsExchange();
+  void WrapCheck(const bool emf);
+  void SpWrapUct();
   void UctSeamOwnSide();
   void CsVertexEmf3();
   // <mhd>/cs_seam_emf_exchange (cubed sphere, GS07 corner EMF, more than one MeshBlock;

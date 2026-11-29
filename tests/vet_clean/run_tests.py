@@ -874,6 +874,37 @@ def t_mhd_layout(c):
     return out
 
 
+def t_mhd_wrap(c):
+    """<mhd> on a theta-periodic spherical-polar wedge (the shared wrap face states, as
+    the cubed-sphere seams): am_wb turning, its field threading the wrap, uct EMF, 16
+    cycles.  One MeshBlock along x2 with <mhd>/wrap_check: the largest difference of the
+    x2 fluxes (before the seam average) and of the wrap face's EMFs (before the edge
+    exchange) between the wrap's two sides; dE, dM, dLz and div B; 2 x 2 MeshBlocks on 1
+    vs 2 ranks and restart (8 + 8) bitwise.  (No diffusion: the wrap's resistive fluxes
+    are each side's own; no floor: M is conserved.)"""
+    o = dict(MHD_SP, **{'mesh/x2min': np.pi/2 - 0.4, 'mesh/x2max': np.pi/2 + 0.4,
+                        'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
+                        'mhd/fofc': 'false', 'mhd/emf_scheme': 'uct', 'mhd/dfloor': 1e-10,
+                        'mhd/eta_ohm_const': 0.0, 'mhd/eta_ad': 0.0, 'time/nlim': 16})
+    mb = {'meshblock/nx2': 8, 'meshblock/nx3': 8}
+    deck = 'mhd_noise.athinput'
+    a = c.run(deck, 'one', dict(o, **{'mhd/wrap_check': 'true'}))
+    w = re.findall(r'MHD WRAPCHECK cycle \d+ (flux|emf) (\S+)',
+                   open(os.path.join(a, 'run.log')).read())
+    out = {'wrap_' + k: max([float(v) for q, v in w if q == k] or [-1.0])
+           for k in ('flux', 'emf')}
+    u = os.path.join(a, 'mn.user.hst')
+    out['dE'] = rel_drift(hst_col(u, 'Etot'))
+    out['dM'] = rel_drift(hst_col(u, 'M'))
+    p, m = hst_col(u, 'Lz'), hst_col(u, 'M')
+    out['dLz'] = float(np.abs(p - p[0]).max()/max(abs(p[0]), abs(m[0])))
+    out['divb'] = divb_max(a)
+    b = c.run(deck, 'mb22', dict(o, **mb))
+    n, out['ranks'], _ = vett.compare_dirs(b, c.run(deck, 'mpi', dict(o, **mb), ranks=2))
+    out['restart'] = restart_pair(c, deck, 16, 8, dict(o, **mb))['maxdiff']
+    return out
+
+
 TABLE_EOS = {'mhd/eos': 'general', 'mhd/general_eos': 'table', 'mhd/eos_h2': 'false',
              'mhd/eos_metal_ionization': 'false', 'mhd/eos_radiation': 'false',
              'mhd/eos_xh': 0.653848, 'mhd/eos_yhe': 0.326395, 'mhd/eos_a_metal': 16,
@@ -2670,6 +2701,7 @@ TESTS = [  # name, function, in --quick
     ('mhd_equil', t_mhd_equil, True),
     ('mhd_cs_metric', t_mhd_cs_metric, True),
     ('mhd_layout', t_mhd_layout, True),
+    ('mhd_wrap', t_mhd_wrap, True),
     ('mhd_geneos', t_mhd_geneos, False),
     ('mhd_radwave', t_mhd_radwave, False),
     ('mhd_radwave_sc', t_mhd_radwave_sc, False),

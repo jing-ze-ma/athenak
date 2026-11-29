@@ -399,6 +399,20 @@
    "ct_divb": 1e-13
   }
  },
+ "mhd_wrap": {
+  "equal": {
+   "wrap_flux": 0.0,
+   "wrap_emf": 0.0,
+   "ranks": 0.0,
+   "restart": 0.0
+  },
+  "max": {
+   "dE": 1e-13,
+   "dM": 1e-13,
+   "dLz": 1e-13,
+   "divb": 1e-13
+  }
+ },
  "mhd_vet": {
   "equal": {
    "cs_ranks": 0.0,
