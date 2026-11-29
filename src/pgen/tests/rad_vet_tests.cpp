@@ -56,10 +56,10 @@
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
-#include "rad_vet/rad_vet_fluid.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "globals.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/rad_vet_closure.hpp"
+#include "rad_vet/closure/rad_vet_closure.hpp"
 #include "pgen/pgen.hpp"
 
 namespace {

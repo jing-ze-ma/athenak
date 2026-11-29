@@ -24,7 +24,7 @@
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/rad_vet_closure.hpp"
+#include "rad_vet/closure/rad_vet_closure.hpp"
 
 //! The per-cell ghost fill lives in rad_vet_closure.hpp as radvet::VetFillGhost, so that
 //! a problem generator with `user` x1 walls can run exactly the same fill.

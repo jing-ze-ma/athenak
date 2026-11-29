@@ -28,8 +28,8 @@
 #include "tasklist/task_list.hpp"
 #include "bvals/bvals.hpp"
 #include "utils/time_table.hpp"
-#include "rad_vet/rad_vet_defs.hpp"
-#include "rad_vet/rays/sc_band.hpp"
+#include "rad_vet/params/rad_vet_defs.hpp"
+#include "rad_vet/closure/rays/sc_band.hpp"
 
 // forward declarations
 class Driver;

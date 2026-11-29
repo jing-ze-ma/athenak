@@ -28,7 +28,7 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/rad_vet_implicit.hpp"
+#include "rad_vet/params/rad_vet_implicit.hpp"
 #include "utils/recipe.hpp"
 
 namespace radvet {

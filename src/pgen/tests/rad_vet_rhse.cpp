@@ -53,7 +53,7 @@
 #include "mhd/mhd.hpp"
 #include "outputs/outputs.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/rad_vet_fluid.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "pgen/pgen.hpp"
 #include "utils/repro_sum.hpp"
 

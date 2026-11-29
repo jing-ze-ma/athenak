@@ -81,7 +81,7 @@ Definitions used in the table:
 | 2 | L_bot | at the x1 face between the first and second active cells (`is+1`), one cell above the inner boundary: with `scheme = clean` the comoving flux sum (Phi - (4/3) v E) A (as L_midC; in earlier versions it was the face flux sum F A); with the old scheme sum F A | erg/s |
 | 3 | L_mid | sum F A at the lower face of cell `imid` | erg/s |
 | 4 | L_int | sum F A at the L_int face | erg/s |
-| 5 | L_top | energy that the step's radiation solves moved **out** through the outer x1 face, divided by dt (positive outward). This is the boundary record of the radiation solve (`BoundaryEnergyAcc`, `src/rad_vet/rad_vet_imex.cpp`). If the record is missing for a step it falls back to sum F A at the top face. | erg/s |
+| 5 | L_top | energy that the step's radiation solves moved **out** through the outer x1 face, divided by dt (positive outward). This is the boundary record of the radiation solve (`BoundaryEnergyAcc`, `src/rad_vet/solve/rad_vet_imex.cpp`). If the record is missing for a step it falls back to sum F A at the top face. | erg/s |
 | 6 | L_in | energy that the step's radiation solves moved **in** through the inner x1 face, divided by dt (positive inward). Fallback: `implicit_flux_x1min` x A(r_in) summed over the inner faces. | erg/s |
 | 7 | E_rad | sum E V | erg |
 | 8 | e_gas | sum e V, e = gas internal energy density | erg |

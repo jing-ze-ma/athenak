@@ -22,7 +22,7 @@
 //! copies).
 //!
 //! The checkpoint is the member visitor generated from clang's AST (tools/dtretry_gen.py:
-//! rad_vet/rad_vet_dtretry_visit.hpp, hydro/hydro_dtretry_visit.hpp): every non-View
+//! rad_vet/io/rad_vet_dtretry_visit.hpp, hydro/hydro_dtretry_visit.hpp): every non-View
 //! member is copied by value, and every View member in the selected set is deep-copied
 //! into a clone of the same layout and memory space (its handle is kept too, so a View
 //! swapped or reallocated during the failed attempt is put back).  dt_retry_views =

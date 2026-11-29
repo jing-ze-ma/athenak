@@ -55,7 +55,7 @@
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_am.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/rad_vet_opacity.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "utils/eint_from_cons.hpp"
 
 #if MPI_PARALLEL_ENABLED
