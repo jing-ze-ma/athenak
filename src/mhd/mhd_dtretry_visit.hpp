@@ -87,6 +87,8 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("uct2", uct2);
   v.view("uct3", uct3);
   v.value("cs_seam_mhd", cs_seam_mhd);
+  v.value("sp_seam_mhd", sp_seam_mhd);
+  v.value("wrap_check", wrap_check);
   v.value("cs_seam_nfs", cs_seam_nfs);
   v.value("cs_seam_emf_x", cs_seam_emf_x);
   v.value("use_polar_emf_diss", use_polar_emf_diss);
