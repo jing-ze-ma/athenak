@@ -3231,7 +3231,9 @@ void RedGiantGravity(Mesh *pm, Real bdt) {
               st += TempKelvin(eos, rgas, d, e, p);
               sn += 1.0;
               const Real vr = w0(m,IVX,k,j,i);
-              const Real v2 = SQR(vr) + SQR(w0(m,IVY,k,j,i)) + SQR(w0(m,IVZ,k,j,i));
+              Real v2 = SQR(vr) + SQR(w0(m,IVY,k,j,i)) + SQR(w0(m,IVZ,k,j,i));
+              // (cubed sphere: contravariant w0, |v|^2 has the metric cross term)
+              if (cs_g) v2 += 2.0*ccell_g(m,k,j)*w0(m,IVY,k,j,i)*w0(m,IVZ,k,j,i);
               const Real hh = (e + p)/d;                 // specific enthalpy
               if (rt2s) {
                 for (int b = 0; b < n2sb; ++b) s2s += Fb2s(m,b,i,k,j);
@@ -3706,7 +3708,11 @@ void RedGiantGravity(Mesh *pm, Real bdt) {
           const Real v1 = u0(m,IM1,k,j,is)/r, v2 = u0(m,IM2,k,j,is)/r;
           const Real v3 = u0(m,IM3,k,j,is)/r;
           const Real Ein = u0(m,IEN,k,j,is);
-          Real ei = u0(m,IEN,k,j,is) - 0.5*r*(v1*v1 + v2*v2 + v3*v3);
+          // |v|^2 (cubed sphere: covariant v2, v3, the metric as Pass 0)
+          const Real cc = cs_g ? ccell_g(m,k,j) : 0.0;
+          const Real vv = cs_g ? v1*v1 + (v2*v2 + v3*v3 - 2.0*cc*v2*v3)/(1.0 - cc*cc)
+                               : v1*v1 + v2*v2 + v3*v3;
+          Real ei = u0(m,IEN,k,j,is) - 0.5*r*vv;
           if (etotgrav) ei -= r*phicc(m,k,j,is);
           Real es = ei/r;
           Real P = eos.Pressure(r, ei);
@@ -3726,7 +3732,7 @@ void RedGiantGravity(Mesh *pm, Real bdt) {
             }
           }
           {
-            Real Em = r*es + 0.5*r*(v1*v1 + v2*v2 + v3*v3);
+            Real Em = r*es + 0.5*r*vv;
             if (etotgrav) Em += r*phicc(m,k,j,is);
             sEent += (Em - Ein)*vol_(m,k,j,is)*eunit;
             sEprs -= Em*vol_(m,k,j,is)*eunit;    // completed after the pressure damping
@@ -3742,7 +3748,7 @@ void RedGiantGravity(Mesh *pm, Real bdt) {
           u0(m,IM1,k,j,is) = r*v1;
           u0(m,IM2,k,j,is) = r*v2;
           u0(m,IM3,k,j,is) = r*v3;
-          Real E = r*es + 0.5*r*(v1*v1 + v2*v2 + v3*v3);
+          Real E = r*es + 0.5*r*vv;
           if (etotgrav) E += r*phicc(m,k,j,is);
           u0(m,IEN,k,j,is) = E;
           sEprs += E*vol_(m,k,j,is)*eunit;
