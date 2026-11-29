@@ -33,10 +33,6 @@
 #include <vector>
 
 #include "athena.hpp"
-// FMA contraction only within one expression in this TU
-#if defined(__clang__)
-#pragma clang fp contract(on)
-#endif
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
