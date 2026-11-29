@@ -1957,6 +1957,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         star_ptot_rs_ = prs;
         star_ptot_dw_ = pdw;
         star_wb_pr4_ = 4.0*pmbp->pradvet->arad/3.0;   // (the IC marches walk P_tot too)
+        // (the fresh star_ic_balance / star_ic_equil P_tot march does not converge yet)
+        const bool bal = pin->DoesParameterExist("problem", "star_ic_balance") &&
+                         pin->GetBoolean("problem", "star_ic_balance");
+        if ((star_eq_ || bal) && !restart) {
+          StarFatal("a fresh star_ic_balance / star_ic_equil start with the P_tot walk "
+                    "(<rad_vet>/force_reference_ptot_*, wb_eos_total): restart instead",
+                    __LINE__);
+        }
       }
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
