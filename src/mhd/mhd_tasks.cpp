@@ -341,6 +341,7 @@ TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
   // Only execute BoundaryValues function with SMR/SMR
   if (pmy_pack->pmesh->multilevel) {
     tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
+    if (tstat != TaskStatus::complete) return tstat;   // (the seam's average after it)
   }
   // see the note in SendFlux
   if (pmy_pack->pmesh->flux_seam) {
