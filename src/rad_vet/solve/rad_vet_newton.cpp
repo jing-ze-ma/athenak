@@ -250,6 +250,7 @@ void RadiationVet::FirstIterate() {
                     t2_solve != VET_T2S_NONE && !cln_vzero && t2k1.extent_int(0) > nmb1;
   const Real h = dt_sub, ecap = SQR(SQR(kPredTcap)), rtol = cln_trtol;
   const Real cl = c_light;
+  SolveArgs x = MakeArgs();   // (GasMomentum: the metric |m|^2 on the cubed sphere)
 
   SolveFor("cln_iter0", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -269,8 +270,10 @@ void RadiationVet::FirstIterate() {
     for (int n = 0; n < 3; ++n) w(m,CLW_DM+n,k,j,i) = 0.0;
     if (feedback) {
       w(m,CLW_EP,k,j,i) = 0.0;   // beta terms of this T (RightHandSide)
-      const Real gm = 1.0 - 0.5*(SQR(uh(m,IM1,k,j,i)) + SQR(uh(m,IM2,k,j,i)) +
-                                 SQR(uh(m,IM3,k,j,i)))/SQR(uh(m,IDN,k,j,i)*cl);
+      Real pg[3];   // (cubed sphere: the metric |m|^2, GasMomentum)
+      GasMomentum(x, uh, m, k, j, i, pg);
+      const Real gm = 1.0 - 0.5*(SQR(pg[0]) + SQR(pg[1]) + SQR(pg[2]))/
+                      SQR(uh(m,IDN,k,j,i)*cl);
       w(m,CLW_T,k,j,i) = ExchangeTemperature(eos, uh(m,IDN,k,j,i),
                              hc*op(m,VET_OP_P,k,j,i)*arad_*gm,
                              w(m,CLW_EI,k,j,i) + hc*op(m,VET_OP_E,k,j,i)*e,

@@ -381,7 +381,10 @@ void RadiationVet::PredictState(const bool use_k1) {
     if (fluid) {
       d = uh(m,IDN,k,j,i);
       Real mom[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)};
-      const Real ekin = 0.5*(SQR(mom[0]) + SQR(mom[1]) + SQR(mom[2]))/d;
+      // (cubed sphere: covariant m_a, the metric KE through the frame of y)
+      Real pv[3];
+      GasVector(x, m, k, j, i, mom, pv);
+      const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
       const Real eint_h = fmax(GasEint(x, uh, ekin, m, k, j, i), 0.0);
       t = eos.Temperature(d, eint_h);
       if (use_rates && !feedback) {
@@ -393,7 +396,8 @@ void RadiationVet::PredictState(const bool use_k1) {
         // implicit local exchange of (eint, E)
         if (use_rates) {
           for (int n = 0; n < 3; ++n) mom[n] += dt*k1(m,VET_T2_M1+n,k,j,i);
-          const Real ekin_new = 0.5*(SQR(mom[0]) + SQR(mom[1]) + SQR(mom[2]))/d;
+          GasVector(x, m, k, j, i, mom, pv);
+          const Real ekin_new = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
           const Real de = dt*(k1(m,VET_T2_E,k,j,i) + k1(m,VET_T2_EN,k,j,i))
                           - (ekin_new - ekin);
           e = PredictE(e0, de);
