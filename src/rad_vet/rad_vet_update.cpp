@@ -361,7 +361,7 @@ void RadiationVet::WriteBack() {
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   // force_reference_tau: the residual acceleration a_rad - arad_ref (radial) into
   // cln_fref 1, the last write-back wins (FrefDynAccept); none outside the WB window
-  const bool fdy = (fref_tau >= 0.0) && feedback && !t2_inprobe;
+  const bool fdy = (fref_tau >= 0.0) && !(fref_ptot_rmax > 0.0) && feedback;
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
   auto phc = fl.phicc_wb;
   auto cx1 = pmy_pack->pcoord->x1v, cx2 = pmy_pack->pcoord->x2v;
