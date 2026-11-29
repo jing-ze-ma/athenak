@@ -610,8 +610,11 @@ void RadiationVet::RayFaceSums() {
       for (int b = 0; b < 2; ++b) cs(m,CLN_G+b,k,j,i) = g[b];
     });
   }
+  // (the level below's column sums are read only without the rays' r-face fluxes or
+  // with a reflecting top)
+  const bool colx = !(rr || isw) || ibc_x1max == VET_IBC_REFLECT;
   for (int lev = 0; lev < vgd_nb1; ++lev) {
-    if (lev > 0) ScX1Pass(true);
+    if (lev > 0 && colx) ScX1Pass(true);
     SolveForCol("cln_gd_col", nmb1, ks, ke, js, je,
     KOKKOS_LAMBDA(const int m, const int k, const int j) {
       const SolveArgs &x = *px;
