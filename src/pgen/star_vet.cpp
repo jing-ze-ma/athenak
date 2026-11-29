@@ -5686,6 +5686,7 @@ void StarIcEquil(Mesh *pm) {
     ghosts();
     // outward from the wall cell to the floor
     ilast = ianc;
+    bool flo = false;   // the march fell to the floor: the cells above it take the floor
     for (int i=ianc+1; i<=ie; ++i) {
       if (!(d0[i] > dfl*(1.0 + 1.0e-6))) break;
       Real pl, pr;
@@ -5699,6 +5700,8 @@ void StarIcEquil(Mesh *pm) {
           ++nstop;
           istop = i;
           rstop = r.second;
+        } else {
+          flo = true;
         }
         break;
       }
@@ -5708,7 +5711,7 @@ void StarIcEquil(Mesh *pm) {
       ilast = i;
     }
     for (int i=ilast+1; i<=ie; ++i) {
-      bd[i] = d0[i];
+      bd[i] = (flo && d0[i] > dfl*(1.0 + 1.0e-6)) ? dfl : d0[i];
       setcell(i);
     }
     ghosts();
