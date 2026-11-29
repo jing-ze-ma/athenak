@@ -282,8 +282,8 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
             if (rss_mode == 4 || vcel_(m,d0,k,j,i) > 0.0) {
               for (int a = 0; a < 3; ++a) {
                 dd[a] = (rss_mode == 5 && use_cubed_sphere) ?
-                        radvet::DirDuu(vcel_, gn_, (a == 0) ? radvet::CLG_R :
-                                       radvet::CLG_E + 3*(a - 1), m, k, j, i) :
+                        ((a == 0) ? radvet::DirDuu(vcel_, gn_, radvet::CLG_R, m, k, j, i)
+                                  : radvet::DirDuuNormal(vcel_, gn_, a, m, k, j, i)) :
                         vcel_(m,d0+a,k,j,i);
               }
             }

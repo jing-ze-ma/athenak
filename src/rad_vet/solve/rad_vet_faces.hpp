@@ -37,6 +37,24 @@ Real DirDuu(const DvceArray5D<Real> &s, const CsGeoArrays &g, const int gs,
   return d;
 }
 
+//! \brief DirDuu along the cell's face normal of the sweep a = 1 (xi) or 2 (eta) on the
+//! cubed sphere: nhat_xi = (e_xi - c e_eta)/s, nhat_eta = (e_eta - c e_xi)/s from the
+//! unit tangents CLG_E (the signal speed's direction is the face normal, not the tangent)
+KOKKOS_INLINE_FUNCTION
+Real DirDuuNormal(const DvceArray5D<Real> &s, const CsGeoArrays &g, const int a,
+                  const int m, const int k, const int j, const int i) {
+  const int p = CLG_E + 3*(a - 1), q = CLG_E + 3*(2 - a);
+  Real c = 0.0, n[3];
+  for (int b = 0; b < 3; ++b) c += g(m,p+b,k,j,i)*g(m,q+b,k,j,i);
+  const Real is = 1.0/sqrt(1.0 - c*c);
+  for (int b = 0; b < 3; ++b) n[b] = (g(m,p+b,k,j,i) - c*g(m,q+b,k,j,i))*is;
+  Real d = 0.0;
+  for (int x = 0; x < 3; ++x) {
+    for (int y = 0; y < 3; ++y) d += n[x]*n[y]*s(m,CLN_D11+((x == y) ? x : 2 + x + y),k,j,i);
+  }
+  return d;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn Real SmoothStep
 //! \brief 3x^2 - 2x^3 on [0,1], 0 below and 1 above
