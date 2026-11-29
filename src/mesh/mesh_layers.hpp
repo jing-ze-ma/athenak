@@ -36,7 +36,12 @@
 //! the coarse face's flux is sum A_f F_f / A_c, and of m_phi the torque form
 //! sum A_f Rbar_f F_f / (A_c Rbar_c) (Rbar the face's mean arm, as am_transport): M, E,
 //! the radial budget and L_z telescope.  <rad_vet> (closure_form = eddington) takes the
-//! same sums: its x1 faces carry E and the radial momentum, no L_z.
+//! same sums: its x1 faces carry E and the radial momentum, no L_z.  <mhd> takes the
+//! coordinate areas and edge lengths (the other side's, staged once): a coarse ghost face
+//! is the area mean of its children, a coarse interface edge's EMF the length mean of
+//! the fine edges on it (L_c E_c = sum L_f E_f), and the fine ghost faces solve the
+//! finite-volume div B = 0 (sum A B over each child) in A B, the children of each parent
+//! face summing to its coarse A B.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -94,6 +99,8 @@ class LayerBV {
   bool per2, per3;
   bool sp = false;
   DvceArray5D<Real> sgeo, sfa;   // staged (vol, x2v, x3v) cells, (A, A Rbar/r) x1 faces
+  DvceArray5D<Real> sfc[5];      // <mhd>: staged face areas (kB1 .. kB3), edge lengths
+                                 // (kE2, kE3)
 #if MPI_PARALLEL_ENABLED
   MPI_Comm comm;
 #endif

@@ -27,7 +27,9 @@
 //! <hydro>/wellbalance_dynamic: Phi = -gm/r in phicc0 / phi0 and the walked background's
 //! gravity (AddWbGravity) in place of the plain source.
 //! With <mhd> the field is the discrete curl of A = bnoise s(x) along x1 (rhat) on the x1
-//! edges (problem/bnoise): B_1 = 0 and div B = 0 to round-off. <mhd> also runs on a
+//! edges (problem/bnoise): B_1 = 0 and div B = 0 to round-off, plus the potential field
+//! B_3 = bphi/(r sin theta) (problem/bphi; Cartesian: B_z = bphi; not on the cubed
+//! sphere). <mhd> also runs on a
 //! Cartesian mesh (gm = 0; periodic, unit box: s has its period; the basis is x, y, z).
 //! With <hydro>/wellbalance_static the same profile is the static background (u0wb, w0wb,
 //! w0facewb; radial faces at x1f, lateral faces at the cell-centre radius) and gravity
@@ -221,7 +223,13 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   });
 
   if (mhd) {
-    const Real bn = key("bnoise", 0.0);
+    const Real bn = key("bnoise", 0.0), bph = key("bphi", 0.0);
+    if (csm && bph != 0.0) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "am_wb: problem/bphi is not set up on the cubed sphere"
+                << std::endl;
+      exit(EXIT_FAILURE);
+    }
     auto b0 = pmbp->pmhd->b0;
     auto dl = pmbp->pcoord->dxedge.x1e;
     auto a2 = pmbp->pcoord->area.x2f, a3 = pmbp->pcoord->area.x3f;
@@ -263,6 +271,9 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
       if (i > ie) return;
       if (k <= ke) b0.x2f(m,k,j,i) = (s2 > 0.0) ? (circ(k+1,j) - circ(k,j))/s2 : 0.0;
       if (j <= je) b0.x3f(m,k,j,i) = (circ(k,j) - circ(k,j+1))/s3;
+      if (j <= je && bph != 0.0) {
+        b0.x3f(m,k,j,i) += cart ? bph : bph/(x1v(m,i)*sin(x2v(m,j)));
+      }
     });
     par_for("am_wb_em", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

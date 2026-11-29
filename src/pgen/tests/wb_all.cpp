@@ -89,7 +89,9 @@ WbFl WbFluid(MeshBlockPack *pmbp) {
   }
   return f;
 }
-Real wb_bx_ = 0.0;   // <problem>/bx: a uniform x1 field (MHD, Cartesian)
+// <problem>/bx: a uniform x1 field (MHD; spherical polar: B_r = bx/r^2, div- and
+// current-free)
+Real wb_bx_ = 0.0;
 
 KOKKOS_INLINE_FUNCTION
 Real WbAllPhiRaw(const WbAllV &v, const Real x1, const Real x2, const Real x3) {
@@ -276,7 +278,8 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     u0(m,IM1,k,j,i) = d*v1;
     u0(m,IM2,k,j,i) = d*v2;
     u0(m,IM3,k,j,i) = d*v3;
-    u0(m,IEN,k,j,i) = p/v.gm1 + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + 0.5*bx*bx;
+    const Real br = gg.sp ? bx/(x*x) : bx;
+    u0(m,IEN,k,j,i) = p/v.gm1 + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + 0.5*br*br;
   });
 }
 }  // namespace
@@ -385,13 +388,20 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
   WbAllFillRange(pmy_mesh_, 0, n1 - 1, 0, n2 - 1, 0, n3 - 1, false);
   if (pmbp->pmhd != nullptr) {   // the field: uniform B_x1 = bx (0: field-free MHD)
     const Real bx = wb_bx_;
+    const bool sp = v.sp;
     Kokkos::deep_copy(pmbp->pmhd->b0.x1f, bx);
     Kokkos::deep_copy(pmbp->pmhd->b0.x2f, 0.0);
     Kokkos::deep_copy(pmbp->pmhd->b0.x3f, 0.0);
     auto bcc = pmbp->pmhd->bcc0;
+    auto b1 = pmbp->pmhd->b0.x1f;
+    auto x1v = pmbp->pcoord->x1v, x1f = pmbp->pcoord->xx1f;
     par_for("wball_bcc", DevExeSpace(), 0, pmbp->nmb_thispack - 1, 0, n3 - 1, 0, n2 - 1,
             0, n1 - 1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      bcc(m,IBX,k,j,i) = bx; bcc(m,IBY,k,j,i) = 0.0; bcc(m,IBZ,k,j,i) = 0.0;
+      bcc(m,IBX,k,j,i) = sp ? bx/SQR(x1v(m,i)) : bx;
+      bcc(m,IBY,k,j,i) = 0.0; bcc(m,IBZ,k,j,i) = 0.0;
+      if (!sp) return;
+      b1(m,k,j,i) = bx/SQR(x1f(m,i));
+      if (i == n1 - 1) b1(m,k,j,i+1) = bx/SQR(x1f(m,i+1));
     });
   }
 }
@@ -479,7 +489,8 @@ void WbAllFinal(ParameterInput *pin, Mesh *pm) {
     const Real dn = u0(m,IDN,k,j,i);
     const Real u1 = u0(m,IM1,k,j,i)/dn, u2 = u0(m,IM2,k,j,i)/dn, u3 = u0(m,IM3,k,j,i)/dn;
     const Real ek = 0.5*dn*(u1*u1 + u2*u2 + u3*u3);
-    const Real pn = (gam - 1.0)*(u0(m,IEN,k,j,i) - ek - 0.5*bx*bx);
+    const Real br = gg.sp ? bx/(x*x) : bx;
+    const Real pn = (gam - 1.0)*(u0(m,IEN,k,j,i) - ek - 0.5*br*br);
     const Real cs = sqrt(gam*fmax(pn, 1.0e-300)/dn);
     const Real dv = sqrt((u1-v1)*(u1-v1) + (u2-v2)*(u2-v2) + (u3-v3)*(u3-v3));
     a = fmax(a, dv/cs);

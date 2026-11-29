@@ -348,7 +348,7 @@ TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
-  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f);
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f, 0, -1, IM1);
   return tstat;
 }
 
@@ -667,7 +667,7 @@ TaskStatus MHD::RecvB(Driver *pdrive, int stage) {
   if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillFC(b0);
     pmy_pack->pmesh->play->FillCC(u0, &b0, (nmhd > 4) ? IEN : -1,
-                                  use_etotgrav ? &phicc0 : nullptr);
+                                  use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1);
   }
   return tstat;
 }
