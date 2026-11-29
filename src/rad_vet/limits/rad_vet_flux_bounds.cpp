@@ -11,6 +11,7 @@
 //!  calls into: rad_vet_bvals.cpp, rad_vet_flux_seam.cpp, rad_vet_init.cpp
 
 #include <algorithm>
+#include <climits>
 #include <array>
 #include <cstdio>
 #include <map>
@@ -214,7 +215,9 @@ void RadiationVet::RingMatesInit(const int d, RingMates &rm) {
   std::map<int, int> slot;   // (received gid -> slot)
   std::set<std::array<int, 3>> sent;
   Kokkos::realloc(rm.src, nmb, nr[d]);
+  Kokkos::realloc(rm.one, nmb);
   auto h = Kokkos::create_mirror_view(rm.src);
+  auto h1 = Kokkos::create_mirror_view(rm.one);
   auto loc = [&](const int g) {
     const LogicalLocation &l = pm->lloc_eachmb[g];
     return std::array<int, 4>{static_cast<int>(l.lx1), static_cast<int>(l.lx2),
@@ -224,7 +227,11 @@ void RadiationVet::RingMatesInit(const int d, RingMates &rm) {
     const int gm = pmy_pack->pmb->mb_gid.h_view(m);
     std::array<int, 4> w = loc(gm);
     const int p0 = w[d];
+    // (a layered mesh: each row its own lateral block count)
+    const int np = (d > 0) ? nr[d]/pm->LayF(w[0]) : nr[d];
+    h1(m) = (np == 1) ? 1 : 0;
     for (int p = 0; p < nr[d]; ++p) {
+      if (p >= np) {h(m,p) = INT_MIN; continue;}
       w[d] = p;
       int g = 0;
       while (g < pm->nmb_total && loc(g) != w) ++g;
@@ -246,6 +253,7 @@ void RadiationVet::RingMatesInit(const int d, RingMates &rm) {
   rm.snd.assign(sent.begin(), sent.end());
   rm.nslot = static_cast<int>(slot.size());
   Kokkos::deep_copy(rm.src, h);
+  Kokkos::deep_copy(rm.one, h1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -273,7 +281,9 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
   const int da = (d == 0) ? 1 : 0, db = (d == 2) ? 1 : 2;   // transverse dirs
   const int n = nx[d], na = nx[da], nb = nx[db];
   const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-  const bool wrap = nr[d] == 1 && pm->mesh_bcs[2*d] == BoundaryFlag::periodic;
+  const bool per = pm->mesh_bcs[2*d] == BoundaryFlag::periodic;
+  const bool lay = pm->layered && d > 0;   // (rows of their own block counts)
+  const bool wrap = nr[d] == 1 && per;
   SolveArgs x = MakeArgs();
   auto fc = x.fc[d];
   const bool cnt = sl.data() != nullptr;   // (the write-back's counters, SlotSum)
@@ -304,9 +314,11 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
   });
   int nq = nc;
   auto mq = mu;
-  if (nr[d] > 1) {   // (the other MeshBlocks' sums, then all positions in order)
+  DvceArray1D<int> one;
+  if (nr[d] > 1 || lay) {   // (the other MeshBlocks' sums, then all positions in order)
     RingMates &rm = cln_fwr[d];
     if (rm.nmb != nmb || rm.nt != pm->nmb_total) RingMatesInit(d, rm);
+    one = rm.one;
     auto rb = ScratchView<DvceArray4D<Real>>("cln_fwrb" + std::to_string(d),
                                              std::max(rm.nslot, 1), nb, na, 2*nc);
     mq = ScratchView<DvceArray4D<Real>>("cln_fwmq" + std::to_string(d), nmb, nb, na, 2);
@@ -334,6 +346,7 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
       Real s = 0.0;
       for (int p = 0; p < np; ++p) {
         const int sl = src(m,p);
+        if (sl == INT_MIN) continue;
         for (int t = 0; t < ncc; ++t) {
           s += (sl >= 0) ? mu(sl,b,a,2*t+c) : rb(-1-sl,b,a,2*t+c);
         }
@@ -353,7 +366,7 @@ void RadiationVet::FluxBalanceProject(const int d, const int slot,
     for (int t = 0; t <= n; ++t) {   // (one MeshBlock round a periodic wrap: low face)
       int k, j, i, kr, jr, ir;
       face(t, a, b, k, j, i);
-      face((wrap && t == n) ? 0 : t, a, b, kr, jr, ir);
+      face(((lay ? (per && one(m) == 1) : wrap) && t == n) ? 0 : t, a, b, kr, jr, ir);
       const Real s = rs(m,kr,jr,ir) - q*rw(m,kr,jr,ir);
       fc(m,slot,k,j,i) += s/(x.h*x.c*x.c);
       if (!cnt || t == n) continue;   // counters: the printed s, the write-back's
