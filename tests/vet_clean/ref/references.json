@@ -350,8 +350,9 @@
  },
  "mhd_cs_metric": {
   "_about": "<mhd> on the cubed sphere against the metric: the Alfven floor (exact rho), the first dt against the exact fast speeds (x2 normal B.nhat_xi), the floor ledger with the pressure and density floors firing",
-  "max": {"va_under": 1e-12, "dt_err": 1e-12, "led_dM": 1e-5, "led_dE": 1e-5},
-  "min": {"va_floored": 1000, "led_floorE": 1e-8},
+  "max": {"va_under": 1e-12, "dt_err": 1e-12, "led_dM": 1e-5, "led_dE": 1e-5,
+          "hled_dM": 1e-5, "hled_dE": 1e-5},
+  "min": {"va_floored": 1000, "led_floorE": 1e-8, "hled_floorE": 1e-8},
   "equal": {"warnings": 0}
  },
  "mhd_equil": {

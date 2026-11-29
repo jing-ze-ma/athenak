@@ -784,8 +784,9 @@ def t_mhd_cs_metric(c):
     about half the cells: rho >= |B|^2/v_A,max^2 of the orthonormal bcc in every cell
     (under) and = in the floored ones; (dt) the first time step against the exact fast
     speeds h_d/(|v^d| + c_f(B.nhat_d)/s) (x2: B.nhat_xi = s by - c bz); (ledger) 8 cycles
-    with the pressure and density floors firing: the mass and energy change of the closed
-    shell = the booked 'EOS floors' line (to its 7 printed digits)."""
+    with the pressure and density floors firing (and the same for <hydro>, fofc_cs, the
+    default floor kernel): the mass and energy change of the closed shell = the booked
+    'EOS floors' line (to its 7 printed digits)."""
     base = {'mhd/eta_ohm_const': 0.0, 'mhd/eta_ad': 0.0}   # (no diffusion dt)
     out = {}
     va = 0.05
@@ -810,22 +811,27 @@ def t_mhd_cs_metric(c):
                 ['time']['cfl_number'])
     out['dt_err'] = float(abs(hst_col(os.path.join(d, 'mn.mhd.hst'), 'dt')[0]/(cfl*q.min())
                               - 1.0))
-    def booked(sub, n):   # (the line counts the start-up conversion too: its own run)
-        d = c.run('mhd_noise.athinput', sub, dict(base, **{'mhd/pfloor': 0.45,
-                                                           'time/nlim': n}))
-        log = open(os.path.join(d, 'run.log')).read()
-        f = re.search(r'EOS floors.*mass created x vol=(\S+) energy created x vol=(\S+)',
-                      log)
-        return d, float(f.group(1)), float(f.group(2)), vett.warnings(log)
-    _, m0, e0, w0 = booked('ledger0', 0)
-    d, m8, e8, w8 = booked('ledger', 8)
-    u = os.path.join(d, 'mn.user.hst')
-    m, e = hst_col(u, 'M'), hst_col(u, 'Etot')
-    # (relative to the booked change: the line prints 7 digits)
-    out['led_dM'] = float(abs(m[-1] - m[0] - (m8 - m0))/abs(m[-1] - m[0]))
-    out['led_dE'] = float(abs(e[-1] - e[0] - (e8 - e0))/abs(e[-1] - e[0]))
-    out['led_floorE'] = float(abs(e8 - e0)/abs(e[0]))
-    out['warnings'] = w0 + w8
+    def ledger(deck, blk, bn, tag, extra):
+        """8 cycles with the pressure floor firing: dM, dE of the closed shell against
+        the booked change (the line counts the start-up conversion too: its own run)"""
+        res = []
+        for sub, n in ((tag + '0', 0), (tag, 8)):
+            o = dict(extra, **{blk + '/pfloor': 0.45, 'time/nlim': n})
+            dd = c.run(deck, sub, o)
+            log = open(os.path.join(dd, 'run.log')).read()
+            f = re.search(r'EOS floors.*mass created x vol=(\S+) energy created x '
+                          r'vol=(\S+)', log)
+            res.append((dd, float(f.group(1)), float(f.group(2)), vett.warnings(log)))
+        (_, m0, e0, w0), (dd, m8, e8, w8) = res
+        u = os.path.join(dd, bn + '.user.hst')
+        m, e = hst_col(u, 'M'), hst_col(u, 'Etot')
+        # (relative to the measured change: the line prints 7 digits)
+        out[tag + '_dM'] = float(abs(m[-1] - m[0] - (m8 - m0))/abs(m[-1] - m[0]))
+        out[tag + '_dE'] = float(abs(e[-1] - e[0] - (e8 - e0))/abs(e[-1] - e[0]))
+        out[tag + '_floorE'] = float(abs(e8 - e0)/abs(e[0]))
+        out['warnings'] = out.get('warnings', 0) + w0 + w8
+    ledger('mhd_noise.athinput', 'mhd', 'mn', 'led', base)
+    ledger('fofc_cs.athinput', 'hydro', 'mc', 'hled', {})
     return out
 
 
