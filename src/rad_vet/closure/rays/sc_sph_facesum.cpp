@@ -33,7 +33,7 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "rad_vet/params/rad_vet_implicit.hpp"
+#include "rad_vet/params/rad_vet_defs.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
