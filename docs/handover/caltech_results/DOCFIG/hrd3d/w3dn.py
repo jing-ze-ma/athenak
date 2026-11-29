@@ -6,7 +6,7 @@ import os, sys
 os.environ['VTK_DEFAULT_OPENGL_WINDOW'] = 'vtkEGLRenderWindow'
 sys.path.insert(0, '/resnick/groups/carnegie_poc/jingze/hrd3d_1129'); import w3dh
 w3d, r3, np, RS = w3dh.w3d, w3dh.r3, w3dh.np, w3dh.RS
-import matplotlib; BLUES = matplotlib.colormaps['Blues']
+import matplotlib; BLUES = matplotlib.colormaps[os.environ.get('CAPMAP', 'Blues')]
 from matplotlib.colors import ListedColormap
 FUSR = ListedColormap(np.load(w3d.D0 + '/lut_fusion.npy')[::-1])   # USER: reversed fusion, v_r > 0 (outward) orange, v_r < 0 blue
 def render(s, n, out):
@@ -36,6 +36,10 @@ def render(s, n, out):
     box = np.concatenate([r3.sph(np.full(TH.shape, rr), TH, PH).reshape(-1, 3) for rr in (D['rf'][0]/RS, c['rview'])]); foc = 0.5*(box.min(0)+box.max(0)); ext = np.linalg.norm(box.max(0)-box.min(0))
     az, el = np.radians(float(os.environ.get('AZ', c['az']))), np.radians(float(os.environ.get('EL', c['el'] - 10)))              # USER: the mov3d camera for all four, elevation lowered 10 deg (more of the v_r faces)
     eye = (d0*np.cos(az)+side*np.sin(az))*np.cos(el)+z*np.sin(el); up = z
+    if os.environ.get('CAM') == 'sym':                                  # 29v5: central radial axis vertical (inner end down), azimuth along the diagonal toward the notch (phi high, theta low)
+        thc, phc2 = 0.5*(D['thf'][0]+D['thf'][-1]), 0.5*(D['phf'][0]+D['phf'][-1])
+        dc = np.array([np.sin(thc)*np.cos(phc2), np.sin(thc)*np.sin(phc2), np.cos(thc)]); eth = np.array([np.cos(thc)*np.cos(phc2), np.cos(thc)*np.sin(phc2), -np.sin(thc)]); eph = np.array([-np.sin(phc2), np.cos(phc2), 0.])
+        g = (eph - eth)/np.sqrt(2.); elv = np.radians(float(os.environ.get('EL', 25))); eye = g*np.cos(elv) + dc*np.sin(elv); up = dc
     pl.camera.position = tuple(foc+eye*ext*3); pl.camera.focal_point = tuple(foc); pl.camera.up = tuple(up); pl.camera.view_angle = 25
     pl.reset_camera(bounds=(box[:, 0].min(), box[:, 0].max(), box[:, 1].min(), box[:, 1].max(), box[:, 2].min(), box[:, 2].max())); pl.camera.up = tuple(up); pl.camera.zoom(1.1); pl.reset_camera_clipping_range()
     img = pl.screenshot(None, transparent_background=True, return_img=True); pl.close()
