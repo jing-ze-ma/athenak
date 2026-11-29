@@ -44,10 +44,12 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # DevCopy rewrites a slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; their copy was ~55 ms of host time per checkpoint on the A100 RSG / HG decks)
+# vgd_ipc_hsb / vgd_ipc_hrb: the mixed IPC halo's pinned host buffers of the off-node pieces (scratch)
 SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
               'cln_sgtg', 'cln_wci', 'cln_pdh', 'cln_fpv', 'vgd_ipc_seq', 'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
-              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h'}
+              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
+              'vgd_ipc_hsb', 'vgd_ipc_hrb'}
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):
@@ -92,6 +94,8 @@ def emit(fields, pre, out, skipped):
                    'vgd_csmb': ' (read-mask cache, rebuilt on reuse)',
                    'vgd_csmw_h': ' (mark exchange scratch, written before read)',
                    'vgd_csmw_r': ' (mark exchange scratch, written before read)',
+                   'vgd_ipc_hsb': ' (mixed IPC host staging, written before read)',
+                   'vgd_ipc_hrb': ' (mixed IPC host staging, written before read)',
                    'vgd_esid': ' (stamp id, kept monotonic)', 'vgd_est': ' (stamps, kept)',
                    'cln_dbginf': ' (one-shot test injection, kept)',
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',

@@ -290,7 +290,7 @@ RadiationVet::~RadiationVet() {
   if (vgd_tab_state == 1) {vgd_tabf.wait();}   // the table prefetch
   if (vgd_tab_state == 3) {vgd_tex.fence();}
 #if defined(KOKKOS_ENABLE_CUDA)
-  if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
+  if (vgd_ipc_state >= 1) {     // vet_gd_halo_ipc
     (void)cudaDeviceSynchronize();
     for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)cudaIpcCloseMemHandle(q);}}
     (void)cudaFree(vgd_ipc_rbuf);
@@ -299,7 +299,7 @@ RadiationVet::~RadiationVet() {
   }
 #endif
 #if defined(KOKKOS_ENABLE_HIP)
-  if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc (HIP)
+  if (vgd_ipc_state >= 1) {     // vet_gd_halo_ipc (HIP)
     (void)hipDeviceSynchronize();
     for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)hipIpcCloseMemHandle(q);}}
     (void)hipFree(vgd_ipc_rbuf);

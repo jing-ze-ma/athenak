@@ -838,7 +838,8 @@ void RadiationVet::ScHaloInit() {
 //! \fn void RadiationVet::ScIpcInit
 //! \brief vet_gd_halo_ipc: node-local CUDA IPC halo of the exact lists: raw receive
 //! buffer (2 parities x half, cs the partner stride) and flags, handles swapped with
-//! every partner and opened. Off unless every partner is on this node. Collective.
+//! every on-node partner and opened. Off-node partners (state 2) go over MPI from pinned
+//! host buffers (ScHlBegin / ScHlEnd); their arrival flags are set here. Collective.
 
 void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half) {
   vgd_ipc_state = -1;
@@ -854,8 +855,11 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
   MPI_Allgather(&me, 1, MPI_INT, nodeg.data(), 1, MPI_INT, node);
   MPI_Comm_free(&node);
   // vgd_comm is MPI_COMM_WORLD or a duplicate (vet_gd_async): the same ranks
+  std::vector<int> off(np, 0);
+  int anyoff = 0;
   for (int p = 0; p < np; ++p) {
-    if (std::find(nodeg.begin(), nodeg.end(), prk[p]) == nodeg.end()) {ok = 0;}
+    off[p] = (std::find(nodeg.begin(), nodeg.end(), prk[p]) == nodeg.end()) ? 1 : 0;
+    anyoff |= off[p];
   }
   vgd_ipc_cs = cs;
   vgd_ipc_half = half;
@@ -910,10 +914,17 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     vgd_ipc_open.assign(2*np, nullptr);
     for (int p = 0; p < np; ++p) {
       void *pb = nullptr, *ps = nullptr;
+      if (off[p]) {
+        // off-node: no peer pointers; my arrival flag of p is always set
+        const long long big = std::numeric_limits<long long>::max();
+        (void)VETG(Memcpy)(vgd_ipc_sig + p, &big, sizeof(long long),
+                           VETG(MemcpyHostToDevice));
+      } else {
       if (VETG(IpcOpenMemHandle)(&pb, theirs[p].b, VETG(IpcMemLazyEnablePeerAccess))
           != VETG(Success)) {ok = 0;}
       if (VETG(IpcOpenMemHandle)(&ps, theirs[p].s, VETG(IpcMemLazyEnablePeerAccess))
           != VETG(Success)) {ok = 0;}
+      }
       vgd_ipc_open[2*p] = pb;
       vgd_ipc_open[2*p + 1] = ps;
       vgd_ipc_prb.h_view(p) = reinterpret_cast<unsigned long long>(pb);
@@ -933,13 +944,16 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     ok = g;
     MPI_Barrier(vgd_comm);   // every peer's flags are zero before any exchange
   }
-  vgd_ipc_state = ok ? 1 : -1;
+  MPI_Allreduce(MPI_IN_PLACE, &anyoff, 1, MPI_INT, MPI_MAX, vgd_comm);
+  vgd_ipc_state = ok ? (anyoff ? 2 : 1) : -1;
   vgd_ipc_seq = 0;
   if (me == 0) {
     std::cout << "<rad_vet> vet_gd_halo_ipc: "
-              << (ok ? "ON (node-local GPU IPC, GPU-driven per-shell halo of the exact "
-                       "lists, no host wait)"
-                     : "not possible (a partner off-node, or IPC failed): MPI path")
+              << (!ok ? "not possible (IPC failed): MPI path"
+                  : (anyoff ? "MIXED (node-local partners over GPU IPC, off-node partners "
+                              "over MPI from pinned host buffers)"
+                            : "ON (node-local GPU IPC, GPU-driven per-shell halo of the "
+                              "exact lists, no host wait)"))
               << std::endl;
   }
 #endif
@@ -951,7 +965,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
 
 void RadiationVet::ScIpcCheck() {
 #if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
-  if (vgd_ipc_state != 1) {return;}
+  if (vgd_ipc_state < 1) {return;}
   int h = 0;
   (void)VETG(Memcpy)(&h, vgd_ipc_err, sizeof(int), VETG(MemcpyDeviceToHost));
   if (h != 0) {

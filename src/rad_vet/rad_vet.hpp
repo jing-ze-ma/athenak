@@ -1499,7 +1499,8 @@ class RadiationVet {
   // vet_gd_halo_ipc: per-shell exchange of the batch-made exact lists over node-local
   // CUDA IPC, driven by the GPU (the host never waits in the sweep)
   bool vgd_ipc_on = false;
-  int vgd_ipc_state = 0;        // 0 not built, 1 on, -1 not possible (MPI path)
+  int vgd_ipc_state = 0;        // 0 not built, 1 on, 2 mixed (off-node partners over
+                                // MPI, vgd_ipc_hsb/hrb), -1 not possible (MPI path)
   Real *vgd_ipc_rbuf = nullptr;
   long long *vgd_ipc_sig = nullptr;
   int *vgd_ipc_err = nullptr;
@@ -1510,6 +1511,7 @@ class RadiationVet {
   DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
+  Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_ipc_hsb, vgd_ipc_hrb;
   void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half);
   void ScIpcCheck();
   // pending list-path exchange of the overlap (ScHlBegin / ScHlEnd)
