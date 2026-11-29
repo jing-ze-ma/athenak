@@ -16,6 +16,7 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -107,6 +108,21 @@ static Real CsTorque(const SolveArgs &x, const int e, const int m, const int k,
 //! takes CellMomentumChange's vector in the hydro's components, the output cell flux is
 //! the face momenta's vector (frame of y): energy and L_z conserved to round-off.
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerMatch
+//! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
+//! of the fine sub-faces' (mesh_layers.cpp); no-op otherwise
+
+void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered) return;
+  if (n < CLF_NS) {
+    pm->play->FixFlux(f.s, n, 1);
+  } else {
+    pm->play->FixFlux(f.o, n - CLF_NS, 1);
+  }
+}
+
 void RadiationVet::WriteBack() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -134,6 +150,7 @@ void RadiationVet::WriteBack() {
   // face tie: each shared face's CLF_PT the lower gid's (CsFaceTie), so energy
   // telescopes across MeshBlock faces and the periodic wraps
   CsFaceTie(1, CLF_PT);
+  LayerMatch(cln_fc1, CLF_PT);
   // clean_stag_xdonor: the cell flux (radiation momentum) of the central cross flux and
   // face sources, as the gas momentum's stress: Phi's donor form equals it only at the
   // exact fixed point of q
@@ -317,7 +334,9 @@ void RadiationVet::WriteBack() {
                 t2_solve, lzx, lzw_, lzs[1]);
   }
 
-  // face fluxes of the solution
+  // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
+  // its fine sub-faces, so energy telescopes)
+  LayerMatch(cln_fc1, CLF_N);
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !multi_d) continue;
     if (dir == 2 && !three_d) continue;
