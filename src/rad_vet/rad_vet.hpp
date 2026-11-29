@@ -913,6 +913,9 @@ class RadiationVet {
   void LayerMatch(const FaceVars &f, const int n);   // (rad_vet_update.cpp)
   void LayerOperatorMatch(const int src, const int dst);   // (rad_vet_solver.cpp)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
+  void LayerSlopeRHS();          // (rad_vet_rhs.cpp)
+  DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
+  bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
   DvceArray5D<Real> cln_fref;   // force_reference = clean: reference force (m,3,k,j,i)
   // staggered: cell flux of the faces' energy flux Phi (m,3,k,j,i; output vet_phi); u0 F
   // holds the face momenta's

@@ -805,7 +805,9 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm
   const bool cnext = p.clos1 && p.n == 0;
   if (cnext) cln_ewr = cln_c1b ? -3.0 : -2.0;
+  cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
+  cln_layc = false;
   if (cnext) cln_ewr = -1.0;
   p.nit_sum += std::abs(p.nit);
   ++p.nsolve;
