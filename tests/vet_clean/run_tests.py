@@ -1218,8 +1218,10 @@ def t_rot_equil_cs(c):
 
 def t_init_flux_cs(c):
     """the cubed-sphere shell in the moving radiative equilibrium of a solid-body
-    rotation (rad_eq_boost: F = (4/3) v E, tangential), no absorption, one cycle: uniform
-    E, so F stays.  df: max |F_end - F_0|/max |F_0| of the cells' F (frame of y).  (The
+    rotation (rad_eq_boost: F = (4/3) v E, tangential), one cycle: uniform E, so F stays.
+    df: max |F_end - F_0|/max |F_0| of the cells' F (frame of y), no absorption;
+    df_thick: the same, opaque (kappa_P = kappa_F = 1000; with kappa_F = 0 the flux is
+    not coupled and no equilibrium holds it).  (The
     cycle-0 faces took F_theta, F_phi as face normals, and the u0 exchange turned the
     frame-of-y (F2, F3) as a panel pair across seams.)"""
     o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
@@ -1227,10 +1229,15 @@ def t_init_flux_cs(c):
          'problem/gas_temp': 0.05, 'rad_vet/kappa_p': 0, 'rad_vet/kappa_s': 0,
          'rad_vet/closure_form': 'eddington', 'time/nlim': 1,
          'output2/variable': 'hydro_w'}
-    f = vett.bins(c.run('shell_cs.athinput', 'run', o), 'vet')
-    a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
-                      for n in (1, 2, 3)]) for g in (f[0], f[-1])]
-    return dict(df=float(np.abs(b - a).max()/np.abs(a).max()))
+    out = {}
+    # df_thick: opaque, kappa_P = kappa_F = 1000 (the equilibrium F0 = 0 holds the F)
+    for tag, q in (('df', {}), ('df_thick', {'rad_vet/kappa_p': 1000,
+                                             'rad_vet/kappa_f': 1000})):
+        f = vett.bins(c.run('shell_cs.athinput', tag, dict(o, **q)), 'vet')
+        a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
+                          for n in (1, 2, 3)]) for g in (f[0], f[-1])]
+        out[tag] = float(np.abs(b - a).max()/np.abs(a).max())
+    return out
 
 
 def t_eddington_cs(c):

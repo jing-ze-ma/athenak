@@ -561,7 +561,8 @@
  },
  "init_flux_cs": {
   "max": {
-   "df": 0.05
+   "df": 0.05,
+   "df_thick": 0.04
   }
  },
  "shell_force_cs": {
