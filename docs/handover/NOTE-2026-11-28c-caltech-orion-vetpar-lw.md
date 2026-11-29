@@ -141,3 +141,9 @@
 - Host syncs on rank 0: 646 cudaEventSynchronize, 418 cudaStreamSynchronize, 128 cudaDeviceSynchronize per cycle, 0.27 s together.
 - S4x2 / S8 not run (1-node holders), so there is no S4 vs S8 per-label comparison.
 - nsys files deleted after the tables.
+
+**CORRECTION (s/cycle).** The last elapsed line of each run is printed after the end-of-run work, so my windows that ended at the last cycle were biased. Recomputed without it:
+- Part 1, 1a (1 GPU, cycles 6-19): L0 2.0233-2.0278, L1 2.0448-2.0503. Means L0 2.0257, L1 2.0484, **L1/L0 1.011**: L1 is 1 % slower at 1 GPU, in all 8 arms.
+- Part 1, 1b (4 GPUs, cycles 6-19): L0 0.6084 / 0.6097, L1 0.6073 / 0.6064. **L1/L0 0.996**.
+- Part 2, S4 L0 (cycles 61-119): **0.6396 s/cycle**, not 1.142. This matches the 0.64 s/cycle of the nsys window (cycles 80-100) and answers the 1.14 vs 0.64 question: same deck and binary, and nsys does not change the timing.
+- The posted cycles 100-120 slowdown was the same artefact: the run is steady at 0.64 s/cycle through cycle 119.
