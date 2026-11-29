@@ -1879,14 +1879,18 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   DvceArray1D<Real> cphi("star_phieff", nf);
   const Real prs = (pmbp->pradvet != nullptr) ? pmbp->pradvet->fref_ptot_rmax : 0.0;
-  const int ns = std::min(std::max(static_cast<int>((prs - star_rlo_)/star_dr_), 0),
-                          nf - 1);
+  const Real pdw = (prs > 0.0) ? pmbp->pradvet->fref_ptot_dw : 0.0;
+  std::vector<Real> cw(nf, 0.0);   // (the P_tot walk's share s of the a_ref integral)
+  for (int n=1; n<nf && prs > 0.0; ++n) {
+    cw[n] = cw[n-1] + 0.5*star_dr_*(WBPtotWeight(hr[n-1], prs, pdw)*aref[n-1] +
+                                    WBPtotWeight(hr[n], prs, pdw)*aref[n]);
+  }
   {
     auto hp = Kokkos::create_mirror_view(cphi);
     for (int n=0; n<nf; ++n) {
-      // (<rad_vet>/force_reference_ptot_rmax rs: no a_ref below rs, the walk's P_rad
-      // holds it; above, the a_ref integral from rs)
-      const Real ca = (prs > 0.0) ? cum[std::min(n, ns)] - cin : 0.0;
+      // (<rad_vet>/force_reference_ptot_rmax: the walk's P_rad holds the share s of
+      // a_ref, the potential the rest)
+      const Real ca = (prs > 0.0) ? cw[n] - cw[0] : 0.0;
       if (star_gmc_) {
         hp(n) = hphig[n] - (cum[n] - cin) + ca;
       } else {
@@ -1943,6 +1947,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       }
       fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
       fl.ph->wb_prad_rmax = prs;
+      fl.ph->wb_prad_dw = pdw;
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
     par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
@@ -3805,14 +3810,15 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // true Phi, so its gas faces hold the radiation pressure difference too.  The reference
   // is that difference in the kick's face form, rho a = -[A_r (Pr_r - Pr) + A_l (Pr -
   // Pr_l)]/V, Pr = a T^4/3 at the walk's faces; its residual to arad_ref goes to cln_fref
-  // 1 (the last stage's wins; FrefDynAccept applies it between steps)
+  // 1 (the last stage's wins; FrefDynAccept applies it between steps), blended with the
+  // pgen's a_ref (fref_a0) by the walk's share s (WBPtotWeight)
   auto *pv = pmbp->pradvet;
   if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && pv->cln_fref.extent_int(0) > 0) {
     auto fr = pv->cln_fref;
-    auto ar = pv->arad_ref;
+    auto ar = pv->arad_ref, a0 = pv->fref_a0;
     auto wt = fl.wtemp;
     auto &x1v = pmbp->pcoord->x1v;
-    const Real a3 = pv->arad/3.0, prm = pv->fref_ptot_rmax;
+    const Real a3 = pv->arad/3.0, prm = pv->fref_ptot_rmax, pdw = pv->fref_ptot_dw;
     par_for("star_fref_ptot", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       Real d[5], e[5];
@@ -3824,7 +3830,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
       const Real pc = a3*SQR(SQR(tc));
       const Real f = -(area1(m,k,j,i+1)*(a3*SQR(SQR(tr)) - pc) +
                        area1(m,k,j,i)*(pc - a3*SQR(SQR(tl))))/volume(m,k,j,i);
-      fr(m,1,k,j,i) = (x1v(m,i) < prm) ? f/w0(m,IDN,k,j,i) - ar(m,k,j,i) : 0.0;
+      const Real s = WBPtotWeight(x1v(m,i), prm, pdw);
+      fr(m,1,k,j,i) = s*f/w0(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i) - ar(m,k,j,i);
     });
   }
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick

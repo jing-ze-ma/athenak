@@ -459,9 +459,10 @@ class MHD {
   // cells whose x1 WB potential exceeds it take plain PLM (Hydro::wb_phimax;
   // wb_dirs = all: w = 0). 1e300 = never. Set by the pgen.
   Real wb_phimax = 1.0e300;
-  // the x1 cache walks the total LTE pressure p + a T^4/3 (4 a/3 code) below wb_prad_rmax
-  // (set by a problem generator, <rad_vet>/force_reference_ptot_rmax); 0 = the gas alone
-  Real wb_prad4 = 0.0, wb_prad_rmax = 0.0;
+  // the x1 cache walks the total LTE pressure p + a T^4/3 (4 a/3 code) below
+  // wb_prad_rmax, blended out over wb_prad_dw (WBPtotWeight; set by a problem
+  // generator, <rad_vet>/force_reference_ptot_*); 0 = the gas alone
+  Real wb_prad4 = 0.0, wb_prad_rmax = 0.0, wb_prad_dw = 0.0;
   WBOption wb_option;
   DvceArray5D<Real> u0wb;   // background conserved variables
   DvceArray5D<Real> w0wb;   // background primitive variables
