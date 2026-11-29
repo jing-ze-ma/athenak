@@ -21,6 +21,7 @@
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -320,6 +321,49 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
     w(m,dst,k,j,i) = a;
   };
   OverlapFor("cln_apply_st", pmy_pack, ov, f, fin);
+  LayerOperatorMatch(src, dst);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerOperatorMatch
+//! \brief layered mesh: a coarse cell at a layer interface takes, in w(dst) = A w(src),
+//! the mean of the fine sub-faces' flux of w(src) through the interface in place of its
+//! own (the operator's form of LayerMatch), so A moves E across the interface by one
+//! flux per fine sub-face; no-op otherwise
+
+void RadiationVet::LayerOperatorMatch(const int src, const int dst) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered) return;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb = pmy_pack->nmb_thispack;
+  if (cln_lay.extent_int(0) != nmb) {
+    Kokkos::realloc(cln_lay, nmb, 2, id.nx3 + 2*id.ng*pm->three_d,
+                    id.nx2 + 2*id.ng, id.nx1 + 2*id.ng + 1);
+  }
+  SolveArgs x = MakeArgs();
+  x.fwc = true;
+  const SolveArgs *px = DevArgs(x, 0);
+  auto lay = cln_lay;
+  auto rl = pm->play->Roles();
+  auto w = cln_w;
+  par_for("cln_layf", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
+  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+    if (rl(2*m + s, 0) == 0) return;
+    const int i = s ? ie + 1 : is;
+    const Real f = FaceFlux(*px, src, 0, m, k, j, i, false);
+    lay(m,0,k,j,i) = f;
+    lay(m,1,k,j,i) = f;
+  });
+  pm->play->FixFlux(cln_lay, 0, 1);   // the coarse faces: the fine sub-faces' mean
+  const Real h = x.h;
+  par_for("cln_layc", DevExeSpace(), 0, nmb - 1, 0, 1, ks, ke, js, je,
+  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+    if (rl(2*m + s, 0) != 2) return;
+    const int i = s ? ie : is, f = s ? ie + 1 : is;
+    w(m,dst,k,j,i) += (s ? h : -h)*DivW(*px, 0, m, k, j, i, s)*
+                      (lay(m,0,k,j,f) - lay(m,1,k,j,f));
+  });
 }
 
 //----------------------------------------------------------------------------------------
