@@ -199,7 +199,10 @@ void GeneralMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &
     if (only_testfloors) {
       // the velocity ceiling counts as a floor event for FOFC (vceil_test is the decision
       // alone)
-      if (dfloor_used || efloor_used || tfloor_used || vceil_test) {
+      // (cubed sphere: the deferred floors and the ceiling are tested on the metric
+      // state by Hydro/MHD::FOFC after this pass; here e_k is Cartesian)
+      if (dfloor_used || (!eos.defer_cons_floors &&
+                            (efloor_used || tfloor_used || vceil_test))) {
         fofc_(m,k,j,i) = true;
         sumd++;  // use dfloor as counter for when either is true
       }

@@ -79,7 +79,9 @@ void IdealHydro::ConsToPrim(DvceArray5D<Real> &cons, DvceArray5D<Real> &prim,
 
     // set FOFC flag and quit loop if this function called only to check floors
     if (only_testfloors) {
-      if (dfloor_used || efloor_used || tfloor_used) {
+      // (cubed sphere: the deferred floors and the ceiling are tested on the metric
+      // state by Hydro/MHD::FOFC after this pass; here e_k is Cartesian)
+      if (dfloor_used || (!eos.defer_cons_floors && (efloor_used || tfloor_used))) {
         fofc_(m,k,j,i) = true;
         sumd++;  // use dfloor as counter for when either is true
       }
