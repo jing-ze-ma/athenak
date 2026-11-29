@@ -1,0 +1,108 @@
+
+### t9mlt arm F
+- 2026-11-29 11:17:13 rc=0 end: Terminating on cycle limit wall=622 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-27950, elapsed every 50; the end-of-run line excluded): 2.9730
+- rows 200; dt first 87.4 last 95.26 min 87.4; dt at 10 % steps: 87.4 95.33 95.31 95.3 95.3 95.3 95.29 95.27 95.27 95.26 95.26
+- FREFDYN first: `CLEAN FREFDYN cycle 27850 w 9.533e-299 |r|/|a_ref|: 3.258e+03/1.170e+03 2.812e+03/8.626e+02 2.538e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +50: `CLEAN FREFDYN cycle 27900 w 9.530e-299 |r|/|a_ref|: 3.584e+03/1.170e+03 2.834e+03/8.626e+02 2.718e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +200: `CLEAN FREFDYN cycle 28000 w 9.526e-299 |r|/|a_ref|: 3.354e+03/1.170e+03 2.242e+03/8.626e+02 1.929e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- one-shot: `none (arm F)`
+- FREFDYN at dump cycle 28000 (+163): `CLEAN FREFDYN cycle 28000 w 9.526e-299 |r|/|a_ref|: 3.354e+03/1.170e+03 2.242e+03/8.626e+02 1.929e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28037 (+200): `CLEAN FREFDYN cycle 28000 w 9.526e-299 |r|/|a_ref|: 3.354e+03/1.170e+03 2.242e+03/8.626e+02 1.929e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 28000 w 9.526e-299 |r|/|a_ref|: 3.354e+03/1.170e+03 2.242e+03/8.626e+02 1.929e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- final rst: 
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 8.937610e+38, 3.267432e+43, 1.210166e+43
+  - +33: 8.912524e+38, 3.253234e+43, 1.210194e+43
+  - +66: 8.887548e+38, 3.240497e+43, 1.209773e+43
+  - +99: 8.870519e+38, 3.229583e+43, 1.208846e+43
+  - +132: 8.864585e+38, 3.220972e+43, 1.207671e+43
+  - +165: 8.862860e+38, 3.215026e+43, 1.206584e+43
+  - +198: 8.868190e+38, 3.211975e+43, 1.205875e+43
+  - +199: 8.868484e+38, 3.211928e+43, 1.205861e+43
+- CLEAN PLEDGER max |END|/gross 2.457e-16 (200 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -5.045e-15, max |.| 7.798e-15 (200 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +163: v_r/c_s 4.389e-02 -6.544e-01 | KE 6.002e+05 1.393e+04; shell means -> shellmeans_t9mlt_F_+163.npz (vet dump yes)
+  - +200: v_r/c_s 4.367e-02 -6.730e-01 | KE 5.997e+05 1.384e+04; shell means -> shellmeans_t9mlt_F_+200.npz (vet dump yes)
+
+### t9mlt arm T
+- 2026-11-29 11:17:16 rc=0 end: Terminating on cycle limit wall=625 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-27950, elapsed every 50; the end-of-run line excluded): 2.9583
+- rows 200; dt first 87.4 last 95.2 min 87.4; dt at 10 % steps: 87.4 95.32 95.3 95.29 95.28 95.26 95.24 95.22 95.21 95.21 95.2
+- FREFDYN first: `CLEAN FREFDYN cycle 27850 w 1.000e+00 |r|/|a_ref|: 4.071e+03/3.879e+03 3.524e+03/3.021e+03 2.537e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +50: `CLEAN FREFDYN cycle 27900 w 1.000e+00 |r|/|a_ref|: 4.333e+03/4.029e+03 3.506e+03/3.063e+03 2.691e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +200: `CLEAN FREFDYN cycle 28000 w 1.000e+00 |r|/|a_ref|: 4.099e+03/4.065e+03 2.970e+03/3.087e+03 1.908e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- one-shot: `star_vet: wb_eos_total |w0 - bg|/p inside rs (rank 0): mean 4.345e-02 max 3.604e+00 over 6422528`
+- FREFDYN at dump cycle 28000 (+163): `CLEAN FREFDYN cycle 28000 w 1.000e+00 |r|/|a_ref|: 4.099e+03/4.065e+03 2.970e+03/3.087e+03 1.908e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN at dump cycle 28037 (+200): `CLEAN FREFDYN cycle 28000 w 1.000e+00 |r|/|a_ref|: 4.099e+03/4.065e+03 2.970e+03/3.087e+03 1.908e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 28000 w 1.000e+00 |r|/|a_ref|: 4.099e+03/4.065e+03 2.970e+03/3.087e+03 1.908e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- final rst: 
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 8.937610e+38, 3.267548e+43, 1.210167e+43
+  - +33: 8.911141e+38, 3.258264e+43, 1.210749e+43
+  - +66: 8.882312e+38, 3.251358e+43, 1.210978e+43
+  - +99: 8.862283e+38, 3.246882e+43, 1.211023e+43
+  - +132: 8.853389e+38, 3.244977e+43, 1.210840e+43
+  - +165: 8.849061e+38, 3.245677e+43, 1.210821e+43
+  - +198: 8.852425e+38, 3.248968e+43, 1.211268e+43
+  - +199: 8.852694e+38, 3.249107e+43, 1.211289e+43
+- CLEAN PLEDGER max |END|/gross 3.456e-16 (200 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -4.409e-15, max |.| 6.190e-15 (200 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +163: v_r/c_s 4.132e-02 -6.551e-01 | KE 6.061e+05 1.392e+04; shell means -> shellmeans_t9mlt_T_+163.npz (vet dump yes)
+  - +200: v_r/c_s 4.073e-02 -6.739e-01 | KE 6.069e+05 1.382e+04; shell means -> shellmeans_t9mlt_T_+200.npz (vet dump yes)
+
+### bsg arm F
+- 2026-11-29 11:11:07 rc=0 end: Terminating on cycle limit wall=256 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-29800, elapsed every 50; the end-of-run line excluded): 1.1020
+- rows 200; dt first 163.6 last 169 min 159.6; dt at 10 % steps: 163.6 163.6 163.4 162.2 160.1 159.6 160.5 162.5 165.8 167.6 169
+- FREFDYN first: `CLEAN FREFDYN cycle 29700 w 1.633e-298 |r|/|a_ref|: 1.868e+01/3.556e+02 4.662e+02/2.552e+02 3.063e+02/2.598e+02 1.802e+02/2.302e+02 1.803e+02/1.380e+02 1.006e+02/9.196e+01 4.458e+01/3.063e-295 0.000e+00/0.000e+00`
+- FREFDYN +50: `CLEAN FREFDYN cycle 29700 w 1.633e-298 |r|/|a_ref|: 1.868e+01/3.556e+02 4.662e+02/2.552e+02 3.063e+02/2.598e+02 1.802e+02/2.302e+02 1.803e+02/1.380e+02 1.006e+02/9.196e+01 4.458e+01/3.063e-295 0.000e+00/0.000e+00`
+- FREFDYN +200: `CLEAN FREFDYN cycle 29850 w 1.690e-298 |r|/|a_ref|: 1.364e+01/3.556e+02 3.568e+02/2.552e+02 2.597e+02/2.598e+02 1.492e+02/2.302e+02 1.774e+02/1.380e+02 1.107e+02/9.196e+01 3.740e+01/1.198e-294 0.000e+00/0.000e+00`
+- one-shot: `none (arm F)`
+- FREFDYN at dump cycle 29857 (+200): `CLEAN FREFDYN cycle 29850 w 1.690e-298 |r|/|a_ref|: 1.364e+01/3.556e+02 3.568e+02/2.552e+02 2.597e+02/2.598e+02 1.492e+02/2.302e+02 1.774e+02/1.380e+02 1.107e+02/9.196e+01 3.740e+01/1.198e-294 0.000e+00/0.000e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 29850 w 1.690e-298 |r|/|a_ref|: 1.364e+01/3.556e+02 3.568e+02/2.552e+02 2.597e+02/2.598e+02 1.492e+02/2.302e+02 1.774e+02/1.380e+02 1.107e+02/9.196e+01 3.740e+01/1.198e-294 0.000e+00/0.000e+00`
+- final rst: 
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 4.686954e+37, 1.284351e+42, 7.617964e+41
+  - +33: 4.689456e+37, 1.279871e+42, 7.592477e+41
+  - +66: 4.693153e+37, 1.276337e+42, 7.572708e+41
+  - +99: 4.697632e+37, 1.273729e+42, 7.558770e+41
+  - +132: 4.702711e+37, 1.271962e+42, 7.550529e+41
+  - +165: 4.708221e+37, 1.270885e+42, 7.546013e+41
+  - +198: 4.713731e+37, 1.270289e+42, 7.542432e+41
+  - +199: 4.713897e+37, 1.270277e+42, 7.542322e+41
+- CLEAN PLEDGER max |END|/gross 1.665e-15 (200 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 1.574e-16, max |.| 2.214e-15 (200 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +200: v_r/c_s -2.263e-03 -9.101e-02 | KE 1.053e+05 1.227e+03; shell means -> shellmeans_bsg_F_+200.npz (vet dump yes)
+
+### bsg arm T
+- 2026-11-29 11:11:07 rc=0 end: Terminating on cycle limit wall=256 s CW 0 (restart-key 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-29800, elapsed every 50; the end-of-run line excluded): 1.0886
+- rows 200; dt first 163.6 last 169 min 159.4; dt at 10 % steps: 163.6 163.5 163.2 162.1 160 159.5 160.4 162.4 165.8 167.6 169
+- FREFDYN first: `CLEAN FREFDYN cycle 29700 w 1.000e+00 |r|/|a_ref|: 1.014e+00/3.586e+02 1.501e+02/7.305e+02 5.437e+01/5.708e+02 5.848e+01/2.509e+02 1.802e+02/1.570e+02 1.007e+02/9.196e+01 4.459e+01/0.000e+00 0.000e+00/0.000e+00`
+- FREFDYN +50: `CLEAN FREFDYN cycle 29700 w 1.000e+00 |r|/|a_ref|: 1.014e+00/3.586e+02 1.501e+02/7.305e+02 5.437e+01/5.708e+02 5.848e+01/2.509e+02 1.802e+02/1.570e+02 1.007e+02/9.196e+01 4.459e+01/0.000e+00 0.000e+00/0.000e+00`
+- FREFDYN +200: `CLEAN FREFDYN cycle 29850 w 1.000e+00 |r|/|a_ref|: 9.973e-01/3.588e+02 1.267e+02/6.484e+02 6.308e+01/5.385e+02 5.604e+01/3.245e+02 1.774e+02/1.548e+02 1.107e+02/9.196e+01 3.741e+01/0.000e+00 0.000e+00/0.000e+00`
+- one-shot: `star_vet: wb_eos_total |w0 - bg|/p inside rs (rank 0): mean 7.046e-03 max 4.261e-01 over 8192000`
+- FREFDYN at dump cycle 29857 (+200): `CLEAN FREFDYN cycle 29850 w 1.000e+00 |r|/|a_ref|: 9.973e-01/3.588e+02 1.267e+02/6.484e+02 6.308e+01/5.385e+02 5.604e+01/3.245e+02 1.774e+02/1.548e+02 1.107e+02/9.196e+01 3.741e+01/0.000e+00 0.000e+00/0.000e+00`
+- FREFDYN last: `CLEAN FREFDYN cycle 29850 w 1.000e+00 |r|/|a_ref|: 9.973e-01/3.588e+02 1.267e+02/6.484e+02 6.308e+01/5.385e+02 5.604e+01/3.245e+02 1.774e+02/1.548e+02 1.107e+02/9.196e+01 3.741e+01/0.000e+00 0.000e+00/0.000e+00`
+- final rst: 
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0: 4.686954e+37, 1.284351e+42, 7.617976e+41
+  - +33: 4.689822e+37, 1.279972e+42, 7.592747e+41
+  - +66: 4.693669e+37, 1.276562e+42, 7.573527e+41
+  - +99: 4.698257e+37, 1.274069e+42, 7.560156e+41
+  - +132: 4.703400e+37, 1.272400e+42, 7.552249e+41
+  - +165: 4.708889e+37, 1.271390e+42, 7.547957e+41
+  - +198: 4.714409e+37, 1.270825e+42, 7.544593e+41
+  - +199: 4.714576e+37, 1.270813e+42, 7.544489e+41
+- CLEAN PLEDGER max |END|/gross 1.331e-15 (200 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 2.294e-15, max |.| 2.869e-15 (200 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +200: v_r/c_s -2.486e-03 -9.097e-02 | KE 1.054e+05 1.226e+03; shell means -> shellmeans_bsg_T_+200.npz (vet dump yes)
