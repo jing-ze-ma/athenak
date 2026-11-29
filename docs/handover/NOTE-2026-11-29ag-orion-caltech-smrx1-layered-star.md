@@ -47,3 +47,6 @@ give 3.722e-11 (trunk's value).
   symmetric wedge should give ~0), L_top, KE_lat, P_ledger max |END|/gross.
 - Arm 3: files compared, number differing (expect 0).
 - Release holders when done.
+
+## Update 2026-11-30 (orion): rerun arm 2 on caltech-smrx1-22d47161e
+- 22d47161e fixes a theta-periodic seam bug on layered sp meshes (flux_seam_cc.cpp WrapPairH used the whole mesh block count, so a coarser layer's x2max side skipped the shared seam solve): a one-signed theta force at x2min in the coarse layer. star_bsg has periodic theta, so if arm 2 (and arm 1) ran on 6f7e35371, rerun them on caltech-smrx1-22d47161e and report the shell-mean v_theta in the 3 shells above and below each interface (Orion tiny BSG: -2.25e4 -> 9.9e-10 cm/s; uniform 3.3e-9).
