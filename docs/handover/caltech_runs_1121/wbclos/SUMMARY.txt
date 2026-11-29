@@ -1,0 +1,16 @@
+- bsg (M20 BSG): 115 hydro_w dumps t 0.0000e+00-4.9248e+06 s; last rst n/a; turnover estimate 1.503e+06 s (picks at 0.75 and 1.5 turnovers before the last dump; t9l62 at 0.5 and 1.0, its run spans about 1.1 turnovers) (sum dr / v_rms over cells with v_rms > 0.2 max, r < 0.98 r_max; 135 cells); picked dump times 2.6784e+06, 3.8016e+06, 4.9248e+06; mu 0.62 gamma 1.6666666666666667; IC /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/ic_ma2026_f0.txt
+  - bsg_t2.6784e+06.txt: t 2.678430e+06 cycle 16205, 256 rows, D_rr yes
+  - bsg_t3.8016e+06.txt: t 3.801650e+06 cycle 22870, 256 rows, D_rr yes
+  - bsg_t4.9248e+06.txt: t 4.924800e+06 cycle 29657, 256 rows, D_rr yes
+- m35mms (M35 MMS): 481 hydro_w dumps t 0.0000e+00-8.6400e+05 s; last rst n/a; turnover estimate 5.711e+04 s (picks at 0.75 and 1.5 turnovers before the last dump; t9l62 at 0.5 and 1.0, its run spans about 1.1 turnovers) (sum dr / v_rms over cells with v_rms > 0.2 max, r < 0.98 r_max; 122 cells); picked dump times 7.7761e+05, 8.2080e+05, 8.6400e+05; mu 0.6215 gamma 1.6666666666666667; IC /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/m35mms/ic_m35mms.txt
+  - m35mms_t7.7761e+05.txt: t 7.776060e+05 cycle 65876, 336 rows, D_rr yes
+  - m35mms_t8.2080e+05.txt: t 8.208020e+05 cycle 69488, 336 rows, D_rr yes
+  - m35mms_t8.6400e+05.txt: t 8.640000e+05 cycle 73280, 336 rows, D_rr yes
+- t9mlt (M56 LBV (MLT IC)): 250 hydro_w dumps t 0.0000e+00-2.6820e+06 s; last rst n/a; turnover estimate 5.154e+05 s (picks at 0.75 and 1.5 turnovers before the last dump; t9l62 at 0.5 and 1.0, its run spans about 1.1 turnovers) (sum dr / v_rms over cells with v_rms > 0.2 max, r < 0.98 r_max; 75 cells); picked dump times 1.9117e+06, 2.3005e+06, 2.6820e+06; mu 0.674 gamma 1.6666666666666667; IC /resnick/groups/carnegie_poc/jingze/prod_mlt_1125/files/ic_t9_mlt_a10.txt
+  - t9mlt_t1.9117e+06.txt: t 1.911670e+06 cycle 19807, 512 rows, D_rr yes
+  - t9mlt_t2.3005e+06.txt: t 2.300480e+06 cycle 23846, 512 rows, D_rr yes
+  - t9mlt_t2.6820e+06.txt: t 2.682000e+06 cycle 27837, 512 rows, D_rr yes
+- t9l62 (M56 LBV radiative IC (t9l62)): 250 hydro_w dumps t 0.0000e+00-2.6820e+06 s; last rst n/a; turnover estimate 2.434e+06 s (picks at 0.75 and 1.5 turnovers before the last dump; t9l62 at 0.5 and 1.0, its run spans about 1.1 turnovers) (sum dr / v_rms over cells with v_rms > 0.2 max, r < 0.98 r_max; 268 cells); picked dump times 2.4841e+05, 1.4688e+06, 2.6820e+06; mu 0.674 gamma 1.6666666666666667; IC /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/t9l62/ic_t9l62_LIC.txt
+  - t9l62_t2.4841e+05.txt: t 2.484100e+05 cycle 2565, 512 rows, D_rr yes
+  - t9l62_t1.4688e+06.txt: t 1.468800e+06 cycle 16524, 512 rows, D_rr yes
+  - t9l62_t2.6820e+06.txt: t 2.682000e+06 cycle 29228, 512 rows, D_rr yes
