@@ -1878,13 +1878,19 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
   }
   DvceArray1D<Real> cphi("star_phieff", nf);
+  const Real prs = (pmbp->pradvet != nullptr) ? pmbp->pradvet->fref_ptot_rmax : 0.0;
+  const int ns = std::min(std::max(static_cast<int>((prs - star_rlo_)/star_dr_), 0),
+                          nf - 1);
   {
     auto hp = Kokkos::create_mirror_view(cphi);
     for (int n=0; n<nf; ++n) {
+      // (<rad_vet>/force_reference_ptot_rmax rs: no a_ref below rs, the walk's P_rad
+      // holds it; above, the a_ref integral from rs)
+      const Real ca = (prs > 0.0) ? cum[std::min(n, ns)] - cin : 0.0;
       if (star_gmc_) {
-        hp(n) = hphig[n] - (cum[n] - cin);
+        hp(n) = hphig[n] - (cum[n] - cin) + ca;
       } else {
-        hp(n) = star_gm_*(1.0/star_rin_ - 1.0/hr[n]) - (cum[n] - cin);
+        hp(n) = star_gm_*(1.0/star_rin_ - 1.0/hr[n]) - (cum[n] - cin) + ca;
       }
     }
     Kokkos::deep_copy(cphi, hp);
@@ -1930,6 +1936,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // (star_gravity = pointmass: no WB pair, no reference force; phicc_wb aliases phicc0)
   if (!star_pm_) {
     ph->EnableWBEffectivePotential();
+    if (prs > 0.0) {
+      if (fl.ph == nullptr || fl.ph->wb_all) {
+        StarFatal("<rad_vet>/force_reference_ptot_rmax needs <hydro> with wb_dirs = x1",
+                  __LINE__);
+      }
+      fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
+      fl.ph->wb_prad_rmax = prs;
+    }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
     par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -3786,6 +3800,32 @@ void StarGravity(Mesh *pm, const Real bdt) {
     u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
                        /volume(m,k,j,i);
   });
+  }
+  // <rad_vet>/force_reference_ptot_rmax rs: below rs the cache walked p + a T^4/3 in the
+  // true Phi, so its gas faces hold the radiation pressure difference too.  The reference
+  // is that difference in the kick's face form, rho a = -[A_r (Pr_r - Pr) + A_l (Pr -
+  // Pr_l)]/V, Pr = a T^4/3 at the walk's faces; its residual to arad_ref goes to cln_fref
+  // 1 (the last stage's wins; FrefDynAccept applies it between steps)
+  auto *pv = pmbp->pradvet;
+  if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && pv->cln_fref.extent_int(0) > 0) {
+    auto fr = pv->cln_fref;
+    auto ar = pv->arad_ref;
+    auto wt = fl.wtemp;
+    auto &x1v = pmbp->pcoord->x1v;
+    const Real a3 = pv->arad/3.0, prm = pv->fref_ptot_rmax;
+    par_for("star_fref_ptot", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real d[5], e[5];
+      WBReadCache(wbq0, WBVar::wb_dens, m, k, j, i, d[0], d[1], d[2], d[3], d[4]);
+      WBReadCache(wbq0, WBVar::wb_eint, m, k, j, i, e[0], e[1], e[2], e[3], e[4]);
+      const Real tc = WBT(wt, m, k, j, i);
+      const Real tl = eos.Temperature(d[1], e[1], tc);
+      const Real tr = eos.Temperature(d[3], e[3], tc);
+      const Real pc = a3*SQR(SQR(tc));
+      const Real f = -(area1(m,k,j,i+1)*(a3*SQR(SQR(tr)) - pc) +
+                       area1(m,k,j,i)*(pc - a3*SQR(SQR(tl))))/volume(m,k,j,i);
+      fr(m,1,k,j,i) = (x1v(m,i) < prm) ? f/w0(m,IDN,k,j,i) - ar(m,k,j,i) : 0.0;
+    });
   }
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick
   // at the stage-start velocity; the radiation pays it in its solve

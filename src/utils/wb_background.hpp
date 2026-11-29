@@ -462,7 +462,8 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
                          WBState &q0_im1, WBState &q0_imh, WBState &q0_i,
                          WBState &q0_iph, WBState &q0_ip1,
                          const Real t_im1c = -1.0, const Real t_ic = -1.0,
-                         const Real t_ip1c = -1.0, const Real *thermo_i = nullptr) {
+                         const Real t_ip1c = -1.0, const Real *thermo_i = nullptr,
+                         const Real pr4 = 0.0) {
   // t_*c: the cached temperatures of the three cells (WBT), or -1 to solve.
   // The four advanced points get their pressure from the temperature WBAdvance() hands
   // back, not from a fresh root find: the states have only just been constructed and
@@ -501,7 +502,9 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     // from the evaluation at each segment's end, which also delivers that state's e and
     // p: anchor (p_i and the anchor coefficient), two interfaces, two neighbours.  A
     // third of the midpoint version's table traffic at the same order (see `seg`).
-    // thermo_i: the anchor's p, chi_rho, chi_T already evaluated at t_i
+    // thermo_i: the anchor's p, chi_rho, chi_T already evaluated at t_i.  pr4 = 4 a/3
+    // (code units; 0: gas alone): the walk balances the TOTAL LTE pressure p + a T^4/3,
+    // whose (d ln P/d ln T) p adds 4 a T^4/3 to p chi_T (Hydro::wb_prad4)
     Real ei_t, p_i, chir, chit;
     if (thermo_i != nullptr) {
       p_i = thermo_i[0]; chir = thermo_i[1]; chit = thermo_i[2];
@@ -532,16 +535,16 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
       const Real ae = (t1 == tw) ? a : (t1 - t0)/dph;
       Real ep, pp, cr, ct;
       eos.ThermoAt(dpred, t1, ep, pp, cr, ct, dum_cv);
-      const Real kend = -(dpred + (ae/t1)*pp*ct)/(pp*cr);
+      const Real kend = -(dpred + (ae/t1)*pp*ct + pr4*ae*t1*t1*t1)/(pp*cr);
       d1 = d0*exp(0.5*(k0 + kend)*dph);
       // r - 1 is O(dphi^2), so first order in it is enough (and saves a pow)
       const Real r = d1/dpred;
       p1 = pp*(1.0 + cr*(r - 1.0));
       e1 = ep*r;
-      k1 = -(d1 + (ae/t1)*p1*ct)/(p1*cr);
+      k1 = -(d1 + (ae/t1)*p1*ct + pr4*ae*t1*t1*t1)/(p1*cr);
     };
-    const Real k0m = -(rho_i + (a_m/t_i)*p_i*chit)/(p_i*chir);
-    const Real k0p = -(rho_i + (a_p/t_i)*p_i*chit)/(p_i*chir);
+    const Real k0m = -(rho_i + (a_m/t_i)*p_i*chit + pr4*a_m*t_i*t_i*t_i)/(p_i*chir);
+    const Real k0p = -(rho_i + (a_p/t_i)*p_i*chit + pr4*a_p*t_i*t_i*t_i)/(p_i*chir);
     Real d1, t1, e1, p1, k1, d2, t2, e2, p2, k2;
     seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, d1, t1, e1, p1, k1);
     q0_imh.d = d1; q0_imh.e = e1; q0_imh.p = p1;

@@ -353,6 +353,17 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // force_reference_ptot_rmax (with force_reference_tau): the reference is the walk's own
+  // radiation pressure difference below this radius (the problem generator's)
+  if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax")) {
+    fref_ptot_rmax = pin->GetReal("rad_vet", "force_reference_ptot_rmax");
+    if (!(fref_tau >= 0.0) || !(fref_ptot_rmax > 0.0)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/force_reference_ptot_rmax needs force_reference_tau "
+        << "and a radius > 0" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {
     const std::string hi = pin->DoesParameterExist("time", "integrator") ?

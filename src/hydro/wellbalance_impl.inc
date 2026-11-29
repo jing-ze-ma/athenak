@@ -225,6 +225,8 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   const bool wbgi = wb_guard_ideal;
   const bool wbci = wb_clamp_ideal;
   auto rr = hydro::WbRadRef(pmy_pack);   // (wb_arad_md: the reference radiation force)
+  const Real pr4 = wb_prad4, prm = wb_prad_rmax;   // (the P_tot walk below prm)
+  auto &x1v = pmy_pack->pcoord->x1v;
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
@@ -237,7 +239,8 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
               w0_(m,IDN,k,j,i-1), w0_(m,IDN,k,j,i), w0_(m,IDN,k,j,i+1),
               w0_(m,IEN,k,j,i-1), w0_(m,IEN,k,j,i), w0_(m,IEN,k,j,i+1),
               fm, fmh, phicc(m,k,j,i), fph, fp, s_im1, s_imh, s_i, s_iph, s_ip1,
-              WBT(wt,m,k,j,i-1), WBT(wt,m,k,j,i), WBT(wt,m,k,j,i+1));
+              WBT(wt,m,k,j,i-1), WBT(wt,m,k,j,i), WBT(wt,m,k,j,i+1), nullptr,
+              (x1v(m,i) < prm) ? pr4 : 0.0);
       c(m,0,k,j,i) = s_im1.d; c(m,1,k,j,i) = s_imh.d; c(m,2,k,j,i) = s_i.d;
       c(m,3,k,j,i) = s_iph.d; c(m,4,k,j,i) = s_ip1.d;
       c(m,5,k,j,i) = s_im1.e; c(m,6,k,j,i) = s_imh.e; c(m,7,k,j,i) = s_i.e;
