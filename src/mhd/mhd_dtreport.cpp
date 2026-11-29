@@ -89,6 +89,7 @@ void DtReport(MHD *pm, MeshBlockPack *pp) {
   if (!curv) { rep_every = 0; return; }
   auto dx1_ = pp->pcoord->dx1, dx2_ = pp->pcoord->dx2, dx3_ = pp->pcoord->dx3;
   auto sn_ = pp->pcoord->sin_cell;
+  auto cn_ = pp->pcoord->cos_cell;
   const Real p1 = 1.0, p2 = 1.0e3;   // the lower edges of the two high-pressure bands
   const Real va2i = eos.va2max_inv;
 
@@ -110,7 +111,10 @@ void DtReport(MHD *pm, MeshBlockPack *pp) {
     const Real sn = cs_ ? sn_(m,k,j) : 1.0;
     Real cf[3];
     cf[0] = eos.FastSpeedFromP(d, p, g1, bx, by, bz);
-    cf[1] = eos.FastSpeedFromP(d, p, g1, by, bz, bx)/sn;
+    // (x2: the normal field B.nhat_xi = s by - c bz, in-face B.e_eta = c by + s bz)
+    const Real cn = cs_ ? cn_(m,k,j) : 0.0;
+    cf[1] = eos.FastSpeedFromP(d, p, g1, cs_ ? sn*by - cn*bz : by,
+                               cs_ ? cn*by + sn*bz : bz, bx)/sn;
     cf[2] = eos.FastSpeedFromP(d, p, g1, bz, bx, by)/sn;
     const Real v[3] = {fabs(w0_(m,IVX,k,j,i)), fabs(w0_(m,IVY,k,j,i)),
                        fabs(w0_(m,IVZ,k,j,i))};
