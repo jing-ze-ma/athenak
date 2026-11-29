@@ -674,6 +674,18 @@ Mesh::Mesh(ParameterInput *pin) :
     if (mesh_bcs[BoundaryFace::inner_x3] != BoundaryFlag::periodic) {
       strictly_periodic = false;
     }
+    // the cubed sphere: its x2, x3 faces are panel seams (any other flag would overwrite
+    // the seam ghosts)
+    if (use_cubed_sphere) {
+      for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
+        if (mesh_bcs[f] != BoundaryFlag::panel) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << "use_cubed_sphere needs ix2_bc, ox2_bc, ix3_bc, ox3_bc"
+                    << " = panel" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
+      }
+    }
     if (mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::shear_periodic ||
         mesh_bcs[BoundaryFace::outer_x3] == BoundaryFlag::shear_periodic) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

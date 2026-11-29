@@ -325,6 +325,11 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
                      : WbAllPhiRaw(v, 0.0, 0.0, 0.0));
   const std::string flw = pin->GetOrAddString("problem", "flow", "none");
   v.flow = (flw.compare("shear") == 0) ? 1 : ((flw.compare("jet") == 0) ? 2 : 0);
+  if (v.flow != 0 && pmy_mesh_->use_cubed_sphere) {   // (its v is Cartesian, unlowered)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "wb_all: problem/flow = shear | jet is Cartesian only" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   v.U = pin->GetOrAddReal("problem", "U", 0.0);
   v.s0 = pin->GetOrAddReal("problem", "s0", 0.0);
   v.delta = pin->GetOrAddReal("problem", "delta", 0.1);

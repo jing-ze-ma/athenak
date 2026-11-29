@@ -336,6 +336,16 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
                 << (general ? "" : ", via <units>/mu") << ")" << std::endl;
     }
   }
+  // cubed sphere, ideal EOS: the deferred floors (GnomonicRaiseVel{,MHD}Floors) apply the
+  // pressure floor only, so a temperature or entropy floor would be ignored
+  if (pp->pmesh->use_cubed_sphere && pin->GetString(bk, "eos").compare("ideal") == 0 &&
+      !eos_data.efloor_as_tfloor &&
+      (eos_data.tfloor > (FLT_MIN) || eos_data.sfloor > (FLT_MIN))) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<" << bk << ">/tfloor, sfloor: not applied on the cubed "
+              << "sphere with eos = ideal (pressure floor only); use pfloor" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
 }
 
 //----------------------------------------------------------------------------------------
