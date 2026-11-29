@@ -74,12 +74,14 @@ void RadiationVet::VetRayInit() {
     // per direction: min and max face spacing over every active face of every block
     double dmin[2] = {1.0e300, 1.0e300}, dmax[2] = {-1.0e300, -1.0e300};
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+      // (a layered mesh: uniform within each row, over its lateral factor)
+      const double fl = pm->LayF(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
       for (int j = ix.js; j <= ix.je; ++j) {
-        const double d = f2(m,j+1) - f2(m,j);
+        const double d = (f2(m,j+1) - f2(m,j))/fl;
         dmin[0] = std::min(dmin[0], d); dmax[0] = std::max(dmax[0], d);
       }
       for (int k = ix.ks; k <= ix.ke; ++k) {
-        const double d = f3(m,k+1) - f3(m,k);
+        const double d = (f3(m,k+1) - f3(m,k))/fl;
         dmin[1] = std::min(dmin[1], d); dmax[1] = std::max(dmax[1], d);
       }
     }
