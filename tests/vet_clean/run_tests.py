@@ -2566,7 +2566,10 @@ def t_cart_stretch(c):
         for n in ns:
             if tag == 'mwave':
                 o = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0]
-                o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim']})
+                # (cfl 0.15: at 0.3 the coupled radiation's time error is the 64-cell
+                # run's error, on uniform grids as well)
+                o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim'],
+                          'time/cfl_number': 0.15})
             else:
                 o = {'mesh/nx1': n, 'meshblock/nx1': n}
             d = c.run(deck, '%s%d' % (tag, n), dict(CSTR, **o))
