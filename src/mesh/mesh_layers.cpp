@@ -199,9 +199,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void LayerCheck
-//! \brief stage A (hydro / MHD), D (hydro on spherical polar): every other module and
-//! the hydro options whose exchanges assume one level stop the run; then the geometry
-//! (LayerBV::Geometry, after the coordinates)
+//! \brief stage A (hydro / MHD), D (spherical polar: hydro, <rad_vet> eddington): every
+//! other module and the hydro options whose exchanges assume one level stop the run; then
+//! the geometry (LayerBV::Geometry, after the coordinates)
 
 void LayerCheck(MeshBlockPack *pp) {
   std::string no;
@@ -219,9 +219,12 @@ void LayerCheck(MeshBlockPack *pp) {
   }
   if (pp->pmhd != nullptr && pp->pmhd->use_fofc) no = "<mhd>/fofc";
   if (pp->phydro != nullptr && pp->pmhd != nullptr) no = "<hydro> with <mhd>";
-  // (stage D: spherical polar with <hydro> alone)
-  if (pp->pmesh->use_spherical_polar && (pp->pmhd != nullptr || pp->pradvet != nullptr)) {
-    no = "<mhd> or <rad_vet> on spherical polar";
+  // (stage D: spherical polar with <hydro>, and <rad_vet> with closure_form = eddington:
+  // D = I/3, x1 faces carry no L_z, the interface sums take the areas as the hydro's)
+  const bool sp = pp->pmesh->use_spherical_polar;
+  if (sp && pp->pmhd != nullptr) no = "<mhd> on spherical polar";
+  if (sp && pp->pradvet != nullptr && (!pp->pradvet->cln_edd || pp->pradvet->vgd_on)) {
+    no = "<rad_vet> on spherical polar with closure_form other than eddington";
   }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();

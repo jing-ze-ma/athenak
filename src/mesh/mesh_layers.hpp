@@ -35,7 +35,8 @@
 //! centroid);
 //! the coarse face's flux is sum A_f F_f / A_c, and of m_phi the torque form
 //! sum A_f Rbar_f F_f / (A_c Rbar_c) (Rbar the face's mean arm, as am_transport): M, E,
-//! the radial budget and L_z telescope.
+//! the radial budget and L_z telescope.  <rad_vet> (closure_form = eddington) takes the
+//! same sums: its x1 faces carry E and the radial momentum, no L_z.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -72,9 +73,12 @@ class LayerBV {
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
   void Geometry();   // spherical polar: stages the other side's volumes, angles, areas
+  enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
+  // (public: CUDA's extended device lambdas need an accessible enclosing function)
+  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
+                int e1);
 
  private:
-  enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
   struct Plan {
     std::vector<int> peer, scnt, rcnt;   // peer ranks, elements sent / received
     DvceArray1D<int> sm, so, rm, ro;     // send: block, offset; recv: slot, offset
@@ -94,7 +98,5 @@ class LayerBV {
   MPI_Comm comm;
 #endif
   void BuildPlan(Kind k);
-  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
-                int e1);
 };
 #endif  // MESH_MESH_LAYERS_HPP_
