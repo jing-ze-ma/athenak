@@ -81,3 +81,63 @@
 | S4 | 4 | 1.1423 | 1.469e+07 | 0.0043 / 0.0679 (0.0028, 0.0018) | 1.1 | 135 | 0.6234 | 41.5 | 0.5512 | 0.5189 |
 - S4x2 and S8 not run: the holders are 1-node jobs, so no job has 2 nodes.
 - The nsys capture on every rank was lost: at the end of --duration nsys killed the ranks and Slurm cancelled the step before any report was written. A rerun with --kill none is queued on 02-11; its tables follow in this NOTE.
+
+## Part 2, nsys on every rank (S4, L0, 02-11 alone; kp_nvtx; -t cuda,nvtx,mpi; capture delay 100 s, duration 13 s = about cycles 80-100, from the timing run's elapsed lines; --kill none)
+- S4n2 athena_vl0_d9fec4abc 4 GPU hpc-sm-02-11 rc=0 wall=141 s end:  FATAL 0 CW 0
+- Per-cycle values are window totals / 20. In this window the cycle is 0.64 s (elapsed 80 -> 100: 12.9 s). The 61-120 mean of 1.14 s/cycle above includes slow cycles 100-120 (elapsed 100 -> 120: 42 s).
+
+### 1. Per rank, per cycle (capture window / 20 cycles, about cycles 80-100): max / mean / min over ranks [s]
+- busy: 0.3344 / 0.3277 / 0.3234
+- idle: 0.3084 / 0.3075 / 0.3065
+- MPI_Waitall: 0.0421 / 0.0410 / 0.0399  (calls/cycle rank 0: 1007.9)
+- MPI_Allgather: 0.0009 / 0.0008 / 0.0006  (calls/cycle rank 0: 87.4)
+- MPI_Allreduce: 0.0030 / 0.0024 / 0.0010  (calls/cycle rank 0: 41.5)
+- MPI_Isend: 0.0010 / 0.0008 / 0.0007  (calls/cycle rank 0: 523.8)
+- MPI_Irecv: 0.0003 / 0.0002 / 0.0002  (calls/cycle rank 0: 523.4)
+- load imbalance (max - mean GPU busy): 0.0067 s/cycle
+
+### 3. Rank 0 host syncs per cycle
+- cudaStreamSynchronize: 418.2 calls, 0.1336 s
+- cudaDeviceSynchronize: 128.3 calls, 0.0503 s
+- cudaEventSynchronize: 646.5 calls, 0.0884 s
+
+### 2. Rank 0, top 30 kp labels by GPU time (nvtx_kern_sum; ms per cycle, kernel launches per cycle)
+| label | ms/cycle | launches/cycle |
+|---|---|---|
+| cln_rhsaf | 29.562 | 14.6 |
+| vet_vgd_shell | 23.801 | 121.0 |
+| cln_drag | 16.751 | 7.0 |
+| cln_pcr2 | 16.362 | 211.5 |
+| cln_fs0 | 13.062 | 14.7 |
+| cln_apply_st | 10.041 | 42.8 |
+| cln_cslat | 8.336 | 17.6 |
+| Kokkos::ViewFill-4D | 7.795 | 6.4 |
+| cls_restrict | 7.640 | 70.5 |
+| cln_velocity | 7.014 | 3.8 |
+| vet_lay_red2 | 6.905 | 84.7 |
+| cln_rhs | 6.656 | 4.8 |
+| cln_fsjo | 6.505 | 9.8 |
+| cln_gd_fs | 5.558 | 0.5 |
+| vet_vgd_ring | 5.435 | 123.0 |
+| cln_fwc | 5.122 | 11.4 |
+| dfl_th | 4.648 | 1.1 |
+| cln_fwb | 3.776 | 14.7 |
+| cln_facecoef | 3.767 | 9.4 |
+| cln_stencil | 3.745 | 3.8 |
+| cln_wbcell | 3.646 | 1.1 |
+| cln_xdonor | 3.597 | 11.4 |
+| cln_fsjr | 3.275 | 156.8 |
+| cln_hd_pack | 3.076 | 250.2 |
+| cln_gd | 3.075 | 0.5 |
+| cln_hd_unpack | 3.063 | 250.2 |
+| cln_wbxc | 2.873 | 3.3 |
+| cln_scale | 2.818 | 81.8 |
+| cln_fs2 | 2.747 | 9.8 |
+| cln_fcone_l | 2.646 | 4.9 |
+
+### Reading
+- GPU busy 0.33 s and idle 0.31 s per 0.64 s cycle. Ranks agree within 0.007 s of busy, so load imbalance is small.
+- MPI_Waitall: 0.041 s/cycle over 1008 calls on rank 0. Allreduce 0.002 s, Allgather 0.001 s.
+- Host syncs on rank 0: 646 cudaEventSynchronize, 418 cudaStreamSynchronize, 128 cudaDeviceSynchronize per cycle, 0.27 s together.
+- S4x2 / S8 not run (1-node holders), so there is no S4 vs S8 per-label comparison.
+- nsys files deleted after the tables.
