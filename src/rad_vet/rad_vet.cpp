@@ -154,8 +154,11 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   // <mesh>/cs_seam_blockend = extend also on E, F (bvals_cc.cpp's along-seam resample)
   pbval_u->cs_blockend_ext_ = CsSeamBlockendExtend(ppack, pin);
   pbval_u->InitializeBuffers(VET_NVAR);
-  // (F2, F3) is the tangential pair; E and F1 (radial) are scalars
-  pbval_u->SetVectorPairs(VET_NVAR, {{VET_F2, VET_F3}});
+  // (F2, F3) is the tangential pair; E and F1 (radial) are scalars.  Cubed sphere: F is
+  // in the frame of y (r_hat, theta_hat, phi_hat), the same at both sides of a seam
+  pbval_u->SetVectorPairs(VET_NVAR, ppack->pmesh->use_cubed_sphere ?
+                          std::vector<std::pair<int,int>>{} :
+                          std::vector<std::pair<int,int>>{{VET_F2, VET_F3}});
 
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet>: c=" << c_light
