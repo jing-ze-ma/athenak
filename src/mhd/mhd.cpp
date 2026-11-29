@@ -27,6 +27,7 @@
 #include "hydro/hydro_am.hpp"
 #include "utils/recipe.hpp"
 #include "utils/fofc_flags.hpp"
+#include "utils/p_ledger.hpp"
 #include "units/units.hpp"
 
 namespace {
@@ -749,6 +750,15 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
       if (ppack->pmesh->use_cubed_sphere) {
         pbval_dfs = new MeshBoundaryValuesCC(ppack, pin, false);
         pbval_dfs->seam_raw = true;
+      }
+    }
+    // <mhd>/p_ledger (read only when named): the momentum ledger, utils/p_ledger.hpp
+    if (pin->DoesParameterExist("mhd", "p_ledger")) {
+      p_ledger::on = pin->GetBoolean("mhd", "p_ledger");
+      if (p_ledger::on && pin->DoesBlockExist("rad_vet")) {
+        std::cout << "### FATAL ERROR: <mhd>/p_ledger is not set up with <rad_vet>"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
       }
     }
     // <mhd>/fofc_rsolver: see the note in mhd.hpp. Default llf keeps every existing

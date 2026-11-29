@@ -31,6 +31,7 @@
 #include "shearing_box/orbital_advection.hpp"
 #include "mhd/mhd.hpp"
 #include "utils/c2p_track.hpp"
+#include "utils/p_ledger.hpp"
 #include "dyn_grmhd/dyn_grmhd.hpp"
 
 namespace mhd {
@@ -357,6 +358,7 @@ TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
 
 TaskStatus MHD::MHDSrcTerms(Driver *pdrive, int stage) {
   Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
+  p_ledger::Mark(pmy_pack->pmesh, "flux");   // (no-op unless on)
 
   // Add physics source terms (must be computed from primitives)
   if (psrc != nullptr) psrc->ApplySrcTerms(w0, peos->eos_data,  beta_dt, u0);
@@ -394,6 +396,7 @@ TaskStatus MHD::MHDSrcTerms(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->pgen->user_srcs) {
     (pmy_pack->pmesh->pgen->user_srcs_func)(pmy_pack->pmesh, beta_dt);
   }
+  p_ledger::Mark(pmy_pack->pmesh, "usrc_rest");
   if (use_dfl) DflMomentum();   // (after every momentum source of the stage)
 
   return TaskStatus::complete;
@@ -911,6 +914,7 @@ TaskStatus MHD::ConToPrim(Driver *pdrive, int stage) {
     c2p_eint_rst = false;
   }
   if (c2p_track) C2PTrack(pdrive, stage, false);
+  p_ledger::Mark(pmy_pack->pmesh, "c2p");
   // z = local Saha on the first conversion of a fresh start or of a
   // restart whose file has no tracer (wtemp is valid here), before eta reads it
   if (xe_init_pending) {

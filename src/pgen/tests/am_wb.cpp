@@ -29,7 +29,9 @@
 //! With <mhd> the field is the discrete curl of A = bnoise s(x) along x1 (rhat) on the x1
 //! edges (problem/bnoise): B_1 = 0 and div B = 0 to round-off, plus the potential field
 //! B_3 = bphi/(r sin theta) (problem/bphi; Cartesian: B_z = bphi; not on the cubed
-//! sphere). <mhd> also runs on a
+//! sphere); spherical polar only: the radial field B_1 = br/r^2 (problem/br) and the
+//! outgoing torsional Alfven pulse v_3 = alfven f, B_3 += -sqrt(rho) v_3 (f =
+//! exp(-[(r - alfven_r)^2 + alfven_r^2 (theta - pi/2)^2]/blob_w^2)). <mhd> also runs on a
 //! Cartesian mesh (gm = 0; periodic, unit box: s has its period; the basis is x, y, z).
 //! With <hydro>/wellbalance_static the same profile is the static background (u0wb, w0wb,
 //! w0facewb; radial faces at x1f, lateral faces at the cell-centre radius) and gravity
@@ -65,6 +67,11 @@ AmWbVars amwb;
 KOKKOS_INLINE_FUNCTION
 Real AmWbRho(const AmWbVars &a, const Real r) {
   return a.rho0*exp((a.gm/a.cs2)*(1.0/r - 1.0/a.rin));
+}
+
+KOKKOS_INLINE_FUNCTION
+Real AmWbAlf(const Real r, const Real th, const Real r0, const Real w) {
+  return exp(-(SQR(r - r0) + SQR(r0*(th - 0.5*M_PI)))/SQR(w));
 }
 
 //! the cell direction (rhat) and its tangential basis (cs: unit panel tangents; sp:
@@ -148,8 +155,15 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   const Real wv = key("vortex_w", 1.0);
   const Real blob = key("blob", 0.0), xb = key("blob_x", 0.0), yb = key("blob_y", 0.0);
   const Real zb = key("blob_z", 0.0), wb = key("blob_w", 1.0);
+  const Real br = key("br", 0.0), alf = key("alfven", 0.0), ar = key("alfven_r", 1.5);
+  if ((br != 0.0 || alf != 0.0) && !(mhd && pmy_mesh_->use_spherical_polar)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "am_wb: problem/br, alfven need <mhd> on spherical polar"
+              << std::endl;
+    exit(EXIT_FAILURE);
+  }
   const bool noise = drand != 0.0 || vrand != 0.0 || vr != 0.0 || vx0 != 0.0 ||
-                     beta != 0.0 || blob != 0.0;
+                     beta != 0.0 || blob != 0.0 || alf != 0.0;
   const Real rout = pmy_mesh_->mesh_size.x1max;
   const AmWbVars a = amwb;
   const Real gm1 = a.gamma - 1.0;
@@ -214,6 +228,9 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     };
     const Real vrad = cart ? vr : vr*sin(M_PI*(r - a.rin)/(rout - a.rin));
     for (int n = 0; n < 3; ++n) v[n] += vrad*e1[n] + vrand*(2.0*hash(1.0 + n) - 1.0);
+    for (int n = 0; n < 3 && alf != 0.0; ++n) {
+      v[n] += alf*AmWbAlf(r, x2v(m,j), ar, wb)*tb[n];
+    }
     rho *= pow(10.0, drand*(hash(0.0) - 0.5));
     u0(m,IDN,k,j,i) = rho;
     u0(m,IM1,k,j,i) = rho*(v[0]*e1[0] + v[1]*e1[1] + v[2]*e1[2]);
@@ -234,7 +251,7 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     auto dl = pmbp->pcoord->dxedge.x1e;
     auto a2 = pmbp->pcoord->area.x2f, a3 = pmbp->pcoord->area.x3f;
     auto cc = pmbp->pcoord->cos_cell;
-    auto x2f = pmbp->pcoord->xx2f, x3f = pmbp->pcoord->xx3f;
+    auto x1f = pmbp->pcoord->xx1f, x2f = pmbp->pcoord->xx2f, x3f = pmbp->pcoord->xx3f;
     const Real t0 = pmy_mesh_->mesh_size.x2min, t1 = pmy_mesh_->mesh_size.x2max;
     const Real nphi = 4.0*M_PI/(pmy_mesh_->mesh_size.x3max - pmy_mesh_->mesh_size.x3min);
     par_for("am_wb_b", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke+1, js, je+1, is,
@@ -260,23 +277,28 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
       };
       const Real s2 = cart ? sz.dx1*sz.dx3 : a2(m,k,j,i);
       const Real s3 = cart ? sz.dx1*sz.dx2 : a3(m,k,j,i);
-      if (j <= je && k <= ke) b0.x1f(m,k,j,i) = 0.0;
+      if (j <= je && k <= ke) b0.x1f(m,k,j,i) = (br != 0.0) ? br/SQR(x1f(m,i)) : 0.0;
       if (i > ie) return;
       if (k <= ke) b0.x2f(m,k,j,i) = (s2 > 0.0) ? (circ(k+1,j) - circ(k,j))/s2 : 0.0;
       if (j <= je) b0.x3f(m,k,j,i) = (circ(k,j) - circ(k,j+1))/s3;
       if (j <= je && bph != 0.0) {
         b0.x3f(m,k,j,i) += cart ? bph : bph/(x1v(m,i)*sin(x2v(m,j)));
       }
+      if (j <= je && alf != 0.0) {
+        b0.x3f(m,k,j,i) -= sqrt(AmWbRho(a, x1v(m,i)))*alf*AmWbAlf(x1v(m,i), x2v(m,j), ar,
+                                                                   wb);
+      }
     });
     par_for("am_wb_em", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real b1 = 0.5*(b0.x1f(m,k,j,i) + b0.x1f(m,k,j,i+1));
       Real b2 = 0.5*(b0.x2f(m,k,j,i) + b0.x2f(m,k,j+1,i));
       const Real b3 = 0.5*(b0.x3f(m,k,j,i) + b0.x3f(m,k+1,j,i));
       if (csm) {
         const Real c = cc(m,k,j);
         b2 = (b2 + c*b3)/sqrt(1.0 - c*c);
       }
-      u0(m,IEN,k,j,i) += 0.5*(b2*b2 + b3*b3);
+      u0(m,IEN,k,j,i) += 0.5*(b1*b1 + b2*b2 + b3*b3);
     });
     return;
   }
