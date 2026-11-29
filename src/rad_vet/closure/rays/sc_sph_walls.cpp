@@ -26,6 +26,7 @@
 #endif
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -107,7 +108,7 @@ void RadiationVet::ScX1Hand(const bool up) {
   KOKKOS_LAMBDA(const int m, const int d, const int t) {
     b_(m,d*nk + t) = vi_(m,d,w + t/nx2,w + t % nx2,isrc);
   });
-  ScX1Pass(up);
+  ScX1Pass(up, n);
   par_for("vet_vgd_x1unpack", vgd_cur, 0, nmb1, 0, n - 1, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int t) {
     vi_(m,d,w + t/nx2,w + t % nx2,idst) = r_(m,d*nk + t);
@@ -255,9 +256,17 @@ void RadiationVet::ScInnerMirror() {
 //! \fn void RadiationVet::ScX1Pass
 //! \brief vgd_x1b(m, :) of every MeshBlock to vgd_x1r of its x1 neighbour above (up)
 //! or below: on-rank a copy on the sweep stream, else one message per block from and
-//! into the device buffers (no host copy)
+//! into the device buffers (no host copy).  nv > 0: the records are nv intensities per
+//! lateral cell, which also cross the 1:2 interfaces of a layered mesh (ScX1Layer)
 
-void RadiationVet::ScX1Pass(const bool up) {
+void RadiationVet::ScX1Pass(const bool up, const int nv) {
+  if (vgd_x1lay) {
+    if (nv <= 0) {
+      ScFatal("a 1:2 x1 layer interface hands over only the rays' intensities, not the "
+              "face sums (name rad_vet/closure_consistency = false)");
+    }
+    ScX1Layer(up, nv);
+  }
   const int nmb = pmy_pack->nmb_thispack, u = up ? 1 : 0;
   const int cnt = vgd_x1b.extent_int(1);
   auto b_ = vgd_x1b;
@@ -292,6 +301,37 @@ void RadiationVet::ScX1Pass(const bool up) {
   }
   MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
 #endif
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScX1Layer
+//! \brief a layered mesh: the records across its 1:2 x1 interfaces (the x1 links stop
+//! there), through the layer exchange (LayerBV::FillCC without slopes): a finer receiver
+//! takes its coarse cell's intensities, a coarser one the mean of its 2x2 (2) children
+
+void RadiationVet::ScX1Layer(const bool up, const int nv) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, nx2 = indcs.nx2, nk = indcs.nx3*nx2;
+  const int ks = indcs.ks, js = indcs.js, ng = indcs.ng;
+  const int isrc = up ? indcs.ie : indcs.is, idst = up ? (indcs.is - 1) : (indcs.ie + 1);
+  const int side = up ? 0 : 1;   // (the receiver's side of the interface)
+  const int c3 = (indcs.nx3 > 1) ? indcs.nx3 + 2*ng : 1;
+  DvceArray5D<Real> t_("vet_vgd_x1lay", nmb1 + 1, nv, c3, indcs.nx2 + 2*ng,
+                       indcs.nx1 + 2*ng);
+  auto b_ = vgd_x1b;
+  auto r_ = vgd_x1r;
+  par_for("vet_vgd_x1lay_pack", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
+  KOKKOS_LAMBDA(const int m, const int q, const int t) {
+    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = b_(m,q*nk + t);
+  });
+  pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nv, false);
+  auto ro = pm->play->Roles();
+  par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
+  KOKKOS_LAMBDA(const int m, const int q, const int t) {
+    if (ro(2*m + side,0) == 0) {return;}
+    r_(m,q*nk + t) = t_(m,q,ks + t/nx2,js + t % nx2,idst);
+  });
 }
 
 //----------------------------------------------------------------------------------------

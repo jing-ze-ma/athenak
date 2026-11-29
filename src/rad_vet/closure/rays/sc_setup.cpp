@@ -31,6 +31,7 @@
 #endif
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -197,8 +198,9 @@ void RadiationVet::ScInit() {
     xf_h(m) += 8*l.lx1;
     for (int g = 0; g < pm->nmb_total; ++g) {
       const LogicalLocation &o = pm->lloc_eachmb[g];
+      // (a layered mesh: rows of one lateral grid only; ScX1Layer across 1:2 interfaces)
       if (o.level == l.level && o.panel == l.panel && o.lx2 == l.lx2 && o.lx3 == l.lx3 &&
-          std::abs(o.lx1 - l.lx1) == 1) {
+          std::abs(o.lx1 - l.lx1) == 1 && pm->LayF(o.lx1) == pm->LayF(l.lx1)) {
         vgd_x1nb[2*m + (o.lx1 > l.lx1 ? 1 : 0)] = g;
       }
     }
@@ -216,6 +218,11 @@ void RadiationVet::ScInit() {
     }
   }
   Kokkos::deep_copy(vgd_x1f, xf_h);
+  vgd_x1lay = false;
+  if (pm->layered) {
+    auto ro = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pm->play->Roles());
+    for (int q = 0; q < 2*nmb; ++q) {vgd_x1lay = vgd_x1lay || (ro(q,0) != 0);}
+  }
   Kokkos::realloc(vgd_x1sl, 2, nmb);
   auto sl_h = Kokkos::create_mirror_view(vgd_x1sl);
   for (int u = 0; u < 2; ++u) {
@@ -538,9 +545,7 @@ void RadiationVet::ScInit() {
     Kokkos::realloc(vgd_m3, nmb, c3w, c2w, n, 3);
     Kokkos::realloc(vgd_w3, nmb, c3w, c2w, n, 3);
   }
-  // (layered mesh, stage B: the Eddington closure sweeps no rays, so no halo lists)
-  const bool lay_edd = pmy_pack->pmesh->layered && cln_edd;
-  if (!vgd_csg && !lay_edd) {ScHaloInit();}   // cs lists made by ScCsInit
+  if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
   if (vgd_gband || vgd_raw) {ScGlobalBandInit();}   // sph2.inc: after the slots
   if (vgd_thmir) {
     // vet_gd_theta_wall = mirror: the theta neighbour across a wall is the block itself
@@ -679,8 +684,19 @@ void RadiationVet::ScHaloInit() {
     LogicalLocation &l = pm->lloc_eachmb[g];
     gof[(l.lx1*nb3 + l.lx3)*nb2 + l.lx2] = g;
   }
-  for (int t = 0; t < vgd_nb1*nb2*nb3; ++t) {
-    if (gof[t] < 0) {ScFatal("incomplete MeshBlock grid (SMR/AMR not supported)");}
+  // (a layered mesh: each row its own lateral block counts)
+  auto rb2 = [&](const int lx1) {
+    return pm->layered ? pm->nmb_rootx2/pm->LayF(lx1) : nb2;
+  };
+  auto rb3 = [&](const int lx1) {
+    return (pm->layered && pm->three_d) ? pm->nmb_rootx3/pm->LayF(lx1) : nb3;
+  };
+  for (int r = 0; r < vgd_nb1; ++r) {
+    for (int t = 0; t < rb2(r)*rb3(r); ++t) {
+      if (gof[(r*nb3 + t/rb2(r))*nb2 + t % rb2(r)] < 0) {
+        ScFatal("incomplete MeshBlock grid (SMR/AMR not supported)");
+      }
+    }
   }
   Kokkos::realloc(vgd_hloc, 8*nmb);
   auto hl_h = Kokkos::create_mirror_view(vgd_hloc);
@@ -712,9 +728,10 @@ void RadiationVet::ScHaloInit() {
       const int dk = oo/3 - 1, dj = oo%3 - 1;
       const int pol = ScPoleSlot(o, l.lx2);
       hp_h(8*m + o) = pol;
-      const int l2 = (pol != 0) ? l.lx2 : (l.lx2 + dj + nb2) % nb2;
-      const int l3 = (pol != 0) ? (l.lx3 + dk + nb3/2 + nb3) % nb3
-                                : (l.lx3 + dk + nb3) % nb3;
+      const int n2 = rb2(l.lx1), n3 = rb3(l.lx1);
+      const int l2 = (pol != 0) ? l.lx2 : (l.lx2 + dj + n2) % n2;
+      const int l3 = (pol != 0) ? (l.lx3 + dk + n3/2 + n3) % n3
+                                : (l.lx3 + dk + n3) % n3;
       const int g = gof[(l.lx1*nb3 + l3)*nb2 + l2];
       const int rk = pm->rank_eachmb[g];
       if (rk == me) {
