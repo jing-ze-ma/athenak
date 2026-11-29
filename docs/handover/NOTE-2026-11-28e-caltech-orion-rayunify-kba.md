@@ -133,3 +133,15 @@ several MeshBlocks along x1 need <mesh>/layout_tile_x1 L (dividing meshblock nx1
 - BUILD r7s rc=0 wall=1022 s TUs=275
 - BUILD_OK r7s md5=3f827a8aa0f5a4dffbadccca41738f84 prov=07424ce976111bd87693ebfa9c7305a3a84fc213
 - (The gate line of r7s is not applicable: built_in_pgens has no star pgen.)
+
+## 29e: K0r = 256 256 64 on 07424ce97 (vet-next7c, the base of 89783b41a), shell deck and keys as 29b-29d, 02-11 alone, 4 GPUs
+- Builds: r7s (built_in_pgens) md5 3f827a8a; r7 (star_vet) md5 a6361e04, tiny gate pass1 3.722e-11 (the vet-next7c value), ended normally.
+- K0r athena_r7s_07424ce97 4 GPU hpc-sm-02-11 rc=0 wall=139 s end: Terminating on cycle limit FATAL 0 CW 0
+| arm | GPUs | s/cycle (61-119) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle | builds/cycle | cut shell | VET solve: clean stage steps s/cycle | Krylov it/cycle | stage - rays | total - stage (hydro + rest) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K0r | 4 | 0.8184 | 2.050e+07 | 0.0050 / 0.3943 (0.3886, 0.1395) | 1.0 | n/a | 0.9196 | 80.6 | 0.5203 | -0.1012 |
+| K0n | 4 | 0.8214 | 2.043e+07 | 0.0049 / 0.3940 (0.3886, 0.1391) | 1.0 | n/a | 0.9196 | 80.6 | 0.5207 | -0.0982 |
+| K0s2 | 4 | 0.7891 | 2.126e+07 | 0.0049 / 0.3373 (0.3340, 0.1403) | 1.0 | n/a | 0.8888 | 79.9 | 0.5466 | -0.0997 |
+- K0r fenced line: `<rad_vet> vet_gd: rank 0 fenced seconds: source 6.050220e-01, sweeps 4.731192e+01 (of which per-shell halo+walls 4.662935e+01, of which MPI wait 1.673881e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+- K0r (07424ce97) = K0n (89783b41a) within 0.4 % (0.818 vs 0.821 s/cycle; sweeps 0.3943 vs 0.3940). So 89783b41a costs nothing on one level. The +4 % against K0s2 on 8989c720c (0.789) comes from the vet-next7c base, not from 89783b41a.
+- K3n still waits for your OK on mesh/layout_tile_x1. Dumps deleted.
