@@ -627,8 +627,11 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
     // vet_gd_halo_ipc: node-local and GPU-driven: wait for the partners' acks of this
     // parity, gather my values into their receive buffers, set their arrival flags,
-    // wait for mine; all on the sweep stream (bitwise the MPI path)
-    if (xe && vgd_ipc_state == 1 && static_cast<int>(X.dsto.size()) == np) {
+    // wait for mine; all on the sweep stream (bitwise the MPI path). Mixed (state 2):
+    // off-node partners' pieces go over MPI from pinned host buffers, into the same
+    // receive buffer offsets (dsto = the receiver's rp)
+    if (xe && vgd_ipc_state >= 1 && static_cast<int>(X.dsto.size()) == np) {
+      const bool mix = (vgd_ipc_state == 2);
       const long long seq = ++vgd_ipc_seq;
       const long long par = seq & 1;
       long long *sig = vgd_ipc_sig;
@@ -649,7 +652,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
       // mine and scatters as vet_vgd_hl_scatter (bitwise). At most 216 teams of 128: all
       // resident, so early spinning teams cannot starve the last one's pack
 #if defined(KOKKOS_ENABLE_CUDA)
-      if (vgd_hlp.now && vgd_rg_pend.empty() && X.ns + X.nr + X.nw > 0) {
+      if (!mix && vgd_hlp.now && vgd_rg_pend.empty() && X.ns + X.nr + X.nw > 0) {
         if (!vgd_hlp.cnt.is_allocated()) {
           vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
         }
@@ -735,10 +738,27 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           ad /= c3_;
           const int v = ad % nv_;
           const int m = ad/nv_;
-          Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
-                      (c - spi.v[p]);
+          Real *dst = (prb(p) == 0) ? &csb_(c)   // off-node: the MPI send buffer
+                      : reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
+                        (c - spi.v[p]);
           *dst = a_(m,v,kb,jb,i);
         });
+      }
+      auto off = [&](const int p) {return vgd_ipc_psig.h_view(p) == 0;};
+      if (mix) {
+        if (vgd_ipc_hsb.extent(0) < static_cast<size_t>(X.sp[np]) ||
+            vgd_ipc_hrb.extent(0) < static_cast<size_t>(X.rp[np])) {
+          vgd_cur.fence();   // (no copy from the old buffers in flight)
+          Kokkos::realloc(vgd_ipc_hsb, std::max<size_t>(X.sp[np], 1));
+          Kokkos::realloc(vgd_ipc_hrb, std::max<size_t>(X.rp[np], 1));
+        }
+        for (int p = 0; p < np; ++p) {
+          if (!off(p) || X.sp[p+1] == X.sp[p]) {continue;}
+          const std::pair<int, int> r(X.sp[p], X.sp[p+1]);
+          Kokkos::deep_copy(vgd_cur, Kokkos::subview(vgd_ipc_hsb, r),
+                            Kokkos::subview(csb_, r));
+        }
+        ScPackEvtRecord(vgd_cur);
       }
       // band-ring copies for this hook: after the pack that reads the slabs, before
       // the scatter that writes the lent slab
@@ -749,6 +769,20 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
         ScIpcSetN(psig.data(), pslot.data(), np_, seq);
         ScIpcWaitN(sig, np_, seq, err);
       });
+      }
+      vgd_hlp.req.clear();
+      if (mix) {
+        ScPackEvtWait(vgd_cur);   // the host pieces are complete
+        vgd_hlp.tq.reset();
+        for (int p = 0; p < np; ++p) {
+          if (!off(p)) {continue;}
+          vgd_hlp.req.emplace_back();
+          MPI_Irecv(vgd_ipc_hrb.data() + X.rp[p], X.rp[p+1] - X.rp[p], MPI_ATHENA_REAL,
+                    vgd_prk[p], 7002, vgd_comm, &vgd_hlp.req.back());
+          vgd_hlp.req.emplace_back();
+          MPI_Isend(vgd_ipc_hsb.data() + X.sp[p], X.sp[p+1] - X.sp[p], MPI_ATHENA_REAL,
+                    vgd_prk[p], 7002, vgd_comm, &vgd_hlp.req.back());
+        }
       }
       vgd_hlp.on = true;
       vgd_hlp.ipc = true;
@@ -863,6 +897,26 @@ void RadiationVet::ScHlEnd() {
     // them); the scatter reads it in place of crb
     const long long par = vgd_hlp.seq & 1;
     crb_ = DvceArray1D<Real>(vgd_ipc_rbuf + par*vgd_ipc_half, vgd_ipc_cs);
+    if (!req.empty()) {
+      // mixed: the off-node pieces, host -> my receive buffer (stream order: after k2,
+      // before the scatter)
+      std::vector<MPI_Status> stat(req.size());
+      MPI_Waitall(static_cast<int>(req.size()), req.data(), stat.data());
+      vgd_tmpi += tq.seconds();
+      for (int p = 0, q = 0; p < np; ++p) {
+        if (vgd_ipc_psig.h_view(p) != 0) {continue;}
+        int got = 0;
+        MPI_Get_count(&stat[2*q++], MPI_ATHENA_REAL, &got);
+        if (got != rp_[p+1] - rp_[p]) {
+          ScFatal("vet_gd_halo_ipc mixed: sender and receiver lists disagree");
+        }
+        if (got == 0) {continue;}
+        const std::pair<int, int> r(rp_[p], rp_[p+1]);
+        Kokkos::deep_copy(vgd_cur, Kokkos::subview(crb_, r),
+                          Kokkos::subview(vgd_ipc_hrb, r));
+      }
+      req.clear();
+    }
     vgd_nexch += 1.0;
     for (int p = 0; p < np; ++p) {
       vgd_nbyte += static_cast<Real>(sp[p+1] - sp[p])*sizeof(Real);

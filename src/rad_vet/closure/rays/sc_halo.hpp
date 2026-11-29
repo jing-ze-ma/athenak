@@ -121,12 +121,14 @@ void ScIpcSetN(const unsigned long long *psig, const int *pslot, const int np,
 #if defined(__CUDA_ARCH__)
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
+    if (psig[p] == 0) {continue;}   // off-node partner (MPI)
     volatile long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     *vf = v;
   }
 #elif defined(__HIP_DEVICE_COMPILE__)
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
+    if (psig[p] == 0) {continue;}   // off-node partner (MPI)
     long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     __hip_atomic_store(vf, v, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
   }
