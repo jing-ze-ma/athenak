@@ -236,9 +236,9 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   if (pmy_pack->pmesh->layered) {
     if constexpr (std::is_same<T, Real>::value) {
       for (auto &s : sg) {
-        // (piecewise constant: linear, so the Krylov operator stays linear and its
-        // interface rows an M-matrix, D4)
-        pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc, false);
+        // (in the Krylov solve piecewise constant: linear, the interface rows an
+        // M-matrix, D4; else the limited slope, which the right-hand side carries)
+        pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc, !cln_layc);
       }
     } else {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
