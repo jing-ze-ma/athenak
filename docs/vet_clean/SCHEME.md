@@ -501,9 +501,12 @@ $F_\phi$ of zero to round-off. On a theta-periodic wedge the theta seam face is 
 from both sides, its other side being the exact equatorial mirror of this side
 (`vet_gd_theta_seam_sym = true`, required on theta-periodic meshes: FATAL otherwise), which
 removes the one-frame seam face's net $F_\theta$ (the 2.5e-2 mirror error of the 20-deg deck).
-The fluid's theta wrap face is one face as well: the two ends' Riemann fluxes (hydro and
-`<mhd>`) are replaced by their average (the cubed-sphere seam exchange, `Mesh::sp_wrap_x2`),
-so mass and energy telescope through the wrap (the `<mhd>` star's axial seed field lost
+The fluid's theta wrap face is one face as well, as a cubed-sphere seam: each side records its
+own reconstructed face state, the two are exchanged, and both sides solve the same Riemann
+problem (hydro and `<mhd>`; under `<mhd>` also the face's B.n, and the wrap's corner EMFs from
+the same face stores on both sides). On a uniform theta grid symmetric about the equator the
+two copies of the wrap face take one area (`ThetaFaceMirror`). So mass and energy telescope
+through the wrap (the `<mhd>` star's axial seed field lost
 1.7e-14 of the energy per step there before).
 
 Test: `wedge_sym` (a spherically symmetric shell on 3.7 and 7.3 deg wedges with the key and a
