@@ -154,6 +154,7 @@ DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlu
 // the reconstruction treats as plain (Hydro::wb_rmax) take the isodensity walk
 // p -/+ rho dPhi_wb instead of the cached hydrostatic walk (see StarGravity)
 bool star_wbwin_ = false;
+bool star_wbdev_ = false;   // (wb_eos_total: the one-shot |w0 - bg|/p line)
 // he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
 // (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
 bool star_binf_ = false, star_bout_ = false;
@@ -3815,8 +3816,9 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // 1 (the last stage's wins; FrefDynAccept applies it between steps), blended with the
   // pgen's a_ref (fref_a0) by the walk's share s (WBPtotWeight)
   auto *pv = pmbp->pradvet;
+  const bool stg = (pv != nullptr) && pv->fref_stage;   // (<rad_vet>/wb_eos_total)
   if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && !pv->fref_ptot_wfz &&
-      pv->cln_fref.extent_int(0) > 0) {
+      (pv->cln_fref.extent_int(0) > 0 || stg)) {
     auto fr = pv->cln_fref;
     auto ar = pv->arad_ref, a0 = pv->fref_a0;
     auto wt = fl.wtemp;
@@ -3834,8 +3836,34 @@ void StarGravity(Mesh *pm, const Real bdt) {
       const Real f = -(area1(m,k,j,i+1)*(a3*SQR(SQR(tr)) - pc) +
                        area1(m,k,j,i)*(pc - a3*SQR(SQR(tl))))/volume(m,k,j,i);
       const Real s = WBPtotWeight(x1v(m,i), prm, pdw);
-      fr(m,1,k,j,i) = s*f/w0(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i) - ar(m,k,j,i);
+      const Real t = s*f/w0(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i);
+      if (stg) {   // wb_eos_total: this stage's reference IS the walk's own P_rad force
+        ar(m,k,j,i) = t;
+      } else {
+        fr(m,1,k,j,i) = t - ar(m,k,j,i);
+      }
     });
+    if (stg && !star_wbdev_) {   // once: |w0 - bg|/p of the neighbours, below rs - width
+      star_wbdev_ = true;
+      Real sm = 0.0, mx = 0.0, nc = 0.0;
+      Kokkos::parallel_reduce("star_wbdev", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+          DevExeSpace(), {0, ks, js, is}, {nmb1 + 1, ke + 1, je + 1, ie + 1}),
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &a, Real &b,
+                    Real &n) {
+        if (WBPtotWeight(x1v(m,i), prm, pdw) < 1.0) return;
+        Real q[5];
+        WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, q[0], q[1], q[2], q[3], q[4]);
+        for (int sd = -1; sd <= 1; sd += 2) {
+          const Real pn = eos.Pressure(w0(m,IDN,k,j,i+sd), w0(m,IEN,k,j,i+sd));
+          const Real r = fabs(pn - q[2 + 2*sd])/pn;
+          a += r; b = fmax(b, r); n += 1.0;
+        }
+      }, Kokkos::Sum<Real>(sm), Kokkos::Max<Real>(mx), Kokkos::Sum<Real>(nc));
+      if (global_variable::my_rank == 0) {
+        std::printf("star_vet: wb_eos_total |w0 - bg|/p inside rs (rank 0): mean %.3e "
+                    "max %.3e over %.0f\n", sm/fmax(nc, 1.0), mx, nc);
+      }
+    }
   }
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick
   // at the stage-start velocity; the radiation pays it in its solve
