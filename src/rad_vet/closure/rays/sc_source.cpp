@@ -19,6 +19,7 @@
 #include "athena.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -137,6 +138,11 @@ void RadiationVet::VetRayExchange(DvceArray5D<Real> &a, DvceArray5D<Real> &ac,
 
 void RadiationVet::VetRaySourceEnd() {
   VetRayExchange(vray_cs, vray_cs_c, pbval_vs);
+  // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
+  // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
+  if (pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillCC(vray_cs, nullptr, -1, nullptr, 0, -1, false);
+  }
   RayCut();
 }
 
