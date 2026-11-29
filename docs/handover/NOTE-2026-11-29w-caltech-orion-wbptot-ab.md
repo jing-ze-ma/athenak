@@ -9,3 +9,68 @@
 - BUILD_OK tr2 md5=cb3d625c78dd70a3a8afe344dc1828e5 prov=251a575c41efaa3aa8b120de67a8066ef9335f1a
 - GATE FAIL tr2: athena_tr2_251a575c4 md5 cb3d625c node hpc-sm-02-03 pass1=3.722e-11 log date 11-29 00:10:05 end: Terminating on cycle limit
 - pass1: wbp 3.722e-11, trunk 3.722e-11 -> equal (my script's PASS/FAIL label compares with 3.720e-11; the trunk value is 3.722e-11)
+
+## 29w4 results (your 29w4: F fixed vs Z frozen; supersedes the 29w arm list)
+- Build e08e4a6b1 (wbp, md5 8fda937a), gate posted above (pass1 3.722e-11 = trunk 251a575c4).
+- The superseded 29w P-tot arms were stopped by rule 2 before 29w4 came. My reading of rule 2: three consecutive FREFDYN lines strictly increasing in one band.
+  - t9mlt at +213: band 0 a_ref 4060 -> 4137 -> 4252.
+  - bsg at +143: band 3 a_ref 250.6 -> 281.7 -> 300.8.
+  - Their logs are in wbptot_1129/superseded_29w.
+
+### bsg (rst 00009, cycle 29657, read-only link; 1000 cycles; F on GPUs 0,1 and Z on 2,3 of 02-03, together)
+```
+### bsg arm F
+- 2026-11-29 00:54:09 rc=0 end: Terminating on cycle limit wall=1214 s CW 0 (restart-key lines 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-30600, elapsed every 50; the end-of-run line excluded): 1.1877
+- rows 1000; dt first 163.6 last 166.8 min 158.9
+- FREFDYN +50: `CLEAN FREFDYN cycle 29700 w 1.633e-298 |r|/|a_ref|: 1.868e+01/3.556e+02 4.662e+02/2.552e+02 3.063e+02/2.598e+02 1.802e+02/2.302e+02 1.803e+02/1.380e+02 1.006e+02/9.196e+01 4.458e+01/3.063e-295 0.000e+00/0.000e+00`
+- FREFDYN +500: `CLEAN FREFDYN cycle 30150 w 1.612e-298 |r|/|a_ref|: 1.011e+01/3.556e+02 4.143e+02/2.552e+02 2.787e+02/2.598e+02 2.790e+02/2.302e+02 1.899e+02/1.380e+02 1.284e+02/9.196e+01 4.176e+01/2.635e-294 0.000e+00/0.000e+00`
+- FREFDYN +1000: `CLEAN FREFDYN cycle 30650 w 1.676e-298 |r|/|a_ref|: 1.462e+01/3.556e+02 3.787e+02/2.552e+02 2.330e+02/2.598e+02 1.411e+02/2.302e+02 2.498e+02/1.380e+02 9.195e+01/9.196e+01 4.638e+01/5.215e-294 0.000e+00/0.000e+00`
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0 (row 0): 4.686954e+37, 1.284351e+42, 7.617964e+41
+  - +500 (row 500): 4.774655e+37, 1.272958e+42, 7.631969e+41
+  - +1000 (row 999): 4.790907e+37, 1.297019e+42, 7.835432e+41
+- CLEAN PLEDGER max |END|/gross 1.752e-15 (1000 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 2.208e-15, max |.| 4.321e-15 (1000 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +343: v_r/c_s -3.796e-03 -9.322e-02 | KE 1.054e+05 1.164e+03; shell means -> shellmeans_bsg_F_+343.npz (vet dump yes)
+  - +843: v_r/c_s -1.103e-03 -1.893e-01 | KE 1.064e+05 9.868e+02; shell means -> shellmeans_bsg_F_+843.npz (vet dump yes)
+  - +1000: v_r/c_s 2.795e-03 -1.634e-01 | KE 1.078e+05 9.882e+02; shell means -> shellmeans_bsg_F_+1000.npz (vet dump yes)
+
+### bsg arm Z
+- 2026-11-29 00:54:11 rc=0 end: Terminating on cycle limit wall=1216 s CW 0 (restart-key lines 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 29750-30600, elapsed every 50; the end-of-run line excluded): 1.1903
+- rows 1000; dt first 163.6 last 166.6 min 158.9
+- FREFDYN +50: `CLEAN FREFDYN cycle 29700 w 1.000e+00 |r|/|a_ref|: 1.782e+01/3.570e+02 4.459e+02/2.724e+02 3.053e+02/2.573e+02 1.363e+02/1.865e+02 1.803e+02/1.380e+02 1.007e+02/9.196e+01 4.458e+01/0.000e+00 0.000e+00/0.000e+00`
+- FREFDYN +500: `CLEAN FREFDYN cycle 30150 w 1.000e+00 |r|/|a_ref|: 1.104e+01/3.570e+02 3.933e+02/2.724e+02 2.966e+02/2.573e+02 3.048e+02/1.865e+02 1.899e+02/1.380e+02 1.284e+02/9.196e+01 4.178e+01/0.000e+00 0.000e+00/0.000e+00`
+- FREFDYN +1000: `CLEAN FREFDYN cycle 30650 w 1.000e+00 |r|/|a_ref|: 1.548e+01/3.570e+02 3.565e+02/2.724e+02 2.426e+02/2.573e+02 1.311e+02/1.865e+02 2.486e+02/1.380e+02 9.195e+01/9.196e+01 4.630e+01/0.000e+00 0.000e+00/0.000e+00`
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0 (row 0): 4.686954e+37, 1.284351e+42, 7.617964e+41
+  - +500 (row 500): 4.774473e+37, 1.272642e+42, 7.631386e+41
+  - +1000 (row 999): 4.791985e+37, 1.295673e+42, 7.831923e+41
+- CLEAN PLEDGER max |END|/gross 1.666e-15 (1000 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last 3.163e-15, max |.| 3.819e-15 (1000 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +343: v_r/c_s -3.760e-03 -9.313e-02 | KE 1.054e+05 1.164e+03; shell means -> shellmeans_bsg_Z_+343.npz (vet dump yes)
+  - +843: v_r/c_s -1.277e-03 -1.890e-01 | KE 1.064e+05 9.874e+02; shell means -> shellmeans_bsg_Z_+843.npz (vet dump yes)
+  - +1000: v_r/c_s 2.570e-03 -1.629e-01 | KE 1.077e+05 9.880e+02; shell means -> shellmeans_bsg_Z_+1000.npz (vet dump yes)
+```
+- FREFDYN bands are x1-index eighths. Inside r_s = 3.33e12 are bands 0-3 (r 1.39-3.31e12); band 4 straddles r_s.
+- |r| at +1000, Z / F, inside r_s:
+  - band 0: 15.48 / 14.62 (+5.9 %)
+  - band 1: 356.5 / 378.7 (-5.9 %)
+  - band 2: 242.6 / 233.0 (+4.1 %)
+  - band 3: 131.1 / 141.1 (-7.1 %)
+  - Bands 4-7 are equal to 3 digits.
+- Reading: differences within +-10 % count as equal (USER rule). So frozen is not worse than fixed on bsg, but it is not the -40 % of your R136 either.
+- dt (Z vs F): first 163.6 / 163.6, last 166.6 / 166.8, min 158.9 / 158.9. DT_RETRY 0 / 0. CLEAN WARNING 0 / 0 (no restart-key lines either).
+- **Gate for 29y on bsg: PASS** (stable; not worse within +-10 %).
+- **Dumps:** dcycle 500 counts absolute cycles, so they are at +343, +843 and +1000 (cycles 30000, 30500, 30657).
+- **Shell means for your |w0 - bg|/p:** caltech_results/WBPTOT_29w4/shellmeans_bsg_{F,Z}_+{343,843,1000}.npz. Each holds r, rho, eint, T, E, F_r, sin(theta)-weighted, per x1 cell.
+  - T = mu m_u P_gas/(k_B rho), with P_gas = (2/3) eint (ideal gas).
+
+### t9mlt
+- At 2 GPUs per arm both arms failed at startup: Kokkos could not allocate 32.37 GiB for vet_arena.
+- Rerunning at the production layout, 4 GPUs each: F on 02-09, Z on 02-11, together, about 50 min. The results will be appended here.
