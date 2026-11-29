@@ -1890,7 +1890,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     for (int n=0; n<nf; ++n) {
       // (<rad_vet>/force_reference_ptot_rmax: the walk's P_rad holds the share s of
       // a_ref, the potential the rest)
-      const Real ca = (prs > 0.0) ? cw[n] - cw[0] : 0.0;
+      const Real ca = (prs > 0.0 && !pmbp->pradvet->fref_ptot_frz) ? cw[n] - cw[0] : 0.0;
       if (star_gmc_) {
         hp(n) = hphig[n] - (cum[n] - cin) + ca;
       } else {
@@ -1940,7 +1940,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // (star_gravity = pointmass: no WB pair, no reference force; phicc_wb aliases phicc0)
   if (!star_pm_) {
     ph->EnableWBEffectivePotential();
-    if (prs > 0.0) {
+    if (prs > 0.0 && !pmbp->pradvet->fref_ptot_frz) {
       if (fl.ph == nullptr || fl.ph->wb_all) {
         StarFatal("<rad_vet>/force_reference_ptot_rmax needs <hydro> with wb_dirs = x1",
                   __LINE__);
