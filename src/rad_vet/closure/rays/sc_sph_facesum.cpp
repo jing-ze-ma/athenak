@@ -28,6 +28,7 @@
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
@@ -146,6 +147,7 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const boo
   auto x1f = pmy_pack->pcoord->xx1f;
   auto x1f_ = vgd_x1f;
   auto lcv_ = vgd_lcv;
+  auto fi_ = vgd_x1fi;
   const int ir = inw ? (i + 1) : i, ix = inw ? i : (i + 1);
   // (exits: the first shell's inward rays, the top shell's outward rays)
   const bool xs = inw ? (l == lcut) : (l == n1 - 1);
@@ -153,7 +155,8 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const boo
   KOKKOS_LAMBDA(const int m, const int kc, const int jc) {
     if ((x1f_(m) >> 3) != lv) {return;}   // (the x1 level being swept)
     const int b = ib*nmb + m;
-    const bool xb = inw ? (l == lcv_(m)) : (xs && (x1f_(m) & 2));
+    const bool xb = inw ? (l == lcv_(m) || (l == 0 && (fi_(m) & 1)))
+                        : (xs && ((x1f_(m) | fi_(m)) & 2));
     const Real rr = SQR(x1f(m,ir)), rx = SQR(x1f(m,ix));
     const Real a0 = fa_(m,0,kc,jc), a1 = fa_(m,1,kc,jc), a2 = fa_(m,2,kc,jc);
     Real sr[4] = {0.0, 0.0, 0.0, 0.0}, sx[4] = {0.0, 0.0, 0.0, 0.0};
@@ -185,7 +188,9 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const boo
 //! \brief several MeshBlocks along r, after the sweep: a face between two levels holds
 //! the inward rays' sums in the level below (its top face) and the outward rays' in the
 //! level above (its lowest face); the two are added (one MeshBlock's sum of the two
-//! passes) and the level below takes the total
+//! passes) and the level below takes the total.  A 1:2 interface of a layered mesh: the
+//! finer side's face is its own (its rays' crossings and exits), the coarser one takes
+//! the sum of its sub-faces
 
 void RadiationVet::ScSpFaceX1(const bool alt) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -195,18 +200,24 @@ void RadiationVet::ScSpFaceX1(const bool alt) {
   auto b_ = vgd_x1b;
   auto r_ = vgd_x1r;
   auto xf_ = vgd_x1f;
+  Mesh *pm = pmy_pack->pmesh;
+  auto ro = vgd_x1lay ? pm->play->Roles()
+                      : DvceArray2D<int>("vet_spfs_norole", 2*nmb1 + 2, 1);
+  const Real nch = (indcs.nx3 > 1) ? 4.0 : 2.0;   // (the sub-faces of a coarse face)
   for (int up = 1; up >= 0; --up) {
-    const int fs = up ? n1 : 0, fd = up ? 0 : n1;
+    const int fs = up ? n1 : 0, fd = up ? 0 : n1, sd = up ? 0 : 1;
     par_for("vet_vgd_spfs_x1pack", vgd_cur, 0, nmb1, 0, 3, 0, nk - 1,
     KOKKOS_LAMBDA(const int m, const int c, const int t) {
       b_(m,c*nk + t) = cf_(m,c,t/nx2,t % nx2,fs);
     });
-    ScX1Pass(up);
+    ScX1Pass(up, 4);
     par_for("vet_vgd_spfs_x1add", vgd_cur, 0, nmb1, 0, 3, 0, nk - 1,
     KOKKOS_LAMBDA(const int m, const int c, const int t) {
       if (xf_(m) & (up ? 1 : 2)) {return;}   // (no level below / above)
+      const int rl = ro(2*m + sd,0);
+      if (rl == 1) {return;}
       Real &f = cf_(m,c,t/nx2,t % nx2,fd);
-      f = up ? (r_(m,c*nk + t) + f) : r_(m,c*nk + t);
+      f = (rl == 2) ? nch*r_(m,c*nk + t) : (up ? (r_(m,c*nk + t) + f) : r_(m,c*nk + t));
     });
   }
 }
