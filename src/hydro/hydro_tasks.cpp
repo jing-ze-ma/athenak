@@ -535,7 +535,7 @@ TaskStatus Hydro::RecvFlux(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->flux_seam) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
-  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f);
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f, 0, -1, IM1);
   return tstat;
 }
 
@@ -733,7 +733,7 @@ TaskStatus Hydro::RecvU(Driver *pdrive, int stage) {
   TaskStatus tstat = pbval_u->RecvAndUnpackCC(u0, coarse_u0);
   if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1,
-                                  use_etotgrav ? &phicc0 : nullptr);
+                                  use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1);
   }
   // a ghost refresh; the next ConToPrim takes the split_bval_fast snapshot
   if (sbf_on && tstat == TaskStatus::complete) {
