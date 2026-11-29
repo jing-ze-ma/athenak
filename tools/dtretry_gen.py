@@ -14,6 +14,8 @@ structs listed in NESTED), one call of the visitor in declaration order --
                      MPI handles, task ids -- listed in a trailing comment.
 Re-run after adding members to these classes; tst/dtretry checks the files are current."""
 import json, re, subprocess, sys, os
+if sys.version_info < (3, 8):
+    raise SystemExit('dtretry_gen.py needs Python >= 3.8 (this is %d.%d)' % sys.version_info[:2])
 
 CLANG, FLAGS, SRC = sys.argv[1], sys.argv[2], sys.argv[3]
 SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace', r'TaskIDs$',
@@ -55,6 +57,11 @@ def ast(header, name):
     p = subprocess.run([CLANG] + open(FLAGS).read().split() + ['-x', 'c++', '-fsyntax-only',
                        '-Xclang', '-ast-dump=json', '-Xclang', '-ast-dump-filter=' + name, '-'],
                        input=tu, capture_output=True, text=True)
+    # (a clang error, a missing include among them, leaves a partial AST: stale visitors)
+    err = [l for l in p.stderr.splitlines() if re.search(r'\b(fatal )?error:', l)]
+    if p.returncode != 0 or err:
+        raise SystemExit('dtretry_gen.py: clang failed on %s:\n%s' %
+                         (header, '\n'.join(err[:20]) or p.stderr[-2000:]))
     s = p.stdout; dec = json.JSONDecoder(); i = 0
     def find(o):
         if isinstance(o, dict):
