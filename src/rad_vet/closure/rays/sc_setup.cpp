@@ -216,6 +216,16 @@ void RadiationVet::ScInit() {
     }
   }
   Kokkos::deep_copy(vgd_x1f, xf_h);
+  Kokkos::realloc(vgd_x1sl, 2, nmb);
+  auto sl_h = Kokkos::create_mirror_view(vgd_x1sl);
+  for (int u = 0; u < 2; ++u) {
+    for (int m = 0; m < nmb; ++m) {
+      const int gs = vgd_x1nb[2*m + (u ? 0 : 1)];
+      sl_h(u,m) = (gs >= 0 && pm->rank_eachmb[gs] == global_variable::my_rank)
+                  ? gs - pmy_pack->gids : -1;
+    }
+  }
+  Kokkos::deep_copy(vgd_x1sl, sl_h);
   Kokkos::realloc(vgd_x1mo, nmb);
   auto mo_h = Kokkos::create_mirror_view(vgd_x1mo);
   for (int m = 0; m < nmb; ++m) {mo_h(m) = m;}
