@@ -23,6 +23,7 @@
 
 #include <math.h>
 
+#include <cmath>
 #include <cstdint>
 
 #include "athena.hpp"
@@ -75,16 +76,24 @@ void RadiationVet::ScSpFaceZero(const DevExeSpace &ex) {
     auto fa_ = vgd_cfa;
     auto x2f = pmy_pack->pcoord->xx2f, x3f = pmy_pack->pcoord->xx3f;
     const int ks = indcs.ks, js = indcs.js, is = indcs.is;
-    if (!vgd_csg) {   // (FaceVector's angular factors: the same bits on every level)
-      par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j) {
-        const Real t1 = x2f(m,js + j), t2 = x2f(m,js + j + 1);
-        const Real p1 = x3f(m,ks + k), p2 = x3f(m,ks + k + 1);
-        const Real s2 = 0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1));
-        fa_(m,0,k,j) = s2*(sin(p2) - sin(p1));
-        fa_(m,1,k,j) = s2*(cos(p1) - cos(p2));
-        fa_(m,2,k,j) = 0.5*(SQR(sin(t2)) - SQR(sin(t1)))*(p2 - p1);
-      });
+    if (!vgd_csg) {   // (FaceVector's angular factors, on the host: the same bits on
+                      // every level and device)
+      auto h2 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x2f);
+      auto h3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x3f);
+      auto hf = Kokkos::create_mirror_view(fa_);
+      for (int m = 0; m < nmb; ++m) {
+        for (int k = 0; k < indcs.nx3; ++k) {
+          for (int j = 0; j < indcs.nx2; ++j) {
+            const Real t1 = h2(m,js + j), t2 = h2(m,js + j + 1);
+            const Real p1 = h3(m,ks + k), p2 = h3(m,ks + k + 1);
+            const Real s2 = 0.5*(t2 - t1) - 0.25*(std::sin(2.0*t2) - std::sin(2.0*t1));
+            hf(m,0,k,j) = s2*(std::sin(p2) - std::sin(p1));
+            hf(m,1,k,j) = s2*(std::cos(p1) - std::cos(p2));
+            hf(m,2,k,j) = 0.5*(SQR(std::sin(t2)) - SQR(std::sin(t1)))*(p2 - p1);
+          }
+        }
+      }
+      Kokkos::deep_copy(fa_, hf);
       return;
     }
     const SolveArgs *px = DevArgs(MakeArgs(), 3);
