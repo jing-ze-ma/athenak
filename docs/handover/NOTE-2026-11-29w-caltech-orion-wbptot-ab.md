@@ -74,3 +74,61 @@
 ### t9mlt
 - At 2 GPUs per arm both arms failed at startup: Kokkos could not allocate 32.37 GiB for vet_arena.
 - Rerunning at the production layout, 4 GPUs each: F on 02-09, Z on 02-11, together, about 50 min. The results will be appended here.
+
+### 29w4 t9mlt (rst 00011, cycle 27837, read-only link; 1000 cycles; 4 GPUs per arm, F on 02-09 and Z on 02-11 together; 2 GPUs per arm failed at startup: Kokkos could not allocate 32.37 GiB for vet_arena)
+```
+### t9mlt arm F
+- 2026-11-29 01:42:59 rc=0 end: Terminating on cycle limit wall=2885 s CW 0 (restart-key lines 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-28750, elapsed every 50; the end-of-run line excluded): 2.8521
+- rows 1000; dt first 87.4 last 95.03 min 87.4
+- FREFDYN +50: `CLEAN FREFDYN cycle 27900 w 9.530e-299 |r|/|a_ref|: 3.584e+03/1.170e+03 2.834e+03/8.626e+02 2.718e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +500: `CLEAN FREFDYN cycle 28350 w 9.458e-299 |r|/|a_ref|: 3.057e+03/1.170e+03 2.177e+03/8.626e+02 2.375e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +1000: `CLEAN FREFDYN cycle 28800 w 9.494e-299 |r|/|a_ref|: 3.761e+03/1.170e+03 2.656e+03/8.626e+02 1.747e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0 (row 0): 8.937610e+38, 3.267432e+43, 1.210166e+43
+  - +500 (row 500): 8.932060e+38, 3.250859e+43, 1.215648e+43
+  - +1000 (row 999): 8.891050e+38, 3.101569e+43, 1.224146e+43
+- CLEAN PLEDGER max |END|/gross 2.943e-16 (1000 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -5.367e-15, max |.| 8.176e-15 (1000 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +163: v_r/c_s 4.389e-02 -6.544e-01 | KE 6.002e+05 1.393e+04; shell means -> shellmeans_t9mlt_F_+163.npz (vet dump yes)
+  - +663: v_r/c_s 5.996e-02 -7.827e-01 | KE 6.014e+05 1.349e+04; shell means -> shellmeans_t9mlt_F_+663.npz (vet dump yes)
+  - +1000: v_r/c_s 6.779e-02 -3.151e-01 | KE 5.784e+05 1.386e+04; shell means -> shellmeans_t9mlt_F_+1000.npz (vet dump yes)
+
+### t9mlt arm Z
+- 2026-11-29 01:43:04 rc=0 end: Terminating on cycle limit wall=2890 s CW 0 (restart-key lines 0) FATAL 0 DT_RETRY 0
+- CLEAN WARNING minus the restart-key lines: 0
+- s/cycle (cycles 27900-28750, elapsed every 50; the end-of-run line excluded): 2.8532
+- rows 1000; dt first 87.4 last 95.02 min 87.4
+- FREFDYN +50: `CLEAN FREFDYN cycle 27900 w 1.000e+00 |r|/|a_ref|: 3.581e+03/1.172e+03 2.906e+03/9.275e+02 2.711e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +500: `CLEAN FREFDYN cycle 28350 w 1.000e+00 |r|/|a_ref|: 3.044e+03/1.172e+03 2.283e+03/9.275e+02 2.378e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- FREFDYN +1000: `CLEAN FREFDYN cycle 28800 w 1.000e+00 |r|/|a_ref|: 3.745e+03/1.172e+03 2.514e+03/9.275e+02 1.745e+02/1.332e+02 0.000e+00/5.218e+01 0.000e+00/2.139e+01 0.000e+00/8.804e+00 0.000e+00/3.509e+00 0.000e+00/1.408e+00`
+- user.hst (offset: L_top, KE_int, KE_int - KEr_int):
+  - +0 (row 0): 8.937610e+38, 3.267432e+43, 1.210166e+43
+  - +500 (row 500): 8.932307e+38, 3.247615e+43, 1.215036e+43
+  - +1000 (row 999): 8.894262e+38, 3.093726e+43, 1.222054e+43
+- CLEAN PLEDGER max |END|/gross 3.263e-16 (1000 lines)
+- stardrive.txt energy residual (dE_tot - booked, from the first row) / E_tot: last -2.921e-15, max |.| 8.555e-15 (1000 rows)
+- hydro_w shell means (sin theta weighted): v_r/c_s and KE density 0.5 rho v^2 [erg/cm^3], volume-weighted over r < r_s | r_s..wb_rmax
+  - +163: v_r/c_s 4.377e-02 -6.542e-01 | KE 6.002e+05 1.393e+04; shell means -> shellmeans_t9mlt_Z_+163.npz (vet dump yes)
+  - +663: v_r/c_s 5.957e-02 -7.819e-01 | KE 6.004e+05 1.347e+04; shell means -> shellmeans_t9mlt_Z_+663.npz (vet dump yes)
+  - +1000: v_r/c_s 6.722e-02 -3.166e-01 | KE 5.769e+05 1.381e+04; shell means -> shellmeans_t9mlt_Z_+1000.npz (vet dump yes)
+```
+- FREFDYN bands: only band 0 (r 1.69-2.61e12) lies inside r_s = 3.42e12; band 1 straddles it (2.61-4.05e12).
+- |r| at +1000, Z / F: band 0 3745 / 3761 (-0.4 %); band 1 2514 / 2656 (-5.3 %); band 2 equal.
+- dt: equal to 4 digits (first 87.4, last 95.02 / 95.03). DT_RETRY 0 / 0, CLEAN WARNING 0 / 0.
+- KE, L_top and v_r/c_s agree to 0.3 %. Ledgers at round-off: PLEDGER |END|/gross <= 3.3e-16, stardrive residual <= 8.6e-15.
+- Dumps are at +163, +663 and +1000 (absolute multiples of 500). Shell means: caltech_results/WBPTOT_29w4/shellmeans_t9mlt_{F,Z}_*.npz.
+- **Gate for 29y on t9mlt: PASS.**
+
+## 29y overnight long runs: started 11-29 (USER asleep)
+- Build e08e4a6b1. The arms and keys are as 29w4.
+- Run settings:
+  - athena -t 08:00:00 with job/final_restart=true; nlim 1e8; hst every cycle.
+  - hydro_w, vet and rst every 4500 cycles for bsg and 1800 for t9mlt (about 1.5 h each).
+  - The newest 2 rst per arm are kept.
+- Where:
+  - bsg F + Z: 8774640 (02-03), 2 GPUs each.
+  - t9mlt F: 8774639 (02-09); t9mlt Z: 8774641 (02-11); 4 GPUs each.
+- All three holders are kept (USER). The morning NOTE follows with the 29y report list.
