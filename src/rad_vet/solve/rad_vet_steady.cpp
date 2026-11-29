@@ -275,9 +275,22 @@ void RadiationVet::InitFaceFluxes() {
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveArgs x = MakeArgs();
     SolveFor("cln_f0", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      f0(m,k,j,i) = 0.5*(u0_(m,VET_F1+dir,k,j,i) + u0_(m,VET_F1+dir,k-dk,j-dj,i-di));
+      // (cubed sphere: the cells' F in the frame of y, WriteBack's, along the face normal)
+      auto fn = [&](const int kk, const int jj, const int ii) {
+        if (!x.cub) return u0_(m,VET_F1+dir,kk,jj,ii);
+        Real q[3][3], d = 0.0;
+        CsFrame(x, m, kk, jj, ii, q);
+        for (int b = 0; b < 3; ++b) {
+          for (int a = 0; a < 3; ++a) {
+            d += x.g.At<CLG_N>(m,3*dir+b,k,j,i)*q[a][b]*u0_(m,VET_F1+a,kk,jj,ii);
+          }
+        }
+        return d;
+      };
+      f0(m,k,j,i) = 0.5*(fn(k, j, i) + fn(k-dk, j-dj, i-di));
     });
   }
 }
