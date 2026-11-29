@@ -199,7 +199,7 @@ static int SeamFluxVl() {
 }
 
 bool MeshBoundaryValuesCC::Wrap() const {
-  return pmy_pack->pmesh->sp_wrap_x2 && !seam_raw;
+  return pmy_pack->pmesh->sp_wrap_x2 && (!seam_raw || seam_wrap);
 }
 
 //----------------------------------------------------------------------------------------
@@ -615,9 +615,10 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
   if (sfmode == -1) {
     // seam_raw: every variable of the face takes the neighbour's value (the pack already
     // transformed the tangential pair); one team per (MeshBlock, buffer, variable)
-    const bool ssp_ = seam_same_panel;
-    auto xpp_ = ssp_ ? SamePanelFacePairs(pmy_pack, this)
-                     : CrossPanelPairs(pmy_pack, this);
+    const bool ssp_ = seam_same_panel, wrp_ = Wrap();
+    auto xpp_ = wrp_ ? WrapPairs(pmy_pack, this, recvbuf)
+                     : (ssp_ ? SamePanelFacePairs(pmy_pack, this)
+                             : CrossPanelPairs(pmy_pack, this));
     Kokkos::TeamPolicy<> pol_r(DevExeSpace(), (xpp_.extent_int(0)*nvar), Kokkos::AUTO);
     BvalsTeamFor("SeamStateRecvRaw", pol_r, KOKKOS_LAMBDA(TeamMember_t tmember) {
       const int mn_ = xpp_(tmember.league_rank()/nvar);
@@ -635,7 +636,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
                         cs_indcs.js, cs_indcs.ks, x2face, sgn)) {
         return;
       }
-      if ((nghbr.d_view(m,n).panel == mbpanel.d_view(m)) != ssp_) {
+      if (!wrp_ && (nghbr.d_view(m,n).panel == mbpanel.d_view(m)) != ssp_) {
         return;
       }
       const int il = rbuf[n].iflux_same[0].bis;

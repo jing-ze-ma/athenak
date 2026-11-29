@@ -580,6 +580,18 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
     const int jc2 = (njf2 + nch2 - 1)/nch2;
     nch2 = (njf2 + jc2 - 1)/jc2;
     const int jl0 = jl, ju0 = ju;
+    // the shared seam faces: x2 = +-1 on the cubed sphere, the mesh's x2min / x2max on
+    // the spherical-polar wrap, where a first pass (rec_) records each side's own
+    // reconstruction at its wrap face (pseamfs, exchanged by SeamFsExchange), the same
+    // arithmetic as the solving pass
+    const Real s2t_ = 1.0e-12*(pmy_pack->pmesh->mesh_size.x2max -
+                               pmy_pack->pmesh->mesh_size.x2min);
+    const Real s2lo_ = use_cubed_sphere ? -1.0 + 1.0e-12
+                                        : pmy_pack->pmesh->mesh_size.x2min + s2t_;
+    const Real s2hi_ = use_cubed_sphere ? 1.0 - 1.0e-12
+                                        : pmy_pack->pmesh->mesh_size.x2max - s2t_;
+    for (int pass = (cs_shr_ && !use_cubed_sphere) ? 0 : 1; pass < 2; ++pass) {
+    const bool rec_ = (pass == 0);
     par_for_outer("hflux_x2",DevExeSpace(), scr_size, scr_level, 0, nmb1, kl, ku,
                   0, nch2 - 1,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k, const int jch) {
@@ -593,6 +605,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
       ScrArray2D<Real> dscr3(member.team_scratch(scr_level), nder, ncells1);
 
       for (int j=ja; j<=jb; ++j) {
+        if (rec_ && j != js && j != je) continue;
         // Permute scratch arrays.
         auto wl     = scr1;
         auto wl_jp1 = scr2;
@@ -755,6 +768,20 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           }
 
         member.team_barrier();
+        if (rec_) {   // this side's own state at its wrap face: wr at js, wl at je+1
+          const bool lo = (j == js) && size_.d_view(m).x2min <= s2lo_;
+          if (k >= ks && k <= ke && (lo || (j == je && size_.d_view(m).x2max >= s2hi_))) {
+            const int jf = lo ? js : je+1;
+            par_for_inner(member, is, ie, [&](const int i) {
+              for (int n=0; n<nvars; ++n) sfs2_(m,n,k,jf,i) = lo ? wr(n,i) : wl_jp1(n,i);
+              for (int n=0; n<nder; ++n) {
+                sfs2_(m,nvars+n,k,jf,i) = lo ? dr(n,i) : dl_jp1(n,i);
+              }
+            });
+          }
+          member.team_barrier();
+          continue;
+        }
 
         // a REFLECTING theta wall on spherical polar. The position-aware
         // x2 reconstruction is not mirror-symmetric about the wall (as the x1 one about a
@@ -808,11 +835,12 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           // GnomonicEquianglePrimFaceX2: IVY = v.n, IVZ = the covariant along-seam
           // component)
           if (cs_shr_ && k >= ks && k <= ke &&
-              ((j == js && size.d_view(m).x2min <= -1.0 + 1.0e-12) ||
-               (j == je+1 && size.d_view(m).x2max >= 1.0 - 1.0e-12))) {
+              ((j == js && size.d_view(m).x2min <= s2lo_) ||
+               (j == je+1 && size.d_view(m).x2max >= s2hi_))) {
             member.team_barrier();
             const bool lo = (j == js);
-            const Real sf = gtrig_xi.sn(m,k,j), cf = gtrig_xi.cs(m,k,j);
+            const Real sf = use_cubed_sphere ? gtrig_xi.sn(m,k,j) : 1.0;
+            const Real cf = use_cubed_sphere ? gtrig_xi.cs(m,k,j) : 0.0;
             const auto &sfs = sfs2_;
             const int ia = (il > is) ? il : is, ib = (iu < ie) ? iu : ie;
             cs_seam::CsSeamGhostPrim(member, sfs, m, k, j, ia, ib, lo, sf, cf,
@@ -869,6 +897,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
         }
       } // end of loop over j
     });
+    if (rec_) SeamFsExchange();
+    }
   }
 
   //--------------------------------------------------------------------------------------
@@ -1096,7 +1126,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &flx3 = flx3_;
           // shared seam (see the x2 sweep): after GnomonicEquianglePrimFaceX3
           // IVZ = v.n and IVY = the covariant along-seam component
-          if (cs_shr_ && j >= js && j <= je &&
+          if (cs_shr_ && use_cubed_sphere && j >= js && j <= je &&
               ((k == ks && size.d_view(m).x3min <= -1.0 + 1.0e-12) ||
                (k == ke+1 && size.d_view(m).x3max >= 1.0 - 1.0e-12))) {
             member.team_barrier();
@@ -1181,7 +1211,6 @@ void Hydro::CsSeamFaceStates() {
   const int nvars = nhydro + nscalars;
   auto eos_ = peos->eos_data;
   const int nder = eos_.IsGeneral() ? NDERIVED : 0;
-  const int nfs = nhydro + nscalars + NDERIVED;
   if (recon_method != ReconstructionMethod::plm ||
       use_wellbalance_static_reconst_perturb ||
       pmy_pack->pmesh->multilevel) {
@@ -1194,6 +1223,7 @@ void Hydro::CsSeamFaceStates() {
     cs_seam_shared = false;
     return;
   }
+  if (!pmy_pack->pmesh->use_cubed_sphere) return;   // (the sp wrap: the x2 sweep's pass)
   // mrglat- in the merged region (<hydro>/merge_lat_rc) the sweep's own seam face
   // state is the GROUP-level PLM (MlatCoarsePLM over the neighbour groups, zero slope for
   // a 'narrow' block-edge group), not the fine PLM of the edge cell: send exactly that,
@@ -1214,7 +1244,12 @@ void Hydro::CsSeamFaceStates() {
     WbAllSeamFaces(c, *pseamfs, nvars, nder, use_wb_rho, is, ie);
   }
   cs_seam::CsSeamCovariant(pmy_pack, *pseamfs, IVY, 0, is, ie);
-  (void) nfs;
+  SeamFsExchange();
+}
+
+//! \brief the exchange of the seam face-state record *pseamfs (pbval_fs, seam_raw)
+void Hydro::SeamFsExchange() {
+  const int nfs = nhydro + nscalars + NDERIVED;
   pbval_fs->InitFluxSeamRecv(nfs);
   pbval_fs->PackAndSendFluxSeamCC(*pseamfs);
   while (pbval_fs->RecvAndUnpackFluxSeamCC(*pseamfs) != TaskStatus::complete) {}

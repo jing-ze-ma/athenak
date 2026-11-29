@@ -236,17 +236,21 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
   pbval_u->cs_lin_resample = ppack->pmesh->cs_seam_resample_linear;
   pbval_u->cs_blockend_ext_ = CsSeamBlockendExtend(ppack, pin);
   pbval_u->InitializeBuffers((nhydro+nscalars));
-  // shared cubed-sphere seam flux: the seam face-state exchange (hydro.hpp)
-  if (ppack->pmesh->use_cubed_sphere && ppack->pmesh->cs_seam_flux == 3) {
+  // shared seam flux: the seam face-state exchange (hydro.hpp); cubed sphere, and the
+  // theta-periodic wrap of a spherical-polar mesh (x2 faces only)
+  const bool spw = ppack->pmesh->sp_wrap_x2;
+  if ((ppack->pmesh->use_cubed_sphere && ppack->pmesh->cs_seam_flux == 3) || spw) {
     cs_seam_shared = true;
     const int nfs = nhydro + nscalars + NDERIVED;
     pbval_fs = new MeshBoundaryValuesCC(ppack, pin, false);
     pbval_fs->seam_raw = true;
+    pbval_fs->seam_wrap = spw;
     pbval_fs->InitializeBuffers(nfs);
     auto &ind = ppack->pmesh->mb_indcs;
     const int n1 = ind.nx1 + 2*ind.ng, n2 = ind.nx2 + 2*ind.ng, n3 = ind.nx3 + 2*ind.ng;
     pseamfs = new DvceFaceFld5D<Real>("cs_seamfs", nmb, nfs, n3, n2, n1);
     Kokkos::realloc(pseamfs->x1f, nmb, nfs, 1, 1, 1);   // x1 faces never cross a seam
+    if (spw) Kokkos::realloc(pseamfs->x3f, nmb, nfs, 1, 1, 1);   // (nor x3 on the wrap)
   }
 
   // Orbital advection and shearing box BCs (if requested in input file)
@@ -398,8 +402,10 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
       pbval_ml->seam_raw = true;
       pbval_ml->seam_same_panel = true;
       pbval_ml->InitializeBuffers(nfs);
-      if (pseamfs != nullptr) {
-        pmlfs = pseamfs;   // seam faces and internal faces never coincide: one record
+      if (pseamfs != nullptr && ppack->pmesh->use_cubed_sphere) {
+        // cubed-sphere seam faces and internal faces never coincide: one record (the sp
+        // wrap faces are internal periodic faces too: a record of their own)
+        pmlfs = pseamfs;
       } else {
         const int n1 = ind.nx1 + 2*ind.ng, n2 = ind.nx2 + 2*ind.ng;
         const int n3 = ind.nx3 + 2*ind.ng;
