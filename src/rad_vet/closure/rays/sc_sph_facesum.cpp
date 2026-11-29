@@ -26,10 +26,6 @@
 #include <cstdint>
 
 #include "athena.hpp"
-// FMA contraction only within one expression in this TU
-#if defined(__clang__)
-#pragma clang fp contract(on)
-#endif
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
