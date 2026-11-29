@@ -106,6 +106,7 @@
 #include "utils/repro_sum.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/recipe.hpp"
+#include "utils/x1_rows.hpp"
 
 // <hydro>/fofc defaults to TRUE for this problem generator (every
 // stellar/box input ran it explicitly); see hydro::fofc_pgen_default (hydro.hpp).
@@ -182,9 +183,11 @@ bool star_sp_rad_ = false, star_sp_law_ = false;
 bool star_bhse_face_ = true;
 Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
 // problem/star_ic_balance: the discretely balanced initial cells (all x1 cells incl.
-// ghosts of the ONE MeshBlock along x1; every block has the same radial grid)
+// ghosts of the mesh's radial column, StarColGather's index row*nx1 + i)
 bool star_bal_ = false;
 DvceArray1D<Real> star_bd_, star_be_;
+// each local MeshBlock's x1 row (x1rows::Of): its cell i is column entry row*nx1 + i
+DvceArray1D<int> star_x1r_;
 // problem/star_ic_rad_atm_post (StarIcPost): the thin atmosphere's first
 // mesh cell above R_ph (x1 index incl. ghosts) and the column's floor density
 bool star_atp_ = false;
@@ -632,6 +635,55 @@ bool StarN2Band(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar, const R
                 const Real ppw, const int lcap, Real &rlo, Real &rhi, int &lmin,
                 int &lmax);
 Real StarN2Median(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
+
+//----------------------------------------------------------------------------------------
+//! \fn StarColGather, StarColScatter
+//! \brief the mesh's radial column of a laterally uniform field a ((m,i) or (m,k,j,i),
+//! cells or faces) as one virtual block 0, g(0, row*nx1 + i) incl. the ghosts (x1rows).
+//! Every entry is written by ONE row's first lateral block (its active i; row 0 also its
+//! lower ghosts, the last row its upper ones) and summed over the ranks (exact), so every
+//! rank holds the same column; one row: block 0's own.  Scatter: every local block takes
+//! a(m,k,j,i) = g(0, row*nx1 + i).
+
+template <typename V>
+HostArray2D<Real> StarColGather(Mesh *pm, const V &a) {
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), a);
+  MeshBlockPack *pp = pm->pmb_pack;
+  const auto &id = pm->mb_indcs;
+  const int nr = x1rows::Rows(pm), n = h.extent_int(V::rank - 1);
+  HostArray2D<Real> g("star_col", 1, (nr - 1)*id.nx1 + n);
+  for (int m = 0; m < pp->nmb_thispack; ++m) {
+    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
+    if (ll.lx2 != 0 || ll.lx3 != 0) continue;
+    const int i1 = (ll.lx1 == nr - 1) ? n - 1 : id.ie;
+    for (int i = (ll.lx1 == 0) ? 0 : id.is; i <= i1; ++i) {
+      if constexpr (V::rank == 2) {
+        g(0, ll.lx1*id.nx1 + i) = h(m,i);
+      } else {
+        g(0, ll.lx1*id.nx1 + i) = h(m,id.ks,id.js,i);
+      }
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, g.data(), g.extent_int(1), MPI_ATHENA_REAL, MPI_SUM,
+                MPI_COMM_WORLD);
+#endif
+  return g;
+}
+
+void StarColScatter(Mesh *pm, const HostArray2D<Real> &g, const DvceArray4D<Real> &a) {
+  auto h = Kokkos::create_mirror_view(a);
+  MeshBlockPack *pp = pm->pmb_pack;
+  for (int m = 0; m < pp->nmb_thispack; ++m) {
+    const int o = pm->lloc_eachmb[pp->gids + m].lx1*pm->mb_indcs.nx1;
+    for (int k = 0; k < h.extent_int(1); ++k) {
+      for (int j = 0; j < h.extent_int(2); ++j) {
+        for (int i = 0; i < h.extent_int(3); ++i) h(m,k,j,i) = g(0, o + i);
+      }
+    }
+  }
+  Kokkos::deep_copy(a, h);
+}
 }  // namespace
 // the L budget history of pgen/tests/rad_vet_tests2.cpp (am_hist)
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm);
@@ -745,10 +797,33 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     StarFatal("problem/mlt_flux_frozen = true needs star_ic_cols = 5 and the 7-column "
               "IC file (columns 6, 7: T, F_MLT/F)", __LINE__);
   }
-  // ONE MeshBlock along x1 (the margins below, the history's face picks and the balanced
-  // IC read the radial grid of block 0)
-  if (pmy_mesh_->mesh_indcs.nx1 != indcs.nx1) {
-    StarFatal("needs ONE MeshBlock along x1 (meshblock/nx1 = mesh/nx1)", __LINE__);
+  // SEVERAL MeshBlocks along x1 (x1rows: uniform rows or layers): the column code below
+  // runs on the mesh's radial column, one virtual block of cn1m1 + 1 cells whose index is
+  // row*nx1 + i (StarColGather, cie its last active cell); the paths not converted yet
+  // stop the run
+  const int nr1 = x1rows::Rows(pmy_mesh_);
+  const int cn1m1 = n1m1 + (nr1 - 1)*indcs.nx1, cie = indcs.ie + (nr1 - 1)*indcs.nx1;
+  star_x1r_ = x1rows::Of(pmbp);
+  if (nr1 > 1) {
+    std::string no;
+    auto named = [&](const char *k) {return pin->DoesParameterExist("problem",k);};
+    if (hcs) no = "the cubed sphere";
+    if (named("mlt_closure") && pin->GetString("problem","mlt_closure") != "frozen") {
+      no = "problem/mlt_closure = adaptive | pressure";
+    }
+    if (named("star_ic_equil") && pin->GetBoolean("problem","star_ic_equil")) {
+      no = "problem/star_ic_equil";
+    }
+    if (named("star_ic_rad_atm_force") &&
+        pin->GetString("problem","star_ic_rad_atm_force") == "module") {
+      no = "problem/star_ic_rad_atm_force = module";
+    }
+    if (named("star_ic_rad_atm_na")) no = "problem/star_ic_rad_atm_post";
+    if (named("star_ic_remap_file")) no = "problem/star_ic_remap_file";
+    if (!no.empty()) {
+      StarFatal("several MeshBlocks along x1 do not support " + no + " yet (meshblock/"
+                "nx1 = mesh/nx1)", __LINE__);
+    }
   }
   // the fine grid spans the OUTERMOST GHOST FACES (the code's own x1f, stretched or
   // not) plus two end-cell widths on each side: on a uniform grid this is the old
@@ -756,27 +831,27 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // width" margin reached rho < 1e-14 above the top (v2/runs/P03 fatal)
   Real rlo_g = star_rin_, rhi_g = rtop, dxlo = 0.0, dxhi = 0.0;
   {
-    auto hx1f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
+    auto hx1f = StarColGather(pmy_mesh_, pmbp->pcoord->xx1f);
+    auto hx1v = StarColGather(pmy_mesh_, pmbp->pcoord->x1v);
     rlo_g = hx1f(0,0);
-    rhi_g = hx1f(0,n1m1+1);
+    rhi_g = hx1f(0,cn1m1+1);
     dxlo = hx1f(0,indcs.is+1) - hx1f(0,indcs.is);
-    dxhi = hx1f(0,indcs.ie+1) - hx1f(0,indcs.ie);
+    dxhi = hx1f(0,cie+1) - hx1f(0,cie);
     // problem/star_grid_dump (default false): rank 0 writes the code's own radial grid of
-    // block 0, "i x1f(i) x1v(i) x1f(i+1)-x1f(i)" for every cell incl. ghosts (i = 0 is
+    // the column, "i x1f(i) x1v(i) x1f(i+1)-x1f(i)" for every cell incl. ghosts (i = 0 is
     // the first ghost; active cells is..ie), to <basename>.x1grid.txt
     if (pin->DoesParameterExist("problem","star_grid_dump") &&
         pin->GetBoolean("problem","star_grid_dump") &&
         global_variable::my_rank == 0) {
-      auto hx1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
       const std::string gf = pin->GetString("job","basename") + ".x1grid.txt";
       FILE *fp = fopen(gf.c_str(), "w");
       if (fp != nullptr) {
-        fprintf(fp, "# is = %d ie = %d; i x1f x1v dx1\n", indcs.is, indcs.ie);
-        for (int i=0; i<=n1m1; ++i) {
+        fprintf(fp, "# is = %d ie = %d; i x1f x1v dx1\n", indcs.is, cie);
+        for (int i=0; i<=cn1m1; ++i) {
           fprintf(fp, "%d %.17e %.17e %.17e\n", i, hx1f(0,i), hx1v(0,i),
                   hx1f(0,i+1) - hx1f(0,i));
         }
-        fprintf(fp, "%d %.17e\n", n1m1 + 1, hx1f(0,n1m1+1));
+        fprintf(fp, "%d %.17e\n", cn1m1 + 1, hx1f(0,cn1m1+1));
         fclose(fp);
       }
     }
@@ -2073,11 +2148,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_balance = true needs <hydro>/wb_option = polytropic",
                 __LINE__);
     }
-    const int n1 = n1m1 + 1;
-    const int is = indcs.is, ie = indcs.ie, k0 = indcs.ks, j0 = indcs.js;
-    auto hx1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1v);
-    auto hpc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ph->phicc_wb);
-    auto hpf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ph->phi_wb_x1f);
+    const int n1 = cn1m1 + 1;
+    const int is = indcs.is, ie = cie;
+    auto hx1v = StarColGather(pmy_mesh_, x1v);
+    auto hpc = StarColGather(pmy_mesh_, ph->phicc_wb);
+    auto hpf = StarColGather(pmy_mesh_, ph->phi_wb_x1f);
     std::vector<Real> dc(n1), ec(n1), tc(n1), bd(n1), be(n1);
     auto logint = [&](const std::vector<Real> &a, const Real r) {
       Real x = (r - star_rlo_)/star_dr_;
@@ -2105,8 +2180,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
       WBState s0, s1, s2, s3, s4;
       WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
-                          hpc(0,k0,j0,i-1), hpf(0,k0,j0,i), hpc(0,k0,j0,i),
-                          hpf(0,k0,j0,i+1), hpc(0,k0,j0,i+1), s0, s1, s2, s3, s4,
+                          hpc(0,i-1), hpf(0,i), hpc(0,i), hpf(0,i+1), hpc(0,i+1),
+                          s0, s1, s2, s3, s4,
                           tc[i-1], tc[i], tc[i+1]);
       pimh = s1.p;
       piph = s3.p;
@@ -2144,7 +2219,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // fixed point diverges); (b) the TOP cell: the march is anchored at the top ghost
     // and, at fixed T, hydrostatic balance is homogeneous in rho, so a change there
     // rescales rho of the WHOLE column (-1.2 %, v2/runs/mG2) against the reference.
-    auto hx1f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1f);
+    auto hx1f = StarColGather(pmy_mesh_, x1f);
     auto linF = [&](const Real r) {
       Real x = (r - star_rlo_)/star_dr_;
       int n = static_cast<int>(floor(x));
@@ -2224,7 +2299,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return eos.Temperature(logint(hd, r), logint(he, r));
     };
     if (adpr) {
-      auto har = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->arad_ref);
+      HostArray2D<Real> har("star_har", 1, n1);
       std::vector<Real> af(n1);
       Real prl = ar*SQR(SQR(tfc(hx1f(0,0))))/3.0;
       for (int i=0; i<n1; ++i) {
@@ -2232,18 +2307,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         af[i] = -(prr - prl)/(dc[i]*(hx1f(0,i+1) - hx1f(0,i)));
         prl = prr;
       }
-      for (int m=0; m<=nmb1; ++m) {
-        for (int k=0; k<=n3m1; ++k) {
-          for (int j=0; j<=n2m1; ++j) {
-            for (int i=0; i<n1; ++i) {
-              hpc(m,k,j,i) = hpf(m,k,j,i) + seg(af[i], hx1f(0,i), hx1v(0,i));
-              hpf(m,k,j,i+1) = hpf(m,k,j,i) + seg(af[i], hx1f(0,i), hx1f(0,i+1));
-              har(m,k,j,i) = af[i];
-            }
-          }
-        }
+      for (int i=0; i<n1; ++i) {
+        hpc(0,i) = hpf(0,i) + seg(af[i], hx1f(0,i), hx1v(0,i));
+        hpf(0,i+1) = hpf(0,i) + seg(af[i], hx1f(0,i), hx1f(0,i+1));
+        har(0,i) = af[i];
       }
-      Kokkos::deep_copy(pvet->arad_ref, har);
+      StarColScatter(pmy_mesh_, har, pvet->arad_ref);
     }
     const int NW = adpr ? 0 : std::min(4, ie - is);
     DvceArray1D<Real> kd_d("star_kd", NW + 1), kt_d("star_kt", NW + 1);
@@ -2252,12 +2321,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     auto hkt = Kokkos::create_mirror_view(kt_d);
     radvet::VetOpacTab ot1 = pvet->otab;
     std::vector<Real> aw(NW, 0.0);
-    const Real pf_top = hpf(0,k0,j0,is+NW);
-    const Real pf_old = hpf(0,k0,j0,is);
+    const Real pf_top = hpf(0,is+NW);
+    const Real pf_old = hpf(0,is);
     std::vector<Real> gpc(is), gpf(is);
     for (int i=0; i<is; ++i) {
-      gpc[i] = hpc(0,k0,j0,i) - pf_old;
-      gpf[i] = hpf(0,k0,j0,i) - pf_old;
+      gpc[i] = hpc(0,i) - pf_old;
+      gpf[i] = hpf(0,i) - pf_old;
     }
     Real wchg = 0.0;
     for (int outer=0; outer<8; ++outer) {
@@ -2291,36 +2360,24 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         pf[n] = pf[n+1] - seg(aw[n], hx1f(0,i), hx1f(0,i+1));
         pc[n] = pf[n] + seg(aw[n], hx1f(0,i), hx1v(0,i));
       }
-      for (int m=0; m<=nmb1; ++m) {
-        for (int k=0; k<=n3m1; ++k) {
-          for (int j=0; j<=n2m1; ++j) {
-            for (int i=0; i<is; ++i) {
-              hpc(m,k,j,i) = gpc[i] + pf[0];
-              hpf(m,k,j,i) = gpf[i] + pf[0];
-            }
-            for (int n=0; n<NW; ++n) {
-              hpf(m,k,j,is+n) = pf[n];
-              hpc(m,k,j,is+n) = pc[n];
-            }
-          }
-        }
+      for (int i=0; i<is; ++i) {
+        hpc(0,i) = gpc[i] + pf[0];
+        hpf(0,i) = gpf[i] + pf[0];
+      }
+      for (int n=0; n<NW; ++n) {
+        hpf(0,is+n) = pf[n];
+        hpc(0,is+n) = pc[n];
       }
       rmax = 0.0;
       march();
       if (outer > 0 && wchg < 1.0e-13) break;
     }
     {
-      auto har = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->arad_ref);
-      for (int m=0; m<=nmb1; ++m) {
-        for (int k=0; k<=n3m1; ++k) {
-          for (int j=0; j<=n2m1; ++j) {
-            for (int n=0; n<NW; ++n) har(m,k,j,is+n) = aw[n];
-          }
-        }
-      }
-      Kokkos::deep_copy(ph->phicc_wb, hpc);
-      Kokkos::deep_copy(ph->phi_wb_x1f, hpf);
-      Kokkos::deep_copy(pvet->arad_ref, har);
+      auto har = StarColGather(pmy_mesh_, pvet->arad_ref);
+      for (int n=0; n<NW; ++n) har(0,is+n) = aw[n];
+      StarColScatter(pmy_mesh_, hpc, ph->phicc_wb);
+      StarColScatter(pmy_mesh_, hpf, ph->phi_wb_x1f);
+      StarColScatter(pmy_mesh_, har, pvet->arad_ref);
     }
     Real dmax = 0.0;
     int imax = is;
@@ -2398,8 +2455,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- the frozen MLT flux on the x1 faces (problem/mlt_flux_frozen)
   if (star_mlt_) {
-    auto hx1f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1f);
-    const int nfc = n1m1 + 2;
+    auto hx1f = StarColGather(pmy_mesh_, x1f);
+    const int nfc = cn1m1 + 2;
     Kokkos::realloc(star_fm_, nfc);
     auto hfm = Kokkos::create_mirror_view(star_fm_);
     Real fmax = 0.0, rmx = 0.0;
@@ -2479,16 +2536,18 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     auto &area1 = pmbp->pcoord->area.x1f;
     auto &volume = pmbp->pcoord->volume;
     const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-    const int ks = indcs.ks, ke = indcs.ke;
+    const int ks = indcs.ks, ke = indcs.ke, nx1 = indcs.nx1;
+    auto x1r = star_x1r_;
     par_for("star_esrc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      es(m,k,j,i) = -(area1(m,k,j,i+1)*fmd(i+1) - area1(m,k,j,i)*fmd(i))/volume(m,k,j,i);
+      const int c = x1r(m)*nx1 + i;
+      es(m,k,j,i) = -(area1(m,k,j,i+1)*fmd(c+1) - area1(m,k,j,i)*fmd(c))/volume(m,k,j,i);
     });
     pvet->esrc_on = true;
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: mlt_flux_frozen: max F_MLT/F on the faces = " << fmax
                 << " at r = " << rmx << "; F_MLT at the bottom/top faces = "
-                << hfm(indcs.is) << " / " << hfm(indcs.ie + 1) << std::endl;
+                << hfm(indcs.is) << " / " << hfm(cie + 1) << std::endl;
     }
   }
 
@@ -3068,6 +3127,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
     star_atp_ = atp && !global_variable::restart_run && wbdyn && !star_pm_ && !star_rmp;
     if (star_atp_) user_icpost_func = StarIcPost;
+    if (atp && nr1 > 1) {
+      StarFatal("several MeshBlocks along x1 do not support problem/star_ic_rad_atm_post "
+                "yet (set it false, or meshblock/nx1 = mesh/nx1)", __LINE__);
+    }
   }
   // problem/star_ic_equil (read only when named; default false = nothing, bitwise
   // the old start): the DISCRETE EQUILIBRIUM of the initial state on the code's own
@@ -3389,6 +3452,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   auto pgc = star_phig_;
   const bool bal = star_bal_;
   auto cbd = star_bd_, cbe = star_be_;
+  auto x1r = star_x1r_;
+  const int bnx1 = indcs.nx1;
   DvceArray1D<Real> cwv("star_wv", wic ? nf : 1);
   if (wic) {
     auto hw = Kokkos::create_mirror_view(cwv);
@@ -3407,8 +3472,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   par_for("star_ic", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real r = x1v(m,i);
-    const Real d = bal ? cbd(i) : StarLogInterp(crho, rlo, dr, nf, r);
-    Real e = bal ? cbe(i) : StarLogInterp(ceint, rlo, dr, nf, r);
+    const Real d = bal ? cbd(x1r(m)*bnx1 + i) : StarLogInterp(crho, rlo, dr, nf, r);
+    Real e = bal ? cbe(x1r(m)*bnx1 + i) : StarLogInterp(ceint, rlo, dr, nf, r);
     // seed (default off): one smooth lateral mode in eint, wave number star_seed_k
     Real er = StarLogInterp(cE, rlo, dr, nf, r);
     if (seed != 0.0 && r >= srlo && r <= srhi) {
@@ -3620,7 +3685,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     par_for("star_ic_profile", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = x1v(m,i);
-      const Real d0 = bal ? cbd(i) : ld(m,i), eg = bal ? cbe(i) : le(m,i);
+      const int ci = x1r(m)*bnx1 + i;
+      const Real d0 = bal ? cbd(ci) : ld(m,i), eg = bal ? cbe(ci) : le(m,i);
       Real d = d0;
       if (d0 > lthr) {
         const std::int64_t gi = lo(m,0) + (i - lis) + ng;
@@ -3992,6 +4058,8 @@ void StarBC(Mesh *pm) {
   const int nf = star_nf_;
   const bool bal = star_bal_;
   auto cbd = star_bd_, cbe = star_be_;
+  auto x1r = star_x1r_;
+  const int bnx1 = indcs.nx1;
   const bool binf = star_binf_, bout = star_bout_;
   const bool bhse = star_bhse_, bhtg = star_bhse_tg_;
   auto ur = pmbp->pradvet->u0;
@@ -4295,18 +4363,19 @@ void StarBC(Mesh *pm) {
         }
         continue;
       }
-      const Real sd = inflo ? 1.0 :
-                      da/(bal ? cbd(ia) : StarLogInterp(crho, rlo, dr, nf, x1v(m,ia)));
-      const Real se = inflo ? 1.0 :
-                      ea/(bal ? cbe(ia) : StarLogInterp(ceint, rlo, dr, nf, x1v(m,ia)));
+      const int o1 = x1r(m)*bnx1;   // (the column index of cell 0)
+      const Real sd = inflo ? 1.0 : da/(bal ? cbd(o1 + ia)
+                                         : StarLogInterp(crho, rlo, dr, nf, x1v(m,ia)));
+      const Real se = inflo ? 1.0 : ea/(bal ? cbe(o1 + ia)
+                                         : StarLogInterp(ceint, rlo, dr, nf, x1v(m,ia)));
       for (int g=0; g<ng; ++g) {
         const int ig = lo ? (is - 1 - g) : (ie + 1 + g);
         const int im = lo ? (is + g) : (ie - g);        // the mirror cell
         const Real rg = x1v(m,ig);
         const Real dg = outfl ? da*SQR(x1v(m,ia)/rg) :
-                        sd*(bal ? cbd(ig) : StarLogInterp(crho, rlo, dr, nf, rg));
+                        sd*(bal ? cbd(o1 + ig) : StarLogInterp(crho, rlo, dr, nf, rg));
         const Real eg = outfl ? ea*(dg/da) :
-                        se*(bal ? cbe(ig) : StarLogInterp(ceint, rlo, dr, nf, rg));
+                        se*(bal ? cbe(o1 + ig) : StarLogInterp(ceint, rlo, dr, nf, rg));
         const Real dm = uh(m,IDN,k,j,im);
         // wall: v1 mirrored; outer edge: v1 of the edge cell where it flows out
         const Real v1e = uh(m,IM1,k,j,ia)/da;
@@ -4526,9 +4595,12 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   for (int n=0; n<nb; ++n) pdata->label[n] = lab[n];
   for (int n=0; n<11; ++n) pdata->label[nb+n] = lab[22+n];
   auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, nx1 = indcs.nx1;
+  const int is = indcs.is, nx1 = indcs.nx1;
   const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
-  const int imid = is + nx1/2;
+  // the faces are picked on the mesh's radial column (x1rows): ga = the global active x1
+  // index of the cell, the wall cell 0, the top cell gnx1 - 1, the middle one gnx1/2
+  auto x1r = star_x1r_;
+  const int gnx1 = pm->mesh_indcs.nx1;
   const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
   auto *ph = &fl;
@@ -4572,39 +4644,40 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     int k = (idx - m*nkji)/nji;
     int j = (idx - m*nkji - k*nji)/nx1;
     const int i = (idx - m*nkji - k*nji - j*nx1) + is;
+    const int ga = x1r(m)*nx1 + i - is;
     k += ks;
     j += js;
     array_sum::GlobalSum h;
     for (int n=0; n<NREDUCTION_VARIABLES; ++n) h.the_array[n] = 0.0;
     const Real vol = volume(m,k,j,i);
     if (haveff) {
-      if (i == is && !hpf) h.the_array[0] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
-      if (i == imid) h.the_array[1] = ff0(m,k,j,i)*area1(m,k,j,i);
+      if (ga == 0 && !hpf) h.the_array[0] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
+      if (ga == gnx1/2) h.the_array[1] = ff0(m,k,j,i)*area1(m,k,j,i);
       if (x1f(m,i) <= rint && x1f(m,i+1) > rint) {
         h.the_array[2] = ff0(m,k,j,i)*area1(m,k,j,i);
       }
-      if (i == ie) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
+      if (ga == gnx1 - 1) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
     }
     const Real cof = (w0(m,IVX,k,j,i-1) + w0(m,IVX,k,j,i))*(ur(m,radvet::VET_E,k,j,i-1) +
                      ur(m,radvet::VET_E,k,j,i))*area1(m,k,j,i)/3.0;
-    if (hpf && i == imid) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
-    if (hpf && i == imid) h.the_array[26] = h.the_array[24] - cof;
-    if (hpf && i == is + 1) h.the_array[0] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i) - cof;
+    if (hpf && ga == gnx1/2) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
+    if (hpf && ga == gnx1/2) h.the_array[26] = h.the_array[24] - cof;
+    if (hpf && ga == 1) h.the_array[0] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i) - cof;
     if (hpf && x1f(m,i) <= rint && x1f(m,i+1) > rint) {
       h.the_array[25] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
       h.the_array[27] = h.the_array[25] - cof;
     }
-    if (i == ie && lac) h.the_array[3] = lacc(m,1,k,j)*ildt;
-    if (i == is) h.the_array[4] = lac ? lacc(m,0,k,j)*ildt : fin*area1(m,k,j,i);
+    if (ga == gnx1 - 1 && lac) h.the_array[3] = lacc(m,1,k,j)*ildt;
+    if (ga == 0) h.the_array[4] = lac ? lacc(m,0,k,j)*ildt : fin*area1(m,k,j,i);
     h.the_array[5] = ur(m,radvet::VET_E,k,j,i)*vol;
     h.the_array[6] = w0(m,IEN,k,j,i)*vol;
     h.the_array[13] = w0(m,IDN,k,j,i)*vol;
-    if (i == ie) {
+    if (ga == gnx1 - 1) {
       const Real fm = fl1(m,IDN,k,j,i+1)*area1(m,k,j,i+1);
       h.the_array[14] = (fm > 0.0) ? fm : 0.0;
       h.the_array[17] = hmn ? mn(m,k,j)*area1(m,k,j,i+1) : ((fm > 0.0) ? 0.0 : fm);
     }
-    if (i == is) {
+    if (ga == 0) {
       h.the_array[15] = fl1(m,IDN,k,j,i)*area1(m,k,j,i);
       h.the_array[18] = SQR(w0(m,IVX,k,j,i))*inwall;
     }
@@ -4707,13 +4780,16 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
   const Real esc = star_esc_, rmx = star_esrmx_;
   const bool bh = (star_bheat_ > 0.0);
   auto fbd = star_fb_;
+  auto x1r = star_x1r_;
+  const int nx1 = indcs.nx1;
   par_for("star_esrc_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real fl = fmd(i) + a*(ftg(i) - fmd(i));
-    const Real fr = fmd(i+1) + a*(ftg(i+1) - fmd(i+1));
+    const int c = x1r(m)*nx1 + i;   // the column's face i
+    const Real fl = fmd(c) + a*(ftg(c) - fmd(c));
+    const Real fr = fmd(c+1) + a*(ftg(c+1) - fmd(c+1));
     Real e = -(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i);
     if (bh) {
-      const Real eb = -(area1(m,k,j,i+1)*fbd(i+1) - area1(m,k,j,i)*fbd(i))
+      const Real eb = -(area1(m,k,j,i+1)*fbd(c+1) - area1(m,k,j,i)*fbd(c))
                       /volume(m,k,j,i);
       e = w*e + (1.0 - w)*eb;
     } else {
@@ -5867,6 +5943,7 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_fb_ = DvceArray1D<Real>();
   star_min_ = DvceArray3D<Real>();
   star_sfac_ = DvceArray4D<Real>();
+  star_x1r_ = DvceArray1D<int>();
   stardrive::Final();
 }
 
@@ -5886,13 +5963,10 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
   if (c2.done) return;
   Mesh *pm = pmbp->pmesh;
   auto &indcs = pm->mb_indcs;
-  if (indcs.nx1 != pm->mesh_indcs.nx1) {
-    StarFatal("star_seed_band = n2 / mlt_ramp auto need one MeshBlock across x1 (or "
-              "star_seed_band = old and explicit mlt_ramp_start/_time)", __LINE__);
-  }
-  const int is = indcs.is, ie = indcs.ie;
-  auto hx1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-  auto hx1f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
+  // (the mesh's radial column, StarColGather)
+  const int is = indcs.is, ie = indcs.ie + (x1rows::Rows(pm) - 1)*indcs.nx1;
+  auto hx1v = StarColGather(pm, pmbp->pcoord->x1v);
+  auto hx1f = StarColGather(pm, pmbp->pcoord->xx1f);
   auto hrho = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_rho_);
   auto hein = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_eint_);
   const int nf = star_nf_;
@@ -6005,8 +6079,8 @@ bool StarN2Band(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar, const R
                 int &lmax) {
   StarN2Compute(pmbp, eos, ar);
   Mesh *pm = pmbp->pmesh;
-  const int is = pm->mb_indcs.is, ie = pm->mb_indcs.ie;
-  auto hx1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
+  const int is = pm->mb_indcs.is;
+  const int ie = pm->mb_indcs.ie + (x1rows::Rows(pm) - 1)*pm->mb_indcs.nx1;
   const StarN2Col &c2 = star_n2_;
   const std::vector<Real> &r = c2.r, &g1 = c2.g1, &gg = c2.gg, &pt = c2.pt, &dd = c2.dd,
                             &tt = c2.tt, &sg = c2.sg;
@@ -6068,8 +6142,8 @@ bool StarN2Band(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar, const R
     }
     return false;
   }
-  rlo = hx1v(0,bs-1);   // envelope zero in the cells just outside the band
-  rhi = hx1v(0,be+1);
+  rlo = r[bs-1];   // envelope zero in the cells just outside the band (their x1v)
+  rhi = r[be+1];
   const Real hp = pt[bp]/(dd[bp]*gg[bp]);
   const Real lhp = M_PI*r[bp]/hp;
   // l window: l_hi = min(pi r/H_p, l_8), l_8 = 2 pi r/(ppw dx_lat) (ppw = 8:
