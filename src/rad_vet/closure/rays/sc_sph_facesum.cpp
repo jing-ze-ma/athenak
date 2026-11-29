@@ -77,21 +77,24 @@ void RadiationVet::ScSpFaceZero(const DevExeSpace &ex) {
   if (vgd_cfa.extent_int(0) != nmb) {
     Kokkos::realloc(vgd_cfa, nmb, 3, indcs.nx3, indcs.nx2);
     auto fa_ = vgd_cfa;
-    auto x3f = pmy_pack->pcoord->xx3f;
+    auto x2f = pmy_pack->pcoord->xx2f, x3f = pmy_pack->pcoord->xx3f;
     const int ks = indcs.ks, js = indcs.js, is = indcs.is;
-    const SolveArgs *px = DevArgs(MakeArgs(), 3);
-    par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j) {
-      const SolveArgs &x = *px;
-      if (x.sph) {   // (FaceVector's angular factors: the same bits on every level)
-        const Real t1 = x.x2f(m,js + j), t2 = x.x2f(m,js + j + 1);
+    if (!vgd_csg) {   // (FaceVector's angular factors: the same bits on every level)
+      par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j) {
+        const Real t1 = x2f(m,js + j), t2 = x2f(m,js + j + 1);
         const Real p1 = x3f(m,ks + k), p2 = x3f(m,ks + k + 1);
         const Real s2 = 0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1));
         fa_(m,0,k,j) = s2*(sin(p2) - sin(p1));
         fa_(m,1,k,j) = s2*(cos(p1) - cos(p2));
         fa_(m,2,k,j) = 0.5*(SQR(sin(t2)) - SQR(sin(t1)))*(p2 - p1);
-        return;
-      }
+      });
+      return;
+    }
+    const SolveArgs *px = DevArgs(MakeArgs(), 3);
+    par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      const SolveArgs &x = *px;
       Real a[3];
       FaceVector(x, x3f, 0, m, ks + k, js + j, is, a);
       const Real r2 = SQR(x.x1f(m,is));
