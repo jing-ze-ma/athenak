@@ -322,6 +322,7 @@ void RadiationVet::FrefDynRestore() {
     fref_a0 = DvceArray4D<Real>("vet_fref_a0", arad_ref.layout());
     Kokkos::deep_copy(fref_a0, arad_ref);
   }
+  if (fref_ptot_auto && fref_rs_hook) fref_rs_hook();   // (its base; a restart's r_s)
   if (fref_ptot_wfz) {   // the walk's frozen shell-mean P_rad: from the file or now
     auto &id = pmy_pack->pmesh->mb_indcs;
     const int c1 = arad_ref.extent_int(3), nmb = pmy_pack->nmb_thispack;
