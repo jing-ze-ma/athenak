@@ -340,16 +340,25 @@ TaskStatus MHD::SendFlux(Driver *pdrive, int stage) {
 
 TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
   TaskStatus tstat = TaskStatus::complete;
+  // (layered: a pending layer exchange means the fluxes below are in already)
+  LayerBV *play = pmy_pack->pmesh->play;
+  const bool in = (play != nullptr && play->Pending());
   // Only execute BoundaryValues function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel) {
+  if (pmy_pack->pmesh->multilevel && !in) {
     tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
     if (tstat != TaskStatus::complete) return tstat;   // (the seam's average after it)
   }
   // see the note in SendFlux
-  if (pmy_pack->pmesh->flux_seam) {
+  if (pmy_pack->pmesh->flux_seam && !in) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
-  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f, 0, -1, IM1);
+  // layered: the coarse interface faces once those are in (exactly one layer exchange
+  // per stage on every rank), progressing across the task list's sweeps
+  // (mesh_layers.hpp; stage 0: a direct call, blocking)
+  if (tstat == TaskStatus::complete && play != nullptr &&
+      !play->FixFlux(uflx.x1f, 0, -1, IM1, stage <= 0)) {
+    return TaskStatus::incomplete;
+  }
   return tstat;
 }
 
@@ -610,10 +619,12 @@ TaskStatus MHD::SendE(Driver *pdrive, int stage) {
 //! (i.e. edge-centered electric field E) at MeshBlock boundaries
 
 TaskStatus MHD::RecvE(Driver *pdrive, int stage) {
-  TaskStatus tstat = TaskStatus::complete;
-  tstat = pbval_b->RecvAndUnpackFluxFC(efld);
-  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
-    pmy_pack->pmesh->play->FixEMF(efld);
+  // (layered: as Hydro::RecvU)
+  LayerBV *play = pmy_pack->pmesh->play;
+  TaskStatus tstat = (play != nullptr && play->Pending()) ? TaskStatus::complete
+                     : pbval_b->RecvAndUnpackFluxFC(efld);
+  if (tstat == TaskStatus::complete && play != nullptr && !play->FixEMF(efld, stage <= 0)) {
+    return TaskStatus::incomplete;
   }
   return tstat;
 }
@@ -664,13 +675,20 @@ TaskStatus MHD::SendB(Driver *pdrive, int stage) {
 //! \brief Wrapper task list function to recv/unpack face-centered magnetic fields
 
 TaskStatus MHD::RecvB(Driver *pdrive, int stage) {
-  TaskStatus tstat = pbval_b->RecvAndUnpackFC(b0, coarse_b0);
   // layered mesh: the face field across the interfaces, then the cells (their
-  // positivity test takes the new ghost field)
-  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
-    pmy_pack->pmesh->play->FillFC(b0);
-    pmy_pack->pmesh->play->FillCC(u0, &b0, (nmhd > 4) ? IEN : -1,
-                                  use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1);
+  // positivity test takes the new ghost field); as Hydro::RecvU, the cells' exchange
+  // pending: the face field is done
+  LayerBV *play = pmy_pack->pmesh->play;
+  TaskStatus tstat = (play != nullptr && play->Pending()) ? TaskStatus::complete
+                     : pbval_b->RecvAndUnpackFC(b0, coarse_b0);
+  if (tstat == TaskStatus::complete && play != nullptr) {
+    if (!play->Pending(LayerBV::kCC) && !play->FillFC(b0, stage <= 0)) {
+      return TaskStatus::incomplete;
+    }
+    if (!play->FillCC(u0, &b0, (nmhd > 4) ? IEN : -1, use_etotgrav ? &phicc0 : nullptr,
+                      0, -1, true, IM1, stage <= 0)) {
+      return TaskStatus::incomplete;
+    }
   }
   return tstat;
 }

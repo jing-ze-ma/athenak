@@ -526,16 +526,25 @@ TaskStatus Hydro::SendFlux(Driver *pdrive, int stage) {
 
 TaskStatus Hydro::RecvFlux(Driver *pdrive, int stage) {
   TaskStatus tstat = TaskStatus::complete;
+  // (layered: a pending layer exchange means the fluxes below are in already)
+  LayerBV *play = pmy_pack->pmesh->play;
+  const bool in = (play != nullptr && play->Pending());
   // Only execute BoundaryValues function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel) {
+  if (pmy_pack->pmesh->multilevel && !in) {
     tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
     if (tstat != TaskStatus::complete) return tstat;   // (the seam's average after it)
   }
   // see the note in SendFlux
-  if (pmy_pack->pmesh->flux_seam) {
+  if (pmy_pack->pmesh->flux_seam && !in) {
     tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
   }
-  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(uflx.x1f, 0, -1, IM1);
+  // layered: the coarse interface faces once those are in (exactly one layer exchange
+  // per stage on every rank), progressing across the task list's sweeps
+  // (mesh_layers.hpp; stage 0: a direct call, blocking)
+  if (tstat == TaskStatus::complete && play != nullptr &&
+      !play->FixFlux(uflx.x1f, 0, -1, IM1, stage <= 0)) {
+    return TaskStatus::incomplete;
+  }
   return tstat;
 }
 
@@ -730,10 +739,15 @@ TaskStatus Hydro::SendU(Driver *pdrive, int stage) {
 //! \brief Wrapper task list function to receive/unpack cell-centered conserved variables
 
 TaskStatus Hydro::RecvU(Driver *pdrive, int stage) {
-  TaskStatus tstat = pbval_u->RecvAndUnpackCC(u0, coarse_u0);
-  if (tstat == TaskStatus::complete && pmy_pack->pmesh->layered) {
-    pmy_pack->pmesh->play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1,
-                                  use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1);
+  // (layered: the ghosts are in once a layer exchange is pending, which then progresses
+  // across the task list's sweeps; stage 0: a direct call, Driver::Initialize, blocking)
+  LayerBV *play = pmy_pack->pmesh->play;
+  TaskStatus tstat = (play != nullptr && play->Pending()) ? TaskStatus::complete
+                     : pbval_u->RecvAndUnpackCC(u0, coarse_u0);
+  if (tstat == TaskStatus::complete && play != nullptr &&
+      !play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1, use_etotgrav ? &phicc0 : nullptr,
+                    0, -1, true, IM1, stage <= 0)) {
+    return TaskStatus::incomplete;
   }
   // a ghost refresh; the next ConToPrim takes the split_bval_fast snapshot
   if (sbf_on && tstat == TaskStatus::complete) {
