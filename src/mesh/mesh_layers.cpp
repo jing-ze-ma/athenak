@@ -648,11 +648,14 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
 //! \fn void LayerBV::FixFlux
 //! \brief the coarse interface faces' x1 fluxes = mean of the fine sub-face fluxes
 
-void LayerBV::FixFlux(const DvceArray5D<Real> &flx) {
+void LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nv = flx.extent_int(1), n3 = flx.extent_int(2), n2 = flx.extent_int(3);
+  const int na = flx.extent_int(1), n3 = flx.extent_int(2), n2 = flx.extent_int(3);
   const int n1 = flx.extent_int(4);
-  Exchange(kFlx, flx.data(), nv*n3*n2*n1, n3*n2*n1, nv, n2, n1);
+  if (nc < 0) nc = na - c0;
+  const int nv = nc;
+  Exchange(kFlx, flx.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1,
+           nv, n2, n1);
   const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, js = id.js;
   const int ks = id.ks;
   const bool td = pmy_pack->pmesh->three_d;
@@ -663,11 +666,11 @@ void LayerBV::FixFlux(const DvceArray5D<Real> &flx) {
     if (in(ms, iTyp) != 2) return;
     const int m = ms/2, i = (ms - 2*m == 0) ? is : ie + 1;
     if (in(ms, iT2) == 0) {   // the same lateral cells: the finer x1 side's flux
-      flx(m,v,k,j,i) = st(ms,v,td ? k - ks : 0,j - js,0);
+      flx(m,c0+v,k,j,i) = st(ms,v,td ? k - ks : 0,j - js,0);
       return;
     }
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
-    flx(m,v,k,j,i) = td ? 0.25*((st(ms,v,t3,t2,0) + st(ms,v,t3,t2+1,0)) +
+    flx(m,c0+v,k,j,i) = td ? 0.25*((st(ms,v,t3,t2,0) + st(ms,v,t3,t2+1,0)) +
                                 (st(ms,v,t3+1,t2,0) + st(ms,v,t3+1,t2+1,0)))
                         : 0.5*(st(ms,v,0,t2,0) + st(ms,v,0,t2+1,0));
   });

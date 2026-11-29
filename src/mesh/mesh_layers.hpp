@@ -51,8 +51,13 @@ class LayerBV {
   void FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
               const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1);
   void FillFC(const DvceFaceFld4D<Real> &b);   // ghost face field
-  void FixFlux(const DvceArray5D<Real> &flx);  // coarse interface faces (x1 fluxes)
+  // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
+  // last)
+  void FixFlux(const DvceArray5D<Real> &flx, const int c0 = 0, int nc = -1);
   void FixEMF(const DvceEdgeFld4D<Real> &e);   // coarse interface edges (E2, E3)
+  // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
+  // none, 1 this side is the finer, 2 the coarser (device view)
+  DvceArray2D<int> Roles() const {return inf.d_view;}
 
  private:
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
@@ -65,7 +70,7 @@ class LayerBV {
   MeshBlockPack *pmy_pack;
   Plan plan[kNKind];
   DvceArray5D<Real> stg[kNKind];   // staging (2 m + side, var, t3, t2, d)
-  DualArray2D<int> inf;            // (2 m + side): the interface (mesh_layers.cpp, iTyp ..)
+  DualArray2D<int> inf;            // (2 m + side): the interface (iTyp .., .cpp)
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
   int n1s, n2s, n3s;
   bool per2, per3;
