@@ -1403,6 +1403,10 @@ void Coordinates::CoordSphericalPolar() {
     }
     Kokkos::deep_copy(lvg, h);
   }
+  // the theta-periodic wrap on a mirror grid: its upper face's sin is the lower face's
+  // bits (ThetaFaceMirror), so the wrap's two face copies have one area and edge length
+  const bool wmir = pmy_pack->pmesh->sp_wrap_x2 &&
+                    ThetaGridMirror(use_stretch_theta, nx2t, mx2min, mx2max);
   Real tplat[8];   // theta-plateau stretch parameters (tplat[2] = 0: sinh map)
   for (int n=0; n<8; ++n) tplat[n] = pmy_pack->pmesh->fStretchThetaPlat[n];
   par_for("spcoord", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
@@ -1460,6 +1464,13 @@ void Coordinates::CoordSphericalPolar() {
     Real sintr  = sin(thetar);
     Real sinl   = fabs(sintl);
     Real sinr   = fabs(sintr);
+    if (wmir) {   // (the face x2max, as the cell's right or left face)
+      bool up;
+      const int jg = lvg(m,0) + j - js, n2g = lvg(m,1);
+      const Real sw = fabs(sin(ThetaFaceMirror(n2g, n2g, mx2min, mx2max, up)));
+      if (jg + 1 == n2g) sinr = sw;
+      if (jg == n2g) sinl = sw;
+    }
     Real sinc   = fabs(sin(theta));
     Real cosl   = cos(thetal);
     Real cosr   = cos(thetar);

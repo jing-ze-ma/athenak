@@ -800,10 +800,9 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
               for (int n=0; n<nder; ++n) {
                 sfs2_(m,nvars+n,k,jf,i) = lo ? dr(n,i) : dl_jp1(n,i);
               }
-              for (int n=0; n<3; n+=2) {   // (B.r, B_phi; slot 1: the face's own by)
+              for (int n=0; n<3; n+=2) {   // (B.r, B_phi: slot 1 is the face's by)
                 sfs2_(m,sfob_+n,k,jf,i) = lo ? br(n,i) : bl_jp1(n,i);
               }
-              sfs2_(m,sfob_+1,k,jf,i) = by_(m,k,jf,i);
             });
           }
           member.team_barrier();
@@ -881,11 +880,6 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
                 bl(0,i) = sfs(m,sfob_,k,j,i); bl(2,i) = sfs(m,sfob_+2,k,j,i);
               } else {
                 br(0,i) = sfs(m,sfob_,k,j,i); br(2,i) = sfs(m,sfob_+2,k,j,i);
-              }
-              // the sp wrap: its two copies of the face's B.n made one (their mean, the
-              // same sum on both sides), so both sides solve the same problem
-              if (!use_cubed_sphere) {
-                by_(m,k,j,i) = 0.5*(by_(m,k,j,i) + sfs(m,sfob_+1,k,j,i));
               }
             });
             member.team_barrier();

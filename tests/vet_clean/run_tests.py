@@ -880,9 +880,11 @@ def t_mhd_wrap(c):
     cycles.  One MeshBlock along x2 with <mhd>/wrap_check: the largest difference of the
     x2 fluxes (before the seam average) and of the wrap face's EMFs (before the edge
     exchange) between the wrap's two sides; dE, dM, dLz and div B; 2 x 2 MeshBlocks on 1
-    vs 2 ranks and restart (8 + 8) bitwise.  (No diffusion: the wrap's resistive fluxes
+    vs 2 ranks and restart (8 + 8) bitwise.  The wedge pi/2 +- 0.25 has sin(x2min) !=
+    sin(x2max) in floating point: the wrap's one area / edge length is the mirror grid's
+    (ThetaFaceMirror), so its two B.n copies stay the same.  (No diffusion: the resistive fluxes
     are each side's own; no floor: M is conserved.)"""
-    o = dict(MHD_SP, **{'mesh/x2min': np.pi/2 - 0.4, 'mesh/x2max': np.pi/2 + 0.4,
+    o = dict(MHD_SP, **{'mesh/x2min': np.pi/2 - 0.25, 'mesh/x2max': np.pi/2 + 0.25,
                         'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
                         'mhd/fofc': 'false', 'mhd/emf_scheme': 'uct', 'mhd/dfloor': 1e-10,
                         'mhd/eta_ohm_const': 0.0, 'mhd/eta_ad': 0.0, 'time/nlim': 16})
