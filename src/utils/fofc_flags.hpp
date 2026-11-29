@@ -25,6 +25,8 @@
 #include "bvals/bvals.hpp"
 #include "utils/recipe.hpp"
 
+#include "mesh/mesh_layers.hpp"
+
 namespace fofc_flags {
 
 //! true where a ghost's trial can differ from its owner's: more than one block (or per
@@ -82,6 +84,9 @@ inline void Exchange(MeshBlockPack *pack, MeshBoundaryValuesCC *pbv,
   while (pbv->RecvAndUnpackCC(fx_, dum) == TaskStatus::incomplete) {}
   while (pbv->ClearSend() == TaskStatus::incomplete) {}
   while (pbv->ClearRecv() == TaskStatus::incomplete) {}
+  // layered mesh: across an interface a coarse ghost is flagged where any child is, a
+  // fine ghost takes its coarse cell's flag (the limited prolongation of 0 / 1)
+  if (pack->pmesh->layered) pack->pmesh->play->FillCC(fx_, nullptr, -1, nullptr);
   par_for("FOFC-owner", DevExeSpace(), 0, nmb1, ks-dk, ke+dk, js-dj, je+dj, is-1, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const auto &sz = size.d_view(m);
