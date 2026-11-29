@@ -125,3 +125,11 @@ several MeshBlocks along x1 need <mesh>/layout_tile_x1 L (dividing meshblock nx1
 - K0n rank 0 fenced line: `<rad_vet> vet_gd: rank 0 fenced seconds: source 5.832496e-01, sweeps 4.727837e+01 (of which per-shell halo+walls 4.663039e+01, of which MPI wait 1.669673e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
 - K0n on 89783b41a is 4 % slower than K0s2 on 8989c720c (0.821 vs 0.789 s/cycle). Its sweeps are 0.394 vs 0.337 s/cycle; one level, so the overlap change should not act. Halo+walls 0.389 vs 0.334.
 - Dumps deleted.
+
+## 29e: builds (worktree wt_orion1121/r7c at 07424ce97; CUDA 12.9 + g++13, HOPPER90, -ffp-contract=off; r7s = built_in_pgens for the arms, r7 = star_vet for the tiny gate; gate deck tiny_bsg_rel6; 02-11)
+- BUILD r7 rc=0 wall=1029 s TUs=278
+- BUILD_OK r7 md5=a6361e04ded5b14af4517a46debee6e6 prov=07424ce976111bd87693ebfa9c7305a3a84fc213
+- GATE FAIL r7: athena_r7_07424ce97 md5 a6361e04 node hpc-sm-02-11 pass1=3.722e-11 log date 11-28 18:37:32 end: Terminating on cycle limit
+- BUILD r7s rc=0 wall=1022 s TUs=275
+- BUILD_OK r7s md5=3f827a8aa0f5a4dffbadccca41738f84 prov=07424ce976111bd87693ebfa9c7305a3a84fc213
+- (The gate line of r7s is not applicable: built_in_pgens has no star pgen.)
