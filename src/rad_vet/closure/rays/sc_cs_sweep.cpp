@@ -436,8 +436,8 @@ void RadiationVet::ScCsSweepT() {
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
 #undef VET_VGDCS_LAUNCHN
       if constexpr (FS) {   // the shell's r-face sums (the fused sweep: both sets')
-        ScSpFaceSum(i, l, inw, DevExeSpace(), false);
-        if (xffs) {ScSpFaceSum(i, l, inw, DevExeSpace(), true);}
+        ScSpFaceSum(i, l, 0, inw, DevExeSpace(), false);
+        if (xffs) {ScSpFaceSum(i, l, 0, inw, DevExeSpace(), true);}
       }
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back

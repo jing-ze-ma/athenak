@@ -62,10 +62,6 @@ bool RadiationVet::ScSpFsOn() const {
 void RadiationVet::ScSpFaceZero(const DevExeSpace &ex) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  if (vgd_nb1 > 1) {
-    ScFatal("closure_consistency: the face sums the spherical-polar sweep makes need "
-            "one MeshBlock along r (a build with -D VET_SP_FS=0 takes RayFaceSums)");
-  }
   for (int x = 0; x < (vgd_xff_now ? 2 : 1); ++x) {
     auto &rg = x ? vgd_rgs_xb : vgd_rgs;
     auto &cf = x ? vgd_cfs_xb : vgd_cfs;
@@ -87,6 +83,15 @@ void RadiationVet::ScSpFaceZero(const DevExeSpace &ex) {
     par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j) {
       const SolveArgs &x = *px;
+      if (x.sph) {   // (FaceVector's angular factors: the same bits on every level)
+        const Real t1 = x.x2f(m,js + j), t2 = x.x2f(m,js + j + 1);
+        const Real p1 = x3f(m,ks + k), p2 = x3f(m,ks + k + 1);
+        const Real s2 = 0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1));
+        fa_(m,0,k,j) = s2*(sin(p2) - sin(p1));
+        fa_(m,1,k,j) = s2*(cos(p1) - cos(p2));
+        fa_(m,2,k,j) = 0.5*(SQR(sin(t2)) - SQR(sin(t1)))*(p2 - p1);
+        return;
+      }
       Real a[3];
       FaceVector(x, x3f, 0, m, ks + k, js + j, is, a);
       const Real r2 = SQR(x.x1f(m,is));
@@ -115,12 +120,12 @@ void RadiationVet::ScSpFacePass(const DevExeSpace &ex) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScSpFaceSum
-//! \brief the r-face sums of the rays swept into shell i (pass inw), after its interior
-//! and edge items: one thread per cell, the rays in order, the four sums (energy,
-//! Cartesian momentum) through the rays' r face (inward: the cell's high face) and
-//! through the exits (the inner or top face)
+//! \brief the r-face sums of the rays swept into shell i of x1 level lv (pass inw), after
+//! its interior and edge items: one thread per cell, the rays in order, the four sums
+//! (energy, Cartesian momentum) through the rays' r face (inward: the cell's high face)
+//! and through the exits (the inner or top face)
 
-void RadiationVet::ScSpFaceSum(const int i, const int l, const bool inw,
+void RadiationVet::ScSpFaceSum(const int i, const int l, const int lv, const bool inw,
                                const DevExeSpace &ex, const bool alt) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is;
@@ -137,6 +142,7 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const bool inw,
   const bool xs = inw ? (l == lcut) : (l == n1 - 1);
   par_for("vet_vgd_spfs_sum", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int kc, const int jc) {
+    if ((x1f_(m) >> 3) != lv) {return;}   // (the x1 level being swept)
     const int b = ib*nmb + m;
     const bool xb = xs && (x1f_(m) & (inw ? 1 : 2));
     const Real rr = SQR(x1f(m,ir)), rx = SQR(x1f(m,ix));
@@ -163,6 +169,37 @@ void RadiationVet::ScSpFaceSum(const int i, const int l, const bool inw,
       if (xb) {cf_(m,c,kc,jc,ix-is) += sx[c];}
     }
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScSpFaceX1
+//! \brief several MeshBlocks along r, after the sweep: a face between two levels holds
+//! the inward rays' sums in the level below (its top face) and the outward rays' in the
+//! level above (its lowest face); the two are added (one MeshBlock's sum of the two
+//! passes) and the level below takes the total
+
+void RadiationVet::ScSpFaceX1(const bool alt) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, nx2 = indcs.nx2, nk = indcs.nx3*nx2;
+  const int n1 = indcs.nx1;
+  auto cf_ = alt ? vgd_cfs_xb : vgd_cfs;
+  auto b_ = vgd_x1b;
+  auto r_ = vgd_x1r;
+  auto xf_ = vgd_x1f;
+  for (int up = 1; up >= 0; --up) {
+    const int fs = up ? n1 : 0, fd = up ? 0 : n1;
+    par_for("vet_vgd_spfs_x1pack", vgd_cur, 0, nmb1, 0, 3, 0, nk - 1,
+    KOKKOS_LAMBDA(const int m, const int c, const int t) {
+      b_(m,c*nk + t) = cf_(m,c,t/nx2,t % nx2,fs);
+    });
+    ScX1Pass(up);
+    par_for("vet_vgd_spfs_x1add", vgd_cur, 0, nmb1, 0, 3, 0, nk - 1,
+    KOKKOS_LAMBDA(const int m, const int c, const int t) {
+      if (xf_(m) & (up ? 1 : 2)) {return;}   // (no level below / above)
+      Real &f = cf_(m,c,t/nx2,t % nx2,fd);
+      f = up ? (r_(m,c*nk + t) + f) : r_(m,c*nk + t);
+    });
+  }
 }
 
 }  // namespace radvet

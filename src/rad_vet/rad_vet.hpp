@@ -652,8 +652,9 @@ class RadiationVet {
   bool ScSpFsOn() const;
   void ScSpFaceZero(const DevExeSpace &ex);
   void ScSpFacePass(const DevExeSpace &ex);
-  void ScSpFaceSum(const int i, const int l, const bool inw, const DevExeSpace &ex,
-                   const bool alt);
+  void ScSpFaceSum(const int i, const int l, const int lv, const bool inw,
+                   const DevExeSpace &ex, const bool alt);
+  void ScSpFaceX1(const bool alt);
   Real ScX1Exit(const bool cmp, Real &amax);
   void ScX1Load();
   // ---- scheme = clean: the implicit stage solve (rad_vet_tasks.cpp)

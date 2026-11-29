@@ -666,8 +666,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       if (sfs_) {ScSlabFaceSum(i, l, lv, inw);}
 #endif
 #if VET_VGD_SWEEP_FS
-      ScSpFaceSum(i, l, inw, vgd_cur, false);
-      if (xffs) {ScSpFaceSum(i, l, inw, vgd_cur, true);}   // (the other set's)
+      ScSpFaceSum(i, l, lv, inw, vgd_cur, false);
+      if (xffs) {ScSpFaceSum(i, l, lv, inw, vgd_cur, true);}   // (the other set's)
 #endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band
@@ -785,6 +785,13 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
 #endif
   }
+#if VET_VGD_SWEEP_FS
+  // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
+  if (vgd_nb1 > 1) {
+    ScSpFaceX1(false);
+    if (xffs) {ScSpFaceX1(true);}
+  }
+#endif
   ScRingSweepEnd();
 }
 #undef VET_VGD_FSP

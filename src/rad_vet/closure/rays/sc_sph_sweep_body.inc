@@ -180,7 +180,7 @@
           } else if (!VET_VGD_SWEEP_SLAB && !inw && zr < 1.0e-12*r) {
             iv = s0;                     // tangent at the cell centre (measure zero)
 #if VET_VGD_SWEEP_FS
-            gq[SPFS_XV] = (l > lcut) ? vix(m,d,k,j,i-1) : (emi ? iemit : s0);
+            gq[SPFS_XV] = (l > lcb) ? vix(m,d,k,j,i-1) : (emi ? iemit : s0);
 #endif
           } else {
             // upwind shell, chord, own-cell part; typ 1 upwind, 2 inner face, 3 own shell
@@ -368,7 +368,7 @@
               // segment from the theta wall
 #if VET_VGD_SWEEP_FS
               gq[SPFS_XV] = (typ == 1) ? vix(m,d,k,j,iu)
-                                       : ((l > lcut) ? vix(m,d,k,j,i-1) : s0);
+                                       : ((l > lcb) ? vix(m,d,k,j,i-1) : s0);
 #endif
             } else if (typ == 2 && (emi || psrc)) {
               // vet_gd_inner = emit: boundary emission at the inner-face point; x1
@@ -494,7 +494,7 @@
               // a turned ray crosses no r face of its own: its r face carries the cell
               // below (the inner face's rule on the first shell)
               if (typ == 3) {
-                gq[SPFS_XV] = (l > lcut) ? vix(m,d,k,j,i-1) : (emi ? iemit : s0);
+                gq[SPFS_XV] = (l > lcb) ? vix(m,d,k,j,i-1) : (emi ? iemit : s0);
               }
 #endif
             }
