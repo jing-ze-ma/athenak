@@ -1200,6 +1200,39 @@ def t_shell_force_cs(c):
                 rad=float(np.sqrt((dv**2).mean())/rms))
 
 
+def t_rot_equil_cs(c):
+    """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
+    cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
+    polar the rotation leaves E unchanged (0); on the cubed sphere it may change E by the
+    mesh's discretisation only.  de: max |E_rot - E_static|/E0.  (PredictState took
+    the Cartesian |m|^2 of the covariant momenta: the rays' source T off by O(c KE).)"""
+    o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
+         'problem/e_amp': 0, 'problem/gas_teq': 'true', 'problem/e_out': 6.25e-6,
+         'rad_vet/kappa_p': 1000, 'rad_vet/kappa_s': 0, 'time/nlim': 1,
+         'output2/variable': 'hydro_w'}
+    e = [np.array([x['vet_e'] for _, x in vett.read_blocks(vett.bins(
+         c.run('shell_cs.athinput', 'r%d' % n, dict(o, **{'problem/gas_rot': g})),
+         'vet')[-1])]) for n, g in ((0, 0.0), (1, 0.1))]
+    return dict(de=float(np.abs(e[1] - e[0]).max()/6.25e-6))
+
+
+def t_init_flux_cs(c):
+    """the cubed-sphere shell in the moving radiative equilibrium of a solid-body
+    rotation (rad_eq_boost: F = (4/3) v E, tangential), no absorption, one cycle: uniform
+    E, so F stays.  df: max |F_end - F_0|/max |F_0| of the cells' F (frame of y).  (The
+    cycle-0 faces took F_theta, F_phi as face normals, and the u0 exchange turned the
+    frame-of-y (F2, F3) as a panel pair across seams.)"""
+    o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
+         'problem/e_amp': 0, 'problem/gas_rot': 0.3, 'problem/rad_eq_boost': 'true',
+         'problem/gas_temp': 0.05, 'rad_vet/kappa_p': 0, 'rad_vet/kappa_s': 0,
+         'rad_vet/closure_form': 'eddington', 'time/nlim': 1,
+         'output2/variable': 'hydro_w'}
+    f = vett.bins(c.run('shell_cs.athinput', 'run', o), 'vet')
+    a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
+                      for n in (1, 2, 3)]) for g in (f[0], f[-1])]
+    return dict(df=float(np.abs(b - a).max()/np.abs(a).max()))
+
+
 def t_eddington_cs(c):
     """closure_form = eddington on the cubed sphere with vet_gd named: no rays are
     swept, so the solve must not read their sums.  Drifts of the closed shell, 4 cycles;
@@ -2463,6 +2496,8 @@ TESTS = [  # name, function, in --quick
     ('wb_sp', t_wb_sp, True),
     ('wb_cs', t_wb_cs, False),
     ('shell_force_cs', t_shell_force_cs, False),
+    ('rot_equil_cs', t_rot_equil_cs, True),
+    ('init_flux_cs', t_init_flux_cs, True),
     ('eddington_cs', t_eddington_cs, True),
     ('ray_clamp', t_ray_clamp, True),
     ('ray_cut_slab', t_ray_cut_slab, False),

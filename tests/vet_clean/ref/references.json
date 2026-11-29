@@ -554,6 +554,16 @@
    "vmax_over_cs_rot": 1e-08
   }
  },
+ "rot_equil_cs": {
+  "max": {
+   "de": 0.012
+  }
+ },
+ "init_flux_cs": {
+  "max": {
+   "df": 0.05
+  }
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,
