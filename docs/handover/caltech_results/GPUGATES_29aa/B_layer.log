@@ -1,0 +1,4 @@
+clean VET test suite: 2 tests, full, 1 at a time x 1 threads, binary /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_smrs_547f66c2b
+PASS layer_rays           34 s  files 2 maxdiff 0 warnings 0
+PASS x1_blocks_sp         37 s  maxdiff_ranks 0 maxdiff_x1 0 maxdiff_restart 0 warnings 0
+2 passed, 0 failed, 71 s

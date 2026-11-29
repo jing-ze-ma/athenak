@@ -1,0 +1,34 @@
+clean VET test suite: 32 tests, quick, 1 at a time x 1 threads, binary /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_n12s_f418d42d1
+PASS conservation_sp       5 s  dE 8.34e-16 dM 6.74e-16 dLz 0 dLz_gr 7.34e-16
+PASS conservation_cs       3 s  dE 3.6e-16 dM 1.3e-16 dLz 0 dLz_gr 6.48e-05
+PASS restart_sp           11 s  files 5 maxdiff 0
+PASS dt_retry             33 s  files 8 maxdiff 0 retries_fac1 1 retries_fac05 1 redo_maxdiff 0 redo05_retry_lines 2 redo05_warnings 0 redo05_layout_maxdiff 0 redo05_restart_maxdiff 0
+PASS layout_tile          41 s  maxdiff_1x2 0 maxrel_1x2 0 maxdiff_2x2 1.89e-12 maxrel_2x2 2.37e-11 maxdiff_dfl 0 dE_dfl 2.22e-16 dM_dfl 1.8e-16 dLz_dfl 0 maxdiff_fofc 0 dE_fofc 2.22e-16 dM_fofc 0.000624 dLz_fofc 0 fo_fofc 4.12e+04
+PASS layout_cs            13 s  warnings 0 maxdiff 0 dE 0 dM 1.3e-16 dLz 0 maxdiff_dark 0 dE_dark 2.4e-16 dM_dark 1.3e-16 dLz_dark 0
+PASS fofc_layout_cs       28 s  maxdiff_mb22 0 maxdiff_r2 0 maxdiff_r2mb22 0 fo_fofc 6.95e+04 maxdiff_restart 0 maxdiff_retry 0 dE 2.16e-16 dLz 0 dM 4.31e-16
+PASS order_time           17 s  err_E [0.000112 3.18e-05] order_E [1.82] err_F [0.000592 0.000169] order_F [1.81] err_T [2.41e-05 6.94e-06] order_T [1.8]
+PASS nlte_eps1e-1        126 s  L1 9.58e-05
+PASS mhd_equil            11 s  dEtot 2.22e-16 dB 0 fatal 1 moved 0.0215 warnings 0 named 2
+PASS mhd_cs_metric        14 s  va_under 1.11e-15 va_floored 24355 dt_err 0 led_dM 5.29e-06 led_dE 3.17e-08 led_floorE 5.15e-05 warnings 0 hled_dM 2.26e-06 hled_dE 3.75e-09 hled_floorE 0.000781
+PASS mhd_layout           65 s  cs_r2 2.22e-16 cs_mb22 2.66e-15 cs_ranks 0 cs_restart 0 cs_dE 0 cs_dLz 1.33e-16 cs_divb 3.24e-15 cs_fofc 64435 sp_r2 2.78e-17 sp_mb22 2.78e-17 sp_ranks 0 sp_restart 0 sp_dE 1.9e-16 sp_dLz 4.57e-16 sp_divb 1.5e-15 sp_fofc 10573 ct_r2 1.11e-15 ct_mb22 3.33e-16 ct_ranks 0 ct_restart 0 ct_dE 2.88e-16 ct_dLz 1.32e-18 ct_divb 2.44e-15 ct_fofc 682
+PASS mhd_wrap             19 s  wrap_flux 0 wrap_emf 0 dE 8.21e-16 dM 1.8e-15 dLz 1.64e-15 divb 7.79e-15 ranks 0 restart 0
+PASS wb_sp                38 s  vmax_over_cs 6.8e-10 vmax_over_cs_rot 7.21e-10
+PASS rot_equil_cs          5 s  de 0.00958
+PASS init_flux_cs          4 s  df 0.0243 df_thick 0.02
+PASS eddington_cs         17 s  dE 2.4e-16 dM 1.3e-16 dLz 0 dLz_gr 6.48e-05 warnings 0 restart_maxdiff 0 nogd 2.84e-14
+PASS ray_clamp             4 s  fatal_fixed 1 fatal_ring 1
+PASS momentum_box          5 s  dP_max 7.85e-17 dP_cyc [7.6e-17 7.2e-17 7.52e-17 7.8e-17 7.85e-17 7.71e-17 7.63e-17 7.1e-17] warnings 0
+PASS p_ledger             37 s  box_small_end 4.54e-22 box_small_ntel 1.04e-17 box_small_src 0 box_small_rad 3.62e-18 box_small_cut 0 box_small_fwb 0 box_small_flr 0 box_small_mrg 0 box_small_gap 0 box_small_ncyc 8 box_violent_end 1.04e-19 box_violent_ntel 6.41e-18 box_violent_src 0 box_violent_rad 2.41e-17 box_violent_cut 0.0217 box_violent_fwb 7.29e-07 box_violent_flr 0 box_violent_mrg 0 box_violent_gap 0 box_violent_ncyc 8 sp_end 7.03e-16 sp_ntel 1.62e-16 sp_src 1.55 sp_rad 0.655 sp_cut 0.0124 sp_fwb 0.54 sp_flr 0 sp_mrg 0 sp_gap 0 sp_ncyc 8 cs_end 2.27e-18 cs_ntel 1.96e-16 cs_src 0.159 cs_rad 0.0173 cs_cut 0 cs_fwb 0 cs_flr 0 cs_mrg 0 cs_gap 0 cs_ncyc 8 hst_cols 1 bitwise 0 lz_end 2.72e-16 lz_cols 1 lz_bitwise 0 restart_hst 0 restart_lines 0 lz_restart_hst 0 lz_restart_lines 0 warnings 0
+PASS wedge_sym            28 s  fphi [9.65e-11 1.88e-10 1.88e-11] warnings 0 wedge_fatal 1 fth 1.46e-14 theta_fatal 1 fth_rot 5e-10 rot_fatal 1
+PASS large_step            4 s  KE_r 0.000792 rho_min 82 dEgas 0.000367
+PASS floor_pay            29 s  dE 6.67e-16 dE0 0 paid 0.135 unpaid 0 warnings 0 worst_lines 189 worst_bitwise True ekin_floor_dE 6.67e-16 ekin_floor_dM 8.09e-16 ekin_cart_dM 2.22e-16 ekin_dE 6.67e-16 ekin_dM 6.74e-16 ekin_dLz 0
+PASS floor_momentum       54 s  box_ekin [3.25e-16 2.32e-16 5.03e-17 8.51e-17 1.16e-16 3.48e-17 1.24e-16 1.24e-16] box_both [2.41e-16 2.41e-16 3.42e-16 2.57e-16 2.09e-16 1.34e-17 1.87e-16 1.87e-16] box_vceil [4.11e-18 1.39e-17 1.23e-17 2.05e-18 1.9e-17 0 0 0] box_min 0.00104 exch_ratio 1.18 sp_init 3.83e-16 cs_init 6.61e-17 restart 1 retry 1 layout 1 warnings 0
+PASS ceiling_metric        9 s  sp_dvphi 0 sp_dcap 0 sp_vtheta 0 sp_scale_ok 1 sp_capped 1408 cs_dvphi 6.31e-16 cs_dcap 6.31e-16 cs_vtheta 1.5e-16 cs_scale_ok 1 cs_capped 2928
+PASS cmdline_keys          9 s  same 0 note 1 typo 1 block 1
+PASS key_fatal            22 s  same 0 sp_ppm4 1 mhd_wenoz 1 polar 1 polar_cart 1 wb_all_ppm4 1 wb_rho 1 fofc_hlle 1 emf_diss 1 views_cs 1
+PASS restart_keys         19 s  named 0 line 1 same 0 rm_note 1 rm_same 0 rm_fatal 1
+PASS idort_shadow          3 s  L1 0.0224
+PASS idort_shadow_gl       3 s  L1 0.0196
+PASS diffusion            36 s  errD [-0.000815 -7.79e-08 1.38e-10] L1 [0.00137 0.00117 0.00117] warnings 0 errD_tau1 -0.0817 L1_tau1 0.0118 errD_2d -9.29e-07 L1_2d 0.00659 th_min 1.15e-17 th_max -0.0392
+PASS advect_uniform        7 s  dT 5.39e-10 dE 2.68e-08 warnings 0
+32 passed, 0 failed, 719 s
