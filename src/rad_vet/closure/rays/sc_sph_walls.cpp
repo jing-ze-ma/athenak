@@ -330,8 +330,9 @@ void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
 //! \brief a layered mesh: the records across its 1:2 x1 interfaces (the x1 links stop
 //! there), through the layer exchange (LayerBV::FillCC without slopes): a finer receiver
 //! takes its coarse cell's intensities, a coarser one the mean of its 2x2 (2) children.
-//! sums (the slab's F2, FX, F3 slots, per area): the interface face FX is not handed
-//! (each side's own, the coarse one the fine sub-faces' mean, FixFlux); a lateral face
+//! sums (the slab's F2, FX, F3 slots, per area): the interface face FX goes from a finer
+//! sender as its sub-faces' mean, not from a coarser one (a finer side above the face
+//! makes its own, from its exits; one below takes the coarse face); a lateral face
 //! sum goes to the faces on it, a fine one's per-area mean (child-internal faces
 //! dropped), a coarse one's value on its fine faces, on an internal one the mean of
 //! the coarse faces beside it
@@ -356,7 +357,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     const bool fs = sums && ro(2*m + 1 - side,0) == 1;   // (a finer sender)
     const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
-    const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? 0.0
+    const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
                  : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
     t_(m,q,ks + t/nx2,js + t % nx2,isrc) = f*b_(m,q*nk + t);
   });
@@ -366,7 +367,8 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
     if (ro(2*m + side,0) == 0) {return;}
     const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
     const int k = ks + t/nx2, j = js + t % nx2;
-    Real v = (sums && q >= 4 && q < 8) ? 0.0 : t_(m,q,k,j,idst);
+    Real v = (sums && q >= 4 && q < 8 && ro(2*m + side,0) == 1) ? 0.0
+                                                                : t_(m,q,k,j,idst);
     // (a finer receiver's face inside a coarse cell: the mean of the coarse faces on
     // either side, so its two children share the coarse cell's lateral divergence)
     if (sums && ro(2*m + side,0) == 1 && !on) {

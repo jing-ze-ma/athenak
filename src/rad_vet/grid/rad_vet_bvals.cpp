@@ -239,9 +239,6 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
         // (in the Krylov solve piecewise constant: linear, the interface rows an
         // M-matrix, D4; else the limited slope, which the right-hand side carries)
         pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc, !cln_layc);
-        if (s.a.data() == cln_s.data() && s.c0 <= CLN_FX && s.c0 + s.nc >= CLN_FX + 4) {
-          ScLayFx(false);
-        }
       }
     } else {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
