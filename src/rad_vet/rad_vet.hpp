@@ -1374,12 +1374,15 @@ class RadiationVet {
   DvceArray1D<int> vgd_x1mo;  // blocks by level (the shell list order)
   DvceArray2D<int> vgd_x1sl;  // (up, m): the on-rank block ScX1Pass hands to m, -1 none
   bool vgd_x1lay = false;     // a layered mesh with 1:2 x1 interfaces (ScX1Layer)
+  DvceArray1D<int> vgd_x1fi;  // (m): 1 / 2 its inner / outer side the finer of one
+  DvceArray4D<Real> vgd_x1fx; // (m, 4, nx3, nx2): a fine-below top face's own sums
   std::vector<int> vgd_shlv[2];   // (level): first code of the level in vgd_shl[pass]
   DvceArray2D<Real> vgd_x1b, vgd_x1r;    // (m, v): one shell to / from the x1 neighbour
   void ScX1Hand(const bool up);
   void ScCutSet();
-  void ScX1Pass(const bool up, const int nv = 0);
-  void ScX1Layer(const bool up, const int nv);
+  void ScX1Pass(const bool up, const int nv = 0, const bool sums = false);
+  void ScX1Layer(const bool up, const int nv, const bool sums);
+  void ScLayFx(const bool save);
   DvceArray4D<int> vgd_rmap;   // (m, k, j, d): mirror direction at a reflecting top
   void ScTopMirror();
   DvceArray3D<Real> vgd_isc;   // (m, k, j): flux ratio of a reflecting inner x1

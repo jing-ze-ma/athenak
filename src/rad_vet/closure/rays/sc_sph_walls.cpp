@@ -278,15 +278,16 @@ void RadiationVet::ScInnerMirror() {
 //! \brief vgd_x1b(m, :) of every MeshBlock to vgd_x1r of its x1 neighbour above (up)
 //! or below: on-rank a copy on the sweep stream, else one message per block from and
 //! into the device buffers (no host copy).  nv > 0: the records are nv intensities per
-//! lateral cell, which also cross the 1:2 interfaces of a layered mesh (ScX1Layer)
+//! lateral cell (sums: the slab's 12 face-sum slots), which also cross the 1:2
+//! interfaces of a layered mesh (ScX1Layer)
 
-void RadiationVet::ScX1Pass(const bool up, const int nv) {
+void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
   if (vgd_x1lay) {
     if (nv <= 0) {
-      ScFatal("a 1:2 x1 layer interface hands over only the rays' intensities, not the "
-              "face sums (name rad_vet/closure_consistency = false)");
+      ScFatal("a 1:2 x1 layer interface hands over only the rays' intensities and the "
+              "slab's face sums (name rad_vet/closure_consistency = false)");
     }
-    ScX1Layer(up, nv);
+    ScX1Layer(up, nv, sums);
   }
   const int nmb = pmy_pack->nmb_thispack, u = up ? 1 : 0;
   const int cnt = vgd_x1b.extent_int(1);
@@ -328,9 +329,13 @@ void RadiationVet::ScX1Pass(const bool up, const int nv) {
 //! \fn void RadiationVet::ScX1Layer
 //! \brief a layered mesh: the records across its 1:2 x1 interfaces (the x1 links stop
 //! there), through the layer exchange (LayerBV::FillCC without slopes): a finer receiver
-//! takes its coarse cell's intensities, a coarser one the mean of its 2x2 (2) children
+//! takes its coarse cell's intensities, a coarser one the mean of its 2x2 (2) children.
+//! sums (the slab's F2, FX, F3 slots, per area): the interface face FX is not handed
+//! (each side's own, the coarse one the fine sub-faces' mean, FixFlux); a lateral face
+//! sum goes to the faces on it, a fine one's per-area mean (child-internal faces
+//! dropped), a coarse one's value on its fine faces (zero on the internal ones)
 
-void RadiationVet::ScX1Layer(const bool up, const int nv) {
+void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nx2 = indcs.nx2, nk = indcs.nx3*nx2;
@@ -342,16 +347,25 @@ void RadiationVet::ScX1Layer(const bool up, const int nv) {
                        indcs.nx1 + 2*ng);
   auto b_ = vgd_x1b;
   auto r_ = vgd_x1r;
+  auto ro = pm->play->Roles();
+  const bool d3 = (indcs.nx3 > 1);
+  // (sums, q/4 = 0 F2, 1 FX, 2 F3: a face family's faces of even index lie on the
+  // coarse faces, the odd ones inside a coarse cell)
   par_for("vet_vgd_x1lay_pack", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
-    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = b_(m,q*nk + t);
+    const bool fs = sums && ro(2*m + 1 - side,0) == 1;   // (a finer sender)
+    const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
+    const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? 0.0
+                 : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
+    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = f*b_(m,q*nk + t);
   });
   pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nv, false);
-  auto ro = pm->play->Roles();
   par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int q, const int t) {
     if (ro(2*m + side,0) == 0) {return;}
-    r_(m,q*nk + t) = t_(m,q,ks + t/nx2,js + t % nx2,idst);
+    const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
+    const bool z = sums && ((q >= 4 && q < 8) || (ro(2*m + side,0) == 1 && !on));
+    r_(m,q*nk + t) = z ? 0.0 : t_(m,q,ks + t/nx2,js + t % nx2,idst);
   });
 }
 
