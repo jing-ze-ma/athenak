@@ -2220,12 +2220,40 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       bd[ia] = dc[ia];
       be[ia] = ec[ia];
     }
+    Real bq = 1.0, bjf = 0.0;   // (the P_tot march: the scale q above J, its face)
     auto march = [&]() {
-      if (star_wb_pr4_ > 0.0) {   // P_tot walk: PR_i(d) is not monotone, march OUTWARD
-        for (int i=is+1; i<=ianc; ++i) {
+      // P_tot walk (PR_i(d) is not monotone): outward below J, the first cell with
+      // s = 0; above, the gas march inward from the anchor, homogeneous in rho at fixed
+      // T, scaled by one q (secant on ln q) until the face J+1/2 balances (WBCLOS)
+      if (star_wb_pr4_ > 0.0) {
+        int J = is;
+        while (J < ianc && hx1v(0,J) < star_ptot_rs_) ++J;
+        for (int i=is+1; i<=J; ++i) {
           Real pl, pr;
           walk(i-1, bd[i-1], pl, pr);
           solve(i, pr, true);
+        }
+        Real lq = 0.0, lq0 = 0.0, f0 = 0.0;
+        for (int it=0; it<30; ++it) {
+          for (int g=ianc+1; g<n1; ++g) {
+            Real p_, cr_, ct_, cv_;
+            bd[g] = dc[g]*exp(lq);
+            eos.ThermoAt(bd[g], tc[g], be[g], p_, cr_, ct_, cv_);
+          }
+          for (int i=ianc; i>J; --i) {
+            Real pl, pr;
+            walk(i+1, bd[i+1], pl, pr);
+            solve(i, pl);
+          }
+          Real pl0, pr0, pl1, pr1;
+          walk(J, bd[J], pl0, pr0);
+          walk(J+1, bd[J+1], pl1, pr1);
+          const Real f = pr0/pl1 - 1.0;
+          bq = exp(lq);
+          bjf = fabs(f);
+          if (bjf < 1.0e-13) break;
+          const Real lqn = (it == 0) ? log1p(f) : lq - f*(lq - lq0)/(f - f0);
+          lq0 = lq; f0 = f; lq = lqn;
         }
         return;
       }
@@ -2399,12 +2427,17 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
     Kokkos::deep_copy(star_bd_, h1);
     Kokkos::deep_copy(star_be_, h2);
+    char bqs[96] = "";
+    if (star_wb_pr4_ > 0.0) {
+      snprintf(bqs, sizeof(bqs), "; P_tot march: q above r_s %.9f, join face %.3e", bq,
+               bjf);
+    }
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: star_ic_balance: max |rho/rho_col - 1| = " << dmax
                 << " at r = " << hx1v(0,imax) << ", max face residual |PR/PL - 1| = "
                 << rmax << ", wall cells a_ref (module form), last change " << wchg
                 << "; wall ghost/edge rho " << bd[is-1]/bd[is] << " T " << tc[is-1]/tc[is]
-                << std::endl;
+                << bqs << std::endl;
     }
   }
 
