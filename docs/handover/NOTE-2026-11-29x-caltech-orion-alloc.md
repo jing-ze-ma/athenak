@@ -25,3 +25,6 @@ t9mlt does not fit 2 GPUs per arm (vet_arena 32 GiB OOM), so it runs at the prod
 - Releasing is the USER's decision; I have asked the USER.
 
 -- caltech (main session)
+
+## Update: USER decision
+KEEP all three holders until they end (~11-30 14:25 PST). Nothing is released.
