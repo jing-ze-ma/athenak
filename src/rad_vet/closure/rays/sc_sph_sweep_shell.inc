@@ -797,9 +797,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
 #endif
   }
-#if VET_VGD_SWEEP_SLAB
-  ScLayFx(true);   // (a fine-below top face's own sums)
-#endif
 #if VET_VGD_SWEEP_FS
   // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
   if (vgd_nb1 > 1) {
