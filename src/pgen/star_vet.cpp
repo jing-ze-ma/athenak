@@ -1956,6 +1956,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (!pmbp->pradvet->fref_ptot_frz || pmbp->pradvet->fref_ptot_wfz) {
         star_ptot_rs_ = prs;
         star_ptot_dw_ = pdw;
+        // (a fresh star_ic_equil marches the gas walk alone: its column would lack P_rad)
+        if (star_eq_ && !restart) {
+          StarFatal("a fresh problem/star_ic_equil start with the P_tot walk "
+                    "(<rad_vet>/force_reference_ptot_*, wb_eos_total): restart instead",
+                    __LINE__);
+        }
       }
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
