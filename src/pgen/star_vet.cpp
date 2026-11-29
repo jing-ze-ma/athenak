@@ -1957,14 +1957,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         star_ptot_rs_ = prs;
         star_ptot_dw_ = pdw;
         star_wb_pr4_ = 4.0*pmbp->pradvet->arad/3.0;   // (the IC marches walk P_tot too)
-        // (the fresh star_ic_balance / star_ic_equil P_tot march does not converge yet)
-        const bool bal = pin->DoesParameterExist("problem", "star_ic_balance") &&
-                         pin->GetBoolean("problem", "star_ic_balance");
-        if ((star_eq_ || bal) && !restart) {
-          StarFatal("a fresh star_ic_balance / star_ic_equil start with the P_tot walk "
-                    "(<rad_vet>/force_reference_ptot_*, wb_eos_total): restart instead",
-                    __LINE__);
-        }
       }
     }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
@@ -2150,18 +2142,19 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       piph = s3.p;
     };
     Real rmax = 0.0;
-    auto solve = [&](const int i, const Real target) {  // PR_i(d_i) = target
+    auto solve = [&](const int i, const Real target, const bool out = false) {
+      // PR_i(d_i) (PL_i if out) = target
       Real pl, pr;
       Real x0 = log(bd[i]), x1 = x0 + 1.0e-6;
       walk(i, exp(x0), pl, pr);
-      Real f0 = pr/target - 1.0;
+      Real f0 = (out ? pl : pr)/target - 1.0;
       walk(i, exp(x1), pl, pr);
-      Real f1 = pr/target - 1.0;
+      Real f1 = (out ? pl : pr)/target - 1.0;
       for (int it=0; it<60 && fabs(f1) > 1.0e-15 && f1 != f0; ++it) {
         const Real x2 = x1 - f1*(x1 - x0)/(f1 - f0);
         x0 = x1; f0 = f1; x1 = x2;
         walk(i, exp(x1), pl, pr);
-        f1 = pr/target - 1.0;
+        f1 = (out ? pl : pr)/target - 1.0;
       }
       rmax = std::max(rmax, fabs(f1));
       bd[i] = exp(x1);
@@ -2200,8 +2193,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return (1.0 - w)*hphig[n] + w*hphig[n+1];
     };
     auto seg = [&](const Real a_, const Real ra, const Real rb) {   // Phi_eff(rb) - (ra)
-      if (star_gmc_) return phig(rb) - phig(ra) - a_*(rb - ra);
-      return star_gm_*(1.0/ra - 1.0/rb) - a_*(rb - ra);
+      const Real as = (1.0 - WBPtotWeight(ra, star_ptot_rs_, star_ptot_dw_))*a_;
+      if (star_gmc_) return phig(rb) - phig(ra) - as*(rb - ra);
+      return star_gm_*(1.0/ra - 1.0/rb) - as*(rb - ra);
     };
     // star_wind_ic: the march starts below r_c (the wind cells keep their IC)
     int ianc = ie;
@@ -2227,6 +2221,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       be[ia] = ec[ia];
     }
     auto march = [&]() {
+      if (star_wb_pr4_ > 0.0) {   // P_tot walk: PR_i(d) is not monotone, march OUTWARD
+        for (int i=is+1; i<=ianc; ++i) {
+          Real pl, pr;
+          walk(i-1, bd[i-1], pl, pr);
+          solve(i, pr, true);
+        }
+        return;
+      }
       for (int i=ianc; i>=is; --i) {
         Real pl, pr;
         walk(i+1, bd[i+1], pl, pr);
