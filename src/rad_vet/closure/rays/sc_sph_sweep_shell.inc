@@ -29,6 +29,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
   auto x1f_ = vgd_x1f;
+  auto fi_ = vgd_x1fi;   // (the finer sides of 1:2 x1 interfaces)
   // outside the block: on-rank neighbours are read from their interior (re-indexed at
   // a wall), remote ones from the band filled per shell by ScHalo (vgd_raw: owner or
   // band, re-indexed at the read)
@@ -83,7 +84,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // x1 periodic: the pass's entry (ScSweepX1)
   const int x1p_ = vgd_x1p;
   const bool x1si_ = vet_x1src, x1m_ = (vgd_nb1 > 1);
-  auto fi_ = vgd_x1fi;
   auto x1hw_ = vgd_x1hw;
   // boundary beams (ImplBeamInit) of the inner face
   auto bmi_ = ibm_i;

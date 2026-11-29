@@ -228,8 +228,8 @@ void LayerCheck(MeshBlockPack *pp) {
   if (sp && pp->pmhd != nullptr && pp->pradvet != nullptr) {
     no = "<rad_vet> with <mhd> on spherical polar";
   }
-  if (sp && pp->pradvet != nullptr && (!pp->pradvet->cln_edd || pp->pradvet->vgd_on)) {
-    no = "<rad_vet> on spherical polar with closure_form other than eddington";
+  if (sp && pp->pradvet != nullptr && !pp->pradvet->cln_edd && !pp->pradvet->vgd_on) {
+    no = "<rad_vet> on spherical polar with closure_form other than eddington or sc rays";
   }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();

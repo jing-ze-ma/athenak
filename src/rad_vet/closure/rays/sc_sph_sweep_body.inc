@@ -512,7 +512,9 @@
 #if VET_VGD_SWEEP_FS
           // leaving through the inner (not past its tangent, else -1) or top face: the
           // chord from the centre at chi_0, S_0
-          if (inw ? ((x1f_(m) & 1) && l == lcb) : ((x1f_(m) & 2) && l == n1 - 1)) {
+          // (and on the finer side of a 1:2 x1 interface, ScSpFaceX1)
+          if (inw ? (((x1f_(m) & 1) && l == lcb) || ((fi_(m) & 1) && l == 0))
+                  : (((x1f_(m) | fi_(m)) & 2) && l == n1 - 1)) {
             const Real rb = cx1f(m,inw ? i : (i + 1));
             Real xe = -1.0;
             if (!inw || p2 < rb*rb) {
