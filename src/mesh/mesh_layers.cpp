@@ -538,13 +538,16 @@ void LayerBV::BuildPlan(Kind kind) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void LayerBV::Exchange
+//! \fn bool LayerBV::Exchange
 //! \brief copies the plan's elements of src (flat: m mstride + v vstride + offset) into
-//! the staging stg[kind] (blocking)
+//! the staging stg[kind]; wait false: the first call packs and posts, every call returns
+//! true once the messages are in and staged (the consumer then resets p.st)
 
-void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int nv,
-                       int e2, int e1) {
+bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int nv,
+                       int e2, int e1, const bool wait) {
   Plan &p = plan[kind];
+  if (p.st == 2 && !wait) return true;
+  if (p.st != 0 && wait) LayFatal("internal: a blocking exchange while one is pending");
   const int nmb = pmy_pack->nmb_thispack;
   DvceArray5D<Real> &st = stg[kind];
   if (st.extent_int(0) != 2*nmb || st.extent_int(1) != nv) {
@@ -554,7 +557,7 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   if (p.rbuf.extent_int(0) < p.nr*nv) p.rbuf = DvceArray1D<Real>("lay_rb", p.nr*nv);
   auto sb = p.sbuf, rb = p.rbuf;
   auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro;
-  if (p.ns > 0) {
+  if (p.st == 0 && p.ns > 0) {   // (in flight: packed and posted already)
     const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
     const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
                     2*pmy_pack->pmesh->mb_indcs.ng : 1) + 1;
@@ -568,9 +571,9 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   const int me = global_variable::my_rank;
   int os = 0, orc = 0;
 #if MPI_PARALLEL_ENABLED
-  std::vector<MPI_Request> req;
+  auto &req = p.req;
 #endif
-  for (std::size_t q = 0; q < p.peer.size(); ++q) {
+  for (std::size_t q = 0; p.st == 0 && q < p.peer.size(); ++q) {
     const int ns = p.scnt[q]*nv, nr = p.rcnt[q]*nv;
     if (p.peer[q] == me) {
       if (ns != nr) LayFatal("internal: a self message of two lengths");
@@ -595,9 +598,17 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     os += ns;
     orc += nr;
   }
+  p.st = 1;
 #if MPI_PARALLEL_ENABLED
   if (!req.empty()) {
-    MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
+    int done = 1;
+    if (wait) {
+      MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
+    } else {
+      MPI_Testall(static_cast<int>(req.size()), req.data(), &done, MPI_STATUSES_IGNORE);
+    }
+    if (!done) return false;
+    req.clear();
   }
 #endif
   const int sz = n3s*n2s*n1s;
@@ -608,25 +619,28 @@ void LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
       sp[(rmv(e)*nv + v)*sz + rov(e)] = rb(e*nv + v);
     });
   }
+  p.st = wait ? 0 : 2;
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void LayerBV::FillCC
+//! \fn bool LayerBV::FillCC
 //! \brief the ghost cells across the interfaces: fine side = minmod-limited lateral
 //! prolongation (children at -/+ 1/4 of the coarse width keep the coarse mean), coarse
 //! side
 //! = mean of the children
 
-void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
+bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
                      const DvceArray4D<Real> *phi, const int c0, int nc,
-                     const bool slope, const int im) {
+                     const bool slope, const int im, const bool wait) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
   const int n1 = u.extent_int(4);
   if (nc < 0) nc = na - c0;
   const int nv = nc;
-  Exchange(kCC, u.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1, nv,
-           n2, n1);
+  if (!Exchange(kCC, u.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1,
+                nv, n2, n1, wait)) return false;
+  plan[kCC].st = 0;
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const bool td = pmy_pack->pmesh->three_d, p2 = per2, p3 = per3;
@@ -783,21 +797,23 @@ void LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     for (int v = 0; v < nv; ++v) u(m,c0+v,k,j,i) = st(ms,v,t3i,t2i,D);
     Kokkos::atomic_add(&cnt(0), 1);
   });
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void LayerBV::FixFlux
+//! \fn bool LayerBV::FixFlux
 //! \brief the coarse interface faces' x1 fluxes = mean of the fine sub-face fluxes
 
-void LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
-                      const int im) {
+bool LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
+                      const int im, const bool wait) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int na = flx.extent_int(1), n3 = flx.extent_int(2), n2 = flx.extent_int(3);
   const int n1 = flx.extent_int(4);
   if (nc < 0) nc = na - c0;
   const int nv = nc;
-  Exchange(kFlx, flx.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1,
-           nv, n2, n1);
+  if (!Exchange(kFlx, flx.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1,
+                n3*n2*n1, nv, n2, n1, wait)) return false;
+  plan[kFlx].st = 0;
   const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, js = id.js;
   const int ks = id.ks;
   const bool td = pmy_pack->pmesh->three_d;
@@ -831,24 +847,26 @@ void LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
                                 (st(ms,v,t3+1,t2,0) + st(ms,v,t3+1,t2+1,0)))
                         : 0.5*(st(ms,v,0,t2,0) + st(ms,v,0,t2+1,0));
   });
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void LayerBV::FixEMF
+//! \fn bool LayerBV::FixEMF
 //! \brief the coarse interface edges' E2, E3 = mean of the fine edges on them (line
 //! means; spherical polar: L_c E_c = sum L_f E_f with the edge lengths L)
 
-void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
+bool LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, js = id.js;
   const int je = id.je, ks = id.ks, ke = id.ke;
   const bool td = pmy_pack->pmesh->three_d;
   auto ex4 = [&](Kind k, const DvceArray4D<Real> &a) {
-    Exchange(k, a.data(), a.extent_int(1)*a.extent_int(2)*a.extent_int(3), 0, 1,
-             a.extent_int(2), a.extent_int(3));
+    return Exchange(k, a.data(), a.extent_int(1)*a.extent_int(2)*a.extent_int(3), 0, 1,
+                    a.extent_int(2), a.extent_int(3), wait);
   };
-  ex4(kE2, e.x2e);
-  ex4(kE3, e.x3e);
+  const bool in2 = ex4(kE2, e.x2e), in3 = ex4(kE3, e.x3e);
+  if (!(in2 && in3)) return false;
+  plan[kE2].st = plan[kE3].st = 0;
   auto s2 = stg[kE2], s3 = stg[kE3];
   auto in = inf.d_view;
   auto e2 = e.x2e, e3 = e.x3e;
@@ -878,10 +896,11 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
     }
     e3(m,k,j,i) = td ? 0.5*(s3(ms,0,t3,t2,0) + s3(ms,0,t3+1,t2,0)) : s3(ms,0,0,t2,0);
   });
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void LayerBV::FillFC
+//! \fn bool LayerBV::FillFC
 //! \brief the ghost face field across the interfaces. Coarse side: face means of the
 //! children. Fine side, per coarse parent cell (c1 x c2 x c3 children, c = 1 or 2):
 //! 1. the children's faces on the parent's faces: minmod-limited, mean-preserving
@@ -900,15 +919,15 @@ void LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e) {
 //! the arrays if any, so the fine block's own interface faces are kept):
 //! sum A B = 0 in every written ghost cell.
 
-void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
+bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto ex4 = [&](Kind k, const DvceArray4D<Real> &a) {
-    Exchange(k, a.data(), a.extent_int(1)*a.extent_int(2)*a.extent_int(3), 0, 1,
-             a.extent_int(2), a.extent_int(3));
+    return Exchange(k, a.data(), a.extent_int(1)*a.extent_int(2)*a.extent_int(3), 0, 1,
+                    a.extent_int(2), a.extent_int(3), wait);
   };
-  ex4(kB1, b.x1f);
-  ex4(kB2, b.x2f);
-  ex4(kB3, b.x3f);
+  const bool in1 = ex4(kB1, b.x1f), in2 = ex4(kB2, b.x2f), in3 = ex4(kB3, b.x3f);
+  if (!(in1 && in2 && in3)) return false;
+  plan[kB1].st = plan[kB2].st = plan[kB3].st = 0;
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const int nx2 = id.nx2, nx3 = id.nx3;
@@ -1205,4 +1224,5 @@ void LayerBV::FillFC(const DvceFaceFld4D<Real> &b) {
       }
     }
   });
+  return true;
 }

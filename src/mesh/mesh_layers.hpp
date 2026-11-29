@@ -65,23 +65,31 @@ class LayerBV {
   // (components c0 .. c0 + nc - 1 only; nc < 0: to the last; slope false: the fine side
   // takes its coarse cell's value, linear in u)
   // (im: index of m_r in u, its basis moves on spherical polar; -1: scalars only)
-  void FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
+  // (wait false, from a task: the first call posts the exchange and every call returns
+  // false while its messages are in flight, so the task list keeps cycling; true: done)
+  bool FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
               const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1,
-              const bool slope = true, const int im = -1);
-  void FillFC(const DvceFaceFld4D<Real> &b);   // ghost face field
+              const bool slope = true, const int im = -1, const bool wait = true);
+  bool FillFC(const DvceFaceFld4D<Real> &b, const bool wait = true);   // ghost face field
   // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
   // last; im: index of m_r, m_phi = im + 2 in the torque form on spherical polar)
-  void FixFlux(const DvceArray5D<Real> &flx, const int c0 = 0, int nc = -1,
-               const int im = -1);
-  void FixEMF(const DvceEdgeFld4D<Real> &e);   // coarse interface edges (E2, E3)
+  bool FixFlux(const DvceArray5D<Real> &flx, const int c0 = 0, int nc = -1,
+               const int im = -1, const bool wait = true);
+  // coarse interface edges (E2, E3)
+  bool FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait = true);
   // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
   void Geometry();   // spherical polar: stages the other side's volumes, angles, areas
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
+  // an exchange (of kind k; -1: any) posted and not yet taken (the task's next call)
+  bool Pending(const int k = -1) const {
+    for (int q = 0; q < kNKind; ++q) {if ((k < 0 || q == k) && plan[q].st) return true;}
+    return false;
+  }
   // (public: CUDA's extended device lambdas need an accessible enclosing function)
-  void Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
-                int e1);
+  bool Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
+                int e1, const bool wait = true);
 
  private:
   struct Plan {
@@ -89,6 +97,10 @@ class LayerBV {
     DvceArray1D<int> sm, so, rm, ro;     // send: block, offset; recv: slot, offset
     DvceArray1D<Real> sbuf, rbuf;
     int ns = 0, nr = 0;
+    int st = 0;   // 0 idle, 1 in flight, 2 staged (its consumer resets it)
+#if MPI_PARALLEL_ENABLED
+    std::vector<MPI_Request> req;
+#endif
   };
   MeshBlockPack *pmy_pack;
   Plan plan[kNKind];
