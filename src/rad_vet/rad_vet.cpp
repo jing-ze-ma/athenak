@@ -121,17 +121,21 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   ImplicitInit(pin);
   // clean sc rays with a reflecting top: the mirror reads the last build
   cln_scmem = vgd_on && sph_geom && ibc_x1max == VET_IBC_REFLECT;
-  // the ray cut (RayCut): sc rays on 3-D sp, one MeshBlock along x1, no reflecting
-  // top
+  // the ray cut (RayCut): sc rays on 3-D sp, no reflecting top; rad_vet/ray_cut (default
+  // true) needs one MeshBlock along x1
   const Mesh *pm = ppack->pmesh;
-  const bool ok = vgd_on && sph_geom &&
-                  pm->three_d && !pm->multilevel && pm->mesh_indcs.nx1 == indcs.nx1 &&
-                  !cln_scmem;
+  const bool ok = vgd_on && sph_geom && pm->three_d && !pm->multilevel && !cln_scmem &&
+                  pin->GetOrAddBoolean("rad_vet", "ray_cut", true);
+  if (ok && pm->mesh_indcs.nx1 != indcs.nx1) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "rad_vet/ray_cut: the cut needs one MeshBlock along x1 (name "
+              << "rad_vet/ray_cut = false)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> clean_ray_cut: not applicable here (staggered sc rays on "
-              << "3-D spherical polar or the cubed sphere, one MeshBlock along x1 only)"
-              << std::endl;
+    std::cout << "<rad_vet> clean_ray_cut: off (rad_vet/ray_cut = false, or not sc rays "
+              << "on 3-D spherical polar without a reflecting top)" << std::endl;
   }
   if (cln_rcut_on) {
     cln_rcut_wait = pin->GetOrAddInteger("rad_vet","ray_cut_wait",10);
