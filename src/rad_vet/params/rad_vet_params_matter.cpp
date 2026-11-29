@@ -355,11 +355,19 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
   // force_reference_ptot_rmax (with force_reference_tau): the reference is the walk's own
   // radiation pressure difference below this radius (the problem generator's)
+  // wb_eos_total (read only when named): the WB walk below force_reference_ptot_rmax
+  // takes the total LTE EOS p + a T^4/3, and the reference is that walk's own P_rad
+  // force at every stage (no lag, no target)
+  if (pin->DoesParameterExist("rad_vet", "wb_eos_total")) {
+    fref_stage = pin->GetBoolean("rad_vet", "wb_eos_total");
+    if (fref_stage && !(fref_tau >= 0.0)) fref_tau = 0.0;
+  }
   if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax")) {
     fref_ptot_rmax = pin->GetReal("rad_vet", "force_reference_ptot_rmax");
     fref_ptot_dw = pin->GetOrAddReal("rad_vet", "force_reference_ptot_width", 0.0);
     fref_ptot_frz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_freeze", false);
-    fref_ptot_wfz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_walkfrz", false);
+    fref_ptot_wfz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_walkfrz",
+                                         false);
     fref_ptot_frz = fref_ptot_frz || fref_ptot_wfz;
     if (!(fref_tau >= 0.0) || !(fref_ptot_rmax > 0.0)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
