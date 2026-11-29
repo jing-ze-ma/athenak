@@ -942,7 +942,7 @@ void CounterKeep::Cycle(Mesh *pm) {
   if (!s.have) return;
   auto *pvet = pm->pmb_pack->pradvet;
   auto *ph = pm->pmb_pack->phydro;
-  Real d[11] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  Real d[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   if (pvet != nullptr && s.hpos) {
     using namespace radvet;   // NOLINT(build/namespaces)
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->pos_cnt_d);
@@ -965,19 +965,21 @@ void CounterKeep::Cycle(Mesh *pm) {
   FloorPaid(pm, p);
   d[9] = p[0] - s.pay[0];
   d[10] = p[1] - s.pay[1];
+  d[11] = pm->ecounter.flr_de_v - s.ec[4];   // (the C2P floors' energy, every mesh)
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, d, 11, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, d, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   // (the face FCT's count and the auto-BE decision are the same on every rank)
   const Real fl = (pvet != nullptr) ? pvet->t2_ffct_left - s.ffl : 0.0;
   const int abe = (pvet != nullptr && pvet->t2_abe_now && !pvet->t2_beonly) ? 1 : 0;
   if (global_variable::my_rank != 0) return;
   if (!(d[0] > 0.0 || d[2] > 0.0 || d[5] > 0.0 || d[6] > 0.0 || d[7] > 0.0 ||
-        d[9] != 0.0 || d[10] != 0.0 || fl > 0.0 || abe)) return;
+        d[9] != 0.0 || d[10] != 0.0 || d[11] != 0.0 || fl > 0.0 || abe)) return;
   std::printf("CLEAN FALLBACK cycle %d: pos_gas %.0f (from E %.3e) e_floor %.0f (from "
               "gas %.3e, column %.3e) ffct_left %.0f auto_be %d floorcap v %.0f T %.0f "
-              "c2p_dfloor %.0f (mass %.3e) floor_pay %.3e (unpaid %.3e)\n", pm->ncycle,
-              d[0], d[1], d[2], d[3], d[4], fl, abe, d[5], d[6], d[7], d[8], d[9], d[10]);
+              "c2p_dfloor %.0f (mass %.3e) c2p_efloor %.3e floor_pay %.3e (unpaid %.3e)\n",
+              pm->ncycle, d[0], d[1], d[2], d[3], d[4], fl, abe, d[5], d[6], d[7], d[8], d[11],
+              d[9], d[10]);
 }
 
 }  // namespace dtretry
