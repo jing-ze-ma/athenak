@@ -250,40 +250,44 @@ void RadiationVet::ScInnerMirror() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScX1Pass
 //! \brief vgd_x1b(m, :) of every MeshBlock to vgd_x1r of its x1 neighbour above (up)
-//! or below (on-rank copy or one message per block)
+//! or below: on-rank a copy on the sweep stream, else one message per block from and
+//! into the device buffers (no host copy)
 
 void RadiationVet::ScX1Pass(const bool up) {
-  Mesh *pm = pmy_pack->pmesh;
-  const int nmb = pmy_pack->nmb_thispack, g0 = pmy_pack->gids;
+  const int nmb = pmy_pack->nmb_thispack, u = up ? 1 : 0;
   const int cnt = vgd_x1b.extent_int(1);
-  Kokkos::fence();
-  auto bh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_x1b);
-  auto rh = Kokkos::create_mirror_view(vgd_x1r);
+  auto b_ = vgd_x1b;
+  auto r_ = vgd_x1r;
+  auto sl_ = vgd_x1sl;
+  par_for("vet_vgd_x1copy", vgd_cur, 0, nmb - 1, 0, cnt - 1,
+  KOKKOS_LAMBDA(const int m, const int t) {
+    const int s = sl_(u,m);
+    if (s >= 0) {r_(m,t) = b_(s,t);}
+  });
 #if MPI_PARALLEL_ENABLED
+  Mesh *pm = pmy_pack->pmesh;
+  const int g0 = pmy_pack->gids, me = global_variable::my_rank;
+  const size_t sb = b_.stride(0), sr = r_.stride(0);
   std::vector<MPI_Request> req;
-#endif
   for (int m = 0; m < nmb; ++m) {
-    const int gr = vgd_x1nb[2*m + (up ? 1 : 0)], gs = vgd_x1nb[2*m + (up ? 0 : 1)];
-    if (gr >= 0 && pm->rank_eachmb[gr] == global_variable::my_rank) {
-      for (int t = 0; t < cnt; ++t) {rh(gr - g0,t) = bh(m,t);}
+    const int gr = vgd_x1nb[2*m + u], gs = vgd_x1nb[2*m + 1 - u];
+    if (req.empty() && ((gr >= 0 && pm->rank_eachmb[gr] != me) ||
+                        (gs >= 0 && pm->rank_eachmb[gs] != me))) {
+      vgd_cur.fence();   // (the pack, before a message reads it)
     }
-#if MPI_PARALLEL_ENABLED
-    if (gr >= 0 && pm->rank_eachmb[gr] != global_variable::my_rank) {
+    if (gr >= 0 && pm->rank_eachmb[gr] != me) {
       req.emplace_back();
-      MPI_Isend(&bh(m,0), cnt, MPI_ATHENA_REAL, pm->rank_eachmb[gr], gr, vgd_comm,
-                &req.back());
+      MPI_Isend(b_.data() + m*sb, cnt, MPI_ATHENA_REAL, pm->rank_eachmb[gr], gr,
+                vgd_comm, &req.back());
     }
-    if (gs >= 0 && pm->rank_eachmb[gs] != global_variable::my_rank) {
+    if (gs >= 0 && pm->rank_eachmb[gs] != me) {
       req.emplace_back();
-      MPI_Irecv(&rh(m,0), cnt, MPI_ATHENA_REAL, pm->rank_eachmb[gs], g0 + m, vgd_comm,
-                &req.back());
+      MPI_Irecv(r_.data() + m*sr, cnt, MPI_ATHENA_REAL, pm->rank_eachmb[gs], g0 + m,
+                vgd_comm, &req.back());
     }
-#endif
   }
-#if MPI_PARALLEL_ENABLED
   MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
 #endif
-  Kokkos::deep_copy(vgd_x1r, rh);
 }
 
 //----------------------------------------------------------------------------------------

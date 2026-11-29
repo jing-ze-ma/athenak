@@ -1366,6 +1366,7 @@ class RadiationVet {
   DvceArray1D<int> vgd_x1f;   // (m): 1 innermost, 2 outermost level, 4 reflecting top,
                               // + 8 lx1
   DvceArray1D<int> vgd_x1mo;  // blocks by level (the shell list order)
+  DvceArray2D<int> vgd_x1sl;  // (up, m): the on-rank block ScX1Pass hands to m, -1 none
   std::vector<int> vgd_shlv[2];   // (level): first code of the level in vgd_shl[pass]
   DvceArray2D<Real> vgd_x1b, vgd_x1r;    // (m, v): one shell to / from the x1 neighbour
   void ScX1Hand(const bool up);
