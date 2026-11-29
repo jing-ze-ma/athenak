@@ -71,3 +71,7 @@
   - `<rad_vet> vet_gd: rank 0 fenced seconds: source 8.882621e-01, sweeps 1.637157e+02 (of which per-shell halo+walls 1.505448e+02, of which MPI wait 5.802344e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
 - Ray sweeps take 1.364 s of 2.067 s per cycle. Of that, per-shell halo + walls is 1.255 s and MPI wait 0.484 s. The level-by-level sweep is dominated by the shell halo exchange here. There is no K0s number on this deck to compare against; for a one-level reference, the bsg K0 of 28e had sweeps 0.065 s/cycle (another grid and data).
 - Dumps deleted.
+
+**CORRECTION (s/cycle).** My "61-120" s/cycle included the end-of-run work printed with the cycle-120 elapsed line, about 30 s. Recomputed over cycles 61-119:
+- K0 0.6440 and K0b 0.6419 s/cycle (posted as 1.115 / 1.175).
+- 29b K3s 2.0207 s/cycle (posted as 2.067). The fenced sweep columns are unchanged.
