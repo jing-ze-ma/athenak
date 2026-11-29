@@ -75,3 +75,23 @@
 **CORRECTION (s/cycle).** My "61-120" s/cycle included the end-of-run work printed with the cycle-120 elapsed line, about 30 s. Recomputed over cycles 61-119:
 - K0 0.6440 and K0b 0.6419 s/cycle (posted as 1.115 / 1.175).
 - 29b K3s 2.0207 s/cycle (posted as 2.067). The fenced sweep columns are unchanged.
+
+## 29c: K0s2 = meshblock 256 256 64 (one level along r, one block along theta, 4 along phi), shell deck and keys as K3s, athena_kb2s_8989c720c (md5 2c2e2553, built_in_pgens), 02-03 alone, 4 GPUs
+- K0s2 athena_kb2s_8989c720c 4 GPU hpc-sm-02-03 rc=0 wall=139 s end: Terminating on cycle limit FATAL 0 CW 0
+| arm | GPUs | s/cycle (61-119) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle | builds/cycle | cut shell | VET solve: clean stage steps s/cycle | Krylov it/cycle | stage - rays | total - stage (hydro + rest) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| K0s2 | 4 | 0.7891 | 2.126e+07 | 0.0049 / 0.3373 (0.3340, 0.1403) | 1.0 | n/a | 0.8888 | 79.9 | 0.5466 | -0.0997 |
+| K3s | 4 | 2.0207 | 8.303e+06 | 0.0074 / 1.3643 (1.2545, 0.4835) | 1.0 | n/a | 2.0698 | 81.3 | 0.6981 | -0.0491 |
+- Log lines (K0s2):
+  - `<rad_vet> clean_ray_cut: not applicable here (staggered sc rays on 3-D spherical polar or the cubed sphere, one MeshBlock along x1 only)`
+  - `<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates`
+  - `<rad_vet> vet_gd: 1.210000e+02 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0.000000e+00`
+  - `<rad_vet> vet_gd halo (rank 0): exchanges 6.255700e+04, bytes sent 1.121529e+12 (1.792811e+07 per exchange), post 0.000000e+00 s, partners 2; band-clamped lateral reads (ALL ranks, all sweeps) 0.000000e+00`
+  - `<rad_vet> vet_gd: rank 0 fenced seconds: source 5.916037e-01, sweeps 4.047108e+01 (of which per-shell halo+walls 4.008462e+01, of which MPI wait 1.684022e+01), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+
+### A/B (cycles 61-119)
+- s/cycle: K0s2 0.789, K3s 2.021: **2.56x** for two levels along r.
+- Ray sweeps: 0.337 -> 1.364 s/cycle (4.0x). Per-shell halo+walls: 0.334 -> 1.255. MPI wait: 0.140 -> 0.484.
+- The VET stage steps grow 0.889 -> 2.070 s/cycle at about the same Krylov count (79.9 / 81.3 it/cycle), so the extra time is the sweep.
+- On this deck, two levels along r cost about 2.5x per cycle; the level-by-level sweep and its shell halo dominate.
+- Dumps deleted.
