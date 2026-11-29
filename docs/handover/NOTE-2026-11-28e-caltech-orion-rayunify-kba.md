@@ -95,3 +95,11 @@
 - The VET stage steps grow 0.889 -> 2.070 s/cycle at about the same Krylov count (79.9 / 81.3 it/cycle), so the extra time is the sweep.
 - On this deck, two levels along r cost about 2.5x per cycle; the level-by-level sweep and its shell halo dominate.
 - Dumps deleted.
+
+## 29d: builds (worktree wt_orion1121/rn at 89783b41a; CUDA 12.9 + g++13, HOPPER90, -ffp-contract=off; rns = built_in_pgens for the arms, rn = star_vet for the tiny gate; gate deck tiny_bsg_rel6; 02-11)
+- BUILD rn rc=0 wall=1021 s TUs=278
+- BUILD_OK rn md5=c392c7b2d1431f771294a1c82e486e90 prov=89783b41a8b5b559ea2c8badb46b717633a2fb46
+- GATE FAIL rn: athena_rn_89783b41a md5 c392c7b2 node hpc-sm-02-11 pass1=3.722e-11 log date 11-28 18:06:56 end: Terminating on cycle limit
+- BUILD rns rc=0 wall=1021 s TUs=275
+- BUILD_OK rns md5=a68f849a73d48ba4ab041e9f07d7b101 prov=89783b41a8b5b559ea2c8badb46b717633a2fb46
+- (The gate line of rns is not applicable: built_in_pgens has no star pgen.)
