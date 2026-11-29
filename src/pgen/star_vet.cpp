@@ -157,6 +157,8 @@ bool star_wbwin_ = false;
 bool star_wbdev_ = false;   // (wb_eos_total: the one-shot |w0 - bg|/p line)
 // the P_tot walk's radius and blend width (0: none), for StarAtmPhiEff's share of a_ref
 Real star_ptot_rs_ = 0.0, star_ptot_dw_ = 0.0, star_wb_pr4_ = 0.0;   // (+ 4 a/3)
+Real star_conv_r_ = 1.0e300;   // the column's first convective radius (F_MLT > 0)
+void StarPtotRs(MeshBlockPack *pmbp);
 // he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
 // (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
 bool star_binf_ = false, star_bout_ = false;
@@ -1881,6 +1883,16 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
   }
   DvceArray1D<Real> cphi("star_phieff", nf);
+  for (int n=0; n<nf && star_conv_r_ > 1.0e299; ++n) {
+    if (hM[n] > 0.0) star_conv_r_ = hr[n];
+  }
+  if (pmbp->pradvet != nullptr && pmbp->pradvet->fref_ptot_auto) {   // (r_s from the cut)
+    pmbp->pradvet->fref_rs_hook = [pmbp]() {StarPtotRs(pmbp);};
+    if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rauto")) {   // (rst)
+      pmbp->pradvet->fref_ptot_rmax = pin->GetReal("rad_vet",
+                                                   "force_reference_ptot_rauto");
+    }
+  }
   const Real prs = (pmbp->pradvet != nullptr) ? pmbp->pradvet->fref_ptot_rmax : 0.0;
   const Real pdw = (prs > 0.0) ? pmbp->pradvet->fref_ptot_dw : 0.0;
   std::vector<Real> cw(nf, 0.0);   // (the P_tot walk's share s of the a_ref integral)
@@ -5203,6 +5215,41 @@ void StarAtmPhiEff(const int ia, const int ie, const std::vector<Real> &a,
   }
 }
 
+//! \fn void StarPtotRs
+//! \brief wb_eos_total, automatic r_s: min(the ray cut's radius, the column's first
+//! convective radius), its walk on the fluid and Phi_wb = Phi - int (1 - s) a_ref
+//! rebuilt from the pgen's a_ref (fref_a0); between steps (FrefDynAccept), in the rst
+
+void StarPtotRs(MeshBlockPack *pmbp) {
+  auto *pv = pmbp->pradvet;
+  auto &id = pmbp->pmesh->mb_indcs;
+  const Real rc = pv->RayCutRadius();
+  const Real rs = std::min((rc > 0.0) ? rc : 1.0e300, star_conv_r_);
+  if (!(rs < 1.0e299)) return;
+  pv->fref_ptot_rmax = rs;
+  star_ptot_rs_ = rs;
+  star_ptot_dw_ = pv->fref_ptot_dw;
+  star_wb_pr4_ = 4.0*pv->arad/3.0;
+  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
+  fl.ph->wb_prad4 = star_wb_pr4_;
+  fl.ph->wb_prad_rmax = rs;
+  fl.ph->wb_prad_dw = star_ptot_dw_;
+  star_pin_->SetReal("rad_vet", "force_reference_ptot_rauto", rs);
+  std::vector<Real> pc0, pf0, p0c, p0f, x1v, x1f, ar0, pc, pf;
+  StarAtmRadial(pmbp, pc0, pf0, p0c, p0f, x1v, x1f, ar0);
+  auto sa = Kokkos::subview(pv->fref_a0, 0, id.ks, id.js, Kokkos::ALL);
+  auto ha = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sa);
+  std::vector<Real> a(id.ie - id.is + 1);
+  for (int i=id.is; i<=id.ie; ++i) a[i - id.is] = ha(i);
+  StarAtmPhiEff(id.is, id.ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
+  StarAtmWrite(pmbp, id.is, a, pc, pf);
+  if (global_variable::my_rank == 0) {
+    std::printf("star_vet: wb_eos_total r_s %.6e (ray cut %.6e, convective onset "
+                "%.6e)\n", rs, rc, star_conv_r_);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StarAtmRadial
 //! \brief the radial (block 0, k = ks, j = js) profiles StarAtmPhiEff reads (device)
 void StarAtmRadial(MeshBlockPack *pmbp, std::vector<Real> &pc0, std::vector<Real> &pf0,

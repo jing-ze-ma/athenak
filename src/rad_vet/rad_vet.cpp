@@ -227,6 +227,13 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 //! (cln_fref 3 face to centre, 4 centre to face, WbRadPhi) follow, ghosts exchanged
 
 void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
+  if (fref_ptot_auto && !cln_rcut_on && !(fref_ptot_rmax > 0.0)) {   // (no sc ray cut)
+    RayCutFromState();
+  }
+  if (fref_ptot_auto && fref_rs_hook && RayCutVersion() != fref_rs_ver) {
+    fref_rs_ver = RayCutVersion();   // (the cut moved: r_s and Phi_wb follow)
+    fref_rs_hook();
+  }
   if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
   const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
   const bool ptot = (fref_ptot_rmax > 0.0);
@@ -311,7 +318,7 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
 //! problem generator's (Driver::Initialize, after it)
 
 void RadiationVet::FrefDynRestore() {
-  if (fref_ptot_rmax > 0.0 && fref_a0.extent_int(0) == 0) {   // (the pgen's, kept)
+  if ((fref_ptot_rmax > 0.0 || fref_ptot_auto) && fref_a0.extent_int(0) == 0) {
     fref_a0 = DvceArray4D<Real>("vet_fref_a0", arad_ref.layout());
     Kokkos::deep_copy(fref_a0, arad_ref);
   }

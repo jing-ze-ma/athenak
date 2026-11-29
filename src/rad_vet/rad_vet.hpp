@@ -247,6 +247,11 @@ class RadiationVet {
   Real fref_ptot_rmax = 0.0;
   bool fref_ptot_frz = false;    // force_reference_ptot_freeze: set once, gas-only walk
   bool fref_stage = false;       // wb_eos_total: the walk's P_rad force, every stage
+  // wb_eos_total without force_reference_ptot_rmax: r_s from the ray cut and the
+  // convective onset, set by the problem generator's hook when the cut moves
+  bool fref_ptot_auto = false;
+  int fref_rs_ver = 0;
+  std::function<void()> fref_rs_hook;
   bool fref_ptot_wfz = false;    // force_reference_ptot_walkfrz: the walk's P_rad frozen
   Real fref_ptot_dw = 0.0;       // force_reference_ptot_width: the blend below the radius
   DvceArray4D<Real> fref_a0;     // the pgen's arad_ref (FrefDynRestore), blended with
