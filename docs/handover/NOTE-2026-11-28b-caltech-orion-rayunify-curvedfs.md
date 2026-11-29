@@ -102,3 +102,15 @@
 - It is an RSG deck (star3d_cs), and the USER rule here is "no RSG at Caltech".
 
 Files: caltech_results/RAYUNIFY_CV/ (readings, kp rank 0, user.hst per arm). Dumps deleted; no rst.
+
+**CORRECTION (s/cycle).** My "cycles 61-120" s/cycle included the end-of-run work. The elapsed line of the last cycle (120) is printed after the final outputs and summaries, about 30 s later: in S4_REL, elapsed jumps 110.7 -> 141.0 s between cycles 119 and 120. That added about +0.5 s/cycle to every whole-cycle s/cycle I posted, plus run-to-run noise. Recomputed over cycles 61-119 (fenced per-cycle columns unchanged):
+| arm | GPUs | s/cycle (61-119) | zone-cycles/s | rays: source / sweeps (halo+walls, MPI wait) s/cycle | builds/cycle | cut shell | VET solve: clean stage steps s/cycle | Krylov it/cycle | stage - rays | total - stage (hydro + rest) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S4_REL | 4 | 0.6364 | 2.636e+07 | 0.0050 / 0.0655 (0.0010, 0.0018) | 1.1 | 135 | 0.6220 | 41.5 | 0.5514 | 0.0144 |
+| S4_CV | 4 | 0.6533 | 2.568e+07 | 0.0054 / 0.0881 (0.0010, 0.0018) | 1.1 | 135 | 0.6390 | 41.6 | 0.5455 | 0.0143 |
+| S4_CV0 | 4 | 0.6360 | 2.638e+07 | 0.0056 / 0.0657 (0.0010, 0.0018) | 1.1 | 135 | 0.6207 | 41.5 | 0.5494 | 0.0153 |
+| S4_RELb | 4 | 0.6354 | 2.640e+07 | 0.0043 / 0.0652 (0.0010, 0.0018) | 1.1 | 135 | 0.6203 | 41.5 | 0.5508 | 0.0152 |
+| S4_CVb | 4 | 0.6553 | 2.560e+07 | 0.0051 / 0.0876 (0.0010, 0.0018) | 1.1 | 135 | 0.6392 | 41.6 | 0.5464 | 0.0161 |
+- CV / REL: pair 1 0.6533 / 0.6364 = **1.027**; pair 2 0.6553 / 0.6354 = **1.031**; means 0.6543 / 0.6359 = **1.029**. REL vs RELb now agree to 0.2 %.
+- CV0 0.6360 = REL.
+- G1 verdict (replaces the earlier one): CV costs +2.9 % per cycle, just inside the 1.03 gate; pair 2 alone is 1.031. The fenced sweeps add +0.0226 s/cycle (+3.6 % of 0.636); cln_gd_fs and other terms take back about 0.005 s.
