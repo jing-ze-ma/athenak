@@ -910,6 +910,7 @@ class RadiationVet {
   Real cln_nguard_sum = 0.0, cln_next_sum = 0.0;   // guard falls, extrapolated closures
   WorkVec cln_w;                 // work vectors (CLW_*)
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
+  void LayerMatch(const FaceVars &f, const int n);   // (rad_vet_update.cpp)
   DvceArray5D<Real> cln_fref;   // force_reference = clean: reference force (m,3,k,j,i)
   // staggered: cell flux of the faces' energy flux Phi (m,3,k,j,i; output vet_phi); u0 F
   // holds the face momenta's

@@ -16,6 +16,7 @@
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
@@ -124,6 +125,10 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
   const WorkVec v = cub ? WorkVec(cln_vf) : cln_w;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
   auto nb = pmy_pack->pmb->nghbr.d_view;
+  // (layered mesh: an interface face is matched by LayerBV::FixFlux, not tied)
+  Mesh *pm = pmy_pack->pmesh;
+  auto rl = pm->layered ? pm->play->Roles() : DvceArray2D<int>("cln_norole", 1, 1);
+  const bool lay = pm->layered;
   SolveFor("cln_cstie", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int c[3] = {c0, c1, c2};
@@ -147,6 +152,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
       const bool lin = (dir == 0) ? (i > is) : ((dir == 1) ? (j > js) : (k > ks));
       const bool rin = (dir == 0) ? (i <= ie) : ((dir == 1) ? (j <= je) : (k <= ke));
       if ((lin && rin) || IsBoundaryFace(x, dir, m, k, j, i)) return;
+      if (lay && dir == 0 && rl(2*m + (lin ? 1 : 0), 0) != 0) return;
       const int kg = lin ? k : k - dk, jg = lin ? j : j - dj, ig = lin ? i : i - di;
       const int ko = lin ? k - dk : k, jo = lin ? j - dj : j, io = lin ? i - di : i;
       // sp, C: NeighborIndex of the face, 0/4 x1, 8/12 x2, 24/28 x3
