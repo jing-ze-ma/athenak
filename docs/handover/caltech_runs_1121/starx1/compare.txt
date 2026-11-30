@@ -1,0 +1,10 @@
+cmp: x256/bsg3d.hydro.hst: No such file or directory
+hst bsg3d.hydro.hst x256 vs x128: DIFFER ()
+cmp: x256/bsg3d.user.hst: No such file or directory
+hst bsg3d.user.hst x256 vs x128: DIFFER ()
+bins x256 vs x128 (vett.compare_dirs): 0 file pairs, max |diff| 0.000e+00, max rel 0.000e+00
+cmp: x256/bsg3d.hydro.hst: No such file or directory
+hst bsg3d.hydro.hst x256 vs x64: DIFFER ()
+cmp: x256/bsg3d.user.hst: No such file or directory
+hst bsg3d.user.hst x256 vs x64: DIFFER ()
+bins x256 vs x64 (vett.compare_dirs): 0 file pairs, max |diff| 0.000e+00, max rel 0.000e+00
