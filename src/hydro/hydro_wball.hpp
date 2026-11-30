@@ -269,6 +269,7 @@ struct WbAllCtx {
   Real r0 = 0.1, r1 = 0.3, m0 = 0.2, m1 = 0.5, eta = 1.0e-4;
   Real phimax = 1.0e300;   // wb_phimax (w = 0 above it)
   DvceArray5D<Real> w0, u0, wder, wbq0, wbq2, wbq3, wbw;
+  DvceArray1D<Real> wbg;   // the fluid's wb_guard count (wbg_cnt)
   DvceArray4D<Real> phicc, phiwb, wtemp, pwb;   // phiwb: the x1 WB potential (wb_phimax)
   DvceArray4D<Real> phi1f, phi2f, phi3f;   // the face potentials (phi0.x1f/x2f/x3f)
   DvceArray5D<Real> rr;   // wb_arad_md: the reference radiation potentials (WbRadPhi)

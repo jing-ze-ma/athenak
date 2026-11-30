@@ -3879,7 +3879,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // There the face pressures are walked at the CELL density, pl = p + d (Phi_c - Phi_l),
   // pr = p - d (Phi_r - Phi_c): the source becomes -d [A_r (Phi_r - Phi_c) + A_l (Phi_c -
   // Phi_l)]/V, the plain -rho dPhi_wb/dr in the same face form and on the same effective
-  // potential (so the a_ref split and the energy flux are untouched).  The switch is per
+  // potential (so the a_ref split and the energy flux are untouched); so also wherever
+  // wb_guard flattened the walk (WBGuard: no background to balance).  The switch is per
   // cell and coincides with the reconstruction's; the two forms differ by O(dr/H) of
   // the force where H is resolved, so the transition at wb_rmax is continuous to that
   // order.  Window absent (both at their defaults): bitwise the branch below.
@@ -3895,7 +3896,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
     const Real r = x1vw(m,i);
-    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax) {
+    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
+        WBFlat(d1, pl, d2, pr, d3)) {
       pl = p + d*(pwcw(m,k,j,i) - pwfw(m,k,j,i));
       pr = p - d*(pwfw(m,k,j,i+1) - pwcw(m,k,j,i));
     }
@@ -3903,6 +3905,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
                        /volume(m,k,j,i);
   });
   } else {
+  auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
   par_for("star_grav", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = w0(m,IDN,k,j,i);
@@ -3910,6 +3913,10 @@ void StarGravity(Mesh *pm, const Real bdt) {
     WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
+    if (WBFlat(d1, pl, d2, pr, d3)) {   // (wb_guard flattened the walk: the plain form)
+      pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
+      pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));
+    }
     u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
                        /volume(m,k,j,i);
   });
