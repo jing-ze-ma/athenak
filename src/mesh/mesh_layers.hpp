@@ -42,6 +42,14 @@
 //! the fine edges on it (L_c E_c = sum L_f E_f), and the fine ghost faces solve the
 //! finite-volume div B = 0 (sum A B over each child) in A B, the children of each parent
 //! face summing to its coarse A B.
+//! Cubed sphere (<hydro>, lateral layers): the same sums with the gnomonic volumes and
+//! areas; the stored tangential pair is covariant: a coarse ghost keeps the children's
+//! L = sum V rhat x t, and the coarse face's (IM2, IM3) flux is the children's Cartesian
+//! sum A F, tangential to its rhat, plus the zonal part that makes its L_z flux
+//! A r (rhat x F)_z the children's sum (HydroAmTorque's radial faces): M, E, the radial
+//! budget and L_z telescope.  The fine ghosts' slopes keep the solid-angle mean; at a
+//! panel edge they are dropped (first order, counted).  The x1 ghosts beyond a panel
+//! edge are not filled (hydro does not read them).
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -80,7 +88,7 @@ class LayerBV {
   // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
-  void Geometry();   // spherical polar: stages the other side's volumes, angles, areas
+  void Geometry();   // sp, cs: stages the other side's volumes, angles, areas
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
   // an exchange (of kind k; -1: any) posted and not yet taken (the task's next call)
   bool Pending(const int k = -1) const {
@@ -109,8 +117,9 @@ class LayerBV {
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
   int n1s, n2s, n3s;
   bool per2, per3;
-  bool sp = false;
-  DvceArray5D<Real> sgeo, sfa;   // staged (vol, x2v, x3v) cells, (A, A Rbar/r) x1 faces
+  bool sp = false, cs = false;
+  // staged (vol, x2v, x3v) cells, x1 faces (A, A Rbar/r) (sp) or (A, x2v, x3v) (cs)
+  DvceArray5D<Real> sgeo, sfa;
   DvceArray5D<Real> sfc[5];      // <mhd>: staged face areas (kB1 .. kB3), edge lengths
                                  // (kE2, kE3)
 #if MPI_PARALLEL_ENABLED

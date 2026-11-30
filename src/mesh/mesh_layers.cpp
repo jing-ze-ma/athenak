@@ -31,6 +31,7 @@
 #include "meshblock_tree.hpp"
 #include "prolongation.hpp"
 #include "coordinates/coordinates.hpp"
+#include "coordinates/cubed_sphere.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_mergelat.hpp"
 #include "mhd/mhd.hpp"
@@ -60,6 +61,24 @@ KOKKOS_INLINE_FUNCTION Real MinMod(const Real a, const Real b) {
 KOKKOS_INLINE_FUNCTION Real LayRbar(const Real thl, const Real thr) {
   const Real dc = cos(thl) - cos(thr);
   return (dc > 0.0) ? (0.5*(thr - thl) - 0.25*(sin(2.0*thr) - sin(2.0*thl)))/dc : 0.0;
+}
+// the cell-centre rhat and tangential unit vectors (sp e_theta, e_phi at (a, b) = (theta,
+// phi); cs e_xi, e_eta at mesh coordinates (a, b) on panel p) and their cosine cc
+KOKKOS_INLINE_FUNCTION void LayBasis(const bool cs, const int p, const Real a,
+                                     const Real b, Real *rh, Real *b1, Real *b2,
+                                     Real &cc) {
+  if (!cs) {hydro::MlatBasisSp(a, b, rh, b1, b2); cc = 0.0; return;}
+  cubed_sphere::PanelToCart(p, 0.25*M_PI*a, 0.25*M_PI*b, rh);
+  cubed_sphere::PanelTangents(p, 0.25*M_PI*a, 0.25*M_PI*b, b1, b2);
+  const Real n = 1.0/sqrt(rh[0]*rh[0] + rh[1]*rh[1] + rh[2]*rh[2]);
+  for (int q = 0; q < 3; ++q) rh[q] *= n;
+  cc = b1[0]*b2[0] + b1[1]*b2[1] + b1[2]*b2[2];
+}
+// cubed sphere: the gnomonic solid angle's corner potential at mesh coordinates (x, y)
+// (coordinates.cpp's GnomonicCornerOmega)
+KOKKOS_INLINE_FUNCTION Real LayOmega(const Real x, const Real y) {
+  const Real X = tan(0.25*M_PI*x), Y = tan(0.25*M_PI*y);
+  return atan(X*Y/sqrt(1.0 + X*X + Y*Y));
 }
 // cubed sphere: the block one step (o2, o3) from l on a row of nb x nb blocks per panel,
 // across the seams as MeshBlockTree::FindNeighborGlobal: x2 first, then x3 in the panel
@@ -145,10 +164,6 @@ void Mesh::LayerSetup(ParameterInput *pin) {
       LayFatal("neighbouring layers must differ by at most a factor 2 (2:1)");
     }
   }
-  // (stage CS0: the cubed sphere's layered MeshBlocks and neighbours, no interfaces)
-  if (use_cubed_sphere && (f.size() > 1 || pin->DoesParameterExist("mesh", "layer_f1"))) {
-    LayFatal("cubed sphere: one layer only (layer_f = 1, no layer_x1, layer_f1) so far");
-  }
   // (the whole-mesh counts and spacing read elsewhere are then the finest rows')
   if (*std::min_element(f.begin(), f.end()) != 1) {
     LayFatal("the finest layer's factor must be 1 (the mesh's nx2, nx3 are its cells)");
@@ -165,8 +180,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     LayFatal("layer_f1: the finest layer's factor must be 1 (the mesh's nx1)");
   }
   for (int q : f1) {
-    if (use_spherical_polar && q != 1) {
-      LayFatal("layer_f1: spherical polar has lateral layers only (x1 factors 1)");
+    if ((use_spherical_polar || use_cubed_sphere) && q != 1) {
+      LayFatal("layer_f1: spherical polar and the cubed sphere have lateral layers only "
+               "(x1 factors 1)");
     }
   }
   for (std::size_t l = 0; l < f.size(); ++l) {
@@ -262,7 +278,7 @@ void LayerCheck(MeshBlockPack *pp) {
     no = "<rad_vet> on spherical polar with closure_form other than eddington or sc rays";
   }
   if (pp->pmesh->use_cubed_sphere && (pp->pmhd != nullptr || pp->pradvet != nullptr)) {
-    no = "<mhd> or <rad_vet> on the cubed sphere (stage CS0: <hydro> only)";
+    no = "<mhd> or <rad_vet> on the cubed sphere (stage CS1: <hydro> only)";
   }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();
@@ -356,7 +372,7 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
 //! \brief the interfaces of this rank's MeshBlocks and the exchange plans
 
 LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
-                                      nfb("lay_nfb", 1) {
+                                      nfb("lay_nfb", 2) {
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, ng = id.ng;
@@ -397,19 +413,23 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
 
 //----------------------------------------------------------------------------------------
 //! \fn void LayerBV::Geometry
-//! \brief spherical polar: the other side's cell volumes and centre angles (kCC) and x1
-//! face areas A and A Rbar / r (kFlx), staged once (static mesh)
+//! \brief spherical polar, cubed sphere: the other side's cell volumes and centre angles
+//! (kCC) and x1 face areas A and A Rbar / r (sp) or A and the centre (cs) (kFlx), staged
+//! once (static mesh)
 
 void LayerBV::Geometry() {
-  if (!pmy_pack->pmesh->use_spherical_polar) return;
-  sp = true;
+  sp = pmy_pack->pmesh->use_spherical_polar;
+  cs = pmy_pack->pmesh->use_cubed_sphere;
+  if (!sp && !cs) return;
+  const bool csg = cs;
   const int nmb = pmy_pack->nmb_thispack;
   auto vol = pmy_pack->pcoord->volume, a1 = pmy_pack->pcoord->area.x1f;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   auto x2f = pmy_pack->pcoord->xx2f;
   const int n3 = vol.extent_int(1), n2 = vol.extent_int(2), n1 = vol.extent_int(3);
   DvceArray5D<Real> g("lay_geo", nmb, 3, n3, n2, n1);
-  DvceArray5D<Real> f("lay_gfa", nmb, 2, n3, n2, n1 + 1);
+  const int nf = cs ? 3 : 2;
+  DvceArray5D<Real> f("lay_gfa", nmb, nf, n3, n2, n1 + 1);
   par_for("lay_geo", DevExeSpace(), 0, nmb - 1, 0, n3 - 1, 0, n2 - 1, 0, n1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     if (i < n1) {
@@ -418,10 +438,11 @@ void LayerBV::Geometry() {
       g(m,2,k,j,i) = x3v(m,k);
     }
     f(m,0,k,j,i) = a1(m,k,j,i);
-    f(m,1,k,j,i) = a1(m,k,j,i)*LayRbar(x2f(m,j), x2f(m,j+1));
+    f(m,1,k,j,i) = csg ? x2v(m,j) : a1(m,k,j,i)*LayRbar(x2f(m,j), x2f(m,j+1));
+    if (csg) f(m,2,k,j,i) = x3v(m,k);
   });
   Exchange(kCC, g.data(), 3*n3*n2*n1, n3*n2*n1, 3, n2, n1);
-  Exchange(kFlx, f.data(), 2*n3*n2*(n1 + 1), n3*n2*(n1 + 1), 2, n2, n1 + 1);
+  Exchange(kFlx, f.data(), nf*n3*n2*(n1 + 1), n3*n2*(n1 + 1), nf, n2, n1 + 1);
   Kokkos::fence();
   sgeo = stg[kCC];
   sfa = stg[kFlx];
@@ -445,18 +466,24 @@ void LayerBV::Geometry() {
 
 //----------------------------------------------------------------------------------------
 //! \fn LayerBV::~LayerBV
-//! \brief prints the positivity fallbacks of the fine ghost cells (all ranks)
+//! \brief prints the positivity fallbacks of the fine ghost cells (and on the cubed
+//! sphere the first-order ones at a panel edge) (all ranks)
 
 LayerBV::~LayerBV() {
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), nfb);
-  int n = h(0);
+  int n = h(0), ne = h(1);
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &n, 1, MPI_INT, MPI_SUM, comm);
+  MPI_Allreduce(MPI_IN_PLACE, &ne, 1, MPI_INT, MPI_SUM, comm);
   MPI_Comm_free(&comm);
 #endif
   if (global_variable::my_rank == 0) {
     std::cout << "LAYER ghost cells that took the coarse value (positivity): " << n
               << std::endl;
+    if (cs) {
+      std::cout << "LAYER cubed-sphere fine ghost cells without a lateral slope (panel "
+                << "edge, first order; summed over the fills): " << ne << std::endl;
+    }
   }
 }
 
@@ -527,7 +554,8 @@ void LayerBV::BuildPlan(Kind kind) {
           }
           const int lx2 = std::min(w2/nx2, nb2 - 1);
           const int j = id.js + w2 - lx2*nx2;
-          const int src = off[row] + lx3*nb2 + lx2, srank = pm->rank_eachmb[src];
+          const int src = l.panel*off[pm->lay_nrow] + off[row] + lx3*nb2 + lx2;
+          const int srank = pm->rank_eachmb[src];
           if (srank != me && rrank != me) continue;
           for (int d = d0; d <= d1; ++d) {
             int i;
@@ -688,9 +716,14 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   auto st = stg[kCC];
   auto in = inf.d_view;
   auto cnt = nfb;
-  // spherical polar: the staged geometry, the own cells', m_r's slot (-1: none)
-  const bool spg = sp;
-  const int vm = (sp && im >= c0 && im + 2 < c0 + nv) ? im - c0 : -1;
+  // spherical polar, cubed sphere: the staged geometry, the own cells', m_r's slot (-1:
+  // none)
+  const bool spg = sp || cs, csg = cs, spo = sp;
+  const int vm = (spg && im >= c0 && im + 2 < c0 + nv) ? im - c0 : -1;
+  auto pan = pmy_pack->pmb->mb_panel.d_view;
+  auto cosc = pmy_pack->pcoord->cos_cell;
+  const auto &ms0 = pmy_pack->pmesh->mesh_size;
+  const Real x2a = ms0.x2min, x2b = ms0.x2max, x3a = ms0.x3min, x3b = ms0.x3max;
   auto sg = sgeo;
   auto vol = pmy_pack->pcoord->volume;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
@@ -713,8 +746,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
       const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
       const int c1 = (t1 == 2) ? 2 : 1;
       const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
-      if (spg) {   // (c1 = 1) volume means; m_theta, m_phi keep the children's L
-        Real vs = 0.0, sl[3] = {0.0, 0.0, 0.0}, rh[3], b1[3], b2[3], t[3];
+      if (spg) {   // (c1 = 1) volume means; the tangential pair keeps the children's L
+        Real vs = 0.0, sl[3] = {0.0, 0.0, 0.0}, rh[3], b1[3], b2[3], t[3], cc;
         for (int a3 = 0; a3 < c3; ++a3) {
           for (int a2 = 0; a2 < c2; ++a2) vs += sg(ms,0,u3+a3,u2+a2,d);
         }
@@ -732,8 +765,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
           for (int a2 = 0; a2 < c2; ++a2) {
             const int y3 = u3 + a3, y2 = u2 + a2;
             const Real w = sg(ms,0,y3,y2,d);
-            hydro::MlatBasisSp(sg(ms,1,y3,y2,d), sg(ms,2,y3,y2,d), rh, b1, b2);
-            hydro::MlatToCart(rh, b1, b2, 0.0, 0.0, st(ms,vm+1,y3,y2,d),
+            LayBasis(csg, pan(m), sg(ms,1,y3,y2,d), sg(ms,2,y3,y2,d), rh, b1, b2, cc);
+            hydro::MlatToCart(rh, b1, b2, cc, 0.0, st(ms,vm+1,y3,y2,d),
                               st(ms,vm+2,y3,y2,d), t);
             sl[0] += w*(rh[1]*t[2] - rh[2]*t[1]);
             sl[1] += w*(rh[2]*t[0] - rh[0]*t[2]);
@@ -741,7 +774,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
           }
         }
         // the tangential t with V rhat x t = the perpendicular part of sl: (sl x rhat)/V
-        hydro::MlatBasisSp(x2v(m,j), x3v(m,k), rh, b1, b2);
+        LayBasis(csg, pan(m), x2v(m,j), x3v(m,k), rh, b1, b2, cc);
         for (int q = 0; q < 3; ++q) {
           t[q] = (sl[(q+1)%3]*rh[(q+2)%3] - sl[(q+2)%3]*rh[(q+1)%3])/vs;
         }
@@ -770,12 +803,29 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
     const bool ok2 = slope && t2 == 1 && (p2 || (G2 >= 1 && G2 + 1 < no2));
     const bool ok3 = slope && td && t2 == 1 && (p3 || (G3 >= 1 && G3 + 1 < no3));
+    if (csg && slope && t2 == 1 && !(ok2 && ok3)) Kokkos::atomic_add(&cnt(1), 1);
     // (spherical polar: the child's offset from the parent's centroid keeps the volume
     // mean, (1 - V/V_parent along theta)/2)
-    const Real w2 = !spg ? ((g2 - 2*G2 == 1) ? 0.25 : -0.25)
-                    : ((g2 - 2*G2 == 1) ? 0.5 : -0.5)*
-                      (1.0 - (td ? 2.0 : 1.0)*vol(m,k,j,i)/sg(ms,0,t3i,t2i,D));
-    const Real w3 = (g3 - 2*G3 == 1) ? 0.25 : -0.25;
+    Real w2 = !spo ? ((g2 - 2*G2 == 1) ? 0.25 : -0.25)
+              : ((g2 - 2*G2 == 1) ? 0.5 : -0.5)*
+                (1.0 - (td ? 2.0 : 1.0)*vol(m,k,j,i)/sg(ms,0,t3i,t2i,D));
+    Real w3 = (g3 - 2*G3 == 1) ? 0.25 : -0.25;
+    if (csg && t2 == 1) {   // (cs: less the children's solid-angle-weighted mean offset)
+      Real x[3], y[3], o = 0.0, o2 = 0.0, o3 = 0.0;
+      for (int a = 0; a < 3; ++a) {
+        x[a] = LeftEdgeX(2*G2 + a, in(ms, iN2), x2a, x2b);
+        y[a] = LeftEdgeX(2*G3 + a, in(ms, iN3), x3a, x3b);
+      }
+      for (int a3 = 0; a3 < 2; ++a3) {
+        for (int a2 = 0; a2 < 2; ++a2) {
+          const Real q = (LayOmega(x[a2+1], y[a3+1]) - LayOmega(x[a2], y[a3+1])) -
+                         (LayOmega(x[a2+1], y[a3]) - LayOmega(x[a2], y[a3]));
+          o += q; o2 += (a2 - 0.5)*q; o3 += (a3 - 0.5)*q;
+        }
+      }
+      w2 -= 0.5*o2/o;
+      w3 -= 0.5*o3/o;
+    }
     const Real w1 = (d - 2*D == 1) ? 0.25 : -0.25;
     // x1 (other coarser in x1): the slope's inner neighbour of D = 0 is this side's own
     // first two cells (and lateral children), restricted
@@ -812,7 +862,10 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const Real r = u(m,IDN,k,j,i);
     Real e = u(m,ien,k,j,i);
     if (r > 0.0) {
-      e -= 0.5*(SQR(u(m,IM1,k,j,i)) + SQR(u(m,IM2,k,j,i)) + SQR(u(m,IM3,k,j,i)))/r;
+      const Real c = csg ? cosc(m,k,j) : 0.0;   // (cs: g^ab m_a m_b)
+      e -= csg ? 0.5*(SQR(u(m,IM1,k,j,i)) + (SQR(u(m,IM2,k,j,i)) + SQR(u(m,IM3,k,j,i)) -
+                      2.0*c*u(m,IM2,k,j,i)*u(m,IM3,k,j,i))/(1.0 - c*c))/r
+               : 0.5*(SQR(u(m,IM1,k,j,i)) + SQR(u(m,IM2,k,j,i)) + SQR(u(m,IM3,k,j,i)))/r;
     }
     // (spherical polar: the cell field of ConToPrim, the faces weighted to the centroid)
     auto cw = [&](const Real fl, const Real fr, const Real c, const Real bl,
@@ -860,8 +913,14 @@ bool LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
   auto st = stg[kFlx];
   auto in = inf.d_view;
   // spherical polar: sum A_f F_f / A_c, m_phi (slot ip) sum A_f Rbar_f F_f / (A_c Rbar_c)
-  const bool spg = sp;
+  const bool spg = sp, csg = cs;
   const int ip = (sp && im >= 0) ? im + 2 : -1;
+  // cubed sphere: sum A_f F_f / A_c; the covariant pair (slots jm, jm + 1) from the
+  // children's Cartesian sum, tangential to the coarse rhat, with the zonal part that
+  // keeps the L_z flux A r (rhat x F)_z (HydroAmTorque's radial faces)
+  const int jm = (cs && im >= 0 && im + 1 >= c0 && im + 2 < c0 + nv) ? im + 1 - c0 : -1;
+  auto pan = pmy_pack->pmb->mb_panel.d_view;
+  auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   auto sf = sfa;
   auto a1 = pmy_pack->pcoord->area.x1f;
   auto x2f = pmy_pack->pcoord->xx2f;
@@ -874,6 +933,40 @@ bool LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
       return;
     }
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
+    if (csg && v == jm + 1) return;   // (with slot jm)
+    if (csg && v == jm) {
+      Real S[3] = {0.0, 0.0, 0.0}, L = 0.0, rh[3], b1[3], b2[3], t[3], cc;
+      for (int a3 = 0; a3 < 2; ++a3) {
+        for (int a2 = 0; a2 < 2; ++a2) {
+          const int y3 = t3 + a3, y2 = t2 + a2;
+          const Real af = sf(ms,0,y3,y2,0);
+          LayBasis(true, pan(m), sf(ms,1,y3,y2,0), sf(ms,2,y3,y2,0), rh, b1, b2, cc);
+          hydro::MlatToCart(rh, b1, b2, cc, 0.0, st(ms,v,y3,y2,0), st(ms,v+1,y3,y2,0), t);
+          for (int q = 0; q < 3; ++q) S[q] += af*t[q];
+          L += af*(rh[0]*t[1] - rh[1]*t[0]);
+        }
+      }
+      LayBasis(true, pan(m), x2v(m,j), x3v(m,k), rh, b1, b2, cc);
+      const Real ia = 1.0/a1(m,k,j,i), sr = S[0]*rh[0] + S[1]*rh[1] + S[2]*rh[2];
+      for (int q = 0; q < 3; ++q) t[q] = (S[q] - sr*rh[q])*ia;
+      const Real p2 = rh[0]*rh[0] + rh[1]*rh[1];
+      if (p2 > 0.0) {
+        const Real lam = (L*ia - (rh[0]*t[1] - rh[1]*t[0]))/p2;
+        t[0] -= lam*rh[1];
+        t[1] += lam*rh[0];
+      }
+      Real a0;
+      hydro::MlatFromCart(rh, b1, b2, t, a0, flx(m,c0+v,k,j,i), flx(m,c0+v+1,k,j,i));
+      return;
+    }
+    if (csg) {
+      Real s = 0.0;
+      for (int a3 = 0; a3 < 2; ++a3) {
+        for (int a2 = 0; a2 < 2; ++a2) s += sf(ms,0,t3+a3,t2+a2,0)*st(ms,v,t3+a3,t2+a2,0);
+      }
+      flx(m,c0+v,k,j,i) = s/a1(m,k,j,i);
+      return;
+    }
     if (spg) {
       const int q = (c0 + v == ip) ? 1 : 0;
       Real s = 0.0;
