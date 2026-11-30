@@ -18,6 +18,7 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
@@ -34,7 +35,11 @@ namespace radvet {
 //! or thinner than one optical depth.  Moves down at once, up after ray_cut_wait
 //! builds (both in the restart file).  sc rays only.  Several MeshBlocks along x1: the
 //! columns walked level by level (each level's first cell that stops the cut, then the
-//! 10 optical depths back down the levels below), the same shell as one MeshBlock
+//! 10 optical depths back down the levels below), the same shell as one MeshBlock.
+//! A layered mesh: the column states cross its 1:2 interfaces (ScX1Layer); a finer
+//! side's 2 x 2 (2) columns under one coarse column send their reduction (the coarse
+//! column searches on while one of them does, and walks on from the least depth of the
+//! pending ones), a coarser side's column goes to each of its children
 
 void RadiationVet::RayCut() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -88,6 +93,13 @@ void RadiationVet::RayCut() {
     lm = (lc < lm) ? lc : lm;
   }, Kokkos::Min<int>(lmin));
   if (nst > 1) {
+    const bool lay = vgd_x1lay;
+    DvceArray2D<int> ro;
+    if (lay) {ro = pmy_pack->pmesh->play->Roles();}
+    const int ng = (nk > 1) ? 4 : 2;   // (the columns under one coarse column)
+    auto gc = KOKKOS_LAMBDA(const int c, const int a) {
+      return ((nk > 1 ? (c/nj) & ~1 : c/nj) + a/2)*nj + ((c % nj) & ~1) + a % 2;
+    };
     auto xf_ = vgd_x1f;
     auto b_ = vgd_x1b;
     auto r_ = vgd_x1r;
@@ -105,11 +117,11 @@ void RadiationVet::RayCut() {
       T_(m,c) = t;
     };
     for (int lv = 0; lv < nst; ++lv) {   // up: the first stopping cell
-      if (lv > 0) {ScX1Pass(true);}
+      if (lv > 0) {ScX1Pass(true, 1);}
       par_for("cln_raycut_up", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
       KOKKOS_LAMBDA(const int m, const int c) {
         if ((xf_(m) >> 3) != lv) {return;}
-        const int sb = (lv == 0) ? 0 : static_cast<int>(r_(m,c));
+        const int sb = (lv == 0 || r_(m,c) < 0.5) ? 0 : 1;
         if (sb == 0 && (A_(m,c) < n1 || lv == nst - 1)) {
           walk(m, c, A_(m,c), 0.0, lv);
         } else {
@@ -117,17 +129,32 @@ void RadiationVet::RayCut() {
         }
         b_(m,c) = (S_(m,c) == 0) ? 0.0 : 1.0;
       });
+      if (lay) {
+        par_for("cln_raycut_upl", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
+        KOKKOS_LAMBDA(const int m, const int c) {
+          if ((xf_(m) >> 3) != lv || ro(2*m + 1,0) != 1) {return;}
+          for (int a = 0; a < ng; ++a) {b_(m,c) = (S_(m,gc(c, a)) == 0) ? 0.0 : b_(m,c);}
+        });
+      }
     }
     for (int lv = nst - 2; lv >= 0; --lv) {   // down: the walk continued
       par_for("cln_raycut_dp", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
       KOKKOS_LAMBDA(const int m, const int c) {
         b_(m,c) = S_(m,c);
         b_(m,nkj + c) = T_(m,c);
+        for (int a = 0; lay && ro(2*m,0) == 1 && a < ng; ++a) {
+          const int g = gc(c, a);
+          if (a == 0) {b_(m,c) = 1.0;}
+          if (S_(m,g) == 2 && (b_(m,c) != 2.0 || T_(m,g) < b_(m,nkj + c))) {
+            b_(m,c) = 2.0;
+            b_(m,nkj + c) = T_(m,g);
+          }
+        }
       });
-      ScX1Pass(false);
+      ScX1Pass(false, 2);
       par_for("cln_raycut_dn", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
       KOKKOS_LAMBDA(const int m, const int c) {
-        if ((xf_(m) >> 3) != lv || S_(m,c) != 0 || r_(m,c) != 2.0) {return;}
+        if ((xf_(m) >> 3) != lv || S_(m,c) != 0 || fabs(r_(m,c) - 2.0) > 0.5) {return;}
         walk(m, c, n1, r_(m,nkj + c), lv);
       });
     }
