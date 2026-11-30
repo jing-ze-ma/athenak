@@ -113,3 +113,47 @@ Per-arm detail: the fenced line, the halo line, the sdirk2 wall split, Krylov it
 </details>
 
 - Fill-in for the table above: T4 (8774639, 1x4, trunk) s/cycle 61-119 = 0.7507; F4 (F dropped) = 0.7487. Both have 7.14 Krylov it/cycle. T4d = 0.7532 in 8880487.
+
+## 30zb (4b535eb39): X8b vs XZ8 on trunk 59a0ae007 (job 8880487, hpc-sm-01-16 + hpc-sm-02-10, 11-30 ~01:39-01:45)
+- Binary athena_n20_59a0ae007 (md5 3f10978b67269abedf68de59354446f3, prov 59a0ae0078f2; the 30aa build, gate PASS 3.722e-11).
+- S8 deck and keys: MB 256 128 64, 2 nodes x 4 ranks, layout_tile 16, nlim 120, ndiag 1, clean_verbose 1. Bin dumps (bin_double) at cycles 0 and 120 for the bitwise check.
+- Each arm: srun -t 15, 0 FATAL, 0 CW, 7.14 Krylov it/cycle.
+
+| arm | UCX keys | s/cycle 61-119 | rank-0 fenced sweeps / MPI wait (s, run) |
+|---|---|---|---|
+| X8b | T8 env (UCX_TLS=^xpmem UCX_IB_GPU_DIRECT_RDMA=no UCX_RNDV_SCHEME=put_ppln) | 0.5204 | 8.22 / 6.20 |
+| XZ8 | the same + UCX_RNDV_SCHEME=get_zcopy | 0.4870 (-6.4 %) | 7.82 / 5.62 |
+
+**Bitwise XZ8 vs X8b**
+- CLEAN lines: 1142 / 1142, 0 differ.
+- hydro.hst and user.hst: byte-identical.
+- All 12 dumps (hydro_w, vet, vet_vet, vet_face at cycles 0 and 120, compared by logical block location): BITWISE.
+
+**Exact env in the step**, from `env | grep -E '^(UCX_|OMPI_MCA)'`:
+- X8b: OMPI_MCA_io=romio321 OMPI_MCA_plm_slurm_args=--external-launcher UCX_IB_GPU_DIRECT_RDMA=no UCX_LOG_LEVEL=info UCX_PROTO_INFO=y UCX_RNDV_SCHEME=put_ppln UCX_TLS=^xpmem
+- XZ8: the same, with UCX_RNDV_SCHEME=get_zcopy.
+- ucx_info -c in the step: UCX_MAX_RNDV_RAILS=2 (the default) in both.
+- UCX_LOG_LEVEL=info and UCX_PROTO_INFO=y only print the protocol tables.
+
+**Comparison with the 30l arms on f418d42d1:** T8 0.5713 / Z2 0.5062 there, against X8b 0.5204 / XZ8 0.4870 here. The 59a0ae007 trunk is ~9 % faster than f418d42d1 at the same env, and get_zcopy adds -6.4 % on top.
+
+Full fenced, halo and sdirk2 lines below.
+
+```
+### X8b
+- s/cycle 61-119: 0.5204 (cycle 119->120 line, end-of-run work: 19.03 s); Krylov it/cycle (CLEAN, 61-119): 7.14
+- `<rad_vet> vet_gd: rank 0 fenced seconds: source 2.720204e+00, sweeps 8.219025e+00 (of which per-shell halo+walls 7.978630e+00, of which MPI wait 6.203254e+00), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+- `<rad_vet> vet_gd halo (rank 0): exchanges 3.074500e+04, bytes sent 5.156764e+10 (1.677269e+06 per exchange), post 0.000000e+00 s, partners 5; band-clamped lateral reads (ALL ranks, all sweeps) 0.000000e+00`
+- `<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 6.107376e+01 | failed stage attempts 0.000000e+00 | their BE redo 0.000000e+00 | auto_be steps 0.000000e+00 | other BE steps 8.033050e-01 | discarded dt_retry attempts 0.000000e+00`
+- UCX rndv lanes in the proto tables (device sets, most common): mlx5_2+mlx5_3 x247
+- ucx_info -c in the step: UCX_IB_GPU_DIRECT_RDMA=n UCX_IB_GPU_DIRECT_RDMA=no UCX_MAX_RNDV_RAILS=2 UCX_RNDV_SCHEME=put_ppln UCX_TLS=^xpmem
+- env in step: OMPI_MCA_io=romio321 OMPI_MCA_plm_slurm_args=--external-launcher UCX_IB_GPU_DIRECT_RDMA=n UCX_IB_GPU_DIRECT_RDMA=no UCX_LOG_LEVEL=info UCX_MAX_RNDV_RAILS=2 UCX_PROTO_INFO=y UCX_RNDV_SCHEME=put_ppln UCX_TLS=^xpmem
+### XZ8
+- s/cycle 61-119: 0.4870 (cycle 119->120 line, end-of-run work: 18.77 s); Krylov it/cycle (CLEAN, 61-119): 7.14
+- `<rad_vet> vet_gd: rank 0 fenced seconds: source 2.754104e+00, sweeps 7.824110e+00 (of which per-shell halo+walls 7.559010e+00, of which MPI wait 5.618412e+00), tables (rotation) 0.000000e+00; in-solve rebuilds 0.000000e+00 (0.000000e+00 s)`
+- `<rad_vet> vet_gd halo (rank 0): exchanges 3.074500e+04, bytes sent 5.156764e+10 (1.677269e+06 per exchange), post 0.000000e+00 s, partners 5; band-clamped lateral reads (ALL ranks, all sweeps) 0.000000e+00`
+- `<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 5.687851e+01 | failed stage attempts 0.000000e+00 | their BE redo 0.000000e+00 | auto_be steps 0.000000e+00 | other BE steps 7.537734e-01 | discarded dt_retry attempts 0.000000e+00`
+- UCX rndv lanes in the proto tables (device sets, most common): mlx5_2+mlx5_3 x239
+- ucx_info -c in the step: UCX_IB_GPU_DIRECT_RDMA=n UCX_IB_GPU_DIRECT_RDMA=no UCX_MAX_RNDV_RAILS=2 UCX_RNDV_SCHEME=get_zcopy UCX_TLS=^xpmem
+- env in step: OMPI_MCA_io=romio321 OMPI_MCA_plm_slurm_args=--external-launcher UCX_IB_GPU_DIRECT_RDMA=n UCX_IB_GPU_DIRECT_RDMA=no UCX_LOG_LEVEL=info UCX_MAX_RNDV_RAILS=2 UCX_PROTO_INFO=y UCX_RNDV_SCHEME=get_zcopy UCX_TLS=^xpmem
+```
