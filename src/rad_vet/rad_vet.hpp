@@ -260,6 +260,7 @@ class RadiationVet {
   // write-back's residual a_rad - arad_ref, and the x1 walks' potentials (cln_fref 3, 4,
   // WbRadPhi) by its line integral; cln_fref 0 = arad_ref (restart), 1 = the residual
   Real fref_tau = -1.0;
+  bool fref_tau_sh = false;     // force_reference_tau_shell: relax the l = 0 mean only
   // force_reference_ptot_rmax (> 0, read only when named): cln_fref 1 is the problem
   // generator's residual of the walk's own reference (the hydro walks P_tot in the true
   // Phi below it), no x1 walk potentials (cln_fref 3, 4); the write-back's a_rad - a_ref

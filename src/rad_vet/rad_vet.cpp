@@ -334,7 +334,7 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   // repro::ShellSums), then the reference stays as it is
   if (ptot && fref_ptot_frz && cln_fref_set) return;
   DvceArray1D<Real> rb;
-  if (ptot && fref_ptot_frz) {
+  if ((ptot && fref_ptot_frz) || fref_tau_sh) {
     auto vol = pmy_pack->pcoord->volume;
     auto ud = FluidRef::Get(pmy_pack).u0;
     const int c1 = fr.extent_int(4);

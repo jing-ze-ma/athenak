@@ -353,6 +353,12 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // force_reference_tau_shell (read only when named): the relaxation takes the
+  // residual's density-weighted shell mean (l = 0) only, so it cannot absorb the force of
+  // a non-radial mode
+  if (pin->DoesParameterExist("rad_vet", "force_reference_tau_shell")) {
+    fref_tau_sh = pin->GetBoolean("rad_vet", "force_reference_tau_shell");
+  }
   // force_reference_ptot_rmax (with force_reference_tau): the reference is the walk's own
   // radiation pressure difference below this radius (the problem generator's)
   // wb_eos_total (read only when named): the WB walk below force_reference_ptot_rmax
