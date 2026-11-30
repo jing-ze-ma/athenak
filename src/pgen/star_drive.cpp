@@ -76,6 +76,9 @@ int nx1_ = 0;   // the mesh's x1 cells (the radial vectors: the global column)
 int Ie(const Mesh *pm) {return pm->mb_indcs.ie + pm->mb_indcs.nx1*(x1rows::Rows(pm) - 1);}
 int Nc1(const Mesh *pm) {return Ie(pm) + 1 + pm->mb_indcs.ng;}
 DvceArray1D<int> x1r_;   // each MeshBlock's row along x1 (x1rows::Of, Setup)
+// the global column's x1 faces and centres (RadialGrid, Setup: a collective, so never
+// from a rank-0-only path such as WriteLog)
+std::vector<Real> grf_, grc_;
 
 void Fatal(const std::string &msg) {
   std::cout << "### FATAL ERROR in star_drive.cpp" << std::endl << msg
@@ -178,8 +181,7 @@ void RadialGrid(Mesh *pm, std::vector<Real> *rf, std::vector<Real> *rc) {
 void DPhi(Mesh *pm, const Real dmi, const std::vector<Real> &ddm, std::vector<Real> *pc,
           std::vector<Real> *pf) {
   const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
-  std::vector<Real> rf, rc;
-  RadialGrid(pm, &rf, &rc);
+  const std::vector<Real> &rf = grf_, &rc = grc_;
   const Real g = a_.gcode;
   pc->assign(nc1, 0.0);
   pf->assign(nc1 + 1, 0.0);
@@ -282,8 +284,7 @@ Real MtabAt(const Real t) {return mtab_on_ ? mtab_.At(0, t - t0_) : 0.0;}
 //! sh = the shell sums of this state (ShellSums).  Returns the work sum rho d(dPhi) V.
 Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
   const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
-  std::vector<Real> rf, rc;
-  RadialGrid(pm, &rf, &rc);
+  const std::vector<Real> &rf = grf_, &rc = grc_;
   if (!ref_) {
     rhoref_.assign(nx1_, 0.0);
     for (int i = is; i <= ie; ++i) {rhoref_[i - is] = sh[i]/sh[nc1 + i];}
@@ -435,6 +436,7 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   auto &indcs = pm->mb_indcs;
   nx1_ = pm->mesh_indcs.nx1;
   x1r_ = x1rows::Of(pm->pmb_pack);
+  RadialGrid(pm, &grf_, &grc_);
   if (x1rows::Rows(pm) > 1 && !pm->layout_invariant) {
     Fatal("the drive with several MeshBlocks along x1 needs <mesh>/layout_invariant = "
           "true (its shell sums by global x1 index)");
@@ -704,6 +706,8 @@ void Final() {
   rcc_ = DvceArray4D<Real>(); rx1_ = DvceArray4D<Real>(); rx2_ = DvceArray4D<Real>();
   rx3_ = DvceArray4D<Real>(); rwc_ = DvceArray4D<Real>(); rwf_ = DvceArray4D<Real>();
   x1r_ = DvceArray1D<int>();
+  grf_.clear();
+  grc_.clear();
   itab_ = timetable::Table();
   mtab_ = timetable::Table();
 }
