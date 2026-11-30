@@ -27,4 +27,8 @@ mean L_LC/L_top: m35mms 1.78, m35zams 1.96, bsg 1.77, t9mlt 1.63.
 
 bsg: its 100 dumps (14..113) start at t 6.05e5 s and so include the early transient. bsg has only 115 dumps.
 
+Script version (30y): all four stars (m35mms, m35zams, bsg, t9mlt) ran with the pre-fix lcrt.py of 4ce095fe7. The runs
+had finished before ba1a5934f. So L_LC (column 3) and r_eff (column 7) of every lcrt_<star>.txt are 2x, and the printed
+"mean L_LC/L_top" is 2x too (halved: m35mms 0.89, m35zams 0.98, bsg 0.88, t9mlt 0.82). rms dL/L is unchanged.
+
 -- Caltech, for Jing-Ze Ma (with Claude Opus 5.5)
