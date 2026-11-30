@@ -524,11 +524,13 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     t_m = (t_im1c > 0.0) ? t_im1c : eos.Temperature(rho_im1, e_im1, t_i);
     t_p = (t_ip1c > 0.0) ? t_ip1c : eos.Temperature(rho_ip1, e_ip1, t_i);
     wc = WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, t_m, t_i, t_p, a_m, a_p);
-    if (eos.wb_nabla) {   // <hydro>/wb_walk = nabla (WBNablaSlopes)
-      const Real p_c = eos.Pressure(rho_i, e_i, t_i);
+    if (eos.wb_nabla) {   // <hydro>/wb_walk = nabla (WBNablaSlopes); P_tot = p + a T^4/3
+      const Real q4 = 0.25*pr4;   // with the P_tot walk (pr4 = 4a/3), else 0: gas alone
+      const Real p_c = eos.Pressure(rho_i, e_i, t_i) + q4*SQR(SQR(t_i));
       WBNablaSlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, t_m, t_i, t_p,
-                    eos.Pressure(rho_im1, e_im1, t_m), p_c,
-                    eos.Pressure(rho_ip1, e_ip1, t_p), -t_i*rho_i/p_c, a_m, a_p);
+                    eos.Pressure(rho_im1, e_im1, t_m) + q4*SQR(SQR(t_m)), p_c,
+                    eos.Pressure(rho_ip1, e_ip1, t_p) + q4*SQR(SQR(t_p)), -t_i*rho_i/p_c,
+                    a_m, a_p);
     }
   }
 
