@@ -2403,13 +2403,14 @@ def star_run(c, sub, over, ranks=1, restart=None):
 
 
 def t_x1_blocks_star(c):
-    """star_small (star_vet, the drive's ledger on) with 2 MeshBlocks along x1 against 1,
-    <mesh>/layout_tile_x1 64, 4 cycles: dumps and histories bitwise (maxdiff_x1), the
-    drive's log byte for byte (drive_log_equal); 2 along x1 on 2 ranks (maxdiff_ranks);
+    """star_small (star_vet, the drive's ledger and live gravity on) with 2 MeshBlocks
+    along x1 against 1, <mesh>/layout_tile_x1 64, 4 cycles: dumps and histories bitwise
+    (maxdiff_x1), the drive's log byte for byte (drive_log_equal); 2 along x1 on 2 ranks
+    (maxdiff_ranks);
     2 along x1 straight vs 2 cycles + a restart to 4 (maxdiff_restart); no CLEAN WARNING."""
     o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 64, 'output2/dcycle': 2, 'output3/dcycle': 2,
-         'problem/star_drive_ledger': 'true'}
+         'problem/star_drive_ledger': 'true', 'problem/star_gm_live': 'true'}
     a = star_run(c, 'x1', dict(o, **{'meshblock/nx1': 256}))
     b = star_run(c, 'x2', dict(o, **{'meshblock/nx1': 128}))
     b2 = star_run(c, 'x2_np2', dict(o, **{'meshblock/nx1': 128}), ranks=2)
