@@ -268,6 +268,7 @@ class RadiationVet {
   bool fref_ptot_frz = false;    // force_reference_ptot_freeze: set once, gas-only walk
   bool fref_stage = false;       // wb_eos_total: the walk's P_rad force, every stage
   int fref_cdump = 0;            // force_reference_cell_dump: CLEAN FREFCELL, x1 cells
+  bool fref_pstep = false;       // force_reference_ptot_step: wb_eos_total, per step
   // wb_eos_total without force_reference_ptot_rmax: r_s from the ray cut and the
   // convective onset, set by the problem generator's hook when the cut moves
   bool fref_ptot_auto = false;

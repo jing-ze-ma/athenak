@@ -363,6 +363,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
   if (pin->DoesParameterExist("rad_vet", "wb_eos_total")) {
     fref_stage = pin->GetBoolean("rad_vet", "wb_eos_total");
+    fref_pstep = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_step", false);
     if (fref_stage && !(fref_tau >= 0.0)) fref_tau = 0.0;
     fref_ptot_auto = fref_stage &&
                      !pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax");

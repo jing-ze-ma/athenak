@@ -3922,6 +3922,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // pgen's a_ref (fref_a0) by the walk's share s (WBPtotWeight)
   auto *pv = pmbp->pradvet;
   const bool stg = (pv != nullptr) && pv->fref_stage;   // (<rad_vet>/wb_eos_total)
+  const bool st1 = !stg || !pv->fref_pstep || pv->FrefWaccGam0(bdt, pm->dt) == 0.0;
   if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && !pv->fref_ptot_wfz &&
       (pv->cln_fref.extent_int(0) > 0 || stg)) {
     auto fr = pv->cln_fref;
@@ -3943,6 +3944,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
       const Real s = WBPtotWeight(x1v(m,i), prm, pdw);
       const Real t = s*f/w0(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i);
       if (stg) {   // wb_eos_total: this stage's reference IS the walk's own P_rad force
+        if (!st1) return;   // (force_reference_ptot_step: the first stage's, the step's)
         ar(m,k,j,i) = t;
       } else {
         fr(m,1,k,j,i) = t - ar(m,k,j,i);

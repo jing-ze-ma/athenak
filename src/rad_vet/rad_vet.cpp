@@ -284,6 +284,37 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
     }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
     mx[0] = GlobalReduce(mx[0], true);
     mx[1] = GlobalReduce(mx[1], true);
+    if (fref_cdump > 0 && mx[0] > 0.0) {   // (CLEAN FREFWORST: the band's max |r| cell)
+      using ML = Kokkos::MaxLoc<Real, int>;
+      ML::value_type ml;
+      Kokkos::parallel_reduce("vet_frefwl", Kokkos::RangePolicy<DevExeSpace>(0, nt),
+      KOKKOS_LAMBDA(const int idx, ML::value_type &v) {
+        const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+        const int i = is + idx%n1;
+        const Real q = (i < i0 || i >= i1) ? -1.0 : fabs(fr(m,dc,k,j,i));
+        if (q > v.val) {v.val = q; v.loc = idx;}
+      }, ML(ml));
+      if (ml.val == mx[0]) {
+        const int l = ml.loc, m = l/nkji, k = ks + (l%nkji)/nji, j = js + (l%nji)/n1;
+        const int i = is + l%n1;
+        auto ud = FluidRef::Get(pmy_pack).u0;
+        auto wt = FluidRef::Get(pmy_pack).wtemp;
+        auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
+        auto u = u0;
+        DvceArray1D<Real> q("vet_frefwq", 9);
+        par_for("vet_frefwq", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+          q(0) = x1v(m,i); q(1) = x2v(m,j); q(2) = x3v(m,k); q(3) = a(m,k,j,i);
+          q(4) = fr(m,dc,k,j,i) + a(m,k,j,i); q(5) = u(m,VET_E,k,j,i);
+          q(6) = WBT(wt, m, k, j, i); q(7) = ud(m,IDN,k,j,i);
+          q(8) = ud(m,IM1,k,j,i)/ud(m,IDN,k,j,i);
+        });
+        auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), q);
+        std::printf("CLEAN FREFWORST cycle %d band %d gid %d (k,j,i) %d %d %d r %.6e th "
+                    "%.5f ph %.5f a_ref %.4e a_rad %.4e E %.4e T %.4e rho %.4e v_r %.4e\n",
+                    pmy_pack->pmesh->ncycle, b, pmy_pack->pmb->mb_gid.h_view(m), k, j,
+                    i - is, h(0), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8));
+      }
+    }
     if (global_variable::my_rank != 0) continue;
     if (b == 0) std::printf("CLEAN FREFDYN cycle %d w %.3e |r|/|a_ref|:",
                             pmy_pack->pmesh->ncycle, w);
