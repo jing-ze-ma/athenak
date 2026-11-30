@@ -10,7 +10,21 @@ Printed lines:
     m35mms: 100 dumps 380..479 t 6.8401e+05..8.6220e+05 | rms dL/L: L_LC 2.127e-02 L_LCtop 2.023e-02 L_top@dumps 9.101e-03 L_top(all hst rows) 9.247e-03 | mean L_LC/L_top 1.7765 | tau_bottom_min 3332366.1
     m35zams: 100 dumps 380..479 t 6.8400e+05..8.6220e+05 | rms dL/L: L_LC 2.818e-04 L_LCtop 2.722e-04 L_top@dumps 1.410e-04 L_top(all hst rows) 1.451e-04 | mean L_LC/L_top 1.9554 | tau_bottom_min 1415379.5
     bsg: 100 dumps 14..113 t 6.0496e+05..4.8817e+06 | rms dL/L: L_LC 6.868e-02 L_LCtop 5.333e-02 L_top@dumps 6.183e-02 L_top(all hst rows) 6.155e-02 | mean L_LC/L_top 1.7672 | tau_bottom_min 5490638.8
+    t9mlt: 100 dumps 149..248 t 1.6092e+06..2.6784e+06 | rms dL/L: L_LC 1.636e-02 L_LCtop 1.940e-02 L_top@dumps 1.307e-02 L_top(all hst rows) 1.279e-02 | mean L_LC/L_top 1.6303 | tau_bottom_min 7691467.8
 
-Status: m35mms, m35zams (I1 maps 00380, 00429, 00479) and bsg (I1 maps 00014, 00063, 00113) are done. t9mlt is running; this NOTE will be updated.
+Status: all four stars are done, with no failed dumps. Each list is the last 100 dumps with the newest skipped. I1 maps pushed:
+- m35mms and m35zams: 00380, 00429, 00479
+- bsg: 00014, 00063, 00113
+- t9mlt: 00149, 00198, 00248
+
+rms dL/L, L_LC vs L_top over all hst rows:
+- m35mms: 2.13e-2 vs 9.25e-3
+- m35zams: 2.82e-4 vs 1.45e-4
+- bsg: 6.87e-2 vs 6.16e-2
+- t9mlt: 1.64e-2 vs 1.28e-2
+
+mean L_LC/L_top: m35mms 1.78, m35zams 1.96, bsg 1.77, t9mlt 1.63.
+
+bsg: its 100 dumps (14..113) start at t 6.05e5 s and so include the early transient. bsg has only 115 dumps.
 
 -- Caltech, for Jing-Ze Ma (with Claude Opus 5.5)
