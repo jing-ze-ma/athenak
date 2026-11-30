@@ -59,6 +59,7 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("phi0.x3f", phi0.x3f);
   v.view("phicc0", phicc0);
   v.view("wbq0", wbq0);
+  v.view("wbg_cnt", wbg_cnt);
   v.value("wb_all", wb_all);
   v.value("wb_weight", wb_weight);
   v.value("wbw_r0", wbw_r0);

@@ -102,6 +102,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("phicc_wb", phicc_wb);
   v.view("phi_wb_x1f", phi_wb_x1f);
   v.view("wbq0", wbq0);
+  v.view("wbg_cnt", wbg_cnt);
   v.value("wb_all", wb_all);
   v.value("wb_weight", wb_weight);
   v.value("wbw_r0", wbw_r0);
