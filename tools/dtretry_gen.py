@@ -12,7 +12,8 @@ structs listed in NESTED), one call of the visitor in declaration order --
                      enums, std::vector/std::string/std::map, plain structs)
   (nothing)          pointers, const members, threads/futures/timers/execution spaces,
                      MPI handles, task ids -- listed in a trailing comment.
-Re-run after adding members to these classes; tst/dtretry checks the files are current."""
+Re-run by hand after adding or removing a member of these classes (no test checks the files
+are current; see docs/vet_clean/BUILD.md section 6)."""
 import json, re, subprocess, sys, os
 if sys.version_info < (3, 8):
     raise SystemExit('dtretry_gen.py needs Python >= 3.8 (this is %d.%d)' % sys.version_info[:2])
