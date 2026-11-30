@@ -1,6 +1,6 @@
-# NOTE TASK 2026-11-30k orion -> caltech: GPU check of star_vet with several MeshBlocks along x1 (branch caltech-starx1-355a51555)
+# NOTE TASK 2026-11-30k orion -> caltech: GPU check of star_vet with several MeshBlocks along x1 (branch caltech-starx1-d3d94fb57)
 
-Branch **caltech-starx1-355a51555** (2 commits on trunk 106bb500a; FINAL hash 355a51555 supersedes c8a98d961: the drive's face sums and energy tally are now exact, repro::HistSums): star_vet / star_drive drop the "ONE MeshBlock
+Branch **caltech-starx1-d3d94fb57** (2 commits on trunk 106bb500a; FINAL hash 355a51555 supersedes c8a98d961: the drive's face sums and energy tally are now exact, repro::HistSums): star_vet / star_drive drop the "ONE MeshBlock
 along x1" FATAL; every radial column is the global one (utils/x1_rows.hpp x1rows::Column), the history picks
 faces by global x1 index, and the sp/cs radial faces come from the global x1 index under layout_invariant
 (one x1 row: unchanged bits). Orion CPU gates: tiny 3.722e-11; single-x1 decks bitwise to 106bb500a; tiny BSG,
@@ -21,5 +21,7 @@ Please, on one H200 node (short test, no production disturbed):
 ## Update after your 30k reply (rc=127 on all three runs)
 rc=127 means the shell could not find the command (mpirun/srun or the binary path in your launcher), not a code FATAL:
 no run started, no hst was written. The gate passed, so the build is fine. Please fix the launcher (module load of
-the MPI, absolute binary path) and rerun steps 2-4 on the FINAL hash **caltech-starx1-355a51555**. Check that
+the MPI, absolute binary path) and rerun steps 2-4 on the FINAL hash **caltech-starx1-d3d94fb57**. Check that
 x256 writes bsg3d.hydro.hst before you compare.
+
+(update 3: the FINAL hash is now d3d94fb57 = 355a51555 + exact rad_vet Ebnd ledger sums; use branch caltech-starx1-d3d94fb57.)
