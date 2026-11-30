@@ -23,6 +23,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -470,7 +471,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
           Kokkos::atomic_max(&fr_(static_cast<size_t>(e)*nv + v), 1);
         }
       });
-      if (vgd_gbmk) {   // vet_gd_band_exact: keep only the positions the sweep reads
+      if (vgd_gbmk) {   // vet_gd_band_exact: the lists are the positions the sweep reads
         vgd_gbmk();
         vgd_cur.fence();
         auto mk_ = vgd_hx_mk;
@@ -478,11 +479,25 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
         par_for("vet_vgdgb_exact", DevExeSpace(), 0, std::max(nr, 1) - 1, 0, nv - 1,
         KOKKOS_LAMBDA(const int e, const int v) {
           const size_t q = static_cast<size_t>(e)*nv + v;
-          if (e < nr && fr_(q) != 0 &&
-              mk_(((static_cast<size_t>(R_(e,0))*nv + v)*c3 + R_(e,1))*c2 + R_(e,2)) != st_) {
-            fr_(q) = 0;
+          if (e < nr) {
+            fr_(q) = (DR_(e) <= wq && mk_(((static_cast<size_t>(R_(e,0))*nv + v)*c3 +
+                                           R_(e,1))*c2 + R_(e,2)) == st_) ? 1 : 0;
           }
         });
+        // every marked read is on a list position (a read outside would see 0): FATAL
+        int nmk = 0, nkp = 0;
+        Kokkos::parallel_reduce("vet_vgdgb_nmk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                mk_.extent_int(0)),
+        KOKKOS_LAMBDA(const int q, int &c) {c += (mk_(q) == st_);}, nmk);
+        Kokkos::parallel_reduce("vet_vgdgb_nkp", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                nr*nv),
+        KOKKOS_LAMBDA(const int q, int &c) {c += (fr_(q) != 0);}, nkp);
+        if (nkp != nmk) {
+          ScFatal("vet_gd_band_exact: " + std::to_string(nmk - nkp) + " band reads of " +
+                  "shell " + std::to_string(i) + (inw ? " (inward" : " (outward") +
+                  " pass, rank " + std::to_string(global_variable::my_rank) +
+                  ") are not in the raw band lists");
+        }
       }
       Kokkos::fence();
       std::vector<MPI_Request> fq;
