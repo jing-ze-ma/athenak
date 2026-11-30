@@ -2,3 +2,19 @@
 - ZB: hpc-sm-02-03 (holder 8774640), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=29 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 8bd3ee29 (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 13:25:47 PST, srun -t 53 min
 - ZB: s/cycle over cycles 100-500 = 0.1424; `elapsed=7.990241e+01 cycle=500 time=1.740253e+03 dt=3.480504e+00`; 0 FATAL / 0 CW so far
 - ZB ended: 2026-11-30 14:03:41 rc=0 end: Terminating on stop request wall=2233 s CW 0 FATAL 0 DT_RETRY 0
+- **ZG and ZB stopped gracefully at the holder end.** A STOP file at 14:03:15 PST let both write a complete final rst before their srun caps.
+  - Both end with rc 0, "Terminating on stop request", 0 FATAL, 0 CLEAN WARNING, 0 DT_RETRY.
+- **ZG** (half width, 2x lateral):
+  - t = 9.576e4 s (1.11 d), cycle 53660, dt 1.7845 s.
+  - s/cycle 0.4526 over cycles 100-53650.
+  - Newest complete rst: zs_1130/ZG/rst/m35zams.00003.rst (t = 9.576e4 s). Older rsts (t = 0, 0.5 d, 1.0 d) are in ZG/rst_keep.
+  - Final user.hst pushed: LC/m35zams_strict/ZG/m35zams.user.hst (t = 95772.7 s).
+- **ZB** (half width, production lateral resolution, 4 tiles of 384x32x32, started 13:25:47):
+  - t = 4.786e4 s (0.55 d), cycle 13750, dt 3.4805 s (= ZS0).
+  - s/cycle 0.1636 over cycles 100-13740 (500-cycle line: 0.1424). That is 0.52x ZS0's 0.3135 per cycle, not 0.25x: the 32x32 tiles cost more per cell.
+  - Newest complete rst: zs_1130/ZB/rst/m35zams.00005.rst (t = 4.786e4 s). Older rsts are in ZB/rst_keep (0.125 d cadence).
+  - user.hst pushed: LC/m35zams_strict/ZB/m35zams.user.hst (t = 47870.9 s).
+- **Continuation scripts are ready but NOT submitted** (a new allocation needs the USER's direct OK), in alloc_1130/:
+  - zg_cont.sbatch: ZG from 00003 to 3 d. ~1.89 d left at ~0.45 s/cycle = ~92k cycles ≈ 11.5 h; 14 h walltime, 4 H200.
+  - zb_cont.sbatch: ZB from 00005 to 2 d. ~1.45 d left ≈ 36k cycles ≈ 1.6 h; 4 h walltime, 4 H200.
+  - I will post job ids and ETAs once they are submitted.
