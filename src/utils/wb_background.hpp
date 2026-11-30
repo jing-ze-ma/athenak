@@ -117,14 +117,15 @@ bool WBFlat(const Real qm, const Real qmh, const Real qi, const Real qph, const 
 
 //! \fn bool WBSteep
 //! \brief wb_guard, on a cached walk (BuildWBCache, WbAllBuild: what the reconstruction
-//! and the pressure-form gravity read): a half cell that the walk crosses by more than a
-//! decade in density or pressure (dr > 4.6 H) is unresolved, its pressure drop not the
-//! cell's weight; flatten the stencil to the anchor (channel n at q[5 n + 0..4], the
-//! anchor at q[5 n + 2]).  Returns whether the stencil is flat (WBFlat)
+//! and the pressure-form gravity read): a walk whose pressure at a neighbouring centre
+//! misses that cell's actual pressure (pm, pp) by more than 100x on either side does
+//! not describe this column (an unresolved jump: a cold dense clump beside hot gas);
+//! flatten the stencil to the anchor (channel n at q[5 n + 0..4], the anchor at
+//! q[5 n + 2]).  Returns whether the stencil is flat (WBFlat)
 KOKKOS_INLINE_FUNCTION
-bool WBSteep(Real q[15]) {
-  auto out = [](const Real s, const Real c) {return !(s > 0.1*c && s < 10.0*c);};
-  if (out(q[1], q[2]) || out(q[3], q[2]) || out(q[11], q[12]) || out(q[13], q[12])) {
+bool WBSteep(Real q[15], const Real pm, const Real pp) {
+  auto out = [](const Real s, const Real c) {return !(s > 0.01*c && s < 100.0*c);};
+  if (out(q[10], pm) || out(q[14], pp)) {
     for (int n = 0; n < 3; ++n) {
       for (int b = 0; b < 5; ++b) q[5*n + b] = q[5*n + 2];
     }

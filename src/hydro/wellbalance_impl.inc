@@ -298,11 +298,14 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
       const Real pp = gen ? wd(m,IDPR,k,j,i+1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i+1);
       printf("CLEAN WBGDIAG cycle %d m %d kji %d %d %d r %.6e d %.4e T %.4e p %.4e "
              "dmh/d %.3e dph/d %.3e pmh/p %.3e pph/p %.3e pwalk/p i-1 %.3e i+1 %.3e "
-             "d i-1/d %.3e i+1/d %.3e\n", cyg, m, k, j, i, x1g(m,i), q[2], WBT(wt,m,k,j,i),
-             q[12], q[1]/q[2], q[3]/q[2], q[11]/q[12], q[13]/q[12], q[10]/pm, q[14]/pp,
+             "d i-1/d %.3e i+1/d %.3e\n", cyg, m, k, j, i, x1g(m,i), q[2],
+             WBT(wt,m,k,j,i), q[12], q[1]/q[2], q[3]/q[2], q[11]/q[12], q[13]/q[12],
+             q[10]/pm, q[14]/pp,
              w0_(m,IDN,k,j,i-1)/q[2], w0_(m,IDN,k,j,i+1)/q[2]);
     }
-    if (WBSteep(q)) Kokkos::atomic_add(&gc(0), 1.0);
+    const Real pmn = gen ? wd(m,IDPR,k,j,i-1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i-1);
+    const Real ppn = gen ? wd(m,IDPR,k,j,i+1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i+1);
+    if (WBSteep(q, pmn, ppn)) Kokkos::atomic_add(&gc(0), 1.0);
     for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
   });
   return;

@@ -182,8 +182,10 @@ void WbAllBuild(WbAllCtx &c) {
       // wb_guard (WBSteep): the active cells whose walk it flattened (CLEAN FALLBACK)
       Real q[15];
       for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
-      if (WBSteep(q) && i >= ias && i <= ies && j >= jas && j <= jes && k >= kas &&
-          k <= kes) {
+      const Real pmn = gen ? ww(m,3,km,jm,i) : gm1*em;
+      const Real ppn = gen ? ww(m,3,kp,jp,i) : gm1*ep;
+      if (WBSteep(q, pmn, ppn) && i >= ias && i <= ies && j >= jas && j <= jes &&
+          k >= kas && k <= kes) {
         Kokkos::atomic_add(&gc(0), 1.0);
       }
       for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
