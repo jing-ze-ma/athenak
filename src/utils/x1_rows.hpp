@@ -26,6 +26,9 @@
 namespace x1rows {
 
 inline int Rows(const Mesh *pm) {return pm->layered ? pm->lay_nrow : pm->nmb_rootx1;}
+//! the global column's last active x1 index and its cells incl. ghosts (Column's nc)
+inline int Ie(const Mesh *pm) {return pm->mb_indcs.ie + pm->mb_indcs.nx1*(Rows(pm) - 1);}
+inline int Nc(const Mesh *pm) {return Ie(pm) + 1 + pm->mb_indcs.ng;}
 
 inline DvceArray1D<int> Of(MeshBlockPack *pp) {
   DvceArray1D<int> r("x1rows", pp->nmb_thispack);

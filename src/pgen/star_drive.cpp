@@ -72,9 +72,6 @@ std::vector<Real> rhoref_, ddm_;
 bool rst_have_ = false;
 std::vector<Real> rst_;
 int nx1_ = 0;   // the mesh's x1 cells (the radial vectors: the global column)
-// the global column's last active cell and cell count incl. ghosts (x1rows::Column)
-int Ie(const Mesh *pm) {return pm->mb_indcs.ie + pm->mb_indcs.nx1*(x1rows::Rows(pm) - 1);}
-int Nc1(const Mesh *pm) {return Ie(pm) + 1 + pm->mb_indcs.ng;}
 DvceArray1D<int> x1r_;   // each MeshBlock's row along x1 (x1rows::Of, Setup)
 // the global column's x1 faces and centres (RadialGrid, Setup: a collective, so never
 // from a rank-0-only path such as WriteLog)
@@ -92,9 +89,10 @@ void Fatal(const std::string &msg) {
 void ShellSums(Mesh *pm, std::vector<Real> *out) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = Ie(pm), ieb = indcs.ie, js = indcs.js, je = indcs.je;
+  const int is = indcs.is, ie = x1rows::Ie(pm), ieb = indcs.ie;
+  const int js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
-  const int nc1 = Nc1(pm), nx1b = indcs.nx1;
+  const int nc1 = x1rows::Nc(pm), nx1b = indcs.nx1;
   auto x1r = x1r_;
   const int nmb = pmbp->nmb_thispack;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
@@ -161,7 +159,7 @@ void RadialGrid(Mesh *pm, std::vector<Real> *rf, std::vector<Real> *rc) {
 //! zero at the face r_in = x1f(is), like every potential of this pgen
 void DPhi(Mesh *pm, const Real dmi, const std::vector<Real> &ddm, std::vector<Real> *pc,
           std::vector<Real> *pf) {
-  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
+  const int is = pm->mb_indcs.is, ie = x1rows::Ie(pm), nc1 = x1rows::Nc(pm);
   const std::vector<Real> &rf = grf_, &rc = grc_;
   const Real g = a_.gcode;
   pc->assign(nc1, 0.0);
@@ -216,7 +214,7 @@ void SetPhi(Mesh *pm, const std::vector<Real> &dpc, const std::vector<Real> &dpf
             const bool energy) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
-  const int nc1 = Nc1(pm), nx1b = indcs.nx1;   // (dpc, dpf: the global column)
+  const int nc1 = x1rows::Nc(pm), nx1b = indcs.nx1;   // (dpc, dpf: the global column)
   const int n2m1 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng - 1) : 0;
   const int n3m1 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng - 1) : 0;
   const int n1m1 = indcs.nx1 + 2*indcs.ng - 1;
@@ -264,7 +262,7 @@ Real MtabAt(const Real t) {return mtab_on_ ? mtab_.At(0, t - t0_) : 0.0;}
 //! the live-gravity refresh at the current state (energy: E += rho dPhi_increment).
 //! sh = the shell sums of this state (ShellSums).  Returns the work sum rho d(dPhi) V.
 Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
-  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
+  const int is = pm->mb_indcs.is, ie = x1rows::Ie(pm), nc1 = x1rows::Nc(pm);
   const std::vector<Real> &rf = grf_, &rc = grc_;
   if (!ref_) {
     rhoref_.assign(nx1_, 0.0);
@@ -348,7 +346,7 @@ void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
 
 void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
   if (global_variable::my_rank != 0) return;
-  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
+  const int is = pm->mb_indcs.is, ie = x1rows::Ie(pm), nc1 = x1rows::Nc(pm);
   Real mt = 0.0, et = 0.0;
   for (int i = is; i <= ie; ++i) {
     mt += sh[i];

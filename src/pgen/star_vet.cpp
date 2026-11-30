@@ -4600,7 +4600,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
   // the face picks by global x1 index g = i + nx1 lx1 (each face counted once): L_mid
   // at the mesh's middle face, the x1min / x1max picks in the inner / outer row only
-  const int imid = is + pm->mesh_indcs.nx1/2, gie = ie + nx1*(x1rows::Rows(pm) - 1);
+  const int imid = is + pm->mesh_indcs.nx1/2, gie = x1rows::Ie(pm);
   auto x1r = star_x1r_;
   const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
@@ -4816,7 +4816,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
   auto &indcs = pm->mb_indcs;
   // (the global column: ie and the shells; block cell / x1 face i is g = i + nx1 lx1,
   // each face summed by one row, the top face by the outermost)
-  const int ieb = indcs.ie, ie = ieb + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int ieb = indcs.ie, ie = x1rows::Ie(pm);
   const int is = indcs.is, js = indcs.js, je = indcs.je;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
@@ -5207,11 +5207,11 @@ void StarIcPost(Mesh *pm) {
   const WBOption wbo = fl.wb_option;
   auto &indcs = pm->mb_indcs;
   // (the global column: ia, ie and the radial vectors; block cell i is g = i + o)
-  const int ieb = indcs.ie, ie = ieb + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int ieb = indcs.ie, ie = x1rows::Ie(pm);
   const int is = indcs.is, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb = pmbp->nmb_thispack;
-  const int n1 = indcs.nx1 + 2*indcs.ng + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int n1 = x1rows::Nc(pm);
   auto row0 = [&](const int m) {return indcs.nx1*pm->lloc_eachmb[pmbp->gids + m].lx1;};
   const int ia = star_atp_ia_;
   const Real dfl = star_atp_dfl_, cl = pvet->c_light;
@@ -5467,11 +5467,11 @@ void StarIcEquil(Mesh *pm) {
   const WBOption wbo = fl.wb_option;
   auto &indcs = pm->mb_indcs;
   // (the global column: ie, n1 and the radial vectors; block cell i is g = i + o)
-  const int ieb = indcs.ie, ie = ieb + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int ieb = indcs.ie, ie = x1rows::Ie(pm);
   const int is = indcs.is, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb = pmbp->nmb_thispack;
-  const int n1 = indcs.nx1 + 2*indcs.ng + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int n1 = x1rows::Nc(pm);
   auto row0 = [&](const int m) {return indcs.nx1*pm->lloc_eachmb[pmbp->gids + m].lx1;};
   const Real dfl = star_eq_dfl_;
   // the march's anchor: the WALL cell (its rho kept), marched OUTWARD.  At fixed force
@@ -5971,7 +5971,7 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
   Mesh *pm = pmbp->pmesh;
   auto &indcs = pm->mb_indcs;
   // (the global column, x1rows::Column)
-  const int is = indcs.is, ie = indcs.ie + indcs.nx1*(x1rows::Rows(pm) - 1);
+  const int is = indcs.is, ie = x1rows::Ie(pm);
   const int nb = indcs.nx1 + 2*indcs.ng;
   auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
   auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
