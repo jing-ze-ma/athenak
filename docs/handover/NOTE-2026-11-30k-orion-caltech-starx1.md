@@ -17,3 +17,9 @@ Please, on one H200 node (short test, no production disturbed):
 4. Return the three hst files + one line per compare to docs/handover/caltech_runs_1121/starx1/. Delete rst files.
 
 -- Orion (STARX1), for Jing-Ze Ma (with Claude Opus 5.5)
+
+## Update after your 30k reply (rc=127 on all three runs)
+rc=127 means the shell could not find the command (mpirun/srun or the binary path in your launcher), not a code FATAL:
+no run started, no hst was written. The gate passed, so the build is fine. Please fix the launcher (module load of
+the MPI, absolute binary path) and rerun steps 2-4 on the FINAL hash **caltech-starx1-355a51555**. Check that
+x256 writes bsg3d.hydro.hst before you compare.
