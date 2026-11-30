@@ -24,8 +24,8 @@
 //!   fwb   the fwb residual's momentum where it is not projected out,
 //!   flr   floors: dfloor_flux_limit's momentum, ConToPrim, the floor-gas cap,
 //!   mrg   the hydro's merged lateral cells (merge_lat) average,
-//!   mcap  the face momentum update_mcap's cap withholds from the gas (booked),
-//!   gap   any other change between marks (0 when the marks cover the step).
+//!   gap   any other change between marks (0 when the marks cover the step),
+//!   mcap  the face momentum update_mcap's cap withholds from the gas (booked).
 //! cut, fwb, mcap and the reference force the radiation withholds from the gas (fref:
 //! the hydro's well-balanced background gives it, booked to src) are the write-back's
 //! sums (Withheld) moved out of rad, and the stage starts' shares of them (the slopes'
@@ -64,7 +64,7 @@
 #include "utils/repro_sum.hpp"
 
 namespace p_ledger {
-constexpr int kNc = 10, kGap = kNc - 1;   // hflx ntel src rad cut fwb flr mrg mcap gap
+constexpr int kNc = 10, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap mcap
 inline bool on = false, lz = false;   // (p_ledger_lz)
 inline Real lb0[2], lrate[2];             // L_z ledger, its x1 torque at the base; rates
 inline Real lz0[2];   // gas, radiation L_z at the last step's end (p_ledger_lz0, restart)
@@ -75,7 +75,7 @@ inline Real p0[3], rate[kNc][3], ptot[3], pend[3], gross = 0.0;   // the last st
 inline Real ws[4][2][3], wc[4][3];   // withheld b (cut, fwb, fref, mcap): slopes K1, K2; inc
 inline ParameterInput *ppin = nullptr;   // (the run's: the slopes K1 in p_ledger_k1)
 inline const char *nm[kNc] = {"hflx", "ntel", "src", "rad", "cut", "fwb", "flr", "mrg",
-                              "mcap", "gap"};
+                              "gap", "mcap"};
 
 inline int Class(const char *n) {
   const char *src[] = {"psrc", "coord", "am", "ringavg", "usrc_rest", "vet_post"};
@@ -244,7 +244,7 @@ inline void Withheld(const int b, const Real a[3], const int k, const Real h,
     if (k >= 0) ws[b][k][q] = a[q]/h;
     if (!book) continue;
     bg[3][q] += a[q];
-    bg[(b == 2) ? 2 : ((b == 3) ? 8 : 4 + b)][q] -= a[q];
+    bg[(b == 2) ? 2 : ((b == 3) ? kNc - 1 : 4 + b)][q] -= a[q];
   }
 }
 
@@ -397,20 +397,27 @@ inline void Commit(Mesh *pm) {
               pend[1]);
 }
 
-//! the history columns P*_tot, P*_hflx, ..., P*_gap (rank 0 holds the global values)
+//! the history columns P*_tot, P*_hflx, ..., P*_gap, then P*_mcap at the end (later
+//! than the others: their column numbers unchanged; rank 0 holds the global values)
 inline void Hist(HistoryData *pd, Mesh *pm) {
   if (!on) return;
   const bool cur = pm->use_spherical_polar || pm->use_cubed_sphere;
   const char *cn[3] = {cur ? "Pr" : "Px", lz ? "LzL" : "Py", "Pz"};
   const bool r0 = (global_variable::my_rank == 0);
-  for (int q = lz; q < (lz ? 2 : (cur ? 1 : 3)); ++q) {   // (p_ledger_lz: L_z alone)
-    for (int c = -1; c < kNc + 2*lz; ++c) {
+  const int nk = kNc - 1, q1 = lz ? 2 : (cur ? 1 : 3);   // (mcap: below)
+  for (int q = lz; q < q1; ++q) {   // (p_ledger_lz: L_z alone)
+    for (int c = -1; c < nk + 2*lz; ++c) {
       const int n = pd->nhist++;
-      pd->label[n] = std::string(cn[q]) + "_" + ((c < 0) ? "tot" : ((c < kNc) ? nm[c] :
-                     ((c == kNc) ? "lzb" : "rbt")));
-      pd->hdata[n] = r0 ? ((c < 0) ? ptot[q] : ((c < kNc) ? rate[c][q] :
-                                                  lrate[c - kNc])) : 0.0;
+      pd->label[n] = std::string(cn[q]) + "_" + ((c < 0) ? "tot" : ((c < nk) ? nm[c] :
+                     ((c == nk) ? "lzb" : "rbt")));
+      pd->hdata[n] = r0 ? ((c < 0) ? ptot[q] : ((c < nk) ? rate[c][q] :
+                                                  lrate[c - nk])) : 0.0;
     }
+  }
+  for (int q = lz; q < q1; ++q) {
+    const int n = pd->nhist++;
+    pd->label[n] = std::string(cn[q]) + "_" + nm[nk];
+    pd->hdata[n] = r0 ? rate[nk][q] : 0.0;
   }
 }
 
