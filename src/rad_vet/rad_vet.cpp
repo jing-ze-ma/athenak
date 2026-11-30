@@ -36,6 +36,35 @@
 #include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/recipe.hpp"
+#include "utils/x1_rows.hpp"
+#include "eos/eos.hpp"
+#include "hydro/hydro_wball.hpp"
+
+namespace {
+//! exact sums per GLOBAL x1 shell (the rows of MeshBlocks unrolled, layered rows too):
+//! out[q ng + i + nx1 row], ng = nx1 rows, of f(q, m, k, j, i) over the active cells
+template <class F>
+std::vector<Real> GShellSums(MeshBlockPack *pp, const char *nm, const int nq,
+                             const F &f) {
+  auto &id = pp->pmesh->mb_indcs;
+  const int nr = x1rows::Rows(pp->pmesh), nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
+  auto row = x1rows::Of(pp);
+  std::vector<Real> rs, out(static_cast<std::size_t>(nq)*nr*nx1);
+  repro::ShellSums(nm, nq*nr, c1, pp->nmb_thispack, id.ks, id.ke, id.js, id.je, id.is,
+                   id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
+                                        const int j, const int i) {
+    return (row(m) == q % nr) ? f(q/nr, m, k, j, i) : 0.0;
+  }, rs);
+  for (int q = 0; q < nq; ++q) {
+    for (int r = 0; r < nr; ++r) {
+      for (int i = 0; i < nx1; ++i) {
+        out[(q*nr + r)*nx1 + i] = rs[(q*nr + r)*c1 + id.is + i];
+      }
+    }
+  }
+  return out;
+}
+}  // namespace
 
 namespace radvet {
 
@@ -338,34 +367,103 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
   const bool st = cln_fref_set;
   const Real dwm = dt/fmax(fref_loc_tau, 1.0e-300);
   if (loc > 0 && diag) LocWbDiag(dwm);
+  DvceArray1D<Real> wt, eb, em;   // (hse: target W, time-averaged miss and Mach)
+  auto row = x1rows::Of(pmy_pack);
+  const int nx1 = id.nx1;
   if ((ptot && fref_ptot_frz) || fref_tau_sh || loc > 0) {
+    // per global shell (GShellSums): rb = <rho (a_rad - a_shell)>/<rho>; hse also the
+    // shell-averaged radial momentum balance in flux form without the mean flow's flux
+    // (Favre: R_ij = <rho v_i v_j> - <rho v_i><rho v_j>/rho, u = <rho v_r>/rho), e =
+    // |[A (p + R_rr)]_faces/V - (2 p + R_tt + R_pp)/r + rho g - <rho a_rad>|/(rho g),
+    // face values the neighbours' mean; e averaged in time (cln_fref 9, weight
+    // min(1, dt/tau_w)); target W = S(e; 0.1, 0.5) S(|u|/c_s; 0.05, 0.2)
     auto vol = pmy_pack->pcoord->volume;
     auto ud = FluidRef::Get(pmy_pack).u0;
-    const int c1 = fr.extent_int(4);
-    std::vector<Real> rs;
-    repro::ShellSums("vet_frefsh", 2, c1, pmy_pack->nmb_thispack, ks, id.ke, js, id.je,
-                     is, id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
-                                              const int j, const int i) {
-      return vol(m,k,j,i)*ud(m,IDN,k,j,i)*((q == 0) ? fr(m,1,k,j,i) +
-             ((loc > 0) ? a(m,k,j,i) - (st ? fr(m,8,k,j,i) : a(m,k,j,i)) : 0.0) : 1.0);
-    }, rs);
-    rb = DvceArray1D<Real>("vet_frefrb", c1);
-    auto hb = Kokkos::create_mirror_view(rb);
-    for (int i = 0; i < c1; ++i) hb(i) = (rs[c1 + i] > 0.0) ? rs[i]/rs[c1 + i] : 0.0;
+    auto w0 = pmy_pack->phydro->w0;
+    auto ph0 = pmy_pack->phydro->phicc0;
+    auto eos = pmy_pack->phydro->peos->eos_data;
+    const bool hse = (loc >= 3);
+    auto ue = u0;   // (P_rad = E/3)
+    const int nq = hse ? 17 : 2;
+    auto gs = GShellSums(pmy_pack, "vet_frefsh", nq, KOKKOS_LAMBDA(const int q,
+                         const int m, const int k, const int j, const int i) {
+      const Real v = vol(m,k,j,i), d = w0(m,IDN,k,j,i);
+      const Real u[3] = {w0(m,IVX,k,j,i), w0(m,IVY,k,j,i), w0(m,IVZ,k,j,i)};
+      switch (q) {
+        case 0: return v*ud(m,IDN,k,j,i)*(fr(m,1,k,j,i) +
+                 ((loc > 0) ? a(m,k,j,i) - (st ? fr(m,8,k,j,i) : a(m,k,j,i)) : 0.0));
+        case 1: return v*ud(m,IDN,k,j,i);
+        case 2: return v*eos.Pressure(d, w0(m,IEN,k,j,i));
+        case 3: case 5: case 7: return v*d*u[(q - 3)/2];
+        case 4: case 6: case 8: return v*d*SQR(u[(q - 4)/2]);
+        case 9: return v*ud(m,IDN,k,j,i)*(a(m,k,j,i) + fr(m,1,k,j,i));
+        case 10: return v*ph0(m,k,j,i);
+        case 11: return v*x1v(m,i);
+        case 12: return st ? v*fr(m,9,k,j,i) : 0.0;
+        case 13: return v*x1f(m,i);
+        case 14: return v*ue(m,VET_E,k,j,i)/3.0;
+        case 15: return st ? v*fr(m,10,k,j,i) : 0.0;
+        default: return v;
+      }
+    });
+    const int ng = static_cast<int>(gs.size())/nq;
+    rb = DvceArray1D<Real>("vet_frefrb", ng);
+    wt = DvceArray1D<Real>("vet_frefwt", ng);
+    eb = DvceArray1D<Real>("vet_frefeb", ng);
+    em = DvceArray1D<Real>("vet_frefem", ng);
+    auto hb = Kokkos::create_mirror_view(rb), hw = Kokkos::create_mirror_view(wt);
+    auto he = Kokkos::create_mirror_view(eb), hm = Kokkos::create_mirror_view(em);
+    for (int i = 0; i < ng; ++i) {
+      hb(i) = (gs[ng + i] > 0.0) ? gs[i]/gs[ng + i] : 0.0;
+      hw(i) = 1.0;
+      he(i) = hm(i) = 0.0;
+    }
+    auto mn = [&](const int q, const int n) {return gs[q*ng + n]/gs[(nq - 1)*ng + n];};
+    auto rr = [&](const int q, const int n) {   // R_qq, q = 0 r, 1 theta, 2 phi
+      return mn(4 + 2*q, n) - SQR(mn(3 + 2*q, n))/mn(1, n);};
+    const Real wa = fmin(1.0, dwm);
+    for (int i = 1; hse && i < ng - 1; ++i) {
+      const Real dr = mn(11, i + 1) - mn(11, i - 1), r = mn(11, i), d = mn(1, i);
+      const Real g = (mn(10, i + 1) - mn(10, i - 1))/dr;
+      auto pr = [&](const int n) {return mn(2, n) + rr(0, n);};
+      const Real fl = mn(13, i), fh = mn(13, i + 1);   // (the shell's face radii)
+      const Real f = (SQR(fh)*0.5*(pr(i) + pr(i + 1)) - SQR(fl)*0.5*(pr(i - 1) + pr(i)))*
+                     3.0/(fh*fh*fh - fl*fl*fl) - (2.0*mn(2, i) + rr(1, i) + rr(2, i))/r +
+                     d*g - mn(9, i);
+      const Real e = fabs(f)/(d*fabs(g));
+      const Real mach = fabs(mn(3, i)/d)/sqrt((5.0*mn(2, i) + 4.0*mn(14, i))/(3.0*d));
+      he(i) = (st ? mn(12, i) : 0.0) + wa*(e - (st ? mn(12, i) : 0.0));
+      hm(i) = (st ? mn(15, i) : 0.0) + wa*(mach - (st ? mn(15, i) : 0.0));
+      hw(i) = hydro::WbSmooth(he(i), 0.1, 0.5)*hydro::WbSmooth(hm(i), 0.05, 0.2);
+    }
+    if (hse && ng > 2) {
+      hw(0) = hw(1); hw(ng - 1) = hw(ng - 2); he(0) = he(1); he(ng - 1) = he(ng - 2);
+      hm(0) = hm(1); hm(ng - 1) = hm(ng - 2);
+    }
     Kokkos::deep_copy(rb, hb);
+    Kokkos::deep_copy(wt, hw);
+    Kokkos::deep_copy(eb, he);
+    Kokkos::deep_copy(em, hm);
   }
   const bool sh = (rb.extent_int(0) > 0);
   par_for("vet_frefdyn", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
           id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    Real d = w*(sh ? rb(i) : fr(m,1,k,j,i));
-    if (loc > 0) {   // a_ref = a_shell + w (a_cell - a_shell); |dw| <= dt/tau_w
+    const int ig = i - is + nx1*row(m);   // (the global shell)
+    Real d = w*(sh ? rb(ig) : fr(m,1,k,j,i));
+    if (loc > 0) {   // a_ref = W [a_shell + w (a_cell - a_shell)]; |dw|, |dW| <= dt/tau_w
       const Real ac = st ? fr(m,7,k,j,i) : a(m,k,j,i), as = st ? fr(m,8,k,j,i) : ac;
       const Real wo = st ? fr(m,6,k,j,i) : 1.0;
       fr(m,7,k,j,i) = ac + w*(a(m,k,j,i) + fr(m,1,k,j,i) - ac);
       fr(m,8,k,j,i) = as + d;
       fr(m,6,k,j,i) = st ? wo + fmin(dwm, fmax(-dwm, fr(m,2,k,j,i) - wo)) : 1.0;
-      d = fr(m,8,k,j,i) + fr(m,6,k,j,i)*(fr(m,7,k,j,i) - fr(m,8,k,j,i)) - a(m,k,j,i);
+      const Real ws = (loc >= 3) ? fr(m,5,k,j,i) + fmin(dwm, fmax(-dwm, wt(ig) -
+                                                         fr(m,5,k,j,i))) : 1.0;
+      if (loc >= 3) {
+        fr(m,5,k,j,i) = ws; fr(m,9,k,j,i) = eb(ig); fr(m,10,k,j,i) = em(ig);
+      }
+      const Real wc = (loc == 4) ? 0.0 : fr(m,6,k,j,i);
+      d = ws*(fr(m,8,k,j,i) + wc*(fr(m,7,k,j,i) - fr(m,8,k,j,i))) - a(m,k,j,i);
     }
     a(m,k,j,i) += d;
     fr(m,0,k,j,i) = a(m,k,j,i);
@@ -388,15 +486,14 @@ void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
 void RadiationVet::LocWbDiag(const Real dwm) {
   auto fr = cln_fref;
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int c1 = fr.extent_int(4), nmb = pmy_pack->nmb_thispack;
-  const bool st = cln_fref_set;
-  std::vector<Real> rs;
-  repro::ShellSums("vet_locwb", 4, c1, nmb, id.ks, id.ke, id.js, id.je, id.is, id.ie,
-                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
-                                 const int i) {
+  const int nmb = pmy_pack->nmb_thispack;
+  const bool st = cln_fref_set, hse = (fref_loc >= 3);
+  auto rs = GShellSums(pmy_pack, "vet_locwb", 5, KOKKOS_LAMBDA(const int q, const int m,
+                       const int k, const int j, const int i) {
     const Real w = st ? fr(m,6,k,j,i) : 1.0;
-    return (q == 0) ? w : ((q == 1) ? 1.0 : ((q == 2) ? (w == 0.0) : (w == 1.0)));
-  }, rs);
+    return (q == 0) ? w : ((q == 1) ? 1.0 : ((q == 2) ? (w == 0.0) : ((q == 3) ?
+           (w == 1.0) : ((st && hse) ? fr(m,5,k,j,i) : 1.0))));
+  });
   Real mx = 0.0;
   Kokkos::parallel_reduce("vet_locwbdw", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
       DevExeSpace(), {0, id.ks, id.js, id.is}, {nmb, id.ke + 1, id.je + 1, id.ie + 1}),
@@ -405,16 +502,25 @@ void RadiationVet::LocWbDiag(const Real dwm) {
   }, Kokkos::Max<Real>(mx));
   mx = fmax(GlobalReduce(mx, true), 0.0);
   if (global_variable::my_rank != 0) return;
-  Real s[4] = {0.0, 0.0, 0.0, 0.0}, b[8] = {0.0}, n[8] = {0.0};
-  const int n1 = id.ie - id.is + 1;
-  for (int i = id.is; i <= id.ie; ++i) {
-    for (int q = 0; q < 4; ++q) s[q] += rs[q*c1 + i];
-    b[8*(i - id.is)/n1] += rs[i];
-    n[8*(i - id.is)/n1] += rs[c1 + i];
+  const int ng = static_cast<int>(rs.size())/5;
+  Real s[4] = {0.0, 0.0, 0.0, 0.0}, b[8] = {0.0}, n[8] = {0.0}, bw[8] = {0.0};
+  int nlow = 0;   // (hse: the shells with W < 1)
+  for (int i = 0; i < ng; ++i) {
+    for (int q = 0; q < 4; ++q) s[q] += rs[q*ng + i];
+    b[8*i/ng] += rs[i];
+    n[8*i/ng] += rs[ng + i];
+    bw[8*i/ng] += rs[4*ng + i];
+    nlow += (rs[4*ng + i] < rs[ng + i]);
   }
   std::printf("CLEAN LOCWB cycle %d w=0 %.4f mid %.4f w=1 %.4f max|dw| %.3e bands",
-              pmy_pack->pmesh->ncycle, s[2]/s[1], 1.0 - (s[2] + s[3])/s[1], s[3]/s[1], mx);
+              pmy_pack->pmesh->ncycle, s[2]/s[1], 1.0 - (s[2] + s[3])/s[1], s[3]/s[1],
+              mx);
   for (int q = 0; q < 8; ++q) std::printf(" %.3f", b[q]/n[q]);
+  if (hse) {
+    std::printf(" | W bands");
+    for (int q = 0; q < 8; ++q) std::printf(" %.3f", bw[q]/n[q]);
+    std::printf(" shells W<1 %d of %d", nlow, ng);
+  }
   std::printf("\n");
 }
 
@@ -480,6 +586,7 @@ void RadiationVet::FrefDynRestore() {
             id.js, id.je, id.is, id.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       fr(m,0,k,j,i) = fr(m,7,k,j,i) = fr(m,8,k,j,i) = a(m,k,j,i);
+      fr(m,5,k,j,i) = 1.0;   // (hse: W)
       fr(m,6,k,j,i) = (wfx > 0.0) ? 0.5 + 0.5*sin(2.0*M_PI*x1v(m,i)/wfx) : 1.0;
     });
     GhostFill(cln_fref, 3, 4, true, 0);

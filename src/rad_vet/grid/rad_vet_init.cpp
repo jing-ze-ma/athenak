@@ -102,7 +102,7 @@ void RadiationVet::InitArrays() {
   const bool f9 = (force_ref == VET_FREF_WB_MD) || (fref_tau >= 0.0);
   if ((force_ref == VET_FREF_CLEAN || f9) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
-    Kokkos::realloc(cln_fref, nmb, f9 ? 9 : 3 + cln_lzt, n3,
+    Kokkos::realloc(cln_fref, nmb, f9 ? 9 + 2*(fref_loc >= 3) : 3 + cln_lzt, n3,
                     n2,
                     n1);
   }

@@ -3846,7 +3846,7 @@ void StarGravPlain(const DvceArray5D<Real> &rr, const int lw, const bool pln,
                    const int m, const int k, const int j, const int i, const Real d,
                    const Real p, const Real d2, const DvceArray4D<Real> &pc,
                    const DvceArray4D<Real> &pf, Real &pl, Real &pr) {
-  const Real w = (lw == 1) ? rr(m,6,k,j,i) : 1.0;
+  const Real w = (lw == 1) ? rr(m,6,k,j,i) : ((lw >= 3) ? rr(m,5,k,j,i) : 1.0);
   if (!pln && !(w < 1.0)) return;
   Real fm = 0.0, fmh = pf(m,k,j,i), fph = pf(m,k,j,i+1), fp = 0.0;
   hydro::WbRadPhi(rr, 1, m, k, j, i, fm, fmh, fph, fp);

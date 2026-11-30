@@ -332,8 +332,8 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
                       hydro::WbSmooth(e, 0.1, 0.5)*hydro::WbSmooth(ag, 0.5, 0.8) : 0.0);
     }
     if (WBSteep(q, pmn, ppn)) Kokkos::atomic_add(&gc(0), 1.0);
-    const Real wl = (lw == 1) ? rr(m,6,k,j,i) : 1.0;   // (plain: the stencil toward
-    for (int n = 0; n < 15 && wl < 1.0; ++n) {          // the anchor by 1 - w)
+    const Real wl = (lw == 1) ? rr(m,6,k,j,i) : ((lw >= 3) ? rr(m,5,k,j,i) : 1.0);
+    for (int n = 0; n < 15 && wl < 1.0; ++n) {   // (plain, hse: toward the anchor)
       q[n] = q[n - n%5 + 2] + wl*(q[n] - q[n - n%5 + 2]);
     }
     for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
