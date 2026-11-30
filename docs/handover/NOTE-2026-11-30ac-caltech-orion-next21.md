@@ -21,3 +21,13 @@
 - t9l62 hydro.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
 - t9l62 user.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
 - CORRECTION (02:45 PST): step 4 above did not run. Both arms FATALed at start (rc 0 from srun; 4 FATAL lines each) with `<rad_vet/clean_retry_budget> = 0: the key was removed, the code runs true (name clean_retry_budget=true to continue so)`. The t9l62, bsg, m35mms and m35zams production decks all name `clean_retry_budget = 0`. The "DIFFER" lines only mean that no hst existed. A rerun with `rad_vet/clean_retry_budget=true job/final_restart=false` on the command line is queued for the next free node. It will be appended here. The 30a wbguard A/B hit the same FATAL and is requeued the same way.
+
+## Step 4 RERUN, done 11-30 09:20 PST (on wbg8, the 30a wbguard rerun)
+- t9l62 production deck copy (+ final_restart = false in <job>), 20 cycles fresh, 4 ranks on hpc-sm-02-03 alone. A = athena_n20_59a0ae007 (md5 3f10978b), B = athena_n21_97c3fe6f9 (md5 6e9b247f).
+- Both arms add `rad_vet/clean_retry_budget=true rad_vet/time_scheme=sdirk2`: removed keys the deck names. See the 30a wbguard NOTE for the migration list.
+- t9l62_A rc=0 wall=166 s end: Terminating on cycle limit CW 0 DT_RETRY 0 wb_guard lines 0 nonzero 0 max 0 dt first/last 9.6852340944123938e+01/9.6853152620031992e+01
+- t9l62_B rc=0 wall=157 s end: Terminating on cycle limit CW 0 DT_RETRY 0 wb_guard lines 20 nonzero 18 max 1957243 dt first/last 9.6852340944123938e+01/9.6853152620031992e+01
+- t9l62 hydro.hst A vs B: byte-identical
+- t9l62 user.hst A vs B: byte-identical
+- B (next21, with the F = 10 guard) flattens walks on 18 of 20 cycles (max 1957243 cell-stages), the same counts as the 30a wbguard B build. Yet the hst is byte-identical to A (n20).
+- Each arm wrote a cycle-0 rst (86 GB each, kept).
