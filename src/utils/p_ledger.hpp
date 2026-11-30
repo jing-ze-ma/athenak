@@ -34,8 +34,8 @@
 //!         spherical geometry, the boundary cells' stress), rst1 a restart's first step
 //!         without p_ledger_k1 (its rad), fref the reference force (force_reference) the
 //!         radiation withholds and the hydro's well-balanced background gives (the WB
-//!         price: its mismatch shows here).  Cubed sphere: no rad_geo (its faces mix into
-//!         p_r by CsVector), so its rad holds the stress terms and the residual.
+//!         price: its mismatch shows here).  Cubed sphere: rad_bnd and rad_geo of the
+//!         face terms as CsVector mixes them into p_r.
 //! cut, fwb, mcap and the reference force the radiation withholds from the gas are the
 //! write-back's sums (Withheld) moved out of rad, and the stage starts' shares of them
 //! (the slopes' increments, as LzBook's).

@@ -800,13 +800,14 @@ void RadiationVet::WriteBack() {
     // interior faces' stress terms h (div(D E) - N1) (V_L + V_R)/2, rad_geo: the
     // spherical geometry and the boundary cells' stress (each face once: its low faces,
     // a finer side's interface face), less the cut and fwb's s, which N1 holds and cut
-    // and fwb book; out
-    // of rad; P components; not the cubed sphere, whose faces mix by CsVector)
+    // and fwb book; out of rad; P components; the cubed sphere below)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
     const int nc = (x.sph || x.cub) ? 1 : x.nf;
     Mesh *pm = pmy_pack->pmesh;
     const bool lay = pm->layered;
     auto ro = lay ? pm->play->Roles() : DvceArray2D<int>("cln_pnr", 1, 1);
+    SolveArgs xu = xh;   // (the uncapped terms: update_mcap's cap is mcap's)
+    xu.mcl = false;
     repro::ReproVal<6> v;
     Kokkos::parallel_reduce("cln_prad", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             (nmb1 + 1)*nkji),
@@ -814,6 +815,36 @@ void RadiationVet::WriteBack() {
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
       const Real vc = CellVolume(xh, m, k, j, i);
+      if (xh.cub) {   // (cubed sphere: the faces mix by CsVector, linear in their terms:
+        // p_r = r_hat . u of the boundary terms, and of the others less their x1 faces'
+        // telescoping part; the x1 faces' halves of V (F - G)/c^2 as below)
+        Real cf[6], wf[6], cb[6], ua[3], ub[3], tl = 0.0, bf = 0.0;
+        const Real hw[6] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
+        for (int n = 0; n < 6; ++n) cf[n] = 0.0;
+        for (int d = 0; d < xu.nf; ++d) {
+          FaceMomentumChange(xu, CLW_X, d, m, k, j, i, nullptr, &cf[2*d], &wf[2*d]);
+        }
+        for (int n = 0; n < 6; ++n) {
+          const int d = n/2, sd = n % 2;
+          const int kf = k + sd*(d == 2), jf = j + sd*(d == 1), iff = i + sd*(d == 0);
+          const bool bd = IsBoundaryFace(xh, d, m, kf, jf, iff);
+          cb[n] = bd ? cf[n] : 0.0;
+          if (d > 0) continue;
+          const Real fg = 0.5*(xh.fc[0](m,CLF_N,kf,jf,iff) -
+                               xh.fc[0](m,CLF_G,kf,jf,iff))/(xh.c*xh.c);
+          (bd ? bf : tl) += fg;
+        }
+        CsVector(xh, m, k, j, i, cf, hw, ua);
+        CsVector(xh, m, k, j, i, cb, hw, ub);
+        Real ra = 0.0, rb = 0.0;
+        for (int c = 0; c < 3; ++c) {
+          ra += xh.g.At<CLG_R>(m,c,k,j,i)*ua[c];
+          rb += xh.g.At<CLG_R>(m,c,k,j,i)*ub[c];
+        }
+        a.s[0].Add(vc*(rb + bf));
+        a.s[3].Add(vc*(ra - rb + tl));
+        return;
+      }
       for (int d = 0; d < nc; ++d) {
         Real cf[2], wf[2];
         FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, cf, wf);
