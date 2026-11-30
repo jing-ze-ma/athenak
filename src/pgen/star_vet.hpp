@@ -73,16 +73,6 @@ inline Real star_gm_ = 0.0, star_rin_ = 1.0, star_rint_ = 0.0, star_fin_ = 0.0;
 // star_nf_).
 inline bool star_gmc_ = false;
 inline DvceArray1D<Real> star_phig_, star_gmr_;
-// problem/star_base_heat [cm] (read only when named, default none): the wall
-// lies inside a CONVECTIVE zone, so the frozen MLT scaffold's wall-face flux F_MLT(r_in)
-// is the convective luminosity entering the domain.  While the scaffold is ramped off
-// (mlt_ramp_start/_time, weight w) that luminosity is kept as a BASE HEATING layer: the
-// deposit is w (-div A F_MLT) + (1 - w) (-div A F_b), F_b(r) = F_MLT(r_in) (r_in/r)^2
-// max(0, 1 - (r - r_in)/star_base_heat) on the x1 faces, so A F_b = L_MLT(r_in) at the
-// wall face and 0 above r_in + star_base_heat.  Frozen closure only.  (Injecting it as
-// VET face flux instead puts a radiation force of ~Gamma_F ~ 100 g on the wall cells.)
-inline Real star_bheat_ = 0.0;
-inline DvceArray1D<Real> star_fb_;
 inline Real star_sp_rate_ = 0.0, star_sp_r0_ = 0.0, star_rtop_ = 1.0;
 inline bool star_zflux_ = true;
 inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlux)
@@ -184,12 +174,6 @@ inline bool star_ad_ = false;
 // frozen in P instead of r and moves with the envelope.  star_plnp_/star_pfm_: ln P_tot,
 // fm of the IC (ascending in ln P), star_ftot_: F_r + F_MLT of the IC on the faces.
 inline bool star_adp_ = false;
-// problem/star_ad_dead_skip (read only when named; default true;
-// bitwise):
-// under mesh/layout_invariant the per-shell serial sums of StarAdaptiveUpdate (a thread
-// per radial index over every column, with the EOS pressure) are overwritten by the
-// order-independent repro::ShellSums: skip them
-inline bool star_ad_dskip_ = false;
 inline std::vector<Real> star_plnp_, star_pfm_, star_ftot_;
 inline DvceArray2D<Real> star_shp_;
 inline Real star_ad_tau_ = 1500.0, star_ad_tl_ = 0.0;

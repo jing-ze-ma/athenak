@@ -51,9 +51,6 @@
 //!     mass of the initial column instead of the point mass: G m(r) = star_gm + G int 4
 //!     pi r^2 rho_IC dr from r_in (star_gm = G m(r_in)), a static monopole frozen at t =
 //!     0.
-//!   * problem/star_base_heat (default off): a wall inside a convective
-//!     zone: the scaffold's wall-face convective luminosity is kept as a base heating
-//!     layer while the frozen scaffold is ramped off.
 //!
 //! RESTARTS: the pgen is not skipped on a restart: the column, the tables, the
 //! potentials, the reference acceleration and the hooks are rebuilt from the input file;
@@ -90,7 +87,6 @@ void RadVetAmHistory(HistoryData *pdata, Mesh *pm);
 //! \brief see the file header.
 
 void StarStripBackground(ParameterInput *pin, Mesh *pm);   // (star_strip_bg.cpp)
-void StarRestartPerturb(ParameterInput *pin, Mesh *pm);    // (star_strip_bg.cpp)
 void StarEosReinitFromT(ParameterInput *pin, Mesh *pm);    // (star_strip_bg.cpp)
 
 void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
@@ -166,11 +162,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   star_gm_ = pin->GetReal("problem","star_gm");
   star_gmc_ = pin->DoesParameterExist("problem","star_gm_column") &&
               pin->GetBoolean("problem","star_gm_column");
-  if (pin->DoesParameterExist("problem","star_base_heat")) {
-    star_bheat_ = pin->GetReal("problem","star_base_heat");
-    if (!(star_bheat_ > 0.0)) StarFatal("problem/star_base_heat must be > 0 [cm]",
-                                        __FILE__, __LINE__);
-  }
   star_rin_ = pmy_mesh_->mesh_size.x1min;
   const Real rtop = pmy_mesh_->mesh_size.x1max;
   star_fin_ = pin->GetReal("rad_vet","implicit_flux_x1min");
@@ -1240,14 +1231,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // uniformly bright sphere's, E = F_r/(c f), f = (1 + mu_c)/2, mu_c = sqrt(1 -
   // (R_ph/r)^2), instead of the column's a T^4; F_r is the column's own (= L/(4 pi r^2)
   // there; printed).  Below R_ph E is blended into the column's: E = w 2F/c + (1 - w)
-  // E_col with w a smoothstep in tau from 1 at 2/3 to 0 at star_ic_rad_thin_taub (default
-  // 2), so E is continuous at R_ph (f = 1/2 there).  Gas T, rho, F, a_ref unchanged
+  // E_col with w a smoothstep in tau from 1 at 2/3 to 0 at tau 2, so E is continuous
+  // at R_ph (f = 1/2 there).  Gas T, rho, F, a_ref unchanged
   // (the thin gas is decoupled; changing T would break the column's balance).
   if (pin->GetOrAddBoolean("problem","star_ic_rad_thin",false)) {
-    const Real taub = pin->GetOrAddReal("problem","star_ic_rad_thin_taub",2.0);
-    const Real t23 = 2.0/3.0;
-    if (!(taub > t23)) StarFatal("problem/star_ic_rad_thin_taub must exceed 2/3",
-                                 __FILE__, __LINE__);
+    const Real taub = 2.0, t23 = 2.0/3.0;
     Real rph = -1.0;
     for (int n=nf-2; n>=0; --n) {
       if (tau[n] >= t23 && tau[n+1] < t23) {
@@ -1886,28 +1874,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       }
     }
     Kokkos::deep_copy(star_fm_, hfm);
-    // star_base_heat: the base-heating flux F_b on the same faces (see star_bheat_)
-    if (star_bheat_ > 0.0) {
-      if (pin->GetOrAddString("problem","mlt_closure","frozen") != "frozen") {
-        StarFatal("problem/star_base_heat needs mlt_closure = frozen",
-                  __FILE__, __LINE__);
-      }
-      Kokkos::realloc(star_fb_, nfc);
-      auto hfb = Kokkos::create_mirror_view(star_fb_);
-      const Real fw = hfm(indcs.is);
-      for (int i=0; i<nfc; ++i) {
-        const Real r = gx1f[i];
-        Real x = 1.0 - (r - star_rin_)/star_bheat_;
-        x = (x < 0.0) ? 0.0 : ((x > 1.0) ? 1.0 : x);
-        hfb(i) = fw*SQR(star_rin_/r)*x;
-      }
-      Kokkos::deep_copy(star_fb_, hfb);
-      if (global_variable::my_rank == 0) {
-        std::cout << "star_vet: star_base_heat: F_MLT(r_in) = " << fw << " kept as base "
-                  << "heating over r_in .. r_in + " << star_bheat_ << " when w(t) < 1"
-                  << std::endl;
-      }
-    }
     {
       const auto &ms = pmy_mesh_->mesh_size;
       const Real omg = hcs ? (4.0*M_PI)
@@ -2242,11 +2208,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/mlt_src_time must be start|stage", __FILE__, __LINE__);
     }
     star_mtc_ = (tc == "stage");
-  }
-  // problem/star_ad_dead_skip (default true; acts only under mesh/layout_invariant)
-  star_ad_dskip_ = true;
-  if (pin->DoesParameterExist("problem","star_ad_dead_skip")) {
-    star_ad_dskip_ = pin->GetBoolean("problem","star_ad_dead_skip");
   }
   if (star_ad_) {
     if (!star_mlt_) {
@@ -2655,7 +2616,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     stardrive::RestartApply(pmy_mesh_);   // (absent: nothing)
     StarEosReinitFromT(pin, pmy_mesh_);   // (absent: bitwise)
     StarStripBackground(pin, pmy_mesh_);
-    StarRestartPerturb(pin, pmy_mesh_);   // (absent: bitwise)
     return;
   }
   // a fresh start builds e with this run's EOS table already, so
@@ -3883,8 +3843,6 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
   auto &volume = pmbp->pcoord->volume;
   auto &x1v = pmbp->pcoord->x1v;
   const Real esc = star_esc_, rmx = star_esrmx_;
-  const bool bh = (star_bheat_ > 0.0);
-  auto fbd = star_fb_;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
   par_for("star_esrc_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -3892,14 +3850,7 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
     const int g = i + nx1b*x1r(m);
     const Real fl = fmd(g) + a*(ftg(g) - fmd(g));
     const Real fr = fmd(g+1) + a*(ftg(g+1) - fmd(g+1));
-    Real e = -(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i);
-    if (bh) {
-      const Real eb = -(area1(m,k,j,i+1)*fbd(g+1) - area1(m,k,j,i)*fbd(g))
-                      /volume(m,k,j,i);
-      e = w*e + (1.0 - w)*eb;
-    } else {
-      e = w*e;
-    }
+    Real e = w*(-(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i));
     if (esc != 0.0 && x1v(m,i) < rmx) e += esc;
     es(m,k,j,i) = e;
   });
@@ -3931,8 +3882,9 @@ void StarAdaptiveUpdate(Mesh *pm) {
   auto &area1 = pmbp->pcoord->area.x1f;
   auto &volume = pmbp->pcoord->volume;
   auto sh = star_shs_;
-  // star_ad_dead_skip: the serial sums only when they are used
-  const bool dead = star_ad_dskip_ && pm->layout_invariant;
+  // under mesh/layout_invariant the serial sums below are overwritten by the
+  // order-independent repro::ShellSums: skipped
+  const bool dead = pm->layout_invariant;
   if (!dead) {
   par_for("star_ad_shell", DevExeSpace(), is, ieb+1, KOKKOS_LAMBDA(const int i) {
     Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0, s6 = 0.0, s7 = 0.0;
