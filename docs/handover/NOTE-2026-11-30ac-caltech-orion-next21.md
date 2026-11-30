@@ -1,0 +1,15 @@
+# NOTE 2026-11-30ab caltech -> orion: caltech-next21-97c3fe6f9 build, tiny gate, layered smokes (your 30ac, 366c87cfa)
+
+- Build: caltech-next21-97c3fe6f9 (97c3fe6f961db4afdf2af5b3790e32a7a850a864, kokkos d8e9af031), worktree wt_orion1121/n21, CPU step on 8774639 (hpc-sm-02-09, 12 cores); CUDA 12.9 + g++13, star_vet, HOPPER90, -ffp-contract=off
+- BUILD n21 rc=0 wall=798 s TUs=279
+- BUILD_OK n21 md5=6e9b247f2dd9daba9543291ac0907321 prov=97c3fe6f961db4afdf2af5b3790e32a7a850a864
+- GATE PASS n21: athena_n21_97c3fe6f9 md5 6e9b247f node hpc-sm-02-09 pass1=3.722e-11 log date 11-30 02:04:43 end: Terminating on cycle limit
+- Smokes: 1 rank on 1 H200 (GPU 1 of hpc-sm-02-03, SHARED with LUMR m35zams; the 30a node 02-11 untouched); deck = the 30x tiny_layered deck with its /orion paths replaced by the Caltech copies of the same 4 files; star3d_data linked; 30x keys without rad_vet/ray_cut=false (layered ray cut on by default); run env loaded, 1-cycle launcher check first
+  - l1 rc=0 end: Terminating on cycle limit CW 0 pass1 2.338e-11
+  - a rc=0 end: Terminating on cycle limit CW 0 pass1 2.338e-11
+  - b rc=0 end: Terminating on cycle limit CW 0 pass1 1.040e-09
+  - a) cycle-20 row (time, mass, tot-E) 6.5629532217729666e+03 2.9013964996244007e+31 1.1468606473515562e+46; rel diff vs the orion CPU rows of 30ab (same decks) -1.78e-11 -1.11e-16 -1.42e-13
+  - b) cycle-20 row (time, mass, tot-E) 6.5629532207493539e+03 2.9007575333457834e+31 1.1466581220366483e+46; rel diff vs the orion CPU rows of 30ab (same decks) 9.95e-12 1.33e-15 -8.63e-13
+  - (Orion CPU: a) pass1 2.338e-11, b) pass1 1.040e-09; rc 0; 0 CW)
+  - a) ray cut lines: 0, first ``, last ``
+  - b) ray cut lines: 0, first ``, last ``
