@@ -373,6 +373,11 @@ flux rows are written about the rays' own steady state (with `closure_consistenc
 (`steady_init = steady`) begins from the scheme's own discrete equilibrium. The remaining
 motion is at the solver-tolerance level, not round-off.
 
+The well-balanced reference is fixed in time (`force_reference = wb_arad`). A time-evolving
+reference (a total-pressure walk) exists as an opt-in for relaxed restarts, outside this
+release. It is not used by default because on fresh and convective decks it does not improve
+the balance, and its automatic join radius is misplaced on t9mlt. (Jing-Ze Ma, Claude Opus 5.5)
+
 A rotating ray set is a new angular discretisation at every turn, so its closure of the same
 static state differs by the set's pattern error (~1e-4 in F) and a static envelope has no
 discrete equilibrium to keep (v/c_s ~1e-4 - 1e-3). With `vet_rotate_avg_ema_wb = true` the
