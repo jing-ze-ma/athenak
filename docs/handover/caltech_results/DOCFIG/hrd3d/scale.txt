@@ -1,6 +1,8 @@
-# scale and geometry of the pushed text-free PNGs (out12, d31bff4fe; a re-render reproduces them byte for byte)
+# scale and geometry of the tau_R = 1 text-free PNGs (NOTE 30h, w3dn1.py via run_tau1.sh); px_per_Rsun at the tau_R = 1 photosphere point on the central axis
+# vs scale_tau23.txt: px_per_Rsun -0.1 % (bsg, m35mms, m35zams) / 0.0 % (t9mlt); m35mms/m35zams/t9mlt are 1 px smaller/larger in one dimension: today's render step crops 1 px differently at the antialiased outline
+# (the same 1-px crop shift appears in a 2/3 re-render, selfchk.sh; at equal settings the tau-1 and 2/3 renders have identical alpha, only the cap colour differs)
 # star file size_px px_per_Rsun bar_Rsun bar_px tip_row tip_x bottom15%_x_range
-bsg hrd3d_bsg_00114.png 1600x1045 23.9491 10 239.5 1044 806-813 589-989
-m35mms hrd3d_m35mms_00480.png 1600x1194 244.7184 1 244.7 1193 803-810 585-1015
-m35zams hrd3d_m35zams_00480.png 1489x1600 2086.1607 0.1 208.6 1599 711-778 407-1079
-t9mlt hrd3d_t9mlt_00249.png 1600x1166 15.4945 10 154.9 1165 207-211 50-830
+bsg hrd3d_bsg_00114.png 1600x1045 23.9266 10 239.3 1044 806-813 589-989
+m35mms hrd3d_m35mms_00480.png 1600x1193 244.4648 1 244.5 1192 804-810 587-1015
+m35zams hrd3d_m35zams_00480.png 1488x1600 2083.0165 0.1 208.3 1599 710-777 406-1079
+t9mlt hrd3d_t9mlt_00249.png 1600x1167 15.4917 10 154.9 1166 207-210 50-831
