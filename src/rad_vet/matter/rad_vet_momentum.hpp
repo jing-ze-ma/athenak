@@ -104,6 +104,27 @@ Real DirLzArm(const SolveArgs &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \brief cell (k,j,i)'s share of its face's (side 0 low, 1 high) momentum term (normal
+//! to dir): half, or (clean_stag_split) by chi: chi_c/(chi_L + chi_R), on curvilinear
+//! meshes each half cell its absorption of V_f F
+
+KOKKOS_INLINE_FUNCTION
+Real FaceShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, const int side) {
+  const int o = 2*side - 1, ko = k + o*(dir == 2), jo = j + o*(dir == 1);
+  const int io = i + o*(dir == 0);
+  const Real xc = x.op(m,VET_OP_T,k,j,i), xs = xc + x.op(m,VET_OP_T,ko,jo,io);
+  Real wt = (x.hi && xs > 0.0) ? xc/xs : 0.5;
+  if (x.hi && x.geo) {
+    const Real vc = x.cub ? x.g(m,CLG_F+3,k,j,i) : x.vol(m,k,j,i);
+    const Real vo = x.cub ? x.g(m,CLG_F+3,ko,jo,io) : x.vol(m,ko,jo,io);
+    const Real xv = xc*vc + x.op(m,VET_OP_T,ko,jo,io)*vo;
+    wt = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
+  }
+  return wt;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceMomentumChange
 //! \brief momentum the radiation gives cell (k,j,i) along dir over the stage, in
 //! conservative form: per face -[(F - G)/c^2 + h div(D E)], shared half and half
@@ -123,18 +144,8 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
     const Real f = fs ? x.fc[dir](m,CLF_N,kf,jf,iff) :
                    FaceFluxCall(x, e, dir, m, kf, jf, iff, true);
     const Real g = x.fc[dir](m,CLF_G,kf,jf,iff);
-    // (clean_stag_split: share chi_c/(chi_L + chi_R))
-    const int o = 2*side - 1;
-    const Real xc = x.op(m,VET_OP_T,k,j,i), xs = xc +
-        x.op(m,VET_OP_T,k+o*dk,j+o*dj,i+o*di);
-    Real wt = (x.hi && xs > 0.0) ? xc/xs : 0.5;
-    if (x.hi && x.geo) {   // (each half cell its absorption of V_f F)
-      const int ko = k + o*dk, jo = j + o*dj, io = i + o*di;
-      const Real vc = x.cub ? x.g(m,CLG_F+3,k,j,i) : x.vol(m,k,j,i);
-      const Real vo = x.cub ? x.g(m,CLG_F+3,ko,jo,io) : x.vol(m,ko,jo,io);
-      const Real xv = xc*vc + x.op(m,VET_OP_T,k+o*dk,j+o*dj,i+o*di)*vo;
-      wt = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
-    }
+    const Real xc = x.op(m,VET_OP_T,k,j,i);
+    Real wt = FaceShare(x, dir, m, k, j, i, side);
     if (x.hi && IsBoundaryFace(x, dir, m, kf, jf, iff)) {
       // (boundary flux: the inner half cell's absorption of it, chi dx/2; gflux on an
       // open face: 1 - exp(-chi dx/2))

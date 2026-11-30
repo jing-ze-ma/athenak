@@ -124,6 +124,41 @@ void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerShare
+//! \brief layered mesh, after the F solve: a coarse interface face's momentum term
+//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each sub-face's
+//! T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the coarse
+//! cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are the
+//! ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
+
+void RadiationVet::LayerShare(const SolveArgs &x) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto ro = pm->play->Roles();
+  auto &f = cln_fc1.s;
+  auto r = ScratchView<DvceArray5D<Real>>("cln_lsh", nmb1 + 1, 1, f.extent_int(2),
+                                          f.extent_int(3), f.extent_int(4));
+  auto fc = x.fc[0];
+  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' remainders, 2: the coarser)
+    par_for("cln_lsh", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (ro(2*m + s,0) != c) return;
+      const int i = s ? ie + 1 : is, ic = s ? ie : is, ig = s ? ie + 1 : is - 1;
+      const Real w = FaceShare(x, 0, m, k, j, ic, s), t = fc(m,CLF_PT,k,j,i);
+      const Real v = CellVolume(x, m, k, j, ic), vg = CellVolume(x, m, k, j, ig);
+      if (c == 1) {
+        r(m,0,k,j,i) = t*(0.5*(v + vg) - w*v)/vg;
+      } else {
+        fc(m,CLF_PT,k,j,i) = (w > 0.0) ? r(m,0,k,j,i)/w : 0.0;
+      }
+    });
+    if (c == 1) pm->play->FixFlux(r, 0, 1);
+  }
+}
+
 void RadiationVet::WriteBack() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -252,6 +287,7 @@ void RadiationVet::WriteBack() {
   FluxSolve(CLW_X, true, false);
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
+  if (pmy_pack->pmesh->layered) LayerShare(xh);
 
   // lz_telescope: CsTorque's stress torque xs is zero-sum noise per cell; the gas
   // takes only its net X = sum xs, as the solid-body rotation dOmega = X/I of least
@@ -733,6 +769,9 @@ void RadiationVet::WriteBack() {
                   "write-back, gas momentum withheld sum dp V (x1 x2 x3) %.6e %.6e %.6e\n",
                   pmy_pack->pmesh->ncycle, t2_solve, r[0], r[1], r[2], r[3]);
     }
+    // (p_ledger: the gas's momentum less the uncapped terms', as the cut's)
+    const Real a[3] = {-r[1], -r[2], -r[3]};
+    p_ledger::Withheld(3, a, PSlope(t2_solve), h, true);
   }
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
     // (p_ledger: the reference force the gas does not take, h sum V rf; P components)
