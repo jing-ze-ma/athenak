@@ -1326,6 +1326,8 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         std::cout << std::endl << "Terminating on wall clock limit" << std::endl;
       }
 
+      // (full digits: the stream may hold a short precision from earlier output)
+      std::cout << std::defaultfloat << std::setprecision(12);
       std::cout << "time=" << pmesh->time << " cycle=" << pmesh->ncycle << std::endl;
       std::cout << "tlim=" << tlim << " nlim=" << nlim << std::endl;
 
