@@ -318,6 +318,7 @@ class MHD {
   DvceArray4D<Real> phicc_wb;    // cell-centered potential seen by the x1 WB scheme
   DvceArray4D<Real> phi_wb_x1f;  // x1-face potential seen by the x1 WB scheme
   DvceArray5D<Real> wbq0;       // per-cell well-balanced background (BuildWBCache)
+  DvceArray1D<Real> wbg_cnt;    // flattened walks: stellar, floor cells (CLEAN FALLBACK)
   // <mhd>/wb_dirs = all (hydro/hydro_wball.hpp, the shared routines)
   bool wb_all = false;
   bool wb_weight = true;

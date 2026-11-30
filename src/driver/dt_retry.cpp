@@ -853,6 +853,13 @@ void BackView(DvceArray1D<Real> v, const DvceArray1D<Real> &c, const bool had) {
     Kokkos::deep_copy(v, 0.0);   // allocated (and zeroed) during the discarded attempt
   }
 }
+// the fluid's wb_guard count (hydro, else MHD; empty without a dynamic WB cache)
+DvceArray1D<Real> WbgCount(Mesh *pm) {
+  auto *ph = pm->pmb_pack->phydro;
+  auto *pmh = pm->pmb_pack->pmhd;
+  return (ph != nullptr) ? ph->wbg_cnt : ((pmh != nullptr) ? pmh->wbg_cnt
+                                                         : DvceArray1D<Real>());
+}
 Real HostAt(const DvceArray1D<Real> &v, const int q) {
   if (v.data() == nullptr || static_cast<int>(v.extent(0)) <= q) return 0.0;
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), v);
@@ -872,6 +879,7 @@ void CounterKeep::Save(Mesh *pm, int slot) {
   for (int q = 0; q < 9; ++q) {s.ni[q] = *EcInt(pm->ecounter, q);}
   for (int q = 0; q < 6; ++q) {s.ec[q] = *EcReal(pm->ecounter, q);}
   FloorPaid(pm, s.pay);
+  s.hwbg = SnapView(WbgCount(pm), s.wbg);
   auto *pvet = pm->pmb_pack->pradvet;
   if (pvet != nullptr) {
     s.hpos = SnapView(pvet->pos_cnt_d, s.pos);
@@ -893,6 +901,7 @@ void CounterKeep::Restore(Mesh *pm, int slot, int why) {
   dvc_[why] += static_cast<double>(pm->ecounter.vceil_de - s.ec[1]);
   for (int q = 0; q < 9; ++q) {*EcInt(pm->ecounter, q) = s.ni[q];}
   for (int q = 0; q < 6; ++q) {*EcReal(pm->ecounter, q) = s.ec[q];}
+  BackView(WbgCount(pm), s.wbg, s.hwbg);
   auto *pvet = pm->pmb_pack->pradvet;
   if (pvet != nullptr) {
     const Real un1 = HostAt(pvet->pos_cnt_d, radvet::VET_POS_FLR_UN);
@@ -942,7 +951,7 @@ void CounterKeep::Cycle(Mesh *pm) {
   if (!s.have) return;
   auto *pvet = pm->pmb_pack->pradvet;
   auto *ph = pm->pmb_pack->phydro;
-  Real d[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  Real d[14] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   if (pvet != nullptr && s.hpos) {
     using namespace radvet;   // NOLINT(build/namespaces)
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->pos_cnt_d);
@@ -966,20 +975,25 @@ void CounterKeep::Cycle(Mesh *pm) {
   d[9] = p[0] - s.pay[0];
   d[10] = p[1] - s.pay[1];
   d[11] = pm->ecounter.flr_de_v - s.ec[4];   // (the C2P floors' energy, every mesh)
+  if (s.hwbg) {
+    d[12] = HostAt(WbgCount(pm), 0) - HostAt(s.wbg, 0);
+    d[13] = HostAt(WbgCount(pm), 1) - HostAt(s.wbg, 1);
+  }
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, d, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, d, 14, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   // (the face FCT's count and the auto-BE decision are the same on every rank)
   const Real fl = (pvet != nullptr) ? pvet->t2_ffct_left - s.ffl : 0.0;
   const int abe = (pvet != nullptr && pvet->t2_abe_now && !pvet->t2_beonly) ? 1 : 0;
   if (global_variable::my_rank != 0) return;
   if (!(d[0] > 0.0 || d[2] > 0.0 || d[5] > 0.0 || d[6] > 0.0 || d[7] > 0.0 ||
-        d[9] != 0.0 || d[10] != 0.0 || d[11] != 0.0 || fl > 0.0 || abe)) return;
+        d[9] != 0.0 || d[10] != 0.0 || d[11] != 0.0 || d[12] > 0.0 || d[13] > 0.0 ||
+        fl > 0.0 || abe)) return;
   std::printf("CLEAN FALLBACK cycle %d: pos_gas %.0f (from E %.3e) e_floor %.0f (from "
               "gas %.3e, column %.3e) ffct_left %.0f auto_be %d floorcap v %.0f T %.0f "
-              "c2p_dfloor %.0f (mass %.3e) c2p_efloor %.3e floor_pay %.3e (unpaid %.3e)\n",
-              pm->ncycle, d[0], d[1], d[2], d[3], d[4], fl, abe, d[5], d[6], d[7], d[8], d[11],
-              d[9], d[10]);
+              "c2p_dfloor %.0f (mass %.3e) c2p_efloor %.3e floor_pay %.3e (unpaid %.3e) "
+              "wb_guard %.0f (floor %.0f)\n", pm->ncycle, d[0], d[1], d[2], d[3], d[4],
+              fl, abe, d[5], d[6], d[7], d[8], d[11], d[9], d[10], d[12], d[13]);
 }
 
 }  // namespace dtretry

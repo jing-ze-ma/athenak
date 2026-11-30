@@ -586,6 +586,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_wellbalance_dynamic) {
       // 5 stencil states x 3 channels (d, e, p) of the local hydrostatic background
       Kokkos::realloc(wbq0, nmb, 15, ncells3, ncells2, ncells1);
+      Kokkos::realloc(wbg_cnt, 2);
     }
     }
     // the x1 well-balanced scheme sees the TRUE potential unless a problem generator
@@ -651,6 +652,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
           const int nmbw = std::max((pmy_pack->nmb_thispack),
                                     (pmy_pack->pmesh->nmb_maxperrank));
           Kokkos::realloc(wbq2, nmbw, 15, c3, c2, c1);
+          if (wbg_cnt.extent(0) == 0) Kokkos::realloc(wbg_cnt, 2);
           if (c3 > 1) Kokkos::realloc(wbq3, nmbw, 15, c3, c2, c1);
           Kokkos::realloc(wbw, nmbw, 7, c3, c2, c1);
           Kokkos::deep_copy(wbw, 1.0);

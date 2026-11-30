@@ -237,6 +237,7 @@ class Hydro {
   DvceFaceFld4D<Real> phi0;     // face-centered gravitational potential energy
   DvceArray4D<Real> phicc0;     // cell-centered gravitational potential energy
   DvceArray5D<Real> wbq0;       // per-cell well-balanced background (BuildWBCache)
+  DvceArray1D<Real> wbg_cnt;    // flattened walks: stellar, floor cells (CLEAN FALLBACK)
   // <hydro>/wb_dirs = all (hydro_wball.hpp/.cpp; read only when named): the
   // dynamic well-balanced scheme in x2/x3 too, with the validity weight w per cell and
   // direction (<hydro>/wb_weight, default true; thresholds wb_w_r0/r1, wb_w_m0/m1,

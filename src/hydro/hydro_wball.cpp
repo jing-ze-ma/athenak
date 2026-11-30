@@ -68,6 +68,7 @@ void WbAllBuild(WbAllCtx &c) {
   const Real r0 = wbw_r0, r1 = wbw_r1, m0 = wbw_m0, m1 = wbw_m1, eta = wbw_eta;
   const bool wbgi = wb_guard_ideal;
   const Real gam = eos.gamma, gm1 = eos.gamma - 1.0;
+  auto gc = c.wbg;   // (before the loop's cache view c)
   Kokkos::deep_copy(Kokkos::subview(ww, Kokkos::ALL, 0, Kokkos::ALL, Kokkos::ALL,
                                     Kokkos::ALL), 1.0);
   // one thermo evaluation per cell per stage, shared by the two walks and the
@@ -133,6 +134,8 @@ void WbAllBuild(WbAllCtx &c) {
         ww(m,dir-1,k,j,i) = w;
       });
     }
+    const int ias = indcs.is, ies = indcs.ie, jas = indcs.js, jes = indcs.je;
+    const int kas = indcs.ks, kes = indcs.ke;
     par_for("wball_cache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int km = k - dk, kp = k + dk, jm = j - dj, jp = j + dj;
@@ -176,6 +179,14 @@ void WbAllBuild(WbAllCtx &c) {
           }
         }
       }
+      // wb_guard (WBSteep): the active cells whose walk it flattened (CLEAN FALLBACK)
+      Real q[15];
+      for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
+      if (WBSteep(q) && i >= ias && i <= ies && j >= jas && j <= jes && k >= kas &&
+          k <= kes) {
+        Kokkos::atomic_add(&gc(q[2] > 1.01*eos.dfloor ? 0 : 1), 1.0);
+      }
+      for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
       if (gen) return;   // the weight is already stored
       // the validity weight of this cell in this direction
       Real w = 1.0;
@@ -515,6 +526,7 @@ WbAllCtx Hydro::WbCtx() {
   c.wgt = wb_weight; c.wbgi = wb_guard_ideal; c.wbs = use_wellbalance_static;
   c.r0 = wbw_r0; c.r1 = wbw_r1; c.m0 = wbw_m0; c.m1 = wbw_m1; c.eta = wbw_eta;
   c.w0 = w0; c.u0 = u0; c.wder = wder; c.wbq0 = wbq0; c.wbq2 = wbq2; c.wbq3 = wbq3;
+  c.wbg = wbg_cnt;
   c.wbw = wbw; c.phicc = phicc0; c.wtemp = wtemp; c.pwb = pwb;
   c.phi1f = phi0.x1f; c.phi2f = phi0.x2f; c.phi3f = phi0.x3f; c.pam = pam;
   c.wbam_u = &wbam_u; c.wbam_w = &wbam_w; c.wbam_f = &wbam_f;
