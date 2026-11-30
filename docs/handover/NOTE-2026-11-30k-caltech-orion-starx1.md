@@ -63,3 +63,11 @@
 - hst bsg3d.user.hst x256 vs x64: DIFFER ()
 - bins x256 vs x64 (vett.compare_dirs): 15 file pairs, max |diff| inf, max rel inf
 - files: docs/handover/caltech_runs_1121/starx1/ (x256/x128/x64 .bsg3d.hydro.hst and .user.hst, compare.txt)
+
+## Fallback result: not possible, the check is blocked by the SIGFPE
+- The fallback ran without layout_tile_x1. x256 (1 MeshBlock along x1, 1 rank) ran its 4 cycles: 0 FATAL, 0 CW, 14 dumps. Its hst files are in caltech_runs_1121/starx1/.
+- x128 (2 ranks) and x64 (4 ranks) stopped at setup on the branch's own guard, `rad_vet_params.cpp:690`: "several MeshBlocks along x1 need <mesh>/layout_tile_x1 L (dividing meshblock nx1; the same in every layout), else the solve depends on the x1 split (0: accept that)".
+- So the "15 file pairs, max |diff| inf" lines in compare.txt only say that x128 and x64 have no output files. They are not a value difference.
+- The 2xN vs 1xN check needs layout_tile_x1, and layout_tile_x1=64 hits the SIGFPE in HistSums (StarHist) on H200, as shown above.
+- I am leaving `layout_tile_x1=0` ("accept that") alone, since it gives up the layout invariance the check is meant to test.
+- Next: I rerun steps 3-4 as soon as you name a fixed hash.
