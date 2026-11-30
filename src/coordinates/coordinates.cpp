@@ -492,6 +492,25 @@ void Coordinates::CoordSrcTerms(const DvceArray5D<Real> &prim,
   return;
 }
 
+namespace {
+//! the radial grid's index map: h(m,0) the global x1 index of block m's first cell and
+//! h(m,1) the x1 cell count at its level, on the mesh's [x1min, x1max] (<mesh>/
+//! layout_invariant: every split along x1 has the faces and centres of one MeshBlock),
+//! else 0 and nx1 on the block's own x1min, x1max
+DvceArray2D<int> X1Glob(MeshBlockPack *pp, const bool li) {
+  Mesh *pm = pp->pmesh;
+  DvceArray2D<int> g("x1glob", pp->nmb_thispack, 2);
+  auto h = Kokkos::create_mirror_view(g);
+  for (int m = 0; m < pp->nmb_thispack; ++m) {
+    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
+    h(m,0) = li ? static_cast<int>(ll.lx1)*pm->mb_indcs.nx1 : 0;
+    h(m,1) = li ? (pm->mesh_indcs.nx1 << (ll.level - pm->root_level)) : pm->mb_indcs.nx1;
+  }
+  Kokkos::deep_copy(g, h);
+  return g;
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 //! \fn void Coordinates::CoordGnomonicEquiangle
 //! \brief Computes the geometry of the gnomonic equiangular cubed sphere (x1 radial,
@@ -524,6 +543,8 @@ void Coordinates::CoordGnomonicEquiangle() {
   for (int n=0; n<NSTRETCH_R_POLY; ++n) {
     cpoly_[n] = pmy_pack->pmesh->fStretchRPoly[n];
   }
+  const bool x1li = pmy_pack->pmesh->layout_invariant;
+  auto x1g = X1Glob(pmy_pack, x1li);   // (the radial faces and centres, X1Glob)
 
   // 1-D coordinate arrays: x1 is the radius with the volume-centroid centre (as in
   // CoordSphericalPolar); x2 and x3 are the panel coordinates (not angles)
@@ -533,10 +554,11 @@ void Coordinates::CoordGnomonicEquiangle() {
     auto x3v_ = x3v;  auto xx3f_ = xx3f;
     par_for("cs_coord1d_1", DevExeSpace(), 0,nmb1, 0,n1m1,
     KOKKOS_LAMBDA(const int m, const int i) {
-      Real r_l = LeftEdgeX(i-is, indcs.nx1, size.d_view(m).x1min,
-                                            size.d_view(m).x1max);
-      Real r_r = LeftEdgeX(i-is+1, indcs.nx1, size.d_view(m).x1min,
-                                              size.d_view(m).x1max);
+      const Real xa = x1li ? rmin_ : size.d_view(m).x1min;
+      const Real xb = x1li ? rmax_ : size.d_view(m).x1max;
+      const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+      Real r_l = LeftEdgeX(i+i0, n1g, xa, xb);
+      Real r_r = LeftEdgeX(i+i0+1, n1g, xa, xb);
       if (str_r_) {
         StretchR(fstr_r_, rmin_, rmax_, r_l);
         StretchR(fstr_r_, rmin_, rmax_, r_r);
@@ -596,9 +618,12 @@ void Coordinates::CoordGnomonicEquiangle() {
   par_for("cscoord", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // radial (x1) faces and centre
-    Real r_c = CellCenterX(i-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-    Real r_l = LeftEdgeX(i-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-    Real r_r = LeftEdgeX(i+1-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+    const Real xa = x1li ? rmin_ : size.d_view(m).x1min;
+    const Real xb = x1li ? rmax_ : size.d_view(m).x1max;
+    const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+    Real r_c = CellCenterX(i+i0, n1g, xa, xb);
+    Real r_l = LeftEdgeX(i+i0, n1g, xa, xb);
+    Real r_r = LeftEdgeX(i+i0+1, n1g, xa, xb);
     // radial stretch
     if (str_r_) {
       StretchR(fstr_r_, rmin_, rmax_, r_c);
@@ -712,11 +737,9 @@ void Coordinates::CoordGnomonicEquiangle() {
     // the loop joining the four cell centres around an edge, used by the current density.
     // The x1 loop lies in the tangent surface and carries the sin of the angle between
     // the basis vectors; the x2 and x3 loops contain rhat and do not.
-    Real r_cm = CellCenterX(i-1-is, indcs.nx1, size.d_view(m).x1min,
-                                            size.d_view(m).x1max);
+    Real r_cm = CellCenterX(i-1+i0, n1g, xa, xb);
     // radial centre-to-centre lengths use the stretched centroids
-    Real r_lm = LeftEdgeX(i-1-is, indcs.nx1, size.d_view(m).x1min,
-                                             size.d_view(m).x1max);
+    Real r_lm = LeftEdgeX(i-1+i0, n1g, xa, xb);
     if (str_r_) {
       StretchR(fstr_r_, rmin_, rmax_, r_lm);
     } else if (str_rp_) {
@@ -1368,6 +1391,8 @@ void Coordinates::CoordSphericalPolar() {
   const Real f_stretch_theta = pmy_pack->pmesh->fStretchTheta;
   // sp_phi_global: the global phi index of the first cell of every block
   const bool phg = sp_phi_global;
+  const bool x1li = pmy_pack->pmesh->layout_invariant;
+  auto x1g = X1Glob(pmy_pack, x1li);   // (the radial faces and centres, X1Glob)
   const int nx3t = pmy_pack->pmesh->mesh_indcs.nx3;
   const Real mx3min = pmy_pack->pmesh->mesh_size.x3min;
   const Real mx3max = pmy_pack->pmesh->mesh_size.x3max;
@@ -1413,9 +1438,12 @@ void Coordinates::CoordSphericalPolar() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // --- radial ---
     Real r_c, r_l, r_r;
-    r_c  = CellCenterX(i-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-    r_l  = LeftEdgeX(i-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-    r_r  = LeftEdgeX(i+1-is, indcs.nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+    const Real xa = x1li ? rmin : size.d_view(m).x1min;
+    const Real xb = x1li ? rmax : size.d_view(m).x1max;
+    const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+    r_c  = CellCenterX(i+i0, n1g, xa, xb);
+    r_l  = LeftEdgeX(i+i0, n1g, xa, xb);
+    r_r  = LeftEdgeX(i+i0+1, n1g, xa, xb);
     // stretch the radial grid
     if (str_r) {
       StretchR(fstr_r,rmin,rmax,r_c);

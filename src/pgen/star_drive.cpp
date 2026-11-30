@@ -28,6 +28,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/time_table.hpp"
+#include "utils/x1_rows.hpp"
 #include "pgen/star_drive.hpp"
 
 namespace stardrive {
@@ -70,7 +71,11 @@ std::vector<Real> rhoref_, ddm_;
 // a restart's stored numbers (RestartStrip -> RestartApply)
 bool rst_have_ = false;
 std::vector<Real> rst_;
-int nx1_ = 0;
+int nx1_ = 0;   // the mesh's x1 cells (the radial vectors: the global column)
+// the global column's last active cell and cell count incl. ghosts (x1rows::Column)
+int Ie(const Mesh *pm) {return pm->mb_indcs.ie + pm->mb_indcs.nx1*(pm->nmb_rootx1 - 1);}
+int Nc1(const Mesh *pm) {return Ie(pm) + 1 + pm->mb_indcs.ng;}
+DvceArray1D<int> x1r_;   // each MeshBlock's row along x1 (x1rows::Of, Setup)
 
 void Fatal(const std::string &msg) {
   std::cout << "### FATAL ERROR in star_drive.cpp" << std::endl << msg
@@ -97,15 +102,16 @@ void DetSum(Real *v, const int n) {
 #endif
 }
 
-//! shell sums over the active cells, per x1 index (absolute, 0 .. ncells1-1):
+//! shell sums over the active cells, per x1 index (of the global column, 0 .. Nc1-1):
 //! q = 0 rho V, 1 V, 2 IEN V, 3 E_rad V.  Order-independent under layout_invariant
 //! (repro::ShellSums), else a fixed serial order per rank + DetSum.
 void ShellSums(Mesh *pm, std::vector<Real> *out) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int is = indcs.is, ie = Ie(pm), ieb = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
-  const int nc1 = indcs.nx1 + 2*indcs.ng;
+  const int nc1 = Nc1(pm), nx1b = indcs.nx1;
+  auto x1r = x1r_;
   const int nmb = pmbp->nmb_thispack;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
   auto u0 = fl.u0;
@@ -117,7 +123,9 @@ void ShellSums(Mesh *pm, std::vector<Real> *out) {
     std::vector<Real> rs;
     repro::ShellSums("stardrv_shell_r", nq, nc1, nmb, ks, ke, js, je, is, ie,
                      KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
-                                   const int i) {
+                                   const int g) {
+      const int i = g - nx1b*x1r(m);
+      if (i < is || i > ieb) {return 0.0;}
       const Real v = vol(m,k,j,i);
       if (q == 0) {return u0(m,IDN,k,j,i)*v;}
       if (q == 1) {return v;}
@@ -132,7 +140,7 @@ void ShellSums(Mesh *pm, std::vector<Real> *out) {
     return;
   }
   DvceArray2D<Real> sh("stardrv_shell", nq, nc1);
-  par_for("stardrv_shell", DevExeSpace(), is, ie, KOKKOS_LAMBDA(const int i) {
+  par_for("stardrv_shell", DevExeSpace(), is, ieb, KOKKOS_LAMBDA(const int i) {
     Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
     for (int m = 0; m < nmb; ++m) {
       for (int k = ks; k <= ke; ++k) {
@@ -154,16 +162,14 @@ void ShellSums(Mesh *pm, std::vector<Real> *out) {
   DetSum(out->data(), nq*nc1);
 }
 
-//! the radial grid of the (single) x1 MeshBlock row: faces 0 .. nc1, centres 0 .. nc1-1
+//! the radial grid of the global column: faces 0 .. Nc1, centres 0 .. Nc1-1
 void RadialGrid(Mesh *pm, std::vector<Real> *rf, std::vector<Real> *rc) {
   MeshBlockPack *pmbp = pm->pmb_pack;
-  const int nc1 = pm->mb_indcs.nx1 + 2*pm->mb_indcs.ng;
+  const int nb = pm->mb_indcs.nx1 + 2*pm->mb_indcs.ng;
   auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
   auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-  rf->resize(nc1 + 1);
-  rc->resize(nc1);
-  for (int i = 0; i <= nc1; ++i) {(*rf)[i] = hf(0,i);}
-  for (int i = 0; i < nc1; ++i) {(*rc)[i] = hc(0,i);}
+  *rf = x1rows::Column(pmbp, nb + 1, [&](const int m, const int i) {return hf(m,i);});
+  *rc = x1rows::Column(pmbp, nb, [&](const int m, const int i) {return hc(m,i);});
 }
 
 //! dPhi on the cells and x1 faces (absolute indices, ghosts included) of the mass
@@ -171,9 +177,7 @@ void RadialGrid(Mesh *pm, std::vector<Real> *rf, std::vector<Real> *rc) {
 //! zero at the face r_in = x1f(is), like every potential of this pgen
 void DPhi(Mesh *pm, const Real dmi, const std::vector<Real> &ddm, std::vector<Real> *pc,
           std::vector<Real> *pf) {
-  auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie;
-  const int nc1 = indcs.nx1 + 2*indcs.ng;
+  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
   std::vector<Real> rf, rc;
   RadialGrid(pm, &rf, &rc);
   const Real g = a_.gcode;
@@ -229,10 +233,11 @@ void SetPhi(Mesh *pm, const std::vector<Real> &dpc, const std::vector<Real> &dpf
             const bool energy) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
-  const int nc1 = indcs.nx1 + 2*indcs.ng;
+  const int nc1 = Nc1(pm), nx1b = indcs.nx1;   // (dpc, dpf: the global column)
   const int n2m1 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng - 1) : 0;
   const int n3m1 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng - 1) : 0;
-  const int n1m1 = nc1 - 1;
+  const int n1m1 = indcs.nx1 + 2*indcs.ng - 1;
+  auto x1r = x1r_;
   const int nmb1 = pmbp->nmb_thispack - 1;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
   DvceArray1D<Real> dc("stardrv_dpc", nc1), df("stardrv_dpf", nc1 + 1);
@@ -252,20 +257,21 @@ void SetPhi(Mesh *pm, const std::vector<Real> &dpc, const std::vector<Real> &dpf
   auto u0 = fl.u0;
   par_for("stardrv_setphi", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = dc(i);
+    const int g = i + nx1b*x1r(m);
+    const Real d = dc(g);
     const Real pn = rcc(m,k,j,i) + d;
     if (energy) {u0(m,IEN,k,j,i) += u0(m,IDN,k,j,i)*(pn - phicc(m,k,j,i));}
     phicc(m,k,j,i) = pn;
-    ph1(m,k,j,i) = rx1(m,k,j,i) + df(i);
-    if (i == n1m1) {ph1(m,k,j,i+1) = rx1(m,k,j,i+1) + df(i+1);}
+    ph1(m,k,j,i) = rx1(m,k,j,i) + df(g);
+    if (i == n1m1) {ph1(m,k,j,i+1) = rx1(m,k,j,i+1) + df(g+1);}
     ph2(m,k,j,i) = rx2(m,k,j,i) + d;
     ph3(m,k,j,i) = rx3(m,k,j,i) + d;
     if (j == n2m1) {ph2(m,k,j+1,i) = rx2(m,k,j+1,i) + d;}
     if (k == n3m1) {ph3(m,k+1,j,i) = rx3(m,k+1,j,i) + d;}
     if (wbs) {pwc(m,k,j,i) = rwc(m,k,j,i) + d;}
     if (wfs) {
-      pwf(m,k,j,i) = rwf(m,k,j,i) + df(i);
-      if (i == n1m1) {pwf(m,k,j,i+1) = rwf(m,k,j,i+1) + df(i+1);}
+      pwf(m,k,j,i) = rwf(m,k,j,i) + df(g);
+      if (i == n1m1) {pwf(m,k,j,i+1) = rwf(m,k,j,i+1) + df(g+1);}
     }
   });
 }
@@ -275,9 +281,7 @@ Real MtabAt(const Real t) {return mtab_on_ ? mtab_.At(0, t - t0_) : 0.0;}
 //! the live-gravity refresh at the current state (energy: E += rho dPhi_increment).
 //! sh = the shell sums of this state (ShellSums).  Returns the work sum rho d(dPhi) V.
 Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
-  auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie;
-  const int nc1 = indcs.nx1 + 2*indcs.ng;
+  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
   std::vector<Real> rf, rc;
   RadialGrid(pm, &rf, &rc);
   if (!ref_) {
@@ -366,9 +370,7 @@ void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
 
 void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
   if (global_variable::my_rank != 0) return;
-  auto &indcs = pm->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie;
-  const int nc1 = indcs.nx1 + 2*indcs.ng;
+  const int is = pm->mb_indcs.is, ie = Ie(pm), nc1 = Nc1(pm);
   Real mt = 0.0, et = 0.0;
   for (int i = is; i <= ie; ++i) {
     mt += sh[i];
@@ -435,9 +437,11 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
     return;
   }
   auto &indcs = pm->mb_indcs;
-  nx1_ = indcs.nx1;
-  if (pm->mesh_indcs.nx1 != indcs.nx1) {
-    Fatal("the drive needs ONE MeshBlock along x1 (mesh nx1 = meshblock nx1)");
+  nx1_ = pm->mesh_indcs.nx1;
+  x1r_ = x1rows::Of(pm->pmb_pack);
+  if (pm->nmb_rootx1 > 1 && !pm->layout_invariant) {
+    Fatal("the drive with several MeshBlocks along x1 needs <mesh>/layout_invariant = "
+          "true (its shell sums by global x1 index)");
   }
   t0_ = pin->GetOrAddReal("problem","star_drive_t0",0.0);
   every_ = pin->GetOrAddInteger("problem","star_gm_live_every",1);
@@ -700,6 +704,7 @@ void Cycle(Mesh *pm) {
 void Final() {
   rcc_ = DvceArray4D<Real>(); rx1_ = DvceArray4D<Real>(); rx2_ = DvceArray4D<Real>();
   rx3_ = DvceArray4D<Real>(); rwc_ = DvceArray4D<Real>(); rwf_ = DvceArray4D<Real>();
+  x1r_ = DvceArray1D<int>();
   itab_ = timetable::Table();
   mtab_ = timetable::Table();
 }

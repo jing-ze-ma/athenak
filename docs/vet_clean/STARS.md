@@ -14,7 +14,10 @@ Both decks start fresh from a 1-D profile. On the first cycle the code relaxes t
 radiation to its steady state in the initial gas (`steady_init = steady`). The cs deck sets
 `steady_tol = 2.0e-7`, see section 3. Both decks use tile layout mode with
 16 x 16 lateral tiles (`layout_tile = 16`): any number of ranks that divides the MeshBlock
-count gives the same answer, bit for bit.
+count gives the same answer, bit for bit. On the spherical-polar wedge the MeshBlocks
+may also split x1 (`<meshblock>/nx1` < `<mesh>/nx1`): name `<mesh>/layout_tile_x1` L,
+dividing `<meshblock>/nx1` in every layout, and 1, 2 or 4 MeshBlocks along x1 give the
+same answer, bit for bit. The cubed sphere keeps one MeshBlock along x1.
 
 ## 1. What you need
 
