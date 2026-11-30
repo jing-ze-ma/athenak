@@ -17,7 +17,7 @@ def formal(chi, S, dr, r):
     """chi, S (ncol, nr) inner->outer; dr, r (nr,). Returns I (nmu, ncol), F (ncol), r_eff^2 (ncol), tau_bottom (ncol)."""
     chi, S = chi[:, ::-1], S[:, ::-1]; dr, r = dr[::-1], r[::-1]                       # top -> down
     dt = chi*dr; tc = np.cumsum(dt, 1) - 0.5*dt                                         # tau at cell centroids from the outer face
-    rm = 0.5*(r[1:] + r[:-1])**2; I = []; F = 0; R = 0; Rw = 0
+    rm = (0.5*(r[1:] + r[:-1]))**2; I = []; F = 0; R = 0; Rw = 0
     for mu, w in zip(MUS, WTS):
         t = tc/mu; D = np.diff(t, axis=1); e = np.exp(-D); ta = np.exp(-t[:, :-1])
         g = np.where(D > 1e-4, (1 - e*(1 + D))/np.maximum(D, 1e-300), D/2 - D*D/3)
