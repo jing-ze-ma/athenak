@@ -127,10 +127,10 @@ void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::LayerShare
 //! \brief layered mesh, after the F solve: a coarse interface face's momentum term
-//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each sub-face's
-//! T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the coarse
-//! cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are the
-//! ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
+//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each
+//! sub-face's T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the
+//! coarse cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are
+//! the ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
 
 void RadiationVet::LayerShare(const SolveArgs &x) {
   Mesh *pm = pmy_pack->pmesh;
@@ -284,6 +284,7 @@ void RadiationVet::WriteBack() {
     });
   }
   // face F of the F solve and its dissipation (lateral sums of X: above)
+  for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (fwb's s, p_ledger: FluxSolve's)
   FluxSolve(CLW_X, true, false);
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
@@ -793,6 +794,51 @@ void RadiationVet::WriteBack() {
     repro::AllMerge(v.s, 3);
     const Real a[3] = {v.s[0].Value(), v.s[1].Value(), v.s[2].Value()};
     p_ledger::Withheld(2, a, PSlope(t2_solve), h, true);
+  }
+  if (p_ledger::on && feedback && !x.vzero) {
+    // (p_ledger: the gas momentum of the physical faces' branch, rad_bnd, and of the
+    // interior faces' stress terms h (div(D E) - N1) (V_L + V_R)/2, rad_geo: the
+    // spherical geometry and the boundary cells' stress (each face once: its low faces,
+    // a finer side's interface face), less fwb's s, which N1 holds and fwb books; out
+    // of rad; P components; not the cubed sphere, whose faces mix by CsVector)
+    const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
+    const int nc = (x.sph || x.cub) ? 1 : x.nf;
+    Mesh *pm = pmy_pack->pmesh;
+    const bool lay = pm->layered;
+    auto ro = lay ? pm->play->Roles() : DvceArray2D<int>("cln_pnr", 1, 1);
+    repro::ReproVal<6> v;
+    Kokkos::parallel_reduce("cln_prad", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*nkji),
+    KOKKOS_LAMBDA(const int idx, repro::ReproVal<6> &a) {
+      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+      const int i = is + idx%n1;
+      const Real vc = CellVolume(xh, m, k, j, i);
+      for (int d = 0; d < nc; ++d) {
+        Real cf[2], wf[2];
+        FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, cf, wf);
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*(d == 2), jf = j + sd*(d == 1), iff = i + sd*(d == 0);
+          if (IsBoundaryFace(xh, d, m, kf, jf, iff)) a.s[d].Add(vc*cf[sd]);
+        }
+      }
+      for (int q = 0; q < 2*nc && !xh.cub; ++q) {
+        const int d = q/2, sd = q % 2, dk = (d == 2), dj = (d == 1), di = (d == 0);
+        const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+        const bool lo = IsBoundaryFace(xh, d, m, k, j, i) ||
+                        (lay && d == 0 && i == is && ro(2*m,0) == 2);
+        if (sd ? !(lay && d == 0 && i == ie && ro(2*m + 1,0) == 1) : lo) continue;
+        a.s[3+d].Add(-0.5*xh.h*(FaceStress(xh, CLW_X, d, m, kf, jf, iff, true) -
+                                xh.fc[d](m,CLF_N+1,kf,jf,iff))*
+                     (CellVolume(xh, m, kf, jf, iff) +
+                      CellVolume(xh, m, kf-dk, jf-dj, iff-di)));
+      }
+    }, repro::ReproRed<6, Kokkos::HostSpace>(v));
+    repro::AllMerge(v.s, 6);
+    const Real ab[3] = {-v.s[0].Value(), -v.s[1].Value(), -v.s[2].Value()};
+    const Real ag[3] = {-v.s[3].Value() - cln_fwba[0], -v.s[4].Value() - cln_fwba[1],
+                        -v.s[5].Value() - cln_fwba[2]};
+    p_ledger::Withheld(4, ab, PSlope(t2_solve), h, true);
+    p_ledger::Withheld(5, ag, PSlope(t2_solve), h, true);
   }
   if (lzb) {   // (the L_z ledger: the stage's L_z as its slope, then booked)
     // (the radiation's torque through the physical x1 faces sr a flux: Lz_rflx)

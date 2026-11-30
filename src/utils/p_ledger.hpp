@@ -18,8 +18,8 @@
 //!   ntel  the flux divergence less hflx: what does not telescope (cubed-sphere seams),
 //!   src   physics and user sources (gravity and the WB pressure form, the reference
 //!         force, the sponge),
-//!   rad   the radiation update and write-back: the radiation's boundary stress and
-//!         geometric terms (physical),
+//!   rad   the radiation update and write-back less rad_bnd and rad_geo: the residual
+//!         (round-off),
 //!   cut   the face-flux cone cut the gas does not take (booked),
 //!   fwb   the fwb residual's momentum where it is not projected out,
 //!   flr   floors: dfloor_flux_limit's momentum, ConToPrim, the floor-gas cap,
@@ -28,7 +28,11 @@
 //!   mcap  the face momentum update_mcap's cap withholds from the gas (booked),
 //!   coord the coordinate (geometric) sources, am the angular-momentum module, ringavg
 //!         the polar ring average, flr_sp the sponge's low-density branch (star_vet:
-//!         rho < star_sp_dmax relaxed at w = 1, a velocity clamp).
+//!         rho < star_sp_dmax relaxed at w = 1, a velocity clamp), rad_bnd the
+//!         write-back's momentum of the physical faces (their branch of
+//!         FaceMomentumChange), rad_geo of the interior faces' stress terms (the
+//!         spherical geometry, the boundary cells' stress; not on the cubed sphere), rst1
+//!         a restart's first step without p_ledger_k1 (its rad).
 //! cut, fwb, mcap and the reference force the radiation withholds from the gas (fref:
 //! the hydro's well-balanced background gives it, booked to src) are the write-back's
 //! sums (Withheld) moved out of rad, and the stage starts' shares of them (the slopes'
@@ -67,19 +71,22 @@
 #include "utils/repro_sum.hpp"
 
 namespace p_ledger {
-constexpr int kNc = 14, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap, then appended
-                                    // mcap coord am ringavg flr_sp (history: the same order)
+constexpr int kNc = 17, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap, appended
+                                    // mcap coord am ringavg flr_sp rad_bnd rad_geo rst1
 inline bool on = false, lz = false;   // (p_ledger_lz)
 inline Real lb0[2], lrate[2];             // L_z ledger, its x1 torque at the base; rates
 inline Real lz0[2];   // gas, radiation L_z at the last step's end (p_ledger_lz0, restart)
-inline bool have_base = false, started = false;
+inline bool have_base = false, started = false, k1miss = false;
 inline Real pg[3], pr[3], pn[3];          // gas, radiation at the last mark; gas of u1
 inline Real bg[kNc][3], br[kNc][3];       // this step's books: gas part, radiation part
 inline Real p0[3], rate[kNc][3], ptot[3], pend[3], gross = 0.0;   // the last step's
-inline Real ws[4][2][3], wc[4][3];   // withheld b (cut, fwb, fref, mcap): slopes K1, K2; inc
+inline Real ws[6][2][3], wc[6][3];   // withheld b (Withheld): slopes K1, K2; increment
 inline ParameterInput *ppin = nullptr;   // (the run's: the slopes K1 in p_ledger_k1)
+// Withheld's b: cut, fwb, fref (src), mcap, rad_bnd, rad_geo
+constexpr int wcls[6] = {4, 5, 2, 9, 14, 15};
 inline const char *nm[kNc] = {"hflx", "ntel", "src", "rad", "cut", "fwb", "flr", "mrg",
-                              "gap", "mcap", "coord", "am", "ringavg", "flr_sp"};
+                              "gap", "mcap", "coord", "am", "ringavg", "flr_sp",
+                              "rad_bnd", "rad_geo", "rst1"};
 
 inline int Class(const char *n) {
   const char *src[] = {"psrc", "usrc_grav", "sponge", "usrc_rest", "vet_post"};
@@ -172,7 +179,7 @@ inline Real AmFlux(Mesh *pm) {
 
 //! <hydro>/p_ledger on: the withheld slopes K1 the restart file keeps (p_ledger_k1, every
 //! accepted step), so the ledger restarts bitwise; a file without them: NOTE, 0 (the
-//! first step's stage-start shares of cut, fwb and the reference force stay in rad)
+//! first step's stage-start shares are unknown: its rad is booked as rst1)
 inline void Init(ParameterInput *pin) {
   ppin = pin;
   if (pin->DoesParameterExist("hydro", "p_ledger_lz0")) {   // (p_ledger_lz)
@@ -181,11 +188,13 @@ inline void Init(ParameterInput *pin) {
   }
   if (pin->DoesParameterExist("hydro", "p_ledger_k1")) {
     std::istringstream is(pin->GetString("hydro", "p_ledger_k1"));
-    for (int b = 0; b < 4; ++b) for (int q = 0; q < 3; ++q) is >> ws[b][0][q];
-  } else if (global_variable::restart_run && global_variable::my_rank == 0) {
-    std::printf("### NOTE <hydro>/p_ledger: the restart file holds no p_ledger_k1; the "
-                "first step's stage-start shares of cut, fwb and the reference force are "
-                "booked as rad\n");
+    for (int b = 0; b < 6; ++b) for (int q = 0; q < 3; ++q) is >> ws[b][0][q];
+  } else if (global_variable::restart_run) {
+    k1miss = true;
+    if (global_variable::my_rank == 0) {
+      std::printf("### NOTE <hydro>/p_ledger: the restart file holds no p_ledger_k1; "
+                  "the first step's rad (its stage-start shares unknown) is rst1\n");
+    }
   }
 }
 
@@ -240,8 +249,10 @@ inline void Discard(Mesh *pm) {
 }
 
 //! a write-back's sum a of the gas momentum the radiation step withholds (b: 0 the cone
-//! cut, 1 the fwb residual, 2 the reference force, 3 update_mcap's cap; P components),
-//! out of rad to cut, fwb, src, mcap; k >= 0 also the stage's slope K_{k+1} = a/h (probe: the slope only)
+//! cut, 1 the fwb residual, 2 the reference force, 3 update_mcap's cap; 4, 5 minus the
+//! gas's momentum of the physical faces' branch and of the stress terms; P components),
+//! out of rad to class wcls[b]; k >= 0 also the stage's slope K_{k+1} = a/h (probe: the
+//! slope only)
 inline void Withheld(const int b, const Real a[3], const int k, const Real h,
                      const bool book) {
   if (!on) return;
@@ -249,7 +260,7 @@ inline void Withheld(const int b, const Real a[3], const int k, const Real h,
     if (k >= 0) ws[b][k][q] = a[q]/h;
     if (!book) continue;
     bg[3][q] += a[q];
-    bg[(b == 2) ? 2 : ((b == 3) ? kNc - 1 : 4 + b)][q] -= a[q];
+    bg[wcls[b]][q] -= a[q];
   }
 }
 
@@ -263,9 +274,9 @@ inline void Outflow(const Real a[3]) {
   }
 }
 
-//! the momentum a the gas takes through a physical boundary face in a source (StarGravity:
-//! the WB pressure form's boundary-cell face term): out of src, a boundary flux (hflx,
-//! outward +)
+//! the momentum a the gas takes through a physical boundary face in a source
+//! (StarGravity: the WB pressure form's boundary-cell face term): out of src, a boundary
+//! flux (hflx, outward +)
 inline void SrcFlux(const Real a[3]) {
   if (!on) return;
   for (int q = 0; q < (lz ? 1 : 3); ++q) {
@@ -277,7 +288,7 @@ inline void SrcFlux(const Real a[3]) {
 //! the stage start's increment c1 K1 + c2 K2 of the withheld slopes (Time2FormStage),
 //! k1 = 1: K1 <- K2 (an accepted probe); Start books it as the stage start adds it
 inline void Inc(const Real c1, const Real c2, const int k1 = 0) {
-  for (int b = 0; b < 4; ++b) {
+  for (int b = 0; b < 6; ++b) {
     for (int q = 0; q < 3; ++q) {
       if (k1) ws[b][0][q] = ws[b][1][q];
       wc[b][q] = c1*ws[b][0][q] + c2*ws[b][1][q];
@@ -285,7 +296,7 @@ inline void Inc(const Real c1, const Real c2, const int k1 = 0) {
   }
 }
 inline void Start() {
-  for (int b = 0; b < 4; ++b) Withheld(b, wc[b], -1, 1.0, true);
+  for (int b = 0; b < 6; ++b) Withheld(b, wc[b], -1, 1.0, true);
 }
 
 //! before the RK update of a stage: u0 -> gam0 u0 + gam1 u1 scales the gas books; the
@@ -368,6 +379,12 @@ inline void Commit(Mesh *pm) {
     }
   }
   const int nc = (pm->use_spherical_polar || pm->use_cubed_sphere) ? 1 : 3;
+  for (int q = 0; q < 3 && k1miss; ++q) {   // (a restart without p_ledger_k1: rst1)
+    bg[16][q] += bg[3][q];
+    br[16][q] += br[3][q];
+    bg[3][q] = br[3][q] = 0.0;
+  }
+  k1miss = false;
   for (int q = 0; q < 3; ++q) {   // dP = -hflx + the other books
     ptot[q] = pg[q] + pr[q];
     pend[q] = ptot[q] - p0[q] + bg[0][q];
@@ -383,7 +400,7 @@ inline void Commit(Mesh *pm) {
   if (ppin != nullptr) {
     char t[64];
     std::string k;
-    for (int b = 0; b < 4; ++b) {
+    for (int b = 0; b < 6; ++b) {
       for (int q = 0; q < 3; ++q) {
         std::snprintf(t, sizeof(t), "%s%.17e", k.empty() ? "" : " ", ws[b][0][q]);
         k += t;
