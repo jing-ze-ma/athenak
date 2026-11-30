@@ -321,6 +321,9 @@ class RadiationVet {
   // the drive trailer
   Real ebnd_s3 = 0.0;
   bool ebnd_s3_ok = false;
+  // and the E the implicit_pos_floor write-backs created (cln_flrun, in their slopes as
+  // cln_flrun/h) with the same weights; u3 (K1) as s3
+  Real ebnd_acc_un = 0.0, ebnd_u2 = 0.0, ebnd_u3 = 0.0;
   Real EbndEsrc();
   void EbndStart();
   void EbndStage1();

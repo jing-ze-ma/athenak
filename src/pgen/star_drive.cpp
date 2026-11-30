@@ -390,10 +390,11 @@ void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
   const Real ebi = ebd_ ? pvet->ebnd_acc_in : 0.0;
   const Real ebo = ebd_ ? pvet->ebnd_acc_out : 0.0;
   const Real esa = ebd_ ? pvet->ebnd_acc_src : 0.0;
+  const Real eun = ebd_ ? pvet->ebnd_acc_un : 0.0;
   std::fprintf(fp, "%d %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e "
-               "%.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e\n", pm->ncycle, pm->time,
-               mt, et, led_[0], led_[1], led_[2], led_[3], led_[4], erad_, wgrav_, gmi,
-               a_.fconst, ain_, ptop, gdm, ebi, ebo, esa);
+               "%.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e\n",
+               pm->ncycle, pm->time, mt, et, led_[0], led_[1], led_[2], led_[3], led_[4],
+               erad_, wgrav_, gmi, a_.fconst, ain_, ptop, gdm, ebi, ebo, esa, eun);
   std::fclose(fp);
 }
 
@@ -538,9 +539,11 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
                    "[13]F_in [14]A_in [15]dPhi(x1f(ie+1)) [16]G dm(x1f(ie+1)) "
                    "[17]ErB_in [18]ErB_out (radiation energy in at x1min / OUT at x1max "
                    "as the scheme applies it, RadiationVet Ebnd) [19]E_src (the explicit "
-                   "radiation source esrc = the MLT scaffold, as the solves apply it). "
+                   "radiation source esrc = the MLT scaffold, as the solves apply it) "
+                   "[20]E_created (E the implicit_pos_floor write-back created, "
+                   "VET_POS_FLR_UN, as the scheme applies it). "
                    "Budget: [4]-[4]_0 = "
-                   "[7]-[8]+[9]+[11]+[17]-[18]+[19]\n");
+                   "[7]-[8]+[9]+[11]+[17]-[18]+[19]+[20]\n");
       std::fclose(fp);
     }
   }
@@ -568,7 +571,7 @@ void RstAppend(std::vector<char> *out) {
   if (!on_) return;
   // payload: nx1, ledgers (kNL), ledgers at the stage-loop start (kNL), their cycle,
   // erad, wgrav, tprev, ref flag, mref, dmint, rhoref (nx1), ddm (nx1),
-  // ebnd_acc_in, ebnd_acc_out, ebnd_acc_src, ebnd_s3
+  // ebnd_acc_in, ebnd_acc_out, ebnd_acc_src, ebnd_s3, ebnd_acc_un, ebnd_u3
   std::vector<Real> p;
   p.push_back(static_cast<Real>(nx1_));
   for (int q = 0; q < kNL; ++q) {p.push_back(led_[q]);}
@@ -587,6 +590,8 @@ void RstAppend(std::vector<char> *out) {
   p.push_back(ebd_ ? pvet->ebnd_acc_out : 0.0);
   p.push_back(ebd_ ? pvet->ebnd_acc_src : 0.0);
   p.push_back(ebd_ ? pvet->ebnd_s3 : 0.0);   // the esrc inside the next step's K1
+  p.push_back(ebd_ ? pvet->ebnd_acc_un : 0.0);
+  p.push_back(ebd_ ? pvet->ebnd_u3 : 0.0);
   const Real rn = static_cast<Real>(p.size());
   const std::size_t o = out->size();
   out->resize(o + (p.size() + 1)*sizeof(Real) + sizeof(kTag));
@@ -600,8 +605,8 @@ void RestartApply(Mesh *pm) {
   bool have = false;
   if (rst_have_) {
     const std::size_t nexp = 1 + 2*kNL + 7 + 2*static_cast<std::size_t>(nx1_);
-    // the first version's trailer has no Ebnd pair: those start at 0
-    if ((rst_.size() != nexp && rst_.size() != nexp + 4) ||
+    // the first version's trailer has no Ebnd pair, the second no E_created: start at 0
+    if ((rst_.size() != nexp && rst_.size() != nexp + 4 && rst_.size() != nexp + 6) ||
         static_cast<int>(rst_[0]) != nx1_) {
       Fatal("the restart file's HSDRV001 trailer does not match this radial grid");
     }
@@ -619,7 +624,7 @@ void RestartApply(Mesh *pm) {
     o += nx1_;
     ddm_.assign(rst_.begin() + o, rst_.begin() + o + nx1_);
     o += nx1_;
-    if (rst_.size() == nexp + 4) {
+    if (rst_.size() >= nexp + 4) {
       if (ebd_) {
         radvet::RadiationVet *pvet = pm->pmb_pack->pradvet;
         pvet->ebnd_acc_in = rst_[o];
@@ -628,6 +633,8 @@ void RestartApply(Mesh *pm) {
         pvet->ebnd_acc_src = rst_[o + 2];
         pvet->ebnd_s3 = rst_[o + 3];
         pvet->ebnd_s3_ok = true;
+        if (rst_.size() == nexp + 6) pvet->ebnd_acc_un = rst_[o + 4];
+        if (rst_.size() == nexp + 6) pvet->ebnd_u3 = rst_[o + 5];
       }
     }
     have = true;

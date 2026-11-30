@@ -308,6 +308,7 @@ void RadiationVet::EbndStart() {
 void RadiationVet::EbndStage1() {
   if (!ebnd_on) return;
   if (ebnd_split) ebnd_s2 = EbndEsrc();
+  if (ebnd_split) ebnd_u2 = (cln_flrun > 0.0) ? cln_flrun/dt_sub : 0.0;
 }
 
 void RadiationVet::EbndAccept(Real dt, bool t2step) {
@@ -350,6 +351,9 @@ void RadiationVet::EbndAccept(Real dt, bool t2step) {
     ebnd_acc_out += lc[1];
     const Real s3 = EbndEsrc();
     ebnd_acc_src += applied(ebnd_s1, ebnd_s2, s3);
+    const Real u3 = (cln_flrun > 0.0) ? cln_flrun/dt_sub : 0.0;
+    ebnd_acc_un += applied(ebnd_u3, ebnd_u2, u3);
+    ebnd_u3 = u3;
     ebnd_s3 = s3;
     ebnd_s3_ok = true;
     ebnd_acc = ebnd_acc_in - ebnd_acc_out;

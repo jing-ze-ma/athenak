@@ -186,6 +186,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("ebnd_s2", ebnd_s2);
   v.value("ebnd_s3", ebnd_s3);
   v.value("ebnd_s3_ok", ebnd_s3_ok);
+  v.value("ebnd_acc_un", ebnd_acc_un);
+  v.value("ebnd_u2", ebnd_u2);
+  v.value("ebnd_u3", ebnd_u3);
   v.value("impl_hold", impl_hold);
   v.view("hold_m", hold_m);
   v.value("t2_nstep", t2_nstep);
