@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <string>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -313,6 +314,13 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
           const int c0 = fs[gs[dir]], c1 = fs[gs[dir]+1], c2 = fs[gs[dir]+2];
           const int gd = gs[dir];
           auto jt = cln_fsjt[dir];
+          // the left-going fold only in rounds whose receiver reads it (both folds in
+          // cells 0..2 and n-3..n-1 would overlap in a line of < 6 cells)
+          const bool lft = (r + 1 <= ns || r + 1 == rk);
+          if (lft && r <= ns && n < 6) {
+            RadVetFatal("layout tile: a MeshBlock line of " + std::to_string(n) +
+                        " cells sends both F folds in one round; use >= 6 cells");
+          }
           AthFor("cln_fsjr", Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1 + 1)*na*nb),
           KOKKOS_LAMBDA(const int idx) {
             const int m = idx/(na*nb), a = idx%na, b = (idx/na)%nb, l = idx%(na*nb);
@@ -372,7 +380,7 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
               FluxRowJoin(s, f, h, ya, xb);
               for (int q = 0; q < 8; ++q) f[q] = h[q];
             }
-            for (int q = 0; q < 8; ++q) slot(0, 1, q) = f[q];
+            for (int q = 0; q < 8 && lft; ++q) slot(0, 1, q) = f[q];
           });
         }
         if (r <= nrt) {   // as FluxSchur
