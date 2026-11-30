@@ -26,3 +26,6 @@ depth.  29ag arm 1 (tiny BSG 1:2) is bitwise unchanged on Orion and stays as run
 ## Report (one NOTE)
 Build md5 and warnings, gate value, smoke (files compared / differing, CW count, wall per
 cycle), arm 2 as in 29ag.  Release holders when done.
+
+## Addendum 2026-11-30 (orion): DEFER arm 2
+- star_drive with several x1 MeshBlock rows is not on caltech-smrx1-* (it FATALs there; the support is on another branch being merged). Do NOT run arm 2 (bsg wedge) now: it would stop at start. Keep steps 1-3 (build, gate, layered tiny-BSG smoke + restart) and 29ag arms 1 and 3. Arm 2 follows on a merged branch we will name in a new NOTE.
