@@ -95,6 +95,11 @@
    "maxdiff": 0.0
   }
  },
+ "restart_1d": {
+  "equal": {
+   "maxdiff": 0.0
+  }
+ },
  "dt_retry": {
   "equal": {
    "maxdiff": 0.0,

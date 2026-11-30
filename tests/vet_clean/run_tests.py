@@ -414,6 +414,17 @@ def t_restart_cs(c):
     return restart_pair(c, 'shell_cs.athinput', 8, 4)
 
 
+SP1D = {'mesh/nx2': 1, 'meshblock/nx2': 1, 'mesh/nx3': 1, 'meshblock/nx3': 1,
+        'mesh/layout_invariant_mode': None, 'mesh/layout_tile': None,
+        'rad_vet/closure_form': 'eddington'}
+
+
+def t_restart_1d(c):
+    """a 1-D mesh (shell_sp, nx2 = nx3 = 1, eddington): 16 cycles straight vs 8 + a
+    restart bitwise (one applied face flux slab in the file)"""
+    return restart_pair(c, 'shell_sp.athinput', 16, 8, SP1D)
+
+
 def t_dt_retry(c):
     """a forced dt_retry with factor 1 repeats the step exactly; factor 0.5 runs on.  The
     forced retry redone as a failed step (dt_retry_force_redo): the redo keeps the
@@ -2769,6 +2780,7 @@ TESTS = [  # name, function, in --quick
     ('restart_fixes', t_restart_fixes, False),
     ('restart_sp', t_restart_sp, True),
     ('restart_cs', t_restart_cs, False),
+    ('restart_1d', t_restart_1d, True),
     ('dt_retry', t_dt_retry, True),
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),

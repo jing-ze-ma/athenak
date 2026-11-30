@@ -1095,7 +1095,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 #endif
     std::int32_t hdr[4] = {0, 0, 0, 0};
     if (ok) {std::memcpy(&(hdr[0]), &(fax_hdr[0]), sizeof(hdr));}
-    if (!ok || hdr[0] != 1 || hdr[1] < 2 || hdr[1] > 6) {
+    if (!ok || hdr[0] != 1 || hdr[1] < 1 || hdr[1] > 6) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "the rad_vet applied face flux header of this restart "
                 << "file is broken." << std::endl;
