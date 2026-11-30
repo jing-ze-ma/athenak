@@ -129,7 +129,7 @@
   }
  },
  "x1_blocks_star": {
-  "_about": "star_vet (star_small, drive ledger on), layout_tile_x1 64: 2 MeshBlocks along x1 vs 1 bitwise, 2 ranks bitwise, restart bitwise, drive log identical",
+  "_about": "star_vet (star_small, drive ledger + live gravity on), layout_tile_x1 64: 2 MeshBlocks along x1 vs 1 bitwise, 2 ranks bitwise, restart bitwise, drive log identical",
   "equal": {
    "maxdiff_x1": 0.0,
    "maxdiff_ranks": 0.0,
