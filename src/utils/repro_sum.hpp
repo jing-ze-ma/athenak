@@ -468,7 +468,10 @@ void HistSums(const char *name, const int nmb, const int nkji, const int nx1, co
   const int n2 = (tile_n > 0) ? tile_nx2 : nr, n3 = nr/n2;
   const int t2 = (tile_n > 0 && n2 > 1) ? tile_n : n2;
   const int t3 = (tile_n > 0 && n3 > 1) ? tile_n : n3, nt2 = n2/t2, ntb = nt2*(n3/t3);
-  const int ns1 = (tile_n1 > 0) ? nx1/tile_n1 : 1, l1 = nx1/ns1, nu = ntb*ns1;
+  // (rows shorter than tile_n1, the x1 face sums with nx1 = 1: one unit per tile; a
+  // MeshBlock's nx1 is a multiple of tile_n1, mesh.cpp)
+  const int ns1 = (tile_n1 > 0 && nx1 % tile_n1 == 0) ? nx1/tile_n1 : 1;
+  const int l1 = nx1/ns1, nu = ntb*ns1;
   auto rp = ScratchView<DvceArray2D<Real>>(std::string(name) + "_row", nmb*nr*ns1, nq);
   auto bp = ScratchView<DvceArray2D<Real>>(std::string(name) + "_blk", nq, nmb*nu);
   Kokkos::parallel_for(std::string(name) + "_row",
