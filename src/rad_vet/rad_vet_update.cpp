@@ -819,7 +819,11 @@ void RadiationVet::WriteBack() {
         FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, cf, wf);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*(d == 2), jf = j + sd*(d == 1), iff = i + sd*(d == 0);
-          if (IsBoundaryFace(xh, d, m, kf, jf, iff)) a.s[d].Add(vc*cf[sd]);
+          // (and the face's own 0.5 V (F - G)/c^2, which the radiation momentum counts)
+          if (IsBoundaryFace(xh, d, m, kf, jf, iff)) {
+            a.s[d].Add(vc*(cf[sd] + 0.5*(xh.fc[d](m,CLF_N,kf,jf,iff) -
+                                         xh.fc[d](m,CLF_G,kf,jf,iff))/(xh.c*xh.c)));
+          }
         }
       }
       for (int q = 0; q < 2*nc && !xh.cub; ++q) {
