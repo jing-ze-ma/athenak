@@ -2463,23 +2463,42 @@ def t_x1_blocks_star(c):
                              for d in (a, b, b2, r)))
 
 
-def t_star_smoke(c):
-    """the reduced star3d_sp deck (256 x 8 x 8, the decided production scheme keys and
-    tables) for 20 cycles against the stored history: dev = largest |x - x_ref| / max|x_ref|
-    over the columns STAR_COLS and all rows."""
-    d = star_run(c, 'run', {})
-    out = {'dev': 0.0, 'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
+def star_dev(d, ref):
+    """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
+    run directory, or None: ref/star_smoke.*.hst) -> (dev, worst column)"""
+    dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
         lab, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % kind))
-        rl, r = vett.read_hst(os.path.join(HERE, 'ref', 'star_smoke.%s.hst' % kind))
+        rl, r = vett.read_hst(os.path.join(ref, 'bsg3d.%s.hst' % kind) if ref else
+                              os.path.join(HERE, 'ref', 'star_smoke.%s.hst' % kind))
         if a.shape != r.shape:
             raise RuntimeError('%s history: %s rows x columns, reference %s' % (
                 kind, a.shape, r.shape))
         for q in cols:
             x, y = a[:, lab.index(q)], r[:, rl.index(q)]
             v = float(np.abs(x - y).max()/np.abs(y).max())
-            if v > out['dev']:
-                out['dev'], out['worst'] = v, q
+            if v > dev:
+                dev, worst = v, q
+    return dev, worst
+
+
+def t_star_smoke(c):
+    """the reduced star3d_sp deck (256 x 8 x 8, the decided production scheme keys and
+    tables) for 20 cycles against the stored history: dev = largest |x - x_ref| / max|x_ref|
+    over the columns STAR_COLS and all rows.  The stored history is a CFL-step answer, whose
+    time error is larger than the bound; dev_dt8: the same span at a fixed dt/8 with
+    force_reference_work_stiff on vs off, which agree there (the term changes only the time
+    error)."""
+    d = star_run(c, 'run', {})
+    out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
+    out['dev'], out['worst'] = star_dev(d, None)
+    lab, h = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
+    t20 = float(h[-1, lab.index('time')])
+    o = {'time/dt_fixed': t20/160, 'time/nlim': 165, 'time/tlim': t20,
+         'time/cfl_number': 2.0}
+    d1 = star_run(c, 'dt8_on', dict(o, **{'rad_vet/force_reference_work_stiff': 'true'}))
+    d0 = star_run(c, 'dt8_off', dict(o, **{'rad_vet/force_reference_work_stiff': 'false'}))
+    out['dev_dt8'] = star_dev(d0, d1)[0]
     return out
 
 
