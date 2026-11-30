@@ -228,6 +228,12 @@ DvceArray5D<Real> WbRadRef(MeshBlockPack *pp) {
          pr->cln_fref : DvceArray5D<Real>();
 }
 
+int WbLocMode(MeshBlockPack *pp, Real &wfix) {
+  const radvet::RadiationVet *pr = pp->pradvet;
+  wfix = (pr != nullptr) ? pr->fref_loc_wfix : 0.0;
+  return (pr != nullptr && WbRadRef(pp).extent_int(0) > 0) ? pr->fref_loc : 0;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void WbAllGravity
 //! \brief the shared well-balanced gravitational MOMENTUM source of <hydro>/wb_dirs =

@@ -87,6 +87,7 @@
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_am.hpp"
+#include "hydro/hydro_wball.hpp"
 #include "mhd/mhd.hpp"
 #include "outputs/outputs.hpp"
 #include "utils/wb_background.hpp"
@@ -3836,6 +3837,24 @@ namespace {
 //! reference work of the WB kick (force_reference_work = split), the wall/top mass-flux
 //! correction and the optional top sponge.
 
+//! the plain face form -rho dPhi_wb/dr of StarGravity, Phi_wb with the evolving
+//! reference's half-cell potentials (WbRadPhi): taken where pln (window, wb_guard);
+//! force_reference_local = plain (lw 1) blends the WB form to it by 1 - w (the cache
+//! stencil was blended toward its anchor d2 by the same w, BuildWBCache)
+KOKKOS_INLINE_FUNCTION
+void StarGravPlain(const DvceArray5D<Real> &rr, const int lw, const bool pln,
+                   const int m, const int k, const int j, const int i, const Real d,
+                   const Real p, const Real d2, const DvceArray4D<Real> &pc,
+                   const DvceArray4D<Real> &pf, Real &pl, Real &pr) {
+  const Real w = (lw == 1) ? rr(m,6,k,j,i) : 1.0;
+  if (!pln && !(w < 1.0)) return;
+  Real fm = 0.0, fmh = pf(m,k,j,i), fph = pf(m,k,j,i+1), fp = 0.0;
+  hydro::WbRadPhi(rr, 1, m, k, j, i, fm, fmh, fph, fp);
+  const Real ql = p + d*(pc(m,k,j,i) - fmh), qr = p - d*(fph - pc(m,k,j,i));
+  pl = pln ? ql : pl + (1.0 - w)*(ql - d2);
+  pr = pln ? qr : pr + (1.0 - w)*(qr - d2);
+}
+
 void StarGravity(Mesh *pm, const Real bdt) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
@@ -3885,6 +3904,9 @@ void StarGravity(Mesh *pm, const Real bdt) {
     StarDetSum(&s, 1);
     return s;
   };
+  Real wfg = 0.0;
+  const int lwg = hydro::WbLocMode(pmbp, wfg);   // (force_reference_local)
+  auto rrg = hydro::WbRadRef(pmbp);
   if (star_pm_) {
     // star_gravity = pointmass: the Athena++ point-mass source
     // (srcterms PointMass): d(rho v_r) = -dt rho GM coord_src1/x1v, coord_src1 =
@@ -3925,11 +3947,9 @@ void StarGravity(Mesh *pm, const Real bdt) {
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
     const Real r = x1vw(m,i);
-    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
-        WBFlat(d1, pl, d2, pr, d3)) {
-      pl = p + d*(pwcw(m,k,j,i) - pwfw(m,k,j,i));
-      pr = p - d*(pwfw(m,k,j,i+1) - pwcw(m,k,j,i));
-    }
+    const bool pln = (wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
+                     WBFlat(d1, pl, d2, pr, d3);
+    StarGravPlain(rrg, lwg, pln, m, k, j, i, d, p, d2, pwcw, pwfw, pl, pr);
     u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
                        /volume(m,k,j,i);
   });
@@ -3942,10 +3962,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
     WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    if (WBFlat(d1, pl, d2, pr, d3)) {   // (wb_guard flattened the walk: the plain form)
-      pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
-      pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));
-    }
+    StarGravPlain(rrg, lwg, WBFlat(d1, pl, d2, pr, d3), m, k, j, i, d, p, d2, pwc, pwf,
+                  pl, pr);   // (wb_guard flattened the walk: the plain form)
     u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
                        /volume(m,k,j,i);
   });

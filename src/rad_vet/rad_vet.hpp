@@ -261,6 +261,12 @@ class RadiationVet {
   // WbRadPhi) by its line integral; cln_fref 0 = arad_ref (restart), 1 = the residual
   Real fref_tau = -1.0;
   bool fref_tau_sh = false;     // force_reference_tau_shell: relax the l = 0 mean only
+  // force_reference_local = plain (1) | shell (2): a_ref = a_shell + w (a_cell - a_shell)
+  // with a per-cell weight w (cln_fref 6; a_cell 7, a_shell 8; target 2, BuildWBCache)
+  // moved by at most dt/fref_loc_tau per step; plain also blends the x1 WB form to plain
+  // gravity by w; fref_loc_wfix > 0 forces the target 1/2 + 1/2 sin(2 pi r/wfix)
+  int fref_loc = 0;
+  Real fref_loc_tau = 0.0, fref_loc_wfix = 0.0;
   // force_reference_ptot_rmax (> 0, read only when named): cln_fref 1 is the problem
   // generator's residual of the walk's own reference (the hydro walks P_tot in the true
   // Phi below it), no x1 walk potentials (cln_fref 3, 4); the write-back's a_rad - a_ref
@@ -525,6 +531,7 @@ class RadiationVet {
   void SetForceReference(const DvceArray4D<Real> &a);
   void FrefDynAccept(const Real dt, const bool diag);   // force_reference_tau: per step
   void FrefDynRestore();               // ... its arad_ref from a restart file
+  void LocWbDiag(const Real dwm);      // force_reference_local: CLEAN LOCWB
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   //! print v_max*tau_max/chat once, from the first Opacity task with a filled array

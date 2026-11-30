@@ -359,6 +359,21 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   if (pin->DoesParameterExist("rad_vet", "force_reference_tau_shell")) {
     fref_tau_sh = pin->GetBoolean("rad_vet", "force_reference_tau_shell");
   }
+  if (pin->DoesParameterExist("rad_vet", "force_reference_local")) {   // (LOCWB)
+    const std::string s = pin->GetString("rad_vet", "force_reference_local");
+    fref_loc = (s == "plain") ? 1 : ((s == "shell") ? 2 : -1);
+    fref_loc_tau = pin->GetReal("rad_vet", "force_reference_local_tau");
+    fref_loc_wfix = pin->GetOrAddReal("rad_vet", "force_reference_local_wfix", 0.0);
+    if (fref_loc < 0 || !(fref_tau >= 0.0) || fref_tau_sh || !(fref_loc_tau > 0.0) ||
+        pin->DoesParameterExist("rad_vet", "wb_eos_total") ||
+        pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax")) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/force_reference_local = plain|shell needs "
+        << "force_reference_tau, force_reference_local_tau > 0, no _tau_shell / P_tot"
+        << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // force_reference_xsplit (read only when named; needs force_reference_work = split):
   // the write-back withholds the reference momentum the hydro stages actually gave
   // (h rho_stage a_ref, accumulated with the work), not h rho^{n+1} a_ref

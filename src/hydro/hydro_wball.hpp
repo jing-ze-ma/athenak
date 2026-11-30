@@ -43,6 +43,13 @@ Real WbRamp(const Real q, const Real a, const Real b) {
   return (q <= a) ? 1.0 : ((q >= b) ? 0.0 : (b - q)/(b - a));
 }
 
+//! C1 smoothstep: 1 for q <= a, 0 for q >= b (force_reference_local)
+KOKKOS_INLINE_FUNCTION
+Real WbSmooth(const Real q, const Real a, const Real b) {
+  const Real t = fmin(1.0, fmax(0.0, (q - a)/(b - a)));
+  return 1.0 - t*t*(3.0 - 2.0*t);
+}
+
 //! <rad_vet>/force_reference = wb_arad_md: the potentials of the walk along dir (1..3)
 //! from cell (k,j,i) to its -1, -1/2, +1/2, +1 points less those of the reference
 //! radiation force, rr = RadiationVet::cln_fref 1 + 2 dir + side (WbRadRef): the line
@@ -279,6 +286,7 @@ struct WbAllCtx {
 };
 
 DvceArray5D<Real> WbRadRef(MeshBlockPack *pp);   // (empty unless wb_arad_md is set)
+int WbLocMode(MeshBlockPack *pp, Real &wfix);    // force_reference_local (0: off)
 void WbAllBuild(WbAllCtx &c);
 void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1);
 void WbAllAmBackground(WbAllCtx &c);

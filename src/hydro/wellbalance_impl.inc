@@ -239,6 +239,10 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   auto prb = wb_prb;   // (walkfrz: the frozen shell-mean P_rad)
   const bool hpb = (prb.extent_int(0) > 0);
   auto &x1v = pmy_pack->pcoord->x1v;
+  Real wfx = 0.0;
+  const int lw = hydro::WbLocMode(pmy_pack, wfx);   // (force_reference_local)
+  auto p0c = phicc0;
+  const int jas = indcs.js, jes = indcs.je, kas = indcs.ks, kes = indcs.ke;
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
@@ -316,7 +320,22 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
     }
     const Real pmn = gen ? wd(m,IDPR,k,j,i-1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i-1);
     const Real ppn = gen ? wd(m,IDPR,k,j,i+1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i+1);
+    if (lw > 0 && i >= is && i <= ie && j >= jas && j <= jes && k >= kas && k <= kes) {
+      // force_reference_local: the target weight (cln_fref 2) from the raw walk, its
+      // miss at the neighbours in units of rho g dr, and the share of the shell's
+      // g - a_shell that a_cell - a_shell takes
+      const Real dp = p0c(m,k,j,i+1) - p0c(m,k,j,i-1), hd = 0.5*q[2]*dp;
+      const Real e = fmax(fabs(q[10] - pmn), fabs(q[14] - ppn))/hd;
+      const Real g = dp/(x1v(m,i+1) - x1v(m,i-1));
+      const Real ag = (rr(m,7,k,j,i) - rr(m,8,k,j,i))/fmax(g - rr(m,8,k,j,i), 1e-3*g);
+      rr(m,2,k,j,i) = (wfx > 0.0) ? 0.5 + 0.5*sin(2.0*M_PI*x1v(m,i)/wfx) : ((hd > 0.0) ?
+                      hydro::WbSmooth(e, 0.1, 0.5)*hydro::WbSmooth(ag, 0.5, 0.8) : 0.0);
+    }
     if (WBSteep(q, pmn, ppn)) Kokkos::atomic_add(&gc(0), 1.0);
+    const Real wl = (lw == 1) ? rr(m,6,k,j,i) : 1.0;   // (plain: the stencil toward
+    for (int n = 0; n < 15 && wl < 1.0; ++n) {          // the anchor by 1 - w)
+      q[n] = q[n - n%5 + 2] + wl*(q[n] - q[n - n%5 + 2]);
+    }
     for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
   });
   return;
