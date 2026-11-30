@@ -191,6 +191,17 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
         std::exit(EXIT_FAILURE);
       }
     }
+    // well-balanced walk with a constant nabla (EOS_Data::wb_nabla)
+    if (pin->DoesParameterExist(bk, "wb_walk")) {
+      const std::string ww = pin->GetString(bk, "wb_walk");
+      eos_data.wb_nabla = (ww == "nabla");
+      if (!(eos_data.wb_nabla || ww == "temperature")) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<" << bk << ">/wb_walk must be temperature | nabla"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
     // well-balanced face blend (EOS_Data::wb_plm_smooth)
     if (pin->DoesParameterExist(bk, "wb_plm_smooth")) {
       eos_data.wb_plm_smooth = pin->GetBoolean(bk, "wb_plm_smooth");

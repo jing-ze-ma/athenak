@@ -460,6 +460,28 @@ Real WBPolySlopes(const Real phi_im1, const Real phi_imh, const Real phi_i,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void WBNablaSlopes
+//! \brief <hydro|mhd>/wb_walk = nabla: the local polytrope's dT/dPhi per side from a
+//! CONSTANT NABLA.  WBPolySlopes' chords and blend, taken in ln T and ln P, give nabla =
+//! dln T/dln P per side; with dp/dPhi = -d at the anchor, dT/dPhi = -nabla T d/p =
+//! sc nabla.  For a gamma law on a polytrope this IS the temperature chord (identical to
+//! round-off); elsewhere the two differ at O(dPhi^2).
+
+KOKKOS_INLINE_FUNCTION
+void WBNablaSlopes(const Real phi_im1, const Real phi_imh, const Real phi_i,
+                   const Real phi_iph, const Real phi_ip1, const Real t_m, const Real t_i,
+                   const Real t_p, const Real p_m, const Real p_i, const Real p_p,
+                   const Real sc, Real &a_m, Real &a_p) {
+  Real lt_m, lt_p, lp_m, lp_p;
+  WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, log(t_m), log(t_i), log(t_p),
+               lt_m, lt_p);
+  WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, log(p_m), log(p_i), log(p_p),
+               lp_m, lp_p);
+  a_m = (lp_m != 0.0) ? sc*lt_m/lp_m : 0.0;
+  a_p = (lp_p != 0.0) ? sc*lt_p/lp_p : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void WBBackgroundStencil
 //! \brief background states at the five points the deviation reconstruction needs:
 //! the two neighbouring cell centres, the two interfaces, and the anchor cell itself.
@@ -502,6 +524,12 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     t_m = (t_im1c > 0.0) ? t_im1c : eos.Temperature(rho_im1, e_im1, t_i);
     t_p = (t_ip1c > 0.0) ? t_ip1c : eos.Temperature(rho_ip1, e_ip1, t_i);
     wc = WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, t_m, t_i, t_p, a_m, a_p);
+    if (eos.wb_nabla) {   // <hydro>/wb_walk = nabla (WBNablaSlopes)
+      const Real p_c = eos.Pressure(rho_i, e_i, t_i);
+      WBNablaSlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, t_m, t_i, t_p,
+                    eos.Pressure(rho_im1, e_im1, t_m), p_c,
+                    eos.Pressure(rho_ip1, e_ip1, t_p), -t_i*rho_i/p_c, a_m, a_p);
+    }
   }
 
   q0_i.d = rho_i;

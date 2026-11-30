@@ -102,6 +102,9 @@ struct EOS_Data {
   // <hydro|mhd>/wb_plm_range: bound the well-balanced x1 faces by the 3-cell data range
   // (reconstruct/wb_plm_blend.hpp)
   bool wb_plm_range = false;
+  // <hydro|mhd>/wb_walk = nabla (wb_option = polytropic): the local polytrope's slopes
+  // from the stencil's (ln P, ln T), i.e. a constant nabla per side (WBNablaSlopes)
+  bool wb_nabla = false;
   // <mhd>/lhlld_chi_normal: c_u of LHLLD from the face-normal velocity only
   // (|u|^2 -> u_n^2), as in LHLLC; also used by the UCT face store
   bool chi_normal = false;

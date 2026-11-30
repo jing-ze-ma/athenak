@@ -1203,7 +1203,7 @@ class MHD {
         int n = (var == WBVar::wb_dens) ? IDN : IEN;
         getWBerho(n, eos.gamma, wb_option, rho_im1, rho_i, rho_ip1, e_im1, e_i, e_ip1,
                   phi_im1, phi_imh, phi_i, phi_iph, phi_ip1,
-                  q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, clamp_dt);
+                  q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, clamp_dt, eos.wb_nabla);
         if (var == WBVar::wb_pres) {
           Real gm1 = eos.gamma - 1.0;
           q0_im1 *= gm1; q0_imh *= gm1; q0_i *= gm1; q0_iph *= gm1; q0_ip1 *= gm1;
@@ -1234,7 +1234,7 @@ class MHD {
                 const Real &phi_im1, const Real &phi_imh,
                 const Real &phi_i, const Real &phi_iph, const Real &phi_ip1,
                 Real &q0_im1, Real &q0_imh, Real &q0_i, Real &q0_iph, Real &q0_ip1,
-                const bool clamp_dt = false) {
+                const bool clamp_dt = false, const bool nab = false) {
       const auto wb_option_ = wb_option;
       int wb_option_num;
       Real igm1 = 1.0/(gamma-1.0);
@@ -1277,6 +1277,11 @@ class MHD {
             Real b_m, b_p;
             WBPolySlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, gm1_*e_im1/rho_im1,
                          t_i, gm1_*e_ip1/rho_ip1, b_m, b_p);
+            if (nab) {   // <..>/wb_walk = nabla: p = (gamma-1) e, T d/p = 1
+              WBNablaSlopes(phi_im1, phi_imh, phi_i, phi_iph, phi_ip1, gm1_*e_im1/rho_im1,
+                            t_i, gm1_*e_ip1/rho_ip1, gm1_*e_im1, gm1_*e_i, gm1_*e_ip1, -1.0,
+                            b_m, b_p);
+            }
             // clamp_dt (<mhd>/wb_clamp_ideal, x1 cache only): BOUND THE TEMPERATURE
             // EXTRAPOLATION as the general-EOS walk does (wb_background.hpp): limit the
             // DECREASE of T over a segment to half the starting temperature, so a small
