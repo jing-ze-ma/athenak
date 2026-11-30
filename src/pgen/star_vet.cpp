@@ -610,6 +610,7 @@ void StarBC(Mesh *pm);
 void StarSeedField(ParameterInput *pin, Mesh *pm);
 void StarHist(HistoryData *pdata, Mesh *pm);
 void StarApplyMltW(Mesh *pm, const Real w, const Real h);
+void StarDetSum(Real *v, const int n);
 void StarAdaptiveUpdate(Mesh *pm);
 std::vector<char> StarAdaptiveRstWrite();
 void StarFinal(ParameterInput *pin, Mesh *pm);
@@ -2418,7 +2419,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- the frozen MLT flux on the x1 faces (problem/mlt_flux_frozen)
   if (star_mlt_) {
-    auto &hx1f = gx1f;   // (the faces of the global column)
+    auto &hx1f = gx1f;
     const int nfc = cn1 + 1;
     Kokkos::realloc(star_fm_, nfc);
     auto hfm = Kokkos::create_mirror_view(star_fm_);
@@ -2815,7 +2816,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 "<mesh>/layout_invariant = true (the shell sums by global x1 index)",
                 __LINE__);
     }
-    const int nfc = cn1 + 1;   // (the faces of the global column)
+    const int nfc = cn1 + 1;
     Kokkos::realloc(star_fsub_, nfc);
     Kokkos::deep_copy(star_fsub_, star_fm_);
     if (star_mtc_) Kokkos::realloc(star_tgp_, nfc);
@@ -3433,7 +3434,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   par_for("star_ic", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real r = x1v(m,i);
-    const int g = i + nx1b*x1r(m);   // (the global column)
+    const int g = i + nx1b*x1r(m);
     const Real d = bal ? cbd(g) : StarLogInterp(crho, rlo, dr, nf, r);
     Real e = bal ? cbe(g) : StarLogInterp(ceint, rlo, dr, nf, r);
     // seed (default off): one smooth lateral mode in eint, wave number star_seed_k
@@ -3647,7 +3648,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     par_for("star_ic_profile", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = x1v(m,i);
-      const int g = i + nx1b*x1r(m);   // (the global column)
+      const int g = i + nx1b*x1r(m);
       const Real d0 = bal ? cbd(g) : ld(m,i), eg = bal ? cbe(g) : le(m,i);
       Real d = d0;
       if (d0 > lthr) {
@@ -3740,21 +3741,20 @@ void StarGravity(Mesh *pm, const Real bdt) {
   if (star_mlt_ && (wc != star_mw_ || (star_ad_ && wc > 0.0 && (ad || star_mtc_)))) {
     StarApplyMltW(pm, wc, tc);
   }
-  auto htsum = [&]() {
-    Real s = 0.0;
+  auto htsum = [&]() {   // (repro::HistSums: layout- and rank-invariant)
     const int nx1 = ie - is + 1, nx2 = je - js + 1, nx3 = ke - ks + 1;
-    Kokkos::parallel_reduce("star_htally", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            (nmb1 + 1)*nx3*nx2*nx1),
-    KOKKOS_LAMBDA(const int n, Real &acc) {
+    array_sum::GlobalSum hs;
+    repro::HistSums("star_htally", nmb1 + 1, nx3*nx2*nx1, nx1,
+    KOKKOS_LAMBDA(const int &n, array_sum::GlobalSum &acc) {
       const int m = n/(nx3*nx2*nx1);
       const int k = (n/(nx2*nx1))%nx3 + ks, j = (n/nx1)%nx2 + js, i = n%nx1 + is;
-      acc += u0(m,IEN,k,j,i)*volume(m,k,j,i);
-    }, Kokkos::Sum<Real>(s));
-#if MPI_PARALLEL_ENABLED
-    Real g = 0.0;
-    MPI_Allreduce(&s, &g, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-    s = g;
-#endif
+      array_sum::GlobalSum h;
+      for (int q = 0; q < NREDUCTION_VARIABLES; ++q) {h.the_array[q] = 0.0;}
+      h.the_array[0] = u0(m,IEN,k,j,i)*volume(m,k,j,i);
+      acc += h;
+    }, hs);
+    Real s = hs.the_array[0];
+    StarDetSum(&s, 1);
     return s;
   };
   if (star_pm_) {
@@ -4746,7 +4746,7 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
   const int nx1b = indcs.nx1;
   par_for("star_esrc_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const int g = i + nx1b*x1r(m);   // (the global column's face)
+    const int g = i + nx1b*x1r(m);
     const Real fl = fmd(g) + a*(ftg(g) - fmd(g));
     const Real fr = fmd(g+1) + a*(ftg(g+1) - fmd(g+1));
     Real e = -(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i);

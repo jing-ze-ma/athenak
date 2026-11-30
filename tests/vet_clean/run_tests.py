@@ -2389,15 +2389,46 @@ STAR_COLS = {'hydro': ('mass', 'tot-E', '1-KE', '2-KE', '3-KE'),
                       'e_gas', 'M_tot', 'Etot', 'KE_int', 'L_midE', 'L_intE')}
 
 
-def star_run(c, sub, over):
+def star_run(c, sub, over, ranks=1, restart=None):
     d = os.path.join(c.dir, sub)
     os.makedirs(d, exist_ok=True)
-    os.symlink(STAR_DATA, os.path.join(d, 'star3d_data'))
+    if not os.path.exists(os.path.join(d, 'star3d_data')):
+        os.symlink(STAR_DATA, os.path.join(d, 'star3d_data'))
     exe, c.exe = c.exe, c.star
     try:
-        return c.run('star_small.athinput', sub, over)
+        return c.run('' if restart else 'star_small.athinput', sub, over, ranks=ranks,
+                     restart=restart)
     finally:
         c.exe = exe
+
+
+def t_x1_blocks_star(c):
+    """star_small (star_vet, the drive's ledger on) with 2 MeshBlocks along x1 against 1,
+    <mesh>/layout_tile_x1 64, 4 cycles: dumps and histories bitwise (maxdiff_x1), the
+    drive's log byte for byte (drive_log_equal); 2 along x1 on 2 ranks (maxdiff_ranks);
+    2 along x1 straight vs 2 cycles + a restart to 4 (maxdiff_restart); no CLEAN WARNING."""
+    o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 64, 'output2/dcycle': 2, 'output3/dcycle': 2,
+         'problem/star_drive_ledger': 'true'}
+    a = star_run(c, 'x1', dict(o, **{'meshblock/nx1': 256}))
+    b = star_run(c, 'x2', dict(o, **{'meshblock/nx1': 128}))
+    b2 = star_run(c, 'x2_np2', dict(o, **{'meshblock/nx1': 128}), ranks=2)
+    r = star_run(c, 'x2_rst', dict(o, **{'meshblock/nx1': 128, 'time/nlim': 2,
+                                          'output9/file_type': 'rst',
+                                          'output9/dcycle': 2}))
+    rst = sorted(vett.glob_rst(r))[-1]
+    for f in vett.bins(r) + vett.hsts(r):
+        os.remove(f)
+    star_run(c, 'x2_rst', {'time/nlim': 4}, restart=os.path.relpath(rst, r))
+    for f in vett.glob_rst(r):
+        os.remove(f)
+    logs = [open(os.path.join(d, 'bsg3d.stardrive.txt')).read() for d in (a, b, b2)]
+    return dict(maxdiff_x1=vett.compare_dirs(a, b)[1],
+                maxdiff_ranks=vett.compare_dirs(b, b2)[1],
+                maxdiff_restart=vett.compare_dirs(b, r, last_only=True)[1],
+                drive_log_equal=int(logs[0] == logs[1] == logs[2]),
+                warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
+                             for d in (a, b, b2, r)))
 
 
 def t_star_smoke(c):
@@ -2721,6 +2752,7 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),
+    ('x1_blocks_star', t_x1_blocks_star, False),
     ('hst_ranks', t_hst_ranks, False),
     ('layout_cs', t_layout_cs, True),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
