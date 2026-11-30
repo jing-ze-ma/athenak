@@ -470,6 +470,20 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
           Kokkos::atomic_max(&fr_(static_cast<size_t>(e)*nv + v), 1);
         }
       });
+      if (vgd_gbmk) {   // vet_gd_band_exact: keep only the positions the sweep reads
+        vgd_gbmk();
+        vgd_cur.fence();
+        auto mk_ = vgd_hx_mk;
+        const int st_ = vgd_hx_stamp, c2 = indcs.nx2 + 2*vgd_w, c3 = indcs.nx3 + 2*vgd_w;
+        par_for("vet_vgdgb_exact", DevExeSpace(), 0, std::max(nr, 1) - 1, 0, nv - 1,
+        KOKKOS_LAMBDA(const int e, const int v) {
+          const size_t q = static_cast<size_t>(e)*nv + v;
+          if (e < nr && fr_(q) != 0 &&
+              mk_(((static_cast<size_t>(R_(e,0))*nv + v)*c3 + R_(e,1))*c2 + R_(e,2)) != st_) {
+            fr_(q) = 0;
+          }
+        });
+      }
       Kokkos::fence();
       std::vector<MPI_Request> fq;
       for (int p = 0; p < np; ++p) {

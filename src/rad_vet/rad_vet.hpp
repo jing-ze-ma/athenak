@@ -1266,6 +1266,7 @@ class RadiationVet {
   // (ScGlobalBandInit); the sweep reads an on-rank owner (vgd_own) directly, a remote
   // one from the band, and applies the wall map at the read
   bool vgd_raw = false;
+  bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what the sweep reads
   DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's local index (-1 remote),
                               // its band k, j
   DvceArray5D<Real> vgd_cs;    // (m, 2, k, j, i): ln chi, ln S with the vgd_w band
@@ -1536,6 +1537,7 @@ class RadiationVet {
   // the messages; the items whose stencil reaches the band are listed (vgd_edl, count
   // vgd_edn) and run after the unpack
   std::function<void()> vgd_mid;
+  std::function<void()> vgd_gbmk;   // (vet_gd_band_exact: this exchange's read marks)
   void ScMidRun() {
     if (vgd_mid) {
       vgd_mid();

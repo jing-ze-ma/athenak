@@ -584,6 +584,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_thvac", vgd_thvac);
   v.value("vgd_w", vgd_w);
   v.value("vgd_raw", vgd_raw);
+  v.value("vgd_gbx", vgd_gbx);
   v.view("vgd_own", vgd_own);
   v.view("vgd_cs", vgd_cs);
   v.view("vgd_hloc", vgd_hloc);
@@ -774,6 +775,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.dual("vgd_ipc_pslot", vgd_ipc_pslot);
   v.value("vgd_ipc_open", vgd_ipc_open);
   v.value("vgd_mid", vgd_mid);
+  v.value("vgd_gbmk", vgd_gbmk);
   v.view("vgd_edl", vgd_edl);
   v.view("vgd_edn", vgd_edn);
   v.value("vgd_wsh", vgd_wsh);

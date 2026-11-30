@@ -514,10 +514,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // does not match; same decision on every rank): the ghosts read by inward shell i-1
     // and outward shell i's turned rays (inward exchange) or outward shell i+1 (outward)
     const int c2b = nx2b + 2*wb, c3b = nx3b + 2*wb;
-    auto hx_mark = [&](const int i, const int l, const int wsx) -> bool {
+    auto hx_mark = [&](const int i, const int l, const int wsx, const bool rw) -> bool {
       const int n1c = indcs.nx1 + 2*indcs.ng;
       if (static_cast<int>(vgd_hxe.size()) != 2*n1c) {vgd_hxe.resize(2*n1c);}
-      if (ScHxKey(pass*n1c + i, wsx)) {return false;}
+      if (!rw && ScHxKey(pass*n1c + i, wsx)) {return false;}
       const size_t nall = static_cast<size_t>(nmb1 + 1)*n*c3b*c2b;
       // stamped marks (no clearing): a ghost is marked when it holds the build's stamp
       if (vgd_hx_mk.extent(0) < nall) {
@@ -555,6 +555,16 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3b) ? 1 : 0);
                 const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2b) ? 1 : 0);
                 if (ek == 0 && ej == 0) {continue;}
+                if (rw) {   // raw band: a remote-owned position, in the directions read
+                  if (own_(m,kk,jj,0) >= 0) {continue;}
+                  const int wf = wl_(m,kk,jj);
+                  for (int t = 0; t < ((wf != 0 && wint) ? 3 : 1); ++t) {
+                    const int dq = (wf == 0) ? dr : (wint ? m3_(m,kk,jj,dr,t)
+                                                         : mp_(m,kk,jj,dr));
+                    mk_(((m*n + dq)*c3b + kk)*c2b + jj) = stamp;
+                  }
+                  continue;
+                }
                 if (wl_(m,kk,jj) >= 8) {continue;}   // slab vacuum: I = 0, no read
                 if (ej != 0 && wl_(m,kk,jj) >= 2) {
                  // the main sweep reads the mirror row (flag 2) or the edge row
@@ -600,6 +610,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       return true;
     };
     const bool hxm = vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0);
+    // vet_gd_band_exact: the raw band's lists from the same read marks (no mirror walls)
+    const bool gbx = vgd_gbx && vgd_raw && vgd_hmpi && (vgd_hcomp > 0) &&
+                     !vgd_thmir && vgd_thvac == 0 && !VET_VGD_SWEEP_SLAB;
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;
@@ -729,7 +742,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the shell is complete on every block: its lateral band (exact, not lagged)
       Kokkos::Timer th;
       vgd_hinw = inw;
-      if (hxm && hx_mark(i, l, wsx)) {
+      if (hxm && hx_mark(i, l, wsx, false)) {
         // vet_gd_halo_exact = 2: lists from the marks alone, before the exchange
         ScHxBuild2(pass*(indcs.nx1 + 2*indcs.ng) + i, i, wsx);
       }
@@ -760,7 +773,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // exchange, which is then the one fused kernel vet_vgd_ipc_x (same bits)
         if (rga && vgd_ipc_state == 1) {ScRingFlush();}
 #endif
+        if (gbx) {vgd_gbmk = [&, i, l, wsx]() {hx_mark(i, l, wsx, true);};}
         ScHalo(vgd_i, n, i, i, wsx, true);
+        vgd_gbmk = nullptr;
         if (rga && inw) {
           // record of the values to save from this shell's inward band: the exchange's
           // exact list (vgd_raw: what it wrote), else the whole band

@@ -494,6 +494,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_halo_ipc")) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
+    if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
     // vet_col_lat_cut_thin (RayCut)
   }
   }
