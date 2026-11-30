@@ -49,3 +49,4 @@
 - ZG at 09:13: cycle 15460, t = 2.76e4 s, dt 1.785 s (0.51x ZS0). The 500-cycle line is above: 0.422 s/cycle.
   - At this rate it reaches t ~ 1.0e5 s (~1.15 d) by its srun end at ~14:13 PST, before the holder ends. It will not reach 2 d.
 - The 30zh S4 pair took the freed node 02-11 at 09:13.
+- ZG ended: 2026-11-30 14:04:02 rc=0 end: Terminating on stop request wall=24348 s CW 0 FATAL 0 DT_RETRY 0
