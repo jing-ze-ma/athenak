@@ -492,6 +492,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_wellbalance_dynamic) {
       // 5 stencil states x 3 channels (d, e, p) of the local hydrostatic background
       Kokkos::realloc(wbq0, nmb, 15, ncells3, ncells2, ncells1);
+      Kokkos::realloc(wbg_cnt, 1);
     }
   }
   // the x1 well-balanced scheme sees the TRUE potential unless a problem generator calls
@@ -560,6 +561,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
         const int c2 = (ic.nx2 > 1) ? (ic.nx2 + 2*ic.ng) : 1;
         const int c3 = (ic.nx3 > 1) ? (ic.nx3 + 2*ic.ng) : 1;
         Kokkos::realloc(wbq2, nmb, 15, c3, c2, c1);
+        if (wbg_cnt.extent(0) == 0) Kokkos::realloc(wbg_cnt, 1);
         if (c3 > 1) Kokkos::realloc(wbq3, nmb, 15, c3, c2, c1);
         Kokkos::realloc(wbw, nmb, 7, c3, c2, c1);
         Kokkos::deep_copy(wbw, 1.0);

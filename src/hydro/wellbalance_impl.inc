@@ -225,6 +225,7 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   const bool wbgi = wb_guard_ideal;
   const bool wbci = wb_clamp_ideal;
   auto rr = hydro::WbRadRef(pmy_pack);   // (wb_arad_md: the reference radiation force)
+  auto gc = wbg_cnt;
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
@@ -276,6 +277,12 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
         }
       }
     }
+    // wb_guard (WBSteep): the cells whose walk it flattened, the x1 ghost rows the sweep
+    // reconstructs included (CLEAN FALLBACK)
+    Real q[15];
+    for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
+    if (WBSteep(q)) Kokkos::atomic_add(&gc(0), 1.0);
+    for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
   });
   return;
 }
