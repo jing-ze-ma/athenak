@@ -48,8 +48,8 @@
 //! sum A F, tangential to its rhat, plus the zonal part that makes its L_z flux
 //! A r (rhat x F)_z the children's sum (HydroAmTorque's radial faces): M, E, the radial
 //! budget and L_z telescope.  The fine ghosts' slopes keep the solid-angle mean; at a
-//! panel edge they are dropped (first order, counted).  The x1 ghosts beyond a panel
-//! edge are not filled (hydro does not read them).
+//! panel edge their outer neighbour is the coarse block's seam ghost.  The x1 ghosts
+//! beyond a panel edge are not filled (hydro does not read them).
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 

@@ -372,7 +372,7 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
 //! \brief the interfaces of this rank's MeshBlocks and the exchange plans
 
 LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
-                                      nfb("lay_nfb", 2) {
+                                      nfb("lay_nfb", 1) {
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, ng = id.ng;
@@ -466,24 +466,18 @@ void LayerBV::Geometry() {
 
 //----------------------------------------------------------------------------------------
 //! \fn LayerBV::~LayerBV
-//! \brief prints the positivity fallbacks of the fine ghost cells (and on the cubed
-//! sphere the first-order ones at a panel edge) (all ranks)
+//! \brief prints the positivity fallbacks of the fine ghost cells (all ranks)
 
 LayerBV::~LayerBV() {
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), nfb);
-  int n = h(0), ne = h(1);
+  int n = h(0);
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &n, 1, MPI_INT, MPI_SUM, comm);
-  MPI_Allreduce(MPI_IN_PLACE, &ne, 1, MPI_INT, MPI_SUM, comm);
   MPI_Comm_free(&comm);
 #endif
   if (global_variable::my_rank == 0) {
     std::cout << "LAYER ghost cells that took the coarse value (positivity): " << n
               << std::endl;
-    if (cs) {
-      std::cout << "LAYER cubed-sphere fine ghost cells without a lateral slope (panel "
-                << "edge, first order; summed over the fills): " << ne << std::endl;
-    }
   }
 }
 
@@ -516,6 +510,9 @@ void LayerBV::BuildPlan(Kind kind) {
       int role, t2, t1;
       SideTypes(pm, l.lx1, s, role, t2, t1);
       if (role == 0 || (conly && role == 1)) continue;
+      // (cs, the finer side's cells: one cell past a panel edge, the coarser block's seam
+      // ghost, the lateral slope's neighbour)
+      const int ex = (pm->use_cubed_sphere && kind == kCC && t2 == 1) ? 1 : 0;
       const int row = l.lx1 + 2*s - 1, fo = pm->lay_f[row];
       const int no2 = pm->mesh_indcs.nx2/fo, no3 = td ? pm->mesh_indcs.nx3/fo : 1;
       const int nb2 = no2/nx2, nb3 = td ? no3/nx3 : 1;
@@ -538,7 +535,7 @@ void LayerBV::BuildPlan(Kind kind) {
           const int n3 = f3 ? no3 + 1 : no3;
           if (per3) {
             w3 = ((G3 % no3) + no3) % no3;
-          } else if (G3 < 0 || G3 >= n3) {
+          } else if (G3 < -ex || G3 >= n3 + ex) {
             continue;
           }
           lx3 = std::min(w3/nx3, nb3 - 1);
@@ -549,7 +546,7 @@ void LayerBV::BuildPlan(Kind kind) {
           const int n2 = f2 ? no2 + 1 : no2;
           if (per2) {
             w2 = ((G2 % no2) + no2) % no2;
-          } else if (G2 < 0 || G2 >= n2) {
+          } else if (G2 < -ex || G2 >= n2 + ex) {
             continue;
           }
           const int lx2 = std::min(w2/nx2, nb2 - 1);
@@ -801,9 +798,9 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const int G2 = (t2 == 1) ? Fd2(g2) : g2, G3 = (td && t2 == 1) ? Fd2(g3) : g3;
     const int D = (t1 == 1) ? d/2 : d;
     const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
-    const bool ok2 = slope && t2 == 1 && (p2 || (G2 >= 1 && G2 + 1 < no2));
-    const bool ok3 = slope && td && t2 == 1 && (p3 || (G3 >= 1 && G3 + 1 < no3));
-    if (csg && slope && t2 == 1 && !(ok2 && ok3)) Kokkos::atomic_add(&cnt(1), 1);
+    // (cs: at a panel edge the coarse side's seam ghost is staged)
+    const bool ok2 = slope && t2 == 1 && (p2 || csg || (G2 >= 1 && G2 + 1 < no2));
+    const bool ok3 = slope && td && t2 == 1 && (p3 || csg || (G3 >= 1 && G3 + 1 < no3));
     // (spherical polar: the child's offset from the parent's centroid keeps the volume
     // mean, (1 - V/V_parent along theta)/2)
     Real w2 = !spo ? ((g2 - 2*G2 == 1) ? 0.25 : -0.25)
