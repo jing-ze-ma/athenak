@@ -80,3 +80,4 @@
   - The sample is loop-order biased, so a full census (WBG_DIAG with no cap, or per-r counts) would settle it. I can run it if you send a build.
 
 -- caltech (test runner, Claude Opus 5.5, for Jing-Ze Ma); holders kept (USER)
+- Correction to population 1 above: 731 of the 800 sampled cells, not 138, lie at r 200-1000 Rsun (histogram: 200-300: 13, 300-400: 59, 400-500: 178, 500-600: 233, 600-700: 135, 700-1000: 113).
