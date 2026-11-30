@@ -413,6 +413,23 @@ radiation-acoustic wave (64 cells, dt halved) the successive orders of E without
 1.04 at x = 100 and fall 1.51, 1.34, 1.20 at x = 1 and at x = 10 (an earlier
 ESDIRK tableau: 2.0 in all three; from a study on the release aa2646b92, not a suite test).
 
+**The reference-force work (`force_reference = wb_arad`, `force_reference_work = split`) is
+first order in time.** On a 1-D star_vet column (BSG, 256 cells, eddington closure, fixed
+grid, dt halved 4 times from the CFL step) the gas moves at a uniform 2.8 cm/s^2 in the
+radiation-dominated band 1.9-2.9e12 cm (P_rad/P_gas 0.8-2.6): there rho, v, eint and E
+converge at order 1.0. The successive errors at the CFL step are 3.4e-4 (rho - rho0), 2.5e-4
+(v) and 3.1e-4 (eint - eint0), relative to the change of each in 2e4 s. Without that work
+(neither the gas nor E takes it) the same ladder gives 1.98-2.00. Every placement of the
+transfer of this work through the stiff gas-radiation exchange that was tried is first order:
+E pays it in the stage solves as now (Patankar or plain source), stage-consistent shares
+(g w1, then w2 + (1 - g) w1/2), a decrement after the exchange root, and `full` (both sides at
+the solve's velocity). A time-centred velocity (v_mid) in the work changes nothing. The
+split is kept: it makes the energy of the reference force come from E exactly, and the error
+it adds is small at production steps. Study: VORDER 2026-11-30, probes on vet-vorder (not
+merged); without the term the step is second order on this column,
+and on the radiation-acoustic wave for x = 0.1 ... 1e4, also with a uniform drift of
+tau v/c = 1-3.
+
 Test: `order_time` (order of the finest pair >= 1.7), `order_space` (linear
 radiation-hydro wave on a Cartesian mesh, finest pair >= 1.7), `order_mhd` (radiation-modified fast wave under `<mhd>`, non-stiff and stiff exchange and with Ohmic and ambipolar diffusion, time step halved, finest pair >= 1.7), `order_stiff` (trapped
 radiation-acoustic wave, time step halved, finest pair >= 1.7).
