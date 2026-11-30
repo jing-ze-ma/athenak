@@ -79,6 +79,7 @@ void Cycle(Mesh *pm);
 //! append the trailer (On only; called by the pgen restart writer, last)
 void RstAppend(std::vector<char> *out);
 void Final();
+void DetSum(Real *v, int n);   // the rank-ordered sum over all ranks (star_vet too)
 
 }  // namespace stardrive
 

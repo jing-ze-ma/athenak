@@ -86,25 +86,6 @@ void Fatal(const std::string &msg) {
   std::exit(EXIT_FAILURE);
 }
 
-//! rank-ordered sum of v[0..n) over all ranks (deterministic for a given layout)
-void DetSum(Real *v, const int n) {
-#if MPI_PARALLEL_ENABLED
-  const int nr = global_variable::nranks;
-  if (nr <= 1 || n <= 0) return;
-  std::vector<Real> mine(v, v + n);
-  std::vector<Real> all(static_cast<size_t>(n)*nr);
-  MPI_Allgather(mine.data(), n, MPI_ATHENA_REAL, all.data(), n, MPI_ATHENA_REAL,
-                MPI_COMM_WORLD);
-  for (int i = 0; i < n; ++i) {
-    Real s = 0.0;
-    for (int r = 0; r < nr; ++r) {s += all[static_cast<size_t>(r)*n + i];}
-    v[i] = s;
-  }
-#else
-  (void) v; (void) n;
-#endif
-}
-
 //! shell sums over the active cells, per x1 index (of the global column, 0 .. Nc1-1):
 //! q = 0 rho V, 1 V, 2 IEN V, 3 E_rad V.  Order-independent under layout_invariant
 //! (repro::ShellSums), else a fixed serial order per rank + DetSum.
@@ -401,6 +382,28 @@ void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
 }  // namespace
 
 void CycleBody(Mesh *pm, const bool log);
+
+//! the rank-ordered sum of v[0..n) over all ranks (MPI_Allgather, then the ranks added
+//! 0, 1, ... on every rank): an MPI_Allreduce(MPI_SUM) does not fix the order in which
+//! the ranks' doubles are added (with HCOLL it changes with the communication history,
+//! and a restart is not bitwise)
+void DetSum(Real *v, const int n) {
+#if MPI_PARALLEL_ENABLED
+  const int nr = global_variable::nranks;
+  if (nr <= 1 || n <= 0) return;
+  std::vector<Real> mine(v, v + n);
+  std::vector<Real> all(static_cast<size_t>(n)*nr);
+  MPI_Allgather(mine.data(), n, MPI_ATHENA_REAL, all.data(), n, MPI_ATHENA_REAL,
+                MPI_COMM_WORLD);
+  for (int i = 0; i < n; ++i) {
+    Real s = 0.0;
+    for (int r = 0; r < nr; ++r) {s += all[static_cast<size_t>(r)*n + i];}
+    v[i] = s;
+  }
+#else
+  (void) v; (void) n;
+#endif
+}
 
 bool On() {return on_;}
 bool InflowOn() {return inf_;}

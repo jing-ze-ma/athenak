@@ -610,7 +610,6 @@ void StarBC(Mesh *pm);
 void StarSeedField(ParameterInput *pin, Mesh *pm);
 void StarHist(HistoryData *pdata, Mesh *pm);
 void StarApplyMltW(Mesh *pm, const Real w, const Real h);
-void StarDetSum(Real *v, const int n);
 void StarAdaptiveUpdate(Mesh *pm);
 std::vector<char> StarAdaptiveRstWrite();
 void StarFinal(ParameterInput *pin, Mesh *pm);
@@ -3745,7 +3744,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
       acc += h;
     }, hs);
     Real s = hs.the_array[0];
-    StarDetSum(&s, 1);
+    stardrive::DetSum(&s, 1);
     return s;
   };
   if (star_pm_) {
@@ -4812,30 +4811,6 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
 //! \brief the adaptive shell-mean deficit closure (star_ad_): shell sums (deterministic:
 //! one thread per radial index, serial over the columns; MPI sum), the target, the
 //! relaxation F_sub += (1 - exp(-(t - t_last)/tau)) (target - F_sub), clip >= 0.
-
-// the rank-ordered sum of a host array over all ranks (MPI_Allgather, then
-// the ranks summed 0, 1, ... in that order on every rank).  An MPI_Allreduce(MPI_SUM)
-// does not fix the order in which the ranks' doubles are added: with HCOLL the order
-// changes with the communication history, and a restart is not bitwise.
-// Same pattern as IcrDetSum / vet_gd_twin_det.
-void StarDetSum(Real *v, const int n) {
-#if MPI_PARALLEL_ENABLED
-  const int nr = global_variable::nranks;
-  if (nr <= 1 || n <= 0) return;
-  std::vector<Real> mine(v, v + n);
-  std::vector<Real> all(static_cast<size_t>(n)*nr);
-  MPI_Allgather(mine.data(), n, MPI_ATHENA_REAL, all.data(), n, MPI_ATHENA_REAL,
-                MPI_COMM_WORLD);
-  for (int i = 0; i < n; ++i) {
-    Real a = 0.0;
-    for (int r = 0; r < nr; ++r) {a += all[static_cast<size_t>(r)*n + i];}
-    v[i] = a;
-  }
-#else
-  (void) v; (void) n;
-#endif
-}
-
 void StarAdaptiveUpdate(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
@@ -4914,7 +4889,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
       for (int q=0; q<8; ++q) {hsh(i,q) = rs[static_cast<size_t>(q)*nfc + i];}
     }
   } else {
-    StarDetSum(&hsh(is,0), 8*(ie + 2 - is));   // rank-ordered (restart-exact)
+    stardrive::DetSum(&hsh(is,0), 8*(ie + 2 - is));   // rank-ordered (restart-exact)
   }
   // luminosities of the wedge (the units of the history's L_in = F_in A(r_in))
   std::vector<Real> lc(nfc, 0.0), lrad(nfc, 0.0), lcf(nfc, 0.0), tgt(nfc, 0.0);
@@ -4975,7 +4950,7 @@ void StarAdaptiveUpdate(Mesh *pm) {
         for (int q=0; q<3; ++q) {hsp(i,q) = rs[static_cast<size_t>(q)*nsp + i];}
       }
     } else {
-      StarDetSum(&hsp(is,0), 3*(ie + 1 - is));   // rank-ordered
+      stardrive::DetSum(&hsp(is,0), 3*(ie + 1 - is));   // rank-ordered
     }
     std::vector<Real> lp(nfc, 0.0);
     for (int i=is; i<=ie; ++i) lp[i] = log((hsp(i,1) + hsp(i,2)/3.0)/hsp(i,0));
