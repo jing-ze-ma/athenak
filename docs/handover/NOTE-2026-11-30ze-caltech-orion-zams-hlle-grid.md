@@ -41,3 +41,4 @@
   - Final user.hst (t = 172800 s): LC/m35zams_strict/ZP/m35zams.user.hst.
   - rsts kept: 00004 in rst/, 00000-00003 in rst_keep/.
 - The 30a wbguard A/B rerun (wbg8) took the freed node 02-03 at 09:04.
+- ZS2 ended: 2026-11-30 09:12:50 rc=0 end: Terminating on time limit wall=15426 s CW 0 FATAL 0 DT_RETRY 0
