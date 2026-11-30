@@ -752,7 +752,7 @@ class RadiationVet {
   bool cln_c1b = false;         // newton_closure_budget
   bool cln_bmn = false;         // newton_maxnorm
   bool cln_wbxl = false;        // update_exchange_local
-  Real cln_fwba[3] = {0.0, 0.0, 0.0};   // fwb's withheld s of the write-back (p_ledger)
+  Real cln_fwba[3] = {0.0, 0.0, 0.0};   // the write-back's cut + fwb s in N1 (p_ledger)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   bool cln_wbmc = false;        // update_mcap

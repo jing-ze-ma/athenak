@@ -31,12 +31,14 @@
 //!         rho < star_sp_dmax relaxed at w = 1, a velocity clamp), rad_bnd the
 //!         write-back's momentum of the physical faces (their branch of
 //!         FaceMomentumChange), rad_geo of the interior faces' stress terms (the
-//!         spherical geometry, the boundary cells' stress; not on the cubed sphere), rst1
-//!         a restart's first step without p_ledger_k1 (its rad).
-//! cut, fwb, mcap and the reference force the radiation withholds from the gas (fref:
-//! the hydro's well-balanced background gives it, booked to src) are the write-back's
-//! sums (Withheld) moved out of rad, and the stage starts' shares of them (the slopes'
-//! increments, as LzBook's).
+//!         spherical geometry, the boundary cells' stress), rst1 a restart's first step
+//!         without p_ledger_k1 (its rad), fref the reference force (force_reference) the
+//!         radiation withholds and the hydro's well-balanced background gives (the WB
+//!         price: its mismatch shows here).  Cubed sphere: no rad_geo (its faces mix into
+//!         p_r by CsVector), so its rad holds the stress terms and the residual.
+//! cut, fwb, mcap and the reference force the radiation withholds from the gas are the
+//! write-back's sums (Withheld) moved out of rad, and the stage starts' shares of them
+//! (the slopes' increments, as LzBook's).
 //! The first cycle's start (gap_cycle) takes the baseline: the start-up is not booked.
 //! The RK average u0 = gam0 u0 + gam1 u1 (Stage) scales the gas books by gam0, so they
 //! are the change in the step's final state.  Per accepted step (Commit), rank 0 prints
@@ -71,8 +73,9 @@
 #include "utils/repro_sum.hpp"
 
 namespace p_ledger {
-constexpr int kNc = 17, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap, appended
+constexpr int kNc = 18, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap, appended
                                     // mcap coord am ringavg flr_sp rad_bnd rad_geo rst1
+                                    // fref
 inline bool on = false, lz = false;   // (p_ledger_lz)
 inline Real lb0[2], lrate[2];             // L_z ledger, its x1 torque at the base; rates
 inline Real lz0[2];   // gas, radiation L_z at the last step's end (p_ledger_lz0, restart)
@@ -82,11 +85,11 @@ inline Real bg[kNc][3], br[kNc][3];       // this step's books: gas part, radiat
 inline Real p0[3], rate[kNc][3], ptot[3], pend[3], gross = 0.0;   // the last step's
 inline Real ws[6][2][3], wc[6][3];   // withheld b (Withheld): slopes K1, K2; increment
 inline ParameterInput *ppin = nullptr;   // (the run's: the slopes K1 in p_ledger_k1)
-// Withheld's b: cut, fwb, fref (src), mcap, rad_bnd, rad_geo
-constexpr int wcls[6] = {4, 5, 2, 9, 14, 15};
+// Withheld's b: cut, fwb, fref, mcap, rad_bnd, rad_geo
+constexpr int wcls[6] = {4, 5, 17, 9, 14, 15};
 inline const char *nm[kNc] = {"hflx", "ntel", "src", "rad", "cut", "fwb", "flr", "mrg",
                               "gap", "mcap", "coord", "am", "ringavg", "flr_sp",
-                              "rad_bnd", "rad_geo", "rst1"};
+                              "rad_bnd", "rad_geo", "rst1", "fref"};
 
 inline int Class(const char *n) {
   const char *src[] = {"psrc", "usrc_grav", "sponge", "usrc_rest", "vet_post"};

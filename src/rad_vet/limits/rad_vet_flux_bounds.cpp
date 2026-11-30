@@ -187,6 +187,7 @@ void RadiationVet::FluxCone(const int e, const int kd) {
     for (int d = 0; d < 3; ++d) q[d] = GlobalReduce(h(2+d), false);
     if (cln_feedback && !cln_vzero) {
       p_ledger::Withheld(0, q, PSlope(t2_solve), dt_sub, true);
+      for (int d = 0; d < 3; ++d) cln_fwba[d] += q[d];   // (N1 holds it: rad_geo)
     }
     if (n > 0.0 && cln_fclz) {
       if (global_variable::my_rank == 0) {

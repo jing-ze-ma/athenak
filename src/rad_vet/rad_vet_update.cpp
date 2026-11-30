@@ -284,7 +284,7 @@ void RadiationVet::WriteBack() {
     });
   }
   // face F of the F solve and its dissipation (lateral sums of X: above)
-  for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (fwb's s, p_ledger: FluxSolve's)
+  for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (cut, fwb's s: FluxSolve's)
   FluxSolve(CLW_X, true, false);
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
@@ -771,7 +771,7 @@ void RadiationVet::WriteBack() {
                   pmy_pack->pmesh->ncycle, t2_solve, r[0], r[1], r[2], r[3]);
     }
     // (p_ledger: the gas's momentum less the uncapped terms', as the cut's)
-    const Real a[3] = {-r[1], -r[2], -r[3]};
+    const Real a[3] = {r[1], r[2], r[3]};
     p_ledger::Withheld(3, a, PSlope(t2_solve), h, true);
   }
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
@@ -799,7 +799,8 @@ void RadiationVet::WriteBack() {
     // (p_ledger: the gas momentum of the physical faces' branch, rad_bnd, and of the
     // interior faces' stress terms h (div(D E) - N1) (V_L + V_R)/2, rad_geo: the
     // spherical geometry and the boundary cells' stress (each face once: its low faces,
-    // a finer side's interface face), less fwb's s, which N1 holds and fwb books; out
+    // a finer side's interface face), less the cut and fwb's s, which N1 holds and cut
+    // and fwb book; out
     // of rad; P components; not the cubed sphere, whose faces mix by CsVector)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
     const int nc = (x.sph || x.cub) ? 1 : x.nf;
