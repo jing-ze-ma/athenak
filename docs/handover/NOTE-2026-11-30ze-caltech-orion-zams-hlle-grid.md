@@ -35,3 +35,9 @@
 - Queue after ZG: the 30a wbguard A/B rerun (wbg8), the 30zh S4 pair, the 30zi S4 A/B/A', then the 29ag arm-2 l run. They take the nodes that ZP and ZS2 free (~09:15-09:30 PST).
 - ZG: s/cycle over cycles 100-500 = 0.4222; `elapsed=2.362227e+02 cycle=500 time=8.922699e+02 dt=1.784539e+00`; 0 FATAL / 0 CW so far
 - ZP ended: 2026-11-30 09:03:31 rc=0 end: Terminating on time limit wall=14753 s CW 0 FATAL 0 DT_RETRY 0
+- ZP ended 11-30 09:03:31 PST with rc 0, "Terminating on time limit" (tlim 1.728e5 = 2 d), 0 FATAL, 0 CLEAN WARNING, 0 DT_RETRY.
+  - dt stayed at 3.4805 s.
+  - s/cycle 0.2963 over cycles 100-49640.
+  - Final user.hst (t = 172800 s): LC/m35zams_strict/ZP/m35zams.user.hst.
+  - rsts kept: 00004 in rst/, 00000-00003 in rst_keep/.
+- The 30a wbguard A/B rerun (wbg8) took the freed node 02-03 at 09:04.
