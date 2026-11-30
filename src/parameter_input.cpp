@@ -1093,5 +1093,5 @@ void ParameterInput::ReportUnreadParameters() {
       std::cout << "### a key that only the command line names must be read" << std::endl;
     }
   }
-  if (nfatal > 0) std::exit(EXIT_FAILURE);
+  if (nfatal > 0) std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }

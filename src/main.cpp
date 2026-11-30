@@ -280,6 +280,20 @@ void CheckRestartPotentialKeys(ParameterInput *pin,
 }
 }  // namespace
 
+//! every FATAL's std::exit while Kokkos runs (registered after Kokkos::initialize, so it
+//! runs before the destructors of the namespace-scope Views, which would free them after
+//! Kokkos' own state: a segfault after the message): output flushed, then MPI_Abort or
+//! std::_Exit.  The normal exit finalizes Kokkos first: nothing to do.
+static void FatalExit() {
+  if (!Kokkos::is_initialized()) return;
+  std::cout.flush();
+  std::fflush(nullptr);
+#if MPI_PARALLEL_ENABLED
+  MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
+#endif
+  std::_Exit(EXIT_FAILURE);
+}
+
 int main(int argc, char *argv[]) {
   std::string input_file, restart_file, run_dir;
   bool iarg_flag = false;  // set to true if -i <file> argument is on cmdline
@@ -341,6 +355,7 @@ int main(int argc, char *argv[]) {
 #endif  // MPI_PARALLEL_ENABLED
 
   Kokkos::initialize(argc, argv);
+  std::atexit(FatalExit);
 
   //--- Step 2. --------------------------------------------------------------------------
   // Check for command line options and respond.

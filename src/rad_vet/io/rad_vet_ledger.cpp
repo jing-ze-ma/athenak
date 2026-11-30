@@ -286,25 +286,13 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
 
 Real RadiationVet::EbndEsrc() {
   if (!esrc_on) return 0.0;
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, js = id.js, ks = id.ks;
-  const int ni = id.nx1, nj = id.nx2, nk = id.nx3;
-  const int nmb = pmy_pack->nmb_thispack;
   auto es_ = esrc;
   auto &vol = pmy_pack->pcoord->volume;
-  Real l = 0.0;
-  Kokkos::parallel_reduce("vet_ebnd_src", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          nmb*nk*nj*ni),
-  KOKKOS_LAMBDA(const int n, Real &acc) {
-    const int m = n/(nk*nj*ni);
-    const int k = (n/(nj*ni))%nk + ks, j = (n/ni)%nj + js, i = n%ni + is;
-    acc += es_(m,k,j,i)*vol(m,k,j,i);
-  }, Kokkos::Sum<Real>(l));
-#if MPI_PARALLEL_ENABLED
-  Real g;
-  MPI_Allreduce(&l, &g, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-  l = g;
-#endif
+  // (GlobalSums: layout- and rank-invariant under layout_invariant)
+  const Real l = GlobalSums(pmy_pack, "vet_ebnd_src", 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
+    s0 += es_(m,k,j,i)*vol(m,k,j,i);
+  })[0];
   return (chat/c_light)*l;
 }
 
@@ -343,18 +331,19 @@ void RadiationVet::EbndAccept(Real dt, bool t2step) {
   if (cln_ldt > 0.0) {
     auto la = cln_lacc;
     auto &bcs = pmy_pack->pmb->mb_bcs;
-    auto &id = pmy_pack->pmesh->mb_indcs;
-    Kokkos::parallel_reduce("vet_ebnd_cln", Kokkos::MDRangePolicy<Kokkos::Rank<3>>(
-        DevExeSpace(), {0, id.ks, id.js}, {pmy_pack->nmb_thispack, id.ke + 1, id.je + 1}),
-    KOKKOS_LAMBDA(const int m, const int k, const int j, Real &si, Real &so) {
+    const int is = pmy_pack->pmesh->mb_indcs.is, ie = pmy_pack->pmesh->mb_indcs.ie;
+    // (GlobalSums: the physical x1 faces in the end cells, layout- and rank-invariant)
+    const auto l2 = GlobalSums(pmy_pack, "vet_ebnd_cln", 2,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &si, Real &so) {
       for (int s = 0; s < 2; ++s) {
         const BoundaryFlag f = bcs.d_view(m, s ? BoundaryFace::outer_x1 :
                                                  BoundaryFace::inner_x1);
         if (f == BoundaryFlag::block || f == BoundaryFlag::periodic) continue;
-        (s ? so : si) += la(m,s,k,j);
+        if (i == (s ? ie : is)) (s ? so : si) += la(m,s,k,j);
       }
-    }, Kokkos::Sum<Real>(lc[0]), Kokkos::Sum<Real>(lc[1]));
-    for (int s = 0; s < 2; ++s) lc[s] = GlobalReduce(lc[s], false);
+    });
+    lc[0] = l2[0];
+    lc[1] = l2[1];
   }
   if (ebnd_split) {
     ebnd_acc_in += lc[0];

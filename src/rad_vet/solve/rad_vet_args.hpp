@@ -512,8 +512,7 @@ using SolveRpLb2 =
 
 static inline void RadVetFatal(const std::string &msg) {
   std::cout << "### FATAL ERROR in " << __FILE__ << std::endl << msg << std::endl;
-  // _Exit: no static destructors behind live Kokkos views
-  std::_Exit(EXIT_FAILURE);
+  std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
 }  // namespace radvet

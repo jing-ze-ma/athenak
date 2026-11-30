@@ -483,6 +483,7 @@ class RestartOutput : public BaseTypeOutput {
   void WriteOutputFile(Mesh *pm, ParameterInput *pin) override;
  private:
   double win_mb_;   // <job>/restart_window_mb: the time2 record's write window
+  double warn_s_;   // <job>/restart_warn_s (WriteOutputFile)
 };
 
 // Forward declaration

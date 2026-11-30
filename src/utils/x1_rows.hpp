@@ -11,10 +11,17 @@
 //! each local block's row on the device.  A walk runs row by row: row r starts from the
 //! x1-inner ghost of its first cell, which an exchange after row r - 1 filled (on a
 //! layered mesh the ghosts across an interface are its transfers, mesh_layers.cpp).
+//! Column(pack, nc, q): the GLOBAL radial column of a laterally uniform quantity.
+
+#include <vector>
 
 #include "athena.hpp"
+#include "globals.hpp"
 #include "mesh/mesh.hpp"
 #include "mesh/meshblock_pack.hpp"
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
 
 namespace x1rows {
 
@@ -28,6 +35,33 @@ inline DvceArray1D<int> Of(MeshBlockPack *pp) {
   }
   Kokkos::deep_copy(r, h);
   return r;
+}
+
+//! the radial column of q(m, i) (host; block cell or x1 face i, nc = the block's count
+//! incl. ghosts) over every row: index i + nx1 lx1, each row (its block lx2 = lx3 = 0 of
+//! panel 0) writing its own cells / lower faces and the end rows their ghosts, each index
+//! exactly once, summed over the ranks (exact).  Root grid only.
+template <class F>
+std::vector<Real> Column(MeshBlockPack *pp, const int nc, const F &q) {
+  Mesh *pm = pp->pmesh;
+  const int is = pm->mb_indcs.is, ie = pm->mb_indcs.ie, nx1 = pm->mb_indcs.nx1;
+  const int nr = Rows(pm);
+  std::vector<Real> c(nc + (nr - 1)*nx1, 0.0);
+  for (int m = 0; m < pp->nmb_thispack; ++m) {
+    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
+    if (ll.lx2 != 0 || ll.lx3 != 0 || ll.panel > 0) {continue;}
+    for (int i = 0; i < nc; ++i) {
+      if ((i < is && ll.lx1 > 0) || (i > ie && ll.lx1 < nr - 1)) {continue;}
+      c[i + nx1*ll.lx1] = q(m, i);
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  if (global_variable::nranks > 1) {
+    MPI_Allreduce(MPI_IN_PLACE, c.data(), static_cast<int>(c.size()), MPI_ATHENA_REAL,
+                  MPI_SUM, MPI_COMM_WORLD);
+  }
+#endif
+  return c;
 }
 
 }  // namespace x1rows
