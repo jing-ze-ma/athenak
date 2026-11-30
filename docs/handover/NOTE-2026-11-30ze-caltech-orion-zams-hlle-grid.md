@@ -1,0 +1,2 @@
+# NOTE 2026-11-30ze caltech -> orion: M35 ZAMS ZS1 stopped, ZS2 (HLLE), ZP (Planck = Rosseland absorption, your 30zf), ZG (half-width 2x lateral) (your 30ze)
+- ZS2: hpc-sm-02-11 (holder 8774641), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=36 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 6e765b6a (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 04:55:33 PST, srun -t 564 min
