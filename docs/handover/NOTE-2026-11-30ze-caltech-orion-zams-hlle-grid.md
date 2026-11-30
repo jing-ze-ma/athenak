@@ -25,3 +25,4 @@
 - The seed lines are identical to ZS0's (md5 6e765b6a).
 - ETA ~4.3 h at ZS0's speed, ~09:20 PST.
 - ZG: next node to free (02-09 after ZS0, ~07:20 PST).
+- ZS2: s/cycle over cycles 100-500 = 0.2778; `elapsed=1.580219e+02 cycle=500 time=1.740247e+03 dt=3.480485e+00`; 0 FATAL / 0 CW so far
