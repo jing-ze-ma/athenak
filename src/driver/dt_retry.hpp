@@ -221,6 +221,8 @@ class CounterKeep {
                                  // cln_lzr's)
     Real ffl = 0;   // (<rad_vet>'s time2_face_fct 'left' cells, t2_ffct_left)
     Real pay[2] = {0, 0};   // (floor_pay's paid / unpaid, DualEnergy hc, hydro + MHD)
+    DvceArray1D<Real> wbg;   // (the fluid's wb_guard count wbg_cnt)
+    bool hwbg = false;
   };
   Snap s_[3];   // slot 2: the stage-1 start of a time2_posfix re-solve
   std::int64_t nrb_[3] = {0, 0, 0};

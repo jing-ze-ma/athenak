@@ -102,10 +102,22 @@ void WBGuard(WBState &a, WBState &b, WBState &c, WBState &d, WBState &e) {
     return !(s.d > 1.0e-6*c.d && s.d < 1.0e6*c.d && s.e > 1.0e-6*c.e &&
              s.e < 1.0e6*c.e && s.p > 1.0e-6*c.p && s.p < 1.0e6*c.p);
   };
+  // and a half cell that the walk crosses by more than a decade in density or pressure
+  // (dr > 4.6 H: unresolved, the pressure form's drop is not the cell's weight; wb_guard)
+  auto steep = [&c](const WBState &s) {
+    return !(s.d > 0.1*c.d && s.d < 10.0*c.d && s.p > 0.1*c.p && s.p < 10.0*c.p);
+  };
   if (bad(a) || bad(b) || bad(d) || bad(e) ||
-      (!bad(c) && (absurd(a) || absurd(b) || absurd(d) || absurd(e)))) {
+      (!bad(c) && (absurd(a) || absurd(e) || steep(b) || steep(d)))) {
     a = c; b = c; d = c; e = c;
   }
+}
+
+//! \fn bool WBFlat
+//! \brief the stencil WBGuard flattened (every state the anchor's)
+KOKKOS_INLINE_FUNCTION
+bool WBFlat(const Real qm, const Real qmh, const Real qi, const Real qph, const Real qp) {
+  return qm == qi && qmh == qi && qph == qi && qp == qi;
 }
 
 //! \fn void WBReadCache
