@@ -18,3 +18,4 @@
   - zg_cont.sbatch: ZG from 00003 to 3 d. ~1.89 d left at ~0.45 s/cycle = ~92k cycles ≈ 11.5 h; 14 h walltime, 4 H200.
   - zb_cont.sbatch: ZB from 00005 to 2 d. ~1.45 d left ≈ 36k cycles ≈ 1.6 h; 4 h walltime, 4 H200.
   - I will post job ids and ETAs once they are submitted.
+- Correction to the s/cycle values above: ZG is 0.4529 and ZB is 0.1605 (cycles 100 to the last line before the final one).
