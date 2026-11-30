@@ -28,6 +28,7 @@
 #include "meshblock_pack.hpp"
 #include "nghbr_index.hpp"
 #include "mesh_layers.hpp"
+#include "meshblock_tree.hpp"
 #include "prolongation.hpp"
 #include "coordinates/coordinates.hpp"
 #include "hydro/hydro.hpp"
@@ -59,6 +60,21 @@ KOKKOS_INLINE_FUNCTION Real MinMod(const Real a, const Real b) {
 KOKKOS_INLINE_FUNCTION Real LayRbar(const Real thl, const Real thr) {
   const Real dc = cos(thl) - cos(thr);
   return (dc > 0.0) ? (0.5*(thr - thl) - 0.25*(sin(2.0*thr) - sin(2.0*thl)))/dc : 0.0;
+}
+// cubed sphere: the block one step (o2, o3) from l on a row of nb x nb blocks per panel,
+// across the seams as MeshBlockTree::FindNeighborGlobal: x2 first, then x3 in the panel
+// reached
+LogicalLocation CsStep(const Mesh *pm, MeshBlockTree *t, LogicalLocation l, const int o2,
+                       const int o3, const int nb) {
+  const int f = (l.lx2 + o2 < 0 || l.lx2 + o2 >= nb) ? (o2 > 0) :
+                ((l.lx3 + o3 < 0 || l.lx3 + o3 >= nb) ? 2 + (o3 > 0) : -1);
+  if (f < 0) return {l.lx1, l.lx2 + o2, l.lx3 + o3, l.level, l.panel};
+  if (f >= 2) l.lx2 += o2;
+  const PanelNeighbors pn = pm->panel_neighbors[l.panel][f];
+  l = t->TransformToPanel(l, pn.nb_panel, pn.nb_face, pn.rev_ax, pn.swap_ax, nb);
+  if (f >= 2 || o3 == 0) return l;
+  const int s = (pn.rev_ax == 1) ? -o3 : o3;
+  return CsStep(pm, t, l, pn.swap_ax ? s : 0, pn.swap_ax ? 0 : s, nb);
 }
 // the info slots of LayerBV::inf: role (0 none, 1 this side is finer, 2 coarser), the
 // lateral and the x1 type (0 same, 1 the other layer is coarser, 2 finer), first global
@@ -100,9 +116,8 @@ void LatRange(const int t, const int g0, const int n, const int ng, const bool f
 void Mesh::LayerSetup(ParameterInput *pin) {
   layered = pin->DoesParameterExist("mesh", "layer_f");
   if (!layered) return;
-  if (multilevel || one_d || use_cubed_sphere) {
-    LayFatal("needs a 2-D or 3-D Cartesian or spherical-polar mesh without "
-             "<mesh_refinement>");
+  if (multilevel || one_d) {
+    LayFatal("needs a 2-D or 3-D mesh without <mesh_refinement>");
   }
   if (use_spherical_polar && (mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::polar ||
                               mesh_bcs[BoundaryFace::outer_x2] == BoundaryFlag::polar)) {
@@ -129,6 +144,10 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     if (l > 0 && f[l] != f[l-1] && f[l] != 2*f[l-1] && f[l-1] != 2*f[l]) {
       LayFatal("neighbouring layers must differ by at most a factor 2 (2:1)");
     }
+  }
+  // (stage CS0: the cubed sphere's layered MeshBlocks and neighbours, no interfaces)
+  if (use_cubed_sphere && (f.size() > 1 || pin->DoesParameterExist("mesh", "layer_f1"))) {
+    LayFatal("cubed sphere: one layer only (layer_f = 1, no layer_x1, layer_f1) so far");
   }
   // (the whole-mesh counts and spacing read elsewhere are then the finest rows')
   if (*std::min_element(f.begin(), f.end()) != 1) {
@@ -242,21 +261,26 @@ void LayerCheck(MeshBlockPack *pp) {
   if (sp && pp->pradvet != nullptr && !pp->pradvet->cln_edd && !pp->pradvet->vgd_on) {
     no = "<rad_vet> on spherical polar with closure_form other than eddington or sc rays";
   }
+  if (pp->pmesh->use_cubed_sphere && (pp->pmhd != nullptr || pp->pradvet != nullptr)) {
+    no = "<mhd> or <rad_vet> on the cubed sphere (stage CS0: <hydro> only)";
+  }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn std::vector<LogicalLocation> Mesh::LayerList
-//! \brief the layered mesh's MeshBlocks, row by row along x1, x2 fastest (empty if the
-//! mesh is not layered); all on the root level
+//! \brief the layered mesh's MeshBlocks, panel by panel (cubed sphere), then row by row
+//! along x1, x2 fastest (empty if the mesh is not layered); all on the root level
 
 std::vector<LogicalLocation> Mesh::LayerList() const {
   std::vector<LogicalLocation> ll;
-  for (int r = 0; r < lay_nrow && layered; ++r) {
-    const int nb2 = nmb_rootx2/lay_f[r], nb3 = three_d ? nmb_rootx3/lay_f[r] : 1;
-    for (int k = 0; k < nb3; ++k) {
-      for (int j = 0; j < nb2; ++j) ll.push_back({r, j, k, root_level, 0});
+  for (int p = 0; p < npanels && layered; ++p) {
+    for (int r = 0; r < lay_nrow; ++r) {
+      const int nb2 = nmb_rootx2/lay_f[r], nb3 = three_d ? nmb_rootx3/lay_f[r] : 1;
+      for (int k = 0; k < nb3; ++k) {
+        for (int j = 0; j < nb2; ++j) ll.push_back({r, j, k, root_level, p});
+      }
     }
   }
   return ll;
@@ -264,8 +288,8 @@ std::vector<LogicalLocation> Mesh::LayerList() const {
 
 //----------------------------------------------------------------------------------------
 //! \fn void MeshBlock::SetNeighborsLayered
-//! \brief the same-layer neighbours (as on a uniform mesh); a neighbour across an
-//! interface is left empty, LayerBV fills those ghosts
+//! \brief the same-layer neighbours (as on a uniform mesh, cubed-sphere seams as the
+//! tree's); a neighbour across an interface is left empty, LayerBV fills those ghosts
 
 void MeshBlock::SetNeighborsLayered(int *ranklist) {
   Mesh *pm = pmy_pack->pmesh;
@@ -301,7 +325,10 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
           }
           const int nb2 = pm->nmb_rootx2/pm->lay_f[r];
           const int nb3 = pm->three_d ? pm->nmb_rootx3/pm->lay_f[r] : 1;
-          int j = l.lx2 + ox2, k = l.lx3 + ox3;
+          const LogicalLocation q = pm->use_cubed_sphere ?
+              CsStep(pm, pm->panel_trees[0].get(), l, ox2, ox3, nb2) :
+              LogicalLocation{r, l.lx2 + ox2, l.lx3 + ox3, l.level, l.panel};
+          int j = q.lx2, k = q.lx3;
           if (j < 0 || j >= nb2) {
             if (!p2) continue;
             j = (j + nb2) % nb2;
@@ -310,9 +337,11 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
             if (!p3) continue;
             k = (k + nb3) % nb3;
           }
-          const int gid = off[r] + k*nb2 + j;
+          const int gid = q.panel*off[nrow] + off[r] + k*nb2 + j;
           NeighborBlock &nb = nghbr.h_view(m, NeighborIndex(ox1, ox2, ox3, 0, 0));
-          nb = {gid, l.level, ranklist[gid], NeighborIndex(-ox1, -ox2, -ox3, 0, 0), 0,
+          nb = {gid, l.level, ranklist[gid], (q.panel == l.panel) ?
+                NeighborIndex(-ox1, -ox2, -ox3, 0, 0) :
+                pm->NeighborIndexPanel(-ox1, -ox2, -ox3, 0, 0, l.panel, q.panel), q.panel,
                 -1};
         }
       }

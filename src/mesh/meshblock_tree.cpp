@@ -480,14 +480,15 @@ LogicalLocation MeshBlockTree::TransformToPanel(
     int neighbor_panel,
     int neighbor_face,
     int rev_ax,
-    int swap_ax) {
+    int swap_ax,
+    std::int32_t nb) {   // (nb > 0: a layered row's MeshBlocks a side, mesh_layers.cpp)
   LogicalLocation newlloc = lloc;
   newlloc.panel = neighbor_panel;
 
   int ll = lloc.level;
 
-  std::int32_t num_x2 = pmesh_->nmb_rootx2<<(ll - pmesh_->root_level);
-  std::int32_t num_x3 = pmesh_->nmb_rootx3<<(ll - pmesh_->root_level);
+  std::int32_t num_x2 = (nb > 0) ? nb : pmesh_->nmb_rootx2<<(ll - pmesh_->root_level);
+  std::int32_t num_x3 = (nb > 0) ? nb : pmesh_->nmb_rootx3<<(ll - pmesh_->root_level);
 
   // x1 is RADIAL on the cubed sphere and a seam never crosses it, so lx1 is carried over
   // unchanged. The tangential pair is a = x2, b = x3.

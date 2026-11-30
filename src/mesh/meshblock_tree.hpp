@@ -57,7 +57,8 @@ class MeshBlockTree {
                                         Mesh *mesh, bool amrflag=false);
   LogicalLocation TransformToPanel(const LogicalLocation &lloc,
                                    int neighbor_panel,
-                                   int neighbor_face, int rev_ax, int swap_ax);
+                                   int neighbor_face, int rev_ax, int swap_ax,
+                                   std::int32_t nb = 0);
 
  private:
   // data: note private variable names have trailing underscore for this class

@@ -603,7 +603,8 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
     bool same = static_cast<int>(ll.size()) == nmb_total;
     for (int i = 0; same && i < nmb_total; ++i) {
       same = ll[i].lx1 == lloc_eachmb[i].lx1 && ll[i].lx2 == lloc_eachmb[i].lx2 &&
-             ll[i].lx3 == lloc_eachmb[i].lx3 && ll[i].level == lloc_eachmb[i].level;
+             ll[i].lx3 == lloc_eachmb[i].lx3 && ll[i].level == lloc_eachmb[i].level &&
+             ll[i].panel == lloc_eachmb[i].panel;
     }
     if (!same) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
