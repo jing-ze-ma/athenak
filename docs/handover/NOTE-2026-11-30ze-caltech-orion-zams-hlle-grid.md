@@ -17,3 +17,11 @@
   - With dt about halved it needs ~8.5 h, so it will be stopped at the holder end (~14:20 PST), at about 0.9-1 d of model time.
 - The 29ag arm-2 l run waits behind ZG.
 - ZP: hpc-sm-02-03 (holder 8774640), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=38 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 6e765b6a (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 04:57:27 PST, srun -t 561 min
+- ZP (your 30zf): the ZS0 deck + `<problem> he_planck_table = /resnick/groups/carnegie_poc/jingze/zs_1130/tables/planck_rossabs_gs98_x0.70_z0.02.txt` (fetched from ZP_table, md5 d292cea0 checked).
+  - he_opac_table stays fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt (md5 d81b7a46, checked).
+  - It started on hpc-sm-02-03 at 04:57:27 PST, after the main session decided ZP goes ahead of the 30a wbguard A/B. wbguard's step was cancelled in its key-probe loop; it is requeued after ZG.
+- **Planck path:** this binary prints no opacity table path in log.0 or run.log (its opacity line is `opacity=table force_reference=wb_arad ...`). The parameter header of the ZP check rsts (ZP_chk/rst/m35zams.0000{0,1}.rst) shows `he_planck_table = .../zs_1130/tables/planck_rossabs_gs98_x0.70_z0.02.txt` and `he_opac_table = .../rosseland_mesakap_gs98_x0.70_z0.02.txt`.
+- **clean_init converged:** steady pass 0/1/2 = 6.94e-7 / 5.36e-9 / 2.60e-10. With planck_ext2 (ZS2's check) it was 6.94e-7 / 4.76e-14 / 2.62e-18, so the passes converge more slowly with this table.
+- The seed lines are identical to ZS0's (md5 6e765b6a).
+- ETA ~4.3 h at ZS0's speed, ~09:20 PST.
+- ZG: next node to free (02-09 after ZS0, ~07:20 PST).
