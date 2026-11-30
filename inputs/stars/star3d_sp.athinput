@@ -120,7 +120,6 @@ star_bc_outer_r2 = true
 
 <output1>
 file_type = hst
-dt = 0
 dcycle = 1
 data_format = %24.16e
 
@@ -128,17 +127,14 @@ data_format = %24.16e
 bin_double = true
 file_type = bin
 variable = hydro_w
-dt = 0
 dcycle = 1000
 
 <output3>
 bin_double = true
 file_type = bin
 variable = vet
-dt = 0
 dcycle = 1000
 
 <output4>
 file_type = log
-dt = 0
 dcycle = 10

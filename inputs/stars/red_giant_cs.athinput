@@ -69,7 +69,6 @@ eos             = general
 general_eos     = table
 gamma           = 1.6666666667   # unused by the table
 eos_h2               = true
-eos_ionization       = true
 eos_metal_ionization = true
 eos_radiation        = false    # the radiation field is NOT thermalised in the thin layers,
                                  # and aT^4/3 is < 0.1 % of p below the photosphere here
@@ -86,10 +85,6 @@ etotgrav    = true
 wellbalance_dynamic = true
 wb_x1               = true
 wb_option           = polytropic
-# wb_cache_every = 0 rebuilds the hydrostatic background every stage. Do not raise
-# it: a stale cache numerically drives the f-mode (found 2026-09-16, growth 0.86 ->
-# 0.05 per turnover when the cache interval of 10 cycles was replaced by 0).
-wb_cache_every      = 0
 isotropic_conduction = radiative
 rad_kappa_src        = table_rho
 rad_flux_inner       = -1.0
@@ -117,16 +112,12 @@ s_relax_cs  = 0.1
 s_relax_cp  = 0.3
 mlt_dump    =                # if set: dump one column's MLT faces at the first call
 # --- the two-stream for the optically thin layers: the spherical grey one (rt_grey).  The
-# correlated-k one (rt_ck, keys below) is plane-parallel in this problem generator, so on a
+# correlated-k one (rt_ck) is plane-parallel in this problem generator, so on a
 # curvilinear mesh with the tau blend (rad_tau_hi > 0) it does not conserve energy and is
 # refused; it serves the 1-D Cartesian columns.  Self-luminous: no irradiation, T_int = teff.
 rt_grey     = true
 rt_ck       = false
-ck_table    = data/exo_fms_ck/ck/Premixed_1x_g8_11.txt
-ck_data_dir = data/exo_fms_ck
-ck_swflux   = sw_band_flux_W121_11.txt
 ck_nquad    = 1
-ck_pcut_bar = 1.0e30         # no pressure cut: the tau blend decides the handover
 rt_de_max   = 0.5
 # rt_ali_diag: the accelerated-Lambda diagonal in the per-cell semi-implicit apply.
 # TRUE is the physics; false is the legacy value, which hands an optically thick cell

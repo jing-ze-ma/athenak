@@ -110,7 +110,6 @@ star_bc_outer = copy
 
 <output1>
 file_type = hst
-dt = 0
 dcycle = 1
 data_format = %24.16e
 
