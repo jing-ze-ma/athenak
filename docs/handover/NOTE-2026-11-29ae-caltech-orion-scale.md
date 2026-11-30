@@ -111,3 +111,5 @@ Per-arm detail: the fenced line, the halo line, the sdirk2 wall split, Krylov it
 - env in step: OMPI_MCA_io=romio321 OMPI_MCA_plm_slurm_args=--external-launcher UCX_IB_GPU_DIRECT_RDMA=n UCX_IB_GPU_DIRECT_RDMA=no UCX_LOG_LEVEL=info UCX_MAX_RNDV_RAILS=2 UCX_PROTO_INFO=y UCX_RNDV_SCHEME=put_ppln UCX_TLS=^xpmem
 ```
 </details>
+
+- Fill-in for the table above: T4 (8774639, 1x4, trunk) s/cycle 61-119 = 0.7507; F4 (F dropped) = 0.7487. Both have 7.14 Krylov it/cycle. T4d = 0.7532 in 8880487.
