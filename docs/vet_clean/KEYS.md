@@ -26,7 +26,9 @@ parameters are put together in this order (`main.cpp`):
 3. the command line: every `block/key=value` replaces the value so far. A key that
    is not in the deck (or the stored block) is added, and the code prints a `### NOTE`. On a
    **fresh** start such a key that the code never reads (a typo) stops the run after the
-   first cycle (FATAL); a block that does not exist stops it at once.
+   first cycle (FATAL); a block that does not exist stops it at once. An unread key of a deck
+   prints a `### WARNING`. Every FATAL flushes the output and leaves by `MPI_Abort`
+   (`std::_Exit` without MPI; `FatalExit` in `main.cpp`).
 
 **On a restart, a key that is not given in the deck or on the command line takes the value
 stored in the restart file, not the code default.** When a `-i` deck is given, each such key whose stored value differs from the code default prints one `CLEAN WARNING restart: block/key = value from the restart file (code default d; the deck does not name it)` after the first cycle; the value is still used (name the key in the deck to choose; a restart without `-i` prints none). If the file does not hold the key either,
@@ -221,7 +223,7 @@ Transverse Marshak faces are not supported by the ray sweep (FATAL).
 | `mesh/layout_tile` | Tile size N for `tile` mode. N dividing `<meshblock>` nx2 and nx3 (FATAL otherwise); a tile smaller than the MeshBlock needs one MeshBlock along x1 or `layout_tile_x1` (rad_vet). Recorded. Without it (restart of an older file) the MeshBlock is the tile. | fresh start: `16`, so every layout of whole 16 x 16 tiles gives the same answer without naming it; the square lateral MeshBlock where such tiles do not fit (lateral size not a multiple of 16, more than one MeshBlock along x1, SMR/AMR, an odd number of MeshBlocks on a periodic line) | `128` | `mesh/mesh.cpp` (constructor) |
 | `mesh/layout_tile_x1` | x1 length L of the tiles (`tile` mode): the mg x1 lines (block-Jacobi at the segment ends), the F lines (joined across segment ends by FluxSchurTile in tile order) and the sums (VetLayReduce, HistSums) work on x1 segments of L cells, so every split along x1 into whole segments gives the same answer (bitwise). L divides `<meshblock>` nx1. Recorded (in the rst). With more than one MeshBlock along x1 it must be named (rad_vet FATAL otherwise; `0` accepts a split-dependent answer). On the GPU the x1 F lines take Thomas, not PCR | unset: the MeshBlock's x1 extent | `32` | `mesh/mesh.cpp` (constructor), `rad_vet_params.cpp` |
 | `mesh/nghost` | Ghost cells; the face line solves across MeshBlocks need >= 3. | 3 on a fresh VET run | all: `3` | `mesh/mesh.cpp` (constructor) |
-| `meshblock/nx1`, `nx2`, `nx3` | MeshBlock size. On the cubed sphere, and on the full sphere with `vet_gd`, nx1 must equal `<mesh>/nx1` (FATAL otherwise); spherical-polar wedges take several MeshBlocks along x1 (the ray sweep level by level, bitwise the sweep of one MeshBlock; no ray cut; the solve differs at its tolerance); tiles smaller than the MeshBlock need one MeshBlock along x1. | = mesh | per deck | `mesh/mesh.cpp` (constructor) |
+| `meshblock/nx1`, `nx2`, `nx3` | MeshBlock size. On the cubed sphere, and on the full sphere with `vet_gd`, nx1 must equal `<mesh>/nx1` (FATAL otherwise); spherical-polar wedges take several MeshBlocks along x1 (the ray sweep level by level, bitwise the sweep of one MeshBlock, also with the ray cut; the solve differs at its tolerance); tiles smaller than the MeshBlock need one MeshBlock along x1. | = mesh | per deck | `mesh/mesh.cpp` (constructor) |
 | `mesh/use_grid_stretch_r` + `f_stretch_r`, `mesh/use_grid_stretch_r_poly` + `f_stretch_r_c*` | The x1 stretch (exponential, or the polynomial map with its bumps / plateaus / head / tail): the radius on spherical polar and the cubed sphere, x1 on a Cartesian mesh (`Mesh::cart_str1`: the metric arrays of `Coordinates::CoordCartesianStretch`, faces from the global index, periodic x1 ghosts wrapped; hydro, `<mhd>` (CT with edge lengths), rad_vet and the ray slab read them). Cartesian: FATAL with `<radiation>`, `<gravity>`, refinement, isotropic viscosity / conduction, Ohmic / ambipolar diffusion, `rad_vet/floorcap_lz` and a problem generator that sets uniform x1 positions (`ProblemGenerator::x1_stretch_ok`). Recorded. | false | sp / cs stars per deck | `mesh/mesh.cpp` (constructor) |
 
 Changing the mode changes the round-off of the sums: switch at a fresh start, or accept a
@@ -341,6 +343,7 @@ Scheme options (in brackets the templates' values):
 - `implicit_pos_floor` (true): the E floor, paid from the cell's gas and its radial column. A non-finite E (a diverged iterate) is never raised: the write-back rejects the solve.
 - `vet_rotate_avg_ema_change_form` (`linear`; HG: `step`); `vet_source_noesrc` (false on every mesh; Cartesian runs took true before).
 - `vet_bc_inner`, `vet_bc_diff`, `vet_bc_bath`, `vet_gd_wall_interp`, `vet_gd_allow_clamp`, `closure_ray_min`, `ray_cut_wait`, `ring_fuse`: ray-sweep details.
+- `ray_cut` (true): the ray cut on 3-D spherical polar and the cubed sphere without a reflecting top, also with several MeshBlocks along x1; false sweeps every shell.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 
 Solver internals (in brackets the templates' values): `newton_conv` (`budget`), `newton_conv_max`
@@ -353,8 +356,8 @@ staggered multigrid preconditioner), `newton_closure_budget` (true), `newton_max
 
 Tests and diagnostics: `dbg_inf`, `time2_dbg_fail`, `dbg_gas_force`, `update_floor_diag`,
 `implicit_timers`. State kept in restart files: `rst_version`, `ray_cut_now`,
-`ray_cut_count`. Number of `<rad_vet>` keys the code reads: 130 (user 71, physics 26,
-scheme and solver 20, tests 8, pgen / state 5).
+`ray_cut_count`. Number of `<rad_vet>` keys the code reads: 131 (user 71, physics 26,
+scheme and solver 21, tests 8, pgen / state 5).
 
 Removed study and debug keys stop the run with a message when named with another value than
 their old default (`CheckKeys` in `rad_vet/params/rad_vet_params.cpp` lists them); keys of the

@@ -14,7 +14,7 @@ flowchart TD
   be["Radiation, backward Euler, dt<br/>BackwardEuler, rad_vet_imex.cpp"]
   ret{"Did a solve ask for a retry?<br/>DtRetry::Failed, driver/dt_retry.cpp"}
   cut["Checkpoint back, smaller dt<br/>DtRetry::Retry, driver/dt_retry.cpp"]
-  done["Books, outputs, next step<br/>Driver::Execute, driver/driver.cpp"]
+  done["Books, outputs, unread-key check (first cycle)<br/>Driver::Execute, driver/driver.cpp"]
   save --> act
   act -->|yes| h1 --> r1 --> f1
   f1 -->|no| h2 --> r2 --> f2

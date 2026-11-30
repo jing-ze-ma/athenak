@@ -9,7 +9,8 @@ flowchart TD
   beu2["After the solve: rays of the new state<br/>RayMoments, rad_vet_closure.cpp"]
   tr["Sweep the rays<br/>TraceRays, rad_vet_closure.cpp"]
   src["Extinction and source of every cell<br/>ScSource, rays/sc_build.cpp"]
-  mesh{"Mesh?<br/>ScSweep, rays/sc_sph_sweep.cpp"}
+  cut["Ray cut (3-D curved meshes): first shell of each x1 level<br/>RayCut, rad_vet_closure_rays.cpp"]
+  mesh{"Mesh? (x1 levels in turn, each from its cut)<br/>ScSweep, rays/sc_sph_sweep.cpp"}
   sp["Shell by shell (spherical polar; Cartesian: x1 plays r)<br/>ScSweep, rays/sc_sph_sweep.cpp"]
   cs["Cubed sphere, shell by shell<br/>ScCsSweep, rays/sc_cs_sweep.cpp"]
   cell["Closure of a cell from its rays<br/>ClosureFromSc, rad_vet_closure_rays.cpp"]
@@ -22,7 +23,7 @@ flowchart TD
   which -->|stage 1| s1 --> s1b --> tr
   which -->|stage 2| s2 --> fill
   which -->|backward Euler| beu --> beu2 --> tr
-  tr --> src --> mesh
+  tr --> src --> cut --> mesh
   mesh -->|spherical polar, Cartesian| sp --> cell
   mesh -->|cubed sphere| cs --> cell
   cell -->|curved| face --> ring

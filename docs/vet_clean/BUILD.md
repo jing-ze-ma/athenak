@@ -133,14 +133,31 @@ H200 (0 of 3643) or on CPUs (0 of 2240). The previous release shows the first ki
 that share an APU between ranks, `UCX_TLS=^ud,tcp,rocm_ipc` removes the main kind at about
 8.6 % more time per cycle.
 
-## 6. Build time
+## 6. dt-retry visitors
+
+The members that a dt retry saves and restores are listed in generated files:
+`src/rad_vet/io/rad_vet_dtretry_visit.hpp`, `src/hydro/hydro_dtretry_visit.hpp`,
+`src/hydro/hydro_am_dtretry_visit.hpp`, `src/mhd/mhd_dtretry_visit.hpp` and
+`src/diffusion/resistivity_dtretry_visit.hpp`. Rerun the generator after adding or removing a
+data member of `RadiationVet`, `Hydro`, `MHD`, `Resistivity` or `AmModule`; a member not in the
+files is not restored by a retry. Commit the regenerated files with the change.
+
+```bash
+python3 tools/dtretry_gen.py <clang++ 18> <flags file> src
+```
+
+The flags file holds the `-I` and `-D` flags of one compile line of the build. It needs clang 18
+and Python >= 3.8; a clang error (a header not found) or an older Python stops it with
+the first diagnostics.
+
+## 7. Build time
 
 The longest translation units are `rays/sc_sph_sweep.cpp` (about 12 min with nvcc, mostly one
 `ptxas` process), then `rad_vet_params_implicit.cpp` and `hydro_fluxes.cpp`. With Ninja (`-G Ninja`) and
 `ccache` (`-D CMAKE_CXX_COMPILER_LAUNCHER=ccache`), a rebuild after a one-file change takes
 1-2 min on A100 and well under a minute on CPU. A cold CPU build takes 1.5 min on 72 cores.
 
-## 7. After building
+## 8. After building
 
 Run the CPU test suite (about 1 min with `--quick` on 48 cores):
 

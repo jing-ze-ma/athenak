@@ -55,7 +55,9 @@ rays once.
 
 With rotating direction sets (`ring`), `RingMoments` in `rad_vet_closure_ring.cpp` sweeps the two
 live sets and mixes their moments with those of the older sets. The direction sets and their rotation are
-in `rays/sc_directions.cpp`, the halo exchange of a sweep in `rays/sc_sph_halo.cpp` and `rays/sc_cs_halo.cpp`.
+in `closure/rays/sc_directions.cpp`, the halo exchange of a sweep in `closure/rays/sc_sph_halo.cpp` and
+`closure/rays/sc_cs_halo.cpp`. The ray cut (`RayCut`) walks each column level by level along x1; every
+level then starts its sweep at its own cut shell (`ScCutSet`), and levels wholly below the cut are not swept.
 
 ## 4. Files
 
@@ -64,33 +66,34 @@ Paths are relative to `src/rad_vet/`.
 | file | what |
 |---|---|
 | `rad_vet_tasks.cpp` | Task list, the radiation solve as named steps |
-| `rad_vet_imex.cpp` | Stages of a step, backward-Euler step, restore after a failed stage |
-| `rad_vet_fct.cpp` | Limited face energy fluxes |
-| `rad_vet_opacity.cpp` | Opacity of the gas |
-| `rad_vet_closure.cpp` | Which closure, predicted state, call of the rays |
-| `rad_vet_closure_rays.cpp`, `rad_vet_closure_faces.cpp` | Closure of a cell; ray sums on faces |
-| `rad_vet_closure_ring.cpp` | Rotating direction sets |
-| `rad_vet_rhs.cpp` | Start of a stage; right-hand side |
-| `rad_vet_newton.cpp` | The passes: first iterate, gas temperature, momentum, stop test |
-| `rad_vet_solver.cpp` | Operator, preconditioner, BiCGStab |
-| `rad_vet_flux.cpp`, `rad_vet_flux_schur.cpp`, `rad_vet_flux_bounds.cpp`, `rad_vet_flux_seam.cpp` | Face fluxes |
-| `rad_vet_update.cpp` | Write-back |
-| `rad_vet_gas.cpp` | Gas after the solve |
-| `rad_vet_ledger.cpp` | Books of angular momentum and boundary energy, reports |
-| `rad_vet_bvals.cpp`, `rad_vet_reduce.hpp` | Ghost zones, global sums |
-| `rad_vet_newdt.cpp` | Time step, signal speed for the hydrodynamics |
-| `rad_vet_steady.cpp`, `rad_vet_restart.cpp` | Steady start; restart records |
-| `rad_vet.cpp`, `rad_vet_params.cpp`, `rad_vet_params_matter.cpp`, `rad_vet_params_closure.cpp`, `rad_vet_params_implicit.cpp` | Constructor and keys |
-| `rad_vet_init.cpp`, `rad_vet_geometry.cpp` | Arrays; geometry |
-| `rad_vet.hpp`, `rad_vet_defs.hpp` | The class; array slots and small structs |
-| `rad_vet_args.hpp`, `rad_vet_faces.hpp`, `rad_vet_rows.hpp`, `rad_vet_momentum.hpp`, `rad_vet_flux.hpp`, `rad_vet_moments.hpp` | Device functions |
-| `rays/sc_cart_setup.cpp`, `rays/sc_cart_sum.hpp` | Short characteristics on a Cartesian mesh: the angle sets, beams, the slab of the shell sweep (x1 plays r), its x1-periodic passes and face sums |
-| `rays/sc_sph_sweep.cpp`, `rays/sc_sph_sweep_shell.inc`, `rays/sc_sph_sweep_body.inc`, `rays/sc_sph_halo.cpp`, `rays/sc_sph_walls.cpp` | Short characteristics: the shell sweep of spherical polar and of the Cartesian slab |
-| `rays/sc_cs_sweep.cpp`, `rays/sc_cs_halo.cpp`, `rays/sc_cs_setup.cpp` | Short characteristics, cubed sphere |
-| `rays/sc_source.cpp`, `rays/sc_build.cpp`, `rays/sc_setup.cpp`, `rays/sc_tables.cpp`, `rays/sc_directions.cpp`, `rays/sc_bandring.cpp` | Shared by both curved meshes |
+| `rad_vet.cpp`, `rad_vet.hpp` | Constructor; the class |
+| `rad_vet_flux.cpp`, `rad_vet_update.cpp`, `rad_vet_newdt.cpp` | Face fluxes; write-back; time step, signal speed for the hydrodynamics |
+| `solve/rad_vet_imex.cpp` | Stages of a step, backward-Euler step, restore after a failed stage |
+| `solve/rad_vet_rhs.cpp`, `solve/rad_vet_newton.cpp`, `solve/rad_vet_solver.cpp` | Start of a stage, right-hand side; the passes (first iterate, gas temperature, momentum, stop test); operator, preconditioner, BiCGStab |
+| `solve/rad_vet_flux_schur.cpp`, `solve/rad_vet_flux_seam.cpp`, `solve/rad_vet_steady.cpp` | Face-flux lines across blocks; shared faces; steady start |
+| `solve/rad_vet_args.hpp`, `solve/rad_vet_faces.hpp`, `solve/rad_vet_rows.hpp`, `solve/rad_vet_flux.hpp` | Device functions |
+| `limits/rad_vet_fct.cpp`, `limits/rad_vet_flux_bounds.cpp` | Limited face energy fluxes; F bounded by c E |
+| `matter/rad_vet_opacity.cpp`, `matter/rad_vet_opacity.hpp` | Opacity of the gas; the opacity laws (device) |
+| `matter/rad_vet_gas.cpp`, `matter/rad_vet_momentum.hpp` | Gas after the solve; momentum device functions |
+| `matter/rad_vet_fluid.hpp` | `FluidRef`: one accessor for `<hydro>` or `<mhd>` |
+| `closure/rad_vet_closure.cpp`, `closure/rad_vet_closure.hpp` | Which closure, predicted state, call of the rays; Levermore's factor, boundary ghosts (device) |
+| `closure/rad_vet_closure_rays.cpp`, `closure/rad_vet_closure_faces.cpp` | Closure of a cell, the ray cut (`RayCut`); ray sums on faces |
+| `closure/rad_vet_closure_ring.cpp`, `closure/rad_vet_moments.hpp` | Rotating direction sets; moment device functions |
+| `grid/rad_vet_init.cpp`, `grid/rad_vet_geometry.cpp`, `grid/rad_vet_bvals.cpp`, `grid/rad_vet_reduce.hpp` | Arrays; geometry; ghost zones; global sums |
+| `io/rad_vet_ledger.cpp`, `io/rad_vet_restart.cpp` | Books of angular momentum and boundary energy, reports; restart records |
+| `io/rad_vet_dtretry_visit.hpp` | Members of the dt-retry checkpoint, generated by `tools/dtretry_gen.py` ([BUILD.md](BUILD.md)) |
+| `params/rad_vet_params.cpp`, `params/rad_vet_params_matter.cpp`, `params/rad_vet_params_closure.cpp`, `params/rad_vet_params_implicit.cpp`, `params/rad_vet_defs.hpp` | Keys; array slots and small structs |
+| `closure/rays/sc_cart_setup.cpp`, `closure/rays/sc_cart_sum.hpp` | Short characteristics on a Cartesian mesh: the angle sets, beams, the slab of the shell sweep (x1 plays r), its x1-periodic passes and face sums |
+| `closure/rays/sc_sph_sweep.cpp`, `closure/rays/sc_sph_sweep_shell.inc`, `closure/rays/sc_sph_sweep_body.inc`, `closure/rays/sc_sph_walls.cpp` | Short characteristics: the shell sweep of spherical polar and of the Cartesian slab; walls, the levels along x1 and each level's cut (`ScCutSet`) |
+| `closure/rays/sc_sph_halo.cpp`, `closure/rays/sc_sph_halo_exact.cpp`, `closure/rays/sc_sph_halo_fused.cpp` | Spherical-polar halos: the sweep's exchange; exact lists of the ghosts it reads; the merged halo of two sets swept together |
+| `closure/rays/sc_sph_facesum.cpp`, `closure/rays/sc_sph_facesum.hpp` | Spherical polar: the r-face sums of `closure_consistency` made in the sweep |
+| `closure/rays/sc_sph_globalband.cpp`, `closure/rays/sc_band.hpp` | Stretched theta and the full sphere, all bands in one exchange; band cell positions and spacings |
+| `closure/rays/sc_cs_sweep.cpp`, `closure/rays/sc_cs_shell.inc`, `closure/rays/sc_cs_halo.cpp`, `closure/rays/sc_cs_setup.cpp`, `closure/rays/sc_cs.hpp` | Short characteristics, cubed sphere; its lateral stencil |
+| `closure/rays/sc_source.cpp`, `closure/rays/sc_build.cpp`, `closure/rays/sc_setup.cpp`, `closure/rays/sc_tables.cpp`, `closure/rays/sc_directions.cpp`, `closure/rays/sc_bandring.cpp` | Shared by both curved meshes |
+| `closure/rays/sc_ray.hpp`, `closure/rays/sc_segment.hpp`, `closure/rays/sc_halo.hpp` | Upwind core of a ray shared by the sp and cs sweeps; segment kernels and launch policies; halo helpers |
 
 Outside the module: `driver/driver.cpp` (the step), `driver/dt_retry.cpp` (checkpoint), `utils/imex_sdirk2.hpp`
-(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions).
+(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows along x1, for a problem generator that walks a column from x1min), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions).
 
 The charts are drawn from the Mermaid sources in `docs/vet_clean/figures/flow/` by `flow.py --render`. `flow.py
 --check` fails when a function, file or key named in a chart or on this page does not exist.

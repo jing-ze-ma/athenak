@@ -38,6 +38,9 @@ def src(root, name):
     for d in ('src/rad_vet/', 'src/'):
         if os.path.exists(os.path.join(root, d, name)):
             return os.path.join(root, d, name)
+    for d, _, _ in os.walk(os.path.join(root, 'src/rad_vet')):   # the module's subdirectories
+        if os.path.exists(os.path.join(d, name)):
+            return os.path.join(d, name)
     return None
 
 

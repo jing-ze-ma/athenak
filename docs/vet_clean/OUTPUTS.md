@@ -317,7 +317,9 @@ block of `<rad_vet>`, `<time>` and `<hydro>` lines. The ones that matter for thi
   key is ignored; name `newton_maxit` to change the limit.
 - `### WARNING: N input parameter(s) were never read by the code`: printed after the first
   cycle; check each listed key for a typo (keys that the templates name without effect, `KEYS.md` appendix, may be
-  listed).
+  listed). `### FATAL ERROR` in its place: a key that only the command line of a fresh start
+  names was never read (a typo); the run stops. Every FATAL flushes the output and calls
+  `MPI_Abort` (`std::_Exit` without MPI).
 - `### FATAL ERROR ... <rad_vet/key> belonged to a removed path` / `the key was removed, the code
   runs V (name key=V to continue so)` / `has no counterpart in scheme = clean`: the input names a removed
   key or a removed value; remove it or set it to the accepted value. A restart file of an earlier

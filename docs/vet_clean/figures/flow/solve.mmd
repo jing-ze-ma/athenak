@@ -20,4 +20,5 @@ flowchart TD
   gh["Ghost zones of E and F<br/>SendU, rad_vet_tasks.cpp"]
   opac --> clos --> old --> coef --> first --> pcl --> rows --> esol --> newt --> fsol --> mom --> test
   test -->|next pass| pcl
+  esol -->|failed| verd
   test -->|yes| verd --> wb --> verd2 --> rays --> gas --> gh

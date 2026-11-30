@@ -109,13 +109,13 @@
 <text text-anchor="middle" x="241.04" y="-355.06" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node13" class="node">
-<polygon fill="#fdf3df" stroke="#8a6a1f" points="403.38,-87.58 403.38,-107.92 316.78,-122.31 194.31,-122.31 107.7,-107.92 107.7,-87.58 194.31,-73.2 316.78,-73.2 403.38,-87.58"/>
-<text text-anchor="start" x="173.54" y="-98.35" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Did a solve ask for a retry?</text>
-<text text-anchor="start" x="169.04" y="-88.25" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Failed, driver/dt_retry.cpp</text>
+<polygon fill="#fdf3df" stroke="#8a6a1f" points="362.38,-87.58 362.38,-107.92 275.78,-122.31 153.31,-122.31 66.7,-107.92 66.7,-87.58 153.31,-73.2 275.78,-73.2 362.38,-87.58"/>
+<text text-anchor="start" x="132.54" y="-98.35" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Did a solve ask for a retry?</text>
+<text text-anchor="start" x="128.04" y="-88.25" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Failed, driver/dt_retry.cpp</text>
 </g>
 <g id="edge9" class="edge">
-<path fill="none" stroke="#4a6674" d="M144.11,-256.05C142.85,-230.01 144.07,-180.2 167.54,-147.31 173.2,-139.38 180.56,-132.61 188.63,-126.86"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="189.46,-128.58 193.92,-122.65 186.74,-124.51 189.46,-128.58"/>
+<path fill="none" stroke="#4a6674" d="M145.41,-256C145.9,-230.75 149.4,-182.92 167.54,-147.31 170.98,-140.56 175.66,-134.14 180.75,-128.29"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="182.01,-130.46 184.95,-123.66 178.4,-127.14 182.01,-130.46"/>
 </g>
 <g id="edge12" class="edge">
 <path fill="none" stroke="#4a6674" d="M274.83,-304.06C275.9,-289.58 277.46,-268.69 278.68,-252.36"/>
@@ -131,8 +131,8 @@
 <polygon fill="#4a6674" stroke="#4a6674" points="281.23,-191.63 278.43,-184.77 276.34,-191.88 281.23,-191.63"/>
 </g>
 <g id="edge14" class="edge">
-<path fill="none" stroke="#4a6674" d="M271.76,-147.08C270.01,-141.85 268.02,-135.94 266.06,-130.09"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="268.15,-129.62 263.6,-123.76 263.5,-131.18 268.15,-129.62"/>
+<path fill="none" stroke="#4a6674" d="M260.99,-147.08C255.52,-141.39 249.27,-134.88 243.16,-128.53"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="245.23,-127.11 238.62,-123.76 241.7,-130.51 245.23,-127.11"/>
 </g>
 <g id="node14" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="552.62,-36 362.46,-36 362.46,0 552.62,0 552.62,-36"/>
@@ -140,19 +140,19 @@
 <text text-anchor="start" x="372.54" y="-8.5" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">DtRetry::Retry, driver/dt_retry.cpp</text>
 </g>
 <g id="edge16" class="edge">
-<path fill="none" stroke="#4a6674" d="M317.52,-72.9C345.51,-62.12 378.22,-49.53 404.98,-39.23"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="405.71,-41.19 411.36,-36.39 403.95,-36.62 405.71,-41.19"/>
-<text text-anchor="middle" x="396.04" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
+<path fill="none" stroke="#4a6674" d="M284.83,-74.26C319.88,-63.05 361.9,-49.6 395.71,-38.78"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="396.32,-40.84 402.24,-36.38 394.82,-36.18 396.32,-40.84"/>
+<text text-anchor="middle" x="380.04" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;yes </text>
 </g>
 <g id="node15" class="node">
-<polygon fill="#eef4f7" stroke="#31586b" points="342.62,-36 154.46,-36 154.46,0 342.62,0 342.62,-36"/>
-<text text-anchor="start" x="171.04" y="-18.6" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Books, outputs, next step</text>
-<text text-anchor="start" x="164.54" y="-8.5" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
+<polygon fill="#eef4f7" stroke="#31586b" points="342.62,-36 44.46,-36 44.46,0 342.62,0 342.62,-36"/>
+<text text-anchor="start" x="54.54" y="-18.6" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Books, outputs, unread&#45;key check (first cycle)</text>
+<text text-anchor="start" x="109.54" y="-8.5" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">Driver::Execute, driver/driver.cpp</text>
 </g>
 <g id="edge18" class="edge">
-<path fill="none" stroke="#4a6674" d="M253.4,-73C252.58,-63.88 251.64,-53.45 250.81,-44.2"/>
-<polygon fill="#4a6674" stroke="#4a6674" points="253.18,-44.19 250.11,-37.44 248.3,-44.63 253.18,-44.19"/>
-<text text-anchor="middle" x="264.54" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
+<path fill="none" stroke="#4a6674" d="M208.13,-73C205.64,-63.79 202.79,-53.24 200.27,-43.92"/>
+<polygon fill="#4a6674" stroke="#4a6674" points="202.44,-43.56 198.25,-37.44 197.71,-44.83 202.44,-43.56"/>
+<text text-anchor="middle" x="218.54" y="-50.75" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;no </text>
 </g>
 <g id="edge17" class="edge">
 <path fill="none" stroke="#4a6674" d="M457.54,-36.29C457.54,-52.05 457.54,-75.96 457.54,-96.75 457.54,-739.92 457.54,-739.92 457.54,-739.92 457.54,-758.22 447.14,-775.08 435.22,-788.39"/>

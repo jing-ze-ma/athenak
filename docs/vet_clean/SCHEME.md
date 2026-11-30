@@ -79,7 +79,7 @@ each face, which the face fluxes use in optically thin regions. Normally a step 
 sweep: the second stage uses an extrapolation of the closure in time.
 
 **Where the rays start.** The rays are not swept through the whole star. On 3-D
-spherical-polar and cubed-sphere meshes with one MeshBlock along the radius (the star runs),
+spherical-polar and cubed-sphere meshes (`rad_vet/ray_cut`, default true; not with a reflecting top)
 the sweep starts at a shell chosen automatically, the ray cut: in each column, the lowest cell
 that is thinner than one optical depth or where the source function changes by 0.3 % or more per
 optical depth, then 10 optical depths deeper; the deepest cut of all columns is used. The cut
@@ -92,7 +92,8 @@ a bath or a mirror where the boundary asks for one). On a periodic wedge, a ray 
 through one side comes back through the other side in the matching direction of the set.
 Each build sweeps every direction once: inward rays top-down, then outward rays bottom-up,
 one shell at a time. The cut is one shell index for the whole mesh, found from whole radial
-columns, so it needs the radius in one MeshBlock, as in the star runs; Cartesian meshes have no
+columns; with several MeshBlocks along x1 `RayCut` walks the columns level by level, and each
+level starts at its own cut shell (bitwise to one MeshBlock along x1). Cartesian meshes have no
 cut and sweep all cells, layer by layer along x1. The settings are on
 [Keys](KEYS.md).
 
@@ -605,7 +606,7 @@ following. The properties of this section are not verified there.
 |---|---|---|
 | spherical polar with the poles (full sphere, `<mesh>/use_polar_boundary`) under `vet_gd` | accepted, not tested | wedges clear of the poles; the full sphere on the cubed sphere (`*_cs`) |
 | stretched theta (`<mesh>/use_grid_stretch_theta`, `theta_plateau`) under `vet_gd` | accepted, not tested | uniform theta; radial stretching in the star decks |
-| several MeshBlocks along x1 under `vet_gd` | spherical-polar wedges: the levels are swept in turn from the boundary shell handed on (`ScX1Hand`); the first build's intensities and closure are bitwise those of one MeshBlock along x1 (1, 2, 4 levels, 1, 2, 4 ranks); the ray cut is off; tile mode needs tiles of the MeshBlock's lateral size; the solve (multigrid tiles, line solves, Krylov partials per MeshBlock) differs at its tolerance. FATAL on the cubed sphere and the full sphere | `x1_blocks_sp` (ranks and restart bitwise, the difference to one MeshBlock reported) |
+| several MeshBlocks along x1 under `vet_gd` | spherical-polar wedges: the levels are swept in turn from the boundary shell handed on (`ScX1Hand`); the first build's intensities and closure are bitwise those of one MeshBlock along x1 (1, 2, 4 levels, 1, 2, 4 ranks), also with the ray cut (`ScCutSet`: each level from its own cut); tile mode needs tiles of the MeshBlock's lateral size; the solve (multigrid tiles, line solves, Krylov partials per MeshBlock) differs at its tolerance. FATAL on the cubed sphere and the full sphere | `x1_blocks_sp` (ranks and restart bitwise, the difference to one MeshBlock reported) |
 | several MeshBlocks along x1 on a Cartesian mesh (the slab) | the levels swept in turn as on wedges (`ScX1Hand`), the face sums of the boundary shells handed on (`ScSlabFaceX1`); x1 periodic: every pass from the periodic image handed over the wrap links (the other end's exit shells to the end levels' x1 ghosts); the geometry and the shadow gas by the cell's mesh index; bitwise to one MeshBlock with `layout_tile_x1` (Jing-Ze Ma (with Claude Opus 5.5)) | `x1_blocks_cart` (open shadow and periodic radwave: 1 / 2 / 4 MeshBlocks and 2 ranks bitwise) |
 | radiation with MHD (`<mhd>` in place of `<hydro>`; `RadiationVet::EmagBuild` takes \|B\|^2/2 out of the gas energy) | accepted with the SDIRK2 stages of the stars (the stage-1 solve takes the field B^n + g (B* - B^n) through \|B\|^2/2, B* and the flux state's EMFs take the stage-2 CT update with the Heun weights; second order also where the exchange is stiff and with Ohmic and ambipolar diffusion explicit in the stages, `order_mhd`), tested on small boxes and shells of the three geometries with Ohmic and ambipolar diffusion, ideal and general EOS (`mhd_vet`, `mhd_geneos`, `mhd_equil`), linear waves (`mhd_radwave`) and well-balanced envelopes (`mhd_wb`: a field's own J x B truncation is not withheld), a star only as a short test (star_vet on spherical polar with a weak seed field, `problem/star_mhd_beta` = the smallest beta; `dfloor_flux_limit`, `floorcap_rho`, `dt_floor_courant` and the signal-speed taper as under `<hydro>`, `merge_lat_rc` FATAL), not with super-time-stepping; `<hydro>` and `<mhd>` together are FATAL | hydrodynamics only |
 
@@ -616,7 +617,7 @@ following. The properties of this section are not verified there.
 [WORKFLOW.md](WORKFLOW.md): flow charts of a step, a stage, the closure and the linear solve, and the list of files.
 Start in `src/rad_vet/rad_vet_tasks.cpp`.  Outside `src/rad_vet`: `driver/driver.cpp` (the step), `driver/dt_retry.cpp`
 (checkpoint), `utils/imex_sdirk2.hpp` (tableaux), `utils/repro_sum.hpp` (layout-invariant sums),
-`bvals/physics/rad_vet_bcs.cpp`.
+`utils/x1_rows.hpp` (MeshBlock rows along x1), `bvals/physics/rad_vet_bcs.cpp`.
 
 ## 4. How to cite
 
