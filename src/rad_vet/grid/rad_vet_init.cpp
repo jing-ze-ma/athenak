@@ -446,9 +446,9 @@ void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int ni
 bool RadiationVet::MemArenaRays(ScRag &a, const int64_t n) {
   if (!marena_on || marena_sealed) return false;
   const int64_t off = marena_sw;
-  const int64_t need = off + n;
+  const int64_t need = off + RaySpan(n);
   MemArenaGrow(need, false);   // (the earlier array holds zeros, as a new arena)
-  a.d = DvceArray1D<Real>(marena.data() + off, n);
+  a.d = DvceArray1D<RayReal>(reinterpret_cast<RayReal *>(marena.data() + off), n);
   marena_sw = need + ((64 - (need % 64)) % 64);   // 64-Real alignment
   return true;
 }
@@ -470,8 +470,10 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
   }
   ScRag *bound[2] = {&vgd_i, &vgd_i_xb};
   for (ScRag *b : bound) {
-    if (have > 0 && b->d.data() != nullptr && b->d.data() >= o0 && b->d.data() < o1) {
-      b->d = DvceArray1D<Real>(nb.data() + (b->d.data() - o0), b->d.extent(0));
+    const Real *p = reinterpret_cast<const Real *>(b->d.data());
+    if (have > 0 && p != nullptr && p >= o0 && p < o1) {
+      b->d = DvceArray1D<RayReal>(reinterpret_cast<RayReal *>(nb.data() + (p - o0)),
+                                  b->d.extent(0));
     }
   }
   for (DvceArray5D<Real> *w : {&cln_w.o, &cln_w.s}) {   // bound by BindWorkVecs

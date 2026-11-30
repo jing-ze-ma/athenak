@@ -166,7 +166,7 @@ bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
 
 // one cell's directions as a strided row: the address once per cell (dummy: stride 0)
 struct DirRow {
-  Real *p;
+  RadiationVet::RayReal *p;   // (read as Real: the moments sum in Real)
   int64_t s;
   KOKKOS_INLINE_FUNCTION Real operator[](const int d) const {return p[d*s];}
 };
@@ -174,7 +174,7 @@ struct DirRow {
 KOKKOS_INLINE_FUNCTION
 DirRow ScDirRow(const RadiationVet::ScRag &vi, const int m, const int kb, const int jb,
                 const int i) {
-  Real *p = &vi(m,0,kb,jb,i);
+  RadiationVet::RayReal *p = &vi(m,0,kb,jb,i);
   return DirRow{p, (p == vi.d.data() + vi.dummy) ? 0 : 1};
 }
 

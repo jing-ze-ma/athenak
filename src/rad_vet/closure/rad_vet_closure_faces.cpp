@@ -56,7 +56,7 @@ int FvMirror(const DvceArray2D<Real> &dir_, const int d0, const int nd, const in
 
 struct RayIntensity {
   RadiationVet::ScRag vi;
-  DvceArray5D<Real> gl;
+  DvceArray5D<RadiationVet::RayReal> gl;
   int ok, og, ks, js;
   bool six = false;
   int ke = 0, je = 0, is = 0, ie = 0;
@@ -201,15 +201,15 @@ void RadiationVet::RayFaceSums() {
   const bool six = x.cub && vgd_nb1 == 1 && !cln_scmem;
   const bool gl = (x.sph && !axi && pmy_pack->pmesh->three_d &&
                    vgd_nb1 == 1 && !cln_scmem) || six;
-  RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie};
+  RayIntensity gi{vi_, DvceArray5D<RayReal>(), ok, og, ks, js, six, ke, je, is, ie};
   if (gl) {
     const int ng = indcs.ng;
     // (cubed sphere: chunks of clean_halo_vars/4, the build's largest scratch)
     const int nc = std::min(n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
     const int nt = std::max(ke - ks + 1, je - js + 1);
     // (persistent scratch; gl's unwritten rows stay zero, ch is written before read)
-    cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n, six ? 6 : 2, nt,
-                                              std::max(cs.extent_int(4), je - js + 1));
+    cln_gdgl = ScratchView<DvceArray5D<RayReal>>(
+        "cln_gd_gl", nmb1 + 1, n, six ? 6 : 2, nt, std::max(cs.extent_int(4), je - js + 1));
     gi.gl = cln_gdgl;
     // (over the ring's Delta, or (six) cln_st off the arena, where it fits: dead here)
     const std::size_t nch = static_cast<std::size_t>(nmb1 + 1)*nc*cs.extent_int(2)*

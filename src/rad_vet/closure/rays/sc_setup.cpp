@@ -599,7 +599,7 @@ void RadiationVet::ScInit() {
     ScRagAlloc(vgd_i_xb);
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: second-set intensities "
-                << static_cast<double>(vgd_i_xb.d.extent(0))*sizeof(Real)/1.0e9
+                << static_cast<double>(vgd_i_xb.d.extent(0))*sizeof(RayReal)/1.0e9
                 << " GB on rank 0" << std::endl;
     }
   }
@@ -1105,7 +1105,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     const double dense = static_cast<double>(a.nmb)*a.n*(a.nx3 + 2*vgd_w)*
                          (a.nx2 + 2*vgd_w)*c1;
     std::cout << "<rad_vet> vet_gd: ragged per-shell band intensity array "
-              << nd*sizeof(Real)/1.0e9 << " GB on rank 0 (dense band "
+              << nd*sizeof(RayReal)/1.0e9 << " GB on rank 0 (dense band "
               << dense*sizeof(Real)/1.0e9 << " GB)" << std::endl;
   }
 }
@@ -1117,9 +1117,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
 
 void RadiationVet::ScRagThick() {
   if (vgd_i.nth == 0) return;
-  MemArenaGrow(marena_sw + vgd_i.nth, false);   // (both arrays hold zeros)
-  Real *t = marena.data() + marena_sw;
-  marena_sw += vgd_i.nth + ((64 - (vgd_i.nth % 64)) % 64);
+  const int64_t nr = RaySpan(vgd_i.nth);
+  MemArenaGrow(marena_sw + nr, false);   // (both arrays hold zeros)
+  RayReal *t = reinterpret_cast<RayReal *>(marena.data() + marena_sw);
+  marena_sw += nr + ((64 - (nr % 64)) % 64);
   for (ScRag *a : {&vgd_i, &vgd_i_xb}) {
     const int64_t b = t - a->d.data();
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), a->off);
@@ -1130,12 +1131,12 @@ void RadiationVet::ScRagThick() {
     }
     Kokkos::deep_copy(a->off, h);
     if (vgd_ring) Kokkos::deep_copy(a->offc, h);
-    a->d = DvceArray1D<Real>(a->d.data(), b + a->nth);
+    a->d = DvceArray1D<RayReal>(a->d.data(), b + a->nth);
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: the shells below " << vgd_rag_cut
               << " (ray cut " << cln_rcut << ") share one slab, "
-              << vgd_i.nth*sizeof(Real)/1.0e9 << " GB on rank 0" << std::endl;
+              << vgd_i.nth*sizeof(RayReal)/1.0e9 << " GB on rank 0" << std::endl;
   }
 }
 

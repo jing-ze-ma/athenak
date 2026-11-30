@@ -26,6 +26,16 @@
 
 namespace radvet {
 
+// a Real halo buffer read as the intensities' RayReal (VET_RAY_FP32: half the bytes)
+inline DvceArray1D<RadiationVet::RayReal> RayBuf(const DvceArray1D<Real> &b) {
+  return DvceArray1D<RadiationVet::RayReal>(
+      reinterpret_cast<RadiationVet::RayReal *>(b.data()), b.extent(0));
+}
+#if MPI_PARALLEL_ENABLED
+#define MPI_RAY_REAL ((sizeof(RadiationVet::RayReal) == sizeof(float)) ? MPI_FLOAT \
+                                                                       : MPI_ATHENA_REAL)
+#endif
+
 // events behind the per-shell halo pack (rays/sc_sph_halo.cpp)
 void ScPackEvtRecord(const DevExeSpace &ex);
 void ScPackEvtWait(const DevExeSpace &ex);

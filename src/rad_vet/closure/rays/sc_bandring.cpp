@@ -29,7 +29,7 @@ namespace radvet {
 
 // band_ring copy kernel (one thread per value; the last thread sets the tables)
 struct ScRingK {
-  Real *da, *db, *st;
+  RadiationVet::RayReal *da, *db, *st;
   int64_t *aoff, *boff;
   int *awi, *bwi;
   const int64_t *oc, *ocb, *so;

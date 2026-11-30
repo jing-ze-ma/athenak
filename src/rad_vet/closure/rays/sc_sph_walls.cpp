@@ -183,7 +183,7 @@ void RadiationVet::ScTopMirror() {
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     if (!(xf_(m) & 4)) {return;}
     auto top = [&](const int q) {
-      if (!cp) {return vi_(m,q,k+w,j+w,ie);}
+      if (!cp) {return static_cast<Real>(vi_(m,q,k+w,j+w,ie));}
       return all ? fi_(m,off+q,k+ks,j+js,ie) : fi_(m,off+q/n1,k+ks,j+js,q % n1);
     };
     const Real r[3] = {tg_(m,k,j,0)*tg_(m,k,j,3), tg_(m,k,j,0)*tg_(m,k,j,2),

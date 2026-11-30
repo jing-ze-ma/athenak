@@ -574,8 +574,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
   const int i = i0;
   const bool inw = vgd_hinw;
   auto a_ = a;
-  auto csb_ = vgd_csb;
-  auto crb_ = vgd_crb;
+  auto csb_ = RayBuf(vgd_csb);
+  auto crb_ = RayBuf(vgd_crb);
   const int np = static_cast<int>(vgd_prk.size());
   // vet_gd_halo_list_mb: list entries X (this pass) and Y (the other pass) of shell i,
   // and the last writers of the band per pass
@@ -656,7 +656,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
         auto cnt_ = vgd_hlp.cnt;
         long long *sig = vgd_ipc_sig;
         int *err = vgd_ipc_err;
-        const Real *rb_ = vgd_ipc_rbuf + par*vgd_ipc_half;
+        const RayReal *rb_ = reinterpret_cast<const RayReal *>(vgd_ipc_rbuf) +
+                              par*vgd_ipc_half;
         const int ns_ = X.ns, nr = X.nr, nw = X.nw;
         auto dl_ = X.dl;
         auto sr_ = X.sr;
@@ -682,8 +683,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
             ad /= c3_;
             const int v = ad % nv_;
             const int m = ad/nv_;
-            Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
-                        (c - spi.v[p]);
+            RayReal *dst = reinterpret_cast<RayReal *>(prb(p)) + par*phalf(p) + doi.v[p] +
+                           (c - spi.v[p]);
             *dst = a_(m,v,kb,jb,i);
           }
 #if defined(__CUDA_ARCH__)
@@ -735,8 +736,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           ad /= c3_;
           const int v = ad % nv_;
           const int m = ad/nv_;
-          Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
-                      (c - spi.v[p]);
+          RayReal *dst = reinterpret_cast<RayReal *>(prb(p)) + par*phalf(p) + doi.v[p] +
+                         (c - spi.v[p]);
           *dst = a_(m,v,kb,jb,i);
         });
       }
@@ -791,10 +792,10 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
     for (int p = 0; p < np; ++p) {
       const int rk = vgd_prk[p];
       req.emplace_back();
-      MPI_Irecv(crb_.data() + rp_[p], rp_[p+1] - rp_[p], MPI_ATHENA_REAL, rk, 7002,
+      MPI_Irecv(crb_.data() + rp_[p], rp_[p+1] - rp_[p], MPI_RAY_REAL, rk, 7002,
                 vgd_comm, &req.back());
       req.emplace_back();
-      MPI_Isend(csb_.data() + sp[p], sp[p+1] - sp[p], MPI_ATHENA_REAL, rk, 7002,
+      MPI_Isend(csb_.data() + sp[p], sp[p+1] - sp[p], MPI_RAY_REAL, rk, 7002,
                 vgd_comm, &req.back());
     }
     vgd_tpost += tq.seconds();
@@ -851,7 +852,7 @@ void RadiationVet::ScHlEnd() {
   const int c2_ = nx2 + 2*w, c3_ = nx3 + 2*w, nv_ = vgd_n;
   const int i = vgd_hlp.i, px = vgd_hlp.px;
   auto a_ = vgd_hlp.a;
-  DvceArray1D<Real> crb_ = vgd_crb;
+  DvceArray1D<RayReal> crb_ = RayBuf(vgd_crb);
   auto &req = vgd_hlp.req;
   auto &tq = vgd_hlp.tq;
   auto *gwa = vgd_hlp.gwa;
@@ -862,10 +863,11 @@ void RadiationVet::ScHlEnd() {
     // vet_gd_halo_ipc: the values are in my IPC buffer of this parity (k2 waited for
     // them); the scatter reads it in place of crb
     const long long par = vgd_hlp.seq & 1;
-    crb_ = DvceArray1D<Real>(vgd_ipc_rbuf + par*vgd_ipc_half, vgd_ipc_cs);
+    crb_ = DvceArray1D<RayReal>(reinterpret_cast<RayReal *>(vgd_ipc_rbuf) +
+                                par*vgd_ipc_half, vgd_ipc_cs);
     vgd_nexch += 1.0;
     for (int p = 0; p < np; ++p) {
-      vgd_nbyte += static_cast<Real>(sp[p+1] - sp[p])*sizeof(Real);
+      vgd_nbyte += static_cast<Real>(sp[p+1] - sp[p])*sizeof(RayReal);
     }
   } else {
   std::vector<MPI_Status> stat(req.size());
@@ -874,11 +876,11 @@ void RadiationVet::ScHlEnd() {
   vgd_nexch += 1.0;
   for (int p = 0; p < np; ++p) {
     int got = 0;
-    MPI_Get_count(&stat[2*p], MPI_ATHENA_REAL, &got);
+    MPI_Get_count(&stat[2*p], MPI_RAY_REAL, &got);
     if (got != rp_[p+1] - rp_[p]) {
       ScFatal("vet_gd_halo_list: sender and receiver lists disagree");
     }
-    vgd_nbyte += static_cast<Real>(sp[p+1] - sp[p])*sizeof(Real);
+    vgd_nbyte += static_cast<Real>(sp[p+1] - sp[p])*sizeof(RayReal);
   }
   }   // !ipc
   // the scatter (dense unpack of the expanded buffer, on the written entries)

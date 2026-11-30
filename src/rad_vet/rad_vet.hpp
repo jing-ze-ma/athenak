@@ -41,6 +41,13 @@ namespace radvet {
 
 class RadiationVet {
  public:
+  // the ray intensities' storage and halo type: float with
+  // -D Athena_EXTRA_DEFS=VET_RAY_FP32 (the closure sums them in Real), else Real
+#if defined(VET_RAY_FP32)
+  using RayReal = float;
+#else
+  using RayReal = Real;
+#endif
   RadiationVet(MeshBlockPack *ppack, ParameterInput *pin);
   ~RadiationVet();
   // the constructor's parts
@@ -888,7 +895,7 @@ class RadiationVet {
   std::vector<int64_t> cln_fvblk;   // the set in each slot
   std::vector<DvceArray2D<Real>> cln_fvdm;   // the directions with only slot q weighted
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
-  DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
+  DvceArray5D<RayReal> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   // the slots' moments g = M/J (CLN_J: J); a build's scratch
   DvceArray5D<Real> cln_rl;
   DvceArray5D<Real> cln_rr;     // offsets g_{b-j} - g_b, J_{b-j}/J_b (< 0: none), K-1
@@ -1100,9 +1107,10 @@ class RadiationVet {
   // only the lateral band it needs (depth wi(i) <= vgd_w) and only on sides whose
   // neighbour is off-rank. Index space (m, d, k, j, i) with k, j in the band space of
   // depth vgd_w; one slab per (m, i), d fastest, then k, then j. An access outside the
-  // slab goes to a dummy element and is counted (ScRag::oos, must stay 0).
+  // slab goes to a dummy element and is counted (ScRag::oos, must stay 0). Values are
+  // RayReal.
   struct ScRag {
-    DvceArray1D<Real> d;
+    DvceArray1D<RayReal> d;
     Kokkos::View<int64_t**, DevMemSpace> off;  // (m, i): first element of slab (m, i)
     DvceArray1D<int> wi;                       // (i): band depth of shell i
     DvceArray2D<int> sb;                       // (m, 4): band on side k-, k+, j-, j+
@@ -1120,8 +1128,8 @@ class RadiationVet {
       return (k >= k0) && (k < k1) && (j >= j0) && (j < j1);
     }
     KOKKOS_INLINE_FUNCTION
-    Real &operator()(const int m, const int v, const int k, const int j,
-                     const int i) const {
+    RayReal &operator()(const int m, const int v, const int k, const int j,
+                        const int i) const {
       const int wl = wi(i);
       const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
       const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
@@ -1149,6 +1157,10 @@ class RadiationVet {
     }
     size_t extent(const int r) const {return static_cast<size_t>(extent_int(r));}
   };
+  // Reals of arena that hold n RayReals
+  static int64_t RaySpan(const int64_t n) {
+    return (n*static_cast<int64_t>(sizeof(RayReal)) + sizeof(Real) - 1)/sizeof(Real);
+  }
   using ScIView = ScRag;
   ScIView vgd_i;
   ScIView vgd_i_xb;   // the other cross-fade set's intensities
@@ -1211,9 +1223,9 @@ class RadiationVet {
   // several processes per APU, values written into this freshly grown device allocation
   // were at times replaced later by older contents of that memory (docs/vet_clean/BUILD.md s.5)
 #if defined(KOKKOS_ENABLE_HIP)
-  Kokkos::View<Real *, LayoutWrapper, Kokkos::HIPManagedSpace> vgd_rg_store;
+  Kokkos::View<RayReal *, LayoutWrapper, Kokkos::HIPManagedSpace> vgd_rg_store;
 #else
-  DvceArray1D<Real> vgd_rg_store;
+  DvceArray1D<RayReal> vgd_rg_store;
 #endif
   Kokkos::View<int64_t**, DevMemSpace> vgd_rg_dsoff;   // (s, m)
   std::vector<ScRingOp> vgd_rg_pend;
