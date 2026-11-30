@@ -490,6 +490,10 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
       fref_wacc.extent_int(2) != n2 || fref_wacc.extent_int(3) != n3) {
     Kokkos::realloc(fref_wacc, n0, n1, n2, n3);
     Kokkos::deep_copy(fref_wacc, 0.0);
+    if (fref_xsplit) {
+      Kokkos::realloc(fref_macc, n0, n1, n2, n3);
+      Kokkos::deep_copy(fref_macc, 0.0);
+    }
   }
   return fref_wacc;
 }

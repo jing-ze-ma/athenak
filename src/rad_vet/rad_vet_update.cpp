@@ -347,6 +347,10 @@ void RadiationVet::WriteBack() {
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
   const Real fra = FrefWaccStage() ? 1.0 : h/pmy_pack->pmesh->dt;
   const bool wex = wsp;   // no slope carries a payment
+  // force_reference_xsplit: the withheld density is the hydro stages' (fref_macc)
+  const bool xsp = wpa && fref_xsplit;
+  auto mc = xsp ? fref_macc : DvceArray4D<Real>();
+  const Real xmf = FrefWaccStage() ? 1.0 : fra/h;   // (fref_macc to rho a_ref)
   const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
   auto fmd = icr_dm;
   const bool eso = esrc_on;
@@ -477,7 +481,8 @@ void RadiationVet::WriteBack() {
         dlz = tqv(m,2,k,j,i) + x.vol(m,k,j,i)*rc*dw;
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
-      RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
+      RefForce(x, fref, fr, aref, (xsp && aref(m,k,j,i) != 0.0) ?
+               xmf*mc(m,k,j,i)/aref(m,k,j,i) : uh(m,IDN,k,j,i), m, k, j, i, rf);
       for (int n = 0; n < 3; ++n) {   // force_reference
         if (fref != VET_FREF_NONE) dm[n] -= h*rf[n];
       }
@@ -733,7 +738,8 @@ void RadiationVet::WriteBack() {
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
       Real rf[3], q[3][3] = {{1.0, 0.0, 0.0}};
-      RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
+      RefForce(x, fref, fr, aref, (xsp && aref(m,k,j,i) != 0.0) ?
+               xmf*mc(m,k,j,i)/aref(m,k,j,i) : uh(m,IDN,k,j,i), m, k, j, i, rf);
       if (x.cub) CsFrame(x, m, k, j, i, q);
       const Real w = h*CellVolume(x, m, k, j, i);
       a.s[0].Add(w*(q[0][0]*rf[0] + q[0][1]*rf[1] + q[0][2]*rf[2]));

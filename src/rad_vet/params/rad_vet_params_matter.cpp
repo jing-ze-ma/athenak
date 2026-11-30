@@ -359,6 +359,12 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   if (pin->DoesParameterExist("rad_vet", "force_reference_tau_shell")) {
     fref_tau_sh = pin->GetBoolean("rad_vet", "force_reference_tau_shell");
   }
+  // force_reference_xsplit (read only when named; needs force_reference_work = split):
+  // the write-back withholds the reference momentum the hydro stages actually gave
+  // (h rho_stage a_ref, accumulated with the work), not h rho^{n+1} a_ref
+  if (pin->DoesParameterExist("rad_vet", "force_reference_xsplit")) {
+    fref_xsplit = pin->GetBoolean("rad_vet", "force_reference_xsplit") && fref_wsplit;
+  }
   // force_reference_ptot_rmax (with force_reference_tau): the reference is the walk's own
   // radiation pressure difference below this radius (the problem generator's)
   // wb_eos_total (read only when named): the WB walk below force_reference_ptot_rmax

@@ -3981,12 +3981,18 @@ void StarGravity(Mesh *pm, const Real bdt) {
       // (time_scheme = be): the same increment also goes to the
       // accumulator the be solve makes E pay (acc = gam0 acc + increment)
       auto wacc = pvet->FrefWacc();
+      auto macc = pvet->fref_macc;   // (force_reference_xsplit)
+      const bool xs = pvet->fref_xsplit;
+      // (a stage solve withholds h rho_stage a_ref: rho_stage a_ref; a backward-Euler
+      // step the stages' sum, as the work)
+      const Real xb = pvet->FrefWaccStage() ? 1.0 : bdt;
       const Real g0 = pvet->FrefWaccGam0(bdt, pm->dt);
       par_for("star_grav_fws_x", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
         u0(m,IEN,k,j,i) += w;
         wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
+        if (xs) macc(m,k,j,i) = g0*macc(m,k,j,i) + xb*w0(m,IDN,k,j,i)*aref(m,k,j,i);
       });
     } else {
       par_for("star_grav_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,

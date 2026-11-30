@@ -282,6 +282,10 @@ class RadiationVet {
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)
   DvceArray4D<Real> fref_wacc;
+  // force_reference_xsplit: the reference momentum the hydro stages gave, h rho_stage a_ref
+  // accumulated as fref_wacc (FrefWacc allocates both); the write-back withholds it
+  bool fref_xsplit = false;
+  DvceArray4D<Real> fref_macc;
   int fref_hnst = 0;
   Real fref_hgam0[4] = {0.0, 0.0, 0.0, 0.0}, fref_hbeta[4] = {0.0, 0.0, 0.0, 0.0};
   bool FrefWaccOn() const;
