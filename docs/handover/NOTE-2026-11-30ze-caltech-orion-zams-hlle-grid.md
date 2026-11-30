@@ -16,3 +16,4 @@
 - ZG takes the next node, which is likely 02-09 after ZS0 (~07:20 PST).
   - With dt about halved it needs ~8.5 h, so it will be stopped at the holder end (~14:20 PST), at about 0.9-1 d of model time.
 - The 29ag arm-2 l run waits behind ZG.
+- ZP: hpc-sm-02-03 (holder 8774640), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=38 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 6e765b6a (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 04:57:27 PST, srun -t 561 min
