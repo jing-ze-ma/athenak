@@ -757,29 +757,25 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   star_x1r_ = x1rows::Of(pmbp);
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
-  std::vector<Real> gxf, gxv;   // the global x1f (cn1 + 1), x1v (cn1)
+  std::vector<Real> gx1f, gx1v;   // the global x1f (cn1 + 1), x1v (cn1)
   {
     auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
     auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-    gxf = x1rows::Column(pmbp, n1m1 + 2, [&](const int m, const int i) {
+    gx1f = x1rows::Column(pmbp, n1m1 + 2, [&](const int m, const int i) {
       return hf(m,i);});
-    gxv = x1rows::Column(pmbp, n1m1 + 1, [&](const int m, const int i) {
+    gx1v = x1rows::Column(pmbp, n1m1 + 1, [&](const int m, const int i) {
       return hv(m,i);});
   }
-  HostArray2D<Real> gx1f("star_gx1f", 1, cn1 + 1), gx1v("star_gx1v", 1, cn1);
-  for (int i=0; i<=cn1; ++i) gx1f(0,i) = gxf[i];
-  for (int i=0; i<cn1; ++i) gx1v(0,i) = gxv[i];
   // the fine grid spans the OUTERMOST GHOST FACES (the code's own x1f, stretched or
   // not) plus two end-cell widths on each side: on a uniform grid this is the old
   // (ng + 2) dx margin exactly; on a coarse stretched grid the old "at least the mean
   // width" margin reached rho < 1e-14 above the top (v2/runs/P03 fatal)
   Real rlo_g = star_rin_, rhi_g = rtop, dxlo = 0.0, dxhi = 0.0;
   {
-    auto &hx1f = gx1f, &hx1v = gx1v;
-    rlo_g = hx1f(0,0);
-    rhi_g = hx1f(0,cn1);
-    dxlo = hx1f(0,indcs.is+1) - hx1f(0,indcs.is);
-    dxhi = hx1f(0,cie+1) - hx1f(0,cie);
+    rlo_g = gx1f[0];
+    rhi_g = gx1f[cn1];
+    dxlo = gx1f[indcs.is+1] - gx1f[indcs.is];
+    dxhi = gx1f[cie+1] - gx1f[cie];
     // problem/star_grid_dump (default false): rank 0 writes the code's own radial grid
     // (global), "i x1f(i) x1v(i) x1f(i+1)-x1f(i)" for every cell incl. ghosts (i = 0 is
     // the first ghost; active cells is..ie), to <basename>.x1grid.txt
@@ -791,10 +787,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (fp != nullptr) {
         fprintf(fp, "# is = %d ie = %d; i x1f x1v dx1\n", indcs.is, cie);
         for (int i=0; i<cn1; ++i) {
-          fprintf(fp, "%d %.17e %.17e %.17e\n", i, hx1f(0,i), hx1v(0,i),
-                  hx1f(0,i+1) - hx1f(0,i));
+          fprintf(fp, "%d %.17e %.17e %.17e\n", i, gx1f[i], gx1v[i],
+                  gx1f[i+1] - gx1f[i]);
         }
-        fprintf(fp, "%d %.17e\n", cn1, hx1f(0,cn1));
+        fprintf(fp, "%d %.17e\n", cn1, gx1f[cn1]);
         fclose(fp);
       }
     }
@@ -1349,12 +1345,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                     "1", __LINE__);
         }
         const Real atol = pin->GetOrAddReal("problem","star_ic_rad_atm_tol",1.0e-12);
-        auto &ax1v = gx1v, &ax1f = gx1f;
         const int n1 = cn1, aie = cie;
         const Real rpa = frph();
         int ia = -1;
         for (int i=0; i<n1; ++i) {
-          if (ax1v(0,i) >= rpa) {
+          if (gx1v[i] >= rpa) {
             ia = i;
             break;
           }
@@ -1363,7 +1358,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
           StarFatal("problem/star_ic_rad_atm_force = module: R_ph not inside the mesh",
                     __LINE__);
         }
-        const int n0 = static_cast<int>(floor((ax1f(0,ia) - star_rlo_)/star_dr_));
+        const int n0 = static_cast<int>(floor((gx1f[ia] - star_rlo_)/star_dr_));
         auto lin = [&](const std::vector<Real> &a, const Real r) {   // as StarLinInterp
           Real x = (r - star_rlo_)/star_dr_;
           int n = static_cast<int>(floor(x));
@@ -1373,8 +1368,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
           return (1.0 - w)*a[n] + w*a[n+1];
         };
         std::vector<Real> cf(n1 + 1), cd(n1), ctt(n1), ckk, cdx(n1), ph0(n1, 1.0);
-        for (int i=0; i<=n1; ++i) cf[i] = lin(hF, ax1f(0,i));
-        for (int i=0; i<n1; ++i) cdx[i] = ax1f(0,i+1) - ax1f(0,i);
+        for (int i=0; i<=n1; ++i) cf[i] = lin(hF, gx1f[i]);
+        for (int i=0; i<n1; ++i) cdx[i] = gx1f[i+1] - gx1f[i];
         hatm_c.assign(n1, 1.0);
         hatm_f.assign(nf, 1.0);
         int ait = 0, natm = 0;
@@ -1382,8 +1377,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         for (int it=0; it<amaxit; ++it) {
           ++ait;
           for (int i=0; i<n1; ++i) {
-            cd[i] = flog(hd, ax1v(0,i));
-            ctt[i] = flog(tcur, ax1v(0,i));
+            cd[i] = flog(hd, gx1v[i]);
+            ctt[i] = flog(tcur, gx1v[i]);
           }
           StarKtEval(otr, cd, ctt, ckk);
           dph = 0.0;
@@ -1409,10 +1404,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
             ph0 = hatm_c;
             for (int i=ia; i<=aie; ++i) {
               const Real gg = (hatm_c[i] - 1.0)*ckk[i]*0.5*(cf[i] + cf[i+1])/cl
-                              /(star_gm_/SQR(ax1v(0,i)));
+                              /(star_gm_/SQR(gx1v[i]));
               if (gg > gpre) {
                 gpre = gg;
-                rgpre = ax1v(0,i);
+                rgpre = gx1v[i];
               }
             }
           }
@@ -1422,12 +1417,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
           for (int n=n0+1; n<nf; ++n) {
             const Real r = hr[n];
             Real p = 1.0;
-            if (r <= ax1v(0,ia)) {
+            if (r <= gx1v[ia]) {
               p = hatm_c[ia];
-            } else if (r < ax1v(0,aie)) {
+            } else if (r < gx1v[aie]) {
               int i = ia;
-              while (i < aie && ax1v(0,i+1) <= r) ++i;
-              const Real w = (r - ax1v(0,i))/(ax1v(0,i+1) - ax1v(0,i));
+              while (i < aie && gx1v[i+1] <= r) ++i;
+              const Real w = (r - gx1v[i])/(gx1v[i+1] - gx1v[i]);
               p = (1.0 - w)*hatm_c[i] + w*hatm_c[i+1];
             } else {
               p = hatm_c[aie];
@@ -1487,7 +1482,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         // construction up to the fixed-point tolerance; printed)
         for (int i=ia; i<=aie; ++i) {
           const Real gg = (hatm_c[i] - 1.0)*ckk[i]*0.5*(cf[i] + cf[i+1])/cl
-                          /(star_gm_/SQR(ax1v(0,i)));
+                          /(star_gm_/SQR(gx1v[i]));
           gpost = std::max(gpost, gg);
         }
         ftau();
@@ -1501,7 +1496,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
             pmx0 = std::max(pmx0, ph0[i]);
           }
           std::cout << "star_vet: star_ic_rad_atm_force = module: atmosphere from cell "
-                    << ia << " (lower face " << ax1f(0,ia) << ", R_ph " << rpa << " -> "
+                    << ia << " (lower face " << gx1f[ia] << ", R_ph " << rpa << " -> "
                     << frph() << "), " << natm << " cells above the floor, " << ait
                     << " passes (last max |dphi| " << dph << ", march residual " << rmxa
                     << "); phi max " << pmx0 << " (old IC) -> " << pmx
@@ -1521,10 +1516,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
           }
           for (int i=ia; i<=aie; ++i) {
             if (!(cd[i] > dfl*(1.0 + 1.0e-6))) break;
-            std::cout << "star_vet:   atm cell " << i << " r/R_ph " << ax1v(0,i)/rpa
+            std::cout << "star_vet:   atm cell " << i << " r/R_ph " << gx1v[i]/rpa
                       << " rho " << cd[i] << " T [K] " << ctt[i]*star_tk << " phi "
                       << ph0[i] << " -> " << hatm_c[i] << ", Gamma "
-                      << ckk[i]*0.5*(cf[i] + cf[i+1])/cl/(star_gm_/SQR(ax1v(0,i)))
+                      << ckk[i]*0.5*(cf[i] + cf[i+1])/cl/(star_gm_/SQR(gx1v[i]))
                       << std::endl;
           }
         }
@@ -2091,7 +2086,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // (the global column: cpc, cpf, car of Phi_eff and a_ref, written back by scat)
     const int n1 = cn1;
     const int is = indcs.is, ie = cie, k0 = indcs.ks, j0 = indcs.js;
-    auto &hx1v = gx1v;
     auto hpc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ph->phicc_wb);
     auto hpf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ph->phi_wb_x1f);
     auto har = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->arad_ref);
@@ -2124,11 +2118,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return exp((1.0 - w)*log(a[i]) + w*log(a[i+1]));
     };
     for (int i=0; i<n1; ++i) {
-      dc[i] = logint(hd, hx1v(0,i));
-      ec[i] = logint(he, hx1v(0,i));
+      dc[i] = logint(hd, gx1v[i]);
+      ec[i] = logint(he, gx1v[i]);
       if (hlin) {   // star_ic_profile: the profile (rho, T) is the column
         Real tl, fl, p, cr, ct, cv;
-        lprof(hx1v(0,i), dc[i], tl, fl);
+        lprof(gx1v[i], dc[i], tl, fl);
         eos.ThermoAt(dc[i], tl/star_tk, ec[i], p, cr, ct, cv);
       }
       tc[i] = eos.Temperature(dc[i], ec[i]);
@@ -2179,7 +2173,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // fixed point diverges); (b) the TOP cell: the march is anchored at the top ghost
     // and, at fixed T, hydrostatic balance is homogeneous in rho, so a change there
     // rescales rho of the WHOLE column (-1.2 %, v2/runs/mG2) against the reference.
-    auto &hx1f = gx1f;
     auto linF = [&](const Real r) {
       Real x = (r - star_rlo_)/star_dr_;
       int n = static_cast<int>(floor(x));
@@ -2203,7 +2196,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // star_wind_ic: the march starts below r_c (the wind cells keep their IC)
     int ianc = ie;
     if (wic) {
-      while (ianc > is && !(hx1v(0,ianc) < wrc)) --ianc;
+      while (ianc > is && !(gx1v[ianc] < wrc)) --ianc;
     }
     // problem/star_ic_balance_rmax [cm] (default none = the top ghost): the march starts
     // below this radius and the cells above keep the column state.  For a column that
@@ -2211,14 +2204,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // hydrostatic, and anchored there the march would rescale the whole column
     if (pin->DoesParameterExist("problem","star_ic_balance_rmax")) {
       const Real rbm = pin->GetReal("problem","star_ic_balance_rmax");
-      while (ianc > is && !(hx1v(0,ianc) < rbm)) --ianc;
+      while (ianc > is && !(gx1v[ianc] < rbm)) --ianc;
     }
     // the anchor cell ianc+1 takes the COLUMN's own state for the march (the wind
     // there is not hydrostatic; its density would rescale the whole column)
     if (wic && ianc < ie) {
       const int ia = ianc + 1;
-      dc[ia] = logint(hdc, hx1v(0,ia));
-      ec[ia] = logint(hec, hx1v(0,ia));
+      dc[ia] = logint(hdc, gx1v[ia]);
+      ec[ia] = logint(hec, gx1v[ia]);
       tc[ia] = eos.Temperature(dc[ia], ec[ia]);
       bd[ia] = dc[ia];
       be[ia] = ec[ia];
@@ -2260,15 +2253,15 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     };
     if (adpr) {
       std::vector<Real> af(n1);
-      Real prl = ar*SQR(SQR(tfc(hx1f(0,0))))/3.0;
+      Real prl = ar*SQR(SQR(tfc(gx1f[0])))/3.0;
       for (int i=0; i<n1; ++i) {
-        const Real prr = ar*SQR(SQR(tfc(hx1f(0,i+1))))/3.0;
-        af[i] = -(prr - prl)/(dc[i]*(hx1f(0,i+1) - hx1f(0,i)));
+        const Real prr = ar*SQR(SQR(tfc(gx1f[i+1])))/3.0;
+        af[i] = -(prr - prl)/(dc[i]*(gx1f[i+1] - gx1f[i]));
         prl = prr;
       }
       for (int i=0; i<n1; ++i) {
-        cpc[i] = cpf[i] + seg(af[i], hx1f(0,i), hx1v(0,i));
-        cpf[i+1] = cpf[i] + seg(af[i], hx1f(0,i), hx1f(0,i+1));
+        cpc[i] = cpf[i] + seg(af[i], gx1f[i], gx1v[i]);
+        cpf[i+1] = cpf[i] + seg(af[i], gx1f[i], gx1f[i+1]);
       }
       scat(hpc, cpc, n1m1 + 1, 0, n1);
       scat(hpf, cpf, n1m1 + 2, 1, n1 + 1);
@@ -2308,7 +2301,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         const int i = is + n;
         const Real rkc = bd[i]*hkk(n), rku = bd[i+1]*hkk(n+1);
         const Real rkl = (n == 0) ? rkc : 0.5*(rkc + bd[i-1]*hkk(n-1));
-        const Real anew = 0.5*(rkl*linF(hx1f(0,i)) + 0.5*(rkc + rku)*linF(hx1f(0,i+1)))
+        const Real anew = 0.5*(rkl*linF(gx1f[i]) + 0.5*(rkc + rku)*linF(gx1f[i+1]))
                           /(cl*bd[i]);
         if (outer > 0) wchg = std::max(wchg, fabs(anew/aw[n] - 1.0));
         aw[n] = anew;
@@ -2318,8 +2311,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       pf[NW] = pf_top;
       for (int n=NW-1; n>=0; --n) {
         const int i = is + n;
-        pf[n] = pf[n+1] - seg(aw[n], hx1f(0,i), hx1f(0,i+1));
-        pc[n] = pf[n] + seg(aw[n], hx1f(0,i), hx1v(0,i));
+        pf[n] = pf[n+1] - seg(aw[n], gx1f[i], gx1f[i+1]);
+        pc[n] = pf[n] + seg(aw[n], gx1f[i], gx1v[i]);
       }
       for (int i=0; i<is; ++i) {
         cpc[i] = gpc[i] + pf[0];
@@ -2355,20 +2348,20 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       Real tdm = 0.0, rdm = 0.0;
       for (int i=is; i<=ie; ++i) {
         Real tr = 0.0, dl, fl;
-        if (hlin) lprof(hx1v(0,i), dl, tr, fl);
+        if (hlin) lprof(gx1v[i], dl, tr, fl);
         const Real dv = fabs(eos.Temperature(bd[i], be[i])*star_tk
-                             /(hlin ? tr : logint(hTcol, hx1v(0,i))) - 1.0);
+                             /(hlin ? tr : logint(hTcol, gx1v[i])) - 1.0);
         if (dv > tdm) {
           tdm = dv;
-          rdm = hx1v(0,i);
+          rdm = gx1v[i];
         }
       }
       std::cout << "star_vet: star_ic_balance cells: max |T/T_col - 1| = " << tdm
                 << " at r = " << rdm << std::endl;
     }
     if (wic && ianc < ie) {   // the anchor cell is a wind cell again
-      bd[ianc+1] = logint(hd, hx1v(0,ianc+1));
-      be[ianc+1] = logint(he, hx1v(0,ianc+1));
+      bd[ianc+1] = logint(hd, gx1v[ianc+1]);
+      be[ianc+1] = logint(he, gx1v[ianc+1]);
     }
     Kokkos::realloc(star_bd_, n1);
     Kokkos::realloc(star_be_, n1);
@@ -2382,7 +2375,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     Kokkos::deep_copy(star_be_, h2);
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: star_ic_balance: max |rho/rho_col - 1| = " << dmax
-                << " at r = " << hx1v(0,imax) << ", max face residual |PR/PL - 1| = "
+                << " at r = " << gx1v[imax] << ", max face residual |PR/PL - 1| = "
                 << rmax << ", wall cells a_ref (module form), last change " << wchg
                 << "; wall ghost/edge rho " << bd[is-1]/bd[is] << " T " << tc[is-1]/tc[is]
                 << std::endl;
@@ -2419,13 +2412,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- the frozen MLT flux on the x1 faces (problem/mlt_flux_frozen)
   if (star_mlt_) {
-    auto &hx1f = gx1f;
     const int nfc = cn1 + 1;
     Kokkos::realloc(star_fm_, nfc);
     auto hfm = Kokkos::create_mirror_view(star_fm_);
     Real fmax = 0.0, rmx = 0.0;
     for (int i=0; i<nfc; ++i) {
-      const Real r = hx1f(0,i);
+      const Real r = gx1f[i];
       Real x = (r - star_rlo_)/star_dr_;
       int n = static_cast<int>(floor(x));
       n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
@@ -2449,7 +2441,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       auto hfb = Kokkos::create_mirror_view(star_fb_);
       const Real fw = hfm(indcs.is);
       for (int i=0; i<nfc; ++i) {
-        const Real r = hx1f(0,i);
+        const Real r = gx1f[i];
         Real x = 1.0 - (r - star_rin_)/star_bheat_;
         x = (x < 0.0) ? 0.0 : ((x > 1.0) ? 1.0 : x);
         hfb(i) = fw*SQR(star_rin_/r)*x;
@@ -2468,7 +2460,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       star_lmx_ = 0.0;
       star_r2o_.assign(nfc, 0.0);
       for (int i=0; i<nfc; ++i) {
-        star_r2o_[i] = SQR(hx1f(0,i))*omg;
+        star_r2o_[i] = SQR(gx1f[i])*omg;
         star_lmx_ = std::max(star_lmx_, hfm(i)*star_r2o_[i]);
       }
     }
@@ -2477,7 +2469,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     {
       const Real tp = pin->GetOrAddReal("problem","mlt_closure_taper",0.01);
       for (int i=0; i<nfc; ++i) {
-        const Real r = hx1f(0,i);
+        const Real r = gx1f[i];
         Real x = (r - star_rlo_)/star_dr_;
         int n = static_cast<int>(floor(x));
         n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
@@ -2843,10 +2835,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         star_plnp_.push_back(q.first);
         star_pfm_.push_back(q.second);
       }
-      auto &hx1f = gx1f;
-      star_ftot_.assign(nfc, 0.0);
+        star_ftot_.assign(nfc, 0.0);
       for (int i=0; i<nfc; ++i) {
-        const Real r = hx1f(0,i);
+        const Real r = gx1f[i];
         Real x = (r - star_rlo_)/star_dr_;
         int n = static_cast<int>(floor(x));
         n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
