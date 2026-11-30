@@ -13,3 +13,10 @@
   - (Orion CPU: a) pass1 2.338e-11, b) pass1 1.040e-09; rc 0; 0 CW)
   - a) ray cut lines: 0, first ``, last ``
   - b) ray cut lines: 0, first ``, last ``
+
+## Step 4: t9l62 production deck (prod_c4_1124/t9l62/deck.athinput), 20 cycles fresh, 4 ranks on hpc-sm-02-09 alone; A = athena_n20_59a0ae007 (md5 3f10978b), B = athena_n21_97c3fe6f9
+- (30a wbguard is separately run on its own branch build 551cee6ac as ordered; this is the extra next21 data point)
+- t9l62_A rc=FATAL(4) wall=15 s end:  CW 0 DT_RETRY 0 wb_guard lines 0 nonzero 0 max 0 dt first/last 
+- t9l62_B rc=FATAL(4) wall=9 s end:  CW 0 DT_RETRY 0 wb_guard lines 0 nonzero 0 max 0 dt first/last 
+- t9l62 hydro.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
+- t9l62 user.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
