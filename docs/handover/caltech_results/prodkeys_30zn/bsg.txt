@@ -1,0 +1,103 @@
+########## prod_c1_1124/bsg
+## deck (current, trunk-only after 30zj/30zm): prod_c1_1124/bsg/deck.athinput md5 0ac78f2705b80a4f2c9f21d75ad90dd8
+## launch deck prod_c1_1124/decks/IA123_bsg.athinput md5 0ac78f2705b80a4f2c9f21d75ad90dd8 (identical to the run copy)
+## old-binary copy prod_c1_1124/bsg/deck.athinput.bak_1130zj md5 05ef842f0b5a16c999bbc8133ee3096b; its <problem> block is identical to the current one: yes
+```
+<problem>
+he_seed_band = old   # FRESHPREP
+he_seed = 0.0   # FRESHPREP
+he_ic_profile = true   # FRESHPREP
+he_ic_profile_file = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/linhao_profile_full.txt   # FRESHPREP
+he_ic_profile_amp = 0.05   # FRESHPREP
+he_ic_profile_rho_thr     = 6.15245e-7     # his rho > 0.01 code x density_unit 6.15245e-5 (his athinput.bsg_star.rusty)
+he_ic_profile_seed_group = true   # lhxseed-1106: one deviate per merged group, as his coarse cells
+he_ic_profile_rng         = 0              # splitmix64(global cell index) seed
+he_ic_profile_gconst      = 6.67408e-8     # Athena++ Constants::grav_const_cgs (his g(rmax) = G M_rmax / rmax^2)
+he_ic_profile_gext        = invsq          # [USER 11-04] atmosphere above rmax hydrostatic in GM/r^2 (his cpp:429 r^+2 = r2)
+he_bc_linhao = false   # FRESHPREP
+he_ic_rad                = file           # ORIGINAL IC (fresh default sph1d)
+he_ic_eint_from_t        = false          # ORIGINAL IC (PIN defaults-1009)
+user_srcs   = true
+user_hist   = true
+he_gm = 2.62502e27   # FRESHPREP
+he_gravity = wb   # FRESHPREP
+he_ic_file = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/ic_ma2026_f0.txt   # FRESHPREP
+he_opac_table = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt   # FRESHPREP
+he_planck_table = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/planck_ext2_gs98_x0.70_z0.008.txt   # FRESHPREP
+he_nfine    = 262144
+he_tau_int  = 1.0
+he_ic_cols  = 5
+he_wall_zero_flux = true   # FRESHPREP
+he_ic_balance = false            # the Ma IC AS IS (paper: no re-balance)
+mlt_flux_frozen = false          # radiative-only IC, no MLT deposit
+he_wall_closed = true   # FRESHPREP
+mlt_closure    = frozen
+he_grid_dump   = true
+he_bc_outer = copy     # [HIS] cpp:916-931 with he_bc_outer_r2 below
+he_bc_outer_r2 = true  # [HIS] Outflow_X1: outflow ghost rho ~ r^-2 (cpp:925), inflow rho copy + v_r 0
+he_bc_inner = wall   # FRESHPREP
+```
+## command-line keys (EX= of chunks.txt, every chunk):
+          1 EX=
+## newest rst: prod_c1_1124/bsg/rst/bsg3d.00009.rst (2026-11-24 22:21:54); <problem> block of its parameter header ('Default value added at run time' lines marked <<DEFAULT)
+```
+<problem>
+he_seed_band             = old                                                                                             # FRESHPREP
+he_seed                  = 0.0                                                                                             # FRESHPREP
+he_ic_profile            = true                                                                                            # FRESHPREP
+he_ic_profile_file       = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/linhao_profile_full.txt                 # FRESHPREP
+he_ic_profile_amp        = 0.05                                                                                            # FRESHPREP
+he_ic_profile_rho_thr    = 6.15245e-7                                                                                      # his rho > 0.01 code x density_unit 6.15245e-5 (his athinput.bsg_star.rusty)
+he_ic_profile_seed_group = true                                                                                            # lhxseed-1106: one deviate per merged group, as his coarse cells
+he_ic_profile_rng        = 0                                                                                               # splitmix64(global cell index) seed
+he_ic_profile_gconst     = 6.67408e-8                                                                                      # Athena++ Constants::grav_const_cgs (his g(rmax) = G M_rmax / rmax^2)
+he_ic_profile_gext       = invsq                                                                                           # [USER 11-04] atmosphere above rmax hydrostatic in GM/r^2 (his cpp:429 r^+2 = r2)
+he_bc_linhao             = false                                                                                           # FRESHPREP
+he_ic_rad                = file                                                                                            # ORIGINAL IC (fresh default sph1d)
+he_ic_eint_from_t        = false                                                                                           # ORIGINAL IC (PIN defaults-1009)
+user_srcs                = true                                                                                            
+user_hist                = true                                                                                            
+he_gm                    = 2.62502e27                                                                                      # FRESHPREP
+he_gravity               = wb                                                                                              # FRESHPREP
+he_ic_file               = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/ic_ma2026_f0.txt                        # FRESHPREP
+he_opac_table            = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt # FRESHPREP
+he_planck_table          = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/planck_ext2_gs98_x0.70_z0.008.txt       # FRESHPREP
+he_nfine                 = 262144                                                                                          
+he_tau_int               = 1.0                                                                                             
+he_ic_cols               = 5                                                                                               
+he_wall_zero_flux        = true                                                                                            # FRESHPREP
+he_ic_balance            = false                                                                                           # the Ma IC AS IS (paper: no re-balance)
+mlt_flux_frozen          = false                                                                                           # radiative-only IC, no MLT deposit
+he_wall_closed           = true                                                                                            # FRESHPREP
+mlt_closure              = frozen                                                                                          
+he_grid_dump             = true                                                                                            
+he_bc_outer              = copy                                                                                            # [HIS] cpp:916-931 with he_bc_outer_r2 below
+he_bc_outer_r2           = true                                                                                            # [HIS] Outflow_X1: outflow ghost rho ~ r^-2 (cpp:925), inflow rho copy + v_r 0
+he_bc_inner              = wall                                                                                            # FRESHPREP
+nan_report               = 0                                                                                               # Default value added at run time   <<DEFAULT
+hot_jupiter              = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_wind_ic               = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_ic_rad_thin           = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_esrc_const            = 0                                                                                               # Default value added at run time   <<DEFAULT
+mlt_ramp_start           = auto                                                                                            # Default value added at run time   <<DEFAULT
+mlt_ramp_time            = auto                                                                                            # Default value added at run time   <<DEFAULT
+mlt_src_time             = start                                                                                           # Default value added at run time   <<DEFAULT
+he_sponge_rate           = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_sponge_r0             = 3678033179373.9487                                                                              # Default value added at run time   <<DEFAULT
+he_sponge_form           = lawson                                                                                          # Default value added at run time   <<DEFAULT
+he_ic_rad_atm_post       = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_k                = 4                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_rlo              = 1391400000000                                                                                   # Default value added at run time   <<DEFAULT
+he_seed_rhi              = 3678033179373.9487                                                                              # Default value added at run time   <<DEFAULT
+he_seed_nk               = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_rad              = 0                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_kmin             = 1                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_kmax             = 2                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_rng              = 1234                                                                                            # Default value added at run time   <<DEFAULT
+he_seed_signs            = positive                                                                                        # Default value added at run time   <<DEFAULT
+he_seed_kdist            = box                                                                                             # Default value added at run time   <<DEFAULT
+```
+## candidate-removal keys found (deck | rst):
+    deck: 
+    rst: 
+## star_sponge_form: deck 0 line(s); rst: 

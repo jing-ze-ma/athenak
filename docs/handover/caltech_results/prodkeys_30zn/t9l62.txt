@@ -1,0 +1,107 @@
+########## prod_c4_1124/t9l62
+## deck (current, trunk-only after 30zj/30zm): prod_c4_1124/t9l62/deck.athinput md5 1e8d4cfddf855467eb3c86adfe00fc5e
+## launch deck prod_c4_1124/decks/IA123_t9l62.athinput md5 1e8d4cfddf855467eb3c86adfe00fc5e (identical to the run copy)
+## old-binary copy prod_c4_1124/t9l62/deck.athinput.bak_1130zj md5 f2e3b57d239f67e20b88ab89987e3323; its <problem> block is identical to the current one: yes
+```
+<problem>
+he_ic_balance = false
+he_seed_band             = n2                     # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
+# (removed: BSG-only) he_seed                  = 0.0            # LI: the 1e-6 T seed is REPLACED by the Linhao perturbation
+he_ic_profile             = false                  # IC from he_ic_file (no Ma+2026 IC/seed)
+# [OURWALL 11-13] dropped (read only with he_bc_linhao / he_ic_linhao): he_ic_linhao_file        = /viper/ptmp2/jinma/orion_stag2/calsmoke/in/t9l62/prof_t9l62_LIC.txt # [IC] ghost T, rho = IC (fixed), F_r = L_IC/(4 pi r^2) (S22 sect 2.1 fixed T, rho, F_r ghosts)
+# (removed: BSG-only) he_ic_linhao_amp         = 0.05           # his rho *= 1 + 0.05 (U - 0.5)
+# (removed: BSG-only) he_ic_linhao_rho_thr     = 6.15245e-7     # his rho > 0.01 code x density_unit 6.15245e-5 (his athinput.bsg_star.rusty)
+# (removed: BSG-only) he_ic_linhao_seed_group = true   # lhxseed-1106: one deviate per merged group, as his coarse cells
+# (removed: BSG-only) he_ic_linhao_rng         = 0              # splitmix64(global cell index) seed
+# (removed: BSG-only) he_ic_linhao_gconst      = 6.67408e-8     # Athena++ Constants::grav_const_cgs (his g(rmax) = G M_rmax / rmax^2)
+# (removed: BSG-only) he_ic_linhao_gext        = invsq          # [USER 11-04] atmosphere above rmax hydrostatic in GM/r^2 (his cpp:429 r^+2 = r2)
+he_bc_linhao             = false                  # [OURWALL 11-13] was true: no Ma+2026 ghost-bath radiation; inner face = implicit_bc_x1min flux = implicit_flux_x1min (L_IC), M1FillGhost ghosts
+# [OURWALL 11-13] dropped (read only with he_bc_linhao / he_ic_linhao): he_bc_linhao_rad         = halfrange      # [HIS] cpp:969-1034 half-range ghost intensities, DO upwind face (M1 face flux + VET outward rays); <mu>_+ of his 120-angle LQ10 set
+# [OURWALL 11-13] dropped (read only with he_bc_linhao / he_ic_linhao): he_bc_linhao_diss        = none           # [USER 11-04] inner-face dissipation: none (central average; his stock Athena++ HLLE would add ~1/(taucell tau) x the E jump)
+# [OURWALL 11-13] dropped (read only with he_bc_linhao / he_ic_linhao): he_bc_linhao_fis = iter   # vstarfix-1106 (F_is = Picard iterate, not the shifted F0^n)
+he_ic_rad                = file           # ORIGINAL IC (fresh default sph1d)
+he_ic_eint_from_t        = true                   # eint from the IC T with the code EOS
+user_srcs   = true
+user_hist   = true
+he_gm                    = 7.4033817458e+27       # [PAPER/IC] M_core 56 Msun (Table 1) = 55.77 Msun of the IC HSE fit (G 6.67408e-8, Msun 1.989e33)
+he_gravity = wb   # FRESHPREP
+he_ic_file               = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/t9l62/ic_t9l62_LIC.txt # [IC] Y.-F. Jiang init_outburst.txt (T9L6.2 IC) as is, cgs, F_r = L_IC/(4 pi r^2); below 24.2286 Rsun (ghosts + margin only) RK4 HSE+diffusion extension
+he_opac_table            = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt # [PAPER-closest] OPAL (gs98, MESA kap) X 0.70 Z 0.02; X not stated
+he_planck_table          = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/planck_ext2_gs98_x0.70_z0.02.txt # [NS source] TOPS/Ferguson Planck X 0.70 Z 0.02 (paper: OPAL Planck, source not given)
+he_nfine                 = 262144                 # 
+he_tau_int  = 1.0
+he_ic_cols               = 5                      # 
+he_wall_zero_flux        = true                   # [OURWALL 11-13] was false: inner face mass/transverse-mom/energy flux removed (as HG262); NOTE also drops INFLOW at the top face
+mlt_flux_frozen = false          # radiative-only IC, no MLT deposit
+he_wall_closed           = true                   # [OURWALL 11-13] was false: wall face sees the exact mirror state, zero mass flux to round-off (as HG262)
+mlt_closure    = frozen
+he_grid_dump   = true
+he_bc_outer              = copy                   # [PAPER] open top (Schultz+2022); outflow ghosts, no inflow
+he_bc_outer_r2           = false                  # plain copy (r^-2 ghost density was Ma+2026-specific)
+he_bc_inner              = wall                   # [OURWALL 11-13] was zerocontact: production closed wall (HG262/RSG): scaled-IC-profile ghosts, v_r mirrored
+# [OURWALL 11-13] dropped (read only with he_bc_linhao / he_ic_linhao): he_bc_linhao_mu1         = 0.5085136694622286     # <mu>_+ of the LQ8 set (80 dirs)
+```
+## command-line keys (EX= of chunks.txt, every chunk):
+          1 EX=
+          1 EX=rad_vet/time2_gtime_slope=true rad_vet/clean_stag_thinf=true rad_vet/clean_stag_lat_sums=true rad_vet/clean_stag_tie_gid=true rad_vet/clean_stag_opac_drag=true rad_vet/vet_gd_allow_clamp=false hydro/vceil=3.0e8 rad_vet/clean_pc_sweep=rb rad_vet/clean_stag_mg_levels=2 time/cfl_number=0.3 rad_vet/clean_conv_max=1e-5
+## newest rst: prod_c4_1124/t9l62/rst/t9l62.00012.rst (2026-11-25 15:51:30); <problem> block of its parameter header ('Default value added at run time' lines marked <<DEFAULT)
+```
+<problem>
+he_ic_balance      = false                                                                                             
+he_seed_band       = n2                                                                                                # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
+he_ic_profile      = false                                                                                             # IC from he_ic_file (no Ma+2026 IC/seed)
+he_bc_linhao       = false                                                                                             # [OURWALL 11-13] was true: no Ma+2026 ghost-bath radiation; inner face = implicit_bc_x1min flux = implicit_flux_x1min (L_IC), M1FillGhost ghosts
+he_ic_rad          = file                                                                                              # ORIGINAL IC (fresh default sph1d)
+he_ic_eint_from_t  = true                                                                                              # eint from the IC T with the code EOS
+user_srcs          = true                                                                                              
+user_hist          = true                                                                                              
+he_gm              = 7.4033817458e+27                                                                                  # [PAPER/IC] M_core 56 Msun (Table 1) = 55.77 Msun of the IC HSE fit (G 6.67408e-8, Msun 1.989e33)
+he_gravity         = wb                                                                                                # FRESHPREP
+he_ic_file         = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/t9l62/ic_t9l62_LIC.txt                        # [IC] Y.-F. Jiang init_outburst.txt (T9L6.2 IC) as is, cgs, F_r = L_IC/(4 pi r^2); below 24.2286 Rsun (ghosts + margin only) RK4 HSE+diffusion extension
+he_opac_table      = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt # [PAPER-closest] OPAL (gs98, MESA kap) X 0.70 Z 0.02; X not stated
+he_planck_table    = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/planck_ext2_gs98_x0.70_z0.02.txt       # [NS source] TOPS/Ferguson Planck X 0.70 Z 0.02 (paper: OPAL Planck, source not given)
+he_nfine           = 262144                                                                                            # 
+he_tau_int         = 1.0                                                                                               
+he_ic_cols         = 5                                                                                                 # 
+he_wall_zero_flux  = true                                                                                              # [OURWALL 11-13] was false: inner face mass/transverse-mom/energy flux removed (as HG262); NOTE also drops INFLOW at the top face
+mlt_flux_frozen    = false                                                                                             # radiative-only IC, no MLT deposit
+he_wall_closed     = true                                                                                              # [OURWALL 11-13] was false: wall face sees the exact mirror state, zero mass flux to round-off (as HG262)
+mlt_closure        = frozen                                                                                            
+he_grid_dump       = true                                                                                              
+he_bc_outer        = copy                                                                                              # [PAPER] open top (Schultz+2022); outflow ghosts, no inflow
+he_bc_outer_r2     = false                                                                                             # plain copy (r^-2 ghost density was Ma+2026-specific)
+he_bc_inner        = wall                                                                                              # [OURWALL 11-13] was zerocontact: production closed wall (HG262/RSG): scaled-IC-profile ghosts, v_r mirrored
+nan_report         = 0                                                                                                 # Default value added at run time   <<DEFAULT
+hot_jupiter        = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_wind_ic         = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_ic_rad_thin     = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_esrc_const      = 0                                                                                                 # Default value added at run time   <<DEFAULT
+mlt_ramp_start     = auto                                                                                              # Default value added at run time   <<DEFAULT
+mlt_ramp_time      = auto                                                                                              # Default value added at run time   <<DEFAULT
+mlt_src_time       = start                                                                                             # Default value added at run time   <<DEFAULT
+he_sponge_rate     = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_sponge_r0       = 6525474616758.832                                                                                 # Default value added at run time   <<DEFAULT
+he_sponge_form     = lawson                                                                                            # Default value added at run time   <<DEFAULT
+he_ic_rad_atm_post = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed            = 0.001                                                                                             # Default value added at run time   <<DEFAULT
+he_seed_k          = 4                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_rlo        = 1685098434500                                                                                     # Default value added at run time   <<DEFAULT
+he_seed_rhi        = 6525474616758.832                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_n2_frac    = 0.3                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_n2_nmin    = 4                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_n2_gap     = 2                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_n2_ppw     = 8                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_nk         = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_rad        = 0                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_kmin       = 1                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_kmax       = 2                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_rng        = 1234                                                                                              # Default value added at run time   <<DEFAULT
+he_seed_signs      = positive                                                                                          # Default value added at run time   <<DEFAULT
+he_seed_kdist      = box                                                                                               # Default value added at run time   <<DEFAULT
+he_seed_lmin       = 7                                                                                                 # Default value added at run time   <<DEFAULT
+he_seed_lmax       = 26                                                                                                # Default value added at run time   <<DEFAULT
+```
+## candidate-removal keys found (deck | rst):
+    deck: 
+    rst: 
+## star_sponge_form: deck 0 line(s); rst: 
