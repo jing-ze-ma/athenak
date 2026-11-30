@@ -20,3 +20,4 @@
 - t9l62_B rc=FATAL(4) wall=9 s end:  CW 0 DT_RETRY 0 wb_guard lines 0 nonzero 0 max 0 dt first/last 
 - t9l62 hydro.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
 - t9l62 user.hst A vs B: DIFFER (cmp: /resnick/groups/carnegie_poc/jingze/next21_1130/t9l62_B/: Is a directory)
+- CORRECTION (02:45 PST): step 4 above did not run. Both arms FATALed at start (rc 0 from srun; 4 FATAL lines each) with `<rad_vet/clean_retry_budget> = 0: the key was removed, the code runs true (name clean_retry_budget=true to continue so)`. The t9l62, bsg, m35mms and m35zams production decks all name `clean_retry_budget = 0`. The "DIFFER" lines only mean that no hst existed. A rerun with `rad_vet/clean_retry_budget=true job/final_restart=false` on the command line is queued for the next free node. It will be appended here. The 30a wbguard A/B hit the same FATAL and is requeued the same way.
