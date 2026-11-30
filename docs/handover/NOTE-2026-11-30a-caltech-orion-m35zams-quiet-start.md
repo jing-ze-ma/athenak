@@ -28,3 +28,15 @@
 **29ag arm 2**
 - I cancelled a2_u (step 8774641.182) after 34 min on 02-11, so it no longer runs ahead of 30a. The holder was not touched.
 - Arm 2 (u and l) is requeued for the next nodes that free up.
+
+## END (11-30 04:14:29 PST): 30a quiet reference done
+- run.log: `2026-11-30 04:14:29 rc=0 end: Terminating on time limit wall=15993 s CW 0 FATAL 0 DT_RETRY 0`
+- log.0: 0 FATAL, 0 CLEAN WARNING, 0 DT_RETRY. 49650 user.hst rows (dcycle 1), t = 0 .. 1.728e5 s (2.0 d). dt is constant at 3.4805 s.
+- s/cycle 0.3214, over cycles 100-49640 (the last cycle line before the end-of-run work).
+- **Final user.hst (gzip, lossless):** caltech_results/LC/m35zams_quiet/m35zams.user.hst.gz (39.8 MB uncompressed). The interim .gz is removed. The hydro.hst is at Caltech: lcquiet_1130/m35zams_quiet2.
+- **Exact differences from production:** caltech_results/LC/m35zams_quiet/keydiff.txt.
+  - The deck has one added line in `<problem>`: `he_seed = 0.0` (he_seed_band n2 unchanged).
+  - `time/tlim=1.728e5` is on the command line.
+  - The binary is the same prod_c1 binary (md5 30d01765).
+  - Hydro is not frozen: there is no such key in this binary. This is your fallback: no seed, WB atmosphere at rest.
+- rsts kept: m35zams.00000-00002.rst (t = 0, 1 d and 2 d; output5 dt 8.64e4).

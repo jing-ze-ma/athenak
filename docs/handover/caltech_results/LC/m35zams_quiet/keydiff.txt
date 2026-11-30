@@ -1,0 +1,10 @@
+# 30a quiet M35 ZAMS reference: exact differences from the production run setup
+binary: athena_sdorder3_95813cf85 (md5 30d01765970051212176cc2eb81ea034), the prod_c1 m35zams binary; 4 ranks / 4 H200, hpc-sm-02-11
+deck: deck_quiet_m35zams.athinput (md5 e8c5cce835a8c7a4b697ad24e8ca218a) = deck_prod_m35zams.athinput (= prod_c1_1124/decks/IA123_m35zams.athinput, md5 ad05d1ea8a25a367d63fc364f6ab62ee) plus one line in <problem>:
+  he_seed = 0.0      (no n2-band seed; he_seed_band = n2 is unchanged, so the band is computed but its amplitude is 0)
+command line: time/tlim=1.728e5 (2 d; the deck says 8.64e5)
+everything else (grid, keys, output cadence: user hst dcycle 1, hydro_w every 1800 s) is the production deck; fresh start from the production IC; hydro not frozen (no freeze key in this binary), WB atmosphere starts at rest as in production
+
+diff deck_prod_m35zams.athinput deck_quiet_m35zams.athinput:
+303a304
+> he_seed = 0.0   # 30a quiet reference (main 11-29): no n2-band seed; the command-line override fails since the key is absent from the deck
