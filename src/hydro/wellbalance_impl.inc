@@ -226,6 +226,15 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   const bool wbci = wb_clamp_ideal;
   auto rr = hydro::WbRadRef(pmy_pack);   // (wb_arad_md: the reference radiation force)
   auto gc = wbg_cnt;
+  // WBG_DIAG=N (diagnostic env): the first N cells per build whose walk WBSteep
+  // flattens, with the walk against the neighbouring cells (CLEAN WBGDIAG)
+  static const char *wgd = std::getenv("WBG_DIAG");
+  const int wgn = (wgd != nullptr) ? std::atoi(wgd) : 0;
+  DvceArray1D<Real> wgc;
+  if (wgn > 0) wgc = DvceArray1D<Real>("wbg_diag", 1);
+  auto wd = wder;
+  auto &x1g = pmy_pack->pcoord->x1v;
+  const int cyg = pmy_pack->pmesh->ncycle;
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fm = phicc(m,k,j,i-1), fmh = phi(m,k,j,i), fph = phi(m,k,j,i+1);
@@ -281,6 +290,18 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
     // reconstructs included (CLEAN FALLBACK)
     Real q[15];
     for (int n = 0; n < 15; ++n) q[n] = c(m,n,k,j,i);
+    if (wgn > 0 && !WBFlat(q[10], q[11], q[12], q[13], q[14]) &&
+        !(q[1] > 0.1*q[2] && q[1] < 10.0*q[2] && q[3] > 0.1*q[2] && q[3] < 10.0*q[2] &&
+          q[11] > 0.1*q[12] && q[11] < 10.0*q[12] && q[13] > 0.1*q[12] &&
+          q[13] < 10.0*q[12]) && Kokkos::atomic_fetch_add(&wgc(0), 1.0) < wgn) {
+      const Real pm = gen ? wd(m,IDPR,k,j,i-1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i-1);
+      const Real pp = gen ? wd(m,IDPR,k,j,i+1) : (eos.gamma - 1.0)*w0_(m,IEN,k,j,i+1);
+      printf("CLEAN WBGDIAG cycle %d m %d kji %d %d %d r %.6e d %.4e T %.4e p %.4e "
+             "dmh/d %.3e dph/d %.3e pmh/p %.3e pph/p %.3e pwalk/p i-1 %.3e i+1 %.3e "
+             "d i-1/d %.3e i+1/d %.3e\n", cyg, m, k, j, i, x1g(m,i), q[2], WBT(wt,m,k,j,i),
+             q[12], q[1]/q[2], q[3]/q[2], q[11]/q[12], q[13]/q[12], q[10]/pm, q[14]/pp,
+             w0_(m,IDN,k,j,i-1)/q[2], w0_(m,IDN,k,j,i+1)/q[2]);
+    }
     if (WBSteep(q)) Kokkos::atomic_add(&gc(0), 1.0);
     for (int n = 0; n < 15; ++n) c(m,n,k,j,i) = q[n];
   });
