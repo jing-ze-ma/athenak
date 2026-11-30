@@ -1,0 +1,4 @@
+bsg_00079: t 3.412910e+06 cycle 20571 dtype float64; median r_23 3.62721e+12 T_23 15308.9 r_1 3.61923e+12 T_1 16116.8; no-crossing columns 0/0
+bsg_00097: t 4.190460e+06 cycle 25222 dtype float64; median r_23 3.63567e+12 T_23 15502.8 r_1 3.62711e+12 T_1 16389.7; no-crossing columns 0/0
+bsg_00114: t 4.924800e+06 cycle 29657 dtype float64; median r_23 3.64960e+12 T_23 15371.4 r_1 3.64077e+12 T_1 16247.3; no-crossing columns 0/0; check vs hrd3d_1129 tph cache: max |T_23/T_tph - 1| = 0.00e+00
+DONE

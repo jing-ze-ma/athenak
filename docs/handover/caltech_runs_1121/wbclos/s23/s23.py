@@ -6,6 +6,7 @@ sys.path.insert(0, '/resnick/groups/carnegie_poc/jingze/mov3d_1125'); import w3d
 r3 = w3d.r3; OUT = os.path.dirname(os.path.abspath(__file__)) + '/'
 J = '/resnick/groups/carnegie_poc/jingze/'
 JOBS = [('m35mms', 432), ('m35mms', 456), ('m35mms', 480), ('m35zams', 480)]
+if sys.argv[1:]: JOBS = [(a.split(':')[0], int(a.split(':')[1])) for a in sys.argv[1:]]   # 30g: jobs from the command line (method unchanged)
 def deck(d, k):
     m = re.search(r'^\s*%s\s*=\s*([^\s#]+)' % k, open(d + 'deck.athinput').read(), re.M); return m[1]
 def wpct(T, w, qs):  # weighted percentiles per shell: T (ncol, nr), w (ncol,)
@@ -51,4 +52,4 @@ for s, n in JOBS:
     np.savez_compressed(base + '.npz', r=x1v, T_p2p5=P[0], T_p50=P[1], T_p97p5=P[2], T_V=TV, kappa_mean=km, kapparho_mean=krm, theta=th, phi=ph,
                         r_23=r23, T_23=T23, r_1=r1, T_1=T1, kappa_23=k23, rho_23=rho23, time=t, cycle=cyc, header='\n'.join(H + Hc[2:4]), note='2-D arrays are (phi, theta)')
     S.append('%s_%05d: t %.6e cycle %d dtype %s; median r_23 %.5e T_23 %.1f r_1 %.5e T_1 %.1f; no-crossing columns %d/%d%s' % (s, n, t, cyc, dty, np.median(r23), np.median(T23), np.median(r1), np.median(T1), (~ok23).sum(), (~ok1).sum(), chk)); print(S[-1], flush=True)
-open(OUT + 'S23_SUMMARY.txt', 'w').write('\n'.join(S) + '\n'); print('DONE', flush=True)
+open(OUT + ('S23_SUMMARY.txt' if not sys.argv[1:] else 'S23_SUMMARY_%s.txt' % '_'.join(a.replace(':', '') for a in sys.argv[1:])), 'w').write('\n'.join(S) + '\n'); print('DONE', flush=True)
