@@ -9,3 +9,8 @@
 - ZS1: s/cycle over cycles 100-500 = 0.4537; `elapsed=2.436962e+02 cycle=500 time=1.740253e+03 dt=3.480504e+00`; 0 FATAL / 0 CW so far
 - ZS1 ended: 2026-11-30 04:54:42 rc=137 end:  wall=2356 s CW 0 FATAL 0 DT_RETRY 0
 - ZS0 ended: 2026-11-30 07:16:05 rc=0 end: Terminating on time limit wall=15599 s CW 0 FATAL 0 DT_RETRY 0
+- ZS0 ended 11-30 07:16:05 PST with rc 0, "Terminating on time limit" (tlim 1.728e5 = 2 d), 0 FATAL, 0 CLEAN WARNING, 0 DT_RETRY.
+  - s/cycle 0.3135 over cycles 100-49640, the last cycle line before the end-of-run work.
+  - Final user.hst (t = 172800 s): LC/m35zams_strict/ZS0/m35zams.user.hst, pushed 07:16.
+  - rsts kept: rst/m35zams.00004.rst (t = 2 d); rst_keep/ holds 00000-00003 (t = 0, 0.5, 1, 1.5 d).
+- ZS1: stopped at 0.21 d (see 30ze).
