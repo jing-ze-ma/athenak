@@ -127,6 +127,9 @@ DvceArray1D<Real> star_rho_, star_eint_;
 Real star_rlo_ = 0.0, star_dr_ = 1.0;
 int star_nf_ = 0;
 Real star_gm_ = 0.0, star_rin_ = 1.0, star_rint_ = 0.0, star_fin_ = 0.0;
+// problem/hst_lum_radii (read only when named): radii [cm] of the history's L_r<n> (lab, the
+// clean energy flux) / L_r<n>C (comoving, the transported f0x1) columns, full sphere
+std::vector<Real> star_lumr_;
 // problem/star_gm_column (read only when named, default false = the point
 // mass GM = star_gm, bit for bit): the gravity of the ENCLOSED MASS of the initial
 // column, G m(r) = star_gm + G int_{r_in}^{r} 4 pi r'^2 rho_IC dr' (star_gm = G m(r_in),
@@ -3040,6 +3043,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   user_bcs_func = StarBC;
   user_hist_func = StarHist;
+  if (pin->DoesParameterExist("problem", "hst_lum_radii")) {
+    std::stringstream ss(pin->GetString("problem", "hst_lum_radii"));
+    std::string tk;
+    star_lumr_.clear();
+    while (std::getline(ss, tk, ',')) star_lumr_.push_back(std::stod(tk));
+  }
   // (read only when named): problem/am_hist = true takes the history to
   // the energy / angular-momentum budget RadVetAmHistory (pgen/tests/rad_vet_tests2.cpp:
   // Eg, Er, gas L, radiation L, am_vector spin, frame L) instead
@@ -4683,6 +4692,48 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     star_pic_s0_ = pvet->impl_itsum;
   }
   p_ledger::Hist(pdata, pm);   // <hydro>/p_ledger: the momentum ledger's columns
+  // problem/hst_lum_radii: L = (4 pi/Omega) sum(F A) over the x1 face nearest each radius
+  // (the inner face of the cell whose centre is the first at or above it); Omega = the
+  // mesh's solid angle, so the rank sums of the history output stay linear
+  const int nl = static_cast<int>(star_lumr_.size());
+  if (nl == 0) return;
+  if (pdata->nhist + 2*nl > NHISTORY_VARIABLES || 2*nl > NREDUCTION_VARIABLES) {
+    StarFatal("problem/hst_lum_radii: too many radii for the history", __LINE__);
+  }
+  DvceArray1D<Real> rl("star_lumr", nl);
+  auto hrl = Kokkos::create_mirror_view(rl);
+  for (int l=0; l<nl; ++l) hrl(l) = star_lumr_[l];
+  Kokkos::deep_copy(rl, hrl);
+  array_sum::GlobalSum lsum;
+  repro::HistSums("star_lumr", pmbp->nmb_thispack, nkji, nx1,
+  KOKKOS_LAMBDA(const int &idx, array_sum::GlobalSum &msum) {
+    const int m = idx/nkji;
+    const int k = (idx - m*nkji)/nji;
+    const int j = (idx - m*nkji - k*nji)/nx1;
+    const int i = (idx - m*nkji - k*nji - j*nx1) + is;
+    array_sum::GlobalSum h;
+    for (int n=0; n<NREDUCTION_VARIABLES; ++n) h.the_array[n] = 0.0;
+    for (int l=0; l<nl; ++l) {
+      if (x1v(m,i-1) < rl(l) && rl(l) <= x1v(m,i)) {
+        const Real a = area1(m,k+ks,j+js,i);
+        const Real fc = haveff ? ff0(m,k+ks,j+js,i) : 0.0;
+        h.the_array[2*l] = (hpf ? icc*pf1(m,0,k+ks,j+js,i) : fc)*a;
+        h.the_array[2*l+1] = fc*a;
+      }
+    }
+    msum += h;
+  }, lsum);
+  const auto &ms = pm->mesh_size;
+  const Real fom = pm->use_cubed_sphere ? 1.0 : 4.0*M_PI/((cos(ms.x2min) - cos(ms.x2max))*
+                                                          (ms.x3max - ms.x3min));
+  for (int l=0; l<nl; ++l) {
+    const int n = pdata->nhist;
+    pdata->label[n] = "L_r" + std::to_string(l);
+    pdata->label[n+1] = "L_r" + std::to_string(l) + "C";
+    pdata->hdata[n] = fom*lsum.the_array[2*l];
+    pdata->hdata[n+1] = fom*lsum.the_array[2*l+1];
+    pdata->nhist += 2;
+  }
 }
 
 //----------------------------------------------------------------------------------------
