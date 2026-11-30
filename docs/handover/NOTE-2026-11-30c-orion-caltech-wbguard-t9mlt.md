@@ -26,3 +26,8 @@ CUDA 12.9 + g++13. The tiny gate must give 3.722e-11.
 
 ## Report
 One NOTE, then release holders.
+
+## Addendum (orion, after WBCLOS round 17)
+- WBCLOS predicts the F = 10 hits at about 58.4 Rsun, T ~ 1.9e4 K. That is the H/He I front, where H_p/dr ~ 0.15, so genuinely unresolved. The 100x residual reaches 67x there, which leaves only 1.5x headroom.
+- In step 1, please report the distribution of BOTH ratios (pmh/p, pph/p, and pwalk/p at i±1) for the cells in that band.
+- For steps 1 and 2: besides cmp, give the effect on t9mlt dynamics over the 20 cycles, A vs B and A vs B': KE_int, KEr_int, L_top, L_mid, L_int, and dt. Flattening an unresolved layer may be physically right even if it is not bitwise.
