@@ -23,6 +23,7 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/p_ledger.hpp"
+#include "utils/scratch_view.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/scratch_view.hpp"
 
@@ -59,7 +60,9 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   const FluxLine ln{cln_vf, x.cub};
   const bool fk = cln_fkin, dok = cln_dok, cub = x.cub;
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
-  DvceArray1D<Real> rmc("cln_rmc", 1);
+  // (persistent: an allocation per call is a host-device sync)
+  auto rmc = ScratchView<DvceArray1D<Real>>("cln_rmc", 1);
+  Kokkos::deep_copy(DevExeSpace(), rmc, 0.0);
   const bool fwb = cln_fwb;
   if (fwb && cln_fwbc.extent_int(0) != 6) Kokkos::realloc(cln_fwbc, 6);
   if (fwb) Kokkos::deep_copy(DevExeSpace(), cln_fwbc, 0.0);

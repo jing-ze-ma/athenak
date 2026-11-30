@@ -536,7 +536,7 @@ void RadiationVet::RayFaceSums() {
         });
       }
     }
-    GhostFill(cln_s, CLN_F2, 4);
+    GhostDefer(cln_s, CLN_F2, 4);   // (one exchange with F3)
     GhostFill(cln_s, CLN_F3, 4);
     if (!isw) {   // (the sweep made the boundary faces too)
       par_for("cln_gd_rb", DevExeSpace(), 0, nmb1, i1, 1, ks, ke, js, je,

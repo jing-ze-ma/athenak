@@ -22,6 +22,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "utils/scratch_view.hpp"
 
 namespace radvet {
 
@@ -127,7 +128,8 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
   auto nb = pmy_pack->pmb->nghbr.d_view;
   // (layered mesh: an interface face is matched by LayerBV::FixFlux, not tied)
   Mesh *pm = pmy_pack->pmesh;
-  auto rl = pm->layered ? pm->play->Roles() : DvceArray2D<int>("cln_norole", 1, 1);
+  auto rl = pm->layered ? pm->play->Roles()
+                        : ScratchView<DvceArray2D<int>>("cln_norole", 1, 1);   // (unread)
   const bool lay = pm->layered;
   SolveFor("cln_cstie", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

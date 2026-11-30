@@ -241,7 +241,9 @@ constexpr int SLOT_NS = 256, SLOT_NF = 69, SLOT_E0 = -1184;
 using SlotView = DvceArray1D<std::int64_t>;
 
 inline SlotView SlotScratch(const char *name, const int nc) {
-  auto v = ScratchView<SlotView>(name, nc*SLOT_NS*(SLOT_NF + 1));
+  // (keyed by size too: a size change would reallocate, a host-device sync)
+  auto v = ScratchView<SlotView>(std::string(name) + "_" + std::to_string(nc),
+                                 nc*SLOT_NS*(SLOT_NF + 1));
   Kokkos::deep_copy(DevExeSpace(), v, 0);
   return v;
 }
@@ -268,7 +270,7 @@ template <typename T>
 void SlotSum(const SlotView &v, const T &dst, const int nc) {
   constexpr int nf = SLOT_NF + 1;
   auto w = v;
-  auto f = ScratchView<SlotView>("repro_slf", nc*nf);
+  auto f = ScratchView<SlotView>("repro_slf_" + std::to_string(nc), nc*nf);
   Kokkos::parallel_for("repro_slot", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc*nf),
   KOKKOS_LAMBDA(const int idx) {
     const int n = idx/nf, q = idx - n*nf;
@@ -276,7 +278,9 @@ void SlotSum(const SlotView &v, const T &dst, const int nc) {
     for (int p = 0; p < SLOT_NS; ++p) s += w((n*SLOT_NS + p)*nf + q);
     f(idx) = s;
   });
-  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), f);
+  auto h = ScratchView<Kokkos::View<std::int64_t*, HostMemSpace>>(
+      "repro_slh_" + std::to_string(nc), nc*nf);
+  Kokkos::deep_copy(h, f);
   std::vector<std::int64_t> c(h.data(), h.data() + nc*nf);
   const auto carry = [&]() {   // (each fold but the top in [0, 2^32))
     for (int n = 0; n < nc; ++n) {
