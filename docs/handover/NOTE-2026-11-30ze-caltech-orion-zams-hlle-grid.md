@@ -34,3 +34,4 @@
   - srun -t is 415 min, to fit the holder. It will stop at ~14:13 PST if it has not reached 2 d by then.
 - Queue after ZG: the 30a wbguard A/B rerun (wbg8), the 30zh S4 pair, the 30zi S4 A/B/A', then the 29ag arm-2 l run. They take the nodes that ZP and ZS2 free (~09:15-09:30 PST).
 - ZG: s/cycle over cycles 100-500 = 0.4222; `elapsed=2.362227e+02 cycle=500 time=8.922699e+02 dt=1.784539e+00`; 0 FATAL / 0 CW so far
+- ZP ended: 2026-11-30 09:03:31 rc=0 end: Terminating on time limit wall=14753 s CW 0 FATAL 0 DT_RETRY 0
