@@ -414,21 +414,20 @@ radiation-acoustic wave (64 cells, dt halved) the successive orders of E without
 ESDIRK tableau: 2.0 in all three; from a study on the release aa2646b92, not a suite test).
 
 **The reference-force work (`force_reference = wb_arad`, `force_reference_work = split`) is
-first order in time.** On a 1-D star_vet column (BSG, 256 cells, eddington closure, fixed
-grid, dt halved 4 times from the CFL step) the gas moves at a uniform 2.8 cm/s^2 in the
-radiation-dominated band 1.9-2.9e12 cm (P_rad/P_gas 0.8-2.6): there rho, v, eint and E
-converge at order 1.0. The successive errors at the CFL step are 3.4e-4 (rho - rho0), 2.5e-4
-(v) and 3.1e-4 (eint - eint0), relative to the change of each in 2e4 s. Without that work
-(neither the gas nor E takes it) the same ladder gives 1.98-2.00. Every placement of the
-transfer of this work through the stiff gas-radiation exchange that was tried is first order:
-E pays it in the stage solves as now (Patankar or plain source), stage-consistent shares
-(g w1, then w2 + (1 - g) w1/2), a decrement after the exchange root, and `full` (both sides at
-the solve's velocity). A time-centred velocity (v_mid) in the work changes nothing. The
-split is kept: it makes the energy of the reference force come from E exactly, and the error
-it adds is small at production steps. Study: VORDER 2026-11-30, probes on vet-vorder (not
-merged); without the term the step is second order on this column,
-and on the radiation-acoustic wave for x = 0.1 ... 1e4, also with a uniform drift of
-tau v/c = 1-3.
+paid by the stiff gas-radiation pair (`force_reference_work_stiff = true`, the default).**
+Where the exchange is stiff, gas and radiation are one reservoir: the gas eint pays the share
+sigma = 1 - exp(-dt c kappa_P rho (1 + 4 E/eint)) of the work explicitly in the hydro
+stages, and E pays the rest through the stage solves, so the total energy stays exact. The
+eint share is capped at eint/2 (the rest from E; counted in `CLEAN STIFFWORK`, 0 on the
+production decks, where sigma >= 0.99 in every work cell). With `= false` E pays all of it,
+which is first order in time: on a 1-D star_vet column (BSG, 256 cells, eddington closure,
+fixed grid, dt halved 4 times from the CFL step) rho, v, eint and E converge at order 1.0 in
+the radiation-dominated band 1.9-2.9e12 cm (P_rad/P_gas 0.8-2.6), and at 1.98-2.00 with the
+default. Every placement of the work through E alone that was tried (Patankar or plain
+source, stage-consistent shares, a decrement after the exchange root, `full`, a time-centred
+velocity) is first order. Study: VORDER 2026-11-30. A restart takes the key stored in the
+restart file; a restart file written before the key existed gets the default, so the
+production decks name it.
 
 Test: `order_time` (order of the finest pair >= 1.7), `order_space` (linear
 radiation-hydro wave on a Cartesian mesh, finest pair >= 1.7), `order_mhd` (radiation-modified fast wave under `<mhd>`, non-stiff and stiff exchange and with Ohmic and ambipolar diffusion, time step halved, finest pair >= 1.7), `order_stiff` (trapped

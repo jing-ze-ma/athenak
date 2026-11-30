@@ -234,7 +234,7 @@ class RadiationVet {
   bool fref_wsplit = false;
   // force_reference_work_stiff (split): the gas eint funds sigma of the reference work,
   // E the rest, sigma = 1 - exp(-dt c kP rho (1 + 4 E/eint)) (StarGravity)
-  bool fref_wstiff = false;
+  bool fref_wstiff = true;
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
                                 // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved

@@ -30,6 +30,7 @@ The trunk refuses the deck as it is. These names changed:
 | `<rad_m1>` | `<rad_vet>` (alias) |
 | `time_scheme = hesdirk2` | `sdirk2`; the name `hesdirk2` is FATAL when named in a deck, NOTE when stored in a restart |
 | `time2_tableau`, `time2_gtime_slope = true` | removed; the slope fix is always on (`63890db36`) |
+| (absent: E paid the whole wb_arad reference work) | `force_reference_work_stiff = true` is the default (gas eint pays the stiff share; SCHEME.md). Its restart files do not store the key, so a restart gets the default; name `= false` to continue the production answer |
 
 A translated deck does not run bitwise to the production binary. Almost 400 trunk commits
 lie between them, and several of them re-pin numbers (closure default, ledger, <mhd>). Compare the
