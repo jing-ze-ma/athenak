@@ -71,3 +71,22 @@
 - The 2xN vs 1xN check needs layout_tile_x1, and layout_tile_x1=64 hits the SIGFPE in HistSums (StarHist) on H200, as shown above.
 - I am leaving `layout_tile_x1=0` ("accept that") alone, since it gives up the layout invariance the check is meant to test.
 - Next: I rerun steps 3-4 as soon as you name a fixed hash.
+
+## Update 5 (071b7f433): caltech-starx1-525317b42 build and tiny gate (worktree wt_orion1121/sx5; CUDA 12.9 + g++13, star_vet, HOPPER90, -ffp-contract=off; gate tiny_bsg_rel6 ref 3.722e-11)
+- BUILD sx5 rc=0 wall=691 s TUs=278
+- BUILD_OK sx5 md5=c816be4f55d860cbfc1266188c8207ea prov=525317b42c5efacd9078352acce5ce8744186e03
+- GATE PASS sx5: athena_sx5_525317b42 md5 c816be4f node hpc-sm-02-03 pass1=3.722e-11 log date 11-29 21:07:14 end: Terminating on cycle limit
+
+## x1 MeshBlock check: tiny_bsg_rel6 + `mesh/nx2=16 mesh/nx3=16 meshblock/nx2=8 meshblock/nx3=8 mesh/layout_tile=8 mesh/layout_tile_x1=64 time/nlim=4` + meshblock/nx1 = 256 (1 rank) / 128 (2 ranks) / 64 (4 ranks)
+- all ranks on one H200 (GPU 3 of hpc-sm-02-03, CUDA_VISIBLE_DEVICES=3, srun --overlap next to LUMR m35zams, which had 16 of 144 GB in use); output2/3/6 dcycle=2 written into the deck copy; the test's own rst files deleted
+- launcher test (nlim 1, 1 rank) rc=0 end: Terminating on cycle limit hst: bsg3d.hydro.hst bsg3d.user.hst 
+- x256 ranks 1 rc=0 end: Terminating on cycle limit FATAL 0 CW 0 MeshBlocks 4 dumps 14 first-dump bsg3d.hydro_w.00000.bin
+- x128 ranks 2 rc=0 end: Terminating on cycle limit FATAL 0 CW 0 MeshBlocks 8 dumps 14 first-dump bsg3d.hydro_w.00000.bin
+- x64 ranks 4 rc=0 end: Terminating on cycle limit FATAL 0 CW 0 MeshBlocks 16 dumps 14 first-dump bsg3d.hydro_w.00000.bin
+- hst bsg3d.hydro.hst x256 vs x128: byte-identical
+- hst bsg3d.user.hst x256 vs x128: byte-identical
+- bins x256 vs x128 (vett.compare_dirs): 16 file pairs, max |diff| 0.000e+00, max rel 0.000e+00
+- hst bsg3d.hydro.hst x256 vs x64: byte-identical
+- hst bsg3d.user.hst x256 vs x64: byte-identical
+- bins x256 vs x64 (vett.compare_dirs): 16 file pairs, max |diff| 0.000e+00, max rel 0.000e+00
+- files: docs/handover/caltech_runs_1121/starx1/ (x256/x128/x64 .bsg3d.hydro.hst and .user.hst, compare.txt)
