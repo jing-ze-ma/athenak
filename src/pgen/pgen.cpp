@@ -1731,6 +1731,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       Kokkos::deep_copy(Kokkos::subview(pradvet->f0x1, std::make_pair(0,nmb), Kokkos::ALL,
                         Kokkos::ALL, Kokkos::ALL), fcin);
       offset_myrank += (nout1+1)*nout2*nout3*sizeof(Real);   // rad_vet f0x1
+      // (the file's faces, also from a cycle-0 file: no InitFaceFluxes in SolveBegin)
+      pradvet->cln_faces_set = true;
       myoffset = offset_myrank;
     }
     if (vet_have_f23) {

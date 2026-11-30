@@ -55,6 +55,7 @@ RestartOutput::RestartOutput(ParameterInput *pin, Mesh *pm, OutputParameters op)
   BaseTypeOutput(pin, pm, op) {
   // create directories for outputs. Comments in binary.cpp constructor explain why
   win_mb_ = pin->GetOrAddReal("job", "restart_window_mb", 1024.0);
+  warn_s_ = pin->GetOrAddReal("job", "restart_warn_s", 600.0);   // (in every dump)
   mkdir("rst",0775);
   bool single_file_per_rank = op.single_file_per_rank;
   if (single_file_per_rank) {
@@ -665,7 +666,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   auto sec = [&t0w]() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0w).count();
   };
-  const double warn_s = pin->GetOrAddReal("job", "restart_warn_s", 600.0);
+  const double warn_s = warn_s_;
   std::mutex wmx;
   std::condition_variable wcv;
   bool wdone = false;
