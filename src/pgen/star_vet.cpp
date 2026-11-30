@@ -3982,7 +3982,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
       // accumulator the be solve makes E pay (acc = gam0 acc + increment)
       auto wacc = pvet->FrefWacc();
       auto macc = pvet->fref_macc;   // (force_reference_xsplit)
-      const bool xs = pvet->fref_xsplit;
+      const bool xs = pvet->fref_xsplit || pvet->cln_verbose > 0;
       auto &x1fx = pmbp->pcoord->xx1f;
       auto &x1vx = pmbp->pcoord->x1v;
       // (a stage solve withholds h rho_stage a_ref: rho_stage a_ref; a backward-Euler

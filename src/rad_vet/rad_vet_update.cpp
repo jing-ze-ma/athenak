@@ -349,7 +349,7 @@ void RadiationVet::WriteBack() {
   const bool wex = wsp;   // no slope carries a payment
   // force_reference_xsplit: the withheld density is the hydro stages' (fref_macc)
   const bool xsp = wpa && fref_xsplit;
-  auto mc = xsp ? fref_macc : DvceArray4D<Real>();
+  auto mc = (xsp || (wpa && cln_verbose > 0)) ? fref_macc : DvceArray4D<Real>();
   const Real xmf = FrefWaccStage() ? 1.0 : fra/h;   // (fref_macc to rho a_ref)
   const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
   auto fmd = icr_dm;
@@ -749,6 +749,27 @@ void RadiationVet::WriteBack() {
     repro::AllMerge(v.s, 3);
     const Real a[3] = {v.s[0].Value(), v.s[1].Value(), v.s[2].Value()};
     p_ledger::Withheld(2, a, PSlope(t2_solve), h, true);
+  }
+  // verbose: CLEAN XSPLIT, the h rho^{n+1} a_ref withhold against the a_ref part of the
+  // face form the hydro stages gave (fref_macc): sum V (w - a), sum V |w - a|, sum V |w|
+  if (mc.extent_int(0) > 0 && cln_verbose > 0 && fref == VET_FREF_WB_ARAD) {
+    const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
+    repro::ReproVal<3> v;
+    Kokkos::parallel_reduce("cln_xsplit", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*nkji),
+    KOKKOS_LAMBDA(const int idx, repro::ReproVal<3> &a) {
+      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+      const int i = is + idx%n1;
+      const Real vh = h*CellVolume(x, m, k, j, i), w = uh(m,IDN,k,j,i)*aref(m,k,j,i);
+      const Real d = w - xmf*mc(m,k,j,i);
+      a.s[0].Add(vh*d); a.s[1].Add(vh*fabs(d)); a.s[2].Add(vh*fabs(w));
+    }, repro::ReproRed<3, Kokkos::HostSpace>(v));
+    repro::AllMerge(v.s, 3);
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN XSPLIT cycle %d t2s %d withhold - hydro a_ref part: sum %.6e "
+                  "|sum| %.6e of %.6e\n", pmy_pack->pmesh->ncycle, t2_solve,
+                  v.s[0].Value(), v.s[1].Value(), v.s[2].Value());
+    }
   }
   if (lzb) {   // (the L_z ledger: the stage's L_z as its slope, then booked)
     // (the radiation's torque through the physical x1 faces sr a flux: Lz_rflx)
