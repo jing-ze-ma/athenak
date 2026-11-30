@@ -27,3 +27,4 @@
 - ZG: next node to free (02-09 after ZS0, ~07:20 PST).
 - ZS2: s/cycle over cycles 100-500 = 0.2778; `elapsed=1.580219e+02 cycle=500 time=1.740247e+03 dt=3.480485e+00`; 0 FATAL / 0 CW so far
 - ZP: s/cycle over cycles 100-500 = 0.2798; `elapsed=1.552520e+02 cycle=500 time=1.740253e+03 dt=3.480504e+00`; 0 FATAL / 0 CW so far
+- ZG: hpc-sm-02-09 (holder 8774639), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=51 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 525dd3e6 (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 07:18:03 PST, srun -t 415 min
