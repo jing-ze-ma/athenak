@@ -1,0 +1,41 @@
+### P8 rank 0, nsys capture window: 10 cycles (= instances of the once-per-cycle history label :star_hist_row; per-cycle values = window totals / 10)
+- top-25 Kokkos labels (nvtx_sum, total ns / instances), per cycle:
+  - :cln_smax                                                              0.0319 s/cycle, 8.3 calls/cycle, 17.6 %
+  - :cln_pcr2                                                              0.0308 s/cycle, 429.6 calls/cycle, 17.0 %
+  - :cln_fs1                                                               0.0097 s/cycle, 24.9 calls/cycle, 5.3 %
+  - :cln_fsjr                                                              0.0090 s/cycle, 235.2 calls/cycle, 5.0 %
+  - :cln_velocity                                                          0.0061 s/cycle, 6.5 calls/cycle, 3.4 %
+  - :cln_fsjo                                                              0.0054 s/cycle, 16.8 calls/cycle, 3.0 %
+  - :hyd_c2p_gen                                                           0.0050 s/cycle, 6.6 calls/cycle, 2.8 %
+  - :cln_fs2f                                                              0.0049 s/cycle, 25.2 calls/cycle, 2.7 %
+  - :cln_gd_lats                                                           0.0044 s/cycle, 1.0 calls/cycle, 2.4 %
+  - :dfl_th                                                                0.0040 s/cycle, 1.9 calls/cycle, 2.2 %
+  - :cln_fwc                                                               0.0034 s/cycle, 19.2 calls/cycle, 1.9 %
+  - :cln_hd_unpack                                                         0.0030 s/cycle, 577.5 calls/cycle, 1.6 %
+  - :cln_ghost1                                                            0.0027 s/cycle, 570.0 calls/cycle, 1.5 %
+  - :cln_hd_pack                                                           0.0026 s/cycle, 577.8 calls/cycle, 1.5 %
+  - :cln_facecoef                                                          0.0026 s/cycle, 16.8 calls/cycle, 1.4 %
+  - :hflux_x3                                                              0.0024 s/cycle, 1.9 calls/cycle, 1.3 %
+  - :cln_newton                                                            0.0024 s/cycle, 8.3 calls/cycle, 1.3 %
+  - :cln_extrap                                                            0.0023 s/cycle, 1.9 calls/cycle, 1.3 %
+  - :cln_real                                                              0.0022 s/cycle, 5.7 calls/cycle, 1.2 %
+  - :cln_wbfr                                                              0.0021 s/cycle, 1.9 calls/cycle, 1.2 %
+  - :duale_post                                                            0.0020 s/cycle, 4.7 calls/cycle, 1.1 %
+  - :cln_xdonor                                                            0.0018 s/cycle, 19.2 calls/cycle, 1.0 %
+  - :duale_led                                                             0.0017 s/cycle, 3.8 calls/cycle, 1.0 %
+  - :cln_sbracket                                                          0.0016 s/cycle, 16.8 calls/cycle, 0.9 %
+  - :cln_fsjf                                                              0.0016 s/cycle, 16.8 calls/cycle, 0.9 %
+- MPI inside the capture window (mpi_event_trace restricted to the GPU-trace span; MPI is traced from launch, so the plain mpi_event_sum includes start-up):
+  - MPI_Waitall: 6134.4 calls/cycle, summed 2.0247 s/cycle, wall (union of intervals) 0.2679 s/cycle
+  - MPI_Allreduce: 77.7 calls/cycle, summed 0.0161 s/cycle, wall (union of intervals) 0.0161 s/cycle
+  - MPI_Isend: 2877.2 calls/cycle, summed 0.0141 s/cycle, wall (union of intervals) 0.0141 s/cycle, 2809.1 MB/cycle
+  - MPI_Wait: 269.0 calls/cycle, summed 0.0079 s/cycle, wall (union of intervals) 0.0079 s/cycle
+  - MPI_Allgather: 172.4 calls/cycle, summed 0.0030 s/cycle, wall (union of intervals) 0.0030 s/cycle
+  - MPI_Irecv: 2877.2 calls/cycle, summed 0.0014 s/cycle, wall (union of intervals) 0.0014 s/cycle, 2811.0 MB/cycle
+  - MPI_Test: 3514.0 calls/cycle, summed 0.0010 s/cycle, wall (union of intervals) 0.0010 s/cycle
+  - MPI_Gather: 2.0 calls/cycle, summed 0.0000 s/cycle, wall (union of intervals) 0.0000 s/cycle
+- CUDA API syncs (cuda_api_sum):
+  - cudaStreamSynchronize: 2391.9 calls/cycle, 0.1293 s/cycle
+  - cudaEventSynchronize: 1358.5 calls/cycle, 0.1045 s/cycle
+  - cudaDeviceSynchronize: 273.1 calls/cycle, 0.0091 s/cycle
+- GPU (rank 0 device) busy 4.542 s of the 6.483 s traced span (union of kernels + memops): idle 29.9 %, 0.1941 s/cycle idle
