@@ -766,9 +766,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return hv(m,i);});
   }
   // the fine grid spans the OUTERMOST GHOST FACES (the code's own x1f, stretched or
-  // not) plus two end-cell widths on each side: on a uniform grid this is the old
-  // (ng + 2) dx margin exactly; on a coarse stretched grid the old "at least the mean
-  // width" margin reached rho < 1e-14 above the top (v2/runs/P03 fatal)
+  // not) plus two end-cell widths on each side (on a uniform grid an (ng + 2) dx margin)
   Real rlo_g = star_rin_, rhi_g = rtop, dxlo = 0.0, dxhi = 0.0;
   {
     rlo_g = gx1f[0];
@@ -2164,14 +2162,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // cell's own value (implicit_bmom_half).  Inside, this equals the continuum
     // reference kt F/c of the column to O(dx^2) (~1e-4 rho g, measured); in the two
     // edge cells it differs by -(rho k)' dx/4: -6.6e-3 rho g in the wall cell of the
-    // mlt column (v2/runs/mE03, predicted -6.59e-3).  So in the WALL cells a_ref is
+    // mlt column (predicted -6.59e-3).  So in the WALL cells a_ref is
     // set to the module's value and Phi_eff is rebuilt across them with that
     // acceleration (the ghosts' Phi_eff shifted with the wall face), so that the WB
     // pair and the module's force agree there too.  NOT done: (a) EVERY cell (in the
     // Gamma ~ 1 layers the balance then depends on a_ref to 1e-3 and the rho <-> kappa
     // fixed point diverges); (b) the TOP cell: the march is anchored at the top ghost
     // and, at fixed T, hydrostatic balance is homogeneous in rho, so a change there
-    // rescales rho of the WHOLE column (-1.2 %, v2/runs/mG2) against the reference.
+    // rescales rho of the WHOLE column (-1.2 %) against the reference.
     auto linF = [&](const Real r) {
       Real x = (r - star_rlo_)/star_dr_;
       int n = static_cast<int>(floor(x));
@@ -2234,7 +2232,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     };
     // the wall cell AND the next NW-1 cells take the module form: moving rho of the wall
     // cell moves (rho k) of the face above it, i.e. the force of cell is+1 (+6.3e-4
-    // rho g with the wall cell alone, v2/runs/mG3); the kink dies out within a few cells.
+    // rho g with the wall cell alone); the kink dies out within a few cells.
     // Iterated with the balance (a depends on rho); the face x1f(is+NW) keeps its
     // continuum Phi_eff, the cells below are rebuilt downward from it.
     // problem/star_ic_balance_aref = file (default; read only when named) | dpr (implied
@@ -2483,7 +2481,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // the RADIATION takes the deposit (<rad_vet>/esrc, added to the implicit solve's old
     // vector with the stage weights): beta = Pg/P ~ 0.01, so the gas holds ~1 % of the
     // heat capacity, and an explicit gas-side deposit was -0.5 e_gas per step at cfl 0.3
-    // (v2/runs/mF03: force 0.94 rho g).  The implicit exchange gives the gas its share.
+    // (force 0.94 rho g).  The implicit exchange gives the gas its share.
     Kokkos::realloc(pvet->esrc, nmb1+1, n3m1+1, n2m1+1, n1m1+1);
     Kokkos::deep_copy(pvet->esrc, 0.0);
     auto es = pvet->esrc;
