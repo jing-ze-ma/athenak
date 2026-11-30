@@ -7,3 +7,4 @@
 - rst handling: zs.sh keeps the newest rst in <arm>/rst. Older rsts are kept as hard links in <arm>/rst_keep, per the USER rule that no rst is deleted. ZS0 m35zams.00000.rst (t = 0) and .00001.rst (t = 0.5 d) are there.
 - user.hst pushes: the pusher's first launch exited its ZS0 branch early, because it saw the failed first check (fixed at 04:14). Pushes now run every 30 min: LC/m35zams_strict/ZS0 at t = 5.09e4 s, 04:14.
 - ZS1: s/cycle over cycles 100-500 = 0.4537; `elapsed=2.436962e+02 cycle=500 time=1.740253e+03 dt=3.480504e+00`; 0 FATAL / 0 CW so far
+- ZS1 ended: 2026-11-30 04:54:42 rc=137 end:  wall=2356 s CW 0 FATAL 0 DT_RETRY 0
