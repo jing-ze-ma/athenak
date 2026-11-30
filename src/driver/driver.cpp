@@ -869,6 +869,9 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         continue;
       }
       if (pvet != nullptr) {pvet->EbndAccept(pmesh->dt, vett2 && !vett2fail);}
+      if (pvet != nullptr) {   // force_reference_tau
+        pvet->FrefDynAccept(pmesh->dt, pmesh->ncycle % ndiag == 0);
+      }
       eint_ledger::Commit(pmesh);   // (no-op unless on)
       // <hydro|mhd>/floor_pay = rad: the energy this step's fluid floors and
       // dual selection created is taken from E_rad of the same cell, once, after every
@@ -1522,6 +1525,7 @@ void Driver::InitBoundaryValuesAndPrimitives(Mesh *pm, bool keep_ghosts) {
     (void) pradvet->ApplyPhysicalBCs(this, 0);
     (void) pradvet->Prolongate(this, 0);
   }
+  if (pradvet != nullptr) {pradvet->FrefDynRestore();}   // (after the pgen)
 
   // Initialize radiation: ghost zones and intensity (everywhere)
   // DOES NOT include communications for shearing box boundaries

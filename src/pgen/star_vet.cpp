@@ -155,6 +155,13 @@ DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlu
 // the reconstruction treats as plain (Hydro::wb_rmax) take the isodensity walk
 // p -/+ rho dPhi_wb instead of the cached hydrostatic walk (see StarGravity)
 bool star_wbwin_ = false;
+bool star_wbdev_ = false;   // (wb_eos_total: the one-shot |w0 - bg|/p line)
+// the P_tot walk's radius and blend width (0: none), for StarAtmPhiEff's share of a_ref
+Real star_ptot_rs_ = 0.0, star_ptot_dw_ = 0.0, star_wb_pr4_ = 0.0;   // (+ 4 a/3)
+Real star_conv_r_ = 1.0e300;   // the column's first convective radius (F_MLT > 0)
+Real star_rs_rst_ = 0.0;       // wb_eos_total automatic r_s of the restart file
+std::vector<Real> star_pc0_, star_pf0_;   // the pgen's Phi_eff, every StarPtotRs' base
+void StarPtotRs(MeshBlockPack *pmbp);
 // he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
 // (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
 bool star_binf_ = false, star_bout_ = false;
@@ -1893,13 +1900,67 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
   }
   DvceArray1D<Real> cphi("star_phieff", nf);
+  for (int n=0; n<nf && star_conv_r_ > 1.0e299; ++n) {
+    if (hM[n] > 0.0) star_conv_r_ = hr[n];
+  }
+  if (pmbp->pradvet != nullptr && pmbp->pradvet->fref_ptot_auto) {   // (r_s from the cut)
+    pmbp->pradvet->fref_rs_hook = [pmbp]() {StarPtotRs(pmbp);};
+    // the IC column's own ray cut (RayCutScan / RayCutBack, as RayCutWant's): chi =
+    // rho kappa_R, ln S = 4 ln T of the column, on block 0's x1 cells; r_s until the cut
+    {
+      auto &icd = pmbp->pmesh->mb_indcs;
+      auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
+      auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
+      const int n1c = icd.nx1 + 2*icd.ng;
+      std::vector<Real> lc(n1c), ls(n1c);
+      for (int i=0; i<n1c; ++i) {
+        const int n0 = static_cast<int>((hv(0,i) - star_rlo_)/star_dr_);
+        const int n = std::min(std::max(n0, 0), nf - 1);
+        lc[i] = log(fmax(hd[n]*hkt(n), 1.0e-300));
+        ls[i] = 4.0*log(fmax(hT(n), 1.0e-300));
+      }
+      const int is = icd.is, ie = icd.ie;
+      auto tc = [&](const int i) {return exp(lc[i])*(hf(0,i+1) - hf(0,i));};
+      auto g2 = [&](const int i) {
+        Real g = 0.0;
+        if (i > is) g = fabs(ls[i-1] - ls[i])/(hv(0,i) - hv(0,i-1));
+        if (i < ie) g = fmax(g, fabs(ls[i+1] - ls[i])/(hv(0,i+1) - hv(0,i)));
+        return g*g;
+      };
+      const int ic = radvet::RayCutScan(is, ie, pmbp->pradvet->cln_rcut_r, tc, g2,
+                                        [&](const int i) {return exp(lc[i]);});
+      const int l = radvet::RayCutBack(ic - is, [&](const int q) {return tc(is + q);});
+      const Real rc = (l > 0) ? hf(0,is + l) : 1.0e300;
+      const Real rs = std::min(rc, star_conv_r_);
+      if (rs < 1.0e299) pmbp->pradvet->fref_ptot_rmax = rs;
+      if (global_variable::my_rank == 0) {
+        std::printf("star_vet: wb_eos_total IC r_s %.6e (IC ray cut %.6e, convective "
+                    "onset %.6e)\n", rs, rc, star_conv_r_);
+      }
+    }
+    if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rauto")) {   // (rst)
+      star_rs_rst_ = pin->GetReal("rad_vet", "force_reference_ptot_rauto");
+    }
+  }
+  const Real prs = (pmbp->pradvet != nullptr) ? pmbp->pradvet->fref_ptot_rmax : 0.0;
+  const Real pdw = (prs > 0.0) ? pmbp->pradvet->fref_ptot_dw : 0.0;
+  std::vector<Real> cw(nf, 0.0);   // (the P_tot walk's share s of the a_ref integral)
+  for (int n=1; n<nf && prs > 0.0; ++n) {
+    cw[n] = cw[n-1] + 0.5*star_dr_*(WBPtotWeight(hr[n-1], prs, pdw)*aref[n-1] +
+                                    WBPtotWeight(hr[n], prs, pdw)*aref[n]);
+  }
   {
     auto hp = Kokkos::create_mirror_view(cphi);
     for (int n=0; n<nf; ++n) {
+      // (<rad_vet>/force_reference_ptot_rmax: the walk's P_rad holds the share s of
+      // a_ref, the potential the rest)
+      const auto *pv = pmbp->pradvet;
+      const Real ca = (prs > 0.0 && (!pv->fref_ptot_frz || pv->fref_ptot_wfz)) ?
+                      cw[n] - cw[0] : 0.0;
       if (star_gmc_) {
-        hp(n) = hphig[n] - (cum[n] - cin);
+        hp(n) = hphig[n] - (cum[n] - cin) + ca;
       } else {
-        hp(n) = star_gm_*(1.0/star_rin_ - 1.0/hr[n]) - (cum[n] - cin);
+        hp(n) = star_gm_*(1.0/star_rin_ - 1.0/hr[n]) - (cum[n] - cin) + ca;
       }
     }
     Kokkos::deep_copy(cphi, hp);
@@ -1945,6 +2006,20 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // (star_gravity = pointmass: no WB pair, no reference force; phicc_wb aliases phicc0)
   if (!star_pm_) {
     ph->EnableWBEffectivePotential();
+    if (prs > 0.0) {
+      if (fl.ph == nullptr || fl.ph->wb_all) {
+        StarFatal("<rad_vet>/force_reference_ptot_rmax needs <hydro> with wb_dirs = x1",
+                  __LINE__);
+      }
+      if (!pmbp->pradvet->fref_ptot_frz) fl.ph->wb_prad4 = 4.0*pmbp->pradvet->arad/3.0;
+      fl.ph->wb_prad_rmax = prs;
+      fl.ph->wb_prad_dw = pdw;
+      if (!pmbp->pradvet->fref_ptot_frz || pmbp->pradvet->fref_ptot_wfz) {
+        star_ptot_rs_ = prs;
+        star_ptot_dw_ = pdw;
+        star_wb_pr4_ = 4.0*pmbp->pradvet->arad/3.0;   // (the IC marches walk P_tot too)
+      }
+    }
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
     par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -2142,23 +2217,26 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       WBState s0, s1, s2, s3, s4;
       WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                           cpc[i-1], cpf[i], cpc[i], cpf[i+1], cpc[i+1],
-                          s0, s1, s2, s3, s4, tc[i-1], tc[i], tc[i+1]);
+                          s0, s1, s2, s3, s4, tc[i-1], tc[i], tc[i+1], nullptr,
+                          star_wb_pr4_*WBPtotWeight(hx1v(0,i), star_ptot_rs_,
+                                                    star_ptot_dw_));
       pimh = s1.p;
       piph = s3.p;
     };
     Real rmax = 0.0;
-    auto solve = [&](const int i, const Real target) {  // PR_i(d_i) = target
+    auto solve = [&](const int i, const Real target, const bool out = false) {
+      // PR_i(d_i) (PL_i if out) = target
       Real pl, pr;
       Real x0 = log(bd[i]), x1 = x0 + 1.0e-6;
       walk(i, exp(x0), pl, pr);
-      Real f0 = pr/target - 1.0;
+      Real f0 = (out ? pl : pr)/target - 1.0;
       walk(i, exp(x1), pl, pr);
-      Real f1 = pr/target - 1.0;
+      Real f1 = (out ? pl : pr)/target - 1.0;
       for (int it=0; it<60 && fabs(f1) > 1.0e-15 && f1 != f0; ++it) {
         const Real x2 = x1 - f1*(x1 - x0)/(f1 - f0);
         x0 = x1; f0 = f1; x1 = x2;
         walk(i, exp(x1), pl, pr);
-        f1 = pr/target - 1.0;
+        f1 = (out ? pl : pr)/target - 1.0;
       }
       rmax = std::max(rmax, fabs(f1));
       bd[i] = exp(x1);
@@ -2197,8 +2275,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return (1.0 - w)*hphig[n] + w*hphig[n+1];
     };
     auto seg = [&](const Real a_, const Real ra, const Real rb) {   // Phi_eff(rb) - (ra)
-      if (star_gmc_) return phig(rb) - phig(ra) - a_*(rb - ra);
-      return star_gm_*(1.0/ra - 1.0/rb) - a_*(rb - ra);
+      const Real as = (1.0 - WBPtotWeight(ra, star_ptot_rs_, star_ptot_dw_))*a_;
+      if (star_gmc_) return phig(rb) - phig(ra) - as*(rb - ra);
+      return star_gm_*(1.0/ra - 1.0/rb) - as*(rb - ra);
     };
     // star_wind_ic: the march starts below r_c (the wind cells keep their IC)
     int ianc = ie;
@@ -2223,7 +2302,51 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       bd[ia] = dc[ia];
       be[ia] = ec[ia];
     }
+    Real bq = 1.0, bjf = 0.0;   // (the P_tot march: the scale q above J, its face)
+    Real cmis = 0.0;            // the column's own worst face mismatch |PR/PL - 1|
+    for (int i=is; i<ianc; ++i) {
+      Real pl0, pr0, pl1, pr1;
+      walk(i, bd[i], pl0, pr0);
+      walk(i+1, bd[i+1], pl1, pr1);
+      cmis = std::max(cmis, fabs(pr0/pl1 - 1.0));
+    }
     auto march = [&]() {
+      // P_tot walk (PR_i(d) is not monotone): outward below J, the first cell with
+      // s = 0; above, the gas march inward from the anchor, homogeneous in rho at fixed
+      // T, scaled by one q (secant on ln q) until the face J+1/2 balances (WBCLOS)
+      if (star_wb_pr4_ > 0.0) {
+        int J = is;
+        while (J < ianc && hx1v(0,J) < star_ptot_rs_) ++J;
+        for (int i=is+1; i<=J; ++i) {
+          Real pl, pr;
+          walk(i-1, bd[i-1], pl, pr);
+          solve(i, pr, true);
+        }
+        Real lq = 0.0, lq0 = 0.0, f0 = 0.0;
+        for (int it=0; it<30; ++it) {
+          {   // (the anchor cell alone; the cells above keep the column)
+            const int g = ianc + 1;
+            Real p_, cr_, ct_, cv_;
+            bd[g] = dc[g]*exp(lq);
+            eos.ThermoAt(bd[g], tc[g], be[g], p_, cr_, ct_, cv_);
+          }
+          for (int i=ianc; i>J; --i) {
+            Real pl, pr;
+            walk(i+1, bd[i+1], pl, pr);
+            solve(i, pl);
+          }
+          Real pl0, pr0, pl1, pr1;
+          walk(J, bd[J], pl0, pr0);
+          walk(J+1, bd[J+1], pl1, pr1);
+          const Real f = pr0/pl1 - 1.0;
+          bq = exp(lq);
+          bjf = fabs(f);
+          if (bjf < 1.0e-13) break;
+          const Real lqn = (it == 0) ? log1p(f) : lq - f*(lq - lq0)/(f - f0);
+          lq0 = lq; f0 = f; lq = lqn;
+        }
+        return;
+      }
       for (int i=ianc; i>=is; --i) {
         Real pl, pr;
         walk(i+1, bd[i+1], pl, pr);
@@ -2380,12 +2503,17 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
     Kokkos::deep_copy(star_bd_, h1);
     Kokkos::deep_copy(star_be_, h2);
+    char bqs[96] = "";
+    if (star_wb_pr4_ > 0.0) {
+      snprintf(bqs, sizeof(bqs), "; P_tot march: q above r_s %.9f, join face %.3e", bq,
+               bjf);
+    }
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: star_ic_balance: max |rho/rho_col - 1| = " << dmax
                 << " at r = " << hx1v(0,imax) << ", max face residual |PR/PL - 1| = "
                 << rmax << ", wall cells a_ref (module form), last change " << wchg
                 << "; wall ghost/edge rho " << bd[is-1]/bd[is] << " T " << tc[is-1]/tc[is]
-                << std::endl;
+                << bqs << "; column's own worst face " << cmis << std::endl;
     }
   }
 
@@ -3822,6 +3950,64 @@ void StarGravity(Mesh *pm, const Real bdt) {
                        /volume(m,k,j,i);
   });
   }
+  // <rad_vet>/force_reference_ptot_rmax rs: below rs the cache walked p + a T^4/3 in the
+  // true Phi, so its gas faces hold the radiation pressure difference too.  The reference
+  // is that difference in the kick's face form, rho a = -[A_r (Pr_r - Pr) + A_l (Pr -
+  // Pr_l)]/V, Pr = a T^4/3 at the walk's faces; its residual to arad_ref goes to cln_fref
+  // 1 (the last stage's wins; FrefDynAccept applies it between steps), blended with the
+  // pgen's a_ref (fref_a0) by the walk's share s (WBPtotWeight)
+  auto *pv = pmbp->pradvet;
+  const bool stg = (pv != nullptr) && pv->fref_stage;   // (<rad_vet>/wb_eos_total)
+  const bool st1 = !stg || !pv->fref_pstep || pv->FrefWaccGam0(bdt, pm->dt) == 0.0;
+  if (pv != nullptr && pv->fref_ptot_rmax > 0.0 && !pv->fref_ptot_wfz &&
+      (pv->cln_fref.extent_int(0) > 0 || stg)) {
+    auto fr = pv->cln_fref;
+    auto ar = pv->arad_ref, a0 = pv->fref_a0;
+    auto wt = fl.wtemp;
+    auto &x1v = pmbp->pcoord->x1v;
+    const Real a3 = pv->arad/3.0, prm = pv->fref_ptot_rmax, pdw = pv->fref_ptot_dw;
+    par_for("star_fref_ptot", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real d[5], e[5];
+      WBReadCache(wbq0, WBVar::wb_dens, m, k, j, i, d[0], d[1], d[2], d[3], d[4]);
+      WBReadCache(wbq0, WBVar::wb_eint, m, k, j, i, e[0], e[1], e[2], e[3], e[4]);
+      const Real tc = WBT(wt, m, k, j, i);
+      const Real tl = eos.Temperature(d[1], e[1], tc);
+      const Real tr = eos.Temperature(d[3], e[3], tc);
+      const Real pc = a3*SQR(SQR(tc));
+      const Real f = -(area1(m,k,j,i+1)*(a3*SQR(SQR(tr)) - pc) +
+                       area1(m,k,j,i)*(pc - a3*SQR(SQR(tl))))/volume(m,k,j,i);
+      const Real s = WBPtotWeight(x1v(m,i), prm, pdw);
+      const Real t = s*f/w0(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i);
+      if (stg) {   // wb_eos_total: this stage's reference IS the walk's own P_rad force
+        if (!st1) return;   // (force_reference_ptot_step: the first stage's, the step's)
+        ar(m,k,j,i) = t;
+      } else {
+        fr(m,1,k,j,i) = t - ar(m,k,j,i);
+      }
+    });
+    if (stg && !star_wbdev_) {   // once: |w0 - bg|/p of the neighbours, below rs - width
+      star_wbdev_ = true;
+      Real sm = 0.0, mx = 0.0, nc = 0.0;
+      Kokkos::parallel_reduce("star_wbdev", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+          DevExeSpace(), {0, ks, js, is}, {nmb1 + 1, ke + 1, je + 1, ie + 1}),
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &a, Real &b,
+                    Real &n) {
+        if (WBPtotWeight(x1v(m,i), prm, pdw) < 1.0) return;
+        Real q[5];
+        WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, q[0], q[1], q[2], q[3], q[4]);
+        for (int sd = -1; sd <= 1; sd += 2) {
+          const Real pn = eos.Pressure(w0(m,IDN,k,j,i+sd), w0(m,IEN,k,j,i+sd));
+          const Real r = fabs(pn - q[2 + 2*sd])/pn;
+          a += r; b = fmax(b, r); n += 1.0;
+        }
+      }, Kokkos::Sum<Real>(sm), Kokkos::Max<Real>(mx), Kokkos::Sum<Real>(nc));
+      if (global_variable::my_rank == 0) {
+        std::printf("star_vet: wb_eos_total |w0 - bg|/p inside rs (rank 0): mean %.3e "
+                    "max %.3e over %.0f\n", sm/fmax(nc, 1.0), mx, nc);
+      }
+    }
+  }
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick
   // at the stage-start velocity; the radiation pays it in its solve
   auto *pvet = pmbp->pradvet;
@@ -3831,12 +4017,28 @@ void StarGravity(Mesh *pm, const Real bdt) {
       // (time_scheme = be): the same increment also goes to the
       // accumulator the be solve makes E pay (acc = gam0 acc + increment)
       auto wacc = pvet->FrefWacc();
+      auto macc = pvet->fref_macc;   // (force_reference_xsplit)
+      const bool xs = pvet->fref_xsplit || pvet->cln_verbose > 0;
+      auto &x1fx = pmbp->pcoord->xx1f;
+      auto &x1vx = pmbp->pcoord->x1v;
+      // (a stage solve withholds h rho_stage a_ref: rho_stage a_ref; a backward-Euler
+      // step the stages' sum, as the work)
+      const Real xb = pvet->FrefWaccStage() ? 1.0 : bdt;
       const Real g0 = pvet->FrefWaccGam0(bdt, pm->dt);
       par_for("star_grav_fws_x", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
         u0(m,IEN,k,j,i) += w;
         wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
+        if (xs) {   // (the a_ref part of the face form above: the walk's half-cell mean
+          // density over each half cell, rho a_ref (A_r dr_r + A_l dr_l)/V)
+          Real dl, dlh, dc, drh, dr;
+          WBReadCache(wbq0, WBVar::wb_dens, m, k, j, i, dl, dlh, dc, drh, dr);
+          const Real f = (area1(m,k,j,i+1)*0.5*(dc + drh)*(x1fx(m,i+1) - x1vx(m,i)) +
+                          area1(m,k,j,i)*0.5*(dc + dlh)*(x1vx(m,i) - x1fx(m,i)))/
+                         volume(m,k,j,i);
+          macc(m,k,j,i) = g0*macc(m,k,j,i) + xb*f*aref(m,k,j,i);
+        }
       });
     } else {
       par_for("star_grav_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -5111,8 +5313,8 @@ void StarAtmPhiEff(const int ia, const int ie, const std::vector<Real> &a,
   const int n1 = static_cast<int>(pc0.size());
   pc = pc0;
   pf = pf0;
-  for (int i=ia; i<=ie; ++i) {
-    const Real ai = a[i - ia];
+  for (int i=ia; i<=ie; ++i) {   // (the P_tot walk holds the share s of a_ref)
+    const Real ai = (1.0 - WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_))*a[i - ia];
     pf[i+1] = pf[i] + (p0f[i+1] - p0f[i]) - ai*(x1f[i+1] - x1f[i]);
     pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);
   }
@@ -5123,6 +5325,46 @@ void StarAtmPhiEff(const int ia, const int ie, const std::vector<Real> &a,
   }
 }
 
+//! \fn void StarPtotRs
+//! \brief wb_eos_total, automatic r_s: min(the ray cut's radius, the column's first
+//! convective radius), its walk on the fluid and Phi_wb = Phi - int (1 - s) a_ref
+//! rebuilt from the pgen's a_ref (fref_a0); between steps (FrefDynAccept), in the rst
+
+void StarPtotRs(MeshBlockPack *pmbp) {
+  auto *pv = pmbp->pradvet;
+  auto &id = pmbp->pmesh->mb_indcs;
+  const Real rc = pv->RayCutRadius();
+  Real rs = std::min((rc > 0.0) ? rc : 1.0e300, star_conv_r_);
+  if (star_rs_rst_ > 0.0) {   // (the first call after a restart: the file's r_s)
+    rs = star_rs_rst_;
+    star_rs_rst_ = 0.0;
+  }
+  std::vector<Real> pc0, pf0, p0c, p0f, x1v, x1f, ar0, pc, pf;
+  StarAtmRadial(pmbp, pc0, pf0, p0c, p0f, x1v, x1f, ar0);
+  if (star_pc0_.empty()) {star_pc0_ = pc0; star_pf0_ = pf0;}
+  if (!(rs < 1.0e299)) return;
+  pv->fref_ptot_rmax = rs;
+  star_ptot_rs_ = rs;
+  star_ptot_dw_ = pv->fref_ptot_dw;
+  star_wb_pr4_ = 4.0*pv->arad/3.0;
+  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
+  fl.ph->wb_prad4 = star_wb_pr4_;
+  fl.ph->wb_prad_rmax = rs;
+  fl.ph->wb_prad_dw = star_ptot_dw_;
+  star_pin_->SetReal("rad_vet", "force_reference_ptot_rauto", rs);
+  auto sa = Kokkos::subview(pv->fref_a0, 0, id.ks, id.js, Kokkos::ALL);
+  auto ha = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sa);
+  std::vector<Real> a(id.ie - id.is + 1);
+  for (int i=id.is; i<=id.ie; ++i) a[i - id.is] = ha(i);
+  StarAtmPhiEff(id.is, id.ie, a, star_pc0_, star_pf0_, p0c, p0f, x1v, x1f, pc, pf);
+  StarAtmWrite(pmbp, id.is, a, pc, pf);
+  if (global_variable::my_rank == 0) {
+    std::printf("star_vet: wb_eos_total r_s %.6e (ray cut %.6e, convective onset "
+                "%.6e)\n", rs, rc, star_conv_r_);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StarAtmRadial
 //! \brief the radial (k = ks, j = js; the global column, x1rows::Column) profiles
 //! StarAtmPhiEff reads (device)
@@ -5303,7 +5545,8 @@ void StarIcPost(Mesh *pm) {
     WBState s0, s1, s2, s3, s4;
     WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                         pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
+                        tc[i-1], tc[i], tc[i+1], nullptr,
+                        star_wb_pr4_*WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_));
     pimh = s1.p;
     piph = s3.p;
   };
@@ -5594,7 +5837,8 @@ void StarIcEquil(Mesh *pm) {
     WBState s0, s1, s2, s3, s4;
     WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
                         pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
+                        tc[i-1], tc[i], tc[i+1], nullptr,
+                        star_wb_pr4_*WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_));
     pimh = s1.p;
     piph = s3.p;
   };
@@ -5719,7 +5963,9 @@ void StarIcEquil(Mesh *pm) {
   // by these shifts; the final StarAtmPhiEff rebuilds the same differences.  Solving a_i
   // WITH d_i is what makes the march converge: lagged (a = f/rho of the previous pass)
   // it amplifies a global rho error by ~ sum Gamma dr/H_p > 1 (diverged, run d1)
-  auto setphi = [&](const int i, const Real ai, const bool outward) {
+  auto setphi = [&](const int i, const Real ai0, const bool outward) {
+    // (the P_tot walk holds the share s of a_ref, as StarAtmPhiEff)
+    const Real ai = (1.0 - WBPtotWeight(x1v[i], star_ptot_rs_, star_ptot_dw_))*ai0;
     if (outward) {
       const Real sh0 = pf[i+1];
       pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);

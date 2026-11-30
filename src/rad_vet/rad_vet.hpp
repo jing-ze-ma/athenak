@@ -35,6 +35,26 @@
 class Driver;
 
 namespace radvet {
+//! the ray cut's column test (RayCutWant; the problem generator's IC column): from i0
+//! outward the first cell whose optical depth tc(i) < 1 or whose |grad ln S| (g2 its
+//! square) is not below rr chi(i); then RayCutBack, the margin: 10 optical depths in
+template <class TC, class G2, class CH>
+KOKKOS_INLINE_FUNCTION
+int RayCutScan(const int i0, const int i1, const Real rr, const TC &tc, const G2 &g2,
+               const CH &chi) {
+  int i = i0;
+  for (; i <= i1 && !(tc(i) < 1.0); ++i) {
+    if (!(sqrt(g2(i)) < rr*chi(i))) break;
+  }
+  return i;
+}
+template <class TC>
+KOKKOS_INLINE_FUNCTION
+int RayCutBack(int lc, const TC &tcl) {
+  for (Real t = 0.0; lc > 0 && t < 10.0;) t += tcl(--lc);
+  return lc;
+}
+
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -235,10 +255,37 @@ class RadiationVet {
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
                                 // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
+  // force_reference_tau (wb_arad, read only when named; < 0 = arad_ref fixed): each
+  // accepted step moves arad_ref by w = min(1, dt/tau) (tau = 0: 1) of the last
+  // write-back's residual a_rad - arad_ref, and the x1 walks' potentials (cln_fref 3, 4,
+  // WbRadPhi) by its line integral; cln_fref 0 = arad_ref (restart), 1 = the residual
+  Real fref_tau = -1.0;
+  bool fref_tau_sh = false;     // force_reference_tau_shell: relax the l = 0 mean only
+  // force_reference_ptot_rmax (> 0, read only when named): cln_fref 1 is the problem
+  // generator's residual of the walk's own reference (the hydro walks P_tot in the true
+  // Phi below it), no x1 walk potentials (cln_fref 3, 4); the write-back's a_rad - a_ref
+  // goes to cln_fref 2 (CLEAN FREFDYN)
+  Real fref_ptot_rmax = 0.0;
+  bool fref_ptot_frz = false;    // force_reference_ptot_freeze: set once, gas-only walk
+  bool fref_stage = false;       // wb_eos_total: the walk's P_rad force, every stage
+  int fref_cdump = 0;            // force_reference_cell_dump: CLEAN FREFCELL, x1 cells
+  bool fref_pstep = false;       // force_reference_ptot_step: wb_eos_total, per step
+  // wb_eos_total without force_reference_ptot_rmax: r_s from the ray cut and the
+  // convective onset, set by the problem generator's hook when the cut moves
+  bool fref_ptot_auto = false;
+  int fref_rs_ver = 0;
+  std::function<void()> fref_rs_hook;
+  bool fref_ptot_wfz = false;    // force_reference_ptot_walkfrz: the walk's P_rad frozen
+  Real fref_ptot_dw = 0.0;       // force_reference_ptot_width: the blend below the radius
+  DvceArray4D<Real> fref_a0;     // the pgen's arad_ref (FrefDynRestore), blended with
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)
   DvceArray4D<Real> fref_wacc;
+  // force_reference_xsplit: the reference momentum the hydro stages gave, h rho_stage a_ref
+  // accumulated as fref_wacc (FrefWacc allocates both); the write-back withholds it
+  bool fref_xsplit = false;
+  DvceArray4D<Real> fref_macc;
   int fref_hnst = 0;
   Real fref_hgam0[4] = {0.0, 0.0, 0.0, 0.0}, fref_hbeta[4] = {0.0, 0.0, 0.0, 0.0};
   bool FrefWaccOn() const;
@@ -476,6 +523,8 @@ class RadiationVet {
                         const int nT, const int nD);
   //! reference acceleration of force_reference = wb_arad (caller keeps it alive)
   void SetForceReference(const DvceArray4D<Real> &a);
+  void FrefDynAccept(const Real dt, const bool diag);   // force_reference_tau: per step
+  void FrefDynRestore();               // ... its arad_ref from a restart file
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   //! print v_max*tau_max/chat once, from the first Opacity task with a filled array
@@ -599,6 +648,21 @@ class RadiationVet {
   void TraceRays();
   void ClosureFromSc();
   void RayCut();
+  // the ray cut as an API (RayCut, rad_vet_closure_rays.cpp): the wanted first swept
+  // shell of ln chi, ln S (no hysteresis), RayCutOf with the ghosts filled here,
+  // RayCutApply the hysteresis and restart file; RayCutFromState the cut of the cell
+  // state (iw: chi, S = a T^4/pi; without sc rays or before the first build); the cut's
+  // inner-face radius (0: no cut; set by each RayCut / RayCutFromState of the run) and
+  // a count of its moves
+  int RayCutWant(const DvceArray5D<Real> &cs);
+  int RayCutOf(DvceArray5D<Real> cs);
+  void RayCutApply(const int lmin);
+  void RayCutFromState();
+  Real RayCutRadius(const int l);
+  Real RayCutRadius() const {return cln_rcut_rad;}
+  int RayCutVersion() const {return cln_rcut_ver;}
+  Real cln_rcut_rad = 0.0;
+  int cln_rcut_ver = 0;
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
   void RingSets(const Real tc, const int cyc);

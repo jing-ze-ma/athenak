@@ -441,6 +441,19 @@ void WBAdvance(const EOS_Data &eos, const int wb_opt, const Real d_c, const Real
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real WBPtotWeight
+//! \brief the share of the P_tot walk (and of its own reference) at radius r: 1 below
+//! rs - dw, 0 from rs on, a smoothstep in between (<rad_vet>/force_reference_ptot_*)
+
+KOKKOS_INLINE_FUNCTION
+Real WBPtotWeight(const Real r, const Real rs, const Real dw) {
+  if (!(r < rs)) return 0.0;
+  if (!(dw > 0.0) || r <= rs - dw) return 1.0;
+  const Real x = (rs - r)/dw;
+  return x*x*(3.0 - 2.0*x);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real WBPolySlopes
 //! \brief the POLYTROPIC background's dT/dPhi on each side of the anchor, a_m (inner
 //! walk) and a_p (outer walk); returns the blend weight w.  Where Phi is monotone across
@@ -487,7 +500,8 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
                          WBState &q0_im1, WBState &q0_imh, WBState &q0_i,
                          WBState &q0_iph, WBState &q0_ip1,
                          const Real t_im1c = -1.0, const Real t_ic = -1.0,
-                         const Real t_ip1c = -1.0, const Real *thermo_i = nullptr) {
+                         const Real t_ip1c = -1.0, const Real *thermo_i = nullptr,
+                         const Real pr4 = 0.0, const Real *prb = nullptr) {
   // t_*c: the cached temperatures of the three cells (WBT), or -1 to solve.
   // The four advanced points get their pressure from the temperature WBAdvance() hands
   // back, not from a fresh root find: the states have only just been constructed and
@@ -526,7 +540,9 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     // from the evaluation at each segment's end, which also delivers that state's e and
     // p: anchor (p_i and the anchor coefficient), two interfaces, two neighbours.  A
     // third of the midpoint version's table traffic at the same order (see `seg`).
-    // thermo_i: the anchor's p, chi_rho, chi_T already evaluated at t_i
+    // thermo_i: the anchor's p, chi_rho, chi_T already evaluated at t_i.  pr4 = 4 a/3
+    // (code units; 0: gas alone): the walk balances the TOTAL LTE pressure p + a T^4/3,
+    // whose (d ln P/d ln T) p adds 4 a T^4/3 to p chi_T (Hydro::wb_prad4)
     Real ei_t, p_i, chir, chit;
     if (thermo_i != nullptr) {
       p_i = thermo_i[0]; chir = thermo_i[1]; chit = thermo_i[2];
@@ -546,9 +562,14 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     // HG envelope); clamped, the segment's slope is the one that reaches the bracket
     // edge.  An end within (1 - w) 1e-12 of T_nb is T_nb (round-off of the per-side
     // walk).  Unclamped (the centred chord, w = 1) a is used as is, bit for bit.
+    // prb (force_reference_ptot_walkfrz): a frozen P_rad at the five points; its slope
+    // over a segment, kr = dP_rad/dPhi, joins the density step's d (krn: the next one's)
+    auto kseg = [&](const int a, const int b, const Real dph) {
+      return (prb == nullptr || dph == 0.0) ? 0.0 : (prb[b] - prb[a])/dph;
+    };
     auto seg = [&](const Real a, const Real tn, const Real d0, const Real t0,
-                   const Real k0, const Real dph, Real &d1, Real &t1, Real &e1, Real &p1,
-                   Real &k1) {
+                   const Real k0, const Real dph, const Real kr, const Real krn, Real &d1,
+                   Real &t1, Real &e1, Real &p1, Real &k1) {
       const Real dpred = d0*exp(k0*dph);
       const Real tw = t0 + a*dph;
       t1 = (fabs(tw - tn) <= (1.0 - wc)*1.0e-12*tn) ? tn : tw;
@@ -557,24 +578,26 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
       const Real ae = (t1 == tw) ? a : (t1 - t0)/dph;
       Real ep, pp, cr, ct;
       eos.ThermoAt(dpred, t1, ep, pp, cr, ct, dum_cv);
-      const Real kend = -(dpred + (ae/t1)*pp*ct)/(pp*cr);
+      const Real kend = -(dpred + kr + (ae/t1)*pp*ct + pr4*ae*t1*t1*t1)/(pp*cr);
       d1 = d0*exp(0.5*(k0 + kend)*dph);
       // r - 1 is O(dphi^2), so first order in it is enough (and saves a pow)
       const Real r = d1/dpred;
       p1 = pp*(1.0 + cr*(r - 1.0));
       e1 = ep*r;
-      k1 = -(d1 + (ae/t1)*p1*ct)/(p1*cr);
+      k1 = -(d1 + krn + (ae/t1)*p1*ct + pr4*ae*t1*t1*t1)/(p1*cr);
     };
-    const Real k0m = -(rho_i + (a_m/t_i)*p_i*chit)/(p_i*chir);
-    const Real k0p = -(rho_i + (a_p/t_i)*p_i*chit)/(p_i*chir);
+    const Real kmh = kseg(2, 1, phi_imh - phi_i), km1 = kseg(1, 0, phi_im1 - phi_imh);
+    const Real kph = kseg(2, 3, phi_iph - phi_i), kp1 = kseg(3, 4, phi_ip1 - phi_iph);
+    const Real k0m = -(rho_i + kmh + (a_m/t_i)*p_i*chit + pr4*a_m*t_i*t_i*t_i)/(p_i*chir);
+    const Real k0p = -(rho_i + kph + (a_p/t_i)*p_i*chit + pr4*a_p*t_i*t_i*t_i)/(p_i*chir);
     Real d1, t1, e1, p1, k1, d2, t2, e2, p2, k2;
-    seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, d1, t1, e1, p1, k1);
+    seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, kmh, km1, d1, t1, e1, p1, k1);
     q0_imh.d = d1; q0_imh.e = e1; q0_imh.p = p1;
-    seg(a_m, t_m, d1, t1, k1, phi_im1 - phi_imh, d2, t2, e2, p2, k2);
+    seg(a_m, t_m, d1, t1, k1, phi_im1 - phi_imh, km1, 0.0, d2, t2, e2, p2, k2);
     q0_im1.d = d2; q0_im1.e = e2; q0_im1.p = p2;
-    seg(a_p, t_p, rho_i, t_i, k0p, phi_iph - phi_i, d1, t1, e1, p1, k1);
+    seg(a_p, t_p, rho_i, t_i, k0p, phi_iph - phi_i, kph, kp1, d1, t1, e1, p1, k1);
     q0_iph.d = d1; q0_iph.e = e1; q0_iph.p = p1;
-    seg(a_p, t_p, d1, t1, k1, phi_ip1 - phi_iph, d2, t2, e2, p2, k2);
+    seg(a_p, t_p, d1, t1, k1, phi_ip1 - phi_iph, kp1, 0.0, d2, t2, e2, p2, k2);
     q0_ip1.d = d2; q0_ip1.e = e2; q0_ip1.p = p2;
     WBGuard(q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
     return;

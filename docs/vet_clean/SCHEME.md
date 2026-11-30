@@ -377,6 +377,11 @@ The well-balanced reference is fixed in time (`force_reference = wb_arad`). A ti
 reference (a total-pressure walk) exists as an opt-in for relaxed restarts, outside this
 release. It is not used by default because on fresh and convective decks it does not improve
 the balance, and its automatic join radius is misplaced on t9mlt. (Jing-Ze Ma, Claude Opus 5.5)
+With `force_reference_tau` (prototype, off by default) the reference follows the star. It
+changes only between accepted steps, so every stage and solve of a step holds one reference.
+The withheld force and its work are therefore booked exactly as with a fixed one. The change
+`w (a_rad - a_ref)` enters the hydro walks as half-cell line integrals (`WbRadPhi`, the
+`wb_arad_md` path), local to each cell, with no radial integration across blocks.
 
 A rotating ray set is a new angular discretisation at every turn, so its closure of the same
 static state differs by the set's pattern error (~1e-4 in F) and a static envelope has no

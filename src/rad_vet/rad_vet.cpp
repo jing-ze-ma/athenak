@@ -18,15 +18,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
+#include "coordinates/coordinates.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "utils/repro_sum.hpp"
+#include "utils/wb_background.hpp"
+#include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/recipe.hpp"
 
@@ -212,6 +219,217 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefDynAccept
+//! \brief force_reference_tau, after an accepted step (between steps, so every stage and
+//! solve of a step holds one reference: its work split and the ledger's books stay
+//! exact): arad_ref += w r, r = cln_fref 1 (the step's last write-back's residual, then
+//! cleared), w = min(1, dt/tau); the x1 walks' half-cell potentials of the change
+//! (cln_fref 3 face to centre, 4 centre to face, WbRadPhi) follow, ghosts exchanged
+
+void RadiationVet::FrefDynAccept(const Real dt, const bool diag) {
+  if (fref_ptot_auto && !cln_rcut_on && !(fref_ptot_rmax > 0.0)) {   // (no sc ray cut)
+    RayCutFromState();
+  }
+  if (fref_ptot_auto && fref_rs_hook && RayCutVersion() != fref_rs_ver) {
+    fref_rs_ver = RayCutVersion();   // (the cut moved: r_s and Phi_wb follow)
+    fref_rs_hook();
+  }
+  if (!(fref_tau >= 0.0) || cln_fref.extent_int(0) == 0) return;
+  const Real w = (fref_tau > 0.0) ? fmin(1.0, dt/fref_tau) : 1.0;
+  const bool ptot = (fref_ptot_rmax > 0.0);
+  const bool pot = !ptot || (fref_ptot_frz && !fref_ptot_wfz);
+  const int dc = ptot ? 2 : 1;   // (the diagnostic's |a_rad - a_ref|: cln_fref 2, or 1)
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, n1 = id.ie - is + 1;
+  const int nji = (id.je - js + 1)*n1, nkji = (id.ke - ks + 1)*nji;
+  const int nt = pmy_pack->nmb_thispack*nkji;
+  // (force_reference_cell_dump N > 0, at the CLEAN FREFDYN cycles: CLEAN FREFCELL per x1
+  // cell of the first N, the shell means (volume, repro::ShellSums) of |r|, r and v_r)
+  if (diag && fref_cdump > 0) {
+    auto vol = pmy_pack->pcoord->volume;
+    auto ud = FluidRef::Get(pmy_pack).u0;
+    const int c1 = fr.extent_int(4);
+    std::vector<Real> rs;
+    repro::ShellSums("vet_frefcd", 4, c1, pmy_pack->nmb_thispack, ks, id.ke, js, id.je,
+                     is, id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
+                                              const int j, const int i) {
+      const Real v = vol(m,k,j,i), r = fr(m,dc,k,j,i);
+      return v*((q == 0) ? fabs(r) : ((q == 1) ? r : ((q == 2) ?
+             ud(m,IM1,k,j,i)/ud(m,IDN,k,j,i) : 1.0)));
+    }, rs);
+    auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1v);
+    for (int i = is; i < std::min(is + fref_cdump, id.ie + 1) &&
+                    global_variable::my_rank == 0; ++i) {
+      const Real vs = rs[3*c1 + i];
+      std::printf("CLEAN FREFCELL cycle %d i %d r %.6e |r| %.4e r %.4e v_r %.4e\n",
+                  pmy_pack->pmesh->ncycle, i - is, hx(0,i), rs[i]/vs, rs[c1 + i]/vs,
+                  rs[2*c1 + i]/vs);
+    }
+  }
+  // (diag, every <time>/ndiag cycles: CLEAN FREFDYN, max |r| / max |arad_ref| in 8 bands
+  // of the x1 index, before the update)
+  for (int b = 0; b < 8 && diag; ++b) {
+    const int i0 = is + b*n1/8, i1 = is + (b + 1)*n1/8;
+    Real mx[2] = {0.0, 0.0};
+    Kokkos::parallel_reduce("vet_frefdg", Kokkos::RangePolicy<DevExeSpace>(0, nt),
+    KOKKOS_LAMBDA(const int idx, Real &mr, Real &ma) {
+      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+      const int i = is + idx%n1;
+      if (i < i0 || i >= i1) return;
+      mr = fmax(mr, fabs(fr(m,dc,k,j,i)));
+      ma = fmax(ma, fabs(a(m,k,j,i)));
+    }, Kokkos::Max<Real>(mx[0]), Kokkos::Max<Real>(mx[1]));
+    mx[0] = GlobalReduce(mx[0], true);
+    mx[1] = GlobalReduce(mx[1], true);
+    if (fref_cdump > 0 && mx[0] > 0.0) {   // (CLEAN FREFWORST: the band's max |r| cell)
+      using ML = Kokkos::MaxLoc<Real, int>;
+      ML::value_type ml;
+      Kokkos::parallel_reduce("vet_frefwl", Kokkos::RangePolicy<DevExeSpace>(0, nt),
+      KOKKOS_LAMBDA(const int idx, ML::value_type &v) {
+        const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+        const int i = is + idx%n1;
+        const Real q = (i < i0 || i >= i1) ? -1.0 : fabs(fr(m,dc,k,j,i));
+        if (q > v.val) {v.val = q; v.loc = idx;}
+      }, ML(ml));
+      if (ml.val == mx[0]) {
+        const int l = ml.loc, m = l/nkji, k = ks + (l%nkji)/nji, j = js + (l%nji)/n1;
+        const int i = is + l%n1;
+        auto ud = FluidRef::Get(pmy_pack).u0;
+        auto wt = FluidRef::Get(pmy_pack).wtemp;
+        auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
+        auto u = u0;
+        DvceArray1D<Real> q("vet_frefwq", 9);
+        par_for("vet_frefwq", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+          q(0) = x1v(m,i); q(1) = x2v(m,j); q(2) = x3v(m,k); q(3) = a(m,k,j,i);
+          q(4) = fr(m,dc,k,j,i) + a(m,k,j,i); q(5) = u(m,VET_E,k,j,i);
+          q(6) = WBT(wt, m, k, j, i); q(7) = ud(m,IDN,k,j,i);
+          q(8) = ud(m,IM1,k,j,i)/ud(m,IDN,k,j,i);
+        });
+        auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), q);
+        std::printf("CLEAN FREFWORST cycle %d band %d gid %d (k,j,i) %d %d %d r %.6e th "
+                    "%.5f ph %.5f a_ref %.4e a_rad %.4e E %.4e T %.4e rho %.4e v_r %.4e\n",
+                    pmy_pack->pmesh->ncycle, b, pmy_pack->pmb->mb_gid.h_view(m), k, j,
+                    i - is, h(0), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8));
+      }
+    }
+    if (global_variable::my_rank != 0) continue;
+    if (b == 0) std::printf("CLEAN FREFDYN cycle %d w %.3e |r|/|a_ref|:",
+                            pmy_pack->pmesh->ncycle, w);
+    std::printf(" %.3e/%.3e%s", mx[0], mx[1], (b == 7) ? "\n" : "");
+  }
+  if (fref_ptot_wfz && !cln_fref_set) {   // (walkfrz: arad_ref and P_rad bar, for rst)
+    auto pb = pmy_pack->phydro->wb_prb;
+    par_for("vet_frefwz", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
+            id.je, is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      fr(m,0,k,j,i) = a(m,k,j,i);
+      fr(m,5,k,j,i) = pb(i);
+    });
+    cln_fref_set = true;
+  }
+  // force_reference_ptot_freeze: once, the residual's shell mean (density-weighted,
+  // repro::ShellSums), then the reference stays as it is
+  if (ptot && fref_ptot_frz && cln_fref_set) return;
+  DvceArray1D<Real> rb;
+  if ((ptot && fref_ptot_frz) || fref_tau_sh) {
+    auto vol = pmy_pack->pcoord->volume;
+    auto ud = FluidRef::Get(pmy_pack).u0;
+    const int c1 = fr.extent_int(4);
+    std::vector<Real> rs;
+    repro::ShellSums("vet_frefsh", 2, c1, pmy_pack->nmb_thispack, ks, id.ke, js, id.je,
+                     is, id.ie, KOKKOS_LAMBDA(const int q, const int m, const int k,
+                                              const int j, const int i) {
+      return vol(m,k,j,i)*ud(m,IDN,k,j,i)*((q == 0) ? fr(m,1,k,j,i) : 1.0);
+    }, rs);
+    rb = DvceArray1D<Real>("vet_frefrb", c1);
+    auto hb = Kokkos::create_mirror_view(rb);
+    for (int i = 0; i < c1; ++i) hb(i) = (rs[c1 + i] > 0.0) ? rs[i]/rs[c1 + i] : 0.0;
+    Kokkos::deep_copy(rb, hb);
+  }
+  const bool sh = (rb.extent_int(0) > 0);
+  par_for("vet_frefdyn", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
+          id.je, is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = w*(sh ? rb(i) : fr(m,1,k,j,i));
+    a(m,k,j,i) += d;
+    fr(m,0,k,j,i) = a(m,k,j,i);
+    fr(m,1,k,j,i) = 0.0;
+    if (pot) {
+      fr(m,3,k,j,i) += d*(x1v(m,i) - x1f(m,i));
+      fr(m,4,k,j,i) += d*(x1f(m,i+1) - x1v(m,i));
+    }
+  });
+  if (pot) GhostFill(cln_fref, 3, 2, true, 0);
+  cln_fref_set = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefDynRestore
+//! \brief force_reference_tau on a restart: arad_ref of the file (cln_fref 0) over the
+//! problem generator's (Driver::Initialize, after it)
+
+void RadiationVet::FrefDynRestore() {
+  if ((fref_ptot_rmax > 0.0 || fref_ptot_auto) && fref_a0.extent_int(0) == 0) {
+    fref_a0 = DvceArray4D<Real>("vet_fref_a0", arad_ref.layout());
+    Kokkos::deep_copy(fref_a0, arad_ref);
+  }
+  if (fref_ptot_auto && fref_rs_hook) fref_rs_hook();   // (its base; a restart's r_s)
+  if (fref_ptot_wfz) {   // the walk's frozen shell-mean P_rad: from the file or now
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int c1 = arad_ref.extent_int(3), nmb = pmy_pack->nmb_thispack;
+    std::vector<Real> pb(c1, 0.0), rs;
+    if (cln_fref_set) {
+      auto sv = Kokkos::subview(cln_fref, 0, 5, id.ks, id.js, Kokkos::ALL);
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sv);
+      for (int i = id.is; i <= id.ie; ++i) pb[i] = h(i);
+    } else {
+      auto vol = pmy_pack->pcoord->volume;
+      auto wt = FluidRef::Get(pmy_pack).wtemp;
+      const Real a3 = arad/3.0;
+      repro::ShellSums("vet_frefpr", 2, c1, nmb, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+                       KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                     const int i) {
+        return vol(m,k,j,i)*((q == 0) ? a3*SQR(SQR(WBT(wt, m, k, j, i))) : 1.0);
+      }, rs);
+      for (int i = id.is; i <= id.ie; ++i) pb[i] = rs[i]/rs[c1 + i];
+    }
+    for (int i = 0; i < c1; ++i) pb[i] = pb[std::min(std::max(i, id.is), id.ie)];
+    auto &db = pmy_pack->phydro->wb_prb;
+    db = DvceArray1D<Real>("hyd_wb_prb", c1);
+    auto hb = Kokkos::create_mirror_view(db);
+    for (int i = 0; i < c1; ++i) hb(i) = pb[i];
+    Kokkos::deep_copy(db, hb);
+    if (!cln_fref_set) {   // the reference: its share s of -d(P_rad bar), the kick's form
+      auto a = arad_ref, a0 = fref_a0;
+      auto ud = FluidRef::Get(pmy_pack).u0;
+      auto ar1 = pmy_pack->pcoord->area.x1f;
+      auto vol = pmy_pack->pcoord->volume;
+      auto x1v = pmy_pack->pcoord->x1v;
+      const Real rs0 = fref_ptot_rmax, dw = fref_ptot_dw;
+      par_for("vet_frefwa", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+              id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const Real s = WBPtotWeight(x1v(m,i), rs0, dw);
+        const Real f = -(ar1(m,k,j,i+1)*0.5*(db(i+1) - db(i)) +
+                         ar1(m,k,j,i)*0.5*(db(i) - db(i-1)))/vol(m,k,j,i);
+        a(m,k,j,i) = s*f/ud(m,IDN,k,j,i) + (1.0 - s)*a0(m,k,j,i);
+      });
+    }
+  }
+  if (!(fref_tau >= 0.0) || !cln_fref_set) return;
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  par_for("vet_frefrst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    a(m,k,j,i) = fr(m,0,k,j,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::SetX1maxBathColumns
 //! \brief per-column incident bath E_bath(m,k,j) of the outer x1 Marshak face; also
 //! allocates ibadv_x1max (lab-frame advective energy flux through that face)
@@ -272,6 +490,10 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
       fref_wacc.extent_int(2) != n2 || fref_wacc.extent_int(3) != n3) {
     Kokkos::realloc(fref_wacc, n0, n1, n2, n3);
     Kokkos::deep_copy(fref_wacc, 0.0);
+    if (fref_xsplit || (fref_wsplit && cln_verbose > 0)) {   // (verbose: CLEAN XSPLIT)
+      Kokkos::realloc(fref_macc, n0, n1, n2, n3);
+      Kokkos::deep_copy(fref_macc, 0.0);
+    }
   }
   return fref_wacc;
 }

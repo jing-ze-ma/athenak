@@ -344,6 +344,59 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  if (pin->DoesParameterExist("rad_vet", "force_reference_tau")) {
+    fref_tau = pin->GetReal("rad_vet", "force_reference_tau");
+    if (force_ref != VET_FREF_WB_ARAD || !(fref_tau >= 0.0)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/force_reference_tau needs force_reference = wb_arad "
+        << "and tau >= 0" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
+  // force_reference_tau_shell (read only when named): the relaxation takes the
+  // residual's density-weighted shell mean (l = 0) only, so it cannot absorb the force of
+  // a non-radial mode
+  if (pin->DoesParameterExist("rad_vet", "force_reference_tau_shell")) {
+    fref_tau_sh = pin->GetBoolean("rad_vet", "force_reference_tau_shell");
+  }
+  // force_reference_xsplit (read only when named; needs force_reference_work = split):
+  // the write-back withholds the reference momentum the hydro stages actually gave
+  // (h rho_stage a_ref, accumulated with the work), not h rho^{n+1} a_ref
+  if (pin->DoesParameterExist("rad_vet", "force_reference_xsplit")) {
+    fref_xsplit = pin->GetBoolean("rad_vet", "force_reference_xsplit") && fref_wsplit;
+  }
+  // force_reference_ptot_rmax (with force_reference_tau): the reference is the walk's own
+  // radiation pressure difference below this radius (the problem generator's)
+  // wb_eos_total (read only when named): the WB walk below force_reference_ptot_rmax
+  // takes the total LTE EOS p + a T^4/3, and the reference is that walk's own P_rad
+  // force at every stage (no lag, no target)
+  if (pin->DoesParameterExist("rad_vet", "force_reference_cell_dump")) {   // (diagnostic)
+    fref_cdump = pin->GetInteger("rad_vet", "force_reference_cell_dump");
+  }
+  if (pin->DoesParameterExist("rad_vet", "wb_eos_total")) {
+    fref_stage = pin->GetBoolean("rad_vet", "wb_eos_total");
+    fref_pstep = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_step", false);
+    if (fref_stage && !(fref_tau >= 0.0)) fref_tau = 0.0;
+    fref_ptot_auto = fref_stage &&
+                     !pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax");
+    if (fref_ptot_auto) {
+      fref_ptot_dw = pin->GetOrAddReal("rad_vet", "force_reference_ptot_width", 0.0);
+    }
+  }
+  if (pin->DoesParameterExist("rad_vet", "force_reference_ptot_rmax")) {
+    fref_ptot_rmax = pin->GetReal("rad_vet", "force_reference_ptot_rmax");
+    fref_ptot_dw = pin->GetOrAddReal("rad_vet", "force_reference_ptot_width", 0.0);
+    fref_ptot_frz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_freeze", false);
+    fref_ptot_wfz = pin->GetOrAddBoolean("rad_vet", "force_reference_ptot_walkfrz",
+                                         false);
+    fref_ptot_frz = fref_ptot_frz || fref_ptot_wfz;
+    if (!(fref_tau >= 0.0) || !(fref_ptot_rmax > 0.0)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/force_reference_ptot_rmax needs force_reference_tau "
+        << "and a radius > 0" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {
     const std::string hi = pin->DoesParameterExist("time", "integrator") ?
