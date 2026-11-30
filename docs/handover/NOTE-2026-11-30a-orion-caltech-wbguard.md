@@ -3,7 +3,7 @@
 This is a short check. Run it on any free H200 holder, and do not stop the priority runs.
 
 ## What changed
-- Test branch `caltech-wbguard-ef3334712`, which is trunk 20bf1752b plus one commit.
+- Test branch `caltech-wbguard-551cee6ac` (supersedes ef3334712: the test now acts only on the cached walks, so IC and problem-generator walks are unchanged), which is trunk 20bf1752b plus one commit.
 - **WBGuard** (`src/utils/wb_background.hpp`) now also flattens a walk whose half-cell face state (imh or iph) is more than 10x off the anchor in rho or p, i.e. dr > 4.6 H.
 - **Flattened cells** use the plain -rho dPhi_wb/dr gravity form in StarGravity.
 - **Counter:** `wb_guard N` is added to CLEAN FALLBACK (active cell-stages flattened, x1 + x2/x3 walks).
