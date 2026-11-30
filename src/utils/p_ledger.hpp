@@ -263,6 +263,17 @@ inline void Outflow(const Real a[3]) {
   }
 }
 
+//! the momentum a the gas takes through a physical boundary face in a source (StarGravity:
+//! the WB pressure form's boundary-cell face term): out of src, a boundary flux (hflx,
+//! outward +)
+inline void SrcFlux(const Real a[3]) {
+  if (!on) return;
+  for (int q = 0; q < (lz ? 1 : 3); ++q) {
+    bg[2][q] -= a[q];
+    bg[0][q] -= a[q];
+  }
+}
+
 //! the stage start's increment c1 K1 + c2 K2 of the withheld slopes (Time2FormStage),
 //! k1 = 1: K1 <- K2 (an accepted probe); Start books it as the stage start adds it
 inline void Inc(const Real c1, const Real c2, const int k1 = 0) {

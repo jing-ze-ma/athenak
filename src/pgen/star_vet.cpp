@@ -3845,6 +3845,40 @@ void StarGravity(Mesh *pm, const Real bdt) {
       });
     }
   }
+  if (p_ledger::on && !star_pm_) {
+    // (p_ledger: the pressure form's face term at a physical x1 face, A (p - pl) inner,
+    // A (pr - p) outer, the gas's momentum through it: hflx, as the WB perturbation's)
+    const bool win = star_wbwin_;
+    const Real wrm = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
+    const Real wpm = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
+    auto &x1vb = pmbp->pcoord->x1v;
+    auto pwcb = ph->phicc_wb, pwfb = ph->phi_wb_x1f;
+    auto bcs = pmbp->pmb->mb_bcs;
+    const int nj = je - js + 1, nkj = (ke - ks + 1)*nj;
+    repro::ReproVal<1> v;
+    Kokkos::parallel_reduce("star_grav_bf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*2*nkj),
+    KOKKOS_LAMBDA(const int idx, repro::ReproVal<1> &acc) {
+      const int m = idx/(2*nkj), s = (idx/nkj) % 2, k = ks + (idx % nkj)/nj;
+      const int j = js + idx % nj, i = s ? ie : is;
+      const BoundaryFlag f = bcs.d_view(m, s ? BoundaryFace::outer_x1
+                                             : BoundaryFace::inner_x1);
+      if (f == BoundaryFlag::block || f == BoundaryFlag::periodic) return;
+      const Real d = w0(m,IDN,k,j,i);
+      Real pl, pr, d1, d2, d3;
+      WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
+      const Real e_ = w0(m,IEN,k,j,i);
+      const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
+      if (win && ((wrm > 0.0 && x1vb(m,i) > wrm) || pwcb(m,k,j,i) > wpm)) {
+        pl = p + d*(pwcb(m,k,j,i) - pwfb(m,k,j,i));
+        pr = p - d*(pwfb(m,k,j,i+1) - pwcb(m,k,j,i));
+      }
+      acc.s[0].Add(bdt*(s ? area1(m,k,j,i+1)*(pr - p) : area1(m,k,j,i)*(p - pl)));
+    }, repro::ReproRed<1, Kokkos::HostSpace>(v));
+    repro::AllMerge(v.s, 1);
+    const Real a[3] = {v.s[0].Value(), 0.0, 0.0};
+    p_ledger::SrcFlux(a);
+  }
   p_ledger::Mark(pm, "usrc_grav");   // (gravity, the WB pressure form, fref's work)
   // the RK-exact boundary/sponge ledgers of this stage (star_drive.cpp)
   const bool hdrv = stardrive::On();
