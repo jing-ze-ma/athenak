@@ -3,7 +3,11 @@
 - read_bin(path): an AthenaK .bin dump as {variable: global array (nx3, nx2, nx1)} plus
   'time' and 'cycle' (single-level meshes; MeshBlocks placed by their logical location;
   cubed sphere: its six panels one after another along x3); on a stretched radial grid
-  also '_x1v', the cells' radii (cell_centres is for uniform meshes only).
+  also '_x1v', the cells' radii (cell_centres is for uniform meshes only).  A layered
+  mesh (<mesh>/layer_f): the global arrays on the finest lateral grid (a coarse row's
+  cells repeated over their children; x1: the rows' cells one after another) and
+  '_rows', per MeshBlock x1 row {'f': lateral factor, 'i0': first x1 cell, variable:
+  its own (nx3/f, nx2/f, n1) array}.
 - read_blocks(path): the same dump as a list of (extent, {variable: (n3, n2, n1)}) per
   MeshBlock in file (gid) order (the cubed sphere: one panel after another).
 - read_hst(path): a .hst file as (labels, 2-D array).
@@ -45,7 +49,7 @@ def read_bin(path):
         cub = deck['mesh'].get('use_cubed_sphere') == 'true'
         nbp = (nx[0]//mb[0])*(nx[1]//mb[1])*(nx[2]//mb[2])
         out = {n: np.zeros(((6 if cub else 1)*nx[2], nx[1], nx[0])) for n in names}
-        nb = 0
+        nb, blk = 0, []
         while fp.tell() < size:
             ind = np.frombuffer(fp.read(24), dtype=np.int32).astype(np.int64)
             lx = np.frombuffer(fp.read(16), dtype=np.int32)   # logical location, level
@@ -57,10 +61,31 @@ def read_bin(path):
                 out['_x1f'], out['_x1v'] = x[:n1 + 1], x[n1 + 1:2*n1 + 1]
             a = np.fromfile(fp, dtype=vdt, count=n1*n2*n3*len(names))
             a = a.reshape(len(names), n3, n2, n1)
+            blk.append((lx, a))
             o1, o2, o3 = lx[0]*mb[0], lx[1]*mb[1], lx[2]*mb[2] + (nb//nbp)*nx[2]
             nb += 1
-            for v, n in enumerate(names):
+            for v, n in enumerate(names * ('layer_f' not in deck['mesh'])):
                 out[n][o3:o3 + n3, o2:o2 + n2, o1:o1 + n1] = a[v]
+    if 'layer_f' in deck['mesh']:   # (a row's factor from its MeshBlock count)
+        lx1 = sorted({int(lx[0]) for lx, _ in blk})
+        nbr = [sum(1 for lx, _ in blk if lx[0] == r) for r in lx1]
+        d3 = nx[2] > 1
+        out = {n: np.zeros((nx[2], nx[1], mb[0]*len(lx1))) for n in names}
+        out['_rows'] = []
+        for q, r in enumerate(lx1):
+            f = int(round((nbp*mb[0]//nx[0]//nbr[q])**(0.5 if d3 else 1.0)))
+            row = {'f': f, 'i0': q*mb[0]}
+            row.update({n: np.zeros((max(nx[2]//f, 1), nx[1]//f, mb[0])) for n in names})
+            for lx, a in blk:
+                if lx[0] != r:
+                    continue
+                o2, o3 = lx[1]*mb[1], lx[2]*mb[2]
+                for v, n in enumerate(names):
+                    row[n][o3:o3 + mb[2], o2:o2 + mb[1]] = a[v]
+            for n in names:
+                g = np.repeat(row[n], f, axis=1)
+                out[n][:, :, q*mb[0]:(q + 1)*mb[0]] = np.repeat(g, f, axis=0) if d3 else g
+            out['_rows'].append(row)
     out['time'] = float(par['time'])
     out['cycle'] = int(par['cycle'])
     out['_names'] = names
