@@ -3983,6 +3983,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
       auto wacc = pvet->FrefWacc();
       auto macc = pvet->fref_macc;   // (force_reference_xsplit)
       const bool xs = pvet->fref_xsplit;
+      auto &x1fx = pmbp->pcoord->xx1f;
+      auto &x1vx = pmbp->pcoord->x1v;
       // (a stage solve withholds h rho_stage a_ref: rho_stage a_ref; a backward-Euler
       // step the stages' sum, as the work)
       const Real xb = pvet->FrefWaccStage() ? 1.0 : bdt;
@@ -3992,7 +3994,15 @@ void StarGravity(Mesh *pm, const Real bdt) {
         const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
         u0(m,IEN,k,j,i) += w;
         wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
-        if (xs) macc(m,k,j,i) = g0*macc(m,k,j,i) + xb*w0(m,IDN,k,j,i)*aref(m,k,j,i);
+        if (xs) {   // (the a_ref part of the face form above: the walk's half-cell mean
+          // density over each half cell, rho a_ref (A_r dr_r + A_l dr_l)/V)
+          Real dl, dlh, dc, drh, dr;
+          WBReadCache(wbq0, WBVar::wb_dens, m, k, j, i, dl, dlh, dc, drh, dr);
+          const Real f = (area1(m,k,j,i+1)*0.5*(dc + drh)*(x1fx(m,i+1) - x1vx(m,i)) +
+                          area1(m,k,j,i)*0.5*(dc + dlh)*(x1vx(m,i) - x1fx(m,i)))/
+                         volume(m,k,j,i);
+          macc(m,k,j,i) = g0*macc(m,k,j,i) + xb*f*aref(m,k,j,i);
+        }
       });
     } else {
       par_for("star_grav_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
