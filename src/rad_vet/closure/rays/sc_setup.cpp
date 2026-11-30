@@ -231,10 +231,6 @@ void RadiationVet::ScInit() {
     if (vgd_x1lay && (indcs.nx2 % 2 != 0 || (indcs.nx3 > 1 && indcs.nx3 % 2 != 0))) {
       ScFatal("a 1:2 x1 layer interface needs even meshblock nx2 (nx3)");
     }
-    if (vgd_x1lay && cln_rcut_on) {   // (RayCut's column walk stops at the interfaces)
-      ScFatal("rad_vet/ray_cut on a layered mesh is not supported yet "
-              "(name rad_vet/ray_cut = false)");
-    }
   }
   Kokkos::deep_copy(vgd_x1fi, fi_h);
   Kokkos::realloc(vgd_x1sl, 2, nmb);
