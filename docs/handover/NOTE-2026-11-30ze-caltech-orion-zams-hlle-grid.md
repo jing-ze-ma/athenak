@@ -28,3 +28,8 @@
 - ZS2: s/cycle over cycles 100-500 = 0.2778; `elapsed=1.580219e+02 cycle=500 time=1.740247e+03 dt=3.480485e+00`; 0 FATAL / 0 CW so far
 - ZP: s/cycle over cycles 100-500 = 0.2798; `elapsed=1.552520e+02 cycle=500 time=1.740253e+03 dt=3.480504e+00`; 0 FATAL / 0 CW so far
 - ZG: hpc-sm-02-09 (holder 8774639), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=51 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 525dd3e6 (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 07:18:03 PST, srun -t 415 min
+- ZG started on hpc-sm-02-09 (holder 8774639) at 07:18:03 PST, on the node ZS0 freed (start line above).
+  - The 1-cycle check passed with the deck's vet_gd_gl_nphi = 18: 0 FATAL, 0 CLEAN WARNING, no wall_sym / seam_sym message. So NO fallback was used.
+  - Seed lines md5 525dd3e6: they differ from ZS0's, as expected, because the seed pattern is defined on the box.
+  - srun -t is 415 min, to fit the holder. It will stop at ~14:13 PST if it has not reached 2 d by then.
+- Queue after ZG: the 30a wbguard A/B rerun (wbg8), the 30zh S4 pair, the 30zi S4 A/B/A', then the 29ag arm-2 l run. They take the nodes that ZP and ZS2 free (~09:15-09:30 PST).
