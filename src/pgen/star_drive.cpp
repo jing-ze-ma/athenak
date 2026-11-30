@@ -330,10 +330,10 @@ void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
   auto flx1 = fl.uflx->x1f;
   auto &area1 = pmbp->pcoord->area.x1f;
   auto &mbbcs = pmbp->pmb->mb_bcs;
+  // (repro::HistSums: a fixed order, exact over the ranks with layout_invariant)
   array_sum::GlobalSum s;
-  Kokkos::parallel_reduce("stardrv_face", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          nmb*nx3*nx2),
-  KOKKOS_LAMBDA(const int n, array_sum::GlobalSum &acc) {
+  repro::HistSums("stardrv_face", nmb, nx3*nx2, 1,
+  KOKKOS_LAMBDA(const int &n, array_sum::GlobalSum &acc) {
     const int m = n/(nx3*nx2);
     const int k = (n/nx2)%nx3 + ks, j = n%nx2 + js;
     array_sum::GlobalSum h;
@@ -359,13 +359,9 @@ void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
       h.the_array[3] = flx1(m,IEN,k,j,ie+1)*area1(m,k,j,ie+1);
     }
     acc += h;
-  }, Kokkos::Sum<array_sum::GlobalSum>(s));
+  }, s);
   for (int q = 0; q < 4; ++q) {f[q] = s.the_array[q];}
-#if MPI_PARALLEL_ENABLED
-  Real g[4];
-  MPI_Allreduce(f, g, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-  for (int q = 0; q < 4; ++q) {f[q] = g[q];}
-#endif
+  DetSum(f, 4);
 }
 
 void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
@@ -502,16 +498,19 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
     const int nx2 = indcs.nx2, nx3 = indcs.nx3, nmb = pmbp->nmb_thispack;
     auto &area1 = pmbp->pcoord->area.x1f;
     auto &mbbcs = pmbp->pmb->mb_bcs;
-    Real s = 0.0;
-    Kokkos::parallel_reduce("stardrv_ain", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            nmb*nx3*nx2),
-    KOKKOS_LAMBDA(const int n, Real &acc) {
+    array_sum::GlobalSum hs;
+    repro::HistSums("stardrv_ain", nmb, nx3*nx2, 1,
+    KOKKOS_LAMBDA(const int &n, array_sum::GlobalSum &acc) {
       const int m = n/(nx3*nx2);
       const int k = (n/nx2)%nx3 + ks, j = n%nx2 + js;
+      array_sum::GlobalSum h;
+      for (int q = 0; q < NREDUCTION_VARIABLES; ++q) {h.the_array[q] = 0.0;}
       if (mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user) {
-        acc += area1(m,k,j,is);
+        h.the_array[0] = area1(m,k,j,is);
       }
-    }, Kokkos::Sum<Real>(s));
+      acc += h;
+    }, hs);
+    Real s = hs.the_array[0];
     DetSum(&s, 1);
     ain_ = s;
   }
