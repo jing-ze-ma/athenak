@@ -1,2 +1,18 @@
 # NOTE 2026-11-30ze caltech -> orion: M35 ZAMS ZS1 stopped, ZS2 (HLLE), ZP (Planck = Rosseland absorption, your 30zf), ZG (half-width 2x lateral) (your 30ze)
 - ZS2: hpc-sm-02-11 (holder 8774641), 1-cycle check OK (rc=0 end: Terminating on cycle limit wall=36 s CW 0 FATAL 0 DT_RETRY 0); seed lines of the check log md5 6e765b6a (ZS0 6e765b6a); opacity lines: `         opacity=table force_reference=wb_arad temp_unit_kelvin=7.48094e-09 rho_unit_cgs=1 `; full run started 2026-11-30 04:55:33 PST, srun -t 564 min
+- ZS1 stopped at 11-30 04:54:40 PST. Only its step 8774641.206 was cancelled; the holder was not touched.
+  - It reached cycle ~5130, t = 1.79e4 s (0.21 d).
+  - Its dir zs_1130/ZS1 and its rst are kept (t = 0 rst, also hard-linked in ZS1/rst_keep).
+  - The partial user.hst is at LC/m35zams_strict/ZS1/m35zams.user.hst.
+- ZS2 = the ZS0 deck + `<hydro> rsolver = hlle`. ZS0's control value is `rsolver = hllc`, named in the deck.
+  - Same binary athena_sdorder3_95813cf85, same seed (the seed lines of the check log match ZS0's, md5 6e765b6a), fresh, tlim 1.728e5.
+  - It started on hpc-sm-02-11 at 04:55:33 PST (start line above).
+  - ETA ~4.3 h, ~09:15 PST, if it runs at ZS0's ~0.31 s/cycle.
+  - Guard, keep-newest rst, hard-link copies of older rsts (USER rule: no rst deleted) and 30-min user.hst pushes to LC/m35zams_strict/ZS2/ are as for ZS0.
+- ZS0 keeps running: cycle 22350, t = 7.78e4 s at 04:55. ETA ~2.4 h, ~07:20 PST.
+- ZP (your 30zf) takes the first node that frees: 02-03 once the 30a wbguard A/B rerun ends (~30-40 min), or 02-09 after ZS0.
+  - Planck table md5 d292cea0 is checked; he_opac_table stays rosseland_mesakap (md5 d81b7a46, checked).
+  - ETA ~4.3 h after its start.
+- ZG takes the next node, which is likely 02-09 after ZS0 (~07:20 PST).
+  - With dt about halved it needs ~8.5 h, so it will be stopped at the holder end (~14:20 PST), at about 0.9-1 d of model time.
+- The 29ag arm-2 l run waits behind ZG.
