@@ -161,13 +161,14 @@ void RadiationVet::FluxCone(const int e, const int kd) {
       }
       fc(m,CLF_N,k,j,i) = fs;
       if (!wbc) return;   // counters: the write-back's, as printed
-      SlotAdd(sl, 0, m, k, j, i, 1.0);
+      // (a face two MeshBlocks share is counted by the one it is the low face of)
+      const bool rin = (d == 0) ? (i <= ie) : ((d == 1) ? (j <= je) : (k <= ke));
+      if (rin || bd) SlotAdd(sl, 0, m, k, j, i, 1.0);
       const Real dp = (f - fs)*it*0.5*(CellVolume(x, m, k, j, i) +
                       CellVolume(x, m, k-dk, j-dj, i-di))/(x.c*x.c);
-      SlotAdd(sl, 1, m, k, j, i, fabs(dp));
+      if (rin || bd) SlotAdd(sl, 1, m, k, j, i, fabs(dp));
       // (the momentum withheld from the gas along each face family, signed, its own
       // cells' halves: fcone_lz, p_ledger)
-      const bool rin = (d == 0) ? (i <= ie) : ((d == 1) ? (j <= je) : (k <= ke));
       if (wh) SlotAdd(sl, 2 + d, m, k, j, i, (f - fs)*it*0.5*((rin ? CellVolume(x, m,
                       k, j, i) : 0.0) + (lin ? CellVolume(x, m, k-dk, j-dj, i-di) :
                       0.0))/(x.c*x.c));
