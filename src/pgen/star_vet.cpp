@@ -3845,6 +3845,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
       });
     }
   }
+  p_ledger::Mark(pm, "usrc_grav");   // (gravity, the WB pressure form, fref's work)
   // the RK-exact boundary/sponge ledgers of this stage (star_drive.cpp)
   const bool hdrv = stardrive::On();
   if (star_sp_rate_ <= 0.0) {
@@ -3878,12 +3879,15 @@ void StarGravity(Mesh *pm, const Real bdt) {
     cb = c*pm->dt;
     g1 = 1.0 - pvet->fref_hgam0[s];
   }
+  // (p_ledger: two passes, the low-density branch, a velocity clamp, its own: flr_sp)
+  const int nsp = p_ledger::on ? 2 : 1;
   if (star_sp_rad_) {
+    for (int sp = 0; sp < nsp; ++sp) {
     par_for("star_sponge_r", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = x1v(m,i);
       const bool low = ((law ? u1(m,IDN,k,j,i) : u0(m,IDN,k,j,i)) < spd);
-      if (r <= r0 && !low) return;
+      if ((r <= r0 && !low) || (nsp == 2 && low != (sp == 1))) return;
       const Real w = low ? 1.0 : SQR((r - r0)/(rt - r0));
       const Real f = exp(-ca*rate*w);
       const Real ke1 = 0.5*SQR(u0(m,IM1,k,j,i))/u0(m,IDN,k,j,i);
@@ -3895,16 +3899,19 @@ void StarGravity(Mesh *pm, const Real bdt) {
       u0(m,IM1,k,j,i) *= f;
       u0(m,IEN,k,j,i) -= (1.0 - f*f)*ke1;
     });
+    p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
+    }
     if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, htsum() - hdsp0);}
     return;
   }
   const bool hcsg = pm->use_cubed_sphere;   // metric KE (StarKeCs)
   auto hccl = pmbp->pcoord->cos_cell;
+  for (int sp = 0; sp < nsp; ++sp) {
   par_for("star_sponge", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real r = x1v(m,i);
     const bool low = ((law ? u1(m,IDN,k,j,i) : u0(m,IDN,k,j,i)) < spd);
-    if (r <= r0 && !low) return;
+    if ((r <= r0 && !low) || (nsp == 2 && low != (sp == 1))) return;
     const Real w = low ? 1.0 : SQR((r - r0)/(rt - r0));
     const Real f = exp(-ca*rate*w);
     const Real d = u0(m,IDN,k,j,i);
@@ -3929,6 +3936,8 @@ void StarGravity(Mesh *pm, const Real bdt) {
     u0(m,IM3,k,j,i) *= f;
     u0(m,IEN,k,j,i) -= (1.0 - f*f)*ke0;
   });
+  p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
+  }
   if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, htsum() - hdsp0);}
 }
 

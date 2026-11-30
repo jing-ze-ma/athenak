@@ -16,8 +16,8 @@
 //! of the operator in between:
 //!   hflx  the hydro fluxes through the physical boundary faces (outward +, Stage),
 //!   ntel  the flux divergence less hflx: what does not telescope (cubed-sphere seams),
-//!   src   coordinate, physics, am and user sources, the polar ring average (named
-//!         physical sources: gravity, the geometric terms, the sponge),
+//!   src   physics and user sources (gravity and the WB pressure form, the reference
+//!         force, the sponge),
 //!   rad   the radiation update and write-back: the radiation's boundary stress and
 //!         geometric terms (physical),
 //!   cut   the face-flux cone cut the gas does not take (booked),
@@ -25,7 +25,10 @@
 //!   flr   floors: dfloor_flux_limit's momentum, ConToPrim, the floor-gas cap,
 //!   mrg   the hydro's merged lateral cells (merge_lat) average,
 //!   gap   any other change between marks (0 when the marks cover the step),
-//!   mcap  the face momentum update_mcap's cap withholds from the gas (booked).
+//!   mcap  the face momentum update_mcap's cap withholds from the gas (booked),
+//!   coord the coordinate (geometric) sources, am the angular-momentum module, ringavg
+//!         the polar ring average, flr_sp the sponge's low-density branch (star_vet:
+//!         rho < star_sp_dmax relaxed at w = 1, a velocity clamp).
 //! cut, fwb, mcap and the reference force the radiation withholds from the gas (fref:
 //! the hydro's well-balanced background gives it, booked to src) are the write-back's
 //! sums (Withheld) moved out of rad, and the stage starts' shares of them (the slopes'
@@ -64,7 +67,8 @@
 #include "utils/repro_sum.hpp"
 
 namespace p_ledger {
-constexpr int kNc = 10, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap mcap
+constexpr int kNc = 14, kGap = 8;   // hflx ntel src rad cut fwb flr mrg gap, then appended
+                                    // mcap coord am ringavg flr_sp (history: the same order)
 inline bool on = false, lz = false;   // (p_ledger_lz)
 inline Real lb0[2], lrate[2];             // L_z ledger, its x1 torque at the base; rates
 inline Real lz0[2];   // gas, radiation L_z at the last step's end (p_ledger_lz0, restart)
@@ -75,16 +79,20 @@ inline Real p0[3], rate[kNc][3], ptot[3], pend[3], gross = 0.0;   // the last st
 inline Real ws[4][2][3], wc[4][3];   // withheld b (cut, fwb, fref, mcap): slopes K1, K2; inc
 inline ParameterInput *ppin = nullptr;   // (the run's: the slopes K1 in p_ledger_k1)
 inline const char *nm[kNc] = {"hflx", "ntel", "src", "rad", "cut", "fwb", "flr", "mrg",
-                              "gap", "mcap"};
+                              "gap", "mcap", "coord", "am", "ringavg", "flr_sp"};
 
 inline int Class(const char *n) {
-  const char *src[] = {"psrc", "coord", "am", "ringavg", "usrc_rest", "vet_post"};
+  const char *src[] = {"psrc", "usrc_grav", "sponge", "usrc_rest", "vet_post"};
   const char *flr[] = {"dfl", "c2p", "vet_c2p", "floorcap"};
   if (!std::strcmp(n, "flux")) return 1;
   for (auto s : src) if (!std::strcmp(n, s)) return 2;
   if (!std::strcmp(n, "vet_ravg")) return 3;
   for (auto s : flr) if (!std::strcmp(n, s)) return 6;
   if (!std::strcmp(n, "mrglat")) return 7;
+  if (!std::strcmp(n, "coord")) return 10;
+  if (!std::strcmp(n, "am")) return 11;
+  if (!std::strcmp(n, "ringavg")) return 12;
+  if (!std::strcmp(n, "sponge_low")) return 13;
   return kGap;
 }
 
@@ -217,11 +225,8 @@ inline void Mark(Mesh *pm, const char *name) {
     Discard(pm);
     return;
   }
-  // (no sum where the next mark always books the same class: the source marks before
-  // usrc_rest, and gap_pre, which Stage's own sum follows)
-  for (auto s : {"gap_pre", "psrc", "coord", "am", "ringavg"}) {
-    if (!std::strcmp(name, s)) return;
-  }
+  // (no sum at gap_pre, which Stage's own sum follows)
+  if (!std::strcmp(name, "gap_pre")) return;
   Take(pm, Class(name), true);
 }
 
@@ -404,7 +409,7 @@ inline void Hist(HistoryData *pd, Mesh *pm) {
   const bool cur = pm->use_spherical_polar || pm->use_cubed_sphere;
   const char *cn[3] = {cur ? "Pr" : "Px", lz ? "LzL" : "Py", "Pz"};
   const bool r0 = (global_variable::my_rank == 0);
-  const int nk = kNc - 1, q1 = lz ? 2 : (cur ? 1 : 3);   // (mcap: below)
+  const int nk = kGap + 1, q1 = lz ? 2 : (cur ? 1 : 3);   // (the appended: below)
   for (int q = lz; q < q1; ++q) {   // (p_ledger_lz: L_z alone)
     for (int c = -1; c < nk + 2*lz; ++c) {
       const int n = pd->nhist++;
@@ -414,10 +419,12 @@ inline void Hist(HistoryData *pd, Mesh *pm) {
                                                   lrate[c - nk])) : 0.0;
     }
   }
-  for (int q = lz; q < q1; ++q) {
-    const int n = pd->nhist++;
-    pd->label[n] = std::string(cn[q]) + "_" + nm[nk];
-    pd->hdata[n] = r0 ? rate[nk][q] : 0.0;
+  for (int c = nk; c < kNc; ++c) {
+    for (int q = lz; q < q1; ++q) {
+      const int n = pd->nhist++;
+      pd->label[n] = std::string(cn[q]) + "_" + nm[c];
+      pd->hdata[n] = r0 ? rate[c][q] : 0.0;
+    }
   }
 }
 
