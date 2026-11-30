@@ -1,0 +1,3 @@
+binary: chunk 0 (t 0 -> 4e5 s) athena_c4_a000d803c (md5 3ae130e9); chunk 1 (restart rst 00002 -> 2.682e6 s) athena_c4speed_d979d5268 (md5 3627c9a8). Deck prod_c4_1124/decks/IA123_t9l62.athinput (md5 f2e3b57d).
+time: 0 -> 31.04 d (2.682e6 s), 29230 data rows in each of user.hst and hydro.hst (one file per type, appended by AthenaK across the single restart; drop restart-superseded rows by monotonic time if any).
+Omega: same wedge as t9mlt, pi (cos pi/4 - cos 3pi/4) = 4.4429 sr (4pi/Omega = 2.8284).
