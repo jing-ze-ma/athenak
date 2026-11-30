@@ -1,0 +1,5 @@
+m35mms_00432: t 7.776060e+05 cycle 65876 dtype float32; median r_23 9.49458e+11 T_23 34969.6 r_1 9.48411e+11 T_1 36673.2; no-crossing columns 0/0
+m35mms_00456: t 8.208020e+05 cycle 69488 dtype float32; median r_23 9.45987e+11 T_23 34579.0 r_1 9.44811e+11 T_1 35982.5; no-crossing columns 0/0
+m35mms_00480: t 8.640000e+05 cycle 73280 dtype float32; median r_23 9.49937e+11 T_23 34876.2 r_1 9.48902e+11 T_1 36400.4; no-crossing columns 0/0; check vs hrd3d_1129 tph cache: max |T_23/T_tph - 1| = 0.00e+00
+m35zams_00480: t 8.640000e+05 cycle 248240 dtype float32; median r_23 5.49449e+11 T_23 41786.3 r_1 5.49224e+11 T_1 44227.6; no-crossing columns 0/0; check vs hrd3d_1129 tph cache: max |T_23/T_tph - 1| = 0.00e+00
+DONE
