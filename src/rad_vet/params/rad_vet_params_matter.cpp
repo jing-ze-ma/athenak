@@ -344,6 +344,10 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // force_reference_work_stiff (read only when named; needs split)
+  if (pin->DoesParameterExist("rad_vet", "force_reference_work_stiff")) {
+    fref_wstiff = pin->GetBoolean("rad_vet", "force_reference_work_stiff");
+  }
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {
     const std::string hi = pin->DoesParameterExist("time", "integrator") ?

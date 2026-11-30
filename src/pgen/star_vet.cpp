@@ -3249,12 +3249,48 @@ void StarGravity(Mesh *pm, const Real bdt) {
       // accumulator the be solve makes E pay (acc = gam0 acc + increment)
       auto wacc = pvet->FrefWacc();
       const Real g0 = pvet->FrefWaccGam0(bdt, pm->dt);
+      // force_reference_work_stiff: where the gas-radiation exchange is stiff they are one
+      // reservoir, and paying through E (the implicit variable) is first order in time;
+      // the gas eint funds sigma w (explicit, Heun), E pays (1 - sigma) w, sigma = 1 -
+      // exp(-dt c kP rho (1 + 4 E/eint)); eint funds at most eint/2 (the rest from E,
+      // counted: CLEAN STIFFWORK)
+      const bool stw = pvet->fref_wstiff, stv = stw && pvet->cln_verbose > 0;
+      auto opc = pvet->opac;
+      auto ur = pvet->u0;
+      const Real cl = pvet->c_light, dtm = pm->dt;
+      DvceArray1D<Real> scnt("star_stw_cnt", 3);
       par_for("star_grav_fws_x", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
-        u0(m,IEN,k,j,i) += w;
-        wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
+        Real sg = 0.0;
+        if (stw) {
+          const Real ei = fmax(w0(m,IEN,k,j,i), 1.0e-300);
+          sg = 1.0 - exp(-dtm*cl*opc(m,radvet::VET_OP_P,k,j,i)*
+                         (1.0 + 4.0*fmax(ur(m,radvet::VET_E,k,j,i), 0.0)/ei));
+          if (w > 0.0 && sg*w > 0.5*ei) {
+            sg = 0.5*ei/w;
+            Kokkos::atomic_add(&scnt(0), 1.0);
+          }
+          if (stv && w != 0.0) {
+            Kokkos::atomic_add(&scnt(1), 1.0);
+            if (sg < 0.99) Kokkos::atomic_add(&scnt(2), 1.0);
+          }
+        }
+        u0(m,IEN,k,j,i) += (1.0 - sg)*w;
+        wacc(m,k,j,i) = g0*wacc(m,k,j,i) + (1.0 - sg)*w;
       });
+      if (stw) {
+        auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), scnt);
+        Real c3[3] = {hc(0), hc(1), hc(2)};
+#if MPI_PARALLEL_ENABLED
+        MPI_Allreduce(MPI_IN_PLACE, c3, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+        if (global_variable::my_rank == 0 && (c3[0] > 0.0 || stv)) {
+          std::printf("CLEAN STIFFWORK cycle %d bdt %.6e capped at eint/2 %.0f | work "
+                      "cells %.0f, sigma < 0.99 %.0f\n", pm->ncycle, bdt, c3[0], c3[1],
+                      c3[2]);
+        }
+      }
     } else {
       par_for("star_grav_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
