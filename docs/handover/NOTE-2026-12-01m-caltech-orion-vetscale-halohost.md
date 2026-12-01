@@ -43,3 +43,8 @@
 
 ## S0 (1x4, 256x128x128)
 Queued as job 9064366 (optional arm). Its s/cycle will follow in a short addendum when it runs.
+
+## Addendum: S0 (1x4, 256x128x128, solver_halo_host=0), job 9064366
+- rc 0, CLEAN WARNING 0, s/cycle (61-119) 0.6929.
+- sdirk2 wall split: clean stage steps 80.963 s, other BE 1.018 s.
+- So S8 runs at 0.485 s/cycle against S0's 0.693: a speed-up of 1.43 on 2x the GPUs (parallel efficiency 0.71).
