@@ -245,28 +245,23 @@ that the fluxes do not explain.
 ### 3.1 The star_drive budget log `<basename>.stardrive.txt`
 
 With `<problem>/star_drive_ledger = true` each cycle appends a row. The header gives the
-columns and the budget: [4] - [4]_0 = [7] - [8] + [9] + [11] + [17] - [18] + [19] + [20].
+columns and the two budgets:
+- mass: [3] - [3]_0 = [5] - [6] + [21];
+- energy: [4] - [4]_0 = [7] - [8] + [9] + [11] + [17] - [18] + [19] + [20] + [22].
+
 Column [20], E_created, is the energy the implicit E floor created because neither the gas
 nor the cell's radial column could pay for the raise (VET_POS_FLR_UN). It is accumulated
-with the same stage weights as the explicit source [19].
+with the same stage weights as the explicit source [19]. Columns [21] M_floor and [22]
+E_floor hold the mass the hydro density floor created and the energy E_rad does not pay
+for it: that mass's rho Phi under etotgrav (never paid, because it depends on the zero of
+Phi), plus the cells' own energy change when `floor_pay_skip = false`. They are taken from
+DualEnergy::Post, so they are 0 without floor_pay.
 
-The budget does not close exactly. Measured on tiny BSG (Jing-Ze Ma, Claude Opus 5.5,
-2026-11-30):
-- Without E-floor raises, the residual is 1.8e36 per step, i.e. 1.1e-10 of E_tot per
-  step (2.6e-5 of |dE| per step). It is untraced.
-- While E-floor raises are active, an extra untraced residual appears, about 1e-9 of
-  E_tot per step. It is about 0.8 % of the column-paid raise and grows with it. With
-  `e_floor = 1e5` (no creation, all raises paid by the column) it grows from 2.4e36 to
-  1.3e37 per step over 7 steps.
-- Ruled out as causes of the floor residual:
-  - The column payment's representation: the donors and the raised cell both go into
-    the stage state and the slope, and the donors' state change equals slope times h.
-  - The boundary terms [17]/[18]: raises in the top boundary cells are about 1e35 per
-    stage, 100 times too small.
-  - The stage copy/average weighting (Time2FormStage): both sides of the transfer are
-    radiation and in the same representation.
-- With E created (`e_floor = 1e6`), [20] closes 99.8 % of the gap: the residual drops
-  from 5.74e40 without [20] to 1.25e38 with it.
+Both budgets close to round-off. Measured on tiny BSG (Jing-Ze Ma, Claude Opus 5.5,
+2026-12-01), 12 cycles with e_floor 1e-4, 1e5 and 1e6: the energy residual is ~1e31
+(2e-15 of E_tot) and the mass residual ~1e16 (1e-15 of M). Without [21]/[22] they are
+~1.8e36 per step (1e-10 of E_tot) and ~1.3e21 per step. That gap was the floor mass that
+refills the outflowing top cells, not the E-floor raises; the raises only add outflow there.
 
 ## 4. Run-time messages
 

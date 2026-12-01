@@ -54,6 +54,10 @@ Real beta_[4] = {0.0, 0.0, 0.0, 0.0};
 Real led_[kNL] = {0.0, 0.0, 0.0, 0.0, 0.0}, ledn_[kNL] = {0.0, 0.0, 0.0, 0.0, 0.0};
 int led_cyc_ = -1;
 Real erad_ = 0.0, wgrav_ = 0.0, tprev_ = 0.0, ain_ = 0.0;
+// the hydro floors' mass and the energy E_rad does not pay for it (the floor mass's
+// rho Phi under etotgrav; with floor_pay_skip off also the cells' own change), taken
+// from EventCounters drv_dm / drv_de each logged cycle
+Real flr_[2] = {0.0, 0.0};
 // The radiation energy through the physical x1 faces AS THE SCHEME
 // APPLIES IT (RadiationVet Ebnd with ebnd_split: the sdirk2 tableau weights of the
 // slopes' face fluxes, incl. implicit_bc_advect's end-face A E): in at x1min, out at
@@ -371,15 +375,25 @@ void WriteLog(Mesh *pm, const std::vector<Real> &sh) {
   const Real esa = ebd_ ? pvet->ebnd_acc_src : 0.0;
   const Real eun = ebd_ ? pvet->ebnd_acc_un : 0.0;
   std::fprintf(fp, "%d %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e "
-               "%.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e\n",
+               "%.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e %.17e\n",
                pm->ncycle, pm->time, mt, et, led_[0], led_[1], led_[2], led_[3], led_[4],
-               erad_, wgrav_, gmi, a_.fconst, ain_, ptop, gdm, ebi, ebo, esa, eun);
+               erad_, wgrav_, gmi, a_.fconst, ain_, ptop, gdm, ebi, ebo, esa, eun,
+               flr_[0], flr_[1]);
   std::fclose(fp);
 }
 
 }  // namespace
 
 void CycleBody(Mesh *pm, const bool log);
+
+//! the hydro floors' drv_dm, drv_de since the last take, summed over the ranks; take =
+//! true zeroes them
+void FloorTake(Mesh *pm, Real *f, const bool take) {
+  f[0] = pm->ecounter.drv_dm;
+  f[1] = pm->ecounter.drv_de;
+  if (take) {pm->ecounter.drv_dm = pm->ecounter.drv_de = 0.0;}
+  DetSum(f, 2);
+}
 
 //! the rank-ordered sum of v[0..n) over all ranks (MPI_Allgather, then the ranks added
 //! 0, 1, ... on every rank): an MPI_Allreduce(MPI_SUM) does not fix the order in which
@@ -443,6 +457,8 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
     Fatal("the drive with several MeshBlocks along x1 needs <mesh>/layout_invariant = "
           "true (its shell sums by global x1 index)");
   }
+  if (pm->pmb_pack->phydro != nullptr) pm->pmb_pack->phydro->dual.drv = true;
+  if (pm->pmb_pack->pmhd != nullptr) pm->pmb_pack->pmhd->dual.drv = true;
   t0_ = pin->GetOrAddReal("problem","star_drive_t0",0.0);
   every_ = pin->GetOrAddInteger("problem","star_gm_live_every",1);
   if (every_ < 1) {
@@ -542,9 +558,10 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
                    "as the scheme applies it, RadiationVet Ebnd) [19]E_src (the explicit "
                    "radiation source esrc = the MLT scaffold, as the solves apply it) "
                    "[20]E_created (E the implicit_pos_floor write-back created, "
-                   "VET_POS_FLR_UN, as the scheme applies it). "
-                   "Budget: [4]-[4]_0 = "
-                   "[7]-[8]+[9]+[11]+[17]-[18]+[19]+[20]\n");
+                   "VET_POS_FLR_UN, as the scheme applies it) [21]M_floor [22]E_floor "
+                   "(the hydro density floor's mass and the energy E_rad does not pay "
+                   "for it: its rho Phi). Budget: [3]-[3]_0 = [5]-[6]+[21], [4]-[4]_0 = "
+                   "[7]-[8]+[9]+[11]+[17]-[18]+[19]+[20]+[22]\n");
       std::fclose(fp);
     }
   }
@@ -593,6 +610,10 @@ void RstAppend(std::vector<char> *out) {
   p.push_back(ebd_ ? pvet->ebnd_s3 : 0.0);   // the esrc inside the next step's K1
   p.push_back(ebd_ ? pvet->ebnd_acc_un : 0.0);
   p.push_back(ebd_ ? pvet->ebnd_u3 : 0.0);
+  Real f[2];
+  FloorTake(pmesh_, f, false);
+  p.push_back(flr_[0] + f[0]);   // (this cycle's floors: the restart's Cycle has none)
+  p.push_back(flr_[1] + f[1]);
   const Real rn = static_cast<Real>(p.size());
   const std::size_t o = out->size();
   out->resize(o + (p.size() + 1)*sizeof(Real) + sizeof(kTag));
@@ -607,7 +628,8 @@ void RestartApply(Mesh *pm) {
   if (rst_have_) {
     const std::size_t nexp = 1 + 2*kNL + 7 + 2*static_cast<std::size_t>(nx1_);
     // the first version's trailer has no Ebnd pair, the second no E_created: start at 0
-    if ((rst_.size() != nexp && rst_.size() != nexp + 4 && rst_.size() != nexp + 6) ||
+    if ((rst_.size() != nexp && rst_.size() != nexp + 4 && rst_.size() != nexp + 6 &&
+         rst_.size() != nexp + 8) ||
         static_cast<int>(rst_[0]) != nx1_) {
       Fatal("the restart file's HSDRV001 trailer does not match this radial grid");
     }
@@ -634,9 +656,10 @@ void RestartApply(Mesh *pm) {
         pvet->ebnd_acc_src = rst_[o + 2];
         pvet->ebnd_s3 = rst_[o + 3];
         pvet->ebnd_s3_ok = true;
-        if (rst_.size() == nexp + 6) pvet->ebnd_acc_un = rst_[o + 4];
-        if (rst_.size() == nexp + 6) pvet->ebnd_u3 = rst_[o + 5];
+        if (rst_.size() >= nexp + 6) pvet->ebnd_acc_un = rst_[o + 4];
+        if (rst_.size() >= nexp + 6) pvet->ebnd_u3 = rst_[o + 5];
       }
+      if (rst_.size() == nexp + 8) {flr_[0] = rst_[o + 6]; flr_[1] = rst_[o + 7];}
     }
     have = true;
   }
@@ -703,7 +726,13 @@ void CycleBody(Mesh *pm, const bool log) {
     wgrav_ += Refresh(pm, sh, true);
     if (log) ShellSums(pm, &sh);
   }
-  if (log) WriteLog(pm, sh);
+  if (log) {
+    Real f[2];
+    FloorTake(pm, f, true);
+    flr_[0] += f[0];
+    flr_[1] += f[1];
+    WriteLog(pm, sh);
+  }
 }
 
 void Cycle(Mesh *pm) {

@@ -116,6 +116,9 @@ struct EventCounters {
   Real flr_dm_v, flr_de_v;
   // and the active cells the hydro density floor raised (all conversions; CLEAN FALLBACK)
   Real flr_dn;
+  // the density floor / velocity ceiling cells' mass and the energy E_rad does not pay
+  // there (DualEnergy::Post), this rank, since the star_drive ledger last took them
+  Real drv_dm, drv_de;
   // the FOFC cell-stages of the event-log rows written so far, this rank (nfofc counts
   // since the last row): the run total is nfofc_run + nfofc
   std::int64_t nfofc_run;
@@ -127,7 +130,8 @@ struct EventCounters {
   EventCounters() : nfofc(0), neos_dfloor(0), neos_efloor(0), neos_tfloor(0),
                     neos_vceil(0), neos_fail(0), maxit_c2p(0), neos_tclamp(0),
                     neos_tset(0), efloor_de(0.0), vceil_de(0.0), dfloor_ke(0.0),
-                    flr_dm_v(0.0), flr_de_v(0.0), flr_dn(0.0), nfofc_run(0),
+                    flr_dm_v(0.0), flr_de_v(0.0), flr_dn(0.0), drv_dm(0.0), drv_de(0.0),
+                    nfofc_run(0),
                     veton(false), vettot{} {}
 };
 

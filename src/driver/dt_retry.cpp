@@ -831,8 +831,8 @@ std::int64_t *EcInt(EventCounters &e, int q) {
   return p[q];
 }
 Real *EcReal(EventCounters &e, int q) {
-  Real *p[6] = {&e.efloor_de, &e.vceil_de, &e.dfloor_ke, &e.flr_dm_v, &e.flr_de_v,
-                &e.flr_dn};
+  Real *p[8] = {&e.efloor_de, &e.vceil_de, &e.dfloor_ke, &e.flr_dm_v, &e.flr_de_v,
+                &e.flr_dn, &e.drv_dm, &e.drv_de};
   return p[q];
 }
 // a device counter View into its slot clone (false = not allocated yet)
@@ -877,7 +877,7 @@ CounterKeep::CounterKeep(ParameterInput *pin, Mesh *pm) {
 void CounterKeep::Save(Mesh *pm, int slot) {
   Snap &s = s_[slot];   // (also with counters_rollback off: Cycle reads slot 0)
   for (int q = 0; q < 9; ++q) {s.ni[q] = *EcInt(pm->ecounter, q);}
-  for (int q = 0; q < 6; ++q) {s.ec[q] = *EcReal(pm->ecounter, q);}
+  for (int q = 0; q < 8; ++q) {s.ec[q] = *EcReal(pm->ecounter, q);}
   FloorPaid(pm, s.pay);
   s.hwbg = SnapView(WbgCount(pm), s.wbg);
   auto *pvet = pm->pmb_pack->pradvet;
@@ -900,7 +900,7 @@ void CounterKeep::Restore(Mesh *pm, int slot, int why) {
   Snap &s = s_[slot];
   dvc_[why] += static_cast<double>(pm->ecounter.vceil_de - s.ec[1]);
   for (int q = 0; q < 9; ++q) {*EcInt(pm->ecounter, q) = s.ni[q];}
-  for (int q = 0; q < 6; ++q) {*EcReal(pm->ecounter, q) = s.ec[q];}
+  for (int q = 0; q < 8; ++q) {*EcReal(pm->ecounter, q) = s.ec[q];}
   BackView(WbgCount(pm), s.wbg, s.hwbg);
   auto *pvet = pm->pmb_pack->pradvet;
   if (pvet != nullptr) {

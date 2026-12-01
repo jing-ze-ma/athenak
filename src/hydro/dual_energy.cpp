@@ -24,6 +24,7 @@
 #include "eos/general_c2p_hyd.hpp"
 #include "hydro/dual_energy.hpp"
 #include "utils/recipe.hpp"
+#include "utils/repro_sum.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -174,6 +175,9 @@ void DualEnergy::Post(MeshBlockPack *pp, DvceArray5D<Real> &u0, DvceArray5D<Real
   auto &size = pp->pmb->mb_size;
   const bool sel_ = on && armed && valid;
   const bool rs_ = on, pay_ = pay, psk_ = pay && pskip, edg_ = (report > 0);
+  const bool upd_ = armed && !psk_;   // (a refresh's skip cells: other momentum sources)
+  const bool drv_ = drv;
+  auto dsl = drv ? repro::SlotScratch("duale_drv", 2) : repro::SlotView();
   const Real eta_ = eta;
   const Real wst_ = wst;   // energies are counted and paid with their end-of-step weight
   const int iden_ = iden, ivol_ = ivol;
@@ -276,6 +280,11 @@ void DualEnergy::Post(MeshBlockPack *pp, DvceArray5D<Real> &u0, DvceArray5D<Real
         s8 += 1.0;
         s14 += wst_*de*vol;
         s15 += wst_*dd*vol;
+        if (drv_) {   // (exact sums: the drive log is layout- and rank-invariant)
+          repro::SlotAdd(dsl, 0, m, k, j, i, wst_*dd*vol);
+          repro::SlotAdd(dsl, 1, m, k, j, i, wst_*((grv_ ? dd*phi_(m,k,j,i) : 0.0) +
+                                                   (upd_ ? etpost - etpre : 0.0))*vol);
+        }
       }
       // (the floor mass's Phi is counted, not paid: it depends on the potential's zero)
       if (psk_) payv_(m,k,j,i) += wst_*(etpost - etpre);
@@ -293,6 +302,13 @@ void DualEnergy::Post(MeshBlockPack *pp, DvceArray5D<Real> &u0, DvceArray5D<Real
      Kokkos::Sum<Real>(s[9]), Kokkos::Sum<Real>(s[10]), Kokkos::Sum<Real>(s[11]),
      Kokkos::Sum<Real>(s[12]), Kokkos::Sum<Real>(s[13]), Kokkos::Sum<Real>(s[14]),
      Kokkos::Sum<Real>(s[15]));
+  if (drv) {   // (rank 0 holds the sums, the others 0)
+    DvceArray1D<Real> t("duale_drvt", 2);
+    repro::SlotSum(dsl, t, 2);
+    auto ht = Kokkos::create_mirror_view_and_copy(HostMemSpace(), t);
+    pp->pmesh->ecounter.drv_dm += ht(0);
+    pp->pmesh->ecounter.drv_de += ht(1);
+  }
   const int b = armed ? 0 : DC_REFRESH;
   hc[b + DC_N] += static_cast<Real>(pp->nmb_thispack)*indcs.nx1*indcs.nx2*indcs.nx3;
   hc[b + DC_KEDOM] += s[0];
