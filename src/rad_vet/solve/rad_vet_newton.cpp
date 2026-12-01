@@ -431,6 +431,9 @@ Real RadiationVet::VelocityUpdate() {
   if (fa) FaceDrag(false, true, false);   // lateral sums of E_k: above
   if (td) FluxTie(CLW_EK, (t2_solve == VET_T2S_NONE) ? 0 : ((t2_solve ==
                   VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD), true);
+  // (layered: the interface faces' terms as the write-back gives them, so the iterate's
+  // velocity and force_reference = clean's captured reference are the write-back's)
+  if (fa && pmy_pack->pmesh->layered) LayerShare(xh);
   xh.fa = fa;
   auto xa = x;
   xa.cub = false;
