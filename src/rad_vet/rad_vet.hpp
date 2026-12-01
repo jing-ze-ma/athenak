@@ -239,7 +239,7 @@ class RadiationVet {
                                 // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
   // force_reference = wb_level (wb_arad whose arad_ref follows the radiation): at each
-  // cycle's start arad_ref = <rho kappa_t F0_r/c>/<rho> (F0 comoving) of the state over
+  // cycle's start arad_ref = <-d_r(E/3)>/<rho> (D = I/3) of the state over
   // the level set of Phi (a spherical star: the global x1 shell); the x1 walks take its
   // change from the pgen's (cln_fref 2) as half-cell potentials (cln_fref 3, 4,
   // WbRadPhi); stateless
