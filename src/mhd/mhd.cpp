@@ -438,6 +438,20 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
   pbval_b = new MeshBoundaryValuesFC(ppack, pin);
   pbval_b->InitializeBuffers(3);
   pbval_b->cs_blockend_ext_ = CsSeamBlockendExtend(ppack, pin);
+  // (layered cubed sphere with an interface: LayerBV::SeamCorners)
+  if (ppack->pmesh->layered && ppack->pmesh->use_cubed_sphere &&
+      *std::max_element(ppack->pmesh->lay_f.begin(), ppack->pmesh->lay_f.end()) > 1) {
+    pbval_uw = new MeshBoundaryValuesCC(ppack, pin, false);
+    pbval_uw->cs_rho_guard = pbval_u->cs_rho_guard;
+    pbval_uw->cs_lin_resample = pbval_u->cs_lin_resample;
+    pbval_uw->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
+    pbval_uw->x1_wide = true;
+    pbval_uw->InitializeBuffers(nmhd + nscalars);
+    pbval_bw = new MeshBoundaryValuesFC(ppack, pin);
+    pbval_bw->x1_wide = true;
+    pbval_bw->InitializeBuffers(3);
+    pbval_bw->cs_blockend_ext_ = pbval_b->cs_blockend_ext_;
+  }
 
   // Orbital advection and shearing box BCs (if requested in input file)
   if (pin->DoesBlockExist("shearing_box")) {
@@ -1209,6 +1223,7 @@ MHD::~MHD() {
   delete peos;
   delete pbval_u;
   delete pbval_b;
+  if (pbval_uw != nullptr) {delete pbval_uw; delete pbval_bw;}
   if (pbval_fofc != nullptr) {delete pbval_fofc;}
   if (pbval_fs != nullptr) {delete pbval_fs;}
   if (pbval_us != nullptr) {delete pbval_us;}

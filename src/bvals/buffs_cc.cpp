@@ -65,6 +65,7 @@ void MeshBoundaryValuesCC::InitSendIndices(MeshBoundaryBuffer &buf,
     isame.bks = (ox3 > 0) ? (mb_indcs.ke - ng1) : mb_indcs.ks;
     isame.bke = (ox3 < 0) ? (mb_indcs.ks + ng1) : mb_indcs.ke;
     WidenForCubeVertex(isame, ox2, ox3, ng, cs_vfill_cc);
+    if (x1_wide && ox1 == 0) {isame.bis -= mb_indcs.ng; isame.bie += mb_indcs.ng;}
     buf.isame_ndat = (isame.bie - isame.bis + 1)*(isame.bje - isame.bjs + 1)*
                      (isame.bke - isame.bks + 1);
   }
@@ -258,6 +259,7 @@ void MeshBoundaryValuesCC::InitRecvIndices(MeshBoundaryBuffer &buf,
       isame.bks = mb_indcs.ks - ng;     isame.bke = mb_indcs.ks - 1;
     }
     WidenForCubeVertex(isame, ox2, ox3, ng, cs_vfill_cc);
+    if (x1_wide && ox1 == 0) {isame.bis -= mb_indcs.ng; isame.bie += mb_indcs.ng;}
     buf.isame_ndat = (isame.bie - isame.bis + 1)*(isame.bje - isame.bjs + 1)*
                      (isame.bke - isame.bks + 1);
   }

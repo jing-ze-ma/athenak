@@ -9,7 +9,7 @@
 //!
 //!  called from: mesh/build_tree.cpp, mesh/meshblock.cpp, hydro/hydro_tasks.cpp,
 //!               mhd/mhd_tasks.cpp
-//!  calls into: nothing outside mesh/
+//!  calls into: bvals/ (SeamCorners)
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +31,7 @@
 #include "meshblock_tree.hpp"
 #include "prolongation.hpp"
 #include "coordinates/coordinates.hpp"
+#include "bvals/bvals.hpp"
 #include "coordinates/cubed_sphere.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_mergelat.hpp"
@@ -79,6 +80,13 @@ KOKKOS_INLINE_FUNCTION void LayBasis(const bool cs, const int p, const Real a,
 KOKKOS_INLINE_FUNCTION Real LayOmega(const Real x, const Real y) {
   const Real X = tan(0.25*M_PI*x), Y = tan(0.25*M_PI*y);
   return atan(X*Y/sqrt(1.0 + X*X + Y*Y));
+}
+// cubed sphere: 0.5 |B|^2 of the cell field of GnomonicEquiangleRaiseVelMHD (q1 the radial
+// field at the centroid, (b2, b3) the face-normal pair's means, to the orthonormal frame
+// with the cell's cosine c and sine s)
+KOKKOS_INLINE_FUNCTION Real LayEmagCs(const Real q1, const Real b2, const Real b3,
+                                      const Real c, const Real s) {
+  return 0.5*(SQR(q1) + SQR((b2 + c*b3)/s) + SQR(b3));
 }
 // cubed sphere: the block one step (o2, o3) from l on a row of nb x nb blocks per panel,
 // across the seams as MeshBlockTree::FindNeighborGlobal: x2 first, then x3 in the panel
@@ -269,8 +277,8 @@ void LayerCheck(MeshBlockPack *pp) {
   }
   // (stage D: spherical polar with <hydro> or <mhd> and <rad_vet>: its x1 faces carry E
   // and the radial momentum, their areas the hydro's; L_z rides the x3 faces)
-  if (pp->pmesh->use_cubed_sphere && (pp->pmhd != nullptr || pp->pradvet != nullptr)) {
-    no = "<mhd> or <rad_vet> on the cubed sphere (stage CS1: <hydro> only)";
+  if (pp->pmesh->use_cubed_sphere && pp->pradvet != nullptr) {
+    no = "<rad_vet> on the cubed sphere (stages CS1, CS2: <hydro>, <mhd>)";
   }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();
@@ -517,7 +525,8 @@ void LayerBV::BuildPlan(Kind kind) {
       if (!td && kind == kE2) e3 = 1;   // (2-D: both x3 faces of the edge)
       int d0 = 0, d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng - 1 : ng - 1);
       if (kind == kB1) {
-        d0 = pm->use_spherical_polar ? 0 : 1;   // (sp: the interface face's A B too)
+        // (sp, cs: the interface face's A B too)
+        d0 = (pm->use_spherical_polar || pm->use_cubed_sphere) ? 0 : 1;
         d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng : ng);
       }
       if (conly) d1 = 0;
@@ -710,7 +719,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   const bool spg = sp || cs, csg = cs, spo = sp;
   const int vm = (spg && im >= c0 && im + 2 < c0 + nv) ? im - c0 : -1;
   auto pan = pmy_pack->pmb->mb_panel.d_view;
-  auto cosc = pmy_pack->pcoord->cos_cell;
+  auto cosc = pmy_pack->pcoord->cos_cell, sinc = pmy_pack->pcoord->sin_cell;
   const auto &ms0 = pmy_pack->pmesh->mesh_size;
   const Real x2a = ms0.x2min, x2b = ms0.x2max, x3a = ms0.x3min, x3b = ms0.x3max;
   auto sg = sgeo;
@@ -856,12 +865,17 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
                       2.0*c*u(m,IM2,k,j,i)*u(m,IM3,k,j,i))/(1.0 - c*c))/r
                : 0.5*(SQR(u(m,IM1,k,j,i)) + SQR(u(m,IM2,k,j,i)) + SQR(u(m,IM3,k,j,i)))/r;
     }
-    // (spherical polar: the cell field of ConToPrim, the faces weighted to the centroid)
+    // (spherical polar: the cell field of ConToPrim, the faces weighted to the centroid;
+    // cubed sphere: GnomonicEquiangleRaiseVelMHD's)
     auto cw = [&](const Real fl, const Real fr, const Real c, const Real bl,
                   const Real br) {
       return ((fr - c)/(fr - fl))*bl + ((c - fl)/(fr - fl))*br;
     };
-    if (hb && spg) {
+    if (hb && csg) {
+      e -= LayEmagCs(cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i), bb.x1f(m,k,j,i+1)),
+                     0.5*(bb.x2f(m,k,j,i) + bb.x2f(m,k,j+1,i)),
+                     0.5*(bb.x3f(m,k,j,i) + bb.x3f(m,k+1,j,i)), cosc(m,k,j), sinc(m,k,j));
+    } else if (hb && spg) {
       const Real q1 = cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i),
                          bb.x1f(m,k,j,i+1));
       const Real q2 = cw(x2f(m,j), x2f(m,j+1), x2v(m,j), bb.x2f(m,k,j,i),
@@ -992,7 +1006,7 @@ bool LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait) {
   auto s2 = stg[kE2], s3 = stg[kE3];
   auto in = inf.d_view;
   auto e2 = e.x2e, e3 = e.x3e;
-  const bool spg = sp;
+  const bool spg = sp || cs;
   auto l2 = sfc[3], l3 = sfc[4];
   auto d2 = pmy_pack->pcoord->dxedge.x2e, d3 = pmy_pack->pcoord->dxedge.x3e;
   par_for("lay_fixe2", DevExeSpace(), 0, 2*nmb - 1, ks, td ? ke + 1 : ks + 1, js, je,
@@ -1058,8 +1072,9 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto s1 = stg[kB1], s2 = stg[kB2], s3 = stg[kB3];
   auto in = inf.d_view;
   auto b1 = b.x1f, b2 = b.x2f, b3 = b.x3f;
-  // spherical polar: the other side's face areas f1 .. f3 and the own ar1 .. ar3
-  const bool spg = sp;
+  // spherical polar, cubed sphere: the other side's face areas f1 .. f3 and the own
+  // ar1 .. ar3
+  const bool spg = sp || cs;
   auto f1 = sfc[0], f2 = sfc[1], f3 = sfc[2];
   auto ar1 = pmy_pack->pcoord->area.x1f, ar2 = pmy_pack->pcoord->area.x2f;
   auto ar3 = pmy_pack->pcoord->area.x3f;
@@ -1347,4 +1362,27 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
     }
   });
   return true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void LayerBV::SeamCorners
+//! \brief the cubed sphere's seam x interface corners (mesh_layers.hpp)
+
+void LayerBV::SeamCorners(MeshBoundaryValuesCC *bc, DvceArray5D<Real> &u,
+                          DvceArray5D<Real> &cu, MeshBoundaryValuesFC *bf,
+                          DvceFaceFld4D<Real> *b, DvceFaceFld4D<Real> *cb) {
+  if (bc != nullptr) {
+    (void) bc->InitRecv(u.extent_int(1));
+    while (bc->PackAndSendCC(u, cu) != TaskStatus::complete) {}
+    while (bc->RecvAndUnpackCC(u, cu) != TaskStatus::complete) {}
+    while (bc->ClearSend() != TaskStatus::complete) {}
+    while (bc->ClearRecv() != TaskStatus::complete) {}
+  }
+  if (bf != nullptr) {
+    (void) bf->InitRecv(3);
+    while (bf->PackAndSendFC(*b, *cb) != TaskStatus::complete) {}
+    while (bf->RecvAndUnpackFC(*b, *cb) != TaskStatus::complete) {}
+    while (bf->ClearSend() != TaskStatus::complete) {}
+    while (bf->ClearRecv() != TaskStatus::complete) {}
+  }
 }

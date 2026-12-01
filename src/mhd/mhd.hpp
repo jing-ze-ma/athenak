@@ -181,6 +181,9 @@ class MHD {
   // Objects containing boundary communication buffers and routines for u and b
   MeshBoundaryValuesCC *pbval_u;
   MeshBoundaryValuesFC *pbval_b;
+  // layered cubed sphere: the x1_wide twins of pbval_u, pbval_b (LayerBV::SeamCorners)
+  MeshBoundaryValuesCC *pbval_uw = nullptr;
+  MeshBoundaryValuesFC *pbval_bw = nullptr;
   MHDBoundaryFnPtr MHDBoundaryFunc[6];
 
   // Orbital advection and shearing box BCs

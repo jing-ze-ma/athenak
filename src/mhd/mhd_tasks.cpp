@@ -689,6 +689,9 @@ TaskStatus MHD::RecvB(Driver *pdrive, int stage) {
                       0, -1, true, IM1, stage <= 0)) {
       return TaskStatus::incomplete;
     }
+    if (pbval_uw != nullptr) {
+      LayerBV::SeamCorners(pbval_uw, u0, coarse_u0, pbval_bw, &b0, &coarse_b0);
+    }
   }
   return tstat;
 }
@@ -795,6 +798,9 @@ void MHD::RTOpSplitBvals() {
   if (pmy_pack->pmesh->play != nullptr) {   // (layered: the interface ghosts, blocking)
     pmy_pack->pmesh->play->FillCC(u0, &b0, (nmhd > 4) ? IEN : -1,
                                   use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1);
+    if (pbval_uw != nullptr) {
+      LayerBV::SeamCorners(pbval_uw, u0, coarse_u0, nullptr, nullptr, nullptr);
+    }
   }
   if (sbf_on) {sbf_want = true; sbf_valid = false;}
   (void) ApplyPhysicalBCs(nullptr, 0);

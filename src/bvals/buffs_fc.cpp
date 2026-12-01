@@ -145,6 +145,7 @@ void MeshBoundaryValuesFC::InitSendIndices(MeshBoundaryBuffer &buf,
       }
     }
     for (int i=0; i<=2; ++i) {
+      if (x1_wide && ox1 == 0) {isame[i].bis -= ng; isame[i].bie += ng;}
       int ndat = (isame[i].bie - isame[i].bis + 1)*(isame[i].bje - isame[i].bjs + 1)*
                  (isame[i].bke - isame[i].bks + 1);
       buf.isame_ndat = std::max(buf.isame_ndat, ndat);
@@ -549,6 +550,7 @@ void MeshBoundaryValuesFC::InitRecvIndices(MeshBoundaryBuffer &buf,
       }
     }
     for (int i=0; i<=2; ++i) {
+      if (x1_wide && ox1 == 0) {isame[i].bis -= ng; isame[i].bie += ng;}
       int ndat = (isame[i].bie - isame[i].bis + 1)*(isame[i].bje - isame[i].bjs + 1)*
                  (isame[i].bke - isame[i].bks + 1);
       buf.isame_ndat = std::max(buf.isame_ndat, ndat);

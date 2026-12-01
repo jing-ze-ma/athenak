@@ -419,6 +419,10 @@ class MeshBoundaryValues {
   // does not depend on the MeshBlock layout (see RecvAndUnpackCC / RecvAndUnpackFC).
   bool cs_blockend_ext_ = false;
   bool cs_ext_pass_ = false;     // true while the second (extended) pass runs
+  // x1_wide (default false; set before InitializeBuffers): the same-level buffers that
+  // span the block's x1 extent (x2/x3 faces, x2x3 edges) also carry its ng x1 ghost
+  // layers on both sides (LayerBV::SeamCorners)
+  bool x1_wide = false;
 };
 
 //----------------------------------------------------------------------------------------

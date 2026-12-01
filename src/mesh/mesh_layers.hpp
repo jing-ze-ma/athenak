@@ -49,7 +49,11 @@
 //! A r (rhat x F)_z the children's sum (HydroAmTorque's radial faces): M, E, the radial
 //! budget and L_z telescope.  The fine ghosts' slopes keep the solid-angle mean; at a
 //! panel edge their outer neighbour is the coarse block's seam ghost.  The x1 ghosts
-//! beyond a panel edge are not filled (hydro does not read them).
+//! beyond a panel edge are not filled (hydro does not read them).  <mhd> (lateral
+//! layers): the spherical-polar face and edge forms with the gnomonic areas and arc
+//! lengths; the ghosts' positivity test takes GnomonicEquiangleRaiseVelMHD's cell field.
+//! MHD's seam states and corner EMFs read the x1 ghosts beyond a panel edge: SeamCorners
+//! fills them from the same-row seam neighbour's interface ghosts.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -60,6 +64,8 @@
 #endif
 
 class MeshBlockPack;
+class MeshBoundaryValuesCC;
+class MeshBoundaryValuesFC;
 
 // FATAL on a module the layered mesh does not support yet (mesh/mesh.cpp, after physics)
 void LayerCheck(MeshBlockPack *pp);
@@ -88,6 +94,15 @@ class LayerBV {
   // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
+  // cubed sphere: the x1 ghost rows past a panel edge at an interface (seam x interface
+  // corners; FillCC / FillFC skip them), after FillCC / FillFC: one blocking exchange of
+  // the whole halo through x1_wide twins of the caller's exchanges (bc for u and its
+  // coarse array cu, bf for b and cb; nullptr: none), so they are the same-row seam
+  // neighbour's interface ghosts, seam-transformed; the rest of the halo is rewritten
+  // with the values it holds
+  static void SeamCorners(MeshBoundaryValuesCC *bc, DvceArray5D<Real> &u,
+                          DvceArray5D<Real> &cu, MeshBoundaryValuesFC *bf,
+                          DvceFaceFld4D<Real> *b, DvceFaceFld4D<Real> *cb);
   void Geometry();   // sp, cs: stages the other side's volumes, angles, areas
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
   // an exchange (of kind k; -1: any) posted and not yet taken (the task's next call)
