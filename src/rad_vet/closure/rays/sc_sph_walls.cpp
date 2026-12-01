@@ -364,11 +364,10 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
     const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
     const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
                  : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
-    // (a sender down a 1:2 interface: its outward-branch directions are not this
-    // pass's; -1e30 marks them, so a coarser receiver's mean of children is negative
-    // too, ScX1Layer's take)
-    const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
-    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = st ? -1.0e30 : f*b_(m,q*nk + t);
+    // (a coarser sender down a 1:2 interface: its outward-branch directions are not
+    // this pass's; -1 marks them, ScX1Layer's take)
+    const bool st = ib && ro(2*m,0) == 2 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
+    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = st ? -1.0 : f*b_(m,q*nk + t);
   });
   pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nv, false);
   par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
@@ -383,8 +382,8 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
     if (sums && ro(2*m + side,0) == 1 && !on) {
       v = 0.5*(v + ((q < 4) ? t_(m,q,k,j+1,idst) : t_(m,q,k+1,j,idst)));
     }
-    // (inward: a direction a sender cell sweeps outward has no value yet; the receiver
-    // takes the cell's S there, as the inward pass's own estimate)
+    // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
+    // receiver takes the cell's S there, as the inward pass's own estimate)
     r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst)) : v;
   });
 }
