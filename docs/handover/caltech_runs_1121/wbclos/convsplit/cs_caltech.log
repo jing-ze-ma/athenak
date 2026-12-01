@@ -1,0 +1,82 @@
+bsg bsg3d.hydro_w.00079.bin (t 3.412910e+06) + bsg3d.vet.00079.bin (t 3.412910e+06)
+bsg bsg3d.hydro_w.00083.bin (t 3.585730e+06) + bsg3d.vet.00083.bin (t 3.585730e+06)
+bsg bsg3d.hydro_w.00087.bin (t 3.758490e+06) + bsg3d.vet.00087.bin (t 3.758490e+06)
+bsg bsg3d.hydro_w.00091.bin (t 3.931280e+06) + bsg3d.vet.00091.bin (t 3.931280e+06)
+bsg bsg3d.hydro_w.00095.bin (t 4.104060e+06) + bsg3d.vet.00095.bin (t 4.104060e+06)
+bsg bsg3d.hydro_w.00099.bin (t 4.276940e+06) + bsg3d.vet.00099.bin (t 4.276940e+06)
+bsg bsg3d.hydro_w.00102.bin (t 4.406510e+06) + bsg3d.vet.00102.bin (t 4.406510e+06)
+bsg bsg3d.hydro_w.00106.bin (t 4.579260e+06) + bsg3d.vet.00106.bin (t 4.579260e+06)
+bsg bsg3d.hydro_w.00110.bin (t 4.752090e+06) + bsg3d.vet.00110.bin (t 4.752090e+06)
+bsg bsg3d.hydro_w.00114.bin (t 4.924800e+06) + bsg3d.vet.00114.bin (t 4.924800e+06)
+WROTE /resnick/groups/carnegie_poc/jingze/convsplit_1201/OUT/bsg_convsplit
+m35mms m35mms.hydro_w.00448.bin (t 8.064080e+05) + m35mms.vet.00448.bin (t 8.064080e+05)
+m35mms m35mms.hydro_w.00452.bin (t 8.136060e+05) + m35mms.vet.00452.bin (t 8.136060e+05)
+m35mms m35mms.hydro_w.00455.bin (t 8.190030e+05) + m35mms.vet.00455.bin (t 8.190030e+05)
+m35mms m35mms.hydro_w.00459.bin (t 8.262090e+05) + m35mms.vet.00459.bin (t 8.262090e+05)
+m35mms m35mms.hydro_w.00462.bin (t 8.316010e+05) + m35mms.vet.00462.bin (t 8.316010e+05)
+m35mms m35mms.hydro_w.00466.bin (t 8.388010e+05) + m35mms.vet.00466.bin (t 8.388010e+05)
+m35mms m35mms.hydro_w.00469.bin (t 8.442060e+05) + m35mms.vet.00469.bin (t 8.442060e+05)
+m35mms m35mms.hydro_w.00473.bin (t 8.514100e+05) + m35mms.vet.00473.bin (t 8.514100e+05)
+m35mms m35mms.hydro_w.00476.bin (t 8.568010e+05) + m35mms.vet.00476.bin (t 8.568010e+05)
+m35mms m35mms.hydro_w.00480.bin (t 8.640000e+05) + m35mms.vet.00480.bin (t 8.640000e+05)
+WROTE /resnick/groups/carnegie_poc/jingze/convsplit_1201/OUT/m35mms_convsplit
+m35mms rtime 0
+m35mms rtime 1
+m35mms rtime 2
+m35mms rtime 4
+m35mms rtime 8
+m35mms rtime 16
+m35mms rtime 24
+m35mms rtime 48
+m35mms rtime 96
+m35mms rtime 144
+m35mms rtime 240
+m35mms rtime 360
+m35mms rtime 480
+m35zams m35zams.hydro_w.00471.bin (t 8.478010e+05) + m35zams.vet.00471.bin (t 8.478010e+05)
+m35zams m35zams.hydro_w.00472.bin (t 8.496010e+05) + m35zams.vet.00472.bin (t 8.496010e+05)
+m35zams m35zams.hydro_w.00473.bin (t 8.514000e+05) + m35zams.vet.00473.bin (t 8.514000e+05)
+m35zams m35zams.hydro_w.00474.bin (t 8.532030e+05) + m35zams.vet.00474.bin (t 8.532030e+05)
+m35zams m35zams.hydro_w.00475.bin (t 8.550030e+05) + m35zams.vet.00475.bin (t 8.550030e+05)
+m35zams m35zams.hydro_w.00476.bin (t 8.568020e+05) + m35zams.vet.00476.bin (t 8.568020e+05)
+m35zams m35zams.hydro_w.00477.bin (t 8.586010e+05) + m35zams.vet.00477.bin (t 8.586010e+05)
+m35zams m35zams.hydro_w.00478.bin (t 8.604010e+05) + m35zams.vet.00478.bin (t 8.604010e+05)
+m35zams m35zams.hydro_w.00479.bin (t 8.622000e+05) + m35zams.vet.00479.bin (t 8.622000e+05)
+m35zams m35zams.hydro_w.00480.bin (t 8.640000e+05) + m35zams.vet.00480.bin (t 8.640000e+05)
+WROTE /resnick/groups/carnegie_poc/jingze/convsplit_1201/OUT/m35zams_convsplit
+m35zams rtime 0
+m35zams rtime 1
+m35zams rtime 2
+m35zams rtime 4
+m35zams rtime 8
+m35zams rtime 16
+m35zams rtime 24
+m35zams rtime 48
+m35zams rtime 96
+m35zams rtime 144
+m35zams rtime 240
+m35zams rtime 360
+m35zams rtime 480
+t9l62 t9l62.hydro_w.00023.bin (t 2.484100e+05) + t9l62.vet.00023.bin (t 2.484100e+05)
+t9l62 t9l62.hydro_w.00048.bin (t 5.184150e+05) + t9l62.vet.00048.bin (t 5.184150e+05)
+t9l62 t9l62.hydro_w.00073.bin (t 7.884640e+05) + t9l62.vet.00073.bin (t 7.884640e+05)
+t9l62 t9l62.hydro_w.00098.bin (t 1.058470e+06) + t9l62.vet.00098.bin (t 1.058470e+06)
+t9l62 t9l62.hydro_w.00123.bin (t 1.328420e+06) + t9l62.vet.00123.bin (t 1.328420e+06)
+t9l62 t9l62.hydro_w.00148.bin (t 1.598440e+06) + t9l62.vet.00148.bin (t 1.598440e+06)
+t9l62 t9l62.hydro_w.00173.bin (t 1.868490e+06) + t9l62.vet.00173.bin (t 1.868490e+06)
+t9l62 t9l62.hydro_w.00198.bin (t 2.138490e+06) + t9l62.vet.00198.bin (t 2.138490e+06)
+t9l62 t9l62.hydro_w.00223.bin (t 2.408480e+06) + t9l62.vet.00223.bin (t 2.408480e+06)
+t9l62 t9l62.hydro_w.00249.bin (t 2.682000e+06) + t9l62.vet.00249.bin (t 2.682000e+06)
+WROTE /resnick/groups/carnegie_poc/jingze/convsplit_1201/OUT/t9l62_convsplit
+t9mlt t9l62.hydro_w.00201.bin (t 2.170810e+06) + t9l62.vet.00201.bin (t 2.170810e+06)
+t9mlt t9l62.hydro_w.00206.bin (t 2.224860e+06) + t9l62.vet.00206.bin (t 2.224860e+06)
+t9mlt t9l62.hydro_w.00211.bin (t 2.278850e+06) + t9l62.vet.00211.bin (t 2.278850e+06)
+t9mlt t9l62.hydro_w.00217.bin (t 2.343640e+06) + t9l62.vet.00217.bin (t 2.343640e+06)
+t9mlt t9l62.hydro_w.00222.bin (t 2.397610e+06) + t9l62.vet.00222.bin (t 2.397610e+06)
+t9mlt t9l62.hydro_w.00227.bin (t 2.451630e+06) + t9l62.vet.00227.bin (t 2.451630e+06)
+t9mlt t9l62.hydro_w.00232.bin (t 2.505660e+06) + t9l62.vet.00232.bin (t 2.505660e+06)
+t9mlt t9l62.hydro_w.00238.bin (t 2.570460e+06) + t9l62.vet.00238.bin (t 2.570460e+06)
+t9mlt t9l62.hydro_w.00243.bin (t 2.624460e+06) + t9l62.vet.00243.bin (t 2.624460e+06)
+t9mlt t9l62.hydro_w.00249.bin (t 2.682000e+06) + t9l62.vet.00249.bin (t 2.682000e+06)
+WROTE /resnick/groups/carnegie_poc/jingze/convsplit_1201/OUT/t9mlt_convsplit
+rc=0 wall=436 s

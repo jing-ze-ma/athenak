@@ -1,0 +1,6 @@
+# t9mlt: fractions of F_tot; per band: at the radius where (F_adv_corr + F_enth + F_kin)/F_tot is largest, and the band mean
+# band r[Rsun] T_rad  F_com F_adv_corr F_adv_mean F_enth F_enth_mean F_kin | F_lab/F_tot | D: F_advD_corr/F_tot
+Fe peak 46.931 1.335e+05  0.7815 0.0994 0.1391 -0.0143 0.0160 -0.0218 | 1.0200 | 0.0953
+Fe mean 42.285 1.946e+05  0.7468 0.1062 0.2214 -0.0165 0.0183 -0.0762 | 1.0744 | 0.1037
+HeH peak 51.304 6.591e+04  0.9993 0.0130 -0.0108 0.0021 -0.0021 -0.0015 | 1.0015 | 0.0109
+HeH mean 53.290 4.020e+04  1.0003 0.0046 -0.0045 0.0008 -0.0008 -0.0005 | 1.0005 | 0.0040
