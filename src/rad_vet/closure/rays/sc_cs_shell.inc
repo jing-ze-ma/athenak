@@ -38,8 +38,9 @@
           xu[0] /= ru;
           xu[1] /= ru;
           xu[2] /= ru;
+          const int lf = bl_(m,3), ncm = nc >> lf;   // (the row's N, a layered mesh)
           const bool sok = ScCsStencil(xu, bl_(m,0), bl_(m,1), bl_(m,2), wb, c2b, c3b,
-                                       nc, h, cm_, nb_, st);
+                                       ncm, 0.5*M_PI/ncm, cm_, nb_, st, lf);
           if (!sok && cnt) {Kokkos::atomic_add(&cnt_(0), 1.0);}
           if (st.n == 0) {   // nothing in the band (counted): own column
             st.n = 1;
@@ -135,7 +136,9 @@
           // else -1) or top face: the chord from the centre at chi_0, S_0
           const int b = (l & 1)*nmbt_ + m;
           rgs_(b,SPFS_XV*n + d,k-ks,j-js) = fmax(xv, 0.0);
-          if (inw ? (l == lcb) : ((xf_(m) & 2) && l == n1 - 1)) {
+          // (and on the finer side of a 1:2 x1 interface, ScSpFaceX1)
+          if (inw ? (l == lcb || ((fi_(m) & 1) && l == 0))
+                  : (((xf_(m) | fi_(m)) & 2) && l == n1 - 1)) {
             const Real rb = cx1f(m,inw ? i : (i + 1));
             Real xe = -1.0;
             if (!inw || p2 < rb*rb) {

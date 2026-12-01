@@ -727,6 +727,9 @@ class RadiationVet {
                  const std::array<uint32_t, 4> fm = {~0u, ~0u, ~0u, ~0u});
   void GhostDefer(const WorkVec &a, const int c0, const int nc, const int dep = 0);
   void GhostFlush();
+  // layered cubed sphere: the x1 ghosts past a panel edge at an interface (LayerBV::
+  // SeamCorners through cln_hpw, cln_hpb's x1_wide twin), after FillCC
+  void LayerSeamCorners(DvceArray5D<Real> a, const int c0, const int nc);
   std::array<Real, 2> GlobalDots(WorkVec w, const int nc, const int n,
                                  const std::array<int, 4> ab);
   Real GlobalReduce(Real v, const bool max);
@@ -954,7 +957,7 @@ class RadiationVet {
   std::array<std::string, 8> cln_xdev_h;   // their bytes last copied (DevCopy)
   // exchange object of every clean ghost fill (a fill sends only its own variables);
   // fills deferred to the next exchange (GhostDefer)
-  std::unique_ptr<MeshBoundaryValuesCC> cln_hpb;
+  std::unique_ptr<MeshBoundaryValuesCC> cln_hpb, cln_hpw;
   std::vector<GSeg<Real>> cln_hpend;
   DvceArray5D<Real> cln_hbuf;   // storage of every scratch array (<= 32)
   // clean_halo_direct: cell lists read once off cln_hpb's exchange (HaloInit);
@@ -1314,7 +1317,7 @@ class RadiationVet {
   int vgd_csn = 0;                    // cells per panel edge
   DvceArray4D<Real> vgd_csr;          // (m, k, j, 3): band cell unit vector, 0 none
   std::vector<double> vgd_csr_h;      // same on the host (double), (m, k, j, 3)
-  DvceArray2D<int> vgd_csblk;         // (m, 3): panel, global j0, global k0
+  DvceArray2D<int> vgd_csblk;         // (m, 4): panel, global j0, k0, the row's lf
   DvceArray3D<int> vgd_cscm;          // (p, q, 7): q (a,t) -> p unfolded (J,K) affine
   DvceArray2D<int> vgd_csnb;          // (p, 4): panel across side -x2, +x2, -x3, +x3
   DvceArray2D<int> vgd_csloc;         // (e, 6): on-rank copy dst (m,k,j) <- src (m,k,j)

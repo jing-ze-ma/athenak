@@ -53,7 +53,11 @@
 //! layers): the spherical-polar face and edge forms with the gnomonic areas and arc
 //! lengths; the ghosts' positivity test takes GnomonicEquiangleRaiseVelMHD's cell field.
 //! MHD's seam states and corner EMFs read the x1 ghosts beyond a panel edge: SeamCorners
-//! fills them from the same-row seam neighbour's interface ghosts.
+//! fills them from the same-row seam neighbour's interface ghosts.  <rad_vet> takes the
+//! scalar sums (im = -1, SeamCorners after FillCC): its cell vectors (r_hat, e_xi, e_eta
+//! frame) are moved as components, its x1 faces carry E and the radial push (force along
+//! the face's vector solid angle, no L_z); its geometry keeps the block's own grid in the
+//! interface ghosts (CsGeometry), each row its own N (ScCsInit, CubedInit).
 //! Spherical polar with polar x2 boundaries: an element beyond a pole is its mirror
 //! across the axis (theta -> -theta or 2 pi - theta, phi + pi), its theta and phi
 //! components negated, as the uniform mesh's polar neighbours; the x1 ghosts beyond the

@@ -43,6 +43,48 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerSeamCorners
+//! \brief layered cubed sphere with an interface: components [c0, c0+nc) of a in the x1
+//! ghosts past a panel edge (seam x interface corners, which FillCC skips) from the
+//! seam neighbour's interface ghosts (LayerBV::SeamCorners through an x1_wide twin of
+//! cln_hpb); the rest of the halo is kept
+
+void RadiationVet::LayerSeamCorners(DvceArray5D<Real> a, const int c0, const int nc) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered || !pm->use_cubed_sphere ||
+      *std::max_element(pm->lay_f.begin(), pm->lay_f.end()) == 1) return;
+  if (!cln_hpw) {
+    cln_hpw.reset(new MeshBoundaryValuesCC(pmy_pack, nullptr, false));
+    cln_hpw->x1_wide = true;
+    cln_hpw->InitializeBuffers(cln_hmax);
+    cln_hpw->SetVectorPairs(cln_hmax, {});
+    cln_hpw->cs_noresample = true;
+  }
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, n3 = a.extent_int(2);
+  const int n2 = a.extent_int(3), n1 = a.extent_int(4);
+  DvceArray5D<Real> t("cln_hpwt", nmb1 + 1, nc, n3, n2, n1);
+  par_for("cln_hpw_in", DevExeSpace(), 0, nmb1, 0, nc - 1, 0, n3 - 1, 0, n2 - 1, 0,
+          n1 - 1,
+  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
+    t(m,n,k,j,i) = a(m,c0+n,k,j,i);
+  });
+  LayerBV::SeamCorners(cln_hpw.get(), t, t, nullptr, nullptr, nullptr);
+  auto bc = pmy_pack->pmb->mb_bcs.d_view;
+  const BoundaryFlag pf = BoundaryFlag::panel;
+  par_for("cln_hpw_out", DevExeSpace(), 0, nmb1, 0, nc - 1, 0, n3 - 1, 0, n2 - 1, 0,
+          n1 - 1,
+  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
+    const bool seam = (j < js && bc(m,BoundaryFace::inner_x2) == pf) ||
+                      (j > je && bc(m,BoundaryFace::outer_x2) == pf) ||
+                      (k < ks && bc(m,BoundaryFace::inner_x3) == pf) ||
+                      (k > ke && bc(m,BoundaryFace::outer_x3) == pf);
+    if ((i < is || i > ie) && seam) a(m,c0+n,k,j,i) = t(m,n,k,j,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::GhostFill
 //! \brief fill the ghosts of components [c0, c0+nc) by the cell-centred exchange
 //! (cubed-sphere seams without resample), then (phys) copy the edge cell on physical
@@ -239,6 +281,7 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
         // (in the Krylov solve piecewise constant: linear, the interface rows an
         // M-matrix, D4; else the limited slope, which the right-hand side carries)
         pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc, !cln_layc);
+        LayerSeamCorners(s.a, s.c0, s.nc);
       }
     } else {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

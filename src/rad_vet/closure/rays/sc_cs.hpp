@@ -104,7 +104,8 @@ template <class CM, class NB>
 static KOKKOS_INLINE_FUNCTION
 bool ScCsStencil(const Real x[3], const int p, const int j0, const int k0, const int wb,
                  const int c2, const int c3, const int nc, const Real h, const CM &cm,
-                 const NB &nb, ScCsSt &st) {
+                 const NB &nb, ScCsSt &st, const int lf = 0) {
+  const int po = 6*lf;   // (the unfold table of N: a layered row, N 2^-lf of the mesh's)
   int qc[4] = {0, 0, 0, 0}, qa[4] = {0, 0, 0, 0}, qt[4] = {0, 0, 0, 0};
   Real qw[4] = {0.0, 0.0, 0.0, 0.0};
   int nq = 0;
@@ -218,12 +219,12 @@ bool ScCsStencil(const Real x[3], const int p, const int j0, const int k0, const
     if (cq == p) {
       jg = qa[q];
       kg = qt[q];
-    } else if (cm(p,cq,0) == 0) {
+    } else if (cm(po+p,cq,0) == 0) {
       ok = false;
       continue;
     } else {
-      jg = cm(p,cq,1)*qa[q] + cm(p,cq,2)*qt[q] + cm(p,cq,3);
-      kg = cm(p,cq,4)*qa[q] + cm(p,cq,5)*qt[q] + cm(p,cq,6);
+      jg = cm(po+p,cq,1)*qa[q] + cm(po+p,cq,2)*qt[q] + cm(po+p,cq,3);
+      kg = cm(po+p,cq,4)*qa[q] + cm(po+p,cq,5)*qt[q] + cm(po+p,cq,6);
     }
     const int jj = jg - j0 + wb, kk = kg - k0 + wb;
     if (jj < 0 || jj >= c2 || kk < 0 || kk >= c3) {

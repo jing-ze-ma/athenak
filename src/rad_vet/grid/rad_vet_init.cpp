@@ -195,8 +195,11 @@ void RadiationVet::InitArrays() {
     // rays: vet_gd's (clean_rays = sc: its band, ScCsSweep) or the analytic sphere
     // (eddington: infinite radius); an even panel resolution keeps cell centres off the z
     // axis (CsFrame)
-    if (!(cln_sphere || cln_edd || vgd_on) || (cln_consist && !vgd_on) ||
-        pm->mesh_indcs.nx2 % 2 != 0) {
+    bool odd = false;   // (every x1 row's panel resolution)
+    for (int r = 0; r < std::max(pm->lay_nrow, 1); ++r) {
+      odd = odd || (pm->mesh_indcs.nx2/pm->LayF(r)) % 2 != 0;
+    }
+    if (!(cln_sphere || cln_edd || vgd_on) || (cln_consist && !vgd_on) || odd) {
       RadVetFatal("<rad_vet>/scheme = clean on the cubed sphere needs "
                   "closure_form = sphere | eddington (no closure_consistency) or the "
                   "rays (closure = sc) and an even <mesh>/nx2");

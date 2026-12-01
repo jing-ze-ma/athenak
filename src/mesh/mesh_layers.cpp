@@ -253,7 +253,8 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void LayerCheck
-//! \brief stage A (hydro / MHD), D (spherical polar: hydro, MHD, <rad_vet>):
+//! \brief stage A (hydro / MHD), D (spherical polar: hydro, MHD, <rad_vet>), CS4 (cubed
+//! sphere: <rad_vet>):
 //! every other module and the hydro options whose exchanges assume one level stop the
 //! run; then the geometry (LayerBV::Geometry, after the coordinates)
 
@@ -275,9 +276,10 @@ void LayerCheck(MeshBlockPack *pp) {
     no = "the shearing box (its x2 shifts walk the whole mesh's MeshBlock tree)";
   }
   // (stage D: spherical polar with <hydro> or <mhd> and <rad_vet>: its x1 faces carry E
-  // and the radial momentum, their areas the hydro's; L_z rides the x3 faces)
-  if (pp->pmesh->use_cubed_sphere && pp->pradvet != nullptr) {
-    no = "<rad_vet> on the cubed sphere (stages CS1, CS2: <hydro>, <mhd>)";
+  // and the radial momentum, their areas the hydro's; L_z rides the x3 faces; CS4: the
+  // cubed sphere's <rad_vet> without <mhd>)
+  if (pp->pmesh->use_cubed_sphere && pp->pmhd != nullptr && pp->pradvet != nullptr) {
+    no = "<rad_vet> with <mhd> on the cubed sphere";
   }
   // (the implicit / super-time-stepped transverse conduction exchanges its own ghosts)
   if ((pp->phydro != nullptr && pp->phydro->pcond != nullptr &&

@@ -27,6 +27,7 @@
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/cell_locations.hpp"
 #include "coordinates/coordinates.hpp"
@@ -53,7 +54,7 @@ void RadiationVet::CsGeometry() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int js = indcs.js, ks = indcs.ks, nmb1 = pmy_pack->nmb_thispack - 1;
   const int n1 = indcs.nx1 + 2*indcs.ng, n2 = indcs.nx2 + 2*indcs.ng;
-  const int n3 = indcs.nx3 + 2*indcs.ng, np = pmy_pack->pmesh->mesh_indcs.nx2;
+  const int n3 = indcs.nx3 + 2*indcs.ng;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3;
   for (int d = 0; d < 3; ++d) {
     Kokkos::realloc(cln_ga[d], nmb1 + 1, n3, n2, n1);
@@ -72,6 +73,8 @@ void RadiationVet::CsGeometry() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fa[3], fb[3], fn[3];
     cubed_sphere::PanelFrame(pnl(m), fa, fb, fn);
+    // the cells per panel edge of the block's x1 row (a layered mesh: its own)
+    const int np = static_cast<int>(floor(2.0*nx2/(size(m).x2max - size(m).x2min) + 0.5));
     // tangent of the panel angle at face q along x2 (d = 0) or x3 (d = 1)
     auto tq = [&](const int d, const int q) {
       const Real x0 = (d == 0) ? size(m).x2min : size(m).x3min;
@@ -144,8 +147,29 @@ void RadiationVet::CsGeometry() {
       gn(m,CLG_E+3+c,k,j,i) = e2[c];
     }
   });
+  // (a layered mesh: the x1 ghosts across an interface keep their own geometry, the
+  // block's grid extended; LayerBV's sums are not a geometry)
+  DvceArray5D<Real> gl;
+  if (pmy_pack->pmesh->layered) {
+    gl = DvceArray5D<Real>("cln_csgl", nmb1 + 1, CLG_NV, n3, n2, n1);
+    Kokkos::deep_copy(gl, gn);
+  }
   GhostFill(gn, CLG_X, 6, false);
   GhostFill(gn, CLG_F, 11, false);
+  if (pmy_pack->pmesh->layered) {
+    auto ro = pmy_pack->pmesh->play->Roles();
+    const int is = indcs.is, ie = indcs.ie;
+    par_for("cln_csgl", DevExeSpace(), 0, nmb1, 0, CLG_NV - 1, 0, n3 - 1, 0, n2 - 1, 0,
+            n1 - 1, KOKKOS_LAMBDA(const int m, const int c, const int k, const int j,
+                                  const int i) {
+      if ((i < is && ro(2*m,0) != 0) || (i > ie && ro(2*m + 1,0) != 0)) {
+        gn(m,c,k,j,i) = gl(m,c,k,j,i);
+      }
+    });
+    // (past a panel edge: the seam neighbour's, as on a uniform mesh)
+    LayerSeamCorners(gn, CLG_X, 6);
+    LayerSeamCorners(gn, CLG_F, 11);
+  }
   par_for("cln_csq", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     int b = 0;
@@ -395,7 +419,6 @@ void RadiationVet::CubedInit() {
   const int nmb = pmy_pack->nmb_thispack;
   const int ng = indcs.ng;
   const int n2 = indcs.nx2 + 2*ng, n3 = indcs.nx3 + 2*ng;
-  const int npan = pm->mesh_indcs.nx2;   // cells per panel edge (= nx3, checked)
   auto &bc = pmy_pack->pmb->mb_bcs;
   auto &msz = pmy_pack->pmb->mb_size;
   vetbcs = DualArray2D<BoundaryFlag>("vetbcs", nmb, 6);
@@ -414,7 +437,10 @@ void RadiationVet::CubedInit() {
     for (int f = 0; f < 4; ++f) {
       cs_seam.h_view(m,f) = (bc.h_view(m,2+f) == BoundaryFlag::panel) ? 1 : 0;
     }
-    // the first active cell's index along the panel edge
+    // the first active cell's index along the panel edge (cells per edge: the x1
+    // row's)
+    const int npan = static_cast<int>(std::lround(
+        2.0*indcs.nx2/(msz.h_view(m).x2max - msz.h_view(m).x2min)));
     const int j0 = static_cast<int>(std::lround(0.5*(msz.h_view(m).x2min + 1.0)*npan));
     const int k0 = static_cast<int>(std::lround(0.5*(msz.h_view(m).x3min + 1.0)*npan));
     for (int sd = 0; sd < 2; ++sd) {

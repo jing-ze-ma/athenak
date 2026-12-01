@@ -97,7 +97,6 @@ void RadiationVet::ScCsCompact() {
   auto nb_ = vgd_csnb;
   auto rx_ = vgd_csrix;
   const int nc = vgd_csn;
-  const Real h = 0.5*M_PI/nc;
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
@@ -117,7 +116,10 @@ void RadiationVet::ScCsCompact() {
       xu[1] /= ru;
       xu[2] /= ru;
       ScCsSt st;
-      ScCsStencil(xu, bl_(m,0), bl_(m,1), bl_(m,2), wb, c2b, c3b, nc, h, cm_, nb_, st);
+      const int lf = bl_(m,3);   // (the row's N, a layered mesh)
+      const int ncm = nc >> lf;
+      ScCsStencil(xu, bl_(m,0), bl_(m,1), bl_(m,2), wb, c2b, c3b, ncm, 0.5*M_PI/ncm, cm_,
+                  nb_, st, lf);
       if (st.n == 0) {return;}   // the own column (interior)
       bool ok[4];
       bool all = true;

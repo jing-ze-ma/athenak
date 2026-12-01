@@ -58,8 +58,18 @@ void RadiationVet::ScCsInit() {
   }
   if (pm->multilevel) {ScCsFatal("SMR/AMR not supported");}
   vgd_csn = nc;
-  const double h = 0.5*M_PI/nc;
+  // a layered mesh: each x1 row has N/f cells per panel edge (f = 2^lf its lateral
+  // factor); ncr, h: the row being set up, the tables per lf (CM, vgd_csblk(m,3))
+  int ncr = nc, nlf = 1;
+  double h = 0.5*M_PI/nc;
   const double q4 = 0.25*M_PI;
+  auto lfof = [&](const int g) {
+    int lf = 0;
+    while ((1 << lf) < pm->LayF(pm->lloc_eachmb[g].lx1)) {++lf;}
+    nlf = std::max(nlf, lf + 1);
+    return lf;
+  };
+  auto row = [&](const int g) {ncr = nc >> lfof(g); h = 0.5*M_PI/ncr; return ncr;};
   const int nbj = nc/nx2, nbk = nc/nx3;
   const int ngb = pm->nmb_total;
   // blocks: panel and global first cell; a block's band comes from its own x1 level
@@ -69,8 +79,8 @@ void RadiationVet::ScCsInit() {
   };
   for (int g = 0; g < ngb; ++g) {
     const LogicalLocation &l = pm->lloc_eachmb[g];
-    if (l.panel < 0 || l.panel > 5 || l.lx2 < 0 || l.lx2 >= nbj || l.lx3 < 0 ||
-        l.lx3 >= nbk) {
+    if (l.panel < 0 || l.panel > 5 || l.lx2 < 0 || l.lx2 >= row(g)/nx2 || l.lx3 < 0 ||
+        l.lx3 >= ncr/nx3) {
       ScCsFatal("unexpected MeshBlock location (panel / lx2 / lx3)");
     }
     bp[g] = l.panel;
@@ -78,14 +88,16 @@ void RadiationVet::ScCsInit() {
     bk[g] = l.lx3*nx3;
     gofi(g, l.panel, l.lx3, l.lx2) = g;
   }
-  for (size_t t = 0; t < gof.size(); ++t) {
-    if (gof[t] < 0) {ScCsFatal("incomplete MeshBlock grid");}
+  for (size_t t = 0; t < gof.size(); ++t) {   // (a coarser row: its own blocks)
+    const int r = static_cast<int>(t/(6*nbj*nbk)), f = pm->LayF(r);
+    if (gof[t] < 0 && static_cast<int>(t % nbj) < nbj/f &&
+        static_cast<int>((t/nbj) % nbk) < nbk/f) {ScCsFatal("incomplete MeshBlock grid");}
   }
   {
     // the local blocks' sizes agree with the logical locations
     auto &mbs = pmy_pack->pmb->mb_size;
     for (int m = 0; m < nmb; ++m) {
-      const double x2 = -1.0 + 2.0*bj[g0 + m]/nc, x3 = -1.0 + 2.0*bk[g0 + m]/nc;
+      const double x2 = -1.0 + 2.0*bj[g0 + m]/row(g0 + m), x3 = -1.0 + 2.0*bk[g0 + m]/ncr;
       if (std::fabs(mbs.h_view(m).x2min - x2) > 1.0e-12 ||
           std::fabs(mbs.h_view(m).x3min - x3) > 1.0e-12) {
         ScCsFatal("MeshBlock size does not match its logical location");
@@ -122,18 +134,18 @@ void RadiationVet::ScCsInit() {
   // unfolded position (J, K) of panel p -> the global cell (q, a, t) it holds
   auto unfold = [&](const int p, const int J, const int K, int &q, int &a,
                     int &t) -> bool {
-    const bool ij = (J >= 0 && J < nc), ik = (K >= 0 && K < nc);
+    const bool ij = (J >= 0 && J < ncr), ik = (K >= 0 && K < ncr);
     if (ij && ik) {q = p; a = J; t = K; return true;}
     if (!ij && !ik) {return false;}
     int s, jm = J, km = K;
     if (!ij) {
       s = (J < 0) ? 0 : 1;
-      jm = (J < 0) ? (-1 - J) : (2*nc - 1 - J);
+      jm = (J < 0) ? (-1 - J) : (2*ncr - 1 - J);
     } else {
       s = (K < 0) ? 2 : 3;
-      km = (K < 0) ? (-1 - K) : (2*nc - 1 - K);
+      km = (K < 0) ? (-1 - K) : (2*ncr - 1 - K);
     }
-    if (jm < 0 || jm >= nc || km < 0 || km >= nc) {return false;}
+    if (jm < 0 || jm >= ncr || km < 0 || km >= ncr) {return false;}
     q = nbr[p][s];
     double c[3], e[3];
     cen(p, jm, km, c);
@@ -146,60 +158,67 @@ void RadiationVet::ScCsInit() {
     const double ga = (xi + q4)/h - 0.5, gt = (eta + q4)/h - 0.5;
     a = static_cast<int>(std::lround(ga));
     t = static_cast<int>(std::lround(gt));
-    if (std::fabs(ga - a) > 1.0e-6 || std::fabs(gt - t) > 1.0e-6 || a < 0 || a >= nc ||
-        t < 0 || t >= nc) {
+    if (std::fabs(ga - a) > 1.0e-6 || std::fabs(gt - t) > 1.0e-6 || a < 0 || a >= ncr ||
+        t < 0 || t >= ncr) {
       ScCsFatal("unfold: the mirror cell is off the neighbour's lattice");
     }
     return true;
   };
   // inverse maps (q's (a, t) -> p's unfolded (J, K)): signed permutation + shift
-  std::vector<int> cmh(6*6*7, 0);
+  std::vector<int> cmh(6*nlf*6*7, 0);
   auto CM = [&](const int p, const int q, const int c) -> int & {
     return cmh[(p*6 + q)*7 + c];
   };
-  for (int p = 0; p < 6; ++p) {
-    CM(p,p,0) = 1; CM(p,p,1) = 1; CM(p,p,5) = 1;
-    for (int s = 0; s < 4; ++s) {
-      const int jb = (s == 0) ? -1 : ((s == 1) ? nc : 0);
-      const int kb = (s == 2) ? -1 : ((s == 3) ? nc : 0);
-      const int sj = (s == 0) ? -1 : 1, sk = (s == 2) ? -1 : 1;
-      int q0, a0, t0, q1, a1, t1, q2, a2, t2;
-      const bool o0 = unfold(p, jb, kb, q0, a0, t0);
-      const bool o1 = unfold(p, jb + ((s < 2) ? sj : 1), kb, q1, a1, t1);
-      const bool o2 = unfold(p, jb, kb + ((s < 2) ? 1 : sk), q2, a2, t2);
-      if (!o0 || !o1 || !o2 || q1 != q0 || q2 != q0) {ScCsFatal("unfold strip");}
-      const int stj = (s < 2) ? sj : 1, stk = (s < 2) ? 1 : sk;
-      const int uj0 = (a1 - a0)*stj, uj1 = (t1 - t0)*stj;   // (a, t) per unit J
-      const int uk0 = (a2 - a0)*stk, uk1 = (t2 - t0)*stk;   // (a, t) per unit K
-      if (std::abs(uj0) + std::abs(uj1) != 1 || std::abs(uk0) + std::abs(uk1) != 1 ||
-          uj0*uk0 + uj1*uk1 != 0) {
-        ScCsFatal("unfold: not a signed permutation");
+  for (int lf = 0; lf < nlf; ++lf) {   // (p + 6 lf: the table of N >> lf)
+    ncr = nc >> lf;
+    h = 0.5*M_PI/ncr;
+    const int nc = ncr, o6 = 6*lf;
+    for (int p = 0; p < 6; ++p) {
+      CM(o6+p,p,0) = 1; CM(o6+p,p,1) = 1; CM(o6+p,p,5) = 1;
+      for (int s = 0; s < 4; ++s) {
+        const int jb = (s == 0) ? -1 : ((s == 1) ? nc : 0);
+        const int kb = (s == 2) ? -1 : ((s == 3) ? nc : 0);
+        const int sj = (s == 0) ? -1 : 1, sk = (s == 2) ? -1 : 1;
+        int q0, a0, t0, q1, a1, t1, q2, a2, t2;
+        const bool o0 = unfold(p, jb, kb, q0, a0, t0);
+        const bool o1 = unfold(p, jb + ((s < 2) ? sj : 1), kb, q1, a1, t1);
+        const bool o2 = unfold(p, jb, kb + ((s < 2) ? 1 : sk), q2, a2, t2);
+        if (!o0 || !o1 || !o2 || q1 != q0 || q2 != q0) {ScCsFatal("unfold strip");}
+        const int stj = (s < 2) ? sj : 1, stk = (s < 2) ? 1 : sk;
+        const int uj0 = (a1 - a0)*stj, uj1 = (t1 - t0)*stj;   // (a, t) per unit J
+        const int uk0 = (a2 - a0)*stk, uk1 = (t2 - t0)*stk;   // (a, t) per unit K
+        if (std::abs(uj0) + std::abs(uj1) != 1 || std::abs(uk0) + std::abs(uk1) != 1 ||
+            uj0*uk0 + uj1*uk1 != 0) {
+          ScCsFatal("unfold: not a signed permutation");
+        }
+        CM(o6+p,q0,0) = 1;
+        CM(o6+p,q0,1) = uj0;
+        CM(o6+p,q0,2) = uj1;
+        CM(o6+p,q0,3) = jb - uj0*a0 - uj1*t0;
+        CM(o6+p,q0,4) = uk0;
+        CM(o6+p,q0,5) = uk1;
+        CM(o6+p,q0,6) = kb - uk0*a0 - uk1*t0;
       }
-      CM(p,q0,0) = 1;
-      CM(p,q0,1) = uj0;
-      CM(p,q0,2) = uj1;
-      CM(p,q0,3) = jb - uj0*a0 - uj1*t0;
-      CM(p,q0,4) = uk0;
-      CM(p,q0,5) = uk1;
-      CM(p,q0,6) = kb - uk0*a0 - uk1*t0;
     }
-  }
-  // check: forward unfold and inverse map agree on every strip cell
-  for (int p = 0; p < 6; ++p) {
-    for (int s = 0; s < 4; ++s) {
-      for (int d = 0; d < nc; ++d) {
-        for (int g = 0; g < nc; ++g) {
-          const int J = (s == 0) ? (-1 - d) : ((s == 1) ? (nc + d) : g);
-          const int K = (s == 2) ? (-1 - d) : ((s == 3) ? (nc + d) : g);
-          int q, a, t;
-          if (!unfold(p, J, K, q, a, t)) {ScCsFatal("unfold check");}
-          const int jj = CM(p,q,1)*a + CM(p,q,2)*t + CM(p,q,3);
-          const int kk = CM(p,q,4)*a + CM(p,q,5)*t + CM(p,q,6);
-          if (jj != J || kk != K) {ScCsFatal("unfold: inverse map mismatch");}
+    // check: forward unfold and inverse map agree on every strip cell
+    for (int p = 0; p < 6; ++p) {
+      for (int s = 0; s < 4; ++s) {
+        for (int d = 0; d < nc; ++d) {
+          for (int g = 0; g < nc; ++g) {
+            const int J = (s == 0) ? (-1 - d) : ((s == 1) ? (nc + d) : g);
+            const int K = (s == 2) ? (-1 - d) : ((s == 3) ? (nc + d) : g);
+            int q, a, t;
+            if (!unfold(p, J, K, q, a, t)) {ScCsFatal("unfold check");}
+            const int jj = CM(o6+p,q,1)*a + CM(o6+p,q,2)*t + CM(o6+p,q,3);
+            const int kk = CM(o6+p,q,4)*a + CM(o6+p,q,5)*t + CM(o6+p,q,6);
+            if (jj != J || kk != K) {ScCsFatal("unfold: inverse map mismatch");}
+          }
         }
       }
     }
   }
+  ncr = nc;   // (the band depth: the finest rows')
+  h = 0.5*M_PI/nc;
   // band depth: sp formula with the narrowest angular spacing (+3: one more than sp for
   // the index kink across a seam); capped at N
   double dmin = 1.0e300;
@@ -266,23 +285,26 @@ void RadiationVet::ScCsInit() {
   const int w = vgd_w;
   const int c2w = nx2 + 2*w, c3w = nx3 + 2*w;
   // device tables
-  Kokkos::realloc(vgd_cscm, 6, 6, 7);
+  Kokkos::realloc(vgd_cscm, 6*nlf, 6, 7);
   Kokkos::realloc(vgd_csnb, 6, 4);
-  Kokkos::realloc(vgd_csblk, nmb, 3);
+  Kokkos::realloc(vgd_csblk, nmb, 4);
   {
     auto cm_h = Kokkos::create_mirror_view(vgd_cscm);
     auto nb_h = Kokkos::create_mirror_view(vgd_csnb);
     auto bl_h = Kokkos::create_mirror_view(vgd_csblk);
-    for (int p = 0; p < 6; ++p) {
+    for (int p = 0; p < 6*nlf; ++p) {
       for (int q = 0; q < 6; ++q) {
         for (int c = 0; c < 7; ++c) {cm_h(p,q,c) = CM(p,q,c);}
       }
+    }
+    for (int p = 0; p < 6; ++p) {
       for (int s = 0; s < 4; ++s) {nb_h(p,s) = nbr[p][s];}
     }
     for (int m = 0; m < nmb; ++m) {
       bl_h(m,0) = bp[g0 + m];
       bl_h(m,1) = bj[g0 + m];
       bl_h(m,2) = bk[g0 + m];
+      bl_h(m,3) = lfof(g0 + m);
     }
     Kokkos::deep_copy(vgd_cscm, cm_h);
     Kokkos::deep_copy(vgd_csnb, nb_h);
@@ -295,6 +317,7 @@ void RadiationVet::ScCsInit() {
     auto cr_h = Kokkos::create_mirror_view(vgd_csr);
     for (int m = 0; m < nmb; ++m) {
       const int g = g0 + m;
+      row(g);
       for (int kk = 0; kk < c3w; ++kk) {
         for (int jj = 0; jj < c2w; ++jj) {
           int q, a, t;
@@ -315,6 +338,7 @@ void RadiationVet::ScCsInit() {
   std::map<int, std::vector<int>> snd, rcv;
   for (int gr = 0; gr < ngb; ++gr) {
     const int rr = pm->rank_eachmb[gr];
+    row(gr);
     for (int kk = 0; kk < c3w; ++kk) {
       for (int jj = 0; jj < c2w; ++jj) {
         if (jj >= w && jj < w + nx2 && kk >= w && kk < w + nx3) {continue;}
