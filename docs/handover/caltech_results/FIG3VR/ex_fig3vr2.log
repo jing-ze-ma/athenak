@@ -1,0 +1,4 @@
+WROTE /resnick/groups/carnegie_poc/jingze/fig3vr2_1201/OUT/m35mms_fig3vr2_00480.npz 1911595 t 8.640000e+05  r<tau>=1 13.7956  r<tau>=10 13.5643  r_Fe 12.9541 Rsun (kappa 1.763, <T> 1.691e+05 K)  radii {'tau1': np.float64(13.7956), 'tau10': np.float64(13.5643)}
+WROTE /resnick/groups/carnegie_poc/jingze/fig3vr2_1201/OUT/m35zams_fig3vr2_00480.npz 437402 t 8.640000e+05  r<tau>=1 7.8944  r<tau>=10 7.8637  r_Fe 7.7677 Rsun (kappa 2.313, <T> 1.685e+05 K)  radii {'tau1': np.float64(7.8944), 'tau10': np.float64(7.8637)}
+WROTE /resnick/groups/carnegie_poc/jingze/fig3vr2_1201/OUT/bsg_fig3vr2_00080.npz 3481373 t 3.456100e+06  r<tau>=1 52.5627  r<tau>=10 51.4786  r_Fe 40.0782 Rsun (kappa 1.511, <T> 1.784e+05 K)  radii {'rFe': np.float64(40.0782), 'rFe_x36_35': np.float64(41.2233), 'rFe_p1': np.float64(41.0782), 'r36': 36.0}
+rc=0 wall=10 s
