@@ -1,0 +1,115 @@
+m35mms.hydro_w.00481.bin t 865811.0 i0 184 R_ph 9.5017e+11 (k 252) tau_bottom_min 1007 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00482.bin t 867605.0 i0 185 R_ph 9.5146e+11 (k 253) tau_bottom_min 1015 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00483.bin t 869407.0 i0 185 R_ph 9.5276e+11 (k 254) tau_bottom_min 1002 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00484.bin t 871201.0 i0 187 R_ph 9.4889e+11 (k 251) tau_bottom_min 1009 E/aT^4(R_ph) 0.9999
+m35mms.hydro_w.00485.bin t 873007.0 i0 187 R_ph 9.4503e+11 (k 248) tau_bottom_min 1000 E/aT^4(R_ph) 0.9999
+m35mms.hydro_w.00486.bin t 874801.0 i0 182 R_ph 9.4632e+11 (k 249) tau_bottom_min 1061 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00487.bin t 876607.0 i0 183 R_ph 9.4760e+11 (k 250) tau_bottom_min 1011 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00488.bin t 878401.0 i0 183 R_ph 9.4889e+11 (k 251) tau_bottom_min 1023 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00489.bin t 880206.0 i0 185 R_ph 9.4889e+11 (k 251) tau_bottom_min 1057 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00490.bin t 882011.0 i0 184 R_ph 9.4760e+11 (k 250) tau_bottom_min 1023 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00491.bin t 883803.0 i0 182 R_ph 9.4760e+11 (k 250) tau_bottom_min 1008 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00492.bin t 885607.0 i0 185 R_ph 9.4760e+11 (k 250) tau_bottom_min 1028 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00493.bin t 887410.0 i0 183 R_ph 9.4889e+11 (k 251) tau_bottom_min 1018 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00494.bin t 889201.0 i0 183 R_ph 9.5017e+11 (k 252) tau_bottom_min 1015 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00495.bin t 891005.0 i0 186 R_ph 9.5276e+11 (k 254) tau_bottom_min 1010 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00496.bin t 892808.0 i0 186 R_ph 9.5276e+11 (k 254) tau_bottom_min 1011 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00497.bin t 894612.0 i0 186 R_ph 9.5146e+11 (k 253) tau_bottom_min 1066 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00498.bin t 896403.0 i0 185 R_ph 9.4889e+11 (k 251) tau_bottom_min 1032 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00499.bin t 898206.0 i0 187 R_ph 9.4632e+11 (k 249) tau_bottom_min 1045 E/aT^4(R_ph) 0.9999
+m35mms.hydro_w.00500.bin t 900009.0 i0 184 R_ph 9.4503e+11 (k 248) tau_bottom_min 1035 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00501.bin t 901811.0 i0 185 R_ph 9.4503e+11 (k 248) tau_bottom_min 1026 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00502.bin t 903601.0 i0 187 R_ph 9.4760e+11 (k 250) tau_bottom_min 1032 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00503.bin t 905402.0 i0 184 R_ph 9.4889e+11 (k 251) tau_bottom_min 1028 E/aT^4(R_ph) 1.0000
+m35mms.hydro_w.00504.bin t 907200.0 i0 185 R_ph 9.5017e+11 (k 252) tau_bottom_min 1031 E/aT^4(R_ph) 1.0000
+t[s] Lcode_ph Lcode_top L3D_ph LCOL_ph L3D_top LCOL_top  [Lsun; *_top of the formal solution = 4 pi R_ph^2 <F_outer face> (plane-parallel stack)]
+865811.0 2.85891e+05 2.53330e+05 2.62870e+05 2.62241e+05 2.61413e+05 2.54760e+05
+867605.0 2.85004e+05 2.53524e+05 2.62146e+05 2.62283e+05 2.60299e+05 2.52611e+05
+869407.0 2.80221e+05 2.48427e+05 2.58649e+05 2.57661e+05 2.56428e+05 2.50713e+05
+871201.0 2.79884e+05 2.44186e+05 2.49800e+05 2.48980e+05 2.50420e+05 2.43838e+05
+873007.0 2.82493e+05 2.45666e+05 2.43560e+05 2.42176e+05 2.44397e+05 2.36987e+05
+874801.0 2.81666e+05 2.42924e+05 2.50891e+05 2.47941e+05 2.48734e+05 2.40419e+05
+876607.0 2.73357e+05 2.46083e+05 2.53803e+05 2.53100e+05 2.53321e+05 2.46762e+05
+878401.0 2.76012e+05 2.37643e+05 2.53811e+05 2.54562e+05 2.52823e+05 2.47420e+05
+880206.0 2.80929e+05 2.42400e+05 2.56164e+05 2.56211e+05 2.53921e+05 2.48756e+05
+882011.0 2.83681e+05 2.49097e+05 2.52553e+05 2.51665e+05 2.49989e+05 2.43076e+05
+883803.0 2.81736e+05 2.45559e+05 2.53233e+05 2.51967e+05 2.51949e+05 2.45216e+05
+885607.0 2.87021e+05 2.49681e+05 2.59397e+05 2.58754e+05 2.58755e+05 2.53898e+05
+887410.0 2.82326e+05 2.49122e+05 2.55726e+05 2.54245e+05 2.55384e+05 2.49975e+05
+889201.0 2.82269e+05 2.47643e+05 2.55632e+05 2.53986e+05 2.56304e+05 2.50503e+05
+891005.0 2.79563e+05 2.42286e+05 2.57669e+05 2.57152e+05 2.57886e+05 2.53765e+05
+892808.0 2.81337e+05 2.46057e+05 2.58449e+05 2.58819e+05 2.57770e+05 2.54001e+05
+894612.0 2.81541e+05 2.52634e+05 2.53830e+05 2.53321e+05 2.54454e+05 2.49010e+05
+896403.0 2.81467e+05 2.48526e+05 2.52528e+05 2.52554e+05 2.53023e+05 2.47894e+05
+898206.0 2.86298e+05 2.51085e+05 2.45366e+05 2.43783e+05 2.49038e+05 2.42990e+05
+900009.0 2.87788e+05 2.49788e+05 2.52004e+05 2.49968e+05 2.52007e+05 2.45708e+05
+901811.0 2.84889e+05 2.45674e+05 2.56643e+05 2.55916e+05 2.56769e+05 2.51804e+05
+903601.0 2.81027e+05 2.44553e+05 2.59160e+05 2.59126e+05 2.59902e+05 2.56255e+05
+905402.0 2.79336e+05 2.50198e+05 2.55314e+05 2.55129e+05 2.56370e+05 2.52761e+05
+907200.0 2.81686e+05 2.46104e+05 2.54086e+05 2.53569e+05 2.54829e+05 2.50409e+05
+detrended rms %: Lcode_ph 1.129 Lcode_top 1.520 L3D_ph 1.751 LCOL_ph 1.926 L3D_top 1.574 LCOL_top 1.853
+RATIOS code_top/COL_top 0.82 code_top/3D_top 0.97 3D_top/COL_top 0.85 | code_ph/COL_ph 0.59 code_ph/3D_ph 0.64 3D_ph/COL_ph 0.91 | mean code/COL 0.994
+block statistics (block s cells; temporal = mean over blocks of the detrended rms of the block sum; spatial = mean over dumps of the block-to-block rms; scaled = temporal*s/l1, l1 = 9 cells)
+F1ph   block   1: temporal 0.3400 spatial 0.3621 scaled 0.0378
+F1ph   block   2: temporal 0.3286 spatial 0.3509 scaled 0.0730
+F1ph   block   4: temporal 0.3077 spatial 0.3306 scaled 0.1368
+F1ph   block   8: temporal 0.2706 spatial 0.2937 scaled 0.2405
+F1ph   block  16: temporal 0.2100 spatial 0.2321 scaled 0.3732
+F1ph   block  32: temporal 0.1353 spatial 0.1522 scaled 0.4811
+F1ph   block  64: temporal 0.0726 spatial 0.0771 scaled 0.5164
+F1ph   block 128: temporal 0.0329 spatial 0.0325 scaled 0.4682
+F1ph   block 256: temporal 0.0134 spatial 0.0000 scaled 0.3810
+F1top  block   1: temporal 0.2959 spatial 0.3173 scaled 0.0329
+F1top  block   2: temporal 0.2861 spatial 0.3082 scaled 0.0636
+F1top  block   4: temporal 0.2669 spatial 0.2901 scaled 0.1186
+F1top  block   8: temporal 0.2315 spatial 0.2564 scaled 0.2058
+F1top  block  16: temporal 0.1782 spatial 0.2048 scaled 0.3168
+F1top  block  32: temporal 0.1238 spatial 0.1490 scaled 0.4401
+F1top  block  64: temporal 0.0868 spatial 0.0968 scaled 0.6170
+F1top  block 128: temporal 0.0562 spatial 0.0552 scaled 0.7993
+F1top  block 256: temporal 0.0152 spatial 0.0000 scaled 0.4322
+F3ph   block   1: temporal 0.3269 spatial 0.3520 scaled 0.0363
+F3ph   block   2: temporal 0.3208 spatial 0.3459 scaled 0.0713
+F3ph   block   4: temporal 0.3042 spatial 0.3295 scaled 0.1352
+F3ph   block   8: temporal 0.2685 spatial 0.2933 scaled 0.2386
+F3ph   block  16: temporal 0.2078 spatial 0.2307 scaled 0.3693
+F3ph   block  32: temporal 0.1301 spatial 0.1467 scaled 0.4626
+F3ph   block  64: temporal 0.0672 spatial 0.0706 scaled 0.4776
+F3ph   block 128: temporal 0.0349 spatial 0.0299 scaled 0.4958
+F3ph   block 256: temporal 0.0153 spatial 0.0000 scaled 0.4363
+F3top  block   1: temporal 0.0453 spatial 0.0472 scaled 0.0050
+F3top  block   2: temporal 0.0445 spatial 0.0464 scaled 0.0099
+F3top  block   4: temporal 0.0429 spatial 0.0446 scaled 0.0191
+F3top  block   8: temporal 0.0395 spatial 0.0408 scaled 0.0351
+F3top  block  16: temporal 0.0339 spatial 0.0342 scaled 0.0603
+F3top  block  32: temporal 0.0280 spatial 0.0266 scaled 0.0996
+F3top  block  64: temporal 0.0240 spatial 0.0211 scaled 0.1707
+F3top  block 128: temporal 0.0200 spatial 0.0140 scaled 0.2849
+F3top  block 256: temporal 0.0135 spatial 0.0000 scaled 0.3839
+Fcph   block   1: temporal 0.3677 spatial 0.3981 scaled 0.0409
+Fcph   block   2: temporal 0.3582 spatial 0.3883 scaled 0.0796
+Fcph   block   4: temporal 0.3348 spatial 0.3643 scaled 0.1488
+Fcph   block   8: temporal 0.2885 spatial 0.3164 scaled 0.2564
+Fcph   block  16: temporal 0.2167 spatial 0.2412 scaled 0.3853
+Fcph   block  32: temporal 0.1334 spatial 0.1501 scaled 0.4743
+Fcph   block  64: temporal 0.0690 spatial 0.0723 scaled 0.4907
+Fcph   block 128: temporal 0.0372 spatial 0.0311 scaled 0.5294
+Fcph   block 256: temporal 0.0169 spatial 0.0000 scaled 0.4798
+Fctop  block   1: temporal 0.3258 spatial 0.3573 scaled 0.0362
+Fctop  block   2: temporal 0.3204 spatial 0.3516 scaled 0.0712
+Fctop  block   4: temporal 0.3067 spatial 0.3370 scaled 0.1363
+Fctop  block   8: temporal 0.2770 spatial 0.3057 scaled 0.2462
+Fctop  block  16: temporal 0.2241 spatial 0.2503 scaled 0.3985
+Fctop  block  32: temporal 0.1516 spatial 0.1710 scaled 0.5389
+Fctop  block  64: temporal 0.0841 spatial 0.0898 scaled 0.5982
+Fctop  block 128: temporal 0.0441 spatial 0.0401 scaled 0.6275
+Fctop  block 256: temporal 0.0159 spatial 0.0000 scaled 0.4533
+T4     block   1: temporal 0.3533 spatial 0.3869 scaled 0.0393
+T4     block   2: temporal 0.3460 spatial 0.3790 scaled 0.0769
+T4     block   4: temporal 0.3300 spatial 0.3618 scaled 0.1467
+T4     block   8: temporal 0.2969 spatial 0.3265 scaled 0.2639
+T4     block  16: temporal 0.2397 spatial 0.2658 scaled 0.4260
+T4     block  32: temporal 0.1617 spatial 0.1804 scaled 0.5751
+T4     block  64: temporal 0.0904 spatial 0.0957 scaled 0.6430
+T4     block 128: temporal 0.0478 spatial 0.0424 scaled 0.6805
+T4     block 256: temporal 0.0183 spatial 0.0000 scaled 0.5195
