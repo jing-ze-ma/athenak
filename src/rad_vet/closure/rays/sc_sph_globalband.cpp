@@ -80,11 +80,9 @@ void RadiationVet::ScGlobalBandInit() {
     int J = l.lx2*nx2 + jj - w, K = l.lx3*nx3 + kk - w;
     if (!vgd_pol) {
       J = ((J % nt2) + nt2) % nt2;
-    } else if (J < 0) {
-      J = -1 - J;
-      K += nt3/2;
-    } else if (J >= nt2) {
-      J = 2*nt2 - 1 - J;
+    }
+    while (vgd_pol && (J < 0 || J >= nt2)) {   // (a coarse layer: past both poles)
+      J = (J < 0) ? -1 - J : 2*nt2 - 1 - J;
       K += nt3/2;
     }
     if (J < 0 || J >= nt2) {return false;}
@@ -262,12 +260,14 @@ void RadiationVet::ScGlobalBandInit() {
   // band column phi from the global index, P0 + (K + 0.5) D (layout independent; the
   // branch test n . r_hat >= 0 of a tangent cell depends on the last bit)
   {
-    const double p0 = pm->mesh_size.x3min, dp = (pm->mesh_size.x3max - p0)/nt3;
+    const double p0 = pm->mesh_size.x3min;
     vgd_phc_h.assign(static_cast<size_t>(nmb)*c3w, 0.0);
     Kokkos::realloc(vgd_phc, nmb, c3w);
     auto ph_h = Kokkos::create_mirror_view(vgd_phc);
     for (int m = 0; m < nmb; ++m) {
-      const int lx3 = pm->lloc_eachmb[g0 + m].lx3;
+      const LogicalLocation &l = pm->lloc_eachmb[g0 + m];
+      const int lx3 = l.lx3;   // (its layer's phi cells)
+      const double dp = (pm->mesh_size.x3max - p0)/(nt3/pm->LayF(l.lx1));
       for (int kb = 0; kb < c3w; ++kb) {
         const int K = lx3*nx3 + kb - w;
         const double v = p0 + (K + 0.5)*dp;

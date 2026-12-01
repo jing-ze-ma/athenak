@@ -250,9 +250,8 @@ void RadiationVet::ScInit() {
                    [&](const int a, const int b) {return vgd_x1lv[a] < vgd_x1lv[b];});
   Kokkos::deep_copy(vgd_x1mo, mo_h);
   if (vgd_nb1 > 1) {
-    if (vgd_csg || vgd_pol || indcs.nx1 < 2) {
-      ScFatal("several MeshBlocks along x1 need a wedge (no full sphere) and "
-              "MeshBlock nx1 >= 2");
+    if (vgd_csg || indcs.nx1 < 2) {
+      ScFatal("several MeshBlocks along x1 need spherical polar and MeshBlock nx1 >= 2");
     }
     vgd_hcomp = 0;   // the dense per-shell halo (the compact lists assume one level)
   }
@@ -506,14 +505,19 @@ void RadiationVet::ScInit() {
           };
           const int wl = cells(std::max(ain, aout));
           wneed = std::max(wneed, wl);
-          vgd_wsh[l] = std::min(wl, nmax);
-          vgd_wsi[l] = std::min(cells(ain), nmax);
-          vgd_wso[l] = std::min(cells(aout), nmax);
+          // (several MeshBlocks along x1: shell l's depth over every block, all ranks)
+          vgd_wsh[l] = std::max(vgd_wsh[l], std::min(wl, nmax));
+          vgd_wsi[l] = std::max(vgd_wsi[l], std::min(cells(ain), nmax));
+          vgd_wso[l] = std::max(vgd_wso[l], std::min(cells(aout), nmax));
         }
       }
   #if MPI_PARALLEL_ENABLED
       if (vgd_nb1 > 1) {
         MPI_Allreduce(MPI_IN_PLACE, &wneed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+        for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso}) {
+          MPI_Allreduce(MPI_IN_PLACE, v->data(), static_cast<int>(v->size()), MPI_INT,
+                        MPI_MAX, MPI_COMM_WORLD);
+        }
       }
   #endif
       vgd_w = std::min(wneed, nmax);
