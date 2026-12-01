@@ -435,8 +435,6 @@ void RadiationVet::WriteBack() {
   const bool pflr = impl_pos_floor, pfc = pflr;
   // the E floor's raise neither gas nor column covered (created, VET_POS_FLR_UN): its
   // change in this write-back, CLEAN WARNING below
-  Real un0 = 0.0;
-  if (pflr) Kokkos::deep_copy(un0, Kokkos::subview(pc_, VET_POS_FLR_UN));
   if (pfc && pfc_def.extent_int(0) != nmb1 + 1) {
     auto &icp = pmy_pack->pmesh->mb_indcs;
     Kokkos::realloc(pfc_def, nmb1 + 1, icp.nx3 + 2*icp.ng, icp.nx2 + 2*icp.ng,
@@ -969,11 +967,19 @@ void RadiationVet::WriteBack() {
       if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
     });
   }
-  SlotSum(psl, pc_, VET_POS_N);
+  // (this write-back's own exact sums, pd; the created energy is pd's, not a difference
+  // of the run total: a restart's total starts at 0, and the difference would round
+  // differently)
+  auto pd = ScratchView<DvceArray1D<Real>>("cln_posd", VET_POS_N);
+  Kokkos::deep_copy(pd, 0.0);
+  SlotSum(psl, pd, VET_POS_N);
+  par_for("cln_posd_add", DevExeSpace(), 0, VET_POS_N - 1, KOKKOS_LAMBDA(const int n) {
+    pc_(n) += pd(n);
+  });
   if (pflr) {
     Real un = 0.0;
-    Kokkos::deep_copy(un, Kokkos::subview(pc_, VET_POS_FLR_UN));
-    un = GlobalReduce(un - un0, false);
+    Kokkos::deep_copy(un, Kokkos::subview(pd, VET_POS_FLR_UN));
+    un = GlobalReduce(un, false);   // (rank 0 holds it, the others 0)
     cln_flrun = un;
     cln_flrid = 4*pmy_pack->pmesh->ncycle + t2_solve;
     if (un > 0.0 && global_variable::my_rank == 0) {
