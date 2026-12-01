@@ -231,11 +231,6 @@ void RadiationVet::ScInit() {
     if (vgd_x1lay && (indcs.nx2 % 2 != 0 || (indcs.nx3 > 1 && indcs.nx3 % 2 != 0))) {
       ScFatal("a 1:2 x1 layer interface needs even meshblock nx2 (nx3)");
     }
-    // (the cs sweep's face sums across a 1:2 interface differ with the rank count)
-    if (vgd_x1lay && vgd_csg && cln_consist) {
-      ScFatal("a 1:2 x1 layer interface on the cubed sphere: the rays' face sums are not "
-              "ported yet (name rad_vet/closure_consistency = false)");
-    }
   }
   Kokkos::deep_copy(vgd_x1fi, fi_h);
   Kokkos::realloc(vgd_x1sl, 2, nmb);

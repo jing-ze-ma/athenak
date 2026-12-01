@@ -279,8 +279,12 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
     if constexpr (std::is_same<T, Real>::value) {
       for (auto &s : sg) {
         // (in the Krylov solve piecewise constant: linear, the interface rows an
-        // M-matrix, D4; else the limited slope, which the right-hand side carries)
-        pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc, !cln_layc);
+        // M-matrix, D4; else the limited slope, which the right-hand side carries; a
+        // fill by face family (fm) leaves the other families' lateral ghosts unset:
+        // constant)
+        const bool all = (s.fm[0] & s.fm[1] & s.fm[2]) == ~0u;
+        pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc,
+                                      !cln_layc && all);
         LayerSeamCorners(s.a, s.c0, s.nc);
       }
     } else {
