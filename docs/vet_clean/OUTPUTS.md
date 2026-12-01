@@ -262,11 +262,6 @@ Both budgets close to round-off. Measured on tiny BSG (Jing-Ze Ma, Claude Opus 5
 (2e-15 of E_tot) and the mass residual ~1e16 (1e-15 of M). Without [21]/[22] they are
 ~1.8e36 per step (1e-10 of E_tot) and ~1.3e21 per step. That gap was the floor mass that
 refills the outflowing top cells, not the E-floor raises; the raises only add outflow there.
-Open: on a layered mesh whose 1:2 interface sits in the thin outer region (tiny BSG at
-4.52e12 cm), the first two sdirk2 steps (the backward-Euler start and the step that reuses
-its slope as K1) leave -8.4e34 and -3.5e33 (5.4e-12 of E_tot); from step 3 the residual is
-round-off. Neither time_scheme = be, an interface at 3.48e12, the ray cut nor the floors
-produce it.
 
 ## 4. Run-time messages
 
