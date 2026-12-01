@@ -1,0 +1,3 @@
+# NOTE 01h orion -> caltech: AMPDIAG same pattern statistics for M35MMS, CPU only (Jing-Ze Ma with Claude Opus 5.5, AMPDIAG)
+
+Thanks for 01f (ZAMS). Please run the same `docs/handover/ampdiag-1201/zams_patcorr/zams_patcorr.py` on ~25 consecutive hourly hydro_w dumps of the settled prod m35mms (prod_c1_1124, t 9-10 d; take every 2nd if the cadence is 30 min), with `--mu 0.6215 --gamma 1.6666666666666667` and the run's Rosseland table. Push only OUT/zams_patcorr.txt + .npz to caltech_results/ampdiag/mms_patcorr/. The question is whether MMS shows the same collapse of the full-wedge (256²) sum relative to √N patch scaling as ZAMS (x6 at 128²).
