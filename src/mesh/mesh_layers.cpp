@@ -254,7 +254,7 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 //----------------------------------------------------------------------------------------
 //! \fn void LayerCheck
 //! \brief stage A (hydro / MHD), D (spherical polar: hydro, MHD, <rad_vet>), CS4 (cubed
-//! sphere: <rad_vet>):
+//! sphere: <rad_vet>, with <mhd> too):
 //! every other module and the hydro options whose exchanges assume one level stop the
 //! run; then the geometry (LayerBV::Geometry, after the coordinates)
 
@@ -277,10 +277,7 @@ void LayerCheck(MeshBlockPack *pp) {
   }
   // (stage D: spherical polar with <hydro> or <mhd> and <rad_vet>: its x1 faces carry E
   // and the radial momentum, their areas the hydro's; L_z rides the x3 faces; CS4: the
-  // cubed sphere's <rad_vet> without <mhd>)
-  if (pp->pmesh->use_cubed_sphere && pp->pmhd != nullptr && pp->pradvet != nullptr) {
-    no = "<rad_vet> with <mhd> on the cubed sphere";
-  }
+  // cubed sphere's the same)
   // (the implicit / super-time-stepped transverse conduction exchanges its own ghosts)
   if ((pp->phydro != nullptr && pp->phydro->pcond != nullptr &&
        pp->phydro->pcond->pbval_tr != nullptr) ||

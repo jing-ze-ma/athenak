@@ -303,6 +303,10 @@ void RadiationVet::FluidRefresh(Driver *pdrive, bool lat) {
       pmy_pack->pmesh->play->FillCC(pm->u0, &pm->b0, (pm->nmhd > 4) ? IEN : -1,
                                     pm->use_etotgrav ? &pm->phicc0 : nullptr, 0, -1, true,
                                     IM1);
+      if (pm->pbval_uw != nullptr) {   // (cubed sphere: the seam x interface corners)
+        LayerBV::SeamCorners(pm->pbval_uw, pm->u0, pm->coarse_u0, nullptr, nullptr,
+                             nullptr);
+      }
     }
     (void) pm->ApplyPhysicalBCs(pdrive, 0);
     (void) pm->Prolongate(pdrive, 0);
