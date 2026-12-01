@@ -1,0 +1,1 @@
+run prod_c1_1124/m35mms (Caltech prod M35MMS); hydro_w + vet dumps 00432..00480 step 2 (25 hourly, t 9.0-10.0 d); --radid vet (no --hst); table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt; mu 0.6215 gamma 5/3; job 9036528 (CPU 8 threads, 6131 s, 5.4 GB, rc 0); time_corr.txt = detrended Pearson r from the npz L array

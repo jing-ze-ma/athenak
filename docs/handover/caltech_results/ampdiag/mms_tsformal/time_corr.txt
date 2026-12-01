@@ -1,0 +1,6 @@
+time corr (detrended) Lcode_top vs L3D_top: 0.534
+time corr (detrended) Lcode_top vs LCOL_top: 0.504
+time corr (detrended) Lcode_ph vs L3D_ph: 0.135
+time corr (detrended) Lcode_ph vs LCOL_ph: 0.130
+time corr (detrended) L3D_top vs LCOL_top: 0.984
+mean code_top/3D_top 1.082 code_ph/3D_ph 1.111
