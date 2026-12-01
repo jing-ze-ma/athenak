@@ -532,7 +532,8 @@ Mesh::Mesh(ParameterInput *pin) :
     mesh_size.x2min = 0.0;
     mesh_size.x2max = M_PI;
     // (MHD: the polar E_r average runs per x1 row of MeshBlocks, one row with SMR/AMR)
-    if (pin->DoesBlockExist("mhd") && pin->DoesBlockExist("mesh_refinement") &&
+    if (pin->DoesBlockExist("mhd") && pin->DoesParameterExist("mesh_refinement",
+        "refinement") && pin->GetString("mesh_refinement", "refinement") != "none" &&
         (pin->GetInteger("mesh", "nx1") != pin->GetInteger("meshblock", "nx1"))) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "polar boundary with MHD and SMR/AMR supports only one "

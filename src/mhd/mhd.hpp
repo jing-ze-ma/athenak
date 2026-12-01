@@ -550,8 +550,8 @@ class MHD {
     // polar average from allocating four Views on every call.
     DvceArray2D<Real> polar_part_in;
     DvceArray2D<Real> polar_part_out;
-    HostArray1D<Real> polar_inner_h;
-    HostArray1D<Real> polar_outer_h;
+    DvceArray2D<Real>::HostMirror polar_inner_h;
+    DvceArray2D<Real>::HostMirror polar_outer_h;
     DvceArray2D<int> polar_row;   // each MeshBlock's x1 row and phi cells (polar average)
 
     void AddGravFlux(const DvceFaceFld4D<Real> &phi0, DvceFaceFld5D<Real> &flx);

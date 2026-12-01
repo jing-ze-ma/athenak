@@ -1148,37 +1148,32 @@ void MHD::PolarAzimuthalAverageEr() {
 
   auto &mb_bcs = pmy_pack->pmb->mb_bcs;
 
-  // Work arrays are members, sized once. The previous version allocated four Views, a
-  // pair of host mirrors and two std::vectors on EVERY call -- twice per cycle.
-  // The host mirrors must be in the SAME guard condition as the device arrays and are
-  // tested separately, because the MHD constructor pre-sizes inner_local/outer_local
-  // (mhd.cpp) but not these two. A guard on inner_local alone therefore never fires and
-  // leaves the mirrors at their default extent 0. Nothing notices in serial -- only the
-  // MPI branch below touches them -- so every multi-rank run with polar boundaries died
-  // on the first cycle with "deep_copy extents of views don't match: (0) inner(n)".
+  // Work arrays are members, sized once (no allocation per call).
   // The average is per x1 row of MeshBlocks (local i is one radius within a row; a
-  // layered row has nx3/f cells in phi); with SMR/AMR all blocks form one row, as before.
+  // layered row has nx3/f cells in phi; with SMR/AMR all blocks form one row). The
+  // per-block partials are gathered over the whole mesh (each slot written by its owner,
+  // zeros elsewhere: the MPI sum is exact) and added in gid order, so the result does not
+  // depend on the rank count.
   Mesh *pm = pmy_pack->pmesh;
   const int nrow = pm->multilevel ? 1 : (pm->layered ? pm->lay_nrow : pm->nmb_rootx1);
-  const int nri = nrow*ncells1;
-  if (static_cast<int>(inner_local.extent(0)) != nri ||
-      static_cast<int>(polar_inner_h.extent(0)) != nri) {
+  const int nri = nrow*ncells1, ntot = pm->nmb_total, g0 = pmy_pack->gids;
+  if (static_cast<int>(inner_local.extent(0)) != nri) {
     Kokkos::realloc(inner_local, nri);
     Kokkos::realloc(outer_local, nri);
-    Kokkos::realloc(polar_inner_h, nri);
-    Kokkos::realloc(polar_outer_h, nri);
   }
-  if (static_cast<int>(polar_part_in.extent(0)) != nmb ||
+  if (static_cast<int>(polar_part_in.extent(0)) != ntot ||
       static_cast<int>(polar_part_in.extent(1)) != ncells1) {
-    Kokkos::realloc(polar_part_in,  nmb, ncells1);
-    Kokkos::realloc(polar_part_out, nmb, ncells1);
+    Kokkos::realloc(polar_part_in,  ntot, ncells1);
+    Kokkos::realloc(polar_part_out, ntot, ncells1);
+    polar_inner_h = Kokkos::create_mirror_view(polar_part_in);
+    polar_outer_h = Kokkos::create_mirror_view(polar_part_out);
   }
-  if (polar_row.extent_int(0) != nmb) {   // (row, phi cells) of each MeshBlock
-    Kokkos::realloc(polar_row, nmb, 2);
+  if (polar_row.extent_int(0) != ntot) {   // (x1 row, phi cells) of each MeshBlock
+    Kokkos::realloc(polar_row, ntot, 2);
     auto h = Kokkos::create_mirror_view(polar_row);
-    for (int m = 0; m < nmb; ++m) {
-      h(m,0) = pm->multilevel ? 0 : pm->lloc_eachmb[pmy_pack->gids + m].lx1;
-      h(m,1) = mesh_nx3/pm->LayF(h(m,0));
+    for (int b = 0; b < ntot; ++b) {
+      h(b,0) = pm->multilevel ? 0 : pm->lloc_eachmb[b].lx1;
+      h(b,1) = mesh_nx3/pm->LayF(h(b,0));
     }
     Kokkos::deep_copy(polar_row, h);
   }
@@ -1187,14 +1182,15 @@ void MHD::PolarAzimuthalAverageEr() {
   auto part_out = polar_part_out;
   auto inner_   = inner_local;
   auto outer_   = outer_local;
+  if (global_variable::nranks > 1) {
+    Kokkos::deep_copy(part_in, 0.0);
+    Kokkos::deep_copy(part_out, 0.0);
+  }
 
   // =====================================================
   // stage 1: per-(MeshBlock, radius) partial sums over phi
   // =====================================================
-  // One thread per (m,i) rather than one per i. The old kernel launched ncells1 threads
-  // -- 68 on this problem, well under a single MI300A workgroup -- and made each of them
-  // walk every MeshBlock and every phi cell serially. The sum over phi within one block
-  // is left serial and in ascending k, exactly as before.
+  // One thread per (m,i); the sum over phi within one block is serial, ascending k.
   par_for("polar_partial", DevExeSpace(), 0, nmb-1, 0, ncells1-1,
   KOKKOS_LAMBDA(const int m, const int i) {
     bool do_inner = (mb_bcs.d_view(m, BoundaryFace::inner_x2) == BoundaryFlag::polar);
@@ -1208,43 +1204,38 @@ void MHD::PolarAzimuthalAverageEr() {
         if (do_outer) outer_sum += e1(m,k,je+1,i);
       }
     }
-    part_in(m,i)  = inner_sum;
-    part_out(m,i) = outer_sum;
+    part_in(g0+m,i)  = inner_sum;
+    part_out(g0+m,i) = outer_sum;
   });
+#if MPI_PARALLEL_ENABLED
+  if (global_variable::nranks > 1) {
+    auto hi = polar_inner_h, ho = polar_outer_h;
+    Kokkos::deep_copy(hi, part_in);
+    Kokkos::deep_copy(ho, part_out);
+    MPI_Allreduce(MPI_IN_PLACE, hi.data(), ntot*ncells1, MPI_ATHENA_REAL, MPI_SUM,
+                  MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, ho.data(), ntot*ncells1, MPI_ATHENA_REAL, MPI_SUM,
+                  MPI_COMM_WORLD);
+    Kokkos::deep_copy(part_in, hi);
+    Kokkos::deep_copy(part_out, ho);
+  }
+#endif
 
   // =====================================================
-  // stage 2: combine the per-block partials
+  // stage 2: combine the per-block partials of each row, ascending gid
   // =====================================================
-  // Ascending block order, so the result does not depend on how the runtime scheduled
-  // stage 1. (It is NOT bit-identical to the old single-loop accumulation, which carried
-  // one running total across block boundaries -- see the branch notes.)
   par_for("polar_combine", DevExeSpace(), 0, nrow-1, 0, ncells1-1,
   KOKKOS_LAMBDA(const int r, const int i) {
     Real inner_sum = 0.0;
     Real outer_sum = 0.0;
-    for (int m=0; m<nmb; ++m) {
-      if (prow(m,0) != r) continue;
-      inner_sum += part_in(m,i);
-      outer_sum += part_out(m,i);
+    for (int b=0; b<ntot; ++b) {
+      if (prow(b,0) != r) continue;
+      inner_sum += part_in(b,i);
+      outer_sum += part_out(b,i);
     }
     inner_(r*ncells1 + i) = inner_sum;
     outer_(r*ncells1 + i) = outer_sum;
   });
-
-#if MPI_PARALLEL_ENABLED
-  // Only a genuinely distributed run needs the device->host->device round trip. On one
-  // rank the old code paid it anyway, twice per cycle, for an Allreduce over itself.
-  if (global_variable::nranks > 1) {
-    Kokkos::deep_copy(polar_inner_h, inner_local);
-    Kokkos::deep_copy(polar_outer_h, outer_local);
-    MPI_Allreduce(MPI_IN_PLACE, polar_inner_h.data(), nri, MPI_ATHENA_REAL, MPI_SUM,
-                  MPI_COMM_WORLD);
-    MPI_Allreduce(MPI_IN_PLACE, polar_outer_h.data(), nri, MPI_ATHENA_REAL, MPI_SUM,
-                  MPI_COMM_WORLD);
-    Kokkos::deep_copy(inner_local, polar_inner_h);
-    Kokkos::deep_copy(outer_local, polar_outer_h);
-  }
-#endif
 
   // =====================================================
   // refill polar EMFs with the azimuthal average
@@ -1256,9 +1247,9 @@ void MHD::PolarAzimuthalAverageEr() {
     bool do_inner = (mb_bcs.d_view(m, BoundaryFace::inner_x2) == BoundaryFlag::polar);
     bool do_outer = (mb_bcs.d_view(m, BoundaryFace::outer_x2) == BoundaryFlag::polar);
 
-    const int ri = prow(m,0)*ncells1 + i;
-    if (do_inner) e1(m,k,js  ,i) = inner_(ri)/static_cast<Real>(prow(m,1));
-    if (do_outer) e1(m,k,je+1,i) = outer_(ri)/static_cast<Real>(prow(m,1));
+    const int ri = prow(g0+m,0)*ncells1 + i;
+    if (do_inner) e1(m,k,js  ,i) = inner_(ri)/static_cast<Real>(prow(g0+m,1));
+    if (do_outer) e1(m,k,je+1,i) = outer_(ri)/static_cast<Real>(prow(g0+m,1));
   });
 }
 
