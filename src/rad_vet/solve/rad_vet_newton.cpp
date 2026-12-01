@@ -609,6 +609,7 @@ void RadiationVet::FaceBracket() {
   GhostFill(cln_w, thf ? CLW_Y : CLW_Z, thf ? 2 : 1);
   CsLateralStress(CLW_Z);
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
+  const bool fari = cln_foxa;   // (face_opacity_x1)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
@@ -619,7 +620,7 @@ void RadiationVet::FaceBracket() {
       // diffusion flux exceeds free streaming, lambda = |div(D J)|/(chi_f J_f) > 1, it
       // takes c J_f along -div(D J) (Larsen's max limiter)
       const Real w = x.fc[dir](m,CLF_W,k,j,i);
-      const Real chi = FaceChi(x.op, x.x1f, x.mbc, dir, m, k, j, i, is, ie);
+      const Real chi = FaceChi(x.op, x.x1f, x.mbc, dir, m, k, j, i, is, ie, fari);
       const Real st = FaceStress(x, CLW_Z, dir, m, k, j, i, true);
       const Real jf = 0.5*(x.w(m,CLW_Z,k,j,i) + x.w(m,CLW_Z,k-dk,j-dj,i-di));
       const Real cd = (jf > 0.0 && fabs(st) > chi*jf) ? x.c*jf/fabs(st) :

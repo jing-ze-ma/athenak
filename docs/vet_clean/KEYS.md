@@ -339,6 +339,7 @@ Scheme options (in brackets the templates' values):
 - `update_exchange_local` (true): the write-back's cell exchange is solved exactly from the transported E (E > 0 and gas >= e(rho, tfloor) by construction); needs an EOS `tfloor` > 0.
 - `lz_telescope` (true on the cubed sphere): L_z by telescoping of the face momenta.
 - `face_xdonor_freeze` (4): the pass from which the donor form of the off-diagonal stress is held.
+- `face_opacity_x1` (`harmonic`): chi of an inner x1 face (cart, sp, cs), the distance-weighted `harmonic` or `arithmetic` (chi_L dx_L + chi_R dx_R)/(dx_L + dx_R) mean of its two cells; lateral faces and physical boundaries keep the arithmetic mean.
 - `closure_w_c0` (0.3), `closure_w_c1` (0.6): thresholds of the weight of the kinetic share.
 - `gas_opac_passes` (3): passes with opacities at the iterate's temperature.
 - `implicit_pos_floor` (true): the E floor, paid from the cell's gas and its radial column. A non-finite E (a diverged iterate) is never raised: the write-back rejects the solve.
