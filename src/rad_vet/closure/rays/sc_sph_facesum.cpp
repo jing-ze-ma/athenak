@@ -71,41 +71,31 @@ void RadiationVet::ScSpFaceZero(const DevExeSpace &ex) {
     }
     Kokkos::deep_copy(ex, cf, 0.0);
   }
-  // the r faces' closed vector areas over r_f^2 (FaceVector; both meshes scale as r^2)
-  if (vgd_cfa.extent_int(0) != nmb) {
+  // the r faces' closed vector areas over r_f^2 (FaceVector; both meshes scale as r^2;
+  // the cubed sphere's: CsGeometry, at the mesh's inner face)
+  if (!vgd_csg && vgd_cfa.extent_int(0) != nmb) {
     Kokkos::realloc(vgd_cfa, nmb, 3, indcs.nx3, indcs.nx2);
     auto fa_ = vgd_cfa;
     auto x2f = pmy_pack->pcoord->xx2f, x3f = pmy_pack->pcoord->xx3f;
-    const int ks = indcs.ks, js = indcs.js, is = indcs.is;
-    if (!vgd_csg) {   // (FaceVector's angular factors, on the host: the same bits on
-                      // every level and device)
-      auto h2 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x2f);
-      auto h3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x3f);
-      auto hf = Kokkos::create_mirror_view(fa_);
-      for (int m = 0; m < nmb; ++m) {
-        for (int k = 0; k < indcs.nx3; ++k) {
-          for (int j = 0; j < indcs.nx2; ++j) {
-            const Real t1 = h2(m,js + j), t2 = h2(m,js + j + 1);
-            const Real p1 = h3(m,ks + k), p2 = h3(m,ks + k + 1);
-            const Real s2 = 0.5*(t2 - t1) - 0.25*(std::sin(2.0*t2) - std::sin(2.0*t1));
-            hf(m,0,k,j) = s2*(std::sin(p2) - std::sin(p1));
-            hf(m,1,k,j) = s2*(std::cos(p1) - std::cos(p2));
-            hf(m,2,k,j) = 0.5*(SQR(std::sin(t2)) - SQR(std::sin(t1)))*(p2 - p1);
-          }
+    const int ks = indcs.ks, js = indcs.js;
+    // (FaceVector's angular factors, on the host: the same bits on every level and
+    // device)
+    auto h2 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x2f);
+    auto h3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x3f);
+    auto hf = Kokkos::create_mirror_view(fa_);
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < indcs.nx3; ++k) {
+        for (int j = 0; j < indcs.nx2; ++j) {
+          const Real t1 = h2(m,js + j), t2 = h2(m,js + j + 1);
+          const Real p1 = h3(m,ks + k), p2 = h3(m,ks + k + 1);
+          const Real s2 = 0.5*(t2 - t1) - 0.25*(std::sin(2.0*t2) - std::sin(2.0*t1));
+          hf(m,0,k,j) = s2*(std::sin(p2) - std::sin(p1));
+          hf(m,1,k,j) = s2*(std::cos(p1) - std::cos(p2));
+          hf(m,2,k,j) = 0.5*(SQR(std::sin(t2)) - SQR(std::sin(t1)))*(p2 - p1);
         }
       }
-      Kokkos::deep_copy(fa_, hf);
-      return;
     }
-    const SolveArgs *px = DevArgs(MakeArgs(), 3);
-    par_for("vet_vgd_spfs_area", ex, 0, nmb - 1, 0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j) {
-      const SolveArgs &x = *px;
-      Real a[3];
-      FaceVector(x, x3f, 0, m, ks + k, js + j, is, a);
-      const Real r2 = SQR(x.x1f(m,is));
-      for (int c = 0; c < 3; ++c) {fa_(m,c,k,j) = a[c]/r2;}
-    });
+    Kokkos::deep_copy(fa_, hf);
   }
 }
 

@@ -18,6 +18,7 @@
 #include <float.h>
 #include <math.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -69,6 +70,18 @@ void RadiationVet::CsGeometry() {
   auto rf = pmy_pack->pcoord->xx1f;
   auto vol = pmy_pack->pcoord->volume;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
+  // the rays' r-face vector areas over r_f^2 (vgd_cfa, ScSpFaceZero) from the mesh's
+  // inner face r0 for every x1 row: (r0^2 |S|) S/|S| / r0^2, the bits of the row at r0
+  // (layout invariant along x1)
+  Real r0 = -1.0e300;
+  {
+    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rf);
+    for (int m = 0; m <= nmb1; ++m) r0 = std::max(r0, -rh(m,indcs.is));
+    r0 = -GlobalReduce(r0, true);
+  }
+  Kokkos::realloc(vgd_cfa, nmb1 + 1, 3, nx3, nx2);
+  auto cfa_ = vgd_cfa;
+  const int is0 = indcs.is;
   par_for("cln_csgeo", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real fa[3], fb[3], fn[3];
@@ -116,6 +129,9 @@ void RadiationVet::CsGeometry() {
       sv[c] = -0.5*(th[1]*nv[1][c] - th[0]*nv[0][c] + th[3]*nv[3][c] - th[2]*nv[2][c]);
     }
     const Real ss = std::sqrt(sv[0]*sv[0] + sv[1]*sv[1] + sv[2]*sv[2]);
+    if (i == is0 && k >= ks && k < ks + nx3 && j >= js && j < js + nx2) {
+      for (int c = 0; c < 3; ++c) cfa_(m,c,k-ks,j-js) = (r0*r0*ss)*(sv[c]/ss)/(r0*r0);
+    }
     const Real rl = rf(m,i), rr = rf(m,i+1), al = 0.5*(rr*rr - rl*rl);
     ga0(m,k,j,i) = rl*rl*ss;
     ga1(m,k,j,i) = al*th[0];
