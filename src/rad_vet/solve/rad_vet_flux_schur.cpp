@@ -314,10 +314,11 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
           const int c0 = fs[gs[dir]], c1 = fs[gs[dir]+1], c2 = fs[gs[dir]+2];
           const int gd = gs[dir];
           auto jt = cln_fsjt[dir];
-          // the left-going fold only in rounds whose receiver reads it (both folds in
-          // cells 0..2 and n-3..n-1 would overlap in a line of < 6 cells)
-          const bool lft = (r + 1 <= ns || r + 1 == rk);
-          if (lft && r <= ns && n < 6) {
+          // in a line of < 6 cells the folds in cells 0..2 and n-3..n-1 overlap: the
+          // left-going one only in rounds whose receiver reads it (cs receivers may
+          // read it flipped, so cs needs >= 6 cells)
+          const bool lft = n >= 6 || r + 1 <= ns || r + 1 == rk;
+          if (n < 6 && (cub || (lft && r <= ns))) {
             RadVetFatal("layout tile: a MeshBlock line of " + std::to_string(n) +
                         " cells sends both F folds in one round; use >= 6 cells");
           }
