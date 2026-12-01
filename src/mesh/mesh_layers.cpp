@@ -932,7 +932,7 @@ bool LayerBV::FixFlux(const DvceArray5D<Real> &flx, const int c0, int nc,
       return;
     }
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
-    if (csg && v == jm + 1) return;   // (with slot jm)
+    if (csg && jm >= 0 && v == jm + 1) return;   // (with slot jm)
     if (csg && v == jm) {
       Real S[3] = {0.0, 0.0, 0.0}, L = 0.0, rh[3], b1[3], b2[3], t[3], cc;
       for (int a3 = 0; a3 < 2; ++a3) {
