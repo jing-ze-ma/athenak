@@ -19,7 +19,9 @@
         const Real p2 = fmax(r*r - zr*zr, 0.0);
         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
         // its value. br: 0 top-shell inflow, 1 radial ray at the outward turn, 2 upwind
-        const int br = (inw && l == n1 - 1) ? 0 : ((!inw && zr < 1.0e-12*r) ? 1 : 2);
+        const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
+        const int br = (inw && l == n1 - 1 && (xf_(m) & 2)) ? 0
+                       : ((!inw && zr < 1.0e-12*r) ? 1 : 2);
         int typ = 1;
         int iu = i + 1;
         Real ds = 0.0, dso = 0.0;
@@ -29,7 +31,7 @@
           ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
         } else if (br == 2) {
           // upwind shell, chord and own-cell part
-          ScRayChord(inw, l, lcut, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
+          ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
           // upwind point (Cartesian), its direction and the cs stencil
           Real xu[3] = {r*rx - ds*nx, r*ry - ds*ny, r*rz - ds*nz};
           const Real ru = sqrt(xu[0]*xu[0] + xu[1]*xu[1] + xu[2]*xu[2]);
@@ -72,7 +74,7 @@
           xv = itop;
         } else if (br == 1) {
           iv = s0;
-          if (FS) {xv = (l > lcut) ? va(m,d,k,j,i-1) : (emi ? iemit : s0);}
+          if (FS) {xv = (l > lcb) ? va(m,d,k,j,i-1) : (emi ? iemit : s0);}
         } else {
           if (typ == 2) {
             iv = ScInnerFace(acc, fC, i, emi, iemit, bfc, cx1f(m,i), cx1v(m,i),
@@ -120,11 +122,11 @@
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
             iv = ScSegFinish(acc, rdi, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
-                             ds, dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu,
+                             ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                              idd, FS ? &xv : nullptr);
             // a turned ray crosses no r face of its own: the cell below
             if (FS && typ == 3) {
-              xv = (l > lcut) ? va(m,d,k,j,i-1) : (emi ? iemit : s0);
+              xv = (l > lcb) ? va(m,d,k,j,i-1) : (emi ? iemit : s0);
             }
           }
         }
@@ -133,7 +135,7 @@
           // else -1) or top face: the chord from the centre at chi_0, S_0
           const int b = (l & 1)*nmbt_ + m;
           rgs_(b,SPFS_XV*n + d,k-ks,j-js) = fmax(xv, 0.0);
-          if (inw ? (l == lcut) : (l == n1 - 1)) {
+          if (inw ? (l == lcb) : ((xf_(m) & 2) && l == n1 - 1)) {
             const Real rb = cx1f(m,inw ? i : (i + 1));
             Real xe = -1.0;
             if (!inw || p2 < rb*rb) {

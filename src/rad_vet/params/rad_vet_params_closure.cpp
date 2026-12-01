@@ -446,6 +446,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // from a few slabs; unnamed: on where it applies
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_band_ring")) {
       vgd_ring_par = pin->GetBoolean("rad_vet","vet_gd_band_ring");
+      const auto *pm = ppack->pmesh;
+      if (vgd_ring_par && pm->use_cubed_sphere && pm->mesh_indcs.nx1 != pm->mb_indcs.nx1) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<rad_vet>/vet_gd_band_ring = true: the cubed sphere "
+                  << "with several MeshBlocks along x1 has no band ring (no compact "
+                  << "lists, the dense band)" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
     }
     vgd_hcomp = vgd_on ? 2 : 0;   // (ScInit switches it off where it does not apply)
     // defaults of a fresh 3-D spherical-polar run: wall_interp; with a fixed product set

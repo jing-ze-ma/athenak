@@ -247,7 +247,9 @@ void RadiationVet::ScCsInit() {
 #endif
     vgd_w = std::min(wneed, nc);
     vgd_capped = (vgd_w < wneed);
-    for (int l = indcs.is; l <= indcs.ie; ++l) {
+    // (several MeshBlocks along x1: the x1 ghost shells too, ScX1Hand)
+    const int x1g = (vgd_nb1 > 1) ? 1 : 0;
+    for (int l = indcs.is - x1g; l <= indcs.ie + x1g; ++l) {
       vgd_wsh[l] = vgd_w;
       vgd_wsi[l] = vgd_w;
       vgd_wso[l] = vgd_w;
@@ -453,8 +455,8 @@ void RadiationVet::ScCsInit() {
 
 void RadiationVet::ScCsSource() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int ilo = indcs.is, ie = indcs.ie;
-  ScCsHalo(vgd_cs, 2, ilo, ie, true);
+  const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (and the x1 ghost shells, ScSource)
+  ScCsHalo(vgd_cs, 2, indcs.is - x1g, indcs.ie + x1g, true);
   Kokkos::fence();
 }
 

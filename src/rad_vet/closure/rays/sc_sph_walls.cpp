@@ -134,6 +134,10 @@ void RadiationVet::ScX1Hand(const bool up) {
   KOKKOS_LAMBDA(const int m, const int d, const int t) {
     vi_(m,d,w + t/nx2,w + t % nx2,idst) = r_(m,d*nk + t);
   });
+  if (vgd_csg) {   // (the cs band: remote owners; on-rank ones are read directly)
+    ScCsHalo(vgd_i, n, idst, idst, false);
+    return;
+  }
   ScHalo(vgd_i, n, idst, idst, w, true);
 }
 

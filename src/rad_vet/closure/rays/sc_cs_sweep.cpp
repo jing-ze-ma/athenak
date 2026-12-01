@@ -22,6 +22,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -94,8 +95,13 @@ void RadiationVet::ScCsSweepT() {
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
   constexpr int spe = 3;
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
-  const bool emi = VetBcEmit() && (lcut == 0) &&
+  const bool emi = VetBcEmit() && (vray_icut == 0) &&
                    (ibc_x1min != VET_IBC_REFLECT);
+  // several MeshBlocks along x1 (levels swept in turn, ScX1Hand): each block's first
+  // swept shell (ScCutSet) and its top-face flag
+  const int nst = vgd_nb1;
+  auto lcv_ = vgd_lcv;
+  auto xf_ = vgd_x1f;
   const Real iemit = VetBathLo();
   const bool tbh = vgd_tbath && (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   const Real itop = tbh ? iebath_x1max : 0.0;
@@ -186,12 +192,12 @@ void RadiationVet::ScCsSweepT() {
     if (xffs) {ringrec(vgd_hxe_alt, vgd_cscl[xcurb], vgd_xf_alt);}
   }
   if (rga) {vgd_cur = DevExeSpace();}   // ring copy kernel on this sweep's stream
-  // per pass: codes ((m k) j) d of the (cell, direction) pairs of that pass's branch
-  // (inward: n.r_hat < 0), in flat order, made each sweep from vgd_mr; the shell kernel
-  // runs over this list only
+  // per pass and x1 level: codes ((m k) j) d of the (cell, direction) pairs of that
+  // pass's branch (inward: n.r_hat < 0), in flat order, made each sweep from vgd_mr;
+  // the shell kernel runs over this list only (from nlo[p][lv], nlist[p][lv] items)
   const int nkl = ke - ks + 1, njl = je - js + 1;
   const int nlt = (nmb1 + 1)*nkl*njl*n;
-  int nlist[2] = {0, 0};
+  std::vector<int> nlist[2], nlo[2];
   if (vgd_cslst.extent_int(0) < 2*nlt) {
     vgd_cslst = DvceArray1D<int>();
     Kokkos::realloc(vgd_cslst, 2*nlt);
@@ -199,24 +205,28 @@ void RadiationVet::ScCsSweepT() {
   auto L_ = vgd_cslst;
   for (int p = 0; p < 2; ++p) {
     const bool inp = (p == 0);
-    const int off = p*nlt;
-    int cnt = 0;
-    Kokkos::parallel_scan("vet_vgdcs_list", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                                  nlt),
-    KOKKOS_LAMBDA(const int c, int &u, const bool fin) {
-      int t = c;
-      const int d = t % n;
-      t /= n;
-      const int j = js + t % njl;
-      t /= njl;
-      const int k = ks + t % nkl;
-      const int m = t/nkl;
-      if (inp != (mr_(m,k,j,d) >= 0.0)) {
-        if (fin) {L_(off + u) = c;}
-        u += 1;
-      }
-    }, cnt);
-    nlist[p] = cnt;
+    int off = p*nlt;
+    for (int lv = 0; lv < nst; ++lv) {
+      int cnt = 0;
+      Kokkos::parallel_scan("vet_vgdcs_list", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                                    nlt),
+      KOKKOS_LAMBDA(const int c, int &u, const bool fin) {
+        int t = c;
+        const int d = t % n;
+        t /= n;
+        const int j = js + t % njl;
+        t /= njl;
+        const int k = ks + t % nkl;
+        const int m = t/nkl;
+        if (inp != (mr_(m,k,j,d) >= 0.0) && (xf_(m) >> 3) == lv) {
+          if (fin) {L_(off + u) = c;}
+          u += 1;
+        }
+      }, cnt);
+      nlo[p].push_back(off);
+      nlist[p].push_back(cnt);
+      off += cnt;
+    }
   }
   auto lst_ = vgd_cslst;
   // next set's pass lists (same scan over its own n . r_hat)
@@ -303,10 +313,19 @@ void RadiationVet::ScCsSweepT() {
   ScRingSweepBegin(xffs);   // the other set's array second
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
-    const int nsh = n1 - lcut;
     if constexpr (FS) {ScSpFacePass(DevExeSpace());}
-    for (int q = 0; q < nsh; ++q) {
-      const int l = inw ? (n1 - 1 - q) : (lcut + q);
+    // (several levels: each from its own cut, the levels below the cut not swept)
+    std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
+    for (int s = 0; s < nst; ++s) {
+      const int lv = inw ? (nst - 1 - s) : s, lc = (nst > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
+      const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
+      if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
       if (rga) {
         // this shell's wide slab: inward from scratch, outward with its interior and
@@ -325,8 +344,8 @@ void RadiationVet::ScCsSweepT() {
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
       // geometry once and the values of both fields
       const int nkk = ke - ks + 1, njj = je - js + 1;
-      const int nper = nlist[pass];
-      const int lo = pass*nlt;
+      const int nper = nlist[pass][lv];
+      const int lo = nlo[pass][lv];
       // shell body for one (cell, direction): run over the pass's list and (early send)
       // first over the compact send list with cnt = false (counters counted once)
 #define VET_VGDCS_SHELL_NAME shell_
@@ -399,7 +418,7 @@ void RadiationVet::ScCsSweepT() {
 #undef VET_VGDCS_SHELL_NAME
           return shellx_;
         }();
-        const int nA = nlist[pass], nB = nlistb[pass];
+        const int nA = nlist[pass][0], nB = nlistb[pass];
         auto mainx_ = KOKKOS_LAMBDA(const int c) {
           const bool sb = (c >= nA);
           int t = sb ? lstb_(lo + c - nA) : lst_(lo + c);
@@ -435,8 +454,8 @@ void RadiationVet::ScCsSweepT() {
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
 #undef VET_VGDCS_LAUNCHN
       if constexpr (FS) {   // the shell's r-face sums (the fused sweep: both sets')
-        ScSpFaceSum(i, l, 0, inw, DevExeSpace(), false);
-        if (xffs) {ScSpFaceSum(i, l, 0, inw, DevExeSpace(), true);}
+        ScSpFaceSum(i, l, lv, inw, DevExeSpace(), false);
+        if (xffs) {ScSpFaceSum(i, l, lv, inw, DevExeSpace(), true);}
       }
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back
@@ -558,6 +577,8 @@ void RadiationVet::ScCsSweepT() {
       ScRingFlush();
     }
   }
+  // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
+  if (FS && nst > 1) {ScSpFaceX1(false);}
   ScRingSweepEnd();
   Kokkos::fence();
   if (ccl) {

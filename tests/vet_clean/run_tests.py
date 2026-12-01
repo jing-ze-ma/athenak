@@ -2128,6 +2128,48 @@ def t_x1_blocks_sp(c):
     return out
 
 
+def t_x1_blocks_cs(c):
+    """several MeshBlocks along x1 on the cubed-sphere shell (the cs ray sweep level by
+    level, ScX1Hand; the dense band: no compact lists, no band ring), layout_tile_x1 8: 1
+    and 2 MeshBlocks along x1 bitwise with the rays (maxdiff_x1) and eddington
+    (maxdiff_x1_edd); 2 along x1 on 1, 2 and 4 ranks bitwise (maxdiff_ranks); restart
+    bitwise (maxdiff_restart); an open top, thick enough for the ray cut, 1 vs 2 along x1
+    and 2 on 4 ranks bitwise (maxdiff_x1_open; ray_cut_shell the cut of the 1 MeshBlock
+    run); vet_gd_band_ring = true with 2 along x1 is FATAL (fatal_ring); no CLEAN
+    WARNING."""
+    o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
+         'meshblock/nx1': 8}
+    out, runs = {}, []
+    for tag, q in (('', {}), ('_edd', {'rad_vet/closure_form': 'eddington'})):
+        a = c.run('shell_cs.athinput', 'r1' + tag, dict(o, **dict(q, **{'meshblock/nx1': 16})))
+        b = c.run('shell_cs.athinput', 'r2' + tag, dict(o, **q))
+        out['maxdiff_x1' + tag] = vett.compare_dirs(a, b)[1]
+        runs += [b]
+    out['maxdiff_ranks'] = max(vett.compare_dirs(runs[0], c.run(
+        'shell_cs.athinput', 'r2_np%d' % n, o, ranks=n))[1] for n in (2, 4))
+    out['maxdiff_restart'] = restart_pair(c, 'shell_cs.athinput', 4, 2, o)['maxdiff']
+    # (tau >= 1.6 per cell, the gradient test off: the cut 10 optical depths below the top)
+    p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
+                   'rad_vet/clean_verbose': 1})
+    a = c.run('shell_cs.athinput', 'o1', dict(p, **{'meshblock/nx1': 16}))
+    out['maxdiff_x1_open'] = max(
+        vett.compare_dirs(a, c.run('shell_cs.athinput', 'o2', p))[1],
+        vett.compare_dirs(a, c.run('shell_cs.athinput', 'o2_np4', p, ranks=4))[1])
+    cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
+                      open(os.path.join(a, 'run.log')).read())
+    out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
+    try:
+        c.run('shell_cs.athinput', 'ring', dict(o, **{'rad_vet/vet_gd_band_ring': 'true',
+                                                      'time/nlim': 1}))
+        out['fatal_ring'] = 0
+    except RuntimeError:
+        log = open(os.path.join(c.dir, 'ring', 'run.log')).read()
+        out['fatal_ring'] = int('vet_gd_band_ring' in log and 'FATAL' in log)
+    out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
+                          for d in runs)
+    return out
+
+
 def t_x1_blocks_cart(c):
     """several MeshBlocks along x1 on a Cartesian mesh, <mesh>/layout_tile_x1: the open
     shadow (140 x 80, 16 x 16 lateral tiles, L 35) on 1, 2, 4 MeshBlocks along x1, 4 cycles,
@@ -2804,6 +2846,7 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
+    ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),
     ('x1_blocks_star', t_x1_blocks_star, False),
     ('hst_ranks', t_hst_ranks, False),

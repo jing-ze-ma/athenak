@@ -338,10 +338,6 @@ void RadiationVet::SphericalCheck(ParameterInput *pin) {
     if (pm->mb_indcs.nx2 < 3 || pm->mb_indcs.nx3 < 3) {
       wcs += " meshblock nx2 or nx3 < 3;";
     }
-    // (the cubed-sphere sweep has no x1 levels, ScX1Hand)
-    if (pm->mesh_indcs.nx1 != pm->mb_indcs.nx1) {
-      wcs += " more than one MeshBlock along x1 (meshblock/nx1 must equal mesh/nx1);";
-    }
     if (!wcs.empty()) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet> on the cubed sphere supports only "

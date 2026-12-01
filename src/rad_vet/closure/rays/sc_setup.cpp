@@ -250,10 +250,12 @@ void RadiationVet::ScInit() {
                    [&](const int a, const int b) {return vgd_x1lv[a] < vgd_x1lv[b];});
   Kokkos::deep_copy(vgd_x1mo, mo_h);
   if (vgd_nb1 > 1) {
-    if (vgd_csg || indcs.nx1 < 2) {
-      ScFatal("several MeshBlocks along x1 need spherical polar and MeshBlock nx1 >= 2");
+    if (indcs.nx1 < 2) {
+      ScFatal("several MeshBlocks along x1 need MeshBlock nx1 >= 2");
     }
-    vgd_hcomp = 0;   // the dense per-shell halo (the compact lists assume one level)
+    // the dense per-shell halo (the compact lists assume one level; cs: so no band
+    // ring, rad_vet_params_closure.cpp)
+    vgd_hcomp = 0;
   }
   // vgd_raw: the raw band where the exact-list band would clamp (same values where
   // nothing clamps)
@@ -588,7 +590,7 @@ void RadiationVet::ScInit() {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the clean sc rays keep the ragged band
-    if (vgd_csg && vgd_hcomp == 0) {
+    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
