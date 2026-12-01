@@ -1395,7 +1395,7 @@ class RadiationVet {
   void ScX1Hand(const bool up);
   void ScCutSet();
   void ScX1Pass(const bool up, const int nv = 0, const bool sums = false);
-  void ScX1Layer(const bool up, const int nv, const bool sums);
+  void ScX1Layer(const bool up, const int nv, const bool sums, const bool col = false);
   DvceArray4D<int> vgd_rmap;   // (m, k, j, d): mirror direction at a reflecting top
   void ScTopMirror();
   DvceArray3D<Real> vgd_isc;   // (m, k, j): flux ratio of a reflecting inner x1

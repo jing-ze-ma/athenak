@@ -282,17 +282,11 @@ void RadiationVet::ScInnerMirror() {
 //! \brief vgd_x1b(m, :) of every MeshBlock to vgd_x1r of its x1 neighbour above (up)
 //! or below: on-rank a copy on the sweep stream, else one message per block from and
 //! into the device buffers (no host copy).  nv > 0: the records are nv intensities per
-//! lateral cell (sums: the slab's 12 face-sum slots), which also cross the 1:2
-//! interfaces of a layered mesh (ScX1Layer)
+//! lateral cell (sums: the slab's 12 face-sum slots), 0 RayFaceSums' 6 column records;
+//! all also cross the 1:2 interfaces of a layered mesh (ScX1Layer)
 
 void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
-  if (vgd_x1lay) {
-    if (nv <= 0) {
-      ScFatal("a 1:2 x1 layer interface hands over only the rays' intensities and the "
-              "slab's face sums (name rad_vet/closure_consistency = false)");
-    }
-    ScX1Layer(up, nv, sums);
-  }
+  if (vgd_x1lay) {ScX1Layer(up, (nv <= 0) ? 6 : nv, sums, nv <= 0);}
   const int nmb = pmy_pack->nmb_thispack, u = up ? 1 : 0;
   const int cnt = vgd_x1b.extent_int(1);
   auto b_ = vgd_x1b;
@@ -339,9 +333,11 @@ void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
 //! makes its own, from its exits; one below takes the coarse face); a lateral face
 //! sum goes to the faces on it, a fine one's per-area mean (child-internal faces
 //! dropped), a coarse one's value on its fine faces, on an internal one the mean of
-//! the coarse faces beside it
+//! the coarse faces beside it.  col (RayFaceSums' column records: the march's sums and
+//! volumes, totals): a finer receiver takes its share 1/4 (1/2), a coarser one the sum
 
-void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
+void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
+                             const bool col) {
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nx2 = indcs.nx2, nk = indcs.nx3*nx2;
@@ -356,7 +352,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
   auto ro = pm->play->Roles();
   const bool d3 = (indcs.nx3 > 1);
   // (the intensities handed inward: up false, nv the directions)
-  const bool ib = !up && !sums && nv == vgd_n;
+  const bool ib = !up && !sums && !col && nv == vgd_n;
   const int w = vgd_w;
   auto mr_ = vgd_mr;
   auto cs_ = vray_cs;
@@ -391,6 +387,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
     }
     // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
     // receiver takes the cell's S there, as the inward pass's own estimate)
+    if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
     r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst)) : v;
   });
 }
