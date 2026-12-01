@@ -920,6 +920,7 @@ class RadiationVet {
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
   void LayerMatch(const FaceVars &f, const int n);   // (rad_vet_update.cpp)
   void LayerShare(const SolveArgs &x);   // (rad_vet_update.cpp)
+  DvceArray4D<Real> LayerTorque(const SolveArgs &x, const int e);   // (rad_vet_update.cpp)
   void LayerOperatorMatch(const int src, const int dst);   // (rad_vet_solver.cpp)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // (rad_vet_rhs.cpp)

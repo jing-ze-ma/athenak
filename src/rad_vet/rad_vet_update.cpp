@@ -159,6 +159,55 @@ void RadiationVet::LayerShare(const SolveArgs &x) {
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn DvceArray4D<Real> RadiationVet::LayerTorque
+//! \brief layered 3-D spherical polar: the L_z the phi faces' stress (E = work vector e)
+//! moves through an interface x1 face, FaceStress's torque form h A r pe sin per phi face,
+//! each cell its FaceShare of its two faces' (C).  The coarser side's cell takes its fine
+//! sub-cells' sum (LayerBV::FixFlux); the difference to its own C goes to its m_phi
+//! (returned per cell, added by CellMomentumChange): L_z telescopes.  Empty otherwise
+
+DvceArray4D<Real> RadiationVet::LayerTorque(const SolveArgs &x, const int e) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered || !x.sph || x.nf < 3) return DvceArray4D<Real>();
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto ro = pm->play->Roles();
+  auto a1 = pmy_pack->pcoord->area.x1f;
+  auto &f = cln_fc1.s;
+  auto r = ScratchView<DvceArray5D<Real>>("cln_ltf", nmb1 + 1, 1, f.extent_int(2),
+                                          f.extent_int(3), f.extent_int(4));
+  auto t = ScratchView<DvceArray4D<Real>>("cln_ltq", nmb1 + 1, u0.extent_int(2),
+                                          u0.extent_int(3), u0.extent_int(4));
+  Kokkos::deep_copy(DevExeSpace(), t, 0.0);
+  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' C, 2: the coarser's difference)
+    par_for("cln_ltq", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (ro(2*m + s,0) != c) return;
+      const int i = s ? ie + 1 : is, ic = s ? ie : is;
+      auto de = [&](const int kk, const int ii) {
+        return x.cs(m,CLN_D11+4,kk,j,ii)*x.w(m,e,kk,j,ii);
+      };
+      Real q = 0.0;
+      for (int sd = 0; sd < 2; ++sd) {
+        if (IsBoundaryFace(x, 2, m, k + sd, j, ic)) continue;
+        const Real pe = 0.25*(de(k+sd,i) + de(k+sd-1,i) + de(k+sd,i-1) + de(k+sd-1,i-1));
+        q += FaceShare(x, 2, m, k, j, ic, sd)*x.area[0](m,k+sd,j,i)*x.x1f(m,i)*pe*
+             x.tg(m,2,j);
+      }
+      if (c == 1) {
+        r(m,0,k,j,i) = q/a1(m,k,j,i);
+      } else {
+        t(m,k,j,ic) += (s ? -1.0 : 1.0)*x.h*(r(m,0,k,j,i)*a1(m,k,j,i) - q)/
+                       (x.vol(m,k,j,ic)*x.x1v(m,ic)*x.tg(m,2,j));
+      }
+    });
+    if (c == 1) pm->play->FixFlux(r, 0, 1);
+  }
+  return t;
+}
+
 void RadiationVet::WriteBack() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -289,6 +338,7 @@ void RadiationVet::WriteBack() {
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);
+  xh.ltq = LayerTorque(xh, CLW_X);
 
   // lz_telescope: CsTorque's stress torque xs is zero-sum noise per cell; the gas
   // takes only its net X = sum xs, as the solid-body rotation dOmega = X/I of least
