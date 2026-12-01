@@ -31,7 +31,9 @@
 //! B_3 = bphi/(r sin theta) (problem/bphi; Cartesian: B_z = bphi; not on the cubed
 //! sphere); spherical polar only: the radial field B_1 = br/r^2 (problem/br) and the
 //! outgoing torsional Alfven pulse v_3 = alfven f, B_3 += -sqrt(rho) v_3 (f =
-//! exp(-[(r - alfven_r)^2 + alfven_r^2 (theta - pi/2)^2]/blob_w^2)). <mhd> also runs on a
+//! exp(-[(r - alfven_r)^2 + alfven_r^2 (theta - pi/2)^2]/blob_w^2); problem/alfven_axis
+//! = true: f = (t/blob_w) exp(-[(r - alfven_r)^2 + t^2]/blob_w^2), t = alfven_r theta, a
+//! twist about the north polar axis). <mhd> also runs on a
 //! Cartesian mesh (gm = 0; periodic, unit box: s has its period; the basis is x, y, z).
 //! With <hydro>/wellbalance_static the same profile is the static background (u0wb, w0wb,
 //! w0facewb; radial faces at x1f, lateral faces at the cell-centre radius) and gravity
@@ -70,8 +72,9 @@ Real AmWbRho(const AmWbVars &a, const Real r) {
 }
 
 KOKKOS_INLINE_FUNCTION
-Real AmWbAlf(const Real r, const Real th, const Real r0, const Real w) {
-  return exp(-(SQR(r - r0) + SQR(r0*(th - 0.5*M_PI)))/SQR(w));
+Real AmWbAlf(const Real r, const Real th, const Real r0, const Real w, const bool ax) {
+  const Real t = ax ? r0*th : r0*(th - 0.5*M_PI);
+  return (ax ? t/w : 1.0)*exp(-(SQR(r - r0) + SQR(t))/SQR(w));
 }
 
 //! the cell direction (rhat) and its tangential basis (cs: unit panel tangents; sp:
@@ -156,6 +159,8 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   const Real blob = key("blob", 0.0), xb = key("blob_x", 0.0), yb = key("blob_y", 0.0);
   const Real zb = key("blob_z", 0.0), wb = key("blob_w", 1.0);
   const Real br = key("br", 0.0), alf = key("alfven", 0.0), ar = key("alfven_r", 1.5);
+  const bool ax = pin->DoesParameterExist("problem", "alfven_axis") &&
+                  pin->GetBoolean("problem", "alfven_axis");
   if ((br != 0.0 || alf != 0.0) && !(mhd && !cart)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "am_wb: problem/br, alfven need <mhd> on spherical polar or "
@@ -232,7 +237,7 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     // (cs: e_phi = (-y, x, 0)/(r sin theta))
     const Real st = sqrt(st2), th = csm ? atan2(st, rh[2]) : x2v(m,j);
     for (int n = 0; n < 3 && alf != 0.0; ++n) {
-      v[n] += alf*AmWbAlf(r, th, ar, wb)*(csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
+      v[n] += alf*AmWbAlf(r, th, ar, wb, ax)*(csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
                                                          : 0.0) : tb[n]);
     }
     rho *= pow(10.0, drand*(hash(0.0) - 0.5));
@@ -302,7 +307,7 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
       }
       if (j <= je && alf != 0.0 && !csm) {
         b0.x3f(m,k,j,i) -= sqrt(AmWbRho(a, x1v(m,i)))*alf*AmWbAlf(x1v(m,i), x2v(m,j), ar,
-                                                                   wb);
+                                                                   wb, ax);
       }
     });
     par_for("am_wb_em", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,

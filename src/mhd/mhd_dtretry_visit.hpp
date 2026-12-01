@@ -176,6 +176,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("polar_part_out", polar_part_out);
   v.view("polar_inner_h", polar_inner_h);
   v.view("polar_outer_h", polar_outer_h);
+  v.view("polar_row", polar_row);
   v.view("e1_cc", e1_cc);
   v.view("e2_cc", e2_cc);
   v.view("e3_cc", e3_cc);

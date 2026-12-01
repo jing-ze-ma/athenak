@@ -1156,18 +1156,33 @@ void MHD::PolarAzimuthalAverageEr() {
   // leaves the mirrors at their default extent 0. Nothing notices in serial -- only the
   // MPI branch below touches them -- so every multi-rank run with polar boundaries died
   // on the first cycle with "deep_copy extents of views don't match: (0) inner(n)".
-  if (static_cast<int>(inner_local.extent(0)) != ncells1 ||
-      static_cast<int>(polar_inner_h.extent(0)) != ncells1) {
-    Kokkos::realloc(inner_local, ncells1);
-    Kokkos::realloc(outer_local, ncells1);
-    Kokkos::realloc(polar_inner_h, ncells1);
-    Kokkos::realloc(polar_outer_h, ncells1);
+  // The average is per x1 row of MeshBlocks (local i is one radius within a row; a
+  // layered row has nx3/f cells in phi); with SMR/AMR all blocks form one row, as before.
+  Mesh *pm = pmy_pack->pmesh;
+  const int nrow = pm->multilevel ? 1 : (pm->layered ? pm->lay_nrow : pm->nmb_rootx1);
+  const int nri = nrow*ncells1;
+  if (static_cast<int>(inner_local.extent(0)) != nri ||
+      static_cast<int>(polar_inner_h.extent(0)) != nri) {
+    Kokkos::realloc(inner_local, nri);
+    Kokkos::realloc(outer_local, nri);
+    Kokkos::realloc(polar_inner_h, nri);
+    Kokkos::realloc(polar_outer_h, nri);
   }
   if (static_cast<int>(polar_part_in.extent(0)) != nmb ||
       static_cast<int>(polar_part_in.extent(1)) != ncells1) {
     Kokkos::realloc(polar_part_in,  nmb, ncells1);
     Kokkos::realloc(polar_part_out, nmb, ncells1);
   }
+  if (polar_row.extent_int(0) != nmb) {   // (row, phi cells) of each MeshBlock
+    Kokkos::realloc(polar_row, nmb, 2);
+    auto h = Kokkos::create_mirror_view(polar_row);
+    for (int m = 0; m < nmb; ++m) {
+      h(m,0) = pm->multilevel ? 0 : pm->lloc_eachmb[pmy_pack->gids + m].lx1;
+      h(m,1) = mesh_nx3/pm->LayF(h(m,0));
+    }
+    Kokkos::deep_copy(polar_row, h);
+  }
+  auto prow = polar_row;
   auto part_in  = polar_part_in;
   auto part_out = polar_part_out;
   auto inner_   = inner_local;
@@ -1203,16 +1218,17 @@ void MHD::PolarAzimuthalAverageEr() {
   // Ascending block order, so the result does not depend on how the runtime scheduled
   // stage 1. (It is NOT bit-identical to the old single-loop accumulation, which carried
   // one running total across block boundaries -- see the branch notes.)
-  par_for("polar_combine", DevExeSpace(), 0, ncells1-1,
-  KOKKOS_LAMBDA(const int i) {
+  par_for("polar_combine", DevExeSpace(), 0, nrow-1, 0, ncells1-1,
+  KOKKOS_LAMBDA(const int r, const int i) {
     Real inner_sum = 0.0;
     Real outer_sum = 0.0;
     for (int m=0; m<nmb; ++m) {
+      if (prow(m,0) != r) continue;
       inner_sum += part_in(m,i);
       outer_sum += part_out(m,i);
     }
-    inner_(i) = inner_sum;
-    outer_(i) = outer_sum;
+    inner_(r*ncells1 + i) = inner_sum;
+    outer_(r*ncells1 + i) = outer_sum;
   });
 
 #if MPI_PARALLEL_ENABLED
@@ -1221,9 +1237,9 @@ void MHD::PolarAzimuthalAverageEr() {
   if (global_variable::nranks > 1) {
     Kokkos::deep_copy(polar_inner_h, inner_local);
     Kokkos::deep_copy(polar_outer_h, outer_local);
-    MPI_Allreduce(MPI_IN_PLACE, polar_inner_h.data(), ncells1, MPI_ATHENA_REAL, MPI_SUM,
+    MPI_Allreduce(MPI_IN_PLACE, polar_inner_h.data(), nri, MPI_ATHENA_REAL, MPI_SUM,
                   MPI_COMM_WORLD);
-    MPI_Allreduce(MPI_IN_PLACE, polar_outer_h.data(), ncells1, MPI_ATHENA_REAL, MPI_SUM,
+    MPI_Allreduce(MPI_IN_PLACE, polar_outer_h.data(), nri, MPI_ATHENA_REAL, MPI_SUM,
                   MPI_COMM_WORLD);
     Kokkos::deep_copy(inner_local, polar_inner_h);
     Kokkos::deep_copy(outer_local, polar_outer_h);
@@ -1240,8 +1256,9 @@ void MHD::PolarAzimuthalAverageEr() {
     bool do_inner = (mb_bcs.d_view(m, BoundaryFace::inner_x2) == BoundaryFlag::polar);
     bool do_outer = (mb_bcs.d_view(m, BoundaryFace::outer_x2) == BoundaryFlag::polar);
 
-    if (do_inner) e1(m,k,js  ,i) = inner_(i)/static_cast<Real>(mesh_nx3);
-    if (do_outer) e1(m,k,je+1,i) = outer_(i)/static_cast<Real>(mesh_nx3);
+    const int ri = prow(m,0)*ncells1 + i;
+    if (do_inner) e1(m,k,js  ,i) = inner_(ri)/static_cast<Real>(prow(m,1));
+    if (do_outer) e1(m,k,je+1,i) = outer_(ri)/static_cast<Real>(prow(m,1));
   });
 }
 

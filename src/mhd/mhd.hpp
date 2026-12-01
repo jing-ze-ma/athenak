@@ -552,6 +552,7 @@ class MHD {
     DvceArray2D<Real> polar_part_out;
     HostArray1D<Real> polar_inner_h;
     HostArray1D<Real> polar_outer_h;
+    DvceArray2D<int> polar_row;   // each MeshBlock's x1 row and phi cells (polar average)
 
     void AddGravFlux(const DvceFaceFld4D<Real> &phi0, DvceFaceFld5D<Real> &flx);
     void AddGravEtot(const DvceArray4D<Real> &phicc0, DvceArray5D<Real> &cons,

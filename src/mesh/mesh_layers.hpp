@@ -54,6 +54,11 @@
 //! lengths; the ghosts' positivity test takes GnomonicEquiangleRaiseVelMHD's cell field.
 //! MHD's seam states and corner EMFs read the x1 ghosts beyond a panel edge: SeamCorners
 //! fills them from the same-row seam neighbour's interface ghosts.
+//! Spherical polar with polar x2 boundaries: an element beyond a pole is its mirror
+//! across the axis (theta -> -theta or 2 pi - theta, phi + pi), its theta and phi
+//! components negated, as the uniform mesh's polar neighbours; the x1 ghosts beyond the
+//! pole are then filled as interior ones (a zero-area pole face or edge takes 0, the
+//! polar boundary sets it).
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 
@@ -111,13 +116,15 @@ class LayerBV {
     return false;
   }
   // (public: CUDA's extended device lambdas need an accessible enclosing function)
+  // (neg: bit v set, variable v changes sign on an element mapped across a pole)
   bool Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
-                int e1, const bool wait = true);
+                int e1, const bool wait = true, const int neg = 0);
 
  private:
   struct Plan {
     std::vector<int> peer, scnt, rcnt;   // peer ranks, elements sent / received
     DvceArray1D<int> sm, so, rm, ro;     // send: block, offset; recv: slot, offset
+    DvceArray1D<int> rp;                 // recv: 1 = mapped across a pole
     DvceArray1D<Real> sbuf, rbuf;
     int ns = 0, nr = 0;
     int st = 0;   // 0 idle, 1 in flight, 2 staged (its consumer resets it)
@@ -132,6 +139,7 @@ class LayerBV {
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
   int n1s, n2s, n3s;
   bool per2, per3;
+  bool pol2;       // spherical polar with polar x2 boundaries
   bool sp = false, cs = false;
   // staged (vol, x2v, x3v) cells, x1 faces (A, A Rbar/r) (sp) or (A, x2v, x3v) (cs)
   DvceArray5D<Real> sgeo, sfa;

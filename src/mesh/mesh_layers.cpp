@@ -54,6 +54,10 @@ std::vector<std::string> LaySplit(std::string s) {
 }
 // floor division by 2, a cell's or face's index on the coarser layer
 KOKKOS_INLINE_FUNCTION int Fd2(const int a) {return (a >= 0) ? a/2 : -((1 - a)/2);}
+// q over an area or length a; 0 on a pole's zero-area face or zero-length edge
+KOKKOS_INLINE_FUNCTION Real LayDiv(const Real q, const Real a) {
+  return (a != 0.0) ? q/a : 0.0;
+}
 KOKKOS_INLINE_FUNCTION Real MinMod(const Real a, const Real b) {
   return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
 }
@@ -146,11 +150,6 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   if (multilevel || one_d) {
     LayFatal("needs a 2-D or 3-D mesh without <mesh_refinement>");
   }
-  if (use_spherical_polar && (mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::polar ||
-                              mesh_bcs[BoundaryFace::outer_x2] == BoundaryFlag::polar)) {
-    LayFatal("spherical polar: polar x2 boundaries are not supported yet (no neighbours "
-             "across the pole on a layered mesh)");
-  }
   std::vector<int> f;
   for (auto &t : LaySplit(pin->GetString("mesh", "layer_f"))) f.push_back(std::stoi(t));
   std::vector<Real> x;
@@ -170,6 +169,10 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     }
     if (l > 0 && f[l] != f[l-1] && f[l] != 2*f[l-1] && f[l-1] != 2*f[l]) {
       LayFatal("neighbouring layers must differ by at most a factor 2 (2:1)");
+    }
+    if (use_polar_boundary && (nmb_rootx3/f[l]) % 2 != 0) {
+      LayFatal("polar x2 boundaries need an even number of MeshBlocks along x3 in each "
+               "layer (the block across the pole)");
     }
   }
   // (the whole-mesh counts and spacing read elsewhere are then the finest rows')
@@ -275,6 +278,11 @@ void LayerCheck(MeshBlockPack *pp) {
   if (pp->pmesh->use_cubed_sphere && pp->pradvet != nullptr) {
     no = "<rad_vet> on the cubed sphere (stages CS1, CS2: <hydro>, <mhd>)";
   }
+  // (polar x2 boundaries: <hydro>, <mhd> incl. Ohmic and ambipolar diffusion)
+  if (pp->pmesh->use_polar_boundary &&
+      (pp->pradvet != nullptr || (pp->phydro != nullptr && pp->phydro->pravg != nullptr))) {
+    no = "polar x2 boundaries and <rad_vet> or <mesh>/polar_ring_avg";
+  }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();
 }
@@ -340,7 +348,12 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
               CsStep(pm, pm->panel_trees[0].get(), l, ox2, ox3, nb2) :
               LogicalLocation{r, l.lx2 + ox2, l.lx3 + ox3, l.level, l.panel};
           int j = q.lx2, k = q.lx3;
-          if (j < 0 || j >= nb2) {
+          // (across a pole: the block at phi + pi, as MeshBlockTree::FindNeighborGlobal)
+          const bool pole = pm->use_polar_boundary && (j < 0 || j >= nb2);
+          if (pole) {
+            j = (j < 0) ? 0 : nb2 - 1;
+            k = (k + nb3/2) % nb3;
+          } else if (j < 0 || j >= nb2) {
             if (!p2) continue;
             j = (j + nb2) % nb2;
           }
@@ -350,10 +363,10 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
           }
           const int gid = q.panel*off[nrow] + off[r] + k*nb2 + j;
           NeighborBlock &nb = nghbr.h_view(m, NeighborIndex(ox1, ox2, ox3, 0, 0));
-          nb = {gid, l.level, ranklist[gid], (q.panel == l.panel) ?
-                NeighborIndex(-ox1, -ox2, -ox3, 0, 0) :
-                pm->NeighborIndexPanel(-ox1, -ox2, -ox3, 0, 0, l.panel, q.panel), q.panel,
-                -1};
+          nb = {gid, l.level, ranklist[gid], pole ? NeighborIndex(-ox1, ox2, -ox3, 0, 0) :
+                ((q.panel == l.panel) ? NeighborIndex(-ox1, -ox2, -ox3, 0, 0) :
+                 pm->NeighborIndexPanel(-ox1, -ox2, -ox3, 0, 0, l.panel, q.panel)),
+                q.panel, pole ? 1 : -1};
         }
       }
     }
@@ -376,6 +389,7 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
   n3s = pm->three_d ? 2*(id.nx3 + 2*ng) + 2 : 2;
   per2 = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
   per3 = pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
+  pol2 = pm->use_polar_boundary;
   Kokkos::realloc(inf, 2*nmb, static_cast<int>(iNInf));
   for (int m = 0; m < nmb; ++m) {
     const LogicalLocation &l = pm->lloc_eachmb[pp->gids + m];
@@ -438,6 +452,17 @@ void LayerBV::Geometry() {
   });
   Exchange(kCC, g.data(), 3*n3*n2*n1, n3*n2*n1, 3, n2, n1);
   Exchange(kFlx, f.data(), nf*n3*n2*(n1 + 1), n3*n2*(n1 + 1), nf, n2, n1 + 1);
+  if (pol2 && plan[kCC].nr > 0) {   // (beyond a pole: theta -> -theta or 2 pi - theta)
+    auto rmv = plan[kCC].rm, rov = plan[kCC].ro, rpv = plan[kCC].rp;
+    Real *q = stg[kCC].data();
+    const int sz = n3s*n2s*n1s;
+    par_for("lay_geopole", DevExeSpace(), 0, plan[kCC].nr - 1, KOKKOS_LAMBDA(const int e) {
+      if (!rpv(e)) return;
+      Real &t = q[(rmv(e)*3 + 1)*sz + rov(e)];
+      t = (t < 0.5*M_PI) ? -t : 2.0*M_PI - t;
+      q[(rmv(e)*3 + 2)*sz + rov(e)] += M_PI;
+    });
+  }
   Kokkos::fence();
   sgeo = stg[kCC];
   sfa = stg[kFlx];
@@ -497,7 +522,7 @@ void LayerBV::BuildPlan(Kind kind) {
                         (td ? pm->nmb_rootx3/pm->lay_f[r] : 1);
   }
   const int me = global_variable::my_rank;
-  std::map<int, std::vector<int>> sm, so, rm, ro;
+  std::map<int, std::vector<int>> sm, so, rm, ro, rp;
   for (int b = 0; b < pm->nmb_total; ++b) {
     const LogicalLocation &l = pm->lloc_eachmb[b];
     const int rrank = pm->rank_eachmb[b];
@@ -527,7 +552,7 @@ void LayerBV::BuildPlan(Kind kind) {
       }
       if (conly) d1 = 0;
       for (int G3 = a3; G3 <= e3; ++G3) {
-        int w3 = G3, lx3 = 0, k = id.ks + G3;
+        int w3 = G3;
         if (td) {
           const int n3 = f3 ? no3 + 1 : no3;
           if (per3) {
@@ -535,16 +560,23 @@ void LayerBV::BuildPlan(Kind kind) {
           } else if (G3 < -ex || G3 >= n3 + ex) {
             continue;
           }
-          lx3 = std::min(w3/nx3, nb3 - 1);
-          k = id.ks + w3 - lx3*nx3;
         }
         for (int G2 = a2; G2 <= e2; ++G2) {
-          int w2 = G2;
+          int w2 = G2, v3 = w3, lx3 = 0, k = id.ks + G3;
           const int n2 = f2 ? no2 + 1 : no2;
-          if (per2) {
+          // (beyond a pole: the mirror cell or face at phi + pi)
+          const bool pole = pol2 && (G2 < 0 || G2 >= n2);
+          if (pole) {
+            w2 = (G2 < 0) ? (f2 ? -G2 : -1 - G2) : 2*no2 - 1 + (f2 ? 1 : 0) - G2;
+            v3 = (w3 + no3/2) % no3;
+          } else if (per2) {
             w2 = ((G2 % no2) + no2) % no2;
           } else if (G2 < -ex || G2 >= n2 + ex) {
             continue;
+          }
+          if (td) {
+            lx3 = std::min(v3/nx3, nb3 - 1);
+            k = id.ks + v3 - lx3*nx3;
           }
           const int lx2 = std::min(w2/nx2, nb2 - 1);
           const int j = id.js + w2 - lx2*nx2;
@@ -567,6 +599,7 @@ void LayerBV::BuildPlan(Kind kind) {
             if (rrank == me) {
               rm[srank].push_back(2*(b - pm->gids_eachrank[me]) + s);
               ro[srank].push_back(((G3 - b3)*n2s + (G2 - b2))*n1s + d);
+              rp[srank].push_back(pole ? 1 : 0);
             }
           }
         }
@@ -578,7 +611,7 @@ void LayerBV::BuildPlan(Kind kind) {
   for (auto &e : sm) p.peer.push_back(e.first);
   for (auto &e : rm) {if (sm.count(e.first) == 0) p.peer.push_back(e.first);}
   std::sort(p.peer.begin(), p.peer.end());
-  std::vector<int> hsm, hso, hrm, hro;
+  std::vector<int> hsm, hso, hrm, hro, hrp;
   for (int q : p.peer) {
     p.scnt.push_back(static_cast<int>(sm[q].size()));
     p.rcnt.push_back(static_cast<int>(rm[q].size()));
@@ -586,6 +619,7 @@ void LayerBV::BuildPlan(Kind kind) {
     hso.insert(hso.end(), so[q].begin(), so[q].end());
     hrm.insert(hrm.end(), rm[q].begin(), rm[q].end());
     hro.insert(hro.end(), ro[q].begin(), ro[q].end());
+    hrp.insert(hrp.end(), rp[q].begin(), rp[q].end());
   }
   auto up = [](DvceArray1D<int> &dv, const std::vector<int> &hv, const char *nm) {
     dv = DvceArray1D<int>(std::string(nm), hv.size());
@@ -594,7 +628,7 @@ void LayerBV::BuildPlan(Kind kind) {
     Kokkos::deep_copy(dv, h);
   };
   up(p.sm, hsm, "lay_sm"); up(p.so, hso, "lay_so");
-  up(p.rm, hrm, "lay_rm"); up(p.ro, hro, "lay_ro");
+  up(p.rm, hrm, "lay_rm"); up(p.ro, hro, "lay_ro"); up(p.rp, hrp, "lay_rp");
   p.ns = static_cast<int>(hsm.size());
   p.nr = static_cast<int>(hrm.size());
 }
@@ -606,7 +640,7 @@ void LayerBV::BuildPlan(Kind kind) {
 //! true once the messages are in and staged (the consumer then resets p.st)
 
 bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int nv,
-                       int e2, int e1, const bool wait) {
+                       int e2, int e1, const bool wait, const int neg) {
   Plan &p = plan[kind];
   if (p.st == 2 && !wait) return true;
   if (p.st != 0 && wait) LayFatal("internal: a blocking exchange while one is pending");
@@ -618,7 +652,7 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   if (p.sbuf.extent_int(0) < p.ns*nv) p.sbuf = DvceArray1D<Real>("lay_sb", p.ns*nv);
   if (p.rbuf.extent_int(0) < p.nr*nv) p.rbuf = DvceArray1D<Real>("lay_rb", p.nr*nv);
   auto sb = p.sbuf, rb = p.rbuf;
-  auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro;
+  auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro, rpv = p.rp;
   if (p.st == 0 && p.ns > 0) {   // (in flight: packed and posted already)
     const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
     const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
@@ -678,7 +712,8 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   if (p.nr > 0) {
     par_for("lay_unpack", DevExeSpace(), 0, p.nr - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
-      sp[(rmv(e)*nv + v)*sz + rov(e)] = rb(e*nv + v);
+      const bool ng = rpv(e) && v < 31 && ((neg >> v) & 1);
+      sp[(rmv(e)*nv + v)*sz + rov(e)] = ng ? -rb(e*nv + v) : rb(e*nv + v);
     });
   }
   p.st = wait ? 0 : 2;
@@ -700,12 +735,14 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   const int n1 = u.extent_int(4);
   if (nc < 0) nc = na - c0;
   const int nv = nc;
+  // (across a pole the tangential pair im + 1, im + 2 changes sign)
+  const int neg = (im >= c0 && im + 2 < c0 + nv) ? (6 << (im - c0)) : 0;
   if (!Exchange(kCC, u.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1,
-                nv, n2, n1, wait)) return false;
+                nv, n2, n1, wait, neg)) return false;
   plan[kCC].st = 0;
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const bool td = pmy_pack->pmesh->three_d, p2 = per2, p3 = per3;
+  const bool td = pmy_pack->pmesh->three_d, p2 = per2 || pol2, p3 = per3;
   const int k0 = td ? ks - ng : ks, k1 = td ? ke + ng : ks;
   auto st = stg[kCC];
   auto in = inf.d_view;
@@ -1022,8 +1059,9 @@ bool LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait) {
     if (in(ms, iT2) == 0) {e3(m,k,j,i) = s3(ms,0,k - ks,j - js,0); return;}
     const int t2 = 2*(j - js), t3 = td ? 2*(k - ks) : 0;
     if (spg) {
-      e3(m,k,j,i) = (l3(ms,0,t3,t2,0)*s3(ms,0,t3,t2,0) +
-                     (td ? l3(ms,0,t3+1,t2,0)*s3(ms,0,t3+1,t2,0) : 0.0))/d3(m,k,j,i);
+      e3(m,k,j,i) = LayDiv(l3(ms,0,t3,t2,0)*s3(ms,0,t3,t2,0) +
+                           (td ? l3(ms,0,t3+1,t2,0)*s3(ms,0,t3+1,t2,0) : 0.0),
+                           d3(m,k,j,i));
       return;
     }
     e3(m,k,j,i) = td ? 0.5*(s3(ms,0,t3,t2,0) + s3(ms,0,t3+1,t2,0)) : s3(ms,0,0,t2,0);
@@ -1055,7 +1093,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto ex4 = [&](Kind k, const DvceArray4D<Real> &a) {
     return Exchange(k, a.data(), a.extent_int(1)*a.extent_int(2)*a.extent_int(3), 0, 1,
-                    a.extent_int(2), a.extent_int(3), wait);
+                    a.extent_int(2), a.extent_int(3), wait, (k == kB1) ? 0 : 1);
   };
   const bool in1 = ex4(kB1, b.x1f), in2 = ex4(kB2, b.x2f), in3 = ex4(kB3, b.x3f);
   if (!(in1 && in2 && in3)) return false;
@@ -1063,7 +1101,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const int nx2 = id.nx2, nx3 = id.nx3;
-  const bool td = pmy_pack->pmesh->three_d, p2 = per2, p3 = per3;
+  const bool td = pmy_pack->pmesh->three_d, p2 = per2 || pol2, p3 = per3;
   const int k0 = td ? ks - ng : ks, k1 = td ? ke + ng : ks;
   auto s1 = stg[kB1], s2 = stg[kB2], s3 = stg[kB3];
   auto in = inf.d_view;
@@ -1118,7 +1156,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
         q += (spg ? f2(ms,0,u3+a3,u2,c1*d+a1) : 1.0)*s2(ms,0,u3+a3,u2,c1*d+a1);
       }
     }
-    b2(m,k,j,xc(s, d)) = spg ? q/ar2(m,k,j,xc(s, d)) : q/(c1*c3);
+    b2(m,k,j,xc(s, d)) = spg ? LayDiv(q, ar2(m,k,j,xc(s, d))) : q/(c1*c3);
   });
   par_for("lay_fc3c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, td ? k1 + 1 : ks + 1,
           js - ng, je + ng,
@@ -1292,9 +1330,9 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
                             spg ? 1.0 : h3, L2, U2, L3, U3, bi, I2, I3);
     for (int a = 0; a < 2 && spg; ++a) {   // back to B
       for (int a3 = 0; a3 < c3; ++a3) bi[1][a][a3] /= A1(kc0 + a3, jc0 + a, xf(s, D + 1));
-      L2[0][a] /= A2(kc0 + a, jc0);
+      L2[0][a] = LayDiv(L2[0][a], A2(kc0 + a, jc0));
       I2[0][a] /= A2(kc0 + a, jc0 + 1);
-      U2[0][a] /= A2(kc0 + a, jc0 + c2);
+      U2[0][a] = LayDiv(U2[0][a], A2(kc0 + a, jc0 + c2));
       if (!td) continue;
       L3[0][a] /= A3(kc0, jc0 + a);
       I3[0][a] /= A3(kc0 + 1, jc0 + a);
