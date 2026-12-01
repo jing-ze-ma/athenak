@@ -89,8 +89,8 @@ WbFl WbFluid(MeshBlockPack *pmbp) {
   }
   return f;
 }
-// <problem>/bx: a uniform x1 field (MHD; spherical polar: B_r = bx/r^2, div- and
-// current-free)
+// <problem>/bx: a uniform x1 field (MHD; spherical polar, cubed sphere: B_r = bx/r^2,
+// div- and current-free)
 Real wb_bx_ = 0.0;
 
 KOKKOS_INLINE_FUNCTION
@@ -278,7 +278,7 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     u0(m,IM1,k,j,i) = d*v1;
     u0(m,IM2,k,j,i) = d*v2;
     u0(m,IM3,k,j,i) = d*v3;
-    const Real br = gg.sp ? bx/(x*x) : bx;
+    const Real br = gg.sp ? bx/(x*x) : (gg.cs ? bx/(x*x + y*y + z*z) : bx);
     u0(m,IEN,k,j,i) = p/v.gm1 + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + 0.5*br*br;
   });
 }
@@ -388,7 +388,7 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
   WbAllFillRange(pmy_mesh_, 0, n1 - 1, 0, n2 - 1, 0, n3 - 1, false);
   if (pmbp->pmhd != nullptr) {   // the field: uniform B_x1 = bx (0: field-free MHD)
     const Real bx = wb_bx_;
-    const bool sp = v.sp;
+    const bool sp = v.sp || pmy_mesh_->use_cubed_sphere;
     Kokkos::deep_copy(pmbp->pmhd->b0.x1f, bx);
     Kokkos::deep_copy(pmbp->pmhd->b0.x2f, 0.0);
     Kokkos::deep_copy(pmbp->pmhd->b0.x3f, 0.0);
@@ -489,7 +489,7 @@ void WbAllFinal(ParameterInput *pin, Mesh *pm) {
     const Real dn = u0(m,IDN,k,j,i);
     const Real u1 = u0(m,IM1,k,j,i)/dn, u2 = u0(m,IM2,k,j,i)/dn, u3 = u0(m,IM3,k,j,i)/dn;
     const Real ek = 0.5*dn*(u1*u1 + u2*u2 + u3*u3);
-    const Real br = gg.sp ? bx/(x*x) : bx;
+    const Real br = gg.sp ? bx/(x*x) : (gg.cs ? bx/(x*x + y*y + z*z) : bx);
     const Real pn = (gam - 1.0)*(u0(m,IEN,k,j,i) - ek - 0.5*br*br);
     const Real cs = sqrt(gam*fmax(pn, 1.0e-300)/dn);
     const Real dv = sqrt((u1-v1)*(u1-v1) + (u2-v2)*(u2-v2) + (u3-v3)*(u3-v3));

@@ -156,9 +156,10 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   const Real blob = key("blob", 0.0), xb = key("blob_x", 0.0), yb = key("blob_y", 0.0);
   const Real zb = key("blob_z", 0.0), wb = key("blob_w", 1.0);
   const Real br = key("br", 0.0), alf = key("alfven", 0.0), ar = key("alfven_r", 1.5);
-  if ((br != 0.0 || alf != 0.0) && !(mhd && pmy_mesh_->use_spherical_polar)) {
+  if ((br != 0.0 || alf != 0.0) && !(mhd && !cart)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "am_wb: problem/br, alfven need <mhd> on spherical polar"
+              << std::endl << "am_wb: problem/br, alfven need <mhd> on spherical polar or "
+              << "the cubed sphere"
               << std::endl;
     exit(EXIT_FAILURE);
   }
@@ -228,8 +229,11 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     };
     const Real vrad = cart ? vr : vr*sin(M_PI*(r - a.rin)/(rout - a.rin));
     for (int n = 0; n < 3; ++n) v[n] += vrad*e1[n] + vrand*(2.0*hash(1.0 + n) - 1.0);
+    // (cs: e_phi = (-y, x, 0)/(r sin theta))
+    const Real st = sqrt(st2), th = csm ? atan2(st, rh[2]) : x2v(m,j);
     for (int n = 0; n < 3 && alf != 0.0; ++n) {
-      v[n] += alf*AmWbAlf(r, x2v(m,j), ar, wb)*tb[n];
+      v[n] += alf*AmWbAlf(r, th, ar, wb)*(csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
+                                                         : 0.0) : tb[n]);
     }
     rho *= pow(10.0, drand*(hash(0.0) - 0.5));
     u0(m,IDN,k,j,i) = rho;
@@ -280,7 +284,12 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
         const Real p3 = csm ? sin(9.0*q[0] + 3.0*x1v(m,i))*sin(8.0*q[1] + 1.0)*
                               sin(7.0*q[2] + 2.0)
                             : sin(nphi*x3f(m,kk) + 3.0*x1v(m,i))*sin(q2 + 2.0);
-        return bn*w*dl(m,kk,jj,i)*p3;
+        // (cs, alfven: A_r with -(1/r) dA_r/dtheta = -sqrt(rho) alfven f, the sp B_3)
+        const Real r1 = x1v(m,i), th = atan2(sqrt(q[0]*q[0] + q[1]*q[1]), q[2]);
+        const Real ac = (csm && alf != 0.0) ? sqrt(AmWbRho(a, r1))*alf*r1*
+            exp(-SQR(r1 - ar)/SQR(wb))*0.5*sqrt(M_PI)*wb/ar*
+            (erf(ar*(th - 0.5*M_PI)/wb) + erf(0.5*M_PI*ar/wb)) : 0.0;
+        return (bn*w*p3 + ac)*dl(m,kk,jj,i);
       };
       const Real s2 = cart ? sz.dx1*sz.dx3 : a2(m,k,j,i);
       const Real s3 = cart ? sz.dx1*sz.dx2 : a3(m,k,j,i);
@@ -291,7 +300,7 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
       if (j <= je && bph != 0.0) {
         b0.x3f(m,k,j,i) += cart ? bph : bph/(x1v(m,i)*sin(x2v(m,j)));
       }
-      if (j <= je && alf != 0.0) {
+      if (j <= je && alf != 0.0 && !csm) {
         b0.x3f(m,k,j,i) -= sqrt(AmWbRho(a, x1v(m,i)))*alf*AmWbAlf(x1v(m,i), x2v(m,j), ar,
                                                                    wb);
       }
