@@ -738,6 +738,10 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
             (j == je && mb_bcs.d_view(m,BoundaryFace::outer_x2) == BoundaryFlag::polar);
         if (do_pole) {
           Real ar = 0.0, ap = 0.0;
+          const BoundaryFlag fl = mb_bcs.d_view(m,BoundaryFace::inner_x1);
+          const BoundaryFlag fu = mb_bcs.d_view(m,BoundaryFace::outer_x1);
+          const bool gl = fl == BoundaryFlag::block || fl == BoundaryFlag::periodic;
+          const bool gu = fu == BoundaryFlag::block || fu == BoundaryFlag::periodic;
           for (int dk=-1; dk<=0; ++dk) {
             for (int di=-1; di<=0; ++di) {
               // radial: ACTIVE cells only (the physical radial ghosts); phi: the ghost
@@ -747,7 +751,9 @@ TaskStatus MHD::CornerE(Driver *pdriver, int stage) {
               // ks..ke, so at an internal phi block edge the fast speed came from one
               // side only: the polar-row e2 (and B) depended on the phi decomposition
               // (sp_test resistive/MHD decks, 2 vs 4 phi blocks: B 6e-8 after 1 cycle).
-              int ic = (i+di < is) ? is : ((i+di > ie) ? ie : i+di);
+              // (clamped at the mesh's radial walls only; a block or layer face's
+              // ghost is the neighbour's cell)
+              int ic = (i+di < is && !gl) ? is : ((i+di > ie && !gu) ? ie : i+di);
               int kc = k+dk;
               Real d = w0_(m,IDN,kc,j,ic);
               Real bx = bcc_(m,IBX,kc,j,ic);
