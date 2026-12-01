@@ -238,6 +238,11 @@ class RadiationVet {
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
                                 // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
+  // force_reference = wb_level (wb_arad whose arad_ref follows the radiation): at each
+  // cycle's start arad_ref = <rho kappa_t F_r/c>/<rho> of the state over the level set of
+  // Phi (a spherical star: the global x1 shell); the x1 walks take its change from the
+  // pgen's (cln_fref 2) as half-cell potentials (cln_fref 3, 4, WbRadPhi); stateless
+  bool fref_lvl = false;
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)
@@ -482,6 +487,7 @@ class RadiationVet {
                         const int nT, const int nD);
   //! reference acceleration of force_reference = wb_arad (caller keeps it alive)
   void SetForceReference(const DvceArray4D<Real> &a);
+  void FrefLevel();   // force_reference = wb_level: the cycle's reference (cycle start)
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   //! print v_max*tau_max/chat once, from the first Opacity task with a filled array

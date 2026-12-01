@@ -27,8 +27,13 @@
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
+#include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "utils/recipe.hpp"
+#include "utils/repro_sum.hpp"
+#include "utils/x1_rows.hpp"
 
 namespace radvet {
 
@@ -209,6 +214,78 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
                 << (fref_wsplit ? "split" : "full") << std::endl;
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefLevel
+//! \brief force_reference = wb_level, at each cycle's start (before its stages, so every
+//! stage and solve of the step holds one reference: the work split and the ledger stay
+//! exact): arad_ref = <rho kappa_t F_r/c>/<rho> over the cell's level set of Phi (here
+//! the global x1 shell, exact repro::ShellSums) of the current state, where the pgen's
+//! WB window is open (else the pgen's a_ref0, cln_fref 2); the x1 walks take a_ref -
+//! a_ref0 as half-cell potentials (cln_fref 3 face to centre, 4 centre to face,
+//! WbRadPhi).  A function of the state alone: a restart recomputes it, no rst state.
+
+void RadiationVet::FrefLevel() {
+  if (!fref_lvl) return;
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, nr = x1rows::Rows(pmy_pack->pmesh);
+  const int is = id.is, nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
+  if (!cln_fref_set) {   // (the pgen's a_ref, kept as the WB window's outside value)
+    par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      fr(m,2,k,j,i) = a(m,k,j,i);
+    });
+  }
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto w0 = fl.w0;
+  auto eos = fl.eos;
+  auto ur = u0;
+  auto vol = pmy_pack->pcoord->volume;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  auto row = x1rows::Of(pmy_pack);
+  const int otype = opacity_type;
+  const VetOpacTab ot = otab;
+  const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
+  const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
+  const Real ic = 1.0/c_light;
+  std::vector<Real> rs;   // (q = 2 n + row: n 0 rho kappa_t F_r/c, 1 rho; per cell i)
+  repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
+                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                 const int i) {
+    if (row(m) != q % nr) return 0.0;
+    const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
+    if (q >= nr) return v*d;
+    Real o[4];
+    VetCellOpacities(otype, ot, eos, d, eos.Temperature(d, w0(m,IEN,k,j,i)), kp, kev,
+                     kf, ks_, rref, tref, aa, bb, o[0], o[1], o[2], o[3]);
+    return v*d*(o[2] + o[3])*ur(m,VET_F1,k,j,i)*ic;
+  }, rs);
+  DvceArray1D<Real> ab("vet_frefla", nr*nx1);
+  auto hb = Kokkos::create_mirror_view(ab);
+  for (int r = 0; r < nr; ++r) {
+    for (int i = 0; i < nx1; ++i) {
+      hb(r*nx1 + i) = rs[r*c1 + is + i]/rs[(nr + r)*c1 + is + i];
+    }
+  }
+  Kokkos::deep_copy(ab, hb);
+  const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
+  const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
+  auto phc = fl.phicc_wb;
+  par_for("vet_frefl", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const bool out = (phc(m,k,j,i) > phx) || (rmx > 0.0 && x1v(m,i) > rmx);
+    a(m,k,j,i) = out ? fr(m,2,k,j,i) : ab(i - is + nx1*row(m));
+    const Real d = a(m,k,j,i) - fr(m,2,k,j,i);
+    fr(m,0,k,j,i) = a(m,k,j,i);
+    fr(m,3,k,j,i) = d*(x1v(m,i) - x1f(m,i));
+    fr(m,4,k,j,i) = d*(x1f(m,i+1) - x1v(m,i));
+  });
+  GhostFill(cln_fref, 3, 2, true, 0);
+  cln_fref_set = true;
 }
 
 //----------------------------------------------------------------------------------------

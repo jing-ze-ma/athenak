@@ -99,9 +99,9 @@ void RadiationVet::InitArrays() {
     Kokkos::deep_copy(Kokkos::subview(fc.s, AL, CLF_KD, AL, AL, AL),
                       Kokkos::subview(cln_rstd, AL, 3 + d, AL, AL, AL));
   }
-  if ((force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD) &&
+  if ((force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || fref_lvl) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
-    Kokkos::realloc(cln_fref, nmb, (force_ref == VET_FREF_WB_MD) ? 9 : 3 + cln_lzt, n3,
+    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3 + cln_lzt, n3,
                     n2,
                     n1);
   }

@@ -317,10 +317,21 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     force_ref = VET_FREF_CLEAN;
   } else if (fr.compare("wb_arad_md") == 0) {
     force_ref = VET_FREF_WB_MD;
+  } else if (fr.compare("wb_level") == 0) {   // (wb_arad, the reference on Phi's level sets)
+    force_ref = VET_FREF_WB_ARAD;
+    fref_lvl = true;
+    if (!pmy_pack->pmesh->use_spherical_polar && !pmy_pack->pmesh->use_cubed_sphere) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+        << "<rad_vet>/force_reference = wb_level needs a spherical-polar or cubed-sphere "
+        << "mesh (its level sets are the x1 shells; a non-spherical Phi is not "
+        << "implemented)" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/force_reference = '" << fr << "' is not a valid choice "
-      << "(none | wb_arad | clean or wb_arad_md with scheme = clean)" << std::endl;
+      << "(none | wb_arad | wb_level | clean or wb_arad_md with scheme = clean)"
+      << std::endl;
     std::exit(EXIT_FAILURE);
   }
   }
