@@ -1,5 +1,5 @@
 """ex_fig3vr2.py OUTDIR: second extraction for vr_compare (USER 12-02). Read only; same reader/kappa/T/grid as ex_fig3vr.py (hrd3d_1129 w3dh).
-m35mms dump 480: theta-phi maps at the radii where the angle-averaged column optical depth <tau> = 1 and 10 (Schultz+23 Fig. 1 definition:
+m35mms and m35zams dump 480: theta-phi maps at the radii where the angle-averaged column optical depth <tau> = 1 and 10 (Schultz+23 Fig. 1 definition:
   tau integrated along radial lines of constant (theta, phi) from the outer boundary, then sin(theta)-weighted angle average).
 bsg dump 80 (t 40 d): shell-mean kappa_R(r) -> r_Fe = radius of the maximum of <kappa_R> among shells with 1e5 K < <T> < 4e5 K (Fe peak,
   not the He peak); maps at r_Fe, r_Fe*36/35 (Ma+26: map at 36 Rsun 'just above the iron opacity peak' at ~35 Rsun), r_Fe + 1 Rsun, and 36 Rsun.
@@ -9,7 +9,7 @@ import os, sys, re, numpy as np
 sys.path.insert(0, '/resnick/groups/carnegie_poc/jingze/hrd3d_1129'); import w3dh
 w3d, r3 = w3dh.w3d, w3dh.r3
 RS = 6.957e10; OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
-JOBS = [('m35mms', 480), ('bsg', 80)]
+JOBS = [('m35mms', 480), ('m35zams', 480), ('bsg', 80)]   # m35zams 480 = last dump (10 d); Schultz+23 Fig. 1 T42L5.0
 for s, n in JOBS:
     c = w3d.RUNS[s]; tab = r3.read_ross(c['table']); fh = c['hydro'] % n; a = w3d.bc.read_binary(fh); t = float(a['time'])
     A, rf, thf, phf = w3d.assemble(a, ['dens', 'eint', 'velx']); del a
@@ -24,7 +24,7 @@ for s, n in JOBS:
         j = np.where(taum[:-1] >= tt)[0][-1]
         return rf[j] + np.log(taum[j]/tt)/np.log(taum[j]/max(taum[j+1], 1e-300))*(rf[j+1]-rf[j]) if taum[j+1] > 0 else rf[j+1]
     r1, r10 = rtm(1.0), rtm(10.0); sel = np.where((Tm > 1e5) & (Tm < 4e5))[0]; iFe = sel[np.argmax(km[sel])]; rFe = rc[iFe]
-    radii = {'tau1': r1, 'tau10': r10} if s == 'm35mms' else {'rFe': rFe, 'rFe_x36_35': rFe*36/35., 'rFe_p1': rFe + RS, 'r36': 36*RS}
+    radii = {'tau1': r1, 'tau10': r10} if s in ('m35mms', 'm35zams') else {'rFe': rFe, 'rFe_x36_35': rFe*36/35., 'rFe_p1': rFe + RS, 'r36': 36*RS}
     d = dict(star=s, dump=n, t=t, hydro=os.path.basename(fh), rf=rf, rc=rc, thf=thf, phf=phf, tau_mean=taum, kappa_mean=km, T_mean=Tm, rho_mean=rm,
              r_tau1=r1, r_tau10=r10, r_Fe=rFe, kappa_Fe=km[iFe], T_Fe=Tm[iFe], table=str(c['table']), radii=np.array(list(radii)))
     for nm, rr in radii.items():
