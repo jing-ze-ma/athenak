@@ -23,7 +23,7 @@ for s, n in JOBS:
     def rtm(tt):   # radius where <tau>(faces) = tt, log tau linear in r
         j = np.where(taum[:-1] >= tt)[0][-1]
         return rf[j] + np.log(taum[j]/tt)/np.log(taum[j]/max(taum[j+1], 1e-300))*(rf[j+1]-rf[j]) if taum[j+1] > 0 else rf[j+1]
-    r1, r10 = rtm(1.0), rtm(10.0); sel = np.where((Tm > 1e5) & (Tm < 4e5))[0]; iFe = sel[np.argmax(km[sel])]; rFe = rc[iFe]
+    r1, r10 = rtm(1.0), rtm(10.0); sel = np.where((Tm > 1e5) & (Tm < 4e5))[0]; sel = sel if len(sel) else np.arange(nr); iFe = sel[np.argmax(km[sel])]; rFe = rc[iFe]
     radii = {'tau1': r1, 'tau10': r10} if s in ('m35mms', 'm35zams') else {'rFe': rFe, 'rFe_x36_35': rFe*36/35., 'rFe_p1': rFe + RS, 'r36': 36*RS}
     d = dict(star=s, dump=n, t=t, hydro=os.path.basename(fh), rf=rf, rc=rc, thf=thf, phf=phf, tau_mean=taum, kappa_mean=km, T_mean=Tm, rho_mean=rm,
              r_tau1=r1, r_tau10=r10, r_Fe=rFe, kappa_Fe=km[iFe], T_Fe=Tm[iFe], table=str(c['table']), radii=np.array(list(radii)))
