@@ -89,6 +89,7 @@ struct DualEnergy {
   bool pcol = false;    // <blk>/floor_pay = rad_column: the rest from the radial column
   bool pretry = false;  // <blk>/floor_pay_retry: unpaid energy fails the cycle (dt_retry)
   bool pskip = false;   // <blk>/floor_pay_skip: the density floor / velocity ceiling too
+  bool drv = false;     // the star_drive ledger takes the floors' mass and energy
   bool retest = false;  // <blk>/fofc_retest
   bool worst = false;   // <blk>/floor_audit_worst
   bool any = false;     // Pre/Post bookkeeping active
