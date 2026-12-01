@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -21,6 +22,10 @@
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/repro_sum.hpp"
+
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
 
 namespace radvet {
 
@@ -290,11 +295,18 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
       }
     });
   }
+  // periodic lines (not the cubed sphere, one F sweep): the folds from the gathered
+  // segments (FluxTileGather), the same joins in the same order as the rounds
+  bool gat[3] = {false, false, false};
+  for (int d = 0; d < x.nf; ++d) {
+    gat[d] = per[d] && nbk[d] >= 2 && !cub && cln_fsweeps <= 1;
+    if (gat[d]) FluxTileGather(d, nk[d], nbk[d]);
+  }
   // the passes of rounds of each group of directions (FluxSchur)
   for (int g = 0; g == 0 || 2*g < ngd; ++g) {
     int np = 0, nrt = 0, nd = 0;
     for (int d = 0; d < x.nf; ++d) {
-      if (gr[d] != g || nbk[d] < 2) continue;
+      if (gr[d] != g || nbk[d] < 2 || gat[d]) continue;
       np = std::max(np, per[d] ? nk[d] : 1);
       nrt = std::max(nrt, per[d] ? nbk[d]/2 : nbk[d] - 1);
       ++nd;
@@ -304,7 +316,8 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
         for (int dir = 0; dir < x.nf; ++dir) {
           const bool pd = per[dir];
           const int nkd = nk[dir], ns = pd ? nbk[dir]/2 : nbk[dir] - 1;
-          if (gr[dir] != g || nbk[dir] < 2 || p >= (pd ? nkd : 1) || r > ns + 1) continue;
+          if (gr[dir] != g || nbk[dir] < 2 || gat[dir] || p >= (pd ? nkd : 1) ||
+              r > ns + 1) continue;
           const int ul = pd ? p : 0, ur = pd ? (nkd - p)%nkd : 0;
           // the round the right fold is kept (tile 0 of a periodic line has (nt - 1)/2
           // tiles after it)
@@ -384,7 +397,7 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
             for (int q = 0; q < 8 && lft; ++q) slot(0, 1, q) = f[q];
           });
         }
-        if (r <= nrt) {   // as FluxSchur
+        if (r <= nrt && nd > 0) {   // as FluxSchur
           std::array<uint32_t, 4> fa = {0, 0, 0, 0}, fb = fa;
           for (int d = 0; d < x.nf; ++d) {
             if (gr[d] == g) fa[d] = (gs[d] > 0) ? 3 : 0, fb[d] = (gs[d] > 0) ? 8 : 7;
@@ -473,6 +486,107 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
       }
     });
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FluxTileGather
+//! \brief FluxSchurTile on a periodic line of nbd MeshBlocks: each MeshBlock receives the
+//! tile segments of the ns = nbd/2 MeshBlocks on each side (ns steps, one message per
+//! face) and forms the folds of the rounds itself, pass p: L = the left fold from tile p
+//! of the block ns to the left to its own tile 0, R = the right fold from tile nk-1-p of
+//! the block rk-1 to the right; the same FluxRowJoin calls in the same order, so the
+//! same bits, without the ns x nk exchange rounds
+
+void RadiationVet::FluxTileGather(const int dir, const int nkd, const int nbd) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack;
+  const int nn[3] = {indcs.nx1, indcs.nx2, indcs.nx3};
+  const int na = (dir == 0) ? nn[1] : nn[0], nb = (dir == 2) ? nn[1] : nn[2];
+  const int nl = na*nb, ns = nbd/2, nw = 2*ns + 1, sz = 8*nkd*nl;
+  if (cln_fsjg.extent_int(0) < nmb || cln_fsjg.extent_int(1) < nw ||
+      cln_fsjg.extent_int(2) < sz) {
+    Kokkos::realloc(cln_fsjg, nmb, std::max(nw, cln_fsjg.extent_int(1)),
+                    std::max(sz, cln_fsjg.extent_int(2)));
+  }
+  auto jg = cln_fsjg;
+  auto jt = cln_fsjt[dir];
+  // block ns: the own segments (l, u, q)
+  AthFor("cln_fsjg", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*sz),
+  KOKKOS_LAMBDA(const int idx) {
+    const int m = idx/sz, r = idx%sz;
+    jg(m,ns,r) = jt(m,r/(8*nkd),r%(8*nkd));
+  });
+  // step t: block ns - t from the low neighbour's ns - t + 1, ns + t from the high's
+  Mesh *pm = pmy_pack->pmesh;
+  auto &nbr = pmy_pack->pmb->nghbr;
+  const int lo = (dir == 0) ? 0 : ((dir == 1) ? 8 : 24), hi = lo + 4;
+  const int me = global_variable::my_rank;
+  for (int t = 1; t <= ns; ++t) {
+    DevExeSpace().fence();
+#if MPI_PARALLEL_ENABLED
+    std::vector<MPI_Request> rq;   // (the solve's halo communicator, its own tags)
+    const MPI_Comm cm = (cln_hdl.comm != MPI_COMM_NULL) ? cln_hdl.comm : MPI_COMM_WORLD;
+#endif
+    for (int m = 0; m < nmb; ++m) {
+      for (int sd = 0; sd < 2; ++sd) {   // (0: from the low neighbour)
+        const NeighborBlock &b = nbr.h_view(m, sd ? hi : lo);
+        const int dst = sd ? ns + t : ns - t, src = sd ? ns + t - 1 : ns - t + 1;
+        if (b.rank == me) {
+          const int mb = b.gid - pm->gids_eachrank[me];
+          Kokkos::deep_copy(DevExeSpace(),
+                            Kokkos::subview(jg, m, dst, std::make_pair(0, sz)),
+                            Kokkos::subview(jg, mb, src, std::make_pair(0, sz)));
+          continue;
+        }
+#if MPI_PARALLEL_ENABLED
+        // (tag: the receiver's MeshBlock and side)
+        const int tr = 2*(b.gid - pm->gids_eachrank[b.rank]) + 1 - sd;
+        rq.resize(rq.size() + 2);
+        auto blk = [&](const int c) {return Kokkos::subview(jg, m, c, Kokkos::ALL).data();};
+        MPI_Irecv(blk(dst), sz, MPI_ATHENA_REAL, b.rank, 4400 + 2*m + sd, cm,
+                  &rq[rq.size() - 2]);
+        MPI_Isend(blk(ns + (sd ? 1 - t : t - 1)), sz, MPI_ATHENA_REAL, b.rank, 4400 + tr,
+                  cm, &rq[rq.size() - 1]);
+#endif
+      }
+    }
+#if MPI_PARALLEL_ENABLED
+    MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
+#endif
+  }
+  // the folds the rounds store: L in slot nk + p, R in slot 2 nk + (nk - p)%nk (the
+  // round rk at which it is kept, rk - 1 >= 1 blocks: tile 0's of a periodic line)
+  AthFor("cln_fsjw", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nl),
+  KOKKOS_LAMBDA(const int idx) {
+    const int m = idx/nl, l = idx%nl;
+    auto seg = [&](const int b, const int u, Real *o) {
+      for (int q = 0; q < 8; ++q) o[q] = jg(m,b,8*(nkd*l + u)+q);
+    };
+    Real f[8], s[8], h[8], ya[3], xb[3];
+    for (int p = 0; p < nkd; ++p) {
+      seg(0, p, f);   // (block ns to the left: index 0)
+      for (int b = 0; b < ns; ++b) {
+        for (int u = (b == 0) ? p + 1 : 0; u < nkd; ++u) {
+          seg(b, u, s);
+          FluxRowJoin(f, s, h, ya, xb);
+          for (int q = 0; q < 8; ++q) f[q] = h[q];
+        }
+      }
+      for (int q = 0; q < 8; ++q) jt(m,l,8*nkd+8*p+q) = f[q];
+      const int rk = (p == 0) ? ((nbd*nkd - 1)/2)/nkd + 1 : ns + 1;
+      if (rk < 2) continue;
+      const int u1 = nkd - 1 - p;
+      seg(ns + rk - 1, u1, f);
+      for (int b = ns + rk - 1; b > ns; --b) {
+        for (int u = (b == ns + rk - 1) ? u1 - 1 : nkd - 1; u >= 0; --u) {
+          seg(b, u, s);
+          FluxRowJoin(s, f, h, ya, xb);
+          for (int q = 0; q < 8; ++q) f[q] = h[q];
+        }
+      }
+      for (int q = 0; q < 8; ++q) jt(m,l,16*nkd+8*((nkd - p)%nkd)+q) = f[q];
+    }
+  });
 }
 
 }  // namespace radvet

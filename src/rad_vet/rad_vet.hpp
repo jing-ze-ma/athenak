@@ -692,6 +692,7 @@ class RadiationVet {
   void FluxSchur();
   void FluxSchurTile(const int gr[3], const int gs[3], const bool per[3],
                      const int ngd);
+  void FluxTileGather(const int dir, const int nkd, const int nbd);
   void CsLateralStress(const int e, const bool st = false, const int part = 0);
   void WriteBack();
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
@@ -790,6 +791,7 @@ class RadiationVet {
   DvceArray1D<Real> cln_mclc;    // (the Newton passes' momentum cap: the terms it moved)
   bool cln_fwb = false;     // clean_stag_fwb
   DvceArray3D<Real> cln_fsjt[3];   // (layout tile: the F join per tile, FluxTileArray)
+  DvceArray3D<Real> cln_fsjg;      // (FluxTileGather: the line's raw tile segments)
   std::array<RingMates, 3> cln_fwr;   // (fwb: the lines' MeshBlocks)
   DvceArray1D<Real> cln_fwbc;    // (fwb: the faces, their momentum sums |dp|, x1 dp)
   bool cln_fcone = false;   // flux_cone
