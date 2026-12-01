@@ -22,6 +22,8 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
+#include "utils/scratch_view.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -301,21 +303,37 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   auto hm_ = hold_m;
   const Real cc1 = c1, cc2 = two ? c2 : 0.0;
   // energy across the lower face of cell (k,j,i) in direction d (+ = towards +x_d)
+  auto fa = KOKKOS_LAMBDA(const int m, const int d, const int k, const int j,
+                          const int i) {
+    if (curv) return (d == 0) ? ar1(m,k,j,i) : ((d == 1) ? ar2(m,k,j,i) : ar3(m,k,j,i));
+    const auto &s = mbsize.d_view(m);
+    return (d == 0) ? s.dx2*s.dx3 : ((d == 1) ? s.dx1*s.dx3 : s.dx1*s.dx2);
+  };
   auto gf = KOKKOS_LAMBDA(const int m, const int d, const int k, const int j,
                           const int i) {
-    const Real phi = cc1*p1_(m,d,k,j,i) + cc2*p2_(m,d,k,j,i);
-    Real a;
-    if (curv) {
-      a = (d == 0) ? ar1(m,k,j,i) : ((d == 1) ? ar2(m,k,j,i) : ar3(m,k,j,i));
-    } else {
-      const auto &s = mbsize.d_view(m);
-      a = (d == 0) ? s.dx2*s.dx3 : ((d == 1) ? s.dx1*s.dx3 : s.dx1*s.dx2);
-    }
-    return a*phi;
+    return fa(m, d, k, j, i)*(cc1*p1_(m,d,k,j,i) + cc2*p2_(m,d,k,j,i));
   };
   auto cvol = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const auto &s = mbsize.d_view(m);
     return curv ? vol(m,k,j,i) : s.dx1*s.dx2*s.dx3;
+  };
+  // layered mesh: a coarse x1 interface face takes what its fine sub-faces' limiter
+  // withheld, t = sum (1 - R_donor) G_f (lw by LayerBV::FixFlux), so it telescopes
+  const bool lay = pmy_pack->pmesh->layered;
+  const auto ro = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
+  const DvceArray5D<Real> lw = !lay ? DvceArray5D<Real>() :
+      ScratchView<DvceArray5D<Real>>("t2_ffct_lw", nmb1 + 1, 1, p1_.extent_int(2),
+                                     p1_.extent_int(3), p1_.extent_int(4));
+  auto lfix = [&](const int c) {   // (slot c's R, its ghosts filled)
+    if (!lay) return;
+    par_for("vet_t2_ffct_lw", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (ro(2*m + s,0) != 1) return;
+      const int i = s ? ie + 1 : is;
+      const Real phi = cc1*p1_(m,0,k,j,i) + cc2*p2_(m,0,k,j,i);
+      lw(m,0,k,j,i) = (1.0 - fabs(iw_(m,c,k,j,(phi > 0.0) ? i - 1 : i)))*phi;
+    });
+    pmy_pack->pmesh->play->FixFlux(lw, 0, 1);
   };
   auto un_ = u1;   // (E^n: the limiter keeps th V E^n in a limited cell)
   const Real eth = t2_ffct_emin;
@@ -335,7 +353,14 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
       const int dk = (d == 2) ? 1 : 0, dj = (d == 1) ? 1 : 0, di = (d == 0) ? 1 : 0;
       // lower face: + = inflow, donor the lower neighbour
       Real g = gf(m, d, k, j, i);
-      if (g > 0.0) {
+      const bool cl = lay && d == 0 && i == is && ro(2*m,0) == 2;
+      const bool cu = lay && d == 0 && i == ie && ro(2*m + 1,0) == 2;
+      if (cl) {   // (the fine side's withheld t: the limited inflow g - t)
+        const Real t = fa(m, 0, k, j, i)*lw(m,0,k,j,i);
+        if (g > 0.0) {pi += g; pl += g - t;} else {po -= g;}
+        dw -= t;
+        lim = lim || (t != 0.0);
+      } else if (g > 0.0) {
         pi += g;
         const Real rn = fabs(iw_(m,sa,k-dk,j-dj,i-di));
         pl += rn*g;
@@ -346,7 +371,12 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
       }
       // upper face: + = outflow, donor this cell
       g = gf(m, d, k+dk, j+dj, i+di);
-      if (g > 0.0) {
+      if (cu) {
+        const Real t = fa(m, 0, k, j, i + 1)*lw(m,0,k,j,i + 1);
+        if (g > 0.0) {po += g;} else {pi -= g; pl -= g - t;}
+        dw += t;
+        lim = lim || (t != 0.0);
+      } else if (g > 0.0) {
         po += g;
         if (rc < 1.0) {dw += (1.0 - rc)*g; lim = true;}
       } else if (g < 0.0) {
@@ -407,6 +437,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
     });
   };
   for (int r = 0; r < 4096; ++r) {   // until none newly limited
+    lfix(sa);
     Real nv[2] = {0.0, 0.0};
     const bool zsel = r > 0;   // (every cell in round 0)
     const int s0 = sa, s1 = sb;
@@ -478,6 +509,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_cells += ncell;
   t2_ffct_rmax = std::max(t2_ffct_rmax, static_cast<Real>(nround));
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
+  lfix(ca);
   // apply: the E channel of every cell next to a limited face, then the face F channels
   Real lv[3] = {0.0, 0.0, 0.0}, qmin = 1.0e300;
   // a flat range (faster than a 4-D MDRange reduction)
