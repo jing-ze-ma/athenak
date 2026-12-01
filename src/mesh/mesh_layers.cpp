@@ -267,9 +267,9 @@ void LayerCheck(MeshBlockPack *pp) {
   if (pp->phydro != nullptr && (pp->phydro->pmlat != nullptr || pp->phydro->use_dfl)) {
     no = "<hydro>/merge_lat or dfloor_flux_limit";
   }
-  if (pp->pmhd != nullptr && (pp->pmhd->use_fofc || pp->pmhd->use_dfl)) {
-    no = "<mhd>/fofc or dfloor_flux_limit";
-  }
+  // (dfloor_flux_limit scales the final fluxes by the donor's factor, which the other
+  // layer neither sees nor sums: the interface face would not telescope)
+  if (pp->pmhd != nullptr && pp->pmhd->use_dfl) no = "<mhd>/dfloor_flux_limit";
   if (pp->phydro != nullptr && pp->pmhd != nullptr) no = "<hydro> with <mhd>";
   if ((pp->phydro != nullptr && (pp->phydro->psbox_u || pp->phydro->porb_u)) ||
       (pp->pmhd != nullptr && (pp->pmhd->psbox_u || pp->pmhd->porb_u))) {
@@ -510,9 +510,10 @@ void LayerBV::BuildPlan(Kind kind) {
       int role, t2, t1;
       SideTypes(pm, l.lx1, s, role, t2, t1);
       if (role == 0 || (conly && role == 1)) continue;
-      // (cs, the finer side's cells: one cell past a panel edge, the coarser block's seam
-      // ghost, the lateral slope's neighbour)
-      const int ex = (pm->use_cubed_sphere && kind == kCC && t2 == 1) ? 1 : 0;
+      // (cs, the finer side's cells and faces: one past a panel edge, the coarser block's
+      // seam ghost, the lateral slope's neighbour)
+      const int ex = (pm->use_cubed_sphere && t2 == 1 &&
+                      (kind == kCC || kind == kB1 || kind == kB2 || kind == kB3)) ? 1 : 0;
       const int row = l.lx1 + 2*s - 1, fo = pm->lay_f[row];
       const int no2 = pm->mesh_indcs.nx2/fo, no3 = td ? pm->mesh_indcs.nx3/fo : 1;
       const int nb2 = no2/nx2, nb3 = td ? no3/nx3 : 1;
@@ -1074,7 +1075,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto b1 = b.x1f, b2 = b.x2f, b3 = b.x3f;
   // spherical polar, cubed sphere: the other side's face areas f1 .. f3 and the own
   // ar1 .. ar3
-  const bool spg = sp || cs;
+  const bool spg = sp || cs, csg = cs;
   auto f1 = sfc[0], f2 = sfc[1], f3 = sfc[2];
   auto ar1 = pmy_pack->pcoord->area.x1f, ar2 = pmy_pack->pcoord->area.x2f;
   auto ar3 = pmy_pack->pcoord->area.x3f;
@@ -1161,8 +1162,9 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
     if (!p2 && (G2 < 0 || G2 >= no2)) return;
     if (td && !p3 && (G3 < 0 || G3 >= no3)) return;
     const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
-    const bool ok2 = c2 == 2 && (p2 || (G2 >= 1 && G2 + 1 < no2));
-    const bool ok3 = c3 == 2 && (p3 || (G3 >= 1 && G3 + 1 < no3));
+    // (cs: at a panel edge the coarse side's seam ghost faces are staged)
+    const bool ok2 = c2 == 2 && (p2 || csg || (G2 >= 1 && G2 + 1 < no2));
+    const bool ok3 = c3 == 2 && (p3 || csg || (G3 >= 1 && G3 + 1 < no3));
     const Real sg = (s == 0) ? -1.0 : 1.0;     // B1 along the distance from the interface
     const Real h1 = size.d_view(m).dx1, h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
     const int jc0 = js + c2*G2 - g02, kc0 = ks + (td ? c3*G3 - g03 : 0);
