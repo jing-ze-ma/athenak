@@ -582,6 +582,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
+    // face_opacity_x1: chi of an inner x1 face, the distance-weighted harmonic (default)
+    // or arithmetic mean of its two cells
+    const std::string fox = pin->GetOrAddString("rad_vet","face_opacity_x1","harmonic");
+    if (fox != "harmonic" && fox != "arithmetic") {
+      RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
+    }
+    cln_foxa = (fox == "arithmetic");
     // clean_cs_lz_abs = 2 (cubed sphere, the only form): the gas phi momentum is the
     // faces' absorption as its r and theta; the L_z it does not take is booked as the
     // radiation's (LzBook)

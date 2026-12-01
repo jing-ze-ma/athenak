@@ -62,6 +62,7 @@ void RadiationVet::FaceCoefficients() {
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
   const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
+  const bool fari = cln_foxa;   // (face_opacity_x1)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
   const int nd = (pmy_pack->pmesh->use_cubed_sphere && !cln_edd && !cln_sphere)
@@ -79,7 +80,7 @@ void RadiationVet::FaceCoefficients() {
                                     ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
-      const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
+      const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie, fari);
       // (g = max(|H|/J, eps C1/1.5) of the cell)
       auto gw = [&](const int kk, const int jj, const int ii) {
         Real h2 = 0.0;
