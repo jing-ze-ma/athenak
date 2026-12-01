@@ -1488,7 +1488,7 @@ class RadiationVet {
   bool ScGbHaloC(V &a, const int i, const int ws);
   void ScThetaInit();                  // node table and checks
   double ScThetaDmin() const;          // narrowest lateral spacing for the band
-  int ScPoleSlot(const int o, const int lx2) const;  // 0, 1 north, 2 south
+  int ScPoleSlot(const int o, const int lx2, const int nb2) const;  // 0, 1 N, 2 S
   Kokkos::View<int64_t*, DevMemSpace> vgd_scan_sums;   // ScScan2 chunk sums
   // vet_gd_halo_exact: the compact-halo lists cut to the band values the sweep reads
   // (marked from its ray geometry), senders told by one request per list build

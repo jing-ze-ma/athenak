@@ -390,14 +390,15 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
 
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::ScPoleSlot
-//! \brief pole slot of halo neighbour o of a block in theta row lx2: 1 N, 2 S, else 0
+//! \brief pole slot of halo neighbour o of a block in theta row lx2 of nb2: 1 N, 2 S,
+//! else 0
 
-int RadiationVet::ScPoleSlot(const int o, const int lx2) const {
+int RadiationVet::ScPoleSlot(const int o, const int lx2, const int nb2) const {
   if (!vgd_pol) {return 0;}
   const int oo = (o < 4) ? o : (o + 1);
   const int dj = oo%3 - 1;
   if (dj < 0 && lx2 == 0) {return 1;}
-  if (dj > 0 && lx2 == vgd_nb2 - 1) {return 2;}
+  if (dj > 0 && lx2 == nb2 - 1) {return 2;}
   return 0;
 }
 
@@ -431,30 +432,31 @@ void RadiationVet::ScThetaInit() {
   const int w = vgd_w, nx2b = indcs.nx2, c2w = nx2b + 2*w;
   const int nx = pm->mesh_indcs.nx2;
   const double t0 = pm->mesh_size.x2min, t1 = pm->mesh_size.x2max;
-  std::vector<double> node(nx);
-  for (int n = 0; n < nx; ++n) {
-    node[n] = 0.5*(ScThetaFace(pm, n) + ScThetaFace(pm, n + 1));
-  }
-  // global row J (within one period / mirror of the mesh) -> theta
-  auto nodeg = [&](const int J) -> double {
-    if (J >= 0 && J < nx) {return node[J];}
+  // global row J of a layer with lateral factor f (nx/f rows; within one period /
+  // mirror of the mesh) -> theta
+  auto nodeg = [&](const int J, const int f) -> double {
+    const int nr = nx/f;
+    auto node = [&](const int n) {
+      return 0.5*(ScThetaFace(pm, f*n) + ScThetaFace(pm, f*(n + 1)));
+    };
+    if (J >= 0 && J < nr) {return node(J);}
     if (vgd_pol) {   // extended chart beyond a pole: the mirror row
-      if (J < 0) {return -node[-1 - J];}
-      return 2.0*M_PI - node[2*nx - 1 - J];
+      if (J < 0) {return -node(-1 - J);}
+      return 2.0*M_PI - node(2*nr - 1 - J);
     }
     // periodic wedge: image of the other side's row
-    if (J < 0) {return node[J + nx] - (t1 - t0);}
-    return node[J - nx] + (t1 - t0);
+    if (J < 0) {return node(J + nr) - (t1 - t0);}
+    return node(J - nr) + (t1 - t0);
   };
   vgd_thn_h.assign(static_cast<size_t>(nmb)*c2w, 0.0);
   Kokkos::realloc(vgd_thn, nmb, c2w);
   auto tn_h = Kokkos::create_mirror_view(vgd_thn);
   const int g0 = pmy_pack->gids;
   for (int m = 0; m < nmb; ++m) {
-    const int lx2 = pm->lloc_eachmb[g0 + m].lx2;
+    const LogicalLocation &l = pm->lloc_eachmb[g0 + m];
     for (int jb = 0; jb < c2w; ++jb) {
-      const int J = lx2*nx2b + (jb - w);
-      const double v = nodeg(J);
+      const int J = l.lx2*nx2b + (jb - w);
+      const double v = nodeg(J, pm->LayF(l.lx1));
       vgd_thn_h[static_cast<size_t>(m)*c2w + jb] = v;
       tn_h(m,jb) = v;
     }

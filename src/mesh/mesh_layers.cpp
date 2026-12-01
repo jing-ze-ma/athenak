@@ -36,6 +36,7 @@
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_mergelat.hpp"
 #include "mhd/mhd.hpp"
+#include "diffusion/conduction.hpp"
 #include "rad_vet/rad_vet.hpp"
 
 namespace {
@@ -278,10 +279,12 @@ void LayerCheck(MeshBlockPack *pp) {
   if (pp->pmesh->use_cubed_sphere && pp->pradvet != nullptr) {
     no = "<rad_vet> on the cubed sphere (stages CS1, CS2: <hydro>, <mhd>)";
   }
-  // (polar x2 boundaries: <hydro>, <mhd> incl. Ohmic and ambipolar diffusion)
-  if (pp->pmesh->use_polar_boundary &&
-      (pp->pradvet != nullptr || (pp->phydro != nullptr && pp->phydro->pravg != nullptr))) {
-    no = "polar x2 boundaries and <rad_vet> or <mesh>/polar_ring_avg";
+  // (the implicit / super-time-stepped transverse conduction exchanges its own ghosts)
+  if ((pp->phydro != nullptr && pp->phydro->pcond != nullptr &&
+       pp->phydro->pcond->pbval_tr != nullptr) ||
+      (pp->pmhd != nullptr && pp->pmhd->pcond != nullptr &&
+       pp->pmhd->pcond->pbval_tr != nullptr)) {
+    no = "<hydro>/<mhd> rad_implicit_ang or rad_sts_all (conduction_transverse.cpp)";
   }
   if (!no.empty()) LayFatal("not supported yet with " + no);
   pp->pmesh->play->Geometry();
@@ -456,7 +459,8 @@ void LayerBV::Geometry() {
     auto rmv = plan[kCC].rm, rov = plan[kCC].ro, rpv = plan[kCC].rp;
     Real *q = stg[kCC].data();
     const int sz = n3s*n2s*n1s;
-    par_for("lay_geopole", DevExeSpace(), 0, plan[kCC].nr - 1, KOKKOS_LAMBDA(const int e) {
+    par_for("lay_geopole", DevExeSpace(), 0, plan[kCC].nr - 1,
+    KOKKOS_LAMBDA(const int e) {
       if (!rpv(e)) return;
       Real &t = q[(rmv(e)*3 + 1)*sz + rov(e)];
       t = (t < 0.5*M_PI) ? -t : 2.0*M_PI - t;
@@ -742,7 +746,9 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   plan[kCC].st = 0;
   const int nmb = pmy_pack->nmb_thispack, ng = id.ng, is = id.is, ie = id.ie;
   const int js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const bool td = pmy_pack->pmesh->three_d, p2 = per2 || pol2, p3 = per3;
+  // (across a pole only with the tangential pair known; else the pole is a wall, as
+  // <rad_vet>'s polar ghosts)
+  const bool td = pmy_pack->pmesh->three_d, p2 = per2 || (pol2 && im >= 0), p3 = per3;
   const int k0 = td ? ks - ng : ks, k1 = td ? ke + ng : ks;
   auto st = stg[kCC];
   auto in = inf.d_view;

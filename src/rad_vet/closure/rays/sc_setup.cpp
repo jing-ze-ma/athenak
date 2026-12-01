@@ -220,7 +220,7 @@ void RadiationVet::ScInit() {
   auto fi_h = Kokkos::create_mirror_view(vgd_x1fi);
   for (int m = 0; m < nmb; ++m) {fi_h(m) = 0;}
   if (pm->layered) {
-    if (vgd_sth) {   // (the band's theta node table, ScThetaInit, is the mesh's rows)
+    if (pm->use_grid_stretch_theta) {   // (ScThetaInit's row nodes: uniform theta)
       ScFatal("a stretched theta grid on a layered mesh is not supported yet");
     }
     auto ro = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pm->play->Roles());
@@ -737,9 +737,9 @@ void RadiationVet::ScHaloInit() {
     for (int o = 0; o < 8; ++o) {
       const int oo = (o < 4) ? o : (o + 1);       // skip the centre of the 3x3
       const int dk = oo/3 - 1, dj = oo%3 - 1;
-      const int pol = ScPoleSlot(o, l.lx2);
-      hp_h(8*m + o) = pol;
       const int n2 = rb2(l.lx1), n3 = rb3(l.lx1);
+      const int pol = ScPoleSlot(o, l.lx2, n2);
+      hp_h(8*m + o) = pol;
       const int l2 = (pol != 0) ? l.lx2 : (l.lx2 + dj + n2) % n2;
       const int l3 = (pol != 0) ? (l.lx3 + dk + n3/2 + n3) % n3
                                 : (l.lx3 + dk + n3) % n3;

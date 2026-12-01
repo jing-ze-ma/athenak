@@ -37,8 +37,7 @@ RingAvg::RingAvg(MeshBlockPack *ppack, ParameterInput *pin) : pmy_pack(ppack) {
   if (!pm->three_d) RavgFatal("needs a 3-D mesh");
   if (pm->multilevel) RavgFatal("SMR/AMR not supported");
   auto &ic = pm->mb_indcs;
-  const int nrow = pm->mesh_indcs.nx2;   // theta rows of the whole mesh
-  const int nphi = pm->mesh_indcs.nx3;
+  const int nrow = pm->mesh_indcs.nx2;   // theta rows of the whole mesh (finest layer)
 
   // the group size of a row doubles while 2 n sin(theta) <= tol
   const Real tol = 1.05;
@@ -51,12 +50,14 @@ RingAvg::RingAvg(MeshBlockPack *ppack, ParameterInput *pin) : pmy_pack(ppack) {
   std::vector<int> vm, vj, vn, vjg;
   std::vector<int> nrep(nrow, 1);   // per global row (report)
   for (int m = 0; m < nmb; ++m) {
-    const int lx2 = static_cast<int>(pm->lloc_eachmb[ppack->gids + m].lx2);
+    const LogicalLocation &l = pm->lloc_eachmb[ppack->gids + m];
+    const int lx2 = static_cast<int>(l.lx2);
+    const int nphi = pm->mesh_indcs.nx3/pm->LayF(l.lx1);   // (a layer's ring)
     for (int j = 0; j < n2; ++j) {
       hfac(m,j) = 1.0;
       if (j < ic.js || j > ic.je) continue;
       const int jg = lx2*ic.nx2 + (j - ic.js);
-      const int jp = std::min(jg, nrow - 1 - jg);   // row from the nearer pole
+      const int jp = std::min(jg, nrow/pm->LayF(l.lx1) - 1 - jg);   // (from a pole)
       // the doubling is capped by the half-ring (a mesh property), not by the
       // MeshBlock nx3, so the group size does not depend on the phi decomposition; a
       // block nx3 that the mesh-wide group size does not divide is refused below
@@ -103,6 +104,9 @@ RingAvg::RingAvg(MeshBlockPack *ppack, ParameterInput *pin) : pmy_pack(ppack) {
   if (pin->DoesParameterExist("mesh", "polar_ring_avg_filter")) {
     const std::string f = pin->GetString("mesh", "polar_ring_avg_filter");
     if (f == "fourier") {
+      if (pm->layered) {   // (its rings are keyed by the whole mesh's rows and nx3)
+        RavgFatal("polar_ring_avg_filter = fourier: not on a layered mesh yet");
+      }
       fourier = true;
       FourierInit(pin, vjg);
     } else if (f != "average") {
