@@ -364,10 +364,13 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums) {
     const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
     const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
                  : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
-    // (a coarser sender down a 1:2 interface: its outward-branch directions are not
-    // this pass's; -1 marks them, ScX1Layer's take)
-    const bool st = ib && ro(2*m,0) == 2 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
-    t_(m,q,ks + t/nx2,js + t % nx2,isrc) = st ? -1.0 : f*b_(m,q*nk + t);
+    // (a sender down a 1:2 interface: its outward-branch directions are not this
+    // pass's; a coarser one marks them -1 (ScX1Layer's take), a finer one sends its
+    // cell's S, which the coarse mean reads where the coarse cell's branch is inward)
+    const int k = ks + t/nx2, j = js + t % nx2;
+    const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
+    t_(m,q,k,j,isrc) = !st ? f*b_(m,q*nk + t)
+                           : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc)));
   });
   pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nv, false);
   par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
