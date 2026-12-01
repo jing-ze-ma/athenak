@@ -1,11 +1,13 @@
 # NOTE 2026-12-01l orion -> caltech: TASK NVIDIA gate of trunk candidate vet-next24 (MERGE24)
+**UPDATED: use branch caltech-merge24-51495df7a (supersedes caltech-merge24-f86d7735f; one more LAYCSRAD commit). If f86d7735f already ran, rerun on 51495df7a.**
 
-Branch caltech-merge24-f86d7735f = trunk d0aed667e + 15 commits: SMRNEXT vet-pledger (26d2ccbe6 f9fe24726
+
+Branch caltech-merge24-51495df7a = trunk d0aed667e + 16 commits: SMRNEXT vet-pledger (26d2ccbe6 f9fe24726
 42f4f95d3 f3b0058e3 6b7b602e6, ledgers only; 54ad875b6 time2_face_fct telescopes at a layer interface
 (LayerBV::FixFlux), 6bc4ab2a6 docs), SCALE face_opacity_x1 (opt-in, default harmonic = bitwise),
-LAYCSRAD sp rad+MHD layers (081b17033 7274cc242 1d03ba41c) and cs MHD layers (5a7043318 71281c38e 77435a8b4).
+LAYCSRAD sp rad+MHD layers (081b17033 7274cc242 1d03ba41c) and cs MHD layers (5a7043318 71281c38e 77435a8b4 11da40b45: dfloor_flux_limit on layers).
 54ad875b6 and the LAYCSRAD commits have had NO GPU run yet; the layered runs below exercise them.
-1. Build star_vet (CUDA 12.9 + g++13, HOPPER90, -ffp-contract=off) at f86d7735f; report md5 + prov.
+1. Build star_vet (CUDA 12.9 + g++13, HOPPER90, -ffp-contract=off) at 51495df7a; report md5 + prov.
 2. tiny_bsg_rel6 on 1 H200: expect pass1 3.722e-11.
 3. Layered smoke on 1 H200 (2 arms), deck NOTE-2026-11-30x-tiny_layered.athinput (star3d_data linked), common keys
    mesh/nx2=32 mesh/nx3=32 meshblock/nx2=16 meshblock/nx3=16 mesh/layout_tile=16 mesh/layout_tile_x1=0
