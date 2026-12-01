@@ -17,6 +17,7 @@
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "driver/driver.hpp"
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cell_locations.hpp"
@@ -110,6 +111,9 @@ void DflInit(F &flu, MeshBlockPack *pp) {
       Kokkos::realloc(flu.dfl_g[c], nmb, 1, n3, n2, n1);
     }
   }
+  if (pm->play != nullptr) {   // (0: the coarse side's outflow, 1-3: P moved, by face)
+    Kokkos::realloc(flu.dfl_lay, nmb, 4, n3, n2, n1 + 1);
+  }
   flu.pbval_dfl->InitializeBuffers(1);
   if (cs) {   // the panel-seam faces (bits: x2 lo / hi, x3 lo / hi); 5, 6: DflMomentum's
     flu.pbval_dfs->InitializeBuffers(7);   // g and donor rho
@@ -142,7 +146,10 @@ void DflInit(F &flu, MeshBlockPack *pp) {
 //! momentum and energy stay exact (no mass is created).  On the cubed sphere the donor
 //! across a panel seam (resampled ghosts) comes from the seam record pdfl_fs (seam_raw,
 //! the m/rho pair re-expressed on the receiver's basis).  Called by RKUpdate, on the
-//! final fluxes (the seam fluxes already averaged).
+//! final fluxes (the seam fluxes already averaged).  Layered mesh: a coarse cell's
+//! outflow through an interface is its fine sub-faces' (any sign), the fine side's ghost
+//! takes the coarse factor (constant), and the coarse faces then take the limited fine
+//! sub-faces' sum (LayerBV::FixFlux): the bound and M, E, P exact as on one level.
 
 template <class F>
 void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
@@ -165,6 +172,37 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
   auto f1 = flu.uflx.x1f, f2 = flu.uflx.x2f, f3 = flu.uflx.x3f;
   auto u0_ = flu.u0, u1_ = flu.u1, th = flu.dfl_th;
   Kokkos::deep_copy(th, 1.0);
+  // (the mass fluxes before the limiter: the outflows here and DflMomentum's weights)
+  const int idn = IDN;
+  auto all = Kokkos::ALL;
+  auto &f0 = *flu.pdfl_f0;
+  Kokkos::deep_copy(DevExeSpace(), f0.x1f, Kokkos::subview(f1, all, idn, all, all,
+                                                                 all));
+  if (md) Kokkos::deep_copy(DevExeSpace(), f0.x2f, Kokkos::subview(f2, all, idn, all,
+                                                                         all, all));
+  if (td) Kokkos::deep_copy(DevExeSpace(), f0.x3f, Kokkos::subview(f3, all, idn, all,
+                                                                         all, all));
+  // layered: a coarse interface face's outflow is that of its fine sub-faces out of the
+  // coarse cell (their signs may differ), summed as FixFlux sums the fluxes
+  LayerBV *lay = pm->play;
+  auto q1 = f0.x1f;
+  if (lay != nullptr) {
+    auto rl = lay->Roles();
+    auto o = flu.dfl_lay;
+    par_for("dfl_lay_o", DevExeSpace(), 0, 2*nmb - 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int ms, const int k, const int j) {
+      const int m = ms/2, s = ms - 2*m, i = s ? ie + 1 : is;
+      if (rl(ms, 0) == 1) {
+        o(m,0,k,j,i) = s ? fmin(q1(m,k,j,i), 0.0) : fmax(q1(m,k,j,i), 0.0);
+      }
+    });
+    lay->FixFlux(o, 0, 1);
+    par_for("dfl_lay_c", DevExeSpace(), 0, 2*nmb - 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int ms, const int k, const int j) {
+      const int m = ms/2, i = (ms - 2*m) ? ie + 1 : is;
+      if (rl(ms, 0) == 2) q1(m,k,j,i) = o(m,0,k,j,i);
+    });
+  }
   Real nlim = 0.0;
   Kokkos::parallel_reduce("dfl_th", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(DevExeSpace(),
                           {0, ks, js, is}, {nmb, ke + 1, je + 1, ie + 1}),
@@ -172,8 +210,8 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     const auto &sz = size.d_view(m);
     const Real w1 = curv ? 1.0 : 1.0/sz.dx1, w2 = curv ? 1.0 : 1.0/sz.dx2;
     const Real w3 = curv ? 1.0 : 1.0/sz.dx3;
-    Real q = (fmax(f1(m,IDN,k,j,i+1), 0.0)*(curv ? a1(m,k,j,i+1) : w1) +
-              fmax(-f1(m,IDN,k,j,i), 0.0)*(curv ? a1(m,k,j,i) : w1));
+    Real q = (fmax(q1(m,k,j,i+1), 0.0)*(curv ? a1(m,k,j,i+1) : w1) +
+              fmax(-q1(m,k,j,i), 0.0)*(curv ? a1(m,k,j,i) : w1));
     if (md) q += (fmax(f2(m,IDN,k,j+1,i), 0.0)*(curv ? a2(m,k,j+1,i) : w2) +
                   fmax(-f2(m,IDN,k,j,i), 0.0)*(curv ? a2(m,k,j,i) : w2));
     if (td) q += (fmax(f3(m,IDN,k+1,j,i), 0.0)*(curv ? a3(m,k+1,j,i) : w3) +
@@ -193,6 +231,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
   while (flu.pbval_dfl->RecvAndUnpackCC(th, flu.dfl_thc) == TaskStatus::incomplete) {}
   while (flu.pbval_dfl->ClearSend() == TaskStatus::incomplete) {}
   while (flu.pbval_dfl->ClearRecv() == TaskStatus::incomplete) {}
+  if (lay != nullptr) lay->FillCC(th, nullptr, -1, nullptr, 0, 1, false);   // (constant)
   auto w0_ = flu.w0, wd = flu.wder;
   const int nvar = NFluid(flu) + flu.nscalars;
   const bool gen = flu.peos->eos_data.IsGeneral(), eg = flu.use_etotgrav;
@@ -227,16 +266,6 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     flu.pbval_dfs->ClearFluxSend();
     flu.pbval_dfs->ClearFluxRecv();
   }
-  // (the mass fluxes before the limiter: DflMomentum's outflow weights)
-  const int idn = IDN;
-  auto all = Kokkos::ALL;
-  auto &f0 = *flu.pdfl_f0;
-  Kokkos::deep_copy(DevExeSpace(), f0.x1f, Kokkos::subview(f1, all, idn, all, all,
-                                                                 all));
-  if (md) Kokkos::deep_copy(DevExeSpace(), f0.x2f, Kokkos::subview(f2, all, idn, all,
-                                                                         all, all));
-  if (td) Kokkos::deep_copy(DevExeSpace(), f0.x3f, Kokkos::subview(f3, all, idn, all,
-                                                                         all, all));
   // dr = 1, 2, 3: the face's direction; the donor is (kd, jd, id); a seam face's outer
   // donor (the ghost side) comes from the record
   auto face = [=] KOKKOS_FUNCTION (const DvceArray5D<Real> &f, const DvceArray5D<Real> &r,
@@ -273,6 +302,8 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
       face(f3, r3, 3, m, k, j, i, eg ? p3(m,k,j,i) : 0.0, cs ? cet(m,k,j) : 0.0);
     });
   }
+  // layered: the coarse interface faces take the limited fine sub-faces' sum again
+  if (lay != nullptr) lay->FixFlux(f1, 0, -1, IM1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -288,7 +319,9 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
 //! the outflows A F before the limiter (pdfl_f0; g = P taken / sum, one exchange and on
 //! the cubed sphere the seam record, so both sides of a face move the same P), E fixed;
 //! a physical boundary face's share leaves the mesh (p_ledger: hflx).  After every
-//! momentum source of the stage; the x1 momentum and the heat are booked.
+//! momentum source of the stage; the x1 momentum and the heat are booked.  Layered: the
+//! donors' g into the ghosts (constant), and the P fine donors move into a coarse cell is
+//! summed on the coarse interface face (dfl_lay, LayerBV::FixFlux).
 
 template <class F>
 void DflMomentumT(F &flu, MeshBlockPack *pp) {
@@ -404,6 +437,32 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     while (flu.pbval_dfl->RecvAndUnpackCC(gc, flu.dfl_thc) == TaskStatus::incomplete) {}
     while (flu.pbval_dfl->ClearSend() == TaskStatus::incomplete) {}
     while (flu.pbval_dfl->ClearRecv() == TaskStatus::incomplete) {}
+    if (pm->play != nullptr) pm->play->FillCC(gc, nullptr, -1, nullptr, 0, 1, false);
+  }
+  // layered: the P a fine donor moves across an interface (per face area, the receiver's
+  // test on the fine side's ghost), summed onto the coarse face as FixFlux sums fluxes
+  Real drop = 0.0, dlay = 0.0;
+  LayerBV *lay = pm->play;
+  auto pl = flu.dfl_lay;
+  DvceArray2D<int> rl;
+  if (lay != nullptr) {
+    rl = lay->Roles();
+    Kokkos::parallel_reduce("dfl_lay_p", Kokkos::MDRangePolicy<Kokkos::Rank<3>>(
+                            DevExeSpace(), {0, ks, js}, {2*nmb, ke + 1, je + 1}),
+    KOKKOS_LAMBDA(const int ms, const int k, const int j, Real &sd) {
+      const int m = ms/2, s = ms - 2*m, ia = s ? ie : is, iff = ia + s;
+      if (rl(ms, 0) != 1) return;
+      bool bd;
+      const Real w = wout(m, 0, s, k, j, ia, bd);
+      const Real a = mt ? a1(m,k,j,iff) : 1.0/size.d_view(m).dx1;
+      const bool ok = w > 0.0 && !(u0_(m,IDN,k,j,ia + 2*s - 1) < g3(m,0,k,j,ia));
+      for (int n = 0; n < nc; ++n) {
+        pl(m,1+n,k,j,iff) = ok ? w/a*(n ? ((n == 1) ? g1 : g2) : g0)(m,0,k,j,ia) : 0.0;
+      }
+      const auto &sz = size.d_view(m);
+      if (w > 0.0 && !ok) sd += w*fabs(g0(m,0,k,j,ia))*(mt ? 1.0 : sz.dx1*sz.dx2*sz.dx3);
+    }, Kokkos::Sum<Real>(dlay));
+    lay->FixFlux(pl, 1, nc);
   }
   DvceArray5D<Real> r2 = g0, r3 = g0;
   DvceArray1D<int> sm;
@@ -431,7 +490,6 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
   // every cell at least as dense as the donor takes g of each donor whose outflow came
   // in, times that weight (a lighter cell does not: that P is not moved, counted), so no
   // floor gas is driven by the held gas's momentum
-  Real drop = 0.0;
   const int nji = nx2*nx1;
   Kokkos::parallel_reduce("dfl_gin", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*nx3*nji),
@@ -446,6 +504,12 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
         const int o = 2*s - 1;   // the neighbour across the face
         const int kn = k + o*(d == 2), jn = j + o*(d == 1), in_ = i + o*(d == 0);
         bool bd, bn;   // (its outflow into this cell: the face seen from the neighbour)
+        if (d == 0 && rl.extent_int(0) > 0 && rl(2*m + s, 0) == 2 &&
+            i == (s ? ie : is)) {   // (a coarse interface face: the fine side's sum)
+          const Real a = mt ? a1(m,k,j,i + s) : 1.0/sz.dx1;
+          for (int n = 0; n < nc; ++n) in[n] += a*pl(m,1+n,k,j,i + s);
+          continue;
+        }
         (void) wout(m, d, s, k, j, i, bd);
         const Real w = wout(m, d, 1 - s, kn, jn, in_, bn);
         if (bd || !(w > 0.0)) continue;
@@ -481,7 +545,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     u0_(m,IM1,k,j,i) += s*dq[0];
     if (!curv) {u0_(m,IM2,k,j,i) += s*dq[1]; u0_(m,IM3,k,j,i) += s*dq[2];}
   }, Kokkos::Sum<Real>(drop));
-  flu.dfl_dp[2] += drop;
+  flu.dfl_dp[2] += drop + dlay;
 }
 
 }  // namespace

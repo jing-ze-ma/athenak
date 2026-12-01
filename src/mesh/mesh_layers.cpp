@@ -264,12 +264,7 @@ void LayerCheck(MeshBlockPack *pp) {
       pp->pnr != nullptr || pp->pdyngr != nullptr) {
     no = "particles, self-gravity or relativity";
   }
-  if (pp->phydro != nullptr && (pp->phydro->pmlat != nullptr || pp->phydro->use_dfl)) {
-    no = "<hydro>/merge_lat or dfloor_flux_limit";
-  }
-  // (dfloor_flux_limit scales the final fluxes by the donor's factor, which the other
-  // layer neither sees nor sums: the interface face would not telescope)
-  if (pp->pmhd != nullptr && pp->pmhd->use_dfl) no = "<mhd>/dfloor_flux_limit";
+  if (pp->phydro != nullptr && pp->phydro->pmlat != nullptr) no = "<hydro>/merge_lat";
   if (pp->phydro != nullptr && pp->pmhd != nullptr) no = "<hydro> with <mhd>";
   if ((pp->phydro != nullptr && (pp->phydro->psbox_u || pp->phydro->porb_u)) ||
       (pp->pmhd != nullptr && (pp->pmhd->psbox_u || pp->pmhd->porb_u))) {

@@ -412,6 +412,7 @@ class MHD {
   DvceFaceFld5D<Real> *pdfl_fs = nullptr;
   DvceFaceFld4D<Real> *pdfl_f0 = nullptr;
   DvceArray5D<Real> dfl_g[4];
+  DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);

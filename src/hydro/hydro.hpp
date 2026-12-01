@@ -465,6 +465,7 @@ class Hydro {
   DvceFaceFld5D<Real> *pdfl_fs = nullptr;   // cubed sphere: the seam record
   DvceFaceFld4D<Real> *pdfl_f0 = nullptr;   // the mass fluxes before the limiter
   DvceArray5D<Real> dfl_g[4];   // DflMomentum: the removed P per outflow; 3 donor rho
+  DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;                  // cubed sphere: the seam faces of each block
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);
