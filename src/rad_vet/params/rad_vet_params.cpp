@@ -757,6 +757,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","verbose")) {
       cln_verbose = pin->GetInteger("rad_vet","verbose");
     }
+    // solver_halo_host: the solve's ghost messages through pinned host buffers, 0 none,
+    // 1 those to ranks on other nodes (GPU builds), 2 all (test); bitwise either way
+    cln_hhost = pin->GetOrAddInteger("rad_vet", "solver_halo_host", 0);
     // newton_conv = budget | strict. budget: every row measured in the cell's own step
     // budget S (sum of its gross terms), tolerance newton_conv_kappa x the step's
     // time-error estimate, between newton_tol and newton_conv_max, BiCGStab in that norm

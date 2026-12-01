@@ -838,6 +838,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing
   int cln_verbose = 0;          // verbose: 1 = also the per-solve diagnostics
+  int cln_hhost = 0;            // solver_halo_host (SolveHaloList::hof)
   int cln_pcsweep = 0;          // solver_sweep: +1 a 2nd red pass, +2 a post-sweep
   bool cln_steady = false;      // steady_init = steady: radiation relaxed before step 1
   int cln_steady_n = 50;        // steady_n: most pre-solve passes
@@ -970,6 +971,11 @@ class RadiationVet {
     DvceArray1D<int> rd, ldp, sdp;
     // device buffers on HIP too (GPU-aware MPI; host staging is copy bound on MI300A)
     DvceArray1D<Real> sbuf, rbuf;      // rbuf: two halves, alternate exchanges
+    // solver_halo_host: messages to off-node ranks (hof) go through pinned host copies
+    // of the buffers (one stream-ordered copy each way; the same bytes)
+    std::vector<char> hof;
+    std::vector<int> nrm;              // the posted receive lengths
+    Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> hsb, hrb;
     // face family of each on-rank, sent and received ghost (hsf, hrf on the host); per
     // mask set each entry's buffer offset and the message lengths by depth
     DvceArray1D<int> lf, sf, rf;

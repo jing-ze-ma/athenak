@@ -401,6 +401,19 @@ void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
       rc.insert(rc.end(), rg[r].begin(), rg[r].end());
       q.hrf.insert(q.hrf.end(), rf[r].begin(), rf[r].end());
     }
+    if (cln_hhost == 2 ||
+        (cln_hhost == 1 && !std::is_same<DevMemSpace, HostMemSpace>::value)) {
+      MPI_Comm nd;   // (the ranks of this node)
+      MPI_Comm_split_type(q.comm, MPI_COMM_TYPE_SHARED, me, MPI_INFO_NULL, &nd);
+      int nn;
+      MPI_Comm_size(nd, &nn);
+      std::vector<int> on(nn);
+      MPI_Allgather(&me, 1, MPI_INT, on.data(), 1, MPI_INT, nd);
+      MPI_Comm_free(&nd);
+      for (int r : q.rank) {
+        q.hof.push_back(cln_hhost == 2 || std::find(on.begin(), on.end(), r) == on.end());
+      }
+    }
 #endif
     auto mk = [](const char *nm, const std::vector<int> &v) {
       DvceArray1D<int> a(std::string(nm), std::max(v.size(), static_cast<size_t>(1)));
@@ -431,6 +444,10 @@ void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
     q.rf = mk("cln_hdl_rf", q.hrf);
     q.sbuf = decltype(q.sbuf)("cln_hdl_sbuf", std::max(q.ns, 1)*cln_hmax);
     q.rbuf = decltype(q.rbuf)("cln_hdl_rbuf", 2*std::max(q.nr, 1)*cln_hmax);
+    if (std::count(q.hof.begin(), q.hof.end(), 1) > 0) {
+      q.hsb = decltype(q.hsb)("cln_hdl_hsb", q.sbuf.extent(0));
+      q.hrb = decltype(q.hrb)("cln_hdl_hrb", q.rbuf.extent(0));
+    }
   }
   int bad = 0;
   Kokkos::parallel_reduce("cln_hd_chk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -539,10 +556,14 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
   const int nseg = static_cast<int>(q.rank.size());
   q.rq.assign(nseg, MPI_REQUEST_NULL);
   q.sq.assign(nseg, MPI_REQUEST_NULL);
-  Real *rb = q.rbuf.data() + static_cast<size_t>(q.par)*std::max(q.nr, 1)*cln_hmax;
+  const size_t hb = static_cast<size_t>(q.par)*std::max(q.nr, 1)*cln_hmax;
+  const bool ho = !q.hof.empty();
+  q.nrm.assign(nseg, 0);
   for (int s = 0; s < nseg; ++s) {
     // (the entries of depth <= dcur)
     const int nrs = msk ? mh->rlm[s*q.ng + q.dcur - 1] : q.rlend[s*q.ng + q.dcur - 1]*nc;
+    Real *rb = ((ho && q.hof[s]) ? q.hrb.data() : q.rbuf.data()) + hb;
+    q.nrm[s] = nrs;
     if (nrs > 0) {
       MPI_Irecv(rb + static_cast<size_t>(q.roff[s])*nc, nrs, MPI_ATHENA_REAL,
                 q.rank[s], 4245, q.comm, &q.rq[s]);
@@ -574,6 +595,14 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
     }
     o += s.nc;
   }
+  for (int s = 0; s < nseg && ho; ++s) {   // (the fence below covers the copies)
+    const size_t a = static_cast<size_t>(q.soff[s])*nc;
+    const int nss = msk ? mh->slm[s*q.ng + q.dcur - 1] : q.slend[s*q.ng + q.dcur - 1]*nc;
+    if (q.hof[s] && nss > 0) {
+      Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(q.hsb, std::make_pair(a, a + nss)),
+                        Kokkos::subview(sb, std::make_pair(a, a + nss)));
+    }
+  }
   if (q.ns > 0 || q.nr > 0) DevExeSpace().fence();
 #endif
   // (on-rank copy runs while the sends are posted; ghosts deeper than dcur kept)
@@ -599,7 +628,8 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
   for (int s = 0; s < nseg; ++s) {
     const int nss = msk ? mh->slm[s*q.ng + q.dcur - 1] : q.slend[s*q.ng + q.dcur - 1]*nc;
     if (nss > 0) {
-      MPI_Isend(sb.data() + static_cast<size_t>(q.soff[s])*nc, nss,
+      MPI_Isend(((ho && q.hof[s]) ? q.hsb.data() : sb.data()) +
+                static_cast<size_t>(q.soff[s])*nc, nss,
                 MPI_ATHENA_REAL, q.rank[s], 4245, q.comm, &q.sq[s]);
     }
   }
@@ -626,6 +656,13 @@ void RadiationVet::HaloFinish(const std::vector<GSeg<T>> &sg) {
   auto ro = msk ? HaloMask(ky).ro : q.rc, rf = q.rf;
   auto rb = q.rbuf;
   const size_t b = static_cast<size_t>(q.par)*std::max(q.nr, 1)*cln_hmax;
+  for (int s = 0; s < nseg && !q.hof.empty(); ++s) {   // (stream order: before unpack)
+    const size_t a = b + static_cast<size_t>(q.roff[s])*nc;
+    if (q.hof[s] && q.nrm[s] > 0) {
+      Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(rb, std::make_pair(a, a + q.nrm[s])),
+                        Kokkos::subview(q.hrb, std::make_pair(a, a + q.nrm[s])));
+    }
+  }
   const int dc = q.dcur;
   int o = 0;
   for (auto &s : sg) {
