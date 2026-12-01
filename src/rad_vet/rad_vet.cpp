@@ -232,6 +232,7 @@ void RadiationVet::FrefLevel() {
   // (a fresh start's first cycle keeps the pgen's: its F is the initial column's, no
   // transport solution yet)
   if (!fref_lvl || pmy_pack->pmesh->ncycle == 0) return;
+  if (!cln_init) InitArrays();   // (a restart: cln_fref before the first solve)
   auto fr = cln_fref;
   auto a = arad_ref;
   auto &id = pmy_pack->pmesh->mb_indcs;
