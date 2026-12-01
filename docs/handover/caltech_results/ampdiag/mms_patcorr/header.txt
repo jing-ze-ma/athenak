@@ -1,0 +1,1 @@
+run prod_c1_1124/m35mms (Caltech production M35MMS); hydro_w dumps 00432..00480 step 2 (25 hourly, t 7.776e5..8.640e5 s = 9.0..10.0 d); table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt; mu 0.6215 gamma 5/3; job 9034675 (CPU, 249 s, rc 0, 3.7 GB)

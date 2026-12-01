@@ -1,0 +1,87 @@
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00432.bin t 777606.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00434.bin t 781204.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00436.bin t 784802.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00438.bin t 788400.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00440.bin t 792009.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00442.bin t 795604.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00444.bin t 799202.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00446.bin t 802800.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00448.bin t 806408.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00450.bin t 810002.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00452.bin t 813606.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00454.bin t 817204.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00456.bin t 820802.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00458.bin t 824411.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00460.bin t 828007.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00462.bin t 831601.0 tau_bottom_min 3.34e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00464.bin t 835205.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00466.bin t 838801.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00468.bin t 842409.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00470.bin t 846009.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00472.bin t 849602.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00474.bin t 853207.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00476.bin t 856801.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00478.bin t 860406.0 tau_bottom_min 3.33e+06
+/resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35mms/bin/m35mms.hydro_w.00480.bin t 864000.0 tau_bottom_min 3.34e+06
+t[d] spatial_rms corr_len_cells
+9.0001 0.3398 12
+9.0417 0.3824 10
+9.0834 0.3750 11
+9.1250 0.3458 11
+9.1668 0.3918 14
+9.2084 0.3709 12
+9.2500 0.3523 10
+9.2917 0.3804 11
+9.3334 0.3120 10
+9.3750 0.3626 10
+9.4167 0.3431 10
+9.4584 0.3662 12
+9.5000 0.3546 13
+9.5418 0.3491 10
+9.5834 0.3383 9
+9.6250 0.3559 11
+9.6667 0.3276 11
+9.7083 0.3297 9
+9.7501 0.3875 11
+9.7918 0.3280 10
+9.8334 0.3579 14
+9.8751 0.3258 16
+9.9167 0.3600 9
+9.9584 0.3517 10
+10.0000 0.3819 12
+pattern correlation matrix (rows/cols = dumps in time order)
+ 1.00  0.13  0.01  0.04  0.06 -0.01 -0.03 -0.04  0.03  0.09  0.06  0.03  0.06  0.09  0.04  0.07 -0.02 -0.07 -0.04 -0.03  0.01 -0.00 -0.05  0.00 -0.01
+ 0.13  1.00  0.09 -0.06 -0.01 -0.07 -0.05  0.00 -0.03 -0.06 -0.05 -0.03 -0.03 -0.01 -0.02 -0.05  0.02  0.05  0.09  0.04 -0.05 -0.02  0.03 -0.00 -0.05
+ 0.01  0.09  1.00  0.05 -0.16  0.02 -0.03 -0.06 -0.04 -0.07 -0.02  0.06  0.02  0.06 -0.05 -0.07  0.07 -0.03 -0.07 -0.04  0.00 -0.05 -0.02 -0.07  0.03
+ 0.04 -0.06  0.05  1.00  0.21  0.04  0.05  0.08 -0.02 -0.07  0.01  0.10  0.00  0.08  0.06 -0.02  0.06 -0.02 -0.03 -0.01  0.13 -0.02 -0.01  0.04  0.09
+ 0.06 -0.01 -0.16  0.21  1.00  0.14  0.05  0.12  0.15  0.08 -0.02  0.07  0.07  0.14  0.08 -0.10 -0.08  0.04  0.10  0.13  0.11  0.03 -0.03 -0.02  0.03
+-0.01 -0.07  0.02  0.04  0.14  1.00  0.10 -0.02  0.05  0.06 -0.01  0.03 -0.00  0.05  0.08  0.02 -0.07 -0.01  0.06  0.08  0.08 -0.00 -0.08 -0.09  0.00
+-0.03 -0.05 -0.03  0.05  0.05  0.10  1.00  0.12 -0.00  0.04  0.02  0.09  0.01 -0.04 -0.05  0.03 -0.05  0.08  0.07  0.02  0.01  0.03  0.01 -0.01 -0.03
+-0.04  0.00 -0.06  0.08  0.12 -0.02  0.12  1.00  0.09 -0.06 -0.08 -0.01  0.03 -0.04  0.01 -0.04  0.03  0.04  0.02  0.14  0.01  0.02  0.02 -0.01  0.05
+ 0.03 -0.03 -0.04 -0.02  0.15  0.05 -0.00  0.09  1.00  0.16 -0.08  0.04  0.08  0.14  0.05 -0.02 -0.12 -0.01  0.02  0.13  0.02  0.07  0.03 -0.06  0.07
+ 0.09 -0.06 -0.07 -0.07  0.08  0.06  0.04 -0.06  0.16  1.00  0.01 -0.02  0.06  0.01 -0.05 -0.05 -0.07  0.05  0.05 -0.01 -0.05  0.05 -0.00  0.02  0.12
+ 0.06 -0.05 -0.02  0.01 -0.02 -0.01  0.02 -0.08 -0.08  0.01  1.00  0.08 -0.00 -0.02  0.01  0.01 -0.01  0.05 -0.07  0.03  0.02  0.05 -0.06  0.00  0.06
+ 0.03 -0.03  0.06  0.10  0.07  0.03  0.09 -0.01  0.04 -0.02  0.08  1.00  0.24  0.06  0.11 -0.07 -0.05 -0.04  0.02  0.10  0.09  0.01  0.03  0.05  0.01
+ 0.06 -0.03  0.02  0.00  0.07 -0.00  0.01  0.03  0.08  0.06 -0.00  0.24  1.00  0.22  0.04 -0.10 -0.08 -0.09  0.01  0.04  0.01  0.03  0.04 -0.02  0.01
+ 0.09 -0.01  0.06  0.08  0.14  0.05 -0.04 -0.04  0.14  0.01 -0.02  0.06  0.22  1.00  0.03 -0.03 -0.02 -0.03 -0.01 -0.01  0.02 -0.02 -0.03 -0.10 -0.01
+ 0.04 -0.02 -0.05  0.06  0.08  0.08 -0.05  0.01  0.05 -0.05  0.01  0.11  0.04  0.03  1.00  0.01 -0.01  0.02  0.04  0.12  0.08  0.02  0.02 -0.01 -0.05
+ 0.07 -0.05 -0.07 -0.02 -0.10  0.02  0.03 -0.04 -0.02 -0.05  0.01 -0.07 -0.10 -0.03  0.01  1.00  0.18 -0.02 -0.03  0.07  0.08  0.04 -0.02  0.08  0.02
+-0.02  0.02  0.07  0.06 -0.08 -0.07 -0.05  0.03 -0.12 -0.07 -0.01 -0.05 -0.08 -0.02 -0.01  0.18  1.00  0.10 -0.05  0.02  0.09  0.07  0.05  0.05  0.16
+-0.07  0.05 -0.03 -0.02  0.04 -0.01  0.08  0.04 -0.01  0.05  0.05 -0.04 -0.09 -0.03  0.02 -0.02  0.10  1.00  0.17  0.04  0.02  0.08  0.04  0.02  0.03
+-0.04  0.09 -0.07 -0.03  0.10  0.06  0.07  0.02  0.02  0.05 -0.07  0.02  0.01 -0.01  0.04 -0.03 -0.05  0.17  1.00  0.15  0.01  0.02  0.04 -0.01 -0.06
+-0.03  0.04 -0.04 -0.01  0.13  0.08  0.02  0.14  0.13 -0.01  0.03  0.10  0.04 -0.01  0.12  0.07  0.02  0.04  0.15  1.00  0.25  0.06  0.01  0.08  0.06
+ 0.01 -0.05  0.00  0.13  0.11  0.08  0.01  0.01  0.02 -0.05  0.02  0.09  0.01  0.02  0.08  0.08  0.09  0.02  0.01  0.25  1.00  0.18 -0.06  0.05  0.03
+-0.00 -0.02 -0.05 -0.02  0.03 -0.00  0.03  0.02  0.07  0.05  0.05  0.01  0.03 -0.02  0.02  0.04  0.07  0.08  0.02  0.06  0.18  1.00  0.13 -0.01  0.15
+-0.05  0.03 -0.02 -0.01 -0.03 -0.08  0.01  0.02  0.03 -0.00 -0.06  0.03  0.04 -0.03  0.02 -0.02  0.05  0.04  0.04  0.01 -0.06  0.13  1.00  0.09  0.06
+ 0.00 -0.00 -0.07  0.04 -0.02 -0.09 -0.01 -0.01 -0.06  0.02  0.00  0.05 -0.02 -0.10 -0.01  0.08  0.05  0.02 -0.01  0.08  0.05 -0.01  0.09  1.00  0.09
+-0.01 -0.05  0.03  0.09  0.03  0.00 -0.03  0.05  0.07  0.12  0.06  0.01  0.01 -0.01 -0.05  0.02  0.16  0.03 -0.06  0.06  0.03  0.15  0.06  0.09  1.00
+per-column temporal rms (linear detrend) 0.3319; patch = 12 cells
+block   1: rms 0.3319 scaled 0.0277
+block   2: rms 0.3267 scaled 0.0544
+block   4: rms 0.3135 scaled 0.1045
+block   8: rms 0.2848 scaled 0.1899
+block  16: rms 0.2332 scaled 0.3109
+block  32: rms 0.1610 scaled 0.4293
+block  64: rms 0.0830 scaled 0.4425
+block 128: rms 0.0445 scaled 0.4746
+block 256: rms 0.0211 scaled 0.4496
