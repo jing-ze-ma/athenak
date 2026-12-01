@@ -19,6 +19,7 @@
 #include "globals.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/cell_locations.hpp"
 #include "coordinates/coordinates.hpp"
@@ -298,6 +299,11 @@ void RadiationVet::FluidRefresh(Driver *pdrive, bool lat) {
     (void) pm->pbval_u->ClearSend();
     (void) pm->pbval_u->ClearRecv();
     (void) pm->pbval_u->RecvAndUnpackCC(pm->u0, pm->coarse_u0);
+    if (pmy_pack->pmesh->play != nullptr) {   // (layered: the interface ghosts, as RecvB)
+      pmy_pack->pmesh->play->FillCC(pm->u0, &pm->b0, (pm->nmhd > 4) ? IEN : -1,
+                                    pm->use_etotgrav ? &pm->phicc0 : nullptr, 0, -1, true,
+                                    IM1);
+    }
     (void) pm->ApplyPhysicalBCs(pdrive, 0);
     (void) pm->Prolongate(pdrive, 0);
     (void) pm->ConToPrim(pdrive, 0);

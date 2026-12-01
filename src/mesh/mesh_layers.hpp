@@ -35,8 +35,8 @@
 //! centroid);
 //! the coarse face's flux is sum A_f F_f / A_c, and of m_phi the torque form
 //! sum A_f Rbar_f F_f / (A_c Rbar_c) (Rbar the face's mean arm, as am_transport): M, E,
-//! the radial budget and L_z telescope.  <rad_vet> (closure_form = eddington) takes the
-//! same sums: its x1 faces carry E and the radial momentum, no L_z.  <mhd> takes the
+//! the radial budget and L_z telescope.  <rad_vet> takes the same sums: its x1 faces
+//! carry E and the radial momentum, no L_z (with <hydro> or <mhd>).  <mhd> takes the
 //! coordinate areas and edge lengths (the other side's, staged once): a coarse ghost face
 //! is the area mean of its children, a coarse interface edge's EMF the length mean of
 //! the fine edges on it (L_c E_c = sum L_f E_f), and the fine ghost faces solve the

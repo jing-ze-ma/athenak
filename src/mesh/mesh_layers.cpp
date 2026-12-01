@@ -241,7 +241,7 @@ void Mesh::LayerSetup(ParameterInput *pin) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void LayerCheck
-//! \brief stage A (hydro / MHD), D (spherical polar: hydro, MHD, <rad_vet> eddington):
+//! \brief stage A (hydro / MHD), D (spherical polar: hydro, MHD, <rad_vet>):
 //! every other module and the hydro options whose exchanges assume one level stop the
 //! run; then the geometry (LayerBV::Geometry, after the coordinates)
 
@@ -267,16 +267,8 @@ void LayerCheck(MeshBlockPack *pp) {
       (pp->pmhd != nullptr && (pp->pmhd->psbox_u || pp->pmhd->porb_u))) {
     no = "the shearing box (its x2 shifts walk the whole mesh's MeshBlock tree)";
   }
-  // (stage D: spherical polar with <hydro> or <mhd>, and <rad_vet> with closure_form =
-  // eddington: D = I/3, x1 faces carry no L_z, the interface sums take the areas as the
-  // hydro's)
-  const bool sp = pp->pmesh->use_spherical_polar;
-  if (sp && pp->pmhd != nullptr && pp->pradvet != nullptr) {
-    no = "<rad_vet> with <mhd> on spherical polar";
-  }
-  if (sp && pp->pradvet != nullptr && !pp->pradvet->cln_edd && !pp->pradvet->vgd_on) {
-    no = "<rad_vet> on spherical polar with closure_form other than eddington or sc rays";
-  }
+  // (stage D: spherical polar with <hydro> or <mhd> and <rad_vet>: its x1 faces carry E
+  // and the radial momentum, their areas the hydro's; L_z rides the x3 faces)
   if (pp->pmesh->use_cubed_sphere && (pp->pmhd != nullptr || pp->pradvet != nullptr)) {
     no = "<mhd> or <rad_vet> on the cubed sphere (stage CS1: <hydro> only)";
   }
