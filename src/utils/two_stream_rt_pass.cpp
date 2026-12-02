@@ -4131,7 +4131,10 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               // several rows: a pipeline from the top row down, the carry Y_up and ln
               // Phi at the row's lower face; the contact at a row's lowest face reads
               // the cell below it, kappa rho handed up into ck_kro's slot is - 1 (and
-              // its s, which ck_vef_formal leaves in slot is)
+              // its s, which ck_vef_formal leaves in slot is).  Layered rows: fine
+              // sub-columns over a coarse one are parallel one-ports, so their mean Y_up,
+              // I and G (per steradian) are exact; under a coarse one every sub-column
+              // takes the coarse column's as its own (exact when they agree laterally)
               if (mr_) {
                 auto rec = cbuf(7, npr6);
                 par_for("ck_f6_halo", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,

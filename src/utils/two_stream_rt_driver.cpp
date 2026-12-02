@@ -1147,7 +1147,9 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       run(3);
       // the one-block single-lane Thomas recurrences, row after row: forward from the
       // bottom carrying (c', d', bad), back from the top carrying (x, -, bad); a row the
-      // column does not reach hands the carry on
+      // column does not reach hands the carry on.  Layered rows: a coarse cell over fine
+      // ones couples to their mean state (stage 2), so the mean (c', d') is the exact
+      // elimination; fine cells over a coarse one take its (c', d') as their own
       auto co = mq.co, ci = mq.ci;
       auto rwv = cm_->row;
       cm_->Pipe(+1, mq.co, mq.ci, [&](const int r, const bool first) {
