@@ -1015,9 +1015,16 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
   // MeshBlock forms them, so the history adds the same values in the same order: the
   // bottom row's wall fluxes and the cut row's interior flux come through the ColumnMap
   // (the cut row: the lowest with icut <= ie; the rows above start at icut = is), the
-  // absorbed stellar power is summed up the column row after row
+  // absorbed stellar power is summed up the column row after row.  Layered rows (a
+  // coarse column and its fine sub-columns): every MeshBlock adds its own share, the top
+  // row the top's terms, the bottom row the bottom's, the cut's row the wall's, every
+  // row its cells' absorbed power.
   ts::ColumnMap *cm = ts::rt_colmap;
   const bool mr = (cm != nullptr);
+  const bool lay = mr && cm->rmax > 1;
+  const bool hicw = lay && ts::rt_icw_ptr != nullptr;
+  auto icw = hicw ? *ts::rt_icw_ptr : DvceArray3D<int>();
+  const int nx1 = ie - is + 1;
   static DvceArray4D<Real> *hrec = nullptr, *hco = nullptr, *hci = nullptr;
   static DvceArray5D<Real> *hcol = nullptr;
   if (mr && (hrec == nullptr || hrec->extent_int(0) != nmb)) {
@@ -1035,7 +1042,7 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
   auto hlw = mr ? *hco : DvceArray4D<Real>();
   auto rwv = mr ? cm->row : DvceArray1D<int>();
   const int ntop = mr ? cm->nrow - 1 : 0;
-  if (mr) {
+  if (mr && !lay) {
     par_for("dhj_flux_hist_row", DevExeSpace(), 0, nmb-1, 0, nx3-1, 0, nx2-1,
     KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
       const int k = ks + kk, j = js + jj;
@@ -1076,10 +1083,12 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     const int kj = idx - m*(nx3*nx2);
     const int k = ks + kj/nx2;
     const int j = js + kj - (kj/nx2)*nx2;
-    if (mr && rwv(m) != ntop) return;            // (the column's top row adds it)
+    if (mr && !lay && rwv(m) != ntop) return;    // (the column's top row adds it)
     const int kk = k - ks, jj = j - js;
-    const Real at = area(m,k,j,ie+1);
-    const Real ab = mr ? hcl(m,0,3,kk,jj) : area(m,k,j,is);
+    const bool tp = !lay || rwv(m) == ntop, bt = !lay || rwv(m) == 0;
+    const bool own = !mr || lay;                 // the terms of the own cells
+    const Real at = tp ? area(m,k,j,ie+1) : 0.0;
+    const Real ab = (mr && !lay) ? hcl(m,0,3,kk,jj) : (bt ? area(m,k,j,is) : 0.0);
     Real lir = 0.0, lrf = 0.0, lsw = 0.0, lbot = 0.0, lin = 0.0;
     if (rad) {
       const int ic = icut(m,k,j);
@@ -1087,12 +1096,14 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
         Real ft = 0.0, fc = 0.0;
         for (int b=0; b<nblk; ++b) {
           ft += fb(m,b,ie+1,k,j);
-          if (!mr) fc += fb(m,b,ic,k,j);
+          if (own) fc += fb(m,b,ic,k,j);
         }
         lir = ft*at;
-        if (!mr) lbot = fc*area(m,k,j,ic);
-        if (mr) lsw = hlw(m,0,kk,jj);
-        for (int i=ic; i<=ie && !mr; ++i) {
+        const bool wall = !lay || (hicw ? (icw(m,k,j) == ic + rwv(m)*nx1)
+                                        : (rwv(m) == 0 || ic > is));
+        if (own && wall) lbot = fc*area(m,k,j,ic);
+        if (mr && !lay) lsw = hlw(m,0,kk,jj);
+        for (int i=ic; i<=ie && own; ++i) {
           Real q = 0.0;
           for (int b=0; b<nblk; ++b) q += qb(m,b,i,k,j);
           lsw += q*vol(m,k,j,i);
@@ -1102,7 +1113,7 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
       lin = (mu0 > 0.0) ? fstar*mu0*at : 0.0;
       lrf = arat*lsw;
     }
-    for (int q=0; q<=ntop && mr; ++q) {
+    for (int q=0; q<=ntop && mr && !lay; ++q) {
       if (hcl(m,q,4,kk,jj) > 0.0) {
         lbot = hcl(m,q,0,kk,jj);
         break;
@@ -1116,9 +1127,9 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     const Real fet = (fav ? fav_(m,0,k,j) : fx1(m,IEN,k,j,ie+1))
                      + (rkb ? rkb_(m,5,k,j) : 0.0);
     const Real fmt = fav ? fav_(m,1,k,j) : fx1(m,IDN,k,j,ie+1);
-    const Real feb = mr ? hcl(m,0,1,kk,jj) : ((fav ? fav_(m,2,k,j) : fx1(m,IEN,k,j,is))
-                                              + (rkb ? rkb_(m,4,k,j) : 0.0));
-    const Real fmb = mr ? hcl(m,0,2,kk,jj) : (fav ? fav_(m,3,k,j) : fx1(m,IDN,k,j,is));
+    const Real feb = !own ? hcl(m,0,1,kk,jj) : ((fav ? fav_(m,2,k,j) : fx1(m,IEN,k,j,is))
+                                               + (rkb ? rkb_(m,4,k,j) : 0.0));
+    const Real fmb = !own ? hcl(m,0,2,kk,jj) : (fav ? fav_(m,3,k,j) : fx1(m,IDN,k,j,is));
     hvars.the_array[4] = fet*at + lir - lsw;
     hvars.the_array[5] = feb*ab + lbot;
     hvars.the_array[6] = fmt*at;
