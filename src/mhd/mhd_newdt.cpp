@@ -25,6 +25,7 @@
 #include "srcterms/srcterms.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/matter/rad_vet_signal.hpp"
 
 namespace mhd {
 
@@ -105,39 +106,9 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
   // hydro signal speed.  Off: no change (the gas fast speed, bitwise).
   // <mhd>/dt_floor_courant = C (0 = off): floor gas takes dt <= C/sum_d (|v_d| + c_d)/h_d
   const Real dfc_ = (dfc_key > 0.0) ? dfc_key/pmy_pack->pmesh->cfl_no : 0.0;
-  Real fcr_ = 0.0;
-  if (dfc_ > 0.0) {
-    if (pmy_pack->pradvet == nullptr || pmy_pack->pradvet->fcap_rho <= 0.0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/dt_floor_courant needs <rad_vet>/floorcap_rho > 0"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    fcr_ = pmy_pack->pradvet->fcap_rho;
-  }
-  const bool rss_ = rad_signal_speed, rsi_ = rss_inertia, rsd_ = rss_diff;
-  const bool rsp_ = rss_phase;
-  Real rss_cl = 1.0, rss_ch = 1.0;
-  DvceArray5D<Real> erad_, kopc_, vcel_;
-  radvet::CsGeoArrays gn_;
-  int rss_mode = 0;          // 0 isotropic E/3, 4 vet_sc, 5 clean
-  if (rss_) {
-    auto *prm = pmy_pack->pradvet;
-    if (prm == nullptr) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/rad_signal_speed = true needs a <rad_vet> block"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    erad_ = prm->u0;
-    kopc_ = prm->opac;
-    rss_cl = prm->c_light;
-    rss_ch = prm->chat;
-    // the same selection decides what a restart file carries (RadiationVet::RssPrime)
-    rss_mode = prm->RssMode();
-    if (rss_mode >= 4) vcel_ = (rss_mode == 5) ? prm->cln_s : prm->vet_cell;
-    if (rss_mode == 5) gn_ = prm->cln_gn;   // (cubed sphere: D Cartesian)
-  }
+  const Real fcr_ = radvet::FloorCourantRho(pmy_pack, "mhd", dfc_);
+  const radvet::RssArgs rss_ = radvet::RssSetup(pmy_pack, "mhd", rad_signal_speed,
+                                                 rss_inertia, rss_diff, rss_phase);
 
   if (pdriver->time_evolution == TimeEvolution::kinematic) {
     // find smallest (dx/v) in each direction for advection problems
@@ -272,23 +243,10 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
         max_dv3 = fabs(w0_(m,IVZ,k,j,i))
                  + (cs_ ? cf/sncell_(m,k,j) : cf);
 
-        if (rss_) {
+        if (rss_.on) {
           // <mhd>/rad_signal_speed: the same closure diagonal, equilibrium sound speed
           // and taper as hydro_newdt.cpp, then the fast speed with a^2 -> c_d^2
           const Real d = w_d;
-          const Real er = fmax(erad_(m,radvet::VET_E,k,j,i), 0.0);
-          Real dd[3] = {1.0/3.0, 1.0/3.0, 1.0/3.0};
-          if (rss_mode >= 4) {   // (5: clean's cln_s, 0 before its first closure: 1/3)
-            const int d0 = (rss_mode == 5) ? radvet::CLN_D11 : radvet::VETRAY_D11;
-            if (rss_mode == 4 || vcel_(m,d0,k,j,i) > 0.0) {
-              for (int a = 0; a < 3; ++a) {
-                dd[a] = (rss_mode == 5 && use_cubed_sphere) ?
-                        ((a == 0) ? radvet::DirDuu(vcel_, gn_, radvet::CLG_R, m, k, j, i)
-                                  : radvet::DirDuuNormal(vcel_, gn_, a, m, k, j, i)) :
-                        vcel_(m,d0+a,k,j,i);
-              }
-            }
-          }
           // the gas sound speed squared of the fast speeds above
           Real cg2;
           if (eos.IsGeneral()) {
@@ -298,7 +256,6 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
           } else {
             cg2 = eos.iso_cs*eos.iso_cs;
           }
-          const Real kt = fmax(kopc_(m,radvet::VET_OP_T,k,j,i), 0.0);
           Real h[3];
           if (use_cubed_sphere || use_spherical_polar || cart_str1) {
             h[0] = dx1_(m,k,j,i); h[1] = dx2_(m,k,j,i); h[2] = dx3_(m,k,j,i);
@@ -306,27 +263,13 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
             h[0] = mbsize.d_view(m).dx1; h[1] = mbsize.d_view(m).dx2;
             h[2] = mbsize.d_view(m).dx3;
           }
-          const bool ideal = (eos.is_ideal && !eos.IsGeneral());
-          const Real gm1 = ideal ? (eos.gamma - 1.0) : 0.0;
+          Real c2[3], dd[3], er, kt;
+          radvet::RssSpeed2(rss_, eos, use_cubed_sphere, w0_, m, k, j, i, cg2, h, c2, dd,
+                            er, kt);
           Real cfd[3];
           for (int a = 0; a < 3; ++a) {
             const Real bb[3] = {w_bx, (a == 1) ? w_bn2 : w_by, (a == 1) ? w_bt2 : w_bz};
-            const Real pr = fmax(dd[a], 0.0)*er;
-            Real ceq2;
-            if (ideal) {
-              const Real ptot = p + pr;
-              const Real beta = p/ptot;
-              const Real gam1 = beta + SQR(4.0 - 3.0*beta)*gm1
-                                       /(beta + 12.0*gm1*(1.0 - beta));
-              ceq2 = gam1*ptot/d;
-            } else {
-              ceq2 = cg2 + (4.0/3.0)*pr/d;
-            }
-            if (rsi_) ceq2 /= 1.0 + (er + pr)/(d*rss_cl*rss_cl);
-            const Real dc2 = fmax(ceq2 - cg2, 0.0);
-            const Real tw = rsd_ ? kt*h[a]*sqrt(ceq2)/rss_ch : kt*h[a];
-            // rho c_d^2
-            const Real asq = d*(cg2 + dc2*(1.0 - exp(-(rsp_ ? tw*tw : tw))));
+            const Real asq = d*c2[a];   // rho c_d^2
             const Real bn2 = bb[a]*bb[a];
             const Real ct2 = bb[(a+1)%3]*bb[(a+1)%3] + bb[(a+2)%3]*bb[(a+2)%3];
             const Real qsq = bn2 + ct2 + asq;

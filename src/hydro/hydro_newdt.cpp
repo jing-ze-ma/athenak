@@ -33,6 +33,7 @@
 #include "srcterms/srcterms.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/matter/rad_vet_signal.hpp"
 
 namespace hydro {
 // <hydro>/dt_report (read only when named, in the Hydro constructor; 0 = off).
@@ -167,76 +168,17 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
   // ~ 1/rho: the radiation term of csd^2 grows as rho^-1/2 with the linear weight and
   // tends to [(4/3) D_dd E kappa_T h/c_hat]^2 (density independent, << c_g^2) with
   // this one.
-  const bool rss_ = rad_signal_speed, rsi_ = rss_inertia, rsd_ = rss_diff;
-  const bool rsp_ = rss_phase;
-  DvceArray5D<Real> erad_, kopc_, vcel_;
-  radvet::CsGeoArrays gn_;
-  int rss_mode = 0;          // 0 isotropic E/3, 4 vet_sc, 5 clean
-  Real rss_cl = 1.0, rss_ch = 1.0;
-  if (rss_) {
-    auto *prm = pmy_pack->pradvet;
-    if (prm == nullptr) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<hydro>/rad_signal_speed = true needs a <rad_vet> block"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    erad_ = prm->u0;
-    kopc_ = prm->opac;
-    rss_cl = prm->c_light;
-    rss_ch = prm->chat;
-    // the same selection decides what a restart file carries (RadiationVet::RssPrime)
-    rss_mode = prm->RssMode();
-    if (rss_mode >= 4) vcel_ = (rss_mode == 5) ? prm->cln_s : prm->vet_cell;
-    if (rss_mode == 5) gn_ = prm->cln_gn;   // (cubed sphere: D Cartesian)
-  }
-
+  const radvet::RssArgs rss_ = radvet::RssSetup(pmy_pack, "hydro", rad_signal_speed,
+                                                 rss_inertia, rss_diff, rss_phase);
   // the radiation signal speeds csd of cell (m,k,j,i) at gas speed cs and widths h,
   // with the D_dd, E and kappa_T they use: one formula for the time step and its DT
   // report
   auto rssd = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                             const Real cs, const Real h[3], Real csd[3], Real dd[3],
                             Real &er, Real &kt) {
-    const Real d = w0_(m,IDN,k,j,i);
-    for (int a = 0; a < 3; ++a) dd[a] = 1.0/3.0;
-    er = fmax(erad_(m,radvet::VET_E,k,j,i), 0.0);
-    // diagonal of the Eddington tensor, D_dd = P_dd/E
-    if (rss_mode >= 4) {   // (5: clean's cln_s, 0 before its first closure: 1/3)
-      const int d0 = (rss_mode == 5) ? radvet::CLN_D11 : radvet::VETRAY_D11;
-      if (rss_mode == 4 || vcel_(m,d0,k,j,i) > 0.0) {
-        for (int a = 0; a < 3; ++a) {
-          dd[a] = (rss_mode == 5 && use_cubed_sphere) ?
-                  ((a == 0) ? radvet::DirDuu(vcel_, gn_, radvet::CLG_R, m, k, j, i)
-                            : radvet::DirDuuNormal(vcel_, gn_, a, m, k, j, i)) :
-                  vcel_(m,d0+a,k,j,i);
-        }
-      }
-    }
-    const Real cg2 = cs*cs;
-    kt = fmax(kopc_(m,radvet::VET_OP_T,k,j,i), 0.0);
-    Real pg = 0.0, gm1 = 0.0;
-    const bool ideal = (eos.is_ideal && !eos.IsGeneral());
-    if (ideal) {
-      pg = eos.IdealGasPressure(w0_(m,IEN,k,j,i));
-      gm1 = eos.gamma - 1.0;
-    }
-    for (int a = 0; a < 3; ++a) {
-      const Real pr = fmax(dd[a], 0.0)*er;
-      Real ceq2;
-      if (ideal) {
-        const Real ptot = pg + pr;
-        const Real beta = pg/ptot;
-        const Real gam1 = beta + SQR(4.0 - 3.0*beta)*gm1
-                                 /(beta + 12.0*gm1*(1.0 - beta));
-        ceq2 = gam1*ptot/d;
-      } else {
-        ceq2 = cg2 + (4.0/3.0)*pr/d;
-      }
-      if (rsi_) ceq2 /= 1.0 + (er + pr)/(d*rss_cl*rss_cl);
-      const Real dc2 = fmax(ceq2 - cg2, 0.0);
-      const Real tw = rsd_ ? kt*h[a]*sqrt(ceq2)/rss_ch : kt*h[a];
-      csd[a] = sqrt(cg2 + dc2*(1.0 - exp(-(rsp_ ? tw*tw : tw))));
-    }
+    radvet::RssSpeed2(rss_, eos, use_cubed_sphere, w0_, m, k, j, i, cs*cs, h, csd, dd,
+                      er, kt);
+    for (int a = 0; a < 3; ++a) csd[a] = sqrt(csd[a]);
   };
 
   // <hydro>/dt_floor_courant = C (read only when named; 0 = off = bitwise): a cell of
@@ -244,16 +186,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
   // instead of cfl_number h_d/(|v_d| + c_d), so the floor atmosphere does not set dt
   const Real dfc_ = (dt_floor_courant_key > 0.0) ?
                     dt_floor_courant_key/pmy_pack->pmesh->cfl_no : 0.0;
-  Real fcr_ = 0.0;
-  if (dfc_ > 0.0) {
-    if (pmy_pack->pradvet == nullptr || pmy_pack->pradvet->fcap_rho <= 0.0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<hydro>/dt_floor_courant needs <rad_vet>/floorcap_rho > 0"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    fcr_ = pmy_pack->pradvet->fcap_rho;
-  }
+  const Real fcr_ = radvet::FloorCourantRho(pmy_pack, "hydro", dfc_);
 
   if (pdrive->time_evolution == TimeEvolution::kinematic) {
     // find smallest (dx/v) in each direction for advection problems
@@ -333,7 +266,7 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
           cs = eos.iso_cs;
         }
         Real cs1 = cs, cs2 = cs, cs3 = cs;
-        if (rss_) {
+        if (rss_.on) {
           Real h[3];
           if (use_cubed_sphere || use_spherical_polar || cart_str1) {
             h[0] = dx1_(m,k,j,i); h[1] = dx2_(m,k,j,i); h[2] = dx3_(m,k,j,i);
@@ -609,9 +542,9 @@ TaskStatus Hydro::NewTimeStep(Driver *pdrive, int stage) {
         Real csd[3] = {cs, cs, cs};
         Real er = 0.0, kt = 0.0, kp = 0.0;
         Real dd[3] = {1.0/3.0, 1.0/3.0, 1.0/3.0};
-        if (rss_) {
+        if (rss_.on) {
           rssd(m, k, j, i, cs, h, csd, dd, er, kt);
-          kp = kopc_(m,radvet::VET_OP_P,k,j,i);
+          kp = rss_.kopc(m,radvet::VET_OP_P,k,j,i);
         }
         const Real sc = cs_ ? 1.0/sncell_(m,k,j) : 1.0;
         const Real v[3] = {w0_(m,IVX,k,j,i), w0_(m,IVY,k,j,i), w0_(m,IVZ,k,j,i)};
