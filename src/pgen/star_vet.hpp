@@ -230,15 +230,23 @@ inline Real StarMltC(const Mesh *pm, const Real bdt) {
   return (bdt == pvet->fref_hbeta[0]*pm->dt) ? pvet->t2_a21 + imex_sdirk2::Gamma() : 1.0;
 }
 
+//! the fine grid's (nf nodes from rlo, spacing dr) node n and weight w of r, clamped
+KOKKOS_INLINE_FUNCTION
+void StarProfIdx(const Real r, const Real rlo, const Real dr, const int nf, int &n,
+                 Real &w) {
+  const Real x = (r - rlo)/dr;
+  n = static_cast<int>(floor(x));
+  n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
+  w = x - n;
+  w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+}
+
 //! log-linear interpolation on the fine grid, clamped to its end nodes
 KOKKOS_INLINE_FUNCTION
 Real StarLogInterp(const DvceArray1D<Real> &a, const Real rlo, const Real dr,
                    const int nf, const Real r) {
-  Real x = (r - rlo)/dr;
-  int i = static_cast<int>(floor(x));
-  i = (i < 0) ? 0 : ((i > nf - 2) ? (nf - 2) : i);
-  Real w = x - i;
-  w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+  int i; Real w;
+  StarProfIdx(r, rlo, dr, nf, i, w);
   return exp((1.0 - w)*log(a(i)) + w*log(a(i+1)));
 }
 
@@ -246,11 +254,8 @@ Real StarLogInterp(const DvceArray1D<Real> &a, const Real rlo, const Real dr,
 KOKKOS_INLINE_FUNCTION
 Real StarLinInterp(const DvceArray1D<Real> &a, const Real rlo, const Real dr,
                    const int nf, const Real r) {
-  Real x = (r - rlo)/dr;
-  int i = static_cast<int>(floor(x));
-  i = (i < 0) ? 0 : ((i > nf - 2) ? (nf - 2) : i);
-  Real w = x - i;
-  w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+  int i; Real w;
+  StarProfIdx(r, rlo, dr, nf, i, w);
   return (1.0 - w)*a(i) + w*a(i+1);
 }
 

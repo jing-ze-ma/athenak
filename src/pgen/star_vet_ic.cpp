@@ -1039,11 +1039,8 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
   auto hein = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_eint_);
   const int nf = star_nf_;
   auto lint = [&](const decltype(hrho) &a, const Real r, const bool lg) {
-    Real x = (r - star_rlo_)/star_dr_;
-    int i = static_cast<int>(floor(x));
-    i = (i < 0) ? 0 : ((i > nf - 2) ? (nf - 2) : i);
-    Real w = x - i;
-    w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+    int i; Real w;
+    StarProfIdx(r, star_rlo_, star_dr_, nf, i, w);
     return lg ? exp((1.0 - w)*log(a(i)) + w*log(a(i+1))) : (1.0 - w)*a(i) + w*a(i+1);
   };
   decltype(hrho) hbd, hbe, hgm;

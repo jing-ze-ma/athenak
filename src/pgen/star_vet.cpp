@@ -556,11 +556,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       return -1.0;
     };
     auto flog = [&](const std::vector<Real> &a, const Real r) {   // fine grid, log-linear
-      Real x = (r - star_rlo_)/star_dr_;
-      int i = static_cast<int>(floor(x));
-      i = (i < 0) ? 0 : ((i > nf - 2) ? (nf - 2) : i);
-      Real w = x - i;
-      w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+      int i; Real w;
+      StarProfIdx(r, star_rlo_, star_dr_, nf, i, w);
       return exp((1.0 - w)*log(a[i]) + w*log(a[i+1]));
     };
     auto glog = [](const std::vector<Real> &x, const std::vector<Real> &y, const Real r) {
@@ -804,11 +801,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         }
         const int n0 = static_cast<int>(floor((gx1f[ia] - star_rlo_)/star_dr_));
         auto lin = [&](const std::vector<Real> &a, const Real r) {   // as StarLinInterp
-          Real x = (r - star_rlo_)/star_dr_;
-          int n = static_cast<int>(floor(x));
-          n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-          Real w = x - n;
-          w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+          int n; Real w;
+          StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
           return (1.0 - w)*a[n] + w*a[n+1];
         };
         std::vector<Real> cf(n1 + 1), cd(n1), ctt(n1), ckk, cdx(n1), ph0(n1, 1.0);
@@ -1552,11 +1546,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     };
     std::vector<Real> dc(n1), ec(n1), tc(n1), bd(n1), be(n1);
     auto logint = [&](const std::vector<Real> &a, const Real r) {
-      Real x = (r - star_rlo_)/star_dr_;
-      int i = static_cast<int>(floor(x));
-      i = (i < 0) ? 0 : ((i > nf - 2) ? (nf - 2) : i);
-      Real w = x - i;
-      w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+      int i; Real w;
+      StarProfIdx(r, star_rlo_, star_dr_, nf, i, w);
       return exp((1.0 - w)*log(a[i]) + w*log(a[i+1]));
     };
     for (int i=0; i<n1; ++i) {
@@ -1616,19 +1607,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // and, at fixed T, hydrostatic balance is homogeneous in rho, so a change there
     // rescales rho of the WHOLE column (-1.2 %) against the reference.
     auto linF = [&](const Real r) {
-      Real x = (r - star_rlo_)/star_dr_;
-      int n = static_cast<int>(floor(x));
-      n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-      Real w = x - n;
-      w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+      int n; Real w;
+      StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
       return (1.0 - w)*hF[n] + w*hF[n+1];
     };
     auto phig = [&](const Real r) {   // star_gm_column: the column's Phi, linear
-      Real x = (r - star_rlo_)/star_dr_;
-      int n = static_cast<int>(floor(x));
-      n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-      Real w = x - n;
-      w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+      int n; Real w;
+      StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
       return (1.0 - w)*hphig[n] + w*hphig[n+1];
     };
     auto seg = [&](const Real a_, const Real ra, const Real rb) {   // Phi_eff(rb) - (ra)
@@ -1860,11 +1845,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     Real fmax = 0.0, rmx = 0.0;
     for (int i=0; i<nfc; ++i) {
       const Real r = gx1f[i];
-      Real x = (r - star_rlo_)/star_dr_;
-      int n = static_cast<int>(floor(x));
-      n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-      Real w = x - n;
-      w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+      int n; Real w;
+      StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
       const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
       const Real fr = exp((1.0 - w)*log(hF[n]) + w*log(hF[n+1]));
       hfm(i) = (fm > 0.0) ? fr*fm/(1.0 - fm) : 0.0;
@@ -1891,11 +1873,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       const Real tp = pin->GetOrAddReal("problem","mlt_closure_taper",0.01);
       for (int i=0; i<nfc; ++i) {
         const Real r = gx1f[i];
-        Real x = (r - star_rlo_)/star_dr_;
-        int n = static_cast<int>(floor(x));
-        n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-        Real w = x - n;
-        w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+        int n; Real w;
+        StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
         const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
         Real s = (tp > 0.0) ? fm/tp : ((fm > 0.0) ? 1.0 : 0.0);
         s = (s < 0.0) ? 0.0 : ((s > 1.0) ? 1.0 : s);
@@ -2260,11 +2239,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         star_ftot_.assign(nfc, 0.0);
       for (int i=0; i<nfc; ++i) {
         const Real r = gx1f[i];
-        Real x = (r - star_rlo_)/star_dr_;
-        int n = static_cast<int>(floor(x));
-        n = (n < 0) ? 0 : ((n > nf - 2) ? (nf - 2) : n);
-        Real w = x - n;
-        w = (w < 0.0) ? 0.0 : ((w > 1.0) ? 1.0 : w);
+        int n; Real w;
+        StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
         const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
         const Real fr = exp((1.0 - w)*log(hF[n]) + w*log(hF[n+1]));
         star_ftot_[i] = (fm < 1.0) ? fr/(1.0 - fm) : fr;
