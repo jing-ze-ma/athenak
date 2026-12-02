@@ -4070,10 +4070,33 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               // g_s; the top's conductance y_t at (3, c0+1) of ie+1, the wall's
               // source factor cw and conductance y_w at (3, c0+1), (4, c0+1) of icut.
               const int npr6 = nch_/2;
+              // several rows: a pipeline from the top row down, the carry Y_up and ln
+              // Phi at the row's lower face; the contact at a row's lowest face reads
+              // the cell below it, kappa rho handed up into ck_kro's slot is - 1 (and
+              // its s, which ck_vef_formal leaves in slot is)
+              if (mr_) {
+                auto rec = cbuf(7, npr6);
+                par_for("ck_f6_halo", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,
+                KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                  rec(m,pp,k-ks,j-js) = ckkro_g(m,2*pp,ie,k,j);
+                });
+                cmp_->Gather(rec, RtColCol(3));
+                auto hcol = RtColCol(3);
+                par_for("ck_f6_halo", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,
+                KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                  if (crow_(m) > 0) {
+                    ckkro_g(m,2*pp,is-1,k,j) = hcol(m,crow_(m)-1,pp,k-ks,j-js);
+                  }
+                });
+              }
+              auto f6_build = [&](const int r, const bool first) {
+              auto cyi = cbuf(9, 2*npr6), cyo = cbuf(8, 2*npr6);
               par_for("ck_f6_build", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,
               KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                if (mr_ && crow_(m) != r) return;
                 if (ckskip_ && ckdone_g(m,k,j) > 0.0) return;
                 const int icut = icc_g(m,k,j);
+                const bool wall = !mr_ || icw_g(m,k,j) == icut + r*nx1_;
                 const int c0 = 2*pp, c1 = c0 + 1;
                 const int b = pp/CK_NG;
                 if (m == 0 && k == ks && j == js) {
@@ -4091,16 +4114,22 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 };
                 // the top: Auer's H = h J, h from zeta = (sqrt f_t - h)/(sqrt f_t + h),
                 // G = y_t K with Phi = 1 at the top face
-                const Real ft = SQR(vfs_g(m,pp,ie+2,k,j))/3.0;
-                const Real zt = vfg_g(m,pp,ie+2,k,j);
-                Real ht = sqrt(ft)*(1.0 - zt)/(1.0 + zt);
-                ht = (ht > 1.0e-30) ? ht : 1.0e-30;
-                const Real rt = X1F(m,ie+1);
-                const Real yt = ht*rt*rt/ft;
-                P(3,c1,ie+1) = yt;
-                CkF6Cell cc = CkF6Make(X1F(m,ie), rt, ckkro_g(m,c0,ie,k,j),
-                                       SQR(vfs_g(m,pp,ie+1,k,j))/3.0, 0.0);
-                Real yup = yt;
+                Real yup, lpo = 0.0;
+                if (!mr_ || first) {
+                  const Real ft = SQR(vfs_g(m,pp,ie+2,k,j))/3.0;
+                  const Real zt = vfg_g(m,pp,ie+2,k,j);
+                  Real ht = sqrt(ft)*(1.0 - zt)/(1.0 + zt);
+                  ht = (ht > 1.0e-30) ? ht : 1.0e-30;
+                  const Real rt = X1F(m,ie+1);
+                  const Real yt = ht*rt*rt/ft;
+                  P(3,c1,ie+1) = yt;
+                  yup = yt;
+                } else {
+                  yup = cyi(m,2*pp,k-ks,j-js);
+                  lpo = cyi(m,2*pp+1,k-ks,j-js);
+                }
+                CkF6Cell cc = CkF6Make(X1F(m,ie), X1F(m,ie+1), ckkro_g(m,c0,ie,k,j),
+                                       SQR(vfs_g(m,pp,ie+1,k,j))/3.0, lpo);
                 for (int i=ie; i>=icut; --i) {
                   const Real yhi = yup + cc.gp;
                   const Real bs = 1.0/(cc.gs + yhi);
@@ -4113,7 +4142,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   P(0,c1,i) = ylo;
                   P(1,c1,i) = yhi;
                   P(2,c1,i) = cc.gs;
-                  if (i > icut) {
+                  if (i > icut || !wall) {
                     const CkF6Cell cd = CkF6Make(X1F(m,i-1), X1F(m,i),
                                                  ckkro_g(m,c0,i-1,k,j),
                                                  SQR(vfs_g(m,pp,i,k,j))/3.0, cc.lpl);
@@ -4122,6 +4151,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                     P(4,c0,i) = ac;
                     P(5,c0,i) = rc;
                     yup = ac*ylo;
+                    lpo = cc.lpl;
                     cc = cd;
                   } else {
                     // the wall: J + beta H = Ib (1/2 + beta/4), as a conductance y_w to
@@ -4135,7 +4165,39 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                     P(4,c1,icut) = rw*rw/(bw*exp(cc.lpl)*fw);
                   }
                 }
+                if (mr_) {
+                  cyo(m,2*pp,k-ks,j-js) = yup;
+                  cyo(m,2*pp+1,k-ks,j-js) = lpo;
+                }
               });
+              };
+              if (mr_) {
+                cmp_->Pipe(-1, cbuf(8, 2*npr6), cbuf(9, 2*npr6), f6_build);
+                // the look-ahead of rt_chain_ck_jlin6 at a row's top cell: the row
+                // above's first cell, into lP's slot ie + 1 (slots 0, 1, 2, 5 of c0 and
+                // 0, 1, 2 of c1)
+                auto rec = cbuf(10, 7*npr6);
+                par_for("ck_f6_halo", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,
+                KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                  for (int h=0; h<7; ++h) {
+                    const int c = 2*pp + ((h < 4) ? 0 : 1), sl = (h < 4) ? h : h - 4;
+                    rec(m,7*pp+h,k-ks,j-js) = lP_g(m,(sl < 3 ? sl : 5)*nch_+c,is,k,j);
+                  }
+                });
+                cmp_->Gather(rec, RtColCol(4));
+                auto hcol = RtColCol(4);
+                par_for("ck_f6_halo", DevExeSpace(), 0, nmb1, 0, npr6-1, ks, ke, js, je,
+                KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                  if (crow_(m) == nrw_ - 1) return;
+                  for (int h=0; h<7; ++h) {
+                    const int c = 2*pp + ((h < 4) ? 0 : 1), sl = (h < 4) ? h : h - 4;
+                    lP_g(m,(sl < 3 ? sl : 5)*nch_+c,ie+1,k,j) =
+                        hcol(m,crow_(m)+1,7*pp+h,k-ks,j-js);
+                  }
+                });
+              } else {
+                f6_build(0, true);
+              }
             } else if (vefl_) {   // ck_sph_face = 5: the VEF factorisation
               par_for("ck_lin_build", DevExeSpace(), 0, nmb1, 0, nch_-1, ks, ke, js, je,
               KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
@@ -4390,19 +4452,28 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 // <= 0 (passive network, cell-local emission).  Pair rows in the first
                 // chain of the pair, zeros in the second.
                 const int npr6 = nch_/2;
+                // several rows: a pipeline from the bottom row up, the carry the
+                // recurrence's twelve registers; the look-ahead at a row's top cell
+                // reads the row above's first cell (lP's slot ie + 1, ck_f6_build)
+                auto jlin6 = [&](const int r, const bool) {
+                auto cyi = cbuf(12, 12*npr6), cyo = cbuf(11, 12*npr6);
                 CkParFor4("rt_chain_ck_jlin6", cklw_, 0, nmb1, 0, npr6-1, ks, ke, js, je,
                 KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+                  if (mr_ && crow_(m) != r) return;
                   // ck_f6_build skipped the columns done on its pass
                   if (jfus_ && ckskip_ && ckdone_g(m,k,j) > 0.0) return;
                   const int icut = icc_g(m,k,j);
                   if (icut > ie) return;
+                  const bool wall = !mr_ || icw_g(m,k,j) == icut + r*nx1_;
+                  const bool top = !mr_ || r == nrw_ - 1;
                   const int c0 = 2*pp, c1 = c0 + 1;
                   auto P = [&](const int sl, const int c, const int i) -> Real {
                     return lP_g(m,sl*nch_+c,i,k,j);
                   };
                   const Real cw = P(3,c1,icut);
                   const Real cnv = (lC_g(2,c0) + lC_g(2,c1))
-                                 *AFC(m,k,j,ie+1)/SQR(X1F(m,ie+1));
+                      *(mr_ ? cgeo_(m,nrw_-1,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
+                      /SQR(mr_ ? cgeo_(m,nrw_-1,nx1_,k-ks,j-js) : X1F(m,ie+1));
                   // cell i (current) and its lower neighbour's driving points
                   Real gp = P(0,c0,icut), sr = gp*P(1,c0,icut), as = P(2,c0,icut);
                   Real gs = P(2,c1,icut);
@@ -4410,13 +4481,19 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   Real ydh = gs*(ydl + gp)/(gs + ydl + gp);
                   Real dlo = P(0,c1,icut) + ydl, dhi = P(1,c1,icut) + ydh;
                   Real dns = gs/(gs + ydl + gp);
-                  Real dlop = 1.0, dhip = 1.0, asp = 0.0, srp = 0.0;
+                  Real dlop = 1.0, dhip = 1.0, asp = 0.0, srp = 0.0, wlp = 0.0;
+                  auto cy = [&](const int v) -> Real {return cyi(m,12*pp+v,k-ks,j-js);};
+                  if (!wall) {
+                    gp = cy(0); sr = cy(1); as = cy(2); ydh = cy(3); dlo = cy(4);
+                    dhi = cy(5); dns = cy(6); dlop = cy(7); dhip = cy(8); asp = cy(9);
+                    srp = cy(10); wlp = cy(11);
+                  }
                   for (int i=icut; i<=ie; ++i) {
                     const Real ac = P(4,c0,i);
                     // look-ahead: cell i+1
                     Real gpn = 0.0, srn = 0.0, asn = 0.0, ydln = 0.0, ydhn = 0.0;
                     Real dlon = 1.0, dhin = 1.0, dncn = 0.0, dnsn = 0.0;
-                    if (i < ie) {
+                    if (i < ie || !top) {
                       gpn = P(0,c0,i+1);
                       srn = gpn*P(1,c0,i+1);
                       asn = P(2,c0,i+1);
@@ -4431,19 +4508,18 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                       dhin = P(1,c1,i+1) + ydhn;
                     }
                     // own: sources at lo_i and hi_i (and the wall for the cut cell)
-                    const Real wl = (i == icut) ? cw : 0.0;
+                    const Real wl = (i == icut && wall) ? cw : 0.0;
                     const Real klo0 = (sr + wl)/dlo + sr*dns/dhi;
                     const Real khi0 = (sr + wl)*as/dlo + sr/dhi;
                     // below: cell i-1 (and the wall through lo_{i-1} if it is the cut)
                     Real klom = 0.0, khim = 0.0;
-                    if (i > icut) {
-                      const Real wlm = (i - 1 == icut) ? cw : 0.0;
-                      klom = ac*(srp/dhip + (srp + wlm)*asp/dlop);
+                    if (i > icut || !wall) {
+                      klom = ac*(srp/dhip + (srp + wlp)*asp/dlop);
                       khim = as*klom;
                     }
                     // above: cell i+1
                     Real klop = 0.0, khip = 0.0;
-                    if (i < ie) {
+                    if (i < ie || !top) {
                       khip = dncn*(srn/dlon + srn*dnsn/dhin);
                       klop = dns*khip;
                     }
@@ -4466,8 +4542,23 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                     dlo = dlon;
                     dhi = dhin;
                     dns = dnsn;
+                    wlp = wl;
+                  }
+                  if (mr_) {
+                    auto co = [&](const int v) -> Real & {
+                      return cyo(m,12*pp+v,k-ks,j-js);
+                    };
+                    co(0) = gp; co(1) = sr; co(2) = as; co(3) = ydh; co(4) = dlo;
+                    co(5) = dhi; co(6) = dns; co(7) = dlop; co(8) = dhip; co(9) = asp;
+                    co(10) = srp; co(11) = wlp;
                   }
                 });
+                };
+                if (mr_) {
+                  cmp_->Pipe(1, cbuf(11, 12*npr6), cbuf(12, 12*npr6), jlin6);
+                } else {
+                  jlin6(0, true);
+                }
               } else if (vefl_) {   // ck_sph_face = 5: the VEF rows
                 CkParFor4("rt_chain_ck_jlin", cklw_, 0, nmb1, 0, nch_-1, ks, ke, js, je,
                 KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
@@ -4833,6 +4924,24 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 });
               }
               ck_jlc_ok = true;
+            }
+            // several rows: dB/dT of the neighbour rows' edge cells into the slots is - 1
+            // and ie + 1, which a row's end coefficients read
+            if (mr_) {
+              auto rec = cbuf(13, 2*CK_NB);
+              par_for("ck_jlin_halo", DevExeSpace(), 0, nmb1, 0, CK_NB-1, ks, ke, js, je,
+              KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
+                rec(m,2*b,k-ks,j-js) = db_g(m,b,is,k,j);
+                rec(m,2*b+1,k-ks,j-js) = db_g(m,b,ie,k,j);
+              });
+              cmp_->Gather(rec, RtColCol(5));
+              auto hcol = RtColCol(5);
+              par_for("ck_jlin_halo", DevExeSpace(), 0, nmb1, 0, CK_NB-1, ks, ke, js, je,
+              KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
+                const int r = crow_(m);
+                if (r > 0) db_g(m,b,is-1,k,j) = hcol(m,r-1,2*b+1,k-ks,j-js);
+                if (r < nrw_ - 1) db_g(m,b,ie+1,k,j) = hcol(m,r+1,2*b,k-ks,j-js);
+              });
             }
             CkParFor4("ck_jlin_sum", cklw_, 0, nmb1, is, ie, ks, ke, js, je,
             KOKKOS_LAMBDA(const int m, const int i, const int k, const int j) {
