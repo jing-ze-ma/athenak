@@ -497,22 +497,6 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
     const int nx1_ = indcs.nx1;
     auto crow_ = mr_ ? cmp_->row : CkDum<DvceArray1D<int>>("rt_row_d");
     auto cfac_ = mr_ ? cmp_->rfac : CkDum<DvceArray1D<int>>("rt_fac_d");
-    auto mrfatal = [&](const char *key) {
-      if (!mr_) return;
-      std::cout << "### FATAL ERROR in two_stream_rt: " << key << ": not supported with "
-                << "several x1 MeshBlock rows" << std::endl;
-      std::exit(EXIT_FAILURE);
-    };
-    if (!(rt_ck && rt_split)) mrfatal("problem/rt_ck = false (grey, picket-fence)");
-    if (ck_sph_face != 6) mrfatal("problem/ck_sph_face != 6");
-    if (ck_sph_top != 1) mrfatal("problem/ck_sph_top != 1");
-    if (!(ck_implicit && ck_impl_jac_lin && ck_beam_par)) {
-      mrfatal("problem/ck_implicit, ck_impl_jac_lin or ck_beam_par = false");
-    }
-    if (ck_dif_dtau > 0.0) mrfatal("problem/ck_dif_dtau");
-    if (ck_impl_lin_check > 0) mrfatal("problem/ck_impl_lin_check");
-    if (ck_impl_jfd > 0) mrfatal("problem/ck_impl_jfd");
-    if (ck_impl_xstep_thr > 0.0) mrfatal("problem/ck_impl_xstep_thr");
     if (mr_ && rt_icw_ptr == nullptr) {
       rt_icw_ptr = new DvceArray3D<int>("rt_icw", nmb1 + 1, n3, n2);
     }
@@ -3657,7 +3641,6 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
         };
         const bool cklthr1_ = (ck_impl_lin_thr == 1);
         auto launch_ck_lin_tier = [&]() {
-          if (!(cklthr1_ && ck_nq_ == 2)) mrfatal("problem/ck_impl_lin_thr, ck_nquad");
           if (cklthr1_ && ck_nq_ == 2) {
             if (vef6_) {
               launch_ck_lin6();
@@ -3768,7 +3751,6 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           });
         };
         auto launch_ck_full = [&]() {
-          mrfatal("the correlated-k chain kernel (problem/ck_store_split = false)");
           if (cksph_) {
             if (ckbsph_) {
               launch_ck_tier(std::true_type{}, std::true_type{});
@@ -5550,10 +5532,6 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
       auto bud_ = budg_ ? *rt_bud_ptr : CkDum<DvceArray1D<Real>>("rtbuddummy");
       const bool cklean_ = ck_impl_nosync && ckimp_ && !report_on && !diag && !radforce
                            && !dbg_on;
-      if (!cklean_) {
-        mrfatal("the semi-implicit RT apply (problem/ck_impl_nosync = false, rt_diag, "
-                "rt_cell_report or rt_apply_debug)");
-      }
       par_reduce_clip4("rt_apply", 0, nmb1, ks, ke, js, je, is, ie, nclip,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &nc) {
         // ck_impl_colskip: a converged column is left exactly as its last pass left it

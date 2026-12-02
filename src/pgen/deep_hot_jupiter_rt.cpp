@@ -1355,8 +1355,26 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       two_stream_rt::rt_colmap == nullptr) {
     namespace ts = two_stream_rt;
     const std::pair<const char *, bool> nmr[] = {
-      {"rt_ck = false", !rt_ck},
-      {"ck_implicit = false", !ts::ck_implicit},
+      {"rt_ck = false (grey, picket-fence)", !rt_ck || !ts::rt_split},
+      {"ck_sph_face != 6", ts::ck_sph_face != 6},
+      {"ck_sph_top != 1", ts::ck_sph_top != 1},
+      {"ck_implicit, ck_impl_jac_lin or ck_beam_par = false",
+       !(ts::ck_implicit && ts::ck_impl_jac_lin && ts::ck_beam_par)},
+      {"ck_dif_dtau", ts::ck_dif_dtau > 0.0},
+      {"ck_impl_lin_check", ts::ck_impl_lin_check > 0},
+      {"ck_impl_jfd", ts::ck_impl_jfd > 0},
+      {"ck_impl_lin_thr, ck_nquad", ts::ck_impl_lin_thr != 1 || ck_nq != 2},
+      // (the storing pass ckstsp_ and the linear passes, never the chain kernel)
+      {"ck_store_split = false, ck_impl_frozen_op, ck_impl_frozen_cof, ck_impl_lin = "
+       "false, ck_impl_refresh_kappa, ck_sweep_form != 1, ck_sweep_cache < 2, "
+       "ck_spherical or ck_beam_sph = false (the correlated-k chain kernel)",
+       !ts::ck_store_split || !ts::ck_impl_frozen_op || !ts::ck_impl_frozen_cof ||
+       !ts::ck_impl_lin || ts::ck_impl_refresh_kappa || ts::ck_sweep_form != 1 ||
+       ts::ck_sweep_cache < 2 || !ts::ck_spherical || !ts::ck_beam_sph ||
+       ts::rt_layer_legacy || RT_FP32 != 0},
+      {"ck_impl_nosync = false, diag_gid (rt_diag), rt_cell_report or rt_apply_debug "
+       "(the semi-implicit RT apply)", !ts::ck_impl_nosync || diag_gid >= 0 ||
+       ts::rt_cell_report || ts::rt_apply_debug > 0 || ts::rt_rad_force},
       {"ck_impl_fuse = false", !ts::ck_impl_fuse},
       {"ck_impl_debug > 0", ts::ck_impl_debug > 0},
       {"ck_impl_glob", ts::ck_impl_glob != 0},
