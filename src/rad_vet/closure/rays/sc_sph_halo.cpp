@@ -75,7 +75,9 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
   auto so_ = vgd_soff;
   auto ro_ = vgd_roff;
   const int nvi = nv*ni;
-  const bool hcomp = mapd && (vgd_hcomp > 0) && (ni == 1);
+  // (several MeshBlocks along x1: the swept shells only, a level's x1 ghost shell dense)
+  const bool hcomp = mapd && (vgd_hcomp > 0) && (ni == 1) &&
+                     (vgd_nb1 == 1 || (i0 >= indcs.is && i0 <= indcs.ie));
   // true when the compact halo's list path wrote the band itself
   bool done = false;
   if (hcomp) {done = ScHaloCompact(a, nv, i0, ws);}
@@ -217,7 +219,7 @@ bool ScHaloKeep(const Real nx, const Real ny, const Real nz, const int gj, const
 //! \brief vet_gd_halo_compact = 1, 2: the keep masks of (shell, pass, depth) on the
 //! dense layouts of both sides (ScHaloKeep), their scans and partner bounds
 void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
-                            const int ws) {
+                            const int ws, const int lv) {
 #if MPI_PARALLEL_ENABLED
   const bool slb_ = (vgd_slab == 1);   // (the slab keeps the branch alone)
   Mesh *pm = pmy_pack->pmesh;
@@ -229,22 +231,28 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   const int i = i0;
   const bool inw = inw0;
   const int mode = vgd_hcomp;
-  const int nb2 = vgd_nb2, nb3 = vgd_nb3;
+  const int nb2m = vgd_nb2, nb3m = vgd_nb3;
   // mirror / extrap theta walls: rows within ws of a wall keep their branch (gj global)
   const bool thm = vgd_thmir || (vgd_thvac == 2);
-  const int nx2m = pm->mesh_indcs.nx2;
+  const int nx2mm = pm->mesh_indcs.nx2;
   const Real t0 = pm->mesh_size.x2min, p0 = pm->mesh_size.x3min;
-  const Real dth = (pm->mesh_size.x2max - t0)/pm->mesh_indcs.nx2;
-  const Real dph = (pm->mesh_size.x3max - p0)/pm->mesh_indcs.nx3;
+  const Real dthm = (pm->mesh_size.x2max - t0)/pm->mesh_indcs.nx2;
+  const Real dphm = (pm->mesh_size.x3max - p0)/pm->mesh_indcs.nx3;
   const Real smin = fmin(sin(t0), sin(pm->mesh_size.x2max));
-  const Real dmin = fmin(dth, smin*dph);
-  const Real gam = 2.0*fmax(dth, dph);
   const int lcut = indcs.is + vgd_scut;
-  const Real rs = vgd_r1v[i];
-  const bool hasm = (i >= lcut);
-  const Real rm = (i > lcut) ? vgd_r1v[i-1] : vgd_r1f[i];
-  const bool hasp = (i < indcs.ie);
-  const Real rp = hasp ? vgd_r1v[i+1] : rs;
+  const bool hasm0 = (i >= lcut), hasp0 = (i < indcs.ie);
+  const Real rs0 = vgd_r1v[i], rm0 = (i > lcut) ? vgd_r1v[i-1] : vgd_r1f[i];
+  const Real rp0 = hasp0 ? vgd_r1v[i+1] : rs0;
+  // several MeshBlocks along x1 (layered rows too): the block's own radii, row lateral
+  // spacing and level cut; only the swept level's blocks exchange; a level's end shells
+  // keep their whole branch (the next level reads them through ScX1Hand)
+  const bool lvs = (vgd_nb1 > 1);
+  const int lcl = lvs ? indcs.is + vgd_lcl[lv] : lcut, ie_ = indcs.ie;
+  auto x1v_ = pmy_pack->pcoord->x1v;
+  auto x1f_ = pmy_pack->pcoord->xx1f;
+  auto xf_ = vgd_x1f;
+  auto lo_ = vgd_lg.o;
+  const int td = pm->three_d ? 1 : 0;
   auto hl_ = vgd_hloc;
   auto lx_ = vgd_lxy;
   auto dir_ = vgd_dir;
@@ -266,6 +274,20 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
     const int jn = (dj == 0) ? nx2 : ws;
     const int kn = (dk == 0) ? nx3 : ws;
     if (t >= nv*kn*jn) {return;}
+    if (lvs && (xf_(m) >> 3) != lv) {
+      fs_(static_cast<size_t>(so_(ws,8*m + o))*nvi + t) = 0;
+      fr_(static_cast<size_t>(ro_(ws,8*m + o))*nvi + t) = 0;
+      return;
+    }
+    const int f = lvs ? lo_(m,2) : 1;   // (the row's lateral factor)
+    const int nb2 = nb2m/f, nb3 = td ? nb3m/f : nb3m, nx2m = nx2mm/f;
+    const Real dth = dthm*f, dph = dphm*(td ? f : 1);
+    const Real dmin = fmin(dth, smin*dph), gam = 2.0*fmax(dth, dph);
+    const bool hasm = lvs ? (i >= lcl) : hasm0, hasp = lvs ? (i < ie_) : hasp0;
+    const Real rs = lvs ? x1v_(m,i) : rs0;
+    const Real rm = lvs ? ((i > lcl) ? x1v_(m,i-1) : x1f_(m,i)) : rm0;
+    const Real rp = lvs ? (hasp ? x1v_(m,i+1) : rs) : rp0;
+    const bool lend = lvs && (i == lcl || i == ie_);
     const int v = t/(kn*jn);
     const int r1 = t - v*kn*jn;
     const int kk = r1/jn;
@@ -284,7 +306,8 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
       // mirror theta walls: rows within ws of a wall are read by mirrored rays too;
       // keep their whole branch (decided from gj alone)
       const bool wall = (lr2 + rdj < 0) || (lr2 + rdj >= nb2) || (lr3 + rdk < 0)
-                        || (lr3 + rdk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws));
+                        || (lr3 + rdk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws))
+                        || lend;
       fs_(static_cast<size_t>(so_(ws,8*m + o))*nvi + t) =
         ScHaloKeep(nx, ny, nz, gj, gk, t0, dth, p0, dph, inw, mode, wall,
                    (dpj > dpk) ? dpj : dpk, rs, rm, rp, hasm, hasp, gam, dmin,
@@ -299,7 +322,8 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
       const int dpj = (dj < 0) ? (ws - jj) : ((dj > 0) ? (jj + 1) : 0);
       const int dpk = (dk < 0) ? (ws - kk) : ((dk > 0) ? (kk + 1) : 0);
       const bool wall = (lx2 + dj < 0) || (lx2 + dj >= nb2) || (lx3 + dk < 0)
-                        || (lx3 + dk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws));
+                        || (lx3 + dk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws))
+                        || lend;
       fr_(static_cast<size_t>(ro_(ws,8*m + o))*nvi + t) =
         ScHaloKeep(nx, ny, nz, gj, gk, t0, dth, p0, dph, inw, mode, wall,
                    (dpj > dpk) ? dpj : dpk, rs, rm, rp, hasm, hasp, gam, dmin,
@@ -328,6 +352,7 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   vgd_htag[slot][2] = ws;
   vgd_htag[slot][3] = vgd_scut;
   vgd_htag[slot][4] = vgd_hsweep;
+  vgd_htag[slot][5] = lv;
 #endif
 }
 
@@ -960,7 +985,8 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   // and the last writers of the band per pass
   const int n1c = indcs.nx1 + 2*indcs.ng;
   const int c2 = nx2 + 2*w, c3 = nx3 + 2*w;
-  bool lst = (nv == vgd_n) && (i >= 0) && (i < n1c) &&
+  // (the lists are keyed by (pass, shell): one level)
+  bool lst = (vgd_nb1 == 1) && (nv == vgd_n) && (i >= 0) && (i < n1c) &&
              (static_cast<int64_t>(nmb1 + 1)*nv*c3*c2 <
               static_cast<int64_t>(std::numeric_limits<int>::max()));
   const int px = inw ? 0 : 1;
@@ -1000,14 +1026,14 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   auto tagged = [&](const int sl) {
     return vgd_htag[sl][0] == i && vgd_htag[sl][1] == (inw ? 1 : 0) &&
            vgd_htag[sl][2] == ws && vgd_htag[sl][3] == vgd_scut &&
-           vgd_htag[sl][4] == vgd_hsweep;
+           vgd_htag[sl][4] == vgd_hsweep && vgd_htag[sl][5] == vgd_hlv;
   };
   int slot = -1;
   if (tagged(0)) {slot = 0;}
   if (tagged(1)) {slot = 1;}
   if (slot < 0) {
     slot = 1 - vgd_hlast;
-    ScHcPrep(slot, i, inw, ws);
+    ScHcPrep(slot, i, inw, ws, vgd_hlv);
   }
   vgd_hlast = slot;
   auto fs_ = vgd_hfs[slot];
@@ -1077,7 +1103,7 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   vgd_tpost += tq.seconds();
   // the next shell's mask on the device while the messages travel
   if (vgd_hnext[0] >= 0) {
-    ScHcPrep(1 - slot, vgd_hnext[0], vgd_hnext[1] != 0, vgd_hnext[2]);
+    ScHcPrep(1 - slot, vgd_hnext[0], vgd_hnext[1] != 0, vgd_hnext[2], vgd_hnext[3]);
   }
   std::vector<MPI_Status> stat(req.size());
   MPI_Waitall(static_cast<int>(req.size()), req.data(), stat.data());

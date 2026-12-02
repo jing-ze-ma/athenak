@@ -1446,13 +1446,15 @@ class RadiationVet {
   DvceArray1D<Real> vgd_csb, vgd_crb;
   // the next shell's compact mask is built while this shell's messages travel; 2 slots
   // of flags/positions (vgd_hfs/hfr) and partner bounds (vgd_hpb, pinned), tagged
-  // (i, inw, ws, icut, sweep id)
+  // (i, inw, ws, icut, sweep id, x1 level); several MeshBlocks along x1: the masks of the
+  // level being swept (vgd_hlv), the others' blocks exchange nothing
   DvceArray1D<int> vgd_hfs[2], vgd_hfr[2];
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hpb[2];
-  int vgd_htag[2][5] = {{-1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1} };
-  int vgd_hlast = 1, vgd_hsweep = 0;
-  int vgd_hnext[3] = {-1, 0, 0};
-  void ScHcPrep(const int slot, const int i0, const bool inw0, const int ws);
+  int vgd_htag[2][6] = {{-1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1} };
+  int vgd_hlast = 1, vgd_hsweep = 0, vgd_hlv = 0;
+  int vgd_hnext[4] = {-1, 0, 0, 0};
+  void ScHcPrep(const int slot, const int i0, const bool inw0, const int ws,
+                const int lv);
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_pbd;   // (ws, 2 (np+1))
   std::vector<double> vgd_r1v, vgd_r1f;
   template <class V>

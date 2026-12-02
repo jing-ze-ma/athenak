@@ -253,9 +253,12 @@ void RadiationVet::ScInit() {
     if (indcs.nx1 < 2) {
       ScFatal("several MeshBlocks along x1 need MeshBlock nx1 >= 2");
     }
-    // the dense per-shell halo (the compact lists assume one level; cs: so no band
-    // ring, rad_vet_params_closure.cpp)
-    vgd_hcomp = 0;
+    // the compact halo per level (ScHcPrep: the swept level's blocks, their own radii
+    // and row spacing); the exact lists, IPC and the list path assume one level (cs: no
+    // compact lists, so no band ring, rad_vet_params_closure.cpp)
+    if (vgd_csg) {vgd_hcomp = 0;}
+    vgd_hx_on = false;
+    vgd_ipc_on = false;
   }
   // vgd_raw: the raw band where the exact-list band would clamp (same values where
   // nothing clamps)

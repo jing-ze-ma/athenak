@@ -642,6 +642,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2], nsh = n1 - lc;
       const int q = inw ? (n1 - 1 - l) : (l - lc);
       lend = l;
+      vgd_hlv = lv;
+      vgd_hnext[3] = lv;
       if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
       // the shell exchanged after this one (its mask is prepared while this shell's
