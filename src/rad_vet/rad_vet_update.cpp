@@ -463,7 +463,8 @@ void RadiationVet::WriteBack() {
   // acceleration (components of dm), 3 + 2 dir + side the potential the hydro walks of
   // <hydro>/wb_dirs = all take along dir: the line integral of 2 cf/(h rho) over each
   // half cell (side 0 face to centre, 1 centre to face).  None outside the Roche lobe
-  // (problem/wb_lobe_cut)
+  // (problem/wb_lobe_cut): the window of the walks that read it is wb_phimax alone (the
+  // wball weight and WbAllGravity's x1 wbq0 have no wb_rmax), so wb_rmax is not tested
   const bool mdc = cln_mdcap;
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   auto phc = fl.phicc_wb;
