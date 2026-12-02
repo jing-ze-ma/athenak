@@ -13,10 +13,28 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <vector>
 
 #include "utils/two_stream_rt.hpp"
 
 namespace two_stream_rt {
+
+// the column hand-overs across several x1 MeshBlock rows (rt_colmap): one View per slot,
+// kept (leaked, like the other rt_ Views) and re-made when its record count changes
+static DvceArray4D<Real> &RtColBuf(const int id, const int nmb, const int nv,
+                                   const int n3, const int n2) {
+  static std::vector<DvceArray4D<Real> *> b;
+  if (static_cast<int>(b.size()) <= id) b.resize(id + 1, nullptr);
+  if (b[id] == nullptr) b[id] = new DvceArray4D<Real>();
+  if (b[id]->extent_int(1) != nv) *b[id] = DvceArray4D<Real>("rt_cbuf", nmb, nv, n3, n2);
+  return *b[id];
+}
+static DvceArray5D<Real> &RtColCol(const int id) {
+  static std::vector<DvceArray5D<Real> *> b;
+  if (static_cast<int>(b.size()) <= id) b.resize(id + 1, nullptr);
+  if (b[id] == nullptr) b[id] = new DvceArray5D<Real>();
+  return *b[id];
+}
 
 void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
   // the cubed sphere needs the cell's PANEL to turn (x2,x3) into a direction
@@ -466,6 +484,51 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
     // Both helpers are identically inert under rt_plane_parallel: beta is exactly 0 and
     // AUN/ACN are the very area factors the plain expressions read.
     auto BTF = TsrtBTF{pp_, area1, volume, dx1, ie};
+    // ---- SEVERAL x1 MeshBlock ROWS (rt_colmap, two_stream_column_map.hpp): MeshBlock m
+    // is row crow_(m) of nrw_ along its columns, its cell i the column's cell i + crow_
+    // nx1_.  The column operators run row by row as pipelines (ColumnMap::Pipe), bitwise
+    // the one-row recurrences.  cgeo_ (m, row, v, k, j): every row's radial geometry,
+    // v <= nx1_ the face X1F(is + v), nx1_ + 1 the top face's area, nx1_ + 2 the top
+    // slot's radius x1v(ie + 1); gathered once (a row edge's face, area and volume are
+    // bitwise the same in both MeshBlocks, layout_invariant).
+    ColumnMap *cmp_ = rt_colmap;
+    const bool mr_ = (cmp_ != nullptr);
+    const int nrw_ = mr_ ? cmp_->nrow : 1;
+    const int nx1_ = indcs.nx1;
+    auto crow_ = mr_ ? cmp_->row : CkDum<DvceArray1D<int>>("rt_row_d");
+    auto mrfatal = [&](const char *key) {
+      if (!mr_) return;
+      std::cout << "### FATAL ERROR in two_stream_rt: " << key << ": not supported with "
+                << "several x1 MeshBlock rows" << std::endl;
+      std::exit(EXIT_FAILURE);
+    };
+    if (!(rt_ck && rt_split)) mrfatal("problem/rt_ck = false (grey, picket-fence)");
+    if (ck_sph_face != 6) mrfatal("problem/ck_sph_face != 6");
+    if (ck_sph_top != 1) mrfatal("problem/ck_sph_top != 1");
+    if (!(ck_implicit && ck_impl_jac_lin && ck_beam_par)) {
+      mrfatal("problem/ck_implicit, ck_impl_jac_lin or ck_beam_par = false");
+    }
+    if (ck_dif_dtau > 0.0) mrfatal("problem/ck_dif_dtau");
+    if (ck_impl_lin_check > 0) mrfatal("problem/ck_impl_lin_check");
+    if (ck_impl_jfd > 0) mrfatal("problem/ck_impl_jfd");
+    if (ck_impl_xstep_thr > 0.0) mrfatal("problem/ck_impl_xstep_thr");
+    if (mr_ && rt_icw_ptr == nullptr) {
+      rt_icw_ptr = new DvceArray3D<int>("rt_icw", nmb1 + 1, n3, n2);
+    }
+    auto icw_g = mr_ ? *rt_icw_ptr : CkDum<DvceArray3D<int>>("rt_icw_d");
+    auto cbuf = [&](const int id, const int nv) -> DvceArray4D<Real> & {
+      return RtColBuf(id, nmb1 + 1, nv, ke - ks + 1, je - js + 1);
+    };
+    if (mr_ && RtColCol(0).extent_int(0) != nmb1 + 1) {
+      auto rec = cbuf(0, nx1_ + 3);
+      par_for("rt_geo_rec", DevExeSpace(), 0, nmb1, 0, nx1_ + 2, ks, ke, js, je,
+      KOKKOS_LAMBDA(const int m, const int v, const int k, const int j) {
+        rec(m,v,k-ks,j-js) = (v <= nx1_) ? X1F(m,is+v)
+                           : ((v == nx1_ + 1) ? AFC(m,k,j,ie+1) : x1v_(m,ie+1));
+      });
+      cmp_->Gather(rec, RtColCol(0));
+    }
+    auto cgeo_ = mr_ ? RtColCol(0) : CkDum<DvceArray5D<Real>>("rt_geo_d");
     auto MIXF = TsrtMIXF{};
     // the area factors the OLD expression still spells out and the spherical form no
     // longer carries: exactly 1.0, read from the Views under rt_plane_parallel so that
@@ -862,7 +925,8 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           }
           Real mu0 = sin(theta)*cos(phi);
           if (rch_) {
-            const Real rt_ = x1v_(m,ie+1);
+            // the column top (several rows: the top row's)
+            const Real rt_ = mr_ ? cgeo_(m,nrw_-1,nx1_+2,k-ks,j-js) : x1v_(m,ie+1);
             const Real st_ = sin(theta);
             cf_g(m,k,j,4) = roche::GeffPlanet(rgm1_, rom2_, rgms_, ra_, rt_*st_*cos(phi),
                                               rt_*st_*sin(phi), rt_*cos(theta))
@@ -990,21 +1054,30 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
         // stored.  With the switch off the kernel runs every pass, as it always did.
         // problem/ck_impl_xstep: and over the calls that re-apply a stored operator.
         if (!(ckfop_ && (ck_impl_pass > 0 || (ck_impl_xstep > 0 && ck_impl_reuse_op)))) {
+        // several rows: a pipeline from the bottom row up, the carry the column index of
+        // a cut found below (-1: none); the top slot ie + 1 is the top row's alone
+        auto pre_cut = [&](const int r, const bool first) {
+        auto cyi = cbuf(2, 1), cyo = cbuf(1, 1);
+        const int itp = (mr_ && r < nrw_ - 1) ? ie : ie + 1;
         par_for("rt_pre_cut", DevExeSpace(), 0, nmb1, ks, ke, js, je,
         KOKKOS_LAMBDA(const int m, const int k, const int j) {
+          if (mr_ && crow_(m) != r) return;
+          const int gcy = (mr_ && !first) ? static_cast<int>(cyi(m,0,k-ks,j-js)) : -1;
           // i = is is the bottom, so pressure falls as i rises: the cut is the deepest
           // cell still shallower than pcut, i.e. the first one scanning up
-          int icut = ie+1;
-          if (taublend) {
+          int icut = (gcy >= 0) ? is : ie+1;
+          if (gcy >= 0) {
+            // the cut lies below this row
+          } else if (taublend) {
             // the RT reaches down to the first face it still owns a share of
-            for (int i=is; i<ie+2; ++i) {
+            for (int i=is; i<itp+1; ++i) {
               if (w_g(m,k,j,i) < 1.0) {
                 icut = i;
                 break;
               }
             }
           } else {
-            for (int i=is; i<ie+2; ++i) {
+            for (int i=is; i<itp+1; ++i) {
               if (pb_g(m,k,j,i) < pcut) {
                 icut = i;
                 break;
@@ -1012,7 +1085,18 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
             }
           }
           icut_g(m,k,j) = icut;
+          if (mr_) {
+            const int gc = (gcy >= 0) ? gcy : icut + r*nx1_;
+            icw_g(m,k,j) = gc;
+            cyo(m,0,k-ks,j-js) = (gcy >= 0 || icut <= ie) ? gc : -1;
+          }
         });
+        };
+        if (mr_) {
+          cmp_->Pipe(1, cbuf(1, 1), cbuf(2, 1), pre_cut);
+        } else {
+          pre_cut(0, true);
+        }
         }
         if (grey_on) {
           par_for("rt_pre_opac_grey", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie+1,
@@ -3472,6 +3556,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
         };
         const bool cklthr1_ = (ck_impl_lin_thr == 1);
         auto launch_ck_lin_tier = [&]() {
+          if (!(cklthr1_ && ck_nq_ == 2)) mrfatal("problem/ck_impl_lin_thr, ck_nquad");
           if (cklthr1_ && ck_nq_ == 2) {
             if (vef6_) {
               launch_ck_lin6();
@@ -3582,6 +3667,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           });
         };
         auto launch_ck_full = [&]() {
+          mrfatal("the correlated-k chain kernel (problem/ck_store_split = false)");
           if (cksph_) {
             if (ckbsph_) {
               launch_ck_tier(std::true_type{}, std::true_type{});
@@ -5208,6 +5294,10 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
       auto bud_ = budg_ ? *rt_bud_ptr : CkDum<DvceArray1D<Real>>("rtbuddummy");
       const bool cklean_ = ck_impl_nosync && ckimp_ && !report_on && !diag && !radforce
                            && !dbg_on;
+      if (!cklean_) {
+        mrfatal("the semi-implicit RT apply (problem/ck_impl_nosync = false, rt_diag, "
+                "rt_cell_report or rt_apply_debug)");
+      }
       par_reduce_clip4("rt_apply", 0, nmb1, ks, ke, js, je, is, ie, nclip,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &nc) {
         // ck_impl_colskip: a converged column is left exactly as its last pass left it

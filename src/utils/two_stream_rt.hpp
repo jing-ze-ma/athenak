@@ -1269,6 +1269,10 @@ inline DvceArray4D<int> *ck_bstop_ptr = nullptr;   // (m, beam chain, k, j)
 // the columns across several x1 MeshBlock rows (two_stream_column_map.hpp); nullptr: one
 // row, every column inside one MeshBlock
 inline ColumnMap *rt_colmap = nullptr;
+// with several rows: the column's cut as a column index (cell i of row r is the column's
+// cell i + r nx1), (m, k, j); the row holding the cut has icut_g + r nx1 == rt_icw, the
+// rows above it start at icut_g = is, the rows below it are inactive (icut_g = ie + 1)
+inline DvceArray3D<int> *rt_icw_ptr = nullptr;
 // ck_coef's per-cell inputs xT, xP, rho, dz as (m, q, i, k, j), j fastest
 inline DvceArray5D<Real> *ck_cin_ptr = nullptr;
 // problem/ck_store_split: on the storing pass of the linear re-apply, store the
