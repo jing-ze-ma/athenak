@@ -375,6 +375,8 @@ class Mesh {
   LayerBV *play = nullptr;
   int LayF(int lx1) const {return layered ? lay_f[lx1] : 1;}
   void LayerSetup(ParameterInput *pin);
+  // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart
+  void CsPanelCheck(const int nx, const char *who) const;
   std::vector<LogicalLocation> LayerList() const;
 
   int nmb_rootx1, nmb_rootx2, nmb_rootx3; // # of MeshBlocks at root level in each dir

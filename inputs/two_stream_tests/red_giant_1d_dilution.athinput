@@ -27,12 +27,12 @@ x1min     = 1.6e12
 x1max     = 4.0e12           # r_out/r_in = 2.5, area ratio 6.25
 ix1_bc    = user
 ox1_bc    = user
-nx2       = 4
+nx2       = 6
 x2min     = -1.0
 x2max     = 1.0
 ix2_bc    = panel
 ox2_bc    = panel
-nx3       = 4
+nx3       = 6
 x3min     = -1.0
 x3max     = 1.0
 ix3_bc    = panel
@@ -41,8 +41,8 @@ use_cubed_sphere = true
 
 <meshblock>
 nx1       = 128
-nx2       = 4
-nx3       = 4
+nx2       = 6
+nx3       = 6
 
 <time>
 evolution  = dynamic

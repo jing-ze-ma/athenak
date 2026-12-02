@@ -294,6 +294,7 @@ Mesh::Mesh(ParameterInput *pin) :
                 << "panel-tangential axes)\n";
       std::exit(EXIT_FAILURE);
     }
+    CsPanelCheck(mesh_indcs.nx2, "mesh/nx2");
   }
   use_spherical_polar = pin->GetOrAddBoolean("mesh", "use_spherical_polar", false);
   use_grid_stretch_r = pin->GetOrAddBoolean("mesh", "use_grid_stretch_r", false);
@@ -1067,6 +1068,23 @@ Mesh::Mesh(ParameterInput *pin) :
     mb_indcs.ke   = 0;
     mb_indcs.cke  = 0;
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void Mesh::CsPanelCheck
+//! \brief the gnomonic chart of a panel ends at xi = +-pi/2. A panel side of nx cells
+//! (90/nx degrees each) puts the outer face of ghost ng there when nx <= 2 ng: tan
+//! diverges and the ghosts' coordinates, areas and potentials are undefined (NaN in the
+//! ghosts, e.g. deep_hot_jupiter_rt's initial energy). who: the key that set nx.
+
+void Mesh::CsPanelCheck(const int nx, const char *who) const {
+  if (nx > 2*mesh_indcs.ng) return;
+  std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+            << "Cubed sphere: a panel side of " << nx << " cells (" << who
+            << ") puts the outer face of ghost " << mesh_indcs.ng
+            << " on the gnomonic chart's edge (xi = pi/2); use more than 2 nghost = "
+            << 2*mesh_indcs.ng << " cells" << std::endl;
+  std::exit(EXIT_FAILURE);
 }
 
 //----------------------------------------------------------------------------------------
