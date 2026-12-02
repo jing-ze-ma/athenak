@@ -30,6 +30,7 @@
 #include "shearing_box/shearing_box.hpp"
 #include "shearing_box/orbital_advection.hpp"
 #include "mhd/mhd.hpp"
+#include "hydro/hydro.hpp"
 #include "utils/c2p_track.hpp"
 #include "utils/p_ledger.hpp"
 #include "dyn_grmhd/dyn_grmhd.hpp"
@@ -315,22 +316,8 @@ TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
 //! conserved variables at fine/coarse boundaries
 
 TaskStatus MHD::SendFlux(Driver *pdrive, int stage) {
-  TaskStatus tstat = TaskStatus::complete;
   if (wrap_check) WrapCheck(false);
-  // Only execute BoundaryValues function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel)  {
-    tstat = pbval_u->PackAndSendFluxCC(uflx);
-  }
-  // On the cubed sphere, reconcile the flux through a PANEL SEAM instead. A seam face is
-  // one physical face held by two panels, each computing its own flux there from
-  // interpolated ghosts; without this the update does not telescope across a seam and
-  // mass and energy drift secularly. This is the cell-centred counterpart of the seam
-  // EMF exchange that already makes the field single-valued. Mutually exclusive with the
-  // above: refinement and the cubed sphere cannot both be on.
-  if (pmy_pack->pmesh->flux_seam) {
-    tstat = pbval_u->PackAndSendFluxSeamCC(uflx);
-  }
-  return tstat;
+  return hydro::SendFluxCC(pmy_pack, pbval_u, uflx);   // (hydro_tasks.cpp)
 }
 
 //----------------------------------------------------------------------------------------
@@ -339,27 +326,7 @@ TaskStatus MHD::SendFlux(Driver *pdrive, int stage) {
 //! conserved variables at fine/coarse boundaries
 
 TaskStatus MHD::RecvFlux(Driver *pdrive, int stage) {
-  TaskStatus tstat = TaskStatus::complete;
-  // (layered: a pending layer exchange means the fluxes below are in already)
-  LayerBV *play = pmy_pack->pmesh->play;
-  const bool in = (play != nullptr && play->Pending());
-  // Only execute BoundaryValues function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel && !in) {
-    tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
-    if (tstat != TaskStatus::complete) return tstat;   // (the seam's average after it)
-  }
-  // see the note in SendFlux
-  if (pmy_pack->pmesh->flux_seam && !in) {
-    tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
-  }
-  // layered: the coarse interface faces once those are in (exactly one layer exchange
-  // per stage on every rank), progressing across the task list's sweeps
-  // (mesh_layers.hpp; stage 0: a direct call, blocking)
-  if (tstat == TaskStatus::complete && play != nullptr &&
-      !play->FixFlux(uflx.x1f, 0, -1, IM1, stage <= 0)) {
-    return TaskStatus::incomplete;
-  }
-  return tstat;
+  return hydro::RecvFluxCC(pmy_pack, pbval_u, uflx, stage);   // (hydro_tasks.cpp)
 }
 
 //----------------------------------------------------------------------------------------

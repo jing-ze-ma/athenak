@@ -261,7 +261,7 @@ TaskStatus Hydro::InitRecv(Driver *pdrive, int stage) {
   if (pmy_pack->pmesh->multilevel && (stage >= 0)) {
     tstat = pbval_u->InitFluxRecv(nhydro+nscalars);
   }
-  // see the note in SendFlux
+  // see the note in SendFluxCC
   if (pmy_pack->pmesh->flux_seam && (stage >= 0)) {
     tstat = pbval_u->InitFluxSeamRecv(nhydro+nscalars);
   }
@@ -503,20 +503,7 @@ TaskStatus Hydro::Fluxes(Driver *pdrive, int stage) {
 //! conserved variables at fine/coarse boundaries
 
 TaskStatus Hydro::SendFlux(Driver *pdrive, int stage) {
-  TaskStatus tstat = TaskStatus::complete;
-  // Only execute BoundaryVaLUES function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel) {
-    tstat = pbval_u->PackAndSendFluxCC(uflx);
-  }
-  // On the cubed sphere, reconcile the flux through a PANEL SEAM instead. A seam face is
-  // one physical face held by two panels, each computing its own flux there from
-  // interpolated ghosts; without this the update does not telescope across a seam and
-  // mass and energy drift secularly. Mutually exclusive with the above: refinement and
-  // the cubed sphere cannot both be on.
-  if (pmy_pack->pmesh->flux_seam) {
-    tstat = pbval_u->PackAndSendFluxSeamCC(uflx);
-  }
-  return tstat;
+  return SendFluxCC(pmy_pack, pbval_u, uflx);
 }
 
 //----------------------------------------------------------------------------------------
@@ -525,24 +512,52 @@ TaskStatus Hydro::SendFlux(Driver *pdrive, int stage) {
 //! conserved variables at fine/coarse boundaries
 
 TaskStatus Hydro::RecvFlux(Driver *pdrive, int stage) {
+  return RecvFluxCC(pmy_pack, pbval_u, uflx, stage);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn SendFluxCC / RecvFluxCC
+//! \brief The flux-correction tasks of a cell-centred fluid (Hydro and MHD call them
+//! with their own pack, boundary values and fluxes)
+
+TaskStatus SendFluxCC(MeshBlockPack *pp, MeshBoundaryValuesCC *pb,
+                      DvceFaceFld5D<Real> &flx) {
+  TaskStatus tstat = TaskStatus::complete;
+  // Only execute BoundaryVaLUES function with SMR/SMR
+  if (pp->pmesh->multilevel) {
+    tstat = pb->PackAndSendFluxCC(flx);
+  }
+  // On the cubed sphere, reconcile the flux through a PANEL SEAM instead. A seam face is
+  // one physical face held by two panels, each computing its own flux there from
+  // interpolated ghosts; without this the update does not telescope across a seam and
+  // mass and energy drift secularly. Mutually exclusive with the above: refinement and
+  // the cubed sphere cannot both be on.
+  if (pp->pmesh->flux_seam) {
+    tstat = pb->PackAndSendFluxSeamCC(flx);
+  }
+  return tstat;
+}
+
+TaskStatus RecvFluxCC(MeshBlockPack *pp, MeshBoundaryValuesCC *pb,
+                      DvceFaceFld5D<Real> &flx, int stage) {
   TaskStatus tstat = TaskStatus::complete;
   // (layered: a pending layer exchange means the fluxes below are in already)
-  LayerBV *play = pmy_pack->pmesh->play;
+  LayerBV *play = pp->pmesh->play;
   const bool in = (play != nullptr && play->Pending());
   // Only execute BoundaryValues function with SMR/SMR
-  if (pmy_pack->pmesh->multilevel && !in) {
-    tstat = pbval_u->RecvAndUnpackFluxCC(uflx);
+  if (pp->pmesh->multilevel && !in) {
+    tstat = pb->RecvAndUnpackFluxCC(flx);
     if (tstat != TaskStatus::complete) return tstat;   // (the seam's average after it)
   }
-  // see the note in SendFlux
-  if (pmy_pack->pmesh->flux_seam && !in) {
-    tstat = pbval_u->RecvAndUnpackFluxSeamCC(uflx);
+  // see the note in SendFluxCC
+  if (pp->pmesh->flux_seam && !in) {
+    tstat = pb->RecvAndUnpackFluxSeamCC(flx);
   }
   // layered: the coarse interface faces once those are in (exactly one layer exchange
   // per stage on every rank), progressing across the task list's sweeps
   // (mesh_layers.hpp; stage 0: a direct call, blocking)
   if (tstat == TaskStatus::complete && play != nullptr &&
-      !play->FixFlux(uflx.x1f, 0, -1, IM1, stage <= 0)) {
+      !play->FixFlux(flx.x1f, 0, -1, IM1, stage <= 0)) {
     return TaskStatus::incomplete;
   }
   return tstat;
