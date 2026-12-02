@@ -134,7 +134,7 @@ class Hydro : public WbRecon {
   // mass: every ConsToPrim density-floor increment joins it, and once per cycle
   // (TracerSource, "before_timeintegrator") it is drained where the floor does not bind,
   // exactly as <mhd>/floor_tracer (floor density = dfloor; MHD::FloorTracerDrain).
-  // nscalars counts it. fltr_dm/fltr_de: drained mass/energy (this rank, active cells).
+  // nscalars counts it. fltr_dm/fltr_de: drained mass/energy (HistSums, active cells).
   mhd::TracerLayout tracers;
   bool floor_tracer = false;
   int ifltr = -1;
@@ -302,10 +302,10 @@ class Hydro : public WbRecon {
   // and mass ConToPrim adds to the ACTIVE cells (density/energy/temperature floors, the
   // cubed-sphere deferred floors, and the rounding of the etotgrav rho*Phi round trip),
   // volume integrated and weighted by the fraction that survives to the end of the step
-  // (the product of the later stages' gam0; 1 outside the RK stages). c2p_acc(0, i-is)
-  // is energy, c2p_acc(1, i-is) mass, per x1 index (conversions inside the RK
-  // stages), summed over this rank's MeshBlocks
-  // since the owner last zeroed it; rows 2/3 the same for the operator-split conversion
+  // (the product of the later stages' gam0; 1 outside the RK stages). c2p_acc(0, 0)
+  // is energy, c2p_acc(1, 0) mass (conversions inside the RK stages), summed over the
+  // mesh by repro::HistSums (rank 0 holds it with layout_invariant) since the owner
+  // last zeroed it; rows 2/3 the same for the operator-split conversion
   // after the split radiation. Diagnostic only: the state is not touched.
   bool c2p_track = false;
   bool c2p_split = false;   // true while the operator-split ConToPrim task runs

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "deep_hot_jupiter_rt.hpp"
+#include "utils/repro_sum.hpp"
 
 //----------------------------------------------------------------------------------------
 //! \fn void DhjFluxStage
@@ -73,9 +74,9 @@ void AmHstStage(Mesh *pm) {
   const AmV v = AmMakeV(pm, amh::split);
   const Real pdeep = amh::pdeep;
   const Real omega = v.omega;
-  const int ncell = nmb*nx3*nx2*nx1;
+  const int nkji = nx3*nx2*nx1;
   array_sum::GlobalSum sum;
-  Kokkos::parallel_reduce("dhj_am_stage", Kokkos::RangePolicy<>(DevExeSpace(), 0, ncell),
+  repro::HistSums("dhj_am_stage", nmb, nkji, nx1,
   KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &mb_sum) {
     const int m = idx/(nx3*nx2*nx1);
     int rem = idx - m*(nx3*nx2*nx1);
@@ -99,8 +100,7 @@ void AmHstStage(Mesh *pm) {
     h.the_array[9] = o.tcons;
     h.the_array[10] = o.twall;
     mb_sum += h;
-  }, Kokkos::Sum<array_sum::GlobalSum>(sum));
-  Kokkos::fence();
+  }, sum);
   for (int n=0; n<11; ++n) amh::acc[n] += wdt*sum.the_array[n];
   // Tdrag: the drag removes itdrag bdt of every momentum component of u0
   // in SourceFunc, so its z torque is -itdrag Lrel(u0) (same time and u0 as the kernel)
@@ -141,10 +141,9 @@ Real DhjLrelU0(Mesh *pm) {
   auto &size = pmbp->pmb->mb_size;
   auto &mbpanel = pmbp->pmb->mb_panel;
   const bool cs = pm->use_cubed_sphere;
-  Real lsum = 0.0;
-  Kokkos::parallel_reduce("dhj_lrel_u0",
-  Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nx3*nx2*nx1),
-  KOKKOS_LAMBDA(const int idx, Real &ls) {
+  array_sum::GlobalSum lsum;
+  repro::HistSums("dhj_lrel_u0", nmb, nx3*nx2*nx1, nx1,
+  KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &ls) {
     const int m = idx/(nx3*nx2*nx1);
     int rem = idx - m*(nx3*nx2*nx1);
     const int k = ks + rem/(nx2*nx1);
@@ -174,9 +173,9 @@ Real DhjLrelU0(Mesh *pm) {
     } else {
       lz = r*sin(x2v(m,j))*u0(m,IM3,k,j,i);
     }
-    ls += lz*vol(m,k,j,i);
-  }, Kokkos::Sum<Real>(lsum));
-  return lsum;
+    ls.the_array[0] += lz*vol(m,k,j,i);
+  }, lsum);
+  return lsum.the_array[0];
 }
 
 
@@ -741,9 +740,9 @@ void AmHstColumns(HistoryData *pdata, Mesh *pm, const int n0) {
   auto &size = pmbp->pmb->mb_size;
   auto &mbpanel = pmbp->pmb->mb_panel;
   const bool cs = pm->use_cubed_sphere;
-  const int ncell = nmb*nx3*nx2*nx1;
+  const int nkji = nx3*nx2*nx1;
   array_sum::GlobalSum sum;
-  Kokkos::parallel_reduce("dhj_am_hist", Kokkos::RangePolicy<>(DevExeSpace(), 0, ncell),
+  repro::HistSums("dhj_am_hist", nmb, nkji, nx1,
   KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &mb_sum) {
     const int m = idx/(nx3*nx2*nx1);
     int rem = idx - m*(nx3*nx2*nx1);
@@ -785,8 +784,7 @@ void AmHstColumns(HistoryData *pdata, Mesh *pm, const int n0) {
     h.the_array[0] = lz*dv;
     h.the_array[1] = u0(m,IDN,k,j,i)*wc*dv;
     mb_sum += h;
-  }, Kokkos::Sum<array_sum::GlobalSum>(sum));
-  Kokkos::fence();
+  }, sum);
   const Real tint = pm->time - amh::t0;
   Real rate[amh::NACC];
   for (int n=0; n<amh::NACC; ++n) {
@@ -833,10 +831,9 @@ Real DhjTideTorque(Mesh *pm) {
   const Real rgms = pm->pgen->hot_jupiter_param.roche_gms;
   const Real rra = pm->pgen->hot_jupiter_param.roche_a;
   if (!(cs || sp)) return 0.0;
-  Real tq = 0.0;
-  Kokkos::parallel_reduce("dhj_tide_torque",
-  Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nx3*nx2*nx1),
-  KOKKOS_LAMBDA(const int idx, Real &sum) {
+  array_sum::GlobalSum tq;
+  repro::HistSums("dhj_tide_torque", nmb, nx3*nx2*nx1, nx1,
+  KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &sum) {
     const int m = idx/(nx3*nx2*nx1);
     int rem = idx - m*(nx3*nx2*nx1);
     const int k = ks + rem/(nx2*nx1);
@@ -852,7 +849,7 @@ Real DhjTideTorque(Mesh *pm) {
       Real gs, gy, gz;
       roche::TideGrad(rgms, rra, r*sine*cph, r*sine*sph, r*cosine, gs, gy, gz);
       const Real aphi = -(-gs*sph + gy*cph);
-      sum += rv*r*sine*aphi;
+      sum.the_array[0] += rv*r*sine*aphi;
     } else {
       const Real x2 = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
       const Real x3 = CellCenterX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max);
@@ -865,10 +862,10 @@ Real DhjTideTorque(Mesh *pm) {
       // as the source: Cartesian acceleration (gs, gy, -gz) in the chart frame
       Real gs, gy, gz;
       roche::TideGrad(rgms, rra, -r*rh0, -r*rh1, r*rh2, gs, gy, gz);
-      sum += rv*r*(rh0*gy - rh1*gs);
+      sum.the_array[0] += rv*r*(rh0*gy - rh1*gs);
     }
-  }, Kokkos::Sum<Real>(tq));
-  return tq;
+  }, tq);
+  return tq.the_array[0];
 }
 
 void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
@@ -971,7 +968,6 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, ks = indcs.ks;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3;
   const int nmb = pmbp->nmb_thispack;
-  const int ncol = nmb*nx3*nx2;
   DvceFaceFld5D<Real> uflx = (pmbp->pmhd != nullptr) ? pmbp->pmhd->uflx
                                                      : pmbp->phydro->uflx;
   auto fx1 = uflx.x1f;
@@ -1075,9 +1071,14 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     };
     if (rad) cm->Pipe(+1, *hco, *hci, lsw_row);
   }
+  // Poy_top (fpoy) as quantity NFH0 of the same column sums
+  auto u0p = fpoy ? pmbp->pmhd->u0 : DvceArray5D<Real>();
+  auto bccp = fpoy ? pmbp->pmhd->bcc0 : DvceArray5D<Real>();
+  const bool csp = pm->use_cubed_sphere;
+  auto ccp = pmbp->pcoord->cos_cell;
+  auto scp = pmbp->pcoord->sin_cell;
   array_sum::GlobalSum sum_this_mb;
-  Kokkos::parallel_reduce("dhj_flux_hist",
-  Kokkos::RangePolicy<>(DevExeSpace(), 0, ncol),
+  repro::HistSums("dhj_flux_hist", nmb, nx3*nx2, 1,
   KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &mb_sum) {
     const int m = idx/(nx3*nx2);
     const int kj = idx - m*(nx3*nx2);
@@ -1136,9 +1137,19 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     hvars.the_array[7] = fmb*ab;
     hvars.the_array[8] = lin;
     for (int n=NFH0; n<NHISTORY_VARIABLES; ++n) hvars.the_array[n] = 0.0;
+    if (fpoy && tp) {
+      const Real d = u0p(m,IDN,k,j,ie);
+      const Real v1 = u0p(m,IM1,k,j,ie)/d;
+      Real v2 = u0p(m,IM2,k,j,ie)/d, v3 = u0p(m,IM3,k,j,ie)/d;
+      if (csp) {   // covariant momenta -> the (e_2, (e_3 - c e_2)/s) frame of bcc0
+        v3 = (v3 - ccp(m,k,j)*v2)/scp(m,k,j);
+      }
+      const Real b1 = bccp(m,IBX,k,j,ie), b2 = bccp(m,IBY,k,j,ie);
+      const Real b3 = bccp(m,IBZ,k,j,ie);
+      hvars.the_array[NFH0] = ((b2*b2 + b3*b3)*v1 - b1*(v2*b2 + v3*b3))*area(m,k,j,ie+1);
+    }
     mb_sum += hvars;
-  }, Kokkos::Sum<array_sum::GlobalSum>(sum_this_mb));
-  Kokkos::fence();
+  }, sum_this_mb);
   for (int n=0; n<NFH0; ++n) pdata->hdata[n] = sum_this_mb.the_array[n];
   if (ffloor) {
     // problem/flux_hst_floor: the ConToPrim floor energy and mass of this rank since the
@@ -1170,31 +1181,5 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
   if (amh::on) AmHstColumns(pdata, pm, NFL);
   if (ttide) pdata->hdata[NFH] = DhjTideTorque(pm);
   if (amh::on) pdata->hdata[NTD] = amh::tdrag_rate;
-  if (fpoy) {
-    auto u0p = pmbp->pmhd->u0;
-    auto bccp = pmbp->pmhd->bcc0;
-    const bool csp = pm->use_cubed_sphere;
-    auto ccp = pmbp->pcoord->cos_cell;
-    auto scp = pmbp->pcoord->sin_cell;
-    Real poy = 0.0;
-    Kokkos::parallel_reduce("dhj_flux_hist_poy",
-    Kokkos::RangePolicy<>(DevExeSpace(), 0, ncol),
-    KOKKOS_LAMBDA(const int idx, Real &ps) {
-      const int m = idx/(nx3*nx2);
-      if (mr && rwv(m) != ntop) return;
-      const int kj = idx - m*(nx3*nx2);
-      const int k = ks + kj/nx2;
-      const int j = js + kj - (kj/nx2)*nx2;
-      const Real d = u0p(m,IDN,k,j,ie);
-      const Real v1 = u0p(m,IM1,k,j,ie)/d;
-      Real v2 = u0p(m,IM2,k,j,ie)/d, v3 = u0p(m,IM3,k,j,ie)/d;
-      if (csp) {   // covariant momenta -> the (e_2, (e_3 - c e_2)/s) frame of bcc0
-        v3 = (v3 - ccp(m,k,j)*v2)/scp(m,k,j);
-      }
-      const Real b1 = bccp(m,IBX,k,j,ie), b2 = bccp(m,IBY,k,j,ie);
-      const Real b3 = bccp(m,IBZ,k,j,ie);
-      ps += ((b2*b2 + b3*b3)*v1 - b1*(v2*b2 + v3*b3))*area(m,k,j,ie+1);
-    }, Kokkos::Sum<Real>(poy));
-    pdata->hdata[NPY] = poy;
-  }
+  if (fpoy) pdata->hdata[NPY] = sum_this_mb.the_array[NFH0];
 }

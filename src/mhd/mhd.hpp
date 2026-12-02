@@ -140,7 +140,7 @@ class MHD : public WbRecon {
   // Alfven floor, booked in Ideal/GeneralMHD::ConsToPrim). FloorTracerDrain removes it
   // once per cycle where the floor does not bind (rho > fltr_margin x rho_floor), at the
   // same velocity and specific internal energy, at most fltr_fmax of the cell mass per
-  // cycle. fltr_dm/fltr_de: the drained mass/energy (volume integrated, this rank's
+  // cycle. fltr_dm/fltr_de: the drained mass/energy (volume integrated, HistSums of the
   // active cells) since the owner last zeroed them (dhj history Mdrain/Edrain).
   bool floor_tracer = false;
   // <mhd>/tracer_strang (default false, read only when named): the
@@ -359,10 +359,10 @@ class MHD : public WbRecon {
   // and mass ConToPrim adds to the ACTIVE cells (density/energy/temperature floors, the
   // cubed-sphere deferred floors, and the rounding of the etotgrav rho*Phi round trip),
   // volume integrated and weighted by the fraction that survives to the end of the step
-  // (the product of the later stages' gam0; 1 outside the RK stages). c2p_acc(0, i-is)
-  // is energy, c2p_acc(1, i-is) mass, per x1 index (conversions inside the RK
-  // stages), summed over this rank's MeshBlocks
-  // since the owner last zeroed it; rows 2/3 the same for the operator-split conversion
+  // (the product of the later stages' gam0; 1 outside the RK stages). c2p_acc(0, 0)
+  // is energy, c2p_acc(1, 0) mass (conversions inside the RK stages), summed over the
+  // mesh by repro::HistSums (rank 0 holds it with layout_invariant) since the owner
+  // last zeroed it; rows 2/3 the same for the operator-split conversion
   // after the split radiation. Diagnostic only: the state is not touched.
   bool c2p_track = false;
   // set by Resistivity::RKGCoeff under <mhd>/rkg_lean for the intermediate RKG

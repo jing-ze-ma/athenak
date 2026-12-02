@@ -32,6 +32,8 @@
 #include "mhd/mhd_tracers.hpp"
 #include "mhd/xe_tracer.hpp"
 #include "utils/c2p_track.hpp"
+#include "utils/repro_sum.hpp"
+#include "utils/scratch_view.hpp"
 
 namespace mhd {
 
@@ -323,10 +325,11 @@ void FloorTracerDrainCore(MeshBlockPack *pmy_pack, const DvceArray5D<Real> &u0,
   const bool etg = (phi.size() > 0);
   auto phi_ = phi;
   const int ncell = nmb*nc3*nc2*nc1;
-  Real sum_dm = 0.0, sum_de = 0.0;
-  Kokkos::parallel_reduce("mhd_fltr_drain",
-  Kokkos::RangePolicy<>(DevExeSpace(), 0, ncell),
-  KOKKOS_LAMBDA(const int idx, Real &adm, Real &ade) {
+  // the active cells' drained mass and energy, summed by repro::HistSums
+  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nkji = indcs.nx3*nx2*nx1;
+  auto dd = ScratchView<DvceArray3D<Real>>("fltr_drain", nmb, 2, nkji);
+  par_for("mhd_fltr_drain", DevExeSpace(), 0, ncell - 1,
+  KOKKOS_LAMBDA(const int idx) {
     const int m = idx/(nc3*nc2*nc1);
     int r = idx - m*(nc3*nc2*nc1);
     const int k = r/(nc2*nc1);
@@ -342,7 +345,9 @@ void FloorTracerDrainCore(MeshBlockPack *pmy_pack, const DvceArray5D<Real> &u0,
       rfl = fmax(dfl, b2*va2i);
     }
     const Real dm = fmin(s, fmin(fmx*rho, rho - marg*rfl));
-    // (no early return: the reducers must see every index)
+    const bool act = (i >= is && i <= ie && j >= js && j <= je && k >= ks && k <= ke);
+    const int c = ((k - ks)*nx2 + j - js)*nx1 + i - is;
+    if (act) dd(m,0,c) = dd(m,1,c) = 0.0;
     if (rho > 0.0 && dm > 0.0) {
       const Real f = dm/rho, g = 1.0 - f;
       // (not `ke`: that name is the last active x3 index, used below)
@@ -365,16 +370,23 @@ void FloorTracerDrainCore(MeshBlockPack *pmy_pack, const DvceArray5D<Real> &u0,
       w0_(m,IEN,k,j,i) *= g;
       w0_(m,isl,k,j,i) = snew/(rho - dm);
       if (hasder) wder_(m,IDPR,k,j,i) *= g;
-      if (i >= is && i <= ie && j >= js && j <= je && k >= ks && k <= ke) {
+      if (act) {
         const Real v = curv ? vol(m,k,j,i)
                             : mbs.d_view(m).dx1*mbs.d_view(m).dx2*mbs.d_view(m).dx3;
-        adm += dm*v;
-        ade += de*v;
+        dd(m,0,c) = dm*v;
+        dd(m,1,c) = de*v;
       }
     }
-  }, Kokkos::Sum<Real>(sum_dm), Kokkos::Sum<Real>(sum_de));
-  dm_sum += sum_dm;
-  de_sum += sum_de;
+  });
+  array_sum::GlobalSum sum;
+  repro::HistSums("mhd_fltr_drain_sum", nmb, nkji, nx1,
+  KOKKOS_LAMBDA(const int idx, array_sum::GlobalSum &a) {
+    const int m = idx/nkji;
+    a.the_array[0] += dd(m,0,idx - m*nkji);
+    a.the_array[1] += dd(m,1,idx - m*nkji);
+  }, sum);
+  dm_sum += sum.the_array[0];
+  de_sum += sum.the_array[1];
 }
 
 }  // namespace fluid

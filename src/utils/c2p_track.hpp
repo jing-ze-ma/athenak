@@ -7,7 +7,8 @@
 //========================================================================================
 //! \file c2p_track.hpp
 //! \brief floor bookkeeping shared by Hydro::C2PTrack and MHD::C2PTrack: the energy and
-//! mass a ConToPrim call adds to the ACTIVE cells, volume integrated per x1 index.
+//! mass a ConToPrim call adds to the ACTIVE cells, volume integrated (repro::HistSums:
+//! the same for every MeshBlock layout and rank count).
 //!
 //! ConToPrim resets the conserved density and energy of a cell whose inversion hit a
 //! floor.  Nothing books that change: it is neither a flux nor a source term, so an
@@ -28,14 +29,14 @@
 
 namespace c2p_track {
 
-// allocate the accumulator (4, nx1) and the pre-conversion copies of the active cells
+// allocate the accumulator (4, 1) and the pre-conversion copies of the active cells
 inline void Enable(MeshBlockPack *pmbp, DvceArray2D<Real> &acc, DvceArray4D<Real> &re,
                    DvceArray4D<Real> &rd) {
   auto &indcs = pmbp->pmesh->mb_indcs;
   const int nmb = pmbp->nmb_thispack;
   const int n3 = indcs.nx3, n2 = indcs.nx2, n1 = indcs.nx1;
-  if (acc.extent(1) != static_cast<size_t>(n1)) {
-    Kokkos::realloc(acc, 4, n1);
+  if (acc.extent(1) != 1) {
+    Kokkos::realloc(acc, 4, 1);
     Kokkos::deep_copy(acc, 0.0);
   }
   Kokkos::realloc(re, nmb, n3, n2, n1);
