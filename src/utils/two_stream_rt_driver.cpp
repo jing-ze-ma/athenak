@@ -82,6 +82,7 @@ static void CkCnvGlobal(H &h) {
 struct CkMrState {
   DvceArray1D<int> stg;               // the stage the body runs
   DvceArray4D<Real> rec, fl, co, ci;  // Gather records; column flags; Pipe carries
+  DvceArray4D<Real> mx;               // the column's maxima, the whole tree's (TreeMax)
   DvceArray5D<Real> col, rows;        // gathered records; the rows a, b, c, d, x, cv
 };
 static CkMrState &CkMr(Mesh *pm) {
@@ -98,6 +99,7 @@ static CkMrState &CkMr(Mesh *pm) {
   s->fl = DvceArray4D<Real>("ck_mr_fl", nmb, 3, n3, n2);
   s->co = DvceArray4D<Real>("ck_mr_co", nmb, 3, n3, n2);
   s->ci = DvceArray4D<Real>("ck_mr_ci", nmb, 3, n3, n2);
+  s->mx = DvceArray4D<Real>("ck_mr_mx", nmb, 2, n3, n2);
   s->col = DvceArray5D<Real>("ck_mr_col", nmb, nr, 10, n3, n2);
   s->rows = DvceArray5D<Real>("ck_mr_rows", nmb, 6, n3, n2, mr ? pm->mb_indcs.ie + 1 : 1);
   return *s;
@@ -233,19 +235,23 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
     tpol.set_scratch_size(cklv_, Kokkos::PerTeam(scr));
     // several x1 MeshBlock rows (rt_colmap): the body runs in stages, each row on its own
     // cells, and every column-wide quantity or verdict comes through the ColumnMap, so
-    // each row takes the one-block decision:  1 the row maxima of e (Gather);  2 the row
-    // residuals, sums and end cells (Gather);  3 the verdicts and the rows (to rows);
-    // the Thomas sweeps as Pipes;  4 the fallback or the caps and the apply (Gather);
-    // then the column's cap / prediction verdict.  One row: stage 0, the whole body.
+    // each row takes the one-block decision:  1 the row maxima of e (TreeMax);  2 the row
+    // residuals (TreeMax), sums and end cells (Gather);  3 the verdicts and the rows (to
+    // rows); the Thomas sweeps as Pipes;  4 the fallback or the caps and the apply
+    // (TreeMax); then the column's cap / prediction verdict.  One row: stage 0, the whole
+    // body.  On layered rows a column is a tree (a coarse column and its fine sub-columns):
+    // its maxima and verdicts are the whole tree's, the root row counts it.
     ColumnMap *cm_ = rt_colmap;
     const bool mr = (cm_ != nullptr);
     const int ntop = mr ? cm_->nrow - 1 : 0;
+    const int rroot = mr ? cm_->root : 0;
     CkMrState &mq = CkMr(pm);
     auto stv_ = mq.stg;
     auto mrec = mq.rec;
     auto mfl = mq.fl;
     auto mcol = mq.col;
     auto mrw = mq.rows;
+    auto mmx = mq.mx;
     auto rw_ = mr ? cm_->row : mq.stg;
     // several rows: the column's cut, as the index into this row (< is: below the row)
     auto icw_ = mr ? *rt_icw_ptr : icut_;
@@ -257,7 +263,7 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       const int j = (lr - m*nkj) % nj + js;
       const int st = mr ? stv_(0) : 0;
       const int kk = k - ks, jj = j - js;
-      const bool own = !mr || rw_(m) == ntop;      // the row that counts the column
+      const bool own = !mr || rw_(m) == rroot;     // the row that counts the column
       if (msk_ && done_(m,k,j) > 1.5) return;
       const int ic = mr ? icw_(m,k,j) - rw_(m)*nx1 : icut_(m,k,j);
       const int icl = (ic > is) ? ic : is;         // the row's first cell of the column
@@ -295,12 +301,10 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
           if (e > mx) mx = e;
         }, Kokkos::Max<Real>(emax));
       } else {
-        for (int q=0; q<=ntop; ++q) {
-          if (mcol(m,q,0,kk,jj) > emax) emax = mcol(m,q,0,kk,jj);
-        }
+        emax = mmx(m,0,kk,jj);
       }
       if (st == 1) {
-        Kokkos::single(Kokkos::PerTeam(tm), [&]() { mrec(m,0,kk,jj) = emax; });
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() { mmx(m,0,kk,jj) = emax; });
         return;
       }
       if (st != 4 && !(emax > 0.0)) {
@@ -392,16 +396,16 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
             const Real v[10] = {emax, rn, sg, ss, ei_(m,k,j,is), T_(m,k,j,is), cvsec(is),
                                 ei_(m,k,j,ie), T_(m,k,j,ie), cvsec(ie)};
             for (int q=0; q<10; ++q) mrec(m,q,kk,jj) = v[q];
+            mmx(m,1,kk,jj) = rn;
           });
           return;
         }
         if (st == 3) {
           // the column's: the largest residual, the rows' sums in row order
-          rn = 0.0;
+          rn = mmx(m,1,kk,jj);
           sg = 0.0;
           ss = 0.0;
           for (int q=0; q<=ntop; ++q) {
-            if (mcol(m,q,1,kk,jj) > rn) rn = mcol(m,q,1,kk,jj);
             sg += mcol(m,q,2,kk,jj);
             ss += mcol(m,q,3,kk,jj);
           }
@@ -1099,7 +1103,7 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       Kokkos::single(Kokkos::PerTeam(tm), [&]() {
         Kokkos::atomic_max(&cnv_(1), dn);
         if (mr) {
-          mrec(m,0,kk,jj) = static_cast<Real>(ncp);   // the column's verdict: below
+          mmx(m,0,kk,jj) = static_cast<Real>(ncp);    // the column's verdict: below
           return;
         }
         if (ncp > 0) Kokkos::atomic_add(&cnv_(2), 1.0);
@@ -1135,9 +1139,10 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       run(0);
     } else {
       run(1);
-      cm_->Gather(mrec, mq.col);
+      cm_->TreeMax(mq.mx);
       run(2);
       cm_->Gather(mrec, mq.col);
+      cm_->TreeMax(mq.mx);
       Kokkos::deep_copy(mfl, 0.0);
       run(3);
       // the one-block single-lane Thomas recurrences, row after row: forward from the
@@ -1196,16 +1201,16 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
           co(m,2,kk,jj) = bd;
         });
       });
-      Kokkos::deep_copy(mrec, 0.0);
+      cm_->TreeMax(mq.fl);                          // (a bad row fails its whole tree)
+      Kokkos::deep_copy(mq.mx, 0.0);
       run(4);
-      cm_->Gather(mrec, mq.col);
+      cm_->TreeMax(mq.mx);
       // the column's caps and the prediction (the one-block end of the step)
       par_for("ck_mr_fin", DevExeSpace(), 0, nmb1, 0, nk-1, 0, nj-1,
       KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
         if (!(mfl(m,0,kk,jj) > 0.0) || mfl(m,2,kk,jj) > 0.0) return;
-        Real nc = 0.0;
-        for (int q=0; q<=ntop; ++q) nc += mcol(m,q,0,kk,jj);
-        const bool own = (rwv(m) == ntop);
+        const Real nc = mmx(m,0,kk,jj);
+        const bool own = (rwv(m) == rroot);
         if (own && nc > 0.0) Kokkos::atomic_add(&cnv_(2), 1.0);
         if (mfl(m,0,kk,jj) > 1.5 && nc == 0.0) {
           done_(m,kk+ks,jj+js) = 1.0;
@@ -1660,7 +1665,7 @@ void CkConserveFlux(Mesh *pm, const Real bdt) {
     });
   };
   if (mr) {
-    cm->Pipe(+1, *cco, *cci, carry);
+    cm->Pipe(+1, *cco, *cci, carry, Red::ext);      // (c: a power)
   } else {
     carry(0, true);
   }
@@ -1956,9 +1961,9 @@ void picket_fence_two_stream_RT_body(Mesh *pm, Real bdt) {
         // ck_impl_jreuse_act: once few columns are left the rebuild is cheap (the
         // Jacobian kernels skip converged columns), and the few slow columns are the
         // ones a stale chord holds back, so rebuild whatever the max residual did
-        const int ncol_ = (ck_impl_global_ctl ? pm->nmb_total : pp->nmb_thispack)
-                          *pm->mb_indcs.nx2*pm->mb_indcs.nx3
-                          /((rt_colmap != nullptr) ? rt_colmap->nrow : 1);
+        const int ncol_ = (rt_colmap != nullptr) ? static_cast<int>(rt_colmap->ncol)
+                          : (ck_impl_global_ctl ? pm->nmb_total : pp->nmb_thispack)
+                            *pm->mb_indcs.nx2*pm->mb_indcs.nx3;
         if (ck_impl_jreuse_act > 0.0 &&
             static_cast<Real>(ck_impl_nactive) < ck_impl_jreuse_act*ncol_) {
           ck_impl_jac_again = true;
