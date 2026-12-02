@@ -2238,8 +2238,13 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           }
           const int nv = n1 + 3;
           const int nc_ = CK_NB*CK_NG;
+          // several rows: every row runs the rays of the whole column (nodes up to
+          // nvw), from the rows' kappa rho and B gathered in vcol_ (m, row, 2 (c nx1 +
+          // i - is) + 0/1, k, j)
+          const int nvw = mr_ ? nrw_*nx1_ + 3 : nv;
           if (ck_vef_s_ptr == nullptr ||
-              ck_vef_s_ptr->extent(0) != static_cast<size_t>(nmb1 + 1)) {
+              ck_vef_s_ptr->extent(0) != static_cast<size_t>(nmb1 + 1) ||
+              ck_vef_w_ptr->extent(2) != static_cast<size_t>(14*nvw)) {
             if (ck_vef_s_ptr != nullptr) {
               delete ck_vef_s_ptr;
               delete ck_vef_g_ptr;
@@ -2249,51 +2254,89 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                                                  je + 1);
             ck_vef_g_ptr = new DvceArray5D<Real>("ck_vef_g", nmb1 + 1, nc_, nv, ke + 1,
                                                  je + 1);
-            ck_vef_w_ptr = new DvceArray5D<Real>("ck_vef_w", nmb1 + 1, nc_, 14*nv,
+            ck_vef_w_ptr = new DvceArray5D<Real>("ck_vef_w", nmb1 + 1, nc_, 14*nvw,
                                                  ke + 1, je + 1);
           }
           auto vs_ = *ck_vef_s_ptr;
           auto vg_ = *ck_vef_g_ptr;
           auto vw_ = *ck_vef_w_ptr;
           const int ncore = ck_vef_ncore;
+          auto vkro = KOKKOS_LAMBDA(const int m, const int b, const int g, const int k,
+                                    const int j, const int i) -> Real {
+            const Real xTv = xT_g(m,k,j,i);
+            const Real xPv = xP_g(m,k,j,i);
+            const int iT = static_cast<int>(xTv);
+            const int iP = static_cast<int>(xPv);
+            return (ck_kappa(cklk, iT, xTv - static_cast<Real>(iT), iP,
+                             xPv - static_cast<Real>(iP), b, g)
+                    + kc_g(m,b,i,k,j))*rhoN(m,k,j,i);
+          };
+          auto vcol_ = cgeo_;
+          if (mr_) {
+            auto rec = cbuf(6, 2*nc_*nx1_);
+            par_for("ck_vef_rec", DevExeSpace(), 0, nmb1, 0, nc_ - 1, ks, ke, js, je,
+            KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
+              for (int i=icc_g(m,k,j); i<=ie; ++i) {
+                const int v = 2*(c*nx1_ + i - is);
+                rec(m,v,k-ks,j-js) = vkro(m,c/CK_NG,c % CK_NG,k,j,i);
+                rec(m,v+1,k-ks,j-js) = Bb_g(m,c/CK_NG,i,k,j);
+              }
+            });
+            cmp_->Gather(rec, RtColCol(2));
+            vcol_ = RtColCol(2);
+          }
           par_for("ck_vef_formal", DevExeSpace(), 0, nmb1, 0, nc_ - 1, ks, ke, js, je,
           KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
-            const int icut = icc_g(m,k,j);
-            if (icut > ie) return;
+            if (icc_g(m,k,j) > ie) return;
+            // the cut, the top cell and this row's offset as column indices
+            const int icut = mr_ ? icw_g(m,k,j) : icc_g(m,k,j);
+            const int iet = ie + (nrw_ - 1)*nx1_;
+            const int o = mr_ ? crow_(m)*nx1_ : 0;
             const int b = c/CK_NG;
             const int g = c % CK_NG;
-            const int n = ie - icut + 1;
+            const int n = iet - icut + 1;
             const int nn = n + 2;
+            auto XF = [&](const int f) -> Real {
+              if (!mr_) return X1F(m,f);
+              const int q = ((f - is)/nx1_ < nrw_) ? (f - is)/nx1_ : nrw_ - 1;
+              return cgeo_(m,q,f - is - q*nx1_,k-ks,j-js);
+            };
+            // column slot s into this row's slots is-1 .. ie+2 (the top's, iet + 2, into
+            // every row's ie + 2)
+            auto put = [&](const DvceArray5D<Real> &v, const int s, const Real x) {
+              const int l = (s == iet + 2) ? ie + 2 : s - o;
+              if (l >= is - 1 && l <= ie + 2) v(m,c,l,k,j) = x;
+            };
             // work slots: 0 r, 1 kappa rho, 2 B, 3 I_in, 4 J, 5 K, 6 mu_prev,
             // 7 (I+ + I-)_prev, 8 W0, 9 W2, 10 W1 (top), 11 H (top), 12 J^- and
             // 13 H^- at the wall (the incoming half moments; slot 3 of the previous
             // ray is kept in slot 12's partner below)
             auto W = [&](const int s, const int q) -> Real & {
-              return vw_(m,c,s*nv + q,k,j);
+              return vw_(m,c,s*nvw + q,k,j);
             };
             for (int q=0; q<nn; ++q) {
               Real r;
               if (q == 0) {
-                r = X1F(m,icut);
+                r = XF(icut);
               } else if (q == nn - 1) {
-                r = X1F(m,ie+1);
+                r = XF(iet+1);
               } else {
-                const Real rm = X1F(m,icut+q-1), rp = X1F(m,icut+q);
+                const Real rm = XF(icut+q-1), rp = XF(icut+q);
                 r = sqrt((rp*rp + rp*rm + rm*rm)/3.0);
                 const int i = icut + q - 1;
-                const Real xTv = xT_g(m,k,j,i);
-                const Real xPv = xP_g(m,k,j,i);
-                const int iT = static_cast<int>(xTv);
-                const int iP = static_cast<int>(xPv);
-                W(1,q) = (ck_kappa(cklk, iT, xTv - static_cast<Real>(iT), iP,
-                                   xPv - static_cast<Real>(iP), b, g)
-                          + kc_g(m,b,i,k,j))*rhoN(m,k,j,i);
-                W(2,q) = Bb_g(m,b,i,k,j);
+                if (mr_) {
+                  const int t = i - is, qr = t/nx1_, v = 2*(c*nx1_ + t - qr*nx1_);
+                  W(1,q) = vcol_(m,qr,v,k-ks,j-js);
+                  W(2,q) = vcol_(m,qr,v+1,k-ks,j-js);
+                } else {
+                  W(1,q) = vkro(m,b,g,k,j,i);
+                  W(2,q) = Bb_g(m,b,i,k,j);
+                }
               }
               W(0,q) = r;
               for (int s=3; s<14; ++s) W(s,q) = 0.0;
             }
-            const Real Ib = Bb_g(m,b,icut,k,j)
+            const Real Ib = W(2,1)
                           + (int_at_cut ? boltz_sigma/M_PI*Tint4
                              * ck_planck_frac(ckpf, pfl0, pfid, Tint, b) : 0.0);
             const Real r0 = W(0,0);
@@ -2316,7 +2359,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 cl[0] = q;
                 ds[0] = chord(p, W(0,q), W(0,q+1));
               } else {
-                const Real rf = X1F(m,icut+q);
+                const Real rf = XF(icut+q);
                 cl[0] = q;
                 ds[0] = chord(p, W(0,q), rf);
                 cl[1] = q + 1;
@@ -2399,10 +2442,10 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               if (q == 0) {
                 // the wall's Marshak factor beta = J^-/H^- (2 if nothing comes in)
                 const Real hm = W(13,0), jm = W(12,0);
-                vg_(m,c,icut-1,k,j) = (hm > 1.0e-12*Jq && jm > 0.0) ? jm/hm : 2.0;
+                put(vg_, icut-1, (hm > 1.0e-12*Jq && jm > 0.0) ? jm/hm : 2.0);
               }
-              vs_(m,c,icut+q,k,j) = sqrt(3.0*f);
-              if (q > 0) vg_(m,c,icut+q-1,k,j) = exp(lpn - lpf);
+              put(vs_, icut+q, sqrt(3.0*f));
+              if (q > 0) put(vg_, icut+q-1, exp(lpn - lpf));
               lpf = lpn;
               fprev = f;
               rprev = r;
@@ -2414,7 +2457,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   h = (W(11,q)/Jq)*(W(8,q)/(2.0*W(10,q)));
                 }
                 const Real st = sqrt(f);          // mu_eff of the pair
-                vg_(m,c,ie+2,k,j) = (st - h)/(st + h);
+                put(vg_, iet+2, (st - h)/(st + h));
               }
             }
           });
