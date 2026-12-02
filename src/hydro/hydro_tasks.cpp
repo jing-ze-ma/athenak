@@ -592,12 +592,14 @@ TaskStatus Hydro::HydroSrcTerms(Driver *pdrive, int stage) {
 
   // Add coordinate source terms in curvi-linear grid. Again, must be computed with only
   // primitives.
-  if (pmy_pack->pmesh->use_cubed_sphere) {
+  // Kinematic (advect): none, as its fluxes carry no pressure
+  const bool kin = (pdrive->time_evolution == TimeEvolution::kinematic);
+  if (pmy_pack->pmesh->use_cubed_sphere && !kin) {
     pmy_pack->pcoord->SrcTermsGnomonicEquiangle(w0, wder, pwb, uflx, peos->eos_data,
                                                 beta_dt, u0);
     if (nan_report) NanScanCons(pmy_pack, u0, "after_GnomonicSrc");
   }
-  if (pmy_pack->pmesh->use_spherical_polar) {
+  if (pmy_pack->pmesh->use_spherical_polar && !kin) {
     pmy_pack->pcoord->SrcTermsSphericalPolarHydro(w0, pwb, uflx, peos->eos_data,
                                                  beta_dt, u0);
   }
