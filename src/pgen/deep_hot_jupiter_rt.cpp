@@ -33,6 +33,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 // the private header shared with deep_hot_jupiter_rt_{hse,src,diag}.cpp
@@ -1347,10 +1348,36 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               << "deep hot Jupiter problem generator only works in 3D" << std::endl;
     exit(EXIT_FAILURE);
   }
-  // several x1 MeshBlock rows: the RT's columns run across them (two_stream_column_map)
+  // several x1 MeshBlock rows: the RT's columns run across them (two_stream_column_map).
+  // Only the production path does; every other RT path and column diagnostic is refused
+  // here, the one list of them.
   if ((pmy_mesh_->nmb_rootx1 > 1 || pmy_mesh_->layered) &&
       two_stream_rt::rt_colmap == nullptr) {
-    two_stream_rt::rt_colmap = new two_stream_rt::ColumnMap(pmy_mesh_);
+    namespace ts = two_stream_rt;
+    const std::pair<const char *, bool> nmr[] = {
+      {"rt_ck = false", !rt_ck},
+      {"ck_implicit = false", !ts::ck_implicit},
+      {"ck_impl_fuse = false", !ts::ck_impl_fuse},
+      {"ck_impl_debug > 0", ts::ck_impl_debug > 0},
+      {"ck_impl_glob", ts::ck_impl_glob != 0},
+      {"ck_impl_aa", ts::ck_impl_aa > 0},
+      {"ck_impl_reuse_jac = 2", ts::ck_impl_reuse_jac == 2},
+      {"ck_impl_ncloc", ts::ck_impl_ncloc > 0},
+      {"ck_impl_ncref", ts::ck_impl_ncref > 0},
+      {"ck_impl_global_ctl = false", !ts::ck_impl_global_ctl},
+      {"ck_impl_every_thr", ts::ck_impl_every_thr > 0.0},
+      {"ck_impl_xstep_thr", ts::ck_impl_xstep_thr > 0.0},
+      {"rt_test_freeze", rt_test_freeze},
+      {"photosphere_dump", !pin->GetString("problem", "photosphere_dump").empty()},
+      {"olr_dump", !pin->GetString("problem", "olr_dump").empty()}};
+    for (const auto &q : nmr) {
+      if (q.second) {
+        std::cout << "### FATAL ERROR in deep_hot_jupiter_rt: problem/" << q.first
+                  << ": not supported with several x1 MeshBlock rows" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
+    ts::rt_colmap = new ts::ColumnMap(pmy_mesh_);
   }
 
   // capture variables for kernel
