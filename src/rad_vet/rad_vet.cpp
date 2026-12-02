@@ -276,11 +276,12 @@ void RadiationVet::FrefLevel() {
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
   const Real x1w = pmy_pack->pmesh->mesh_size.x1min*(1.0 + 1.0e-12);   // (the wall shell)
+  const Real x1o = pmy_pack->pmesh->mesh_size.x1max*(1.0 - 1.0e-12);   // (the outer BC shell)
   auto phc = fl.phicc_wb;
   par_for("vet_frefl", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const bool out = (phc(m,k,j,i) > phx) || (rmx > 0.0 && x1v(m,i) > rmx) ||
-                     x1f(m,i) <= x1w;   // (the wall shell keeps the pgen's reference)
+                     x1f(m,i) <= x1w || x1f(m,i+1) >= x1o;   // (the BC shells keep a_ref0)
     a(m,k,j,i) = out ? fr(m,2,k,j,i) : ab(i - is + nx1*row(m));
     const Real d = a(m,k,j,i) - fr(m,2,k,j,i);
     fr(m,0,k,j,i) = a(m,k,j,i);
