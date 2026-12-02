@@ -1539,7 +1539,7 @@ void CkConserveFlux(Mesh *pm, const Real bdt) {
   if (ck_impl_conserve <= 0 || rt_Fb_ptr == nullptr || rt_icut_ptr == nullptr ||
       ck_dep_ptr == nullptr || ck_src_ptr == nullptr || rt_Em_ptr == nullptr) return;
   auto &indcs = pm->mb_indcs;
-  const int ie = indcs.ie;
+  const int is = indcs.is, ie = indcs.ie;
   const int js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   MeshBlockPack *pp = pm->pmb_pack;
@@ -1591,7 +1591,7 @@ void CkConserveFlux(Mesh *pm, const Real bdt) {
     const int ic = icut_(m,k,j);
     if (ic > ie) return;
     Real csum = 0.0, nc = 0.0;
-    for (int i=ic; i<=ie; ++i) {
+    for (int i=((ic > is) ? ic : is); i<=ie; ++i) {
       const Real v = pp_ ? dx1(m,k,j,i) : vol(m,k,j,i);
       const Real r = dep_(m,k,j,i) - h*src_(m,k,j,i);
       bool use = all;
@@ -1619,23 +1619,51 @@ void CkConserveFlux(Mesh *pm, const Real bdt) {
     // (ic >= is > 0), which pass 1 never writes
     cb_(m,0,k,j,0) = (nc > 0.0) ? 1.0 : 0.0;
   });
-  // pass 2, per (block, column): carry the block's share up the column
-  par_for("ck_conserve_fb", DevExeSpace(), 0, nmb1, 0, nblk-1, ks, ke, js, je,
-  KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
-    if (msk && done_(m,k,j) > 1.5) return;
-    const int ic = icut_(m,k,j);
-    if (ic > ie || !(cb_(m,0,k,j,0) > 0.0)) return;
-    Real c = 0.0;
-    for (int i=ic; i<=ie; ++i) {
-      const Real rv = cb_(m,0,k,j,i);
-      if (rv != 0.0) {
-        const Real et = cb_(m,1,k,j,i);
-        const Real w = (et > 0.0) ? em_(m,b,i,k,j)/et : ((b == 0) ? 1.0 : 0.0);
-        c += w*rv;
+  // pass 2, per (block, column): carry the block's share up the column; several x1
+  // MeshBlock rows: row after row from the bottom, carrying c (the face shared with the
+  // row below, above the cut, takes the same correction as that row's top face)
+  ColumnMap *cm = rt_colmap;
+  static DvceArray4D<Real> *cco = nullptr, *cci = nullptr;
+  if (cm != nullptr && (cco == nullptr || cco->extent_int(0) != nmb1 + 1 ||
+                        cco->extent_int(1) != nblk)) {
+    delete cco;
+    delete cci;
+    cco = new DvceArray4D<Real>("ck_cons_co", nmb1 + 1, nblk, ke - ks + 1, je - js + 1);
+    cci = new DvceArray4D<Real>("ck_cons_ci", nmb1 + 1, nblk, ke - ks + 1, je - js + 1);
+  }
+  auto co = (cm != nullptr) ? *cco : DvceArray4D<Real>();
+  auto ci = (cm != nullptr) ? *cci : DvceArray4D<Real>();
+  auto rw = (cm != nullptr) ? cm->row : DvceArray1D<int>();
+  auto icw = (cm != nullptr) ? *rt_icw_ptr : icut_;   // the column's cut (CkImplStep)
+  const int nx1 = indcs.nx1;
+  const bool mr = (cm != nullptr);
+  auto carry = [&](const int r, const bool first) {
+    par_for("ck_conserve_fb", DevExeSpace(), 0, nmb1, 0, nblk-1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
+      if (mr && rw(m) != r) return;
+      if (msk && done_(m,k,j) > 1.5) return;
+      const int ic = mr ? icw(m,k,j) - rw(m)*nx1 : icut_(m,k,j);
+      Real c = (mr && !first) ? ci(m,b,k-ks,j-js) : 0.0;
+      if (ic <= ie && (cb_(m,0,k,j,0) > 0.0 || c != 0.0)) {
+        if (c != 0.0 && ic < is) fb_(m,b,is,k,j) -= c/(pp_ ? 1.0 : area1(m,k,j,is));
+        for (int i=((ic > is) ? ic : is); i<=ie; ++i) {
+          const Real rv = cb_(m,0,k,j,i);
+          if (rv != 0.0) {
+            const Real et = cb_(m,1,k,j,i);
+            const Real w = (et > 0.0) ? em_(m,b,i,k,j)/et : ((b == 0) ? 1.0 : 0.0);
+            c += w*rv;
+          }
+          if (c != 0.0) fb_(m,b,i+1,k,j) -= c/(pp_ ? 1.0 : area1(m,k,j,i+1));
+        }
       }
-      if (c != 0.0) fb_(m,b,i+1,k,j) -= c/(pp_ ? 1.0 : area1(m,k,j,i+1));
-    }
-  });
+      if (mr) co(m,b,k-ks,j-js) = c;
+    });
+  };
+  if (mr) {
+    cm->Pipe(+1, *cco, *cci, carry);
+  } else {
+    carry(0, true);
+  }
   if (ck_impl_verbose) {
     auto hs = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), st_);
     ck_cons_ncell = static_cast<int64_t>(hs(0));
