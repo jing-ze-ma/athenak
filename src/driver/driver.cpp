@@ -765,7 +765,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // the first step of a new vet_gd rotation block drops the old set's
       // slope (vet_gd_rotate_slope; no-op without vet_gd_rotate_dt)
       if (pvet != nullptr) {pvet->RotNewBlock();}
-      if (pvet != nullptr) {pvet->FrefLevel();}   // force_reference = wb_level
+      if (pvet != nullptr) {pvet->FrefLevel(false);}   // wb_level: a restart's reference
       // <rad_vet>/time2_auto_be (off unless named): a step of a skip run takes
       // the backward-Euler redo path at once (t2_ok = false: no stages)
       if (pvet != nullptr) {(void) pvet->Time2AutoBeBegin();}
@@ -959,6 +959,9 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       pmesh->NewTimeStep(tlim);
       if (pdtr_ != nullptr) {pdtr_->AfterNewDt(pmesh, pin);}
 
+      // force_reference = wb_level: the next step's reference (before the restart files)
+      radvet::RadiationVet *pvet_e = pmesh->pmb_pack->pradvet;
+      if (pvet_e != nullptr) {pvet_e->FrefLevel(true);}
       // restart files, now that pmesh->dt holds the next cycle's timestep
       for (auto &out : pout->pout_list) {
         if (out->out_params.file_type.compare("rst") != 0) { continue; }

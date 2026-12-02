@@ -219,21 +219,35 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevel
-//! \brief force_reference = wb_level, at each cycle's start (before its stages, so every
-//! stage and solve of the step holds one reference: the work split and the ledger stay
-//! exact): arad_ref = <-d_r(E/3)>/<rho> (the radiation pressure force, D = I/3; in a
-//! steady state rho kappa F0/c) over the cell's level set of Phi (here the global x1 shell, exact repro::ShellSums) of
-//! the current state, where the pgen's WB window is open (else the pgen's a_ref0,
-//! cln_fref 2); the x1 walks take a_ref - a_ref0 as half-cell potentials (cln_fref 3 face
-//! to centre, 4 centre to face, WbRadPhi).  A function of the state alone: a restart
-//! recomputes it, no rst state.
+//! \brief force_reference = wb_level, at the end of each accepted step for the next one
+//! (every stage and solve of a step holds one reference: the work split and the ledger
+//! stay exact): arad_ref = <f_x1>/<rho>, f the radiation force density the step's last
+//! solve gave the gas (WriteBack's CellMomentumChange / h: chi F/c, thick and thin), over
+//! the cell's level set of Phi (here the global x1 shell, exact repro::ShellSums), where
+//! the pgen's WB window is open (else the pgen's a_ref0, cln_fref 2); the x1 walks take
+//! a_ref - a_ref0 as half-cell potentials (cln_fref 3 face to centre, 4 centre to
+//! face, WbRadPhi).  It needs the step's solve, so it is rst state (cln_fref, as
+//! wb_arad_md's); end = false (cycle start) only installs a restart's, once.
 
-void RadiationVet::FrefLevel() {
-  // (a fresh start's first cycle keeps the pgen's: no transport solution yet)
-  if (!fref_lvl || pmy_pack->pmesh->ncycle == 0) return;
-  if (!cln_init) InitArrays();   // (a restart: cln_fref before the first solve)
+void RadiationVet::FrefLevel(const bool end) {
+  if (!fref_lvl) return;
   auto fr = cln_fref;
   auto a = arad_ref;
+  if (!end) {   // (cycle start: a restart's reference, read with cln_fref, once)
+    if (!cln_fref_set || fref_lvl_live) return;
+    if (!cln_init) InitArrays();
+    auto &ix = pmy_pack->pmesh->mb_indcs;
+    par_for("vet_frefl_rst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ix.ks, ix.ke,
+            ix.js, ix.je, ix.is, ix.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      a(m,k,j,i) = fr(m,0,k,j,i);
+    });
+    GhostFill(cln_fref, 3, 2, true, 0);
+    fref_lvl_live = true;
+    return;
+  }
+  if (!fref_lvl_meas) return;   // (no solve with feedback this step: the reference stays)
+  fref_lvl_meas = false;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nr = x1rows::Rows(pmy_pack->pmesh);
   const int is = id.is, nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
@@ -245,11 +259,9 @@ void RadiationVet::FrefLevel() {
   }
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
-  auto ur = u0;
   auto vol = pmy_pack->pcoord->volume;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto row = x1rows::Of(pmy_pack);
-  SolveArgs x = MakeArgs();
   std::vector<Real> rs;   // (q = 2 n + row: n 0 rho a, 1 rho; per cell i)
   repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
                    KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
@@ -257,13 +269,7 @@ void RadiationVet::FrefLevel() {
     if (row(m) != q % nr) return 0.0;
     const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
     if (q >= nr) return v*d;
-    // (rho a = -div(E/3) along x1, the solver's face form FaceMetric with D = I/3, each
-    // face shared half and half: no flux, no velocity, no closure)
-    auto sf = [&](const int ii) {
-      const FaceMet fm = FaceMetric(x, 0, m, k, j, ii);
-      return fm.a*(ur(m,VET_E,k,j,ii) - ur(m,VET_E,k,j,ii-1))/(3.0*fm.v);
-    };
-    return -0.5*v*(sf(i) + sf(i+1));
+    return v*fr(m,1,k,j,i);   // (rho a: the step's radiation force, WriteBack)
   }, rs);
   DvceArray1D<Real> ab("vet_frefla", nr*nx1);
   auto hb = Kokkos::create_mirror_view(ab);
@@ -290,6 +296,7 @@ void RadiationVet::FrefLevel() {
   });
   GhostFill(cln_fref, 3, 2, true, 0);
   cln_fref_set = true;
+  fref_lvl_live = true;
 }
 
 //----------------------------------------------------------------------------------------
