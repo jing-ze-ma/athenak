@@ -229,7 +229,8 @@ DvceArray5D<Real> WbRadRef(MeshBlockPack *pp) {
 //! \fn void WbAllGravity
 //! \brief the shared well-balanced gravitational MOMENTUM source of <hydro>/wb_dirs =
 //! all, the face-sum form of hydro_wball.hpp (Cartesian: A/V = 1/dx). x2, x3 always;
-//! x1 (wbq0, w = 1, the pgen's own fg form) when with_x1. The energy is the caller's
+//! x1 (wbq0, w = 1, the pgen's own fg form) when with_x1. wb_dirs = x1 (no x2/x3 caches):
+//! x1 alone, the lateral potential force the caller's. The energy is the caller's
 //! (etotgrav, or its own v.(-rho grad Phi)). Reads the caches of THIS stage: call it
 //! from the user source of the stage whose fluxes built them.
 
@@ -239,7 +240,7 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  const bool x2 = (indcs.nx2 > 1), x3 = (indcs.nx3 > 1);
+  const bool x2 = c.lat && (indcs.nx2 > 1), x3 = c.lat && (indcs.nx3 > 1);
   auto u0_ = u0;
   auto w0_ = w0;
   auto c1 = wbq0, c2 = wbq2, c3 = wbq3;
@@ -249,7 +250,7 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
   auto &size = pmy_pack->pmb->mb_size;
   const int n2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   const int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
-  const bool am = (pam != nullptr) && pam->am_transport &&
+  const bool am = c.lat && (pam != nullptr) && pam->am_transport &&
                   (pmy_pack->pmesh->use_cubed_sphere ||
                    pmy_pack->pmesh->use_spherical_polar);
   if (am) WbAllAmBackground(c);
@@ -275,7 +276,7 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
         u0_(m,IM1,k,j,i) += bdt*iv*(a1(m,k,j,i+1)*(c1(m,13,k,j,i) - pc) +
                                     a1(m,k,j,i)*(pc - c1(m,11,k,j,i)));
       }
-      {
+      if (x2) {
         const Real pc = c2(m,12,k,j,i);
         const Real wc = ww(m,1,k,j,i);
         const int jp = (j + 1 > n2 - 1) ? n2 - 1 : j + 1;
@@ -287,7 +288,7 @@ void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1) {
         u0_(m,IM2,k,j,i) += bdt*iv*(a2(m,k,j+1,i)*sx(m,k,j+1)*sp -
                                     a2(m,k,j,i)*sx(m,k,j)*sm);
       }
-      {
+      if (x3) {
         const Real pc = c3(m,12,k,j,i);
         const Real wc = ww(m,2,k,j,i);
         const int kp = (k + 1 > n3 - 1) ? n3 - 1 : k + 1;
@@ -532,7 +533,7 @@ WbAllCtx Hydro::WbCtx() {
   c.wbw = wbw; c.phicc = phicc0; c.wtemp = wtemp; c.pwb = pwb;
   c.phi1f = phi0.x1f; c.phi2f = phi0.x2f; c.phi3f = phi0.x3f; c.pam = pam;
   c.wbam_u = &wbam_u; c.wbam_w = &wbam_w; c.wbam_f = &wbam_f;
-  c.phimax = wb_phimax; c.phiwb = phicc_wb; c.rr = WbRadRef(pmy_pack);
+  c.phimax = wb_phimax; c.phiwb = phicc_wb; c.rr = WbRadRef(pmy_pack); c.lat = wb_all;
   return c;
 }
 //----------------------------------------------------------------------------------------

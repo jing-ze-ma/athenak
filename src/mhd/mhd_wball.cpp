@@ -32,6 +32,7 @@ hydro::WbAllCtx MHD::WbCtx() {
   c.phi1f = phi0.x1f; c.phi2f = phi0.x2f; c.phi3f = phi0.x3f; c.pam = pam;
   c.wbam_u = &wbam_u; c.wbam_w = &wbam_w; c.wbam_f = &wbam_f;
   c.phimax = wb_phimax; c.phiwb = phicc_wb; c.rr = hydro::WbRadRef(pmy_pack);
+  c.lat = wb_all;
   return c;
 }
 //----------------------------------------------------------------------------------------
