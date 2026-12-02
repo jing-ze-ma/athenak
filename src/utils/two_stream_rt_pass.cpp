@@ -3810,14 +3810,21 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
             }
             auto bsp_ = *ck_bstop_ptr;
             auto tsl_ = *ck_lps_ptr;         // (m, beam chain, face, k, j)
+            // several rows: a pipeline from the top row down, the carry the depth and
+            // whether a row above stopped (this row then has no target, ie + 2)
+            auto beam_stop = [&](const int r, const bool first) {
+            auto cyi = cbuf(4, 2*nbc_), cyo = cbuf(3, 2*nbc_);
             par_for("ck_beam_stop", DevExeSpace(), 0, nmb1, 0, nbc_-1, ks, ke, js, je,
             KOKKOS_LAMBDA(const int m, const int p, const int k, const int j) {
+              if (mr_ && crow_(m) != r) return;
               if (ckskip_ && ckdone_g(m,k,j) > 0.0) return;
               const int icut = icc_g(m,k,j);
               const int c = p*bst_;
-              Real vt = 0.0;
-              int fs = icut;
-              for (int i=ie; i>=icut; --i) {
+              const bool cy = mr_ && !first;
+              const bool stp = cy && cyi(m,2*p+1,k-ks,j-js) > 0.0;
+              Real vt = cy ? cyi(m,2*p,k-ks,j-js) : 0.0;
+              int fs = stp ? ie + 2 : icut;
+              for (int i=ie; i>=icut && !stp; --i) {
                 if (vt > 60.0) {
                   fs = i + 1;
                   break;
@@ -3826,7 +3833,32 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                       *(X1F(m,i+1) - X1F(m,i));
               }
               bsp_(m,p,k,j) = fs;
+              if (mr_) {
+                cyo(m,2*p,k-ks,j-js) = vt;
+                cyo(m,2*p+1,k-ks,j-js) = (stp || fs > icut) ? 1.0 : 0.0;
+              }
             });
+            };
+            if (mr_) {
+              cmp_->Pipe(-1, cbuf(3, 2*nbc_), cbuf(4, 2*nbc_), beam_stop);
+            } else {
+              beam_stop(0, true);
+            }
+            // several rows: the beam chains' kappa rho of every row, bcol_ (m, row, p
+            // nx1 + i - is, k, j), with the walk's RtF cast
+            auto bcol_ = cgeo_;
+            if (mr_) {
+              auto rec = cbuf(5, nbc_*nx1_);
+              par_for("ck_beam_rec", DevExeSpace(), 0, nmb1, 0, nbc_-1, ks, ke, js, je,
+              KOKKOS_LAMBDA(const int m, const int p, const int k, const int j) {
+                for (int i=icc_g(m,k,j); i<=ie; ++i) {
+                  rec(m,p*nx1_+i-is,k-ks,j-js) =
+                      static_cast<Real>(static_cast<RtF>(ckkro_g(m,p*bst_,i,k,j)));
+                }
+              });
+              cmp_->Gather(rec, RtColCol(1));
+              bcol_ = RtColCol(1);
+            }
             // CK_BTG beam chains per thread.  The chord lengths of the ray to
             // face f (the sqrt per shell) depend on the column geometry alone, so one
             // thread forms them once for its group and adds each chain's kappa rho
@@ -3844,7 +3876,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
             // to threads in snake order (f and the mirrored face of the next round), so
             // the long walks of the low faces are spread over the team.
             const int nbk_ = ke - ks + 1, nbj_ = je - js + 1;
-            const int nbf_ = ie - is + 2;                    // faces is .. ie+1
+            const int nbf_ = nrw_*nx1_ + 1;                  // faces is .. ie+1 (column)
             const size_t btsz_ = ScrArray2D<Real>::shmem_size(CK_BTG, nbf_)
                                + ScrArray1D<Real>::shmem_size(nbf_);
             const int btlv_ = TeamScratchLevel(btsz_, 0);
@@ -3865,21 +3897,30 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               const int k = (lq - pg*nkj)/nbj_ + ks;
               const int j = (lq - pg*nkj) % nbj_ + js;
               if (ckskip_ && ckdone_g(m,k,j) > 0.0) return;
-              const int icut = icc_g(m,k,j);
-              if (icut > ie) return;
+              if (icc_g(m,k,j) > ie) return;
+              // the cut and the top cell as column indices, this row's offset; with
+              // several rows the walks run on the whole column, gathered (cgeo_, bcol_),
+              // for this row's faces
+              const int icut = mr_ ? icw_g(m,k,j) : icc_g(m,k,j);
+              const int iet = ie + (nrw_ - 1)*nx1_;
+              const int ro = mr_ ? crow_(m)*nx1_ : 0;
               ScrArray2D<Real> kt(tm.team_scratch(btlv_), CK_BTG, nbf_);
               ScrArray1D<Real> xf(tm.team_scratch(btlv_), nbf_);
-              const int ncl = ie + 1 - icut;
+              const int ncl = iet + 1 - icut;
               Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, ncl + 1),
               [&](const int t) {
-                xf(icut - is + t) = X1F(m,icut + t);
+                const int f = icut + t - is, q = (f/nx1_ < nrw_) ? f/nx1_ : nrw_ - 1;
+                xf(f) = mr_ ? cgeo_(m,q,f - q*nx1_,k-ks,j-js) : X1F(m,icut + t);
               });
               Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, CK_BTG*ncl),
               [&](const int t) {
                 const int q = t/ncl;
                 const int i = icut + (t - q*ncl);
                 const int p = pg*CK_BTG + q;
-                if (p < nbc_) {
+                if (p < nbc_ && mr_) {
+                  const int qr = (i - is)/nx1_;
+                  kt(q,i - is) = bcol_(m,qr,p*nx1_+i-is-qr*nx1_,k-ks,j-js);
+                } else if (p < nbc_) {
                   const RtF kr = static_cast<RtF>(ckkro_g(m,p*bst_,i,k,j));
                   kt(q,i - is) = static_cast<Real>(kr);
                 }
@@ -3893,16 +3934,17 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               const Real sinz = sqrt((mu0*mu0 < 1.0) ? (1.0 - mu0*mu0) : 0.0);
               tm.team_barrier();
               const Real rcut = xf(icut - is);
-              const int nf = ie + 2 - icut;
+              const int flo = (icut > is + ro) ? icut : is + ro;
+              const int nf = ie + ro + 2 - flo;
               const int ts = tm.team_size(), tr = tm.team_rank();
               for (int r=0; r*ts<nf; ++r) {
                 const int o = (r & 1) ? (r*ts + ts - 1 - tr) : (r*ts + tr);
                 if (o >= nf) continue;
-                const int f = icut + o;
+                const int f = flo + o;
                 bool on[CK_BTG];
                 bool any = false;
                 for (int q=0; q<CK_BTG; ++q) {
-                  on[q] = (f >= sb[q]);
+                  on[q] = (f - ro >= sb[q]);
                   any = any || on[q];
                 }
                 if (!any) continue;
@@ -3928,7 +3970,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 if (!dark) {
                   const Real rl = xf(jlo - is);
                   Real prev = (rl*rl > b2) ? sqrt(rl*rl - b2) : 0.0;
-                  for (int jj=jlo; jj<ie+1; ++jj) {
+                  for (int jj=jlo; jj<iet+1; ++jj) {
                     const Real ru = xf(jj + 1 - is);
                     const Real cur = sqrt(ru*ru - b2);
                     const Real ds = (jj < f) ? 2.0*(cur - prev) : (cur - prev);
@@ -3939,7 +3981,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   }
                 }
                 for (int q=0; q<CK_BTG; ++q) {
-                  if (on[q]) tsl_(m,pg*CK_BTG + q,f,k,j) = dark ? 1.0e30 : tl[q];
+                  if (on[q]) tsl_(m,pg*CK_BTG + q,f - ro,k,j) = dark ? 1.0e30 : tl[q];
                 }
               }
             });
