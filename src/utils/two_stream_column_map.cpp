@@ -110,7 +110,7 @@ void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
   if (col.extent_int(0) != nmb || col.extent_int(1) != nrow || col.extent_int(2) != nv) {
     col = DvceArray5D<Real>("tscm_col", nmb, nrow, nv, nx3, nx2);
   }
-  if (stg.extent_int(0) != nmb || stg.extent_int(2) != nv) {
+  if (stg.extent_int(0) != nmb || stg.extent_int(2) < nv) {   // (grows only)
     stg = DvceArray5D<Real>("tscm_stg", nmb, nrow, nv, rmax*nx3, rmax*nx2);
   }
   if (sbuf.extent_int(0) < ns*nv) sbuf = DvceArray1D<Real>("tscm_sb", ns*nv);
