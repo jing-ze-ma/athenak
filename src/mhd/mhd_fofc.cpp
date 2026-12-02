@@ -81,9 +81,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
   const GnomonicTrig gtxi_ = pmy_pack->pcoord->GnomonicTrigFaceXi();
   const GnomonicTrig gtet_ = pmy_pack->pcoord->GnomonicTrigFaceEta();
   auto &vol_ = pmy_pack->pcoord->volume;
-  auto &ar1_ = pmy_pack->pcoord->area.x1f;
-  auto &ar2_ = pmy_pack->pcoord->area.x2f;
-  auto &ar3_ = pmy_pack->pcoord->area.x3f;
+  auto &area_ = pmy_pack->pcoord->area;
   auto &spx1v_ = pmy_pack->pcoord->x1v;
   auto &spx2v_ = pmy_pack->pcoord->x2v;
   auto &spx3v_ = pmy_pack->pcoord->x3v;
@@ -125,6 +123,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
     const int ng_ = indcs.ng;
 
     // Estimate updated conserved variables and cell-centered fields
+    auto uflx_ = uflx;
     par_for("FOFC-newu", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       Real dtodx1 = beta_dt/size.d_view(m).dx1;
@@ -136,37 +135,9 @@ void MHD::FOFC(Driver *pdriver, int stage) {
                          drop2, drop3);
       }
 
-      // Estimate conserved variables
-      if (curv_fofc_) {
-        // area/volume divergence: the same form as MHD::RKUpdate.  At a POLAR axis the
-        // x2 face area is identically zero, so the pole face contributes nothing here,
-        // exactly as in the real update.
-        const Real dtodv = beta_dt/vol_(m,k,j,i);
-        for (int n=0; n<nmhd_; ++n) {
-          Real divf = dtodv*(flx1(m,n,k,j,i+1)*ar1_(m,k,j,i+1) -
-                             flx1(m,n,k,j,i  )*ar1_(m,k,j,i  ));
-          if (multi_d && !drop2) {
-            divf += dtodv*(flx2(m,n,k,j+1,i)*ar2_(m,k,j+1,i) -
-                           flx2(m,n,k,j  ,i)*ar2_(m,k,j  ,i));
-          }
-          if (three_d && !drop3) {
-            divf += dtodv*(flx3(m,n,k+1,j,i)*ar3_(m,k+1,j,i) -
-                           flx3(m,n,k  ,j,i)*ar3_(m,k  ,j,i));
-          }
-          utest_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - divf;
-        }
-      } else {
-      for (int n=0; n<nmhd_; ++n) {
-        Real divf = dtodx1*(flx1(m,n,k,j,i+1) - flx1(m,n,k,j,i));
-        if (multi_d) {
-          divf += dtodx2*(flx2(m,n,k,j+1,i) - flx2(m,n,k,j,i));
-        }
-        if (three_d) {
-          divf += dtodx3*(flx3(m,n,k+1,j,i) - flx3(m,n,k,j,i));
-        }
-        utest_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - divf;
-      }
-      }
+      // Estimate conserved variables (as in Hydro::FOFC)
+      FofcTrialCons(m, k, j, i, nmhd_, curv_fofc_, multi_d, three_d, drop2, drop3, gam0,
+                    gam1, beta_dt, uflx_, vol_, area_, size.d_view(m), u0_, u1_, utest_);
 
       // Estimate updated cell-centered fields
       Real b1old = 0.5*(b1_.x1f(m,k,j,i) + b1_.x1f(m,k,j,i+1));
@@ -346,36 +317,8 @@ void MHD::FOFC(Driver *pdriver, int stage) {
       }, Kokkos::Sum<int>(nflag_));
       pmy_pack->pmesh->ecounter.nfofc += nflag_;
     }
-    // the cube-vertex corner-block cells are never flagged (v3_ only)
-    if (v3_) {
-      auto fofcv_ = fofc;
-      par_for("FOFC-vtxclr", DevExeSpace(), 0, nmb-1, 0, 3, 0, ng_-1, 0, ng_-1, il, iu,
-      KOKKOS_LAMBDA(const int m, const int c, const int gk, const int gj, const int i) {
-        const int sj = c & 1, sk = (c >> 1) & 1;
-        if (!IsCubeVertexCorner(vnb_.d_view, vpn_.d_view, m, 40 + 2*(sj + 2*sk))) return;
-        const int j = sj ? (je + 1 + gj) : (js - 1 - gj);
-        const int k = sk ? (ke + 1 + gk) : (ks - 1 - gk);
-        if (j < jl || j > ju || k < kl || k > ku) return;
-        fofcv_(m,k,j,i) = false;
-      });
-    }
-    if (pbval_fofc != nullptr) fofc_flags::Exchange(pmy_pack, pbval_fofc, fofc_x, fofc);
-    // Accumulate the PER-CELL FOFC flag count for the `mhd_fofc` output variable.
-    // Placed after every writer of the flag array and before the flux kernel that reads
-    // and clears it, so it sees exactly the set of cells this stage flagged -- the same
-    // set the scalar `fofc` column of the event-log output counts.  It reads the flags
-    // and writes only its own array: where and how the correction is applied is
-    // untouched.  Reset to zero when the output variable is loaded (derived_variables).
-    {
-      auto fofcf_ = fofc;
-      auto fcnt_ = fofc_cnt;
-      par_for("FOFC-count", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        if (fofcf_(m,k,j,i)) { fcnt_(m,k,j,i) += 1.0; }
-      });
-    }
-    // <mhd>/fofc_report (diagnostic, read only when named): reads the flags only
-    fofc_rep.Count(pmy_pack, fofc, w0, peos->eos_data.dfloor);
+    fofc_flags::Finish(pmy_pack, v3_, pbval_fofc, fofc_x, fofc, fofc_cnt, fofc_rep, w0,
+                       peos->eos_data.dfloor, il, iu, jl, ju, kl, ku);
   }
 
   auto &coord = pmy_pack->pcoord->coord_data;

@@ -24,6 +24,7 @@
 #include "coordinates/coordinates.hpp"
 #include "bvals/bvals.hpp"
 #include "utils/recipe.hpp"
+#include "utils/fofc_report.hpp"
 
 #include "mesh/mesh_layers.hpp"
 
@@ -93,6 +94,18 @@ inline void Exchange(MeshBlockPack *pack, MeshBoundaryValuesCC *pbv,
     if (!seam) fofc_(m,k,j,i) = (fx_(m,0,k,j,i) != 0.0);
   });
 }
+
+//! the end of a FOFC flag pass, after every flag writer and before the flux kernel that
+//! reads and clears the flags: the cube-vertex corner-block cells unflagged (v3), the
+//! owner's flags in the ghosts (pbv), the per-cell count cnt of the <hydro|mhd>_fofc
+//! output variable (reads the flags only; reset when the variable is loaded,
+//! derived_variables) and the fofc_report.  Defined once in hydro/hydro_fofc.cpp (a
+//! KOKKOS_LAMBDA in an inline function of two TUs breaks under nvcc, fofc_etotgrav.hpp)
+void Finish(MeshBlockPack *pack, const bool v3, MeshBoundaryValuesCC *pbv,
+            DvceArray5D<Real> &fx, DvceArray4D<bool> &fofc, DvceArray4D<Real> &cnt,
+            FofcReport &rep, const DvceArray5D<Real> &w0, const Real dfloor,
+            const int il, const int iu, const int jl, const int ju, const int kl,
+            const int ku);
 
 }  // namespace fofc_flags
 #endif  // UTILS_FOFC_FLAGS_HPP_

@@ -28,6 +28,39 @@
 #include "utils/fofc_flags.hpp"
 #include "utils/p_ledger.hpp"
 
+namespace fofc_flags {
+void Finish(MeshBlockPack *pack, const bool v3, MeshBoundaryValuesCC *pbv,
+            DvceArray5D<Real> &fx, DvceArray4D<bool> &fofc, DvceArray4D<Real> &cnt,
+            FofcReport &rep, const DvceArray5D<Real> &w0, const Real dfloor,
+            const int il, const int iu, const int jl, const int ju, const int kl,
+            const int ku) {
+  auto &indcs = pack->pmesh->mb_indcs;
+  const int js = indcs.js, je = indcs.je, ks = indcs.ks, ke = indcs.ke, ng = indcs.ng;
+  const int nmb1 = pack->nmb_thispack - 1;
+  auto fofc_ = fofc;
+  if (v3) {
+    auto &vnb_ = pack->pmb->nghbr;
+    auto &vpn_ = pack->pmb->mb_panel;
+    par_for("FOFC-vtxclr", DevExeSpace(), 0, nmb1, 0, 3, 0, ng-1, 0, ng-1, il, iu,
+    KOKKOS_LAMBDA(const int m, const int c, const int gk, const int gj, const int i) {
+      const int sj = c & 1, sk = (c >> 1) & 1;
+      if (!IsCubeVertexCorner(vnb_.d_view, vpn_.d_view, m, 40 + 2*(sj + 2*sk))) return;
+      const int j = sj ? (je + 1 + gj) : (js - 1 - gj);
+      const int k = sk ? (ke + 1 + gk) : (ks - 1 - gk);
+      if (j < jl || j > ju || k < kl || k > ku) return;
+      fofc_(m,k,j,i) = false;
+    });
+  }
+  if (pbv != nullptr) Exchange(pack, pbv, fx, fofc);
+  auto cnt_ = cnt;
+  par_for("FOFC-count", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (fofc_(m,k,j,i)) { cnt_(m,k,j,i) += 1.0; }
+  });
+  rep.Count(pack, fofc, w0, dfloor);
+}
+}  // namespace fofc_flags
+
 namespace hydro {
 //----------------------------------------------------------------------------------------
 //! \fn void Hydro::FOFC
@@ -71,9 +104,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   const bool curv_ = cs_ || pmy_pack->pmesh->use_spherical_polar ||
                      pmy_pack->pmesh->cart_str1;   // (the A_f/V form)
   auto &vol_  = pmy_pack->pcoord->volume;
-  auto &ar1_  = pmy_pack->pcoord->area.x1f;
-  auto &ar2_  = pmy_pack->pcoord->area.x2f;
-  auto &ar3_  = pmy_pack->pcoord->area.x3f;
+  auto &area_ = pmy_pack->pcoord->area;
   // The gnomonic rotations the single-state solves below need.  Three (sin,cos) pairs,
   // i.e. six Views: on a GPU everything a kernel captures travels in the launch's
   // constant-memory buffer, so if this kernel ever grows, split the three sweeps into
@@ -87,7 +118,6 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
     Real &gam1 = pdriver->gam1[stage-1];
     Real beta_dt = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
 
-    int &nhyd_ = nhydro;
     // under <hydro>/dual_energy the trial state includes the scalars
     const int ntv_ = nhydro + (dual.on ? nscalars : 0);
     auto &u0_ = u0;
@@ -112,48 +142,18 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
     const int ng_ = indcs.ng;
 
     // Estimate updated conserved variables and cell-centered fields
+    // (area/volume divergence: at a POLAR axis the x2 face area is identically zero, so
+    // the pole face contributes nothing here, exactly as in the real update)
+    auto uflx_ = uflx;
     par_for("FOFC-newu", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (curv_) {
-        bool drop2 = false, drop3 = false;   // (v3_ only)
-        if (v3_) {
-          CsVertexFofcDrop(vnb_.d_view, vpn_.d_view, m, k, j, js, je, ks, ke, ng_,
-                           drop2, drop3);
-        }
-        // area/volume divergence: the same form as Hydro::RKUpdate.  At a POLAR axis
-        // the x2 face area is identically zero, so the pole face contributes nothing
-        // here, exactly as in the real update.
-        const Real dtodv = beta_dt/vol_(m,k,j,i);
-        for (int n=0; n<ntv_; ++n) {
-          Real divf = dtodv*(flx1(m,n,k,j,i+1)*ar1_(m,k,j,i+1) -
-                             flx1(m,n,k,j,i  )*ar1_(m,k,j,i  ));
-          if (multi_d && !drop2) {
-            divf += dtodv*(flx2(m,n,k,j+1,i)*ar2_(m,k,j+1,i) -
-                           flx2(m,n,k,j  ,i)*ar2_(m,k,j  ,i));
-          }
-          if (three_d && !drop3) {
-            divf += dtodv*(flx3(m,n,k+1,j,i)*ar3_(m,k+1,j,i) -
-                           flx3(m,n,k  ,j,i)*ar3_(m,k  ,j,i));
-          }
-          utest_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - divf;
-        }
-      } else {
-      Real dtodx1 = beta_dt/size.d_view(m).dx1;
-      Real dtodx2 = beta_dt/size.d_view(m).dx2;
-      Real dtodx3 = beta_dt/size.d_view(m).dx3;
-
-      // Estimate conserved variables
-      for (int n=0; n<ntv_; ++n) {
-        Real divf = dtodx1*(flx1(m,n,k,j,i+1) - flx1(m,n,k,j,i));
-        if (multi_d) {
-          divf += dtodx2*(flx2(m,n,k,j+1,i) - flx2(m,n,k,j,i));
-        }
-        if (three_d) {
-          divf += dtodx3*(flx3(m,n,k+1,j,i) - flx3(m,n,k,j,i));
-        }
-        utest_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - divf;
+      bool drop2 = false, drop3 = false;   // (v3_ only)
+      if (v3_) {
+        CsVertexFofcDrop(vnb_.d_view, vpn_.d_view, m, k, j, js, je, ks, ke, ng_,
+                         drop2, drop3);
       }
-      }
+      FofcTrialCons(m, k, j, i, ntv_, curv_, multi_d, three_d, drop2, drop3, gam0, gam1,
+                    beta_dt, uflx_, vol_, area_, size.d_view(m), u0_, u1_, utest_);
     });
 
     // <hydro>/etotgrav: the trial energy still carries rho*Phi and lacks the
@@ -302,38 +302,8 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       dual.hc[fluid::DC_RETEST] += nret_;
       dual.hc[fluid::DC_UNFLAG] += nunf_;
     }
-    // the cube-vertex corner-block cells are never flagged (v3_ only)
-    if (v3_) {
-      auto fofcv_ = fofc;
-      par_for("FOFC-vtxclr", DevExeSpace(), 0, nmb-1, 0, 3, 0, ng_-1, 0, ng_-1, il, iu,
-      KOKKOS_LAMBDA(const int m, const int c, const int gk, const int gj, const int i) {
-        const int sj = c & 1, sk = (c >> 1) & 1;
-        if (!IsCubeVertexCorner(vnb_.d_view, vpn_.d_view, m, 40 + 2*(sj + 2*sk))) return;
-        const int j = sj ? (je + 1 + gj) : (js - 1 - gj);
-        const int k = sk ? (ke + 1 + gk) : (ks - 1 - gk);
-        if (j < jl || j > ju || k < kl || k > ku) return;
-        fofcv_(m,k,j,i) = false;
-      });
-    }
-    if (pbval_fofc != nullptr) {
-      fofc_flags::Exchange(pmy_pack, pbval_fofc, fofc_x, fofc);
-    }
-    // Accumulate the PER-CELL FOFC flag count for the `hydro_fofc` output variable.
-    // Placed after every writer of the flag array and before the flux kernel that reads
-    // and clears it, so it sees exactly the set of cells this stage flagged -- the same
-    // set the scalar `fofc` column of the event-log output counts.  It reads the flags
-    // and writes only its own array: where and how the correction is applied is
-    // untouched.  Reset to zero when the output variable is loaded (derived_variables).
-    {
-      auto fofcf_ = fofc;
-      auto fcnt_ = fofc_cnt;
-      par_for("FOFC-count", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        if (fofcf_(m,k,j,i)) { fcnt_(m,k,j,i) += 1.0; }
-      });
-    }
-    // <hydro>/fofc_report (diagnostic, read only when named): reads the flags only
-    fofc_rep.Count(pmy_pack, fofc, w0, peos->eos_data.dfloor);
+    fofc_flags::Finish(pmy_pack, v3_, pbval_fofc, fofc_x, fofc, fofc_cnt, fofc_rep, w0,
+                       peos->eos_data.dfloor, il, iu, jl, ju, kl, ku);
   }
 
   auto &coord = pmy_pack->pcoord->coord_data;

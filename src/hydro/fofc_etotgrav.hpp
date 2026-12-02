@@ -6,7 +6,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file fofc_etotgrav.hpp
-//! \brief the FOFC trial state under <hydro|mhd>/etotgrav: turn its energy into
+//! \brief the FOFC trial state, and under <hydro|mhd>/etotgrav its energy turned into
 //! e + KE (+ emag) before the floor test.  Shared by Hydro::FOFC and MHD::FOFC.
 //!
 //! With etotgrav the conserved energy is E = e + KE (+ emag) + rho*Phi_c and the real
@@ -62,6 +62,44 @@ Real FofcGravDiv(const int m, const int k, const int j, const int i, const bool 
     }
   }
   return div;
+}
+
+//! the trial state utest = gam0 u0 + gam1 u1 - beta_dt div F of cell (m,k,j,i) for
+//! n < nvar, in the area/volume form of RKUpdate (curv) or with the block widths; drop2/3
+//! leave out the x2/x3 terms (curv only, cs_vertex_3cell)
+KOKKOS_INLINE_FUNCTION
+void FofcTrialCons(const int m, const int k, const int j, const int i, const int nvar,
+                   const bool curv, const bool multi_d, const bool three_d,
+                   const bool drop2, const bool drop3, const Real gam0, const Real gam1,
+                   const Real beta_dt, const DvceFaceFld5D<Real> &flx,
+                   const DvceArray4D<Real> &vol, const DvceFaceFld4D<Real> &area,
+                   const RegionSize &sz, const DvceArray5D<Real> &u0,
+                   const DvceArray5D<Real> &u1, const DvceArray5D<Real> &utest) {
+  if (curv) {
+    const Real dtodv = beta_dt/vol(m,k,j,i);
+    for (int n=0; n<nvar; ++n) {
+      Real divf = dtodv*(flx.x1f(m,n,k,j,i+1)*area.x1f(m,k,j,i+1) -
+                         flx.x1f(m,n,k,j,i  )*area.x1f(m,k,j,i  ));
+      if (multi_d && !drop2) {
+        divf += dtodv*(flx.x2f(m,n,k,j+1,i)*area.x2f(m,k,j+1,i) -
+                       flx.x2f(m,n,k,j  ,i)*area.x2f(m,k,j  ,i));
+      }
+      if (three_d && !drop3) {
+        divf += dtodv*(flx.x3f(m,n,k+1,j,i)*area.x3f(m,k+1,j,i) -
+                       flx.x3f(m,n,k  ,j,i)*area.x3f(m,k  ,j,i));
+      }
+      utest(m,n,k,j,i) = gam0*u0(m,n,k,j,i) + gam1*u1(m,n,k,j,i) - divf;
+    }
+  } else {
+    const Real dtodx1 = beta_dt/sz.dx1, dtodx2 = beta_dt/sz.dx2;
+    const Real dtodx3 = beta_dt/sz.dx3;
+    for (int n=0; n<nvar; ++n) {
+      Real divf = dtodx1*(flx.x1f(m,n,k,j,i+1) - flx.x1f(m,n,k,j,i));
+      if (multi_d) divf += dtodx2*(flx.x2f(m,n,k,j+1,i) - flx.x2f(m,n,k,j,i));
+      if (three_d) divf += dtodx3*(flx.x3f(m,n,k+1,j,i) - flx.x3f(m,n,k,j,i));
+      utest(m,n,k,j,i) = gam0*u0(m,n,k,j,i) + gam1*u1(m,n,k,j,i) - divf;
+    }
+  }
 }
 
 //! utest(IEN) -= div(F_rho*Phi_f) + utest(IDN)*Phi_c over [il,iu]x[jl,ju]x[kl,ku]
