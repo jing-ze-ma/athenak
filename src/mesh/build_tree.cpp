@@ -349,6 +349,7 @@ void Mesh::BuildTreeFromScratch(ParameterInput *pin) {
 //  ptree->CreateZOrderedLLList(lloc_eachmb, nullptr, nmb_total);
   int counttotal = 0;
   for (int i = 0; i < nmb_total && layered; ++i) {lloc_eachmb[i] = lay_ll[i];}
+  if (layered) LayerGids();
   for (int p = 0; p < npanels && !layered; ++p) {
     panel_trees[p]->CreateZOrderedLLList(counttotal, lloc_eachmb, nullptr, counttotal);
   }
@@ -608,10 +609,11 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
     }
     if (!same) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mesh>/layer_f, layer_x1 do not give the restart file's "
-                << "MeshBlocks" << std::endl;
+                << std::endl << "<mesh>/layer_f, layer_x1, layer_f1, layer_order do not give"
+                << " the restart file's MeshBlocks" << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    LayerGids();
   }
   for (int i=0; i<nmb_total && !layered; i++) {
     int p = lloc_eachmb[i].panel;

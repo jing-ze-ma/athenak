@@ -384,6 +384,9 @@ class Mesh {
   // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart
   void CsPanelCheck(const int nx, const char *who) const;
   std::vector<LogicalLocation> LayerList() const;
+  void LayerGids();
+  bool lay_col = false;          // <mesh>/layer_order = column
+  std::vector<int> lay_gid;      // gid by row-order index (LayerGids)
 
   int nmb_rootx1, nmb_rootx2, nmb_rootx3; // # of MeshBlocks at root level in each dir
   int nmb_total;           // total number of MeshBlocks across all levels/ranks

@@ -18,6 +18,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "athena.hpp"
@@ -232,6 +233,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   }
   lay_x1e.push_back(mesh_size.x1max);
   lay_nrow = static_cast<int>(lay_f.size());
+  const std::string ord = pin->GetOrAddString("mesh", "layer_order", "row");
+  if (ord != "row" && ord != "column") LayFatal("layer_order must be row or column");
+  lay_col = (ord == "column");
   lay_x1geo = LayX1() && (use_spherical_polar || use_cubed_sphere ||
                           pin->GetOrAddBoolean("mesh", "layer_x1_geom", false));
   if (lay_x1geo && !use_spherical_polar && !use_cubed_sphere) cart_str1 = true;
@@ -301,7 +305,38 @@ std::vector<LogicalLocation> Mesh::LayerList() const {
       }
     }
   }
+  if (!lay_col) return ll;
+  // <mesh>/layer_order = column: by (panel, super-column, fine column, row), so a rank's
+  // contiguous gid range holds every row of its columns (a block's fine column is that of
+  // its first child)
+  const int fm = *std::max_element(lay_f.begin(), lay_f.end());
+  auto key = [&](const LogicalLocation &l) {
+    const int f = lay_f[l.lx1], jf = l.lx2*f, kf = l.lx3*f;
+    return std::make_tuple(l.panel, kf/fm, jf/fm, kf, jf, static_cast<int>(l.lx1));
+  };
+  std::stable_sort(ll.begin(), ll.end(), [&](const LogicalLocation &a,
+                                             const LogicalLocation &b) {
+    return key(a) < key(b);
+  });
   return ll;
+}
+
+//----------------------------------------------------------------------------------------
+//! n void Mesh::LayerGids
+//! rief lay_gid: the gid of each block by its row-order index (panel, row, k, j), from
+//! lloc_eachmb (either layer_order)
+
+void Mesh::LayerGids() {
+  std::vector<int> off(lay_nrow + 1, 0);
+  for (int r = 0; r < lay_nrow; ++r) {
+    off[r+1] = off[r] + (nmb_rootx2/lay_f[r])*(three_d ? nmb_rootx3/lay_f[r] : 1);
+  }
+  lay_gid.assign(nmb_total, -1);
+  for (int g = 0; g < nmb_total; ++g) {
+    const LogicalLocation &l = lloc_eachmb[g];
+    lay_gid[l.panel*off[lay_nrow] + off[l.lx1] + l.lx3*(nmb_rootx2/lay_f[l.lx1]) +
+            l.lx2] = g;
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -360,7 +395,7 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
             if (!p3) continue;
             k = (k + nb3) % nb3;
           }
-          const int gid = q.panel*off[nrow] + off[r] + k*nb2 + j;
+          const int gid = pm->lay_gid[q.panel*off[nrow] + off[r] + k*nb2 + j];
           NeighborBlock &nb = nghbr.h_view(m, NeighborIndex(ox1, ox2, ox3, 0, 0));
           nb = {gid, l.level, ranklist[gid], pole ? NeighborIndex(-ox1, ox2, -ox3, 0, 0) :
                 ((q.panel == l.panel) ? NeighborIndex(-ox1, -ox2, -ox3, 0, 0) :
@@ -580,7 +615,8 @@ void LayerBV::BuildPlan(Kind kind) {
           }
           const int lx2 = std::min(w2/nx2, nb2 - 1);
           const int j = id.js + w2 - lx2*nx2;
-          const int src = l.panel*off[pm->lay_nrow] + off[row] + lx3*nb2 + lx2;
+          const int src = pm->lay_gid[l.panel*off[pm->lay_nrow] + off[row] + lx3*nb2 +
+                                      lx2];
           const int srank = pm->rank_eachmb[src];
           if (srank != me && rrank != me) continue;
           for (int d = d0; d <= d1; ++d) {
