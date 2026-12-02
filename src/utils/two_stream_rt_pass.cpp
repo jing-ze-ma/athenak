@@ -496,6 +496,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
     const int nrw_ = mr_ ? cmp_->nrow : 1;
     const int nx1_ = indcs.nx1;
     auto crow_ = mr_ ? cmp_->row : CkDum<DvceArray1D<int>>("rt_row_d");
+    auto cfac_ = mr_ ? cmp_->rfac : CkDum<DvceArray1D<int>>("rt_fac_d");
     auto mrfatal = [&](const char *key) {
       if (!mr_) return;
       std::cout << "### FATAL ERROR in two_stream_rt: " << key << ": not supported with "
@@ -1093,7 +1094,34 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
         });
         };
         if (mr_) {
-          cmp_->Pipe(1, cbuf(1, 1), cbuf(2, 1), pre_cut);
+          // (the largest cut found below: every column of a tree takes it as found)
+          cmp_->Pipe(1, cbuf(1, 1), cbuf(2, 1), pre_cut, Red::max);
+          // layered rows: a sub-column without a cut under a row that took one as found
+          // below it would have no wall
+          auto rec = cbuf(16, 1);
+          par_for("rt_cut_rec", DevExeSpace(), 0, nmb1, ks, ke, js, je,
+          KOKKOS_LAMBDA(const int m, const int k, const int j) {
+            rec(m,0,k-ks,j-js) = icw_g(m,k,j);
+          });
+          cmp_->Gather(rec, RtColCol(6), Red::max);
+          auto ccol = RtColCol(6);
+          const int nk_ = ke - ks + 1, nj_ = je - js + 1;
+          int nmix = 0;
+          Kokkos::parallel_reduce("rt_cut_chk",
+            Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1+1)*nk_*nj_),
+            KOKKOS_LAMBDA(const int idx, int &n) {
+              const int m = idx/(nk_*nj_), kk = (idx/nj_) % nk_, jj = idx % nj_;
+              const int r = crow_(m);
+              if (icut_g(m,kk+ks,jj+js) > ie && r < nrw_ - 1 &&
+                  ccol(m,r+1,0,kk,jj) < is + (r+1)*nx1_) n += 1;
+            }, nmix);
+          if (nmix > 0) {
+            std::cout << "### FATAL ERROR in two_stream_rt: the cut (problem/ck_pcut_bar) "
+                      << "splits a tree of layered columns: " << nmix << " fine "
+                      << "sub-columns have none under a coarse row that takes it below"
+                      << std::endl;
+            std::exit(EXIT_FAILURE);
+          }
         } else {
           pre_cut(0, true);
         }
@@ -3287,9 +3315,12 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
             // the fluxes from the top (the column's), the deposit per cell
             if (sw == -1 || sw == 2) {
             const Real wpr = lC_g(2,c0) + lC_g(2,c1);           // 4 pi g_w
+            // (several rows: the top's solid angle, a row of another lateral factor its
+            // own; G is per steradian)
+            const int qa = (mr_ && cfac_(crow_(m)) == cfac_(nrw_-1)) ? nrw_ - 1 : -1;
             const Real cnv = wpr
-                *(mr_ ? cgeo_(m,nrw_-1,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
-                /SQR(mr_ ? cgeo_(m,nrw_-1,nx1_,k-ks,j-js) : X1F(m,ie+1));
+                *((qa >= 0) ? cgeo_(m,qa,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
+                /SQR((qa >= 0) ? cgeo_(m,qa,nx1_,k-ks,j-js) : X1F(m,ie+1));
             Real G = top ? P(3,c1,ie+1)*Scr[1][ie] : cyi(m,pp,k-ks,j-js);
             lpf_g(m,c0,ie+1,k,j) = cnv*G/AFC(m,k,j,ie+1);
             if (!pfst) lpf_g(m,c1,ie+1,k,j) = 0.0;
@@ -4498,9 +4529,10 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                     return lP_g(m,sl*nch_+c,i,k,j);
                   };
                   const Real cw = P(3,c1,icut);
+                  const int qa = (mr_ && cfac_(crow_(m)) == cfac_(nrw_-1)) ? nrw_-1 : -1;
                   const Real cnv = (lC_g(2,c0) + lC_g(2,c1))
-                      *(mr_ ? cgeo_(m,nrw_-1,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
-                      /SQR(mr_ ? cgeo_(m,nrw_-1,nx1_,k-ks,j-js) : X1F(m,ie+1));
+                      *((qa >= 0) ? cgeo_(m,qa,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
+                      /SQR((qa >= 0) ? cgeo_(m,qa,nx1_,k-ks,j-js) : X1F(m,ie+1));
                   // cell i (current) and its lower neighbour's driving points
                   Real gp = P(0,c0,icut), sr = gp*P(1,c0,icut), as = P(2,c0,icut);
                   Real gs = P(2,c1,icut);
