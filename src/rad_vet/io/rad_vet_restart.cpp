@@ -172,7 +172,7 @@ int RadiationVet::Time2RstNchWant() {
          VET_T2_NK + (sk ? 0 : np) + (vet_sc ? VET_T2_NVET : 0)
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 + cln_lzt : 0)   // the reference, set
-         + ((force_ref == VET_FREF_WB_MD) ? 10 : 0)           // wb_arad_md: 9, set
+         + ((force_ref == VET_FREF_WB_MD || FrefLvlRst()) ? 10 : 0)   // 9, set
          + (cln_extrap ? 2*RstNq() + 1 : 0)         // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
@@ -194,6 +194,16 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   // run before the two be paths were one): no slope channels, read as written
   t2_rbe = false;
   int nb = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
+  // wb_level from a file of another force_reference (no reference channels): its first
+  // step keeps the pgen's a_ref0, as a fresh start's
+  if (fref_lvl && !(cln_cssc || cln_scmem) && nfile == nb - 10) {
+    fref_lvl_nofile = true;
+    nb -= 10;
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> NOTE: force_reference = wb_level from a file without its "
+                << "reference: the first step keeps the pgen's a_ref0" << std::endl;
+    }
+  }
   if (t2_beonly && !(cln_cssc || cln_scmem) && nfile != nb) {
     t2_rbe = true;
     const int nr = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
@@ -241,6 +251,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   t2_rbe = false;   // (the writer: this run's layout)
+  fref_lvl_nofile = false;
   t2_rstv = 7;   // (the writer: version 7, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
@@ -283,8 +294,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   }
   // force_reference = clean (wb_arad_md): the reference force (and potentials) and
   // whether it is set
-  if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD) {
-    const int nr = (force_ref == VET_FREF_WB_MD) ? 9 : 3 + cln_lzt;
+  if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || FrefLvlRst()) {
+    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 + cln_lzt : 9;
     const bool have = (cln_fref.extent_int(0) >= m0 + nmb);
     if (have) put(c, nr, cln_fref, 0);
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
@@ -434,8 +445,8 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= VET_T2_NVET;
   }
-  if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD) {
-    const int nr = (force_ref == VET_FREF_WB_MD) ? 9 : 3 + cln_lzt;
+  if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || FrefLvlRst()) {
+    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 + cln_lzt : 9;
     if (ch < nr) {
       if (cln_fref.extent_int(0) != nmb) {
         Kokkos::realloc(cln_fref, nmb, nr, w.extent_int(1), w.extent_int(2),

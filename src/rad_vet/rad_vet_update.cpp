@@ -450,6 +450,8 @@ void RadiationVet::WriteBack() {
   const bool fcap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;
+  const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
+  fref_lvl_meas = fref_lvl_meas || lvl;
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
   const Real fra = FrefWaccStage() ? 1.0 : h/pmy_pack->pmesh->dt;
@@ -555,6 +557,14 @@ void RadiationVet::WriteBack() {
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, &dlz);
+      // (wb_level: the radiation force density the gas gets this solve, along RefForce's
+      // x1 direction; a further radiation force on dm, e.g. FPM's pools, goes above this
+      // line; the L_z bookkeeping below does not enter)
+      if (lvl) {
+        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        if (x.cub) CsFrame(x, m, k, j, i, q);
+        fr(m,1,k,j,i) = (q[0][0]*dm[0] + q[0][1]*dm[1] + q[0][2]*dm[2])/h;
+      }
       if (spn) {   // (lz_spin: dOmega rho z x r; the ledger's withheld L_z back)
         const Real w = lzw_*uh(m,IDN,k,j,i), r = LzArm(x, m, k, j, i);
         if (x.sph) {
