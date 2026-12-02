@@ -187,15 +187,19 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   DvceArray4D<Real> ph2 = is_mhd ? pmbp->pmhd->phi0.x2f : pmbp->phydro->phi0.x2f;
   DvceArray4D<Real> ph3 = is_mhd ? pmbp->pmhd->phi0.x3f : pmbp->phydro->phi0.x3f;
   const bool have_phi = (etotgrav || wbdyn);
+  // (a non-uniform x1, stretched or x1 layers: the Coordinates' faces and centres)
+  const bool str1 = pmy_mesh_->cart_str1;
+  auto cx1v = pmbp->pcoord->x1v, cx1f = pmbp->pcoord->xx1f;
+  x1_stretch_ok = true;
   par_for("wbcol_ic", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real x1min = size.d_view(m).x1min, x1max = size.d_view(m).x1max;
     const Real x3min = size.d_view(m).x3min, x3max = size.d_view(m).x3max;
-    const Real x1v = CellCenterX(i-is, indcs.nx1, x1min, x1max);
+    const Real x1v = str1 ? cx1v(m,i) : CellCenterX(i-is, indcs.nx1, x1min, x1max);
     const Real x3v = CellCenterX(k-ks, indcs.nx3, x3min, x3max);
-    const Real x1l = LeftEdgeX(i-is, indcs.nx1, x1min, x1max);
+    const Real x1l = str1 ? cx1f(m,i) : LeftEdgeX(i-is, indcs.nx1, x1min, x1max);
     const Real x3l = LeftEdgeX(k-ks, indcs.nx3, x3min, x3max);
-    const Real x1r = LeftEdgeX(i+1-is, indcs.nx1, x1min, x1max);
+    const Real x1r = str1 ? cx1f(m,i+1) : LeftEdgeX(i+1-is, indcs.nx1, x1min, x1max);
     const Real x3r = LeftEdgeX(k+1-ks, indcs.nx3, x3min, x3max);
     const Real z = (axis == 1) ? x1v : x3v;
     // linear interpolation of ln p on the fine grid

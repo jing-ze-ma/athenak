@@ -373,8 +373,6 @@ class Mesh {
   std::vector<int> lay_f, lay_f1;  // lateral and x1 factor of each row
   std::vector<Real> lay_x1e;       // x1 edges of the rows
   LayerBV *play = nullptr;
-  bool lay_x1geo = false;  // x1 layers: an x1 ghost is the other row's own cell, its x1
-                           // geometry true (sp, cs; Cartesian: <mesh>/layer_x1_geom)
   int LayF(int lx1) const {return layered ? lay_f[lx1] : 1;}
   bool LayX1() const {   // x1 layers: some row has its own x1 factor (layer_f1)
     for (int q : lay_f1) {if (q != 1) return true;}

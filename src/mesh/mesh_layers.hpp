@@ -16,11 +16,13 @@
 //! Every MeshBlock has the same cells and sits on the root level; the mesh is NOT
 //! multilevel. Inside a layer everything is the uniform mesh; only the x1 faces between
 //! layers (interfaces) are new, and LayerBV couples them:
-//! - ghost cells across an interface: fine side = limited mean-preserving prolongation
-//! of the coarse cells (minmod; along x1 the inner slope neighbour is the fine side's own
-//! cells, restricted; a cell whose prolonged state has no positive density or internal
-//! energy takes the coarse value, counted: LAYER line at the end of the run), coarse
-//! side = mean of the fine cells;
+//! - ghost cells across an interface: fine side = limited mean-preserving lateral
+//! prolongation of the coarse cells (minmod; a cell whose prolonged state has no positive
+//! density or internal energy takes the coarse value, counted: LAYER line at the end of
+//! the run), coarse side = mean of the fine cells; along x1 (layer_f1) nothing is
+//! prolonged or restricted: an x1 ghost slot is the other layer's own cell at that depth
+//! and its x1 geometry the other layer's (Coordinates, X1Glob; Cartesian: the arrays of a
+//! stretched x1), so the stencils across the interface are those of a non-uniform x1;
 //! - face fields: the same, divergence-free (the 2 x 2 x 1 children's interior faces
 //! solve div B = 0 cell by cell), the fine side's own interface face B1 kept;
 //! etotgrav: E carries rho Phi and is moved as it is, so Phi must depend on x1 alone
@@ -63,11 +65,6 @@
 //! components negated, as the uniform mesh's polar neighbours; the x1 ghosts beyond the
 //! pole are then filled as interior ones (a zero-area pole face or edge takes 0, the
 //! polar boundary sets it).
-//! x1 layers (layer_f1) on spherical polar and the cubed sphere (Cartesian: <mesh>/
-//! layer_x1_geom = true; else the x1 prolongation above): no x1 prolongation or
-//! restriction; an x1 ghost slot is the other layer's own cell at that depth (laterally
-//! prolonged / restricted as above) and its x1 geometry the other layer's (Coordinates,
-//! X1Glob), so the stencils across the interface are those of a non-uniform x1 grid.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 

@@ -104,21 +104,20 @@ LogicalLocation CsStep(const Mesh *pm, MeshBlockTree *t, LogicalLocation l, cons
   return CsStep(pm, t, l, pn.swap_ax ? s : 0, pn.swap_ax ? 0 : s, nb);
 }
 // the info slots of LayerBV::inf: role (0 none, 1 this side is finer, 2 coarser), the
-// lateral and the x1 type (0 same, 1 the other layer is coarser, 2 finer), first global
+// lateral type (0 same, 1 the other layer is coarser, 2 finer), first global
 // lateral cell, the layer's cells, the staging bases (ghost kinds; face-sum kinds)
-enum {iTyp, iT2, iT1, iG2, iG3, iN2, iN3, iB2, iB3, iC2, iC3, iNInf};
+enum {iTyp, iT2, iG2, iG3, iN2, iN3, iB2, iB3, iC2, iC3, iNInf};
 int TypeOf(const int fo, const int f) {return (fo == f) ? 0 : ((fo > f) ? 1 : 2);}
 // row r's interface on side s (0: below, 1: above), or role 0
-void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2, int &t1) {
-  role = t2 = t1 = 0;
+void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2) {
+  role = t2 = 0;
   const int ro = r + 2*s - 1;
   if (ro < 0 || ro >= pm->lay_nrow) return;
   t2 = TypeOf(pm->lay_f[ro], pm->lay_f[r]);
-  t1 = TypeOf(pm->lay_f1[ro], pm->lay_f1[r]);
+  // (x1, layer_f1: an x1 ghost is the other row's own cell, its x1 geometry the other
+  // row's (X1Glob), so x1 is copied slot by slot; t1 sets only the role)
+  const int t1 = TypeOf(pm->lay_f1[ro], pm->lay_f1[r]);
   role = (t2 == 1 || t1 == 1) ? 1 : ((t2 == 2 || t1 == 2) ? 2 : 0);
-  // (an x1 ghost is the other row's own cell, its x1 geometry the other row's (X1Glob):
-  // x1 is copied slot by slot)
-  if (pm->lay_x1geo) t1 = 0;
 }
 // the other layer's index range [a, e] of a receiver's lateral range g0 .. g0 + n - 1
 // (ghosts included unless csum: the face sums), and the staging base a
@@ -236,9 +235,8 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   const std::string ord = pin->GetOrAddString("mesh", "layer_order", "row");
   if (ord != "row" && ord != "column") LayFatal("layer_order must be row or column");
   lay_col = (ord == "column");
-  lay_x1geo = LayX1() && (use_spherical_polar || use_cubed_sphere ||
-                          pin->GetOrAddBoolean("mesh", "layer_x1_geom", false));
-  if (lay_x1geo && !use_spherical_polar && !use_cubed_sphere) cart_str1 = true;
+  // (Cartesian x1 layers: the x1 arrays of a stretched x1, CoordCartesianStretch)
+  if (LayX1() && !use_spherical_polar && !use_cubed_sphere) cart_str1 = true;
   if (mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic &&
       (lay_f.front() != lay_f.back() || lay_f1.front() != lay_f1.back())) {
     LayFatal("a periodic x1 needs the same factors in the first and the last layer");
@@ -263,9 +261,6 @@ void LayerCheck(MeshBlockPack *pp) {
   std::string no;
   // (stages B, C: <rad_vet> on lateral layers)
   if (pp->prad != nullptr) no = "<radiation>";
-  if (pp->pradvet != nullptr && pp->pmesh->LayX1() && !pp->pmesh->lay_x1geo) {
-    no = "<rad_vet> and layer_f1 on a Cartesian mesh without layer_x1_geom";
-  }
   if (pp->ppart != nullptr || pp->pgrav != nullptr || pp->padm != nullptr ||
       pp->pnr != nullptr || pp->pdyngr != nullptr) {
     no = "particles, self-gravity or relativity";
@@ -430,7 +425,7 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
     for (int s = 0; s < 2; ++s) {
       int *q = &inf.h_view(2*m + s, 0);
       for (int n = 0; n < iNInf; ++n) q[n] = 0;
-      SideTypes(pm, l.lx1, s, q[iTyp], q[iT2], q[iT1]);
+      SideTypes(pm, l.lx1, s, q[iTyp], q[iT2]);
       if (q[iTyp] == 0) continue;
       const int f = pm->lay_f[l.lx1];
       int e;
@@ -562,8 +557,8 @@ void LayerBV::BuildPlan(Kind kind) {
     const LogicalLocation &l = pm->lloc_eachmb[b];
     const int rrank = pm->rank_eachmb[b];
     for (int s = 0; s < 2; ++s) {
-      int role, t2, t1;
-      SideTypes(pm, l.lx1, s, role, t2, t1);
+      int role, t2;
+      SideTypes(pm, l.lx1, s, role, t2);
       if (role == 0 || (conly && role == 1)) continue;
       // (cs, the finer side's cells and faces: one past a panel edge, the coarser block's
       // seam ghost, the lateral slope's neighbour)
@@ -579,11 +574,11 @@ void LayerBV::BuildPlan(Kind kind) {
       if (td) LatRange(t2, g3, nx3, ng, f3, conly, a3, e3);
       const int b2 = a2, b3 = a3;
       if (!td && kind == kE2) e3 = 1;   // (2-D: both x3 faces of the edge)
-      int d0 = 0, d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng - 1 : ng - 1);
+      int d0 = 0, d1 = ng - 1;
       if (kind == kB1) {
         // (sp, cs: the interface face's A B too)
         d0 = (pm->use_spherical_polar || pm->use_cubed_sphere) ? 0 : 1;
-        d1 = (t1 == 1) ? (ng - 1)/2 + 1 : ((t1 == 2) ? 2*ng : ng);
+        d1 = ng;
       }
       if (conly) d1 = 0;
       for (int G3 = a3; G3 <= e3; ++G3) {
@@ -803,7 +798,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   DvceArray4D<Real> ph = hp ? *phi : DvceArray4D<Real>("lay_nophi", 1, 1, 1, 1);
   par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
-    const int role = in(ms, iTyp), t2 = in(ms, iT2), t1 = in(ms, iT1);
+    const int role = in(ms, iTyp), t2 = in(ms, iT2);
     if (role == 0) return;
     const int m = ms/2, s = ms - 2*m;
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
@@ -813,9 +808,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     if (role == 2) {
       // mean of the children along the finer directions, in a fixed order
       const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
-      const int c1 = (t1 == 2) ? 2 : 1;
       const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
-      if (spg) {   // (c1 = 1) volume means; the tangential pair keeps the children's L
+      if (spg) {   // volume means; the tangential pair keeps the children's L
         Real vs = 0.0, sl[3] = {0.0, 0.0, 0.0}, rh[3], b1[3], b2[3], t[3], cc;
         for (int a3 = 0; a3 < c3; ++a3) {
           for (int a2 = 0; a2 < c2; ++a2) vs += sg(ms,0,u3+a3,u2+a2,d);
@@ -851,13 +845,11 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
         hydro::MlatFromCart(rh, b1, b2, t, a1, u(m,c0+vm+1,k,j,i), u(m,c0+vm+2,k,j,i));
         return;
       }
-      const Real w = 1.0/(c1*c2*c3);
+      const Real w = 1.0/(c2*c3);
       for (int v = 0; v < nv; ++v) {
         Real q = 0.0;
-        for (int a1 = 0; a1 < c1; ++a1) {
-          for (int a3 = 0; a3 < c3; ++a3) {
-            for (int a2 = 0; a2 < c2; ++a2) q += st(ms,v,u3+a3,u2+a2,c1*d+a1);
-          }
+        for (int a3 = 0; a3 < c3; ++a3) {
+          for (int a2 = 0; a2 < c2; ++a2) q += st(ms,v,u3+a3,u2+a2,d);
         }
         u(m,c0+v,k,j,i) = w*q;
       }
@@ -868,7 +860,6 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     const int fo = (t2 == 1) ? 2 : 1;
     const int no2 = in(ms, iN2)/fo, no3 = td ? in(ms, iN3)/fo : 1;
     const int G2 = (t2 == 1) ? Fd2(g2) : g2, G3 = (td && t2 == 1) ? Fd2(g3) : g3;
-    const int D = (t1 == 1) ? d/2 : d;
     const int t2i = G2 - in(ms, iB2), t3i = td ? G3 - in(ms, iB3) : 0;
     // (cs: at a panel edge the coarse side's seam ghost is staged)
     const bool ok2 = slope && t2 == 1 && (p2 || csg || (G2 >= 1 && G2 + 1 < no2));
@@ -877,7 +868,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     // mean, (1 - V/V_parent along theta)/2)
     Real w2 = !spo ? ((g2 - 2*G2 == 1) ? 0.25 : -0.25)
               : ((g2 - 2*G2 == 1) ? 0.5 : -0.5)*
-                (1.0 - (td ? 2.0 : 1.0)*vol(m,k,j,i)/sg(ms,0,t3i,t2i,D));
+                (1.0 - (td ? 2.0 : 1.0)*vol(m,k,j,i)/sg(ms,0,t3i,t2i,d));
     Real w3 = (g3 - 2*G3 == 1) ? 0.25 : -0.25;
     if (csg && t2 == 1) {   // (cs: less the children's solid-angle-weighted mean offset)
       Real x[3], y[3], o = 0.0, o2 = 0.0, o3 = 0.0;
@@ -895,36 +886,11 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
       w2 -= 0.5*o2/o;
       w3 -= 0.5*o3/o;
     }
-    const Real w1 = (d - 2*D == 1) ? 0.25 : -0.25;
-    // x1 (other coarser in x1): the slope's inner neighbour of D = 0 is this side's own
-    // first two cells (and lateral children), restricted
-    const int ia = (s == 0) ? is : ie, ib = (s == 0) ? is + 1 : ie - 1;
-    const int ja = (t2 == 1) ? js + 2*G2 - in(ms, iG2) : j, nj = (t2 == 1) ? 2 : 1;
-    const int ka = (td && t2 == 1) ? ks + 2*G3 - in(ms, iG3) : k;
-    const int nk = (td && t2 == 1) ? 2 : 1;
-    const bool own = ja >= 0 && ja + nj <= u.extent_int(3) && ka >= 0 &&
-                     ka + nk <= u.extent_int(2);
-    const bool ok1 = slope && t1 == 1 && (D > 0 || own);
     for (int v = 0; v < nv; ++v) {
-      const Real c = st(ms,v,t3i,t2i,D);
+      const Real c = st(ms,v,t3i,t2i,d);
       Real q = c;
-      if (ok2) q += w2*MinMod(c - st(ms,v,t3i,t2i-1,D), st(ms,v,t3i,t2i+1,D) - c);
-      if (ok3) q += w3*MinMod(c - st(ms,v,t3i-1,t2i,D), st(ms,v,t3i+1,t2i,D) - c);
-      if (ok1) {
-        Real cm;
-        if (D > 0) {
-          cm = st(ms,v,t3i,t2i,D-1);
-        } else {
-          cm = 0.0;
-          for (int kk = ka; kk < ka + nk; ++kk) {
-            for (int jj = ja; jj < ja + nj; ++jj) {
-              cm += u(m,c0+v,kk,jj,ia) + u(m,c0+v,kk,jj,ib);
-            }
-          }
-          cm /= 2*nj*nk;
-        }
-        q += w1*MinMod(c - cm, st(ms,v,t3i,t2i,D+1) - c);
-      }
+      if (ok2) q += w2*MinMod(c - st(ms,v,t3i,t2i-1,d), st(ms,v,t3i,t2i+1,d) - c);
+      if (ok3) q += w3*MinMod(c - st(ms,v,t3i-1,t2i,d), st(ms,v,t3i+1,t2i,d) - c);
       u(m,c0+v,k,j,i) = q;
     }
     if (ien < 0) return;
@@ -961,7 +927,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     }
     if (hp) e -= r*ph(m,k,j,i);
     if (r > 0.0 && e > 0.0) return;
-    for (int v = 0; v < nv; ++v) u(m,c0+v,k,j,i) = st(ms,v,t3i,t2i,D);
+    for (int v = 0; v < nv; ++v) u(m,c0+v,k,j,i) = st(ms,v,t3i,t2i,d);
     Kokkos::atomic_add(&cnt(0), 1);
   });
   return true;
@@ -1110,18 +1076,16 @@ bool LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait) {
 //----------------------------------------------------------------------------------------
 //! \fn bool LayerBV::FillFC
 //! \brief the ghost face field across the interfaces. Coarse side: face means of the
-//! children. Fine side, per coarse parent cell (c1 x c2 x c3 children, c = 1 or 2):
+//! children. Fine side, per coarse parent cell (c2 x c3 children, c = 1 or 2; x1 slot by
+//! slot, the ghost's own x1 width):
 //! 1. the children's faces on the parent's faces: minmod-limited, mean-preserving
-//! prolongation along the refined tangential directions (along x1 the inner neighbour of
-//! the first parent is this side's own cells, restricted); the interface face is the fine
+//! prolongation along the refined tangential directions; the interface face is the fine
 //! block's own;
-//! 2. with c1 = 2 the interior x1 plane: the mean of the parent's two x1 faces, shifted
-//! so that the inner half's net flux vanishes;
-//! 3. in each x1 half with c2 = 2, the interior x2 / x3 faces solve div B = 0 in its
-//! 2 x 2 children (rank 3; the free mode: the interior x2 face's x3 variation = the mean
-//! of the parent's x2 faces'),
-//! so every ghost cell is divergence-free.  Spherical polar (c1 = 1): the coarse side's
-//! means are area-weighted; the fine side solves 3. in A B (own areas; a child outside
+//! 2. with c2 = 2, the interior x2 / x3 faces solve div B = 0 in the 2 x 2 children
+//! (rank 3; the free mode: the interior x2 face's x3 variation = the mean of the
+//! parent's x2 faces'),
+//! so every ghost cell is divergence-free.  Spherical polar, cubed sphere: the coarse
+//! side's means are area-weighted; the fine side solves 3. in A B (own areas; a child outside
 //! the arrays takes the nearest cell's area, it is not written), each parent face's
 //! children summing to the coarse face's A B (one child takes the rest, one outside
 //! the arrays if any, so the fine block's own interface faces are kept):
@@ -1151,7 +1115,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto ar1 = pmy_pack->pcoord->area.x1f, ar2 = pmy_pack->pcoord->area.x2f;
   auto ar3 = pmy_pack->pcoord->area.x3f;
   auto &size = pmy_pack->pmb->mb_size;
-  const bool cx1 = pmy_pack->pmesh->lay_x1geo && !spg;
+  const bool cx1 = pmy_pack->pmesh->cart_str1;   // (Cartesian: the x1 widths)
   auto xf1 = pmy_pack->pcoord->xx1f;
   // x1 face / cell index at distance e from the interface on side s
   auto xf = KOKKOS_LAMBDA(const int s, const int e) {
@@ -1164,17 +1128,16 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   par_for("lay_fc1c", DevExeSpace(), 0, 2*nmb - 1, 1, ng, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
     const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
-    const int c1 = (t1 == 2) ? 2 : 1;
     const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
     Real q = 0.0;
     for (int a3 = 0; a3 < c3; ++a3) {
       for (int a2 = 0; a2 < c2; ++a2) {
-        q += (spg ? f1(ms,0,u3+a3,u2+a2,c1*d) : 1.0)*s1(ms,0,u3+a3,u2+a2,c1*d);
+        q += (spg ? f1(ms,0,u3+a3,u2+a2,d) : 1.0)*s1(ms,0,u3+a3,u2+a2,d);
       }
     }
     b1(m,k,j,xf(s, d)) = spg ? q/ar1(m,k,j,xf(s, d)) : q/(c2*c3);
@@ -1183,49 +1146,41 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
           je + ng + 1,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 > in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 >= in(ms, iN3)))) return;
     const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
-    const int c1 = (t1 == 2) ? 2 : 1;
     const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
     Real q = 0.0;
-    for (int a1 = 0; a1 < c1; ++a1) {
-      for (int a3 = 0; a3 < c3; ++a3) {
-        q += (spg ? f2(ms,0,u3+a3,u2,c1*d+a1) : 1.0)*s2(ms,0,u3+a3,u2,c1*d+a1);
-      }
+    for (int a3 = 0; a3 < c3; ++a3) {
+      q += (spg ? f2(ms,0,u3+a3,u2,d) : 1.0)*s2(ms,0,u3+a3,u2,d);
     }
-    b2(m,k,j,xc(s, d)) = spg ? LayDiv(q, ar2(m,k,j,xc(s, d))) : q/(c1*c3);
+    b2(m,k,j,xc(s, d)) = spg ? LayDiv(q, ar2(m,k,j,xc(s, d))) : q/c3;
   });
   par_for("lay_fc3c", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, td ? k1 + 1 : ks + 1,
           js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     if (in(ms, iTyp) != 2) return;
-    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2);
     const int g2 = in(ms, iG2) + j - js, g3 = td ? in(ms, iG3) + k - ks : 0;
     if ((!p2 && (g2 < 0 || g2 >= in(ms, iN2))) ||
         (td && !p3 && (g3 < 0 || g3 > in(ms, iN3)))) return;
     const int c2 = (t2 == 2) ? 2 : 1, c3 = (td && t2 == 2) ? 2 : 1;
-    const int c1 = (t1 == 2) ? 2 : 1;
     const int u2 = c2*g2 - in(ms, iB2), u3 = td ? c3*g3 - in(ms, iB3) : 0;
     Real q = 0.0;
-    for (int a1 = 0; a1 < c1; ++a1) {
-      for (int a2 = 0; a2 < c2; ++a2) {
-        q += (spg ? f3(ms,0,u3,u2+a2,c1*d+a1) : 1.0)*s3(ms,0,u3,u2+a2,c1*d+a1);
-      }
+    for (int a2 = 0; a2 < c2; ++a2) {
+      q += (spg ? f3(ms,0,u3,u2+a2,d) : 1.0)*s3(ms,0,u3,u2+a2,d);
     }
-    b3(m,k,j,xc(s, d)) = spg ? q/ar3(m,k,j,xc(s, d)) : q/(c1*c2);
+    b3(m,k,j,xc(s, d)) = spg ? q/ar3(m,k,j,xc(s, d)) : q/c2;
   });
   // fine side: per coarse parent (D, G3, G2)
   const int nD = ng, nJ = nx2 + 2*ng, nK = td ? nx3 + 2*ng : 1;
   par_for("lay_fcf", DevExeSpace(), 0, 2*nmb - 1, 0, nD - 1, 0, nK - 1, 0, nJ - 1,
   KOKKOS_LAMBDA(const int ms, const int D, const int K, const int J) {
     if (in(ms, iTyp) != 1) return;
-    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2), t1 = in(ms, iT1);
-    const int c1 = (t1 == 1) ? 2 : 1, c2 = (t2 == 1) ? 2 : 1;
-    const int c3 = (td && t2 == 1) ? 2 : 1;
-    if (c1*D > ng - 1) return;
+    const int m = ms/2, s = ms - 2*m, t2 = in(ms, iT2);
+    const int c2 = (t2 == 1) ? 2 : 1, c3 = (td && t2 == 1) ? 2 : 1;
     const int g02 = in(ms, iG2), g03 = in(ms, iG3);
     const int no2 = in(ms, iN2)/c2, no3 = td ? in(ms, iN3)/c3 : 1;
     const int G2 = Fd2(g02 - ng)*(c2 - 1) + (2 - c2)*(g02 - ng) + J;
@@ -1239,7 +1194,7 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
     const bool ok2 = c2 == 2 && (p2 || csg || (G2 >= 1 && G2 + 1 < no2));
     const bool ok3 = c3 == 2 && (p3 || csg || (G3 >= 1 && G3 + 1 < no3));
     const Real sg = (s == 0) ? -1.0 : 1.0;     // B1 along the distance from the interface
-    // (Cartesian layer_x1_geom: the ghost cell's own x1 width)
+    // (the ghost cell's own x1 width: the other layer's across an x1 2:1)
     const Real h1 = cx1 ? xf1(m,xc(s, D) + 1) - xf1(m,xc(s, D)) : size.d_view(m).dx1;
     const Real h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
     const int jc0 = js + c2*G2 - g02, kc0 = ks + (td ? c3*G3 - g03 : 0);
@@ -1261,64 +1216,27 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
       if (ok3) q += wv(a3)*MinMod(v0 - s1(ms,0,t3i-1,t2i,e), s1(ms,0,t3i+1,t2i,e) - v0);
       return sg*q;
     };
-    // the x1 slope of a lateral face field at parent D (inner neighbour of D = 0: this
-    // side's own faces at distances 0, 1, restricted over the lateral children)
-    auto sl1 = [&](const DvceArray5D<Real> &st, const DvceArray4D<Real> &bf, const int t3,
-                   const int t2, const int j0, const int nj, const int k0f,
-                   const int nk) {
-      if (c1 != 2) return 0.0;
-      const Real v0 = st(ms,0,t3,t2,D), vp = st(ms,0,t3,t2,D+1);
-      Real vm;
-      if (D > 0) {
-        vm = st(ms,0,t3,t2,D-1);
-      } else {
-        if (j0 < 0 || j0 + nj > bf.extent_int(2) || k0f < 0 ||
-            k0f + nk > bf.extent_int(1)) {
-          return 0.0;
-        }
-        vm = 0.0;
-        for (int kk = k0f; kk < k0f + nk; ++kk) {
-          for (int jj = j0; jj < j0 + nj; ++jj) {
-            vm += bf(m,kk,jj,(s == 0) ? is : ie) + bf(m,kk,jj,(s == 0) ? is + 1 : ie - 1);
-          }
-        }
-        vm /= 2*nj*nk;
-      }
-      return MinMod(v0 - vm, vp - v0);
-    };
-    // parent faces' children: L2/U2 (x2 faces lower / upper) [a1][a3], L3/U3 [a1][a2]
-    Real L2[2][2], U2[2][2], L3[2][2], U3[2][2], bi[3][2][2], I2[2][2], I3[2][2];
+    // parent faces' children: L2/U2 (x2 faces lower / upper) [a3], L3/U3 [a2]
+    Real L2[2], U2[2], L3[2], U3[2], bi[2][2][2], I2[2], I3[2];
     for (int q = 0; q < 2; ++q) {
       const Real v0 = s2(ms,0,t3i,t2i+q,D);
       const Real sl3 = ok3 ? MinMod(v0 - s2(ms,0,t3i-1,t2i+q,D),
                                     s2(ms,0,t3i+1,t2i+q,D) - v0) : 0.0;
-      const Real sx = sl1(s2, b2, t3i, t2i + q, jc0 + c2*q, 1, kc0, c3);
-      for (int a1 = 0; a1 < 2; ++a1) {
-        for (int a3 = 0; a3 < 2; ++a3) {
-          const Real x = v0 + wv(a3)*sl3 + wv(a1)*sx;
-          if (q == 0) {L2[a1][a3] = x;} else {U2[a1][a3] = x;}
-        }
-      }
+      for (int a3 = 0; a3 < 2; ++a3) (q ? U2 : L2)[a3] = v0 + wv(a3)*sl3;
     }
     for (int q = 0; q < 2; ++q) {
       const int tq = td ? t3i + q : 0;
       const Real v0 = s3(ms,0,tq,t2i,D);
       const Real sl2 = ok2 ? MinMod(v0 - s3(ms,0,tq,t2i-1,D),
                                     s3(ms,0,tq,t2i+1,D) - v0) : 0.0;
-      const Real sx = td ? sl1(s3, b3, tq, t2i, jc0, c2, kc0 + c3*q, 1) : 0.0;
-      for (int a1 = 0; a1 < 2; ++a1) {
-        for (int a2 = 0; a2 < 2; ++a2) {
-          const Real x = v0 + wv(a2)*sl2 + wv(a1)*sx;
-          if (q == 0) {L3[a1][a2] = x;} else {U3[a1][a2] = x;}
-        }
-      }
+      for (int a2 = 0; a2 < 2; ++a2) (q ? U3 : L3)[a2] = v0 + wv(a2)*sl2;
     }
     // B1 (along the distance) on the children's x1 faces: bi[f][a2][a3], f = 0 inner,
-    // 1 mid (c1 = 2), c1 outer
+    // 1 outer
     for (int a3 = 0; a3 < c3; ++a3) {
       for (int a2 = 0; a2 < c2; ++a2) {
         bi[0][a2][a3] = pb1(D, a2, a3);
-        bi[c1][a2][a3] = pb1(D + 1, a2, a3);
+        bi[1][a2][a3] = pb1(D + 1, a2, a3);
       }
     }
     // spherical polar: the children's A B (cl: the nearest index inside the arrays)
@@ -1348,37 +1266,37 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
         bi[e][r2][r3] = r;
       }
       for (int q = 0; q < 2; ++q) {   // x2 faces: lower, upper
-        Real (&X)[2][2] = q ? U2 : L2;
+        Real (&X)[2] = q ? U2 : L2;
         Real r = f2(ms,0,t3i,t2i+q,D)*s2(ms,0,t3i,t2i+q,D);
         for (int a3 = 0; a3 < c3; ++a3) {
           if (a3 == r3) continue;
-          X[0][a3] *= A2(kc0 + a3, jc0 + c2*q);
-          r -= X[0][a3];
+          X[a3] *= A2(kc0 + a3, jc0 + c2*q);
+          r -= X[a3];
         }
-        X[0][r3] = r;
+        X[r3] = r;
       }
       for (int q = 0; q < 2 && td; ++q) {   // x3 faces: lower, upper
-        Real (&X)[2][2] = q ? U3 : L3;
+        Real (&X)[2] = q ? U3 : L3;
         Real r = f3(ms,0,t3i+q,t2i,D)*s3(ms,0,t3i+q,t2i,D);
         for (int a2 = 0; a2 < c2; ++a2) {
           if (a2 == r2) continue;
-          X[0][a2] *= A3(kc0 + c3*q, jc0 + a2);
-          r -= X[0][a2];
+          X[a2] *= A3(kc0 + c3*q, jc0 + a2);
+          r -= X[a2];
         }
-        X[0][r2] = r;
+        X[r2] = r;
       }
     }
-    ProlongFCInteriorWidths(c1, c2, c3, td, spg ? 1.0 : h1, spg ? 1.0 : h2,
-                            spg ? 1.0 : h3, L2, U2, L3, U3, bi, I2, I3);
+    ProlongFCInteriorWidths(c2, c3, td, spg ? 1.0 : h1, spg ? 1.0 : h2, spg ? 1.0 : h3,
+                            L2, U2, L3, U3, bi, I2, I3);
     for (int a = 0; a < 2 && spg; ++a) {   // back to B
       for (int a3 = 0; a3 < c3; ++a3) bi[1][a][a3] /= A1(kc0 + a3, jc0 + a, xf(s, D + 1));
-      L2[0][a] = LayDiv(L2[0][a], A2(kc0 + a, jc0));
-      I2[0][a] /= A2(kc0 + a, jc0 + 1);
-      U2[0][a] = LayDiv(U2[0][a], A2(kc0 + a, jc0 + c2));
+      L2[a] = LayDiv(L2[a], A2(kc0 + a, jc0));
+      I2[a] /= A2(kc0 + a, jc0 + 1);
+      U2[a] = LayDiv(U2[a], A2(kc0 + a, jc0 + c2));
       if (!td) continue;
-      L3[0][a] /= A3(kc0, jc0 + a);
-      I3[0][a] /= A3(kc0 + 1, jc0 + a);
-      U3[0][a] /= A3(kc0 + c3, jc0 + a);
+      L3[a] /= A3(kc0, jc0 + a);
+      I3[a] /= A3(kc0 + 1, jc0 + a);
+      U3[a] /= A3(kc0 + c3, jc0 + a);
     }
     // writes (children inside the ghost range and the domain)
     const int N2 = in(ms, iN2), N3 = in(ms, iN3);
@@ -1398,24 +1316,22 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
       const int g = g03 + kk - ks;
       return td && kk >= ks - ng && kk <= ke + ng + 1 && (p3 || (g >= 0 && g <= N3));
     };
-    for (int a1 = 0; a1 < c1; ++a1) {
-      const int dd = c1*D + a1;
-      if (dd > ng - 1) continue;
-      const int ic = xc(s, dd), io = xf(s, dd + 1);
+    {
+      const int ic = xc(s, D), io = xf(s, D + 1);
       for (int a3 = 0; a3 < c3; ++a3) {
         const int kk = kc0 + a3;
         if (!okc3(kk)) continue;
         for (int a2 = 0; a2 < c2; ++a2) {
-          if (okc2(jc0 + a2)) b1(m,kk,jc0+a2,io) = sg*bi[a1+1][a2][a3];
+          if (okc2(jc0 + a2)) b1(m,kk,jc0+a2,io) = sg*bi[1][a2][a3];
         }
         if (c2 == 2) {
-          const Real f2[3] = {L2[a1][a3], I2[a1][a3], U2[a1][a3]};
+          const Real f2[3] = {L2[a3], I2[a3], U2[a3]};
           for (int q = 0; q < 3; ++q) {
             if (okf2(jc0 + q)) b2(m,kk,jc0+q,ic) = f2[q];
           }
         } else {
-          if (okf2(jc0)) b2(m,kk,jc0,ic) = L2[a1][a3];
-          if (okf2(jc0 + 1)) b2(m,kk,jc0+1,ic) = U2[a1][a3];
+          if (okf2(jc0)) b2(m,kk,jc0,ic) = L2[a3];
+          if (okf2(jc0 + 1)) b2(m,kk,jc0+1,ic) = U2[a3];
         }
       }
       for (int a2 = 0; a2 < c2; ++a2) {
@@ -1423,17 +1339,17 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
         if (!okc2(jj)) continue;
         if (td) {
           if (c3 == 2) {
-            const Real f3[3] = {L3[a1][a2], I3[a1][a2], U3[a1][a2]};
+            const Real f3[3] = {L3[a2], I3[a2], U3[a2]};
             for (int q = 0; q < 3; ++q) {
               if (okf3(kc0 + q)) b3(m,kc0+q,jj,ic) = f3[q];
             }
           } else {
-            if (okf3(kc0)) b3(m,kc0,jj,ic) = L3[a1][a2];
-            if (okf3(kc0 + 1)) b3(m,kc0+1,jj,ic) = U3[a1][a2];
+            if (okf3(kc0)) b3(m,kc0,jj,ic) = L3[a2];
+            if (okf3(kc0 + 1)) b3(m,kc0+1,jj,ic) = U3[a2];
           }
         } else {
-          b3(m,ks,jj,ic) = L3[a1][a2];
-          b3(m,ks+1,jj,ic) = L3[a1][a2];
+          b3(m,ks,jj,ic) = L3[a2];
+          b3(m,ks+1,jj,ic) = L3[a2];
         }
       }
     }
