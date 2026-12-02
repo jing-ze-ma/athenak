@@ -402,34 +402,10 @@ TaskStatus MHD::ImplicitConduction(Driver *pdrive, int stage) {
 //----------------------------------------------------------------------------------------
 //! \fn TaskList MHD::ImplicitTransverseConduction
 //! \brief Wrapper task that applies the implicit transverse radiative diffusion
-//! (<mhd>/rad_implicit_ang). A no-op unless that flag is set; see
-//! Conduction::ImplicitTransverseUpdate for what it solves and why. With
-//! <mhd>/rad_sts_all it instead runs the UNIFIED operator over x1, x2 and x3 in one RKL1
-//! loop (Conduction::StsConductionUpdate), and the radial task above does nothing.
+//! (<mhd>/rad_implicit_ang): Conduction::TransverseStage.
 
 TaskStatus MHD::ImplicitTransverseConduction(Driver *pdrive, int stage) {
-  if (pcond == nullptr) return TaskStatus::complete;
-  if (!(pcond->rad_implicit_ang)) return TaskStatus::complete;
-  if (stage < 1) return TaskStatus::complete;
-  Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
-  // <mhd>/rad_sts_once: ONE call per cycle, after the LAST stage and over the
-  // FULL dt, instead of one per stage over beta_dt. An RKL1 super-step of tau costs
-  // sqrt(tau) substages, so one call over dt is cheaper than two over dt/2 by ~30 %.
-  // The splitting between this operator and the hydro is FIRST ORDER either way -- the
-  // operator is not part of the RK right-hand side, so running it every stage does not
-  // raise the order, it only halves the size of the first-order term.
-  if (pcond->rad_sts_once) {
-    if (stage != pdrive->nexp_stages) return TaskStatus::complete;
-    beta_dt = pmy_pack->pmesh->dt;
-  }
-  // <mhd>/rad_sts_all replaces BOTH implicit conduction tasks with this one: the radial
-  // task above is a no-op (rad_implicit_x1 is refused alongside it) and the RKL1 loop
-  // here runs over all three directions at once. Same slot in the stage either way.
-  if (pcond->rad_sts_all) {
-    pcond->StsConductionUpdate(u0, peos->eos_data, beta_dt);
-  } else {
-    pcond->ImplicitTransverseUpdate(u0, peos->eos_data, beta_dt);
-  }
+  if (pcond != nullptr) pcond->TransverseStage(u0, peos->eos_data, pdrive, stage);
   return TaskStatus::complete;
 }
 

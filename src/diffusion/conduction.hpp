@@ -21,6 +21,7 @@
 
 // the dedicated one-variable ghost exchange the implicit transverse solve drives
 class MeshBoundaryValuesCC;
+class Driver;
 
 //----------------------------------------------------------------------------------------
 //! \class Conduction
@@ -362,6 +363,9 @@ class Conduction {
 #endif
   void ImplicitTransverseUpdate(DvceArray5D<Real> &u0, const EOS_Data &eos,
                                 const Real beta_dt);
+  // the stage task of Hydro::/MHD::ImplicitTransverseConduction; true when it ran
+  bool TransverseStage(DvceArray5D<Real> &u0, const EOS_Data &eos, Driver *pdrive,
+                       const int stage);
   // rad_sts_all (<hydro>/ or <mhd>/rad_sts_all, default false): ONE super-time-stepped
   // radiative conduction operator over ALL THREE directions, replacing the split of an
   // implicit tridiagonal x1 solve (rad_implicit_x1) plus the RKL1 transverse operator
