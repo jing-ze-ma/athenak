@@ -105,7 +105,8 @@ void RadiationVet::ScCutSet() {
   auto h = Kokkos::create_mirror_view(vgd_lcv);
   for (int m = 0; m < nmb; ++m) {
     const int lv = vgd_x1lv[m], lc = (vgd_nb1 > 1) ? vgd_lcl[lv] : vray_icut;
-    h(m) = (lv == 0 || lc > 0) ? lc : -1;
+    // (a cut on a block's inner face, lc 0 above level 0, is still that level's cut)
+    h(m) = (lv == 0 || lc > 0 || lv*n1 == vray_icut) ? lc : -1;
   }
   Kokkos::deep_copy(vgd_lcv, h);
 }
