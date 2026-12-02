@@ -374,9 +374,10 @@ class Mesh {
   std::vector<Real> lay_x1e;       // x1 edges of the rows
   LayerBV *play = nullptr;
   int LayF(int lx1) const {return layered ? lay_f[lx1] : 1;}
-  bool LayX1() const {   // x1 layers: some row has its own x1 factor (layer_f1)
+  bool lay_rows = false;         // <mesh>/layer_rows (rows of their own x1 spacing)
+  bool LayX1() const {   // x1 layers: rows of their own x1 spacing (layer_f1, layer_rows)
     for (int q : lay_f1) {if (q != 1) return true;}
-    return false;
+    return lay_rows;
   }
   void LayerSetup(ParameterInput *pin);
   // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart

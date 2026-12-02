@@ -257,7 +257,10 @@ Real RadiationVet::MeshBlock0Dx(const int d, const int row) const {
   const int lv = pm->lloc_eachmb[0].level - pm->root_level;
   const int nr = (((d == 0) ? pm->nmb_rootx1 :
                    ((d == 1) ? pm->nmb_rootx2 : pm->nmb_rootx3)) << lv)/
-                 ((d == 0) ? (pm->LayX1() ? pm->lay_f1[row] : 1) : pm->LayF(row));
+                 ((d == 0) ? 1 : pm->LayF(row));
+  if (d == 0 && pm->LayX1()) {   // (x1 layers: the row's own spacing)
+    return (pm->lay_x1e[row+1] - pm->lay_x1e[row])/static_cast<Real>(id.nx1);
+  }
   const Real a = (d == 0) ? ms.x1min : ((d == 1) ? ms.x2min : ms.x3min);
   const Real b = (d == 0) ? ms.x1max : ((d == 1) ? ms.x2max : ms.x3max);
   const int n = (d == 0) ? id.nx1 : ((d == 1) ? id.nx2 : id.nx3);

@@ -114,10 +114,9 @@ void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2) {
   const int ro = r + 2*s - 1;
   if (ro < 0 || ro >= pm->lay_nrow) return;
   t2 = TypeOf(pm->lay_f[ro], pm->lay_f[r]);
-  // (x1, layer_f1: an x1 ghost is the other row's own cell, its x1 geometry the other
-  // row's (X1Glob), so x1 is copied slot by slot; t1 sets only the role)
-  const int t1 = TypeOf(pm->lay_f1[ro], pm->lay_f1[r]);
-  role = (t2 == 1 || t1 == 1) ? 1 : ((t2 == 2 || t1 == 2) ? 2 : 0);
+  // (x1, layer_f1 / layer_rows: an x1 neighbour of the same lateral grid is a plain
+  // neighbour, its x1 geometry the true one (X1Glob))
+  role = (t2 == 1) ? 1 : ((t2 == 2) ? 2 : 0);
 }
 // the other layer's index range [a, e] of a receiver's lateral range g0 .. g0 + n - 1
 // (ghosts included unless csum: the face sums), and the staging base a
@@ -180,6 +179,41 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   if (use_cubed_sphere) {
     CsPanelCheck(mesh_indcs.nx2/(*std::max_element(f.begin(), f.end())), "mesh/layer_f");
   }
+  // <mesh>/layer_rows = k_0, k_1, ...: layer l is k_l MeshBlock rows of the same x1 cells
+  // (meshblock nx1) over its extent, the interfaces anywhere; x1 is then refined by the
+  // rows' spacing (any ratio), the x1 neighbours of equal lateral factor are plain ones
+  lay_rows = pin->DoesParameterExist("mesh", "layer_rows");
+  if (lay_rows) {
+    if (pin->DoesParameterExist("mesh", "layer_f1")) {
+      LayFatal("layer_rows and layer_f1 exclude each other");
+    }
+    std::vector<int> k;
+    for (auto &t : LaySplit(pin->GetString("mesh", "layer_rows"))) k.push_back(std::stoi(t));
+    int nk = 0;
+    for (int v : k) nk += v;
+    if (k.size() != f.size() || *std::min_element(k.begin(), k.end()) < 1 ||
+        nk != nmb_rootx1) {
+      LayFatal("layer_rows must name one row count >= 1 per layer, summing to <mesh>/nx1 "
+               "/ <meshblock>/nx1");
+    }
+    std::vector<Real> e(1, mesh_size.x1min);
+    for (Real v : x) {
+      if (!(v > e.back() && v < mesh_size.x1max)) {
+        LayFatal("layer_x1 must increase inside (x1min, x1max)");
+      }
+      e.push_back(v);
+    }
+    e.push_back(mesh_size.x1max);
+    lay_f.clear(); lay_f1.clear(); lay_x1e.clear();
+    for (std::size_t l = 0; l < f.size(); ++l) {
+      for (int r = 0; r < k[l]; ++r) {
+        lay_f.push_back(f[l]);
+        lay_f1.push_back(1);
+        lay_x1e.push_back(LeftEdgeX(r, k[l], e[l], e[l+1]));
+      }
+    }
+    lay_x1e.push_back(mesh_size.x1max);
+  }
   std::vector<int> f1(f.size(), 1);
   if (pin->DoesParameterExist("mesh", "layer_f1")) {
     f1.clear();
@@ -196,7 +230,7 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     if (l > 0 && f1[l] != f1[l-1] && f1[l] != 2*f1[l-1] && f1[l-1] != 2*f1[l]) {
       LayFatal("neighbouring layers' x1 factors must differ by at most 2 (2:1)");
     }
-    if (l > 0 && f[l] == f[l-1] && f1[l] == f1[l-1]) {
+    if (l > 0 && f[l] == f[l-1] && f1[l] == f1[l-1] && !lay_rows) {
       LayFatal("neighbouring layers with the same factors are one layer");
     }
     // one side is coarser in every direction it changes
@@ -208,7 +242,7 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   // MeshBlock rows: a layer with x1 factor q joins q root rows into one
   std::vector<int> lid(nmb_rootx1, 0);
   const Real tol = 1.0e-10*(mesh_size.x1max - mesh_size.x1min);
-  for (std::size_t l = 0; l < x.size(); ++l) {
+  for (std::size_t l = 0; l < x.size() && !lay_rows; ++l) {
     int r0 = -1;
     for (int r = 1; r < nmb_rootx1; ++r) {
       if (std::fabs(LeftEdgeX(r, nmb_rootx1, mesh_size.x1min, mesh_size.x1max) - x[l])
@@ -219,8 +253,8 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     }
     for (int r = r0; r < nmb_rootx1; ++r) lid[r] = static_cast<int>(l) + 1;
   }
-  lay_f.clear(); lay_f1.clear(); lay_x1e.clear();
-  for (int r = 0; r < nmb_rootx1;) {
+  if (!lay_rows) lay_f.clear(), lay_f1.clear(), lay_x1e.clear();
+  for (int r = 0; r < nmb_rootx1 && !lay_rows;) {
     const int l = lid[r], q = f1[l];
     if (r + q > nmb_rootx1 || lid[r + q - 1] != l) {
       LayFatal("a layer with x1 factor q needs a multiple of q mesh MeshBlock rows");
@@ -230,7 +264,7 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     lay_x1e.push_back(LeftEdgeX(r, nmb_rootx1, mesh_size.x1min, mesh_size.x1max));
     r += q;
   }
-  lay_x1e.push_back(mesh_size.x1max);
+  if (!lay_rows) lay_x1e.push_back(mesh_size.x1max);
   lay_nrow = static_cast<int>(lay_f.size());
   const std::string ord = pin->GetOrAddString("mesh", "layer_order", "row");
   if (ord != "row" && ord != "column") LayFatal("layer_order must be row or column");
@@ -368,9 +402,7 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
             if (!p1) continue;
             r = (r + nrow) % nrow;
           }
-          if (pm->lay_f[r] != pm->lay_f[l.lx1] || pm->lay_f1[r] != pm->lay_f1[l.lx1]) {
-            continue;   // an interface
-          }
+          if (pm->lay_f[r] != pm->lay_f[l.lx1]) continue;   // an interface
           const int nb2 = pm->nmb_rootx2/pm->lay_f[r];
           const int nb3 = pm->three_d ? pm->nmb_rootx3/pm->lay_f[r] : 1;
           const LogicalLocation q = pm->use_cubed_sphere ?

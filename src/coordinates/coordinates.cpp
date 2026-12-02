@@ -496,45 +496,60 @@ namespace {
 //! the radial grid's index map: h(m,0) the global x1 index of block m's first cell and
 //! h(m,1) the x1 cell count at its level, on the mesh's [x1min, x1max] (<mesh>/
 //! layout_invariant: every split along x1 has the faces and centres of one MeshBlock),
-//! else 0 and nx1 on the block's own x1min, x1max; h(m,2..4) the x1 factor of the block's
-//! row and of the rows below / above it (x1 layers, <mesh>/layer_f1, always global: the
-//! ghosts across an interface take the other row's faces, X1Gf)
+//! else 0 and nx1 on the block's own x1min, x1max
 DvceArray2D<int> X1Glob(MeshBlockPack *pp, const bool li) {
   Mesh *pm = pp->pmesh;
-  DvceArray2D<int> g("x1glob", pp->nmb_thispack, 5);
+  DvceArray2D<int> g("x1glob", pp->nmb_thispack, 2);
   auto h = Kokkos::create_mirror_view(g);
   for (int m = 0; m < pp->nmb_thispack; ++m) {
     const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
-    const int r = static_cast<int>(ll.lx1), nr = pm->lay_nrow;
-    const bool lay = pm->LayX1();
-    h(m,2) = lay ? pm->lay_f1[r] : 1;
-    h(m,3) = (lay && r > 0) ? pm->lay_f1[r-1] : h(m,2);
-    h(m,4) = (lay && r + 1 < nr) ? pm->lay_f1[r+1] : h(m,2);
-    const Real x0 = pm->mesh_size.x1min, x1 = pm->mesh_size.x1max;
-    h(m,0) = lay ? static_cast<int>(std::lround((pm->lay_x1e[r] - x0)/(x1 - x0)*
-                                                pm->mesh_indcs.nx1))
-                 : (li ? static_cast<int>(ll.lx1)*pm->mb_indcs.nx1 : 0);
-    h(m,1) = (li || lay) ? (pm->mesh_indcs.nx1 << (ll.level - pm->root_level))
-                         : pm->mb_indcs.nx1;
+    h(m,0) = li ? static_cast<int>(ll.lx1)*pm->mb_indcs.nx1 : 0;
+    h(m,1) = li ? (pm->mesh_indcs.nx1 << (ll.level - pm->root_level)) : pm->mb_indcs.nx1;
   }
   Kokkos::deep_copy(g, h);
   return g;
 }
-// the global index of block m's x1 face i (X1Glob; faces of the row every q cells of the
-// finest x1 grid, the ghosts' those of the row they lie in)
-KOKKOS_INLINE_FUNCTION int X1Gf(const DvceArray2D<int> &g, const int m, const int i,
-                                const int is, const int ie) {
-  if (i < is) return g(m,0) - g(m,3)*(is - i);
-  if (i > ie + 1) return g(m,0) + g(m,2)*(ie + 1 - is) + g(m,4)*(i - ie - 1);
-  return g(m,0) + g(m,2)*(i - is);
+//! x1 layers (Mesh::LayX1: layer_f1, layer_rows): per block the x1 edges (a, b) of the
+//! row below, its own row and the row above (t(m, 0..5)) and the offsets o of the local
+//! index in the rows below / above (t(m, 6..7)): a face or cell of block m at local x1
+//! index i lies in the row below (i < is), its own or the row above (i > ie), at index
+//! i - is + o of that row's nx1 cells, so a ghost across a row edge is the neighbour
+//! row's own face or cell (bitwise: both blocks evaluate one formula on one row); with
+//! no row there (a mesh boundary) the block's own spacing continues, across a periodic
+//! x1 the first / last row, shifted by the mesh's x1 length
+DvceArray2D<Real> X1Rows(MeshBlockPack *pp) {
+  Mesh *pm = pp->pmesh;
+  DvceArray2D<Real> t("x1rows", pp->nmb_thispack, 8);
+  auto h = Kokkos::create_mirror_view(t);
+  const int nr = pm->lay_nrow, n = pm->mb_indcs.nx1;
+  const Real len = pm->mesh_size.x1max - pm->mesh_size.x1min;
+  const bool per = pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic;
+  for (int m = 0; m < pp->nmb_thispack && pm->LayX1(); ++m) {
+    const int r = static_cast<int>(pm->lloc_eachmb[pp->gids + m].lx1);
+    for (int s = 0; s < 3; ++s) {
+      int q = r + s - 1;
+      Real sh = 0.0;
+      if (per && (q < 0 || q >= nr)) {sh = (q < 0) ? -len : len; q = (q + nr) % nr;}
+      const bool own = (q < 0 || q >= nr);
+      h(m,2*s) = pm->lay_x1e[own ? r : q] + sh;
+      h(m,2*s+1) = pm->lay_x1e[(own ? r : q) + 1] + sh;
+      if (s != 1) h(m,6 + s/2) = own ? 0.0 : ((s == 0) ? n : -n);
+    }
+  }
+  Kokkos::deep_copy(t, h);
+  return t;
 }
-// the x1 centre (unstretched, the faces' midpoint) of block m's cell i
-KOKKOS_INLINE_FUNCTION Real X1Gc(const DvceArray2D<int> &g, const int m, const int i,
-                                 const int is, const int ie, const Real xa,
-                                 const Real xb) {
-  const int a = X1Gf(g, m, i, is, ie), b = X1Gf(g, m, i + 1, is, ie);
-  return (b - a == 1) ? CellCenterX(a, g(m,1), xa, xb)
-                      : LeftEdgeX((a + b)/2, g(m,1), xa, xb);
+KOKKOS_INLINE_FUNCTION Real X1Face(const DvceArray2D<Real> &t, const int m, const int i,
+                                   const int is, const int ie, const int n) {
+  const int s = (i < is) ? 0 : ((i > ie + 1) ? 2 : 1);
+  const int o = (s == 1) ? 0 : static_cast<int>(t(m,6 + s/2));
+  return LeftEdgeX(i - is + o, n, t(m,2*s), t(m,2*s+1));
+}
+KOKKOS_INLINE_FUNCTION Real X1Cell(const DvceArray2D<Real> &t, const int m, const int i,
+                                   const int is, const int ie, const int n) {
+  const int s = (i < is) ? 0 : ((i > ie) ? 2 : 1);
+  const int o = (s == 1) ? 0 : static_cast<int>(t(m,6 + s/2));
+  return CellCenterX(i - is + o, n, t(m,2*s), t(m,2*s+1));
 }
 }  // namespace
 
@@ -570,8 +585,11 @@ void Coordinates::CoordGnomonicEquiangle() {
   for (int n=0; n<NSTRETCH_R_POLY; ++n) {
     cpoly_[n] = pmy_pack->pmesh->fStretchRPoly[n];
   }
-  const bool x1li = pmy_pack->pmesh->layout_invariant || pmy_pack->pmesh->LayX1();
+  const bool x1li = pmy_pack->pmesh->layout_invariant;
   auto x1g = X1Glob(pmy_pack, x1li);   // (the radial faces and centres, X1Glob)
+  const bool lay1 = pmy_pack->pmesh->LayX1();
+  auto x1t = X1Rows(pmy_pack);         // (x1 layers: the rows' faces, X1Rows)
+  const int nx1b = indcs.nx1;
 
   // 1-D coordinate arrays: x1 is the radius with the volume-centroid centre (as in
   // CoordSphericalPolar); x2 and x3 are the panel coordinates (not angles)
@@ -583,9 +601,10 @@ void Coordinates::CoordGnomonicEquiangle() {
     KOKKOS_LAMBDA(const int m, const int i) {
       const Real xa = x1li ? rmin_ : size.d_view(m).x1min;
       const Real xb = x1li ? rmax_ : size.d_view(m).x1max;
-      const int n1g = x1g(m,1);
-      Real r_l = LeftEdgeX(X1Gf(x1g, m, i, is, ie), n1g, xa, xb);
-      Real r_r = LeftEdgeX(X1Gf(x1g, m, i+1, is, ie), n1g, xa, xb);
+      const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+      Real r_l = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
+      Real r_r = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b)
+                      : LeftEdgeX(i+i0+1, n1g, xa, xb);
       if (str_r_) {
         StretchR(fstr_r_, rmin_, rmax_, r_l);
         StretchR(fstr_r_, rmin_, rmax_, r_r);
@@ -647,10 +666,10 @@ void Coordinates::CoordGnomonicEquiangle() {
     // radial (x1) faces and centre
     const Real xa = x1li ? rmin_ : size.d_view(m).x1min;
     const Real xb = x1li ? rmax_ : size.d_view(m).x1max;
-    const int n1g = x1g(m,1);
-    Real r_c = X1Gc(x1g, m, i, is, ie, xa, xb);
-    Real r_l = LeftEdgeX(X1Gf(x1g, m, i, is, ie), n1g, xa, xb);
-    Real r_r = LeftEdgeX(X1Gf(x1g, m, i+1, is, ie), n1g, xa, xb);
+    const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+    Real r_c = lay1 ? X1Cell(x1t, m, i, is, ie, nx1b) : CellCenterX(i+i0, n1g, xa, xb);
+    Real r_l = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
+    Real r_r = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b) : LeftEdgeX(i+i0+1, n1g, xa, xb);
     // radial stretch
     if (str_r_) {
       StretchR(fstr_r_, rmin_, rmax_, r_c);
@@ -764,9 +783,9 @@ void Coordinates::CoordGnomonicEquiangle() {
     // the loop joining the four cell centres around an edge, used by the current density.
     // The x1 loop lies in the tangent surface and carries the sin of the angle between
     // the basis vectors; the x2 and x3 loops contain rhat and do not.
-    Real r_cm;
+    Real r_cm = CellCenterX(i-1+i0, n1g, xa, xb);
     // radial centre-to-centre lengths use the stretched centroids
-    Real r_lm = LeftEdgeX(X1Gf(x1g, m, i-1, is, ie), n1g, xa, xb);
+    Real r_lm = lay1 ? X1Face(x1t, m, i-1, is, ie, nx1b) : LeftEdgeX(i-1+i0, n1g, xa, xb);
     if (str_r_) {
       StretchR(fstr_r_, rmin_, rmax_, r_lm);
     } else if (str_rp_) {
@@ -1418,8 +1437,11 @@ void Coordinates::CoordSphericalPolar() {
   const Real f_stretch_theta = pmy_pack->pmesh->fStretchTheta;
   // sp_phi_global: the global phi index of the first cell of every block
   const bool phg = sp_phi_global;
-  const bool x1li = pmy_pack->pmesh->layout_invariant || pmy_pack->pmesh->LayX1();
+  const bool x1li = pmy_pack->pmesh->layout_invariant;
   auto x1g = X1Glob(pmy_pack, x1li);   // (the radial faces and centres, X1Glob)
+  const bool lay1 = pmy_pack->pmesh->LayX1();
+  auto x1t = X1Rows(pmy_pack);         // (x1 layers: the rows' faces, X1Rows)
+  const int nx1b = indcs.nx1;
   const int nx3t = pmy_pack->pmesh->mesh_indcs.nx3;
   const Real mx3min = pmy_pack->pmesh->mesh_size.x3min;
   const Real mx3max = pmy_pack->pmesh->mesh_size.x3max;
@@ -1469,10 +1491,10 @@ void Coordinates::CoordSphericalPolar() {
     Real r_c, r_l, r_r;
     const Real xa = x1li ? rmin : size.d_view(m).x1min;
     const Real xb = x1li ? rmax : size.d_view(m).x1max;
-    const int n1g = x1g(m,1);
-    r_c  = X1Gc(x1g, m, i, is, ie, xa, xb);
-    r_l  = LeftEdgeX(X1Gf(x1g, m, i, is, ie), n1g, xa, xb);
-    r_r  = LeftEdgeX(X1Gf(x1g, m, i+1, is, ie), n1g, xa, xb);
+    const int i0 = x1g(m,0) - is, n1g = x1g(m,1);
+    r_c  = lay1 ? X1Cell(x1t, m, i, is, ie, nx1b) : CellCenterX(i+i0, n1g, xa, xb);
+    r_l  = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
+    r_r  = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b) : LeftEdgeX(i+i0+1, n1g, xa, xb);
     // stretch the radial grid
     if (str_r) {
       StretchR(fstr_r,rmin,rmax,r_c);
@@ -1679,7 +1701,16 @@ void Coordinates::CoordCartesianStretch() {
   const bool per = pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic;
   Real cpoly[NSTRETCH_R_POLY];
   for (int n=0; n<NSTRETCH_R_POLY; ++n) cpoly[n] = pm->fStretchRPoly[n];
-  auto x1g = X1Glob(pmy_pack, true);   // (the global x1 faces; x1 layers: X1Gf)
+  DvceArray1D<int> i0g("cart_str_i0", nmb1 + 1);   // the global x1 index of cell is
+  {
+    auto h = Kokkos::create_mirror_view(i0g);
+    for (int m = 0; m <= nmb1; ++m) {
+      h(m) = static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1)*nx1 - is;
+    }
+    Kokkos::deep_copy(i0g, h);
+  }
+  const bool lay1 = pm->LayX1();
+  auto x1t = X1Rows(pmy_pack);   // (x1 layers: the rows' faces, X1Rows)
   const int ie = indcs.ie;
   auto volume_ = volume; auto area_ = area; auto dxface_ = dxface;
   auto dx1_ = dx1; auto dx2_ = dx2; auto dx3_ = dx3;
@@ -1690,8 +1721,8 @@ void Coordinates::CoordCartesianStretch() {
   par_for("cart_str", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     auto xf = [&](const int n) {   // stretched x1 face n of this block
-      const int g = X1Gf(x1g, m, n, is, ie);
-      const int q = per ? (g >= 0 ? g/nx1t : -((nx1t - 1 - g)/nx1t)) : 0;
+      if (lay1) return X1Face(x1t, m, n, is, ie, nx1);   // (x1 layers, unstretched)
+      const int g = i0g(m) + n, q = per ? (g >= 0 ? g/nx1t : -((nx1t - 1 - g)/nx1t)) : 0;
       Real x = LeftEdgeX(g - q*nx1t, nx1t, x1a, x1b);
       ApplyRStretch(str_r, fstr_r, str_rp, cpoly, x1a, x1b, x);
       return x + q*(x1b - x1a);   // (periodic x1: the ghosts are images of the far end)
