@@ -975,6 +975,7 @@ void RySpinScalars(const Real s) {
   if (spr_eqtop_) env_phtop_ = env_phis_ + spr_ntop_*env_cph2_;
 }
 void RySpinSet(MeshBlockPack *pmbp, const Real s);   // (after EnvSetup)
+void RyWbPhimax(MeshBlockPack *pmbp, const bool report);
 
 //! stage 2: envelope P/rho at depth psi = Phi_s - Phi_wb (n-polytrope shifted to the
 //! photospheric P/rho c_ph^2 at psi = 0; isothermal c_ph^2 above)
@@ -5199,37 +5200,11 @@ void EnvSetup(ParameterInput *pin, MeshBlockPack *pmbp, const Real racc,
     }
     Kokkos::deep_copy(iracc_, hi);
   }
-  // problem/env_wb_depth > 0: the x1 well-balanced scheme is switched off (as above
-  // hydro/wb_rmax) outside the equipotential through r = R_acc - env_wb_depth at
-  // phi = 90 deg, i.e. at the same depth below the photosphere at every phi
-  {
-    const Real wdep = pin->GetOrAddReal("problem", "env_wb_depth", 0.0);
-    spr_wdep_ = wdep;              // (RySpinRefresh redoes wb_phimax)
-    if (wdep > 0.0) {
-      const Real rw = racc - wdep;
-      phd->wb_phimax = RochePot(p, rw, 0.5*M_PI) - dlt*SQR(fmin(rw, rspin));
-      // <rad_vet>: phicc_wb holds Phi_eff = Phi_wb + G(psi)
-      if (rad_) phd->wb_phimax += RadColAt(rcol_g_, env_phis_ - phd->wb_phimax);
-      if (root) {
-        std::printf("ry_per_accretor: x1 WB off outside the equipotential through r = "
-                    "%.4f (phi 90), Phi_wb > %.6e\n", rw, phd->wb_phimax);
-      }
-    }
-    // problem/wb_lobe_cut (no WB outside the Roche lobe): cap on the wb_phimax scale at
-    // the accretor's own L1, with the spin term and the radiation offset of Phi_wb
-    // (shared: roche::L1Distance, wball w) default true (false = no cap)
-    if (pin->GetOrAddBoolean("problem", "wb_lobe_cut", true)) {
-      spr_lobe_ = true;
-      spr_dl1_ = roche::L1Distance(p.gma, p.gmd, p.asep, SQR(p.omega));
-      Real cap = RochePot(p, spr_dl1_, 0.0) - dlt*SQR(fmin(spr_dl1_, rspin));
-      if (rad_) cap += RadColAt(rcol_g_, env_phis_ - cap);
-      phd->wb_phimax = fmin(phd->wb_phimax, cap);
-      if (root) {
-        std::printf("ry_per_accretor: problem/wb_lobe_cut: d_L1 %.4f, Phi_wb(L1) %.6e, "
-                    "wb_phimax %.6e\n", spr_dl1_, cap, phd->wb_phimax);
-      }
-    }
-  }
+  // problem/env_wb_depth, problem/wb_lobe_cut (default true): the WB window (RyWbPhimax)
+  spr_wdep_ = pin->GetOrAddReal("problem", "env_wb_depth", 0.0);
+  spr_lobe_ = pin->GetOrAddBoolean("problem", "wb_lobe_cut", true);
+  spr_dl1_ = roche::L1Distance(p.gma, p.gmd, p.asep, SQR(p.omega));
+  RyWbPhimax(pmbp, root);
   if (root && !mexact) {
     std::printf("ry_per_accretor: measuring face (MR, JR, Menv, Jenv) at r = %.5f\n",
                 env_rmeas_);
@@ -5362,6 +5337,33 @@ void EnvSetup(ParameterInput *pin, MeshBlockPack *pmbp, const Real racc,
 }
 
 //----------------------------------------------------------------------------------------
+//! the hydro wb_phimax at the current spin (EnvSetup, RySpinRefresh): problem/
+//! env_wb_depth > 0 switches the x1 WB off (as above hydro/wb_rmax) outside the
+//! equipotential through r = R_acc - env_wb_depth at phi 90 (the same depth below the
+//! photosphere at every phi); wb_lobe_cut caps it at the accretor's L1, with the spin
+//! term and (<rad_vet>: phicc_wb holds Phi_eff = Phi_wb + G(psi)) the radiation offset
+void RyWbPhimax(MeshBlockPack *pmbp, const bool report) {
+  auto *phd = pmbp->phydro;
+  auto phw = [&](const Real r, const Real phi) {
+    const Real v = RochePot(rp_, r, phi) - env_dlt_*SQR(fmin(r, env_rspin_));
+    return rad_ ? v + RadColAt(rcol_g_, env_phis_ - v) : v;
+  };
+  phd->wb_phimax = 1.0e300;
+  if (spr_wdep_ > 0.0) phd->wb_phimax = phw(spr_racc_ - spr_wdep_, 0.5*M_PI);
+  if (report && spr_wdep_ > 0.0) {
+    std::printf("ry_per_accretor: x1 WB off outside the equipotential through r = "
+                "%.4f (phi 90), Phi_wb > %.6e\n", spr_racc_ - spr_wdep_, phd->wb_phimax);
+  }
+  if (!spr_lobe_) return;
+  const Real cap = phw(spr_dl1_, 0.0);
+  phd->wb_phimax = fmin(phd->wb_phimax, cap);
+  if (report) {
+    std::printf("ry_per_accretor: problem/wb_lobe_cut: d_L1 %.4f, Phi_wb(L1) %.6e, "
+                "wb_phimax %.6e\n", spr_dl1_, cap, phd->wb_phimax);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! every array that depends on the spin (env_dlt_, env_phis_, env_phtop_),
 //! recomputed for the current values (the same functions EnvSetup/RadSetup use):
 //!   EnvSpinGrav: gr_/gr4_ (-d(Phi - Phi_wb)/dr, the x1 force the WB pair does not
@@ -5382,18 +5384,7 @@ void RySpinRefresh(MeshBlockPack *pmbp) {
   EnvTcolColumn(pmbp, spr_racc_, spr_cpsi_, spr_clt_, spr_clr_, spr_crq_, spr_icvz_,
                 spr_vzdep_, false);
   (void) RadSpinArrays(pmbp, spr_crq_, false);
-  if (spr_wdep_ > 0.0) {
-    auto *phd = pmbp->phydro;
-    const Real rw = spr_racc_ - spr_wdep_;
-    phd->wb_phimax = RochePot(rp_, rw, 0.5*M_PI) - env_dlt_*SQR(fmin(rw, env_rspin_));
-    phd->wb_phimax += RadColAt(rcol_g_, env_phis_ - phd->wb_phimax);
-  }
-  if (spr_lobe_) {   // wb_lobe_cut: as EnvSetup, at this spin
-    auto *phd = pmbp->phydro;
-    Real cap = RochePot(rp_, spr_dl1_, 0.0) - env_dlt_*SQR(fmin(spr_dl1_, env_rspin_));
-    if (rad_) cap += RadColAt(rcol_g_, env_phis_ - cap);
-    phd->wb_phimax = fmin((spr_wdep_ > 0.0) ? phd->wb_phimax : 1.0e300, cap);
-  }
+  RyWbPhimax(pmbp, false);
   spr_slast_ = spin_;
 }
 
