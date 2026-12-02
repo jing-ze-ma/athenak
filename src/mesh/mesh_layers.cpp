@@ -38,6 +38,7 @@
 #include "mhd/mhd.hpp"
 #include "diffusion/conduction.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "utils/eint_from_cons.hpp"
 
 namespace {
 void LayFatal(const std::string &why) {
@@ -85,13 +86,6 @@ KOKKOS_INLINE_FUNCTION void LayBasis(const bool cs, const int p, const Real a,
 KOKKOS_INLINE_FUNCTION Real LayOmega(const Real x, const Real y) {
   const Real X = tan(0.25*M_PI*x), Y = tan(0.25*M_PI*y);
   return atan(X*Y/sqrt(1.0 + X*X + Y*Y));
-}
-// cubed sphere: 0.5 |B|^2 of the cell field of GnomonicEquiangleRaiseVelMHD (q1 the radial
-// field at the centroid, (b2, b3) the face-normal pair's means, to the orthonormal frame
-// with the cell's cosine c and sine s)
-KOKKOS_INLINE_FUNCTION Real LayEmagCs(const Real q1, const Real b2, const Real b3,
-                                      const Real c, const Real s) {
-  return 0.5*(SQR(q1) + SQR((b2 + c*b3)/s) + SQR(b3));
 }
 // cubed sphere: the block one step (o2, o3) from l on a row of nb x nb blocks per panel,
 // across the seams as MeshBlockTree::FindNeighborGlobal: x2 first, then x3 in the panel
@@ -913,7 +907,7 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
       return ((fr - c)/(fr - fl))*bl + ((c - fl)/(fr - fl))*br;
     };
     if (hb && csg) {
-      e -= LayEmagCs(cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i), bb.x1f(m,k,j,i+1)),
+      e -= CsEmagFace(cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i), bb.x1f(m,k,j,i+1)),
                      0.5*(bb.x2f(m,k,j,i) + bb.x2f(m,k,j+1,i)),
                      0.5*(bb.x3f(m,k,j,i) + bb.x3f(m,k+1,j,i)), cosc(m,k,j), sinc(m,k,j));
     } else if (hb && spg) {
