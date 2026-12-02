@@ -180,6 +180,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   if (*std::min_element(f.begin(), f.end()) != 1) {
     LayFatal("the finest layer's factor must be 1 (the mesh's nx2, nx3 are its cells)");
   }
+  if (use_cubed_sphere) {
+    CsPanelCheck(mesh_indcs.nx2/(*std::max_element(f.begin(), f.end())), "mesh/layer_f");
+  }
   std::vector<int> f1(f.size(), 1);
   if (pin->DoesParameterExist("mesh", "layer_f1")) {
     f1.clear();
