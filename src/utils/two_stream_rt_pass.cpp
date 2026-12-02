@@ -3227,11 +3227,18 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                                /CKS_W;
           CkScrEnsure(slntl*sltsz);
           Real *slbuf = rt_ckscr_ptr->data();
+          // several rows: the three sweeps as three pipelines (sw = 0, 1, 2; -1: all of
+          // them, one row), the carry I, K_hi, G; the scratch rows persist between them
+          auto lin6 = [&](const int sw, const int r) {
+          auto cyi = cbuf(15, npr), cyo = cbuf(14, npr);
           CkParFor4("rt_chain_ck_lin6", cklw_, 0, nmb1, 0, npr-1, ks, ke, js, je,
           KOKKOS_LAMBDA(const int m, const int pp, const int k, const int j) {
+            if (mr_ && crow_(m) != r) return;
             if (ckskip_ && ckdone_g(m,k,j) > 0.0) return;
             const int icut = icc_g(m,k,j);
             if (icut > ie) return;
+            const bool top = !mr_ || r == nrw_ - 1;
+            const bool wall = !mr_ || icw_g(m,k,j) == icut + r*nx1_;
             const int c0 = 2*pp, c1 = c0 + 1;
             const bool pfst = (RT_NB % 2 == 0) && (c0 % RT_NB == 0);
             const int b = c0/(2*CK_NG);
@@ -3241,7 +3248,8 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               return lP_g(m,sl*nch_+c,i,k,j);
             };
             // down: the Norton sources of both face nodes of every cell
-            Real I = 0.0;
+            if (sw <= 0) {
+            Real I = top ? 0.0 : cyi(m,pp,k-ks,j-js);
             for (int i=ie; i>=icut; --i) {
               const Real src = P(0,c0,i)*P(1,c0,i)*Bb_g(m,b,i,k,j);
               const Real ihi = I + src;
@@ -3250,11 +3258,14 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               Scr[0][i] = ilo;
               I = P(4,c0,i)*ilo;
             }
+            if (mr_) cyo(m,pp,k-ks,j-js) = I;
+            }
             // up: the face potentials
-            Real khi = 0.0;
+            if (sw == -1 || sw == 1) {
+            Real khi = wall ? 0.0 : cyi(m,pp,k-ks,j-js);
             for (int i=icut; i<=ie; ++i) {
               Real klo;
-              if (i == icut) {
+              if (i == icut && wall) {
                 // ck_wall_flux_exact: I_int scaled by c6 = beta (y_lo + y_w)/((2 +
                 // beta) y_lo), so the wall current's I_int part is r^2 I_int/4
                 Real iw = lC_g(1,c0);
@@ -3271,10 +3282,15 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
               Scr[0][i] = klo;
               Scr[1][i] = khi;
             }
-            // the fluxes from the top, the deposit per cell
+            if (mr_) cyo(m,pp,k-ks,j-js) = khi;
+            }
+            // the fluxes from the top (the column's), the deposit per cell
+            if (sw == -1 || sw == 2) {
             const Real wpr = lC_g(2,c0) + lC_g(2,c1);           // 4 pi g_w
-            const Real cnv = wpr*AFC(m,k,j,ie+1)/SQR(X1F(m,ie+1));
-            Real G = P(3,c1,ie+1)*khi;
+            const Real cnv = wpr
+                *(mr_ ? cgeo_(m,nrw_-1,nx1_+1,k-ks,j-js) : AFC(m,k,j,ie+1))
+                /SQR(mr_ ? cgeo_(m,nrw_-1,nx1_,k-ks,j-js) : X1F(m,ie+1));
+            Real G = top ? P(3,c1,ie+1)*Scr[1][ie] : cyi(m,pp,k-ks,j-js);
             lpf_g(m,c0,ie+1,k,j) = cnv*G/AFC(m,k,j,ie+1);
             if (!pfst) lpf_g(m,c1,ie+1,k,j) = 0.0;
             for (int i=ie; i>=icut; --i) {
@@ -3288,7 +3304,18 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                 lpf_g(m,c1,i,k,j) = 0.0;
               }
             }
+            if (mr_) cyo(m,pp,k-ks,j-js) = G;
+            }
           });
+          };
+          if (mr_) {
+            for (int sw=0; sw<3; ++sw) {
+              cmp_->Pipe((sw == 1) ? 1 : -1, cbuf(14, npr), cbuf(15, npr),
+                         [&](const int r, const bool) {lin6(sw, r);});
+            }
+          } else {
+            lin6(-1, 0);
+          }
           launch_ck_lin_sum(RT_NB % 2 == 0);
         };
         auto launch_ck_lin1p_vef = [&]() {
