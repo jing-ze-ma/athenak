@@ -263,6 +263,53 @@ void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
   Kokkos::deep_copy(pmbp->pradvet->arad_ref, har);
 }
 
+//! the WB stencil's pressures at the x1 faces i and i + 1 of the column's cell i at the
+//! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf): StarIcPost and
+//! StarIcEquil's hydrostatic walk
+void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
+                   const std::vector<Real> &be, const std::vector<Real> &tc,
+                   const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
+                   const Real di, Real &pimh, Real &piph) {
+  Real ei, p, cr, ct, cv;
+  eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
+  WBState s0, s1, s2, s3, s4;
+  WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
+                      pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
+                      tc[i-1], tc[i], tc[i+1]);
+  pimh = s1.p;
+  piph = s3.p;
+}
+
+//! the secant iteration on x = log rho from x0 (second point x0 + 1e-6) to res(x) = 0:
+//! the last x and its residual
+template <class F>
+std::pair<Real, Real> StarSecant(Real x0, const F &res) {
+  Real x1 = x0 + 1.0e-6;
+  Real fa = res(x0), fb = res(x1);
+  for (int it=0; it<60 && fabs(fb) > 1.0e-15 && fb != fa; ++it) {
+    const Real x2 = x1 - fb*(x1 - x0)/(fb - fa);
+    x0 = x1; fa = fb; x1 = x2;
+    fb = res(x1);
+  }
+  return std::make_pair(x1, fb);
+}
+
+//! the host cell (m, k, j, i) of u0 at rho d and T t, v kept (ph = Phi_0, em = |B|^2/2)
+template <class H>
+void StarSetCell(const EOS_Data &eos, const H &hu, const int m, const int k, const int j,
+                 const int i, const Real d, const Real t, const Real ph, const Real em) {
+  const Real dold = hu(m,IDN,k,j,i);
+  const Real v1 = hu(m,IM1,k,j,i)/dold, v2 = hu(m,IM2,k,j,i)/dold;
+  const Real v3 = hu(m,IM3,k,j,i)/dold;
+  Real e, p, cr, ct, cv;
+  eos.ThermoAt(d, t, e, p, cr, ct, cv);
+  hu(m,IDN,k,j,i) = d;
+  hu(m,IM1,k,j,i) = d*v1;
+  hu(m,IM2,k,j,i) = d*v2;
+  hu(m,IM3,k,j,i) = d*v3;
+  hu(m,IEN,k,j,i) = e + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + d*ph + em;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void StarIcPost
 //! \brief problem/star_ic_rad_atm_post: the thin atmosphere's discrete
@@ -379,14 +426,7 @@ void StarIcPost(Mesh *pm) {
   }
   std::vector<Real> pc, pf;
   auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-    Real ei, p, cr, ct, cv;
-    eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
-    WBState s0, s1, s2, s3, s4;
-    WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
-                        pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
-    pimh = s1.p;
-    piph = s3.p;
+    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, i, di, pimh, piph);
   };
   // a_ref of the cells ia..ie: start from the pgen's
   std::vector<Real> a(ie - ia + 1), an(ie - ia + 1);
@@ -414,18 +454,13 @@ void StarIcPost(Mesh *pm) {
         walk(i, exp(lx), q1, q2);
         return q1/target - 1.0;
       };
-      Real x0 = log(bd[i]), x1 = x0 + 1.0e-6;
-      Real fa = res(x0), fb = res(x1);
-      for (int it=0; it<60 && fabs(fb) > 1.0e-15 && fb != fa; ++it) {
-        const Real x2 = x1 - fb*(x1 - x0)/(fb - fa);
-        x0 = x1; fa = fb; x1 = x2;
-        fb = res(x1);
-      }
-      if (!std::isfinite(x1) || !(exp(x1) > dfl*(1.0 + 1.0e-6)) || fabs(fb) > 1.0e-10) {
+      const auto r = StarSecant(log(bd[i]), res);
+      if (!std::isfinite(r.first) || !(exp(r.first) > dfl*(1.0 + 1.0e-6)) ||
+          fabs(r.second) > 1.0e-10) {
         break;
       }
-      rmx = std::max(rmx, fabs(fb));
-      bd[i] = exp(x1);
+      rmx = std::max(rmx, fabs(r.second));
+      bd[i] = exp(r.first);
       Real p, cr, ct, cv;
       eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
       ilast = i;
@@ -481,17 +516,8 @@ void StarIcPost(Mesh *pm) {
       for (int j=js; j<=je; ++j) {
         for (int g=std::max(ia, is + o); g<=std::min(ilast, ieb + o); ++g) {
           const int i = g - o;
-          const Real dold = hu(m,IDN,k,j,i), d = bd[g];
-          const Real v1 = hu(m,IM1,k,j,i)/dold, v2 = hu(m,IM2,k,j,i)/dold;
-          const Real v3 = hu(m,IM3,k,j,i)/dold;
-          Real e, p, cr, ct, cv;
-          eos.ThermoAt(d, tcell[cid(m,k,j,g)], e, p, cr, ct, cv);
-          hu(m,IDN,k,j,i) = d;
-          hu(m,IM1,k,j,i) = d*v1;
-          hu(m,IM2,k,j,i) = d*v2;
-          hu(m,IM3,k,j,i) = d*v3;
-          hu(m,IEN,k,j,i) = e + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + d*hp0(m,k,j,i) +
-                            emh(m,k,j,i);
+          StarSetCell(eos, hu, m, k, j, i, bd[g], tcell[cid(m,k,j,g)], hp0(m,k,j,i),
+                      emh(m,k,j,i));
         }
       }
     }
@@ -670,14 +696,7 @@ void StarIcEquil(Mesh *pm) {
   ghosts();
   std::vector<Real> pc, pf;
   auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-    Real ei, p, cr, ct, cv;
-    eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
-    WBState s0, s1, s2, s3, s4;
-    WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
-                        pc[i-1], pf[i], pc[i], pf[i+1], pc[i+1], s0, s1, s2, s3, s4,
-                        tc[i-1], tc[i], tc[i+1]);
-    pimh = s1.p;
-    piph = s3.p;
+    StarWalkFaceP(eos, wbo, bd, be, tc, pc, pf, i, di, pimh, piph);
   };
   // the floor: the cells at the column's floor density are not hydrostatic (sponge)
   auto above = [&](const int i) { return bd[i] > dfl*(1.0 + 1.0e-6); };
@@ -822,16 +841,10 @@ void StarIcEquil(Mesh *pm) {
       walk(i, d, q1, q2);
       return (outward ? q1 : q2)/target - 1.0;
     };
-    Real x0 = log(bd[i]), x1 = x0 + 1.0e-6;
-    Real fa = res(x0), fb = res(x1);
-    for (int it=0; it<60 && fabs(fb) > 1.0e-15 && fb != fa; ++it) {
-      const Real x2 = x1 - fb*(x1 - x0)/(fb - fa);
-      x0 = x1; fa = fb; x1 = x2;
-      fb = res(x1);
-    }
-    setphi(i, fv[i]/exp(x1), outward);   // the Phi_eff of the solution
-    a[i - is] = fv[i]/exp(x1);
-    return std::make_pair(x1, fb);
+    const auto r = StarSecant(log(bd[i]), res);
+    setphi(i, fv[i]/exp(r.first), outward);   // the Phi_eff of the solution
+    a[i - is] = fv[i]/exp(r.first);
+    return r;
   };
   for (int pass=0; pass<200; ++pass) {
     ++npass;
@@ -900,16 +913,8 @@ void StarIcEquil(Mesh *pm) {
           const Real v3 = hu(m,IM3,k,j,i)/dold;
           const Real eo = hu(m,IEN,k,j,i) - 0.5*dold*(v1*v1 + v2*v2 + v3*v3)
                           - dold*hp0(m,k,j,i) - emh(m,k,j,i);
-          const Real t = eos.Temperature(dold, eo);
-          const Real d = dold*q;
-          Real e, p, cr, ct, cv;
-          eos.ThermoAt(d, t, e, p, cr, ct, cv);
-          hu(m,IDN,k,j,i) = d;
-          hu(m,IM1,k,j,i) = d*v1;
-          hu(m,IM2,k,j,i) = d*v2;
-          hu(m,IM3,k,j,i) = d*v3;
-          hu(m,IEN,k,j,i) = e + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + d*hp0(m,k,j,i) +
-                            emh(m,k,j,i);
+          StarSetCell(eos, hu, m, k, j, i, dold*q, eos.Temperature(dold, eo),
+                      hp0(m,k,j,i), emh(m,k,j,i));
         }
       }
     }
