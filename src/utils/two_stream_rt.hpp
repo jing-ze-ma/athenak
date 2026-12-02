@@ -61,6 +61,7 @@
 #include "utils/two_stream_column_partition.hpp"
 #include "utils/two_stream_column_ck.hpp"
 #include "utils/two_stream_ck_rst_state.hpp"
+#include "utils/two_stream_column_map.hpp"
 
 namespace two_stream_rt {
 
@@ -1265,6 +1266,9 @@ inline bool ck_beam_sph = false;
 // deposits below e^-60 of the incident beam.  Needs ck_impl_lin, lin_thr = 1 (scratch).
 inline bool ck_beam_par = false;
 inline DvceArray4D<int> *ck_bstop_ptr = nullptr;   // (m, beam chain, k, j)
+// the columns across several x1 MeshBlock rows (two_stream_column_map.hpp); nullptr: one
+// row, every column inside one MeshBlock
+inline ColumnMap *rt_colmap = nullptr;
 // ck_coef's per-cell inputs xT, xP, rho, dz as (m, q, i, k, j), j fastest
 inline DvceArray5D<Real> *ck_cin_ptr = nullptr;
 // problem/ck_store_split: on the storing pass of the linear re-apply, store the

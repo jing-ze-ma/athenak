@@ -316,6 +316,7 @@ if (${PROBLEM} STREQUAL "deep_hot_jupiter_rt" OR ${PROBLEM} STREQUAL "box_convec
       PRIVATE
           utils/two_stream_rt_pass.cpp
           utils/two_stream_rt_driver.cpp
+          utils/two_stream_column_map.cpp
           utils/two_stream_rt_col3.cpp
           utils/two_stream_rt_chain_ss_f0.cpp
           utils/two_stream_rt_chain_ss_f12.cpp
