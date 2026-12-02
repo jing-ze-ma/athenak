@@ -48,6 +48,9 @@ struct WorkVec {
                    const int i) const {
     return (n < ns) ? s(m,n,k,j,i) : o(m,n-ns,k,j,i);
   }
+  // (host) slot n's array and its index there
+  const DvceArray5D<Real> &Arr(const int n) const {return (n < ns) ? s : o;}
+  int Idx(const int n) const {return (n < ns) ? n : n - ns;}
 };
 
 //! \struct FaceVars

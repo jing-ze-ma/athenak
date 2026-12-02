@@ -547,9 +547,11 @@ void RadiationVet::FluxTileGather(const int dir, const int nkd, const int nbd) {
     return Kokkos::subview(jg, m, c, Kokkos::ALL).data();
   };
 #endif
+  // (an even line: the MeshBlocks at -ns and +ns are one, its block comes once)
+  const bool dup = (nbd == 2*ns);
   for (int m = 0; m < nmb; ++m) {
     for (int o = -ns; o <= ns; ++o) {
-      if (o == 0) continue;
+      if (o == 0 || (dup && o == ns)) continue;
       const int gs = gp[m*nw + ns + o], gr = gp[m*nw + ns - o];   // (source, reader)
       if (pm->rank_eachmb[gs] == me) {
         Kokkos::deep_copy(DevExeSpace(),
@@ -576,6 +578,10 @@ void RadiationVet::FluxTileGather(const int dir, const int nkd, const int nbd) {
 #if MPI_PARALLEL_ENABLED
   MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
 #endif
+  for (int m = 0; m < nmb && dup; ++m) {
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(jg, m, 2*ns, std::make_pair(0, sz)),
+                      Kokkos::subview(jg, m, 0, std::make_pair(0, sz)));
+  }
   // the folds the rounds store: L in slot nk + p, R in slot 2 nk + (nk - p)%nk (the
   // round rk at which it is kept, rk - 1 >= 1 blocks: tile 0's of a periodic line)
   AthFor("cln_fsjw", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nl),

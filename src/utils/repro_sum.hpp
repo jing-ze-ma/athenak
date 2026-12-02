@@ -218,32 +218,24 @@ inline void ReproAllreduce(void *buf, const int n, const bool mx) {
 #endif
 
 //! merge n accumulators over all MPI ranks in place (one Allreduce of exact Joins: the
-//! rank order and the tree do not matter); nothing to do on one rank
-inline void AllMerge(ReproSum *v, const int n) {
+//! rank order and the tree do not matter), and with mx the global max of *mx >= 0 in
+//! the same call (its bit pattern rides in the record); nothing to do on one rank
+inline void AllMerge(ReproSum *v, const int n, Real *mx = nullptr) {
 #if MPI_PARALLEL_ENABLED
   int nr = 1;
   MPI_Comm_size(MPI_COMM_WORLD, &nr);
-  if (nr <= 1 || n <= 0) {return;}
-  ReproAllreduce(v, n, false);
-#else
-  (void) v; (void) n;
-#endif
-}
-
-//! AllMerge of n accumulators plus the global max of mx >= 0 in ONE MPI call (the max
-//! rides in the record as its bit pattern)
-inline void AllMergeMax(ReproSum *v, const int n, Real &mx) {
-#if MPI_PARALLEL_ENABLED
-  int nr = 1;
-  MPI_Comm_size(MPI_COMM_WORLD, &nr);
-  if (nr <= 1) {return;}
+  if (nr <= 1 || (n <= 0 && !mx)) {return;}
+  if (!mx) {
+    ReproAllreduce(v, n, false);
+    return;
+  }
   const int nw = static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t));
   std::vector<std::int64_t> b(n*nw + 1);
   std::memcpy(b.data(), v, static_cast<std::size_t>(n)*sizeof(ReproSum));
-  std::memcpy(b.data() + n*nw, &mx, sizeof(Real));
+  std::memcpy(b.data() + n*nw, mx, sizeof(Real));
   ReproAllreduce(b.data(), n, true);
   std::memcpy(v, b.data(), static_cast<std::size_t>(n)*sizeof(ReproSum));
-  std::memcpy(&mx, b.data() + n*nw, sizeof(Real));
+  std::memcpy(mx, b.data() + n*nw, sizeof(Real));
 #else
   (void) v; (void) n; (void) mx;
 #endif

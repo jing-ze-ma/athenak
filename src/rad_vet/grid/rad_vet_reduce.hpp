@@ -33,18 +33,6 @@ constexpr int VET_DR_NT = 256;    // slots per team (a power of 2)
 constexpr int VET_LB_NS = 32768;
 
 //----------------------------------------------------------------------------------------
-//! \fn VetGlobalMax
-inline void VetGlobalMax(Real &a) {
-#if MPI_PARALLEL_ENABLED
-  Real g;
-  MPI_Allreduce(&a, &g, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
-  a = g;
-#else
-  (void)a;
-#endif
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn VetLayReduce
 //! \brief <mesh>/layout_invariant: the VetBcgVal reduction of fn(idx, v) over idx in
 //! [0, n) and all ranks with exact order-independent sums (repro::ReproSum).
@@ -167,7 +155,7 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
       for (int c = 0; c < 3; ++c) {rs[c].Add(hp(4*m + c));}
       mx = (hp(4*m + 3) > mx) ? hp(4*m + 3) : mx;
     }
-    repro::AllMergeMax(rs, 3, mx);
+    repro::AllMerge(rs, 3, &mx);
     out.s0 = rs[0].Value();
     out.s1 = rs[1].Value();
     out.s2 = rs[2].Value();
@@ -185,8 +173,7 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
     a.s[2].Add(t.s2);
     a.mx = (t.mx > a.mx) ? t.mx : a.mx;
   }, repro::ReproRed<3, Kokkos::HostSpace>(rv));
-  repro::AllMerge(rv.s, 3);
-  VetGlobalMax(rv.mx);
+  repro::AllMerge(rv.s, 3, &rv.mx);
   out.s0 = rv.s[0].Value();
   out.s1 = rv.s[1].Value();
   out.s2 = rv.s[2].Value();

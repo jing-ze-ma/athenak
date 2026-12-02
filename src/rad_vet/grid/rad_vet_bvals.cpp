@@ -111,13 +111,12 @@ void RadiationVet::GhostDefer(DvceArray5D<Real> a, const int c0, const int nc,
 void RadiationVet::GhostFill(const WorkVec &a, const int c0, const int nc,
                              const int part, const int dep,
                              const std::array<uint32_t, 4> fm) {
-  GhostFillT((c0 < a.ns) ? a.s : a.o, (c0 < a.ns) ? c0 : c0 - a.ns, nc, true, part,
-             dep, fm);
+  GhostFillT(a.Arr(c0), a.Idx(c0), nc, true, part, dep, fm);
 }
 
 void RadiationVet::GhostDefer(const WorkVec &a, const int c0, const int nc,
                               const int dep) {
-  GhostDefer((c0 < a.ns) ? a.s : a.o, (c0 < a.ns) ? c0 : c0 - a.ns, nc, dep);
+  GhostDefer(a.Arr(c0), a.Idx(c0), nc, dep);
 }
 
 void RadiationVet::GhostFlush() {

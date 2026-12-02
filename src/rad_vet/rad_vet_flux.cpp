@@ -75,8 +75,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   // (F slot of direction d, all cells: the lines' F (FluxLine::Cy) or F_ray)
   auto cy = [&](const int d) {
     const int c = FluxLine::Cy(d);
-    auto &a = (c < cln_w.ns) ? cln_w.s : cln_w.o;
-    return Kokkos::subview(a, Kokkos::ALL, (c < cln_w.ns) ? c : c - cln_w.ns, Kokkos::ALL,
+    return Kokkos::subview(cln_w.Arr(c), Kokkos::ALL, cln_w.Idx(c), Kokkos::ALL,
                            Kokkos::ALL, Kokkos::ALL);
   };
   auto slot = [](DvceArray5D<Real> &a, const int d) {
