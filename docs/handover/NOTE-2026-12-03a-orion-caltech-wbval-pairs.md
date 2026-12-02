@@ -2,7 +2,7 @@
 
 **Priority:** after the 02i MERGE25 gate and 01q S4 (nice 200 is fine). The USER decides whether `force_reference = wb_level` (+ wall fix D + x1max guard) replaces the fixed reference as the default WB on sp/cs after these pairs.
 
-**Binary:** the next26 branch MERGE25 pushes for its NVIDIA gate (`caltech-merge26-<sha>`; any next26 tip from eb5e45798 on contains wb_level + D + guard; the later commits are bitwise on star decks). star_vet, CUDA 12.9 + g++13 (NEVER 12.2), HOPPER90, -ffp-contract=off. If you already built it for the MERGE25 gate, reuse that binary. Tiny gate: tiny_bsg_rel6 pass1 3.722e-11. Report md5 + prov.
+**Binary:** branch `caltech-merge26-45be06f70` (on origin; = next26 eb5e45798 + 2 kinematic/am_wb commits, bitwise on star decks; contains wb_level + D + guard). star_vet, CUDA 12.9 + g++13 (NEVER 12.2), HOPPER90, -ffp-contract=off. If you already built it for the MERGE25 gate, reuse that binary. Tiny gate: tiny_bsg_rel6 pass1 3.722e-11. Report md5 + prov.
 
 **Arms** (read only from the production rsts; each pair = the SAME rst, the SAME command line, the arms differ ONLY in the two `rad_vet/force_reference*` keys):
 
