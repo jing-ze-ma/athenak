@@ -1347,11 +1347,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               << "deep hot Jupiter problem generator only works in 3D" << std::endl;
     exit(EXIT_FAILURE);
   }
-  if (pin->GetInteger("mesh", "nx1") != pin->GetInteger("meshblock", "nx1")) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "deep hot Jupiter problem generator only allows one meshblock in r "
-              << "direction for the RT to work properly" << std::endl;
-    exit(EXIT_FAILURE);
+  // several x1 MeshBlock rows: the RT's columns run across them (two_stream_column_map)
+  if ((pmy_mesh_->nmb_rootx1 > 1 || pmy_mesh_->layered) &&
+      two_stream_rt::rt_colmap == nullptr) {
+    two_stream_rt::rt_colmap = new two_stream_rt::ColumnMap(pmy_mesh_);
   }
 
   // capture variables for kernel
