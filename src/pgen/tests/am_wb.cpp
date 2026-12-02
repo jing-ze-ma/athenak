@@ -126,6 +126,13 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
   user_srcs_func = AmWbGravity;
   user_bcs_func = AmWbBCs;
   user_hist_func = AmWbHistory;
+  // its gravity is AddWbGravity, the wb_dirs = all face-sum form (reads the x2/x3 caches)
+  if (!mhd && pmbp->phydro->use_wellbalance_dynamic && !pmbp->phydro->wb_all) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "am_wb with <hydro>/wellbalance_dynamic needs <hydro>/"
+              << "wb_dirs = all" << std::endl;
+    exit(EXIT_FAILURE);
+  }
   if (!mhd && pmbp->phydro->use_wellbalance_dynamic) {
     auto pc = pmbp->phydro->phicc0, p1 = pmbp->phydro->phi0.x1f;
     auto p2 = pmbp->phydro->phi0.x2f, p3 = pmbp->phydro->phi0.x3f;
