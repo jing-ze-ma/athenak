@@ -77,10 +77,36 @@ static void CkCnvGlobal(H &h) {
 #endif
 }
 
+// several x1 MeshBlock rows (rt_colmap): what the stages of the fused CkImplStep hand
+// each other.  Built once (one row: 1-element Views), leaked like the cached Views here.
+struct CkMrState {
+  DvceArray1D<int> stg;               // the stage the body runs
+  DvceArray4D<Real> rec, fl, co, ci;  // Gather records; column flags; Pipe carries
+  DvceArray5D<Real> col, rows;        // gathered records; the rows a, b, c, d, x, cv
+};
+static CkMrState &CkMr(Mesh *pm) {
+  static CkMrState *s = nullptr;
+  const int nmb = pm->pmb_pack->nmb_thispack;
+  if (s != nullptr && s->rec.extent_int(0) == nmb) return *s;
+  delete s;
+  s = new CkMrState;
+  const bool mr = (rt_colmap != nullptr);
+  const int nr = mr ? rt_colmap->nrow : 1;
+  const int n3 = mr ? pm->mb_indcs.nx3 : 1, n2 = mr ? pm->mb_indcs.nx2 : 1;
+  s->stg = DvceArray1D<int>("ck_mr_stg", 1);
+  s->rec = DvceArray4D<Real>("ck_mr_rec", nmb, 10, n3, n2);
+  s->fl = DvceArray4D<Real>("ck_mr_fl", nmb, 3, n3, n2);
+  s->co = DvceArray4D<Real>("ck_mr_co", nmb, 3, n3, n2);
+  s->ci = DvceArray4D<Real>("ck_mr_ci", nmb, 3, n3, n2);
+  s->col = DvceArray5D<Real>("ck_mr_col", nmb, nr, 10, n3, n2);
+  s->rows = DvceArray5D<Real>("ck_mr_rows", nmb, 6, n3, n2, mr ? pm->mb_indcs.ie + 1 : 1);
+  return *s;
+}
+
 int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
                DvceArray4D<Real> T_, DvceArray4D<Real> dx1_, const Real bdt) {
   auto &indcs = pm->mb_indcs;
-  const int ie = indcs.ie;
+  const int is = indcs.is, ie = indcs.ie;
   const int js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb1 = pm->pmb_pack->nmb_thispack - 1;
@@ -205,21 +231,79 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
     // level-0 team scratch unless the device cannot fit it (6 ns reals grow with nx1)
     const int cklv_ = TeamScratchLevel(scr, 0, tpol.team_size());
     tpol.set_scratch_size(cklv_, Kokkos::PerTeam(scr));
+    // several x1 MeshBlock rows (rt_colmap): the body runs in stages, each row on its own
+    // cells, and every column-wide quantity or verdict comes through the ColumnMap, so
+    // each row takes the one-block decision:  1 the row maxima of e (Gather);  2 the row
+    // residuals, sums and end cells (Gather);  3 the verdicts and the rows (to rows);
+    // the Thomas sweeps as Pipes;  4 the fallback or the caps and the apply (Gather);
+    // then the column's cap / prediction verdict.  One row: stage 0, the whole body.
+    ColumnMap *cm_ = rt_colmap;
+    const bool mr = (cm_ != nullptr);
+    const int ntop = mr ? cm_->nrow - 1 : 0;
+    CkMrState &mq = CkMr(pm);
+    auto stv_ = mq.stg;
+    auto mrec = mq.rec;
+    auto mfl = mq.fl;
+    auto mcol = mq.col;
+    auto mrw = mq.rows;
+    auto rw_ = mr ? cm_->row : mq.stg;
+    // several rows: the column's cut, as the index into this row (< is: below the row)
+    auto icw_ = mr ? *rt_icw_ptr : icut_;
+    const int nx1 = indcs.nx1;
     auto body = KOKKOS_LAMBDA(TeamMember_t tm) {
       const int lr = tm.league_rank();
       const int m = lr/nkj;
       const int k = (lr - m*nkj)/nj + ks;
       const int j = (lr - m*nkj) % nj + js;
+      const int st = mr ? stv_(0) : 0;
+      const int kk = k - ks, jj = j - js;
+      const bool own = !mr || rw_(m) == ntop;      // the row that counts the column
       if (msk_ && done_(m,k,j) > 1.5) return;
-      const int ic = icut_(m,k,j);
+      const int ic = mr ? icw_(m,k,j) - rw_(m)*nx1 : icut_(m,k,j);
+      const int icl = (ic > is) ? ic : is;         // the row's first cell of the column
+      // ck_impl_cvsec: the cv of cell i this pass, before any row reads a neighbour's
+      auto cvsec = [&](const int i) -> Real {
+        const Real ei = ei_(m,k,j,i);
+        const Real Ti = T_(m,k,j,i);
+        Real cv = (ei > 0.0 && Ti > 0.0) ? ei/Ti : 1.0;
+        // ck_impl_cvkeep: pass 0 starts from the secant cv the previous call ended on
+        if (cvk_) {
+          const Real cvo = cv_(m,k,j,i);
+          if (cvo > 0.02*cv && cvo < 50.0*cv) cv = cvo;
+        }
+        if (!cv0_) {
+          const Real cvo = cv_(m,k,j,i);
+          const Real dT = Ti - tp_(m,k,j,i);
+          const Real de = ei - ep_(m,k,j,i);
+          Real cs = (cvo > 0.0) ? cvo : cv;
+          if (fabs(dT) > 1.0e-7*Ti) {
+            const Real r = de/dT;
+            if (r > 0.02*cv && r < 50.0*cv) cs = r;
+          }
+          cv = cs;
+        }
+        return cv;
+      };
       // ---- the residual of the column (ck_impl_res) ----
       Real emax = 0.0;
-      Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, ic, ie+1),
-      [&](const int i, Real &mx) {
-        const Real e = ei_(m,k,j,i);
-        if (e > mx) mx = e;
-      }, Kokkos::Max<Real>(emax));
-      if (!(emax > 0.0)) {
+      if (st == 4) {
+        if (!(mfl(m,0,kk,jj) > 0.0)) return;        // the column takes no step
+      } else if (st < 2) {
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, icl, ie+1),
+        [&](const int i, Real &mx) {
+          const Real e = ei_(m,k,j,i);
+          if (e > mx) mx = e;
+        }, Kokkos::Max<Real>(emax));
+      } else {
+        for (int q=0; q<=ntop; ++q) {
+          if (mcol(m,q,0,kk,jj) > emax) emax = mcol(m,q,0,kk,jj);
+        }
+      }
+      if (st == 1) {
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() { mrec(m,0,kk,jj) = emax; });
+        return;
+      }
+      if (st != 4 && !(emax > 0.0)) {
         Kokkos::single(Kokkos::PerTeam(tm), [&]() { done_(m,k,j) = 1.0; });
         return;
       }
@@ -237,7 +321,9 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       // of this call (its arrays hold the state BEFORE that last step, so its residual
       // here is stale and must not steer anything)
       const bool pdone = pred_ && (done_(m,k,j) > 0.0);
-      if (!glb_) {
+      if (st == 4) {
+        pwill = (mfl(m,0,kk,jj) > 1.5);
+      } else if (!glb_) {
         // KKT (ck_impl_floorbound / ck_impl_kkt_demax): a cell on a bound whose
         // residual points through it is at its constrained solution (see the notes)
         auto kktcell = [&](const int i, const Real r) -> bool {
@@ -269,7 +355,7 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
         auto snrm = [&](const int i, const Real r) -> Real {
           return fabs(r)/(ei_(m,k,j,i) + epsc(i)*emax);
         };
-        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, ic, ie+1),
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, icl, ie+1),
         [&](const int i, Real &mx) {
           const Real r = ei_(m,k,j,i) - est_(m,k,j,i) - bdt*src_(m,k,j,i);
           Real s = snrm(i, r);
@@ -280,26 +366,46 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
         if (!(rn > 0.0)) rn = 0.0;             // the unfused max starts from 0
         if (kk_) {
           Real nkk = 0.0;
-          Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, ic, ie+1),
+          Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, icl, ie+1),
           [&](const int i, Real &sm) {
             const Real r = ei_(m,k,j,i) - est_(m,k,j,i) - bdt*src_(m,k,j,i);
             const Real s = snrm(i, r);
             if (s > tol && kktcell(i, r)) sm += 1.0;
           }, nkk);
-          if (nkk > 0.0) {
+          if (nkk > 0.0 && st != 3) {
             Kokkos::single(Kokkos::PerTeam(tm), [&]() {
               Kokkos::atomic_add(&cnv_(17), nkk);
             });
           }
         }
-        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, ic, ie+1),
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, icl, ie+1),
         [&](const int i, Real &sm) {
           sm += (ei_(m,k,j,i) - est_(m,k,j,i))*dx1_(m,k,j,i);
         }, sg);
-        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, ic, ie+1),
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, icl, ie+1),
         [&](const int i, Real &sm) {
           sm += bdt*src_(m,k,j,i)*dx1_(m,k,j,i);
         }, ss);
+        if (st == 2) {
+          // this row's share, and its end cells (the next rows' neighbours, stage 3)
+          Kokkos::single(Kokkos::PerTeam(tm), [&]() {
+            const Real v[10] = {emax, rn, sg, ss, ei_(m,k,j,is), T_(m,k,j,is), cvsec(is),
+                                ei_(m,k,j,ie), T_(m,k,j,ie), cvsec(ie)};
+            for (int q=0; q<10; ++q) mrec(m,q,kk,jj) = v[q];
+          });
+          return;
+        }
+        if (st == 3) {
+          // the column's: the largest residual, the rows' sums in row order
+          rn = 0.0;
+          sg = 0.0;
+          ss = 0.0;
+          for (int q=0; q<=ntop; ++q) {
+            if (mcol(m,q,1,kk,jj) > rn) rn = mcol(m,q,1,kk,jj);
+            sg += mcol(m,q,2,kk,jj);
+            ss += mcol(m,q,3,kk,jj);
+          }
+        }
         // (t0_ written above is read at i +- 1 by the row pass)
         tm.team_barrier();
         // ck_impl_warm_step: pass 0 of a warm-started call always takes a step
@@ -307,11 +413,11 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
         if (!pred_) {
           Kokkos::single(Kokkos::PerTeam(tm), [&]() {
             Kokkos::atomic_max(&cnv_(0), rn);
-            Kokkos::atomic_add(&cnv_(4), sg);
-            Kokkos::atomic_add(&cnv_(5), ss);
+            if (own) Kokkos::atomic_add(&cnv_(4), sg);
+            if (own) Kokkos::atomic_add(&cnv_(5), ss);
             if (cvd) {
               done_(m,k,j) = 1.0;
-            } else {
+            } else if (own) {
               Kokkos::atomic_add(&cnv_(6), 1.0);
             }
           });
@@ -322,12 +428,12 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
           const Real rp = pz_ ? 0.0 : rprev_(m,k,j);
           Kokkos::single(Kokkos::PerTeam(tm), [&]() {
             if (!pdone) Kokkos::atomic_max(&cnv_(0), rn);
-            Kokkos::atomic_add(&cnv_(4), sg);
-            Kokkos::atomic_add(&cnv_(5), ss);
+            if (own) Kokkos::atomic_add(&cnv_(4), sg);
+            if (own) Kokkos::atomic_add(&cnv_(5), ss);
             if (cvd) {
               done_(m,k,j) = 1.0;
             } else if (!pdone) {
-              Kokkos::atomic_add(&cnv_(6), 1.0);
+              if (own) Kokkos::atomic_add(&cnv_(6), 1.0);
               rprev_(m,k,j) = rn;
             }
           });
@@ -506,9 +612,19 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       // the previous sub-step converged) takes the ck_impl_seed = 2 guess too
       const bool sdc = seedp_ || (sub_ && seedm_ == 2 && cnt == 1);
       // ---- the step (ck_impl_tri) ----
+      if (st == 3 && !(done_(m,k,j) > 0.0)) {
+        // the column steps this pass (2: predicted to converge), every row of it
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() {
+          mfl(m,0,kk,jj) = pwill ? 2.0 : 1.0;
+        });
+      }
       if (ic > ie) return;
       if (done_(m,k,j) > 0.0) return;
-      const int n = ie - ic + 1;
+      const int n = ie - icl + 1;
+      // cell i has an upper neighbour in the column if i < iet; rows below the top one:
+      // across ie and is the next rows' end cells (stage 2: v 4-6 is, 7-9 ie)
+      const int iet = (mr && rw_(m) < ntop) ? ie + 1 : ie;
+      const int rb = mr ? rw_(m) - 1 : 0, ra = rb + 2;
       ScrArray1D<Real> sa(tm.team_scratch(cklv_), ns);
       ScrArray1D<Real> sb(tm.team_scratch(cklv_), ns);
       ScrArray1D<Real> sc(tm.team_scratch(cklv_), ns);
@@ -517,39 +633,26 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       ScrArray1D<Real> sv(tm.team_scratch(cklv_), ns);
       ScrArray1D<Real> sgm(tm.team_scratch(cklv_), nsg);
       constexpr int g0 = CK_AA_MAX*CK_AA_MAX + CK_AA_MAX;   // gamma's slots in sg
-      // ck_impl_cvsec: this pass's cv of every cell, before any row reads a neighbour's
-      if (cvs_) {
+      if (st == 4) {
+        // several rows: the Thomas solution and the cv of stage 3
         Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 0, n), [&](const int q) {
-          const int i = ic + q;
-          const Real ei = ei_(m,k,j,i);
-          const Real Ti = T_(m,k,j,i);
-          Real cv = (ei > 0.0 && Ti > 0.0) ? ei/Ti : 1.0;
-          // ck_impl_cvkeep: pass 0 starts from the secant cv the previous call ended on
-          if (cvk_) {
-            const Real cvo = cv_(m,k,j,i);
-            if (cvo > 0.02*cv && cvo < 50.0*cv) cv = cvo;
-          }
-          if (!cv0_) {
-            const Real cvo = cv_(m,k,j,i);
-            const Real dT = Ti - tp_(m,k,j,i);
-            const Real de = ei - ep_(m,k,j,i);
-            Real cs = (cvo > 0.0) ? cvo : cv;
-            if (fabs(dT) > 1.0e-7*Ti) {
-              const Real r = de/dT;
-              if (r > 0.02*cv && r < 50.0*cv) cs = r;
-            }
-            cv = cs;
-          }
-          sv(q) = cv;
+          sx(q) = mrw(m,4,kk,jj,q);
+          sv(q) = mrw(m,5,kk,jj,q);
+        });
+        tm.team_barrier();
+      } else if (cvs_) {
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 0, n), [&](const int q) {
+          sv(q) = cvsec(icl + q);
         });
         tm.team_barrier();
       }
       // the rows, in parallel; a row that the unfused sweep would call bad sets the flag.
       // One int carries both counts: bad rows + 65536 x thin rows (n < 65536).
+      // (stage 4: no rows)
       int nbt = 0;
-      Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, 0, n),
+      Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, 0, (st == 4) ? 0 : n),
       [&](const int q, int &nb) {
-        const int i = ic + q;
+        const int i = icl + q;
         const Real ei = ei_(m,k,j,i);
         const Real Ti = T_(m,k,j,i);
         if (!(ei > 0.0) || !(Ti > 0.0)) {
@@ -565,16 +668,19 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
           return;
         }
         Real cvi = ei/Ti;
-        const Real eim = (q > 0) ? ei_(m,k,j,i-1) : 0.0;
-        const Real Tim = (q > 0) ? T_(m,k,j,i-1) : 1.0;
-        const Real eip = (q < n-1) ? ei_(m,k,j,i+1) : 0.0;
-        const Real Tip = (q < n-1) ? T_(m,k,j,i+1) : 1.0;
-        Real cvm = (q > 0 && Tim > 0.0 && eim > 0.0) ? (eim/Tim) : 1.0;
-        Real cvp = (q < n-1 && Tip > 0.0 && eip > 0.0) ? (eip/Tip) : 1.0;
+        const Real eim = (i > ic) ? ((i > is) ? ei_(m,k,j,i-1) : mcol(m,rb,7,kk,jj))
+                                  : 0.0;
+        const Real Tim = (i > ic) ? ((i > is) ? T_(m,k,j,i-1) : mcol(m,rb,8,kk,jj)) : 1.0;
+        const Real eip = (i < iet) ? ((i < ie) ? ei_(m,k,j,i+1) : mcol(m,ra,4,kk,jj))
+                                   : 0.0;
+        const Real Tip = (i < iet) ? ((i < ie) ? T_(m,k,j,i+1) : mcol(m,ra,5,kk,jj))
+                                   : 1.0;
+        Real cvm = (i > ic && Tim > 0.0 && eim > 0.0) ? (eim/Tim) : 1.0;
+        Real cvp = (i < iet && Tip > 0.0 && eip > 0.0) ? (eip/Tip) : 1.0;
         if (cvs_) {
           cvi = sv(q);
-          if (q > 0) cvm = sv(q-1);
-          if (q < n-1) cvp = sv(q+1);
+          if (i > ic) cvm = (i > is) ? sv(q-1) : mcol(m,rb,9,kk,jj);
+          if (i < iet) cvp = (i < ie) ? sv(q+1) : mcol(m,ra,6,kk,jj);
         }
         const bool thin = !(thk_(m,k,j,i) > 0.0);
         Real a, b, c, d;
@@ -632,9 +738,9 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
               }
             }
           }
-          a = (q > 0) ? (-hh*s0*jac_(m,0,k,j,i)/cvm) : 0.0;
+          a = (i > ic) ? (-hh*s0*jac_(m,0,k,j,i)/cvm) : 0.0;
           b = 1.0 - hh*s1*jac_(m,1,k,j,i)/cvi;
-          c = (q < n-1) ? (-hh*s2*jac_(m,2,k,j,i)/cvp) : 0.0;
+          c = (i < iet) ? (-hh*s2*jac_(m,2,k,j,i)/cvp) : 0.0;
           if (!(eim > CkDeadE)) a = 0.0;          // no coupling to a dead neighbour
           if (!(eip > CkDeadE)) c = 0.0;
           if (sub_) {
@@ -702,6 +808,18 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       const int nbad = nbt % 65536;
       const int nthn = nbt/65536;
       tm.team_barrier();
+      if (st == 3) {
+        // several rows: the rows and cv to the Thomas pipes and stage 4, the bad count
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 0, n), [&](const int q) {
+          const Real v[6] = {sa(q), sb(q), sc(q), sd(q), 0.0, sv(q)};
+          for (int w=0; w<6; ++w) mrw(m,w,kk,jj,q) = v[w];
+        });
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() {
+          mfl(m,1,kk,jj) = static_cast<Real>(nbad);
+          if (nthn > 0) Kokkos::atomic_add(&cnv_(7), static_cast<Real>(nthn));
+        });
+        return;
+      }
       // ---- problem/ck_impl_aa: the Anderson history and the least squares ----
       bool acc = false;
       int nh = 0;
@@ -838,9 +956,9 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       // the Thomas recurrences on one lane: cp overwrites c, dp overwrites d, and the
       // uncapped solution (NaN-guarded, as the unfused back substitution carries it)
       // goes to x
-      int bad = (nbad > 0) ? 1 : 0;
+      int bad = (st == 4) ? ((mfl(m,2,kk,jj) > 0.0) ? 1 : 0) : ((nbad > 0) ? 1 : 0);
       Kokkos::single(Kokkos::PerTeam(tm), [&](int &bd) {
-        if (bd == 0) {
+        if (bd == 0 && st != 4) {
           for (int q=0; q<n; ++q) {
             const Real a = sa(q);
             const Real den = sb(q) - a*((q > 0) ? sc(q-1) : 0.0);
@@ -853,7 +971,7 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
             sd(q) = (sd(q) - a*((q > 0) ? sd(q-1) : 0.0))/den;
           }
         }
-        if (bd == 0) {
+        if (bd == 0 && st != 4) {
           Real prev = 0.0;
           for (int q=n-1; q>=0; --q) {
             Real de = sd(q) - sc(q)*prev;
@@ -866,8 +984,10 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       }, bad);
       tm.team_barrier();
       if (bad) {
-        Kokkos::single(Kokkos::PerTeam(tm), [&]() { Kokkos::atomic_add(&cnv_(3), 1.0); });
-        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, ic, ie+1), [&](const int i) {
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() {
+          if (own) Kokkos::atomic_add(&cnv_(3), 1.0);
+        });
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, icl, ie+1), [&](const int i) {
           const Real ei = ei_(m,k,j,i);
           if (!(ei > 0.0)) return;
           const Real esb = sub_ ? (est_(m,k,j,i) + sacc_(m,k,j,i)) : est_(m,k,j,i);
@@ -903,7 +1023,7 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       int ncp = 0;
       Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, 0, n),
       [&](const int q, Real &mx) {
-        const int i = ic + q;
+        const int i = icl + q;
         Real de = sx(q);
         // ck_impl_aa: from the combination of the past iterates
         if (acc && thk_(m,k,j,i) > 0.0) {
@@ -978,6 +1098,10 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
       if (!(dn > 0.0)) dn = 0.0;
       Kokkos::single(Kokkos::PerTeam(tm), [&]() {
         Kokkos::atomic_max(&cnv_(1), dn);
+        if (mr) {
+          mrec(m,0,kk,jj) = static_cast<Real>(ncp);   // the column's verdict: below
+          return;
+        }
         if (ncp > 0) Kokkos::atomic_add(&cnv_(2), 1.0);
         // ck_impl_pred: an uncapped Newton step predicted to land below tol ends the
         // column here, without a confirmation sweep
@@ -997,12 +1121,97 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
         }
       });
     };
-    if (ck_impl_lw) {
-      Kokkos::parallel_for("ck_impl_fused", Kokkos::Experimental::require(tpol,
-                           Kokkos::Experimental::WorkItemProperty::HintLightWeight),
-                           body);
+    auto run = [&](const int s) {
+      if (mr) Kokkos::deep_copy(stv_, s);
+      if (ck_impl_lw) {
+        Kokkos::parallel_for("ck_impl_fused", Kokkos::Experimental::require(tpol,
+                             Kokkos::Experimental::WorkItemProperty::HintLightWeight),
+                             body);
+      } else {
+        Kokkos::parallel_for("ck_impl_fused", tpol, body);
+      }
+    };
+    if (!mr) {
+      run(0);
     } else {
-      Kokkos::parallel_for("ck_impl_fused", tpol, body);
+      run(1);
+      cm_->Gather(mrec, mq.col);
+      run(2);
+      cm_->Gather(mrec, mq.col);
+      Kokkos::deep_copy(mfl, 0.0);
+      run(3);
+      // the one-block single-lane Thomas recurrences, row after row: forward from the
+      // bottom carrying (c', d', bad), back from the top carrying (x, -, bad); a row the
+      // column does not reach hands the carry on
+      auto co = mq.co, ci = mq.ci;
+      auto rwv = cm_->row;
+      cm_->Pipe(+1, mq.co, mq.ci, [&](const int r, const bool first) {
+        par_for("ck_mr_fwd", DevExeSpace(), 0, nmb1, 0, nk-1, 0, nj-1,
+        KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
+          if (rwv(m) != r) return;
+          Real cp = first ? 0.0 : ci(m,0,kk,jj);
+          Real dp = first ? 0.0 : ci(m,1,kk,jj);
+          Real bd = first ? 0.0 : ci(m,2,kk,jj);
+          const int ic = icw_(m,kk+ks,jj+js) - rwv(m)*nx1;
+          if (mfl(m,0,kk,jj) > 0.0) {
+            if (mfl(m,1,kk,jj) > 0.0) bd = 1.0;
+            const int n = (ic > ie) ? 0 : ie - ((ic > is) ? ic : is) + 1;
+            for (int q=0; q<n && bd == 0.0; ++q) {
+              const Real a = mrw(m,0,kk,jj,q);
+              const Real den = mrw(m,1,kk,jj,q) - a*cp;
+              if (!(fabs(den) > 0.0)) {
+                bd = 1.0;
+                break;
+              }
+              cp = mrw(m,2,kk,jj,q)/den;
+              dp = (mrw(m,3,kk,jj,q) - a*dp)/den;
+              mrw(m,2,kk,jj,q) = cp;
+              mrw(m,3,kk,jj,q) = dp;
+            }
+            mfl(m,2,kk,jj) = bd;
+          }
+          co(m,0,kk,jj) = cp;
+          co(m,1,kk,jj) = dp;
+          co(m,2,kk,jj) = bd;
+        });
+      });
+      cm_->Pipe(-1, mq.co, mq.ci, [&](const int r, const bool first) {
+        par_for("ck_mr_back", DevExeSpace(), 0, nmb1, 0, nk-1, 0, nj-1,
+        KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
+          if (rwv(m) != r) return;
+          Real prev = first ? 0.0 : ci(m,0,kk,jj);
+          const Real bd = first ? mfl(m,2,kk,jj) : ci(m,2,kk,jj);
+          const int ic = icw_(m,kk+ks,jj+js) - rwv(m)*nx1;
+          if (mfl(m,0,kk,jj) > 0.0) {
+            mfl(m,2,kk,jj) = bd;                    // the column's verdict, every row
+            const int n = (ic > ie) ? 0 : ie - ((ic > is) ? ic : is) + 1;
+            for (int q=n-1; q>=0 && bd == 0.0; --q) {
+              Real de = mrw(m,3,kk,jj,q) - mrw(m,2,kk,jj,q)*prev;
+              if (!(de == de)) de = 0.0;
+              prev = de;
+              mrw(m,4,kk,jj,q) = de;
+            }
+          }
+          co(m,0,kk,jj) = prev;
+          co(m,2,kk,jj) = bd;
+        });
+      });
+      Kokkos::deep_copy(mrec, 0.0);
+      run(4);
+      cm_->Gather(mrec, mq.col);
+      // the column's caps and the prediction (the one-block end of the step)
+      par_for("ck_mr_fin", DevExeSpace(), 0, nmb1, 0, nk-1, 0, nj-1,
+      KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
+        if (!(mfl(m,0,kk,jj) > 0.0) || mfl(m,2,kk,jj) > 0.0) return;
+        Real nc = 0.0;
+        for (int q=0; q<=ntop; ++q) nc += mcol(m,q,0,kk,jj);
+        const bool own = (rwv(m) == ntop);
+        if (own && nc > 0.0) Kokkos::atomic_add(&cnv_(2), 1.0);
+        if (mfl(m,0,kk,jj) > 1.5 && nc == 0.0) {
+          done_(m,kk+ks,jj+js) = 1.0;
+          if (own) Kokkos::atomic_add(&cnv_(15), 1.0);
+        }
+      });
     }
     // ck_impl_nosync: one cached host mirror instead of an allocation per pass
     static DvceArray1D<Real>::HostMirror *hcf_c = nullptr;
@@ -1720,7 +1929,8 @@ void picket_fence_two_stream_RT_body(Mesh *pm, Real bdt) {
         // Jacobian kernels skip converged columns), and the few slow columns are the
         // ones a stale chord holds back, so rebuild whatever the max residual did
         const int ncol_ = (ck_impl_global_ctl ? pm->nmb_total : pp->nmb_thispack)
-                          *pm->mb_indcs.nx2*pm->mb_indcs.nx3;
+                          *pm->mb_indcs.nx2*pm->mb_indcs.nx3
+                          /((rt_colmap != nullptr) ? rt_colmap->nrow : 1);
         if (ck_impl_jreuse_act > 0.0 &&
             static_cast<Real>(ck_impl_nactive) < ck_impl_jreuse_act*ncol_) {
           ck_impl_jac_again = true;
