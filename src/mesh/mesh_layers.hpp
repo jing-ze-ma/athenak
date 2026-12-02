@@ -63,6 +63,11 @@
 //! components negated, as the uniform mesh's polar neighbours; the x1 ghosts beyond the
 //! pole are then filled as interior ones (a zero-area pole face or edge takes 0, the
 //! polar boundary sets it).
+//! x1 layers (layer_f1) on spherical polar and the cubed sphere (Cartesian: <mesh>/
+//! layer_x1_geom = true; else the x1 prolongation above): no x1 prolongation or
+//! restriction; an x1 ghost slot is the other layer's own cell at that depth (laterally
+//! prolonged / restricted as above) and its x1 geometry the other layer's (Coordinates,
+//! X1Glob), so the stencils across the interface are those of a non-uniform x1 grid.
 //! The exchanges copy values (plans built once, static mesh), each receiver forms its
 //! ghosts in a fixed order: bitwise across rank counts and layouts.
 

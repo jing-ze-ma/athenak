@@ -121,6 +121,9 @@ void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2, int
   t2 = TypeOf(pm->lay_f[ro], pm->lay_f[r]);
   t1 = TypeOf(pm->lay_f1[ro], pm->lay_f1[r]);
   role = (t2 == 1 || t1 == 1) ? 1 : ((t2 == 2 || t1 == 2) ? 2 : 0);
+  // (an x1 ghost is the other row's own cell, its x1 geometry the other row's (X1Glob):
+  // x1 is copied slot by slot)
+  if (pm->lay_x1geo) t1 = 0;
 }
 // the other layer's index range [a, e] of a receiver's lateral range g0 .. g0 + n - 1
 // (ghosts included unless csum: the face sums), and the staging base a
@@ -194,12 +197,6 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   if (*std::min_element(f1.begin(), f1.end()) != 1) {
     LayFatal("layer_f1: the finest layer's factor must be 1 (the mesh's nx1)");
   }
-  for (int q : f1) {
-    if ((use_spherical_polar || use_cubed_sphere) && q != 1) {
-      LayFatal("layer_f1: spherical polar and the cubed sphere have lateral layers only "
-               "(x1 factors 1)");
-    }
-  }
   for (std::size_t l = 0; l < f.size(); ++l) {
     if (f1[l] < 1 || (f1[l] & (f1[l] - 1)) != 0) LayFatal("layer_f1: powers of 2");
     if (l > 0 && f1[l] != f1[l-1] && f1[l] != 2*f1[l-1] && f1[l-1] != 2*f1[l]) {
@@ -241,6 +238,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
   }
   lay_x1e.push_back(mesh_size.x1max);
   lay_nrow = static_cast<int>(lay_f.size());
+  lay_x1geo = LayX1() && (use_spherical_polar || use_cubed_sphere ||
+                          pin->GetOrAddBoolean("mesh", "layer_x1_geom", false));
+  if (lay_x1geo && !use_spherical_polar && !use_cubed_sphere) cart_str1 = true;
   if (mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic &&
       (lay_f.front() != lay_f.back() || lay_f1.front() != lay_f1.back())) {
     LayFatal("a periodic x1 needs the same factors in the first and the last layer");
@@ -1121,6 +1121,8 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
   auto ar1 = pmy_pack->pcoord->area.x1f, ar2 = pmy_pack->pcoord->area.x2f;
   auto ar3 = pmy_pack->pcoord->area.x3f;
   auto &size = pmy_pack->pmb->mb_size;
+  const bool cx1 = pmy_pack->pmesh->lay_x1geo && !spg;
+  auto xf1 = pmy_pack->pcoord->xx1f;
   // x1 face / cell index at distance e from the interface on side s
   auto xf = KOKKOS_LAMBDA(const int s, const int e) {
     return (s == 0) ? is - e : ie + 1 + e;
@@ -1207,7 +1209,9 @@ bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {
     const bool ok2 = c2 == 2 && (p2 || csg || (G2 >= 1 && G2 + 1 < no2));
     const bool ok3 = c3 == 2 && (p3 || csg || (G3 >= 1 && G3 + 1 < no3));
     const Real sg = (s == 0) ? -1.0 : 1.0;     // B1 along the distance from the interface
-    const Real h1 = size.d_view(m).dx1, h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
+    // (Cartesian layer_x1_geom: the ghost cell's own x1 width)
+    const Real h1 = cx1 ? xf1(m,xc(s, D) + 1) - xf1(m,xc(s, D)) : size.d_view(m).dx1;
+    const Real h2 = size.d_view(m).dx2, h3 = size.d_view(m).dx3;
     const int jc0 = js + c2*G2 - g02, kc0 = ks + (td ? c3*G3 - g03 : 0);
     const int iif = xf(s, 0);
     auto wv = [](const int a) {return a ? 0.25 : -0.25;};

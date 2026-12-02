@@ -2678,8 +2678,10 @@ void ProblemGenerator::CallProblemGenerator(ParameterInput *pin, bool is_restart
   }
 #endif
   // a stretched Cartesian x1: only a generator that reads its x1 positions from the
-  // Coordinates (x1_stretch_ok) may run, CellCenterX would set uniform ones
-  if (pmy_mesh_->cart_str1 && !x1_stretch_ok) {
+  // Coordinates (x1_stretch_ok) may run, CellCenterX would set uniform ones (x1 layers
+  // alone, layer_x1_geom: uniform inside every MeshBlock)
+  if (pmy_mesh_->cart_str1 && !x1_stretch_ok &&
+      (pmy_mesh_->use_grid_stretch_r || pmy_mesh_->use_grid_stretch_r_poly)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "this problem generator sets uniform x1 positions; "
               << "a stretched Cartesian x1 needs one that reads pcoord x1v / xx1f "
