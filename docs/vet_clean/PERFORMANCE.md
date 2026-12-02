@@ -26,15 +26,15 @@
 
 | star | mass and type | model time | Athena++ on CPUs | reference of the Athena++ run | AthenaK-VET, one node of 4 H200 | **speed-up in wall time** | **speed-up in node-hours** |
 |---|---|---|---|---|---|---|---|
-| M20 BSG | 20 Msun blue supergiant | 57.0 d | 3 weeks (504 h) on 20 CPU nodes = 10,080 node-h | [Ma, Bildsten and Jiang (2026)](https://arxiv.org/abs/2609.28656); cost: estimate | 6.03 h = 6.03 node-h | **84 x faster** | **1,670 x faster** |
+| M20 BSG | 20 Msun blue supergiant | 57.0 d | 24 days (576 h) on 20 CPU nodes = 11,520 node-h | [Ma, Bildsten and Jiang (2026)](https://arxiv.org/abs/2609.28656); cost: L. Ma, private communication | 6.03 h = 6.03 node-h | **96 x faster** | **1,910 x faster** |
 | M35 MMS | 35 Msun, middle of the main sequence | 10 d | 960 h on 75 CPU nodes = 72,000 node-h | [Schultz, Bildsten and Jiang (2022)](https://arxiv.org/abs/2110.13944), model T35L5.2 | 19.89 h = 19.89 node-h | **48 x faster** | **3,620 x faster** |
 | M35 ZAMS | 35 Msun, zero-age main sequence (ZAMS) | 10 d | 960 h on 75 CPU nodes = 72,000 node-h | [Schultz, Bildsten and Jiang (2022)](https://arxiv.org/abs/2110.13944), model T42L5.0 | 20.08 h = 20.08 node-h | **48 x faster** | **3,590 x faster** |
 | M56 LBV (radiative IC) | 56 Msun, luminous blue variable (T9L6.2) | 31 d (745 h) | 60 million CPU hours on Mira for three stars; an equal third = 20 million CPU hours = 1.25 million node-h (16 cores per node) | [Jiang et al. (2018)](https://arxiv.org/abs/1809.10187), model T9L6.2 | 21.99 h = 21.99 node-h | not stated | **about 56,800 x faster** |
 
 Sources of the Athena++ numbers:
 
-- M20 BSG: "3 weeks on 20 CPU nodes" is an estimate, not stated in the paper; a week
-  is taken as 7 days. The paper (Ma, Bildsten and Jiang 2026, arXiv 2609.28656) gives 10,485,760
+- M20 BSG: 24 days of wall time on 20 CPU nodes (2560 cores), measured for the run of the paper
+  (L. Ma, private communication, 2026-12-03). The paper (Ma, Bildsten and Jiang 2026, arXiv 2609.28656) gives 10,485,760
   cells, 120 angles and 57.4 d of model time, and no cost. Our run has 16.8 M cells and 57.0 d.
 - M35 MMS, M35 ZAMS: Schultz, Bildsten and Jiang (2022, arXiv 2110.13944) state that 3000 Skylake
   cores took 4 days for 1 day of model time, for these simulations, not separated by star. We take
