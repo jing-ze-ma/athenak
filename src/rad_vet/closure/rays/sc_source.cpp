@@ -81,7 +81,7 @@ void RadiationVet::VetRayInit() {
         dmin[0] = std::min(dmin[0], d); dmax[0] = std::max(dmax[0], d);
       }
       for (int k = ix.ks; k <= ix.ke; ++k) {
-        const double d = (f3(m,k+1) - f3(m,k))/fl;
+        const double d = (f3(m,k+1) - f3(m,k))/(pm->three_d ? fl : 1.0);   // (2-D: one)
         dmin[1] = std::min(dmin[1], d); dmax[1] = std::max(dmax[1], d);
       }
     }

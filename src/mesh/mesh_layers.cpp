@@ -265,8 +265,8 @@ void LayerCheck(MeshBlockPack *pp) {
   std::string no;
   // (stages B, C: <rad_vet> on lateral layers)
   if (pp->prad != nullptr) no = "<radiation>";
-  for (int r = 1; r < pp->pmesh->lay_nrow && pp->pradvet != nullptr; ++r) {
-    if (pp->pmesh->lay_f1[r] != pp->pmesh->lay_f1[r-1]) no = "<rad_vet> and layer_f1";
+  if (pp->pradvet != nullptr && pp->pmesh->LayX1() && !pp->pmesh->lay_x1geo) {
+    no = "<rad_vet> and layer_f1 on a Cartesian mesh without layer_x1_geom";
   }
   if (pp->ppart != nullptr || pp->pgrav != nullptr || pp->padm != nullptr ||
       pp->pnr != nullptr || pp->pdyngr != nullptr) {
