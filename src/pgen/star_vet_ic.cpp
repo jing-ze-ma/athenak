@@ -218,18 +218,15 @@ void StarAtmRadial(MeshBlockPack *pmbp, std::vector<Real> &pc0, std::vector<Real
   auto hpf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl.phi_wb_x1f);
   auto hp0 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl.phicc0);
   auto hq0 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl.phi0->x1f);
-  auto hxv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-  auto hxf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
   auto har = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pradvet->arad_ref);
   pc0 = x1rows::Column(pmbp, n1, [&](const int m, const int i) {return hpc(m,ks,js,i);});
   p0c = x1rows::Column(pmbp, n1, [&](const int m, const int i) {return hp0(m,ks,js,i);});
-  x1v = x1rows::Column(pmbp, n1, [&](const int m, const int i) {return hxv(m,i);});
   ar0 = x1rows::Column(pmbp, n1, [&](const int m, const int i) {return har(m,ks,js,i);});
   pf0 = x1rows::Column(pmbp, n1 + 1, [&](const int m, const int i) {
     return hpf(m,ks,js,i);});
   p0f = x1rows::Column(pmbp, n1 + 1, [&](const int m, const int i) {
     return hq0(m,ks,js,i);});
-  x1f = x1rows::Column(pmbp, n1 + 1, [&](const int m, const int i) {return hxf(m,i);});
+  x1rows::Grid(pmbp, &x1f, &x1v);
 }
 
 //! \fn void StarAtmWrite
@@ -1025,16 +1022,10 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
   if (c2.done) return;
   Mesh *pm = pmbp->pmesh;
   auto &indcs = pm->mb_indcs;
-  // (the global column, x1rows::Column)
+  // (the global column, x1rows::Grid)
   const int is = indcs.is, ie = x1rows::Ie(pm);
-  const int nb = indcs.nx1 + 2*indcs.ng;
-  auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
-  const std::vector<Real> gv = x1rows::Column(pmbp, nb, [&](const int m, const int i) {
-    return hv(m,i);});
-  const std::vector<Real> gf = x1rows::Column(pmbp, nb + 1,
-                                              [&](const int m, const int i) {
-    return hf(m,i);});
+  std::vector<Real> gf, gv;
+  x1rows::Grid(pmbp, &gf, &gv);
   auto hrho = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_rho_);
   auto hein = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_eint_);
   const int nf = star_nf_;

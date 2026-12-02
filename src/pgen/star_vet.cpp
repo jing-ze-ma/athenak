@@ -198,14 +198,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
   std::vector<Real> gx1f, gx1v;   // the global x1f (cn1 + 1), x1v (cn1)
-  {
-    auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
-    auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-    gx1f = x1rows::Column(pmbp, n1m1 + 2, [&](const int m, const int i) {
-      return hf(m,i);});
-    gx1v = x1rows::Column(pmbp, n1m1 + 1, [&](const int m, const int i) {
-      return hv(m,i);});
-  }
+  x1rows::Grid(pmbp, &gx1f, &gx1v);
   // the fine grid spans the OUTERMOST GHOST FACES (the code's own x1f, stretched or
   // not) plus two end-cell widths on each side (on a uniform grid an (ng + 2) dx margin)
   Real rlo_g = star_rin_, rhi_g = rtop, dxlo = 0.0, dxhi = 0.0;

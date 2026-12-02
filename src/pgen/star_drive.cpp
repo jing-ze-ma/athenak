@@ -77,7 +77,7 @@ bool rst_have_ = false;
 std::vector<Real> rst_;
 int nx1_ = 0;   // the mesh's x1 cells (the radial vectors: the global column)
 DvceArray1D<int> x1r_;   // each MeshBlock's row along x1 (x1rows::Of, Setup)
-// the global column's x1 faces and centres (RadialGrid, Setup: a collective, so never
+// the global column's x1 faces and centres (x1rows::Grid, Setup: a collective, so never
 // from a rank-0-only path such as WriteLog)
 std::vector<Real> grf_, grc_;
 
@@ -146,16 +146,6 @@ void ShellSums(Mesh *pm, std::vector<Real> *out) {
     for (int i = 0; i < nc1; ++i) {(*out)[static_cast<size_t>(q)*nc1 + i] = h(q,i);}
   }
   DetSum(out->data(), nq*nc1);
-}
-
-//! the radial grid of the global column: faces 0 .. Nc1, centres 0 .. Nc1-1
-void RadialGrid(Mesh *pm, std::vector<Real> *rf, std::vector<Real> *rc) {
-  MeshBlockPack *pmbp = pm->pmb_pack;
-  const int nb = pm->mb_indcs.nx1 + 2*pm->mb_indcs.ng;
-  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->xx1f);
-  auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
-  *rf = x1rows::Column(pmbp, nb + 1, [&](const int m, const int i) {return hf(m,i);});
-  *rc = x1rows::Column(pmbp, nb, [&](const int m, const int i) {return hc(m,i);});
 }
 
 //! dPhi on the cells and x1 faces (absolute indices, ghosts included) of the mass
@@ -452,7 +442,7 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   auto &indcs = pm->mb_indcs;
   nx1_ = pm->mesh_indcs.nx1;
   x1r_ = x1rows::Of(pm->pmb_pack);
-  RadialGrid(pm, &grf_, &grc_);
+  x1rows::Grid(pm->pmb_pack, &grf_, &grc_);
   if (x1rows::Rows(pm) > 1 && !pm->layout_invariant) {
     Fatal("the drive with several MeshBlocks along x1 needs <mesh>/layout_invariant = "
           "true (its shell sums by global x1 index)");

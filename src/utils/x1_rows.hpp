@@ -11,7 +11,8 @@
 //! each local block's row on the device.  A walk runs row by row: row r starts from the
 //! x1-inner ghost of its first cell, which an exchange after row r - 1 filled (on a
 //! layered mesh the ghosts across an interface are its transfers, mesh_layers.cpp).
-//! Column(pack, nc, q): the GLOBAL radial column of a laterally uniform quantity.
+//! Column(pack, nc, q): the GLOBAL radial column of a laterally uniform quantity;
+//! Grid(pack, &x1f, &x1v): the column's x1 faces and centres.
 
 #include <vector>
 
@@ -65,6 +66,15 @@ std::vector<Real> Column(MeshBlockPack *pp, const int nc, const F &q) {
   }
 #endif
   return c;
+}
+
+//! the global column's x1 faces (block count incl. ghosts + 1) and centres (Column)
+inline void Grid(MeshBlockPack *pp, std::vector<Real> *x1f, std::vector<Real> *x1v) {
+  const int nc = pp->pmesh->mb_indcs.nx1 + 2*pp->pmesh->mb_indcs.ng;
+  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pp->pcoord->xx1f);
+  auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pp->pcoord->x1v);
+  *x1f = Column(pp, nc + 1, [&](const int m, const int i) {return hf(m,i);});
+  *x1v = Column(pp, nc, [&](const int m, const int i) {return hv(m,i);});
 }
 
 }  // namespace x1rows
