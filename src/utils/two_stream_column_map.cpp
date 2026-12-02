@@ -30,6 +30,12 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
   int fmin = fac(0), fmax = fac(0);
   for (int r = 1; r < nrow; ++r) {fmin = std::min(fmin, fac(r)); fmax = std::max(fmax, fac(r));}
   rmax = fmax/fmin;
+  root = 0;
+  for (int r = 1; r < nrow; ++r) {if (fac(r) >= fac(root)) root = r;}
+  ncol = 0;
+  for (int b = 0; b < pm->nmb_total; ++b) {
+    if (pm->lloc_eachmb[b].lx1 == root) ncol += static_cast<int64_t>(nx2)*nx3;
+  }
   std::map<std::tuple<int, int, int, int>, int> gid;   // (panel, row, lx2, lx3)
   for (int b = 0; b < pm->nmb_total; ++b) {
     const LogicalLocation &l = pm->lloc_eachmb[b];
@@ -48,7 +54,7 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
       if (q == ld.lx1) continue;
       const int fq = fac(q);
       const int r2 = (fq < fd) ? fd/fq : 1, r3 = td ? r2 : 1;
-      if (rd == me) hrr[(d - g0)*nrow + q] = r2;
+      if (rd == me) hrr[(d - g0)*nrow + q] = (fq > fd) ? 0 : r2;
       for (int k = 0; k < nx3; ++k) {
         for (int j = 0; j < nx2; ++j) {
           for (int b = 0; b < r3; ++b) {
@@ -96,20 +102,59 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
   up(sm, vsm, "tscm_sm"); up(so, vso, "tscm_so");
   up(rm, vrm, "tscm_rm"); up(rq, vrq, "tscm_rq"); up(ro, vro, "tscm_ro");
   up(rr, hrr, "tscm_rr"); up(row, hrow, "tscm_row");
+  std::vector<int> hf(nrow);
+  for (int r = 0; r < nrow; ++r) hf[r] = fac(r);
+  up(rfac, hf, "tscm_fac");
+  // the cells' solid angles A/r^2 at the top face, the weights of Red::mean and Red::ext
+  wown = DvceArray3D<Real>("tscm_wown", nmb, nx3, nx2);
+  DvceArray4D<Real> wrec("tscm_wrec", nmb, 1, nx3, nx2);
+  auto a1 = pm->pmb_pack->pcoord->area.x1f;
+  auto x1f = pm->pmb_pack->pcoord->xx1f;
+  auto wo = wown;
+  const int ks = pm->mb_indcs.ks, js = pm->mb_indcs.js, ie1 = pm->mb_indcs.ie + 1;
+  par_for("tscm_w", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    wo(m, k, j) = a1(m, k + ks, j + js, ie1)/(x1f(m, ie1)*x1f(m, ie1));
+    wrec(m, 0, k, j) = wo(m, k, j);
+  });
+  Exchange(wrec);
+  wst = DvceArray4D<Real>("tscm_wst", nmb, nrow, rmax*nx3, rmax*nx2);
+  auto ws = wst;
+  auto st = stg;
+  par_for("tscm_wst", DevExeSpace(), 0, nmb - 1, 0, nrow - 1, 0, rmax*nx3 - 1,
+  0, rmax*nx2 - 1, KOKKOS_LAMBDA(const int m, const int q, const int k, const int j) {
+    ws(m, q, k, j) = st(m, q, 0, k, j);
+  });
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void ColumnMap::Gather
-//! \brief every row's records along the lines of each MeshBlock (blocking)
+//! \fn void ColumnMap::TreeMax
+//! \brief the largest value of the whole tree: of its root cell (the coarsest row's,
+//! which covers every other row's cells of the tree) after the first round, then of
+//! every row from the root
 
-void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
-                       const bool add) {
+void ColumnMap::TreeMax(DvceArray4D<Real> &rec) {
+  const int nv = rec.extent_int(1), nq = nrow;
+  for (int p = 0; p < ((rmax > 1) ? 2 : 1); ++p) {
+    Gather(rec, tcol, Red::max);
+    auto tc = tcol;
+    par_for("tscm_tmax", DevExeSpace(), 0, rec.extent_int(0) - 1, 0, nv - 1, 0, nx3 - 1,
+    0, nx2 - 1, KOKKOS_LAMBDA(const int m, const int v, const int k, const int j) {
+      Real x = tc(m, 0, v, k, j);
+      for (int q = 1; q < nq; ++q) x = (tc(m, q, v, k, j) > x) ? tc(m, q, v, k, j) : x;
+      rec(m, v, k, j) = x;
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ColumnMap::Exchange
+//! \brief the other rows' records along the lines of each MeshBlock into stg (blocking)
+
+void ColumnMap::Exchange(const DvceArray4D<Real> &rec) {
   const int nmb = rec.extent_int(0), nv = rec.extent_int(1);
   int ns = 0, nr = 0;
   for (std::size_t p = 0; p < peer.size(); ++p) {ns += scnt[p]; nr += rcnt[p];}
-  if (col.extent_int(0) != nmb || col.extent_int(1) != nrow || col.extent_int(2) != nv) {
-    col = DvceArray5D<Real>("tscm_col", nmb, nrow, nv, nx3, nx2);
-  }
   if (stg.extent_int(0) != nmb || stg.extent_int(2) < nv) {   // (grows only)
     stg = DvceArray5D<Real>("tscm_stg", nmb, nrow, nv, rmax*nx3, rmax*nx2);
   }
@@ -168,8 +213,25 @@ void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
       st(rmv(e), rqv(e), v, o/w2, o % w2) = rb(e*nv + v);
     });
   }
-  // the own row as is; a finer row's cells in a fixed order
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ColumnMap::Gather
+//! \brief every row's records along the lines of each MeshBlock (blocking)
+
+void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
+                       const Red red) {
+  const int nmb = rec.extent_int(0), nv = rec.extent_int(1);
+  if (col.extent_int(0) != nmb || col.extent_int(1) != nrow || col.extent_int(2) != nv) {
+    col = DvceArray5D<Real>("tscm_col", nmb, nrow, nv, nx3, nx2);
+  }
+  Exchange(rec);
+  // the own row as is, an equal or coarser row's cell (an extensive value: the own
+  // cells' share), a finer row's cells in a fixed order
   auto rw = row, rrv = rr;
+  auto st = stg;
+  auto ws = wst;
+  auto wo = wown;
   const int nq = nrow;
   const bool td = pmesh->three_d;
   par_for("tscm_col", DevExeSpace(), 0, nmb - 1, 0, nrow - 1, 0, nv - 1, 0, nx3 - 1,
@@ -179,12 +241,31 @@ void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
       col(m, q, v, k, j) = rec(m, v, k, j);
       return;
     }
-    const int r2 = rrv(m*nq + q), r3 = td ? r2 : 1;
-    Real s = 0.0;
-    for (int b = 0; b < r3; ++b) {
-      for (int a = 0; a < r2; ++a) s += st(m, q, v, k*r3 + b, j*r2 + a);
+    const int c = rrv(m*nq + q);
+    if (c <= 1) {
+      const Real x = st(m, q, v, k, j);
+      col(m, q, v, k, j) = (c == 0 && red == Red::ext) ? x*wo(m, k, j)/ws(m, q, k, j) : x;
+      return;
     }
-    col(m, q, v, k, j) = add ? s : s/static_cast<Real>(r2*r3);
+    const int r3 = td ? c : 1;
+    Real s = st(m, q, v, k*r3, j*c), sw = 0.0;
+    if (red == Red::mean) {
+      sw = ws(m, q, k*r3, j*c);
+      s *= sw;
+    }
+    for (int n = 1; n < c*r3; ++n) {
+      const int kq = k*r3 + n/c, jq = j*c + n % c;
+      const Real x = st(m, q, v, kq, jq);
+      if (red == Red::max) {
+        s = (x > s) ? x : s;
+      } else if (red == Red::mean) {
+        s += ws(m, q, kq, jq)*x;
+        sw += ws(m, q, kq, jq);
+      } else {
+        s += x;
+      }
+    }
+    col(m, q, v, k, j) = (red == Red::mean) ? s/sw : s;
   });
 }
 
