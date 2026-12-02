@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <map>
 #include <vector>
 
 #include "athena.hpp"
@@ -491,8 +492,8 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxTileGather
 //! \brief FluxSchurTile on a periodic line of nbd MeshBlocks: each MeshBlock receives the
-//! tile segments of the ns = nbd/2 MeshBlocks on each side (ns steps, one message per
-//! face) and forms the folds of the rounds itself, pass p: L = the left fold from tile p
+//! tile segments of the ns = nbd/2 MeshBlocks on each side (one step, a message from
+//! each) and forms the folds of the rounds itself, pass p: L = the left fold from tile p
 //! of the block ns to the left to its own tile 0, R = the right fold from tile nk-1-p of
 //! the block rk-1 to the right; the same FluxRowJoin calls in the same order, so the
 //! same bits, without the ns x nk exchange rounds
@@ -516,44 +517,65 @@ void RadiationVet::FluxTileGather(const int dir, const int nkd, const int nbd) {
     const int m = idx/sz, r = idx%sz;
     jg(m,ns,r) = jt(m,r/(8*nkd),r%(8*nkd));
   });
-  // step t: block ns - t from the low neighbour's ns - t + 1, ns + t from the high's
+  // one step: block ns + o (o = -ns..ns, o != 0) from the MeshBlock o along the line
+  // (periodic), its own block ns; each MeshBlock sends its own to the 2 ns that read it
   Mesh *pm = pmy_pack->pmesh;
-  auto &nbr = pmy_pack->pmb->nghbr;
-  const int lo = (dir == 0) ? 0 : ((dir == 1) ? 8 : 24), hi = lo + 4;
   const int me = global_variable::my_rank;
-  for (int t = 1; t <= ns; ++t) {
-    DevExeSpace().fence();
-#if MPI_PARALLEL_ENABLED
-    std::vector<MPI_Request> rq;   // (the solve's halo communicator, its own tags)
-    const MPI_Comm cm = (cln_hdl.comm != MPI_COMM_NULL) ? cln_hdl.comm : MPI_COMM_WORLD;
-#endif
+  // (the MeshBlock o along the line of each own one, found once: cln_fsgp)
+  auto &gp = cln_fsgp[dir];
+  if (gp.size() != static_cast<size_t>(nmb*nw)) {
+    std::map<std::array<int, 3>, int> gl;
+    for (int g = 0; g < pm->nmb_total; ++g) {
+      const LogicalLocation &c = pm->lloc_eachmb[g];
+      gl[{c.lx1, c.lx2, c.lx3}] = g;
+    }
+    gp.resize(nmb*nw);
     for (int m = 0; m < nmb; ++m) {
-      for (int sd = 0; sd < 2; ++sd) {   // (0: from the low neighbour)
-        const NeighborBlock &b = nbr.h_view(m, sd ? hi : lo);
-        const int dst = sd ? ns + t : ns - t, src = sd ? ns + t - 1 : ns - t + 1;
-        if (b.rank == me) {
-          const int mb = b.gid - pm->gids_eachrank[me];
-          Kokkos::deep_copy(DevExeSpace(),
-                            Kokkos::subview(jg, m, dst, std::make_pair(0, sz)),
-                            Kokkos::subview(jg, mb, src, std::make_pair(0, sz)));
-          continue;
-        }
-#if MPI_PARALLEL_ENABLED
-        // (tag: the receiver's MeshBlock and side)
-        const int tr = 2*(b.gid - pm->gids_eachrank[b.rank]) + 1 - sd;
-        rq.resize(rq.size() + 2);
-        auto blk = [&](const int c) {return Kokkos::subview(jg, m, c, Kokkos::ALL).data();};
-        MPI_Irecv(blk(dst), sz, MPI_ATHENA_REAL, b.rank, 4400 + 2*m + sd, cm,
-                  &rq[rq.size() - 2]);
-        MPI_Isend(blk(ns + (sd ? 1 - t : t - 1)), sz, MPI_ATHENA_REAL, b.rank, 4400 + tr,
-                  cm, &rq[rq.size() - 1]);
-#endif
+      const LogicalLocation &c = pm->lloc_eachmb[pm->gids_eachrank[me] + m];
+      for (int o = -ns; o <= ns; ++o) {
+        std::array<int, 3> l = {c.lx1, c.lx2, c.lx3};
+        l[dir] = ((l[dir] + o)%nbd + nbd)%nbd;
+        gp[m*nw + ns + o] = gl.at(l);
       }
     }
-#if MPI_PARALLEL_ENABLED
-    MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
-#endif
   }
+  DevExeSpace().fence();
+#if MPI_PARALLEL_ENABLED
+  std::vector<MPI_Request> rq;   // (the solve's halo communicator; tag: block of receiver)
+  const MPI_Comm cm = (cln_hdl.comm != MPI_COMM_NULL) ? cln_hdl.comm : MPI_COMM_WORLD;
+  auto blk = [&](const int m, const int c) {
+    return Kokkos::subview(jg, m, c, Kokkos::ALL).data();
+  };
+#endif
+  for (int m = 0; m < nmb; ++m) {
+    for (int o = -ns; o <= ns; ++o) {
+      if (o == 0) continue;
+      const int gs = gp[m*nw + ns + o], gr = gp[m*nw + ns - o];   // (source, reader)
+      if (pm->rank_eachmb[gs] == me) {
+        Kokkos::deep_copy(DevExeSpace(),
+                          Kokkos::subview(jg, m, ns + o, std::make_pair(0, sz)),
+                          Kokkos::subview(jg, gs - pm->gids_eachrank[me], ns,
+                                          std::make_pair(0, sz)));
+      } else {
+#if MPI_PARALLEL_ENABLED
+        rq.emplace_back();
+        MPI_Irecv(blk(m, ns + o), sz, MPI_ATHENA_REAL, pm->rank_eachmb[gs],
+                  4400 + nw*m + ns + o, cm, &rq.back());
+#endif
+      }
+#if MPI_PARALLEL_ENABLED
+      const int rr = pm->rank_eachmb[gr];
+      if (rr != me) {
+        rq.emplace_back();
+        MPI_Isend(blk(m, ns), sz, MPI_ATHENA_REAL, rr,
+                  4400 + nw*(gr - pm->gids_eachrank[rr]) + ns + o, cm, &rq.back());
+      }
+#endif
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
+#endif
   // the folds the rounds store: L in slot nk + p, R in slot 2 nk + (nk - p)%nk (the
   // round rk at which it is kept, rk - 1 >= 1 blocks: tile 0's of a periodic line)
   AthFor("cln_fsjw", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nl),

@@ -795,6 +795,7 @@ class RadiationVet {
   bool cln_fwb = false;     // clean_stag_fwb
   DvceArray3D<Real> cln_fsjt[3];   // (layout tile: the F join per tile, FluxTileArray)
   DvceArray3D<Real> cln_fsjg;      // (FluxTileGather: the line's raw tile segments)
+  std::vector<int> cln_fsgp[3];    // (FluxTileGather: the MeshBlocks along each line)
   std::array<RingMates, 3> cln_fwr;   // (fwb: the lines' MeshBlocks)
   DvceArray1D<Real> cln_fwbc;    // (fwb: the faces, their momentum sums |dp|, x1 dp)
   bool cln_fcone = false;   // flux_cone
