@@ -464,11 +464,7 @@ void MHD::CsSeamEmfX() {
       }
     });
     if (p == 1) return;
-    while (pbx_->InitRecv(2) == TaskStatus::incomplete) {}
-    while (pbx_->PackAndSendCC(X, X) == TaskStatus::incomplete) {}
-    while (pbx_->RecvAndUnpackCC(X, X) == TaskStatus::incomplete) {}
-    while (pbx_->ClearSend() == TaskStatus::incomplete) {}
-    while (pbx_->ClearRecv() == TaskStatus::incomplete) {}
+    pbx_->ExchangeNow(X, X, 2);
   }
 }
 
@@ -687,11 +683,7 @@ void MHD::SeamFsExchange() {
 void MHD::SpWrapUct() {
   for (DvceArray5D<Real> *u : {&uct1, &uct2, &uct3}) {
     if (u->extent_int(0) == 0) continue;
-    while (pbval_us->InitRecv(6) == TaskStatus::incomplete) {}
-    while (pbval_us->PackAndSendCC(*u, *u) == TaskStatus::incomplete) {}
-    while (pbval_us->RecvAndUnpackCC(*u, *u) == TaskStatus::incomplete) {}
-    while (pbval_us->ClearSend() == TaskStatus::incomplete) {}
-    while (pbval_us->ClearRecv() == TaskStatus::incomplete) {}
+    pbval_us->ExchangeNow(*u, *u, 6);
   }
 }
 
@@ -774,11 +766,7 @@ void MHD::SeamXRecord() {
   if (xlocal_) {
     SeamXLocalCopy(pmy_pack, X, 0, kNXA);
   } else {
-    while (pbx_->InitRecv(kNXA) == TaskStatus::incomplete) {}
-    while (pbx_->PackAndSendCC(X, X) == TaskStatus::incomplete) {}
-    while (pbx_->RecvAndUnpackCC(X, X) == TaskStatus::incomplete) {}
-    while (pbx_->ClearSend() == TaskStatus::incomplete) {}
-    while (pbx_->ClearRecv() == TaskStatus::incomplete) {}
+    pbx_->ExchangeNow(X, X, kNXA);
   }
 }
 
@@ -1184,11 +1172,7 @@ void MHD::UctSeamOwnSide() {
   if (xlocal_) {
     SeamXLocalCopy(pmy_pack, XR, 0, 1);
   } else {
-    while (pbxr_->InitRecv(3) == TaskStatus::incomplete) {}
-    while (pbxr_->PackAndSendCC(XR, XR) == TaskStatus::incomplete) {}
-    while (pbxr_->RecvAndUnpackCC(XR, XR) == TaskStatus::incomplete) {}
-    while (pbxr_->ClearSend() == TaskStatus::incomplete) {}
-    while (pbxr_->ClearRecv() == TaskStatus::incomplete) {}
+    pbxr_->ExchangeNow(XR, XR, 3);
   }
   seam_for("uct_seam_own_xq", DevExeSpace(), 0, nmb1, 0, 3, d.is, d.ie,
   KOKKOS_LAMBDA(const int m, const int sd, const int i) {
@@ -1315,11 +1299,7 @@ void MHD::CsSeamResist(const DvceFaceFld4D<Real> &b0, const DvceArray4D<Real> &e
   if (xlocal_) {
     SeamXLocalCopy(pmy_pack, XR, 0, 1);
   } else {
-    while (pbxr_->InitRecv(3) == TaskStatus::incomplete) {}
-    while (pbxr_->PackAndSendCC(XR, XR) == TaskStatus::incomplete) {}
-    while (pbxr_->RecvAndUnpackCC(XR, XR) == TaskStatus::incomplete) {}
-    while (pbxr_->ClearSend() == TaskStatus::incomplete) {}
-    while (pbxr_->ClearRecv() == TaskStatus::incomplete) {}
+    pbxr_->ExchangeNow(XR, XR, 3);
   }
   seam_for("res_mean_own", DevExeSpace(), 0, nmb1, 0, 3, 0, nc-1, is, ie,
   KOKKOS_LAMBDA(const int m, const int sd, const int c, const int i) {

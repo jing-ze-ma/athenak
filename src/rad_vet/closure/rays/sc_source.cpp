@@ -121,25 +121,11 @@ void RadiationVet::VetRayInit() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::VetRayExchange
-//! \brief cell-centred ghost exchange of a (m, n, k, j, i) array
-
-void RadiationVet::VetRayExchange(DvceArray5D<Real> &a, DvceArray5D<Real> &ac,
-                                  MeshBoundaryValuesCC *pb) {
-  const int nv = static_cast<int>(a.extent(1));
-  while (pb->InitRecv(nv) == TaskStatus::incomplete) {}
-  while (pb->PackAndSendCC(a, ac) == TaskStatus::incomplete) {}
-  while (pb->RecvAndUnpackCC(a, ac) == TaskStatus::incomplete) {}
-  while (pb->ClearSend() == TaskStatus::incomplete) {}
-  while (pb->ClearRecv() == TaskStatus::incomplete) {}
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySourceEnd
 //! \brief ghosts of vray_cs, then the ray cut (after VetRaySource's source kernel)
 
 void RadiationVet::VetRaySourceEnd() {
-  VetRayExchange(vray_cs, vray_cs_c, pbval_vs);
+  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
   // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
   if (pmy_pack->pmesh->layered) {

@@ -1026,8 +1026,6 @@ class RadiationVet {
   DvceArray1D<Real> vray_cnt;  // (1): gd: lateral reads clamped; Cartesian: I < 0 clipped
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
   void VetRaySource();   // ln chi, ln S of a vet_gd build
-  void VetRayExchange(DvceArray5D<Real> &a, DvceArray5D<Real> &ac,
-                      MeshBoundaryValuesCC *pb);
 
   // ---- vet_gd (rays/sc_sph_sweep.cpp): Eddington tensor from an SC sweep along globally
   // fixed (Cartesian) HEALPix directions; sp wedge / cubed sphere

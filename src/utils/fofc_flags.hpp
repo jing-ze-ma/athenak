@@ -79,11 +79,7 @@ inline void Exchange(MeshBlockPack *pack, MeshBoundaryValuesCC *pbv,
     fx_(m,0,k,j,i) = fofc_(m,k,j,i) ? 1.0 : 0.0;
   });
   DvceArray5D<Real> dum("fofc_xc", 1, 1, 1, 1, 1);   // (no refinement)
-  while (pbv->InitRecv(1) == TaskStatus::incomplete) {}
-  while (pbv->PackAndSendCC(fx_, dum) == TaskStatus::incomplete) {}
-  while (pbv->RecvAndUnpackCC(fx_, dum) == TaskStatus::incomplete) {}
-  while (pbv->ClearSend() == TaskStatus::incomplete) {}
-  while (pbv->ClearRecv() == TaskStatus::incomplete) {}
+  pbv->ExchangeNow(fx_, dum, 1);
   // layered mesh: across an interface a coarse ghost is flagged where any child is, a
   // fine ghost takes its coarse cell's flag (the limited prolongation of 0 / 1)
   if (pack->pmesh->layered) pack->pmesh->play->FillCC(fx_, nullptr, -1, nullptr);

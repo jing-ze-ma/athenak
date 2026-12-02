@@ -39,19 +39,6 @@
 #include <mpi.h>
 #endif
 
-namespace {
-
-void Exchange(MeshBoundaryValuesCC *pb, DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
-              const int nvar) {
-  while (pb->InitRecv(nvar) == TaskStatus::incomplete) {}
-  while (pb->PackAndSendCC(a, ca) == TaskStatus::incomplete) {}
-  while (pb->RecvAndUnpackCC(a, ca) == TaskStatus::incomplete) {}
-  while (pb->ClearSend() == TaskStatus::incomplete) {}
-  while (pb->ClearRecv() == TaskStatus::incomplete) {}
-}
-
-}  // namespace
-
 void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   if (restart) return;
   MeshBlockPack *pmbp = pmy_mesh_->pmb_pack;
@@ -130,10 +117,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   pbc->InitializeBuffers(nvar); pbd->InitializeBuffers(nvar);
   pba->SetVectorPairs(nvar, {std::make_pair(4, 5)});
   pbd->SetVectorPairs(nvar, {std::make_pair(2, 3)});
-  Exchange(pba, a, dum, nvar);
-  Exchange(pbb, b, dum, nvar);
-  Exchange(pbc, c, dum, nvar);
-  Exchange(pbd, d, dum, nvar);
+  pba->ExchangeNow(a, dum, nvar);
+  pbb->ExchangeNow(b, dum, nvar);
+  pbc->ExchangeNow(c, dum, nvar);
+  pbd->ExchangeNow(d, dum, nvar);
 
   auto ha = Kokkos::create_mirror_view_and_copy(HostMemSpace(), a);
   auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b);

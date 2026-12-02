@@ -587,6 +587,20 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void MeshBoundaryValuesCC::ExchangeNow
+//! \brief the blocking ghost exchange of the scratch arrays. Each call is retried while
+//! it returns incomplete (a failed call falls through, as at the open-coded sites).
+
+void MeshBoundaryValuesCC::ExchangeNow(DvceArray5D<Real> &a, DvceArray5D<Real> &ca,
+                                       int nvar) {
+  while (InitRecv(nvar) == TaskStatus::incomplete) {}
+  while (PackAndSendCC(a, ca) == TaskStatus::incomplete) {}
+  while (RecvAndUnpackCC(a, ca) == TaskStatus::incomplete) {}
+  while (ClearSend() == TaskStatus::incomplete) {}
+  while (ClearRecv() == TaskStatus::incomplete) {}
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void MeshBoundaryValuesCC::FillPanelCornersCC
 //! \brief Fills the ng x ng corner ghost cells at a cube vertex, where only three panels
 //! meet and the generic corner buffer has no meaningful source. Each corner ghost is

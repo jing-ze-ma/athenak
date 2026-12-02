@@ -338,11 +338,7 @@ void AmModule::AmSpinReturn(const AmFluid &fl) {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     sw_(m,0,k,j,i) = sp_(m,k,j,i);
   });
-  while (pbval_spin->InitRecv(1) == TaskStatus::incomplete) {}
-  while (pbval_spin->PackAndSendCC(spw, spw_c) == TaskStatus::incomplete) {}
-  while (pbval_spin->RecvAndUnpackCC(spw, spw_c) == TaskStatus::incomplete) {}
-  while (pbval_spin->ClearSend() == TaskStatus::incomplete) {}
-  while (pbval_spin->ClearRecv() == TaskStatus::incomplete) {}
+  pbval_spin->ExchangeNow(spw, spw_c, 1);
   const bool cs = pm->use_cubed_sphere;
   const Real eta = am_eta;
   auto u0_ = fl.u0;

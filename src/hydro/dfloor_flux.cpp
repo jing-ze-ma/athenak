@@ -226,11 +226,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     }
   }, Kokkos::Sum<Real>(nlim));
   flu.dfl_n += nlim;
-  while (flu.pbval_dfl->InitRecv(1) == TaskStatus::incomplete) {}
-  while (flu.pbval_dfl->PackAndSendCC(th, flu.dfl_thc) == TaskStatus::incomplete) {}
-  while (flu.pbval_dfl->RecvAndUnpackCC(th, flu.dfl_thc) == TaskStatus::incomplete) {}
-  while (flu.pbval_dfl->ClearSend() == TaskStatus::incomplete) {}
-  while (flu.pbval_dfl->ClearRecv() == TaskStatus::incomplete) {}
+  flu.pbval_dfl->ExchangeNow(th, flu.dfl_thc, 1);
   if (lay != nullptr) lay->FillCC(th, nullptr, -1, nullptr, 0, 1, false);   // (constant)
   auto w0_ = flu.w0, wd = flu.wder;
   const int nvar = NFluid(flu) + flu.nscalars;
@@ -431,12 +427,8 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
   p_ledger::Outflow(ob);
   for (int c = 0; c < 4; ++c) {   // (g and rho of the donors into the ghosts)
     if (c != 3 && c >= nc) continue;
-    while (flu.pbval_dfl->InitRecv(1) == TaskStatus::incomplete) {}
     auto &gc = flu.dfl_g[c];
-    while (flu.pbval_dfl->PackAndSendCC(gc, flu.dfl_thc) == TaskStatus::incomplete) {}
-    while (flu.pbval_dfl->RecvAndUnpackCC(gc, flu.dfl_thc) == TaskStatus::incomplete) {}
-    while (flu.pbval_dfl->ClearSend() == TaskStatus::incomplete) {}
-    while (flu.pbval_dfl->ClearRecv() == TaskStatus::incomplete) {}
+    flu.pbval_dfl->ExchangeNow(gc, flu.dfl_thc, 1);
     if (pm->play != nullptr) pm->play->FillCC(gc, nullptr, -1, nullptr, 0, 1, false);
   }
   // layered: the P a fine donor moves across an interface (per face area, the receiver's
