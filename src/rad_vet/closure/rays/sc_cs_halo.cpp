@@ -25,6 +25,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_halo.hpp"   // ScIpcIdx: per-partner offsets
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -399,9 +400,10 @@ void RadiationVet::ScCsCompact() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScCsHaloC
 //! \brief compact exchange of shell i after pass `pass`: the listed (entry, direction)
-//! values of every partner (ScCsCompact)
+//! values of every partner (ScCsCompact); packed: the send buffer is already packed and
+//! complete (the sweep's early send), so only the messages and the unpack run
 
-void RadiationVet::ScCsHaloC(const int pass, const int i) {
+void RadiationVet::ScCsHaloC(const int pass, const int i, const bool packed) {
 #if MPI_PARALLEL_ENABLED
   const ScCsCl &E = vgd_cscl[vgd_cscur];
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -426,7 +428,7 @@ void RadiationVet::ScCsHaloC(const int pass, const int i) {
   }
   Real *sbp = sb_.data();
   Real *rbp = rb_.data();
-  if (ns > 0) {
+  if (ns > 0 && !packed) {
     Kokkos::parallel_for("vet_vgdcs_cpack",
                          ScLight(DevExeSpace(), 0, static_cast<int>(ns)),
     KOKKOS_LAMBDA(const int o) {
@@ -435,7 +437,7 @@ void RadiationVet::ScCsHaloC(const int pass, const int i) {
       sbp[o] = a_(S_(e,0),d,S_(e,1),S_(e,2),i);
     });
   }
-  Kokkos::fence();
+  if (!packed) {Kokkos::fence();}
   Kokkos::Timer tq;
   std::vector<MPI_Request> req;
   for (int p = 0; p < np; ++p) {
@@ -473,15 +475,6 @@ void RadiationVet::ScCsHaloC(const int pass, const int i) {
 #endif
 }
 
-namespace {
-
-// per-partner offsets of the merged two-set exchange (ScCsHaloCX)
-constexpr int VGD_CSX_NS = 32;
-
-struct ScCsXIdx {int v[VGD_CSX_NS + 1];};
-
-}  // namespace
-
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::ScCsHaloCX
 //! \brief both compact exchanges of shell i of a fused two-set sweep in one round (one
@@ -497,7 +490,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
   const int n1 = indcs.nx1;
   const int n = vgd_n;
   const int np = static_cast<int>(vgd_csprk.size());
-  if (np > VGD_CSX_NS) {return false;}
+  if (np > VGD_IPC_NS) {return false;}
   const size_t sl = static_cast<size_t>(pass)*n1 + (i - indcs.is);
   const int64_t *soA = &EA.so[sl*(np + 1)];
   const int64_t *roA = &EA.ro[sl*(np + 1)];
@@ -519,7 +512,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
     Kokkos::realloc(vgd_csrb, static_cast<size_t>(nrA + nrB));
   }
   // per-set list offsets relative to the shell's first value, and the merged offsets
-  ScCsXIdx sa{}, sb{}, ra{}, rb{}, sm{}, rm{};
+  ScIpcIdx sa{}, sb{}, ra{}, rb{}, sm{}, rm{};
   for (int p = 0; p <= np; ++p) {
     sa.v[p] = static_cast<int>(soA[p] - s0A);
     sb.v[p] = static_cast<int>(soB[p] - s0B);
@@ -546,7 +539,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
     KOKKOS_LAMBDA(const int c) {
       const bool b = (c >= nsa);
       const int o = b ? (c - nsa) : c;
-      const ScCsXIdx &sx = b ? sb : sa;
+      const ScIpcIdx &sx = b ? sb : sa;
       int p = 0;
       while (p + 1 < npk && sx.v[p+1] <= o) {++p;}
       const int x = b ? siB_(s0B + o) : siA_(s0A + o);
@@ -584,7 +577,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
     KOKKOS_LAMBDA(const int c) {
       const bool b = (c >= nra);
       const int o = b ? (c - nra) : c;
-      const ScCsXIdx &rx = b ? rb : ra;
+      const ScIpcIdx &rx = b ? rb : ra;
       int p = 0;
       while (p + 1 < npk && rx.v[p+1] <= o) {++p;}
       const int x = b ? riB_(r0B + o) : riA_(r0A + o);

@@ -1382,7 +1382,7 @@ class RadiationVet {
   Kokkos::View<int *, LayoutWrapper, DevMemSpace> vgd_csmiss;   // reads not in the mask
   double vgd_csnbuild = 0.0, vgd_cstbuild = 0.0, vgd_csvsent = 0.0, vgd_csvdense = 0.0;
   void ScCsCompact();
-  void ScCsHaloC(const int pass, const int i);
+  void ScCsHaloC(const int pass, const int i, const bool packed = false);
   bool ScCsHaloCX(const int pass, const int i, const int eb);
   DvceArray1D<int> vgd_cslst;               // per-pass branch lists
   // vet_gd_halo_compact = 0 (off), 1 (pass branch), 2 (+ ray reach): compact messages

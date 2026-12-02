@@ -484,55 +484,10 @@ void RadiationVet::ScCsSweepT() {
       Kokkos::Timer th;
       if (early) {
 #if MPI_PARALLEL_ENABLED
-        // early send: pack done (event); messages of ScCsHaloC, then the unpack
-        // (stream-ordered after the shell kernel)
-        const ScCsCl &E = vgd_cscl[vgd_cscur];
-        const int np = static_cast<int>(vgd_csprk.size());
-        const size_t sl = static_cast<size_t>(pass)*n1 + l;
-        const int64_t *so = &E.so[sl*(np + 1)];
-        const int64_t *ro = &E.ro[sl*(np + 1)];
-        const int64_t s0 = so[0], ns = so[np] - so[0];
-        const int64_t r0 = ro[0], nr = ro[np] - ro[0];
-        if (static_cast<int64_t>(vgd_cssb.extent(0)) < ns ||
-            static_cast<int64_t>(vgd_csrb.extent(0)) < nr) {
-          ScCsFatal("cs early send: message buffer too small");
-        }
+        // early send: pack done (event); messages and unpack of ScCsHaloC
+        // (the unpack stream-ordered after the shell kernel)
         eev.Wait();
-        Kokkos::Timer tq;
-        std::vector<MPI_Request> req;
-        for (int p = 0; p < np; ++p) {
-          const int rk = vgd_csprk[p];
-          const int64_t cr = ro[p+1] - ro[p], cs = so[p+1] - so[p];
-          if (cr > 0) {
-            req.emplace_back();
-            MPI_Irecv(vgd_csrb.data() + (ro[p] - r0), static_cast<int>(cr),
-                      MPI_ATHENA_REAL, rk, 7103, MPI_COMM_WORLD, &req.back());
-          }
-          if (cs > 0) {
-            req.emplace_back();
-            MPI_Isend(vgd_cssb.data() + (so[p] - s0), static_cast<int>(cs),
-                      MPI_ATHENA_REAL, rk, 7103, MPI_COMM_WORLD, &req.back());
-            vgd_nbyte += static_cast<Real>(cs)*sizeof(Real);
-          }
-        }
-        MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
-        vgd_tmpi += tq.seconds();
-        vgd_nexch += 1.0;
-        vgd_csvsent += static_cast<double>(ns);
-        vgd_csvdense += static_cast<double>(vgd_csnsnd)*n;
-        if (nr > 0) {
-          auto a_ = vgd_i;
-          auto R_ = vgd_csrl;
-          auto ri_ = E.ri;
-          const Real *rbp = vgd_csrb.data();
-          Kokkos::parallel_for("vet_vgdcs_cunpack",
-                               ScLight(DevExeSpace(), 0, static_cast<int>(nr)),
-          KOKKOS_LAMBDA(const int o) {
-            const int x = ri_(r0 + o);
-            const int e = x/n, d = x - e*n;
-            a_(R_(e,0),d,R_(e,1),R_(e,2),i) = rbp[o];
-          });
-        }
+        ScCsHaloC(pass, i, true);
 #endif
       } else if (ccl) {
         // fused sweep: both sets in one round (ScCsHaloCX), else two exchanges
