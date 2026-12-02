@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -168,61 +169,81 @@ struct ReproRed {
   bool references_scalar() const {return refs;}
 };
 
-//! merge n accumulators over all MPI ranks in place (Allgather of the raw words, then
-//! Join: exact, so the rank order does not matter); nothing to do on one rank
+#if MPI_PARALLEL_ENABLED
+//! MPI reduction of exact accumulators: a record is n ReproSums plus (mx) one max of a
+//! non-negative Real as its bit pattern, n from the record's size.  Join is exact
+//! (integer folds), so any reduction tree gives the same bits on every rank
+template <bool MX>
+inline void ReproMpiJoin(void *in, void *io, int *len, MPI_Datatype *dt) {
+  constexpr int nw = static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t));
+  int sz;
+  MPI_Type_size(*dt, &sz);
+  const int nt = sz/static_cast<int>(sizeof(std::int64_t)), n = (nt - (MX ? 1 : 0))/nw;
+  auto *a = static_cast<const std::int64_t *>(in);
+  auto *b = static_cast<std::int64_t *>(io);
+  for (int r = 0; r < *len; ++r, a += nt, b += nt) {
+    for (int q = 0; q < n; ++q) {
+      ReproSum x, y;
+      std::memcpy(&x, a + q*nw, sizeof(ReproSum));
+      std::memcpy(&y, b + q*nw, sizeof(ReproSum));
+      y.Join(x);
+      std::memcpy(b + q*nw, &y, sizeof(ReproSum));
+    }
+    if (!MX) {continue;}
+    Real u, v;
+    std::memcpy(&u, a + n*nw, sizeof(Real));
+    std::memcpy(&v, b + n*nw, sizeof(Real));
+    if (u > v) {std::memcpy(b + n*nw, &u, sizeof(Real));}
+  }
+}
+
+//! one MPI_Allreduce of n accumulators (+ mx): a contiguous record type per size, kept
+inline void ReproAllreduce(void *buf, const int n, const bool mx) {
+  static_assert(sizeof(ReproSum) % sizeof(std::int64_t) == 0, "ReproSum padding");
+  static MPI_Op op[2] = {MPI_OP_NULL, MPI_OP_NULL};
+  static std::map<int, MPI_Datatype> ty;
+  if (op[mx] == MPI_OP_NULL) {
+    MPI_Op_create(mx ? &ReproMpiJoin<true> : &ReproMpiJoin<false>, 1, &op[mx]);
+  }
+  const int nt = n*static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t)) + (mx ? 1 : 0);
+  auto it = ty.find(nt);
+  if (it == ty.end()) {
+    MPI_Datatype t;
+    MPI_Type_contiguous(nt, MPI_INT64_T, &t);
+    MPI_Type_commit(&t);
+    it = ty.emplace(nt, t).first;
+  }
+  MPI_Allreduce(MPI_IN_PLACE, buf, 1, it->second, op[mx], MPI_COMM_WORLD);
+}
+#endif
+
+//! merge n accumulators over all MPI ranks in place (one Allreduce of exact Joins: the
+//! rank order and the tree do not matter); nothing to do on one rank
 inline void AllMerge(ReproSum *v, const int n) {
 #if MPI_PARALLEL_ENABLED
   int nr = 1;
   MPI_Comm_size(MPI_COMM_WORLD, &nr);
   if (nr <= 1 || n <= 0) {return;}
-  static_assert(sizeof(ReproSum) % sizeof(std::int64_t) == 0, "ReproSum padding");
-  const int nw = static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t));
-  std::vector<std::int64_t> mine(static_cast<std::size_t>(n)*nw);
-  std::memcpy(mine.data(), v, static_cast<std::size_t>(n)*sizeof(ReproSum));
-  std::vector<std::int64_t> all(mine.size()*nr);
-  MPI_Allgather(mine.data(), n*nw, MPI_INT64_T, all.data(), n*nw, MPI_INT64_T,
-                MPI_COMM_WORLD);
-  for (int q = 0; q < n; ++q) {v[q].Init();}
-  for (int r = 0; r < nr; ++r) {
-    for (int q = 0; q < n; ++q) {
-      ReproSum o;
-      std::memcpy(&o, all.data() + (static_cast<std::size_t>(r)*n + q)*nw,
-                  sizeof(ReproSum));
-      v[q].Join(o);
-    }
-  }
+  ReproAllreduce(v, n, false);
 #else
   (void) v; (void) n;
 #endif
 }
 
-//! AllMerge of n accumulators plus the global max of mx >= 0 in ONE MPI call (
-//! the max rides in the gathered words as its bit pattern)
+//! AllMerge of n accumulators plus the global max of mx >= 0 in ONE MPI call (the max
+//! rides in the record as its bit pattern)
 inline void AllMergeMax(ReproSum *v, const int n, Real &mx) {
 #if MPI_PARALLEL_ENABLED
   int nr = 1;
   MPI_Comm_size(MPI_COMM_WORLD, &nr);
   if (nr <= 1) {return;}
   const int nw = static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t));
-  const int nt = n*nw + 1;
-  std::vector<std::int64_t> mine(nt);
-  std::memcpy(mine.data(), v, static_cast<std::size_t>(n)*sizeof(ReproSum));
-  std::memcpy(mine.data() + n*nw, &mx, sizeof(Real));
-  std::vector<std::int64_t> all(static_cast<std::size_t>(nt)*nr);
-  MPI_Allgather(mine.data(), nt, MPI_INT64_T, all.data(), nt, MPI_INT64_T,
-                MPI_COMM_WORLD);
-  for (int q = 0; q < n; ++q) {v[q].Init();}
-  for (int r = 0; r < nr; ++r) {
-    const std::int64_t *b = all.data() + static_cast<std::size_t>(r)*nt;
-    for (int q = 0; q < n; ++q) {
-      ReproSum o;
-      std::memcpy(&o, b + q*nw, sizeof(ReproSum));
-      v[q].Join(o);
-    }
-    Real m;
-    std::memcpy(&m, b + n*nw, sizeof(Real));
-    mx = (m > mx) ? m : mx;
-  }
+  std::vector<std::int64_t> b(n*nw + 1);
+  std::memcpy(b.data(), v, static_cast<std::size_t>(n)*sizeof(ReproSum));
+  std::memcpy(b.data() + n*nw, &mx, sizeof(Real));
+  ReproAllreduce(b.data(), n, true);
+  std::memcpy(v, b.data(), static_cast<std::size_t>(n)*sizeof(ReproSum));
+  std::memcpy(&mx, b.data() + n*nw, sizeof(Real));
 #else
   (void) v; (void) n; (void) mx;
 #endif
