@@ -59,10 +59,7 @@ void HseMaxwellBlockend(MeshBlockPack *pmbp, const F &mxdiv, DvceArray5D<Real> &
     // plain scalars; only same-panel ghosts are read
     hse_mx_pbv_->cs_noresample = true;
   }
-  while (hse_mx_pbv_->InitRecv(ng) == TaskStatus::incomplete) {}
-  while (hse_mx_pbv_->PackAndSendCC(q, q) == TaskStatus::incomplete) {}
-  while (hse_mx_pbv_->RecvAndUnpackCC(q, q) == TaskStatus::incomplete) {}
-  while (hse_mx_pbv_->ClearSend() == TaskStatus::incomplete) {}
+  hse_mx_pbv_->ExchangeNow(q, q, ng);
 }
 
 void HydrostaticEquilibrium(Mesh *pm) {
