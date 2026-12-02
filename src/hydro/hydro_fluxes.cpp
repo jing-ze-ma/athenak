@@ -249,9 +249,9 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
     if (use_spherical_polar || str_r1_) {
         GridPiecewiseLinearX1(member, eos_, wb_option_, use_wb_rho_,
                               use_wellbalance_dynamic_,
-                              use_wb_x1_, wb_rmax_, wb_phimax_,
+                              use_wb_x1_, wb_rmax_,
                               m, k, j, il-1, iu, w0_, x1v_, x1f_, phicc_wb_,
-                              phi_wb_x1f_, wbq0_, wl, wr, wb_all_);
+                              phi_wb_x1f_, wbq0_, true, wl, wr, wb_all_, wb_phimax_);
       } else {
     if (wb_all_) {   // x1 through the same routine (w = 1)
       WbAllPLM(member, use_wb_rho_, 1, m, k, j, il-1, iu, w0_, wbq0_, wbw_, wl, wr);
@@ -289,11 +289,12 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
       // hydrostatic gradient back into the solver's pressure and unbalance the scheme.
       if (use_spherical_polar || str_r1_) {
         GridPiecewiseLinearDerX1(member, eos_, wb_option_, use_wellbalance_dynamic_,
-                                 use_wb_x1_, wb_rmax_, wb_phimax_,
+                                 use_wb_x1_, wb_rmax_,
                                  use_wellbalance_static_reconst_perturb_,
                                  pwb_, pfacewb_x1f,
                                  m, k, j, il-1, iu, w0_, wder_,
-                                 x1v_, x1f_, phicc_wb_, phi_wb_x1f_, wbq0_, dl, dr);
+                                 x1v_, x1f_, phicc_wb_, phi_wb_x1f_, wbq0_, dl, dr,
+                                 wb_phimax_);
       } else if (use_wellbalance_static_reconst_perturb_) {
         WbStaticPiecewiseLinearDerX1(member, m, k, j, il-1, iu,
                                      pwb_, pfacewb_x1f,
