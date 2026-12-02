@@ -49,6 +49,17 @@ Real CsKeMom(const Real m1, const Real m2, const Real m3, const Real c) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CsEmagFace
+//! \brief |B|^2/2 on the gnomonic cubed sphere from the cell's face-normal components
+//! (q1 = B.rhat, b2 = B.nhat_xi, b3 = B.nhat_eta; nhat_xi.nhat_eta = -c, s = sin_cell):
+//! the orthonormal triple of GnomonicEquiangleRaiseVelMHD, (q1, (b2 + c b3)/s, b3)
+
+KOKKOS_INLINE_FUNCTION
+Real CsEmagFace(const Real q1, const Real b2, const Real b3, const Real c, const Real s) {
+  return 0.5*(SQR(q1) + SQR((b2 + c*b3)/s) + SQR(b3));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real EintFromCons
 //! \brief e = u0(IEN) - rho*Phi - KE, with KE on the gnomonic metric when cs is set.
 //! `cosc` is cos_cell(m,k,j) (ignored unless cs); `phi` is phicc0(m,k,j,i) (ignored

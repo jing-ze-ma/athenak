@@ -17,6 +17,7 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cell_locations.hpp"
+#include "utils/eint_from_cons.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
@@ -133,19 +134,18 @@ Real VetEmagCell(const F &b1f, const F &b2f, const F &b3f, const bool sph,
 //----------------------------------------------------------------------------------------
 //! \fn Real VetEmagCs
 //! \brief cubed sphere: |B|^2/2 of the orthonormal triple of the MHD C2P (faces hold
-//! B.nhat, nhat_xi.nhat_eta = -c): bx = B.rhat (CellCenteredRadialFld), by = (b_xi +
-//! c b_eta)/s, bz = b_eta, i.e. the metric |B|^2 = bx^2 + (b2^2 + 2c b2 b3 + b3^2)/s^2
+//! B.nhat, nhat_xi.nhat_eta = -c): CsEmagFace of the face means (x1:
+//! CellCenteredRadialFld)
 
 template <class F, class C>
 KOKKOS_INLINE_FUNCTION
 Real VetEmagCs(const F &b1f, const F &b2f, const F &b3f, const C &cc, const C &sn,
                const DvceArray2D<Real> &x1v, const DvceArray2D<Real> &x1f,
                const int m, const int k, const int j, const int i) {
-  const Real bx = CellCenteredRadialFld(b1f(m,k,j,i), b1f(m,k,j,i+1), x1f(m,i),
-                                        x1f(m,i+1), x1v(m,i));
-  const Real bz = 0.5*(b3f(m,k,j,i) + b3f(m,k+1,j,i));
-  const Real by = (0.5*(b2f(m,k,j,i) + b2f(m,k,j+1,i)) + cc(m,k,j)*bz)/sn(m,k,j);
-  return 0.5*(bx*bx + by*by + bz*bz);
+  return CsEmagFace(CellCenteredRadialFld(b1f(m,k,j,i), b1f(m,k,j,i+1), x1f(m,i),
+                                          x1f(m,i+1), x1v(m,i)),
+                    0.5*(b2f(m,k,j,i) + b2f(m,k,j+1,i)),
+                    0.5*(b3f(m,k,j,i) + b3f(m,k+1,j,i)), cc(m,k,j), sn(m,k,j));
 }
 
 } // namespace radvet
