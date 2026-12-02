@@ -23,6 +23,8 @@ void Advect(TeamMember_t const &member, const EOS_Data &eos,
   int ivz = IVX + ((ivx-IVX) + 2)%3;
 
   par_for_inner(member, il, iu, [&](const int i) {
+    // no energy flux (the diffusion fluxes add to it with +=; it must start at 0)
+    if (eos.is_ideal) flx(m,IEN,k,j,i) = 0.0;
     //  Compute upwind fluxes
     if (wl(ivx,i) >= 0.0) {
       flx(m,IDN,k,j,i) = wl(IDN,i)*wl(ivx,i);
