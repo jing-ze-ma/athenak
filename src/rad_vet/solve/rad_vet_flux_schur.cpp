@@ -296,11 +296,11 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
       }
     });
   }
-  // periodic lines (not the cubed sphere, one F sweep): the folds from the gathered
-  // segments (FluxTileGather), the same joins in the same order as the rounds
+  // periodic lines (not the cubed sphere or layers, one F sweep): the folds from the
+  // gathered segments (FluxTileGather), the same joins in the same order as the rounds
   bool gat[3] = {false, false, false};
   for (int d = 0; d < x.nf; ++d) {
-    gat[d] = per[d] && nbk[d] >= 2 && !cub && cln_fsweeps <= 1;
+    gat[d] = per[d] && nbk[d] >= 2 && !cub && !pm->layered && cln_fsweeps <= 1;
     if (gat[d]) FluxTileGather(d, nk[d], nbk[d]);
   }
   // the passes of rounds of each group of directions (FluxSchur)
