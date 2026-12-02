@@ -955,7 +955,7 @@ void BoxConvProfileDump(Mesh *pm) {
       const Real pg = w0(m,IPR,k,j,i);
       Real ei = u0(m,IEN,k,j,i) - 0.5*d*(v1*v1 + v2*v2 + v3*v3);
       if (mhdb) {
-        ei -= radvet::VetEmagCell(bb1, bb2, bb3, false, false, cx1v, cx1f, cx2v, cx2f,
+        ei -= radvet::VetEmagCell(bb1, bb2, bb3, false, cx1v, cx1f, cx2v, cx2f,
                                     cx3v, cx3f, m, k, j, i);
       }
       ls.the_array[0] += d;
@@ -2328,7 +2328,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     u0(m,IEN,k,j,i) = e*efac + 0.5*d*v1*v1;
     if (etotgrav) u0(m,IEN,k,j,i) += d*g0*(z - zmin);
     if (mhdic) {
-      u0(m,IEN,k,j,i) += radvet::VetEmagCell(bic1, bic2, bic3, false, false, cx1v, cx1f,
+      u0(m,IEN,k,j,i) += radvet::VetEmagCell(bic1, bic2, bic3, false, cx1v, cx1f,
                                             cx2v, cx2f, cx3v, cx3f, m, k, j, i);
     }
   });
@@ -2721,7 +2721,7 @@ void BoxConvSrcs(Mesh *pm, Real bdt) {
                            + SQR(u0(m,IM3,k,j,ic)))/d;
           if (etotgrav) ei -= d*phit(m,k,j,ic);
           if (mhdb) {
-            ei -= radvet::VetEmagCell(bb1, bb2, bb3, false, false, cx1v, cx1f, cx2v, cx2f,
+            ei -= radvet::VetEmagCell(bb1, bb2, bb3, false, cx1v, cx1f, cx2v, cx2f,
                                         cx3v, cx3f, m, k, j, ic);
           }
           // guard the EOS call: a tabulated EOS takes log10(e) and would write a NaN
@@ -2979,7 +2979,7 @@ void BoxConvHistory(HistoryData *pdata, Mesh *pm) {
                        + SQR(u0(m,IM3,k,j,i)))*id;
       if (etotgrav) eg -= d*phicc(m,k,j,i);
       if (mhdb) {
-        eg -= radvet::VetEmagCell(bb1, bb2, bb3, false, false, cx1v, cx1f, cx2v, cx2f,
+        eg -= radvet::VetEmagCell(bb1, bb2, bb3, false, cx1v, cx1f, cx2v, cx2f,
                                     cx3v, cx3f, m, k, j, i);
       }
       const Real dv = size.d_view(m).dx1*size.d_view(m).dx2*size.d_view(m).dx3;
@@ -3229,7 +3229,7 @@ void BoxConvBC(Mesh *pm) {
                  + SQR(u0(m,IM3,km,jm,im)))*di;
     if (etotgrav) e_i -= d_i*phicc(m,km,jm,im);
     if (mhd) {
-      e_i -= radvet::VetEmagCell(bb1, bb2, bb3, false, false, cx1v, cx1f, cx2v, cx2f,
+      e_i -= radvet::VetEmagCell(bb1, bb2, bb3, false, cx1v, cx1f, cx2v, cx2f,
                                 cx3v, cx3f, m, km, jm, im);
     }
   };
@@ -3426,7 +3426,7 @@ void BoxConvBC(Mesh *pm) {
     Real et = e + 0.5*d*(v1*v1 + v2*v2 + v3*v3);
     if (etotgrav) et += d*g0*(zg - zmin);
     if (mhd) {
-      et += radvet::VetEmagCell(bb1, bb2, bb3, false, false, cx1v, cx1f, cx2v, cx2f,
+      et += radvet::VetEmagCell(bb1, bb2, bb3, false, cx1v, cx1f, cx2v, cx2f,
                                cx3v, cx3f, m, k, j, i);
     }
     u0(m,IEN,k,j,i) = et;

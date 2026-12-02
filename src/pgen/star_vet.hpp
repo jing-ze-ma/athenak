@@ -501,8 +501,7 @@ Real StarKeCs(const Real m1, const Real m2, const Real m3, const Real d, const R
 void StarGravity(Mesh *pm, const Real bdt);
 void StarWallFlux(Mesh *pm);
 //! |B|^2/2 of the cell field as the MHD C2P forms it: spherical polar the x_v-weighted
-//! face means (VetEmagCell), the cubed sphere the orthonormal triple of
-//! RadiationVet::EmagBuild (bx = B.rhat, by = (b_xi + c b_eta)/s, bz = b_eta)
+//! face means (VetEmagCell), the cubed sphere the metric form (VetEmagCs)
 KOKKOS_INLINE_FUNCTION
 Real StarEmagCell(const DvceArray4D<Real> &b1, const DvceArray4D<Real> &b2,
                   const DvceArray4D<Real> &b3, const bool cs, const DvceArray3D<Real> &cc,
@@ -511,15 +510,8 @@ Real StarEmagCell(const DvceArray4D<Real> &b1, const DvceArray4D<Real> &b2,
                   const DvceArray2D<Real> &x2f, const DvceArray2D<Real> &x3v,
                   const DvceArray2D<Real> &x3f, const int m, const int k, const int j,
                   const int i) {
-  if (!cs) {
-    return radvet::VetEmagCell(b1, b2, b3, true, false, x1v, x1f, x2v, x2f, x3v, x3f, m,
-                               k, j, i);
-  }
-  const Real bx = CellCenteredRadialFld(b1(m,k,j,i), b1(m,k,j,i+1), x1f(m,i),
-                                        x1f(m,i+1), x1v(m,i));
-  const Real bz = 0.5*(b3(m,k,j,i) + b3(m,k+1,j,i));
-  const Real by = (0.5*(b2(m,k,j,i) + b2(m,k,j+1,i)) + cc(m,k,j)*bz)/sn(m,k,j);
-  return 0.5*(bx*bx + by*by + bz*bz);
+  return cs ? radvet::VetEmagCs(b1, b2, b3, cc, sn, x1v, x1f, m, k, j, i) :
+         radvet::VetEmagCell(b1, b2, b3, true, x1v, x1f, x2v, x2f, x3v, x3f, m, k, j, i);
 }
 //! the host copy of |B|^2/2 per cell (all cells) for the host-side rebalances
 //! (StarIcPost, StarIcEquil): 0 without <mhd>

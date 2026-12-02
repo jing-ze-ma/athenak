@@ -304,9 +304,11 @@ DvceArray4D<Real> RhseEmag(Mesh *pm) {
   const bool sp = pm->use_spherical_polar, cs = pm->use_cubed_sphere;
   auto x1v = pmbp->pcoord->x1v, x1f = pmbp->pcoord->xx1f, x2v = pmbp->pcoord->x2v;
   auto x2f = pmbp->pcoord->xx2f, x3v = pmbp->pcoord->x3v, x3f = pmbp->pcoord->xx3f;
+  auto cc = pmbp->pcoord->cos_cell, sn = pmbp->pcoord->sin_cell;
   par_for("rhse_emag", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    em(m,k,j,i) = radvet::VetEmagCell(b1f, b2f, b3f, sp, cs, x1v, x1f, x2v, x2f, x3v, x3f,
+    em(m,k,j,i) = cs ? radvet::VetEmagCs(b1f, b2f, b3f, cc, sn, x1v, x1f, m, k, j, i) :
+                  radvet::VetEmagCell(b1f, b2f, b3f, sp, x1v, x1f, x2v, x2f, x3v, x3f,
                                       m, k, j, i);
   });
   return em;

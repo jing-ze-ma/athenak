@@ -8,7 +8,8 @@
 //! \file rad_vet_fluid.hpp
 //! \brief FluidRef: one accessor for the fluid VET couples to (<hydro> or <mhd>).
 //! FluidRef::Get(pmbp) returns shallow View handles plus flags and EOS. Under MHD the
-//! conserved energy carries |B|^2/2, removed with the C2P cell field (VetEmagCell).
+//! conserved energy carries |B|^2/2, removed with the C2P cell field (VetEmagCell; cubed
+//! sphere VetEmagCs).
 
 #include <utility>
 
@@ -99,12 +100,12 @@ struct FaceMix {
 //----------------------------------------------------------------------------------------
 //! \fn Real VetEmagCell
 //! \brief |B|^2/2 of the cell field, averaged from faces exactly as the MHD ConsToPrim
-//! does (sph: x_v-weighted; cs: CellCenteredRadialFld in x1; else plain means).
+//! does (sph: x_v-weighted; else plain means); the cubed sphere takes VetEmagCs.
 //! A hydro caller may pass any 4-D View as never-read face arrays; F is a View or FaceMix.
 
 template <class F>
 KOKKOS_INLINE_FUNCTION
-Real VetEmagCell(const F &b1f, const F &b2f, const F &b3f, const bool sph, const bool csr,
+Real VetEmagCell(const F &b1f, const F &b2f, const F &b3f, const bool sph,
                 const DvceArray2D<Real> &x1v, const DvceArray2D<Real> &x1f,
                 const DvceArray2D<Real> &x2v, const DvceArray2D<Real> &x2f,
                 const DvceArray2D<Real> &x3v, const DvceArray2D<Real> &x3f,
@@ -122,12 +123,28 @@ Real VetEmagCell(const F &b1f, const F &b2f, const F &b3f, const bool sph, const
     rw = (x3v(m,k)-x3f(m,k))/(x3f(m,k+1)-x3f(m,k));
     bz = lw*b3f(m,k,j,i) + rw*b3f(m,k+1,j,i);
   } else {
-    bx = csr ? CellCenteredRadialFld(b1f(m,k,j,i), b1f(m,k,j,i+1),
-                                     x1f(m,i), x1f(m,i+1), x1v(m,i))
-             : 0.5*(b1f(m,k,j,i) + b1f(m,k,j,i+1));
+    bx = 0.5*(b1f(m,k,j,i) + b1f(m,k,j,i+1));
     by = 0.5*(b2f(m,k,j,i) + b2f(m,k,j+1,i));
     bz = 0.5*(b3f(m,k,j,i) + b3f(m,k+1,j,i));
   }
+  return 0.5*(bx*bx + by*by + bz*bz);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real VetEmagCs
+//! \brief cubed sphere: |B|^2/2 of the orthonormal triple of the MHD C2P (faces hold
+//! B.nhat, nhat_xi.nhat_eta = -c): bx = B.rhat (CellCenteredRadialFld), by = (b_xi +
+//! c b_eta)/s, bz = b_eta, i.e. the metric |B|^2 = bx^2 + (b2^2 + 2c b2 b3 + b3^2)/s^2
+
+template <class F, class C>
+KOKKOS_INLINE_FUNCTION
+Real VetEmagCs(const F &b1f, const F &b2f, const F &b3f, const C &cc, const C &sn,
+               const DvceArray2D<Real> &x1v, const DvceArray2D<Real> &x1f,
+               const int m, const int k, const int j, const int i) {
+  const Real bx = CellCenteredRadialFld(b1f(m,k,j,i), b1f(m,k,j,i+1), x1f(m,i),
+                                        x1f(m,i+1), x1v(m,i));
+  const Real bz = 0.5*(b3f(m,k,j,i) + b3f(m,k+1,j,i));
+  const Real by = (0.5*(b2f(m,k,j,i) + b2f(m,k,j+1,i)) + cc(m,k,j)*bz)/sn(m,k,j);
   return 0.5*(bx*bx + by*by + bz*bz);
 }
 
