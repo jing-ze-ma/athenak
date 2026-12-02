@@ -93,23 +93,10 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
     // else use simple linear average of face-centered fields
     } else {
       if (use_spherical_polar) {
-        Real lw, rw;
         const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
         const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
-        if ((rin_ && i < wis_) || (rout_ && i > wie_)) {
-          u.bx = CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_,
-                                           rin_, rout_);
-        } else {
-          lw = (x1f_(m,i+1)-x1v_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
-          rw = (x1v_(m,i)-x1f_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
-          u.bx = lw*b.x1f(m,k,j,i) + rw*b.x1f(m,k,j,i+1);
-        }
-        lw = (x2f_(m,j+1)-x2v_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
-        rw = (x2v_(m,j)-x2f_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
-        u.by = lw*b.x2f(m,k,j,i) + rw*b.x2f(m,k,j+1,i);
-        lw = (x3f_(m,k+1)-x3v_(m,k))/(x3f_(m,k+1)-x3f_(m,k));
-        rw = (x3v_(m,k)-x3f_(m,k))/(x3f_(m,k+1)-x3f_(m,k));
-        u.bz = lw*b.x3f(m,k,j,i) + rw*b.x3f(m,k+1,j,i);
+        SphCellCenteredB(b, x1f_, x1v_, x2f_, x2v_, x3f_, x3v_, m, k, j, i, wis_, wie_,
+                         rin_, rout_, u.bx, u.by, u.bz);
       } else {
       // cubed sphere: the stretched radial centre is not the face midpoint
       // (CellCenteredRadialFld), as in GnomonicEquiangleRaiseVelMHD

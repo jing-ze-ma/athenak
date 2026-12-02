@@ -85,19 +85,8 @@ void GeneralMHD::ConsToPrimFrozen(DvceArray5D<Real> &cons,
     const bool rin_ = wbc_.d_view(m,BoundaryFace::inner_x1) == BoundaryFlag::reflect;
     const bool rout_ = wbc_.d_view(m,BoundaryFace::outer_x1) == BoundaryFlag::reflect;
     if (use_spherical_polar) {
-      Real lw, rw;
-      lw = (x1f_(m,i+1)-x1v_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
-      rw = (x1v_(m,i)-x1f_(m,i))/(x1f_(m,i+1)-x1f_(m,i));
-      bx = ((rin_ && i < wis_) || (rout_ && i > wie_)) ?
-          CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_, rin_,
-                                    rout_) :
-          lw*b.x1f(m,k,j,i) + rw*b.x1f(m,k,j,i+1);
-      lw = (x2f_(m,j+1)-x2v_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
-      rw = (x2v_(m,j)-x2f_(m,j))/(x2f_(m,j+1)-x2f_(m,j));
-      by = lw*b.x2f(m,k,j,i) + rw*b.x2f(m,k,j+1,i);
-      lw = (x3f_(m,k+1)-x3v_(m,k))/(x3f_(m,k+1)-x3f_(m,k));
-      rw = (x3v_(m,k)-x3f_(m,k))/(x3f_(m,k+1)-x3f_(m,k));
-      bz = lw*b.x3f(m,k,j,i) + rw*b.x3f(m,k+1,j,i);
+      SphCellCenteredB(b, x1f_, x1v_, x2f_, x2v_, x3f_, x3v_, m, k, j, i, wis_, wie_,
+                       rin_, rout_, bx, by, bz);
     } else {
       bx = cs_str_x1_ ?
           CellCenteredRadialFldWall(b.x1f, x1f_, x1v_, m, k, j, i, wis_, wie_, rin_,

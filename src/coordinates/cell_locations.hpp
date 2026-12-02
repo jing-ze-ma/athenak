@@ -88,6 +88,34 @@ Real CellCenteredRadialFldWall(const FaceView &b1f, const PosView &x1f,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void SphCellCenteredB()
+//! \brief spherical polar cell-centred field from the face field, as ConsToPrim forms
+//! it (ideal/general MHD and the frozen EOS share it): face-distance weights in each
+//! direction, CellCenteredRadialFldWall behind a reflecting radial wall.
+template <typename FaceFld, typename PosView>
+KOKKOS_INLINE_FUNCTION
+void SphCellCenteredB(const FaceFld &b, const PosView &x1f, const PosView &x1v,
+                      const PosView &x2f, const PosView &x2v, const PosView &x3f,
+                      const PosView &x3v, const int m, const int k, const int j,
+                      const int i, const int is, const int ie, const bool rin,
+                      const bool rout, Real &bx, Real &by, Real &bz) {
+  Real lw, rw;
+  if ((rin && i < is) || (rout && i > ie)) {
+    bx = CellCenteredRadialFldWall(b.x1f, x1f, x1v, m, k, j, i, is, ie, rin, rout);
+  } else {
+    lw = (x1f(m,i+1)-x1v(m,i))/(x1f(m,i+1)-x1f(m,i));
+    rw = (x1v(m,i)-x1f(m,i))/(x1f(m,i+1)-x1f(m,i));
+    bx = lw*b.x1f(m,k,j,i) + rw*b.x1f(m,k,j,i+1);
+  }
+  lw = (x2f(m,j+1)-x2v(m,j))/(x2f(m,j+1)-x2f(m,j));
+  rw = (x2v(m,j)-x2f(m,j))/(x2f(m,j+1)-x2f(m,j));
+  by = lw*b.x2f(m,k,j,i) + rw*b.x2f(m,k,j+1,i);
+  lw = (x3f(m,k+1)-x3v(m,k))/(x3f(m,k+1)-x3f(m,k));
+  rw = (x3v(m,k)-x3f(m,k))/(x3f(m,k+1)-x3f(m,k));
+  bz = lw*b.x3f(m,k,j,i) + rw*b.x3f(m,k+1,j,i);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool ThetaGridMirror() / Real ThetaFaceMirror()
 //! \brief a uniform theta grid of nt cells on [ta, tb] symmetric about the equator
 //! (ThetaGridMirror), and its face f (0..nt) mirror-exact (ThetaFaceMirror): the face
