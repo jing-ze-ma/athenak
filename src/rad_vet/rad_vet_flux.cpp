@@ -61,6 +61,27 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
   DvceArray1D<Real> rmc("cln_rmc", 1);
   const bool fwb = cln_fwb;
+  // (fwb off the cubed sphere and layers: F_ray goes out with the line solves' F, one
+  // exchange; its own two fills become local copies)
+  const bool fwe = fwb && !cub && !pmy_pack->pmesh->layered;
+  DvceArray5D<Real> fry, fys;
+  if (fwe) {
+    auto &a = cln_w.s;
+    fry = ScratchView<DvceArray5D<Real>>("cln_fwry", nmb1 + 1, x.nf, a.extent_int(2),
+                                         a.extent_int(3), a.extent_int(4));
+    fys = ScratchView<DvceArray5D<Real>>("cln_fwys", nmb1 + 1, x.nf, a.extent_int(2),
+                                         a.extent_int(3), a.extent_int(4));
+  }
+  // (F slot of direction d, all cells: the lines' F (FluxLine::Cy) or F_ray)
+  auto cy = [&](const int d) {
+    const int c = FluxLine::Cy(d);
+    auto &a = (c < cln_w.ns) ? cln_w.s : cln_w.o;
+    return Kokkos::subview(a, Kokkos::ALL, (c < cln_w.ns) ? c : c - cln_w.ns, Kokkos::ALL,
+                           Kokkos::ALL, Kokkos::ALL);
+  };
+  auto slot = [](DvceArray5D<Real> &a, const int d) {
+    return Kokkos::subview(a, Kokkos::ALL, d, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL);
+  };
   if (fwb && cln_fwbc.extent_int(0) != 6) Kokkos::realloc(cln_fwbc, 6);
   if (fwb) Kokkos::deep_copy(DevExeSpace(), cln_fwbc, 0.0);
   auto fwc = cln_fwbc;
@@ -192,6 +213,20 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         if (cub) {
           GhostFill(cln_vf, 0, 18, true, 0, 1);
         } else {
+          if (fwe) {   // F_ray of every low face (a physical face: its F^H), as pass 0 below
+            const SolveArgs *pw = DevArgs(x, 0);
+            auto fr = fry;
+            SolveFor("cln_fwbs", nmb1, ks, ke, js, je, is, ie,
+            KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+              const SolveArgs &x = *pw;
+              for (int d = 0; d < x.nf; ++d) {
+                fr(m,d,k,j,i) = IsBoundaryFace(x, d, m, k, j, i)
+                    ? x.fc[d](m,(fk && x.multi_d) ? CLF_N+2 : CLF_N,k,j,i)
+                    : FluxRay(x, e, d, m, k, j, i);
+              }
+            });
+            GhostDefer(fry, 0, x.nf);
+          }
           GhostDefer(cln_w, CLW_L, 3*x.nf);
           yfill(0);
         }
@@ -220,7 +255,11 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
       auto sl = wbc ? SlotScratch("cln_csl", 6) : SlotView();
       // the F slots of the lines (FluxLine) hold F_ray, then the solve's start again
       for (int pass = 0; pass < 2; ++pass) {
-        for (int d = 0; d < x.nf; ++d) {
+        for (int d = 0; d < x.nf && fwe; ++d) {   // (pass 1: the saved start, as refilled)
+          if (pass == 0) Kokkos::deep_copy(DevExeSpace(), slot(fys, d), cy(d));
+          Kokkos::deep_copy(DevExeSpace(), cy(d), slot(pass ? fys : fry, d));
+        }
+        for (int d = 0; d < x.nf && !fwe; ++d) {
           const int ek = (d == 2), ej = (d == 1), ei = (d == 0);
           auto fd = x.fc[d];
           SolveFor("cln_fwbs", nmb1, ks, ke, js, je, is, ie,
@@ -241,7 +280,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
             }
           });
         }
-        yfill(0);
+        if (!fwe) yfill(0);
         if (pass == 1) break;
         for (int d = 0; d < x.nf; ++d) {
           const int ek = (d == 2), ej = (d == 1), ei = (d == 0);
