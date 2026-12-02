@@ -1,0 +1,1 @@
+t9mlt: frames 126 (dumps 0..249), frame size 1000x747 px, crop window (x0, y0, x1, y1) = (33, 453, 2287, 2137) in the 2400 px window, k = 0.443656, px_per_Rsun 6.9761 (window 15.7241, at the last dump's median r_ph on the central axis), fixed T_ph 15857-27108 K, 3 sigma_vr 104.45 km/s; missing dumps: none

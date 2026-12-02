@@ -1,0 +1,1 @@
+SELFCHK m35mms 00480 vs out_tau1 (own-bbox crop, resized to 1600x1193): opaque pixels compared 1114378; mean |dRGB| 1.92, median 1, p99 22, frac > 8 0.0464, frac > 32 0.0038; mean |dalpha| 0.148; frames whose bbox touches the 2400 px window edge: [36, 168, 180, 228, 272, 380]

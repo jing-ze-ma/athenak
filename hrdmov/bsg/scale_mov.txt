@@ -1,0 +1,1 @@
+bsg: frames 115 (dumps 0..114), frame size 1000x666 px, crop window (x0, y0, x1, y1) = (168, 449, 2400, 1935) in the 2400 px window, k = 0.448029, px_per_Rsun 13.3797 (window 29.8634, at the last dump's median r_ph on the central axis), fixed T_ph 12435-18042 K, 3 sigma_vr 25.95 km/s; missing dumps: none

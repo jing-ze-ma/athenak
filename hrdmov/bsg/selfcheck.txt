@@ -1,0 +1,1 @@
+SELFCHK bsg 00114 vs out_tau1 (own-bbox crop, resized to 1600x1045): opaque pixels compared 964799; mean |dRGB| 2.28, median 1, p99 26, frac > 8 0.0579, frac > 32 0.0062; mean |dalpha| 0.151; frames whose bbox touches the 2400 px window edge: [26, 27, 28, 29, 30, 34, 35, 36]
