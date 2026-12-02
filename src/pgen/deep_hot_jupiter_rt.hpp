@@ -278,6 +278,7 @@ struct AmV {
   DvceArray2D<Real> x1v, x1f, x2v, x2f;
   DualArray1D<RegionSize> size;
   DualArray1D<int> panel;
+  DualArray2D<BoundaryFlag> bcs;   // the x1 faces is / ie+1 are the domain's if not block
   EOS_Data eos;
   Real omega;
   int is, ie, js, ks, nx2, nx3;
@@ -309,6 +310,7 @@ inline AmV AmMakeV(Mesh *pm, const bool trq) {
   v.x2f = pmbp->pcoord->xx2f;
   v.size = pmbp->pmb->mb_size;
   v.panel = pmbp->pmb->mb_panel;
+  v.bcs = pmbp->pmb->mb_bcs;
   v.omega = pm->pgen->hot_jupiter_param.omega;
   auto &ic = pm->mb_indcs;
   v.is = ic.is;  v.ie = ic.ie;  v.js = ic.js;  v.ks = ic.ks;
@@ -353,6 +355,11 @@ void AmCell(const AmV &v, const int m, const int k, const int j, const int i, Am
   const Real fac = (rr - rl)/(rr + rl);
   const Real rho = v.w0(m,IDN,k,j,i);
   const Real v1 = v.w0(m,IVX,k,j,i), v2 = v.w0(m,IVY,k,j,i), v3 = v.w0(m,IVZ,k,j,i);
+  // the domain's x1 faces: the bottom row's is, the top row's ie+1
+  const bool wis = (i == v.is) &&
+                   (v.bcs.d_view(m,BoundaryFace::inner_x1) != BoundaryFlag::block);
+  const bool wie = (i == v.ie) &&
+                   (v.bcs.d_view(m,BoundaryFace::outer_x1) != BoundaryFlag::block);
   o.tbnd = 0.0;
   for (int n=0; n<4; ++n) o.tc[n] = 0.0;
   o.tcons = 0.0;
@@ -396,8 +403,8 @@ void AmCell(const AmV &v, const int m, const int k, const int j, const int i, Am
     cubed_sphere::PanelToCart(pnl, xc, el, q);
     qh -= v.f3(m,IDN,k,j,i)*v.a3(m,k,j,i)*(r2*(q[0]*q[0] + q[1]*q[1]) - wc);
     o.q = o.qr + qh;
-    if (i == v.ie) o.tbnd -= om*v.f1(m,IDN,k,j,i+1)*v.a1(m,k,j,i+1)*rr*rr*s2c;
-    if (i == v.is) o.tbnd += om*v.f1(m,IDN,k,j,i)*v.a1(m,k,j,i)*rl*rl*s2c;
+    if (wie) o.tbnd -= om*v.f1(m,IDN,k,j,i+1)*v.a1(m,k,j,i+1)*rr*rr*s2c;
+    if (wis) o.tbnd += om*v.f1(m,IDN,k,j,i)*v.a1(m,k,j,i)*rl*rl*s2c;
     if (!v.trq) return;
     // T_code: the flux divergences and SrcTermsGnomonicEquiangleImpl's angular source
     const Real c = v.ccell(m,k,j);
@@ -439,7 +446,7 @@ void AmCell(const AmV &v, const int m, const int k, const int j, const int i, Am
       const Real tr = v.a1(m,k,j,ii)*v.x1f(m,ii)*(rh0*(fa*e1[1] + fb*e2[1])
                                                   - rh1*(fa*e1[0] + fb*e2[0]));
       t += n ? -tr : tr;
-      if (n == 0 && i == v.is) o.twall = tr;
+      if (n == 0 && wis) o.twall = tr;
     }
     // planar xi / eta faces: (int_f x dA) x F, int_f x dA = (rr^3 - rl^3)/3 tan(psi/2)
     // (q_a + q_b), q_a/q_b the directions of the face's two ends, psi the angle between
@@ -489,8 +496,8 @@ void AmCell(const AmV &v, const int m, const int k, const int j, const int i, Am
          - v.f1(m,IDN,k,j,i)*v.a1(m,k,j,i)*(rl*rl*sn*sn - wc);
     o.q = o.qr + v.f2(m,IDN,k,j+1,i)*v.a2(m,k,j+1,i)*(r*r*sr*sr - wc)
                - v.f2(m,IDN,k,j,i)*v.a2(m,k,j,i)*(r*r*sl*sl - wc);
-    if (i == v.ie) o.tbnd -= om*v.f1(m,IDN,k,j,i+1)*v.a1(m,k,j,i+1)*rr*rr*sn*sn;
-    if (i == v.is) o.tbnd += om*v.f1(m,IDN,k,j,i)*v.a1(m,k,j,i)*rl*rl*sn*sn;
+    if (wie) o.tbnd -= om*v.f1(m,IDN,k,j,i+1)*v.a1(m,k,j,i+1)*rr*rr*sn*sn;
+    if (wis) o.tbnd += om*v.f1(m,IDN,k,j,i)*v.a1(m,k,j,i)*rl*rl*sn*sn;
     if (!v.trq) return;
     // T_code: R_c vol (flux divergence + SrcTermsSphericalPolar*'s src3)
     const Real fl1 = v.f1(m,IM3,k,j,i)*v.a1(m,k,j,i);
@@ -512,7 +519,7 @@ void AmCell(const AmV &v, const int m, const int k, const int j, const int i, Am
     const Real rb2 = r3/r2h;                                      // x sin(theta_f)
     const Real rb3 = (thr > thl) ? r3*dcos/(r2h*(thr - thl)) : 0.0;
     o.tcons = -(fr1*rr*rb1 - fl1*rl*rb1) - (fr2*rb2*sr - fl2*rb2*sl) - (fr3 - fl3)*rb3;
-    if (i == v.is) o.twall = fl1*rl*rb1;
+    if (wis) o.twall = fl1*rl*rb1;
   }
 }
 // problem/ck_impl_once: the whole correlated-k radiation, once per hydro step,

@@ -1011,6 +1011,63 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
                    (pmbp->pmhd->presist->rkg_bflx.extent_int(0) == pmbp->nmb_thispack);
   auto rkb_ = rkb ? pmbp->pmhd->presist->rkg_bflx : DvceArray4D<Real>();
   const Real arat = (alb < 1.0) ? alb/(1.0 - alb) : 0.0;
+  // several x1 MeshBlock rows: a column's terms are all formed in its top row, as one
+  // MeshBlock forms them, so the history adds the same values in the same order: the
+  // bottom row's wall fluxes and the cut row's interior flux come through the ColumnMap
+  // (the cut row: the lowest with icut <= ie; the rows above start at icut = is), the
+  // absorbed stellar power is summed up the column row after row
+  ts::ColumnMap *cm = ts::rt_colmap;
+  const bool mr = (cm != nullptr);
+  static DvceArray4D<Real> *hrec = nullptr, *hco = nullptr, *hci = nullptr;
+  static DvceArray5D<Real> *hcol = nullptr;
+  if (mr && (hrec == nullptr || hrec->extent_int(0) != nmb)) {
+    delete hrec;
+    delete hco;
+    delete hci;
+    delete hcol;
+    hrec = new DvceArray4D<Real>("dhj_fh_rec", nmb, 5, nx3, nx2);
+    hco = new DvceArray4D<Real>("dhj_fh_co", nmb, 1, nx3, nx2);
+    hci = new DvceArray4D<Real>("dhj_fh_ci", nmb, 1, nx3, nx2);
+    hcol = new DvceArray5D<Real>("dhj_fh_col", nmb, cm->nrow, 5, nx3, nx2);
+  }
+  auto hrc = mr ? *hrec : DvceArray4D<Real>();
+  auto hcl = mr ? *hcol : DvceArray5D<Real>();
+  auto hlw = mr ? *hco : DvceArray4D<Real>();
+  auto rwv = mr ? cm->row : DvceArray1D<int>();
+  const int ntop = mr ? cm->nrow - 1 : 0;
+  if (mr) {
+    par_for("dhj_flux_hist_row", DevExeSpace(), 0, nmb-1, 0, nx3-1, 0, nx2-1,
+    KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
+      const int k = ks + kk, j = js + jj;
+      const int ic = rad ? icut(m,k,j) : ie + 1;
+      Real fc = 0.0;
+      for (int b=0; b<nblk && ic <= ie; ++b) fc += fb(m,b,ic,k,j);
+      hrc(m,0,kk,jj) = (ic <= ie) ? fc*area(m,k,j,ic) : 0.0;
+      hrc(m,4,kk,jj) = (ic <= ie) ? 1.0 : 0.0;
+      hrc(m,1,kk,jj) = (fav ? fav_(m,2,k,j) : fx1(m,IEN,k,j,is))
+                       + (rkb ? rkb_(m,4,k,j) : 0.0);
+      hrc(m,2,kk,jj) = fav ? fav_(m,3,k,j) : fx1(m,IDN,k,j,is);
+      hrc(m,3,kk,jj) = area(m,k,j,is);
+    });
+    cm->Gather(hrc, *hcol);
+    auto hci_ = *hci;
+    auto lsw_row = [&](const int r, const bool first) {
+      par_for("dhj_flux_hist_lsw", DevExeSpace(), 0, nmb-1, 0, nx3-1, 0, nx2-1,
+      KOKKOS_LAMBDA(const int m, const int kk, const int jj) {
+        if (rwv(m) != r) return;
+        const int k = ks + kk, j = js + jj;
+        const int ic = icut(m,k,j);
+        Real lsw = first ? 0.0 : hci_(m,0,kk,jj);
+        for (int i=ic; i<=ie; ++i) {
+          Real q = 0.0;
+          for (int b=0; b<nblk; ++b) q += qb(m,b,i,k,j);
+          lsw += q*vol(m,k,j,i);
+        }
+        hlw(m,0,kk,jj) = lsw;
+      });
+    };
+    if (rad) cm->Pipe(+1, *hco, *hci, lsw_row);
+  }
   array_sum::GlobalSum sum_this_mb;
   Kokkos::parallel_reduce("dhj_flux_hist",
   Kokkos::RangePolicy<>(DevExeSpace(), 0, ncol),
@@ -1019,8 +1076,10 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     const int kj = idx - m*(nx3*nx2);
     const int k = ks + kj/nx2;
     const int j = js + kj - (kj/nx2)*nx2;
+    if (mr && rwv(m) != ntop) return;            // (the column's top row adds it)
+    const int kk = k - ks, jj = j - js;
     const Real at = area(m,k,j,ie+1);
-    const Real ab = area(m,k,j,is);
+    const Real ab = mr ? hcl(m,0,3,kk,jj) : area(m,k,j,is);
     Real lir = 0.0, lrf = 0.0, lsw = 0.0, lbot = 0.0, lin = 0.0;
     if (rad) {
       const int ic = icut(m,k,j);
@@ -1028,11 +1087,12 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
         Real ft = 0.0, fc = 0.0;
         for (int b=0; b<nblk; ++b) {
           ft += fb(m,b,ie+1,k,j);
-          fc += fb(m,b,ic,k,j);
+          if (!mr) fc += fb(m,b,ic,k,j);
         }
         lir = ft*at;
-        lbot = fc*area(m,k,j,ic);
-        for (int i=ic; i<=ie; ++i) {
+        if (!mr) lbot = fc*area(m,k,j,ic);
+        if (mr) lsw = hlw(m,0,kk,jj);
+        for (int i=ic; i<=ie && !mr; ++i) {
           Real q = 0.0;
           for (int b=0; b<nblk; ++b) q += qb(m,b,i,k,j);
           lsw += q*vol(m,k,j,i);
@@ -1042,6 +1102,12 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
       lin = (mu0 > 0.0) ? fstar*mu0*at : 0.0;
       lrf = arat*lsw;
     }
+    for (int q=0; q<=ntop && mr; ++q) {
+      if (hcl(m,q,4,kk,jj) > 0.0) {
+        lbot = hcl(m,q,0,kk,jj);
+        break;
+      }
+    }
     array_sum::GlobalSum hvars;
     hvars.the_array[0] = lir;
     hvars.the_array[1] = lrf;
@@ -1050,9 +1116,9 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     const Real fet = (fav ? fav_(m,0,k,j) : fx1(m,IEN,k,j,ie+1))
                      + (rkb ? rkb_(m,5,k,j) : 0.0);
     const Real fmt = fav ? fav_(m,1,k,j) : fx1(m,IDN,k,j,ie+1);
-    const Real feb = (fav ? fav_(m,2,k,j) : fx1(m,IEN,k,j,is))
-                     + (rkb ? rkb_(m,4,k,j) : 0.0);
-    const Real fmb = fav ? fav_(m,3,k,j) : fx1(m,IDN,k,j,is);
+    const Real feb = mr ? hcl(m,0,1,kk,jj) : ((fav ? fav_(m,2,k,j) : fx1(m,IEN,k,j,is))
+                                              + (rkb ? rkb_(m,4,k,j) : 0.0));
+    const Real fmb = mr ? hcl(m,0,2,kk,jj) : (fav ? fav_(m,3,k,j) : fx1(m,IDN,k,j,is));
     hvars.the_array[4] = fet*at + lir - lsw;
     hvars.the_array[5] = feb*ab + lbot;
     hvars.the_array[6] = fmt*at;
@@ -1104,6 +1170,7 @@ void DhjFluxHistory(HistoryData *pdata, Mesh *pm) {
     Kokkos::RangePolicy<>(DevExeSpace(), 0, ncol),
     KOKKOS_LAMBDA(const int idx, Real &ps) {
       const int m = idx/(nx3*nx2);
+      if (mr && rwv(m) != ntop) return;
       const int kj = idx - m*(nx3*nx2);
       const int k = ks + kj/nx2;
       const int j = js + kj - (kj/nx2)*nx2;
