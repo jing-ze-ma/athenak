@@ -545,7 +545,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // fwb: F rows in deviation form about the rays' own state, their exact steady state
     // (FluxSolve); fwb_ring: its s of the phi faces (3-D sp, periodic x3) less its
     // ring mean: no torque on a ring (FluxBalanceProject)
-    cln_fwb = cln_consist;
+    // (<rad_vet>/csc_zones, FELIM3 C2: the MOM rows keep fkin and fwork, the carriers of
+    // the steady state, but not fwb, whose residual is booked momentum)
+    auto named = [&](const char *k) {
+      return pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k);
+    };
+    cln_fwb = cln_consist && !(named("csc") && named("csc_zones"));
     cln_fwbring = cln_fwb && pmy_pack->pmesh->use_spherical_polar &&
         pmy_pack->pmesh->three_d &&
         pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;

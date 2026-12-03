@@ -59,6 +59,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   const FluxLine ln{cln_vf, x.cub};
   const bool fk = cln_fkin, dok = cln_dok, cub = x.cub;
   const bool nd = fk || cscz_on;   // (csc_zones: no dissipation, F = F^H per face)
+  const bool nd0 = cscz_on;        // (csc_zones: no streaming share, w = 0)
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
   DvceArray1D<Real> rmc("cln_rmc", 1);
   const bool fwb = cln_fwb;
@@ -130,7 +131,9 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         });
         fc(m,CLF_PT,k,j,i) = fc(m,CLF_N,k,j,i);   // F^H for FaceDrag (QL is free)
         fc(m,CLF_N+1,k,j,i) = 0.0;
-        if (!fk || !x.sph || dir == 2 || IsBoundaryFace(x, dir, m, k, j, i)) return;
+        if (!fk || nd0 || !x.sph || dir == 2 || IsBoundaryFace(x, dir, m, k, j, i)) {
+          return;
+        }
         // spherical polar: the w share's transverse pressures (but not the normal
         // stress's, q = 4) are the rays' own (CLN_G) where the cell holds their J
         const Real q1 = SphFaceFactor(x, 1, dir, m, k, j, i);
@@ -165,8 +168,8 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         // fkin: w of the cell; the part of P - D E without F, -w D E, and the stress the
         // kinetic form misses for the rays' own state, (D - s^2) J (0 for a beam, J/3
         // isotropic), lagged; cubed sphere: D about the family's mean normal, area form
-        const Real wc = fk ? SmoothStep((x.cs(m,CLN_C1,k,j,i) - c1lo)/(c1hi - c1lo))
-                           : 0.0;
+        const Real wc = (fk && !nd0) ?
+            SmoothStep((x.cs(m,CLN_C1,k,j,i) - c1lo)/(c1hi - c1lo)) : 0.0;
         const Real ec = x.w(m,e,k,j,i);
         const Real sr = x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i);
         const Real jc = fmin(x.cs(m,CLN_J,k,j,i), fmax(ec, 0.0));

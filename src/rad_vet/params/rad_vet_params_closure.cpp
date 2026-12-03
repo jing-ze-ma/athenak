@@ -261,7 +261,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // (solve/rad_vet_cscz.cpp); csc_tau_s: the DOM zone's largest tau_c = chi_T V/A_x1
   cscz_on = csc_on && pin->DoesParameterExist("rad_vet","csc_zones") &&
             pin->GetBoolean("rad_vet","csc_zones");
-  if (cscz_on) cscz_taus = pin->GetOrAddReal("rad_vet","csc_tau_s",1.0);
+  // csc_dom_gas (read only when named, default false): the DOM gas takes the collision
+  // exchange (else frozen, booked, until C3's implicit correction)
+  if (cscz_on) {
+    cscz_taus = pin->GetOrAddReal("rad_vet","csc_tau_s",1.0);
+    cscz_gas = pin->DoesParameterExist("rad_vet","csc_dom_gas") &&
+               pin->GetBoolean("rad_vet","csc_dom_gas");
+  }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;

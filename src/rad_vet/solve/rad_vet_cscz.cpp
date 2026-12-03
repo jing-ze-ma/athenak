@@ -18,8 +18,11 @@
 //!    scaled so that they gain exactly what m's row lost (the adjoint loss csc_lz).
 //!  - G: the DOM outflow into m of the last step (C1's csc_gm, exact buffer), m's esrc.
 //!  - DOM: C1's step, O(v/c) mixed frame (felim3/DESIGN.md 9): the gas's beta (csc_bv),
-//!    the lagged comoving source kappa_P a T^4 + chi_s J0 (csc_sr); its gas takes the
-//!    step's exchange csc_xe (energy, momentum; explicit: eint <= 0 counted, no clip).
+//!    the lagged comoving source kappa_P a T^4 + chi_s J0 (csc_sr); with csc_dom_gas its
+//!    gas takes the step's exchange csc_xe (energy, momentum; explicit: eint <= 0
+//!    counted, no clip; unstable for light gas until C3), else it stays frozen (booked).
+//!  - MOM rows: closure_consistency's F solve with memory d_f and work (fkin, fwork), the
+//!    carriers of the steady state (WB); not fwb and its flux cone (booked momentum).
 //! Per step: energy and momentum ledgers (CSCZ budget): residual of the MOM radiation
 //! (E, face momenta of MOM-MOM faces) + gas against esrc (G in), J+ out and its momentum,
 //! and the physical faces; the DOM's is C1's CSC budget line (its "from MOM" = J+ out).
@@ -61,8 +64,6 @@ void CsczFrame(const CscGeo &g, const int jg, const int kg, Real q[3][3]) {
 
 void RadiationVet::CscZones() {
   std::string lack;
-  if (cln_consist) lack += " closure_consistency = true (no bracket);";
-  if (cln_fcone) lack += " flux_cone = true;";
   if (esrc_on) lack += " a problem's esrc (it carries G);";
   if (force_ref != VET_FREF_NONE && force_ref != VET_FREF_CLEAN) {
     lack += " force_reference other than clean;";
@@ -371,6 +372,7 @@ void RadiationVet::CscZAfter() {
   auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
   auto xe = csc_xe;
+  const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
   repro::ReproVal<5> w;
   Kokkos::parallel_reduce("cscz_g", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*nkji),
@@ -386,7 +388,7 @@ void RadiationVet::CscZAfter() {
     const bool dom = z(m,0,k,j,i) > 0.0;
     const Real cv = cl*dt*CellVolume(x, m, k, j, i);
     for (int n = 0; n < 4; ++n) z(m,1+n,k,j,i) = dom ? 0.0 : dt*gm(m,n,k,j,i);
-    if (dom) {   // the DOM gas takes the step's collision exchange (csc_xe, DESIGN 9.2)
+    if (dom && dg) {   // the DOM gas takes the step's exchange (csc_xe, DESIGN 9.2)
       Real q[3][3], p[3];
       CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
       const Real vol = CellVolume(x, m, k, j, i);
