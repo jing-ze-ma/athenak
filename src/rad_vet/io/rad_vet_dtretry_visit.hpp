@@ -582,8 +582,10 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_wst", vgd_wst);
   v.view("vgd_mirz", vgd_mirz);
   v.value("vgd_lg", vgd_lg);
-  v.view("vgd_m3", vgd_m3);
-  v.view("vgd_w3", vgd_w3);
+  v.value("vgd_m3", vgd_m3);
+  v.value("vgd_w3", vgd_w3);
+  v.view("vgd_wsl", vgd_wsl);
+  v.view("vgd_wsl_l", vgd_wsl_l);
   v.value("vgd_thmir", vgd_thmir);
   v.value("cln_scmem", cln_scmem);
   v.view("cln_top", cln_top);
@@ -811,8 +813,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tabd.wall", vgd_tabd.wall);
   v.view("vgd_tabd.map", vgd_tabd.map);
   v.view("vgd_tabd.mr", vgd_tabd.mr);
-  v.view("vgd_tabd.m3", vgd_tabd.m3);
-  v.view("vgd_tabd.w3", vgd_tabd.w3);
+  v.value("vgd_tabd.m3", vgd_tabd.m3);
+  v.value("vgd_tabd.w3", vgd_tabd.w3);
   v.value("vgd_tab_state", vgd_tab_state);
   v.value("vgd_tab_nswap", vgd_tab_nswap);
   v.view("vgd_bbuf0", vgd_bbuf0);

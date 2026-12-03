@@ -561,10 +561,6 @@ void RadiationVet::ScInit() {
   if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
   Kokkos::realloc(vgd_map, nmb, c3w, c2w, n);
   Kokkos::realloc(vgd_mr, nmb, c3w, c2w, n);
-  if (vgd_wint) {
-    Kokkos::realloc(vgd_m3, nmb, c3w, c2w, n, 3);
-    Kokkos::realloc(vgd_w3, nmb, c3w, c2w, n, 3);
-  }
   if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
   if (vgd_gband || vgd_raw) {ScGlobalBandInit();}   // sph2.inc: after the slots
   if (vgd_thmir) {

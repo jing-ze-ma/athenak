@@ -463,11 +463,11 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                                                       vgd_mr.extent(3));
     if (vgd_wint) {
       H.m3 = Kokkos::View<int16_t *****, LayoutWrapper, PS>("vet_vgd_tab_m3",
-               vgd_m3.extent(0), vgd_m3.extent(1), vgd_m3.extent(2), vgd_m3.extent(3),
-               vgd_m3.extent(4));
+               vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
+               3);
       H.w3 = Kokkos::View<Real *****, LayoutWrapper, PS>("vet_vgd_tab_w3",
-               vgd_w3.extent(0), vgd_w3.extent(1), vgd_w3.extent(2), vgd_w3.extent(3),
-               vgd_w3.extent(4));
+               vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
+               3);
     }
   }
   if (dev && vgd_tabd.dir.extent(0) != vgd_dir.extent(0)) {
@@ -478,12 +478,6 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                     vgd_map.extent(3));
     Kokkos::realloc(vgd_tabd.mr, vgd_mr.extent(0), vgd_mr.extent(1), vgd_mr.extent(2),
                     vgd_mr.extent(3));
-    if (vgd_wint) {
-      Kokkos::realloc(vgd_tabd.m3, vgd_m3.extent(0), vgd_m3.extent(1), vgd_m3.extent(2),
-                      vgd_m3.extent(3), vgd_m3.extent(4));
-      Kokkos::realloc(vgd_tabd.w3, vgd_w3.extent(0), vgd_w3.extent(1), vgd_w3.extent(2),
-                      vgd_w3.extent(3), vgd_w3.extent(4));
-    }
   }
 }
 
@@ -514,11 +508,53 @@ void RadiationVet::ScTabPoll() {
   Kokkos::deep_copy(vgd_tex, vgd_tabd.wall, H.w);
   Kokkos::deep_copy(vgd_tex, vgd_tabd.map, H.mp);
   Kokkos::deep_copy(vgd_tex, vgd_tabd.mr, H.mr);
-  if (vgd_wint) {
-    Kokkos::deep_copy(vgd_tex, vgd_tabd.m3, H.m3);
-    Kokkos::deep_copy(vgd_tex, vgd_tabd.w3, H.w3);
-  }
+  if (vgd_wint) {ScWallUp(vgd_tabd.m3, vgd_tabd.w3, vgd_tex, false);}
   vgd_tab_state = 3;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScWallUp
+//! \brief the host tables H.m3, H.w3 of the wall band cells (H.w != 0) into the compact
+//! device pair (m3, w3) on ex; the wall cells' slots are fixed by the first call (the
+//! walls are geometry, the same at every angle)
+
+void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
+                            const DevExeSpace &ex, const bool sync) {
+  ScTabHost &H = vgd_tabh;
+  const int n3 = 3*vgd_n;
+  std::vector<int> l;
+  for (size_t q = 0; q < H.w.span(); ++q) {
+    if (H.w.data()[q] != 0) {l.push_back(static_cast<int>(q));}
+  }
+  const int nw = static_cast<int>(l.size());
+  if (vgd_wsl.data() == nullptr) {
+    HostArray3D<int> sl_h("vet_vgd_wsl", H.w.extent(0), H.w.extent(1), H.w.extent(2));
+    for (int s = 0; s < nw; ++s) {sl_h.data()[l[s]] = s + 1;}
+    vgd_wsl = Kokkos::create_mirror_view_and_copy(DevMemSpace(), sl_h);
+    vgd_wsl_l = DvceArray1D<int>("vet_vgd_wsl_l", std::max(nw, 1));
+    Kokkos::View<int *, HostMemSpace, Kokkos::MemoryUnmanaged> lh(l.data(), nw);
+    Kokkos::deep_copy(Kokkos::subview(vgd_wsl_l, std::make_pair(0, nw)), lh);
+  } else if (nw != vgd_wsl_l.extent_int(0) && nw > 0) {
+    ScFatal("vet_gd_wall_interp: the wall band cells changed (compact wall tables)");
+  }
+  m3.sl = vgd_wsl;
+  w3.sl = vgd_wsl;
+  if (m3.v.extent_int(0) != nw + 1) {
+    Kokkos::realloc(m3.v, nw + 1, n3);
+    Kokkos::realloc(w3.v, nw + 1, n3);
+  }
+  auto ld = vgd_wsl_l;
+  auto hm_ = H.m3;
+  auto hw_ = H.w3;
+  auto m_ = m3.v;
+  auto w_ = w3.v;
+  // (H is pinned host memory the device reads; same values as the dense copy)
+  par_for("vet_vgd_wallup", ex, 0, nw - 1, 0, n3 - 1,
+  KOKKOS_LAMBDA(const int s, const int q) {
+    m_(s + 1,q) = hm_.data()[static_cast<size_t>(ld(s))*n3 + q];
+    w_(s + 1,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];
+  });
+  if (sync) {ex.fence();}
 }
 
 // angle of the tables now in vgd_dir/wall/map/mr/m3/w3 (not a class member: the
@@ -551,10 +587,7 @@ void RadiationVet::ScTables(const Real alpha) {
     if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
     Kokkos::deep_copy(vgd_dir, H.dir);
     Kokkos::deep_copy(vgd_mr, H.mr);
-    if (vgd_wint) {
-      Kokkos::deep_copy(vgd_m3, H.m3);
-      Kokkos::deep_copy(vgd_w3, H.w3);
-    }
+    if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
     Kokkos::deep_copy(vgd_wall, H.w);
     Kokkos::deep_copy(vgd_map, H.mp);
   }

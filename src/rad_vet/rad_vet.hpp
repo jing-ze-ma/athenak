@@ -1302,8 +1302,22 @@ class RadiationVet {
   bool vgd_wst = false;
   DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
   ScLG vgd_lg;   // the vet_gd sweep geometry from the global index
-  Kokkos::View<int16_t *****, LayoutWrapper, DevMemSpace> vgd_m3;
-  DvceArray5D<Real> vgd_w3;
+  // (m, k, j, d, t) stored for the wall band cells only (ScWallUp): v(sl(m, k, j),
+  // 3 d + t); every other cell reads slot 0 (zeros, as before)
+  template <class T> struct ScWallTab {
+    Kokkos::View<T **, LayoutWrapper, DevMemSpace> v;
+    DvceArray3D<int> sl;
+    KOKKOS_INLINE_FUNCTION
+    T &operator()(const int m, const int k, const int j, const int d, const int t) const {
+      return v(sl(m,k,j), 3*d + t);
+    }
+  };
+  ScWallTab<int16_t> vgd_m3;
+  ScWallTab<Real> vgd_w3;
+  DvceArray3D<int> vgd_wsl;    // (m, k, j): slot of a wall cell (ScWallUp), else 0
+  DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
+  void ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3, const DevExeSpace &ex,
+                const bool sync);
   // vet_gd_theta_wall = periodic | mirror: mirror makes the theta walls specular; a theta
   // ghost at depth g reads the interior row at depth g across the wall, direction
   // (n.r, n.theta, n.phi) -> (n.r, -n.theta, n.phi), from up to 3 same-branch directions
@@ -1662,8 +1676,8 @@ class RadiationVet {
     Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wall;
     Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> map;
     DvceArray4D<Real> mr;
-    Kokkos::View<int16_t *****, LayoutWrapper, DevMemSpace> m3;
-    DvceArray5D<Real> w3;
+    ScWallTab<int16_t> m3;
+    ScWallTab<Real> w3;
   };
   ScTabHost vgd_tabh;
   ScTabDev vgd_tabd;
