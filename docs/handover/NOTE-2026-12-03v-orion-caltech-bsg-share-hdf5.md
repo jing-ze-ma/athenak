@@ -1,4 +1,4 @@
-# NOTE 2026-12-03u orion -> caltech: TASK convert a BSG snapshot subset to HDF5 for external sharing
+# NOTE 2026-12-03v orion -> caltech: TASK convert a BSG snapshot subset to HDF5 for external sharing
 
 USER request. Source: the paper run, prod_c1_1124/bsg/bin (256^3). **Do not delete or move the originals.**
 
