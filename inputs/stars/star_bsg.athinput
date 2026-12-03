@@ -121,7 +121,6 @@ star_nfine = 262144
 star_ic_cols = 5
 star_grid_dump = true
 star_bc_outer = outflow
-star_bc_outer_r2 = true
 
 <output1>
 file_type = hst
