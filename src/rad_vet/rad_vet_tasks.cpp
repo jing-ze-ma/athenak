@@ -81,6 +81,10 @@ void RadiationVet::AssembleRadVetTasks(std::map<std::string,
 
 TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   SolveBegin();                     // arrays, direction sets, first faces   (_init)
+  if (csc_on) {                     // csc: the intensity state (rays/sc_csc.cpp)
+    CscStep();
+    return TaskStatus::complete;
+  }
   BindWorkVecs();                   // work vectors over the rays' memory    (_init)
 
   // 1. what the stage starts from

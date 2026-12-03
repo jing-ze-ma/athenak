@@ -30,6 +30,7 @@
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
 #include "rad_vet/closure/rays/sc_band.hpp"
+#include "rad_vet/closure/rays/sc_csc.hpp"
 
 // forward declarations
 class Driver;
@@ -720,7 +721,9 @@ class RadiationVet {
   void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
-  DvceArray5D<Real> &RstFv() {return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;}
+  DvceArray5D<Real> &RstFv() {
+    return csc_on ? csc_nx : ((cln_scmem && !cln_cssc) ? cln_top : cln_fvi);
+  }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void FluxCsShared();
   void FluxCone(const int e, const int kd);
@@ -1714,6 +1717,24 @@ class RadiationVet {
   void ScSource();
   void ScPost();
   void VetRaySourceEnd();
+  // <rad_vet>/csc (FELIM3 C1, read only when named; rays/sc_csc.cpp): the whole mesh is
+  // the thin zone, its state the intensities of a fixed set, swept as conservative short
+  // characteristics (pure transport and extinction, the gas frozen); the stage solve
+  // is not run
+  bool csc_on = false;
+  int csc_reach = 2;              // csc_reach: lateral half width of the loss gather
+  CscK csc_k;                     // (the sweep's capture; on only in CscStep)
+  DvceArray5D<Real> csc_in, csc_nx;   // I^n, the last sweep (m, d, k, j, i; restart)
+  DvceArray5D<Real> csc_lt, csc_xt;   // loss L and its outflow part
+  DvceArray5D<Real> csc_bt;           // inflow source B
+  Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
+  bool csc_nxv = false;           // csc_nx holds a state (first step, restart)
+  Real csc_res[3] = {0.0, 0.0, 0.0};   // max |energy|, |momentum|, |L_z| residual so far
+  Real csc_nneg = 0.0;            // I < 0 found (must stay 0)
+  void CscStep();
+  void CscInit();
+  void CscBuild();
+  void CscBudget(const Real dt);
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

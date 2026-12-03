@@ -25,6 +25,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
+  const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;

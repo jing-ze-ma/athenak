@@ -1,0 +1,455 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_csc.cpp
+//! \brief <rad_vet>/csc (FELIM3 stage C1): the intensities of a fixed direction set are
+//! the radiation state of the whole mesh, advanced per step by one conservative short-
+//! characteristics sweep (rays/sc_csc.hpp) in the vet_gd shell sweep (sp, the Cartesian
+//! slab): pure transport and extinction, the gas frozen (what it absorbs is booked, not
+//! deposited).  The loss table L is the adjoint of the sweep's gather, made once by a
+//! deterministic gather over the cells that read each cell (no atomics, no exchange);
+//! the cells beyond the mesh that would read a cell give its outflow X.  Per step:
+//!   E_new - E_old = c dt (In - Abs - Out)   (energy; and its n_d-weighted momentum)
+//! to round-off, printed as "CSC budget".  E and the cell F of u0 are the moments.
+//!
+//!  called from: rad_vet_tasks.cpp (StageSolve)
+//!  calls into: rays/sc_build.cpp, rays/sc_sph_sweep.cpp, rays/sc_sph_walls.cpp
+
+#include <math.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <utility>
+
+#include "athena.hpp"
+#include "globals.hpp"
+#include "mesh/mesh.hpp"
+#include "coordinates/coordinates.hpp"
+#include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rays/sc_csc.hpp"
+#include "utils/repro_sum.hpp"
+
+namespace radvet {
+
+namespace {
+[[noreturn]] void CscFatal(const std::string &msg) {
+  ScFatalAt("rad_vet/closure/rays/sc_csc.cpp", "<rad_vet>/csc: ", msg);
+}
+}  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscInit
+//! \brief what C1 covers (named FATAL otherwise), the geometry, the arrays, the loss
+//! table, and the first state: isotropic I = E of u0
+
+void RadiationVet::CscInit() {
+  Mesh *pm = pmy_pack->pmesh;
+  std::string lack;
+  auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
+  need(!vgd_csg, " the cubed sphere (stage C5);");
+  need(!ScRotOn() && cln_ring == 0 && !vgd_xf, " a rotating set or the ring (the thin "
+       "zone needs a fixed set: vet_gd_rotate_dt = 0, ring = off);");
+  need(!cln_rcut_on && vray_icut == 0, " the ray cut (ray_cut = false);");
+  need(!pm->layered && !pm->multilevel, " layers, SMR/AMR;");
+  need(vgd_lg.on, " <mesh>/layout_invariant_mode = tile (the global gather index);");
+  need(!vgd_pol && !vgd_sth && !vgd_gband, " the full sphere, a theta stretch, "
+       "vet_gd_band_global;");
+  need(!vgd_thmir && !vgd_wint, " mirror walls, vet_gd_wall_interp;");
+  need(ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT,
+       " reflecting x1 faces;");
+  need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
+       " a periodic x1 slab, open x2 / x3 slab faces;");
+  need(t2_beonly, " time_scheme other than be;");
+  auto &mi = pm->mesh_indcs;
+  CscGeo g;
+  g.slab = (vgd_slab == 1) ? 1 : 0;
+  g.z3 = (mi.nx3 > 1) ? 1 : 0;
+  g.n2 = mi.nx2;
+  g.n3 = mi.nx3;
+  g.p2 = g.slab;   // (the slab: periodic x2, x3; sp: vacuum theta walls, phi 2 pi)
+  g.p3 = 1;
+  g.x2a = vgd_lg.x2a; g.dx2 = vgd_lg.dx2; g.x3a = vgd_lg.x3a; g.dx3 = vgd_lg.dx3;
+  if (!g.slab) {
+    need(mi.nx3 > 1 && fabs(g.n3*g.dx3 - 2.0*M_PI) < 1.0e-9, " a phi range other than "
+         "2 pi (wedge seams map directions);");
+    // wall ghosts: vacuum theta walls (3), the phi seam of 2 pi (1, identity maps)
+    auto wh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_wall);
+    auto mh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_map);
+    int wbad = 0;
+    for (int m = 0; m < wh.extent_int(0); ++m) {
+      for (int k = 0; k < wh.extent_int(1); ++k) {
+        for (int j = 0; j < wh.extent_int(2); ++j) {
+          const int f = wh(m,k,j);
+          bool id = (f == 1);
+          for (int q = 0; q < vgd_n && id; ++q) {id = (mh(m,k,j,q) == q);}
+          if (f != 0 && f != 3 && !id) {wbad = f;}
+        }
+      }
+    }
+    if (wbad != 0) {
+      lack += " walls other than vacuum theta walls (wall flag " + std::to_string(wbad) +
+              ");";
+    }
+  }
+  if (!lack.empty()) {CscFatal("C1 does not cover:" + lack);}
+  csc_k.g = g;
+  auto &id = pm->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  for (auto *a : {&csc_lt, &csc_xt, &csc_bt}) {
+    Kokkos::realloc(*a, nmb, n, id.nx3, id.nx2, id.nx1);
+  }
+  CscBuild();
+  // the state (cell-sized, the restart's channels): from the restart file, else
+  // isotropic, I_d = E of u0
+  const bool rst = (csc_nx.extent_int(0) == nmb && csc_nx.extent_int(1) == n);
+  const int c3 = u0.extent_int(2), c2 = u0.extent_int(3), c1 = u0.extent_int(4);
+  if (!rst) {Kokkos::realloc(csc_nx, nmb, n, c3, c2, c1);}
+  Kokkos::realloc(csc_in, nmb, n, c3, c2, c1);
+  auto nx_ = csc_nx;
+  auto u0_ = u0;
+  if (!rst) {
+    par_for("vet_csc_i0", DevExeSpace(), 0, nmb - 1, 0, n - 1, id.ks, id.ke, id.js, id.je,
+            id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+      nx_(m,d,k,j,i) = fmax(u0_(m,VET_E,k,j,i), 0.0);
+    });
+  }
+  csc_nxv = true;
+  csc_t = -1.0;
+  if (global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> csc: " << n << " fixed directions, the whole mesh the thin "
+              << "zone; state + tables " << 5*n*sizeof(Real) << " B per cell (I^n, I, "
+              << "L, X, B)" << std::endl;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscBuild
+//! \brief the loss table: for each (cell u, direction), the cells c whose upwind
+//! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
+//! ray, its own); each candidate's gather is recomputed with the sweep's rule (CscFoot)
+//! and V_c w_cu/ds_c summed in a fixed order.  Candidates beyond the mesh give the
+//! outflow X.  The inflow source B of the inner (emit, beams) and top (bath) faces.  A
+//! global check: sum_u V_u (L - X)_u = sum_c V_c sum_u w_cu/ds_c (FATAL if a reader
+//! was missed)
+
+void RadiationVet::CscBuild() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie;
+  const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt;
+  // inflow: emit at the inner face (VetBathLo), the slab's boundary beams, the top bath
+  const bool emi = VetBcEmit();
+  const Real iem = emi ? VetBathLo() : 0.0;
+  const Real itop = (vgd_tbath && ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
+  auto bmi_ = ibm_i;
+  const int bmn = (vgd_slab == 1) ? ibm_nr : 0;
+  const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
+  const int R0 = csc_reach;
+  const int nkji = nx3*nx2*nx1;
+  repro::ReproVal<4> v;
+  Kokkos::parallel_reduce("vet_csc_loss", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*n*nkji),
+  KOKKOS_LAMBDA(const int idx, repro::ReproVal<4> &a) {
+    int t = idx;
+    const int i = t % nx1 + is;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+    const int ju = o_(m,0) + j, ku = o_(m,1) + k;
+    const bool fst = (x1f_(m) & 1) != 0, tp = (x1f_(m) & 2) != 0;
+    const Real vu = g.Vol(cx1f, m, i, ju);
+    // own gather: inflow source, check total
+    CscSt s;
+    CscFoot(g, nx, ny, nz, m, i, ju, ku, fst && i == is, tp && i == ie, cx1v, cx1f, s);
+    Real b = 0.0, ws = 0.0;
+    if (s.kind == 2) {
+      b = iem;
+      for (int q = 0; q < bmn; ++q) {
+        if (d == bmr[q]) {b += bmi_(m,q,(bmi_.extent_int(2) > 1) ? k : 0,j);}
+      }
+      b /= s.ds;
+    } else if (s.kind == 3) {
+      b = itop/s.ds;
+    } else if (s.kind == 1) {
+      for (int q = 0; q < 4; ++q) {ws += s.w[q];}
+      a.s[1].Add(vu*ws/s.ds);
+    }
+    bt_(m,d,k,j,i-is) = b;
+    // forward point of (jg, kg) of shell i onto shell ic (ic == i: a turned ray)
+    const Real ru = cx1v(m,i);
+    auto fwd = [&](const int jg, const int kg, const int ic, Real &fj, Real &fk) {
+      if (g.slab) {
+        const Real tt = fabs(cx1v(m,ic) - ru)/fabs(nx);
+        fj = jg + tt*ny/g.dx2;
+        fk = kg + (g.z3 ? tt*nz/g.dx3 : 0.0);
+        return;
+      }
+      const Real th = g.Th(jg), ph = g.Ph(kg);
+      const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+      const Real mr = nx*st*cp + ny*st*sp + nz*ct;
+      const Real zr = ru*fabs(mr), p2 = fmax(ru*ru - zr*zr, 0.0);
+      Real tt = 2.0*zr;
+      if (ic != i) {
+        const Real rt = cx1v(m,ic), dc = rt*rt - p2;
+        tt = (mr < 0.0) ? ((dc >= 0.0) ? zr - sqrt(dc) : zr) : (sqrt(fmax(dc, 0.0)) - zr);
+      }
+      const Real xf = ru*st*cp + tt*nx, yf = ru*st*sp + tt*ny, zf = ru*ct + tt*nz;
+      const Real rf = sqrt(xf*xf + yf*yf + zf*zf);
+      const Real twopi = 2.0*M_PI;
+      Real dph = atan2(yf, xf) - ph;
+      dph -= twopi*floor((dph + M_PI)/twopi);
+      fj = jg + (acos(fmin(fmax(zf/rf, -1.0), 1.0)) - th)/g.dx2;
+      fk = kg + dph/g.dx3;
+    };
+    const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
+    Real cs = 0.0, xs = 0.0;
+    for (int p = 0; p < 2; ++p) {
+      // readers: an inward u feeds shell i - 1 and turned rays of its own shell, an
+      // outward one shell i + 1
+      if (!inw && p == 1) {break;}
+      if (g.slab && p == 1) {break;}
+      const int ic = inw ? ((p == 0) ? i - 1 : i) : i + 1;
+      const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
+      Real fj, fk, fj1, fk1, fj2, fk2;
+      fwd(ju, ku, ic, fj, fk);
+      fwd(ju + 1, ku, ic, fj1, fk1);
+      fwd(ju, ku + 1, ic, fj2, fk2);
+      // window half width: the reach plus the spread of the forward map
+      const Real sp = fmax(fmax(fabs(fj1 - fj), fabs(fk1 - fk)),
+                           fmax(fabs(fj2 - fj), fabs(fk2 - fk)));
+      const int R = R0 + static_cast<int>(fmin(ceil(sp), 64.0));
+      const int j0 = static_cast<int>(floor(fj)) - R, k0 = static_cast<int>(floor(fk)) - R;
+      const int nj = (g.p2 && 2*R + 2 > g.n2) ? g.n2 : (2*R + 2);
+      const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*R + 2 > g.n3) ? g.n3 : (2*R + 2));
+      for (int kk = 0; kk < nk; ++kk) {
+        for (int jj = 0; jj < nj; ++jj) {
+          const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
+          const bool vl = g.Out(jw, kw);
+          const int jc = g.J(jw), kc = g.K(kw);
+          CscSt c;
+          CscFoot(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
+                  !vsh && tp && ic == ie, cx1v, cx1f, c);
+          if (c.kind != 1 || c.iu != i) {continue;}
+          const Real vc = g.Vol(cx1f, m, ic, jc);
+          for (int q = 0; q < 4; ++q) {
+            if (c.w[q] > 0.0 && g.J(c.j0 + (q % 2)) == ju &&
+                g.K(c.k0 + (q/2)*c.dk) == ku) {
+              const Real x = vc*c.w[q]/c.ds;
+              if (vsh || vl) {
+                xs += x;
+              } else {
+                cs += x;
+              }
+            }
+          }
+        }
+      }
+    }
+    lt_(m,d,k,j,i-is) = (cs + xs)/vu;
+    xt_(m,d,k,j,i-is) = xs/vu;
+    a.s[0].Add(cs);
+    // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
+    // with all corners inside and no outflow
+    if (s.kind == 1 && ws > 1.0 - 1.0e-12 && xs == 0.0) {
+      const Real e = cs/vu*s.ds - 1.0;
+      a.s[2].Add(e*e);
+      a.s[3].Add(1.0);
+      a.mx = fmax(a.mx, fabs(e));
+    }
+  }, repro::ReproRed<4, Kokkos::HostSpace>(v));
+  repro::AllMerge(v.s, 4, &v.mx);
+  const Real col = v.s[0].Value(), gat = v.s[1].Value();
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc loss table: sum V L_interior %.17e, sum V gather %.17e "
+                "(rel %.3e); uniform field |L ds - 1| max %.3e rms %.3e over %.0f "
+                "interior (cell, direction)\n", col, gat,
+                fabs(col - gat)/fmax(gat, 1.0e-300), v.mx,
+                sqrt(v.s[2].Value()/fmax(v.s[3].Value(), 1.0)), v.s[3].Value());
+  }
+  if (fabs(col - gat) > 1.0e-12*gat) {
+    CscFatal("the loss table missed readers of some cells (the adjoint is not the "
+             "gather's: energy would not be conserved); raise <rad_vet>/csc_reach");
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscStep
+//! \brief one backward-Euler step of the state: I^n is the last sweep of an earlier step
+//! start (a retry at the same start keeps it), one sweep with q = 1/(c dt), the moments
+//! into u0, the budget
+
+void RadiationVet::CscStep() {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vray_ready) VetRayInit();
+  if (!csc_lt.is_allocated()) CscInit();
+  const Real t = pm->time, dt = pm->dt;
+  if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
+  auto &id = pm->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  // extinction of the step's opacity (TraceRays)
+  auto iw_ = iw;
+  auto opac_ = opac;
+  par_for("vet_csc_chi", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
+  });
+  ScSource();
+  ScCutSet();
+  csc_k.on = true;
+  csc_k.q = 1.0/(c_light*dt);
+  csc_k.in = csc_in;
+  csc_k.lt = csc_lt;
+  csc_k.bt = csc_bt;
+  csc_k.ks = id.ks - vgd_w;
+  csc_k.js = id.js - vgd_w;
+  Kokkos::fence();
+  Kokkos::Timer tm;
+  ScSweepX1();
+  Kokkos::fence();
+  const double tsw = tm.seconds();
+  csc_k.on = false;
+  ScPost();
+  // the new state and its moments (E, cell F) into u0
+  const int js = id.js, ks = id.ks, wb = vgd_w, n = vgd_n;
+  const CscGeo g = csc_k.g;
+  auto vi_ = vgd_i;
+  auto nx_ = csc_nx;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  auto u0_ = u0;
+  const Real cl = c_light;
+  par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real e = 0.0, f[3] = {0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      const Real v = vi_(m,d,k-ks+wb,j-js+wb,i);
+      nx_(m,d,k,j,i) = v;
+      const Real w = dir_(d,3)*v;
+      e += w;
+      for (int c = 0; c < 3; ++c) {f[c] += w*dir_(d,c);}
+    }
+    u0_(m,VET_E,k,j,i) = e;
+    if (g.slab) {
+      for (int c = 0; c < 3; ++c) {u0_(m,VET_F1+c,k,j,i) = cl*f[c];}
+    } else {
+      const Real th = g.Th(o_(m,0) + j - js), ph = g.Ph(o_(m,1) + k - ks);
+      const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+      u0_(m,VET_F1,k,j,i) = cl*(f[0]*st*cp + f[1]*st*sp + f[2]*ct);
+      u0_(m,VET_F1+1,k,j,i) = cl*(f[0]*ct*cp + f[1]*ct*sp - f[2]*st);
+      u0_(m,VET_F1+2,k,j,i) = cl*(-f[0]*sp + f[1]*cp);
+    }
+  });
+  csc_t = t;
+  csc_nxv = true;
+  CscBudget(dt);
+  if (global_variable::my_rank == 0) {
+    std::printf("CSC cycle %d sweep %.4e s\n", pm->ncycle, tsw);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscBudget
+//! \brief exact sums (ReproSum) of the step's energy, Cartesian momentum and L_z (in
+//! units of E: p c, L_z c) of the state, absorbed (booked to the frozen gas), out of and
+//! into the mesh at the cell's centre: residual new - old + c dt (Abs + Out - In),
+//! relative to E_old + c dt In (L_z: to its sum of |x n_y - y n_x| I).  Energy and
+//! momentum are exact; the L_z residual is the transport's torque (a stencil centroid
+//! off the ray line, TDRAYS 3.4), reported, not booked.  The count of I < 0
+
+void RadiationVet::CscBudget(const Real dt) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n, wb = vgd_w;
+  const int nkji = nx3*nx2*nx1;
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto in_ = csc_in, nx_ = csc_nx, xt_ = csc_xt, bt_ = csc_bt;
+  auto cs_ = vgd_cs;
+  const Real cdt = c_light*dt;
+  // s[5 c + q]: c = 0 energy, 1..3 n_x, n_y, n_z, 4 x n_y - y n_x; q = new, old, abs, out,
+  // in; s[25]: I < 0; s[26]: the L_z scale
+  // one exact reduction per component c (a small reducer: GPU shared memory)
+  constexpr int NS = 27;
+  Real s[NS], mneg = 0.0;
+  for (int c = 0; c < 5; ++c) {
+    repro::ReproVal<6> v;
+    Kokkos::parallel_reduce("vet_csc_budget", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            pmy_pack->nmb_thispack*nkji),
+    KOKKOS_LAMBDA(const int idx, repro::ReproVal<6> &a) {
+      int t = idx;
+      const int i = t % nx1;
+      t /= nx1;
+      const int j = t % nx2;
+      t /= nx2;
+      const int k = t % nx3;
+      const int m = t/nx3;
+      const int jg = o_(m,0) + j, kg = o_(m,1) + k;
+      const Real vol = g.Vol(cx1f, m, i + is, jg);
+      const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
+      // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2)
+      const Real r = cx1v(m,i+is);
+      const Real x = g.slab ? r : r*sin(g.Th(jg))*cos(g.Ph(kg));
+      const Real y = g.slab ? g.Th(jg) : r*sin(g.Th(jg))*sin(g.Ph(kg));
+      for (int d = 0; d < n; ++d) {
+        const Real w = vol*dir_(d,3);
+        const Real in = nx_(m,d,k+ks,j+js,i+is), io = in_(m,d,k+ks,j+js,i+is);
+        const Real q[5] = {w*in, w*io, cdt*w*chi*in, cdt*w*xt_(m,d,k,j,i)*in,
+                           cdt*w*bt_(m,d,k,j,i)};
+        const Real lz = x*dir_(d,1) - y*dir_(d,0);
+        const Real nc = (c == 0) ? 1.0 : ((c == 4) ? lz : dir_(d,c-1));
+        for (int p = 0; p < 5; ++p) {a.s[p].Add(nc*q[p]);}
+        if (c == 4) {a.s[5].Add(fabs(lz)*(q[1] + q[4]));}
+        if (c == 0 && in < 0.0) {
+          a.s[5].Add(1.0);
+          a.mx = fmax(a.mx, -in);
+        }
+      }
+    }, repro::ReproRed<6, Kokkos::HostSpace>(v));
+    repro::AllMerge(v.s, 6, (c == 0) ? &v.mx : nullptr);
+    for (int p = 0; p < 5; ++p) {s[5*c+p] = v.s[p].Value();}
+    if (c == 0) {s[25] = v.s[5].Value(); mneg = v.mx;}
+    if (c == 4) {s[26] = v.s[5].Value();}
+  }
+  const Real sc = fmax(s[1] + s[4], 1.0e-300);
+  Real r[5];
+  for (int c = 0; c < 5; ++c) {
+    r[c] = (s[5*c] - s[5*c+1] + s[5*c+2] + s[5*c+3] - s[5*c+4])/
+           ((c == 4) ? fmax(s[26], 1.0e-300) : sc);
+  }
+  const Real rp = fmax(fabs(r[1]), fmax(fabs(r[2]), fabs(r[3])));
+  csc_res[0] = fmax(csc_res[0], fabs(r[0]));
+  csc_res[1] = fmax(csc_res[1], rp);
+  csc_res[2] = fmax(csc_res[2], fabs(r[4]));
+  csc_nneg += s[25];
+  if (global_variable::my_rank == 0) {
+    std::printf("CSC budget cycle %d t %.6e: E %.10e dE %.4e abs %.4e out %.4e in %.4e "
+                "p (%.6e %.6e %.6e) res_E %.3e res_p %.3e res_Lz %.3e (max %.3e %.3e "
+                "%.3e) I<0 %g (min %.3e)\n", pm->ncycle, pm->time, s[0], s[0] - s[1],
+                s[2], s[3], s[4], s[5], s[10], s[15], r[0], rp, r[4], csc_res[0],
+                csc_res[1], csc_res[2], csc_nneg, -mneg);
+  }
+}
+
+}  // namespace radvet

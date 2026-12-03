@@ -132,6 +132,31 @@
           auto rd = [&](const int kk, const int jj, const int ii) -> Real {
             return rdq(kk, jj, ii, d);
           };
+          if (csc_.on) {
+            // <rad_vet>/csc: the conservative backward-Euler step of the intensity state
+            // (rays/sc_csc.hpp), I (q + chi + L) = q I^n + B + sum_u (w_u/ds) I_u
+            const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
+            CscSt s;
+            CscFoot(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
+                    inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, s);
+            const int ck = k - wb, cj = j - wb, ci = i - is;
+            Real g = csc_.bt(m,d,ck,cj,ci);
+            if (s.kind == 1) {
+              const int kb = s.k0 - sk, jb = s.j0 - sj;
+              if (dfr && (kb - xr_ < wb || kb + s.dk + xr_ >= wb + nx3b ||
+                          jb - xr_ < wb || jb + 1 + xr_ >= wb + nx2b)) {
+                dfd = true;
+                return 0.0;
+              }
+              for (int q = 0; q < 4; ++q) {
+                if (s.w[q] > 0.0) {
+                  g += s.w[q]/s.ds*rd(kb + (q/2)*s.dk, jb + (q % 2), s.iu);
+                }
+              }
+            }
+            return (csc_.q*csc_.in(m,d,k+csc_.ks,j+csc_.js,i) + g)/
+                   (csc_.q + exp(csx(m,0,k,j,i)) + csc_.lt(m,d,ck,cj,ci));
+          }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);

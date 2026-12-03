@@ -233,6 +233,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // vet_source_noesrc (default false on every mesh): the rays' source without the
   // explicit source term in backward-Euler solves (VsrcNoes; rays/sc_source.cpp)
   vsrc_noes = pin->GetOrAddBoolean("rad_vet","vet_source_noesrc",false);
+  // csc (FELIM3 C1, read only when named): the intensities of a fixed set are the state
+  // (rays/sc_csc.cpp); csc_reach: lateral half width of its loss gather
+  csc_on = pin->DoesParameterExist("rad_vet","csc") && pin->GetBoolean("rad_vet","csc");
+  if (pin->DoesParameterExist("rad_vet","csc_reach")) {
+    csc_reach = pin->GetInteger("rad_vet","csc_reach");
+  }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;

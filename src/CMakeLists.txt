@@ -217,6 +217,7 @@ add_executable(
         rad_vet/rad_vet_update.cpp
         rad_vet/closure/rays/sc_bandring.cpp
         rad_vet/closure/rays/sc_build.cpp
+        rad_vet/closure/rays/sc_csc.cpp
         rad_vet/closure/rays/sc_cart_setup.cpp
         rad_vet/closure/rays/sc_cs_halo.cpp
         rad_vet/closure/rays/sc_cs_setup.cpp

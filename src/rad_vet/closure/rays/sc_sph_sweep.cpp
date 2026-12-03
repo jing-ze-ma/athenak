@@ -41,6 +41,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_csc.hpp"
 #include "rad_vet/closure/rays/sc_sph_facesum.hpp"
 
 namespace radvet {
