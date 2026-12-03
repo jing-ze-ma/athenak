@@ -45,8 +45,11 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
   // vet_gd_band_global: every band position within depth ws from its owner's interior
   // (global-cell lists, sph2.inc); no direction re-indexing at the full sphere's walls
   if (vgd_gband || vgd_raw) {
-    // compact per-shell exchange of the global band
-    if (mapd && vgd_gbc && i1 == i0 && nv == vgd_n) {
+    // compact per-shell exchange of the global band (several MeshBlocks along x1: the
+    // swept shells; a level's x1 ghost shell whole)
+    const auto &id = pmy_pack->pmesh->mb_indcs;
+    if (mapd && vgd_gbc && i1 == i0 && nv == vgd_n &&
+        (vgd_nb1 == 1 || (i0 >= id.is && i0 <= id.ie))) {
       ScGbHaloC(a, i0, ws);
       return;
     }

@@ -1554,6 +1554,7 @@ class RadiationVet {
   std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
+  bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut (every
   // level's cut follows from it)
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}

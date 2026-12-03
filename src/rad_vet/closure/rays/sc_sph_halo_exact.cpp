@@ -48,11 +48,16 @@ bool RadiationVet::ScHxKey(const int e, const int ws) const {
 // the move crosses neither l nor l + 1 (its reads are shells l - 1 .. l + 1), so a cut
 // move remakes only the lists of the shells it crosses
 bool RadiationVet::ScHxCut(const int e, const ScHlEntry &X) const {
-  const int ck = ScCutKey();
-  if (X.scut == ck) {return true;}
-  if (X.scut < 0 || ck < 0) {return false;}
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int l = e % (indcs.nx1 + 2*indcs.ng) - indcs.is, n1 = indcs.nx1;
+  return ScCutSame(e % (indcs.nx1 + 2*indcs.ng) - indcs.is, X.scut);
+}
+
+// shell l's reads (shells l - 1 .. l + 1) see the same cut(s) under key a as now
+bool RadiationVet::ScCutSame(const int l, const int a0) const {
+  const int ck = ScCutKey();
+  if (a0 == ck) {return true;}
+  if (a0 < 0 || ck < 0) {return false;}
+  const int n1 = pmy_pack->pmesh->mb_indcs.nx1;
   auto sd = [](const int a, const int c) {return (a > c) - (a < c);};
   // several levels: each level's cut as ScCutSet makes it (-1: above the cut level)
   auto lc = [&](const int c, const int lv) {
@@ -61,7 +66,7 @@ bool RadiationVet::ScHxCut(const int e, const ScHlEntry &X) const {
     return (lv == 0 || v > 0 || lv*n1 == c) ? v : -1;
   };
   for (int lv = 0; lv < vgd_nb1; ++lv) {
-    const int a = lc(X.scut, lv), b = lc(ck, lv);
+    const int a = lc(a0, lv), b = lc(ck, lv);
     if (sd(l, a) != sd(l, b) || sd(l + 1, a) != sd(l + 1, b)) {return false;}
   }
   return true;

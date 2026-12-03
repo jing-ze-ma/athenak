@@ -268,8 +268,7 @@ void RadiationVet::ScInit() {
   auto raw_halo = [&]() {
     if (vgd_raw || !pm->three_d) {   // the compact halo: ScGbHaloC
       vgd_hx_on = false;
-      // ScGbHaloC's own IPC (one level)
-      vgd_ipc_on = vgd_ipc_on && vgd_raw && pm->three_d && vgd_nb1 == 1;
+      vgd_ipc_on = vgd_ipc_on && vgd_raw && pm->three_d;   // ScGbHaloC's own IPC
     }
   };
   raw_halo();
