@@ -484,8 +484,8 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
   MPI_Comm_dup(MPI_COMM_WORLD, &comm);
 #endif
   for (int k = 0; k < kNKind; ++k) BuildPlan(static_cast<Kind>(k));
-  IpcInit(kCC, 16);
-  IpcInit(kFlx, 16);
+  // (IpcInit off: its device spin can wait circularly on the ray halo's IPC with many
+  // x1 levels; the MPI path until that is ordered)
 }
 
 //----------------------------------------------------------------------------------------
