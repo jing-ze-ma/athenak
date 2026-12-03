@@ -69,6 +69,9 @@ const char *kDtrMinimal[] = {
   "vet.u0", "vet.f0x1", "vet.f0x2", "vet.f0x3", "vet.ipred", "vet.t2k1",
   "vet.vet_prev",
   "vet.opac", "vet.vet_cell",
+  // csc (C1/C2): the DOM step's exchange csc_xe, read at the next step's start by the
+  // force_reference capture (C2b): a retry of that step must see the step before's
+  "vet.csc_xe",
   "vet.vray_cs",
   // step 1 time2_face_fct: the face E flux of K1 (rotated with it)
   "vet.t2pf1",

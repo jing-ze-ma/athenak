@@ -33,6 +33,16 @@ struct CscGeo {
   KOKKOS_INLINE_FUNCTION Real Th(const int jg) const {
     return x2a + (static_cast<Real>(jg) + 0.5)*dx2;
   }
+  // rows: the unit vectors of the hydro components at (jg, kg), Cartesian (sp: r, theta,
+  // phi; the slab: the identity)
+  KOKKOS_INLINE_FUNCTION void Frame(const int jg, const int kg, Real q[3][3]) const {
+    const Real th = Th(jg), ph = Ph(kg);
+    const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+    const Real qq[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+    for (int r = 0; r < 3; ++r) {
+      for (int c = 0; c < 3; ++c) {q[r][c] = slab ? ((r == c) ? 1.0 : 0.0) : qq[r][c];}
+    }
+  }
   KOKKOS_INLINE_FUNCTION Real Ph(const int kg) const {
     return x3a + (static_cast<Real>(kg) + 0.5)*dx3;
   }

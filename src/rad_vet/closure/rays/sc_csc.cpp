@@ -51,8 +51,9 @@ namespace {
 // direction holds I_d = N_d/D_d, N_d = (q + chi*_d) I^sw_d + S_d - S*_d, D_d = q +
 // chi (1 - x), x = n_d.beta, S_d = (1 + x)^3 (cha (1 - x) a T^4 + sr) (* : the sweep's,
 // at T^n, beta^n); l_d = chi (1 - x) I_d - S_d the local loss.  Eval: r = (e(T) - e^n +
-// KE - KE^n - c h sum w l, rho c^2 (beta - beta^n) - c h sum w n l) and its Jacobian
-// (nv = 1: T alone), true when every N_d >= 0; wr: I_d into nx
+// KE - KE^n - c h sum w l, rho c^2 (beta - beta^n) - c h sum w n l + c h f_ref) and its
+// Jacobian (nv = 1: T alone), true when every N_d >= 0; wr: I_d into nx.  f_ref: the
+// reference force of force_reference = clean, which the gas does not take (C2b)
 struct CscLoc {
   CscK ck;
   DvceArray2D<Real> dir;
@@ -61,6 +62,7 @@ struct CscLoc {
   int m, k, j, i, n;
   Real q, cdt, chi, cha, sr, ar, tl4, e0, d, cl2;
   Real b0[3];
+  Real fc[3];   // c h f_ref (Cartesian): the reference force the gas does not take
   KOKKOS_INLINE_FUNCTION bool Eval(const Real *x, const int nv, Real *r, Real *jm,
                                    const bool wr) const {
     Real e, p, crh, cht, cv;
@@ -71,7 +73,7 @@ struct CscLoc {
     jm[0] = d*cv;
     for (int a = 1; a < nv; ++a) {
       r[0] += 0.5*d*cl2*(SQR(x[a]) - SQR(b0[a-1]));
-      r[a] = d*cl2*(x[a] - b0[a-1]);
+      r[a] = d*cl2*(x[a] - b0[a-1]) + fc[a-1];
       jm[a] = d*cl2*x[a];
       jm[5*a] = d*cl2;
     }
@@ -645,7 +647,11 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
   auto bn_ = csc_bn;
   auto fl_ = csc_fl;
   const Real cl2 = SQR(c_light);
-  const bool frz = cln_insteady;   // (a pass's dt is not a time step: no gas exchange)
+  const bool frz = cln_insteady;
+  // the reference force of force_reference = clean (hydro components, cells with ghosts;
+  // empty before its capture)
+  DvceArray5D<Real> fr_;
+  if (force_ref == VET_FREF_CLEAN && cln_fref_set && cln_fref.extent(0)) {fr_ = cln_fref;}   // (a pass's dt is not a time step: no gas exchange)
   FluidRef flr = FluidRef::Get(pmy_pack);
   auto u_ = flr.u0;
   auto eos = flr.eos;
@@ -684,8 +690,16 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
     }
     Real x[4] = {ExchangeTemperature(eos, d, a, rhs, tl), b0[0], b0[1], b0[2]};
     Real r[4], jm[16];
+    Real fc[3] = {0.0, 0.0, 0.0};   // (force_reference = clean, once captured)
+    if (fr_.extent(0) && nv > 1) {
+      Real qf[3][3];
+      ck_.g.Frame(o_(m,0) + cj, o_(m,1) + ck, qf);
+      for (int c = 0; c < 3; ++c) {
+        for (int r = 0; r < 3; ++r) {fc[c] += cdt*qf[r][c]*fr_(m,r,k,j,i);}
+      }
+    }
     CscLoc lc{ck_, dir_, nx_, eos, m, k, j, i, n, q, cdt, chi, cha, sr, ar, tl4, e0, d, cl2,
-              {b0[0], b0[1], b0[2]}};
+              {b0[0], b0[1], b0[2]}, {fc[0], fc[1], fc[2]}};
     // (start: the guess, else T^n, beta^n, where every N_d = (q + chi*_d) I^sw_d >= 0)
     if (!lc.Eval(x, nv, r, jm, false)) {x[0] = tl;}
     int fl = lc.Eval(x, nv, r, jm, false) ? 0 : 1;
