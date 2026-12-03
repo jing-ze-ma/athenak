@@ -77,7 +77,7 @@ void RadiationVet::CscZones() {
   auto z = cscz_z;
   const Real c0 = cln_c0, ts = cscz_taus;
   if (cscz_z.extent_int(0) != nmb) {
-    Kokkos::realloc(cscz_z, nmb, 5, c3, c2, c1);
+    Kokkos::realloc(cscz_z, nmb, kCsczN, c3, c2, c1);
     z = cscz_z;
     const SolveArgs *px = DevArgs(MakeArgs(), 0);
     SolveFor("cscz_zone", nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
@@ -152,17 +152,10 @@ void RadiationVet::CscZBefore() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto z = cscz_z;
   auto es = esrc;
-  // (the buffer of a steady_init pass is the amount of its large step: the first step of
-  // the run takes its rate)
-  if (cscz_gst && !cln_insteady && cscz_gdt > 0.0) {
-    const Real r = dt_sub/cscz_gdt;
-    par_for("cscz_gscale", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
-            id.js, id.je, id.is, id.ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      for (int n = 1; n < 5; ++n) z(m,n,k,j,i) *= r;
-    });
-  }
-  cscz_gst = false;
+  // (steady_init's last pass made the amounts in transit for cscz_gdt: a dt_retry
+  // restores it with the G buffer)
+  if (cscz_gdt > 0.0 && !cln_insteady) CscZSteadyDt(dt_sub/cscz_gdt);
+  cscz_gdt = 0.0;
   const Real cl = c_light/dt_sub;
   par_for("cscz_esrc", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
@@ -204,6 +197,27 @@ void RadiationVet::CscZBefore() {
     }
     Kokkos::deep_copy(DevExeSpace(), cscz_f[d], f0[d]);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscZSteadyDt
+//! \brief a step change after a steady_init pass (dt -> r dt: in its passes, at the
+//! run's first step): the amounts in transit of that pass x r, the G buffer and, unless
+//! swept since (a dt_retry of the first step), the mirror walls' channels n .. 2n - 1;
+//! the next step reads that pass's state as I^n (its swap fires)
+
+void RadiationVet::CscZSteadyDt(const Real r) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto z = cscz_z;
+  auto nx_ = csc_nx;
+  if (cln_insteady) csc_t = -1.0e300;
+  const int n = vgd_n, nw = (csc_mir && csc_t < -1.0e299) ? n : 0;
+  par_for("cscz_steady_end", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int c = 1; c < 5; ++c) z(m,c,k,j,i) *= r;
+    for (int d = n; d < n + nw; ++d) nx_(m,d,k,j,i) *= r;
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -286,20 +300,10 @@ void RadiationVet::CscZAfter() {
     t /= nx2;
     const int k = t % nx3 + ks;
     const int m = t/nx3;
-    if (z(m,0,k,j,i) > 0.0) {   // DOM: back to the solve start, the lagged source
+    if (z(m,0,k,j,i) > 0.0) {   // DOM: back to the solve start
       for (int n = 0; n < nu; ++n) uh(m,n,k,j,i) = ug(m,n,k,j,i);
       for (int n = 0; n < nr; ++n) u0_(m,n,k,j,i) = ur(m,n,k,j,i);
       for (int n = 0; n < 2; ++n) x.op(m,VET_OP_P+n,k,j,i) = so(m,n,k,j,i);
-      // (the comoving J0 = sum_d w_d (1 - n_d.beta)^4 (1 + n_d.beta)^2 I_d^n: DESIGN 9.1)
-      Real j0 = 0.0;
-      for (int d = 0; d < nd; ++d) {
-        const Real nb = mv ? dir_(d,0)*bv(m,0,k,j,i) + dir_(d,1)*bv(m,1,k,j,i) +
-                             dir_(d,2)*bv(m,2,k,j,i) : 0.0;
-        j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*nx_(m,d,k,j,i);
-      }
-      const Real b = em ? 0.0 : arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i)));
-      sr(m,k,j,i) = x.op(m,VET_OP_P,k,j,i)*b +
-                    fmax(x.op(m,VET_OP_T,k,j,i) - x.op(m,VET_OP_E,k,j,i), 0.0)*j0;
       return;
     }
     const Real vol = CellVolume(x, m, k, j, i), e = x.w(m,CLW_X,k,j,i);
@@ -322,6 +326,11 @@ void RadiationVet::CscZAfter() {
         if (itf) {   // no momentum state: m's F^H share undone, the half-cell force
           jo += o;
           dp[n] += st - cf[s];
+          // (m's cell flux, the P1 shape's: the face's F is no state, its dt-dependent
+          // value out; the opposite face's along n, 0 where that is one too)
+          const int q = 1 - s, kq = k + (1 - 2*s)*dk, jq = j + (1 - 2*s)*dj;
+          u0_(m,VET_F1+n,k,j,i) = (z(m,0,kq,jq,i + (1 - 2*s)*di) > 0.0) ? 0.0 :
+                                  fn[n](m,k+q*dk,j+q*dj,i+q*di);
         } else {     // a wall's book: its stress and the boundary flux's absorption
           rp[n] -= vol*(cf[s] - st);
         }
@@ -369,20 +378,18 @@ void RadiationVet::CscZAfter() {
       dp[n] -= dl/vol;
       rp[n] += dl;
     }
-    // the half-cell force on the gas (force_reference = clean: folded into the reference
-    // at its capture, withheld with it after); its work at the solved velocity paid by
-    // m's E (by the gas eint where E is short: counted)
+    // the half-cell force on the gas (force_reference = clean: less its own reference,
+    // captured at the first coupled solve, apart from the solve's: the solve's gas does
+    // not feel it); its work paid by m's E (by the gas eint where E is short: counted)
     Real wk = 0.0;
     for (int n = 0; n < 3; ++n) {
       if (x.vzero || !x.drag) dp[n] = 0.0;   // (frozen gas momentum, no feedback)
-      if (fcl && cap) {
-        fr(m,n,k,j,i) += dp[n]/h;
-        dp[n] = 0.0;
-      }
+      if (fcl && cap) z(m,5+n,k,j,i) = dp[n]/h;
+      if (fcl) dp[n] -= h*z(m,5+n,k,j,i);
       wk += (uh(m,IM1+n,k,j,i) + 0.5*dp[n])*dp[n]/uh(m,IDN,k,j,i);
       uh(m,IM1+n,k,j,i) += dp[n];
       rp[n] += vol*(uh(m,IM1+n,k,j,i) - ug(m,IM1+n,k,j,i) +
-                    (fcl ? h*fr(m,n,k,j,i) : 0.0));
+                    (fcl ? h*(fr(m,n,k,j,i) + z(m,5+n,k,j,i)) : 0.0));
       a.s[7].Add(vol*fabs(uh(m,IM1+n,k,j,i)));
     }
     if (wk <= u0_(m,VET_E,k,j,i)) {
@@ -401,14 +408,39 @@ void RadiationVet::CscZAfter() {
     a.s[8].Add(vol*wk);
   }, repro::ReproRed<NS, Kokkos::HostSpace>(v));
   repro::AllMerge(v.s, NS);
-  // the DOM step (rays/sc_csc.cpp), then its outflow into the MOM cells: next step's G
+  // the DOM's lagged source kappa_P a T^4 + chi_s J0, the comoving J0 = sum_d w_d (1 -
+  // n_d.beta)^4 (1 + n_d.beta)^2 I_d of I^n (DESIGN 9.1)
+  auto op = opac;
+  auto source = [&](const DvceArray5D<Real> &in) {
+    par_for("cscz_sr", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
+            id.je, id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (!(z(m,0,k,j,i) > 0.0)) return;
+      Real j0 = 0.0;
+      for (int d = 0; d < nd; ++d) {
+        const Real nb = mv ? dir_(d,0)*bv(m,0,k,j,i) + dir_(d,1)*bv(m,1,k,j,i) +
+                             dir_(d,2)*bv(m,2,k,j,i) : 0.0;
+        j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*in(m,d,k,j,i);
+      }
+      const Real b = em ? 0.0 : arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i)));
+      sr(m,k,j,i) = op(m,VET_OP_P,k,j,i)*b +
+                    fmax(op(m,VET_OP_T,k,j,i) - op(m,VET_OP_E,k,j,i), 0.0)*j0;
+    });
+  };
+  // the DOM step (rays/sc_csc.cpp), then its outflow into the MOM cells: next step's G;
+  // a steady_init pass sweeps csc_steady_sweeps times, each with the last one's source
+  // (the lagged scattering is a Lambda iteration over the passes)
+  source(nx_);
   CscStep();
+  for (int r = 1; cln_insteady && r < cscz_ssw; ++r) {
+    csc_t = -1.0e300;
+    source(csc_nx);
+    CscStep();
+  }
   // the interface both ways, as the DOM sees it: q 0 its gain from the MOM values P
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
   auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
-  cscz_gdt = dt;
-  cscz_gst = cln_insteady;
   auto xe = csc_xe;
   const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
   repro::ReproVal<5> w;

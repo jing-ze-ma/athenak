@@ -141,7 +141,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   int n = 0;
   Real d = 0.0;
   for (; n < cln_steady_n; ++n) {
-    pm->dt = big ? fac*dt0 : dt0;
+    const Real dtn = big ? fac*dt0 : dt0;
+    if (cscz_z.is_allocated() && dtn != pm->dt) CscZSteadyDt(dtn/pm->dt);
+    pm->dt = dtn;
     dt_sub = pm->dt;
     if (icr_fmeas) icr_dm_dt = pm->dt;
     copy(true);
@@ -191,6 +193,10 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     dp = d;
   }
   cln_insteady = false;
+  if (cscz_z.is_allocated()) {   // (csc_zones: the first step scales its amounts)
+    csc_t = -1.0e300;
+    cscz_gdt = pm->dt;
+  }
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   if (cln_mdcap) {   // wb_arad_md: the reference in the ghosts, read by the hydro walks

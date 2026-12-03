@@ -1786,15 +1786,17 @@ class RadiationVet {
   // first solve; one-sided interface faces, the DOM outflow buffer G as esrc
   bool cscz_on = false;
   Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
+  int cscz_ssw = 1;               // csc_steady_sweeps: DOM sweeps of a steady_init pass
   bool cscz_cap = false;          // force_reference = clean captured in this solve
   bool cscz_gas = false;          // csc_dom_gas: the DOM gas takes csc_xe
   bool cscz_emit = false;         // csc_emit (C3): csc_sr without the emission
   bool cscz_all = false;          // every cell DOM: no MOM rows, no staggered solve
-  Real cscz_gdt = 0.0;            // dt of the DOM step that made the G buffer
-  bool cscz_gst = false;          // ...a steady_init pass (rescaled at the first step)
   DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
                                   // MOM; ghosts), 1..4 the next step's G, an amount:
-                                  // dt sum_d w_d (1, n_d) G_d
+                                  // dt sum_d w_d (1, n_d) G_d; 5..7 the half-cell
+                                  // force's reference (force_reference = clean)
+  static constexpr int kCsczN = 8;
+  Real cscz_gdt = 0.0;            // > 0: the G buffer's dt, steady_init's last pass
   DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
   DvceArray5D<Real> cscz_o;       // a DOM cell's kappa_P, kappa_E rho (inert in the solve)
   DvceArray4D<Real> cscz_f[3];    // face momentum at the solve start
@@ -1803,6 +1805,7 @@ class RadiationVet {
   void CscZFaces();
   void CscZBefore();
   void CscZAfter();
+  void CscZSteadyDt(const Real r);
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

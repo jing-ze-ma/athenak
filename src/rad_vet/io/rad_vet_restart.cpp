@@ -178,7 +178,7 @@ int RadiationVet::Time2RstNchWant() {
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + ((cln_fsolve && cln_fkin) ? 6 : 0)       // stag fkin: d and its K1
-         + (cscz_on ? 5 : 0)                        // csc_zones: zone, next G
+         + (cscz_on ? kCsczN : 0)                   // csc_zones: zone, G, reference
          + RstNfv();                                    // the rays' intensities
 }
 
@@ -375,10 +375,10 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += 6;
   }
-  // csc_zones: the zone and the next step's G (CscZBefore)
+  // csc_zones: the zone, the next step's G, the half-cell reference (CscZBefore)
   if (cscz_on) {
-    if (cscz_z.extent_int(0) >= m0 + nmb) put(c, 5, cscz_z, 0);
-    c += 5;
+    if (cscz_z.extent_int(0) >= m0 + nmb) put(c, kCsczN, cscz_z, 0);
+    c += kCsczN;
   }
   // (a window that does not reach the rays' intensities: restart.cpp windows only a
   // record without them)
@@ -564,9 +564,10 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= nd;
   }
-  if (cscz_on && ch < 5) {   // csc_zones: the zone and the next step's G (CscZBefore)
+  if (cscz_on && ch < kCsczN) {   // csc_zones: zone, next G, reference (CscZBefore)
     if (cscz_z.extent_int(0) != nmb) {
-      Kokkos::realloc(cscz_z, nmb, 5, w.extent_int(1), w.extent_int(2), w.extent_int(3));
+      Kokkos::realloc(cscz_z, nmb, kCsczN, w.extent_int(1), w.extent_int(2),
+                      w.extent_int(3));
     }
     DeepCopyAcross(Kokkos::subview(cscz_z, mb, ch, AL, AL, AL), w);
     return;

@@ -270,6 +270,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (csc_emit, C3: the DOM emission at T^{n+1} is C1's, not part of csc_sr)
     cscz_emit = pin->DoesParameterExist("rad_vet","csc_emit") &&
                 pin->GetBoolean("rad_vet","csc_emit");
+    // (csc_steady_sweeps: the DOM sweeps of a steady_init pass)
+    cscz_ssw = pin->GetOrAddInteger("rad_vet","csc_steady_sweeps",1);
   }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
