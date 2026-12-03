@@ -347,11 +347,15 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   const int isrc = up ? indcs.ie : indcs.is, idst = up ? (indcs.is - 1) : (indcs.ie + 1);
   const int side = up ? 0 : 1;   // (the receiver's side of the interface)
   const int c3 = (indcs.nx3 > 1) ? indcs.nx3 + 2*ng : 1;
-  // (made once, grown to the widest nv; zero outside the cells a call writes, which
-  // it zeroes again after its take: the pack's plane and FillCC's ghost planes)
-  if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) < nv ||
+  // (in chunks of at most kq components: the records and LayerBV's staging sized by
+  // kq, not by the directions; made once, grown to the widest chunk; zero outside the
+  // cells a chunk writes, which it zeroes again after its take: the pack's plane and
+  // FillCC's ghost planes)
+  constexpr int kq = 16;
+  const int nvt = std::min(nv, kq);
+  if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) < nvt ||
       vgd_x1lay_t.extent_int(2) != c3) {
-    vgd_x1lay_t = DvceArray5D<Real>("vet_vgd_x1lay", nmb1 + 1, nv, c3,
+    vgd_x1lay_t = DvceArray5D<Real>("vet_vgd_x1lay", nmb1 + 1, nvt, c3,
                                     indcs.nx2 + 2*ng, indcs.nx1 + 2*ng);
   }
   auto t_ = vgd_x1lay_t;
@@ -366,44 +370,49 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   auto cs_ = vray_cs;
   // (sums, q/4 = 0 F2, 1 FX, 2 F3: a face family's faces of even index lie on the
   // coarse faces, the odd ones inside a coarse cell)
-  par_for("vet_vgd_x1lay_pack", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
-  KOKKOS_LAMBDA(const int m, const int q, const int t) {
-    const bool fs = sums && ro(2*m + 1 - side,0) == 1;   // (a finer sender)
-    const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
-    const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
-                 : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
-    // (a sender down a 1:2 interface: its outward-branch directions are not this
-    // pass's; a coarser one marks them -1 (ScX1Layer's take), a finer one sends its
-    // cell's S, which the coarse mean reads where the coarse cell's branch is inward)
-    const int k = ks + t/nx2, j = js + t % nx2;
-    const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
-    t_(m,q,k,j,isrc) = !st ? f*b_(m,q*nk + t)
-                           : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc)));
-  });
-  pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nv, false);
-  par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nv - 1, 0, nk - 1,
-  KOKKOS_LAMBDA(const int m, const int q, const int t) {
-    if (ro(2*m + side,0) == 0) {return;}
-    const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
-    const int k = ks + t/nx2, j = js + t % nx2;
-    Real v = (sums && q >= 4 && q < 8 && ro(2*m + side,0) == 1) ? 0.0
-                                                                : t_(m,q,k,j,idst);
-    // (a finer receiver's face inside a coarse cell: the mean of the coarse faces on
-    // either side, so its two children share the coarse cell's lateral divergence)
-    if (sums && ro(2*m + side,0) == 1 && !on) {
-      v = 0.5*(v + ((q < 4) ? t_(m,q,k,j+1,idst) : t_(m,q,k+1,j,idst)));
-    }
-    // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
-    // receiver takes the cell's S there, as the inward pass's own estimate)
-    if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
-    r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst)) : v;
-  });
   const int is = indcs.is, ie = indcs.ie, n2g = indcs.nx2 + 2*ng;
-  par_for("vet_vgd_x1lay_zero", vgd_cur, 0, nmb1, 0, nv - 1, 0, c3*n2g - 1, 0, 2*ng,
-  KOKKOS_LAMBDA(const int m, const int q, const int t, const int a) {
-    const int i = (a < ng) ? (is - 1 - a) : ((a < 2*ng) ? (ie + 1 + a - ng) : isrc);
-    t_(m,q,t/n2g,t % n2g,i) = 0.0;
-  });
+  for (int q0 = 0; q0 < nv; q0 += kq) {
+    const int nq = std::min(kq, nv - q0);
+    par_for("vet_vgd_x1lay_pack", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
+    KOKKOS_LAMBDA(const int m, const int qq, const int t) {
+      const int q = q0 + qq;
+      const bool fs = sums && ro(2*m + 1 - side,0) == 1;   // (a finer sender)
+      const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
+      const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
+                   : (!fs ? 1.0 : ((q < 4 || d3) ? (on ? 2.0 : 0.0) : 1.0)));
+      // (a sender down a 1:2 interface: its outward-branch directions are not this
+      // pass's; a coarser one marks them -1 (ScX1Layer's take), a finer one sends its
+      // cell's S, which the coarse mean reads where the coarse cell's branch is inward)
+      const int k = ks + t/nx2, j = js + t % nx2;
+      const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
+      t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t)
+                             : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc)));
+    });
+    pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
+    par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
+    KOKKOS_LAMBDA(const int m, const int qq, const int t) {
+      const int q = q0 + qq;
+      if (ro(2*m + side,0) == 0) {return;}
+      const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
+      const int k = ks + t/nx2, j = js + t % nx2;
+      Real v = (sums && q >= 4 && q < 8 && ro(2*m + side,0) == 1) ? 0.0
+                                                                  : t_(m,qq,k,j,idst);
+      // (a finer receiver's face inside a coarse cell: the mean of the coarse faces on
+      // either side, so its two children share the coarse cell's lateral divergence)
+      if (sums && ro(2*m + side,0) == 1 && !on) {
+        v = 0.5*(v + ((q < 4) ? t_(m,qq,k,j+1,idst) : t_(m,qq,k+1,j,idst)));
+      }
+      // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
+      // receiver takes the cell's S there, as the inward pass's own estimate)
+      if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
+      r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst)) : v;
+    });
+    par_for("vet_vgd_x1lay_zero", vgd_cur, 0, nmb1, 0, nq - 1, 0, c3*n2g - 1, 0, 2*ng,
+    KOKKOS_LAMBDA(const int m, const int q, const int t, const int a) {
+      const int i = (a < ng) ? (is - 1 - a) : ((a < 2*ng) ? (ie + 1 + a - ng) : isrc);
+      t_(m,q,t/n2g,t % n2g,i) = 0.0;
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
