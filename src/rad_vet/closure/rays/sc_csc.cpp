@@ -179,6 +179,10 @@ KOKKOS_INLINE_FUNCTION void CscSolve(Real *jm, Real *r, Real *dx, const int nv) 
 
 void RadiationVet::CscInit() {
   Mesh *pm = pmy_pack->pmesh;
+  // (the rays' geometry first, as CscStep: on a restart the zones build before any sweep,
+  // and the slab choice and vgd_lg are set there)
+  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vray_ready) VetRayInit();
   std::string lack;
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
   need(!vgd_csg, " the cubed sphere (stage C5);");
