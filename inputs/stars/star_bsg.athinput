@@ -120,7 +120,7 @@ star_planck_table = TABLES/bsg/planck_ext2_gs98_x0.70_z0.008.txt
 star_nfine = 262144
 star_ic_cols = 5
 star_grid_dump = true
-star_bc_outer = copy
+star_bc_outer = outflow
 star_bc_outer_r2 = true
 
 <output1>

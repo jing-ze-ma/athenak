@@ -81,9 +81,9 @@ inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, Star
 // the reconstruction treats as plain (Hydro::wb_rmax) take the isodensity walk
 // p -/+ rho dPhi_wb instead of the cached hydrostatic walk (see StarGravity)
 inline bool star_wbwin_ = false;
-// he-wind-bc: problem/star_bc_inner = inflow (star_binf_) and star_bc_outer = outflow
-// (star_bout_); defaults wall / noinflow = the he-presn-m1 behaviour
-inline bool star_binf_ = false, star_bout_ = false;
+// he-wind-bc: problem/star_bc_inner = inflow (star_binf_); default wall = the
+// he-presn-m1 behaviour
+inline bool star_binf_ = false;
 // the initial column's rho, eint at r_in (scales of the table ghosts)
 inline Real star_drv_d0_ = 1.0, star_drv_e0_ = 1.0;
 // problem/star_bc_outer = hse (star_bhse_): the top ghosts are the HYDROSTATIC
@@ -126,11 +126,11 @@ inline Real star_atp_dfl_ = 0.0;
 // problem/star_bc_inner = zerocontact (star_bzc_): every inner ghost holds the UNSCALED
 //   initial column (rho, eint), v = 0, except the first ghost layer whose v_r is solved
 //   so that the HLLC contact speed of the code's own PLM states at the wall face is 0;
-// problem/star_bc_outer = copy (star_bcopy_): the edge cell's rho, eint, v_t copied,
+// problem/star_bc_outer = outflow (star_bout_): the edge cell's rho, eint, v_t copied,
 //   v_r copied where it points out and 0 where it points in.
-inline bool star_pm_ = false, star_bzc_ = false, star_bcopy_ = false;
+inline bool star_pm_ = false, star_bzc_ = false, star_bout_ = false;
 // problem/star_bc_outer_r2 (read only when named; default false = bitwise;
-// needs star_bc_outer = copy): bsg_star.cpp Outflow_X1 exactly: edge v_r < 0 -> rho
+// needs star_bc_outer = outflow): bsg_star.cpp Outflow_X1 exactly: edge v_r < 0 -> rho
 // copied, v_r = 0; else (v_r >= 0) ghost rho = previous ghost rho (r_{g-1}/r_g)^2 and v_r
 // copied; P (here eint, ideal gas) and v_t copied in both branches
 inline bool star_bcr2_ = false;

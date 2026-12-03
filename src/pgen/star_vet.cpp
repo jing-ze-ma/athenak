@@ -168,9 +168,23 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   const std::string fn = pin->GetString("problem","star_ic_file");
   const int nf = pin->GetOrAddInteger("problem","star_nfine",16384);
   const Real tau_int = pin->GetOrAddReal("problem","star_tau_int",1.0);
+  // the number of columns of the file's first data line (a fresh start only)
+  int nc0 = 0;
+  if (!global_variable::restart_run) {
+    std::ifstream f0(fn);
+    std::string l0;
+    while (std::getline(f0, l0)) {
+      if (l0.empty() || l0[0] == '#') continue;
+      std::istringstream s0(l0);
+      Real v0;
+      while (s0 >> v0) ++nc0;
+      break;
+    }
+  }
   // star_ic_cols = 5: the file also carries the radiation energy density E (a state that
-  // was relaxed by a run); 4 (default): E = a T(rho,eint)^4
-  const int ncols = pin->GetOrAddInteger("problem","star_ic_cols",4);
+  // was relaxed by a run); 4: E = a T(rho,eint)^4.  Default on a fresh start: 5 when the
+  // file's first data line has >= 5 columns, else 4 (a restart file without it: 4)
+  const int ncols = pin->GetOrAddInteger("problem","star_ic_cols",(nc0 >= 5) ? 5 : 4);
   if (ncols != 4 && ncols != 5) StarFatal("problem/star_ic_cols must be 4 or 5",
                                           __FILE__, __LINE__);
   // problem/mlt_flux_frozen (default false; in 3-D only as the start-up scaffold that is
@@ -257,21 +271,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // column (star_ic_cols = 5 and >= 7 columns on its first data line); otherwise
   // (4-column files, a restart whose file lacks the key) the old default false.
   // Recorded.
-  bool eft_def = false;
-  if (!global_variable::restart_run && ncols == 5) {
-    std::ifstream f0(fn);
-    std::string l0;
-    while (std::getline(f0, l0)) {
-      if (l0.empty() || l0[0] == '#') continue;
-      std::istringstream s0(l0);
-      int nc = 0;
-      Real v0;
-      while (s0 >> v0) ++nc;
-      eft_def = (nc >= 7);
-      break;
-    }
-  }
-  const bool eft = pin->GetOrAddBoolean("problem","star_ic_eint_from_t",eft_def);
+  const bool eft = pin->GetOrAddBoolean("problem","star_ic_eint_from_t",
+                                        ncols == 5 && nc0 >= 7);
   if (eft && ncols != 5) {
     StarFatal("problem/star_ic_eint_from_t = true needs star_ic_cols = 5 and the "
               "7-column file (column 6 = T [K])", __FILE__, __LINE__);
@@ -443,20 +444,20 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // star_ic_rad_dump = <file>: rank 0 writes the new column in the IC file format (r rho
   // eint F_r E T fmlt; usable with star_ic_rad = file; none = no dump).  NOTE-icgen.md.
   // DEFAULT sph1d (with star_ic_rad_gas = re_atm, star_ic_rad_hse = true) on
-  // a FRESH start of every star_vet run where it applies: opacity = table, no
-  // star_wind_ic, star_ic_rad_thin not set.  Elsewhere the default stays file (the old
-  // IC), silently.  A restart whose file lacks the key keeps file (the column is rebuilt
-  // on every start, so this matters for the restart too).  The resolved value is echoed
-  // (later restarts keep it); explicit input overrides.  To keep the old IC on a fresh
-  // start name problem/star_ic_rad = file (and rad_vet/ic_rad = none for the old
-  // radiation start).
+  // a FRESH start of every star_vet run where it applies: opacity = table, star_ic_cols
+  // = 4 (a 5-column file carries a relaxed E), no star_wind_ic, star_ic_rad_thin unset.
+  // Elsewhere the default stays file (the old IC), silently.  A restart whose file
+  // lacks the key keeps file (the column is rebuilt on every start, so this matters for
+  // the restart too).  The resolved value is echoed (later restarts keep it); explicit
+  // input overrides.  To keep the old IC on a fresh start name problem/star_ic_rad =
+  // file (and rad_vet/ic_rad = none for the old radiation start).
   // (star_ic_rad_atm_force = module): the factor phi = a_module/a_continuum of
   // the radiative acceleration of each mesh cell of the thin atmosphere (hatm_c, index
   // = the global x1 cell index incl. ghosts) and on the fine grid (hatm_f); 1 (and
   // unused) elsewhere / when off
   bool hatm_on = false;
   std::vector<Real> hatm_c, hatm_f;
-  const bool icrdef = !global_variable::restart_run &&
+  const bool icrdef = !global_variable::restart_run && ncols != 5 &&
       (pvet->opacity_type == radvet::VET_OPAC_TABLE) && !wic &&
       !(pin->DoesParameterExist("problem","star_ic_rad_thin") &&
         pin->GetBoolean("problem","star_ic_rad_thin"));
@@ -2329,30 +2330,53 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // problem/star_bc_inner: wall (default: the closed wall above) | inflow:
   // the ghosts hold the (balanced) initial column at fixed rho and eint, UNSCALED, with
   // v_r copied from the first active cell (zero gradient), so mass may enter or leave;
-  // no wall-face correction.  problem/star_bc_outer: noinflow (default) | outflow: the
-  // ghosts continue the edge cell as a constant-velocity wind, rho ~ r^-2, the edge's
-  // specific internal energy (the no-inflow face correction of star_wall_zero_flux stays)
-  // | hse: the ghosts are the edge cell walked outward in hydrostatic balance
-  // with the effective gravity of the code's own forces (see StarBC), T held (or
-  // continued along the interior's dT/dPhi_eff with star_bc_hse_tgrad), v_r copied where
-  // it points out and zero where it points in, v_t copied (box_convection bc_mode_top 4).
+  // no wall-face correction.  problem/star_bc_outer: outflow (default on a fresh start
+  // with <rad_vet>, PgenEarlyDefaults; star_vet.hpp star_bout_) | noinflow (the code
+  // default; a restart file without the key keeps it) | hse: the ghosts are the edge
+  // cell walked outward in hydrostatic balance with the effective gravity of the code's
+  // own forces (see StarBC), T held (or continued along the interior's dT/dPhi_eff with
+  // star_bc_hse_tgrad), v_r copied where it points out and zero where it points in, v_t
+  // copied (box_convection bc_mode_top 4).
   {
     const std::string bi = pin->GetOrAddString("problem","star_bc_inner","wall");
-    const std::string bo = pin->GetOrAddString("problem","star_bc_outer","noinflow");
+    // problem/star_bc_names = 2 (recorded): the names above.  A restart file without it
+    // holds the old names: its stored copy is today's outflow (NOTE); its stored outflow
+    // was the removed rho ~ r^-2 wind ghosts (FATAL unless a value is named)
+    const bool oldn = global_variable::restart_run &&
+                      !pin->DoesParameterExist("problem","star_bc_names");
+    pin->GetOrAddInteger("problem","star_bc_names",2);
+    std::string bo = pin->GetOrAddString("problem","star_bc_outer","noinflow");
+    bool stored = false;
+    for (auto &b : pin->block) {
+      if (b.block_name == "problem") stored = (b.GetPtrToLine("star_bc_outer")->origin ==
+                                               ParameterInput::kOriginRestart);
+    }
+    if (oldn && stored && bo == "copy") {
+      bo = pin->SetString("problem","star_bc_outer","outflow");
+      if (global_variable::my_rank == 0) {
+        std::cout << "### NOTE: <problem>/star_bc_outer = copy (restart file of the old "
+                  << "names) is now called outflow: runs outflow" << std::endl;
+      }
+    } else if (oldn && stored && bo == "outflow") {
+      StarFatal("problem/star_bc_outer = outflow in this restart file is the old wind "
+                "boundary (rho ~ r^-2 ghosts), which was removed: name problem/"
+                "star_bc_outer = outflow on the command line to continue with the "
+                "outflow (edge-copy) boundary", __FILE__, __LINE__);
+    }
     if ((bi != "wall" && bi != "inflow" && bi != "zerocontact") ||
-        (bo != "noinflow" && bo != "outflow" && bo != "hse" && bo != "copy")) {
+        (bo != "noinflow" && bo != "outflow" && bo != "hse")) {
       StarFatal("problem/star_bc_inner must be wall|inflow|zerocontact, star_bc_outer "
-                "noinflow|outflow|hse|copy", __FILE__, __LINE__);
+                "noinflow|outflow|hse (copy was renamed outflow; the wind form was "
+                "removed)", __FILE__, __LINE__);
     }
     star_binf_ = (bi == "inflow");
     star_bzc_ = (bi == "zerocontact");
-    star_bout_ = (bo == "outflow");
     star_bhse_ = (bo == "hse");
-    star_bcopy_ = (bo == "copy");
+    star_bout_ = (bo == "outflow");
     if (pin->DoesParameterExist("problem","star_bc_outer_r2")) {
       star_bcr2_ = pin->GetBoolean("problem","star_bc_outer_r2");
-      if (star_bcr2_ && !star_bcopy_) {
-        StarFatal("problem/star_bc_outer_r2 = true needs star_bc_outer = copy",
+      if (star_bcr2_ && !star_bout_) {
+        StarFatal("problem/star_bc_outer_r2 = true needs star_bc_outer = outflow",
                   __FILE__, __LINE__);
       }
     }
@@ -3470,8 +3494,8 @@ Real StarZcAm(const EOS_Data &eos, const Real vg, const Real v2g, const Real va,
 //! \fn void StarBC()
 //! \brief x1 ghosts carrying the scaled initial profile (rho and eint scaled by the ratio
 //! of the adjacent active cell to its own initial value), the radial velocity mirrored
-//! (wall) or, at the outer edge where it points outward, copied (outflow).  VET ghosts by
-//! VetFillGhost (the implicit solve imposes its own face BCs).
+//! (wall) or, at the outer edge where it points outward, copied (noinflow).  VET ghosts
+//! by VetFillGhost (the implicit solve imposes its own face BCs).
 
 void StarBC(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -3494,7 +3518,7 @@ void StarBC(Mesh *pm) {
   auto cbd = star_bd_, cbe = star_be_;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
-  const bool binf = star_binf_, bout = star_bout_;
+  const bool binf = star_binf_;
   const bool bhse = star_bhse_, bhtg = star_bhse_tg_;
   auto ur = pmbp->pradvet->u0;
   const Real cl = pmbp->pradvet->c_light;
@@ -3511,8 +3535,8 @@ void StarBC(Mesh *pm) {
   const Real dfl = eos.dfloor;
   const bool bhfc = bhse && star_bhse_face_;
   auto ff1 = pmbp->pradvet->f0x1;
-  // star_bc_inner = zerocontact, star_bc_outer = copy
-  const bool bzc = star_bzc_, bcopy = star_bcopy_;
+  // star_bc_inner = zerocontact, star_bc_outer = outflow
+  const bool bzc = star_bzc_, bout = star_bout_;
   const bool bcr2 = star_bcr2_;
   auto &x1fb = pmbp->pcoord->xx1f;
   const bool hcsb = pm->use_cubed_sphere;   // metric KE (StarKeCs)
@@ -3576,7 +3600,7 @@ void StarBC(Mesh *pm) {
                             : 0.5*(SQR(uh(m,IM1,k,j,ia)) + SQR(uh(m,IM2,k,j,ia))
                             + SQR(uh(m,IM3,k,j,ia)))/da;
       const Real ea = uh(m,IEN,k,j,ia) - kea - da*phicc(m,k,j,ia) - emc(ia);
-      const bool inflo = lo && binf, outfl = !lo && bout;
+      const bool inflo = lo && binf;
       if (lo && bzc) {
         // ZERO-CONTACT INNER WALL (Ma, Bildsten & Jiang 2026, sect. 2.2.3).  All inner
         // ghosts hold the UNSCALED initial column (rho, eint at their radii) and v = 0,
@@ -3671,7 +3695,7 @@ void StarBC(Mesh *pm) {
         }
         continue;
       }
-      if (!lo && bcopy) {
+      if (!lo && bout) {
         // Ma+2026 OUTFLOW TOP: rho, eint and v_t of the edge cell copied into every
         // ghost, v_r copied where it points out and 0 where it points in
         const Real v1e = uh(m,IM1,k,j,ia)/da;
@@ -3805,10 +3829,8 @@ void StarBC(Mesh *pm) {
         const int ig = lo ? (is - 1 - g) : (ie + 1 + g);
         const int im = lo ? (is + g) : (ie - g);        // the mirror cell
         const Real rg = x1v(m,ig);
-        const Real dg = outfl ? da*SQR(x1v(m,ia)/rg) :
-                        sd*(bal ? cbd(ig + o) : StarLogInterp(crho, rlo, dr, nf, rg));
-        const Real eg = outfl ? ea*(dg/da) :
-                        se*(bal ? cbe(ig + o) : StarLogInterp(ceint, rlo, dr, nf, rg));
+        const Real dg = sd*(bal ? cbd(ig + o) : StarLogInterp(crho, rlo, dr, nf, rg));
+        const Real eg = se*(bal ? cbe(ig + o) : StarLogInterp(ceint, rlo, dr, nf, rg));
         const Real dm = uh(m,IDN,k,j,im);
         // wall: v1 mirrored; outer edge: v1 of the edge cell where it flows out
         const Real v1e = uh(m,IM1,k,j,ia)/da;

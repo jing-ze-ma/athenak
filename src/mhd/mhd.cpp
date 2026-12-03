@@ -736,10 +736,13 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
   // for time-evolving problems, continue to construct methods, allocate arrays
   if (evolution_t.compare("stationary") != 0) {
     // determine if FOFC is enabled
-    // default false; true for the problem generators that set fofc_pgen_default
-    // (mhd.hpp), except on a restart whose file lacks the key (old default kept)
-    bool fofc_dflt = false;
-    if (fofc_pgen_default && !pin->DoesParameterExist("mhd","fofc")) {
+    // default true with <rad_vet> as <hydro>'s; false without, but for the problem
+    // generators that set fofc_pgen_default (mhd.hpp), except on a restart whose file
+    // lacks the key (old default kept)
+    const bool rad_fofc = pin->DoesBlockExist("rad_vet") &&
+        pmy_pack->pmesh->mb_indcs.ng >= 3 && !pmy_pack->pmesh->multilevel;
+    bool fofc_dflt = rad_fofc && recipe::Fix(pin, "mhd", "fofc", "true", "false");
+    if (!rad_fofc && fofc_pgen_default && !pin->DoesParameterExist("mhd","fofc")) {
       if (global_variable::restart_run) {
         if (global_variable::my_rank == 0) {
           std::cout << "mhd: restart input has no mhd/fofc: keeping the old default "
