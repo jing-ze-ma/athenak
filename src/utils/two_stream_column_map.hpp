@@ -64,21 +64,13 @@ class ColumnMap {
       const int r = (dir > 0) ? t : nrow - 1 - t;
       launch(r, t == 0);
       if (t == nrow - 1) break;
-      Gather(cout, pcol, red);
-      if (cin.extent_int(1) != cout.extent_int(1)) {
-        cin = DvceArray4D<Real>("tscm_cin", cout.extent_int(0), cout.extent_int(1),
-                                cout.extent_int(2), cout.extent_int(3));
-      }
-      auto ci = cin; auto pc = pcol; auto rw = row;
-      const int nq = nrow;
-      par_for("tscm_carry", DevExeSpace(), 0, ci.extent_int(0) - 1, 0,
-      ci.extent_int(1) - 1, 0, ci.extent_int(2) - 1, 0, ci.extent_int(3) - 1,
-      KOKKOS_LAMBDA(const int m, const int v, const int k, const int j) {
-        const int q = rw(m) - dir;
-        if (q >= 0 && q < nq) ci(m, v, k, j) = pc(m, q, v, k, j);
-      });
+      Carry(dir, cout, cin, red);
     }
   }
+  // row r + dir's incoming carry cin from row r's cout (Pipe's hand-over; not in the
+  // template: nvcc takes no extended lambda in a function templated on a local type)
+  void Carry(const int dir, const DvceArray4D<Real> &cout, DvceArray4D<Real> &cin,
+             const Red red);
 
   // (public: nvcc's extended lambdas need an accessible enclosing function)
   void Exchange(const DvceArray4D<Real> &rec);   // rec's rows into stg

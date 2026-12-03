@@ -28,7 +28,10 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
   nrow = pm->layered ? pm->lay_nrow : pm->nmb_rootx1;
   auto fac = [&](int r) {return pm->LayF(r);};
   int fmin = fac(0), fmax = fac(0);
-  for (int r = 1; r < nrow; ++r) {fmin = std::min(fmin, fac(r)); fmax = std::max(fmax, fac(r));}
+  for (int r = 1; r < nrow; ++r) {
+    fmin = std::min(fmin, fac(r));
+    fmax = std::max(fmax, fac(r));
+  }
   rmax = fmax/fmin;
   root = 0;
   for (int r = 1; r < nrow; ++r) {if (fac(r) >= fac(root)) root = r;}
@@ -277,6 +280,28 @@ void ColumnMap::Gather(const DvceArray4D<Real> &rec, DvceArray5D<Real> &col,
       }
     }
     col(m, q, v, k, j) = (red == Red::mean) ? s/sw : s;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ColumnMap::Carry
+//! \brief Pipe's hand-over between rounds: every row's cout gathered, each MeshBlock
+//! takes the previous row's (row - dir) as its cin
+
+void ColumnMap::Carry(const int dir, const DvceArray4D<Real> &cout,
+                      DvceArray4D<Real> &cin, const Red red) {
+  Gather(cout, pcol, red);
+  if (cin.extent_int(1) != cout.extent_int(1)) {
+    cin = DvceArray4D<Real>("tscm_cin", cout.extent_int(0), cout.extent_int(1),
+                            cout.extent_int(2), cout.extent_int(3));
+  }
+  auto ci = cin; auto pc = pcol; auto rw = row;
+  const int nq = nrow;
+  par_for("tscm_carry", DevExeSpace(), 0, ci.extent_int(0) - 1, 0, ci.extent_int(1) - 1,
+  0, ci.extent_int(2) - 1, 0, ci.extent_int(3) - 1,
+  KOKKOS_LAMBDA(const int m, const int v, const int k, const int j) {
+    const int q = rw(m) - dir;
+    if (q >= 0 && q < nq) ci(m, v, k, j) = pc(m, q, v, k, j);
   });
 }
 
