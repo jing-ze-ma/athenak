@@ -319,6 +319,8 @@ void RadiationVet::CscZAfter() {
   }, repro::ReproRed<NS, Kokkos::HostSpace>(v));
   repro::AllMerge(v.s, NS);
   // the DOM step (rays/sc_csc.cpp), then its outflow into the MOM cells: next step's G
+  // (a steady_init pass is a step: the DOM's I^n advances although the time does not)
+  if (cln_insteady) csc_t = -1.0e300;
   CscStep();
   // the interface both ways, as the DOM sees it: q 0 its gain from the MOM values P
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
