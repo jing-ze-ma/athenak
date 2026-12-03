@@ -1786,9 +1786,10 @@ class RadiationVet {
   // first solve; one-sided interface faces, the DOM outflow buffer G as esrc
   bool cscz_on = false;
   Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
-  Real cscz_t = -1.0;             // step start of the last esrc refresh (CscZBefore)
+  bool cscz_cap = false;          // force_reference = clean captured in this solve
   DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
-                                  // MOM; ghosts), 1..4 G and its momentum for the next step
+                                  // MOM; ghosts), 1..4 the next step's G, an amount:
+                                  // dt sum_d w_d (1, n_d) G_d
   DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
   DvceArray4D<Real> cscz_f[3];    // face momentum at the solve start
   Real cscz_res[2] = {0.0, 0.0};  // max |energy|, |momentum| residual so far

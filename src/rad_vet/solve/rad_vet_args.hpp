@@ -304,6 +304,7 @@ struct SolveArgs {
   int fdg;                     // bracket: face slot of its lagged flux DG (-1: none)
   bool fs;                     // clean_stag_fsolve: face F of the F solve (CLF_N)
   bool hi;                     // clean_stag_split: face momentum state F^H (w = 0)
+  DvceArray5D<Real> cz;         // csc_zones: the zone (slot 0: 1 DOM, 0 MOM); empty: off
   int xq;                      // clean_stag_xdonor: face slots qL, qR of the lagged
                                // donor part, explicit part, C(E_k) (-1: central)
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)

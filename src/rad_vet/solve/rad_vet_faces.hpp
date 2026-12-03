@@ -511,6 +511,16 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
   ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
   AreaStream(x, dir, m, k, j, i, w, al, ar);
+  // (csc_zones: an interface face also carries the MOM donor's advected a E on outflow,
+  // as an open face)
+  if (x.cz.extent_int(0) > 0 && x.feedback &&
+      x.cz(m,0,kl,jl,il) != x.cz(m,0,k,j,i)) {
+    if (x.cz(m,0,kl,jl,il) > 0.0) {
+      ar += fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i), 0.0);
+    } else {
+      al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
+    }
+  }
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;

@@ -295,6 +295,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.feedback = cln_feedback;
   x.vzero = cln_vzero;
   x.hi = false;
+  x.cz = cscz_z;
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
