@@ -2535,19 +2535,39 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
     auto *pvet = pmbp->pradvet;
     if (pvet->fref_wsplit) {
       auto aref = pvet->arad_ref;
+      // (wb_level_bins = phi: a_ref is the vector cln_fref 0..2, on the cubed sphere
+      // Cartesian: v = v^r r + v^xi e_xi + v^eta e_eta on the unit tangents)
+      const bool vec = pvet->fref_lvl_phi, cs = cs_;
+      auto fr = pvet->cln_fref;
+      auto pan = pmbp->pmb->mb_panel.d_view;
+      auto y2 = pmbp->pcoord->x2v, y3 = pmbp->pcoord->x3v;
+      auto av = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, s = 0.0;
+        if (cs) {
+          const Real xi = 0.25*M_PI*y2(m,j), et = 0.25*M_PI*y3(m,k);
+          cubed_sphere::PanelToCart(pan(m), xi, et, e[0]);
+          cubed_sphere::PanelTangents(pan(m), xi, et, e[1], e[2]);
+        }
+        for (int n = 0; n < 3; ++n) {
+          for (int b = 0; b < 3; ++b) s += fr(m,b,k,j,i)*w0(m,IVX+n,k,j,i)*e[n][b];
+        }
+        return s;
+      };
       if (pvet->FrefWaccOn()) {
         auto wacc = pvet->FrefWacc();
         const Real g0 = pvet->FrefWaccGam0(bdt, pm->dt);
         par_for("ryper_fws_x", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
         KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-          const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
+          const Real w = vec ? bdt*w0(m,IDN,k,j,i)*av(m,k,j,i) :
+                               bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
           u0(m,IEN,k,j,i) += w;
           wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
         });
       } else {
         par_for("ryper_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
         KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-          u0(m,IEN,k,j,i) += bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
+          u0(m,IEN,k,j,i) += vec ? bdt*w0(m,IDN,k,j,i)*av(m,k,j,i) :
+                                   bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
         });
       }
     }
@@ -3768,6 +3788,7 @@ Real RadSpinArrays(MeshBlockPack *pmbp, const std::vector<Real> &crq, const bool
   Kokkos::deep_copy(aref_d, ha);
   if (first) {
     pvet->fref_wsplit_ok = true;       // RyPerSrcEnv gives the reference work (split)
+    pvet->fref_wvec_ok = true;         // (and the vector one of wb_level_bins = phi)
     pvet->SetForceReference(aref_d);
   }
   return amax;
