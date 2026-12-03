@@ -523,6 +523,11 @@ Real t2nf_ = -1.0;
 bool skb_ = false;
 Real skb_un_ = 0.0;
 bool rbk_ = false;
+// rbk_ with scheme = clean: f0x1 is the face MOMENTUM; the energy the step's solves move
+// through the x1 faces is the module's cln_lacc (BoundaryEnergyAcc, as star_vet's L_in /
+// L_top): registers 9 (in) and 10 (out) take it, a plain sum; lacb_ = what this step's
+// backward-Euler solves booked so far
+Real lacb_[2] = {0.0, 0.0};
 DvceArray3D<Real> bdvs_;   // ibadv_x1max at the step's first hydro stage (the K1 faces)
 // Two passive advective tracers, <hydro>/nscalars = 2 (0 = off: no
 // branch below runs, every kernel and register of the default is unchanged).  Conserved
@@ -2032,6 +2037,31 @@ void RyPerVetPost(Mesh *pm) {
 void RyPerRadBook(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
+  if (pvet->cln_ldt > 0.0 && pvet->cln_lacc.extent_int(0) > 0) {
+    if (pvet->t2_solve == radvet::VET_T2S_STAGE1) return;   // (stage 2 holds the step's)
+    auto la = pvet->cln_lacc;
+    auto &bcs = pmbp->pmb->mb_bcs;
+    auto &ix = pm->mb_indcs;
+    const int nk = ix.nx3, nj = ix.nx2;
+    Real l[2] = {0.0, 0.0};
+    for (int s = 0; s < 2; ++s) {
+      const auto f = s ? BoundaryFace::outer_x1 : BoundaryFace::inner_x1;
+      Kokkos::parallel_reduce("ryper_lacc", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              pmbp->nmb_thispack*nk*nj),
+      KOKKOS_LAMBDA(const int n, Real &v) {
+        const int m = n/(nk*nj);
+        if (bcs.d_view(m, f) == BoundaryFlag::user) {
+          v += la(m,s,ix.ks + (n/nj)%nk,ix.js + n%nj);
+        }
+      }, Kokkos::Sum<Real>(l[s]));
+    }
+    const bool be = (pvet->t2_solve != radvet::VET_T2S_STAGE2);
+    acc0_[9] += l[0] - (be ? lacb_[0] : 0.0);
+    acc0_[10] += l[1] - (be ? lacb_[1] : 0.0);
+    lacb_[0] = be ? l[0] : 0.0;
+    lacb_[1] = be ? l[1] : 0.0;
+    return;
+  }
   const Real g = 1.0 - 1.0/std::sqrt(2.0);
   const Real dt = pm->dt;
   Real wy = pvet->dt_sub, wk = 0.0;
@@ -3001,6 +3031,7 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
 
   const int s = stage_ctr_ % nstages_;
   const int nacc = rad ? kNaccR : kNacc;
+  if (s == 0) lacb_[0] = lacb_[1] = 0.0;
   // env_amb_mode = radeq: register 4 (the wall-stress part Jstr of Jacc, meaningless deep
   // in the envelope) holds the cumulative floor mass Mfl instead
   if (amb_radeq_) fs.the_array[4] = 0.0;
@@ -3055,7 +3086,7 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
   }
   if (rad) {
     for (int n=kNacc; n<kNaccR - 1; ++n) {
-      if (rbk_ && n == 10) continue;   // a plain sum (the VET post hook)
+      if (rbk_ && (n == 9 || n == 10)) continue;   // plain sums (the VET post hook)
       acc0_[n] = rk_g0_[s]*acc0_[n] + rk_g1_[s]*acc1_[n] + bdt*fs.the_array[n];
     }
     acc0_[kNaccR-1] = rk_g0_[s]*acc0_[kNaccR-1] + rk_g1_[s]*acc1_[kNaccR-1] + derel;
