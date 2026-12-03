@@ -160,8 +160,8 @@
             CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
                      inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
                      [&](const int iu, const int J, const int K, const Real a) {
-              if (iu < 0) {   // (inflow: in B, unit in the balance)
-                if (unit) {g += a;}
+              if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
+                if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
                 return;
               }
               if (!dom && !csc_.Dom(ig0 + iu, J, K)) {return;}

@@ -369,9 +369,55 @@ void RadiationVet::CscBalance() {
   csc_k.on = true;
   csc_k.q = 0.0;
   csc_k.mode = 1;
-  ScSweepX1();
   auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph, lz_ = csc_lz, xw_ = csc_xw;
   const bool mir = csc_mir;
+  // mirror theta walls: a cell's wall inflow is its wall outflow of the step before,
+  // so in the balance it is rw (the ratio of the outflow sum_d w_d phi_d X_w,d to the
+  // wall shares sum_d w_d B_w,d) times the unit inflow: a fixed point, iterated
+  int nit = 0;
+  Real drw = 0.0;
+  if (mir) {
+    Kokkos::realloc(csc_k.rw, nmb1 + 1, nx3, nx2, nx1);
+    Kokkos::deep_copy(csc_k.rw, 1.0);
+  }
+  auto rw_ = csc_k.rw;
+  auto bw_ = csc_bw;
+  auto dir_ = vgd_dir;
+  for (nit = 1; ; ++nit) {
+    ScSweepX1();
+    if (!mir) {break;}
+    drw = 0.0;
+    Kokkos::parallel_reduce("vet_csc_rw", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*nx3*nx2*nx1),
+    KOKKOS_LAMBDA(const int idx, Real &mx) {
+      int t = idx;
+      const int i = t % nx1;
+      t /= nx1;
+      const int j = t % nx2;
+      t /= nx2;
+      const int k = t % nx3;
+      const int m = t/nx3;
+      Real o = 0.0, b = 0.0;
+      for (int d = 0; d < n; ++d) {
+        o += dir_(d,3)*ph_(m,d,k,j,i)*xw_(m,d,k,j,i);
+        b += dir_(d,3)*bw_(m,d,k,j,i);
+      }
+      const Real r = (b > 0.0) ? o/b : 1.0;
+      mx = fmax(mx, fabs(r - rw_(m,k,j,i)));
+      rw_(m,k,j,i) = r;
+    }, Kokkos::Max<Real>(drw));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &drw, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+    if (drw < 1.0e-14 || nit == 200) {break;}
+  }
+  if (mir && drw >= 1.0e-14) {
+    CscFatal("the mirror walls' balance did not converge in 200 sweeps (change " +
+             std::to_string(drw) + ")");
+  }
+  if (mir && global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc mirror walls: balance converged in %d sweeps\n", nit);
+  }
   par_for("vet_csc_bal", DevExeSpace(), 0, nmb1, 0, n - 1, 0, nx3 - 1, 0, nx2 - 1, 0, nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     lt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
@@ -429,7 +475,6 @@ void RadiationVet::CscBalance() {
   // those outside [1/2, 2] at |mu| < 0.1 (grazing), in the two rows next to a theta
   // wall, on the first or top shell, elsewhere; the largest |ln phi| and where
   const CscGeo g = csc_k.g;
-  auto dir_ = vgd_dir;
   auto o_ = vgd_lg.o;
   const int ie = id.ie;
   repro::ReproVal<9> v;
