@@ -985,8 +985,8 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   // and the last writers of the band per pass
   const int n1c = indcs.nx1 + 2*indcs.ng;
   const int c2 = nx2 + 2*w, c3 = nx3 + 2*w;
-  // (the lists are keyed by (pass, shell): one level)
-  bool lst = (vgd_nb1 == 1) && (nv == vgd_n) && (i >= 0) && (i < n1c) &&
+  // (the mask lists are keyed by (pass, shell): one level; the exact records serve all)
+  bool lst = (vgd_nb1 == 1 || vgd_hx_on) && (nv == vgd_n) && (i >= 0) && (i < n1c) &&
              (static_cast<int64_t>(nmb1 + 1)*nv*c3*c2 <
               static_cast<int64_t>(std::numeric_limits<int>::max()));
   const int px = inw ? 0 : 1;

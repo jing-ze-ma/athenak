@@ -254,11 +254,11 @@ void RadiationVet::ScInit() {
       ScFatal("several MeshBlocks along x1 need MeshBlock nx1 >= 2");
     }
     // the compact halo per level (ScHcPrep: the swept level's blocks, their own radii
-    // and row spacing); the exact lists, IPC and the list path assume one level (cs: no
-    // compact lists, so no band ring, rad_vet_params_closure.cpp)
+    // and row spacing); the exact lists mark every block's reads of a shell index, so
+    // they serve each level (cs: no compact lists, so no band ring,
+    // rad_vet_params_closure.cpp)
     if (vgd_csg) {vgd_hcomp = 0;}
-    vgd_hx_on = false;
-    vgd_ipc_on = false;
+    vgd_ipc_on = false;   // (IPC: one level)
   }
   // vgd_raw: the raw band where the exact-list band would clamp (same values where
   // nothing clamps)
@@ -604,7 +604,7 @@ void RadiationVet::ScInit() {
     bool anyside = false;
     auto hl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_hloc);
     for (size_t q = 0; q < hl_h.extent(0); ++q) {anyside = anyside || (hl_h(q) < 0);}
-    vgd_ring = vgd_ring_par && hxok && anyside;
+    vgd_ring = vgd_ring_par && hxok && anyside && vgd_nb1 == 1;   // (one level)
     // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
@@ -639,6 +639,15 @@ void RadiationVet::ScInit() {
   if (vgd_hx_on && (!vgd_hmpi || vgd_hcomp <= 0)) {
     vgd_hx_on = false;         // does not apply (or nothing to exchange)
   }
+#if MPI_PARALLEL_ENABLED
+  // (the lists are built collectively: on every rank or none; several levels can leave a
+  // rank without remote partners)
+  if (vgd_nb1 > 1) {
+    int on = vgd_hx_on ? 1 : 0;
+    MPI_Allreduce(MPI_IN_PLACE, &on, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    vgd_hx_on = (on == 1);
+  }
+#endif
   vgd_alpha = -1.0;
   // table prefetch (own device instance for the upload)
   if (ScRotOn()) {
