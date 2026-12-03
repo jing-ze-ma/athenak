@@ -1227,7 +1227,7 @@ class RadiationVet {
   int64_t marena_hyd = 0;     // Reals of the hydro's fluxes at its start
   void MemArenaHydro();       // zeroes those (Hydro::Fluxes)
   bool marena_k2 = false;     // t2k2, t2pf2 in it (zeroed in stage 1's WriteBack)
-  void MemArenaBind();        // the solver's and the hydro's scratch arrays over it
+  void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }

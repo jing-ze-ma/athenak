@@ -531,7 +531,7 @@ void RadiationVet::MemArenaSeal() {
     off += n + ((64 - (n % 64)) % 64);
     moved += std::string(" ") + nm[q];
   }
-  MemArenaBind();
+  MemArenaBind(true);
   Kokkos::fence();
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> mem_arena: intensities " << marena_sw*sizeof(Real)/1.0e9
@@ -551,84 +551,114 @@ void RadiationVet::MemArenaSeal() {
 //! Behind both: DualEnergy's pre-conversion state, used within Hydro::ConToPrim, and K2
 //! (t2k2, t2pf2)
 
-void RadiationVet::MemArenaBind() {
-  const Real *a0 = marena.data();
-  const int64_t have = static_cast<int64_t>(marena.extent(0));
-  if (marena_bound || a0 == nullptr || cln_w.o.data() != a0) return;
+void RadiationVet::MemArenaBind(const bool keep) {
+  if (marena_bound || marena.data() == nullptr || cln_w.o.data() != marena.data()) return;
   marena_bound = true;
   Kokkos::fence();
   auto align = [](const int64_t n) {return n + ((64 - (n % 64)) % 64);};
-  int64_t off = 0;
-  for (auto *w : {&cln_w.o, &cln_w.s}) {
-    const int64_t o = w->data() - a0;
-    if (w->data() != nullptr && o >= 0 && o < have) {
-      off = std::max(off, align(o + static_cast<int64_t>(w->span())));
-    }
-  }
-  int64_t moved = 0;
-  auto bind = [&](DvceArray5D<Real> &a) {
-    const int64_t n = static_cast<int64_t>(a.span());
-    if (a.data() == nullptr || n <= 1 || off + n > have) return;
-    a = DvceArray5D<Real>(marena.data() + off, a.extent(0), a.extent(1), a.extent(2),
-                          a.extent(3), a.extent(4));
-    off = align(off + n);
-    moved += n;
-  };
-  // (cubed sphere without the live ring: cln_st holds the build's face-layer chunks,
-  // RayFaceSums)
-  if (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1) bind(cln_st);
-  bind(cln_yl);
-  bind(cln_vf);
-  if (cln_extrap) bind(cln_csy);   // (else RingMoments' scratch)
-  for (auto &a : cln_mg) bind(a);
-  // (the closure built once per stage: no pass keeps the faces' coefficients over one)
-  for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o);
-  // (the write-back's: their first use makes them, here already over the arena)
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
-  const int n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1, nmb = pmy_pack->nmb_thispack;
-  for (const auto &s : {std::make_pair("cln_wbfp", 4), std::make_pair("cln_xf", 3)}) {
-    const int64_t n = static_cast<int64_t>(nmb)*s.second*n3*n2*n1;
-    if (off + n > have) continue;
-    ScratchBind(s.first, DvceArray5D<Real>(marena.data() + off, nmb, s.second, n3, n2,
-                                           n1));
-    off = align(off + n);
-    moved += n;
-  }
   hydro::Hydro *ph = pmy_pack->phydro;
-  if (ph != nullptr) {
-    const int64_t os = off;
-    off = 0;
-    if (ph->rsolver_method != Hydro_RSolver::advect) {   // (it leaves IEN's fluxes zero)
-      bind(ph->uflx.x2f);
-      bind(ph->uflx.x3f);
+  if (ph != nullptr && ph->use_dfl) ph->DfloorFluxInit();
+  // a dry pass sizes the arena so every array below fits (grown; keep: the contents
+  // copied, else dead as at BindWorkVecs), then the binds
+  int64_t off = 0, top = 0, moved = 0;
+  std::string skip;   // (printed: no silent fallback)
+  for (const bool dry : {true, false}) {
+    const Real *a0 = marena.data();
+    if (!dry && top > static_cast<int64_t>(marena.extent(0))) {
+      MemArenaGrow(top, keep);
+      a0 = marena.data();
     }
-    marena_hyd = off;
-    bind(ph->wbq0);
-    bind(ph->utest);
-    auto record = [&](DvceFaceFld5D<Real> *r) {
-      if (r == nullptr) return;
-      bind(r->x2f);
-      bind(r->x3f);
+    const int64_t have = static_cast<int64_t>(marena.extent(0));
+    off = 0;
+    for (auto *w : {&cln_w.o, &cln_w.s}) {
+      const int64_t o = w->data() - a0;
+      if (w->data() != nullptr && o >= 0 && o < have) {
+        off = std::max(off, align(o + static_cast<int64_t>(w->span())));
+      }
+    }
+    auto bind = [&](DvceArray5D<Real> &a, const std::string &nm) {
+      const int64_t n = static_cast<int64_t>(a.span());
+      if (a.data() == nullptr || n <= 1) return;
+      if (dry) {
+        off = align(off + n);
+        top = std::max(top, off);
+        return;
+      }
+      if (off + n > have) {
+        skip += " " + nm + " " + std::to_string(n*sizeof(Real)/1.0e9) + " GB";
+        return;
+      }
+      a = DvceArray5D<Real>(marena.data() + off, a.extent(0), a.extent(1), a.extent(2),
+                            a.extent(3), a.extent(4));
+      off = align(off + n);
+      moved += n;
     };
-    record(ph->pseamfs);
-    if (ph->pmlfs != ph->pseamfs) record(ph->pmlfs);
-    if (ph->use_dfl) ph->DfloorFluxInit();
-    record(ph->pdfl_fs);
-    // (behind both: the conserved state before each conversion to primitives)
-    off = std::max(off, os);
-    bind(ph->dual.pre);
-  }
-  // K2 and its face fluxes: from the write-back of stage 1 to the end of the step; with
-  // extrap1 no closure is built between them (sdirk2: the stage-2 solve writes K1)
-  if (cln_extrap) {
-    bind(t2k2);
-    bind(t2pf2);
-    marena_k2 = true;
+    // (cubed sphere without the live ring: cln_st holds the build's face-layer chunks,
+    // RayFaceSums)
+    if (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1) bind(cln_st, "cln_st");
+    bind(cln_yl, "cln_yl");
+    bind(cln_vf, "cln_vf");
+    if (cln_extrap) bind(cln_csy, "cln_csy");   // (else RingMoments' scratch)
+    for (auto &a : cln_mg) bind(a, "cln_mg");
+    // (the closure built once per stage: no pass keeps the faces' coefficients over one)
+    for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o, "cln_fc.o");
+    // (the write-back's: their first use makes them, here already over the arena)
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
+    const int n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1, nmb = pmy_pack->nmb_thispack;
+    for (const auto &s : {std::make_pair("cln_wbfp", 4), std::make_pair("cln_xf", 3)}) {
+      const int64_t n = static_cast<int64_t>(nmb)*s.second*n3*n2*n1;
+      if (dry || off + n > have) {
+        off = dry ? align(off + n) : off;
+        top = std::max(top, off);
+        if (dry) continue;
+        skip += " " + std::string(s.first) + " " +
+                std::to_string(n*sizeof(Real)/1.0e9) + " GB";
+        continue;
+      }
+      ScratchBind(s.first, DvceArray5D<Real>(marena.data() + off, nmb, s.second, n3, n2,
+                                             n1));
+      off = align(off + n);
+      moved += n;
+    }
+    if (ph != nullptr) {
+      const int64_t os = off;
+      off = 0;
+      // (advect leaves IEN's fluxes zero)
+      if (ph->rsolver_method != Hydro_RSolver::advect) {
+        bind(ph->uflx.x2f, "uflx.x2f");
+        bind(ph->uflx.x3f, "uflx.x3f");
+      }
+      if (!dry) marena_hyd = off;
+      bind(ph->wbq0, "wbq0");
+      bind(ph->utest, "utest");
+      auto record = [&](DvceFaceFld5D<Real> *r) {
+        if (r == nullptr) return;
+        bind(r->x2f, "flux record x2f");
+        bind(r->x3f, "flux record x3f");
+      };
+      record(ph->pseamfs);
+      if (ph->pmlfs != ph->pseamfs) record(ph->pmlfs);
+      record(ph->pdfl_fs);
+      // (behind both: the conserved state before each conversion to primitives)
+      off = std::max(off, os);
+      bind(ph->dual.pre, "dual.pre");
+    }
+    // K2 and its face fluxes: from the write-back of stage 1 to the end of the step; with
+    // extrap1 no closure is built between them (sdirk2: the stage-2 solve writes K1)
+    if (cln_extrap) {
+      bind(t2k2, "t2k2");
+      bind(t2pf2, "t2pf2");
+      marena_k2 = !dry;
+    }
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities" << std::endl;
+    if (!skip.empty()) {
+      std::cout << "### NOTE: mem_arena: no room over the intensities (own allocations):"
+                << skip << std::endl;
+    }
   }
 }
 
