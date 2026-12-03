@@ -10,14 +10,16 @@
 //! share (w = 0) and F = F^H per face (the F solve without dissipation).  DOM where the
 //! rays' cell measure g exceeds closure_w_c0 (w_c > 0) and tau_c = chi_T V/A_x1 <
 //! csc_tau_s.
-//!  - Interface face (MOM cell m, DOM cell q): one-sided, J+ = c h+-_f E_m out of m (the
-//!    rays' half range: w = 1 with q's share 0), no momentum state (its F^H share of m
-//!    undone); m's gas takes the half-cell force h A/V (D_nn E_m nu - T_face.nu).
+//!  - Interface face (MOM cell m, DOM cell q): one-sided, J+ = c h+-_f E_m + max(a_nu,
+//!    0) E_m out of m (the rays' half range, w = 1 with q's share 0, and the advected
+//!    a E), no momentum state (its F^H share of m undone); m's gas takes the half-cell
+//!    force h A/V (D_nn E_m nu - T_face.nu).
 //!  - J+ enters m's DOM readers as m's value P_d (C1's csc_ps), a lagged P1 shape
 //!    scaled so that they gain exactly what m's row lost (the adjoint loss csc_lz).
 //!  - G: the DOM outflow into m of the last step (C1's csc_gm, exact buffer), m's esrc.
-//!  - DOM: C1's step with the lagged isotropic source kappa_P a T^4 + chi_s E^n (csc_sr);
-//!    its gas frozen in C2, as in C1 (absorption and emission booked by CscBudget).
+//!  - DOM: C1's step, O(v/c) mixed frame (felim3/DESIGN.md 9): the gas's beta (csc_bv),
+//!    the lagged comoving source kappa_P a T^4 + chi_s J0 (csc_sr); its gas takes the
+//!    step's exchange csc_xe (energy, momentum; explicit: eint <= 0 counted, no clip).
 //! Per step: energy and momentum ledgers (CSCZ budget): residual of the MOM radiation
 //! (E, face momenta of MOM-MOM faces) + gas against esrc (G in), J+ out and its momentum,
 //! and the physical faces; the DOM's is C1's CSC budget line (its "from MOM" = J+ out).
@@ -39,6 +41,18 @@
 #include "utils/repro_sum.hpp"
 
 namespace radvet {
+
+// the unit vectors of the hydro components at a global cell, Cartesian: rows r, theta,
+// phi on sp; the identity on the slab
+KOKKOS_INLINE_FUNCTION
+void CsczFrame(const CscGeo &g, const int jg, const int kg, Real q[3][3]) {
+  const Real th = g.Th(jg), ph = g.Ph(kg);
+  const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+  const Real qq[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+  for (int r = 0; r < 3; ++r) {
+    for (int c = 0; c < 3; ++c) q[r][c] = g.slab ? ((r == c) ? 1.0 : 0.0) : qq[r][c];
+  }
+}
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscZones
@@ -163,7 +177,8 @@ void RadiationVet::CscZBefore() {
 //! \brief after the write-back: a DOM cell's gas and radiation back to the solve start,
 //! its source; a MOM cell's interface faces: m's share of their F^H term undone, its
 //! value P for the DOM readers, the half-cell force h A/V D_nn E_m nu - (momentum of J+
-//! out - of G in)/V (its work paid by E_m); the DOM step (CscStep), the next G; the ledger
+//! out - of G in)/V (its work paid by E_m); the DOM step (CscStep), the next G, the DOM
+//! gas's exchange; the ledger
 
 void RadiationVet::CscZAfter() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -181,7 +196,33 @@ void RadiationVet::CscZAfter() {
   auto ps = csc_ps, lz_ = csc_lz, iw_ = iw;
   auto dir_ = vgd_dir;
   auto sr = csc_sr;
+  auto nx_ = csc_nx;
   auto o_ = vgd_lg.o;
+  // the gas velocity of the solve start, beta Cartesian (cells with ghosts; static gas
+  // without feedback: none, csc_bv unallocated) for the DOM step's Doppler factors
+  const bool mv = cln_feedback;
+  if (mv && !csc_bv.is_allocated()) {
+    Kokkos::realloc(csc_bv, pmy_pack->nmb_thispack, 3, u0.extent_int(2),
+                    u0.extent_int(3), u0.extent_int(4));
+  }
+  auto bv = csc_bv;
+  if (mv) {
+    const CscGeo g0 = csc_k.g;
+    auto o0 = vgd_lg.o;
+    auto ug0 = cscz_u;
+    const Real ic = 1.0/c_light;
+    par_for("cscz_beta", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+            u0.extent_int(2) - 1, 0, u0.extent_int(3) - 1, 0, u0.extent_int(4) - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real q[3][3];
+      CsczFrame(g0, o0(m,0) + j - js, o0(m,1) + k - ks, q);
+      for (int c = 0; c < 3; ++c) {
+        Real b = 0.0;
+        for (int r = 0; r < 3; ++r) b += q[r][c]*ug0(m,IM1+r,k,j,i);
+        bv(m,c,k,j,i) = ic*b/ug0(m,IDN,k,j,i);
+      }
+    });
+  }
   const CscGeo g = csc_k.g;
   const int nd = vgd_n;
   const Real cl = c_light, arad_ = arad;
@@ -209,9 +250,15 @@ void RadiationVet::CscZAfter() {
     if (z(m,0,k,j,i) > 0.0) {   // DOM: back to the solve start, the lagged source
       for (int n = 0; n < nu; ++n) uh(m,n,k,j,i) = ug(m,n,k,j,i);
       for (int n = 0; n < nr; ++n) u0_(m,n,k,j,i) = ur(m,n,k,j,i);
+      // (the comoving J0 = sum_d w_d (1 - n_d.beta)^4 (1 + n_d.beta)^2 I_d^n: DESIGN 9.1)
+      Real j0 = 0.0;
+      for (int d = 0; d < nd; ++d) {
+        const Real nb = mv ? dir_(d,0)*bv(m,0,k,j,i) + dir_(d,1)*bv(m,1,k,j,i) +
+                             dir_(d,2)*bv(m,2,k,j,i) : 0.0;
+        j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*nx_(m,d,k,j,i);
+      }
       sr(m,k,j,i) = x.op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i))) +
-                    fmax(x.op(m,VET_OP_T,k,j,i) - x.op(m,VET_OP_E,k,j,i), 0.0)*
-                    iw_(m,VET_IW_EN,k,j,i);
+                    fmax(x.op(m,VET_OP_T,k,j,i) - x.op(m,VET_OP_E,k,j,i), 0.0)*j0;
       return;
     }
     const Real vol = CellVolume(x, m, k, j, i), e = x.w(m,CLW_X,k,j,i);
@@ -247,24 +294,19 @@ void RadiationVet::CscZAfter() {
     }
     // J+ to m's DOM readers as P_d = s_d J+/(c h V sum_d w_d lz_d s_d), s_d = max(1 + 3
     // f.n_d, 0) with f = F/(cE) of the solution (P1, lagged; isotropic where it reaches
-    // no reader; no reader at all: counted); the momentum J+ takes and the step's G brings
+    // no reader; no reader at all: counted); the momentum J+ takes and the step's G
+    // brings
     // (DOM side of T_face) go to m's gas
-    Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-    if (!g.slab) {
-      const Real th = g.Th(o_(m,0) + j - js), ph = g.Ph(o_(m,1) + k - ks);
-      const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-      const Real qq[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
-      for (int r = 0; r < 3; ++r) {
-        for (int c = 0; c < 3; ++c) q[r][c] = qq[r][c];
-      }
-    }
+    Real q[3][3];
+    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
     Real fc_[3] = {0.0, 0.0, 0.0}, ks_ = 0.0, ki = 0.0;
     for (int c = 0; c < 3; ++c) {
       for (int r = 0; r < 3; ++r) fc_[c] += q[r][c]*u0_(m,VET_F1+r,k,j,i);
       fc_[c] /= fmax(cl*u0_(m,VET_E,k,j,i), 1.0e-300);
     }
     auto shape = [&](const int d) {
-      return fmax(1.0 + 3.0*(fc_[0]*dir_(d,0) + fc_[1]*dir_(d,1) + fc_[2]*dir_(d,2)), 0.0);
+      return fmax(1.0 + 3.0*(fc_[0]*dir_(d,0) + fc_[1]*dir_(d,1) + fc_[2]*dir_(d,2)),
+                  0.0);
     };
     for (int d = 0; d < nd; ++d) {
       ks_ += dir_(d,3)*lz_(m,d,k-ks,j-js,i-is)*shape(d);
@@ -324,12 +366,13 @@ void RadiationVet::CscZAfter() {
   CscStep();
   // the interface both ways, as the DOM sees it: q 0 its gain from the MOM values P
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
-  auto gm = csc_gm, nx_ = csc_nx;
+  auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
-  repro::ReproVal<3> w;
+  auto xe = csc_xe;
+  repro::ReproVal<5> w;
   Kokkos::parallel_reduce("cscz_g", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*nkji),
-  KOKKOS_LAMBDA(const int idx, repro::ReproVal<3> &a) {
+  KOKKOS_LAMBDA(const int idx, repro::ReproVal<5> &a) {
     const SolveArgs &x = *px;
     int t = idx;
     const int i = t % nx1 + is;
@@ -341,13 +384,30 @@ void RadiationVet::CscZAfter() {
     const bool dom = z(m,0,k,j,i) > 0.0;
     const Real cv = cl*dt*CellVolume(x, m, k, j, i);
     for (int n = 0; n < 4; ++n) z(m,1+n,k,j,i) = dom ? 0.0 : dt*gm(m,n,k,j,i);
+    if (dom) {   // the DOM gas takes the step's collision exchange (csc_xe, DESIGN 9.2)
+      Real q[3][3], p[3];
+      CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+      const Real vol = CellVolume(x, m, k, j, i);
+      uh(m,IEN,k,j,i) += xe(m,0,k,j,i);
+      Real ke = 0.0;
+      for (int n = 0; n < 3; ++n) {
+        p[n] = (q[n][0]*xe(m,1,k,j,i) + q[n][1]*xe(m,2,k,j,i) + q[n][2]*xe(m,3,k,j,i))/cl;
+        if (fcl && cap) fr(m,n,k,j,i) = p[n]/h;   // (force_reference: captured here)
+        if (fcl) p[n] -= h*fr(m,n,k,j,i);
+        if (x.vzero || !x.drag) p[n] = 0.0;
+        uh(m,IM1+n,k,j,i) += p[n];
+        ke += SQR(uh(m,IM1+n,k,j,i));
+      }
+      a.s[3].Add(vol*xe(m,0,k,j,i));
+      if (!(uh(m,IEN,k,j,i) - 0.5*ke/uh(m,IDN,k,j,i) > 0.0)) a.s[4].Add(1.0);
+    }
     for (int d = 0; d < nd; ++d) {
       const Real l = cv*dir_(d,3)*lz_(m,d,k-ks,j-js,i-is);
-      a.s[dom ? 1 : 0].Add(l*(dom ? nx_(m,d,k,j,i) : ps(m,d,k,j,i)));
+      a.s[dom ? 1 : 0].Add(l*(dom ? nn(m,d,k,j,i) : ps(m,d,k,j,i)));
     }
     if (!dom) a.s[2].Add(cv*gm(m,0,k,j,i));
-  }, repro::ReproRed<3, Kokkos::HostSpace>(w));
-  repro::AllMerge(w.s, 3);
+  }, repro::ReproRed<5, Kokkos::HostSpace>(w));
+  repro::AllMerge(w.s, 5);
   Real s[NS];
   for (int n = 0; n < NS; ++n) s[n] = v.s[n].Value();
   const Real q[3] = {w.s[0].Value(), w.s[1].Value(), w.s[2].Value()};
@@ -361,9 +421,10 @@ void RadiationVet::CscZAfter() {
   if (global_variable::my_rank == 0) {
     std::printf("CSCZ budget cycle %d: J+ out %.6e G in %.6e work %.3e (E short %g, J+ "
                 "without reader %g) res_E %.3e res_p (%.3e %.3e %.3e) (max %.3e %.3e); "
-                "DOM: from MOM - J+ %.3e, to MOM - next G %.3e\n",
-                pmy_pack->pmesh->ncycle, s[4], s[5], s[8], s[9], s[10], re, s[1], s[2],
-                s[3], cscz_res[0], cscz_res[1], rj, rg);
+                "DOM: from MOM - J+ %.3e, to MOM - next G %.3e; DOM gas took %.6e (eint "
+                "<= 0 in %g)\n", pmy_pack->pmesh->ncycle, s[4], s[5], s[8], s[9], s[10],
+                re, s[1], s[2], s[3], cscz_res[0], cscz_res[1], rj, rg, w.s[3].Value(),
+                w.s[4].Value());
   }
 }
 
