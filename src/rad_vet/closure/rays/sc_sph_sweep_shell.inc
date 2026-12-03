@@ -546,7 +546,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          ScCand(m, k, j, d, ir, lr, inwr, n1, lcut, js, ks, jlo, jhi, klo, khi, dir_,
+          // (the block's own cut: several MeshBlocks along x1, a level above the cut reads
+          // its x1 ghost shell)
+          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi, dir_,
                  mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
           [&](const int iu, const int ka, const int kb, const int ja, const int jb,
               const int dr) {

@@ -96,6 +96,7 @@ void RadiationVet::ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1) {
 void RadiationVet::ScCutSet() {
   const int nmb = pmy_pack->nmb_thispack, n1 = pmy_pack->pmesh->mb_indcs.nx1;
   vgd_lcl.assign(vgd_nb1, 0);
+  vgd_icl = vray_icut;
   vgd_scut = (vgd_nb1 > 1) ? n1 : vray_icut;
   for (int lv = 0; lv < vgd_nb1 && vgd_nb1 > 1; ++lv) {
     vgd_lcl[lv] = std::min(std::max(vray_icut - lv*n1, 0), n1);

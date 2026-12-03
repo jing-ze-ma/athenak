@@ -247,11 +247,12 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   // spacing and level cut; only the swept level's blocks exchange; a level's end shells
   // keep their whole branch (the next level reads them through ScX1Hand)
   const bool lvs = (vgd_nb1 > 1);
-  const int lcl = lvs ? indcs.is + vgd_lcl[lv] : lcut, ie_ = indcs.ie;
+  const int lcl = lvs ? indcs.is + vgd_lcl[lv] : lcut, ie_ = indcs.ie, is_ = indcs.is;
   auto x1v_ = pmy_pack->pcoord->x1v;
   auto x1f_ = pmy_pack->pcoord->xx1f;
   auto xf_ = vgd_x1f;
   auto lo_ = vgd_lg.o;
+  auto lcv_ = vgd_lcv;
   const int td = pm->three_d ? 1 : 0;
   auto hl_ = vgd_hloc;
   auto lx_ = vgd_lxy;
@@ -283,9 +284,11 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
     const int nb2 = nb2m/f, nb3 = td ? nb3m/f : nb3m, nx2m = nx2mm/f;
     const Real dth = dthm*f, dph = dphm*(td ? f : 1);
     const Real dmin = fmin(dth, smin*dph), gam = 2.0*fmax(dth, dph);
-    const bool hasm = lvs ? (i >= lcl) : hasm0, hasp = lvs ? (i < ie_) : hasp0;
+    // (the block's own cut: a level above the cut reads its x1 ghost shell)
+    const int lcb = is_ + lcv_(m);
+    const bool hasm = lvs ? (i >= lcb) : hasm0, hasp = lvs ? (i < ie_) : hasp0;
     const Real rs = lvs ? x1v_(m,i) : rs0;
-    const Real rm = lvs ? ((i > lcl) ? x1v_(m,i-1) : x1f_(m,i)) : rm0;
+    const Real rm = lvs ? ((i > lcb) ? x1v_(m,i-1) : x1f_(m,i)) : rm0;
     const Real rp = lvs ? (hasp ? x1v_(m,i+1) : rs) : rp0;
     const bool lend = lvs && (i == lcl || i == ie_);
     const int v = t/(kn*jn);
@@ -350,7 +353,7 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   vgd_htag[slot][0] = i0;
   vgd_htag[slot][1] = inw0 ? 1 : 0;
   vgd_htag[slot][2] = ws;
-  vgd_htag[slot][3] = vgd_scut;
+  vgd_htag[slot][3] = ScCutKey();
   vgd_htag[slot][4] = vgd_hsweep;
   vgd_htag[slot][5] = lv;
 #endif
@@ -474,7 +477,7 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
     if (vgd_hl_bytes + sizeof(int)*(after - have) > cap) {
       // over the budget: no new attempt for this mask set (dense path)
       E.alpha = vgd_alpha;
-      E.scut = vgd_scut;
+      E.scut = ScCutKey();
       E.ws = ws;
       E.nofit = true;
       return false;
@@ -545,7 +548,7 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
   E.nr = nr;
   E.nw = nw;
   E.alpha = vgd_alpha;
-  E.scut = vgd_scut;
+  E.scut = ScCutKey();
   E.ws = ws;
   E.gen = ++vgd_hl_gen;
   E.nofit = false;
@@ -630,7 +633,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
   }
   auto xvalid = [&]() {
     const ScHlEntry &X = vgd_hle[ex];
-    return X.gen > 0 && X.alpha == vgd_alpha && X.scut == vgd_scut && X.ws == ws;
+    return X.gen > 0 && X.alpha == vgd_alpha && X.scut == ScCutKey() && X.ws == ws;
   };
   auto gwok = [&](std::array<std::vector<int64_t>, 2> *g) {
     const int64_t gx = (*g)[px][i], gy = (*g)[1 - px][i];
@@ -1010,7 +1013,7 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   }
   auto xvalid = [&]() {
     const ScHlEntry &X = vgd_hle[ex];
-    return X.gen > 0 && X.alpha == vgd_alpha && X.scut == vgd_scut && X.ws == ws;
+    return X.gen > 0 && X.alpha == vgd_alpha && X.scut == ScCutKey() && X.ws == ws;
   };
   // ---- list path (begin + end; Begin decides: the mask lists X, or with
   // vet_gd_halo_exact X's exact record) ----
@@ -1025,7 +1028,7 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   // the slot holding this shell's mask (prepared by the previous exchange), else now
   auto tagged = [&](const int sl) {
     return vgd_htag[sl][0] == i && vgd_htag[sl][1] == (inw ? 1 : 0) &&
-           vgd_htag[sl][2] == ws && vgd_htag[sl][3] == vgd_scut &&
+           vgd_htag[sl][2] == ws && vgd_htag[sl][3] == ScCutKey() &&
            vgd_htag[sl][4] == vgd_hsweep && vgd_htag[sl][5] == vgd_hlv;
   };
   int slot = -1;
@@ -1076,7 +1079,7 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   }
   if (lst && !vgd_hx_on) {
     const ScHlEntry &X0 = vgd_hle[ex];
-    const bool nofit = X0.nofit && X0.alpha == vgd_alpha && X0.scut == vgd_scut &&
+    const bool nofit = X0.nofit && X0.alpha == vgd_alpha && X0.scut == ScCutKey() &&
                        X0.ws == ws;
     if (!xvalid() && !nofit) {
       std::vector<int> pbv(sp);

@@ -1554,6 +1554,9 @@ class RadiationVet {
   std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
+  // the halo records' cut key: vgd_scut, several levels the ScCutSet cut (every
+  // level's cut follows from it)
+  int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
   void ScHxBuild2(const int e, const int i, const int ws);
   // exact lists of many shells in a few collectives (ScHxBatch): scratch pools,
   // per-depth partner / piece tables, pinned bounds
@@ -1679,6 +1682,7 @@ class RadiationVet {
 #if defined(KOKKOS_ENABLE_CUDA)
   DvceArray1D<char> vgd_bbuf2, vgd_bbuf3;   // CUDA gx-false closures
 #endif
+  int vgd_icl = 0;             // vray_icut of the last ScCutSet
   int vgd_scut = 0;            // vray_icut the running sweep uses (sync: = vray_icut;
                                // several x1 levels: the lowest cut of a swept level)
   // several x1 levels and the ray cut (ScCutSet): each level's own cut shell (n1: the

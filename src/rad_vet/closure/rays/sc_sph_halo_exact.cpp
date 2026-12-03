@@ -48,12 +48,23 @@ bool RadiationVet::ScHxKey(const int e, const int ws) const {
 // the move crosses neither l nor l + 1 (its reads are shells l - 1 .. l + 1), so a cut
 // move remakes only the lists of the shells it crosses
 bool RadiationVet::ScHxCut(const int e, const ScHlEntry &X) const {
-  if (X.scut == vgd_scut) {return true;}
-  if (X.scut < 0 || vgd_scut < 0) {return false;}
+  const int ck = ScCutKey();
+  if (X.scut == ck) {return true;}
+  if (X.scut < 0 || ck < 0) {return false;}
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int l = e % (indcs.nx1 + 2*indcs.ng) - indcs.is;
+  const int l = e % (indcs.nx1 + 2*indcs.ng) - indcs.is, n1 = indcs.nx1;
   auto sd = [](const int a, const int c) {return (a > c) - (a < c);};
-  return sd(l, X.scut) == sd(l, vgd_scut) && sd(l + 1, X.scut) == sd(l + 1, vgd_scut);
+  // several levels: each level's cut as ScCutSet makes it (-1: above the cut level)
+  auto lc = [&](const int c, const int lv) {
+    if (vgd_nb1 == 1) {return c;}
+    const int v = std::min(std::max(c - lv*n1, 0), n1);
+    return (lv == 0 || v > 0 || lv*n1 == c) ? v : -1;
+  };
+  for (int lv = 0; lv < vgd_nb1; ++lv) {
+    const int a = lc(X.scut, lv), b = lc(ck, lv);
+    if (sd(l, a) != sd(l, b) || sd(l + 1, a) != sd(l + 1, b)) {return false;}
+  }
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -257,7 +268,7 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
   MPI_Allreduce(&ok, &gok, 1, MPI_INT, MPI_MIN, vgd_comm);
   vgd_hx_nout += nout;
   E.alpha = vgd_alpha;
-  E.scut = vgd_scut;
+  E.scut = ScCutKey();
   E.ws = ws;
   E.exact = false;
   E.gen = -2;
@@ -413,6 +424,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   const int slbc_ = (vgd_slab == 1) ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)
   const bool wint = vgd_wint;
   auto w3_ = vgd_w3;           // mirror theta walls: read marks
+  auto lcv_ = vgd_lcv;         // (each block's first swept shell, ScCutSet)
   const DevExeSpace ex_ = vgd_cur;
   if (static_cast<int>(vgd_hxe.size()) != 2*n1c) {vgd_hxe.resize(2*n1c);}
   Kokkos::Timer tb;
@@ -552,7 +564,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          ScCand(m, k, j, d, ir, lr, inwr, n1, lcut, js, ks, jlo, jhi, klo, khi, dir_,
+          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi, dir_,
                  mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
           [&](const int iu, const int ka, const int kb, const int ja, const int jb,
               const int dr) {
@@ -776,7 +788,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       ScHlEntry &E = vgd_hxe[e];
       vgd_hx_nout += nout[s];
       E.alpha = vgd_alpha;
-      E.scut = vgd_scut;
+      E.scut = ScCutKey();
       E.ws = ws;
       E.exact = false;
       E.gen = -2;
