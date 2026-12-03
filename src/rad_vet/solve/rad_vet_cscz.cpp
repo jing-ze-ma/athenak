@@ -41,6 +41,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
+#include "utils/p_ledger.hpp"
 #include "utils/repro_sum.hpp"
 
 namespace radvet {
@@ -221,6 +222,52 @@ void RadiationVet::CscZSteadyDt(const Real r) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscZPledger
+//! \brief p_ledger's P (Sums): the radiation momentum r (P components) less the faces
+//! with a DOM side, plus each DOM cell's state V F/c^2 and the G buffer in transit,
+//! V z(2..4) (with its MOM cell)
+
+void RadiationVet::CscZPledger(Real r[3]) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, nkji = nx3*nx2*nx1;
+  const bool sph = pmy_pack->pmesh->use_spherical_polar;
+  const int nc = sph ? 1 : MakeArgs().nf;
+  auto z = cscz_z;
+  auto u0_ = u0;
+  auto vol = pmy_pack->pcoord->volume;
+  auto &sz = pmy_pack->pmb->mb_size;
+  const DvceArray4D<Real> fn[3] = {f0x1, f0x2, f0x3};
+  const CscGeo g = csc_k.g;
+  auto o_ = vgd_lg.o;
+  const Real ci2 = 1.0/(c_light*c_light);
+  repro::ReproVal<3> v;
+  Kokkos::parallel_reduce("cscz_pledger", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmy_pack->nmb_thispack*nkji),
+  KOKKOS_LAMBDA(const int idx, repro::ReproVal<3> &a) {
+    const int i = idx % nx1 + is, j = (idx/nx1) % nx2 + js;
+    const int k = (idx/(nx1*nx2)) % nx3 + ks, m = idx/nkji;
+    const auto &d = sz.d_view(m);
+    const Real w = sph ? vol(m,k,j,i) : d.dx1*d.dx2*d.dx3;   // (Sums' V)
+    const bool dom = z(m,0,k,j,i) > 0.0;
+    Real q[3][3];
+    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    for (int c = 0; c < nc; ++c) {
+      const int dk = (c == 2), dj = (c == 1), di = (c == 0);
+      Real s = dom ? w*ci2*u0_(m,VET_F1+c,k,j,i) :
+               w*(q[c][0]*z(m,2,k,j,i) + q[c][1]*z(m,3,k,j,i) + q[c][2]*z(m,4,k,j,i));
+      for (int e = 0; e < 2; ++e) {
+        const bool zo = z(m,0,k+(2*e-1)*dk,j+(2*e-1)*dj,i+(2*e-1)*di) > 0.0;
+        if (dom || zo) s -= 0.5*w*ci2*fn[c](m,k+e*dk,j+e*dj,i+e*di);
+      }
+      a.s[c].Add(s);
+    }
+  }, repro::ReproRed<3, Kokkos::HostSpace>(v));
+  repro::AllMerge(v.s, 3);
+  for (int c = 0; c < nc; ++c) r[c] += v.s[c].Value();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscZAfter
 //! \brief after the write-back: a DOM cell's gas and radiation back to the solve start,
 //! its source; a MOM cell's interface faces: m's share of their F^H term undone, its
@@ -286,8 +333,10 @@ void RadiationVet::CscZAfter() {
   const Real h = dt_sub, ci2 = 1.0/(c_light*c_light);
   // s: 0 energy residual, 1..3 momentum residuals, 4 J+ out, 5 G in, 6 the scale
   // sum V (E + IEN), 7 sum V |p| (gas + MOM faces), 8 the half-cell work, 9 cells where
-  // E was short of it, 10 MOM cells with J+ but no DOM reader
-  constexpr int NS = 11;
+  // E was short of it, 10 MOM cells with J+ but no DOM reader; p_ledger (hydro frame):
+  // 11..13 the interface's half-cell stress the gas took, 14..16 the half-cell
+  // reference withheld, 17..19 the J+ momentum to the DOM
+  constexpr int NS = 20;
   repro::ReproVal<NS> v;
   Kokkos::parallel_reduce("cscz_after", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*nkji),
@@ -326,6 +375,7 @@ void RadiationVet::CscZAfter() {
         if (itf) {   // no momentum state: m's F^H share undone, the half-cell force
           jo += o;
           dp[n] += st - cf[s];
+          a.s[11+n].Add(vol*st);   // (- cf undoes the write-back's share)
           // (m's cell flux, the P1 shape's: the face's F is no state, its dt-dependent
           // value out; the opposite face's along n, 0 where that is one too)
           const int q = 1 - s, kq = k + (1 - 2*s)*dk, jq = j + (1 - 2*s)*dj;
@@ -377,6 +427,8 @@ void RadiationVet::CscZAfter() {
       const Real dl = q[n][0]*pc[0] + q[n][1]*pc[1] + q[n][2]*pc[2];
       dp[n] -= dl/vol;
       rp[n] += dl;
+      a.s[17+n].Add(dl + vol*(q[n][0]*z(m,2,k,j,i) + q[n][1]*z(m,3,k,j,i) +
+                              q[n][2]*z(m,4,k,j,i)));
     }
     // the half-cell force on the gas (force_reference = clean: less its own reference,
     // captured at the first coupled solve, apart from the solve's: the solve's gas does
@@ -386,6 +438,7 @@ void RadiationVet::CscZAfter() {
       if (x.vzero || !x.drag) dp[n] = 0.0;   // (frozen gas momentum, no feedback)
       if (fcl && cap) z(m,5+n,k,j,i) = dp[n]/h;
       if (fcl) dp[n] -= h*z(m,5+n,k,j,i);
+      if (fcl) a.s[14+n].Add(vol*h*z(m,5+n,k,j,i));
       wk += (uh(m,IM1+n,k,j,i) + 0.5*dp[n])*dp[n]/uh(m,IDN,k,j,i);
       uh(m,IM1+n,k,j,i) += dp[n];
       rp[n] += vol*(uh(m,IM1+n,k,j,i) - ug(m,IM1+n,k,j,i) +
@@ -443,10 +496,12 @@ void RadiationVet::CscZAfter() {
   const Real dt = pmy_pack->pmesh->dt;
   auto xe = csc_xe;
   const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
-  repro::ReproVal<5> w;
+  // (5..7 the DOM's change V dF/c^2, 8..10 the G it sends (MOM frame), 11..13 the
+  // momentum its gas exchange takes from it, 14..16 the DOM gas's reference withheld)
+  repro::ReproVal<17> w;
   Kokkos::parallel_reduce("cscz_g", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*nkji),
-  KOKKOS_LAMBDA(const int idx, repro::ReproVal<5> &a) {
+  KOKKOS_LAMBDA(const int idx, repro::ReproVal<17> &a) {
     const SolveArgs &x = *px;
     int t = idx;
     const int i = t % nx1 + is;
@@ -458,16 +513,25 @@ void RadiationVet::CscZAfter() {
     const bool dom = z(m,0,k,j,i) > 0.0;
     const Real cv = cl*dt*CellVolume(x, m, k, j, i);
     for (int n = 0; n < 4; ++n) z(m,1+n,k,j,i) = dom ? 0.0 : dt*gm(m,n,k,j,i);
+    Real q[3][3], p[3];
+    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    const Real vol = CellVolume(x, m, k, j, i);
+    for (int n = 0; n < 3; ++n) {
+      const Real gp = q[n][0]*xe(m,1,k,j,i) + q[n][1]*xe(m,2,k,j,i) +
+                      q[n][2]*xe(m,3,k,j,i);
+      const Real gz = q[n][0]*z(m,2,k,j,i) + q[n][1]*z(m,3,k,j,i) + q[n][2]*z(m,4,k,j,i);
+      a.s[5+n].Add(dom ? vol*(u0_(m,VET_F1+n,k,j,i) - ur(m,VET_F1+n,k,j,i))*ci2 : 0.0);
+      a.s[8+n].Add(dom ? 0.0 : vol*gz);
+      a.s[11+n].Add(dom ? vol*gp/cl : 0.0);
+    }
     if (dom && dg) {   // the DOM gas takes the step's exchange (csc_xe, DESIGN 9.2)
-      Real q[3][3], p[3];
-      CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
-      const Real vol = CellVolume(x, m, k, j, i);
       uh(m,IEN,k,j,i) += xe(m,0,k,j,i);
       Real ke = 0.0;
       for (int n = 0; n < 3; ++n) {
         p[n] = (q[n][0]*xe(m,1,k,j,i) + q[n][1]*xe(m,2,k,j,i) + q[n][2]*xe(m,3,k,j,i))/cl;
         if (fcl && cap) fr(m,n,k,j,i) = p[n]/h;   // (force_reference: captured here)
         if (fcl) p[n] -= h*fr(m,n,k,j,i);
+        if (fcl) a.s[14+n].Add(vol*h*fr(m,n,k,j,i));
         if (x.vzero || !x.drag) p[n] = 0.0;
         uh(m,IM1+n,k,j,i) += p[n];
         ke += SQR(uh(m,IM1+n,k,j,i));
@@ -480,8 +544,26 @@ void RadiationVet::CscZAfter() {
       a.s[dom ? 1 : 0].Add(l*(dom ? nn(m,d,k,j,i) : ps(m,d,k,j,i)));
     }
     if (!dom) a.s[2].Add(cv*gm(m,0,k,j,i));
-  }, repro::ReproRed<5, Kokkos::HostSpace>(w));
-  repro::AllMerge(w.s, 5);
+  }, repro::ReproRed<17, Kokkos::HostSpace>(w));
+  repro::AllMerge(w.s, 17);
+  // p_ledger: the interface stress the MOM gas took (rad_bnd), the references withheld
+  // (fref), the exchange a frozen DOM gas does not take (cut), and the DOM's transport,
+  // its change less J+ in, G out and the exchange (rad_geo: on sp the geometry, also the
+  // DOM's boundaries and mirror walls); J+ and G move momentum inside P
+  if (p_ledger::on && x.drag && !x.vzero) {
+    Real b[5][3];
+    for (int n = 0; n < 3; ++n) {
+      b[0][n] = -v.s[11+n].Value();
+      b[1][n] = v.s[14+n].Value() + (dg ? w.s[14+n].Value() : 0.0);
+      b[2][n] = dg ? 0.0 : w.s[11+n].Value();
+      b[3][n] = -(w.s[5+n].Value() - v.s[17+n].Value() + w.s[8+n].Value() +
+                  w.s[11+n].Value());
+    }
+    p_ledger::Withheld(4, b[0], -1, h, true);
+    p_ledger::Withheld(2, b[1], -1, h, true);
+    p_ledger::Withheld(0, b[2], -1, h, true);
+    p_ledger::Withheld(5, b[3], -1, h, true);
+  }
   Real s[NS];
   for (int n = 0; n < NS; ++n) s[n] = v.s[n].Value();
   const Real q[3] = {w.s[0].Value(), w.s[1].Value(), w.s[2].Value()};

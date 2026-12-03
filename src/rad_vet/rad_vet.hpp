@@ -1806,6 +1806,7 @@ class RadiationVet {
   void CscZBefore();
   void CscZAfter();
   void CscZSteadyDt(const Real r);
+  void CscZPledger(Real r[3]);
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

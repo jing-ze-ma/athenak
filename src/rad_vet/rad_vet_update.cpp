@@ -854,6 +854,8 @@ void RadiationVet::WriteBack() {
       Real rf[3], q[3][3] = {{1.0, 0.0, 0.0}};
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
       if (x.cub) CsFrame(x, m, k, j, i, q);
+      // (csc_zones: a DOM cell's write-back is undone, CscZAfter books its own)
+      if (x.cz.extent_int(0) > 0 && x.cz(m,0,k,j,i) > 0.0) return;
       const Real w = h*CellVolume(x, m, k, j, i);
       a.s[0].Add(w*(q[0][0]*rf[0] + q[0][1]*rf[1] + q[0][2]*rf[2]));
       a.s[1].Add(w*rf[1]);
@@ -883,6 +885,10 @@ void RadiationVet::WriteBack() {
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
       const Real vc = CellVolume(xh, m, k, j, i);
+      // (csc_zones: a DOM cell's write-back is undone, its interface faces booked by
+      // CscZAfter)
+      const bool czn = xh.cz.extent_int(0) > 0;
+      if (czn && xh.cz(m,0,k,j,i) > 0.0) return;
       if (xh.cub) {   // (cubed sphere: the faces mix by CsVector, linear in their terms:
         // p_r = r_hat . u of the boundary terms, and of the others less their x1 faces'
         // telescoping part; the x1 faces' halves of V (F - G)/c^2 as below)
@@ -929,7 +935,8 @@ void RadiationVet::WriteBack() {
         const int d = q/2, sd = q % 2, dk = (d == 2), dj = (d == 1), di = (d == 0);
         const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
         const bool lo = IsBoundaryFace(xh, d, m, k, j, i) ||
-                        (lay && d == 0 && i == is && ro(2*m,0) == 2);
+                        (lay && d == 0 && i == is && ro(2*m,0) == 2) ||
+                        (czn && xh.cz(m,0,k-dk,j-dj,i-di) > 0.0);
         if (sd ? !(lay && d == 0 && i == ie && ro(2*m + 1,0) == 1) : lo) continue;
         a.s[3+d].Add(-0.5*xh.h*(FaceStress(xh, CLW_X, d, m, kf, jf, iff, true) -
                                 xh.fc[d](m,CLF_N+1,kf,jf,iff))*
