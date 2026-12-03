@@ -1796,6 +1796,7 @@ class RadiationVet {
                                   // dt sum_d w_d (1, n_d) G_d; 5..7 the half-cell
                                   // force's reference (force_reference = clean)
   static constexpr int kCsczN = 8;
+  Real cscz_xdt = 0.0;            // dt of the DOM step that made csc_xe
   Real cscz_gdt = 0.0;            // > 0: the G buffer's dt, steady_init's last pass
   DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
   DvceArray5D<Real> cscz_o;       // a DOM cell's kappa_P, kappa_E rho (inert in the solve)

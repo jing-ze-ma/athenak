@@ -483,6 +483,25 @@ void RadiationVet::CscZAfter() {
   // the DOM step (rays/sc_csc.cpp), then its outflow into the MOM cells: next step's G;
   // a steady_init pass sweeps csc_steady_sweeps times, each with the last one's source
   // (the lagged scattering is a Lambda iteration over the passes)
+  // (csc_dom_gas, force_reference = clean: the DOM gas's reference is captured before the
+  // DOM step, so C3's (T, beta) row and the write below withhold the same force: the
+  // exchange rate of the last DOM step, steady_init's last pass, else this step's below)
+  const bool xcap = cscz_gas && fcl && cap && csc_xe.is_allocated() && cscz_xdt > 0.0;
+  if (xcap) {
+    auto xe0 = csc_xe;
+    const Real r = 1.0/(c_light*cscz_xdt);
+    par_for("cscz_fref", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+            id.js, id.je, id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (!(z(m,0,k,j,i) > 0.0)) return;
+      Real q[3][3];
+      CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+      for (int n = 0; n < 3; ++n) {
+        fr(m,n,k,j,i) = r*(q[n][0]*xe0(m,1,k,j,i) + q[n][1]*xe0(m,2,k,j,i) +
+                           q[n][2]*xe0(m,3,k,j,i));
+      }
+    });
+  }
   source(nx_);
   CscStep();
   for (int r = 1; cln_insteady && r < cscz_ssw; ++r) {
@@ -494,6 +513,7 @@ void RadiationVet::CscZAfter() {
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
   auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
+  cscz_xdt = dt;   // (csc_xe's step)
   auto xe = csc_xe;
   const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
   // (5..7 the DOM's change V dF/c^2, 8..10 the G it sends (MOM frame), 11..13 the
@@ -529,7 +549,7 @@ void RadiationVet::CscZAfter() {
       Real ke = 0.0;
       for (int n = 0; n < 3; ++n) {
         p[n] = (q[n][0]*xe(m,1,k,j,i) + q[n][1]*xe(m,2,k,j,i) + q[n][2]*xe(m,3,k,j,i))/cl;
-        if (fcl && cap) fr(m,n,k,j,i) = p[n]/h;   // (force_reference: captured here)
+        if (fcl && cap && !xcap) fr(m,n,k,j,i) = p[n]/h;   // (no earlier exchange)
         if (fcl) p[n] -= h*fr(m,n,k,j,i);
         if (fcl) a.s[14+n].Add(vol*h*fr(m,n,k,j,i));
         if (x.vzero || !x.drag) p[n] = 0.0;
