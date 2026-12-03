@@ -896,8 +896,11 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     p.dv0 = p.dv;
     return false;
   }
+  // (clean_stag_fwork: pass 0's rows hold F^H, the F solve's F only from pass 1 on, so
+  // pass 0 is not the scheme's system and cannot be the last; a converged start would
+  // else write back after 0 linear iterations against F^H)
   if (p.Settled(p.de, p.de0, cln_fe) && p.Settled(p.dv, p.dv0, cln_fv) &&
-      !(p.clos1 && p.n == 0)) {
+      !(p.clos1 && p.n == 0) && !(cln_fwork && p.n == 0)) {
     p.converged = true;
     return true;
   }
