@@ -20,6 +20,7 @@ if sys.version_info < (3, 8):
 
 CLANG, FLAGS, SRC = sys.argv[1], sys.argv[2], sys.argv[3]
 SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace', r'TaskIDs$',
+           r'^std::unique_ptr',   # (owned objects made at first use: cln_hpb, cln_hpw)
            r'^ScHlPend$', r'^ScRag', r'^std::vector<MPI_Request>', r'^FofcReport$']
 # members that count the exchanges of a peer-to-peer protocol (CUDA IPC halos): the peers'
 # flags in device memory have moved on with the failed attempt, so these stay monotonic
@@ -45,12 +46,15 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # cln_fpv: clean_conv_est_f's last pass F (scratch: a stage's first F solve writes it before it reads it)
 # cln_xdev / cln_xdev_h: the device copies of kernel arguments and the bytes last copied to each slot (a cache:
 # DevCopy rewrites a slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
+# vgd_tabh.mt: ScTabCompute's scratch, remade each call (55 -> 3 ms per checkpoint on AC64, ISOLAY2 A2)
+# std::unique_ptr members (cln_hpb, cln_hpw): owned objects made at first use and kept, never copied
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; their copy was ~55 ms of host time per checkpoint on the A100 RSG / HG decks)
 SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
               'cln_sgtg', 'cln_wci', 'cln_pdh', 'cln_fpv', 'vgd_ipc_seq', 'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
-              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h'}
+              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
+              'vgd_tabh.mt'}   # (a nested member: its full name)
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):
@@ -90,7 +94,7 @@ def emit(fields, pre, out, skipped):
         nm = pre + n
         base = re.sub(r'(\[\d+\])+$', '', t).strip()
         dims = re.findall(r'\[(\d+)\]', t[len(base):])
-        if n in SKIP_NAMES:
+        if n in SKIP_NAMES or nm in SKIP_NAMES:
             why = {'acc_nccl': ' (communicator state, kept)',
                    'cln_hbuf': ' (the storage of cln_halo, kept)',
                    'cln_halo': ' (views over cln_hbuf, kept)',
@@ -103,8 +107,9 @@ def emit(fields, pre, out, skipped):
                    'vgd_esid': ' (stamp id, kept monotonic)', 'vgd_est': ' (stamps, kept)',
                    'cln_dbginf': ' (one-shot test injection, kept)',
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
-                   'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)'}
-            skipped.append(nm + ' : ' + t + why.get(n, ' (protocol counter, kept monotonic)')); continue
+                   'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
+                   'vgd_tabh.mt': ' (ScTabCompute scratch, remade each call)'}
+            skipped.append(nm + ' : ' + t + why.get(nm, why.get(n, ' (protocol counter, kept monotonic)'))); continue
         if t.startswith('const ') or t.endswith('*') or '(*)' in t or t.endswith('&'):
             skipped.append(nm + ' : ' + t); continue
         if any(re.search(p, base) for p in SKIP_RE):
