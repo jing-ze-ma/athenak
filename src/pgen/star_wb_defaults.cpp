@@ -59,7 +59,8 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   }
   // star_vet with <rad_vet> (a fresh start): the well-balanced radiative envelope, the
   // fine IC grid, the outflow top, the star's gravity and history, the steady start, the
-  // imposed inner flux, floored cells keep their velocity
+  // imposed inner flux, floored cells keep their velocity and pay from their kinetic
+  // energy
   if (!star_pgen || !pin->DoesBlockExist("rad_vet") || global_variable::restart_run) {
     return;
   }
@@ -78,6 +79,12 @@ void PgenEarlyDefaults(ParameterInput *pin) {
     add("rad_vet", "implicit_bc_x1min", "flux");
   }
   if (fb == "hydro") add("hydro", "dfloor_keep_velocity", "true");
+  // floor_from_ekin where it is supported: general-EOS hydro without dual_energy
+  if (fb == "hydro" && named("hydro", "eos") &&
+      pin->GetString("hydro", "eos") == "general" &&
+      !(named("hydro", "dual_energy") && pin->GetBoolean("hydro", "dual_energy"))) {
+    add("hydro", "floor_from_ekin", "true");
+  }
 }
 
 }  // namespace recipe
