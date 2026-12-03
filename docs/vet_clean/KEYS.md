@@ -112,7 +112,7 @@ athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_til
 | `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
 | `<rad_vet>/vet_gd_wall_interp`, `vet_gd_wall_sym`, `vet_gd_theta_seam_sym` | `true` | spherical-polar wedges with fixed rays (commented out in the file); a theta-periodic wedge without them is FATAL |
 | `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |
-| `<problem>/star_bc_outer` | `outflow` | files without `star_bc_names` hold the old names: a stored `copy` runs as `outflow` (NOTE, bitwise); a stored `outflow` was the removed wind form (rho ~ r^-2 ghosts): FATAL until `star_bc_outer = outflow` is named |
+| `<problem>/star_bc_outer` | `outflow` | `copy` (named, through `he_bc_outer`, or stored) is the old name of `outflow`: runs `outflow` with a NOTE (bitwise). In a file without `star_bc_names`, a stored `outflow` was the removed wind form (rho ~ r^-2 ghosts): FATAL until `star_bc_outer = outflow` is named. `wind`: FATAL (removed). |
 | `<hydro>/merge_lat_mom`, `merge_lat_blockend` | `radial`, `exchange` | commented out, a choice of physics: a stored `rigid` (RSG) or `flat` stays (NOTE) |
 | `<rad_vet>/vet_rotate_avg_ema`, `_change_form`, `ring` | `128`, `linear`, `live` | commented out: stars with rotating rays (HG, RSG, R136 continuations) |
 | `<problem>/mlt_src_time` | `stage` | files of the release ccab558ee store `start` (MLT stars) |

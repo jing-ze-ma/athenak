@@ -2351,11 +2351,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (b.block_name == "problem") stored = (b.GetPtrToLine("star_bc_outer")->origin ==
                                                ParameterInput::kOriginRestart);
     }
-    if (oldn && stored && bo == "copy") {
+    if (bo == "copy") {   // (named, aliased or stored: the old name)
       bo = pin->SetString("problem","star_bc_outer","outflow");
       if (global_variable::my_rank == 0) {
-        std::cout << "### NOTE: <problem>/star_bc_outer = copy (restart file of the old "
-                  << "names) is now called outflow: runs outflow" << std::endl;
+        std::cout << "### NOTE: <problem>/star_bc_outer = copy is the old name of outflow: "
+                  << "runs outflow" << std::endl;
       }
     } else if (oldn && stored && bo == "outflow") {
       StarFatal("problem/star_bc_outer = outflow in this restart file is the old wind "
@@ -2366,7 +2366,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     if ((bi != "wall" && bi != "inflow" && bi != "zerocontact") ||
         (bo != "noinflow" && bo != "outflow" && bo != "hse")) {
       StarFatal("problem/star_bc_inner must be wall|inflow|zerocontact, star_bc_outer "
-                "noinflow|outflow|hse (copy was renamed outflow; the wind form was "
+                "noinflow|outflow|hse (copy = outflow; the wind form was "
                 "removed)", __FILE__, __LINE__);
     }
     star_binf_ = (bi == "inflow");
