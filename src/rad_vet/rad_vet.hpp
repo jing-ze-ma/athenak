@@ -1228,6 +1228,7 @@ class RadiationVet {
   void MemArenaHydro();       // zeroes those (Hydro::Fluxes)
   bool marena_k2 = false;     // t2k2, t2pf2 in it (zeroed in stage 1's WriteBack)
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
+  void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }

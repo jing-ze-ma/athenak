@@ -87,8 +87,14 @@ void RadiationVet::InitArrays() {
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
     Kokkos::realloc(f->s, nmb, CLF_NS, n3, n2, n1);
-    Kokkos::realloc(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->s, 0.0);
+    // (mem_arena: a shape only; BindWorkVecs puts it over the intensities, MemArenaOwn)
+    if (marena_on) {
+      f->o = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, nfx - CLF_NS, n3, n2,
+                               n1);
+      continue;
+    }
+    Kokkos::realloc(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->o, 0.0);
   }
   for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb && cln_fsolve; ++d) {
@@ -105,7 +111,12 @@ void RadiationVet::InitArrays() {
                     n2,
                     n1);
   }
-  Kokkos::realloc(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
+  if (marena_on && (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1)) {
+    cln_st = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, CLN_ST, indcs.nx3,
+                               indcs.nx2, indcs.nx1);   // (as cln_fc*.o)
+  } else {
+    Kokkos::realloc(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
+  }
   if (pmy_pack->pmesh->use_cubed_sphere) {
     Kokkos::realloc(cln_csy, nmb, CLN_CSY, indcs.nx3, indcs.nx2, indcs.nx1);
   }
@@ -552,7 +563,10 @@ void RadiationVet::MemArenaSeal() {
 //! (t2k2, t2pf2)
 
 void RadiationVet::MemArenaBind(const bool keep) {
-  if (marena_bound || marena.data() == nullptr || cln_w.o.data() != marena.data()) return;
+  if (marena_bound || marena.data() == nullptr || cln_w.o.data() != marena.data()) {
+    MemArenaOwn();
+    return;
+  }
   marena_bound = true;
   Kokkos::fence();
   auto align = [](const int64_t n) {return n + ((64 - (n % 64)) % 64);};
@@ -578,7 +592,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     }
     auto bind = [&](DvceArray5D<Real> &a, const std::string &nm) {
       const int64_t n = static_cast<int64_t>(a.span());
-      if (a.data() == nullptr || n <= 1) return;
+      if (n <= 1) return;   // (a shape only, InitArrays, binds too)
       if (dry) {
         off = align(off + n);
         top = std::max(top, off);
@@ -660,6 +674,21 @@ void RadiationVet::MemArenaBind(const bool keep) {
                 << skip << std::endl;
     }
   }
+  MemArenaOwn();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::MemArenaOwn
+//! \brief own (zeroed) allocations for the arrays InitArrays left as shapes only that
+//! did not go over the intensities
+
+void RadiationVet::MemArenaOwn() {
+  for (DvceArray5D<Real> *a : {&cln_fc1.o, &cln_fc2.o, &cln_fc3.o, &cln_st}) {
+    if (a->data() == nullptr && a->span() > 0) {
+      Kokkos::realloc(*a, a->extent(0), a->extent(1), a->extent(2), a->extent(3),
+                      a->extent(4));
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -710,6 +739,7 @@ void RadiationVet::BindWorkVecs() {
   }
   if (cln_w.o.data() != marena.data()) {
     Kokkos::realloc(cln_w.s, nmb, CLW_NS, n3, n2, n1);
+    MemArenaOwn();
     return;
   }
   const int64_t no = static_cast<int64_t>(cln_w.o.span());
