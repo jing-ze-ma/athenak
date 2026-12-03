@@ -1787,6 +1787,7 @@ class RadiationVet {
   bool cscz_on = false;
   Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
   int cscz_ssw = 1;               // csc_steady_sweeps: DOM sweeps of a steady_init pass
+  Real cscz_ztol = 0.0;           // csc_steady_tol: steady_init's tol on the DOM's change
   bool cscz_cap = false;          // force_reference = clean captured in this solve
   bool cscz_gas = false;          // csc_dom_gas: the DOM gas takes csc_xe
   bool cscz_emit = false;         // csc_emit (C3): csc_sr without the emission
