@@ -147,6 +147,17 @@ void RadiationVet::CscZBefore() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto z = cscz_z;
   auto es = esrc;
+  // (the buffer of a steady_init pass is the amount of its large step: the first step of
+  // the run takes its rate)
+  if (cscz_gst && !cln_insteady && cscz_gdt > 0.0) {
+    const Real r = dt_sub/cscz_gdt;
+    par_for("cscz_gscale", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+            id.js, id.je, id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      for (int n = 1; n < 5; ++n) z(m,n,k,j,i) *= r;
+    });
+  }
+  cscz_gst = false;
   const Real cl = c_light/dt_sub;
   par_for("cscz_esrc", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
@@ -206,6 +217,7 @@ void RadiationVet::CscZAfter() {
   // the gas velocity of the solve start, beta Cartesian (cells with ghosts; static gas
   // without feedback: none, csc_bv unallocated) for the DOM step's Doppler factors
   const bool mv = cln_feedback;
+  const bool em = cscz_emit;   // (C3 emits at T^{n+1})
   if (mv && !csc_bv.is_allocated()) {
     Kokkos::realloc(csc_bv, pmy_pack->nmb_thispack, 3, u0.extent_int(2),
                     u0.extent_int(3), u0.extent_int(4));
@@ -262,7 +274,8 @@ void RadiationVet::CscZAfter() {
                              dir_(d,2)*bv(m,2,k,j,i) : 0.0;
         j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*nx_(m,d,k,j,i);
       }
-      sr(m,k,j,i) = x.op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i))) +
+      const Real b = em ? 0.0 : arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i)));
+      sr(m,k,j,i) = x.op(m,VET_OP_P,k,j,i)*b +
                     fmax(x.op(m,VET_OP_T,k,j,i) - x.op(m,VET_OP_E,k,j,i), 0.0)*j0;
       return;
     }
@@ -371,6 +384,8 @@ void RadiationVet::CscZAfter() {
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
   auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
+  cscz_gdt = dt;
+  cscz_gst = cln_insteady;
   auto xe = csc_xe;
   const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
   repro::ReproVal<5> w;

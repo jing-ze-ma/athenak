@@ -1788,6 +1788,9 @@ class RadiationVet {
   Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
   bool cscz_cap = false;          // force_reference = clean captured in this solve
   bool cscz_gas = false;          // csc_dom_gas: the DOM gas takes csc_xe
+  bool cscz_emit = false;         // csc_emit (C3): csc_sr without the emission
+  Real cscz_gdt = 0.0;            // dt of the DOM step that made the G buffer
+  bool cscz_gst = false;          // ...a steady_init pass (rescaled at the first step)
   DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
                                   // MOM; ghosts), 1..4 the next step's G, an amount:
                                   // dt sum_d w_d (1, n_d) G_d
