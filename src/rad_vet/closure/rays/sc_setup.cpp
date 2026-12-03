@@ -255,10 +255,9 @@ void RadiationVet::ScInit() {
     }
     // the compact halo per level (ScHcPrep: the swept level's blocks, their own radii
     // and row spacing); the exact lists mark every block's reads of a shell index, so
-    // they serve each level (cs: no compact lists, so no band ring,
+    // they and their IPC serve each level (cs: no compact lists, so no band ring,
     // rad_vet_params_closure.cpp)
     if (vgd_csg) {vgd_hcomp = 0;}
-    vgd_ipc_on = false;   // (IPC: one level)
   }
   // vgd_raw: the raw band where the exact-list band would clamp (same values where
   // nothing clamps)
@@ -269,7 +268,8 @@ void RadiationVet::ScInit() {
   auto raw_halo = [&]() {
     if (vgd_raw || !pm->three_d) {   // the compact halo: ScGbHaloC
       vgd_hx_on = false;
-      vgd_ipc_on = vgd_ipc_on && vgd_raw && pm->three_d;   // ScGbHaloC's own IPC
+      // ScGbHaloC's own IPC (one level)
+      vgd_ipc_on = vgd_ipc_on && vgd_raw && pm->three_d && vgd_nb1 == 1;
     }
   };
   raw_halo();
@@ -640,8 +640,8 @@ void RadiationVet::ScInit() {
     vgd_hx_on = false;         // does not apply (or nothing to exchange)
   }
 #if MPI_PARALLEL_ENABLED
-  // (the lists are built collectively: on every rank or none; several levels can leave a
-  // rank without remote partners)
+  // (the lists and their IPC are built collectively: on every rank or none; several
+  // levels can leave a rank without remote partners)
   if (vgd_nb1 > 1) {
     int on = vgd_hx_on ? 1 : 0;
     MPI_Allreduce(MPI_IN_PLACE, &on, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
