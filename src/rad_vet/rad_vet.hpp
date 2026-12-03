@@ -248,6 +248,34 @@ class RadiationVet {
   bool fref_lvl_meas = false;   // (a solve with feedback set cln_fref 1 this step)
   bool fref_lvl_nofile = false;   // (a restart file without wb_level's channels)
   bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // (rst channels)
+  // wb_level_bins (auto | shell | phi; wbphi/DESIGN.md): phi = bins of Phi_eff (phicc0),
+  // a_ref = -grad psi(Phi), psi = -int Gamma dPhi, in wb_arad_md's channel layout
+  // (cln_fref 0..2 the cell vector, 3 + 2 dir + side the half-cell potentials); auto
+  // decides once at the first FrefLevel (FrefLevelMode)
+  int fref_lvl_bins = 0, fref_lvl_nb = 0;   // (0 auto, 1 shell, 2 phi; the bin count)
+  bool fref_lvl_phi = false, fref_lvl_set = false;
+  bool fref_wvec_ok = false;   // (a pgen whose split work takes cln_fref 0..2: rhse)
+  DvceArray5D<Real> fref_lvl_f;   // phi: the force density of the last solve (m,3,k,j,i)
+  // phi: psi(Phi) = -int Gamma dPhi on the device, Gamma linear between the bin centres
+  // (the bins' means) and constant beyond the end centres; t: the nb + 1 edge psi, the
+  // nb + 1 edge Gamma, the nb centre Gamma
+  struct LvlPsi {
+    DvceArray1D<Real> t;
+    Real p0 = 0.0, dp = 1.0;
+    int nb = 0;
+    KOKKOS_INLINE_FUNCTION Real operator()(const Real f) const {
+      const int b = Kokkos::min(Kokkos::max(static_cast<int>(Kokkos::floor((f - p0)/dp)),
+                                            0), nb - 1);
+      const Real h = 0.5*dp, s = f - (p0 + b*dp), ge = t(nb + 1 + b), gc = t(2*nb + 2 + b);
+      if (s < 0.0) return t(b) - ge*s;   // (below the first edge)
+      if (s > dp) return t(b + 1) - t(nb + 2 + b)*(s - dp);   // (above the last)
+      if (s <= h) return t(b) - (ge*s + (gc - ge)*s*s/(2.0*h));
+      const Real u = s - h;
+      return t(b) - ((ge + gc)*0.5*h + gc*u + (t(nb + 2 + b) - gc)*u*u/(2.0*h));
+    }
+  } fref_lvl_psi;
+  int FrefKind() const {return fref_lvl_phi ? VET_FREF_WB_MD : force_ref;}   // RefForce
+  int64_t fref_lvl_cnt[4] = {-1, -1, -1, -1};   // (the last printed cut counts)
   // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
   // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
   // (times dt_solve/dt_mesh)
@@ -493,6 +521,8 @@ class RadiationVet {
   //! reference acceleration of force_reference = wb_arad (caller keeps it alive)
   void SetForceReference(const DvceArray4D<Real> &a);
   void FrefLevel(bool end);   // force_reference = wb_level: the next step's reference
+  void FrefLevelMode();   // wb_level_bins: shell or phi, once
+  void FrefLevelPhi(bool end);   // wb_level_bins = phi: FrefLevel
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   //! print v_max*tau_max/chat once, from the first Opacity task with a filled array

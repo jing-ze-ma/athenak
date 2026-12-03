@@ -420,7 +420,7 @@ Real RadiationVet::VelocityUpdate() {
   auto uh = fl.u0;
   auto op = opac;
   const Real arad_ = arad;
-  const int fref = force_ref;
+  const int fref = FrefKind();
   const bool cap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;

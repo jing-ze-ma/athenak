@@ -46,6 +46,7 @@ namespace radvet {
 
 void RadiationVet::SteadyStart(Driver *pdrive) {
   if (!cln_steady) return;
+  if (fref_lvl && !fref_lvl_set) FrefLevelMode();   // (phi: this start records f)
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
@@ -234,6 +235,10 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     }
     cln_fref_set = true;
     cln_mdcap = false;
+  }
+  if (fref_lvl_phi) {   // wb_level_bins = phi: the first reference, from the last pass
+    fref_lvl_meas = true;
+    FrefLevelPhi(true);
   }
   gas_feedback = sfb;
   cln_vzero = false;

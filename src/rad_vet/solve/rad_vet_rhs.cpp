@@ -103,7 +103,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   auto eos = fl.eos;
   auto op = opac;
   // wb_arad: the reference work rides the row (force_reference_work = split)
-  const int fref = force_ref;
+  const int fref = FrefKind();
   const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_WB_MD) && !x.vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;

@@ -320,13 +320,17 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   } else if (fr.compare("wb_level") == 0) {   // (wb_arad, the reference on Phi's level sets)
     force_ref = VET_FREF_WB_ARAD;
     fref_lvl = true;
-    if (!pmy_pack->pmesh->use_spherical_polar && !pmy_pack->pmesh->use_cubed_sphere) {
+    const std::string lb = pin->GetOrAddString("rad_vet", "wb_level_bins", "auto");
+    fref_lvl_bins = (lb == "auto") ? 0 : ((lb == "shell") ? 1 : ((lb == "phi") ? 2 : -1));
+    if (fref_lvl_bins < 0) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-        << "<rad_vet>/force_reference = wb_level needs a spherical-polar or cubed-sphere "
-        << "mesh (its level sets are the x1 shells; a non-spherical Phi is not "
-        << "implemented)" << std::endl;
+        << "<rad_vet>/wb_level_bins = '" << lb << "' is not a valid choice (auto | shell "
+        << "| phi)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    const auto &ms = pmy_pack->pmesh->mesh_indcs;
+    fref_lvl_nb = pin->GetOrAddInteger("rad_vet", "wb_level_nbin",
+        (pmy_pack->pmesh->use_spherical_polar || ms.nx1 < 2) ? ms.nx1 : ms.nx1/2);
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/force_reference = '" << fr << "' is not a valid choice "

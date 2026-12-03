@@ -445,13 +445,15 @@ void RadiationVet::WriteBack() {
   auto uh = fl.u0;
   auto eos = fl.eos;
   auto f1 = f0x1, f2 = f0x2, f3 = f0x3;
-  const int fref = force_ref;
+  const int fref = FrefKind();
   const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_WB_MD);
   const bool fcap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;
   const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
   fref_lvl_meas = fref_lvl_meas || lvl;
+  const bool lph = fref_lvl_phi, lvs = lph && cln_insteady;   // (lvs: SteadyStart's)
+  auto lf = fref_lvl_f;
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
   const Real fra = FrefWaccStage() ? 1.0 : h/pmy_pack->pmesh->dt;
@@ -531,6 +533,11 @@ void RadiationVet::WriteBack() {
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
     Real e = x.w(m,CLW_X,k,j,i);
+    if (lvs) {
+      Real dr[3], mg[3];
+      CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
+      for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
+    }
     if (mdc) {
       Real dr[3], mg[3], cf[2], wf[2];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
@@ -560,7 +567,9 @@ void RadiationVet::WriteBack() {
       // (wb_level: the radiation force density the gas gets this solve, along RefForce's
       // x1 direction; a further radiation force on dm, e.g. FPM's pools, goes above this
       // line; the L_z bookkeeping below does not enter)
-      if (lvl) {
+      if (lvl && lph) {   // (wb_level_bins = phi: the vector)
+        for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
+      } else if (lvl) {
         Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         if (x.cub) CsFrame(x, m, k, j, i, q);
         fr(m,1,k,j,i) = (q[0][0]*dm[0] + q[0][1]*dm[1] + q[0][2]*dm[2])/h;
