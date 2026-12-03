@@ -1796,6 +1796,7 @@ class RadiationVet {
                                   // MOM; ghosts), 1..4 the next step's G, an amount:
                                   // dt sum_d w_d (1, n_d) G_d
   DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
+  DvceArray5D<Real> cscz_o;       // a DOM cell's kappa_P, kappa_E rho (inert in the solve)
   DvceArray4D<Real> cscz_f[3];    // face momentum at the solve start
   Real cscz_res[2] = {0.0, 0.0};  // max |energy|, |momentum| residual so far
   void CscZones();

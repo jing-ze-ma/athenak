@@ -170,6 +170,23 @@ void RadiationVet::CscZBefore() {
     es(m,k,j,i) = (z(m,0,k,j,i) > 0.0) ? 0.0 : cl*z(m,1,k,j,i);
   });
   cscz_cap = (force_ref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
+  // a DOM cell's row is inert in the staggered solve: no exchange with its gas (its
+  // kappa_P, kappa_E rho back in CscZAfter), so no verdict of the solve comes from it
+  if (!cscz_o.is_allocated()) {
+    Kokkos::realloc(cscz_o, pmy_pack->nmb_thispack, 2, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
+  }
+  auto op = opac;
+  auto so = cscz_o;
+  par_for("cscz_inert", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (!(z(m,0,k,j,i) > 0.0)) return;
+    for (int n = 0; n < 2; ++n) {
+      so(m,n,k,j,i) = op(m,VET_OP_P+n,k,j,i);
+      op(m,VET_OP_P+n,k,j,i) = 0.0;
+    }
+  });
   FluidRef fl = FluidRef::Get(pmy_pack);
   for (auto &a : {std::make_pair(&cscz_u, fl.u0), std::make_pair(&cscz_r, u0)}) {
     if (!a.first->is_allocated()) {
@@ -210,7 +227,7 @@ void RadiationVet::CscZAfter() {
   auto uh = fl.u0, ug = cscz_u, ur = cscz_r, u0_ = u0, z = cscz_z;
   auto es = esrc;
   auto fr = cln_fref;
-  auto ps = csc_ps, lz_ = csc_lz, iw_ = iw;
+  auto ps = csc_ps, lz_ = csc_lz, iw_ = iw, so = cscz_o;
   auto dir_ = vgd_dir;
   auto sr = csc_sr;
   // the DOM's I^n: the last sweep at a new step start, else (a retry at the same start)
@@ -272,6 +289,7 @@ void RadiationVet::CscZAfter() {
     if (z(m,0,k,j,i) > 0.0) {   // DOM: back to the solve start, the lagged source
       for (int n = 0; n < nu; ++n) uh(m,n,k,j,i) = ug(m,n,k,j,i);
       for (int n = 0; n < nr; ++n) u0_(m,n,k,j,i) = ur(m,n,k,j,i);
+      for (int n = 0; n < 2; ++n) x.op(m,VET_OP_P+n,k,j,i) = so(m,n,k,j,i);
       // (the comoving J0 = sum_d w_d (1 - n_d.beta)^4 (1 + n_d.beta)^2 I_d^n: DESIGN 9.1)
       Real j0 = 0.0;
       for (int d = 0; d < nd; ++d) {

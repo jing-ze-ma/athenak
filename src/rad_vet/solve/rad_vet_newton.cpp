@@ -198,15 +198,18 @@ void RadiationVet::StageOpacity() {
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
   const bool osc = vscat;
+  auto cz = cscz_z;   // (csc_zones: a DOM cell's row is inert, no exchange: CscZBefore)
+  const bool czo = cscz_on;
   par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i);
+    const Real dx = (czo && cz(m,0,k,j,i) > 0.0) ? 0.0 : d;
     Real o[4];
     VetCellOpacities(otype, ot, eos, d, w(m,CLW_T,k,j,i), kp, kev, kf, ks_, rref, tref,
                      aa,
                     bb, o[0], o[1], o[2], o[3]);
-    op(m,VET_OP_P,k,j,i) = d*o[0];
-    op(m,VET_OP_E,k,j,i) = d*o[1];
+    op(m,VET_OP_P,k,j,i) = dx*o[0];
+    op(m,VET_OP_E,k,j,i) = dx*o[1];
     op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     if (osc) op(m,VET_OP_S,k,j,i) = d*o[3];
   });
