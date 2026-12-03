@@ -272,8 +272,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                 pin->GetBoolean("rad_vet","csc_emit");
     // (csc_steady_sweeps: the DOM sweeps of a steady_init pass)
     cscz_ssw = pin->GetOrAddInteger("rad_vet","csc_steady_sweeps",1);
-    // (csc_steady_tol, 0 off: steady_init also needs the DOM zone's own change below it)
-    cscz_ztol = pin->GetOrAddReal("rad_vet","csc_steady_tol",0.0);
+    // (csc_steady_tol, 0 off: steady_init also needs the DOM zone's own change below it;
+    // USER 12-04: 1e-8 by default with csc_dom_gas, whose force reference needs a filled DOM)
+    cscz_ztol = pin->GetOrAddReal("rad_vet","csc_steady_tol",cscz_gas ? 1.0e-8 : 0.0);
     // (csc_rezone, C4: the zones move with the field, solve/rad_vet_cscz.cpp)
     cscz_rz = pin->DoesParameterExist("rad_vet","csc_rezone") &&
               pin->GetBoolean("rad_vet","csc_rezone");
