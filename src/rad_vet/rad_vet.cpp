@@ -357,7 +357,7 @@ void RadiationVet::FrefLevelMode() {
 //! |grad Phi| (f = fref_lvl_f); Gamma = S_a/S_g, psi = -int Gamma dPhi (LvlPsi).  The
 //! reference in wb_arad_md's layout on every cell and ghost from Phi alone (cs seams, sp
 //! poles; the rst holds the ghosts): 3 + 2 d + s the half-cell psi differences (x1 less
-//! a_ref0's, which stays in phicc_wb), 0..2 -grad psi + a_ref0 r (cs: Cartesian).  Out of
+//! a_ref0's, which stays in phicc_wb), 0..2 -grad psi (cs: Cartesian).  Out of
 //! the window (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
 //! end = false: before the first reference, a_ref0
 
@@ -542,7 +542,7 @@ void RadiationVet::FrefLevelPhi(const bool end) {
     }
     grad(m, k, j, i, D, g);
     if (cub) cubed_sphere::PanelToCart(pnl(m), 0.25*M_PI*x2v(m,j), 0.25*M_PI*x3v(m,k), u);
-    for (int b = 0; b < 3; ++b) fr(m,b,k,j,i) = a*u[b] + g[b];
+    for (int b = 0; b < 3; ++b) fr(m,b,k,j,i) = in ? g[b] : a*u[b];   // (psi: all of f)
   });
   cln_fref_set = true;
   fref_lvl_live = true;
