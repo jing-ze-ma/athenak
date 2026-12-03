@@ -1781,6 +1781,21 @@ class RadiationVet {
   DvceArray5D<Real> csc_bn;       // (m, 3, k, j, i) beta^{n+1} (with csc_bv; ghosts)
   DvceArray1D<int> csc_fl;        // the local Newton's failures (CscEmit)
   void CscBudget(const Real dt);
+  // <rad_vet>/csc_zones (FELIM3 C2, read only when named; solve/rad_vet_cscz.cpp): the
+  // DOM zone (C1's state) and the MOM zone (the staggered rows, w = 0), fixed at the
+  // first solve; one-sided interface faces, the DOM outflow buffer G as esrc
+  bool cscz_on = false;
+  Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
+  Real cscz_t = -1.0;             // step start of the last esrc refresh (CscZBefore)
+  DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
+                                  // MOM; ghosts), 1..4 G and its momentum for the next step
+  DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
+  DvceArray4D<Real> cscz_f[3];    // face momentum at the solve start
+  Real cscz_res[2] = {0.0, 0.0};  // max |energy|, |momentum| residual so far
+  void CscZones();
+  void CscZFaces();
+  void CscZBefore();
+  void CscZAfter();
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

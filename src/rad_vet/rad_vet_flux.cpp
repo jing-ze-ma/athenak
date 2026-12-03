@@ -58,6 +58,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   auto op = opac;
   const FluxLine ln{cln_vf, x.cub};
   const bool fk = cln_fkin, dok = cln_dok, cub = x.cub;
+  const bool nd = fk || cscz_on;   // (csc_zones: no dissipation, F = F^H per face)
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
   DvceArray1D<Real> rmc("cln_rmc", 1);
   const bool fwb = cln_fwb;
@@ -150,13 +151,13 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         Real rc;
         const Real tau = op(m,VET_OP_T,k,j,i)*CellFaceDistance(x, dir, m, k, j, i);
         // fkin: the streaming share is kinetic, without dissipation
-        Real a = fk ? 0.0 : DissipationWeight(CLA_TAU, tau, 0.0, 0.0, rc);
+        Real a = nd ? 0.0 : DissipationWeight(CLA_TAU, tau, 0.0, 0.0, rc);
         for (int s = 0; s < 2; ++s) {
           const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
-          if (!fk) a = fmax(a, fc(m,CLF_W,kf,jf,iff));
+          if (!nd) a = fmax(a, fc(m,CLF_W,kf,jf,iff));
           const Real f = fc(m,CLF_N,kf,jf,iff);
           const Real ed = (f > 0.0) ? x.w(m,e,kf-dk,jf-dj,iff-di) : x.w(m,e,kf,jf,iff);
-          if (!fk && !IsBoundaryFace(x, dir, m, kf, jf, iff) &&
+          if (!nd && !IsBoundaryFace(x, dir, m, kf, jf, iff) &&
               !(fabs(f) <= (1.0 + 1.0e-12)*x.c*fmax(ed, 0.0))) a = 1.0;
           // cubed sphere faces: the last F solve's
           if (cub) v(m,9+2*dir+s,k,j,i) = fc(m,CLF_N+2,kf,jf,iff);

@@ -314,6 +314,33 @@ int CsSlot(const SolveArgs &x, const int dir, const int m, const int kf,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real ThinG
+//! \brief the rays' thin measure of cell (kk,jj,ii) seen from face (k,j,i) normal to dir:
+//! g = max(|H|/J, eps C1/1.5), eps = 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d =
+//! chi V/A_f; the blend weight is w = S((g - c0)/(c1 - c0)) (FaceCoefficients)
+
+KOKKOS_INLINE_FUNCTION
+Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+           const int i, const int kk, const int jj, const int ii) {
+  Real h2 = 0.0;
+  for (int a = 0; a < 3; ++a) {
+    h2 += SQR(x.cs(m,CLN_HP+a,kk,jj,ii) + x.cs(m,CLN_HM+a,kk,jj,ii));
+  }
+  const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
+  Real ep = (ct > 0.0) ? fmin(x.op(m,VET_OP_P,kk,jj,ii)/ct, 1.0) : 1.0;
+  if (ep < 1.0) {   // (tau_d = chi V/A_f, the faces' mean)
+    Real td = 2.0*ct/(DivW(x, dir, m, kk, jj, ii, 0) + DivW(x, dir, m, kk, jj, ii, 1));
+    if (x.cub && dir > 0) {   // (the cell's own family: one w at a seam)
+      Real s;
+      const int q = CsSlot(x, dir, m, k, j, i, kk, jj, ii, false, s)/2;
+      td = ct*x.g(m,CLG_F+3,kk,jj,ii)/x.g.At<CLG_A>(m,q,kk,jj,ii);
+    }
+    ep = 1.0 - (1.0 - ep)*(1.0 - exp(-td));
+  }
+  return fmax(sqrt(h2), ep*x.cs(m,CLN_C1,kk,jj,ii)/1.5);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real CsLat
 //! \brief cubed sphere: n.(Y_p + Y_p') of cell (k,j,i), n the face's normal, p, p' the
 //! other two face families (owner's axes).  flux_balance_lat, a lateral face: n less its

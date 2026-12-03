@@ -257,6 +257,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     vgd_xr = pin->DoesParameterExist("rad_vet","csc_xr") ?
              pin->GetInteger("rad_vet","csc_xr") : 2;
   }
+  // csc_zones (FELIM3 C2, read only when named; needs csc): DOM and MOM zones
+  // (solve/rad_vet_cscz.cpp); csc_tau_s: the DOM zone's largest tau_c = chi_T V/A_x1
+  cscz_on = csc_on && pin->DoesParameterExist("rad_vet","csc_zones") &&
+            pin->GetBoolean("rad_vet","csc_zones");
+  if (cscz_on) cscz_taus = pin->GetOrAddReal("rad_vet","csc_tau_s",1.0);
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;

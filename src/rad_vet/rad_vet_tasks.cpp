@@ -81,7 +81,7 @@ void RadiationVet::AssembleRadVetTasks(std::map<std::string,
 
 TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   SolveBegin();                     // arrays, direction sets, first faces   (_init)
-  if (csc_on) {                     // csc: the intensity state (rays/sc_csc.cpp)
+  if (csc_on && !cscz_on) {         // csc: the intensity state (rays/sc_csc.cpp)
     CscStep();
     return TaskStatus::complete;
   }
@@ -89,6 +89,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
 
   // 1. what the stage starts from
   StageClosure();                   // D, h+-, face sums from the rays       (_closure)
+  if (cscz_on) CscZBefore();        // csc_zones: zones, G buffer, gas       (_cscz)
   cln_xdh = false;                  // no donor hold before this solve's passes
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
   const bool opu = cln_opt && cln_feedback;   // FirstPass: both, with its opacities
@@ -112,6 +113,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   // 3. the new state: face fluxes, E, cell fluxes, gas, stage slopes, L_z books
   UpdateState(p);                   // WriteBack                             (_update)
   VerdictState(p);                  // gas eint: t2_fail, dt_retry           (_update)
+  if (cscz_on) CscZAfter();         // csc_zones: interface, DOM step        (_cscz)
   cln_xd_on = false;                // the donor q is of this solve's passes only
 
   // 4. closure_form = extrap(2): ray moments of the new state, for the next closure

@@ -46,6 +46,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("force_ref", force_ref);
   v.view("arad_ref", arad_ref);
   v.view("esrc", esrc);
+  v.view("cscz_z", cscz_z);
   v.value("esrc_on", esrc_on);
   v.value("vsrc_noes", vsrc_noes);
   v.value("fl_on", fl_on);
