@@ -52,6 +52,10 @@ namespace radvet {
 //! the first closure (a restart: the file's)
 
 void RadiationVet::CscZones() {
+  // (the rays' geometry and exchanges first, as CscStep: a restart's first solve builds
+  // the zones before any sweep, and a ghost fill before VetRayInit breaks its exchange)
+  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vray_ready) VetRayInit();
   std::string lack;
   if (esrc_on && !csc_zm.is_allocated()) lack += " a problem's esrc (it carries G);";
   if (force_ref != VET_FREF_NONE && force_ref != VET_FREF_CLEAN) {
@@ -273,7 +277,8 @@ void RadiationVet::CscZPledger(Real r[3]) {
 //!    faces that turn MOM-MOM (split by V_f), the rest to q's G buffer (its gas, next
 //!    step); such a face's memory d restarts at its steady value at the next solution
 //!    (rad_vet_flux.cpp).
-//! Then the map (csc_zm, C1's CscRezone); the faces, P and G follow at the next solve
+//! Then the map (csc_zm) and C1's tables, rebuilt and rebalanced as a restart does; the
+//! faces, P and G follow at the next solve
 
 void RadiationVet::CscZRezone() {
   Mesh *pm = pmy_pack->pmesh;
@@ -494,7 +499,11 @@ void RadiationVet::CscZRezone() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     zm(m,k,j,i) = (z(m,0,k,j,i) > 0.0) ? 1 : 0;
   });
-  CscRezone();
+  // (the full tables and, at the next DOM step, the balance phi: phi depends on the map
+  // (a MOM donor gives 1), so this is what a restart from here builds)
+  csc_bal = false;
+  CscZoneMap();
+  CscBuild();
   const auto n = GlobalSums(pmy_pack, "cscz_rz_n", 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &) {
     s0 += z(m,0,k,j,i);
