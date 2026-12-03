@@ -1119,6 +1119,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     vgd_rg_so.assign(c1, 0);
     vgd_rg_sn.assign(c1, 0);
     vgd_rg_sk.assign(c1, 0);
+    vgd_rg_lv.assign(c1, -1);
     vgd_rg_se.assign(c1, -1);
     vgd_rg_pend.clear();
     Kokkos::realloc(a.offc, a.nmb, c1);

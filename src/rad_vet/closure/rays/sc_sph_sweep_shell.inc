@@ -693,6 +693,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
+          vgd_rg_lv[i] = (nst > 1) ? lv : -1;
         }
         ScRingFlush();
       }
@@ -740,6 +741,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
+          vgd_rg_lv[o.i] = (nst > 1) ? lv : -1;
         }
       }
       const int wsx = inw ? vgd_wsi[i] : vgd_wso[i];

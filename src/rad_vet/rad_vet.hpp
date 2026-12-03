@@ -1263,6 +1263,7 @@ class RadiationVet {
   std::vector<int64_t> vgd_rg_so, vgd_rg_sn;   // (i): save store offset, count/array
   std::vector<int> vgd_rg_sk;         // (i): save kind: 1 exact list, 2 dense band, 3 raw
   std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
+  std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
   // vgd_raw: band positions (as exact lists) each raw exchange writes, keyed as vgd_gbcf
   // (ScRawRec)
   std::map<int, DvceArray1D<int>> vgd_gbrec, vgd_gbrec_xb;

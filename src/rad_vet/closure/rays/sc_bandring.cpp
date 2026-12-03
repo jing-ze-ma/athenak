@@ -38,6 +38,11 @@ struct ScRingK {
   int64_t nsv, nrl, ncp, nrs, svso, rsso, svn, rsn;
   int sbs0, sbs1, n, nx2, nx3, w, c2b, c3b, nm, svk, rsk, svnr, rsnr;
   int svs, svw, rli, rls, rlw, aqi, aqs, aqw;
+  // several levels: the release copies back only the swept level's blocks (rlv = x1f
+  // >> 3); the others' slab copies are the copy-in's, unchanged (the exchanges of that
+  // shell index read and write every level's band in the slot)
+  const int *x1f;
+  int rlv;
   bool two, hrl, haq;
   // xb: db is the other cross-fade set's array; its saved / restored values follow its
   // own records (lists 2, counts svn2 / rsn2, after the first set's)
@@ -123,6 +128,7 @@ struct ScRingK {
       r /= nx3;
       const int jj = r % nx2;
       const int m = r/nx2;
+      if (out && rlv >= 0 && (x1f[m] >> 3) != rlv) {return;}
       const int64_t qi = v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj);
       const int64_t qc = oc[m*ocs0 + i*ocs1] + qi, qb = ocb[m*ocs0 + i*ocs1] + qi;
       const int64_t qw = Wadr(s, wl, m, v, kk + w, jj + w);
@@ -441,6 +447,8 @@ void RadiationVet::ScRingFlush() {
     k.aqi = aq.i;
     k.aqs = aq.slot;
     k.aqw = aq.kind ? vgd_rg_wfull[aq.i] : 0;
+    k.x1f = vgd_x1f.data();
+    k.rlv = rl.kind ? vgd_rg_lv[rl.i] : -1;
     k.two = two;
     k.hrl = rl.kind;
     k.haq = aq.kind;
