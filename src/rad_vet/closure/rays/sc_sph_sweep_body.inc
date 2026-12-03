@@ -152,6 +152,10 @@
             csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
             Real g = (unit || !dom) ? 0.0 : csc_.bt(m,d,ck,cj,ci) +
                      (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
+            if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in)
+              g += csc_.in(m,csc_.n+d,k+csc_.ks,j+csc_.js,i)*csc_.q/
+                   (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));
+            }
             int jb, kb;
             CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
                      inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,

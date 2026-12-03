@@ -1722,7 +1722,7 @@ class RadiationVet {
   // characteristics (pure transport and extinction, the gas frozen); the stage solve
   // is not run
   bool csc_on = false;
-  int csc_reach = 2;              // csc_reach: lateral half width of the loss gather
+  int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
   DvceArray5D<Real> csc_in, csc_nx;   // I^n, the last sweep (m, d, k, j, i; restart)
   DvceArray5D<Real> csc_lt, csc_xt;   // loss L and its outflow part
@@ -1741,6 +1741,8 @@ class RadiationVet {
   // static); out csc_xe(m, 4, k, j, i) = c dt sum_d w_d (1, n_d) (chi_d I_d - S_d) of a
   // DOM cell, chi_d = chi (1 - n_d.beta), S_d = (1 + n_d.beta)^3 S
   DvceArray5D<Real> csc_bv, csc_xe;
+  bool csc_mir = false;          // mirror theta walls (CscInit): xw the wall share of X
+  DvceArray5D<Real> csc_xw, csc_bw;   // (and bw the wall share of its gather)
   bool csc_bal = false;               // the set's gather balanced
   Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
   bool csc_nxv = false;           // csc_nx holds a state (first step, restart)

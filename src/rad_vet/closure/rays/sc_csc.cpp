@@ -62,7 +62,7 @@ void RadiationVet::CscInit() {
   need(vgd_lg.on, " <mesh>/layout_invariant_mode = tile (the global gather index);");
   need(!vgd_pol && !vgd_sth && !vgd_gband, " the full sphere, a theta stretch, "
        "vet_gd_band_global;");
-  need(!vgd_thmir && !vgd_wint, " mirror walls, vet_gd_wall_interp;");
+  need(!vgd_wint || vgd_thmir, " vet_gd_wall_interp without mirror walls;");
   need(ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT,
        " reflecting x1 faces;");
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
@@ -90,7 +90,7 @@ void RadiationVet::CscInit() {
           const int f = wh(m,k,j);
           bool id = (f == 1);
           for (int q = 0; q < vgd_n && id; ++q) {id = (mh(m,k,j,q) == q);}
-          if (f != 0 && f != 3 && !id) {wbad = f;}
+          if (f != 0 && f != 3 && !(f == 2 && vgd_thmir) && !id) {wbad = f;}
         }
       }
     }
@@ -103,6 +103,14 @@ void RadiationVet::CscInit() {
   csc_k.g = g;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  // mirror theta walls: the outflow through a wall comes back, one step later, in the
+  // mirror direction (the wall share xw of X; the energy in transit rides in the state's
+  // channels n .. 2n - 1, so the restart keeps it)
+  csc_mir = vgd_thmir && !g.slab;
+  if (csc_mir) {
+    Kokkos::realloc(csc_xw, nmb, n, id.nx3, id.nx2, id.nx1);
+    Kokkos::realloc(csc_bw, nmb, n, id.nx3, id.nx2, id.nx1);
+  }
   for (auto *a : {&csc_lt, &csc_xt, &csc_bt, &csc_ph, &csc_lz}) {
     Kokkos::realloc(*a, nmb, n, id.nx3, id.nx2, id.nx1);
   }
@@ -142,10 +150,11 @@ void RadiationVet::CscInit() {
   CscBuild();
   // the state (cell-sized, the restart's channels): from the restart file, else
   // isotropic, I_d = E of u0
-  const bool rst = (csc_nx.extent_int(0) == nmb && csc_nx.extent_int(1) == n);
+  const int nch = csc_mir ? 2*n : n;
+  const bool rst = (csc_nx.extent_int(0) == nmb && csc_nx.extent_int(1) == nch);
   const int c3 = u0.extent_int(2), c2 = u0.extent_int(3), c1 = u0.extent_int(4);
-  if (!rst) {Kokkos::realloc(csc_nx, nmb, n, c3, c2, c1);}
-  Kokkos::realloc(csc_in, nmb, n, c3, c2, c1);
+  if (!rst) {Kokkos::realloc(csc_nx, nmb, nch, c3, c2, c1);}
+  Kokkos::realloc(csc_in, nmb, nch, c3, c2, c1);
   auto nx_ = csc_nx;
   auto u0_ = u0;
   if (!rst) {
@@ -160,7 +169,8 @@ void RadiationVet::CscInit() {
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> csc: " << n << " fixed directions, the whole mesh the thin "
               << "zone; state + tables " << 6*n*sizeof(Real) << " B per cell (I^n, I, "
-              << "L, X, B, phi)" << std::endl;
+              << "L, X, B, phi)" << (csc_mir ? " + the mirror walls' 2 arrays" : "")
+              << std::endl;
   }
 }
 
@@ -186,7 +196,8 @@ void RadiationVet::CscBuild() {
   auto o_ = vgd_lg.o;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
-  auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz;
+  auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
+  const bool mir = csc_mir;
   const CscK ck_ = csc_k;
   // inflow: emit at the inner face (VetBathLo), the slab's boundary beams, the top bath
   const bool emi = VetBcEmit();
@@ -195,7 +206,6 @@ void RadiationVet::CscBuild() {
   auto bmi_ = ibm_i;
   const int bmn = (vgd_slab == 1) ? ibm_nr : 0;
   const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
-  const int R0 = csc_reach;
   const int nkji = nx3*nx2*nx1;
   // every donor within the band (its depth vgd_w, widened by vgd_xr = csc_xr) of the
   // reader's own column
@@ -234,7 +244,7 @@ void RadiationVet::CscBuild() {
     CscFatal("the footprints reach " + std::to_string(need) + " cells, beyond the band (" +
              std::to_string(vgd_w) + "); raise <rad_vet>/csc_xr by the difference");
   }
-  const int X = need + 1;   // (the own-shell candidate window)
+  const int X = need + csc_reach;   // (the candidate window)
   repro::ReproVal<4> v;
   Kokkos::parallel_reduce("vet_csc_loss", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*n*nkji),
@@ -253,7 +263,7 @@ void RadiationVet::CscBuild() {
     const Real vu = g.Vol(cx1f, m, i, ju);
     // own gather: inflow source, check total
     // own gather: the inflow source B, the row sum ar, the share without a donor bu
-    Real b = 0.0, ar = 0.0, bu = 0.0;
+    Real b = 0.0, ar = 0.0, bu = 0.0, bw = 0.0;
     int jb, kb;
     CscVisit(g, nx, ny, nz, m, i, ju, ku, fst && i == is, tp && i == ie, cx1v, cx1f, jb,
              kb, [&](const int iu, const int, const int, const Real w) {
@@ -271,38 +281,13 @@ void RadiationVet::CscBuild() {
       } else {
         ar += w;
       }
+      if (iu == -4) {bw += w;}
     });
     a.s[1].Add(vu*ar);
+    if (mir) {bw_(m,d,k,j,i-is) = bw;}
     bt_(m,d,k,j,i-is) = b;
-    // forward point of (jg, kg) of shell i onto shell ic (ic == i: a turned ray)
-    const Real ru = cx1v(m,i);
-    auto fwd = [&](const int jg, const int kg, const int ic, Real &fj, Real &fk) {
-      if (g.slab) {
-        const Real tt = fabs(cx1v(m,ic) - ru)/fabs(nx);
-        fj = jg + tt*ny/g.dx2;
-        fk = kg + (g.z3 ? tt*nz/g.dx3 : 0.0);
-        return;
-      }
-      const Real th = g.Th(jg), ph = g.Ph(kg);
-      const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-      const Real mr = nx*st*cp + ny*st*sp + nz*ct;
-      // the crossing of shell ic along +n (s = x . n): the other crossing of its own
-      // shell, the far one of a larger shell, the near one of a smaller (else the closest
-      // point)
-      const Real sn = ru*mr, p2 = fmax(ru*ru - sn*sn, 0.0);
-      const Real rt = cx1v(m,ic), dc = rt*rt - p2;
-      const Real tt = (ic == i) ? -2.0*sn : ((ic > i) ? sqrt(fmax(dc, 0.0)) - sn :
-                                             ((dc >= 0.0) ? -sn - sqrt(dc) : -sn));
-      const Real xf = ru*st*cp + tt*nx, yf = ru*st*sp + tt*ny, zf = ru*ct + tt*nz;
-      const Real rf = sqrt(xf*xf + yf*yf + zf*zf);
-      const Real twopi = 2.0*M_PI;
-      Real dph = atan2(yf, xf) - ph;
-      dph -= twopi*floor((dph + M_PI)/twopi);
-      fj = jg + (acos(fmin(fmax(zf/rf, -1.0), 1.0)) - th)/g.dx2;
-      fk = kg + dph/g.dx3;
-    };
     const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
-    Real cs = 0.0, xs = 0.0, zs = 0.0;
+    Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0;
     const int ig0 = ck_.ox(m) - is;
     const bool udom = ck_.Dom(ig0 + i, ju, ku);
     for (int p = 0; p < 3; ++p) {
@@ -311,18 +296,9 @@ void RadiationVet::CscBuild() {
       if ((!inw || g.slab) && p > 0) {break;}
       const int ic = inw ? i - 1 + p : i + 1;
       const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
-      Real fj, fk, fj1, fk1, fj2, fk2;
-      fwd(ju, ku, ic, fj, fk);
-      fwd(ju + 1, ku, ic, fj1, fk1);
-      fwd(ju, ku + 1, ic, fj2, fk2);
-      // window: about the forward point, the reach plus the spread of the forward map;
-      // on the own shell (turned rays, and sub-rays read where they start) about u
-      // itself, the footprints' reach X (every donor lies within X of its reader)
-      const Real sp = fmax(fmax(fabs(fj1 - fj), fabs(fk1 - fk)),
-                           fmax(fabs(fj2 - fj), fabs(fk2 - fk)));
-      const int R = (ic == i) ? X : (R0 + static_cast<int>(fmin(ceil(sp), 64.0)));
-      if (ic == i) {fj = ju; fk = ku;}
-      const int j0 = static_cast<int>(floor(fj)) - R, k0 = static_cast<int>(floor(fk)) - R;
+      // the window: every donor lies within X of its reader's column (the measured
+      // reach of all gathers), so every reader of u lies within X of u's
+      const int R = X, j0 = ju - R, k0 = ku - R;
       const int nj = (g.p2 && 2*R + 2 > g.n2) ? g.n2 : (2*R + 2);
       const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*R + 2 > g.n3) ? g.n3 : (2*R + 2));
       for (int kk = 0; kk < nk; ++kk) {
@@ -340,6 +316,7 @@ void RadiationVet::CscBuild() {
           x *= g.Vol(cx1f, m, ic, jc);
           if (vsh || vl) {
             xs += x;
+            if (vl && !vsh) {ws += x;}   // (beyond a theta wall)
           } else {
             cs += x;
             if (ck_.Dom(ig0 + ic, jc, kc) != udom) {zs += x;}   // (the other zone)
@@ -350,6 +327,7 @@ void RadiationVet::CscBuild() {
     lt_(m,d,k,j,i-is) = (cs + xs)/vu;
     xt_(m,d,k,j,i-is) = xs/vu;
     lz_(m,d,k,j,i-is) = zs/vu;
+    if (mir) {xw_(m,d,k,j,i-is) = ws/vu;}
     a.s[0].Add(cs);
     // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
     // with all corners inside and no outflow
@@ -392,12 +370,14 @@ void RadiationVet::CscBalance() {
   csc_k.q = 0.0;
   csc_k.mode = 1;
   ScSweepX1();
-  auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph, lz_ = csc_lz;
+  auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph, lz_ = csc_lz, xw_ = csc_xw;
+  const bool mir = csc_mir;
   par_for("vet_csc_bal", DevExeSpace(), 0, nmb1, 0, n - 1, 0, nx3 - 1, 0, nx2 - 1, 0, nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     lt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
     xt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
     lz_(m,d,k,j,i) *= ph_(m,d,k,j,i);
+    if (mir) {xw_(m,d,k,j,i) *= ph_(m,d,k,j,i);}
   });
   csc_k.mode = 2;
   ScSweepX1();
@@ -528,6 +508,8 @@ void RadiationVet::CscStep() {
   csc_k.x1f = vgd_x1f;
   csc_k.sr = csc_sr;
   csc_k.bv = csc_bv;
+  csc_k.mir = csc_mir;
+  csc_k.n = vgd_n;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
   if (!csc_bal) CscBalance();
@@ -566,6 +548,9 @@ void RadiationVet::CscStep() {
   auto xe_ = csc_xe;
   auto cs_ = vgd_cs;
   const Real cdt = c_light*dt;
+  auto xw_ = csc_xw, bw_ = csc_bw;
+  const bool mir = csc_mir;
+  auto cx1f_ = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real e = 0.0, f[3] = {0.0, 0.0, 0.0};
@@ -593,6 +578,24 @@ void RadiationVet::CscStep() {
       for (int c = 0; c < 3; ++c) {x[1+c] += v*dir_(d,c);}
     }
     for (int c = 0; c < 4; ++c) {xe_(m,c,k,j,i) = x[c];}
+    if (mir) {
+      // the energy through the theta walls this step, c dt V sum_d w_d X_w I_d, comes
+      // back next step into the directions that enter through the wall, as their wall
+      // shares of the gather ask (w_d B_w: a uniform field is then fed as by a unit
+      // inflow; channels n + d hold the energy in transit)
+      const int jg = o_(m,0) + j - js;
+      const Real vol = cdt*g.Vol(cx1f_, m, i, jg);
+      Real ew = 0.0, nb = 0.0;
+      for (int d = 0; d < n; ++d) {
+        ew += vol*dir_(d,3)*xw_(m,d,k-ks,j-js,i-is_)*nx_(m,d,k,j,i);
+        nb += dir_(d,3)*bw_(m,d,k-ks,j-js,i-is_);
+      }
+      for (int d = 0; d < n; ++d) {
+        // (no direction enters here through the wall: isotropic)
+        nx_(m,n+d,k,j,i) = (nb > 0.0) ? ew*dir_(d,3)*bw_(m,d,k-ks,j-js,i-is_)/nb
+                                      : ew*dir_(d,3);
+      }
+    }
     if (g.slab) {
       for (int c = 0; c < 3; ++c) {u0_(m,VET_F1+c,k,j,i) = cl*f[c];}
     } else {
@@ -636,6 +639,7 @@ void RadiationVet::CscBudget(const Real dt) {
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   auto in_ = csc_in, nx_ = csc_nx, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz;
   auto cs_ = vgd_cs;
+  const bool mir = csc_mir;
   const Real cdt = c_light*dt;
   // s[5 c + q]: c = 0 energy, 1..3 n_x, n_y, n_z, 4 x n_y - y n_x; q = new, old, abs, out,
   // in; s[25]: I < 0; s[26]: the L_z scale; s[27], s[28]: energy out to / in from MOM
@@ -677,8 +681,9 @@ void RadiationVet::CscBudget(const Real dt) {
         const Real oz = cdt*w*lz_(m,d,k,j,i)*in;
         Real cb, sb;
         ck_.Beta(m, k + ks, j + js, i + is, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
+        const Real rw = mir ? in_(m,n+d,k+ks,j+js,i+is) : 0.0;   // (mirror walls)
         const Real q[5] = {w*in, w*io, cdt*w*chi*cb*in, cdt*w*xt_(m,d,k,j,i)*in + oz,
-                           cdt*w*(bt_(m,d,k,j,i) + sr*sb)};
+                           cdt*w*(bt_(m,d,k,j,i) + sr*sb) + rw};
         for (int p = 0; p < 5; ++p) {a.s[p].Add(nc*q[p]);}
         a.s[6].Add(oz);
         if (c == 4) {a.s[5].Add(fabs(lz)*(q[1] + q[4]));}

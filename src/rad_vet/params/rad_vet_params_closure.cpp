@@ -234,7 +234,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // explicit source term in backward-Euler solves (VsrcNoes; rays/sc_source.cpp)
   vsrc_noes = pin->GetOrAddBoolean("rad_vet","vet_source_noesrc",false);
   // csc (FELIM3 C1, read only when named): the intensities of a fixed set are the state
-  // (rays/sc_csc.cpp); csc_reach: lateral half width of its loss gather
+  // (rays/sc_csc.cpp); csc_reach: extra width of its loss-table search (beyond the reach)
   csc_on = pin->DoesParameterExist("rad_vet","csc") && pin->GetBoolean("rad_vet","csc");
   if (pin->DoesParameterExist("rad_vet","csc_reach")) {
     csc_reach = pin->GetInteger("rad_vet","csc_reach");

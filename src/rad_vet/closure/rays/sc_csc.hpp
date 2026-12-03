@@ -68,9 +68,9 @@ struct CscGeo {
 
 // the gather of cell (i, jg, kg) of block m in direction n (first: the mesh's inner
 // shell, top: its outer shell), as f(iu, J, K, a): a donor (J, K) of shell iu read with
-// coefficient a (per unit length), or a share without a donor: iu = -1 beyond a vacuum
-// edge or none swept, -2 the inner face, -3 the top face (inflow 0, the face's or the
-// bath's).  The cell's lateral extent is split into S x S sub-rays (S = 1 where the
+// coefficient a (per unit length), or a share without a donor: iu = -1 none swept, -2
+// the inner face, -3 the top face, -4 beyond a theta wall (inflow 0, the face's, the
+// bath's, the mirror's).  The cell's lateral extent is split into S x S sub-rays (S = 1 where the
 // back-projection of its corners spans at most a cell: the sweep's bilinear stencil; up
 // to 8 where it stretches, so every upstream cell lies under some reader); each sub-ray,
 // share 1/S^2, is traced back along n to the upwind shell (an outward one above the
@@ -191,7 +191,7 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
         f(-1, 0, 0, w/d);
         continue;
       }
-      if (wv > 0.0) {f(-1, 0, 0, w*wv/(ws*d));}
+      if (wv > 0.0) {f(-4, 0, 0, w*wv/(ws*d));}
       for (int q = 0; q < 4; ++q) {
         if (wq[q] > 0.0) {f(iu, j0 + (q % 2), k0 + (q/2), w*wq[q]/(ws*d));}
       }
@@ -206,6 +206,8 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
 // unit inflow: I = 1)
 struct CscK {
   bool on = false;
+  bool mir = false;   // mirror theta walls: channels n + d of in carry the re-entering
+  int n = 0;          // energy (the directions)
   int mode = 0;
   Real q = 0.0;
   int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of in, nx
