@@ -306,6 +306,10 @@ Real RadiationVet::NewtonUpdate() {
   auto w = cln_w;
   const bool poslim = cln_gflux;
   const bool gfd = cln_gflux && cln_feedback;
+  // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
+  // rows' explicit stencils, cross fluxes and lateral sums, read the DOM state)
+  auto cz = cscz_z;
+  const bool czo = cscz_on;
   // newton_conv = budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
@@ -329,6 +333,7 @@ Real RadiationVet::NewtonUpdate() {
     i += is;
     const Real e_old = w(m,CLW_EK,k,j,i);
     const Real t_old = w(m,CLW_T,k,j,i);
+    if (czo && cz(m,0,k,j,i) > 0.0) w(m,CLW_X,k,j,i) = w(m,CLW_EO,k,j,i);
     Real x = w(m,CLW_X,k,j,i);
     const Real xr = poslim ? x : fmax(x, 0.0);   // the change: undamped
     const Real ex = fmax(x, 0.0);
