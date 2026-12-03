@@ -800,7 +800,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tabh.mr", vgd_tabh.mr);
   v.view("vgd_tabh.m3", vgd_tabh.m3);
   v.view("vgd_tabh.w3", vgd_tabh.w3);
-  v.value("vgd_tabh.mt", vgd_tabh.mt);
+  // (vgd_tabh.mt: ScTabCompute's scratch, remade each call: not checkpointed)
   v.value("vgd_tabh.alpha", vgd_tabh.alpha);
   v.value("vgd_tabh.nwall", vgd_tabh.nwall);
   v.value("vgd_tabh.nexact", vgd_tabh.nexact);

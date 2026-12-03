@@ -92,9 +92,11 @@ class LayerBV {
   // (im: index of m_r in u, its basis moves on spherical polar; -1: scalars only)
   // (wait false, from a task: the first call posts the exchange and every call returns
   // false while its messages are in flight, so the task list keeps cycling; true: done)
+  // (ns >= 0: only the first ns components take the slope, the others the constant)
   bool FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
               const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1,
-              const bool slope = true, const int im = -1, const bool wait = true);
+              const bool slope = true, const int im = -1, const bool wait = true,
+              const int ns = -1);
   bool FillFC(const DvceFaceFld4D<Real> &b, const bool wait = true);   // ghost face field
   // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
   // last; im: index of m_r, m_phi = im + 2 in the torque form on spherical polar)
@@ -134,6 +136,17 @@ class LayerBV {
     DvceArray1D<Real> sbuf, rbuf;
     int ns = 0, nr = 0;
     int st = 0;   // 0 idle, 1 in flight, 2 staged (its consumer resets it)
+    // same-node IPC (IpcInit): own receive buffer (2 parities of hx Reals), flags and
+    // spin error; per IPC peer its buffer (2 parities), flags and my slot there; per
+    // send element its IPC peer (-1: self) and its element in that peer's receive layout
+    int ipc = 0, npi = 0, nvx = 0;
+    std::size_t hx = 0;
+    long long seq = 0;
+    Real *ib = nullptr;
+    long long *isg = nullptr;
+    int *ier = nullptr;
+    DvceArray1D<unsigned long long> pbuf, psig;
+    DvceArray1D<int> pslt, eps, epo;
 #if MPI_PARALLEL_ENABLED
     std::vector<MPI_Request> req;
 #endif
@@ -157,5 +170,6 @@ class LayerBV {
   MPI_Comm comm;
 #endif
   void BuildPlan(Kind k);
+  void IpcInit(Kind k, int nvx);   // collective
 };
 #endif  // MESH_MESH_LAYERS_HPP_

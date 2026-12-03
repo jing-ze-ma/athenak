@@ -38,6 +38,10 @@
 #include "hydro/hydro_mergelat.hpp"
 #include "mhd/mhd.hpp"
 #include "diffusion/conduction.hpp"
+#include "rad_vet/closure/rays/sc_halo.hpp"   // (IPC helpers: VETG, ScIpcSetN / WaitN)
+using radvet::ScIpcSetN;
+using radvet::ScIpcWaitN;
+using radvet::VGD_IPC_NS;
 #include "rad_vet/rad_vet.hpp"
 #include "utils/eint_from_cons.hpp"
 
@@ -480,6 +484,124 @@ LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
   MPI_Comm_dup(MPI_COMM_WORLD, &comm);
 #endif
   for (int k = 0; k < kNKind; ++k) BuildPlan(static_cast<Kind>(k));
+  IpcInit(kCC, 16);
+  IpcInit(kFlx, 16);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void LayerBV::IpcInit
+//! \brief same-node IPC for a plan (CUDA, HIP): every remote peer on this node, else the
+//! MPI path; handles, my slot and my records' offset in each peer's receive buffer
+//! swapped once. Collective (every rank)
+
+void LayerBV::IpcInit(Kind kind, int nvx) {
+  Plan &p = plan[kind];
+  p.ipc = -1;
+#if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
+  const int me = global_variable::my_rank;
+  std::vector<int> iq, roff(p.peer.size()), soff(p.peer.size());
+  for (std::size_t q = 0, a = 0, c = 0; q < p.peer.size(); ++q) {
+    if (p.peer[q] != me) iq.push_back(static_cast<int>(q));
+    soff[q] = static_cast<int>(a);
+    roff[q] = static_cast<int>(c);
+    a += p.scnt[q];
+    c += p.rcnt[q];
+  }
+  const int np = static_cast<int>(iq.size());
+  MPI_Comm node;
+  MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, me, MPI_INFO_NULL, &node);
+  int nn, ok = (np <= VGD_IPC_NS) ? 1 : 0;
+  MPI_Comm_size(node, &nn);
+  std::vector<int> nodeg(nn);
+  MPI_Allgather(&me, 1, MPI_INT, nodeg.data(), 1, MPI_INT, node);
+  MPI_Comm_free(&node);
+  for (int q : iq) {
+    if (std::find(nodeg.begin(), nodeg.end(), p.peer[q]) == nodeg.end()) ok = 0;
+  }
+  p.nvx = nvx;
+  p.hx = static_cast<std::size_t>(std::max(p.nr, 1))*nvx;
+  if (ok && np > 0) {
+    if (VETG(Malloc)(reinterpret_cast<void **>(&p.ib), 2*p.hx*sizeof(Real)) !=
+        VETG(Success)) ok = 0;
+#if defined(KOKKOS_ENABLE_HIP)
+    if (ok && hipExtMallocWithFlags(reinterpret_cast<void **>(&p.isg),
+                                    VGD_IPC_NS*sizeof(long long),
+                                    hipDeviceMallocUncached) != hipSuccess) ok = 0;
+#else
+    if (ok && cudaMalloc(reinterpret_cast<void **>(&p.isg),
+                         VGD_IPC_NS*sizeof(long long)) != cudaSuccess) ok = 0;
+#endif
+    if (ok && VETG(Malloc)(reinterpret_cast<void **>(&p.ier), sizeof(int)) !=
+        VETG(Success)) ok = 0;
+    if (ok) {
+      (void)VETG(Memset)(p.isg, 0, VGD_IPC_NS*sizeof(long long));
+      (void)VETG(Memset)(p.ier, 0, sizeof(int));
+      (void)VETG(DeviceSynchronize)();
+    }
+  }
+  MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_INT, MPI_MIN, comm);
+  if (ok && np > 0) {
+    VETG(IpcMemHandle_t) hb, hs;
+    (void)VETG(IpcGetMemHandle)(&hb, p.ib);
+    (void)VETG(IpcGetMemHandle)(&hs, p.isg);
+    struct Info {VETG(IpcMemHandle_t) b, s; std::size_t hx; int off, slot;};
+    std::vector<Info> mine(np), theirs(np);
+    std::vector<MPI_Request> rq(2*np);
+    for (int k = 0; k < np; ++k) {
+      mine[k] = Info{hb, hs, p.hx, roff[iq[k]], k};
+      MPI_Irecv(&theirs[k], sizeof(Info), MPI_BYTE, p.peer[iq[k]], 9200 + kind, comm,
+                &rq[k]);
+    }
+    for (int k = 0; k < np; ++k) {
+      MPI_Isend(&mine[k], sizeof(Info), MPI_BYTE, p.peer[iq[k]], 9200 + kind, comm,
+                &rq[np + k]);
+    }
+    MPI_Waitall(2*np, rq.data(), MPI_STATUSES_IGNORE);
+    p.pbuf = DvceArray1D<unsigned long long>("lay_pbuf", 2*np);   // (both parities)
+    p.psig = DvceArray1D<unsigned long long>("lay_psig", np);
+    p.pslt = DvceArray1D<int>("lay_pslt", np);
+    auto hb_ = Kokkos::create_mirror_view(p.pbuf);
+    auto hs_ = Kokkos::create_mirror_view(p.psig);
+    auto hl_ = Kokkos::create_mirror_view(p.pslt);
+    std::vector<int> es(std::max(p.ns, 1), -1), eo(std::max(p.ns, 1), 0);
+    for (int k = 0; k < np; ++k) {
+      void *b = nullptr, *s = nullptr;
+      if (VETG(IpcOpenMemHandle)(&b, theirs[k].b, VETG(IpcMemLazyEnablePeerAccess)) !=
+          VETG(Success)) ok = 0;
+      if (VETG(IpcOpenMemHandle)(&s, theirs[k].s, VETG(IpcMemLazyEnablePeerAccess)) !=
+          VETG(Success)) ok = 0;
+      hb_(2*k) = reinterpret_cast<unsigned long long>(b);
+      hb_(2*k + 1) = reinterpret_cast<unsigned long long>(static_cast<Real *>(b) +
+                                                          theirs[k].hx);
+      hs_(k) = reinterpret_cast<unsigned long long>(s);
+      hl_(k) = theirs[k].slot;
+      const int q = iq[k];
+      for (int e = 0; e < p.scnt[q]; ++e) {
+        es[soff[q] + e] = k;
+        eo[soff[q] + e] = theirs[k].off + e;
+      }
+    }
+    (void)VETG(GetLastError)();
+    Kokkos::deep_copy(p.pbuf, hb_);
+    Kokkos::deep_copy(p.psig, hs_);
+    Kokkos::deep_copy(p.pslt, hl_);
+    p.eps = DvceArray1D<int>("lay_eps", es.size());
+    p.epo = DvceArray1D<int>("lay_epo", eo.size());
+    auto he = Kokkos::create_mirror_view(p.eps);
+    auto ho = Kokkos::create_mirror_view(p.epo);
+    for (std::size_t e = 0; e < es.size(); ++e) {he(e) = es[e]; ho(e) = eo[e];}
+    Kokkos::deep_copy(p.eps, he);
+    Kokkos::deep_copy(p.epo, ho);
+    MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_INT, MPI_MIN, comm);
+  } else {
+    MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_INT, MPI_MIN, comm);
+  }
+  MPI_Barrier(comm);   // every peer's flags are zero before an exchange
+  p.npi = np;
+  p.ipc = ok ? 1 : -1;
+#else
+  (void)nvx;
+#endif
 }
 
 //----------------------------------------------------------------------------------------
@@ -740,19 +862,54 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
   const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
                   2*pmy_pack->pmesh->mb_indcs.ng : 1) + 1;
-  if (post && remote && p.ns > 0) {   // (in flight: packed and posted already)
+  // same-node IPC: the records straight into the peers' buffers, flags, a device wait
+  // (stream-ordered: no host fence, no MPI)
+  const bool ipc = post && remote && p.ipc == 1 && nv <= p.nvx;
+  const Real *rbp = rb.data();
+  if (ipc) {
+    const long long sq = ++p.seq, par = sq & 1;
+    auto pb = p.pbuf, ps = p.psig;
+    auto sl = p.pslt, es = p.eps, eo = p.epo;
+    const int npi = p.npi;
+    long long *sg = p.isg;
+    int *er = p.ier;
+    if (p.ns > 0) {
+      par_for("lay_put", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
+      KOKKOS_LAMBDA(const int e, const int v) {
+        const int q = es(e);
+        if (q < 0) return;
+        const int o = sov(e), i = o % s1, j = (o/s1) % s2, k = o/(s1*s2);
+        reinterpret_cast<Real *>(pb(2*q + par))[static_cast<std::size_t>(eo(e))*nv + v] =
+            src[smv(e)*mstride + v*vstride + (k*e2 + j)*e1 + i];
+      });
+    }
+    Kokkos::parallel_for("lay_ipc", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
+    KOKKOS_LAMBDA(const int) {
+      ScIpcSetN(ps.data(), sl.data(), npi, sq);
+      ScIpcWaitN(sg, npi, sq, er);
+    });
+    rbp = p.ib + par*p.hx;
+#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
+    if ((sq & 1023) == 0) {   // (a spin that timed out: stop, never a silent result)
+      int h = 0;
+      (void)VETG(Memcpy)(&h, p.ier, sizeof(int), VETG(MemcpyDeviceToHost));
+      if (h != 0) LayFatal("layer exchange IPC: a spin timed out");
+    }
+#endif
+  }
+  if (post && remote && !ipc && p.ns > 0) {   // (in flight: packed and posted already)
     par_for("lay_pack", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
       const int o = sov(e), i = o % s1, j = (o/s1) % s2, k = o/(s1*s2);
       sb(e*nv + v) = src[smv(e)*mstride + v*vstride + (k*e2 + j)*e1 + i];
     });
   }
-  if (post && remote) {Kokkos::fence();}
+  if (post && remote && !ipc) {Kokkos::fence();}
   int os = 0, orc = 0;
 #if MPI_PARALLEL_ENABLED
   auto &req = p.req;
 #endif
-  for (std::size_t q = 0; post && q < p.peer.size(); ++q) {
+  for (std::size_t q = 0; post && !ipc && q < p.peer.size(); ++q) {
     const int ns = p.scnt[q]*nv, nr = p.rcnt[q]*nv;
     if (p.peer[q] != me) {
 #if MPI_PARALLEL_ENABLED
@@ -804,7 +961,7 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
                   k = o/(s1*s2);
         x = src[smv(es)*mstride + v*vstride + (k*e2 + j)*e1 + i];
       } else {
-        x = rb(e*nv + v);
+        x = rbp[e*nv + v];
       }
       sp[(rmv(e)*nvs + v)*sz + rov(e)] = ng ? -x : x;
     });
@@ -822,12 +979,12 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 
 bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
                      const DvceArray4D<Real> *phi, const int c0, int nc,
-                     const bool slope, const int im, const bool wait) {
+                     const bool slope, const int im, const bool wait, const int ns) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
   const int n1 = u.extent_int(4);
   if (nc < 0) nc = na - c0;
-  const int nv = nc;
+  const int nv = nc, nsl = (ns < 0) ? nc : ns;
   // (across a pole the tangential pair im + 1, im + 2 changes sign)
   const int neg = (im >= c0 && im + 2 < c0 + nv) ? (6 << (im - c0)) : 0;
   if (!Exchange(kCC, u.data() + static_cast<size_t>(c0)*n3*n2*n1, na*n3*n2*n1, n3*n2*n1,
@@ -951,8 +1108,9 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
     for (int v = 0; v < nv; ++v) {
       const Real c = st(ms,v,t3i,t2i,d);
       Real q = c;
-      if (ok2) q += w2*MinMod(c - st(ms,v,t3i,t2i-1,d), st(ms,v,t3i,t2i+1,d) - c);
-      if (ok3) q += w3*MinMod(c - st(ms,v,t3i-1,t2i,d), st(ms,v,t3i+1,t2i,d) - c);
+      const bool sl = (v < nsl);
+      if (ok2 && sl) q += w2*MinMod(c - st(ms,v,t3i,t2i-1,d), st(ms,v,t3i,t2i+1,d) - c);
+      if (ok3 && sl) q += w3*MinMod(c - st(ms,v,t3i-1,t2i,d), st(ms,v,t3i+1,t2i,d) - c);
       u(m,c0+v,k,j,i) = q;
     }
     if (ien < 0) return;

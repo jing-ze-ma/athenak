@@ -424,8 +424,8 @@ void RadiationVet::LayerSlopeRHS() {
     es(m,0,k,j,i) = w(m,CLW_EK,k,j,i);
     es(m,1,k,j,i) = w(m,CLW_EK,k,j,i);
   });
-  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 0, 1, true);    // sloped ghosts
-  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 1, 1, false);   // constant ghosts
+  // (one exchange: component 0 sloped ghosts, 1 constant ghosts)
+  pm->play->FillCC(cln_lays, nullptr, -1, nullptr, 0, 2, true, -1, true, 1);
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);
   auto lay = cln_lay;
