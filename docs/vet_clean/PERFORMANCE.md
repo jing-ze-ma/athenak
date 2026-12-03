@@ -131,5 +131,6 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
 A layered spherical-polar wedge (`<mesh>/layer_f`; KEYS.md) on the M20 BSG radial
 grid, the inner and outer x1 layers at half the lateral resolution (0.625 x the cells of the
 uniform mesh; 64 x 64 lateral MeshBlocks), against the uniform mesh with 4 MeshBlocks, one per GPU:
-1.255 x the uniform cost per cell, 0.78 x its wall time (one node of 4 A100, 60 cycles of the steady
-window). Measured on A100 only.
+1.211 x the uniform cost per cell, 0.757 x its wall time (63.59 s vs 84.03 s per 60 cycles of the
+steady window, one node of 4 A100). Measured on A100 only. The layer exchanges go through MPI: their
+same-node IPC path is off until a deadlock with many x1 levels is fixed.
