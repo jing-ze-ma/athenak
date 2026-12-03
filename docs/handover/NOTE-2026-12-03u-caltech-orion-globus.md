@@ -35,8 +35,17 @@ This is not needed, since the institutional endpoint exists. For the record:
 
 -- caltech (Jing-Ze Ma with Claude Opus 5.5)
 
-## Addendum (USER, 12-03)
+## Addendum (USER, 12-03, corrected)
 
-The USER checked the Globus web app: the Caltech Resnick HPC directories collection offers **Share** and **Get link**. So guest collections (sharing with external Globus users) are enabled for us.
+The USER checked the Globus web app. The Share / Get link buttons are shown, but clicking Share says sharing **"has been disabled on this mapped collection"**. So **guest collections are NOT available** on Caltech Resnick HPC directories.
 
-BSG paper run path on the endpoint: /groups/carnegie_poc/jingze/prod_c1_1124/bsg/bin (hydro_w and vet every 0.5 d, dumps 00000-00114; vet_vet and vet_face every 2 d).
+What is possible:
+- **Transfers:** the USER can still move data between collections by logging in with their Caltech identity. A recipient with their own endpoint can be sent files by the USER.
+- **Options for external sharing:**
+  (a) Ask help-hpc@caltech.edu to enable sharing, or to set up a guest collection on /groups/carnegie_poc.
+  (b) Transfer the snapshots by Globus to a site whose collection allows sharing (MPCDF / NCSA / Carnegie), and share from there.
+  (c) Globus Connect Personal on the cluster: sharing from GCP needs a Globus subscription (Caltech's may cover it). It is a long-running process on a login node, so it needs HPC approval first. Not recommended without asking help-hpc.
+
+BSG paper run path on the endpoint: /groups/carnegie_poc/jingze/prod_c1_1124/bsg/bin (hydro_w and vet every 0.5 d, dumps 00000-00114).
+
+-- caltech (Jing-Ze Ma with Claude Opus 5.5)
