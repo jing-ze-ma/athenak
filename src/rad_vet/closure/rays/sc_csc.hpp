@@ -226,8 +226,8 @@ struct CscK {
   // O(v/c) (C2): Cartesian beta(m, 3, k, j, i), cells with ghosts (empty: static); a
   // direction sees chi (1 - n.beta) and the source (1 + n.beta)^3 S (Beta)
   DvceArray5D<Real> bv;
-  // csc_emit (C3): emission at the cell's lower-bound temperature tl (m, k, j, i active)
-  // in the sweep, chi_a = op(VET_OP_P) (1 - n.beta), S = (1 + n.beta)^3 arad tl^4
+  // csc_emit (C3): T^n of the cell tl (m, k, j, i active); the sweep emits at T^n,
+  // beta^n, chi_a = op(VET_OP_P) (1 - n.beta), S = (1 + n.beta)^3 arad tl^4
   bool em = false;
   Real arad = 0.0;
   DvceArray4D<Real> tl;

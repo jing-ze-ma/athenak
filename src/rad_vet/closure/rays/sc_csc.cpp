@@ -50,7 +50,7 @@ namespace {
 // csc_emit (C3, DESIGN sect. 10.2): one DOM cell after the sweep.  At (T, beta) each
 // direction holds I_d = N_d/D_d, N_d = (q + chi*_d) I^sw_d + S_d - S*_d, D_d = q +
 // chi (1 - x), x = n_d.beta, S_d = (1 + x)^3 (cha (1 - x) a T^4 + sr) (* : the sweep's,
-// at T_lo, beta^n); l_d = chi (1 - x) I_d - S_d the local loss.  Eval: r = (e(T) - e^n +
+// at T^n, beta^n); l_d = chi (1 - x) I_d - S_d the local loss.  Eval: r = (e(T) - e^n +
 // KE - KE^n - c h sum w l, rho c^2 (beta - beta^n) - c h sum w n l) and its Jacobian
 // (nv = 1: T alone), true when every N_d >= 0; wr: I_d into nx
 struct CscLoc {
@@ -157,9 +157,6 @@ void RadiationVet::CscInit() {
   need(t2_beonly, " time_scheme other than be;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
-  need(!csc_em || (opacity_type == VET_OPAC_CONST && kappa_f == kappa_p),
-       " csc_emit with kappa_f != kappa_p or non-constant opacities (the transport"
-       " absorption must be the emission's);");
   auto &mi = pm->mesh_indcs;
   CscGeo g;
   g.slab = (vgd_slab == 1) ? 1 : 0;
@@ -619,16 +616,12 @@ void RadiationVet::CscBalance() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscEmit
-//! \brief csc_emit (C3, felim3/DESIGN.md sect. 10): emission at T^{n+1} in the DOM cells,
-//! one sweep, exact and positive.  phase 0 (before the sweep): the lower bound T_lo, the
-//! root of e(T) + A_0 T^4 = e^n + c h sum_d w_d chi_a,d (q I^n_d + B_d + S_d)/D_d with
-//! A_0 = c h sum_d w_d chi_a,d (1 - chi_a,d/D_d) s_d a (D_d = q + chi_d + L'_d, s_d =
-//! (1 + n_d.beta)^3); the sweep emits chi_a,d s_d a T_lo^4.  phase 1: T^{n+1} >= T_lo, the
-//! root of e(T) + A T^4 = e^n + c h sum_d w_d chi_a,d (I^sw_d - beta_d S*_d), A = c h
-//! sum_d w_d chi_a,d (1 - beta_d) s_d a, beta_d = chi_a,d/(q + chi_d); I^{n+1}_d = I^sw_d +
-//! beta_d (S_d(T) - S*_d) >= I^sw_d (the increment is not transported: the loss stays
-//! L' I^sw, what the readers took); the gas takes c h sum_d w_d chi_a,d (I^{n+1}_d -
-//! S_d(T)) into its energy (the EOS's e(rho, T) through ExchangeTemperature)
+//! \brief csc_emit (C3, felim3/DESIGN.md sect. 10, 10.2, 10.6): emission and drag at n+1
+//! in the DOM cells, one sweep.  phase 0 (before the sweep): T^n of the gas; the sweep
+//! emits S*_d = (1 + x0)^3 (chi_P (1 - x0) a T^n^4 + sr) at beta^n (exact at a steady
+//! state).  phase 1: the (T, beta) Newton of CscLoc, I^{n+1}_d = N_d/D_d with the loss kept
+//! at L' I^sw (what the readers took), every iterate with all N_d >= 0; a root outside is
+//! a named FATAL.  No gas write: C2's ledger books csc_xe at T^{n+1}, beta^{n+1} (csc_bn)
 
 void RadiationVet::CscEmit(const int phase, const Real dt) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -636,12 +629,10 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
   const int is = id.is, js = id.js, ks = id.ks;
   const Real cdt = c_light*dt, q = 1.0/cdt, ar = arad;
   const CscK ck_ = csc_k;
-  const CscGeo g = csc_k.g;
   auto dir_ = vgd_dir;
   auto o_ = vgd_lg.o;
-  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   auto cs_ = vgd_cs;
-  auto in_ = csc_in, nx_ = csc_nx, lt_ = csc_lt, bt_ = csc_bt;
+  auto nx_ = csc_nx;
   auto tn_ = csc_tn;
   auto tl_ = csc_k.tl;
   if (phase == 1) {
@@ -654,7 +645,7 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
   auto bn_ = csc_bn;
   auto fl_ = csc_fl;
   const Real cl2 = SQR(c_light);
-  const bool mir = csc_mir;
+  const bool frz = cln_insteady;   // (a pass's dt is not a time step: no gas exchange)
   FluidRef flr = FluidRef::Get(pmy_pack);
   auto u_ = flr.u0;
   auto eos = flr.eos;
@@ -665,41 +656,38 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
     const Real d = u_(m,IDN,k,j,i);
     const Real e0 = u_(m,IEN,k,j,i) - 0.5*(SQR(u_(m,IM1,k,j,i)) + SQR(u_(m,IM2,k,j,i)) +
                                           SQR(u_(m,IM3,k,j,i)))/d;
-    const Real chi = exp(cs_(m,0,ck+wb,cj+wb,i)), cha = ck_.op(m,0,k,j,i);
+    const Real chi = exp(cs_(m,0,ck+wb,cj+wb,i)), cha = ck_.op(m,VET_OP_P,k,j,i);
+    const Real che = ck_.op(m,VET_OP_E,k,j,i);   // (absorption: the energy mean)
     const Real sr = ck_.sr.extent(0) ? ck_.sr(m,k,j,i) : 0.0;
-    const Real vol = g.Vol(cx1f, m, i, o_(m,0) + cj);
     Real rhs = e0, a = 0.0;
-    if (phase == 0) {
-      for (int dd = 0; dd < n; ++dd) {
-        Real cb, sb;
-        ck_.Beta(m, k, j, i, dir_(dd,0), dir_(dd,1), dir_(dd,2), cb, sb);
-        const Real ca = cha*cb, dg = q + chi*cb + lt_(m,dd,ck,cj,ci);
-        Real q0 = q*in_(m,dd,k,j,i) + bt_(m,dd,ck,cj,ci) + sr*sb;
-        if (mir) {q0 += in_(m,n+dd,k,j,i)*q/(vol*dir_(dd,3));}
-        rhs += cdt*dir_(dd,3)*ca*q0/dg;
-        a += cdt*dir_(dd,3)*ca*(1.0 - ca/dg)*sb*ar;
-      }
-      tl_(m,ck,cj,ci) = ExchangeTemperature(eos, d, a, rhs, 0.0);   // (no guess: restart)
+    if (phase == 0) {   // (T^n: the root of e(T) = e^n, no guess: restart)
+      tl_(m,ck,cj,ci) = ExchangeTemperature(eos, d, 0.0, e0, 0.0);
       return;
     }
     const Real tl = tl_(m,ck,cj,ci), tl4 = tl*tl*tl*tl;
     for (int dd = 0; dd < n; ++dd) {   // (the guess: T alone at beta^n, sect. 10)
       Real cb, sb;
       ck_.Beta(m, k, j, i, dir_(dd,0), dir_(dd,1), dir_(dd,2), cb, sb);
-      const Real ca = cha*cb, bt = ca/(q + chi*cb);
-      rhs += cdt*dir_(dd,3)*ca*(nx_(m,dd,k,j,i) - bt*sb*ar*tl4);
-      a += cdt*dir_(dd,3)*ca*(1.0 - bt)*sb*ar;
+      const Real ca = cha*cb, ce = che*cb, bt = ca/(q + chi*cb);
+      rhs += cdt*dir_(dd,3)*ce*(nx_(m,dd,k,j,i) - bt*sb*ar*tl4);
+      a += cdt*dir_(dd,3)*(ca - ce*bt)*sb*ar;
     }
     // (T, beta) at n+1 (sect. 10.2): Newton on the gas energy and momentum against what
     // the radiation loses, every iterate with all numerators N_d >= 0 (I >= 0)
     const int nv = ck_.bv.extent(0) ? 4 : 1;
     Real b0[3] = {0.0, 0.0, 0.0};
     for (int c = 1; c < nv; ++c) {b0[c-1] = ck_.bv(m,c-1,k,j,i);}
-    // (start: T >= T_lo at beta^n, where every N_d = (q + chi*_d) I^sw_d >= 0)
-    Real x[4] = {fmax(ExchangeTemperature(eos, d, a, rhs, tl), tl), b0[0], b0[1], b0[2]};
+    if (frz) {   // (steady_init passes: the gas stays at T^n, beta^n; I^{n+1} = I^sw)
+      tn_(m,ck,cj,ci) = tl;
+      for (int c = 1; c < nv; ++c) {bn_(m,c-1,k,j,i) = b0[c-1];}
+      return;
+    }
+    Real x[4] = {ExchangeTemperature(eos, d, a, rhs, tl), b0[0], b0[1], b0[2]};
     Real r[4], jm[16];
     CscLoc lc{ck_, dir_, nx_, eos, m, k, j, i, n, q, cdt, chi, cha, sr, ar, tl4, e0, d, cl2,
               {b0[0], b0[1], b0[2]}};
+    // (start: the guess, else T^n, beta^n, where every N_d = (q + chi*_d) I^sw_d >= 0)
+    if (!lc.Eval(x, nv, r, jm, false)) {x[0] = tl;}
     int fl = lc.Eval(x, nv, r, jm, false) ? 0 : 1;
     Real pm = 1.0e300;
     for (int it = 0; fl == 0; ++it) {
@@ -743,7 +731,8 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
     if (f[1] + f[2] + f[3] + f[4] > 0) {
       CscFatal("csc_emit: the local (T, beta) Newton failed in " + std::to_string(f[1]) +
                " (I < 0 at the start), " + std::to_string(f[2]) + " (the root leaves I >= "
-               "0: the drag changes the emission more than the sweep allows), " +
+               "0: a thick cell forced DOM or a one-step cooling beyond S* L'/D'; lower "
+               "csc_tau_s or dt), " +
                std::to_string(f[3]) + " (60 iterations), " + std::to_string(f[4]) +
                " (|beta^{n+1}| >= 1/2: beyond the O(v/c) form) cells; lower dt");
     }
@@ -765,12 +754,15 @@ void RadiationVet::CscStep() {
   if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  // extinction of the step's opacity (TraceRays)
+  // extinction of the step's opacity (TraceRays): absorption at the energy mean plus the
+  // scattering chi_s = max(OP_T - OP_E, 0) (C2's lagged source), i.e. max(OP_T, OP_E): a
+  // beam cannot lose energy faster than momentum, so in the thin zone a transport mean
+  // below the absorption mean (Rosseland < Planck) gives way to the absorption mean
   auto iw_ = iw;
   auto opac_ = opac;
   par_for("vet_csc_chi", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
+    iw_(m,VET_IW_KT,k,j,i) = fmax(opac_(m,VET_OP_T,k,j,i), opac_(m,VET_OP_E,k,j,i));
   });
   ScSource();
   ScCutSet();
@@ -858,7 +850,7 @@ void RadiationVet::CscStep() {
     for (int d = 0; d < n; ++d) {
       Real cb, sb;
       ck_.Beta(m, k, j, i, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
-      const Real em = ck_.em ? ck_.op(m,0,k,j,i)*cb*sb*ck_.arad*t4 : 0.0;
+      const Real em = ck_.em ? ck_.op(m,VET_OP_P,k,j,i)*cb*sb*ck_.arad*t4 : 0.0;
       const Real v = cdt*dir_(d,3)*(chi*cb*nx_(m,d,k,j,i) - sr*sb - em);
       x[0] += v;
       for (int c = 0; c < 3; ++c) {x[1+c] += v*dir_(d,c);}
@@ -974,7 +966,7 @@ void RadiationVet::CscBudget(const Real dt) {
         ck_.Beta(m, k + ks, j + js, i + is, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
         // csc_emit: the emission at T^{n+1}, and the loss of what the readers took (the
         // sweep's I^sw, before the local increment)
-        const Real ca = em ? op_(m,0,k+ks,j+js,i+is)*cb : 0.0, se = ca*sb*arad_*t4;
+        const Real ca = em ? op_(m,VET_OP_P,k+ks,j+js,i+is)*cb : 0.0, se = ca*sb*arad_*t4;
         Real c0 = cb, s0 = sb;   // (the sweep's Doppler factors, at beta^n)
         if (em && bo_.extent(0)) {
           const Real x0 = dir_(d,0)*bo_(m,0,k+ks,j+js,i+is) +
@@ -982,7 +974,7 @@ void RadiationVet::CscBudget(const Real dt) {
           c0 = 1.0 - x0;
           s0 = (1.0 + x0)*(1.0 + x0)*(1.0 + x0);
         }
-        const Real ss = s0*(op_(m,0,k+ks,j+js,i+is)*c0*arad_*tl4 + sr);
+        const Real ss = s0*(op_(m,VET_OP_P,k+ks,j+js,i+is)*c0*arad_*tl4 + sr);
         const Real isw = em ? ((1.0/cdt + chi*cb)*in - se - sr*sb + ss)/(1.0/cdt + chi*c0) : in;
         const Real oz = cdt*w*lz_(m,d,k,j,i)*isw;
         const Real rw = mir ? in_(m,n+d,k+ks,j+js,i+is) : 0.0;   // (mirror walls)
