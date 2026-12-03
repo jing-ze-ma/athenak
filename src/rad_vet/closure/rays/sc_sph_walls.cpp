@@ -347,8 +347,9 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   const int isrc = up ? indcs.ie : indcs.is, idst = up ? (indcs.is - 1) : (indcs.ie + 1);
   const int side = up ? 0 : 1;   // (the receiver's side of the interface)
   const int c3 = (indcs.nx3 > 1) ? indcs.nx3 + 2*ng : 1;
-  // (made once per shape: the pack writes every record cell, FillCC every ghost read)
-  if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) != nv ||
+  // (made once, grown to the widest nv; zero outside the cells a call writes, which
+  // it zeroes again after its take: the pack's plane and FillCC's ghost planes)
+  if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) < nv ||
       vgd_x1lay_t.extent_int(2) != c3) {
     vgd_x1lay_t = DvceArray5D<Real>("vet_vgd_x1lay", nmb1 + 1, nv, c3,
                                     indcs.nx2 + 2*ng, indcs.nx1 + 2*ng);
@@ -396,6 +397,12 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
     // receiver takes the cell's S there, as the inward pass's own estimate)
     if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
     r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst)) : v;
+  });
+  const int is = indcs.is, ie = indcs.ie, n2g = indcs.nx2 + 2*ng;
+  par_for("vet_vgd_x1lay_zero", vgd_cur, 0, nmb1, 0, nv - 1, 0, c3*n2g - 1, 0, 2*ng,
+  KOKKOS_LAMBDA(const int m, const int q, const int t, const int a) {
+    const int i = (a < ng) ? (is - 1 - a) : ((a < 2*ng) ? (ie + 1 + a - ng) : isrc);
+    t_(m,q,t/n2g,t % n2g,i) = 0.0;
   });
 }
 
