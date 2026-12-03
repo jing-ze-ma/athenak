@@ -1753,6 +1753,21 @@ class RadiationVet {
   void CscBuild();
   void CscBalance();
   void CscEmit(const int phase, const Real dt);
+  // C4 moving interface (felim3/DESIGN.md sect. 11; C2b calls these at the end of an
+  // accepted step): the global zone map; csc_lz after a re-zoning; MOM -> DOM (sw = +1)
+  // and DOM -> MOM (sw = -1) conversions, amounts (m, 4, k, j, i): V E, V F/c Cartesian
+  void CscZoneMap();
+  void CscRezone();
+  void CscToDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em,
+                const DvceArray5D<Real> &rem);
+  void CscFromDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em);
+  int csc_rzx = 0;                // the measured reader reach X (CscBuild)
+  Real csc_rzfmax = 0.99;         // <rad_vet>/csc_rz_fmax: the max-entropy |f| cap
+  int csc_rzn[2] = {0, 0};        // MOM -> DOM conversions so far, of them clamped
+  int csc_rztest = 0;             // <rad_vet>/csc_rz_test: the round-trip gate's cycle
+  void CscRzTest();
+  int csc_rzflip = 0;             // <rad_vet>/csc_rz_flip: the csc_lz gate's cycle
+  void CscRzFlip();
   bool csc_em = false;            // csc_emit (C3): emission at T^{n+1}, the gas energy
   DvceArray4D<Real> csc_tn;       // (m, k, j, i) T^{n+1} of the DOM cells
   DvceArray5D<Real> csc_bn;       // (m, 3, k, j, i) beta^{n+1} (with csc_bv; ghosts)

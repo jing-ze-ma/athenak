@@ -239,6 +239,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");
+  // C4 (read only when named): the max-entropy |f| cap; the round-trip gate's cycle
+  if (pin->DoesParameterExist("rad_vet","csc_rz_fmax")) {
+    csc_rzfmax = pin->GetReal("rad_vet","csc_rz_fmax");
+  }
+  if (pin->DoesParameterExist("rad_vet","csc_rz_flip")) {
+    csc_rzflip = pin->GetInteger("rad_vet","csc_rz_flip");
+  }
+  if (pin->DoesParameterExist("rad_vet","csc_rz_test")) {
+    csc_rztest = pin->GetInteger("rad_vet","csc_rz_test");
+  }
   if (pin->DoesParameterExist("rad_vet","csc_reach")) {
     csc_reach = pin->GetInteger("rad_vet","csc_reach");
   }

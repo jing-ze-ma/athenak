@@ -107,6 +107,44 @@ struct CscLoc {
   }
 };
 
+// the readers of donor u (shell i, global ju, ku) along n, by the one gather rule
+// (CscVisit): f(ic, jc, kc, x, vsh, vl), x = the reader's volume x its weight on u, vsh
+// a reader shell beyond the mesh, vl a reader beyond a theta wall.  An outward u feeds
+// shell i + 1; an inward one shell i - 1, the turned rays of its own shell and (near the
+// tangent) the outward rays of shell i + 1; every reader lies within the measured reach
+// X of u's column
+template <class A, class F>
+KOKKOS_INLINE_FUNCTION void CscReaders(const CscGeo &g, const Real nx, const Real ny,
+                                       const Real nz, const int m, const int i,
+                                       const int ju, const int ku, const int is,
+                                       const int ie, const bool fst, const bool tp,
+                                       const int X, const A &cx1v, const A &cx1f, F &&f) {
+  const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
+  for (int p = 0; p < 3; ++p) {
+    if ((!inw || g.slab) && p > 0) {break;}
+    const int ic = inw ? i - 1 + p : i + 1;
+    const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
+    const int j0 = ju - X, k0 = ku - X;
+    const int nj = (g.p2 && 2*X + 2 > g.n2) ? g.n2 : (2*X + 2);
+    const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*X + 2 > g.n3) ? g.n3 : (2*X + 2));
+    for (int kk = 0; kk < nk; ++kk) {
+      for (int jj = 0; jj < nj; ++jj) {
+        const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
+        const bool vl = g.Out(jw, kw);
+        const int jc = g.J(jw), kc = g.K(kw);
+        Real x = 0.0;
+        int jc0, kc0;
+        CscVisit(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
+                 !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
+                 [&](const int iu, const int J, const int K, const Real w) {
+          if (iu == i && g.J(J) == ju && g.K(K) == ku) {x += w;}
+        });
+        f(ic, jc, kc, x*g.Vol(cx1f, m, ic, jc), vsh, vl);
+      }
+    }
+  }
+}
+
 // solve jm dx = r (nv x nv of the 4 x 4 row-major jm; partial pivoting)
 KOKKOS_INLINE_FUNCTION void CscSolve(Real *jm, Real *r, Real *dx, const int nv) {
   for (int c = 0; c < nv; ++c) {
@@ -219,28 +257,7 @@ void RadiationVet::CscInit() {
   Kokkos::deep_copy(csc_k.ox, oxh);
   csc_k.n1g = mi.nx1;
   if (csc_zm.is_allocated()) {
-    auto zh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_zm);
-    auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
-    std::vector<int8_t> z(static_cast<size_t>(mi.nx1)*mi.nx2*mi.nx3, 0);
-    for (int m = 0; m < nmb; ++m) {
-      for (int k = 0; k < id.nx3; ++k) {
-        for (int j = 0; j < id.nx2; ++j) {
-          for (int i = 0; i < id.nx1; ++i) {
-            const size_t c = (static_cast<size_t>(oh(m,1) + k)*mi.nx2 + oh(m,0) + j)*
-                             mi.nx1 + oxh(m) + i;
-            z[c] = (zh(m,k+id.ks,j+id.js,i+id.is) != 0) ? 1 : 0;
-          }
-        }
-      }
-    }
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, z.data(), static_cast<int>(z.size()), MPI_INT8_T, MPI_MAX,
-                  MPI_COMM_WORLD);
-#endif
-    Kokkos::realloc(csc_k.zg, z.size());
-    auto zgh = Kokkos::create_mirror_view(csc_k.zg);
-    for (size_t c = 0; c < z.size(); ++c) {zgh(c) = z[c];}
-    Kokkos::deep_copy(csc_k.zg, zgh);
+    CscZoneMap();
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();
@@ -341,6 +358,7 @@ void RadiationVet::CscBuild() {
              std::to_string(vgd_w) + "); raise <rad_vet>/csc_xr by the difference");
   }
   const int X = need + csc_reach;   // (the candidate window)
+  csc_rzx = X;
   repro::ReproVal<4> v;
   Kokkos::parallel_reduce("vet_csc_loss", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*n*nkji),
@@ -382,44 +400,20 @@ void RadiationVet::CscBuild() {
     a.s[1].Add(vu*ar);
     if (mir) {bw_(m,d,k,j,i-is) = bw;}
     bt_(m,d,k,j,i-is) = b;
-    const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
     Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0;
     const int ig0 = ck_.ox(m) - is;
     const bool udom = ck_.Dom(ig0 + i, ju, ku);
-    for (int p = 0; p < 3; ++p) {
-      // readers: an outward u feeds shell i + 1; an inward one shell i - 1, the turned
-      // rays of its own shell and (near the tangent) the outward rays of shell i + 1
-      if ((!inw || g.slab) && p > 0) {break;}
-      const int ic = inw ? i - 1 + p : i + 1;
-      const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
-      // the window: every donor lies within X of its reader's column (the measured
-      // reach of all gathers), so every reader of u lies within X of u's
-      const int R = X, j0 = ju - R, k0 = ku - R;
-      const int nj = (g.p2 && 2*R + 2 > g.n2) ? g.n2 : (2*R + 2);
-      const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*R + 2 > g.n3) ? g.n3 : (2*R + 2));
-      for (int kk = 0; kk < nk; ++kk) {
-        for (int jj = 0; jj < nj; ++jj) {
-          const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
-          const bool vl = g.Out(jw, kw);
-          const int jc = g.J(jw), kc = g.K(kw);
-          Real x = 0.0;
-          int jc0, kc0;
-          CscVisit(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
-                   !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
-                   [&](const int iu, const int J, const int K, const Real w) {
-            if (iu == i && g.J(J) == ju && g.K(K) == ku) {x += w;}
-          });
-          x *= g.Vol(cx1f, m, ic, jc);
-          if (vsh || vl) {
-            xs += x;
-            if (vl && !vsh) {ws += x;}   // (beyond a theta wall)
-          } else {
-            cs += x;
-            if (ck_.Dom(ig0 + ic, jc, kc) != udom) {zs += x;}   // (the other zone)
-          }
-        }
+    CscReaders(g, nx, ny, nz, m, i, ju, ku, is, ie, fst, tp, X, cx1v, cx1f,
+               [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
+                   const bool vl) {
+      if (vsh || vl) {
+        xs += x;
+        if (vl && !vsh) {ws += x;}   // (beyond a theta wall)
+      } else {
+        cs += x;
+        if (ck_.Dom(ig0 + ic, jc, kc) != udom) {zs += x;}   // (the other zone)
       }
-    }
+    });
     lt_(m,d,k,j,i-is) = (cs + xs)/vu;
     xt_(m,d,k,j,i-is) = xs/vu;
     lz_(m,d,k,j,i-is) = zs/vu;
@@ -447,6 +441,410 @@ void RadiationVet::CscBuild() {
     CscFatal("the loss table missed readers of some cells (the adjoint is not the "
              "gather's: energy would not be conserved); raise <rad_vet>/csc_reach");
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscZoneMap
+//! \brief the global zone map csc_k.zg (int8 per global cell, 1 DOM) from csc_zm (C2)
+
+void RadiationVet::CscZoneMap() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  auto &mi = pm->mesh_indcs;
+  const int nmb = pmy_pack->nmb_thispack;
+  auto oxh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_k.ox);
+  auto zh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_zm);
+  auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+  std::vector<int8_t> z(static_cast<size_t>(mi.nx1)*mi.nx2*mi.nx3, 0);
+  for (int m = 0; m < nmb; ++m) {
+    for (int k = 0; k < id.nx3; ++k) {
+      for (int j = 0; j < id.nx2; ++j) {
+        for (int i = 0; i < id.nx1; ++i) {
+          const size_t c = (static_cast<size_t>(oh(m,1) + k)*mi.nx2 + oh(m,0) + j)*
+                           mi.nx1 + oxh(m) + i;
+          z[c] = (zh(m,k+id.ks,j+id.js,i+id.is) != 0) ? 1 : 0;
+        }
+      }
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, z.data(), static_cast<int>(z.size()), MPI_INT8_T, MPI_MAX,
+                MPI_COMM_WORLD);
+#endif
+  Kokkos::realloc(csc_k.zg, z.size());
+  auto zgh = Kokkos::create_mirror_view(csc_k.zg);
+  for (size_t c = 0; c < z.size(); ++c) {zgh(c) = z[c];}
+  Kokkos::deep_copy(csc_k.zg, zgh);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscRezone
+//! \brief C4 (felim3/DESIGN.md sect. 11.5), after C2b changed csc_zm: the new global map,
+//! and the loss share to other-zone readers csc_lz (x phi) of every (cell, direction)
+//! whose reader window holds a cell that changed zone (the build's reader search, the
+//! rest of the tables is geometric)
+
+void RadiationVet::CscRezone() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  Kokkos::View<int8_t*, DevMemSpace> zo("csc_zg_old", csc_k.zg.extent(0));
+  Kokkos::deep_copy(zo, csc_k.zg);
+  CscZoneMap();
+  const CscK ck_ = csc_k;
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto lz_ = csc_lz, ph_ = csc_ph;
+  const int X = csc_rzx, n1g = csc_k.n1g;
+  int nre = 0;
+  Kokkos::parallel_reduce("vet_csc_rezone", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*n*nx3*nx2*nx1),
+  KOKKOS_LAMBDA(const int idx, int &cnt) {
+    int t = idx;
+    const int i = t % nx1 + is;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    const int ju = o_(m,0) + j, ku = o_(m,1) + k, ig0 = ck_.ox(m) - is;
+    // (the prefilter: a changed cell among u and its candidate readers)
+    auto ch = [&](const int ig, const int jg, const int kg) {
+      if (ig < 0 || ig >= n1g || g.Out(jg, kg)) {return false;}
+      const int64_t c = (static_cast<int64_t>(g.K(kg))*g.n2 + g.J(jg))*n1g + ig;
+      return zo(c) != ck_.zg(c);
+    };
+    bool any = ch(ig0 + i, ju, ku);
+    const int nk = (g.slab && !g.z3) ? 0 : X + 1;
+    for (int ic = i - 1; ic <= i + 1 && !any; ++ic) {
+      for (int kw = ku - nk; kw <= ku + nk && !any; ++kw) {
+        for (int jw = ju - X; jw <= ju + X + 1 && !any; ++jw) {any = ch(ig0 + ic, jw, kw);}
+      }
+    }
+    if (!any) {return;}
+    const bool udom = ck_.Dom(ig0 + i, ju, ku);
+    Real zs = 0.0;
+    CscReaders(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, ju, ku, is, ie,
+               (x1f_(m) & 1) != 0, (x1f_(m) & 2) != 0, X, cx1v, cx1f,
+               [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
+                   const bool vl) {
+      if (!vsh && !vl && ck_.Dom(ig0 + ic, jc, kc) != udom) {zs += x;}
+    });
+    lz_(m,d,k,j,i-is) = zs/g.Vol(cx1f, m, i, ju)*ph_(m,d,k,j,i-is);   // (as the build)
+    ++cnt;
+  }, Kokkos::Sum<int>(nre));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &nre, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("CSC rezone: csc_lz rebuilt for %d (cell, direction)\n", nre);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscToDom
+//! \brief C4 MOM -> DOM (sect. 11.3) for the cells with sw = +1: em(m, 0..3, k, j, i) the
+//! cell's amounts V E and V F/c (Cartesian; C2b folds the G buffer and the faces' shares
+//! in); I_d = E a_d into csc_nx, a_d = exp(b.n_d)/sum w exp(b.n) the max-entropy shape of
+//! f = F/(cE), b by Newton on the convex dual log Z(b) - b.f (Hessian: the shape's
+//! covariance) with backtracking; |f| beyond csc_rz_fmax times the set's reach along f
+//! (the hull of its directions) is reduced along f (counted).  rem(m,
+//! 0..3, k, j, i): the amounts V E, V F/c the rays do not hold (the gas takes them, C2b)
+
+void RadiationVet::CscToDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em,
+                            const DvceArray5D<Real> &rem) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int js = id.js, ks = id.ks, n = vgd_n, nch = csc_nx.extent_int(1);
+  const Real fmx = csc_rzfmax;
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto nx_ = csc_nx;
+  int nc[3] = {0, 0, 0};   // (converted, clamped, no convergence)
+  Kokkos::parallel_reduce("vet_csc_todom", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+                          DevExeSpace(), {0, id.ks, id.js, id.is},
+                          {pmy_pack->nmb_thispack, id.ke + 1, id.je + 1, id.ie + 1}),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &a0, int &a1,
+                int &a2) {
+    if (sw(m,k,j,i) != 1) {return;}
+    for (int c = 0; c < 4; ++c) {rem(m,c,k,j,i) = 0.0;}
+    ++a0;
+    const Real ve = em(m,0,k,j,i), vol = g.Vol(cx1f, m, i, o_(m,0) + j - js);
+    Real f[3] = {0.0, 0.0, 0.0}, fm = 0.0;
+    if (ve > 0.0) {
+      for (int c = 0; c < 3; ++c) {f[c] = em(m,1+c,k,j,i)/ve;}
+      fm = sqrt(SQR(f[0]) + SQR(f[1]) + SQR(f[2]));
+    }
+    // the cap: fmax of the set's own reach along f (its support function: a discrete set's
+    // shapes cannot exceed the hull of its directions); beyond, reduced along f (the rest
+    // to the gas)
+    Real hs0 = 0.0;
+    for (int d = 0; d < n && fm > 0.0; ++d) {
+      hs0 = fmax(hs0, (f[0]*dir_(d,0) + f[1]*dir_(d,1) + f[2]*dir_(d,2))/fm);
+    }
+    if (fm > fmx*hs0) {
+      for (int c = 0; c < 3; ++c) {f[c] *= fmx*hs0/fm;}
+      ++a1;
+    }
+    // the dual: Phi(b) = log sum_d w_d exp(b.n_d) - b.f
+    auto phi = [&](const Real *b, Real *gr, Real *hs) {
+      Real mx = -1.0e300;
+      for (int d = 0; d < n; ++d) {
+        mx = fmax(mx, b[0]*dir_(d,0) + b[1]*dir_(d,1) + b[2]*dir_(d,2));
+      }
+      Real z = 0.0, m1[3] = {0.0, 0.0, 0.0}, m2[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+      for (int d = 0; d < n; ++d) {
+        const Real o[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        const Real e = dir_(d,3)*exp(b[0]*o[0] + b[1]*o[1] + b[2]*o[2] - mx);
+        z += e;
+        for (int a = 0; a < 3; ++a) {
+          m1[a] += e*o[a];
+          for (int c = 0; c < 3; ++c) {m2[3*a+c] += e*o[a]*o[c];}
+        }
+      }
+      for (int a = 0; a < 3; ++a) {
+        gr[a] = m1[a]/z - f[a];
+        for (int c = 0; c < 3; ++c) {hs[4*a+c] = m2[3*a+c]/z - m1[a]*m1[c]/(z*z);}
+      }
+      return log(z) + mx - (b[0]*f[0] + b[1]*f[1] + b[2]*f[2]);
+    };
+    Real b[3], gr[3], hs[16];
+    bool ok = false, cl = false;
+    // (a target outside the set's reach has no shape: reduced along f until one exists,
+    // counted with the clamps)
+    for (int tr = 0; tr < 40 && !ok; ++tr) {
+      if (tr > 0) {
+        for (int c = 0; c < 3; ++c) {f[c] *= 0.97;}
+        cl = true;
+      }
+      b[0] = b[1] = b[2] = 0.0;
+      Real pv = phi(b, gr, hs);
+      for (int it = 0; it < 100 && !ok; ++it) {
+        if (sqrt(SQR(gr[0]) + SQR(gr[1]) + SQR(gr[2])) <= 1.0e-13) {ok = true; break;}
+        Real dx[3], rr[3] = {gr[0], gr[1], gr[2]};
+        CscSolve(hs, rr, dx, 3);
+        const Real sl = -(gr[0]*dx[0] + gr[1]*dx[1] + gr[2]*dx[2]);
+        Real lam = 1.0, bn[3], g2[3], h2[16], pn = pv;
+        for (int ls = 0; ls < 60; ++ls, lam *= 0.5) {
+          for (int c = 0; c < 3; ++c) {bn[c] = b[c] - lam*dx[c];}
+          pn = phi(bn, g2, h2);
+          // (Armijo, or a smaller gradient: near the root Phi's change is below its
+          // round-off, and the gradient keeps the quadratic convergence)
+          if (pn <= pv + 1.0e-4*lam*sl || lam < 1.0e-12 ||
+              SQR(g2[0]) + SQR(g2[1]) + SQR(g2[2]) < SQR(gr[0]) + SQR(gr[1]) + SQR(gr[2])) {
+            break;
+          }
+        }
+        if (!(pn <= pv) && lam < 1.0e-12) {break;}   // (stalled at the round-off floor)
+        for (int c = 0; c < 3; ++c) {b[c] = bn[c]; gr[c] = g2[c];}
+        for (int c = 0; c < 16; ++c) {hs[c] = h2[c];}
+        pv = pn;
+      }
+      ok = ok || sqrt(SQR(gr[0]) + SQR(gr[1]) + SQR(gr[2])) <= 1.0e-10;
+    }
+    if (cl && fm <= fmx*hs0) {++a1;}
+    if (!ok) {++a2;}
+    // I_d = E a_d, and what the rays hold
+    Real mx = -1.0e300, z = 0.0;
+    for (int d = 0; d < n; ++d) {
+      mx = fmax(mx, b[0]*dir_(d,0) + b[1]*dir_(d,1) + b[2]*dir_(d,2));
+    }
+    for (int d = 0; d < n; ++d) {
+      z += dir_(d,3)*exp(b[0]*dir_(d,0) + b[1]*dir_(d,1) + b[2]*dir_(d,2) - mx);
+    }
+    Real h[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      const Real v = (ve > 0.0 ? ve/vol : 0.0)*
+                     exp(b[0]*dir_(d,0) + b[1]*dir_(d,1) + b[2]*dir_(d,2) - mx)/z;
+      nx_(m,d,k,j,i) = v;
+      h[0] += vol*dir_(d,3)*v;
+      for (int c = 0; c < 3; ++c) {h[1+c] += vol*dir_(d,3)*dir_(d,c)*v;}
+    }
+    for (int d = n; d < nch; ++d) {nx_(m,d,k,j,i) = 0.0;}   // (mirror walls: none)
+    for (int c = 0; c < 4; ++c) {rem(m,c,k,j,i) = em(m,c,k,j,i) - h[c];}
+  }, nc[0], nc[1], nc[2]);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, nc, 3, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  csc_rzn[0] += nc[0];
+  csc_rzn[1] += nc[1];
+  if (nc[2] > 0) {CscFatal("CscToDom: the max-entropy shape did not converge in " +
+                           std::to_string(nc[2]) + " cells");}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscFromDom
+//! \brief C4 DOM -> MOM (sect. 11.4) for the cells with sw = -1: em(m, 0..3, k, j, i) =
+//! the cell's amounts V sum w I (+ the mirror walls' energy in transit, channels
+//! n..2n-1) and V sum w n I (= V F/c, Cartesian); the transit channels are zeroed
+
+void RadiationVet::CscFromDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int js = id.js, n = vgd_n, nch = csc_nx.extent_int(1);
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto nx_ = csc_nx;
+  par_for("vet_csc_fromdom", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (sw(m,k,j,i) != -1) {return;}
+    const Real vol = g.Vol(cx1f, m, i, o_(m,0) + j - js);
+    Real h[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      const Real v = vol*dir_(d,3)*nx_(m,d,k,j,i);
+      h[0] += v;
+      for (int c = 0; c < 3; ++c) {h[1+c] += v*dir_(d,c);}
+    }
+    for (int d = n; d < nch; ++d) {
+      h[0] += nx_(m,d,k,j,i);
+      nx_(m,d,k,j,i) = 0.0;
+    }
+    for (int c = 0; c < 4; ++c) {em(m,c,k,j,i) = h[c];}
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscRzTest
+//! \brief csc_rz_test (a gate, read only when named): at that cycle every DOM cell goes
+//! DOM -> MOM -> DOM (CscFromDom, CscToDom) in place; prints what the rays do not hold
+//! (relative to the cell's V E), the clamps and the least I
+
+void RadiationVet::CscRzTest() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const CscK ck_ = csc_k;
+  auto o_ = vgd_lg.o;
+  DvceArray4D<int> sw("csc_rz_sw", nmb, u0.extent_int(2), u0.extent_int(3),
+                      u0.extent_int(4));
+  DvceArray5D<Real> em("csc_rz_em", nmb, 4, u0.extent_int(2), u0.extent_int(3),
+                       u0.extent_int(4));
+  DvceArray5D<Real> rm("csc_rz_rem", nmb, 4, u0.extent_int(2), u0.extent_int(3),
+                       u0.extent_int(4));
+  par_for("vet_csc_rzt", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    sw(m,k,j,i) = ck_.Dom(ck_.ox(m) + i - is, o_(m,0) + j - js, o_(m,1) + k - ks) ? -1 : 0;
+  });
+  CscFromDom(sw, em);
+  Kokkos::deep_copy(sw, 0);
+  par_for("vet_csc_rzt2", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+          id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    sw(m,k,j,i) = ck_.Dom(ck_.ox(m) + i - is, o_(m,0) + j - js, o_(m,1) + k - ks) ? 1 : 0;
+  });
+  const int c0 = csc_rzn[1];
+  CscToDom(sw, em, rm);
+  auto nx_ = csc_nx;
+  // (the cells with |f| <= 0.2, the range MOM -> DOM converts: F/c and the count of
+  // remainders above round-off, i.e. clamps)
+  Real r[4] = {0.0, 0.0, 0.0, 1.0e300};
+  int nl = 0;
+  Kokkos::parallel_reduce("vet_csc_rzt3", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+                          DevExeSpace(), {0, id.ks, id.js, id.is},
+                          {nmb, id.ke + 1, id.je + 1, id.ie + 1}),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &e, Real &f,
+                Real &fl, Real &mn, int &cl) {
+    if (sw(m,k,j,i) != 1 || !(em(m,0,k,j,i) > 0.0)) {return;}
+    const Real ve = em(m,0,k,j,i);
+    e = fmax(e, fabs(rm(m,0,k,j,i))/ve);
+    const Real rf = sqrt(SQR(rm(m,1,k,j,i)) + SQR(rm(m,2,k,j,i)) + SQR(rm(m,3,k,j,i)))/ve;
+    f = fmax(f, rf);
+    if (SQR(em(m,1,k,j,i)) + SQR(em(m,2,k,j,i)) + SQR(em(m,3,k,j,i)) <= 0.04*ve*ve) {
+      fl = fmax(fl, rf);
+      if (rf > 1.0e-12) {++cl;}
+    }
+    for (int d = 0; d < n; ++d) {mn = fmin(mn, nx_(m,d,k,j,i));}
+  }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]), Kokkos::Max<Real>(r[2]),
+     Kokkos::Min<Real>(r[3]), Kokkos::Sum<int>(nl));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, r, 3, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &r[3], 1, MPI_ATHENA_REAL, MPI_MIN, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("CSC rz_test cycle %d: round trip of %d cells, rem/VE max: E %.3e F/c %.3e;"
+                " |f| <= 0.2: F/c %.3e, above 1e-12 in %d; clamped %d; min I %.3e\n",
+                pmy_pack->pmesh->ncycle, csc_rzn[0], r[0], r[1], r[2], nl,
+                csc_rzn[1] - c0, r[3]);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscRzFlip
+//! \brief csc_rz_flip (a gate, read only when named, no zones): at that cycle the middle
+//! global shell turns MOM; csc_lz by CscRezone (incremental) against a full CscBuild with
+//! that map; then the map and every table are restored (the run continues bitwise)
+
+void RadiationVet::CscRzFlip() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n1g = csc_k.n1g, is = id.is;
+  auto cp = [](const DvceArray5D<Real> &a) {
+    DvceArray5D<Real> b("csc_rzf", a.extent(0), a.extent(1), a.extent(2), a.extent(3),
+                        a.extent(4));
+    Kokkos::deep_copy(b, a);
+    return b;
+  };
+  auto lt0 = cp(csc_lt), xt0 = cp(csc_xt), bt0 = cp(csc_bt), lz0 = cp(csc_lz);
+  DvceArray5D<Real> xw0, bw0;
+  if (csc_mir) {xw0 = cp(csc_xw); bw0 = cp(csc_bw);}
+  // the all-DOM map, then the flip
+  Kokkos::realloc(csc_zm, nmb, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  Kokkos::deep_copy(csc_zm, 1);
+  CscZoneMap();
+  auto zm = csc_zm;
+  auto ox = csc_k.ox;
+  par_for("vet_csc_rzf", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (ox(m) + i - is == n1g/2) {zm(m,k,j,i) = 0;}
+  });
+  CscRezone();
+  auto lzi = cp(csc_lz);
+  CscBuild();   // (the full rebuild with the flipped map: raw tables, then x phi)
+  auto lz_ = csc_lz, ph_ = csc_ph, li = lzi;
+  Real mx = 0.0, sc = 0.0;
+  const int n = vgd_n, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  Kokkos::parallel_reduce("vet_csc_rzf2", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*n*nx3*nx2*nx1),
+  KOKKOS_LAMBDA(const int idx, Real &a, Real &b) {
+    int t = idx;
+    const int i = t % nx1;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    a = fmax(a, fabs(lz_(m,d,k,j,i)*ph_(m,d,k,j,i) - li(m,d,k,j,i)));
+    b = fmax(b, fabs(li(m,d,k,j,i)));
+  }, Kokkos::Max<Real>(mx), Kokkos::Max<Real>(sc));
+#if MPI_PARALLEL_ENABLED
+  Real r[2] = {mx, sc};
+  MPI_Allreduce(MPI_IN_PLACE, r, 2, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+  mx = r[0];
+  sc = r[1];
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("CSC rz_flip cycle %d: global shell %d to MOM; csc_lz incremental vs full "
+                "rebuild max |diff| %.3e (max lz %.3e)\n", pmy_pack->pmesh->ncycle, n1g/2,
+                mx, sc);
+  }
+  // restore: no zones, the tables as they were
+  Kokkos::deep_copy(csc_lt, lt0);
+  Kokkos::deep_copy(csc_xt, xt0);
+  Kokkos::deep_copy(csc_bt, bt0);
+  Kokkos::deep_copy(csc_lz, lz0);
+  if (csc_mir) {Kokkos::deep_copy(csc_xw, xw0); Kokkos::deep_copy(csc_bw, bw0);}
+  csc_zm = DvceArray4D<int>();
+  csc_k.zg = Kokkos::View<int8_t*, DevMemSpace>();
 }
 
 //----------------------------------------------------------------------------------------
@@ -765,6 +1163,8 @@ void RadiationVet::CscStep() {
   if (!vray_ready) VetRayInit();
   if (!csc_lt.is_allocated()) CscInit();
   const Real t = pm->time, dt = pm->dt;
+  if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}
+  if (csc_rzflip > 0 && pm->ncycle == csc_rzflip && csc_bal) {CscRzFlip();}
   if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
