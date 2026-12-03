@@ -115,6 +115,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
   const bool eso = esrc_on;
   auto es = esrc;
+  const bool czo = cscz_on;   // (csc_zones: the interface faces' F', below)
   const bool bud = cln_bon;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
@@ -210,9 +211,30 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
           fw[2*n+sd] = (q > 1.0e-8) ? -expm1(-q)/q : 1.0;
         }
       }
-      for (int n = 0; n < 3; ++n) {
-        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-        if (n < x.nf) fs[n] = fw[2*n]*ff(n, k, j, i) + fw[2*n+1]*ff(n, k+dk, j+dj, i+di);
+      // csc_zones (DESIGN 9.3): an interface face holds no F; its F' is the net lab flux,
+      // J+ less m's G shared by area (ag: m's interface A/V), less m's advection a E_m
+      Real pt[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, ag = 0.0;
+      auto itf = [&](const int n, const int sd) {
+        const int o = 2*sd - 1, dk = (n == 2), dj = (n == 1), di = (n == 0);
+        return czo && !IsBoundaryFace(x, n, m, k+sd*dk, j+sd*dj, i+sd*di) &&
+               x.cz(m,0,k+o*dk,j+o*dj,i+o*di) > 0.0;
+      };
+      for (int q = 0; q < 2*x.nf; ++q) {
+        if (itf(q/2, q % 2)) ag += DivW(x, q/2, m, k, j, i, q % 2);
+      }
+      for (int n = 0; n < x.nf; ++n) {
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
+          Real f = fw[2*n+sd]*ff(n, kf, jf, iff);
+          if (x.gf) pt[2*n+sd] = x.fc[n](m,CLF_PT,kf,jf,iff);
+          if (itf(n, sd)) {
+            f = FaceFlux(x, CLW_EK, n, m, kf, jf, iff, true) -
+                (sd ? 1.0 : -1.0)*es(m,k,j,i)/ag;
+            pt[2*n+sd] = FaceNormalPart(x, CLW_A1, n, m, kf, jf, iff, k, j, i)*
+                         x.w(m,CLW_EK,k,j,i);
+          }
+          fs[n] += f;
+        }
       }
       if (x.cub) {   // the cell's flux vector (CellVector)
         Real c[6];
@@ -229,10 +251,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         y2 += SQR(0.5*fs[n]/x.c);
         // gflux: a E face by face (cubed sphere: the cell's a E, its face families are
         // not the vector's components)
-        if (n < x.nf && x.gf && !x.cub) {
-          const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-          bp += bt*0.5*(x.fc[n](m,CLF_PT,k,j,i) + x.fc[n](m,CLF_PT,k+dk,j+dj,i+di))/x.c;
-        }
+        if (n < x.nf && x.gf && !x.cub) bp += bt*0.5*(pt[2*n] + pt[2*n+1])/x.c;
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
