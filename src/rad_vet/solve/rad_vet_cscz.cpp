@@ -64,7 +64,7 @@ void CsczFrame(const CscGeo &g, const int jg, const int kg, Real q[3][3]) {
 
 void RadiationVet::CscZones() {
   std::string lack;
-  if (esrc_on) lack += " a problem's esrc (it carries G);";
+  if (esrc_on && !csc_zm.is_allocated()) lack += " a problem's esrc (it carries G);";
   if (force_ref != VET_FREF_NONE && force_ref != VET_FREF_CLEAN) {
     lack += " force_reference other than clean;";
   }
@@ -106,6 +106,8 @@ void RadiationVet::CscZones() {
       s1 += (z(m,0,k,j,i) != z(m,0,k-(d == 2),j-(d == 1),i-(d == 0))) ? 1.0 : 0.0;
     }
   });
+  auto &mi = pmy_pack->pmesh->mesh_indcs;
+  cscz_all = (n[0] == static_cast<Real>(mi.nx1)*mi.nx2*mi.nx3);
   if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> csc_zones: %.0f DOM cells (g > %.3g, tau_c < %.3g), %.0f "
                 "interface faces (lower faces)\n", n[0], c0, ts, n[1]);
@@ -143,7 +145,10 @@ void RadiationVet::CscZFaces() {
 //! gas)
 
 void RadiationVet::CscZBefore() {
-  if (!csc_zm.is_allocated()) CscZones();
+  // (also after a dt_retry of the run's first step: its checkpoint had no zone, G, esrc)
+  if (!csc_zm.is_allocated() || !cscz_z.is_allocated() || !esrc.is_allocated()) {
+    CscZones();
+  }
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto z = cscz_z;
   auto es = esrc;

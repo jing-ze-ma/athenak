@@ -1789,6 +1789,7 @@ class RadiationVet {
   bool cscz_cap = false;          // force_reference = clean captured in this solve
   bool cscz_gas = false;          // csc_dom_gas: the DOM gas takes csc_xe
   bool cscz_emit = false;         // csc_emit (C3): csc_sr without the emission
+  bool cscz_all = false;          // every cell DOM: no MOM rows, no staggered solve
   Real cscz_gdt = 0.0;            // dt of the DOM step that made the G buffer
   bool cscz_gst = false;          // ...a steady_init pass (rescaled at the first step)
   DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
