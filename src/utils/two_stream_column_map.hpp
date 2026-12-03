@@ -80,6 +80,10 @@ class ColumnMap {
     }
   }
 
+  // (public: nvcc's extended lambdas need an accessible enclosing function)
+  void Exchange(const DvceArray4D<Real> &rec);   // rec's rows into stg
+  void Weights();                                // wown, wst (from the constructor)
+
  private:
   Mesh *pmesh;
   int nx2, nx3;
@@ -92,7 +96,6 @@ class ColumnMap {
   DvceArray4D<Real> wst;               // (m, q, rmax nx3, rmax nx2): staged solid angles
   DvceArray3D<Real> wown;              // (m, nx3, nx2): the own cells' solid angles
   DvceArray1D<Real> sbuf, rbuf;
-  void Exchange(const DvceArray4D<Real> &rec);   // rec's rows into stg
 };
 
 }  // namespace two_stream_rt

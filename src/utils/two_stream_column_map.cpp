@@ -105,7 +105,18 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
   std::vector<int> hf(nrow);
   for (int r = 0; r < nrow; ++r) hf[r] = fac(r);
   up(rfac, hf, "tscm_fac");
-  // the cells' solid angles A/r^2 at the top face, the weights of Red::mean and Red::ext
+  Weights();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ColumnMap::Weights
+//! \brief the cells' solid angles A/r^2 at the top face, the weights of Red::mean and
+//! Red::ext, own and staged (a member of its own, not in the constructor: nvcc takes no
+//! extended lambda in a constructor)
+
+void ColumnMap::Weights() {
+  Mesh *pm = pmesh;
+  const int nmb = pm->pmb_pack->nmb_thispack;
   wown = DvceArray3D<Real>("tscm_wown", nmb, nx3, nx2);
   DvceArray4D<Real> wrec("tscm_wrec", nmb, 1, nx3, nx2);
   auto a1 = pm->pmb_pack->pcoord->area.x1f;
