@@ -61,9 +61,9 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
   DvceArray1D<Real> rmc("cln_rmc", 1);
   const bool fwb = cln_fwb;
-  // (fwb off the cubed sphere and layers: F_ray goes out with the line solves' F, one
-  // exchange; its own two fills become local copies)
-  const bool fwe = fwb && !cub && !pmy_pack->pmesh->layered;
+  // (fwb off the cubed sphere: F_ray goes out with the line solves' F, one exchange; its
+  // own two fills become local copies)
+  const bool fwe = fwb && !cub;
   DvceArray5D<Real> fry, fys;
   if (fwe) {
     auto &a = cln_w.s;

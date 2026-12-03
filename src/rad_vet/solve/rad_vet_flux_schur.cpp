@@ -296,11 +296,11 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
       }
     });
   }
-  // periodic lines (not the cubed sphere or layers, one F sweep): the folds from the
+  // periodic lines (not the cubed sphere, one F sweep): the folds from the
   // gathered segments (FluxTileGather), the same joins in the same order as the rounds
   bool gat[3] = {false, false, false};
   for (int d = 0; d < x.nf; ++d) {
-    gat[d] = per[d] && nbk[d] >= 2 && !cub && !pm->layered && cln_fsweeps <= 1;
+    gat[d] = per[d] && nbk[d] >= 2 && !cub && cln_fsweeps <= 1;
     if (gat[d]) FluxTileGather(d, nk[d], nbk[d]);
   }
   // the passes of rounds of each group of directions (FluxSchur)
@@ -534,7 +534,8 @@ void RadiationVet::FluxTileGather(const int dir, const int nkd, const int nbd) {
       const LogicalLocation &c = pm->lloc_eachmb[pm->gids_eachrank[me] + m];
       for (int o = -ns; o <= ns; ++o) {
         std::array<int, 3> l = {c.lx1, c.lx2, c.lx3};
-        l[dir] = ((l[dir] + o)%nbd + nbd)%nbd;
+        const int nr = nbd/pm->LayF(c.lx1);   // (a layered row's own MeshBlocks)
+        l[dir] = ((l[dir] + o)%nr + nr)%nr;
         gp[m*nw + ns + o] = gl.at(l);
       }
     }
