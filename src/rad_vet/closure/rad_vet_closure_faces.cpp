@@ -196,11 +196,12 @@ void RadiationVet::RayFaceSums() {
   // seam); ring: two slots (sets blk mod 2) with cln_scmem
   const int ns2 = (cln_ring && cln_scmem) ? 2 : 1;
   const int doff = (ns2 == 1) ? 0 : cln_rqm*n;
-  // gl: one radial MeshBlock (sp: no reflecting top): vgd_i itself plus exchanged first
-  // ghost layers, low theta, phi only (cubed sphere, six: all faces), in direction chunks
+  // gl: one radial MeshBlock, or several with the sweep's r faces (vgd_spfs: no x1
+  // ghost is read; sp: no reflecting top): vgd_i itself plus exchanged first ghost
+  // layers, low theta, phi only (cubed sphere, six: all faces), in direction chunks
   const bool six = x.cub && vgd_nb1 == 1 && !cln_scmem;
   const bool gl = (x.sph && !axi && pmy_pack->pmesh->three_d &&
-                   vgd_nb1 == 1 && !cln_scmem) || six;
+                   (vgd_nb1 == 1 || vgd_spfs) && !cln_scmem) || six;
   RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie};
   if (gl) {
     const int ng = indcs.ng;
