@@ -33,6 +33,10 @@
 #include "rad_vet/closure/rays/sc_csc.hpp"
 #include "utils/repro_sum.hpp"
 
+#if MPI_PARALLEL_ENABLED
+#include <mpi.h>
+#endif
+
 namespace radvet {
 
 namespace {
@@ -99,7 +103,7 @@ void RadiationVet::CscInit() {
   csc_k.g = g;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  for (auto *a : {&csc_lt, &csc_xt, &csc_bt}) {
+  for (auto *a : {&csc_lt, &csc_xt, &csc_bt, &csc_ph}) {
     Kokkos::realloc(*a, nmb, n, id.nx3, id.nx2, id.nx1);
   }
   CscBuild();
@@ -122,8 +126,8 @@ void RadiationVet::CscInit() {
   csc_t = -1.0;
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> csc: " << n << " fixed directions, the whole mesh the thin "
-              << "zone; state + tables " << 5*n*sizeof(Real) << " B per cell (I^n, I, "
-              << "L, X, B)" << std::endl;
+              << "zone; state + tables " << 6*n*sizeof(Real) << " B per cell (I^n, I, "
+              << "L, X, B, phi)" << std::endl;
   }
 }
 
@@ -204,12 +208,13 @@ void RadiationVet::CscBuild() {
       const Real th = g.Th(jg), ph = g.Ph(kg);
       const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
       const Real mr = nx*st*cp + ny*st*sp + nz*ct;
-      const Real zr = ru*fabs(mr), p2 = fmax(ru*ru - zr*zr, 0.0);
-      Real tt = 2.0*zr;
-      if (ic != i) {
-        const Real rt = cx1v(m,ic), dc = rt*rt - p2;
-        tt = (mr < 0.0) ? ((dc >= 0.0) ? zr - sqrt(dc) : zr) : (sqrt(fmax(dc, 0.0)) - zr);
-      }
+      // the crossing of shell ic along +n (s = x . n): the other crossing of its own
+      // shell, the far one of a larger shell, the near one of a smaller (else the closest
+      // point)
+      const Real sn = ru*mr, p2 = fmax(ru*ru - sn*sn, 0.0);
+      const Real rt = cx1v(m,ic), dc = rt*rt - p2;
+      const Real tt = (ic == i) ? -2.0*sn : ((ic > i) ? sqrt(fmax(dc, 0.0)) - sn :
+                                             ((dc >= 0.0) ? -sn - sqrt(dc) : -sn));
       const Real xf = ru*st*cp + tt*nx, yf = ru*st*sp + tt*ny, zf = ru*ct + tt*nz;
       const Real rf = sqrt(xf*xf + yf*yf + zf*zf);
       const Real twopi = 2.0*M_PI;
@@ -220,12 +225,11 @@ void RadiationVet::CscBuild() {
     };
     const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
     Real cs = 0.0, xs = 0.0;
-    for (int p = 0; p < 2; ++p) {
-      // readers: an inward u feeds shell i - 1 and turned rays of its own shell, an
-      // outward one shell i + 1
-      if (!inw && p == 1) {break;}
-      if (g.slab && p == 1) {break;}
-      const int ic = inw ? ((p == 0) ? i - 1 : i) : i + 1;
+    for (int p = 0; p < 3; ++p) {
+      // readers: an outward u feeds shell i + 1; an inward one shell i - 1, the turned
+      // rays of its own shell and (near the tangent) the outward rays of shell i + 1
+      if ((!inw || g.slab) && p > 0) {break;}
+      const int ic = inw ? i - 1 + p : i + 1;
       const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
       Real fj, fk, fj1, fk1, fj2, fk2;
       fwd(ju, ku, ic, fj, fk);
@@ -278,7 +282,7 @@ void RadiationVet::CscBuild() {
   const Real col = v.s[0].Value(), gat = v.s[1].Value();
   if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> csc loss table: sum V L_interior %.17e, sum V gather %.17e "
-                "(rel %.3e); uniform field |L ds - 1| max %.3e rms %.3e over %.0f "
+                "(rel %.3e); unbalanced gather |L ds - 1| max %.3e rms %.3e over %.0f "
                 "interior (cell, direction)\n", col, gat,
                 fabs(col - gat)/fmax(gat, 1.0e-300), v.mx,
                 sqrt(v.s[2].Value()/fmax(v.s[3].Value(), 1.0)), v.s[3].Value());
@@ -287,6 +291,78 @@ void RadiationVet::CscBuild() {
     CscFatal("the loss table missed readers of some cells (the adjoint is not the "
              "gather's: energy would not be conserved); raise <rad_vet>/csc_reach");
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscBalance
+//! \brief the balanced gather (felim3/DESIGN.md sect. 8), once per set: phi, the steady
+//! state of the unbalanced scheme with q = chi = 0 and a unit inflow on every boundary
+//! (one sweep, mode 1); then L' = phi L, X' = phi X, and every reader takes P = phi I.
+//! A uniform field is then steady per (cell, direction) and the transport still
+//! telescopes.  Check (mode 2): the balanced steady state with a unit inflow is I = 1
+
+void RadiationVet::CscBalance() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, n = vgd_n;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  csc_k.on = true;
+  csc_k.q = 0.0;
+  csc_k.mode = 1;
+  ScSweepX1();
+  auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph;
+  par_for("vet_csc_bal", DevExeSpace(), 0, nmb1, 0, n - 1, 0, nx3 - 1, 0, nx2 - 1, 0, nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    lt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
+    xt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
+  });
+  csc_k.mode = 2;
+  ScSweepX1();
+  csc_k.on = false;
+  csc_k.mode = 0;
+  // the check: |I - 1| over the (cell, direction) pairs that pass energy (L' > 0); the
+  // ones without a reader (L = 0: phi is 0 only there) counted
+  auto nx_ = csc_nx;
+  Real r[4] = {0.0, 0.0, 0.0, 0.0}, emax = 0.0, pmin = 1.0e300, pmax = 0.0;
+  Kokkos::parallel_reduce("vet_csc_balchk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          (nmb1 + 1)*n*nx3*nx2*nx1),
+  KOKKOS_LAMBDA(const int idx, Real &a0, Real &a1, Real &a2, Real &a3, Real &e, Real &pl,
+                Real &pu) {
+    int t = idx;
+    const int i = t % nx1;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    if (!(lt_(m,d,k,j,i) > 0.0)) {   // (phi = 0 only where L = 0: no reader)
+      a3 += 1.0;
+      return;
+    }
+    const Real x = fabs(nx_(m,d,k+ks,j+js,i+is) - 1.0);
+    a0 += 1.0;
+    a1 += (x > 1.0e-10) ? 1.0 : 0.0;
+    a2 += x*x;
+    e = fmax(e, x);
+    pl = fmin(pl, ph_(m,d,k,j,i));
+    pu = fmax(pu, ph_(m,d,k,j,i));
+  }, Kokkos::Sum<Real>(r[0]), Kokkos::Sum<Real>(r[1]), Kokkos::Sum<Real>(r[2]),
+     Kokkos::Sum<Real>(r[3]), Kokkos::Max<Real>(emax), Kokkos::Min<Real>(pmin),
+     Kokkos::Max<Real>(pmax));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, r, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &emax, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &pmin, 1, MPI_ATHENA_REAL, MPI_MIN, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &pmax, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc balance: phi in [%.4e, %.4e]; uniform-field check |I - 1| "
+                "max %.3e rms %.3e, > 1e-10 in %.0f of %.0f (cell, direction); without a "
+                "reader (L = 0) %.0f\n", pmin, pmax, emax, sqrt(r[2]/fmax(r[0], 1.0)), r[1],
+                r[0], r[3]);
+  }
+  csc_bal = true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -313,13 +389,17 @@ void RadiationVet::CscStep() {
   });
   ScSource();
   ScCutSet();
-  csc_k.on = true;
-  csc_k.q = 1.0/(c_light*dt);
   csc_k.in = csc_in;
+  csc_k.nx = csc_nx;
   csc_k.lt = csc_lt;
   csc_k.bt = csc_bt;
+  csc_k.ph = csc_ph;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
+  if (!csc_bal) CscBalance();
+  csc_k.on = true;
+  csc_k.mode = 0;
+  csc_k.q = 1.0/(c_light*dt);
   Kokkos::fence();
   Kokkos::Timer tm;
   ScSweepX1();
@@ -327,10 +407,9 @@ void RadiationVet::CscStep() {
   const double tsw = tm.seconds();
   csc_k.on = false;
   ScPost();
-  // the new state and its moments (E, cell F) into u0
-  const int js = id.js, ks = id.ks, wb = vgd_w, n = vgd_n;
+  // the moments (E, cell F) of the new state (written by the sweep) into u0
+  const int js = id.js, ks = id.ks, n = vgd_n;
   const CscGeo g = csc_k.g;
-  auto vi_ = vgd_i;
   auto nx_ = csc_nx;
   auto dir_ = vgd_dir;
   auto o_ = vgd_lg.o;
@@ -340,9 +419,7 @@ void RadiationVet::CscStep() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real e = 0.0, f[3] = {0.0, 0.0, 0.0};
     for (int d = 0; d < n; ++d) {
-      const Real v = vi_(m,d,k-ks+wb,j-js+wb,i);
-      nx_(m,d,k,j,i) = v;
-      const Real w = dir_(d,3)*v;
+      const Real w = dir_(d,3)*nx_(m,d,k,j,i);
       e += w;
       for (int c = 0; c < 3; ++c) {f[c] += w*dir_(d,c);}
     }

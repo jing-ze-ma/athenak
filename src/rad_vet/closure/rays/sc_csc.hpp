@@ -65,12 +65,13 @@ struct CscGeo {
   }
 };
 
-// the gather of one (cell, direction): kind 0 none, 1 shell iu (typ 1, or 3 turned),
+// the gather of one (cell, direction): kind 1 shell iu (typ 1, or 3 turned),
 // 2 inner-face inflow, 3 top inflow; chord ds (inflow: to the image cell centre); the
-// corners (k0 + q/2*dk, j0 + q%2) on global unwrapped indices, weights w (0: not read)
+// corners (k0 + q/2*dk, j0 + q%2) on global unwrapped indices, weights w (0: not read),
+// wv the weight of the corners beyond a vacuum edge (inflow)
 struct CscSt {
   int kind = 0, iu = 0, j0 = 0, k0 = 0, dk = 1;
-  Real ds = 1.0;
+  Real ds = 1.0, wv = 0.0;
   Real w[4] = {0.0, 0.0, 0.0, 0.0};
 };
 
@@ -99,7 +100,18 @@ void CscFoot(const CscGeo &g, const Real nx, const Real ny, const Real nz, const
     s.kind = 3;
     return;
   }
-  if (!g.slab && !inw && zr < 1.0e-12*r) {return;}   // tangent at the centre
+  // no upstream cell: the tangent at the centre, or every corner of the other branch
+  // (below): the ray enters as from a vacuum edge (inflow 0; unit in the balance)
+  auto none = [&](const Real dsn) {
+    s.kind = 1;
+    s.iu = i;
+    s.ds = dsn;
+    s.wv = 1.0;
+  };
+  if (!g.slab && !inw && zr < 1.0e-12*r) {   // tangent at the centre
+    none(cx1f(m,i+1) - cx1f(m,i));
+    return;
+  }
   int typ, iu;
   Real ds, dso;
   if (g.slab) {
@@ -132,19 +144,22 @@ void CscFoot(const CscGeo &g, const Real nx, const Real ny, const Real nz, const
   s.k0 = static_cast<int>(floor(fkg));
   s.dk = (g.slab && !g.z3) ? 0 : 1;
   const Real uj = fjg - floor(fjg), uk = fkg - floor(fkg);
-  // corners of the other branch are dropped and the rest renormalised; a corner beyond
-  // a vacuum edge keeps its weight and reads 0
+  // a corner not yet swept is dropped and the rest renormalised: the outward branch
+  // when the ray reads in the inward pass or its own shell (turned); an outward ray from
+  // the shell below reads both branches (the inward one is final after pass 1), so the
+  // near-tangent cells keep their readers.  A corner beyond a vacuum edge keeps its
+  // weight and reads 0
   const bool want_in = inw || (typ == 3);
-  Real ws = 0.0;
+  Real ws = 0.0, wv = 0.0;
   for (int q = 0; q < 4; ++q) {
     const int jq = s.j0 + (q % 2), kq = s.k0 + (q/2)*s.dk;
     Real wq = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
     if (g.Out(jq, kq)) {
       ws += wq;
+      wv += wq;
       wq = 0.0;
     } else {
-      const Real mq = g.Mr(nx, ny, nz, jq, kq);
-      if (want_in ? (mq < 0.0) : (mq >= 0.0)) {
+      if (!want_in || g.Mr(nx, ny, nz, jq, kq) < 0.0) {
         ws += wq;
       } else {
         wq = 0.0;
@@ -152,21 +167,29 @@ void CscFoot(const CscGeo &g, const Real nx, const Real ny, const Real nz, const
     }
     s.w[q] = wq;
   }
-  if (!(ws > 0.0)) {return;}
+  if (!(ws > 0.0)) {
+    none(ds);
+    return;
+  }
   for (int q = 0; q < 4; ++q) {s.w[q] /= ws;}
+  s.wv = wv/ws;
   s.kind = 1;
   s.iu = iu;
   s.ds = ds;
 }
 
-// the sweep's capture (sc_sph_sweep_shell.inc): I^n, the loss table, the inflow source,
-// q = 1/(c dt) and the geometry; on = false: the static closure sweep
+// the sweep's capture (sc_sph_sweep_shell.inc): I^n and the new state, the loss table,
+// the inflow source, the balance factor phi, q = 1/(c dt) and the geometry; on = false:
+// the static closure sweep.  mode 0: a step (the ray array holds P = phi I); 1: phi
+// (q = chi = 0, unit inflow, the unbalanced gather); 2: the balance check (q = chi = 0,
+// unit inflow: I = 1)
 struct CscK {
   bool on = false;
+  int mode = 0;
   Real q = 0.0;
-  int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of in
-  DvceArray5D<Real> in;           // (m, d, k, j, i) cells with ghosts
-  DvceArray5D<Real> lt, bt;       // (m, d, k, j, i) active cells
+  int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of in, nx
+  DvceArray5D<Real> in, nx;       // (m, d, k, j, i) cells with ghosts
+  DvceArray5D<Real> lt, bt, ph;   // (m, d, k, j, i) active cells
   CscGeo g;
 };
 

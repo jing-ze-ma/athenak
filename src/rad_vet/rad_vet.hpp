@@ -1727,6 +1727,8 @@ class RadiationVet {
   DvceArray5D<Real> csc_in, csc_nx;   // I^n, the last sweep (m, d, k, j, i; restart)
   DvceArray5D<Real> csc_lt, csc_xt;   // loss L and its outflow part
   DvceArray5D<Real> csc_bt;           // inflow source B
+  DvceArray5D<Real> csc_ph;           // balance factor phi (CscBalance)
+  bool csc_bal = false;               // the set's gather balanced
   Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
   bool csc_nxv = false;           // csc_nx holds a state (first step, restart)
   Real csc_res[3] = {0.0, 0.0, 0.0};   // max |energy|, |momentum|, |L_z| residual so far
@@ -1734,6 +1736,7 @@ class RadiationVet {
   void CscStep();
   void CscInit();
   void CscBuild();
+  void CscBalance();
   void CscBudget(const Real dt);
 
   // ...in "vet_before_stagen"
