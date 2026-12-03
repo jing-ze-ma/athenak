@@ -1071,9 +1071,12 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
       }
     }
   }
+  // (several MeshBlocks along x1: the x1 ghost shells next to the interior too, the
+  // only ones ScX1Hand fills)
+  const int x1g = (vgd_nb1 > 1) ? 1 : 0;
   for (int i = 0; i < c1; ++i) {
     int wl = 0;
-    if ((i >= indcs.is && i <= indcs.ie) || vgd_nb1 > 1) {
+    if (i >= indcs.is - x1g && i <= indcs.ie + x1g) {
       wl = std::max(vgd_wsh[i], std::max(vgd_wsi[i], vgd_wso[i]));
       wl = std::min(wl, vgd_w);
     }
