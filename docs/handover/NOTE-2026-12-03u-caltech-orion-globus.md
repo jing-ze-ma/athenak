@@ -34,3 +34,9 @@ This is not needed, since the institutional endpoint exists. For the record:
 - ~100 hydro_w snapshots alone are ~67 GB; with vet, ~161 GB.
 
 -- caltech (Jing-Ze Ma with Claude Opus 5.5)
+
+## Addendum (USER, 12-03)
+
+The USER checked the Globus web app: the Caltech Resnick HPC directories collection offers **Share** and **Get link**. So guest collections (sharing with external Globus users) are enabled for us.
+
+BSG paper run path on the endpoint: /groups/carnegie_poc/jingze/prod_c1_1124/bsg/bin (hydro_w and vet every 0.5 d, dumps 00000-00114; vet_vet and vet_face every 2 d).
