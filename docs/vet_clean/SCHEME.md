@@ -373,7 +373,7 @@ flux rows are written about the rays' own steady state (with `closure_consistenc
 (`steady_init = steady`) begins from the scheme's own discrete equilibrium. The remaining
 motion is at the solver-tolerance level, not round-off.
 
-The well-balanced reference is fixed in time (`force_reference = wb_arad`). A time-evolving
+The well-balanced reference of a fresh star start is `force_reference = wb_level` (the reference on Phi_eff level sets, rebuilt from the force the solve gave the gas); the time-fixed `wb_arad` stays available by name. A time-evolving
 reference (a total-pressure walk) exists as an opt-in for relaxed restarts, outside this
 release. It is not used by default because on fresh and convective decks it does not improve
 the balance, and its automatic join radius is misplaced on t9mlt. (Jing-Ze Ma, Claude Opus 5.5)
