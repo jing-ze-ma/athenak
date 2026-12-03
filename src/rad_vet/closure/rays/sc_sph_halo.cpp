@@ -148,9 +148,12 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
   }
   if (mpi && !done) {
     auto rb_ = vgd_rbuf;
+    // (compact, several levels: the swept level's blocks; the others keep their band)
+    const int hlv = (hcomp && vgd_nb1 > 1) ? vgd_hlv : -1;
+    auto xl_ = vgd_x1f;
     par_for("vet_vgd_unpack", vgd_cur, 0, nmb1, 0, 7, 0, mx - 1,
     KOKKOS_LAMBDA(const int m, const int o, const int t) {
-      if (hl_(8*m + o) >= 0) {return;}
+      if (hl_(8*m + o) >= 0 || (hlv >= 0 && (xl_(m) >> 3) != hlv)) {return;}
       const int oo = (o < 4) ? o : (o + 1);
       const int dk = oo/3 - 1, dj = oo%3 - 1;
       const int jd = (dj < 0) ? (w - ws) : ((dj == 0) ? w : (w + nx2));
