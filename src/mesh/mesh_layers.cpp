@@ -1017,8 +1017,9 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   DvceFaceFld4D<Real> bb = hb ? *b : nob;
   DvceArray4D<Real> ph = hp ? *phi : nophi;
   const int ngf = (nd > 0) ? std::min(nd, ng) : ng;
-  par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ngf - 1, k0, k1, js - ng, je + ng,
-  KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
+  // (the ghost layer d fastest: neighbouring threads write neighbouring x1 cells)
+  par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, k0, k1, js - ng, je + ng, 0, ngf - 1,
+  KOKKOS_LAMBDA(const int ms, const int k, const int j, const int d) {
     const int role = in(ms, iTyp), t2 = in(ms, iT2);
     if (role == 0) return;
     const int m = ms/2, s = ms - 2*m;
