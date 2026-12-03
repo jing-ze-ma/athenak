@@ -2525,12 +2525,12 @@ def star_dev(d, ref):
 
 
 def t_star_smoke(c):
-    """the reduced star3d_sp deck (256 x 8 x 8, the decided production scheme keys and
-    tables) for 20 cycles against the stored history: dev = largest |x - x_ref| / max|x_ref|
-    over the columns STAR_COLS and all rows.  The stored history is a CFL-step answer, whose
-    time error is larger than the bound; dev_dt8: the same span at a fixed dt/8 with
-    force_reference_work_stiff on vs off, which agree there (the term changes only the time
-    error)."""
+    """the star_small deck (decks/star_small.athinput, 256 x 8 x 8; the decided production
+    scheme keys and tables) for 20 cycles against the stored history: dev = largest
+    |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
+    CFL-step answer, whose time error is larger than the bound; dev_dt8: the same span at a
+    fixed dt/8 with force_reference_work_stiff on vs off, which agree there (the term changes
+    only the time error)."""
     d = star_run(c, 'run', {})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
     out['dev'], out['worst'] = star_dev(d, None)
