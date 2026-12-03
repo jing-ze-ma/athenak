@@ -284,7 +284,7 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
         const bool all = !pmy_pack->pmesh->use_cubed_sphere ||
                          (s.fm[0] & s.fm[1] & s.fm[2]) == ~0u;
         pmy_pack->pmesh->play->FillCC(s.a, nullptr, -1, nullptr, s.c0, s.nc,
-                                      !cln_layc && all);
+                                      !cln_layc && all, -1, true, -1, s.dep);
         LayerSeamCorners(s.a, s.c0, s.nc);
       }
     } else {

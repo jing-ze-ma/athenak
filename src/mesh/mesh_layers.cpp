@@ -979,7 +979,8 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 
 bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
                      const DvceArray4D<Real> *phi, const int c0, int nc,
-                     const bool slope, const int im, const bool wait, const int ns) {
+                     const bool slope, const int im, const bool wait, const int ns,
+                     const int nd) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
   const int n1 = u.extent_int(4);
@@ -1015,7 +1016,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   const bool hb = (b != nullptr), hp = (phi != nullptr);
   DvceFaceFld4D<Real> bb = hb ? *b : nob;
   DvceArray4D<Real> ph = hp ? *phi : nophi;
-  par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng, je + ng,
+  const int ngf = (nd > 0) ? std::min(nd, ng) : ng;
+  par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ngf - 1, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     const int role = in(ms, iTyp), t2 = in(ms, iT2);
     if (role == 0) return;

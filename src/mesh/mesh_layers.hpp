@@ -92,11 +92,12 @@ class LayerBV {
   // (im: index of m_r in u, its basis moves on spherical polar; -1: scalars only)
   // (wait false, from a task: the first call posts the exchange and every call returns
   // false while its messages are in flight, so the task list keeps cycling; true: done)
-  // (ns >= 0: only the first ns components take the slope, the others the constant)
+  // (ns >= 0: only the first ns components take the slope, the others the constant;
+  // nd > 0: only the first nd ghost layers, the ones the readers need)
   bool FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, int ien,
               const DvceArray4D<Real> *phi, const int c0 = 0, int nc = -1,
               const bool slope = true, const int im = -1, const bool wait = true,
-              const int ns = -1);
+              const int ns = -1, const int nd = 0);
   bool FillFC(const DvceFaceFld4D<Real> &b, const bool wait = true);   // ghost face field
   // coarse interface faces (x1 fluxes; components c0 .. c0 + nc - 1, nc < 0: to the
   // last; im: index of m_r, m_phi = im + 2 in the torque form on spherical polar)
