@@ -719,31 +719,42 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   if (p.rbuf.extent_int(0) < p.nr*nv) p.rbuf = DvceArray1D<Real>("lay_rb", p.nr*nv);
   auto sb = p.sbuf, rb = p.rbuf;
   auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro, rpv = p.rp;
-  if (p.st == 0 && p.ns > 0) {   // (in flight: packed and posted already)
-    const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
-    const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
-                    2*pmy_pack->pmesh->mb_indcs.ng : 1) + 1;
+  const int me = global_variable::my_rank;
+  // the message to this rank (elements r0 .. r0 + nsf - 1 of the receive list are send
+  // elements s0 ..): read from src by the unpack of the posting call, no copy
+  int r0 = 0, s0 = 0, nsf = 0;
+  bool remote = false;
+  for (std::size_t q = 0, a = 0, c = 0; q < p.peer.size(); ++q) {
+    if (p.peer[q] == me) {
+      r0 = static_cast<int>(c);
+      s0 = static_cast<int>(a);
+      nsf = p.rcnt[q];
+      if (p.scnt[q] != nsf) LayFatal("internal: a self message of two lengths");
+    } else if (p.scnt[q] + p.rcnt[q] > 0) {
+      remote = true;
+    }
+    a += p.scnt[q];
+    c += p.rcnt[q];
+  }
+  const bool post = (p.st == 0);
+  const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
+  const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
+                  2*pmy_pack->pmesh->mb_indcs.ng : 1) + 1;
+  if (post && remote && p.ns > 0) {   // (in flight: packed and posted already)
     par_for("lay_pack", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
       const int o = sov(e), i = o % s1, j = (o/s1) % s2, k = o/(s1*s2);
       sb(e*nv + v) = src[smv(e)*mstride + v*vstride + (k*e2 + j)*e1 + i];
     });
   }
-  Kokkos::fence();
-  const int me = global_variable::my_rank;
+  if (post && remote) {Kokkos::fence();}
   int os = 0, orc = 0;
 #if MPI_PARALLEL_ENABLED
   auto &req = p.req;
 #endif
-  for (std::size_t q = 0; p.st == 0 && q < p.peer.size(); ++q) {
+  for (std::size_t q = 0; post && q < p.peer.size(); ++q) {
     const int ns = p.scnt[q]*nv, nr = p.rcnt[q]*nv;
-    if (p.peer[q] == me) {
-      if (ns != nr) LayFatal("internal: a self message of two lengths");
-      if (ns > 0) {
-        Kokkos::deep_copy(Kokkos::subview(rb, std::make_pair(orc, orc + nr)),
-                          Kokkos::subview(sb, std::make_pair(os, os + ns)));
-      }
-    } else {
+    if (p.peer[q] != me) {
 #if MPI_PARALLEL_ENABLED
       if (nr > 0) {
         req.emplace_back();
@@ -769,17 +780,33 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     } else {
       MPI_Testall(static_cast<int>(req.size()), req.data(), &done, MPI_STATUSES_IGNORE);
     }
-    if (!done) return false;
+    if (!done) {
+      // (a later call unpacks: the self message from its copy in rb)
+      if (post && nsf > 0) {
+        Kokkos::deep_copy(Kokkos::subview(rb, std::make_pair(r0*nv, (r0 + nsf)*nv)),
+                          Kokkos::subview(sb, std::make_pair(s0*nv, (s0 + nsf)*nv)));
+      }
+      return false;
+    }
     req.clear();
   }
 #endif
   const int sz = n3s*n2s*n1s;
   Real *sp = st.data();
+  const int rs = post ? r0 : 0, nd = post ? nsf : 0;
   if (p.nr > 0) {
     par_for("lay_unpack", DevExeSpace(), 0, p.nr - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
       const bool ng = rpv(e) && v < 31 && ((neg >> v) & 1);
-      sp[(rmv(e)*nvs + v)*sz + rov(e)] = ng ? -rb(e*nv + v) : rb(e*nv + v);
+      Real x;
+      if (e >= rs && e < rs + nd) {
+        const int es = e - rs + s0, o = sov(es), i = o % s1, j = (o/s1) % s2,
+                  k = o/(s1*s2);
+        x = src[smv(es)*mstride + v*vstride + (k*e2 + j)*e1 + i];
+      } else {
+        x = rb(e*nv + v);
+      }
+      sp[(rmv(e)*nvs + v)*sz + rov(e)] = ng ? -x : x;
     });
   }
   p.st = wait ? 0 : 2;
