@@ -197,6 +197,44 @@ void RadiationVet::CscBuild() {
   const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   const int R0 = csc_reach;
   const int nkji = nx3*nx2*nx1;
+  // every donor within the band (its depth vgd_w, widened by vgd_xr = csc_xr) of the
+  // reader's own column
+  int need = 0;
+  Kokkos::parallel_reduce("vet_csc_xr", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*n*nkji),
+  KOKKOS_LAMBDA(const int idx, int &mx) {
+    int t = idx;
+    const int i = t % nx1 + is;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    int jb, kb, e = 0;
+    CscVisit(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+             ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+             cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real) {
+      if (iu < 0) {return;}
+      const int jc = o_(m,0) + j, kc = o_(m,1) + k;
+      const int xj = (J > jc) ? (J - jc) : (jc - J), xk = (K > kc) ? (K - kc) : (kc - K);
+      e = (xj > e) ? xj : e;
+      e = (xk > e) ? xk : e;
+    });
+    mx = (e > mx) ? e : mx;
+  }, Kokkos::Max<int>(need));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &need, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc footprints: donors up to %d cells from the reader's column "
+                "(band %d, csc_xr %d)\n", need, vgd_w, vgd_xr);
+  }
+  if (need > vgd_w) {
+    CscFatal("the footprints reach " + std::to_string(need) + " cells, beyond the band (" +
+             std::to_string(vgd_w) + "); raise <rad_vet>/csc_xr by the difference");
+  }
+  const int X = need + 1;   // (the own-shell candidate window)
   repro::ReproVal<4> v;
   Kokkos::parallel_reduce("vet_csc_loss", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*n*nkji),
@@ -277,10 +315,13 @@ void RadiationVet::CscBuild() {
       fwd(ju, ku, ic, fj, fk);
       fwd(ju + 1, ku, ic, fj1, fk1);
       fwd(ju, ku + 1, ic, fj2, fk2);
-      // window half width: the reach plus the spread of the forward map
+      // window: about the forward point, the reach plus the spread of the forward map;
+      // on the own shell (turned rays, and sub-rays read where they start) about u
+      // itself, the footprints' reach X (every donor lies within X of its reader)
       const Real sp = fmax(fmax(fabs(fj1 - fj), fabs(fk1 - fk)),
                            fmax(fabs(fj2 - fj), fabs(fk2 - fk)));
-      const int R = R0 + static_cast<int>(fmin(ceil(sp), 64.0));
+      const int R = (ic == i) ? X : (R0 + static_cast<int>(fmin(ceil(sp), 64.0)));
+      if (ic == i) {fj = ju; fk = ku;}
       const int j0 = static_cast<int>(floor(fj)) - R, k0 = static_cast<int>(floor(fk)) - R;
       const int nj = (g.p2 && 2*R + 2 > g.n2) ? g.n2 : (2*R + 2);
       const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*R + 2 > g.n3) ? g.n3 : (2*R + 2));
@@ -327,43 +368,6 @@ void RadiationVet::CscBuild() {
                 "interior (cell, direction)\n", col, gat,
                 fabs(col - gat)/fmax(gat, 1.0e-300), v.mx,
                 sqrt(v.s[2].Value()/fmax(v.s[3].Value(), 1.0)), v.s[3].Value());
-  }
-  // every donor within the band (its depth vgd_w, widened by vgd_xr = csc_xr) of the
-  // reader's own column
-  int need = 0;
-  Kokkos::parallel_reduce("vet_csc_xr", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          nmb*n*nkji),
-  KOKKOS_LAMBDA(const int idx, int &mx) {
-    int t = idx;
-    const int i = t % nx1 + is;
-    t /= nx1;
-    const int j = t % nx2;
-    t /= nx2;
-    const int k = t % nx3;
-    t /= nx3;
-    const int d = t % n, m = t/n;
-    int jb, kb, e = 0;
-    CscVisit(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
-             ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
-             cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real) {
-      if (iu < 0) {return;}
-      const int jc = o_(m,0) + j, kc = o_(m,1) + k;
-      const int xj = (J > jc) ? (J - jc) : (jc - J), xk = (K > kc) ? (K - kc) : (kc - K);
-      e = (xj > e) ? xj : e;
-      e = (xk > e) ? xk : e;
-    });
-    mx = (e > mx) ? e : mx;
-  }, Kokkos::Max<int>(need));
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, &need, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
-#endif
-  if (global_variable::my_rank == 0) {
-    std::printf("<rad_vet> csc footprints: donors up to %d cells from the reader's column "
-                "(band %d, csc_xr %d)\n", need, vgd_w, vgd_xr);
-  }
-  if (need > vgd_w) {
-    CscFatal("the footprints reach " + std::to_string(need) + " cells, beyond the band (" +
-             std::to_string(vgd_w) + "); raise <rad_vet>/csc_xr by the difference");
   }
   if (fabs(col - gat) > 1.0e-12*gat) {
     CscFatal("the loss table missed readers of some cells (the adjoint is not the "
@@ -523,6 +527,7 @@ void RadiationVet::CscStep() {
   csc_k.ps = csc_ps;
   csc_k.x1f = vgd_x1f;
   csc_k.sr = csc_sr;
+  csc_k.bv = csc_bv;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
   if (!csc_bal) CscBalance();
@@ -553,7 +558,14 @@ void RadiationVet::CscStep() {
   const Real cl = c_light;
   const CscK ck_ = csc_k;
   auto gm_ = csc_gm;
-  const int is_ = id.is;
+  const int is_ = id.is, wb = vgd_w;
+  if (csc_xe.extent_int(0) != nmb1 + 1) {
+    Kokkos::realloc(csc_xe, nmb1 + 1, 4, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
+  }
+  auto xe_ = csc_xe;
+  auto cs_ = vgd_cs;
+  const Real cdt = c_light*dt;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real e = 0.0, f[3] = {0.0, 0.0, 0.0};
@@ -569,6 +581,18 @@ void RadiationVet::CscStep() {
       return;
     }
     u0_(m,VET_E,k,j,i) = e;
+    // the exchange with the gas, c dt sum_d w_d (1, n_d) (chi_d I_d - S_d)
+    const Real chi = exp(cs_(m,0,k-ks+wb,j-js+wb,i));
+    const Real sr = ck_.sr.extent(0) ? ck_.sr(m,k,j,i) : 0.0;
+    Real x[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      Real cb, sb;
+      ck_.Beta(m, k, j, i, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
+      const Real v = cdt*dir_(d,3)*(chi*cb*nx_(m,d,k,j,i) - sr*sb);
+      x[0] += v;
+      for (int c = 0; c < 3; ++c) {x[1+c] += v*dir_(d,c);}
+    }
+    for (int c = 0; c < 4; ++c) {xe_(m,c,k,j,i) = x[c];}
     if (g.slab) {
       for (int c = 0; c < 3; ++c) {u0_(m,VET_F1+c,k,j,i) = cl*f[c];}
     } else {
@@ -651,8 +675,10 @@ void RadiationVet::CscBudget(const Real dt) {
         }
         const Real in = nx_(m,d,k+ks,j+js,i+is), io = in_(m,d,k+ks,j+js,i+is);
         const Real oz = cdt*w*lz_(m,d,k,j,i)*in;
-        const Real q[5] = {w*in, w*io, cdt*w*chi*in, cdt*w*xt_(m,d,k,j,i)*in + oz,
-                           cdt*w*(bt_(m,d,k,j,i) + sr)};
+        Real cb, sb;
+        ck_.Beta(m, k + ks, j + js, i + is, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
+        const Real q[5] = {w*in, w*io, cdt*w*chi*cb*in, cdt*w*xt_(m,d,k,j,i)*in + oz,
+                           cdt*w*(bt_(m,d,k,j,i) + sr*sb)};
         for (int p = 0; p < 5; ++p) {a.s[p].Add(nc*q[p]);}
         a.s[6].Add(oz);
         if (c == 4) {a.s[5].Add(fabs(lz)*(q[1] + q[4]));}

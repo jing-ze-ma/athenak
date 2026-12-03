@@ -221,6 +221,18 @@ struct CscK {
   int n1g = 1;
   DvceArray5D<Real> ps;
   DvceArray4D<Real> sr;
+  // O(v/c) (C2): Cartesian beta(m, 3, k, j, i), cells with ghosts (empty: static); a
+  // direction sees chi (1 - n.beta) and the source (1 + n.beta)^3 S (Beta)
+  DvceArray5D<Real> bv;
+  KOKKOS_INLINE_FUNCTION void Beta(const int m, const int k, const int j, const int i,
+                                   const Real nx, const Real ny, const Real nz, Real &cb,
+                                   Real &sb) const {
+    cb = sb = 1.0;
+    if (bv.extent(0) == 0) {return;}
+    const Real nb = nx*bv(m,0,k,j,i) + ny*bv(m,1,k,j,i) + nz*bv(m,2,k,j,i);
+    cb = 1.0 - nb;
+    sb = (1.0 + nb)*(1.0 + nb)*(1.0 + nb);
+  }
   DvceArray1D<int> x1f;           // (m): 1 the mesh's inner, 2 its outer shell (vgd_x1f)
   KOKKOS_INLINE_FUNCTION bool Dom(const int ig, const int jg, const int kg) const {
     return zg.extent(0) == 0 ||

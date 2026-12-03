@@ -148,8 +148,10 @@
               if (csc_.mode == 2) {csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = 1.0;}
               return 1.0;
             }
+            Real cb, sb;   // (O(v/c): chi (1 - n.beta), source (1 + n.beta)^3)
+            csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
             Real g = (unit || !dom) ? 0.0 : csc_.bt(m,d,ck,cj,ci) +
-                     (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i) : 0.0);
+                     (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
             int jb, kb;
             CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
                      inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
@@ -179,7 +181,7 @@
             }
             const Real v = unit ? ((lc > 0.0) ? g/lc : 1.0) :
                            (csc_.q*csc_.in(m,d,k+csc_.ks,j+csc_.js,i) + g)/
-                           (csc_.q + exp(csx(m,0,k,j,i)) + lc);
+                           (csc_.q + exp(csx(m,0,k,j,i))*cb + lc);
             csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = v;
             return csc_.ph(m,d,ck,cj,ci)*v;
           }

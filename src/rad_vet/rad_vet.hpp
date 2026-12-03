@@ -1737,6 +1737,10 @@ class RadiationVet {
   DvceArray4D<int> csc_zm;
   DvceArray5D<Real> csc_ps, csc_lz, csc_gm;
   DvceArray4D<Real> csc_sr;
+  // O(v/c) (C2): in csc_bv(m, 3, k, j, i) Cartesian beta (cells with ghosts; unallocated:
+  // static); out csc_xe(m, 4, k, j, i) = c dt sum_d w_d (1, n_d) (chi_d I_d - S_d) of a
+  // DOM cell, chi_d = chi (1 - n_d.beta), S_d = (1 + n_d.beta)^3 S
+  DvceArray5D<Real> csc_bv, csc_xe;
   bool csc_bal = false;               // the set's gather balanced
   Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
   bool csc_nxv = false;           // csc_nx holds a state (first step, restart)
