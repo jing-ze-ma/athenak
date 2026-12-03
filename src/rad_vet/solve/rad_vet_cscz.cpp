@@ -196,7 +196,11 @@ void RadiationVet::CscZAfter() {
   auto ps = csc_ps, lz_ = csc_lz, iw_ = iw;
   auto dir_ = vgd_dir;
   auto sr = csc_sr;
-  auto nx_ = csc_nx;
+  // the DOM's I^n: the last sweep at a new step start, else (a retry at the same start)
+  // the one before (CscStep's swap); a steady_init pass is a step although the time does
+  // not advance
+  if (cln_insteady) csc_t = -1.0e300;
+  auto nx_ = (pmy_pack->pmesh->time > csc_t) ? csc_nx : csc_in;
   auto o_ = vgd_lg.o;
   // the gas velocity of the solve start, beta Cartesian (cells with ghosts; static gas
   // without feedback: none, csc_bv unallocated) for the DOM step's Doppler factors
@@ -361,8 +365,6 @@ void RadiationVet::CscZAfter() {
   }, repro::ReproRed<NS, Kokkos::HostSpace>(v));
   repro::AllMerge(v.s, NS);
   // the DOM step (rays/sc_csc.cpp), then its outflow into the MOM cells: next step's G
-  // (a steady_init pass is a step: the DOM's I^n advances although the time does not)
-  if (cln_insteady) csc_t = -1.0e300;
   CscStep();
   // the interface both ways, as the DOM sees it: q 0 its gain from the MOM values P
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
