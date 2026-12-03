@@ -578,41 +578,73 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     auto phalf = vgd_ipc_phalf.d_view;
     auto pcs = vgd_ipc_pcs.d_view;
     auto psig = vgd_ipc_psig.d_view;
-    auto ls_ = cf[0];
-    Kokkos::parallel_for("vet_vgdgb_ipc_pack", lw(std::max(cb[4*np], 1)),
-    KOKKOS_LAMBDA(const int o) {
-      int p = 0;
-      while (p < np_ && !(o >= b0.v[p] && o < b1.v[p])) {++p;}
-      if (p == np_) {return;}
-      const int e = ls_(o)/nv;
-      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o - b0.v[p]] =
-          a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
-    });
-    Kokkos::parallel_for("vet_vgdgb_ipc_set", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
-    KOKKOS_LAMBDA(const int) {ScIpcSetN(psig.data(), pslot.data(), np_, seq);});
+    auto ls_ = cf[0], lr_ = cf[1];
+    long long *sig = vgd_ipc_sig;
+    int *err = vgd_ipc_err;
+    const Real *rb = vgd_ipc_rbuf + par*vgd_ipc_half;
+    const size_t cs = vgd_ipc_cs;
     for (int p = 0; p < np; ++p) {
       vgd_nbyte += static_cast<Real>(b1.v[p] - b0.v[p])*sizeof(Real);
       vgd_csvsent += static_cast<double>(b1.v[p] - b0.v[p]);
       vgd_csvdense += static_cast<double>(vgd_gdsn[wq][p])*nv;
     }
     vgd_ipc_n += 1.0;
-    for (int p = 0; p < np; ++p) {b0.v[p] = cb[4*p + 2]; b1.v[p] = cb[4*p + 3];}
-    long long *sig = vgd_ipc_sig;
-    int *err = vgd_ipc_err;
-    Kokkos::parallel_for("vet_vgdgb_ipc_wait", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
-    KOKKOS_LAMBDA(const int) {ScIpcWaitN(sig, np_, seq, err);});
     vgd_nexch += 1.0;
-    const Real *rb = vgd_ipc_rbuf + par*vgd_ipc_half;
-    const size_t cs = vgd_ipc_cs;
-    auto lr_ = cf[1];
-    Kokkos::parallel_for("vet_vgdgb_ipc_unpack", lw(std::max(cb[4*np + 1], 1)),
-    KOKKOS_LAMBDA(const int o) {
+    ScIpcIdx c0{}, c1{};
+    for (int p = 0; p < np; ++p) {c0.v[p] = cb[4*p + 2]; c1.v[p] = cb[4*p + 3];}
+    const int nS = cb[4*np], nR = cb[4*np + 1];
+    auto pk = KOKKOS_LAMBDA(const int o) {
       int p = 0;
       while (p < np_ && !(o >= b0.v[p] && o < b1.v[p])) {++p;}
       if (p == np_) {return;}
+      const int e = ls_(o)/nv;
+      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o - b0.v[p]] =
+          a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
+    };
+    auto up = KOKKOS_LAMBDA(const int o) {
+      int p = 0;
+      while (p < np_ && !(o >= c0.v[p] && o < c1.v[p])) {++p;}
+      if (p == np_) {return;}
       const int e = lr_(o)/nv;
-      a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[p*cs + o - b0.v[p]];
+      a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[p*cs + o - c0.v[p]];
+    };
+    // pack, flags, wait, unpack: one kernel on CUDA (as ScGbHaloX), else three
+#if defined(KOKKOS_ENABLE_CUDA)
+    if (!vgd_hlp.cnt.is_allocated()) {
+      vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
+    }
+    auto cnt_ = vgd_hlp.cnt;
+    constexpr int kT = 128;
+    const int nl = std::max(std::min((std::max(nS, nR) + kT - 1)/kT, 216), 1);
+    Kokkos::parallel_for("vet_vgdgb_ipc_ff", Kokkos::Experimental::require(
+        Kokkos::TeamPolicy<>(DevExeSpace(), nl, kT),
+        Kokkos::Experimental::WorkItemProperty::HintLightWeight),
+    KOKKOS_LAMBDA(const TeamMember_t &tm) {
+      const int e0 = tm.league_rank()*kT + tm.team_rank(), de = tm.league_size()*kT;
+      for (int o = e0; o < nS; o += de) {pk(o);}
+#if defined(__CUDA_ARCH__)
+      __threadfence_system();
+#endif
+      tm.team_barrier();
+      if (tm.team_rank() == 0) {
+        if (Kokkos::atomic_fetch_add(&cnt_(), 1) == tm.league_size() - 1) {
+          cnt_() = 0;
+          ScIpcSetN(psig.data(), pslot.data(), np_, seq);
+        }
+        ScIpcWaitN(sig, np_, seq, err);
+      }
+      tm.team_barrier();
+      for (int o = e0; o < nR; o += de) {up(o);}
     });
+#else
+    Kokkos::parallel_for("vet_vgdgb_ipc_pack", lw(std::max(nS, 1)), pk);
+    Kokkos::parallel_for("vet_vgdgb_ipc_sw", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
+    KOKKOS_LAMBDA(const int) {
+      ScIpcSetN(psig.data(), pslot.data(), np_, seq);
+      ScIpcWaitN(sig, np_, seq, err);
+    });
+    Kokkos::parallel_for("vet_vgdgb_ipc_unpack", lw(std::max(nR, 1)), up);
+#endif
     return false;
   }
 #endif
@@ -763,28 +795,10 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
     auto phalf = vgd_ipc_phalf.d_view;
     auto pcs = vgd_ipc_pcs.d_view;
     auto psig = vgd_ipc_psig.d_view;
-    if (nS > 0) {
-      Kokkos::parallel_for("vet_vgdgb_ipc_xpack", ScLight(DevExeSpace(), 0, nS),
-      KOKKOS_LAMBDA(const int c) {
-        const bool b = (c >= nsA);
-        const int cc = b ? (c - nsA) : c;
-        const ScIpcIdx &sx = b ? sb : sa;
-        int p = 0;
-        while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
-        const int q = b ? lsB_(cc) : lsA_(cc);
-        const int e = q/nv;
-        const int o = (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
-        reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o] =
-            b ? aB_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i)
-              : aA_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i);
-      });
-    }
-    Kokkos::parallel_for("vet_vgdgb_ipc_set", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
-    KOKKOS_LAMBDA(const int) {ScIpcSetN(psig.data(), pslot.data(), npk, seq);});
     long long *sig = vgd_ipc_sig;
     int *err = vgd_ipc_err;
-    Kokkos::parallel_for("vet_vgdgb_ipc_wait", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
-    KOKKOS_LAMBDA(const int) {ScIpcWaitN(sig, npk, seq, err);});
+    const Real *rbp = vgd_ipc_rbuf + par*vgd_ipc_half;
+    const size_t cs = vgd_ipc_cs;
     for (int p = 0; p < np; ++p) {
       vgd_nbyte += static_cast<Real>(sm.v[p+1] - sm.v[p])*sizeof(Real);
       vgd_csvsent += static_cast<double>(sm.v[p+1] - sm.v[p]);
@@ -793,26 +807,76 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
     vgd_ipc_n += 1.0;
     vgd_nexch += 2.0;
     vgd_xff_nmsg += 1.0;
-    const Real *rbp = vgd_ipc_rbuf + par*vgd_ipc_half;
-    const size_t cs = vgd_ipc_cs;
-    if (nR > 0) {
-      Kokkos::parallel_for("vet_vgdgb_ipc_xunpack", ScLight(DevExeSpace(), 0, nR),
-      KOKKOS_LAMBDA(const int c) {
-        const bool b = (c >= nrA);
-        const int cc = b ? (c - nrA) : c;
-        const ScIpcIdx &rx = b ? rb : ra;
-        int p = 0;
-        while (p + 1 < npk && rx.v[p+1] <= cc) {++p;}
-        const int q = b ? lrB_(cc) : lrA_(cc);
-        const int e = q/nv;
-        const Real x = rbp[p*cs + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p])];
-        if (b) {
-          aB_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-        } else {
-          aA_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-        }
-      });
+    // pack, flags, wait, unpack: one kernel (CUDA, as vet_vgd_ipc_xff: the last team
+    // sets the partners' flags, every team waits; teams <= 216 co-resident), else three
+    auto xpk = KOKKOS_LAMBDA(const int c) {
+      const bool b = (c >= nsA);
+      const int cc = b ? (c - nsA) : c;
+      const ScIpcIdx &sx = b ? sb : sa;
+      int p = 0;
+      while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
+      const int q = b ? lsB_(cc) : lsA_(cc);
+      const int e = q/nv;
+      const int o = (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
+      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o] =
+          b ? aB_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i)
+            : aA_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i);
+    };
+    auto xup = KOKKOS_LAMBDA(const int c) {
+      const bool b = (c >= nrA);
+      const int cc = b ? (c - nrA) : c;
+      const ScIpcIdx &rx = b ? rb : ra;
+      int p = 0;
+      while (p + 1 < npk && rx.v[p+1] <= cc) {++p;}
+      const int q = b ? lrB_(cc) : lrA_(cc);
+      const int e = q/nv;
+      const Real x = rbp[p*cs + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p])];
+      if (b) {
+        aB_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
+      } else {
+        aA_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
+      }
+    };
+#if defined(KOKKOS_ENABLE_CUDA)
+    if (!vgd_hlp.cnt.is_allocated()) {
+      vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
     }
+    auto cnt_ = vgd_hlp.cnt;
+    constexpr int kT = 128;
+    const int nl = std::max(std::min((std::max(nS, nR) + kT - 1)/kT, 216), 1);
+    Kokkos::parallel_for("vet_vgdgb_ipc_xff", Kokkos::Experimental::require(
+        Kokkos::TeamPolicy<>(DevExeSpace(), nl, kT),
+        Kokkos::Experimental::WorkItemProperty::HintLightWeight),
+    KOKKOS_LAMBDA(const TeamMember_t &tm) {
+      const int c0 = tm.league_rank()*kT + tm.team_rank(), dc = tm.league_size()*kT;
+      for (int c = c0; c < nS; c += dc) {xpk(c);}
+#if defined(__CUDA_ARCH__)
+      __threadfence_system();
+#endif
+      tm.team_barrier();
+      if (tm.team_rank() == 0) {
+        if (Kokkos::atomic_fetch_add(&cnt_(), 1) == tm.league_size() - 1) {
+          cnt_() = 0;
+          ScIpcSetN(psig.data(), pslot.data(), npk, seq);
+        }
+        ScIpcWaitN(sig, npk, seq, err);
+      }
+      tm.team_barrier();
+      for (int c = c0; c < nR; c += dc) {xup(c);}
+    });
+#else
+    if (nS > 0) {
+      Kokkos::parallel_for("vet_vgdgb_ipc_xpack", ScLight(DevExeSpace(), 0, nS), xpk);
+    }
+    Kokkos::parallel_for("vet_vgdgb_ipc_sw", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
+    KOKKOS_LAMBDA(const int) {
+      ScIpcSetN(psig.data(), pslot.data(), npk, seq);
+      ScIpcWaitN(sig, npk, seq, err);
+    });
+    if (nR > 0) {
+      Kokkos::parallel_for("vet_vgdgb_ipc_xunpack", ScLight(DevExeSpace(), 0, nR), xup);
+    }
+#endif
     return true;
   }
 #endif
