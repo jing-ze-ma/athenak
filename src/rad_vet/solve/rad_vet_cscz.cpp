@@ -503,7 +503,9 @@ void RadiationVet::CscZAfter() {
   const Real dt = pmy_pack->pmesh->dt;
   cscz_xdt = dt;   // (csc_xe's step)
   auto xe = csc_xe;
-  const bool dg = cscz_gas;   // (else the DOM gas stays frozen: C1's CscBudget books it)
+  // (else the DOM gas stays frozen: C1's CscBudget books it; also in a steady_init pass,
+  // whose step is no time step)
+  const bool dg = cscz_gas && !cln_insteady;
   // (5..7 the DOM's change V dF/c^2, 8..10 the G it sends (MOM frame), 11..13 the
   // momentum its gas exchange takes from it, 14..16 the DOM gas's reference withheld)
   repro::ReproVal<17> w;
