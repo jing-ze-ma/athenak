@@ -309,10 +309,8 @@ void RadiationVet::FrefLevel(const bool end) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevelMode
-//! \brief wb_level_bins, once (fresh start or restart, from phicc0 alone): auto = phi on
-//! Cartesian, and on sp/cs with wb_dirs = all where phicc0 is not spherical (a cell
-//! differs from its MeshBlock's (ks, js) cell of the same i by > 1e-12 |Phi|), else the
-//! x1 shells (a spherical Phi: the shell path itself, bitwise)
+//! \brief wb_level_bins, once, from phicc0: auto = phi on Cartesian and where a sp/cs
+//! phicc0 is not spherical (wb_dirs = all), else the x1 shells (bitwise the shell path)
 
 void RadiationVet::FrefLevelMode() {
   fref_lvl_set = true;
@@ -321,7 +319,7 @@ void RadiationVet::FrefLevelMode() {
   const bool wba = fl.ph ? fl.ph->wb_all : (fl.pm ? fl.pm->wb_all : false);
   const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere;
   fref_lvl_phi = (fref_lvl_bins == 2) || (fref_lvl_bins == 0 && !sph);
-  if (fref_lvl_bins == 0 && sph && wba) {
+  if (fref_lvl_bins == 0 && sph && wba) {   // (a cell off its block's (ks, js) cell)
     auto pc = fl.phicc0;
     auto &id = pm->mb_indcs;
     const int ks = id.ks, js = id.js;
@@ -330,31 +328,20 @@ void RadiationVet::FrefLevelMode() {
         DevExeSpace(), {0, id.ks, id.js, id.is},
         {pmy_pack->nmb_thispack, id.ke + 1, id.je + 1, id.ie + 1}),
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &n) {
-      const Real c = pc(m,k,j,i);
-      if (fabs(c - pc(m,ks,js,i)) > 1.0e-12*fabs(c)) n += 1.0;
+      if (fabs(pc(m,k,j,i) - pc(m,ks,js,i)) > 1.0e-12*fabs(pc(m,k,j,i))) n += 1.0;
     }, Kokkos::Sum<Real>(nd));
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, &nd, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     fref_lvl_phi = (nd > 0.0);
   }
-  if (fref_lvl_phi && !wba) {
-    RadVetFatal("<rad_vet>/wb_level_bins = phi needs <hydro|mhd>/wb_dirs = all (its "
-                "reference has a component along every direction)");
-  }
-  if (!fref_lvl_phi && !sph) {
-    RadVetFatal("<rad_vet>/wb_level_bins = shell needs a spherical-polar or cubed-sphere "
-                "mesh (its levels are the x1 shells)");
-  }
-  if (fref_lvl_phi && fref_wsplit && !fref_wvec_ok) {
-    RadVetFatal("<rad_vet>/wb_level_bins = phi with force_reference_work = split needs a "
-                "pgen whose split work takes the vector cln_fref 0..2 (fref_wvec_ok): use "
-                "force_reference_work = full");
+  if (fref_lvl_phi ? (!wba || (fref_wsplit && !fref_wvec_ok)) : !sph) {
+    RadVetFatal("<rad_vet>/wb_level_bins: phi needs wb_dirs = all and, with split "
+                "work, a pgen giving the vector work (fref_wvec_ok); shell sp or cs");
   }
   if (fref_lvl_phi) {
     Kokkos::realloc(fref_lvl_f, pmy_pack->nmb_thispack, 3, u0.extent(2), u0.extent(3),
                     u0.extent(4));
-    Kokkos::deep_copy(fref_lvl_f, 0.0);
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> wb_level bins: " << (fref_lvl_phi ? "phi (level sets of "
@@ -365,28 +352,22 @@ void RadiationVet::FrefLevelMode() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevelPhi
-//! \brief FrefLevel of wb_level_bins = phi (wbphi/DESIGN.md).  Bins uniform in Phi =
-//! phicc0 on [min, min(max, wb_phimax)] of the window's cells, b = floor((Phi -
-//! lo)/dPhi); exact sums (repro::SlotAdd) per bin of rho V, V f.n and rho V |grad Phi|,
-//! f the force density of the last solve (fref_lvl_f), grad Phi from the face values
-//! (GradF); Gamma_b = S_a/S_g; psi = -int Gamma dPhi on the edges (fref_lvl_psi, the
-//! same on every rank).  The reference in wb_arad_md's layout, on every cell and ghost
-//! from Phi alone (the hydro walks read the ghosts in their own block's directions, also
-//! across cubed-sphere seams and sp poles; the restart file holds the ghosts):
-//! cln_fref 3 + 2 d + s = psi(Phi_f-) - psi(Phi_c), psi(Phi_c) - psi(Phi_f+) (less
-//! a_ref0's x1 half integrals: the pgen's a_ref0 stays in phicc_wb), 0..2 the cell's
-//! -grad psi + a_ref0 r (the momentum frame: Cartesian on the cubed sphere).  Out of the
-//! window (a_ref0, no potentials, not summed, counted): Phi_c > wb_phimax (lobe), sp/cs:
-//! wb_rmax, |grad Phi| < 1e-8 max (gflat).  end = false (cycle
-//! start): before the first reference the pgen's a_ref0 along x1
+//! \brief FrefLevel of wb_level_bins = phi (wbphi/DESIGN.md): bins uniform in Phi =
+//! phicc0 over the window's range; exact per-bin sums (SlotAdd) of rho V, V f.n, rho V
+//! |grad Phi| (f = fref_lvl_f); Gamma = S_a/S_g, psi = -int Gamma dPhi (LvlPsi).  The
+//! reference in wb_arad_md's layout on every cell and ghost from Phi alone (cs seams, sp
+//! poles; the rst holds the ghosts): 3 + 2 d + s the half-cell psi differences (x1 less
+//! a_ref0's, which stays in phicc_wb), 0..2 -grad psi + a_ref0 r (cs: Cartesian).  Out of
+//! the window (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
+//! end = false: before the first reference, a_ref0
 
 void RadiationVet::FrefLevelPhi(const bool end) {
   auto fr = cln_fref;
-  auto a0 = arad_ref;   // (the pgen's a_ref0: phi mode never writes arad_ref)
+  auto a0 = arad_ref;   // (phi mode never writes arad_ref)
   if (!end) {
     if (fref_lvl_live) return;
     if (!cln_init) InitArrays();
-    fref_lvl_live = cln_fref_set;   // (a restart's: read whole, ghosts included)
+    fref_lvl_live = cln_fref_set;
     if (cln_fref_set) return;
     par_for("vet_freflp0", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
             fr.extent_int(2) - 1, 0, fr.extent_int(3) - 1, 0, fr.extent_int(4) - 1,
@@ -416,21 +397,15 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   const int nd = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
-  // the face values of a cell's Phi along d (s 0 lower, 1 upper); the window (lobe,
-  // wb_rmax; not the shell path's x1 BC shells: a cut that is not a level surface of Phi
-  // leaves psi's face differences unclosed round its edge, a curl); the unit x1 vector and the vector g with g.(X_f+ - X_f-) = D_d
-  // along every d (Cartesian, sp: D_d / the cell's length; cubed sphere: the three
-  // face-point differences, Cramer)
+  // Phi on a cell's faces along d (s 0 lower, 1 upper); the window (no x1 BC-shell cut:
+  // not a level surface, a curl); g with g.(X_f+ - X_f-) = D_d (cs: Cramer on the
+  // face-point differences)
   auto pf = KOKKOS_LAMBDA(const int d, const int s, const int m, const int k,
                           const int j, const int i) {
     return (d == 0) ? p1(m,k,j,i+s) : ((d == 1) ? p2(m,k,j+s,i) : p3(m,k+s,j,i));
   };
   auto win = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     return !(pc(m,k,j,i) > phx) && !(rad && rmx > 0.0 && x1v(m,i) > rmx);
-  };
-  auto unit = KOKKOS_LAMBDA(const int m, const int k, const int j, Real u[3]) {
-    u[0] = 1.0; u[1] = u[2] = 0.0;
-    if (cub) cubed_sphere::PanelToCart(pnl(m), 0.25*M_PI*x2v(m,j), 0.25*M_PI*x3v(m,k), u);
   };
   auto grad = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                             const Real D[3], Real g[3]) {
@@ -444,8 +419,8 @@ void RadiationVet::FrefLevelPhi(const bool end) {
       return;
     }
     const Real q = 0.25*M_PI, r = x1v(m,i);
-    Real a[3][3], e[3], f[3];
-    unit(m, k, j, a[0]);
+    Real a[3][3], e[3], f[3], c[3][3], det = 0.0;
+    cubed_sphere::PanelToCart(pnl(m), q*x2v(m,j), q*x3v(m,k), a[0]);
     for (int b = 0; b < 3; ++b) a[0][b] *= x1f(m,i+1) - x1f(m,i);
     for (int d = 1; d < 3; ++d) {
       cubed_sphere::PanelToCart(pnl(m), q*((d == 1) ? x2f(m,j) : x2v(m,j)),
@@ -454,8 +429,7 @@ void RadiationVet::FrefLevelPhi(const bool end) {
                                 q*((d == 1) ? x3v(m,k) : x3f(m,k+1)), f);
       for (int b = 0; b < 3; ++b) a[d][b] = r*(f[b] - e[b]);
     }
-    Real c[3][3], det = 0.0;   // (c[d] = a[d+1] x a[d+2])
-    for (int d = 0; d < 3; ++d) {
+    for (int d = 0; d < 3; ++d) {   // (c[d] = a[d+1] x a[d+2])
       const int p = (d + 1)%3, n = (d + 2)%3;
       for (int b = 0; b < 3; ++b) {
         c[d][b] = a[p][(b + 1)%3]*a[n][(b + 2)%3] - a[p][(b + 2)%3]*a[n][(b + 1)%3];
@@ -471,42 +445,40 @@ void RadiationVet::FrefLevelPhi(const bool end) {
     grad(m, k, j, i, D, g);
     return sqrt(g[0]*g[0] + g[1]*g[1] + g[2]*g[2]);
   };
-  // the range: one Allreduce(MAX) of (-lo, hi, max |grad Phi|) (bit-identical everywhere)
-  const int nx1 = id.nx1, nx2 = id.nx2, nkji = id.nx3*nx2*nx1, ncell = nmb*nkji;
+  // the range (-lo, hi, max |grad Phi|): one Allreduce(MAX), the same bits on every rank
+  const int nx1 = id.nx1, nx2 = id.nx2, nkji = id.nx3*nx2*nx1;
   const int is = id.is, js = id.js, ks = id.ks;
   Real r3[3] = {-1.0e300, -1.0e300, 0.0};
   for (int q = 0; q < 3; ++q) {
     Kokkos::parallel_reduce("vet_freflp_rng", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            ncell),
+                            nmb*nkji),
     KOKKOS_LAMBDA(const int n, Real &v) {
       const int m = n/nkji, k = ks + (n%nkji)/(nx2*nx1), j = js + (n%(nx2*nx1))/nx1;
       const int i = is + n%nx1;
       Real g[3];
-      if (!win(m,k,j,i)) return;
-      v = fmax(v, (q == 0) ? -pc(m,k,j,i) : ((q == 1) ? pc(m,k,j,i) : gphi(m,k,j,i,g)));
+      if (win(m,k,j,i)) v = fmax(v, (q == 0) ? -pc(m,k,j,i) : ((q == 1) ? pc(m,k,j,i) :
+                                                                gphi(m,k,j,i,g)));
     }, Kokkos::Max<Real>(r3[q]));
   }
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, r3, 3, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
 #endif
   const Real lo = -r3[0], dp = (r3[1] > lo) ? (r3[1] - lo)/nb : 1.0, gfl = 1.0e-8*r3[2];
-  // the bin sums (q nb + b: rho V, V f.n, rho V |grad Phi|) and the cut counts (3 nb:
-  // out of the window, 3 nb + 1: gflat)
+  // sums q nb + b (rho V, V f.n, rho V |grad Phi|); 3 nb, 3 nb + 1: window, gflat cuts
   const int nc = 3*nb + 2;
   auto sl = repro::SlotScratch("vet_freflp", nc);
   par_for("vet_freflp_sum", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, is,
           id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    if (!win(m,k,j,i)) {repro::SlotAdd(sl, 3*nb, m, k, j, i, 1.0); return;}
     Real g[3];
-    const Real gn = gphi(m,k,j,i,g);
+    if (!win(m,k,j,i)) {repro::SlotAdd(sl, 3*nb, m, k, j, i, 1.0); return;}
+    const Real gn = gphi(m,k,j,i,g), d = uh(m,IDN,k,j,i);
     if (!(gn > gfl)) {repro::SlotAdd(sl, 3*nb + 1, m, k, j, i, 1.0); return;}
     const int b = Kokkos::min(Kokkos::max(static_cast<int>(Kokkos::floor((pc(m,k,j,i) -
                                                                          lo)/dp)), 0),
                               nb - 1);
     const Real v = geo ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
                                          size.d_view(m).dx3;
-    const Real d = uh(m,IDN,k,j,i);
     const Real fg = lf(m,0,k,j,i)*g[0] + lf(m,1,k,j,i)*g[1] + lf(m,2,k,j,i)*g[2];
     repro::SlotAdd(sl, b, m, k, j, i, d*v);
     repro::SlotAdd(sl, nb + b, m, k, j, i, v*fg/gn);
@@ -515,13 +487,11 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   DvceArray1D<Real> sd("vet_freflp_s", nc);
   repro::SlotSum(sl, sd, nc);
   auto hs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sd);
-#if MPI_PARALLEL_ENABLED   // (rank 0 holds the sums, the others 0: the sum is exact)
+#if MPI_PARALLEL_ENABLED   // (rank 0 holds the sums, the others 0: exact)
   MPI_Allreduce(MPI_IN_PLACE, hs.data(), nc, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  // the table (LvlPsi): Gamma_b per bin; an empty bin (finer than the cells there) takes
-  // Gamma linear in b between its non-empty neighbours (constant beyond the last; none
-  // at all: 0); the edges' Gamma the neighbours' mean; psi on the edges, exact
-  // integrals of the piecewise-linear Gamma
+  // the table: Gamma_b (an empty bin linear in b between its non-empty neighbours,
+  // constant beyond the ends), edge Gamma the neighbours' mean, psi integrated exactly
   auto &t = fref_lvl_psi.t;
   if (t.extent_int(0) != 3*nb + 2) t = DvceArray1D<Real>("vet_freflp_t", 3*nb + 2);
   auto ht = Kokkos::create_mirror_view(t);
@@ -532,14 +502,11 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   }
   cnt[2] = nb - static_cast<int64_t>(nz.size());
   auto gam = [&](const int c) {return hs(nb + c)/hs(2*nb + c);};
-  for (int b = 0, n = 0; b < nb; ++b) {
-    while (n + 1 < static_cast<int>(nz.size()) && nz[n + 1] <= b) ++n;
-    Real gm = 0.0;
-    if (!nz.empty()) {
-      const int b0 = nz[n], b1 = (n + 1 < static_cast<int>(nz.size())) ? nz[n + 1] : b0;
-      gm = (b <= b0 || b1 == b0) ? gam(b0) :
-           gam(b0) + (gam(b1) - gam(b0))*static_cast<Real>(b - b0)/(b1 - b0);
-    }
+  for (int b = 0, n = 0, nn = static_cast<int>(nz.size()); b < nb; ++b) {
+    while (n + 1 < nn && nz[n + 1] <= b) ++n;
+    const int b0 = nn ? nz[n] : 0, b1 = (n + 1 < nn) ? nz[n + 1] : b0;
+    const Real gm = !nn ? 0.0 : ((b <= b0 || b1 == b0) ? gam(b0) :
+                    gam(b0) + (gam(b1) - gam(b0))*static_cast<Real>(b - b0)/(b1 - b0));
     cnt[3] += (gm >= 1.0) ? 1 : 0;
     ht(2*nb + 2 + b) = gm;
   }
@@ -559,24 +526,22 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   par_for("vet_freflp", DevExeSpace(), 0, nmb - 1, 0, fr.extent_int(2) - 1, 0,
           fr.extent_int(3) - 1, 0, fr.extent_int(4) - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real a = a0(m,k,j,i);
-    Real g[3], u[3], D[3] = {0.0, 0.0, 0.0};
+    const Real a = a0(m,k,j,i), sc = psi(pc(m,k,j,i));
+    Real g[3], u[3] = {1.0, 0.0, 0.0}, D[3] = {0.0, 0.0, 0.0};
     const bool in = win(m,k,j,i) && gphi(m,k,j,i,g) > gfl;
-    const Real sc = psi(pc(m,k,j,i));
-    const Real h0 = geo ? x1v(m,i) - x1f(m,i) : 0.5*size.d_view(m).dx1;
-    const Real h1 = geo ? x1f(m,i+1) - x1v(m,i) : 0.5*size.d_view(m).dx1;
+    const Real h[2] = {geo ? x1v(m,i) - x1f(m,i) : 0.5*size.d_view(m).dx1,
+                       geo ? x1f(m,i+1) - x1v(m,i) : 0.5*size.d_view(m).dx1};
     for (int d = 0; d < 3; ++d) {
-      Real p[2] = {0.0, 0.0};
-      if (in && d < nd) {
-        p[0] = psi(pf(d,0,m,k,j,i)) - sc;
-        p[1] = sc - psi(pf(d,1,m,k,j,i));
-        D[d] = p[0] + p[1];
+      const bool on = in && d < nd;
+      const Real p[2] = {on ? psi(pf(d,0,m,k,j,i)) - sc : 0.0,
+                         on ? sc - psi(pf(d,1,m,k,j,i)) : 0.0};
+      D[d] = on ? p[0] + p[1] : 0.0;
+      for (int s = 0; s < 2; ++s) {
+        fr(m,3+2*d+s,k,j,i) = p[s] - ((in && d == 0) ? a*h[s] : 0.0);
       }
-      fr(m,3+2*d,k,j,i) = p[0] - ((in && d == 0) ? a*h0 : 0.0);
-      fr(m,4+2*d,k,j,i) = p[1] - ((in && d == 0) ? a*h1 : 0.0);
     }
     grad(m, k, j, i, D, g);
-    unit(m, k, j, u);
+    if (cub) cubed_sphere::PanelToCart(pnl(m), 0.25*M_PI*x2v(m,j), 0.25*M_PI*x3v(m,k), u);
     for (int b = 0; b < 3; ++b) fr(m,b,k,j,i) = a*u[b] + g[b];
   });
   cln_fref_set = true;
@@ -585,8 +550,8 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   for (int n = 0; n < 4; ++n) chg = chg || (cnt[n] != fref_lvl_cnt[n]);
   if (chg && global_variable::my_rank == 0) {
     std::printf("<rad_vet> wb_level bins: cycle %d, %d bins on Phi [%.6e, %.6e]; out of "
-                "the window (lobe / wb_rmax) %lld cells, gflat %lld cells; empty "
-                "%lld bins, Gamma >= 1 %lld bins\n", pm->ncycle, nb, lo, lo + nb*dp,
+                "the window (lobe / wb_rmax) %lld cells, gflat %lld cells; empty %lld "
+                "bins, Gamma >= 1 %lld bins\n", pm->ncycle, nb, lo, lo + nb*dp,
                 static_cast<long long>(cnt[0]), static_cast<long long>(cnt[1]),
                 static_cast<long long>(cnt[2]), static_cast<long long>(cnt[3]));
   }
