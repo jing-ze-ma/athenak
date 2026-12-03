@@ -28,3 +28,19 @@
 ## S8 (2x4)
 - Job 9087399 is still waiting for a 2-node slot; Slurm's last estimate is 12-03 21:40 PST. Its results will follow in an addendum.
 - BSG U/L (02d) were set to wait only on S4, not on S8, so they are not held a day behind it.
+
+## Addendum: S8 (2x4 H200, MB 256x128x64; job 9087399, nodes hpc-sm-01-15 + hpc-sm-02-16)
+
+| arm | binary | s/cycle 61-119 | sdirk2 clean stage steps [s] | rc / CW |
+|---|---|---|---|---|
+| S8A | A | 0.4806 | 55.912 | 0 / 0 |
+| S8B | B | 0.4492 | 52.252 | 0 / 0 |
+| S8A' | A | 0.4802 | 55.936 | 0 / 0 |
+| S8B' | B | 0.4489 | 52.243 | 0 / 0 |
+
+- B vs A: **-6.5 %** s/cycle, -6.6 % clean stage. Repeat noise is ±0.1 %.
+- Option E helps about 3x more at S8 than at S4 (-1.9 %), as expected from the fewer exchange rounds.
+- **Bitwise:** S8B vs S8A, S8B' vs S8A' and S8A vs S8A' all give:
+  - CLEAN lines identical (1382 each);
+  - hst byte-identical;
+  - all dumps byte-identical, 36/36 files.
