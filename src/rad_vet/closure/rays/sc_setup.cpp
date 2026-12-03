@@ -873,8 +873,10 @@ void RadiationVet::ScHaloInit() {
       for (size_t q = 0; q < vgd_r1f.size(); ++q) {vgd_r1f[q] = x1f_h(0,q);}
       // exact per-shell sizes (ni = 1, nv = vgd_n) at the deepest band: sums of the
       // remote pieces (only the dense sbuf / rbuf carry the multi-shell exchange)
-      const size_t ns = static_cast<size_t>(pb_h(vgd_w,npp))*vgd_n;
-      const size_t nr = static_cast<size_t>(pb_h(vgd_w,2*npp + 1))*vgd_n;
+      // (the global band's own exchange, sph2.inc, never reaches these)
+      const bool gb = vgd_gband || vgd_raw;
+      const size_t ns = gb ? 0 : static_cast<size_t>(pb_h(vgd_w,npp))*vgd_n;
+      const size_t nr = gb ? 0 : static_cast<size_t>(pb_h(vgd_w,2*npp + 1))*vgd_n;
       Kokkos::realloc(vgd_csb, std::max<size_t>(ns, 1));
       Kokkos::realloc(vgd_crb, std::max<size_t>(nr, 1));
       // mask slots: this shell's and the next one's
