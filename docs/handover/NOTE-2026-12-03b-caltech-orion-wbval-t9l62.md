@@ -50,4 +50,4 @@
 
 ## Kept, not deleted (the USER must OK each deletion)
 - No rst was written; the rst dirs are empty.
-- The hydro_w and vet bins of both arms (dumps 00250-00253 each, plus one vet_vet and one vet_face), about 2 x 19 GB, are in /resnick/groups/carnegie_poc/jingze/wbval_1203/v2/t9l62/wbval_{fix,D}/bin. The exact sizes are listed in the Caltech report.
+- The hydro_w and vet bins of both arms (dumps 00250-00253 each, plus one vet_vet and one vet_face), 15 GB per arm, 30 GB in total, are in /resnick/groups/carnegie_poc/jingze/wbval_1203/v2/t9l62/wbval_{fix,D}/bin. The exact sizes are listed in the Caltech report.
