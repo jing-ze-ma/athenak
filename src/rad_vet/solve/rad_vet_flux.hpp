@@ -184,13 +184,15 @@ Real FluxRay(const SolveArgs &x, const int e, const int dir, const int m,
 //! s6 xR (yL the face before, xR the face after), s3 = 1 - s1 - s2 and s7 = 1 - s5 - s6
 //! from the row sums (no cancellation on nearly singular lines); Thomas sweeps up for y,
 //! down for x.  layout_invariant_mode = tile: the tile of n cells from cell o, il / ih
-//! its ends inside the MeshBlock, owned as between MeshBlocks.
+//! its ends inside the MeshBlock, owned as between MeshBlocks.  rw (x1 lines): the rows
+//! FluxRow gives, in line order (m, lo hi dg r sm, k, face, j)
 
 template <class FC>
 KOKKOS_INLINE_FUNCTION
 void FluxRowOwn(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir,
                 const int m, const int a, const int b, const int n, Real s[8],
-                const int o = 0, const bool il = false, const bool ih = false) {
+                const int o = 0, const bool il = false, const bool ih = false,
+                const DvceArray5D<Real> &rw = DvceArray5D<Real>()) {
   auto face = [&](const int t, int &k, int &j, int &i) {
     k = (dir == 2) ? x.ks + o + t : x.ks + b;
     j = (dir == 1) ? x.js + o + t : ((dir == 2) ? x.js + b : x.js + a);
@@ -198,6 +200,16 @@ void FluxRowOwn(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int 
   };
   int k, j, i;
   Real lo, hi, dg, r, sm;
+  auto row = [&](const int t) {
+    face(t, k, j, i);
+    if (rw.data() == nullptr) {
+      FluxRow(x, ln, fc, dir, m, k, j, i, lo, hi, dg, r, true, &sm);
+      return;
+    }
+    const int kk = k - x.ks, jj = j - x.js;
+    lo = rw(m,0,kk,o+t,jj), hi = rw(m,1,kk,o+t,jj), dg = rw(m,2,kk,o+t,jj);
+    r = rw(m,3,kk,o+t,jj), sm = rw(m,4,kk,o+t,jj);
+  };
   face(0, k, j, i);
   const int t0 = (il ? !x.cub : ln.Own(x, dir, m, k, j, i, 0, n, true)) ? 0 : 1;
   face(n, k, j, i);
@@ -207,8 +219,7 @@ void FluxRowOwn(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int 
   const Real fh = bh ? fc(m,CLF_N,k,j,i) : 0.0, wh = bh ? 1.0 : 0.0;
   Real cp = 0.0, dc = 0.0, dl = 1.0, dw = 0.0;   // F_{-1} = yL
   for (int t = t0; t <= t1; ++t) {
-    face(t, k, j, i);
-    FluxRow(x, ln, fc, dir, m, k, j, i, lo, hi, dg, r, true, &sm);
+    row(t);
     const Real den = dg - lo*cp;
     dc = (r - lo*dc)/den;
     dl = -lo*dl/den;
@@ -218,8 +229,7 @@ void FluxRowOwn(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int 
   s[4] = dc - cp*fh, s[5] = dl, s[6] = bh ? 0.0 : -cp, s[7] = dw - cp*wh;
   Real cq = 0.0, ec = fh, er = 1.0 - wh, ew = wh;   // F_{t1+1} = xR or F^H
   for (int t = t1; t >= t0; --t) {
-    face(t, k, j, i);
-    FluxRow(x, ln, fc, dir, m, k, j, i, lo, hi, dg, r, true, &sm);
+    row(t);
     const Real den = dg - hi*cq;
     ec = (r - hi*ec)/den;
     er = -hi*er/den;

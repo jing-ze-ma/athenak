@@ -23,6 +23,7 @@
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/repro_sum.hpp"
+#include "utils/scratch_view.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -286,12 +287,24 @@ void RadiationVet::FluxSchurTile(const int gr[3], const int gs[3],
     FluxTileArray(cln_fsjt[dir], nmb1 + 1, na*nb, nkd);
     auto jt = cln_fsjt[dir];
     auto fc = x.fc[dir];
+    // x1 lines (one thread each): their rows first, cell-parallel, in line order, so the
+    // sweeps' reads are coalesced
+    DvceArray5D<Real> rw;
+    if (dir == 0 && !cub) {
+      rw = ScratchView<DvceArray5D<Real>>("cln_fsro", nmb1 + 1, 5, nb, nn[0] + 1, na);
+      SolveFor("cln_fsrw", nmb1, x.ks, x.ke, x.js, x.je, x.is, x.ie + 1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        Real q[5];
+        FluxRow(x, ln, fc, 0, m, k, j, i, q[0], q[1], q[2], q[3], true, &q[4]);
+        for (int c = 0; c < 5; ++c) rw(m,c,k-x.ks,i-x.is,j-x.js) = q[c];
+      });
+    }
     AthFor("cln_fsjo", Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1 + 1)*na*nb),
     KOKKOS_LAMBDA(const int idx) {
       const int m = idx/(na*nb), a = idx%na, b = (idx/na)%nb, l = idx%(na*nb);
       for (int u = 0; u < nkd; ++u) {
         Real s[8];
-        FluxRowOwn(x, ln, fc, dir, m, a, b, nt, s, u*nt, u > 0, u < nkd - 1);
+        FluxRowOwn(x, ln, fc, dir, m, a, b, nt, s, u*nt, u > 0, u < nkd - 1, rw);
         for (int q = 0; q < 8; ++q) jt(m,l,8*u+q) = s[q];
       }
     });
