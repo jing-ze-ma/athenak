@@ -221,11 +221,29 @@ struct CscK {
   int n1g = 1;
   DvceArray5D<Real> ps;
   DvceArray4D<Real> sr;
+  DvceArray1D<int> x1f;           // (m): 1 the mesh's inner, 2 its outer shell (vgd_x1f)
   KOKKOS_INLINE_FUNCTION bool Dom(const int ig, const int jg, const int kg) const {
     return zg.extent(0) == 0 ||
            zg((static_cast<int64_t>(g.K(kg))*g.n2 + g.J(jg))*n1g + ig) != 0;
   }
 };
+
+// the reads of the csc gather of (m, k, j, d) at shell i (band k, j; l = i - is) in
+// ScCand's form, f(iu, kk, kk, jj, jj, d) per donor (band index): the exact halo lists'
+// and the band's marks
+template <typename VX, typename TD, typename FN>
+KOKKOS_INLINE_FUNCTION
+void CscCand(const CscK &c, const ScLG &lg, const VX &cx1v, const VX &cx1f, const TD &dir,
+             const int m, const int k, const int j, const int d, const int i, const int l,
+             const int n1, const int js, const int ks, const int lcut, const FN &f) {
+  const int sj = lg.Sj(m, js), sk = lg.Sk(m, ks);
+  int jb, kb;
+  CscVisit(c.g, dir(d,0), dir(d,1), dir(d,2), m, i, j + sj, k + sk,
+           l == lcut && (c.x1f(m) & 1), l == n1 - 1 && (c.x1f(m) & 2), cx1v, cx1f, jb, kb,
+           [&](const int iu, const int J, const int K, const Real) {
+    if (iu >= 0) {f(iu, K - sk, K - sk, J - sj, J - sj, d);}
+  });
+}
 
 }  // namespace radvet
 

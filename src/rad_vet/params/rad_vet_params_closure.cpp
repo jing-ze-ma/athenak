@@ -514,8 +514,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
     if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
-    // csc: the footprints read past the exact lists' boxes (a second shell): dense halo
-    if (csc_on) {vgd_hx_on = vgd_gbx = false;}
     // vet_col_lat_cut_thin (RayCut)
   }
   }

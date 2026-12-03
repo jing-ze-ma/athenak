@@ -424,6 +424,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   auto dir_ = vgd_dir;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
+  const CscK csc_ = csc_k;   // (csc: its own read marks)
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   const int slbc_ = (vgd_slab == 1) ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)
@@ -569,10 +570,8 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi, dir_,
-                 mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
-          [&](const int iu, const int ka, const int kb, const int ja, const int jb,
-              const int dr) {
+          auto mkf = [&](const int iu, const int ka, const int kb, const int ja,
+                         const int jb, const int dr) {
             if (iu != i) {return;}
             for (int kk = ka; kk <= kb; ++kk) {
               for (int jj = ja; jj <= jb; ++jj) {
@@ -612,7 +611,15 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                 }
               }
             }
-          });
+          };
+          // (csc: the reads of its gather, CscCand)
+          if (csc_.on) {
+            CscCand(csc_, lg_, cx1v, cx1f, dir_, m, k, j, d, ir, lr, n1, js, ks, lcut, mkf);
+          } else {
+            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                   dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
+                   mkf);
+          }
         });
       };
       if (inw) {

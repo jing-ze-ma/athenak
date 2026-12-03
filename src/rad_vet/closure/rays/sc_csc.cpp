@@ -521,6 +521,7 @@ void RadiationVet::CscStep() {
   csc_k.bt = csc_bt;
   csc_k.ph = csc_ph;
   csc_k.ps = csc_ps;
+  csc_k.x1f = vgd_x1f;
   csc_k.sr = csc_sr;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;

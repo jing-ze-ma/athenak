@@ -549,10 +549,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           const int j = js + (t % nj);
           // (the block's own cut: several MeshBlocks along x1, a level above the cut reads
           // its x1 ghost shell)
-          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi, dir_,
-                 mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
-          [&](const int iu, const int ka, const int kb, const int ja, const int jb,
-              const int dr) {
+          auto mkf = [&](const int iu, const int ka, const int kb, const int ja,
+                         const int jb, const int dr) {
             if (iu != i) {return;}
             for (int kk = ka; kk <= kb; ++kk) {
               for (int jj = ja; jj <= jb; ++jj) {
@@ -602,7 +600,15 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 }
               }
             }
-          });
+          };
+          // (csc: the reads of its gather, CscCand)
+          if (csc_.on) {
+            CscCand(csc_, lg_, cx1v, cx1f, dir_, m, k, j, d, ir, lr, n1, js, ks, lcut, mkf);
+          } else {
+            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                   dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
+                   mkf);
+          }
         });
       };
       if (inw) {
