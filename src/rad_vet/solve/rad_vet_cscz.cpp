@@ -46,18 +46,6 @@
 
 namespace radvet {
 
-// the unit vectors of the hydro components at a global cell, Cartesian: rows r, theta,
-// phi on sp; the identity on the slab
-KOKKOS_INLINE_FUNCTION
-void CsczFrame(const CscGeo &g, const int jg, const int kg, Real q[3][3]) {
-  const Real th = g.Th(jg), ph = g.Ph(kg);
-  const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-  const Real qq[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
-  for (int r = 0; r < 3; ++r) {
-    for (int c = 0; c < 3; ++c) q[r][c] = g.slab ? ((r == c) ? 1.0 : 0.0) : qq[r][c];
-  }
-}
-
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscZones
 //! \brief once per run: what C2 covers (named FATAL otherwise); the fixed zones from
@@ -251,7 +239,7 @@ void RadiationVet::CscZPledger(Real r[3]) {
     const Real w = sph ? vol(m,k,j,i) : d.dx1*d.dx2*d.dx3;   // (Sums' V)
     const bool dom = z(m,0,k,j,i) > 0.0;
     Real q[3][3];
-    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
     for (int c = 0; c < nc; ++c) {
       const int dk = (c == 2), dj = (c == 1), di = (c == 0);
       Real s = dom ? w*ci2*u0_(m,VET_F1+c,k,j,i) :
@@ -315,7 +303,7 @@ void RadiationVet::CscZAfter() {
             u0.extent_int(2) - 1, 0, u0.extent_int(3) - 1, 0, u0.extent_int(4) - 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       Real q[3][3];
-      CsczFrame(g0, o0(m,0) + j - js, o0(m,1) + k - ks, q);
+      g0.Frame(o0(m,0) + j - js, o0(m,1) + k - ks, q);
       for (int c = 0; c < 3; ++c) {
         Real b = 0.0;
         for (int r = 0; r < 3; ++r) b += q[r][c]*ug0(m,IM1+r,k,j,i);
@@ -398,7 +386,7 @@ void RadiationVet::CscZAfter() {
     // brings
     // (DOM side of T_face) go to m's gas
     Real q[3][3];
-    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
     Real fc_[3] = {0.0, 0.0, 0.0}, ks_ = 0.0, ki = 0.0;
     for (int c = 0; c < 3; ++c) {
       for (int r = 0; r < 3; ++r) fc_[c] += q[r][c]*u0_(m,VET_F1+r,k,j,i);
@@ -495,7 +483,7 @@ void RadiationVet::CscZAfter() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       if (!(z(m,0,k,j,i) > 0.0)) return;
       Real q[3][3];
-      CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+      g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
       for (int n = 0; n < 3; ++n) {
         fr(m,n,k,j,i) = r*(q[n][0]*xe0(m,1,k,j,i) + q[n][1]*xe0(m,2,k,j,i) +
                            q[n][2]*xe0(m,3,k,j,i));
@@ -534,7 +522,7 @@ void RadiationVet::CscZAfter() {
     const Real cv = cl*dt*CellVolume(x, m, k, j, i);
     for (int n = 0; n < 4; ++n) z(m,1+n,k,j,i) = dom ? 0.0 : dt*gm(m,n,k,j,i);
     Real q[3][3], p[3];
-    CsczFrame(g, o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
     const Real vol = CellVolume(x, m, k, j, i);
     for (int n = 0; n < 3; ++n) {
       const Real gp = q[n][0]*xe(m,1,k,j,i) + q[n][1]*xe(m,2,k,j,i) +
