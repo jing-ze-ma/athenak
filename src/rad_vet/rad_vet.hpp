@@ -1286,7 +1286,8 @@ class RadiationVet {
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
-  Kokkos::View<int ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
+  // (direction indices: int16_t, vgd_n <= 32767, ScInit)
+  Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there
   // vet_gd_wall_interp: wall ghosts from the 3 nearest same-branch directions
   // (m, k, j, d, 3)
@@ -1301,7 +1302,7 @@ class RadiationVet {
   bool vgd_wst = false;
   DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
   ScLG vgd_lg;   // the vet_gd sweep geometry from the global index
-  Kokkos::View<int *****, LayoutWrapper, DevMemSpace> vgd_m3;
+  Kokkos::View<int16_t *****, LayoutWrapper, DevMemSpace> vgd_m3;
   DvceArray5D<Real> vgd_w3;
   // vet_gd_theta_wall = periodic | mirror: mirror makes the theta walls specular; a theta
   // ghost at depth g reads the interior row at depth g across the wall, direction
@@ -1647,9 +1648,9 @@ class RadiationVet {
   struct ScTabHost {
     Kokkos::View<Real **, LayoutWrapper, Kokkos::SharedHostPinnedSpace> dir;
     Kokkos::View<int ***, LayoutWrapper, Kokkos::SharedHostPinnedSpace> w;
-    Kokkos::View<int ****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> mp;
+    Kokkos::View<int16_t ****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> mp;
     Kokkos::View<Real ****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> mr;
-    Kokkos::View<int *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> m3;
+    Kokkos::View<int16_t *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> m3;
     Kokkos::View<Real *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> w3;
     std::vector<double> mt;
     Real alpha = -9.0;
@@ -1659,9 +1660,9 @@ class RadiationVet {
   struct ScTabDev {
     DvceArray2D<Real> dir;
     Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wall;
-    Kokkos::View<int ****, LayoutWrapper, DevMemSpace> map;
+    Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> map;
     DvceArray4D<Real> mr;
-    Kokkos::View<int *****, LayoutWrapper, DevMemSpace> m3;
+    Kokkos::View<int16_t *****, LayoutWrapper, DevMemSpace> m3;
     DvceArray5D<Real> w3;
   };
   ScTabHost vgd_tabh;

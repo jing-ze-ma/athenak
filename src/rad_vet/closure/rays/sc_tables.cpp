@@ -456,14 +456,13 @@ void RadiationVet::ScTabAlloc(const bool dev) {
     H.w = Kokkos::View<int ***, LayoutWrapper, PS>("vet_vgd_tab_w", vgd_wall.extent(0),
                                                    vgd_wall.extent(1),
                                                    vgd_wall.extent(2));
-    H.mp = Kokkos::View<int ****, LayoutWrapper, PS>("vet_vgd_tab_mp", vgd_map.extent(0),
-                                                     vgd_map.extent(1), vgd_map.extent(2),
-                                                     vgd_map.extent(3));
+    H.mp = Kokkos::View<int16_t ****, LayoutWrapper, PS>("vet_vgd_tab_mp",
+             vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3));
     H.mr = Kokkos::View<Real ****, LayoutWrapper, PS>("vet_vgd_tab_mr", vgd_mr.extent(0),
                                                       vgd_mr.extent(1), vgd_mr.extent(2),
                                                       vgd_mr.extent(3));
     if (vgd_wint) {
-      H.m3 = Kokkos::View<int *****, LayoutWrapper, PS>("vet_vgd_tab_m3",
+      H.m3 = Kokkos::View<int16_t *****, LayoutWrapper, PS>("vet_vgd_tab_m3",
                vgd_m3.extent(0), vgd_m3.extent(1), vgd_m3.extent(2), vgd_m3.extent(3),
                vgd_m3.extent(4));
       H.w3 = Kokkos::View<Real *****, LayoutWrapper, PS>("vet_vgd_tab_w3",

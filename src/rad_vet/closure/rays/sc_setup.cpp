@@ -558,6 +558,7 @@ void RadiationVet::ScInit() {
   if (vgd_sth) {ScThetaInit();}   // rays/sc_sph_globalband.cpp
   Kokkos::realloc(vgd_cs, nmb, 2, c3w, c2w, c1);
   Kokkos::realloc(vgd_wall, nmb, c3w, c2w);
+  if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
   Kokkos::realloc(vgd_map, nmb, c3w, c2w, n);
   Kokkos::realloc(vgd_mr, nmb, c3w, c2w, n);
   if (vgd_wint) {
