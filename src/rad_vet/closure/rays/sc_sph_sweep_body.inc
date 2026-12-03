@@ -152,6 +152,10 @@
             csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
             Real g = (unit || !dom) ? 0.0 : csc_.bt(m,d,ck,cj,ci) +
                      (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
+            if (csc_.em && !unit && dom) {   // (csc_emit: emission at T_lo)
+              const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
+              g += csc_.op(m,0,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
+            }
             if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in)
               g += csc_.in(m,csc_.n+d,k+csc_.ks,j+csc_.js,i)*csc_.q/
                    (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));

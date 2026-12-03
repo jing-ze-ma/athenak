@@ -1752,6 +1752,11 @@ class RadiationVet {
   void CscInit();
   void CscBuild();
   void CscBalance();
+  void CscEmit(const int phase, const Real dt);
+  bool csc_em = false;            // csc_emit (C3): emission at T^{n+1}, the gas energy
+  DvceArray4D<Real> csc_tn;       // (m, k, j, i) T^{n+1} of the DOM cells
+  DvceArray5D<Real> csc_bn;       // (m, 3, k, j, i) beta^{n+1} (with csc_bv; ghosts)
+  DvceArray1D<int> csc_fl;        // the local Newton's failures (CscEmit)
   void CscBudget(const Real dt);
 
   // ...in "vet_before_stagen"

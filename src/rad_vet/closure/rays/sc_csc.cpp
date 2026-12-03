@@ -32,6 +32,9 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_csc.hpp"
 #include "utils/repro_sum.hpp"
+#include "eos/eos.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -42,6 +45,90 @@ namespace radvet {
 namespace {
 [[noreturn]] void CscFatal(const std::string &msg) {
   ScFatalAt("rad_vet/closure/rays/sc_csc.cpp", "<rad_vet>/csc: ", msg);
+}
+
+// csc_emit (C3, DESIGN sect. 10.2): one DOM cell after the sweep.  At (T, beta) each
+// direction holds I_d = N_d/D_d, N_d = (q + chi*_d) I^sw_d + S_d - S*_d, D_d = q +
+// chi (1 - x), x = n_d.beta, S_d = (1 + x)^3 (cha (1 - x) a T^4 + sr) (* : the sweep's,
+// at T_lo, beta^n); l_d = chi (1 - x) I_d - S_d the local loss.  Eval: r = (e(T) - e^n +
+// KE - KE^n - c h sum w l, rho c^2 (beta - beta^n) - c h sum w n l) and its Jacobian
+// (nv = 1: T alone), true when every N_d >= 0; wr: I_d into nx
+struct CscLoc {
+  CscK ck;
+  DvceArray2D<Real> dir;
+  DvceArray5D<Real> nx;
+  EOS_Data eos;
+  int m, k, j, i, n;
+  Real q, cdt, chi, cha, sr, ar, tl4, e0, d, cl2;
+  Real b0[3];
+  KOKKOS_INLINE_FUNCTION bool Eval(const Real *x, const int nv, Real *r, Real *jm,
+                                   const bool wr) const {
+    Real e, p, crh, cht, cv;
+    eos.ThermoAt(d, x[0], e, p, crh, cht, cv);
+    const Real t3 = x[0]*x[0]*x[0], at4 = ar*t3*x[0];
+    for (int c = 0; c < 16; ++c) {jm[c] = 0.0;}
+    r[0] = e - e0;
+    jm[0] = d*cv;
+    for (int a = 1; a < nv; ++a) {
+      r[0] += 0.5*d*cl2*(SQR(x[a]) - SQR(b0[a-1]));
+      r[a] = d*cl2*(x[a] - b0[a-1]);
+      jm[a] = d*cl2*x[a];
+      jm[5*a] = d*cl2;
+    }
+    bool pos = true;
+    for (int dd = 0; dd < n; ++dd) {
+      const Real nn[3] = {dir(dd,0), dir(dd,1), dir(dd,2)}, w = cdt*dir(dd,3);
+      Real x0 = 0.0, xx = 0.0;
+      for (int a = 1; a < nv; ++a) {
+        x0 += nn[a-1]*b0[a-1];
+        xx += nn[a-1]*x[a];
+      }
+      const Real s0 = (1.0 + x0)*(1.0 + x0)*(1.0 + x0), sx = (1.0 + xx)*(1.0 + xx)*(1.0 + xx);
+      const Real ss = s0*(cha*(1.0 - x0)*ar*tl4 + sr), em = cha*(1.0 - xx)*at4;
+      const Real sv = sx*(em + sr), dn = q + chi*(1.0 - xx);
+      const Real nm = (q + chi*(1.0 - x0))*nx(m,dd,k,j,i) + sv - ss;
+      pos = pos && nm >= 0.0;
+      const Real in = nm/dn, l = chi*(1.0 - xx)*in - sv;
+      const Real lt = -q*sx*cha*(1.0 - xx)*4.0*ar*t3/dn;
+      const Real lx = -q*(3.0*(1.0 + xx)*(1.0 + xx)*(em + sr) - sx*cha*at4 + chi*in)/dn;
+      if (wr) {nx(m,dd,k,j,i) = in;}
+      r[0] -= w*l;
+      jm[0] -= w*lt;
+      for (int a = 1; a < nv; ++a) {
+        r[a] -= w*nn[a-1]*l;
+        jm[4*a] -= w*nn[a-1]*lt;
+        jm[a] -= w*nn[a-1]*lx;
+        for (int b = 1; b < nv; ++b) {jm[4*a+b] -= w*nn[a-1]*nn[b-1]*lx;}
+      }
+    }
+    return pos;
+  }
+};
+
+// solve jm dx = r (nv x nv of the 4 x 4 row-major jm; partial pivoting)
+KOKKOS_INLINE_FUNCTION void CscSolve(Real *jm, Real *r, Real *dx, const int nv) {
+  for (int c = 0; c < nv; ++c) {
+    int p = c;
+    for (int a = c + 1; a < nv; ++a) {if (fabs(jm[4*a+c]) > fabs(jm[4*p+c])) {p = a;}}
+    for (int b = 0; b < nv; ++b) {
+      const Real t = jm[4*c+b];
+      jm[4*c+b] = jm[4*p+b];
+      jm[4*p+b] = t;
+    }
+    const Real t = r[c];
+    r[c] = r[p];
+    r[p] = t;
+    for (int a = c + 1; a < nv; ++a) {
+      const Real f = jm[4*a+c]/jm[4*c+c];
+      for (int b = c; b < nv; ++b) {jm[4*a+b] -= f*jm[4*c+b];}
+      r[a] -= f*r[c];
+    }
+  }
+  for (int c = nv - 1; c >= 0; --c) {
+    Real s = r[c];
+    for (int b = c + 1; b < nv; ++b) {s -= jm[4*c+b]*dx[b];}
+    dx[c] = s/jm[4*c+c];
+  }
 }
 }  // namespace
 
@@ -68,6 +155,11 @@ void RadiationVet::CscInit() {
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
        " a periodic x1 slab, open x2 / x3 slab faces;");
   need(t2_beonly, " time_scheme other than be;");
+  need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
+       " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
+  need(!csc_em || (opacity_type == VET_OPAC_CONST && kappa_f == kappa_p),
+       " csc_emit with kappa_f != kappa_p or non-constant opacities (the transport"
+       " absorption must be the emission's);");
   auto &mi = pm->mesh_indcs;
   CscGeo g;
   g.slab = (vgd_slab == 1) ? 1 : 0;
@@ -110,6 +202,11 @@ void RadiationVet::CscInit() {
   if (csc_mir) {
     Kokkos::realloc(csc_xw, nmb, n, id.nx3, id.nx2, id.nx1);
     Kokkos::realloc(csc_bw, nmb, n, id.nx3, id.nx2, id.nx1);
+  }
+  if (csc_em) {
+    Kokkos::realloc(csc_k.tl, nmb, id.nx3, id.nx2, id.nx1);
+    Kokkos::realloc(csc_tn, nmb, id.nx3, id.nx2, id.nx1);
+    Kokkos::realloc(csc_fl, 5);
   }
   for (auto *a : {&csc_lt, &csc_xt, &csc_bt, &csc_ph, &csc_lz}) {
     Kokkos::realloc(*a, nmb, n, id.nx3, id.nx2, id.nx1);
@@ -521,6 +618,139 @@ void RadiationVet::CscBalance() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscEmit
+//! \brief csc_emit (C3, felim3/DESIGN.md sect. 10): emission at T^{n+1} in the DOM cells,
+//! one sweep, exact and positive.  phase 0 (before the sweep): the lower bound T_lo, the
+//! root of e(T) + A_0 T^4 = e^n + c h sum_d w_d chi_a,d (q I^n_d + B_d + S_d)/D_d with
+//! A_0 = c h sum_d w_d chi_a,d (1 - chi_a,d/D_d) s_d a (D_d = q + chi_d + L'_d, s_d =
+//! (1 + n_d.beta)^3); the sweep emits chi_a,d s_d a T_lo^4.  phase 1: T^{n+1} >= T_lo, the
+//! root of e(T) + A T^4 = e^n + c h sum_d w_d chi_a,d (I^sw_d - beta_d S*_d), A = c h
+//! sum_d w_d chi_a,d (1 - beta_d) s_d a, beta_d = chi_a,d/(q + chi_d); I^{n+1}_d = I^sw_d +
+//! beta_d (S_d(T) - S*_d) >= I^sw_d (the increment is not transported: the loss stays
+//! L' I^sw, what the readers took); the gas takes c h sum_d w_d chi_a,d (I^{n+1}_d -
+//! S_d(T)) into its energy (the EOS's e(rho, T) through ExchangeTemperature)
+
+void RadiationVet::CscEmit(const int phase, const Real dt) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, n = vgd_n, wb = vgd_w;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const Real cdt = c_light*dt, q = 1.0/cdt, ar = arad;
+  const CscK ck_ = csc_k;
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto cs_ = vgd_cs;
+  auto in_ = csc_in, nx_ = csc_nx, lt_ = csc_lt, bt_ = csc_bt;
+  auto tn_ = csc_tn;
+  auto tl_ = csc_k.tl;
+  if (phase == 1) {
+    Kokkos::deep_copy(csc_fl, 0);
+    if (csc_bv.extent(0) && csc_bn.extent(0) != csc_bv.extent(0)) {
+      Kokkos::realloc(csc_bn, csc_bv.extent(0), 3, csc_bv.extent(2), csc_bv.extent(3),
+                      csc_bv.extent(4));
+    }
+  }
+  auto bn_ = csc_bn;
+  auto fl_ = csc_fl;
+  const Real cl2 = SQR(c_light);
+  const bool mir = csc_mir;
+  FluidRef flr = FluidRef::Get(pmy_pack);
+  auto u_ = flr.u0;
+  auto eos = flr.eos;
+  par_for("vet_csc_emit", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (!ck_.Dom(ck_.ox(m) + i - is, o_(m,0) + j - js, o_(m,1) + k - ks)) {return;}
+    const int ck = k - ks, cj = j - js, ci = i - is;
+    const Real d = u_(m,IDN,k,j,i);
+    const Real e0 = u_(m,IEN,k,j,i) - 0.5*(SQR(u_(m,IM1,k,j,i)) + SQR(u_(m,IM2,k,j,i)) +
+                                          SQR(u_(m,IM3,k,j,i)))/d;
+    const Real chi = exp(cs_(m,0,ck+wb,cj+wb,i)), cha = ck_.op(m,0,k,j,i);
+    const Real sr = ck_.sr.extent(0) ? ck_.sr(m,k,j,i) : 0.0;
+    const Real vol = g.Vol(cx1f, m, i, o_(m,0) + cj);
+    Real rhs = e0, a = 0.0;
+    if (phase == 0) {
+      for (int dd = 0; dd < n; ++dd) {
+        Real cb, sb;
+        ck_.Beta(m, k, j, i, dir_(dd,0), dir_(dd,1), dir_(dd,2), cb, sb);
+        const Real ca = cha*cb, dg = q + chi*cb + lt_(m,dd,ck,cj,ci);
+        Real q0 = q*in_(m,dd,k,j,i) + bt_(m,dd,ck,cj,ci) + sr*sb;
+        if (mir) {q0 += in_(m,n+dd,k,j,i)*q/(vol*dir_(dd,3));}
+        rhs += cdt*dir_(dd,3)*ca*q0/dg;
+        a += cdt*dir_(dd,3)*ca*(1.0 - ca/dg)*sb*ar;
+      }
+      tl_(m,ck,cj,ci) = ExchangeTemperature(eos, d, a, rhs, 0.0);   // (no guess: restart)
+      return;
+    }
+    const Real tl = tl_(m,ck,cj,ci), tl4 = tl*tl*tl*tl;
+    for (int dd = 0; dd < n; ++dd) {   // (the guess: T alone at beta^n, sect. 10)
+      Real cb, sb;
+      ck_.Beta(m, k, j, i, dir_(dd,0), dir_(dd,1), dir_(dd,2), cb, sb);
+      const Real ca = cha*cb, bt = ca/(q + chi*cb);
+      rhs += cdt*dir_(dd,3)*ca*(nx_(m,dd,k,j,i) - bt*sb*ar*tl4);
+      a += cdt*dir_(dd,3)*ca*(1.0 - bt)*sb*ar;
+    }
+    // (T, beta) at n+1 (sect. 10.2): Newton on the gas energy and momentum against what
+    // the radiation loses, every iterate with all numerators N_d >= 0 (I >= 0)
+    const int nv = ck_.bv.extent(0) ? 4 : 1;
+    Real b0[3] = {0.0, 0.0, 0.0};
+    for (int c = 1; c < nv; ++c) {b0[c-1] = ck_.bv(m,c-1,k,j,i);}
+    // (start: T >= T_lo at beta^n, where every N_d = (q + chi*_d) I^sw_d >= 0)
+    Real x[4] = {fmax(ExchangeTemperature(eos, d, a, rhs, tl), tl), b0[0], b0[1], b0[2]};
+    Real r[4], jm[16];
+    CscLoc lc{ck_, dir_, nx_, eos, m, k, j, i, n, q, cdt, chi, cha, sr, ar, tl4, e0, d, cl2,
+              {b0[0], b0[1], b0[2]}};
+    int fl = lc.Eval(x, nv, r, jm, false) ? 0 : 1;
+    Real pm = 1.0e300;
+    for (int it = 0; fl == 0; ++it) {
+      Real dx[4];
+      CscSolve(jm, r, dx, nv);
+      Real lam = 1.0, y[4];
+      bool ok = false, bc = false;
+      for (; lam > 1.0e-12 && !ok; lam *= (ok ? 1.0 : 0.5)) {
+        for (int c = 0; c < 4; ++c) {y[c] = x[c] - ((c < nv) ? lam*dx[c] : 0.0);}
+        bc = !(SQR(y[1]) + SQR(y[2]) + SQR(y[3]) < 0.25);
+        ok = y[0] > 0.0 && !bc && lc.Eval(y, nv, r, jm, false);
+      }
+      if (!ok) {   // (the root leaves N >= 0 or |beta| < 1/2: FATAL on the host)
+        fl = bc ? 4 : 2;
+        break;
+      }
+      Real dm = fabs(y[0] - x[0])/y[0];
+      for (int c = 1; c < nv; ++c) {dm = fmax(dm, fabs(y[c] - x[c]));}
+      for (int c = 0; c < 4; ++c) {x[c] = y[c];}
+      // (converged: a full step at 1e-14, or one at the round-off floor of a stiff cell,
+      // c h chi up to 1e6 x the gas: below 1e-8 and no longer halving)
+      if (lam == 1.0 && (dm <= 1.0e-14 || (dm <= 1.0e-8 && dm > 0.5*pm))) {break;}
+      pm = dm;
+      if (it == 60) {fl = 3; break;}
+    }
+    if (fl != 0) {
+      Kokkos::atomic_add(&fl_(fl), 1);
+      return;
+    }
+    lc.Eval(x, nv, r, jm, true);   // (I^{n+1} into nx)
+    tn_(m,ck,cj,ci) = x[0];
+    for (int c = 1; c < nv; ++c) {bn_(m,c-1,k,j,i) = x[c];}
+  });
+  // the gas takes csc_xe (C2's ledger), evaluated at T^{n+1}, beta^{n+1}
+  if (phase == 1) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_fl);
+    int f[5] = {h(0), h(1), h(2), h(3), h(4)};
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, f, 5, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (f[1] + f[2] + f[3] + f[4] > 0) {
+      CscFatal("csc_emit: the local (T, beta) Newton failed in " + std::to_string(f[1]) +
+               " (I < 0 at the start), " + std::to_string(f[2]) + " (the root leaves I >= "
+               "0: the drag changes the emission more than the sweep allows), " +
+               std::to_string(f[3]) + " (60 iterations), " + std::to_string(f[4]) +
+               " (|beta^{n+1}| >= 1/2: beyond the O(v/c) form) cells; lower dt");
+    }
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscStep
 //! \brief one backward-Euler step of the state: I^n is the last sweep of an earlier step
 //! start (a retry at the same start keeps it), one sweep with q = 1/(c dt), the moments
@@ -555,12 +785,16 @@ void RadiationVet::CscStep() {
   csc_k.bv = csc_bv;
   csc_k.mir = csc_mir;
   csc_k.n = vgd_n;
+  csc_k.em = csc_em;
+  csc_k.arad = arad;
+  csc_k.op = opac;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
   if (!csc_bal) CscBalance();
   csc_k.on = true;
   csc_k.mode = 0;
   csc_k.q = 1.0/(c_light*dt);
+  if (csc_em) {CscEmit(0, dt);}   // (C3: the lower-bound temperature)
   Kokkos::fence();
   Kokkos::Timer tm;
   ScSweepX1();
@@ -575,6 +809,10 @@ void RadiationVet::CscStep() {
   MPI_Allreduce(MPI_IN_PLACE, &oos, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (oos > 0.0) {CscFatal("footprint reads beyond the stored band; raise csc_xr");}
+  if (csc_em) {   // (C3: the root, the increment; beta^{n+1} for csc_xe and the budget)
+    CscEmit(1, dt);
+    if (csc_bv.extent(0)) {csc_k.bv = csc_bn;}
+  }
   // the moments (E, cell F) of the new state (written by the sweep) into u0
   const int js = id.js, ks = id.ks, n = vgd_n;
   const CscGeo g = csc_k.g;
@@ -591,6 +829,7 @@ void RadiationVet::CscStep() {
                     u0.extent_int(4));
   }
   auto xe_ = csc_xe;
+  auto tn_ = csc_tn;
   auto cs_ = vgd_cs;
   const Real cdt = c_light*dt;
   auto xw_ = csc_xw, bw_ = csc_bw;
@@ -614,11 +853,13 @@ void RadiationVet::CscStep() {
     // the exchange with the gas, c dt sum_d w_d (1, n_d) (chi_d I_d - S_d)
     const Real chi = exp(cs_(m,0,k-ks+wb,j-js+wb,i));
     const Real sr = ck_.sr.extent(0) ? ck_.sr(m,k,j,i) : 0.0;
+    const Real tn = ck_.em ? tn_(m,k-ks,j-js,i-is_) : 0.0, t4 = tn*tn*tn*tn;
     Real x[4] = {0.0, 0.0, 0.0, 0.0};
     for (int d = 0; d < n; ++d) {
       Real cb, sb;
       ck_.Beta(m, k, j, i, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
-      const Real v = cdt*dir_(d,3)*(chi*cb*nx_(m,d,k,j,i) - sr*sb);
+      const Real em = ck_.em ? ck_.op(m,0,k,j,i)*cb*sb*ck_.arad*t4 : 0.0;
+      const Real v = cdt*dir_(d,3)*(chi*cb*nx_(m,d,k,j,i) - sr*sb - em);
       x[0] += v;
       for (int c = 0; c < 3; ++c) {x[1+c] += v*dir_(d,c);}
     }
@@ -662,8 +903,8 @@ void RadiationVet::CscStep() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBudget
 //! \brief exact sums (ReproSum) over the DOM cells of the step's energy, Cartesian
-//! momentum and L_z (in units of E: p c, L_z c) of the state: absorbed (booked to the
-//! gas, frozen in C1), out (beyond the mesh X, and lz to MOM readers), in (the inflow B,
+//! momentum and L_z (in units of E: p c, L_z c) of the state: absorbed less emitted
+//! (csc_emit: booked to the gas; else the gas is frozen), out (beyond the mesh X, and lz to MOM readers), in (the inflow B,
 //! the source S, and P lz of the MOM cells to their DOM readers); residual new - old +
 //! c dt (Abs + Out - In), relative to E_old + c dt In (L_z: to its sum of |x n_y - y n_x|
 //! I).  Energy and momentum are exact; the L_z residual is the transport's torque (a
@@ -684,7 +925,11 @@ void RadiationVet::CscBudget(const Real dt) {
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   auto in_ = csc_in, nx_ = csc_nx, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz;
   auto cs_ = vgd_cs;
-  const bool mir = csc_mir;
+  const bool mir = csc_mir, em = csc_em;
+  auto op_ = opac;
+  auto tn_ = csc_tn;
+  auto bo_ = csc_bv;
+  const Real arad_ = arad;
   const Real cdt = c_light*dt;
   // s[5 c + q]: c = 0 energy, 1..3 n_x, n_y, n_z, 4 x n_y - y n_x; q = new, old, abs, out,
   // in; s[25]: I < 0; s[26]: the L_z scale; s[27], s[28]: energy out to / in from MOM
@@ -708,6 +953,8 @@ void RadiationVet::CscBudget(const Real dt) {
       const Real vol = g.Vol(cx1f, m, i + is, jg);
       const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
       const Real sr = (dom && ck_.sr.extent(0)) ? ck_.sr(m,k+ks,j+js,i+is) : 0.0;
+      const Real tn = em ? tn_(m,k,j,i) : 0.0, tl = em ? ck_.tl(m,k,j,i) : 0.0;
+      const Real t4 = tn*tn*tn*tn, tl4 = tl*tl*tl*tl;
       // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2)
       const Real r = cx1v(m,i+is);
       const Real x = g.slab ? r : r*sin(g.Th(jg))*cos(g.Ph(kg));
@@ -723,11 +970,23 @@ void RadiationVet::CscBudget(const Real dt) {
           continue;
         }
         const Real in = nx_(m,d,k+ks,j+js,i+is), io = in_(m,d,k+ks,j+js,i+is);
-        const Real oz = cdt*w*lz_(m,d,k,j,i)*in;
         Real cb, sb;
         ck_.Beta(m, k + ks, j + js, i + is, dir_(d,0), dir_(d,1), dir_(d,2), cb, sb);
+        // csc_emit: the emission at T^{n+1}, and the loss of what the readers took (the
+        // sweep's I^sw, before the local increment)
+        const Real ca = em ? op_(m,0,k+ks,j+js,i+is)*cb : 0.0, se = ca*sb*arad_*t4;
+        Real c0 = cb, s0 = sb;   // (the sweep's Doppler factors, at beta^n)
+        if (em && bo_.extent(0)) {
+          const Real x0 = dir_(d,0)*bo_(m,0,k+ks,j+js,i+is) +
+                          dir_(d,1)*bo_(m,1,k+ks,j+js,i+is) + dir_(d,2)*bo_(m,2,k+ks,j+js,i+is);
+          c0 = 1.0 - x0;
+          s0 = (1.0 + x0)*(1.0 + x0)*(1.0 + x0);
+        }
+        const Real ss = s0*(op_(m,0,k+ks,j+js,i+is)*c0*arad_*tl4 + sr);
+        const Real isw = em ? ((1.0/cdt + chi*cb)*in - se - sr*sb + ss)/(1.0/cdt + chi*c0) : in;
+        const Real oz = cdt*w*lz_(m,d,k,j,i)*isw;
         const Real rw = mir ? in_(m,n+d,k+ks,j+js,i+is) : 0.0;   // (mirror walls)
-        const Real q[5] = {w*in, w*io, cdt*w*chi*cb*in, cdt*w*xt_(m,d,k,j,i)*in + oz,
+        const Real q[5] = {w*in, w*io, cdt*w*(chi*cb*in - se), cdt*w*xt_(m,d,k,j,i)*isw + oz,
                            cdt*w*(bt_(m,d,k,j,i) + sr*sb) + rw};
         for (int p = 0; p < 5; ++p) {a.s[p].Add(nc*q[p]);}
         a.s[6].Add(oz);
@@ -760,7 +1019,7 @@ void RadiationVet::CscBudget(const Real dt) {
   csc_res[2] = fmax(csc_res[2], fabs(r[4]));
   csc_nneg += s[25];
   if (global_variable::my_rank == 0) {
-    std::printf("CSC budget cycle %d t %.6e: E %.10e dE %.4e abs %.4e out %.4e in %.4e "
+    std::printf("CSC budget cycle %d t %.6e: E %.10e dE %.4e abs %.10e out %.4e in %.4e "
                 "p (%.6e %.6e %.6e) res_E %.3e res_p %.3e res_Lz %.3e (max %.3e %.3e "
                 "%.3e) I<0 %g (min %.3e)%s", pm->ncycle, pm->time, s[0], s[0] - s[1],
                 s[2], s[3], s[4], s[5], s[10], s[15], r[0], rp, r[4], csc_res[0],
