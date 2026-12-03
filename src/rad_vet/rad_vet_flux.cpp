@@ -333,6 +333,12 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
     const int na = (dir == 0) ? je - js + 1 : ie - is + 1;
     const int nb = (dir == 2) ? je - js + 1 : ke - ks + 1;
     Real dmax = 0.0, fmx = 0.0;
+    // the x1 Thomas lines (one thread per line): their rows and sweep in line order
+    // (m, slot, k, face, j), so a warp's reads are coalesced; slots AM AP A0 R0 P CP R
+    const bool xt = ph == 1 && dir == 0 && !fpcr && !cub;
+    const auto tr = xt ? ScratchView<DvceArray5D<Real>>("cln_fstr", nmb1 + 1, 7, nb,
+                                                        n + 1, na)
+                       : DvceArray5D<Real>();
     if (ph == 1) {
       // per face (coalesced): lo (CLW_AM), hi (CLW_AP), dg (CLW_A0, then the Thomas den),
       // r (CLW_R0), faces with an equation (CLW_P), and in the sweep c' (CLW_CP); E-solve
@@ -345,11 +351,14 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         const bool own = ln.Own(x, dir, m, k, j, i, t, n, tie);
         Real lo, hi, dg, r;
         const bool eq = FluxRow(x, ln, fc, dir, m, k, j, i, lo, hi, dg, r, own);
-        x.w(m,CLW_AM,k,j,i) = lo;
-        x.w(m,CLW_AP,k,j,i) = hi;
-        x.w(m,CLW_A0,k,j,i) = dg;
-        x.w(m,CLW_R0,k,j,i) = r;
-        x.w(m,CLW_P,k,j,i) = !own ? -1.0 : (eq ? 1.0 : 0.0);
+        auto wv = [&](const int s, const int c) -> Real & {
+          return xt ? tr(m,c,k-ks,i-is,j-js) : x.w(m,s,k,j,i);
+        };
+        wv(CLW_AM, 0) = lo;
+        wv(CLW_AP, 1) = hi;
+        wv(CLW_A0, 2) = dg;
+        wv(CLW_R0, 3) = r;
+        wv(CLW_P, 4) = !own ? -1.0 : (eq ? 1.0 : 0.0);
       });
     }
     if (ph == 1 && dir == 0 && fpcr) {
@@ -427,6 +436,10 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
       const bool fsc = cln_fschur, olo = !(cub && tie), ohi = cub || !tie;
       auto line = KOKKOS_LAMBDA(const int idx, Real &d_max, Real &f_max) {
         const int m = idx/(na*nb), a = idx%na, b = (idx/na)%nb, l = idx%(na*nb);
+        auto wv = [&](const int s, const int c, const int k, const int j,
+                      const int i) -> Real & {
+          return xt ? tr(m,c,k-ks,i-is,j-js) : x.w(m,s,k,j,i);
+        };
         auto face = [&](const int t, int &k, int &j, int &i) {
           if (dir == 0) {i = is + t; j = js + a; k = ks + b;}
           if (dir == 1) {j = js + t; i = is + a; k = ks + b;}
@@ -450,19 +463,19 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
             const bool ie = (il && t == 0) || (ih && t == nt);
             const bool io = ie && !((t == 0) ? olo : ohi);
             const Real ee = ie ? jt(m,l,((t == 0) ? 24*nk : 25*nk)+u) : 0.0;
-            const Real am = io ? 0.0 : x.w(m,CLW_AM,k,j,i);
-            const Real ap = io ? 0.0 : x.w(m,CLW_AP,k,j,i);
-            const Real pp = io ? -1.0 : x.w(m,CLW_P,k,j,i);
-            Real den = io ? 1.0 : x.w(m,CLW_A0,k,j,i);   // dg
+            const Real am = io ? 0.0 : wv(CLW_AM, 0, k, j, i);
+            const Real ap = io ? 0.0 : wv(CLW_AP, 1, k, j, i);
+            const Real pp = io ? -1.0 : wv(CLW_P, 4, k, j, i);
+            Real den = io ? 1.0 : wv(CLW_A0, 2, k, j, i);   // dg
             // faces beyond a MeshBlock line end: the neighbours', lagged
             const bool eq = pp > 0.0;
             den -= ((eq && t == 0) ? 0.0 : am)*cp;
             cp = ((eq && t == nt) ? 0.0 : ap)/den;
-            x.w(m,CLW_CP,k,j,i) = cp;
+            wv(CLW_CP, 5, k, j, i) = cp;
             const int t0 = (t == 0) ? 1 : 0;
             Real r = (pp < 0.0) ? (ie ? ee : ln.Near(x, dir, m, k, j, i, k-t0*dk, j-t0*dj,
                                                      i-t0*di)) :
-                x.w(m,CLW_R0,k,j,i);
+                wv(CLW_R0, 3, k, j, i);
             if (pp > 0.0) {
               if (t == 0) {
                 r -= am*(il ? ee : ln.Far(x, dir, m, k, j, i, k-dk, j-dj, i-di));
@@ -470,14 +483,14 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
               if (t == nt) r -= ap*(ih ? ee : ln.Far(x, dir, m, k, j, i, k, j, i));
             }
             dp = (r - ((t == 0) ? 0.0 : am)*dp)/den;
-            x.w(m,CLW_R,k,j,i) = dp;
+            wv(CLW_R, 6, k, j, i) = dp;
           }
           Real fn = 0.0;
           // the last face's slot is a ghost: the neighbour's or a physical face
           for (int t = nt; t >= 0; --t) {
             int k, j, i;
             face(o + t, k, j, i);
-            fn = x.w(m,CLW_R,k,j,i) - ((t < nt) ? x.w(m,CLW_CP,k,j,i)*fn : 0.0);
+            fn = wv(CLW_R, 6, k, j, i) - ((t < nt) ? wv(CLW_CP, 5, k, j, i)*fn : 0.0);
             if (cub) {
               d_max = fmax(d_max, fabs(fn - ln.Get(x, dir, m, k, j, i, t)));
               f_max = fmax(f_max, fmax(fabs(fn), 1.0e-8*x.c*fabs(x.w(m,e,k,j,i))));
