@@ -1728,6 +1728,15 @@ class RadiationVet {
   DvceArray5D<Real> csc_lt, csc_xt;   // loss L and its outflow part
   DvceArray5D<Real> csc_bt;           // inflow source B
   DvceArray5D<Real> csc_ph;           // balance factor phi (CscBalance)
+  // route (C) zones (C2 writes zm, ps, sr; rays/sc_csc.cpp): zm(m, k, j, i) 1 DOM, 0 MOM
+  // (cells with ghosts; unallocated: all DOM), set before the first step; ps(m, d, k, j,
+  // i) a MOM cell's value P read by its DOM readers; sr(m, k, j, i) the DOM cells'
+  // isotropic source (chi I units).  Out: lz(m, d, k, j, i) the part of L to readers of
+  // the other zone (active cells, L's units); gm(m, 4, k, j, i) at MOM cells sum_d w_d
+  // (1, n_d) G_d, G the gather from the DOM donors (cells with ghosts)
+  DvceArray4D<int> csc_zm;
+  DvceArray5D<Real> csc_ps, csc_lz, csc_gm;
+  DvceArray4D<Real> csc_sr;
   bool csc_bal = false;               // the set's gather balanced
   Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
   bool csc_nxv = false;           // csc_nx holds a state (first step, restart)

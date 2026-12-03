@@ -139,7 +139,17 @@
             const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
             const int ck = k - wb, cj = j - wb, ci = i - is;
             const bool unit = (csc_.mode > 0);
-            Real g = unit ? 0.0 : csc_.bt(m,d,ck,cj,ci);
+            const int ig0 = csc_.ox(m) - is;   // (global shell of shell i: ig0 + i)
+            // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather
+            // from the DOM donors is the back-flow G (in nx)
+            const bool dom = csc_.Dom(ig0 + i, j + sj, k + sk);
+            if (!dom && unit) {
+              if (csc_.mode == 1) {csc_.ph(m,d,ck,cj,ci) = 1.0;}
+              if (csc_.mode == 2) {csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = 1.0;}
+              return 1.0;
+            }
+            Real g = (unit || !dom) ? 0.0 : csc_.bt(m,d,ck,cj,ci) +
+                     (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i) : 0.0);
             int jb, kb;
             CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
                      inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
@@ -148,6 +158,7 @@
                 if (unit) {g += a;}
                 return;
               }
+              if (!dom && !csc_.Dom(ig0 + iu, J, K)) {return;}
               const int kk = K - sk, jj = J - sj;
               // a donor in the band waits for it (interior / edge split)
               if (dfr && (kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b)) {
@@ -156,6 +167,10 @@
               if (!dfd) {g += a*rd(kk, jj, iu);}
             });
             if (dfd) {return 0.0;}
+            if (!dom) {
+              csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = g;
+              return csc_.ps(m,d,k+csc_.ks,j+csc_.js,i);
+            }
             const Real lc = csc_.lt(m,d,ck,cj,ci);
             if (csc_.mode == 1) {
               const Real ph = (lc > 0.0) ? g/lc : 0.0;

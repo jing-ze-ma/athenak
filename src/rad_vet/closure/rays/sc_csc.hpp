@@ -212,6 +212,19 @@ struct CscK {
   DvceArray5D<Real> in, nx;       // (m, d, k, j, i) cells with ghosts
   DvceArray5D<Real> lt, bt, ph;   // (m, d, k, j, i) active cells
   CscGeo g;
+  // route (C) zones (C2): the global zone map (1 DOM, 0 MOM; empty: all DOM) on global
+  // (shell, row, column), each block's first global shell; a MOM cell's given value P
+  // (ps, cells with ghosts; read as I, phi = 1); the DOM cells' isotropic source sr (m, k,
+  // j, i cells with ghosts, in units of chi I; empty: none)
+  Kokkos::View<int8_t*, DevMemSpace> zg;
+  DvceArray1D<int> ox;
+  int n1g = 1;
+  DvceArray5D<Real> ps;
+  DvceArray4D<Real> sr;
+  KOKKOS_INLINE_FUNCTION bool Dom(const int ig, const int jg, const int kg) const {
+    return zg.extent(0) == 0 ||
+           zg((static_cast<int64_t>(g.K(kg))*g.n2 + g.J(jg))*n1g + ig) != 0;
+  }
 };
 
 }  // namespace radvet

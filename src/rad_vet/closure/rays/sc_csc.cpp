@@ -103,8 +103,41 @@ void RadiationVet::CscInit() {
   csc_k.g = g;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  for (auto *a : {&csc_lt, &csc_xt, &csc_bt, &csc_ph}) {
+  for (auto *a : {&csc_lt, &csc_xt, &csc_bt, &csc_ph, &csc_lz}) {
     Kokkos::realloc(*a, nmb, n, id.nx3, id.nx2, id.nx1);
+  }
+  // each block's first global shell, and the global zone map (C2's zm, every rank)
+  Kokkos::realloc(csc_k.ox, nmb);
+  auto oxh = Kokkos::create_mirror_view(csc_k.ox);
+  for (int m = 0; m < nmb; ++m) {
+    oxh(m) = pm->lloc_eachmb[pmy_pack->gids + m].lx1*id.nx1;
+  }
+  Kokkos::deep_copy(csc_k.ox, oxh);
+  csc_k.n1g = mi.nx1;
+  if (csc_zm.is_allocated()) {
+    auto zh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_zm);
+    auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+    std::vector<int8_t> z(static_cast<size_t>(mi.nx1)*mi.nx2*mi.nx3, 0);
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < id.nx3; ++k) {
+        for (int j = 0; j < id.nx2; ++j) {
+          for (int i = 0; i < id.nx1; ++i) {
+            const size_t c = (static_cast<size_t>(oh(m,1) + k)*mi.nx2 + oh(m,0) + j)*
+                             mi.nx1 + oxh(m) + i;
+            z[c] = (zh(m,k+id.ks,j+id.js,i+id.is) != 0) ? 1 : 0;
+          }
+        }
+      }
+    }
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, z.data(), static_cast<int>(z.size()), MPI_INT8_T, MPI_MAX,
+                  MPI_COMM_WORLD);
+#endif
+    Kokkos::realloc(csc_k.zg, z.size());
+    auto zgh = Kokkos::create_mirror_view(csc_k.zg);
+    for (size_t c = 0; c < z.size(); ++c) {zgh(c) = z[c];}
+    Kokkos::deep_copy(csc_k.zg, zgh);
+    Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();
   // the state (cell-sized, the restart's channels): from the restart file, else
@@ -153,7 +186,8 @@ void RadiationVet::CscBuild() {
   auto o_ = vgd_lg.o;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
-  auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt;
+  auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz;
+  const CscK ck_ = csc_k;
   // inflow: emit at the inner face (VetBathLo), the slab's boundary beams, the top bath
   const bool emi = VetBcEmit();
   const Real iem = emi ? VetBathLo() : 0.0;
@@ -230,7 +264,9 @@ void RadiationVet::CscBuild() {
       fk = kg + dph/g.dx3;
     };
     const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
-    Real cs = 0.0, xs = 0.0;
+    Real cs = 0.0, xs = 0.0, zs = 0.0;
+    const int ig0 = ck_.ox(m) - is;
+    const bool udom = ck_.Dom(ig0 + i, ju, ku);
     for (int p = 0; p < 3; ++p) {
       // readers: an outward u feeds shell i + 1; an inward one shell i - 1, the turned
       // rays of its own shell and (near the tangent) the outward rays of shell i + 1
@@ -265,12 +301,14 @@ void RadiationVet::CscBuild() {
             xs += x;
           } else {
             cs += x;
+            if (ck_.Dom(ig0 + ic, jc, kc) != udom) {zs += x;}   // (the other zone)
           }
         }
       }
     }
     lt_(m,d,k,j,i-is) = (cs + xs)/vu;
     xt_(m,d,k,j,i-is) = xs/vu;
+    lz_(m,d,k,j,i-is) = zs/vu;
     a.s[0].Add(cs);
     // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
     // with all corners inside and no outflow
@@ -350,11 +388,12 @@ void RadiationVet::CscBalance() {
   csc_k.q = 0.0;
   csc_k.mode = 1;
   ScSweepX1();
-  auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph;
+  auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph, lz_ = csc_lz;
   par_for("vet_csc_bal", DevExeSpace(), 0, nmb1, 0, n - 1, 0, nx3 - 1, 0, nx2 - 1, 0, nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     lt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
     xt_(m,d,k,j,i) *= ph_(m,d,k,j,i);
+    lz_(m,d,k,j,i) *= ph_(m,d,k,j,i);
   });
   csc_k.mode = 2;
   ScSweepX1();
@@ -481,6 +520,8 @@ void RadiationVet::CscStep() {
   csc_k.lt = csc_lt;
   csc_k.bt = csc_bt;
   csc_k.ph = csc_ph;
+  csc_k.ps = csc_ps;
+  csc_k.sr = csc_sr;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
   if (!csc_bal) CscBalance();
@@ -509,6 +550,9 @@ void RadiationVet::CscStep() {
   auto o_ = vgd_lg.o;
   auto u0_ = u0;
   const Real cl = c_light;
+  const CscK ck_ = csc_k;
+  auto gm_ = csc_gm;
+  const int is_ = id.is;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real e = 0.0, f[3] = {0.0, 0.0, 0.0};
@@ -516,6 +560,12 @@ void RadiationVet::CscStep() {
       const Real w = dir_(d,3)*nx_(m,d,k,j,i);
       e += w;
       for (int c = 0; c < 3; ++c) {f[c] += w*dir_(d,c);}
+    }
+    if (!ck_.Dom(ck_.ox(m) + i - is_, o_(m,0) + j - js, o_(m,1) + k - ks)) {
+      // a MOM cell: its back-flow gather G (energy, Cartesian momentum), for C2
+      gm_(m,0,k,j,i) = e;
+      for (int c = 0; c < 3; ++c) {gm_(m,1+c,k,j,i) = f[c];}
+      return;
     }
     u0_(m,VET_E,k,j,i) = e;
     if (g.slab) {
@@ -538,12 +588,14 @@ void RadiationVet::CscStep() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBudget
-//! \brief exact sums (ReproSum) of the step's energy, Cartesian momentum and L_z (in
-//! units of E: p c, L_z c) of the state, absorbed (booked to the frozen gas), out of and
-//! into the mesh at the cell's centre: residual new - old + c dt (Abs + Out - In),
-//! relative to E_old + c dt In (L_z: to its sum of |x n_y - y n_x| I).  Energy and
-//! momentum are exact; the L_z residual is the transport's torque (a stencil centroid
-//! off the ray line, TDRAYS 3.4), reported, not booked.  The count of I < 0
+//! \brief exact sums (ReproSum) over the DOM cells of the step's energy, Cartesian
+//! momentum and L_z (in units of E: p c, L_z c) of the state: absorbed (booked to the
+//! gas, frozen in C1), out (beyond the mesh X, and lz to MOM readers), in (the inflow B,
+//! the source S, and P lz of the MOM cells to their DOM readers); residual new - old +
+//! c dt (Abs + Out - In), relative to E_old + c dt In (L_z: to its sum of |x n_y - y n_x|
+//! I).  Energy and momentum are exact; the L_z residual is the transport's torque (a
+//! stencil centroid off the ray line, TDRAYS 3.4), reported, not booked.  The count of
+//! I < 0.  The interface terms (energy) for C2's ledger: out to MOM, in from MOM
 
 void RadiationVet::CscBudget(const Real dt) {
   Mesh *pm = pmy_pack->pmesh;
@@ -551,24 +603,25 @@ void RadiationVet::CscBudget(const Real dt) {
   const int is = id.is, js = id.js, ks = id.ks;
   const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n, wb = vgd_w;
   const int nkji = nx3*nx2*nx1;
+  const CscK ck_ = csc_k;
   const CscGeo g = csc_k.g;
   auto dir_ = vgd_dir;
   auto o_ = vgd_lg.o;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
-  auto in_ = csc_in, nx_ = csc_nx, xt_ = csc_xt, bt_ = csc_bt;
+  auto in_ = csc_in, nx_ = csc_nx, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz;
   auto cs_ = vgd_cs;
   const Real cdt = c_light*dt;
   // s[5 c + q]: c = 0 energy, 1..3 n_x, n_y, n_z, 4 x n_y - y n_x; q = new, old, abs, out,
-  // in; s[25]: I < 0; s[26]: the L_z scale
+  // in; s[25]: I < 0; s[26]: the L_z scale; s[27], s[28]: energy out to / in from MOM
   // one exact reduction per component c (a small reducer: GPU shared memory)
-  constexpr int NS = 27;
+  constexpr int NS = 29;
   Real s[NS], mneg = 0.0;
   for (int c = 0; c < 5; ++c) {
-    repro::ReproVal<6> v;
+    repro::ReproVal<8> v;
     Kokkos::parallel_reduce("vet_csc_budget", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             pmy_pack->nmb_thispack*nkji),
-    KOKKOS_LAMBDA(const int idx, repro::ReproVal<6> &a) {
+    KOKKOS_LAMBDA(const int idx, repro::ReproVal<8> &a) {
       int t = idx;
       const int i = t % nx1;
       t /= nx1;
@@ -577,30 +630,45 @@ void RadiationVet::CscBudget(const Real dt) {
       const int k = t % nx3;
       const int m = t/nx3;
       const int jg = o_(m,0) + j, kg = o_(m,1) + k;
+      const bool dom = ck_.Dom(ck_.ox(m) + i, jg, kg);
       const Real vol = g.Vol(cx1f, m, i + is, jg);
       const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
+      const Real sr = (dom && ck_.sr.extent(0)) ? ck_.sr(m,k+ks,j+js,i+is) : 0.0;
       // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2)
       const Real r = cx1v(m,i+is);
       const Real x = g.slab ? r : r*sin(g.Th(jg))*cos(g.Ph(kg));
       const Real y = g.slab ? g.Th(jg) : r*sin(g.Th(jg))*sin(g.Ph(kg));
       for (int d = 0; d < n; ++d) {
         const Real w = vol*dir_(d,3);
-        const Real in = nx_(m,d,k+ks,j+js,i+is), io = in_(m,d,k+ks,j+js,i+is);
-        const Real q[5] = {w*in, w*io, cdt*w*chi*in, cdt*w*xt_(m,d,k,j,i)*in,
-                           cdt*w*bt_(m,d,k,j,i)};
         const Real lz = x*dir_(d,1) - y*dir_(d,0);
         const Real nc = (c == 0) ? 1.0 : ((c == 4) ? lz : dir_(d,c-1));
+        if (!dom) {   // (a MOM cell: its value to its DOM readers)
+          const Real jp = cdt*w*lz_(m,d,k,j,i)*ck_.ps(m,d,k+ks,j+js,i+is);
+          a.s[4].Add(nc*jp);
+          a.s[7].Add(jp);
+          continue;
+        }
+        const Real in = nx_(m,d,k+ks,j+js,i+is), io = in_(m,d,k+ks,j+js,i+is);
+        const Real oz = cdt*w*lz_(m,d,k,j,i)*in;
+        const Real q[5] = {w*in, w*io, cdt*w*chi*in, cdt*w*xt_(m,d,k,j,i)*in + oz,
+                           cdt*w*(bt_(m,d,k,j,i) + sr)};
         for (int p = 0; p < 5; ++p) {a.s[p].Add(nc*q[p]);}
+        a.s[6].Add(oz);
         if (c == 4) {a.s[5].Add(fabs(lz)*(q[1] + q[4]));}
         if (c == 0 && in < 0.0) {
           a.s[5].Add(1.0);
           a.mx = fmax(a.mx, -in);
         }
       }
-    }, repro::ReproRed<6, Kokkos::HostSpace>(v));
-    repro::AllMerge(v.s, 6, (c == 0) ? &v.mx : nullptr);
+    }, repro::ReproRed<8, Kokkos::HostSpace>(v));
+    repro::AllMerge(v.s, 8, (c == 0) ? &v.mx : nullptr);
     for (int p = 0; p < 5; ++p) {s[5*c+p] = v.s[p].Value();}
-    if (c == 0) {s[25] = v.s[5].Value(); mneg = v.mx;}
+    if (c == 0) {
+      s[25] = v.s[5].Value();
+      mneg = v.mx;
+      s[27] = v.s[6].Value();
+      s[28] = v.s[7].Value();
+    }
     if (c == 4) {s[26] = v.s[5].Value();}
   }
   const Real sc = fmax(s[1] + s[4], 1.0e-300);
@@ -617,9 +685,12 @@ void RadiationVet::CscBudget(const Real dt) {
   if (global_variable::my_rank == 0) {
     std::printf("CSC budget cycle %d t %.6e: E %.10e dE %.4e abs %.4e out %.4e in %.4e "
                 "p (%.6e %.6e %.6e) res_E %.3e res_p %.3e res_Lz %.3e (max %.3e %.3e "
-                "%.3e) I<0 %g (min %.3e)\n", pm->ncycle, pm->time, s[0], s[0] - s[1],
+                "%.3e) I<0 %g (min %.3e)%s", pm->ncycle, pm->time, s[0], s[0] - s[1],
                 s[2], s[3], s[4], s[5], s[10], s[15], r[0], rp, r[4], csc_res[0],
-                csc_res[1], csc_res[2], csc_nneg, -mneg);
+                csc_res[1], csc_res[2], csc_nneg, -mneg, csc_zm.is_allocated() ? "" : "\n");
+    if (csc_zm.is_allocated()) {
+      std::printf(" to MOM %.6e from MOM %.6e\n", s[27], s[28]);
+    }
   }
 }
 
