@@ -17,7 +17,8 @@ radiation to its steady state in the initial gas (`steady_init = steady`). The c
 count gives the same answer, bit for bit. On the spherical-polar wedge the MeshBlocks
 may also split x1 (`<meshblock>/nx1` < `<mesh>/nx1`): name `<mesh>/layout_tile_x1` L,
 dividing `<meshblock>/nx1` in every layout, and 1, 2 or 4 MeshBlocks along x1 give the
-same answer, bit for bit. The cubed sphere keeps one MeshBlock along x1.
+same answer, bit for bit. The cubed sphere's rays take several MeshBlocks along x1 too, but
+no star deck or test splits x1 there.
 
 ## 1. What you need
 

@@ -14,7 +14,7 @@ In the charts a box names the step, the function and the file. Yellow boxes are 
 
 | step | detail |
 |---|---|
-| checkpoint | Only with `dt_retry`. It keeps every array of the hydrodynamics and the radiation. |
+| checkpoint | Only with `dt_retry`. It keeps every state array of the hydrodynamics and the radiation (not scratch that each call remakes, such as the ray tables' work array). |
 | valid slope | `Time2Active`: the two-stage scheme is on and the slope of the last step's solve is known. The first step has none. |
 | radiation stage | `Time2Stage`: `Time2FormStage` forms the starting point of the stage (slopes, and with `time2_face_fct` the limited face energy fluxes of `Time2FaceFct`), then `RunStage` runs the solve of section 2. |
 | failed stage | The solve did not converge, the energy density is negative, or the gas energy is below its floor (`VerdictState`). `Time2Restore` puts the start of the step back, and the hydrodynamics and one backward-Euler solve redo it. If a retry was asked for already, the redo is skipped. |
@@ -93,7 +93,8 @@ Paths are relative to `src/rad_vet/`.
 | `closure/rays/sc_ray.hpp`, `closure/rays/sc_segment.hpp`, `closure/rays/sc_halo.hpp` | Upwind core of a ray shared by the sp and cs sweeps; segment kernels and launch policies; halo helpers |
 
 Outside the module: `driver/driver.cpp` (the step), `driver/dt_retry.cpp` (checkpoint), `utils/imex_sdirk2.hpp`
-(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows along x1, for a problem generator that walks a column from x1min), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions).
+(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows along x1, for a problem generator that walks a column from x1min), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions), `mesh/mesh_layers.cpp` (layered meshes: the `layer_*` keys and the
+exchanges across the layer interfaces).
 
 The charts are drawn from the Mermaid sources in `docs/vet_clean/figures/flow/` by `flow.py --render`. `flow.py
 --check` fails when a function, file or key named in a chart or on this page does not exist.

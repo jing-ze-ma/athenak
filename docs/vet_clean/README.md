@@ -22,7 +22,8 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
   time); also where the gas-radiation exchange is stiff (the slope-limited exchange);
 - bitwise restarts and dt retries;
 - bitwise across MPI rank counts (dumps, restart files, `hydro.hst`, `user.hst`), and across
-  layouts of whole tiles (one MeshBlock along x1, and along x2 with theta ray walls);
+  layouts of whole tiles (along x1 with `layout_tile_x1`, and one MeshBlock along x2 with
+  theta ray walls);
 - CPU and GPU agree to round-off (not bitwise);
 - no silent fallbacks: unsupported options are FATAL, handled events print `CLEAN WARNING`;
 - Cartesian, spherical-polar and cubed-sphere meshes with one implementation.

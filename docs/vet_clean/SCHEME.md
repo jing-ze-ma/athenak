@@ -367,7 +367,7 @@ tau_cell = 1e4 stays within [background, background + amplitude] to round-off) a
 
 A star in hydrostatic and radiative equilibrium is designed as a steady state of the discrete
 equations. The gas sees only the deviation of the radiative force from a reference force that
-balances gravity (`force_reference = wb_arad`, held by the well-balanced hydro), and the face
+balances gravity (`force_reference = wb_level` or `wb_arad`, held by the well-balanced hydro), and the face
 flux rows are written about the rays' own steady state (with `closure_consistency`; rule
 `clean_stag_fwb`). The steady start
 (`steady_init = steady`) begins from the scheme's own discrete equilibrium. The remaining
@@ -413,7 +413,7 @@ radiation-acoustic wave (64 cells, dt halved) the successive orders of E without
 1.04 at x = 100 and fall 1.51, 1.34, 1.20 at x = 1 and at x = 10 (an earlier
 ESDIRK tableau: 2.0 in all three; from a study on the release aa2646b92, not a suite test).
 
-**The reference-force work (`force_reference = wb_arad`, `force_reference_work = split`) is
+**The reference-force work (`force_reference = wb_level` or `wb_arad`, `force_reference_work = split`) is
 paid by the stiff gas-radiation pair (`force_reference_work_stiff = true`, the default).**
 Where the exchange is stiff, gas and radiation are one reservoir: the gas eint pays the share
 sigma = 1 - exp(-dt c kappa_P rho (1 + 4 E/eint)) of the work explicitly in the hydro
@@ -558,7 +558,8 @@ Test: `restart_sp`, `restart_cs`, `dt_retry` (difference 0).
 - **MeshBlock layout, tile mode** (`layout_invariant_mode = tile`, the default; `layout_tile
   = N`, default 16 on a fresh start, recorded): the
   sums and the multigrid act on fixed N x N lateral tiles. Layouts made of whole tiles are
-  bitwise identical when there is one MeshBlock along x1 and, if the theta boundaries are ray
+  bitwise identical when there is one MeshBlock along x1 (or `layout_tile_x1` names the x1
+  segments) and, if the theta boundaries are ray
   walls (mirror or vacuum), one MeshBlock along x2, as in the production templates. Splitting
   across such walls gives a round-off difference (below 1e-13 of the largest
   value after 8 cycles, CPU).
@@ -627,8 +628,9 @@ following. The properties of this section are not verified there.
 |---|---|---|
 | spherical polar with the poles (full sphere, `<mesh>/use_polar_boundary`) under `vet_gd` | accepted, not tested | wedges clear of the poles; the full sphere on the cubed sphere (`*_cs`) |
 | stretched theta (`<mesh>/use_grid_stretch_theta`, `theta_plateau`) under `vet_gd` | accepted, not tested | uniform theta; radial stretching in the star decks |
-| several MeshBlocks along x1 under `vet_gd` | spherical-polar wedges: the levels are swept in turn from the boundary shell handed on (`ScX1Hand`); the first build's intensities and closure are bitwise those of one MeshBlock along x1 (1, 2, 4 levels, 1, 2, 4 ranks), also with the ray cut (`ScCutSet`: each level from its own cut); tile mode needs tiles of the MeshBlock's lateral size; the solve (multigrid tiles, line solves, Krylov partials per MeshBlock) differs at its tolerance. FATAL on the cubed sphere and the full sphere | `x1_blocks_sp` (ranks and restart bitwise, the difference to one MeshBlock reported) |
+| several MeshBlocks along x1 under `vet_gd` | spherical-polar wedges: the levels are swept in turn from the boundary shell handed on (`ScX1Hand`); the first build's intensities and closure are bitwise those of one MeshBlock along x1 (1, 2, 4 levels, 1, 2, 4 ranks), also with the ray cut (`ScCutSet`: each level from its own cut); tile mode needs tiles of the MeshBlock's lateral size; the solve (multigrid tiles, line solves, Krylov partials per MeshBlock) differs at its tolerance. The full sphere sweeps the same way (the band through both poles). On wedges the exact halo lists, the raw global band and the band ring serve every level (bitwise to the ring off, 1, 2, 4, 8 ranks). The cubed sphere: the same level sweep on the dense band (no compact lists, no band ring) | `x1_blocks_sp` (ranks and restart bitwise, the difference to one MeshBlock reported); `x1_blocks_cs` (1 and 2 MeshBlocks along x1 with `layout_tile_x1`, 1, 2, 4 ranks and restart: bitwise) |
 | several MeshBlocks along x1 on a Cartesian mesh (the slab) | the levels swept in turn as on wedges (`ScX1Hand`), the face sums of the boundary shells handed on (`ScSlabFaceX1`); x1 periodic: every pass from the periodic image handed over the wrap links (the other end's exit shells to the end levels' x1 ghosts); the geometry and the shadow gas by the cell's mesh index; bitwise to one MeshBlock with `layout_tile_x1` (Jing-Ze Ma (with Claude Opus 5.5)) | `x1_blocks_cart` (open shadow and periodic radwave: 1 / 2 / 4 MeshBlocks and 2 ranks bitwise) |
+| layered mesh (`<mesh>/layer_f`, `layer_f1`, `layer_rows`; KEYS.md) with `<rad_vet>` | x1 layers of their own lateral (and x1) resolution, 2:1 at each interface; the rays sweep the layers as levels along x1, an x1 ghost across an interface is the other layer's cell with its true geometry; the interface fluxes are the sums of the fine faces (mass, energy, radial momentum exact) | `layer_rays` (a Cartesian slab with lateral layers 1:2:1 on 4 ranks: restart bitwise, no `CLEAN WARNING`) |
 | `star_vet` (and its drive) with several MeshBlocks along x1 | spherical-polar wedges: the problem generator works on the global radial column (`x1rows::Column`, index i + nx1 lx1): the IC grid and its fine-grid margins, the balanced IC march, the thin-atmosphere module force, the frozen and adaptive MLT faces, the equilibrium start, the drive's shells, potential and face sums (exact, `repro::HistSums`); the history picks its faces by global x1 index (each face once); the radial faces and centres come from the global x1 index under `<mesh>/layout_invariant` (spherical polar and cubed sphere); with `layout_tile_x1` bitwise to one MeshBlock along x1 (1, 2, 4 MeshBlocks, 1, 2, 4 ranks, restarts at cycle 0 and later: the tiny BSG, `star_small` and the RSG deck on a wedge); the cubed sphere keeps one MeshBlock along x1 (rad_vet), the drive and `mlt_closure = adaptive` need `layout_invariant`, `star_strip_bg` one MeshBlock along x1 (FATAL otherwise) (Jing-Ze Ma (with Claude Opus 5.5)) | `x1_blocks_star` (2 MeshBlocks along x1 vs 1, 2 ranks, restart; the drive's ledger on) |
 | radiation with MHD (`<mhd>` in place of `<hydro>`; `RadiationVet::EmagBuild` takes \|B\|^2/2 out of the gas energy) | accepted with the SDIRK2 stages of the stars (the stage-1 solve takes the field B^n + g (B* - B^n) through \|B\|^2/2, B* and the flux state's EMFs take the stage-2 CT update with the Heun weights; second order also where the exchange is stiff and with Ohmic and ambipolar diffusion explicit in the stages, `order_mhd`), tested on small boxes and shells of the three geometries with Ohmic and ambipolar diffusion, ideal and general EOS (`mhd_vet`, `mhd_geneos`, `mhd_equil`), linear waves (`mhd_radwave`) and well-balanced envelopes (`mhd_wb`: a field's own J x B truncation is not withheld), a star only as a short test (star_vet on spherical polar with a weak seed field, `problem/star_mhd_beta` = the smallest beta; `dfloor_flux_limit`, `floorcap_rho`, `dt_floor_courant` and the signal-speed taper as under `<hydro>`, `merge_lat_rc` FATAL), not with super-time-stepping; `<hydro>` and `<mhd>` together are FATAL | hydrodynamics only |
 

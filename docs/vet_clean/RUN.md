@@ -150,4 +150,5 @@ vet_gd_band_ring = true
 
 It lends the band intensities per shell from a few wide slabs instead of keeping every
 shell's band: the same results bit for bit, less memory, a few per cent slower. Unnamed, it
-is on where it applies except on the raw band of spherical-polar meshes.
+is on where it applies (also on the raw global band and with several MeshBlocks along x1);
+the cubed sphere with several MeshBlocks along x1 has none (naming it there is FATAL).

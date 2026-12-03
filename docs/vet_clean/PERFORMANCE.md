@@ -125,3 +125,11 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
   divisions are estimates, and the second includes the first cycle, which makes "others" larger.
 - The rest of the GPU idle time (launching, synchronisation, small copies) cannot be given to a
   module and is in "others".
+
+## 4. Layered mesh, 4 A100
+
+A layered spherical-polar wedge (`<mesh>/layer_f`; KEYS.md) on the M20 BSG radial
+grid, the inner and outer x1 layers at half the lateral resolution (0.625 x the cells of the
+uniform mesh; 64 x 64 lateral MeshBlocks), against the uniform mesh with 4 MeshBlocks, one per GPU:
+1.255 x the uniform cost per cell, 0.78 x its wall time (one node of 4 A100, 60 cycles of the steady
+window). Measured on A100 only.
