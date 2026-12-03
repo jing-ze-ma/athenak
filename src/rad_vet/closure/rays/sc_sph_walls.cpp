@@ -346,8 +346,13 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   const int isrc = up ? indcs.ie : indcs.is, idst = up ? (indcs.is - 1) : (indcs.ie + 1);
   const int side = up ? 0 : 1;   // (the receiver's side of the interface)
   const int c3 = (indcs.nx3 > 1) ? indcs.nx3 + 2*ng : 1;
-  DvceArray5D<Real> t_("vet_vgd_x1lay", nmb1 + 1, nv, c3, indcs.nx2 + 2*ng,
-                       indcs.nx1 + 2*ng);
+  // (made once per shape: the pack writes every record cell, FillCC every ghost read)
+  if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) != nv ||
+      vgd_x1lay_t.extent_int(2) != c3) {
+    vgd_x1lay_t = DvceArray5D<Real>("vet_vgd_x1lay", nmb1 + 1, nv, c3,
+                                    indcs.nx2 + 2*ng, indcs.nx1 + 2*ng);
+  }
+  auto t_ = vgd_x1lay_t;
   auto b_ = vgd_x1b;
   auto r_ = vgd_x1r;
   auto ro = pm->play->Roles();

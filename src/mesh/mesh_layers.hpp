@@ -143,6 +143,8 @@ class LayerBV {
   DvceArray5D<Real> stg[kNKind];   // staging (2 m + side, var, t3, t2, d)
   DualArray2D<int> inf;            // (2 m + side): the interface (iTyp .., .cpp)
   DvceArray1D<int> nfb;            // positivity fallbacks (cells)
+  DvceFaceFld4D<Real> nob;         // FillCC without a face field / potential: stand-ins
+  DvceArray4D<Real> nophi;
   int n1s, n2s, n3s;
   bool per2, per3;
   bool pol2;       // spherical polar with polar x2 boundaries

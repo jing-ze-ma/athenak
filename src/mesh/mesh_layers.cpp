@@ -441,7 +441,8 @@ void MeshBlock::SetNeighborsLayered(int *ranklist) {
 //! \brief the interfaces of this rank's MeshBlocks and the exchange plans
 
 LayerBV::LayerBV(MeshBlockPack *pp) : pmy_pack(pp), inf("lay_inf", 1, 1),
-                                      nfb("lay_nfb", 1) {
+                                      nfb("lay_nfb", 1), nob("lay_nob", 1, 1, 1, 1),
+                                      nophi("lay_nophi", 1, 1, 1, 1) {
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, ng = id.ng;
@@ -709,9 +710,11 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   if (p.st != 0 && wait) LayFatal("internal: a blocking exchange while one is pending");
   const int nmb = pmy_pack->nmb_thispack;
   DvceArray5D<Real> &st = stg[kind];
-  if (st.extent_int(0) != 2*nmb || st.extent_int(1) != nv) {
+  // (grown only: the components v < nv of an nvs-wide staging)
+  if (st.extent_int(0) != 2*nmb || st.extent_int(1) < nv) {
     st = DvceArray5D<Real>("lay_stg", 2*nmb, nv, n3s, n2s, n1s);
   }
+  const int nvs = st.extent_int(1);
   if (p.sbuf.extent_int(0) < p.ns*nv) p.sbuf = DvceArray1D<Real>("lay_sb", p.ns*nv);
   if (p.rbuf.extent_int(0) < p.nr*nv) p.rbuf = DvceArray1D<Real>("lay_rb", p.nr*nv);
   auto sb = p.sbuf, rb = p.rbuf;
@@ -776,7 +779,7 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     par_for("lay_unpack", DevExeSpace(), 0, p.nr - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
       const bool ng = rpv(e) && v < 31 && ((neg >> v) & 1);
-      sp[(rmv(e)*nv + v)*sz + rov(e)] = ng ? -rb(e*nv + v) : rb(e*nv + v);
+      sp[(rmv(e)*nvs + v)*sz + rov(e)] = ng ? -rb(e*nv + v) : rb(e*nv + v);
     });
   }
   p.st = wait ? 0 : 2;
@@ -826,8 +829,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto x2f = pmy_pack->pcoord->xx2f, x3f = pmy_pack->pcoord->xx3f;
   const bool hb = (b != nullptr), hp = (phi != nullptr);
-  DvceFaceFld4D<Real> bb = hb ? *b : DvceFaceFld4D<Real>("lay_nob", 1, 1, 1, 1);
-  DvceArray4D<Real> ph = hp ? *phi : DvceArray4D<Real>("lay_nophi", 1, 1, 1, 1);
+  DvceFaceFld4D<Real> bb = hb ? *b : nob;
+  DvceArray4D<Real> ph = hp ? *phi : nophi;
   par_for("lay_fillcc", DevExeSpace(), 0, 2*nmb - 1, 0, ng - 1, k0, k1, js - ng, je + ng,
   KOKKOS_LAMBDA(const int ms, const int d, const int k, const int j) {
     const int role = in(ms, iTyp), t2 = in(ms, iT2);
