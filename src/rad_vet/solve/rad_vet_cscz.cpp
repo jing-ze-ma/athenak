@@ -77,6 +77,7 @@ void RadiationVet::CscZones() {
     });
   }
   GhostFill(cscz_z, 0, 1);
+  if (cscz_rz) GhostFill(cscz_z, 8, 1);   // (C4's stamps: rad_vet_flux.cpp)
   // C1's zone map, the MOM cells' values P, the DOM source (rays/sc_csc.cpp)
   Kokkos::realloc(csc_zm, nmb, c3, c2, c1);
   Kokkos::realloc(csc_sr, nmb, c3, c2, c1);
@@ -242,7 +243,7 @@ void RadiationVet::CscZPledger(Real r[3]) {
     g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
     for (int c = 0; c < nc; ++c) {
       const int dk = (c == 2), dj = (c == 1), di = (c == 0);
-      Real s = dom ? w*ci2*u0_(m,VET_F1+c,k,j,i) :
+      Real s = (dom ? w*ci2*u0_(m,VET_F1+c,k,j,i) : 0.0) +
                w*(q[c][0]*z(m,2,k,j,i) + q[c][1]*z(m,3,k,j,i) + q[c][2]*z(m,4,k,j,i));
       for (int e = 0; e < 2; ++e) {
         const bool zo = z(m,0,k+(2*e-1)*dk,j+(2*e-1)*dj,i+(2*e-1)*di) > 0.0;
@@ -253,6 +254,258 @@ void RadiationVet::CscZPledger(Real r[3]) {
   }, repro::ReproRed<3, Kokkos::HostSpace>(v));
   repro::AllMerge(v.s, 3);
   for (int c = 0; c < nc; ++c) r[c] += v.s[c].Value();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscZRezone
+//! \brief C4, the MOM side (felim3/DESIGN.md 11; csc_rezone, read only when named):
+//! at the end of an accepted step, every csc_rz_every steps, the field moves the zones.
+//! f = |F|/(cE) and d = max |eig(D - I/3)| (DOM: its rays; MOM: E, the cell F and the
+//! closure's D): DOM -> MOM where f < f_lo and d < d_lo, MOM -> DOM where f > f_hi or
+//! d > d_hi (ties stay), at most once per csc_rz_dwell steps (stamp z 8) and only beside
+//! a face neighbour of the target zone; a DOM cell with tau_c > csc_rz_tau_max and an
+//! isotropic field goes MOM without those two (counted).
+//!  - MOM -> DOM (m): V E + its G, and the momentum of its MOM-MOM faces (all of a face
+//!    whose other cell stays MOM, half of one whose other cell turns DOM too) to C1's
+//!    CscToDom; what the rays do not hold waits in z 1..4 for m's gas (CscZAfter); the
+//!    half-cell reference z 5..7 joins the gas's reference.
+//!  - DOM -> MOM (q): C1's CscFromDom; V E to E, the momentum along each axis onto q's
+//!    faces that turn MOM-MOM (split by V_f), the rest to q's G buffer (its gas, next
+//!    step); such a face's memory d restarts at its steady value at the next solution
+//!    (rad_vet_flux.cpp).
+//! Then the map (csc_zm, C1's CscRezone); the faces, P and G follow at the next solve
+
+void RadiationVet::CscZRezone() {
+  Mesh *pm = pmy_pack->pmesh;
+  const int nc1 = pm->ncycle + 1;
+  if (!cscz_z.is_allocated() || nc1 % static_cast<int>(cscz_rzk[5]) != 0) return;
+  auto &id = pm->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, js = id.js, ks = id.ks, nd = vgd_n;
+  const int c3 = u0.extent_int(2), c2 = u0.extent_int(3), c1 = u0.extent_int(4);
+  const SolveArgs x0 = MakeArgs();
+  const SolveArgs *px = DevArgs(x0, 0);
+  const int nf = x0.nf;
+  auto z = cscz_z, u0_ = u0, cs = cln_s, nx_ = csc_nx;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  const CscGeo g = csc_k.g;
+  const Real cl = c_light, flo = cscz_rzk[0], fhi = cscz_rzk[1], dlo = cscz_rzk[2];
+  const Real dhi = cscz_rzk[3], dw = cscz_rzk[4], tmx = cscz_rzk[6];
+  // s(m, 0..3): 0 the switch (+1 to DOM, -1 to MOM), 1..3 a DOM -> MOM cell's dF on each
+  // of its faces along that axis that turns MOM-MOM (ghosts: a face reads both cells')
+  DvceArray5D<Real> s("cscz_rz", nmb, 4, c3, c2, c1);
+  DvceArray4D<int> sw("cscz_rz_sw", nmb, c3, c2, c1);
+  const auto pol = Kokkos::MDRangePolicy<Kokkos::Rank<4>>(DevExeSpace(),
+                   {0, id.ks, id.js, id.is}, {nmb, id.ke + 1, id.je + 1, id.ie + 1});
+  int nc[3] = {0, 0, 0};   // to DOM, to MOM, of them by the tau guard
+  Kokkos::parallel_reduce("cscz_rz_crit", pol,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &a0, int &a1,
+                int &a2) {
+    const SolveArgs &x = *px;
+    const bool dom = z(m,0,k,j,i) > 0.0;
+    // E, |F|/c and D (11 22 33 12 13 23)
+    Real e = 0.0, f[3] = {0.0, 0.0, 0.0}, a[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    if (dom) {
+      for (int d = 0; d < nd; ++d) {
+        const Real w = dir_(d,3)*nx_(m,d,k,j,i), o[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        e += w;
+        for (int c = 0; c < 3; ++c) {f[c] += w*o[c]; a[c] += w*o[c]*o[c];}
+        a[3] += w*o[0]*o[1];
+        a[4] += w*o[0]*o[2];
+        a[5] += w*o[1]*o[2];
+      }
+      for (int c = 0; c < 6; ++c) {a[c] = (e > 0.0) ? a[c]/e : 0.0;}
+    } else {
+      e = u0_(m,VET_E,k,j,i);
+      for (int c = 0; c < 3; ++c) {f[c] = u0_(m,VET_F1+c,k,j,i)/cl;}
+      for (int c = 0; c < 6; ++c) {a[c] = cs(m,CLN_D11+c,k,j,i);}
+    }
+    const Real ff = (e > 0.0) ? sqrt(SQR(f[0]) + SQR(f[1]) + SQR(f[2]))/e : 0.0;
+    // max |eigenvalue| of D - I/3: its mean p, the rest's r cos(t - 2 pi l/3)
+    const Real p = (a[0] + a[1] + a[2])/3.0, b0 = a[0] - p, b1 = a[1] - p, b2 = a[2] - p;
+    const Real j2 = 0.5*(SQR(b0) + SQR(b1) + SQR(b2)) + SQR(a[3]) + SQR(a[4]) + SQR(a[5]);
+    const Real j3 = b0*b1*b2 + 2.0*a[3]*a[4]*a[5] - b0*SQR(a[5]) - b1*SQR(a[4]) -
+                    b2*SQR(a[3]);
+    const Real r = 2.0*sqrt(j2/3.0);
+    const Real t = (j2 > 0.0) ? acos(fmin(fmax(0.5*j3*pow(3.0/j2, 1.5), -1.0), 1.0))/3.0
+                              : 0.0;
+    Real dd = 0.0;
+    for (int l = 0; l < 3; ++l) {
+      dd = fmax(dd, fabs(p - 1.0/3.0 + r*cos(t - 2.0943951023931953*l)));
+    }
+    const bool iso = ff < flo && dd < dlo;
+    const bool frc = dom && iso && x.op(m,VET_OP_T,k,j,i)/DivW(x, 0, m, k, j, i, 0) > tmx;
+    bool nb = false;   // a face neighbour in the other zone
+    for (int n = 0; n < nf; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      nb = nb || (z(m,0,k-dk,j-dj,i-di) > 0.0) != dom ||
+           (z(m,0,k+dk,j+dj,i+di) > 0.0) != dom;
+    }
+    const bool ok = nb && (z(m,8,k,j,i) <= 0.0 || nc1 - z(m,8,k,j,i) >= dw);
+    const int w = (dom && iso && (ok || frc)) ? -1 : ((!dom && !iso &&
+                  (ff > fhi || dd > dhi) && ok) ? 1 : 0);
+    sw(m,k,j,i) = w;
+    s(m,0,k,j,i) = w;
+    a0 += (w == 1);
+    a1 += (w == -1);
+    a2 += (w == -1 && !ok);
+  }, nc[0], nc[1], nc[2]);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, nc, 3, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (nc[0] + nc[1] == 0) {
+    if (global_variable::my_rank == 0) {
+      std::printf("CSCZ rezone cycle %d: no switch\n", nc1);
+    }
+    return;
+  }
+  GhostFill(s, 0, 1, false);
+  // MOM -> DOM: the amounts V E + G and V F/c of its faces (m's frame -> Cartesian)
+  DvceArray5D<Real> em("cscz_rz_em", nmb, 4, c3, c2, c1), rm("cscz_rz_rem", nmb, 4, c3,
+                                                                c2, c1);
+  const DvceArray4D<Real> fn[3] = {f0x1, f0x2, f0x3};
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;   // (C1's V: g.Vol)
+  auto fr = cln_fref;
+  const bool fra = (force_ref == VET_FREF_CLEAN) && cln_fref.extent_int(0) > 0;
+  par_for("cscz_rz_tod", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+          id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (sw(m,k,j,i) != 1) return;
+    const SolveArgs &x = *px;
+    const Real vol = CellVolume(x, m, k, j, i);
+    Real p[3] = {0.0, 0.0, 0.0}, q[3][3];
+    for (int n = 0; n < nf; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      for (int t = 0; t < 2; ++t) {
+        const int kn = k + (2*t - 1)*dk, jn = j + (2*t - 1)*dj, in = i + (2*t - 1)*di;
+        if (IsBoundaryFace(x, n, m, k + t*dk, j + t*dj, i + t*di) ||
+            z(m,0,kn,jn,in) > 0.0) continue;
+        p[n] += ((s(m,0,kn,jn,in) > 0.0) ? 0.25 : 0.5)*
+                (vol + CellVolume(x, m, kn, jn, in))*
+                fn[n](m,k+t*dk,j+t*dj,i+t*di)/(cl*cl);
+      }
+    }
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    const Real gv = g.Vol(cx1f, m, i, o_(m,0) + j - js), rv = gv/vol;
+    em(m,0,k,j,i) = gv*(u0_(m,VET_E,k,j,i) + cl*z(m,1,k,j,i));
+    for (int c = 0; c < 3; ++c) {
+      em(m,1+c,k,j,i) = cl*(rv*(q[0][c]*p[0] + q[1][c]*p[1] + q[2][c]*p[2]) +
+                            gv*z(m,2+c,k,j,i));
+      if (fra) fr(m,c,k,j,i) += z(m,5+c,k,j,i);
+      z(m,5+c,k,j,i) = 0.0;
+    }
+  });
+  CscToDom(sw, em, rm);
+  CscFromDom(sw, em);
+  // the new states; a DOM -> MOM cell's momentum along each axis: dF = c^2 p_n/sum V_f
+  // on its faces that turn MOM-MOM, the rest (no such face) to its G buffer
+  Real cv[3] = {0.0, 0.0, 0.0};   // E to DOM, to MOM, |p| to the gas
+  Kokkos::parallel_reduce("cscz_rz_conv", pol,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &a0, Real &a1,
+                Real &a2) {
+    const int w = sw(m,k,j,i);
+    if (w == 0) return;
+    const SolveArgs &x = *px;
+    const Real vol = CellVolume(x, m, k, j, i);
+    const Real gv = g.Vol(cx1f, m, i, o_(m,0) + j - js), rv = gv/vol;
+    Real q[3][3], r[3] = {0.0, 0.0, 0.0};
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
+    if (w == 1) {
+      a0 += em(m,0,k,j,i)/rv;
+      a2 += sqrt(SQR(rm(m,1,k,j,i)) + SQR(rm(m,2,k,j,i)) + SQR(rm(m,3,k,j,i)))/(cl*rv);
+      u0_(m,VET_E,k,j,i) = (em(m,0,k,j,i) - rm(m,0,k,j,i))/gv;
+      for (int n = 0; n < 3; ++n) {
+        Real h = 0.0;
+        for (int c = 0; c < 3; ++c) {h += q[n][c]*(em(m,1+c,k,j,i) - rm(m,1+c,k,j,i));}
+        u0_(m,VET_F1+n,k,j,i) = cl*h/gv;
+      }
+      for (int c = 0; c < 4; ++c) {z(m,1+c,k,j,i) = rm(m,c,k,j,i)/(cl*gv);}
+      return;
+    }
+    a1 += em(m,0,k,j,i)/rv;
+    u0_(m,VET_E,k,j,i) = em(m,0,k,j,i)/gv;
+    for (int n = 0; n < 3; ++n) {
+      const Real pn = (q[n][0]*em(m,1,k,j,i) + q[n][1]*em(m,2,k,j,i) +
+                       q[n][2]*em(m,3,k,j,i))/(cl*rv);
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      Real vs = 0.0;
+      for (int t = 0; t < 2 && n < nf; ++t) {
+        const int kn = k + (2*t - 1)*dk, jn = j + (2*t - 1)*dj, in = i + (2*t - 1)*di;
+        const Real sn = s(m,0,kn,jn,in);
+        if ((sn < 0.0 || (sn == 0.0 && !(z(m,0,kn,jn,in) > 0.0))) &&
+            !IsBoundaryFace(x, n, m, k + t*dk, j + t*dj, i + t*di)) {
+          vs += 0.5*(vol + CellVolume(x, m, kn, jn, in));
+        }
+      }
+      u0_(m,VET_F1+n,k,j,i) = cl*cl*pn/vol;
+      s(m,1+n,k,j,i) = (vs > 0.0) ? cl*cl*pn/vs : 0.0;
+      for (int c = 0; c < 3 && !(vs > 0.0); ++c) {r[c] += q[n][c]*pn;}
+    }
+    for (int c = 0; c < 3; ++c) {z(m,2+c,k,j,i) = r[c]/vol;}
+    for (int c = 0; c < 3; ++c) {z(m,5+c,k,j,i) = 0.0;}
+    a2 += sqrt(SQR(r[0]) + SQR(r[1]) + SQR(r[2]));
+  }, cv[0], cv[1], cv[2]);
+  GhostFill(s, 1, 3, false);
+  // faces beside a switched cell: one that turns MOM-MOM takes its cells' dF, memory d 0
+  // until the next solution; the others hold no momentum state (taken above): F 0
+  const bool fk = cln_fkin;
+  int nfm = 0;
+  for (int dir = 0; dir < nf; ++dir) {
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    auto ff = fn[dir];
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    int nm = 0;
+    Kokkos::parallel_reduce("cscz_rz_faces", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+                            DevExeSpace(), {0, id.ks, id.js, id.is},
+                            {nmb, id.ke + 1 + dk, id.je + 1 + dj, id.ie + 1 + di}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &a) {
+      const SolveArgs &x = *px;
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      auto nz = [&](const int kk, const int jj, const int ii) {   // (DOM after)
+        return (s(m,0,kk,jj,ii) != 0.0) ? s(m,0,kk,jj,ii) > 0.0 : z(m,0,kk,jj,ii) > 0.0;
+      };
+      if (s(m,0,k-dk,j-dj,i-di) == 0.0 && s(m,0,k,j,i) == 0.0) return;
+      const bool nw = !nz(k-dk, j-dj, i-di) && !nz(k, j, i);
+      ff(m,k,j,i) = nw ? s(m,1+dir,k-dk,j-dj,i-di) + s(m,1+dir,k,j,i) : 0.0;
+      for (int c = 0; c < 3 && fk; ++c) {
+        fc(m,(c == 0) ? CLF_N + 3 : CLF_KD + c - 1,k,j,i) = 0.0;
+      }
+      a += nw;
+    }, nm);
+    nfm += nm;
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, cv, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &nfm, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  // the map, the stamps; C1's tables
+  par_for("cscz_rz_map", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+          id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (sw(m,k,j,i) == 0) return;
+    z(m,0,k,j,i) = (sw(m,k,j,i) > 0) ? 1.0 : 0.0;
+    z(m,8,k,j,i) = nc1;
+  });
+  GhostFill(cscz_z, 0, 1);
+  GhostFill(cscz_z, 8, 1);
+  GhostFill(u0, VET_E, 4, false);
+  auto zm = csc_zm;
+  par_for("cscz_rz_zm", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1, 0, c1 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    zm(m,k,j,i) = (z(m,0,k,j,i) > 0.0) ? 1 : 0;
+  });
+  CscRezone();
+  const auto n = GlobalSums(pmy_pack, "cscz_rz_n", 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &) {
+    s0 += z(m,0,k,j,i);
+  });
+  auto &mi = pm->mesh_indcs;
+  cscz_all = (n[0] == static_cast<Real>(mi.nx1)*mi.nx2*mi.nx3);
+  if (global_variable::my_rank == 0) {
+    std::printf("CSCZ rezone cycle %d: to DOM %d (V E %.6e), to MOM %d (V E %.6e; tau "
+                "guard %d), |p| to the gas %.3e, new MOM-MOM faces %d, DOM cells %.0f\n",
+                nc1, nc[0], cv[0], nc[1], cv[1], nc[2], cv[2], nfm, n[0]);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -341,6 +594,14 @@ void RadiationVet::CscZAfter() {
       for (int n = 0; n < nu; ++n) uh(m,n,k,j,i) = ug(m,n,k,j,i);
       for (int n = 0; n < nr; ++n) u0_(m,n,k,j,i) = ur(m,n,k,j,i);
       for (int n = 0; n < 2; ++n) x.op(m,VET_OP_P+n,k,j,i) = so(m,n,k,j,i);
+      // (and what a MOM -> DOM switch left for its gas, z 1..4: CscZRezone)
+      Real q[3][3];
+      g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, q);
+      uh(m,IEN,k,j,i) += cl*z(m,1,k,j,i);
+      for (int n = 0; n < 3 && x.drag && !x.vzero; ++n) {
+        uh(m,IM1+n,k,j,i) += q[n][0]*z(m,2,k,j,i) + q[n][1]*z(m,3,k,j,i) +
+                             q[n][2]*z(m,4,k,j,i);
+      }
       return;
     }
     const Real vol = CellVolume(x, m, k, j, i), e = x.w(m,CLW_X,k,j,i);

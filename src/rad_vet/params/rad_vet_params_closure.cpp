@@ -272,6 +272,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                 pin->GetBoolean("rad_vet","csc_emit");
     // (csc_steady_sweeps: the DOM sweeps of a steady_init pass)
     cscz_ssw = pin->GetOrAddInteger("rad_vet","csc_steady_sweeps",1);
+    // (csc_rezone, C4: the zones move with the field, solve/rad_vet_cscz.cpp)
+    cscz_rz = pin->DoesParameterExist("rad_vet","csc_rezone") &&
+              pin->GetBoolean("rad_vet","csc_rezone");
+    const char *rk[7] = {"csc_rz_f_lo", "csc_rz_f_hi", "csc_rz_d_lo", "csc_rz_d_hi",
+                         "csc_rz_dwell", "csc_rz_every", "csc_rz_tau_max"};
+    for (int q = 0; q < 7 && cscz_rz; ++q) {
+      cscz_rzk[q] = pin->GetOrAddReal("rad_vet", rk[q], cscz_rzk[q]);
+    }
   }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)

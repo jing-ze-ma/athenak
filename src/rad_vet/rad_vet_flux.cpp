@@ -62,6 +62,8 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
   const bool nd0 = cscz_on;        // (csc_zones: no streaming share, w = 0)
   const bool rms = cln_rstold && !cln_rmdone && fk && e == CLW_X && dok;
   DvceArray1D<Real> rmc("cln_rmc", 1);
+  // (csc_rezone: a face beside a cell that switched at this step's start, the same)
+  const Real rzc = (cscz_rz && fk && e == CLW_X && dok) ? pmy_pack->pmesh->ncycle : 0.0;
   const bool fwb = cln_fwb;
   // (fwb off the cubed sphere: F_ray goes out with the line solves' F, one exchange; its
   // own two fills become local copies)
@@ -556,7 +558,8 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
           // file: the memory G + d at the fixed point of Phi^H = theta (G + d) + B of
           // this E, the VET share's steady flux B/(1 - theta) (above c E of its donor:
           // counted), so the restart has no relaxation transient
-          if (rms && th < 1.0) {
+          if ((rms || (rzc > 0.0 && (x.cz(m,8,k,j,i) == rzc ||
+                                     x.cz(m,8,k-dk,j-dj,i-di) == rzc))) && th < 1.0) {
             const Real ms = (fc(m,CLF_N,k,j,i) - th*fc(m,CLF_G,k,j,i))/(1.0 - th);
             if (fabs(ms) > x.c*fmax(x.w(m,e,k,j,i), x.w(m,e,k-dk,j-dj,i-di))) {
               Kokkos::atomic_add(&rmc(0), 1.0);

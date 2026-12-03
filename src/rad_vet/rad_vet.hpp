@@ -1794,8 +1794,9 @@ class RadiationVet {
   DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
                                   // MOM; ghosts), 1..4 the next step's G, an amount:
                                   // dt sum_d w_d (1, n_d) G_d; 5..7 the half-cell
-                                  // force's reference (force_reference = clean)
-  static constexpr int kCsczN = 8;
+                                  // force's reference (force_reference = clean); 8
+                                  // the cycle of the last switch (C4; 0 none)
+  static constexpr int kCsczN = 9;
   Real cscz_xdt = 0.0;            // dt of the DOM step that made csc_xe
   Real cscz_gdt = 0.0;            // > 0: the G buffer's dt, steady_init's last pass
   DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
@@ -1808,6 +1809,11 @@ class RadiationVet {
   void CscZAfter();
   void CscZSteadyDt(const Real r);
   void CscZPledger(Real r[3]);
+  // csc_rezone (C4, read only when named): csc_rz_f_lo, _f_hi, _d_lo, _d_hi, _dwell,
+  // _every, _tau_max
+  bool cscz_rz = false;
+  Real cscz_rzk[7] = {0.1, 0.2, 0.05, 0.1, 20.0, 10.0, 1.0e3};
+  void CscZRezone();
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);
