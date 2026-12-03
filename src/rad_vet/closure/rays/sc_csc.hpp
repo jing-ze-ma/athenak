@@ -61,121 +61,142 @@ struct CscGeo {
     const Real a = x1f(m,i), b = x1f(m,i+1);
     if (slab) {return b - a;}
     const Real t0 = x2a + static_cast<Real>(jg)*dx2, t1 = t0 + dx2;
-    return (b*b*b - a*a*a)/3.0*(cos(t0) - cos(t1))*dx3;
+    // (|.|: a reader beyond the mesh past a pole, outflow only)
+    return (b*b*b - a*a*a)/3.0*fabs(cos(t0) - cos(t1))*dx3;
   }
 };
 
-// the gather of one (cell, direction): kind 1 shell iu (typ 1, or 3 turned),
-// 2 inner-face inflow, 3 top inflow; chord ds (inflow: to the image cell centre); the
-// corners (k0 + q/2*dk, j0 + q%2) on global unwrapped indices, weights w (0: not read),
-// wv the weight of the corners beyond a vacuum edge (inflow)
-struct CscSt {
-  int kind = 0, iu = 0, j0 = 0, k0 = 0, dk = 1;
-  Real ds = 1.0, wv = 0.0;
-  Real w[4] = {0.0, 0.0, 0.0, 0.0};
-};
-
-// the sweep's chord and upwind point of cell (i, jg, kg) of block m (sc_sph_sweep_body.inc
-// with layout_invariant_mode: the same arithmetic, so the same reads); first: the mesh's
-// inner shell, top: its outer shell
-template <typename VX>
+// the gather of cell (i, jg, kg) of block m in direction n (first: the mesh's inner
+// shell, top: its outer shell), as f(iu, J, K, a): a donor (J, K) of shell iu read with
+// coefficient a (per unit length), or a share without a donor: iu = -1 beyond a vacuum
+// edge or none swept, -2 the inner face, -3 the top face (inflow 0, the face's or the
+// bath's).  The cell's lateral extent is split into S x S sub-rays (S = 1 where the
+// back-projection of its corners spans at most a cell: the sweep's bilinear stencil; up
+// to 8 where it stretches, so every upstream cell lies under some reader); each sub-ray,
+// share 1/S^2, is traced back along n to the upwind shell (an outward one above the
+// first shell to the shell below where its line reaches it, else to its own, turned) and
+// read bilinearly in (theta, phi) index space over the donors already swept (renormal-
+// ised; the outward branch is not swept yet in the inward pass and on the own shell).
+// jb, kb: the 2 x 2 base of the centre's foot (the halo's read box)
+template <typename VX, typename FN>
 KOKKOS_INLINE_FUNCTION
-void CscFoot(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
-             const int i, const int jg, const int kg, const bool first, const bool top,
-             const VX &cx1v, const VX &cx1f, CscSt &s) {
-  s.kind = 0;
+void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, int &jb, int &kb, const FN &f) {
   const Real r = cx1v(m,i);
-  Real th = 0.0, ph = 0.0, st = 0.0, ct = 0.0, sp = 0.0, cp = 1.0, mr = nx;
+  const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
+  Real th = 0.0, ph = 0.0, mr = nx;
   if (!g.slab) {
     th = g.Th(jg);
     ph = g.Ph(kg);
-    st = sin(th); ct = cos(th); sp = sin(ph); cp = cos(ph);
-    mr = nx*st*cp + ny*st*sp + nz*ct;
+    mr = nx*sin(th)*cos(ph) + ny*sin(th)*sin(ph) + nz*cos(th);
   }
   const bool inw = (mr < 0.0);
-  const Real amr = fabs(mr), zr = r*amr, p2 = fmax(r*r - zr*zr, 0.0);
-  if (inw && top) {
-    const Real rt = cx1f(m,i+1);
-    s.ds = 2.0*(g.slab ? (rt - r)/amr : (sqrt(fmax(rt*rt - p2, 0.0)) - zr));
-    s.kind = 3;
-    return;
-  }
-  // no upstream cell: the tangent at the centre, or every corner of the other branch
-  // (below): the ray enters as from a vacuum edge (inflow 0; unit in the balance)
-  auto none = [&](const Real dsn) {
-    s.kind = 1;
-    s.iu = i;
-    s.ds = dsn;
-    s.wv = 1.0;
-  };
-  if (!g.slab && !inw && zr < 1.0e-12*r) {   // tangent at the centre
-    none(cx1f(m,i+1) - cx1f(m,i));
-    return;
-  }
-  int typ, iu;
-  Real ds, dso;
-  if (g.slab) {
-    typ = (!inw && first) ? 2 : 1;
-    iu = inw ? (i + 1) : ((typ == 2) ? i : (i - 1));
-    ds = fabs(((typ == 2) ? cx1f(m,i) : cx1v(m,iu)) - r)/amr;
-  } else {
-    ScRayChord(inw, first ? 0 : 1, 0, m, i, zr, p2, cx1v, cx1f, false, typ, iu, ds, dso);
-  }
-  if (typ == 2) {
-    s.kind = 2;
-    s.ds = 2.0*ds;
-    return;
-  }
-  Real fjg, fkg;
-  if (g.slab) {
-    fjg = jg - ds*ny/g.dx2;
-    fkg = kg - (g.z3 ? ds*nz/g.dx3 : 0.0);
-  } else {
-    const Real xu = r*st*cp - ds*nx, yu = r*st*sp - ds*ny, zu = r*ct - ds*nz;
-    const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
-    const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-    const Real twopi = 2.0*M_PI;
-    Real dph = atan2(yu, xu) - ph;
-    dph -= twopi*floor((dph + M_PI)/twopi);
-    fjg = jg + (thu - th)/g.dx2;
-    fkg = kg + dph/g.dx3;
-  }
-  s.j0 = static_cast<int>(floor(fjg));
-  s.k0 = static_cast<int>(floor(fkg));
-  s.dk = (g.slab && !g.z3) ? 0 : 1;
-  const Real uj = fjg - floor(fjg), uk = fkg - floor(fkg);
-  // a corner not yet swept is dropped and the rest renormalised: the outward branch
-  // when the ray reads in the inward pass or its own shell (turned); an outward ray from
-  // the shell below reads both branches (the inward one is final after pass 1), so the
-  // near-tangent cells keep their readers.  A corner beyond a vacuum edge keeps its
-  // weight and reads 0
-  const bool want_in = inw || (typ == 3);
-  Real ws = 0.0, wv = 0.0;
-  for (int q = 0; q < 4; ++q) {
-    const int jq = s.j0 + (q % 2), kq = s.k0 + (q/2)*s.dk;
-    Real wq = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
-    if (g.Out(jq, kq)) {
-      ws += wq;
-      wv += wq;
-      wq = 0.0;
+  // one (sub-)ray at lateral offsets (a, b) of the cell, share w: its upwind shell
+  // (-2 / -3: a face), chord t; with feet (fj, fk) when tr
+  const Real twopi = 2.0*M_PI;
+  auto trace = [&](const Real a, const Real b, int &iu, Real &t, Real &fj, Real &fk) {
+    if (g.slab) {
+      const Real amr = fabs(nx);
+      iu = inw ? (top ? -3 : i + 1) : (first ? -2 : i - 1);
+      const Real rf = inw ? cx1f(m,i+1) : cx1f(m,i);
+      t = (iu < 0) ? 2.0*fabs(rf - r)/amr : fabs(cx1v(m,iu) - r)/amr;
+      fj = jg + a - t*ny/g.dx2;
+      fk = kg + b - (g.z3 ? t*nz/g.dx3 : 0.0);
+      return;
+    }
+    const Real tq = th + a*g.dx2, pq = ph + b*g.dx3, sq = sin(tq), cq = cos(tq);
+    const Real x0 = r*sq*cos(pq), y0 = r*sq*sin(pq), z0 = r*cq;
+    const Real sn = x0*nx + y0*ny + z0*nz;   // x . n
+    if (inw) {   // back along n outward: the shell above, or the top face
+      const Real ru = top ? cx1f(m,i+1) : cx1v(m,i+1);
+      t = sn + sqrt(fmax(sn*sn + ru*ru - r*r, 0.0));
+      iu = top ? -3 : i + 1;
+      if (top) {t *= 2.0;}
+    } else if (!(sn > 0.0)) {   // an outward cell's sub-ray pointing in: turned, here
+      t = 0.0;
+      iu = i;
     } else {
-      if (!want_in || g.Mr(nx, ny, nz, jq, kq) < 0.0) {
-        ws += wq;
+      const Real rl = first ? cx1f(m,i) : cx1v(m,i-1);
+      const Real dc = sn*sn - (r*r - rl*rl);
+      if (dc >= 0.0) {
+        t = sn - sqrt(dc);
+        iu = first ? -2 : i - 1;
+        if (first) {t *= 2.0;}
       } else {
-        wq = 0.0;
+        t = 2.0*sn;
+        iu = i;
       }
     }
-    s.w[q] = wq;
+    if (iu < 0) {return;}
+    const Real x = x0 - t*nx, y = y0 - t*ny, z = z0 - t*nz;
+    const Real rr = sqrt(x*x + y*y + z*z);
+    Real dph = atan2(y, x) - ph;
+    dph -= twopi*floor((dph + M_PI)/twopi);
+    fj = jg + (acos(fmin(fmax(z/rr, -1.0), 1.0)) - th)/g.dx2;
+    fk = kg + dph/g.dx3;
+  };
+  int iu;
+  Real t, fj, fk;
+  trace(0.0, 0.0, iu, t, fj, fk);
+  jb = static_cast<int>(floor(fj));
+  kb = static_cast<int>(floor(fk));
+  // the sub-ray count from the corners' spread
+  int S = 1;
+  if (!g.slab) {
+    Real ja = fj, jz = fj, ka = fk, kz = fk;
+    for (int q = 0; q < 4; ++q) {
+      int iq;
+      Real tq, fjq, fkq;
+      trace((q % 2) ? 0.5 : -0.5, (q < 2) ? -0.5 : 0.5, iq, tq, fjq, fkq);
+      if (iq != iu) {S = 8;}   // (a cell split between two upwind shells)
+      if (iq < 0 || iq != iu) {continue;}
+      ja = fmin(ja, fjq); jz = fmax(jz, fjq); ka = fmin(ka, fkq); kz = fmax(kz, fkq);
+    }
+    const Real ext = fmax(jz - ja, kz - ka);
+    S = (S < 8) ? ((ext > 1.5) ? ((ext >= 7.0) ? 8 : static_cast<int>(ceil(ext)) + 1) : 1)
+                : 8;
   }
-  if (!(ws > 0.0)) {
-    none(ds);
-    return;
+  const Real w0 = 1.0/(S*S);
+  for (int sa = 0; sa < S; ++sa) {
+    for (int sb = 0; sb < ((g.slab && !g.z3) ? 1 : S); ++sb) {
+      const Real a = (S == 1) ? 0.0 : (sa + 0.5)/S - 0.5;
+      const Real b = (S == 1) ? 0.0 : (sb + 0.5)/S - 0.5;
+      const Real w = (g.slab && !g.z3) ? 1.0/S : w0;
+      trace(a, b, iu, t, fj, fk);
+      if (iu < 0) {
+        f(iu, 0, 0, w/fmax(t, dmin));
+        continue;
+      }
+      const Real d = fmax(t, dmin);
+      const int j0 = static_cast<int>(floor(fj)), k0 = static_cast<int>(floor(fk));
+      const Real uj = fj - j0, uk = (g.slab && !g.z3) ? 0.0 : fk - k0;
+      const bool win = inw || (iu == i);
+      Real wq[4], ws = 0.0, wv = 0.0;
+      for (int q = 0; q < 4; ++q) {
+        const int J = j0 + (q % 2), K = k0 + (q/2);
+        wq[q] = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
+        if (!(wq[q] > 0.0)) {continue;}
+        if (g.Out(J, K)) {
+          ws += wq[q];
+          wv += wq[q];
+          wq[q] = 0.0;
+        } else if (!win || g.Mr(nx, ny, nz, J, K) < 0.0) {
+          ws += wq[q];
+        } else {
+          wq[q] = 0.0;
+        }
+      }
+      if (!(ws > 0.0)) {
+        f(-1, 0, 0, w/d);
+        continue;
+      }
+      if (wv > 0.0) {f(-1, 0, 0, w*wv/(ws*d));}
+      for (int q = 0; q < 4; ++q) {
+        if (wq[q] > 0.0) {f(iu, j0 + (q % 2), k0 + (q/2), w*wq[q]/(ws*d));}
+      }
+    }
   }
-  for (int q = 0; q < 4; ++q) {s.w[q] /= ws;}
-  s.wv = wv/ws;
-  s.kind = 1;
-  s.iu = iu;
-  s.ds = ds;
 }
 
 // the sweep's capture (sc_sph_sweep_shell.inc): I^n and the new state, the loss table,

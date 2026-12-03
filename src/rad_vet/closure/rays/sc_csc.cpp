@@ -135,7 +135,7 @@ void RadiationVet::CscInit() {
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
-//! ray, its own); each candidate's gather is recomputed with the sweep's rule (CscFoot)
+//! ray, its own); each candidate's gather is recomputed with the sweep's rule (CscVisit)
 //! and V_c w_cu/ds_c summed in a fixed order.  Candidates beyond the mesh give the
 //! outflow X.  The inflow source B of the inner (emit, beams) and top (bath) faces.  A
 //! global check: sum_u V_u (L - X)_u = sum_c V_c sum_u w_cu/ds_c (FATAL if a reader
@@ -180,21 +180,27 @@ void RadiationVet::CscBuild() {
     const bool fst = (x1f_(m) & 1) != 0, tp = (x1f_(m) & 2) != 0;
     const Real vu = g.Vol(cx1f, m, i, ju);
     // own gather: inflow source, check total
-    CscSt s;
-    CscFoot(g, nx, ny, nz, m, i, ju, ku, fst && i == is, tp && i == ie, cx1v, cx1f, s);
-    Real b = 0.0, ws = 0.0;
-    if (s.kind == 2) {
-      b = iem;
-      for (int q = 0; q < bmn; ++q) {
-        if (d == bmr[q]) {b += bmi_(m,q,(bmi_.extent_int(2) > 1) ? k : 0,j);}
+    // own gather: the inflow source B, the row sum ar, the share without a donor bu
+    Real b = 0.0, ar = 0.0, bu = 0.0;
+    int jb, kb;
+    CscVisit(g, nx, ny, nz, m, i, ju, ku, fst && i == is, tp && i == ie, cx1v, cx1f, jb,
+             kb, [&](const int iu, const int, const int, const Real w) {
+      if (iu == -2) {
+        Real e = iem;
+        for (int q = 0; q < bmn; ++q) {
+          if (d == bmr[q]) {e += bmi_(m,q,(bmi_.extent_int(2) > 1) ? k : 0,j);}
+        }
+        b += w*e;
+      } else if (iu == -3) {
+        b += w*itop;
       }
-      b /= s.ds;
-    } else if (s.kind == 3) {
-      b = itop/s.ds;
-    } else if (s.kind == 1) {
-      for (int q = 0; q < 4; ++q) {ws += s.w[q];}
-      a.s[1].Add(vu*ws/s.ds);
-    }
+      if (iu < 0) {
+        bu += w;
+      } else {
+        ar += w;
+      }
+    });
+    a.s[1].Add(vu*ar);
     bt_(m,d,k,j,i-is) = b;
     // forward point of (jg, kg) of shell i onto shell ic (ic == i: a turned ray)
     const Real ru = cx1v(m,i);
@@ -247,21 +253,18 @@ void RadiationVet::CscBuild() {
           const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
           const bool vl = g.Out(jw, kw);
           const int jc = g.J(jw), kc = g.K(kw);
-          CscSt c;
-          CscFoot(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
-                  !vsh && tp && ic == ie, cx1v, cx1f, c);
-          if (c.kind != 1 || c.iu != i) {continue;}
-          const Real vc = g.Vol(cx1f, m, ic, jc);
-          for (int q = 0; q < 4; ++q) {
-            if (c.w[q] > 0.0 && g.J(c.j0 + (q % 2)) == ju &&
-                g.K(c.k0 + (q/2)*c.dk) == ku) {
-              const Real x = vc*c.w[q]/c.ds;
-              if (vsh || vl) {
-                xs += x;
-              } else {
-                cs += x;
-              }
-            }
+          Real x = 0.0;
+          int jc0, kc0;
+          CscVisit(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
+                   !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
+                   [&](const int iu, const int J, const int K, const Real w) {
+            if (iu == i && g.J(J) == ju && g.K(K) == ku) {x += w;}
+          });
+          x *= g.Vol(cx1f, m, ic, jc);
+          if (vsh || vl) {
+            xs += x;
+          } else {
+            cs += x;
           }
         }
       }
@@ -271,8 +274,8 @@ void RadiationVet::CscBuild() {
     a.s[0].Add(cs);
     // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
     // with all corners inside and no outflow
-    if (s.kind == 1 && ws > 1.0 - 1.0e-12 && xs == 0.0) {
-      const Real e = cs/vu*s.ds - 1.0;
+    if (bu == 0.0 && ar > 0.0 && xs == 0.0) {
+      const Real e = cs/vu/ar - 1.0;
       a.s[2].Add(e*e);
       a.s[3].Add(1.0);
       a.mx = fmax(a.mx, fabs(e));
@@ -282,10 +285,47 @@ void RadiationVet::CscBuild() {
   const Real col = v.s[0].Value(), gat = v.s[1].Value();
   if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> csc loss table: sum V L_interior %.17e, sum V gather %.17e "
-                "(rel %.3e); unbalanced gather |L ds - 1| max %.3e rms %.3e over %.0f "
+                "(rel %.3e); unbalanced column/row - 1 max %.3e rms %.3e over %.0f "
                 "interior (cell, direction)\n", col, gat,
                 fabs(col - gat)/fmax(gat, 1.0e-300), v.mx,
                 sqrt(v.s[2].Value()/fmax(v.s[3].Value(), 1.0)), v.s[3].Value());
+  }
+  // every donor within the band (its depth vgd_w, widened by vgd_xr = csc_xr) of the
+  // reader's own column
+  int need = 0;
+  Kokkos::parallel_reduce("vet_csc_xr", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*n*nkji),
+  KOKKOS_LAMBDA(const int idx, int &mx) {
+    int t = idx;
+    const int i = t % nx1 + is;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    int jb, kb, e = 0;
+    CscVisit(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+             ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+             cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real) {
+      if (iu < 0) {return;}
+      const int jc = o_(m,0) + j, kc = o_(m,1) + k;
+      const int xj = (J > jc) ? (J - jc) : (jc - J), xk = (K > kc) ? (K - kc) : (kc - K);
+      e = (xj > e) ? xj : e;
+      e = (xk > e) ? xk : e;
+    });
+    mx = (e > mx) ? e : mx;
+  }, Kokkos::Max<int>(need));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &need, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc footprints: donors up to %d cells from the reader's column "
+                "(band %d, csc_xr %d)\n", need, vgd_w, vgd_xr);
+  }
+  if (need > vgd_w) {
+    CscFatal("the footprints reach " + std::to_string(need) + " cells, beyond the band (" +
+             std::to_string(vgd_w) + "); raise <rad_vet>/csc_xr by the difference");
   }
   if (fabs(col - gat) > 1.0e-12*gat) {
     CscFatal("the loss table missed readers of some cells (the adjoint is not the "
@@ -362,6 +402,53 @@ void RadiationVet::CscBalance() {
                 "reader (L = 0) %.0f\n", pmin, pmax, emax, sqrt(r[2]/fmax(r[0], 1.0)), r[1],
                 r[0], r[3]);
   }
+  // the spread of phi: shares outside [1/2, 2], [1/10, 10], [1/100, 100], mean |phi - 1|;
+  // those outside [1/2, 2] at |mu| < 0.1 (grazing), in the two rows next to a theta
+  // wall, on the first or top shell, elsewhere; the largest |ln phi| and where
+  const CscGeo g = csc_k.g;
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  const int ie = id.ie;
+  repro::ReproVal<9> v;
+  Kokkos::parallel_reduce("vet_csc_phi", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          (nmb1 + 1)*n*nx3*nx2*nx1),
+  KOKKOS_LAMBDA(const int idx, repro::ReproVal<9> &a) {
+    int t = idx;
+    const int i = t % nx1;
+    t /= nx1;
+    const int j = t % nx2;
+    t /= nx2;
+    const int k = t % nx3;
+    t /= nx3;
+    const int d = t % n, m = t/n;
+    const Real p = ph_(m,d,k,j,i);
+    if (!(lt_(m,d,k,j,i) > 0.0)) {return;}
+    const Real lp = fabs(log(p));
+    const int jg = o_(m,0) + j;
+    a.s[0].Add(1.0);
+    a.s[1].Add((lp > log(2.0)) ? 1.0 : 0.0);
+    a.s[2].Add((lp > log(10.0)) ? 1.0 : 0.0);
+    a.s[3].Add((lp > log(100.0)) ? 1.0 : 0.0);
+    a.s[4].Add(fabs(p - 1.0));
+    if (lp > log(2.0)) {
+      const Real mu = g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), jg, o_(m,1) + k);
+      const bool wall = !g.p2 && (jg < 2 || jg >= g.n2 - 2);
+      const bool edge = i + is == is || i + is == ie;
+      a.s[(fabs(mu) < 0.1) ? 5 : (wall ? 6 : (edge ? 7 : 8))].Add(1.0);
+    }
+    a.mx = fmax(a.mx, lp);
+  }, repro::ReproRed<9, Kokkos::HostSpace>(v));
+  repro::AllMerge(v.s, 9, &v.mx);
+  Real q[9];
+  for (int c = 0; c < 9; ++c) {q[c] = v.s[c].Value();}
+  if (global_variable::my_rank == 0) {
+    const Real nt = fmax(q[0], 1.0);
+    std::printf("<rad_vet> csc phi: outside [1/2,2] %.4f, [1/10,10] %.4f, [1/100,100] %.4f "
+                "of the pairs; mean |phi - 1| %.4f; outside [1/2,2]: grazing |mu| < 0.1 "
+                "%.4f, theta-wall rows %.4f, first/top shell %.4f, elsewhere %.4f; max "
+                "|ln phi| %.3f\n", q[1]/nt, q[2]/nt, q[3]/nt, q[4]/nt, q[5]/nt, q[6]/nt,
+                q[7]/nt, q[8]/nt, v.mx);
+  }
   csc_bal = true;
 }
 
@@ -407,6 +494,13 @@ void RadiationVet::CscStep() {
   const double tsw = tm.seconds();
   csc_k.on = false;
   ScPost();
+  // every footprint read inside the stored band (ScRag::oos counts the others)
+  Real oos = 0.0;
+  Kokkos::deep_copy(oos, Kokkos::subview(vgd_i.oos, 0));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &oos, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (oos > 0.0) {CscFatal("footprint reads beyond the stored band; raise csc_xr");}
   // the moments (E, cell F) of the new state (written by the sweep) into u0
   const int js = id.js, ks = id.ks, n = vgd_n;
   const CscGeo g = csc_k.g;

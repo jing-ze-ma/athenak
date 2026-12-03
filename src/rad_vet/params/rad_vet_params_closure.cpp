@@ -239,6 +239,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   if (pin->DoesParameterExist("rad_vet","csc_reach")) {
     csc_reach = pin->GetInteger("rad_vet","csc_reach");
   }
+  // csc_xr: the footprints' reach beyond the 2 x 2 read box (widens the ray halo)
+  if (csc_on) {
+    vgd_xr = pin->DoesParameterExist("rad_vet","csc_xr") ?
+             pin->GetInteger("rad_vet","csc_xr") : 2;
+  }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
@@ -509,6 +514,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
     if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
+    // csc: the footprints read past the exact lists' boxes (a second shell): dense halo
+    if (csc_on) {vgd_hx_on = vgd_gbx = false;}
     // vet_col_lat_cut_thin (RayCut)
   }
   }

@@ -137,26 +137,25 @@
             // intensity state (rays/sc_csc.hpp), I (q + chi + L') = q I^n + B +
             // sum_u (w_u/ds) P_u with P = phi I the value the ray array carries
             const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
-            CscSt s;
-            CscFoot(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
-                    inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, s);
             const int ck = k - wb, cj = j - wb, ci = i - is;
             const bool unit = (csc_.mode > 0);
-            Real g = !unit ? csc_.bt(m,d,ck,cj,ci) :
-                     ((s.kind >= 2) ? 1.0/s.ds : ((s.kind == 1) ? s.wv/s.ds : 0.0));
-            if (s.kind == 1) {
-              const int kb = s.k0 - sk, jb = s.j0 - sj;
-              if (dfr && (kb - xr_ < wb || kb + s.dk + xr_ >= wb + nx3b ||
-                          jb - xr_ < wb || jb + 1 + xr_ >= wb + nx2b)) {
+            Real g = unit ? 0.0 : csc_.bt(m,d,ck,cj,ci);
+            int jb, kb;
+            CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
+                     inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
+                     [&](const int iu, const int J, const int K, const Real a) {
+              if (iu < 0) {   // (inflow: in B, unit in the balance)
+                if (unit) {g += a;}
+                return;
+              }
+              const int kk = K - sk, jj = J - sj;
+              // a donor in the band waits for it (interior / edge split)
+              if (dfr && (kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b)) {
                 dfd = true;
-                return 0.0;
               }
-              for (int q = 0; q < 4; ++q) {
-                if (s.w[q] > 0.0) {
-                  g += s.w[q]/s.ds*rd(kb + (q/2)*s.dk, jb + (q % 2), s.iu);
-                }
-              }
-            }
+              if (!dfd) {g += a*rd(kk, jj, iu);}
+            });
+            if (dfd) {return 0.0;}
             const Real lc = csc_.lt(m,d,ck,cj,ci);
             if (csc_.mode == 1) {
               const Real ph = (lc > 0.0) ? g/lc : 0.0;
