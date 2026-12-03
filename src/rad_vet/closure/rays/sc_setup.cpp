@@ -610,14 +610,14 @@ void RadiationVet::ScInit() {
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
     }
-    const bool hxok = vgd_raw ? (vgd_hmpi && vgd_nb1 == 1)
+    const bool hxok = vgd_raw ? vgd_hmpi
                     : vgd_csg ? (vgd_cscomp && vgd_hmpi)
                               : (vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0));
     bool anyside = false;
     auto hl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_hloc);
     for (size_t q = 0; q < hl_h.extent(0); ++q) {anyside = anyside || (hl_h(q) < 0);}
-    // (several levels: the exact lists of sp)
-    vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || (!vgd_csg && !vgd_raw));
+    // (several levels: sp)
+    vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || !vgd_csg);
     // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
