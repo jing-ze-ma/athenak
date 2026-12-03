@@ -640,13 +640,32 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       }
     }
     int lend = inw ? lcut : (n1 - 1);   // (the pass's last shell)
+    // vet_gd_band_ring: a level's (pass's) last shell saved (inward) and back to its
+    // compact slab
+    auto rg_last = [&](const int il) {
+      if (vgd_rg_state[il] >= 0) {
+        ScRingOp o;
+        if (inw) {
+          o.kind = 1;
+          o.i = il;
+          vgd_rg_pend.push_back(o);
+        }
+        o.kind = 2;
+        o.i = il;
+        vgd_rg_pend.push_back(o);
+      }
+      ScRingFlush();
+    };
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2], nsh = n1 - lc;
       const int q = inw ? (n1 - 1 - l) : (l - lc);
       lend = l;
       vgd_hlv = lv;
       vgd_hnext[3] = lv;
-      if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
+      if (nst > 1 && q == 0 && qq > 0) {
+        if (rga) {rg_last(is + qs[qq - 1][1]);}
+        ScX1Hand(!inw);
+      }
       const int i = is + l;
       // the shell exchanged after this one (its mask is prepared while this shell's
       // messages travel)
@@ -671,7 +690,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           ScRingOp o;
           o.kind = 3;
           o.i = i;
-          o.copyin = !inw;
+          o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
         }
@@ -718,7 +737,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           ScRingOp o;
           o.kind = 3;
           o.i = inw ? (i - 1) : (i + 1);
-          o.copyin = !inw;
+          o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
         }
@@ -795,22 +814,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the next kernel is stream-ordered behind the unpack: no fence needed
       vgd_thalo += th.seconds();
     }
-    if (rga) {
-      // last shell of the pass: saved (inward) and back to its compact slab
-      const int il = is + lend;
-      if (vgd_rg_state[il] >= 0) {
-        ScRingOp o;
-        if (inw) {
-          o.kind = 1;
-          o.i = il;
-          vgd_rg_pend.push_back(o);
-        }
-        o.kind = 2;
-        o.i = il;
-        vgd_rg_pend.push_back(o);
-      }
-      ScRingFlush();
-    }
+    if (rga) {rg_last(is + lend);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}

@@ -589,6 +589,19 @@ void RadiationVet::ScInit() {
       ScFatal("vet_gd_theta_wall = extrap needs ONE MeshBlock along x2 (theta)");
     }
   }
+  // vet_gd_halo_exact marks the reads in the shell-list sweep
+  if (vgd_hx_on && (!vgd_hmpi || vgd_hcomp <= 0)) {
+    vgd_hx_on = false;         // does not apply (or nothing to exchange)
+  }
+#if MPI_PARALLEL_ENABLED
+  // (the lists and their IPC are built collectively: on every rank or none; several
+  // levels can leave a rank without remote partners)
+  if (vgd_nb1 > 1) {
+    int on = vgd_hx_on ? 1 : 0;
+    MPI_Allreduce(MPI_IN_PLACE, &on, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+    vgd_hx_on = (on == 1);
+  }
+#endif
   {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
@@ -604,7 +617,8 @@ void RadiationVet::ScInit() {
     bool anyside = false;
     auto hl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_hloc);
     for (size_t q = 0; q < hl_h.extent(0); ++q) {anyside = anyside || (hl_h(q) < 0);}
-    vgd_ring = vgd_ring_par && hxok && anyside && vgd_nb1 == 1;   // (one level)
+    // (several levels: the exact lists of sp)
+    vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || (!vgd_csg && !vgd_raw));
     // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
@@ -635,19 +649,6 @@ void RadiationVet::ScInit() {
     }
   }
   ScRagThick();
-  // vet_gd_halo_exact marks the reads in the shell-list sweep
-  if (vgd_hx_on && (!vgd_hmpi || vgd_hcomp <= 0)) {
-    vgd_hx_on = false;         // does not apply (or nothing to exchange)
-  }
-#if MPI_PARALLEL_ENABLED
-  // (the lists and their IPC are built collectively: on every rank or none; several
-  // levels can leave a rank without remote partners)
-  if (vgd_nb1 > 1) {
-    int on = vgd_hx_on ? 1 : 0;
-    MPI_Allreduce(MPI_IN_PLACE, &on, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
-    vgd_hx_on = (on == 1);
-  }
-#endif
   vgd_alpha = -1.0;
   // table prefetch (own device instance for the upload)
   if (ScRotOn()) {
@@ -1087,11 +1088,14 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     // vgd_rg_wfull (same for both arrays)
     vgd_rg_wfull.assign(c1, 0);
     for (int i = 0; i < c1; ++i) {vgd_rg_wfull[i] = wi_h(i);}
-    const int64_t cap = static_cast<int64_t>(a.nx3)*a.nx2*a.n;
+    // (several levels: the x1 ghost shells keep their band, ScX1Hand's exchange)
+    auto wide = [&](const int i) {return vgd_nb1 > 1 && (i < indcs.is || i > indcs.ie);};
     for (int m = 0; m < a.nmb; ++m) {
       for (int i = 0; i < c1; ++i) {
+        const int wl = wide(i) ? wi_h(i) : 0;
         off_h(m,i) = (i < cg) ? -1 - tth : tot;   // (below cg: ScRagThick)
-        ((i < cg) ? tth : tot) += cap;
+        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*
+            (a.nx3 + (sb_h(m,0) + sb_h(m,1))*wl)*(a.nx2 + (sb_h(m,2) + sb_h(m,3))*wl);
       }
     }
     const int64_t ncomp = tot;
@@ -1110,7 +1114,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
         tot += mx;
       }
     }
-    for (int i = 0; i < c1; ++i) {wi_h(i) = 0;}
+    for (int i = 0; i < c1; ++i) {wi_h(i) = wide(i) ? wi_h(i) : 0;}
     vgd_rg_state.assign(c1, -1);
     vgd_rg_sown.assign(vgd_rg_k, -1);
     vgd_rg_so.assign(c1, 0);
