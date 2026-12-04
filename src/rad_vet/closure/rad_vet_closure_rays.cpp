@@ -202,10 +202,13 @@ void RadiationVet::ClosureFromSc() {
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
-  // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array)
+  // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array; the x1
+  // half ranges of their outflow values, the array's P = phi I_o)
   const bool hr = csc_hr;
   auto cnx_ = csc_nx;
   auto cst_ = csc_k.st;
+  auto csd_ = csc_k.sd;
+  auto cph_ = csc_ph;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
@@ -276,16 +279,20 @@ void RadiationVet::ClosureFromSc() {
       const Real nv[3] = {nx, ny, nz};
       const Real iv = hr ? cnx_(cst_(m,k,j,i),d) : r[d];
       const Real a = dir_(d,3)*iv;
+      const Real po = hr ? cph_(csd_(m,k,j,i),d) : 0.0;
+      const Real ao = (po > 0.0) ? dir_(d,3)*r[d]/po : a;   // (x1: the outflow's)
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {
         q[CLN_D11+b] += a*mu[b]*mu[b];
+        const Real ab = (b == 0) ? ao : a;
         if (!(nu[b] > 0.0)) {
-          hm[b] += a*nu[b];
+          hm[b] += ab*nu[b];
           continue;
         }
-        hp[b] += a*nu[b];
-        for (int c = 0; c < 3 && kp; ++c) q[CLN_KP+3*b+c] += a*mu[c]*nu[b];
+        hp[b] += ab*nu[b];
+        for (int c = 0; c < 3 && kp; ++c) q[CLN_KP+3*b+c] += ab*mu[c]*nu[b];
       }
+      for (int c = 0; c < 3 && hr && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
       for (int b = 0; b < 3 && hf; ++b) {
         Real mh = 0.0, ml = 0.0;
         for (int c = 0; c < 3; ++c) {
@@ -305,6 +312,9 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_HM+b] = hm[b];
     }
     q[CLN_JR] = q[CLN_J];
+    for (int c = 0; c < 3 && hr; ++c) {
+      q[CLN_KMX+c] = (q[CLN_J] > 0.0) ? q[CLN_KMX+c]/q[CLN_J] : 0.0;
+    }
     // (Cartesian slab: the face sums the sweep made, ScSlabFaceSum)
     for (int c = 0; c < 4 && slb; ++c) {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);

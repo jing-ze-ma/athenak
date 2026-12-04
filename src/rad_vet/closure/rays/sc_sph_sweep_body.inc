@@ -161,9 +161,11 @@
                    (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));
             }
             int jb, kb;
+            Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
             CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
                      inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
                      [&](const int iu, const int J, const int K, const Real a) {
+              ga += a;
               if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
                 if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
                 return;
@@ -174,7 +176,10 @@
               if (dfr && (kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b)) {
                 dfd = true;
               }
-              if (!dfd) {g += a*rd(kk, jj, iu);}
+              if (!dfd) {
+                g += a*rd(kk, jj, iu);
+                gi += a*rd(kk, jj, iu);
+              }
             });
             if (dfd) {return 0.0;}
             if (!dom) {
@@ -187,11 +192,23 @@
               csc_.ph(sd,d) = ph;
               return ph;
             }
+            const Real ex = exp(csx(m,0,k,j,i))*cb;
             const Real v = unit ? ((lc > 0.0) ? g/lc : 1.0) :
-                           (csc_.q*csc_.in(st,d) + g)/
-                           (csc_.q + exp(csx(m,0,k,j,i))*cb + lc);
-            csc_.nx(st,d) = v;
-            return csc_.ph(sd,d)*v;
+                           (csc_.q*csc_.in(st,d) + g)/(csc_.q + ex + lc);
+            if (!csc_.o2 || unit || !(ga > 0.0)) {
+              csc_.nx(st,d) = v;
+              return csc_.ph(sd,d)*v;
+            }
+            // (o2: I_o = kp I + (1 - kp) I_in, I_in = gi/ga the gathered inflow, kp of
+            // the chord's steady optical depth t = chi/ga in [1, 2]; where I_o < 0 the
+            // step form kp = 1, I_o = I)
+            const Real ii = gi/ga, t = ex/ga, et = -expm1(-t);
+            const Real kp = (t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t);
+            const Real v2 = (csc_.q*csc_.in(st,d) + g - lc*(1.0 - kp)*ii)/
+                            (csc_.q + ex + lc*kp);
+            const Real io = kp*v2 + (1.0 - kp)*ii;
+            csc_.nx(st,d) = (io >= 0.0) ? v2 : v;
+            return csc_.ph(sd,d)*((io >= 0.0) ? io : v);
           }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);

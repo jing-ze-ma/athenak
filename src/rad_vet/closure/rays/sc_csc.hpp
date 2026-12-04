@@ -216,6 +216,9 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
 // unit inflow: I = 1)
 struct CscK {
   bool on = false;
+  // hrflux: each cell's outflow I_o = kappa I + (1 - kappa) I_in (the steady
+  // characteristic's linear relation, h-free), read by its readers and in its loss
+  bool o2 = false;
   bool mir = false;   // mirror theta walls: channels n + d of in carry the re-entering
   int n = 0;          // energy (the directions)
   int mode = 0;

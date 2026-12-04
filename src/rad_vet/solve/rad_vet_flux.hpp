@@ -173,13 +173,17 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   auto kp = [&](const int o) {return x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);};
   auto dd = [&](const int o) {return x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);};
   auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
+  // (k- = D - k+; x1: the outflow's own, CLN_KMX)
+  auto km = [&](const int o) {
+    return (dir == 0) ? x.cs(m,CLN_KMX+c,k,j,i+o) : dd(o) - kp(o);
+  };
   const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
     return 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
-           w*(kp(s - 1)*ec(s - 1) + (dd(s) - kp(s))*ec(s));
+           w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
   }
-  if (IsOpenFace(x, m, 2*dir + s)) return (s ? kp(0) : dd(0) - kp(0))*ec(0);
+  if (IsOpenFace(x, m, 2*dir + s)) return (s ? kp(0) : km(0))*ec(0);
   return dd(0)*ec(0);
 }
 

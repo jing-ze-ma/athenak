@@ -182,6 +182,7 @@ constexpr int CLN_FH = 29;   // cubed sphere: flux through the high x2, x3 face 
                              // MeshBlock's last cell (+4; differs from a seam ghost's)
 constexpr int CLN_F1 = 37;   // rays' flux through an x1 boundary face
 constexpr int CLN_KP = 41;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 d + b
+constexpr int CLN_KMX = CLN_FH;   // hrflux (Cartesian slab): k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 50;
 // vet_rotate_avg_ema_wb on the cubed sphere (sc rays): in place of k+ (not held there)
 // each cell's half ranges about its faces' normals, h+ out of its high faces (3), h- of
