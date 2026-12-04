@@ -471,10 +471,11 @@ void RhseBackground(Mesh *pm) {
   }
   if (fl.wbs) RhseBgDerive(pm);
   const Real sd = rh_seed;
+  const int g0 = pm->pmb_pack->gids;   // (the global MeshBlock id: any rank count)
   if (sd != 0.0) {
     par_for("rhse_seed", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real dv = sd*sin(6.2831853*(0.618*i + 1.414*j + 2.236*k + 0.577*m));
+      const Real dv = sd*sin(6.2831853*(0.618*i + 1.414*j + 2.236*k + 0.577*(m + g0)));
       const Real m1 = uh(m,IM1,k,j,i);
       uh(m,IM1,k,j,i) += uh(m,IDN,k,j,i)*dv;
       uh(m,IEN,k,j,i) += 0.5*(SQR(uh(m,IM1,k,j,i)) - m1*m1)/uh(m,IDN,k,j,i);

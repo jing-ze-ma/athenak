@@ -1806,6 +1806,7 @@ class RadiationVet {
   Real cscz_res[2] = {0.0, 0.0};  // max |energy|, |momentum| residual so far
   void CscZones();
   void CscZFaces();
+  void CscZFaceJ(const int e);
   void CscZBefore();
   void CscZAfter();
   void CscZSteadyDt(const Real r);

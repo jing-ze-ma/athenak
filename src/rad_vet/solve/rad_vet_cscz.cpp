@@ -109,6 +109,32 @@ void RadiationVet::CscZones() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscZFaceJ
+//! \brief after an F solve: an interface face's stored F (CLF_N, F^H CLF_N + 2) is its
+//! J+, the flux the E rows and CscZAfter use, so the write-back's face terms (momentum,
+//! work) are of the same flux (the F solve runs it as a MOM face)
+
+void RadiationVet::CscZFaceJ(const int e) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  auto z = cscz_z;
+  for (int dir = 0; dir < MakeArgs().nf; ++dir) {
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveFor("cscz_facej", pmy_pack->nmb_thispack - 1, id.ks, id.ke+dk, id.js, id.je+dj,
+             id.is, id.ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      if (z(m,0,k-dk,j-dj,i-di) == z(m,0,k,j,i) || IsBoundaryFace(x, dir, m, k, j, i)) {
+        return;
+      }
+      fc(m,CLF_N,k,j,i) = FaceFlux(x, e, dir, m, k, j, i, true);
+      fc(m,CLF_N+2,k,j,i) = fc(m,CLF_N,k,j,i);
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscZFaces
 //! \brief end of FaceCoefficients: w = 0 (MOM), an interface face w = 1 with the DOM
 //! side's half range 0: its energy flux is c h+-_f E_m of the MOM cell alone
@@ -381,22 +407,56 @@ void RadiationVet::CscZRezone() {
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, nv, 2, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  nc[0] -= nv[0];
-  nc[1] -= nv[1];
-  if (nc[0] + nc[1] == 0) {
-    if (global_variable::my_rank == 0) {
-      std::printf("CSCZ rezone cycle %d: no switch (swaps held %d)\n", nc1, nv[0] + nv[1]);
-    }
-    return;
-  }
-  if (nv[0] + nv[1] > 0) {
-    par_for("cscz_rz_noswap2", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+  // no MOM island: a switch that would leave a MOM cell with no MOM face neighbour is
+  // held (the DOM -> MOM cell itself, or the MOM -> DOM cells around it), counted
+  auto copy = [&]() {
+    par_for("cscz_rz_sw", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
             id.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       s(m,0,k,j,i) = sw(m,k,j,i);
     });
     GhostFill(s, 0, 1, false);
+  };
+  copy();
+  int ni[2] = {0, 0};
+  Kokkos::parallel_reduce("cscz_rz_noisle", pol,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &a0, int &a1) {
+    const int w = sw(m,k,j,i);
+    auto dom = [&](const int kk, const int jj, const int ii) {   // (after the switch)
+      return (s(m,0,kk,jj,ii) != 0.0) ? s(m,0,kk,jj,ii) > 0.0 : z(m,0,kk,jj,ii) > 0.0;
+    };
+    auto isle = [&](const int kk, const int jj, const int ii) {
+      bool q = !dom(kk, jj, ii);
+      for (int n = 0; n < nf && q; ++n) {
+        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+        q = dom(kk-dk, jj-dj, ii-di) && dom(kk+dk, jj+dj, ii+di);
+      }
+      return q;
+    };
+    bool hd = (w < 0) && isle(k, j, i);
+    for (int n = 0; n < nf && w > 0 && !hd; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      hd = isle(k-dk, j-dj, i-di) || isle(k+dk, j+dj, i+di);
+    }
+    if (!hd) return;
+    sw(m,k,j,i) = 0;
+    a0 += (w > 0);
+    a1 += (w < 0);
+  }, ni[0], ni[1]);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, ni, 2, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  nc[0] -= nv[0] + ni[0];
+  nc[1] -= nv[1] + ni[1];
+  nv[0] += ni[0];
+  nv[1] += ni[1];
+  if (nc[0] + nc[1] == 0) {
+    if (global_variable::my_rank == 0) {
+      std::printf("CSCZ rezone cycle %d: no switch (held %d)\n", nc1, nv[0] + nv[1]);
+    }
+    return;
   }
+  if (ni[0] + ni[1] > 0) copy();
   // MOM -> DOM: the amounts V E + G and V F/c of its faces (m's frame -> Cartesian)
   DvceArray5D<Real> em("cscz_rz_em", nmb, 4, c3, c2, c1), rm("cscz_rz_rem", nmb, 4, c3,
                                                                 c2, c1);
@@ -545,8 +605,8 @@ void RadiationVet::CscZRezone() {
   if (global_variable::my_rank == 0) {
     std::printf("CSCZ rezone cycle %d: to DOM %d (V E %.6e), to MOM %d (V E %.6e; tau "
                 "guard %d), |p| to the gas %.3e, new MOM-MOM faces %d, DOM cells %.0f, "
-                "swaps held %d\n", nc1, nc[0], cv[0], nc[1], cv[1], nc[2], cv[2], nfm,
-                n[0], nv[0] + nv[1]);
+                "held (swaps, islands) %d\n", nc1, nc[0], cv[0], nc[1], cv[1], nc[2],
+                cv[2], nfm, n[0], nv[0] + nv[1]);
   }
 }
 

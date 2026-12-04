@@ -619,6 +619,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
       for (int q = 0; q < 3; ++q) cln_fwba[q] += a[q];   // (rad_geo's N1 holds it)
     }
   }
+  if (cscz_on) CscZFaceJ(e);   // (csc_zones: an interface face's F is its J+)
   if (rms) {   // clean_rst_mshare: once, at the old file's first solution
     cln_rmdone = true;
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rmc);
