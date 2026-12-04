@@ -466,7 +466,9 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
 //! in the receiving shell).  HrStreamVisit: f(d, iu, r, jr, a) for each donor row jr =
 //! j + r (wrapped) of shell iu, a its weight in sum_d w_d (n_d . e_2) I_d.  HrStream,
 //! with E of work vector e: c < 0 that energy flux (HrShapes' table), c >= 0 its
-//! momentum component c.  0 elsewhere; one MeshBlock along x2 (CscInit)
+//! momentum component c, each donor's share times the w of the x1 face it leaves by (so
+//! the pass-through cancels that face's streaming share: an M-matrix for any w).  0
+//! elsewhere; one MeshBlock along x2 (CscInit)
 
 KOKKOS_INLINE_FUNCTION
 bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
@@ -506,13 +508,16 @@ Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const
     for (int t = 0; t < 2*q2; ++t) {
       const Real a = x.hrt(m,t,k,j,i);
       const int jr = x.js + ((j + t % q2 - x.hqm - x.js) % nx2 + nx2) % nx2;
-      if (a != 0.0) s += a*x.w(m,e,k,jr,i + ((t < q2) ? -1 : 1));
+      if (a != 0.0) {
+        s += a*x.fc[0](m,CLF_W,k,jr,i + (t >= q2))*x.w(m,e,k,jr,i + ((t < q2) ? -1 : 1));
+      }
     }
     return s;
   }
   HrStreamVisit(x, m, k, j, i, [&](const int d, const int iu, const int, const int jr,
                                    const Real a) {
-    s += a*x.hdir(d,c)*x.hq(m,d,k,jr,iu)*x.w(m,e,k,jr,iu);
+    s += a*x.fc[0](m,CLF_W,k,jr,(iu > i) ? iu : i)*x.hdir(d,c)*x.hq(m,d,k,jr,iu)*
+         x.w(m,e,k,jr,iu);
   });
   return s;
 }
@@ -995,7 +1000,7 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, &phi);
-  if (x.hr) f += x.c*x.fc[dir](m,CLF_W,k,j,i)*HrStream(x, e, dir, -1, m, k, j, i);
+  if (x.hr) f += x.c*HrStream(x, e, dir, -1, m, k, j, i);
   return f;
 }
 

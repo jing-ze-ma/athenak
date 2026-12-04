@@ -321,7 +321,7 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *ph;
       auto sf = [&](const int jf) {
-        return x.c*x.fc[1](m,CLF_W,k,jf,i)*HrStream(x, src, 1, -1, m, k, jf, i);
+        return x.c*HrStream(x, src, 1, -1, m, k, jf, i);
       };
       w(m,dst,k,j,i) += x.h*InvDx(x, 1, m)*(sf(j + 1) - sf(j));
     });
@@ -854,9 +854,10 @@ void RadiationVet::HrPrecondition(const int src, const int dst) {
         Real a = 0.0;
         for (int t = 0; t < q2; ++t) {
           const Real c = x.hrt(m,tu+t,ks,jf,i);
-          if (c != 0.0) a += c*w(m,dst,ks,jw(jf + t - qm),iu);
+          const int jr = jw(jf + t - qm);
+          if (c != 0.0) a += c*x.fc[0](m,CLF_W,ks,jr,(iu > i) ? iu : i)*w(m,dst,ks,jr,iu);
         }
-        s += (f ? -hd : hd)*x.fc[1](m,CLF_W,ks,jf,i)*a;
+        s += (f ? -hd : hd)*a;
       }
       return s;
     };
