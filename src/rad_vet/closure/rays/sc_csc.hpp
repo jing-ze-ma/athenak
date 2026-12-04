@@ -220,18 +220,21 @@ struct CscK {
   int n = 0;          // energy (the directions)
   int mode = 0;
   Real q = 0.0;
-  int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of in, nx
-  DvceArray5D<Real> in, nx;       // (m, d, k, j, i) cells with ghosts
-  DvceArray5D<Real> lt, bt, ph;   // (m, d, k, j, i) active cells
+  int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of the maps
+  // the arrays packed (slot, d) over the slot maps (m, k, j, i, cells with ghosts; -1:
+  // none): sd the DOM cells, st these and the MOM cells within the reach of one (CscPack)
+  DvceArray4D<int> sd, st;
+  DvceArray2D<Real> in, nx;       // (st) I^n, the new state (a MOM cell: its gather G)
+  DvceArray2D<Real> lt, bt, ph;   // (sd)
   CscGeo g;
   // route (C) zones (C2): the global zone map (1 DOM, 0 MOM; empty: all DOM) on global
   // (shell, row, column), each block's first global shell; a MOM cell's given value P
-  // (ps, cells with ghosts; read as I, phi = 1); the DOM cells' isotropic source sr (m, k,
-  // j, i cells with ghosts, in units of chi I; empty: none)
+  // (ps, st; read as I, phi = 1); the DOM cells' isotropic source sr (m, k, j, i cells
+  // with ghosts, in units of chi I; empty: none)
   Kokkos::View<int8_t*, DevMemSpace> zg;
   DvceArray1D<int> ox;
   int n1g = 1;
-  DvceArray5D<Real> ps;
+  DvceArray2D<Real> ps;
   DvceArray4D<Real> sr;
   // O(v/c) (C2): Cartesian beta(m, 3, k, j, i), cells with ghosts (empty: static); a
   // direction sees chi (1 - n.beta) and the source (1 + n.beta)^3 S (Beta)

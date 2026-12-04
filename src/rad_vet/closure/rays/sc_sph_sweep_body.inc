@@ -143,21 +143,21 @@
             // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather
             // from the DOM donors is the back-flow G (in nx)
             const bool dom = csc_.Dom(ig0 + i, j + sj, k + sk);
-            if (!dom && unit) {
-              if (csc_.mode == 1) {csc_.ph(m,d,ck,cj,ci) = 1.0;}
-              if (csc_.mode == 2) {csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = 1.0;}
-              return 1.0;
-            }
+            // (the slots; a MOM cell without one has no DOM reader nor donor)
+            const int st = csc_.st(m,k+csc_.ks,j+csc_.js,i);
+            const int sd = csc_.sd(m,k+csc_.ks,j+csc_.js,i);
+            if (!dom && unit) {return 1.0;}
+            if (st < 0) {return 0.0;}
             Real cb, sb;   // (O(v/c): chi (1 - n.beta), source (1 + n.beta)^3)
             csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
-            Real g = (unit || !dom) ? 0.0 : csc_.bt(m,d,ck,cj,ci) +
+            Real g = (unit || !dom) ? 0.0 : csc_.bt(sd,d) +
                      (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
             if (csc_.em && !unit && dom) {   // (csc_emit: emission at T^n)
               const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
               g += csc_.op(m,VET_OP_P,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
             }
             if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in)
-              g += csc_.in(m,csc_.n+d,k+csc_.ks,j+csc_.js,i)*csc_.q/
+              g += csc_.in(st,csc_.n+d)*csc_.q/
                    (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));
             }
             int jb, kb;
@@ -178,20 +178,20 @@
             });
             if (dfd) {return 0.0;}
             if (!dom) {
-              csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = g;
-              return csc_.ps(m,d,k+csc_.ks,j+csc_.js,i);
+              csc_.nx(st,d) = g;
+              return csc_.ps(st,d);
             }
-            const Real lc = csc_.lt(m,d,ck,cj,ci);
+            const Real lc = csc_.lt(sd,d);
             if (csc_.mode == 1) {
               const Real ph = (lc > 0.0) ? g/lc : 0.0;
-              csc_.ph(m,d,ck,cj,ci) = ph;
+              csc_.ph(sd,d) = ph;
               return ph;
             }
             const Real v = unit ? ((lc > 0.0) ? g/lc : 1.0) :
-                           (csc_.q*csc_.in(m,d,k+csc_.ks,j+csc_.js,i) + g)/
+                           (csc_.q*csc_.in(st,d) + g)/
                            (csc_.q + exp(csx(m,0,k,j,i))*cb + lc);
-            csc_.nx(m,d,k+csc_.ks,j+csc_.js,i) = v;
-            return csc_.ph(m,d,ck,cj,ci)*v;
+            csc_.nx(st,d) = v;
+            return csc_.ph(sd,d)*v;
           }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);

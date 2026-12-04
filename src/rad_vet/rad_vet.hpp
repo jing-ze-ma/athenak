@@ -722,7 +722,8 @@ class RadiationVet {
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
   DvceArray5D<Real> &RstFv() {
-    return csc_on ? csc_nx : ((cln_scmem && !cln_cssc) ? cln_top : cln_fvi);
+    if (csc_on) {CscUnpack(); return csc_rv;}   // (csc: cell-sized, csc_nx unpacked)
+    return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void FluxCsShared();
@@ -1724,25 +1725,32 @@ class RadiationVet {
   bool csc_on = false;
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
-  DvceArray5D<Real> csc_in, csc_nx;   // I^n, the last sweep (m, d, k, j, i; restart)
-  DvceArray5D<Real> csc_lt, csc_xt;   // loss L and its outflow part
-  DvceArray5D<Real> csc_bt;           // inflow source B
-  DvceArray5D<Real> csc_ph;           // balance factor phi (CscBalance)
+  // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the
+  // restart's cell-sized csc_nx (m, d, k, j, i; CscUnpack, a read: CscInit repacks it)
+  DvceArray2D<Real> csc_in, csc_nx;   // I^n, the last sweep
+  DvceArray2D<Real> csc_lt, csc_xt;   // loss L and its outflow part
+  DvceArray2D<Real> csc_bt;           // inflow source B
+  DvceArray2D<Real> csc_ph;           // balance factor phi (CscBalance)
+  DvceArray5D<Real> csc_rv;
+  int csc_nst = 0;                    // the st slots of this rank
+  void CscPack();
+  void CscUnpack();
   // route (C) zones (C2 writes zm, ps, sr; rays/sc_csc.cpp): zm(m, k, j, i) 1 DOM, 0 MOM
-  // (cells with ghosts; unallocated: all DOM), set before the first step; ps(m, d, k, j,
-  // i) a MOM cell's value P read by its DOM readers; sr(m, k, j, i) the DOM cells'
-  // isotropic source (chi I units).  Out: lz(m, d, k, j, i) the part of L to readers of
-  // the other zone (active cells, L's units); gm(m, 4, k, j, i) at MOM cells sum_d w_d
+  // (cells with ghosts; unallocated: all DOM), set before the first step; ps(st, d) a
+  // MOM cell's value P read by its DOM readers; sr(m, k, j, i) the DOM cells'
+  // isotropic source (chi I units).  Out: lz(st, d) the part of L to readers of
+  // the other zone (L's units); gm(m, 4, k, j, i) at MOM cells sum_d w_d
   // (1, n_d) G_d, G the gather from the DOM donors (cells with ghosts)
   DvceArray4D<int> csc_zm;
-  DvceArray5D<Real> csc_ps, csc_lz, csc_gm;
+  DvceArray2D<Real> csc_ps, csc_lz;
+  DvceArray5D<Real> csc_gm;
   DvceArray4D<Real> csc_sr;
   // O(v/c) (C2): in csc_bv(m, 3, k, j, i) Cartesian beta (cells with ghosts; unallocated:
   // static); out csc_xe(m, 4, k, j, i) = c dt sum_d w_d (1, n_d) (chi_d I_d - S_d) of a
   // DOM cell, chi_d = chi (1 - n_d.beta), S_d = (1 + n_d.beta)^3 S
   DvceArray5D<Real> csc_bv, csc_xe;
   bool csc_mir = false;          // mirror theta walls (CscInit): xw the wall share of X
-  DvceArray5D<Real> csc_xw, csc_bw;   // (and bw the wall share of its gather)
+  DvceArray2D<Real> csc_xw, csc_bw;   // (and bw the wall share of its gather)
   bool csc_bal = false;               // the set's gather balanced
   Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
   bool csc_nxv = false;           // csc_nx holds a state (first step, restart)
