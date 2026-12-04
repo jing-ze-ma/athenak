@@ -133,7 +133,7 @@ grid, the inner and outer x1 layers at half the lateral resolution (0.625 x the 
 uniform mesh; 64 x 64 lateral MeshBlocks), against the uniform mesh with 4 MeshBlocks, one per GPU:
 1.203 x the uniform cost per cell, 0.752 x its wall time (63.04 s vs 83.87 s per 60 cycles of the
 steady window, one node of 4 A100; with the fill of the layer ghosts coalesced). The x1 line solves in
-line order (LAYSOLV) measured -2.8 % on the layered deck, within the run-to-run spread (2.7 %).
+line order measured -2.8 % on the layered deck, within the run-to-run spread (2.7 %).
 Measured on A100 only. The layer exchanges go through MPI: their same-node IPC path is off until a
 deadlock with many x1 levels is fixed.
 
