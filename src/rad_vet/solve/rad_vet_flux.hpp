@@ -193,6 +193,31 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrLever, HrCurv
+//! \brief hrflux, spherical polar (orthonormal components c): HrLever, the lever of face s
+//! of cell (j,i) along dir in row c over the centre's: the theta and phi rows take the r
+//! faces in the form (1/r^3) d_r(r^3 Pi), the phi row the theta faces in (1/sin^2)
+//! d_th(sin^2 Pi), so L_z telescopes (1 elsewhere).  HrCurv, the rest of the curvature
+//! force, -(P_tt + P_pp)/r (r) and -cot P_pp/r (theta) in the hydro pressure's area
+//! form dA_r/(2V), dA_th/V, so an isotropic uniform E keeps F = 0 (E = work vector e)
+
+KOKKOS_INLINE_FUNCTION
+Real HrLever(const SolveArgs &x, const int dir, const int c, const int m, const int j,
+             const int i, const int s) {
+  if (!x.sph || c == 0 || dir == 2 || (dir == 1 && c == 1)) return 1.0;
+  return (dir == 0) ? x.x1f(m,i+s)/x.x1v(m,i) : x.tg(m,3,j+s)/x.tg(m,2,j);
+}
+
+KOKKOS_INLINE_FUNCTION
+Real HrCurv(const SolveArgs &x, const int e, const int c, const int m, const int k,
+            const int j, const int i) {
+  if (!x.sph || c >= x.nf || c == 2) return 0.0;
+  const Real p = x.w(m,e,k,j,i)*(c ? x.cs(m,CLN_D11+2,k,j,i) :
+                 0.5*(x.cs(m,CLN_D11+1,k,j,i) + x.cs(m,CLN_D11+2,k,j,i)));
+  return p*(DivW(x, c, m, k, j, i, 1) - DivW(x, c, m, k, j, i, 0));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FluxRay
 //! \brief clean_stag_fwb: the rays' own lab-frame momentum of face (kf,jf,iff): their
 //! flux factor (clamped to |g/J| <= 1) times the donor's E (work vector e), no advective

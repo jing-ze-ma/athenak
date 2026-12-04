@@ -638,7 +638,8 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
 //! \brief hrflux (the qd LO, tdholo/QD_RECIPE.md): with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
 //!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0
-//! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact.  Cartesian
+//! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
+//! the levers and curvature of HrLever, HrCurv
 
 void RadiationVet::HrCellFlux(const int e) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -651,9 +652,13 @@ void RadiationVet::HrCellFlux(const int e) {
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
-        dv += (HrPi(x, e, dir, c, m, k, j, i, 1) - HrPi(x, e, dir, c, m, k, j, i, 0))*
-              InvDx(x, dir, m);
+        const Real ph = HrPi(x, e, dir, c, m, k, j, i, 1);
+        const Real pl = HrPi(x, e, dir, c, m, k, j, i, 0);
+        dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
+                      DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
+                    : (ph - pl)*InvDx(x, dir, m);
       }
+      dv -= HrCurv(x, e, c, m, k, j, i);
       x.hrf(m,c,k,j,i) = (q*u0_(m,VET_F1+c,k,j,i) - dv)/
                          (q + x.op(m,VET_OP_T,k,j,i)/x.c);
     }
@@ -665,7 +670,8 @@ void RadiationVet::HrCellFlux(const int e) {
 //! \brief hrflux: the solve's energy and momentum books (phase 0 before it, 1 after):
 //!   res_E = d sum V (E + gas total energy) + h sum_bnd A Phi_out,
 //!   res_p = d sum V F/c^2 + h sum V chi_T F/c + h sum_bnd A Pi_out (each component:
-//!   the gas's share is the absorption it is given, also where the gas is frozen),
+//!   the gas's share is the absorption it is given, also where the gas is frozen;
+//!   sph: less h sum V HrCurv, phi as L_z with HrLever's levers),
 //! relative to the sums of their magnitudes; printed once per solve (rank 0)
 
 void RadiationVet::HrBooks(const int phase) {
@@ -692,8 +698,10 @@ void RadiationVet::HrBooks(const int phase) {
       t /= nx2;
       const int k = t % nx3 + ks;
       const int m = t/nx3;
-      const Real v = CellVolume(x, m, k, j, i);
       const int c = n % 4;
+      // (sph: L_z for phi, r sin(theta) V F_phi; HrLever)
+      const Real v = CellVolume(x, m, k, j, i)*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
+                                                                   : 1.0);
       if (n < 4 || n >= 8) {
         const Real s = (c == 0) ? u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i) :
                        u0_(m,VET_F1+c-1,k,j,i)*ic2;
@@ -701,15 +709,19 @@ void RadiationVet::HrBooks(const int phase) {
         return;
       }
       if (!bnd) return;
-      if (c > 0) sum += h*v*x.op(m,VET_OP_T,k,j,i)*u0_(m,VET_F1+c-1,k,j,i)/x.c;
+      if (c > 0) {
+        sum += h*v*(x.op(m,VET_OP_T,k,j,i)*u0_(m,VET_F1+c-1,k,j,i)/x.c -
+                    HrCurv(x, CLW_X, c - 1, m, k, j, i));
+      }
       for (int dir = 0; dir < x.nf; ++dir) {
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
         for (int s = 0; s < 2; ++s) {
           if (!IsBoundaryFace(x, dir, m, k+s*dk, j+s*dj, i+s*di)) continue;
           const Real f = (c == 0) ?
               FaceFlux(x, CLW_X, dir, m, k+s*dk, j+s*dj, i+s*di, true) :
-              HrPi(x, CLW_X, dir, c - 1, m, k, j, i, s);
-          sum += (s ? 1.0 : -1.0)*h*v*InvDx(x, dir, m)*f;
+              HrPi(x, CLW_X, dir, c - 1, m, k, j, i, s)*
+              HrLever(x, dir, c - 1, m, j, i, s);
+          sum += (s ? 1.0 : -1.0)*h*v*DivW(x, dir, m, k, j, i, s)*f;
         }
       }
     }, Kokkos::Sum<Real>(a));
