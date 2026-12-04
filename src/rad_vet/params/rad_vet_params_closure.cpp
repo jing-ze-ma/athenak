@@ -242,6 +242,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   csc_hr = pin->DoesParameterExist("rad_vet","hrflux") &&
            pin->GetBoolean("rad_vet","hrflux");
   csc_on = csc_on || csc_hr;
+  // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
+  // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
+  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
+    csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
+  }
   cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&

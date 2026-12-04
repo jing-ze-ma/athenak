@@ -321,9 +321,9 @@ struct SolveArgs {
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool hr;                     // hrflux: the qd LO (HrCellFlux), half ranges of csc rays
   DvceArray5D<Real> hrf;       // (hrflux: the cell F of the iterate, m, 3, k, j, i)
-  DvceArray2D<Real> hnx, hph, hdir;   // (hrflux, HrStream: the csc state, phi, the set;
-  DvceArray4D<int> hst, hsd;          //  slot maps; I_o in channels hoo + d)
-  int hoo;
+  DvceArray5D<Real> hq, hrt;   // (hrflux, HrStream: I_o/J per direction, the x2
+  DvceArray2D<Real> hdir;      //  faces' donor table and its half reach hqm, HrShapes;
+  int hqm;                     //  the set)
   bool sar;                    // streaming share's net flux in area form
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)

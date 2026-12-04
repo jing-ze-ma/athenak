@@ -201,16 +201,18 @@
               return csc_.ph(sd,d)*v;
             }
             // (o2: I_o = kp I + (1 - kp) I_in, I_in = gi/ga the gathered inflow, kp of
-            // the chord's steady optical depth t = chi/ga in [1, 2]; where I_o < 0 the
-            // step form kp = 1, I_o = I)
+            // the chord's steady optical depth t = chi/ga in [1, 2], limited to the
+            // largest kp >= 1 with I_o >= 0: (q + chi + L kp) I_o = a0 + kp (a1 - a0) is
+            // linear in kp, a1 = q I^n + g >= 0 its value at kp = 1 (continuous)
             const Real ii = gi/ga, t = ex/ga, et = -expm1(-t);
-            const Real kp = (t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t);
-            const Real v2 = (csc_.q*csc_.in(st,d) + g - lc*(1.0 - kp)*ii)/
-                            (csc_.q + ex + lc*kp);
-            const Real io = kp*v2 + (1.0 - kp)*ii;
-            if (!(io >= 0.0)) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
-            csc_.nx(st,d) = (io >= 0.0) ? v2 : v;
-            csc_.nx(st,csc_.oo+d) = (io >= 0.0) ? io : v;
+            const Real kt = fmin((t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t),
+                                 csc_.k2);
+            const Real a0 = ii*(csc_.q*csc_.in(st,d) + ex), a1 = csc_.q*csc_.in(st,d) + g;
+            const Real kp = (a1 < a0) ? fmin(kt, a0/(a0 - a1)) : kt;
+            if (kp < kt) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
+            const Real v2 = (a1 - lc*(1.0 - kp)*ii)/(csc_.q + ex + lc*kp);
+            csc_.nx(st,d) = v2;
+            csc_.nx(st,csc_.oo+d) = fmax(kp*v2 + (1.0 - kp)*ii, 0.0);
             return csc_.ph(sd,d)*csc_.nx(st,csc_.oo+d);
           }
           const Real r = cx1v(m,i);

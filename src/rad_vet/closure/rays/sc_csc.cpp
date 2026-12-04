@@ -204,9 +204,10 @@ void RadiationVet::CscInit() {
   need(!csc_hr || (vgd_slab == 1 && !cscz_on && !csc_em && !cln_fwb && !cln_fcone &&
                    !cln_fwork), " hrflux off the Cartesian slab, with csc_zones, "
        "csc_emit, clean_stag_fwb, flux_cone or clean_stag_fwork;");
-  // (its x2 faces' streaming, HrStream: one MeshBlock, no x3)
-  need(!csc_hr || !pm->multi_d || (!pm->three_d && pm->nmb_total == 1),
-       " a multi-d hrflux with x3 or several MeshBlocks;");
+  // (its x2 faces' streaming, HrStream: one MeshBlock along x2, no x3)
+  need(!csc_hr || !pm->multi_d ||
+       (!pm->three_d && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2),
+       " a multi-d hrflux with x3 or several MeshBlocks along x2;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;
@@ -1351,6 +1352,7 @@ void RadiationVet::CscStep() {
   csc_k.bv = csc_bv;
   csc_k.mir = csc_mir;
   csc_k.o2 = csc_hr;
+  csc_k.k2 = csc_hrk;
   if (csc_hr && csc_k.o2n.extent_int(0) != 1) Kokkos::realloc(csc_k.o2n, 1);
   if (csc_hr) Kokkos::deep_copy(csc_k.o2n, 0.0);
   csc_k.n = vgd_n;
@@ -1468,7 +1470,7 @@ void RadiationVet::CscStep() {
   csc_t = t;
   csc_nxv = true;
   if (!csc_hr) CscBudget(dt);
-  // (hrflux: the outflows that took the step form, I_o < 0 of the second-order relation)
+  // (hrflux: the outflows whose kappa the I_o >= 0 limit lowered)
   Real o2n = 0.0;
   if (csc_hr) {
     Kokkos::deep_copy(o2n, Kokkos::subview(csc_k.o2n, 0));
@@ -1478,7 +1480,7 @@ void RadiationVet::CscStep() {
   }
   if (global_variable::my_rank == 0) {
     std::printf("CSC cycle %d sweep %.4e s", pm->ncycle, tsw);
-    if (csc_hr) std::printf(" step fallbacks %.0f", o2n);
+    if (csc_hr) std::printf(" limited outflows %.0f", o2n);
     std::printf("\n");
   }
 }

@@ -1729,7 +1729,11 @@ class RadiationVet {
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
+  Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
+  DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
+  int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
+  void HrShapes();
   void HrCellFlux(const int e);
   void HrSweep();
   void HrBooks(const int phase);

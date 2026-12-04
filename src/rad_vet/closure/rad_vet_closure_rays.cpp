@@ -337,6 +337,63 @@ void RadiationVet::ClosureFromSc() {
       cs(m,CLN_HO+3+b,k,j,i) = ohk ? ol[b]/q[CLN_JR] : -0.25;
     }
   });
+  if (hr) HrShapes();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrShapes
+//! \brief hrflux: each direction's share of the rays' outflow per unit J of its cell,
+//! hr_q(d) = I_o,d/J, with ghosts (HrStream; as the x1 faces' CLN_HP, CLN_HM: the
+//! slab's balance phi is 1 to round-off, and it is no restart state)
+
+void RadiationVet::HrShapes() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int n = vgd_n, oo = csc_k.oo, nmb = pmy_pack->nmb_thispack;
+  if (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n) {
+    Kokkos::realloc(hr_q, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  }
+  auto q_ = hr_q;
+  auto cs = cln_s;
+  auto cnx_ = csc_nx;
+  auto st_ = csc_k.st;
+  par_for("cln_hr_q", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real jj = cs(m,CLN_JR,k,j,i);
+    for (int d = 0; d < n; ++d) {
+      q_(m,d,k,j,i) = (jj > 0.0) ? cnx_(st_(m,k,j,i),oo+d)/jj : 0.0;
+    }
+  });
+  GhostFill(hr_q, 0, n);
+  if (!pmy_pack->pmesh->multi_d) return;
+  // the x2 faces' donor table (HrStream): its half reach, then the weights
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 5);
+  int qm = 0;
+  Kokkos::parallel_reduce("cln_hr_qm", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*id.nx1*(id.nx2 + 1)),
+  KOKKOS_LAMBDA(const int t, int &mx) {
+    const int i = id.is + t % id.nx1, j = id.js + (t/id.nx1) % (id.nx2 + 1);
+    HrStreamVisit(*px, t/(id.nx1*(id.nx2 + 1)), id.ks, j, i,
+                  [&](const int, const int, const int r, const int, const Real) {
+      mx = (r < 0) ? ((-r > mx) ? -r : mx) : ((r + 1 > mx) ? r + 1 : mx);
+    });
+  }, Kokkos::Max<int>(qm));
+  hr_qm = qm;
+  const int q2 = 2*qm;
+  if (hr_t.extent_int(0) != nmb || hr_t.extent_int(1) != 2*q2) {
+    Kokkos::realloc(hr_t, nmb, 2*q2, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  }
+  auto t_ = hr_t;
+  par_for("cln_hr_t", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je + 1, id.is,
+          id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int t = 0; t < 2*q2; ++t) t_(m,t,k,j,i) = 0.0;
+    if (IsBoundaryFace(*px, 1, m, k, j, i)) return;
+    HrStreamVisit(*px, m, k, j, i, [&](const int d, const int iu, const int r, const int jr,
+                                       const Real a) {
+      t_(m,((iu < i) ? 0 : q2) + r + qm,k,j,i) += a*q_(m,d,k,jr,iu);
+    });
+  });
 }
 
 }  // namespace radvet

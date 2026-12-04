@@ -479,6 +479,15 @@ void RadiationVet::PreconditionerSetup() {
     if (x.multi_d) {
       FaceWeights(x, 1, m, k, j+1, i, al_p, ar_p);
       FaceWeights(x, 1, m, k, j, i, al_m, ar_m);
+      if (x.hr) {   // (hrflux: HrStream's x2 streaming as the cells' own half ranges)
+        auto hs = [&](const int jf, Real &l, Real &r) {
+          const Real a = x.c*x.fc[1](m,CLF_W,k,jf,i);
+          l += a*x.cs(m,CLN_HP+1,k,jf-1,i);
+          r += a*x.cs(m,CLN_HM+1,k,jf,i);
+        };
+        hs(j + 1, al_p, ar_p);
+        hs(j, al_m, ar_m);
+      }
       a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
                          DivW(x, 1, m, k, j, i, 0)*ar_m)
                   : x.h*InvDx(x, 1, m)*(al_p - ar_m);
