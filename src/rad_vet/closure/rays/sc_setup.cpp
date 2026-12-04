@@ -525,14 +525,17 @@ void RadiationVet::ScInit() {
       }
   #endif
       vgd_w = std::min(wneed, nmax);
-      if (pass == 0 && raw_ok && wneed > nmax) {
+      // (<rad_vet>/csc: always the raw band, the path route C is gated rank-bitwise on)
+      const bool rwc = csc_on && pm->three_d && wneed <= nmax;
+      if (pass == 0 && raw_ok && (wneed > nmax || rwc)) {
         vgd_raw = true;
         raw_halo();
         if (global_variable::my_rank == 0) {
           std::cout << "<rad_vet> vet_gd: the exact-list band needs "
                     << wneed << " cells, MeshBlocks of " << indcs.nx2 << " x "
                     << indcs.nx3 << " (theta x phi) hold " << nmax << ": the raw "
-                    << "global band (no clamped reads)" << std::endl;
+                    << "global band (no clamped reads)" << (rwc ? " [NOTE: csc]" : "")
+                    << std::endl;
         }
         continue;
       }
@@ -615,6 +618,11 @@ void RadiationVet::ScInit() {
     for (size_t q = 0; q < hl_h.extent(0); ++q) {anyside = anyside || (hl_h(q) < 0);}
     // (several levels: sp)
     vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || !vgd_csg);
+    if (vgd_ring && csc_on && global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> NOTE: csc: vet_gd_band_ring off (route C is gated "
+                << "rank-bitwise without it)" << std::endl;
+    }
+    vgd_ring = vgd_ring && !csc_on;
     // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
     // records both sets' compact lists (ScCsSweep's ringrec)
   }

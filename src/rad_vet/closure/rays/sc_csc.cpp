@@ -234,6 +234,7 @@ void RadiationVet::CscInit() {
   }
   if (!lack.empty()) {CscFatal("C1 does not cover:" + lack);}
   csc_k.g = g;
+  csc_k.x1f = vgd_x1f;   // (CscCand marks route C's reads in every sweep from now on)
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   // mirror theta walls: the outflow through a wall comes back, one step later, in the
@@ -1307,7 +1308,6 @@ void RadiationVet::CscStep() {
   csc_k.bt = csc_bt;
   csc_k.ph = csc_ph;
   csc_k.ps = csc_ps;
-  csc_k.x1f = vgd_x1f;
   csc_k.sr = csc_sr;
   csc_k.bv = csc_bv;
   csc_k.mir = csc_mir;

@@ -26,6 +26,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
   const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
+  const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
@@ -601,10 +602,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
               }
             }
           };
-          // (csc: the reads of its gather, CscCand)
-          if (csc_.on) {
+          // (csc: the reads of its gather, CscCand, in every sweep once its tables
+          // exist, ScMarkRule: the lists either sweep makes serve both)
+          if (cu_) {
             CscCand(csc_, lg_, cx1v, cx1f, dir_, m, k, j, d, ir, lr, n1, js, ks, lcut, mkf);
-          } else {
+          }
+          if (!csc_.on) {
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
                    mkf);

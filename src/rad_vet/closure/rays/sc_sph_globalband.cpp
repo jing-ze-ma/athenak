@@ -425,7 +425,10 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   auto &cb = vgd_gbcb[vgd_raw ? key : -1];
   // the lists depend on the cut key (last entry); a cut change remakes the lists of the
   // shells it moves across
-  if (vgd_raw && !cb.empty() && !ScCutSame(i - indcs.is, cb.back())) {cb.clear();}
+  if (vgd_raw && !cb.empty() && (!ScCutSame(i - indcs.is, cb.back()) ||
+                                  cb[cb.size() - 2] != ScMarkRule())) {
+    cb.clear();
+  }
   auto pv = Kokkos::subview(vgd_gbpb, std::make_pair(4*np, 8*np));
   if (vgd_raw && !cb.empty()) {
     for (int q = 0; q < 4*np; ++q) {pv(q) = cb[q];}
@@ -557,6 +560,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
         KOKKOS_LAMBDA(const int q) {if (f_(q + 1) > f_(q)) {l_(f_(q)) = q;}});
         cb.push_back(nk);
       }
+      cb.push_back(ScMarkRule());
       cb.push_back(ScCutKey());
     }
   }
@@ -742,7 +746,7 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
   const std::vector<int> &A = ia->second, &B = ib->second;
   // each set's pieces contiguous in partner order: piece p at [c(4p), c(4p+1))
   auto ok = [&](const std::vector<int> &c) {
-    if (static_cast<int>(c.size()) != 4*np + 3 || c.back() != ScCutKey() || c[0] != 0 ||
+    if (static_cast<int>(c.size()) != 4*np + 4 || c.back() != ScCutKey() || c[0] != 0 ||
         c[2] != 0) {
       return false;
     }

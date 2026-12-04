@@ -1492,7 +1492,7 @@ class RadiationVet {
   std::vector<int> dsto;        // (np): start of my values in each partner's receive
                                 // layout (batch-made exact lists)
     Real alpha = -2.0;
-    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0;
+    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // (mr: ScMarkRule)
     int64_t gen = -1;             // build id (> 0) while valid
     bool nofit = false;           // over the budget for (alpha, scut, ws)
     size_t bytes = 0;
@@ -1574,6 +1574,10 @@ class RadiationVet {
   std::vector<ScHlEntry> vgd_hxe;         // (2 n1): exact lists per (pass, shell)
   std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
+  // the read marks of the exact band lists: 1 once route C's tables exist (its gather's
+  // reads and the plain rays', in every sweep), else the plain rays'; a list made under
+  // the other rule is remade
+  int ScMarkRule() const {return (csc_on && csc_lt.is_allocated()) ? 1 : 0;}
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
   bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut (every
