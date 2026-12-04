@@ -727,11 +727,12 @@ void RadiationVet::CscZAfter() {
           jo += o;
           dp[n] += st - cf[s];
           a.s[11+n].Add(vol*st);   // (- cf undoes the write-back's share)
-          // m's own shear traction D_bn E_m, and m's lateral sum (clean_stag_lat_sums) of
-          // this face: what the MOM stencil, mirrored at a zone change (P' = P,
-          // CsLateralStress), lets cross it; the rest telescopes inside the MOM
+          // m's own shear traction D_bn E_m, and minus m's lateral sum (clean_stag_lat_sums)
+          // of this face: the share the face, no state, does not take (FaceStress gives a
+          // face -h Y of each cell); with the MOM stencil mirrored at a zone change (P' =
+          // P, CsLateralStress) the rest telescopes inside the MOM
           for (int b = 0; b < 3; ++b) {
-            const Real sb = (b == n) ? (x.ys ? h*CsLat(x, n, m, kf, jf, iff, k, j, i)*
+            const Real sb = (b == n) ? (x.ys ? -h*CsLat(x, n, m, kf, jf, iff, k, j, i)*
                                                 (x.sph ? 1.0/vol : 1.0) : 0.0) :
                             h*aw*nu_*x.cs(m,CLN_D11+2+b+n,k,j,i)*e;
             dp[b] += sb;
