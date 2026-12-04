@@ -281,6 +281,9 @@ void RadiationVet::CscInit() {
               ");";
     }
   }
+  // (hrflux on sp: HrShapesSph reads donors across a phi wedge's or theta seam's ghosts
+  // without their direction maps and interpolation yet)
+  need(!csc_hr || (g.sm == 0 && g.tg == 0), " hrflux on a phi wedge or a theta seam;");
   if (!lack.empty()) {CscFatal("C1 does not cover:" + lack);}
   csc_k.g = g;
   csc_k.x1f = vgd_x1f;   // (CscCand marks route C's reads in every sweep from now on)
