@@ -361,13 +361,42 @@ void RadiationVet::CscZRezone() {
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, nc, 3, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
 #endif
+  // no swap: a cell does not switch beside a face neighbour switching the other way (their
+  // interface face would change sides); both stay this time, counted
+  GhostFill(s, 0, 1, false);
+  int nv[2] = {0, 0};
+  Kokkos::parallel_reduce("cscz_rz_noswap", pol,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &a0, int &a1) {
+    const int w = sw(m,k,j,i);
+    bool sp = false;
+    for (int n = 0; n < nf && w != 0; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      sp = sp || s(m,0,k-dk,j-dj,i-di) == -w || s(m,0,k+dk,j+dj,i+di) == -w;
+    }
+    if (!sp) return;
+    sw(m,k,j,i) = 0;
+    a0 += (w > 0);
+    a1 += (w < 0);
+  }, nv[0], nv[1]);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, nv, 2, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  nc[0] -= nv[0];
+  nc[1] -= nv[1];
   if (nc[0] + nc[1] == 0) {
     if (global_variable::my_rank == 0) {
-      std::printf("CSCZ rezone cycle %d: no switch\n", nc1);
+      std::printf("CSCZ rezone cycle %d: no switch (swaps held %d)\n", nc1, nv[0] + nv[1]);
     }
     return;
   }
-  GhostFill(s, 0, 1, false);
+  if (nv[0] + nv[1] > 0) {
+    par_for("cscz_rz_noswap2", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+            id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      s(m,0,k,j,i) = sw(m,k,j,i);
+    });
+    GhostFill(s, 0, 1, false);
+  }
   // MOM -> DOM: the amounts V E + G and V F/c of its faces (m's frame -> Cartesian)
   DvceArray5D<Real> em("cscz_rz_em", nmb, 4, c3, c2, c1), rm("cscz_rz_rem", nmb, 4, c3,
                                                                 c2, c1);
@@ -515,8 +544,9 @@ void RadiationVet::CscZRezone() {
   cscz_all = (n[0] == static_cast<Real>(mi.nx1)*mi.nx2*mi.nx3);
   if (global_variable::my_rank == 0) {
     std::printf("CSCZ rezone cycle %d: to DOM %d (V E %.6e), to MOM %d (V E %.6e; tau "
-                "guard %d), |p| to the gas %.3e, new MOM-MOM faces %d, DOM cells %.0f\n",
-                nc1, nc[0], cv[0], nc[1], cv[1], nc[2], cv[2], nfm, n[0]);
+                "guard %d), |p| to the gas %.3e, new MOM-MOM faces %d, DOM cells %.0f, "
+                "swaps held %d\n", nc1, nc[0], cv[0], nc[1], cv[1], nc[2], cv[2], nfm,
+                n[0], nv[0] + nv[1]);
   }
 }
 
