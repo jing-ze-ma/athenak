@@ -62,7 +62,9 @@ void RadiationVet::BuildClosure() {
     ClosureFill();
   } else {
     PredictState(!csc_hr);   // (hrflux: a steady sweep of the current state)
+    csc_q0 = csc_hr;
     TraceRays();
+    csc_q0 = false;
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
     ClosureFill();
   }

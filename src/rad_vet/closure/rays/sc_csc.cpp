@@ -1365,8 +1365,9 @@ void RadiationVet::CscStep() {
   if (!csc_bal) CscBalance();
   csc_k.on = true;
   csc_k.mode = 0;
-  // (hrflux: the first step and the steady_init passes sweep the steady closure, q = 0)
-  csc_k.q = (csc_hr && (pm->ncycle == 0 || cln_insteady)) ? 0.0 : 1.0/(c_light*dt);
+  // (hrflux: BuildClosure's sweep and the steady_init passes sweep the steady closure,
+  // q = 0; a step's sweeps are its backward-Euler steps from I^n)
+  csc_k.q = (csc_q0 || (csc_hr && cln_insteady)) ? 0.0 : 1.0/(c_light*dt);
   if (csc_em) {CscEmit(0, dt);}   // (C3: the lower-bound temperature)
   Kokkos::fence();
   Kokkos::Timer tm;

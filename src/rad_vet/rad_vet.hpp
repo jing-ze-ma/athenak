@@ -1728,6 +1728,7 @@ class RadiationVet {
   // is not run
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
+  bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
   void HrCellFlux(const int e);
   void HrSweep();
