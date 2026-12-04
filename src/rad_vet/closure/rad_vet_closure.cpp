@@ -51,8 +51,16 @@ void RadiationVet::BuildClosure() {
 
   if (cln_edd) {
     ClosureEddington();
+  } else if (csc_hr && pmy_pack->pmesh->ncycle > 0 && !cln_insteady) {
+    // (hrflux: the rays of the last step's HrSweep, no sweep; its source (C1) again, as
+    // it is no restart state)
+    PredictState(false);
+    CscSource();
+    ClosureFromSc();
+    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+    ClosureFill();
   } else {
-    PredictState(!csc_hr);   // (hrflux: the rays' step ends at the current state)
+    PredictState(!csc_hr);   // (hrflux: a steady sweep of the current state)
     TraceRays();
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
     ClosureFill();
@@ -119,6 +127,17 @@ void RadiationVet::ClosureIterate() {
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_havec = false;
   cln_cip = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrSweep
+//! \brief hrflux: the step's last HO sweep, from the step's I^n with the source of the
+//! new state, re-anchored to its E (CscStep): the rays the next step's closure reads
+
+void RadiationVet::HrSweep() {
+  PredictState(false);
+  TraceRays();
+  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
 }
 
 //----------------------------------------------------------------------------------------

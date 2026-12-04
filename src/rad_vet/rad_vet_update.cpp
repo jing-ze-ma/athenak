@@ -334,7 +334,11 @@ void RadiationVet::WriteBack() {
   }
   // face F of the F solve and its dissipation (lateral sums of X: above)
   for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (cut, fwb's s: FluxSolve's)
-  FluxSolve(CLW_X, true, false);
+  if (csc_hr) {
+    HrCellFlux(CLW_X);   // (hrflux: the cell F rows, no face F solve)
+  } else {
+    FluxSolve(CLW_X, true, false);
+  }
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);
@@ -809,7 +813,7 @@ void RadiationVet::WriteBack() {
       CellVector(x, m, k, j, i, c, fv);
       ToHydroFrame(x, m, k, j, i, fv);
       for (int d = 0; d < 3; ++d) {
-        u0_(m,VET_F1+d,k,j,i) = fv[d];
+        u0_(m,VET_F1+d,k,j,i) = x.hr ? x.hrf(m,d,k,j,i) : fv[d];   // (hrflux: cell F)
         if (!xh.hi) phq(m,d,k,j,i) = fv[d];   // no split: Phi is the face momentum
       }
     }

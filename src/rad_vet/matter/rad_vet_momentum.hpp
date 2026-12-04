@@ -561,6 +561,13 @@ KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
                                const int j, const int i, Real dm[3], Real mag[3],
                                Real *dlz = nullptr) {
+  if (x.hr) {   // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c)
+    for (int d = 0; d < 3; ++d) {
+      dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*x.hrf(m,d,k,j,i)/x.c;
+      mag[d] = fabs(dm[d]);
+    }
+    return;
+  }
   Real cf[6], wf[6];
   for (int d = 0; d < 3; ++d) {
     mag[d] = 0.0;

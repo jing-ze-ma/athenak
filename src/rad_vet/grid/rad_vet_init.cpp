@@ -300,13 +300,14 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fa = false;
   x.fwc = false;
   x.hr = csc_hr;
+  x.hrf = hr_f;
   x.fs = false;
   x.fd = cln_fsolve && cln_fkin;
   x.gf = cln_gflux;
   x.fre = cln_freal;
   x.fdg = cln_fdg;
   x.xq = cln_xd_on ? cln_xqs : -1;
-  x.drag = cln_feedback;
+  x.drag = cln_feedback && !csc_hr;   // (hrflux: the cell F rows, no face drag)
   x.upw = cln_upw;
   x.sar = !cln_gflux;
   x.op = opac;

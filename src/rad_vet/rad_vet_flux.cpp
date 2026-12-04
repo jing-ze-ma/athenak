@@ -178,9 +178,7 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         if (!cub) {
           const Real dd = x.cs(m,CLN_D11+dir,k,j,i);
           x.w(m,CLW_L+3*dir,k,j,i) = (1.0 - wc)*a;
-          // (hrflux: the share's stress the rays' half-range face stresses, HrStress)
-          x.w(m,CLW_L+3*dir+1,k,j,i) = wc*((x.hr ? HrStress(x, e, dir, m, k, j, i) :
-                                                   (dd - sr*sr)*jc) - dd*ec);
+          x.w(m,CLW_L+3*dir+1,k,j,i) = wc*((dd - sr*sr)*jc - dd*ec);
           x.w(m,CLW_L+3*dir+2,k,j,i) = wc;
           // F of the low face, for the exchange (multi-D: the last F solve's)
           x.w(m,FluxLine::Cy(dir),k,j,i) = fc(m,(fk && x.multi_d) ? CLF_N+2 : CLF_N,k,
@@ -632,6 +630,53 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
           "memory at its steady flux (faces above c E of the donor: %.0f)\n", n);
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrCellFlux
+//! \brief hrflux (the qd LO, tdholo/proto/qd.py): with E = work vector e, the cell F of
+//! every cell from its backward-Euler row
+//!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0,
+//!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R),  k- = D - k+,
+//! the momentum flux of face f (component c: k+ = K+^{dir}_c/J), single valued, so the
+//! momentum is exact.  A physical face: its outgoing half where open (vacuum), else D E
+//! of its cell.  Cartesian (the slab)
+
+void RadiationVet::HrCellFlux(const int e) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  auto u0_ = u0;
+  const Real q = 1.0/(c_light*c_light*dt_sub);
+  SolveFor("cln_hrcf", nmb1, indcs.ks, indcs.ke, indcs.js, indcs.je, indcs.is, indcs.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int c = 0; c < 3; ++c) {
+      Real dv = 0.0;
+      for (int dir = 0; dir < x.nf; ++dir) {
+        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+        const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
+        auto kp = [&](const int o) {return x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);};
+        auto dd = [&](const int o) {return x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);};
+        auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
+        for (int s = 0; s < 2; ++s) {   // (the low face, then the high face)
+          const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+          Real p;
+          if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
+            const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
+            p = 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
+                w*(kp(s - 1)*ec(s - 1) + (dd(s) - kp(s))*ec(s));
+          } else if (IsOpenFace(x, m, 2*dir + s)) {
+            p = (s ? kp(0) : dd(0) - kp(0))*ec(0);
+          } else {
+            p = dd(0)*ec(0);
+          }
+          dv += (s ? 1.0 : -1.0)*InvDx(x, dir, m)*p;
+        }
+      }
+      x.hrf(m,c,k,j,i) = (q*u0_(m,VET_F1+c,k,j,i) - dv)/
+                         (q + x.op(m,VET_OP_T,k,j,i)/x.c);
+    }
+  });
 }
 
 }  // namespace radvet

@@ -98,9 +98,13 @@ void RadiationVet::FaceCoefficients() {
       auto minmod = [](const Real a, const Real b) {
         return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
       };
-      if (px->hr) {   // (hrflux: the upwind cells' own half ranges, the rays' face sums)
+      if (px->hr) {
+        // (hrflux: the upwind cells' own half ranges, the rays' face sums; w also 1 where
+        // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
         fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,kl,jl,il);
         fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
+        fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i),
+                                 exp(-SQR(chi/(kHrTau0*InvDx(*px, dir, m)))));
         return;
       }
       const Real hpl = hp(kl,jl,il);

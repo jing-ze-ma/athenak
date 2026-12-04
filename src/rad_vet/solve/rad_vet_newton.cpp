@@ -737,7 +737,8 @@ SolvePass RadiationVet::PassSetup() {
   // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
   // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
   // of its own first iterate once (pass 1), else the step is first order in time.
-  p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
+  // (hrflux: the qd HO-LO iteration, pass 1 takes the rays swept with pass 0's source)
+  p.clos1 = (cln_extrap && (t2_solve == VET_T2S_STAGE1)) || csc_hr;
   p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;

@@ -445,6 +445,18 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrDiffusion
+//! \brief hrflux: the steady diffusion coefficient c/chi_f of the qd LO's (1 - w) share,
+//! from theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there)
+
+KOKKOS_INLINE_FUNCTION
+Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+                 const int i) {
+  const Real t = x.fc[dir](m,CLF_TH,k,j,i);
+  return (t < 1.0) ? x.h*x.c*x.c*t/(1.0 - t) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
 //! G); physical boundaries take their boundary form; up: clean_stag_upwind's share phi
@@ -500,7 +512,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
   const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  const Real gs = (1.0 - w)*th*x.h*x.c*x.c;
+  const Real gs = (1.0 - w)*(x.hr ? HrDiffusion(x, dir, m, k, j, i) : th*x.h*x.c*x.c);
   if (x.sph) {
     al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
     ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
@@ -730,7 +742,8 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
   const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, as
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;   //  FaceWeights)
   const Real th = t0 + qd*(1.0 - t0);
-  return (x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) : -(1.0 - w)*th*x.h*x.c*x.c)*
+  return (x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) : -(1.0 - w)*
+          (x.hr ? HrDiffusion(x, dir, m, k, j, i) : th*x.h*x.c*x.c))*
          FaceStress(x, e, dir, m, k, j, i, false);
 }
 
@@ -801,8 +814,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   // (clean_stag_vimp: G and the beta term take theta (1 - b), and b Q joins them)
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0, tg = th*(1.0 - qd);
-  Real s = tg*x.fc[dir](m,CLF_G,k,j,i);
-  if (x.fd && !x.hi) s += th*x.fc[dir](m,CLF_N+3,k,j,i);   // (fkin: of F^H, the last F^H)
+  // (hrflux: the steady diffusion flux, no memory of F)
+  Real s = x.hr ? 0.0 : tg*x.fc[dir](m,CLF_G,k,j,i);
+  if (x.fd && !x.hi && !x.hr) s += th*x.fc[dir](m,CLF_N+3,k,j,i);   // (fkin: of F^H)
   if (MemoryUpwind(x, dir, m, k, j, i) != 0.0) s = 0.0;   // (gflux: upwind, implicit)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +

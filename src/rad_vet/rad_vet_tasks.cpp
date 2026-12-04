@@ -118,6 +118,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   UpdateState(p);                   // WriteBack                             (_update)
   VerdictState(p);                  // gas eint: t2_fail, dt_retry           (_update)
   if (cscz_on) CscZAfter();         // csc_zones: interface, DOM step        (_cscz)
+  if (csc_hr && !t2_fail) HrSweep();   // hrflux: the step's rays     (_closure)
   cln_xd_on = false;                // the donor q is of this solve's passes only
 
   // 4. closure_form = extrap(2): ray moments of the new state, for the next closure

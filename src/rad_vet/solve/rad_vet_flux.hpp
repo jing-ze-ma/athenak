@@ -36,8 +36,8 @@ struct FluxLine {
             const int iff, const int k, const int j, const int i, Real t[6]) const {
     if (!cub) {
       for (int n = 0; n < 3; ++n) t[n] = x.w(m,CLW_L+3*dir+n,k,j,i);
-      t[3] = x.hr ? 0.0 : x.cs(m,CLN_HP+dir,k,j,i);   // (hrflux: the share is all in p)
-      t[4] = x.hr ? 0.0 : x.cs(m,CLN_HM+dir,k,j,i);
+      t[3] = x.cs(m,CLN_HP+dir,k,j,i);
+      t[4] = x.cs(m,CLN_HM+dir,k,j,i);
       t[5] = 0.0;
       return;
     }
@@ -155,33 +155,6 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
         qs*x.c*(tl[1] + tr[1]) + x.h*x.c*x.c*fc(m,CLF_N+1,k,j,i);
   }
   return eq;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real HrStress
-//! \brief hrflux: the normal stress of cell (k,j,i) along dir, the mean of its two faces'
-//! half-range stresses Pi_f = k+_L E_L + k-_R E_R (E = work vector e; k+ = K+/J of the
-//! rays, k- = D - k+), single valued per face.  A physical face: its outgoing half alone
-//! where open (vacuum), else D E of the cell
-
-KOKKOS_INLINE_FUNCTION
-Real HrStress(const SolveArgs &x, const int e, const int dir, const int m, const int k,
-              const int j, const int i) {
-  const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
-  auto kp = [&](const int o) {return x.cs(m,CLN_KP+4*dir,k+o*dk,j+o*dj,i+o*di);};
-  auto km = [&](const int o) {return x.cs(m,CLN_D11+dir,k+o*dk,j+o*dj,i+o*di) - kp(o);};
-  auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
-  Real p = 0.0;
-  for (int s = 0; s < 2; ++s) {   // (the low face, then the high face)
-    if (!IsBoundaryFace(x, dir, m, k+s*dk, j+s*dj, i+s*di)) {
-      p += kp(s - 1)*ec(s - 1) + km(s)*ec(s);
-    } else if (IsOpenFace(x, m, 2*dir+s)) {
-      p += (s ? kp(0) : km(0))*ec(0);
-    } else {
-      p += x.cs(m,CLN_D11+dir,k,j,i)*ec(0);
-    }
-  }
-  return 0.5*p;
 }
 
 //----------------------------------------------------------------------------------------

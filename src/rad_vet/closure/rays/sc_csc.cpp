@@ -198,12 +198,12 @@ void RadiationVet::CscInit() {
        " reflecting x1 faces;");
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
        " a periodic x1 slab, open x2 / x3 slab faces;");
-  need(t2_beonly || csc_hr, " time_scheme other than be;");
-  // (hrflux: the closure of the staggered F solve's kinetic share; no balance on the
-  // rays' own face sums, no emission step)
-  need(!csc_hr || (!cscz_on && !csc_em && cln_fsolve && cln_fkin && !cln_fwb &&
-                   !cln_fcone), " hrflux with csc_zones or csc_emit, without "
-       "clean_stag_fsolve + clean_stag_fkin, or with clean_stag_fwb, flux_cone;");
+  need(t2_beonly, " time_scheme other than be;");
+  // (hrflux, phase 1: the qd LO's cell F rows on the Cartesian slab; no balance on the
+  // rays' own face sums, no F of the face solve, no emission step)
+  need(!csc_hr || (vgd_slab == 1 && !cscz_on && !csc_em && !cln_fwb && !cln_fcone &&
+                   !cln_fwork), " hrflux off the Cartesian slab, with csc_zones, "
+       "csc_emit, clean_stag_fwb, flux_cone or clean_stag_fwork;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;
@@ -264,6 +264,9 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();   // (the slot maps and the packed arrays, CscPack)
+  if (csc_hr) {   // (hrflux: the cell F rows' solution, HrCellFlux)
+    Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
   const int nch = csc_mir ? 2*n : n;
   const bool rst = (csc_rv.extent_int(0) == nmb && csc_rv.extent_int(1) == nch);
@@ -1278,6 +1281,26 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscSource
+//! \brief the sweep's extinction and source of the state in iw: extinction of the step's
+//! opacity (TraceRays), absorption at the energy mean plus the scattering chi_s =
+//! max(OP_T - OP_E, 0) (C2's lagged source), i.e. max(OP_T, OP_E): a beam cannot lose
+//! energy faster than momentum, so in the thin zone a transport mean below the absorption
+//! mean (Rosseland < Planck) gives way to the absorption mean
+
+void RadiationVet::CscSource() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto iw_ = iw;
+  auto opac_ = opac;
+  par_for("vet_csc_chi", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    iw_(m,VET_IW_KT,k,j,i) = fmax(opac_(m,VET_OP_T,k,j,i), opac_(m,VET_OP_E,k,j,i));
+  });
+  ScSource();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscStep
 //! \brief one backward-Euler step of the state: I^n is the last sweep of an earlier step
 //! start (a retry at the same start keeps it), one sweep with q = 1/(c dt), the moments
@@ -1295,17 +1318,8 @@ void RadiationVet::CscStep() {
   if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  // extinction of the step's opacity (TraceRays): absorption at the energy mean plus the
-  // scattering chi_s = max(OP_T - OP_E, 0) (C2's lagged source), i.e. max(OP_T, OP_E): a
-  // beam cannot lose energy faster than momentum, so in the thin zone a transport mean
-  // below the absorption mean (Rosseland < Planck) gives way to the absorption mean
   auto iw_ = iw;
-  auto opac_ = opac;
-  par_for("vet_csc_chi", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_KT,k,j,i) = fmax(opac_(m,VET_OP_T,k,j,i), opac_(m,VET_OP_E,k,j,i));
-  });
-  ScSource();
+  CscSource();
   ScCutSet();
   csc_k.in = csc_in;
   csc_k.nx = csc_nx;

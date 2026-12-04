@@ -1728,6 +1728,9 @@ class RadiationVet {
   // is not run
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
+  DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
+  void HrCellFlux(const int e);
+  void HrSweep();
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
   // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the
@@ -1762,6 +1765,7 @@ class RadiationVet {
   Real csc_res[3] = {0.0, 0.0, 0.0};   // max |energy|, |momentum|, |L_z| residual so far
   Real csc_nneg = 0.0;            // I < 0 found (must stay 0)
   void CscStep();
+  void CscSource();
   void CscInit();
   void CscBuild();
   void CscBalance();
