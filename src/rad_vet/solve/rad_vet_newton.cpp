@@ -748,9 +748,9 @@ SolvePass RadiationVet::PassSetup() {
   p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
   cln_tolb = p.tol_nl;
   // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
-  // otherwise the strict test
+  // otherwise the strict test (hrflux too: a closure pass's change is no time error)
   cln_bon = cln_budget && p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
-            t2_solve != VET_T2S_NONE && !cln_vzero &&
+            t2_solve != VET_T2S_NONE && !cln_vzero && !csc_hr &&
             t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
   cln_ewr = -1.0;
   return p;
