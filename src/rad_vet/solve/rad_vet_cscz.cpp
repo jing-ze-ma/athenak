@@ -138,12 +138,14 @@ void RadiationVet::CscZFaceJ(const int e) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscZFaces
 //! \brief end of FaceCoefficients: w = 0 (MOM), an interface face w = 1 with the DOM
-//! side's half range 0: its energy flux is c h+-_f E_m of the MOM cell alone
+//! side's half range 0: its energy flux is c h+- E_m of the MOM cell alone, h+- the MOM
+//! cell's own (no reconstruction toward the DOM cell, whose closure is not the MOM's)
 
 void RadiationVet::CscZFaces() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nf = MakeArgs().nf;
   auto z = cscz_z;
+  auto cs = cln_s;
   for (int dir = 0; dir < nf; ++dir) {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -152,8 +154,14 @@ void RadiationVet::CscZFaces() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real zl = z(m,0,k-dk,j-dj,i-di), zr = z(m,0,k,j,i);
       fc(m,CLF_W,k,j,i) = (zl != zr) ? 1.0 : 0.0;
-      if (zl > zr) fc(m,CLF_HP,k,j,i) = 0.0;
-      if (zr > zl) fc(m,CLF_HM,k,j,i) = 0.0;
+      if (zl > zr) {
+        fc(m,CLF_HP,k,j,i) = 0.0;
+        fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
+      }
+      if (zr > zl) {
+        fc(m,CLF_HM,k,j,i) = 0.0;
+        fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,k-dk,j-dj,i-di);
+      }
     });
   }
 }

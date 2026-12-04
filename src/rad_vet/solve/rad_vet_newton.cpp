@@ -649,6 +649,13 @@ void RadiationVet::FaceBracket() {
       const Real fr0 = RayFace(x, dir, m, k, j, i);
       const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
       if (bf) return;
+      // (csc_zones: an interface face keeps the MOM cell's own half range, CscZFaces, and
+      // no lagged thin flux; the rays' net face flux is not the MOM cell's outflow)
+      if (x.cz.extent_int(0) > 0 &&
+          (x.cz(m,0,k-dk,j-dj,i-di) > 0.0) != (x.cz(m,0,k,j,i) > 0.0)) {
+        x.fc[dir](m,x.fdg,k,j,i) = 0.0;
+        return;
+      }
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       const Real jd = (fr0 > 0.0) ? x.cs(m,CLN_JR,k-dk,j-dj,i-di) : x.cs(m,CLN_JR,k,j,i);
