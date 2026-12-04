@@ -259,7 +259,7 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i) {
-  if (!x.gf || x.hi) return 0.0;
+  if (!x.gf || x.hi || x.hr) return 0.0;   // (hrflux: no memory of F)
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   // (clean_stag_vimp: G takes theta (1 - b), FaceSource)
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;
