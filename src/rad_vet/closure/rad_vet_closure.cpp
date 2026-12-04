@@ -55,6 +55,7 @@ void RadiationVet::BuildClosure() {
     // (hrflux: the rays of the last step's HrSweep, no sweep; its source (C1) again, as
     // it is no restart state)
     PredictState(false);
+    CscReady();
     CscSource();
     ClosureFromSc();
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);

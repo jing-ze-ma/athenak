@@ -1744,6 +1744,8 @@ class RadiationVet {
   DvceArray5D<Real> csc_rv;
   int csc_nst = 0;                    // the st slots of this rank
   void CscPack();
+  // the state's channels per (slot): I; the mirror walls' transit; hrflux's outflows I_o
+  int CscNch() const {return (csc_mir ? 2 : 1)*vgd_n + (csc_hr ? vgd_n : 0);}
   void CscUnpack();
   // route (C) zones (C2 writes zm, ps, sr; rays/sc_csc.cpp): zm(m, k, j, i) 1 DOM, 0 MOM
   // (cells with ghosts; unallocated: all DOM), set before the first step; ps(st, d) a
@@ -1768,6 +1770,7 @@ class RadiationVet {
   Real csc_nneg = 0.0;            // I < 0 found (must stay 0)
   void CscStep();
   void CscSource();
+  void CscReady();
   void CscInit();
   void CscBuild();
   void CscBalance();

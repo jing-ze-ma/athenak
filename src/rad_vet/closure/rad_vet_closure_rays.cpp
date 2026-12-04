@@ -203,12 +203,11 @@ void RadiationVet::ClosureFromSc() {
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
   // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array; the x1
-  // half ranges of their outflow values, the array's P = phi I_o)
+  // half ranges of their outflow values I_o, channels oo + d)
   const bool hr = csc_hr;
   auto cnx_ = csc_nx;
   auto cst_ = csc_k.st;
-  auto csd_ = csc_k.sd;
-  auto cph_ = csc_ph;
+  const int coo = csc_k.oo;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
@@ -279,8 +278,7 @@ void RadiationVet::ClosureFromSc() {
       const Real nv[3] = {nx, ny, nz};
       const Real iv = hr ? cnx_(cst_(m,k,j,i),d) : r[d];
       const Real a = dir_(d,3)*iv;
-      const Real po = hr ? cph_(csd_(m,k,j,i),d) : 0.0;
-      const Real ao = (po > 0.0) ? dir_(d,3)*r[d]/po : a;   // (x1: the outflow's)
+      const Real ao = hr ? dir_(d,3)*cnx_(cst_(m,k,j,i),coo+d) : a;   // (x1: I_o)
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {
         q[CLN_D11+b] += a*mu[b]*mu[b];

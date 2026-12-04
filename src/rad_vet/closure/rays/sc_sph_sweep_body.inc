@@ -197,6 +197,7 @@
                            (csc_.q*csc_.in(st,d) + g)/(csc_.q + ex + lc);
             if (!csc_.o2 || unit || !(ga > 0.0)) {
               csc_.nx(st,d) = v;
+              if (csc_.o2 && !unit) csc_.nx(st,csc_.oo+d) = v;
               return csc_.ph(sd,d)*v;
             }
             // (o2: I_o = kp I + (1 - kp) I_in, I_in = gi/ga the gathered inflow, kp of
@@ -209,7 +210,8 @@
             const Real io = kp*v2 + (1.0 - kp)*ii;
             if (!(io >= 0.0)) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
             csc_.nx(st,d) = (io >= 0.0) ? v2 : v;
-            return csc_.ph(sd,d)*((io >= 0.0) ? io : v);
+            csc_.nx(st,csc_.oo+d) = (io >= 0.0) ? io : v;
+            return csc_.ph(sd,d)*csc_.nx(st,csc_.oo+d);
           }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);

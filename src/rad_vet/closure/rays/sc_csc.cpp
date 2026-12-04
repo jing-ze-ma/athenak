@@ -246,6 +246,7 @@ void RadiationVet::CscInit() {
   // mirror direction (the wall share xw of X; the energy in transit rides in the state's
   // channels n .. 2n - 1, so the restart keeps it)
   csc_mir = vgd_thmir && !g.slab;
+  csc_k.oo = (csc_mir ? 2 : 1)*vgd_n;
   if (csc_em) {
     Kokkos::realloc(csc_k.tl, nmb, id.nx3, id.nx2, id.nx1);
     Kokkos::realloc(csc_tn, nmb, id.nx3, id.nx2, id.nx1);
@@ -268,7 +269,7 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
-  const int nch = csc_mir ? 2*n : n;
+  const int nch = CscNch();
   const bool rst = (csc_rv.extent_int(0) == nmb && csc_rv.extent_int(1) == nch);
   auto nx_ = csc_nx;
   auto rv_ = csc_rv;
@@ -495,7 +496,7 @@ void RadiationVet::CscZoneMap() {
 
 void RadiationVet::CscPack() {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, nch = csc_mir ? 2*n : n;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, nch = CscNch();
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
   const int X = csc_rzx, n1g = csc_k.n1g;
   const CscK ck_ = csc_k;
@@ -1281,6 +1282,16 @@ void RadiationVet::CscEmit(const int phase, const Real dt) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscReady
+//! \brief the rays' geometry and route C's tables and state (a restart's: CscInit)
+
+void RadiationVet::CscReady() {
+  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vray_ready) VetRayInit();
+  if (!csc_lt.is_allocated()) CscInit();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscSource
 //! \brief the sweep's extinction and source of the state in iw: extinction of the step's
 //! opacity (TraceRays), absorption at the energy mean plus the scattering chi_s =
@@ -1320,9 +1331,7 @@ void RadiationVet::CscSource() {
 
 void RadiationVet::CscStep() {
   Mesh *pm = pmy_pack->pmesh;
-  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
-  if (!vray_ready) VetRayInit();
-  if (!csc_lt.is_allocated()) CscInit();
+  CscReady();
   csc_rv = DvceArray5D<Real>();   // (a restart dump's scratch)
   const Real t = pm->time, dt = pm->dt;
   if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}

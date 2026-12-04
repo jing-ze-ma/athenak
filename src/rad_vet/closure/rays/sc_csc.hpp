@@ -219,6 +219,7 @@ struct CscK {
   // hrflux: each cell's outflow I_o = kappa I + (1 - kappa) I_in (the steady
   // characteristic's linear relation, h-free), read by its readers and in its loss
   bool o2 = false;
+  int oo = 0;              // (o2: the channel of I_o in nx, oo + d: restart state)
   DvceArray1D<Real> o2n;   // (o2: the (cell, direction)s that took the step form)
   bool mir = false;   // mirror theta walls: channels n + d of in carry the re-entering
   int n = 0;          // energy (the directions)
