@@ -1785,6 +1785,7 @@ class RadiationVet {
   void CscReady();
   void CscInit();
   void CscBuild();
+  void CscSeam(const int X, CscGeo &g);
   void CscBalance();
   void CscEmit(const int phase, const Real dt);
   // C4 moving interface (felim3/DESIGN.md sect. 11; C2b calls these at the end of an
