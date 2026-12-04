@@ -512,7 +512,8 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
   const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  const Real gs = (1.0 - w)*(x.hr ? HrDiffusion(x, dir, m, k, j, i) : th*x.h*x.c*x.c);
+  const Real gs = x.hr ? (1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
+                       : (1.0 - w)*th*x.h*x.c*x.c;
   if (x.sph) {
     al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
     ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
@@ -742,9 +743,10 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
   const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, as
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;   //  FaceWeights)
   const Real th = t0 + qd*(1.0 - t0);
-  return (x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) : -(1.0 - w)*
-          (x.hr ? HrDiffusion(x, dir, m, k, j, i) : th*x.h*x.c*x.c))*
-         FaceStress(x, e, dir, m, k, j, i, false);
+  const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
+                 (x.hr ? -(1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
+                       : -(1.0 - w)*th*x.h*x.c*x.c);
+  return g*FaceStress(x, e, dir, m, k, j, i, false);
 }
 
 //----------------------------------------------------------------------------------------
