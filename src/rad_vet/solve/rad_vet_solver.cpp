@@ -101,8 +101,9 @@ void RadiationVet::FaceCoefficients() {
       if (px->hr) {
         // (hrflux: the upwind cells' own half ranges, the rays' face sums; w also 1 where
         // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
-        fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,kl,jl,il);
-        fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
+        // (x2: the streaming is HrStream's)
+        fc(m,CLF_HP,k,j,i) = (dir == 0) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
+        fc(m,CLF_HM,k,j,i) = (dir == 0) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
         fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i),
                                  exp(-SQR(chi/(kHrTau0*InvDx(*px, dir, m)))));
         return;
@@ -313,6 +314,18 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
     w(m,dst,k,j,i) = a;
   };
   OverlapFor("cln_apply_st", pmy_pack, ov, f, fin);
+  if (x.hr && md) {   // (hrflux: the x2 faces' streaming, HrStream)
+    const SolveArgs *ph = DevArgs(x, 5);
+    SolveFor("cln_apply_hr", pmy_pack->nmb_thispack - 1, ks, indcs.ke, js, indcs.je, is,
+             indcs.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *ph;
+      auto sf = [&](const int jf) {
+        return x.c*x.fc[1](m,CLF_W,k,jf,i)*HrStream(x, src, 1, -1, m, k, jf, i);
+      };
+      w(m,dst,k,j,i) += x.h*InvDx(x, 1, m)*(sf(j + 1) - sf(j));
+    });
+  }
   LayerOperatorMatch(src, dst);
 }
 
@@ -383,8 +396,9 @@ void RadiationVet::PreconditionerSetup() {
       FaceWeights(x, dir, m, k, j, i, fc(m,CLF_QL,k,j,i), fc(m,CLF_QL+1,k,j,i));
       const Real t0 = fc(m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, FaceCross)
       const Real th = t0 + (x.drag ? fc(m,CLF_DB,k,j,i) : 0.0)*(1.0 - t0);
-      fc(m,CLF_QL+2,k,j,i) = (x.xq >= 0) ? 0.0
-                                         : -(1.0 - fc(m,CLF_W,k,j,i))*th*x.h*x.c*x.c;
+      fc(m,CLF_QL+2,k,j,i) = (x.xq >= 0) ? 0.0 : (x.hr ?
+          -(1.0 - fc(m,CLF_W,k,j,i))*HrDiffusion(x, dir, m, k, j, i) :
+          -(1.0 - fc(m,CLF_W,k,j,i))*th*x.h*x.c*x.c);
     });
   }
   x.fwc = true;

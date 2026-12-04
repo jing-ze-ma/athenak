@@ -204,6 +204,9 @@ void RadiationVet::CscInit() {
   need(!csc_hr || (vgd_slab == 1 && !cscz_on && !csc_em && !cln_fwb && !cln_fcone &&
                    !cln_fwork), " hrflux off the Cartesian slab, with csc_zones, "
        "csc_emit, clean_stag_fwb, flux_cone or clean_stag_fwork;");
+  // (its x2 faces' streaming, HrStream: one MeshBlock, no x3)
+  need(!csc_hr || !pm->multi_d || (!pm->three_d && pm->nmb_total == 1),
+       " a multi-d hrflux with x3 or several MeshBlocks;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;

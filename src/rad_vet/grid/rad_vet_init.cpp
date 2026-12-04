@@ -301,6 +301,12 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fwc = false;
   x.hr = csc_hr;
   x.hrf = hr_f;
+  x.hnx = csc_nx;
+  x.hph = csc_ph;
+  x.hdir = vgd_dir;
+  x.hst = csc_k.st;
+  x.hsd = csc_k.sd;
+  x.hoo = csc_k.oo;
   x.fs = false;
   x.fd = cln_fsolve && cln_fkin;
   x.gf = cln_gflux;

@@ -457,6 +457,49 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrStream
+//! \brief hrflux: the csc rays' streaming through an inner x2 face (k,j,i), as their step
+//! moves it with I_d = phi_d I_o,d/J E of work vector e: a ray of direction d leaves its
+//! cell whole through the x1 face (CLN_HP, CLN_HM) and reaches the next shell at the
+//! foot shift sh = dc |n_2|/(|n_1| dx2) rows, so the face of the receiving shell i carries
+//! the shift's rows of the upwind shell iu below (above) it (ScSlabFaceSum's foot-shift
+//! flux, in the receiving shell).  c < 0: sum_d w_d (n_d . e_2) I_d; c >= 0: its
+//! momentum component c (times n_d,c).  0 elsewhere; one MeshBlock (CscInit)
+
+KOKKOS_INLINE_FUNCTION
+bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
+                    const int j, const int i);
+
+KOKKOS_INLINE_FUNCTION
+Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+              const int k, const int j, const int i) {
+  if (!x.hr || dir != 1 || IsBoundaryFace(x, dir, m, k, j, i)) return 0.0;
+  const int n = x.hdir.extent_int(0), nx2 = x.je - x.js + 1;
+  const Real dx2 = 1.0/InvDx(x, 1, m);
+  Real s = 0.0;
+  for (int d = 0; d < n; ++d) {
+    const Real n1 = x.hdir(d,0), n2 = x.hdir(d,1);
+    const int iu = i - ((n1 > 0.0) ? 1 : -1);
+    if (n1 == 0.0 || n2 == 0.0 || iu < x.is || iu > x.ie) continue;
+    const Real dc = x.str1 ? fabs(x.x1v(m,i) - x.x1v(m,iu)) : 1.0/InvDx(x, 0, m);
+    const Real sh = dc*fabs(n2)/(fabs(n1)*dx2), fl = floor(sh);
+    const int nn = static_cast<int>(fl);
+    auto q = [&](const int o) {   // (row o of shell iu below (above) the face)
+      const int r = (n2 > 0.0) ? j - o : j + o - 1;
+      const int jr = x.js + ((r - x.js) % nx2 + nx2) % nx2;
+      const Real jj = x.cs(m,CLN_JR,k,jr,iu);
+      return (jj > 0.0) ? x.hph(x.hsd(m,k,jr,iu),d)*x.hnx(x.hst(m,k,jr,iu),x.hoo+d)/jj*
+                          x.w(m,e,k,jr,iu) : 0.0;
+    };
+    Real p = (sh - fl)*q(nn + 1);
+    for (int o = 1; o <= nn; ++o) p += q(o);
+    s += ((n2 > 0.0) ? 1.0 : -1.0)*x.hdir(d,3)*fabs(n1)*dx2/dc*p*
+         ((c < 0) ? 1.0 : x.hdir(d,c));
+  }
+  return s;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
 //! G); physical boundaries take their boundary form; up: clean_stag_upwind's share phi
@@ -934,6 +977,7 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, &phi);
+  if (x.hr) f += x.c*x.fc[dir](m,CLF_W,k,j,i)*HrStream(x, e, dir, -1, m, k, j, i);
   return f;
 }
 
