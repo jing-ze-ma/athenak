@@ -720,6 +720,14 @@ void RadiationVet::HrBooks(const int phase) {
 #endif
   if (phase == 0) {
     for (int n = 0; n < 4; ++n) {hr_b0[n] = q[n]; hr_b0[4+n] = q[8+n];}
+    // (the cell F rows' F, which the passes' gas momentum reads: F^n until HrCellFlux,
+    // a restart's and a dt_retry's alike)
+    if (hr_f.extent_int(0) != nmb) {
+      Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    }
+    Kokkos::deep_copy(hr_f, Kokkos::subview(u0, Kokkos::ALL,
+                                            std::make_pair(VET_F1, VET_F1 + 3),
+                                            Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
     return;
   }
   if (global_variable::my_rank != 0) return;

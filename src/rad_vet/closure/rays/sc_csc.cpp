@@ -268,9 +268,6 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();   // (the slot maps and the packed arrays, CscPack)
-  if (csc_hr) {   // (hrflux: the cell F rows' solution, HrCellFlux)
-    Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
-  }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
   const int nch = CscNch();
   const bool rst = (csc_rv.extent_int(0) == nmb && csc_rv.extent_int(1) == nch);
