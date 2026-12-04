@@ -31,6 +31,8 @@ struct CscGeo {
   int p2 = 0, p3 = 1;            // periodic along x2, x3 (else vacuum beyond)
   int sm = 0;                    // a phi wedge: its seams turn the directions (CscK mu),
                                  // shifts up to sm periods (0: 2 pi or the slab)
+  int tg = 0;                    // sp theta-periodic: the band depth of the seam's
+                                 // interpolated ghosts (CscK ta, te, tw; 0: none)
   Real x2a = 0.0, dx2 = 1.0, x3a = 0.0, dx3 = 1.0;
   KOKKOS_INLINE_FUNCTION Real Th(const int jg) const {
     return x2a + (static_cast<Real>(jg) + 0.5)*dx2;
@@ -62,7 +64,7 @@ struct CscGeo {
   KOKKOS_INLINE_FUNCTION Real Mr(const Real nx, const Real ny, const Real nz,
                                  const int jg, const int kg) const {
     if (slab) {return nx;}
-    const Real th = Th(J(jg)), ph = Ph(sm ? kg : K(kg));
+    const Real th = Th(tg ? jg : J(jg)), ph = Ph(sm ? kg : K(kg));
     const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
     return nx*st*cp + ny*st*sp + nz*ct;
   }
@@ -232,6 +234,12 @@ struct CscK {
   // a phi wedge W (g.sm > 0): mu(s + sm, d) the set direction R_z(-s W) n_d, the one a
   // reader s periods across the seam sees as d (CscBuild; exact, or FATAL)
   DvceArray2D<int> mu;
+  // sp theta-periodic: the adjoint of the theta ghosts' interpolation (vgd_m3, vgd_w3) on
+  // global ghost columns (J, K): entries ta(c) .. ta(c + 1) - 1 of c = (T (n3 + 2 tg) + K +
+  // tg) n + d, T = J + tg below the mesh, J - n2 + tg above, are the reader directions
+  // te whose ghost value holds d with weight tw
+  DvceArray1D<int> ta, te;
+  DvceArray1D<Real> tw;
   // route (C) zones (C2): the global zone map (1 DOM, 0 MOM; empty: all DOM) on global
   // (shell, row, column), each block's first global shell; a MOM cell's given value P
   // (ps, st; read as I, phi = 1); the DOM cells' isotropic source sr (m, k, j, i cells
