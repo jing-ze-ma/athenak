@@ -146,6 +146,7 @@ void RadiationVet::CscZFaces() {
   const int nf = MakeArgs().nf;
   auto z = cscz_z;
   auto cs = cln_s;
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
   for (int dir = 0; dir < nf; ++dir) {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -154,13 +155,15 @@ void RadiationVet::CscZFaces() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real zl = z(m,0,k-dk,j-dj,i-di), zr = z(m,0,k,j,i);
       fc(m,CLF_W,k,j,i) = (zl != zr) ? 1.0 : 0.0;
+      // (a physical face's ghost carries no closure: its half ranges stay)
+      const bool bf = IsBoundaryFace(*px, dir, m, k, j, i);
       if (zl > zr) {
         fc(m,CLF_HP,k,j,i) = 0.0;
-        fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
+        if (!bf) fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
       }
       if (zr > zl) {
         fc(m,CLF_HM,k,j,i) = 0.0;
-        fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,k-dk,j-dj,i-di);
+        if (!bf) fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,k-dk,j-dj,i-di);
       }
     });
   }
