@@ -1731,6 +1731,8 @@ class RadiationVet {
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
   void HrCellFlux(const int e);
   void HrSweep();
+  void HrBooks(const int phase);
+  Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // (HrBooks: before the solve)
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
   // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the

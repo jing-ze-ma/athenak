@@ -634,13 +634,10 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
-//! \brief hrflux (the qd LO, tdholo/proto/qd.py): with E = work vector e, the cell F of
+//! \brief hrflux (the qd LO, tdholo/QD_RECIPE.md): with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
-//!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0,
-//!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R),  k- = D - k+,
-//! the momentum flux of face f (component c: k+ = K+^{dir}_c/J), single valued, so the
-//! momentum is exact.  A physical face: its outgoing half where open (vacuum), else D E
-//! of its cell.  Cartesian (the slab)
+//!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0
+//! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact.  Cartesian
 
 void RadiationVet::HrCellFlux(const int e) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -653,30 +650,83 @@ void RadiationVet::HrCellFlux(const int e) {
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
-        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
-        const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
-        auto kp = [&](const int o) {return x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);};
-        auto dd = [&](const int o) {return x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);};
-        auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
-        for (int s = 0; s < 2; ++s) {   // (the low face, then the high face)
-          const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
-          Real p;
-          if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
-            const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
-            p = 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
-                w*(kp(s - 1)*ec(s - 1) + (dd(s) - kp(s))*ec(s));
-          } else if (IsOpenFace(x, m, 2*dir + s)) {
-            p = (s ? kp(0) : dd(0) - kp(0))*ec(0);
-          } else {
-            p = dd(0)*ec(0);
-          }
-          dv += (s ? 1.0 : -1.0)*InvDx(x, dir, m)*p;
-        }
+        dv += (HrPi(x, e, dir, c, m, k, j, i, 1) - HrPi(x, e, dir, c, m, k, j, i, 0))*
+              InvDx(x, dir, m);
       }
       x.hrf(m,c,k,j,i) = (q*u0_(m,VET_F1+c,k,j,i) - dv)/
                          (q + x.op(m,VET_OP_T,k,j,i)/x.c);
     }
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrBooks
+//! \brief hrflux: the solve's energy and momentum books (phase 0 before it, 1 after):
+//!   res_E = d sum V (E + gas total energy) + h sum_bnd A Phi_out,
+//!   res_p = d sum V (F/c^2 + gas momentum) + h sum_bnd A Pi_out (each component),
+//! relative to the sums of their magnitudes; printed once per solve (rank 0)
+
+void RadiationVet::HrBooks(const int phase) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  const int is = id.is, js = id.js, ks = id.ks, nkji = nx3*nx2*nx1;
+  SolveArgs x = MakeArgs();
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto u0_ = u0;
+  const Real ic2 = 1.0/(c_light*c_light), h = dt_sub;
+  const bool bnd = (phase == 1);
+  // q: 0..3 the state's E and momenta; 4..7 the boundary outflows; 8..11 magnitudes
+  Real q[12];
+  for (int n = 0; n < 12; ++n) {
+    Real a = 0.0;
+    Kokkos::parallel_reduce("cln_hrbooks", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            nmb*nkji),
+    KOKKOS_LAMBDA(const int idx, Real &sum) {
+      int t = idx;
+      const int i = t % nx1 + is;
+      t /= nx1;
+      const int j = t % nx2 + js;
+      t /= nx2;
+      const int k = t % nx3 + ks;
+      const int m = t/nx3;
+      const Real v = CellVolume(x, m, k, j, i);
+      const int c = n % 4;
+      if (n < 4 || n >= 8) {
+        const Real s = (c == 0) ? u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i) :
+                       u0_(m,VET_F1+c-1,k,j,i)*ic2 + uh(m,IM1+c-1,k,j,i);
+        sum += v*((n < 4) ? s : fabs(s));
+        return;
+      }
+      if (!bnd) return;
+      for (int dir = 0; dir < x.nf; ++dir) {
+        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+        for (int s = 0; s < 2; ++s) {
+          if (!IsBoundaryFace(x, dir, m, k+s*dk, j+s*dj, i+s*di)) continue;
+          const Real f = (c == 0) ?
+              FaceFlux(x, CLW_X, dir, m, k+s*dk, j+s*dj, i+s*di, true) :
+              HrPi(x, CLW_X, dir, c - 1, m, k, j, i, s);
+          sum += (s ? 1.0 : -1.0)*h*v*InvDx(x, dir, m)*f;
+        }
+      }
+    }, Kokkos::Sum<Real>(a));
+    q[n] = a;
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (phase == 0) {
+    for (int n = 0; n < 4; ++n) {hr_b0[n] = q[n]; hr_b0[4+n] = q[8+n];}
+    return;
+  }
+  if (global_variable::my_rank != 0) return;
+  Real r[4];
+  for (int c = 0; c < 4; ++c) {
+    const Real sc = hr_b0[4+c] + q[8+c] + fabs(q[4+c]);
+    r[c] = (q[c] - hr_b0[c] + q[4+c])/((sc > 0.0) ? sc : 1.0);
+  }
+  std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
+              pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);
 }
 
 }  // namespace radvet

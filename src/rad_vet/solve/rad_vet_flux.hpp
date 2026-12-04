@@ -158,6 +158,32 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrPi
+//! \brief hrflux: the momentum flux (component c, along +dir) through face s (0 low, 1
+//! high) of cell (k,j,i), E = work vector e:
+//!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R),  k- = D - k+,
+//! single valued (both cells evaluate it alike).  A physical face: its outgoing half
+//! where open (vacuum), else D E of the cell
+
+KOKKOS_INLINE_FUNCTION
+Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+          const int k, const int j, const int i, const int s) {
+  const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+  const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
+  auto kp = [&](const int o) {return x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);};
+  auto dd = [&](const int o) {return x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);};
+  auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
+  const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+  if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
+    const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
+    return 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
+           w*(kp(s - 1)*ec(s - 1) + (dd(s) - kp(s))*ec(s));
+  }
+  if (IsOpenFace(x, m, 2*dir + s)) return (s ? kp(0) : dd(0) - kp(0))*ec(0);
+  return dd(0)*ec(0);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FluxRay
 //! \brief clean_stag_fwb: the rays' own lab-frame momentum of face (kf,jf,iff): their
 //! flux factor (clamped to |g/J| <= 1) times the donor's E (work vector e), no advective
