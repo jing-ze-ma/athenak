@@ -304,6 +304,9 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hq = hr_q;
   x.hrt = hr_t;
   x.hqm = hr_qm;
+  x.hrs[0] = hr_s[0];
+  x.hrs[1] = hr_s[1];
+  x.hrr = csc_rzx;
   x.hdir = vgd_dir;
   x.fs = false;
   x.fd = cln_fsolve && cln_fkin;

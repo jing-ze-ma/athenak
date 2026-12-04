@@ -199,15 +199,18 @@ void RadiationVet::CscInit() {
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
        " a periodic x1 slab, open x2 / x3 slab faces;");
   need(t2_beonly, " time_scheme other than be;");
-  // (hrflux, phase 1: the qd LO's cell F rows on the Cartesian slab; no balance on the
-  // rays' own face sums, no F of the face solve, no emission step)
-  need(!csc_hr || (vgd_slab == 1 && !cscz_on && !csc_em && !cln_fwb && !cln_fcone &&
-                   !cln_fwork), " hrflux off the Cartesian slab, with csc_zones, "
-       "csc_emit, clean_stag_fwb, flux_cone or clean_stag_fwork;");
-  // (its x2 faces' streaming, HrStream: one MeshBlock along x2, no x3)
+  // (hrflux: the qd LO's cell F rows on the Cartesian slab or spherical polar; no F of
+  // the face solve, no emission step)
+  need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar) && !cscz_on && !csc_em &&
+                   !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the Cartesian slab "
+       "and spherical polar, with csc_zones, csc_emit, clean_stag_fwb, flux_cone or "
+       "clean_stag_fwork;");
+  // (its lateral faces' streaming, HrStream: one MeshBlock along x2 and x3; the slab
+  // without x3)
   need(!csc_hr || !pm->multi_d ||
-       (!pm->three_d && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2),
-       " a multi-d hrflux with x3 or several MeshBlocks along x2;");
+       ((!pm->three_d || vgd_slab != 1) && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2 &&
+        pm->mesh_indcs.nx3 == pm->mb_indcs.nx3),
+       " a multi-d hrflux with several MeshBlocks along x2 or x3, or a 3-D slab;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;
@@ -365,6 +368,8 @@ void RadiationVet::CscBuild() {
   csc_rzx = X;
   CscPack();
   auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
+  auto lh_ = csc_lh;
+  const bool hr = csc_hr;
   const CscK ck_ = csc_k;
   repro::ReproVal<4> v;
   Kokkos::parallel_reduce("vet_csc_loss", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -407,12 +412,16 @@ void RadiationVet::CscBuild() {
     a.s[1].Add(vu*ar);
     if (mir && sd >= 0) {bw_(sd,d) = bw;}
     if (sd >= 0) {bt_(sd,d) = b;}
-    Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0;
+    Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0, ch = 0.0, cl = 0.0;
     const int ig0 = ck_.ox(m) - is;
     const bool udom = ck_.Dom(ig0 + i, ju, ku);
     CscReaders(g, nx, ny, nz, m, i, ju, ku, is, ie, fst, tp, X, cx1v, cx1f,
                [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
                    const bool vl) {
+      // (hrflux: the readers in the shell above, below, or beyond the mesh there; beyond
+      // a theta wall, its mirror cell's, HrShapesSph)
+      if (ic > i) {ch += x;}
+      if (ic < i) {cl += x;}
       if (vsh || vl) {
         xs += x;
         if (vl && !vsh) {ws += x;}   // (beyond a theta wall)
@@ -425,6 +434,10 @@ void RadiationVet::CscBuild() {
       lt_(sd,d) = (cs + xs)/vu;
       xt_(sd,d) = xs/vu;
       if (mir) {xw_(sd,d) = ws/vu;}
+      if (hr) {
+        lh_(sd,d) = ch/vu;
+        lh_(sd,n+d) = cl/vu;
+      }
     }
     if (st >= 0) {lz_(st,d) = zs/vu;}
     a.s[0].Add(cs);
@@ -539,11 +552,11 @@ void RadiationVet::CscPack() {
   }
   // repack (q: 0 on sd, 1 on st; w channels)
   const bool zn = csc_zm.is_allocated();
-  struct {DvceArray2D<Real> *a; int q, w; bool on;} pk[10] = {
+  struct {DvceArray2D<Real> *a; int q, w; bool on;} pk[11] = {
       {&csc_in, 1, nch, true}, {&csc_nx, 1, nch, true}, {&csc_lz, 1, n, true},
       {&csc_ps, 1, n, zn}, {&csc_lt, 0, n, true}, {&csc_xt, 0, n, true},
       {&csc_bt, 0, n, true}, {&csc_ph, 0, n, true}, {&csc_xw, 0, n, csc_mir},
-      {&csc_bw, 0, n, csc_mir}};
+      {&csc_bw, 0, n, csc_mir}, {&csc_lh, 0, 2*n, csc_hr}};
   for (auto &p : pk) {
     if (!p.on) continue;
     DvceArray2D<Real> b("csc_pk", cnt[p.q], p.w), a = *p.a;
@@ -986,7 +999,8 @@ void RadiationVet::CscBalance() {
   csc_k.q = 0.0;
   csc_k.mode = 1;
   auto lt_ = csc_lt, xt_ = csc_xt, ph_ = csc_ph, lz_ = csc_lz, xw_ = csc_xw;
-  const bool mir = csc_mir;
+  auto lh_ = csc_lh;
+  const bool mir = csc_mir, hr = csc_hr;
   // mirror theta walls: a cell's wall inflow is its wall outflow of the step before,
   // so in the balance it is rw (the ratio of the outflow sum_d w_d phi_d X_w,d to the
   // wall shares sum_d w_d B_w,d) times the unit inflow: a fixed point, iterated
@@ -1046,6 +1060,10 @@ void RadiationVet::CscBalance() {
     xt_(s,d) *= ph_(s,d);
     lz_(z,d) *= ph_(s,d);
     if (mir) {xw_(s,d) *= ph_(s,d);}
+    if (hr) {
+      lh_(s,d) *= ph_(s,d);
+      lh_(s,n+d) *= ph_(s,d);
+    }
   });
   csc_k.mode = 2;
   ScSweepX1();

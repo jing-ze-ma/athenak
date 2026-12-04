@@ -23,6 +23,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
 
@@ -208,6 +209,10 @@ void RadiationVet::ClosureFromSc() {
   auto cnx_ = csc_nx;
   auto cst_ = csc_k.st;
   const int coo = csc_k.oo;
+  // (sph: the x1 half ranges are the shares of the loss read in the shells above, below,
+  // csc_lh, so the x1 faces carry the csc's own transfer)
+  auto csd_ = csc_k.sd;
+  auto lh_ = csc_lh;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
@@ -261,6 +266,8 @@ void RadiationVet::ClosureFromSc() {
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // (q in registers)
+    Real lu = 0.0, ld = 0.0;   // (hr, sph: csc_lh's shares)
+    const int sd = (hr && x.sph) ? csd_(m,k,j,i) : -1;
     Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
     for (int a = 0; a < 9 && hf; ++a) {   // (the normals of the high and low faces)
       fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
@@ -291,6 +298,10 @@ void RadiationVet::ClosureFromSc() {
         for (int c = 0; c < 3 && kp; ++c) q[CLN_KP+3*b+c] += ab*mu[c]*nu[b];
       }
       for (int c = 0; c < 3 && hr && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
+      if (sd >= 0) {
+        lu += ao*lh_(sd,d);
+        ld += ao*lh_(sd,n+d);
+      }
       for (int b = 0; b < 3 && hf; ++b) {
         Real mh = 0.0, ml = 0.0;
         for (int c = 0; c < 3; ++c) {
@@ -304,6 +315,10 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0);
+    }
+    if (sd >= 0) {
+      hp[0] = lu*x.vol(m,k,j,i)/x.area[0](m,k,j,i+1);
+      hm[0] = -ld*x.vol(m,k,j,i)/x.area[0](m,k,j,i);
     }
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];
@@ -356,14 +371,24 @@ void RadiationVet::HrShapes() {
   auto cs = cln_s;
   auto cnx_ = csc_nx;
   auto st_ = csc_k.st;
+  // (sph: times the balance phi, which the readers take, HrShapesSph)
+  const bool sph = pmy_pack->pmesh->use_spherical_polar;
+  auto sd_ = csc_k.sd;
+  auto ph_ = csc_ph;
   par_for("cln_hr_q", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real jj = cs(m,CLN_JR,k,j,i);
+    const int sd = sph ? sd_(m,k,j,i) : -1;
     for (int d = 0; d < n; ++d) {
       q_(m,d,k,j,i) = (jj > 0.0) ? cnx_(st_(m,k,j,i),oo+d)/jj : 0.0;
+      if (sd >= 0) q_(m,d,k,j,i) *= ph_(sd,d);
     }
   });
   GhostFill(hr_q, 0, n);
+  if (sph) {
+    HrShapesSph();
+    return;
+  }
   if (!pmy_pack->pmesh->multi_d) return;
   // the x2 faces' donor table (HrStream): its half reach, then the weights
   SolveArgs x = MakeArgs();
@@ -393,6 +418,132 @@ void RadiationVet::HrShapes() {
                                        const Real a) {
       t_(m,((iu < i) ? 0 : q2) + r + qm,k,j,i) += a*q_(m,d,k,jr,iu);
     });
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrShapesSph
+//! \brief hrflux, spherical polar: the lateral faces' share of the csc transfer
+//! (hrflux/PLAN.md, phase 2).  Each gather pair (reader c <- donor u, CscVisit's a)
+//! moves c w_d a phi_u (I_o/J)_u E_u: across u's x1 face (csc_lh's half ranges), then
+//! along theta in the receiving shell at u's column, then along phi in c's row (the
+//! shortest way), so the faces' divergence is the transfer.  hr_c: each reader's pairs
+//! per donor slot (p, J - j + R, K - k + R), p = iu - i + 1, R = csc_rzx; hr_s[0]: a
+//! theta face's coefficients of E_u per unit area, slot (p, J - j_f + R) of its column;
+//! hr_s[1]: a phi face's, slot (p, J - j + R, K - k_f + R).  Mirror theta walls: a
+//! reader beyond a wall reads for its mirror cell (the LO reflects at once, the rays a
+//! step later), so a uniform field stays uniform.  One MeshBlock along x2 and x3
+//! (CscInit): lateral indices wrap
+
+void RadiationVet::HrShapesSph() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, R = csc_rzx, W = 2*R + 1;
+  const int nc = 3*W*W;
+  const CscGeo g = csc_k.g;
+  auto rl = [&](DvceArray5D<Real> &a, const int s) {
+    if (a.extent_int(0) != nmb || a.extent_int(1) != s) {
+      Kokkos::realloc(a, nmb, s, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    }
+  };
+  if (W > n3 || (g.p2 && W > n2)) {
+    ScFatalAt("rad_vet/closure/rad_vet_closure_rays.cpp", "<rad_vet>/hrflux: ",
+              "on spherical polar the footprints' reach 2 csc_rzx + 1 = " +
+              std::to_string(W) + " exceeds a periodic direction's cells");
+  }
+  rl(hr_c, 3*nc);
+  rl(hr_s[0], 3*W);
+  rl(hr_s[1], nc);
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = pmy_pack->pcoord->x1v;
+  auto cx1f = pmy_pack->pcoord->xx1f;
+  auto q_ = hr_q;
+  auto c_ = hr_c, t_ = hr_s[0], p_ = hr_s[1];
+  // (mirror theta walls: a reader beyond one, its mirror cell's: the slots nc (low
+  // wall) and 2 nc (high), relative to the virtual reader's row jv)
+  const bool p2 = g.p2;
+  const int je = id.je;
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 5);
+  auto wj = [=] KOKKOS_FUNCTION (const int jj) {return js + ((jj - js) % n2 + n2) % n2;};
+  auto wk = [=] KOKKOS_FUNCTION (const int kk) {return ks + ((kk - ks) % n3 + n3) % n3;};
+  par_for("cln_hr_c", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int s = 0; s < 3*nc; ++s) c_(m,s,k,j,i) = 0.0;
+    const int kg = o_(m,1) + k - ks;
+    for (int v = 0; v < 3; ++v) {   // (the reader, its mirror readers)
+      const int jr = (v == 0) ? j : ((v == 1) ? 2*js - 1 - j : 2*je + 1 - j);
+      if (v > 0 && (p2 || ((v == 1) ? j - js : je - j) >= R)) continue;
+      const int jg = o_(m,0) + jr - js;
+      const Real vr = (v == 0) ? 1.0 : g.Vol(cx1f, m, i, jg)/g.Vol(cx1f, m, i, jg + j - jr);
+      for (int d = 0; d < n; ++d) {
+        int jb, kb;
+        CscVisit(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg,
+                 ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+                 cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real a) {
+          if (iu < 0) return;
+          c_(m,v*nc + ((iu - i + 1)*W + J - jg + R)*W + K - kg + R,k,j,i) +=
+              vr*dir_(d,3)*a*q_(m,d,wk(k + K - kg),wj(jr + J - jg),iu);
+        });
+      }
+    }
+  });
+  // theta faces (k, jf): the pairs whose donor column is k and whose theta path from
+  // row J to the reader's row crosses jf (+ upward)
+  par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int jf, const int i) {
+    for (int s = 0; s < 3*W; ++s) t_(m,s,k,jf,i) = 0.0;
+    if (IsBoundaryFace(*px, 1, m, k, jf, i)) return;
+    const Real af = px->area[1](m,k,jf,i);
+    for (int oj = -R; oj <= R; ++oj) {
+      for (int ok = -R; ok <= R; ++ok) {
+        const int jc = jf + oj, kr = wk(k + ok), jr = wj(jc);
+        if (!p2 && jr != jc) continue;
+        const Real v = px->vol(m,kr,jr,i)/af;
+        for (int u = 0; u < 3; ++u) {   // (the reader's pairs, its mirror readers')
+          const int jv = (u == 0) ? jc : ((u == 1) ? 2*js - 1 - jc : 2*je + 1 - jc);
+          for (int p = 0; p < 3; ++p) {
+            for (int dj = 0; dj < W; ++dj) {
+              const int jd = jv + dj - R;   // (the donor's row, unwrapped)
+              const Real sg = (jd < jf && jc >= jf) ? 1.0 :
+                              ((jc < jf && jd >= jf) ? -1.0 : 0.0);
+              const Real a = c_(m,u*nc + (p*W + dj)*W + R - ok,kr,jr,i);
+              if (sg == 0.0 || a == 0.0) continue;
+              t_(m,p*W + jd - jf + R,k,jf,i) += sg*v*a;
+            }
+          }
+        }
+      }
+    }
+  });
+  // phi faces (kf, j): the pairs read in row j whose phi path from column K to the
+  // reader's column crosses kf (+ along phi)
+  par_for("cln_hr_sp", DevExeSpace(), 0, nmb - 1, ks, id.ke + 1, js, id.je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int kf, const int j, const int i) {
+    for (int s = 0; s < nc; ++s) p_(m,s,kf,j,i) = 0.0;
+    if (IsBoundaryFace(*px, 2, m, kf, j, i)) return;
+    const Real af = px->area[2](m,kf,j,i);
+    for (int ok = -R; ok <= R; ++ok) {
+      const int kc = kf + ok, kr = wk(kc);
+      const Real v = px->vol(m,kr,j,i)/af;
+      for (int u = 0; u < 3; ++u) {   // (the reader's pairs, its mirror readers')
+        const int jv = (u == 0) ? j : ((u == 1) ? 2*js - 1 - j : 2*je + 1 - j);
+        for (int p = 0; p < 3; ++p) {
+          for (int dj = 0; dj < W; ++dj) {
+            for (int dk = 0; dk < W; ++dk) {
+              const int kd = kc + dk - R;   // (the donor's column, unwrapped)
+              const Real sg = (kd < kf && kc >= kf) ? 1.0 :
+                              ((kc < kf && kd >= kf) ? -1.0 : 0.0);
+              const Real a = c_(m,u*nc + (p*W + dj)*W + dk,kr,j,i);
+              if (sg == 0.0 || a == 0.0) continue;
+              p_(m,(p*W + jv - j + dj)*W + kd - kf + R,kf,j,i) += sg*v*a;
+            }
+          }
+        }
+      }
+    }
   });
 }
 

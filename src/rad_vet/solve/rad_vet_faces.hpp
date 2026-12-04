@@ -411,7 +411,8 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  if (!x.sar || x.hi || !(x.sph || x.cub) || (!x.cub && dir == 2)) return;
+  // (hrflux: the half ranges are the csc's own transfer, in area form already)
+  if (!x.sar || x.hi || x.hr || !(x.sph || x.cub) || (!x.cub && dir == 2)) return;
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
   const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
   const int kd = k - d*(dir == 2);
@@ -498,10 +499,35 @@ void HrStreamVisit(const SolveArgs &x, const int m, const int k, const int j, co
   }
 }
 
+// (sph: the energy flux from HrShapesSph's tables, each donor's share times the w of the
+// x1 face it leaves by, its inner one for the turned rays (p = 1))
+KOKKOS_INLINE_FUNCTION
+Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+                 const int j, const int i) {
+  const int R = x.hrr, W = 2*R + 1, n2 = x.je - x.js + 1, n3 = x.ke - x.ks + 1;
+  const auto &t = x.hrs[dir-1];
+  Real s = 0.0;
+  for (int p = 0; p < 3; ++p) {
+    for (int dj = 0; dj < W; ++dj) {
+      for (int dk = 0; dk < ((dir == 1) ? 1 : W); ++dk) {
+        const Real a = t(m,(dir == 1) ? p*W + dj : (p*W + dj)*W + dk,k,j,i);
+        if (a == 0.0) continue;
+        const int jd = x.js + ((j + dj - R - x.js) % n2 + n2) % n2;
+        const int kd = (dir == 1) ? k : x.ks + ((k + dk - R - x.ks) % n3 + n3) % n3;
+        s += a*x.fc[0](m,CLF_W,kd,jd,i + (p == 2))*x.w(m,e,kd,jd,i + p - 1);
+      }
+    }
+  }
+  return s;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const int m,
               const int k, const int j, const int i) {
-  if (!x.hr || dir != 1 || IsBoundaryFace(x, dir, m, k, j, i)) return 0.0;
+  if (!x.hr || dir == 0 || (dir == 2 && !x.sph) || IsBoundaryFace(x, dir, m, k, j, i)) {
+    return 0.0;
+  }
+  if (x.sph) return (c < 0) ? HrStreamSph(x, e, dir, m, k, j, i) : 0.0;
   Real s = 0.0;
   if (c < 0) {   // (the table: shell i - 1 at t < 2 qm, i + 1 above; rows j - qm ..)
     const int q2 = 2*x.hqm, nx2 = x.je - x.js + 1;
@@ -545,8 +571,9 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (an open r end's net outflow h+ + h- in area form, as AreaStream)
-  const bool ba = dir == 0 && (x.sph || x.cub);
+  // (an open r end's net outflow h+ + h- in area form, as AreaStream; hrflux: the
+  // csc's own transfer, in area form already)
+  const bool ba = dir == 0 && (x.sph || x.cub) && !x.hr;
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;

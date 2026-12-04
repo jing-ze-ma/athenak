@@ -324,6 +324,8 @@ struct SolveArgs {
   DvceArray5D<Real> hq, hrt;   // (hrflux, HrStream: I_o/J per direction, the x2
   DvceArray2D<Real> hdir;      //  faces' donor table and its half reach hqm, HrShapes;
   int hqm;                     //  the set)
+  DvceArray5D<Real> hrs[2];    // (hrflux, sph: the theta and phi faces' donor tables, reach
+  int hrr;                     //  hrr: HrShapesSph)
   bool sar;                    // streaming share's net flux in area form
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)

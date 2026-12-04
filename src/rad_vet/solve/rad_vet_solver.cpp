@@ -104,8 +104,11 @@ void RadiationVet::FaceCoefficients() {
         // (x2: the streaming is HrStream's)
         fc(m,CLF_HP,k,j,i) = (dir == 0) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
         fc(m,CLF_HM,k,j,i) = (dir == 0) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
-        fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i),
-                                 exp(-SQR(chi/(kHrTau0*InvDx(*px, dir, m)))));
+        // (sph: 1/dl of the face's normal, a length)
+        const Real il = !px->sph ? InvDx(*px, dir, m) :
+            ((dir == 0) ? 1.0/(px->x1v(m,i) - px->x1v(m,i-1)) : InvDx(*px, dir, m)/
+             (px->x1v(m,i)*((dir == 1) ? 1.0 : px->tg(m,2,j))));
+        fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i), exp(-SQR(chi/(kHrTau0*il))));
         return;
       }
       const Real hpl = hp(kl,jl,il);
@@ -314,16 +317,25 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
     w(m,dst,k,j,i) = a;
   };
   OverlapFor("cln_apply_st", pmy_pack, ov, f, fin);
-  if (x.hr && md) {   // (hrflux: the x2 faces' streaming, HrStream)
+  if (x.hr && md) {   // (hrflux: the lateral faces' streaming, HrStream)
     const SolveArgs *ph = DevArgs(x, 5);
     SolveFor("cln_apply_hr", pmy_pack->nmb_thispack - 1, ks, indcs.ke, js, indcs.je, is,
              indcs.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *ph;
-      auto sf = [&](const int jf) {
-        return x.c*HrStream(x, src, 1, -1, m, k, jf, i);
-      };
-      w(m,dst,k,j,i) += x.h*InvDx(x, 1, m)*(sf(j + 1) - sf(j));
+      if (!x.sph) {
+        auto sf = [&](const int jf) {
+          return x.c*HrStream(x, src, 1, -1, m, k, jf, i);
+        };
+        w(m,dst,k,j,i) += x.h*InvDx(x, 1, m)*(sf(j + 1) - sf(j));
+        return;
+      }
+      for (int d = 1; d < x.nf; ++d) {
+        const int dk = (d == 2), dj = (d == 1);
+        w(m,dst,k,j,i) += x.h*x.c*
+            (DivW(x, d, m, k, j, i, 1)*HrStream(x, src, d, -1, m, k+dk, j+dj, i) -
+             DivW(x, d, m, k, j, i, 0)*HrStream(x, src, d, -1, m, k, j, i));
+      }
     });
   }
   LayerOperatorMatch(src, dst);
@@ -816,7 +828,7 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
 //! \brief w(dst) = M^{-1} w(src) (VCycle)
 
 void RadiationVet::Precondition(const int src, const int dst) {
-  if (csc_hr && pmy_pack->pmesh->multi_d) {
+  if (csc_hr && pmy_pack->pmesh->multi_d && vgd_slab == 1) {   // (sph: the mg, first)
     HrPrecondition(src, dst);
     return;
   }

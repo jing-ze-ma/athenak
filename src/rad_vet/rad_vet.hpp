@@ -1735,7 +1735,10 @@ class RadiationVet {
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
   DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
   int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
+  DvceArray5D<Real> hr_c, hr_s[2];   // (hrflux, sph: the readers' pairs, the theta and
+                                     //  phi faces' donor tables: HrShapesSph)
   void HrShapes();
+  void HrShapesSph();
   void HrCellFlux(const int e);
   void HrSweep();
   void HrBooks(const int phase);
@@ -1746,6 +1749,8 @@ class RadiationVet {
   // restart's cell-sized csc_nx (m, d, k, j, i; CscUnpack, a read: CscInit repacks it)
   DvceArray2D<Real> csc_in, csc_nx;   // I^n, the last sweep
   DvceArray2D<Real> csc_lt, csc_xt;   // loss L and its outflow part
+  DvceArray2D<Real> csc_lh;   // (hrflux: L's readers in the shell above (d), below (n + d),
+                              //  beyond the mesh there included)
   DvceArray2D<Real> csc_bt;           // inflow source B
   DvceArray2D<Real> csc_ph;           // balance factor phi (CscBalance)
   DvceArray5D<Real> csc_rv;
