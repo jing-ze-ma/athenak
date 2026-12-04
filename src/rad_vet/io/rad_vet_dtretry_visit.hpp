@@ -140,8 +140,21 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("tmr_last", tmr_last);
   v.value("dbg_hydro_off", dbg_hydro_off);
   v.value("fref_wsplit", fref_wsplit);
+  v.value("fref_wstiff", fref_wstiff);
   v.value("fref_wsplit_ok", fref_wsplit_ok);
   v.value("fref_wsplit_auto", fref_wsplit_auto);
+  v.value("fref_lvl", fref_lvl);
+  v.value("fref_lvl_live", fref_lvl_live);
+  v.value("fref_lvl_meas", fref_lvl_meas);
+  v.value("fref_lvl_nofile", fref_lvl_nofile);
+  v.value("fref_lvl_bins", fref_lvl_bins);
+  v.value("fref_lvl_nb", fref_lvl_nb);
+  v.value("fref_lvl_phi", fref_lvl_phi);
+  v.value("fref_lvl_set", fref_lvl_set);
+  v.value("fref_wvec_ok", fref_wvec_ok);
+  v.view("fref_lvl_f", fref_lvl_f);
+  v.value("fref_lvl_psi", fref_lvl_psi);
+  v.value("fref_lvl_cnt", fref_lvl_cnt);
   v.view("fref_wacc", fref_wacc);
   v.value("fref_hnst", fref_hnst);
   v.value("fref_hgam0", fref_hgam0);
@@ -335,6 +348,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("cln_mclc", cln_mclc);
   v.value("cln_fwb", cln_fwb);
   for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("cln_fsjt[]", cln_fsjt[q0_]);}
+  v.view("cln_fsjg", cln_fsjg);
+  v.value("cln_fsgp", cln_fsgp);
   v.view("cln_fwbc", cln_fwbc);
   v.value("cln_fcone", cln_fcone);
   v.value("cln_fclz", cln_fclz);
@@ -345,6 +360,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_fwbring", cln_fwbring);
   v.view("cln_fconc", cln_fconc);
   v.value("cln_xdfz", cln_xdfz);
+  v.value("cln_foxa", cln_foxa);
   v.value("cln_xdh", cln_xdh);
   v.value("cln_lzl", cln_lzl);
   v.value("cln_lzs1", cln_lzs1);
@@ -563,6 +579,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_rg_sn", vgd_rg_sn);
   v.value("vgd_rg_sk", vgd_rg_sk);
   v.value("vgd_rg_se", vgd_rg_se);
+  v.value("vgd_rg_lv", vgd_rg_lv);
   v.value("vgd_gbrec", vgd_gbrec);
   v.value("vgd_gbrec_xb", vgd_gbrec_xb);
   v.value("vgd_rg_stop", vgd_rg_stop);
@@ -651,7 +668,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_cscl", vgd_cscl);
   v.value("vgd_csncl", vgd_csncl);
   v.value("vgd_cscur", vgd_cscur);
-  v.view("csc_xe", csc_xe);
   v.value("vgd_csuse", vgd_csuse);
   v.view("vgd_csrix", vgd_csrix);
   v.view("vgd_csmiss", vgd_csmiss);
@@ -674,6 +690,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_x1mo", vgd_x1mo);
   v.view("vgd_x1sl", vgd_x1sl);
   v.value("vgd_x1lay", vgd_x1lay);
+  v.view("vgd_x1lay_t", vgd_x1lay_t);
   v.view("vgd_x1fi", vgd_x1fi);
   v.value("vgd_shlv", vgd_shlv);
   v.view("vgd_x1b", vgd_x1b);
@@ -689,6 +706,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_htag", vgd_htag);
   v.value("vgd_hlast", vgd_hlast);
   v.value("vgd_hsweep", vgd_hsweep);
+  v.value("vgd_hlv", vgd_hlv);
   v.value("vgd_hnext", vgd_hnext);
   v.view("vgd_pbd", vgd_pbd);
   v.value("vgd_r1v", vgd_r1v);
@@ -803,7 +821,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tabh.mr", vgd_tabh.mr);
   v.view("vgd_tabh.m3", vgd_tabh.m3);
   v.view("vgd_tabh.w3", vgd_tabh.w3);
-  // (vgd_tabh.mt: ScTabCompute's scratch, remade each call: not checkpointed)
   v.value("vgd_tabh.alpha", vgd_tabh.alpha);
   v.value("vgd_tabh.nwall", vgd_tabh.nwall);
   v.value("vgd_tabh.nexact", vgd_tabh.nexact);
@@ -820,9 +837,45 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tab_nswap", vgd_tab_nswap);
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
+  v.value("vgd_icl", vgd_icl);
   v.value("vgd_scut", vgd_scut);
   v.value("vgd_lcl", vgd_lcl);
   v.view("vgd_lcv", vgd_lcv);
+  v.value("csc_on", csc_on);
+  v.value("csc_reach", csc_reach);
+  v.value("csc_k", csc_k);
+  v.view("csc_in", csc_in);
+  v.view("csc_nx", csc_nx);
+  v.view("csc_lt", csc_lt);
+  v.view("csc_xt", csc_xt);
+  v.view("csc_bt", csc_bt);
+  v.view("csc_ph", csc_ph);
+  v.view("csc_rv", csc_rv);
+  v.value("csc_nst", csc_nst);
+  v.view("csc_zm", csc_zm);
+  v.view("csc_ps", csc_ps);
+  v.view("csc_lz", csc_lz);
+  v.view("csc_gm", csc_gm);
+  v.view("csc_sr", csc_sr);
+  v.view("csc_bv", csc_bv);
+  v.view("csc_xe", csc_xe);
+  v.value("csc_mir", csc_mir);
+  v.view("csc_xw", csc_xw);
+  v.view("csc_bw", csc_bw);
+  v.value("csc_bal", csc_bal);
+  v.value("csc_t", csc_t);
+  v.value("csc_nxv", csc_nxv);
+  v.value("csc_res", csc_res);
+  v.value("csc_nneg", csc_nneg);
+  v.value("csc_rzx", csc_rzx);
+  v.value("csc_rzfmax", csc_rzfmax);
+  v.value("csc_rzn", csc_rzn);
+  v.value("csc_rztest", csc_rztest);
+  v.value("csc_rzflip", csc_rzflip);
+  v.value("csc_em", csc_em);
+  v.view("csc_tn", csc_tn);
+  v.view("csc_bn", csc_bn);
+  v.view("csc_fl", csc_fl);
 }
 
 // not visited (pointers, const, threads, timers, MPI, ...):
@@ -848,7 +901,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_xdev : DvceArray1D<char> (kernel-argument copies, a cache kept with cln_xdev_h)
 //   cln_xdev_h : std::array<std::string, 8> (bytes of the cln_xdev slots, kept with them)
 //   cln_hpb : std::unique_ptr<MeshBoundaryValuesCC> (made at first use, kept)
-//   cln_hpw : std::unique_ptr<MeshBoundaryValuesCC> (made at first use, kept)
+//   cln_hpw : std::unique_ptr<MeshBoundaryValuesCC>
 //   cln_hbuf : DvceArray5D<Real> (the storage of cln_halo, kept)
 //   cln_hdl : SolveHaloList (cell lists made at first use, kept)
 //   pbval_vs : MeshBoundaryValuesCC *
@@ -867,6 +920,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_err : int *
 //   vgd_ipc_seq : long long (protocol counter, kept monotonic)
 //   vgd_hlp : ScHlPend
+//   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tabf : std::future<void>
 //   vgd_tex : DevExeSpace
 //   vgd_cur : DevExeSpace

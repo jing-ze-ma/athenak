@@ -126,6 +126,7 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("dfl_th", dfl_th);
   v.view("dfl_thc", dfl_thc);
   for (int q0_ = 0; q0_ < 4; ++q0_) {v.view("dfl_g[]", dfl_g[q0_]);}
+  v.view("dfl_lay", dfl_lay);
   v.view("dfl_sm", dfl_sm);
 }
 

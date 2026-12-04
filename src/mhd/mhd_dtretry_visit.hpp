@@ -146,6 +146,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("dfl_th", dfl_th);
   v.view("dfl_thc", dfl_thc);
   for (int q0_ = 0; q0_ < 4; ++q0_) {v.view("dfl_g[]", dfl_g[q0_]);}
+  v.view("dfl_lay", dfl_lay);
   v.view("dfl_sm", dfl_sm);
   v.value("wall_wb_onesided", wall_wb_onesided);
   v.value("diode_ox1", diode_ox1);
@@ -186,6 +187,8 @@ void mhd::MHD::DtRetryVisit(V &v) {
 //   peos : EquationOfState *
 //   pbval_u : MeshBoundaryValuesCC *
 //   pbval_b : MeshBoundaryValuesFC *
+//   pbval_uw : MeshBoundaryValuesCC *
+//   pbval_bw : MeshBoundaryValuesFC *
 //   porb_u : OrbitalAdvectionCC *
 //   porb_b : OrbitalAdvectionFC *
 //   psbox_u : ShearingBoxCC *
