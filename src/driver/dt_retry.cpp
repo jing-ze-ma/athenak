@@ -72,6 +72,10 @@ const char *kDtrMinimal[] = {
   // csc (C1/C2): the DOM step's exchange csc_xe, read at the next step's start by the
   // force_reference capture (C2b): a retry of that step must see the step before's
   "vet.csc_xe",
+  // csc_zones C4: the first DOM step after a rezone balances the rebuilt tables in place
+  // (CscBalance: L, X, lz and the wall share x phi); a retry of that step restores
+  // csc_bal = false, so it must see them unscaled
+  "vet.csc_lt", "vet.csc_xt", "vet.csc_lz", "vet.csc_xw",
   "vet.vray_cs",
   // step 1 time2_face_fct: the face E flux of K1 (rotated with it)
   "vet.t2pf1",
