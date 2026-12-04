@@ -24,6 +24,7 @@
 #include <iostream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -107,37 +108,43 @@ struct CscLoc {
   }
 };
 
-// the readers of donor u (shell i, global ju, ku) along n, by the one gather rule
+// the readers of donor u (shell i, global ju, ku) in direction d, by the one gather rule
 // (CscVisit): f(ic, jc, kc, x, vsh, vl), x = the reader's volume x its weight on u, vsh
 // a reader shell beyond the mesh, vl a reader beyond a theta wall.  An outward u feeds
 // shell i + 1; an inward one shell i - 1, the turned rays of its own shell and (near the
 // tangent) the outward rays of shell i + 1; every reader lies within the measured reach
-// X of u's column
-template <class A, class F>
-KOKKOS_INLINE_FUNCTION void CscReaders(const CscGeo &g, const Real nx, const Real ny,
-                                       const Real nz, const int m, const int i,
-                                       const int ju, const int ku, const int is,
-                                       const int ie, const bool fst, const bool tp,
-                                       const int X, const A &cx1v, const A &cx1f, F &&f) {
-  const bool inw = g.Mr(nx, ny, nz, ju, ku) < 0.0;
+// X of u's column.  A phi wedge: a reader s periods across the seam is the real cell kc
+// in direction mu_s(d), whose gather reads u at K = ku - s n3
+template <class A, class TD, class F>
+KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d,
+                                       const int m, const int i, const int ju,
+                                       const int ku, const int is, const int ie,
+                                       const bool fst, const bool tp, const int X,
+                                       const A &cx1v, const A &cx1f, F &&f) {
+  const CscGeo &g = c.g;
+  const bool inw = g.Mr(dir(d,0), dir(d,1), dir(d,2), ju, ku) < 0.0;
   for (int p = 0; p < 3; ++p) {
     if ((!inw || g.slab) && p > 0) {break;}
     const int ic = inw ? i - 1 + p : i + 1;
     const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
     const int j0 = ju - X, k0 = ku - X;
     const int nj = (g.p2 && 2*X + 2 > g.n2) ? g.n2 : (2*X + 2);
-    const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && 2*X + 2 > g.n3) ? g.n3 : (2*X + 2));
+    const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && !g.sm && 2*X + 2 > g.n3) ? g.n3
+                                                                           : (2*X + 2));
     for (int kk = 0; kk < nk; ++kk) {
       for (int jj = 0; jj < nj; ++jj) {
         const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
         const bool vl = g.Out(jw, kw);
         const int jc = g.J(jw), kc = g.K(kw);
+        const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
         Real x = 0.0;
         int jc0, kc0;
-        CscVisit(g, nx, ny, nz, m, ic, jc, kc, !vsh && fst && ic == is,
+        CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc, !vsh && fst && ic == is,
                  !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
                  [&](const int iu, const int J, const int K, const Real w) {
-          if (iu == i && g.J(J) == ju && g.K(K) == ku) {x += w;}
+          if (iu == i && g.J(J) == ju && (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
+            x += w;
+          }
         });
         f(ic, jc, kc, x*g.Vol(cx1f, m, ic, jc), vsh, vl);
       }
@@ -207,23 +214,20 @@ void RadiationVet::CscInit() {
   g.z3 = (mi.nx3 > 1) ? 1 : 0;
   g.n2 = mi.nx2;
   g.n3 = mi.nx3;
-  g.p2 = g.slab;   // (the slab: periodic x2, x3; sp: vacuum theta walls, phi 2 pi)
-  g.p3 = 1;
+  g.p2 = g.slab;   // (the slab: periodic x2, x3; sp: vacuum / mirror theta walls, phi
+  g.p3 = 1;        // 2 pi or a wedge whose seams turn the directions, CscBuild)
   g.x2a = vgd_lg.x2a; g.dx2 = vgd_lg.dx2; g.x3a = vgd_lg.x3a; g.dx3 = vgd_lg.dx3;
   if (!g.slab) {
-    need(mi.nx3 > 1 && fabs(g.n3*g.dx3 - 2.0*M_PI) < 1.0e-9, " a phi range other than "
-         "2 pi (wedge seams map directions);");
-    // wall ghosts: vacuum theta walls (3), the phi seam of 2 pi (1, identity maps)
+    need(mi.nx3 > 1, " 2-D sp (an x3 extent);");
+    g.sm = (fabs(g.n3*g.dx3 - 2.0*M_PI) < 1.0e-9) ? 0 : 1;
+    // wall ghosts: vacuum or mirror theta walls (3, 2); the phi seam (1) is CscBuild's
     auto wh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_wall);
-    auto mh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_map);
     int wbad = 0;
     for (int m = 0; m < wh.extent_int(0); ++m) {
       for (int k = 0; k < wh.extent_int(1); ++k) {
         for (int j = 0; j < wh.extent_int(2); ++j) {
           const int f = wh(m,k,j);
-          bool id = (f == 1);
-          for (int q = 0; q < vgd_n && id; ++q) {id = (mh(m,k,j,q) == q);}
-          if (f != 0 && f != 3 && !(f == 2 && vgd_thmir) && !id) {wbad = f;}
+          if (f != 0 && f != 1 && f != 3 && !(f == 2 && vgd_thmir)) {wbad = f;}
         }
       }
     }
@@ -284,6 +288,63 @@ void RadiationVet::CscInit() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscSeam
+//! \brief sp, the phi seam: mu_s(d), the set direction R_z(-s W) n_d (exact, or FATAL:
+//! the set's azimuthal period must divide the phi range W), for the shifts s of the band
+//! and the readers' window X.  Every seam ghost's direction map must be mu_s (2 pi: the
+//! identity), so the seam is a periodic copy; a wedge keeps mu (CscK) for CscReaders
+
+void RadiationVet::CscSeam(const int X, CscGeo &g) {
+  const int n = vgd_n, n3 = g.n3, sm = (X + n3)/n3, sh = std::max(sm, (vgd_w + n3)/n3);
+  const Real w = n3*g.dx3;
+  auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
+  std::vector<int> mu((2*sh + 1)*n, -1);
+  for (int s = -sh; s <= sh; ++s) {
+    const Real c = cos(-s*w), sn = sin(-s*w);
+    for (int d = 0; d < n; ++d) {
+      const Real rx = c*dh(d,0) - sn*dh(d,1), ry = sn*dh(d,0) + c*dh(d,1);
+      for (int e = 0; e < n; ++e) {
+        if (rx*dh(e,0) + ry*dh(e,1) + dh(d,2)*dh(e,2) > 1.0 - 1.0e-12) {
+          mu[(s + sh)*n + d] = e;
+        }
+      }
+    }
+  }
+  auto wh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_wall);
+  auto mh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_map);
+  auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+  int bad = 0;
+  for (int m = 0; m < wh.extent_int(0); ++m) {
+    for (int k = 0; k < wh.extent_int(1); ++k) {
+      const int kg = oh(m,1) + k - vgd_w, s = (kg - CscGeo::Wrap(kg, n3))/n3;
+      for (int j = 0; j < wh.extent_int(2); ++j) {
+        const int jg = oh(m,0) + j - vgd_w;
+        if (wh(m,k,j) != 1) {continue;}
+        bool ok = (jg >= 0 && jg < g.n2);   // (a theta-periodic image: never exact)
+        for (int d = 0; d < n && ok; ++d) {ok = (mh(m,k,j,d) == mu[(s + sh)*n + d]);}
+        bad += ok ? 0 : 1;
+      }
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (bad != 0) {
+    CscFatal("C1 does not cover: " + std::to_string(bad) + " seam ghost columns whose "
+             "direction maps are not the exact turn of the set (a theta-periodic mesh, "
+             "or a phi range the set's azimuthal period does not divide)");
+  }
+  if (g.sm == 0) {return;}
+  g.sm = csc_k.g.sm = sm;
+  Kokkos::realloc(csc_k.mu, 2*sm + 1, n);
+  auto uh = Kokkos::create_mirror_view(csc_k.mu);
+  for (int s = -sm; s <= sm; ++s) {
+    for (int d = 0; d < n; ++d) {uh(s + sm, d) = mu[(s + sh)*n + d];}
+  }
+  Kokkos::deep_copy(csc_k.mu, uh);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
@@ -299,7 +360,7 @@ void RadiationVet::CscBuild() {
   const int is = id.is, ie = id.ie, js = id.js, ks = id.ks;
   const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
   const int nmb = pmy_pack->nmb_thispack;
-  const CscGeo g = csc_k.g;
+  CscGeo g = csc_k.g;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
   auto o_ = vgd_lg.o;
@@ -353,6 +414,7 @@ void RadiationVet::CscBuild() {
   }
   const int X = need + csc_reach;   // (the candidate window)
   csc_rzx = X;
+  if (!g.slab) {CscSeam(X, g);}
   CscPack();
   auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
   const CscK ck_ = csc_k;
@@ -400,7 +462,7 @@ void RadiationVet::CscBuild() {
     Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0;
     const int ig0 = ck_.ox(m) - is;
     const bool udom = ck_.Dom(ig0 + i, ju, ku);
-    CscReaders(g, nx, ny, nz, m, i, ju, ku, is, ie, fst, tp, X, cx1v, cx1f,
+    CscReaders(ck_, dir_, d, m, i, ju, ku, is, ie, fst, tp, X, cx1v, cx1f,
                [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
                    const bool vl) {
       if (vsh || vl) {
@@ -647,7 +709,7 @@ void RadiationVet::CscRezone() {
     if (st < 0) {return;}   // (no DOM cell within the reach: lz = 0)
     const bool udom = ck_.Dom(ig0 + i, ju, ku);
     Real zs = 0.0;
-    CscReaders(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, ju, ku, is, ie,
+    CscReaders(ck_, dir_, d, m, i, ju, ku, is, ie,
                (x1f_(m) & 1) != 0, (x1f_(m) & 2) != 0, X, cx1v, cx1f,
                [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
                    const bool vl) {
@@ -1434,8 +1496,9 @@ void RadiationVet::CscStep() {
 //! (csc_emit: booked to the gas; else the gas is frozen), out (beyond the mesh X, and lz to MOM readers), in (the inflow B,
 //! the source S, and P lz of the MOM cells to their DOM readers); residual new - old +
 //! c dt (Abs + Out - In), relative to E_old + c dt In (L_z: to its sum of |x n_y - y n_x|
-//! I).  Energy and momentum are exact; the L_z residual is the transport's torque (a
-//! stencil centroid off the ray line, TDRAYS 3.4), reported, not booked.  The count of
+//! I).  Energy and momentum are exact (a phi wedge: p_z); the L_z residual is the
+//! transport's torque (a stencil centroid off the ray line, TDRAYS 3.4), reported, not
+//! booked.  The count of
 //! I < 0.  The interface terms (energy) for C2's ledger: out to MOM, in from MOM
 
 void RadiationVet::CscBudget(const Real dt) {
@@ -1541,7 +1604,8 @@ void RadiationVet::CscBudget(const Real dt) {
     r[c] = (s[5*c] - s[5*c+1] + s[5*c+2] + s[5*c+3] - s[5*c+4])/
            ((c == 4) ? fmax(s[26], 1.0e-300) : sc);
   }
-  const Real rp = fmax(fabs(r[1]), fmax(fabs(r[2]), fabs(r[3])));
+  // (a phi wedge: p_z; its seams turn p_x, p_y, which no periodic wedge conserves)
+  const Real rp = g.sm ? fabs(r[3]) : fmax(fabs(r[1]), fmax(fabs(r[2]), fabs(r[3])));
   csc_res[0] = fmax(csc_res[0], fabs(r[0]));
   csc_res[1] = fmax(csc_res[1], rp);
   csc_res[2] = fmax(csc_res[2], fabs(r[4]));
