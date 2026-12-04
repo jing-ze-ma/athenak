@@ -1292,10 +1292,22 @@ void RadiationVet::CscSource() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto iw_ = iw;
   auto opac_ = opac;
+  // hrflux: the isotropic source of the state, kappa_P a T^4 + chi_s E (csc_sr)
+  const bool hr = csc_hr;
+  if (hr && !csc_sr.is_allocated()) {
+    Kokkos::realloc(csc_sr, pmy_pack->nmb_thispack, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
+  }
+  auto sr = csc_sr;
+  const Real arad_ = arad;
   par_for("vet_csc_chi", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     iw_(m,VET_IW_KT,k,j,i) = fmax(opac_(m,VET_OP_T,k,j,i), opac_(m,VET_OP_E,k,j,i));
+    if (!hr) return;
+    sr(m,k,j,i) = opac_(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i))) +
+                  fmax(opac_(m,VET_OP_T,k,j,i) - opac_(m,VET_OP_E,k,j,i), 0.0)*
+                  fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
   });
   ScSource();
 }
