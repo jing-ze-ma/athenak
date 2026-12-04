@@ -842,6 +842,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_lcl", vgd_lcl);
   v.view("vgd_lcv", vgd_lcv);
   v.value("csc_on", csc_on);
+  v.value("csc_hr", csc_hr);
+  v.view("hr_f", hr_f);
   v.value("csc_reach", csc_reach);
   v.value("csc_k", csc_k);
   v.view("csc_in", csc_in);
