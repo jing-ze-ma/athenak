@@ -85,13 +85,14 @@ void RadiationVet::CscZones() {
   // C1's zone map, the MOM cells' values P, the DOM source (rays/sc_csc.cpp)
   Kokkos::realloc(csc_zm, nmb, c3, c2, c1);
   Kokkos::realloc(csc_sr, nmb, c3, c2, c1);
-  Kokkos::realloc(csc_ps, nmb, vgd_n, c3, c2, c1);
   auto zm = csc_zm;
   par_for("cscz_zm", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1, 0, c1 - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     zm(m,k,j,i) = (z(m,0,k,j,i) > 0.0) ? 1 : 0;
   });
+  // (P on C1's st slots: CscPack, also when CscInit came before the zones)
   if (!csc_lt.is_allocated()) CscInit();
+  if (!csc_ps.is_allocated()) CscPack();
   const int nf = MakeArgs().nf;
   const auto n = GlobalSums(pmy_pack, "cscz_count", 2,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
@@ -230,13 +231,15 @@ void RadiationVet::CscZSteadyDt(const Real r) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto z = cscz_z;
   auto nx_ = csc_nx;
+  auto st_ = csc_k.st;
   if (cln_insteady) csc_t = -1.0e300;
   const int n = vgd_n, nw = (csc_mir && csc_t < -1.0e299) ? n : 0;
   par_for("cscz_steady_end", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     for (int c = 1; c < 5; ++c) z(m,c,k,j,i) *= r;
-    for (int d = n; d < n + nw; ++d) nx_(m,d,k,j,i) *= r;
+    const int sl = st_(m,k,j,i);
+    for (int d = n; d < ((sl < 0) ? n : n + nw); ++d) nx_(sl,d) *= r;
   });
 }
 
@@ -319,7 +322,9 @@ void RadiationVet::CscZRezone() {
   const SolveArgs x0 = MakeArgs();
   const SolveArgs *px = DevArgs(x0, 0);
   const int nf = x0.nf;
-  auto z = cscz_z, u0_ = u0, cs = cln_s, nx_ = csc_nx;
+  auto z = cscz_z, u0_ = u0, cs = cln_s;
+  auto nx_ = csc_nx;
+  auto st_ = csc_k.st;   // (a DOM cell has a slot)
   auto dir_ = vgd_dir;
   auto o_ = vgd_lg.o;
   const CscGeo g = csc_k.g;
@@ -341,7 +346,8 @@ void RadiationVet::CscZRezone() {
     Real e = 0.0, f[3] = {0.0, 0.0, 0.0}, a[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
     if (dom) {
       for (int d = 0; d < nd; ++d) {
-        const Real w = dir_(d,3)*nx_(m,d,k,j,i), o[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        const Real w = dir_(d,3)*nx_(st_(m,k,j,i),d);
+        const Real o[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
         e += w;
         for (int c = 0; c < 3; ++c) {f[c] += w*o[c]; a[c] += w*o[c]*o[c];}
         a[3] += w*o[0]*o[1];
@@ -387,8 +393,8 @@ void RadiationVet::CscZRezone() {
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, nc, 3, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  // no swap: a cell does not switch beside a face neighbour switching the other way (their
-  // interface face would change sides); both stay this time, counted
+  // no swap: a cell does not switch beside a face neighbour switching the other way
+  // (their interface face would change sides); both stay this time, counted
   GhostFill(s, 0, 1, false);
   int nv[2] = {0, 0};
   Kokkos::parallel_reduce("cscz_rz_noswap", pol,
@@ -631,7 +637,9 @@ void RadiationVet::CscZAfter() {
   auto uh = fl.u0, ug = cscz_u, ur = cscz_r, u0_ = u0, z = cscz_z;
   auto es = esrc;
   auto fr = cln_fref;
-  auto ps = csc_ps, lz_ = csc_lz, iw_ = iw, so = cscz_o;
+  auto ps = csc_ps, lz_ = csc_lz;
+  auto iw_ = iw, so = cscz_o;
+  auto st_ = csc_k.st;   // (ps, lz, I on C1's st slots: none, no DOM reader or donor)
   auto dir_ = vgd_dir;
   auto sr = csc_sr;
   // the DOM's I^n: the last sweep at a new step start, else (a retry at the same start)
@@ -727,10 +735,10 @@ void RadiationVet::CscZAfter() {
           jo += o;
           dp[n] += st - cf[s];
           a.s[11+n].Add(vol*st);   // (- cf undoes the write-back's share)
-          // m's own shear traction D_bn E_m, and minus m's lateral sum (clean_stag_lat_sums)
-          // of this face: the share the face, no state, does not take (FaceStress gives a
-          // face -h Y of each cell); with the MOM stencil mirrored at a zone change (P' =
-          // P, CsLateralStress) the rest telescopes inside the MOM
+          // m's own shear traction D_bn E_m, and minus m's lateral sum of this face
+          // (clean_stag_lat_sums): the share the face, no state, does not take
+          // (FaceStress gives a face -h Y of each cell); with the MOM stencil mirrored
+          // at a zone change (P' = P, CsLateralStress) the rest telescopes in the MOM
           for (int b = 0; b < 3; ++b) {
             const Real sb = (b == n) ? (x.ys ? -h*CsLat(x, n, m, kf, jf, iff, k, j, i)*
                                                 (x.sph ? 1.0/vol : 1.0) : 0.0) :
@@ -781,19 +789,20 @@ void RadiationVet::CscZAfter() {
       return fmax(1.0 + 3.0*(fc_[0]*dir_(d,0) + fc_[1]*dir_(d,1) + fc_[2]*dir_(d,2)),
                   0.0);
     };
-    for (int d = 0; d < nd; ++d) {
-      ks_ += dir_(d,3)*lz_(m,d,k-ks,j-js,i-is)*shape(d);
-      ki += dir_(d,3)*lz_(m,d,k-ks,j-js,i-is);
+    const int sl = st_(m,k,j,i);
+    for (int d = 0; d < ((sl < 0) ? 0 : nd); ++d) {
+      ks_ += dir_(d,3)*lz_(sl,d)*shape(d);
+      ki += dir_(d,3)*lz_(sl,d);
     }
     const bool iso = !(ks_ > 0.0);
     const Real kk = iso ? ki : ks_;
     if (jo != 0.0 && !(kk > 0.0)) a.s[10].Add(1.0);
     const Real sc = (kk > 0.0) ? jo/(cl*h*vol*kk) : 0.0;
     Real pc[3] = {-vol*z(m,2,k,j,i), -vol*z(m,3,k,j,i), -vol*z(m,4,k,j,i)};
-    for (int d = 0; d < nd; ++d) {
+    for (int d = 0; d < ((sl < 0) ? 0 : nd); ++d) {
       const Real p = sc*(iso ? 1.0 : shape(d));
-      ps(m,d,k,j,i) = p;
-      const Real wl = h*vol*dir_(d,3)*lz_(m,d,k-ks,j-js,i-is)*p;
+      ps(sl,d) = p;
+      const Real wl = h*vol*dir_(d,3)*lz_(sl,d)*p;
       for (int c = 0; c < 3; ++c) pc[c] += wl*dir_(d,c);
     }
     for (int n = 0; n < 3; ++n) {
@@ -837,7 +846,7 @@ void RadiationVet::CscZAfter() {
   // the DOM's lagged source kappa_P a T^4 + chi_s J0, the comoving J0 = sum_d w_d (1 -
   // n_d.beta)^4 (1 + n_d.beta)^2 I_d of I^n (DESIGN 9.1)
   auto op = opac;
-  auto source = [&](const DvceArray5D<Real> &in) {
+  auto source = [&](const DvceArray2D<Real> &in) {
     par_for("cscz_sr", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
             id.je, id.is, id.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -846,7 +855,7 @@ void RadiationVet::CscZAfter() {
       for (int d = 0; d < nd; ++d) {
         const Real nb = mv ? dir_(d,0)*bv(m,0,k,j,i) + dir_(d,1)*bv(m,1,k,j,i) +
                              dir_(d,2)*bv(m,2,k,j,i) : 0.0;
-        j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*in(m,d,k,j,i);
+        j0 += dir_(d,3)*SQR(SQR(1.0 - nb))*SQR(1.0 + nb)*in(st_(m,k,j,i),d);
       }
       const Real b = em ? 0.0 : arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i)));
       sr(m,k,j,i) = op(m,VET_OP_P,k,j,i)*b +
@@ -884,7 +893,8 @@ void RadiationVet::CscZAfter() {
   }
   // the interface both ways, as the DOM sees it: q 0 its gain from the MOM values P
   // (= J+ out), 1 its loss lz I to MOM readers (= the MOM cells' new G, 2)
-  auto gm = csc_gm, nn = csc_nx;   // (the new state: CscStep swapped the handles)
+  auto gm = csc_gm;
+  auto nn = csc_nx;   // (the new state: CscStep swapped the handles)
   const Real dt = pmy_pack->pmesh->dt;
   cscz_xdt = dt;   // (csc_xe's step)
   auto xe = csc_xe;
@@ -934,9 +944,10 @@ void RadiationVet::CscZAfter() {
       a.s[3].Add(vol*xe(m,0,k,j,i));
       if (!(uh(m,IEN,k,j,i) - 0.5*ke/uh(m,IDN,k,j,i) > 0.0)) a.s[4].Add(1.0);
     }
-    for (int d = 0; d < nd; ++d) {
-      const Real l = cv*dir_(d,3)*lz_(m,d,k-ks,j-js,i-is);
-      a.s[dom ? 1 : 0].Add(l*(dom ? nn(m,d,k,j,i) : ps(m,d,k,j,i)));
+    const int sl = st_(m,k,j,i);
+    for (int d = 0; d < ((sl < 0) ? 0 : nd); ++d) {
+      const Real l = cv*dir_(d,3)*lz_(sl,d);
+      a.s[dom ? 1 : 0].Add(l*(dom ? nn(sl,d) : ps(sl,d)));
     }
     if (!dom) a.s[2].Add(cv*gm(m,0,k,j,i));
   }, repro::ReproRed<17, Kokkos::HostSpace>(w));
