@@ -693,6 +693,9 @@ void RadiationVet::CscZAfter() {
   const DvceArray4D<Real> fo[3] = {cscz_f[0], cscz_f[1], cscz_f[2]};
   const int nu = uh.extent_int(1), nr = u0.extent_int(1);
   const Real h = dt_sub, ci2 = 1.0/(c_light*c_light);
+  // (clean_wb_fct's R in iw, WriteBack; a steady_init pass is no time step: as before)
+  const bool wbf = cln_feedback && !x.vzero && !cln_insteady;
+  const int wfr = Time2FctSlot(0);
   // s: 0 energy residual, 1..3 momentum residuals, 4 J+ out, 5 G in, 6 the scale
   // sum V (E + IEN), 7 sum V |p| (gas + MOM faces), 8 the half-cell work, 9 cells where
   // E was short of it, 10 MOM cells with J+ but no DOM reader; p_ledger (hydro frame):
@@ -738,8 +741,11 @@ void RadiationVet::CscZAfter() {
         const bool bf = IsBoundaryFace(x, n, m, kf, jf, iff);
         const bool itf = !bf && z(m,0,k+(2*s-1)*dk,j+(2*s-1)*dj,i+(2*s-1)*di) > 0.0;
         if (!bf && !itf) continue;
-        // energy out of m through the face (physical: the boundary's net flux)
-        const Real o = h*aw*nu_*FaceFlux(x, CLW_X, n, m, kf, jf, iff, true)*vol;
+        // energy out of m through the face (physical: the boundary's net flux), as the
+        // write-back moved it: an outflow scaled by m's clean_wb_fct R (WbFct)
+        const Real ff = FaceFlux(x, CLW_X, n, m, kf, jf, iff, true);
+        const Real o = h*aw*nu_*ff*vol*((wbf && nu_*ff > 0.0) ? fabs(iw_(m,wfr,k,j,i)) :
+                                                                1.0);
         re += o;
         const Real st = h*aw*nu_*FaceDnn(x, n, m, kf, jf, iff, k, j, i)*e;
         if (itf) {   // no momentum state: m's F^H share undone, the half-cell force
