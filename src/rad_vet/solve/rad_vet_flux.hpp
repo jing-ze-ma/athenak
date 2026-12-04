@@ -162,8 +162,9 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
 //! \brief hrflux: the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:
 //!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R),  k- = D - k+,
-//! single valued (both cells evaluate it alike).  A physical face: its outgoing half
-//! where open (vacuum), else D E of the cell
+//! single valued (both cells evaluate it alike).  A physical face: its outgoing half plus
+//! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
+//! else D E of the cell
 
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
@@ -183,8 +184,11 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     return 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
            w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
   }
-  if (IsOpenFace(x, m, 2*dir + s)) return (s ? kp(0) : km(0))*ec(0);
-  return dd(0)*ec(0);
+  if (!IsOpenFace(x, m, 2*dir + s)) return dd(0)*ec(0);
+  const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
+  const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
+                        ((c == dir) ? x.ebath[2*dir+s]/6.0 : 0.0);
+  return (s ? kp(0) : km(0))*ec(0) + pin;
 }
 
 //----------------------------------------------------------------------------------------
