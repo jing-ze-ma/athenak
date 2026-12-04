@@ -165,7 +165,7 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
-//! else D E of the cell
+//! else D E of the cell (a flux face: extrapolated with its flux)
 
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
@@ -186,7 +186,15 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
            ((dir == 0 || x.sph) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
                        : HrStream(x, e, dir, c, m, kf, jf, iff));
   }
-  if (!IsOpenFace(x, m, 2*dir + s)) return dd(0)*ec(0);
+  // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
+  // diffusion limit's d(D E)/dl = -chi phi/c)
+  if (!IsOpenFace(x, m, 2*dir + s)) {
+    if (dir != c || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) return dd(0)*ec(0);
+    const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
+                                        : 0.5/InvDx(x, dir, m);
+    return dd(0)*ec(0) + (s ? -1.0 : 1.0)*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
+           FaceSource(x, dir, m, kf, jf, iff);
+  }
   const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
                         ((c == dir) ? x.ebath[2*dir+s]/6.0 : 0.0);
