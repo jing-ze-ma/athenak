@@ -479,15 +479,6 @@ void RadiationVet::PreconditionerSetup() {
     if (x.multi_d) {
       FaceWeights(x, 1, m, k, j+1, i, al_p, ar_p);
       FaceWeights(x, 1, m, k, j, i, al_m, ar_m);
-      if (x.hr) {   // (hrflux: HrStream's x2 streaming as the cells' own half ranges)
-        auto hs = [&](const int jf, Real &l, Real &r) {
-          const Real a = x.c*x.fc[1](m,CLF_W,k,jf,i);
-          l += a*x.cs(m,CLN_HP+1,k,jf-1,i);
-          r += a*x.cs(m,CLN_HM+1,k,jf,i);
-        };
-        hs(j + 1, al_p, ar_p);
-        hs(j, al_m, ar_m);
-      }
       a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
                          DivW(x, 1, m, k, j, i, 0)*ar_m)
                   : x.h*InvDx(x, 1, m)*(al_p - ar_m);
@@ -825,7 +816,92 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
 //! \brief w(dst) = M^{-1} w(src) (VCycle)
 
 void RadiationVet::Precondition(const int src, const int dst) {
+  if (csc_hr && pmy_pack->pmesh->multi_d) {
+    HrPrecondition(src, dst);
+    return;
+  }
   VCycle(0, src, dst);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrPrecondition
+//! \brief hrflux, multi-d: u(dst) = M^{-1} u(src) by a symmetric Gauss-Seidel sweep over
+//! the x1 shells of each layout_tile_x1 segment (forward, then back): each shell's x2
+//! line, its diagonal and x2 couplings (CLW_A0, CLW_TM; periodic: Sherman-Morrison),
+//! takes its neighbour shells' x1 couplings (CLW_AM, CLW_AP) and their x2 streaming
+//! (HrStream's table) on the rhs, so a sweep moves the rays' half range along x1 and
+//! across the foot shifts in one pass.  One MeshBlock along x2, no x3 (CscInit)
+
+void RadiationVet::HrPrecondition(const int src, const int dst) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, js = id.js;
+  const int n2 = id.nx2, ks = id.ks, t0 = GetMgLevel(0).t[0], qm = hr_qm, q2 = 2*qm;
+  if (hr_pc.extent_int(0) != nmb || hr_pc.extent_int(2) != n2) {
+    Kokkos::realloc(hr_pc, nmb, 3, n2);
+  }
+  const SolveArgs *px = DevArgs(MakeArgs(), 5);
+  auto w = cln_w;
+  auto p = hr_pc;
+  par_for("cln_hr_pc", DevExeSpace(), 0, nmb - 1, KOKKOS_LAMBDA(const int m) {
+    const SolveArgs &x = *px;
+    const Real hd = x.h*x.c*InvDx(x, 1, m);
+    auto jw = [&](const int r) {return js + ((r - js) % n2 + n2) % n2;};
+    // the x2 streaming of row (i, j) from shell iu (HrStream's table at faces j, j + 1)
+    auto sx = [&](const int i, const int j, const int iu) {
+      Real s = 0.0;
+      for (int f = 0; f < 2; ++f) {
+        const int jf = j + 1 - f, tu = (iu < i) ? 0 : q2;
+        Real a = 0.0;
+        for (int t = 0; t < q2; ++t) {
+          const Real c = x.hrt(m,tu+t,ks,jf,i);
+          if (c != 0.0) a += c*w(m,dst,ks,jw(jf + t - qm),iu);
+        }
+        s += (f ? -hd : hd)*x.fc[1](m,CLF_W,ks,jf,i)*a;
+      }
+      return s;
+    };
+    for (int i = is; i <= ie; ++i) {
+      for (int j = js; j < js + n2; ++j) w(m,dst,ks,j,i) = 0.0;
+    }
+    for (int s0 = is; s0 <= ie; s0 += t0) {
+      const int s1 = s0 + t0 - 1;
+      for (int ps = 0; ps < 2*t0; ++ps) {
+        const int i = (ps < t0) ? s0 + ps : s1 - (ps - t0);
+        // T z = d, a_j z_j-1 + b_j z_j + c_j z_j+1 (cyclic): Thomas on T' (b_0 - g,
+        // b_n-1 - a_0 c_n-1/g), for d (slot 0) and u = (g, 0 .., c_n-1) (slot 1)
+        auto a = [&](const int q) {return w(m,CLW_TM,ks,js+q,i);};
+        auto c = [&](const int q) {return w(m,CLW_TM+1,ks,js+q,i);};
+        const Real g = -w(m,CLW_A0,ks,js,i);
+        for (int q = 0; q < n2; ++q) {
+          const int j = js + q;
+          Real r = w(m,src,ks,j,i);
+          if (i > s0) r -= w(m,CLW_AM,ks,j,i)*w(m,dst,ks,j,i-1) + sx(i, j, i - 1);
+          if (i < s1) r -= w(m,CLW_AP,ks,j,i)*w(m,dst,ks,j,i+1) + sx(i, j, i + 1);
+          p(m,0,q) = r;
+          p(m,1,q) = (q == 0) ? g : ((q == n2 - 1) ? c(n2 - 1) : 0.0);
+        }
+        Real bp = w(m,CLW_A0,ks,js,i) - g;
+        p(m,2,0) = c(0)/bp;
+        p(m,0,0) /= bp;
+        p(m,1,0) /= bp;
+        for (int q = 1; q < n2; ++q) {
+          const Real b = w(m,CLW_A0,ks,js+q,i) -
+                         ((q == n2 - 1) ? a(0)*c(n2 - 1)/g : 0.0);
+          bp = b - a(q)*p(m,2,q-1);
+          p(m,2,q) = c(q)/bp;
+          p(m,0,q) = (p(m,0,q) - a(q)*p(m,0,q-1))/bp;
+          p(m,1,q) = (p(m,1,q) - a(q)*p(m,1,q-1))/bp;
+        }
+        for (int q = n2 - 2; q >= 0; --q) {
+          p(m,0,q) -= p(m,2,q)*p(m,0,q+1);
+          p(m,1,q) -= p(m,2,q)*p(m,1,q+1);
+        }
+        const Real f = (p(m,0,0) + a(0)*p(m,0,n2-1)/g)/
+                       (1.0 + p(m,1,0) + a(0)*p(m,1,n2-1)/g);
+        for (int q = 0; q < n2; ++q) w(m,dst,ks,js+q,i) = p(m,0,q) - f*p(m,1,q);
+      }
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------

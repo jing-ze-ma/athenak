@@ -667,6 +667,8 @@ class RadiationVet {
   void RightHandSide(const bool beta = false, const bool lat = true);
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
+  void HrPrecondition(const int src, const int dst);
+  DvceArray3D<Real> hr_pc;   // (hrflux: HrPrecondition's line scratch)
   MgLevel GetMgLevel(const int l);
   void LineSolve(const MgLevel &lv, const int src, const int dst,
                  const int col, const int lim = -1);

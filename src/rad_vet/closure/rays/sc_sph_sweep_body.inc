@@ -207,7 +207,7 @@
             const Real ii = gi/ga, t = ex/ga, et = -expm1(-t);
             const Real kt = fmin((t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t),
                                  csc_.k2);
-            const Real a0 = ii*(csc_.q*csc_.in(st,d) + ex), a1 = csc_.q*csc_.in(st,d) + g;
+            const Real a0 = ii*(csc_.q + ex), a1 = csc_.q*csc_.in(st,d) + g;
             const Real kp = (a1 < a0) ? fmin(kt, a0/(a0 - a1)) : kt;
             if (kp < kt) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
             const Real v2 = (a1 - lc*(1.0 - kp)*ii)/(csc_.q + ex + lc*kp);
