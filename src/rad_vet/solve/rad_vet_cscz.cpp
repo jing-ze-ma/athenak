@@ -221,6 +221,9 @@ void RadiationVet::CscZSteadyDt(const Real r) {
 //! V z(2..4) (with its MOM cell)
 
 void RadiationVet::CscZPledger(Real r[3]) {
+  // (a restart's first mark comes before the first solve: the zones and C1's tables
+  // first, as that solve would build them)
+  if (!csc_zm.is_allocated()) CscZones();
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks;
   const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, nkji = nx3*nx2*nx1;
@@ -634,6 +637,16 @@ void RadiationVet::CscZAfter() {
           jo += o;
           dp[n] += st - cf[s];
           a.s[11+n].Add(vol*st);   // (- cf undoes the write-back's share)
+          // m's own shear traction D_bn E_m, and m's lateral sum (clean_stag_lat_sums) of
+          // this face: what the MOM stencil, mirrored at a zone change (P' = P,
+          // CsLateralStress), lets cross it; the rest telescopes inside the MOM
+          for (int b = 0; b < 3; ++b) {
+            const Real sb = (b == n) ? (x.ys ? h*CsLat(x, n, m, kf, jf, iff, k, j, i)*
+                                                (x.sph ? 1.0/vol : 1.0) : 0.0) :
+                            h*aw*nu_*x.cs(m,CLN_D11+2+b+n,k,j,i)*e;
+            dp[b] += sb;
+            a.s[11+b].Add(vol*sb);
+          }
           // (m's cell flux, the P1 shape's: the face's F is no state, its dt-dependent
           // value out; the opposite face's along n, 0 where that is one too)
           const int q = 1 - s, kq = k + (1 - 2*s)*dk, jq = j + (1 - 2*s)*dj;
@@ -641,12 +654,23 @@ void RadiationVet::CscZAfter() {
                                   fn[n](m,k+q*dk,j+q*dj,i+q*di);
         } else {     // a wall's book: its stress and the boundary flux's absorption
           rp[n] -= vol*(cf[s] - st);
+          // (and the shear the lateral sums, one sided there, send out through it:
+          // Cartesian, h A (3 P_m - P_in)/2 of m and the cell inward)
+          const int ki = k - (2*s-1)*dk, ji = j - (2*s-1)*dj, ii = i - (2*s-1)*di;
+          const bool os = x.ys && !x.sph && !TransSide(x, n, m, k, j, i, s);
+          for (int b = 0; b < 3 && os; ++b) {
+            if (b == n) continue;
+            const int c = CLN_D11 + 2 + b + n;
+            rp[b] += vol*nu_*h*aw*(1.5*x.cs(m,c,k,j,i)*e -
+                                   0.5*x.cs(m,c,ki,ji,ii)*x.w(m,CLW_X,ki,ji,ii));
+          }
         }
       }
       // the lower face's momentum, MOM-MOM faces only (each inner face once)
       if (!IsBoundaryFace(x, n, m, k, j, i) && !(z(m,0,k-dk,j-dj,i-di) > 0.0)) {
         const Real vf = 0.5*(vol + CellVolume(x, m, k-dk, j-dj, i-di));
-        rp[n] += vf*(fn[n](m,k,j,i) - fo[n](m,k,j,i))*ci2;
+        // (and the face-flux cone cut that neither keeps, N1: p_ledger's cut, booked)
+        rp[n] += vf*((fn[n](m,k,j,i) - fo[n](m,k,j,i))*ci2 - h*xh.fc[n](m,CLF_N+1,k,j,i));
         a.s[7].Add(vf*fabs(fn[n](m,k,j,i))*ci2);
       }
     }

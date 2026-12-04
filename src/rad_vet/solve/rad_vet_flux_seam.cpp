@@ -233,8 +233,14 @@ void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
         const Real a = wq*s*((x.cub || x.sph) ? x.area[q](m,kf,jf,iff) : InvDx(x, q, m));
         if (!ex) {   // each component's P(s) - P(0) and the normal once
           Real dp[6], nf[3];
+          // (csc_zones: a neighbour in the other zone is mirrored, P' = P; the cell's own
+          // traction there is the half-cell force's, CscZAfter)
+          const bool zx = x.cz.extent_int(0) > 0 &&
+                          (x.cz(m,0,k+s*dk,j+s*dj,i+s*di) > 0.0) !=
+                          (x.cz(m,0,k,j,i) > 0.0);
           for (int n = 0; n < 6; ++n) {
-            dp[n] = x.cs(m,CLN_D11+n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
+            dp[n] = zx ? 0.0 :
+                    x.cs(m,CLN_D11+n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
                     p0[n];
           }
           for (int c = 0; c < 3; ++c) nf[c] = NumFaceDirs(x, c, q, m, kf, jf, iff);
