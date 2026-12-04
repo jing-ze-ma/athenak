@@ -147,16 +147,17 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           for (int a = c.ta(q); a < c.ta(q + 1); ++a) {
             const int e = c.te(a);
             const Real we = c.tw(a);
-            CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc, !vsh && fst && ic == is,
-                     !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
+            CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0,
+                     kc0,
                      [&](const int iu, const int JJ, const int KK, const Real w) {
               if (iu == i && JJ == J && KK == K) {x += we*w;}
             });
           }
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
-          CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc, !vsh && fst && ic == is,
-                   !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
+          CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                   !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
                    [&](const int iu, const int J, const int K, const Real w) {
             if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
                 (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
@@ -233,7 +234,8 @@ void RadiationVet::CscInit() {
   g.n3 = mi.nx3;
   // (the slab: periodic x2, x3; sp: vacuum / mirror theta walls or a theta seam of
   // interpolated ghosts, phi 2 pi or a wedge whose seams turn the directions, CscSeam)
-  const bool thp = !g.slab && pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  const bool thp = !g.slab &&
+                   pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
   g.p2 = (g.slab || thp) ? 1 : 0;
   g.p3 = 1;
   g.tg = thp ? vgd_w : 0;
@@ -388,10 +390,10 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
   csc_k.n = n;
   if (tg) {
     // the adjoint lists: per (column, d) the reader directions e and their weight on d
-    // (summed over the 3 entries in t order); columns no block reads are empty
+    // (summed over the 3 entries in t order) times w_e / w_d, the quadrature weights (the
+    // energy e receives is d's loss); columns no block reads are empty
     std::vector<int> ta(nt/3 + 1, 0), te;
     std::vector<Real> tw;
-    std::vector<Real> wd(n);
     for (size_t c = 0; c < nt/(3*n); ++c) {
       std::vector<std::vector<std::pair<int, Real>>> ls(n);
       for (int e = 0; e < n; ++e) {
@@ -407,7 +409,10 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
         }
       }
       for (int d = 0; d < n; ++d) {
-        for (auto &p : ls[d]) {te.push_back(p.first); tw.push_back(p.second);}
+        for (auto &p : ls[d]) {
+          te.push_back(p.first);
+          tw.push_back(p.second*dh(p.first,3)/dh(d,3));
+        }
         ta[c*n + d + 1] = static_cast<int>(te.size());
       }
     }
@@ -421,8 +426,8 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
     cp(csc_k.te, te, "csc_te");
     cp(csc_k.tw, tw, "csc_tw");
     if (global_variable::my_rank == 0) {
-      std::printf("<rad_vet> csc theta seam: %zu interpolated reads (adjoint lists) on %d "
-                  "ghost rows\n", te.size(), 2*tg);
+      std::printf("<rad_vet> csc theta seam: %zu interpolated reads (adjoint lists) "
+                  "on %d ghost rows\n", te.size(), 2*tg);
     }
   }
   if (g.sm == 0) {return;}
@@ -547,7 +552,7 @@ void RadiationVet::CscBuild() {
       }
       if (iu == -4) {bw += w;}
     });
-    a.s[1].Add(vu*ar);
+    a.s[1].Add(vu*ar*dir_(d,3));   // (energy: the quadrature weight)
     if (mir && sd >= 0) {bw_(sd,d) = bw;}
     if (sd >= 0) {bt_(sd,d) = b;}
     Real cs = 0.0, xs = 0.0, zs = 0.0, ws = 0.0;
@@ -570,7 +575,7 @@ void RadiationVet::CscBuild() {
       if (mir) {xw_(sd,d) = ws/vu;}
     }
     if (st >= 0) {lz_(st,d) = zs/vu;}
-    a.s[0].Add(cs);
+    a.s[0].Add(cs*dir_(d,3));
     // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
     // with all corners inside and no outflow
     if (bu == 0.0 && ar > 0.0 && xs == 0.0) {
@@ -583,8 +588,8 @@ void RadiationVet::CscBuild() {
   repro::AllMerge(v.s, 4, &v.mx);
   const Real col = v.s[0].Value(), gat = v.s[1].Value();
   if (global_variable::my_rank == 0) {
-    std::printf("<rad_vet> csc loss table: sum V L_interior %.17e, sum V gather %.17e "
-                "(rel %.3e); unbalanced column/row - 1 max %.3e rms %.3e over %.0f "
+    std::printf("<rad_vet> csc loss table: sum w V L_interior %.17e, sum w V gather "
+                "%.17e (rel %.3e); unbalanced column/row - 1 max %.3e rms %.3e over %.0f "
                 "interior (cell, direction)\n", col, gat,
                 fabs(col - gat)/fmax(gat, 1.0e-300), v.mx,
                 sqrt(v.s[2].Value()/fmax(v.s[3].Value(), 1.0)), v.s[3].Value());

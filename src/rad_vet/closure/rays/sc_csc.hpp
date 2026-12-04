@@ -235,9 +235,9 @@ struct CscK {
   // reader s periods across the seam sees as d (CscBuild; exact, or FATAL)
   DvceArray2D<int> mu;
   // sp theta-periodic: the adjoint of the theta ghosts' interpolation (vgd_m3, vgd_w3) on
-  // global ghost columns (J, K): entries ta(c) .. ta(c + 1) - 1 of c = (T (n3 + 2 tg) + K +
-  // tg) n + d, T = J + tg below the mesh, J - n2 + tg above, are the reader directions
-  // te whose ghost value holds d with weight tw
+  // global ghost columns (J, K): entries ta(c) .. ta(c + 1) - 1 of
+  // c = (T (n3 + 2 tg) + K + tg) n + d, T = J + tg below the mesh, J - n2 + tg above, are
+  // the reader directions te whose ghost value holds d with weight tw
   DvceArray1D<int> ta, te;
   DvceArray1D<Real> tw;
   // route (C) zones (C2): the global zone map (1 DOM, 0 MOM; empty: all DOM) on global
