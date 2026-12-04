@@ -207,6 +207,7 @@
             const Real v2 = (csc_.q*csc_.in(st,d) + g - lc*(1.0 - kp)*ii)/
                             (csc_.q + ex + lc*kp);
             const Real io = kp*v2 + (1.0 - kp)*ii;
+            if (!(io >= 0.0)) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
             csc_.nx(st,d) = (io >= 0.0) ? v2 : v;
             return csc_.ph(sd,d)*((io >= 0.0) ? io : v);
           }

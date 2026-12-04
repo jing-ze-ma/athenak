@@ -1342,6 +1342,8 @@ void RadiationVet::CscStep() {
   csc_k.bv = csc_bv;
   csc_k.mir = csc_mir;
   csc_k.o2 = csc_hr;
+  if (csc_hr && csc_k.o2n.extent_int(0) != 1) Kokkos::realloc(csc_k.o2n, 1);
+  if (csc_hr) Kokkos::deep_copy(csc_k.o2n, 0.0);
   csc_k.n = vgd_n;
   csc_k.em = csc_em;
   csc_k.arad = arad;
@@ -1456,8 +1458,18 @@ void RadiationVet::CscStep() {
   csc_t = t;
   csc_nxv = true;
   if (!csc_hr) CscBudget(dt);
+  // (hrflux: the outflows that took the step form, I_o < 0 of the second-order relation)
+  Real o2n = 0.0;
+  if (csc_hr) {
+    Kokkos::deep_copy(o2n, Kokkos::subview(csc_k.o2n, 0));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &o2n, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  }
   if (global_variable::my_rank == 0) {
-    std::printf("CSC cycle %d sweep %.4e s\n", pm->ncycle, tsw);
+    std::printf("CSC cycle %d sweep %.4e s", pm->ncycle, tsw);
+    if (csc_hr) std::printf(" step fallbacks %.0f", o2n);
+    std::printf("\n");
   }
 }
 
