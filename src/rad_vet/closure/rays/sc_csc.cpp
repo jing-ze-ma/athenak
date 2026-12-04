@@ -198,7 +198,12 @@ void RadiationVet::CscInit() {
        " reflecting x1 faces;");
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
        " a periodic x1 slab, open x2 / x3 slab faces;");
-  need(t2_beonly, " time_scheme other than be;");
+  need(t2_beonly || csc_hr, " time_scheme other than be;");
+  // (hrflux: the closure of the staggered F solve's kinetic share; no balance on the
+  // rays' own face sums, no emission step)
+  need(!csc_hr || (!cscz_on && !csc_em && cln_fsolve && cln_fkin && !cln_fwb &&
+                   !cln_fcone), " hrflux with csc_zones or csc_emit, without "
+       "clean_stag_fsolve + clean_stag_fkin, or with clean_stag_fwb, flux_cone;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;
@@ -1320,7 +1325,8 @@ void RadiationVet::CscStep() {
   if (!csc_bal) CscBalance();
   csc_k.on = true;
   csc_k.mode = 0;
-  csc_k.q = 1.0/(c_light*dt);
+  // (hrflux: the first step and the steady_init passes sweep the steady closure, q = 0)
+  csc_k.q = (csc_hr && (pm->ncycle == 0 || cln_insteady)) ? 0.0 : 1.0/(c_light*dt);
   if (csc_em) {CscEmit(0, dt);}   // (C3: the lower-bound temperature)
   Kokkos::fence();
   Kokkos::Timer tm;
@@ -1361,6 +1367,7 @@ void RadiationVet::CscStep() {
   const Real cdt = c_light*dt;
   auto xw_ = csc_xw, bw_ = csc_bw;
   const bool mir = csc_mir;
+  const bool hr = csc_hr;
   auto cx1f_ = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1377,7 +1384,7 @@ void RadiationVet::CscStep() {
       for (int c = 0; c < 3; ++c) {gm_(m,1+c,k,j,i) = f[c];}
       return;
     }
-    u0_(m,VET_E,k,j,i) = e;
+    if (!hr) u0_(m,VET_E,k,j,i) = e;
     // the exchange with the gas, c dt sum_d w_d (1, n_d) (chi_d I_d - S_d)
     const Real chi = exp(cs_(m,0,k-ks+wb,j-js+wb,i));
     const Real sr = ck_.sr.extent(0) ? ck_.sr(m,k,j,i) : 0.0;
@@ -1409,6 +1416,15 @@ void RadiationVet::CscStep() {
         nx_(s,n+d) = (nb > 0.0) ? ew*dir_(d,3)*bw_(sd,d)/nb : ew*dir_(d,3);
       }
     }
+    if (hr) {
+      // hrflux: the rays re-anchored to the moments' E, their shape kept (I^n of the
+      // next step; an empty cell isotropic)
+      const Real el = fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
+      for (int d = 0; d < (mir ? 2*n : n); ++d) {
+        nx_(s,d) = (e > 0.0) ? nx_(s,d)*(el/e) : ((d < n) ? el : nx_(s,d));
+      }
+      return;
+    }
     if (g.slab) {
       for (int c = 0; c < 3; ++c) {u0_(m,VET_F1+c,k,j,i) = cl*f[c];}
     } else {
@@ -1421,7 +1437,7 @@ void RadiationVet::CscStep() {
   });
   csc_t = t;
   csc_nxv = true;
-  CscBudget(dt);
+  if (!csc_hr) CscBudget(dt);
   if (global_variable::my_rank == 0) {
     std::printf("CSC cycle %d sweep %.4e s\n", pm->ncycle, tsw);
   }

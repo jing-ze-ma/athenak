@@ -178,7 +178,9 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
         if (!cub) {
           const Real dd = x.cs(m,CLN_D11+dir,k,j,i);
           x.w(m,CLW_L+3*dir,k,j,i) = (1.0 - wc)*a;
-          x.w(m,CLW_L+3*dir+1,k,j,i) = wc*((dd - sr*sr)*jc - dd*ec);
+          // (hrflux: the share's stress the rays' half-range face stresses, HrStress)
+          x.w(m,CLW_L+3*dir+1,k,j,i) = wc*((x.hr ? HrStress(x, e, dir, m, k, j, i) :
+                                                   (dd - sr*sr)*jc) - dd*ec);
           x.w(m,CLW_L+3*dir+2,k,j,i) = wc;
           // F of the low face, for the exchange (multi-D: the last F solve's)
           x.w(m,FluxLine::Cy(dir),k,j,i) = fc(m,(fk && x.multi_d) ? CLF_N+2 : CLF_N,k,

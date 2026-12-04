@@ -56,7 +56,7 @@ void RadiationVet::InitArrays() {
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
     Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere,
-                                                cln_rfh),
+                                                cln_rfh, csc_hr),
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {
@@ -299,6 +299,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
+  x.hr = csc_hr;
   x.fs = false;
   x.fd = cln_fsolve && cln_fkin;
   x.gf = cln_gflux;

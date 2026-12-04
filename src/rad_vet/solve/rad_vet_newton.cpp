@@ -649,6 +649,10 @@ void RadiationVet::FaceBracket() {
       const Real fr0 = RayFace(x, dir, m, k, j, i);
       const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
       if (bf) return;
+      if (x.hr) {   // (hrflux: no bracket; the half ranges are the csc rays' face sums)
+        x.fc[dir](m,x.fdg,k,j,i) = 0.0;
+        return;
+      }
       // (csc_zones: an interface face keeps the MOM cell's own half range, CscZFaces, and
       // no lagged thin flux; the rays' net face flux is not the MOM cell's outflow)
       if (x.cz.extent_int(0) > 0 &&

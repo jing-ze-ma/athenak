@@ -52,7 +52,7 @@ void RadiationVet::BuildClosure() {
   if (cln_edd) {
     ClosureEddington();
   } else {
-    PredictState(true);
+    PredictState(!csc_hr);   // (hrflux: the rays' step ends at the current state)
     TraceRays();
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
     ClosureFill();
@@ -520,6 +520,8 @@ void RadiationVet::TraceRays() {
   if (cln_ring) {   // (the sc rays: each set's sweep in RingMoments)
     ScSource();
     RingSets(tc, pmy_pack->pmesh->ncycle);
+  } else if (csc_hr) {
+    CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
     ScBuild();
     if (cln_scmem) ScTopCopy();

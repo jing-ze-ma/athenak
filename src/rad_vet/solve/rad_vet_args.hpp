@@ -189,9 +189,9 @@ constexpr int CLN_N = 50;
 constexpr int CLN_HO = CLN_KP;
 constexpr int CLN_NHO = CLN_HO + 6;
 
-// the slots of cln_s
-inline int NumClosureSlots(const bool cub, const bool ho = false) {
-  return cub ? (ho ? CLN_NHO : CLN_F1) : CLN_FH;
+// the slots of cln_s (kp: also k+, hrflux's stress)
+inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {
+  return cub ? (ho ? CLN_NHO : CLN_F1) : (kp ? CLN_N : CLN_FH);
 }
 
 // cell moments (D, h+-, C1, J, k+); the others are face sums
@@ -314,6 +314,7 @@ struct SolveArgs {
   bool drag;                   // clean_stag_vimp: implicit gas velocity
   bool upw;                    // clean_stag_upwind: donor-cell advective flux
   bool fwc;                    // al, ar and the cross factor from CLF_QL
+  bool hr;                     // hrflux: the csc rays' half ranges and stresses
   bool sar;                    // streaming share's net flux in area form
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)

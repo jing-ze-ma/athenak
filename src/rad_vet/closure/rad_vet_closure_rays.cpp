@@ -202,6 +202,10 @@ void RadiationVet::ClosureFromSc() {
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
+  // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array)
+  const bool hr = csc_hr;
+  auto cnx_ = csc_nx;
+  auto cst_ = csc_k.st;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
@@ -270,7 +274,7 @@ void RadiationVet::ClosureFromSc() {
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
       const Real nv[3] = {nx, ny, nz};
-      const Real iv = r[d];
+      const Real iv = hr ? cnx_(cst_(m,k,j,i),d) : r[d];
       const Real a = dir_(d,3)*iv;
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {

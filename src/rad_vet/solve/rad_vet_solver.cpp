@@ -98,6 +98,11 @@ void RadiationVet::FaceCoefficients() {
       auto minmod = [](const Real a, const Real b) {
         return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
       };
+      if (px->hr) {   // (hrflux: the upwind cells' own half ranges, the rays' face sums)
+        fc(m,CLF_HP,k,j,i) = cs(m,CLN_HP+dir,kl,jl,il);
+        fc(m,CLF_HM,k,j,i) = cs(m,CLN_HM+dir,k,j,i);
+        return;
+      }
       const Real hpl = hp(kl,jl,il);
       const Real hpf = hpl + 0.5*minmod(hpl - hp(kl-dk,jl-dj,il-di), hp(k,j,i) - hpl);
       const Real hmr = hm(k,j,i);

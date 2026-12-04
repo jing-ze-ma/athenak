@@ -236,6 +236,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // csc (FELIM3 C1, read only when named): the intensities of a fixed set are the state
   // (rays/sc_csc.cpp); csc_reach: extra width of its loss-table search (beyond the reach)
   csc_on = pin->DoesParameterExist("rad_vet","csc") && pin->GetBoolean("rad_vet","csc");
+  // hrflux (read only when named; tdholo/DESIGN_FLUX.md): the moments stay the state, their
+  // face fluxes and stresses take the half ranges of csc rays swept as a time-dependent
+  // closure (not state, re-anchored to E each step)
+  csc_hr = pin->DoesParameterExist("rad_vet","hrflux") &&
+           pin->GetBoolean("rad_vet","hrflux");
+  csc_on = csc_on || csc_hr;
+  cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");
