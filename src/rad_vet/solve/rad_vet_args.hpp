@@ -190,7 +190,8 @@ constexpr int CLN_HO = CLN_KP;
 constexpr int CLN_NHO = CLN_HO + 6;
 
 // hrflux: the optical depth of a face below which its LO flux is the rays' half ranges
-constexpr Real kHrTau0 = 0.3;
+// (QD_RECIPE: 0.1)
+constexpr Real kHrTau0 = 0.1;
 
 // the slots of cln_s (kp: also k+, hrflux's stress)
 inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {

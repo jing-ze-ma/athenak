@@ -1318,7 +1318,6 @@ void RadiationVet::CscStep() {
   if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto iw_ = iw;
   CscSource();
   ScCutSet();
   csc_k.in = csc_in;
@@ -1430,15 +1429,7 @@ void RadiationVet::CscStep() {
         nx_(s,n+d) = (nb > 0.0) ? ew*dir_(d,3)*bw_(sd,d)/nb : ew*dir_(d,3);
       }
     }
-    if (hr) {
-      // hrflux: the rays re-anchored to the moments' E, their shape kept (I^n of the
-      // next step; an empty cell isotropic)
-      const Real el = fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
-      for (int d = 0; d < (mir ? 2*n : n); ++d) {
-        nx_(s,d) = (e > 0.0) ? nx_(s,d)*(el/e) : ((d < n) ? el : nx_(s,d));
-      }
-      return;
-    }
+    if (hr) return;   // (hrflux: the rays are the closure's shapes only, never rescaled)
     if (g.slab) {
       for (int c = 0; c < 3; ++c) {u0_(m,VET_F1+c,k,j,i) = cl*f[c];}
     } else {
