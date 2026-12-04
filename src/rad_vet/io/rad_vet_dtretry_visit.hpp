@@ -46,9 +46,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("force_ref", force_ref);
   v.view("arad_ref", arad_ref);
   v.view("esrc", esrc);
-  v.view("cscz_z", cscz_z);
-  v.value("cscz_gdt", cscz_gdt);
-  v.value("cscz_xdt", cscz_xdt);
   v.value("esrc_on", esrc_on);
   v.value("vsrc_noes", vsrc_noes);
   v.value("fl_on", fl_on);
@@ -879,6 +876,24 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("csc_tn", csc_tn);
   v.view("csc_bn", csc_bn);
   v.view("csc_fl", csc_fl);
+  v.value("cscz_on", cscz_on);
+  v.value("cscz_taus", cscz_taus);
+  v.value("cscz_ssw", cscz_ssw);
+  v.value("cscz_ztol", cscz_ztol);
+  v.value("cscz_cap", cscz_cap);
+  v.value("cscz_gas", cscz_gas);
+  v.value("cscz_emit", cscz_emit);
+  v.value("cscz_all", cscz_all);
+  v.view("cscz_z", cscz_z);
+  v.value("cscz_xdt", cscz_xdt);
+  v.value("cscz_gdt", cscz_gdt);
+  v.view("cscz_u", cscz_u);
+  v.view("cscz_r", cscz_r);
+  v.view("cscz_o", cscz_o);
+  for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("cscz_f[]", cscz_f[q0_]);}
+  v.value("cscz_res", cscz_res);
+  v.value("cscz_rz", cscz_rz);
+  v.value("cscz_rzk", cscz_rzk);
 }
 
 // not visited (pointers, const, threads, timers, MPI, ...):
