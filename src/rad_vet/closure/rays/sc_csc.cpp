@@ -135,7 +135,15 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
       for (int jj = 0; jj < nj; ++jj) {
         const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
         const bool vl = g.Out(jw, kw);
-        const int jc = g.J(jw), kc = g.K(kw);
+        const int jc = g.J(jw), kc = g.K(kw), ig = c.ox(m) - is + ic;
+        // a real reader whose gather cannot reach u's column adds 0: skipped (rx is
+        // measured on the real cells only)
+        auto far = [&](const int e) {
+          if (vsh || vl) {return false;}
+          const int r = c.rx(ig, e);
+          return (nj == 2*X + 2 && (jw - ju > r || ju - jw > r)) ||
+                 (nk == 2*X + 2 && (kw - ku > r || ku - kw > r));
+        };
         Real x = 0.0;
         int jc0, kc0;
         if (g.tg && jw != jc) {
@@ -147,6 +155,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           for (int a = c.ta(q); a < c.ta(q + 1); ++a) {
             const int e = c.te(a);
             const Real we = c.tw(a);
+            if (far(e)) {continue;}
             CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                      !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0,
                      kc0,
@@ -156,6 +165,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           }
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
+          if (far(e)) {continue;}
           CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                    !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
                    [&](const int iu, const int J, const int K, const Real w) {
@@ -474,6 +484,9 @@ void RadiationVet::CscBuild() {
   // every donor within the band (its depth vgd_w, widened by vgd_xr = csc_xr) of the
   // reader's own column
   int need = 0;
+  Kokkos::realloc(csc_k.rx, csc_k.n1g, n);
+  auto rx_ = csc_k.rx;
+  auto ox_ = csc_k.ox;
   Kokkos::parallel_reduce("vet_csc_xr", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*n*nkji),
   KOKKOS_LAMBDA(const int idx, int &mx) {
@@ -496,9 +509,16 @@ void RadiationVet::CscBuild() {
       e = (xk > e) ? xk : e;
     });
     mx = (e > mx) ? e : mx;
+    Kokkos::atomic_max(&rx_(ox_(m) + i - is, d), e);
   }, Kokkos::Max<int>(need));
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &need, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+  {
+    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rx_);
+    MPI_Allreduce(MPI_IN_PLACE, rh.data(), static_cast<int>(rh.size()), MPI_INT, MPI_MAX,
+                  MPI_COMM_WORLD);
+    Kokkos::deep_copy(rx_, rh);
+  }
 #endif
   if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> csc footprints: donors up to %d cells from the reader's column "

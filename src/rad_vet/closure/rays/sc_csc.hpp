@@ -247,6 +247,7 @@ struct CscK {
   Kokkos::View<int8_t*, DevMemSpace> zg;
   DvceArray1D<int> ox;
   int n1g = 1;
+  DvceArray2D<int> rx;   // (global shell, d): the farthest donor column (CscReaders)
   DvceArray2D<Real> ps;
   DvceArray4D<Real> sr;
   // O(v/c) (C2): Cartesian beta(m, 3, k, j, i), cells with ghosts (empty: static); a
