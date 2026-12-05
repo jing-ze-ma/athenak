@@ -1,0 +1,9 @@
+# BENCHX common physics/layer keys (production BSG deck deckL = freshprep bsg_wngl_fresh + 30zj/IA12 migrations, merge_lat removed)
+# + AC64 TASK keys (NOTE 2026-12-04d) except: radial stretch kept ON (Linhao piecewise faces), so layer_x1 = logical block edges 35:65 (physical faces 64/192 = 37.5/60 Rsun)
+KC="problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64"
+# AC64 exact (stretch off, uniform dr 0.234 Rsun), for the cross-check arm only
+KAC="problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level mesh/use_grid_stretch_r_poly=false meshblock/nx1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:3.82635e12 mesh/layer_order=column mesh/layout_tile_x1=64 problem/star_bc_outer=copy problem/star_bc_outer_r2=false"
+# GPU lateral layout (40 MeshBlocks 64^3)
+KGPU="meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64"
+# outputs off except hst every cycle; no rst
+OFF="output2/dt=1e30 output2/dcycle=1000000 output3/dcycle=1000000 output6/dcycle=1000000 output5/dt=1e30"
