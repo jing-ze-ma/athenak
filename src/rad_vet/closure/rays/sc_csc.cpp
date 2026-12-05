@@ -281,9 +281,6 @@ void RadiationVet::CscInit() {
               ");";
     }
   }
-  // (hrflux on sp: HrShapesSph reads donors across a phi wedge's or theta seam's ghosts
-  // without their direction maps and interpolation yet)
-  need(!csc_hr || (g.sm == 0 && g.tg == 0), " hrflux on a phi wedge or a theta seam;");
   if (!lack.empty()) {CscFatal("C1 does not cover:" + lack);}
   csc_k.g = g;
   csc_k.x1f = vgd_x1f;   // (CscCand marks route C's reads in every sweep from now on)
@@ -451,6 +448,8 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
     cp(csc_k.ta, ta, "csc_ta");
     cp(csc_k.te, te, "csc_te");
     cp(csc_k.tw, tw, "csc_tw");
+    cp(csc_k.tm, tm, "csc_tm");
+    cp(csc_k.tv, tv, "csc_tv");
     if (global_variable::my_rank == 0) {
       std::printf("<rad_vet> csc theta seam: %zu interpolated reads (adjoint lists) "
                   "on %d ghost rows\n", te.size(), 2*tg);
@@ -599,10 +598,10 @@ void RadiationVet::CscBuild() {
     CscReaders(ck_, dir_, d, m, i, ju, ku, is, ie, fst, tp, X, cx1v, cx1f,
                [&](const int ic, const int jc, const int kc, const Real x, const bool vsh,
                    const bool vl) {
-      // (hrflux: the readers in the shell above, below, or beyond the mesh there; beyond
-      // a theta wall, its mirror cell's, HrShapesSph)
-      if (ic > i) {ch += x;}
-      if (ic < i) {cl += x;}
+      // (hrflux: the readers in the shell above, below, or beyond the mesh there; not
+      // beyond a theta wall, whose share stays with u, HrShapesSph)
+      if (ic > i && (vsh || !vl)) {ch += x;}
+      if (ic < i && (vsh || !vl)) {cl += x;}
       if (vsh || vl) {
         xs += x;
         if (vl && !vsh) {ws += x;}   // (beyond a theta wall)

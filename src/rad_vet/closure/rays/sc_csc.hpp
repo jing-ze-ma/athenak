@@ -246,6 +246,10 @@ struct CscK {
   // the reader directions te whose ghost value holds d with weight tw
   DvceArray1D<int> ta, te;
   DvceArray1D<Real> tw;
+  // (hrflux: the forward lists, 3 per (c, d): the image's directions tm, weights tv;
+  // -1: none, HrShapesSph)
+  DvceArray1D<int> tm;
+  DvceArray1D<Real> tv;
   // route (C) zones (C2): the global zone map (1 DOM, 0 MOM; empty: all DOM) on global
   // (shell, row, column), each block's first global shell; a MOM cell's given value P
   // (ps, st; read as I, phi = 1); the DOM cells' isotropic source sr (m, k, j, i cells
