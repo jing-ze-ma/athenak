@@ -162,8 +162,9 @@
             }
             int jb, kb;
             Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
-            CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk, l == lcb,
-                     inw && l == n1 - 1 && (x1f_(m) & 2), cx1v, cx1f, jb, kb,
+            CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk,
+                     l == 0 && (csc_.x1f(m) & 1), inw && l == n1 - 1 && (x1f_(m) & 2),
+                     cx1v, cx1f, jb, kb,
                      [&](const int iu, const int J, const int K, const Real a) {
               ga += a;
               if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)

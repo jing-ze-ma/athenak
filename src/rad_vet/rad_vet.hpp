@@ -1751,6 +1751,8 @@ class RadiationVet {
   // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the
   // restart's cell-sized csc_nx (m, d, k, j, i; CscUnpack, a read: CscInit repacks it)
   DvceArray2D<Real> csc_in, csc_nx;   // I^n, the last sweep
+  DvceArray2D<Real> csc_io;           // (hrflux, sdirk2 stage 2: its old vector)
+  bool csc_s2 = false;                // (csc_io formed for this stage 2)
   DvceArray2D<Real> csc_lt, csc_xt;   // loss L and its outflow part
   DvceArray2D<Real> csc_lh;   // (hrflux: L's readers in the shell above (d), below (n + d),
                               //  beyond the mesh there included)

@@ -299,7 +299,7 @@ void CscCand(const CscK &c, const ScLG &lg, const VX &cx1v, const VX &cx1f, cons
   const int sj = lg.Sj(m, js), sk = lg.Sk(m, ks);
   int jb, kb;
   CscVisit(c.g, dir(d,0), dir(d,1), dir(d,2), m, i, j + sj, k + sk,
-           l == lcut && (c.x1f(m) & 1), l == n1 - 1 && (c.x1f(m) & 2), cx1v, cx1f, jb, kb,
+           l == 0 && (c.x1f(m) & 1), l == n1 - 1 && (c.x1f(m) & 2), cx1v, cx1f, jb, kb,
            [&](const int iu, const int J, const int K, const Real) {
     if (iu >= 0) {f(iu, K - sk, K - sk, J - sj, J - sj, d);}
   });

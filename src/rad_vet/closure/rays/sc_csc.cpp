@@ -31,6 +31,7 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_csc.hpp"
 #include "utils/repro_sum.hpp"
 #include "eos/eos.hpp"
@@ -224,7 +225,7 @@ void RadiationVet::CscInit() {
   need(!vgd_csg, " the cubed sphere (stage C5);");
   need(!ScRotOn() && cln_ring == 0 && !vgd_xf, " a rotating set or the ring (the thin "
        "zone needs a fixed set: vet_gd_rotate_dt = 0, ring = off);");
-  need(!cln_rcut_on && vray_icut == 0, " the ray cut (ray_cut = false);");
+  need(csc_hr || (!cln_rcut_on && vray_icut == 0), " the ray cut (ray_cut = false);");
   need(!pm->layered && !pm->multilevel, " layers, SMR/AMR;");
   need(vgd_lg.on, " <mesh>/layout_invariant_mode = tile (the global gather index);");
   need(!vgd_pol && !vgd_sth && !vgd_gband, " the full sphere, a theta stretch, "
@@ -1574,8 +1575,39 @@ void RadiationVet::CscStep() {
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   CscSource();
+  // (hrflux, several MeshBlocks along x1: the cut shell's donor shell in its block)
+  if (csc_hr && vgd_nb1 > 1 && vray_icut > 0 && vray_icut % id.nx1 == 0) {--vray_icut;}
   ScCutSet();
-  csc_k.in = csc_in;
+  // (hrflux, a sdirk2 stage: the rays' step is the stage's, h = g dt, from its old vector:
+  // stage 1 I^n, stage 2 I^n + a (I1 - I^n), a = (1 - g)/g, floored at 0, counted)
+  const bool stg = csc_hr && (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  const bool s2 = stg && t2_solve == VET_T2S_STAGE2;
+  if (s2 && !csc_s2) {
+    if (csc_io.extent(0) != csc_in.extent(0) || csc_io.extent(1) != csc_in.extent(1)) {
+      csc_io = DvceArray2D<Real>("csc_io", csc_in.extent(0), csc_in.extent(1));
+    }
+    auto in_ = csc_in, nx_ = csc_nx, io_ = csc_io;
+    const Real a = (dt - dt_sub)/dt_sub;
+    const int n = vgd_n, nc = csc_in.extent_int(1);
+    Real nneg = 0.0;
+    Kokkos::parallel_reduce("vet_csc_io", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            csc_in.extent_int(0)*nc),
+    KOKKOS_LAMBDA(const int t, Real &ng) {
+      const int s = t/nc, c = t % nc;
+      const Real v = (c < n) ? in_(s,c) + a*(nx_(s,c) - in_(s,c)) : in_(s,c);
+      if (v < 0.0) ng += 1.0;
+      io_(s,c) = fmax(v, 0.0);
+    }, nneg);
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &nneg, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (nneg > 0.0 && global_variable::my_rank == 0) {
+      std::printf("CSC cycle %d sdirk2 stage-2 old rays floored at 0: %.0f\n",
+                  pm->ncycle, nneg);
+    }
+  }
+  csc_s2 = s2;
+  csc_k.in = s2 ? csc_io : csc_in;
   csc_k.nx = csc_nx;
   csc_k.lt = csc_lt;
   csc_k.bt = csc_bt;
@@ -1594,12 +1626,52 @@ void RadiationVet::CscStep() {
   csc_k.op = opac;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
-  if (!csc_bal) CscBalance();
+  if (!csc_bal) {   // (the balance sweeps the whole column: no ray cut)
+    const int ic = vray_icut;
+    vray_icut = 0;
+    ScCutSet();
+    CscBalance();
+    vray_icut = ic;
+    ScCutSet();
+  }
+  if (csc_hr && vray_icut > 0) {
+    // (hrflux, the ray cut: below it the closure rays are the diffusion limit of the
+    // state, ThickI; the cut shell's outward rays read it, ph I, in the shell below)
+    SolveArgs x = MakeArgs();
+    auto x3v = pmy_pack->pcoord->x3v;
+    auto iw_ = iw;
+    auto vi_ = vgd_i;
+    auto dir_ = vgd_dir;
+    auto lcv_ = vgd_lcv;
+    const CscK ck = csc_k;
+    const int icut = vray_icut, nd = vgd_n, isb = id.is;
+    const int ok = vgd_w - id.ks, og = vgd_w - id.js;
+    const Real icl = 1.0/c_light;
+    par_for("vet_csc_thk", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is,
+            id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const int st = ck.st(m,k,j,i), sd = ck.sd(m,k,j,i);
+      if (ck.ox(m) + i - isb >= icut || st < 0) return;
+      const bool dn = (i == isb + lcv_(m) - 1);
+      Real e[3][3];
+      ThickFrame(x, x3v, m, k, j, i, e);
+      const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
+                         iw_(m,VET_IW_F3,k,j,i)};
+      for (int d = 0; d < nd; ++d) {
+        const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        const Real v = ThickI(e, f, iw_(m,VET_IW_EN,k,j,i), icl, nv);
+        ck.nx(st,d) = v;
+        ck.nx(st,ck.oo+d) = v;
+        if (dn) {vi_(m,d,k+ok,j+og,i) = ck.ph(sd,d)*v;}
+      }
+    });
+  }
   csc_k.on = true;
   csc_k.mode = 0;
   // (hrflux: BuildClosure's sweep and the steady_init passes sweep the steady closure,
   // q = 0; a step's sweeps are its backward-Euler steps from I^n)
-  csc_k.q = (csc_q0 || (csc_hr && cln_insteady)) ? 0.0 : 1.0/(c_light*dt);
+  csc_k.q = (csc_q0 || (csc_hr && cln_insteady)) ? 0.0
+                                                    : 1.0/(c_light*(stg ? dt_sub : dt));
   if (csc_em) {CscEmit(0, dt);}   // (C3: the lower-bound temperature)
   Kokkos::fence();
   Kokkos::Timer tm;
