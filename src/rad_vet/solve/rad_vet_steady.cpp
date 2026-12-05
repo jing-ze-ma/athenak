@@ -211,6 +211,19 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     csc_t = -1.0e300;
     cscz_gdt = pm->dt;
   }
+  // hrflux, sph: the cell F (r, theta) takes the thin share of HrCellFlux, w c E g with
+  // the rays' flux factor g, so the first step starts at it (no cycle-0 transient)
+  if (csc_hr && pm->use_spherical_polar) {
+    SolveArgs x = MakeArgs();
+    par_for("cln_steady_hrf", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+      for (int c = 0; c < 2; ++c) {
+        u0_(m,VET_F1+c,k,j,i) += w*(cl*u0_(m,VET_E,k,j,i)*x.hrg(m,c,k,j,i) -
+                                    u0_(m,VET_F1+c,k,j,i));
+      }
+    });
+  }
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   if (cln_mdcap) {   // wb_arad_md: the reference in the ghosts, read by the hydro walks
