@@ -262,6 +262,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // hrflux_table_mb (hrflux; default 1024): the readers' pair table hr_c per rank in MB,
+  // shells taken in chunks that fit (bitwise for any value)
+  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
+    hr_tmb = pin->GetReal("rad_vet","hrflux_table_mb");
+  }
   // csc_split_spread (0 off = 8 x 8, 2..8; default 4 under hrflux, else off): a cell whose
   // corners reach two upwind shells takes sub-rays from its corners' spread, at least
   // this many per side (CscVisit), not 8 x 8

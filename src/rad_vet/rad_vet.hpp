@@ -1758,6 +1758,7 @@ class RadiationVet {
   Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // (HrBooks: before the solve)
   bool hr_have = false;           // (hr_q, hr_c, hr_s are of csc_nx and csc_ph: HrShapes)
   int hr_nsw = 2;                 // (hrflux_sweeps: closure sweeps per stage, HrSweep)
+  double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
   int csc_sx = 0;                // (csc_split_spread: CscGeo sx, CscVisit)
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
