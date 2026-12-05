@@ -228,8 +228,8 @@ void RadiationVet::ClosureFromSc() {
   // (in device memory, RayFaceSums)
   cln_gdx = DevArgs(x, 3);
   const SolveArgs *px = cln_gdx;
-  // clean_ray_cut: below the cut vgd_i holds the diffusion limit
-  if (vgd_on && vray_icut > 0) {
+  // clean_ray_cut: below the cut vgd_i holds the diffusion limit (hrflux: csc_nx, CscStep)
+  if (vgd_on && vray_icut > 0 && !hr) {
     const Real ic = 1.0/c_light;
     // (one team per cell, lanes along the directions: contiguous stores)
     // (several levels: each block its own cut cells, ScCutSet)
