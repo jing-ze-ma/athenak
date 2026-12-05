@@ -241,8 +241,7 @@ void RadiationVet::CscInit() {
        " a periodic x1 slab, open x2 / x3 slab faces;");
   // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
   need(t2_beonly || csc_hr, " time_scheme other than be;");
-  need(t2_beonly || !hr_ff, " hrflux_face_f with time_scheme other than be;");
-  need(!hr_ff || !vgd_csg, " hrflux_face_f on the cubed sphere;");
+  need(!hr_rd || !vgd_csg, " hrflux_ray_drag on the cubed sphere;");
   need(!vgd_csg || (!cscz_on && !csc_em), " csc_zones or csc_emit on the cubed sphere;");
   // (hrflux: the qd LO's cell F rows on the Cartesian slab, spherical polar or the cubed
   // sphere; no F of the face solve, no emission step)

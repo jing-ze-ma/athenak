@@ -42,7 +42,7 @@ namespace radvet {
 //! into CLF_DS (save) or back (a rejected stage's write-backs are discarded)
 
 void RadiationVet::FluxMemoryKeep(const bool save) {
-  if (!cln_fsolve || !cln_fkin) return;
+  if ((!cln_fsolve || !cln_fkin) && !hr_ff) return;   // (hrflux_face_f: F_v)
   if (!cln_init) InitArrays();
   auto AL = Kokkos::ALL;
   for (auto fc : {cln_fc1, cln_fc2, cln_fc3}) {
@@ -60,7 +60,7 @@ void RadiationVet::FluxMemoryKeep(const bool save) {
 
 void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
                                  const Real w1, const Real w0) {
-  if (!cln_fsolve || !cln_fkin) return;
+  if ((!cln_fsolve || !cln_fkin) && !hr_ff) return;   // (hrflux_face_f: F_v)
   for (auto fc : {cln_fc1, cln_fc2, cln_fc3}) {
     par_for("cln_dinc", DevExeSpace(), 0, fc.extent_int(0) - 1, 0, fc.extent_int(2) - 1,
             0, fc.extent_int(3) - 1, 0, fc.extent_int(4) - 1,

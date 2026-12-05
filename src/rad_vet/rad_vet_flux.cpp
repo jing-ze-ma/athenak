@@ -769,7 +769,9 @@ void RadiationVet::HrCellFlux(const int e) {
 //! \brief hrflux_face_f (TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2), at WriteBack: each
 //! face's F (CLF_N, WriteBack's f0x) is the energy flux Phi that moved E (CLF_PT;
 //! FaceFlux on physical faces), so the energy flux is the momentum F exactly; inner faces
-//! keep the telegraph branch's flux (HrBranch) as the next step's memory F_v (CLF_N + 3).
+//! keep the telegraph branch's flux (HrBranch) as the next step's memory F_v (CLF_N + 3),
+//! a converged solve's only; a sdirk2 stage's also its slope (CLF_KD, CLF_KD + 1), as
+//! clean_stag_fkin's d (FluxMemoryInc), and both tied across MeshBlock faces (CsFaceTie).
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share, or
 //! with hrflux_ray_drag the w blend of the rows and the csc rays' cell drag, the Pi
 //! jumps then following from the F-row identity (a phi ring's mean: the sp L_z lever of
@@ -779,6 +781,9 @@ void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
+  const bool dok = cln_dok;
+  const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
+                 ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
   for (int dir = 0; dir < x.nf; ++dir) {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -787,10 +792,13 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const bool b = IsBoundaryFace(x, dir, m, k, j, i);
       const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      fc(m,CLF_N+3,k,j,i) = b ? 0.0 : HrBranch(x, CLW_X, dir, m, k, j, i);
+      const Real v = b ? 0.0 : HrBranch(x, CLW_X, dir, m, k, j, i);
+      if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
+      if (dok) fc(m,CLF_N+3,k,j,i) = v;
       fc(m,CLF_N,k,j,i) = f;
     });
   }
+  CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
   // (the force the gas takes this solve, sum V chi_T hr_f/c, printed)
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3, is = id.is, js = id.js, ks = id.ks;
   Real fg[3];
