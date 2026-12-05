@@ -20,6 +20,7 @@
         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
         // its value. br: 0 top-shell inflow, 1 radial ray at the outward turn, 2 upwind
         const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
+        const CscK &csc_ = *pcs_;
         if (csc_.on) {   // <rad_vet>/csc (CscCell): the donors' P from the band
           const int p0 = bl_(m,0), j0 = bl_(m,1), k0 = bl_(m,2);
           bool dfd = false;

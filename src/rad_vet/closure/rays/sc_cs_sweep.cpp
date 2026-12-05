@@ -81,7 +81,9 @@ void RadiationVet::ScCsSweepT() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
+  // <rad_vet>/csc (rays/sc_csc.hpp; off in closure sweeps): read in device memory, not
+  // captured (the shell kernels' launch-bounded functors stay small: CUDA)
+  const CscK *pcs_ = SolveDev(csc_k, 6);
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
