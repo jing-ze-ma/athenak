@@ -1681,36 +1681,19 @@ void RadiationVet::CscStep() {
   if (csc_hr && vgd_nb1 > 1 && vray_icut > 0 && vray_icut % id.nx1 == 0) {--vray_icut;}
   ScCutSet();
   // (hrflux, a sdirk2 stage: the rays' step is the stage's, h = g dt, from its old vector:
-  // stage 1 I^n, stage 2 I^n + a (I1 - I^n), a = (1 - g)/g, floored at 0, counted)
+  // stage 1 I^n, keeping its transport in (CscK gs); stage 2 I^n + a (I1 - I^n), a =
+  // (1 - g)/g, limited to >= 0 by construction (mode 3 below)
   const bool stg = csc_hr && (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   const bool s2 = stg && t2_solve == VET_T2S_STAGE2;
-  if (s2 && !csc_s2) {
-    if (csc_io.extent(0) != csc_in.extent(0) || csc_io.extent(1) != csc_in.extent(1)) {
-      csc_io = DvceArray2D<Real>("csc_io", csc_in.extent(0), csc_in.extent(1));
-    }
-    auto in_ = csc_in, nx_ = csc_nx, io_ = csc_io;
-    const Real a = (dt - dt_sub)/dt_sub;
-    const int n = vgd_n, nc = csc_in.extent_int(1);
-    Real nneg = 0.0;
-    Kokkos::parallel_reduce("vet_csc_io", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            csc_in.extent_int(0)*nc),
-    KOKKOS_LAMBDA(const int t, Real &ng) {
-      const int s = t/nc, c = t % nc;
-      const Real v = (c < n) ? in_(s,c) + a*(nx_(s,c) - in_(s,c)) : in_(s,c);
-      if (v < 0.0) ng += 1.0;
-      io_(s,c) = fmax(v, 0.0);
-    }, nneg);
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, &nneg, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
-    if (nneg > 0.0 && global_variable::my_rank == 0) {
-      std::printf("CSC cycle %d sdirk2 stage-2 old rays floored at 0: %.0f\n",
-                  pm->ncycle, nneg);
-    }
+  if (stg && (csc_io.extent(0) != csc_in.extent(0) ||
+              csc_io.extent(1) != csc_in.extent(1))) {
+    csc_io = DvceArray2D<Real>("csc_io", csc_in.extent(0), csc_in.extent(1));
+    csc_k.gs = DvceArray2D<Real>("csc_gs", csc_in.extent(0), vgd_n);
   }
-  csc_s2 = s2;
+  if (s2 && !csc_s2) {Kokkos::deep_copy(csc_io, csc_in);}
   CscKSet();
   csc_k.in = s2 ? csc_io : csc_in;
+  csc_k.sg = stg && !s2;
   if (!csc_bal) {   // (the balance sweeps the whole column: no ray cut)
     const int ic = vray_icut;
     vray_icut = 0;
@@ -1757,6 +1740,36 @@ void RadiationVet::CscStep() {
   // q = 0; a step's sweeps are its backward-Euler steps from I^n)
   csc_k.q = (csc_q0 || (csc_hr && cln_insteady)) ? 0.0
                                                     : 1.0/(c_light*(stg ? dt_sub : dt));
+  if (s2 && !csc_s2 && csc_k.q > 0.0) {
+    // (stage 2's first sweep: Zalesak on stage 1's increment of each (cell, d), as
+    // time2_face_fct limits E's.  Out P = a (L' I_o/q + max(-X, 0)), in Q = I^n + a (in/q
+    // + max(X, 0)), X the local rest (extinction, source); R = min(1, (1 - 1e-12) Q/P)
+    // scales P: its readers' gain through the gather of mode 3 in upwind order and its
+    // mirror-wall share (vet_csc_mom), so I_old = Q - R P >= 0 and the rays' energy and
+    // momentum stay exact.  Below the ray cut nothing is limited: its ThickI is the cut
+    // shell's inflow)
+    csc_k.t2a = (dt - dt_sub)/dt_sub;
+    csc_k.icut = vray_icut;
+    csc_k.mode = 3;
+    ScSweepX1();
+    csc_k.mode = 0;
+    auto io_ = csc_io;
+    const int n = vgd_n;
+    Real nneg = 0.0;
+    Kokkos::parallel_reduce("vet_csc_io", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            csc_io.extent_int(0)*n),
+    KOKKOS_LAMBDA(const int t, Real &ng) {
+      if (io_(t/n, t % n) < 0.0) ng += 1.0;
+    }, nneg);
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &nneg, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (nneg > 0.0 && global_variable::my_rank == 0) {   // (round-off only)
+      std::printf("CLEAN WARNING cycle %d: csc sdirk2 stage-2 old I < 0 in %.0f "
+                  "(cell, direction)\n", pm->ncycle, nneg);
+    }
+  }
+  csc_s2 = s2;
   if (csc_em) {CscEmit(0, dt);}   // (C3: the lower-bound temperature)
   Kokkos::fence();
   Kokkos::Timer tm;
@@ -1797,7 +1810,9 @@ void RadiationVet::CscStep() {
   const Real cdt = c_light*dt;
   auto xw_ = csc_xw, bw_ = csc_bw;
   const bool mir = csc_mir;
-  const bool hr = csc_hr;
+  const bool hr = csc_hr, s2c = s2 && mir && csc_k.q > 0.0;
+  const int ick = vray_icut;
+  const Real dts = dt_sub;
   auto cx1f_ = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1837,12 +1852,16 @@ void RadiationVet::CscStep() {
       // (hrflux: as a rate, without c dt, so a static sweep, q = 0, gets it too and a dt
       // change keeps it)
       const int jg = o_(m,0) + j - js;
+      // (sdirk2 stage 2: the step's rate, g x this stage's + (1 - g) x stage 1's limited,
+      // R I_o in gs; hrflux: the walls take xw I_o)
       const Real vol = (hr ? 1.0 : cdt)*g.Vol(cx1f_, m, i, jg);
-      Real ew = 0.0, nb = 0.0;
+      Real ew = 0.0, nb = 0.0, e1 = 0.0;
       for (int d = 0; d < n; ++d) {
-        ew += vol*dir_(d,3)*xw_(sd,d)*nx_(s,d);
+        ew += vol*dir_(d,3)*xw_(sd,d)*nx_(s,(hr ? ck_.oo : 0) + d);
+        if (s2c && ck_.ox(m) + i - is_ >= ick) e1 += vol*dir_(d,3)*xw_(sd,d)*ck_.gs(s,d);
         nb += dir_(d,3)*bw_(sd,d);
       }
+      if (s2c) {ew = (dts*ew + (dt - dts)*e1)/dt;}
       for (int d = 0; d < n; ++d) {
         // (no direction enters here through the wall: isotropic)
         nx_(s,n+d) = (nb > 0.0) ? ew*dir_(d,3)*bw_(sd,d)/nb : ew*dir_(d,3);
