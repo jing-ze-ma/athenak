@@ -575,6 +575,10 @@ void RadiationVet::ScInit() {
     if (vgd_nb2 != 1) {
       ScFatal("vet_gd_theta_wall = mirror needs ONE MeshBlock along x2 (theta)");
     }
+    if (pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic) {
+      ScFatal("vet_gd_theta_wall = mirror on a theta-periodic mesh (a theta seam: "
+              "vet_gd_theta_wall = periodic)");
+    }
     if (vgd_ipc_on) {ScFatal("vet_gd_theta_wall = mirror: vet_gd_halo_ipc not ported");}
   }
   if (vgd_thvac > 0) {

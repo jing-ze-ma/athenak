@@ -1686,8 +1686,10 @@ void RadiationVet::CscStep() {
       // back next step into the directions that enter through the wall, as their wall
       // shares of the gather ask (w_d B_w: a uniform field is then fed as by a unit
       // inflow; channels n + d hold the energy in transit)
+      // (hrflux: as a rate, without c dt, so a static sweep, q = 0, gets it too and a dt
+      // change keeps it)
       const int jg = o_(m,0) + j - js;
-      const Real vol = cdt*g.Vol(cx1f_, m, i, jg);
+      const Real vol = (hr ? 1.0 : cdt)*g.Vol(cx1f_, m, i, jg);
       Real ew = 0.0, nb = 0.0;
       for (int d = 0; d < n; ++d) {
         ew += vol*dir_(d,3)*xw_(sd,d)*nx_(s,d);
@@ -1709,7 +1711,8 @@ void RadiationVet::CscStep() {
       u0_(m,VET_F1+2,k,j,i) = cl*(-f[0]*sp + f[1]*cp);
     }
   });
-  csc_t = t;
+  // (hrflux: a static sweep, q = 0, is no step start: the next step takes it as I^n)
+  if (!(csc_hr && csc_k.q == 0.0)) csc_t = t;
   csc_nxv = true;
   if (!csc_hr) CscBudget(dt);
   // (hrflux: the outflows whose kappa the I_o >= 0 limit lowered)
