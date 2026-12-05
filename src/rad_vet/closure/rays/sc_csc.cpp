@@ -490,7 +490,10 @@ void RadiationVet::CscBuild() {
   const bool mir = csc_mir;
   // inflow: emit at the inner face (VetBathLo), the slab's boundary beams, the top bath
   const bool emi = VetBcEmit();
-  const Real iem = emi ? VetBathLo() : 0.0;
+  // (hrflux at a flux inner face: unit shares, csc_bs; CscSource puts the diffusion
+  // limit's half range in)
+  const bool hfx = csc_hr && !emi && ibc_x1min == VET_IBC_FLUX;
+  const Real iem = hfx ? 1.0 : (emi ? VetBathLo() : 0.0);
   const Real itop = (vgd_tbath && ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   auto bmi_ = ibm_i;
   const int bmn = (vgd_slab == 1) ? ibm_nr : 0;
@@ -643,6 +646,14 @@ void RadiationVet::CscBuild() {
     CscFatal("the loss table missed readers of some cells (the adjoint is not the "
              "gather's: energy would not be conserved); raise <rad_vet>/csc_reach");
   }
+  if (!hfx) return;
+  Kokkos::realloc(csc_bs, nmb, nx3, nx2, n);
+  auto bs_ = csc_bs;
+  par_for("vet_csc_bs", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, 0, n - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
+    const int sd = ck_.sd(m,k+ks,j+js,is);
+    bs_(m,k,j,d) = ((x1f_(m) & 1) != 0 && sd >= 0) ? bt_(sd,d) : 0.0;
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -1519,6 +1530,27 @@ void RadiationVet::CscSource() {
                   fmax(opac_(m,VET_OP_T,k,j,i) - opac_(m,VET_OP_E,k,j,i), 0.0)*
                   fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
   });
+  // (hrflux, a flux inner face: the rays enter with the diffusion limit's half range of
+  // the bottom cell, E + 3 mu F/c, times the face's share)
+  if (hr && csc_bs.is_allocated()) {
+    auto &mb = pmy_pack->pmesh->mb_indcs;
+    auto bs_ = csc_bs;
+    auto bt_ = csc_bt;
+    auto dir_ = vgd_dir;
+    auto o_ = vgd_lg.o;
+    const CscK ck_ = csc_k;
+    const Real f3 = 3.0*iflux_x1min/c_light;
+    const int is = mb.is, js = mb.js, ks = mb.ks;
+    par_for("vet_csc_bfx", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, mb.nx3 - 1, 0,
+            mb.nx2 - 1, 0, vgd_n - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
+      const int sd = ck_.sd(m,k+ks,j+js,is);
+      if ((ck_.x1f(m) & 1) == 0 || sd < 0) return;
+      const Real mu = ck_.g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
+      const Real eb = fmax(iw_(m,VET_IW_EN,k+ks,j+js,is), 0.0);
+      bt_(sd,d) = bs_(m,k,j,d)*fmax(eb + f3*mu, 0.0);
+    });
+  }
   ScSource();
 }
 

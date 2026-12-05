@@ -274,6 +274,9 @@ void RadiationVet::ClosureFromSc() {
       fl[a/3][a%3] = gn.At<CLG_N>(m,a,k,j,i);
     }
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    // (hrflux: empty rays, sum w I = 0, take the outward half range; HrShapes counts)
+    Real jt = 0.0;
+    for (int d = 0; d < n && hr; ++d) jt += dir_(d,3)*cnx_(cst_(m,k,j,i),d);
     for (int d = 0; d < n; ++d) {
       const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
@@ -283,9 +286,11 @@ void RadiationVet::ClosureFromSc() {
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
       const Real nv[3] = {nx, ny, nz};
-      const Real iv = hr ? cnx_(cst_(m,k,j,i),d) : r[d];
+      const Real ie = (mu[0] > 0.0) ? 1.0 : 0.0;
+      const Real iv = hr ? ((jt > 0.0) ? cnx_(cst_(m,k,j,i),d) : ie) : r[d];
       const Real a = dir_(d,3)*iv;
-      const Real ao = hr ? dir_(d,3)*cnx_(cst_(m,k,j,i),coo+d) : a;   // (x1: I_o)
+      const Real ao = hr ? dir_(d,3)*((jt > 0.0) ? cnx_(cst_(m,k,j,i),coo+d) : ie)
+                         : a;   // (x1: I_o)
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {
         q[CLN_D11+b] += a*mu[b]*mu[b];
@@ -339,7 +344,7 @@ void RadiationVet::ClosureFromSc() {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }
-    if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
+    if (!hr && q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i);
     // vet_rotate_avg_ema_wb on the cubed sphere: FaceHalf's half ranges per cell,
     // each about the normal of the face it leaves through: CLN_HO + b = h+ out of the
@@ -375,17 +380,67 @@ void RadiationVet::HrShapes() {
   const bool sph = pmy_pack->pmesh->use_spherical_polar;
   auto sd_ = csc_k.sd;
   auto ph_ = csc_ph;
-  par_for("cln_hr_q", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+  // (empty rays, sum w I = 0: the outward half range, as ClosureFromSc; counted)
+  auto dir_ = vgd_dir;
+  auto o_ = vgd_lg.o;
+  const CscGeo g = csc_k.g;
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  // (sph: the rays' flux factor along r and theta, the thin share of HrCellFlux)
+  if (sph && hr_g.extent_int(0) != nmb) {
+    Kokkos::realloc(hr_g, nmb, 2, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  }
+  auto g_ = hr_g;
+  int ne = 0;
+  Kokkos::parallel_reduce("cln_hr_q", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*nx3*nx2*nx1),
+  KOKKOS_LAMBDA(const int t, int &cnt) {
+    const int i = is + t % nx1, j = js + (t/nx1) % nx2, k = ks + (t/(nx1*nx2)) % nx3;
+    const int m = t/(nx1*nx2*nx3), s = st_(m,k,j,i);
     const Real jj = cs(m,CLN_JR,k,j,i);
     const int sd = sph ? sd_(m,k,j,i) : -1;
+    Real jt = 0.0;
+    for (int d = 0; d < n; ++d) jt += dir_(d,3)*cnx_(s,d);
+    if (!(jt > 0.0)) ++cnt;
+    Real fr[3][3], f2[2] = {0.0, 0.0}, ja = 0.0;
+    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, fr);
     for (int d = 0; d < n; ++d) {
-      q_(m,d,k,j,i) = (jj > 0.0) ? cnx_(st_(m,k,j,i),oo+d)/jj : 0.0;
+      const Real mr = fr[0][0]*dir_(d,0) + fr[0][1]*dir_(d,1) + fr[0][2]*dir_(d,2);
+      const Real io = (jt > 0.0) ? cnx_(s,oo+d) : ((mr > 0.0) ? 1.0 : 0.0);
+      const Real iv = dir_(d,3)*((jt > 0.0) ? cnx_(s,d) : ((mr > 0.0) ? 1.0 : 0.0));
+      q_(m,d,k,j,i) = (jj > 0.0) ? io/jj : 0.0;
       if (sd >= 0) q_(m,d,k,j,i) *= ph_(sd,d);
+      ja += iv;
+      f2[0] += iv*mr;
+      f2[1] += iv*(fr[1][0]*dir_(d,0) + fr[1][1]*dir_(d,1) + fr[1][2]*dir_(d,2));
     }
-  });
+    for (int c = 0; c < 2 && sph; ++c) g_(m,c,k,j,i) = (ja > 0.0) ? f2[c]/ja : 0.0;
+  }, Kokkos::Sum<int>(ne));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &ne, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (ne > 0 && global_variable::my_rank == 0) {
+    std::printf("HRFLUX empty rays cycle %d: %d cells take the outward half range\n",
+                pmy_pack->pmesh->ncycle, ne);
+  }
   GhostFill(hr_q, 0, n);
   if (sph) {
+    // (the x1 ends' inflow the rays see, sum_d w_d B_d: an open face's known inflow)
+    if (hr_b.extent_int(0) != nmb) {
+      Kokkos::realloc(hr_b, nmb, 2, u0.extent_int(2), u0.extent_int(3));
+    }
+    auto b_ = hr_b;
+    auto bt_ = csc_bt;
+    auto x1f_ = vgd_x1f;
+    const int ie = id.ie;
+    par_for("cln_hr_b", DevExeSpace(), 0, nmb - 1, 0, 1, ks, id.ke, js, id.je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      const int sd = sd_(m,k,j,s ? ie : is);
+      Real b = 0.0;
+      for (int d = 0; d < n && sd >= 0 && (x1f_(m) & (1 + s)) != 0; ++d) {
+        b += dir_(d,3)*bt_(sd,d);
+      }
+      b_(m,s,k,j) = b;
+    });
     HrShapesSph();
     return;
   }
@@ -426,14 +481,14 @@ void RadiationVet::HrShapes() {
 //! \brief hrflux, spherical polar: the lateral faces' share of the csc transfer
 //! (hrflux/PLAN.md, phase 2).  Each gather pair (reader c <- donor u, CscVisit's a)
 //! moves c w_d a phi_u (I_o/J)_u E_u: across u's x1 face (csc_lh's half ranges), then
-//! along theta in the receiving shell at u's column, then along phi in c's row (the
-//! shortest way), so the faces' divergence is the transfer.  hr_c: each reader's pairs
-//! per donor slot (p, J - j + R, K - k + R), p = iu - i + 1, R = csc_rzx; hr_s[0]: a
-//! theta face's coefficients of E_u per unit area, slot (p, J - j_f + R) of its column;
-//! hr_s[1]: a phi face's, slot (p, J - j + R, K - k_f + R).  Mirror theta walls: a
-//! reader beyond a wall reads for its mirror cell (the LO reflects at once, the rays a
-//! step later), so a uniform field stays uniform.  One MeshBlock along x2 and x3
-//! (CscInit): lateral indices wrap
+//! along theta in the receiving shell at u's column, then along phi in c's row, so the
+//! faces' divergence is the transfer.  hr_c: each reader's pairs per donor slot (p, J - j
+//! + R, K - k + R), p = iu - i + 1, R = csc_rzx, for a chunk of shells; hr_s[0]: a theta
+//! face's coefficients of E_u per unit area, slot (p, J - j_f + R) of its column;
+//! hr_s[1]: a phi face's, slot (p, J - j + R, K - k_f + R).  Mirror theta walls: the
+//! share beyond a wall stays with its donor (route C returns it to the same cell a step
+//! later; csc_lh leaves it out).  One MeshBlock along x2 and x3 (CscInit): lateral
+//! indices wrap; a phi wedge's and a theta seam's donors are their images (CscSeam)
 
 void RadiationVet::HrShapesSph() {
   auto &id = pmy_pack->pmesh->mb_indcs;

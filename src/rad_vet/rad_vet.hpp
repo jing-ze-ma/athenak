@@ -1733,6 +1733,9 @@ class RadiationVet {
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
+  DvceArray5D<Real> hr_g;         // (hrflux, sph: the rays' flux factor, r and theta)
+  DvceArray4D<Real> hr_b;         // (hrflux, sph: the rays' inflow sum_d w_d B_d of the
+                                  //  x1 end cells (m, low/high, k, j), FaceSource)
   DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
   int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
   DvceArray5D<Real> hr_c, hr_s[2];   // (hrflux, sph: the readers' pairs, the theta and
@@ -1752,6 +1755,7 @@ class RadiationVet {
   DvceArray2D<Real> csc_lh;   // (hrflux: L's readers in the shell above (d), below (n + d),
                               //  beyond the mesh there included)
   DvceArray2D<Real> csc_bt;           // inflow source B
+  DvceArray4D<Real> csc_bs;           // (hrflux, a flux inner face: B's unit shares)
   DvceArray2D<Real> csc_ph;           // balance factor phi (CscBalance)
   DvceArray5D<Real> csc_rv;
   int csc_nst = 0;                    // the st slots of this rank
