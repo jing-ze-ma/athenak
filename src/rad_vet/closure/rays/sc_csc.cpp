@@ -241,6 +241,7 @@ void RadiationVet::CscInit() {
        " a periodic x1 slab, open x2 / x3 slab faces;");
   // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
   need(t2_beonly || csc_hr, " time_scheme other than be;");
+  need(!vgd_csg || (!cscz_on && !csc_em), " csc_zones or csc_emit on the cubed sphere;");
   // (hrflux: the qd LO's cell F rows on the Cartesian slab or spherical polar; no F of
   // the face solve, no emission step)
   need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar) && !cscz_on && !csc_em &&
@@ -337,9 +338,26 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();   // (the slot maps and the packed arrays, CscPack)
-  if (g.cs) {
-    CscFatal("C1 does not cover the cubed sphere's sweep yet (stage C5: its gather and "
-             "loss table, above, are in; hrcs/DESIGN.md)");
+  if (g.cs) {   // (the cs sweep's pass lists come from vgd_mr: CscVisit's Mr must agree)
+    auto &ib = pm->mb_indcs;
+    auto mr_ = vgd_mr;
+    auto dir_ = vgd_dir;
+    auto o_ = vgd_lg.o;
+    const int w = vgd_w, nd = vgd_n;
+    int bad = 0;
+    Kokkos::parallel_reduce("vet_csc_csmr", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+        DevExeSpace(), {0, 0, 0, 0}, {nmb, ib.nx3, ib.nx2, nd}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d, int &b) {
+      const Real mg = g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
+      if ((mg < 0.0) != (mr_(m,k+w,j+w,d) < 0.0)) {++b;}
+    }, Kokkos::Sum<int>(bad));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (bad != 0) {
+      CscFatal(std::to_string(bad) + " (cell, direction)s whose pass (n . r_hat < 0) "
+               "differs between the cs sweep's table and the gather");
+    }
   }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
   const int nch = CscNch();
@@ -1907,16 +1925,18 @@ void RadiationVet::CscBudget(const Real dt) {
       const int m = t/nx3;
       const int jg = o_(m,0) + j, kg = o_(m,1) + k;
       const bool dom = ck_.Dom(ck_.ox(m) + i, jg, kg);
-      const Real vol = g.Vol(cx1f, m, i + is, jg);
+      const Real vol = g.Vol(cx1f, m, i + is, jg, kg);
       const int s = ck_.st(m,k+ks,j+js,i+is), sd = ck_.sd(m,k+ks,j+js,i+is);
       const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
       const Real sr = (dom && ck_.sr.extent(0)) ? ck_.sr(m,k+ks,j+js,i+is) : 0.0;
       const Real tn = em ? tn_(m,k,j,i) : 0.0, tl = em ? ck_.tl(m,k,j,i) : 0.0;
       const Real t4 = tn*tn*tn*tn, tl4 = tl*tl*tl*tl;
-      // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2)
+      // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2); cs Rh
       const Real r = cx1v(m,i+is);
-      const Real x = g.slab ? r : r*sin(g.Th(jg))*cos(g.Ph(kg));
-      const Real y = g.slab ? g.Th(jg) : r*sin(g.Th(jg))*sin(g.Ph(kg));
+      Real q[3] = {0.0, 0.0, 0.0};
+      if (g.cs) g.Rh(jg, kg, 0.0, 0.0, q);
+      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(g.Th(jg))*cos(g.Ph(kg)));
+      const Real y = g.slab ? g.Th(jg) : (g.cs ? r*q[1] : r*sin(g.Th(jg))*sin(g.Ph(kg)));
       for (int d = 0; d < n; ++d) {
         const Real w = vol*dir_(d,3);
         const Real lz = x*dir_(d,1) - y*dir_(d,0);

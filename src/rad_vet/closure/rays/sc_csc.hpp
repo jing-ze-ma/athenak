@@ -22,6 +22,7 @@
 #include "athena.hpp"
 #include "coordinates/cubed_sphere.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/params/rad_vet_defs.hpp"
 
 namespace radvet {
 
@@ -29,6 +30,23 @@ KOKKOS_INLINE_FUNCTION
 static Real ScCsDet3(const Real *a, const Real *b, const Real *c) {
   return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0])
          + a[2]*(b[0]*c[1] - b[1]*c[0]);
+}
+
+// global cell (panel q, xi index a, eta index t) in panel p's unfolded lattice (jg, kg)
+// (cm row pp: p's, or a layered row's); false: not next to p (the opposite panel)
+template <class CM>
+static KOKKOS_INLINE_FUNCTION
+bool ScCsUnfold(const CM &cm, const int pp, const int p, const int q, const int a,
+                const int t, int &jg, int &kg) {
+  if (q == p) {
+    jg = a;
+    kg = t;
+    return true;
+  }
+  if (cm(pp,q,0) == 0) {return false;}
+  jg = cm(pp,q,1)*a + cm(pp,q,2)*t + cm(pp,q,3);
+  kg = cm(pp,q,4)*a + cm(pp,q,5)*t + cm(pp,q,6);
+  return true;
 }
 
 // the global cells around unit vector x on a mesh of nc x nc cells per panel (h = the
@@ -510,6 +528,93 @@ struct CscK {
            zg((static_cast<int64_t>(g.K(kg))*g.n2 + g.J(jg))*n1g + ig) != 0;
   }
 };
+
+// the step of one (cell, direction) in a sweep (sp, slab: sc_sph_sweep_body.inc; cs:
+// sc_cs_shell.inc): the balanced conservative backward-Euler update of the intensity
+// state, I (q + chi + L') = q I^n + B + sum_u (w_u/ds) P_u with P = phi I the value the
+// ray array carries; returns P.  Band cell (k, j) (+ c.ks, c.js: the slot maps' cell),
+// global (jg, kg), the active cell (ck, cj, ci); lc ln chi; rd(iu, J, K) the donor's P
+// (dfd: it waits, nothing is written)
+template <typename VX, typename RD>
+KOKKOS_INLINE_FUNCTION
+Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, const int m,
+             const int k, const int j, const int i, const int d, const int jg,
+             const int kg, const int ck, const int cj, const int ci, const bool first,
+             const bool top, const Real wd, const Real lnc, const VX &cx1v,
+             const VX &cx1f, const RD &rd, bool &dfd) {
+  const bool unit = (csc_.mode > 0);
+  const int ig0 = csc_.ox(m) - (i - ci);   // (global shell of shell i: ig0 + i)
+  // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather from
+  // the DOM donors is the back-flow G (in nx)
+  const bool dom = csc_.Dom(ig0 + i, jg, kg);
+  // (the slots; a MOM cell without one has no DOM reader nor donor)
+  const int st = csc_.st(m,k+csc_.ks,j+csc_.js,i);
+  const int sd = csc_.sd(m,k+csc_.ks,j+csc_.js,i);
+  if (!dom && unit) {return 1.0;}
+  if (st < 0) {return 0.0;}
+  Real cb, sb;   // (O(v/c): chi (1 - n.beta), source (1 + n.beta)^3)
+  csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
+  Real g = (unit || !dom) ? 0.0 : csc_.bt(sd,d) +
+           (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
+  if (csc_.em && !unit && dom) {   // (csc_emit: emission at T^n)
+    const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
+    g += csc_.op(m,VET_OP_P,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
+  }
+  if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in; hrflux: its
+    // rate, CscStep)
+    g += csc_.in(st,csc_.n+d)*(csc_.o2 ? 1.0 : csc_.q)/
+         (csc_.g.Vol(cx1f, m, i, jg, kg)*wd);
+  }
+  int jb, kb;
+  Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
+  CscVisit(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, jb, kb,
+           [&](const int iu, const int J, const int K, const Real a) {
+    ga += a;
+    if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
+      if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
+      return;
+    }
+    if (!dom && !csc_.Dom(ig0 + iu, J, K)) {return;}
+    const Real v = rd(iu, J, K);
+    if (!dfd) {
+      g += a*v;
+      gi += a*v;
+    }
+  });
+  if (dfd) {return 0.0;}
+  if (!dom) {
+    csc_.nx(st,d) = g;
+    return csc_.ps(st,d);
+  }
+  const Real lc = csc_.lt(sd,d);
+  if (csc_.mode == 1) {
+    const Real ph = (lc > 0.0) ? g/lc : 0.0;
+    csc_.ph(sd,d) = ph;
+    return ph;
+  }
+  const Real ex = exp(lnc)*cb;
+  const Real v = unit ? ((lc > 0.0) ? g/lc : 1.0) :
+                 (csc_.q*csc_.in(st,d) + g)/(csc_.q + ex + lc);
+  if (!csc_.o2 || unit || !(ga > 0.0)) {
+    csc_.nx(st,d) = v;
+    if (csc_.o2 && !unit) csc_.nx(st,csc_.oo+d) = v;
+    return csc_.ph(sd,d)*v;
+  }
+  // (o2: I_o = kp I + (1 - kp) I_in, I_in = gi/ga the gathered inflow, kp of the
+  // chord's steady optical depth t = chi/ga in [1, 2], limited to the largest kp >= 1
+  // with I_o >= 0: (q + chi + L kp) I_o = a0 + kp (a1 - a0) is linear in kp, a1 = q I^n
+  // + g >= 0 its value at kp = 1 (continuous)
+  const Real ii = gi/ga, t = ex/ga, et = -expm1(-t);
+  const Real kt = fmin((t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t),
+                       csc_.k2);
+  const Real a0 = ii*(csc_.q + ex), a1 = csc_.q*csc_.in(st,d) + g;
+  const Real kp = (a1 < a0) ? fmin(kt, a0/(a0 - a1)) : kt;
+  if (kp < kt) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
+  const Real v2 = (a1 - lc*(1.0 - kp)*ii)/(csc_.q + ex + lc*kp);
+  csc_.nx(st,d) = v2;
+  csc_.nx(st,csc_.oo+d) = fmax(kp*v2 + (1.0 - kp)*ii, 0.0);
+  return csc_.ph(sd,d)*csc_.nx(st,csc_.oo+d);
+}
 
 // the reads of the csc gather of (m, k, j, d) at shell i (band k, j; l = i - is) in
 // ScCand's form, f(iu, kk, kk, jj, jj, d) per donor (band index): the exact halo lists'

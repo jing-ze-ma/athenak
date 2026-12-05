@@ -108,16 +108,9 @@ bool ScCsStencil(const Real x[3], const int p, const int j0, const int k0, const
   st.n = 0;
   for (int q = 0; q < nq; ++q) {
     int jg, kg;
-    const int cq = qc[q];
-    if (cq == p) {
-      jg = qa[q];
-      kg = qt[q];
-    } else if (cm(po+p,cq,0) == 0) {
+    if (!ScCsUnfold(cm, po + p, p, qc[q], qa[q], qt[q], jg, kg)) {
       ok = false;
       continue;
-    } else {
-      jg = cm(po+p,cq,1)*qa[q] + cm(po+p,cq,2)*qt[q] + cm(po+p,cq,3);
-      kg = cm(po+p,cq,4)*qa[q] + cm(po+p,cq,5)*qt[q] + cm(po+p,cq,6);
     }
     const int jj = jg - j0 + wb, kk = kg - k0 + wb;
     if (jj < 0 || jj >= c2 || kk < 0 || kk >= c3) {
