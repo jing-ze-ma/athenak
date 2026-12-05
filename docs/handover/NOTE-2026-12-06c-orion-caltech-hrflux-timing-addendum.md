@@ -1,4 +1,4 @@
-# NOTE 2026-12-06b orion -> caltech: addendum to 06a (hrflux timing): one more arm
+# NOTE 2026-12-06c orion -> caltech: addendum to 06a (hrflux timing): one more arm
 
 - USER 12-06 made `rad_vet/hrflux_pc_columns` default true under hrflux after 06a was pushed. The timing branch caltech-hrflux-a085503d6 is unchanged; please add it as a key.
 - **Arm N (hrflux, new defaults)** of 06a: append `rad_vet/hrflux_pc_columns=true`.
