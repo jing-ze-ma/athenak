@@ -1759,6 +1759,7 @@ class RadiationVet {
   bool hr_have = false;           // (hr_q, hr_c, hr_s are of csc_nx and csc_ph: HrShapes)
   int hr_nsw = 2;                 // (hrflux_sweeps: closure sweeps per stage, HrSweep)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
+  int csc_sx = 0;                // (csc_split_spread: CscGeo sx, CscVisit)
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
   // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the

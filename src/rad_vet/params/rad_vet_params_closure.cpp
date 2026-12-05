@@ -261,6 +261,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // csc_split_spread (read only when named; 0 off, 2..8): a cell whose corners reach two
+  // upwind shells takes sub-rays from its corners' spread, at least this many per side
+  // (CscVisit), not 8 x 8
+  csc_sx = (csc_on && pin->DoesParameterExist("rad_vet","csc_split_spread")) ?
+           pin->GetInteger("rad_vet","csc_split_spread") : 0;
+  if (csc_sx != 0 && (csc_sx < 2 || csc_sx > 8)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/csc_split_spread = " << csc_sx << " is not 0 (off) or 2..8"
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   // hrflux_pc_columns (read only when named): the x1 lines of the preconditioner also
   // take the lateral streaming's donors in the cell's column and lateral neighbours (sph)
   hr_pcc = csc_hr && !hr_gd && pin->DoesParameterExist("rad_vet","hrflux_pc_columns") &&

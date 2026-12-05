@@ -188,6 +188,9 @@ struct CscGeo {
   int p2 = 0, p3 = 1;            // periodic along x2, x3 (else vacuum beyond)
   int sm = 0;                    // a phi wedge: its seams turn the directions (CscK mu),
                                  // shifts up to sm periods (0: 2 pi or the slab)
+  int sx = 0;                    // a cell split between two upwind shells: 8 x 8
+                                 // sub-rays (0), or from all its corners' spread, at
+                                 // least sx (2..8)
   int tg = 0;                    // sp theta-periodic: the band depth of the seam's
                                  // interpolated ghosts (CscK ta, te, tw; 0: none)
   Real x2a = 0.0, dx2 = 1.0, x3a = 0.0, dx3 = 1.0;
@@ -418,6 +421,10 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
   int S = 1;
   if (!g.slab) {
     Real ja = fj, jz = fj, ka = fk, kz = fk;
+    // (sx: the spread over the centre and the corners with a donor shell; a face ray
+    // has no foot, so jx > jy until one is seen)
+    Real jx = (iu >= 0) ? fj : 1.0e30, jy = (iu >= 0) ? fj : -1.0e30;
+    Real kx = (iu >= 0) ? fk : 1.0e30, ky = (iu >= 0) ? fk : -1.0e30;
     Real sq[2] = {0.0, 0.0}, cq[2] = {0.0, 0.0}, sp[2] = {0.0, 0.0}, cp[2] = {0.0, 0.0};
     if (!g.cs) {
       const Real tl = th - 0.5*g.dx2, th1 = th + 0.5*g.dx2;
@@ -430,13 +437,18 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       Real tq, fjq, fkq;
       tr((q % 2) ? 0.5 : -0.5, (q < 2) ? -0.5 : 0.5, sq[q % 2], cq[q % 2], sp[q/2],
          cp[q/2], iq, tq, fjq, fkq);
+      if (iq >= 0) {
+        jx = fmin(jx, fjq); jy = fmax(jy, fjq); kx = fmin(kx, fkq); ky = fmax(ky, fkq);
+      }
       if (iq != iu) {S = 8;}   // (a cell split between two upwind shells)
       if (iq < 0 || iq != iu) {continue;}
       ja = fmin(ja, fjq); jz = fmax(jz, fjq); ka = fmin(ka, fkq); kz = fmax(kz, fkq);
     }
-    const Real ext = fmax(jz - ja, kz - ka);
+    const Real ext = fmax(jz - ja, kz - ka), exs = fmax(fmax(jy - jx, ky - kx), 0.0);
     S = (S < 8) ? ((ext > 1.5) ? ((ext >= 7.0) ? 8 : static_cast<int>(ceil(ext)) + 1) : 1)
-                : 8;
+                : (g.sx ? ((exs >= 7.0) ? 8 : ((static_cast<int>(ceil(exs)) + 1 > g.sx) ?
+                                                   static_cast<int>(ceil(exs)) + 1 : g.sx))
+                        : 8);
   }
   const Real w0 = 1.0/(S*S);
   for (int sa = 0; sa < S; ++sa) {
