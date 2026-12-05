@@ -500,11 +500,12 @@ void HrStreamVisit(const SolveArgs &x, const int m, const int k, const int j, co
 }
 
 // (sph: the energy flux from HrShapesSph's tables, each donor's share times the w of the
-// x1 face it leaves by, its inner one for the turned rays (p = 1))
+// x1 face it leaves by, its inner one for the turned rays (p = 1); a donor beyond the
+// MeshBlock from the band, HrBand)
 KOKKOS_INLINE_FUNCTION
 Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, const int k,
                  const int j, const int i) {
-  const int R = x.hrr, W = 2*R + 1, n2 = x.je - x.js + 1, n3 = x.ke - x.ks + 1;
+  const int R = x.hrr, W = 2*R + 1, b = x.hbw, n1 = x.ie + x.is + 1;
   const auto &t = x.hrs[dir-1];
   Real s = 0.0;
   for (int p = 0; p < 3; ++p) {
@@ -512,9 +513,11 @@ Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, co
       for (int dk = 0; dk < ((dir == 1) ? 1 : W); ++dk) {
         const Real a = t(m,(dir == 1) ? p*W + dj : (p*W + dj)*W + dk,k,j,i);
         if (a == 0.0) continue;
-        const int jd = x.js + ((j + dj - R - x.js) % n2 + n2) % n2;
-        const int kd = (dir == 1) ? k : x.ks + ((k + dk - R - x.ks) % n3 + n3) % n3;
-        s += a*x.fc[0](m,CLF_W,kd,jd,i + (p == 2))*x.w(m,e,kd,jd,i + p - 1);
+        const int jd = j + dj - R, kd = (dir == 1) ? k : k + dk - R;
+        const int iw = i + (p == 2), iu = i + p - 1, kb = kd - x.ks + b, jb = jd - x.js + b;
+        const bool in = jd >= x.js && jd <= x.je && kd >= x.ks && kd <= x.ke;
+        s += a*(in ? x.fc[0](m,CLF_W,kd,jd,iw) : x.hwb(m,0,kb,jb,iw))*
+             (in ? x.w(m,e,kd,jd,iu) : x.hwb(m,0,kb,jb,(1 + e)*n1 + iu));
       }
     }
   }

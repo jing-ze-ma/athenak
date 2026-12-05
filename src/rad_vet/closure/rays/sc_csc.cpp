@@ -242,12 +242,11 @@ void RadiationVet::CscInit() {
                    !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the Cartesian slab "
        "and spherical polar, with csc_zones, csc_emit, clean_stag_fwb, flux_cone or "
        "clean_stag_fwork;");
-  // (its lateral faces' streaming, HrStream: one MeshBlock along x2 and x3; the slab
-  // without x3)
-  need(!csc_hr || !pm->multi_d ||
-       ((!pm->three_d || vgd_slab != 1) && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2 &&
-        pm->mesh_indcs.nx3 == pm->mb_indcs.nx3),
-       " a multi-d hrflux with several MeshBlocks along x2 or x3, or a 3-D slab;");
+  // (its lateral faces' streaming, HrStream: sph over the raw global band, HrBand; the
+  // slab with one MeshBlock along x2, without x3)
+  need(!csc_hr || !pm->multi_d || ((vgd_slab != 1) ? vgd_raw : (!pm->three_d &&
+       pm->mesh_indcs.nx2 == pm->mb_indcs.nx2)), " a multi-d hrflux off the raw global "
+       "band, or on a slab with several MeshBlocks along x2 or x3;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
   auto &mi = pm->mesh_indcs;
