@@ -280,10 +280,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // hrflux_pc_columns (read only when named): the x1 lines of the preconditioner also
-  // take the lateral streaming's donors in the cell's column and lateral neighbours (sph)
-  hr_pcc = csc_hr && !hr_gd && pin->DoesParameterExist("rad_vet","hrflux_pc_columns") &&
-           pin->GetBoolean("rad_vet","hrflux_pc_columns");
+  // hrflux_pc_columns (hrflux; default true, USER 12-06): the x1 lines of the
+  // preconditioner also take the lateral streaming's donors in the cell's column and
+  // lateral neighbours (sph)
+  hr_pcc = csc_hr && !hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_pc_columns") ||
+           pin->GetBoolean("rad_vet","hrflux_pc_columns"));
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");
