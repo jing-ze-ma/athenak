@@ -295,10 +295,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // lateral neighbours (sph)
   hr_pcc = csc_hr && !hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_pc_columns") ||
            pin->GetBoolean("rad_vet","hrflux_pc_columns"));
-  // hrflux_budget (read only when named): the gas-coupled Newton passes take the budget
-  // norm and the Eisenstat-Walker linear tolerance also under hrflux (PassSetup)
-  hr_bud = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_budget") &&
-           pin->GetBoolean("rad_vet","hrflux_budget");
+  // hrflux_budget (hrflux; default true, USER 12-06): the gas-coupled Newton passes take
+  // the budget norm and the Eisenstat-Walker linear tolerance as the trunk's (PassSetup);
+  // false: the strict test
+  hr_bud = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_budget") ||
+                      pin->GetBoolean("rad_vet","hrflux_budget"));
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");
