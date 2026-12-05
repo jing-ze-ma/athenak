@@ -258,9 +258,19 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 
 KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
-                  const int j, const int i) {
-  if (!x.gf || x.hi || x.hr) return 0.0;   // (hrflux: no memory of F)
+                  const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  if (x.hff && !x.hi) {
+    // (hrflux_face_f: the telegraph branch's memory theta F_v^n, always implicit upwind,
+    // kappa E_up with kappa = theta |F_v^n|/E^n_up <= theta c (|f^n| <= 1); br: without
+    // its 1 - w, HrBranch)
+    const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
+    const Real eo = (fv > 0.0) ? x.w(m,CLW_EO,kl,jl,il) : x.w(m,CLW_EO,k,j,i);
+    const Real q = (br ? 1.0 : 1.0 - x.fc[dir](m,CLF_W,k,j,i))*x.fc[dir](m,CLF_TH,k,j,i)*
+                   ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
+    return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
+  }
+  if (!x.gf || x.hi || x.hr) return 0.0;   // (hrflux: no memory of F)
   // (clean_stag_vimp: G takes theta (1 - b), FaceSource)
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;
   const Real g = (1.0 - x.fc[dir](m,CLF_W,k,j,i))*x.fc[dir](m,CLF_TH,k,j,i)*
@@ -450,12 +460,14 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 //----------------------------------------------------------------------------------------
 //! \fn Real HrDiffusion
 //! \brief hrflux: the steady diffusion coefficient c/chi_f of the qd LO's (1 - w) share,
-//! from theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there)
+//! from theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there).  hrflux_face_f: the
+//! telegraph's h c^2 theta = 1/(1/(c^2 h) + chi_f/c) (its memory: MemoryUpwind)
 
 KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                  const int i) {
   const Real t = x.fc[dir](m,CLF_TH,k,j,i);
+  if (x.hff) return x.h*x.c*x.c*t;
   return (t < 1.0) ? x.h*x.c*x.c*t/(1.0 - t) : 0.0;
 }
 
@@ -847,6 +859,29 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
                  (x.hr ? -(1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
                        : -(1.0 - w)*th*x.h*x.c*x.c);
   return g*FaceStress(x, e, dir, m, k, j, i, false);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real HrBranch
+//! \brief hrflux_face_f: the (1 - w) telegraph branch's own flux of work vector e at an
+//! inner face (FaceWeights' and FaceCross' diffusion and MemoryUpwind's memory, without
+//! the 1 - w): the next step's memory F_v^n (TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2)
+
+KOKKOS_INLINE_FUNCTION
+Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+              const int j, const int i) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+  const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  const Real g = HrDiffusion(x, dir, m, k, j, i);
+  const Real el = x.w(m,e,kl,jl,il), er = x.w(m,e,k,j,i);
+  Real f = x.sph ? g*((fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i))*el -
+                      (fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i))*er)
+                 : g*fm.a/fm.v*(dl*el - dr*er);
+  if (x.multi_d && x.xq < 0) f -= g*FaceStress(x, e, dir, m, k, j, i, false);
+  const Real q = MemoryUpwind(x, dir, m, k, j, i, true);
+  return f + q*((q > 0.0) ? el : er);
 }
 
 //----------------------------------------------------------------------------------------

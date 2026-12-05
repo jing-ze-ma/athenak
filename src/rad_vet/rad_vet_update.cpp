@@ -334,10 +334,11 @@ void RadiationVet::WriteBack() {
   }
   // face F of the F solve and its dissipation (lateral sums of X: above)
   for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (cut, fwb's s: FluxSolve's)
-  if (csc_hr) {
-    HrCellFlux(CLW_X);   // (hrflux: the cell F rows, no face F solve)
-  } else {
+  if (!csc_hr) {
     FluxSolve(CLW_X, true, false);
+  } else {
+    HrCellFlux(CLW_X);   // (hrflux: the cell F rows, no face F solve)
+    if (hr_ff) HrFaceF();   // (hrflux_face_f: the face F is the energy flux)
   }
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)

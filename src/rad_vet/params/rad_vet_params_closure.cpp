@@ -250,6 +250,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
     csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
   }
+  // hrflux_face_f (read only when named; TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2): the
+  // face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w) share the
+  // telegraph with an implicit upwind memory F_v^n
+  hr_ff = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_face_f") &&
+          pin->GetBoolean("rad_vet","hrflux_face_f");
+  // hrflux_ray_drag (read only when named, with hrflux_face_f): the gas's drag is the
+  // rays' cell drag where the faces stream and the cell F rows' where they are thick, by
+  // the energy flux's w (HrCellFlux), no thin share; else the rows' with the thin share
+  hr_rd = hr_ff && pin->DoesParameterExist("rad_vet","hrflux_ray_drag") &&
+          pin->GetBoolean("rad_vet","hrflux_ray_drag");
   cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
   // hrflux_sweeps (hrflux; default 1): 2 = the step's rays from a last sweep of the new
   // state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)

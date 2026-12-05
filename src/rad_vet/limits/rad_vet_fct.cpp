@@ -80,7 +80,8 @@ void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
 
 void RadiationVet::FluxMemoryRetry(const bool save) {
   const int nmb = cln_fc1.extent_int(0);
-  if (!cln_fsolve || !cln_fkin || nmb == 0) return;
+  if ((!cln_fsolve || !cln_fkin) && !hr_ff) return;   // (hrflux_face_f: F_v)
+  if (nmb == 0) return;
   auto AL = Kokkos::ALL;
   if (save && (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 6)) {
     Kokkos::realloc(cln_rstd, nmb, 6, cln_fc1.extent_int(2), cln_fc1.extent_int(3),
@@ -103,7 +104,8 @@ void RadiationVet::FluxMemoryRetry(const bool save) {
 //! (1 - 1e-12) Q/P) (0, counted 'left', where Q <= 0); each face is scaled by its donor's
 //! R; rounds until no R falls (an R that fell carries its sign bit, so the next round
 //! evaluates only its neighbours).  The limited faces' (1 - s) Phi leave qf (CLW_Q), pf
-//! and the x1 boundary ledger.  Face F is not touched: momentum and L_z exact.
+//! and the x1 boundary ledger.  Face F is not touched: momentum and L_z exact
+//! (hrflux_face_f: the face F is that Phi, limited alike; momentum by its identity).
 
 void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
                          const DvceArray5D<Real> &fp, const bool pfo,
@@ -214,6 +216,16 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     SolveFor("cln_wbfs", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       pf(m,n,k,j,i) -= (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+    });
+  }
+  for (int n = 0; n < nf && hr_ff; ++n) {   // (hrflux_face_f: the face F is what moved E)
+    auto f0 = (n == 0) ? f0x1 : ((n == 1) ? f0x2 : f0x3);
+    auto fc = (n == 0) ? cln_fc1 : ((n == 1) ? cln_fc2 : cln_fc3);
+    SolveFor("cln_wbff", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real d = (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+      f0(m,k,j,i) -= d;
+      fc(m,CLF_N,k,j,i) -= d;
     });
   }
   if (cln_lacc.extent_int(0) > nmb1) {   // the history's boundary energy (cln_wbbnd)
