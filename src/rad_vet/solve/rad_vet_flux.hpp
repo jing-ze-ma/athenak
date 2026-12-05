@@ -240,7 +240,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
     return 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
-           ((dir == 0 || x.sph || x.cub) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
+           ((dir == 0 || x.sph || x.cub || x.hgd) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
                        : HrStream(x, e, dir, c, m, kf, jf, iff));
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the

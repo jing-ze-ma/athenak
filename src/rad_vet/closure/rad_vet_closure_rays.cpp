@@ -205,7 +205,7 @@ void RadiationVet::ClosureFromSc() {
   auto iw_ = iw;
   // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array; the x1
   // half ranges of their outflow values I_o, channels oo + d)
-  const bool hr = csc_hr;
+  const bool hr = csc_hr, hc = hr && !hr_gd;   // (hrflux_rays = gd: vgd_i, the cells')
   auto cnx_ = csc_nx;
   auto sr_ = csc_sr;
   auto cst_ = csc_k.st;
@@ -229,7 +229,7 @@ void RadiationVet::ClosureFromSc() {
   cln_gdx = DevArgs(x, 3);
   const SolveArgs *px = cln_gdx;
   // clean_ray_cut: below the cut vgd_i holds the diffusion limit (hrflux: csc_nx, CscStep)
-  if (vgd_on && vray_icut > 0 && !hr) {
+  if (vgd_on && vray_icut > 0 && !hc) {
     const Real ic = 1.0/c_light;
     // (one team per cell, lanes along the directions: contiguous stores)
     // (several levels: each block its own cut cells, ScCutSet)
@@ -263,15 +263,15 @@ void RadiationVet::ClosureFromSc() {
     const Real st = x.sph ? sin(x2v(m,j)) : 0.0, ct = x.sph ? cos(x2v(m,j)) : 0.0;
     const Real sp = x.sph ? sin(x3v(m,k)) : 0.0, cp = x.sph ? cos(x3v(m,k)) : 0.0;
     // (hrflux: the csc source csc_sr/chi, rebuilt each step, so a restart sees the same)
-    const Real kt = hr ? iw_(m,VET_IW_KT,k,j,i) : 0.0;
-    const Real s0 = !hr ? exp(cw_(m,1,k+ok,j+og,i)) : ((kt > 0.0) ? sr_(m,k,j,i)/kt : 0.0);
+    const Real kt = hc ? iw_(m,VET_IW_KT,k,j,i) : 0.0;
+    const Real s0 = !hc ? exp(cw_(m,1,k+ok,j+og,i)) : ((kt > 0.0) ? sr_(m,k,j,i)/kt : 0.0);
     // cubed sphere: Cartesian D, half ranges about the families n_d
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // (q in registers)
     Real qm[9] = {0.0};   // (hr, cs: k-, CLN_KMC)
     Real lu = 0.0, ld = 0.0;   // (hr, sph: csc_lh's shares)
-    const int sd = (hr && (x.sph || x.cub)) ? csd_(m,k,j,i) : -1;
+    const int sd = (hc && (x.sph || x.cub)) ? csd_(m,k,j,i) : -1;
     Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
     for (int a = 0; a < 9 && hf; ++a) {   // (the normals of the high and low faces)
       fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
@@ -280,7 +280,7 @@ void RadiationVet::ClosureFromSc() {
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     // (hrflux: empty rays, sum w I = 0, take the outward half range; HrShapes counts)
     Real jt = 0.0;
-    for (int d = 0; d < n && hr; ++d) jt += dir_(d,3)*cnx_(cst_(m,k,j,i),d);
+    for (int d = 0; d < n && hc; ++d) jt += dir_(d,3)*cnx_(cst_(m,k,j,i),d);
     for (int d = 0; d < n; ++d) {
       const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
@@ -291,9 +291,9 @@ void RadiationVet::ClosureFromSc() {
       }
       const Real nv[3] = {nx, ny, nz};
       const Real ie = (mu[0] > 0.0) ? 1.0 : 0.0;
-      const Real iv = hr ? ((jt > 0.0) ? cnx_(cst_(m,k,j,i),d) : ie) : r[d];
+      const Real iv = hc ? ((jt > 0.0) ? cnx_(cst_(m,k,j,i),d) : ie) : r[d];
       const Real a = dir_(d,3)*iv;
-      const Real ao = hr ? dir_(d,3)*((jt > 0.0) ? cnx_(cst_(m,k,j,i),coo+d) : ie)
+      const Real ao = hc ? dir_(d,3)*((jt > 0.0) ? cnx_(cst_(m,k,j,i),coo+d) : ie)
                          : a;   // (x1: I_o)
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {
@@ -383,6 +383,18 @@ void RadiationVet::HrShapes() {
   hr_have = true;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n = vgd_n, oo = csc_k.oo, nmb = pmy_pack->nmb_thispack;
+  if (hr_gd) {   // (gd rays: no tables, the faces take the cells' half ranges; sph: hr_g)
+    if (!pmy_pack->pmesh->use_spherical_polar) return;
+    Kokkos::realloc(hr_g, nmb, 2, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    auto g_ = hr_g;
+    auto cs = cln_s;
+    par_for("cln_hr_gd", DevExeSpace(), 0, nmb - 1, 0, 1, id.ks, id.ke, id.js, id.je, id.is,
+            id.ie, KOKKOS_LAMBDA(const int m, const int c, const int k, const int j,
+                                 const int i) {
+      g_(m,c,k,j,i) = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
+    });
+    return;
+  }
   if (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n) {
     Kokkos::realloc(hr_q, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }

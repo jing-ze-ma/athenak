@@ -241,7 +241,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // time-dependent closure, twice per step (not state, re-anchored to E)
   csc_hr = pin->DoesParameterExist("rad_vet","hrflux") &&
            pin->GetBoolean("rad_vet","hrflux");
-  csc_on = csc_on || csc_hr;
+  // hrflux_rays = csc (default) | gd: the shapes from the gd sweep (steady, no ray state)
+  hr_gd = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_rays") &&
+          pin->GetString("rad_vet","hrflux_rays") == "gd";
+  csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
@@ -260,7 +263,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   }
   // hrflux_pc_columns (read only when named): the x1 lines of the preconditioner also
   // take the lateral streaming's donors in the cell's column and lateral neighbours (sph)
-  hr_pcc = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pc_columns") &&
+  hr_pcc = csc_hr && !hr_gd && pin->DoesParameterExist("rad_vet","hrflux_pc_columns") &&
            pin->GetBoolean("rad_vet","hrflux_pc_columns");
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&

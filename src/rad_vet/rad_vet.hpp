@@ -1733,6 +1733,7 @@ class RadiationVet {
   // is not run
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
+  bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)

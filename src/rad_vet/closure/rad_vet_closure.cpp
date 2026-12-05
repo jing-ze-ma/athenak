@@ -51,7 +51,7 @@ void RadiationVet::BuildClosure() {
 
   if (cln_edd) {
     ClosureEddington();
-  } else if (csc_hr && pmy_pack->pmesh->ncycle > 0 && !cln_insteady) {
+  } else if (csc_hr && !hr_gd && pmy_pack->pmesh->ncycle > 0 && !cln_insteady) {
     // (hrflux: the rays of the last step's HrSweep, no sweep; its source (C1) again, as
     // it is no restart state)
     PredictState(false);
@@ -552,7 +552,7 @@ void RadiationVet::TraceRays() {
   if (cln_ring) {   // (the sc rays: each set's sweep in RingMoments)
     ScSource();
     RingSets(tc, pmy_pack->pmesh->ncycle);
-  } else if (csc_hr) {
+  } else if (csc_hr && !hr_gd) {
     CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
     ScBuild();
