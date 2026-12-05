@@ -412,7 +412,9 @@ KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
   // (hrflux: the half ranges are the csc's own transfer, in area form already)
-  if (!x.sar || x.hi || x.hr || !(x.sph || x.cub) || (!x.cub && dir == 2)) return;
+  if (!x.sar || x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
+    return;
+  }
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
   const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
   const int kd = k - d*(dir == 2);
@@ -528,7 +530,7 @@ Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, co
 KOKKOS_INLINE_FUNCTION
 Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const int m,
               const int k, const int j, const int i) {
-  if (!x.hr || dir == 0 || (dir == 2 && !x.sph && !x.cub) ||
+  if (!x.hr || x.hgd || dir == 0 || (dir == 2 && !x.sph && !x.cub) ||
       IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
   }
@@ -578,7 +580,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   ar = 0.0;
   // (an open r end's net outflow h+ + h- in area form, as AreaStream; hrflux: the
   // csc's own transfer, in area form already)
-  const bool ba = dir == 0 && (x.sph || x.cub) && !x.hr;
+  const bool ba = dir == 0 && (x.sph || x.cub) && (!x.hr || x.hgd);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
@@ -894,7 +896,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     }
     // (hrflux, sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
     // cs: DivW's radial area)
-    if (x.hr && (x.sph || x.cub) && dir == 0) {
+    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
       return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
     }
     const bool up = x.upw && x.feedback && !x.hi;
@@ -907,7 +909,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_FLUX) return dir ? x.ifx2[1](m,k,i) :
         x.iflux[1];
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-    if (x.hr && (x.sph || x.cub) && dir == 0) {
+    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
       return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
     }
     const bool up = x.upw && x.feedback && !x.hi;

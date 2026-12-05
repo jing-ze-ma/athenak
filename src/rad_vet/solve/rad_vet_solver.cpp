@@ -102,8 +102,8 @@ void RadiationVet::FaceCoefficients() {
         // (hrflux: the upwind cells' own half ranges, the rays' face sums; w also 1 where
         // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
         // (x2: the streaming is HrStream's)
-        fc(m,CLF_HP,k,j,i) = (dir == 0) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
-        fc(m,CLF_HM,k,j,i) = (dir == 0) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
+        fc(m,CLF_HP,k,j,i) = (dir == 0 || px->hgd) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
+        fc(m,CLF_HM,k,j,i) = (dir == 0 || px->hgd) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
         // (sph: 1/dl of the face's normal, a length; cs: the centres' distance)
         const Real il = px->cub ? 1.0/px->dxf[dir](m,k,j,i) :
             !px->sph ? InvDx(*px, dir, m) :
@@ -320,7 +320,7 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
     w(m,dst,k,j,i) = a;
   };
   OverlapFor("cln_apply_st", pmy_pack, ov, f, fin);
-  if (x.hr && md) {   // (hrflux: the lateral faces' streaming, HrStream)
+  if (x.hr && !x.hgd && md) {   // (hrflux: the lateral faces' streaming, HrStream)
     const SolveArgs *ph = DevArgs(x, 5);
     SolveFor("cln_apply_hr", pmy_pack->nmb_thispack - 1, ks, indcs.ke, js, indcs.je, is,
              indcs.ie,
@@ -858,7 +858,7 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
 //! \brief w(dst) = M^{-1} w(src) (VCycle)
 
 void RadiationVet::Precondition(const int src, const int dst) {
-  if (csc_hr && pmy_pack->pmesh->multi_d && vgd_slab == 1) {   // (sph: the mg, first)
+  if (csc_hr && !hr_gd && pmy_pack->pmesh->multi_d && vgd_slab == 1) {   // (sph: the mg, first)
     HrPrecondition(src, dst);
     return;
   }
