@@ -1,0 +1,9 @@
+2026-12-05 15:14:08 job 9439331 hpc-sm-02-10 BIN 52257b8d3e9348b72ca71b305fb4d54f prov 3fa10f44a299dc994c356d8dd89e11d8f901c3fe deck 6cded629 K: output2/dt=1e30 output2/dcycle=1000000 output3/dcycle=1000000 output6/dcycle=1000000 output5/dt=1e30 problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/nlim=110
+GPU 0: NVIDIA H200 (UUID: GPU-6a14ce6d-c57a-3066-f1b3-027653adc202)
+GPU 1: NVIDIA H200 (UUID: GPU-195bdd3f-1230-eb87-94fd-6715b19e74ec)
+GPU 2: NVIDIA H200 (UUID: GPU-117eb43a-a398-6afd-5be6-585ca3786999)
+GPU 3: NVIDIA H200 (UUID: GPU-339c6867-8aa9-37b7-2d36-3fe7a1fb22a4)
+2026-12-05 15:16:19 rc=0 wall=130 s end: Terminating on cycle limit CW 0 WARN 4 FATAL 0 DT_RETRY 5 last: time=18376.9972191 cycle=110
+peak MiB per GPU: 0:26461 1:26461 2:26461 3:26461 
+rst before delete: /resnick/groups/carnegie_poc/jingze/benchx_1205/P/rst/bsg3d.00000.rst 17017558001 /resnick/groups/carnegie_poc/jingze/benchx_1205/P/rst/bsg3d.00001.rst 17346847130 
+rst after delete: 0
