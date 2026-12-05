@@ -323,6 +323,8 @@ struct SolveArgs {
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool hr;                     // hrflux: the qd LO (HrCellFlux), half ranges of csc rays
   bool hgd = false;            // (hrflux_rays = gd: every face the upwind cells' own)
+  bool hff;                    // hrflux_face_f: face F = Phi, telegraph branch (HrFaceF)
+  bool hrd;                    // hrflux_ray_drag: the gas takes the csc rays' cell drag
   DvceArray5D<Real> hrf;       // (hrflux: the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> hrg;       // (hrflux, sph: the rays' flux factor, m, 2, k, j, i)
   DvceArray4D<Real> hrb;       // (hrflux, sph: the rays' x1 end inflow, m, 2, k, j)

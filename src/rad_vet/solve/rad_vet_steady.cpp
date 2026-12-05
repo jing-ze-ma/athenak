@@ -213,8 +213,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   }
   // hrflux, sph: the cell F (r, theta) takes the thin share of HrCellFlux, w c E g with
   // the rays' flux factor g, so the first step starts at it (no cycle-0 transient)
-  if (csc_hr && (pm->use_spherical_polar || pm->use_cubed_sphere)) {   // (cs: r, theta,
-    SolveArgs x = MakeArgs();                                          // phi, frame of y)
+  // (cs: r, theta, phi, frame of y; hrflux_ray_drag: no thin share)
+  if (csc_hr && !hr_rd && (pm->use_spherical_polar || pm->use_cubed_sphere)) {
+    SolveArgs x = MakeArgs();
     par_for("cln_steady_hrf", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
