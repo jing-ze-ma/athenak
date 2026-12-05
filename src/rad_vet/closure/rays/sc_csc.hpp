@@ -327,21 +327,24 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
               const VX &cx1v, const VX &cx1f, int &jb, int &kb, const FN &f) {
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
-  Real th = 0.0, ph = 0.0, mr = nx;
+  Real th = 0.0, ph = 0.0, mr = nx, s0 = 0.0, c0 = 0.0, s1 = 0.0, c1 = 0.0;
   if (g.cs) {
     mr = g.Mr(nx, ny, nz, jg, kg);
   } else if (!g.slab) {
     th = g.Th(jg);
     ph = g.Ph(kg);
-    mr = nx*sin(th)*cos(ph) + ny*sin(th)*sin(ph) + nz*cos(th);
+    s0 = sin(th); c0 = cos(th); s1 = sin(ph); c1 = cos(ph);
+    mr = nx*s0*c1 + ny*s0*s1 + nz*c0;
   }
   const bool inw = (mr < 0.0);
   // one (sub-)ray at lateral offsets (a, b) of the cell, share w: its upwind shell
   // (-2 / -3: a face), chord t; with feet (fj, fk) when tr (cs: in the cell's chart, the
   // foot's unit vector xf)
   const Real twopi = 2.0*M_PI;
-  Real xf[3];
-  auto trace = [&](const Real a, const Real b, int &iu, Real &t, Real &fj, Real &fk) {
+  // (tr, sp: sin, cos of its theta and phi given, so the corners share them)
+  Real xf[3] = {0.0, 0.0, 0.0};
+  auto tr = [&](const Real a, const Real b, const Real sq, const Real cq, const Real sp,
+                const Real cp, int &iu, Real &t, Real &fj, Real &fk) {
     if (g.slab) {
       const Real amr = fabs(nx);
       iu = inw ? (top ? -3 : i + 1) : (first ? -2 : i - 1);
@@ -358,9 +361,8 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       y0 = r*xf[1];
       z0 = r*xf[2];
     } else {
-      const Real tq = th + a*g.dx2, pq = ph + b*g.dx3, sq = sin(tq), cq = cos(tq);
-      x0 = r*sq*cos(pq);
-      y0 = r*sq*sin(pq);
+      x0 = r*sq*cp;
+      y0 = r*sq*sp;
       z0 = r*cq;
     }
     const Real sn = x0*nx + y0*ny + z0*nz;   // x . n
@@ -397,19 +399,37 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     fj = jg + (acos(fmin(fmax(z/rr, -1.0), 1.0)) - th)/g.dx2;
     fk = kg + dph/g.dx3;
   };
+  auto trace = [&](const Real a, const Real b, int &iu, Real &t, Real &fj, Real &fk) {
+    if (g.slab || g.cs) {
+      tr(a, b, 0.0, 0.0, 0.0, 0.0, iu, t, fj, fk);
+      return;
+    }
+    const Real tq = th + a*g.dx2, pq = ph + b*g.dx3;
+    tr(a, b, sin(tq), cos(tq), sin(pq), cos(pq), iu, t, fj, fk);
+  };
   int iu;
   Real t, fj, fk;
-  trace(0.0, 0.0, iu, t, fj, fk);
+  tr(0.0, 0.0, s0, c0, s1, c1, iu, t, fj, fk);
   jb = static_cast<int>(floor(fj));
   kb = static_cast<int>(floor(fk));
+  const int iu0 = iu;
+  const Real t0 = t, fj0 = fj, fk0 = fk, xf0[3] = {xf[0], xf[1], xf[2]};
   // the sub-ray count from the corners' spread
   int S = 1;
   if (!g.slab) {
     Real ja = fj, jz = fj, ka = fk, kz = fk;
+    Real sq[2] = {0.0, 0.0}, cq[2] = {0.0, 0.0}, sp[2] = {0.0, 0.0}, cp[2] = {0.0, 0.0};
+    if (!g.cs) {
+      const Real tl = th - 0.5*g.dx2, th1 = th + 0.5*g.dx2;
+      const Real pl = ph - 0.5*g.dx3, ph1 = ph + 0.5*g.dx3;
+      sq[0] = sin(tl); sq[1] = sin(th1); cq[0] = cos(tl); cq[1] = cos(th1);
+      sp[0] = sin(pl); sp[1] = sin(ph1); cp[0] = cos(pl); cp[1] = cos(ph1);
+    }
     for (int q = 0; q < 4; ++q) {
       int iq;
       Real tq, fjq, fkq;
-      trace((q % 2) ? 0.5 : -0.5, (q < 2) ? -0.5 : 0.5, iq, tq, fjq, fkq);
+      tr((q % 2) ? 0.5 : -0.5, (q < 2) ? -0.5 : 0.5, sq[q % 2], cq[q % 2], sp[q/2],
+         cp[q/2], iq, tq, fjq, fkq);
       if (iq != iu) {S = 8;}   // (a cell split between two upwind shells)
       if (iq < 0 || iq != iu) {continue;}
       ja = fmin(ja, fjq); jz = fmax(jz, fjq); ka = fmin(ka, fkq); kz = fmax(kz, fkq);
@@ -424,7 +444,12 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       const Real a = (S == 1) ? 0.0 : (sa + 0.5)/S - 0.5;
       const Real b = (S == 1) ? 0.0 : (sb + 0.5)/S - 0.5;
       const Real w = (g.slab && !g.z3) ? 1.0/S : w0;
-      trace(a, b, iu, t, fj, fk);
+      if (S == 1) {
+        iu = iu0; t = t0; fj = fj0; fk = fk0;
+        for (int c = 0; c < 3; ++c) {xf[c] = xf0[c];}
+      } else {
+        trace(a, b, iu, t, fj, fk);
+      }
       if (iu < 0) {
         f(iu, 0, 0, w/fmax(t, dmin));
         continue;
