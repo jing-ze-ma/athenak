@@ -156,9 +156,8 @@
               const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
               g += csc_.op(m,VET_OP_P,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
             }
-            if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in;
-              // hrflux: its rate, CscStep)
-              g += csc_.in(st,csc_.n+d)*(csc_.o2 ? 1.0 : csc_.q)/
+            if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in)
+              g += csc_.in(st,csc_.n+d)*csc_.q/
                    (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));
             }
             int jb, kb;
