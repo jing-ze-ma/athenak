@@ -656,10 +656,10 @@ void RadiationVet::HrCellFlux(const int e) {
   // absolute sums, printed)
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
-  Real dp[3] = {0.0, 0.0, 0.0};   // (cs: and the L_z the thin share adds)
+  Real dp[2] = {0.0, 0.0};
   Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           (nmb1 + 1)*n3*n2*n1),
-  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa, Real &lz) {
+  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -707,20 +707,19 @@ void RadiationVet::HrCellFlux(const int e) {
       if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.hrf(m,c,k,j,i) - fo)/h;
     }
     if (!x.cub) return;
-    // (cs: the thin share of all three components, the rays' g in the frame of y
-    // (CsFrame): no phi symmetry holds a vacuum cell's F_phi (sph: r and theta only)
+    // (cs: the thin share of r and theta, the rays' g in the frame of y (CsFrame), as
+    // sph: phi stays the rows' and the lever's below, so L_z is exact)
     Real qf[3][3], rh[3];
     const Real rc = CsFrame(x, m, k, j, i, qf);
     for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
     const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-    for (int b = 0; b < 3; ++b) {
+    for (int b = 0; b < 2; ++b) {
       Real fb = 0.0;
       for (int c = 0; c < 3; ++c) fb += qf[b][c]*x.hrf(m,c,k,j,i);
       const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,b,k,j,i) - fb);
       for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
       if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) lz += rc*a;   // (its L_z, printed)
     }
     // (cs, L_z: each face's torque with its own lever (M_f x Pi_f)_z, single valued, in
     // place of the rows' (A_f X_c x Pi_f)_z: the difference goes into F_phi, so L_z
@@ -751,15 +750,14 @@ void RadiationVet::HrCellFlux(const int e) {
     }
     ToHydroFrame(x, m, k, j, i, sl);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
-  }, dp[0], dp[1], dp[2]);
+  }, dp[0], dp[1]);
   if (!x.sph && !x.cub) return;
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, dp, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (global_variable::my_rank == 0) {
     std::printf("HRFLUX thin share cycle %d radial momentum added %.6e |.| %.6e (h %.6e)",
                 pmy_pack->pmesh->ncycle, dp[0], dp[1], h);
-    if (x.cub) std::printf(" L_z added %.6e", dp[2]);
     std::printf("\n");
   }
 }
