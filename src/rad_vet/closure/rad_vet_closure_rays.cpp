@@ -561,8 +561,14 @@ void RadiationVet::HrShapesSph() {
       Kokkos::realloc(a, nmb, s, u0.extent_int(2), u0.extent_int(3), n1);
     }
   };
-  // (the readers' pairs in chunks of shells, a chunk's faces from them; slot nc: V)
-  const int nch = std::max(1, (id.nx1 + 2)/3);
+  // (the readers' pairs in chunks of shells, a chunk's faces from them; slot nc: V; a
+  // chunk's table within hrflux_table_mb per rank, the same chunks on every rank)
+  const double sh = 8.0*nmb*(id.nx3 + 2*b)*(id.nx2 + 2*b)*(nc + 1);   // (bytes per shell)
+  int nch = static_cast<int>(std::min(1.0*((id.nx1 + 2)/3), hr_tmb*1048576.0/sh));
+  nch = std::max(1, nch);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &nch, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+#endif
   if (hr_c.extent_int(0) != nmb || hr_c.extent_int(4) != (nc + 1)*nch) {
     Kokkos::realloc(hr_c, nmb, 1, id.nx3 + 2*b, id.nx2 + 2*b, (nc + 1)*nch);
   }

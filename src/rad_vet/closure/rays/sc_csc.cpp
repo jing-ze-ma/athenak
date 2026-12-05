@@ -293,6 +293,7 @@ void RadiationVet::CscInit() {
   g.p2 = (g.slab || thp || g.cs) ? 1 : 0;
   g.p3 = 1;
   g.tg = thp ? vgd_w : 0;
+  g.sx = csc_sx;
   if (!g.cs) {
     g.x2a = vgd_lg.x2a; g.dx2 = vgd_lg.dx2; g.x3a = vgd_lg.x3a; g.dx3 = vgd_lg.dx3;
   }
