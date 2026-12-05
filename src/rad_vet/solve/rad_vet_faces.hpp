@@ -262,10 +262,11 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   if (x.hff && !x.hi) {
     // (hrflux_face_f: the telegraph branch's memory theta F_v^n, always implicit upwind,
-    // kappa E_up with kappa = theta |F_v^n|/E^n_up <= theta c (|f^n| <= 1); br: without
-    // its 1 - w, HrBranch)
+    // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
+    // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
+    // second order (E^n: first); br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
-    const Real eo = (fv > 0.0) ? x.w(m,CLW_EO,kl,jl,il) : x.w(m,CLW_EO,k,j,i);
+    const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - x.fc[dir](m,CLF_W,k,j,i))*x.fc[dir](m,CLF_TH,k,j,i)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
