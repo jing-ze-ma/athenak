@@ -635,6 +635,7 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
 //! synchronously (ScTabCompute: same numbers).
 
 void RadiationVet::DtRetryAfterRestore() {
+  hr_have = false;   // (hrflux: the shape tables are no checkpoint state)
   FluxMemoryRetry(false);
   if (vgd_tabf.valid()) {vgd_tabf.get();}
   if (vgd_on) {

@@ -248,6 +248,20 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
   }
   cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
+  // hrflux_sweeps (read only when named): 2 = the step's rays from a last sweep of the
+  // new state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
+  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_sweeps")) {
+    hr_nsw = pin->GetInteger("rad_vet","hrflux_sweeps");
+    if (hr_nsw != 1 && hr_nsw != 2) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+                << "<rad_vet>/hrflux_sweeps must be 1 or 2" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
+  // hrflux_pc_columns (read only when named): the x1 lines of the preconditioner also
+  // take the lateral streaming's donors in the cell's column and lateral neighbours (sph)
+  hr_pcc = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pc_columns") &&
+           pin->GetBoolean("rad_vet","hrflux_pc_columns");
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");

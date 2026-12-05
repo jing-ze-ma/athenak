@@ -472,6 +472,7 @@ void RadiationVet::PreconditionerSetup() {
       }
     });
   }
+  const bool pcc = hr_pcc && pmy_pack->pmesh->use_spherical_polar;
   par_for("cln_pcsetup", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     CLEAN_HIPX(const SolveArgs &x = *px;)   // (in device memory: no per-thread copy)
@@ -509,6 +510,32 @@ void RadiationVet::PreconditionerSetup() {
                : x.h*InvDx(x, 2, m)*(al_p - ar_m);
       x.w(m,CLW_TM+2,k,j,i) = -x.h*al_m*(cv ? DivW(x, 2, m, k, j, i, 0) : InvDx(x, 2, m));
       x.w(m,CLW_TM+3,k,j,i) = x.h*ar_p*(cv ? DivW(x, 2, m, k, j, i, 1) : InvDx(x, 2, m));
+    }
+    // (hrflux_pc_columns: HrStreamSph's donors in the cell's column, shells i - 1, i,
+    // i + 1, and its own shell's lateral neighbours; the other donors stay off M)
+    const int R = x.hrr, W = 2*R + 1;
+    for (int d = 1; d < (x.three_d ? 3 : 2) && pcc; ++d) {
+      for (int s = 0; s < 2; ++s) {
+        const int kf = k + s*(d == 2), jf = j + s*(d == 1);
+        if (IsBoundaryFace(x, d, m, kf, jf, i)) continue;
+        const Real g = (s ? 1.0 : -1.0)*x.h*x.c*DivW(x, d, m, k, j, i, s);
+        const int dn[7][3] = {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}, {1, -1, 0}, {1, 1, 0},
+                              {1, 0, -1}, {1, 0, 1}};
+        const int to[7] = {CLW_AM, CLW_A0, CLW_AP, CLW_TM, CLW_TM+1, CLW_TM+2, CLW_TM+3};
+        for (int q = 0; q < 7; ++q) {
+          const int p = dn[q][0], jd = j + dn[q][1], kd = k + dn[q][2];
+          const int dj = jd - ((d == 1) ? jf : j) + R, dk = kd - kf + R;
+          if (dj < 0 || dj >= W || dk < 0 || dk >= W || (d == 1 && kd != k) ||
+              jd < js || jd > je || kd < ks || kd > ke) continue;
+          const Real a = g*x.hrs[d-1](m,(d == 1) ? p*W + dj : (p*W + dj)*W + dk,kf,jf,i)*
+                         x.fc[0](m,CLF_W,kd,jd,i + (p == 2));
+          if (q == 1) {
+            a0 += a;
+          } else {
+            x.w(m,to[q],k,j,i) += a;
+          }
+        }
+      }
     }
     x.w(m,CLW_A0,k,j,i) = a0;
   });
