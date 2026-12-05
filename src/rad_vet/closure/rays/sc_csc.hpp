@@ -49,6 +49,26 @@ bool ScCsUnfold(const CM &cm, const int pp, const int p, const int q, const int 
   return true;
 }
 
+// the inverse: position (A, T) of panel p's unfolded lattice (one coordinate beyond its
+// edge at most) -> the global cell (panel q, xi index a, eta index t)
+template <class CM, class NB>
+static KOKKOS_INLINE_FUNCTION
+void ScCsFold(const CM &cm, const NB &nb, const int p, const int A, const int T,
+              const int n, int &q, int &a, int &t) {
+  const int s = (A < 0) ? 0 : ((A >= n) ? 1 : ((T < 0) ? 2 : ((T >= n) ? 3 : -1)));
+  if (s < 0) {
+    q = p;
+    a = A;
+    t = T;
+    return;
+  }
+  q = nb(p, s);
+  const int x = A - cm(p,q,3), y = T - cm(p,q,6);
+  const int det = cm(p,q,1)*cm(p,q,5) - cm(p,q,2)*cm(p,q,4);
+  a = (cm(p,q,5)*x - cm(p,q,2)*y)/det;
+  t = (cm(p,q,1)*y - cm(p,q,4)*x)/det;
+}
+
 // the global cells around unit vector x on a mesh of nc x nc cells per panel (h = the
 // angular width): panel qc, xi index qa, eta index qt, weight qw; bilinear in the
 // panel's centre lattice, linear across a seam strip, barycentric at a cube vertex.

@@ -184,6 +184,7 @@ constexpr int CLN_F1 = 37;   // rays' flux through an x1 boundary face
 constexpr int CLN_KP = 41;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 d + b
 constexpr int CLN_KMX = CLN_FH;   // hrflux (Cartesian slab): k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 50;
+constexpr int CLN_KMC = CLN_N;   // hrflux, cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 // vet_rotate_avg_ema_wb on the cubed sphere (sc rays): in place of k+ (not held there)
 // each cell's half ranges about its faces' normals, h+ out of its high faces (3), h- of
 // its low ones (3) (ClosureFromSc), so that the ring carries them as cell moments
@@ -196,7 +197,8 @@ constexpr Real kHrTau0 = 0.1;
 
 // the slots of cln_s (kp: also k+, hrflux's stress)
 inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {
-  return cub ? (ho ? CLN_NHO : CLN_F1) : (kp ? CLN_N : CLN_FH);
+  return (cub && !kp) ? (ho ? CLN_NHO : CLN_F1) :
+         (kp ? CLN_N + (cub ? 9 : 0) : CLN_FH);   // (kp: hrflux; cs: and k-, CLN_KMC)
 }
 
 // cell moments (D, h+-, C1, J, k+); the others are face sums

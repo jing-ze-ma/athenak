@@ -1750,6 +1750,7 @@ class RadiationVet {
               const int o, const int ws);
   void HrShapes();
   void HrShapesSph();
+  void HrShapesCsFaces(const int D, const int i0, const int i1, const int nch);
   void HrCellFlux(const int e);
   void HrSweep();
   void HrBooks(const int phase);

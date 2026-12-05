@@ -242,16 +242,21 @@ void RadiationVet::CscInit() {
   // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
   need(t2_beonly || csc_hr, " time_scheme other than be;");
   need(!vgd_csg || (!cscz_on && !csc_em), " csc_zones or csc_emit on the cubed sphere;");
-  // (hrflux: the qd LO's cell F rows on the Cartesian slab or spherical polar; no F of
-  // the face solve, no emission step)
-  need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar) && !cscz_on && !csc_em &&
-                   !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the Cartesian slab "
-       "and spherical polar, with csc_zones, csc_emit, clean_stag_fwb, flux_cone or "
+  // (hrflux: the qd LO's cell F rows on the Cartesian slab, spherical polar or the cubed
+  // sphere; no F of the face solve, no emission step)
+  need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar || vgd_csg) && !cscz_on &&
+                   !csc_em && !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the "
+       "Cartesian slab, spherical polar and the cubed sphere, with csc_zones, csc_emit, "
+       "clean_stag_fwb, flux_cone or "
        "clean_stag_fwork;");
-  // (its lateral faces' streaming, HrStream: sph over the raw global band, HrBand; the
-  // slab with one MeshBlock along x2, without x3)
-  need(!csc_hr || !pm->multi_d || ((vgd_slab != 1) ? vgd_raw : (!pm->three_d &&
-       pm->mesh_indcs.nx2 == pm->mb_indcs.nx2)), " a multi-d hrflux off the raw global "
+  // (cs: L_z is the cell F rows' lever form, HrCellFlux; lz_telescope reads face momenta)
+  need(!csc_hr || !vgd_csg || !cln_lzt, " hrflux on the cubed sphere with lz_telescope "
+       "(name rad_vet/lz_telescope = false);");
+  // (its lateral faces' streaming, HrStream: sph over the raw global band, cs over its
+  // band, HrBand; the slab with one MeshBlock along x2, without x3)
+  need(!csc_hr || !pm->multi_d || ((vgd_slab != 1) ? (vgd_raw || vgd_csg) :
+       (!pm->three_d && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2)), " a multi-d hrflux off "
+       "the raw global "
        "band, or on a slab with several MeshBlocks along x2 or x3;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");

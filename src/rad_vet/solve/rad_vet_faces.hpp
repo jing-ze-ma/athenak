@@ -510,10 +510,11 @@ Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, co
   Real s = 0.0;
   for (int p = 0; p < 3; ++p) {
     for (int dj = 0; dj < W; ++dj) {
-      for (int dk = 0; dk < ((dir == 1) ? 1 : W); ++dk) {
-        const Real a = t(m,(dir == 1) ? p*W + dj : (p*W + dj)*W + dk,k,j,i);
+      for (int dk = 0; dk < ((dir == 1 && !x.cub) ? 1 : W); ++dk) {   // (cs: 2-D slots)
+        const bool d1 = (dir == 1 && !x.cub);
+        const Real a = t(m,d1 ? p*W + dj : (p*W + dj)*W + dk,k,j,i);
         if (a == 0.0) continue;
-        const int jd = j + dj - R, kd = (dir == 1) ? k : k + dk - R;
+        const int jd = j + dj - R, kd = d1 ? k : k + dk - R;
         const int iw = i + (p == 2), iu = i + p - 1, kb = kd - x.ks + b, jb = jd - x.js + b;
         const bool in = jd >= x.js && jd <= x.je && kd >= x.ks && kd <= x.ke;
         s += a*(in ? x.fc[0](m,CLF_W,kd,jd,iw) : x.hwb(m,0,kb,jb,iw))*
@@ -527,10 +528,11 @@ Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, co
 KOKKOS_INLINE_FUNCTION
 Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const int m,
               const int k, const int j, const int i) {
-  if (!x.hr || dir == 0 || (dir == 2 && !x.sph) || IsBoundaryFace(x, dir, m, k, j, i)) {
+  if (!x.hr || dir == 0 || (dir == 2 && !x.sph && !x.cub) ||
+      IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
   }
-  if (x.sph) return (c < 0) ? HrStreamSph(x, e, dir, m, k, j, i) : 0.0;
+  if (x.sph || x.cub) return (c < 0) ? HrStreamSph(x, e, dir, m, k, j, i) : 0.0;
   Real s = 0.0;
   if (c < 0) {   // (the table: shell i - 1 at t < 2 qm, i + 1 above; rows j - qm ..)
     const int q2 = 2*x.hqm, nx2 = x.je - x.js + 1;
@@ -890,9 +892,10 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
       return x.beam(m,k-x.ks,j-x.js);
     }
-    // (hrflux, sph: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes)
-    if (x.hr && x.sph && dir == 0) {
-      return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/x.area[0](m,k,j,i);
+    // (hrflux, sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
+    // cs: DivW's radial area)
+    if (x.hr && (x.sph || x.cub) && dir == 0) {
+      return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
     }
     const bool up = x.upw && x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
@@ -904,8 +907,8 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_FLUX) return dir ? x.ifx2[1](m,k,i) :
         x.iflux[1];
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-    if (x.hr && x.sph && dir == 0) {
-      return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/x.area[0](m,k,j,i);
+    if (x.hr && (x.sph || x.cub) && dir == 0) {
+      return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
     }
     const bool up = x.upw && x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)

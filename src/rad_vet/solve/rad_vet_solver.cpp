@@ -104,8 +104,9 @@ void RadiationVet::FaceCoefficients() {
         // (x2: the streaming is HrStream's)
         fc(m,CLF_HP,k,j,i) = (dir == 0) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
         fc(m,CLF_HM,k,j,i) = (dir == 0) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
-        // (sph: 1/dl of the face's normal, a length)
-        const Real il = !px->sph ? InvDx(*px, dir, m) :
+        // (sph: 1/dl of the face's normal, a length; cs: the centres' distance)
+        const Real il = px->cub ? 1.0/px->dxf[dir](m,k,j,i) :
+            !px->sph ? InvDx(*px, dir, m) :
             ((dir == 0) ? 1.0/(px->x1v(m,i) - px->x1v(m,i-1)) : InvDx(*px, dir, m)/
              (px->x1v(m,i)*((dir == 1) ? 1.0 : px->tg(m,2,j))));
         fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i), exp(-SQR(chi/(kHrTau0*il))));
@@ -325,7 +326,7 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
              indcs.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *ph;
-      if (!x.sph) {
+      if (!x.sph && !x.cub) {
         auto sf = [&](const int jf) {
           return x.c*HrStream(x, src, 1, -1, m, k, jf, i);
         };

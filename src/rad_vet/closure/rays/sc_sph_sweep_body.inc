@@ -136,8 +136,8 @@
             // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it
             // (interior / edge split)
             const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
-            const Real v = CscCell(csc_, nx, ny, nz, m, k, j, i, d, j + sj, k + sk, k - wb,
-                                   j - wb, i - is, l == 0 && (csc_.x1f(m) & 1),
+            const Real v = CscCell(csc_, nx, ny, nz, m, k, j, i, d, j + sj, k + sk,
+                                   k - wb, j - wb, i - is, l == 0 && (csc_.x1f(m) & 1),
                                    inw && l == n1 - 1 && (x1f_(m) & 2), dir_(d,3),
                                    csx(m,0,k,j,i), cx1v, cx1f,
                                    [&](const int iu, const int J, const int K) -> Real {
