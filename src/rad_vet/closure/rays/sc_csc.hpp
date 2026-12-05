@@ -478,7 +478,7 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
 // the inflow source, the balance factor phi, q = 1/(c dt) and the geometry; on = false:
 // the static closure sweep.  mode 0: a step (the ray array holds P = phi I); 1: phi
 // (q = chi = 0, unit inflow, the unbalanced gather); 2: the balance check (q = chi = 0,
-// unit inflow: I = 1)
+// unit inflow: I = 1); 3: sdirk2 stage 2's old vector (CscStep)
 struct CscK {
   bool on = false;
   // hrflux: each cell's outflow I_o = kappa I + (1 - kappa) I_in (the steady
@@ -491,6 +491,13 @@ struct CscK {
   int n = 0;          // energy (the directions)
   int mode = 0;
   Real q = 0.0;
+  // (hrflux, time_scheme = sdirk2: sg, stage 1 keeps its transport in, gs (st, d); mode 3
+  // of stage 2 limits its old vector I^n + t2a (I1 - I^n) in place in in (no donor below
+  // the ray cut, global shell icut) and leaves R I_o in gs, CscStep)
+  bool sg = false;
+  Real t2a = 0.0;
+  int icut = 0;
+  DvceArray2D<Real> gs;
   int ks = 0, js = 0;             // band k, j + (ks, js): the cell index of the maps
   // the arrays packed (slot, d) over the slot maps (m, k, j, i, cells with ghosts; -1:
   // none): sd the DOM cells, st these and the MOM cells within the reach of one (CscPack)
@@ -562,7 +569,7 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
              const int kg, const int ck, const int cj, const int ci, const bool first,
              const bool top, const Real wd, const Real lnc, const VX &cx1v,
              const VX &cx1f, const RD &rd, bool &dfd) {
-  const bool unit = (csc_.mode > 0);
+  const bool m3 = (csc_.mode == 3), unit = (csc_.mode > 0) && !m3;
   const int ig0 = csc_.ox(m) - (i - ci);   // (global shell of shell i: ig0 + i)
   // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather from
   // the DOM donors is the back-flow G (in nx)
@@ -574,13 +581,15 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
   if (st < 0) {return 0.0;}
   Real cb, sb;   // (O(v/c): chi (1 - n.beta), source (1 + n.beta)^3)
   csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
-  Real g = (unit || !dom) ? 0.0 : csc_.bt(sd,d) +
-           (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
-  if (csc_.em && !unit && dom) {   // (csc_emit: emission at T^n)
+  const bool src = !unit && !m3 && dom;
+  const Real sl = (src && csc_.sr.extent(0)) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb :
+                  0.0;   // (the local source)
+  Real g = src ? csc_.bt(sd,d) + sl : 0.0;
+  if (csc_.em && src) {   // (csc_emit: emission at T^n)
     const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
     g += csc_.op(m,VET_OP_P,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
   }
-  if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in; hrflux: its
+  if (csc_.mir && src) {   // (mirror walls: last step's energy in; hrflux: its
     // rate, CscStep)
     g += csc_.in(st,csc_.n+d)*(csc_.o2 ? 1.0 : csc_.q)/
          (csc_.g.Vol(cx1f, m, i, jg, kg)*wd);
@@ -594,7 +603,7 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
       if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
       return;
     }
-    if (!dom && !csc_.Dom(ig0 + iu, J, K)) {return;}
+    if ((!dom && !csc_.Dom(ig0 + iu, J, K)) || (m3 && ig0 + iu < csc_.icut)) {return;}
     const Real v = rd(iu, J, K);
     if (!dfd) {
       g += a*v;
@@ -607,6 +616,19 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
     return csc_.ps(st,d);
   }
   const Real lc = csc_.lt(sd,d);
+  if (m3) {   // (Q less the limited donors' deficit, P; ph (1 - R) I_o out)
+    const Real a = csc_.t2a, q = csc_.q, io = csc_.nx(st,csc_.oo+d);
+    const Real x = csc_.nx(st,d) - csc_.in(st,d) + (lc*io - csc_.gs(st,d))/q;
+    const Real p = a*(lc*io/q + fmax(-x, 0.0));
+    const Real qn = csc_.in(st,d) + a*((csc_.gs(st,d) - g)/q + fmax(x, 0.0));
+    const Real r = (p > qn) ? (1.0 - 1.0e-12)*qn/p : 1.0;
+    // (nothing limited here nor upwind: the unlimited form, Q - P to round-off)
+    const Real v = csc_.in(st,d) + a*(csc_.nx(st,d) - csc_.in(st,d));
+    csc_.in(st,d) = (r < 1.0 || g != 0.0 || v < 0.0) ? qn - r*p : v;
+    csc_.gs(st,d) = r*io;
+    return csc_.ph(sd,d)*(1.0 - r)*io;
+  }
+  if (csc_.sg && !unit) {csc_.gs(st,d) = g - sl;}   // (sdirk2 stage 1)
   if (csc_.mode == 1) {
     const Real ph = (lc > 0.0) ? g/lc : 0.0;
     csc_.ph(sd,d) = ph;
