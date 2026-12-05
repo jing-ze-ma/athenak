@@ -1183,6 +1183,7 @@ void RadiationVet::CscRzFlip() {
 //! telescopes.  Check (mode 2): the balanced steady state with a unit inflow is I = 1
 
 void RadiationVet::CscBalance() {
+  hr_have = false;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, n = vgd_n;
   const int is = id.is, js = id.js, ks = id.ks;
@@ -1593,6 +1594,7 @@ void RadiationVet::CscKSet() {
 void RadiationVet::CscStep() {
   Mesh *pm = pmy_pack->pmesh;
   CscReady();
+  hr_have = false;
   csc_rv = DvceArray5D<Real>();   // (a restart dump's scratch)
   const Real t = pm->time, dt = pm->dt;
   if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}

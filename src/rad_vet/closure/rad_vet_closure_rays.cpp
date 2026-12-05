@@ -367,9 +367,13 @@ void RadiationVet::ClosureFromSc() {
 //! \fn void RadiationVet::HrShapes
 //! \brief hrflux: each direction's share of the rays' outflow per unit J of its cell,
 //! hr_q(d) = I_o,d/J, with ghosts (HrStream; as the x1 faces' CLN_HP, CLN_HM: the
-//! slab's balance phi is 1 to round-off, and it is no restart state)
+//! slab's balance phi is 1 to round-off, and it is no restart state).  The tables of the
+//! rays only are kept while csc_nx and csc_ph are (hr_have: the next step's first closure
+//! reads the rays of the last HrSweep)
 
 void RadiationVet::HrShapes() {
+  const bool keep = hr_have;
+  hr_have = true;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n = vgd_n, oo = csc_k.oo, nmb = pmy_pack->nmb_thispack;
   if (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n) {
@@ -394,6 +398,7 @@ void RadiationVet::HrShapes() {
   }
   auto g_ = hr_g;
   int ne = 0;
+  if (!keep) {
   Kokkos::parallel_reduce("cln_hr_q", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*nx3*nx2*nx1),
   KOKKOS_LAMBDA(const int t, int &cnt) {
@@ -426,6 +431,7 @@ void RadiationVet::HrShapes() {
                 pmy_pack->pmesh->ncycle, ne);
   }
   GhostFill(hr_q, 0, n);
+  }
   if (sph) {
     // (hr_q, and at first CLF_W and the work vectors, with the lateral band: HrBand)
     const int b = vgd_w, n1 = u0.extent_int(4), nw = cln_w.ns + cln_w.o.extent_int(1);
@@ -433,7 +439,7 @@ void RadiationVet::HrShapes() {
       Kokkos::realloc(a, nmb, 1, nx3 + 2*b, nx2 + 2*b, c*n1);
     };
     if (hr_qb.extent_int(0) != nmb) bn(hr_qb, n);
-    HrBand(hr_q, 0, n, hr_qb, 0, csc_rzx);
+    if (!keep) HrBand(hr_q, 0, n, hr_qb, 0, csc_rzx);
     if (hr_wb.extent_int(0) != nmb) {
       bn(hr_wb, 1 + nw);
       HrBand(cln_fc1.o, CLF_W - CLF_NS, 1, hr_wb, 0, csc_rzx);
@@ -457,10 +463,10 @@ void RadiationVet::HrShapes() {
       }
       b_(m,s,k,j) = b;
     });
-    HrShapesSph();
+    if (!keep) HrShapesSph();
     return;
   }
-  if (!pmy_pack->pmesh->multi_d) return;
+  if (!pmy_pack->pmesh->multi_d || keep) return;
   // the x2 faces' donor table (HrStream): its half reach, then the weights
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 5);
