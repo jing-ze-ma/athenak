@@ -251,8 +251,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
   }
   cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
-  // hrflux_sweeps (read only when named): 2 = the step's rays from a last sweep of the
-  // new state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
+  // hrflux_sweeps (hrflux; default 1): 2 = the step's rays from a last sweep of the new
+  // state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
+  if (csc_hr) {hr_nsw = 1;}
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_sweeps")) {
     hr_nsw = pin->GetInteger("rad_vet","hrflux_sweeps");
     if (hr_nsw != 1 && hr_nsw != 2) {
@@ -261,11 +262,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
-  // csc_split_spread (read only when named; 0 off, 2..8): a cell whose corners reach two
-  // upwind shells takes sub-rays from its corners' spread, at least this many per side
-  // (CscVisit), not 8 x 8
-  csc_sx = (csc_on && pin->DoesParameterExist("rad_vet","csc_split_spread")) ?
-           pin->GetInteger("rad_vet","csc_split_spread") : 0;
+  // csc_split_spread (0 off = 8 x 8, 2..8; default 4 under hrflux, else off): a cell whose
+  // corners reach two upwind shells takes sub-rays from its corners' spread, at least
+  // this many per side (CscVisit), not 8 x 8
+  csc_sx = (csc_on && csc_hr) ? 4 : 0;
+  if (csc_on && pin->DoesParameterExist("rad_vet","csc_split_spread")) {
+    csc_sx = pin->GetInteger("rad_vet","csc_split_spread");
+  }
   if (csc_sx != 0 && (csc_sx < 2 || csc_sx > 8)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/csc_split_spread = " << csc_sx << " is not 0 (off) or 2..8"
