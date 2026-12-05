@@ -1525,11 +1525,13 @@ void RadiationVet::CscSource() {
   par_for("vet_csc_chi", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_KT,k,j,i) = fmax(opac_(m,VET_OP_T,k,j,i), opac_(m,VET_OP_E,k,j,i));
+    // (hrflux: the rays are the closure only, extinction chi_T as the cell F rows'; the
+    // emission capped at it, so a Planck mean above chi_T does not thermalise the shapes)
+    const Real ct = opac_(m,VET_OP_T,k,j,i);
+    iw_(m,VET_IW_KT,k,j,i) = hr ? ct : fmax(ct, opac_(m,VET_OP_E,k,j,i));
     if (!hr) return;
-    sr(m,k,j,i) = opac_(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i))) +
-                  fmax(opac_(m,VET_OP_T,k,j,i) - opac_(m,VET_OP_E,k,j,i), 0.0)*
-                  fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
+    sr(m,k,j,i) = fmin(opac_(m,VET_OP_P,k,j,i), ct)*arad_*SQR(SQR(iw_(m,VET_IW_TP,k,j,i))) +
+                  fmax(ct - opac_(m,VET_OP_E,k,j,i), 0.0)*fmax(iw_(m,VET_IW_EN,k,j,i), 0.0);
   });
   // (hrflux, a flux inner face: the rays enter with the diffusion limit's half range of
   // the bottom cell, E + 3 mu F/c, times the face's share)
