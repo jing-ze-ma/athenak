@@ -1740,6 +1740,10 @@ class RadiationVet {
   int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
   DvceArray5D<Real> hr_c, hr_s[2];   // (hrflux, sph: the readers' pairs, the theta and
                                      //  phi faces' donor tables: HrShapesSph)
+  DvceArray5D<Real> hr_qb, hr_wb;    // (hrflux, sph: hr_q; CLF_W of the x1 faces and the
+                                     //  work vectors, with the lateral band: HrBand)
+  void HrBand(const DvceArray5D<Real> &a, const int c0, const int nc, DvceArray5D<Real> &b,
+              const int o, const int ws);
   void HrShapes();
   void HrShapesSph();
   void HrCellFlux(const int e);

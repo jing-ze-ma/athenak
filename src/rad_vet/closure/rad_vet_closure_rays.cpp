@@ -424,6 +424,19 @@ void RadiationVet::HrShapes() {
   }
   GhostFill(hr_q, 0, n);
   if (sph) {
+    // (hr_q, and at first CLF_W and the work vectors, with the lateral band: HrBand)
+    const int b = vgd_w, n1 = u0.extent_int(4), nw = cln_w.ns + cln_w.o.extent_int(1);
+    auto bn = [&](DvceArray5D<Real> &a, const int c) {
+      Kokkos::realloc(a, nmb, 1, nx3 + 2*b, nx2 + 2*b, c*n1);
+    };
+    if (hr_qb.extent_int(0) != nmb) bn(hr_qb, n);
+    HrBand(hr_q, 0, n, hr_qb, 0, csc_rzx);
+    if (hr_wb.extent_int(0) != nmb) {
+      bn(hr_wb, 1 + nw);
+      HrBand(cln_fc1.o, CLF_W - CLF_NS, 1, hr_wb, 0, csc_rzx);
+      HrBand(cln_w.s, 0, cln_w.ns, hr_wb, 1, csc_rzx);
+      HrBand(cln_w.o, 0, nw - cln_w.ns, hr_wb, 1 + cln_w.ns, csc_rzx);
+    }
     // (the x1 ends' inflow the rays see, sum_d w_d B_d: an open face's known inflow)
     if (hr_b.extent_int(0) != nmb) {
       Kokkos::realloc(hr_b, nmb, 2, u0.extent_int(2), u0.extent_int(3));
@@ -487,14 +500,15 @@ void RadiationVet::HrShapes() {
 //! face's coefficients of E_u per unit area, slot (p, J - j_f + R) of its column;
 //! hr_s[1]: a phi face's, slot (p, J - j + R, K - k_f + R).  Mirror theta walls: the
 //! share beyond a wall stays with its donor (route C returns it to the same cell a step
-//! later; csc_lh leaves it out).  One MeshBlock along x2 and x3 (CscInit): lateral
-//! indices wrap; a phi wedge's and a theta seam's donors are their images (CscSeam)
+//! later; csc_lh leaves it out).  hr_c and hr_q in the band layout (HrBand): readers and
+//! donors beyond the MeshBlock from the band (global, wrapped: any layout, bitwise); a
+//! phi wedge's and a theta seam's donors are their images (CscSeam)
 
 void RadiationVet::HrShapesSph() {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
+  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n1 = u0.extent_int(4);
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, R = csc_rzx, W = 2*R + 1;
-  const int nc = 3*W*W;
+  const int nc = 3*W*W, b = vgd_w, Rb = std::min(R, b);   // (Rb: the pairs' reach)
   const CscGeo g = csc_k.g;
   const CscK k_ = csc_k;
   const int n3t = g.n3 + 2*g.tg;
@@ -503,9 +517,11 @@ void RadiationVet::HrShapesSph() {
       Kokkos::realloc(a, nmb, s, u0.extent_int(2), u0.extent_int(3), n1);
     }
   };
-  // (the readers' pairs in chunks of shells, a chunk's faces from them)
+  // (the readers' pairs in chunks of shells, a chunk's faces from them; slot nc: V)
   const int nch = std::max(1, (id.nx1 + 2)/3);
-  rl(hr_c, nc, nch);
+  if (hr_c.extent_int(0) != nmb || hr_c.extent_int(4) != (nc + 1)*nch) {
+    Kokkos::realloc(hr_c, nmb, 1, id.nx3 + 2*b, id.nx2 + 2*b, (nc + 1)*nch);
+  }
   rl(hr_s[0], 3*W, u0.extent_int(4));
   rl(hr_s[1], nc, u0.extent_int(4));
   auto dir_ = vgd_dir;
@@ -513,18 +529,18 @@ void RadiationVet::HrShapesSph() {
   auto o_ = vgd_lg.o;
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;
-  auto q_ = hr_q;
+  auto q_ = hr_qb;
   auto c_ = hr_c, t_ = hr_s[0], p_ = hr_s[1];
   const bool p2 = g.p2;
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 5);
-  auto wj = [=] KOKKOS_FUNCTION (const int jj) {return js + ((jj - js) % n2 + n2) % n2;};
-  auto wk = [=] KOKKOS_FUNCTION (const int kk) {return ks + ((kk - ks) % n3 + n3) % n3;};
   for (int i0 = is; i0 <= ie; i0 += nch) {
   const int i1 = std::min(i0 + nch - 1, ie);
   par_for("cln_hr_c", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je, i0, i1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int s = 0; s < nc; ++s) c_(m,s,k,j,i-i0) = 0.0;
+    const int kh = k - ks + b, jh = j - js + b, ii = i - i0;
+    for (int s = 0; s < nc; ++s) c_(m,0,kh,jh,s*nch+ii) = 0.0;
+    c_(m,0,kh,jh,nc*nch+ii) = px->vol(m,k,j,i);
     const int kg = o_(m,1) + k - ks, jg = o_(m,0) + j - js;
     for (int d = 0; d < n; ++d) {
       int jb, kb;
@@ -534,22 +550,24 @@ void RadiationVet::HrShapesSph() {
         if (iu < 0) return;
         // (a theta seam's ghost: its image's interpolated directions; a phi wedge's: the
         // image in direction mu_s(d), CscReaders)
-        const int kq = wk(k + K - kg), jq = wj(j + J - jg);
+        const int kq = kh + K - kg, jq = jh + J - jg;
         Real q = 0.0;
         if (g.tg && (J < 0 || J >= g.n2)) {
           const int64_t t = ((static_cast<int64_t>((J < 0) ? J + g.tg : J - g.n2 + g.tg)*
                               n3t + K + g.tg)*n + d)*3;
           for (int e = 0; e < 3; ++e) {
-            if (k_.tm(t + e) >= 0) q += k_.tv(t + e)*q_(m,k_.tm(t + e),kq,jq,iu);
+            if (k_.tm(t + e) >= 0) q += k_.tv(t + e)*q_(m,0,kq,jq,k_.tm(t + e)*n1+iu);
           }
         } else {
           const int e = g.sm ? k_.mu(g.sm + (K - CscGeo::Wrap(K, g.n3))/g.n3, d) : d;
-          q = q_(m,e,kq,jq,iu);
+          q = q_(m,0,kq,jq,e*n1+iu);
         }
-        c_(m,((iu - i + 1)*W + J - jg + R)*W + K - kg + R,k,j,i-i0) += dir_(d,3)*a*q;
+        c_(m,0,kh,jh,(((iu - i + 1)*W + J - jg + R)*W + K - kg + R)*nch+ii) +=
+            dir_(d,3)*a*q;
       });
     }
   });
+  ScCsHalo(hr_c, 1, 0, (nc + 1)*nch - 1, true, Rb);   // (the readers beyond the block)
   // theta faces (k, jf): the pairs whose donor column is k and whose theta path from
   // row J to the reader's row crosses jf (+ upward)
   par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, i0, i1,
@@ -557,17 +575,17 @@ void RadiationVet::HrShapesSph() {
     for (int s = 0; s < 3*W; ++s) t_(m,s,k,jf,i) = 0.0;
     if (IsBoundaryFace(*px, 1, m, k, jf, i)) return;
     const Real af = px->area[1](m,k,jf,i);
-    for (int oj = -R; oj <= R; ++oj) {
-      for (int ok = -R; ok <= R; ++ok) {
-        const int jc = jf + oj, kr = wk(k + ok), jr = wj(jc);
-        if (!p2 && jr != jc) continue;
-        const Real v = px->vol(m,kr,jr,i)/af;
+    for (int oj = -Rb; oj < Rb; ++oj) {   // (readers jf - Rb .. jf + Rb - 1)
+      for (int ok = -Rb; ok <= Rb; ++ok) {
+        const int jc = jf + oj, kr = k + ok - ks + b, jr = jc - js + b, ii = i - i0;
+        if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= g.n2)) continue;
+        const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
         for (int p = 0; p < 3; ++p) {
           for (int dj = 0; dj < W; ++dj) {
             const int jd = jc + dj - R;   // (the donor's row, unwrapped)
             const Real sg = (jd < jf && jc >= jf) ? 1.0 :
                             ((jc < jf && jd >= jf) ? -1.0 : 0.0);
-            const Real a = c_(m,(p*W + dj)*W + R - ok,kr,jr,i-i0);
+            const Real a = c_(m,0,kr,jr,((p*W + dj)*W + R - ok)*nch+ii);
             if (sg == 0.0 || a == 0.0) continue;
             t_(m,p*W + jd - jf + R,k,jf,i) += sg*v*a;
           }
@@ -582,20 +600,41 @@ void RadiationVet::HrShapesSph() {
     for (int s = 0; s < nc; ++s) p_(m,s,kf,j,i) = 0.0;
     if (IsBoundaryFace(*px, 2, m, kf, j, i)) return;
     const Real af = px->area[2](m,kf,j,i);
-    for (int ok = -R; ok <= R; ++ok) {
-      const int kc = kf + ok, kr = wk(kc);
-      const Real v = px->vol(m,kr,j,i)/af;
+    for (int ok = -Rb; ok < Rb; ++ok) {
+      const int kc = kf + ok, kr = kc - ks + b, jr = j - js + b, ii = i - i0;
+      const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
       for (int s = 0; s < nc; ++s) {
         const int kd = kc + s % W - R;   // (the donor's column, unwrapped)
         const Real sg = (kd < kf && kc >= kf) ? 1.0 :
                         ((kc < kf && kd >= kf) ? -1.0 : 0.0);
-        const Real a = c_(m,s,kr,j,i-i0);
+        const Real a = c_(m,0,kr,jr,s*nch+ii);
         if (sg == 0.0 || a == 0.0) continue;
         p_(m,s - s % W + kd - kf + R,kf,j,i) += sg*v*a;
       }
     }
   });
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrBand
+//! \brief hrflux, sph: components [c0, c0 + nc) of a(m, n, k, j, i) into channels o.. of
+//! b(m, 0, k - ks + vgd_w, j - js + vgd_w, channel n1 + i), n1 = a's x1 extent, then b's
+//! lateral band to depth ws from the owners' interiors (ScCsHalo: the raw global band,
+//! keyed on the global cell, wrapped; any layout, exact copies)
+
+void RadiationVet::HrBand(const DvceArray5D<Real> &a, const int c0, const int nc,
+                          DvceArray5D<Real> &b, const int o, const int ws) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int n1 = a.extent_int(4), w = vgd_w, js = id.js, ks = id.ks;
+  auto a_ = a;
+  auto b_ = b;
+  par_for("cln_hr_band", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nc - 1, ks,
+          id.ke, js, id.je, 0, n1 - 1,
+  KOKKOS_LAMBDA(const int m, const int v, const int k, const int j, const int i) {
+    b_(m,0,k-ks+w,j-js+w,(o+v)*n1+i) = a_(m,c0+v,k,j,i);
+  });
+  ScCsHalo(b, 1, o*n1, (o + nc)*n1 - 1, true, ws);
 }
 
 }  // namespace radvet

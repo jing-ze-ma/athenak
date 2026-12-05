@@ -184,6 +184,8 @@ void RadiationVet::FaceCoefficients() {
     });
   }
   if (cscz_on) CscZFaces();   // csc_zones: w = 0, one-sided interface faces (_cscz)
+  // (hrflux, sph: the x1 faces' w with the lateral band, HrStreamSph)
+  if (hr_wb.is_allocated()) HrBand(cln_fc1.o, CLF_W - CLF_NS, 1, hr_wb, 0, csc_rzx);
 }
 
 //----------------------------------------------------------------------------------------

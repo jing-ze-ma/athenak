@@ -328,6 +328,8 @@ struct SolveArgs {
   int hqm;                     //  the set)
   DvceArray5D<Real> hrs[2];    // (hrflux, sph: the theta and phi faces' donor tables, reach
   int hrr;                     //  hrr: HrShapesSph)
+  DvceArray5D<Real> hwb;       // (hrflux, sph: CLF_W of the x1 faces, the work vectors
+  int hbw;                     //  beyond the MeshBlock, band hbw: HrBand)
   bool sar;                    // streaming share's net flux in area form
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
