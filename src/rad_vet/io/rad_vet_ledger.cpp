@@ -381,6 +381,8 @@ void RadiationVet::Time2Report() {
             << t2_ffct_qmin << " (rank 0: rounds=" << zl_rounds << " R exchanges="
             << zl_halos;
   std::cout << ")";
+  std::cout << " clean_wb_fct fired=" << cln_wbn << " rounds=" << cln_wbr << " kept="
+            << cln_wbk;
   // RotAlignDt calls that shortened dt (NewTimeStep calls, incl. the start-up ones)
   if (vgd_rot_dt > 0.0) {std::cout << " rotate_align shortened dt=" << vgd_rot_nalign;}
   if (cln_ring) {

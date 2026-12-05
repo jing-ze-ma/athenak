@@ -202,6 +202,9 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
   }, Kokkos::Sum<Real>(lv[0]), Kokkos::Sum<Real>(lv[1]));
   lv[0] = GlobalReduce(lv[0], false);
   lv[1] = GlobalReduce(lv[1], false);
+  cln_wbn += 1.0;
+  cln_wbr += nr;
+  cln_wbk += lv[1];
   if (global_variable::my_rank == 0 && (cln_verbose > 0 || !std::isfinite(lv[1]))) {
     std::printf("CLEAN %sWBFCT cycle %d t2s %d rounds %d left %.0f kept %.6e\n",
                 std::isfinite(lv[1]) ? "" : "WARNING ", pmy_pack->pmesh->ncycle,

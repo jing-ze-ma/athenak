@@ -481,6 +481,7 @@ class RadiationVet {
   Real cln_ldt = 0.0;
   void BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real dt);
   Real t2_ffct_calls = 0.0, t2_ffct_cells = 0.0, t2_ffct_left = 0.0;
+  Real cln_wbn = 0.0, cln_wbr = 0.0, cln_wbk = 0.0;   // clean_wb_fct: fired, rounds, kept
   Real t2_ffct_rmax = 0.0, t2_ffct_de = 0.0, t2_ffct_nop = 0.0, t2_ffct_fill = 0.0;
   // t2_ffct_emin = th: the limiter keeps th V E^n in a limited cell; counted: cells
   // left below th E^n, min E/E^n of limited cells
