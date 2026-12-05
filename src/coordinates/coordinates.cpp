@@ -330,25 +330,6 @@ void Coordinates::CoordSrcTerms(const DvceArray5D<Real> &prim, const EOS_Data &e
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real GnomonicCornerOmega, GnomonicSolidAngle
-//! \brief Exact solid angle of the gnomonic cell bounded by X = xl,xr and Y = yl,yr
-//! (X = tan(xi), Y = tan(eta)), as a difference of a corner potential. Unlike the
-//! midpoint form it is additive across refinement levels, so flux correction at
-//! coarse/fine boundaries stays consistent with the geometric source term.
-
-
-KOKKOS_INLINE_FUNCTION
-Real GnomonicCornerOmega(Real X, Real Y) {
-  return atan(X*Y/sqrt(1.0 + X*X + Y*Y));
-}
-
-KOKKOS_INLINE_FUNCTION
-Real GnomonicSolidAngle(Real xl, Real xr, Real yl, Real yr) {
-  return GnomonicCornerOmega(xr,yr) - GnomonicCornerOmega(xl,yr)
-       - GnomonicCornerOmega(xr,yl) + GnomonicCornerOmega(xl,yl);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn
 // Coordinate (geometric) source term function for GR MHD
 //
@@ -739,7 +720,7 @@ void Coordinates::CoordGnomonicEquiangle() {
                     / sqrt(1.0 + xr*xr + yr*yr));
 
     // radial faces (x1): exact solid angle, additive across refinement levels
-    const Real domega = GnomonicSolidAngle(xl, xr, yl, yr);
+    const Real domega = cubed_sphere::GnomonicSolidAngle(xl, xr, yl, yr);
     area_.x1f(m,k,j,i) = SQR(r_l) * domega;
     Real area1r = SQR(r_r) * domega;
     if (i == n1m1) area_.x1f(m,k,j,i+1) = area1r;

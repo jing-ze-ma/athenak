@@ -133,89 +133,21 @@
             return rdq(kk, jj, ii, d);
           };
           if (csc_.on) {
-            // <rad_vet>/csc: the balanced conservative backward-Euler step of the
-            // intensity state (rays/sc_csc.hpp), I (q + chi + L') = q I^n + B +
-            // sum_u (w_u/ds) P_u with P = phi I the value the ray array carries
+            // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it
+            // (interior / edge split)
             const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
-            const int ck = k - wb, cj = j - wb, ci = i - is;
-            const bool unit = (csc_.mode > 0);
-            const int ig0 = csc_.ox(m) - is;   // (global shell of shell i: ig0 + i)
-            // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather
-            // from the DOM donors is the back-flow G (in nx)
-            const bool dom = csc_.Dom(ig0 + i, j + sj, k + sk);
-            // (the slots; a MOM cell without one has no DOM reader nor donor)
-            const int st = csc_.st(m,k+csc_.ks,j+csc_.js,i);
-            const int sd = csc_.sd(m,k+csc_.ks,j+csc_.js,i);
-            if (!dom && unit) {return 1.0;}
-            if (st < 0) {return 0.0;}
-            Real cb, sb;   // (O(v/c): chi (1 - n.beta), source (1 + n.beta)^3)
-            csc_.Beta(m, k + csc_.ks, j + csc_.js, i, nx, ny, nz, cb, sb);
-            Real g = (unit || !dom) ? 0.0 : csc_.bt(sd,d) +
-                     (csc_.sr.extent(0) ? csc_.sr(m,k+csc_.ks,j+csc_.js,i)*sb : 0.0);
-            if (csc_.em && !unit && dom) {   // (csc_emit: emission at T^n)
-              const Real t2 = csc_.tl(m,ck,cj,ci)*csc_.tl(m,ck,cj,ci);
-              g += csc_.op(m,VET_OP_P,k+csc_.ks,j+csc_.js,i)*cb*sb*csc_.arad*t2*t2;
-            }
-            if (csc_.mir && !unit && dom) {   // (mirror walls: last step's energy in;
-              // hrflux: its rate, CscStep)
-              g += csc_.in(st,csc_.n+d)*(csc_.o2 ? 1.0 : csc_.q)/
-                   (csc_.g.Vol(cx1f, m, i, j + sj)*dir_(d,3));
-            }
-            int jb, kb;
-            Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
-            CscVisit(csc_.g, nx, ny, nz, m, i, j + sj, k + sk,
-                     l == 0 && (csc_.x1f(m) & 1), inw && l == n1 - 1 && (x1f_(m) & 2),
-                     cx1v, cx1f, jb, kb,
-                     [&](const int iu, const int J, const int K, const Real a) {
-              ga += a;
-              if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
-                if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
-                return;
-              }
-              if (!dom && !csc_.Dom(ig0 + iu, J, K)) {return;}
+            const Real v = CscCell(csc_, nx, ny, nz, m, k, j, i, d, j + sj, k + sk,
+                                   k - wb, j - wb, i - is, l == 0 && (csc_.x1f(m) & 1),
+                                   inw && l == n1 - 1 && (x1f_(m) & 2), dir_(d,3),
+                                   csx(m,0,k,j,i), cx1v, cx1f,
+                                   [&](const int iu, const int J, const int K) -> Real {
               const int kk = K - sk, jj = J - sj;
-              // a donor in the band waits for it (interior / edge split)
               if (dfr && (kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b)) {
                 dfd = true;
               }
-              if (!dfd) {
-                g += a*rd(kk, jj, iu);
-                gi += a*rd(kk, jj, iu);
-              }
-            });
-            if (dfd) {return 0.0;}
-            if (!dom) {
-              csc_.nx(st,d) = g;
-              return csc_.ps(st,d);
-            }
-            const Real lc = csc_.lt(sd,d);
-            if (csc_.mode == 1) {
-              const Real ph = (lc > 0.0) ? g/lc : 0.0;
-              csc_.ph(sd,d) = ph;
-              return ph;
-            }
-            const Real ex = exp(csx(m,0,k,j,i))*cb;
-            const Real v = unit ? ((lc > 0.0) ? g/lc : 1.0) :
-                           (csc_.q*csc_.in(st,d) + g)/(csc_.q + ex + lc);
-            if (!csc_.o2 || unit || !(ga > 0.0)) {
-              csc_.nx(st,d) = v;
-              if (csc_.o2 && !unit) csc_.nx(st,csc_.oo+d) = v;
-              return csc_.ph(sd,d)*v;
-            }
-            // (o2: I_o = kp I + (1 - kp) I_in, I_in = gi/ga the gathered inflow, kp of
-            // the chord's steady optical depth t = chi/ga in [1, 2], limited to the
-            // largest kp >= 1 with I_o >= 0: (q + chi + L kp) I_o = a0 + kp (a1 - a0) is
-            // linear in kp, a1 = q I^n + g >= 0 its value at kp = 1 (continuous)
-            const Real ii = gi/ga, t = ex/ga, et = -expm1(-t);
-            const Real kt = fmin((t < 1.0e-3) ? 2.0 - t/3.0 + t*t/36.0 : et/(1.0 - et/t),
-                                 csc_.k2);
-            const Real a0 = ii*(csc_.q + ex), a1 = csc_.q*csc_.in(st,d) + g;
-            const Real kp = (a1 < a0) ? fmin(kt, a0/(a0 - a1)) : kt;
-            if (kp < kt) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
-            const Real v2 = (a1 - lc*(1.0 - kp)*ii)/(csc_.q + ex + lc*kp);
-            csc_.nx(st,d) = v2;
-            csc_.nx(st,csc_.oo+d) = fmax(kp*v2 + (1.0 - kp)*ii, 0.0);
-            return csc_.ph(sd,d)*csc_.nx(st,csc_.oo+d);
+              return dfd ? 0.0 : rd(kk, jj, iu);
+            }, dfd);
+            return dfd ? 0.0 : v;
           }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);

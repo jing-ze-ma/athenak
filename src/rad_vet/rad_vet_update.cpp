@@ -812,8 +812,11 @@ void RadiationVet::WriteBack() {
       Real fv[3];
       CellVector(x, m, k, j, i, c, fv);
       ToHydroFrame(x, m, k, j, i, fv);
+      Real hv[3] = {0.0, 0.0, 0.0};   // (hrflux: the cell F rows', frame of y on cs)
+      for (int d = 0; d < 3 && x.hr; ++d) hv[d] = x.hrf(m,d,k,j,i);
+      if (x.hr) ToHydroFrame(x, m, k, j, i, hv);
       for (int d = 0; d < 3; ++d) {
-        u0_(m,VET_F1+d,k,j,i) = x.hr ? x.hrf(m,d,k,j,i) : fv[d];   // (hrflux: cell F)
+        u0_(m,VET_F1+d,k,j,i) = x.hr ? hv[d] : fv[d];   // (hrflux: cell F)
         if (!xh.hi) phq(m,d,k,j,i) = fv[d];   // no split: Phi is the face momentum
       }
     }

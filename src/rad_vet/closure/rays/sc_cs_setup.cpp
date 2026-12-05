@@ -258,7 +258,7 @@ void RadiationVet::ScCsInit() {
         if (l < indcs.ie || !hi) {
           a = std::max(a, std::sqrt(x1v_h(m,l+1)*x1v_h(m,l+1) - r*r));
         }
-        wneed = std::max(wneed, static_cast<int>(std::ceil(a/(rlo*dmin))) + 3);
+        wneed = std::max(wneed, static_cast<int>(std::ceil(a/(rlo*dmin))) + 3 + vgd_xr);
       }
     }
 #if MPI_PARALLEL_ENABLED

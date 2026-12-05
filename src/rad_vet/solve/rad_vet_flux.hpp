@@ -158,6 +158,37 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CsFaceS
+//! \brief hrflux, cubed sphere: the closed vector area S (|S| sa) of face s of cell
+//! (k,j,i) along dir: lateral A n; x1 r_f^2 K, K = -(the column's lateral A n)/(r_+^2 -
+//! r_-^2) at the first shell, so sum_f S_f = 0 per cell; returns DivW's area A
+
+KOKKOS_INLINE_FUNCTION
+Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+             const int i, const int s, Real sv[3], Real &sa) {
+  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
+  const Real af = (dir == 0) ? x.ae0(m,kf,jf,iff) : x.area[dir](m,kf,jf,iff);
+  const Real d2 = SQR(x.x1f(m,x.is+1)) - SQR(x.x1f(m,x.is));
+  sa = 0.0;
+  for (int b = 0; b < 3; ++b) {
+    sv[b] = 0.0;
+    if (dir) {
+      sv[b] = af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff);
+    } else {
+      for (int q = 1; q < 3; ++q) {
+        sv[b] -= (x.area[q](m,k+(q == 2),j+(q == 1),x.is)*
+                  x.g.At<CLG_N>(m,3*q+b,k+(q == 2),j+(q == 1),x.is) -
+                  x.area[q](m,k,j,x.is)*x.g.At<CLG_N>(m,3*q+b,k,j,x.is))/d2;
+      }
+      sv[b] *= SQR(x.x1f(m,iff));
+    }
+    sa += sv[b]*sv[b];
+  }
+  sa = std::sqrt(sa);
+  return af;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real HrPi
 //! \brief hrflux: the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:
@@ -172,32 +203,60 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
           const int k, const int j, const int i, const int s) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
-  auto kp = [&](const int o) {return x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);};
-  auto dd = [&](const int o) {return x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);};
+  // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
+  // K = -(the column's lateral A n)/(r_+^2 - r_-^2): sum_f S_f = 0 per cell, a uniform
+  // isotropic E gives no force), per DivW's area A: D S/A and the half ranges' odd part
+  // (k+ - k-)/2 about each cell's family normal (a seam neighbour's in its own axes,
+  // CsSlot: its family q, the sign of its normal along ours) times |S|/A)
+  const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+  Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
+  const Real af = x.cub ? CsFaceS(x, dir, m, k, j, i, s, sv, sa) : 1.0;
+  auto hk = [&](const int o, const bool pl) {
+    const int kc = k + o*dk, jc = j + o*dj, ic = i + o*di;
+    Real sg = 1.0;
+    const int q = dir ? CsSlot(x, dir, m, kf, jf, iff, kc, jc, ic, false, sg)/2 : 0;
+    return sg*x.cs(m,((pl == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc,jc,ic);
+  };
+  auto dns = [&](const int o) {   // (cs: (D S)_c/A)
+    Real t = 0.0;
+    for (int b = 0; b < 3; ++b) {
+      t += x.cs(m,CLN_D11+((b == c) ? c : 2 + b + c),k+o*dk,j+o*dj,i+o*di)*sv[b];
+    }
+    return t/af;
+  };
+  auto odd = [&](const int o) {return 0.5*(hk(o, true) - hk(o, false))*sa/af;};
+  auto dd = [&](const int o) {
+    return x.cub ? dns(o) : x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);
+  };
+  auto kp = [&](const int o) {
+    return x.cub ? 0.5*dns(o) + odd(o) : x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);
+  };
   auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
   // (k- = D - k+; x1: the outflow's own, CLN_KMX)
   auto km = [&](const int o) {
-    return (dir == 0) ? x.cs(m,CLN_KMX+c,k,j,i+o) : dd(o) - kp(o);
+    return x.cub ? 0.5*dns(o) - odd(o)
+                 : ((dir == 0) ? x.cs(m,CLN_KMX+c,k,j,i+o) : dd(o) - kp(o));
   };
-  const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
     return 0.5*(1.0 - w)*(dd(s - 1)*ec(s - 1) + dd(s)*ec(s)) +
-           ((dir == 0 || x.sph) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
+           ((dir == 0 || x.sph || x.cub) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
                        : HrStream(x, e, dir, c, m, kf, jf, iff));
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
   // diffusion limit's d(D E)/dl = -chi phi/c)
+  // (cs: the normal's component c, S_c/A)
+  const Real nc = x.cub ? sv[c]/af : (dir == c);
   if (!IsOpenFace(x, m, 2*dir + s)) {
-    if (dir != c || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) return dd(0)*ec(0);
+    if (nc == 0.0 || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) return dd(0)*ec(0);
     const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
                                         : 0.5/InvDx(x, dir, m);
-    return dd(0)*ec(0) + (s ? -1.0 : 1.0)*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
+    return dd(0)*ec(0) + (s ? -1.0 : 1.0)*nc*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
            FaceSource(x, dir, m, kf, jf, iff);
   }
   const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
-                        ((c == dir) ? x.ebath[2*dir+s]/6.0 : 0.0);
+                        nc*x.ebath[2*dir+s]/6.0;
   return (s ? kp(0) : km(0))*ec(0) + pin;
 }
 

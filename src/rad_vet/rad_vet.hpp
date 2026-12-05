@@ -720,6 +720,8 @@ class RadiationVet {
   // ray intensity channels of the restart: the cs sc rays' (cln_fvi), and their last
   // build when a reflecting top mirrors it (cln_scmem: its top shell)
   int RstNfv() const;
+  // (the cubed sphere's sc-ray restart channels; csc keeps its own state instead)
+  bool RstCssc() const {return cln_cssc && !csc_on;}
   void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
@@ -1748,6 +1750,7 @@ class RadiationVet {
               const int o, const int ws);
   void HrShapes();
   void HrShapesSph();
+  void HrShapesCsFaces(const int D, const int i0, const int i1, const int nch);
   void HrCellFlux(const int e);
   void HrSweep();
   void HrBooks(const int phase);

@@ -20,6 +20,22 @@
         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
         // its value. br: 0 top-shell inflow, 1 radial ray at the outward turn, 2 upwind
         const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
+        if (csc_.on) {   // <rad_vet>/csc (CscCell): the donors' P from the band
+          const int p0 = bl_(m,0), j0 = bl_(m,1), k0 = bl_(m,2);
+          bool dfd = false;
+          vi_(m,d,k,j,i) = CscCell(csc_, nx, ny, nz, m, k, j, i, d, j0 + j - js,
+                                   p0*nc + k0 + k - ks, k - ks, j - js, i - is,
+                                   l == 0 && (csc_.x1f(m) & 1),
+                                   inw && l == n1 - 1 && (xf_(m) & 2), dir_(d,3),
+                                   cs_(m,0,k,j,i), cx1v, cx1f,
+                                   [&](const int iu, const int J, const int K) -> Real {
+            int jg, kg;
+            ScCsUnfold(cm_, p0, p0, K/nc, J, K % nc, jg, kg);
+            const int kk = kg - k0 + wb, jj = jg - j0 + wb;
+            return vi_(ow_(m,kk,jj,0),d,ow_(m,kk,jj,1),ow_(m,kk,jj,2),iu);
+          }, dfd);
+          return;
+        }
         const int br = (inw && l == n1 - 1 && (xf_(m) & 2)) ? 0
                        : ((!inw && zr < 1.0e-12*r) ? 1 : 2);
         int typ = 1;

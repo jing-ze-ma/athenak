@@ -152,9 +152,9 @@ int RadiationVet::RstNfv() const {
   // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
   // them)
-  if (cln_cssc && t2_rstv >= 6) return FhBuilt() ? 0 : 12;
-  if (cln_cssc && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
-  if (cln_cssc) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
+  if (RstCssc() && t2_rstv >= 6) return FhBuilt() ? 0 : 12;
+  if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
+  if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
   if (csc_on) return csc_nx.is_allocated() ? csc_nx.extent_int(1) : t2_nfv;   // (csc)
   return cln_scmem ? cln_top.extent_int(1) : 0;
 }
@@ -186,7 +186,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   // version 1 holds d without its slope K1_d: K1_d = 0, backward-Euler first step
   t2_rstd3 = (ver < 2) && cln_fsolve && cln_fkin;
   // version 5 on the cubed sphere (sc ray intensities) is refused
-  if (cln_cssc && ver == 5) {
+  if (RstCssc() && ver == 5) {
     std::cout << "### FATAL ERROR <rad_vet> restart: a version-5 clean file on the cubed "
               << "sphere (the sc rays' intensities) is no longer read" << std::endl;
     std::exit(EXIT_FAILURE);
@@ -198,7 +198,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   int nb = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
-  if (fref_lvl && !(cln_cssc || cln_scmem) && nfile == nb - 10) {
+  if (fref_lvl && !(RstCssc() || cln_scmem) && nfile == nb - 10) {
     fref_lvl_nofile = true;
     nb -= 10;
     if (global_variable::my_rank == 0) {
@@ -206,7 +206,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 << "reference: the first step keeps the pgen's a_ref0" << std::endl;
     }
   }
-  if (t2_beonly && !(cln_cssc || cln_scmem) && nfile != nb) {
+  if (t2_beonly && !(RstCssc() || cln_scmem) && nfile != nb) {
     t2_rbe = true;
     const int nr = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
     if (nfile == nr) {
@@ -219,11 +219,11 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
       t2_rbe = false;
     }
   }
-  t2_nfv = (cln_cssc || cln_scmem || csc_on) ? nfile - nb : 0;
+  t2_nfv = (RstCssc() || cln_scmem || csc_on) ? nfile - nb : 0;
   // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
   // refused without them, and one without them with them: 1 .. 11 channels over)
   const bool fho = cln_rfh ? t2_nfv != 0 : (t2_nfv > 0 && t2_nfv < 12);
-  if (cln_cssc && ver >= 6 && fho) {
+  if (RstCssc() && ver >= 6 && fho) {
     std::cout << "### FATAL ERROR <rad_vet> restart: a file " << (cln_rfh ? "not " : "")
               << "written with the ring's half ranges (vet_rotate_avg_ema_wb on the "
               << "cubed sphere; " << t2_nfv << " channels over)" << std::endl;
@@ -233,7 +233,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   // surplus is a ring file: with the ring off its channels are skipped, else
   // refused
   t2_rskip = 0;
-  if (cln_cssc && ver >= 6 && t2_nfv > 12) {
+  if (RstCssc() && ver >= 6 && t2_nfv > 12) {
     t2_rskip = cln_ring ? -1 : RingRstN() + 1;
     const int nh = t2_nfv - t2_rskip;
     if (t2_rskip < 0 || (nh != 0 && nh != 12)) {
@@ -386,7 +386,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // the sc rays' intensities the next build reads, last (unless a has no room for them:
   // restart.cpp copies them itself)
   if (a.extent_int(1) < c + RstNfv()) return;
-  if (cln_cssc && RstNfv() > 0) {   // (version 6: cln_fh)
+  if (RstCssc() && RstNfv() > 0) {   // (version 6: cln_fh)
     auto af = Kokkos::subview(a, mb, std::make_pair(c, c + 12), AL, AL, AL);
     if (cln_fh.extent_int(0) >= m0 + nmb) {
       Kokkos::deep_copy(af, Kokkos::subview(cln_fh, ms, AL, AL, AL, AL));
@@ -417,14 +417,14 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   // the last t2_nfv channels: the sc rays' intensities (their number is not
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0) + t2_rskip;
-  if (cln_cssc && t2_rstv >= 6 && ch >= nfv0) {   // (cln_fh)
+  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0) {   // (cln_fh)
     if (cln_fh.extent_int(0) != nmb) {
       Kokkos::realloc(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     }
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if ((cln_cssc || cln_scmem || csc_on) && ch >= nfv0) {
+  if ((RstCssc() || cln_scmem || csc_on) && ch >= nfv0) {
     auto &fv = RstFv();
     if (fv.extent_int(0) != nmb || fv.extent_int(1) != t2_nfv) {
       Kokkos::realloc(fv, nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));

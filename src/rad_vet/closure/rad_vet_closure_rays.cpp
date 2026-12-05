@@ -269,8 +269,9 @@ void RadiationVet::ClosureFromSc() {
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // (q in registers)
+    Real qm[9] = {0.0};   // (hr, cs: k-, CLN_KMC)
     Real lu = 0.0, ld = 0.0;   // (hr, sph: csc_lh's shares)
-    const int sd = (hr && x.sph) ? csd_(m,k,j,i) : -1;
+    const int sd = (hr && (x.sph || x.cub)) ? csd_(m,k,j,i) : -1;
     Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
     for (int a = 0; a < 9 && hf; ++a) {   // (the normals of the high and low faces)
       fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
@@ -300,6 +301,7 @@ void RadiationVet::ClosureFromSc() {
         const Real ab = (b == 0) ? ao : a;
         if (!(nu[b] > 0.0)) {
           hm[b] += ab*nu[b];
+          for (int c = 0; c < 3 && hr && x.cub; ++c) qm[3*b+c] += ab*mu[c]*nu[b];
           continue;
         }
         hp[b] += ab*nu[b];
@@ -324,9 +326,10 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_D11+5] += a*mu[1]*mu[2];
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0);
     }
-    if (sd >= 0) {
-      hp[0] = lu*x.vol(m,k,j,i)/x.area[0](m,k,j,i+1);
-      hm[0] = -ld*x.vol(m,k,j,i)/x.area[0](m,k,j,i);
+    if (sd >= 0) {   // (cs: DivW's radial area)
+      const auto &a0 = x.cub ? x.ae0 : x.area[0];
+      hp[0] = lu*x.vol(m,k,j,i)/a0(m,k,j,i+1);
+      hm[0] = -ld*x.vol(m,k,j,i)/a0(m,k,j,i);
     }
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];
@@ -349,6 +352,10 @@ void RadiationVet::ClosureFromSc() {
     }
     if (!hr && q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i);
+    for (int a = 0; a < 9 && hr && x.cub; ++a) {   // (k-, as StoreMoments' k+)
+      cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0
+                                                                            : 0.0);
+    }
     // vet_rotate_avg_ema_wb on the cubed sphere: FaceHalf's half ranges per cell,
     // each about the normal of the face it leaves through: CLN_HO + b = h+ out of the
     // high face of family b, CLN_HO + 3 + b = h- out of the low one (over the cell's J).
@@ -384,7 +391,8 @@ void RadiationVet::HrShapes() {
   auto cnx_ = csc_nx;
   auto st_ = csc_k.st;
   // (sph: times the balance phi, which the readers take, HrShapesSph)
-  const bool sph = pmy_pack->pmesh->use_spherical_polar;
+  const bool sph = pmy_pack->pmesh->use_spherical_polar ||
+                   pmy_pack->pmesh->use_cubed_sphere;   // (and cs)
   auto sd_ = csc_k.sd;
   auto ph_ = csc_ph;
   // (empty rays, sum w I = 0: the outward half range, as ClosureFromSc; counted)
@@ -394,7 +402,8 @@ void RadiationVet::HrShapes() {
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
   // (sph: the rays' flux factor along r and theta, the thin share of HrCellFlux)
   if (sph && hr_g.extent_int(0) != nmb) {
-    Kokkos::realloc(hr_g, nmb, 2, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    Kokkos::realloc(hr_g, nmb, g.cs ? 3 : 2, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
   }
   auto g_ = hr_g;
   int ne = 0;
@@ -409,8 +418,19 @@ void RadiationVet::HrShapes() {
     Real jt = 0.0;
     for (int d = 0; d < n; ++d) jt += dir_(d,3)*cnx_(s,d);
     if (!(jt > 0.0)) ++cnt;
-    Real fr[3][3], f2[2] = {0.0, 0.0}, ja = 0.0;
+    Real fr[3][3], f2[3] = {0.0, 0.0, 0.0}, ja = 0.0;
     g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, fr);
+    if (g.cs) {   // (r_hat, theta_hat = phi_hat x r_hat: the frame of y, CsFrame)
+      Real *r = fr[0], *t = fr[1];
+      g.Rh(o_(m,0) + j - js, o_(m,1) + k - ks, 0.0, 0.0, r);
+      const Real rho = sqrt(r[0]*r[0] + r[1]*r[1]);
+      t[0] = r[0]*r[2]/rho;
+      t[1] = r[1]*r[2]/rho;
+      t[2] = -rho;
+      fr[2][0] = -r[1]/rho;   // (phi_hat)
+      fr[2][1] = r[0]/rho;
+      fr[2][2] = 0.0;
+    }
     for (int d = 0; d < n; ++d) {
       const Real mr = fr[0][0]*dir_(d,0) + fr[0][1]*dir_(d,1) + fr[0][2]*dir_(d,2);
       const Real io = (jt > 0.0) ? cnx_(s,oo+d) : ((mr > 0.0) ? 1.0 : 0.0);
@@ -420,8 +440,11 @@ void RadiationVet::HrShapes() {
       ja += iv;
       f2[0] += iv*mr;
       f2[1] += iv*(fr[1][0]*dir_(d,0) + fr[1][1]*dir_(d,1) + fr[1][2]*dir_(d,2));
+      f2[2] += iv*(fr[2][0]*dir_(d,0) + fr[2][1]*dir_(d,1) + fr[2][2]*dir_(d,2));
     }
-    for (int c = 0; c < 2 && sph; ++c) g_(m,c,k,j,i) = (ja > 0.0) ? f2[c]/ja : 0.0;
+    for (int c = 0; c < (g.cs ? 3 : 2) && sph; ++c) {   // (cs: and phi, the thin share)
+      g_(m,c,k,j,i) = (ja > 0.0) ? f2[c]/ja : 0.0;
+    }
   }, Kokkos::Sum<int>(ne));
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &ne, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
@@ -432,7 +455,7 @@ void RadiationVet::HrShapes() {
   }
   GhostFill(hr_q, 0, n);
   }
-  if (sph) {
+  if (sph) {   // (and cs)
     // (hr_q, and at first CLF_W and the work vectors, with the lateral band: HrBand)
     const int b = vgd_w, n1 = u0.extent_int(4), nw = cln_w.ns + cln_w.o.extent_int(1);
     auto bn = [&](DvceArray5D<Real> &a, const int c) {
@@ -531,7 +554,7 @@ void RadiationVet::HrShapesSph() {
   if (hr_c.extent_int(0) != nmb || hr_c.extent_int(4) != (nc + 1)*nch) {
     Kokkos::realloc(hr_c, nmb, 1, id.nx3 + 2*b, id.nx2 + 2*b, (nc + 1)*nch);
   }
-  rl(hr_s[0], 3*W, u0.extent_int(4));
+  rl(hr_s[0], g.cs ? nc : 3*W, u0.extent_int(4));
   rl(hr_s[1], nc, u0.extent_int(4));
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
@@ -558,8 +581,12 @@ void RadiationVet::HrShapesSph() {
                cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real a) {
         if (iu < 0) return;
         // (a theta seam's ghost: its image's interpolated directions; a phi wedge's: the
-        // image in direction mu_s(d), CscReaders)
-        const int kq = kh + K - kg, jq = jh + J - jg;
+        // image in direction mu_s(d), CscReaders; cs: the donor in the panel's unfolded
+        // lattice, always there within the reach, CscBuild)
+        int Ju = J, Ku = K;
+        const int kc = g.cs ? kg % g.n2 : kg;
+        if (g.cs) ScCsUnfold(g.cm, kg/g.n2, kg/g.n2, K/g.n2, J, K % g.n2, Ju, Ku);
+        const int kq = kh + Ku - kc, jq = jh + Ju - jg;
         Real q = 0.0;
         if (g.tg && (J < 0 || J >= g.n2)) {
           const int64_t t = ((static_cast<int64_t>((J < 0) ? J + g.tg : J - g.n2 + g.tg)*
@@ -571,12 +598,16 @@ void RadiationVet::HrShapesSph() {
           const int e = g.sm ? k_.mu(g.sm + (K - CscGeo::Wrap(K, g.n3))/g.n3, d) : d;
           q = q_(m,0,kq,jq,e*n1+iu);
         }
-        c_(m,0,kh,jh,(((iu - i + 1)*W + J - jg + R)*W + K - kg + R)*nch+ii) +=
+        c_(m,0,kh,jh,(((iu - i + 1)*W + Ju - jg + R)*W + Ku - kc + R)*nch+ii) +=
             dir_(d,3)*a*q;
       });
     }
   });
   ScCsHalo(hr_c, 1, 0, (nc + 1)*nch - 1, true, Rb);   // (the readers beyond the block)
+  if (g.cs) {
+    for (int D = 1; D <= 2; ++D) HrShapesCsFaces(D, i0, i1, nch);
+    continue;
+  }
   // theta faces (k, jf): the pairs whose donor column is k and whose theta path from
   // row J to the reader's row crosses jf (+ upward)
   par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, i0, i1,
@@ -622,6 +653,116 @@ void RadiationVet::HrShapesSph() {
       }
     }
   });
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrShapesCsFaces
+//! \brief hrflux, cubed sphere: the faces along D (1: xi, 2: eta) of shells i0 .. i1 from
+//! the readers' pairs (hr_c, each in its own panel's lattice; band readers from their
+//! owners).  A pair (reader c <- donor u) moves laterally on an L path in c's panel's
+//! unfolded lattice: along xi at u's eta row, then along eta at c's xi column (never
+//! through the missing quadrant at a cube vertex: c's column is its panel's), so every
+//! block sees one path per pair and a face shared by two blocks one value.  Each face's
+//! table holds the coefficient of E_u per unit area, slot (p, J - j_f + R, K - k_f + R)
+//! with u in this block's unfolded lattice (its band position).  Pairs whose donor falls
+//! outside the slot box are counted (FATAL)
+
+void RadiationVet::HrShapesCsFaces(const int D, const int i0, const int i1,
+                                   const int nch) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int js = id.js, ks = id.ks, R = csc_rzx, W = 2*R + 1, nc = 3*W*W, b = vgd_w;
+  const int Rb = std::min(R, b), c2 = id.nx2 + 2*b, c3 = id.nx3 + 2*b;
+  const CscGeo g = csc_k.g;
+  const int N = g.n2;
+  auto cr_ = vgd_csr;
+  auto bl_ = vgd_csblk;
+  auto c_ = hr_c, t_ = hr_s[D-1];
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 5);
+  // global (panel, xi, eta) of band position (kk, jj): false in the missing quadrant
+  auto glob = [=] KOKKOS_FUNCTION (const int m, const int kk, const int jj, int &q,
+                                   int &a, int &t) {
+    const Real v[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
+    if (v[0]*v[0] + v[1]*v[1] + v[2]*v[2] == 0.0) return false;
+    Real xi, eta;
+    q = cubed_sphere::FindPanel(v);
+    cubed_sphere::CartToPanel(q, v, xi, eta);
+    a = static_cast<int>(floor((xi - g.x2a)/g.dx2));
+    t = static_cast<int>(floor((eta - g.x2a)/g.dx2));
+    return true;
+  };
+  int drop = 0;
+  const int nmb = pmy_pack->nmb_thispack, ku = id.ke + 1 + (D == 2);
+  const int ju = id.je + 1 + (D == 1);
+  Kokkos::parallel_reduce("cln_hr_cs", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+      DevExeSpace(), {0, ks, js, i0}, {nmb, ku, ju, i1 + 1}),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &dr) {
+    for (int s = 0; s < nc; ++s) t_(m,s,k,j,i) = 0.0;
+    const int pm = bl_(m,0), j0 = bl_(m,1), k0 = bl_(m,2), ii = i - i0;
+    const int kh = k - ks + b, jh = j - js + b, kl = kh - (D == 2), jl = jh - (D == 1);
+    int q1, a1, t1, q2, a2, t2;
+    if (!glob(m, kl, jl, q1, a1, t1) || !glob(m, kh, jh, q2, a2, t2)) return;
+    const Real af = px->area[D](m,k,j,i);
+    // (the readers within Rb of the face, in the filled band)
+    const int k9 = c3 - 1 - b + Rb, j9 = c2 - 1 - b + Rb;
+    const int ka = (kh > b) ? kh - Rb : b - Rb, kz = (kh + Rb < k9) ? kh + Rb : k9;
+    const int ja = (jh > b) ? jh - Rb : b - Rb, jz = (jh + Rb < j9) ? jh + Rb : j9;
+    for (int kr = ka; kr <= kz; ++kr) {
+      for (int jr = ja; jr <= jz; ++jr) {
+        int qc, ac, tc, P1a, P1t, P2a, P2t;
+        if (!glob(m, kr, jr, qc, ac, tc) ||
+            !ScCsUnfold(g.cm, qc, qc, q1, a1, t1, P1a, P1t) ||
+            !ScCsUnfold(g.cm, qc, qc, q2, a2, t2, P2a, P2t) ||
+            abs(P2a - P1a) + abs(P2t - P1t) != 1) {
+          continue;
+        }
+        // (an xi face in c's lattice is crossed only by pairs whose donor row is its row;
+        // an eta face only by c's column: the other slots skipped)
+        const bool xf = (P1t == P2t);
+        if (!xf && P1a != ac) continue;
+        if (xf && (P1t - tc + R < 0 || P1t - tc + R >= W)) continue;
+        const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
+        const int dk0 = xf ? P1t - tc + R : 0;
+        for (int u = 0; u < (xf ? 3*W : nc); ++u) {   // (xf: the slots of row dk0)
+          const int s = xf ? u*W + dk0 : u;
+          const Real a = c_(m,0,kr,jr,s*nch+ii);
+          if (a == 0.0) continue;
+          const int au = ac + (s/W) % W - R, tu = tc + s % W - R;
+          int sg = 0;
+          if (xf) {   // (an xi face in c's lattice: the first leg, row tu)
+            const int am = (P1a > P2a) ? P1a : P2a;
+            if (P1t == tu && ((au < am && ac >= am) || (ac < am && au >= am))) {
+              sg = ((ac > au) == (P2a > P1a)) ? 1 : -1;
+            }
+          } else {            // (an eta face: the second leg, column ac)
+            const int tm = (P1t > P2t) ? P1t : P2t;
+            if (P1a == ac && ((tu < tm && tc >= tm) || (tc < tm && tu >= tm))) {
+              sg = ((tc > tu) == (P2t > P1t)) ? 1 : -1;
+            }
+          }
+          if (sg == 0) continue;
+          // (the donor: c's lattice -> its panel -> this block's band)
+          int qu, au0, tu0, Jm, Km;
+          ScCsFold(g.cm, g.nb, qc, au, tu, N, qu, au0, tu0);
+          ScCsUnfold(g.cm, pm, pm, qu, au0, tu0, Jm, Km);
+          const int dj = Jm - j0 + b - jh + R, dk = Km - k0 + b - kh + R;
+          if (dj < 0 || dj >= W || dk < 0 || dk >= W) {
+            ++dr;
+            continue;
+          }
+          t_(m,((s/(W*W))*W + dj)*W + dk,k,j,i) += sg*v*a;
+        }
+      }
+    }
+  }, Kokkos::Sum<int>(drop));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &drop, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (drop > 0) {
+    std::cout << "### FATAL ERROR <rad_vet> hrflux (cubed sphere): " << drop << " face "
+              << "pairs whose donor lies beyond the face table's reach" << std::endl;
+    std::exit(EXIT_FAILURE);
   }
 }
 

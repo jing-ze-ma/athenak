@@ -115,7 +115,8 @@ struct CscLoc {
 // shell i + 1; an inward one shell i - 1, the turned rays of its own shell and (near the
 // tangent) the outward rays of shell i + 1; every reader lies within the measured reach
 // X of u's column.  A phi wedge: a reader s periods across the seam is the real cell kc
-// in direction mu_s(d), whose gather reads u at K = ku - s n3
+// in direction mu_s(d), whose gather reads u at K = ku - s n3.  The cubed sphere: on u's
+// panel and its four neighbours, the cells near u in their unfolded lattices (Box)
 template <class A, class TD, class F>
 KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d,
                                        const int m, const int i, const int ju,
@@ -124,17 +125,20 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
                                        const A &cx1v, const A &cx1f, F &&f) {
   const CscGeo &g = c.g;
   const bool inw = g.Mr(dir(d,0), dir(d,1), dir(d,2), ju, ku) < 0.0;
-  for (int p = 0; p < 3; ++p) {
+  const int np = g.cs ? 6 : 1;
+  for (int pq = 0; pq < 3*np; ++pq) {
+    const int p = pq/np;
     if ((!inw || g.slab) && p > 0) {break;}
     const int ic = inw ? i - 1 + p : i + 1;
     const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
-    const int j0 = ju - X, k0 = ku - X;
-    const int nj = (g.p2 && !g.tg && 2*X + 2 > g.n2) ? g.n2 : (2*X + 2);
-    const int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && !g.sm && 2*X + 2 > g.n3) ? g.n3
-                                                                           : (2*X + 2));
+    int j0 = ju - X, k0 = ku - X;
+    int nj = (g.p2 && !g.tg && 2*X + 2 > g.n2) ? g.n2 : (2*X + 2);
+    int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && !g.sm && 2*X + 2 > g.n3) ? g.n3
+                                                                     : (2*X + 2));
+    if (g.cs && !g.Box(pq % np, ju, ku, X, j0, nj, k0, nk)) {continue;}
     for (int kk = 0; kk < nk; ++kk) {
       for (int jj = 0; jj < nj; ++jj) {
-        const int jw = j0 + jj, kw = (nk == 1) ? ku : (k0 + kk);
+        const int jw = j0 + jj, kw = (nk == 1 && !g.cs) ? ku : (k0 + kk);
         const bool vl = g.Out(jw, kw);
         const int jc = g.J(jw), kc = g.K(kw), ig = c.ox(m) - is + ic;
         // a real reader whose gather cannot reach u's column adds 0: skipped (rx is
@@ -142,6 +146,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         auto far = [&](const int e) {
           if (vsh || vl) {return false;}
           const int r = c.rx(ig, e);
+          if (g.cs) {return g.Dist(jc, kc, ju, ku) > r;}
           return (nj == 2*X + 2 && (jw - ju > r || ju - jw > r)) ||
                  (nk == 2*X + 2 && (kw - ku > r || ku - kw > r));
         };
@@ -176,7 +181,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             }
           });
         }
-        f(ic, jc, kc, x*g.Vol(cx1f, m, ic, jc), vsh, vl);
+        f(ic, jc, kc, x*g.Vol(cx1f, m, ic, jc, kc), vsh, vl);
       }
     }
   }
@@ -222,12 +227,12 @@ void RadiationVet::CscInit() {
   if (!vray_ready) VetRayInit();
   std::string lack;
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
-  need(!vgd_csg, " the cubed sphere (stage C5);");
   need(!ScRotOn() && cln_ring == 0 && !vgd_xf, " a rotating set or the ring (the thin "
        "zone needs a fixed set: vet_gd_rotate_dt = 0, ring = off);");
   need(csc_hr || (!cln_rcut_on && vray_icut == 0), " the ray cut (ray_cut = false);");
   need(!pm->layered && !pm->multilevel, " layers, SMR/AMR;");
-  need(vgd_lg.on, " <mesh>/layout_invariant_mode = tile (the global gather index);");
+  need(vgd_lg.on || vgd_csg, " <mesh>/layout_invariant_mode = tile (the global gather "
+       "index);");
   need(!vgd_pol && !vgd_sth && !vgd_gband, " the full sphere, a theta stretch, "
        "vet_gd_band_global;");
   need(ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT,
@@ -236,16 +241,22 @@ void RadiationVet::CscInit() {
        " a periodic x1 slab, open x2 / x3 slab faces;");
   // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
   need(t2_beonly || csc_hr, " time_scheme other than be;");
-  // (hrflux: the qd LO's cell F rows on the Cartesian slab or spherical polar; no F of
-  // the face solve, no emission step)
-  need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar) && !cscz_on && !csc_em &&
-                   !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the Cartesian slab "
-       "and spherical polar, with csc_zones, csc_emit, clean_stag_fwb, flux_cone or "
+  need(!vgd_csg || (!cscz_on && !csc_em), " csc_zones or csc_emit on the cubed sphere;");
+  // (hrflux: the qd LO's cell F rows on the Cartesian slab, spherical polar or the cubed
+  // sphere; no F of the face solve, no emission step)
+  need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar || vgd_csg) && !cscz_on &&
+                   !csc_em && !cln_fwb && !cln_fcone && !cln_fwork), " hrflux off the "
+       "Cartesian slab, spherical polar and the cubed sphere, with csc_zones, csc_emit, "
+       "clean_stag_fwb, flux_cone or "
        "clean_stag_fwork;");
-  // (its lateral faces' streaming, HrStream: sph over the raw global band, HrBand; the
-  // slab with one MeshBlock along x2, without x3)
-  need(!csc_hr || !pm->multi_d || ((vgd_slab != 1) ? vgd_raw : (!pm->three_d &&
-       pm->mesh_indcs.nx2 == pm->mb_indcs.nx2)), " a multi-d hrflux off the raw global "
+  // (cs: L_z is the cell F rows' lever form, HrCellFlux; lz_telescope reads face momenta)
+  need(!csc_hr || !vgd_csg || !cln_lzt, " hrflux on the cubed sphere with lz_telescope "
+       "(name rad_vet/lz_telescope = false);");
+  // (its lateral faces' streaming, HrStream: sph over the raw global band, cs over its
+  // band, HrBand; the slab with one MeshBlock along x2, without x3)
+  need(!csc_hr || !pm->multi_d || ((vgd_slab != 1) ? (vgd_raw || vgd_csg) :
+       (!pm->three_d && pm->mesh_indcs.nx2 == pm->mb_indcs.nx2)), " a multi-d hrflux off "
+       "the raw global "
        "band, or on a slab with several MeshBlocks along x2 or x3;");
   need(!csc_em || (pmy_pack->phydro != nullptr && pmy_pack->pmhd == nullptr),
        " csc_emit without <hydro> or with <mhd> (stage C3: hydro only);");
@@ -257,13 +268,35 @@ void RadiationVet::CscInit() {
   g.n3 = mi.nx3;
   // (the slab: periodic x2, x3; sp: vacuum / mirror theta walls or a theta seam of
   // interpolated ghosts, phi 2 pi or a wedge whose seams turn the directions, CscSeam)
-  const bool thp = !g.slab &&
+  // (the cubed sphere, C5: global lateral (xi, p N + eta), vgd_lg.o from the cs band's
+  // blocks; no edge)
+  g.cs = vgd_csg ? 1 : 0;
+  if (g.cs) {
+    const int nc = vgd_csn;
+    g.n3 = 6*nc;
+    g.x2a = g.x3a = -0.25*M_PI;
+    g.dx2 = g.dx3 = 0.5*M_PI/nc;
+    g.nb = vgd_csnb;
+    g.cm = vgd_cscm;   // (rows 0..5: the mesh's N)
+    auto bh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_csblk);
+    Kokkos::realloc(vgd_lg.o, bh.extent_int(0), 3);
+    vgd_lg.oh = Kokkos::create_mirror_view(vgd_lg.o);
+    for (int m = 0; m < bh.extent_int(0); ++m) {
+      vgd_lg.oh(m,0) = bh(m,1);
+      vgd_lg.oh(m,1) = bh(m,0)*nc + bh(m,2);
+      vgd_lg.oh(m,2) = 1;
+    }
+    Kokkos::deep_copy(vgd_lg.o, vgd_lg.oh);
+  }
+  const bool thp = !g.slab && !g.cs &&
                    pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
-  g.p2 = (g.slab || thp) ? 1 : 0;
+  g.p2 = (g.slab || thp || g.cs) ? 1 : 0;
   g.p3 = 1;
   g.tg = thp ? vgd_w : 0;
-  g.x2a = vgd_lg.x2a; g.dx2 = vgd_lg.dx2; g.x3a = vgd_lg.x3a; g.dx3 = vgd_lg.dx3;
-  if (!g.slab) {
+  if (!g.cs) {
+    g.x2a = vgd_lg.x2a; g.dx2 = vgd_lg.dx2; g.x3a = vgd_lg.x3a; g.dx3 = vgd_lg.dx3;
+  }
+  if (!g.slab && !g.cs) {
     need(mi.nx3 > 1, " 2-D sp (an x3 extent);");
     g.sm = (fabs(g.n3*g.dx3 - 2.0*M_PI) < 1.0e-9) ? 0 : 1;
     // wall ghosts: vacuum or mirror theta walls (3, 2); the phi seam (1) is CscBuild's
@@ -310,6 +343,27 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();   // (the slot maps and the packed arrays, CscPack)
+  if (g.cs) {   // (the cs sweep's pass lists come from vgd_mr: CscVisit's Mr must agree)
+    auto &ib = pm->mb_indcs;
+    auto mr_ = vgd_mr;
+    auto dir_ = vgd_dir;
+    auto o_ = vgd_lg.o;
+    const int w = vgd_w, nd = vgd_n;
+    int bad = 0;
+    Kokkos::parallel_reduce("vet_csc_csmr", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+        DevExeSpace(), {0, 0, 0, 0}, {nmb, ib.nx3, ib.nx2, nd}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d, int &b) {
+      const Real mg = g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
+      if ((mg < 0.0) != (mr_(m,k+w,j+w,d) < 0.0)) {++b;}
+    }, Kokkos::Sum<int>(bad));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (bad != 0) {
+      CscFatal(std::to_string(bad) + " (cell, direction)s whose pass (n . r_hat < 0) "
+               "differs between the cs sweep's table and the gather");
+    }
+  }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
   const int nch = CscNch();
   const bool rst = (csc_rv.extent_int(0) == nmb && csc_rv.extent_int(1) == nch);
@@ -522,10 +576,8 @@ void RadiationVet::CscBuild() {
              ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
              cx1f, jb, kb, [&](const int iu, const int J, const int K, const Real) {
       if (iu < 0) {return;}
-      const int jc = o_(m,0) + j, kc = o_(m,1) + k;
-      const int xj = (J > jc) ? (J - jc) : (jc - J), xk = (K > kc) ? (K - kc) : (kc - K);
-      e = (xj > e) ? xj : e;
-      e = (xk > e) ? xk : e;
+      const int x = g.Dist(o_(m,0) + j, o_(m,1) + k, J, K);
+      e = (x > e) ? x : e;
     });
     mx = (e > mx) ? e : mx;
     Kokkos::atomic_max(&rx_(ox_(m) + i - is, d), e);
@@ -549,7 +601,7 @@ void RadiationVet::CscBuild() {
   }
   const int X = need + csc_reach;   // (the candidate window)
   csc_rzx = X;
-  if (!g.slab) {CscSeam(X, g);}
+  if (!g.slab && !g.cs) {CscSeam(X, g);}
   CscPack();
   auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
   auto lh_ = csc_lh;
@@ -570,7 +622,7 @@ void RadiationVet::CscBuild() {
     const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
     const int ju = o_(m,0) + j, ku = o_(m,1) + k;
     const bool fst = (x1f_(m) & 1) != 0, tp = (x1f_(m) & 2) != 0;
-    const Real vu = g.Vol(cx1f, m, i, ju);
+    const Real vu = g.Vol(cx1f, m, i, ju, ku);
     const int sd = ck_.sd(m,k+ks,j+js,i), st = ck_.st(m,k+ks,j+js,i);
     // own gather: the inflow source B, the row sum ar, the share without a donor bu
     Real b = 0.0, ar = 0.0, bu = 0.0, bw = 0.0;
@@ -1878,16 +1930,18 @@ void RadiationVet::CscBudget(const Real dt) {
       const int m = t/nx3;
       const int jg = o_(m,0) + j, kg = o_(m,1) + k;
       const bool dom = ck_.Dom(ck_.ox(m) + i, jg, kg);
-      const Real vol = g.Vol(cx1f, m, i + is, jg);
+      const Real vol = g.Vol(cx1f, m, i + is, jg, kg);
       const int s = ck_.st(m,k+ks,j+js,i+is), sd = ck_.sd(m,k+ks,j+js,i+is);
       const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
       const Real sr = (dom && ck_.sr.extent(0)) ? ck_.sr(m,k+ks,j+js,i+is) : 0.0;
       const Real tn = em ? tn_(m,k,j,i) : 0.0, tl = em ? ck_.tl(m,k,j,i) : 0.0;
       const Real t4 = tn*tn*tn*tn, tl4 = tl*tl*tl*tl;
-      // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2)
+      // the cell centre (x, y): sp from (r, theta, phi); the slab (x1, x2); cs Rh
       const Real r = cx1v(m,i+is);
-      const Real x = g.slab ? r : r*sin(g.Th(jg))*cos(g.Ph(kg));
-      const Real y = g.slab ? g.Th(jg) : r*sin(g.Th(jg))*sin(g.Ph(kg));
+      Real q[3] = {0.0, 0.0, 0.0};
+      if (g.cs) g.Rh(jg, kg, 0.0, 0.0, q);
+      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(g.Th(jg))*cos(g.Ph(kg)));
+      const Real y = g.slab ? g.Th(jg) : (g.cs ? r*q[1] : r*sin(g.Th(jg))*sin(g.Ph(kg)));
       for (int d = 0; d < n; ++d) {
         const Real w = vol*dir_(d,3);
         const Real lz = x*dir_(d,1) - y*dir_(d,0);

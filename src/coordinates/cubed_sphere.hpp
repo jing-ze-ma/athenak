@@ -284,5 +284,23 @@ void TransformFieldToDstNormals(const int psrc, const int pdst, const Real xi,
   return;
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn Real GnomonicCornerOmega, GnomonicSolidAngle
+//! \brief Exact solid angle of the gnomonic cell bounded by X = xl,xr and Y = yl,yr
+//! (X = tan(xi), Y = tan(eta)), as a difference of a corner potential. Unlike the
+//! midpoint form it is additive across refinement levels, so flux correction at
+//! coarse/fine boundaries stays consistent with the geometric source term.
+
+KOKKOS_INLINE_FUNCTION
+Real GnomonicCornerOmega(Real X, Real Y) {
+  return atan(X*Y/sqrt(1.0 + X*X + Y*Y));
+}
+
+KOKKOS_INLINE_FUNCTION
+Real GnomonicSolidAngle(Real xl, Real xr, Real yl, Real yr) {
+  return GnomonicCornerOmega(xr,yr) - GnomonicCornerOmega(xl,yr)
+       - GnomonicCornerOmega(xr,yl) + GnomonicCornerOmega(xl,yl);
+}
+
 } // namespace cubed_sphere
 #endif // COORDINATES_CUBED_SPHERE_HPP_
