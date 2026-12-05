@@ -57,6 +57,12 @@ void RadiationVet::BuildClosure() {
     PredictState(false);
     CscReady();
     CscSource();
+    if (!csc_bal) {   // (a restart: the x1 shares csc_lh balanced as a run's, the balance's
+      ScCutSet();     // sweeps on csc_in, not on the restart's rays)
+      CscKSet();
+      csc_k.nx = csc_in;
+      CscBalance();
+    }
     ClosureFromSc();
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
     ClosureFill();

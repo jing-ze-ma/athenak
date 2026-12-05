@@ -207,6 +207,7 @@ void RadiationVet::ClosureFromSc() {
   // half ranges of their outflow values I_o, channels oo + d)
   const bool hr = csc_hr;
   auto cnx_ = csc_nx;
+  auto sr_ = csc_sr;
   auto cst_ = csc_k.st;
   const int coo = csc_k.oo;
   // (sph: the x1 half ranges are the shares of the loss read in the shells above, below,
@@ -261,7 +262,9 @@ void RadiationVet::ClosureFromSc() {
     // (spherical polar only: other meshes hold no angle arrays)
     const Real st = x.sph ? sin(x2v(m,j)) : 0.0, ct = x.sph ? cos(x2v(m,j)) : 0.0;
     const Real sp = x.sph ? sin(x3v(m,k)) : 0.0, cp = x.sph ? cos(x3v(m,k)) : 0.0;
-    const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
+    // (hrflux: the csc source csc_sr/chi, rebuilt each step, so a restart sees the same)
+    const Real kt = hr ? iw_(m,VET_IW_KT,k,j,i) : 0.0;
+    const Real s0 = !hr ? exp(cw_(m,1,k+ok,j+og,i)) : ((kt > 0.0) ? sr_(m,k,j,i)/kt : 0.0);
     // cubed sphere: Cartesian D, half ranges about the families n_d
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);

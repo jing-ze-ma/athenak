@@ -1791,6 +1791,7 @@ class RadiationVet {
   void CscBuild();
   void CscSeam(const int X, CscGeo &g);
   void CscBalance();
+  void CscKSet();
   void CscEmit(const int phase, const Real dt);
   // C4 moving interface (felim3/DESIGN.md sect. 11; C2b calls these at the end of an
   // accepted step): the global zone map; csc_lz after a re-zoning; MOM -> DOM (sw = +1)

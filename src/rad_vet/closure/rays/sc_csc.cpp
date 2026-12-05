@@ -1263,7 +1263,7 @@ void RadiationVet::CscBalance() {
   csc_k.mode = 0;
   // the check: |I - 1| over the (cell, direction) pairs that pass energy (L' > 0); the
   // ones without a reader (L = 0: phi is 0 only there) counted
-  auto nx_ = csc_nx;
+  auto nx_ = csc_k.nx;   // (the swept array: csc_nx, or a restart's scratch)
   Real r[4] = {0.0, 0.0, 0.0, 0.0}, emax = 0.0, pmin = 1.0e300, pmax = 0.0;
   Kokkos::parallel_reduce("vet_csc_balchk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           (nmb1 + 1)*n*nx3*nx2*nx1),
@@ -1558,23 +1558,11 @@ void RadiationVet::CscSource() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::CscStep
-//! \brief one backward-Euler step of the state: I^n is the last sweep of an earlier step
-//! start (a retry at the same start keeps it), one sweep with q = 1/(c dt), the moments
-//! into u0, the budget
+//! \fn void RadiationVet::CscKSet
+//! \brief the sweep kernel's arrays and constants (CscStep; a restart's balance)
 
-void RadiationVet::CscStep() {
-  Mesh *pm = pmy_pack->pmesh;
-  CscReady();
-  csc_rv = DvceArray5D<Real>();   // (a restart dump's scratch)
-  const Real t = pm->time, dt = pm->dt;
-  if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}
-  if (csc_rzflip > 0 && pm->ncycle == csc_rzflip && csc_bal) {CscRzFlip();}
-  if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
-  auto &id = pm->mb_indcs;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  CscSource();
-  ScCutSet();
+void RadiationVet::CscKSet() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
   csc_k.in = csc_in;
   csc_k.nx = csc_nx;
   csc_k.lt = csc_lt;
@@ -1594,6 +1582,27 @@ void RadiationVet::CscStep() {
   csc_k.op = opac;
   csc_k.ks = id.ks - vgd_w;
   csc_k.js = id.js - vgd_w;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscStep
+//! \brief one backward-Euler step of the state: I^n is the last sweep of an earlier step
+//! start (a retry at the same start keeps it), one sweep with q = 1/(c dt), the moments
+//! into u0, the budget
+
+void RadiationVet::CscStep() {
+  Mesh *pm = pmy_pack->pmesh;
+  CscReady();
+  csc_rv = DvceArray5D<Real>();   // (a restart dump's scratch)
+  const Real t = pm->time, dt = pm->dt;
+  if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}
+  if (csc_rzflip > 0 && pm->ncycle == csc_rzflip && csc_bal) {CscRzFlip();}
+  if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
+  auto &id = pm->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  CscSource();
+  ScCutSet();
+  CscKSet();
   if (!csc_bal) CscBalance();
   csc_k.on = true;
   csc_k.mode = 0;
