@@ -20,9 +20,128 @@
 #include <cmath>
 
 #include "athena.hpp"
+#include "coordinates/cubed_sphere.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 
 namespace radvet {
+
+KOKKOS_INLINE_FUNCTION
+static Real ScCsDet3(const Real *a, const Real *b, const Real *c) {
+  return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0])
+         + a[2]*(b[0]*c[1] - b[1]*c[0]);
+}
+
+// the global cells around unit vector x on a mesh of nc x nc cells per panel (h = the
+// angular width): panel qc, xi index qa, eta index qt, weight qw; bilinear in the
+// panel's centre lattice, linear across a seam strip, barycentric at a cube vertex.
+// Returns their count (4 or 3)
+template <class NB>
+static KOKKOS_INLINE_FUNCTION
+int ScCsFoot(const Real x[3], const int nc, const Real h, const NB &nb, int qc[4],
+             int qa[4], int qt[4], Real qw[4]) {
+  int nq = 0;
+  const Real q4 = 0.25*M_PI;
+  const Real nm1 = static_cast<Real>(nc - 1);
+  const int c = cubed_sphere::FindPanel(x);
+  Real xi, eta;
+  cubed_sphere::CartToPanel(c, x, xi, eta);
+  const Real fa = (xi + q4)/h - 0.5, ft = (eta + q4)/h - 0.5;
+  const bool ina = (fa >= 0.0 && fa <= nm1), intt = (ft >= 0.0 && ft <= nm1);
+  if (ina && intt) {
+    // inside c's centre lattice: bilinear in native indices
+    int a0 = static_cast<int>(floor(fa));
+    int t0 = static_cast<int>(floor(ft));
+    a0 = (a0 > nc - 2) ? (nc - 2) : a0;
+    t0 = (t0 > nc - 2) ? (nc - 2) : t0;
+    const Real ua = fa - a0, ut = ft - t0;
+    for (int q = 0; q < 4; ++q) {
+      const int da = q % 2, dt = q/2;
+      qc[q] = c;
+      qa[q] = a0 + da;
+      qt[q] = t0 + dt;
+      qw[q] = (da ? ua : (1.0 - ua))*(dt ? ut : (1.0 - ut));
+    }
+    nq = 4;
+  } else if (ina != intt) {
+    // seam strip: c's edge column and the neighbour's, linear across the seam
+    const bool sa = !ina;                    // seam normal is c's a axis
+    const Real fn = sa ? fa : ft;
+    const Real fg = sa ? ft : fa;            // in [0, nc - 1]
+    const bool hi = (fn > nm1);
+    const int s = sa ? (hi ? 1 : 0) : (hi ? 3 : 2);
+    const Real dist = hi ? (fn - nm1) : -fn;
+    const int ne = hi ? (nc - 1) : 0;
+    int g0 = static_cast<int>(floor(fg));
+    g0 = (g0 > nc - 2) ? (nc - 2) : g0;
+    const Real ug = fg - g0;
+    const Real wc = 1.0 - dist;
+    for (int q = 0; q < 2; ++q) {
+      qc[q] = c;
+      qa[q] = sa ? ne : (g0 + q);
+      qt[q] = sa ? (g0 + q) : ne;
+      qw[q] = wc*(q ? ug : (1.0 - ug));
+    }
+    const int c2p = nb(c, s);
+    Real xi2, eta2;
+    cubed_sphere::CartToPanel(c2p, x, xi2, eta2);
+    const Real fa2 = (xi2 + q4)/h - 0.5, ft2 = (eta2 + q4)/h - 0.5;
+    const Real oa = fmax(fmax(-fa2, fa2 - nm1), 0.0);
+    const Real ot = fmax(fmax(-ft2, ft2 - nm1), 0.0);
+    const bool na = (oa >= ot);             // seam normal is c2p's a axis
+    const Real f2n = na ? fa2 : ft2;
+    Real f2g = na ? ft2 : fa2;
+    const int ne2 = (f2n > 0.5*nm1) ? (nc - 1) : 0;
+    f2g = fmin(fmax(f2g, 0.0), nm1);
+    int g2 = static_cast<int>(floor(f2g));
+    g2 = (g2 > nc - 2) ? (nc - 2) : g2;
+    const Real u2 = f2g - g2;
+    for (int q = 0; q < 2; ++q) {
+      qc[2+q] = c2p;
+      qa[2+q] = na ? ne2 : (g2 + q);
+      qt[2+q] = na ? (g2 + q) : ne2;
+      qw[2+q] = dist*(q ? u2 : (1.0 - u2));
+    }
+    nq = 4;
+  } else {
+    // vertex corner: the three cells around the cube vertex, barycentric
+    const int ae = (fa > nm1) ? (nc - 1) : 0, te = (ft > nm1) ? (nc - 1) : 0;
+    const int ca = nb(c, (fa > nm1) ? 1 : 0), ct = nb(c, (ft > nm1) ? 3 : 2);
+    Real fa_[3], fb_[3], n0[3], n1[3], n2[3], vv[3];
+    cubed_sphere::PanelFrame(c, fa_, fb_, n0);
+    cubed_sphere::PanelFrame(ca, fa_, fb_, n1);
+    cubed_sphere::PanelFrame(ct, fa_, fb_, n2);
+    for (int e = 0; e < 3; ++e) {vv[e] = n0[e] + n1[e] + n2[e];}
+    Real xv, ev;
+    cubed_sphere::CartToPanel(ca, vv, xv, ev);
+    const int aa = (xv > 0.0) ? (nc - 1) : 0, ta = (ev > 0.0) ? (nc - 1) : 0;
+    cubed_sphere::CartToPanel(ct, vv, xv, ev);
+    const int ab = (xv > 0.0) ? (nc - 1) : 0, tb = (ev > 0.0) ? (nc - 1) : 0;
+    Real c1[3], c2c[3], c3c[3];
+    cubed_sphere::PanelToCart(c, -q4 + (ae + 0.5)*h, -q4 + (te + 0.5)*h, c1);
+    cubed_sphere::PanelToCart(ca, -q4 + (aa + 0.5)*h, -q4 + (ta + 0.5)*h, c2c);
+    cubed_sphere::PanelToCart(ct, -q4 + (ab + 0.5)*h, -q4 + (tb + 0.5)*h, c3c);
+    const Real dd = ScCsDet3(c1, c2c, c3c);
+    Real l1 = ScCsDet3(x, c2c, c3c)/dd;
+    Real l2 = ScCsDet3(c1, x, c3c)/dd;
+    Real l3 = ScCsDet3(c1, c2c, x)/dd;
+    l1 = fmax(l1, 0.0);
+    l2 = fmax(l2, 0.0);
+    l3 = fmax(l3, 0.0);
+    const Real ls = l1 + l2 + l3;
+    if (ls > 0.0) {
+      l1 /= ls;
+      l2 /= ls;
+      l3 /= ls;
+    } else {
+      l1 = 1.0;
+    }
+    qc[0] = c; qa[0] = ae; qt[0] = te; qw[0] = l1;
+    qc[1] = ca; qa[1] = aa; qt[1] = ta; qw[1] = l2;
+    qc[2] = ct; qa[2] = ab; qt[2] = tb; qw[2] = l3;
+    nq = 3;
+  }
+  return nq;
+}
 
 // the global lateral geometry: sp (theta, phi) or the slab's (x2, x3), uniform
 struct CscGeo {
@@ -34,6 +153,62 @@ struct CscGeo {
   int tg = 0;                    // sp theta-periodic: the band depth of the seam's
                                  // interpolated ghosts (CscK ta, te, tw; 0: none)
   Real x2a = 0.0, dx2 = 1.0, x3a = 0.0, dx3 = 1.0;
+  // the cubed sphere (C5): jg the xi index, kg = p n2 + the eta index on panel p (n3 =
+  // 6 n2, p2 = p3 = 1: no edge), x2a = -pi/4, dx2 the angular width; the panels across
+  // each side nb (vgd_csnb, ScCsFoot), the unfolding of a panel's lattice into its
+  // neighbours' cm (vgd_cscm, the cs band's); the components Cartesian
+  int cs = 0;
+  DvceArray2D<int> nb;
+  DvceArray3D<int> cm;
+  // cs: the unit vector at the offsets (a, b) of cell (jg, kg), in cells
+  KOKKOS_INLINE_FUNCTION void Rh(const int jg, const int kg, const Real a, const Real b,
+                                 Real q[3]) const {
+    cubed_sphere::PanelToCart(kg/n2, x2a + (static_cast<Real>(jg) + 0.5 + a)*dx2,
+                              x2a + (static_cast<Real>(kg % n2) + 0.5 + b)*dx2, q);
+  }
+  // cs: unit vector q at fractional (fj, fk) in row kg's panel's lattice, unfolded
+  // across its seams as the cs band (cm: the lattice of q's panel, an isometry; far
+  // beyond: 1e9, the opposite panel)
+  KOKKOS_INLINE_FUNCTION void Chart(const int kg, const Real q[3], Real &fj,
+                                    Real &fk) const {
+    const int p = kg/n2, c = cubed_sphere::FindPanel(q);
+    Real xi, eta;
+    cubed_sphere::CartToPanel(c, q, xi, eta);
+    const Real a = (xi - x2a)/dx2 - 0.5, t = (eta - x2a)/dx2 - 0.5;
+    const bool o = (c == p) || cm(p,c,0) != 0;
+    fj = (c == p) ? a : (o ? cm(p,c,1)*a + cm(p,c,2)*t + cm(p,c,3) : 1.0e9);
+    fk = p*n2 + ((c == p) ? t : (o ? cm(p,c,4)*a + cm(p,c,5)*t + cm(p,c,6) : 1.0e9));
+  }
+  // the lateral distance in cells of donor (J, K) from cell (jg, kg) (cs: in its panel's
+  // unfolded lattice, the band's)
+  KOKKOS_INLINE_FUNCTION int Dist(const int jg, const int kg, const int J,
+                                  const int K) const {
+    Real fj = J, fk = K;
+    if (cs && K/n2 != kg/n2) {
+      Real q[3];
+      Rh(J, K, 0.0, 0.0, q);
+      Chart(kg, q, fj, fk);
+    }
+    const int xj = static_cast<int>(fabs(fj - jg) + 0.5);
+    const int xk = static_cast<int>(fabs(fk - kg) + 0.5);
+    return (xj > xk) ? xj : xk;
+  }
+  // cs: the cells of panel pc within X + 1 of cell (jg, kg)'s centre in pc's unfolded
+  // lattice (from j0, k0, nj x nk; each cell once); false: none
+  KOKKOS_INLINE_FUNCTION bool Box(const int pc, const int jg, const int kg, const int X,
+                                  int &j0, int &nj, int &k0, int &nk) const {
+    Real q[3], fj, fk;
+    Rh(jg, kg, 0.0, 0.0, q);
+    Chart(pc*n2, q, fj, fk);   // (1e9 on the opposite panel: none)
+    const int ja = static_cast<int>(floor(fmin(fmax(fj, -2.0*n2), 3.0*n2)));
+    const int ka = static_cast<int>(floor(fmin(fmax(fk - pc*n2, -2.0*n2), 3.0*n2)));
+    j0 = (ja - X > 0) ? (ja - X) : 0;
+    k0 = (ka - X > 0) ? (ka - X) : 0;
+    nj = ((ja + X + 1 < n2 - 1) ? (ja + X + 1) : (n2 - 1)) - j0 + 1;
+    nk = ((ka + X + 1 < n2 - 1) ? (ka + X + 1) : (n2 - 1)) - k0 + 1;
+    k0 += pc*n2;
+    return nj > 0 && nk > 0;
+  }
   KOKKOS_INLINE_FUNCTION Real Th(const int jg) const {
     return x2a + (static_cast<Real>(jg) + 0.5)*dx2;
   }
@@ -44,7 +219,9 @@ struct CscGeo {
     const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
     const Real qq[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
     for (int r = 0; r < 3; ++r) {
-      for (int c = 0; c < 3; ++c) {q[r][c] = slab ? ((r == c) ? 1.0 : 0.0) : qq[r][c];}
+      for (int c = 0; c < 3; ++c) {
+        q[r][c] = (slab || cs) ? ((r == c) ? 1.0 : 0.0) : qq[r][c];
+      }
     }
   }
   KOKKOS_INLINE_FUNCTION Real Ph(const int kg) const {
@@ -64,16 +241,28 @@ struct CscGeo {
   KOKKOS_INLINE_FUNCTION Real Mr(const Real nx, const Real ny, const Real nz,
                                  const int jg, const int kg) const {
     if (slab) {return nx;}
+    if (cs) {
+      Real q[3];
+      Rh(jg, kg, 0.0, 0.0, q);
+      return nx*q[0] + ny*q[1] + nz*q[2];
+    }
     const Real th = Th(tg ? jg : J(jg)), ph = Ph(sm ? kg : K(kg));
     const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
     return nx*st*cp + ny*st*sp + nz*ct;
   }
-  // the cell volume (the slab's per unit cross-section dx2 dx3 of its x1 width)
+  // the cell volume (the slab's per unit cross-section dx2 dx3 of its x1 width; cs: the
+  // hydro's exact solid angle)
   template <class VF>
   KOKKOS_INLINE_FUNCTION Real Vol(const VF &x1f, const int m, const int i,
-                                  const int jg) const {
+                                  const int jg, const int kg = 0) const {
     const Real a = x1f(m,i), b = x1f(m,i+1);
     if (slab) {return b - a;}
+    if (cs) {
+      auto x = [&](const int l) {return tan(x2a + static_cast<Real>(l)*dx2);};
+      const int t = kg % n2;
+      return (b*b*b - a*a*a)/3.0*cubed_sphere::GnomonicSolidAngle(x(jg), x(jg + 1), x(t),
+                                                                  x(t + 1));
+    }
     const Real t0 = x2a + static_cast<Real>(jg)*dx2, t1 = t0 + dx2;
     // (|.|: a reader beyond the mesh past a pole, outflow only)
     return (b*b*b - a*a*a)/3.0*fabs(cos(t0) - cos(t1))*dx3;
@@ -89,8 +278,9 @@ struct CscGeo {
 // to 8 where it stretches, so every upstream cell lies under some reader); each sub-ray,
 // share 1/S^2, is traced back along n to the upwind shell (an outward one above the
 // first shell to the shell below where its line reaches it, else to its own, turned) and
-// read bilinearly in (theta, phi) index space over the donors already swept (renormal-
-// ised; the outward branch is not swept yet in the inward pass and on the own shell).
+// read bilinearly in (theta, phi) index space (cs: ScCsFoot on global (panel, xi, eta))
+// over the donors already swept (renormalised; the outward branch is not swept yet in
+// the inward pass and on the own shell).
 // jb, kb: the 2 x 2 base of the centre's foot (the halo's read box)
 template <typename VX, typename FN>
 KOKKOS_INLINE_FUNCTION
@@ -100,15 +290,19 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
   Real th = 0.0, ph = 0.0, mr = nx;
-  if (!g.slab) {
+  if (g.cs) {
+    mr = g.Mr(nx, ny, nz, jg, kg);
+  } else if (!g.slab) {
     th = g.Th(jg);
     ph = g.Ph(kg);
     mr = nx*sin(th)*cos(ph) + ny*sin(th)*sin(ph) + nz*cos(th);
   }
   const bool inw = (mr < 0.0);
   // one (sub-)ray at lateral offsets (a, b) of the cell, share w: its upwind shell
-  // (-2 / -3: a face), chord t; with feet (fj, fk) when tr
+  // (-2 / -3: a face), chord t; with feet (fj, fk) when tr (cs: in the cell's chart, the
+  // foot's unit vector xf)
   const Real twopi = 2.0*M_PI;
+  Real xf[3];
   auto trace = [&](const Real a, const Real b, int &iu, Real &t, Real &fj, Real &fk) {
     if (g.slab) {
       const Real amr = fabs(nx);
@@ -119,8 +313,18 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       fk = kg + b - (g.z3 ? t*nz/g.dx3 : 0.0);
       return;
     }
-    const Real tq = th + a*g.dx2, pq = ph + b*g.dx3, sq = sin(tq), cq = cos(tq);
-    const Real x0 = r*sq*cos(pq), y0 = r*sq*sin(pq), z0 = r*cq;
+    Real x0, y0, z0;
+    if (g.cs) {
+      g.Rh(jg, kg, a, b, xf);
+      x0 = r*xf[0];
+      y0 = r*xf[1];
+      z0 = r*xf[2];
+    } else {
+      const Real tq = th + a*g.dx2, pq = ph + b*g.dx3, sq = sin(tq), cq = cos(tq);
+      x0 = r*sq*cos(pq);
+      y0 = r*sq*sin(pq);
+      z0 = r*cq;
+    }
     const Real sn = x0*nx + y0*ny + z0*nz;   // x . n
     if (inw) {   // back along n outward: the shell above, or the top face
       const Real ru = top ? cx1f(m,i+1) : cx1v(m,i+1);
@@ -145,6 +349,11 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     if (iu < 0) {return;}
     const Real x = x0 - t*nx, y = y0 - t*ny, z = z0 - t*nz;
     const Real rr = sqrt(x*x + y*y + z*z);
+    if (g.cs) {
+      for (int c = 0; c < 3; ++c) {xf[c] = ((c == 0) ? x : ((c == 1) ? y : z))/rr;}
+      g.Chart(kg, xf, fj, fk);
+      return;
+    }
     Real dph = atan2(y, x) - ph;
     dph -= twopi*floor((dph + M_PI)/twopi);
     fj = jg + (acos(fmin(fmax(z/rr, -1.0), 1.0)) - th)/g.dx2;
@@ -183,13 +392,27 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
         continue;
       }
       const Real d = fmax(t, dmin);
-      const int j0 = static_cast<int>(floor(fj)), k0 = static_cast<int>(floor(fk));
-      const Real uj = fj - j0, uk = (g.slab && !g.z3) ? 0.0 : fk - k0;
+      // the foot's corners (J, K): bilinear in index space; cs: ScCsFoot's (seam strip,
+      // vertex triangle) on global (panel, xi, eta)
+      int Jq[4], Kq[4], nq = 4;
+      Real wq[4];
+      if (g.cs) {
+        int qc[4];
+        nq = ScCsFoot(xf, g.n2, g.dx2, g.nb, qc, Jq, Kq, wq);
+        for (int q = 0; q < nq; ++q) {Kq[q] += qc[q]*g.n2;}
+      } else {
+        const int j0 = static_cast<int>(floor(fj)), k0 = static_cast<int>(floor(fk));
+        const Real uj = fj - j0, uk = (g.slab && !g.z3) ? 0.0 : fk - k0;
+        for (int q = 0; q < 4; ++q) {
+          Jq[q] = j0 + (q % 2);
+          Kq[q] = k0 + (q/2);
+          wq[q] = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
+        }
+      }
       const bool win = inw || (iu == i);
-      Real wq[4], ws = 0.0, wv = 0.0;
-      for (int q = 0; q < 4; ++q) {
-        const int J = j0 + (q % 2), K = k0 + (q/2);
-        wq[q] = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
+      Real ws = 0.0, wv = 0.0;
+      for (int q = 0; q < nq; ++q) {
+        const int J = Jq[q], K = Kq[q];
         if (!(wq[q] > 0.0)) {continue;}
         if (g.Out(J, K)) {
           ws += wq[q];
@@ -206,8 +429,8 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
         continue;
       }
       if (wv > 0.0) {f(-4, 0, 0, w*wv/(ws*d));}
-      for (int q = 0; q < 4; ++q) {
-        if (wq[q] > 0.0) {f(iu, j0 + (q % 2), k0 + (q/2), w*wq[q]/(ws*d));}
+      for (int q = 0; q < nq; ++q) {
+        if (wq[q] > 0.0) {f(iu, Jq[q], Kq[q], w*wq[q]/(ws*d));}
       }
     }
   }
