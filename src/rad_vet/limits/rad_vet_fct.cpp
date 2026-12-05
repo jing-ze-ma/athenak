@@ -524,6 +524,12 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_cells += ncell;
   t2_ffct_rmax = std::max(t2_ffct_rmax, static_cast<Real>(nround));
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
+  // (hrflux_face_f: the face F is no integrated state but each stage solve's Phi
+  // (HrFaceF), which this limit of the old vector's E increment leaves: printed)
+  if (hr_ff && global_variable::my_rank == 0) {
+    std::printf("HRFLUX face_f cycle %d t2s %d time2_face_fct limited %.0f cells\n",
+                pmy_pack->pmesh->ncycle, stage, ncell);
+  }
   lfix(ca);
   // apply: the E channel of every cell next to a limited face, then the face F channels
   Real lv[3] = {0.0, 0.0, 0.0}, qmin = 1.0e300;
