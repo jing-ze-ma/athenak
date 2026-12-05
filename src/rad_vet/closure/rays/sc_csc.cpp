@@ -233,7 +233,8 @@ void RadiationVet::CscInit() {
        " reflecting x1 faces;");
   need(!(vgd_slab == 1) || (!vet_x1per && !vet_x2open && !vet_x3open),
        " a periodic x1 slab, open x2 / x3 slab faces;");
-  need(t2_beonly, " time_scheme other than be;");
+  // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
+  need(t2_beonly || csc_hr, " time_scheme other than be;");
   // (hrflux: the qd LO's cell F rows on the Cartesian slab or spherical polar; no F of
   // the face solve, no emission step)
   need(!csc_hr || ((vgd_slab == 1 || pm->use_spherical_polar) && !cscz_on && !csc_em &&

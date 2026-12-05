@@ -639,16 +639,29 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
 //! every cell from its backward-Euler row
 //!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0
 //! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
-//! the levers and curvature of HrLever, HrCurv
+//! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
+//! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h
 
 void RadiationVet::HrCellFlux(const int e) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   auto u0_ = u0;
-  const Real q = 1.0/(c_light*c_light*dt_sub);
-  SolveFor("cln_hrcf", nmb1, indcs.ks, indcs.ke, indcs.js, indcs.je, indcs.is, indcs.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+  const Real q = 1.0/(c_light*c_light*dt_sub), h = dt_sub;
+  const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  const bool slopes = (t2_solve != VET_T2S_NONE);
+  auto inc = t2inc;
+  auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
+  // (sph: the radial momentum the thin share adds, V dF (1/c^2 + h chi/c), signed and
+  // absolute sums, printed)
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
+  const int n3 = indcs.nx3;
+  Real dp[2] = {0.0, 0.0};
+  Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          (nmb1 + 1)*n3*n2*n1),
+  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
+    const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
+    const int m = t/(n1*n2*n3);
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
@@ -659,10 +672,31 @@ void RadiationVet::HrCellFlux(const int e) {
                     : (ph - pl)*InvDx(x, dir, m);
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
-      x.hrf(m,c,k,j,i) = (q*u0_(m,VET_F1+c,k,j,i) - dv)/
-                         (q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      const Real fo = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
+      x.hrf(m,c,k,j,i) = (q*fo - dv)/(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      // (sph, r and theta: the thin share w of the rays' own flux factor times c E, the
+      // x1 faces' mean w; its momentum is not exact, the USER's thin-share exception;
+      // phi stays the rows', L_z exact)
+      if (x.sph && c < 2) {
+        const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+        const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i) - x.hrf(m,c,k,j,i));
+        x.hrf(m,c,k,j,i) += df;
+        const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
+                                  (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
+        ps += a;
+        pa += fabs(a);
+      }
+      if (slopes) kk(m,VET_T2_F1+c,k,j,i) = (x.hrf(m,c,k,j,i) - fo)/h;
     }
-  });
+  }, dp[0], dp[1]);
+  if (!x.sph) return;
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (global_variable::my_rank == 0) {
+    std::printf("HRFLUX thin share cycle %d radial momentum added %.6e |.| %.6e (h %.6e)"
+                "\n", pmy_pack->pmesh->ncycle, dp[0], dp[1], h);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -684,6 +718,8 @@ void RadiationVet::HrBooks(const int phase) {
   auto u0_ = u0;
   const Real ic2 = 1.0/(c_light*c_light), h = dt_sub;
   const bool bnd = (phase == 1);
+  const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  auto inc = t2inc;
   // q: 0..3 the state's E and momenta; 4..7 the boundary outflows; 8..11 magnitudes
   Real q[12];
   for (int n = 0; n < 12; ++n) {
@@ -703,8 +739,12 @@ void RadiationVet::HrBooks(const int phase) {
       const Real v = CellVolume(x, m, k, j, i)*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
                                                                    : 1.0);
       if (n < 4 || n >= 8) {
-        const Real s = (c == 0) ? u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i) :
-                       u0_(m,VET_F1+c-1,k,j,i)*ic2;
+        // (a sdirk2 stage's phase 0: its old vector, with the increments t2inc)
+        const bool ad = stg && !bnd && n < 4;
+        const Real ie = ad ? inc(m,VET_T2_E,k,j,i) + inc(m,VET_T2_EN,k,j,i) : 0.0;
+        const Real s = (c == 0) ? u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i) + ie
+                                : (u0_(m,VET_F1+c-1,k,j,i) +
+                                   (ad ? inc(m,VET_T2_F1+c-1,k,j,i) : 0.0))*ic2;
         sum += v*((n < 4) ? s : fabs(s));
         return;
       }

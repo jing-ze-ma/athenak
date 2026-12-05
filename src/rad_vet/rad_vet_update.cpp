@@ -439,7 +439,7 @@ void RadiationVet::WriteBack() {
     SolveFor("cln_wbface", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       Real f = fc(m,CLF_N,k,j,i);
-      if (slopes) kk(m,tf,k,j,i) = (f - fc(m,CLF_G,k,j,i))/h;
+      if (slopes && !x.hr) kk(m,tf,k,j,i) = (f - fc(m,CLF_G,k,j,i))/h;   // (hr: cells)
       f0(m,k,j,i) = f;
     });
   }
