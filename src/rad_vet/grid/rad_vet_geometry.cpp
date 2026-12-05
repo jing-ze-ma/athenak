@@ -246,9 +246,9 @@ void RadiationVet::CsGeometry() {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::MeshBlock0Dx
-//! \brief cell width along x(d+1) of the mesh's MeshBlock 0: the same on every rank
-//! (a rank's own first MeshBlock differs by round-off); a layered mesh: of x1 row row,
-//! its own block counts (layer_f, layer_f1)
+//! \brief cell width along x(d+1) of the mesh at MeshBlock 0's level: the same on every
+//! rank and for every MeshBlock split (a MeshBlock's own width differs by round-off); a
+//! layered mesh: of x1 row row, its own block counts (layer_f, layer_f1)
 
 Real RadiationVet::MeshBlock0Dx(const int d, const int row) const {
   auto *pm = pmy_pack->pmesh;
@@ -264,7 +264,9 @@ Real RadiationVet::MeshBlock0Dx(const int d, const int row) const {
   const Real a = (d == 0) ? ms.x1min : ((d == 1) ? ms.x2min : ms.x3min);
   const Real b = (d == 0) ? ms.x1max : ((d == 1) ? ms.x2max : ms.x3max);
   const int n = (d == 0) ? id.nx1 : ((d == 1) ? id.nx2 : id.nx3);
-  return (((nr > 1) ? LeftEdgeX(1, nr, a, b) : b) - a)/static_cast<Real>(n);
+  // (the mesh's cells: any split, bitwise; a layered row coarser than the root blocks
+  // (nr 0): the MeshBlock's)
+  return (b - a)/static_cast<Real>(n*std::max(nr, 1));
 }
 
 //----------------------------------------------------------------------------------------
