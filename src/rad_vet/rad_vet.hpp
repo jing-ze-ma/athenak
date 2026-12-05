@@ -856,6 +856,7 @@ class RadiationVet {
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_foxa = false;    // face_opacity_x1 = arithmetic
   bool cln_xdh = false;     // (its hold in this pass)
+  bool cln_tfix = false;    // (passes without gas coupling: T stays the first iterate's)
   // clean L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not
   // take, booked as the radiation's; its sums as the gas momentum's slopes K1 (cln_lzs1),
   // K2 (cln_lzs2), stage-start increment (cln_lzc) and stage-1 part pending (cln_lzp).
@@ -1731,6 +1732,7 @@ class RadiationVet {
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
+  bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
   DvceArray5D<Real> hr_g;         // (hrflux, sph: the rays' flux factor, r and theta)

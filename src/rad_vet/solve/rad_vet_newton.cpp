@@ -306,6 +306,7 @@ Real RadiationVet::NewtonUpdate() {
   auto w = cln_w;
   const bool poslim = cln_gflux;
   const bool gfd = cln_gflux && cln_feedback;
+  const bool tfix = cln_tfix;
   // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
   // rows' explicit stencils, cross fluxes and lateral sums, read the DOM state)
   auto cz = cscz_z;
@@ -342,7 +343,7 @@ Real RadiationVet::NewtonUpdate() {
     // (lagged at E_k, T and E drifted apart pass by pass in moving opaque cells)
     if (gfd) w(m,CLW_EP,k,j,i) -= w(m,CLW_JV+1,k,j,i)*(x - e_old);
     const Real hcke = hc*op(m,VET_OP_E,k,j,i);
-    const Real t = ExchangeTemperature(eos, uh(m,IDN,k,j,i),
+    const Real t = tfix ? t_old : ExchangeTemperature(eos, uh(m,IDN,k,j,i),
         hc*op(m,VET_OP_P,k,j,i)*g*arad_,
         w(m,CLW_EI,k,j,i) + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
@@ -743,6 +744,9 @@ SolvePass RadiationVet::PassSetup() {
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
   p.nmax = p.iterate ? cln_maxnl : 1;
+  // passes without the gas coupling (hrflux's closure pass; the steady start's frozen
+  // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
+  cln_tfix = csc_hr && p.iterate && !cln_feedback;
   // lagged slopes settle only to the linear tolerance.  newton_conv = budget: the pass's
   // tolerance (NewtonUpdate), the first solve's from the floor (restarts bitwise)
   p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);

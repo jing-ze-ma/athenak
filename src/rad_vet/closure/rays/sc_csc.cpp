@@ -1599,7 +1599,29 @@ void RadiationVet::CscStep() {
   const Real t = pm->time, dt = pm->dt;
   if (csc_rztest > 0 && pm->ncycle == csc_rztest && csc_nxv) {CscRzTest();}
   if (csc_rzflip > 0 && pm->ncycle == csc_rzflip && csc_bal) {CscRzFlip();}
-  if (csc_nxv && t > csc_t) {std::swap(csc_in, csc_nx);}
+  if (csc_nxv && t > csc_t) {
+    std::swap(csc_in, csc_nx);
+    // (hrflux: I^n from a static sweep takes its shapes at the state's E^n, so its moments
+    // are the state's, a non-steady start included)
+    if (csc_hr && csc_st0) {
+      auto in_ = csc_in;
+      auto st_ = csc_k.st;
+      auto u0_ = u0;
+      auto dw_ = vgd_dir;
+      const int n = vgd_n, nt = csc_mir ? 2*n : n;
+      auto &mi = pm->mb_indcs;
+      par_for("vet_csc_ins", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, mi.ks, mi.ke,
+              mi.js, mi.je, mi.is, mi.ie,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const int s = st_(m,k,j,i);
+        if (s < 0) return;
+        Real jt = 0.0;
+        for (int d = 0; d < n; ++d) jt += dw_(d,3)*in_(s,d);
+        const Real e = fmax(u0_(m,VET_E,k,j,i), 0.0);
+        for (int d = 0; d < nt; ++d) in_(s,d) = (jt > 0.0) ? in_(s,d)*e/jt : e;
+      });
+    }
+  }
   auto &id = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   CscSource();
@@ -1760,8 +1782,10 @@ void RadiationVet::CscStep() {
       // back next step into the directions that enter through the wall, as their wall
       // shares of the gather ask (w_d B_w: a uniform field is then fed as by a unit
       // inflow; channels n + d hold the energy in transit)
+      // (hrflux: as a rate, without c dt, so a static sweep, q = 0, gets it too and a dt
+      // change keeps it)
       const int jg = o_(m,0) + j - js;
-      const Real vol = cdt*g.Vol(cx1f_, m, i, jg);
+      const Real vol = (hr ? 1.0 : cdt)*g.Vol(cx1f_, m, i, jg);
       Real ew = 0.0, nb = 0.0;
       for (int d = 0; d < n; ++d) {
         ew += vol*dir_(d,3)*xw_(sd,d)*nx_(s,d);
@@ -1783,7 +1807,9 @@ void RadiationVet::CscStep() {
       u0_(m,VET_F1+2,k,j,i) = cl*(-f[0]*sp + f[1]*cp);
     }
   });
-  csc_t = t;
+  // (hrflux: a static sweep, q = 0, is no step start: the next step takes it as I^n)
+  csc_st0 = csc_hr && csc_k.q == 0.0;
+  if (!(csc_hr && csc_k.q == 0.0)) csc_t = t;
   csc_nxv = true;
   if (!csc_hr) CscBudget(dt);
   // (hrflux: the outflows whose kappa the I_o >= 0 limit lowered)
