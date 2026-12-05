@@ -655,13 +655,16 @@ void RadiationVet::HrShapesSph() {
     for (int ok = -Rb; ok < Rb; ++ok) {
       const int kc = kf + ok, kr = kc - ks + b, jr = j - js + b, ii = i - i0;
       const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
-      for (int s = 0; s < nc; ++s) {
-        const int kd = kc + s % W - R;   // (the donor's column, unwrapped)
-        const Real sg = (kd < kf && kc >= kf) ? 1.0 :
-                        ((kc < kf && kd >= kf) ? -1.0 : 0.0);
-        const Real a = c_(m,0,kr,jr,s*nch+ii);
-        if (sg == 0.0 || a == 0.0) continue;
-        p_(m,s - s % W + kd - kf + R,kf,j,i) += sg*v*a;
+      // (only the donors whose column path crosses kf: s % W below kf - kc + R for a
+      // reader at or above kf, else from it on)
+      const int d0 = (kc >= kf) ? 0 : kf - kc + R, d1 = (kc >= kf) ? kf - kc + R : W;
+      const Real sg = (kc >= kf) ? 1.0 : -1.0;
+      for (int s = 0; s < nc; s += W) {
+        for (int dk = d0; dk < d1; ++dk) {
+          const Real a = c_(m,0,kr,jr,(s + dk)*nch+ii);
+          if (a == 0.0) continue;
+          p_(m,s + dk + kc - kf,kf,j,i) += sg*v*a;
+        }
       }
     }
   });
