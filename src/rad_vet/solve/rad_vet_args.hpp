@@ -232,10 +232,11 @@ constexpr int CLF_N = 0;     // clean_stag_fsolve: CLF_N .. CLF_N + 3 hold F, th
                              // dissipation term, F^H and (clean_stag_fkin) the energy
                              // flux's memory d
 constexpr int CLF_DS = 4;    // clean_stag_fkin: d at the stage-loop start
-constexpr int CLF_DB = 5;    // clean_stag_vimp: drag share b = beta/(1 + beta),
-constexpr int CLF_DQ = 6;    //   face momentum Q = G - c^2 dm_f of the iterate
-constexpr int CLF_KD = 7;    // clean_stag_fkin: slopes K1, K2 of d (2)
-constexpr int CLF_XC = 9;    // clean_stag_xdonor: C(E_k) and its last change (2)
+constexpr int CLF_KD = 5;    // clean_stag_fkin: slopes K1, K2 of d (2)
+constexpr int CLF_XC = 7;    // clean_stag_xdonor: C(E_k) and its last change (2)
+constexpr int CLF_DB = 9;    // clean_stag_vimp: drag share b = beta/(1 + beta),
+constexpr int CLF_DQ = 10;   //   face momentum Q = G - c^2 dm_f of the iterate (both
+                             //   held with the drag only, x.drag)
 // (CLF_NS = 11, rad_vet.hpp)
 constexpr int CLF_W = CLF_NS;         // blend weight w
 constexpr int CLF_TH = CLF_NS + 1;    // theta = 1/(1 + h c chi_f)

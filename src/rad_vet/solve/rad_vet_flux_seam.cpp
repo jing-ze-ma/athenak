@@ -341,6 +341,7 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
       };
       const Real bt = off ? 0.0 : (1.0 - fc(m,CLF_TH,k,j,i))*(wl*ce(k-dk, j-dj, i-di) +
                       (1.0 - wl)*ce(k, j, i))/(x.c*x.c);
+      if (fc.s.extent_int(1) <= CLF_DB) continue;   // (hrflux: not held, InitArrays)
       fc(m,CLF_DB,k,j,i) = bt/(1.0 + bt);
       fc(m,CLF_DQ,k,j,i) = q;
     }
