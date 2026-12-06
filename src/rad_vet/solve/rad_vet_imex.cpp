@@ -303,8 +303,13 @@ void RadiationVet::RayHistory(const bool save) {
   // (cln_rfix: no build of the cycle shifts the ring, and each writes the pending Delta
   // before it reads it, so neither is needed back: as the dt_retry checkpoint)
   const bool fix = save ? cln_rfix : k.rfix;
+  // (off the cubed sphere, without the reflecting top's memory, cln_fvi is each build's
+  // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
+  const bool fvs = !cln_scmem && !cln_cssc;
   for (int q = 0; q < 6; ++q) {
-    if (fix && (a[q] == &cln_rr || a[q] == &cln_rpd)) {
+    if (fvs && a[q] == &cln_fvi) {
+      k.v[q] = DvceArray5D<Real>();
+    } else if (fix && (a[q] == &cln_rr || a[q] == &cln_rpd)) {
       k.v[q] = DvceArray5D<Real>();
     } else {
       save ? cp(k.v[q], *a[q]) : cp(*a[q], k.v[q]);
