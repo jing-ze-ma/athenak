@@ -186,6 +186,13 @@ TaskStatus RadiationVet::NewTimeStep(Driver *pdriver, int stage) {
     min_dt2 = fmin((size.d_view(m).dx2), min_dt2);
     min_dt3 = fmin((size.d_view(m).dx3), min_dt3);
   }, Kokkos::Min<Real>(dt1), Kokkos::Min<Real>(dt2), Kokkos::Min<Real>(dt3));
+  // (one level, no layers: the mesh's cell width, the same bits for every MeshBlock split;
+  // a MeshBlock's own width differs by round-off where the mesh's min != 0)
+  if (!pmy_pack->pmesh->multilevel && !pmy_pack->pmesh->layered) {
+    dt1 = str1 ? dt1 : MeshBlock0Dx(0);
+    dt2 = MeshBlock0Dx(1);
+    dt3 = MeshBlock0Dx(2);
+  }
 
   Real dxmin = dt1;
   if (pmy_pack->pmesh->multi_d) {dxmin = std::min(dxmin, dt2);}
