@@ -158,6 +158,11 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie);
         };
+        // (and its sub-ray feet when held, CscFeet)
+        auto sf = [&](const int e) -> const Real * {
+          if (c.so.extent(0) == 0) {return nullptr;}
+          return c.Feet(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, sq(e));
+        };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
           const int J = ju + jc - jw, K = ku + kc - kw, n3t = g.n3 + 2*g.tg;
@@ -173,9 +178,9 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
                 !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
             if (far(e)) {continue;}
-            CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+            CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f,
-                      sq(e), jc0, kc0,
+                      sq(e), sf(e), nullptr, jc0, kc0,
                       [&](const int iu, const int JJ, const int KK, const Real w) {
               if (iu == i && JJ == J && KK == K) {x += we*w;}
             });
@@ -187,9 +192,9 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
               !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
                      g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
           if (far(e)) {continue;}
-          CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+          CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
-                    jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
+                    sf(e), nullptr, jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
             if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
                 (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
               x += w;
@@ -582,6 +587,17 @@ void RadiationVet::CscTrig(const int X) {
     }
   }
   if (g.slab) return;
+  if (g.cs) {
+    Kokkos::realloc(g.rq, g.n2*g.n3, 3);
+    auto rq_ = g.rq;
+    const CscGeo h = g;
+    par_for("vet_csc_rq", DevExeSpace(), 0, g.n3 - 1, 0, g.n2 - 1,
+    KOKKOS_LAMBDA(const int kg, const int jg) {
+      Real q[3];
+      h.Rh(jg, kg, 0.0, 0.0, q);
+      for (int c = 0; c < 3; ++c) {rq_(kg*h.n2 + jg, c) = q[c];}
+    });
+  }
   Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
   csc_k.so = vgd_lg.o;
   auto sv_ = csc_k.sv;
