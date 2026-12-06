@@ -251,6 +251,25 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrTh, HrQ
+//! \brief hrflux_expo (Stone, Mihalas & Norman 1992 eq. 26): for the F rows over h the
+//! exact factors of y = h c chi in place of backward Euler's theta = 1/(1 + y): HrTh
+//! p = 0 the memory's e^-y, p = 1 the sources' and diffusion's (1 - e^-y)/y (theta
+//! without the key); HrQ the cell row's 1/(c^2 h) as q y/(e^y - 1), the same e^-y form
+
+KOKKOS_INLINE_FUNCTION
+Real HrTh(const SolveArgs &x, const Real t, const int p) {
+  if (!x.hex) return t;
+  const Real y = 1.0/t - 1.0;
+  return (p == 0) ? exp(-y) : ((y > 0.0) ? -expm1(-y)/y : 1.0);
+}
+
+KOKKOS_INLINE_FUNCTION
+Real HrQ(const SolveArgs &x, const Real q, const Real y) {
+  return (x.hex && y > 0.0) ? q*y/expm1(y) : q;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
 //! \brief clean_stag_gflux: the flux memory (1 - w) theta (G + d) taken implicitly upwind
 //! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
@@ -273,7 +292,8 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
     // second order (E^n: first); br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
-    const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*x.fc[dir](m,CLF_TH,k,j,i)*
+    const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
+                   HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 0)*   // (hrflux_expo: e^-y)
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
@@ -474,7 +494,7 @@ KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                  const int i) {
   const Real t = x.fc[dir](m,CLF_TH,k,j,i);
-  if (x.hff) return x.h*x.c*x.c*t;
+  if (x.hff) return x.h*x.c*x.c*HrTh(x, t, 1);
   return (t < 1.0) ? x.h*x.c*x.c*t/(1.0 - t) : 0.0;
 }
 
@@ -640,8 +660,10 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const Real w = FaceW(x, dir, m, k, j, i);
   // (clean_stag_vimp: stress theta_d = theta + b (1 - theta), advective 1 - theta_d,
   // beta term theta (1 - b))
-  const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);
-  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0, th = t0 + qd*(1.0 - t0);
+  // (hrflux_expo: the beta term's (1 - e^-y)/y, the advective share's 1 - e^-y, HrTh)
+  const Real tr = x.fc[dir](m,CLF_TH,k,j,i), t0 = HrTh(x, tr, 1);
+  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;
+  const Real th = HrTh(x, tr, 0) + qd*(1.0 - t0);
   // (the face-normal momentum's stress a n.D.n E/v, curved: and its curvature terms)
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
@@ -980,7 +1002,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
+  const Real tr = x.fc[dir](m,CLF_TH,k,j,i), th = (1.0 - w)*HrTh(x, tr, 1);
   // (clean_stag_vimp: G and the beta term take theta (1 - b), and b Q joins them)
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0, tg = th*(1.0 - qd);
   // (hrflux: the steady diffusion flux, no memory of F)
@@ -1011,7 +1033,8 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     else
       FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
     if (phi > 0.0) {
-      s += phi*((1.0 - w) - th)*(1.0 - qd)*AdvectCorr(x, dir, m, k, j, i);
+      s += phi*((1.0 - w) - (x.hex ? (1.0 - w)*HrTh(x, tr, 0) : th))*(1.0 - qd)*
+           AdvectCorr(x, dir, m, k, j, i);
     }
   }
   return s;

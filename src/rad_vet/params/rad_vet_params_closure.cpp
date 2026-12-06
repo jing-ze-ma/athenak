@@ -306,6 +306,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // optical depth (the trunk's HcTauW), not the cells' mean: a 2:1 radial cell jump
   hr_pt = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pi_tau") &&
           pin->GetBoolean("rad_vet","hrflux_pi_tau");
+  // hrflux_expo (opt-in, read when named; LITAPPLY): the telegraph's and the cell F rows'
+  // exact exponential factors over h (Stone, Mihalas & Norman 1992 eq. 26), HrTh, HrQ
+  hr_ex = pin->DoesParameterExist("rad_vet","hrflux_expo") &&
+          pin->GetBoolean("rad_vet","hrflux_expo");
+  if (hr_ex && !hr_tg) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_expo needs hrflux with its telegraph" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   if (pin->DoesParameterExist("rad_vet","hrflux_ray_drag")) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_ray_drag retired (USER 12-06): c3 uses the rows' force"
