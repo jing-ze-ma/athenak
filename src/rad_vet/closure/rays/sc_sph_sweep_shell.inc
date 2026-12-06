@@ -120,6 +120,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // on the pass's branch, widened by 1e-12 (the kernel's test still decides); remade
   // when the set changes
   if (vgd_shl_alpha != vgd_alpha) {
+    csc_bin.clear();   // (CscBin's lists of these lists)
     const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
     const int ntot = (nmb1 + 1)*nkj*n;
     for (int p = 0; p < 2; ++p) {
@@ -395,6 +396,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       const ScBodymT *bq_ = bmp;
 #endif
 #if defined(KOKKOS_ENABLE_CUDA)
+      // csc: an inner shell's S > 1 items (CscTrig's sv) on their own launch, kCscLanes
+      // lanes each (CscLanes: the same terms in the same order), the plain one skips them
+      // (CscBin: per list range and shell, built once)
+      const int nbn = VET_VGD_SWEEP_SLAB ? -1
+                                         : CscBin(cl, c0, c1, l, n1, ks, js, nkj, nj);
+      auto sv_ = csc_k.sv;
+      const bool bin_ = (nbn >= 0);
+      const int lb = l;
       // launch-bounds variants of the CUDA gx-false kernel (VET_VGD_CUDA_LB; 0 = the
       // ScShellPol launch): register allocation and block size only (same bits)
 #define VET_VGD_GF_CU(...)                                                    \
@@ -407,6 +416,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
+          if (bin_ && sv_(m,k-ks,j-js,lb,d) > 1) {return;}                \
           (*bq_)(m, k, j, d, i, l, f_, f_);                               \
         });                                                               \
       } else {                                                            \
@@ -418,6 +428,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
+          if (bin_ && sv_(m,k-ks,j-js,lb,d) > 1) {return;}                \
           (*bp_)(m, k, j, d, i, l, f_, f_);                               \
         });                                                               \
       }
@@ -430,6 +441,26 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         default: VET_VGD_GF_CU(ScShellPol(vgd_cur, c0, c1)); break;
       }
 #undef VET_VGD_GF_CU
+      if (nbn > 0) {
+        const auto &bl = csc_bin[{reinterpret_cast<int64_t>(cl.data()), c0, c1}];
+        auto B_ = bl.first;
+        const int b0 = bl.second[l];
+        Kokkos::parallel_for("vet_vgd_shell_bin", Kokkos::RangePolicy<>(vgd_cur, 0,
+                             nbn*kCscLanes), KOKKOS_LAMBDA(const int c) {
+          int t = B_(b0 + c/kCscLanes);
+          const int d = t % n;
+          t /= n;
+          const int m = t/nkj;
+          t -= m*nkj;
+          const int k = ks + t/nj;
+          const int j = js + (t % nj);
+          if (bq_ != nullptr) {
+            (*bq_)(m, k, j, d, i, l, false, true);
+          } else {
+            (*bp_)(m, k, j, d, i, l, false, true);
+          }
+        });
+      }
 #else
       if (bq_ != nullptr) {
         Kokkos::parallel_for(name, ScShellPol(vgd_cur, c0, c1),

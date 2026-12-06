@@ -741,6 +741,61 @@ void RadiationVet::CscFeet(const int l0, const int l1) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::CscBin
+//! \brief the sp sweep's S > 1 items of local shell l among codes c0 .. c1 - 1 of a pass
+//! list (CscTrig's sv), for their own launch on kCscLanes lanes each (CscLanes); built
+//! once per list range for every inner shell.  -1: none binned (the first and the last
+//! shell, whose shell flags the table may not share; no table; not CUDA)
+
+int RadiationVet::CscBin(const DvceArray1D<int> &cl, const int c0, const int c1,
+                         const int l, const int n1, const int ks, const int js,
+                         const int nkj, const int nj) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  if (!csc_k.on || csc_k.sv.extent(0) == 0 || l < 1 || l > n1 - 2) return -1;
+  const std::array<int64_t, 3> key = {reinterpret_cast<int64_t>(cl.data()), c0, c1};
+  auto it = csc_bin.find(key);
+  if (it == csc_bin.end()) {
+    std::vector<int> off(n1 + 1, 0);
+    auto sv_ = csc_k.sv;
+    const int n = vgd_n;
+    auto pick = KOKKOS_LAMBDA(const int c, const int lq) {
+      int t = cl(c);
+      const int d = t % n;
+      t /= n;
+      const int m = t/nkj;
+      t -= m*nkj;
+      return sv_(m,t/nj,t % nj,lq,d) > 1;
+    };
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      int cnt = 0;
+      Kokkos::parallel_reduce("vet_csc_binn",
+                              Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a) {a += pick(c, lq) ? 1 : 0;}, cnt);
+      off[lq + 1] = off[lq] + cnt;
+    }
+    off[n1] = off[n1 - 1];
+    DvceArray1D<int> b("csc_bin", std::max(off[n1], 1));
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      const int o = off[lq];
+      int cnt = 0;
+      Kokkos::parallel_scan("vet_csc_bins", Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a, const bool fin) {
+        if (pick(c, lq)) {
+          if (fin) {b(o + a) = cl(c);}
+          a += 1;
+        }
+      }, cnt);
+    }
+    Kokkos::fence();
+    it = csc_bin.emplace(key, std::make_pair(b, off)).first;
+  }
+  return it->second.second[l + 1] - it->second.second[l];
+#else
+  return -1;
+#endif
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
