@@ -682,9 +682,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       vgd_hlv = lv;
       vgd_hnext[3] = lv;
       if (nst > 1 && q == 0 && qq > 0) {
-        if (rga) {rg_last(is + qs[qq - 1][1], qs[qq - 1][0]);}
-        // level gate: the ghost shell's band from the new level's read marks only
+        // the x1 ghost shell lent a slot until the level's first shell has read it
         const int ig = inw ? (is + n1) : (is - 1);
+        if (rga) {
+          vgd_rg_pend.push_back({3, ig, -1, -1, true, false});
+          vgd_rg_lv[ig] = -1;   // (ScX1Hand writes every block's interior)
+          rg_last(is + qs[qq - 1][1], qs[qq - 1][0]);
+        }
+        // level gate: the ghost shell's band from the new level's read marks only
         if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
         vgd_hinw = inw;
         ScX1Hand(!inw);
@@ -747,10 +752,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // the previous shell has been read (stream order): save its inward band
         // (inward pass), its interior back to the compact slab, lend the next shell a
         // slab; in this shell's exchange hook (ScHlBegin) or before the next kernel
-        if (q > 0) {
-          const int ip = inw ? (i + 1) : (i - 1);
+        const int ip = inw ? (i + 1) : (i - 1);
+        if (q > 0 || vgd_rg_state[ip] >= 0) {   // (q 0: the x1 ghost shell)
           ScRingOp o;
-          if (inw) {
+          if (inw && q > 0) {
             o.kind = 1;
             o.i = ip;
             o.r = rgr(ip, lv);

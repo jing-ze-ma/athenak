@@ -1117,14 +1117,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     // vgd_rg_wfull (same for both arrays)
     vgd_rg_wfull.assign(c1, 0);
     for (int i = 0; i < c1; ++i) {vgd_rg_wfull[i] = wi_h(i);}
-    // (several levels: the x1 ghost shells keep their band, ScX1Hand's exchange)
-    auto wide = [&](const int i) {return vgd_nb1 > 1 && (i < indcs.is || i > indcs.ie);};
     for (int m = 0; m < a.nmb; ++m) {
       for (int i = 0; i < c1; ++i) {
-        const int wl = wide(i) ? wi_h(i) : 0;
         off_h(m,i) = (i < cg) ? -1 - tth : tot;   // (below cg: ScRagThick)
-        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*
-            (a.nx3 + (sb_h(m,0) + sb_h(m,1))*wl)*(a.nx2 + (sb_h(m,2) + sb_h(m,3))*wl);
+        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*a.nx3*a.nx2;
       }
     }
     const int64_t ncomp = tot;
@@ -1143,7 +1139,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
         tot += mx;
       }
     }
-    for (int i = 0; i < c1; ++i) {wi_h(i) = wide(i) ? wi_h(i) : 0;}
+    for (int i = 0; i < c1; ++i) {wi_h(i) = 0;}
     vgd_rg_state.assign(c1, -1);
     vgd_rg_sown.assign(vgd_rg_k, -1);
     vgd_rg_so.assign(c1*vgd_nb1, 0);   // (records per shell and x1 level)
