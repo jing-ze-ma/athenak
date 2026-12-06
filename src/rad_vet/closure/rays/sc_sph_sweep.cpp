@@ -68,20 +68,10 @@ void RadiationVet::ScSweep() {
   ScSweepSp();
 }
 
+// one shell sweep per translation unit (they compile in parallel):
+// ScSweepSlab in sc_sph_sweep_slab.cpp, ScSweepSpFs in sc_sph_sweep_fs.cpp
 #define VET_VGD_SWEEP_FS 0
 #define VET_VGD_SWEEP_NAME ScSweepSp
-#define VET_VGD_SWEEP_SLAB 0
-#include "rad_vet/closure/rays/sc_sph_sweep_shell.inc"
-#undef VET_VGD_SWEEP_NAME
-#undef VET_VGD_SWEEP_SLAB
-#define VET_VGD_SWEEP_NAME ScSweepSlab
-#define VET_VGD_SWEEP_SLAB 1
-#include "rad_vet/closure/rays/sc_sph_sweep_shell.inc"
-#undef VET_VGD_SWEEP_NAME
-#undef VET_VGD_SWEEP_SLAB
-#undef VET_VGD_SWEEP_FS
-#define VET_VGD_SWEEP_FS 1
-#define VET_VGD_SWEEP_NAME ScSweepSpFs
 #define VET_VGD_SWEEP_SLAB 0
 #include "rad_vet/closure/rays/sc_sph_sweep_shell.inc"
 #undef VET_VGD_SWEEP_NAME
