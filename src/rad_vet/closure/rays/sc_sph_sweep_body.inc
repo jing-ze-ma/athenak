@@ -136,9 +136,8 @@
             return rdq(kk, jj, ii, d, vix);
           };
           // (hrflux_rays_td: the backward-Euler (BDF2) step as a steady characteristic:
-          // ln (chi + q a0) and, per direction, the source's ln (chi S + g)/(chi + q a0),
-          // g = q I^n_d (BDF2: q ((1 + om) I^n - om^2/(1 + om) I^{n-1}) or 0 where < 0),
-          // made at every stored ray element before the sweep (HrTdSource), read as the rays)
+          // ln (chi + q a0) and, per direction, the source ln S'_d made at every stored ray
+          // element before the sweep (HrTdSource), read as the rays)
           auto csx = [&](const int, const int c, const int kk, const int jj,
                          const int ii) -> Real {
             // (below the ray cut (mesh shell vray_icut) no I^n is kept: the steady chi, S)
