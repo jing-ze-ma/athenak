@@ -567,7 +567,6 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
     dm[d] = (d < x.nf) ? FaceMomentumChange<kFs>(x, e, d, m, k, j, i, &mag[d],
                                                  &cf[2*d], &wf[2*d]) : 0.0;
   }
-  if (x.ltq.extent_int(0) > 0) dm[2] += x.ltq(m,k,j,i);   // (layered sp: LayerTorque)
   if (!x.cub) {
     if (dlz && x.sph && x.nf > 2) {
       Real df[2];

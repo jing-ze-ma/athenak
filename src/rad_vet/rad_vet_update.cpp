@@ -164,8 +164,9 @@ void RadiationVet::LayerShare(const SolveArgs &x) {
 //! \brief layered 3-D spherical polar: the L_z the phi faces' stress (E = work vector e)
 //! moves through an interface x1 face, FaceStress's torque form h A r pe sin per phi face,
 //! each cell its FaceShare of its two faces' (C).  The coarser side's cell takes its fine
-//! sub-cells' sum (LayerBV::FixFlux); the difference to its own C goes to its m_phi
-//! (returned per cell, added by CellMomentumChange): L_z telescopes.  Empty otherwise
+//! sub-cells' sum (LayerBV::FixFlux); the difference to its own C (returned per cell,
+//! zero-sum along a ring) joins lz_spin's X, the gas's rigid rotation: L_z telescopes and
+//! no interface cell is kicked.  Empty otherwise
 
 DvceArray4D<Real> RadiationVet::LayerTorque(const SolveArgs &x, const int e) {
   Mesh *pm = pmy_pack->pmesh;
@@ -375,6 +376,8 @@ void RadiationVet::WriteBack() {
         if (xm.mcl) a += u - FaceMomentumChange(xm, CLW_X, d, m, k, j, i);
         s += a*DirLzArm(xh, d, m, k, j, i);
       }
+      // (layered: LayerTorque's L_z joins X, not the interface row's own m_phi)
+      if (xh.ltq.extent_int(0) > 0) s += xh.ltq(m,k,j,i)*LzArm(xh, m, k, j, i);
       lxx(m,k,j,i) = s*CellVolume(xh, m, k, j, i);
     });
     lzx = SumCells(lxx);

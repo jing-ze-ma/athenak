@@ -114,6 +114,11 @@
    "redo05_retry_lines": 1
   }
  },
+ "layer_spin": {
+  "_about": "star_small on layer_f 2:1:2 (rows 1:2:1, floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: first coarse row's max |v_phi| over rows i +- 2 (LayerTorque through lz_spin's X, no per-cell kick), restart 5+5 bitwise, lz_spin = false a named FATAL, no CLEAN WARNING",
+  "max": {"v3_ratio": 2.0},
+  "equal": {"maxdiff_restart": 0.0, "warnings": 0, "fatal": 1}
+ },
  "layer_rays": {
   "_about": "rays across layer_f 1:2:1 interfaces (rhse_cart, extrap1, 4 ranks): 40 cycles vs 20 + restart bitwise, no CLEAN WARNING",
   "equal": {"maxdiff": 0.0, "warnings": 0}
