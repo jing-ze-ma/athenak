@@ -561,6 +561,7 @@ void RadiationVet::TraceRays() {
   }
   if (cln_ring) {
     RingMoments();
+    if (hr_gd) HrShapes();   // (hrflux: the faces' shares of the ring's mixture)
   } else {
     ClosureFromSc();
     // (cubed-sphere sc rays: also the face half ranges from cln_fvi, FaceHalf)

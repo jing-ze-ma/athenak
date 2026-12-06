@@ -66,7 +66,7 @@ void RadiationVet::RingUnion() {
 
 struct RingL {
   DvceArray5D<Real> rl, cs;
-  Kokkos::Array<int, CLN_N> fm;
+  Kokkos::Array<int, CLN_NQ> fm;
   int nf, ol, ks, js, is;
   // (slot o's normalised moment n at interior cell (k,j,i); slot ol is read from cln_s)
   KOKKOS_INLINE_FUNCTION
@@ -82,7 +82,7 @@ struct RingL {
 
 KOKKOS_INLINE_FUNCTION
 bool RingMix(const RingL &rl, const DvceArray5D<Real> &rr,
-             const Kokkos::Array<int, CLN_N> &fr, const int nfr, const int qn,
+             const Kokkos::Array<int, CLN_NQ> &fr, const int nfr, const int qn,
              const int nr, const Real s, const int m, const int k, const int j,
              const int i, Real *q) {
   const Real jb = rl(m,0,CLN_J,k,j,i);
@@ -97,7 +97,7 @@ bool RingMix(const RingL &rl, const DvceArray5D<Real> &rr,
     nw += a[r];
   }
   q[CLN_J] = jb*nw/na;
-  for (int n = 0; n < CLN_N; ++n) {
+  for (int n = 0; n < CLN_NQ; ++n) {
     if (n == CLN_J) continue;
     if (rl.fm[n] < 0) {q[n] = 0.0; continue;}
     const Real gb = rl(m,0,n,k,j,i);
@@ -126,7 +126,7 @@ bool RingMix(const RingL &rl, const DvceArray5D<Real> &rr,
 
 KOKKOS_INLINE_FUNCTION
 bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
-             const DvceArray5D<Real> &pd, const Kokkos::Array<int, CLN_N> &fr,
+             const DvceArray5D<Real> &pd, const Kokkos::Array<int, CLN_NQ> &fr,
              const int nfr, const int qn, const Real s, const Real a0, const int m,
              const int k, const int j, const int i, Real *q) {
   const Real jb = rl(m,0,CLN_J,k,j,i), jn = rl(m,qn,CLN_J,k,j,i);
@@ -142,7 +142,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
     jt = jn*r1;
   }
   q[CLN_J] = (1.0 - s)*jb*(hist ? r : 1.0) + s*jt;
-  for (int n = 0; n < CLN_N; ++n) {
+  for (int n = 0; n < CLN_NQ; ++n) {
     if (n == CLN_J) continue;
     if (rl.fm[n] < 0) {q[n] = 0.0; continue;}
     const Real gb = rl(m,0,n,k,j,i), gn = rl(m,qn,n,k,j,i);
@@ -167,9 +167,9 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  const int ns = NumClosureSlots(cub, cln_rfh);   // (the slots of cln_s)
+  const int ns = NumClosureSlots(cub, cln_rfh, csc_hr);   // (the slots of cln_s)
   int nf = 0;
-  for (int n = 0; n < CLN_N; ++n) {
+  for (int n = 0; n < CLN_NQ; ++n) {
     const bool fs = (n >= CLN_F2 && n < CLN_G && (n - CLN_F2)%4 != 0) ||   // (stress
                     (n >= CLN_FH && n < CLN_F1 && (n - CLN_FH)%4 != 0);    // parts)
     const bool un = fs || (cub && (n == CLN_G || n == CLN_G + 1));
@@ -187,7 +187,7 @@ int RadiationVet::RingFields(int *fm, const bool file) const {
 void RadiationVet::RingShift(const int64_t b) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nr = vra_k - 1;
-  Kokkos::Array<int, CLN_N> fm;
+  Kokkos::Array<int, CLN_NQ> fm;
   const int nf = RingFields(fm.data());
   const Real tk = static_cast<Real>(b)*vgd_rot_dt;
   if (std::abs(cln_rpt - tk) > 1.0e-9*vgd_rot_dt) cln_roff_sum += 1.0;
@@ -285,7 +285,7 @@ void RadiationVet::RingPreShift() {
 //! (counted); linear in the moments, so face sums stay single-valued and conservative
 
 void RadiationVet::RingMoments() {
-  if (csc_on || csc_hr) {   // (CscInit's need, before a ring sweep reaches the rays)
+  if (csc_on || (csc_hr && !hr_gd)) {   // (CscInit's need; gd rays hold no state)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/csc or hrflux needs a fixed set: vet_gd_rotate_dt = 0, "
               << "ring = off" << std::endl;
@@ -300,7 +300,7 @@ void RadiationVet::RingMoments() {
   const int c3 = ke - ks + 1, c2 = je - js + 1, c1 = ie - is + 1;
   // (swept moments on interior cells: current set in cln_rl slot 0, next in slot 1; a
   // fill's older sets straight into cln_rr.  fr: fields of offsets and Delta)
-  Kokkos::Array<int, CLN_N> fm, fr;
+  Kokkos::Array<int, CLN_NQ> fm, fr;
   const int nf = RingFields(fm.data()), nfr = RingFields(fr.data());
   // (sweep order: cubed-sphere sc rays the older sets by block, then b, b+1 by slot
   // blk mod 2, as FaceHalf folds them; elsewhere slot order (keeps the restart
@@ -430,7 +430,7 @@ void RadiationVet::RingMoments() {
     par_for("cln_ring_raw", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real jr = cs(m,CLN_J,k,j,i), ij = (jr > 0.0) ? 1.0/jr : 0.0;
-      for (int n = 0; n < CLN_N; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (fa[n] < 0) continue;
         ra(m,o+fa[n],k-ks,j-js,i-is) = (CellMoment(n) ? 1.0 : ij)*cs(m,n,k,j,i);
       }
@@ -463,7 +463,7 @@ void RadiationVet::RingMoments() {
         const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
         const bool v = !f0 && jb > 0.0 && jb >= jm && jp > 0.0 && jp >= jm;
         const Real ws = v ? jp/jb : 1.0;
-        for (int n = 0; n < CLN_N; ++n) {
+        for (int n = 0; n < CLN_NQ; ++n) {
           const int f = fr[n];
           if (f < 0) continue;
           rr(m,f,k,j,i) = (n == CLN_J) ? (v ? 0.5*(1.0 + ws) : 1.0) :
@@ -483,7 +483,7 @@ void RadiationVet::RingMoments() {
         const Real jb = rl(m,qb,CLN_J,k,j,i);
         const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
         for (int r = 0; r < nr; ++r) {
-          for (int n = 0; n < CLN_N; ++n) {
+          for (int n = 0; n < CLN_NQ; ++n) {
             const int f = fr[n];
             if (f < 0) continue;
             const Real o = rr(m,r*nfr+f,k,j,i);
@@ -510,7 +510,7 @@ void RadiationVet::RingMoments() {
       const int k = k0 - ks, j = j0 - js, i = i0 - is;
       const Real jb = rl(m,qb,CLN_J,k,j,i), jn = rl(m,qn,CLN_J,k,j,i);
       const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
-      for (int n = 0; n < CLN_N; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (fr[n] < 0) continue;
         pd(m,fr[n],k,j,i) = (n != CLN_J) ? rl(m,qn,n,k,j,i) - rl(m,qb,n,k,j,i) :
                                 ((jb > 0.0 && jb >= jm && jn >= jm) ? jn/jb : -1.0);
@@ -542,6 +542,7 @@ void RadiationVet::RingMoments() {
   auto iw_ = iw;
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
+  const bool hk = cs.extent_int(1) > CLN_KMC;   // (cs hrflux: k+- checked too)
   int nguard = 0;
   const int ni = ie - is + 1, nj = je - js + 1, nkk = ke - ks + 1;
   Kokkos::parallel_reduce("cln_ring_mix",
@@ -558,33 +559,33 @@ void RadiationVet::RingMoments() {
       const Real jo = rl(m,o,CLN_J,kr,jr,ir);
       return (n == CLN_J) ? jo : ((fm[n] < 0) ? 0.0 : rl(m,o,n,kr,jr,ir)*jo);
     };
-    Real q[CLN_N];
+    Real q[CLN_NQ];
     const bool mix = ring && (ema ? RingEma(rl, rr, pd, fr, nfr, qn, s, a0, m, kr,
                                             jr, ir, q)
                                   : RingMix(rl, rr, fr, nfr, qn, nr, s, m, kr, jr,
                                             ir, q));
     if (!mix) {
-      for (int n = 0; n < CLN_N; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
+      for (int n = 0; n < CLN_NQ; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
     }
-    if (mix && !(q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i))) {
+    if (mix && !(q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk))) {
       if ((1.0 - s)*raw(0, CLN_J) + s*raw(qn, CLN_J) > 0.0) ++ng;
-      for (int n = 0; n < CLN_N; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (!x.cub || CellMoment(n)) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
       }
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
-    StoreMoments(cs, valid, q, m, k, j, i);
+    StoreMoments(cs, valid, q, m, k, j, i, CLN_NQ);
     if (!nxt) return;
     // (the next block's window: the union at s = 1)
     if (!(RingMix(rl, rr, fr, nfr, qn, nr, 1.0, m, kr, jr, ir, q) &&
-          q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i))) {
+          q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk))) {
       if (rl(m,qn,CLN_J,kr,jr,ir) > 0.0) ++ng;
-      for (int n = 0; n < CLN_N; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (!x.cub || CellMoment(n)) q[n] = raw(qn, n);
       }
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) {
-      for (int n = 0; n < CLN_N; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (CellMoment(n)) q[n] = 0.0;
       }
     }

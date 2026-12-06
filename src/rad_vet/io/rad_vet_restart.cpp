@@ -40,7 +40,7 @@ extern int64_t g_vgd_csgen_save[16];
 
 int RadiationVet::RingRstN() const {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  int fm[CLN_N];
+  int fm[CLN_NQ];
   const int nff = RingFields(fm, true);
   const int64_t nv = static_cast<int64_t>(RingNr(nff) + RingNd(nff))*id.nx1*
                      id.nx2*id.nx3;
@@ -53,10 +53,10 @@ int RadiationVet::RingRstN() const {
 void RadiationVet::RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb,
                                const int m0, const bool pk, const bool have) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  int fm[CLN_N], ff[CLN_N];
+  int fm[CLN_NQ], ff[CLN_NQ];
   const int nf = RingFields(fm), nff = RingFields(ff, true);
-  Kokkos::Array<int, CLN_N> mp;   // (the file's field slot -> cln_rr's, -1: not held)
-  for (int n = 0; n < CLN_N; ++n) {
+  Kokkos::Array<int, CLN_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
+  for (int n = 0; n < CLN_NQ; ++n) {
     if (ff[n] >= 0) mp[ff[n]] = fm[n];
   }
   if (!pk) {   // (the writers of cln_rr bump vra_gen, DtRetry)
@@ -142,10 +142,10 @@ using deep_copy_across::DeepCopyAcross;
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history and ring
-//! (RstSlot order): all CLN_N
+//! (RstSlot order): all CLN_N (cubed-sphere hrflux: and k-, CLN_NQ)
 
 int RadiationVet::RstNq() const {
-  return CLN_N;
+  return std::max(CLN_N, cln_s.extent_int(1));
 }
 
 int RadiationVet::RstNfv() const {
@@ -524,7 +524,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       vra_gen += 1;
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
-      Kokkos::Array<int, CLN_N> fm;
+      Kokkos::Array<int, CLN_NQ> fm;
       const int nf = RingFields(fm.data());
       const int f = fm[RstSlot((ch < nr) ? ch%nq : ch - nr)];
       const int nx = (ch < nr) ? (vra_k - 1)*nf : nf;

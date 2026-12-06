@@ -210,6 +210,7 @@ bool CellMoment(const int n) {return n <= CLN_J || n >= CLN_KP;}
 inline int RstSlot(const int n) {
   constexpr int o[9] = {0, 12, 21, 23, 27, 31, 39, 47, CLN_N};
   constexpr int s[8] = {CLN_D11, CLN_KP, CLN_C1, CLN_F2, CLN_F1, CLN_FX, CLN_FH, CLN_G};
+  if (n >= CLN_N) return n;   // (cs hrflux: k-, CLN_KMC)
   int g = 0;
   while (n >= o[g+1]) ++g;
   return s[g] + n - o[g];
