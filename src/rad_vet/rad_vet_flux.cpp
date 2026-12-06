@@ -896,8 +896,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
           tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
                FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
         }
+        // (the rate sx/(1 - w): continuous into w = 1's F = T, as the trunk's blend of
+        // its faces; a jump there loses the sdirk2 order where w reaches 1, order_time)
+        const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
         const Real df = (w < 1.0) ?
-            w*(q*fo + ae[c] + (ct + sx)*tg - (dd + sx)*x.hrf(m,c,k,j,i))/(dd + w*sx) :
+            w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.hrf(m,c,k,j,i))/(dd + w*sw) :
             tg - x.hrf(m,c,k,j,i);
         x.hrf(m,c,k,j,i) += df;
         const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
@@ -948,7 +951,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         nb += qf[b][c]*(q*fn[c] + ae[c]);
       }
       const Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,b,k,j,i);
-      const Real df = (w < 1.0) ? w*(nb + (ct + sx)*tg - (dd + sx)*fb)/(dd + w*sx) :
+      const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
+      const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
                                   tg - fb;
       for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
