@@ -143,6 +143,8 @@
           auto csx = [&](const int, const int c, const int kk, const int jj,
                          const int ii) -> Real {
             if (!(tdq_ > 0.0)) return csx0(m,c,kk,jj,ii);
+            // (backward Euler: chi + q needs no I^n)
+            if (c == 0 && !(tdw_[0] > 0.0)) return log(exp(csx0(m,0,kk,jj,ii)) + tdq_);
             const Real in = rdq(kk, jj, ii, d, tds_);
             Real tg = tdq_*in, tq = tdq_;
             if (tdw_[0] > 0.0) {
