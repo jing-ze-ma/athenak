@@ -586,7 +586,18 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
       f[1] -= a*kc[1]/kn;
       for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
     }
-    for (int d = 0; d < 3; ++d) mag[d] = fabs(dm[d]);
+    // (mag: the size of the row's terms, as the trunk's below: its faces' h D E/dx, so
+    // the passes' |dv| test has the trunk's scale, not the net force's)
+    for (int d = 0; d < 3; ++d) {
+      mag[d] = fabs(dm[d]);
+      const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+      for (int s = 0; s < 2 && d < x.nf; ++s) {
+        const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+        const Real id = x.geo ? 1.0/x.dxf[d](m,kf,jf,iff) : InvDx(x, d, m);
+        mag[d] += 0.5*x.h*id*(fabs(x.cs(m,CLN_D11+d,kf,jf,iff)*x.w(m,e,kf,jf,iff)) +
+                  fabs(x.cs(m,CLN_D11+d,kf-dk,jf-dj,iff-di)*x.w(m,e,kf-dk,jf-dj,iff-di)));
+      }
+    }
     return;
   }
   Real cf[6], wf[6];
