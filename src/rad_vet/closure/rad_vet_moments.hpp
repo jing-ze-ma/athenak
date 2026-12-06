@@ -20,12 +20,13 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void StoreMoments
 //! \brief a cell's closure from its ray moments q (CLN_*, not normalised): D = K/J,
-//! h+- = H+-/J, k+ = K+/J, C1 = <|I - S|>/J; J = 0: isotropic, marked for the fill
+//! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..), C1 = <|I - S|>/J; J = 0: isotropic,
+//! marked for the fill
 
 KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const Real *q, const int m, const int k, const int j,
-                  const int i, const int nq = CLN_N) {
+                  const int i, const int kb, const int nq = CLN_N) {
   // (the staggered layout: no k+, InitArrays; nq = CLN_NQ: q also holds cs hrflux's k-)
   const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
   if (q[CLN_J] > 0.0) {
@@ -35,7 +36,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = fmax(q[CLN_HP+a]*ij, 0.0);
       cs(m,CLN_HM+a,k,j,i) = fmin(q[CLN_HM+a]*ij, 0.0);
     }
-    for (int a = 0; a < nk && CLN_KP + a < ns; ++a) cs(m,CLN_KP+a,k,j,i) = q[CLN_KP+a]*ij;
+    for (int a = 0; a < nk && kb + a < ns; ++a) cs(m,kb+a,k,j,i) = q[kb+a]*ij;
     cs(m,CLN_C1,k,j,i) = fmax(q[CLN_C1]*ij, 0.0);
     cs(m,CLN_J,k,j,i) = q[CLN_J];
     valid(m,0,k,j,i) = 1.0;
@@ -46,9 +47,9 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = 0.25;
       cs(m,CLN_HM+a,k,j,i) = -0.25;
     }
-    for (int a = 0; a < nk && CLN_KP + a < ns; ++a) {
-      cs(m,CLN_KP+a,k,j,i) = (ns == CLN_NHO) ? ((a < 3) ? 0.25 : -0.25) :
-                             (((a%9)%4 == 0) ? 1.0/6.0 : 0.0);
+    for (int a = 0; a < nk && kb + a < ns; ++a) {
+      cs(m,kb+a,k,j,i) = (ns == CLN_NHO) ? ((a < 3) ? 0.25 : -0.25) :
+                         (((a%9)%4 == 0) ? 1.0/6.0 : 0.0);
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = 0.0;
@@ -56,7 +57,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
   }
   // (a fixed trip count: q's indices known at compile time, q in registers)
   for (int n = CLN_F2; n < CLN_KP; ++n) {
-    if (n < ns) cs(m,n,k,j,i) = q[n];
+    if (n < ns && n < kb) cs(m,n,k,j,i) = q[n];
   }
 }
 

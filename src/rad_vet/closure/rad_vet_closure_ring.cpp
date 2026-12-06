@@ -67,14 +67,14 @@ void RadiationVet::RingUnion() {
 struct RingL {
   DvceArray5D<Real> rl, cs;
   Kokkos::Array<int, CLN_NQ> fm;
-  int nf, ol, ks, js, is;
+  int nf, ol, ks, js, is, kb;
   // (slot o's normalised moment n at interior cell (k,j,i); slot ol is read from cln_s)
   KOKKOS_INLINE_FUNCTION
   Real operator()(const int m, const int o, const int n, const int k, const int j,
                   const int i) const {
     if (o == ol) {
       const Real jr = cs(m,CLN_J,k+ks,j+js,i+is), ij = (jr > 0.0) ? 1.0/jr : 0.0;
-      return (CellMoment(n) ? 1.0 : ij)*cs(m,n,k+ks,j+js,i+is);
+      return (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k+ks,j+js,i+is);
     }
     return rl(m,((ol < 0) ? o*nf : 0)+fm[n],k,j,i);
   }
@@ -152,7 +152,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
     }
     const Real e = rr(m,fr[n],k,j,i);
     const Real ga = gb + (hist ? e : 0.0), gt = sh ? gn + fac*(e - (gn - gb)) : gn;
-    q[n] = CellMoment(n) ? ((1.0 - s)*ga + s*gt)*q[CLN_J]
+    q[n] = CellMoment(n, rl.kb) ? ((1.0 - s)*ga + s*gt)*q[CLN_J]
                               : (1.0 - s)*ga*jb*(hist ? r : 1.0) + s*gt*jt;
   }
   return true;
@@ -163,18 +163,25 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 //! \brief ring: the fields the ring carries, fm[n] = slot or -1; returns their
 //! number.  Left out: fields cln_s lacks, the stress parts of the face sums and (cubed
 //! sphere) CLN_G (mixed as 0).  file: the restart layout; files before version 7 keep the
-//! stress parts (and CLN_G on the cubed sphere)
+//! stress parts (and CLN_G on the cubed sphere).  The fields in the order of the file's
+//! slots (k+ at CLN_KP, FileSlot); fm by the slot of cln_s
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int ns = NumClosureSlots(cub, cln_rfh, csc_hr);   // (the slots of cln_s)
+  const int kb = KpSlot(cub), nl = (ns > kb) ? ns - kb + CLN_KP : ns;   // (the file's)
   int nf = 0;
+  for (int n = 0; n < CLN_NQ; ++n) fm[n] = -1;
   for (int n = 0; n < CLN_NQ; ++n) {
     const bool fs = (n >= CLN_F2 && n < CLN_G && (n - CLN_F2)%4 != 0) ||   // (stress
                     (n >= CLN_FH && n < CLN_F1 && (n - CLN_FH)%4 != 0);    // parts)
     const bool un = fs || (cub && (n == CLN_G || n == CLN_G + 1));
     const bool f6 = file && t2_rstv < 7;
-    fm[n] = (n < ns && !(f6 ? fs && !cub : un)) ? nf++ : -1;
+    const int t = FileSlot(n, kb);
+    if (n < nl && !(f6 ? fs && !cub : un) && (file || t >= 0)) {
+      const int f = nf++;
+      if (t >= 0) fm[t] = f;
+    }
   }
   return nf;
 }
@@ -361,7 +368,8 @@ void RadiationVet::RingMoments() {
   const Real jmin = ray_min;
   auto iwr = iw;
   auto cs = cln_s;
-  const RingL rl{cln_rl, cln_s, fm, nf, ol, ks, js, is};
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  const RingL rl{cln_rl, cln_s, fm, nf, ol, ks, js, is, kb};
   auto rr = cln_rr;
   // ring_fuse: sweep the live sets b, b+1 in one fused ScSweep (vgd_xff_now;
   // own tables and intensities each); the loop below then takes each set's moments
@@ -432,7 +440,7 @@ void RadiationVet::RingMoments() {
       const Real jr = cs(m,CLN_J,k,j,i), ij = (jr > 0.0) ? 1.0/jr : 0.0;
       for (int n = 0; n < CLN_NQ; ++n) {
         if (fa[n] < 0) continue;
-        ra(m,o+fa[n],k-ks,j-js,i-is) = (CellMoment(n) ? 1.0 : ij)*cs(m,n,k,j,i);
+        ra(m,o+fa[n],k-ks,j-js,i-is) = (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k,j,i);
       }
     });
   }
@@ -574,7 +582,7 @@ void RadiationVet::RingMoments() {
       }
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
-    StoreMoments(cs, valid, q, m, k, j, i, CLN_NQ);
+    StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
     if (!nxt) return;
     // (the next block's window: the union at s = 1)
     if (!(RingMix(rl, rr, fr, nfr, qn, nr, 1.0, m, kr, jr, ir, q) &&
@@ -586,7 +594,7 @@ void RadiationVet::RingMoments() {
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) {
       for (int n = 0; n < CLN_NQ; ++n) {
-        if (CellMoment(n)) q[n] = 0.0;
+        if (CellMoment(n, kb)) q[n] = 0.0;
       }
     }
     for (int n = 0; n < cs.extent_int(1); ++n) rw(m,n,kr,jr,ir) = q[n];

@@ -64,7 +64,7 @@ struct ScSlabFaceW {
     if (ix >= 0 && n >= 4 && n < 8) {cs(m,CLN_FX+n-4,k,j,ix) += v; return;}
     const int c = (n < 4) ? CLN_F2 + n : ((n < 8) ? CLN_F1 + n - 4
                 : ((n < 12) ? CLN_FX + n - 8 : CLN_F3 + n - 12));
-    if (c < cs.extent_int(1)) {cs(m,c,k,j,(kind == VSS_FN) ? iu : i) += v;}
+    if (c < CLN_FH) {cs(m,c,k,j,(kind == VSS_FN) ? iu : i) += v;}   // (no CLN_F1 here)
   }
 };
 
@@ -829,7 +829,6 @@ void RadiationVet::ScSlabFaceZero() {
     Kokkos::realloc(vgd_rgs, 2*nmb, 5*n, indcs.nx3, indcs.nx2);
   }
   auto cs = cln_s;
-  const int nc = cs.extent_int(1);
   // (and the x1 ghosts, which collect the next level's sums, ScSlabFaceX1)
   par_for("vet_vgd_slab_fz", vgd_cur, 0, nmb - 1, indcs.ks, indcs.ke, indcs.js, indcs.je,
           indcs.is - 1, indcs.ie + 1,
@@ -838,7 +837,6 @@ void RadiationVet::ScSlabFaceZero() {
       cs(m,CLN_F2+q,k,j,i) = 0.0;
       cs(m,CLN_FX+q,k,j,i) = 0.0;
       cs(m,CLN_F3+q,k,j,i) = 0.0;
-      if (CLN_F1 + q < nc) {cs(m,CLN_F1+q,k,j,i) = 0.0;}
     }
   });
 }

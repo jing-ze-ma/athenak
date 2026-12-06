@@ -215,7 +215,8 @@ void RadiationVet::ClosureFromSc() {
   auto valid = cln_v;
   Real ray_min = cln_raymin;
   const bool hf = cln_rfh;   // (CLN_HO)
-  const bool kp = cs.extent_int(1) > CLN_KP + 8;   // (k+, not CLN_HO)
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  const bool kp = cs.extent_int(1) > kb + 8;   // (k+, not CLN_HO)
   auto gn = cln_gn;
   // Cartesian slab: the raw moments J, K, H also into vet_cell (the vet_sc outputs)
   const bool slb = (vgd_slab == 1);
@@ -300,7 +301,7 @@ void RadiationVet::ClosureFromSc() {
           continue;
         }
         hp[b] += ab*nu[b];
-        for (int c = 0; c < 3 && kp; ++c) q[CLN_KP+3*b+c] += ab*mu[c]*nu[b];
+        for (int c = 0; c < 3 && kp; ++c) q[kb+3*b+c] += ab*mu[c]*nu[b];
       }
       for (int c = 0; c < 3 && hr && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
       for (int b = 0; b < 3 && hf; ++b) {
@@ -330,7 +331,6 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
-      if (CLN_F1 + c < cs.extent_int(1)) {q[CLN_F1+c] = cs(m,CLN_F1+c,k,j,i);}
     }
     for (int c = 0; c < 10 && slb; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
@@ -339,7 +339,7 @@ void RadiationVet::ClosureFromSc() {
     // (cells the rays leave dark take the fill's closure, as the trunk's; csc's rays are
     // the state: kept)
     if (!hc && q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
-    StoreMoments(cs, valid, q, m, k, j, i);
+    StoreMoments(cs, valid, q, m, k, j, i, kb);
     for (int a = 0; a < 9 && hr && x.cub; ++a) {   // (k-, as StoreMoments' k+)
       cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0
                                                                             : 0.0);

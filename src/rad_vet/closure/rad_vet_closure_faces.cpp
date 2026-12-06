@@ -174,7 +174,8 @@ void RadiationVet::RayFaceSums() {
   auto w3_ = vgd_w3;
   const bool wint = vgd_wint;
   auto cs = cln_s;
-  const bool f1 = cln_s.extent_int(1) > CLN_F1;   // (the cell layout's CLN_F1)
+  const bool f1 = cln_s.extent_int(1) > CLN_F1 &&   // (the cubed sphere's CLN_F1)
+                  pmy_pack->pmesh->use_cubed_sphere;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
   // (args in device memory: light launches)

@@ -56,6 +56,7 @@ void RadiationVet::RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb,
   int fm[CLN_NQ], ff[CLN_NQ];
   const int nf = RingFields(fm), nff = RingFields(ff, true);
   Kokkos::Array<int, CLN_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
+  for (int n = 0; n < CLN_NQ; ++n) mp[n] = -1;
   for (int n = 0; n < CLN_NQ; ++n) {
     if (ff[n] >= 0) mp[ff[n]] = fm[n];
   }
@@ -307,7 +308,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   }
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
   // t^n, that end time and the flags at i = 0..4
-  const int nq = RstNq();
+  const int nq = RstNq(), kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   if (cln_extrap) {
     const bool have = (cln_mn.extent_int(0) >= m0 + nmb);
     auto a_ = a;
@@ -315,9 +316,9 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
     for (int n = 0; n < 2*nq && have; ++n) {   // (ghosts and slots this mesh lacks: 0)
       auto mx = (n < nq) ? cln_mn : cln_mc;
-      const int s = RstSlot(n%nq), cc = c + n - w0;
+      const int s = FileSlot(RstSlot(n%nq), kb), cc = c + n - w0;
       if (cc < 0 || cc >= nw) continue;
-      if (s >= mx.extent_int(1)) {
+      if (s < 0 || s >= mx.extent_int(1)) {
         one(c + n, 0.0);
         continue;
       }
@@ -476,13 +477,13 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh, csc_hr);
-      const int s = RstSlot(ch%nq);
+      const int s = FileSlot(RstSlot(ch%nq), KpSlot(pmy_pack->pmesh->use_cubed_sphere));
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
       if (mx.extent_int(0) != nmb) {
         Kokkos::realloc(mx, nmb, ns, id.nx3, id.nx2, id.nx1);
       }
-      if (s >= ns) return;
+      if (s < 0 || s >= ns) return;
       DvceArray4D<Real> t("vet_t2_clnrd", nmb, w.extent_int(1), w.extent_int(2),
                           w.extent_int(3));
       DeepCopyAcross(t, w);
@@ -528,7 +529,9 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       const int is = id.is, js = id.js, ks = id.ks;
       Kokkos::Array<int, CLN_NQ> fm;
       const int nf = RingFields(fm.data());
-      const int f = fm[RstSlot((ch < nr) ? ch%nq : ch - nr)];
+      const int s = FileSlot(RstSlot((ch < nr) ? ch%nq : ch - nr),
+                             KpSlot(pmy_pack->pmesh->use_cubed_sphere));
+      const int f = (s < 0) ? -1 : fm[s];
       const int nx = (ch < nr) ? (vra_k - 1)*nf : nf;
       if (rx.extent_int(0) != nmb) {
         Kokkos::realloc(rx, nmb, nx, id.nx3, id.nx2, id.nx1);

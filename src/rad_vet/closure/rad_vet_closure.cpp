@@ -97,6 +97,7 @@ void RadiationVet::ClosureEddington() {
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
   auto cs = cln_s;
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   SolveFor("cln_edd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     for (int a = 0; a < 3; ++a) {
@@ -105,8 +106,8 @@ void RadiationVet::ClosureEddington() {
       cs(m,CLN_HP+a,k,j,i) = 0.25;
       cs(m,CLN_HM+a,k,j,i) = -0.25;
     }
-    for (int a = 0; a < 9 && CLN_KP + a < cs.extent_int(1); ++a) {
-      cs(m,CLN_KP+a,k,j,i) = (a%4 == 0) ? 1.0/6.0 : 0.0;
+    for (int a = 0; a < 9 && kb + a < cs.extent_int(1); ++a) {
+      cs(m,kb+a,k,j,i) = (a%4 == 0) ? 1.0/6.0 : 0.0;
     }
     cs(m,CLN_C1,k,j,i) = 0.0;
     cs(m,CLN_J,k,j,i) = 0.0;
@@ -173,11 +174,12 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
   }
 
   auto cs = cln_s;
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   SolveFor("cln_raymom", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real jr = cs(m,CLN_J,k,j,i);
     for (int n = 0; n < cs.extent_int(1); ++n) {
-      dst(m,n,k-ks,j-js,i-is) = ((CellMoment(n) && n != CLN_J) ? jr : 1.0)*
+      dst(m,n,k-ks,j-js,i-is) = ((CellMoment(n, kb) && n != CLN_J) ? jr : 1.0)*
                                 cs(m,n,k,j,i);
     }
   });
@@ -322,7 +324,7 @@ void RadiationVet::ClosureExtrap() {
         if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
       }
     }
-    StoreMoments(cs, valid, q, m, k, j, i, CLN_NQ);
+    StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
   }, Kokkos::Sum<int>(nguard));
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
   cln_nguard_sum += cln_nguard;
@@ -502,14 +504,15 @@ void RadiationVet::ClosureSphere() {
     }
     cs(m,CLN_C1,k,j,i) = c1;
     cs(m,CLN_J,k,j,i) = 1.0;
-    const bool kp = cs.extent_int(1) > CLN_KP + 8;   // (k+, not CLN_HO)
+    const int kb = KpSlot(cub);
+    const bool kp = cs.extent_int(1) > kb + 8;   // (k+, not CLN_HO)
     if (kp) {
-      for (int a = 0; a < 9; ++a) cs(m,CLN_KP+a,k,j,i) = 0.0;
-      cs(m,CLN_KP,k,j,i) = krr;
-      cs(m,CLN_KP+3,k,j,i) = kr;
-      cs(m,CLN_KP+4,k,j,i) = 0.25*(1.0 - drr);
-      cs(m,CLN_KP+6,k,j,i) = kr;
-      cs(m,CLN_KP+8,k,j,i) = 0.25*(1.0 - drr);
+      for (int a = 0; a < 9; ++a) cs(m,kb+a,k,j,i) = 0.0;
+      cs(m,kb,k,j,i) = krr;
+      cs(m,kb+3,k,j,i) = kr;
+      cs(m,kb+4,k,j,i) = 0.25*(1.0 - drr);
+      cs(m,kb+6,k,j,i) = kr;
+      cs(m,kb+8,k,j,i) = 0.25*(1.0 - drr);
     }
     if (!cub) return;
     const Real dt = 0.5*(1.0 - drr);
@@ -521,9 +524,9 @@ void RadiationVet::ClosureSphere() {
                               ((a < 3) ? dt : 0.0);
     }
     for (int b = 0; b < 3 && kp; ++b) {
-      cs(m,CLN_KP+b,k,j,i) = krr*nd[0][b];
+      cs(m,kb+b,k,j,i) = krr*nd[0][b];
       for (int d = 1; d < 3; ++d) {
-        cs(m,CLN_KP+3*d+b,k,j,i) = kr*nd[0][b] + 0.5*dt*nd[d][b];
+        cs(m,kb+3*d+b,k,j,i) = kr*nd[0][b] + 0.5*dt*nd[d][b];
       }
     }
   });
@@ -591,8 +594,9 @@ void RadiationVet::ClosureFill() {
   auto cs = cln_s;
   auto valid = cln_v;
   // (D, h+- and, where held, k+ (cs hrflux: and k-, CLN_KMC = CLN_KP + 9): the slots
-  // t < CLN_C1, then CLN_KP + t - CLN_C1)
-  const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - CLN_KP, 18), 0);
+  // t < CLN_C1, then kb + t - CLN_C1)
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - kb, 18), 0);
   auto iw_ = iw;
   const bool thf = cln_thinf;
   const Real efl = fmax(e_floor, 1.0e-300);
@@ -619,7 +623,7 @@ void RadiationVet::ClosureFill() {
     // (only what cln_fill reads: D, h+- (and the held k+ or HO), valid(0), at depth 1;
     // callers exchange all of cln_s afterwards; the last pass also valid(1))
     GhostDefer(cln_s, 0, CLN_C1, 1);
-    if (nfl > CLN_C1) GhostDefer(cln_s, CLN_KP, nfl - CLN_C1, 1);
+    if (nfl > CLN_C1) GhostDefer(cln_s, kb, nfl - CLN_C1, 1);
     GhostFill(cln_v, 0, (pass + 1 < npass) ? 1 : 2, true, 0, 1);
     // valid(1) marks the cells filled in this pass; only cells valid before it are read
     par_for("cln_fill", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -634,7 +638,7 @@ void RadiationVet::ClosureFill() {
             const Real wt = (thf && pass == 0) ? valid(m,2,kk,jj,ii) : 1.0;
             nv += wt;
             for (int t = 0; t < nfl; ++t) {
-              sum[t] += wt*cs(m,(t < CLN_C1) ? t : CLN_KP + t - CLN_C1,kk,jj,ii);
+              sum[t] += wt*cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,kk,jj,ii);
             }
           }
         }
@@ -642,7 +646,7 @@ void RadiationVet::ClosureFill() {
       if (nv == 0.0) return;
       valid(m,1,k,j,i) = 1.0;
       for (int t = 0; t < nfl; ++t) {
-        cs(m,(t < CLN_C1) ? t : CLN_KP + t - CLN_C1,k,j,i) = sum[t]/nv;
+        cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,k,j,i) = sum[t]/nv;
       }
     });
     par_for("cln_fill_mark", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
