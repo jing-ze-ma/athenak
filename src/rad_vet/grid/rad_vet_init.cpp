@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <string>
@@ -42,6 +43,16 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 
 namespace radvet {
+
+namespace {
+// ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
+// reads within one call, with no closure build inside it. FluxSolve's line temporaries;
+// the write-back's L_z, layer and fwb-ring sums (LayerShare, LayerTorque, WriteBack,
+// FluxSolve)
+const char *const kCarve[] = {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys", "cln_lsh",
+                              "cln_ltf", "cln_ltq", "cln_lxx", "cln_lxi", "cln_lxs",
+                              "cln_tqv", "cln_lzw", "cln_lzq", "cln_fwrs", "cln_fwrw"};
+}  // namespace
 
 extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 
@@ -528,8 +539,9 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
     }
   }
   marena = nb;
-  for (const char *k : {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys"}) {   // (carves)
+  for (const char *k : kCarve) {   // (carves)
     ScratchMap<DvceArray5D<Real>>().erase(k);
+    ScratchMap<DvceArray4D<Real>>().erase(k);
   }
 }
 
@@ -709,14 +721,13 @@ void RadiationVet::MemArenaBind(const bool keep) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void *RadiationVet::ScratchCarve
-//! \brief ScratchView memory of the FluxSolve line temporaries (written before read in
-//! each call, no closure build inside one) in the arena above MemArenaBind's arrays,
+//! \brief ScratchView memory of the kCarve keys (written before read in each call, no
+//! closure build inside one) in the arena above MemArenaBind's arrays,
 //! zeroed as a new View; nullptr (an own View, NOTE) where it does not fit
 
 void *RadiationVet::ScratchCarve(const std::string &k, const std::size_t b) {
-  if (k != "cln_fstr" && k != "cln_fsro" && k != "cln_fwry" && k != "cln_fwys") {
-    return nullptr;
-  }
+  const auto *e = std::end(kCarve);
+  if (std::find(std::begin(kCarve), e, k) == e) return nullptr;
   const int64_t n = static_cast<int64_t>((b + sizeof(Real) - 1)/sizeof(Real));
   if (!marena_bound || marena_cv + n > static_cast<int64_t>(marena.extent(0))) {
     if (marena_bound) {
