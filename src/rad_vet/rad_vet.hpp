@@ -1787,26 +1787,26 @@ class RadiationVet {
   bool hr_gdx = false;            // (hrflux_gd_extrap)
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
-  // hrflux_rays_td (gd rays): time-dependent gd short characteristics, backward Euler
-  // (hrflux_rays_td_bdf2: BDF2): the sweep's chi, S at every point it reads them become
-  // chi + q, (chi S + q I^n_d)/(chi + q), q = 1/(c dt), I^n_d of that point read as the
-  // rays from vgd_tds, the last build's vgd_i (interior and band) copied at a step's first
-  // build.  Not csc: no conservative transport, no reach cap, no lagged feet (CSCNEXT s8).
-  // vgd_tdt the snapshot's step start; it, vgd_tds/tdp and vgd_tdh are not in the dt_retry
-  // checkpoint, so a retry keeps the step's I^n (HrTdStart)
+  // hrflux_rays_td (gd rays, extrap1): time-dependent gd short characteristics, backward
+  // Euler (hrflux_rays_td_bdf2: BDF2), one build per accepted step (HrTdAccept): the
+  // sweep's chi, S at every point it reads them become chi + q, (chi S + q I^n_d)/(chi + q),
+  // q = 1/(c dt), I^n_d of that point read as the rays from vgd_tds (interior and band,
+  // outside the mem_arena).  Not csc: no conservative transport, no reach cap
   bool hr_td = false;
-  Real vgd_tdq = 0.0, vgd_tdt = -1.0e300;
+  bool hr_tdl = false;   // (hrflux_rays_td_lo: FaceBracket's tilt per E_old, HOLO consistency)
+  Real vgd_tdq = 0.0;
   ScIView vgd_tds;
   // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
   // I^{n-1} vgd_tdp; per point toward backward Euler where the source would turn negative
-  // (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE); vgd_tdd the dt of
-  // the last build, vgd_tdh dt_{n-1} (0: none yet)
+  // (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE); vgd_tdh dt_{n-1}
+  // (0: none yet)
   bool hr_tdb = false;
   ScIView vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
-  Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdd = 0.0, vgd_tdh = 0.0;
+  Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
+  void HrTdAccept();
   void HrTdRst();
   void HrTdLoad(ScIView &a, const int c0);
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)

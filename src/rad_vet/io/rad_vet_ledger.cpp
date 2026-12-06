@@ -312,6 +312,7 @@ void RadiationVet::EbndStage1() {
 }
 
 void RadiationVet::EbndAccept(Real dt, bool t2step) {
+  HrTdAccept();   // (hrflux_rays_td: the rays' step, once accepted)
   if (!ebnd_on) return;
   // the step's applied energy of the slopes l1 (K1), l2 (K2), l3 (K3)
   auto applied = [&](const Real l1, const Real l2, const Real l3) {

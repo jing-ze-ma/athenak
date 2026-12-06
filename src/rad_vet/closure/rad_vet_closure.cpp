@@ -561,9 +561,9 @@ void RadiationVet::TraceRays() {
   } else if (csc_hr && !hr_gd) {
     CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
-    if (hr_td) HrTdStart();   // (hrflux_rays_td)
+    if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();
-    vgd_tdq = 0.0;
+    if (hr_td && cln_insteady) Kokkos::deep_copy(vgd_tds.d, vgd_i.d);   // (I^0: steady)
     if (cln_scmem) ScTopCopy();
   }
   if (cln_ring) {
@@ -581,15 +581,13 @@ void RadiationVet::TraceRays() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdStart
-//! \brief hrflux_rays_td: the sweep's q = 1/(c dt) (BDF2: its weights) and, at a step's
-//! first build, the snapshot I^n = the last build's vgd_i, interior and band (BDF2: the
-//! one before is I^{n-1}); the first step: a static sweep of the start state first; a
-//! restart: the file's I^n (I^{n-1}) with their bands exchanged (HrTdLoad)
+//! \brief hrflux_rays_td: the ray state I^n (vgd_tds, interior and band; BDF2 also
+//! I^{n-1}, vgd_tdp), made once: a static sweep of the start state, or a restart's file
+//! (HrTdLoad).  Outside the mem_arena: the sweep's vgd_i is scratch over it (HrTdAccept)
 
 void RadiationVet::HrTdStart() {
+  if (vgd_tds.d.is_allocated()) return;
   Mesh *pm = pmy_pack->pmesh;
-  vgd_tdq = 0.0;
-  if (cln_insteady) return;   // (the steady start: static sweeps)
   auto fatal = [](const std::string &w) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_rays_td: " << w << std::endl;
@@ -599,58 +597,69 @@ void RadiationVet::HrTdStart() {
   if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
     fatal("the slab or spherical-polar sweep only, ring = off");
   }
-  if (vgd_i.offc.extent(0) > 0) fatal("not with vet_gd_band_ring (the band is lent)");
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  const bool first = !vgd_tds.d.is_allocated();
   // (a file without I^n is refused after cycle 0: one written before the first build
   // starts as a fresh run)
-  const int nr = hr_tdb ? 2*n + 1 : n;
-  const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == nr;
-  if (first && pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
-  // (a copy of vgd_i, its layout and values; the layout must not change)
-  auto snap = [&](ScIView &a) {
-    if (a.d.is_allocated() && a.d.extent(0) != vgd_i.d.extent(0)) fatal("ray layout changed");
-    auto dd = a.d.is_allocated() ? a.d : DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
-    a = vgd_i;
-    a.d = dd;
-    Kokkos::deep_copy(a.d, vgd_i.d);
-  };
-  if (first) ScBuild();   // (the start state's static sweep; a restart: the layout)
-  if (first && rf && hr_tdb) {
-    HrTdLoad(vgd_i, n);
-    snap(vgd_tdp);
-    Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, pm->mb_indcs.ks,
-                                               pm->mb_indcs.js, pm->mb_indcs.is));
+  const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == (hr_tdb ? 2*n + 1 : n);
+  if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
+  const Real q = vgd_tdq;
+  vgd_tdq = 0.0;
+  ScBuild();   // (the start state's static sweep; a restart: the layout)
+  vgd_tdq = q;
+  if (vgd_i.offc.extent(0) > 0) fatal("not with vet_gd_band_ring (the band is lent)");
+  for (ScIView *a : {&vgd_tds, &vgd_tdp}) {
+    if (a == &vgd_tdp && !hr_tdb) continue;
+    *a = vgd_i;
+    a->d = DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
+    Kokkos::deep_copy(a->d, vgd_i.d);
   }
-  if (first && rf) HrTdLoad(vgd_i, 0);
-  const bool fresh = first || pm->time > vgd_tdt;
-  if (fresh && hr_tdb && !first) {   // (I^{n-1}: the step before's I^n)
-    std::swap(vgd_tds, vgd_tdp);
-    vgd_tdh = vgd_tdd;
+  if (rf) {
+    HrTdLoad(vgd_tds, 0);
+    if (hr_tdb) {
+      HrTdLoad(vgd_tdp, n);
+      Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, pm->mb_indcs.ks,
+                                                 pm->mb_indcs.js, pm->mb_indcs.is));
+    }
   }
-  if (fresh) {
-    snap(vgd_tds);
-    if (hr_tdb && !vgd_tdp.d.is_allocated()) snap(vgd_tdp);   // (unread until dt_{n-1})
-    if (hr_tdb && !vgd_tdl.is_allocated()) Kokkos::realloc(vgd_tdl, 1);
-    vgd_tdt = pm->time;
-  }
+  if (hr_tdb) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
-  vgd_tdq = 1.0/(c_light*pm->dt);
-  vgd_tdd = pm->dt;
-  // (BDF2 once I^{n-1} exists; the limiter's count of the step's builds)
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdAccept
+//! \brief hrflux_rays_td, an accepted step (after the dt_retry check, so a discarded
+//! attempt leaves I^n): the extrap1 build of the new state (ClosureAfterSolve) as the
+//! rays' backward-Euler (BDF2) step from I^n, q = 1/(c dt); its vgd_i is then I^{n+1}
+
+void RadiationVet::HrTdAccept() {
+  if (!hr_td) return;
+  Mesh *pm = pmy_pack->pmesh;
+  HrTdStart();
   const Real om = (hr_tdb && vgd_tdh > 0.0) ? pm->dt/vgd_tdh : 0.0;
   vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
   vgd_tdw[1] = 1.0 + om;
   vgd_tdw[2] = om*om/(1.0 + om);
-  if (hr_tdb && fresh && cln_verbose > 1) {
+  vgd_tdq = 1.0/(c_light*pm->dt);
+  ClosureAfterSolve();
+  vgd_tdq = 0.0;
+  if (vgd_i.d.extent(0) != vgd_tds.d.extent(0)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td: ray layout changed" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (hr_tdb) {   // (I^{n-1}: the step before's I^n)
+    std::swap(vgd_tds.d, vgd_tdp.d);
+    vgd_tdh = pm->dt;
+  }
+  Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+  if (hr_tdb && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
-      std::printf("hrflux_rays_td cycle %d: BDF2 limited reads in the last step's builds "
-                  "%.0f\n", pm->ncycle, nl);
+      std::printf("hrflux_rays_td cycle %d: BDF2 limited reads %.0f\n", pm->ncycle, nl);
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
@@ -682,9 +691,8 @@ void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRst
-//! \brief hrflux_rays_td: the restart's channels, cell-sized (0 at the ghosts): the last
-//! build's vgd_i, the next step's I^n; BDF2: then the step's I^n (the next I^{n-1}) and
-//! its dt in channel 2 n (before the first build: the file's, kept)
+//! \brief hrflux_rays_td: the restart's channels, cell-sized (0 at the ghosts): I^n
+//! (vgd_tds); BDF2: then I^{n-1} (vgd_tdp) and dt_{n-1} in channel 2 n
 
 void RadiationVet::HrTdRst() {
   if (!vgd_tds.d.is_allocated()) return;
@@ -695,9 +703,9 @@ void RadiationVet::HrTdRst() {
   Kokkos::realloc(vgd_tdr, nmb, b ? 2*n + 1 : n, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
   auto vr = vgd_tdr;
-  auto vi = vgd_i;
-  auto tn = vgd_tds;
-  const Real dd = vgd_tdd;
+  auto vi = vgd_tds;
+  auto tn = vgd_tdp;
+  const Real dd = vgd_tdh;
   par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
           0, id.nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
