@@ -22,6 +22,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/scratch_view.hpp"
@@ -615,7 +616,17 @@ void RadiationVet::WriteBack() {
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
       if (lzb) lzw(m,k,j,i) = dlz;   // clean_cs_lz_abs = 2: LzBook
-      if (lzr) {
+      if (lzr && x.hr) {   // (hrflux: the torque of its rows' physical x1 faces, HrPi's
+        // phi flux with HrLever's lever, as HrBooks; the rest telescopes, no ledger)
+        Real rb = 0.0;
+        for (int s = 0; s < 2 && !x.vzero; ++s) {
+          if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
+          rb += (s ? 1.0 : -1.0)*DivW(xh, 0, m, k, j, i, s)*HrLever(xh, 0, 2, m, j, i, s)*
+                HrPi(xh, CLW_X, 0, 2, m, k, j, i, s);
+        }
+        lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
+        lzw(m,k,j,i) += lzq(m,k,j,i);
+      } else if (lzr) {
         Real rb = 0.0;
         for (int s = 0; s < 2 && !x.vzero && (i == is || i == ie); ++s) {
           FaceStress(xh, CLW_X, 2, m, k+s, j, i, true, &rb);
