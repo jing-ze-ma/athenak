@@ -351,7 +351,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   // kq, not by the directions; made once, grown to the widest chunk; zero outside the
   // cells a chunk writes, which it zeroes again after its take: the pack's plane and
   // FillCC's ghost planes)
-  constexpr int kq = 16;
+  constexpr int kq = 8;
   const int nvt = std::min(nv, kq);
   if (vgd_x1lay_t.extent_int(0) != nmb1 + 1 || vgd_x1lay_t.extent_int(1) < nvt ||
       vgd_x1lay_t.extent_int(2) != c3) {
