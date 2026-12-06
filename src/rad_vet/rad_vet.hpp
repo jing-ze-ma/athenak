@@ -1251,6 +1251,7 @@ class RadiationVet {
   struct ScRingOp {
     int kind = 0;      // 1 save (inward band -> store), 2 release, 3 acquire
     int i = -1, slot = -1;
+    int r = -1;        // save / restore record (level gate: per level), else i
     bool copyin = false, restore = false;
   };
   bool vgd_ring = false;              // ring layout allocated (both arrays)

@@ -1126,11 +1126,11 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     for (int i = 0; i < c1; ++i) {wi_h(i) = wide(i) ? wi_h(i) : 0;}
     vgd_rg_state.assign(c1, -1);
     vgd_rg_sown.assign(vgd_rg_k, -1);
-    vgd_rg_so.assign(c1, 0);
-    vgd_rg_sn.assign(c1, 0);
-    vgd_rg_sk.assign(c1, 0);
+    vgd_rg_so.assign(c1*vgd_nb1, 0);   // (records per shell and x1 level)
+    vgd_rg_sn.assign(c1*vgd_nb1, 0);
+    vgd_rg_sk.assign(c1*vgd_nb1, 0);
     vgd_rg_lv.assign(c1, -1);
-    vgd_rg_se.assign(c1, -1);
+    vgd_rg_se.assign(c1*vgd_nb1, -1);
     vgd_rg_pend.clear();
     Kokkos::realloc(a.offc, a.nmb, c1);
     Kokkos::realloc(vgd_rg_dsoff, vgd_rg_k, a.nmb);
