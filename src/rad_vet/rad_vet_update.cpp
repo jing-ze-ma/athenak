@@ -535,6 +535,8 @@ void RadiationVet::WriteBack() {
   const bool dinf = (cln_dbginf == fcy) && t2_solve == VET_T2S_STAGE1 &&
                     global_variable::my_rank == 0;
   if (dinf) cln_dbginf = -1;
+  auto inc_ = t2inc;
+  const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
@@ -575,6 +577,16 @@ void RadiationVet::WriteBack() {
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, &dlz);
+      if (lzb && x.hr && x.cub) {   // (hrflux, cs: trunk's dlz -V R (dF/c^2 + dp)_phi)
+        Real q[3][3], fp = 0.0, dp = 0.0;
+        const Real rc = CsFrame(x, m, k, j, i, q);
+        for (int c = 0; c < 3; ++c) {
+          fp += q[2][c]*xh.hrf(m,c,k,j,i);
+          dp += q[2][c]*dm[c];
+        }
+        const Real fo = u0_(m,VET_F3,k,j,i) + (stg_ ? inc_(m,VET_T2_F1+2,k,j,i) : 0.0);
+        dlz = -x.vol(m,k,j,i)*rc*((fp - fo)/(x.c*x.c) + dp);
+      }
       // (wb_level: the radiation force density the gas gets this solve, along RefForce's
       // x1 direction; a further radiation force on dm, e.g. FPM's pools, goes above this
       // line; the L_z bookkeeping below does not enter)
