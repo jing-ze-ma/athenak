@@ -4,7 +4,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_sph_sweep_shell.inc
-//! \brief the shell sweep of RadiationVet::ScSweep, included twice by sc_sph_sweep.cpp:
+//! \brief the shell sweep of RadiationVet::ScSweep, one instance per translation unit
+//! (sc_sph_sweep.cpp, sc_sph_sweep_slab.cpp, sc_sph_sweep_fs.cpp):
 //! VET_VGD_SWEEP_SLAB 0 (ScSweepSp: spherical polar) and 1 (ScSweepSlab: the Cartesian
 //! slab, ScSlabSelect), so either kernel holds only its own geometry and captures;
 //! VET_VGD_SWEEP_FS 1 (ScSweepSpFs): spherical polar with the closure_consistency face
