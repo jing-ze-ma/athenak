@@ -205,7 +205,9 @@ inline void ReproAllreduce(void *buf, const int n, const bool mx) {
   if (op[mx] == MPI_OP_NULL) {
     MPI_Op_create(mx ? &ReproMpiJoin<true> : &ReproMpiJoin<false>, 1, &op[mx]);
   }
-  const int nt = n*static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t)) + (mx ? 1 : 0);
+  // (no max: n records of one accumulator, so that MPI may split a long merge)
+  const int nw = static_cast<int>(sizeof(ReproSum)/sizeof(std::int64_t));
+  const int nt = mx ? n*nw + 1 : nw;
   auto it = ty.find(nt);
   if (it == ty.end()) {
     MPI_Datatype t;
@@ -213,7 +215,7 @@ inline void ReproAllreduce(void *buf, const int n, const bool mx) {
     MPI_Type_commit(&t);
     it = ty.emplace(nt, t).first;
   }
-  MPI_Allreduce(MPI_IN_PLACE, buf, 1, it->second, op[mx], MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, buf, mx ? 1 : n, it->second, op[mx], MPI_COMM_WORLD);
 }
 #endif
 
