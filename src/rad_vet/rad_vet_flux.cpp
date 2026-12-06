@@ -670,14 +670,16 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
     const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + t/(n1*n2)];
     return (shell ? 0 : ll.lx2*n2 + (t/n1) % n2)*g1 + ll.lx1*n1 + t % n1;
   };
-  // dev (one rank: every ring on it): each ring's terms into one accumulator on the
-  // device and its value scattered there, no host round trip; the same bits (ReproSum:
-  // any order and merge of the terms).  Rings as lists of (MeshBlock, x2, x1) columns,
-  // cached per layout; tq not formed
-  if (dev && global_variable::nranks == 1) {
+  // dev: each ring's terms of this rank into one accumulator on the device; one rank:
+  // its value scattered there, no host round trip; several: only the rings' partials go
+  // to the host for the merge over the ranks and their values come back.  The same
+  // bits (ReproSum: any order and merge of the terms).  Rings as lists of (MeshBlock,
+  // x2, x1) columns, cached per layout; tq not formed
+  if (dev) {
     struct RingCsr {
       std::vector<int> key;
       Kokkos::View<int*, DevMemSpace> s0, l;
+      std::vector<int> id;   // (each listed ring's global index)
       int n = 0;
     };
     static RingCsr *cc = nullptr;   // (released at Kokkos::finalize, as ScratchMap)
@@ -701,7 +703,10 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
         lst[st[r] + fill[r]++] = t;
       }
       std::vector<int> s0;   // (the occupied rings only)
-      for (int r = 0; r < ng; ++r) if (st[r + 1] > st[r]) s0.push_back(st[r]);
+      cc->id.clear();
+      for (int r = 0; r < ng; ++r) {
+        if (st[r + 1] > st[r]) {s0.push_back(st[r]); cc->id.push_back(r);}
+      }
       s0.push_back(nt);
       cc->n = static_cast<int>(s0.size()) - 1;
       cc->s0 = Kokkos::View<int*, DevMemSpace>("cln_hrr0", s0.size());
@@ -718,8 +723,12 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
     auto r0 = cc->s0;
     auto rl = cc->l;
     auto bb = b;
+    const int nr = cc->n;
+    const bool one = (global_variable::nranks == 1);
+    auto rp = ScratchView<Kokkos::View<RS**, DevMemSpace>>("cln_hrrp", nr, 2);
+    auto rv = ScratchView<DvceArray2D<Real>>("cln_hrrv", nr, 2);
     Kokkos::parallel_for("cln_hrrs", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
-                         cc->n), KOKKOS_LAMBDA(const int r) {
+                         nr), KOKKOS_LAMBDA(const int r) {
       RS s[2];
       s[0].Init();
       s[1].Init();
@@ -731,11 +740,30 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
           }
         }
       }
-      const Real v0 = s[0].Value(), v1 = s[1].Value();
+      for (int c = 0; c < 2; ++c) {
+        if (one) {rv(r,c) = s[c].Value();} else {rp(r,c) = s[c];}
+      }
+    });
+    if (!one) {   // (the rings' partials merged over the ranks: AllMerge, as below)
+      auto hp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rp);
+      std::vector<RS> g(2*ng);
+      for (auto &s : g) s.Init();
+      for (int r = 0; r < nr; ++r) {
+        for (int c = 0; c < 2; ++c) g[2*cc->id[r] + c].Join(hp(r,c));
+      }
+      repro::AllMerge(g.data(), 2*ng);
+      auto hv = Kokkos::create_mirror_view(rv);
+      for (int r = 0; r < nr; ++r) {
+        for (int c = 0; c < 2; ++c) hv(r,c) = g[2*cc->id[r] + c].Value();
+      }
+      Kokkos::deep_copy(rv, hv);
+    }
+    Kokkos::parallel_for("cln_hrrv", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
+                         nr), KOKKOS_LAMBDA(const int r) {
       for (int q = r0(r); q < r0(r + 1); ++q) {
         const int t = rl(q), i = t % n1, j0 = (t/n1) % n2, m = t/(n1*n2);
-        bb(m,0,j0,i) = v0;
-        bb(m,1,j0,i) = v1;
+        bb(m,0,j0,i) = rv(r,0);
+        bb(m,1,j0,i) = rv(r,1);
       }
     });
     tq = 0.0;
