@@ -388,6 +388,10 @@ void RadiationVet::ScCsSweepT() {
           KOKKOS_LAMBDA(const int o) {
             const int x = si_(es0 + o);
             const int e = x/n, d = x - e*n;
+            // (a cell sent to several partners is listed once per partner: computed
+            // once, its stamp negated; csc's mode 3 updates its state in place)
+            if (Kokkos::atomic_compare_exchange(&est_(S_(e,0), S_(e,1) - ks, S_(e,2) - js,
+                                                      d), sid_, -sid_) != sid_) {return;}
             shell_(S_(e,0), S_(e,1), S_(e,2), d, true);
           });
           auto a_ = vgd_i;
@@ -448,7 +452,8 @@ void RadiationVet::ScCsSweepT() {
         t /= njj;
         const int k = ks + t % nkk;
         const int m = t/nkk;
-        if (esid_ != 0 && est_(m, k - ks, j - js, d) == esid_) {return;}
+        if (esid_ != 0 && (est_(m, k - ks, j - js, d) == esid_ ||
+                           est_(m, k - ks, j - js, d) == -esid_)) {return;}
         shell_(m, k, j, d, true);
       };
       Kokkos::parallel_for("vet_vgdcs_shell", Kokkos::Experimental::require(
