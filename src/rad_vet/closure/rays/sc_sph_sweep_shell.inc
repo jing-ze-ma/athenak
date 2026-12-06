@@ -617,7 +617,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       };
       if (inw) {
         if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
-        mark(1, i, l);
+        if (l < n1) {mark(1, i, l);}   // (l = n1: a level's x1 ghost, ScX1Hand)
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }
@@ -676,7 +676,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       vgd_hnext[3] = lv;
       if (nst > 1 && q == 0 && qq > 0) {
         if (rga) {rg_last(is + qs[qq - 1][1]);}
+        // level gate: the ghost shell's band from the new level's read marks only
+        const int ig = inw ? (is + n1) : (is - 1);
+        if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
+        vgd_hinw = inw;
         ScX1Hand(!inw);
+        vgd_gbmk = nullptr;
       }
       const int i = is + l;
       // the shell exchanged after this one (its mask is prepared while this shell's
