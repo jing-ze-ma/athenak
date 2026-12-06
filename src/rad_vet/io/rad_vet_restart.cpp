@@ -473,7 +473,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   if (cln_extrap) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
-      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh);
+      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh, csc_hr);
       const int s = RstSlot(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
