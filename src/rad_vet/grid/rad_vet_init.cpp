@@ -37,6 +37,7 @@
 #include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/p_ledger.hpp"
+#include "utils/scratch_view.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 
@@ -527,6 +528,9 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
     }
   }
   marena = nb;
+  for (const char *k : {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys"}) {   // (carves)
+    ScratchMap<DvceArray5D<Real>>().erase(k);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -687,6 +691,11 @@ void RadiationVet::MemArenaBind(const bool keep) {
       marena_k2 = !dry;
     }
   }
+  // (the FluxSolve line temporaries, dead across a closure build, above the binds)
+  marena_cv = top;
+  ScratchHook() = [this](const std::string &k, std::size_t b) {
+    return ScratchCarve(k, b);
+  };
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities" << std::endl;
@@ -696,6 +705,30 @@ void RadiationVet::MemArenaBind(const bool keep) {
     }
   }
   MemArenaOwn();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void *RadiationVet::ScratchCarve
+//! \brief ScratchView memory of the FluxSolve line temporaries (written before read in
+//! each call, no closure build inside one) in the arena above MemArenaBind's arrays,
+//! zeroed as a new View; nullptr (an own View, NOTE) where it does not fit
+
+void *RadiationVet::ScratchCarve(const std::string &k, const std::size_t b) {
+  if (k != "cln_fstr" && k != "cln_fsro" && k != "cln_fwry" && k != "cln_fwys") {
+    return nullptr;
+  }
+  const int64_t n = static_cast<int64_t>((b + sizeof(Real) - 1)/sizeof(Real));
+  if (!marena_bound || marena_cv + n > static_cast<int64_t>(marena.extent(0))) {
+    if (marena_bound) {
+      std::cout << "### NOTE: mem_arena: no room for " << k << " " << b/1.0e9
+                << " GB over the intensities (own allocation)" << std::endl;
+    }
+    return nullptr;
+  }
+  auto v = Kokkos::subview(marena, std::make_pair(marena_cv, marena_cv + n));
+  Kokkos::deep_copy(v, 0.0);
+  marena_cv += n + ((64 - (n % 64)) % 64);
+  return v.data();
 }
 
 //----------------------------------------------------------------------------------------

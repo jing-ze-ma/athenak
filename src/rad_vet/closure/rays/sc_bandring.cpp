@@ -280,8 +280,8 @@ void RadiationVet::ScRingFlush() {
     DvceArray1D<int> sv_dl, sv_dw, sv_dl2, sv_dw2;
     int sv_nr = 0, sv_nr2 = 0;
     if (sv.kind) {
-      const int i = sv.i;
-      const int wl = vgd_rg_wfull[i];
+      const int i = (sv.r >= 0) ? sv.r : sv.i;   // (the record)
+      const int wl = vgd_rg_wfull[sv.i];
       if (vgd_rg_sk[i] != 1 && vgd_rg_sk[i] != 3) {vgd_rg_sk[i] = 2;}   // whole band
       sv_k = vgd_rg_sk[i];
       if (xb && sv_k == 3) {   // the other set's own kept list
@@ -333,7 +333,7 @@ void RadiationVet::ScRingFlush() {
     int rs_k = 0, rs_nr = 0, rs_nr2 = 0;
     DvceArray1D<int> rs_dl, rs_dw, rs_dl2, rs_dw2;
     if (aq.kind && aq.restore) {
-      const int i = aq.i;
+      const int i = (aq.r >= 0) ? aq.r : aq.i;   // (the record)
       rs_k = vgd_rg_sk[i];
       rs_so = vgd_rg_so[i];
       rs_n = vgd_rg_sn[i];
