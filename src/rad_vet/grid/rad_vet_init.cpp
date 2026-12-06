@@ -700,9 +700,10 @@ void RadiationVet::MemArenaBind(const bool keep) {
 
 void RadiationVet::MemArenaOwn() {
   for (DvceArray5D<Real> *a : {&cln_fc1.o, &cln_fc2.o, &cln_fc3.o, &cln_st}) {
+    // (a new View: Kokkos::realloc to the shape's own extents keeps the null pointer)
     if (a->data() == nullptr && a->span() > 0) {
-      Kokkos::realloc(*a, a->extent(0), a->extent(1), a->extent(2), a->extent(3),
-                      a->extent(4));
+      *a = DvceArray5D<Real>("vet_arena_own", a->extent(0), a->extent(1), a->extent(2),
+                             a->extent(3), a->extent(4));
     }
   }
 }
