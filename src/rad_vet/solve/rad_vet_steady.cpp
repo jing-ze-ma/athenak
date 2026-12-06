@@ -214,16 +214,21 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   // hrflux, sph: the cell F (r, theta, phi) takes the thin share of HrCellFlux, w c E g with
   // the rays' flux factor g, so the first step starts at it (no cycle-0 transient)
   // (cs: r, theta, phi, frame of y)
+  // (mem_arena: the last solve's w, kept by RunStage, fc1.o lying over the rays)
   if (csc_hr && (pm->use_spherical_polar || pm->use_cubed_sphere)) {
     SolveArgs x = MakeArgs();
+    const bool kw = hr_w0.is_allocated();
+    auto w0 = hr_w0;
     par_for("cln_steady_hrf", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+      const Real w = kw ? 0.5*(w0(m,k,j,i) + w0(m,k,j,i+1))
+                        : 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
       for (int c = 0; c < 3; ++c) {
         u0_(m,VET_F1+c,k,j,i) += w*(cl*u0_(m,VET_E,k,j,i)*x.hrg(m,c,k,j,i) -
                                     u0_(m,VET_F1+c,k,j,i));
       }
     });
+    hr_w0 = DvceArray4D<Real>();
   }
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
