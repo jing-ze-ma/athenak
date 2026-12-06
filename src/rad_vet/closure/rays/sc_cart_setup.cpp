@@ -521,10 +521,15 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
         // beams enter through the x1min face of the mesh
         auto bf = pmy_pack->pmb->mb_bcs.h_view(m,BoundaryFace::inner_x1);
         if (bf == BoundaryFlag::block) continue;
-        const Real x2a = msz.h_view(m).x2min, dx2 = msz.h_view(m).dx2;
+        // (one level: the cell's global row on the mesh's width, any split bitwise)
+        Mesh *pm = pmy_pack->pmesh;
+        const bool one = !pm->multilevel && !pm->layered;
+        const int j0 = one ? pm->lloc_eachmb[pmy_pack->gids + m].lx2*nx2 : 0;
+        const Real x2a = one ? pm->mesh_size.x2min : msz.h_view(m).x2min;
+        const Real dx2 = one ? MeshBlock0Dx(1) : msz.h_view(m).dx2;
         for (int k = 0; k < nx3; ++k) {
           for (int j = 0; j < nx2; ++j) {
-            const Real ya = x2a + j*dx2, yb = ya + dx2;
+            const Real ya = x2a + (j0 + j)*dx2, yb = ya + dx2;
             const Real fr = std::fmax(std::fmin(yb, y1) - std::fmax(ya, y0), 0.0)/dx2;
             if (!(fr > 0.0)) continue;
             hi(m,qq,k,j) += fr*eb/(nr*wr);
