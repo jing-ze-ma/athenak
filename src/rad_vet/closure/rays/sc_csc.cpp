@@ -491,9 +491,8 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
         const int jg = oh(m,0) + j - vgd_w;
         if (wh(m,k,j) != 1) {continue;}
         if (tg && (jg < 0 || jg >= n2r)) {
-          const size_t c = (static_cast<size_t>(lv*2*tg + ((jg < 0) ? jg + tg
-                                                                    : jg - n2r + tg))*n3t +
-                            kg + tg)*n*3;
+          const int T = lv*2*tg + ((jg < 0) ? jg + tg : jg - n2r + tg);
+          const size_t c = (static_cast<size_t>(T)*n3t + kg + tg)*n*3;
           for (int q = 0; q < 3*n; ++q) {
             tm[c + q] = m3(sl(m,k,j), q);
             tv[c + q] = w3(sl(m,k,j), q);
@@ -2372,8 +2371,9 @@ void RadiationVet::CscBudget(const Real dt) {
       const Real r = cx1v(m,i+is);
       Real q[3] = {0.0, 0.0, 0.0};
       if (g.cs) g.Rh(jg, kg, 0.0, 0.0, q);
-      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(gr.Th(jg))*cos(gr.Ph(kg)));
-      const Real y = g.slab ? gr.Th(jg) : (g.cs ? r*q[1] : r*sin(gr.Th(jg))*sin(gr.Ph(kg)));
+      const Real th = gr.Th(jg), ph = gr.Ph(kg);
+      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(th)*cos(ph));
+      const Real y = g.slab ? th : (g.cs ? r*q[1] : r*sin(th)*sin(ph));
       for (int d = 0; d < n; ++d) {
         const Real w = vol*dir_(d,3);
         const Real lz = x*dir_(d,1) - y*dir_(d,0);

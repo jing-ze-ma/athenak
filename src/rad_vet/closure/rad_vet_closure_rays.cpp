@@ -598,9 +598,8 @@ void RadiationVet::HrShapesSph() {
         Real q = 0.0;
         const int lv = g.Lv(m, i), n2r = g.n2 >> lv;   // (a layered mesh: the row's)
         if (g.tg && (J < 0 || J >= n2r)) {
-          const int64_t t = ((static_cast<int64_t>(lv*2*g.tg + ((J < 0) ? J + g.tg
-                                                                        : J - n2r + g.tg))*
-                              n3t + K + g.tg)*n + d)*3;
+          const int T = lv*2*g.tg + ((J < 0) ? J + g.tg : J - n2r + g.tg);
+          const int64_t t = ((static_cast<int64_t>(T)*n3t + K + g.tg)*n + d)*3;
           for (int e = 0; e < 3; ++e) {
             if (k_.tm(t + e) >= 0) q += k_.tv(t + e)*q_(m,0,kq,jq,k_.tm(t + e)*n1+iu);
           }

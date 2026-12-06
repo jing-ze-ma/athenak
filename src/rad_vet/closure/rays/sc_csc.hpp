@@ -411,8 +411,10 @@ KOKKOS_INLINE_FUNCTION void CscLanes(const int n, const SUB &sub, const FN &f) {
 // coarse parent, or all its 2 x 2 (2) children; ScX1Layer).  A theta seam's ghost there
 // (an interpolation of other directions across the seam): not read
 KOKKOS_INLINE_FUNCTION bool CscIn(const CscGeo &gu, const Real nx, const Real ny,
-                                  const Real nz, const int J, const int K, const bool cu) {
-  if (gu.tg && ((cu ? (J >> 1) : 2*J) < 0 || (cu ? (J >> 1) : 2*J) >= gu.n2)) return false;
+                                  const Real nz, const int J, const int K,
+                                  const bool cu) {
+  const int ju = cu ? (J >> 1) : 2*J;
+  if (gu.tg && (ju < 0 || ju >= gu.n2)) return false;
   if (cu) return gu.Mr(nx, ny, nz, J >> 1, K >> 1) < 0.0;
   for (int c = 0; c < ((gu.slab && !gu.z3) ? 2 : 4); ++c) {
     if (!(gu.Mr(nx, ny, nz, 2*J + c % 2, 2*K + c/2) < 0.0)) return false;
@@ -638,8 +640,8 @@ int CscVisitB(const CscGeo &g, const CscGeo &g0, const Real nx, const Real ny,
         ws += wq[q];
         wv += wq[q];
         wq[q] = 0.0;
-      } else if (!win || ((lu == g.lv) ? (g.Mr(nx, ny, nz, J, K) < 0.0)
-                                        : CscIn(g0.Row(lu), nx, ny, nz, J, K, lu > g.lv))) {
+      } else if (!win || ((lu == g.lv) ? (g.Mr(nx, ny, nz, J, K) < 0.0) :
+                          CscIn(g0.Row(lu), nx, ny, nz, J, K, lu > g.lv))) {
         ws += wq[q];
       } else {
         wq[q] = 0.0;
