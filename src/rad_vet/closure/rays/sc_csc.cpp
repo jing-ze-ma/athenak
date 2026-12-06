@@ -473,12 +473,13 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
   const size_t nt = static_cast<size_t>(2*tg*nlv)*n3t*n*3;
   std::vector<int> tm(nt, -1);
   std::vector<Real> tv(nt, -1.0);
-  decltype(Kokkos::create_mirror_view(vgd_m3.sl)) sl;
+  decltype(Kokkos::create_mirror_view(vgd_m3.sl)) sl, sw;   // (w3 has its own slots)
   decltype(Kokkos::create_mirror_view(vgd_m3.v)) m3;
   decltype(Kokkos::create_mirror_view(vgd_w3.v)) w3;
   if (tg) {
     if (!vgd_wint) {CscFatal("a theta seam needs vet_gd_wall_interp = true");}
     sl = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.sl);
+    sw = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.sl);
     m3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.v);
     w3 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.v);
   }
@@ -495,7 +496,7 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
           const size_t c = (static_cast<size_t>(T)*n3t + kg + tg)*n*3;
           for (int q = 0; q < 3*n; ++q) {
             tm[c + q] = m3(sl(m,k,j), q);
-            tv[c + q] = w3(sl(m,k,j), q);
+            tv[c + q] = w3(sw(m,k,j), q);
           }
           continue;
         }
