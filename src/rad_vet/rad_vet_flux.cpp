@@ -758,7 +758,7 @@ void RadiationVet::HrCellFlux(const int e) {
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
       // faces' mean w; its momentum is not exact, the USER's thin-share exception;
       // sph phi's L_z: ring, as cs)
-      if (!x.cub) {
+      if (x.sph || (!x.cub && !x.hgd)) {   // (slab: csc rays; gd: the x1max shadow pile-up)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
         const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i) - x.hrf(m,c,k,j,i));
         x.hrf(m,c,k,j,i) += df;
