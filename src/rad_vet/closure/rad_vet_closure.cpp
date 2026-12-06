@@ -646,8 +646,10 @@ void RadiationVet::HrTdInit() {
                                                  pm->mb_indcs.js, pm->mb_indcs.is));
     }
   }
-  // (a restart: the sweep's own lagged reads (slab) as after the build the file holds)
+  // (a restart: the sweep's own lagged reads (slab) and a reflecting top's cln_top
+  // (ScTopMirror) as after the build the file holds: its top shell is I^n's)
   if (rf) Kokkos::deep_copy(vgd_i.d, vgd_tds.d);
+  if (rf && cln_scmem) ScTopCopy();
   if (hr_tdb) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
 }
