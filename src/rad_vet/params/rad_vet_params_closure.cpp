@@ -276,6 +276,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           pin->GetBoolean("rad_vet","hrflux_rays_td");
   hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
            pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
+  // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero
+  // stability: < 1 + sqrt 2; read only when named, 2); above it the rays take backward Euler (named NOTE)
+  if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2_ratio")) {
+    hr_tdom = pin->GetReal("rad_vet","hrflux_rays_td_bdf2_ratio");
+  }
+  if (hr_tdb && !(hr_tdom > 0.0 && hr_tdom < 1.0 + std::sqrt(2.0))) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td_bdf2_ratio must be in (0, 1 + sqrt 2)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   // hrflux_rays_td_init (read only when named): static (default, I^0 the first build's
   // steady sweep) | local (I^0_d = the cell's E, isotropic: a vacuum starts empty)
   hr_tdi = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_init") &&

@@ -606,7 +606,18 @@ void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   if (!vgd_tds.d.is_allocated()) HrTdInit();
   // (an accepted step's sweep, HrTdAccept: BDF2 once I^{n-1} exists)
-  const Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  // (BDF2 is zero-stable for dt_n/dt_{n-1} < 1 + sqrt 2: above hr_tdom the rays take a
+  // backward-Euler step, counted and named)
+  if (om > hr_tdom) {
+    vgd_tdnbe += 1.0;
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> NOTE hrflux_rays_td_bdf2 cycle %d: dt ratio %.3e > "
+                  "hrflux_rays_td_bdf2_ratio %.3e, the rays take backward Euler (%.0f so "
+                  "far)\n", pm->ncycle, om, hr_tdom, vgd_tdnbe);
+    }
+    om = 0.0;
+  }
   vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
   vgd_tdw[1] = 1.0 + om;
   vgd_tdw[2] = om*om/(1.0 + om);

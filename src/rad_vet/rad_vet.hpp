@@ -1805,6 +1805,7 @@ class RadiationVet {
   ScIView vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
+  Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
   void HrTdInit();
