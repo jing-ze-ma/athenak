@@ -96,7 +96,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // closure_consistency: the face sums in the sweep (ScSlabFaceSum), per shell from the
   // rays' x1 scalars in vgd_rgs (two shells: the next shell's interior may run while a
   // shell is summed); zeroed per pass, so only a set's last x1 pass counts
-  const bool sfs_ = cln_consist;
+  const bool sfs_ = cln_consist || hr_gdc;   // (hrflux gd consistency: the tilt's sums)
   const bool x1pr_ = vet_x1per;
   const int nmbt_ = nmb1 + 1;
   if (sfs_ && !vgd_xff_prep) {ScSlabFaceZero();}
