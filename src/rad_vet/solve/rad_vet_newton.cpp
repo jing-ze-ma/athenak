@@ -218,7 +218,7 @@ void RadiationVet::StageOpacity() {
     GhostFill(opac, 0, opac.extent_int(1), false);
   }
   FaceCoefficients();
-  if (cln_consist) FaceBracket();
+  if (cln_consist || hr_gdc) FaceBracket();
 }
 
 //----------------------------------------------------------------------------------------
@@ -601,7 +601,7 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  const bool thf = cln_thinf;
+  const bool thf = cln_thinf || hr_gdc;   // (hrflux gd: the face_thin tilt)
   const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
@@ -650,7 +650,8 @@ void RadiationVet::FaceBracket() {
       const Real fr0 = RayFace(x, dir, m, k, j, i);
       const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
       if (bf) return;
-      if (x.hr) {   // (hrflux: no bracket; the half ranges are the csc rays' face sums)
+      // (hrflux: no bracket, the half ranges are the csc rays' face sums; gd: the tilt)
+      if (x.hr && !(x.hgd && thf)) {
         x.fc[dir](m,x.fdg,k,j,i) = 0.0;
         return;
       }
@@ -712,7 +713,7 @@ void RadiationVet::FaceBracket() {
         const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
         if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
         if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-        x.fc[dir](m,x.fdg,k,j,i) = 0.0;
+        if (x.fdg >= 0) x.fc[dir](m,x.fdg,k,j,i) = 0.0;
         return;
       }
       // default form: half ranges h+- realisable, the rest the lagged flux DG/w = q c
@@ -796,7 +797,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     cln_csyok = false;
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
-    if (cln_consist && !p.opr) FaceBracket();
+    if ((cln_consist || hr_gdc) && !p.opr) FaceBracket();
     if (cln_feedback) AdvectiveCoefficients();
   }
   if (p.opr) {

@@ -336,7 +336,9 @@ void RadiationVet::ClosureFromSc() {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }
-    if (!hr && q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
+    // (cells the rays leave dark take the fill's closure, as the trunk's; csc's rays are
+    // the state: kept)
+    if (!hc && q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i);
     for (int a = 0; a < 9 && hr && x.cub; ++a) {   // (k-, as StoreMoments' k+)
       cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0

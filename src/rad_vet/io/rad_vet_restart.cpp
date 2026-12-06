@@ -145,7 +145,9 @@ using deep_copy_across::DeepCopyAcross;
 //! (RstSlot order): all CLN_N (cubed-sphere hrflux: and k-, CLN_NQ)
 
 int RadiationVet::RstNq() const {
-  return std::max(CLN_N, cln_s.extent_int(1));
+  // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
+  return std::max(CLN_N, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh,
+                                         csc_hr));
 }
 
 int RadiationVet::RstNfv() const {
