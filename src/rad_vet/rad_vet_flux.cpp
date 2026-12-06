@@ -1088,6 +1088,7 @@ void RadiationVet::HrBooks(const int phase) {
   Real q[12];
   for (int n = 0; n < 12; ++n) {
     Real a = 0.0;
+    if (!bnd && n >= 4 && n < 8) {q[n] = 0.0; continue;}   // (phase 0: no outflows)
     Kokkos::parallel_reduce("cln_hrbooks", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             nmb*nkji),
     KOKKOS_LAMBDA(const int idx, Real &sum) {
