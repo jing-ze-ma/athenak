@@ -659,7 +659,7 @@ class RadiationVet {
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void RingJump();
   void RingSolveSet();
-  void ClosureFill();
+  void ClosureFill(const bool state = false);
   void ClosureEddington();
   void FaceCoefficients();
   void AdvectiveCoefficients();

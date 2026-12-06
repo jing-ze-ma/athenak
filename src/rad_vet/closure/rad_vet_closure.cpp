@@ -332,7 +332,8 @@ void RadiationVet::ClosureExtrap() {
   cln_nguard_sum += cln_nguard;
   if (line) cln_next_sum += 1.0;
 
-  ClosureFill();
+  // (hrflux_rays_td, no build here: iw is the last build's, not restart state)
+  ClosureFill(hr_td);
   GhostFill(cln_s, 0, cln_s.extent_int(1));
 }
 
@@ -734,7 +735,7 @@ void RadiationVet::HrTdRst() {
 //! first layer's, next to the rays, weighted by their E, so that a neighbour the rays
 //! hardly light does not count as much as a beam; the deeper layers hold no radiation
 
-void RadiationVet::ClosureFill() {
+void RadiationVet::ClosureFill(const bool state) {
   cln_sout = true;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -762,10 +763,11 @@ void RadiationVet::ClosureFill() {
     if (!(valid(m,0,ks+k,js+j,is+idx-m*nkji-k*nji-j*ni) > 0.0)) a += 1.0;
   }, Kokkos::Sum<Real>(nbad));
   if (GlobalReduce(nbad, false) == 0.0) return;
-  if (thf) {   // the weight, E
+  if (thf) {   // the weight, E (state: the state's E, iw is a build's)
+    auto u0_ = u0;
     par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      valid(m,2,k,j,i) = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
+      valid(m,2,k,j,i) = fmax(state ? u0_(m,VET_E,k,j,i) : iw_(m,VET_IW_EN,k,j,i), efl);
     });
     GhostFill(cln_v, 2, 1);
   }
