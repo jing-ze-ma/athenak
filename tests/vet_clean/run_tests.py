@@ -376,7 +376,8 @@ def t_layer_spin(c):
     kicked); 5 cycles + a restart bitwise (maxdiff_restart); lz_spin = false a named FATAL
     (fatal); no CLEAN WARNING."""
     o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
-         'hydro/merge_lat_diag': None, 'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
+         'hydro/merge_lat_diag': None, 'problem/star_ic_profile_seed_group': 'false',
+         'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
          'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
          'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 64, 'time/nlim': 10, 'output2/dcycle': 5,
