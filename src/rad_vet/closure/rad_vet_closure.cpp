@@ -631,6 +631,8 @@ void RadiationVet::HrTdInit() {
                                                  pm->mb_indcs.js, pm->mb_indcs.is));
     }
   }
+  // (a restart: the sweep's own lagged reads (slab) as after the build the file holds)
+  if (rf) Kokkos::deep_copy(vgd_i.d, vgd_tds.d);
   if (hr_tdb) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
 }
@@ -678,7 +680,7 @@ void RadiationVet::HrTdAccept() {
 void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
-  const int is = id.is, js = id.js, ks = id.ks;
+  const int js = id.js, ks = id.ks;
   auto vr = vgd_tdr;
   auto va = a;
   par_for("vet_hr_tdload", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
@@ -688,7 +690,7 @@ void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
   });
   // (the band shell by shell, both passes, as ScX1Load)
   const bool hw = vgd_hinw;
-  for (int i = is; i <= id.ie; ++i) {
+  for (int i = 0; i < a.c1; ++i) {
     for (int p = 0; p < 2; ++p) {
       vgd_hinw = (p == 0);
       ScHalo(a, n, i, i, w, true);
