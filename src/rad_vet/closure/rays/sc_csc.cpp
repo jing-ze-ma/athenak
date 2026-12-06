@@ -152,16 +152,18 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         };
         Real x = 0.0;
         int jc0, kc0;
-        // (the reader's S when it is a cell of this block: CscTrig's table)
+        // (the reader's block on this rank in m's x1 row, CscTrig's gm; else m)
+        const int mr = c.Mb(m, jc, kc);
+        // (the reader's S when it is a cell of such a block: CscTrig's table)
         auto sq = [&](const int e) {
           if (c.so.extent(0) == 0) {return 0;}
-          return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
+          return c.Sv(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie);
         };
         // (and its sub-ray feet when held, CscFeet)
         auto sf = [&](const int e) -> const Real * {
           if (c.so.extent(0) == 0) {return nullptr;}
-          return c.Feet(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, sq(e));
+          return c.Feet(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, sq(e));
         };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
@@ -175,7 +177,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped,
             // before the costlier reach test)
             if (!vsh && c.so.extent(0) &&
-                !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
+                !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
             if (far(e)) {continue;}
             CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
@@ -189,7 +191,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
           // (f with x = 0 adds nothing either)
           if (!vsh && c.so.extent(0) &&
-              !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
+              !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, ju,
                      g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
           if (far(e)) {continue;}
           CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
@@ -600,6 +602,31 @@ void RadiationVet::CscTrig(const int X) {
   }
   Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
   csc_k.so = vgd_lg.o;
+  {   // (the blocks of each x1 row of this rank by their global lateral cells)
+    auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+    auto xh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_k.ox);
+    std::vector<int> rows;
+    Kokkos::realloc(csc_k.gr, nmb);
+    auto grh = Kokkos::create_mirror_view(csc_k.gr);
+    for (int m = 0; m < nmb; ++m) {
+      const auto it = std::find(rows.begin(), rows.end(), static_cast<int>(xh(m)));
+      grh(m) = static_cast<int>(it - rows.begin());
+      if (it == rows.end()) rows.push_back(xh(m));
+    }
+    Kokkos::deep_copy(csc_k.gr, grh);
+    Kokkos::realloc(csc_k.gm, rows.size(), g.n3, g.n2);
+    auto gmh = Kokkos::create_mirror_view(csc_k.gm);
+    Kokkos::deep_copy(gmh, -1);
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < nx3; ++k) {
+        for (int j = 0; j < nx2; ++j) {
+          const int K = oh(m,1) + k, J = oh(m,0) + j;
+          if (K >= 0 && K < g.n3 && J >= 0 && J < g.n2) gmh(grh(m),K,J) = m;
+        }
+      }
+    }
+    Kokkos::deep_copy(csc_k.gm, gmh);
+  }
   auto sv_ = csc_k.sv;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
@@ -737,6 +764,61 @@ void RadiationVet::CscFeet(const int l0, const int l1) {
   fwh(1) = csc_fw1;
   Kokkos::deep_copy(csc_k.fw, fwh);
   Kokkos::fence();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::CscBin
+//! \brief the sp sweep's S > 1 items of local shell l among codes c0 .. c1 - 1 of a pass
+//! list (CscTrig's sv), for their own launch on kCscLanes lanes each (CscLanes); built
+//! once per list range for every inner shell.  -1: none binned (the first and the last
+//! shell, whose shell flags the table may not share; no table; not CUDA)
+
+int RadiationVet::CscBin(const DvceArray1D<int> &cl, const int c0, const int c1,
+                         const int l, const int n1, const int ks, const int js,
+                         const int nkj, const int nj) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  if (!csc_k.on || csc_k.sv.extent(0) == 0 || l < 1 || l > n1 - 2) return -1;
+  const std::array<int64_t, 3> key = {reinterpret_cast<int64_t>(cl.data()), c0, c1};
+  auto it = csc_bin.find(key);
+  if (it == csc_bin.end()) {
+    std::vector<int> off(n1 + 1, 0);
+    auto sv_ = csc_k.sv;
+    const int n = vgd_n;
+    auto pick = KOKKOS_LAMBDA(const int c, const int lq) {
+      int t = cl(c);
+      const int d = t % n;
+      t /= n;
+      const int m = t/nkj;
+      t -= m*nkj;
+      return sv_(m,t/nj,t % nj,lq,d) > 1;
+    };
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      int cnt = 0;
+      Kokkos::parallel_reduce("vet_csc_binn",
+                              Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a) {a += pick(c, lq) ? 1 : 0;}, cnt);
+      off[lq + 1] = off[lq] + cnt;
+    }
+    off[n1] = off[n1 - 1];
+    DvceArray1D<int> b("csc_bin", std::max(off[n1], 1));
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      const int o = off[lq];
+      int cnt = 0;
+      Kokkos::parallel_scan("vet_csc_bins", Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a, const bool fin) {
+        if (pick(c, lq)) {
+          if (fin) {b(o + a) = cl(c);}
+          a += 1;
+        }
+      }, cnt);
+    }
+    Kokkos::fence();
+    it = csc_bin.emplace(key, std::make_pair(b, off)).first;
+  }
+  return it->second.second[l + 1] - it->second.second[l];
+#else
+  return -1;
+#endif
 }
 
 //----------------------------------------------------------------------------------------
