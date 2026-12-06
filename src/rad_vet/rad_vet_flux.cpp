@@ -903,8 +903,9 @@ void RadiationVet::HrFaceF() {
 //! \fn void RadiationVet::HrBooks
 //! \brief hrflux: the solve's energy and momentum books (phase 0 before it, 1 after):
 //!   res_E = d sum V (E + gas total energy) + h sum_bnd A Phi_out,
-//!   res_p = d sum V F/c^2 + h sum V chi_T F/c + h sum_bnd A Pi_out (each component:
-//!   the gas's share is the absorption it is given, also where the gas is frozen;
+//!   res_p = d sum V F/c^2 + sum V dm_gas + h sum_bnd A Pi_out (each component: dm_gas
+//!   the gas's share as CellMomentumChange gives it (h chi_T F/c), also where the gas is
+//!   frozen;
 //!   sph: less h sum V HrCurv, phi as L_z with HrLever's levers; cs: x, y and L_z),
 //! relative to the sums of their magnitudes; printed once per solve (rank 0)
 
@@ -962,9 +963,13 @@ void RadiationVet::HrBooks(const int phase) {
         return;
       }
       if (!bnd) return;
-      if (c > 0) {
-        sum += h*v*(x.op(m,VET_OP_T,k,j,i)*fy(false)/x.c -
-                    HrCurv(x, CLW_X, c - 1, m, k, j, i));
+      if (c > 0) {   // (the gas's share as it takes it: CellMomentumChange, callers' frame)
+        Real dm[3], mg[3];
+        CellMomentumChange(x, CLW_X, m, k, j, i, dm, mg);
+        const Real g = (x.cub && c == 3) ? x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*dm[1] -
+                                                       x.g.At<CLG_R>(m,1,k,j,i)*dm[0])
+                                         : dm[c-1];
+        sum += v*g - h*v*HrCurv(x, CLW_X, c - 1, m, k, j, i);
       }
       for (int dir = 0; dir < x.nf; ++dir) {
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
