@@ -241,9 +241,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // time-dependent closure, twice per step (not state, re-anchored to E)
   csc_hr = pin->DoesParameterExist("rad_vet","hrflux") &&
            pin->GetBoolean("rad_vet","hrflux");
-  // hrflux_rays = csc (default) | gd: the shapes from the gd sweep (steady, no ray state)
-  hr_gd = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_rays") &&
-          pin->GetString("rad_vet","hrflux_rays") == "gd";
+  // hrflux_rays = gd (default, USER 12-06) | csc: the shapes from the gd sweep (steady, no ray
+  // state) or from the csc rays
+  hr_gd = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_rays") ||
+                    pin->GetString("rad_vet","hrflux_rays") == "gd");   // (default gd)
   // hrflux_gd_extrap (hrflux_rays = gd; default true, USER 12-06; false: every stage re-traces):
   // the gd rays hold no state, so the closure takes the trunk's closure_form = extrap1
   // (one sweep per step)
