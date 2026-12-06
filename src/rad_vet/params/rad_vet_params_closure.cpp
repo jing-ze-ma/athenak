@@ -247,19 +247,22 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                     pin->GetString("rad_vet","hrflux_rays") == "gd");   // (default gd)
   // hrflux_gd_extrap (hrflux_rays = gd; default true, USER 12-06; false: every stage re-traces):
   // the gd rays hold no state, so the closure takes the trunk's closure_form = extrap1
-  // (one sweep per step)
-  hr_gdx = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
+  // (one sweep per step).  closure_form = eddington | sphere: no rays, the faces take the
+  // analytic closure's half ranges as gd's (HrShapes), built once per step as the trunk's
+  // (neither key read: a named one is never read)
+  const bool anl = cln_edd || cln_sphere;
+  hr_gdx = hr_gd && (anl || !pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
                      pin->GetBoolean("rad_vet","hrflux_gd_extrap"));
-  if (csc_hr && (cln_edd || cln_sphere)) {   // (no rays: no hr shapes, hr_g / hr_q)
+  if (csc_hr && anl && !hr_gd) {   // (csc rays are the closure's state)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux needs closure_form = extrap1" << std::endl;
+              << "<rad_vet>/hrflux_rays = csc needs closure_form = extrap1" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   // hrflux_gd_consistency (gd; default true, USER 12-06; the absorbing shadow holds with
   // the strict pass 0): the faces' half
   // ranges tilted to the rays' face flux as the trunk's closure consistency (FaceBracket's
   // face_thin), so E = J of the rays carries the sweep's face flux
-  hr_gdc = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") ||
+  hr_gdc = hr_gd && !anl && (!pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") ||
                      pin->GetBoolean("rad_vet","hrflux_gd_consistency"));
   // (gd on the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux, as csc's;
   // lz_telescope reads face momenta hrflux has not: wb_cs 0.17 c_s with it)

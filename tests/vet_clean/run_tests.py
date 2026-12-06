@@ -51,9 +51,16 @@ class Ctx:
         run directory.  restart = a restart file to continue from instead.  The --keys
         overrides go into every fresh run (the test's own overrides win); a restart takes
         only the test's own overrides, so the --keys never override what the restart file
-        stored from the run it continues."""
+        stored from the run it continues; a --keys key of a block the run has not is left
+        out (a radiation key on a hydro / MHD deck).  Under --keys rad_vet/hrflux=true the
+        trunk's face F solve keys (HR_OFF) are not named: hrflux has no F solve and stops
+        on a named one."""
         own = dict(over or {})
-        over = dict(self.keys, **own)
+        if self.keys.get('rad_vet/hrflux') == 'true':
+            own = {k: v for k, v in own.items() if k not in HR_OFF}
+        blk = {k.split('/')[0] for k in own} | (set() if restart else set(re.findall(
+            r'^\s*<(\w+)>', open(os.path.join(DECKS, deck)).read(), re.M)))
+        over = dict({k: v for k, v in self.keys.items() if k.split('/')[0] in blk}, **own)
         d = os.path.join(self.dir, sub)
         os.makedirs(d, exist_ok=True)
         if restart:
@@ -118,6 +125,8 @@ LZ_KEYS = {'rad_vet/flux_cone': 'true', 'rad_vet/flux_cone_lz': 'true',
 LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
          'rad_vet/floorcap_lz': 'true'}
 LZ_SP = dict(LZ_FC, **{'rad_vet/clean_stag_fwb_ring': 1})
+HR_OFF = ('rad_vet/flux_cone', 'rad_vet/flux_cone_lz', 'rad_vet/flux_cone_emax',
+          'rad_vet/lz_spin', 'rad_vet/clean_stag_fwb_ring')   # (the face F solve's)
 
 
 def t_conservation_lz(c):

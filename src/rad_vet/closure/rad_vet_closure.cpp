@@ -42,6 +42,7 @@ namespace radvet {
 void RadiationVet::BuildClosure() {
   if (cln_sphere) {
     if (!cln_havec) ClosureSphere();
+    if (!cln_havec && csc_hr) HrShapes();   // (hrflux: the faces' analytic half ranges)
     cln_havec = true;
     return;
   }
@@ -51,6 +52,7 @@ void RadiationVet::BuildClosure() {
 
   if (cln_edd) {
     ClosureEddington();
+    if (csc_hr) HrShapes();
   } else if (csc_hr && !hr_gd && pmy_pack->pmesh->ncycle > 0 && !cln_insteady) {
     // (hrflux: the rays of the last step's HrSweep, no sweep; its source (C1) again, as
     // it is no restart state)
