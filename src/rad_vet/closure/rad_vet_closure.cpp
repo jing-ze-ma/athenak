@@ -648,6 +648,12 @@ void RadiationVet::HrTdInit() {
 void RadiationVet::HrTdAccept() {
   if (!hr_td) return;
   Mesh *pm = pmy_pack->pmesh;
+  if (!vgd_tds.d.is_allocated()) {   // (the closure is not built by TraceRays' sweep)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td: this closure path (ring, rotation average) "
+              << "has no I^n" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   vgd_tdq = 1.0/(c_light*pm->dt);
   ClosureAfterSolve();
   vgd_tdq = 0.0;
