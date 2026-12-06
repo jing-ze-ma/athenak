@@ -577,9 +577,10 @@ void RadiationVet::WriteBack() {
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, &dlz);
-      if (lzb && x.hr && x.cub) {   // (hrflux, cs: trunk's dlz -V R (dF/c^2 + dp)_phi)
-        Real q[3][3], fp = 0.0, dp = 0.0;
-        const Real rc = CsFrame(x, m, k, j, i, q);
+      if (lzb && x.hr && (x.cub || x.sph)) {   // (hrflux: trunk dlz -V R (dF/c^2+dp)_phi)
+        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        Real fp = 0.0, dp = 0.0;
+        const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
         for (int c = 0; c < 3; ++c) {
           fp += q[2][c]*xh.hrf(m,c,k,j,i);
           dp += q[2][c]*dm[c];
@@ -634,7 +635,7 @@ void RadiationVet::WriteBack() {
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
       if (lzb) lzw(m,k,j,i) = dlz;   // clean_cs_lz_abs = 2: LzBook
       if (lzr && x.hr) {   // (hrflux: the torque of its rows' physical x1 faces, HrPi's
-        // phi flux with HrLever's lever, as HrBooks; the rest telescopes, no ledger)
+        // phi flux with HrLever's lever, as HrBooks: Lz_rflx)
         Real rb = 0.0;
         for (int s = 0; s < 2 && !x.vzero; ++s) {
           if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
@@ -642,7 +643,6 @@ void RadiationVet::WriteBack() {
                 HrPi(xh, CLW_X, 0, 2, m, k, j, i, s);
         }
         lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
-        lzw(m,k,j,i) += lzq(m,k,j,i);
       } else if (lzr) {
         Real rb = 0.0;
         for (int s = 0; s < 2 && !x.vzero && (i == is || i == ie); ++s) {
