@@ -331,6 +331,7 @@ void RadiationVet::ScCsSweepT() {
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
       if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
+      CscFeet(l - 1, l + 1);   // (csc: this shell's and its neighbours' sub-ray feet)
       if (rga) {
         // this shell's wide slab: inward from scratch, outward with its interior and
         // its inward-exchange band values

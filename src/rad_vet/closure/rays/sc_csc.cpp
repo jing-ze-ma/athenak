@@ -152,6 +152,12 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         };
         Real x = 0.0;
         int jc0, kc0;
+        // (the reader's S when it is a cell of this block: CscTrig's table)
+        auto sq = [&](const int e) {
+          if (c.so.extent(0) == 0) {return 0;}
+          return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
+                      !vsh && fst && ic == is, !vsh && tp && ic == ie);
+        };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
           const int J = ju + jc - jw, K = ku + kc - kw, n3t = g.n3 + 2*g.tg;
@@ -161,20 +167,29 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           for (int a = c.ta(q); a < c.ta(q + 1); ++a) {
             const int e = c.te(a);
             const Real we = c.tw(a);
+            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped,
+            // before the costlier reach test)
+            if (!vsh && c.so.extent(0) &&
+                !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
+                       K, false, false)) {continue;}
             if (far(e)) {continue;}
-            CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
-                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0,
-                     kc0,
-                     [&](const int iu, const int JJ, const int KK, const Real w) {
+            CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                      !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f,
+                      sq(e), jc0, kc0,
+                      [&](const int iu, const int JJ, const int KK, const Real w) {
               if (iu == i && JJ == J && KK == K) {x += we*w;}
             });
           }
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
+          // (f with x = 0 adds nothing either)
+          if (!vsh && c.so.extent(0) &&
+              !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
+                     g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
           if (far(e)) {continue;}
-          CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
-                   !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
-                   [&](const int iu, const int J, const int K, const Real w) {
+          CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                    !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
+                    jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
             if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
                 (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
               x += w;
@@ -522,6 +537,192 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscTrig
+//! \brief the gather's static tables (HRGATHER): sp, the sin / cos of the rows' and
+//! columns' angles CscVisit forms (centre, corners, sub-rays), on every row and column
+//! within X + 2 of the mesh (a phi wedge: of its sm images); and the sub-ray count S of
+//! each active (cell, direction), by CscVisit's rule with the mesh's shell flags.  Same
+//! expressions as inline, so every visit gives the same bits with or without them
+
+void RadiationVet::CscTrig(const int X) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  CscGeo &g = csc_k.g;
+  if (!g.slab && !g.cs) {
+    const int M = X + 2 + g.tg, nt = 2*(CscGeo::To(8, 7) + 1);
+    g.tj0 = -M;
+    g.tk0 = -g.sm*g.n3 - M;
+    Kokkos::realloc(g.tj, g.n2 + 2*M, nt);
+    Kokkos::realloc(g.tk, (2*g.sm + 1)*g.n3 + 2*M, nt);
+    const CscGeo h = g;
+    for (int c = 0; c < 2; ++c) {
+      auto t_ = c ? g.tk : g.tj;
+      const int r0 = c ? g.tk0 : g.tj0;
+      par_for("vet_csc_trig", DevExeSpace(), 0, t_.extent_int(0) - 1,
+      KOKKOS_LAMBDA(const int r) {
+        const Real th = c ? h.Ph(r + r0) : h.Th(r + r0), dx = c ? h.dx3 : h.dx2;
+        t_(r,0) = sin(th);
+        t_(r,1) = cos(th);
+        const Real tl = th - 0.5*dx, th1 = th + 0.5*dx;
+        t_(r,2) = sin(tl);
+        t_(r,3) = cos(tl);
+        t_(r,4) = sin(th1);
+        t_(r,5) = cos(th1);
+        for (int S = 2; S <= 8; ++S) {
+          for (int sa = 0; sa < S; ++sa) {
+            const Real a = (sa + 0.5)/S - 0.5;
+            const Real tq = th + a*dx;
+            t_(r,2*CscGeo::To(S, sa)) = sin(tq);
+            t_(r,2*CscGeo::To(S, sa)+1) = cos(tq);
+          }
+        }
+      });
+    }
+  }
+  if (g.slab) return;
+  Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
+  csc_k.so = vgd_lg.o;
+  auto sv_ = csc_k.sv;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  // (and the gathers' donor boxes for CscBuild's readers, freed after it)
+  Kokkos::realloc(csc_k.rb, nmb, nx3, nx2, nx1, 5*n);
+  auto rb_ = csc_k.rb;
+  const CscGeo h = g;
+  par_for("vet_csc_sv", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int jg = o_(m,0) + j, kg = o_(m,1) + k;
+    for (int d = 0; d < n; ++d) {
+      int jb, kb, jl = 1 << 20, jh = -(1 << 20), kl = 1 << 20, kh = -(1 << 20), sh = 0;
+      sv_(m,k,j,i-is,d) = static_cast<uint8_t>(
+          CscVisitS(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg,
+                    ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie,
+                    cx1v, cx1f, 0, jb, kb,
+                    [&](const int iu, const int J, const int K, const Real) {
+        if (iu < 0) return;
+        jl = (J - jg < jl) ? J - jg : jl;
+        jh = (J - jg > jh) ? J - jg : jh;
+        kl = (K - kg < kl) ? K - kg : kl;
+        kh = (K - kg > kh) ? K - kg : kh;
+        if (iu - i + 1 >= 0 && iu - i + 1 <= 2) {
+          sh |= 1 << (iu - i + 1);
+        } else {
+          sh = 64;
+        }
+      }));
+      const int o = 5*d;
+      const bool ok = (sh < 64) && (sh == 0 || (jl > -127 && jh < 127 && kl > -127 &&
+                                                kh < 127));
+      rb_(m,k,j,i-is,o) = ok ? static_cast<int8_t>(sh ? jl : 0) : -128;
+      rb_(m,k,j,i-is,o+1) = static_cast<int8_t>(ok ? (sh ? jh : -1) : 0);
+      rb_(m,k,j,i-is,o+2) = static_cast<int8_t>(ok ? (sh ? kl : 0) : 0);
+      rb_(m,k,j,i-is,o+3) = static_cast<int8_t>(ok ? (sh ? kh : -1) : 0);
+      rb_(m,k,j,i-is,o+4) = static_cast<int8_t>(ok ? sh : 0);
+    }
+  });
+  // the S > 1 sub-rays' feet (CscFeet): shell l's in (m, k, j, d) order from fh(l), all
+  // of them when within hrflux_table_mb (once), else a window of shells per use
+  Kokkos::realloc(csc_k.fo, nmb, nx3, nx2, nx1, n);
+  Kokkos::realloc(csc_k.fh, nx1 + 1);
+  Kokkos::realloc(csc_k.fw, 2);
+  auto fo_ = csc_k.fo;
+  const int nsh = nmb*nx3*nx2*n;
+  csc_fh.assign(nx1 + 1, 0);
+  int64_t mx = 0;
+  for (int l = 0; l < nx1; ++l) {
+    int64_t c = 0;
+    Kokkos::parallel_scan("vet_csc_fo", Kokkos::RangePolicy<>(DevExeSpace(), 0, nsh),
+    KOKKOS_LAMBDA(const int x, int64_t &a, const bool fin) {
+      int t = x;
+      const int d = t % n;
+      t /= n;
+      const int j = t % nx2;
+      t /= nx2;
+      const int k = t % nx3, m = t/nx3;
+      const int S = sv_(m,k,j,l,d);
+      if (fin) {fo_(m,k,j,l,d) = (S > 1) ? static_cast<int>(a) : -1;}
+      a += (S > 1) ? S*S : 0;
+    }, c);
+    csc_fh[l + 1] = csc_fh[l] + c;
+    mx = std::max(mx, c);
+  }
+  auto fhh = Kokkos::create_mirror_view(csc_k.fh);
+  for (int l = 0; l <= nx1; ++l) {fhh(l) = csc_fh[l];}
+  Kokkos::deep_copy(csc_k.fh, fhh);
+  const int64_t cap = std::max(mx, std::min(csc_fh[nx1],
+                               static_cast<int64_t>(hr_tmb*1048576.0/(5*sizeof(Real)))));
+  Kokkos::realloc(csc_k.ft, 5*cap);
+  csc_fw0 = csc_fw1 = 0;
+  Kokkos::deep_copy(csc_k.fw, 0);
+  if (cap > 0 && csc_fh[nx1] <= cap) {CscFeet(0, nx1 - 1);}
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc sub-ray feet (S > 1, rank 0): %lld, %s\n",
+                static_cast<long long>(csc_fh[nx1]), (csc_fh[nx1] <= cap) ?
+                "all held (once)" : "a window of shells (hrflux_table_mb)");
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscFeet
+//! \brief the S > 1 sub-rays' feet of local shells l0 .. l1 into the window csc_k.ft
+//! (CscTrig): kept when they are there, else the window refilled around them (fenced:
+//! no kernel reads it meanwhile).  Every visit reads them or traces the same feet
+
+void RadiationVet::CscFeet(const int l0, const int l1) {
+  if (csc_k.ft.extent(0) == 0) return;
+  const int nx1 = static_cast<int>(csc_fh.size()) - 1;
+  const int a0 = std::max(l0, 0), b0 = std::min(l1, nx1 - 1);
+  if (a0 > b0 || (csc_fh[a0] >= csc_fw0 && csc_fh[b0 + 1] <= csc_fw1)) return;
+  const int64_t cap = static_cast<int64_t>(csc_k.ft.extent(0))/5;
+  // (from a0 on, then outward both ways while it fits)
+  int a = a0, b = a0;
+  bool grow = true;
+  while (grow) {
+    grow = false;
+    if (b + 1 < nx1 && csc_fh[b + 2] - csc_fh[a] <= cap) {++b; grow = true;}
+    if (a > 0 && csc_fh[b + 1] - csc_fh[a - 1] <= cap) {--a; grow = true;}
+  }
+  Kokkos::fence();
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  const int64_t base = csc_fh[a];
+  auto sv_ = csc_k.sv;
+  auto fo_ = csc_k.fo;
+  auto fh_ = csc_k.fh;
+  auto ft_ = csc_k.ft;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  const CscGeo h = csc_k.g;
+  par_for("vet_csc_feet", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, is + a,
+          is + b, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int d = 0; d < n; ++d) {
+      const int o = fo_(m,k,j,i-is,d);
+      if (o < 0) continue;
+      int jb, kb;
+      CscVisitF(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+                ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+                cx1f, sv_(m,k,j,i-is,d), nullptr, &ft_(5*(fh_(i-is) + o - base)), jb, kb,
+                [&](const int, const int, const int, const Real) {});
+    }
+  });
+  csc_fw0 = base;
+  csc_fw1 = csc_fh[b + 1];
+  auto fwh = Kokkos::create_mirror_view(csc_k.fw);
+  fwh(0) = csc_fw0;
+  fwh(1) = csc_fw1;
+  Kokkos::deep_copy(csc_k.fw, fwh);
+  Kokkos::fence();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
@@ -603,6 +804,8 @@ void RadiationVet::CscBuild() {
   const int X = need + csc_reach;   // (the candidate window)
   csc_rzx = X;
   if (!g.slab && !g.cs) {CscSeam(X, g);}
+  CscTrig(X);
+  g = csc_k.g;
   CscPack();
   auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
   auto lh_ = csc_lh;
@@ -687,6 +890,7 @@ void RadiationVet::CscBuild() {
       a.mx = fmax(a.mx, fabs(e));
     }
   }, repro::ReproRed<4, Kokkos::HostSpace>(v));
+  csc_k.rb = decltype(csc_k.rb)();   // (CscTrig's boxes: this table's only)
   repro::AllMerge(v.s, 4, &v.mx);
   const Real col = v.s[0].Value(), gat = v.s[1].Value();
   if (global_variable::my_rank == 0) {

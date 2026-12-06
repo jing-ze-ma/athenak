@@ -201,6 +201,25 @@ struct CscGeo {
   int cs = 0;
   DvceArray2D<int> nb;
   DvceArray3D<int> cm;
+  // sp: sin, cos of the theta rows' (J = tj0 + row) and the phi columns' (K = tk0 + row)
+  // angles as CscVisit forms them (CscTrig): slot 0 the centre, 1 and 2 the lower and
+  // upper corner, To(S, s) sub-ray s of S; empty or out of range: computed inline (the
+  // same expressions, so the same bits)
+  int tj0 = 0, tk0 = 0;
+  DvceArray2D<Real> tj, tk;
+  KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {
+    return S*(S - 1)/2 + 2 + s;
+  }
+  KOKKOS_INLINE_FUNCTION static void Sc(const DvceArray2D<Real> &t, const int r,
+                                        const int e, const Real x, Real &s, Real &c) {
+    if (r >= 0 && r < t.extent_int(0)) {
+      s = t(r,2*e);
+      c = t(r,2*e+1);
+      return;
+    }
+    s = sin(x);
+    c = cos(x);
+  }
   // cs: the unit vector at the offsets (a, b) of cell (jg, kg), in cells
   KOKKOS_INLINE_FUNCTION void Rh(const int jg, const int kg, const Real a, const Real b,
                                  Real q[3]) const {
@@ -287,8 +306,10 @@ struct CscGeo {
       Rh(jg, kg, 0.0, 0.0, q);
       return nx*q[0] + ny*q[1] + nz*q[2];
     }
-    const Real th = Th(tg ? jg : J(jg)), ph = Ph(sm ? kg : K(kg));
-    const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+    const int jq = tg ? jg : J(jg), kq = sm ? kg : K(kg);
+    Real st, ct, sp, cp;
+    Sc(tj, jq - tj0, 0, Th(jq), st, ct);
+    Sc(tk, kq - tk0, 0, Ph(kq), sp, cp);
     return nx*st*cp + ny*st*sp + nz*ct;
   }
   // the cell volume (the slab's per unit cross-section dx2 dx3 of its x1 width; cs: the
@@ -322,12 +343,17 @@ struct CscGeo {
 // read bilinearly in (theta, phi) index space (cs: ScCsFoot on global (panel, xi, eta))
 // over the donors already swept (renormalised; the outward branch is not swept yet in
 // the inward pass and on the own shell).
-// jb, kb: the 2 x 2 base of the centre's foot (the halo's read box)
+// jb, kb: the 2 x 2 base of the centre's foot (the halo's read box).  Sg: the sub-ray
+// count S of this (cell, direction) when known (CscK sv, the same rule's), 0: from the
+// corners; -1: only S, returned, nothing visited.  fr: the S x S sub-rays' feet of this
+// (cell, direction) (CscFeet: iu, t, then fj, fk or cs the unit vector xf; 5 each),
+// read instead of traced; fw: they are traced into it, nothing visited
 template <typename VX, typename FN>
 KOKKOS_INLINE_FUNCTION
-void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
               const int i, const int jg, const int kg, const bool first, const bool top,
-              const VX &cx1v, const VX &cx1f, int &jb, int &kb, const FN &f) {
+              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
+              int &jb, int &kb, const FN &f) {
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
   Real th = 0.0, ph = 0.0, mr = nx, s0 = 0.0, c0 = 0.0, s1 = 0.0, c1 = 0.0;
@@ -336,7 +362,8 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
   } else if (!g.slab) {
     th = g.Th(jg);
     ph = g.Ph(kg);
-    s0 = sin(th); c0 = cos(th); s1 = sin(ph); c1 = cos(ph);
+    CscGeo::Sc(g.tj, jg - g.tj0, 0, th, s0, c0);
+    CscGeo::Sc(g.tk, kg - g.tk0, 0, ph, s1, c1);
     mr = nx*s0*c1 + ny*s0*s1 + nz*c0;
   }
   const bool inw = (mr < 0.0);
@@ -402,13 +429,18 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     fj = jg + (acos(fmin(fmax(z/rr, -1.0), 1.0)) - th)/g.dx2;
     fk = kg + dph/g.dx3;
   };
-  auto trace = [&](const Real a, const Real b, int &iu, Real &t, Real &fj, Real &fk) {
+  // (sub-ray sa, sb of S)
+  auto trace = [&](const Real a, const Real b, const int S, const int sa, const int sb,
+                   int &iu, Real &t, Real &fj, Real &fk) {
     if (g.slab || g.cs) {
       tr(a, b, 0.0, 0.0, 0.0, 0.0, iu, t, fj, fk);
       return;
     }
     const Real tq = th + a*g.dx2, pq = ph + b*g.dx3;
-    tr(a, b, sin(tq), cos(tq), sin(pq), cos(pq), iu, t, fj, fk);
+    Real sq, cq, sp, cp;
+    CscGeo::Sc(g.tj, jg - g.tj0, CscGeo::To(S, sa), tq, sq, cq);
+    CscGeo::Sc(g.tk, kg - g.tk0, CscGeo::To(S, sb), pq, sp, cp);
+    tr(a, b, sq, cq, sp, cp, iu, t, fj, fk);
   };
   int iu;
   Real t, fj, fk;
@@ -418,8 +450,8 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
   const int iu0 = iu;
   const Real t0 = t, fj0 = fj, fk0 = fk, xf0[3] = {xf[0], xf[1], xf[2]};
   // the sub-ray count from the corners' spread
-  int S = 1;
-  if (!g.slab) {
+  int S = (Sg > 0) ? Sg : 1;
+  if (!g.slab && Sg <= 0) {
     Real ja = fj, jz = fj, ka = fk, kz = fk;
     // (sx: the spread over the centre and the corners with a donor shell; a face ray
     // has no foot, so jx > jy until one is seen)
@@ -429,8 +461,10 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     if (!g.cs) {
       const Real tl = th - 0.5*g.dx2, th1 = th + 0.5*g.dx2;
       const Real pl = ph - 0.5*g.dx3, ph1 = ph + 0.5*g.dx3;
-      sq[0] = sin(tl); sq[1] = sin(th1); cq[0] = cos(tl); cq[1] = cos(th1);
-      sp[0] = sin(pl); sp[1] = sin(ph1); cp[0] = cos(pl); cp[1] = cos(ph1);
+      CscGeo::Sc(g.tj, jg - g.tj0, 1, tl, sq[0], cq[0]);
+      CscGeo::Sc(g.tj, jg - g.tj0, 2, th1, sq[1], cq[1]);
+      CscGeo::Sc(g.tk, kg - g.tk0, 1, pl, sp[0], cp[0]);
+      CscGeo::Sc(g.tk, kg - g.tk0, 2, ph1, sp[1], cp[1]);
     }
     for (int q = 0; q < 4; ++q) {
       int iq;
@@ -450,6 +484,7 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
                                                    static_cast<int>(ceil(exs)) + 1 : g.sx))
                         : 8);
   }
+  if (Sg < 0) {return S;}
   const Real w0 = 1.0/(S*S);
   for (int sa = 0; sa < S; ++sa) {
     for (int sb = 0; sb < ((g.slab && !g.z3) ? 1 : S); ++sb) {
@@ -459,8 +494,24 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       if (S == 1) {
         iu = iu0; t = t0; fj = fj0; fk = fk0;
         for (int c = 0; c < 3; ++c) {xf[c] = xf0[c];}
+      } else if (fr != nullptr) {
+        const Real *e = fr + 5*(sa*S + sb);
+        iu = static_cast<int>(e[0]);
+        t = e[1];
+        fj = e[2];
+        fk = e[3];
+        if (g.cs) {for (int c = 0; c < 3; ++c) {xf[c] = e[2+c];}}
       } else {
-        trace(a, b, iu, t, fj, fk);
+        trace(a, b, S, sa, sb, iu, t, fj, fk);
+        if (fw != nullptr) {
+          Real *e = fw + 5*(sa*S + sb);
+          e[0] = iu;
+          e[1] = t;
+          e[2] = g.cs ? xf[0] : fj;
+          e[3] = g.cs ? xf[1] : fk;
+          e[4] = xf[2];
+          continue;
+        }
       }
       if (iu < 0) {
         f(iu, 0, 0, w/fmax(t, dmin));
@@ -509,6 +560,25 @@ void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       }
     }
   }
+  return S;
+}
+
+template <typename VX, typename FN>
+KOKKOS_INLINE_FUNCTION
+int CscVisitS(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, const int Sg, int &jb, int &kb,
+              const FN &f) {
+  return CscVisitF(g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg, nullptr,
+                   nullptr, jb, kb, f);
+}
+
+template <typename VX, typename FN>
+KOKKOS_INLINE_FUNCTION
+void CscVisit(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, int &jb, int &kb, const FN &f) {
+  CscVisitS(g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, 0, jb, kb, f);
 }
 
 // the sweep's capture (sc_sph_sweep_shell.inc): I^n and the new state, the loss table,
@@ -587,6 +657,59 @@ struct CscK {
     sb = (1.0 + nb)*(1.0 + nb)*(1.0 + nb);
   }
   DvceArray1D<int> x1f;           // (m): 1 the mesh's inner, 2 its outer shell (vgd_x1f)
+  // the sub-ray count S of each active (m, k, j, i, d), CscVisit's (CscTrig; empty: from
+  // the corners in every visit)
+  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
+  Kokkos::View<int **, DevMemSpace> so;   // (m, 0 / 1): the first global (jg, kg)
+  // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m,
+  // k, j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0)
+  // .. fw(1) - 1 (the window; outside it traced inline)
+  Kokkos::View<int *****, LayoutWrapper, DevMemSpace> fo;
+  Kokkos::View<int64_t *, DevMemSpace> fh, fw;
+  DvceArray1D<Real> ft;
+  KOKKOS_INLINE_FUNCTION const Real *Feet(const int m, const int k, const int j,
+                                          const int i, const int d, const int S) const {
+    if (S < 2 || ft.extent(0) == 0) {return nullptr;}
+    const int o = fo(m,k,j,i,d);
+    if (o < 0) {return nullptr;}
+    const int64_t a = fh(i) + o;
+    if (a < fw(0) || a + S*S > fw(1)) {return nullptr;}
+    return &ft(5*(a - fw(0)));
+  }
+  // (CscBuild only) the donors' box of each active (m, k, j, i, d)'s gather, rb(.., 5 d +
+  // e): J - jg low, high, K - kg low, high, the donor shells' bits (iu - i + 1); e = 0
+  // of -128: unknown (empty: none)
+  Kokkos::View<int8_t *****, LayoutWrapper, DevMemSpace> rb;
+  // false: reader (m, k, j, i, d) of this block cannot read donor (iu, J, K) of a raw
+  // (wj, wk: wrapped along a periodic direction, as CscReaders compares) global column
+  KOKKOS_INLINE_FUNCTION bool Can(const int m, const int k, const int j, const int i,
+                                  const int d, const int jg, const int kg, const int iu,
+                                  const int J, const int K, const bool wj,
+                                  const bool wk) const {
+    if (rb.extent(0) == 0 || k < 0 || j < 0 || i < 0 || k >= rb.extent_int(1) ||
+        j >= rb.extent_int(2) || i >= rb.extent_int(3)) {return true;}
+    const int o = 5*d;
+    if (rb(m,k,j,i,o) == -128) {return true;}
+    if (iu - i + 1 < 0 || iu - i + 1 > 2 || !((rb(m,k,j,i,o+4) >> (iu - i + 1)) & 1)) {
+      return false;
+    }
+    auto hit = [](const int lo, const int hi, const int v, const int n, const bool w) {
+      if (!w) {return lo <= v && v <= hi;}
+      if (hi - lo + 1 >= n) {return true;}
+      return lo + CscGeo::Wrap(v - lo, n) <= hi;
+    };
+    return hit(jg + rb(m,k,j,i,o), jg + rb(m,k,j,i,o+1), J, g.n2, wj) &&
+           hit(kg + rb(m,k,j,i,o+2), kg + rb(m,k,j,i,o+3), K, g.n3, wk);
+  }
+  // (the table's shell flags are the mesh's inner / outer shell: other flags, 0)
+  KOKKOS_INLINE_FUNCTION int Sv(const int m, const int k, const int j, const int i,
+                                const int d, const bool first, const bool top) const {
+    if (sv.extent(0) == 0 || k < 0 || j < 0 || i < 0 || k >= sv.extent_int(1) ||
+        j >= sv.extent_int(2) || i >= sv.extent_int(3)) {return 0;}
+    if (first != (((x1f(m) & 1) != 0) && i == 0) ||
+        top != (((x1f(m) & 2) != 0) && i == sv.extent_int(3) - 1)) {return 0;}
+    return sv(m,k,j,i,d);
+  }
   KOKKOS_INLINE_FUNCTION bool Dom(const int ig, const int jg, const int kg) const {
     return zg.extent(0) == 0 ||
            zg((static_cast<int64_t>(g.K(kg))*g.n2 + g.J(jg))*n1g + ig) != 0;
@@ -633,8 +756,10 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
   }
   int jb, kb;
   Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
-  CscVisit(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, jb, kb,
-           [&](const int iu, const int J, const int K, const Real a) {
+  const int Sg = csc_.Sv(m, ck, cj, ci, d, first, top);
+  CscVisitF(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg,
+            csc_.Feet(m, ck, cj, ci, d, Sg), nullptr, jb, kb,
+            [&](const int iu, const int J, const int K, const Real a) {
     ga += a;
     if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
       if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
