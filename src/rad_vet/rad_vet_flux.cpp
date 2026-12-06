@@ -634,13 +634,85 @@ void RadiationVet::FluxSolve(const int e, const bool tie_now, const bool lat) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void HrRingPut
+//! \brief HrCellFlux's ring channels of cell (k,j,i): N = R V kq dF, D = R V kq w R and
+//! w R (kq = 1/(c^2 h) + chi_T/c)
+
+KOKKOS_INLINE_FUNCTION
+static void HrRingPut(const SolveArgs &x, const DvceArray5D<Real> &rg, const Real q,
+                      const int m, const int k, const int j, const int i, const Real w,
+                      const Real r, const Real df) {
+  const Real a = r*CellVolume(x, m, k, j, i)*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+  const int kr = k - x.ks, jr = j - x.js, ir = i - x.is;
+  rg(m,0,kr,jr,ir) = a*df;
+  rg(m,1,kr,jr,ir) = a*w*r;
+  rg(m,2,kr,jr,ir) = w*r;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void HrRingSums
+//! \brief hrflux: per ring of the root grid (the cells of one global (x1, x2) index along
+//! x3; shell: of one global x1 index), the sums of a(m,c,k,j,i) (active cells from 0),
+//! c = 0, 1, into b(m,c,j,i) (shell: j = 0), every cell term deposited exactly
+//! (repro::ReproSum, merged over the ranks): the same bits for every MeshBlock layout
+//! and rank count; tq: the rings' sum of a0.  Uniform root grid (hrflux: no SMR/layers).
+
+static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Real> &a,
+                       DvceArray4D<Real> &b, Real &tq) {
+  using RS = repro::ReproSum;
+  Mesh *pm = pp->pmesh;
+  auto &id = pm->mb_indcs;
+  const int nmb = pp->nmb_thispack, n1 = id.nx1, n2 = shell ? 1 : id.nx2;
+  const int nk = id.nx3, nj = shell ? id.nx2 : 1;   // (a: active cells from 0)
+  auto rs = ScratchView<Kokkos::View<RS**, DevMemSpace>>("cln_hrrs", nmb*n2*n1, 2);
+  Kokkos::parallel_for("cln_hrrs", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
+                       nmb*n2*n1), KOKKOS_LAMBDA(const int t) {
+    const int i = t % n1, j0 = (t/n1) % n2, m = t/(n1*n2);
+    for (int c = 0; c < 2; ++c) {
+      RS s;
+      s.Init();
+      for (int k = 0; k < nk; ++k) {
+        for (int j = j0; j < j0 + nj; ++j) s.Add(a(m,c,k,j,i));
+      }
+      rs(t,c) = s;
+    }
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rs);
+  const int g1 = pm->nmb_rootx1*n1, ng = g1*(shell ? 1 : pm->nmb_rootx2*n2);
+  std::vector<RS> g(2*ng);
+  for (auto &s : g) s.Init();
+  auto ring = [&](const int t) {
+    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + t/(n1*n2)];
+    return (shell ? 0 : ll.lx2*n2 + (t/n1) % n2)*g1 + ll.lx1*n1 + t % n1;
+  };
+  for (int t = 0; t < nmb*n2*n1; ++t) {
+    for (int c = 0; c < 2; ++c) g[2*ring(t) + c].Join(h(t,c));
+  }
+  repro::AllMerge(g.data(), 2*ng);
+  b = ScratchView<DvceArray4D<Real>>("cln_hrrb", nmb, 2, n2, n1);
+  auto hb = Kokkos::create_mirror_view(b);
+  for (int t = 0; t < nmb*n2*n1; ++t) {
+    for (int c = 0; c < 2; ++c) {
+      hb(t/(n1*n2),c,(t/n1) % n2,t % n1) = g[2*ring(t) + c].Value();
+    }
+  }
+  Kokkos::deep_copy(b, hb);
+  tq = 0.0;
+  for (int r = 0; r < ng; ++r) tq += g[2*r].Value();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
 //! \brief hrflux (the qd LO, tdholo/QD_RECIPE.md): with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
 //!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0
 //! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
 //! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
-//! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h
+//! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
+//! The F_phi a cell takes off its row (sph hrflux_ray_drag: the rays' share; cs: the
+//! thin share) moves L_z R V dF (1/c^2 + h chi_T/c); each ring (sph: along x3; cs: the x1
+//! shell) gets its sum back as the w-weighted rigid rotation dF = -w R d (HrRingSums,
+//! exact and layout-invariant), so L_z is exact with no ledger and F_phi stays bounded
 
 void RadiationVet::HrCellFlux(const int e) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -656,10 +728,13 @@ void RadiationVet::HrCellFlux(const int e) {
   // absolute sums, printed)
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
-  Real dp[3] = {0.0, 0.0, 0.0};   // (cs: and the L_z the thin share adds)
+  Real dp[2] = {0.0, 0.0};
+  const bool rng = (x.sph && x.hrd) || x.cub;   // (the ring channels N, D, w R)
+  auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
+                : DvceArray5D<Real>();
   Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           (nmb1 + 1)*n3*n2*n1),
-  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa, Real &lz) {
+  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -690,7 +765,9 @@ void RadiationVet::HrCellFlux(const int e) {
       if (x.hrd) {
         const Real w = (c >= x.nf) ? 1.0 : 0.5*(x.fc[c](m,CLF_W,k,j,i) +
             x.fc[c](m,CLF_W,k+(c == 2),j+(c == 1),i+(c == 0)));
-        x.hrf(m,c,k,j,i) += w*(fr[c] - x.hrf(m,c,k,j,i));
+        const Real df = w*(fr[c] - x.hrf(m,c,k,j,i));
+        x.hrf(m,c,k,j,i) += df;
+        if (c == 2 && x.sph) HrRingPut(x, rg, q, m, k, j, i, w, LzArm(x, m, k, j, i), df);
       }
       // (sph, r and theta: the thin share w of the rays' own flux factor times c E, the
       // x1 faces' mean w; its momentum is not exact, the USER's thin-share exception;
@@ -708,7 +785,7 @@ void RadiationVet::HrCellFlux(const int e) {
     }
     if (!x.cub) return;
     // (cs: the thin share of all three components, the rays' g in the frame of y
-    // (CsFrame): no phi symmetry holds a vacuum cell's F_phi (sph: r and theta only)
+    // (CsFrame): no phi symmetry holds a vacuum cell's F_phi; phi's L_z: ring)
     Real qf[3][3], rh[3];
     const Real rc = CsFrame(x, m, k, j, i, qf);
     for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
@@ -720,7 +797,7 @@ void RadiationVet::HrCellFlux(const int e) {
       for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
       if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) lz += rc*a;   // (its L_z, printed)
+      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
     }
     // (cs, L_z: each face's torque with its own lever (M_f x Pi_f)_z, single valued, in
     // place of the rows' (A_f X_c x Pi_f)_z: the difference goes into F_phi, so L_z
@@ -751,15 +828,34 @@ void RadiationVet::HrCellFlux(const int e) {
     }
     ToHydroFrame(x, m, k, j, i, sl);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
-  }, dp[0], dp[1], dp[2]);
+  }, dp[0], dp[1]);
+  Real tq = 0.0;
+  if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
+    DvceArray4D<Real> rb;
+    HrRingSums(pmy_pack, x.cub, rg, rb, tq);
+    par_for("cln_hrrc", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
+    KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
+      const int k = ks + kr, j = js + jr, i = is + ir, jb = x.cub ? 0 : jr;
+      const Real s1 = rb(m,1,jb,ir);
+      const Real d = (s1 > 0.0) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
+      Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
+      if (x.cub) CsFrame(x, m, k, j, i, qf);
+      for (int c = 0; c < 3; ++c) {
+        x.hrf(m,c,k,j,i) -= d*qf[2][c];
+        sl[c] = -d*qf[2][c]/h;
+      }
+      ToHydroFrame(x, m, k, j, i, sl);
+      for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
+    });
+  }
   if (!x.sph && !x.cub) return;
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, dp, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (global_variable::my_rank == 0) {
     std::printf("HRFLUX thin share cycle %d radial momentum added %.6e |.| %.6e (h %.6e)",
                 pmy_pack->pmesh->ncycle, dp[0], dp[1], h);
-    if (x.cub) std::printf(" L_z added %.6e", dp[2]);
+    if (rng) std::printf(" L_z to the rings %.6e", tq);
     std::printf("\n");
   }
 }
@@ -774,8 +870,7 @@ void RadiationVet::HrCellFlux(const int e) {
 //! clean_stag_fkin's d (FluxMemoryInc), and both tied across MeshBlock faces (CsFaceTie).
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share, or
 //! with hrflux_ray_drag the w blend of the rows and the csc rays' cell drag, the Pi
-//! jumps then following from the F-row identity (a phi ring's mean: the sp L_z lever of
-//! CellMomentumChange)
+//! jumps then following from the F-row identity (a phi ring's mean: HrCellFlux's rings)
 
 void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
