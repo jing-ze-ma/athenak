@@ -818,7 +818,7 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! \fn void RadiationVet::HrCellFlux
 //! \brief hrflux (the qd LO, tdholo/QD_RECIPE.md): with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
-//!   (F - F^n)/(c^2 h) + div Pi + chi_T F/c = 0
+//!   (F - F^n)/(c^2 h) + div Pi + chi_T (F - a E)/c = beta (kP a T^4 - kE E)
 //! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
 //! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
@@ -863,7 +863,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
-      ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) : 0.0;
+      ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
+                           HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
@@ -876,8 +877,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
-      // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), as
-      // the trunk's face rows: a moving opaque cell carries its F = a E)
+      // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
+      // the beta term HrBeta, as the trunk's face rows: a moving opaque cell carries a E)
       x.hrf(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
       // faces' mean w; its momentum is not exact, the USER's thin-share exception;

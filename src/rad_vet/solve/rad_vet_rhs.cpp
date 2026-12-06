@@ -246,6 +246,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         CellVector(x, m, k, j, i, c, fs);
         for (int d = 0; d < 3; ++d) fs[d] *= 2.0;
       }
+      // (hrflux: the cell F rows' F, which the gas takes, as the trunk's F solve's F;
+      // their a E the cell's, and the gflux form below)
+      for (int d = 0; d < 3 && x.hr; ++d) fs[d] = 2.0*x.hrf(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
         if (n < x.nf) by += bt*0.5*fs[n]/x.c;
@@ -256,7 +259,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
-      if (x.gf && x.cub) bp = ba*x.w(m,CLW_EK,k,j,i);
+      if ((x.gf && x.cub) || x.hr) bp = ba*x.w(m,CLW_EK,k,j,i);
       // y realisable, |y| <= E; the gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       if (y2 > SQR(ek)) by *= ek/std::sqrt(y2);
@@ -266,14 +269,14 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // face by face, not as the faces' mean F less the cell's a E (at a front these
       // differ by the neighbour's a E, a lagged source the iteration could not settle)
       dop = 0.5*b2 + ba;
-      if (x.gf) sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
+      if (x.gf || x.hr) sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
       // clean_stag_freal: the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
       // of a hot neighbour through a cold opaque cell is no flux of its E); gas: same sb
-      if (x.fre) {
+      if (x.fre || x.hr) {
         const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
         sb = s0 + fmin(fmax(sb - s0, -sl), sl);
       }
-      if (x.gf) x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
+      if (x.gf || x.hr) x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb
     }
     const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*gm;
@@ -329,7 +332,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // gflux: the Doppler part hcke dop E of sb is taken in the Newton step as the
       // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
       // the lagged term diverges
-      if (x.gf) {
+      if (x.gf || x.hr) {
         const Real dc = fmin(fmax(dop, 0.0), 1.0);
         rr += dc*(1.0 - rr);
         x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;

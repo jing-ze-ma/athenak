@@ -305,7 +305,7 @@ Real RadiationVet::NewtonUpdate() {
   auto op = opac;
   auto w = cln_w;
   const bool poslim = cln_gflux;
-  const bool gfd = cln_gflux && cln_feedback;
+  const bool gfd = (cln_gflux || csc_hr) && cln_feedback;   // (hrflux: as gflux, RHS)
   const bool tfix = cln_tfix;
   // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
   // rows' explicit stencils, cross fluxes and lateral sums, read the DOM state)

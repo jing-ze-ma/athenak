@@ -951,14 +951,15 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
       return x.beam(m,k-x.ks,j-x.js);
     }
-    // (hrflux, sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
-    // cs: DivW's radial area)
-    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
-      return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
-    }
     const bool up = x.upw && x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
                               0.0) : 0.0;
+    // (hrflux, sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
+    // cs: DivW's radial area; and the bath the gas carries in, as below)
+    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
+      return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i) +
+             ab*x.ebath[2*dir];
+    }
     return 0.25*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
@@ -966,12 +967,13 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_FLUX) return dir ? x.ifx2[1](m,k,i) :
         x.iflux[1];
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
-      return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i);
-    }
     const bool up = x.upw && x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)
                        : 0.0;
+    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
+      return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i) +
+             ab*x.ebath[2*dir+1];
+    }
     return -0.25*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
   // (clean_stag_xdonor: explicit share of the lagged fluxes, XSplit)

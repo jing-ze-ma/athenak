@@ -550,6 +550,20 @@ static void RefForce(const SolveArgs &x, const int fref,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrBeta
+//! \brief hrflux: the beta term of the cell F row of component d,
+//! beta_d (kP a T^4 - kE E), E of work vector e (Ma et al. 2025, eq. 57; the trunk's face
+//! rows, FaceWeights and FaceSource): the momentum of a moving cell's emission less its
+//! absorption
+
+KOKKOS_INLINE_FUNCTION
+Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
+            const int j, const int i) {
+  return x.w(m,CLW_BT+d,k,j,i)*(x.w(m,CLW_RE,k,j,i)/(x.h*x.c) -
+                                x.op(m,VET_OP_E,k,j,i)*x.w(m,e,k,j,i));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void CellMomentumChange
 //! \brief staggered: the radiation's momentum change of cell (k,j,i) over the stage, the
 //! cell's shares of its faces' absorption (FaceMomentumChange; mag: the terms' size), in
@@ -567,9 +581,11 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
   // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c; cs: hr_f
   // Cartesian, as the face terms' dm below: the callers take it to the hydro's)
   if (x.hr) {
-    for (int d = 0; d < 3; ++d) {   // (h chi_T (F - a E)/c, the cell F row's source)
+    // (the cell F row's source, h chi_T (F - a E)/c less h HrBeta)
+    for (int d = 0; d < 3; ++d) {
       const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
       dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
+      if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
     }
     if (x.cub) {   // (cs: as the trunk's CsVector, the part along the x1 faces' normal K
       // (the cell's solid-angle centroid) goes along r_hat, c/(K.r_hat); in the meridional
