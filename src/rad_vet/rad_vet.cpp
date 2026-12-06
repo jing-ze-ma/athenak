@@ -32,7 +32,6 @@
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cubed_sphere.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "utils/scratch_view.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
@@ -629,7 +628,6 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
 //! \brief waits for pending table work, frees IPC buffers, prints the reports
 
 RadiationVet::~RadiationVet() {
-  if (marena_bound) {ScratchHook() = nullptr;}   // (ScratchCarve's provider)
   if (vgd_tab_state == 1) {vgd_tabf.wait();}   // the table prefetch
   if (vgd_tab_state == 3) {vgd_tex.fence();}
 #if defined(KOKKOS_ENABLE_CUDA)

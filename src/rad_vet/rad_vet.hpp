@@ -1027,9 +1027,6 @@ class RadiationVet {
     int ng = 0, dcur = 0;
     std::vector<int> slend, rlend, nld;
     DvceArray1D<int> rd, ldp, sdp;
-    // (d < ng: the sent / received entries of depth <= d, in list order; nsx, nrx counts)
-    std::vector<DvceArray1D<int>> sdx, rdx;
-    std::vector<int> nsx, nrx;
     // device buffers on HIP too (GPU-aware MPI; host staging is copy bound on MI300A)
     DvceArray1D<Real> sbuf, rbuf;      // rbuf: two halves, alternate exchanges
     // face family of each on-rank, sent and received ghost (hsf, hrf on the host); per
@@ -1242,8 +1239,6 @@ class RadiationVet {
   bool marena_k2 = false;     // t2k2, t2pf2 in it (zeroed in stage 1's WriteBack)
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
-  int64_t marena_cv = 0;     // ScratchCarve: Reals of the arena given out (above binds)
-  void *ScratchCarve(const std::string &k, std::size_t b);   // ScratchHook's provider
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }
@@ -1262,7 +1257,6 @@ class RadiationVet {
   struct ScRingOp {
     int kind = 0;      // 1 save (inward band -> store), 2 release, 3 acquire
     int i = -1, slot = -1;
-    int r = -1;        // save / restore record (level gate: per level), else i
     bool copyin = false, restore = false;
   };
   bool vgd_ring = false;              // ring layout allocated (both arrays)
@@ -1305,17 +1299,7 @@ class RadiationVet {
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
   // (direction indices: int16_t, vgd_n <= 32767, ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
-  DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
-  //! \struct ScMrTab
-  //! \brief sph: vgd_mr as its sign class over the band (0: < 0, 1: < 1e-12, else 2, the
-  //! only tests made there) and its value on the active cells (a: k, j less the band)
-  struct ScMrTab {
-    Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> c;
-    DvceArray4D<Real> a;
-    int w = 0;
-  };
-  ScMrTab vgd_mrt;
-  void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
+  DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there
   // vet_gd_wall_interp: wall ghosts from the 3 nearest same-branch directions
   // (m, k, j, d, 3)
   bool vgd_wint = false;
@@ -1342,7 +1326,6 @@ class RadiationVet {
   ScWallTab<int16_t> vgd_m3;
   ScWallTab<Real> vgd_w3;
   DvceArray3D<int> vgd_wsl;    // (m, k, j): slot of a wall cell (ScWallUp), else 0
-  DvceArray3D<int> vgd_wslw;   // w3's: fixed rays, an all-exact wall cell reads row 0
   DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
   void ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3, const DevExeSpace &ex,
                 const bool sync);
@@ -1422,20 +1405,6 @@ class RadiationVet {
   template <class V>
   void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
                 const int ws = -1);
-  // several x1 levels and the ray cut: the source band (ScSource) of the swept levels'
-  // blocks only, vgd_csgate[m] (empty: every block). ScCsGate: the kept entries of
-  // ScCsHalo's lists (send, receive, on-rank) and per-partner counts, for one depth
-  struct ScCsGate {
-    std::vector<char> need;
-    int wq = -2;
-    const int *sl = nullptr;
-    DvceArray1D<int> se, re, le;
-    std::vector<int> sn, rn, so, ro;
-    int ns = 0, nr = 0, nl = 0;
-  };
-  std::vector<char> vgd_csgate;
-  ScCsGate vgd_csgt;
-  const ScCsGate &ScCsGateGet(const bool dp, const int wq);
   Kokkos::View<int ****, LayoutWrapper, DevMemSpace> vgd_csown;   // (m, k, j, 3) owner
   // vet_gd_halo_compact > 0 on cs: chart-aware exact lists, per shell and pass only the
   // (remote band cell, direction) values the sweep reads (ScCsCompact: a read-mask
@@ -1511,9 +1480,6 @@ class RadiationVet {
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hpb[2];
   int vgd_htag[2][6] = {{-1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1} };
   int vgd_hlast = 1, vgd_hsweep = 0, vgd_hlv = 0;
-  // several x1 levels, raw exact band, no ring: each level's exchange carries only its
-  // own blocks' reads (lists keyed by level; other levels' bands are not touched)
-  bool vgd_lvgate = false;
   int vgd_hnext[4] = {-1, 0, 0, 0};
   void ScHcPrep(const int slot, const int i0, const bool inw0, const int ws,
                 const int lv);
@@ -1647,22 +1613,9 @@ class RadiationVet {
   Real vgd_ipc_n = 0.0;
   DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;
   DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;
-  DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
-  std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
-  std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
-  double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
-  // regions start small (single set): a kept list that does not fit goes over MPI for
-  // that pair (both ends see it), and the next ScIpcCheck regrows them collectively
-  bool vgd_ipc_grow = false;
-  std::vector<long long> vgd_ipc_rneed;   // largest kept receive per partner
-  std::vector<size_t> vgd_ipc_dcap;      // the dense bound per partner (never above)
-  double vgd_ipc_nmpi = 0.0;              // pair exchanges over MPI (report)
-  void ScIpcRegrow();
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
-  // (cap: per-partner region sizes, else np regions of cs)
-  void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
-                 const std::vector<size_t> &cap = {});
+  void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half);
   void ScIpcCheck();
   // pending list-path exchange of the overlap (ScHlBegin / ScHlEnd)
   struct ScHlPend {
@@ -1705,12 +1658,11 @@ class RadiationVet {
   // lists, keep test) and the interior / edge split alike
   int vgd_xr = 0;
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
-  std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read
   template <class V>
   void ScHalo(V &a, const int nv, const int i0, const int i1, const int ws,
               const bool mapd);
   // multi-shell (ln chi, ln S) halo in chunks of shells that fit the per-shell buffers
-  void ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1, const int ws = -1);
+  void ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1);
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
   void ScInit();
   Real RotAngle(const int cyc) const;
@@ -1739,7 +1691,6 @@ class RadiationVet {
     Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wall;
     Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> map;
     DvceArray4D<Real> mr;
-    ScMrTab mrt;
     ScWallTab<int16_t> m3;
     ScWallTab<Real> w3;
   };

@@ -599,10 +599,6 @@ void LayerBV::IpcInit(Kind kind, int nvx) {
   MPI_Barrier(comm);   // every peer's flags are zero before an exchange
   p.npi = np;
   p.ipc = ok ? 1 : -1;
-  if (ok && np > 0 && me == 0) {
-    std::cout << "<mesh> layer IPC receive buffer " << 2*p.hx*sizeof(Real)/1.0e9
-              << " GB on rank 0 (" << nvx << " channels)" << std::endl;
-  }
 #else
   (void)nvx;
 #endif

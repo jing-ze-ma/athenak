@@ -13,7 +13,6 @@
 //! a caller that relies on zeros in elements it does not write zeroes them itself.
 //! The Views are released at Kokkos::finalize.
 
-#include <functional>
 #include <map>
 #include <string>
 
@@ -32,14 +31,6 @@ std::map<std::string, V> &ScratchMap() {
   return *m;
 }
 
-//! ScratchHook(): memory for a new allocation of some keys from a provider (key, bytes;
-//! nullptr: an own View); the provider zeroes it, but need not keep it between uses
-
-inline std::function<void *(const std::string &, std::size_t)> &ScratchHook() {
-  static std::function<void *(const std::string &, std::size_t)> h;
-  return h;
-}
-
 template <class V>
 void ScratchBind(const std::string &key, const V &v) {ScratchMap<V>()[key] = v;}
 
@@ -51,10 +42,7 @@ V ScratchView(const std::string &key, const I... ext) {
   for (std::size_t r = 0; r < sizeof...(I) && same; ++r) same = (v.extent(r) == e[r]);
   if (!same) {
     v = V();
-    std::size_t b = sizeof(typename V::value_type);
-    for (std::size_t r = 0; r < sizeof...(I); ++r) b *= e[r];
-    void *p = ScratchHook() ? ScratchHook()(key, b) : nullptr;
-    v = p ? V(static_cast<typename V::pointer_type>(p), ext...) : V(key, ext...);
+    v = V(key, ext...);
   }
   return v;
 }

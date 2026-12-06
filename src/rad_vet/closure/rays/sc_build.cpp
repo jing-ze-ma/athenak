@@ -10,7 +10,6 @@
 //!  calls into: rays/sc_cs_setup.cpp, rays/sc_directions.cpp, rays/sc_setup.cpp,
 //!    rays/sc_source.cpp, rays/sc_sph_halo.cpp, rays/sc_sph_sweep.cpp, rays/sc_tables.cpp
 
-#include <algorithm>
 #include <iostream>
 
 #include "athena.hpp"
@@ -49,31 +48,11 @@ void RadiationVet::ScSource() {
     cw_(m,1,k+ok,j+og,i) = cs_(m,1,k,j,i);
   });
   vgd_cur = DevExeSpace();
-  // several x1 levels: the band of the swept levels' blocks only (a level below the ray
-  // cut is not swept, and every other read of vgd_cs is the block's own column), to
-  // the swept levels' deepest read (vgd_wlv: no upwind stencil reaches deeper)
-  vgd_csgate.clear();
-  int ws = vgd_w;
-  if (vgd_nb1 > 1) {
-    ScCutSet();
-    vgd_csgate.resize(pmy_pack->nmb_thispack);
-    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
-      vgd_csgate[m] = (vgd_lcl[vgd_x1lv[m]] < indcs.nx1) ? 1 : 0;
-    }
-    if (static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && vgd_thvac == 0) {
-      ws = 0;
-      for (int lv = 0; lv < vgd_nb1; ++lv) {
-        if (vgd_lcl[lv] < indcs.nx1) {ws = std::max(ws, vgd_wlv[lv]);}
-      }
-      ws = std::max(1, std::min(ws, vgd_w));
-    }
-  }
   if (vgd_csg) {   // the cs band copies
     ScCsSource();
-  } else {
-    ScHaloCs(vgd_cs, ilo, ie, ws);
+    return;
   }
-  vgd_csgate.clear();
+  ScHaloCs(vgd_cs, ilo, ie);
 }
 
 //----------------------------------------------------------------------------------------

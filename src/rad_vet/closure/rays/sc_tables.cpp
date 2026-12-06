@@ -458,8 +458,9 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                                                    vgd_wall.extent(2));
     H.mp = Kokkos::View<int16_t ****, LayoutWrapper, PS>("vet_vgd_tab_mp",
              vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3));
-    H.mr = Kokkos::View<Real ****, LayoutWrapper, PS>("vet_vgd_tab_mr",
-             vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3));
+    H.mr = Kokkos::View<Real ****, LayoutWrapper, PS>("vet_vgd_tab_mr", vgd_mr.extent(0),
+                                                      vgd_mr.extent(1), vgd_mr.extent(2),
+                                                      vgd_mr.extent(3));
     if (vgd_wint) {
       H.m3 = Kokkos::View<int16_t *****, LayoutWrapper, PS>("vet_vgd_tab_m3",
                vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
@@ -477,11 +478,6 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                     vgd_map.extent(3));
     Kokkos::realloc(vgd_tabd.mr, vgd_mr.extent(0), vgd_mr.extent(1), vgd_mr.extent(2),
                     vgd_mr.extent(3));
-    auto &c = vgd_mrt.c;
-    auto &a = vgd_mrt.a;
-    Kokkos::realloc(vgd_tabd.mrt.c, c.extent(0), c.extent(1), c.extent(2), c.extent(3));
-    Kokkos::realloc(vgd_tabd.mrt.a, a.extent(0), a.extent(1), a.extent(2), a.extent(3));
-    vgd_tabd.mrt.w = vgd_mrt.w;
   }
 }
 
@@ -511,8 +507,7 @@ void RadiationVet::ScTabPoll() {
   Kokkos::deep_copy(vgd_tex, vgd_tabd.dir, H.dir);
   Kokkos::deep_copy(vgd_tex, vgd_tabd.wall, H.w);
   Kokkos::deep_copy(vgd_tex, vgd_tabd.map, H.mp);
-  if (vgd_csg) {Kokkos::deep_copy(vgd_tex, vgd_tabd.mr, H.mr);}
-  ScMrUp(vgd_tabd.mrt, vgd_tex);
+  Kokkos::deep_copy(vgd_tex, vgd_tabd.mr, H.mr);
   if (vgd_wint) {ScWallUp(vgd_tabd.m3, vgd_tabd.w3, vgd_tex, false);}
   vgd_tab_state = 3;
 }
@@ -542,64 +537,24 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
   } else if (nw != vgd_wsl_l.extent_int(0) && nw > 0) {
     ScFatal("vet_gd_wall_interp: the wall band cells changed (compact wall tables)");
   }
-  // fixed rays: a wall cell whose every weight triple is (1, 0, 0) (exact maps) reads
-  // w3's row 0, which holds that triple for every direction: the same values, its own
-  // row not stored (rotating sets: one row per wall cell)
-  std::vector<int> ws(nw + 1, 0);
-  int nr = 0;
-  for (int s = 0; s < nw; ++s) {
-    bool ex = !ScRotOn();
-    for (int q = 0; q < n3 && ex; ++q) {
-      const Real x = H.w3.data()[static_cast<size_t>(l[s])*n3 + q];
-      ex = (q % 3 == 0) ? (x == 1.0) : (x == 0.0 && !std::signbit(x));
-    }
-    ws[s + 1] = ex ? 0 : ++nr;
-  }
-  {
-    HostArray3D<int> sw_h("vet_vgd_wslw", H.w.extent(0), H.w.extent(1), H.w.extent(2));
-    for (int s = 0; s < nw; ++s) {sw_h.data()[l[s]] = ws[s + 1];}
-    vgd_wslw = Kokkos::create_mirror_view_and_copy(DevMemSpace(), sw_h);
-  }
   m3.sl = vgd_wsl;
-  w3.sl = vgd_wslw;
-  if (m3.v.extent_int(0) != nw + 1) {Kokkos::realloc(m3.v, nw + 1, n3);}
-  if (w3.v.extent_int(0) != nr + 1) {Kokkos::realloc(w3.v, nr + 1, n3);}
+  w3.sl = vgd_wsl;
+  if (m3.v.extent_int(0) != nw + 1) {
+    Kokkos::realloc(m3.v, nw + 1, n3);
+    Kokkos::realloc(w3.v, nw + 1, n3);
+  }
   auto ld = vgd_wsl_l;
   auto hm_ = H.m3;
   auto hw_ = H.w3;
   auto m_ = m3.v;
   auto w_ = w3.v;
-  Kokkos::View<int *, HostMemSpace, Kokkos::MemoryUnmanaged> wh(ws.data(), nw + 1);
-  auto wr_ = Kokkos::create_mirror_view_and_copy(DevMemSpace(), wh);
   // (H is pinned host memory the device reads; same values as the dense copy)
   par_for("vet_vgd_wallup", ex, 0, nw - 1, 0, n3 - 1,
   KOKKOS_LAMBDA(const int s, const int q) {
     m_(s + 1,q) = hm_.data()[static_cast<size_t>(ld(s))*n3 + q];
-    const int r = wr_(s + 1);
-    if (r > 0) {w_(r,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];}
-    if (s == 0) {w_(0,q) = (q % 3 == 0) ? 1.0 : 0.0;}
+    w_(s + 1,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];
   });
   if (sync) {ex.fence();}
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScMrUp
-//! \brief the host branch table H.mr into the sph ScMrTab t on ex (H is pinned host
-//! memory the device reads)
-
-void RadiationVet::ScMrUp(ScMrTab &t, const DevExeSpace &ex) {
-  if (t.c.data() == nullptr) {return;}
-  auto hr_ = vgd_tabh.mr;
-  auto c_ = t.c;
-  auto a_ = t.a;
-  const int w = t.w, n3 = t.a.extent_int(1), n2 = t.a.extent_int(2);
-  par_for("vet_vgd_mrup", ex, 0, c_.extent_int(0) - 1, 0, c_.extent_int(1) - 1, 0,
-          c_.extent_int(2) - 1, 0, c_.extent_int(3) - 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
-    const Real v = hr_(m,k,j,d);
-    c_(m,k,j,d) = (v < 0.0) ? 0 : ((v < 1.0e-12) ? 1 : 2);
-    if (k >= w && k < w + n3 && j >= w && j < w + n2) {a_(m,k-w,j-w,d) = v;}
-  });
 }
 
 // angle of the tables now in vgd_dir/wall/map/mr/m3/w3 (not a class member: the
@@ -620,7 +575,6 @@ void RadiationVet::ScTables(const Real alpha) {
     std::swap(vgd_wall, vgd_tabd.wall);
     std::swap(vgd_map, vgd_tabd.map);
     std::swap(vgd_mr, vgd_tabd.mr);
-    std::swap(vgd_mrt, vgd_tabd.mrt);
     if (vgd_wint) {
       std::swap(vgd_m3, vgd_tabd.m3);
       std::swap(vgd_w3, vgd_tabd.w3);
@@ -632,8 +586,7 @@ void RadiationVet::ScTables(const Real alpha) {
     ScTabAlloc(false);
     if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
     Kokkos::deep_copy(vgd_dir, H.dir);
-    if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
-    ScMrUp(vgd_mrt, DevExeSpace());
+    Kokkos::deep_copy(vgd_mr, H.mr);
     if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
     Kokkos::deep_copy(vgd_wall, H.w);
     Kokkos::deep_copy(vgd_map, H.mp);
@@ -707,7 +660,6 @@ void RadiationVet::ScXfTables(const Real alpha) {
     std::swap(vgd_wall, vgd_tabd.wall);
     std::swap(vgd_map, vgd_tabd.map);
     std::swap(vgd_mr, vgd_tabd.mr);
-    std::swap(vgd_mrt, vgd_tabd.mrt);
     if (vgd_wint) {
       std::swap(vgd_m3, vgd_tabd.m3);
       std::swap(vgd_w3, vgd_tabd.w3);
@@ -754,7 +706,6 @@ void RadiationVet::ScXffSwap() {
   std::swap(vgd_wall, vgd_tabd.wall);
   std::swap(vgd_map, vgd_tabd.map);
   std::swap(vgd_mr, vgd_tabd.mr);
-  std::swap(vgd_mrt, vgd_tabd.mrt);
   if (vgd_wint) {
     std::swap(vgd_m3, vgd_tabd.m3);
     std::swap(vgd_w3, vgd_tabd.w3);

@@ -26,8 +26,6 @@
 #include <utility>
 #include <vector>
 
-#include <Kokkos_BitManipulation.hpp>
-
 #include "athena.hpp"
 #include "globals.hpp"
 #include "tasklist/task_list.hpp"
@@ -486,20 +484,6 @@ void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
       }
     }
     q.sdp = mk("cln_hdl_sdp", sdv);
-    // the shallower exchanges' entries, so pack / unpack visit only those
-    q.sdx.assign(ng, DvceArray1D<int>());
-    q.rdx = q.sdx;
-    q.nsx.assign(ng, 0);
-    q.nrx.assign(ng, 0);
-    for (int d = 1; d < ng; ++d) {
-      std::vector<int> xs, xr;
-      for (size_t p = 0; p < sdv.size(); ++p) {if (sdv[p] <= d) xs.push_back(p);}
-      for (size_t p = 0; p < lrd.size(); ++p) {if (lrd[p] <= d) xr.push_back(p);}
-      q.nsx[d-1] = static_cast<int>(xs.size());
-      q.nrx[d-1] = static_cast<int>(xr.size());
-      q.sdx[d-1] = mk("cln_hdl_sdx", xs);
-      q.rdx[d-1] = mk("cln_hdl_rdx", xr);
-    }
     q.rf = mk("cln_hdl_rf", q.hrf);
     q.sbuf = decltype(q.sbuf)("cln_hdl_sbuf", std::max(q.ns, 1)*cln_hmax);
     q.rbuf = decltype(q.rbuf)("cln_hdl_rbuf", 2*std::max(q.nr, 1)*cln_hmax);
@@ -621,27 +605,25 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
     }
   }
   auto sb = q.sbuf;
-  auto so = msk ? mh->so : q.sc, sf = q.sf;
-  // (entries deeper than the exchange are not sent: only those of depth <= dcur packed)
-  const bool ix = (q.dcur < q.ng);
-  const int nsp = ix ? q.nsx[q.dcur - 1] : q.ns;
-  auto sx = ix ? q.sdx[q.dcur - 1] : q.sc;
+  auto so = msk ? mh->so : q.sc, sf = q.sf, sdp = q.sdp;
+  const int dsd = q.dcur;   // (entries deeper than the exchange are not sent: not packed)
   int o = 0;
   for (auto &s : sg) {
     auto a = s.a;
     auto e = q.sc;
     const int c0 = s.c0;
-    if (nsp > 0) {
-      par_for("cln_hd_pack", DevExeSpace(), 0, nsp-1, 0, s.nc-1,
-      KOKKOS_LAMBDA(const int t, const int n) {
-        const int p = ix ? sx(t) : t;
+    if (q.ns > 0) {
+      par_for("cln_hd_pack", DevExeSpace(), 0, q.ns-1, 0, s.nc-1,
+      KOKKOS_LAMBDA(const int p, const int n) {
+        if (sdp(p) > dsd) return;
         const int f = e(p), m = f/n321, r = f - m*n321, k = r/n21, j = (r - k*n21)/n1;
         int b = p*nc + o + n;
         if (msk) {
           const int fp = sf(p);
           const uint32_t w = (fp == 0) ? k0 : ((fp == 1) ? k1 : ((fp == 2) ? k2 : k3));
           if (!((w >> (o + n)) & 1u)) return;
-          b = so(p) + Kokkos::popcount(w & ((1u << (o + n)) - 1u));
+          b = so(p);
+          for (int t = 0; t < o + n; ++t) b += (w >> t) & 1u;
         }
         sb(b) = a(m,c0+n,k,j,r - k*n21 - j*n1);
       });
@@ -700,25 +682,24 @@ void RadiationVet::HaloFinish(const std::vector<GSeg<T>> &sg) {
   auto ro = msk ? HaloMask(ky).ro : q.rc, rf = q.rf;
   auto rb = q.rbuf;
   const size_t b = static_cast<size_t>(q.par)*std::max(q.nr, 1)*cln_hmax;
-  // (only the entries of depth <= dcur were sent)
-  const bool ix = (q.dcur < q.ng);
-  const int nru = ix ? q.nrx[q.dcur - 1] : q.nr;
-  auto rx = ix ? q.rdx[q.dcur - 1] : q.rc;
+  const int dc = q.dcur;
   int o = 0;
   for (auto &s : sg) {
     auto a = s.a;
-    auto e = q.rc;
+    auto e = q.rc, dp = q.rd;
     const int c0 = s.c0;
-    if (nru > 0) {
-      par_for("cln_hd_unpack", DevExeSpace(), 0, nru-1, 0, s.nc-1,
-      KOKKOS_LAMBDA(const int t, const int n) {
-        const int p = ix ? rx(t) : t;
+    if (q.nr > 0) {
+      par_for("cln_hd_unpack", DevExeSpace(), 0, q.nr-1, 0, s.nc-1,
+      KOKKOS_LAMBDA(const int p, const int n) {
         const int f = e(p), m = f/n321, r = f - m*n321, k = r/n21, j = (r - k*n21)/n1;
         int u = p*nc + o + n;
         const int fp = rf(p);
         const uint32_t w = (fp == 0) ? k0 : ((fp == 1) ? k1 : ((fp == 2) ? k2 : k3));
-        if (!((w >> (o + n)) & 1u)) return;   // (not sent)
-        if (msk) u = ro(p) + Kokkos::popcount(w & ((1u << (o + n)) - 1u));
+        if (dp(p) > dc || !((w >> (o + n)) & 1u)) return;   // (not sent)
+        if (msk) {
+          u = ro(p);
+          for (int t = 0; t < o + n; ++t) u += (w >> t) & 1u;
+        }
         a(m,c0+n,k,j,r - k*n21 - j*n1) = static_cast<T>(rb(b + u));
       });
     }
