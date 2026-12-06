@@ -366,7 +366,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   // (the intensities handed inward: up false, nv the directions)
   const bool ib = !up && !sums && !col && nv == vgd_n;
   const int w = vgd_w;
-  auto mr_ = vgd_mr;
+  auto mr_ = vgd_mrt.a;
   auto cs_ = vray_cs;
   // (sums, q/4 = 0 F2, 1 FX, 2 F3: a face family's faces of even index lie on the
   // coarse faces, the odd ones inside a coarse cell)
@@ -384,7 +384,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       // pass's; a coarser one marks them -1 (ScX1Layer's take), a finer one sends its
       // cell's S, which the coarse mean reads where the coarse cell's branch is inward)
       const int k = ks + t/nx2, j = js + t % nx2;
-      const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,w + t/nx2,w + t % nx2,q) < 1.0e-12);
+      const bool st = ib && ro(2*m,0) != 0 && !(mr_(m,t/nx2,t % nx2,q) < 1.0e-12);
       t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t)
                              : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc)));
     });

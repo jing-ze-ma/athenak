@@ -1295,7 +1295,17 @@ class RadiationVet {
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
   // (direction indices: int16_t, vgd_n <= 32767, ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
-  DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there
+  DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
+  //! \struct ScMrTab
+  //! \brief sph: vgd_mr as its sign class over the band (0: < 0, 1: < 1e-12, else 2, the
+  //! only tests made there) and its value on the active cells (a: k, j less the band)
+  struct ScMrTab {
+    Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> c;
+    DvceArray4D<Real> a;
+    int w = 0;
+  };
+  ScMrTab vgd_mrt;
+  void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
   // vet_gd_wall_interp: wall ghosts from the 3 nearest same-branch directions
   // (m, k, j, d, 3)
   bool vgd_wint = false;
@@ -1693,6 +1703,7 @@ class RadiationVet {
     Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wall;
     Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> map;
     DvceArray4D<Real> mr;
+    ScMrTab mrt;
     ScWallTab<int16_t> m3;
     ScWallTab<Real> w3;
   };

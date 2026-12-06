@@ -591,6 +591,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_wall", vgd_wall);
   v.view("vgd_map", vgd_map);
   v.view("vgd_mr", vgd_mr);
+  v.value("vgd_mrt", vgd_mrt);
   v.value("vgd_wint", vgd_wint);
   v.value("vgd_wsym", vgd_wsym);
   v.value("vgd_wsx", vgd_wsx);
@@ -831,6 +832,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tabd.wall", vgd_tabd.wall);
   v.view("vgd_tabd.map", vgd_tabd.map);
   v.view("vgd_tabd.mr", vgd_tabd.mr);
+  v.value("vgd_tabd.mrt", vgd_tabd.mrt);
   v.value("vgd_tabd.m3", vgd_tabd.m3);
   v.value("vgd_tabd.w3", vgd_tabd.w3);
   v.value("vgd_tab_state", vgd_tab_state);

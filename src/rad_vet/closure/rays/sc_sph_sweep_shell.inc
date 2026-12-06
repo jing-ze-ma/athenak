@@ -29,7 +29,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
-  auto mr_ = vgd_mr;
+  auto mr_ = vgd_mrt;
   auto x1f_ = vgd_x1f;
   auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   auto fi_ = vgd_x1fi;   // (the finer sides of 1:2 x1 interfaces)
@@ -258,7 +258,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     using ScDirV = decltype(vgd_dir);
     using ScWallV = decltype(vgd_wall);
     using ScMapV = decltype(vgd_map);
-    using ScMrV = decltype(vgd_mr);
+    using ScMrV = decltype(vgd_mrt);
     using ScM3V = decltype(vgd_m3);
     using ScW3V = decltype(vgd_w3);
     using ScIV = decltype(vgd_i);
@@ -305,9 +305,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (bdp != nullptr) {bgp = ScClosureToDevice(bodyg, vgd_bbuf2);}
 #endif
     // both sets' gx-false closures in device memory (ScXffOk)
-    using ScXb0T = decltype(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mr, vgd_m3, vgd_w3,
+    using ScXb0T = decltype(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
                                  vgd_i VET_VGD_XRG(vgd_rgs)));
-    using ScXb1T = decltype(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mr, vgd_m3, vgd_w3,
+    using ScXb1T = decltype(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
                                  vgd_i VET_VGD_XRG(vgd_rgs)));
     const ScXb0T *xa0 = nullptr, *xq0 = nullptr;
     const ScXb1T *xa1 = nullptr, *xq1 = nullptr;
@@ -319,16 +319,16 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       auto &bba = vgd_bbuf0;
 #endif
       if (thm) {
-        xa1 = ScClosureToDevice(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mr, vgd_m3, vgd_w3,
+        xa1 = ScClosureToDevice(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
                                      vgd_i VET_VGD_XRG(vgd_rgs)), bba);
         xq1 = ScClosureToDevice(mkx1(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
-                                     vgd_tabd.mr, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
+                                     vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
                                      VET_VGD_XRG(vgd_rgs_xb)), vgd_bbufx);
       } else {
-        xa0 = ScClosureToDevice(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mr, vgd_m3, vgd_w3,
+        xa0 = ScClosureToDevice(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
                                      vgd_i VET_VGD_XRG(vgd_rgs)), bba);
         xq0 = ScClosureToDevice(mkx0(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
-                                     vgd_tabd.mr, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
+                                     vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
                                      VET_VGD_XRG(vgd_rgs_xb)), vgd_bbufx);
       }
     }
