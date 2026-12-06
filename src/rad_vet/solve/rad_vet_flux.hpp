@@ -161,27 +161,18 @@ bool FluxRow(const SolveArgs &x, const FluxLine &ln, const FC &fc, const int dir
 //! \fn Real CsFaceS
 //! \brief hrflux, cubed sphere: the closed vector area S (|S| sa) of face s of cell
 //! (k,j,i) along dir: lateral A n; x1 r_f^2 K, K = -(the column's lateral A n)/(r_+^2 -
-//! r_-^2) at the first shell, so sum_f S_f = 0 per cell; returns DivW's area A
+//! r_-^2), so sum_f S_f = 0 per cell: the rays' r-face area over r_f^2 (vgd_cfa, from
+//! the mesh's inner face: layout invariant along x1); returns DivW's area A
 
 KOKKOS_INLINE_FUNCTION
 Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const int j,
              const int i, const int s, Real sv[3], Real &sa) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
   const Real af = (dir == 0) ? x.ae0(m,kf,jf,iff) : x.area[dir](m,kf,jf,iff);
-  const Real d2 = SQR(x.x1f(m,x.is+1)) - SQR(x.x1f(m,x.is));
   sa = 0.0;
   for (int b = 0; b < 3; ++b) {
-    sv[b] = 0.0;
-    if (dir) {
-      sv[b] = af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff);
-    } else {
-      for (int q = 1; q < 3; ++q) {
-        sv[b] -= (x.area[q](m,k+(q == 2),j+(q == 1),x.is)*
-                  x.g.At<CLG_N>(m,3*q+b,k+(q == 2),j+(q == 1),x.is) -
-                  x.area[q](m,k,j,x.is)*x.g.At<CLG_N>(m,3*q+b,k,j,x.is))/d2;
-      }
-      sv[b] *= SQR(x.x1f(m,iff));
-    }
+    sv[b] = dir ? af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)
+                : SQR(x.x1f(m,iff))*x.cfa(m,b,k-x.ks,j-x.js);
     sa += sv[b]*sv[b];
   }
   sa = std::sqrt(sa);
