@@ -835,9 +835,11 @@ void RadiationVet::PassRows(const SolvePass &p) {
 //! failed linear solve)
 
 bool RadiationVet::PassSolve(SolvePass &p) {
-  // budget: a pass whose iterate gives the next closure is solved in the strict norm
-  const bool cnext = p.clos1 && p.n == 0;
-  if (cnext) cln_ewr = cln_c1b ? -3.0 : -2.0;
+  // budget: a pass whose iterate gives the next closure is solved in the strict norm;
+  // hrflux's pass 0 always, strictly without a closure pass (gd extrap: the budget's row
+  // scale holds the streaming c dt/dx E of thin cells, which left their E unconverged)
+  const bool cnext = (p.clos1 || csc_hr) && p.n == 0;
+  if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
   cln_layc = false;
