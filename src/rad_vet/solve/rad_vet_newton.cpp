@@ -713,10 +713,11 @@ void RadiationVet::FaceBracket() {
         const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
         const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
         const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-        // (hrflux_rays_td: per E_old of the donor, the LO's own, so the thin share is the
-        // rays' face flux times E/E_old: the HO face flux at E = E_old, HOLO's consistency)
-        const Real dl = td ? el : fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-        const Real dr = td ? er : fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+        // (hrflux_rays_td: per max(J, E_old) of the donor: where E_old runs ahead of the
+        // rays (the LO's own spread past their front) the thin share keeps the rays' face
+        // flux at E = E_old, so E does not move faster than the rays)
+        const Real dl = td ? fmax(jl, el) : fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+        const Real dr = td ? fmax(jr, er) : fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
         const Real gp = (td && !(hp > 0.0)) ? 0.0 : fmin(hp/dl, 1.0);
         const Real gm = (td && !(hm < 0.0)) ? 0.0 : fmax(hm/dr, -1.0);
         if (jl > 0.0 || td) x.fc[dir](m,CLF_HP,k,j,i) = gp;
