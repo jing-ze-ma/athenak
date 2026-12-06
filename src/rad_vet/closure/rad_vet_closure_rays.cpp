@@ -204,16 +204,13 @@ void RadiationVet::ClosureFromSc() {
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
   // (hrflux: the csc closure rays' state, csc_nx, in place of the sweep's array; the x1
-  // half ranges of their outflow values I_o, channels oo + d)
+  // half ranges of their outflow values I_o, channels oo + d, as plain angular sums on
+  // every mesh: csc_lh's loss shares lowered h+ by 1-3 % in a star's thin zone, E high)
   const bool hr = csc_hr, hc = hr && !hr_gd;   // (hrflux_rays = gd: vgd_i, the cells')
   auto cnx_ = csc_nx;
   auto sr_ = csc_sr;
   auto cst_ = csc_k.st;
   const int coo = csc_k.oo;
-  // (sph: the x1 half ranges are the shares of the loss read in the shells above, below,
-  // csc_lh, so the x1 faces carry the csc's own transfer)
-  auto csd_ = csc_k.sd;
-  auto lh_ = csc_lh;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
@@ -270,8 +267,6 @@ void RadiationVet::ClosureFromSc() {
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // (q in registers)
     Real qm[9] = {0.0};   // (hr, cs: k-, CLN_KMC)
-    Real lu = 0.0, ld = 0.0;   // (hr, sph: csc_lh's shares)
-    const int sd = (hc && (x.sph || x.cub)) ? csd_(m,k,j,i) : -1;
     Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
     for (int a = 0; a < 9 && hf; ++a) {   // (the normals of the high and low faces)
       fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
@@ -308,10 +303,6 @@ void RadiationVet::ClosureFromSc() {
         for (int c = 0; c < 3 && kp; ++c) q[CLN_KP+3*b+c] += ab*mu[c]*nu[b];
       }
       for (int c = 0; c < 3 && hr && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
-      if (sd >= 0) {
-        lu += ao*lh_(sd,d);
-        ld += ao*lh_(sd,n+d);
-      }
       for (int b = 0; b < 3 && hf; ++b) {
         Real mh = 0.0, ml = 0.0;
         for (int c = 0; c < 3; ++c) {
@@ -325,11 +316,6 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0);
-    }
-    if (sd >= 0) {   // (cs: DivW's radial area)
-      const auto &a0 = x.cub ? x.ae0 : x.area[0];
-      hp[0] = lu*x.vol(m,k,j,i)/a0(m,k,j,i+1);
-      hm[0] = -ld*x.vol(m,k,j,i)/a0(m,k,j,i);
     }
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];

@@ -422,7 +422,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  // (hrflux: the half ranges are the csc's own transfer, in area form already)
+  // (hrflux: no area form; on star_small it moves the thin-zone E +0.4 % away, HRDOM)
   if (!x.sar || x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
     return;
   }
@@ -591,8 +591,8 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (an open r end's net outflow h+ + h- in area form, as AreaStream; hrflux: the
-  // csc's own transfer, in area form already)
+  // (an open r end's net outflow h+ + h- in area form, as AreaStream; hrflux: none,
+  // as AreaStream)
   const bool ba = dir == 0 && (x.sph || x.cub) && (!x.hr || x.hgd);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
