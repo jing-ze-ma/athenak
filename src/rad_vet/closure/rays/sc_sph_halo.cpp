@@ -49,7 +49,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
     // swept shells; a level's x1 ghost shell whole)
     const auto &id = pmy_pack->pmesh->mb_indcs;
     if (mapd && vgd_gbc && i1 == i0 && nv == vgd_n &&
-        (vgd_nb1 == 1 || (i0 >= id.is && i0 <= id.ie))) {
+        (vgd_nb1 == 1 || (i0 >= id.is && i0 <= id.ie) || (vgd_lvgate && vgd_gbmk))) {
       ScGbHaloC(a, i0, ws);
       return;
     }

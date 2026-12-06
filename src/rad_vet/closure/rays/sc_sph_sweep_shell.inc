@@ -538,8 +538,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       auto mark = [&](const int pr, const int ir, const int lr) {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
-        Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur, 0,
-                                                                      vgd_shn[pr]),
+        const bool lg = rw && vgd_lvgate;   // (the swept level's codes only)
+        Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
+            lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
           int t = L_(c);
           const int d = t % n;
@@ -615,8 +616,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         });
       };
       if (inw) {
-        if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
-        mark(1, i, l);
+        // (l = n1: a level's x1 ghost, ScX1Hand: its reads by the level's top shell,
+        // which ScCand takes as no read at the mesh's top shell l = n1 - 1)
+        if (l - 1 >= lcut) {mark(0, i - 1, std::min(l - 1, n1 - 2));}
+        if (l < n1) {mark(1, i, l);}
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }
@@ -629,6 +632,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;
+    vgd_lvgate = gbx && nst > 1 && !xffs;
     // remote partners over MPI: the interior / edge split (vgd_mid), so the next shell's
     // interior runs while this shell's messages travel
     // IPC (CUDA): the interior runs on the second stream vgd_es2, concurrent with the
@@ -652,14 +656,19 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     int lend = inw ? lcut : (n1 - 1);   // (the pass's last shell)
     // vet_gd_band_ring: a level's (pass's) last shell saved (inward) and back to its
     // compact slab
-    auto rg_last = [&](const int il) {
+    // (level gate: the save / restore records per shell and level)
+    const int rgc = static_cast<int>(vgd_rg_state.size());
+    auto rgr = [&](const int il, const int lvl) {return vgd_lvgate ? il + lvl*rgc : il;};
+    auto rg_last = [&](const int il, const int lvl) {
       if (vgd_rg_state[il] >= 0) {
         ScRingOp o;
         if (inw) {
           o.kind = 1;
           o.i = il;
+          o.r = rgr(il, lvl);
           vgd_rg_pend.push_back(o);
         }
+        o.r = -1;
         o.kind = 2;
         o.i = il;
         vgd_rg_pend.push_back(o);
@@ -673,8 +682,13 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       vgd_hlv = lv;
       vgd_hnext[3] = lv;
       if (nst > 1 && q == 0 && qq > 0) {
-        if (rga) {rg_last(is + qs[qq - 1][1]);}
+        if (rga) {rg_last(is + qs[qq - 1][1], qs[qq - 1][0]);}
+        // level gate: the ghost shell's band from the new level's read marks only
+        const int ig = inw ? (is + n1) : (is - 1);
+        if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
+        vgd_hinw = inw;
         ScX1Hand(!inw);
+        vgd_gbmk = nullptr;
       }
       const int i = is + l;
       // the shell exchanged after this one (its mask is prepared while this shell's
@@ -700,6 +714,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           ScRingOp o;
           o.kind = 3;
           o.i = i;
+          o.r = rgr(i, lv);
           o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
@@ -738,16 +753,19 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           if (inw) {
             o.kind = 1;
             o.i = ip;
+            o.r = rgr(ip, lv);
             vgd_rg_pend.push_back(o);
           }
           o.kind = 2;
           o.i = ip;
+          o.r = -1;
           vgd_rg_pend.push_back(o);
         }
         if (q + 1 < nsh) {
           ScRingOp o;
           o.kind = 3;
           o.i = inw ? (i - 1) : (i + 1);
+          o.r = rgr(o.i, lv);
           o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
           o.restore = !inw;
           vgd_rg_pend.push_back(o);
@@ -792,8 +810,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           ScFatal("vet_gd_rotate_xfade_fuse: the band ring needs the merged exchange");
         }
         if (rga && inw) {   // record of the saved inward band, as below; both sets
-          vgd_rg_sk[i] = vgd_raw ? 3 : (vgd_rg_lastx ? 1 : 2);
-          vgd_rg_se[i] = vgd_raw ? ScRawKey(i, true, wsx) : (vgd_rg_lastx ? i : -1);
+          const int ri = rgr(i, lv);
+          vgd_rg_sk[ri] = vgd_raw ? 3 : (vgd_rg_lastx ? 1 : 2);
+          vgd_rg_se[ri] = vgd_raw ? ScRawKey(i, true, wsx) : (vgd_rg_lastx ? i : -1);
         }
         if (!hx2) {
           ScXffSwap();
@@ -817,8 +836,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           // exact list (vgd_raw: what it wrote), else the whole band
           const int ex = i;
           const bool xl = vgd_rg_lastx && (vgd_rg_lastx_e == ex);
-          vgd_rg_sk[i] = vgd_raw ? 3 : (xl ? 1 : 2);
-          vgd_rg_se[i] = vgd_raw ? ScRawKey(i, true, wsx) : (xl ? ex : -1);
+          vgd_rg_sk[rgr(i, lv)] = vgd_raw ? 3 : (xl ? 1 : 2);
+          vgd_rg_se[rgr(i, lv)] = vgd_raw ? ScRawKey(i, true, wsx) : (xl ? ex : -1);
         }
       }
       if (rga) {ScRingFlush();}
@@ -826,7 +845,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the next kernel is stream-ordered behind the unpack: no fence needed
       vgd_thalo += th.seconds();
     }
-    if (rga) {rg_last(is + lend);}
+    if (rga) {rg_last(is + lend, qs.empty() ? 0 : qs.back()[0]);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
@@ -840,6 +859,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
 #endif
   ScRingSweepEnd();
+  vgd_lvgate = false;
 }
 #undef VET_VGD_FSP
 #undef VET_VGD_XRG
