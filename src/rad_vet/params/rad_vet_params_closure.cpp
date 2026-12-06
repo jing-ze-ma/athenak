@@ -278,11 +278,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
     csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
   }
-  // hrflux_face_f (hrflux; default true, USER 12-06, not with hrflux_rays = gd; TDHOLO6
-  // c3, tdholo/HANDBACK6.md ROUND 2): the face energy flux is the staggered momentum F_f
-  // (HrFaceF), its (1 - w) share the telegraph with an implicit upwind memory F_v^n
-  hr_ff = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_face_f") ?
-                     pin->GetBoolean("rad_vet","hrflux_face_f") : !hr_gd);
+  // hrflux_face_f (hrflux; default true, USER 12-06; TDHOLO6 c3, tdholo/HANDBACK6.md
+  // ROUND 2): the face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w)
+  // share the telegraph with an implicit upwind memory F_v^n
+  hr_ff = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_face_f") ||
+                     pin->GetBoolean("rad_vet","hrflux_face_f"));
   // hrflux_telegraph (default true under hrflux_rays = gd, USER 12-06): face_f's telegraph
   // (1 - w) share with its memory F_v^n, the momentum staying the rows' cell F (gd: steady
   // c/chi lost order_time)
