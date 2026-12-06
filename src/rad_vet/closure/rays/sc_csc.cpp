@@ -194,7 +194,8 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           if (far(e)) {continue;}
           CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
-                    sf(e), nullptr, jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
+                    sf(e), nullptr, jc0, kc0,
+                    [&](const int iu, const int J, const int K, const Real w) {
             if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
                 (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
               x += w;
