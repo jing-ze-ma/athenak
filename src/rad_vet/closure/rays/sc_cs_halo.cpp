@@ -600,6 +600,87 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet
+//! \brief the entries of ScCsHalo's lists (at depth wq when dp) whose band block is kept
+//! by vgd_csgate, in list order; a lateral partner's block is on the same x1 level, so
+//! both sides keep the same entries (counts checked with every partner, fatal if not)
+
+const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet(const bool dp, const int wq) {
+  ScCsGate &G = vgd_csgt;
+  const int w = dp ? wq : -1;
+  if (G.wq == w && G.sl == vgd_cssl.data() && G.need == vgd_csgate) {return G;}
+  G.need = vgd_csgate;
+  G.wq = w;
+  G.sl = vgd_cssl.data();
+  auto keep = [&](const int m) {return m >= 0 && m < static_cast<int>(G.need.size()) &&
+                                       G.need[m] != 0;};
+  auto pick = [&](const DvceArray2D<int> &L, const DvceArray1D<int> &D,
+                  const std::vector<int> &o, const std::vector<int> &c,
+                  std::vector<int> &gn, std::vector<int> &go, DvceArray1D<int> &out) {
+    auto Lh = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), L);
+    // (no depth table: the caller's ranges are the depth prefix)
+    const bool dd = dp && D.extent(0) > 0;
+    std::vector<int> Dh(D.extent(0));
+    if (dd) {
+      Kokkos::deep_copy(Kokkos::View<int *, Kokkos::HostSpace,
+                        Kokkos::MemoryTraits<Kokkos::Unmanaged>>(Dh.data(), Dh.size()), D);
+    }
+    std::vector<int> e;
+    const size_t np = o.size();
+    gn.assign(np, 0);
+    go.assign(np, 0);
+    for (size_t p = 0; p < np; ++p) {
+      go[p] = static_cast<int>(e.size());
+      for (int q = o[p]; q < o[p] + c[p]; ++q) {
+        if ((!dd || Dh[q] <= wq) && keep(Lh(q,0))) {e.push_back(q);}
+      }
+      gn[p] = static_cast<int>(e.size()) - go[p];
+    }
+    out = DvceArray1D<int>("vet_vgdcs_gate", std::max<size_t>(e.size(), 1));
+    auto oh = Kokkos::create_mirror_view(out);
+    for (size_t q = 0; q < e.size(); ++q) {oh(q) = e[q];}
+    Kokkos::deep_copy(out, oh);
+    return static_cast<int>(e.size());
+  };
+  G.ns = pick(vgd_cssl, vgd_gdps, vgd_csps, vgd_cspn, G.sn, G.so, G.se);
+  G.nr = pick(vgd_csrl, vgd_gdpr, vgd_cspr, vgd_cspm, G.rn, G.ro, G.re);
+  {
+    // on-rank copies: the depth prefix (dp) of vgd_csloc, its destination block kept
+    const int nl0 = dp ? vgd_gdnl[wq] : vgd_csnloc;
+    std::vector<int> o{0}, c{nl0}, gn, go;
+    G.nl = pick(vgd_csloc, DvceArray1D<int>(), o, c, gn, go, G.le);
+  }
+#if MPI_PARALLEL_ENABLED
+  {
+    // a partner keeps what I keep: my send count to it is its receive count from me
+    const int np = static_cast<int>(vgd_csprk.size());
+    std::vector<int> rc(np, 0);
+    std::vector<MPI_Request> req;
+    for (int p = 0; p < np; ++p) {
+      if (vgd_cspm[p] > 0) {
+        req.emplace_back();
+        MPI_Irecv(&rc[p], 1, MPI_INT, vgd_csprk[p], 7121, MPI_COMM_WORLD, &req.back());
+      }
+      if (vgd_cspn[p] > 0) {
+        req.emplace_back();
+        MPI_Isend(&G.sn[p], 1, MPI_INT, vgd_csprk[p], 7121, MPI_COMM_WORLD, &req.back());
+      }
+    }
+    MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
+    for (int p = 0; p < np; ++p) {
+      if (rc[p] != G.rn[p]) {
+        ScCsFatal("source band gate: rank " + std::to_string(vgd_csprk[p]) + " sends " +
+                  std::to_string(rc[p]) + " entries, rank " +
+                  std::to_string(global_variable::my_rank) + " keeps " +
+                  std::to_string(G.rn[p]) + " (the kept x1 levels differ)");
+      }
+    }
+  }
+#endif
+  return G;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScCsHalo
 //! \brief fill every band position of a(m, v, k, j, i), v < nv, shells [i0, i1] with its
 //! owner's interior value (exact copies, chunked). ws >= 0 (vet_gd_band_global,
@@ -611,19 +692,25 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
   auto a_ = a;
   const bool dp = (ws >= 0) && (vgd_gband || vgd_raw) && !vgd_gdnl.empty();
   const int wq = dp ? std::min(ws, static_cast<int>(vgd_gdnl.size()) - 1) : 0;
-  const int nl = loc ? (dp ? vgd_gdnl[wq] : vgd_csnloc) : 0;
+  // (vgd_csgate: the kept entries, packed contiguously; same values where kept)
+  const ScCsGate *g = vgd_csgate.empty() ? nullptr : &ScCsGateGet(dp, wq);
+  const int nl = loc ? (g ? g->nl : (dp ? vgd_gdnl[wq] : vgd_csnloc)) : 0;
   {
     const int ni = i1 - i0 + 1;
     if (nl > 0 && ni > 0) {
       auto L_ = vgd_csloc;
+      auto le_ = g ? g->le : DvceArray1D<int>();
+      const bool gl = (g != nullptr);
       par_for("vet_vgdcs_loc", DevExeSpace(), 0, nl - 1, 0, nv - 1, 0, ni - 1,
-      KOKKOS_LAMBDA(const int e, const int v, const int ii) {
+      KOKKOS_LAMBDA(const int q, const int v, const int ii) {
+        const int e = gl ? le_(q) : q;
         a_(L_(e,0),v,L_(e,1),L_(e,2),i0+ii) = a_(L_(e,3),v,L_(e,4),L_(e,5),i0+ii);
       });
     }
   }
 #if MPI_PARALLEL_ENABLED
   if (vgd_hmpi) {
+    // (the chunks of the whole lists also with vgd_csgate: partners chunk alike)
     const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
     // full-sphere global band: device buffers (CUDA-aware MPI); cubed sphere: pinned host
     const int cap = static_cast<int>((dp ? vgd_sbuf.extent(0) : vgd_cssb.extent(0))/nent);
@@ -645,7 +732,18 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
       auto grb_ = vgd_rbuf;
       Real *sbp = dp ? gsb_.data() : sb_.data();
       Real *rbp = dp ? grb_.data() : rb_.data();
-      if (vgd_csnsnd > 0 && dp) {
+      if (g) {
+        auto se_ = g->se;
+        Real *pk = sbp;
+        if (g->ns > 0) {
+          par_for("vet_vgdcs_gpack", DevExeSpace(), 0, g->ns - 1, 0, nvk - 1, 0, ni - 1,
+          KOKKOS_LAMBDA(const int q, const int v, const int ii) {
+            const int e = se_(q);
+            pk[static_cast<size_t>(q)*nvi + v*ni + ii] =
+                a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
+          });
+        }
+      } else if (vgd_csnsnd > 0 && dp) {
         // depth-ws prefix of every partner segment (same offsets)
         par_for("vet_vgdgb_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nvk - 1, 0, ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
@@ -665,16 +763,17 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
       std::vector<MPI_Request> req;
       for (size_t p = 0; p < vgd_csprk.size(); ++p) {
         const int rk = vgd_csprk[p];
-        const int cm = dp ? vgd_gdrn[wq][p] : vgd_cspm[p];
-        const int cn = dp ? vgd_gdsn[wq][p] : vgd_cspn[p];
+        const int cm = g ? g->rn[p] : (dp ? vgd_gdrn[wq][p] : vgd_cspm[p]);
+        const int cn = g ? g->sn[p] : (dp ? vgd_gdsn[wq][p] : vgd_cspn[p]);
+        const size_t ro = g ? g->ro[p] : vgd_cspr[p], so = g ? g->so[p] : vgd_csps[p];
         if (cm > 0) {
           req.emplace_back();
-          MPI_Irecv(rbp + static_cast<size_t>(vgd_cspr[p])*nvi, cm*nvi,
+          MPI_Irecv(rbp + ro*nvi, cm*nvi,
                     MPI_ATHENA_REAL, rk, 7101, MPI_COMM_WORLD, &req.back());
         }
         if (cn > 0) {
           req.emplace_back();
-          MPI_Isend(sbp + static_cast<size_t>(vgd_csps[p])*nvi, cn*nvi,
+          MPI_Isend(sbp + so*nvi, cn*nvi,
                     MPI_ATHENA_REAL, rk, 7101, MPI_COMM_WORLD, &req.back());
           vgd_nbyte += static_cast<Real>(cn)*nvi*sizeof(Real);
         }
@@ -686,7 +785,18 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
         vgd_csvsent += static_cast<double>(vgd_csnsnd)*nvi;
         vgd_csvdense += static_cast<double>(vgd_csnsnd)*nvi;
       }
-      if (vgd_csnrcv > 0 && dp) {
+      if (g) {
+        auto re_ = g->re;
+        const Real *uk = rbp;
+        if (g->nr > 0) {
+          par_for("vet_vgdcs_gunpack", DevExeSpace(), 0, g->nr - 1, 0, nvk - 1, 0, ni - 1,
+          KOKKOS_LAMBDA(const int q, const int v, const int ii) {
+            const int e = re_(q);
+            a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
+                uk[static_cast<size_t>(q)*nvi + v*ni + ii];
+          });
+        }
+      } else if (vgd_csnrcv > 0 && dp) {
         par_for("vet_vgdgb_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nvk - 1, 0,
                 ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {

@@ -1413,6 +1413,20 @@ class RadiationVet {
   template <class V>
   void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
                 const int ws = -1);
+  // several x1 levels and the ray cut: the source band (ScSource) of the swept levels'
+  // blocks only, vgd_csgate[m] (empty: every block). ScCsGate: the kept entries of
+  // ScCsHalo's lists (send, receive, on-rank) and per-partner counts, for one depth
+  struct ScCsGate {
+    std::vector<char> need;
+    int wq = -2;
+    const int *sl = nullptr;
+    DvceArray1D<int> se, re, le;
+    std::vector<int> sn, rn, so, ro;
+    int ns = 0, nr = 0, nl = 0;
+  };
+  std::vector<char> vgd_csgate;
+  ScCsGate vgd_csgt;
+  const ScCsGate &ScCsGateGet(const bool dp, const int wq);
   Kokkos::View<int ****, LayoutWrapper, DevMemSpace> vgd_csown;   // (m, k, j, 3) owner
   // vet_gd_halo_compact > 0 on cs: chart-aware exact lists, per shell and pass only the
   // (remote band cell, direction) values the sweep reads (ScCsCompact: a read-mask

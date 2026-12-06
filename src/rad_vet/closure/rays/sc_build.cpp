@@ -48,11 +48,22 @@ void RadiationVet::ScSource() {
     cw_(m,1,k+ok,j+og,i) = cs_(m,1,k,j,i);
   });
   vgd_cur = DevExeSpace();
+  // several x1 levels: the band of the swept levels' blocks only (a level below the ray
+  // cut is not swept, and every other read of vgd_cs is the block's own column)
+  vgd_csgate.clear();
+  if (vgd_nb1 > 1) {
+    ScCutSet();
+    vgd_csgate.resize(pmy_pack->nmb_thispack);
+    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+      vgd_csgate[m] = (vgd_lcl[vgd_x1lv[m]] < indcs.nx1) ? 1 : 0;
+    }
+  }
   if (vgd_csg) {   // the cs band copies
     ScCsSource();
-    return;
+  } else {
+    ScHaloCs(vgd_cs, ilo, ie);
   }
-  ScHaloCs(vgd_cs, ilo, ie);
+  vgd_csgate.clear();
 }
 
 //----------------------------------------------------------------------------------------
