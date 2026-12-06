@@ -289,6 +289,7 @@ void RadiationVet::ClosureExtrap() {
   const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
+  const bool hk = ns > CLN_KMC;   // (cs hrflux: k- held)
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   int nguard = 0;
@@ -305,15 +306,15 @@ void RadiationVet::ClosureExtrap() {
       z = fmax(z, x.c*dt*DivF(x, d, m, k, j, i, 0.0, 1.0));
     }
     const Real wc = wx/(1.0 + z);
-    Real q[CLN_N];
+    Real q[CLN_NQ];   // (cs hrflux: and k-, CLN_KMC)
     const int kr = k - ks, jr = j - js, ir = i - is;
-    for (int n = 0; n < CLN_N; ++n) {
+    for (int n = 0; n < CLN_NQ; ++n) {
       q[n] = (n >= ns) ? 0.0 :
              mb(m,n,kr,jr,ir) + wc*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
     }
     // the extrapolated moments must be those of a non-negative intensity
     const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
-                    Realizable(x, q, m, k, j, i);
+                    Realizable(x, q, m, k, j, i, hk);
     if (!ok) {
       if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
       // (cubed sphere: face sums, held on both sides, stay extrapolated alike)
@@ -321,7 +322,7 @@ void RadiationVet::ClosureExtrap() {
         if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
       }
     }
-    StoreMoments(cs, valid, q, m, k, j, i);
+    StoreMoments(cs, valid, q, m, k, j, i, CLN_NQ);
   }, Kokkos::Sum<int>(nguard));
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
   cln_nguard_sum += cln_nguard;
@@ -588,8 +589,9 @@ void RadiationVet::ClosureFill() {
   const int dk = pmy_pack->pmesh->three_d ? 1 : 0;
   auto cs = cln_s;
   auto valid = cln_v;
-  // (D, h+- and, where held, k+: the slots t < CLN_C1, then CLN_KP + t - CLN_C1)
-  const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - CLN_KP, 9), 0);
+  // (D, h+- and, where held, k+ (cs hrflux: and k-, CLN_KMC = CLN_KP + 9): the slots
+  // t < CLN_C1, then CLN_KP + t - CLN_C1)
+  const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - CLN_KP, 18), 0);
   auto iw_ = iw;
   const bool thf = cln_thinf;
   const Real efl = fmax(e_floor, 1.0e-300);
@@ -623,7 +625,7 @@ void RadiationVet::ClosureFill() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       valid(m,1,k,j,i) = valid(m,0,k,j,i);
       if (valid(m,0,k,j,i) > 0.0) return;
-      Real sum[CLN_C1 + 9] = {0.0}, nv = 0.0;
+      Real sum[CLN_C1 + 18] = {0.0}, nv = 0.0;
       for (int kk = k-dk; kk <= k+dk; ++kk) {
         for (int jj = j-dj; jj <= j+dj; ++jj) {
           for (int ii = i-1; ii <= i+1; ++ii) {

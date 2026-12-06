@@ -25,8 +25,9 @@ namespace radvet {
 KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const Real *q, const int m, const int k, const int j,
-                  const int i) {
-  const int ns = cs.extent_int(1);   // (the staggered layout: no k+, InitArrays)
+                  const int i, const int nq = CLN_N) {
+  // (the staggered layout: no k+, InitArrays; nq = CLN_NQ: q also holds cs hrflux's k-)
+  const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
   if (q[CLN_J] > 0.0) {
     const Real ij = 1.0/q[CLN_J];
     for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = q[CLN_D11+a]*ij;
@@ -34,7 +35,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = fmax(q[CLN_HP+a]*ij, 0.0);
       cs(m,CLN_HM+a,k,j,i) = fmin(q[CLN_HM+a]*ij, 0.0);
     }
-    for (int a = 0; a < 9 && CLN_KP + a < ns; ++a) cs(m,CLN_KP+a,k,j,i) = q[CLN_KP+a]*ij;
+    for (int a = 0; a < nk && CLN_KP + a < ns; ++a) cs(m,CLN_KP+a,k,j,i) = q[CLN_KP+a]*ij;
     cs(m,CLN_C1,k,j,i) = fmax(q[CLN_C1]*ij, 0.0);
     cs(m,CLN_J,k,j,i) = q[CLN_J];
     valid(m,0,k,j,i) = 1.0;
@@ -45,9 +46,9 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = 0.25;
       cs(m,CLN_HM+a,k,j,i) = -0.25;
     }
-    for (int a = 0; a < 9 && CLN_KP + a < ns; ++a) {
+    for (int a = 0; a < nk && CLN_KP + a < ns; ++a) {
       cs(m,CLN_KP+a,k,j,i) = (ns == CLN_NHO) ? ((a < 3) ? 0.25 : -0.25) :
-                             ((a%4 == 0) ? 1.0/6.0 : 0.0);
+                             (((a%9)%4 == 0) ? 1.0/6.0 : 0.0);
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = 0.0;
@@ -138,7 +139,7 @@ Real ThickI(const Real e[3][3], const Real f[3], const Real en, const Real ic,
 
 KOKKOS_INLINE_FUNCTION
 bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
-                const int j, const int i) {
+                const int j, const int i, const bool hk = false) {
   const Real ij = 1.0/q[CLN_J];
   Real s[3], h[3], a[3][3];
   for (int b = 0; b < 3; ++b) s[b] = (q[CLN_HP+b] + q[CLN_HM+b])*ij;
@@ -159,6 +160,19 @@ bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
   const Real m12 = a[1][1]*a[2][2] - a[1][2]*a[1][2];
   const Real det = a[0][0]*m12 - a[0][1]*(a[0][1]*a[2][2] - a[1][2]*a[0][2])
                    + a[0][2]*(a[0][1]*a[1][2] - a[1][1]*a[0][2]);
+  // (hk, cs hrflux: k+- about the families, P+-_b = n_b.k+-_b = <nu_b^2>+-, so
+  // 0 <= P+_b <= h+_b and 0 <= P-_b <= -h-_b)
+  Real nd[3][3];
+  if (hk) CsFamily(x, m, k, j, i, nd);
+  for (int b = 0; b < 3 && hk; ++b) {
+    Real pp = 0.0, pm = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      pp += q[CLN_KP+3*b+c]*nd[b][c]*ij;
+      pm += q[CLN_KMC+3*b+c]*nd[b][c]*ij;
+    }
+    if (pp < -eps || pm < -eps || pp > q[CLN_HP+b]*ij + eps ||
+        pm > eps - q[CLN_HM+b]*ij) return false;
+  }
   return (h[0]*h[0] + h[1]*h[1] + h[2]*h[2] <= 1.0 + eps) &&
          (a[0][0] >= -eps) && (a[1][1] >= -eps) && (a[2][2] >= -eps) &&
          (m01 >= -eps) && (m02 >= -eps) && (m12 >= -eps) && (det >= -eps);

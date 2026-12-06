@@ -185,6 +185,7 @@ constexpr int CLN_KP = 41;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 
 constexpr int CLN_KMX = CLN_FH;   // hrflux (Cartesian slab): k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 50;
 constexpr int CLN_KMC = CLN_N;   // hrflux, cubed sphere: k-^d_b, slot 3 d + b (HrPi)
+constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
 // vet_rotate_avg_ema_wb on the cubed sphere (sc rays): in place of k+ (not held there)
 // each cell's half ranges about its faces' normals, h+ out of its high faces (3), h- of
 // its low ones (3) (ClosureFromSc), so that the ring carries them as cell moments

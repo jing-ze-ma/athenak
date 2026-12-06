@@ -249,12 +249,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // (one sweep per step)
   hr_gdx = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
                      pin->GetBoolean("rad_vet","hrflux_gd_extrap"));
-  if (hr_gd && pmy_pack->pmesh->use_cubed_sphere) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays = gd is not available on the cubed sphere"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
@@ -550,7 +544,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
     // (vet_rotate_avg_ema_wb: the ring carries the cells' half ranges, CLN_HO, so that a
     // set change keeps them in a static state, as the moments)
-    cln_rfh = cln_cssc && vra_ema_wb;
+    // (hrflux gd: k+ holds those slots; the faces take the cells' family half ranges)
+    cln_rfh = cln_cssc && vra_ema_wb && !hr_gd;
     // ring unnamed: live where the vet_gd rays rotate in time with a cross-fade
     // (decided before a restart file's channels are counted)
     if (!cln_ring_named && vgd_on && vra_on && g_vra_adv &&
