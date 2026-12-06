@@ -215,7 +215,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   // the rays' flux factor g, so the first step starts at it (no cycle-0 transient)
   // (cs: r, theta, phi, frame of y)
   // (mem_arena: the last solve's w, kept by RunStage, fc1.o lying over the rays)
-  if (csc_hr && (pm->use_spherical_polar || pm->use_cubed_sphere)) {
+  if (csc_hr) {   // (and the slab)
     SolveArgs x = MakeArgs();
     const bool kw = hr_w0.is_allocated();
     auto w0 = hr_w0;

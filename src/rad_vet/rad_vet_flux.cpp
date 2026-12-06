@@ -755,10 +755,10 @@ void RadiationVet::HrCellFlux(const int e) {
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
       x.hrf(m,c,k,j,i) = (q*fo - dv)/(q + x.op(m,VET_OP_T,k,j,i)/x.c);
-      // (sph: the thin share w of the rays' own flux factor times c E, the x1 faces'
-      // mean w; its r, theta momentum is not exact, the USER's thin-share exception;
-      // phi's L_z: ring, as cs)
-      if (x.sph) {
+      // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
+      // faces' mean w; its momentum is not exact, the USER's thin-share exception;
+      // sph phi's L_z: ring, as cs)
+      if (!x.cub) {
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
         const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i) - x.hrf(m,c,k,j,i));
         x.hrf(m,c,k,j,i) += df;
@@ -766,7 +766,9 @@ void RadiationVet::HrCellFlux(const int e) {
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
         ps += a;
         pa += fabs(a);
-        if (c == 2) HrRingPut(x, rg, q, m, k, j, i, w, x.x1v(m,i)*x.tg(m,2,j), df);
+        if (c == 2 && x.sph) {
+          HrRingPut(x, rg, q, m, k, j, i, w, x.x1v(m,i)*x.tg(m,2,j), df);
+        }
       }
       if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.hrf(m,c,k,j,i) - fo)/h;
     }
