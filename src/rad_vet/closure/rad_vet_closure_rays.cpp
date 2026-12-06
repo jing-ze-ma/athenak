@@ -554,7 +554,8 @@ void RadiationVet::HrShapesSph() {
   const double sh = 8.0*nmb*((id.nx3 + 2*b)*(id.nx2 + 2*b)*(nc + 1) +
                              1.0*u0.extent_int(2)*u0.extent_int(3)*(s0 + nc));   // (B/shell)
   int nch = static_cast<int>(std::min(1.0*((id.nx1 + 2)/3), hr_tmb*1048576.0/sh));
-  nch = std::max(1, nch);
+  nch = std::max(1, std::min(nch, static_cast<int>(INT_MAX/(1.0*nmb*u0.extent_int(2)*
+                                                     u0.extent_int(3)*nc))));   // (par_for)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &nch, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
 #endif
@@ -624,54 +625,46 @@ void RadiationVet::HrShapesSph() {
     continue;
   }
   // theta faces (k, jf): the pairs whose donor column is k and whose theta path from
-  // row J to the reader's row crosses jf (+ upward)
-  par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, i0, i1,
-  KOKKOS_LAMBDA(const int m, const int k, const int jf, const int i) {
-    const int ii = i - i0;
-    for (int s = 0; s < 3*W; ++s) t_(m,s,k,jf,ii) = 0.0;
-    if (IsBoundaryFace(*px, 1, m, k, jf, i)) return;
-    const Real af = px->area[1](m,k,jf,i);
-    for (int oj = -Rb; oj < Rb; ++oj) {   // (readers jf - Rb .. jf + Rb - 1)
+  // row J to the reader's row crosses jf (+ upward).  One thread per (face, slot t =
+  // (p, J - jf + R)): its readers in order, at most one pair each (the sum of the
+  // reader-ordered face loop, term for term)
+  par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, 0, 3*W - 1,
+          i0, i1,
+  KOKKOS_LAMBDA(const int m, const int k, const int jf, const int t, const int i) {
+    const int ii = i - i0, p = t/W, jd = jf + t % W - R;   // (the donor's row, unwrapped)
+    const bool bf = IsBoundaryFace(*px, 1, m, k, jf, i);
+    Real f = 0.0;
+    for (int oj = -Rb; oj < Rb && !bf; ++oj) {
+      const int jc = jf + oj, dj = jd - jc + R;   // (readers jf - Rb .. jf + Rb - 1)
+      const Real sg = (jd < jf && jc >= jf) ? 1.0 : ((jc < jf && jd >= jf) ? -1.0 : 0.0);
+      if (dj < 0 || dj >= W || sg == 0.0) continue;
+      if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= g.n2)) continue;
       for (int ok = -Rb; ok <= Rb; ++ok) {
-        const int jc = jf + oj, kr = k + ok - ks + b, jr = jc - js + b;
-        if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= g.n2)) continue;
-        const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
-        for (int p = 0; p < 3; ++p) {
-          for (int dj = 0; dj < W; ++dj) {
-            const int jd = jc + dj - R;   // (the donor's row, unwrapped)
-            const Real sg = (jd < jf && jc >= jf) ? 1.0 :
-                            ((jc < jf && jd >= jf) ? -1.0 : 0.0);
-            const Real a = c_(m,0,kr,jr,((p*W + dj)*W + R - ok)*nch+ii);
-            if (sg == 0.0 || a == 0.0) continue;
-            t_(m,p*W + jd - jf + R,k,jf,ii) += sg*v*a;
-          }
-        }
+        const int kr = k + ok - ks + b, jr = jc - js + b;
+        const Real v = c_(m,0,kr,jr,nc*nch+ii)/px->area[1](m,k,jf,i);
+        const Real a = c_(m,0,kr,jr,((p*W + dj)*W + R - ok)*nch+ii);
+        if (a != 0.0) f += sg*v*a;
       }
     }
+    t_(m,t,k,jf,ii) = f;
   });
   // phi faces (kf, j): the pairs read in row j whose phi path from column K to the
-  // reader's column crosses kf (+ along phi)
-  par_for("cln_hr_sp", DevExeSpace(), 0, nmb - 1, ks, id.ke + 1, js, id.je, i0, i1,
-  KOKKOS_LAMBDA(const int m, const int kf, const int j, const int i) {
-    const int ii = i - i0;
-    for (int s = 0; s < nc; ++s) p_(m,s,kf,j,ii) = 0.0;
-    if (IsBoundaryFace(*px, 2, m, kf, j, i)) return;
-    const Real af = px->area[2](m,kf,j,i);
-    for (int ok = -Rb; ok < Rb; ++ok) {
-      const int kc = kf + ok, kr = kc - ks + b, jr = j - js + b;
-      const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
-      // (only the donors whose column path crosses kf: s % W below kf - kc + R for a
-      // reader at or above kf, else from it on)
-      const int d0 = (kc >= kf) ? 0 : kf - kc + R, d1 = (kc >= kf) ? kf - kc + R : W;
-      const Real sg = (kc >= kf) ? 1.0 : -1.0;
-      for (int s = 0; s < nc; s += W) {
-        for (int dk = d0; dk < d1; ++dk) {
-          const Real a = c_(m,0,kr,jr,(s + dk)*nch+ii);
-          if (a == 0.0) continue;
-          p_(m,s + dk + kc - kf,kf,j,ii) += sg*v*a;
-        }
-      }
+  // reader's column crosses kf (+ along phi); one thread per (face, slot): a reader at
+  // or above kf moves the donors s % W below kf - kc + R, one below kf from it on
+  par_for("cln_hr_sp", DevExeSpace(), 0, nmb - 1, ks, id.ke + 1, js, id.je, 0, nc - 1, i0,
+          i1,
+  KOKKOS_LAMBDA(const int m, const int kf, const int j, const int t, const int i) {
+    const int ii = i - i0, jr = j - js + b;
+    const bool bf = IsBoundaryFace(*px, 2, m, kf, j, i);
+    Real f = 0.0;
+    for (int ok = -Rb; ok < Rb && !bf; ++ok) {
+      const int kr = kf + ok - ks + b, dk = t % W - ok;
+      if ((ok >= 0) ? (dk < 0 || dk >= R - ok) : (dk < R - ok || dk >= W)) continue;
+      const Real v = c_(m,0,kr,jr,nc*nch+ii)/px->area[2](m,kf,j,i);
+      const Real a = c_(m,0,kr,jr,(t - ok)*nch+ii);
+      if (a != 0.0) f += ((ok >= 0) ? 1.0 : -1.0)*v*a;
     }
+    p_(m,t,kf,j,ii) = f;
   });
   HrCompact(1, i0, i1, s0);
   HrCompact(2, i0, i1, nc);
