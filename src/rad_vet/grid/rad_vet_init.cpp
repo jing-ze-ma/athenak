@@ -100,7 +100,8 @@ void RadiationVet::InitArrays() {
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
-    Kokkos::realloc(f->s, nmb, CLF_NS, n3, n2, n1);
+    // (hrflux: no face drag, MakeArgs' x.drag; no CLF_DB, CLF_DQ)
+    Kokkos::realloc(f->s, nmb, csc_hr ? CLF_DB : CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->s, 0.0);
     // (mem_arena: a shape only; BindWorkVecs puts it over the intensities, MemArenaOwn)
     if (marena_on) {
