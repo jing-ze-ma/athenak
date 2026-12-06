@@ -665,8 +665,9 @@ def succ_orders(fields):
 
 def t_order_time(c):
     """deck D (spherical shell, kinematic gas, Marshak walls): time step halved 2 (quick)
-    or 4 times at a fixed grid; successive orders of E, F_r and T."""
-    dts = ([] if c.quick else [0.0625, 0.03125]) + [0.015625, 0.0078125, 0.00390625]
+    or 4 times at a fixed grid from deckD's dt/2 (dt itself is pre-asymptotic for hrflux's
+    blend); successive orders of E, F_r and T."""
+    dts = ([] if c.quick else [0.03125, 0.015625]) + [0.0078125, 0.00390625, 0.001953125]
     S = {'E': [], 'F': [], 'T': []}
     for dt in dts:
         d = c.run('deckD.athinput', 'dt%g' % dt, {'time/dt_fixed': dt})
