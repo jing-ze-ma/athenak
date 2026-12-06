@@ -673,12 +673,14 @@ void RadiationVet::FaceBracket() {
       // (r_d/r_f)^2 on sp / cs) keeps the share e = (1 - min/max of the cells' r^2 H)
       // e^-tau_d, so a jump in H (beam edge, shadow) keeps the transport solution and
       // smooth or opaque regions the interpolation; a convex blend, single-valued per
-      // face.
+      // face.  (hrflux gd, cubed sphere: the rays' own upwind r face sum, which the
+      // faces' upwind half ranges already carry; the cells' H interpolated is no face sum
+      // and moves the ring's static state: wb_cs rot 3.0e-8)
       Real fy = fr0;
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if (dir == 0 || !(x.sph || x.cub)) {
+      if ((dir == 0 || !(x.sph || x.cub)) && !(x.hgd && x.cub)) {
         const int il = i - di;
         auto hc = [&](const int kk, const int jj, const int ii) {
           return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*
