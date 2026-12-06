@@ -244,6 +244,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // hrflux_rays = csc (default) | gd: the shapes from the gd sweep (steady, no ray state)
   hr_gd = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_rays") &&
           pin->GetString("rad_vet","hrflux_rays") == "gd";
+  if (hr_gd && pmy_pack->pmesh->use_cubed_sphere) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays = gd is not available on the cubed sphere"
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
