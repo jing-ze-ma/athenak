@@ -1,0 +1,3 @@
+2026-12-06 05:08:28 N4 GPU 3 BIN 60885de33b3e0d74c3ea091632f7403a prov a4126539eb2675961b430d2df8c0f5b4d0ea8780 deck ccab92a1 K: rad_vet/ring=off rad_vet/vet_gd_rotate_dt=0 rad_vet/steady_init=given time/nlim=200 time/ndiag=10 output2/dcycle=1000 output3/dcycle=1000 output4/dcycle=10 rad_vet/csc=false rad_vet/hrflux=true rad_vet/closure_consistency=false rad_vet/hrflux_kappa_max=1.0 meshblock/nx1=64 mesh/layout_tile_x1=64
+2026-12-06 05:09:09 rc=0 end: Terminating on cycle limit CW 0 WARNING 3 FATAL 0 last: time=64477.7478057 cycle=200
+rst/bin before delete: 4
