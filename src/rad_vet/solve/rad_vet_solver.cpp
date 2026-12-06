@@ -320,10 +320,9 @@ void RadiationVet::LayerOperatorMatch(const int src, const int dst) {
   auto &id = pm->mb_indcs;
   const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const int nmb = pmy_pack->nmb_thispack;
-  if (cln_lay.extent_int(0) != nmb) {
-    Kokkos::realloc(cln_lay, nmb, 2, id.nx3 + 2*id.ng*pm->three_d,
-                    id.nx2 + 2*id.ng, id.nx1 + 2*id.ng + 1);
-  }
+  cln_lay = ScratchView<DvceArray5D<Real>>("cln_lay", nmb, 2,
+                                            id.nx3 + 2*id.ng*pm->three_d,
+                                            id.nx2 + 2*id.ng, id.nx1 + 2*id.ng + 1);
   SolveArgs x = MakeArgs();
   x.fwc = true;
   const SolveArgs *px = DevArgs(x, 0);

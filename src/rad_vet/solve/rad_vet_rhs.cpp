@@ -25,6 +25,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "utils/p_ledger.hpp"
+#include "utils/scratch_view.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -434,8 +435,8 @@ void RadiationVet::LayerSlopeRHS() {
   const int nmb = pmy_pack->nmb_thispack;
   const int n3 = id.nx3 + 2*id.ng*pm->three_d, n2 = id.nx2 + 2*id.ng;
   const int n1 = id.nx1 + 2*id.ng;
-  if (cln_lay.extent_int(0) != nmb) Kokkos::realloc(cln_lay, nmb, 2, n3, n2, n1 + 1);
-  if (cln_lays.extent_int(0) != nmb) Kokkos::realloc(cln_lays, nmb, 2, n3, n2, n1);
+  cln_lay = ScratchView<DvceArray5D<Real>>("cln_lay", nmb, 2, n3, n2, n1 + 1);
+  cln_lays = ScratchView<DvceArray5D<Real>>("cln_lays", nmb, 2, n3, n2, n1);
   auto w = cln_w;
   auto es = cln_lays;
   par_for("cln_laysc", DevExeSpace(), 0, nmb - 1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
