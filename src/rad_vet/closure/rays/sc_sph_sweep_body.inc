@@ -61,7 +61,16 @@
         Real gq[1] = {0.0};
 #endif
         // the ray of direction d through cell (k, j, i) on source csx, intensities vix
-        auto solve = [&](const DvceArray5D<Real> &csx, const ScIView &vix) -> Real {
+        auto solve = [&](const DvceArray5D<Real> &csx0, const ScIView &vix) -> Real {
+          // (hrflux_td: log chi + q, log (chi S + q I^n_d)/(chi + q), I^n_d the own cell's)
+          const Real tin = (tdq_ > 0.0) ? tdn_(m,d,k-ks,j-js,i-is) : 0.0;
+          auto csx = [&](const int, const int c, const int kk, const int jj,
+                         const int ii) -> Real {
+            if (!(tdq_ > 0.0)) return csx0(m,c,kk,jj,ii);
+            const Real ch = exp(csx0(m,0,kk,jj,ii));
+            return (c == 0) ? log(ch + tdq_)
+                            : log((ch*exp(csx0(m,1,kk,jj,ii)) + tdq_*tin)/(ch + tdq_));
+          };
           auto rd0 = [&](int kk, const int jj, const int ii, int dq) -> Real {
             // axisymmetric (nx3 = 1): a phi band column is the own column with the
             // direction rotated by its phi offset

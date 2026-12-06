@@ -25,6 +25,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
+  const Real tdq_ = vgd_tdq;   // (hrflux_td: q = 1/(c dt), I^n tdn_; 0: steady)
+  auto tdn_ = vgd_tdn;
   const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
   const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;

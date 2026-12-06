@@ -1786,6 +1786,14 @@ class RadiationVet {
   bool hr_gdx = false;            // (hrflux_gd_extrap)
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
+  // hrflux_td (gd rays, CSCNEXT s8): time-dependent rays, backward Euler: the sweep's chi,
+  // S become chi + q, (chi S + q I^n_d)/(chi + q), q = 1/(c dt), I^n_d the cell's own
+  // (vgd_tdn (m, d, k, j, i), active cells, copied from vgd_i at a step's first build;
+  // vgd_tdt its step start, not in the dt_retry checkpoint: a retry keeps I^n; HrTdStart)
+  bool hr_td = false;
+  Real vgd_tdq = 0.0, vgd_tdt = -1.0e300;
+  DvceArray5D<Real> vgd_tdn;
+  void HrTdStart();
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)

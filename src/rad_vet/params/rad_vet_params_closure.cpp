@@ -272,6 +272,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << "rad_vet/lz_telescope = false" << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_td") &&
+          pin->GetBoolean("rad_vet","hrflux_td");
+  if (hr_td && hr_gdx) {   // (the rays are swept every stage from I^n, not extrapolated)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_td needs hrflux_gd_extrap = false" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)

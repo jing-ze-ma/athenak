@@ -561,7 +561,9 @@ void RadiationVet::TraceRays() {
   } else if (csc_hr && !hr_gd) {
     CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
+    if (hr_td) HrTdStart();
     ScBuild();
+    vgd_tdq = 0.0;
     if (cln_scmem) ScTopCopy();
   }
   if (cln_ring) {
@@ -575,6 +577,45 @@ void RadiationVet::TraceRays() {
     if (cln_cssc && !cln_rfh) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // (build scratch)
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdStart
+//! \brief hrflux_td: the sweep's q = 1/(c dt) and, at a step's first build, I^n = the
+//! last build's vgd_i (the first step: a static sweep of the start state first)
+
+void RadiationVet::HrTdStart() {
+  Mesh *pm = pmy_pack->pmesh;
+  vgd_tdq = 0.0;
+  if (cln_insteady) return;   // (the steady start: static sweeps)
+  auto fatal = [](const std::string &w) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_td: " << w << std::endl;
+    std::exit(EXIT_FAILURE);
+  };
+  if (!t2_beonly) fatal("needs time_scheme = be (BDF2 not yet)");
+  if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
+    fatal("the slab or spherical-polar sweep only, ring = off");
+  }
+  auto &id = pm->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
+  const bool first = !vgd_tdn.is_allocated();
+  if (first && global_variable::restart_run) fatal("no restart state yet (I^n)");
+  if (first) {
+    Kokkos::realloc(vgd_tdn, nmb, n, id.nx3, id.nx2, id.nx1);
+    ScBuild();
+  }
+  if (first || pm->time > vgd_tdt) {
+    auto tn = vgd_tdn;
+    auto vi = vgd_i;
+    par_for("vet_hr_tdn", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
+            id.nx2 - 1, 0, id.nx1 - 1,
+    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+      tn(m,d,k,j,i) = vi(m,d,k+w,j+w,i+is);
+    });
+    vgd_tdt = pm->time;
+  }
+  vgd_tdq = 1.0/(c_light*pm->dt);
 }
 
 //----------------------------------------------------------------------------------------
