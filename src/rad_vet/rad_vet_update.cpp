@@ -375,6 +375,8 @@ void RadiationVet::WriteBack() {
         if (xm.mcl) a += u - FaceMomentumChange(xm, CLW_X, d, m, k, j, i);
         s += a*DirLzArm(xh, d, m, k, j, i);
       }
+      // (layered: LayerTorque's L_z joins X, not the interface row's own m_phi)
+      if (xh.ltq.extent_int(0) > 0) s += xh.ltq(m,k,j,i)*LzArm(xh, m, k, j, i);
       lxx(m,k,j,i) = s*CellVolume(xh, m, k, j, i);
     });
     lzx = SumCells(lxx);
@@ -390,6 +392,7 @@ void RadiationVet::WriteBack() {
       });
       lzs[1] = SumCells(lxi);
     }
+    xh.ltq = DvceArray4D<Real>();   // (its L_z is in X)
   }
   if (lzt) {
     tqv = ScratchView<DvceArray5D<Real>>("cln_tqv", nmb1 + 1, 3, u0.extent_int(2),
