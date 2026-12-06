@@ -417,7 +417,7 @@ void RadiationVet::HrShapes() {
     for (int d = 0; d < n; ++d) jt += dir_(d,3)*cnx_(s,d);
     if (!(jt > 0.0)) ++cnt;
     Real fr[3][3], f2[3] = {0.0, 0.0, 0.0}, ja = 0.0;
-    g.Frame(o_(m,0) + j - js, o_(m,1) + k - ks, fr);
+    g.Row(g.Lv(m, i)).Frame(o_(m,0) + j - js, o_(m,1) + k - ks, fr);
     if (g.cs) {   // (r_hat, theta_hat = phi_hat x r_hat: the frame of y, CsFrame)
       Real *r = fr[0], *t = fr[1];
       g.Rh(o_(m,0) + j - js, o_(m,1) + k - ks, 0.0, 0.0, r);
@@ -596,14 +596,17 @@ void RadiationVet::HrShapesSph() {
         if (g.cs) ScCsUnfold(g.cm, kg/g.n2, kg/g.n2, K/g.n2, J, K % g.n2, Ju, Ku);
         const int kq = kh + Ku - kc, jq = jh + Ju - jg;
         Real q = 0.0;
-        if (g.tg && (J < 0 || J >= g.n2)) {
-          const int64_t t = ((static_cast<int64_t>((J < 0) ? J + g.tg : J - g.n2 + g.tg)*
+        const int lv = g.Lv(m, i), n2r = g.n2 >> lv;   // (a layered mesh: the row's)
+        if (g.tg && (J < 0 || J >= n2r)) {
+          const int64_t t = ((static_cast<int64_t>(lv*2*g.tg + ((J < 0) ? J + g.tg
+                                                                        : J - n2r + g.tg))*
                               n3t + K + g.tg)*n + d)*3;
           for (int e = 0; e < 3; ++e) {
             if (k_.tm(t + e) >= 0) q += k_.tv(t + e)*q_(m,0,kq,jq,k_.tm(t + e)*n1+iu);
           }
         } else {
-          const int e = g.sm ? k_.mu(g.sm + (K - CscGeo::Wrap(K, g.n3))/g.n3, d) : d;
+          const int n3r = g.n3 >> lv;
+          const int e = g.sm ? k_.mu(g.sm + (K - CscGeo::Wrap(K, n3r))/n3r, d) : d;
           q = q_(m,0,kq,jq,e*n1+iu);
         }
         c_(m,0,kh,jh,(((iu - i + 1)*W + Ju - jg + R)*W + Ku - kc + R)*nch+ii) +=
@@ -626,7 +629,9 @@ void RadiationVet::HrShapesSph() {
     for (int oj = -Rb; oj < Rb; ++oj) {   // (readers jf - Rb .. jf + Rb - 1)
       for (int ok = -Rb; ok <= Rb; ++ok) {
         const int jc = jf + oj, kr = k + ok - ks + b, jr = jc - js + b, ii = i - i0;
-        if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= g.n2)) continue;
+        if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= (g.n2 >> g.Lv(m, i)))) {
+          continue;
+        }
         const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
         for (int p = 0; p < 3; ++p) {
           for (int dj = 0; dj < W; ++dj) {

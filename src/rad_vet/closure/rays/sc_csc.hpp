@@ -208,6 +208,27 @@ struct CscGeo {
   int tj0 = 0, tk0 = 0;
   DvceArray2D<Real> tj, tk;
   DvceArray2D<Real> rq;   // cs: Rh(jg, kg, 0, 0) of global cell (jg, kg), row kg n2 + jg
+  // a layered mesh (1:2 x1 interfaces): lf(m, 0 / 1 / 2) the level (log2 of the lateral
+  // factor) of the rows below / of / above block m (local shells < is, is .. ie, > ie;
+  // empty: one grid); lv: this geometry's level (Row: n2, n3 >> lv, dx2, dx3 << lv, the
+  // trig tables the finest row's only)
+  DvceArray2D<int> lf;
+  int lv = 0, is = 0, ie = 0;
+  KOKKOS_INLINE_FUNCTION int Lv(const int m, const int i) const {
+    return lf.extent(0) ? lf(m,(i < is) ? 0 : ((i > ie) ? 2 : 1)) : 0;
+  }
+  KOKKOS_INLINE_FUNCTION CscGeo Row(const int l) const {
+    CscGeo r = *this;
+    if (l == lv) return r;
+    const int u = (l > lv) ? l - lv : lv - l;   // (powers of 2: exact)
+    r.n2 = (l > lv) ? (n2 >> u) : (n2 << u);
+    r.n3 = (l > lv) ? (n3 >> u) : (n3 << u);
+    r.dx2 = (l > lv) ? dx2*(1 << u) : dx2/(1 << u);
+    r.dx3 = (l > lv) ? dx3*(1 << u) : dx3/(1 << u);
+    r.tj = r.tk = DvceArray2D<Real>();
+    r.lv = l;
+    return r;
+  }
   KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {
     return S*(S - 1)/2 + 2 + s;
   }
@@ -385,6 +406,20 @@ KOKKOS_INLINE_FUNCTION void CscLanes(const int n, const SUB &sub, const FN &f) {
 #endif
 }
 
+// a corner (J, K) of the reader's grid on a donor row of the other level gu (cu: gu
+// coarser): in the inward branch when every donor of the band's P U there is (the
+// coarse parent, or all its 2 x 2 (2) children; ScX1Layer).  A theta seam's ghost there
+// (an interpolation of other directions across the seam): not read
+KOKKOS_INLINE_FUNCTION bool CscIn(const CscGeo &gu, const Real nx, const Real ny,
+                                  const Real nz, const int J, const int K, const bool cu) {
+  if (gu.tg && ((cu ? (J >> 1) : 2*J) < 0 || (cu ? (J >> 1) : 2*J) >= gu.n2)) return false;
+  if (cu) return gu.Mr(nx, ny, nz, J >> 1, K >> 1) < 0.0;
+  for (int c = 0; c < ((gu.slab && !gu.z3) ? 2 : 4); ++c) {
+    if (!(gu.Mr(nx, ny, nz, 2*J + c % 2, 2*K + c/2) < 0.0)) return false;
+  }
+  return true;
+}
+
 // the gather of cell (i, jg, kg) of block m in direction n (first: the mesh's inner
 // shell, top: its outer shell), as f(iu, J, K, a): a donor (J, K) of shell iu read with
 // coefficient a (per unit length), or a share without a donor: iu = -1 none swept, -2
@@ -402,12 +437,14 @@ KOKKOS_INLINE_FUNCTION void CscLanes(const int n, const SUB &sub, const FN &f) {
 // corners; -1: only S, returned, nothing visited.  fr: the S x S sub-rays' feet of this
 // (cell, direction) (CscFeet: iu, t, then fj, fk or cs the unit vector xf; 5 each),
 // read instead of traced; fw: they are traced into it, nothing visited
+// (g: the reader's row, g0 the finest one; a layered mesh, CscVisitF)
 template <int VN = 0, typename VX, typename FN, typename PR = int>
 KOKKOS_INLINE_FUNCTION
-int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
-              const int i, const int jg, const int kg, const bool first, const bool top,
-              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
-              int &jb, int &kb, const FN &f, const PR &pre = 0) {
+int CscVisitB(const CscGeo &g, const CscGeo &g0, const Real nx, const Real ny,
+              const Real nz, const int m, const int i, const int jg, const int kg,
+              const bool first, const bool top, const VX &cx1v, const VX &cx1f,
+              const int Sg, const Real *fr, Real *fw, int &jb, int &kb, const FN &f,
+              const PR &pre = 0) {
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
   Real th = 0.0, ph = 0.0, mr = nx, s0 = 0.0, c0 = 0.0, s1 = 0.0, c1 = 0.0;
@@ -592,6 +629,7 @@ int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       }
     }
     const bool win = inw || (iu == i);
+    const int lu = (iu == i) ? g.lv : g0.Lv(m, iu);   // (the donor row's level)
     Real ws = 0.0, wv = 0.0;
     for (int q = 0; q < nq; ++q) {
       const int J = Jq[q], K = Kq[q];
@@ -600,7 +638,8 @@ int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
         ws += wq[q];
         wv += wq[q];
         wq[q] = 0.0;
-      } else if (!win || g.Mr(nx, ny, nz, J, K) < 0.0) {
+      } else if (!win || ((lu == g.lv) ? (g.Mr(nx, ny, nz, J, K) < 0.0)
+                                        : CscIn(g0.Row(lu), nx, ny, nz, J, K, lu > g.lv))) {
         ws += wq[q];
       } else {
         wq[q] = 0.0;
@@ -637,6 +676,22 @@ int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     }, f);
   }
   return S;
+}
+
+// a layered mesh: the reader's row level (CscGeo Row; the donors across a 1:2 x1
+// interface are the band's P U in the reader's grid, ScX1Layer)
+template <int VN = 0, typename VX, typename FN, typename PR = int>
+KOKKOS_INLINE_FUNCTION
+int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
+              int &jb, int &kb, const FN &f, const PR &pre = 0) {
+  if (g.lf.extent(0) == 0) {
+    return CscVisitB<VN>(g, g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg, fr,
+                         fw, jb, kb, f, pre);
+  }
+  return CscVisitB<VN>(g.Row(g.Lv(m, i)), g, nx, ny, nz, m, i, jg, kg, first, top, cx1v,
+                       cx1f, Sg, fr, fw, jb, kb, f, pre);
 }
 
 template <typename VX, typename FN>
