@@ -141,8 +141,10 @@
           // made at every stored ray element before the sweep (HrTdSource), read as the rays)
           auto csx = [&](const int, const int c, const int kk, const int jj,
                          const int ii) -> Real {
-            // (below the ray cut no I^n is kept: the steady chi, S)
-            if (!(tdq_ > 0.0) || ii - is < lcb) return csx0(m,c,kk,jj,ii);
+            // (below the ray cut (mesh shell vray_icut) no I^n is kept: the steady chi, S)
+            if (!(tdq_ > 0.0) || (tdc_ > 0 && (x1f_(m) >> 3)*tdn1_ + ii - is < tdc_)) {
+              return csx0(m,c,kk,jj,ii);
+            }
             if (c == 0) return log(exp(csx0(m,0,kk,jj,ii)) + tdqa_);
             return rdq(kk, jj, ii, d, tdx_);
           };

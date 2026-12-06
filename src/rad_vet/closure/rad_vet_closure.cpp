@@ -703,7 +703,20 @@ void RadiationVet::HrTdAccept() {
     std::swap(vgd_tds.d, vgd_tdp.d);
     vgd_tdh = pm->dt;
   }
-  Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+  // (the swept shells: below the ray cut I^n keeps the last swept, deterministic)
+  if (vray_icut > 0) {
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const ScIView a = vgd_tds, v = vgd_i;
+    const int tc = vray_icut, n1 = id.nx1, is = id.is, w = vgd_w;
+    auto x1f_ = vgd_x1f;
+    par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, vgd_n - 1, 0,
+            id.nx3 + 2*w - 1, 0, id.nx2 + 2*w - 1, 0, a.c1 - 1,
+    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+      if ((x1f_(m) >> 3)*n1 + i - is >= tc && a.Has(m,k,j,i)) a(m,d,k,j,i) = v(m,d,k,j,i);
+    });
+  } else {
+    Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+  }
   if (hr_tdb && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
@@ -719,8 +732,8 @@ void RadiationVet::HrTdAccept() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdSource
-//! \brief hrflux_rays_td, before an accepted step's sweep (after ScCutSet): at every
-//! stored ray element at or above its block's cut, the step's source ln S'_d =
+//! \brief hrflux_rays_td, before an accepted step's sweep: at every stored ray element
+//! at or above the ray cut (mesh shell vray_icut), the step's source ln S'_d =
 //! ln (chi S + g)/(chi + q a0), g = q I^n_d (BDF2: q ((1 + om) I^n - om^2/(1 + om)
 //! I^{n-1}), 0 where that is < 0, counted), over I^n (BDF2: over I^{n-1}, HrTdAccept's
 //! swap then keeps I^n), so the sweep reads it as the rays (one read per point)
@@ -732,12 +745,13 @@ void RadiationVet::HrTdSource() {
   const bool b = vgd_tdw[0] > 0.0;
   const Real q = vgd_tdq, qa = q*(b ? vgd_tdw[0] : 1.0), w1 = vgd_tdw[1], w2 = vgd_tdw[2];
   auto cs_ = vgd_cs;
-  auto lcv_ = vgd_lcv;
+  auto x1f_ = vgd_x1f;
+  const int tc = vray_icut, n1 = id.nx1;
   auto tdl_ = vgd_tdl;
   par_for("vet_hr_tdsrc", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 + 2*w - 1, 0,
           id.nx2 + 2*w - 1, 0, a.c1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-    if (i - is < lcv_(m) || !a.Has(m,k,j,i)) return;
+    if ((tc > 0 && (x1f_(m) >> 3)*n1 + i - is < tc) || !a.Has(m,k,j,i)) return;
     Real g = q*a(m,d,k,j,i);
     if (b) {
       g = q*(w1*a(m,d,k,j,i) - w2*x(m,d,k,j,i));
