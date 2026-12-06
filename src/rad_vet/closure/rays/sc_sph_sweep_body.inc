@@ -62,28 +62,8 @@
 #endif
         // the ray of direction d through cell (k, j, i) on source csx, intensities vix
         auto solve = [&](const DvceArray5D<Real> &csx0, const ScIView &vix) -> Real {
-          // (hrflux_td: log chi + q, log (chi S + g)/(chi + q), g = q I^n_d of the own cell;
-          // BDF2: q a0, q ((1 + om) I^n - om^2/(1 + om) I^{n-1}), blended toward backward
-          // Euler by th where that would be < 0, so S' >= 0 by construction)
-          Real tq = tdq_, tg = 0.0;
-          if (tdq_ > 0.0) {
-            const Real in = tdn_(m,d,k-ks,j-js,i-is);
-            tg = tdq_*in;
-            if (tdw_[0] > 0.0) {
-              const Real gb = tdq_*(tdw_[1]*in - tdw_[2]*tdm_(m,d,k-ks,j-js,i-is));
-              const Real th = (gb < 0.0) ? gb/(gb - tg) : 0.0;
-              if (th > 0.0) Kokkos::atomic_add(&tdl_(0), 1.0);
-              tg = (1.0 - th)*gb + th*tg;
-              tq = (1.0 - th)*tdq_*tdw_[0] + th*tdq_;
-            }
-          }
-          auto csx = [&](const int, const int c, const int kk, const int jj,
-                         const int ii) -> Real {
-            if (!(tdq_ > 0.0)) return csx0(m,c,kk,jj,ii);
-            const Real ch = exp(csx0(m,0,kk,jj,ii));
-            return (c == 0) ? log(ch + tq) : log((ch*exp(csx0(m,1,kk,jj,ii)) + tg)/(ch + tq));
-          };
-          auto rd0 = [&](int kk, const int jj, const int ii, int dq) -> Real {
+          auto rd0 = [&](int kk, const int jj, const int ii, int dq,
+                         const ScIView &vv) -> Real {
             // axisymmetric (nx3 = 1): a phi band column is the own column with the
             // direction rotated by its phi offset
             if (!raw_ && nx3b == 1 && kk != wb) {
@@ -93,7 +73,7 @@
             const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3b) ? 1 : 0);
             const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2b) ? 1 : 0);
             if (ek == 0 && ej == 0) {   // MIR kernel: a mirror row is shifted
-              return vix(m,dq,kk,jj,ii);
+              return vv(m,dq,kk,jj,ii);
             }
             const int oo = 3*(ek + 1) + (ej + 1);
             const int sl = 8*m + ((oo < 4) ? oo : (oo - 1));
@@ -101,7 +81,7 @@
             const int nl = raw_ ? ((ow < 0) ? m : ow) : hl_(sl);
             if (nl < 0) {
               // band copy (the unpack applied the wall map)
-              return vix(m,dq,kk,jj,ii);
+              return vv(m,dq,kk,jj,ii);
             }
             // an on-rank pole partner: its rows reversed about the pole
             const int jn = raw_ ? ((ow < 0) ? jj : own_(m,kk,jj,2))
@@ -111,15 +91,16 @@
             if (wint && wl_(m,kk,jj) != 0) {
               Real v = 0.0;
               for (int t = 0; t < 3; ++t) {
-                v += w3_(m,kk,jj,dq,t)*vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
+                v += w3_(m,kk,jj,dq,t)*vv(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
               }
               return v;
             }
             const int dd = (wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,dq) : dq;
-            return vix(nl,dd,kn,jn,ii);
+            return vv(nl,dd,kn,jn,ii);
           };
           // rdq: direction dq at a stencil cell; rd: the thread's own direction d
-          auto rdq = [&](const int kk, const int jj, const int ii, const int dq) -> Real {
+          auto rdq = [&](const int kk, const int jj, const int ii, const int dq,
+                         const ScIView &vv) -> Real {
             // theta_wall = mirror (flag 2): a theta ghost reads its mirror row (no extra
             // capture: the closure stays below the launch limit)
 #if VET_VGD_BODY_MIR
@@ -134,25 +115,45 @@
                 // own shell is being written); else the periodic read
                 const int je = hi ? (wb + nx2b - 1) : wb;
                 if ((mr_.c(m,kk,je,dq) == 0) == (mr_.c(m,kk,jj,dq) == 0)) {
-                  return rd0(kk,je,ii,dq);
+                  return rd0(kk,je,ii,dq, vv);
                 }
-                return rd0(kk,jj,ii,dq);
+                return rd0(kk,jj,ii,dq, vv);
               }
               const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
               const int jm = ScMirRow(g, hi, wb, nx2b);
-              if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq));}
+              if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq), vv);}
               Real v = 0.0;
               for (int t = 0; t < 3; ++t) {
                 const Real wt = w3_(m,kk,jj,dq,t);
-                if (t == 0 || wt != 0.0) {v += wt*rd0(kk,jm,ii,m3_(m,kk,jj,dq,t));}
+                if (t == 0 || wt != 0.0) {v += wt*rd0(kk,jm,ii,m3_(m,kk,jj,dq,t), vv);}
               }
               return v;
             }
 #endif
-            return rd0(kk,jj,ii,dq);
+            return rd0(kk,jj,ii,dq, vv);
           };
           auto rd = [&](const int kk, const int jj, const int ii) -> Real {
-            return rdq(kk, jj, ii, d);
+            return rdq(kk, jj, ii, d, vix);
+          };
+          // (hrflux_rays_td: the backward-Euler (BDF2) step as a steady characteristic:
+          // log (chi + q), log (chi S + g)/(chi + q) at every point the solve reads chi, S,
+          // g = q I^n_d of that point, read as the rays (rdq) from the step-start snapshot
+          // tds_; BDF2: q a0, q ((1 + om) I^n - om^2/(1 + om) I^{n-1}) (tdp_), blended toward
+          // backward Euler by th where that would be < 0, so S' >= 0 by construction)
+          auto csx = [&](const int, const int c, const int kk, const int jj,
+                         const int ii) -> Real {
+            if (!(tdq_ > 0.0)) return csx0(m,c,kk,jj,ii);
+            const Real in = rdq(kk, jj, ii, d, tds_);
+            Real tg = tdq_*in, tq = tdq_;
+            if (tdw_[0] > 0.0) {
+              const Real gb = tdq_*(tdw_[1]*in - tdw_[2]*rdq(kk, jj, ii, d, tdp_));
+              const Real th = (gb < 0.0) ? gb/(gb - tg) : 0.0;
+              if (th > 0.0 && c == 1) Kokkos::atomic_add(&tdl_(0), 1.0);
+              tg = (1.0 - th)*gb + th*tg;
+              tq = (1.0 - th)*tdq_*tdw_[0] + th*tdq_;
+            }
+            const Real ch = exp(csx0(m,0,kk,jj,ii));
+            return (c == 0) ? log(ch + tq) : log((ch*exp(csx0(m,1,kk,jj,ii)) + tg)/(ch + tq));
           };
           if (csc_.on) {
             // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it
@@ -446,7 +447,7 @@
                 all = all && ok[q];
               }
               const Real im = ScUpwindI(st4, [&](const int kk, const int jj) {
-                return rdq(kk,jj,i,dm);
+                return rdq(kk,jj,i,dm,vix);
               }, ok, all);
               iv = ScInnerFace(st4, fC, i, true, (im < 0.0) ? s0 : isc_(m,k-ks,j-js)*im,
                                bfc, cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0,

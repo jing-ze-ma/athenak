@@ -272,13 +272,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << "rad_vet/lz_telescope = false" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_td") &&
-          pin->GetBoolean("rad_vet","hrflux_td");
-  hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_td_bdf2") &&
-           pin->GetBoolean("rad_vet","hrflux_td_bdf2");
+  hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
+          pin->GetBoolean("rad_vet","hrflux_rays_td");
+  hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
+           pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
   if (hr_td && hr_gdx) {   // (the rays are swept every stage from I^n, not extrapolated)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_td needs hrflux_gd_extrap = false" << std::endl;
+              << "<rad_vet>/hrflux_rays_td needs hrflux_gd_extrap = false" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   csc_on = csc_on || (csc_hr && !hr_gd);

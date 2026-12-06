@@ -25,8 +25,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  const Real tdq_ = vgd_tdq;   // (hrflux_td: q = 1/(c dt), I^n tdn_; 0: steady)
-  auto tdn_ = vgd_tdn, tdm_ = vgd_tdm;   // (BDF2: I^{n-1}, tdw_ its weights, tdl_ count)
+  const Real tdq_ = vgd_tdq;   // (hrflux_rays_td: q = 1/(c dt), I^n tds_; 0: steady)
+  const ScIView tds_ = vgd_tds, tdp_ = vgd_tdp;   // (BDF2: I^{n-1}, tdw_, tdl_ count)
   const Real tdw_[3] = {vgd_tdw[0], vgd_tdw[1], vgd_tdw[2]};
   auto tdl_ = vgd_tdl;
   const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps

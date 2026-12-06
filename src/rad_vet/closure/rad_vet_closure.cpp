@@ -561,7 +561,7 @@ void RadiationVet::TraceRays() {
   } else if (csc_hr && !hr_gd) {
     CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
-    if (hr_td) HrTdStart();
+    if (hr_td) HrTdStart();   // (hrflux_rays_td)
     ScBuild();
     vgd_tdq = 0.0;
     if (cln_scmem) ScTopCopy();
@@ -581,8 +581,10 @@ void RadiationVet::TraceRays() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdStart
-//! \brief hrflux_td: the sweep's q = 1/(c dt) and, at a step's first build, I^n = the
-//! last build's vgd_i (the first step: a static sweep of the start state first)
+//! \brief hrflux_rays_td: the sweep's q = 1/(c dt) (BDF2: its weights) and, at a step's
+//! first build, the snapshot I^n = the last build's vgd_i, interior and band (BDF2: the
+//! one before is I^{n-1}); the first step: a static sweep of the start state first; a
+//! restart: the file's I^n (I^{n-1}) with their bands exchanged (HrTdLoad)
 
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
@@ -590,57 +592,53 @@ void RadiationVet::HrTdStart() {
   if (cln_insteady) return;   // (the steady start: static sweeps)
   auto fatal = [](const std::string &w) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_td: " << w << std::endl;
+              << "<rad_vet>/hrflux_rays_td: " << w << std::endl;
     std::exit(EXIT_FAILURE);
   };
-  if (!t2_beonly) fatal("needs time_scheme = be (the rays: hrflux_td_bdf2)");
+  if (!t2_beonly) fatal("needs time_scheme = be (the rays: hrflux_rays_td_bdf2)");
   if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
     fatal("the slab or spherical-polar sweep only, ring = off");
   }
-  auto &id = pm->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
-  const bool first = !vgd_tdn.is_allocated();
-  // (a restart: I^n (BDF2: and I^{n-1}, dt_{n-1}) from the file, cell-sized in vgd_tdr;
-  // a file without them is refused after cycle 0: one written before the first build
+  if (vgd_i.offc.extent(0) > 0) fatal("not with vet_gd_band_ring (the band is lent)");
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const bool first = !vgd_tds.d.is_allocated();
+  // (a file without I^n is refused after cycle 0: one written before the first build
   // starts as a fresh run)
   const int nr = hr_tdb ? 2*n + 1 : n;
   const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == nr;
   if (first && pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
-  if (first) {
-    Kokkos::realloc(vgd_tdn, nmb, n, id.nx3, id.nx2, id.nx1);
-    if (hr_tdb) {
-      Kokkos::realloc(vgd_tdm, nmb, n, id.nx3, id.nx2, id.nx1);
-      Kokkos::realloc(vgd_tdl, 1);
-    }
-    if (!rf) ScBuild();
+  // (a copy of vgd_i, its layout and values; the layout must not change)
+  auto snap = [&](ScIView &a) {
+    if (a.d.is_allocated() && a.d.extent(0) != vgd_i.d.extent(0)) fatal("ray layout changed");
+    auto dd = a.d.is_allocated() ? a.d : DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
+    a = vgd_i;
+    a.d = dd;
+    Kokkos::deep_copy(a.d, vgd_i.d);
+  };
+  if (first) ScBuild();   // (the start state's static sweep; a restart: the layout)
+  if (first && rf && hr_tdb) {
+    HrTdLoad(vgd_i, n);
+    snap(vgd_tdp);
+    Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, pm->mb_indcs.ks,
+                                               pm->mb_indcs.js, pm->mb_indcs.is));
   }
+  if (first && rf) HrTdLoad(vgd_i, 0);
   const bool fresh = first || pm->time > vgd_tdt;
   if (fresh && hr_tdb && !first) {   // (I^{n-1}: the step before's I^n)
-    std::swap(vgd_tdm, vgd_tdn);
+    std::swap(vgd_tds, vgd_tdp);
     vgd_tdh = vgd_tdd;
   }
   if (fresh) {
-    auto tn = vgd_tdn, tm = vgd_tdm;
-    auto vi = vgd_i;
-    auto vr = vgd_tdr;
-    const int ks = id.ks, js = id.js;
-    const bool mb = rf && hr_tdb;
-    par_for("vet_hr_tdn", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
-            id.nx2 - 1, 0, id.nx1 - 1,
-    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-      tn(m,d,k,j,i) = rf ? vr(m,d,k+ks,j+js,i+is) : vi(m,d,k+w,j+w,i+is);
-      if (mb) tm(m,d,k,j,i) = vr(m,n+d,k+ks,j+js,i+is);
-    });
-    if (mb) {
-      Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, id.ks, id.js, is));
-    }
+    snap(vgd_tds);
+    if (hr_tdb && !vgd_tdp.d.is_allocated()) snap(vgd_tdp);   // (unread until dt_{n-1})
+    if (hr_tdb && !vgd_tdl.is_allocated()) Kokkos::realloc(vgd_tdl, 1);
     vgd_tdt = pm->time;
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdq = 1.0/(c_light*pm->dt);
   vgd_tdd = pm->dt;
   // (BDF2 once I^{n-1} exists; the limiter's count of the step's builds)
-  const Real om = (vgd_tdh > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  const Real om = (hr_tdb && vgd_tdh > 0.0) ? pm->dt/vgd_tdh : 0.0;
   vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
   vgd_tdw[1] = 1.0 + om;
   vgd_tdw[2] = om*om/(1.0 + om);
@@ -651,36 +649,60 @@ void RadiationVet::HrTdStart() {
     MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
-      std::printf("CSC hrflux_td cycle %d: BDF2 limited (cell, d) in the last step's "
-                  "builds %.0f\n", pm->ncycle, nl);
+      std::printf("hrflux_rays_td cycle %d: BDF2 limited reads in the last step's builds "
+                  "%.0f\n", pm->ncycle, nl);
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdRst
-//! \brief hrflux_td: the restart's channels, cell-sized (0 at the ghosts) as csc_rv: the
-//! last build's vgd_i, the next step's I^n (before the first build: the file's, kept)
+//! \fn void RadiationVet::HrTdLoad
+//! \brief a restart: the file's channels c0 .. c0 + n - 1 (vgd_tdr) into a's interior, its
+//! band exchanged as a sweep's (ScHalo, both passes)
 
-void RadiationVet::HrTdRst() {
-  if (!vgd_tdn.is_allocated()) return;
+void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
   const int is = id.is, js = id.js, ks = id.ks;
-  // (BDF2: then the step's I^n, the next I^{n-1}, and its dt in channel 2 n, every cell)
+  auto vr = vgd_tdr;
+  auto va = a;
+  par_for("vet_hr_tdload", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
+          id.nx2 - 1, 0, id.nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    va(m,d,k+w,j+w,i+is) = vr(m,c0+d,k+ks,j+js,i+is);
+  });
+  const bool hw = vgd_hinw;
+  for (int p = 0; p < 2; ++p) {
+    vgd_hinw = (p == 0);
+    ScHalo(a, n, is, id.ie, w, true);
+  }
+  vgd_hinw = hw;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRst
+//! \brief hrflux_rays_td: the restart's channels, cell-sized (0 at the ghosts): the last
+//! build's vgd_i, the next step's I^n; BDF2: then the step's I^n (the next I^{n-1}) and
+//! its dt in channel 2 n (before the first build: the file's, kept)
+
+void RadiationVet::HrTdRst() {
+  if (!vgd_tds.d.is_allocated()) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
+  const int is = id.is, js = id.js, ks = id.ks;
   const bool b = hr_tdb;
   Kokkos::realloc(vgd_tdr, nmb, b ? 2*n + 1 : n, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
   auto vr = vgd_tdr;
   auto vi = vgd_i;
-  auto tn = vgd_tdn;
+  auto tn = vgd_tds;
   const Real dd = vgd_tdd;
   par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
           0, id.nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     vr(m,d,k+ks,j+js,i+is) = vi(m,d,k+w,j+w,i+is);
-    if (b) vr(m,n+d,k+ks,j+js,i+is) = tn(m,d,k,j,i);
+    if (b) vr(m,n+d,k+ks,j+js,i+is) = tn(m,d,k+w,j+w,i+is);
     if (b && d == 0) vr(m,2*n,k+ks,j+js,i+is) = dd;
   });
 }

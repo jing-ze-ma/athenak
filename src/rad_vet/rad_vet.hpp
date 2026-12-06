@@ -728,7 +728,7 @@ class RadiationVet {
                 const int fo);
   DvceArray5D<Real> &RstFv() {
     if (csc_on) {CscUnpack(); return csc_rv;}   // (csc: cell-sized, csc_nx unpacked)
-    if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_td: the last build, as csc)
+    if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_rays_td: the last build)
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -1787,24 +1787,28 @@ class RadiationVet {
   bool hr_gdx = false;            // (hrflux_gd_extrap)
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
-  // hrflux_td (gd rays, CSCNEXT s8): time-dependent rays, backward Euler: the sweep's chi,
-  // S become chi + q, (chi S + q I^n_d)/(chi + q), q = 1/(c dt), I^n_d the cell's own
-  // (vgd_tdn (m, d, k, j, i), active cells, copied from vgd_i at a step's first build;
-  // vgd_tdt its step start, not in the dt_retry checkpoint: a retry keeps I^n; HrTdStart)
+  // hrflux_rays_td (gd rays): time-dependent gd short characteristics, backward Euler
+  // (hrflux_rays_td_bdf2: BDF2): the sweep's chi, S at every point it reads them become
+  // chi + q, (chi S + q I^n_d)/(chi + q), q = 1/(c dt), I^n_d of that point read as the
+  // rays from vgd_tds, the last build's vgd_i (interior and band) copied at a step's first
+  // build.  Not csc: no conservative transport, no reach cap, no lagged feet (CSCNEXT s8).
+  // vgd_tdt the snapshot's step start; it, vgd_tds/tdp and vgd_tdh are not in the dt_retry
+  // checkpoint, so a retry keeps the step's I^n (HrTdStart)
   bool hr_td = false;
   Real vgd_tdq = 0.0, vgd_tdt = -1.0e300;
-  DvceArray5D<Real> vgd_tdn;
-  // hrflux_td_bdf2: BDF2 (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om =
-  // dt/dt_{n-1}, I^{n-1} vgd_tdm; per (cell, d) toward backward Euler where the source
-  // would turn negative (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE);
-  // vgd_tdd the dt of the last build, vgd_tdh dt_{n-1} (0: none yet)
+  ScIView vgd_tds;
+  // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
+  // I^{n-1} vgd_tdp; per point toward backward Euler where the source would turn negative
+  // (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE); vgd_tdd the dt of
+  // the last build, vgd_tdh dt_{n-1} (0: none yet)
   bool hr_tdb = false;
-  DvceArray5D<Real> vgd_tdm;
+  ScIView vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdd = 0.0, vgd_tdh = 0.0;
-  DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n: the last build, HrTdRst)
+  DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
   void HrTdRst();
+  void HrTdLoad(ScIView &a, const int c0);
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
