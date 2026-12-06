@@ -285,6 +285,12 @@ void RadiationVet::RingPreShift() {
 //! (counted); linear in the moments, so face sums stay single-valued and conservative
 
 void RadiationVet::RingMoments() {
+  if (csc_on || csc_hr) {   // (CscInit's need, before a ring sweep reaches the rays)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/csc or hrflux needs a fixed set: vet_gd_rotate_dt = 0, "
+              << "ring = off" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
