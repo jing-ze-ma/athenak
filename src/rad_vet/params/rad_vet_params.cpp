@@ -378,6 +378,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         !pin->DoesParameterExist("rad_vet","lz_telescope")) {
       pin->SetBoolean("rad_vet", "lz_telescope", false);
     }
+    // (csc rays hold state: a fixed set, RingMoments' FATAL in closure/rad_vet_closure_ring
+    // .cpp:290; gd rays run the ring and the rotation)
+    if (pin->DoesParameterExist("rad_vet","hrflux_rays") &&
+        pin->GetString("rad_vet","hrflux_rays") == "csc") {
+      if (!pin->DoesParameterExist("rad_vet","ring")) pin->SetString("rad_vet","ring","off");
+      if (!pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
+        pin->SetReal("rad_vet", "vet_gd_rotate_dt", 0.0);
+      }
+    }
   }
   // ---- scheme = clean (rad_vet_tasks.cpp), the only scheme of a fresh implicit run
   const bool nw = !global_variable::restart_run;
