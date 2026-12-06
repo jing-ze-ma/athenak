@@ -308,8 +308,11 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hq = hr_q;
   x.hrt = hr_t;
   x.hqm = hr_qm;
-  x.hrs[0] = hr_s[0];
-  x.hrs[1] = hr_s[1];
+  for (int d = 0; d < 2; ++d) {
+    x.hsv[d] = hr_sv[d];
+    x.hsx[d] = hr_sx[d];
+    x.hso[d] = hr_so[d];
+  }
   x.hrr = csc_rzx;
   x.hwb = hr_wb;
   x.hbw = vgd_w;

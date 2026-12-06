@@ -1745,7 +1745,11 @@ class RadiationVet {
   DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
   int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
   DvceArray5D<Real> hr_c, hr_s[2];   // (hrflux, sph: the readers' pairs, the theta and
-                                     //  phi faces' donor tables: HrShapesSph)
+                                     //  phi faces' donor tables of a chunk: HrShapesSph)
+  DvceArray1D<Real> hr_sv[2];        // (hr_s kept: each face's nonzero slots in slot
+  DvceArray1D<int> hr_sx[2];         //  order, values and slots, the face's start << 20
+  DvceArray4D<int64_t> hr_so[2];     //  | count, hr_sn in use: HrCompact)
+  int64_t hr_sn[2] = {0, 0};
   DvceArray5D<Real> hr_qb, hr_wb;    // (hrflux, sph: hr_q; CLF_W of the x1 faces and the
                                      //  work vectors, with the lateral band: HrBand)
   void HrBand(const DvceArray5D<Real> &a, const int c0, const int nc, DvceArray5D<Real> &b,
@@ -1753,6 +1757,7 @@ class RadiationVet {
   void HrShapes();
   void HrShapesSph();
   void HrShapesCsFaces(const int D, const int i0, const int i1, const int nch);
+  void HrCompact(const int D, const int i0, const int i1, const int ns);
   void HrCellFlux(const int e);
   void HrFaceF();
   void HrSweep();

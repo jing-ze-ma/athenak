@@ -381,7 +381,7 @@ void RadiationVet::HrShapes() {
     });
     return;
   }
-  if (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n) {
+  if (!keep && (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n)) {
     Kokkos::realloc(hr_q, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   auto q_ = hr_q;
@@ -461,6 +461,7 @@ void RadiationVet::HrShapes() {
     };
     if (hr_qb.extent_int(0) != nmb) bn(hr_qb, n);
     if (!keep) HrBand(hr_q, 0, n, hr_qb, 0, csc_rzx);
+    hr_q = DvceArray5D<Real>();   // (sph, cs: read only through the band)
     if (hr_wb.extent_int(0) != nmb) {
       bn(hr_wb, 1 + nw);
       HrBand(cln_fc1.o, CLF_W - CLF_NS, 1, hr_wb, 0, csc_rzx);
@@ -547,19 +548,25 @@ void RadiationVet::HrShapesSph() {
       Kokkos::realloc(a, nmb, s, u0.extent_int(2), u0.extent_int(3), n1);
     }
   };
-  // (the readers' pairs in chunks of shells, a chunk's faces from them; slot nc: V; a
-  // chunk's table within hrflux_table_mb per rank, the same chunks on every rank)
-  const double sh = 8.0*nmb*(id.nx3 + 2*b)*(id.nx2 + 2*b)*(nc + 1);   // (bytes per shell)
+  // (the readers' pairs in chunks of shells, a chunk's faces from them, kept by
+  // HrCompact; slot nc: V; a chunk's tables within hrflux_table_mb per rank, the same
+  // chunks on every rank)
+  const int s0 = g.cs ? nc : 3*W;
+  const double sh = 8.0*nmb*((id.nx3 + 2*b)*(id.nx2 + 2*b)*(nc + 1) +
+                             1.0*u0.extent_int(2)*u0.extent_int(3)*(s0 + nc));   // (B/shell)
   int nch = static_cast<int>(std::min(1.0*((id.nx1 + 2)/3), hr_tmb*1048576.0/sh));
-  nch = std::max(1, nch);
+  nch = std::max(1, std::min(nch, static_cast<int>(INT_MAX/(1.0*nmb*u0.extent_int(2)*
+                                                     u0.extent_int(3)*nc))));   // (par_for)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &nch, 1, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
 #endif
   if (hr_c.extent_int(0) != nmb || hr_c.extent_int(4) != (nc + 1)*nch) {
     Kokkos::realloc(hr_c, nmb, 1, id.nx3 + 2*b, id.nx2 + 2*b, (nc + 1)*nch);
   }
-  rl(hr_s[0], g.cs ? nc : 3*W, u0.extent_int(4));
-  rl(hr_s[1], nc, u0.extent_int(4));
+  rl(hr_s[0], s0, nch);
+  rl(hr_s[1], nc, nch);
+  const int64_t cap = hr_sv[0].extent(0) + hr_sv[1].extent(0);
+  hr_sn[0] = hr_sn[1] = 0;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
   auto o_ = vgd_lg.o;
@@ -616,59 +623,125 @@ void RadiationVet::HrShapesSph() {
   ScCsHalo(hr_c, 1, 0, (nc + 1)*nch - 1, true, Rb);   // (the readers beyond the block)
   if (g.cs) {
     for (int D = 1; D <= 2; ++D) HrShapesCsFaces(D, i0, i1, nch);
+    HrCompact(1, i0, i1, s0);
+    HrCompact(2, i0, i1, nc);
     continue;
   }
   // theta faces (k, jf): the pairs whose donor column is k and whose theta path from
-  // row J to the reader's row crosses jf (+ upward)
-  par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, i0, i1,
-  KOKKOS_LAMBDA(const int m, const int k, const int jf, const int i) {
-    for (int s = 0; s < 3*W; ++s) t_(m,s,k,jf,i) = 0.0;
-    if (IsBoundaryFace(*px, 1, m, k, jf, i)) return;
-    const Real af = px->area[1](m,k,jf,i);
-    for (int oj = -Rb; oj < Rb; ++oj) {   // (readers jf - Rb .. jf + Rb - 1)
+  // row J to the reader's row crosses jf (+ upward).  One thread per (face, slot t =
+  // (p, J - jf + R)): its readers in order, at most one pair each (the sum of the
+  // reader-ordered face loop, term for term)
+  par_for("cln_hr_st", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je + 1, 0, 3*W - 1,
+          i0, i1,
+  KOKKOS_LAMBDA(const int m, const int k, const int jf, const int t, const int i) {
+    const int ii = i - i0, p = t/W, jd = jf + t % W - R;   // (the donor's row, unwrapped)
+    const bool bf = IsBoundaryFace(*px, 1, m, k, jf, i);
+    Real f = 0.0;
+    for (int oj = -Rb; oj < Rb && !bf; ++oj) {
+      const int jc = jf + oj, dj = jd - jc + R;   // (readers jf - Rb .. jf + Rb - 1)
+      const Real sg = (jd < jf && jc >= jf) ? 1.0 : ((jc < jf && jd >= jf) ? -1.0 : 0.0);
+      if (dj < 0 || dj >= W || sg == 0.0) continue;
+      if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= (g.n2 >> g.Lv(m, i)))) {
+        continue;
+      }
       for (int ok = -Rb; ok <= Rb; ++ok) {
-        const int jc = jf + oj, kr = k + ok - ks + b, jr = jc - js + b, ii = i - i0;
-        if (!p2 && (o_(m,0) + jc - js < 0 || o_(m,0) + jc - js >= (g.n2 >> g.Lv(m, i)))) {
-          continue;
-        }
-        const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
-        for (int p = 0; p < 3; ++p) {
-          for (int dj = 0; dj < W; ++dj) {
-            const int jd = jc + dj - R;   // (the donor's row, unwrapped)
-            const Real sg = (jd < jf && jc >= jf) ? 1.0 :
-                            ((jc < jf && jd >= jf) ? -1.0 : 0.0);
-            const Real a = c_(m,0,kr,jr,((p*W + dj)*W + R - ok)*nch+ii);
-            if (sg == 0.0 || a == 0.0) continue;
-            t_(m,p*W + jd - jf + R,k,jf,i) += sg*v*a;
-          }
-        }
+        const int kr = k + ok - ks + b, jr = jc - js + b;
+        const Real v = c_(m,0,kr,jr,nc*nch+ii)/px->area[1](m,k,jf,i);
+        const Real a = c_(m,0,kr,jr,((p*W + dj)*W + R - ok)*nch+ii);
+        if (a != 0.0) f += sg*v*a;
       }
     }
+    t_(m,t,k,jf,ii) = f;
   });
   // phi faces (kf, j): the pairs read in row j whose phi path from column K to the
-  // reader's column crosses kf (+ along phi)
-  par_for("cln_hr_sp", DevExeSpace(), 0, nmb - 1, ks, id.ke + 1, js, id.je, i0, i1,
-  KOKKOS_LAMBDA(const int m, const int kf, const int j, const int i) {
-    for (int s = 0; s < nc; ++s) p_(m,s,kf,j,i) = 0.0;
-    if (IsBoundaryFace(*px, 2, m, kf, j, i)) return;
-    const Real af = px->area[2](m,kf,j,i);
-    for (int ok = -Rb; ok < Rb; ++ok) {
-      const int kc = kf + ok, kr = kc - ks + b, jr = j - js + b, ii = i - i0;
-      const Real v = c_(m,0,kr,jr,nc*nch+ii)/af;
-      // (only the donors whose column path crosses kf: s % W below kf - kc + R for a
-      // reader at or above kf, else from it on)
-      const int d0 = (kc >= kf) ? 0 : kf - kc + R, d1 = (kc >= kf) ? kf - kc + R : W;
-      const Real sg = (kc >= kf) ? 1.0 : -1.0;
-      for (int s = 0; s < nc; s += W) {
-        for (int dk = d0; dk < d1; ++dk) {
-          const Real a = c_(m,0,kr,jr,(s + dk)*nch+ii);
-          if (a == 0.0) continue;
-          p_(m,s + dk + kc - kf,kf,j,i) += sg*v*a;
-        }
+  // reader's column crosses kf (+ along phi); one thread per (face, slot): a reader at
+  // or above kf moves the donors s % W below kf - kc + R, one below kf from it on
+  par_for("cln_hr_sp", DevExeSpace(), 0, nmb - 1, ks, id.ke + 1, js, id.je, 0, nc - 1, i0,
+          i1,
+  KOKKOS_LAMBDA(const int m, const int kf, const int j, const int t, const int i) {
+    const int ii = i - i0, jr = j - js + b;
+    const bool bf = IsBoundaryFace(*px, 2, m, kf, j, i);
+    Real f = 0.0;
+    for (int ok = -Rb; ok < Rb && !bf; ++ok) {
+      const int kr = kf + ok - ks + b, dk = t % W - ok;
+      if ((ok >= 0) ? (dk < 0 || dk >= R - ok) : (dk < R - ok || dk >= W)) continue;
+      const Real v = c_(m,0,kr,jr,nc*nch+ii)/px->area[2](m,kf,j,i);
+      const Real a = c_(m,0,kr,jr,(t - ok)*nch+ii);
+      if (a != 0.0) f += ((ok >= 0) ? 1.0 : -1.0)*v*a;
+    }
+    p_(m,t,kf,j,ii) = f;
+  });
+  HrCompact(1, i0, i1, s0);
+  HrCompact(2, i0, i1, nc);
+  }
+  if (hr_sv[0].extent(0) + hr_sv[1].extent(0) > cap && global_variable::my_rank == 0) {
+    const double dn = 1.0*nmb*u0.extent_int(2)*u0.extent_int(3)*u0.extent_int(4);
+    std::printf("<rad_vet> hrflux face tables (rank 0): %lld + %lld nonzero slots, %.4f "
+                "and %.4f of dense, %.1f MB (dense %.1f MB, chunks of %d shells)\n",
+                static_cast<long long>(hr_sn[0]), static_cast<long long>(hr_sn[1]),
+                hr_sn[0]/(dn*s0), hr_sn[1]/(dn*nc),
+                12.0*(hr_sv[0].extent(0) + hr_sv[1].extent(0))/1048576.0,
+                8.0*dn*(s0 + nc)/1048576.0, nch);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrCompact
+//! \brief hrflux, sph and cs: keep the faces along D (1: theta / xi, 2: phi / eta) of
+//! shells i0 .. i1 from the chunk's dense table hr_s[D-1] (ns slots): each face's
+//! nonzero slots (any bits but +0) in slot order, so HrStreamSph sums the same terms in
+//! the same order.  hr_so: the face's start << 20 | count; the lists grow by chunk (to
+//! the shells' estimate once, then kept)
+
+void RadiationVet::HrCompact(const int D, const int i0, const int i1, const int ns) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ks = id.ks, js = id.js, nmb = pmy_pack->nmb_thispack, ni = i1 - i0 + 1;
+  const int nk = id.nx3 + (D == 2), nj = id.nx2 + (D == 1);
+  if (ns >= (1 << 20)) {
+    std::cout << "### FATAL ERROR <rad_vet> hrflux face tables: " << ns << " slots per face "
+              << "(csc_rzx too large for HrCompact's count field)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  if (hr_so[D-1].extent_int(0) != nmb) {
+    Kokkos::realloc(hr_so[D-1], nmb, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  }
+  auto t_ = hr_s[D-1];
+  auto o_ = hr_so[D-1];
+  const int64_t b0 = hr_sn[D-1];
+  int64_t nn = 0;
+  Kokkos::parallel_scan("cln_hr_sn", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                        nmb*nk*nj*ni),
+  KOKKOS_LAMBDA(const int f, int64_t &u, const bool fin) {
+    const int ii = f % ni, j = js + (f/ni) % nj, k = ks + (f/(ni*nj)) % nk;
+    const int m = f/(ni*nj*nk);
+    int64_t c = 0;
+    for (int s = 0; s < ns; ++s) {
+      c += (t_(m,s,k,j,ii) != 0.0 || Kokkos::signbit(t_(m,s,k,j,ii))) ? 1 : 0;
+    }
+    if (fin) o_(m,k,j,i0 + ii) = ((b0 + u) << 20) | c;
+    u += c;
+  }, nn);
+  const int64_t need = b0 + nn;
+  if (need > static_cast<int64_t>(hr_sv[D-1].extent(0))) {
+    const int64_t est = static_cast<int64_t>(1.05*need*id.nx1/(i1 - id.is + 1));
+    Kokkos::resize(hr_sv[D-1], std::max(need, est));
+    Kokkos::resize(hr_sx[D-1], std::max(need, est));
+  }
+  auto v_ = hr_sv[D-1];
+  auto x_ = hr_sx[D-1];
+  par_for("cln_hr_sf", DevExeSpace(), 0, nmb - 1, ks, ks + nk - 1, js, js + nj - 1, i0, i1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    int64_t q = o_(m,k,j,i) >> 20;
+    for (int s = 0; s < ns; ++s) {
+      const Real a = t_(m,s,k,j,i - i0);
+      if (a != 0.0 || Kokkos::signbit(a)) {
+        v_(q) = a;
+        x_(q) = s;
+        ++q;
       }
     }
   });
-  }
+  hr_sn[D-1] = need;
 }
 
 //----------------------------------------------------------------------------------------
@@ -713,8 +786,8 @@ void RadiationVet::HrShapesCsFaces(const int D, const int i0, const int i1,
   Kokkos::parallel_reduce("cln_hr_cs", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
       DevExeSpace(), {0, ks, js, i0}, {nmb, ku, ju, i1 + 1}),
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, int &dr) {
-    for (int s = 0; s < nc; ++s) t_(m,s,k,j,i) = 0.0;
     const int pm = bl_(m,0), j0 = bl_(m,1), k0 = bl_(m,2), ii = i - i0;
+    for (int s = 0; s < nc; ++s) t_(m,s,k,j,ii) = 0.0;
     const int kh = k - ks + b, jh = j - js + b, kl = kh - (D == 2), jl = jh - (D == 1);
     int q1, a1, t1, q2, a2, t2;
     if (!glob(m, kl, jl, q1, a1, t1) || !glob(m, kh, jh, q2, a2, t2)) return;
@@ -766,7 +839,7 @@ void RadiationVet::HrShapesCsFaces(const int D, const int i0, const int i1,
             ++dr;
             continue;
           }
-          t_(m,((s/(W*W))*W + dj)*W + dk,k,j,i) += sg*v*a;
+          t_(m,((s/(W*W))*W + dj)*W + dk,k,j,ii) += sg*v*a;
         }
       }
     }
