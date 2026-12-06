@@ -52,7 +52,7 @@ int FvMirror(const DvceArray2D<Real> &dir_, const int d0, const int nd, const in
 //! \struct RayIntensity
 //! \brief sc ray intensities in the mesh layout without a copy: vgd_i, the first ghost
 //! layer from gl (side 0: j = js - 1, 1: k = ks - 1; six: also 2, 3 high j, k and 4, 5
-//! low, high i)
+//! low, high i; x1g: 2, 3 low, high i)
 
 struct RayIntensity {
   RadiationVet::ScRag vi;
@@ -60,12 +60,17 @@ struct RayIntensity {
   int ok, og, ks, js;
   bool six = false;
   int ke = 0, je = 0, is = 0, ie = 0;
+  bool x1g = false;
   // (the ghost side of (k, j, i) or -1, and its two indices)
   KOKKOS_INLINE_FUNCTION
   int Side(const int k, const int j, const int i, int &r, int &t) const {
     if (j < js || (six && j > je)) {r = k - ks; t = i; return (j < js) ? 0 : 2;}
     if (k < ks || (six && k > ke)) {r = j - js; t = i; return (k < ks) ? 1 : 3;}
-    if (six && (i < is || i > ie)) {r = k - ks; t = j - js; return (i < is) ? 4 : 5;}
+    if ((six || x1g) && (i < is || i > ie)) {
+      r = k - ks;
+      t = j - js;
+      return ((i < is) ? 4 : 5) - (six ? 0 : 2);
+    }
     return -1;
   }
   KOKKOS_INLINE_FUNCTION
@@ -196,20 +201,21 @@ void RadiationVet::RayFaceSums() {
   // seam); ring: two slots (sets blk mod 2) with cln_scmem
   const int ns2 = (cln_ring && cln_scmem) ? 2 : 1;
   const int doff = (ns2 == 1) ? 0 : cln_rqm*n;
-  // gl: one radial MeshBlock, or several with the sweep's r faces (vgd_spfs: no x1
-  // ghost is read; sp: no reflecting top): vgd_i itself plus exchanged first ghost
-  // layers, low theta, phi only (cubed sphere, six: all faces), in direction chunks
+  // gl (sp: no reflecting top): vgd_i itself plus exchanged first ghost layers, low
+  // theta, phi only (cubed sphere, six: all faces; x1g, several radial MeshBlocks without
+  // the sweep's r faces: also low, high r), in direction chunks
   const bool six = x.cub && vgd_nb1 == 1 && !cln_scmem;
-  const bool gl = (x.sph && !axi && pmy_pack->pmesh->three_d &&
-                   (vgd_nb1 == 1 || vgd_spfs) && !cln_scmem) || six;
-  RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie};
+  const bool gl = (x.sph && !axi && pmy_pack->pmesh->three_d && !cln_scmem) || six;
+  const bool x1g = gl && !six && vgd_nb1 > 1 && !vgd_spfs;
+  RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie, x1g};
   if (gl) {
     const int ng = indcs.ng;
     // (cubed sphere: chunks of clean_halo_vars/4, the build's largest scratch)
     const int nc = std::min(n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
     const int nt = std::max(ke - ks + 1, je - js + 1);
     // (persistent scratch; gl's unwritten rows stay zero, ch is written before read)
-    cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n, six ? 6 : 2, nt,
+    cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n,
+                                              six ? 6 : (x1g ? 4 : 2), nt,
                                               std::max(cs.extent_int(4), je - js + 1));
     gi.gl = cln_gdgl;
     // (over the ring's Delta, or (six) cln_st off the arena, where it fits: dead here)
@@ -233,7 +239,7 @@ void RadiationVet::RayFaceSums() {
       SolveFor("cln_gd_chc", nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         if (j >= js + ng && j <= je - ng && k >= ks + ng && k <= ke - ng &&
-            !(six && (i < is + ng || i > ie - ng))) {
+            !((six || x1g) && (i < is + ng || i > ie - ng))) {
           return;
         }
         const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
@@ -247,11 +253,12 @@ void RadiationVet::RayFaceSums() {
         if (six && t <= ke - ks) gg(m,d0+c,2,t,i) = ch(m,c,ks+t,je+1,i);
         if (six && t <= je - js) gg(m,d0+c,3,t,i) = ch(m,c,ke+1,js+t,i);
       });
-      if (!six) continue;
+      if (!six && !x1g) continue;
+      const int sx = six ? 4 : 2;   // (the low r side's row)
       par_for("cln_gd_glr", DevExeSpace(), 0, nmb1, 0, nd - 1, ks, ke, js, je,
       KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
-        gg(m,d0+c,4,k-ks,j-js) = ch(m,c,k,j,is-1);
-        gg(m,d0+c,5,k-ks,j-js) = ch(m,c,k,j,ie+1);
+        gg(m,d0+c,sx,k-ks,j-js) = ch(m,c,k,j,is-1);
+        gg(m,d0+c,sx+1,k-ks,j-js) = ch(m,c,k,j,ie+1);
       });
     }
   } else {
