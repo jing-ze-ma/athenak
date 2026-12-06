@@ -420,7 +420,8 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   const int nmx = std::max(ns, nr);
   // vgd_raw: kept lists and bounds per (shell, pass, depth) of the current direction
   // set, made at the first exchange; pack / unpack run over kept values only
-  const int key = (2*i + (inw ? 1 : 0))*(vgd_w + 1) + wq;
+  const int key = (2*i + (inw ? 1 : 0))*(vgd_w + 1) + wq +
+                  (vgd_lvgate ? (vgd_hlv + 1)*2*(indcs.nx1 + 2*indcs.ng)*(vgd_w + 1) : 0);
   auto &cf = vgd_gbcf[vgd_raw ? key : -1];
   auto &cb = vgd_gbcb[vgd_raw ? key : -1];
   // the lists depend on the cut key (last entry); a cut change remakes the lists of the

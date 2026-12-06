@@ -538,8 +538,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       auto mark = [&](const int pr, const int ir, const int lr) {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
-        Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur, 0,
-                                                                      vgd_shn[pr]),
+        const bool lg = rw && vgd_lvgate;   // (the swept level's codes only)
+        Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
+            lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
           int t = L_(c);
           const int d = t % n;
@@ -629,6 +630,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;
+    vgd_lvgate = gbx && nst > 1 && !rga && !xffs;
     // remote partners over MPI: the interior / edge split (vgd_mid), so the next shell's
     // interior runs while this shell's messages travel
     // IPC (CUDA): the interior runs on the second stream vgd_es2, concurrent with the
@@ -840,6 +842,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
 #endif
   ScRingSweepEnd();
+  vgd_lvgate = false;
 }
 #undef VET_VGD_FSP
 #undef VET_VGD_XRG

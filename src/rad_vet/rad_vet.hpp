@@ -1474,6 +1474,9 @@ class RadiationVet {
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hpb[2];
   int vgd_htag[2][6] = {{-1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1} };
   int vgd_hlast = 1, vgd_hsweep = 0, vgd_hlv = 0;
+  // several x1 levels, raw exact band, no ring: each level's exchange carries only its
+  // own blocks' reads (lists keyed by level; other levels' bands are not touched)
+  bool vgd_lvgate = false;
   int vgd_hnext[4] = {-1, 0, 0, 0};
   void ScHcPrep(const int slot, const int i0, const bool inw0, const int ws,
                 const int lv);
