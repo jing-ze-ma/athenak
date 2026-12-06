@@ -248,6 +248,17 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   // (cs: the normal's component c, S_c/A)
   const Real nc = x.cub ? sv[c]/af : (dir == c);
   if (!IsOpenFace(x, m, 2*dir + s)) {
+    // (a reflecting wall: its normal stress only, D's shear odd across it, so the wall
+    // puts no torque on the radiation: n.D.n E n)
+    if (FaceBc(x, m, 2*dir + s) == VET_IBC_REFLECT) {
+      Real dn = 0.0;
+      for (int a = 0; a < 3 && x.cub; ++a) {
+        for (int b = 0; b < 3; ++b) {
+          dn += sv[a]*sv[b]*x.cs(m,CLN_D11+((a == b) ? a : 2 + a + b),k,j,i)/(sa*sa);
+        }
+      }
+      return nc*(x.cub ? dn : x.cs(m,CLN_D11+dir,k,j,i))*ec(0);
+    }
     if (nc == 0.0 || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) return dd(0)*ec(0);
     const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
                                         : 0.5/InvDx(x, dir, m);
