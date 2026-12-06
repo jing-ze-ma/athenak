@@ -772,7 +772,18 @@ void RadiationVet::HrCellFlux(const int e) {
       // sph phi's L_z: ring, as cs)
       if (x.sph || (!x.cub && !x.hgd)) {   // (slab: csc rays; gd: the x1max shadow pile-up)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-        const Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i);
+        Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i);
+        // (a reflecting face (FaceSource's F = 0): the trunk's cell F, CellVector's mean of
+        // its faces, the other face's energy flux; not c E g of a lagged g)
+        const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
+        const bool rl = c < x.nf && p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
+                        FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
+        const bool rh = c < x.nf && p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
+                        FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
+        if (rl || rh) {
+          tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
+               FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+        }
         const Real df = (w < 1.0) ?
             w*(q*fo + ae[c] + (ct + sx)*tg - (dd + sx)*x.hrf(m,c,k,j,i))/(dd + w*sx) :
             tg - x.hrf(m,c,k,j,i);
