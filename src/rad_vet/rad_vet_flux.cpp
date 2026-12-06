@@ -887,6 +887,7 @@ void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
+  x.xq = -1;   // (xdonor: the central cross flux, as WriteBack's xc; else F_v has none)
   const bool dok = cln_dok, ff = hr_ff;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
