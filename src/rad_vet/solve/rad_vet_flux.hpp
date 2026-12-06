@@ -255,7 +255,11 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   // diffusion limit's d(D E)/dl = -chi phi/c)
   // (cs: the normal's component c, S_c/A)
   const Real nc = x.cub ? sv[c]/af : (dir == c);
-  if (!IsOpenFace(x, m, 2*dir + s)) {
+  // (closure_form = eddington | sphere: an open face as a flux face with its boundary
+  // flux, so the cell's F is the mean of its faces' fluxes, the trunk's CellVector; the
+  // outflow's k+ E of an isotropic closure is no atmosphere's top)
+  const bool opn = IsOpenFace(x, m, 2*dir + s);
+  if (!opn || x.han) {
     // (a reflecting wall: its normal stress only, D's shear odd across it, so the wall
     // puts no torque on the radiation: n.D.n E n)
     if (FaceBc(x, m, 2*dir + s) == VET_IBC_REFLECT) {
@@ -267,11 +271,14 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       }
       return nc*(x.cub ? dn : x.cs(m,CLN_D11+dir,k,j,i))*ec(0);
     }
-    if (nc == 0.0 || FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX) return dd(0)*ec(0);
+    if (nc == 0.0 || (!opn && FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX)) {
+      return dd(0)*ec(0);
+    }
     const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
                                         : 0.5/InvDx(x, dir, m);
     return dd(0)*ec(0) + (s ? -1.0 : 1.0)*nc*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
-           FaceSource(x, dir, m, kf, jf, iff);
+           (opn ? FaceFlux(x, e, dir, m, kf, jf, iff, true)
+                : FaceSource(x, dir, m, kf, jf, iff));
   }
   const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :

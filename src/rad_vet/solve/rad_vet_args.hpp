@@ -336,6 +336,7 @@ struct SolveArgs {
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool hr;                     // hrflux: the qd LO (HrCellFlux), half ranges of csc rays
   bool hgd = false;            // (hrflux_rays = gd: every face the upwind cells' own)
+  bool han = false;            // (hrflux, closure_form = eddington | sphere: no rays)
   bool hpt = false;            // (hrflux_pi_tau: HrPi's D E faces in optical depth)
   bool hff;                    // hrflux_face_f: face F = Phi, telegraph branch (HrFaceF)
   bool wz = false;             // (HrFaceF, hrflux_trunk_telegraph: FaceFlux at w = 0)
