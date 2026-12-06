@@ -680,7 +680,8 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
       std::vector<int> key;
       Kokkos::View<int*, DevMemSpace> s0, l;
       std::vector<int> id;   // (each listed ring's global index)
-      int n = 0;
+      std::vector<int> pos;  // (its slot among the rings several ranks hold, else -1)
+      int n = 0, ns = 0;
     };
     static RingCsr *cc = nullptr;   // (released at Kokkos::finalize, as ScratchMap)
     if (cc == nullptr) {
@@ -709,6 +710,16 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
       }
       s0.push_back(nt);
       cc->n = static_cast<int>(s0.size()) - 1;
+      // the rings held by several ranks (the only ones to merge), in ring order
+      std::vector<int> occ(ng, 0);
+      for (int r : cc->id) occ[r] = 1;
+#if MPI_PARALLEL_ENABLED
+      MPI_Allreduce(MPI_IN_PLACE, occ.data(), ng, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+      cc->ns = 0;
+      for (int r = 0; r < ng; ++r) occ[r] = (occ[r] > 1) ? cc->ns++ : -1;
+      cc->pos.clear();
+      for (int r : cc->id) cc->pos.push_back(occ[r]);
       cc->s0 = Kokkos::View<int*, DevMemSpace>("cln_hrr0", s0.size());
       cc->l = Kokkos::View<int*, DevMemSpace>("cln_hrrl", lst.size());
       auto h0 = Kokkos::create_mirror_view(cc->s0);
@@ -746,15 +757,17 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
     });
     if (!one) {   // (the rings' partials merged over the ranks: AllMerge, as below)
       auto hp = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rp);
-      std::vector<RS> g(2*ng);
+      std::vector<RS> g(2*cc->ns);
       for (auto &s : g) s.Init();
       for (int r = 0; r < nr; ++r) {
-        for (int c = 0; c < 2; ++c) g[2*cc->id[r] + c].Join(hp(r,c));
+        for (int c = 0; c < 2 && cc->pos[r] >= 0; ++c) g[2*cc->pos[r] + c].Join(hp(r,c));
       }
-      repro::AllMerge(g.data(), 2*ng);
+      repro::AllMerge(g.data(), 2*cc->ns);
       auto hv = Kokkos::create_mirror_view(rv);
       for (int r = 0; r < nr; ++r) {
-        for (int c = 0; c < 2; ++c) hv(r,c) = g[2*cc->id[r] + c].Value();
+        for (int c = 0; c < 2; ++c) {
+          hv(r,c) = (cc->pos[r] >= 0) ? g[2*cc->pos[r] + c].Value() : hp(r,c).Value();
+        }
       }
       Kokkos::deep_copy(rv, hv);
     }
