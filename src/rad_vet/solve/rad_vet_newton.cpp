@@ -446,7 +446,6 @@ Real RadiationVet::VelocityUpdate() {
   // (layered: the interface faces' terms as the write-back gives them, so the iterate's
   // velocity and force_reference = clean's captured reference are the write-back's)
   if (fa && pmy_pack->pmesh->layered) LayerShare(xh);
-  if (fa) xh.ltq = LayerTorque(xh, CLW_EK);
   xh.fa = fa;
   auto xa = x;
   xa.cub = false;
