@@ -673,7 +673,9 @@ void RadiationVet::MemArenaBind(const bool keep) {
   }
   // (the FluxSolve line temporaries, dead across a closure build, above the binds)
   marena_cv = top;
-  ScratchHook() = [this](const std::string &k, std::size_t b) {return ScratchCarve(k, b);};
+  ScratchHook() = [this](const std::string &k, std::size_t b) {
+    return ScratchCarve(k, b);
+  };
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities" << std::endl;

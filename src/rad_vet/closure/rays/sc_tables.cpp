@@ -537,22 +537,42 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
   } else if (nw != vgd_wsl_l.extent_int(0) && nw > 0) {
     ScFatal("vet_gd_wall_interp: the wall band cells changed (compact wall tables)");
   }
-  m3.sl = vgd_wsl;
-  w3.sl = vgd_wsl;
-  if (m3.v.extent_int(0) != nw + 1) {
-    Kokkos::realloc(m3.v, nw + 1, n3);
-    Kokkos::realloc(w3.v, nw + 1, n3);
+  // fixed rays: a wall cell whose every weight triple is (1, 0, 0) (exact maps) reads
+  // w3's row 0, which holds that triple for every direction: the same values, its own
+  // row not stored (rotating sets: one row per wall cell)
+  std::vector<int> ws(nw + 1, 0);
+  int nr = 0;
+  for (int s = 0; s < nw; ++s) {
+    bool ex = !ScRotOn();
+    for (int q = 0; q < n3 && ex; ++q) {
+      const Real x = H.w3.data()[static_cast<size_t>(l[s])*n3 + q];
+      ex = (q % 3 == 0) ? (x == 1.0) : (x == 0.0 && !std::signbit(x));
+    }
+    ws[s + 1] = ex ? 0 : ++nr;
   }
+  {
+    HostArray3D<int> sw_h("vet_vgd_wslw", H.w.extent(0), H.w.extent(1), H.w.extent(2));
+    for (int s = 0; s < nw; ++s) {sw_h.data()[l[s]] = ws[s + 1];}
+    vgd_wslw = Kokkos::create_mirror_view_and_copy(DevMemSpace(), sw_h);
+  }
+  m3.sl = vgd_wsl;
+  w3.sl = vgd_wslw;
+  if (m3.v.extent_int(0) != nw + 1) {Kokkos::realloc(m3.v, nw + 1, n3);}
+  if (w3.v.extent_int(0) != nr + 1) {Kokkos::realloc(w3.v, nr + 1, n3);}
   auto ld = vgd_wsl_l;
   auto hm_ = H.m3;
   auto hw_ = H.w3;
   auto m_ = m3.v;
   auto w_ = w3.v;
+  Kokkos::View<int *, HostMemSpace, Kokkos::MemoryUnmanaged> wh(ws.data(), nw + 1);
+  auto wr_ = Kokkos::create_mirror_view_and_copy(DevMemSpace(), wh);
   // (H is pinned host memory the device reads; same values as the dense copy)
   par_for("vet_vgd_wallup", ex, 0, nw - 1, 0, n3 - 1,
   KOKKOS_LAMBDA(const int s, const int q) {
     m_(s + 1,q) = hm_.data()[static_cast<size_t>(ld(s))*n3 + q];
-    w_(s + 1,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];
+    const int r = wr_(s + 1);
+    if (r > 0) {w_(r,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];}
+    if (s == 0) {w_(0,q) = (q % 3 == 0) ? 1.0 : 0.0;}
   });
   if (sync) {ex.fence();}
 }
