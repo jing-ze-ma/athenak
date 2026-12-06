@@ -250,11 +250,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
     csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
   }
-  // hrflux_face_f (read only when named; TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2): the
-  // face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w) share the
-  // telegraph with an implicit upwind memory F_v^n
-  hr_ff = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_face_f") &&
-          pin->GetBoolean("rad_vet","hrflux_face_f");
+  // hrflux_face_f (hrflux; default true, USER 12-06, not with hrflux_rays = gd; TDHOLO6
+  // c3, tdholo/HANDBACK6.md ROUND 2): the face energy flux is the staggered momentum F_f
+  // (HrFaceF), its (1 - w) share the telegraph with an implicit upwind memory F_v^n
+  hr_ff = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_face_f") ?
+                     pin->GetBoolean("rad_vet","hrflux_face_f") : !hr_gd);
   if (pin->DoesParameterExist("rad_vet","hrflux_ray_drag")) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_ray_drag retired (USER 12-06): c3 uses the rows' force"
