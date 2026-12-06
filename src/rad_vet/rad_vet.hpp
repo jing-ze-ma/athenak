@@ -1233,6 +1233,8 @@ class RadiationVet {
   bool marena_k2 = false;     // t2k2, t2pf2 in it (zeroed in stage 1's WriteBack)
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
+  int64_t marena_cv = 0;     // ScratchCarve: Reals of the arena given out (above binds)
+  void *ScratchCarve(const std::string &k, std::size_t b);   // ScratchHook's provider
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }
