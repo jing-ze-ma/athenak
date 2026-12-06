@@ -260,6 +260,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // face_thin), so E = J of the rays carries the sweep's face flux
   hr_gdc = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") &&
            pin->GetBoolean("rad_vet","hrflux_gd_consistency");
+  // (gd on the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux, as csc's;
+  // lz_telescope reads face momenta hrflux has not: wb_cs 0.17 c_s with it)
+  if (hr_gd && pmy_pack->pmesh->use_cubed_sphere && cln_lzt) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux on the cubed sphere with lz_telescope: name "
+              << "rad_vet/lz_telescope = false" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
