@@ -1,0 +1,3 @@
+2026-12-06 08:30:28 m35zams T BIN f002890c524f5d9344a12cd01f5f2cd8 prov c1fdc84975b8ecf2895788e64ee61684f71f079b deck b093164e K: time/ndiag=1 rad_vet/time_scheme=sdirk2 rad_vet/clean_retry_budget=true time/tlim=700 time/nlim=100000 output2/dt=350 output3/dt=350 output2/bin_double=true output3/bin_double=true output9/id=vet_face9
+2026-12-06 08:32:03 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: time=700 cycle=202
+rst before delete: 2

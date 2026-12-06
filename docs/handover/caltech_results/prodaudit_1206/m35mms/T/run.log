@@ -1,0 +1,3 @@
+2026-12-06 07:02:46 m35mms T BIN f002890c524f5d9344a12cd01f5f2cd8 prov c1fdc84975b8ecf2895788e64ee61684f71f079b deck 0adb0b3e K: time/ndiag=1 time/tlim=3000 time/nlim=100000 output2/dt=1500 output3/dt=1500 output2/bin_double=true output3/bin_double=true output9/id=vet_face9
+2026-12-06 07:07:39 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: time=3000 cycle=250
+rst before delete: 2
