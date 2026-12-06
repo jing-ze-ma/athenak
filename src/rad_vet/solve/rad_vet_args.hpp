@@ -323,7 +323,7 @@ struct SolveArgs {
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   DvceArray4D<Real> vol;       // cell volumes
-  DvceArray4D<Real> ltq;       // layered sp: the interface torque's m_phi (LayerTorque)
+  DvceArray4D<Real> ltq;       // layered sp: LayerTorque (lz_spin's X)
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
   DvceArray4D<Real> dxf[3];    // distances between the cell centres across those faces
   DvceArray2D<Real> x1v, x1f;  // cell-centre (volume centroid) and face radii

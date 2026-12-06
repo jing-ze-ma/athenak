@@ -368,6 +368,41 @@ def t_layer_rays(c):
     return out
 
 
+def t_layer_spin(c):
+    """star_small on the production BSG's layers (layer_f 2:1:2, rows 1:2:1, blocks of 64
+    along x1; floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: the largest
+    |v_phi| of the first coarse row (i 192) over that of the rows two cells below and
+    above it (v3_ratio; LayerTorque's L_z is lz_spin's rigid rotation, no interface cell
+    kicked); 5 cycles + a restart bitwise (maxdiff_restart); lz_spin = false a named FATAL
+    (fatal); no CLEAN WARNING."""
+    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
+         'hydro/merge_lat_diag': None, 'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
+         'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
+         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 64, 'time/nlim': 10, 'output2/dcycle': 5,
+         'output3/dcycle': 5}
+    a = star_run(c, 'straight', o, ranks=4)
+    r = star_run(c, 'restarted', dict(o, **{'time/nlim': 5, 'output9/file_type': 'rst',
+                                             'output9/dcycle': 5}), ranks=4)
+    rst = sorted(vett.glob_rst(r))[-1]
+    for f in vett.bins(r) + vett.hsts(r):
+        os.remove(f)
+    star_run(c, 'restarted', {'time/nlim': 10}, ranks=4, restart=os.path.relpath(rst, r))
+    for f in vett.glob_rst(r):
+        os.remove(f)
+    v = np.abs(vett.last_bin(a, 'hydro_w')['velz'])
+    out = dict(v3_ratio=v[:, :, 192].max()/max(v[:, :, 190].max(), v[:, :, 194].max()),
+               maxdiff_restart=vett.compare_dirs(a, r, last_only=True)[1],
+               warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
+                            for d in (a, r)), fatal=0)
+    try:
+        star_run(c, 'nospin', dict(o, **{'time/nlim': 1, 'rad_vet/lz_spin': 'false'}))
+    except RuntimeError:
+        log = open(os.path.join(c.dir, 'nospin', 'run.log')).read()
+        out['fatal'] = int('FATAL' in log and 'lz_spin = false on a layered' in log)
+    return out
+
+
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
     NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
@@ -2845,6 +2880,7 @@ TESTS = [  # name, function, in --quick
     ('dt_retry', t_dt_retry, True),
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
+    ('layer_spin', t_layer_spin, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),
