@@ -796,16 +796,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_hxb_ngroup", vgd_hxb_ngroup);
   v.value("vgd_hxb_nrealloc", vgd_hxb_nrealloc);
   v.value("vgd_ipc_on", vgd_ipc_on);
-  v.value("vgd_ipc_state", vgd_ipc_state);
-  v.value("vgd_ipc_cs", vgd_ipc_cs);
-  v.value("vgd_ipc_half", vgd_ipc_half);
   v.value("vgd_ipc_n", vgd_ipc_n);
-  v.dual("vgd_ipc_prb", vgd_ipc_prb);
-  v.dual("vgd_ipc_psig", vgd_ipc_psig);
-  v.dual("vgd_ipc_phalf", vgd_ipc_phalf);
-  v.dual("vgd_ipc_pcs", vgd_ipc_pcs);
-  v.dual("vgd_ipc_pslot", vgd_ipc_pslot);
-  v.value("vgd_ipc_open", vgd_ipc_open);
   v.value("vgd_mid", vgd_mid);
   v.value("vgd_gbmk", vgd_gbmk);
   v.view("vgd_edl", vgd_edl);
@@ -939,6 +930,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_sig : long long *
 //   vgd_ipc_err : int *
 //   vgd_ipc_seq : long long (protocol counter, kept monotonic)
+//   vgd_ipc_state, _cs, _half, _prb, _psig, _phalf, _pcs, _pslot, _open : the IPC
+//     regions (ScIpcRegrow may remake them within a step: kept)
 //   vgd_hlp : ScHlPend
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tabf : std::future<void>
