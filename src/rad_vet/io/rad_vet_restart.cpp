@@ -179,7 +179,7 @@ int RadiationVet::Time2RstNchWant() {
          + (cln_extrap ? 2*RstNq() + 1 : 0)         // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
-         + (((cln_fsolve && cln_fkin) || hr_ff) ? 6 : 0)       // stag fkin: d and its K1
+         + (((cln_fsolve && cln_fkin) || hr_tg) ? 6 : 0)       // stag fkin: d and its K1
          + (cscz_on ? kCsczN : 0)                   // csc_zones: zone, G, reference
          + RstNfv();                                    // the rays' intensities
 }
@@ -365,7 +365,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // clean_stag_fkin: the energy flux memory d of the three face families (CLF_N + 3),
   // then its slope K1 (CLF_KD); before the first solve, those read from the file
   // (hrflux_face_f: the telegraph branch's memory F_v in its place)
-  if ((cln_fsolve && cln_fkin) || hr_ff) {
+  if ((cln_fsolve && cln_fkin) || hr_tg) {
     for (int d = 0; d < 3; ++d) {
       auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);
       if (!cln_init && cln_rstd.extent_int(0) >= m0 + nmb) {
@@ -555,7 +555,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= nr + nq + 1;
   }
-  if ((cln_fsolve && cln_fkin) || hr_ff) {   // (InitArrays copies it to the face arrays)
+  if ((cln_fsolve && cln_fkin) || hr_tg) {   // (InitArrays copies it to the face arrays)
     const int nd = t2_rstd3 ? 3 : 6;
     if (ch < nd) {
       if (cln_rstd.extent_int(0) != nmb) {   // (zeroed: K1_d = 0 for a version-1 file)
