@@ -709,10 +709,10 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
 //! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
-//! The F_phi a cell takes off its row (sph hrflux_ray_drag: the rays' share; cs: the
-//! thin share) moves L_z R V dF (1/c^2 + h chi_T/c); each ring (sph: along x3; cs: the x1
-//! shell) gets its sum back as the w-weighted rigid rotation dF = -w R d (HrRingSums,
-//! exact and layout-invariant), so L_z is exact with no ledger and F_phi stays bounded
+//! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
+//! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
+//! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger
+//! and F_phi stays bounded
 
 void RadiationVet::HrCellFlux(const int e) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -729,7 +729,7 @@ void RadiationVet::HrCellFlux(const int e) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool rng = (x.sph && x.hrd) || x.cub;   // (the ring channels N, D, w R)
+  const bool rng = x.cub;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
   Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -743,9 +743,6 @@ void RadiationVet::HrCellFlux(const int e) {
       fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
     }
     ToHydroFrame(x, m, k, j, i, fn, true);
-    // (hrflux_ray_drag: the rays' cell F of CscStep, blended in below)
-    Real fr[3];
-    for (int c = 0; c < 3 && x.hrd; ++c) fr[c] = x.hrf(m,c,k,j,i);
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
@@ -758,21 +755,10 @@ void RadiationVet::HrCellFlux(const int e) {
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
       x.hrf(m,c,k,j,i) = (q*fo - dv)/(q + x.op(m,VET_OP_T,k,j,i)/x.c);
-      // (hrflux_ray_drag: the rows' F where the faces are thick, the rays' where they
-      // stream, by the energy flux's own w (its two faces' mean): opaque cells thermalise
-      // the rays (no drag) and only the rows see an opaque surface's stress; momentum by
-      // the face F's identity, no thin-share exception)
-      if (x.hrd) {
-        const Real w = (c >= x.nf) ? 1.0 : 0.5*(x.fc[c](m,CLF_W,k,j,i) +
-            x.fc[c](m,CLF_W,k+(c == 2),j+(c == 1),i+(c == 0)));
-        const Real df = w*(fr[c] - x.hrf(m,c,k,j,i));
-        x.hrf(m,c,k,j,i) += df;
-        if (c == 2 && x.sph) HrRingPut(x, rg, q, m, k, j, i, w, LzArm(x, m, k, j, i), df);
-      }
       // (sph, r and theta: the thin share w of the rays' own flux factor times c E, the
       // x1 faces' mean w; its momentum is not exact, the USER's thin-share exception;
       // phi stays the rows', L_z exact)
-      if (x.sph && c < 2 && !x.hrd) {
+      if (x.sph && c < 2) {
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
         const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i) - x.hrf(m,c,k,j,i));
         x.hrf(m,c,k,j,i) += df;
@@ -868,9 +854,7 @@ void RadiationVet::HrCellFlux(const int e) {
 //! keep the telegraph branch's flux (HrBranch) as the next step's memory F_v (CLF_N + 3),
 //! a converged solve's only; a sdirk2 stage's also its slope (CLF_KD, CLF_KD + 1), as
 //! clean_stag_fkin's d (FluxMemoryInc), and both tied across MeshBlock faces (CsFaceTie).
-//! The gas's drag is HrCellFlux's (called before): the rows' with the thin share, or
-//! with hrflux_ray_drag the w blend of the rows and the csc rays' cell drag, the Pi
-//! jumps then following from the F-row identity (a phi ring's mean: HrCellFlux's rings)
+//! The gas's drag is HrCellFlux's (called before): the rows' with the thin share
 
 void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -979,8 +963,7 @@ void RadiationVet::HrBooks(const int phase) {
       }
       if (!bnd) return;
       if (c > 0) {
-        // (hrflux_ray_drag: the gas's share is the rays' drag, hr_f)
-        sum += h*v*(x.op(m,VET_OP_T,k,j,i)*(x.hrd ? x.hrf(m,c-1,k,j,i) : fy(false))/x.c -
+        sum += h*v*(x.op(m,VET_OP_T,k,j,i)*fy(false)/x.c -
                     HrCurv(x, CLW_X, c - 1, m, k, j, i));
       }
       for (int dir = 0; dir < x.nf; ++dir) {
@@ -1034,12 +1017,8 @@ void RadiationVet::HrBooks(const int phase) {
     const Real sc = hr_b0[4+c] + q[8+c] + fabs(q[4+c]);
     r[c] = (q[c] - hr_b0[c] + q[4+c])/((sc > 0.0) ? sc : 1.0);
   }
-  // (hrflux_face_f: momentum is exact by the F-row identity, its Pi jumps; dp_bnd is
-  // the momentum the closure's boundary Pi leaves unaccounted, h times a force)
-  for (int c = 1; c < 4 && hr_rd; ++c) r[c] = q[c] - hr_b0[c] + q[4+c];
-  std::printf("HRFLUX books cycle %d res_E %.3e %s %.3e %.3e %.3e\n",
-              pmy_pack->pmesh->ncycle, r[0], hr_rd ? "dp_bnd" : "res_p", r[1], r[2],
-              r[3]);
+  std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
+              pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);
 }
 
 }  // namespace radvet

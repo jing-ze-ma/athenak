@@ -302,7 +302,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hr = csc_hr;
   x.hgd = hr_gd;
   x.hff = hr_ff;
-  x.hrd = hr_rd;
   x.hrf = hr_f;
   x.hrg = hr_g;
   x.hrb = hr_b;

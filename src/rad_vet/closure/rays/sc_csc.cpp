@@ -241,7 +241,6 @@ void RadiationVet::CscInit() {
        " a periodic x1 slab, open x2 / x3 slab faces;");
   // (hrflux: the rays are the closure only, swept per stage from the step's I^n)
   need(t2_beonly || csc_hr, " time_scheme other than be;");
-  need(!hr_rd || !vgd_csg, " hrflux_ray_drag on the cubed sphere;");
   need(!vgd_csg || (!cscz_on && !csc_em), " csc_zones or csc_emit on the cubed sphere;");
   // (hrflux: the qd LO's cell F rows on the Cartesian slab, spherical polar or the cubed
   // sphere; no F of the face solve, no emission step)
@@ -1812,17 +1811,9 @@ void RadiationVet::CscStep() {
   const Real cdt = c_light*dt;
   auto xw_ = csc_xw, bw_ = csc_bw;
   const bool mir = csc_mir;
-  const bool hr = csc_hr, s2c = s2 && mir && csc_k.q > 0.0, hff = hr_rd;
+  const bool hr = csc_hr, s2c = s2 && mir && csc_k.q > 0.0;
   const int ick = vray_icut;
   const Real dts = dt_sub;
-  const int nfd = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);   // (hff: the mesh's dims)
-  // (hrflux_ray_drag: the rays' cell F, Cartesian or (r, theta, phi), into hr_f: the
-  // gas's drag h chi_T F/c, CellMomentumChange)
-  if (hff && hr_f.extent_int(0) != nmb1 + 1) {
-    Kokkos::realloc(hr_f, nmb1 + 1, 3, u0.extent_int(2), u0.extent_int(3),
-                    u0.extent_int(4));
-  }
-  auto hf_ = hr_f;
   auto cx1f_ = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   par_for("vet_csc_mom", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1877,12 +1868,10 @@ void RadiationVet::CscStep() {
         nx_(s,n+d) = (nb > 0.0) ? ew*dir_(d,3)*bw_(sd,d)/nb : ew*dir_(d,3);
       }
     }
-    if (hr && !hff) return;   // (hrflux: the rays are the closure's shapes only)
-    auto put = [&](const int c, const Real v) {
-      if (hff) {hf_(m,c,k,j,i) = v;} else {u0_(m,VET_F1+c,k,j,i) = v;}
-    };
+    if (hr) return;   // (hrflux: the rays are the closure's shapes only)
+    auto put = [&](const int c, const Real v) {u0_(m,VET_F1+c,k,j,i) = v;};
     if (g.slab) {
-      for (int c = 0; c < 3; ++c) {put(c, (hff && c >= nfd) ? 0.0 : cl*f[c]);}
+      for (int c = 0; c < 3; ++c) {put(c, cl*f[c]);}
     } else {
       const Real th = g.Th(o_(m,0) + j - js), ph = g.Ph(o_(m,1) + k - ks);
       const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
