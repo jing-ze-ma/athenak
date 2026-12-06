@@ -1,0 +1,34 @@
+2026-12-05 16:25:02 build start
+BUILD hrf2 rc=143 wall=5429 s TUs=283
+8-nvcc warning : Support for offline compilation for architectures prior to '<compute/sm/lto>_75' will be removed in a future release (Use -Wno-deprecated-gpu-targets to suppress warning).
+9-[  2%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_Core.cpp.o
+10:[  2%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_Error.cpp.o
+11-[  2%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_ExecPolicy.cpp.o
+12-[  3%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_HostBarrier.cpp.o
+13-[  3%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_HostSpace.cpp.o
+14-[  3%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_HostSpace_deepcopy.cpp.o
+15-[  4%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_HostThreadTeam.cpp.o
+16-[  4%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_MemoryPool.cpp.o
+17--- Configured git information in /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrf2/build_hrf2/kokkos/generated/Kokkos_Version_Info.cpp
+18-[  4%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_Profiling.cpp.o
+19-[  5%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_SharedAlloc.cpp.o
+20-[  5%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_Stacktrace.cpp.o
+21-[  5%] Built target AlwaysCheckGit
+22-[  5%] Building CXX object kokkos/core/src/CMakeFiles/kokkoscore.dir/impl/Kokkos_hwloc.cpp.o
+BUILD_FAIL hrf2
+2026-12-05 17:55:31 NO GATE PASS, stop
+--- retry (try 1 TIMEOUT at bx.sh -t 90, cold ccache)
+2026-12-05 17:56:16 build start
+BUILD hrf2 rc=0 wall=1743 s TUs=24
+BUILD_OK hrf2 md5=5341a9f4949d2d42cca77475bf4ca9da prov=d3bd1b2e22f8282a1948a611550c1ff72904baab
+GATE PASS hrf2: athena_hrf2_d3bd1b2e2 md5 5341a9f4 node hpc-sm-02-11 pass1=3.722e-11 log date 12-05 18:25:33 end: Terminating on cycle limit
+2026-12-05 18:25:54 ARMS LAUNCHED
+         STEPID     NAME PARTITION     USER      TIME NODELIST
+      9439582.6 hrf2_drv       gpu   jingze     29:38 hpc-sm-02-11
+     9439582.10  hrf_smi       gpu   jingze      0:21 hpc-sm-02-11
+     9439582.11    hrf_T       gpu   jingze      0:20 hpc-sm-02-11
+     9439582.12    hrf_N       gpu   jingze      0:20 hpc-sm-02-11
+     9439582.13    hrf_O       gpu   jingze      0:20 hpc-sm-02-11
+  9439582.batch    batch       gpu   jingze   6:16:36 hpc-sm-02-11
+ 9439582.extern   extern       gpu   jingze   6:16:36 hpc-sm-02-11
+2026-12-05 18:28:02 ALL DONE
