@@ -167,11 +167,12 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           for (int a = c.ta(q); a < c.ta(q + 1); ++a) {
             const int e = c.te(a);
             const Real we = c.tw(a);
-            if (far(e)) {continue;}
-            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped)
+            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped,
+            // before the costlier reach test)
             if (!vsh && c.so.extent(0) &&
                 !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
+            if (far(e)) {continue;}
             CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f,
                       sq(e), jc0, kc0,
@@ -181,13 +182,11 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           }
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
-          if (far(e)) {continue;}
+          // (f with x = 0 adds nothing either)
           if (!vsh && c.so.extent(0) &&
               !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
-                     g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {
-            f(ic, jc, kc, 0.0, vsh, vl);
-            continue;
-          }
+                     g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
+          if (far(e)) {continue;}
           CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
                     jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
