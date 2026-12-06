@@ -355,6 +355,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // false: the strict test
   hr_bud = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_budget") ||
                       pin->GetBoolean("rad_vet","hrflux_budget"));
+  // hrflux_pass0_budget (read only when named): pass 0 without a closure pass in the
+  // trunk's closure-pass norm (newton_closure_budget: budget, 0.1 newton_conv_max), not strict
+  hr_p0b = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pass0_budget") &&
+           pin->GetBoolean("rad_vet","hrflux_pass0_budget");
   // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
   csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
            pin->GetBoolean("rad_vet","csc_emit");
