@@ -625,6 +625,7 @@ void RadiationVet::FaceBracket() {
   CsLateralStress(CLW_Z);
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
   const bool fari = cln_foxa;   // (face_opacity_x1)
+  const int frt = cln_frt;   // (face_ray_tau)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
@@ -691,9 +692,15 @@ void RadiationVet::FaceBracket() {
         const Real hl = hc(k-dk, j-dj, il), hr = hc(k, j, i);
         const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
         const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*
-                       exp(-tg[(fr0 > 0.0) ? 0 : 1]);
+                       exp(-((frt == 1) ? fmin(tg[0], tg[1]) : tg[(fr0 > 0.0) ? 0 : 1]));
         const Real ga = (tg[(fr0 > 0.0) ? 2 : 3] - 1.0)*fy;
         fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fy + ga);
+        if (frt == 2) {   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
+          const int u = (fr0 > 0.0) ? 0 : 1;
+          const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
+          fy += b*(tg[2]*x.cs(m,CLN_HP+dir,k-dk,j-dj,il)*x.cs(m,CLN_JR,k-dk,j-dj,il) +
+                   tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*x.cs(m,CLN_JR,k,j,i) - fy);
+        }
       }
       // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
       // tilted into the face half ranges in proportion to their sizes (the shrinking one
