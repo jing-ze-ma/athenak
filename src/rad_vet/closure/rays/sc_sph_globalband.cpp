@@ -337,13 +337,17 @@ void RadiationVet::ScGlobalBandInit() {
     }
   }
   // vet_gd_halo_ipc (vgd_raw): kept-list exchanges GPU-driven over IPC, one receive
-  // region per partner (largest dense receive segment); collective
+  // region per partner (its dense receive segment); collective
   if (vgd_raw && vgd_ipc_on && vgd_hcomp > 0 && vgd_ipc_state == 0) {
     // ring_fuse: room for both cross-fade sets (ScGbHaloX)
-    size_t cs = 1;
-    for (int p = 0; p < np; ++p) {cs = std::max<size_t>(cs, 1ULL*vgd_cspm[p]*vgd_n);}
-    if (cln_rfuse) {cs *= 2;}
-    ScIpcInit(vgd_csprk, cs, std::max(np, 1)*cs);
+    size_t cs = 1, half = 0;
+    std::vector<size_t> cap(np);
+    for (int p = 0; p < np; ++p) {
+      cap[p] = 1ULL*vgd_cspm[p]*vgd_n*(cln_rfuse ? 2 : 1);
+      cs = std::max(cs, cap[p]);
+      half += cap[p];
+    }
+    ScIpcInit(vgd_csprk, cs, std::max<size_t>(half, 1), cap);
   }
   vgd_gbcf.clear();
   vgd_gbcb.clear();
@@ -581,13 +585,11 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     for (int p = 0; p < np; ++p) {b0.v[p] = cb[4*p]; b1.v[p] = cb[4*p + 1];}
     auto prb = vgd_ipc_prb.d_view;
     auto phalf = vgd_ipc_phalf.d_view;
-    auto pcs = vgd_ipc_pcs.d_view;
     auto psig = vgd_ipc_psig.d_view;
     auto ls_ = cf[0], lr_ = cf[1];
     long long *sig = vgd_ipc_sig;
     int *err = vgd_ipc_err;
     const Real *rb = vgd_ipc_rbuf + par*vgd_ipc_half;
-    const size_t cs = vgd_ipc_cs;
     for (int p = 0; p < np; ++p) {
       vgd_nbyte += static_cast<Real>(b1.v[p] - b0.v[p])*sizeof(Real);
       vgd_csvsent += static_cast<double>(b1.v[p] - b0.v[p]);
@@ -595,15 +597,17 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     }
     vgd_ipc_n += 1.0;
     vgd_nexch += 1.0;
-    ScIpcIdx c0{}, c1{};
+    ScIpcIdx c0{}, c1{}, ro{};
     for (int p = 0; p < np; ++p) {c0.v[p] = cb[4*p + 2]; c1.v[p] = cb[4*p + 3];}
+    for (int p = 0; p < np; ++p) {ro.v[p] = static_cast<int>(vgd_ipc_roff[p]);}
+    auto poff = vgd_ipc_poff.d_view;
     const int nS = cb[4*np], nR = cb[4*np + 1];
     auto pk = KOKKOS_LAMBDA(const int o) {
       int p = 0;
       while (p < np_ && !(o >= b0.v[p] && o < b1.v[p])) {++p;}
       if (p == np_) {return;}
       const int e = ls_(o)/nv;
-      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o - b0.v[p]] =
+      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + poff(p) + o - b0.v[p]] =
           a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
     };
     auto up = KOKKOS_LAMBDA(const int o) {
@@ -611,7 +615,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       while (p < np_ && !(o >= c0.v[p] && o < c1.v[p])) {++p;}
       if (p == np_) {return;}
       const int e = lr_(o)/nv;
-      a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[p*cs + o - c0.v[p]];
+      a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[ro.v[p] + o - c0.v[p]];
     };
     // pack, flags, wait, unpack: one kernel on CUDA (as ScGbHaloX), else three
 #if defined(KOKKOS_ENABLE_CUDA)
@@ -792,8 +796,8 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
   if (vgd_ipc_state == 1) {
     // vet_gd_halo_ipc, as ScGbHaloC with the merged pieces
     for (int p = 0; p < np; ++p) {
-      if (static_cast<size_t>(sm.v[p+1] - sm.v[p]) > vgd_ipc_cs ||
-          static_cast<size_t>(rm.v[p+1] - rm.v[p]) > vgd_ipc_cs) {
+      if (sm.v[p+1] - sm.v[p] > vgd_ipc_pcap[p] ||
+          rm.v[p+1] - rm.v[p] > vgd_ipc_roff[p+1] - vgd_ipc_roff[p]) {
         return false;   // no room: the two exchanges
       }
     }
@@ -803,12 +807,13 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
     auto pslot = vgd_ipc_pslot.d_view;
     auto prb = vgd_ipc_prb.d_view;
     auto phalf = vgd_ipc_phalf.d_view;
-    auto pcs = vgd_ipc_pcs.d_view;
+    auto poff = vgd_ipc_poff.d_view;
     auto psig = vgd_ipc_psig.d_view;
     long long *sig = vgd_ipc_sig;
     int *err = vgd_ipc_err;
     const Real *rbp = vgd_ipc_rbuf + par*vgd_ipc_half;
-    const size_t cs = vgd_ipc_cs;
+    ScIpcIdx ro{};
+    for (int p = 0; p < np; ++p) {ro.v[p] = static_cast<int>(vgd_ipc_roff[p]);}
     for (int p = 0; p < np; ++p) {
       vgd_nbyte += static_cast<Real>(sm.v[p+1] - sm.v[p])*sizeof(Real);
       vgd_csvsent += static_cast<double>(sm.v[p+1] - sm.v[p]);
@@ -828,7 +833,7 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
       const int q = b ? lsB_(cc) : lsA_(cc);
       const int e = q/nv;
       const int o = (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
-      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + pslot(p)*pcs(p) + o] =
+      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + poff(p) + o] =
           b ? aB_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i)
             : aA_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i);
     };
@@ -840,7 +845,7 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
       while (p + 1 < npk && rx.v[p+1] <= cc) {++p;}
       const int q = b ? lrB_(cc) : lrA_(cc);
       const int e = q/nv;
-      const Real x = rbp[p*cs + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p])];
+      const Real x = rbp[ro.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p])];
       if (b) {
         aB_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
       } else {

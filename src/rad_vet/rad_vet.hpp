@@ -1610,9 +1610,14 @@ class RadiationVet {
   Real vgd_ipc_n = 0.0;
   DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;
   DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;
+  DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
+  std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
+  std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
-  void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half);
+  // (cap: per-partner region sizes, else np regions of cs)
+  void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
+                 const std::vector<size_t> &cap = {});
   void ScIpcCheck();
   // pending list-path exchange of the overlap (ScHlBegin / ScHlEnd)
   struct ScHlPend {

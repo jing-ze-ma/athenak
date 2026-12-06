@@ -899,7 +899,8 @@ void RadiationVet::ScHaloInit() {
 //! buffer (2 parities x half, cs the partner stride) and flags, handles swapped with
 //! every partner and opened. Off unless every partner is on this node. Collective.
 
-void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half) {
+void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
+                             const std::vector<size_t> &cap) {
   vgd_ipc_state = -1;
 #if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
   const int me = global_variable::my_rank;
@@ -918,6 +919,11 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
   }
   vgd_ipc_cs = cs;
   vgd_ipc_half = half;
+  vgd_ipc_roff.assign(np + 1, 0);
+  for (int p = 0; p < np; ++p) {
+    vgd_ipc_roff[p + 1] = vgd_ipc_roff[p] + static_cast<long long>(cap.empty() ? cs
+                                                                               : cap[p]);
+  }
   if (ok) {
     if (VETG(Malloc)(reinterpret_cast<void **>(&vgd_ipc_rbuf),
                      2*vgd_ipc_half*sizeof(Real))
@@ -948,12 +954,13 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     VETG(IpcMemHandle_t) hb, hs;
     (void)VETG(IpcGetMemHandle)(&hb, vgd_ipc_rbuf);
     (void)VETG(IpcGetMemHandle)(&hs, vgd_ipc_sig);
-    struct Info {VETG(IpcMemHandle_t) b, s; long long half, cs; int slot;};
+    struct Info {VETG(IpcMemHandle_t) b, s; long long half, cs, off, cap; int slot;};
     std::vector<Info> mine(np), theirs(np);
     std::vector<MPI_Request> rq(2*np);
     for (int p = 0; p < np; ++p) {
       mine[p] = Info{hb, hs, static_cast<long long>(vgd_ipc_half),
-                     static_cast<long long>(vgd_ipc_cs), p};
+                     static_cast<long long>(vgd_ipc_cs), vgd_ipc_roff[p],
+                     vgd_ipc_roff[p + 1] - vgd_ipc_roff[p], p};
       MPI_Irecv(&theirs[p], sizeof(Info), MPI_BYTE, prk[p], 7010, vgd_comm, &rq[p]);
     }
     for (int p = 0; p < np; ++p) {
@@ -966,6 +973,8 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     vgd_ipc_phalf = DualArray1D<long long>("vet_vgd_ipc_phalf", std::max(np, 1));
     vgd_ipc_pcs = DualArray1D<long long>("vet_vgd_ipc_pcs", std::max(np, 1));
     vgd_ipc_pslot = DualArray1D<int>("vet_vgd_ipc_pslot", std::max(np, 1));
+    vgd_ipc_poff = DualArray1D<long long>("vet_vgd_ipc_poff", std::max(np, 1));
+    vgd_ipc_pcap.assign(np, 0);
     vgd_ipc_open.assign(2*np, nullptr);
     for (int p = 0; p < np; ++p) {
       void *pb = nullptr, *ps = nullptr;
@@ -980,6 +989,8 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
       vgd_ipc_phalf.h_view(p) = theirs[p].half;
       vgd_ipc_pcs.h_view(p) = theirs[p].cs;
       vgd_ipc_pslot.h_view(p) = theirs[p].slot;
+      vgd_ipc_poff.h_view(p) = theirs[p].off;
+      vgd_ipc_pcap[p] = theirs[p].cap;
     }
     (void)VETG(GetLastError)();
     vgd_ipc_prb.modify_host(); vgd_ipc_prb.sync_device();
@@ -987,6 +998,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     vgd_ipc_phalf.modify_host(); vgd_ipc_phalf.sync_device();
     vgd_ipc_pcs.modify_host(); vgd_ipc_pcs.sync_device();
     vgd_ipc_pslot.modify_host(); vgd_ipc_pslot.sync_device();
+    vgd_ipc_poff.modify_host(); vgd_ipc_poff.sync_device();
     int g = ok;
     MPI_Allreduce(&ok, &g, 1, MPI_INT, MPI_MIN, vgd_comm);
     ok = g;
