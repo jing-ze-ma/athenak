@@ -299,6 +299,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  // hrflux_pi_tau (opt-in, read when named): HrPi's (1 - w) D E at the face linear in
+  // optical depth (the trunk's HcTauW), not the cells' mean: a 2:1 radial cell jump
+  hr_pt = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pi_tau") &&
+          pin->GetBoolean("rad_vet","hrflux_pi_tau");
   if (pin->DoesParameterExist("rad_vet","hrflux_ray_drag")) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_ray_drag retired (USER 12-06): c3 uses the rows' force"
