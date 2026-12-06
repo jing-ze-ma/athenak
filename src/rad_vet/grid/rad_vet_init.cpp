@@ -478,7 +478,9 @@ const SolveArgs *RadiationVet::DevArgs(const SolveArgs &x, const int s) {
 
 void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int niw,
                                 const int n3, const int n2, const int n1) {
-  marena_on = vgd_on && !csc_hr;   // (hrflux sweeps the rays inside the passes)
+  // (hrflux: the csc rays are swept inside the passes; hrflux_gd_extrap's gd rays are
+  // built as the trunk's extrap1 closure, once per step, read only by its moments)
+  marena_on = vgd_on && (!csc_hr || hr_gdx);
   Kokkos::realloc(iw, nmb, niw, n3, n2, n1);
 }
 
