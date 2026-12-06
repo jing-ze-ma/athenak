@@ -840,7 +840,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // hrflux's pass 0 always, strictly without a closure pass (gd extrap: the budget's row
   // scale holds the streaming c dt/dx E of thin cells, which left their E unconverged)
   const bool cnext = (p.clos1 || csc_hr) && p.n == 0;
-  if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
+  if (cnext) cln_ewr = (cln_c1b && (p.clos1 || hr_p0b)) ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
   cln_layc = false;

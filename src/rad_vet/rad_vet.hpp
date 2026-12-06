@@ -1823,6 +1823,7 @@ class RadiationVet {
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
   bool hr_bud = false;            // (hrflux_budget: PassSetup cln_bon)
+  bool hr_p0b = false;            // (hrflux_pass0_budget: PassSolve's pass 0 norm)
   // (CscBin: per shell list range (codes, c0, c1) its S > 1 items, by shell from offset
   // second[l])
   std::map<std::array<int64_t, 3>, std::pair<DvceArray1D<int>, std::vector<int>>> csc_bin;
