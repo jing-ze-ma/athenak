@@ -1751,6 +1751,7 @@ class RadiationVet {
   DvceArray1D<int> hr_sx[2];         //  order, values and slots, the face's start << 20
   DvceArray4D<int64_t> hr_so[2];     //  | count, hr_sn in use: HrCompact)
   int64_t hr_sn[2] = {0, 0};
+  DvceArray4D<Real> hr_w0;           // (mem_arena: the steady start's last fc1 w, steady)
   DvceArray5D<Real> hr_qb, hr_wb;    // (hrflux, sph: hr_q; CLF_W of the x1 faces and the
                                      //  work vectors, with the lateral band: HrBand)
   void HrBand(const DvceArray5D<Real> &a, const int c0, const int nc, DvceArray5D<Real> &b,
