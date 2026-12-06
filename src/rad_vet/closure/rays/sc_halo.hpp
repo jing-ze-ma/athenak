@@ -117,29 +117,33 @@ static void ScIpcSet(long long *f, const long long v) {
 // arrival flag >= v, then one fence
 static KOKKOS_INLINE_FUNCTION
 void ScIpcSetN(const unsigned long long *psig, const int *pslot, const int np,
-               const long long v) {
+               const long long v, const unsigned msk = ~0u) {
 #if defined(__CUDA_ARCH__)
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
+    if (!((msk >> p) & 1u)) {continue;}   // (a pair over MPI in this exchange)
     volatile long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     *vf = v;
   }
 #elif defined(__HIP_DEVICE_COMPILE__)
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
+    if (!((msk >> p) & 1u)) {continue;}
     long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     __hip_atomic_store(vf, v, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
   }
 #else
-  (void)psig; (void)pslot; (void)np; (void)v;
+  (void)psig; (void)pslot; (void)np; (void)v; (void)msk;
 #endif
 }
 
 static KOKKOS_INLINE_FUNCTION
-void ScIpcWaitN(const long long *f, const int np, const long long target, int *err) {
+void ScIpcWaitN(const long long *f, const int np, const long long target, int *err,
+                const unsigned msk = ~0u) {
 #if defined(__CUDA_ARCH__)
   const long long t0 = clock64();
   for (int p = 0; p < np; ++p) {
+    if (!((msk >> p) & 1u)) {continue;}
     const volatile long long *vf = f + p;
     while (*vf < target) {
       if (clock64() - t0 > VGD_IPC_SPIN) {*err = 1; return;}
@@ -149,6 +153,7 @@ void ScIpcWaitN(const long long *f, const int np, const long long target, int *e
 #elif defined(__HIP_DEVICE_COMPILE__)
   const long long t0 = wall_clock64();
   for (int p = 0; p < np; ++p) {
+    if (!((msk >> p) & 1u)) {continue;}
     while (__hip_atomic_load(f + p, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM) <
            target) {
       if (wall_clock64() - t0 > VGD_IPC_SPIN_HIP) {*err = 1; return;}
@@ -157,7 +162,7 @@ void ScIpcWaitN(const long long *f, const int np, const long long target, int *e
   }
   __threadfence_system();
 #else
-  (void)f; (void)np; (void)target; (void)err;
+  (void)f; (void)np; (void)target; (void)err; (void)msk;
 #endif
 }
 

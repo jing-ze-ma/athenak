@@ -112,7 +112,7 @@
                 // edge value only if of the ghost's branch (the other branch of the
                 // own shell is being written); else the periodic read
                 const int je = hi ? (wb + nx2b - 1) : wb;
-                if ((mr_(m,kk,je,dq) < 0.0) == (mr_(m,kk,jj,dq) < 0.0)) {
+                if ((mr_.c(m,kk,je,dq) == 0) == (mr_.c(m,kk,jj,dq) == 0)) {
                   return rd0(kk,je,ii,dq);
                 }
                 return rd0(kk,jj,ii,dq);
@@ -311,7 +311,7 @@
               return rd(kk,jj,iu);
             };
             // branch n . r_hat of a stencil cell
-            auto mrq = [&](const int kk, const int jj) -> Real {return mr_(m,kk,jj,d);};
+            auto mrq = [&](const int kk, const int jj) -> int {return mr_.c(m,kk,jj,d);};
             bool bdone = false;
 #if VET_VGD_BODY_MIR && !VET_VGD_SWEEP_SLAB
             // theta_wall = vacuum, upwind point beyond the wall (flag 3): the ray
@@ -421,7 +421,7 @@
               bool ok[4];
               bool all = true;
               for (int q = 0; q < 4; ++q) {
-                ok[q] = (mr_(m,(q < 2) ? k0 : k1,(q % 2 == 0) ? j0 : j1,dm) < 0.0);
+                ok[q] = (mr_.c(m,(q < 2) ? k0 : k1,(q % 2 == 0) ? j0 : j1,dm) == 0);
                 all = all && ok[q];
               }
               const Real im = ScUpwindI(st4, [&](const int kk, const int jj) {
@@ -457,7 +457,7 @@
               bool sure = false;
               if (!sth_ && !pol_ && k0 >= wb && k1 < wb + nx3b && j0 >= wb &&
                   j1 < wb + nx2b) {
-                const Real mo = mr_(m,k,j,d);
+                const Real mo = mr_.a(m,k - wb,j - wb,d);
                 const int djm = (j1 - j > j - j0) ? (j1 - j) : (j - j0);
                 const int dkm = (k1 - k > k - k0) ? (k1 - k) : (k - k0);
                 const Real bd = VET_VGD_SWEEP_SLAB ? 0.0 : (fabs(djm*lg_.Dx2(mbsize, m)) +
@@ -472,8 +472,8 @@
               for (int q = 0; !sure && q < 4; ++q) {
                 const int kk = (q < 2) ? k0 : k1;
                 const int jj = (q % 2 == 0) ? j0 : j1;
-                const Real mq = mrq(kk,jj);
-                ok[q] = want_in ? (mq < 0.0) : (mq >= 0.0);
+                const int mq = mrq(kk,jj);   // (sign class: 0 < 0)
+                ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
               // none (-1): start from the upwind source

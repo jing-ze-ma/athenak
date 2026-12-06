@@ -490,6 +490,7 @@ void RadiationVet::ScInit() {
       vgd_wsh.assign(indcs.nx1 + 2*indcs.ng, 0);
       vgd_wsi.assign(indcs.nx1 + 2*indcs.ng, 0);
       vgd_wso.assign(indcs.nx1 + 2*indcs.ng, 0);
+      vgd_wlv.assign(vgd_nb1, 0);
       int wneed = 0;
       for (int m = 0; m < ((vgd_nb1 > 1) ? nmb : 1); ++m) {
         // shells next to another level: radii from the x1 ghosts
@@ -511,6 +512,9 @@ void RadiationVet::ScInit() {
           wneed = std::max(wneed, wl);
           // (several MeshBlocks along x1: shell l's depth over every block, all ranks)
           vgd_wsh[l] = std::max(vgd_wsh[l], std::min(wl, nmax));
+          if (vgd_nb1 > 1) {
+            vgd_wlv[vgd_x1lv[m]] = std::max(vgd_wlv[vgd_x1lv[m]], std::min(wl, nmax));
+          }
           vgd_wsi[l] = std::max(vgd_wsi[l], std::min(cells(ain), nmax));
           vgd_wso[l] = std::max(vgd_wso[l], std::min(cells(aout), nmax));
         }
@@ -518,7 +522,7 @@ void RadiationVet::ScInit() {
   #if MPI_PARALLEL_ENABLED
       if (vgd_nb1 > 1) {
         MPI_Allreduce(MPI_IN_PLACE, &wneed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
-        for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso}) {
+        for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso, &vgd_wlv}) {
           MPI_Allreduce(MPI_IN_PLACE, v->data(), static_cast<int>(v->size()), MPI_INT,
                         MPI_MAX, MPI_COMM_WORLD);
         }
@@ -563,7 +567,13 @@ void RadiationVet::ScInit() {
   Kokkos::realloc(vgd_wall, nmb, c3w, c2w);
   if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
   Kokkos::realloc(vgd_map, nmb, c3w, c2w, n);
-  Kokkos::realloc(vgd_mr, nmb, c3w, c2w, n);
+  if (vgd_csg) {
+    Kokkos::realloc(vgd_mr, nmb, c3w, c2w, n);
+  } else {   // (sph: ScMrTab)
+    Kokkos::realloc(vgd_mrt.c, nmb, c3w, c2w, n);
+    Kokkos::realloc(vgd_mrt.a, nmb, indcs.nx3, indcs.nx2, n);
+    vgd_mrt.w = vgd_w;
+  }
   if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
   if (vgd_gband || vgd_raw) {ScGlobalBandInit();}   // sph2.inc: after the slots
   if (vgd_thmir) {
@@ -903,7 +913,8 @@ void RadiationVet::ScHaloInit() {
 //! buffer (2 parities x half, cs the partner stride) and flags, handles swapped with
 //! every partner and opened. Off unless every partner is on this node. Collective.
 
-void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half) {
+void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
+                             const std::vector<size_t> &cap) {
   vgd_ipc_state = -1;
 #if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
   const int me = global_variable::my_rank;
@@ -922,6 +933,11 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
   }
   vgd_ipc_cs = cs;
   vgd_ipc_half = half;
+  vgd_ipc_roff.assign(np + 1, 0);
+  for (int p = 0; p < np; ++p) {
+    vgd_ipc_roff[p + 1] = vgd_ipc_roff[p] + static_cast<long long>(cap.empty() ? cs
+                                                                               : cap[p]);
+  }
   if (ok) {
     if (VETG(Malloc)(reinterpret_cast<void **>(&vgd_ipc_rbuf),
                      2*vgd_ipc_half*sizeof(Real))
@@ -952,12 +968,13 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     VETG(IpcMemHandle_t) hb, hs;
     (void)VETG(IpcGetMemHandle)(&hb, vgd_ipc_rbuf);
     (void)VETG(IpcGetMemHandle)(&hs, vgd_ipc_sig);
-    struct Info {VETG(IpcMemHandle_t) b, s; long long half, cs; int slot;};
+    struct Info {VETG(IpcMemHandle_t) b, s; long long half, cs, off, cap; int slot;};
     std::vector<Info> mine(np), theirs(np);
     std::vector<MPI_Request> rq(2*np);
     for (int p = 0; p < np; ++p) {
       mine[p] = Info{hb, hs, static_cast<long long>(vgd_ipc_half),
-                     static_cast<long long>(vgd_ipc_cs), p};
+                     static_cast<long long>(vgd_ipc_cs), vgd_ipc_roff[p],
+                     vgd_ipc_roff[p + 1] - vgd_ipc_roff[p], p};
       MPI_Irecv(&theirs[p], sizeof(Info), MPI_BYTE, prk[p], 7010, vgd_comm, &rq[p]);
     }
     for (int p = 0; p < np; ++p) {
@@ -970,6 +987,8 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     vgd_ipc_phalf = DualArray1D<long long>("vet_vgd_ipc_phalf", std::max(np, 1));
     vgd_ipc_pcs = DualArray1D<long long>("vet_vgd_ipc_pcs", std::max(np, 1));
     vgd_ipc_pslot = DualArray1D<int>("vet_vgd_ipc_pslot", std::max(np, 1));
+    vgd_ipc_poff = DualArray1D<long long>("vet_vgd_ipc_poff", std::max(np, 1));
+    vgd_ipc_pcap.assign(np, 0);
     vgd_ipc_open.assign(2*np, nullptr);
     for (int p = 0; p < np; ++p) {
       void *pb = nullptr, *ps = nullptr;
@@ -984,6 +1003,8 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
       vgd_ipc_phalf.h_view(p) = theirs[p].half;
       vgd_ipc_pcs.h_view(p) = theirs[p].cs;
       vgd_ipc_pslot.h_view(p) = theirs[p].slot;
+      vgd_ipc_poff.h_view(p) = theirs[p].off;
+      vgd_ipc_pcap[p] = theirs[p].cap;
     }
     (void)VETG(GetLastError)();
     vgd_ipc_prb.modify_host(); vgd_ipc_prb.sync_device();
@@ -991,6 +1012,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     vgd_ipc_phalf.modify_host(); vgd_ipc_phalf.sync_device();
     vgd_ipc_pcs.modify_host(); vgd_ipc_pcs.sync_device();
     vgd_ipc_pslot.modify_host(); vgd_ipc_pslot.sync_device();
+    vgd_ipc_poff.modify_host(); vgd_ipc_poff.sync_device();
     int g = ok;
     MPI_Allreduce(&ok, &g, 1, MPI_INT, MPI_MIN, vgd_comm);
     ok = g;
@@ -1003,7 +1025,9 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
               << (ok ? "ON (node-local GPU IPC, GPU-driven per-shell halo of the exact "
                        "lists, no host wait)"
                      : "not possible (a partner off-node, or IPC failed): MPI path")
-              << std::endl;
+              << (ok ? "; receive buffer " +
+                       std::to_string(2*vgd_ipc_half*sizeof(Real)/1.0e9) + " GB on rank 0"
+                     : std::string()) << std::endl;
   }
 #endif
 }
@@ -1015,6 +1039,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
 void RadiationVet::ScIpcCheck() {
 #if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
   if (vgd_ipc_state != 1) {return;}
+  ScIpcRegrow();
   int h = 0;
   (void)VETG(Memcpy)(&h, vgd_ipc_err, sizeof(int), VETG(MemcpyDeviceToHost));
   if (h != 0) {
@@ -1024,6 +1049,44 @@ void RadiationVet::ScIpcCheck() {
               << std::endl;
     MPI_Abort(MPI_COMM_WORLD, 1);
   }
+#endif
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScIpcRegrow
+//! \brief vet_gd_halo_ipc: after a (fenced) build, collective: if any rank had a kept
+//! list beyond its region, every rank remakes its regions (the largest kept receive per
+//! partner + 1/4, at most the dense bound) and swaps the handles again (ScIpcInit)
+
+void RadiationVet::ScIpcRegrow() {
+#if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
+  int g = vgd_ipc_grow ? 1 : 0;
+  MPI_Allreduce(MPI_IN_PLACE, &g, 1, MPI_INT, MPI_MAX, vgd_comm);
+  if (g == 0) {return;}
+  const int np = static_cast<int>(vgd_csprk.size());
+  std::vector<size_t> cap(np);
+  size_t cs = 1, half = 0;
+  for (int p = 0; p < np; ++p) {
+    const size_t r = static_cast<size_t>(vgd_ipc_roff[p+1] - vgd_ipc_roff[p]);
+    const size_t n = (p < static_cast<int>(vgd_ipc_rneed.size())) ? vgd_ipc_rneed[p] : 0;
+    cap[p] = std::min(std::max(r, n + n/4 + 64), vgd_ipc_dcap[p]);
+    cs = std::max(cs, cap[p]);
+    half += cap[p];
+  }
+  // every partner is done with my buffer (fenced builds, then a barrier)
+  (void)VETG(DeviceSynchronize)();
+  MPI_Barrier(vgd_comm);
+  for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)VETG(IpcCloseMemHandle)(q);}}
+  vgd_ipc_open.clear();
+  (void)VETG(Free)(vgd_ipc_rbuf);
+  (void)VETG(Free)(vgd_ipc_sig);
+  (void)VETG(Free)(vgd_ipc_err);
+  vgd_ipc_rbuf = nullptr;
+  vgd_ipc_sig = nullptr;
+  vgd_ipc_err = nullptr;
+  vgd_ipc_grow = false;
+  ScIpcInit(vgd_csprk, cs, std::max<size_t>(half, 1), cap);
+  if (vgd_ipc_state != 1) {ScFatal("vet_gd_halo_ipc: regrow failed");}
 #endif
 }
 
@@ -1101,14 +1164,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     // vgd_rg_wfull (same for both arrays)
     vgd_rg_wfull.assign(c1, 0);
     for (int i = 0; i < c1; ++i) {vgd_rg_wfull[i] = wi_h(i);}
-    // (several levels: the x1 ghost shells keep their band, ScX1Hand's exchange)
-    auto wide = [&](const int i) {return vgd_nb1 > 1 && (i < indcs.is || i > indcs.ie);};
     for (int m = 0; m < a.nmb; ++m) {
       for (int i = 0; i < c1; ++i) {
-        const int wl = wide(i) ? wi_h(i) : 0;
         off_h(m,i) = (i < cg) ? -1 - tth : tot;   // (below cg: ScRagThick)
-        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*
-            (a.nx3 + (sb_h(m,0) + sb_h(m,1))*wl)*(a.nx2 + (sb_h(m,2) + sb_h(m,3))*wl);
+        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*a.nx3*a.nx2;
       }
     }
     const int64_t ncomp = tot;
@@ -1127,14 +1186,14 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
         tot += mx;
       }
     }
-    for (int i = 0; i < c1; ++i) {wi_h(i) = wide(i) ? wi_h(i) : 0;}
+    for (int i = 0; i < c1; ++i) {wi_h(i) = 0;}
     vgd_rg_state.assign(c1, -1);
     vgd_rg_sown.assign(vgd_rg_k, -1);
-    vgd_rg_so.assign(c1, 0);
-    vgd_rg_sn.assign(c1, 0);
-    vgd_rg_sk.assign(c1, 0);
+    vgd_rg_so.assign(c1*vgd_nb1, 0);   // (records per shell and x1 level)
+    vgd_rg_sn.assign(c1*vgd_nb1, 0);
+    vgd_rg_sk.assign(c1*vgd_nb1, 0);
     vgd_rg_lv.assign(c1, -1);
-    vgd_rg_se.assign(c1, -1);
+    vgd_rg_se.assign(c1*vgd_nb1, -1);
     vgd_rg_pend.clear();
     Kokkos::realloc(a.offc, a.nmb, c1);
     Kokkos::realloc(vgd_rg_dsoff, vgd_rg_k, a.nmb);

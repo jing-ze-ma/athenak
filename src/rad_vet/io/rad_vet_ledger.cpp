@@ -437,6 +437,11 @@ void RadiationVet::VetRayReport() {
             << vgd_prk.size() << "; band-clamped lateral reads (ALL ranks, all "
             << "sweeps) "
             << vgd_nclamp_all << std::endl;
+  if (vgd_ipc_state == 1) {
+    std::cout << "<rad_vet> vet_gd_halo_ipc (rank 0): largest kept receive "
+              << vgd_ipc_kfr << " of its partner's region; pair exchanges over MPI (no "
+              << "room yet) " << vgd_ipc_nmpi << std::endl;
+  }
   if (vgd_csg || vgd_gbc) {   // cs or sp global band
     std::cout << "<rad_vet> vet_gd " << (vgd_csg ? "cs" : "global")
               << " band (rank 0): " << ((vgd_cscomp || vgd_gbc) ? "compact" : "dense")
