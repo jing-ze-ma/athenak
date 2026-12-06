@@ -568,6 +568,21 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
   // Cartesian, as the face terms' dm below: the callers take it to the hydro's)
   if (x.hr) {
     for (int d = 0; d < 3; ++d) dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*x.hrf(m,d,k,j,i)/x.c;
+    if (x.cub) {   // (cs: as the trunk's CsVector, the part along the x1 faces' normal K
+      // (the cell's solid-angle centroid) goes along r_hat, c/(K.r_hat); in the meridional
+      // plane, so the phi part and L_z stay exact)
+      Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
+      CsFrame(x, m, k, j, i, q);
+      for (int c = 0; c < 3; ++c) {
+        for (int b = 0; b < 2; ++b) kc[b] += x.g.At<CLG_N>(m,c,k,j,i)*q[b][c];
+        for (int b = 0; b < 3; ++b) f[b] += dm[c]*q[b][c];
+      }
+      const Real kn = std::sqrt(kc[0]*kc[0] + kc[1]*kc[1]);
+      const Real a = (f[0]*kc[0] + f[1]*kc[1])/kn;
+      f[0] += a*(kn/kc[0] - kc[0]/kn);
+      f[1] -= a*kc[1]/kn;
+      for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
+    }
     for (int d = 0; d < 3; ++d) mag[d] = fabs(dm[d]);
     return;
   }
