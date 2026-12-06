@@ -712,9 +712,10 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
 //! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
 //! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger
-//! and F_phi stays bounded
+//! and F_phi stays bounded.  diag = false (VelocityUpdate's per-pass rows): the same
+//! rows without the printed momentum sums (no reduction, no print)
 
-void RadiationVet::HrCellFlux(const int e) {
+void RadiationVet::HrCellFlux(const int e, const bool diag) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
@@ -732,9 +733,7 @@ void RadiationVet::HrCellFlux(const int e) {
   const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
-  Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          (nmb1 + 1)*n3*n2*n1),
-  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
+  auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -821,7 +820,15 @@ void RadiationVet::HrCellFlux(const int e) {
     }
     ToHydroFrame(x, m, k, j, i, sl);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
-  }, dp[0], dp[1]);
+  };
+  const int nt = (nmb1 + 1)*n3*n2*n1;
+  if (diag) {
+    Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt), row,
+                            dp[0], dp[1]);
+  } else {
+    Kokkos::parallel_for("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
+  }
   Real tq = 0.0;
   if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
     DvceArray4D<Real> rb;
@@ -841,7 +848,7 @@ void RadiationVet::HrCellFlux(const int e) {
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
   }
-  if (!x.sph && !x.cub) return;
+  if ((!x.sph && !x.cub) || !diag) return;
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
