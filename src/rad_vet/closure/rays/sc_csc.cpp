@@ -168,6 +168,10 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             const int e = c.te(a);
             const Real we = c.tw(a);
             if (far(e)) {continue;}
+            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K) is skipped)
+            if (!vsh && c.so.extent(0) &&
+                !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
+                       K, false, false)) {continue;}
             CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f,
                       sq(e), jc0, kc0,
@@ -178,6 +182,12 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
           if (far(e)) {continue;}
+          if (!vsh && c.so.extent(0) &&
+              !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
+                     g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {
+            f(ic, jc, kc, 0.0, vsh, vl);
+            continue;
+          }
           CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
                     jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
@@ -581,15 +591,38 @@ void RadiationVet::CscTrig(const int X) {
   auto o_ = vgd_lg.o;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  // (and the gathers' donor boxes for CscBuild's readers, freed after it)
+  Kokkos::realloc(csc_k.rb, nmb, nx3, nx2, nx1, 5*n);
+  auto rb_ = csc_k.rb;
   const CscGeo h = g;
   par_for("vet_csc_sv", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int jg = o_(m,0) + j, kg = o_(m,1) + k;
     for (int d = 0; d < n; ++d) {
-      int jb, kb;
+      int jb, kb, jl = 1 << 20, jh = -(1 << 20), kl = 1 << 20, kh = -(1 << 20), sh = 0;
       sv_(m,k,j,i-is,d) = static_cast<uint8_t>(
-          CscVisitS(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+          CscVisitS(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg,
                     ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
-                    cx1f, -1, jb, kb, [&](const int, const int, const int, const Real) {}));
+                    cx1f, 0, jb, kb, [&](const int iu, const int J, const int K, const Real) {
+        if (iu < 0) return;
+        jl = (J - jg < jl) ? J - jg : jl;
+        jh = (J - jg > jh) ? J - jg : jh;
+        kl = (K - kg < kl) ? K - kg : kl;
+        kh = (K - kg > kh) ? K - kg : kh;
+        if (iu - i + 1 >= 0 && iu - i + 1 <= 2) {
+          sh |= 1 << (iu - i + 1);
+        } else {
+          sh = 64;
+        }
+      }));
+      const int o = 5*d;
+      const bool ok = (sh < 64) && (sh == 0 || (jl > -127 && jh < 127 && kl > -127 &&
+                                                kh < 127));
+      rb_(m,k,j,i-is,o) = ok ? static_cast<int8_t>(sh ? jl : 0) : -128;
+      rb_(m,k,j,i-is,o+1) = static_cast<int8_t>(ok ? (sh ? jh : -1) : 0);
+      rb_(m,k,j,i-is,o+2) = static_cast<int8_t>(ok ? (sh ? kl : 0) : 0);
+      rb_(m,k,j,i-is,o+3) = static_cast<int8_t>(ok ? (sh ? kh : -1) : 0);
+      rb_(m,k,j,i-is,o+4) = static_cast<int8_t>(ok ? sh : 0);
     }
   });
 }
@@ -762,6 +795,7 @@ void RadiationVet::CscBuild() {
       a.mx = fmax(a.mx, fabs(e));
     }
   }, repro::ReproRed<4, Kokkos::HostSpace>(v));
+  csc_k.rb = decltype(csc_k.rb)();   // (CscTrig's boxes: this table's only)
   repro::AllMerge(v.s, 4, &v.mx);
   const Real col = v.s[0].Value(), gat = v.s[1].Value();
   if (global_variable::my_rank == 0) {

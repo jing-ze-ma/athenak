@@ -631,6 +631,31 @@ struct CscK {
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
   DvceArray2D<int> so;   // (m, 0 / 1): the block's first global (jg, kg) (vgd_lg.o)
+  // (CscBuild only) the donors' box of each active (m, k, j, i, d)'s gather, rb(.., 5 d +
+  // e): J - jg low, high, K - kg low, high, the donor shells' bits (iu - i + 1); e = 0
+  // of -128: unknown (empty: none)
+  Kokkos::View<int8_t *****, LayoutWrapper, DevMemSpace> rb;
+  // false: reader (m, k, j, i, d) of this block cannot read donor (iu, J, K) of a raw
+  // (wj, wk: wrapped along a periodic direction, as CscReaders compares) global column
+  KOKKOS_INLINE_FUNCTION bool Can(const int m, const int k, const int j, const int i,
+                                  const int d, const int jg, const int kg, const int iu,
+                                  const int J, const int K, const bool wj,
+                                  const bool wk) const {
+    if (rb.extent(0) == 0 || k < 0 || j < 0 || i < 0 || k >= rb.extent_int(1) ||
+        j >= rb.extent_int(2) || i >= rb.extent_int(3)) {return true;}
+    const int o = 5*d;
+    if (rb(m,k,j,i,o) == -128) {return true;}
+    if (iu - i + 1 < 0 || iu - i + 1 > 2 || !((rb(m,k,j,i,o+4) >> (iu - i + 1)) & 1)) {
+      return false;
+    }
+    auto hit = [](const int lo, const int hi, const int v, const int n, const bool w) {
+      if (!w) {return lo <= v && v <= hi;}
+      if (hi - lo + 1 >= n) {return true;}
+      return lo + CscGeo::Wrap(v - lo, n) <= hi;
+    };
+    return hit(jg + rb(m,k,j,i,o), jg + rb(m,k,j,i,o+1), J, g.n2, wj) &&
+           hit(kg + rb(m,k,j,i,o+2), kg + rb(m,k,j,i,o+3), K, g.n3, wk);
+  }
   // (the table's shell flags are the mesh's inner / outer shell: other flags, 0)
   KOKKOS_INLINE_FUNCTION int Sv(const int m, const int k, const int j, const int i,
                                 const int d, const bool first, const bool top) const {
