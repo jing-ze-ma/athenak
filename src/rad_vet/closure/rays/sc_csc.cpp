@@ -152,16 +152,18 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         };
         Real x = 0.0;
         int jc0, kc0;
-        // (the reader's S when it is a cell of this block: CscTrig's table)
+        // (the reader's block on this rank in m's x1 row, CscTrig's gm; else m)
+        const int mr = c.Mb(m, jc, kc);
+        // (the reader's S when it is a cell of such a block: CscTrig's table)
         auto sq = [&](const int e) {
           if (c.so.extent(0) == 0) {return 0;}
-          return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
+          return c.Sv(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie);
         };
         // (and its sub-ray feet when held, CscFeet)
         auto sf = [&](const int e) -> const Real * {
           if (c.so.extent(0) == 0) {return nullptr;}
-          return c.Feet(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, sq(e));
+          return c.Feet(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, sq(e));
         };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
@@ -175,7 +177,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped,
             // before the costlier reach test)
             if (!vsh && c.so.extent(0) &&
-                !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
+                !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
             if (far(e)) {continue;}
             CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
@@ -189,7 +191,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
           // (f with x = 0 adds nothing either)
           if (!vsh && c.so.extent(0) &&
-              !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
+              !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, ju,
                      g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
           if (far(e)) {continue;}
           CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
@@ -601,6 +603,31 @@ void RadiationVet::CscTrig(const int X) {
   }
   Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
   csc_k.so = vgd_lg.o;
+  {   // (the blocks of each x1 row of this rank by their global lateral cells)
+    auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+    auto xh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_k.ox);
+    std::vector<int> rows;
+    Kokkos::realloc(csc_k.gr, nmb);
+    auto grh = Kokkos::create_mirror_view(csc_k.gr);
+    for (int m = 0; m < nmb; ++m) {
+      const auto it = std::find(rows.begin(), rows.end(), static_cast<int>(xh(m)));
+      grh(m) = static_cast<int>(it - rows.begin());
+      if (it == rows.end()) rows.push_back(xh(m));
+    }
+    Kokkos::deep_copy(csc_k.gr, grh);
+    Kokkos::realloc(csc_k.gm, rows.size(), g.n3, g.n2);
+    auto gmh = Kokkos::create_mirror_view(csc_k.gm);
+    Kokkos::deep_copy(gmh, -1);
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < nx3; ++k) {
+        for (int j = 0; j < nx2; ++j) {
+          const int K = oh(m,1) + k, J = oh(m,0) + j;
+          if (K >= 0 && K < g.n3 && J >= 0 && J < g.n2) gmh(grh(m),K,J) = m;
+        }
+      }
+    }
+    Kokkos::deep_copy(csc_k.gm, gmh);
+  }
   auto sv_ = csc_k.sv;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;

@@ -737,6 +737,16 @@ struct CscK {
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
   Kokkos::View<int **, DevMemSpace> so;   // (m, 0 / 1): the first global (jg, kg)
+  // (CscTrig) the block of this rank holding global lateral cell (J, K) in x1 row gr(m):
+  // gm(gr(m), K, J), -1 none
+  DvceArray1D<int> gr;
+  Kokkos::View<int ***, DevMemSpace> gm;
+  KOKKOS_INLINE_FUNCTION int Mb(const int m, const int J, const int K) const {
+    if (gm.extent(0) == 0 || J < 0 || K < 0 || K >= gm.extent_int(1) ||
+        J >= gm.extent_int(2)) {return m;}
+    const int b = gm(gr(m),K,J);
+    return (b < 0) ? m : b;
+  }
   // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m,
   // k, j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0)
   // .. fw(1) - 1 (the window; outside it traced inline)
