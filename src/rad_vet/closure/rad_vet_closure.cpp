@@ -196,8 +196,16 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
 void RadiationVet::ClosureAfterSolve() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
-  if (t2_solve == VET_T2S_STAGE2) return;
-  if (t2_solve == VET_T2S_STAGE1) {
+  // (hrflux_rays_td, sdirk2: the accepted step's build at t^{n+1}, the last one kept as
+  // the line's t^n, ClosureExtrap)
+  const bool tdl = hr_td && !t2_beonly && vgd_tdq > 0.0;
+  if (tdl && cln_have_c) {
+    std::swap(cln_mn, cln_mc);
+    cln_tn = cln_tm;
+    cln_have_n = true;
+  }
+  if (t2_solve == VET_T2S_STAGE2 && !tdl) return;
+  if (t2_solve == VET_T2S_STAGE1 && !tdl) {
     RayMoments(cln_mc, false);
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
@@ -209,7 +217,7 @@ void RadiationVet::ClosureAfterSolve() {
   RayMoments(cln_mc);
   cln_tm = time + dt;
   cln_have_c = true;
-  cln_cand_be = (t2_solve != VET_T2S_STAGE2);
+  cln_cand_be = (t2_solve != VET_T2S_STAGE2) && !tdl;
   RingJump();
 }
 
@@ -258,16 +266,21 @@ void RadiationVet::ClosureExtrap() {
   // restart or a ring jump)
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  if (t2_solve == VET_T2S_STAGE2 && !usec) return;
+  // (hrflux_rays_td, sdirk2: every stage on the line through the last two accepted
+  // builds, t^{n-1} (cln_mn) and t^n (cln_mc); the first step after the first build
+  // on t^n's alone)
+  const bool tdl = hr_td && !t2_beonly;
+  const bool tdu = tdl && cln_have_c && cln_have_n && cln_tm > cln_tn;
+  if (t2_solve == VET_T2S_STAGE2 && !usec && !tdl) return;
 
   // a new step: the last stage-1 set (before t^n+1) becomes t^n's
-  if (cln_have_c && cln_tm <= time) {
+  if (!tdl && cln_have_c && cln_tm <= time) {
     std::swap(cln_mn, cln_mc);
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
   }
-  if (!cln_have_n || !(cln_tn <= time)) {
+  if (tdl ? !cln_have_c : (!cln_have_n || !(cln_tn <= time))) {
     BuildClosure();
     return;
   }
@@ -279,11 +292,11 @@ void RadiationVet::ClosureExtrap() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     ts = time + (tb.a21 + tb.g)*dt;
   }
-  const bool line = stage && usec;
+  const bool line = (stage && usec) || tdu;
   auto ma = cln_mn;
-  auto mb = usec ? cln_mc : cln_mn;
+  auto mb = (usec || tdl) ? cln_mc : cln_mn;
   const Real wx = line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0;
-  auto mn = usec ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
+  auto mn = (usec || tdl) ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -306,7 +319,7 @@ void RadiationVet::ClosureExtrap() {
     const int m = t/(ni*nj*nk);
     // (stage 2 of sx: the line times 1/(1 + z), z = c dt/dx of the thinnest direction)
     Real z = 0.0;
-    for (int d = 0; d < x.nf && usec; ++d) {
+    for (int d = 0; d < x.nf && line; ++d) {
       z = fmax(z, x.c*dt*DivF(x, d, m, k, j, i, 0.0, 1.0));
     }
     const Real wc = wx/(1.0 + z);
@@ -606,7 +619,6 @@ void RadiationVet::HrTdInit() {
               << "<rad_vet>/hrflux_rays_td: " << w << std::endl;
     std::exit(EXIT_FAILURE);
   };
-  if (!t2_beonly) fatal("needs time_scheme = be (the rays: hrflux_rays_td_bdf2)");
   if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
     fatal("the slab or spherical-polar sweep only, ring = off");
   }
