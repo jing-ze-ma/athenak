@@ -1624,6 +1624,13 @@ class RadiationVet {
   std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
   std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
   double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
+  // regions start small (single set): a kept list that does not fit goes over MPI for
+  // that pair (both ends see it), and the next ScIpcCheck regrows them collectively
+  bool vgd_ipc_grow = false;
+  std::vector<long long> vgd_ipc_rneed;   // largest kept receive per partner
+  std::vector<size_t> vgd_ipc_dcap;      // the dense bound per partner (never above)
+  double vgd_ipc_nmpi = 0.0;              // pair exchanges over MPI (report)
+  void ScIpcRegrow();
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
   // (cap: per-partner region sizes, else np regions of cs)

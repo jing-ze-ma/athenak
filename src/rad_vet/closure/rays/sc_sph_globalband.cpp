@@ -340,10 +340,16 @@ void RadiationVet::ScGlobalBandInit() {
   // region per partner (its dense receive segment); collective
   if (vgd_raw && vgd_ipc_on && vgd_hcomp > 0 && vgd_ipc_state == 0) {
     // ring_fuse: room for both cross-fade sets (ScGbHaloX)
+    // (single set: 1/64 of the dense segment to start, regrown to the kept lists by
+    // ScIpcRegrow; ring_fuse / cross-fade sets keep the dense bound)
     size_t cs = 1, half = 0;
     std::vector<size_t> cap(np);
+    vgd_ipc_dcap.assign(np, 0);
     for (int p = 0; p < np; ++p) {
-      cap[p] = 1ULL*vgd_cspm[p]*vgd_n*(cln_rfuse ? 2 : 1);
+      vgd_ipc_dcap[p] = 1ULL*vgd_cspm[p]*vgd_n*(cln_rfuse ? 2 : 1);
+      cap[p] = (cln_rfuse || vgd_xf) ? vgd_ipc_dcap[p]
+                                     : std::max<size_t>(vgd_ipc_dcap[p]/64, 64);
+      cap[p] = std::min(cap[p], vgd_ipc_dcap[p]);
       cs = std::max(cs, cap[p]);
       half += cap[p];
     }
@@ -569,6 +575,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       cb.push_back(ScCutKey());
     }
   }
+  unsigned mm = ~0u;   // the partners exchanged over MPI (IPC: those that did not fit)
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
   // vet_gd_halo_ipc: pack into partner p's receive region of me, set its flag, wait for
   // mine, unpack: stream-ordered, no host wait, no MPI; bitwise the MPI result.
@@ -601,15 +608,24 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     for (int p = 0; p < np; ++p) {c0.v[p] = cb[4*p + 2]; c1.v[p] = cb[4*p + 3];}
     for (int p = 0; p < np; ++p) {ro.v[p] = static_cast<int>(vgd_ipc_roff[p]);}
     auto poff = vgd_ipc_poff.d_view;
+    // pairs whose kept lists fit both regions (the same verdict at both ends); the
+    // others go over MPI below
+    unsigned ok = 0;
+    vgd_ipc_rneed.resize(np, 0);
     for (int p = 0; p < np; ++p) {
+      const long long rm = vgd_ipc_roff[p+1] - vgd_ipc_roff[p];
       vgd_ipc_kfr = std::max(vgd_ipc_kfr, (c1.v[p] - c0.v[p])/static_cast<double>(
-                             std::max(vgd_ipc_roff[p+1] - vgd_ipc_roff[p], 1LL)));
+                             std::max(rm, 1LL)));
+      vgd_ipc_rneed[p] = std::max<long long>(vgd_ipc_rneed[p], c1.v[p] - c0.v[p]);
+      if (c1.v[p] - c0.v[p] <= rm && b1.v[p] - b0.v[p] <= vgd_ipc_pcap[p]) {ok |= 1u << p;}
     }
+    mm = ((1u << np) - 1u) & ~ok;
+    vgd_ipc_grow = vgd_ipc_grow || (mm != 0);
     const int nS = cb[4*np], nR = cb[4*np + 1];
     auto pk = KOKKOS_LAMBDA(const int o) {
       int p = 0;
       while (p < np_ && !(o >= b0.v[p] && o < b1.v[p])) {++p;}
-      if (p == np_) {return;}
+      if (p == np_ || !((ok >> p) & 1u)) {return;}
       const int e = ls_(o)/nv;
       reinterpret_cast<Real *>(prb(p))[par*phalf(p) + poff(p) + o - b0.v[p]] =
           a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
@@ -617,7 +633,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     auto up = KOKKOS_LAMBDA(const int o) {
       int p = 0;
       while (p < np_ && !(o >= c0.v[p] && o < c1.v[p])) {++p;}
-      if (p == np_) {return;}
+      if (p == np_ || !((ok >> p) & 1u)) {return;}
       const int e = lr_(o)/nv;
       a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[ro.v[p] + o - c0.v[p]];
     };
@@ -642,9 +658,9 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       if (tm.team_rank() == 0) {
         if (Kokkos::atomic_fetch_add(&cnt_(), 1) == tm.league_size() - 1) {
           cnt_() = 0;
-          ScIpcSetN(psig.data(), pslot.data(), np_, seq);
+          ScIpcSetN(psig.data(), pslot.data(), np_, seq, ok);
         }
-        ScIpcWaitN(sig, np_, seq, err);
+        ScIpcWaitN(sig, np_, seq, err, ok);
       }
       tm.team_barrier();
       for (int o = e0; o < nR; o += de) {up(o);}
@@ -653,12 +669,13 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     Kokkos::parallel_for("vet_vgdgb_ipc_pack", lw(std::max(nS, 1)), pk);
     Kokkos::parallel_for("vet_vgdgb_ipc_sw", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
     KOKKOS_LAMBDA(const int) {
-      ScIpcSetN(psig.data(), pslot.data(), np_, seq);
-      ScIpcWaitN(sig, np_, seq, err);
+      ScIpcSetN(psig.data(), pslot.data(), np_, seq, ok);
+      ScIpcWaitN(sig, np_, seq, err, ok);
     });
     Kokkos::parallel_for("vet_vgdgb_ipc_unpack", lw(std::max(nR, 1)), up);
 #endif
-    return false;
+    if (mm == 0) {return false;}
+    vgd_ipc_nmpi += __builtin_popcount(mm);
   }
 #endif
   // (4) compact pack (my kept values in list order)
@@ -698,6 +715,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   std::vector<MPI_Request> req;
   double nsent = 0.0;
   for (int p = 0; p < np; ++p) {
+    if (!((mm >> p) & 1u)) {continue;}
     const int rk = vgd_csprk[p];
     const int s0 = pv(4*p), s1 = pv(4*p + 1), r0 = pv(4*p + 2), r1 = pv(4*p + 3);
     if (r1 > r0) {
@@ -720,9 +738,19 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   vgd_csvsent += nsent;
   // (5) expand into the band (unsent positions of the prefix: 0)
   if (vgd_raw && cb[4*np + 1] > 0) {
+    ScIpcIdx u0{}, u1{};   // (IPC: only the MPI partners' ranges)
+    for (int p = 0; p < np; ++p) {
+      u0.v[p] = ((mm >> p) & 1u) ? cb[4*p + 2] : 0;
+      u1.v[p] = ((mm >> p) & 1u) ? cb[4*p + 3] : 0;
+    }
+    const bool all = (mm == ~0u);
+    const int np_ = np;
     Kokkos::parallel_for("vet_vgdgb_kunpack",
                          Kokkos::RangePolicy<>(DevExeSpace(), 0, cb[4*np + 1]),
     KOKKOS_LAMBDA(const int o) {
+      int p = 0;
+      while (!all && p < np_ && !(o >= u0.v[p] && o < u1.v[p])) {++p;}
+      if (p == np_) {return;}
       const int e = lr_(o)/nv;
       a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb_(o);
     });

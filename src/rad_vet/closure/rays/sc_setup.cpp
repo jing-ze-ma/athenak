@@ -1031,6 +1031,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
 void RadiationVet::ScIpcCheck() {
 #if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
   if (vgd_ipc_state != 1) {return;}
+  ScIpcRegrow();
   int h = 0;
   (void)VETG(Memcpy)(&h, vgd_ipc_err, sizeof(int), VETG(MemcpyDeviceToHost));
   if (h != 0) {
@@ -1040,6 +1041,44 @@ void RadiationVet::ScIpcCheck() {
               << std::endl;
     MPI_Abort(MPI_COMM_WORLD, 1);
   }
+#endif
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScIpcRegrow
+//! \brief vet_gd_halo_ipc: after a (fenced) build, collective: if any rank had a kept
+//! list beyond its region, every rank remakes its regions (the largest kept receive per
+//! partner + 1/4, at most the dense bound) and swaps the handles again (ScIpcInit)
+
+void RadiationVet::ScIpcRegrow() {
+#if MPI_PARALLEL_ENABLED && (defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP))
+  int g = vgd_ipc_grow ? 1 : 0;
+  MPI_Allreduce(MPI_IN_PLACE, &g, 1, MPI_INT, MPI_MAX, vgd_comm);
+  if (g == 0) {return;}
+  const int np = static_cast<int>(vgd_csprk.size());
+  std::vector<size_t> cap(np);
+  size_t cs = 1, half = 0;
+  for (int p = 0; p < np; ++p) {
+    const size_t r = static_cast<size_t>(vgd_ipc_roff[p+1] - vgd_ipc_roff[p]);
+    const size_t n = (p < static_cast<int>(vgd_ipc_rneed.size())) ? vgd_ipc_rneed[p] : 0;
+    cap[p] = std::min(std::max(r, n + n/4 + 64), vgd_ipc_dcap[p]);
+    cs = std::max(cs, cap[p]);
+    half += cap[p];
+  }
+  // every partner is done with my buffer (fenced builds, then a barrier)
+  (void)VETG(DeviceSynchronize)();
+  MPI_Barrier(vgd_comm);
+  for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)VETG(IpcCloseMemHandle)(q);}}
+  vgd_ipc_open.clear();
+  (void)VETG(Free)(vgd_ipc_rbuf);
+  (void)VETG(Free)(vgd_ipc_sig);
+  (void)VETG(Free)(vgd_ipc_err);
+  vgd_ipc_rbuf = nullptr;
+  vgd_ipc_sig = nullptr;
+  vgd_ipc_err = nullptr;
+  vgd_ipc_grow = false;
+  ScIpcInit(vgd_csprk, cs, std::max<size_t>(half, 1), cap);
+  if (vgd_ipc_state != 1) {ScFatal("vet_gd_halo_ipc: regrow failed");}
 #endif
 }
 
