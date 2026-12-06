@@ -652,8 +652,8 @@ static void HrRingPut(const SolveArgs &x, const DvceArray5D<Real> &rg, const Rea
 //----------------------------------------------------------------------------------------
 //! \fn void HrRingSums
 //! \brief hrflux: per ring of the root grid (the cells of one global (x1, x2) index along
-//! x3; shell: of one global x1 index), the sums of a(m,c,k,j,i), c = 0, 1, into
-//! b(m,c,j - js,i - is) (shell: j - js = 0), every cell term deposited exactly
+//! x3; shell: of one global x1 index), the sums of a(m,c,k,j,i) (active cells from 0),
+//! c = 0, 1, into b(m,c,j,i) (shell: j = 0), every cell term deposited exactly
 //! (repro::ReproSum, merged over the ranks): the same bits for every MeshBlock layout
 //! and rank count; tq: the rings' sum of a0.  Uniform root grid (hrflux: no SMR/layers).
 
@@ -663,15 +663,15 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, n1 = id.nx1, n2 = shell ? 1 : id.nx2;
-  const int is = id.is, js = id.js, ks = id.ks, nk = id.nx3, nj = shell ? id.nx2 : 1;
+  const int nk = id.nx3, nj = shell ? id.nx2 : 1;   // (a: active cells from 0)
   auto rs = ScratchView<Kokkos::View<RS**, DevMemSpace>>("cln_hrrs", nmb*n2*n1, 2);
   Kokkos::parallel_for("cln_hrrs", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
                        nmb*n2*n1), KOKKOS_LAMBDA(const int t) {
-    const int i = is + t % n1, j0 = js + (t/n1) % n2, m = t/(n1*n2);
+    const int i = t % n1, j0 = (t/n1) % n2, m = t/(n1*n2);
     for (int c = 0; c < 2; ++c) {
       RS s;
       s.Init();
-      for (int k = ks; k < ks + nk; ++k) {
+      for (int k = 0; k < nk; ++k) {
         for (int j = j0; j < j0 + nj; ++j) s.Add(a(m,c,k,j,i));
       }
       rs(t,c) = s;
