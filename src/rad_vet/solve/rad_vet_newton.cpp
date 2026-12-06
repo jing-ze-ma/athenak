@@ -427,7 +427,7 @@ Real RadiationVet::VelocityUpdate() {
   }
   // (hrflux: the cell F rows of E_k, so the gas momentum of the iterate takes their
   // h chi_T (F - a E_k)/c, not the last write-back's F)
-  if (csc_hr && !cln_fwork) HrCellFlux(CLW_EK);
+  if (csc_hr && !cln_fwork) HrCellFlux(CLW_EK, false);
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto op = opac;

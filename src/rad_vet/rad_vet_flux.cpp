@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <functional>
 #include <type_traits>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -658,12 +659,88 @@ static void HrRingPut(const SolveArgs &x, const DvceArray5D<Real> &rg, const Rea
 //! and rank count; tq: the rings' sum of a0.  Uniform root grid (hrflux: no SMR/layers).
 
 static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Real> &a,
-                       DvceArray4D<Real> &b, Real &tq) {
+                       DvceArray4D<Real> &b, Real &tq, const bool dev = false) {
   using RS = repro::ReproSum;
   Mesh *pm = pp->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pp->nmb_thispack, n1 = id.nx1, n2 = shell ? 1 : id.nx2;
   const int nk = id.nx3, nj = shell ? id.nx2 : 1;   // (a: active cells from 0)
+  const int g1 = pm->nmb_rootx1*n1, ng = g1*(shell ? 1 : pm->nmb_rootx2*n2);
+  auto ring = [&](const int t) {
+    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + t/(n1*n2)];
+    return (shell ? 0 : ll.lx2*n2 + (t/n1) % n2)*g1 + ll.lx1*n1 + t % n1;
+  };
+  // dev (one rank: every ring on it): each ring's terms into one accumulator on the
+  // device and its value scattered there, no host round trip; the same bits (ReproSum:
+  // any order and merge of the terms).  Rings as lists of (MeshBlock, x2, x1) columns,
+  // cached per layout; tq not formed
+  if (dev && global_variable::nranks == 1) {
+    struct RingCsr {
+      std::vector<int> key;
+      Kokkos::View<int*, DevMemSpace> s0, l;
+      int n = 0;
+    };
+    static RingCsr *cc = nullptr;   // (released at Kokkos::finalize, as ScratchMap)
+    if (cc == nullptr) {
+      cc = new RingCsr();
+      Kokkos::push_finalize_hook([]() {delete cc; cc = nullptr;});
+    }
+    std::vector<int> kn = {nmb, n1, n2, shell ? 1 : 0, g1, ng, pp->gids};
+    for (int m = 0; m < nmb; ++m) {
+      const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + m];
+      kn.push_back(ll.lx1);
+      kn.push_back(ll.lx2);
+    }
+    if (kn != cc->key) {   // (CSR: the columns of each ring in ascending t)
+      const int nt = nmb*n2*n1;
+      std::vector<int> st(ng + 1, 0), fill(ng, 0), lst(nt);
+      for (int t = 0; t < nt; ++t) ++st[ring(t) + 1];
+      for (int r = 0; r < ng; ++r) st[r + 1] += st[r];
+      for (int t = 0; t < nt; ++t) {
+        const int r = ring(t);
+        lst[st[r] + fill[r]++] = t;
+      }
+      std::vector<int> s0;   // (the occupied rings only)
+      for (int r = 0; r < ng; ++r) if (st[r + 1] > st[r]) s0.push_back(st[r]);
+      s0.push_back(nt);
+      cc->n = static_cast<int>(s0.size()) - 1;
+      cc->s0 = Kokkos::View<int*, DevMemSpace>("cln_hrr0", s0.size());
+      cc->l = Kokkos::View<int*, DevMemSpace>("cln_hrrl", lst.size());
+      auto h0 = Kokkos::create_mirror_view(cc->s0);
+      auto hl = Kokkos::create_mirror_view(cc->l);
+      for (size_t q = 0; q < s0.size(); ++q) h0(q) = s0[q];
+      for (size_t q = 0; q < lst.size(); ++q) hl(q) = lst[q];
+      Kokkos::deep_copy(cc->s0, h0);
+      Kokkos::deep_copy(cc->l, hl);
+      cc->key = kn;
+    }
+    b = ScratchView<DvceArray4D<Real>>("cln_hrrb", nmb, 2, n2, n1);
+    auto r0 = cc->s0;
+    auto rl = cc->l;
+    auto bb = b;
+    Kokkos::parallel_for("cln_hrrs", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
+                         cc->n), KOKKOS_LAMBDA(const int r) {
+      RS s[2];
+      s[0].Init();
+      s[1].Init();
+      for (int q = r0(r); q < r0(r + 1); ++q) {
+        const int t = rl(q), i = t % n1, j0 = (t/n1) % n2, m = t/(n1*n2);
+        for (int c = 0; c < 2; ++c) {
+          for (int k = 0; k < nk; ++k) {
+            for (int j = j0; j < j0 + nj; ++j) s[c].Add(a(m,c,k,j,i));
+          }
+        }
+      }
+      const Real v0 = s[0].Value(), v1 = s[1].Value();
+      for (int q = r0(r); q < r0(r + 1); ++q) {
+        const int t = rl(q), i = t % n1, j0 = (t/n1) % n2, m = t/(n1*n2);
+        bb(m,0,j0,i) = v0;
+        bb(m,1,j0,i) = v1;
+      }
+    });
+    tq = 0.0;
+    return;
+  }
   auto rs = ScratchView<Kokkos::View<RS**, DevMemSpace>>("cln_hrrs", nmb*n2*n1, 2);
   Kokkos::parallel_for("cln_hrrs", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
                        nmb*n2*n1), KOKKOS_LAMBDA(const int t) {
@@ -678,13 +755,8 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
     }
   });
   auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), rs);
-  const int g1 = pm->nmb_rootx1*n1, ng = g1*(shell ? 1 : pm->nmb_rootx2*n2);
   std::vector<RS> g(2*ng);
   for (auto &s : g) s.Init();
-  auto ring = [&](const int t) {
-    const LogicalLocation &ll = pm->lloc_eachmb[pp->gids + t/(n1*n2)];
-    return (shell ? 0 : ll.lx2*n2 + (t/n1) % n2)*g1 + ll.lx1*n1 + t % n1;
-  };
   for (int t = 0; t < nmb*n2*n1; ++t) {
     for (int c = 0; c < 2; ++c) g[2*ring(t) + c].Join(h(t,c));
   }
@@ -712,9 +784,10 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
 //! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
 //! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger
-//! and F_phi stays bounded
+//! and F_phi stays bounded.  diag = false (VelocityUpdate's per-pass rows): the same
+//! rows without the printed momentum sums (no reduction, no print)
 
-void RadiationVet::HrCellFlux(const int e) {
+void RadiationVet::HrCellFlux(const int e, const bool diag) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
@@ -732,9 +805,7 @@ void RadiationVet::HrCellFlux(const int e) {
   const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
-  Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          (nmb1 + 1)*n3*n2*n1),
-  KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
+  auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -838,11 +909,19 @@ void RadiationVet::HrCellFlux(const int e) {
     }
     ToHydroFrame(x, m, k, j, i, sl);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
-  }, dp[0], dp[1]);
+  };
+  const int nt = (nmb1 + 1)*n3*n2*n1;
+  if (diag) {
+    Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt), row,
+                            dp[0], dp[1]);
+  } else {
+    Kokkos::parallel_for("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
+  }
   Real tq = 0.0;
   if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
     DvceArray4D<Real> rb;
-    HrRingSums(pmy_pack, x.cub, rg, rb, tq);
+    HrRingSums(pmy_pack, x.cub, rg, rb, tq, !diag);
     par_for("cln_hrrc", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
     KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
       const int k = ks + kr, j = js + jr, i = is + ir, jb = x.cub ? 0 : jr;
@@ -858,7 +937,7 @@ void RadiationVet::HrCellFlux(const int e) {
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
   }
-  if (!x.sph && !x.cub) return;
+  if ((!x.sph && !x.cub) || !diag) return;
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
