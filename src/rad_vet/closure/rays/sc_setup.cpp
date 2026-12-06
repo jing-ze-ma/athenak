@@ -999,7 +999,9 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
               << (ok ? "ON (node-local GPU IPC, GPU-driven per-shell halo of the exact "
                        "lists, no host wait)"
                      : "not possible (a partner off-node, or IPC failed): MPI path")
-              << std::endl;
+              << (ok ? "; receive buffer " +
+                       std::to_string(2*vgd_ipc_half*sizeof(Real)/1.0e9) + " GB on rank 0"
+                     : std::string()) << std::endl;
   }
 #endif
 }
