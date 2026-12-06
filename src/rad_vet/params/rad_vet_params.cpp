@@ -368,6 +368,17 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 //! \brief keys of the implicit scheme
 
 void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
+  // hrflux: the trunk's face F keys default off (no face F solve), so hrflux = true alone
+  // runs; a named value is kept (ReadClosureKeys' FATAL then names the conflict)
+  if (pin->DoesParameterExist("rad_vet","hrflux") && pin->GetBoolean("rad_vet","hrflux")) {
+    for (const char *k : {"closure_consistency", "flux_cone", "lz_spin"}) {
+      if (!pin->DoesParameterExist("rad_vet",k)) pin->SetBoolean("rad_vet", k, false);
+    }
+    if (pmy_pack->pmesh->use_cubed_sphere &&
+        !pin->DoesParameterExist("rad_vet","lz_telescope")) {
+      pin->SetBoolean("rad_vet", "lz_telescope", false);
+    }
+  }
   // ---- scheme = clean (rad_vet_tasks.cpp), the only scheme of a fresh implicit run
   const bool nw = !global_variable::restart_run;
   // the fresh default of a scheme key, on a restart without it too (fix)
