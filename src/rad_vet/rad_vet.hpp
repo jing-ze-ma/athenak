@@ -1817,6 +1817,7 @@ class RadiationVet {
   bool hr_have = false;           // (hr_q, hr_c, hr_s are of csc_nx and csc_ph: HrShapes)
   bool hr_ff = false;             // (hrflux_face_f: TDHOLO6 c3, HrFaceF)
   bool hr_tg = false;             // (hr_ff or hrflux_telegraph: the telegraph memory F_v)
+  bool hr_tt = false;             // (hrflux_trunk_telegraph: the trunk's w and memory G)
   int hr_nsw = 2;                 // (hrflux_sweeps: closure sweeps per stage, HrSweep)
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)

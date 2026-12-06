@@ -301,8 +301,10 @@ void RadiationVet::InitFaceFluxes() {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     SolveArgs x = MakeArgs();
+    const bool tt = hr_tt;   // (hrflux_trunk_telegraph: F_v^0 is this face F too)
     SolveFor("cln_f0", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       // (cubed sphere: the cells' F in the frame of y, WriteBack's, along the face normal)
@@ -318,6 +320,7 @@ void RadiationVet::InitFaceFluxes() {
         return d;
       };
       f0(m,k,j,i) = 0.5*(fn(k, j, i) + fn(k-dk, j-dj, i-di));
+      if (tt) fc(m,CLF_N+3,k,j,i) = f0(m,k,j,i);
     });
   }
 }
