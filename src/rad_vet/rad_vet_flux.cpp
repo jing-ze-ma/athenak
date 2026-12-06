@@ -833,7 +833,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   auto u0_ = u0;
-  const Real q0 = 1.0/(c_light*c_light*dt_sub), h = dt_sub;
+  const Real q = 1.0/(c_light*c_light*dt_sub), h = dt_sub;
   const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   const bool slopes = (t2_solve != VET_T2S_NONE);
   auto inc = t2inc;
@@ -855,14 +855,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
     }
     ToHydroFrame(x, m, k, j, i, fn, true);
-    for (int c = 0; c < 3 && x.hex; ++c) x.hrf(m,3+c,k,j,i) = fn[c];   // (hrflux_expo)
     // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
     // sx = 1/(c dl), dl its x1 width, alongside chi_T/c:
     //  F (q + chi_T/c + w sx) = q F^n - (1-w) div Pi + chi_T a E/c + w (chi_T/c + sx) T,
     // T = c E g: a static state's F at any dt (WB); w = 1: F = T)
-    // (hrflux_expo: q y/(e^y - 1), y = h c chi_T, HrQ; the gas's h (q - q0)(F - F^n),
-    // CellMomentumChange)
-    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, q = HrQ(x, q0, ct/q0), dd = q + ct;
+    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
@@ -1172,12 +1169,9 @@ void RadiationVet::HrBooks(const int phase) {
     // (the cell F rows' F, which the passes' gas momentum reads: F^n until HrCellFlux,
     // a restart's and a dt_retry's alike)
     if (hr_f.extent_int(0) != nmb) {
-      Kokkos::realloc(hr_f, nmb, hr_ex ? 6 : 3, u0.extent_int(2), u0.extent_int(3),
-                      u0.extent_int(4));   // (hrflux_expo: and F^n, HrCellFlux)
+      Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
     }
-    Kokkos::deep_copy(Kokkos::subview(hr_f, Kokkos::ALL, std::make_pair(0, 3), Kokkos::ALL,
-                                      Kokkos::ALL, Kokkos::ALL),
-                      Kokkos::subview(u0, Kokkos::ALL,
+    Kokkos::deep_copy(hr_f, Kokkos::subview(u0, Kokkos::ALL,
                                             std::make_pair(VET_F1, VET_F1 + 3),
                                             Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
     if (x.cub) {   // (cs: hr_f Cartesian)
@@ -1188,12 +1182,6 @@ void RadiationVet::HrBooks(const int phase) {
         ToHydroFrame(x, m, k, j, i, f, true);
         for (int b = 0; b < 3; ++b) hf(m,b,k,j,i) = f[b];
       });
-    }
-    if (hr_ex) {
-      Kokkos::deep_copy(Kokkos::subview(hr_f, Kokkos::ALL, std::make_pair(3, 6), Kokkos::ALL,
-                                        Kokkos::ALL, Kokkos::ALL),
-                        Kokkos::subview(hr_f, Kokkos::ALL, std::make_pair(0, 3), Kokkos::ALL,
-                                        Kokkos::ALL, Kokkos::ALL));
     }
     return;
   }

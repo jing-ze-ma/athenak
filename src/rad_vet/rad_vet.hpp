@@ -1818,7 +1818,7 @@ class RadiationVet {
   bool hr_ff = false;             // (hrflux_face_f: TDHOLO6 c3, HrFaceF)
   bool hr_tg = false;             // (hr_ff or hrflux_telegraph: the telegraph memory F_v)
   bool hr_tt = false;             // (hrflux_trunk_telegraph: the trunk's w and memory G)
-  bool hr_ex = false;             // (hrflux_expo: Stone+92 eq. 26 factors, HrTh)
+  bool hr_ex = false;             // (hrflux_expo: Stone+92 eq. 26 face factors, HrTh)
   bool hr_pt = false;             // (hrflux_pi_tau: HrPi's D E faces, HcTauW)
   int hr_nsw = 2;                 // (hrflux_sweeps: closure sweeps per stage, HrSweep)
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)

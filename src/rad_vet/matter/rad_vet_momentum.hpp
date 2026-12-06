@@ -586,13 +586,6 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
       const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
       dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
       if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
-      // (hrflux_expo: the row's q is HrQ's, so the gas takes h (q - q0)(F - F^n) more:
-      // the momentum stays exact)
-      if (x.hex) {
-        const Real q0 = 1.0/(x.c*x.c*x.h);
-        dm[d] += x.h*(HrQ(x, q0, x.h*x.c*x.op(m,VET_OP_T,k,j,i)) - q0)*
-                 (x.hrf(m,d,k,j,i) - x.hrf(m,3+d,k,j,i));
-      }
     }
     if (x.cub) {   // (cs: as the trunk's CsVector, the part along the x1 faces' normal K
       // (the cell's solid-angle centroid) goes along r_hat, c/(K.r_hat); in the meridional

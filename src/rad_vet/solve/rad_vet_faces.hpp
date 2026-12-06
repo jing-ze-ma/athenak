@@ -251,22 +251,17 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real HrTh, HrQ
-//! \brief hrflux_expo (Stone, Mihalas & Norman 1992 eq. 26): for the F rows over h the
-//! exact factors of y = h c chi in place of backward Euler's theta = 1/(1 + y): HrTh
-//! p = 0 the memory's e^-y, p = 1 the sources' and diffusion's (1 - e^-y)/y (theta
-//! without the key); HrQ the cell row's 1/(c^2 h) as q y/(e^y - 1), the same e^-y form
+//! \fn Real HrTh
+//! \brief hrflux_expo (Stone, Mihalas & Norman 1992 eq. 26): for the telegraph faces'
+//! F over h the exact factors of y = h c chi_f in place of backward Euler's theta =
+//! 1/(1 + y): p = 0 the memory's e^-y, p = 1 the sources' and diffusion's (1 - e^-y)/y
+//! (theta without the key).  The cell F rows stay backward Euler (exp there: order_time)
 
 KOKKOS_INLINE_FUNCTION
 Real HrTh(const SolveArgs &x, const Real t, const int p) {
   if (!x.hex) return t;
   const Real y = 1.0/t - 1.0;
   return (p == 0) ? exp(-y) : ((y > 0.0) ? -expm1(-y)/y : 1.0);
-}
-
-KOKKOS_INLINE_FUNCTION
-Real HrQ(const SolveArgs &x, const Real q, const Real y) {
-  return (x.hex && y > 0.0) ? q*y/expm1(y) : q;
 }
 
 //----------------------------------------------------------------------------------------
