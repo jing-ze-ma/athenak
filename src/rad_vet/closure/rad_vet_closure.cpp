@@ -625,6 +625,19 @@ void RadiationVet::HrTdInit() {
     Kokkos::deep_copy(a->d, vgd_i.d);
   }
   hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, TraceRays)
+  if (!rf && hr_tdi) {   // (hrflux_rays_td_init = local: I^0_d = E of the cell, isotropic)
+    Kokkos::realloc(vgd_tdr, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    auto vr = vgd_tdr;
+    auto u0_ = u0;
+    par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, vr.extent_int(2) - 1, 0,
+            vr.extent_int(3) - 1, 0, vr.extent_int(4) - 1,
+    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+      vr(m,d,k,j,i) = fmax(u0_(m,VET_E,k,j,i), 0.0);
+    });
+    HrTdLoad(vgd_tds, 0);
+    if (hr_tdb) HrTdLoad(vgd_tdp, 0);
+    hr_tdf = false;
+  }
   if (rf) {
     HrTdLoad(vgd_tds, 0);
     if (hr_tdb) {
