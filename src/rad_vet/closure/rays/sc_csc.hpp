@@ -630,6 +630,7 @@ struct CscK {
   // the sub-ray count S of each active (m, k, j, i, d), CscVisit's (CscTrig; empty: from
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
+  DvceArray2D<int> so;   // (m, 0 / 1): the block's first global (jg, kg) (vgd_lg.o)
   // (the table's shell flags are the mesh's inner / outer shell: other flags, 0)
   KOKKOS_INLINE_FUNCTION int Sv(const int m, const int k, const int j, const int i,
                                 const int d, const bool first, const bool top) const {

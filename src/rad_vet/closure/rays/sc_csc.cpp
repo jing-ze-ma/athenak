@@ -152,6 +152,12 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         };
         Real x = 0.0;
         int jc0, kc0;
+        // (the reader's S when it is a cell of this block: CscTrig's table)
+        auto sq = [&](const int e) {
+          if (c.so.extent(0) == 0) {return 0;}
+          return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
+                      !vsh && fst && ic == is, !vsh && tp && ic == ie);
+        };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
           const int J = ju + jc - jw, K = ku + kc - kw, n3t = g.n3 + 2*g.tg;
@@ -162,19 +168,19 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             const int e = c.te(a);
             const Real we = c.tw(a);
             if (far(e)) {continue;}
-            CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
-                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0,
-                     kc0,
-                     [&](const int iu, const int JJ, const int KK, const Real w) {
+            CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                      !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f,
+                      sq(e), jc0, kc0,
+                      [&](const int iu, const int JJ, const int KK, const Real w) {
               if (iu == i && JJ == J && KK == K) {x += we*w;}
             });
           }
         } else {
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
           if (far(e)) {continue;}
-          CscVisit(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
-                   !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, jc0, kc0,
-                   [&](const int iu, const int J, const int K, const Real w) {
+          CscVisitS(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
+                    !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
+                    jc0, kc0, [&](const int iu, const int J, const int K, const Real w) {
             if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
                 (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
               x += w;
@@ -568,6 +574,7 @@ void RadiationVet::CscTrig(const int X) {
   }
   if (g.slab) return;
   Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
+  csc_k.so = vgd_lg.o;
   auto sv_ = csc_k.sv;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
