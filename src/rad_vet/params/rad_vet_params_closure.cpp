@@ -290,9 +290,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // steady sweep) | local (I^0_d = the cell's E, isotropic: a vacuum starts empty)
   hr_tdi = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_init") &&
            pin->GetString("rad_vet","hrflux_rays_td_init") == "local";
-  if (hr_td && !hr_gdx) {   // (one build per accepted step, the arena over vgd_i)
+  if (hr_td && (!hr_gdx || anl)) {   // (one build per accepted step, the arena over vgd_i)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays_td needs hrflux_gd_extrap = true" << std::endl;
+              << "<rad_vet>/hrflux_rays_td needs the gd rays' closure (closure_form = "
+              << "extrap1, hrflux_gd_extrap = true)" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   csc_on = csc_on || (csc_hr && !hr_gd);
