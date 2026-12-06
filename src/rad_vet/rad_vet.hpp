@@ -1739,7 +1739,7 @@ class RadiationVet {
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
-  DvceArray5D<Real> hr_g;         // (hrflux, sph: the rays' flux factor, r and theta)
+  DvceArray5D<Real> hr_g;         // (hrflux, sph, cs: the rays' flux factor, frame of y)
   DvceArray4D<Real> hr_b;         // (hrflux, sph: the rays' inflow sum_d w_d B_d of the
                                   //  x1 end cells (m, low/high, k, j), FaceSource)
   DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
