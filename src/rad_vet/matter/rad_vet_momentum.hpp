@@ -564,17 +564,17 @@ KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
                                const int j, const int i, Real dm[3], Real mag[3],
                                Real *dlz = nullptr) {
-  // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c; cs: hr_f Cartesian,
-  // the gas's in the frame of y; hrflux_ray_drag: the csc rays' drag, hr_f, and 3-D sp
-  // books the phi faces' dlz below)
+  // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c (hrflux_ray_drag: of
+  // the rows' and rays' blend, L_z by HrCellFlux's rings); cs: hr_f Cartesian, the
+  // gas's in the frame of y)
   if (x.hr) {
     for (int d = 0; d < 3; ++d) dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*x.hrf(m,d,k,j,i)/x.c;
     ToHydroFrame(x, m, k, j, i, dm);
     for (int d = 0; d < 3; ++d) mag[d] = fabs(dm[d]);
-    if (!x.hrd) return;
+    return;
   }
   Real cf[6], wf[6];
-  for (int d = 0; d < 3 && !x.hr; ++d) {
+  for (int d = 0; d < 3; ++d) {
     mag[d] = 0.0;
     dm[d] = (d < x.nf) ? FaceMomentumChange<kFs>(x, e, d, m, k, j, i, &mag[d],
                                                  &cf[2*d], &wf[2*d]) : 0.0;
