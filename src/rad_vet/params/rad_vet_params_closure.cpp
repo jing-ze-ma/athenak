@@ -273,7 +273,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
   }
   // hrflux_table_mb (hrflux; default 1024): the readers' pair table hr_c per rank in MB,
-  // shells taken in chunks that fit (bitwise for any value)
+  // shells taken in chunks that fit (bitwise for any value); also the csc sub-ray feet's
+  // (CscFeet: all held, else a window of shells)
   if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
     hr_tmb = pin->GetReal("rad_vet","hrflux_table_mb");
   }
