@@ -207,6 +207,7 @@ struct CscGeo {
   // same expressions, so the same bits)
   int tj0 = 0, tk0 = 0;
   DvceArray2D<Real> tj, tk;
+  DvceArray2D<Real> rq;   // cs: Rh(jg, kg, 0, 0) of global cell (jg, kg), row kg n2 + jg
   KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {
     return S*(S - 1)/2 + 2 + s;
   }
@@ -303,7 +304,11 @@ struct CscGeo {
     if (slab) {return nx;}
     if (cs) {
       Real q[3];
-      Rh(jg, kg, 0.0, 0.0, q);
+      if (rq.extent(0) && jg >= 0 && jg < n2 && kg >= 0 && kg < n3) {
+        for (int c = 0; c < 3; ++c) {q[c] = rq(kg*n2 + jg, c);}
+      } else {
+        Rh(jg, kg, 0.0, 0.0, q);
+      }
       return nx*q[0] + ny*q[1] + nz*q[2];
     }
     const int jq = tg ? jg : J(jg), kq = sm ? kg : K(kg);
