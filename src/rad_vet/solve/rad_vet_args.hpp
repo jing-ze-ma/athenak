@@ -196,15 +196,25 @@ constexpr int CLN_NHO = CLN_HO + 6;
 // (QD_RECIPE: 0.1)
 constexpr Real kHrTau0 = 0.1;
 
+// the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
+// after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
+KOKKOS_INLINE_FUNCTION
+int KpSlot(const bool cub) {return cub ? CLN_KP : CLN_KMX + 3;}
+
 // the slots of cln_s (kp: also k+, hrflux's stress)
 inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {
   return (cub && !kp) ? (ho ? CLN_NHO : CLN_F1) :
-         (kp ? CLN_N + (cub ? 9 : 0) : CLN_FH);   // (kp: hrflux; cs: and k-, CLN_KMC)
+         (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
 
-// cell moments (D, h+-, C1, J, k+); the others are face sums
+// cell moments (D, h+-, C1, J, k+ from kb = KpSlot); the others are face sums
 KOKKOS_INLINE_FUNCTION
-bool CellMoment(const int n) {return n <= CLN_J || n >= CLN_KP;}
+bool CellMoment(const int n, const int kb = CLN_KP) {return n <= CLN_J || n >= kb;}
+
+// cln_s's slot of a restart file's slot s (RstSlot's, k+ at CLN_KP; -1: not held)
+inline int FileSlot(const int s, const int kb) {
+  return (s >= CLN_KP) ? s - CLN_KP + kb : ((s >= kb) ? -1 : s);
+}
 
 // slot of restart channel n; restart files order them D h+ h- k+ C1 J F2 F1 FX F3 FH G JR
 inline int RstSlot(const int n) {

@@ -229,7 +229,8 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     return x.cub ? dns(o) : x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);
   };
   auto kp = [&](const int o) {
-    return x.cub ? 0.5*dns(o) + odd(o) : x.cs(m,CLN_KP+3*dir+c,k+o*dk,j+o*dj,i+o*di);
+    return x.cub ? 0.5*dns(o) + odd(o) : x.cs(m,KpSlot(false)+3*dir+c,k+o*dk,j+o*dj,
+                                                i+o*di);
   };
   auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
   // (k- = D - k+; x1: the outflow's own, CLN_KMX)
