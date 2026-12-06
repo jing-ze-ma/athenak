@@ -593,35 +593,69 @@ void RadiationVet::HrTdStart() {
               << "<rad_vet>/hrflux_td: " << w << std::endl;
     std::exit(EXIT_FAILURE);
   };
-  if (!t2_beonly) fatal("needs time_scheme = be (BDF2 not yet)");
+  if (!t2_beonly) fatal("needs time_scheme = be (the rays: hrflux_td_bdf2)");
   if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
     fatal("the slab or spherical-polar sweep only, ring = off");
   }
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
   const bool first = !vgd_tdn.is_allocated();
-  // (a restart: I^n from the file, cell-sized in vgd_tdr; a file without it is refused
-  // after cycle 0: one written before the first build starts as a fresh run)
-  const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == n;
+  // (a restart: I^n (BDF2: and I^{n-1}, dt_{n-1}) from the file, cell-sized in vgd_tdr;
+  // a file without them is refused after cycle 0: one written before the first build
+  // starts as a fresh run)
+  const int nr = hr_tdb ? 2*n + 1 : n;
+  const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == nr;
   if (first && pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
   if (first) {
     Kokkos::realloc(vgd_tdn, nmb, n, id.nx3, id.nx2, id.nx1);
+    if (hr_tdb) {
+      Kokkos::realloc(vgd_tdm, nmb, n, id.nx3, id.nx2, id.nx1);
+      Kokkos::realloc(vgd_tdl, 1);
+    }
     if (!rf) ScBuild();
   }
-  if (first || pm->time > vgd_tdt) {
-    auto tn = vgd_tdn;
+  const bool fresh = first || pm->time > vgd_tdt;
+  if (fresh && hr_tdb && !first) {   // (I^{n-1}: the step before's I^n)
+    std::swap(vgd_tdm, vgd_tdn);
+    vgd_tdh = vgd_tdd;
+  }
+  if (fresh) {
+    auto tn = vgd_tdn, tm = vgd_tdm;
     auto vi = vgd_i;
     auto vr = vgd_tdr;
     const int ks = id.ks, js = id.js;
+    const bool mb = rf && hr_tdb;
     par_for("vet_hr_tdn", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
             id.nx2 - 1, 0, id.nx1 - 1,
     KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
       tn(m,d,k,j,i) = rf ? vr(m,d,k+ks,j+js,i+is) : vi(m,d,k+w,j+w,i+is);
+      if (mb) tm(m,d,k,j,i) = vr(m,n+d,k+ks,j+js,i+is);
     });
+    if (mb) {
+      Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, id.ks, id.js, is));
+    }
     vgd_tdt = pm->time;
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdq = 1.0/(c_light*pm->dt);
+  vgd_tdd = pm->dt;
+  // (BDF2 once I^{n-1} exists; the limiter's count of the step's builds)
+  const Real om = (vgd_tdh > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
+  vgd_tdw[1] = 1.0 + om;
+  vgd_tdw[2] = om*om/(1.0 + om);
+  if (hr_tdb && fresh && cln_verbose > 1) {
+    Real nl = 0.0;
+    Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("CSC hrflux_td cycle %d: BDF2 limited (cell, d) in the last step's "
+                  "builds %.0f\n", pm->ncycle, nl);
+    }
+    Kokkos::deep_copy(vgd_tdl, 0.0);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -634,13 +668,20 @@ void RadiationVet::HrTdRst() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
   const int is = id.is, js = id.js, ks = id.ks;
-  Kokkos::realloc(vgd_tdr, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  // (BDF2: then the step's I^n, the next I^{n-1}, and its dt in channel 2 n, every cell)
+  const bool b = hr_tdb;
+  Kokkos::realloc(vgd_tdr, nmb, b ? 2*n + 1 : n, u0.extent_int(2), u0.extent_int(3),
+                  u0.extent_int(4));
   auto vr = vgd_tdr;
   auto vi = vgd_i;
+  auto tn = vgd_tdn;
+  const Real dd = vgd_tdd;
   par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
           0, id.nx1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     vr(m,d,k+ks,j+js,i+is) = vi(m,d,k+w,j+w,i+is);
+    if (b) vr(m,n+d,k+ks,j+js,i+is) = tn(m,d,k,j,i);
+    if (b && d == 0) vr(m,2*n,k+ks,j+js,i+is) = dd;
   });
 }
 

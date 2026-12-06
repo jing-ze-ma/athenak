@@ -1794,6 +1794,14 @@ class RadiationVet {
   bool hr_td = false;
   Real vgd_tdq = 0.0, vgd_tdt = -1.0e300;
   DvceArray5D<Real> vgd_tdn;
+  // hrflux_td_bdf2: BDF2 (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om =
+  // dt/dt_{n-1}, I^{n-1} vgd_tdm; per (cell, d) toward backward Euler where the source
+  // would turn negative (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE);
+  // vgd_tdd the dt of the last build, vgd_tdh dt_{n-1} (0: none yet)
+  bool hr_tdb = false;
+  DvceArray5D<Real> vgd_tdm;
+  DvceArray1D<Real> vgd_tdl;
+  Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdd = 0.0, vgd_tdh = 0.0;
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n: the last build, HrTdRst)
   void HrTdStart();
   void HrTdRst();

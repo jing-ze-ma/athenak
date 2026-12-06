@@ -62,14 +62,26 @@
 #endif
         // the ray of direction d through cell (k, j, i) on source csx, intensities vix
         auto solve = [&](const DvceArray5D<Real> &csx0, const ScIView &vix) -> Real {
-          // (hrflux_td: log chi + q, log (chi S + q I^n_d)/(chi + q), I^n_d the own cell's)
-          const Real tin = (tdq_ > 0.0) ? tdn_(m,d,k-ks,j-js,i-is) : 0.0;
+          // (hrflux_td: log chi + q, log (chi S + g)/(chi + q), g = q I^n_d of the own cell;
+          // BDF2: q a0, q ((1 + om) I^n - om^2/(1 + om) I^{n-1}), blended toward backward
+          // Euler by th where that would be < 0, so S' >= 0 by construction)
+          Real tq = tdq_, tg = 0.0;
+          if (tdq_ > 0.0) {
+            const Real in = tdn_(m,d,k-ks,j-js,i-is);
+            tg = tdq_*in;
+            if (tdw_[0] > 0.0) {
+              const Real gb = tdq_*(tdw_[1]*in - tdw_[2]*tdm_(m,d,k-ks,j-js,i-is));
+              const Real th = (gb < 0.0) ? gb/(gb - tg) : 0.0;
+              if (th > 0.0) Kokkos::atomic_add(&tdl_(0), 1.0);
+              tg = (1.0 - th)*gb + th*tg;
+              tq = (1.0 - th)*tdq_*tdw_[0] + th*tdq_;
+            }
+          }
           auto csx = [&](const int, const int c, const int kk, const int jj,
                          const int ii) -> Real {
             if (!(tdq_ > 0.0)) return csx0(m,c,kk,jj,ii);
             const Real ch = exp(csx0(m,0,kk,jj,ii));
-            return (c == 0) ? log(ch + tdq_)
-                            : log((ch*exp(csx0(m,1,kk,jj,ii)) + tdq_*tin)/(ch + tdq_));
+            return (c == 0) ? log(ch + tq) : log((ch*exp(csx0(m,1,kk,jj,ii)) + tg)/(ch + tq));
           };
           auto rd0 = [&](int kk, const int jj, const int ii, int dq) -> Real {
             // axisymmetric (nx3 = 1): a phi band column is the own column with the
