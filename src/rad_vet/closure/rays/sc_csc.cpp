@@ -1972,8 +1972,47 @@ void RadiationVet::CscStep() {
     // shell's inflow)
     csc_k.t2a = (dt - dt_sub)/dt_sub;
     csc_k.icut = vray_icut;
+    // (no (cell, d) limited with an empty gather: then no donor is, every gather is
+    // empty and mode 3 is local; its writes without the sweep, the same bits)
+    const CscK ck = csc_k;
+    const int nd = vgd_n, n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
+    const int i0 = id.is, j0 = id.js, k0 = id.ks, nc = (nmb1 + 1)*n3*n2*n1;
+    auto m3 = KOKKOS_LAMBDA(const int t, const bool wr) {
+      const int i = i0 + t % n1, j = j0 + (t/n1) % n2, k = k0 + (t/(n1*n2)) % n3;
+      const int m = t/(n1*n2*n3), st = ck.st(m,k,j,i), sd = ck.sd(m,k,j,i);
+      int nl = 0;
+      if (ck.ox(m) + i - i0 < ck.icut || st < 0) return nl;
+      for (int d = 0; d < nd; ++d) {
+        const Real a = ck.t2a, q = ck.q, io = ck.nx(st,ck.oo+d), lc = ck.lt(sd,d);
+        const Real x = ck.nx(st,d) - ck.in(st,d) + (lc*io - ck.gs(st,d))/q;
+        const Real p = a*(lc*io/q + fmax(-x, 0.0));
+        const Real qn = ck.in(st,d) + a*(ck.gs(st,d)/q + fmax(x, 0.0));
+        const Real v = ck.in(st,d) + a*(ck.nx(st,d) - ck.in(st,d));
+        if (p > qn) ++nl;
+        if (wr) {
+          ck.in(st,d) = (v < 0.0) ? qn - p : v;
+          ck.gs(st,d) = io;
+        }
+      }
+      return nl;
+    };
+    int nl = -1;   // (-1: not tested, a slab or zones)
+    if (vgd_slab != 1 && ck.zg.extent(0) == 0) {
+      Kokkos::parallel_reduce("vet_csc_m3c", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
+      KOKKOS_LAMBDA(const int t, int &c) {c += m3(t, false);}, nl);
+#if MPI_PARALLEL_ENABLED
+      MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    }
+    if (nl == 0) {
+      Kokkos::parallel_for("vet_csc_m3l", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
+                           KOKKOS_LAMBDA(const int t) {m3(t, true);});
+    }
+    if (cln_verbose > 1 && global_variable::my_rank == 0) {
+      std::printf("CSC cycle %d stage-2 limited (cell, d) %d\n", pm->ncycle, nl);
+    }
     csc_k.mode = 3;
-    ScSweepX1();
+    if (nl != 0) ScSweepX1();
     csc_k.mode = 0;
     auto io_ = csc_io;
     const int n = vgd_n;
