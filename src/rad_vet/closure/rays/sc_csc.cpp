@@ -1027,7 +1027,7 @@ void RadiationVet::CscBuild() {
         lh_(sd,n+d) = cl/vu;
       }
     }
-    if (st >= 0) {lz_(st,d) = zs/vu;}
+    if (st >= 0 && lz_.extent(0)) {lz_(st,d) = zs/vu;}
     a.s[0].Add(cs*dir_(d,3));
     // well-balance of a uniform field: a steady I = 1 gives I_c = 1/(L_c ds_c) in a cell
     // with all corners inside and no outflow
@@ -1150,7 +1150,7 @@ void RadiationVet::CscPack() {
   // repack (q: 0 on sd, 1 on st; w channels)
   const bool zn = csc_zm.is_allocated();
   struct {DvceArray2D<Real> *a; int q, w; bool on;} pk[11] = {
-      {&csc_in, 1, nch, true}, {&csc_nx, 1, nch, true}, {&csc_lz, 1, n, true},
+      {&csc_in, 1, nch, true}, {&csc_nx, 1, nch, true}, {&csc_lz, 1, n, zn},
       {&csc_ps, 1, n, zn}, {&csc_lt, 0, n, true}, {&csc_xt, 0, n, true},
       {&csc_bt, 0, n, true}, {&csc_ph, 0, n, true}, {&csc_xw, 0, n, csc_mir},
       {&csc_bw, 0, n, csc_mir}, {&csc_lh, 0, 2*n, csc_hr}};
@@ -1174,7 +1174,8 @@ void RadiationVet::CscPack() {
   csc_nst = cnt[1];
   // the footprint: DOM cells, the packed arrays (C1's and csc_ps), the two maps
   double v[4] = {static_cast<double>(cnt[0]), static_cast<double>(nmb)*nx3*nx2*nx1,
-                 8.0*(cnt[1]*(2.0*nch + n*(zn ? 2.0 : 1.0)) + cnt[0]*n*(csc_mir ? 6.0 : 4.0)),
+                 8.0*(cnt[1]*(2.0*nch + n*(zn ? 2.0 : 0.0)) +
+                      cnt[0]*n*((csc_mir ? 6.0 : 4.0) + (csc_hr ? 2.0 : 0.0))),
                  8.0*sd.size()};
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, v, 4, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
@@ -1656,7 +1657,7 @@ void RadiationVet::CscBalance() {
     if (s < 0) {return;}
     lt_(s,d) *= ph_(s,d);
     xt_(s,d) *= ph_(s,d);
-    lz_(z,d) *= ph_(s,d);
+    if (lz_.extent(0)) {lz_(z,d) *= ph_(s,d);}
     if (mir) {xw_(s,d) *= ph_(s,d);}
     if (hr) {
       lh_(s,d) *= ph_(s,d);
@@ -2055,12 +2056,14 @@ void RadiationVet::CscStep() {
   // (1 - g)/g, limited to >= 0 by construction (mode 3 below)
   const bool stg = csc_hr && (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   const bool s2 = stg && t2_solve == VET_T2S_STAGE2;
+  // (csc_io: I^n's channels, not I_o's: no reader)
+  const auto ich = std::make_pair(0, (csc_mir ? 2 : 1)*vgd_n);
   if (stg && (csc_io.extent(0) != csc_in.extent(0) ||
-              csc_io.extent(1) != csc_in.extent(1))) {
-    csc_io = DvceArray2D<Real>("csc_io", csc_in.extent(0), csc_in.extent(1));
+              csc_io.extent_int(1) != ich.second)) {
+    csc_io = DvceArray2D<Real>("csc_io", csc_in.extent(0), ich.second);
     csc_k.gs = DvceArray2D<Real>("csc_gs", csc_in.extent(0), vgd_n);
   }
-  if (s2 && !csc_s2) {Kokkos::deep_copy(csc_io, csc_in);}
+  if (s2 && !csc_s2) {Kokkos::deep_copy(csc_io, Kokkos::subview(csc_in, Kokkos::ALL, ich));}
   CscKSet();
   csc_k.in = s2 ? csc_io : csc_in;
   csc_k.sg = stg && !s2;
@@ -2399,7 +2402,7 @@ void RadiationVet::CscBudget(const Real dt) {
         }
         const Real ss = s0*(op_(m,VET_OP_P,k+ks,j+js,i+is)*c0*arad_*tl4 + sr);
         const Real isw = em ? ((1.0/cdt + chi*cb)*in - se - sr*sb + ss)/(1.0/cdt + chi*c0) : in;
-        const Real oz = cdt*w*lz_(s,d)*isw;
+        const Real oz = lz_.extent(0) ? cdt*w*lz_(s,d)*isw : 0.0;
         const Real rw = mir ? in_(s,n+d) : 0.0;   // (mirror walls)
         const Real q[5] = {w*in, w*io, cdt*w*(chi*cb*in - se), cdt*w*xt_(sd,d)*isw + oz,
                            cdt*w*(bt_(sd,d) + sr*sb) + rw};
