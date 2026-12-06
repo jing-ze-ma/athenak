@@ -1623,6 +1623,7 @@ class RadiationVet {
   DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
   std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
   std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
+  double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
   // (cap: per-partner region sizes, else np regions of cs)

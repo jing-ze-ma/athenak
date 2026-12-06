@@ -601,6 +601,10 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     for (int p = 0; p < np; ++p) {c0.v[p] = cb[4*p + 2]; c1.v[p] = cb[4*p + 3];}
     for (int p = 0; p < np; ++p) {ro.v[p] = static_cast<int>(vgd_ipc_roff[p]);}
     auto poff = vgd_ipc_poff.d_view;
+    for (int p = 0; p < np; ++p) {
+      vgd_ipc_kfr = std::max(vgd_ipc_kfr, (c1.v[p] - c0.v[p])/static_cast<double>(
+                             std::max(vgd_ipc_roff[p+1] - vgd_ipc_roff[p], 1LL)));
+    }
     const int nS = cb[4*np], nR = cb[4*np + 1];
     auto pk = KOKKOS_LAMBDA(const int o) {
       int p = 0;
