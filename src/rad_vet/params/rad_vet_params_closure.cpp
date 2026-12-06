@@ -267,6 +267,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  // (hrflux, csc or gd rays: no face F solve, so none of its fwb / flux_cone / fwork; a
+  // restart file of the trunk stores them on)
+  if (csc_hr && (cln_fwb || cln_fcone || cln_fwork)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux without the F solve's fwb, flux_cone, fwork: name "
+              << "closure_consistency = false, flux_cone = false, lz_spin = false"
+              << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
   // hrflux_sweeps (hrflux; default 1): 2 = the step's rays from a last sweep of the new
   // state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
