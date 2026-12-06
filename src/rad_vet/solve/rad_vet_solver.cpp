@@ -63,6 +63,7 @@ void RadiationVet::FaceCoefficients() {
   const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
   const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
   const bool fari = cln_foxa;   // (face_opacity_x1)
+  const bool htt = hr_tt;       // (hrflux_trunk_telegraph: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
   const int nd = (pmy_pack->pmesh->use_cubed_sphere && !cln_edd && !cln_sphere)
@@ -118,7 +119,8 @@ void RadiationVet::FaceCoefficients() {
             !px->sph ? InvDx(*px, dir, m) :
             ((dir == 0) ? 1.0/(px->x1v(m,i) - px->x1v(m,i-1)) : InvDx(*px, dir, m)/
              (px->x1v(m,i)*((dir == 1) ? 1.0 : px->tg(m,2,j))));
-        fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i), exp(-SQR(chi/(kHrTau0*il))));
+        if (!htt) fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i),
+                                           exp(-SQR(chi/(kHrTau0*il))));
         return;
       }
       const Real hpl = hp(kl,jl,il);

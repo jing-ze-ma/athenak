@@ -888,7 +888,9 @@ void RadiationVet::HrFaceF() {
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.xq = -1;   // (xdonor: the central cross flux, as WriteBack's xc; else F_v has none)
-  const bool dok = cln_dok, ff = hr_ff;
+  SolveArgs xz = x;
+  xz.wz = true;   // (hrflux_trunk_telegraph: the telegraph branch, FaceFlux at w = 0)
+  const bool dok = cln_dok, ff = hr_ff, tt = hr_tt;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
   for (int dir = 0; dir < x.nf; ++dir) {
@@ -899,7 +901,9 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const bool b = IsBoundaryFace(x, dir, m, k, j, i);
       const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      const Real v = b ? 0.0 : HrBranch(x, CLW_X, dir, m, k, j, i);
+      // (hrflux_trunk_telegraph: the trunk's memory G, its face flux, of the (1 - w) branch)
+      const Real v = b ? 0.0 : (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
+                                   : HrBranch(x, CLW_X, dir, m, k, j, i));
       if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
       if (dok) fc(m,CLF_N+3,k,j,i) = v;
       if (ff) fc(m,CLF_N,k,j,i) = f;

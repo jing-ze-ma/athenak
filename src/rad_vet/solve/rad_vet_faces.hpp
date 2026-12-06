@@ -257,6 +257,12 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 //! would exceed CLN_MEMUP E_old_donor.  Returns q (> 0: from L, < 0: from R), else 0
 
 KOKKOS_INLINE_FUNCTION
+Real FaceW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+           const int i) {   // (the face's blend weight w; x.hi, x.wz: 0)
+  return (x.hi || x.wz) ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
+}
+
+KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
@@ -267,7 +273,7 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
     // second order (E^n: first); br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
-    const Real q = (br ? 1.0 : 1.0 - x.fc[dir](m,CLF_W,k,j,i))*x.fc[dir](m,CLF_TH,k,j,i)*
+    const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*x.fc[dir](m,CLF_TH,k,j,i)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
@@ -631,7 +637,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     }
     return;
   }
-  const Real w = x.hi ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
+  const Real w = FaceW(x, dir, m, k, j, i);
   // (clean_stag_vimp: stress theta_d = theta + b (1 - theta), advective 1 - theta_d,
   // beta term theta (1 - b))
   const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);
@@ -867,7 +873,7 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
   if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
   }
-  const Real w = x.hi ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
+  const Real w = FaceW(x, dir, m, k, j, i);
   const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, as
   const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;   //  FaceWeights)
   const Real th = t0 + qd*(1.0 - t0);
@@ -970,7 +976,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   }
   // (clean_stag_xdonor: explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
-  const Real w = x.hi ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
+  const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   // (clean_stag_vimp: G and the beta term take theta (1 - b), and b Q joins them)
@@ -1093,7 +1099,7 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, &phi);
-  if (x.hr) f += x.c*HrStream(x, e, dir, -1, m, k, j, i);
+  if (x.hr && !x.wz) f += x.c*HrStream(x, e, dir, -1, m, k, j, i);
   return f;
 }
 
