@@ -122,6 +122,9 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
   auto &sz = pp->pmb->mb_size;
   DvceArray4D<Real> f[3];
   Real ic2 = 0.0;
+  // (hrflux: the cells' F of u0, its momentum state, in the hydro's frame; no face F)
+  const bool hcf = hr && pp->pradvet->csc_hr;
+  auto u0 = hcf ? pp->pradvet->u0 : DvceArray5D<Real>();
   if (hr) {
     f[0] = pp->pradvet->f0x1;  f[1] = pp->pradvet->f0x2;  f[2] = pp->pradvet->f0x3;
     ic2 = 1.0/SQR(pp->pradvet->c_light);
@@ -137,8 +140,8 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
     for (int c = 0; c < nc; ++c) {
       const Real g = w*u(m,IM1+c,k,j,i);
       const bool hf = hr && (c == 0 || (c == 1 && md) || (c == 2 && td));
-      const Real r = hf ? 0.5*w*ic2*(f[c](m,k,j,i) + f[c](m,k+(c == 2),j+(c == 1),
-                                                          i+(c == 0))) : 0.0;
+      const Real r = !hf ? 0.0 : hcf ? w*ic2*u0(m,radvet::VET_F1+c,k,j,i) :
+          0.5*w*ic2*(f[c](m,k,j,i) + f[c](m,k+(c == 2),j+(c == 1),i+(c == 0)));
       a.s[c].Add(g);
       a.s[3+c].Add(r);
       a.s[6].Add(fabs(g) + fabs(r));

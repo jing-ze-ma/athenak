@@ -127,6 +127,7 @@ LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
 LZ_SP = dict(LZ_FC, **{'rad_vet/clean_stag_fwb_ring': 1})
 HR_OFF = ('rad_vet/flux_cone', 'rad_vet/flux_cone_lz', 'rad_vet/flux_cone_emax',
           'rad_vet/lz_spin', 'rad_vet/clean_stag_fwb_ring')   # (the face F solve's)
+HR_NA = ('fcone_lz', 'box_violent_cut', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
@@ -3005,7 +3006,10 @@ def one(a, name, fn):
     c = Ctx(a, name)
     try:
         res = fn(c)
-        bad = check(name, res, c.ref) if c.ref else ['no reference in references.json']
+        ref = c.ref   # (hrflux: no cone, no fwb; their counts are 0, not bounded below)
+        if c.keys.get('rad_vet/hrflux') == 'true' and 'min' in ref:
+            ref = dict(ref, min={k: v for k, v in ref['min'].items() if k not in HR_NA})
+        bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
     if not bad and not a.keep:
