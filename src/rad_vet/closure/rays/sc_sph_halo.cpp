@@ -191,15 +191,16 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScHaloCs
-//! \brief ScHalo of ln chi, ln S over shells [i0, i1] at full band depth, in chunks
-//! that fit vgd_maxcnt per slot (bitwise the one-call exchange)
+//! \brief ScHalo of ln chi, ln S over shells [i0, i1] to band depth ws (< 0: the whole
+//! band), in chunks that fit vgd_maxcnt per slot (bitwise the one-call exchange)
 
-void RadiationVet::ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1) {
+void RadiationVet::ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1,
+                            const int ws) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int per = std::max(indcs.nx2, indcs.nx3)*vgd_w*2;   // one shell, one slot
   const int nch = std::max(1, (per > 0) ? vgd_maxcnt/per : 1);
   for (int c0 = i0; c0 <= i1; c0 += nch) {
-    ScHalo(a, 2, c0, std::min(c0 + nch - 1, i1), vgd_w, false);
+    ScHalo(a, 2, c0, std::min(c0 + nch - 1, i1), (ws < 0) ? vgd_w : ws, false);
   }
   if (vgd_thmir) {ScThMirCs(a, i0, i1);}
   if (vgd_thvac > 0) {ScThVacCs(a, i0, i1);}

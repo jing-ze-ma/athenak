@@ -490,6 +490,7 @@ void RadiationVet::ScInit() {
       vgd_wsh.assign(indcs.nx1 + 2*indcs.ng, 0);
       vgd_wsi.assign(indcs.nx1 + 2*indcs.ng, 0);
       vgd_wso.assign(indcs.nx1 + 2*indcs.ng, 0);
+      vgd_wlv.assign(vgd_nb1, 0);
       int wneed = 0;
       for (int m = 0; m < ((vgd_nb1 > 1) ? nmb : 1); ++m) {
         // shells next to another level: radii from the x1 ghosts
@@ -511,6 +512,9 @@ void RadiationVet::ScInit() {
           wneed = std::max(wneed, wl);
           // (several MeshBlocks along x1: shell l's depth over every block, all ranks)
           vgd_wsh[l] = std::max(vgd_wsh[l], std::min(wl, nmax));
+          if (vgd_nb1 > 1) {
+            vgd_wlv[vgd_x1lv[m]] = std::max(vgd_wlv[vgd_x1lv[m]], std::min(wl, nmax));
+          }
           vgd_wsi[l] = std::max(vgd_wsi[l], std::min(cells(ain), nmax));
           vgd_wso[l] = std::max(vgd_wso[l], std::min(cells(aout), nmax));
         }
@@ -518,7 +522,7 @@ void RadiationVet::ScInit() {
   #if MPI_PARALLEL_ENABLED
       if (vgd_nb1 > 1) {
         MPI_Allreduce(MPI_IN_PLACE, &wneed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
-        for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso}) {
+        for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso, &vgd_wlv}) {
           MPI_Allreduce(MPI_IN_PLACE, v->data(), static_cast<int>(v->size()), MPI_INT,
                         MPI_MAX, MPI_COMM_WORLD);
         }

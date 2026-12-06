@@ -1699,11 +1699,12 @@ class RadiationVet {
   // lists, keep test) and the interior / edge split alike
   int vgd_xr = 0;
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
+  std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read
   template <class V>
   void ScHalo(V &a, const int nv, const int i0, const int i1, const int ws,
               const bool mapd);
   // multi-shell (ln chi, ln S) halo in chunks of shells that fit the per-shell buffers
-  void ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1);
+  void ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1, const int ws = -1);
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
   void ScInit();
   Real RotAngle(const int cyc) const;
