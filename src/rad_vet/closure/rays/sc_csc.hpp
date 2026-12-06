@@ -207,9 +207,11 @@ struct CscGeo {
   // same expressions, so the same bits)
   int tj0 = 0, tk0 = 0;
   DvceArray2D<Real> tj, tk;
-  KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {return S*(S - 1)/2 + 2 + s;}
-  KOKKOS_INLINE_FUNCTION static void Sc(const DvceArray2D<Real> &t, const int r, const int e,
-                                        const Real x, Real &s, Real &c) {
+  KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {
+    return S*(S - 1)/2 + 2 + s;
+  }
+  KOKKOS_INLINE_FUNCTION static void Sc(const DvceArray2D<Real> &t, const int r,
+                                        const int e, const Real x, Real &s, Real &c) {
     if (r >= 0 && r < t.extent_int(0)) {
       s = t(r,2*e);
       c = t(r,2*e+1);
@@ -658,10 +660,10 @@ struct CscK {
   // the sub-ray count S of each active (m, k, j, i, d), CscVisit's (CscTrig; empty: from
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
-  DvceArray2D<int> so;   // (m, 0 / 1): the block's first global (jg, kg) (vgd_lg.o)
-  // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m, k,
-  // j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0) ..
-  // fw(1) - 1 (the window; outside it traced inline)
+  Kokkos::View<int **, DevMemSpace> so;   // (m, 0 / 1): the first global (jg, kg)
+  // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m,
+  // k, j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0)
+  // .. fw(1) - 1 (the window; outside it traced inline)
   Kokkos::View<int *****, LayoutWrapper, DevMemSpace> fo;
   Kokkos::View<int64_t *, DevMemSpace> fh, fw;
   DvceArray1D<Real> ft;

@@ -595,7 +595,8 @@ void RadiationVet::HrShapesSph() {
     const int kg = o_(m,1) + k - ks, jg = o_(m,0) + j - js;
     for (int d = 0; d < n; ++d) {
       int jb, kb;
-      const bool fq = ((x1f_(m) & 1) != 0) && i == is, tq = ((x1f_(m) & 2) != 0) && i == ie;
+      const bool fq = ((x1f_(m) & 1) != 0) && i == is;
+      const bool tq = ((x1f_(m) & 2) != 0) && i == ie;
       const int Sg = k_.Sv(m, k - ks, j - js, i - is, d, fq, tq);
       CscVisitF(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg, fq, tq, cx1v, cx1f, Sg,
                 k_.Feet(m, k - ks, j - js, i - is, d, Sg), nullptr, jb, kb,

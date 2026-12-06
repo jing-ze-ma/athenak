@@ -168,7 +168,7 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
             const int e = c.te(a);
             const Real we = c.tw(a);
             if (far(e)) {continue;}
-            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K) is skipped)
+            // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped)
             if (!vsh && c.so.extent(0) &&
                 !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
@@ -602,8 +602,9 @@ void RadiationVet::CscTrig(const int X) {
       int jb, kb, jl = 1 << 20, jh = -(1 << 20), kl = 1 << 20, kh = -(1 << 20), sh = 0;
       sv_(m,k,j,i-is,d) = static_cast<uint8_t>(
           CscVisitS(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg,
-                    ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
-                    cx1f, 0, jb, kb, [&](const int iu, const int J, const int K, const Real) {
+                    ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie,
+                    cx1v, cx1f, 0, jb, kb,
+                    [&](const int iu, const int J, const int K, const Real) {
         if (iu < 0) return;
         jl = (J - jg < jl) ? J - jg : jl;
         jh = (J - jg > jh) ? J - jg : jh;
