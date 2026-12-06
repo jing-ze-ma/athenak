@@ -255,6 +255,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  if (csc_hr && (cln_edd || cln_sphere)) {   // (no rays: no hr shapes, hr_g / hr_q)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux needs closure_form = extrap1" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
