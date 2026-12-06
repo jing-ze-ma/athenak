@@ -1735,6 +1735,7 @@ class RadiationVet {
   bool csc_on = false;
   bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
   bool hr_gdx = false;            // (hrflux_gd_extrap)
+  bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)

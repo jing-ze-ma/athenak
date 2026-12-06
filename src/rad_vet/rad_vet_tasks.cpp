@@ -99,8 +99,8 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
   const bool opu = cln_opt && cln_feedback;   // FirstPass: both, with its opacities
   if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
-  if (cln_gflux || cln_consist) GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
-  if (cln_consist && !opu) FaceBracket();   // gate q                        (_newton)
+  if (cln_gflux || cln_consist || hr_gdc) GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
+  if ((cln_consist || hr_gdc) && !opu) FaceBracket();   // gate q                        (_newton)
 
   // 2. passes: Newton on the gas coupling, Picard on the lagged slopes and the closure
   SolvePass p = PassSetup();        // what is iterated, tolerances          (_newton)

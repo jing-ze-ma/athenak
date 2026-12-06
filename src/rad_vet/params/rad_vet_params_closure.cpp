@@ -249,6 +249,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // (one sweep per step)
   hr_gdx = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
                      pin->GetBoolean("rad_vet","hrflux_gd_extrap"));
+  // hrflux_gd_consistency (gd; read when named): the faces' half ranges tilted to the
+  // rays' face flux as the trunk's closure consistency (FaceBracket's face_thin)
+  hr_gdc = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") &&
+           pin->GetBoolean("rad_vet","hrflux_gd_consistency");
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
