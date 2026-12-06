@@ -1764,6 +1764,9 @@ class RadiationVet {
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
   bool hr_bud = false;            // (hrflux_budget: PassSetup cln_bon)
+  // (CscBin: per shell list range (codes, c0, c1) its S > 1 items, by shell from offset
+  // second[l])
+  std::map<std::array<int64_t, 3>, std::pair<DvceArray1D<int>, std::vector<int>>> csc_bin;
   std::vector<int64_t> csc_fh;  // (CscFeet: the shells' first foot, host; the window)
   int64_t csc_fw0 = 0, csc_fw1 = 0;
   int csc_sx = 0;                // (csc_split_spread: CscGeo sx, CscVisit)
@@ -1815,6 +1818,8 @@ class RadiationVet {
   void CscSeam(const int X, CscGeo &g);
   void CscTrig(const int X);
   void CscFeet(const int l0, const int l1);
+  int CscBin(const DvceArray1D<int> &cl, const int c0, const int c1, const int l,
+             const int n1, const int ks, const int js, const int nkj, const int nj);
   void CscBalance();
   void CscKSet();
   void CscEmit(const int phase, const Real dt);

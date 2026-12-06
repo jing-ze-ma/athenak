@@ -208,6 +208,27 @@ struct CscGeo {
   int tj0 = 0, tk0 = 0;
   DvceArray2D<Real> tj, tk;
   DvceArray2D<Real> rq;   // cs: Rh(jg, kg, 0, 0) of global cell (jg, kg), row kg n2 + jg
+  // a layered mesh (1:2 x1 interfaces): lf(m, 0 / 1 / 2) the level (log2 of the lateral
+  // factor) of the rows below / of / above block m (local shells < is, is .. ie, > ie;
+  // empty: one grid); lv: this geometry's level (Row: n2, n3 >> lv, dx2, dx3 << lv, the
+  // trig tables the finest row's only)
+  DvceArray2D<int> lf;
+  int lv = 0, is = 0, ie = 0;
+  KOKKOS_INLINE_FUNCTION int Lv(const int m, const int i) const {
+    return lf.extent(0) ? lf(m,(i < is) ? 0 : ((i > ie) ? 2 : 1)) : 0;
+  }
+  KOKKOS_INLINE_FUNCTION CscGeo Row(const int l) const {
+    CscGeo r = *this;
+    if (l == lv) return r;
+    const int u = (l > lv) ? l - lv : lv - l;   // (powers of 2: exact)
+    r.n2 = (l > lv) ? (n2 >> u) : (n2 << u);
+    r.n3 = (l > lv) ? (n3 >> u) : (n3 << u);
+    r.dx2 = (l > lv) ? dx2*(1 << u) : dx2/(1 << u);
+    r.dx3 = (l > lv) ? dx3*(1 << u) : dx3/(1 << u);
+    r.tj = r.tk = DvceArray2D<Real>();
+    r.lv = l;
+    return r;
+  }
   KOKKOS_INLINE_FUNCTION static int To(const int S, const int s) {
     return S*(S - 1)/2 + 2 + s;
   }
@@ -336,6 +357,71 @@ struct CscGeo {
   }
 };
 
+// a share of a sub-ray (CscVisitF): donor (iu, J, K) read with coefficient a, its value v
+constexpr int kCscLanes = 16;   // (CscBin: the lanes of one S > 1 item)
+struct CscShare {
+  int iu = 0, J = 0, K = 0;
+  Real a = 0.0, v = 0.0;
+};
+
+// this thread's lane among the VN consecutive threads of one item (CUDA; 0 elsewhere)
+template <int VN>
+KOKKOS_INLINE_FUNCTION int CscLane() {
+#if defined(__CUDA_ARCH__)
+  return (threadIdx.x + blockDim.x*(threadIdx.y + blockDim.y*threadIdx.z)) % VN;
+#else
+  return 0;
+#endif
+}
+
+// n sub-rays of one item over its VN lanes: sub(s, sh) gives sub-ray s's shares (at most
+// 5, their donors read); every lane then takes all shares in sub-ray order, f(iu, J, K,
+// a, v), so each lane sums the same terms in the same order as one thread would
+template <int VN, typename SUB, typename FN>
+KOKKOS_INLINE_FUNCTION void CscLanes(const int n, const SUB &sub, const FN &f) {
+#if defined(__CUDA_ARCH__)
+  const int lin = threadIdx.x + blockDim.x*(threadIdx.y + blockDim.y*threadIdx.z);
+  const int L = lin % VN;
+  const unsigned mk = (VN >= 32) ? 0xffffffffu
+                                 : (((1u << VN) - 1u) << (((lin % 32)/VN)*VN));
+  for (int r0 = 0; r0 < n; r0 += VN) {
+    CscShare sh[5];
+    const int ns = (r0 + L < n) ? sub(r0 + L, sh) : 0;
+    const int nq = (n - r0 < VN) ? (n - r0) : VN;
+    for (int q = 0; q < nq; ++q) {
+      const int c = __shfl_sync(mk, ns, q, VN);
+      for (int e = 0; e < c; ++e) {
+        f(__shfl_sync(mk, sh[e].iu, q, VN), __shfl_sync(mk, sh[e].J, q, VN),
+          __shfl_sync(mk, sh[e].K, q, VN), __shfl_sync(mk, sh[e].a, q, VN),
+          __shfl_sync(mk, sh[e].v, q, VN));
+      }
+    }
+  }
+#else
+  for (int s = 0; s < n; ++s) {
+    CscShare sh[5];
+    const int ns = sub(s, sh);
+    for (int e = 0; e < ns; ++e) {f(sh[e].iu, sh[e].J, sh[e].K, sh[e].a, sh[e].v);}
+  }
+#endif
+}
+
+// a corner (J, K) of the reader's grid on a donor row of the other level gu (cu: gu
+// coarser): in the inward branch when every donor of the band's P U there is (the
+// coarse parent, or all its 2 x 2 (2) children; ScX1Layer).  A theta seam's ghost there
+// (an interpolation of other directions across the seam): not read
+KOKKOS_INLINE_FUNCTION bool CscIn(const CscGeo &gu, const Real nx, const Real ny,
+                                  const Real nz, const int J, const int K,
+                                  const bool cu) {
+  const int ju = cu ? (J >> 1) : 2*J;
+  if (gu.tg && (ju < 0 || ju >= gu.n2)) return false;
+  if (cu) return gu.Mr(nx, ny, nz, J >> 1, K >> 1) < 0.0;
+  for (int c = 0; c < ((gu.slab && !gu.z3) ? 2 : 4); ++c) {
+    if (!(gu.Mr(nx, ny, nz, 2*J + c % 2, 2*K + c/2) < 0.0)) return false;
+  }
+  return true;
+}
+
 // the gather of cell (i, jg, kg) of block m in direction n (first: the mesh's inner
 // shell, top: its outer shell), as f(iu, J, K, a): a donor (J, K) of shell iu read with
 // coefficient a (per unit length), or a share without a donor: iu = -1 none swept, -2
@@ -353,12 +439,14 @@ struct CscGeo {
 // corners; -1: only S, returned, nothing visited.  fr: the S x S sub-rays' feet of this
 // (cell, direction) (CscFeet: iu, t, then fj, fk or cs the unit vector xf; 5 each),
 // read instead of traced; fw: they are traced into it, nothing visited
-template <typename VX, typename FN>
+// (g: the reader's row, g0 the finest one; a layered mesh, CscVisitF)
+template <int VN = 0, typename VX, typename FN, typename PR = int>
 KOKKOS_INLINE_FUNCTION
-int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
-              const int i, const int jg, const int kg, const bool first, const bool top,
-              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
-              int &jb, int &kb, const FN &f) {
+int CscVisitB(const CscGeo &g, const CscGeo &g0, const Real nx, const Real ny,
+              const Real nz, const int m, const int i, const int jg, const int kg,
+              const bool first, const bool top, const VX &cx1v, const VX &cx1f,
+              const int Sg, const Real *fr, Real *fw, int &jb, int &kb, const FN &f,
+              const PR &pre = 0) {
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
   Real th = 0.0, ph = 0.0, mr = nx, s0 = 0.0, c0 = 0.0, s1 = 0.0, c1 = 0.0;
@@ -491,81 +579,121 @@ int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
   }
   if (Sg < 0) {return S;}
   const Real w0 = 1.0/(S*S);
-  for (int sa = 0; sa < S; ++sa) {
-    for (int sb = 0; sb < ((g.slab && !g.z3) ? 1 : S); ++sb) {
-      const Real a = (S == 1) ? 0.0 : (sa + 0.5)/S - 0.5;
-      const Real b = (S == 1) ? 0.0 : (sb + 0.5)/S - 0.5;
-      const Real w = (g.slab && !g.z3) ? 1.0/S : w0;
-      if (S == 1) {
-        iu = iu0; t = t0; fj = fj0; fk = fk0;
-        for (int c = 0; c < 3; ++c) {xf[c] = xf0[c];}
-      } else if (fr != nullptr) {
-        const Real *e = fr + 5*(sa*S + sb);
-        iu = static_cast<int>(e[0]);
-        t = e[1];
-        fj = e[2];
-        fk = e[3];
-        if (g.cs) {for (int c = 0; c < 3; ++c) {xf[c] = e[2+c];}}
-      } else {
-        trace(a, b, S, sa, sb, iu, t, fj, fk);
-        if (fw != nullptr) {
-          Real *e = fw + 5*(sa*S + sb);
-          e[0] = iu;
-          e[1] = t;
-          e[2] = g.cs ? xf[0] : fj;
-          e[3] = g.cs ? xf[1] : fk;
-          e[4] = xf[2];
-          continue;
-        }
-      }
-      if (iu < 0) {
-        f(iu, 0, 0, w/fmax(t, dmin));
-        continue;
-      }
-      const Real d = fmax(t, dmin);
-      // the foot's corners (J, K): bilinear in index space; cs: ScCsFoot's (seam strip,
-      // vertex triangle) on global (panel, xi, eta)
-      int Jq[4], Kq[4], nq = 4;
-      Real wq[4];
-      if (g.cs) {
-        int qc[4];
-        nq = ScCsFoot(xf, g.n2, g.dx2, g.nb, qc, Jq, Kq, wq);
-        for (int q = 0; q < nq; ++q) {Kq[q] += qc[q]*g.n2;}
-      } else {
-        const int j0 = static_cast<int>(floor(fj)), k0 = static_cast<int>(floor(fk));
-        const Real uj = fj - j0, uk = (g.slab && !g.z3) ? 0.0 : fk - k0;
-        for (int q = 0; q < 4; ++q) {
-          Jq[q] = j0 + (q % 2);
-          Kq[q] = k0 + (q/2);
-          wq[q] = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
-        }
-      }
-      const bool win = inw || (iu == i);
-      Real ws = 0.0, wv = 0.0;
-      for (int q = 0; q < nq; ++q) {
-        const int J = Jq[q], K = Kq[q];
-        if (!(wq[q] > 0.0)) {continue;}
-        if (g.Out(J, K)) {
-          ws += wq[q];
-          wv += wq[q];
-          wq[q] = 0.0;
-        } else if (!win || g.Mr(nx, ny, nz, J, K) < 0.0) {
-          ws += wq[q];
-        } else {
-          wq[q] = 0.0;
-        }
-      }
-      if (!(ws > 0.0)) {
-        f(-1, 0, 0, w/d);
-        continue;
-      }
-      if (wv > 0.0) {f(-4, 0, 0, w*wv/(ws*d));}
-      for (int q = 0; q < nq; ++q) {
-        if (wq[q] > 0.0) {f(iu, Jq[q], Kq[q], w*wq[q]/(ws*d));}
+  // one sub-ray (sa, sb): its shares emit(iu, J, K, a) in the visit's order
+  auto sub = [&](const int sa, const int sb, const auto &emit) {
+    int iu;
+    Real t, fj, fk;
+    const Real a = (S == 1) ? 0.0 : (sa + 0.5)/S - 0.5;
+    const Real b = (S == 1) ? 0.0 : (sb + 0.5)/S - 0.5;
+    const Real w = (g.slab && !g.z3) ? 1.0/S : w0;
+    if (S == 1) {
+      iu = iu0; t = t0; fj = fj0; fk = fk0;
+      for (int c = 0; c < 3; ++c) {xf[c] = xf0[c];}
+    } else if (fr != nullptr) {
+      const Real *e = fr + 5*(sa*S + sb);
+      iu = static_cast<int>(e[0]);
+      t = e[1];
+      fj = e[2];
+      fk = e[3];
+      if (g.cs) {for (int c = 0; c < 3; ++c) {xf[c] = e[2+c];}}
+    } else {
+      trace(a, b, S, sa, sb, iu, t, fj, fk);
+      if (fw != nullptr) {
+        Real *e = fw + 5*(sa*S + sb);
+        e[0] = iu;
+        e[1] = t;
+        e[2] = g.cs ? xf[0] : fj;
+        e[3] = g.cs ? xf[1] : fk;
+        e[4] = xf[2];
+        return;
       }
     }
+    if (iu < 0) {
+      emit(iu, 0, 0, w/fmax(t, dmin));
+      return;
+    }
+    const Real d = fmax(t, dmin);
+    // the foot's corners (J, K): bilinear in index space; cs: ScCsFoot's (seam strip,
+    // vertex triangle) on global (panel, xi, eta)
+    int Jq[4], Kq[4], nq = 4;
+    Real wq[4];
+    if (g.cs) {
+      int qc[4];
+      nq = ScCsFoot(xf, g.n2, g.dx2, g.nb, qc, Jq, Kq, wq);
+      for (int q = 0; q < nq; ++q) {Kq[q] += qc[q]*g.n2;}
+    } else {
+      const int j0 = static_cast<int>(floor(fj)), k0 = static_cast<int>(floor(fk));
+      const Real uj = fj - j0, uk = (g.slab && !g.z3) ? 0.0 : fk - k0;
+      for (int q = 0; q < 4; ++q) {
+        Jq[q] = j0 + (q % 2);
+        Kq[q] = k0 + (q/2);
+        wq[q] = ((q % 2) ? uj : 1.0 - uj)*((q < 2) ? 1.0 - uk : uk);
+      }
+    }
+    const bool win = inw || (iu == i);
+    const int lu = (iu == i) ? g.lv : g0.Lv(m, iu);   // (the donor row's level)
+    Real ws = 0.0, wv = 0.0;
+    for (int q = 0; q < nq; ++q) {
+      const int J = Jq[q], K = Kq[q];
+      if (!(wq[q] > 0.0)) {continue;}
+      if (g.Out(J, K)) {
+        ws += wq[q];
+        wv += wq[q];
+        wq[q] = 0.0;
+      } else if (!win || ((lu == g.lv) ? (g.Mr(nx, ny, nz, J, K) < 0.0) :
+                          CscIn(g0.Row(lu), nx, ny, nz, J, K, lu > g.lv))) {
+        ws += wq[q];
+      } else {
+        wq[q] = 0.0;
+      }
+    }
+    if (!(ws > 0.0)) {
+      emit(-1, 0, 0, w/d);
+      return;
+    }
+    if (wv > 0.0) {emit(-4, 0, 0, w*wv/(ws*d));}
+    for (int q = 0; q < nq; ++q) {
+      if (wq[q] > 0.0) {emit(iu, Jq[q], Kq[q], w*wq[q]/(ws*d));}
+    }
+  };
+  if constexpr (VN == 0) {
+    for (int sa = 0; sa < S; ++sa) {
+      for (int sb = 0; sb < ((g.slab && !g.z3) ? 1 : S); ++sb) {sub(sa, sb, f);}
+    }
+  } else {
+    // VN lanes (one item): lane L traces sub-rays L, L + VN, ..., reads their donors
+    // (pre), then every lane takes all shares in the visit's order (f with the donor's
+    // value): the same terms in the same order as VN = 0
+    CscLanes<VN>(S*S, [&](const int s, CscShare *sh) {
+      int ns = 0;
+      sub(s/S, s % S, [&](const int iu, const int J, const int K, const Real a) {
+        sh[ns].iu = iu;
+        sh[ns].J = J;
+        sh[ns].K = K;
+        sh[ns].a = a;
+        sh[ns].v = pre(iu, J, K);
+        ++ns;
+      });
+      return ns;
+    }, f);
   }
   return S;
+}
+
+// a layered mesh: the reader's row level (CscGeo Row; the donors across a 1:2 x1
+// interface are the band's P U in the reader's grid, ScX1Layer)
+template <int VN = 0, typename VX, typename FN, typename PR = int>
+KOKKOS_INLINE_FUNCTION
+int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
+              int &jb, int &kb, const FN &f, const PR &pre = 0) {
+  if (g.lf.extent(0) == 0) {
+    return CscVisitB<VN>(g, g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg, fr,
+                         fw, jb, kb, f, pre);
+  }
+  return CscVisitB<VN>(g.Row(g.Lv(m, i)), g, nx, ny, nz, m, i, jg, kg, first, top, cx1v,
+                       cx1f, Sg, fr, fw, jb, kb, f, pre);
 }
 
 template <typename VX, typename FN>
@@ -666,6 +794,16 @@ struct CscK {
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
   Kokkos::View<int **, DevMemSpace> so;   // (m, 0 / 1): the first global (jg, kg)
+  // (CscTrig) the block of this rank holding global lateral cell (J, K) in x1 row gr(m):
+  // gm(gr(m), K, J), -1 none
+  DvceArray1D<int> gr;
+  Kokkos::View<int ***, DevMemSpace> gm;
+  KOKKOS_INLINE_FUNCTION int Mb(const int m, const int J, const int K) const {
+    if (gm.extent(0) == 0 || J < 0 || K < 0 || K >= gm.extent_int(1) ||
+        J >= gm.extent_int(2)) {return m;}
+    const int b = gm(gr(m),K,J);
+    return (b < 0) ? m : b;
+  }
   // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m,
   // k, j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0)
   // .. fw(1) - 1 (the window; outside it traced inline)
@@ -733,7 +871,7 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
              const int k, const int j, const int i, const int d, const int jg,
              const int kg, const int ck, const int cj, const int ci, const bool first,
              const bool top, const Real wd, const Real lnc, const VX &cx1v,
-             const VX &cx1f, const RD &rd, bool &dfd) {
+             const VX &cx1f, const RD &rd, bool &dfd, const bool vec = false) {
   const bool m3 = (csc_.mode == 3), unit = (csc_.mode > 0) && !m3;
   const int ig0 = csc_.ox(m) - (i - ci);   // (global shell of shell i: ig0 + i)
   // a MOM cell (C2): P = its given value, phi = 1 (1 in the balance); its gather from
@@ -762,21 +900,43 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
   int jb, kb;
   Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
   const int Sg = csc_.Sv(m, ck, cj, ci, d, first, top);
-  CscVisitF(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg,
-            csc_.Feet(m, ck, cj, ci, d, Sg), nullptr, jb, kb,
-            [&](const int iu, const int J, const int K, const Real a) {
-    ga += a;
-    if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
-      if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
-      return;
-    }
-    if ((!dom && !csc_.Dom(ig0 + iu, J, K)) || (m3 && ig0 + iu < csc_.icut)) {return;}
-    const Real v = rd(iu, J, K);
-    if (!dfd) {
-      g += a*v;
-      gi += a*v;
-    }
-  });
+  if (vec) {   // (an S > 1 item on CscLanes' lanes, CscBin: the same terms in order)
+    CscVisitF<kCscLanes>(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg,
+                         csc_.Feet(m, ck, cj, ci, d, Sg), nullptr, jb, kb,
+                         [&](const int iu, const int J, const int K, const Real a,
+                             const Real v) {
+      ga += a;
+      if (iu < 0) {
+        if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
+        return;
+      }
+      if ((!dom && !csc_.Dom(ig0 + iu, J, K)) || (m3 && ig0 + iu < csc_.icut)) {return;}
+      if (!dfd) {
+        g += a*v;
+        gi += a*v;
+      }
+    }, [&](const int iu, const int J, const int K) -> Real {
+      if (iu < 0 || (!dom && !csc_.Dom(ig0 + iu, J, K)) ||
+          (m3 && ig0 + iu < csc_.icut)) {return 0.0;}
+      return rd(iu, J, K);
+    });
+  } else {
+    CscVisitF(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg,
+              csc_.Feet(m, ck, cj, ci, d, Sg), nullptr, jb, kb,
+              [&](const int iu, const int J, const int K, const Real a) {
+      ga += a;
+      if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
+        if (unit) {g += (iu == -4 && csc_.mir) ? a*csc_.rw(m,ck,cj,ci) : a;}
+        return;
+      }
+      if ((!dom && !csc_.Dom(ig0 + iu, J, K)) || (m3 && ig0 + iu < csc_.icut)) {return;}
+      const Real v = rd(iu, J, K);
+      if (!dfd) {
+        g += a*v;
+        gi += a*v;
+      }
+    });
+  }
   if (dfd) {return 0.0;}
   if (!dom) {
     csc_.nx(st,d) = g;
@@ -818,7 +978,9 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
                        csc_.k2);
   const Real a0 = ii*(csc_.q + ex), a1 = csc_.q*csc_.in(st,d) + g;
   const Real kp = (a1 < a0) ? fmin(kt, a0/(a0 - a1)) : kt;
-  if (kp < kt) Kokkos::atomic_add(&csc_.o2n(0), 1.0);
+  if (kp < kt && (!vec || CscLane<kCscLanes>() == 0)) {
+    Kokkos::atomic_add(&csc_.o2n(0), 1.0);
+  }
   const Real v2 = (a1 - lc*(1.0 - kp)*ii)/(csc_.q + ex + lc*kp);
   csc_.nx(st,d) = v2;
   csc_.nx(st,csc_.oo+d) = fmax(kp*v2 + (1.0 - kp)*ii, 0.0);

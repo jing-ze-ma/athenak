@@ -123,22 +123,39 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
                                        const int ku, const int is, const int ie,
                                        const bool fst, const bool tp, const int X,
                                        const A &cx1v, const A &cx1f, F &&f) {
-  const CscGeo &g = c.g;
-  const bool inw = g.Mr(dir(d,0), dir(d,1), dir(d,2), ju, ku) < 0.0;
-  const int np = g.cs ? 6 : 1;
+  const int lu = c.g.Lv(m, i);
+  const bool inw = c.g.Row(lu).Mr(dir(d,0), dir(d,1), dir(d,2), ju, ku) < 0.0;
+  const int np = c.g.cs ? 6 : 1;
   for (int pq = 0; pq < 3*np; ++pq) {
     const int p = pq/np;
-    if ((!inw || g.slab) && p > 0) {break;}
+    if ((!inw || c.g.slab) && p > 0) {break;}
     const int ic = inw ? i - 1 + p : i + 1;
     const bool vsh = (fst && ic < is) || (tp && ic > ie);   // beyond the mesh
-    int j0 = ju - X, k0 = ku - X;
+    // (a layered mesh, a reader row of the other level: u as the band cells v of the
+    // reader's grid that hold it, ScX1Layer's P U: a coarser reader's v = u's parent, P =
+    // u's volume share; a finer one's v = u's 2 x 2 children, P = 1)
+    const int lc = c.g.Lv(m, ic), nv = (lc < lu) ? 4 : 1;
+    const CscGeo g = c.g.Row(lc);
+    Real pv = 1.0;
+    if (lc > lu) {   // (sp: FillCC's volume mean, V_u over its 2 x 2 siblings')
+      const CscGeo gu = c.g.Row(lu);
+      Real vs = 0.0;
+      for (int a = 0; a < 4; ++a) {
+        vs += gu.Vol(cx1f, m, i, 2*(ju >> 1) + a % 2, 2*(ku >> 1) + a/2);
+      }
+      pv = gu.Vol(cx1f, m, i, ju, ku)/vs;
+    }
+    for (int v = 0; v < nv; ++v) {
+    const int jv = (lc > lu) ? (ju >> 1) : ((lc < lu) ? 2*ju + v % 2 : ju);
+    const int kv = (lc > lu) ? (ku >> 1) : ((lc < lu) ? 2*ku + v/2 : ku);
+    int j0 = jv - X, k0 = kv - X;
     int nj = (g.p2 && !g.tg && 2*X + 2 > g.n2) ? g.n2 : (2*X + 2);
     int nk = (g.slab && !g.z3) ? 1 : ((g.p3 && !g.sm && 2*X + 2 > g.n3) ? g.n3
                                                                      : (2*X + 2));
-    if (g.cs && !g.Box(pq % np, ju, ku, X, j0, nj, k0, nk)) {continue;}
+    if (g.cs && !g.Box(pq % np, jv, kv, X, j0, nj, k0, nk)) {continue;}
     for (int kk = 0; kk < nk; ++kk) {
       for (int jj = 0; jj < nj; ++jj) {
-        const int jw = j0 + jj, kw = (nk == 1 && !g.cs) ? ku : (k0 + kk);
+        const int jw = j0 + jj, kw = (nk == 1 && !g.cs) ? kv : (k0 + kk);
         const bool vl = g.Out(jw, kw);
         const int jc = g.J(jw), kc = g.K(kw), ig = c.ox(m) - is + ic;
         // a real reader whose gather cannot reach u's column adds 0: skipped (rx is
@@ -146,36 +163,39 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
         auto far = [&](const int e) {
           if (vsh || vl) {return false;}
           const int r = c.rx(ig, e);
-          if (g.cs) {return g.Dist(jc, kc, ju, ku) > r;}
-          return (nj == 2*X + 2 && (jw - ju > r || ju - jw > r)) ||
-                 (nk == 2*X + 2 && (kw - ku > r || ku - kw > r));
+          if (g.cs) {return g.Dist(jc, kc, jv, kv) > r;}
+          return (nj == 2*X + 2 && (jw - jv > r || jv - jw > r)) ||
+                 (nk == 2*X + 2 && (kw - kv > r || kv - kw > r));
         };
         Real x = 0.0;
         int jc0, kc0;
-        // (the reader's S when it is a cell of this block: CscTrig's table)
+        // (the reader's block on this rank in m's x1 row, CscTrig's gm; else m)
+        const int mr = c.Mb(m, jc, kc);
+        // (the reader's S when it is a cell of such a block: CscTrig's table)
         auto sq = [&](const int e) {
           if (c.so.extent(0) == 0) {return 0;}
-          return c.Sv(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e,
+          return c.Sv(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e,
                       !vsh && fst && ic == is, !vsh && tp && ic == ie);
         };
         // (and its sub-ray feet when held, CscFeet)
         auto sf = [&](const int e) -> const Real * {
           if (c.so.extent(0) == 0) {return nullptr;}
-          return c.Feet(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, sq(e));
+          return c.Feet(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, sq(e));
         };
         if (g.tg && jw != jc) {
           // across the theta seam: the readers e whose interpolated ghost (J, K) holds d
-          const int J = ju + jc - jw, K = ku + kc - kw, n3t = g.n3 + 2*g.tg;
+          const int J = jv + jc - jw, K = kv + kc - kw, n3t = c.g.n3 + 2*g.tg;
           const int T = (J < 0) ? J + g.tg : J - g.n2 + g.tg;
           if (T < 0 || T >= 2*g.tg || K < -g.tg || K >= g.n3 + g.tg) {continue;}
-          const int64_t q = (static_cast<int64_t>(T)*n3t + K + g.tg)*c.n + d;
+          const int64_t q = ((static_cast<int64_t>(g.lv)*2*g.tg + T)*n3t + K + g.tg)*c.n +
+                            d;
           for (int a = c.ta(q); a < c.ta(q + 1); ++a) {
             const int e = c.te(a);
             const Real we = c.tw(a);
             // (x = 0 adds nothing: a reader whose gather's box misses (i, J, K): skipped,
             // before the costlier reach test)
             if (!vsh && c.so.extent(0) &&
-                !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, J,
+                !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, J,
                        K, false, false)) {continue;}
             if (far(e)) {continue;}
             CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
@@ -189,21 +209,22 @@ KOKKOS_INLINE_FUNCTION void CscReaders(const CscK &c, const TD &dir, const int d
           const int e = g.sm ? c.mu(g.sm + (kw - kc)/g.n3, d) : d;
           // (f with x = 0 adds nothing either)
           if (!vsh && c.so.extent(0) &&
-              !c.Can(m, kc - c.so(m,1), jc - c.so(m,0), ic - is, e, jc, kc, i - is, ju,
-                     g.sm ? ku + kc - kw : ku, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
+              !c.Can(mr, kc - c.so(mr,1), jc - c.so(mr,0), ic - is, e, jc, kc, i - is, jv,
+                     g.sm ? kv + kc - kw : kv, !g.tg && g.p2, !g.sm && g.p3)) {continue;}
           if (far(e)) {continue;}
           CscVisitF(g, dir(e,0), dir(e,1), dir(e,2), m, ic, jc, kc,
                     !vsh && fst && ic == is, !vsh && tp && ic == ie, cx1v, cx1f, sq(e),
                     sf(e), nullptr, jc0, kc0,
                     [&](const int iu, const int J, const int K, const Real w) {
-            if (iu == i && (g.tg ? J == ju : g.J(J) == ju) &&
-                (g.sm ? K == ku + kc - kw : g.K(K) == ku)) {
+            if (iu == i && (g.tg ? J == jv : g.J(J) == jv) &&
+                (g.sm ? K == kv + kc - kw : g.K(K) == kv)) {
               x += w;
             }
           });
         }
-        f(ic, jc, kc, x*g.Vol(cx1f, m, ic, jc, kc), vsh, vl);
+        f(ic, jc, kc, pv*x*g.Vol(cx1f, m, ic, jc, kc), vsh, vl);
       }
+    }
     }
   }
 }
@@ -248,10 +269,15 @@ void RadiationVet::CscInit() {
   if (!vray_ready) VetRayInit();
   std::string lack;
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
-  need(!ScRotOn() && cln_ring == 0 && !vgd_xf, " a rotating set or the ring (the thin "
-       "zone needs a fixed set: vet_gd_rotate_dt = 0, ring = off);");
+  // (hrflux: a rotating set jumps per block, CscStep; its rays are the closure only)
+  need((csc_hr || !ScRotOn()) && cln_ring == 0 && !vgd_xf, " a rotating set (not hrflux) "
+       "or the ring, the cross-fade (vet_gd_rotate_dt = 0 or hrflux; ring = off);");
   need(csc_hr || (!cln_rcut_on && vray_icut == 0), " the ray cut (ray_cut = false);");
-  need(!pm->layered && !pm->multilevel, " layers, SMR/AMR;");
+  need(!pm->multilevel, " SMR/AMR;");
+  // (layers: sp, the rows' own lateral grids, CscGeo Row)
+  need(!pm->layered || (!vgd_csg && vgd_slab != 1 && !cscz_on && !csc_em && !vgd_thmir),
+       " layers on the cubed sphere or the slab, or with csc_zones, csc_emit, mirror "
+       "theta walls;");
   need(vgd_lg.on || vgd_csg, " <mesh>/layout_invariant_mode = tile (the global gather "
        "index);");
   need(!vgd_pol && !vgd_sth && !vgd_gband, " the full sphere, a theta stretch, "
@@ -337,11 +363,28 @@ void RadiationVet::CscInit() {
               ");";
     }
   }
+  // a layered mesh: each block's row levels below / of / above it (CscGeo lf; 1:2)
+  auto &id = pm->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  g.is = id.is;
+  g.ie = id.ie;
+  if (pm->layered) {
+    Kokkos::realloc(g.lf, nmb, 3);
+    auto lh = Kokkos::create_mirror_view(g.lf);
+    bool bad = (id.nx1 < 2);
+    for (int m = 0; m < nmb; ++m) {
+      const int l1 = pm->lloc_eachmb[pmy_pack->gids + m].lx1;
+      for (int q = 0; q < 3; ++q) {
+        lh(m,q) = __builtin_ctz(pm->LayF(std::min(std::max(l1 + q - 1, 0), vgd_nb1 - 1)));
+      }
+      bad = bad || std::abs(lh(m,0) - lh(m,1)) > 1 || std::abs(lh(m,2) - lh(m,1)) > 1;
+    }
+    if (bad) {lack += " layers other than 1:2 x1 interfaces, MeshBlocks of nx1 < 2;";}
+    Kokkos::deep_copy(g.lf, lh);
+  }
   if (!lack.empty()) {CscFatal("C1 does not cover:" + lack);}
   csc_k.g = g;
   csc_k.x1f = vgd_x1f;   // (CscCand marks route C's reads in every sweep from now on)
-  auto &id = pm->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   // mirror theta walls: the outflow through a wall comes back, one step later, in the
   // mirror direction (the wall share xw of X; the energy in transit rides in the state's
   // channels n .. 2n - 1, so the restart keeps it)
@@ -365,27 +408,6 @@ void RadiationVet::CscInit() {
     Kokkos::realloc(csc_gm, nmb, 4, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   CscBuild();   // (the slot maps and the packed arrays, CscPack)
-  if (g.cs) {   // (the cs sweep's pass lists come from vgd_mr: CscVisit's Mr must agree)
-    auto &ib = pm->mb_indcs;
-    auto mr_ = vgd_mr;
-    auto dir_ = vgd_dir;
-    auto o_ = vgd_lg.o;
-    const int w = vgd_w, nd = vgd_n;
-    int bad = 0;
-    Kokkos::parallel_reduce("vet_csc_csmr", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
-        DevExeSpace(), {0, 0, 0, 0}, {nmb, ib.nx3, ib.nx2, nd}),
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d, int &b) {
-      const Real mg = g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
-      if ((mg < 0.0) != (mr_(m,k+w,j+w,d) < 0.0)) {++b;}
-    }, Kokkos::Sum<int>(bad));
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
-#endif
-    if (bad != 0) {
-      CscFatal(std::to_string(bad) + " (cell, direction)s whose pass (n . r_hat < 0) "
-               "differs between the cs sweep's table and the gather");
-    }
-  }
   // the state: from the restart file (cell-sized, csc_rv), else isotropic, I_d = E of u0
   const int nch = CscNch();
   const bool rst = (csc_rv.extent_int(0) == nmb && csc_rv.extent_int(1) == nch);
@@ -418,7 +440,14 @@ void RadiationVet::CscInit() {
 //! identity), so the seam is a periodic copy; a wedge keeps mu (CscK) for CscReaders
 
 void RadiationVet::CscSeam(const int X, CscGeo &g) {
-  const int n = vgd_n, n3 = g.n3, sm = (X + n3)/n3, sh = std::max(sm, (vgd_w + n3)/n3);
+  // (a layered mesh: nlv row levels; the coarsest row's n3 sets the shifts)
+  Mesh *pm = pmy_pack->pmesh;
+  int nlv = 1;
+  for (int r = 0; r < vgd_nb1 && pm->layered; ++r) {
+    nlv = std::max(nlv, __builtin_ctz(pm->LayF(r)) + 1);
+  }
+  const int n = vgd_n, n3 = g.n3, n3c = n3 >> (nlv - 1);
+  const int sm = (X + n3c)/n3c, sh = std::max(sm, (vgd_w + n3c)/n3c);
   const Real w = n3*g.dx3;
   auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
   std::vector<int> mu((2*sh + 1)*n, -1);
@@ -438,8 +467,10 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
   auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
   // a theta seam: every theta ghost column's interpolation (vgd_m3, vgd_w3; -1: not on
   // this rank), on the global ghost columns (T, K + tg), then the max over the ranks
+  // (a layered mesh: per row level lv, rows (lv 2 tg + T); CscGeo Row)
+  auto lfh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), g.lf);
   const int tg = g.tg, n3t = n3 + 2*tg;
-  const size_t nt = static_cast<size_t>(2*tg)*n3t*n*3;
+  const size_t nt = static_cast<size_t>(2*tg*nlv)*n3t*n*3;
   std::vector<int> tm(nt, -1);
   std::vector<Real> tv(nt, -1.0);
   decltype(Kokkos::create_mirror_view(vgd_m3.sl)) sl;
@@ -453,21 +484,22 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
   }
   int bad = 0;
   for (int m = 0; m < wh.extent_int(0); ++m) {
+    const int lv = lfh.extent(0) ? lfh(m,1) : 0, n2r = g.n2 >> lv, n3r = n3 >> lv;
     for (int k = 0; k < wh.extent_int(1); ++k) {
-      const int kg = oh(m,1) + k - vgd_w, s = (kg - CscGeo::Wrap(kg, n3))/n3;
+      const int kg = oh(m,1) + k - vgd_w, s = (kg - CscGeo::Wrap(kg, n3r))/n3r;
       for (int j = 0; j < wh.extent_int(2); ++j) {
         const int jg = oh(m,0) + j - vgd_w;
         if (wh(m,k,j) != 1) {continue;}
-        if (tg && (jg < 0 || jg >= g.n2)) {
-          const size_t c = (static_cast<size_t>((jg < 0) ? jg + tg : jg - g.n2 + tg)*n3t +
-                            kg + tg)*n*3;
+        if (tg && (jg < 0 || jg >= n2r)) {
+          const int T = lv*2*tg + ((jg < 0) ? jg + tg : jg - n2r + tg);
+          const size_t c = (static_cast<size_t>(T)*n3t + kg + tg)*n*3;
           for (int q = 0; q < 3*n; ++q) {
             tm[c + q] = m3(sl(m,k,j), q);
             tv[c + q] = w3(sl(m,k,j), q);
           }
           continue;
         }
-        bool ok = (jg >= 0 && jg < g.n2);   // (a theta-periodic image: never exact)
+        bool ok = (jg >= 0 && jg < n2r);   // (a theta-periodic image: never exact)
         for (int d = 0; d < n && ok; ++d) {ok = (mh(m,k,j,d) == mu[(s + sh)*n + d]);}
         bad += ok ? 0 : 1;
       }
@@ -529,7 +561,7 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
     cp(csc_k.tv, tv, "csc_tv");
     if (global_variable::my_rank == 0) {
       std::printf("<rad_vet> csc theta seam: %zu interpolated reads (adjoint lists) "
-                  "on %d ghost rows\n", te.size(), 2*tg);
+                  "on %d ghost rows\n", te.size(), 2*tg*nlv);
     }
   }
   if (g.sm == 0) {return;}
@@ -600,6 +632,31 @@ void RadiationVet::CscTrig(const int X) {
   }
   Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
   csc_k.so = vgd_lg.o;
+  {   // (the blocks of each x1 row of this rank by their global lateral cells)
+    auto oh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_lg.o);
+    auto xh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), csc_k.ox);
+    std::vector<int> rows;
+    Kokkos::realloc(csc_k.gr, nmb);
+    auto grh = Kokkos::create_mirror_view(csc_k.gr);
+    for (int m = 0; m < nmb; ++m) {
+      const auto it = std::find(rows.begin(), rows.end(), static_cast<int>(xh(m)));
+      grh(m) = static_cast<int>(it - rows.begin());
+      if (it == rows.end()) rows.push_back(xh(m));
+    }
+    Kokkos::deep_copy(csc_k.gr, grh);
+    Kokkos::realloc(csc_k.gm, rows.size(), g.n3, g.n2);
+    auto gmh = Kokkos::create_mirror_view(csc_k.gm);
+    Kokkos::deep_copy(gmh, -1);
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < nx3; ++k) {
+        for (int j = 0; j < nx2; ++j) {
+          const int K = oh(m,1) + k, J = oh(m,0) + j;
+          if (K >= 0 && K < g.n3 && J >= 0 && J < g.n2) gmh(grh(m),K,J) = m;
+        }
+      }
+    }
+    Kokkos::deep_copy(csc_k.gm, gmh);
+  }
   auto sv_ = csc_k.sv;
   auto dir_ = vgd_dir;
   auto x1f_ = vgd_x1f;
@@ -740,6 +797,61 @@ void RadiationVet::CscFeet(const int l0, const int l1) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::CscBin
+//! \brief the sp sweep's S > 1 items of local shell l among codes c0 .. c1 - 1 of a pass
+//! list (CscTrig's sv), for their own launch on kCscLanes lanes each (CscLanes); built
+//! once per list range for every inner shell.  -1: none binned (the first and the last
+//! shell, whose shell flags the table may not share; no table; not CUDA)
+
+int RadiationVet::CscBin(const DvceArray1D<int> &cl, const int c0, const int c1,
+                         const int l, const int n1, const int ks, const int js,
+                         const int nkj, const int nj) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  if (!csc_k.on || csc_k.sv.extent(0) == 0 || l < 1 || l > n1 - 2) return -1;
+  const std::array<int64_t, 3> key = {reinterpret_cast<int64_t>(cl.data()), c0, c1};
+  auto it = csc_bin.find(key);
+  if (it == csc_bin.end()) {
+    std::vector<int> off(n1 + 1, 0);
+    auto sv_ = csc_k.sv;
+    const int n = vgd_n;
+    auto pick = KOKKOS_LAMBDA(const int c, const int lq) {
+      int t = cl(c);
+      const int d = t % n;
+      t /= n;
+      const int m = t/nkj;
+      t -= m*nkj;
+      return sv_(m,t/nj,t % nj,lq,d) > 1;
+    };
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      int cnt = 0;
+      Kokkos::parallel_reduce("vet_csc_binn",
+                              Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a) {a += pick(c, lq) ? 1 : 0;}, cnt);
+      off[lq + 1] = off[lq] + cnt;
+    }
+    off[n1] = off[n1 - 1];
+    DvceArray1D<int> b("csc_bin", std::max(off[n1], 1));
+    for (int lq = 1; lq <= n1 - 2; ++lq) {
+      const int o = off[lq];
+      int cnt = 0;
+      Kokkos::parallel_scan("vet_csc_bins", Kokkos::RangePolicy<>(DevExeSpace(), c0, c1),
+      KOKKOS_LAMBDA(const int c, int &a, const bool fin) {
+        if (pick(c, lq)) {
+          if (fin) {b(o + a) = cl(c);}
+          a += 1;
+        }
+      }, cnt);
+    }
+    Kokkos::fence();
+    it = csc_bin.emplace(key, std::make_pair(b, off)).first;
+  }
+  return it->second.second[l + 1] - it->second.second[l];
+#else
+  return -1;
+#endif
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
@@ -760,6 +872,25 @@ void RadiationVet::CscBuild() {
   auto x1f_ = vgd_x1f;
   auto o_ = vgd_lg.o;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  if (g.cs) {   // (the cs sweep's pass lists come from vgd_mr: CscVisit's Mr must agree;
+                // every set, CscRotate)
+    auto mr_ = vgd_mr;
+    const int w = vgd_w, nd = vgd_n;
+    int bad = 0;
+    Kokkos::parallel_reduce("vet_csc_csmr", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+        DevExeSpace(), {0, 0, 0, 0}, {nmb, nx3, nx2, nd}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d, int &b) {
+      const Real mg = g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
+      if ((mg < 0.0) != (mr_(m,k+w,j+w,d) < 0.0)) {++b;}
+    }, Kokkos::Sum<int>(bad));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (bad != 0) {
+      CscFatal(std::to_string(bad) + " (cell, direction)s whose pass (n . r_hat < 0) "
+               "differs between the cs sweep's table and the gather");
+    }
+  }
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   const bool mir = csc_mir;
   // inflow: emit at the inner face (VetBathLo), the slab's boundary beams, the top bath
@@ -843,7 +974,7 @@ void RadiationVet::CscBuild() {
     const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
     const int ju = o_(m,0) + j, ku = o_(m,1) + k;
     const bool fst = (x1f_(m) & 1) != 0, tp = (x1f_(m) & 2) != 0;
-    const Real vu = g.Vol(cx1f, m, i, ju, ku);
+    const Real vu = g.Row(g.Lv(m, i)).Vol(cx1f, m, i, ju, ku);   // (the row's, CscGeo)
     const int sd = ck_.sd(m,k+ks,j+js,i), st = ck_.st(m,k+ks,j+js,i);
     // own gather: the inflow source B, the row sum ar, the share without a donor bu
     Real b = 0.0, ar = 0.0, bu = 0.0, bw = 0.0;
@@ -1775,6 +1906,22 @@ void RadiationVet::CscReady() {
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
   if (!csc_lt.is_allocated()) CscInit();
+  // (hrflux, a rotating set, at a block's first csc use, before anything reads the tables
+  // (a retry of that step remakes them): its tables, balance and a static sweep (q = 0)
+  // of the state in it, whose shapes CscStep takes at E^n (csc_st0); csccov DESIGN b)
+  if (csc_hr && ScRotOn() && !csc_q0 && csc_nxv) {
+    const Mesh *pm = pmy_pack->pmesh;
+    const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pm->ncycle))
+                                    : RotAngle(pm->ncycle);
+    if (al != vgd_alpha) {
+      ScTables(al);
+      CscBuild();
+      csc_bal = false;
+      csc_q0 = true;
+      CscStep();
+      csc_q0 = false;
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -1824,7 +1971,8 @@ void RadiationVet::CscSource() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
       const int sd = ck_.sd(m,k+ks,j+js,is);
       if ((ck_.x1f(m) & 1) == 0 || sd < 0) return;
-      const Real mu = ck_.g.Mr(dir_(d,0), dir_(d,1), dir_(d,2), o_(m,0) + j, o_(m,1) + k);
+      const Real mu = ck_.g.Row(ck_.g.Lv(m, is)).Mr(dir_(d,0), dir_(d,1), dir_(d,2),
+                                                    o_(m,0) + j, o_(m,1) + k);
       const Real eb = fmax(iw_(m,VET_IW_EN,k+ks,j+js,is), 0.0);
       bt_(sd,d) = bs_(m,k,j,d)*fmax(eb + f3*mu, 0.0);
     });
@@ -2133,7 +2281,8 @@ void RadiationVet::CscStep() {
     if (g.slab) {
       for (int c = 0; c < 3; ++c) {put(c, cl*f[c]);}
     } else {
-      const Real th = g.Th(o_(m,0) + j - js), ph = g.Ph(o_(m,1) + k - ks);
+      const CscGeo gr = g.Row(g.Lv(m, i));
+      const Real th = gr.Th(o_(m,0) + j - js), ph = gr.Ph(o_(m,1) + k - ks);
       const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
       put(0, cl*(f[0]*st*cp + f[1]*st*sp + f[2]*ct));
       put(1, cl*(f[0]*ct*cp + f[1]*ct*sp - f[2]*st));
@@ -2211,7 +2360,8 @@ void RadiationVet::CscBudget(const Real dt) {
       const int m = t/nx3;
       const int jg = o_(m,0) + j, kg = o_(m,1) + k;
       const bool dom = ck_.Dom(ck_.ox(m) + i, jg, kg);
-      const Real vol = g.Vol(cx1f, m, i + is, jg, kg);
+      const CscGeo gr = g.Row(g.Lv(m, i + is));
+      const Real vol = gr.Vol(cx1f, m, i + is, jg, kg);
       const int s = ck_.st(m,k+ks,j+js,i+is), sd = ck_.sd(m,k+ks,j+js,i+is);
       const Real chi = exp(cs_(m,0,k+wb,j+wb,i+is));
       const Real sr = (dom && ck_.sr.extent(0)) ? ck_.sr(m,k+ks,j+js,i+is) : 0.0;
@@ -2221,8 +2371,9 @@ void RadiationVet::CscBudget(const Real dt) {
       const Real r = cx1v(m,i+is);
       Real q[3] = {0.0, 0.0, 0.0};
       if (g.cs) g.Rh(jg, kg, 0.0, 0.0, q);
-      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(g.Th(jg))*cos(g.Ph(kg)));
-      const Real y = g.slab ? g.Th(jg) : (g.cs ? r*q[1] : r*sin(g.Th(jg))*sin(g.Ph(kg)));
+      const Real th = gr.Th(jg), ph = gr.Ph(kg);
+      const Real x = g.slab ? r : (g.cs ? r*q[0] : r*sin(th)*cos(ph));
+      const Real y = g.slab ? th : (g.cs ? r*q[1] : r*sin(th)*sin(ph));
       for (int d = 0; d < n; ++d) {
         const Real w = vol*dir_(d,3);
         const Real lz = x*dir_(d,1) - y*dir_(d,0);

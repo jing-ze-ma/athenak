@@ -9,15 +9,16 @@
 //! costs the default kernel nothing. Needs VET_VGD_BODY_NAME and VET_VGD_BODY_MIR.
 //! Returns true for an item deferred by dfr (bool or std::false_type): its stencil
 //! reaches the band, which an exchange still in flight fills (interior / edge split,
-//! RadiationVet::vgd_mid); the last argument is unused.  With VET_VGD_SWEEP_SLAB
-//! (sc_sph_sweep_shell.inc) the Cartesian slab's geometry, x1 ends and face scalars;
+//! RadiationVet::vgd_mid); vec: an S > 1 csc item on its lanes (CscBin).  With
+//! VET_VGD_SWEEP_SLAB (sc_sph_sweep_shell.inc) the Cartesian slab's geometry, x1 ends
+//! and face scalars;
 //! with VET_VGD_SWEEP_FS the spherical-polar rays' r-face intensities (ScSpFaceSum).
 
 // nvcc rejects generic __host__ __device__ lambdas: on CUDA the arguments are plain bools
 #if defined(KOKKOS_ENABLE_CUDA) && defined(VET_VGD_BODY_GX0)
       auto VET_VGD_BODY_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                             const int d, const int i, const int l,
-                                            const bool dfr, const bool) -> bool {
+                                            const bool dfr, const bool vec) -> bool {
 #else
 #if defined(KOKKOS_ENABLE_CUDA)
 #define VET_VGD_TT bool
@@ -27,7 +28,7 @@
       auto VET_VGD_BODY_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                             const int d, const int i, const int l,
                                             const VET_VGD_TT dfr,
-                                            const VET_VGD_TT) -> bool {
+                                            const VET_VGD_TT vec) -> bool {
 #undef VET_VGD_TT
 #endif
         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
@@ -146,7 +147,7 @@
                 dfd = true;
               }
               return dfd ? 0.0 : rd(kk, jj, iu);
-            }, dfd);
+            }, dfd, vec);
             return dfd ? 0.0 : v;
           }
           const Real r = cx1v(m,i);
