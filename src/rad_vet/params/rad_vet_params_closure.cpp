@@ -279,16 +279,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // (HrFaceF), its (1 - w) share the telegraph with an implicit upwind memory F_v^n
   hr_ff = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_face_f") ?
                      pin->GetBoolean("rad_vet","hrflux_face_f") : !hr_gd);
-  // hrflux_telegraph (read when named): face_f's telegraph (1 - w) share with its memory
-  // F_v^n, the momentum staying the rows' cell F (gd: steady c/chi lost order_time)
-  hr_tg = hr_ff || (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_telegraph") &&
-                    pin->GetBoolean("rad_vet","hrflux_telegraph"));
-  // hrflux_trunk_telegraph (read when named; needs the telegraph): the trunk's form of
+  // hrflux_telegraph (default true under hrflux_rays = gd, USER 12-06): face_f's telegraph
+  // (1 - w) share with its memory F_v^n, the momentum staying the rows' cell F (gd: steady
+  // c/chi lost order_time)
+  hr_tg = hr_ff || (csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_telegraph") ?
+                               pin->GetBoolean("rad_vet","hrflux_telegraph") : hr_gd));
+  // hrflux_trunk_telegraph (default true under hrflux_rays = gd, USER 12-06; needs the
+  // telegraph): the trunk's form of
   // its (1 - w) share: w = S(ThinG) also on thin faces (an isotropic thin field is not
   // streaming), memory F_v^n = the face flux that moved E (the trunk's G = f0), F_v^0 the
   // cells' mean (InitFaceFluxes); order_space
-  hr_tt = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_trunk_telegraph") &&
-          pin->GetBoolean("rad_vet","hrflux_trunk_telegraph");
+  hr_tt = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_trunk_telegraph") ?
+                    pin->GetBoolean("rad_vet","hrflux_trunk_telegraph") : hr_gd && hr_tg);
   if (hr_tt && !hr_tg) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_trunk_telegraph needs the telegraph (hrflux_telegraph"
