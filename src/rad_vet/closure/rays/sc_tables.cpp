@@ -477,7 +477,8 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                     vgd_map.extent(3));
     Kokkos::realloc(vgd_tabd.mr, vgd_mr.extent(0), vgd_mr.extent(1), vgd_mr.extent(2),
                     vgd_mr.extent(3));
-    auto &c = vgd_mrt.c, &a = vgd_mrt.a;
+    auto &c = vgd_mrt.c;
+    auto &a = vgd_mrt.a;
     Kokkos::realloc(vgd_tabd.mrt.c, c.extent(0), c.extent(1), c.extent(2), c.extent(3));
     Kokkos::realloc(vgd_tabd.mrt.a, a.extent(0), a.extent(1), a.extent(2), a.extent(3));
     vgd_tabd.mrt.w = vgd_mrt.w;
