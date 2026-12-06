@@ -370,7 +370,7 @@ void RadiationVet::HrShapes() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n = vgd_n, oo = csc_k.oo, nmb = pmy_pack->nmb_thispack;
   if (hr_gd) {   // (gd rays: no tables, the faces take the cells' half ranges; sph: hr_g)
-    if (!pmy_pack->pmesh->use_spherical_polar) return;
+    if (pmy_pack->pmesh->use_cubed_sphere) return;   // (sp and the slab: hr_g)
     Kokkos::realloc(hr_g, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
     auto g_ = hr_g;
     auto cs = cln_s;
@@ -399,7 +399,7 @@ void RadiationVet::HrShapes() {
   const CscGeo g = csc_k.g;
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
   // (sph: the rays' flux factor along r and theta, the thin share of HrCellFlux)
-  if (sph && hr_g.extent_int(0) != nmb) {
+  if (hr_g.extent_int(0) != nmb) {   // (and the slab: its thin share)
     Kokkos::realloc(hr_g, nmb, 3, u0.extent_int(2), u0.extent_int(3),
                     u0.extent_int(4));
   }
@@ -440,7 +440,7 @@ void RadiationVet::HrShapes() {
       f2[1] += iv*(fr[1][0]*dir_(d,0) + fr[1][1]*dir_(d,1) + fr[1][2]*dir_(d,2));
       f2[2] += iv*(fr[2][0]*dir_(d,0) + fr[2][1]*dir_(d,1) + fr[2][2]*dir_(d,2));
     }
-    for (int c = 0; c < 3 && sph; ++c) {   // (and phi, the thin share)
+    for (int c = 0; c < 3; ++c) {   // (and phi; the slab's x, y, z: the thin share)
       g_(m,c,k,j,i) = (ja > 0.0) ? f2[c]/ja : 0.0;
     }
   }, Kokkos::Sum<int>(ne));
