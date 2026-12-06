@@ -136,27 +136,15 @@
             return rdq(kk, jj, ii, d, vix);
           };
           // (hrflux_rays_td: the backward-Euler (BDF2) step as a steady characteristic:
-          // log (chi + q), log (chi S + g)/(chi + q) at every point the solve reads chi, S,
-          // g = q I^n_d of that point, read as the rays (rdq) from the step-start snapshot
-          // tds_; BDF2: q a0, q ((1 + om) I^n - om^2/(1 + om) I^{n-1}) (tdp_), blended toward
-          // backward Euler by th where that would be < 0, so S' >= 0 by construction)
+          // ln (chi + q a0) and, per direction, the source's ln (chi S + g)/(chi + q a0),
+          // g = q I^n_d (BDF2: q ((1 + om) I^n - om^2/(1 + om) I^{n-1}) or 0 where < 0),
+          // made at every stored ray element before the sweep (HrTdSource), read as the rays)
           auto csx = [&](const int, const int c, const int kk, const int jj,
                          const int ii) -> Real {
             // (below the ray cut no I^n is kept: the steady chi, S)
             if (!(tdq_ > 0.0) || ii - is < lcb) return csx0(m,c,kk,jj,ii);
-            // (backward Euler: chi + q needs no I^n)
-            if (c == 0 && !(tdw_[0] > 0.0)) return log(exp(csx0(m,0,kk,jj,ii)) + tdq_);
-            const Real in = rdq(kk, jj, ii, d, tds_);
-            Real tg = tdq_*in, tq = tdq_;
-            if (tdw_[0] > 0.0) {
-              const Real gb = tdq_*(tdw_[1]*in - tdw_[2]*rdq(kk, jj, ii, d, tdp_));
-              const Real th = (gb < 0.0) ? gb/(gb - tg) : 0.0;
-              if (th > 0.0 && c == 1) Kokkos::atomic_add(&tdl_(0), 1.0);
-              tg = (1.0 - th)*gb + th*tg;
-              tq = (1.0 - th)*tdq_*tdw_[0] + th*tdq_;
-            }
-            const Real ch = exp(csx0(m,0,kk,jj,ii));
-            return (c == 0) ? log(ch + tq) : log((ch*exp(csx0(m,1,kk,jj,ii)) + tg)/(ch + tq));
+            if (c == 0) return log(exp(csx0(m,0,kk,jj,ii)) + tdqa_);
+            return rdq(kk, jj, ii, d, tdx_);
           };
           if (csc_.on) {
             // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it

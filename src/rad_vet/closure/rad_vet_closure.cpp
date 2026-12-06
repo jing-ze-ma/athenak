@@ -711,10 +711,44 @@ void RadiationVet::HrTdAccept() {
     MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
-      std::printf("hrflux_rays_td cycle %d: BDF2 limited reads %.0f\n", pm->ncycle, nl);
+      std::printf("hrflux_rays_td cycle %d: BDF2 history dropped at %.0f points\n", pm->ncycle, nl);
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdSource
+//! \brief hrflux_rays_td, before an accepted step's sweep (after ScCutSet): at every
+//! stored ray element at or above its block's cut, the step's source ln S'_d =
+//! ln (chi S + g)/(chi + q a0), g = q I^n_d (BDF2: q ((1 + om) I^n - om^2/(1 + om)
+//! I^{n-1}), 0 where that is < 0, counted), over I^n (BDF2: over I^{n-1}, HrTdAccept's
+//! swap then keeps I^n), so the sweep reads it as the rays (one read per point)
+
+void RadiationVet::HrTdSource() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
+  const ScIView a = vgd_tds, x = hr_tdb ? vgd_tdp : vgd_tds;
+  const bool b = vgd_tdw[0] > 0.0;
+  const Real q = vgd_tdq, qa = q*(b ? vgd_tdw[0] : 1.0), w1 = vgd_tdw[1], w2 = vgd_tdw[2];
+  auto cs_ = vgd_cs;
+  auto lcv_ = vgd_lcv;
+  auto tdl_ = vgd_tdl;
+  par_for("vet_hr_tdsrc", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 + 2*w - 1, 0,
+          id.nx2 + 2*w - 1, 0, a.c1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    if (i - is < lcv_(m) || !a.Has(m,k,j,i)) return;
+    Real g = q*a(m,d,k,j,i);
+    if (b) {
+      g = q*(w1*a(m,d,k,j,i) - w2*x(m,d,k,j,i));
+      if (g < 0.0) {
+        g = 0.0;
+        Kokkos::atomic_add(&tdl_(0), 1.0);
+      }
+    }
+    const Real ch = exp(cs_(m,0,k,j,i));
+    x(m,d,k,j,i) = log((ch*exp(cs_(m,1,k,j,i)) + g)/(ch + qa));
+  });
 }
 
 //----------------------------------------------------------------------------------------
