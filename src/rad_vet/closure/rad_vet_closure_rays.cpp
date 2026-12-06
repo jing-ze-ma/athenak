@@ -370,10 +370,25 @@ void RadiationVet::HrShapes() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n = vgd_n, oo = csc_k.oo, nmb = pmy_pack->nmb_thispack;
   if (hr_gd) {   // (gd rays: no tables, the faces take the cells' half ranges; sph: hr_g)
-    if (!pmy_pack->pmesh->use_spherical_polar) return;
+    const bool cub = pmy_pack->pmesh->use_cubed_sphere;
+    if (!pmy_pack->pmesh->use_spherical_polar && !cub) return;
     Kokkos::realloc(hr_g, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
     auto g_ = hr_g;
     auto cs = cln_s;
+    if (cub) {   // (cs: the flux factor about the families, RayFlux, in the frame of y)
+      const SolveArgs *px = DevArgs(MakeArgs(), 5);
+      par_for("cln_hr_gdcs", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
+              id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        Real s[3], h[3], q[3][3];
+        for (int c = 0; c < 3; ++c) s[c] = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
+        RayFlux(*px, m, k, j, i, s, h);
+        CsFrame(*px, m, k, j, i, q);
+        for (int c = 0; c < 3; ++c) {
+          g_(m,c,k,j,i) = q[c][0]*h[0] + q[c][1]*h[1] + q[c][2]*h[2];
+        }
+      });
+      return;
+    }
     par_for("cln_hr_gd", DevExeSpace(), 0, nmb - 1, 0, 2, id.ks, id.ke, id.js, id.je, id.is,
             id.ie, KOKKOS_LAMBDA(const int m, const int c, const int k, const int j,
                                  const int i) {

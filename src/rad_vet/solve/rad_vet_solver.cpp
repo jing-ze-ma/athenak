@@ -104,8 +104,15 @@ void RadiationVet::FaceCoefficients() {
         // (hrflux: the upwind cells' own half ranges, the rays' face sums; w also 1 where
         // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
         // (x2: the streaming is HrStream's)
-        fc(m,CLF_HP,k,j,i) = (dir == 0 || px->hgd) ? cs(m,CLN_HP+dir,kl,jl,il) : 0.0;
-        fc(m,CLF_HM,k,j,i) = (dir == 0 || px->hgd) ? cs(m,CLN_HM+dir,k,j,i) : 0.0;
+        // (cs: each cell's family q about the face and the sign of its normal, CsSlot)
+        Real sl = 1.0, sr = 1.0;
+        const int ql = px->cub ? CsSlot(*px, dir, m, k, j, i, kl, jl, il, false, sl)/2
+                               : dir;
+        const int qr = px->cub ? CsSlot(*px, dir, m, k, j, i, k, j, i, false, sr)/2 : dir;
+        fc(m,CLF_HP,k,j,i) = !(dir == 0 || px->hgd) ? 0.0 : (sl > 0.0) ?
+            cs(m,CLN_HP+ql,kl,jl,il) : -cs(m,CLN_HM+ql,kl,jl,il);
+        fc(m,CLF_HM,k,j,i) = !(dir == 0 || px->hgd) ? 0.0 : (sr > 0.0) ?
+            cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
         // (sph: 1/dl of the face's normal, a length; cs: the centres' distance)
         const Real il = px->cub ? 1.0/px->dxf[dir](m,k,j,i) :
             !px->sph ? InvDx(*px, dir, m) :
