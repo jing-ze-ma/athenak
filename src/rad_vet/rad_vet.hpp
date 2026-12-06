@@ -1021,6 +1021,9 @@ class RadiationVet {
     int ng = 0, dcur = 0;
     std::vector<int> slend, rlend, nld;
     DvceArray1D<int> rd, ldp, sdp;
+    // (d < ng: the sent / received entries of depth <= d, in list order; nsx, nrx counts)
+    std::vector<DvceArray1D<int>> sdx, rdx;
+    std::vector<int> nsx, nrx;
     // device buffers on HIP too (GPU-aware MPI; host staging is copy bound on MI300A)
     DvceArray1D<Real> sbuf, rbuf;      // rbuf: two halves, alternate exchanges
     // face family of each on-rank, sent and received ghost (hsf, hrf on the host); per
