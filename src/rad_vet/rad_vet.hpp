@@ -1765,6 +1765,8 @@ class RadiationVet {
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
   bool hr_bud = false;            // (hrflux_budget: PassSetup cln_bon)
+  std::vector<int64_t> csc_fh;  // (CscFeet: the shells' first foot, host; the window)
+  int64_t csc_fw0 = 0, csc_fw1 = 0;
   int csc_sx = 0;                // (csc_split_spread: CscGeo sx, CscVisit)
   int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
   CscK csc_k;                     // (the sweep's capture; on only in CscStep)
@@ -1813,6 +1815,7 @@ class RadiationVet {
   void CscBuild();
   void CscSeam(const int X, CscGeo &g);
   void CscTrig(const int X);
+  void CscFeet(const int l0, const int l1);
   void CscBalance();
   void CscKSet();
   void CscEmit(const int phase, const Real dt);

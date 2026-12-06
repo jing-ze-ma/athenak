@@ -677,6 +677,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         ScX1Hand(!inw);
       }
       const int i = is + l;
+      CscFeet(l - 1, l + 1);   // (csc: this shell's and its neighbours' sub-ray feet)
       // the shell exchanged after this one (its mask is prepared while this shell's
       // messages travel)
       if (q + 1 < nsh) {

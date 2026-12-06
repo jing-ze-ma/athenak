@@ -586,6 +586,7 @@ void RadiationVet::HrShapesSph() {
   const SolveArgs *px = DevArgs(x, 5);
   for (int i0 = is; i0 <= ie; i0 += nch) {
   const int i1 = std::min(i0 + nch - 1, ie);
+  CscFeet(i0 - is, i1 - is);
   par_for("cln_hr_c", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je, i0, i1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int kh = k - ks + b, jh = j - js + b, ii = i - i0;
@@ -595,8 +596,9 @@ void RadiationVet::HrShapesSph() {
     for (int d = 0; d < n; ++d) {
       int jb, kb;
       const bool fq = ((x1f_(m) & 1) != 0) && i == is, tq = ((x1f_(m) & 2) != 0) && i == ie;
-      CscVisitS(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg, fq, tq, cx1v, cx1f,
-                k_.Sv(m, k - ks, j - js, i - is, d, fq, tq), jb, kb,
+      const int Sg = k_.Sv(m, k - ks, j - js, i - is, d, fq, tq);
+      CscVisitF(g, dir_(d,0), dir_(d,1), dir_(d,2), m, i, jg, kg, fq, tq, cx1v, cx1f, Sg,
+                k_.Feet(m, k - ks, j - js, i - is, d, Sg), nullptr, jb, kb,
                 [&](const int iu, const int J, const int K, const Real a) {
         if (iu < 0) return;
         // (a theta seam's ghost: its image's interpolated directions; a phi wedge's: the

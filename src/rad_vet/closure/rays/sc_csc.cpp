@@ -625,6 +625,102 @@ void RadiationVet::CscTrig(const int X) {
       rb_(m,k,j,i-is,o+4) = static_cast<int8_t>(ok ? sh : 0);
     }
   });
+  // the S > 1 sub-rays' feet (CscFeet): shell l's in (m, k, j, d) order from fh(l), all
+  // of them when within hrflux_table_mb (once), else a window of shells per use
+  Kokkos::realloc(csc_k.fo, nmb, nx3, nx2, nx1, n);
+  Kokkos::realloc(csc_k.fh, nx1 + 1);
+  Kokkos::realloc(csc_k.fw, 2);
+  auto fo_ = csc_k.fo;
+  const int nsh = nmb*nx3*nx2*n;
+  csc_fh.assign(nx1 + 1, 0);
+  int64_t mx = 0;
+  for (int l = 0; l < nx1; ++l) {
+    int64_t c = 0;
+    Kokkos::parallel_scan("vet_csc_fo", Kokkos::RangePolicy<>(DevExeSpace(), 0, nsh),
+    KOKKOS_LAMBDA(const int x, int64_t &a, const bool fin) {
+      int t = x;
+      const int d = t % n;
+      t /= n;
+      const int j = t % nx2;
+      t /= nx2;
+      const int k = t % nx3, m = t/nx3;
+      const int S = sv_(m,k,j,l,d);
+      if (fin) {fo_(m,k,j,l,d) = (S > 1) ? static_cast<int>(a) : -1;}
+      a += (S > 1) ? S*S : 0;
+    }, c);
+    csc_fh[l + 1] = csc_fh[l] + c;
+    mx = std::max(mx, c);
+  }
+  auto fhh = Kokkos::create_mirror_view(csc_k.fh);
+  for (int l = 0; l <= nx1; ++l) {fhh(l) = csc_fh[l];}
+  Kokkos::deep_copy(csc_k.fh, fhh);
+  const int64_t cap = std::max(mx, std::min(csc_fh[nx1],
+                               static_cast<int64_t>(hr_tmb*1048576.0/(5*sizeof(Real)))));
+  Kokkos::realloc(csc_k.ft, 5*cap);
+  csc_fw0 = csc_fw1 = 0;
+  Kokkos::deep_copy(csc_k.fw, 0);
+  if (cap > 0 && csc_fh[nx1] <= cap) {CscFeet(0, nx1 - 1);}
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> csc sub-ray feet (S > 1, rank 0): %lld, %s\n",
+                static_cast<long long>(csc_fh[nx1]), (csc_fh[nx1] <= cap) ?
+                "all held (once)" : "a window of shells (hrflux_table_mb)");
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscFeet
+//! \brief the S > 1 sub-rays' feet of local shells l0 .. l1 into the window csc_k.ft
+//! (CscTrig): kept when they are there, else the window refilled around them (fenced:
+//! no kernel reads it meanwhile).  Every visit reads them or traces the same feet
+
+void RadiationVet::CscFeet(const int l0, const int l1) {
+  if (csc_k.ft.extent(0) == 0) return;
+  const int nx1 = static_cast<int>(csc_fh.size()) - 1;
+  const int a0 = std::max(l0, 0), b0 = std::min(l1, nx1 - 1);
+  if (a0 > b0 || (csc_fh[a0] >= csc_fw0 && csc_fh[b0 + 1] <= csc_fw1)) return;
+  const int64_t cap = static_cast<int64_t>(csc_k.ft.extent(0))/5;
+  // (from a0 on, then outward both ways while it fits)
+  int a = a0, b = a0;
+  bool grow = true;
+  while (grow) {
+    grow = false;
+    if (b + 1 < nx1 && csc_fh[b + 2] - csc_fh[a] <= cap) {++b; grow = true;}
+    if (a > 0 && csc_fh[b + 1] - csc_fh[a - 1] <= cap) {--a; grow = true;}
+  }
+  Kokkos::fence();
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  const int64_t base = csc_fh[a];
+  auto sv_ = csc_k.sv;
+  auto fo_ = csc_k.fo;
+  auto fh_ = csc_k.fh;
+  auto ft_ = csc_k.ft;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  const CscGeo h = csc_k.g;
+  par_for("vet_csc_feet", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, is + a,
+          is + b, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int d = 0; d < n; ++d) {
+      const int o = fo_(m,k,j,i-is,d);
+      if (o < 0) continue;
+      int jb, kb;
+      CscVisitF(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+                ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+                cx1f, sv_(m,k,j,i-is,d), nullptr, &ft_(5*(fh_(i-is) + o - base)), jb, kb,
+                [&](const int, const int, const int, const Real) {});
+    }
+  });
+  csc_fw0 = base;
+  csc_fw1 = csc_fh[b + 1];
+  auto fwh = Kokkos::create_mirror_view(csc_k.fw);
+  fwh(0) = csc_fw0;
+  fwh(1) = csc_fw1;
+  Kokkos::deep_copy(csc_k.fw, fwh);
+  Kokkos::fence();
 }
 
 //----------------------------------------------------------------------------------------

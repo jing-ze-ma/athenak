@@ -343,13 +343,15 @@ struct CscGeo {
 // the inward pass and on the own shell).
 // jb, kb: the 2 x 2 base of the centre's foot (the halo's read box).  Sg: the sub-ray
 // count S of this (cell, direction) when known (CscK sv, the same rule's), 0: from the
-// corners; -1: only S, returned, nothing visited
+// corners; -1: only S, returned, nothing visited.  fr: the S x S sub-rays' feet of this
+// (cell, direction) (CscFeet: iu, t, then fj, fk or cs the unit vector xf; 5 each),
+// read instead of traced; fw: they are traced into it, nothing visited
 template <typename VX, typename FN>
 KOKKOS_INLINE_FUNCTION
-int CscVisitS(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+int CscVisitF(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
               const int i, const int jg, const int kg, const bool first, const bool top,
-              const VX &cx1v, const VX &cx1f, const int Sg, int &jb, int &kb,
-              const FN &f) {
+              const VX &cx1v, const VX &cx1f, const int Sg, const Real *fr, Real *fw,
+              int &jb, int &kb, const FN &f) {
   const Real r = cx1v(m,i);
   const Real dmin = 0.5*(cx1f(m,i+1) - cx1f(m,i));   // (the floor of a chord)
   Real th = 0.0, ph = 0.0, mr = nx, s0 = 0.0, c0 = 0.0, s1 = 0.0, c1 = 0.0;
@@ -490,8 +492,24 @@ int CscVisitS(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
       if (S == 1) {
         iu = iu0; t = t0; fj = fj0; fk = fk0;
         for (int c = 0; c < 3; ++c) {xf[c] = xf0[c];}
+      } else if (fr != nullptr) {
+        const Real *e = fr + 5*(sa*S + sb);
+        iu = static_cast<int>(e[0]);
+        t = e[1];
+        fj = e[2];
+        fk = e[3];
+        if (g.cs) {for (int c = 0; c < 3; ++c) {xf[c] = e[2+c];}}
       } else {
         trace(a, b, S, sa, sb, iu, t, fj, fk);
+        if (fw != nullptr) {
+          Real *e = fw + 5*(sa*S + sb);
+          e[0] = iu;
+          e[1] = t;
+          e[2] = g.cs ? xf[0] : fj;
+          e[3] = g.cs ? xf[1] : fk;
+          e[4] = xf[2];
+          continue;
+        }
       }
       if (iu < 0) {
         f(iu, 0, 0, w/fmax(t, dmin));
@@ -541,6 +559,16 @@ int CscVisitS(const CscGeo &g, const Real nx, const Real ny, const Real nz, cons
     }
   }
   return S;
+}
+
+template <typename VX, typename FN>
+KOKKOS_INLINE_FUNCTION
+int CscVisitS(const CscGeo &g, const Real nx, const Real ny, const Real nz, const int m,
+              const int i, const int jg, const int kg, const bool first, const bool top,
+              const VX &cx1v, const VX &cx1f, const int Sg, int &jb, int &kb,
+              const FN &f) {
+  return CscVisitF(g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg, nullptr,
+                   nullptr, jb, kb, f);
 }
 
 template <typename VX, typename FN>
@@ -631,6 +659,21 @@ struct CscK {
   // the corners in every visit)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> sv;
   DvceArray2D<int> so;   // (m, 0 / 1): the block's first global (jg, kg) (vgd_lg.o)
+  // the sub-ray feet (CscFeet) of the (cell, direction)s with S > 1: foot fh(i) + fo(m, k,
+  // j, i, d) of local shell i (fo -1: S = 1), held in ft (5 per foot) for feet fw(0) ..
+  // fw(1) - 1 (the window; outside it traced inline)
+  Kokkos::View<int *****, LayoutWrapper, DevMemSpace> fo;
+  Kokkos::View<int64_t *, DevMemSpace> fh, fw;
+  DvceArray1D<Real> ft;
+  KOKKOS_INLINE_FUNCTION const Real *Feet(const int m, const int k, const int j,
+                                          const int i, const int d, const int S) const {
+    if (S < 2 || ft.extent(0) == 0) {return nullptr;}
+    const int o = fo(m,k,j,i,d);
+    if (o < 0) {return nullptr;}
+    const int64_t a = fh(i) + o;
+    if (a < fw(0) || a + S*S > fw(1)) {return nullptr;}
+    return &ft(5*(a - fw(0)));
+  }
   // (CscBuild only) the donors' box of each active (m, k, j, i, d)'s gather, rb(.., 5 d +
   // e): J - jg low, high, K - kg low, high, the donor shells' bits (iu - i + 1); e = 0
   // of -128: unknown (empty: none)
@@ -711,8 +754,9 @@ Real CscCell(const CscK &csc_, const Real nx, const Real ny, const Real nz, cons
   }
   int jb, kb;
   Real ga = 0.0, gi = (unit || !dom) ? 0.0 : csc_.bt(sd,d);   // (o2: inflow)
-  CscVisitS(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f,
-            csc_.Sv(m, ck, cj, ci, d, first, top), jb, kb,
+  const int Sg = csc_.Sv(m, ck, cj, ci, d, first, top);
+  CscVisitF(csc_.g, nx, ny, nz, m, i, jg, kg, first, top, cx1v, cx1f, Sg,
+            csc_.Feet(m, ck, cj, ci, d, Sg), nullptr, jb, kb,
             [&](const int iu, const int J, const int K, const Real a) {
     ga += a;
     if (iu < 0) {   // (inflow: in B, unit in the balance; mirror walls: rw)
