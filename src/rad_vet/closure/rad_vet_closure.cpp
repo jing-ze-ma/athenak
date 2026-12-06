@@ -563,7 +563,9 @@ void RadiationVet::TraceRays() {
   } else {
     if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();
-    if (hr_td && cln_insteady) Kokkos::deep_copy(vgd_tds.d, vgd_i.d);   // (I^0: steady)
+    if (hr_td && (hr_tdf || cln_insteady)) Kokkos::deep_copy(vgd_tds.d, vgd_i.d);   // (I^0)
+    if (hr_td && hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_i.d);
+    hr_tdf = false;
     if (cln_scmem) ScTopCopy();
   }
   if (cln_ring) {
@@ -581,12 +583,22 @@ void RadiationVet::TraceRays() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdStart
-//! \brief hrflux_rays_td: the ray state I^n (vgd_tds, interior and band; BDF2 also
-//! I^{n-1}, vgd_tdp), made once: a static sweep of the start state, or a restart's file
-//! (HrTdLoad).  Outside the mem_arena: the sweep's vgd_i is scratch over it (HrTdAccept)
+//! \brief hrflux_rays_td, before a build: the ray state I^n (vgd_tds, interior and band;
+//! BDF2 also I^{n-1}, vgd_tdp; HrTdInit), outside the mem_arena (the sweep's vgd_i is
+//! scratch over it, HrTdAccept): made once, the first build's static sweep of the start
+//! state or a restart's file (HrTdLoad); BDF2's weights of an accepted step's sweep
 
 void RadiationVet::HrTdStart() {
-  if (vgd_tds.d.is_allocated()) return;
+  Mesh *pm = pmy_pack->pmesh;
+  if (!vgd_tds.d.is_allocated()) HrTdInit();
+  // (an accepted step's sweep, HrTdAccept: BDF2 once I^{n-1} exists)
+  const Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
+  vgd_tdw[1] = 1.0 + om;
+  vgd_tdw[2] = om*om/(1.0 + om);
+}
+
+void RadiationVet::HrTdInit() {
   Mesh *pm = pmy_pack->pmesh;
   auto fatal = [](const std::string &w) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
@@ -602,10 +614,7 @@ void RadiationVet::HrTdStart() {
   // starts as a fresh run)
   const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == (hr_tdb ? 2*n + 1 : n);
   if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
-  const Real q = vgd_tdq;
-  vgd_tdq = 0.0;
-  ScBuild();   // (the start state's static sweep; a restart: the layout)
-  vgd_tdq = q;
+  if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   if (vgd_i.offc.extent(0) > 0) fatal("not with vet_gd_band_ring (the band is lent)");
   for (ScIView *a : {&vgd_tds, &vgd_tdp}) {
     if (a == &vgd_tdp && !hr_tdb) continue;
@@ -613,6 +622,7 @@ void RadiationVet::HrTdStart() {
     a->d = DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
     Kokkos::deep_copy(a->d, vgd_i.d);
   }
+  hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, TraceRays)
   if (rf) {
     HrTdLoad(vgd_tds, 0);
     if (hr_tdb) {
@@ -634,11 +644,6 @@ void RadiationVet::HrTdStart() {
 void RadiationVet::HrTdAccept() {
   if (!hr_td) return;
   Mesh *pm = pmy_pack->pmesh;
-  HrTdStart();
-  const Real om = (hr_tdb && vgd_tdh > 0.0) ? pm->dt/vgd_tdh : 0.0;
-  vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
-  vgd_tdw[1] = 1.0 + om;
-  vgd_tdw[2] = om*om/(1.0 + om);
   vgd_tdq = 1.0/(c_light*pm->dt);
   ClosureAfterSolve();
   vgd_tdq = 0.0;

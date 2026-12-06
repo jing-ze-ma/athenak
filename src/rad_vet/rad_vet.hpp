@@ -1793,7 +1793,8 @@ class RadiationVet {
   // q = 1/(c dt), I^n_d of that point read as the rays from vgd_tds (interior and band,
   // outside the mem_arena).  Not csc: no conservative transport, no reach cap
   bool hr_td = false;
-  bool hr_tdl = false;   // (hrflux_rays_td_lo: FaceBracket's tilt per E_old, HOLO consistency)
+  bool hr_tdl = false;
+  bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)   // (hrflux_rays_td_lo: FaceBracket's tilt per E_old, HOLO consistency)
   Real vgd_tdq = 0.0;
   ScIView vgd_tds;
   // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
@@ -1806,6 +1807,7 @@ class RadiationVet {
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
+  void HrTdInit();
   void HrTdAccept();
   void HrTdRst();
   void HrTdLoad(ScIView &a, const int c0);
