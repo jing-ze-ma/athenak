@@ -551,7 +551,12 @@ void RadiationVet::WriteBack() {
         fr(m,n,k,j,i) = s*dr[n];
         fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
         if (n >= x.nf) continue;
-        FaceMomentumChange(xh, CLW_X, n, m, k, j, i, nullptr, cf, wf);
+        // (hrflux: no face F; the gas takes the cell force, each half cell its half)
+        if (x.hr) {
+          cf[0] = cf[1] = 0.5*dr[n];
+        } else {
+          FaceMomentumChange(xh, CLW_X, n, m, k, j, i, nullptr, cf, wf);
+        }
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
