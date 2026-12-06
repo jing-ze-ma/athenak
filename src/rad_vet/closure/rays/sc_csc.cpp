@@ -523,6 +523,71 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CscTrig
+//! \brief the gather's static tables (HRGATHER): sp, the sin / cos of the rows' and
+//! columns' angles CscVisit forms (centre, corners, sub-rays), on every row and column
+//! within X + 2 of the mesh (a phi wedge: of its sm images); and the sub-ray count S of
+//! each active (cell, direction), by CscVisit's rule with the mesh's shell flags.  Same
+//! expressions as inline, so every visit gives the same bits with or without them
+
+void RadiationVet::CscTrig(const int X) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
+  CscGeo &g = csc_k.g;
+  if (!g.slab && !g.cs) {
+    const int M = X + 2 + g.tg, nt = 2*(CscGeo::To(8, 7) + 1);
+    g.tj0 = -M;
+    g.tk0 = -g.sm*g.n3 - M;
+    Kokkos::realloc(g.tj, g.n2 + 2*M, nt);
+    Kokkos::realloc(g.tk, (2*g.sm + 1)*g.n3 + 2*M, nt);
+    const CscGeo h = g;
+    for (int c = 0; c < 2; ++c) {
+      auto t_ = c ? g.tk : g.tj;
+      const int r0 = c ? g.tk0 : g.tj0;
+      par_for("vet_csc_trig", DevExeSpace(), 0, t_.extent_int(0) - 1,
+      KOKKOS_LAMBDA(const int r) {
+        const Real th = c ? h.Ph(r + r0) : h.Th(r + r0), dx = c ? h.dx3 : h.dx2;
+        t_(r,0) = sin(th);
+        t_(r,1) = cos(th);
+        const Real tl = th - 0.5*dx, th1 = th + 0.5*dx;
+        t_(r,2) = sin(tl);
+        t_(r,3) = cos(tl);
+        t_(r,4) = sin(th1);
+        t_(r,5) = cos(th1);
+        for (int S = 2; S <= 8; ++S) {
+          for (int sa = 0; sa < S; ++sa) {
+            const Real a = (sa + 0.5)/S - 0.5;
+            const Real tq = th + a*dx;
+            t_(r,2*CscGeo::To(S, sa)) = sin(tq);
+            t_(r,2*CscGeo::To(S, sa)+1) = cos(tq);
+          }
+        }
+      });
+    }
+  }
+  if (g.slab) return;
+  Kokkos::realloc(csc_k.sv, nmb, nx3, nx2, nx1, n);
+  auto sv_ = csc_k.sv;
+  auto dir_ = vgd_dir;
+  auto x1f_ = vgd_x1f;
+  auto o_ = vgd_lg.o;
+  auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
+  auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  const CscGeo h = g;
+  par_for("vet_csc_sv", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int d = 0; d < n; ++d) {
+      int jb, kb;
+      sv_(m,k,j,i-is,d) = static_cast<uint8_t>(
+          CscVisitS(h, dir_(d,0), dir_(d,1), dir_(d,2), m, i, o_(m,0) + j, o_(m,1) + k,
+                    ((x1f_(m) & 1) != 0) && i == is, ((x1f_(m) & 2) != 0) && i == ie, cx1v,
+                    cx1f, -1, jb, kb, [&](const int, const int, const int, const Real) {}));
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CscBuild
 //! \brief the loss table: for each (cell u, direction), the cells c whose upwind
 //! stencil holds u lie near u's forward point on the downstream shell (or, for a turned
@@ -604,6 +669,8 @@ void RadiationVet::CscBuild() {
   const int X = need + csc_reach;   // (the candidate window)
   csc_rzx = X;
   if (!g.slab && !g.cs) {CscSeam(X, g);}
+  CscTrig(X);
+  g = csc_k.g;
   CscPack();
   auto lt_ = csc_lt, xt_ = csc_xt, bt_ = csc_bt, lz_ = csc_lz, xw_ = csc_xw, bw_ = csc_bw;
   auto lh_ = csc_lh;

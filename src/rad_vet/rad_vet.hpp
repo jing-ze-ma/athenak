@@ -1812,6 +1812,7 @@ class RadiationVet {
   void CscInit();
   void CscBuild();
   void CscSeam(const int X, CscGeo &g);
+  void CscTrig(const int X);
   void CscBalance();
   void CscKSet();
   void CscEmit(const int phase, const Real dt);
