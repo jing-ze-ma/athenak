@@ -381,7 +381,7 @@ void RadiationVet::HrShapes() {
     });
     return;
   }
-  if (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n) {
+  if (!keep && (hr_q.extent_int(0) != nmb || hr_q.extent_int(1) != n)) {
     Kokkos::realloc(hr_q, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
   }
   auto q_ = hr_q;
@@ -461,6 +461,7 @@ void RadiationVet::HrShapes() {
     };
     if (hr_qb.extent_int(0) != nmb) bn(hr_qb, n);
     if (!keep) HrBand(hr_q, 0, n, hr_qb, 0, csc_rzx);
+    hr_q = DvceArray5D<Real>();   // (sph, cs: read only through the band)
     if (hr_wb.extent_int(0) != nmb) {
       bn(hr_wb, 1 + nw);
       HrBand(cln_fc1.o, CLF_W - CLF_NS, 1, hr_wb, 0, csc_rzx);
