@@ -604,7 +604,6 @@ void RadiationVet::FaceBracket() {
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
   const bool thf = cln_thinf || hr_gdc;   // (hrflux gd: the face_thin tilt)
-  const bool td = hr_tdl && hr_gdc;   // (hrflux_rays_td: the tilt per E_old)
   const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
@@ -713,15 +712,11 @@ void RadiationVet::FaceBracket() {
         const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
         const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
         const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-        // (hrflux_rays_td: per max(J, E_old) of the donor: where E_old runs ahead of the
-        // rays (the LO's own spread past their front) the thin share keeps the rays' face
-        // flux at E = E_old, so E does not move faster than the rays)
-        const Real dl = td ? fmax(jl, el) : fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-        const Real dr = td ? fmax(jr, er) : fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-        const Real gp = (td && !(hp > 0.0)) ? 0.0 : fmin(hp/dl, 1.0);
-        const Real gm = (td && !(hm < 0.0)) ? 0.0 : fmax(hm/dr, -1.0);
-        if (jl > 0.0 || td) x.fc[dir](m,CLF_HP,k,j,i) = gp;
-        if (jr > 0.0 || td) x.fc[dir](m,CLF_HM,k,j,i) = gm;
+        const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+        const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+        const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
+        if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
+        if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
         if (x.fdg >= 0) x.fc[dir](m,x.fdg,k,j,i) = 0.0;
         return;
       }

@@ -682,28 +682,32 @@ void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
   auto vr = vgd_tdr;
   auto va = a;
   par_for("vet_hr_tdload", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
-          id.nx2 - 1, 0, id.nx1 - 1,
+          id.nx2 - 1, 0, a.c1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-    va(m,d,k+w,j+w,i+is) = vr(m,c0+d,k+ks,j+js,i+is);
+    va(m,d,k+w,j+w,i) = vr(m,c0+d,k+ks,j+js,i);
   });
+  // (the band shell by shell, both passes, as ScX1Load)
   const bool hw = vgd_hinw;
-  for (int p = 0; p < 2; ++p) {
-    vgd_hinw = (p == 0);
-    ScHalo(a, n, is, id.ie, w, true);
+  for (int i = is; i <= id.ie; ++i) {
+    for (int p = 0; p < 2; ++p) {
+      vgd_hinw = (p == 0);
+      ScHalo(a, n, i, i, w, true);
+    }
   }
   vgd_hinw = hw;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRst
-//! \brief hrflux_rays_td: the restart's channels, cell-sized (0 at the ghosts): I^n
+//! \brief hrflux_rays_td: the restart's channels, cell-sized (x1 ghosts too, the lateral
+//! ghosts 0: HrTdLoad exchanges the band): I^n
 //! (vgd_tds); BDF2: then I^{n-1} (vgd_tdp) and dt_{n-1} in channel 2 n
 
 void RadiationVet::HrTdRst() {
   if (!vgd_tds.d.is_allocated()) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
-  const int is = id.is, js = id.js, ks = id.ks;
+  const int js = id.js, ks = id.ks;
   const bool b = hr_tdb;
   Kokkos::realloc(vgd_tdr, nmb, b ? 2*n + 1 : n, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
@@ -712,11 +716,11 @@ void RadiationVet::HrTdRst() {
   auto tn = vgd_tdp;
   const Real dd = vgd_tdh;
   par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
-          0, id.nx1 - 1,
+          0, vi.c1 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-    vr(m,d,k+ks,j+js,i+is) = vi(m,d,k+w,j+w,i+is);
-    if (b) vr(m,n+d,k+ks,j+js,i+is) = tn(m,d,k+w,j+w,i+is);
-    if (b && d == 0) vr(m,2*n,k+ks,j+js,i+is) = dd;
+    vr(m,d,k+ks,j+js,i) = vi(m,d,k+w,j+w,i);
+    if (b) vr(m,n+d,k+ks,j+js,i) = tn(m,d,k+w,j+w,i);
+    if (b && d == 0) vr(m,2*n,k+ks,j+js,i) = dd;
   });
 }
 
