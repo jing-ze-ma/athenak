@@ -600,22 +600,47 @@ void RadiationVet::HrTdStart() {
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
   const bool first = !vgd_tdn.is_allocated();
-  if (first && global_variable::restart_run) fatal("no restart state yet (I^n)");
+  // (a restart: I^n from the file, cell-sized in vgd_tdr; a file without it is refused)
+  const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == n;
+  if (first && global_variable::restart_run && !rf) fatal("the restart file has no I^n");
   if (first) {
     Kokkos::realloc(vgd_tdn, nmb, n, id.nx3, id.nx2, id.nx1);
-    ScBuild();
+    if (!rf) ScBuild();
   }
   if (first || pm->time > vgd_tdt) {
     auto tn = vgd_tdn;
     auto vi = vgd_i;
+    auto vr = vgd_tdr;
+    const int ks = id.ks, js = id.js;
     par_for("vet_hr_tdn", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0,
             id.nx2 - 1, 0, id.nx1 - 1,
     KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-      tn(m,d,k,j,i) = vi(m,d,k+w,j+w,i+is);
+      tn(m,d,k,j,i) = rf ? vr(m,d,k+ks,j+js,i+is) : vi(m,d,k+w,j+w,i+is);
     });
     vgd_tdt = pm->time;
   }
+  vgd_tdr = DvceArray5D<Real>();
   vgd_tdq = 1.0/(c_light*pm->dt);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRst
+//! \brief hrflux_td: the restart's channels, cell-sized (0 at the ghosts) as csc_rv: the
+//! last build's vgd_i, the next step's I^n (before the first build: the file's, kept)
+
+void RadiationVet::HrTdRst() {
+  if (!vgd_tdn.is_allocated()) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
+  const int is = id.is, js = id.js, ks = id.ks;
+  Kokkos::realloc(vgd_tdr, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+  auto vr = vgd_tdr;
+  auto vi = vgd_i;
+  par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
+          0, id.nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    vr(m,d,k+ks,j+js,i+is) = vi(m,d,k+w,j+w,i+is);
+  });
 }
 
 //----------------------------------------------------------------------------------------

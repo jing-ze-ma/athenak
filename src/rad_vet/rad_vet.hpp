@@ -728,6 +728,7 @@ class RadiationVet {
                 const int fo);
   DvceArray5D<Real> &RstFv() {
     if (csc_on) {CscUnpack(); return csc_rv;}   // (csc: cell-sized, csc_nx unpacked)
+    if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_td: the last build, as csc)
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -1793,7 +1794,9 @@ class RadiationVet {
   bool hr_td = false;
   Real vgd_tdq = 0.0, vgd_tdt = -1.0e300;
   DvceArray5D<Real> vgd_tdn;
+  DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n: the last build, HrTdRst)
   void HrTdStart();
+  void HrTdRst();
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
