@@ -48,11 +48,12 @@ namespace {
 // ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
 // reads within one call, with no closure build inside it. FluxSolve's line temporaries;
 // the write-back's L_z, layer and fwb-ring sums (LayerShare, LayerTorque, WriteBack,
-// FluxSolve); the layer interface's matched fluxes (LayerOperatorMatch, LayerSlopeRHS)
+// FluxSolve); the layer interface's matched fluxes (LayerOperatorMatch, LayerSlopeRHS);
+// hrflux's ring channels of the cell F rows (HrCellFlux)
 const char *const kCarve[] = {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys", "cln_lsh",
                               "cln_ltf", "cln_ltq", "cln_lxx", "cln_lxi", "cln_lxs",
                               "cln_tqv", "cln_lzw", "cln_lzq", "cln_fwrs", "cln_fwrw",
-                              "cln_lay", "cln_lays"};
+                              "cln_lay", "cln_lays", "cln_hrrg"};
 }  // namespace
 
 extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
