@@ -609,6 +609,7 @@ void RadiationVet::HrTdInit() {
   if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
     fatal("the slab or spherical-polar sweep only, ring = off");
   }
+  if (vgd_rot_dt > 0.0 || vgd_rot_auto) fatal("fixed direction sets only (vet_gd_rotate_dt = 0)");
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   // (a file without I^n is refused after cycle 0: one written before the first build
   // starts as a fresh run)
