@@ -657,6 +657,7 @@ void RadiationVet::StageClosure() {
   // from the gas before the stage increments
   if (cln_extrap) {
     ClosureExtrap();
+    if (hr_gdx) HrShapes();   // (hrflux: the faces' shares of the extrapolated closure)
   } else {
     BuildClosure();
   }

@@ -244,6 +244,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // hrflux_rays = csc (default) | gd: the shapes from the gd sweep (steady, no ray state)
   hr_gd = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_rays") &&
           pin->GetString("rad_vet","hrflux_rays") == "gd";
+  // hrflux_gd_extrap (hrflux_rays = gd; default true, USER 12-06; false: every stage re-traces):
+  // the gd rays hold no state, so the closure takes the trunk's closure_form = extrap1
+  // (one sweep per step)
+  hr_gdx = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
+                     pin->GetBoolean("rad_vet","hrflux_gd_extrap"));
   if (hr_gd && pmy_pack->pmesh->use_cubed_sphere) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_rays = gd is not available on the cubed sphere"
@@ -276,7 +281,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  cln_extrap = cln_extrap && !csc_hr;   // (its own closure form: one sweep per step)
+  cln_extrap = cln_extrap && (!csc_hr || hr_gdx);   // (its own closure form: one sweep per step)
   // hrflux_sweeps (hrflux; default 1): 2 = the step's rays from a last sweep of the new
   // state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
   if (csc_hr) {hr_nsw = 1;}

@@ -739,7 +739,7 @@ SolvePass RadiationVet::PassSetup() {
   // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
   // of its own first iterate once (pass 1), else the step is first order in time.
   // (hrflux: the qd HO-LO iteration, pass 1 takes the rays swept with pass 0's source)
-  p.clos1 = (cln_extrap && (t2_solve == VET_T2S_STAGE1)) || csc_hr;
+  p.clos1 = (cln_extrap && (t2_solve == VET_T2S_STAGE1)) || (csc_hr && !hr_gdx);
   p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
