@@ -617,7 +617,8 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       vgd_ipc_kfr = std::max(vgd_ipc_kfr, (c1.v[p] - c0.v[p])/static_cast<double>(
                              std::max(rm, 1LL)));
       vgd_ipc_rneed[p] = std::max<long long>(vgd_ipc_rneed[p], c1.v[p] - c0.v[p]);
-      if (c1.v[p] - c0.v[p] <= rm && b1.v[p] - b0.v[p] <= vgd_ipc_pcap[p]) {ok |= 1u << p;}
+      const bool fit = c1.v[p] - c0.v[p] <= rm && b1.v[p] - b0.v[p] <= vgd_ipc_pcap[p];
+      if (fit) {ok |= 1u << p;}
     }
     mm = ((1u << np) - 1u) & ~ok;
     vgd_ipc_grow = vgd_ipc_grow || (mm != 0);
