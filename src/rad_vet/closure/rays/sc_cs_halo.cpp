@@ -628,10 +628,13 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
     // full-sphere global band: device buffers (CUDA-aware MPI); cubed sphere: pinned host
     const int cap = static_cast<int>((dp ? vgd_sbuf.extent(0) : vgd_cssb.extent(0))/nent);
     const int nich = std::max(1, cap/nv);
-    for (int c0 = i0; c0 <= i1; c0 += nich) {
+    // (a buffer below one shell of all nv: also chunks of nvc channels, the same values)
+    const int nvc = std::max(1, std::min(nv, cap)), nq = (i1 - i0 + nich)/nich;
+    for (int q = 0; q < nq*((nv + nvc - 1)/nvc); ++q) {
+      const int c0 = i0 + (q % nq)*nich, v0 = (q/nq)*nvc, nvk = std::min(nvc, nv - v0);
       const int c1 = std::min(c0 + nich - 1, i1);
       const int ni = c1 - c0 + 1;
-      const int nvi = nv*ni;
+      const int nvi = nvk*ni;
       auto sb_ = vgd_cssb;
       auto rb_ = vgd_csrb;
       auto S_ = vgd_cssl;
@@ -644,17 +647,17 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
       Real *rbp = dp ? grb_.data() : rb_.data();
       if (vgd_csnsnd > 0 && dp) {
         // depth-ws prefix of every partner segment (same offsets)
-        par_for("vet_vgdgb_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nv - 1, 0, ni - 1,
+        par_for("vet_vgdgb_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nvk - 1, 0, ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           if (DS_(e) > wq) {return;}
           gsb_(static_cast<size_t>(e)*nvi + v*ni + ii) =
-              a_(S_(e,0),v,S_(e,1),S_(e,2),c0+ii);
+              a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
         });
       } else if (vgd_csnsnd > 0) {
-        par_for("vet_vgdcs_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nv - 1, 0, ni - 1,
+        par_for("vet_vgdcs_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nvk - 1, 0, ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           sb_(static_cast<size_t>(e)*nvi + v*ni + ii) =
-              a_(S_(e,0),v,S_(e,1),S_(e,2),c0+ii);
+              a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
         });
       }
       Kokkos::fence();
@@ -684,18 +687,18 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
         vgd_csvdense += static_cast<double>(vgd_csnsnd)*nvi;
       }
       if (vgd_csnrcv > 0 && dp) {
-        par_for("vet_vgdgb_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nv - 1, 0,
+        par_for("vet_vgdgb_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nvk - 1, 0,
                 ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           if (DR_(e) > wq) {return;}
-          a_(R_(e,0),v,R_(e,1),R_(e,2),c0+ii) =
+          a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
               grb_(static_cast<size_t>(e)*nvi + v*ni + ii);
         });
       } else if (vgd_csnrcv > 0) {
-        par_for("vet_vgdcs_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nv - 1, 0,
+        par_for("vet_vgdcs_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nvk - 1, 0,
                 ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
-          a_(R_(e,0),v,R_(e,1),R_(e,2),c0+ii) =
+          a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
               rb_(static_cast<size_t>(e)*nvi + v*ni + ii);
         });
       }

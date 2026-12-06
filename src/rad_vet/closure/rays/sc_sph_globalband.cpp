@@ -250,7 +250,8 @@ void RadiationVet::ScGlobalBandInit() {
   }
   // message buffers: one shell of every direction, or ln chi and ln S of some shells
   const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
-  const int nvb = std::max(vgd_n, 2*8);
+  // (vgd_raw: the kept values, grown in ScGbHaloC; ScCsHalo chunks to the buffer)
+  const int nvb = vgd_raw ? 2*8 : std::max(vgd_n, 2*8);
   // device buffers (CUDA-aware MPI); the cs pinned host buffers get one element
   Kokkos::realloc(vgd_sbuf, static_cast<size_t>(nent)*nvb);
   Kokkos::realloc(vgd_rbuf, static_cast<size_t>(nent)*nvb);
@@ -653,6 +654,11 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   }
 #endif
   // (4) compact pack (my kept values in list order)
+  if (vgd_raw && std::max(cb[4*np], cb[4*np + 1]) > vgd_sbuf.extent_int(0)) {
+    Kokkos::fence();
+    Kokkos::realloc(vgd_sbuf, std::max(cb[4*np], cb[4*np + 1]));
+    Kokkos::realloc(vgd_rbuf, std::max(cb[4*np], cb[4*np + 1]));
+  }
   auto sb_ = vgd_sbuf;
   auto rb_ = vgd_rbuf;
   auto ls_ = cf[0], lr_ = cf[1];
