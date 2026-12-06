@@ -616,8 +616,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         });
       };
       if (inw) {
-        if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
-        if (l < n1) {mark(1, i, l);}   // (l = n1: a level's x1 ghost, ScX1Hand)
+        // (l = n1: a level's x1 ghost, ScX1Hand: its reads by the level's top shell,
+        // which ScCand takes as no read at the mesh's top shell l = n1 - 1)
+        if (l - 1 >= lcut) {mark(0, i - 1, std::min(l - 1, n1 - 2));}
+        if (l < n1) {mark(1, i, l);}
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }
