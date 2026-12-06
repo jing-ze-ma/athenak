@@ -864,6 +864,9 @@ void RadiationVet::HrCellFlux(const int e) {
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share
 
 void RadiationVet::HrFaceF() {
+  // (the memory's donor E_k at a MeshBlock face: its ghosts, as the face tie's owner reads
+  // them; an sdirk2 stage's last E_k has none yet)
+  GhostFill(cln_w, CLW_EK, 1, 0, 1);
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
