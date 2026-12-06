@@ -1793,7 +1793,6 @@ class RadiationVet {
   // q = 1/(c dt), I^n_d of that point read as the rays from vgd_tds (interior and band,
   // outside the mem_arena).  Not csc: no conservative transport, no reach cap
   bool hr_td = false;
-  bool hr_tdl = false;
   bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)   // (hrflux_rays_td_lo: FaceBracket's tilt per E_old, HOLO consistency)
   Real vgd_tdq = 0.0;
   ScIView vgd_tds;
