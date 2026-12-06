@@ -567,7 +567,10 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
   // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c; cs: hr_f
   // Cartesian, as the face terms' dm below: the callers take it to the hydro's)
   if (x.hr) {
-    for (int d = 0; d < 3; ++d) dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*x.hrf(m,d,k,j,i)/x.c;
+    for (int d = 0; d < 3; ++d) {   // (h chi_T (F - a E)/c, the cell F row's source)
+      const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
+      dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
+    }
     if (x.cub) {   // (cs: as the trunk's CsVector, the part along the x1 faces' normal K
       // (the cell's solid-angle centroid) goes along r_hat, c/(K.r_hat); in the meridional
       // plane, so the phi part and L_z stay exact)
