@@ -987,7 +987,10 @@ void RadiationVet::WriteBack() {
   }
   // implicit_pos_floor_cons: the uncovered raise of a cell from the radiation above
   // e_floor of the nearest cells of its radial column, i -+ d, split by their energy
-  // above the floor, with their stage slopes.
+  // above the floor, with their stage slopes.  The column: the cell's layout_tile_x1
+  // segment (else the MeshBlock's), so every split into whole segments takes the same
+  // cells
+  const int tn1 = repro::tile_n1;
   if (pfc) {
     par_for("cln_pos_flr_cons", DevExeSpace(), 0, nmb1, ks, ke, js, je,
     KOKKOS_LAMBDA(const int m, const int k, const int j) {
@@ -998,10 +1001,12 @@ void RadiationVet::WriteBack() {
       Real mv = 0.0, un = 0.0;
       for (int i = is; i <= ie; ++i) {
         Real def = pfd(m,k,j,i);
+        const int il = (tn1 > 0) ? is + (i - is)/tn1*tn1 : is;
+        const int ih = (tn1 > 0) ? il + tn1 - 1 : ie;
         for (int d = 1; d <= ie - is && def > 0.0; ++d) {
           const int qa = i - d, qb = i + d;
-          const Real aa = (qa >= is) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
-          const Real ab = (qb <= ie) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
+          const Real aa = (qa >= il) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
+          const Real ab = (qb <= ih) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
           const Real at = aa + ab;
           if (!(at > 0.0)) continue;
           const Real tk = fmin(def, at);
@@ -1026,10 +1031,12 @@ void RadiationVet::WriteBack() {
       Real gm = 0.0;
       for (int i = is; i <= ie; ++i) {
         Real def = pgd(m,k,j,i);
+        const int il = (tn1 > 0) ? is + (i - is)/tn1*tn1 : is;
+        const int ih = (tn1 > 0) ? il + tn1 - 1 : ie;
         for (int d = 1; d <= ie - is && def > 0.0; ++d) {
           const int qa = i - d, qb = i + d;
-          const Real aa = (qa >= is) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
-          const Real ab = (qb <= ie) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
+          const Real aa = (qa >= il) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
+          const Real ab = (qb <= ih) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
           const Real at = aa + ab;
           if (!(at > 0.0)) continue;
           const Real tk = fmin(def, at);

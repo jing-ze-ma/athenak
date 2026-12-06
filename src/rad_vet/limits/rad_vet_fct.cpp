@@ -307,6 +307,10 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   const int ca = Time2FctSlot(0), cb = Time2FctSlot(1);
   const bool tr2 = trans_on, tr3 = trans_on && trans_x3;
   auto &mbsize = pmy_pack->pmb->mb_size;
+  // (one level, no layers: the mesh's cell widths, the same bits for every MeshBlock
+  // split, NewTimeStep)
+  const bool mw = !pmy_pack->pmesh->multilevel && !pmy_pack->pmesh->layered;
+  const Real w1 = MeshBlock0Dx(0), w2 = MeshBlock0Dx(1), w3 = MeshBlock0Dx(2);
   auto vol = pmy_pack->pcoord->volume;
   auto ar1 = pmy_pack->pcoord->area.x1f;
   auto ar2 = pmy_pack->pcoord->area.x2f;
@@ -322,7 +326,8 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
                           const int i) {
     if (curv) return (d == 0) ? ar1(m,k,j,i) : ((d == 1) ? ar2(m,k,j,i) : ar3(m,k,j,i));
     const auto &s = mbsize.d_view(m);
-    return (d == 0) ? s.dx2*s.dx3 : ((d == 1) ? s.dx1*s.dx3 : s.dx1*s.dx2);
+    const Real x1 = mw ? w1 : s.dx1, x2 = mw ? w2 : s.dx2, x3 = mw ? w3 : s.dx3;
+    return (d == 0) ? x2*x3 : ((d == 1) ? x1*x3 : x1*x2);
   };
   auto gf = KOKKOS_LAMBDA(const int m, const int d, const int k, const int j,
                           const int i) {
@@ -330,7 +335,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   };
   auto cvol = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const auto &s = mbsize.d_view(m);
-    return curv ? vol(m,k,j,i) : s.dx1*s.dx2*s.dx3;
+    return curv ? vol(m,k,j,i) : (mw ? w1*w2*w3 : s.dx1*s.dx2*s.dx3);
   };
   // layered mesh: a coarse x1 interface face takes what its fine sub-faces' limiter
   // withheld, t = sum (1 - R_donor) G_f (lw by LayerBV::FixFlux), so it telescopes
