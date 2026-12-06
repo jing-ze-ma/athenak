@@ -528,8 +528,8 @@ void RadiationVet::PreconditionerSetup() {
           const int dj = jd - ((d == 1) ? jf : j) + R, dk = kd - kf + R;
           if (dj < 0 || dj >= W || dk < 0 || dk >= W || (d == 1 && kd != k) ||
               jd < js || jd > je || kd < ks || kd > ke) continue;
-          const Real a = g*x.hrs[d-1](m,(d == 1) ? p*W + dj : (p*W + dj)*W + dk,kf,jf,i)*
-                         x.fc[0](m,CLF_W,kd,jd,i + (p == 2));
+          const int t = (d == 1) ? p*W + dj : (p*W + dj)*W + dk;
+          const Real a = g*HrSlot(x, d, m, kf, jf, i, t)*x.fc[0](m,CLF_W,kd,jd,i + (p == 2));
           if (q == 1) {
             a0 += a;
           } else {

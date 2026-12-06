@@ -516,26 +516,41 @@ void HrStreamVisit(const SolveArgs &x, const int m, const int k, const int j, co
 
 // (sph: the energy flux from HrShapesSph's tables, each donor's share times the w of the
 // x1 face it leaves by, its inner one for the turned rays (p = 1); a donor beyond the
-// MeshBlock from the band, HrBand)
+// MeshBlock from the band, HrBand.  A face's table: its nonzero slots in slot order,
+// HrCompact; HrSlot: one slot's coefficient, 0 if absent)
+KOKKOS_INLINE_FUNCTION
+Real HrSlot(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+            const int i, const int t) {
+  const int64_t h = x.hso[dir-1](m,k,j,i);
+  int64_t a = h >> 20, b = a + (h & 0xFFFFF);
+  while (a < b) {
+    const int64_t c = (a + b)/2;
+    if (x.hsx[dir-1](c) < t) {
+      a = c + 1;
+    } else {
+      b = c;
+    }
+  }
+  return (a < (h >> 20) + (h & 0xFFFFF) && x.hsx[dir-1](a) == t) ? x.hsv[dir-1](a) : 0.0;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, const int k,
                  const int j, const int i) {
   const int R = x.hrr, W = 2*R + 1, b = x.hbw, n1 = x.ie + x.is + 1;
-  const auto &t = x.hrs[dir-1];
+  const bool d1 = (dir == 1 && !x.cub);   // (cs: 2-D slots)
+  const int64_t h = x.hso[dir-1](m,k,j,i), q0 = h >> 20;
   Real s = 0.0;
-  for (int p = 0; p < 3; ++p) {
-    for (int dj = 0; dj < W; ++dj) {
-      for (int dk = 0; dk < ((dir == 1 && !x.cub) ? 1 : W); ++dk) {   // (cs: 2-D slots)
-        const bool d1 = (dir == 1 && !x.cub);
-        const Real a = t(m,d1 ? p*W + dj : (p*W + dj)*W + dk,k,j,i);
-        if (a == 0.0) continue;
-        const int jd = j + dj - R, kd = d1 ? k : k + dk - R;
-        const int iw = i + (p == 2), iu = i + p - 1, kb = kd - x.ks + b, jb = jd - x.js + b;
-        const bool in = jd >= x.js && jd <= x.je && kd >= x.ks && kd <= x.ke;
-        s += a*(in ? x.fc[0](m,CLF_W,kd,jd,iw) : x.hwb(m,0,kb,jb,iw))*
-             (in ? x.w(m,e,kd,jd,iu) : x.hwb(m,0,kb,jb,(1 + e)*n1 + iu));
-      }
-    }
+  for (int64_t q = q0; q < q0 + (h & 0xFFFFF); ++q) {
+    const Real a = x.hsv[dir-1](q);
+    if (a == 0.0) continue;
+    const int t = x.hsx[dir-1](q);
+    const int p = d1 ? t/W : t/(W*W), dj = (d1 ? t : t/W) % W;
+    const int jd = j + dj - R, kd = d1 ? k : k + t % W - R;
+    const int iw = i + (p == 2), iu = i + p - 1, kb = kd - x.ks + b, jb = jd - x.js + b;
+    const bool in = jd >= x.js && jd <= x.je && kd >= x.ks && kd <= x.ke;
+    s += a*(in ? x.fc[0](m,CLF_W,kd,jd,iw) : x.hwb(m,0,kb,jb,iw))*
+         (in ? x.w(m,e,kd,jd,iu) : x.hwb(m,0,kb,jb,(1 + e)*n1 + iu));
   }
   return s;
 }

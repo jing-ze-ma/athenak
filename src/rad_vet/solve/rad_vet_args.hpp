@@ -330,8 +330,10 @@ struct SolveArgs {
   DvceArray5D<Real> hq, hrt;   // (hrflux, HrStream: I_o/J per direction, the x2
   DvceArray2D<Real> hdir;      //  faces' donor table and its half reach hqm, HrShapes;
   int hqm;                     //  the set)
-  DvceArray5D<Real> hrs[2];    // (hrflux, sph: the theta and phi faces' donor tables, reach
-  int hrr;                     //  hrr: HrShapesSph)
+  DvceArray1D<Real> hsv[2];    // (hrflux, sph: the theta and phi faces' donor tables, reach
+  DvceArray1D<int> hsx[2];     //  hrr: per face its nonzero slots in slot order, start <<
+  DvceArray4D<int64_t> hso[2]; //  20 | count in hso: HrShapesSph, HrCompact)
+  int hrr;
   DvceArray5D<Real> hwb;       // (hrflux, sph: CLF_W of the x1 faces, the work vectors
   int hbw;                     //  beyond the MeshBlock, band hbw: HrBand)
   bool sar;                    // streaming share's net flux in area form
