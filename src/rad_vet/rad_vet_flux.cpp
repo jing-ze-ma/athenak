@@ -754,7 +754,11 @@ void RadiationVet::HrCellFlux(const int e) {
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
-      x.hrf(m,c,k,j,i) = (q*fo - dv)/(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), as
+      // the trunk's face rows: a moving opaque cell carries its F = a E)
+      const Real ae = x.feedback ? x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) : 0.0;
+      x.hrf(m,c,k,j,i) = (q*fo - dv + x.op(m,VET_OP_T,k,j,i)*ae/x.c)/
+                         (q + x.op(m,VET_OP_T,k,j,i)/x.c);
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
       // faces' mean w; its momentum is not exact, the USER's thin-share exception;
       // sph phi's L_z: ring, as cs)
