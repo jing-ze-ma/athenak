@@ -254,12 +254,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << "<rad_vet>/hrflux needs closure_form = extrap1" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // hrflux_gd_consistency (gd; read when named, default false until the absorbing shadow
-  // at large dt holds: shadow2 alb 0 GL 4x8 cfl 64 diverges with it): the faces' half
+  // hrflux_gd_consistency (gd; default true, USER 12-06; the absorbing shadow holds with
+  // the strict pass 0): the faces' half
   // ranges tilted to the rays' face flux as the trunk's closure consistency (FaceBracket's
   // face_thin), so E = J of the rays carries the sweep's face flux
-  hr_gdc = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") &&
-           pin->GetBoolean("rad_vet","hrflux_gd_consistency");
+  hr_gdc = hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") ||
+                     pin->GetBoolean("rad_vet","hrflux_gd_consistency"));
   // (gd on the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux, as csc's;
   // lz_telescope reads face momenta hrflux has not: wb_cs 0.17 c_s with it)
   if (hr_gd && pmy_pack->pmesh->use_cubed_sphere && cln_lzt) {
