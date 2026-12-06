@@ -159,7 +159,7 @@ int RadiationVet::RstNfv() const {
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
   if (csc_on) return csc_nx.is_allocated() ? csc_nx.extent_int(1) : t2_nfv;   // (csc)
-  if (hr_td) return vgd_n;   // (hrflux_td: I^n of the next step)
+  if (hr_td) return vgd_tdn.is_allocated() ? vgd_n : t2_nfv;   // (hrflux_td: I^n, as csc)
   return cln_scmem ? cln_top.extent_int(1) : 0;
 }
 

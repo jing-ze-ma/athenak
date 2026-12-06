@@ -600,9 +600,10 @@ void RadiationVet::HrTdStart() {
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
   const bool first = !vgd_tdn.is_allocated();
-  // (a restart: I^n from the file, cell-sized in vgd_tdr; a file without it is refused)
+  // (a restart: I^n from the file, cell-sized in vgd_tdr; a file without it is refused
+  // after cycle 0: one written before the first build starts as a fresh run)
   const bool rf = first && vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == n;
-  if (first && global_variable::restart_run && !rf) fatal("the restart file has no I^n");
+  if (first && pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
   if (first) {
     Kokkos::realloc(vgd_tdn, nmb, n, id.nx3, id.nx2, id.nx1);
     if (!rf) ScBuild();
