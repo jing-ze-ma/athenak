@@ -743,6 +743,16 @@ void RadiationVet::HrCellFlux(const int e) {
       fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
     }
     ToHydroFrame(x, m, k, j, i, fn, true);
+    // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
+    // sx = 1/(c dl), dl its x1 width, alongside chi_T/c:
+    //  F (q + chi_T/c + w sx) = q F^n - (1-w) div Pi + chi_T a E/c + w (chi_T/c + sx) T,
+    // T = c E g: a static state's F at any dt (WB); w = 1: F = T)
+    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
+    const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
+    Real ae[3];
+    for (int c = 0; c < 3; ++c) {
+      ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) : 0.0;
+    }
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
@@ -756,15 +766,16 @@ void RadiationVet::HrCellFlux(const int e) {
       const Real fo = fn[c];
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), as
       // the trunk's face rows: a moving opaque cell carries its F = a E)
-      const Real ae = x.feedback ? x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) : 0.0;
-      x.hrf(m,c,k,j,i) = (q*fo - dv + x.op(m,VET_OP_T,k,j,i)*ae/x.c)/
-                         (q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      x.hrf(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
       // faces' mean w; its momentum is not exact, the USER's thin-share exception;
       // sph phi's L_z: ring, as cs)
       if (x.sph || (!x.cub && !x.hgd)) {   // (slab: csc rays; gd: the x1max shadow pile-up)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-        const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i) - x.hrf(m,c,k,j,i));
+        const Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i);
+        const Real df = (w < 1.0) ?
+            w*(q*fo + ae[c] + (ct + sx)*tg - (dd + sx)*x.hrf(m,c,k,j,i))/(dd + w*sx) :
+            tg - x.hrf(m,c,k,j,i);
         x.hrf(m,c,k,j,i) += df;
         const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
@@ -782,16 +793,6 @@ void RadiationVet::HrCellFlux(const int e) {
     Real qf[3][3], rh[3];
     const Real rc = CsFrame(x, m, k, j, i, qf);
     for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
-    const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-    for (int b = 0; b < 3; ++b) {
-      Real fb = 0.0;
-      for (int c = 0; c < 3; ++c) fb += qf[b][c]*x.hrf(m,c,k,j,i);
-      const Real df = w*(x.c*x.w(m,e,k,j,i)*x.hrg(m,b,k,j,i) - fb);
-      for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
-      const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
-      if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
-    }
     // (cs, L_z: each face's torque with its own lever (M_f x Pi_f)_z, single valued, in
     // place of the rows' (A_f X_c x Pi_f)_z: the difference goes into F_phi, so L_z
     // telescopes; radial momentum unchanged; M_f: CLG_M, an x1 face r_f A_f S/|S|)
@@ -812,9 +813,25 @@ void RadiationVet::HrCellFlux(const int e) {
                                 (my - af*yc)*HrPi(x, e, dir, 0, m, k, j, i, s));
       }
     }
-    // (as a force density in the rows: the gas's absorption of it included)
-    const Real dq = dl/(v*rc*(q + x.op(m,VET_OP_T,k,j,i)/x.c));
+    // (as a force density in the rows, before the thin share: the gas's absorption of it
+    // included)
+    const Real dq = dl/(v*rc*dd);
     for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) -= dq*qf[2][c];
+    const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+    for (int b = 0; b < 3; ++b) {
+      Real fb = 0.0, nb = 0.0;
+      for (int c = 0; c < 3; ++c) {
+        fb += qf[b][c]*x.hrf(m,c,k,j,i);
+        nb += qf[b][c]*(q*fn[c] + ae[c]);
+      }
+      const Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,b,k,j,i);
+      const Real df = (w < 1.0) ? w*(nb + (ct + sx)*tg - (dd + sx)*fb)/(dd + w*sx) :
+                                  tg - fb;
+      for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
+      const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      if (b == 0) {ps += a; pa += fabs(a);}
+      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
+    }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
       sl[c] = (x.hrf(m,c,k,j,i) - fn[c])/h;
