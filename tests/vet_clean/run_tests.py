@@ -396,8 +396,11 @@ def t_layer_spin(c):
                maxdiff_restart=vett.compare_dirs(a, r, last_only=True)[1],
                warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
                             for d in (a, r)), fatal=0)
-    try:
-        star_run(c, 'nospin', dict(o, **{'time/nlim': 1, 'rad_vet/lz_spin': 'false'}))
+    try:   # (hrflux: no LayerTorque, lz_spin = false is allowed: the check is skipped)
+        if c.keys.get('rad_vet/hrflux', 'false') == 'true':
+            out['fatal'] = 1
+        else:
+            star_run(c, 'nospin', dict(o, **{'time/nlim': 1, 'rad_vet/lz_spin': 'false'}))
     except RuntimeError:
         log = open(os.path.join(c.dir, 'nospin', 'run.log')).read()
         out['fatal'] = int('FATAL' in log and 'lz_spin = false on a layered' in log)

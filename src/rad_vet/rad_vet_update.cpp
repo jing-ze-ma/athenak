@@ -345,7 +345,7 @@ void RadiationVet::WriteBack() {
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);
-  xh.ltq = LayerTorque(xh, CLW_X);
+  if (!csc_hr) xh.ltq = LayerTorque(xh, CLW_X);   // (hrflux: the rows, no face torque)
 
   // lz_telescope: CsTorque's stress torque xs is zero-sum noise per cell; the gas
   // takes only its net X = sum xs, as the solid-body rotation dOmega = X/I of least

@@ -635,8 +635,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
                 << "(the cubed sphere: and lz_telescope)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    if (!cln_lzsp && pmy_pack->pmesh->layered && pmy_pack->pmesh->use_spherical_polar &&
-        pmy_pack->pmesh->three_d) {   // (LayerTorque's L_z is the gas's through X)
+    const bool hrf = pin->DoesParameterExist("rad_vet","hrflux") &&
+                     pin->GetBoolean("rad_vet","hrflux");   // (hrflux: no LayerTorque)
+    if (!cln_lzsp && !hrf && pmy_pack->pmesh->layered &&
+        pmy_pack->pmesh->use_spherical_polar && pmy_pack->pmesh->three_d) {
+      // (LayerTorque's L_z is the gas's through X)
       std::cout << "### FATAL ERROR: <rad_vet>/lz_spin = false on a layered 3-D "
                 << "spherical-polar mesh (LayerTorque needs it)" << std::endl;
       std::exit(EXIT_FAILURE);
