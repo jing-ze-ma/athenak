@@ -867,7 +867,7 @@ void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
-  const bool dok = cln_dok;
+  const bool dok = cln_dok, ff = hr_ff;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
   for (int dir = 0; dir < x.nf; ++dir) {
@@ -881,7 +881,7 @@ void RadiationVet::HrFaceF() {
       const Real v = b ? 0.0 : HrBranch(x, CLW_X, dir, m, k, j, i);
       if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
       if (dok) fc(m,CLF_N+3,k,j,i) = v;
-      fc(m,CLF_N,k,j,i) = f;
+      if (ff) fc(m,CLF_N,k,j,i) = f;
     });
   }
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);

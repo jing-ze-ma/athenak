@@ -97,7 +97,7 @@ void RadiationVet::InitArrays() {
     Kokkos::realloc(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->o, 0.0);
   }
-  for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb && (cln_fsolve || hr_ff); ++d) {
+  for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb && (cln_fsolve || hr_tg); ++d) {
     auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);   // from a restart
     auto AL = Kokkos::ALL;
     Kokkos::deep_copy(Kokkos::subview(fc.s, AL, CLF_N + 3, AL, AL, AL),
@@ -301,7 +301,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fwc = false;
   x.hr = csc_hr;
   x.hgd = hr_gd;
-  x.hff = hr_ff;
+  x.hff = hr_tg;
   x.hrf = hr_f;
   x.hrg = hr_g;
   x.hrb = hr_b;

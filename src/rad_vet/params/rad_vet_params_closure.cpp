@@ -279,6 +279,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // (HrFaceF), its (1 - w) share the telegraph with an implicit upwind memory F_v^n
   hr_ff = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_face_f") ?
                      pin->GetBoolean("rad_vet","hrflux_face_f") : !hr_gd);
+  // hrflux_telegraph (read when named): face_f's telegraph (1 - w) share with its memory
+  // F_v^n, the momentum staying the rows' cell F (gd: steady c/chi lost order_time)
+  hr_tg = hr_ff || (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_telegraph") &&
+                    pin->GetBoolean("rad_vet","hrflux_telegraph"));
   if (pin->DoesParameterExist("rad_vet","hrflux_ray_drag")) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_ray_drag retired (USER 12-06): c3 uses the rows' force"

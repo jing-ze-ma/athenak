@@ -339,7 +339,7 @@ void RadiationVet::WriteBack() {
     FluxSolve(CLW_X, true, false);
   } else {
     HrCellFlux(CLW_X);   // (hrflux: the cell F rows, no face F solve)
-    if (hr_ff) HrFaceF();   // (hrflux_face_f: the face F is the energy flux)
+    if (hr_tg) HrFaceF();   // (hrflux_face_f: the face F is the energy flux)
   }
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (FluxTie)
