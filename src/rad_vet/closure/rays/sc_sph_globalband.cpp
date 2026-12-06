@@ -347,7 +347,7 @@ void RadiationVet::ScGlobalBandInit() {
     vgd_ipc_dcap.assign(np, 0);
     for (int p = 0; p < np; ++p) {
       vgd_ipc_dcap[p] = 1ULL*vgd_cspm[p]*vgd_n*(cln_rfuse ? 2 : 1);
-      cap[p] = (cln_rfuse || (vgd_xf && ScRotOn()))
+      cap[p] = ((cln_rfuse || vgd_xf) && ScRotOn())
                    ? vgd_ipc_dcap[p] : std::max<size_t>(vgd_ipc_dcap[p]/64, 64);
       cap[p] = std::min(cap[p], vgd_ipc_dcap[p]);
       cs = std::max(cs, cap[p]);
