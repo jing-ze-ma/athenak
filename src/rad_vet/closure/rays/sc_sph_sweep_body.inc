@@ -524,19 +524,7 @@
           // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
           // a = a0, blended toward backward Euler where g < 0, counted). Its fixed point is
           // the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read)
-          if (tdq_ > 0.0) {
-            const Real tl = tdq_*((ch0*dst > 1.0e-8) ? (1.0 - exp(-ch0*dst))/ch0 : dst);
-            const Real in = tds_(m,d,k,j,i);
-            Real g = in, a = 1.0;
-            if (tdw_[0] > 0.0) {
-              const Real gb = tdw_[1]*in - tdw_[2]*tdp_(m,d,k,j,i);
-              const Real th = (gb < 0.0) ? gb/(gb - in) : 0.0;
-              if (th > 0.0) Kokkos::atomic_add(&tdl_(0), 1.0);
-              g = (1.0 - th)*gb + th*in;
-              a = (1.0 - th)*tdw_[0] + th;
-            }
-            iv = (iv + tl*g)/(1.0 + tl*a);
-          }
+          iv = tdk_.Step(iv, ch0, dst, m, d, k, j, i);
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
           // (and from a fine side above a 1:2 x1 interface, ScX1Layer)

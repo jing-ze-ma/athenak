@@ -439,6 +439,7 @@ class RadiationVet {
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit (sets
                                                          // t2_nfv, t2_rstd3)
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
+  int t2_ntd = 0;               // (cubed sphere: hrflux_rays_td's, after cln_fh's)
   int t2_rskip = 0;             // a file's ring channels read with the ring off
   bool t2_rstd3 = false;        // version-1 file: the fkin block is d only (no K1_d)
   int t2_rstv = 5;              // clean file version: <= 3 zero predictor / extrap2
@@ -1807,6 +1808,43 @@ class RadiationVet {
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
   Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
+  // (the sweeps' TD point step, one form for the sp/slab and cs sweeps: I = (I_sc + q l
+  // g)/(1 + q l a), l = (1 - e^{-chi_0 ds})/chi_0; q = 0 (steady) in a set other than
+  // I^n's, vgd_tda: a rotated set starts from its static sweep, HrTdKeep)
+  struct ScTdK {
+    Real q = 0.0, w[3] = {0.0, 0.0, 0.0};
+    ScIView a, p;
+    DvceArray1D<Real> nl;
+    KOKKOS_INLINE_FUNCTION
+    Real Step(const Real iv, const Real ch0, const Real ds, const int m, const int d,
+              const int k, const int j, const int i) const {
+      if (!(q > 0.0)) return iv;
+      const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
+      const Real in = a(m,d,k,j,i);
+      Real g = in, aa = 1.0;
+      if (w[0] > 0.0) {   // (BDF2, blended toward backward Euler where g < 0, counted)
+        const Real gb = w[1]*in - w[2]*p(m,d,k,j,i);
+        const Real th = (gb < 0.0) ? gb/(gb - in) : 0.0;
+        if (th > 0.0) Kokkos::atomic_add(&nl(0), 1.0);
+        g = (1.0 - th)*gb + th*in;
+        aa = (1.0 - th)*w[0] + th;
+      }
+      return (iv + tl*g)/(1.0 + tl*aa);
+    }
+  };
+  ScTdK ScTd() const {
+    ScTdK t;
+    t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
+    for (int e = 0; e < 3; ++e) t.w[e] = vgd_tdw[e];
+    t.a = vgd_tds;
+    t.p = vgd_tdp;
+    t.nl = vgd_tdl;
+    return t;
+  }
+  Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
+  bool vgd_tdal = false;  // (local I^0, isotropic: the next build's set)
+  void HrTdKeep();
+  int HrTdNch() const {return hr_tdb ? 2*vgd_n + 2 : vgd_n + 1;}   // (restart channels)
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();

@@ -274,6 +274,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   }
   hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
           pin->GetBoolean("rad_vet","hrflux_rays_td");
+  // (closure_form = eddington | sphere: no rays, so no ray state: the keys are read and
+  // have no effect, a named NOTE, as vet_gd_rotate_every on a Cartesian mesh)
+  if (hr_td && anl) {
+    for (const char *k : {"hrflux_rays_td_bdf2", "hrflux_rays_td_init"}) {
+      if (pin->DoesParameterExist("rad_vet",k)) pin->GetString("rad_vet",k);
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "### NOTE: <rad_vet>/hrflux_rays_td has no effect with closure_form = "
+                << "eddington | sphere (no rays)" << std::endl;
+    }
+    hr_td = false;
+  }
   hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
            pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
   // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero
@@ -290,7 +302,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // steady sweep) | local (I^0_d = the cell's E, isotropic: a vacuum starts empty)
   hr_tdi = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_init") &&
            pin->GetString("rad_vet","hrflux_rays_td_init") == "local";
-  if (hr_td && (!hr_gdx || anl)) {   // (one build per accepted step, the arena over vgd_i)
+  if (hr_td && !hr_gdx) {   // (one build per accepted step, the arena over vgd_i)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_rays_td needs the gd rays' closure (closure_form = "
               << "extrap1, hrflux_gd_extrap = true)" << std::endl;

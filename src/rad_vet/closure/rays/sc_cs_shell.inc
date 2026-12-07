@@ -148,6 +148,7 @@
             }
           }
         }
+        iv = tdk_.Step(iv, ch0, ds, m, d, k, j, i);   // (hrflux_rays_td, ScTdK)
         if (FS) {
           // its r face's intensity; leaving through the inner (not past its tangent,
           // else -1) or top face: the chord from the centre at chi_0, S_0

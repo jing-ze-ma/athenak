@@ -292,7 +292,7 @@ void RadiationVet::RingPreShift() {
 //! (counted); linear in the moments, so face sums stay single-valued and conservative
 
 void RadiationVet::RingMoments() {
-  if (csc_on || (csc_hr && !hr_gd)) {   // (CscInit's need; gd rays hold no state)
+  if (csc_on || (csc_hr && !hr_gd)) {   // (CscInit's need; gd rays: HrTdKeep's R1)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/csc or hrflux needs a fixed set: vet_gd_rotate_dt = 0, "
               << "ring = off" << std::endl;
@@ -373,7 +373,9 @@ void RadiationVet::RingMoments() {
   auto rr = cln_rr;
   // ring_fuse: sweep the live sets b, b+1 in one fused ScSweep (vgd_xff_now;
   // own tables and intensities each); the loop below then takes each set's moments
-  const bool fuse = vgd_on && cln_rfuse && !cln_scmem && ns == 2 && !fill && ScXffOk();
+  // (hrflux_rays_td: two sweeps, the next set's steady; the fused kernel has one ScTdK)
+  const bool fuse = vgd_on && cln_rfuse && !cln_scmem && ns == 2 && !fill && ScXffOk() &&
+                    !hr_td;
   // (the cut below the sets' shared slabs, ScRagThick: the same cut on every rank)
   const bool low = vgd_rag_cut > vray_icut;
   if (vgd_on && cln_rfuse && !fuse && ns == 2 && !fill) {
@@ -421,6 +423,7 @@ void RadiationVet::RingMoments() {
       ScXfTables(cln_fvkey[q]);
       ScCutSet();
       if (!fuse) ScSweepX1();
+      if (hr_td && p == nr) HrTdKeep();   // (hrflux_rays_td: the current set's I^n)
       if (cln_scmem) ScTopCopy();
       ClosureFromSc();
       // (Cartesian slab: the face sums are made in the sweep)
