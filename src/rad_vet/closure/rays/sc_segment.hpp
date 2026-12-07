@@ -71,7 +71,7 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 // values either way): 1 = read once before the solve, 0 = in place where used, 2 = the
 // prefetch for the upwind intensity only, in place in the closing segment
 #ifndef VET_VGD_SHELL_PREFETCH
-#define VET_VGD_SHELL_PREFETCH 1
+#define VET_VGD_SHELL_PREFETCH 2
 #endif
 
 // CUDA gx-false shell kernel launch bounds (VET_VGD_CUDA_LB; 0 = plain ScShellPol,
