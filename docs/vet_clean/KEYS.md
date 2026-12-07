@@ -110,7 +110,7 @@ athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_til
 | `<rad_vet>/time2_gtime_slope`, `time2_gtime_pos` | `true` | removed keys; older files may store false (NOTE, the code runs true) |
 | `<rad_vet>/solver_mg_levels` | `2` | early files may store 4 |
 | `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
-| `<rad_vet>/vet_gd_wall_interp`, `vet_gd_wall_sym`, `vet_gd_theta_seam_sym` | `true` | spherical-polar wedges with fixed rays (commented out in the file); a theta-periodic wedge without them is FATAL |
+| `<rad_vet>/vet_gd_wall_sym`, `vet_gd_theta_seam_sym` | `true` | spherical-polar wedges with fixed rays (commented out in the file); a theta-periodic wedge without them is FATAL |
 | `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |
 | `<problem>/star_bc_outer` | `outflow` | `copy` (named, through `he_bc_outer`, or stored) is the old name of `outflow`: runs `outflow` with a NOTE (bitwise). In a file without `star_bc_names`, a stored `outflow` was the removed wind form (rho ~ r^-2 ghosts): FATAL until `star_bc_outer = outflow` is named. `wind`: FATAL (removed). |
 | `<hydro>/merge_lat_mom`, `merge_lat_blockend` | `radial`, `exchange` | commented out, a choice of physics: a stored `rigid` (RSG) or `flat` stays (NOTE) |
@@ -149,15 +149,14 @@ key, default and form under `<mhd>`.
 | `rad_vet/ring` | Rotating ray ring of the scheme: `off`, `live`, `jump`. Every mesh: `live` (recorded) where the set rotates in time with a mean of sets, and on a Cartesian mesh for every rotating set, where `off` is refused (the old moment averaging and the slope correction were retired). | `live` with a rotating set | all: `off` | `rad_vet/params/rad_vet_params.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
 | `rad_vet/vet_scatter` | Split the opacity into absorption and electron scattering in the ray source (Ma et al. 2026, eq. 7). Changes only the rays' source function. | true on a fresh run with table opacity and the rays | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/vet_scatter_kappa_e` | Electron-scattering opacity: `const` or `eos` (from the EOS ionisation). | `eos` with a tabulated EOS; `const` otherwise | all: `const` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
-| `rad_vet/vet_gd_wall_sym` | Phi-periodic wedges: centre the set on the wedge, mirror-paired phi-wall maps, the seam face from both sides. Needs `vet_gd_wall_interp = true`. Identical results on wedges that are whole azimuthal periods; required on narrower ones. With a set turning about z it needs a wedge of whole periods (exact wall maps for every turn) and does nothing; FATAL otherwise. No effect without a phi wall (cubed sphere, full 2 pi, 2-D). | true on a 3-D spherical-polar wedge (no poles) with a fixed GL set, else false (recorded) | all: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
+| `rad_vet/vet_gd_wall_sym` | Phi-periodic wedges: centre the set on the wedge, mirror-paired phi-wall maps, the seam face from both sides. Identical results on wedges that are whole azimuthal periods; required on narrower ones. With a set turning about z it needs a wedge of whole periods (exact wall maps for every turn) and does nothing; FATAL otherwise. No effect without a phi wall (cubed sphere, full 2 pi, 2-D). | true on a 3-D spherical-polar wedge (no poles) with a fixed GL set, else false (recorded) | all: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
 | `rad_vet/vet_gd_theta_seam_sym` | Theta-periodic wedges: the theta seam face's other side is its exact equatorial mirror (both frames, as the phi seam). Required on a theta-periodic mesh (FATAL otherwise); the ray set must be mirror-symmetric about the equator (FATAL otherwise; e.g. GL with even nmu and stagger is not; GL with odd nmu is); a set turning about z keeps its mirror at every turn. No effect without a theta seam. | true on a theta-periodic 3-D wedge centred on the equator with a fixed GL set of odd nmu or no stagger, else false (recorded) | all: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
 
 The wedge rule: on a phi-periodic spherical-polar wedge the width must be a multiple of the
 ray set's azimuthal period (Gauss-Legendre: 360 deg / nphi, 20 deg for nphi = 18; LQ10: 90
 deg; the default icosahedral set: 180 deg), else the run stops with a FATAL. A narrow wedge
-that cannot meet it (e.g. 0.064 rad) names `vet_gd_wall_sym = true` with
-`vet_gd_wall_interp = true` (the `wedge_sym` test). A theta-periodic wedge (all the star
-templates) stops with a FATAL unless it names `vet_gd_theta_seam_sym = true`; a restart
+that cannot meet it (e.g. 0.064 rad) names `vet_gd_wall_sym = true` (the `wedge_sym` test).
+A theta-periodic wedge (all the star templates) stops with a FATAL unless it names `vet_gd_theta_seam_sym = true`; a restart
 from a file written before these keys must name both on the command line.
 
 ## Time integration, time step and retries
@@ -359,19 +358,18 @@ Scheme options (in brackets the templates' values):
 - `gas_opac_passes` (3): passes with opacities at the iterate's temperature.
 - `implicit_pos_floor` (true): the E floor, paid from the cell's gas and its radial column. A non-finite E (a diverged iterate) is never raised: the write-back rejects the solve.
 - `vet_rotate_avg_ema_change_form` (`linear`; HG: `step`); `vet_source_noesrc` (false on every mesh; Cartesian runs took true before).
-- `vet_bc_inner`, `vet_bc_diff`, `vet_bc_bath`, `vet_gd_wall_interp`, `vet_gd_allow_clamp`, `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
+- `vet_bc_inner`, `vet_bc_diff`, `vet_bc_bath`, `vet_gd_allow_clamp`, `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
 - `ray_cut` (true): the ray cut on 3-D spherical polar and the cubed sphere without a reflecting top, also with several MeshBlocks along x1; false sweeps every shell.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 
-Solver internals (in brackets the templates' values): `newton_conv` (`budget`), `newton_conv_max`
-(1e-5), `newton_conv_kappa`, `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
+Solver internals (in brackets the templates' values): `newton_conv_max` (1e-5),
+`newton_conv_kappa`, `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
 `solver_sweep` (default `rb`; `sym` adds a post-sweep), `solver_mg_levels` (default 2, the levels of the
-staggered multigrid preconditioner), `newton_closure_budget` (true), `newton_maxnorm` (true)
-(false: the closure pass solved in the strict norm; the budget test in the L2 norm),
+staggered multigrid preconditioner),
 `implicit_resid_fatal`, `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 
-Tests and diagnostics: `dbg_inf`, `time2_dbg_fail`, `dbg_gas_force`, `update_floor_diag`,
+Tests and diagnostics: `dbg_inf`, `time2_dbg_fail`, `update_floor_diag`,
 `implicit_timers`. State kept in restart files: `rst_version`, `ray_cut_now`,
 `ray_cut_count`. Number of `<rad_vet>` keys the code reads: 131 (user 71, physics 26,
 scheme and solver 21, tests 8, pgen / state 5).

@@ -51,7 +51,7 @@ MeshBlocks. Different N give answers that differ at the solver tolerance.
 
 On a phi-periodic wedge the width must be a multiple of the ray set's azimuthal period (GL
 7 x 18: 20 deg; LQ10: 90 deg; the default icosahedral set: 180 deg), else the run stops with a
-FATAL; a narrower wedge names `vet_gd_wall_sym = true` with `vet_gd_wall_interp = true`.
+FATAL; a narrower wedge names `vet_gd_wall_sym = true`.
 
 The templates name `<rad_vet>/verbose = 1`, which prints the per-solve `CLEAN`
 diagnostic lines (useful context for any `CLEAN WARNING`); your own decks can leave it at the

@@ -214,4 +214,4 @@ set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). On
 phi-periodic wedge the width must be a multiple of the ray set's azimuthal period
 (360 deg / nphi = 20 deg here, the wedge is 60 deg; LQ10: 90 deg; the default icosahedral set:
 180 deg), else the run stops with a FATAL. A narrow wedge that cannot meet this (e.g. 0.064 rad)
-names `vet_gd_wall_sym = true` with `vet_gd_wall_interp = true` ([KEYS.md](KEYS.md)).
+names `vet_gd_wall_sym = true` ([KEYS.md](KEYS.md)).

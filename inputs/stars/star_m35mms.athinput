@@ -90,7 +90,6 @@ opacity               = table
 vet_scatter           = true
 closure               = sc
 vet_gd_gl_nphi        = 18
-vet_gd_wall_interp    = true
 vet_gd_wall_sym       = true
 vet_gd_theta_seam_sym = true
 time_scheme           = sdirk2

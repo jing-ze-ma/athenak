@@ -516,7 +516,7 @@ maps are therefore exact only when the wedge width is a whole number of the dire
 azimuthal periods (Gauss-Legendre
 $n_\theta\times n_\phi$: 360 deg$/n_\phi$; LQ10: 90 deg; the default icosahedral set: 180 deg);
 any other width stops the run with a FATAL error. A narrow wedge that cannot meet this
-(e.g. 0.064 rad) names `vet_gd_wall_sym = true` with `vet_gd_wall_interp = true`: the set is
+(e.g. 0.064 rad) names `vet_gd_wall_sym = true`: the set is
 turned to have a mirror plane on the wedge centre, the two walls' maps are mirror images, and
 the seam face is computed in both frames. A mirror-symmetric state then has a wedge-mean
 $F_\phi$ of zero to round-off. On a theta-periodic wedge the theta seam face is likewise computed
