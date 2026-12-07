@@ -140,7 +140,9 @@ The members that a dt retry saves and restores are listed in generated files:
 `src/hydro/hydro_am_dtretry_visit.hpp`, `src/mhd/mhd_dtretry_visit.hpp` and
 `src/diffusion/resistivity_dtretry_visit.hpp`. Rerun the generator after adding or removing a
 data member of `RadiationVet`, `Hydro`, `MHD`, `Resistivity` or `AmModule`; a member not in the
-files is not restored by a retry. Commit the regenerated files with the change.
+files is not restored by a retry. Commit the regenerated files with the change. The Orion fast build (fastbuild.sh) runs the
+generator with `--check` after every build and fails when a committed visitor differs from
+what it would generate.
 
 ```bash
 python3 tools/dtretry_gen.py <clang++ 18> <flags file> src

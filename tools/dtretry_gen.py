@@ -12,13 +12,16 @@ structs listed in NESTED), one call of the visitor in declaration order --
                      enums, std::vector/std::string/std::map, plain structs)
   (nothing)          pointers, const members, threads/futures/timers/execution spaces,
                      MPI handles, task ids -- listed in a trailing comment.
-Re-run by hand after adding or removing a member of these classes (no test checks the files
-are current; see docs/vet_clean/BUILD.md section 6)."""
+Re-run by hand after adding or removing a member of these classes (docs/vet_clean/BUILD.md
+section 6).  --check (a 4th argument): write nothing, list the files that differ from what
+would be generated and exit 1 (fastbuild runs it after every Orion build: no silent drift)."""
 import json, re, subprocess, sys, os
 if sys.version_info < (3, 8):
     raise SystemExit('dtretry_gen.py needs Python >= 3.8 (this is %d.%d)' % sys.version_info[:2])
 
 CLANG, FLAGS, SRC = sys.argv[1], sys.argv[2], sys.argv[3]
+CHECK = sys.argv[4:] == ['--check']
+STALE = []
 SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace', r'TaskIDs$',
            r'^std::unique_ptr',   # (owned objects made at first use: cln_hpb, cln_hpw)
            r'^ScHlPend$', r'^ScRag', r'^std::vector<MPI_Request>', r'^FofcReport$']
@@ -160,6 +163,11 @@ def gen(header, cls, outfile, guard, ns):
         elif len(l) > 90 and l.startswith('  for ('):
             a, b = l.split(' {v.', 1)
             txt[q] = a + '\n    {v.' + b
+    if CHECK:
+        f = os.path.join(SRC, outfile)
+        if not os.path.exists(f) or open(f).read() != '\n'.join(txt):
+            STALE.append(outfile)
+        return
     open(os.path.join(SRC, outfile), 'w').write('\n'.join(txt))
     print('%s: %d visits, %d skipped -> %s' % (cls, len(out), len(skipped), outfile))
 
@@ -170,3 +178,6 @@ gen('mhd/mhd.hpp', 'MHD', 'mhd/mhd_dtretry_visit.hpp', 'MHD_MHD_DTRETRY_VISIT_HP
 gen('diffusion/resistivity.hpp', 'Resistivity', 'diffusion/resistivity_dtretry_visit.hpp',
     'DIFFUSION_RESISTIVITY_DTRETRY_VISIT_HPP_', '')
 gen('hydro/hydro_am.hpp', 'AmModule', 'hydro/hydro_am_dtretry_visit.hpp', 'HYDRO_HYDRO_AM_DTRETRY_VISIT_HPP_', 'hydro')
+if CHECK:
+    print('dtretry_gen --check: %s' % ('STALE ' + ' '.join(STALE) if STALE else 'current'))
+    sys.exit(1 if STALE else 0)
