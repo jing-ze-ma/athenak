@@ -657,8 +657,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
     // (vet_rotate_avg_ema_wb: the ring carries the cells' half ranges, CLN_HO, so that a
     // set change keeps them in a static state, as the moments)
-    // (hrflux gd: k+ holds those slots; the faces take the cells' family half ranges)
-    cln_rfh = cln_cssc && vra_ema_wb && !hr_gd;
+    // (hrflux, any rays: k+ holds those slots; faces take the cells' family half ranges)
+    cln_rfh = cln_cssc && vra_ema_wb && !csc_hr;
     // ring unnamed: live where the vet_gd rays rotate in time with a cross-fade
     // (decided before a restart file's channels are counted)
     if (!cln_ring_named && vgd_on && vra_on && g_vra_adv &&
