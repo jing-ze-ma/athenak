@@ -50,9 +50,10 @@ int NFluid(const mhd::MHD &h) {return h.nmhd;}
 //! of an x1/2/3 face), i.e. FOFC's LLF / HLLC dissipative part, is set to 0, and on the
 //! cubed sphere the normal covariant flux loses the cos (cc) x tangential part (IM3 / IM2
 //! of an x2 / x3 face) it holds.  Both sides of the face hold the same t: exact.
-//! An orthogonal hydro face (of: cc = 0, no field stresses) scales all its fluxes but the
-//! normal momentum by t, and the normal momentum loses (1 - t) F_rho u_f, u_f =
-//! F_rho/rho_d the face's normal speed: continuous into the closed face (its pressure).
+//! A hydro face (of: no field stresses) scales all its fluxes but the normal momentum by
+//! t, and the normal momentum loses (1 - t) F_rho u_f, u_f = F_rho/rho_d the face's
+//! normal speed (cubed sphere: s u_f + c IM_t/F_rho): continuous into the closed face (its
+//! pressure).
 KOKKOS_INLINE_FUNCTION
 void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
              const int i, const Real t, const Real m1, const Real m2, const Real m3,
@@ -265,6 +266,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
       for (int q = 0; q < 5; ++q) {
         r2(m,q,k,jf,i) = DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, k, jc, i);
       }
+      r2(m,6,k,jf,i) = u0_(m,IDN,k,jc,i);   // (the donor's rho)
     });
     par_for("dfl_rec3", DevExeSpace(), 0, nmb - 1, 0, 1, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int sd, const int j, const int i) {
@@ -272,6 +274,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
       for (int q = 0; q < 5; ++q) {
         r3(m,q,kf,j,i) = DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, kc, j, i);
       }
+      r3(m,6,kf,j,i) = u0_(m,IDN,kc,j,i);
     });
     flu.pbval_dfs->InitFluxSeamRecv(7);
     flu.pbval_dfs->PackAndSendFluxSeamCC(*flu.pdfl_fs);
@@ -306,8 +309,16 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
                                  (v[dr] - cc*v[tp])/(1.0 - cc*cc);
     v[dr] += du;
     v[tp] += cc*du;
+    // a cubed-sphere hydro face (or a seam record's): F_rho = rho_d s u^n (the sweep's
+    // orthonormal normal), the covariant IM_t = F_rho b and IM_n = s (F_rho a + p) + c IM_t:
+    // the mass leaves with the face's normal specific s F_rho/rho_d + c IM_t/F_rho
+    const Real fd = f(m,IDN,k,j,i);
+    if (hyd && (cc != 0.0 || srec) && fd != 0.0) {
+      v[dr] = sqrt(1.0 - cc*cc)*fd/(srec ? r(m,6,k,j,i) : u0_(m,IDN,kd,jd,id)) +
+              cc*f(m,tp,k,j,i)/fd;
+    }
     DflFace(f, m, k, j, i, v[0], v[1], v[2], v[3], v[4] + phif, w0_, nvar, kd, jd, id, dr,
-            cc, hyd && cc == 0.0);
+            cc, hyd);
   };
   par_for("dfl_f1", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie + 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
