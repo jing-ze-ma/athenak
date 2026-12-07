@@ -122,6 +122,29 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(iw, Kokkos::ALL, c, Kokkos::ALL,
                       Kokkos::ALL, Kokkos::ALL), 1.0);
   }
+  // layered mesh: a coarse x1 interface face takes what its fine sub-faces' limiter
+  // withheld, lw = sum (1 - R_donor) A_f Phi_f / A_c (LayerBV::FixFlux), so it telescopes
+  // (as time2_face_fct's)
+  const bool lay = pmy_pack->pmesh->layered;
+  const auto ro = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
+  const DvceArray5D<Real> lw = !lay ? DvceArray5D<Real>() :
+      ScratchView<DvceArray5D<Real>>("cln_wbf_lw", nmb1 + 1, 1, fp.extent_int(2),
+                                     fp.extent_int(3), fp.extent_int(4));
+  auto lfix = [&](const int c) {   // (slot c's R, its ghosts filled)
+    if (!lay) return;
+    par_for("cln_wbf_lwf", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (ro(2*m + s,0) != 1) return;
+      const int i = s ? ie + 1 : is;
+      const Real f = fp(m,0,k,j,i);
+      lw(m,0,k,j,i) = (1.0 - fabs(iw_(m,c,k,j,(f > 0.0) ? i - 1 : i)))*f;
+    });
+    pmy_pack->pmesh->play->FixFlux(lw, 0, 1);
+  };
+  // (the coarse side of a 1:2 x1 interface, lower / upper face of cell i)
+  auto cif = KOKKOS_LAMBDA(const int n, const int m, const int i, const int s) {
+    return lay && n == 0 && i == (s ? ie : is) && ro(2*m + s,0) == 2;
+  };
   // a cell's Q and P at the donors' R in slot c; a face's scale, its donor's R in ca
   auto qp = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, const int c,
                           Real &q, Real &po) {
@@ -130,10 +153,15 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     po = 0.0;
     for (int n = 0; n < nf; ++n) {
       const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-      const Real gl = x.h*DivW(x, n, m, k, j, i, 0)*fp(m,n,k,j,i);   // + = in
-      const Real gh = x.h*DivW(x, n, m, k, j, i, 1)*fp(m,n,k+dk,j+dj,i+di);
-      if (gl > 0.0) {q += fabs(iw_(m,c,k-dk,j-dj,i-di))*gl;} else {po -= gl;}
-      if (gh > 0.0) {po += gh;} else {q -= fabs(iw_(m,c,k+dk,j+dj,i+di))*gh;}
+      const Real al = x.h*DivW(x, n, m, k, j, i, 0), ah = x.h*DivW(x, n, m, k, j, i, 1);
+      const Real gl = al*fp(m,n,k,j,i);   // + = in
+      const Real gh = ah*fp(m,n,k+dk,j+dj,i+di);
+      if (cif(n, m, i, 0)) {   // (the fine side's withheld: the limited inflow gl - t)
+        if (gl > 0.0) {q += gl - al*lw(m,0,k,j,i);} else {po -= gl;}
+      } else if (gl > 0.0) {q += fabs(iw_(m,c,k-dk,j-dj,i-di))*gl;} else {po -= gl;}
+      if (cif(n, m, i, 1)) {
+        if (gh > 0.0) {po += gh;} else {q -= gh - ah*lw(m,0,k,j,i+1);}
+      } else if (gh > 0.0) {po += gh;} else {q -= fabs(iw_(m,c,k+dk,j+dj,i+di))*gh;}
     }
   };
   auto sf = KOKKOS_LAMBDA(const int n, const int m, const int k, const int j,
@@ -145,6 +173,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
   const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
   int nr = 0, sa = ca, sb = cb;
   for (; nr < 4096; ++nr) {   // R only falls: until none newly limited
+    lfix(sa);
     Real nv = 0.0;
     const bool all = (nr == 0);
     Kokkos::parallel_reduce("cln_wbfr", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
@@ -183,6 +212,14 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
   }
   if (nr == 0) return;   // nothing limited: bitwise
+  lfix(ca);
+  // a face's withheld flux: (1 - its donor's R) Phi, the coarse interface faces' lw
+  auto wh = KOKKOS_LAMBDA(const int n, const int m, const int k, const int j,
+                          const int i) {
+    return (lay && n == 0 && ((i == is && ro(2*m,0) == 2) ||
+                              (i == ie + 1 && ro(2*m + 1,0) == 2))) ?
+           lw(m,0,k,j,i) : (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+  };
   Real lv[2] = {0.0, 0.0};   // 'left': not > 0 at R; the outflow the limit kept
   Kokkos::parallel_reduce("cln_wbfl", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
   KOKKOS_LAMBDA(const int idx, Real &a, Real &b) {
@@ -197,8 +234,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     Real dq = 0.0;   // qf less the limited faces' share
     for (int n = 0; n < nf; ++n) {
       const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-      dq += DivF(x, n, m, k, j, i, (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i),
-                 (1.0 - sf(n, m, k+dk, j+dj, i+di))*fp(m,n,k+dk,j+dj,i+di));
+      dq += DivF(x, n, m, k, j, i, wh(n, m, k, j, i), wh(n, m, k+dk, j+dj, i+di));
     }
     x.w(m,CLW_Q,k,j,i) -= x.h*dq;
   }, Kokkos::Sum<Real>(lv[0]), Kokkos::Sum<Real>(lv[1]));
@@ -215,7 +251,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
   for (int n = 0; n < nf && pfo; ++n) {   // the stored Phi: what moved E
     SolveFor("cln_wbfs", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      pf(m,n,k,j,i) -= (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+      pf(m,n,k,j,i) -= wh(n, m, k, j, i);
     });
   }
   for (int n = 0; n < nf && hr_ff; ++n) {   // (hrflux_face_f: the face F is what moved E)
@@ -223,7 +259,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     auto fc = (n == 0) ? cln_fc1 : ((n == 1) ? cln_fc2 : cln_fc3);
     SolveFor("cln_wbff", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real d = (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+      const Real d = wh(n, m, k, j, i);
       f0(m,k,j,i) -= d;
       fc(m,CLF_N,k,j,i) -= d;
     });
