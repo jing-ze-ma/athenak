@@ -272,6 +272,42 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << "rad_vet/lz_telescope = false" << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
+          pin->GetBoolean("rad_vet","hrflux_rays_td");
+  // hrflux_rays_td_sdirk2 (read only when named): the rays take the moments' SDIRK2
+  // stages (time_scheme = sdirk2; HrTdStage1), not BDF2
+  hr_tds2 = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2") &&
+            pin->GetBoolean("rad_vet","hrflux_rays_td_sdirk2");
+  // hrflux_rays_td_bdf2 (read only when named; default true, USER 12-07, unless
+  // hrflux_rays_td_sdirk2; false: backward-Euler rays)
+  hr_tdb = hr_td && (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") ?
+                     pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2") : !hr_tds2);
+  if (hr_tds2 && (hr_tdb || t2_beonly)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td_sdirk2 needs time_scheme = sdirk2, not with "
+              << "hrflux_rays_td_bdf2" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero
+  // stability: < 1 + sqrt 2; read only when named, 2); above it the rays take backward Euler (named NOTE)
+  if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2_ratio")) {
+    hr_tdom = pin->GetReal("rad_vet","hrflux_rays_td_bdf2_ratio");
+  }
+  if (hr_tdb && !(hr_tdom > 0.0 && hr_tdom < 1.0 + std::sqrt(2.0))) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td_bdf2_ratio must be in (0, 1 + sqrt 2)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  // hrflux_rays_td_init (read only when named): static (default, I^0 the first build's
+  // steady sweep) | local (I^0_d = the cell's E, isotropic: a vacuum starts empty)
+  hr_tdi = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_init") &&
+           pin->GetString("rad_vet","hrflux_rays_td_init") == "local";
+  if (hr_td && (!hr_gdx || anl)) {   // (one build per accepted step, the arena over vgd_i)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td needs the gd rays' closure (closure_form = "
+              << "extrap1, hrflux_gd_extrap = true)" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   csc_on = csc_on || (csc_hr && !hr_gd);
   // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
   // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)

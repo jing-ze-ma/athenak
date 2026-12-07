@@ -159,6 +159,7 @@ int RadiationVet::RstNfv() const {
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
   if (csc_on) return csc_nx.is_allocated() ? csc_nx.extent_int(1) : t2_nfv;   // (csc)
+  if (hr_td) return vgd_tds.is_allocated() ? (hr_tdb ? 2*vgd_n + 1 : vgd_n) : t2_nfv;
   return cln_scmem ? cln_top.extent_int(1) : 0;
 }
 
@@ -222,7 +223,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
       t2_rbe = false;
     }
   }
-  t2_nfv = (RstCssc() || cln_scmem || csc_on) ? nfile - nb : 0;
+  t2_nfv = (RstCssc() || cln_scmem || csc_on || hr_td) ? nfile - nb : 0;
   // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
   // refused without them, and one without them with them: 1 .. 11 channels over)
   const bool fho = cln_rfh ? t2_nfv != 0 : (t2_nfv > 0 && t2_nfv < 12);
@@ -428,7 +429,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if ((RstCssc() || cln_scmem || csc_on) && ch >= nfv0) {
+  if ((RstCssc() || cln_scmem || csc_on || hr_td) && ch >= nfv0) {
     auto &fv = RstFv();
     if (fv.extent_int(0) != nmb || fv.extent_int(1) != t2_nfv) {
       Kokkos::realloc(fv, nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));

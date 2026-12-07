@@ -55,7 +55,8 @@ SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1'
               'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open', 'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
-              'vgd_tabh.mt'}   # (a nested member: its full name)
+              'vgd_tabh.mt',   # (a nested member: its full name)
+              'vgd_tds', 'vgd_tdp', 'vgd_tdh'}   # (hrflux_rays_td: changed only once a step is accepted, HrTdAccept)
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):

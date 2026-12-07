@@ -155,7 +155,7 @@
           const Real p2 = fmax(r*r - zr*zr, 0.0);
           const Real ch0 = exp(csx(m,0,k,j,i));
           const Real s0 = exp(csx(m,1,k,j,i));
-          Real iv;
+          Real iv, dst = 0.0;   // (dst: the segment's chord, hrflux_rays_td)
 #if VET_VGD_SWEEP_SLAB
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
           // from the periodic image of the other end (img)
@@ -188,6 +188,7 @@
             const Real tin = rfl ? vix(m,d,k,j,i+1)
                                  : (psrc ? fmax(1.5*s0 - 0.5*sbl, 1.0e-300) : itop);
             iv = ScTopInflow(ch0, ds, s0, sbl, tbh || rfl || psrc, tin);
+            dst = ds;
 #if VET_VGD_SWEEP_SLAB
             // (a mirrored face carries no entry, as the Cartesian sweep)
             if (sfs_ && !rfl) {gq[0] = dir_(d,3)*nx*((tbh || psrc) ? tin : 0.0);}
@@ -226,6 +227,7 @@
 #else
             ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
 #endif
+            dst = ds;
             // upwind point, its lateral cell and bilinear fractions (index space);
             // fractional upwind index at its global magnitude (sj_ = sk_ = 0 without
             // layout_invariant): stencil base and fractions are layout independent
@@ -516,6 +518,26 @@
               }
 #endif
             }
+          }
+          // (hrflux_rays_td: the step as implicit upwind on the characteristic over the
+          // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt): I = (I_sc + q l
+          // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
+          // a = a0, the history clipped where g < 0 as csc_bdf2's, counted; g = S where the
+          // last accepted build did not sweep the point). Its fixed point
+          // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read;
+          // tdq_ < 0: a build between accepted steps, I = I^n itself)
+          if (tdq_ != 0.0) {
+            const Real tl = tdq_*((ch0*dst > 1.0e-8) ? (1.0 - exp(-ch0*dst))/ch0 : dst);
+            const int it = i - tdb_, jt = j - wb, kt = k - wb;
+            Real g = tds_(m,it,jt,kt,d), a = 1.0;
+            if (!(g >= 0.0)) {   // (not swept at the last accept: S)
+              g = s0;
+            } else if (tdw_[0] > 0.0 && tdp_(m,it,jt,kt,d) >= 0.0) {
+              g = tdw_[1]*g - tdw_[2]*tdp_(m,it,jt,kt,d);
+              a = tdw_[0];
+              if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
+            }
+            iv = (tdq_ < 0.0) ? g : (iv + tl*g)/(1.0 + tl*a);
           }
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0

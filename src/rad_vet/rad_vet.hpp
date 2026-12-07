@@ -659,7 +659,7 @@ class RadiationVet {
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void RingJump();
   void RingSolveSet();
-  void ClosureFill();
+  void ClosureFill(const bool state = false);
   void ClosureEddington();
   void FaceCoefficients();
   void AdvectiveCoefficients();
@@ -728,6 +728,7 @@ class RadiationVet {
                 const int fo);
   DvceArray5D<Real> &RstFv() {
     if (csc_on) {CscUnpack(); return csc_rv;}   // (csc: cell-sized, csc_nx unpacked)
+    if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_rays_td: the last build)
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -1787,6 +1788,40 @@ class RadiationVet {
   bool hr_gdx = false;            // (hrflux_gd_extrap)
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
+  // hrflux_rays_td (gd rays, extrap1): time-dependent gd short characteristics, backward
+  // Euler (hrflux_rays_td_bdf2: BDF2), one build per accepted step (HrTdAccept): after a
+  // point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a) (sweep body), q = 1/(c dt),
+  // g = I^n_d of that point.  I^n (vgd_tds, outside the mem_arena) only on the shells
+  // from vgd_tdb0 (<= the ray cut) up, no band: (m, shell - is - vgd_tdb0, j, k, d); -1
+  // where the last accepted build did not sweep (below the cut): the point takes g = S
+  bool hr_td = false;
+  bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)
+  bool hr_tdi = false;   // (hrflux_rays_td_init = local: I^0 the cells' E, HrTdInit)
+  Real vgd_tdq = 0.0;
+  DvceArray5D<Real> vgd_tds;
+  int vgd_tdb0 = 0;
+  // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
+  // I^{n-1} vgd_tdp; the history clipped where g < 0 (counted, vgd_tdl); vgd_tdw = a0,
+  // 1 + om, om^2/(1 + om) (0: BE); vgd_tdh dt_{n-1} (0: none yet)
+  bool hr_tdb = false;
+  DvceArray5D<Real> vgd_tdp;
+  DvceArray1D<Real> vgd_tdl;
+  Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
+  Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
+  // hrflux_rays_td_sdirk2: Alexander's SDIRK2 as the moments', I^{n+1} = Y2: after the
+  // stage-1 solve a sweep Y1 = I^n + g dt R(Y1) (HrTdStage1) leaves vgd_tdp = I^n + (1 -
+  // g)/g (Y1 - I^n) (clipped at 0, counted), the accepted step's sweep Y2 = vgd_tdp +
+  // g dt R(Y2); vgd_tdst: the (t, dt) of that stage 1 (a retried or BE step: BE rays)
+  bool hr_tds2 = false, hr_tds2ok = false;   // (ok: this step's stage 2 solved)
+  Real vgd_tdst[2] = {-1.0, -1.0};
+  void HrTdStage1();
+  DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
+  void HrTdStart();
+  void HrTdInit();
+  void HrTdAccept();
+  void HrTdCopy();
+  void HrTdRst();
+  void HrTdBase();
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)

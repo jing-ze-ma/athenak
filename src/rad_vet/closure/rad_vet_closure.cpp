@@ -196,8 +196,16 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
 void RadiationVet::ClosureAfterSolve() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
-  if (t2_solve == VET_T2S_STAGE2) return;
-  if (t2_solve == VET_T2S_STAGE1) {
+  // (hrflux_rays_td, sdirk2: the accepted step's build at t^{n+1}, the last one kept as
+  // the line's t^n, ClosureExtrap)
+  const bool tdl = hr_td && !t2_beonly && vgd_tdq > 0.0;
+  if (tdl && cln_have_c) {
+    std::swap(cln_mn, cln_mc);
+    cln_tn = cln_tm;
+    cln_have_n = true;
+  }
+  if (t2_solve == VET_T2S_STAGE2 && !tdl) return;
+  if (t2_solve == VET_T2S_STAGE1 && !tdl) {
     RayMoments(cln_mc, false);
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
@@ -209,7 +217,7 @@ void RadiationVet::ClosureAfterSolve() {
   RayMoments(cln_mc);
   cln_tm = time + dt;
   cln_have_c = true;
-  cln_cand_be = (t2_solve != VET_T2S_STAGE2);
+  cln_cand_be = (t2_solve != VET_T2S_STAGE2) && !tdl;
   RingJump();
 }
 
@@ -258,16 +266,21 @@ void RadiationVet::ClosureExtrap() {
   // restart or a ring jump)
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  if (t2_solve == VET_T2S_STAGE2 && !usec) return;
+  // (hrflux_rays_td, sdirk2: every stage on the line through the last two accepted
+  // builds, t^{n-1} (cln_mn) and t^n (cln_mc); the first step after the first build
+  // on t^n's alone)
+  const bool tdl = hr_td && !t2_beonly;
+  const bool tdu = tdl && cln_have_c && cln_have_n && cln_tm > cln_tn;
+  if (t2_solve == VET_T2S_STAGE2 && !usec && !tdl) return;
 
   // a new step: the last stage-1 set (before t^n+1) becomes t^n's
-  if (cln_have_c && cln_tm <= time) {
+  if (!tdl && cln_have_c && cln_tm <= time) {
     std::swap(cln_mn, cln_mc);
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
   }
-  if (!cln_have_n || !(cln_tn <= time)) {
+  if (tdl ? !cln_have_c : (!cln_have_n || !(cln_tn <= time))) {
     BuildClosure();
     return;
   }
@@ -279,11 +292,11 @@ void RadiationVet::ClosureExtrap() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     ts = time + (tb.a21 + tb.g)*dt;
   }
-  const bool line = stage && usec;
+  const bool line = (stage && usec) || tdu;
   auto ma = cln_mn;
-  auto mb = usec ? cln_mc : cln_mn;
+  auto mb = (usec || tdl) ? cln_mc : cln_mn;
   const Real wx = line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0;
-  auto mn = usec ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
+  auto mn = (usec || tdl) ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -306,7 +319,7 @@ void RadiationVet::ClosureExtrap() {
     const int m = t/(ni*nj*nk);
     // (stage 2 of sx: the line times 1/(1 + z), z = c dt/dx of the thinnest direction)
     Real z = 0.0;
-    for (int d = 0; d < x.nf && usec; ++d) {
+    for (int d = 0; d < x.nf && line; ++d) {
       z = fmax(z, x.c*dt*DivF(x, d, m, k, j, i, 0.0, 1.0));
     }
     const Real wc = wx/(1.0 + z);
@@ -332,7 +345,8 @@ void RadiationVet::ClosureExtrap() {
   cln_nguard_sum += cln_nguard;
   if (line) cln_next_sum += 1.0;
 
-  ClosureFill();
+  // (hrflux_rays_td, no build here: iw is the last build's, not restart state)
+  ClosureFill(hr_td);
   GhostFill(cln_s, 0, cln_s.extent_int(1));
 }
 
@@ -561,7 +575,12 @@ void RadiationVet::TraceRays() {
   } else if (csc_hr && !hr_gd) {
     CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
+    if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();
+    if (hr_td && (hr_tdf || cln_insteady)) HrTdCopy();   // (I^0)
+    if (vgd_tdq < 0.0) vgd_tdq = 0.0;
+    if (hr_td && hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp, vgd_tds);
+    hr_tdf = false;
     if (cln_scmem) ScTopCopy();
   }
   if (cln_ring) {
@@ -578,13 +597,267 @@ void RadiationVet::TraceRays() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdStart
+//! \brief hrflux_rays_td, before a build: the ray state I^n (vgd_tds, stored shells only;
+//! BDF2 also I^{n-1}, vgd_tdp; HrTdInit), outside the mem_arena (the sweep's vgd_i is
+//! scratch over it, HrTdAccept): made once, the first build's static sweep of the start
+//! state or a restart's file (HrTdInit); BDF2's weights of an accepted step's sweep
+
+void RadiationVet::HrTdStart() {
+  Mesh *pm = pmy_pack->pmesh;
+  // (I^n is made at the first sweep, once the ray cut is known: HrTdInit from ScSweepPost)
+  if (!vgd_tds.is_allocated()) {
+    hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
+    if (hr_tdb && vgd_tdr.extent_int(1) == 2*vgd_n + 1) {   // (a restart: dt_{n-1})
+      auto &id = pm->mb_indcs;
+      Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*vgd_n, id.ks, id.js, id.is));
+    }
+  }
+  // (a build that is not an accepted step's, e.g. the first step's closure, once I^n
+  // exists: the moments of I^n itself, the sweep's tdq < 0, TraceRays resets it)
+  if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
+  // (an accepted step's sweep, HrTdAccept: BDF2 once I^{n-1} exists)
+  Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  // (BDF2 is zero-stable for dt_n/dt_{n-1} < 1 + sqrt 2: above hr_tdom the rays take a
+  // backward-Euler step, counted and named)
+  if (om > hr_tdom) {
+    vgd_tdnbe += 1.0;
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> NOTE hrflux_rays_td_bdf2 cycle %d: dt ratio %.3e > "
+                  "hrflux_rays_td_bdf2_ratio %.3e, the rays take backward Euler (%.0f so "
+                  "far)\n", pm->ncycle, om, hr_tdom, vgd_tdnbe);
+    }
+    om = 0.0;
+  }
+  vgd_tdw[0] = (om > 0.0) ? (1.0 + 2.0*om)/(1.0 + om) : 0.0;
+  vgd_tdw[1] = 1.0 + om;
+  vgd_tdw[2] = om*om/(1.0 + om);
+}
+
+void RadiationVet::HrTdInit() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto fatal = [](const std::string &w) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td: " << w << std::endl;
+    std::exit(EXIT_FAILURE);
+  };
+  if (cln_ring || !(vgd_slab == 1 || pm->use_spherical_polar)) {
+    fatal("the slab or spherical-polar sweep only, ring = off");
+  }
+  if (vgd_rot_dt > 0.0 || vgd_rot_auto) fatal("fixed direction sets only (vet_gd_rotate_dt = 0)");
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  // (a file without I^n is refused after cycle 0: one written before the first build
+  // starts as a fresh run)
+  const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == (hr_tdb ? 2*n + 1 : n);
+  if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
+  if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
+  if (vgd_i.offc.extent(0) > 0) fatal("not with vet_gd_band_ring (the band is lent)");
+  HrTdBase();
+  hr_tdf = !rf && !hr_tdi;   // (static: I^0 the first build's sweep, TraceRays)
+  auto &id = pm->mb_indcs;
+  const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
+  auto ts = vgd_tds;
+  auto tp = vgd_tdp;
+  auto vr = vgd_tdr;
+  auto u0_ = u0;
+  const bool b = hr_tdb, loc = !rf && hr_tdi;
+  if (rf || loc) {   // (a restart's file; init = local: I^0_d = E of the cell, isotropic)
+    par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
+            id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
+    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      ts(m,i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0) : vr(m,d,k+ks,j+js,i+b0);
+      if (b) tp(m,i,j,k,d) = loc ? ts(m,i,j,k,d) : vr(m,n+d,k+ks,j+js,i+b0);
+    });
+  }
+  // (a restart: the sweep's own lagged reads (slab) and a reflecting top's cln_top
+  // (ScTopMirror) as after the build the file holds: the swept shells of I^n, the band
+  // exchanged shell by shell, both passes)
+  if (rf) {
+    auto vi = vgd_i;
+    par_for("vet_hr_tdvi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
+            id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
+    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      vi(m,d,k+w,j+w,i+b0) = ts(m,i,j,k,d);
+    });
+    const bool hw = vgd_hinw;
+    for (int i = b0; i <= id.ie; ++i) {
+      for (int p = 0; p < 2; ++p) {
+        vgd_hinw = (p == 0);
+        ScHalo(vgd_i, n, i, i, w, true);
+      }
+    }
+    vgd_hinw = hw;
+  }
+  if (rf && cln_scmem) ScTopCopy();
+  if (hr_tdb || hr_tds2) Kokkos::realloc(vgd_tdl, 1);
+  vgd_tdr = DvceArray5D<Real>();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdAccept
+//! \brief hrflux_rays_td, an accepted step (after the dt_retry check, so a discarded
+//! attempt leaves I^n): the extrap1 build of the new state (ClosureAfterSolve) as the
+//! rays' backward-Euler (BDF2) step from I^n, q = 1/(c dt); its vgd_i is then I^{n+1}
+
+void RadiationVet::HrTdAccept() {
+  if (!hr_td) return;
+  Mesh *pm = pmy_pack->pmesh;
+  if (cln_ring || vgd_rot_dt > 0.0 || vgd_rot_auto) {   // (not TraceRays' one sweep)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td: fixed direction sets, ring = off" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  // (hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler)
+  const bool s2 = hr_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
+  vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
+  if (s2) std::swap(vgd_tds, vgd_tdp);
+  ClosureAfterSolve();
+  vgd_tdq = 0.0;
+  vgd_tdst[0] = vgd_tdst[1] = -1.0;
+  hr_tds2ok = false;
+  if (hr_tdb) {   // (I^{n-1}: the step before's I^n)
+    std::swap(vgd_tds, vgd_tdp);
+    vgd_tdh = pm->dt;
+  }
+  HrTdCopy();
+  if ((hr_tdb || hr_tds2) && cln_verbose > 1) {
+    Real nl = 0.0;
+    Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("hrflux_rays_td cycle %d: BDF2 history clipped at %.0f points\n", pm->ncycle, nl);
+    }
+    Kokkos::deep_copy(vgd_tdl, 0.0);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdStage1
+//! \brief hrflux_rays_td_sdirk2, after the stage-1 solve: the rays' stage 1 Y1 from I^n
+//! (q = 1/(c g dt), the stage-1 state's source, as the trunk's stage-1 build), then
+//! vgd_tdp = I^n + (1 - g)/g (Y1 - I^n), clipped at 0 (counted), -1 off the swept points
+
+void RadiationVet::HrTdStage1() {
+  Mesh *pm = pmy_pack->pmesh;
+  const Real g = imex_sdirk2::Gamma();
+  vgd_tdq = 1.0/(c_light*pm->dt*g);
+  PredictState(false);
+  TraceRays();
+  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  cln_havec = false;
+  vgd_tdq = 0.0;
+  auto &id = pm->mb_indcs;
+  auto ts = vgd_tds;
+  auto tp = vgd_tdp;
+  auto vi = vgd_i;
+  auto x1f_ = vgd_x1f;
+  auto tdl_ = vgd_tdl;
+  const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
+  const Real f = (1.0 - g)/g;
+  par_for("vet_hr_tds1", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+          ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+    const Real in = ts(m,i,j,k,d);
+    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || !(in >= 0.0)) {
+      tp(m,i,j,k,d) = -1.0;
+      return;
+    }
+    Real v = in + f*(vi(m,d,k+w,j+w,is+b0+i) - in);
+    if (v < 0.0) {v = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
+    tp(m,i,j,k,d) = v;
+  });
+  vgd_tdst[0] = pm->time;
+  vgd_tdst[1] = pm->dt;
+  hr_tds2ok = false;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdCopy
+//! \brief hrflux_rays_td: the build's swept cells into I^n, -1 on its stored shells below
+//! the ray cut (mesh shell vray_icut): there the next sweep takes S, not the arena's
+//! scratch
+
+void RadiationVet::HrTdCopy() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto ts = vgd_tds;
+  auto vi = vgd_i;
+  auto x1f_ = vgd_x1f;
+  const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
+  par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+          ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+    ts(m,i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i) : -1.0;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdBase
+//! \brief hrflux_rays_td, before a sweep (after the ray cut): I^n (and BDF2's I^{n-1})
+//! stored from shell vgd_tdb0 = the lowest block cut - 4 (>= 0) up; re-made (the kept
+//! shells copied, new ones -1) when the cut moves below it or 8 shells above it
+
+void RadiationVet::HrTdBase() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1;
+  int lc = n1 - 1;
+  for (int m = 0; m < nmb; ++m) {
+    lc = std::min(lc, std::max(vray_icut - vgd_x1lv[m]*n1, 0));
+  }
+  const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
+  if (vgd_tds.is_allocated() && lc >= bo && bn <= bo + 8) return;
+  for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp}) {
+    if (a == &vgd_tdp && !hr_tdb && !hr_tds2) continue;
+    DvceArray5D<Real> nw("vet_hr_tds", nmb, n1 - bn, id.nx2, id.nx3, vgd_n);
+    auto o = *a;
+    const bool keep = a->is_allocated();
+    par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
+            id.nx3 - 1, 0, vgd_n - 1,
+    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      const int io = i + bn - bo;
+      nw(m,i,j,k,d) = (keep && io >= 0) ? o(m,io,j,k,d) : -1.0;
+    });
+    *a = nw;
+  }
+  vgd_tdb0 = bn;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRst
+//! \brief hrflux_rays_td: the restart's channels, cell-sized (-1 off the stored shells):
+//! I^n (vgd_tds); BDF2: then I^{n-1} (vgd_tdp) and dt_{n-1} in channel 2 n
+
+void RadiationVet::HrTdRst() {
+  if (!vgd_tds.is_allocated()) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int js = id.js, ks = id.ks, is0 = id.is, b0 = id.is + vgd_tdb0;
+  const bool b = hr_tdb;
+  Kokkos::realloc(vgd_tdr, nmb, b ? 2*n + 1 : n, u0.extent_int(2), u0.extent_int(3),
+                  u0.extent_int(4));
+  Kokkos::deep_copy(vgd_tdr, -1.0);
+  auto vr = vgd_tdr;
+  auto ts = vgd_tds;
+  auto tp = vgd_tdp;
+  const Real dd = vgd_tdh;
+  par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0, id.nx2 - 1,
+          0, id.nx3 - 1, 0, n - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+    vr(m,d,k+ks,j+js,i+b0) = ts(m,i,j,k,d);
+    if (b) vr(m,n+d,k+ks,j+js,i+b0) = tp(m,i,j,k,d);
+    if (b && d == 0 && i == 0 && j == 0 && k == 0) vr(m,2*n,ks,js,is0) = dd;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureFill
 //! \brief cells without ray radiation take the mean closure (D, h+-, k+) of their valid
 //! neighbours, one layer per pass (clean_fill_passes passes).  face_thin: the
 //! first layer's, next to the rays, weighted by their E, so that a neighbour the rays
 //! hardly light does not count as much as a beam; the deeper layers hold no radiation
 
-void RadiationVet::ClosureFill() {
+void RadiationVet::ClosureFill(const bool state) {
   cln_sout = true;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -612,10 +885,11 @@ void RadiationVet::ClosureFill() {
     if (!(valid(m,0,ks+k,js+j,is+idx-m*nkji-k*nji-j*ni) > 0.0)) a += 1.0;
   }, Kokkos::Sum<Real>(nbad));
   if (GlobalReduce(nbad, false) == 0.0) return;
-  if (thf) {   // the weight, E
+  if (thf) {   // the weight, E (state: the state's E, iw is a build's)
+    auto u0_ = u0;
     par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      valid(m,2,k,j,i) = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
+      valid(m,2,k,j,i) = fmax(state ? u0_(m,VET_E,k,j,i) : iw_(m,VET_IW_EN,k,j,i), efl);
     });
     GhostFill(cln_v, 2, 1);
   }
