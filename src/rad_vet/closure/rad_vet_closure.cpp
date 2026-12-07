@@ -229,7 +229,7 @@ void RadiationVet::ClosureAfterSolve() {
 void RadiationVet::RingSolveSet() {
   if (cln_cssc) return;   // (cubed-sphere sc rays: RingUnion's two sets)
   const int64_t bs = RotBlock(pmy_pack->pmesh->ncycle);
-  const int ns = static_cast<int>(cln_fvdm.size());
+  const int ns = static_cast<int>(cln_fvblk.size());
   for (int q = 0; q < ns && ns > 1; ++q) {
     if (cln_fvblk[q] == bs) Kokkos::deep_copy(cln_fvd, cln_fvdm[q]);
   }

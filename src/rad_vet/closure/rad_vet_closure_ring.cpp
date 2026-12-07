@@ -649,7 +649,10 @@ void RadiationVet::RingSets(const Real tc, const int cyc) {
     cln_fvkey.assign(ns, std::numeric_limits<Real>::quiet_NaN());
     cln_fvblk.assign(ns, 0);
     if (cln_ring) {
-      cln_fvdm.resize(ns);
+      // (never shrunk or moved: the dt_retry checkpoint holds its elements' addresses,
+      // made at the first save; a set count above ns is unused, cln_fvblk has ns)
+      cln_fvdm.reserve(RingK() + 1);
+      if (static_cast<int>(cln_fvdm.size()) < ns) cln_fvdm.resize(ns);
       for (int q = 0; q < ns; ++q) cln_fvdm[q] = DvceArray2D<Real>("cln_fvdm", ns*n, 4);
     }
   }
