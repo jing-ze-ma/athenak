@@ -18,7 +18,7 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real CsFaceS
-//! \brief hrflux, cubed sphere: the closed vector area S (|S| sa) of face s of cell
+//! \brief cubed sphere: the closed vector area S (|S| sa) of face s of cell
 //! (k,j,i) along dir: lateral A n; x1 r_f^2 K, K = -(the column's lateral A n)/(r_+^2 -
 //! r_-^2), so sum_f S_f = 0 per cell: the rays' r-face area over r_f^2 (vgd_cfa, from
 //! the mesh's inner face: layout invariant along x1); returns DivW's area A
@@ -40,7 +40,7 @@ Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const 
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrPi
-//! \brief hrflux: the momentum flux (component c, along +dir) through face s (0 low, 1
+//! \brief the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:
 //!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R)
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
@@ -90,8 +90,8 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   };
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
-    // (hrflux_pi_tau: D E at the face linear in optical depth, the trunk's HcTauW faces,
-    // so a 2:1 cell or opacity jump keeps a diffusive cell F = -c grad P/chi)
+    // (hpt: D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
+    // opacity jump keeps a diffusive cell F = -c grad P/chi)
     Real wl = 0.5, wr, tg[4];
     if (x.hpt && (dir == 0 || !(x.sph || x.cub))) {
       HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
@@ -134,7 +134,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrLever, HrCurv
-//! \brief hrflux, spherical polar (orthonormal components c): HrLever, the lever of face s
+//! \brief spherical polar (orthonormal components c): HrLever, the lever of face s
 //! of cell (j,i) along dir in row c over the centre's: the theta and phi rows take the r
 //! faces in the form (1/r^3) d_r(r^3 Pi), the phi row the theta faces in (1/sin^2)
 //! d_th(sin^2 Pi), so L_z telescopes (1 elsewhere).  HrCurv, the rest of the curvature

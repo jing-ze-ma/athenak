@@ -110,14 +110,9 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
   }
 }
 
-// CUDA blocks of 256 per SM (the register cap 65536/(256 mb), so mb 3 = 80, 2 = 128,
-// 1 = 255 registers) of the passes that spilled at the default.  Caltech 27zz (bsg, 4
-// H200): at 2, cln_facecoef 21.0 -> 7.8 ms/cycle (776 -> 40 B stack) and cln_gd_fs 15.8
-// -> 11.1 (55 GB of local traffic per launch -> 0); cln_drag, cln_rhsaf and cln_fs0 are
-// slower at 2 (occupancy 37 -> 25 %) and 1: they keep kSolveForMb.  Build-time
-// overrides for measuring; a cap changes only register allocation and occupancy, not
-// the arithmetic (-ffp-contract=off, --fmad=false): bitwise (27zz: CLEAN lines and dumps
-// identical at 3, 2 and 1)
+// CUDA blocks of 256 per SM per pass (register cap 65536/(256 mb): mb 3 = 80, 2 = 128,
+// 1 = 255 registers); 2 for the passes that spill at the default.  Build-time
+// overrides; a cap changes only register allocation and occupancy: bitwise
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
 #endif
@@ -182,18 +177,17 @@ constexpr int CLN_FH = 29;   // cubed sphere: flux through the high x2, x3 face 
                              // MeshBlock's last cell (+4; differs from a seam ghost's)
 constexpr int CLN_F1 = 37;   // rays' flux through an x1 boundary face
 constexpr int CLN_KP = 41;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 d + b
-constexpr int CLN_KMX = CLN_FH;   // hrflux (Cartesian slab): k-^1_b of the x1 outflow (3)
+constexpr int CLN_KMX = CLN_FH;   // Cartesian slab: k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 50;
-constexpr int CLN_KMC = CLN_N;   // hrflux, cubed sphere: k-^d_b, slot 3 d + b (HrPi)
+constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
-// vet_rotate_avg_ema_wb on the cubed sphere (sc rays): in place of k+ (not held there)
-// each cell's half ranges about its faces' normals, h+ out of its high faces (3), h- of
-// its low ones (3) (ClosureFromSc), so that the ring carries them as cell moments
+// vet_rotate_avg_ema_wb on the cubed sphere: in place of k+, each cell's half ranges
+// about its faces' normals, h+ out of its high faces (3), h- of its low ones (3)
+// (ClosureFromSc), so that the ring carries them as cell moments
 constexpr int CLN_HO = CLN_KP;
 constexpr int CLN_NHO = CLN_HO + 6;
 
-// hrflux: the optical depth of a face below which its LO flux is the rays' half ranges
-// (QD_RECIPE: 0.1)
+// optical depth of a face below which its LO flux is the rays' half ranges
 constexpr Real kHrTau0 = 0.1;
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
@@ -201,7 +195,7 @@ constexpr Real kHrTau0 = 0.1;
 KOKKOS_INLINE_FUNCTION
 int KpSlot(const bool cub) {return cub ? CLN_KP : CLN_KMX + 3;}
 
-// the slots of cln_s (kp: also k+, hrflux's stress)
+// the slots of cln_s (kp: also the stress k+)
 inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {
   return (cub && !kp) ? (ho ? CLN_NHO : CLN_F1) :
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
@@ -220,7 +214,7 @@ inline int FileSlot(const int s, const int kb) {
 inline int RstSlot(const int n) {
   constexpr int o[9] = {0, 12, 21, 23, 27, 31, 39, 47, CLN_N};
   constexpr int s[8] = {CLN_D11, CLN_KP, CLN_C1, CLN_F2, CLN_F1, CLN_FX, CLN_FH, CLN_G};
-  if (n >= CLN_N) return n;   // (cs hrflux: k-, CLN_KMC)
+  if (n >= CLN_N) return n;   // (cs: k-, CLN_KMC)
   int g = 0;
   while (n >= o[g+1]) ++g;
   return s[g] + n - o[g];
@@ -228,13 +222,12 @@ inline int RstSlot(const int n) {
 
 // face variables (cln_fc1, cln_fc2, cln_fc3: FaceVars).  Slots below CLF_NS live across a
 // closure build; the others are rebuilt after one before they are read
-constexpr int CLF_N = 0;     // clean_stag_fsolve: CLF_N .. CLF_N + 3 hold F, the
-                             // dissipation term, F^H and (clean_stag_fkin) the energy
-                             // flux's memory d
-constexpr int CLF_DS = 4;    // clean_stag_fkin: d at the stage-loop start
-constexpr int CLF_KD = 5;    // clean_stag_fkin: slopes K1, K2 of d (2)
-constexpr int CLF_XC = 7;    // clean_stag_xdonor: C(E_k) and its last change (2)
-constexpr int CLF_DB = 9;    // clean_stag_vimp: drag share b = beta/(1 + beta),
+constexpr int CLF_N = 0;     // CLF_N .. CLF_N + 3: face F, the dissipation term, F^H
+                             // and the energy flux's memory d
+constexpr int CLF_DS = 4;    // d at the stage-loop start
+constexpr int CLF_KD = 5;    // slopes K1, K2 of d (2)
+constexpr int CLF_XC = 7;    // cross donor: C(E_k) and its last change (2)
+constexpr int CLF_DB = 9;    // drag share b = beta/(1 + beta),
 constexpr int CLF_DQ = 10;   //   face momentum Q = G - c^2 dm_f of the iterate (both
                              //   held with the drag only, x.drag)
 // (CLF_NS = 11, rad_vet.hpp)
@@ -248,8 +241,8 @@ constexpr int CLF_QL = CLF_NS + 5;    // al, ar (FaceWeights), cross factor
 constexpr int CLF_PT = CLF_QL;        // outside the solve: face momentum terms
                                       // (FaceDrag) and the RHS's a E (cln_rhsaf)
 constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSource)
-constexpr int CLF_NF = CLF_QL + 3;    // (clean_stag_xdonor, the bracket: more slots)
-constexpr Real CLN_MEMUP = 1.0/6.0;  // clean_stag_gflux: memory outflow above this share
+constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
+constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 
 // work vectors (array cln_w): CLW_NS shared, then the staggered layout's own
@@ -318,24 +311,24 @@ struct SolveArgs {
   bool use_beam;
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
-  bool fs;                     // clean_stag_fsolve: face F of the F solve (CLF_N)
-  bool hi;                     // clean_stag_split: face momentum state F^H (w = 0)
-  int xq;                      // clean_stag_xdonor: face slots qL, qR of the lagged
-                               // donor part, explicit part, C(E_k) (-1: central)
+  bool fs;                     // face F stored (CLF_N)
+  bool hi;                     // face momentum state F^H (w = 0)
+  int xq;                      // face slots qL, qR of the lagged cross donor part,
+                               // explicit part, C(E_k) (-1: central)
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)
   DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
   DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   bool fa;                     // store the faces' momentum terms (CLF_PT, FaceDrag)
-  bool upw;                    // clean_stag_upwind: donor-cell advective flux
+  bool upw;                    // donor-cell advective flux
   bool fwc;                    // al, ar and the cross factor from CLF_QL
-  bool hr;                     // hrflux: the qd LO (HrCellFlux), half ranges of csc rays
-  bool hgd = false;            // (hrflux_rays = gd: every face the upwind cells' own)
-  bool hpt = false;            // (hrflux_pi_tau: HrPi's D E faces in optical depth)
-  bool hff;                    // hrflux_face_f: face F = Phi, telegraph branch (HrFaceF)
-  bool wz = false;             // (HrFaceF, hrflux_trunk_telegraph: FaceFlux at w = 0)
-  DvceArray5D<Real> hrf;       // (hrflux: the cell F of the iterate, m, 3, k, j, i)
-  DvceArray5D<Real> hrg;       // (hrflux, sph, cs: the rays' flux factor, m, 3, k, j, i)
-  DvceArray4D<Real> hrb;       // (hrflux, sph: the rays' x1 end inflow, m, 2, k, j)
+  bool hr;                     // the qd LO (HrCellFlux) from the rays' half ranges
+  bool hgd = false;            // (every face the upwind cells' own half ranges)
+  bool hpt = false;            // (HrPi's D E faces in optical depth)
+  bool hff;                    // face F = Phi, telegraph branch (HrFaceF)
+  bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
+  DvceArray5D<Real> hrf;       // (the cell F of the iterate, m, 3, k, j, i)
+  DvceArray5D<Real> hrg;       // (sph, cs: the rays' flux factor, m, 3, k, j, i)
+  DvceArray4D<Real> hrb;       // (sph: the rays' x1 end inflow, m, 2, k, j)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;
@@ -352,7 +345,7 @@ struct SolveArgs {
   Real cseam;                  // cot of a theta-periodic seam face: its two copies' mean
   // cubed sphere: y in the cell's frame (r, theta, phi); g the geometry (CLG_*)
   bool cub;
-  bool ys = false;    // clean_stag_lat_sums: lateral sums Y off the cubed sphere
+  bool ys = false;    // lateral sums Y off the cubed sphere
   bool lwb = false;   // flux_balance_lat (CsLat)
   DvceArray5D<Real> yl;   //   (cln_yl: CLW_L + 3 q on the cubed sphere)
   DvceArray4D<Real> ae0;   // cubed sphere: pcoord's radial face area (DivW)

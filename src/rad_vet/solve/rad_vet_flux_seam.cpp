@@ -28,7 +28,7 @@ namespace radvet {
 //! \brief cubed sphere, the face tie: the nc face slots c0, c1, c2 of a face shared with
 //! another MeshBlock take the lower gid's values in our axes (CsSlot), bitwise one
 //! value on both sides.  Each cell puts its boundary faces' in cln_vf slot 3 n + q, which
-//! the ghosts take.  clean_stag_tie_gid on spherical polar / Cartesian: the same in
+//! the ghosts take.  Off the cubed sphere (tie by gid): the same in
 //! CLW_L + 3 n + q; a periodic self-neighbour takes its low face's (the owner's).
 
 void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
@@ -141,7 +141,7 @@ void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
       // (CsSeamCoef); an open boundary drops its side, the other's weight doubled
       const bool o2 = (vl + vh == 1) && x.mbc(m,2*q+vl) == BoundaryFlag::panel;
       const Real wq = (vl + vh == 2 || o2) ? 0.25 : 0.5;
-      // clean_stag_lat_sums off the cubed sphere: A/V of a Cartesian face 1/dx, V = 1;
+      // off the cubed sphere: A/V of a Cartesian face 1/dx, V = 1;
       // no family past the mesh's dimension
       for (int s = -1; s <= 1 && q < x.nf; s += 2) {
         const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
@@ -189,7 +189,7 @@ void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceDrag
-//! \brief clean_stag_vimp (staggered, gas coupling): the gas velocity implicit in the
+//! \brief staggered, gas coupling: the gas velocity implicit in the
 //! face momentum, eliminated face by face so the E solve stays scalar.  A change dm_f of
 //! face f's momentum moves its two half cells (mass rho_c/2, share wt_c = chi_c/(chi_L +
 //! chi_R)) by dv_c = 2 wt_c dm_f/rho_c, and the advective flux by (1 - theta) dA_f =
@@ -251,7 +251,7 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
       };
       const Real bt = off ? 0.0 : (1.0 - fc(m,CLF_TH,k,j,i))*(wl*ce(k-dk, j-dj, i-di) +
                       (1.0 - wl)*ce(k, j, i))/(x.c*x.c);
-      if (fc.s.extent_int(1) <= CLF_DB) continue;   // (hrflux: not held, InitArrays)
+      if (fc.s.extent_int(1) <= CLF_DB) continue;   // (not held, InitArrays)
       fc(m,CLF_DB,k,j,i) = bt/(1.0 + bt);
       fc(m,CLF_DQ,k,j,i) = q;
     }
