@@ -279,7 +279,7 @@
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;
             const int64_t ub = vix.Base(m, iu, uc3);
-#if VET_VGD_SWEEP_SLAB
+#if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1
             auto fIu = [&](const int kk, const int jj) -> Real {
               if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                 return vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
@@ -449,9 +449,8 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
-#if VET_VGD_SWEEP_SLAB
-              // (the face-sum and slab sweeps keep the in-place corner reads: the
-              // prefetch slowed the face-sum sweep's multi-rank edge launch 1.7x)
+#if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH == 0
+              // (the slab sweep and VET_VGD_SHELL_PREFETCH = 0 keep the in-place reads)
               auto fI4 = fIu;
 #else
               // the corners' upwind intensities, read once before the solve (the corners
@@ -512,7 +511,12 @@
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
-              iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+#if VET_VGD_SHELL_PREFETCH == 2
+              auto fIs = fIu;   // (only the upwind intensity reads the prefetch)
+#else
+              auto fIs = fI4;
+#endif
+              iv = ScSegFinish(st4, fIs, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr);
 #endif
