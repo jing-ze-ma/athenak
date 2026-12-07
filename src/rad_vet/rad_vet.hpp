@@ -1841,6 +1841,7 @@ class RadiationVet {
   Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
   bool vgd_tdal = false;  // (local I^0, isotropic: the next build's set)
   void HrTdKeep();
+  void HrTdLocal(const ScIView &a, const int tc);
   int HrTdNch() const {return hr_tdb ? 2*vgd_n + 2 : vgd_n + 1;}   // (restart channels)
   void HrTdStart();
   void HrTdInit();

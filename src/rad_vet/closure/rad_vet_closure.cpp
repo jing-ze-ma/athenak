@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 #include "athena.hpp"
@@ -650,15 +651,7 @@ void RadiationVet::HrTdInit() {
   }
   hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, HrTdKeep)
   if (!rf && hr_tdi) {   // (hrflux_rays_td_init = local: I^0_d = E of the cell, isotropic)
-    // (straight into I^n's cells: the sweep reads only a point's own I^n, no band)
-    auto va = vgd_tds;
-    auto u0_ = u0;
-    const int w = vgd_w, ks = pm->mb_indcs.ks, js = pm->mb_indcs.js;
-    par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, pm->mb_indcs.nx3 - 1, 0,
-            pm->mb_indcs.nx2 - 1, 0, va.c1 - 1,
-    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-      va(m,d,k+w,j+w,i) = fmax(u0_(m,VET_E,k+ks,j+js,i), 0.0);
-    });
+    HrTdLocal(vgd_tds, std::numeric_limits<int>::max());
     if (hr_tdb) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
     hr_tdf = false;
     vgd_tdal = true;   // (isotropic: I^0 of any set, HrTdKeep)
@@ -694,7 +687,8 @@ void RadiationVet::HrTdKeep() {
   vgd_tdal = false;
   if (hr_tdf || cln_insteady) {   // (I^0)
     Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
-    if (hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_i.d);
+    if (vray_icut > 0) HrTdLocal(vgd_tds, vray_icut);
+    if (hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
     hr_tdf = false;
     vgd_tda = vgd_alpha;
     return;
@@ -711,21 +705,30 @@ void RadiationVet::HrTdKeep() {
     std::swap(vgd_tds.d, vgd_tdp.d);
     vgd_tdh = nset ? 0.0 : pm->dt;
   }
-  // (the swept shells: below the ray cut (mesh shell vray_icut) I^n keeps the last swept
-  // value, not the arena's scratch, for when the cut moves down)
-  if (vray_icut > 0) {
-    auto &id = pmy_pack->pmesh->mb_indcs;
-    const ScIView a = vgd_tds, v = vgd_i;
-    const int tc = vray_icut, n1 = id.nx1, is = id.is, w = vgd_w;
-    auto x1f_ = vgd_x1f;
-    par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, is, id.ie,
-            w, w + id.nx2 - 1, w, w + id.nx3 - 1, 0, vgd_n - 1,
-    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      if ((x1f_(m) >> 3)*n1 + i - is >= tc) a(m,d,k,j,i) = v(m,d,k,j,i);
-    });
-  } else {
-    Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
-  }
+  Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+  if (vray_icut > 0) HrTdLocal(vgd_tds, vray_icut);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdLocal
+//! \brief hrflux_rays_td: I^n_d = the cell's E, isotropic, on the shells below mesh shell
+//! tc (init = local: all; below the ray cut, not swept: the state's thick limit, so a cut
+//! moving down starts from it, never from the arena's scratch; layout free)
+
+void RadiationVet::HrTdLocal(const ScIView &a, const int tc) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const ScIView va = a;
+  auto u0_ = u0;
+  auto x1f_ = vgd_x1f;
+  const int w = vgd_w, ks = id.ks, js = id.js, is = id.is, n1 = id.nx1;
+  const bool all = tc == std::numeric_limits<int>::max();
+  par_for("vet_hr_tdi", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, vgd_n - 1, 0,
+          id.nx3 - 1, 0, id.nx2 - 1, 0, va.c1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    if (all || (x1f_(m) >> 3)*n1 + i - is < tc) {
+      va(m,d,k+w,j+w,i) = fmax(u0_(m,VET_E,k+ks,j+js,i), 0.0);
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------
