@@ -252,16 +252,12 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrTh
-//! \brief hrflux_expo (Stone, Mihalas & Norman 1992 eq. 26): for the telegraph faces'
-//! F over h the exact factors of y = h c chi_f in place of backward Euler's theta =
-//! 1/(1 + y): p = 0 the memory's e^-y, p = 1 the sources' and diffusion's (1 - e^-y)/y
-//! (theta without the key).  The cell F rows stay backward Euler (exp there: order_time)
+//! \brief the telegraph faces' backward-Euler factor theta = 1/(1 + h c chi_f) of the
+//! memory (p = 0) and of the sources and diffusion (p = 1)
 
 KOKKOS_INLINE_FUNCTION
 Real HrTh(const SolveArgs &x, const Real t, const int p) {
-  if (!x.hex) return t;
-  const Real y = 1.0/t - 1.0;
-  return (p == 0) ? exp(-y) : ((y > 0.0) ? -expm1(-y)/y : 1.0);
+  return t;
 }
 
 //----------------------------------------------------------------------------------------
@@ -995,7 +991,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     else
       FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
     if (phi > 0.0) {
-      s += phi*((1.0 - w) - (x.hex ? (1.0 - w)*HrTh(x, tr, 0) : th))*
+      s += phi*((1.0 - w) - th)*
            AdvectCorr(x, dir, m, k, j, i);
     }
   }

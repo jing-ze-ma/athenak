@@ -683,7 +683,7 @@ SolvePass RadiationVet::PassSetup() {
   // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
   // otherwise the strict test (hrflux too: a closure pass's change is no time error)
   cln_bon = cln_budget && p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
-            t2_solve != VET_T2S_NONE && !cln_vzero && (!csc_hr || hr_bud) &&
+            t2_solve != VET_T2S_NONE && !cln_vzero &&
             t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
   cln_ewr = -1.0;
   return p;
@@ -763,7 +763,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // hrflux's pass 0 always, strictly without a closure pass (gd extrap: the budget's row
   // scale holds the streaming c dt/dx E of thin cells, which left their E unconverged)
   const bool cnext = (p.clos1 || csc_hr) && p.n == 0;
-  if (cnext) cln_ewr = (cln_c1b && (p.clos1 || hr_p0b)) ? -3.0 : -2.0;
+  if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
   cln_layc = false;

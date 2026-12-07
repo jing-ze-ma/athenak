@@ -255,13 +255,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     std::cout << "### NOTE: <rad_vet>/hrflux_rays_td has no effect with closure_form = "
               << "eddington | sphere (no rays)" << std::endl;
   }
-  hr_tdb = false;
   hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
   hr_tds2 = hr_td;
-  // rays_td_init = static: I^0 the first build's steady sweep; a restart file without
-  // I^n (a trunk-era file, handed over) starts the rays from its state, with a NOTE
-  hr_tdin = true;
-  hr_tdi = false;
+  // (rays_td_init = static: I^0 the first build's steady sweep; a restart file without
+  // I^n, a trunk-era file handed over, starts the rays from its state, HrTdInit)
   // face_f: the face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w)
   // share the telegraph with an implicit upwind memory F_v^n in the trunk's form (w =
   // S(ThinG) also on thin faces, F_v^n the face flux that moved E)
@@ -270,19 +267,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   hr_tt = true;
   // pi_tau: HrPi's (1 - w) D E at the face linear in optical depth (HcTauW)
   hr_pt = true;
-  hr_ex = false;
-  hr_nsw = 1;
   // hrflux_table_mb (default 1024): the readers' pair table hr_c per rank in MB, shells
   // taken in chunks that fit (bitwise for any value)
   if (pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
     hr_tmb = pin->GetReal("rad_vet","hrflux_table_mb");
   }
-  hr_pcc = false;
-  // budget: the gas-coupled Newton passes take the budget norm and the Eisenstat-Walker
-  // linear tolerance (PassSetup); pass_contract: they also stop when the remaining
-  // correction their contraction predicts is below the time-error tolerance
-  hr_bud = true;
-  hr_p0b = false;
+  // pass_contract: the budget passes (newton_closure_budget's norm and Eisenstat-Walker
+  // tolerance, PassSetup) also stop when the remaining correction their contraction
+  // predicts is below the time-error tolerance
   hr_pct = hr_td || pin->DoesParameterExist("rad_vet","hrflux_pass_contract");
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)

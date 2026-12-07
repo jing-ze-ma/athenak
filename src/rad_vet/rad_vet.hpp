@@ -1772,19 +1772,14 @@ class RadiationVet {
   // where the last accepted build did not sweep (below the cut): the point takes g = S
   bool hr_td = false;
   bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)
-  bool hr_tdi = false;   // (hrflux_rays_td_init = local: I^0 the cells' E, HrTdInit)
-  bool hr_tdin = false;  // (hrflux_rays_td_init named: a restart file without I^n starts the rays)
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
-  // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
-  // I^{n-1} vgd_tdp; the history clipped where g < 0 (counted, vgd_tdl); vgd_tdw = a0,
-  // 1 + om, om^2/(1 + om) (0: BE); vgd_tdh dt_{n-1} (0: none yet)
-  bool hr_tdb = false;
+  // the point step's weights vgd_tdw (a0, 1, 0: backward Euler, ScTdK); vgd_tdp the
+  // SDIRK2 stage vector (below), its clips counted in vgd_tdl
   DvceArray5D<Real> vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
-  Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
-  Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
+  Real vgd_tdw[3] = {0.0, 0.0, 0.0};
   // hrflux_rays_td_sdirk2: Alexander's SDIRK2 as the moments', I^{n+1} = Y2: after the
   // stage-1 solve a sweep Y1 = I^n + g dt R(Y1) (HrTdStage1) leaves vgd_tdp = I^n + (1 -
   // g)/g (Y1 - I^n) (clipped at 0, counted), the accepted step's sweep Y2 = vgd_tdp +
@@ -1829,12 +1824,11 @@ class RadiationVet {
     return t;
   }
   Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
-  bool vgd_tdal = false;  // (local I^0, isotropic: the next kept build's set)
   bool vgd_tds1 = false;  // (HrTdStage1's build: HrTdKeep makes the stage vector)
   void HrTdKeep();
   void HrTdStage1Vec();
   // (restart channels: I^n, BDF2's I^{n-1} and dt_{n-1}, iw's E^n, vgd_tda)
-  int HrTdNch() const {return hr_tdb ? 2*vgd_n + 3 : vgd_n + 2;}
+  int HrTdNch() const {return vgd_n + 2;}
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // (band ring: vgd_i's compact slabs, wi 0)
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
@@ -1888,20 +1882,14 @@ class RadiationVet {
   void HrCompact(const int D, const int i0, const int i1, const int ns);
   void HrCellFlux(const int e, const bool diag = true);
   void HrFaceF();
-  void HrSweep();
   void HrBooks(const int phase);
   Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // (HrBooks: before the solve)
   bool hr_have = false;           // (hr_q, hr_c, hr_s are of csc_nx and csc_ph: HrShapes)
   bool hr_ff = false;             // (hrflux_face_f: TDHOLO6 c3, HrFaceF)
   bool hr_tg = false;             // (hr_ff or hrflux_telegraph: the telegraph memory F_v)
   bool hr_tt = false;             // (hrflux_trunk_telegraph: the trunk's w and memory G)
-  bool hr_ex = false;             // (hrflux_expo: Stone+92 eq. 26 face factors, HrTh)
   bool hr_pt = false;             // (hrflux_pi_tau: HrPi's D E faces, HcTauW)
-  int hr_nsw = 2;                 // (hrflux_sweeps: closure sweeps per stage, HrSweep)
   double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
-  bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
-  bool hr_bud = false;            // (hrflux_budget: PassSetup cln_bon)
-  bool hr_p0b = false;            // (hrflux_pass0_budget: PassSolve's pass 0 norm)
   bool hr_pct = false;            // (hrflux_pass_contract: PassSettled)
   // (CscBin: per shell list range (codes, c0, c1) its S > 1 items, by shell from offset
   // second[l])
