@@ -10,10 +10,6 @@
 //! The geometry lives in the implicit kernels: the E row takes dt A_f/V_i per face and
 //! each face equation the centre-to-centre distance dxface (dr, r dtheta, r sin dphi).
 //! F is stored in physical orthonormal components (r, theta, phi), as the momentum.
-//!
-//!  called from: rad_vet.cpp, rad_vet_init.cpp, rad_vet_steady.cpp,
-//!    rays/sc_cart_setup.cpp
-//!  calls into: rad_vet_bvals.cpp
 
 #include <float.h>
 #include <math.h>
@@ -163,8 +159,8 @@ void RadiationVet::CsGeometry() {
       gn(m,CLG_E+3+c,k,j,i) = e2[c];
     }
   });
-  // (a layered mesh: the x1 ghosts across an interface keep their own geometry, the
-  // block's grid extended; LayerBV's sums are not a geometry)
+  // layered mesh: the x1 ghosts across an interface keep their own geometry (the
+  // block's grid extended)
   DvceArray5D<Real> gl;
   if (pmy_pack->pmesh->layered) {
     gl = DvceArray5D<Real>("cln_csgl", nmb1 + 1, CLG_NV, n3, n2, n1);
@@ -271,15 +267,12 @@ Real RadiationVet::MeshBlock0Dx(const int d, const int row) const {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::SeamImage
-//! \brief vet_gd_theta_seam_sym: the geometry the clean scheme reads, with the ghost rows
-//! of a theta-periodic seam (MeshBlocks at x2min / x2max) taking that of the cells they
-//! hold, their periodic images.  On a theta wedge centred on the equator the image of the
-//! ghost at depth g beyond a wall is the equatorial mirror of the row at depth g inside
-//! it: vol, the x1 / x3 face lengths and areas of that row, the x2 faces mirrored, the
-//! centroid reflected about the wall (as BuildX2vRecon).  The seam face's two sides then
-//! have mirror-paired stencils, as they have across any interior face; without it the
-//! one copy of the face computed on the x2min side sees a ghost nearer the pole than the
-//! cell it holds (a net F_theta that grows with the wedge)
+//! \brief vet_gd_theta_seam_sym: the geometry the solve reads, the ghost rows of a
+//! theta-periodic seam taking that of the cells they hold (their periodic images).
+//! On an equator-centred wedge the ghost at depth g beyond a wall mirrors the row at
+//! depth g inside it (vol, x1 / x3 faces, x2 faces mirrored, centroid reflected as
+//! BuildX2vRecon), so the seam face has mirror-paired stencils like any interior face
+//! (else a net F_theta that grows with the wedge)
 
 void RadiationVet::SeamImage() {
   auto *pc = pmy_pack->pcoord;
@@ -458,8 +451,7 @@ void RadiationVet::CubedInit() {
     for (int f = 0; f < 4; ++f) {
       cs_seam.h_view(m,f) = (bc.h_view(m,2+f) == BoundaryFlag::panel) ? 1 : 0;
     }
-    // the first active cell's index along the panel edge (cells per edge: the x1
-    // row's)
+    // the first active cell's index along the panel edge (cells per edge: the x1 row's)
     const int npan = static_cast<int>(std::lround(
         2.0*indcs.nx2/(msz.h_view(m).x2max - msz.h_view(m).x2min)));
     const int j0 = static_cast<int>(std::lround(0.5*(msz.h_view(m).x2min + 1.0)*npan));

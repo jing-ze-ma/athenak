@@ -6,15 +6,6 @@
 //! \file rad_vet_init.cpp
 //! \brief arrays of the solve, the device memory arena shared with the rays, and
 //! SolveArgs, what the kernels read.
-//!
-//!  called from: rad_vet_closure.cpp, rad_vet_closure_faces.cpp,
-//!    rad_vet_closure_rays.cpp, rad_vet_closure_ring.cpp, rad_vet_fct.cpp,
-//!    rad_vet_flux.cpp, rad_vet_flux_bounds.cpp, rad_vet_flux_schur.cpp,
-//!    rad_vet_flux_seam.cpp, rad_vet_gas.cpp, rad_vet_ledger.cpp, rad_vet_newton.cpp,
-//!    rad_vet_params_implicit.cpp, rad_vet_rhs.cpp,
-//!    rad_vet_solver.cpp, rad_vet_steady.cpp, rad_vet_tasks.cpp, rad_vet_update.cpp,
-//!    rays/sc_setup.cpp, driver/dt_retry.cpp, hydro/hydro_tasks.cpp
-//!  calls into: rad_vet_geometry.cpp
 
 #include <algorithm>
 #include <array>
@@ -49,7 +40,7 @@ namespace {
 // reads within one call, with no closure build inside it. FluxSolve's line temporaries;
 // the write-back's L_z, layer and fwb-ring sums (LayerShare, LayerTorque, WriteBack,
 // FluxSolve); the layer interface's matched fluxes (LayerOperatorMatch, LayerSlopeRHS);
-// hrflux's ring channels of the cell F rows (HrCellFlux)
+// the ring channels of the cell F rows (HrCellFlux)
 const char *const kCarve[] = {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys", "cln_lsh",
                               "cln_ltf", "cln_ltq", "cln_lxx", "cln_lxi", "cln_lxs",
                               "cln_tqv", "cln_lzw", "cln_lzq", "cln_fwrs", "cln_fwrw",
@@ -60,7 +51,7 @@ extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::InitArrays
-//! \brief allocates the arrays of the clean solve and checks that the setup is supported
+//! \brief allocates the arrays of the solve and checks that the setup is supported
 
 void RadiationVet::InitArrays() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -98,7 +89,7 @@ void RadiationVet::InitArrays() {
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
-    // (hrflux: no face drag, MakeArgs' x.drag; no CLF_DB, CLF_DQ)
+    // no face drag slots (CLF_DB, CLF_DQ)
     Kokkos::realloc(f->s, nmb, csc_hr ? CLF_DB : CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->s, 0.0);
     // (mem_arena: a shape only; BindWorkVecs puts it over the intensities, MemArenaOwn)
@@ -120,9 +111,7 @@ void RadiationVet::InitArrays() {
   }
   if ((force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || fref_lvl) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
-    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3,
-                    n2,
-                    n1);
+    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3, n2, n1);
   }
   if (marena_on && (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1)) {
     cln_st = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, CLN_ST, indcs.nx3,
@@ -163,18 +152,15 @@ void RadiationVet::InitArrays() {
     RadVetFatal("<rad_vet>/scheme = clean currently needs a uniform mesh");
   }
   // boundaries: open (bath, beam; outflow without a bath), reflect, periodic and an
-  // imposed x1 flux.  The imposed flux is the face's whole energy flux, taken with no E
-  // weights (FaceWeights, FaceSource), kept as the face F by the F solve; the
-  // inner half cell absorbs its momentum (FaceMomentumChange), as at open faces.
+  // imposed x1 flux, the face's whole energy flux with no E weights (FaceWeights,
+  // FaceSource); the inner half cell absorbs its momentum (FaceMomentumChange)
   const int bc[6] = {ibc_x1min, ibc_x1max, ibc_x2min, ibc_x2max, ibc_x3min, ibc_x3max};
   for (int s = 0; s < 6; ++s) {
     const bool flux = bc[s] == VET_IBC_FLUX || (bc[s] == VET_IBC_X2FLUX && ifx2_on);
-    if (!(bc[s] == VET_IBC_MARSHAK || bc[s] == VET_IBC_OUTFLOW || bc[s] == VET_IBC_REFLECT
-          ||
-          bc[s] == VET_IBC_PERIODIC || (flux && s < 2))) {
+    if (!(bc[s] == VET_IBC_MARSHAK || bc[s] == VET_IBC_OUTFLOW ||
+          bc[s] == VET_IBC_REFLECT || bc[s] == VET_IBC_PERIODIC || (flux && s < 2))) {
       RadVetFatal("<rad_vet>/implicit_bc_* with scheme = clean: auto | marshak | outflow "
-                  "| "
-                  "reflect | periodic, flux (x1); not efix");
+                  "| " "reflect | periodic, flux (x1); not efix");
     }
   }
   if (iebath_hi_col_on) {
@@ -197,8 +183,7 @@ void RadiationVet::InitArrays() {
         (vgd_xf && !(vgd_rot_dt > 0.0 || vgd_rot_auto)) ||
         (vgd_rot3 && !pm->three_d)) {
       RadVetFatal("<rad_vet>/scheme = clean with a rotating vet_gd set: vet_rotate_avg = "
-                  "K "
-                  "(J-weighted; _ema only with ring = live), "
+                  "K " "(J-weighted; _ema only with ring = live), "
                   "vet_gd_rotate_xfade with vet_gd_rotate_dt, and on a "
                   "2-D axisymmetric mesh the z axis");
     }
@@ -237,8 +222,8 @@ void RadiationVet::InitArrays() {
                   "(closure = sc)");
     }
     // theta walls: vet_gd_theta_wall or the mesh's (rad_vet.cpp); the sweep starts at the
-    // first shell or the ray cut (vray_icut).  No clean solve reads the half-range ratios
-    // vgd_hr, so implicit_flux_beam = halfrange has no effect.
+    // first shell or the ray cut (vray_icut); no solve reads the half-range ratios vgd_hr
+    // (implicit_flux_beam = halfrange has no effect)
     impl_beam_hr = false;
     cln_init = true;
     return;
@@ -442,8 +427,8 @@ const SolveArgs *RadiationVet::DevArgs(const SolveArgs &x, const int s) {
 
 void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int niw,
                                 const int n3, const int n2, const int n1) {
-  // (hrflux_gd_extrap's gd rays are built as the trunk's extrap1 closure, once per step,
-  // read only by its moments)
+  // (the gd rays are built as the extrap1 closure, once per step, read only by its
+  // moments)
   marena_on = vgd_on && (!csc_hr || hr_gdx);
   Kokkos::realloc(iw, nmb, niw, n3, n2, n1);
 }
@@ -542,14 +527,11 @@ void RadiationVet::MemArenaSeal() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaBind
-//! \brief once cln_w.o lies in the arena: moves the scratch arrays that are dead across a
-//! closure build, written before they are read in each use, over the intensities too:
-//! after cln_w the solver's (matrix rows, lateral sums, multigrid levels, write-back
-//! scratch), and over both, from the start, the hydro's flux-stage arrays (dead across
-//! the radiation stage: x2, x3 fluxes, FOFC's trial state, the well-balanced cache, the
-//! seam, block-end and dfloor_flux_limit records).  The history reads uflx.x1f: kept.
-//! Behind both: DualEnergy's pre-conversion state, used within Hydro::ConToPrim, and K2
-//! (t2k2, t2pf2)
+//! \brief once cln_w.o lies in the arena: moves the scratch dead across a closure build
+//! over the intensities too: after cln_w the solver's (matrix rows, lateral sums, mg
+//! levels, write-back scratch); from the start the hydro's flux-stage arrays (x2, x3
+//! fluxes, FOFC trial state, well-balanced cache, flux records; uflx.x1f kept for the
+//! history); behind both DualEnergy's pre-conversion state and K2 (t2k2, t2pf2)
 
 void RadiationVet::MemArenaBind(const bool keep) {
   if (marena_bound || marena.data() == nullptr || cln_w.o.data() != marena.data()) {
@@ -673,8 +655,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void *RadiationVet::ScratchCarve
-//! \brief ScratchView memory of the kCarve keys (written before read in each call, no
-//! closure build inside one) in the arena above MemArenaBind's arrays,
+//! \brief ScratchView memory of the kCarve keys in the arena above MemArenaBind's arrays,
 //! zeroed as a new View; nullptr (an own View, NOTE) where it does not fit
 
 void *RadiationVet::ScratchCarve(const std::string &k, const std::size_t b) {
@@ -783,12 +764,11 @@ void RadiationVet::SolveBegin() {
     // another ray method, until the first build)
     if (cln_cssc) RingUnion();
   }
-  if (cln_cssc && !cln_ring) {   // clean_rays = sc: the sweep's set, its cln_fvi
+  if (cln_cssc && !cln_ring) {   // sc rays: the sweep's set, its cln_fvi
     cln_fvd = vgd_dir;
     cln_fvn = vgd_n;
   }
-  // restart from a file with the intensities (version 5): their face half ranges, set by
-  // set
+  // restart from a file with the intensities (version 5): their face half ranges, per set
   if (cln_cssc && cln_fh.extent_int(0) == 0 && cln_fvi.extent_int(0) > 0) {
     for (int q = 0; q < cln_fvi.extent_int(1)/vgd_n; ++q) {
       FaceHalf(cln_fvd, q*vgd_n, q == 0, q*vgd_n);
