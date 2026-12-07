@@ -25,10 +25,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  // (hrflux_rays_td: q = 1/(c dt) (0: steady), q a0, the sources ln S'_d, HrTdSource)
-  const Real tdq_ = vgd_tdq, tdqa_ = vgd_tdq*((vgd_tdw[0] > 0.0) ? vgd_tdw[0] : 1.0);
-  const ScIView tdx_ = hr_tdb ? vgd_tdp : vgd_tds;
-  const int tdc_ = vray_icut, tdn1_ = indcs.nx1;
+  // (hrflux_rays_td: q = 1/(c dt) (0: steady), I^n tds_; BDF2: I^{n-1} tdp_, weights tdw_,
+  // blends counted in tdl_)
+  const Real tdq_ = vgd_tdq;
+  const ScIView tds_ = vgd_tds, tdp_ = vgd_tdp;
+  const Real tdw_[3] = {vgd_tdw[0], vgd_tdw[1], vgd_tdw[2]};
+  auto tdl_ = vgd_tdl;
   const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
   const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;

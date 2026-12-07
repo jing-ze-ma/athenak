@@ -61,9 +61,8 @@
         Real gq[1] = {0.0};
 #endif
         // the ray of direction d through cell (k, j, i) on source csx, intensities vix
-        auto solve = [&](const DvceArray5D<Real> &csx0, const ScIView &vix) -> Real {
-          auto rd0 = [&](int kk, const int jj, const int ii, int dq,
-                         const ScIView &vv) -> Real {
+        auto solve = [&](const DvceArray5D<Real> &csx, const ScIView &vix) -> Real {
+          auto rd0 = [&](int kk, const int jj, const int ii, int dq) -> Real {
             // axisymmetric (nx3 = 1): a phi band column is the own column with the
             // direction rotated by its phi offset
             if (!raw_ && nx3b == 1 && kk != wb) {
@@ -73,7 +72,7 @@
             const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3b) ? 1 : 0);
             const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2b) ? 1 : 0);
             if (ek == 0 && ej == 0) {   // MIR kernel: a mirror row is shifted
-              return vv(m,dq,kk,jj,ii);
+              return vix(m,dq,kk,jj,ii);
             }
             const int oo = 3*(ek + 1) + (ej + 1);
             const int sl = 8*m + ((oo < 4) ? oo : (oo - 1));
@@ -81,7 +80,7 @@
             const int nl = raw_ ? ((ow < 0) ? m : ow) : hl_(sl);
             if (nl < 0) {
               // band copy (the unpack applied the wall map)
-              return vv(m,dq,kk,jj,ii);
+              return vix(m,dq,kk,jj,ii);
             }
             // an on-rank pole partner: its rows reversed about the pole
             const int jn = raw_ ? ((ow < 0) ? jj : own_(m,kk,jj,2))
@@ -91,16 +90,15 @@
             if (wint && wl_(m,kk,jj) != 0) {
               Real v = 0.0;
               for (int t = 0; t < 3; ++t) {
-                v += w3_(m,kk,jj,dq,t)*vv(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
+                v += w3_(m,kk,jj,dq,t)*vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
               }
               return v;
             }
             const int dd = (wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,dq) : dq;
-            return vv(nl,dd,kn,jn,ii);
+            return vix(nl,dd,kn,jn,ii);
           };
           // rdq: direction dq at a stencil cell; rd: the thread's own direction d
-          auto rdq = [&](const int kk, const int jj, const int ii, const int dq,
-                         const ScIView &vv) -> Real {
+          auto rdq = [&](const int kk, const int jj, const int ii, const int dq) -> Real {
             // theta_wall = mirror (flag 2): a theta ghost reads its mirror row (no extra
             // capture: the closure stays below the launch limit)
 #if VET_VGD_BODY_MIR
@@ -115,37 +113,25 @@
                 // own shell is being written); else the periodic read
                 const int je = hi ? (wb + nx2b - 1) : wb;
                 if ((mr_.c(m,kk,je,dq) == 0) == (mr_.c(m,kk,jj,dq) == 0)) {
-                  return rd0(kk,je,ii,dq, vv);
+                  return rd0(kk,je,ii,dq);
                 }
-                return rd0(kk,jj,ii,dq, vv);
+                return rd0(kk,jj,ii,dq);
               }
               const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
               const int jm = ScMirRow(g, hi, wb, nx2b);
-              if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq), vv);}
+              if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq));}
               Real v = 0.0;
               for (int t = 0; t < 3; ++t) {
                 const Real wt = w3_(m,kk,jj,dq,t);
-                if (t == 0 || wt != 0.0) {v += wt*rd0(kk,jm,ii,m3_(m,kk,jj,dq,t), vv);}
+                if (t == 0 || wt != 0.0) {v += wt*rd0(kk,jm,ii,m3_(m,kk,jj,dq,t));}
               }
               return v;
             }
 #endif
-            return rd0(kk,jj,ii,dq, vv);
+            return rd0(kk,jj,ii,dq);
           };
           auto rd = [&](const int kk, const int jj, const int ii) -> Real {
-            return rdq(kk, jj, ii, d, vix);
-          };
-          // (hrflux_rays_td: the backward-Euler (BDF2) step as a steady characteristic:
-          // ln (chi + q a0) and, per direction, the source ln S'_d made at every stored ray
-          // element before the sweep (HrTdSource), read as the rays)
-          auto csx = [&](const int, const int c, const int kk, const int jj,
-                         const int ii) -> Real {
-            // (below the ray cut (mesh shell vray_icut) no I^n is kept: the steady chi, S)
-            if (!(tdq_ > 0.0) || (tdc_ > 0 && (x1f_(m) >> 3)*tdn1_ + ii - is < tdc_)) {
-              return csx0(m,c,kk,jj,ii);
-            }
-            if (c == 0) return log(exp(csx0(m,0,kk,jj,ii)) + tdqa_);
-            return rdq(kk, jj, ii, d, tdx_);
+            return rdq(kk, jj, ii, d);
           };
           if (csc_.on) {
             // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it
@@ -169,7 +155,7 @@
           const Real p2 = fmax(r*r - zr*zr, 0.0);
           const Real ch0 = exp(csx(m,0,k,j,i));
           const Real s0 = exp(csx(m,1,k,j,i));
-          Real iv;
+          Real iv, dst = 0.0;   // (dst: the segment's chord, hrflux_rays_td)
 #if VET_VGD_SWEEP_SLAB
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
           // from the periodic image of the other end (img)
@@ -202,6 +188,7 @@
             const Real tin = rfl ? vix(m,d,k,j,i+1)
                                  : (psrc ? fmax(1.5*s0 - 0.5*sbl, 1.0e-300) : itop);
             iv = ScTopInflow(ch0, ds, s0, sbl, tbh || rfl || psrc, tin);
+            dst = ds;
 #if VET_VGD_SWEEP_SLAB
             // (a mirrored face carries no entry, as the Cartesian sweep)
             if (sfs_ && !rfl) {gq[0] = dir_(d,3)*nx*((tbh || psrc) ? tin : 0.0);}
@@ -240,6 +227,7 @@
 #else
             ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
 #endif
+            dst = ds;
             // upwind point, its lateral cell and bilinear fractions (index space);
             // fractional upwind index at its global magnitude (sj_ = sk_ = 0 without
             // layout_invariant): stencil base and fractions are layout independent
@@ -439,7 +427,7 @@
                 all = all && ok[q];
               }
               const Real im = ScUpwindI(st4, [&](const int kk, const int jj) {
-                return rdq(kk,jj,i,dm,vix);
+                return rdq(kk,jj,i,dm);
               }, ok, all);
               iv = ScInnerFace(st4, fC, i, true, (im < 0.0) ? s0 : isc_(m,k-ks,j-js)*im,
                                bfc, cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0,
@@ -530,6 +518,24 @@
               }
 #endif
             }
+          }
+          // (hrflux_rays_td: the step as implicit upwind on the characteristic over the
+          // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt): I = (I_sc + q l
+          // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
+          // a = a0, blended toward backward Euler where g < 0, counted). Its fixed point is
+          // the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read)
+          if (tdq_ > 0.0) {
+            const Real tl = tdq_*((ch0*dst > 1.0e-8) ? (1.0 - exp(-ch0*dst))/ch0 : dst);
+            const Real in = tds_(m,d,k,j,i);
+            Real g = in, a = 1.0;
+            if (tdw_[0] > 0.0) {
+              const Real gb = tdw_[1]*in - tdw_[2]*tdp_(m,d,k,j,i);
+              const Real th = (gb < 0.0) ? gb/(gb - in) : 0.0;
+              if (th > 0.0) Kokkos::atomic_add(&tdl_(0), 1.0);
+              g = (1.0 - th)*gb + th*in;
+              a = (1.0 - th)*tdw_[0] + th;
+            }
+            iv = (iv + tl*g)/(1.0 + tl*a);
           }
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0

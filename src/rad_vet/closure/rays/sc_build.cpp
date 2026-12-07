@@ -113,7 +113,6 @@ void RadiationVet::ScSweepPost() {
   // the per-shell halo makes one sweep exact
   vgd_cur = DevExeSpace();
   ScCutSet();
-  if (vgd_tdq > 0.0) HrTdSource();   // (hrflux_rays_td: the step's sources)
   tm.reset();
   ScSweepX1();   // (ScSweep; x1 periodic slab: its passes)
   Kokkos::fence();

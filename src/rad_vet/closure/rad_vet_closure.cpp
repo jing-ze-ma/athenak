@@ -703,29 +703,17 @@ void RadiationVet::HrTdAccept() {
     std::swap(vgd_tds.d, vgd_tdp.d);
     vgd_tdh = pm->dt;
   }
-  // (several MeshBlocks along x1 (sp): the sweep hands a level's x1 ghost shell down
-  // before its outward directions are swept; I^n's takes every direction, band both
-  // passes, as the next step's reads of that shell)
-  if (vgd_nb1 > 1 && vgd_scut == 0 && vgd_slab != 1) {
-    const bool hw = vgd_hinw;
-    for (int p = 0; p < 2; ++p) {
-      vgd_hinw = (p == 0);
-      ScX1Hand(false);
-    }
-    vgd_hinw = hw;
-  }
-  // (the swept shells: below the ray cut I^n keeps the last swept, deterministic)
+  // (the swept shells: below the ray cut (mesh shell vray_icut) I^n keeps the last swept
+  // value, not the arena's scratch, for when the cut moves down)
   if (vray_icut > 0) {
     auto &id = pmy_pack->pmesh->mb_indcs;
     const ScIView a = vgd_tds, v = vgd_i;
-    const int tc = vray_icut, n1 = id.nx1, is = id.is;
-    const int w3 = (id.nx3 > 1) ? vgd_w : 0, w2 = (id.nx2 > 1) ? vgd_w : 0;
+    const int tc = vray_icut, n1 = id.nx1, is = id.is, w = vgd_w;
     auto x1f_ = vgd_x1f;
-    par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, a.c1 - 1,
-            vgd_w - w2, vgd_w + id.nx2 + w2 - 1, vgd_w - w3, vgd_w + id.nx3 + w3 - 1, 0,
-            vgd_n - 1,
+    par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, is, id.ie,
+            w, w + id.nx2 - 1, w, w + id.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      if ((x1f_(m) >> 3)*n1 + i - is >= tc && a.Has(m,k,j,i)) a(m,d,k,j,i) = v(m,d,k,j,i);
+      if ((x1f_(m) >> 3)*n1 + i - is >= tc) a(m,d,k,j,i) = v(m,d,k,j,i);
     });
   } else {
     Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
@@ -741,44 +729,6 @@ void RadiationVet::HrTdAccept() {
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdSource
-//! \brief hrflux_rays_td, before an accepted step's sweep: at every stored ray element
-//! at or above the ray cut (mesh shell vray_icut), the step's source ln S'_d =
-//! ln (chi S + g)/(chi + q'), g = q I^n_d, q' = q (BDF2: g = q ((1 + om) I^n - om^2/
-//! (1 + om) I^{n-1}), q' = q a0, blended toward backward Euler where g would be < 0,
-//! counted; the sweep's chi + q a0 stays per cell), over I^n (BDF2: over I^{n-1},
-//! HrTdAccept's swap then keeps I^n), so the sweep reads it as the rays
-
-void RadiationVet::HrTdSource() {
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w, is = id.is;
-  const int w3 = (id.nx3 > 1) ? w : 0, w2 = (id.nx2 > 1) ? w : 0;
-  const ScIView a = vgd_tds, x = hr_tdb ? vgd_tdp : vgd_tds;
-  const bool b = vgd_tdw[0] > 0.0;
-  const Real q = vgd_tdq, t0 = vgd_tdw[0], t1 = vgd_tdw[1], t2 = vgd_tdw[2];
-  auto cs_ = vgd_cs;
-  auto x1f_ = vgd_x1f;
-  const int tc = vray_icut, n1 = id.nx1;
-  auto tdl_ = vgd_tdl;
-  par_for("vet_hr_tdsrc", DevExeSpace(), 0, nmb - 1, 0, a.c1 - 1, w - w2, w + id.nx2 + w2 - 1,
-          w - w3, w + id.nx3 + w3 - 1, 0, n - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-    if ((tc > 0 && (x1f_(m) >> 3)*n1 + i - is < tc) || !a.Has(m,k,j,i)) return;
-    const Real in = a(m,d,k,j,i);
-    Real tg = q*in, tq = q;
-    if (b) {
-      const Real gb = q*(t1*in - t2*x(m,d,k,j,i));
-      const Real th = (gb < 0.0) ? gb/(gb - tg) : 0.0;
-      if (th > 0.0) Kokkos::atomic_add(&tdl_(0), 1.0);
-      tg = (1.0 - th)*gb + th*tg;
-      tq = (1.0 - th)*q*t0 + th*q;
-    }
-    const Real ch = exp(cs_(m,0,k,j,i));
-    x(m,d,k,j,i) = log((ch*exp(cs_(m,1,k,j,i)) + tg)/(ch + tq));
-  });
 }
 
 //----------------------------------------------------------------------------------------

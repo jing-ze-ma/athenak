@@ -1810,7 +1810,6 @@ class RadiationVet {
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();
-  void HrTdSource();
   void HrTdRst();
   void HrTdLoad(ScIView &a, const int c0);
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
