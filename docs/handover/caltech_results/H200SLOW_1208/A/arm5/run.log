@@ -1,0 +1,2 @@
+2026-12-07 14:37:32 pass A arm 5 athena_hrfC41_49ee89997 holder 9587085 node hpc-sm-02-04 BIN 45327bd126ae616a912d727df94b1437 prov 49ee89997b94dda3349d6f46ca0887e662092342  rst /resnick/groups/carnegie_poc/jingze/panel_c42_1207/rstchk/t9l62/t9l62.00002.rst deck 759b7c1f K: time/nlim=6006 time/ndiag=1 job/final_restart=false  output2/dt=1e30 output3/dt=1e30 output5/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30 
+2026-12-07 14:40:42 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.753801e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01

@@ -1,0 +1,36 @@
+2026-12-07 13:16:18 H200SLOW waiter start pid 409420: waiting for cp8p.sh (pid 302514) and BLD7 DONE
+2026-12-07 13:16:31 H200SLOW waiter start pid 410841: waiting for cp8p.sh (pid 302514) and BLD7 DONE
+2026-12-07 14:24:31 arm7 gate hst bsg3d.hydro.hst vs C4.4 LB2: SAME
+2026-12-07 14:24:31 arm7 gate hst bsg3d.user.hst vs C4.4 LB2: SAME
+2026-12-07 14:24:31 Pass A start
+2026-12-07 14:24:37 pass A arm 1 athena_hrfC3_9c640f52d start
+2026-12-07 14:27:46 pass A arm 1 done: 2026-12-07 14:27:46 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.750684e+02 cycle=6006 time=5.192359e+05 dt=4.136448e+01
+2026-12-07 14:27:46 pass A arm 2 athena_hrfC44LB2_b104adbfb start
+2026-12-07 14:30:59 pass A arm 2 done: 2026-12-07 14:30:59 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.782170e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:30:59 pass A arm 3 athena_hrfC44LB2_b104adbfb start
+2026-12-07 14:34:12 pass A arm 3 done: 2026-12-07 14:34:12 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.827466e+02 cycle=6006 time=5.192359e+05 dt=4.136458e+01
+2026-12-07 14:34:17 pass A arm 4 athena_hrfC44LB2_b104adbfb start
+2026-12-07 14:37:32 pass A arm 4 done: 2026-12-07 14:37:32 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.806819e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:37:38 pass A arm 5 athena_hrfC41_49ee89997 start
+2026-12-07 14:40:42 pass A arm 5 done: 2026-12-07 14:40:42 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.753801e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:40:43 pass A arm 6 athena_hrfC421_ab53033cd start
+2026-12-07 14:44:03 pass A arm 6 done: 2026-12-07 14:44:03 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.851359e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:44:08 pass A arm 7 athena_hrfC44nsLB2_81ba536dd start
+2026-12-07 14:47:08 pass A arm 7 done: 2026-12-07 14:47:07 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.650859e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:47:13 pass A arm 8 athena_hrfCPLB2_10602d5d2 start
+2026-12-07 14:49:55 pass A arm 8 done: 2026-12-07 14:49:55 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.477716e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:49:55 Pass A s/cycle 5991-6006: arm1=4.624953 arm2=5.079447 arm3=5.194527 arm4=5.132520 arm5=4.394140 arm6=5.086773 arm7=4.389757 arm8=3.348253 
+2026-12-07 14:49:55 Pass B: jump arm = 6 (rule: first of C3->C4.1 (5), C4.1->C4.2.1 (6) with > 5 % s/cycle step, else the one of 3/4 off arm 2 by > 5 %, else 6)
+2026-12-07 14:49:56 pass B arm 1 athena_hrfC3_9c640f52d start
+2026-12-07 14:53:07 pass B arm 1 done: 2026-12-07 14:53:07 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.824329e+02 cycle=6006 time=5.192359e+05 dt=4.136448e+01
+2026-12-07 14:53:07 pass B arm 1: no kernel-timer .dat
+2026-12-07 14:53:08 pass B arm 2 athena_hrfC44LB2_b104adbfb start
+2026-12-07 14:56:27 pass B arm 2 done: 2026-12-07 14:56:27 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.850100e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:56:27 pass B arm 2: no kernel-timer .dat
+2026-12-07 14:56:28 pass B arm 7 athena_hrfC44nsLB2_81ba536dd start
+2026-12-07 14:59:27 pass B arm 7 done: 2026-12-07 14:59:27 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.704249e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 14:59:27 pass B arm 7: no kernel-timer .dat
+2026-12-07 14:59:28 pass B arm 6 athena_hrfC421_ab53033cd start
+2026-12-07 15:02:49 pass B arm 6 done: 2026-12-07 15:02:49 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.907965e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 15:02:49 pass B arm 6: no kernel-timer .dat
+2026-12-07 15:02:49 H200SLOW DONE
