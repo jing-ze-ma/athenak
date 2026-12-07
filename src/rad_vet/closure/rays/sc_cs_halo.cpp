@@ -624,7 +624,8 @@ const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet(const bool dp, const int
     std::vector<int> Dh(D.extent(0));
     if (dd) {
       Kokkos::deep_copy(Kokkos::View<int *, Kokkos::HostSpace,
-                        Kokkos::MemoryTraits<Kokkos::Unmanaged>>(Dh.data(), Dh.size()), D);
+                        Kokkos::MemoryTraits<Kokkos::Unmanaged>>(Dh.data(), Dh.size()),
+                        D);
     }
     std::vector<int> e;
     const size_t np = o.size();

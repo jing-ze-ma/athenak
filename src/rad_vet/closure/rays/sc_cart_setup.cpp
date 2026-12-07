@@ -45,8 +45,8 @@ namespace radvet {
 extern Real g_vgd_tab_alpha;   // rays/sc_tables.cpp
 
 static inline void VetFatal(const std::string &msg) {
-  std::cout << "### FATAL ERROR in rad_vet/closure/rays/sc_cart_setup.cpp" << std::endl << msg
-            << std::endl;
+  std::cout << "### FATAL ERROR in rad_vet/closure/rays/sc_cart_setup.cpp" << std::endl
+            << msg << std::endl;
   std::exit(EXIT_FAILURE);
 }
 

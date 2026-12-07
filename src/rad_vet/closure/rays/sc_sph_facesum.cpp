@@ -4,20 +4,16 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_sph_facesum.cpp
-//! \brief spherical polar: the r faces of the closure_consistency face sums made in the
-//! sweep, as the Cartesian slab's (rays/sc_sph_sweep_body.inc, SLAB): a ray of direction
-//! d swept into cell c carries through its r face (between c and its upwind shell) the
-//! intensity where its segment crosses that face, an entry the face's inflow, a turned
-//! ray (no r face of its own) the cell below, and a ray leaving through the inner or top
-//! face its intensity there.  Every r face then holds each direction once.  The lateral
-//! faces stay RayFaceSums' upwind-cell rule, which on the curved shells is the slab's
-//! foot-shift flux of a shift below one cell (the upwind cell of the face's own shell,
-//! the receiving ray's upwind shell) without its S2 / S3 halves: those use the
-//! receiving cell's own shift, which differs from its neighbour's and would break the
-//! mirror symmetry of the sums.  A uniform field gives every face I (n . A): the closed
-//! vector areas make each cell's balance zero for every ray.  The sums are added per
-//! cell in ray order (no atomics) as Cartesian (energy, momentum) sums into vgd_cfs;
-//! RayFaceSums projects them on the face bases.
+//! \brief spherical polar: the r faces of the closure_consistency face sums, made in the
+//! sweep as the Cartesian slab's (rays/sc_sph_sweep_body.inc, SLAB).
+//! A ray swept into cell c carries through its r face the intensity where its segment
+//! crosses it (an entry: the face's inflow; a turned ray: the cell below; a ray leaving
+//! through the inner or top face: its intensity there), so every r face holds each
+//! direction once.  Lateral faces keep RayFaceSums' upwind-cell rule (the slab's
+//! foot-shift flux without its S2 / S3 halves, which would break the mirror symmetry).
+//! A uniform field gives every face I (n . A): each cell's balance is zero for every
+//! ray.  The sums are added per cell in ray order (no atomics) as Cartesian (energy,
+//! momentum) sums into vgd_cfs; RayFaceSums projects them on the face bases.
 //!
 //!  called from: rays/sc_sph_sweep_shell.inc, rad_vet_closure_faces.cpp
 
