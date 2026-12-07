@@ -93,7 +93,6 @@ opacity               = table
 vet_scatter           = true
 closure               = sc
 vet_gd_gl_nphi        = 18
-time_scheme           = sdirk2
 
 <problem>
 star_seed_band = old

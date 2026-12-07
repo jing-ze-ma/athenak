@@ -68,24 +68,21 @@ void ImplFatal(const std::string &msg) {
 //! arrays.  Called at the end of the constructor.
 
 void RadiationVet::ImplicitInit(ParameterInput *pin) {
-  // time_scheme (read by Time2Init): sdirk2 on a fresh run where accepted (no polar
-  // boundary, integrator rk2), else be
+  // time_scheme follows the mesh and the integrator: sdirk2 (no polar boundary,
+  // integrator rk2), else be (every step the sdirk2 path's backward-Euler solve). Named
+  // with the other value: FATAL; stored with it: NOTE (recipe::Rule); hesdirk2 = sdirk2
   {auto *pmh = pmy_pack->pmesh;
   const std::string integ = pin->DoesParameterExist("time","integrator") ?
                             pin->GetString("time","integrator") : "rk2";
-  const bool h2ok = !pmh->use_polar_boundary &&
-                    (integ.compare("rk2") == 0);
-  recipe::Old(pin, "rad_vet", "time_scheme", "be");
-  // old name hesdirk2 of sdirk2: stored -> NOTE, named -> FATAL
+  const bool h2ok = !pmh->use_polar_boundary && (integ.compare("rk2") == 0);
   if (pin->DoesParameterExist("rad_vet","time_scheme") &&
       pin->GetString("rad_vet","time_scheme").compare("hesdirk2") == 0) {
     recipe::Rule(pin, "rad_vet", "time_scheme", "sdirk2");
     pin->SetString("rad_vet", "time_scheme", "sdirk2");
   }
-  (void) pin->GetOrAddString("rad_vet","time_scheme", h2ok ? "sdirk2" : "be");
-  // be: every step on the sdirk2 path's backward-Euler solve (t2_beonly), on every mesh
-  // and with every integrator
-  t2_beonly = pin->GetString("rad_vet","time_scheme").compare("be") == 0;}
+  recipe::Rule(pin, "rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
+  pin->SetString("rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
+  t2_beonly = !h2ok;}
   trans_on = false;
   trans_x3 = false;
   impl_cfl = pin->GetOrAddReal("rad_vet","implicit_cfl",-1.0);
