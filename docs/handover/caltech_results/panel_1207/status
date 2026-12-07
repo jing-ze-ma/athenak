@@ -1,0 +1,49 @@
+BUILD hrfA rc=0 wall=1311 s TUs=285
+BUILD_OK hrfA md5=d92d61064d1dfb9037f628b237d28f6e prov=056b7910957ae7aaad4104962ed66cef26677cb6
+GATE PASS hrfA: athena_hrfA_056b79109 md5 d92d6106 node hpc-sm-02-11 pass1=3.722e-11 log date 12-06 18:03:34 end: Terminating on cycle limit
+BUILD hrfC rc=0 wall=1301 s TUs=285
+BUILD_OK hrfC md5=9d17bb282d335463ba646a609fed96ee prov=a60f85cb37faa4beebc49e76737fc3c650daae95
+GATE PASS hrfC: athena_hrfC_a60f85cb3 md5 9d17bb28 node hpc-sm-02-11 pass1=3.722e-11 log date 12-06 18:03:19 end: Terminating on cycle limit
+2026-12-06 18:04:04 athena_hrfA_056b79109 bsg T start
+2026-12-06 18:11:34 athena_hrfA_056b79109 bsg T done: 2026-12-06 18:11:33 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.334126e+02 cycle=594 time=1.000000e+05 dt=1.291348e+02
+2026-12-06 18:11:34 athena_hrfA_056b79109 bsg A start
+2026-12-06 18:18:37 athena_hrfA_056b79109 bsg A done: 2026-12-06 18:18:37 rc=? (driver restarted; see log) end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.037021e+02 cycle=594 time=1.000000e+05 dt=1.691
+2026-12-06 18:18:37 binary A: m35mms/t9l62/m35zams dropped (ADDENDUM 2)
+2026-12-06 18:18:37 athena_hrfC_a60f85cb3 bsg T start
+2026-12-06 18:26:25 athena_hrfC_a60f85cb3 bsg T done: 2026-12-06 18:26:25 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.517971e+02 cycle=594 time=1.000000e+05 dt=1.291348e+02
+2026-12-06 18:26:25 athena_hrfC_a60f85cb3 bsg A start
+2026-12-06 18:33:42 athena_hrfC_a60f85cb3 bsg A done: 2026-12-06 18:33:42 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.222987e+02 cycle=594 time=1.000000e+05 dt=1.691550e+02
+2026-12-06 18:33:42 athena_hrfC_a60f85cb3 bsg C start
+2026-12-06 18:41:51 athena_hrfC_a60f85cb3 bsg C done: 2026-12-06 18:41:51 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.738015e+02 cycle=594 time=1.000000e+05 dt=1.691550e+02
+2026-12-06 18:41:51 athena_hrfC_a60f85cb3 m35mms T start
+2026-12-06 18:46:49 athena_hrfC_a60f85cb3 m35mms T done: 2026-12-06 18:46:49 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=2.836322e+02 cycle=250 time=3.000000e+03 dt=1.200762e+01
+2026-12-06 18:46:49 athena_hrfC_a60f85cb3 m35mms A start
+2026-12-06 18:51:50 athena_hrfC_a60f85cb3 m35mms A done: 2026-12-06 18:51:50 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=2.868977e+02 cycle=250 time=3.000000e+03 dt=1.200735e+01
+2026-12-06 18:51:50 athena_hrfC_a60f85cb3 m35mms C start
+2026-12-06 18:58:00 athena_hrfC_a60f85cb3 m35mms C done: 2026-12-06 18:57:59 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=3.554145e+02 cycle=250 time=3.000000e+03 dt=1.200735e+01
+2026-12-06 18:58:00 athena_hrfC_a60f85cb3 t9l62 T start
+2026-12-06 19:30:12 athena_hrfC_a60f85cb3 t9l62 T done: 2026-12-06 19:30:12 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=1.918092e+03 cycle=517 time=5.000000e+04 dt=5.822192e+01
+2026-12-06 19:30:12 athena_hrfC_a60f85cb3 t9l62 A start
+2026-12-06 19:58:58 athena_hrfC_a60f85cb3 t9l62 A done: 2026-12-06 19:58:58 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=1.710891e+03 cycle=517 time=5.000000e+04 dt=8.061481e+01
+2026-12-06 19:58:58 athena_hrfC_a60f85cb3 t9l62 C start
+2026-12-06 20:33:38 athena_hrfC_a60f85cb3 t9l62 C done: 2026-12-06 20:33:38 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=2.065250e+03 cycle=517 time=5.000000e+04 dt=8.061469e+01
+2026-12-06 20:33:38 athena_hrfC_a60f85cb3 m35zams T start
+2026-12-06 20:35:20 athena_hrfC_a60f85cb3 m35zams T done: 2026-12-06 20:35:20 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=8.855638e+01 cycle=202 time=7.000000e+02 dt=8.362345e-01
+2026-12-06 20:35:20 athena_hrfC_a60f85cb3 m35zams A start
+2026-12-06 20:37:08 athena_hrfC_a60f85cb3 m35zams A done: 2026-12-06 20:37:08 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=9.334538e+01 cycle=202 time=7.000000e+02 dt=8.439367e-01
+2026-12-06 20:37:08 athena_hrfC_a60f85cb3 m35zams C start
+2026-12-06 20:39:15 athena_hrfC_a60f85cb3 m35zams C done: 2026-12-06 20:39:14 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=1.128594e+02 cycle=202 time=7.000000e+02 dt=8.439368e-01
+2026-12-06 20:39:15 ALL DONE
+2026-12-06 20:39:36 C2 build start
+BUILD hrfC2 rc=0 wall=718 s TUs=285
+BUILD_OK hrfC2 md5=b88e161863cb3bdad9e2a73278b2be7b prov=d7a78c379e4184a537e0edbbc149f611d8af2bb2
+GATE PASS hrfC2: athena_hrfC2_d7a78c379 md5 b88e1618 node hpc-sm-02-11 pass1=3.722e-11 log date 12-06 20:51:55 end: Terminating on cycle limit
+2026-12-06 20:51:56 athena_hrfC2_d7a78c379 bsg C2 start
+2026-12-06 21:00:13 athena_hrfC2_d7a78c379 bsg C2 done: 2026-12-06 21:00:13 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.817028e+02 cycle=594 time=1.000000e+05 dt=1.440604e+02
+2026-12-06 21:00:13 athena_hrfC2_d7a78c379 m35mms C2 start
+2026-12-06 21:06:47 athena_hrfC2_d7a78c379 m35mms C2 done: 2026-12-06 21:06:47 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=3.799552e+02 cycle=250 time=3.000000e+03 dt=1.200761e+01
+2026-12-06 21:06:47 athena_hrfC2_d7a78c379 t9l62 C2 start
+2026-12-06 21:41:35 athena_hrfC2_d7a78c379 t9l62 C2 done: 2026-12-06 21:41:35 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=2.073317e+03 cycle=517 time=5.000000e+04 dt=6.030077e+01
+2026-12-06 21:41:35 athena_hrfC2_d7a78c379 m35zams C2 start
+2026-12-06 21:43:57 athena_hrfC2_d7a78c379 m35zams C2 done: 2026-12-06 21:43:57 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=1.184710e+02 cycle=202 time=7.000000e+02 dt=8.363052e-01
+2026-12-06 21:43:57 C2 ALL DONE

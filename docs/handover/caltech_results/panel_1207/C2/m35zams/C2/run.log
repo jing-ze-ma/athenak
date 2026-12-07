@@ -1,0 +1,3 @@
+2026-12-06 21:41:35 athena_hrfC2_d7a78c379 m35zams C2 BIN b88e161863cb3bdad9e2a73278b2be7b prov d7a78c379e4184a537e0edbbc149f611d8af2bb2 deck b093164e K: time/ndiag=1 rad_vet/time_scheme=sdirk2 rad_vet/clean_retry_budget=true time/tlim=700 time/nlim=100000 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30 rad_vet/hrflux=true rad_vet/closure_consistency=false rad_vet/clean_stag_fwb=false rad_vet/clean_stag_fwb_ring=false rad_vet/flux_cone=false rad_vet/lz_spin=false rad_vet/hrflux_rays_td=true
+2026-12-06 21:43:57 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=1.184710e+02 cycle=202 time=7.000000e+02 dt=8.363052e-01
+rst/bin before delete: 10

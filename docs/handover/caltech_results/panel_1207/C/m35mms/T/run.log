@@ -1,0 +1,3 @@
+2026-12-06 18:41:51 athena_hrfC_a60f85cb3 m35mms T BIN 9d17bb282d335463ba646a609fed96ee prov a60f85cb37faa4beebc49e76737fc3c650daae95 deck 0adb0b3e K: time/ndiag=1 time/tlim=3000 time/nlim=100000 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30
+2026-12-06 18:46:49 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=2.836322e+02 cycle=250 time=3.000000e+03 dt=1.200762e+01
+rst/bin before delete: 10

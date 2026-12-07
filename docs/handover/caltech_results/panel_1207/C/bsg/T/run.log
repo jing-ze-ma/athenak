@@ -1,0 +1,3 @@
+2026-12-06 18:18:37 athena_hrfC_a60f85cb3 bsg T BIN 9d17bb282d335463ba646a609fed96ee prov a60f85cb37faa4beebc49e76737fc3c650daae95 deck fb142cf0 K: time/ndiag=1 problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/tlim=1e5 time/nlim=100000 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30
+2026-12-06 18:26:25 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.517971e+02 cycle=594 time=1.000000e+05 dt=1.291348e+02
+rst/bin before delete: 10
