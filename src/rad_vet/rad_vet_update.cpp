@@ -241,12 +241,9 @@ void RadiationVet::WriteBack() {
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const int tf = VET_T2_F1 + dir;
     SolveFor("cln_wbface", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      Real f = fc(m,CLF_N,k,j,i);
-      if (slopes && !x.hr) kk(m,tf,k,j,i) = (f - fc(m,CLF_G,k,j,i))/h;   // (hr: cells)
-      f0(m,k,j,i) = f;
+      f0(m,k,j,i) = fc(m,CLF_N,k,j,i);   // (the slopes: the cells' F rows)
     });
   }
 
@@ -343,19 +340,15 @@ void RadiationVet::WriteBack() {
       for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
     }
     if (mdc) {
-      Real dr[3], mg[3], cf[2], wf[2];
+      Real dr[3], mg[3], cf[2];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
       const Real d = uh(m,IDN,k,j,i), s = (phc(m,k,j,i) > phx) ? 0.0 : 1.0/(h*d);
       for (int n = 0; n < 3; ++n) {
         fr(m,n,k,j,i) = s*dr[n];
         fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
         if (n >= x.nf) continue;
-        // (x.hr: no face F; the gas takes the cell force, each half cell its half)
-        if (x.hr) {
-          cf[0] = cf[1] = 0.5*dr[n];
-        } else {
-          FaceMomentumChange(xh, CLW_X, n, m, k, j, i, nullptr, cf, wf);
-        }
+        // (no face F: the gas takes the cell force, each half cell its half)
+        cf[0] = cf[1] = 0.5*dr[n];
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
@@ -372,8 +365,8 @@ void RadiationVet::WriteBack() {
     Real dg[5] = {0.0, 0.0, 0.0, 0.0, 0.0};   // update_floor_diag: eg wk wp dw rd
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, &dlz);
-      if (lzb && x.hr && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
+      CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
+      if (lzb && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
         Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         Real fp = 0.0, dp = 0.0;
         const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
@@ -408,8 +401,8 @@ void RadiationVet::WriteBack() {
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
       if (lzb) lzw(m,k,j,i) = dlz;   // (LzBook)
-      if (lzr && x.hr) {   // (the torque of its rows' physical x1 faces, HrPi's phi
-        // flux with HrLever's lever, as HrBooks: Lz_rflx)
+      if (lzr) {   // (the torque of its rows' physical x1 faces, HrPi's phi flux with
+        // HrLever's lever, as HrBooks: Lz_rflx)
         Real rb = 0.0;
         for (int s = 0; s < 2 && !x.vzero; ++s) {
           if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
@@ -417,12 +410,6 @@ void RadiationVet::WriteBack() {
                 HrPi(xh, CLW_X, 0, 2, m, k, j, i, s);
         }
         lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
-      } else if (lzr) {
-        Real rb = 0.0;
-        for (int s = 0; s < 2 && !x.vzero && (i == is || i == ie); ++s) {
-          FaceStress(xh, CLW_X, 2, m, k+s, j, i, true, &rb);
-        }
-        lzq(m,k,j,i) = 0.5*h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
       }
       // the kinetic energy the gas gains (the E row's W at convergence); with wb_arad wr,
       // the reference work at the velocity after the kick, which E pays
@@ -615,11 +602,11 @@ void RadiationVet::WriteBack() {
       Real fv[3];
       CellVector(x, m, k, j, i, c, fv);
       ToHydroFrame(x, m, k, j, i, fv);
-      Real hv[3] = {0.0, 0.0, 0.0};   // (the cell F rows', frame of y on cs)
-      for (int d = 0; d < 3 && x.hr; ++d) hv[d] = x.hrf(m,d,k,j,i);
-      if (x.hr) ToHydroFrame(x, m, k, j, i, hv);
+      Real hv[3];   // (the cell F rows', frame of y on cs)
+      for (int d = 0; d < 3; ++d) hv[d] = x.hrf(m,d,k,j,i);
+      ToHydroFrame(x, m, k, j, i, hv);
       for (int d = 0; d < 3; ++d) {
-        u0_(m,VET_F1+d,k,j,i) = x.hr ? hv[d] : fv[d];   // (x.hr: cell F)
+        u0_(m,VET_F1+d,k,j,i) = hv[d];   // (cell F)
         if (!xh.hi) phq(m,d,k,j,i) = fv[d];   // no split: Phi is the face momentum
       }
     }

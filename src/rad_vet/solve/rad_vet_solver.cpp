@@ -33,9 +33,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceCoefficients
-//! \brief per face: blend weight w(C1), theta, old-vector flux G and h+_f = H+_f/J_L,
-//! h-_f = H-_f/J_R (H+- minmod-reconstructed from the upwind side; cubed sphere: about
-//! the face normal).  |h+-_f| <= 1 keeps the operator an M-matrix
+//! \brief per face: blend weight w(C1), theta, old-vector flux G and the upwind cells'
+//! own half ranges h+_f, h-_f (cubed sphere: about the face normal)
 
 void RadiationVet::FaceCoefficients() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -45,28 +44,15 @@ void RadiationVet::FaceCoefficients() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   const Real h = dt_sub, c = c_light;
   const Real c1lo = cln_c0, c1hi = cln_c1;
-  const bool stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   auto cs = cln_s;
   auto op = opac;
-  auto inc = t2inc;
-  const bool fsk = true;
   // (cubed sphere: seam ghost opacities from the neighbour's cells: single-valued faces)
   if (pmy_pack->pmesh->use_cubed_sphere) {
     GhostFill(opac, 0, opac.extent_int(1), false);
   }
-  auto gn = cln_gn;
-  auto fi = cln_fvi;
-  auto dv = cln_fvd;
-  auto fh = cln_fh;
   auto x1f = pmy_pack->pcoord->xx1f;
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
-  const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
-  const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
-  const bool htt = true;       // (telegraph faces: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
-  // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
-  const int nd = (pmy_pack->pmesh->use_cubed_sphere)
-                 ? cln_fvn : 0;
 
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
@@ -74,7 +60,6 @@ void RadiationVet::FaceCoefficients() {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const int tf = VET_T2_F1 + dir;
 
     SolveFor<0, ATHENA_LB_FACECOEF>("cln_facecoef", nmb1, ks, ke+dk, js, je+dj, is,
                                     ie+di,
@@ -85,112 +70,19 @@ void RadiationVet::FaceCoefficients() {
                            ThinG(*px, dir, m, k, j, i, kl, jl, il));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
-      // (x.hr: the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
-      fc(m,CLF_G,k,j,i) = f0(m,k,j,i) + ((stage && !px->hr) ? inc(m,tf,k,j,i) : 0.0);
-      if (fsk) fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
-
-      // rays' half-range fluxes H+ = h+ J (from the left) and H- = h- J (from the right)
-      auto hp = [&](const int kk, const int jj, const int ii) {
-        return cs(m,CLN_HP+dir,kk,jj,ii)*cs(m,CLN_J,kk,jj,ii);
-      };
-      auto hm = [&](const int kk, const int jj, const int ii) {
-        return cs(m,CLN_HM+dir,kk,jj,ii)*cs(m,CLN_J,kk,jj,ii);
-      };
-      auto minmod = [](const Real a, const Real b) {
-        return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
-      };
-      if (px->hr) {
-        // (the upwind cells' own half ranges, the rays' face sums; w also 1 where
-        // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
-        // (x2: the streaming is HrStream's)
-        // (cs: each cell's family q about the face and the sign of its normal, CsSlot)
-        Real sl = 1.0, sr = 1.0;
-        const int ql = px->cub ? CsSlot(*px, dir, m, k, j, i, kl, jl, il, false, sl)/2
-                               : dir;
-        const int qr = px->cub ? CsSlot(*px, dir, m, k, j, i, k, j, i, false, sr)/2 : dir;
-        fc(m,CLF_HP,k,j,i) = !(dir == 0 || px->hgd) ? 0.0 : (sl > 0.0) ?
-            cs(m,CLN_HP+ql,kl,jl,il) : -cs(m,CLN_HM+ql,kl,jl,il);
-        fc(m,CLF_HM,k,j,i) = !(dir == 0 || px->hgd) ? 0.0 : (sr > 0.0) ?
-            cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
-        // (sph: 1/dl of the face's normal, a length; cs: the centres' distance)
-        const Real il = px->cub ? 1.0/px->dxf[dir](m,k,j,i) :
-            !px->sph ? InvDx(*px, dir, m) :
-            ((dir == 0) ? 1.0/(px->x1v(m,i) - px->x1v(m,i-1)) : InvDx(*px, dir, m)/
-             (px->x1v(m,i)*((dir == 1) ? 1.0 : px->tg(m,2,j))));
-        if (!htt) fc(m,CLF_W,k,j,i) = fmax(fc(m,CLF_W,k,j,i),
-                                           exp(-SQR(chi/(kHrTau0*il))));
-        return;
-      }
-      const Real hpl = hp(kl,jl,il);
-      const Real hpf = hpl + 0.5*minmod(hpl - hp(kl-dk,jl-dj,il-di), hp(k,j,i) - hpl);
-      const Real hmr = hm(k,j,i);
-      const Real hmf = hmr - 0.5*minmod(hmr - hm(kl,jl,il), hm(k+dk,j+dj,i+di) - hmr);
-      const Real jl_ = cs(m,CLN_J,kl,jl,il), jr_ = cs(m,CLN_J,k,j,i);
-      fc(m,CLF_HP,k,j,i) = (jl_ > 0.0) ? fmin(fmax(hpf/jl_, 0.0), 1.0)
-                                       : cs(m,CLN_HP+dir,kl,jl,il);
-      fc(m,CLF_HM,k,j,i) = (jr_ > 0.0) ? fmax(fmin(hmf/jr_, 0.0), -1.0)
-                                       : cs(m,CLN_HM+dir,k,j,i);
-      // (scale h+ by H+_f/H+_L, H+_f = wl H+_L + wr H+_R (HcTauW),
-      // factor in [1/2, 2], blended by eps = min(kappa_P/chi, 1) of the face (h- alike);
-      // radial faces on curved meshes, all on Cartesian)
-      auto jse = [&]() {
-        if (!(dir == 0 || !(px->sph || px->cub))) return;
-        auto ep = [&](const int kk, const int jj, const int ii) {
-          const Real ct = op(m,VET_OP_T,kk,jj,ii);
-          return (ct > 0.0) ? fmin(op(m,VET_OP_P,kk,jj,ii)/ct, 1.0) : 1.0;
-        };
-        const Real wt = fmin(ep(kl,jl,il), ep(k,j,i));
-        Real wl, wr;
-        HcTauW(*px, dir, m, k, j, i, wl, wr);
-        const Real ppl = hp(kl,jl,il), ppr = fmax(hp(k,j,i), 0.0);
-        const Real mml = fmin(hm(kl,jl,il), 0.0), mmr = hm(k,j,i);
-        auto &fp = fc(m,CLF_HP,k,j,i), &fm = fc(m,CLF_HM,k,j,i);
-        if (ppl > 0.0 && fp > 0.0) {
-          const Real ph = fmin(fmax(wl + wr*ppr/ppl, 0.5), 2.0);
-          fp += wt*(fmin(fp*ph, 1.0) - fp);
-        }
-        if (mmr < 0.0 && fm < 0.0) {
-          const Real ph = fmin(fmax(wr + wl*mml/mmr, 0.5), 2.0);
-          fm += wt*(fmax(fm*ph, -1.0) - fm);
-        }
-      };
-      if (nd == 0) {
-        jse();
-        return;
-      }
-      // (cubed sphere: about the face normal from the FV intensities of L and R, so a
-      // seam face takes the same h+- on both sides)
-      // (J_L, J_R, H+_L, H-_R as scalars: nvcc -O3 miscompiles a runtime-indexed local)
-      if (fho) {   // (each cell's value out through this face, in its own axes)
-        Real s;
-        const int nl = CsSlot(*px, dir, m, k, j, i, kl, jl, il, false, s);
-        const int nr = CsSlot(*px, dir, m, k, j, i, k, j, i, false, s);
-        fc(m,CLF_HP,k,j,i) = (nl & 1) ? cs(m,CLN_HO+nl/2,kl,jl,il)
-                                      : -cs(m,CLN_HO+3+nl/2,kl,jl,il);
-        fc(m,CLF_HM,k,j,i) = (nr & 1) ? -cs(m,CLN_HO+nr/2,k,j,i)
-                                      : cs(m,CLN_HO+3+nr/2,k,j,i);
-        jse();
-        return;
-      }
-      Real jl0 = 0.0, jr0 = 0.0, hp0 = 0.0, hm0 = 0.0;
-      if (fsc) {
-        jl0 = fh(m,4*dir,k,j,i);
-        hp0 = fh(m,4*dir+2,k,j,i);
-        hm0 = fh(m,4*dir+3,k,j,i);
-        jr0 = fh(m,4*dir+1,k,j,i);
-      }
-      for (int d = 0; d < nd && !fsc; ++d) {
-        Real mu = 0.0;
-        for (int b = 0; b < 3; ++b) mu += dv(d,b)*gn.At<CLG_N>(m,3*dir+b,k,j,i);
-        const Real wl = dv(d,3)*fi(m,d,kl,jl,il), wr = dv(d,3)*fi(m,d,k,j,i);
-        jl0 += wl;
-        jr0 += wr;
-        if (mu > 0.0) hp0 += wl*mu;
-        if (!(mu > 0.0)) hm0 += wr*mu;
-      }
-      fc(m,CLF_HP,k,j,i) = (jl0 > 0.0) ? hp0/jl0 : 0.25;
-      fc(m,CLF_HM,k,j,i) = (jr0 > 0.0) ? hm0/jr0 : -0.25;
-      jse();
+      // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
+      fc(m,CLF_G,k,j,i) = f0(m,k,j,i);
+      fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
+      // (the upwind cells' own half ranges, the rays' face sums; x2: the streaming is
+      // HrStream's; cs: each cell's family q about the face and the sign of its normal,
+      // CsSlot)
+      Real sl = 1.0, sr = 1.0;
+      const int ql = px->cub ? CsSlot(*px, dir, m, k, j, i, kl, jl, il, false, sl)/2
+                             : dir;
+      const int qr = px->cub ? CsSlot(*px, dir, m, k, j, i, k, j, i, false, sr)/2 : dir;
+      fc(m,CLF_HP,k,j,i) = (sl > 0.0) ? cs(m,CLN_HP+ql,kl,jl,il)
+                                      : -cs(m,CLN_HM+ql,kl,jl,il);
+      fc(m,CLF_HM,k,j,i) = (sr > 0.0) ? cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
     });
   }
 }
@@ -294,10 +186,8 @@ void RadiationVet::PreconditionerSetup() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *pxw;)   // (in device memory: no per-thread copy)
       FaceWeights(x, dir, m, k, j, i, fc(m,CLF_QL,k,j,i), fc(m,CLF_QL+1,k,j,i));
-      const Real th = fc(m,CLF_TH,k,j,i);   // (FaceCross)
-      fc(m,CLF_QL+2,k,j,i) = (x.xq >= 0) ? 0.0 : (x.hr ?
-          -(1.0 - fc(m,CLF_W,k,j,i))*HrDiffusion(x, dir, m, k, j, i) :
-          -(1.0 - fc(m,CLF_W,k,j,i))*th*x.h*x.c*x.c);
+      fc(m,CLF_QL+2,k,j,i) = (x.xq >= 0) ? 0.0 :   // (FaceCross)
+          -(1.0 - fc(m,CLF_W,k,j,i))*HrDiffusion(x, dir, m, k, j, i);
     });
   }
   x.fwc = true;

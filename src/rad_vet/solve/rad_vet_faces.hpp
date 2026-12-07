@@ -277,8 +277,8 @@ KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  if (x.hff && !x.hi) {
-    // (hff: the telegraph branch's memory theta F_v^n, always implicit upwind,
+  if (!x.hi) {
+    // (the telegraph branch's memory theta F_v^n, always implicit upwind,
     // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
     // second order (E^n: first); br: without its 1 - w, HrBranch)
@@ -424,8 +424,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  // (x.hr without x.hgd: no area form)
-  if (x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
+  if (x.hi || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
     return;
   }
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
@@ -462,16 +461,14 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrDiffusion
-//! \brief the steady diffusion coefficient c/chi_f of the qd LO's (1 - w) share, from
-//! theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there).  hff: the telegraph's
-//! h c^2 theta = 1/(1/(c^2 h) + chi_f/c) (its memory: MemoryUpwind)
+//! \brief the diffusion coefficient of the qd LO's (1 - w) share: the telegraph's
+//! h c^2 theta = 1/(1/(c^2 h) + chi_f/c), theta = 1/(1 + h c chi_f) (its memory:
+//! MemoryUpwind)
 
 KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                  const int i) {
-  const Real t = x.fc[dir](m,CLF_TH,k,j,i);
-  if (x.hff) return x.h*x.c*x.c*HrTh(x, t, 1);
-  return (t < 1.0) ? x.h*x.c*x.c*t/(1.0 - t) : 0.0;
+  return x.h*x.c*x.c*HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -498,7 +495,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   al = 0.0;
   ar = 0.0;
   // (an open r end's net outflow h+ + h- in area form, as AreaStream)
-  const bool ba = dir == 0 && (x.sph || x.cub) && (!x.hr || x.hgd);
+  const bool ba = dir == 0 && (x.sph || x.cub);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
@@ -506,7 +503,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
     // (an open end carries a E, the end cell's on outflow)
-    if (x.upw && x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
+    if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
       ar += fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i), 0.0);
     }
     return;
@@ -516,7 +513,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     al = x.c*x.cs(m,CLN_HP+dir,kl,jl,il);
     if (ba) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
-    if (x.upw && x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
+    if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
       al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
     }
     return;
@@ -528,8 +525,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
   const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  const Real gs = x.hr ? (1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
-                       : (1.0 - w)*th*x.h*x.c*x.c;
+  const Real gs = (1.0 - w)*HrDiffusion(x, dir, m, k, j, i);
   if (x.sph) {
     al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
     ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
@@ -563,7 +559,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     ar += br;
     // (where al < 0 or ar > 0, the least donor-cell share phi that
     // restores the M-matrix, continuous; AdvectCorr adds phi x the rest, lagged)
-    if (x.upw && !(al >= 0.0 && ar <= 0.0)) {
+    if (!(al >= 0.0 && ar <= 0.0)) {
       auto need = [](const Real c, const Real d) {   // least p >= 0 with c + p d >= 0
         return (c >= 0.0) ? 0.0 : ((d > 0.0) ? -c/d : 1.0);
       };
@@ -745,11 +741,8 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
   if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
   }
-  const Real w = FaceW(x, dir, m, k, j, i);
-  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
-                 (x.hr ? -(1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
-                       : -(1.0 - w)*th*x.h*x.c*x.c);
+                 -(1.0 - FaceW(x, dir, m, k, j, i))*HrDiffusion(x, dir, m, k, j, i);
   return g*FaceStress(x, e, dir, m, k, j, i, false);
 }
 
@@ -810,15 +803,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
       return x.beam(m,k-x.ks,j-x.js);
     }
-    const bool up = x.upw && x.feedback && !x.hi;
+    const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
                               0.0) : 0.0;
-    // (sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
-    // cs: DivW's radial area; and the bath the gas carries in, as below)
-    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
-      return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i) +
-             ab*x.ebath[2*dir];
-    }
     return 0.25*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
@@ -826,13 +813,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_FLUX) return dir ? x.ifx2[1](m,k,i) :
         x.iflux[1];
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-    const bool up = x.upw && x.feedback && !x.hi;
+    const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)
                        : 0.0;
-    if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
-      return -x.c*x.hrb(m,1,k,j)*x.vol(m,k,j,il)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i) +
-             ab*x.ebath[2*dir+1];
-    }
     return -0.25*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
   // (explicit share of the lagged fluxes, XSplit)
@@ -841,9 +824,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real tr = x.fc[dir](m,CLF_TH,k,j,i), th = (1.0 - w)*HrTh(x, tr, 1);
   const Real tg = th;
-  // (x.hr: the steady diffusion flux, no memory of F)
-  Real s = x.hr ? 0.0 : tg*x.fc[dir](m,CLF_G,k,j,i);
-  if (MemoryUpwind(x, dir, m, k, j, i) != 0.0) s = 0.0;   // (upwind, implicit)
+  Real s = 0.0;   // (the steady diffusion flux, no memory of F)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                       FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*
@@ -859,7 +840,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     }
   }
   // (the advective share 1 - theta_d of an upwind face, FaceWeights)
-  if (x.upw && x.feedback) {
+  if (x.feedback) {
     Real al, ar, phi = 0.0;   // (phw: the caller's phi of these args, FaceFlux)
     if (phw)
       phi = *phw;

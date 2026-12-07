@@ -501,96 +501,46 @@ Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int
 //----------------------------------------------------------------------------------------
 //! \fn void CellMomentumChange
 //! \brief the radiation's momentum change of cell (k,j,i) over the stage in
-//! FaceFrameGasMomentum's components (mag: the terms' size). x.hr: the cell F rows'
-//! absorption; else the cell's shares of its faces' (FaceMomentumChange), on the cubed
-//! sphere combined by CsVector (weights 1/2) with dlz = -V R (dF_phi/c^2 + dp_phi) booked
-//! as the radiation's (LzBook; lateral faces are no phi faces); 3-D spherical polar: dlz
-//! of the phi faces, which telescopes to the L_z crossing the boundaries.
+//! FaceFrameGasMomentum's components (mag: the terms' size): the cell F rows'
+//! absorption
 
-template <bool kFs = false>
 KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
-                               const int j, const int i, Real dm[3], Real mag[3],
-                               Real *dlz = nullptr) {
-  // the gas takes the cell F rows' absorption h chi_T F/c (cs: hr_f Cartesian; the
-  // callers take it to the hydro's)
-  if (x.hr) {
-    // (the cell F row's source, h chi_T (F - a E)/c less h HrBeta)
-    for (int d = 0; d < 3; ++d) {
-      const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
-      dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
-      if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
-    }
-    if (x.cub) {   // (as CsVector: the part along the x1 faces' normal K (the cell's
-      // solid-angle centroid) goes along r_hat, c/(K.r_hat), in the meridional plane:
-      // the phi part and L_z stay exact)
-      Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
-      CsFrame(x, m, k, j, i, q);
-      for (int c = 0; c < 3; ++c) {
-        for (int b = 0; b < 2; ++b) kc[b] += x.g.At<CLG_N>(m,c,k,j,i)*q[b][c];
-        for (int b = 0; b < 3; ++b) f[b] += dm[c]*q[b][c];
-      }
-      const Real kn = std::sqrt(kc[0]*kc[0] + kc[1]*kc[1]);
-      const Real a = (f[0]*kc[0] + f[1]*kc[1])/kn;
-      f[0] += a*(kn/kc[0] - kc[0]/kn);
-      f[1] -= a*kc[1]/kn;
-      for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
-    }
-    // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
-    // test has the terms' scale, not the net force's)
-    for (int d = 0; d < 3; ++d) {
-      mag[d] = fabs(dm[d]);
-      const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-      for (int s = 0; s < 2 && d < x.nf; ++s) {
-        const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
-        const Real id = x.geo ? 1.0/x.dxf[d](m,kf,jf,iff) : InvDx(x, d, m);
-        mag[d] += 0.5*x.h*id*(fabs(x.cs(m,CLN_D11+d,kf,jf,iff)*x.w(m,e,kf,jf,iff)) +
-                  fabs(x.cs(m,CLN_D11+d,kf-dk,jf-dj,iff-di)*x.w(m,e,kf-dk,jf-dj,iff-di)));
-      }
-    }
-    return;
-  }
-  Real cf[6], wf[6];
+                               const int j, const int i, Real dm[3], Real mag[3]) {
+  // the gas takes the cell F rows' absorption, h chi_T (F - a E)/c less h HrBeta (cs:
+  // hr_f Cartesian; the callers take it to the hydro's)
   for (int d = 0; d < 3; ++d) {
-    mag[d] = 0.0;
-    dm[d] = (d < x.nf) ? FaceMomentumChange<kFs>(x, e, d, m, k, j, i, &mag[d],
-                                                 &cf[2*d], &wf[2*d]) : 0.0;
+    const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
+    dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
+    if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
-  if (!x.cub) {
-    if (dlz && x.sph && x.nf > 2) {
-      Real df[2];
-      for (int s = 0; s < 2; ++s) {
-        const Real f = (kFs || x.fs) ? x.fc[2](m,CLF_N,k+s,j,i)
-                                     : FaceFlux(x, e, 2, m, k+s, j, i, true);
-        df[s] = f - x.fc[2](m,CLF_G,k+s,j,i);
-      }
-      *dlz = (-0.5*(df[0] + df[1])/(x.c*x.c) - dm[2])*x.vol(m,k,j,i)*x.x1v(m,i)*
-             x.tg(m,2,j);
+  if (x.cub) {   // (as CsVector: the part along the x1 faces' normal K (the cell's
+    // solid-angle centroid) goes along r_hat, c/(K.r_hat), in the meridional plane:
+    // the phi part and L_z stay exact)
+    Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
+    CsFrame(x, m, k, j, i, q);
+    for (int c = 0; c < 3; ++c) {
+      for (int b = 0; b < 2; ++b) kc[b] += x.g.At<CLG_N>(m,c,k,j,i)*q[b][c];
+      for (int b = 0; b < 3; ++b) f[b] += dm[c]*q[b][c];
     }
-    return;
+    const Real kn = std::sqrt(kc[0]*kc[0] + kc[1]*kc[1]);
+    const Real a = (f[0]*kc[0] + f[1]*kc[1])/kn;
+    f[0] += a*(kn/kc[0] - kc[0]/kn);
+    f[1] -= a*kc[1]/kn;
+    for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
   }
-  Real dv[3], q[3][3];
-  const Real hw[6] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
-  CsVector(x, m, k, j, i, cf, hw, dv);
-  const Real rc = CsFrame(x, m, k, j, i, q);
-  const Real dr = q[0][0]*dv[0] + q[0][1]*dv[1] + q[0][2]*dv[2];
-  const Real dt = q[1][0]*dv[0] + q[1][1]*dv[1] + q[1][2]*dv[2];
-  const Real dp = q[2][0]*dv[0] + q[2][1]*dv[1] + q[2][2]*dv[2];
-  if (dlz) {
-    const Real one[6] = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
-    Real df[6], fd[3];
-    for (int d = 0; d < 6; ++d) {
-      const int n = d/2, kf = k + (d%2)*(n == 2), jf = j + (d%2)*(n == 1);
-      const int iff = i + (d%2)*(n == 0);
-      const Real f = (kFs || x.fs) ? x.fc[n](m,CLF_N,kf,jf,iff)
-                                   : FaceFlux(x, e, n, m, kf, jf, iff, true);
-      df[d] = f - x.fc[n](m,CLF_G,kf,jf,iff);
+  // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
+  // test has the terms' scale, not the net force's)
+  for (int d = 0; d < 3; ++d) {
+    mag[d] = fabs(dm[d]);
+    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    for (int s = 0; s < 2 && d < x.nf; ++s) {
+      const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+      const Real id = x.geo ? 1.0/x.dxf[d](m,kf,jf,iff) : InvDx(x, d, m);
+      mag[d] += 0.5*x.h*id*(fabs(x.cs(m,CLN_D11+d,kf,jf,iff)*x.w(m,e,kf,jf,iff)) +
+                fabs(x.cs(m,CLN_D11+d,kf-dk,jf-dj,iff-di)*x.w(m,e,kf-dk,jf-dj,iff-di)));
     }
-    CsVector(x, m, k, j, i, df, one, fd);
-    *dlz = (-(q[2][0]*fd[0] + q[2][1]*fd[1] + q[2][2]*fd[2])/(x.c*x.c) - dp)*
-           x.vol(m,k,j,i)*rc;
   }
-  for (int b = 0; b < 3; ++b) dm[b] = dr*q[0][b] + dt*q[1][b] + dp*q[2][b];
 }
 
 }  // namespace radvet

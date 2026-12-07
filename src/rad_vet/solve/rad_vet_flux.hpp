@@ -90,10 +90,10 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   };
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = x.fc[dir](m,CLF_W,kf,jf,iff);
-    // (hpt: D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
+    // (D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
     // opacity jump keeps a diffusive cell F = -c grad P/chi)
     Real wl = 0.5, wr, tg[4];
-    if (x.hpt && (dir == 0 || !(x.sph || x.cub))) {
+    if (dir == 0 || !(x.sph || x.cub)) {
       HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }

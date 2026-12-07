@@ -263,16 +263,10 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
-  x.hr = true;
-  x.hgd = true;
-  x.hpt = true;
-  x.hff = true;
   x.hrf = hr_f;
   x.hrg = hr_g;
-  x.hrb = hr_b;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
-  x.upw = true;
   x.op = opac;
   x.nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   x.is = indcs.is;

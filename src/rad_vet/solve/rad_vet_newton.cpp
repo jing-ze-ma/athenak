@@ -49,9 +49,8 @@ static void ReduceMax(Real &a, Real &b, Real &c) {
 //! \fn void VelocityCell
 //! \brief VelocityUpdate's cell (k,j,i): the momentum change (CLW_DM), the advective
 //! coefficients of the new velocity if fa (CLW_A1), and the maxima of |dv|, |v| and the
-//! force scale; kFs: F known from the F solve (xh.fs, xh.fa)
+//! force scale
 
-template <bool kFs>
 KOKKOS_INLINE_FUNCTION
 static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
                          const SolveArgs &xa,
@@ -64,7 +63,7 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
                          Real &dv_max, Real &v_max, Real &fv_max) {
   const Real d = uh(m,IDN,k,j,i);
   Real v2 = 0.0, dmv[3], mg[3], pg[3], rf[3];
-  CellMomentumChange<kFs>(xh, CLW_EK, m, k, j, i, dmv, mg);
+  CellMomentumChange(xh, CLW_EK, m, k, j, i, dmv, mg);
   FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
   RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
   for (int dir = 0; dir < 3; ++dir) {
@@ -426,7 +425,7 @@ Real RadiationVet::VelocityUpdate() {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh, &xa = *pxa;)   // device memory
     int m, k, j, i;
     cell(idx, m, k, j, i);
-    VelocityCell<false>(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, false, m,
+    VelocityCell(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, false, m,
                         k, j, i, dv_max, v_max, fv_max);
   }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
   ReduceMax(dvmax, vmax, fvmax);
@@ -592,7 +591,7 @@ void RadiationVet::FaceBracket() {
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if ((dir == 0 || !(x.sph || x.cub)) && !(x.hgd && x.cub)) {
+      if (!x.cub && (dir == 0 || !x.sph)) {
         const int il = i - di;
         auto hc = [&](const int kk, const int jj, const int ii) {
           return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*

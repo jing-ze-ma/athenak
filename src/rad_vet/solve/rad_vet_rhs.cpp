@@ -163,7 +163,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   const Real eps_ = std::numeric_limits<Real>::epsilon();
   ParForLb<ATHENA_LB_RHS>("cln_rhs", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
+    const SolveArgs &x = *px;   // in device memory: no per-thread copy
     const auto &eos = *peos;
     const Real t = x.w(m,CLW_T,k,j,i);
     const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
@@ -171,28 +171,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     Real eg = 0.0, wq = 0.0;
     bool gr = false;
     if (x.feedback) {
-      Real b2 = 0.0, ba = 0.0, by = 0.0, bp = 0.0, y2 = 0.0, fs[3] = {0.0, 0.0, 0.0};
-      // the faces' F, which the gas takes
-      auto ff = [&](const int d, const int kk, const int jj, const int ii) {
-        return xh.fc[d](m,CLF_N,kk,jj,ii);
-      };
-      for (int n = 0; n < x.nf; ++n) {
-        for (int sd = 0; sd < 2; ++sd) {
-          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-          fs[n] += ff(n, kf, jf, iff);
-        }
-      }
-      if (x.cub) {   // the cell's flux vector (CellVector)
-        Real c[6];
-        for (int d = 0; d < 3; ++d) {
-          c[2*d] = ff(d, k, j, i);
-          c[2*d+1] = ff(d, k+(d == 2), j+(d == 1), i+(d == 0));
-        }
-        CellVector(x, m, k, j, i, c, fs);
-        for (int d = 0; d < 3; ++d) fs[d] *= 2.0;
-      }
-      // (the cell F rows' F, which the gas takes; their a E the cell's, sb below)
-      for (int d = 0; d < 3 && x.hr; ++d) fs[d] = 2.0*x.hrf(m,d,k,j,i);
+      Real b2 = 0.0, ba = 0.0, by = 0.0, y2 = 0.0, fs[3];
+      // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
+      for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.hrf(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
         if (n < x.nf) by += bt*0.5*fs[n]/x.c;
@@ -200,24 +181,19 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
-      if (x.hr) bp = ba*x.w(m,CLW_EK,k,j,i);
       // y realisable, |y| <= E; the gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       if (y2 > SQR(ek)) by *= ek/std::sqrt(y2);
       gm = 1.0 - 0.5*b2;
-      sb = hcke*((0.5*b2 - ba)*x.w(m,CLW_EK,k,j,i) + 2.0*by);
-      // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E taken
-      // face by face, not as the faces' mean F less the cell's a E (at a front these
-      // differ by the neighbour's a E, a lagged source the iteration could not settle)
+      // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
       dop = 0.5*b2 + ba;
-      if (x.hr) sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
+      const Real bp = ba*x.w(m,CLW_EK,k,j,i);
+      sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
       // the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
       // of a hot neighbour through a cold opaque cell is no flux of its E); gas: same sb
-      if (x.hr) {
-        const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
-        sb = s0 + fmin(fmax(sb - s0, -sl), sl);
-      }
-      if (x.hr) x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
+      const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
+      sb = s0 + fmin(fmax(sb - s0, -sl), sl);
+      x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb
     }
     const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*gm;
@@ -273,11 +249,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // the Doppler part hcke dop E of sb is taken in the Newton step as the
       // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
       // the lagged term diverges
-      if (x.hr) {
-        const Real dc = fmin(fmax(dop, 0.0), 1.0);
-        rr += dc*(1.0 - rr);
-        x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
-      }
+      const Real dc = fmin(fmax(dop, 0.0), 1.0);
+      rr += dc*(1.0 - rr);
+      x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
       // work of the radiation force on the gas, (v_old + dm/(2 rho)).dm: exactly the
       // kinetic energy the gas gains; with wb_arad also the reference force's work
       // h rho arad_ref.v at the iterate's velocity

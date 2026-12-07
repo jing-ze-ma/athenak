@@ -1623,8 +1623,6 @@ class RadiationVet {
   void HrTdBase();
   DvceArray5D<Real> hr_f;         // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> hr_g;         // the rays' flux factor (cs: frame of y)
-  // sph: the rays' inflow sum_d w_d B_d of the x1 end cells (m, low/high, k, j)
-  DvceArray4D<Real> hr_b;
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
   void HrFaceF();

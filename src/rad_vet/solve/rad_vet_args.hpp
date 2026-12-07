@@ -187,9 +187,6 @@ constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vect
 constexpr int CLN_HO = CLN_KP;
 constexpr int CLN_NHO = CLN_HO + 6;
 
-// optical depth of a face below which its LO flux is the rays' half ranges
-constexpr Real kHrTau0 = 0.1;
-
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
 KOKKOS_INLINE_FUNCTION
@@ -319,16 +316,10 @@ struct SolveArgs {
   DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
   DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   bool fa;                     // store the faces' momentum terms (CLF_PT, FaceDrag)
-  bool upw;                    // donor-cell advective flux
   bool fwc;                    // al, ar and the cross factor from CLF_QL
-  bool hr;                     // the qd LO (HrCellFlux) from the rays' half ranges
-  bool hgd = false;            // (every face the upwind cells' own half ranges)
-  bool hpt = false;            // (HrPi's D E faces in optical depth)
-  bool hff;                    // face F = Phi, telegraph branch (HrFaceF)
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
   DvceArray5D<Real> hrf;       // (the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> hrg;       // (sph, cs: the rays' flux factor, m, 3, k, j, i)
-  DvceArray4D<Real> hrb;       // (sph: the rays' x1 end inflow, m, 2, k, j)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;
