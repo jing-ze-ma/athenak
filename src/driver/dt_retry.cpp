@@ -667,11 +667,6 @@ bool DtRetry::Failed(Mesh *pm) {
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }
-  // (hrflux: the fresh start's step again with its end state's closure, ClosureRedo)
-  if (!vet->dtr_fail && vet->ClosureRedo()) {
-    vet->dtr_fail = true;
-    vet->dtr_why = 10;
-  }
   return vet->dtr_fail;
 }
 
@@ -681,8 +676,8 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   const int why = vet->dtr_why;
   const Real res = vet->dtr_resid;
   const Real dto = pm->dt;
-  const Real f = (why == 9) ? force_fac_ : ((why == 10) ? 1.0 : fac_);
-  ncut_ += (why != 10);
+  const Real f = (why == 9) ? force_fac_ : fac_;
+  ncut_ += 1;
   nretry_ += 1;
   if (ncut_ > maxcut_) {
     if (global_variable::my_rank == 0) {
@@ -718,7 +713,6 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   for (auto &e : ent_) {e->Restore();}
   Kokkos::fence();
   vet->DtRetryAfterRestore();
-  if (why == 10) vet->ClosureRedoSet();
   // (vkick_be_retry bookkeeping); set after the put-back, which
   // (generated visitor) rolls dtr_ncut back to its cycle-start value
   vet->dtr_ncut = ncut_;
@@ -766,8 +760,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
                                "masked_resid>implicit_resid_fatal_masked", "eint<=0",
                                "?", "vkick", "floor_pay_unpaid", "efloor_column",
                                "forced"};
-  // (10: ClosureRedo prints its own line; the step is not retried for a failure)
-  if (global_variable::my_rank == 0 && why != 10) {
+  if (global_variable::my_rank == 0) {
     std::cout << "DT_RETRY cycle=" << pm->ncycle << " t=" << pm->time << " dt " << dto
               << " -> " << dtn << " reason=" << whys[std::min(std::max(why, 0), 9)]
               << " resid=";

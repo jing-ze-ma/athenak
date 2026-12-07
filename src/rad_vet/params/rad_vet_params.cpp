@@ -487,10 +487,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // gas_opac_passes: opacities of passes 0 .. N-1, then frozen
     cln_optn = pin->GetOrAddInteger("rad_vet","gas_opac_passes",3);
-    // staggered: energy flux apart from the face momentum (split), face momentum of its
-    // own F (fsolve), donor-cell advective share (upwind)
-    cln_split = true;
-    cln_fsolve = cln_upw = cln_split;
     // face_thin: the bracket's ray correction in the face half ranges, realisable
     // (FaceBracket)
     cln_thinf = pin->GetOrAddBoolean("rad_vet","face_thin",

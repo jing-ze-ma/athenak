@@ -114,7 +114,7 @@ void RadiationVet::WriteBack() {
   GhostFill(cln_w, CLW_X, 1);
   CsLateralStress(CLW_X);
   SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = cln_split;   // split: the faces store the momentum state
+  xh.hi = true;   // split: the faces store the momentum state
   auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
   if (marena_k2 && t2_solve == VET_T2S_STAGE1) {   // (as its own allocation: 0 elsewhere)
     Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
@@ -226,7 +226,7 @@ void RadiationVet::WriteBack() {
   }
   // the cell F rows and the face energy flux (lateral sums of X: above)
   HrCellFlux(CLW_X);
-  if (hr_tg) HrFaceF();
+  HrFaceF();
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (CsFaceTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);

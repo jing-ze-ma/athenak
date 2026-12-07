@@ -159,7 +159,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  const int ns = NumClosureSlots(cub, cln_rfh, csc_hr);   // the slots of cln_s
+  const int ns = NumClosureSlots(cub, cln_rfh, true);   // the slots of cln_s
   const int kb = KpSlot(cub), nl = (ns > kb) ? ns - kb + CLN_KP : ns;   // the file's
   int nf = 0;
   for (int n = 0; n < CLN_NQ; ++n) fm[n] = -1;
@@ -379,7 +379,7 @@ void RadiationVet::RingMoments() {
   }
   // I^n's shells once the cut is known, as ScSweepPost
   auto tdbase = [this]() {
-    if (hr_td) {vgd_tds.is_allocated() ? HrTdBase() : HrTdInit();}
+    vgd_tds.is_allocated() ? HrTdBase() : HrTdInit();
   };
   if (fuse) {
     const int qa = (cln_fvblk[0] < cln_fvblk[1]) ? 0 : 1, qb = 1 - qa;
@@ -411,11 +411,11 @@ void RadiationVet::RingMoments() {
       ScCutSet();
       if (!fuse) tdbase();
       if (!fuse) ScSweepX1();
-      if (hr_td && p == nr) HrTdKeep();   // the current set's I^n
+      if (p == nr) HrTdKeep();   // the current set's I^n
       if (cln_scmem) ScTopCopy();
       ClosureFromSc();
       // Cartesian slab: the face sums are made in the sweep
-      if ((hr_gdc && vgd_slab != 1) || cln_cssc) RayFaceSums();
+      if (vgd_slab != 1 || cln_cssc) RayFaceSums();
       if (cln_cssc && !cln_rfh && (p == nr || p == nk)) {
         FaceHalf(dfull, cln_rqm*vgd_n, fh0, 0);
         fh0 = false;

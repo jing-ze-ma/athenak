@@ -61,7 +61,7 @@ void RadiationVet::InitArrays() {
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
     Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere,
-                                                cln_rfh, csc_hr),
+                                                cln_rfh, true),
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {
@@ -90,7 +90,7 @@ void RadiationVet::InitArrays() {
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
     // no face drag slots (CLF_DB, CLF_DQ)
-    Kokkos::realloc(f->s, nmb, csc_hr ? CLF_DB : CLF_NS, n3, n2, n1);
+    Kokkos::realloc(f->s, nmb, CLF_DB, n3, n2, n1);
     Kokkos::deep_copy(f->s, 0.0);
     // (mem_arena: a shape only; BindWorkVecs puts it over the intensities, MemArenaOwn)
     if (marena_on) {
@@ -101,7 +101,7 @@ void RadiationVet::InitArrays() {
     Kokkos::realloc(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->o, 0.0);
   }
-  for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb && (cln_fsolve || hr_tg); ++d) {
+  for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb; ++d) {
     auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);   // from a restart
     auto AL = Kokkos::ALL;
     Kokkos::deep_copy(Kokkos::subview(fc.s, AL, CLF_N + 3, AL, AL, AL),
@@ -287,16 +287,16 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
-  x.hr = csc_hr;
-  x.hgd = hr_gd;
-  x.hpt = hr_pt;
-  x.hff = hr_tg;
+  x.hr = true;
+  x.hgd = true;
+  x.hpt = true;
+  x.hff = true;
   x.hrf = hr_f;
   x.hrg = hr_g;
   x.hrb = hr_b;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
-  x.upw = cln_upw;
+  x.upw = true;
   x.op = opac;
   x.nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   x.is = indcs.is;
@@ -429,7 +429,7 @@ void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int ni
                                 const int n3, const int n2, const int n1) {
   // (the gd rays are built as the extrap1 closure, once per step, read only by its
   // moments)
-  marena_on = vgd_on && (!csc_hr || hr_gdx);
+  marena_on = vgd_on;
   Kokkos::realloc(iw, nmb, niw, n3, n2, n1);
 }
 

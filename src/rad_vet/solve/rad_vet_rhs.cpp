@@ -128,7 +128,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   }
   if (beta) return;
   SolveArgs xh = x;   // face momentum state
-  xh.hi = cln_split;
+  xh.hi = true;
   // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
   const bool fh = x.feedback;
   xh.fs = true;

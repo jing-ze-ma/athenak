@@ -285,7 +285,7 @@ void RadiationVet::InitFaceFluxes() {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     SolveArgs x = MakeArgs();
-    const bool tt = hr_tg;   // (telegraph: F_v^0 is this face F, not 0)
+    const bool tt = true;   // (telegraph: F_v^0 is this face F, not 0)
     SolveFor("cln_f0", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       // (cubed sphere: the cells' F in the frame of y (WriteBack), along the normal)

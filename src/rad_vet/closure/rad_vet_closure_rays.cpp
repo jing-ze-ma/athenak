@@ -196,7 +196,7 @@ void RadiationVet::ClosureFromSc() {
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
-  const bool hr = csc_hr;
+  const bool hr = true;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;

@@ -215,7 +215,7 @@ void RadiationVet::StageOpacity() {
     GhostFill(opac, 0, opac.extent_int(1), false);
   }
   FaceCoefficients();
-  if (hr_gdc) FaceBracket();
+  FaceBracket();
 }
 
 //----------------------------------------------------------------------------------------
@@ -394,7 +394,7 @@ Real RadiationVet::VelocityUpdate() {
   const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
   CsLateralStress(CLW_EK);   // E_k's ghosts: NewtonUpdate
   SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = cln_split;
+  xh.hi = true;
   xh.mcl = true;
   if (cln_mclc.extent_int(0) != 1) Kokkos::realloc(cln_mclc, 1);
   Kokkos::deep_copy(DevExeSpace(), cln_mclc, 0.0);   // (stream order: no fence)
@@ -544,7 +544,7 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  const bool thf = cln_thinf || hr_gdc;   // (gd consistency: the face_thin tilt)
+  const bool thf = true;   // (gd consistency: the face_thin tilt)
   const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
@@ -651,14 +651,14 @@ SolvePass RadiationVet::PassSetup() {
   // of its own first iterate once (pass 1), else the step is first order in time.
   // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
   // TD stage 1 (ClosureIterate).
-  p.clos1 = (cln_extrap && (t2_solve == VET_T2S_STAGE1)) || (csc_hr && !hr_gdx);
+  p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
   p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
   p.nmax = p.iterate ? cln_maxnl : 1;
   // passes without the gas coupling (the closure pass; the steady start's frozen
   // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
-  cln_tfix = csc_hr && p.iterate && !cln_feedback;
+  cln_tfix = p.iterate && !cln_feedback;
   // lagged slopes settle only to the linear tolerance.  newton_conv = budget: the pass's
   // tolerance (NewtonUpdate), the first solve's from the floor (restarts bitwise)
   p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
@@ -707,7 +707,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     cln_csyok = false;
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
-    if (hr_gdc && !p.opr) FaceBracket();
+    if (!p.opr) FaceBracket();
     if (cln_feedback) AdvectiveCoefficients();
   }
   if (p.opr) {
@@ -745,7 +745,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
-  const bool cnext = (p.clos1 || csc_hr) && p.n == 0;
+  const bool cnext = p.n == 0;
   if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
@@ -834,7 +834,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   }
   // (budget passes: also settled when the remaining correction the contraction
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance)
-  const bool ct = hr_pct && cln_bon && p.n > 0;
+  const bool ct = cln_bon && p.n > 0;
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };

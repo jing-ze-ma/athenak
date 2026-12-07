@@ -230,29 +230,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
-  csc_hr = true;
-  hr_gd = true;
-  hr_gdx = true;
-  // gd_consistency: the faces' half ranges tilted to the rays' face flux (FaceBracket's
-  // face_thin), so E = J of the rays carries the sweep's face flux
-  hr_gdc = true;
-  hr_td = true;
   hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
-  hr_tds2 = hr_td;
+  hr_tds2 = true;
   // (rays_td_init = static: I^0 the first build's steady sweep; a restart file without
   // I^n, a trunk-era file handed over, starts the rays from its state, HrTdInit)
-  // face_f: the face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w)
-  // share the telegraph with an implicit upwind memory F_v^n in the trunk's form (w =
-  // S(ThinG) also on thin faces, F_v^n the face flux that moved E)
-  hr_ff = true;
-  hr_tg = true;
-  hr_tt = true;
-  // pi_tau: HrPi's (1 - w) D E at the face linear in optical depth (HcTauW)
-  hr_pt = true;
-  // pass_contract: the budget passes (newton_closure_budget's norm and Eisenstat-Walker
-  // tolerance, PassSetup) also stop when the remaining correction their contraction
-  // predicts is below the time-error tolerance
-  hr_pct = hr_td || pin->DoesParameterExist("rad_vet","hrflux_pass_contract");
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
@@ -433,8 +414,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
     // (vet_rotate_avg_ema_wb: the ring carries the cells' half ranges, CLN_HO, so that a
     // set change keeps them in a static state, as the moments)
-    // (hrflux, any rays: k+ holds those slots; faces take the cells' family half ranges)
-    cln_rfh = cln_cssc && vra_ema_wb && !csc_hr;
+    // (hrflux gd: k+ holds those slots; the faces take the cells' family half ranges)
+    cln_rfh = false;
     // ring unnamed: live where the vet_gd rays rotate in time with a cross-fade
     // (decided before a restart file's channels are counted)
     if (!cln_ring_named && vgd_on && vra_on && g_vra_adv &&

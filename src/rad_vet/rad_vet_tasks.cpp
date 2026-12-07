@@ -76,7 +76,7 @@ void RadiationVet::AssembleRadVetTasks(std::map<std::string,
 TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   SolveBegin();                     // arrays, direction sets, first faces   (_init)
   BindWorkVecs();                   // work vectors over the rays' memory    (_init)
-  if (csc_hr) HrBooks(0);           // energy and momentum books             (_flux)
+  HrBooks(0);           // energy and momentum books             (_flux)
 
   // 1. what the stage starts from
   StageClosure();                   // D, h+-, face sums from the rays       (_closure)
@@ -84,8 +84,8 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
   const bool opu = cln_opt && cln_feedback;   // FirstPass: both, with its opacities
   if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
-  if (hr_gdc) GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
-  if (hr_gdc && !opu) FaceBracket();        // gate q                        (_newton)
+  GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
+  if (!opu) FaceBracket();        // gate q                        (_newton)
 
   // 2. passes: Newton on the gas coupling, Picard on the lagged slopes and the closure
   SolvePass p = PassSetup();        // what is iterated, tolerances          (_newton)
@@ -103,15 +103,15 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   // 3. the new state: face fluxes, E, cell fluxes, gas, stage slopes, L_z books
   UpdateState(p);                   // WriteBack                             (_update)
   VerdictState(p);                  // gas eint: t2_fail, dt_retry           (_update)
-  if (csc_hr && !t2_fail && !dtr_fail) HrBooks(1);   // not a discarded try
+  if (!t2_fail && !dtr_fail) HrBooks(1);   // not a discarded try
   cln_xd_on = false;                // the donor q is of this solve's passes only
 
   // 4. closure_form = extrap(2): ray moments of the new state, for the next closure
   // (time-dependent rays: HrTdAccept after the dt_retry check; here the steady start)
-  if (cln_extrap && !t2_fail && (!hr_td || cln_insteady || t2_solve == VET_T2S_STAGE1)) {
+  if (cln_extrap && !t2_fail && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
     ClosureAfterSolve();   // stage 1: the set of ClosureIterate's sweep
   }
-  if (hr_td && !t2_fail && t2_solve == VET_T2S_STAGE2) hr_tds2ok = true;
+  if (!t2_fail && t2_solve == VET_T2S_STAGE2) hr_tds2ok = true;
   return TaskStatus::complete;
 }
 

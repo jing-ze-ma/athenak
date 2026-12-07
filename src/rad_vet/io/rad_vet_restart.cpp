@@ -144,7 +144,7 @@ using deep_copy_across::DeepCopyAcross;
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
   return std::max(CLN_N, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh,
-                                         csc_hr));
+                                         true));
 }
 
 int RadiationVet::RstNfv() const {
@@ -152,13 +152,11 @@ int RadiationVet::RstNfv() const {
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
   // them); the time-dependent rays' channels after them (HrTdNch; the file's t2_ntd
   // before a build)
-  const int td = !hr_td ? 0 : (vgd_tds.is_allocated() ? HrTdNch() :
-                               (RstCssc() ? t2_ntd : t2_nfv));
+  const int td = vgd_tds.is_allocated() ? HrTdNch() : (RstCssc() ? t2_ntd : t2_nfv);
   if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
-  if (hr_td) return td;
-  return cln_scmem ? cln_top.extent_int(1) : 0;
+  return td;
 }
 
 //----------------------------------------------------------------------------------------
@@ -178,7 +176,7 @@ int RadiationVet::Time2RstNchWant() {
          + (cln_extrap ? 2*RstNq() + 1 + (t2_rstv >= 8) : 0)   // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
-         + (hr_tg ? 6 : 0)       // stag fkin: d and its K1
+         + 6                     // the face memory d and its K1
          + RstNfv();                                    // the rays' intensities
 }
 
@@ -217,9 +215,9 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
       t2_rbe = false;
     }
   }
-  t2_nfv = (RstCssc() || cln_scmem || hr_td) ? nfile - nb : 0;
+  t2_nfv = nfile - nb;
   t2_ntd = 0;
-  if (RstCssc() && ver >= 6 && hr_td) {   // the rays' I^n: after the face half ranges
+  if (RstCssc() && ver >= 6) {   // the rays' I^n: after the face half ranges
     t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
     t2_nfv -= t2_ntd;
   }
@@ -366,7 +364,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   }
   // the telegraph flux memory F_v of the three face families (CLF_N + 3), then its slope
   // K1 (CLF_KD); before the first solve, those read from the file
-  if (hr_tg) {
+  {
     for (int d = 0; d < 3; ++d) {
       auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);
       if (!cln_init && cln_rstd.extent_int(0) >= m0 + nmb) {
@@ -383,7 +381,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // it is built), the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo; cubed
   // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
   const int nr = RstNfv();
-  const int ntd = (hr_td && vgd_tds.is_allocated()) ? HrTdNch() : 0;
+  const int ntd = vgd_tds.is_allocated() ? HrTdNch() : 0;
   const int nfh = (RstCssc() && nr > 0) ? (FhBuilt() ? 0 : 12) : 0;
   if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
     put(c, nfh, cln_fh, 0);
@@ -433,7 +431,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if ((RstCssc() || cln_scmem || hr_td) && ch >= nfv0) {
+  if (ch >= nfv0) {
     auto &fv = RstFv();
     if (fv.extent_int(0) != nmb || fv.extent_int(1) != t2_nfv) {
       Kokkos::realloc(fv, nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));
@@ -481,7 +479,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   if (cln_extrap) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
-      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh, csc_hr);
+      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh, true);
       const int s = FileSlot(RstSlot(ch%nq), KpSlot(pmy_pack->pmesh->use_cubed_sphere));
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
@@ -567,7 +565,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= nr + nq + 1;
   }
-  if (hr_tg) {   // (InitArrays copies it to the face arrays)
+  {   // (InitArrays copies it to the face arrays)
     if (ch < 6) {
       if (cln_rstd.extent_int(0) != nmb) {
         Kokkos::realloc(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),

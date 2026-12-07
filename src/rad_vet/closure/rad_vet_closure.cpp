@@ -37,7 +37,7 @@ void RadiationVet::BuildClosure() {
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
-  PredictState(!csc_hr);   // the current state (no K1 prediction)
+  PredictState(false);   // the current state (no K1 prediction)
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
   ClosureFill();
@@ -58,8 +58,8 @@ void RadiationVet::ClosureIterate() {
   IterateState();
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep)
-  if (hr_td) vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
-  vgd_tds1 = hr_td;
+  vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  vgd_tds1 = true;
   TraceRays();
   vgd_tds1 = false;
   vgd_tdq = 0.0;
@@ -98,7 +98,7 @@ void RadiationVet::IterateState() {
 //! Newton iterate (IterateState), not u0, whose residual write-back would enter I^n
 
 void RadiationVet::RayBuild() {
-  const bool it = hr_td && vgd_tdq > 0.0;
+  const bool it = vgd_tdq > 0.0;
   if (it) {IterateState();} else {PredictState(false);}
   TraceRays();
   if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
@@ -210,19 +210,6 @@ void RadiationVet::ClosureExtrap() {
   }
   if (!cln_have_n || !(cln_tn <= time)) {
     BuildClosure();
-    // a fresh start's backward-Euler step: keep the moments it takes (ClosureRedo)
-    if (csc_hr && !hr_td && pmy_pack->pmesh->ncycle == 0 && !cln_insteady &&
-        t2_solve < VET_T2S_STAGE1 && hr_c0n >= 0) {
-      if (!dtr_on && global_variable::my_rank == 0) {
-        std::printf("<rad_vet> NOTE hrflux: no first-step closure redo without "
-                    "<time>/dt_retry\n");
-      }
-      if (!dtr_on) hr_c0n = -1;
-      if (dtr_on && hr_c0b.size() != cln_mc.size()) {
-        hr_c0b = DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
-      }
-      if (dtr_on) RayMoments(hr_c0b, false);
-    }
     return;
   }
 
@@ -287,7 +274,7 @@ void RadiationVet::ClosureExtrap() {
   if (line) cln_next_sum += 1.0;
 
   // a restart before its first ray build: iw's E^n is the file's (HrTdRst)
-  if (hr_td && vgd_tdr.extent_int(1) > 2 && !vgd_tds.is_allocated()) {
+  if (vgd_tdr.extent_int(1) > 2 && !vgd_tds.is_allocated()) {
     auto iw_ = iw;
     auto vr = vgd_tdr;
     const int c = vgd_tdr.extent_int(1) - 2;
@@ -438,25 +425,25 @@ void RadiationVet::TraceRays() {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
   if (cln_ring) {   // each set's sweep in RingMoments
-    if (hr_td) HrTdStart();   // I^n, kept at the current set's sweep
+    HrTdStart();   // I^n, kept at the current set's sweep
     ScSource();
     RingSets(tc, pmy_pack->pmesh->ncycle);
   } else {
-    if (hr_td) HrTdStart();
+    HrTdStart();
     ScBuild();
-    if (hr_td) HrTdKeep();
+    HrTdKeep();
     if (vgd_tdq < 0.0) vgd_tdq = 0.0;
     if (cln_scmem) ScTopCopy();
   }
   if (cln_ring) {
     RingMoments();
     if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-    if (hr_gd) HrShapes();   // the faces' shares of the ring's mixture
+    HrShapes();   // the faces' shares of the ring's mixture
   } else if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     ClosureFromSc();
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
-    if ((hr_gdc && vgd_slab != 1) || cln_cssc) RayFaceSums();
+    if (vgd_slab != 1 || cln_cssc) RayFaceSums();
     if (cln_cssc && !cln_rfh) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
@@ -552,7 +539,6 @@ void RadiationVet::HrTdInit() {
 //! the rays' backward-Euler (or SDIRK2 stage-2) step from I^n; vgd_i is then I^{n+1}
 
 void RadiationVet::HrTdAccept() {
-  if (!hr_td) return;
   Mesh *pm = pmy_pack->pmesh;
   // hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler;
   // an sdirk2 step's closure sets are the stage-1 ones (ClosureIterate): the rays only
@@ -846,66 +832,11 @@ void RadiationVet::StageClosure() {
   // from the gas before the stage increments
   if (cln_extrap) {
     ClosureExtrap();
-    if (hr_gdx) HrShapes();   // the faces' shares of the extrapolated closure
+    HrShapes();   // the faces' shares of the extrapolated closure
   } else {
     BuildClosure();
   }
   if (cln_ring == 2) RingSolveSet();
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::ClosureRedo
-//! \brief a fresh start's backward-Euler step took the closure of its start state; while
-//! its end state's D, H+- or J differ from those by > 1e-3 (each over its max), at most
-//! 20 times, the step is redone (dt_retry, same dt) with the end-state moments.
-//! Not with time-dependent rays: the static I^0 amplifies the redo's round-off asymmetry
-
-bool RadiationVet::ClosureRedo() {
-  if (!hr_c0b.is_allocated() || hr_c0n < 0) return false;
-  auto a = cln_mc, b = hr_c0b;
-  Real d = 0.0;
-  for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
-    if (n == CLN_J - 1) continue;
-    Real r[2] = {0.0, 0.0};
-    Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
-    KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
-      const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
-      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
-      x = fmax(x, fabs(a(m,n,k,j,i) - b(m,n,k,j,i)));
-      y = fmax(y, fabs(b(m,n,k,j,i)));
-    }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
-    r[0] = GlobalReduce(r[0], true);
-    r[1] = GlobalReduce(r[1], true);
-    if (r[1] > 0.0) d = fmax(d, r[0]/r[1]);
-  }
-  const bool redo = d > 1.0e-3 && hr_c0n < 20;
-  if (global_variable::my_rank == 0) {
-    std::printf("HRFLUX first-step closure %d: end state's moments change %.3e%s\n",
-                hr_c0n, d, redo ? ", redone with them" :
-                ((d > 1.0e-3) ? " (NOT settled after 20 "
-                                "redos, kept)" : ""));
-  }
-  if (!redo) {
-    hr_c0b = DvceArray5D<Real>();
-    hr_c0n = -1;
-    return false;
-  }
-  Kokkos::deep_copy(hr_c0b, cln_mc);
-  hr_c0n += 1;
-  return true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureRedoSet
-//! \brief after the put-back of a closure redo: the step's closure is hr_c0b, held as
-//! the moments at t^n (ClosureExtrap at backward Euler takes them as they are)
-
-void RadiationVet::ClosureRedoSet() {
-  cln_mn = hr_c0b;   // cycle 0 has no t^n set; a put-back drops this handle again
-  cln_tn = pmy_pack->pmesh->time;
-  cln_have_n = true;
-  cln_have_c = false;
 }
 
 }  // namespace radvet

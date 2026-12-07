@@ -49,7 +49,7 @@ void RadiationVet::FaceCoefficients() {
   auto cs = cln_s;
   auto op = opac;
   auto inc = t2inc;
-  const bool fsk = cln_fsolve;
+  const bool fsk = true;
   // (cubed sphere: seam ghost opacities from the neighbour's cells: single-valued faces)
   if (pmy_pack->pmesh->use_cubed_sphere) {
     GhostFill(opac, 0, opac.extent_int(1), false);
@@ -63,7 +63,7 @@ void RadiationVet::FaceCoefficients() {
   const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
   const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
   const bool fari = cln_foxa;   // (face_opacity_x1)
-  const bool htt = hr_tt;       // (telegraph faces: no thin floor)
+  const bool htt = true;       // (telegraph faces: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
   const int nd = (pmy_pack->pmesh->use_cubed_sphere)

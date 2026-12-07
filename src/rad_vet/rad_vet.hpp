@@ -635,7 +635,8 @@ class RadiationVet {
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
   DvceArray5D<Real> &RstFv() {
-    if (hr_td) {HrTdRst(); return vgd_tdr;}     // I^n
+    HrTdRst();
+    return vgd_tdr;   // I^n
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -767,10 +768,7 @@ class RadiationVet {
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
   int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
-  bool cln_fsolve = false;      // the face F of a separate F solve
   bool cln_dok = true;          // fkin: the last solve converged (memory d)
-  bool cln_upw = false;         // donor-cell advective flux, lagged rest
-  bool cln_split = false;       // energy flux apart from the face momentum
   int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv
   bool cln_feedback = false;    // gas coupling active
@@ -824,11 +822,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_mn, cln_mc;
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
-  // ClosureRedo: the moments the first step's last attempt took, the redos so far
-  DvceArray5D<Real> hr_c0b;
-  int hr_c0n = 0;
-  bool ClosureRedo();
-  void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
@@ -1579,16 +1572,12 @@ class RadiationVet {
   void ScSource();
   void ScPost();
   void VetRaySourceEnd();
-  bool csc_hr = false;            // the half-range face fluxes
-  bool hr_gdx = false;            // hrflux_gd_extrap
-  bool hr_gdc = false;            // hrflux_gd_consistency: FaceBracket's face_thin tilt
-  bool hr_gd = false;             // the face shapes from the ray sweep
+  static constexpr bool hr_gdc = true;   // the gd consistency tilt's face sums (sweeps)
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
   // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
   // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
   // the shells from vgd_tdb0 (<= the ray cut) up: (m, shell - is - vgd_tdb0, j, k, d);
   // -1 where the last accepted build did not sweep: the point takes g = S
-  bool hr_td = false;
   bool hr_tdf = false;   // I^0 not yet made: the next build's static sweep
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
@@ -1656,7 +1645,7 @@ class RadiationVet {
   // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC
   // at a time through vgd_tdr (no nmb-sized scratch); false: no I^n yet (RstFv's)
   template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
-    if (!hr_td || !vgd_tds.is_allocated()) return false;
+    if (!vgd_tds.is_allocated()) return false;
     const int nc = dst.extent_int(0);
     for (int c = 0; c < nc; c += kHrTdRstC) {
       const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
@@ -1670,7 +1659,7 @@ class RadiationVet {
   }
   static constexpr int kHrTdRstC = 8;
   // the record's only ray channels are I^n's: restart.cpp may window them
-  bool HrTdRstWin() const {return hr_td && vgd_tds.is_allocated() && !RstCssc();}
+  bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
   DvceArray5D<Real> hr_f;         // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> hr_g;         // the rays' flux factor (cs: frame of y)
@@ -1681,11 +1670,6 @@ class RadiationVet {
   void HrFaceF();
   void HrBooks(const int phase);
   Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // HrBooks: before the solve
-  bool hr_ff = false;             // hrflux_face_f (HrFaceF)
-  bool hr_tg = false;             // hr_ff or hrflux_telegraph: the telegraph memory F_v
-  bool hr_tt = false;             // hrflux_trunk_telegraph: w and memory G
-  bool hr_pt = false;             // hrflux_pi_tau: HrPi's D E faces (HcTauW)
-  bool hr_pct = false;            // hrflux_pass_contract (PassSettled)
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

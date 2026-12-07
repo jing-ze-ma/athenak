@@ -112,7 +112,7 @@ void RadiationVet::ScSweepPost() {
   // the per-shell halo makes one sweep exact
   vgd_cur = DevExeSpace();
   ScCutSet();
-  if (hr_td) {   // (the TD rays: I^n's shells)
+  {   // (the TD rays: I^n's shells)
     if (vgd_tds.is_allocated()) {HrTdBase();} else {HrTdInit();}
   }
   tm.reset();

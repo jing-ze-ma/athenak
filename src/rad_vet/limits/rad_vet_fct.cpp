@@ -96,7 +96,7 @@ void RadiationVet::FluxMemoryRetry(const bool save) {
 //! A cell with Q - R P not > 0 takes R = min(1, (1 - 1e-12) Q/P) (0, counted 'left',
 //! where Q <= 0); each face takes its donor's R; rounds until no R falls (a fallen R
 //! carries its sign bit: the next round evaluates only its neighbours).  The limited
-//! faces' (1 - s) Phi leave qf (CLW_Q), pf, the face F (that Phi, hr_ff) and the x1
+//! faces' (1 - s) Phi leave qf (CLW_Q), pf, the face F (that Phi) and the x1
 //! boundary ledger.
 
 void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
@@ -246,7 +246,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
       pf(m,n,k,j,i) -= wh(n, m, k, j, i);
     });
   }
-  for (int n = 0; n < nf && hr_ff; ++n) {   // the face F is what moved E
+  for (int n = 0; n < nf; ++n) {   // the face F is what moved E
     auto f0 = (n == 0) ? f0x1 : ((n == 1) ? f0x2 : f0x3);
     auto fc = (n == 0) ? cln_fc1 : ((n == 1) ? cln_fc2 : cln_fc3);
     SolveFor("cln_wbff", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
@@ -557,7 +557,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
   // (the face F is no integrated state but each stage solve's Phi (HrFaceF), which this
   // limit of the old vector's E increment leaves: printed)
-  if (hr_ff && global_variable::my_rank == 0) {
+  if (global_variable::my_rank == 0) {
     std::printf("HRFLUX face_f cycle %d t2s %d time2_face_fct limited %.0f cells\n",
                 pmy_pack->pmesh->ncycle, stage, ncell);
   }

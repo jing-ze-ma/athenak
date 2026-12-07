@@ -420,7 +420,7 @@ void RadiationVet::HrFaceF() {
   x.xq = -1;   // (the central cross flux, as WriteBack's xc; else F_v has none)
   SolveArgs xz = x;
   xz.wz = true;   // (the telegraph branch, FaceFlux at w = 0)
-  const bool dok = cln_dok, ff = hr_ff, tt = hr_tt;
+  const bool dok = cln_dok, ff = true, tt = true;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
   for (int dir = 0; dir < x.nf; ++dir) {
