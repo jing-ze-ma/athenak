@@ -873,7 +873,7 @@
   }
  },
  "wb_star": {
-  "_about": "largest |v| / c_s of the unseeded BSG column after 20 cycles; in_vr r < 2.4e12, in_lat r < 3.2e12 (true radii of the stretched grid). Measured (823de9b26, 8 x 8): prof_in_vr 2.3e-3 (the supplied profile is 0.6 - 0.9 % of g out of balance: an initial state, not a scheme error; the same at 512 radial cells), prof_in_lat 4.6e-9, rigid_in_lat 2.1e-4, eq_in_vr 9.4e-5 (2e-6 after 10 rounds on the profile column), eq_in_lat 2e-9. rigid_in_lat and prof_in_vr are bounded from below: the test must see the spurious lateral flow of the rigid merge and an unbalanced column",
+  "_about": "largest |v| / c_s of the unseeded BSG column after 20 cycles; in_vr r < 2.4e12, in_lat r < 3.2e12 (true radii of the stretched grid). Measured (823de9b26, 8 x 8): prof_in_vr 2.3e-3 (the supplied profile is 0.6 - 0.9 % of g out of balance: an initial state, not a scheme error; the same at 512 radial cells), prof_in_lat 4.6e-9, rigid_in_lat 2.1e-4, eq_in_vr 2.1e-5 with the default 10 equil rounds (9.4e-5 after 1 round; WBPITAU 12-07), eq_in_lat 2e-9. rigid_in_lat and prof_in_vr are bounded from below: the test must see the spurious lateral flow of the rigid merge and an unbalanced column",
   "max": {
    "prof_in_lat": 1e-7,
    "eq_in_lat": 1e-7,
@@ -946,8 +946,11 @@
   }
  },
  "idort_cylinder": {
-  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out is about 0.2, a regression reference (likely the harmonic face opacity at the cylinder edge; not measured)",
+  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.2; Jiang 2021, ApJS 253, 49 sec. 4.6",
+  "max": {
+   "FH_out": 0.0125
+  },
   "near": {
    "E_in": [
     0.000524,
@@ -959,10 +962,6 @@
    ],
    "F_out": [
     0.0120,
-    0.05
-   ],
-   "FH_out": [
-    0.209,
     0.05
    ]
   }

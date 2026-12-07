@@ -2543,7 +2543,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
     if (wic) StarFatal("problem/star_ic_equil does not combine with star_wind_ic",
                        __FILE__, __LINE__);
-    star_eq_maxit_ = pin->GetOrAddInteger("problem","star_ic_equil_maxit",30);
+    star_eq_maxit_ = pin->GetOrAddInteger("problem","star_ic_equil_maxit",10);
     // star_ic_equil_last_march (default false = the last round only checks): the round
     // star_ic_equil_maxit still updates (march at the relaxed T, a_i = f_i/rho_i) and the
     // equilibrium stops there WITHOUT a further ic_rad relax: E, F, T are the relaxed

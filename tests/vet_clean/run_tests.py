@@ -2678,10 +2678,10 @@ def t_wb_star(c):
     it is bounded from below; in_lat, r < 3.2e12 (merged and free cells): a symmetric star
     has no lateral velocity; rigid: merge_lat_mom = rigid, whose spurious lateral flow must
     show.  eq: the column of star_ic_file, gravity of its M(r), balanced on the code's own
-    operators (star_ic_balance + one star_ic_equil round): the interior stays at rest."""
+    operators (star_ic_balance + 10 star_ic_equil rounds): the interior stays at rest."""
     eq = {'problem/star_ic_profile': 'false', 'problem/star_gm_column': 'true',
           'problem/star_ic_balance': 'true', 'problem/star_ic_balance_rmax': '3.6e12',
-          'problem/star_ic_equil': 'true', 'problem/star_ic_equil_maxit': 1,
+          'problem/star_ic_equil': 'true',
           'problem/star_ic_equil_last_march': 'true'}
     out = {'warnings': 0}
     for tag, o in (('prof', {}), ('rigid', {'hydro/merge_lat_mom': 'rigid'}), ('eq', eq)):
