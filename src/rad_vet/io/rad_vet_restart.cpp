@@ -5,9 +5,6 @@
 //========================================================================================
 //! \file rad_vet_restart.cpp
 //! \brief restart records of the module and the dt_retry hooks.
-//!
-//!  called from: driver/dt_retry.cpp, outputs/restart.cpp, pgen/pgen.cpp
-//!  calls into: rad_vet_closure_ring.cpp, rad_vet_fct.cpp, rays/sc_tables.cpp
 
 #include <algorithm>
 #include <cmath>
@@ -32,11 +29,10 @@ extern int64_t g_vgd_csgen_save[16];
 
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::RingRst*
-//! \brief ring in restart files (version >= 4): offsets cln_rr then Delta
-//! cln_rpd on interior cells in the file layout (RingFields; 0 where cln_rr holds
-//! none; ema: 3 extra entries), flat per MeshBlock in RingRstN() ghosted slabs.
-//! RingRstCopy packs (pk; zeros without have) or unpacks slabs c .. of array a
-//! (c < 0: channel 0 is slab -c) for MeshBlocks m0 .. m0 + nmb - 1
+//! \brief ring in restart files (version >= 4): offsets cln_rr then Delta cln_rpd on
+//! interior cells in the file layout (RingFields; 0 where cln_rr holds none; ema: 3 extra
+//! entries), flat per MeshBlock in RingRstN() ghosted slabs. RingRstCopy packs (pk;
+//! zeros without have) or unpacks slabs c .. of a (c < 0: channel 0 is slab -c)
 
 int RadiationVet::RingRstN() const {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -143,7 +139,7 @@ using deep_copy_across::DeepCopyAcross;
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history and ring
-//! (RstSlot order): all CLN_N (cubed-sphere hrflux: and k-, CLN_NQ)
+//! (RstSlot order): all CLN_N (cubed sphere: and k-, CLN_NQ)
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
@@ -154,8 +150,8 @@ int RadiationVet::RstNq() const {
 int RadiationVet::RstNfv() const {
   // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
-  // them)
-  // (hrflux_rays_td: its channels after them, HrTdNch; the file's t2_ntd before a build)
+  // them); the time-dependent rays' channels after them (HrTdNch; the file's t2_ntd
+  // before a build)
   const int td = !hr_td ? 0 : (vgd_tds.is_allocated() ? HrTdNch() :
                                (RstCssc() ? t2_ntd : t2_nfv));
   if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
@@ -168,8 +164,7 @@ int RadiationVet::RstNfv() const {
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::Time2Rst*
 //! \brief the restart channels: K1 (VET_T2_NK), vet_prev (VET_T2_NVET, vet_sc), then the
-//! clean scheme's state; files of version < 4 also hold ipred2 and extrap2 channels
-//! (read past)
+//! solve's state; files of version < 4 also hold ipred2 and extrap2 channels (skipped)
 
 int RadiationVet::Time2RstNchWant() {
   // version >= 4: no ipred2 / extrap2 channels, ring offsets dense (RingRstCopy)
@@ -195,8 +190,8 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     std::exit(EXIT_FAILURE);
   }
   t2_rstv = ver;
-  // a file of the old pure backward-Euler path (time_scheme = be on a polar or non-rk2
-  // run before the two be paths were one): no slope channels, read as written
+  // a file of the pure backward-Euler path (old time_scheme = be on a polar or non-rk2
+  // run): no slope channels, read as written
   t2_rbe = false;
   int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
@@ -224,7 +219,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   }
   t2_nfv = (RstCssc() || cln_scmem || hr_td) ? nfile - nb : 0;
   t2_ntd = 0;
-  if (RstCssc() && ver >= 6 && hr_td) {   // (hrflux_rays_td: after the face half ranges)
+  if (RstCssc() && ver >= 6 && hr_td) {   // the rays' I^n: after the face half ranges
     t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
     t2_nfv -= t2_ntd;
   }
@@ -238,8 +233,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     std::exit(EXIT_FAILURE);
   }
   // cubed sphere, version >= 6: the face half ranges are the last 0 or 12 channels; a
-  // surplus is a ring file: with the ring off its channels are skipped, else
-  // refused
+  // surplus is a ring file: with the ring off its channels are skipped, else refused
   t2_rskip = 0;
   if (RstCssc() && ver >= 6 && t2_nfv > 12) {
     t2_rskip = cln_ring ? -1 : RingRstN() + 1;
@@ -370,9 +364,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += nd + 1;
   }
-  // clean_stag_fkin: the energy flux memory d of the three face families (CLF_N + 3),
-  // then its slope K1 (CLF_KD); before the first solve, those read from the file
-  // (hrflux_face_f: the telegraph branch's memory F_v in its place)
+  // the telegraph flux memory F_v of the three face families (CLF_N + 3), then its slope
+  // K1 (CLF_KD); before the first solve, those read from the file
   if (hr_tg) {
     for (int d = 0; d < 3; ++d) {
       auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);
@@ -386,10 +379,9 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += 6;
   }
-  // the sc rays' intensities the next build reads, last: the cubed sphere's cln_fh (zeros
-  // before it is built), the rays' (RstFv), hrflux_rays_td's I^n (HrTdRstTo; on the
-  // cubed sphere after cln_fh's), each the part inside the window (restart.cpp streams
-  // the record in windows)
+  // last, the intensities the next build reads: the cubed sphere's cln_fh (zeros before
+  // it is built), the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo; cubed
+  // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
   const int nr = RstNfv();
   const int ntd = (hr_td && vgd_tds.is_allocated()) ? HrTdNch() : 0;
   const int nfh = (RstCssc() && nr > 0) ? (FhBuilt() ? 0 : 12) : 0;
@@ -413,7 +405,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   auto mb = std::make_pair(0, nmb);
   auto AL = Kokkos::ALL;
   const bool h2 = !t2_rbe;   // (an old pure backward-Euler file: no slope channels)
-  // a file's predictor / extrap2 channels are read past (a NOTE once if nonzero)
+  // a file's predictor / extrap2 channels are skipped (a NOTE once if nonzero)
   auto skip = [&w]() {
     static bool said = false;
     for (size_t q = 0; q < w.span() && !said && global_variable::my_rank == 0; ++q) {
@@ -426,7 +418,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   // the last t2_nfv channels: the sc rays' intensities (their number is not
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv() + t2_rskip;
-  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0 + t2_nfv) {   // (hrflux_rays_td: I^n)
+  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0 + t2_nfv) {   // the rays' I^n
     if (vgd_tdr.extent_int(0) != nmb || vgd_tdr.extent_int(1) != t2_ntd) {
       Kokkos::realloc(vgd_tdr, nmb, t2_ntd, w.extent_int(1), w.extent_int(2),
                       w.extent_int(3));
@@ -516,7 +508,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       cln_cand_be = (w(0,0,0,4) > 0.5);
       return;
     }
-    if (ch == 2*nq + 1 && t2_rstv >= 8) {   // (a version < 8 file: E^n zero, as before)
+    if (ch == 2*nq + 1 && t2_rstv >= 8) {   // version < 8 file: E^n stays 0
       DeepCopyAcross(Kokkos::subview(iw, mb, VET_IW_EN, AL, AL, AL), w);
       return;
     }
@@ -526,7 +518,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < t2_rskip) return;
     ch -= t2_rskip;
   }
-  if (cln_ring && t2_rstv >= 4) {   // (version 4, RingRstCopy)
+  if (cln_ring && t2_rstv >= 4) {   // version >= 4: dense (RingRstCopy)
     if (ch < RingRstN()) {
       DvceArray5D<Real> t("vet_t2_ringrd", nmb, 1, w.extent_int(1), w.extent_int(2),
                           w.extent_int(3));
@@ -586,7 +578,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= 6;
   }
-  // extrap2 (version < 4): read past
+  // extrap2 (version < 4): skipped
   if (h2 && t2_x2old) skip();
 }
 
@@ -626,9 +618,9 @@ bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::DtRetryQuiesce
-//! \brief before the dt-retry checkpoint is taken (restoring = false) or put back
-//! (true): join a pending symmetric-reference solve and, before a restore, the table
-//! prefetch. Changes no number (vet_gd_async is refused with dt_retry).
+//! \brief before the dt-retry checkpoint is taken (restoring = false): save the state a
+//! retry rewrites; before it is put back (true): join the table prefetch.
+//! No number moves.
 
 void RadiationVet::DtRetryQuiesce(bool restoring) {
   if (!restoring) {
@@ -636,9 +628,8 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
     for (int c = 0; c < vgd_csncl; ++c) {g_vgd_csgen_save[c] = g_vgd_csgen[c];}
     RingPreShift();
     FluxMemoryRetry(true);
-    // (extrap1: iw's E^n, the last build's E that ClosureFill weights the next
-    // extrapolate's fill by; an attempt's stage-1 build rewrites it. Its channel only,
-    // not a clone of iw: DtRetryAfterRestore puts it back)
+    // extrap1: iw's E^n (ClosureFill's weight; an attempt's stage-1 build rewrites it),
+    // that channel only; DtRetryAfterRestore puts it back
     if (cln_extrap) {
       if (cln_ien.extent_int(0) != iw.extent_int(0)) {
         Kokkos::realloc(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
@@ -670,18 +661,15 @@ void RadiationVet::DtRetryAfterRestore() {
     vgd_tex.fence();
     vgd_tab_state = 0;
     vgd_tabh.alpha = -9.0;
-    // the sweep's halo caches (vgd_hle, vgd_hxe, mask slots vgd_htag, overlap groups)
-    // have checkpointed keys but arrays remade in place: a failed attempt may leave a
-    // restored key naming another cut's lists. Drop every record; the next sweep
-    // remakes the ones it needs (same masks: same numbers).
+    // the halo caches (vgd_hle, vgd_hxe, vgd_htag) have checkpointed keys but arrays
+    // remade in place: drop every record, the next sweep remakes them (same numbers)
     for (auto &x : vgd_hle) {x.gen = -1; x.alpha = -9.0; x.nofit = false;}
     for (auto &x : vgd_hxe) {x.gen = -1; x.alpha = -9.0; x.nofit = false;}
     for (auto &x : vgd_hxe_alt) {x.gen = -1; x.alpha = -9.0; x.nofit = false;}
     vgd_shl_alpha = vgd_shl_alpha_xb = -3.0;   // the shell lists (vgd_shl[_xb]) too
     for (int s = 0; s < 2; ++s) {vgd_htag[s][0] = -1;}
-    // the cubed-sphere compact lists (vgd_cscl) are the same kind of record: drop an
-    // entry the failed attempt rebuilt (LRU eviction), else the restored key names the
-    // evicted set's arrays; the next sweep remakes it (same numbers)
+    // cubed-sphere compact lists (vgd_cscl): drop an entry the failed attempt rebuilt
+    // (LRU eviction), else the restored key names the evicted set's arrays
     for (int c = 0; c < vgd_csncl; ++c) {
       if (g_vgd_csgen[c] != g_vgd_csgen_save[c]) {
         vgd_cscl[c].alpha = -9.0;
@@ -691,8 +679,7 @@ void RadiationVet::DtRetryAfterRestore() {
     // the two read masks may hold other sets than the restored handles say: every
     // cached set remakes its mask at its next use (ScCsCompact)
     for (auto &e : vgd_cscl) {e.msk = decltype(e.msk)();}
-    // a failed attempt on the last step of a rotation block left the tables on the
-    // next set while the restored vgd_alpha names the current one: remake the tables
+    // a failed attempt may have left the tables on the next rotation set: remake those
     // of the restored angle (ScTabCompute: same numbers)
     if (vgd_alpha >= 0.0 && g_vgd_tab_alpha != vgd_alpha) {
       if (global_variable::my_rank == 0) {
@@ -706,9 +693,8 @@ void RadiationVet::DtRetryAfterRestore() {
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::RotAvgRstLoad
-//! \brief the vet_rotate_avg history of an older restart file: not read (retired with the
-//! old Cartesian sweep); under the ring an EMA history marks its closure as converged
-//! (cln_rhist), as before
+//! \brief the vet_rotate_avg history of an old restart file: not read; with the ring an
+//! EMA history marks its closure as converged (cln_rhist)
 
 bool RadiationVet::RotAvgRstLoad(const int64_t *h, const DvceArray5D<Real> &,
                                  const int) {

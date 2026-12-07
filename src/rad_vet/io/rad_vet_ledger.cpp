@@ -5,11 +5,6 @@
 //========================================================================================
 //! \file rad_vet_ledger.cpp
 //! \brief ledgers of L_z and boundary energy, timers, end-of-run reports.
-//!
-//!  called from: rad_vet.cpp, rad_vet_gas.cpp, rad_vet_imex.cpp, rad_vet_rhs.cpp,
-//!    rad_vet_tasks.cpp, rad_vet_update.cpp, driver/driver.cpp, outputs/eventlog.cpp,
-//!    pgen/star_vet.cpp, pgen/tests/rad_vet_tests2.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_fct.cpp, rad_vet_init.cpp
 
 #include <cstdio>
 #include <iostream>
@@ -63,15 +58,12 @@ void RadiationVet::ReportCounters() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::LzBook
-//! \brief clean_cs_lz_abs = 2: books the cells' sum s of the L_z the gas did not take (a
-//! write-back, or with start the stage start's increment) as its gas momentum enters the
-//! step: stage-1 part weighted as in the stage-2 start (Heun 1/2), stage-2 parts pending
-//! until stage 2 is accepted (s = 0; a backward-Euler redo drops them, Time2Restore).
-//! Total and K1's sum in <rad_vet> (restart).  3-D spherical polar: s is the L_z that
-//! crossed the boundaries (CellMomentumChange's dlz), <rad_vet>/lz_ledger.
-//! sr: the radiation's torque through the physical x1 faces (3-D spherical polar), a
-//! boundary flux booked alike outside the ledger (cln_lzr, Lz_rflx; its total, K1 and
-//! rate in <rad_vet>/lz_ledger_rbt).
+//! \brief books the cells' sum s of the L_z the gas did not take (a write-back, or with
+//! start the stage start's increment) in the L_z ledger; total and K1's sum in <rad_vet>.
+//! Stage-1 part weighted 1/2 (Heun), stage-2 parts pending until stage 2 is accepted (a
+//! backward-Euler redo drops them, Time2Restore). 3-D spherical polar: s is the L_z that
+//! crossed the boundaries (dlz); sr the radiation's torque through the physical x1 faces,
+//! booked alike outside the ledger (cln_lzr, Lz_rflx; <rad_vet>/lz_ledger_rbt).
 
 void RadiationVet::LzBook(const Real s, const bool start, const Real sr) {
   const Real w = 0.5;
@@ -297,7 +289,7 @@ void RadiationVet::EbndStage1() {
 }
 
 void RadiationVet::EbndAccept(Real dt, bool t2step) {
-  HrTdAccept();   // (hrflux_rays_td: the rays' step, once accepted)
+  HrTdAccept();   // the rays' step, once accepted
   if (!ebnd_on) return;
   // the step's applied energy of the slopes l1 (K1), l2 (K2), l3 (K3)
   auto applied = [&](const Real l1, const Real l2, const Real l3) {
@@ -308,7 +300,7 @@ void RadiationVet::EbndAccept(Real dt, bool t2step) {
     }
     return dt*l3;
   };
-  // clean: f0x1 is the face momentum; the energy through the physical x1 faces is
+  // f0x1 is the face momentum; the energy through the physical x1 faces is
   // BoundaryEnergyAcc's
   Real lc[2] = {0.0, 0.0};
   if (!(cln_ldt > 0.0) && global_variable::my_rank == 0) {
@@ -321,7 +313,8 @@ void RadiationVet::EbndAccept(Real dt, bool t2step) {
     const int is = pmy_pack->pmesh->mb_indcs.is, ie = pmy_pack->pmesh->mb_indcs.ie;
     // (GlobalSums: the physical x1 faces in the end cells, layout- and rank-invariant)
     const auto l2 = GlobalSums(pmy_pack, "vet_ebnd_cln", 2,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &si, Real &so) {
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
+                  Real &si, Real &so) {
       for (int s = 0; s < 2; ++s) {
         const BoundaryFlag f = bcs.d_view(m, s ? BoundaryFace::outer_x1 :
                                                  BoundaryFace::inner_x1);
@@ -390,6 +383,7 @@ void RadiationVet::Time2Report() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScCartReport
+//! \brief counters of the adaptive periodic x1 sweep (rank 0)
 
 void RadiationVet::ScCartReport() {
   if (global_variable::my_rank != 0) return;
