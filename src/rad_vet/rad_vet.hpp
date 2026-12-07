@@ -660,7 +660,7 @@ class RadiationVet {
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void RingJump();
   void RingSolveSet();
-  void ClosureFill(const bool state = false);
+  void ClosureFill();
   void ClosureEddington();
   void FaceCoefficients();
   void AdvectiveCoefficients();
@@ -1842,7 +1842,8 @@ class RadiationVet {
   bool vgd_tdal = false;  // (local I^0, isotropic: the next build's set)
   void HrTdKeep();
   void HrTdLocal(const ScIView &a, const int tc);
-  int HrTdNch() const {return hr_tdb ? 2*vgd_n + 2 : vgd_n + 1;}   // (restart channels)
+  // (restart channels: I^n, BDF2's I^{n-1} and dt_{n-1}, iw's E^n, vgd_tda)
+  int HrTdNch() const {return hr_tdb ? 2*vgd_n + 3 : vgd_n + 2;}
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();

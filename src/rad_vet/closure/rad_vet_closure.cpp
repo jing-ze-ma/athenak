@@ -346,8 +346,18 @@ void RadiationVet::ClosureExtrap() {
   cln_nguard_sum += cln_nguard;
   if (line) cln_next_sum += 1.0;
 
-  // (hrflux_rays_td, no build here: iw is the last build's, not restart state)
-  ClosureFill(hr_td);
+  // (hrflux_rays_td, a restart before its first build: iw's E^n is the file's, HrTdRst)
+  if (hr_td && vgd_tdr.extent_int(1) > 2 && !vgd_tds.d.is_allocated()) {
+    auto iw_ = iw;
+    auto vr = vgd_tdr;
+    const int c = vgd_tdr.extent_int(1) - 2;
+    par_for("vet_hr_tdiw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0, vr.extent_int(2) - 1,
+            0, vr.extent_int(3) - 1, 0, vr.extent_int(4) - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      iw_(m,VET_IW_EN,k,j,i) = vr(m,c,k,j,i);
+    });
+  }
+  ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
 }
 
@@ -797,12 +807,13 @@ void RadiationVet::HrTdRst() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, w = vgd_w;
   const int js = id.js, ks = id.ks;
   const bool b = hr_tdb;
-  const int na = HrTdNch() - 1;   // (the last channel: vgd_tda, I^n's set)
+  const int na = HrTdNch() - 1;   // (the last channels: iw's E^n, vgd_tda I^n's set)
   Kokkos::realloc(vgd_tdr, nmb, na + 1, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
   auto vr = vgd_tdr;
   auto vi = vgd_tds;
   auto tn = vgd_tdp;
+  auto iw_ = iw;
   const Real dd = vgd_tdh, da = vgd_tda;
   par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
           0, vi.c1 - 1,
@@ -811,6 +822,7 @@ void RadiationVet::HrTdRst() {
     if (b) vr(m,n+d,k+ks,j+js,i) = tn(m,d,k+w,j+w,i);
     if (b && d == 0) vr(m,2*n,k+ks,j+js,i) = dd;
     if (d == 0) vr(m,na,k+ks,j+js,i) = da;
+    if (d == 0) vr(m,na-1,k+ks,j+js,i) = iw_(m,VET_IW_EN,k+ks,j+js,i);
   });
 }
 
@@ -821,7 +833,7 @@ void RadiationVet::HrTdRst() {
 //! first layer's, next to the rays, weighted by their E, so that a neighbour the rays
 //! hardly light does not count as much as a beam; the deeper layers hold no radiation
 
-void RadiationVet::ClosureFill(const bool state) {
+void RadiationVet::ClosureFill() {
   cln_sout = true;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -849,11 +861,10 @@ void RadiationVet::ClosureFill(const bool state) {
     if (!(valid(m,0,ks+k,js+j,is+idx-m*nkji-k*nji-j*ni) > 0.0)) a += 1.0;
   }, Kokkos::Sum<Real>(nbad));
   if (GlobalReduce(nbad, false) == 0.0) return;
-  if (thf) {   // the weight, E (state: the state's E, iw is a build's)
-    auto u0_ = u0;
+  if (thf) {   // the weight, E
     par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      valid(m,2,k,j,i) = fmax(state ? u0_(m,VET_E,k,j,i) : iw_(m,VET_IW_EN,k,j,i), efl);
+      valid(m,2,k,j,i) = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     });
     GhostFill(cln_v, 2, 1);
   }
