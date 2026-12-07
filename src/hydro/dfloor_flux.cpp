@@ -54,7 +54,10 @@ int NFluid(const mhd::MHD &h) {return h.nmhd;}
 //! A hydro face (of: no field stresses) scales all its fluxes but the normal momentum by
 //! t, and the normal momentum loses (1 - t) F_rho u_f, u_f = F_rho/rho_d the face's
 //! normal speed (cubed sphere: s u_f + c IM_t/F_rho): continuous into the closed face (its
-//! pressure).
+//! pressure).  KNOWN LIMIT (MHD, not of): the closed face's zeroing also drops the Maxwell
+//! stress -B_n B_t in F_t and the Poynting flux in F_E, which are not mass-carried, while
+//! the EMF keeps inducing: |B|^2/2 then changes with no energy flux and eint absorbs it
+//! (E stays conserved); splitting them off needs the face field (non-production).
 KOKKOS_INLINE_FUNCTION
 void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
              const int i, const Real t, const Real m1, const Real m2, const Real m3,
