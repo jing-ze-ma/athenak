@@ -645,10 +645,19 @@ void RadiationVet::HrTdInit() {
     std::exit(EXIT_FAILURE);
   };
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  // (a file without I^n is refused after cycle 0: one written before the first build
-  // starts as a fresh run)
+  // (a file without I^n, e.g. a trunk or hrflux run's, is refused after cycle 0 unless
+  // hrflux_rays_td_init is named: the rays then start from the restart state as a fresh
+  // run's; one written before the first build starts as a fresh run)
   const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == HrTdNch();
-  if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
+  if (pm->ncycle > 0 && !rf && !hr_tdin) {
+    fatal("the restart file has no I^n (name hrflux_rays_td_init = static | local to "
+          "start the rays from the restart state)");
+  }
+  if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
+              << "start from the restart state (hrflux_rays_td_init = "
+              << (hr_tdi ? "local" : "static") << ")" << std::endl;
+  }
   if (hr_tds2 && t2_beonly) {   // (SDIRK2 rays follow the moments' stages)
     if (hr_tds2n) fatal("hrflux_rays_td_sdirk2 needs time_scheme = sdirk2");
     hr_tds2 = false;

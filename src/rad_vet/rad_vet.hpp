@@ -1798,6 +1798,7 @@ class RadiationVet {
   bool hr_td = false;
   bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)
   bool hr_tdi = false;   // (hrflux_rays_td_init = local: I^0 the cells' E, HrTdInit)
+  bool hr_tdin = false;  // (hrflux_rays_td_init named: a restart file without I^n starts the rays)
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
