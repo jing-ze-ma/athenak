@@ -2555,14 +2555,17 @@ def t_x1_blocks_star(c):
                              for d in (a, b, b2, r)))
 
 
-def star_dev(d, ref):
+def star_dev(d, ref, tag=''):
     """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
-    run directory, or None: ref/star_smoke.*.hst) -> (dev, worst column)"""
+    run directory, or None: ref/star_smoke<tag>.*.hst) -> (dev, worst column).  tag
+    @hrflux / @hrflux_td: that path's own stored history, and L_intE in place of L_int (its
+    face F is the energy flux, the trunk's the face momentum)"""
     dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
+        cols = [q for q in cols if not (tag and q == 'L_int')]
         lab, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % kind))
         rl, r = vett.read_hst(os.path.join(ref, 'bsg3d.%s.hst' % kind) if ref else
-                              os.path.join(HERE, 'ref', 'star_smoke.%s.hst' % kind))
+                              os.path.join(HERE, 'ref', 'star_smoke%s.%s.hst' % (tag, kind)))
         if a.shape != r.shape:
             raise RuntimeError('%s history: %s rows x columns, reference %s' % (
                 kind, a.shape, r.shape))
@@ -2583,7 +2586,10 @@ def t_star_smoke(c):
     only the time error)."""
     d = star_run(c, 'run', {})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
-    out['dev'], out['worst'] = star_dev(d, None)
+    hr = c.keys.get('rad_vet/hrflux') == 'true'   # (a path's own history, star_dev)
+    tag = ('@hrflux_td' if c.keys.get('rad_vet/hrflux_rays_td') == 'true' else '@hrflux'
+           ) if hr else ''
+    out['dev'], out['worst'] = star_dev(d, None, tag)
     lab, h = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
     t20 = float(h[-1, lab.index('time')])
     o = {'time/dt_fixed': t20/160, 'time/nlim': 165, 'time/tlim': t20,

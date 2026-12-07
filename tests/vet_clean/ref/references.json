@@ -850,7 +850,9 @@
   "equal": {
    "warnings": 0
   }
- },
+ }, "star_smoke@hrflux": {"_about": "this path's own stored history ref/star_smoke@hrflux.user.hst / .hydro.hst (vet-hrflux-fixacc2 22c1e8e26 = 9c640f52d + the first-step closure redo, CPU, hrflux = true; Orion gate 252904), same bound and dev_dt8 as star_smoke. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002, "dev_dt8": 0.0002}, "equal": {"warnings": 0}},
+ "star_smoke@hrflux_td": {"_about": "this path's own stored history ref/star_smoke@hrflux_td.user.hst / .hydro.hst (vet-hrflux-c3 9c640f52d, CPU, hrflux + hrflux_rays_td = true; bitwise on 3 OpenMP threads and in the suite, Orion 252684 / 252728), same bound and dev_dt8 as star_smoke. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002, "dev_dt8": 0.0002}, "equal": {"warnings": 0}},
+
  "large_step": {
   "_about": "the closed rotating scattering shell at c dt/dx ~ 200 to t = 60: the momentum a face flux gives the gas over one long step. Values of 4 x finer radial cells and of half the step: KE_r 8.0e-4, rho_min 88 to 96 (start 100). Measured on this grid: 8.09e-4, 87.4, dEgas 3.2e-4. KE_r within 10 %, rho_min >= 75, dEgas <= about twice the measured value",
   "near": {
