@@ -689,11 +689,14 @@
   }
  },
  "wedge_sym": {
-  "_about": "fphi = |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fth = |sum F_theta| / sum |F_r| on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.6e-14 at cycle 8; 1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); wedge_fatal / theta_fatal = 1: the narrow wedge without vet_gd_wall_sym, and the theta-periodic shell without vet_gd_theta_seam_sym, stop with the FATAL; fth_rot = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade); rot_fatal = 1: GL 10 x 12 staggered (no equatorial mirror) stops with the mirror FATAL",
+  "_about": "fphi = max over the dumps of cycles 0 .. 8 (output1/dcycle = 1) of |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fphi_ng = max of the net-to-gross |sum F_phi| / sum |F_phi| (independent of the F_r scale); fth, fth_ng = the same of F_theta on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); wedge_fatal / theta_fatal = 1: the narrow wedge without vet_gd_wall_sym, and the theta-periodic shell without vet_gd_theta_seam_sym, stop with the FATAL; fth_rot, fth_rot_ng = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade); rot_fatal = 1: GL 10 x 12 staggered (no equatorial mirror) stops with the mirror FATAL. The max over cycles, not the last dump: one sample swings with the solver settings. TRUNK LEVEL (11e0988d1, WEDGESTAT 12-07): fphi max 1.1e-10 (default keys), 1.6e-10 (newton_closure_budget = newton_maxnorm = false), 5.5e-9 (solver_mg_levels = 1); fth <= 3.5e-13; fth_rot <= 6.3e-10; fphi_ng <= 3.8e-8 / 6.4e-9 / 2.9e-7; fth_rot_ng <= 6.4e-9. Real breaks above the bars: the pre-41e3f6d98 C3 (TD I^n) w3.7 fphi 1.8e-8, fphi_ng 2.0e-6; C3 + hrflux_pass0_terr = 1 fth_rot 7.8e-6, fphi 4.2e-7",
   "max": {
    "fphi": 1e-08,
    "fth": 1e-08,
-   "fth_rot": 1e-08
+   "fth_rot": 1e-08,
+   "fphi_ng": 1e-06,
+   "fth_ng": 1e-06,
+   "fth_rot_ng": 1e-06
   },
   "equal": {
    "wedge_fatal": 1,

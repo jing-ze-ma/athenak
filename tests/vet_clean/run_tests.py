@@ -1514,25 +1514,34 @@ def t_wedge_sym(c):
     """the closed shell at rest and spherically symmetric (no rotation, no lateral mode) on
     phi wedges with the production Gauss-Legendre 7 x 18 set (azimuthal period 20 deg):
     a 20-deg wedge (exact phi-wall maps) and narrow 3.7 and 7.3 deg wedges with
-    vet_gd_wall_sym = true; the wedge-mean F_phi must vanish: fphi = |sum F3| / sum |F1|
-    after 8 cycles.  The narrow wedge without the key must stop with the wedge FATAL.
+    vet_gd_wall_sym = true; the wedge-mean F_phi must vanish: fphi = max over the 9 dumps
+    (cycles 0 .. 8) of |sum F3| / sum |F1|, fphi_ng = max of |sum F3| / sum |F3| (net to
+    gross; one sample swings with the solver settings).  The narrow wedge without the key
+    must stop with the wedge FATAL.
     The same shell made theta-periodic (20 deg wedge) with vet_gd_theta_seam_sym = true: the
     seam face from both sides (the equatorial mirror), fth = |sum F_theta| / sum |F_r|;
     without the key it must stop with the theta-image FATAL.  fth_rot: the theta-periodic
     30 deg wedge with GL 11 x 12 (odd nmu: every ring pairs with its equatorial mirror)
     turning about z with the production rotation stack of vet_gd_rotate_dt (EMA ring,
-    cross-fade), both seam keys, after 8 cycles; GL 10 x 12 staggered (even nmu, no
-    mirror) must stop with the mirror FATAL (rot_fatal)."""
+    cross-fade), both seam keys (fth, fth_rot and their _ng as fphi); GL 10 x 12 staggered
+    (even nmu, no mirror) must stop with the mirror FATAL (rot_fatal)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
          'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
-         'rad_vet/vet_gd_gl_stagger': 'true', 'rad_vet/vet_gd_wall_interp': 'true'}
-    out = {'fphi': [], 'warnings': 0}
+         'rad_vet/vet_gd_gl_stagger': 'true', 'rad_vet/vet_gd_wall_interp': 'true',
+         'output1/dcycle': 1}
+    out = {'fphi': [], 'fphi_ng': [], 'warnings': 0}
+
+    def fmax(d, f):   # max over the dumps of |sum f| / sum |F1| and |sum f| / sum |f|
+        s = [(abs(m[f].sum()), np.abs(m[f]).sum(), np.abs(m['vet_f1']).sum())
+             for m in map(vett.read_bin, vett.bins(d, 'vet'))]
+        return (float(max(a/(r or 1.0) for a, g, r in s)),
+                float(max(a/(g or 1.0) for a, g, r in s)))
     for tag, w, sym in (('w20', np.pi/9, 'false'), ('w3.7', 0.064, 'true'),
                         ('w7.3', 0.128, 'true')):
         d = c.run('shell_sp.athinput', tag, dict(o, **{'mesh/x3max': w,
                                                         'rad_vet/vet_gd_wall_sym': sym}))
-        m = vett.last_bin(d, 'vet')
-        out['fphi'].append(float(abs(m['vet_f3'].sum())/np.abs(m['vet_f1']).sum()))
+        for k, v in zip(('fphi', 'fphi_ng'), fmax(d, 'vet_f3')):
+            out[k].append(v)
         out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
     try:
         c.run('shell_sp.athinput', 'w3.7_nosym', dict(o, **{
@@ -1545,8 +1554,7 @@ def t_wedge_sym(c):
     th = dict(o, **{'mesh/x3max': np.pi/9, 'mesh/ix2_bc': 'periodic',
                     'mesh/ox2_bc': 'periodic', 'rad_vet/vet_gd_wall_sym': 'true'})
     d = c.run('shell_sp.athinput', 'th20', dict(th, **{'rad_vet/vet_gd_theta_seam_sym': 'true'}))
-    m = vett.last_bin(d, 'vet')
-    out['fth'] = float(abs(m['vet_f2'].sum())/np.abs(m['vet_f1']).sum())
+    out['fth'], out['fth_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
     try:
         c.run('shell_sp.athinput', 'th20_nosym', dict(
@@ -1561,8 +1569,7 @@ def t_wedge_sym(c):
                     # to the time-error tolerance, and the turning set carries that seed on)
                     'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false'})
     d = c.run('shell_sp.athinput', 'th30rot', dict(r, **{'rad_vet/vet_gd_gl_nmu': 11}))
-    m = vett.last_bin(d, 'vet')
-    out['fth_rot'] = float(abs(m['vet_f2'].sum())/np.abs(m['vet_f1']).sum())
+    out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
     try:
         c.run('shell_sp.athinput', 'th30rot_even', dict(r, **{'rad_vet/vet_gd_gl_nmu': 10}))
