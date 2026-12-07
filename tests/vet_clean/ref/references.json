@@ -1,5 +1,5 @@
 {
- "_about": "Criteria of tests/vet_clean/run_tests.py. Reference values measured on CPU with GCC 13, -ffp-contract=off. max / min: bounds; equal: exact values; near: [reference, relative tolerance] (lists: the last element, i.e. the finest level); last: true applies max / min to the last element of a list only. Near references are C's own error constants (vet-hrflux-c3 9c640f52d, Orion gate 252684); the order bars stay, except order_space: C's TD ray memory is first order along the chord (ScTdK::Step takes the time derivative at the point; no positive linear 2nd-order memory exists at this deck's stage Courant numbers c g dt/ds < 1/2 (Godunov) and the non-positive trapezoidal form is unstable, FIXORD 12-07), so its E bar is 1.3 at c dt/dx ~ 2; the term's weight is ~ 1/nu, nu = c dt/ds >> 1 in star decks.",
+ "_about": "Criteria of tests/vet_clean/run_tests.py. Near references are C's own values (vet-hrflux-prod, CPROD 12-07 gate t6; large_step keeps its finer-resolution reference). Reference values measured on CPU with GCC 13, -ffp-contract=off. max / min: bounds; equal: exact values; near: [reference, relative tolerance] (lists: the last element, i.e. the finest level); last: true applies max / min to the last element of a list only. Near references are C's own error constants (vet-hrflux-c3 9c640f52d, Orion gate 252684); the order bars stay, except order_space: C's TD ray memory is first order along the chord (ScTdK::Step takes the time derivative at the point; no positive linear 2nd-order memory exists at this deck's stage Courant numbers c g dt/ds < 1/2 (Godunov) and the non-positive trapezoidal form is unstable, FIXORD 12-07), so its E bar is 1.3 at c dt/dx ~ 2; the term's weight is ~ 1/nu, nu = c dt/ds >> 1 in star decks.",
  "conservation_sp": {
   "max": {
    "dE": 1e-13,
@@ -233,7 +233,7 @@
   }
  },
  "order_time": {"last": true, "min": {"order_E": 1.7, "order_F": 1.7, "order_T": 1.7},
-  "near": {"err_E": [1.93e-05, 0.05], "err_F": [8.83e-05, 0.05], "err_T": [4.31e-06, 0.05]}},
+  "near": {"err_E": [1.934e-05, 0.05], "err_F": [8.827e-05, 0.05], "err_T": [4.305e-06, 0.05]}},
  "order_stiff": {
   "last": true,
   "min": {
@@ -242,7 +242,7 @@
   },
   "near": {
    "err_E": [
-    2.9e-07,
+    2.901e-07,
     0.05
    ],
    "err_v": [
@@ -269,15 +269,15 @@
   },
   "near": {
    "err_v": [
-    0.000509,
+    0.0005091,
     0.05
    ],
    "err_B": [
-    5.43e-07,
+    5.434e-07,
     0.05
    ],
    "err_E_stiff": [
-    3.73e-07,
+    3.733e-07,
     0.05
    ],
    "err_v_stiff": [
@@ -285,41 +285,41 @@
     0.05
    ],
    "err_B_stiff": [
-    3.95e-07,
+    3.947e-07,
     0.05
    ],
    "err_E_ni": [
-    2.59e-07,
+    2.588e-07,
     0.05
    ],
    "err_v_ni": [
-    0.000328,
+    0.0003279,
     0.05
    ],
    "err_B_ni": [
-    2.38e-07,
+    2.381e-07,
     0.05
    ],
    "err_E_rkg": [
-    2.72e-07,
+    2.718e-07,
     0.05
    ],
    "err_v_rkg": [
-    0.000333,
+    0.0003328,
     0.05
    ],
    "err_B_rkg": [
-    2.3e-07,
+    2.304e-07,
     0.05
    ]
   }
  },
  "order_space": {"last": true, "min": {"order_E": 1.3, "order_v": 1.7},
-  "near": {"err_E": [0.044, 0.05], "err_v": [0.00996, 0.05]}},
+  "near": {"err_E": [0.04402, 0.05], "err_v": [0.009965, 0.05]}},
  "nlte_eps1e-1": {
   "near": {
    "L1": [
-    9.58e-05,
+    9.35e-05,
     0.05
    ]
   }
@@ -327,7 +327,7 @@
  "nlte_eps1e-4": {
   "near": {
    "L1": [
-    0.00133,
+    0.001329,
     0.05
    ]
   }
@@ -609,7 +609,7 @@
   },
   "near": {
    "dt_gain": [
-    2.77,
+    2.726,
     0.02
    ]
   },
@@ -826,11 +826,11 @@
   },
   "near": {
    "L1": [
-    0.1772,
+    0.1777,
     0.05
    ],
    "lum_top": [
-    1.1932,
+    1.194,
     0.05
    ]
   }
@@ -847,7 +847,7 @@
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4; Jiang 2021, ApJS 253, 49 sec. 4.3; Jiang, Stone & Davis 2012, ApJS 199, 14, sec. 6.5",
   "near": {
    "L1": [
-    0.0224,
+    0.02236,
     0.05
    ]
   }
@@ -857,7 +857,7 @@
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
   "near": {
    "L1": [
-    0.0196,
+    0.01955,
     0.05
    ]
   }
@@ -870,7 +870,7 @@
   },
   "near": {
    "L1": [
-    0.0205,
+    0.02051,
     0.05
    ]
   }
@@ -883,15 +883,15 @@
   },
   "near": {
    "E_in": [
-    0.000524,
+    0.0005231,
     0.05
    ],
    "E_out": [
-    0.00967,
+    0.009651,
     0.05
    ],
    "F_out": [
-    0.0120,
+    0.0121,
     0.05
    ]
   }
@@ -901,7 +901,7 @@
   "_ref": "Jiang 2021, ApJS 253, 49 sec. 4.1",
   "near": {
    "errT": [
-    0.00196,
+    0.001964,
     0.05
    ]
   },
@@ -948,11 +948,11 @@
   },
   "near": {
    "L1_rho": [
-    0.004414,
+    0.004382,
     0.05
    ],
    "L1_Tr": [
-    0.01069,
+    0.01072,
     0.05
    ]
   },
@@ -973,11 +973,11 @@
   },
   "near": {
    "L1_rho": [
-    0.00391,
+    0.003861,
     0.05
    ],
    "L1_Tr": [
-    0.00744,
+    0.007438,
     0.05
    ]
   },
@@ -998,7 +998,7 @@
   },
   "near": {
    "x_front": [
-    0.5353,
+    0.5355,
     0.05
    ]
   },
@@ -1023,7 +1023,7 @@
   },
   "near": {
    "L1": [
-    0.000775,
+    0.0007761,
     0.05
    ]
   },
@@ -1039,7 +1039,7 @@
   },
   "near": {
    "umbra": [
-    0.00609,
+    0.005815,
     0.05
    ]
   },
