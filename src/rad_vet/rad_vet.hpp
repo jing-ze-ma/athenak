@@ -1818,7 +1818,7 @@ class RadiationVet {
     KOKKOS_INLINE_FUNCTION
     Real Step(const Real iv, const Real ch0, const Real ds, const int m, const int d,
               const int k, const int j, const int i) const {
-      if (!(q > 0.0)) return iv;
+      if (q == 0.0) return iv;
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
       Real g = a(m,d,k,j,i), aa = 1.0;
       if (w[0] > 0.0) {   // (BDF2: the history clipped where g < 0, csc_bdf2's, counted)
@@ -1826,7 +1826,7 @@ class RadiationVet {
         aa = w[0];
         if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&nl(0), 1.0);}
       }
-      return (iv + tl*g)/(1.0 + tl*aa);
+      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl*aa);   // (q < 0: I^n itself)
     }
   };
   ScTdK ScTd() const {
@@ -1841,8 +1841,7 @@ class RadiationVet {
   Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
   bool vgd_tdal = false;  // (local I^0, isotropic: the next build's set)
   void HrTdKeep();
-  void HrTdLocal(const ScIView &a, const int tc);
-  void HrTdCopy(const ScIView &a, const ScIView &b);
+  void HrTdCopy(const ScIView &a, const ScIView &b, const int tc = 0);
   // (restart channels: I^n, BDF2's I^{n-1} and dt_{n-1}, iw's E^n, vgd_tda)
   int HrTdNch() const {return hr_tdb ? 2*vgd_n + 3 : vgd_n + 2;}
   void HrTdStart();
