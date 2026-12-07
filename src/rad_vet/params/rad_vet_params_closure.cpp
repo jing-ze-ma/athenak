@@ -287,18 +287,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     hr_td = false;
   }
-  // hrflux_rays_td_sdirk2 (read only when named): the rays take the moments' SDIRK2
-  // stages (time_scheme = sdirk2; HrTdStage1), not BDF2
-  hr_tds2 = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2") &&
-            pin->GetBoolean("rad_vet","hrflux_rays_td_sdirk2");
-  // hrflux_rays_td_bdf2 (read only when named; default true, USER 12-07, unless
-  // hrflux_rays_td_sdirk2; false: backward-Euler rays)
-  hr_tdb = hr_td && (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") ?
-                     pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2") : !hr_tds2);
-  if (hr_tds2 && (hr_tdb || t2_beonly)) {
+  // hrflux_rays_td_bdf2 (read only when named; false): BDF2 rays.  hrflux_rays_td_sdirk2
+  // (read only when named; default true unless BDF2, USER 12-07): the rays take the
+  // moments' SDIRK2 stages (ClosureIterate's stage 1, HrTdAccept's stage 2); under
+  // time_scheme = be backward-Euler rays (HrTdInit)
+  hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
+           pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
+  hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
+  hr_tds2 = hr_td && (hr_tds2n ? pin->GetBoolean("rad_vet","hrflux_rays_td_sdirk2") : !hr_tdb);
+  if (hr_tds2 && hr_tdb) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays_td_sdirk2 needs time_scheme = sdirk2, not with "
-              << "hrflux_rays_td_bdf2" << std::endl;
+              << "<rad_vet>/hrflux_rays_td_sdirk2 and hrflux_rays_td_bdf2: one ray scheme"
+              << std::endl;
     std::exit(EXIT_FAILURE);
   }
   // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero

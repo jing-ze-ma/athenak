@@ -138,7 +138,13 @@ void RadiationVet::ClosureIterate() {
     iw_(m,VET_IW_F2,k,j,i) = u0_(m,VET_F1+1,k,j,i);
     iw_(m,VET_IW_F3,k,j,i) = u0_(m,VET_F1+2,k,j,i);
   });
+  // (hrflux_rays_td: the rays' stage 1 from I^n, q = 1/(c g dt): the trunk's stage-1
+  // set; SDIRK2 rays keep its stage vector, HrTdKeep)
+  if (hr_td) vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  vgd_tds1 = hr_td;
   TraceRays();
+  vgd_tds1 = false;
+  vgd_tdq = 0.0;
   ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_havec = false;
@@ -196,16 +202,8 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
 void RadiationVet::ClosureAfterSolve() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
-  // (hrflux_rays_td, sdirk2: the accepted step's build at t^{n+1}, the last one kept as
-  // the line's t^n, ClosureExtrap)
-  const bool tdl = hr_td && !t2_beonly && vgd_tdq > 0.0;
-  if (tdl && cln_have_c) {
-    std::swap(cln_mn, cln_mc);
-    cln_tn = cln_tm;
-    cln_have_n = true;
-  }
-  if (t2_solve == VET_T2S_STAGE2 && !tdl) return;
-  if (t2_solve == VET_T2S_STAGE1 && !tdl) {
+  if (t2_solve == VET_T2S_STAGE2) return;
+  if (t2_solve == VET_T2S_STAGE1) {
     RayMoments(cln_mc, false);
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
@@ -217,7 +215,7 @@ void RadiationVet::ClosureAfterSolve() {
   RayMoments(cln_mc);
   cln_tm = time + dt;
   cln_have_c = true;
-  cln_cand_be = (t2_solve != VET_T2S_STAGE2) && !tdl;
+  cln_cand_be = (t2_solve != VET_T2S_STAGE2);
   RingJump();
 }
 
@@ -266,21 +264,16 @@ void RadiationVet::ClosureExtrap() {
   // restart or a ring jump)
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  // (hrflux_rays_td, sdirk2: every stage on the line through the last two accepted
-  // builds, t^{n-1} (cln_mn) and t^n (cln_mc); the first step after the first build
-  // on t^n's alone)
-  const bool tdl = hr_td && !t2_beonly;
-  const bool tdu = tdl && cln_have_c && cln_have_n && cln_tm > cln_tn;
-  if (t2_solve == VET_T2S_STAGE2 && !usec && !tdl) return;
+  if (t2_solve == VET_T2S_STAGE2 && !usec) return;
 
   // a new step: the last stage-1 set (before t^n+1) becomes t^n's
-  if (!tdl && cln_have_c && cln_tm <= time) {
+  if (cln_have_c && cln_tm <= time) {
     std::swap(cln_mn, cln_mc);
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
   }
-  if (tdl ? !cln_have_c : (!cln_have_n || !(cln_tn <= time))) {
+  if (!cln_have_n || !(cln_tn <= time)) {
     BuildClosure();
     return;
   }
@@ -292,11 +285,11 @@ void RadiationVet::ClosureExtrap() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     ts = time + (tb.a21 + tb.g)*dt;
   }
-  const bool line = (stage && usec) || tdu;
+  const bool line = stage && usec;
   auto ma = cln_mn;
-  auto mb = (usec || tdl) ? cln_mc : cln_mn;
+  auto mb = usec ? cln_mc : cln_mn;
   const Real wx = line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0;
-  auto mn = (usec || tdl) ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
+  auto mn = usec ? cln_mc : cln_mn;   // (a guarded cell: the latest moments)
 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -627,7 +620,7 @@ void RadiationVet::HrTdStart() {
   // exists: the moments of I^n itself, the sweep's tdq < 0, TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
   // (an accepted step's sweep, HrTdAccept: BDF2 once I^{n-1} exists)
-  Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
+  Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0 && !vgd_tds1) ? pm->dt/vgd_tdh : 0.0;
   // (BDF2 is zero-stable for dt_n/dt_{n-1} < 1 + sqrt 2: above hr_tdom the rays take a
   // backward-Euler step, counted and named)
   if (om > hr_tdom) {
@@ -656,6 +649,10 @@ void RadiationVet::HrTdInit() {
   // starts as a fresh run)
   const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == HrTdNch();
   if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
+  if (hr_tds2 && t2_beonly) {   // (SDIRK2 rays follow the moments' stages)
+    if (hr_tds2n) fatal("hrflux_rays_td_sdirk2 needs time_scheme = sdirk2");
+    hr_tds2 = false;
+  }
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   HrTdBase();
   hr_tdf = !rf && !hr_tdi;   // (static: I^0 the first build's sweep, TraceRays)
@@ -713,10 +710,20 @@ void RadiationVet::HrTdAccept() {
   if (!hr_td) return;
   Mesh *pm = pmy_pack->pmesh;
   // (hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler)
-  const bool s2 = hr_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
+  // (an sdirk2 step's closure sets are the stage-1 ones, ClosureIterate: the rays only
+  // advance; a backward-Euler step's build is the trunk's t^{n+1} set)
+  const bool sd = hr_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
+  const bool s2 = sd && hr_tds2;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
   if (s2) std::swap(vgd_tds, vgd_tdp);
-  ClosureAfterSolve();
+  if (sd) {
+    PredictState(false);
+    TraceRays();
+    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+    cln_havec = false;
+  } else {
+    ClosureAfterSolve();
+  }
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   hr_tds2ok = false;
@@ -731,28 +738,6 @@ void RadiationVet::HrTdAccept() {
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdStage1
-//! \brief hrflux_rays_td_sdirk2, after the stage-1 solve: the rays' stage 1 Y1 from I^n
-//! (q = 1/(c g dt), the stage-1 state's source, as the trunk's stage-1 build), then
-//! vgd_tdp = I^n + (1 - g)/g (Y1 - I^n), clipped at 0 (counted), -1 off the swept points
-
-void RadiationVet::HrTdStage1() {
-  Mesh *pm = pmy_pack->pmesh;
-  const Real g = imex_sdirk2::Gamma();
-  vgd_tdq = 1.0/(c_light*pm->dt*g);
-  PredictState(false);
-  vgd_tds1 = true;   // (HrTdKeep: the stage vector from this build's sweep of I^n's set)
-  TraceRays();
-  vgd_tds1 = false;
-  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-  cln_havec = false;
-  vgd_tdq = 0.0;
-  vgd_tdst[0] = pm->time;
-  vgd_tdst[1] = pm->dt;
-  hr_tds2ok = false;
 }
 
 //----------------------------------------------------------------------------------------
@@ -785,9 +770,14 @@ void RadiationVet::HrTdKeep() {
   HrTdCopy();
 }
 
-// (hrflux_rays_td_sdirk2: vgd_tdp = I^n + (1 - g)/g (Y1 - I^n), clipped at 0, counted)
+// (hrflux_rays_td_sdirk2: vgd_tdp = I^n + (1 - g)/g (Y1 - I^n), clipped at 0, counted;
+// the stamp marks this step's stage 1)
 void RadiationVet::HrTdStage1Vec() {
   Mesh *pm = pmy_pack->pmesh;
+  vgd_tdst[0] = pm->time;
+  vgd_tdst[1] = pm->dt;
+  hr_tds2ok = false;
+  if (!hr_tds2) return;
   const Real g = imex_sdirk2::Gamma();
   auto &id = pm->mb_indcs;
   auto ts = vgd_tds;
