@@ -42,7 +42,7 @@ bool RadiationVet::ScHxKey(const int e, const int ws) const {
   if (e < 0 || e >= static_cast<int>(vgd_hxe.size())) {return false;}
   const ScHlEntry &X = vgd_hxe[e];
   return X.gen != -1 && X.alpha == vgd_alpha && ScHxCut(e, X) && X.ws == ws &&
-         X.mr == ScMarkRule();
+         X.mr == 0;
 }
 
 // record X of (pass, shell l) = entry e holds for the current ray cut: made for it, or
@@ -276,7 +276,7 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
   E.alpha = vgd_alpha;
   E.scut = ScCutKey();
   E.ws = ws;
-  E.mr = ScMarkRule();
+  E.mr = 0;
   E.exact = false;
   E.gen = -2;
   if (gok == 0) {vgd_hx_nfall += 1.0; return;}
@@ -426,8 +426,6 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   auto dir_ = vgd_dir;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
-  const CscK csc_ = csc_k;   // (csc: its own read marks)
-  const bool cu_ = ScMarkRule() != 0;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
   const int slbc_ = (vgd_slab == 1) ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)
@@ -615,16 +613,9 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
               }
             }
           };
-          // (csc: the reads of its gather, CscCand, in every sweep once its tables
-          // exist, ScMarkRule: the lists either sweep makes serve both)
-          if (cu_) {
-            CscCand(csc_, lg_, cx1v, cx1f, dir_, m, k, j, d, ir, lr, n1, js, ks, lcut, mkf);
-          }
-          if (!csc_.on) {
-            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
-                   dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
-                   mkf);
-          }
+          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
+                 mkf);
         });
       };
       if (inw) {
@@ -807,7 +798,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       E.alpha = vgd_alpha;
       E.scut = ScCutKey();
       E.ws = ws;
-      E.mr = ScMarkRule();
+      E.mr = 0;
       E.exact = false;
       E.gen = -2;
       if (gok[s] == 0) {vgd_hx_nfall += 1.0; continue;}

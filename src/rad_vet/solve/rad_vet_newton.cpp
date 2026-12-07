@@ -198,18 +198,15 @@ void RadiationVet::StageOpacity() {
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
   const bool osc = vscat;
-  auto cz = cscz_z;   // (csc_zones: a DOM cell's row is inert, no exchange: CscZBefore)
-  const bool czo = cscz_on;
   par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i);
-    const Real dx = (czo && cz(m,0,k,j,i) > 0.0) ? 0.0 : d;
     Real o[4];
     VetCellOpacities(otype, ot, eos, d, w(m,CLW_T,k,j,i), kp, kev, kf, ks_, rref, tref,
                      aa,
                     bb, o[0], o[1], o[2], o[3]);
-    op(m,VET_OP_P,k,j,i) = dx*o[0];
-    op(m,VET_OP_E,k,j,i) = dx*o[1];
+    op(m,VET_OP_P,k,j,i) = d*o[0];
+    op(m,VET_OP_E,k,j,i) = d*o[1];
     op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     if (osc) op(m,VET_OP_S,k,j,i) = d*o[3];
   });
@@ -309,10 +306,6 @@ Real RadiationVet::NewtonUpdate() {
   const bool poslim = true;
   const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
-  // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
-  // rows' explicit stencils, cross fluxes and lateral sums, read the DOM state)
-  auto cz = cscz_z;
-  const bool czo = cscz_on;
   // newton_conv = budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
@@ -336,7 +329,6 @@ Real RadiationVet::NewtonUpdate() {
     i += is;
     const Real e_old = w(m,CLW_EK,k,j,i);
     const Real t_old = w(m,CLW_T,k,j,i);
-    if (czo && cz(m,0,k,j,i) > 0.0) w(m,CLW_X,k,j,i) = w(m,CLW_EO,k,j,i);
     Real x = w(m,CLW_X,k,j,i);
     const Real xr = poslim ? x : fmax(x, 0.0);   // the change: undamped
     const Real ex = fmax(x, 0.0);
@@ -590,12 +582,6 @@ void RadiationVet::FaceBracket() {
       if (bf) return;
       // (hrflux: no bracket, the half ranges are the csc rays' face sums; gd: the tilt)
       if (!thf) return;
-      // (csc_zones: an interface face keeps the MOM cell's own half range, CscZFaces, and
-      // no lagged thin flux; the rays' net face flux is not the MOM cell's outflow)
-      if (x.cz.extent_int(0) > 0 &&
-          (x.cz(m,0,k-dk,j-dj,i-di) > 0.0) != (x.cz(m,0,k,j,i) > 0.0)) {
-        return;
-      }
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       // the rays' face flux interpolated linearly in optical depth,

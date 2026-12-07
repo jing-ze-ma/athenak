@@ -474,117 +474,6 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void HrStreamVisit, Real HrStream
-//! \brief hrflux: the csc rays' streaming through an inner x2 face (k,j,i), as their step
-//! moves it with I_d = I_o,d/J E (HrShapes): a ray of direction d leaves its cell whole
-//! through the x1 face (CLN_HP, CLN_HM) and reaches the next shell at the foot shift
-//! sh = dc |n_2|/(|n_1| dx2) rows, so the face of the receiving shell i carries the
-//! shift's rows of the upwind shell iu below (above) it (ScSlabFaceSum's foot-shift flux,
-//! in the receiving shell).  HrStreamVisit: f(d, iu, r, jr, a) for each donor row jr =
-//! j + r (wrapped) of shell iu, a its weight in sum_d w_d (n_d . e_2) I_d.  HrStream,
-//! with E of work vector e: c < 0 that energy flux (HrShapes' table), c >= 0 its
-//! momentum component c, each donor's share times the w of the x1 face it leaves by (so
-//! the pass-through cancels that face's streaming share: an M-matrix for any w).  0
-//! elsewhere; one MeshBlock along x2 (CscInit)
-
-KOKKOS_INLINE_FUNCTION
-bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
-                    const int j, const int i);
-
-template <typename F>
-KOKKOS_INLINE_FUNCTION
-void HrStreamVisit(const SolveArgs &x, const int m, const int k, const int j, const int i,
-                   const F &f) {
-  const int n = x.hdir.extent_int(0), nx2 = x.je - x.js + 1;
-  const Real dx2 = 1.0/InvDx(x, 1, m);
-  for (int d = 0; d < n; ++d) {
-    const Real n1 = x.hdir(d,0), n2 = x.hdir(d,1);
-    const int iu = i - ((n1 > 0.0) ? 1 : -1);
-    if (n1 == 0.0 || n2 == 0.0 || IsBoundaryFace(x, 0, m, k, j, (iu > i) ? iu : i)) {
-      continue;
-    }
-    const Real dc = x.str1 ? fabs(x.x1v(m,i) - x.x1v(m,iu)) : 1.0/InvDx(x, 0, m);
-    const Real sh = dc*fabs(n2)/(fabs(n1)*dx2), fl = floor(sh);
-    const Real a = ((n2 > 0.0) ? 1.0 : -1.0)*x.hdir(d,3)*fabs(n1)*dx2/dc;
-    const int nn = static_cast<int>(fl);
-    for (int o = 1; o <= nn + 1; ++o) {   // (row o below (above) the face)
-      const Real wt = (o > nn) ? sh - fl : 1.0;
-      const int r = (n2 > 0.0) ? -o : o - 1;
-      if (wt > 0.0) f(d, iu, r, x.js + ((j + r - x.js) % nx2 + nx2) % nx2, a*wt);
-    }
-  }
-}
-
-// (sph: the energy flux from HrShapesSph's tables, each donor's share times the w of the
-// x1 face it leaves by, its inner one for the turned rays (p = 1); a donor beyond the
-// MeshBlock from the band, HrBand.  A face's table: its nonzero slots in slot order,
-// HrCompact; HrSlot: one slot's coefficient, 0 if absent)
-KOKKOS_INLINE_FUNCTION
-Real HrSlot(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, const int t) {
-  const int64_t h = x.hso[dir-1](m,k,j,i);
-  int64_t a = h >> 20, b = a + (h & 0xFFFFF);
-  while (a < b) {
-    const int64_t c = (a + b)/2;
-    if (x.hsx[dir-1](c) < t) {
-      a = c + 1;
-    } else {
-      b = c;
-    }
-  }
-  return (a < (h >> 20) + (h & 0xFFFFF) && x.hsx[dir-1](a) == t) ? x.hsv[dir-1](a) : 0.0;
-}
-
-KOKKOS_INLINE_FUNCTION
-Real HrStreamSph(const SolveArgs &x, const int e, const int dir, const int m, const int k,
-                 const int j, const int i) {
-  const int R = x.hrr, W = 2*R + 1, b = x.hbw, n1 = x.ie + x.is + 1;
-  const bool d1 = (dir == 1 && !x.cub);   // (cs: 2-D slots)
-  const int64_t h = x.hso[dir-1](m,k,j,i), q0 = h >> 20;
-  Real s = 0.0;
-  for (int64_t q = q0; q < q0 + (h & 0xFFFFF); ++q) {
-    const Real a = x.hsv[dir-1](q);
-    if (a == 0.0) continue;
-    const int t = x.hsx[dir-1](q);
-    const int p = d1 ? t/W : t/(W*W), dj = (d1 ? t : t/W) % W;
-    const int jd = j + dj - R, kd = d1 ? k : k + t % W - R;
-    const int iw = i + (p == 2), iu = i + p - 1, kb = kd - x.ks + b, jb = jd - x.js + b;
-    const bool in = jd >= x.js && jd <= x.je && kd >= x.ks && kd <= x.ke;
-    s += a*(in ? x.fc[0](m,CLF_W,kd,jd,iw) : x.hwb(m,0,kb,jb,iw))*
-         (in ? x.w(m,e,kd,jd,iu) : x.hwb(m,0,kb,jb,(1 + e)*n1 + iu));
-  }
-  return s;
-}
-
-KOKKOS_INLINE_FUNCTION
-Real HrStream(const SolveArgs &x, const int e, const int dir, const int c, const int m,
-              const int k, const int j, const int i) {
-  if (!x.hr || x.hgd || dir == 0 || (dir == 2 && !x.sph && !x.cub) ||
-      IsBoundaryFace(x, dir, m, k, j, i)) {
-    return 0.0;
-  }
-  if (x.sph || x.cub) return (c < 0) ? HrStreamSph(x, e, dir, m, k, j, i) : 0.0;
-  Real s = 0.0;
-  if (c < 0) {   // (the table: shell i - 1 at t < 2 qm, i + 1 above; rows j - qm ..)
-    const int q2 = 2*x.hqm, nx2 = x.je - x.js + 1;
-    for (int t = 0; t < 2*q2; ++t) {
-      const Real a = x.hrt(m,t,k,j,i);
-      const int jr = x.js + ((j + t % q2 - x.hqm - x.js) % nx2 + nx2) % nx2;
-      if (a != 0.0) {
-        s += a*x.fc[0](m,CLF_W,k,jr,i + (t >= q2))*x.w(m,e,k,jr,i + ((t < q2) ? -1 : 1));
-      }
-    }
-    return s;
-  }
-  HrStreamVisit(x, m, k, j, i, [&](const int d, const int iu, const int, const int jr,
-                                   const Real a) {
-    s += a*x.fc[0](m,CLF_W,k,jr,(iu > i) ? iu : i)*x.hdir(d,c)*x.hq(m,d,k,jr,iu)*
-         x.w(m,e,k,jr,iu);
-  });
-  return s;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
 //! G); physical boundaries take their boundary form; up: clean_stag_upwind's share phi
@@ -654,16 +543,6 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
   ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
   AreaStream(x, dir, m, k, j, i, w, al, ar);
-  // (csc_zones: an interface face also carries the MOM donor's advected a E on outflow,
-  // as an open face)
-  if (x.cz.extent_int(0) > 0 && x.feedback &&
-      x.cz(m,0,kl,jl,il) != x.cz(m,0,k,j,i)) {
-    if (x.cz(m,0,kl,jl,il) > 0.0) {
-      ar += fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i), 0.0);
-    } else {
-      al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
-    }
-  }
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
@@ -1082,7 +961,6 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, &phi);
-  if (x.hr && !x.wz) f += x.c*HrStream(x, e, dir, -1, m, k, j, i);
   return f;
 }
 

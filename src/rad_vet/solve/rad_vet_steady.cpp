@@ -141,7 +141,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   Real d = 0.0;
   for (; n < cln_steady_n; ++n) {
     const Real dtn = big ? fac*dt0 : dt0;
-    if (cscz_z.is_allocated() && dtn != pm->dt) CscZSteadyDt(dtn/pm->dt);
     pm->dt = dtn;
     dt_sub = pm->dt;
     if (icr_fmeas) icr_dm_dt = pm->dt;
@@ -165,14 +164,11 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       fac = fmax(1.0e-3*fac, 1.0);
       continue;
     }
-    // its largest change of E and F/c over max E (csc_zones: also over the DOM zone's
-    // own max E, which is far below the MOM's)
-    Real dm = 0.0, em = 0.0, zm = 0.0, ez = 0.0;
-    const bool zc = (cscz_ztol > 0.0) && cscz_z.is_allocated();
-    auto zz = cscz_z;
+    // its largest change of E and F/c over max E
+    Real dm = 0.0, em = 0.0;
     Kokkos::parallel_reduce("cln_steady_chg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             ntot),
-    KOKKOS_LAMBDA(const int q, Real &dl, Real &el, Real &zl, Real &ezl) {
+    KOKKOS_LAMBDA(const int q, Real &dl, Real &el) {
       const int m = q/(ni*nj*nk), k = ks + (q/(ni*nj))%nk;
       const int j = js + (q/ni)%nj, i = is + q%ni;
       Real x = fabs(u0_(m,VET_E,k,j,i) - uo(m,0,k,j,i));
@@ -181,24 +177,14 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       }
       dl = fmax(dl, x);
       el = fmax(el, fmax(u0_(m,VET_E,k,j,i), uo(m,0,k,j,i)));
-      if (zc && zz(m,0,k,j,i) > 0.0) {
-        zl = fmax(zl, x);
-        ezl = fmax(ezl, fmax(u0_(m,VET_E,k,j,i), uo(m,0,k,j,i)));
-      }
-    }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(em), Kokkos::Max<Real>(zm),
-       Kokkos::Max<Real>(ez));
+    }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(em));
     emax = fmax(emax, GlobalReduce(em, true));
     d = GlobalReduce(dm, true)/fmax(emax, 1.0e-300);
-    zm = zc ? GlobalReduce(zm, true) : 0.0;
-    ez = zc ? GlobalReduce(ez, true) : 0.0;
-    const Real dz = zc ? zm/fmax(ez, 1.0e-300) : 0.0;
     if (global_variable::my_rank == 0) {
-      std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e%s",
-                  n, d, zc ? "" : "\n");
-      if (zc) std::printf(" (DOM zone %.3e)\n", dz);
+      std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e\n",
+                  n, d);
     }
-    // (csc_steady_tol: the DOM zone converged too)
-    const bool cv = d < cln_steady_tol && dz < (zc ? cscz_ztol : 1.0);
+    const bool cv = d < cln_steady_tol;
     if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
     if (cv && (!lad || fac >= cln_steady_dtfac)) big = false;
     if (lad) fac = fmin(10.0*fac, cln_steady_dtfac);
@@ -206,10 +192,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     dp = d;
   }
   cln_insteady = false;
-  if (cscz_z.is_allocated()) {   // (csc_zones: the first step scales its amounts)
-    csc_t = -1.0e300;
-    cscz_gdt = pm->dt;
-  }
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   if (cln_mdcap) {   // wb_arad_md: the reference in the ghosts, read by the hydro walks

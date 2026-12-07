@@ -866,7 +866,6 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         continue;
       }
       if (pvet != nullptr) {pvet->EbndAccept(pmesh->dt, vett2 && !vett2fail);}
-      if (pvet != nullptr && pvet->cscz_rz) {pvet->CscZRezone();}   // (csc_rezone, C4)
       eint_ledger::Commit(pmesh);   // (no-op unless on)
       // <hydro|mhd>/floor_pay = rad: the energy this step's fluid floors and
       // dual selection created is taken from E_rad of the same cell, once, after every

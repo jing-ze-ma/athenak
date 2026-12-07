@@ -30,7 +30,7 @@
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
 #include "rad_vet/closure/rays/sc_band.hpp"
-#include "rad_vet/closure/rays/sc_csc.hpp"
+#include "rad_vet/closure/rays/sc_cs_unfold.hpp"
 
 // forward declarations
 class Driver;
@@ -668,8 +668,6 @@ class RadiationVet {
   void RightHandSide(const bool beta = false, const bool lat = true);
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
-  void HrPrecondition(const int src, const int dst);
-  DvceArray3D<Real> hr_pc;   // (hrflux: HrPrecondition's line scratch)
   MgLevel GetMgLevel(const int l);
   void LineSolve(const MgLevel &lv, const int src, const int dst,
                  const int col, const int lim = -1);
@@ -718,13 +716,12 @@ class RadiationVet {
   // ray intensity channels of the restart: the cs sc rays' (cln_fvi), and their last
   // build when a reflecting top mirrors it (cln_scmem: its top shell)
   int RstNfv() const;
-  // (the cubed sphere's sc-ray restart channels; csc keeps its own state instead)
-  bool RstCssc() const {return cln_cssc && !csc_on;}
+  // (the cubed sphere's sc-ray restart channels)
+  bool RstCssc() const {return cln_cssc;}
   void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
   DvceArray5D<Real> &RstFv() {
-    if (csc_on) {CscUnpack(); return csc_rv;}   // (csc: cell-sized, csc_nx unpacked)
     if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_rays_td: the last build)
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
@@ -818,12 +815,9 @@ class RadiationVet {
                     //  C's last change)
   int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // (the L_z ledger: cubed sphere, or 3-D spherical polar)
-  bool cln_lzt = false;     // lz_telescope
   bool cln_latwb = false;   // flux_balance_lat
   bool cln_thinf = false;   // face_thin
   DvceArray1D<Real> cln_mclc;    // (the Newton passes' momentum cap: the terms it moved)
-  bool cln_fwb = false;     // clean_stag_fwb
-  bool cln_fcone = false;   // flux_cone
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_foxa = false;    // face_opacity_x1 = arithmetic
   int cln_frt = 2;          // face_ray_tau: 0 donor, 1 thin, 2 half (default)
@@ -873,10 +867,7 @@ class RadiationVet {
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
   int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
   bool cln_fsolve = false;      // staggered: the face F of a separate F solve
-  bool cln_fkin = false;        // staggered fsolve: streaming share of the rays' kinetic
-                                //   momentum flux
   bool cln_dok = true;          // staggered fkin: the last solve converged (memory d)
-  bool cln_fwork = false;       // staggered fsolve: also in the Newton loop (the work W)
   bool cln_upw = false;         // staggered: donor-cell advective flux, lagged rest
   bool cln_split = false;       // staggered: energy flux apart from the face momentum
   int cln_nr1 = 0, cln_nr2 = 0;  // staggered: cells E < 0, faces |F| > c E_donor
@@ -1504,7 +1495,7 @@ class RadiationVet {
   std::vector<int> dsto;        // (np): start of my values in each partner's receive
                                 // layout (batch-made exact lists)
     Real alpha = -2.0;
-    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // (mr: ScMarkRule)
+    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // (mr: the read-mark rule, 0)
     int64_t gen = -1;             // build id (> 0) while valid
     bool nofit = false;           // over the budget for (alpha, scut, ws)
     size_t bytes = 0;
@@ -1586,10 +1577,6 @@ class RadiationVet {
   std::vector<ScHlEntry> vgd_hxe;         // (2 n1): exact lists per (pass, shell)
   std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
-  // the read marks of the exact band lists: 1 once route C's tables exist (its gather's
-  // reads and the plain rays', in every sweep), else the plain rays'; a list made under
-  // the other rule is remade
-  int ScMarkRule() const {return (csc_on && csc_lt.is_allocated()) ? 1 : 0;}
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
   bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut (every
@@ -1749,12 +1736,7 @@ class RadiationVet {
   void ScSource();
   void ScPost();
   void VetRaySourceEnd();
-  // <rad_vet>/csc (FELIM3 C1, read only when named; rays/sc_csc.cpp): the whole mesh is
-  // the thin zone, its state the intensities of a fixed set, swept as conservative short
-  // characteristics (pure transport and extinction, the gas frozen); the stage solve
-  // is not run
-  bool csc_on = false;
-  bool csc_hr = false;            // hrflux: the csc rays are the closure (TraceRays)
+  bool csc_hr = false;            // hrflux: the half-range face fluxes (C)
   bool hr_gdx = false;            // (hrflux_gd_extrap)
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
@@ -1851,154 +1833,20 @@ class RadiationVet {
   // (the record's only ray channels are I^n's: restart.cpp may window them)
   bool HrTdRstWin() const {return hr_td && vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
-  bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
-  bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
-  Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
   DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
   DvceArray5D<Real> hr_g;         // (hrflux, sph, cs: the rays' flux factor, frame of y)
   DvceArray4D<Real> hr_b;         // (hrflux, sph: the rays' inflow sum_d w_d B_d of the
                                   //  x1 end cells (m, low/high, k, j), FaceSource)
-  DvceArray5D<Real> hr_q, hr_t;   // (hrflux: I_o/J per direction; the x2 faces'
-  int hr_qm = 0;                  //  donor table, half reach hr_qm: HrShapes)
-  DvceArray5D<Real> hr_c, hr_s[2];   // (hrflux, sph: the readers' pairs, the theta and
-                                     //  phi faces' donor tables of a chunk: HrShapesSph)
-  DvceArray1D<Real> hr_sv[2];        // (hr_s kept: each face's nonzero slots in slot
-  DvceArray1D<int> hr_sx[2];         //  order, values and slots, the face's start << 20
-  DvceArray4D<int64_t> hr_so[2];     //  | count, hr_sn in use: HrCompact)
-  int64_t hr_sn[2] = {0, 0};
-  DvceArray5D<Real> hr_qb, hr_wb;    // (hrflux, sph: hr_q; CLF_W of the x1 faces and the
-                                     //  work vectors, with the lateral band: HrBand)
-  void HrBand(const DvceArray5D<Real> &a, const int c0, const int nc, DvceArray5D<Real> &b,
-              const int o, const int ws);
   void HrShapes();
-  void HrShapesSph();
-  void HrShapesCsFaces(const int D, const int i0, const int i1, const int nch);
-  void HrCompact(const int D, const int i0, const int i1, const int ns);
   void HrCellFlux(const int e, const bool diag = true);
   void HrFaceF();
   void HrBooks(const int phase);
   Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // (HrBooks: before the solve)
-  bool hr_have = false;           // (hr_q, hr_c, hr_s are of csc_nx and csc_ph: HrShapes)
   bool hr_ff = false;             // (hrflux_face_f: TDHOLO6 c3, HrFaceF)
   bool hr_tg = false;             // (hr_ff or hrflux_telegraph: the telegraph memory F_v)
   bool hr_tt = false;             // (hrflux_trunk_telegraph: the trunk's w and memory G)
   bool hr_pt = false;             // (hrflux_pi_tau: HrPi's D E faces, HcTauW)
-  double hr_tmb = 1024.0;        // (hrflux_table_mb: hr_c's chunk per rank, HrShapesSph)
   bool hr_pct = false;            // (hrflux_pass_contract: PassSettled)
-  // (CscBin: per shell list range (codes, c0, c1) its S > 1 items, by shell from offset
-  // second[l])
-  std::map<std::array<int64_t, 3>, std::pair<DvceArray1D<int>, std::vector<int>>> csc_bin;
-  std::vector<int64_t> csc_fh;  // (CscFeet: the shells' first foot, host; the window)
-  int64_t csc_fw0 = 0, csc_fw1 = 0;
-  int csc_sx = 0;                // (csc_split_spread: CscGeo sx, CscVisit)
-  int csc_reach = 0;              // csc_reach: extra half width of the loss gather window
-  CscK csc_k;                     // (the sweep's capture; on only in CscStep)
-  // (slot, d) over csc_k.st (in, nx, lz, ps) or csc_k.sd (the rest; CscPack); csc_rv: the
-  // restart's cell-sized csc_nx (m, d, k, j, i; CscUnpack, a read: CscInit repacks it)
-  DvceArray2D<Real> csc_in, csc_nx;   // I^n, the last sweep
-  DvceArray2D<Real> csc_io;           // (hrflux, sdirk2 stage 2: its old vector)
-  bool csc_s2 = false;                // (csc_io formed for this stage 2)
-  DvceArray2D<Real> csc_lt, csc_xt;   // loss L and its outflow part
-  DvceArray2D<Real> csc_lh;   // (hrflux: L's readers in the shell above (d), below (n + d),
-                              //  beyond the mesh there included)
-  DvceArray2D<Real> csc_bt;           // inflow source B
-  DvceArray4D<Real> csc_bs;           // (hrflux, a flux inner face: B's unit shares)
-  DvceArray2D<Real> csc_ph;           // balance factor phi (CscBalance)
-  DvceArray5D<Real> csc_rv;
-  int csc_nst = 0;                    // the st slots of this rank
-  void CscPack();
-  // the state's channels per (slot): I; the mirror walls' transit; hrflux's outflows I_o
-  int CscNch() const {return (csc_mir ? 2 : 1)*vgd_n + (csc_hr ? vgd_n : 0);}
-  void CscUnpack();
-  // route (C) zones (C2 writes zm, ps, sr; rays/sc_csc.cpp): zm(m, k, j, i) 1 DOM, 0 MOM
-  // (cells with ghosts; unallocated: all DOM), set before the first step; ps(st, d) a
-  // MOM cell's value P read by its DOM readers; sr(m, k, j, i) the DOM cells'
-  // isotropic source (chi I units).  Out: lz(st, d) the part of L to readers of
-  // the other zone (L's units); gm(m, 4, k, j, i) at MOM cells sum_d w_d
-  // (1, n_d) G_d, G the gather from the DOM donors (cells with ghosts)
-  DvceArray4D<int> csc_zm;
-  DvceArray2D<Real> csc_ps, csc_lz;
-  DvceArray5D<Real> csc_gm;
-  DvceArray4D<Real> csc_sr;
-  // O(v/c) (C2): in csc_bv(m, 3, k, j, i) Cartesian beta (cells with ghosts; unallocated:
-  // static); out csc_xe(m, 4, k, j, i) = c dt sum_d w_d (1, n_d) (chi_d I_d - S_d) of a
-  // DOM cell, chi_d = chi (1 - n_d.beta), S_d = (1 + n_d.beta)^3 S
-  DvceArray5D<Real> csc_bv, csc_xe;
-  bool csc_mir = false;          // mirror theta walls (CscInit): xw the wall share of X
-  DvceArray2D<Real> csc_xw, csc_bw;   // (and bw the wall share of its gather)
-  bool csc_bal = false;               // the set's gather balanced
-  Real csc_t = -1.0;              // step start of the last sweep (-1: csc_nx not swept)
-  bool csc_nxv = false;           // csc_nx holds a state (first step, restart)
-  Real csc_res[3] = {0.0, 0.0, 0.0};   // max |energy|, |momentum|, |L_z| residual so far
-  Real csc_nneg = 0.0;            // I < 0 found (must stay 0)
-  void CscStep();
-  void CscSource();
-  void CscReady();
-  void CscInit();
-  void CscBuild();
-  void CscSeam(const int X, CscGeo &g);
-  void CscTrig(const int X);
-  void CscFeet(const int l0, const int l1);
-  int CscBin(const DvceArray1D<int> &cl, const int c0, const int c1, const int l,
-             const int n1, const int ks, const int js, const int nkj, const int nj);
-  void CscBalance();
-  void CscKSet();
-  void CscEmit(const int phase, const Real dt);
-  // C4 moving interface (felim3/DESIGN.md sect. 11; C2b calls these at the end of an
-  // accepted step): the global zone map; csc_lz after a re-zoning; MOM -> DOM (sw = +1)
-  // and DOM -> MOM (sw = -1) conversions, amounts (m, 4, k, j, i): V E, V F/c Cartesian
-  void CscZoneMap();
-  void CscRezone();
-  void CscToDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em,
-                const DvceArray5D<Real> &rem);
-  void CscFromDom(const DvceArray4D<int> &sw, const DvceArray5D<Real> &em);
-  int csc_rzx = 0;                // the measured reader reach X (CscBuild)
-  Real csc_rzfmax = 0.99;         // <rad_vet>/csc_rz_fmax: the max-entropy |f| cap
-  int csc_rzn[2] = {0, 0};        // MOM -> DOM conversions so far, of them clamped
-  int csc_rztest = 0;             // <rad_vet>/csc_rz_test: the round-trip gate's cycle
-  void CscRzTest();
-  int csc_rzflip = 0;             // <rad_vet>/csc_rz_flip: the csc_lz gate's cycle
-  void CscRzFlip();
-  bool csc_em = false;            // csc_emit (C3): emission at T^{n+1}, the gas energy
-  DvceArray4D<Real> csc_tn;       // (m, k, j, i) T^{n+1} of the DOM cells
-  DvceArray5D<Real> csc_bn;       // (m, 3, k, j, i) beta^{n+1} (with csc_bv; ghosts)
-  DvceArray1D<int> csc_fl;        // the local Newton's failures (CscEmit)
-  void CscBudget(const Real dt);
-  // <rad_vet>/csc_zones (FELIM3 C2, read only when named; solve/rad_vet_cscz.cpp): the
-  // DOM zone (C1's state) and the MOM zone (the staggered rows, w = 0), fixed at the
-  // first solve; one-sided interface faces, the DOM outflow buffer G as esrc
-  bool cscz_on = false;
-  Real cscz_taus = 1.0;           // csc_tau_s: DOM only where tau_c < this
-  int cscz_ssw = 1;               // csc_steady_sweeps: DOM sweeps of a steady_init pass
-  Real cscz_ztol = 0.0;           // csc_steady_tol: steady_init's tol on the DOM's change
-  bool cscz_cap = false;          // force_reference = clean captured in this solve
-  bool cscz_gas = false;          // csc_dom_gas: the DOM gas takes csc_xe
-  bool cscz_emit = false;         // csc_emit (C3): csc_sr without the emission
-  bool cscz_all = false;          // every cell DOM: no MOM rows, no staggered solve
-  DvceArray5D<Real> cscz_z;       // (m, n, k, j, i; restart): n = 0 the zone (1 DOM, 0
-                                  // MOM; ghosts), 1..4 the next step's G, an amount:
-                                  // dt sum_d w_d (1, n_d) G_d; 5..7 the half-cell
-                                  // force's reference (force_reference = clean); 8
-                                  // the cycle of the last switch (C4; 0 none)
-  static constexpr int kCsczN = 9;
-  Real cscz_xdt = 0.0;            // dt of the DOM step that made csc_xe
-  Real cscz_gdt = 0.0;            // > 0: the G buffer's dt, steady_init's last pass
-  DvceArray5D<Real> cscz_u, cscz_r;     // gas and radiation u0 at the solve start
-  DvceArray5D<Real> cscz_o;       // a DOM cell's kappa_P, kappa_E rho (inert in the solve)
-  DvceArray4D<Real> cscz_f[3];    // face momentum at the solve start
-  Real cscz_res[2] = {0.0, 0.0};  // max |energy|, |momentum| residual so far
-  void CscZones();
-  void CscZFaces();
-  void CscZFaceJ(const int e);
-  void CscZBefore();
-  void CscZAfter();
-  void CscZSteadyDt(const Real r);
-  void CscZPledger(Real r[3]);
-  // csc_rezone (C4, read only when named): csc_rz_f_lo, _f_hi, _d_lo, _d_hi, _dwell,
-  // _every, _tau_max
-  bool cscz_rz = false;
-  Real cscz_rzk[7] = {0.1, 0.2, 0.05, 0.1, 20.0, 10.0, 1.0e3};
-  void CscZRezone();
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

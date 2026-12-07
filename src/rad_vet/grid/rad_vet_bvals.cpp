@@ -309,15 +309,6 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   for (auto &s : sg) {
     if (s.phys) GhostPhys(s.a, s.c0, s.nc);
   }
-  // (hrflux, sph: the work vectors' lateral band, HrStreamSph)
-  if constexpr (std::is_same<T, Real>::value) {
-    for (auto &s : sg) {
-      const bool wo = s.a.data() == cln_w.o.data();
-      if (hr_wb.is_allocated() && (wo || s.a.data() == cln_w.s.data())) {
-        HrBand(s.a, s.c0, s.nc, hr_wb, 1 + s.c0 + (wo ? cln_w.ns : 0), csc_rzx);
-      }
-    }
-  }
 }
 
 //----------------------------------------------------------------------------------------

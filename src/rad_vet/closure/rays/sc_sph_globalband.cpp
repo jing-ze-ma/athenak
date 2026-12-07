@@ -437,7 +437,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   // the lists depend on the cut key (last entry); a cut change remakes the lists of the
   // shells it moves across
   if (vgd_raw && !cb.empty() && (!ScCutSame(i - indcs.is, cb.back()) ||
-                                  cb[cb.size() - 2] != ScMarkRule())) {
+                                  cb[cb.size() - 2] != 0)) {
     cb.clear();
   }
   auto pv = Kokkos::subview(vgd_gbpb, std::make_pair(4*np, 8*np));
@@ -625,7 +625,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
         KOKKOS_LAMBDA(const int q) {if (f_(q + 1) > f_(q)) {l_(f_(q)) = q;}});
         cb.push_back(nk);
       }
-      cb.push_back(ScMarkRule());
+      cb.push_back(0);
       cb.push_back(ScCutKey());
     }
   }

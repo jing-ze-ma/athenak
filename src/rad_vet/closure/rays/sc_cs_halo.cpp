@@ -101,8 +101,6 @@ void RadiationVet::ScCsCompact() {
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
-  const bool csc = csc_on && csc_k.g.cs;   // (<rad_vet>/csc: its gather's reads too)
-  const CscK ck_ = csc_k;
   auto xf_ = vgd_x1f;
   Kokkos::Timer tsub;
   // (1) read mask (ScCsSweep's geometry; values never matter)
@@ -112,22 +110,6 @@ void RadiationVet::ScCsCompact() {
     const Real mr = mr_(m,k,j,d);
     const bool inw = !(mr >= 0.0);
     const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
-    for (int l = 0; csc && l < n1; ++l) {
-      const int p0 = bl_(m,0), j0 = bl_(m,1), k0 = bl_(m,2);
-      int jb, kb;
-      CscVisit(ck_.g, nx, ny, nz, m, is + l, j0 + j - js, p0*nc + k0 + k - ks,
-               (xf_(m) & 1) && l == 0, inw && l == n1 - 1 && (xf_(m) & 2), cx1v, cx1f,
-               jb, kb, [&](const int iu, const int J, const int K, const Real) {
-        int jg, kg;
-        if (iu < 0 || !ScCsUnfold(cm_, p0, p0, K/nc, J, K % nc, jg, kg)) {return;}
-        const int kk = kg - k0 + wb, jj = jg - j0 + wb;
-        const int x = rx_(m,kk,jj);
-        if (x < 0) {return;}
-        const int64_t t = static_cast<int64_t>(x)*per_ + d*n1 + (iu - is);
-        const bool win = mr_(m,kk,jj,d) < 0.0;
-        Kokkos::atomic_or(&msk_(t >> 4), (win ? 1u : 2u) << (2*(t & 15)));
-      });
-    }
     // mark the reads of one upwind segment (ds, upwind shell iu, branch want_in)
     auto mark = [&](const Real r, const Real ds, const int iu, const bool want_in) {
       Real xu[3] = {r*rx - ds*nx, r*ry - ds*ny, r*rz - ds*nz};

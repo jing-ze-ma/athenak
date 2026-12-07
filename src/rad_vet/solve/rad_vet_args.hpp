@@ -320,14 +320,12 @@ struct SolveArgs {
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // clean_stag_fsolve: face F of the F solve (CLF_N)
   bool hi;                     // clean_stag_split: face momentum state F^H (w = 0)
-  DvceArray5D<Real> cz;         // csc_zones: the zone (slot 0: 1 DOM, 0 MOM); empty: off
   int xq;                      // clean_stag_xdonor: face slots qL, qR of the lagged
                                // donor part, explicit part, C(E_k) (-1: central)
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)
   DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
   DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   bool fa;                     // store the faces' momentum terms (CLF_PT, FaceDrag)
-  bool drag;                   // clean_stag_vimp: implicit gas velocity
   bool upw;                    // clean_stag_upwind: donor-cell advective flux
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool hr;                     // hrflux: the qd LO (HrCellFlux), half ranges of csc rays
@@ -339,15 +337,6 @@ struct SolveArgs {
   DvceArray5D<Real> hrf;       // (hrflux: the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> hrg;       // (hrflux, sph, cs: the rays' flux factor, m, 3, k, j, i)
   DvceArray4D<Real> hrb;       // (hrflux, sph: the rays' x1 end inflow, m, 2, k, j)
-  DvceArray5D<Real> hq, hrt;   // (hrflux, HrStream: I_o/J per direction, the x2
-  DvceArray2D<Real> hdir;      //  faces' donor table and its half reach hqm, HrShapes;
-  int hqm;                     //  the set)
-  DvceArray1D<Real> hsv[2];    // (hrflux, sph: the theta and phi faces' donor tables, reach
-  DvceArray1D<int> hsx[2];     //  hrr: per face its nonzero slots in slot order, start <<
-  DvceArray4D<int64_t> hso[2]; //  20 | count in hso: HrShapesSph, HrCompact)
-  int hrr;
-  DvceArray5D<Real> hwb;       // (hrflux, sph: CLF_W of the x1 faces, the work vectors
-  int hbw;                     //  beyond the MeshBlock, band hbw: HrBand)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;

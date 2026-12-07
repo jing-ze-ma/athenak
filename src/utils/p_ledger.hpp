@@ -149,9 +149,6 @@ inline void Sums(Mesh *pm, const DvceArray5D<Real> &u, const bool rad, Real out[
   }, repro::ReproRed<7, Kokkos::HostSpace>(v));
   repro::AllMerge(v.s, 7);
   for (int q = 0; q < 7; ++q) out[q] = v.s[q].Value();
-  // (csc_zones: the DOM's radiation momentum and the G buffer in transit; no face with a
-  // DOM side)
-  if (hr && pp->pradvet->cscz_z.is_allocated()) pp->pradvet->CscZPledger(out + 3);
   if (lz && pp->pradvet != nullptr) {   // (p_ledger_lz: L_z, LzTotal's parts)
     // (a restart before its first solve: the closure's arrays now, for LzTotal; on a
     // fresh start the ledger reads only, as before)

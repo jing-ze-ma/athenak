@@ -69,13 +69,6 @@ const char *kDtrMinimal[] = {
   "vet.u0", "vet.f0x1", "vet.f0x2", "vet.f0x3", "vet.ipred", "vet.t2k1",
   "vet.vet_prev",
   "vet.opac", "vet.vet_cell",
-  // csc (C1/C2): the DOM step's exchange csc_xe, read at the next step's start by the
-  // force_reference capture (C2b): a retry of that step must see the step before's
-  "vet.csc_xe",
-  // csc_zones C4: the first DOM step after a rezone balances the rebuilt tables in place
-  // (CscBalance: L, X, lz and the wall share x phi); a retry of that step restores
-  // csc_bal = false, so it must see them unscaled
-  "vet.csc_lt", "vet.csc_xt", "vet.csc_lz", "vet.csc_xw",
   "vet.vray_cs",
   // step 1 time2_face_fct: the face E flux of K1 (rotated with it)
   "vet.t2pf1",
@@ -83,8 +76,6 @@ const char *kDtrMinimal[] = {
   // rewritten by the pgen only when its ramp weight changes, at the first Heun stage; the
   // solves that run before it (the rotation correction) read last cycle's
   "vet.esrc",
-  // csc_zones: the zone and the next step's G, rewritten by the attempt's DOM step
-  "vet.cscz_z",
   // the wall flux of the last solve, read by the next
   // stage-1 solve for the L_in history (lbath_l1); absent elsewhere (no entry matches)
   "vet.lbath_f",

@@ -53,30 +53,9 @@ void RadiationVet::BuildClosure() {
   if (cln_edd) {
     ClosureEddington();
     if (csc_hr) HrShapes();
-  } else if (csc_hr && !hr_gd && pmy_pack->pmesh->ncycle > 0 && !cln_insteady) {
-    // (hrflux: the rays of the last step's HrSweep, no sweep; its source (C1) again, as
-    // it is no restart state)
-    PredictState(false);
-    CscReady();
-    CscSource();
-    if (!csc_bal) {   // (a restart: the x1 shares csc_lh balanced as a run's, the balance's
-      const int ic = vray_icut;   // sweeps on csc_in, not on the restart's rays; no cut)
-      vray_icut = 0;
-      ScCutSet();
-      CscKSet();
-      csc_k.nx = csc_in;
-      CscBalance();
-      vray_icut = ic;
-      ScCutSet();
-    }
-    ClosureFromSc();
-    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-    ClosureFill();
   } else {
     PredictState(!csc_hr);   // (hrflux: a steady sweep of the current state)
-    csc_q0 = csc_hr;
     TraceRays();
-    csc_q0 = false;
     if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
     ClosureFill();
   }
@@ -590,8 +569,6 @@ void RadiationVet::TraceRays() {
     if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n, kept at the current set's sweep)
     ScSource();
     RingSets(tc, pmy_pack->pmesh->ncycle);
-  } else if (csc_hr && !hr_gd) {
-    CscStep();   // (hrflux: the time-dependent csc step of the closure rays)
   } else {
     if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();

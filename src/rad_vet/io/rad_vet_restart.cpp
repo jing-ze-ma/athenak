@@ -161,7 +161,6 @@ int RadiationVet::RstNfv() const {
   if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
-  if (csc_on) return csc_nx.is_allocated() ? csc_nx.extent_int(1) : t2_nfv;   // (csc)
   if (hr_td) return td;
   return cln_scmem ? cln_top.extent_int(1) : 0;
 }
@@ -185,7 +184,6 @@ int RadiationVet::Time2RstNchWant() {
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + (hr_tg ? 6 : 0)       // stag fkin: d and its K1
-         + (cscz_on ? kCsczN : 0)                   // csc_zones: zone, G, reference
          + RstNfv();                                    // the rays' intensities
 }
 
@@ -224,7 +222,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
       t2_rbe = false;
     }
   }
-  t2_nfv = (RstCssc() || cln_scmem || csc_on || hr_td) ? nfile - nb : 0;
+  t2_nfv = (RstCssc() || cln_scmem || hr_td) ? nfile - nb : 0;
   t2_ntd = 0;
   if (RstCssc() && ver >= 6 && hr_td) {   // (hrflux_rays_td: after the face half ranges)
     t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
@@ -388,11 +386,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += 6;
   }
-  // csc_zones: the zone, the next step's G, the half-cell reference (CscZBefore)
-  if (cscz_on) {
-    if (cscz_z.extent_int(0) >= m0 + nmb) put(c, kCsczN, cscz_z, 0);
-    c += kCsczN;
-  }
   // the sc rays' intensities the next build reads, last: the cubed sphere's cln_fh (zeros
   // before it is built), the rays' (RstFv), hrflux_rays_td's I^n (HrTdRstTo; on the
   // cubed sphere after cln_fh's), each the part inside the window (restart.cpp streams
@@ -448,7 +441,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if ((RstCssc() || cln_scmem || csc_on || hr_td) && ch >= nfv0) {
+  if ((RstCssc() || cln_scmem || hr_td) && ch >= nfv0) {
     auto &fv = RstFv();
     if (fv.extent_int(0) != nmb || fv.extent_int(1) != t2_nfv) {
       Kokkos::realloc(fv, nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));
@@ -593,14 +586,6 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= 6;
   }
-  if (cscz_on && ch < kCsczN) {   // csc_zones: zone, next G, reference (CscZBefore)
-    if (cscz_z.extent_int(0) != nmb) {
-      Kokkos::realloc(cscz_z, nmb, kCsczN, w.extent_int(1), w.extent_int(2),
-                      w.extent_int(3));
-    }
-    DeepCopyAcross(Kokkos::subview(cscz_z, mb, ch, AL, AL, AL), w);
-    return;
-  }
   // extrap2 (version < 4): read past
   if (h2 && t2_x2old) skip();
 }
@@ -675,7 +660,6 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
 //! synchronously (ScTabCompute: same numbers).
 
 void RadiationVet::DtRetryAfterRestore() {
-  hr_have = false;   // (hrflux: the shape tables are no checkpoint state)
   FluxMemoryRetry(false);
   if (cln_ien.is_allocated()) {   // (extrap1: iw's E^n, DtRetryQuiesce)
     auto AL = Kokkos::ALL;

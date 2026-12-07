@@ -306,7 +306,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.feedback = cln_feedback;
   x.vzero = cln_vzero;
   x.hi = false;
-  x.cz = cscz_z;
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
@@ -318,21 +317,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hrf = hr_f;
   x.hrg = hr_g;
   x.hrb = hr_b;
-  x.hq = hr_q;
-  x.hrt = hr_t;
-  x.hqm = hr_qm;
-  for (int d = 0; d < 2; ++d) {
-    x.hsv[d] = hr_sv[d];
-    x.hsx[d] = hr_sx[d];
-    x.hso[d] = hr_so[d];
-  }
-  x.hrr = csc_rzx;
-  x.hwb = hr_wb;
-  x.hbw = vgd_w;
-  x.hdir = vgd_dir;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
-  x.drag = cln_feedback && !csc_hr;   // (hrflux: the cell F rows, no face drag)
   x.upw = cln_upw;
   x.op = opac;
   x.nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
@@ -464,8 +450,8 @@ const SolveArgs *RadiationVet::DevArgs(const SolveArgs &x, const int s) {
 
 void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int niw,
                                 const int n3, const int n2, const int n1) {
-  // (hrflux: the csc rays are swept inside the passes; hrflux_gd_extrap's gd rays are
-  // built as the trunk's extrap1 closure, once per step, read only by its moments)
+  // (hrflux_gd_extrap's gd rays are built as the trunk's extrap1 closure, once per step,
+  // read only by its moments)
   marena_on = vgd_on && (!csc_hr || hr_gdx);
   Kokkos::realloc(iw, nmb, niw, n3, n2, n1);
 }

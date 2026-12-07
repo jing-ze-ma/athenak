@@ -94,7 +94,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
   const bool eso = esrc_on;
   auto es = esrc;
-  const bool czo = cscz_on;   // (csc_zones: the interface faces' F', below)
   const bool bud = cln_bon;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
@@ -177,26 +176,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       auto ff = [&](const int d, const int kk, const int jj, const int ii) {
         return xh.fc[d](m,CLF_N,kk,jj,ii);
       };
-      // csc_zones (DESIGN 9.3): an interface face holds no F; its F' is the net lab flux,
-      // J+ less m's G shared by area (ag: m's interface A/V), less m's advection a E_m
-      Real ag = 0.0;
-      auto itf = [&](const int n, const int sd) {
-        const int o = 2*sd - 1, dk = (n == 2), dj = (n == 1), di = (n == 0);
-        return czo && !IsBoundaryFace(x, n, m, k+sd*dk, j+sd*dj, i+sd*di) &&
-               x.cz(m,0,k+o*dk,j+o*dj,i+o*di) > 0.0;
-      };
-      for (int q = 0; q < 2*x.nf; ++q) {
-        if (itf(q/2, q % 2)) ag += DivW(x, q/2, m, k, j, i, q % 2);
-      }
       for (int n = 0; n < x.nf; ++n) {
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-          Real f = ff(n, kf, jf, iff);
-          if (itf(n, sd)) {
-            f = FaceFlux(x, CLW_EK, n, m, kf, jf, iff, true) -
-                (sd ? 1.0 : -1.0)*es(m,k,j,i)/ag;
-          }
-          fs[n] += f;
+          fs[n] += ff(n, kf, jf, iff);
         }
       }
       if (x.cub) {   // the cell's flux vector (CellVector)

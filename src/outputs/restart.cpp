@@ -530,8 +530,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     // sphere's sc rays, Time2RstNchWant; version 7: the ring without the cubed sphere's
     // zero stress / CLN_G fields, RingFields; version 8: extrap1's E^n, Time2RstPack)
     const bool cl = (pradvet != nullptr);
-    const bool fk = cl && pradvet->cln_fsolve && pradvet->cln_fkin;
-    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? 8 : (fk ? 2 : 1)) : 0,
+    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? 8 : 1) : 0,
                                  static_cast<std::int32_t>(nt2)};
     Real hv[3] = {0.0, 0.0, 0.0};
     if (pradvet != nullptr) {

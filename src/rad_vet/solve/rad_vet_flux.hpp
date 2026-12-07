@@ -98,8 +98,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }
     return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
-           ((dir == 0 || x.sph || x.cub || x.hgd) ? w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s))
-                       : HrStream(x, e, dir, c, m, kf, jf, iff));
+           w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
   // diffusion limit's d(D E)/dl = -chi phi/c)

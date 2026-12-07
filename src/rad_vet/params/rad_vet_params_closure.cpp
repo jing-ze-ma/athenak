@@ -239,10 +239,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // time_scheme = be), I^0 the first build's steady sweep.  closure_form = eddington |
   // sphere: no rays, the faces take the analytic closure's half ranges (HrShapes)
   const bool anl = cln_edd || cln_sphere;
-  csc_on = false;
-  cscz_on = false;
-  csc_em = false;
-  csc_sx = 0;
   csc_hr = true;
   hr_gd = true;
   hr_gdx = true;
@@ -267,11 +263,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   hr_tt = true;
   // pi_tau: HrPi's (1 - w) D E at the face linear in optical depth (HcTauW)
   hr_pt = true;
-  // hrflux_table_mb (default 1024): the readers' pair table hr_c per rank in MB, shells
-  // taken in chunks that fit (bitwise for any value)
-  if (pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
-    hr_tmb = pin->GetReal("rad_vet","hrflux_table_mb");
-  }
   // pass_contract: the budget passes (newton_closure_budget's norm and Eisenstat-Walker
   // tolerance, PassSetup) also stop when the remaining correction their contraction
   // predicts is below the time-error tolerance
