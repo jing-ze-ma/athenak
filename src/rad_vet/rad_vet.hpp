@@ -50,12 +50,10 @@ class RadiationVet {
   void ReadMatterKeys(ParameterInput *pin);    // rad_vet_params_matter.cpp
   void ReadClosureKeys(ParameterInput *pin);   // rad_vet_params_closure.cpp
 
-  // <time>/dt_retry: dtr_on: a failed cycle is retaken with a smaller dt; a solve that
-  // would stop the run raises dtr_fail with reason dtr_why instead
+  // <time>/dt_retry: a failed cycle is retaken with a smaller dt
   bool dtr_on = false;
-  bool dtr_fail = false;
-  // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0
-  int dtr_why = 0;
+  bool dtr_fail = false;   // a solve that would stop the run asks for a retry
+  int dtr_why = 0;   // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0
   Real dtr_resid = 0.0;
   template <class V> void DtRetryVisit(V &v);   // rad_vet_dtretry_visit.hpp (generated)
   void DtRetryQuiesce(bool restoring);          // no host thread writes while restoring
@@ -73,33 +71,28 @@ class RadiationVet {
   bool opac_zero{};             // all four opacities are identically zero
   VetOpacTab otab;               // opacity = table: filled by SetOpacityTables
 
-  // <rad_vet>/force_reference: with VET_FREF_WB_ARAD the gas gets the residual between
-  // the radiative force and the reference acceleration arad_ref of an external
-  // well-balanced scheme (filled by the pgen through SetForceReference)
+  // force_reference: the gas gets the residual of the radiative force and the reference
+  // acceleration arad_ref of a well-balanced scheme (pgen, SetForceReference)
   int force_ref{};
   DvceArray4D<Real> arad_ref;   // (m,k,j,i), a reference x1 acceleration, code units
-  // optional explicit radiation energy source (code units), set by a pgen with
-  // esrc_on = true (implicit only): adds dt*(chat/c)*esrc to E's old vector and slope
+  // explicit radiation energy source set by a pgen: dt*(chat/c)*esrc into E's old
+  // vector and slope
   DvceArray4D<Real> esrc;
   bool esrc_on = false;
-  // vet_source_noesrc: the ray source reads E^n without the
-  // explicit esrc deposit (be only)
-  bool vsrc_noes = false;
+  bool vsrc_noes = false;   // vet_source_noesrc: ray source E^n without esrc (be only)
   bool VsrcNoes() const;
 
-  // the fluid is <hydro> or <mhd> (FluidRef). Under MHD the gas internal energy subtracts
-  // emag0 = |B|^2/2 of the current field (b0), or of sdirk2's stage-1 field (EmagBuild);
-  // hydro: an unread dummy
+  // the fluid (<hydro> or <mhd>, FluidRef); MHD: eint less emag0 = |B|^2/2
   bool fl_on = false;           // a fluid exists (<hydro> or <mhd>)
   bool fl_mhd = false;          // it is <mhd>
   bool emag_hold = false;       // Opacity must not rebuild emag0 (sdirk2's stage-1 field)
   DvceArray4D<Real> emag0;
   void EmagBuild(Real w);       // emag0 of the field b1 + w (b0 - b1); w = 1: b0
-  // after a host write of the fluid's u0: restrict, exchange, BCs, prolongate, ConToPrim.
-  // MHD exchanges u only through pbval_u (MHD::InitRecv would wait on B forever).
+  // after a host write of the fluid's u0: restrict, exchange, BCs, prolongate, ConToPrim
+  // (MHD exchanges u only through pbval_u)
   void FluidRefresh(Driver *pdrive, bool lat = true);
-  // floorcap_rho: after the implicit solve, cells with rho < floorcap_rho get
-  // |v| <= floorcap_v and T_gas <= T_rad; the removed energy goes to E_rad (FloorGasCap)
+  // floorcap_rho: after the solve, cells with rho < floorcap_rho get |v| <= floorcap_v
+  // and T_gas <= T_rad; the removed energy goes to E_rad (FloorGasCap)
   Real fcap_rho = 0.0, fcap_v = 0.0;
   int fcap_report = 0;
   bool fcap_lz = false;     // floorcap_lz: the velocity cap keeps the L_z momentum
@@ -107,39 +100,31 @@ class RadiationVet {
   DualArray1D<Real> fcap_cnt;   // removed: 0 n_v, 1 n_t, 2 dKE, 3 dEint, 4 |dp|V, 5 dL_zV
   void FloorGasCap();
 
-
   // matter coupling
   bool coupling{};     // run the implicit local solve at all
   bool gas_feedback{}; // write the solve's reaction back to the gas (off: static medium)
-  Real arad{};         // radiation constant in CODE units: the equilibrium energy
-                       // density is arad*T^4 with T the EOS's code temperature
+  Real arad{};         // radiation constant in code units: E_eq = arad*T^4 (EOS's T)
+  bool dbg_gas_force{};   // debug: false gives the gas no momentum and no work
 
-  // debug: dbg_gas_force = false gives the gas no momentum and no work
-  bool dbg_gas_force{};
-
-  // ---- Cartesian short characteristics (rays/sc_cart_*.cpp): Eddington tensor K/J of a
-  // grey
-  // formal solution, once per hydro step from the start-of-step state
+  // ---- Cartesian short characteristics (rays/sc_cart_*.cpp)
   bool vet_sc{};             // closure = sc on a Cartesian mesh
   int vet_nmu = 0, vet_nphi = 0, vet_nray = 0;  // mu nodes per hemisphere, azimuths, rays
   bool vet_bc_bath = false;  // a Marshak x1 end gives the rays its bath
-  // x1 boundary intensity of vet_sc and vet_gd (VetBcInit). vet_bc_inner: entering
-  // intensity at a Marshak / flux inner face, 0 diff, 1 emit, 2 auto (emit at Marshak,
-  // diff at flux). vet_bc_reflect = mirror: reflecting ends mirror the leaving rays.
+  // vet_bc_inner: entering intensity at a Marshak / flux inner face, 0 diff, 1 emit,
+  // 2 auto (emit at Marshak, diff at flux) (VetBcInit)
   int vet_bc_inner = 0;
   bool vet_bc_mirror = false;   // mirror at a reflecting x1min (vet_bc_reflect = mirror)
-  bool vet_bc_mirror_hi = false;   // ... at a reflecting x1max (mirror or auto, vet_sc)
+  bool vet_bc_mirror_hi = false;   // ... at a reflecting x1max (mirror or auto)
   void VetBcInit(ParameterInput *pin, const bool gd);
   bool VetBcEmit() const;    // the inner rule at the current implicit_bc_x1min is emit
-  Real VetBathLo() const;    // vet_sc: entering inner intensity of emit (-1: diff)
+  Real VetBathLo() const;    // entering inner intensity of emit (-1: diff)
   bool vet_bc_face = false;  // vet_bc_diff = face: inner diffusion I at the face
   bool vet_x1per = false;    // vet_x1_periodic: periodic x1 sweep
   int vet_x1npass = 0;       // its number of passes
-  // vet_x1_ptol: stop the periodic sweep when d_p/(1 - q) < vet_x1_ptol (0: npass)
-  Real vet_x1ptol = 0.0;
+  Real vet_x1ptol = 0.0;     // vet_x1_ptol: stop when d_p/(1 - q) < it (0: npass)
   DvceArray4D<Real> vet_x1ent;   // (nmb, nray, k, j): the previous pass's exit plane
-  // a build has run, so the next adaptive sweep starts warm from vet_x1ent; both are in
-  // the restart file (kVetX1eRstMagic; a file without them restarts the sweep cold)
+  // the next adaptive sweep starts warm from vet_x1ent; both in the restart file
+  // (kVetX1eRstMagic; a file without them restarts the sweep cold)
   bool vet_x1_warm = false;
   int X1eRstNslab(const int n1) const {
     return vet_x1_warm ? (vet_x1ent.extent_int(1) + n1 - 1)/n1 : 0;
@@ -150,20 +135,20 @@ class RadiationVet {
   int vet_x1_npmax = 0;
   int vet_mirror_npass = 4;  // passes of a cavity mirrored at both x1 ends
   bool vet_x1src = false;    // vet_x1_periodic_inflow = source
-  // a non-periodic x2 (x3) mesh boundary is a vacuum face (I = 0) for the formal solution
+  // a non-periodic x2 (x3) mesh boundary is a vacuum face (I = 0) for the rays
   bool vet_x2open = false, vet_x3open = false;
-  // vet_sc angle set and its rotation on the vet_gd clock (keys vet_gd_rotate_*).
-  // Double-Gauss: azimuths about x1 turn by (2 pi/nphi) q; ring: in-plane angles by
-  // 0.8 (q - 1/2)(2 pi/N); q in [0, 1) the block's low-discrepancy fraction.
+  // Cartesian angle set and its rotation (keys vet_gd_rotate_*), q in [0, 1) the block's
+  // low-discrepancy fraction: double-Gauss azimuths about x1 turn by (2 pi/nphi) q;
+  // ring: in-plane angles by 0.8 (q - 1/2)(2 pi/N)
   int vet_ring_n = 0, vet_ring_g = 1;   // vet_ring, vet_ring_groups (0: double-Gauss)
-  bool vsc_rot = false;                 // vet_sc rotates (physical clock)
-  Real vsc_beta = 0.0;                  // current rotation of the vet_sc set
-  bool vsc_gd = false;       // vet_sc_set = gd: the vet_gd direction set, pole on x1
+  bool vsc_rot = false;                 // the set rotates (physical clock)
+  Real vsc_beta = 0.0;                  // its current rotation
+  bool vsc_gd = false;       // vet_sc_set = gd: the gd direction set, pole on x1
   int vsc_gdmir = 0;         // ray r + nray/2 is the x1 mirror of ray r (1) or not (-1)
   void ScCartAngles(const Real beta);
   void ScGdAngles(const Real beta);
   void ScBuildSet(std::vector<double> &d) const;
-  void VetRotInit(ParameterInput *pin);   // (rays/sc_directions.cpp)
+  void VetRotInit(ParameterInput *pin);   // rays/sc_directions.cpp
   Real VetRotBeta(const int64_t blk) const;   // rotation of block blk
   void VetRotSet(const Real beta);
   bool vet_full = false;     // vet_tensor = full: the solve reads all six D_ab = K_ab/J
@@ -178,88 +163,69 @@ class RadiationVet {
   int nstage{};                 // 1: one stage solve per task-list pass
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
-  // an energy-conserving positivity limiter of the written-back gas eint;
-  // implicit_pos_floor: the E floor takes its energy from the gas. pos_cnt_d: device
-  // counters (VET_POS_*), pos_cnt the all-rank totals
-  bool impl_pos_floor = false;
-  DvceArray1D<Real> pos_cnt_d;
-  Real pos_cnt[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-  // E-floor energy created by discarded attempts (rank-local), not in pos_cnt
-  Real pos_un_drop = 0.0;
+  bool impl_pos_floor = false;   // implicit_pos_floor: the E floor takes gas energy
+  DvceArray1D<Real> pos_cnt_d;   // positivity counters (VET_POS_*), device
+  Real pos_cnt[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // all ranks
+  Real pos_un_drop = 0.0;   // E-floor energy of discarded attempts (rank-local)
   int dtr_ncut = 0, dtr_maxcut = 8;   // DtRetry cuts of this cycle, limit
   bool dtr_redo = false;   // this cycle's failed step is redone (CLEAN RETRY)
   Real marshak_q{};             // free-surface condition F_f = c*marshak_q*E
   int ibc_x1min{}, ibc_x1max{}; // VET_IBC_*
   // implicit_bc_x2min|x2max|x3min|x3max: auto (periodic on a periodic mesh, else
-  // reflect) | reflect | marshak (F_f = c marshak_q E outward; formal solution I = 0)
+  // reflect) | reflect | marshak (F_f = c marshak_q E outward; rays I = 0)
   int ibc_x2min = 2, ibc_x2max = 2, ibc_x3min = 2, ibc_x3max = 2;
   Real iflux_x1min{}, iflux_x1max{}; // imposed face flux of VET_IBC_FLUX
   Real iebath_x1min{}, iebath_x1max{}; // VET_IBC_MARSHAK: incident bath
-  // per-column inflow of the outer x1 Marshak face (SetX1maxBathColumns, (nmb, n3, n2)):
-  // E_in > 0 is a thick inflow face, comoving flux 0 plus the enthalpy inflow
-  // v1 (1 + chi) E_in; E_in = 0 keeps the Marshak face. ibadv_x1max: lab-frame advective
-  // energy flux through the outer face.
+  // per-column inflow E_in(m,k,j) of the outer x1 Marshak face (SetX1maxBathColumns):
+  // E_in > 0 a thick inflow face (enthalpy inflow v1 (1 + chi) E_in), 0 Marshak
   bool iebath_hi_col_on = false;
   DvceArray3D<Real> iebath_hi_col;
-  // implicit_bc_x2min|max = flux: imposed lab-frame F_theta(m,k,i) (+ toward larger
-  // theta) from SetX2FaceFlux, explicit in the solve
+  // implicit_bc_x2min|max = flux: imposed lab-frame F_theta(m,k,i) (SetX2FaceFlux)
   bool ifx2_on = false;
   DvceArray3D<Real> ifx2_lo, ifx2_hi;
-  DvceArray3D<Real> ibadv_x1max;
-  // implicit_beam_n > 0 (vet_sc): up to 2 collimated beams entering x1min on an x2
-  // patch, one SC ray each. ibm_i(m,q,k,j): entering intensity of beam ray q; ibm_f:
-  // its face flux c sum w mu1 I, which replaces the Marshak row where > 0
+  DvceArray3D<Real> ibadv_x1max;   // lab-frame advective energy flux, outer face
+  // implicit_beam_n > 0: up to 2 collimated beams entering x1min on an x2 patch, one ray
+  // each; ibm_i(m,q,k,j) the intensity, ibm_f its face flux (replaces the Marshak row)
   int ibm_n = 0, ibm_nr = 0;
   int ibm_ray[4] = {-1, -1, -1, -1};
   DvceArray4D<Real> ibm_i;
   DvceArray3D<Real> ibm_f;
-  DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I (clean)
+  DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I
   void ImplBeamInit(ParameterInput *pin);
   DvceArray4D<Real> f0x1;       // face-normal comoving x1 flux (m,k,j,i), restart state
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
-  // implicit_resid_fatal (0 off): stop when a solve ends with resid above it or
-  // non-finite, before the write-back
-  Real impl_res_fatal = 0.0;
-  // implicit_timers = N: fenced timers of the stage tasks and ImplicitSolve parts over
-  // cycles >= N, printed by ImplicitReport (diagnostic)
+  Real impl_res_fatal = 0.0;   // implicit_resid_fatal: stop above this resid (0 off)
+  // implicit_timers = N: fenced stage timers over cycles >= N (ImplicitReport)
   int tmr_c0 = 0;
   bool tmr_on = false;
   double tmr_acc[12] = {}, tmr_cnt[8] = {}, tmr_last = 0.0;
   Kokkos::Timer tmr_t;
   void TmrMark(int c);
   bool dbg_hydro_off = false;   // diagnostic: the Driver skips hydro stages
-  // force_reference_work (wb_arad): full = the solve gives the gas the work of the full
-  // force; split = the WB source gives rho arad_ref's work at its stage, the solve only
-  // the residual's; the radiation pays both
+  // force_reference_work: full = the solve gives the gas the full force's work; split =
+  // the WB source gives rho arad_ref's work, the solve the residual's
   bool fref_wsplit = false;
   // force_reference_work_stiff (split): the gas eint funds sigma of the reference work,
   // E the rest, sigma = 1 - exp(-dt c kP rho (1 + 4 E/eint)) (StarGravity)
   bool fref_wstiff = true;
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
-                                // (before SetForceReference, which resolves auto)
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
-  // force_reference = wb_level (wb_arad whose arad_ref follows the radiation): at each
-  // cycle's start arad_ref = <-d_r(E/3)>/<rho> (D = I/3) of the state over
-  // the level set of Phi (a spherical star: the global x1 shell); the x1 walks take its
-  // change from the pgen's (cln_fref 2) as half-cell potentials (cln_fref 3, 4,
-  // WbRadPhi); stateless
+  // force_reference = wb_level: arad_ref follows the radiation force over the level sets
+  // of Phi (FrefLevel); its change from the pgen's (cln_fref 2) as half-cell potentials
   bool fref_lvl = false;
-  bool fref_lvl_live = false;   // (arad_ref holds the wb_level reference)
-  bool fref_lvl_meas = false;   // (a solve with feedback set cln_fref 1 this step)
-  bool fref_lvl_nofile = false;   // (a restart file without wb_level's channels)
-  bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // (rst channels)
-  // wb_level_bins (auto | shell | phi; wbphi/DESIGN.md): phi = bins of Phi_eff (phicc0),
-  // a_ref = -grad psi(Phi), psi = -int Gamma dPhi, in wb_arad_md's channel layout
-  // (cln_fref 0..2 the cell vector, 3 + 2 dir + side the half-cell potentials); auto
-  // decides once at the first FrefLevel (FrefLevelMode)
-  int fref_lvl_bins = 0, fref_lvl_nb = 0;   // (0 auto, 1 shell, 2 phi; the bin count)
+  bool fref_lvl_live = false;   // arad_ref holds the wb_level reference
+  bool fref_lvl_meas = false;   // a solve with feedback set cln_fref 1 this step
+  bool fref_lvl_nofile = false;   // a restart file without wb_level's channels
+  bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // rst channels
+  // wb_level_bins: phi = bins of Phi_eff (phicc0), a_ref = -grad psi(Phi) in
+  // wb_arad_md's channel layout; auto decides once (FrefLevelMode)
+  int fref_lvl_bins = 0, fref_lvl_nb = 0;   // 0 auto, 1 shell, 2 phi; the bin count
   bool fref_lvl_phi = false, fref_lvl_set = false;
-  bool fref_wvec_ok = false;   // (a pgen whose split work takes cln_fref 0..2: rhse)
+  bool fref_wvec_ok = false;   // a pgen whose split work takes cln_fref 0..2
   DvceArray5D<Real> fref_lvl_f;   // phi: the force density of the last solve (m,3,k,j,i)
-  // phi: psi(Phi) = -int Gamma dPhi on the device, Gamma linear between the bin centres
-  // (the bins' means) and constant beyond the end centres; t: the nb + 1 edge psi, the
-  // nb + 1 edge Gamma, the nb centre Gamma
+  // psi(Phi) = -int Gamma dPhi, Gamma linear between the bin centres, constant beyond;
+  // t: the nb + 1 edge psi, the nb + 1 edge Gamma, the nb centre Gamma
   struct LvlPsi {
     DvceArray1D<Real> t;
     Real p0 = 0.0, dp = 1.0;
@@ -267,72 +233,62 @@ class RadiationVet {
     KOKKOS_INLINE_FUNCTION Real operator()(const Real f) const {
       const int b = Kokkos::min(Kokkos::max(static_cast<int>(Kokkos::floor((f - p0)/dp)),
                                             0), nb - 1);
-      const Real h = 0.5*dp, s = f - (p0 + b*dp), ge = t(nb + 1 + b), gc = t(2*nb + 2 + b);
-      if (s < 0.0) return t(b) - ge*s;   // (below the first edge)
-      if (s > dp) return t(b + 1) - t(nb + 2 + b)*(s - dp);   // (above the last)
+      const Real h = 0.5*dp, s = f - (p0 + b*dp), ge = t(nb + 1 + b),
+                 gc = t(2*nb + 2 + b);
+      if (s < 0.0) return t(b) - ge*s;   // below the first edge
+      if (s > dp) return t(b + 1) - t(nb + 2 + b)*(s - dp);   // above the last
       if (s <= h) return t(b) - (ge*s + (gc - ge)*s*s/(2.0*h));
       const Real u = s - h;
       return t(b) - ((ge + gc)*0.5*h + gc*u + (t(nb + 2 + b) - gc)*u*u/(2.0*h));
     }
   } fref_lvl_psi;
   int FrefKind() const {return fref_lvl_phi ? VET_FREF_WB_MD : force_ref;}   // RefForce
-  int64_t fref_lvl_cnt[4] = {-1, -1, -1, -1};   // (the last printed cut counts)
-  // split with be: the pgen adds its increment to fref_wacc (acc = gam0_s acc + incr,
-  // as the gas energy combines) and the be write-back makes E pay exactly fref_wacc
-  // (times dt_solve/dt_mesh)
+  int64_t fref_lvl_cnt[4] = {-1, -1, -1, -1};   // the last printed cut counts
+  // split with be: the pgen accumulates its increments (acc = gam0_s acc + incr) and
+  // the be write-back makes E pay exactly fref_wacc (times dt_solve/dt_mesh)
   DvceArray4D<Real> fref_wacc;
   int fref_hnst = 0;
   Real fref_hgam0[4] = {0.0, 0.0, 0.0, 0.0}, fref_hbeta[4] = {0.0, 0.0, 0.0, 0.0};
   bool FrefWaccOn() const;
-  // clean staggered sdirk2 (time2_fref_wacc): each stage solve pays the reference work
-  // of the hydro stage before it (gam0 = 0); no slope carries a payment
+  // sdirk2: each stage solve pays the reference work of the hydro stage before it
   bool FrefWaccStage() const;
   // gam0 of the hydro stage whose beta dt is bdt (FATAL if none matches)
   Real FrefWaccGam0(Real bdt, Real dt_mesh) const;
-  // the accumulator, allocated to the shape of arad_ref
-  DvceArray4D<Real> FrefWacc();
+  DvceArray4D<Real> FrefWacc();   // the accumulator, shaped as arad_ref
 
   // ---- implicit face fluxes (constants: rad_vet_defs.hpp)
   // time2_face_fct: the restart file carries K1's face energy flux t2pf1 (one slab per
-  // direction, kVetFaxRstMagic). Old files' implicit_hr_cmem_rst slabs: read, ignored.
+  // direction, kVetFaxRstMagic); old files' implicit_hr_cmem_rst slabs: read, ignored
   int FaxRstNslab() const {
     const int nd = trans_on ? (trans_x3 ? 3 : 2) : 1;
     return (t2_pfst && t2pf1_ok && t2pf1.extent_int(0) > 0) ? nd : 0;
   }
   void FaxRstPack(DvceArray5D<Real> out, int nmb);
   bool FaxRstUnpack(DvceArray5D<Real> in, int nmb, int nsl);
-  // Zalesak rounds exchange R only when a cell within 2 ng of a face
-  // changed. Counters: rounds, exchanges done.
-  // A round evaluates only cells whose stencil changed in the
-  // previous round or its R exchange (others cannot be newly limited: bitwise)
+  // Zalesak rounds: R exchanged only when a cell within 2 ng of a face changed; a round
+  // evaluates only cells whose stencil changed (bitwise). Counters: rounds, exchanges
   Real zl_rounds = 0.0, zl_halos = 0.0;
   // implicit_flux_beam = halfrange: F = (1 - w) F_central + w c (r+_L E_L + r-_R E_R),
-  // r+- = H+-/J the half-range ratios along the normal, w = exp(-(tau_f/tau0)^2)
-  // (implicit_blend = tau) or 1 (berthon)
+  // r+- = H+-/J along the normal, w = exp(-(tau_f/tau0)^2) (implicit_blend = tau) or 1
   bool impl_beam_hr = false;
   DvceArray5D<Real> vgd_hr;   // (m, 6, k, j, i): r+_r r-_r r+_t r-_t r+_p r-_p
   Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_pin_cnt;
   // ---- implicit transverse (x2/x3) coupling
   bool trans_on{};              // transport == implicit and the mesh is multi-D
   bool trans_x3{};              // ...and three-dimensional
-  DvceArray4D<Real> f0x2, f0x3;   // face-normal comoving x2 / x3 fluxes (m,k,j,i),
-                                  // restart state (trans_on only)
+  DvceArray4D<Real> f0x2, f0x3;   // face-normal comoving x2 / x3 fluxes, restart state
 
-  // ---- the linear solve
-  // ---- Krylov GPU cost options (off: nothing allocated)
+  // ---- the linear solve (Krylov cost options: off, nothing allocated)
   DvceArray5D<Real> ost;        // (m,19,k,j,i) stencil
   int impl_onep{};              // implicit_one_pass: check period N (0 = off)
   Real onep_qa[3]{}, onep_qb[3]{};  // last two measured contractions (be, stage 1, 2)
   Real onep_cnt[3]{};           // solves since the last measurement
-  bool impl_onep_auto{};        // implicit_one_pass_auto: switch one_pass off per kind
-                                // of solve when it does not pay
+  bool impl_onep_auto{};        // implicit_one_pass_auto: off per kind if it does not pay
   Real onep_off[3]{};           // 1: one_pass switched off for this kind (be, s1, s2)
-  Real onep_actr[3]{};          // on: eligible solves since the last one-pass acceptance;
-                                // off: switched-off solves since it was switched off
+  Real onep_actr[3]{};          // solves since the last acceptance (on) or switch-off
   Real onep_prb[3]{};           // 1: on as a re-probe, not yet confirmed by an acceptance
   int impl_pord = 2;            // implicit_predictor_order of an old restart file
-  DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: per-MeshBlock
-                                // partials of VetLayReduce (sized on first use)
+  DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: VetLayReduce partials
   Kokkos::View<Real*, Kokkos::HostSpace> lay_part_h;   // their host copy
   Real ew_fprev{}, ew_etaprev{}; // max|r0| and eta of the previous pass of this step
   bool pred_ok{};               // a previous-step increment is stored
@@ -344,50 +300,36 @@ class RadiationVet {
   int t2_solve{};               // what the next ImplicitSolve does (VET_T2S_*)
   bool t2_fail{};               // the last stage solve was not admissible
   void Time2Stash();
-  // Ebnd (diagnostic, ebnd_on set by a pgen): radiation energy put in through the
-  // physical x1 faces (inner minus outer) over the accepted steps. A sdirk2 step
-  // weights the face flux L = sum A F1 of K1, K2, K3 with the tableau weights of
-  // U^{n+1}; a backward-Euler step uses L of its solve.
+  // Ebnd (diagnostic, set by a pgen): radiation energy put in through the physical x1
+  // faces over the accepted steps, the face flux L = sum A F1 of each solve weighted
+  // as U^{n+1} (sdirk2 tableau, or backward Euler's own)
   bool ebnd_on = false;
   Real ebnd_acc = 0.0;            // accumulated energy (code units)
-  // ebnd_split: inner (in) and outer (leaving) faces accumulated apart, ebnd_acc their
-  // difference
-  bool ebnd_split = false;
+  bool ebnd_split = false;   // ebnd_split: inner and outer faces apart
   Real ebnd_acc_in = 0.0, ebnd_acc_out = 0.0;
-  // with ebnd_split also the esrc deposit (chat/c) sum esrc V with the same tableau
-  // weights (K1 carries the previous step's last solve, FSAL)
-  Real ebnd_acc_src = 0.0;
+  Real ebnd_acc_src = 0.0;   // ebnd_split: also the esrc deposit (chat/c) sum esrc V
   Real ebnd_s1 = 0.0, ebnd_s2 = 0.0;
-  // esrc sum of the last accepted solve (in the next step's K1); a restart takes it from
-  // the drive trailer
-  Real ebnd_s3 = 0.0;
+  Real ebnd_s3 = 0.0;   // esrc sum of the last accepted solve (next K1; rst trailer)
   bool ebnd_s3_ok = false;
-  // and the E the implicit_pos_floor write-backs created (cln_flrun, in their slopes as
-  // cln_flrun/h) with the same weights; u3 (K1) as s3
+  // E the implicit_pos_floor write-backs created, same weights; u3 (K1) as s3
   Real ebnd_acc_un = 0.0, ebnd_u2 = 0.0, ebnd_u3 = 0.0;
   Real EbndEsrc();
   void EbndStart();
   void EbndStage1();
   void EbndAccept(Real dt, bool t2step);
-  // implicit_hold: cells a pgen holds (hold_m = 1) are Dirichlet rows of every implicit
-  // solve (E' = held E, no increment, kick or work); the write-back leaves them to the
-  // pgen
+  // implicit_hold: cells a pgen holds (hold_m = 1) are Dirichlet rows of every solve;
+  // the write-back leaves them to the pgen
   bool impl_hold = false;
   DvceArray4D<Real> hold_m;
   Real t2_nstep{}, t2_nbe{}, t2_nfall{}; // stage steps, BE steps, fallbacks (counters)
-  // time2_auto_be = N (0 off): after a stage fallback the next steps take the
-  // backward-Euler redo path at once; stages are retried after 1, 2, 4, ... N skipped
-  // steps (reset on success). The skip-run state is in the restart file.
+  // time2_auto_be = N (0 off): after a stage fallback the next steps take backward
+  // Euler; stages retried after 1, 2, 4, ... N skipped steps (restart state)
   int t2_abe = 16;              // N
   int t2_abe_len = 0;           // current skip-run length (0 = stage mode)
   int t2_abe_left = 0;          // skipped steps left in the current run
   bool t2_abe_now = false;      // this cycle skips the stages
-  // time_scheme = be runs as sdirk2 with every step a time2_auto_be skip step
-  // (Time2AutoBeBegin)
-  bool t2_beonly = false;
+  bool t2_beonly = false;   // time_scheme = be: sdirk2 with every step a skip step
   bool t2_rbe = false;          // the restart file read has no slope channels (old be)
-  // the next step's hydro CFL dt is taken again after the radiation
-  // update, on the gas it wrote (a backward-Euler kick can exceed the pre-coupling CFL)
   Real t2_abe_n = 0.0;          // steps taken by time2_auto_be (counter)
   Real t2_abe_ntry = 0.0;       // stage retries after a skip run
   Real t2_abe_nok = 0.0;        // of which succeeded
@@ -397,11 +339,11 @@ class RadiationVet {
   Real t2w_abe = 0.0, t2w_be = 0.0, t2w_retry = 0.0;
   bool Time2AutoBeBegin();
   void Time2AutoBeEnd(int kind, Real tw_a, Real tw_b);
-  Real t2_dtprev{};             // dt of the previous step (vet_sc extrapolation)
+  Real t2_dtprev{};             // dt of the previous step (extrapolation)
   bool t2_vprev{};              // vet_prev holds the tensor of the previous step
-  // the SDIRK2 tableau (utils/imex_sdirk2.hpp). Time2FormStage: stage 1 t2inc = t2_a21 dt
-  // K1; stage 2 start = t2_w0 Y2 + t2_w1 U^n, t2inc = dt (t2_c31 K1 + t2_c32 K2);
-  // diagonal g = 1 - 1/sqrt 2.
+  // the SDIRK2 tableau (utils/imex_sdirk2.hpp), g = 1 - 1/sqrt 2: stage 1 t2inc =
+  // t2_a21 dt K1; stage 2 start = t2_w0 Y2 + t2_w1 U^n,
+  // t2inc = dt (t2_c31 K1 + t2_c32 K2)
   Real t2_a21 = 0.0, t2_w0 = 0.5, t2_w1 = 0.5, t2_c31 = 0.0, t2_c32 = 0.0;
   DvceArray5D<Real> t2k1;       // (m,VET_T2_NK,k,j,i) the FSAL slope K1 (restart state)
   DvceArray5D<Real> t2k2;       // (m,VET_T2_NK,k,j,i) the stage-2 slope K2
@@ -409,7 +351,7 @@ class RadiationVet {
   DvceArray4D<Real> t2f1, t2f2, t2f3;  // face fluxes of U^n (Heun average)
   bool pred2_ok{};
   Real pred2_dt{};
-  DvceArray5D<Real> vet_prev;   // vet_sc: start-of-step tensor of the previous step
+  DvceArray5D<Real> vet_prev;   // start-of-step tensor of the previous step
   void Time2Init(ParameterInput *pin);
   bool Time2Active();           // the next step runs the stages (else BE)
   void Time2FormStage(int stage, Real dt);
@@ -422,12 +364,9 @@ class RadiationVet {
 
   bool t2_x2old = false;        // a restart's time2_vet (time2_vet_col) = extrap2
   static constexpr Real kPredTcap = 1.1;   // first iterate: T within this factor of T^n
-  // implicit_pos_floor: the E floor creates no energy.
-  // The raise is paid by the cell's gas above its floor, then by the radiation above
-  // e_floor of the same radial column, nearest cells first (donor slopes and
-  // |F| <= c E kept). The column is in one MeshBlock: local, exact, layout invariant.
-  // VET_POS_FLR_MV counts moves, VET_POS_FLR_UN columns with nothing left.
-  // the gas raise the cell's E cannot cover also comes from the radial column's radiation
+  // implicit_pos_floor: the E floor creates no energy; the raise is paid by the cell's
+  // gas above its floor, then by the radiation of its radial column (one MeshBlock:
+  // local, exact, layout invariant), nearest cells first
   DvceArray4D<Real> pgc_def;      // (m,k,j,i) uncovered gas raise x volume
   DvceArray4D<Real> pfc_def;      // (m,k,j,i) uncovered floor energy of the cell
   // old files (version < 4) carry time2_vet_col = extrap2 channels: read past
@@ -435,23 +374,19 @@ class RadiationVet {
   void Time2Report();
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
-  bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit (sets
-                                                         // t2_nfv)
+  bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
-  int t2_ntd = 0;               // (cubed sphere: hrflux_rays_td's, after cln_fh's)
+  int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
   int t2_rskip = 0;             // a file's ring channels read with the ring off
-  int t2_rstv = 5;              // clean file version: <= 3 zero predictor / extrap2
-                                // channels and the ring in CLN_N ghosted slabs per
-                                // record, 4 the cubed sphere's sc rays' cln_fvi ghosted
+  // file version: <= 3 zero predictor / extrap2 channels and the ring in CLN_N ghosted
+  // slabs per record, 4 the cubed sphere's cln_fvi ghosted
+  int t2_rstv = 5;
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
 
-  // ---- off-diagonal Eddington terms and the closure lag (multi-D implicit)
-  // <hydro>/rad_signal_speed reads opac(VET_OP_T) and the closure tensor of the last VET
-  // step: they travel in the restart (kVetRssRstMagic), else are filled from the initial
-  // state before the first dt (RssPrime).
-  //! closure tensor the signal speed reads: 0 E/3, 4 vet_cell (D_dd), 5 cln_s (D, clean);
-  //! 1 - 3 were removed closures
+  // ---- <hydro>/rad_signal_speed reads opac(VET_OP_T) and the closure tensor: in the
+  // restart (kVetRssRstMagic), else filled before the first dt (RssPrime)
+  //! the tensor the signal speed reads: 0 E/3, 4 vet_cell (D_dd), 5 cln_s (D)
   int RssMode() const;
   int RssRstMode() const;   // RssMode + 16 (extended restart state)
   int RssRstNch(int mode) const;  // channels written: opac(VET_OP_T) + the tensor's
@@ -463,18 +398,15 @@ class RadiationVet {
   int rss_stage_mode = -1;       // mode of rss_stage, -1 = nothing staged
 
   // time2_face_fct: Zalesak positivity limiter on the face fluxes of the explicit stage
-  // increment t2inc. Each stage solve stores t2pf(m,d,k,j,i) = (chat/c) F_applied with
-  // its slope; the face part is G_f = A_f (c1 t2pf1 + c2 t2pf2), the rest cell-local.
-  // A cell with E + dE <= 0 gets R = (1 - 1e-12) Q/P (Q = V E + V dE + P - I + I(R),
-  // P/I its out/inflow); a face takes its donor's R and scales the E flux and face F
-  // slope on both sides (energy and momentum exact). Rounds until no cell is newly
-  // limited, R halo-exchanged; the rest (Q <= 0, gas eint) goes to posfix.
+  // increment t2inc, face part G_f = A_f (c1 t2pf1 + c2 t2pf2). A cell with E + dE <= 0
+  // gets R = (1 - 1e-12) Q/P (Q = V E + V dE + P - I + I(R), P/I its out/inflow); a face
+  // takes its donor's R on both sides (energy and momentum exact); rounds until no cell
+  // is newly limited, the rest goes to posfix
   DvceArray5D<Real> t2pf1, t2pf2;   // (m,3,k,j,i) (chat/c) F_applied of K1 / K2's solve
   bool t2pf1_ok = false, t2pf2_ok = false;
-  // t2pf is stored with the limiter or with clean staggered (BoundaryEnergyAcc): cln_lacc
-  // (m,4,k,j) = energy through the physical x1 faces so far, inner (0, + inward), outer
-  // (1, + outward), and the old vector's face part (2, 3); cln_ldt = the step's dt
-  // (0: none yet, the history reads the faces' F)
+  // BoundaryEnergyAcc: cln_lacc(m,4,k,j) = energy through the physical x1 faces so far,
+  // inner (0, + inward), outer (1, + outward), the old vector's face part (2, 3);
+  // cln_ldt = the step's dt (0: none yet)
   bool t2_pfst = false;
   DvceArray4D<Real> cln_lacc;
   Real cln_ldt = 0.0;
@@ -482,8 +414,8 @@ class RadiationVet {
   Real t2_ffct_calls = 0.0, t2_ffct_cells = 0.0, t2_ffct_left = 0.0;
   Real cln_wbn = 0.0, cln_wbr = 0.0, cln_wbk = 0.0;   // clean_wb_fct: fired, rounds, kept
   Real t2_ffct_rmax = 0.0, t2_ffct_de = 0.0, t2_ffct_nop = 0.0, t2_ffct_fill = 0.0;
-  // t2_ffct_emin = th: the limiter keeps th V E^n in a limited cell; counted: cells
-  // left below th E^n, min E/E^n of limited cells
+  // t2_ffct_emin = th: a limited cell keeps th V E^n; counted: cells left below th E^n,
+  // min E/E^n of limited cells
   Real t2_ffct_emin = 0.0, t2_ffct_nemp = 0.0, t2_ffct_qmin = 1.0e300;
   void Time2FaceFct(int stage, Real c1, Real c2);
   bool am_vec = false;             // <hydro>/am_vector: the vector form
@@ -496,11 +428,9 @@ class RadiationVet {
   DvceFaceFld5D<Real> uflx;     // fluxes on cell faces
   DvceArray5D<Real> opac;       // rho*kappa per cell, VET_NOPAC components
 
-  // implicit-solve counters (VET_CNT_*), Reals so that long-run sums cannot wrap
-  DualArray1D<Real> cnt;
+  DualArray1D<Real> cnt;   // implicit-solve counters (VET_CNT_*), Reals: cannot wrap
 
-  // boundary communication
-  MeshBoundaryValuesCC *pbval_u;
+  MeshBoundaryValuesCC *pbval_u;   // boundary communication
 
   // timestep bookkeeping
   Real dtnew{};   // implicit_cfl*min(dx)/c (implicit_cfl > 0), else FLT_MAX
@@ -526,26 +456,21 @@ class RadiationVet {
   void FrefLevelPhi(bool end);   // wb_level_bins = phi: FrefLevel
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
-  //! print v_max*tau_max/chat once, from the first Opacity task with a filled array
   // ---- implicit transport (rad_vet_params_implicit.cpp)
   //! read the implicit-solver parameters, allocate its arrays
   void ImplicitInit(ParameterInput *pin);
-  // IC radiation start, fresh starts only (rad_vet_steady.cpp)
-  // icr_fmeas (set by a pgen): one more IcRadRun pass with the force on the gas; its net
-  // x1 momentum deposit dm - dt rho a_ref goes to icr_dm (dt icr_dm_dt), the gas is
-  // then restored
+  // icr_fmeas (pgen, fresh starts, rad_vet_steady.cpp): one more IcRadRun pass with the
+  // force on the gas; its x1 momentum deposit dm - dt rho a_ref into icr_dm, gas restored
   bool icr_fmeas = false;
   DvceArray4D<Real> icr_dm;
   Real icr_dm_dt = 0.0;
   //! spherical-polar wedge: fatal on an unsupported configuration (after ImplicitInit)
   void SphericalCheck(ParameterInput *pin);
-  // spherical-polar or cubed-sphere mesh: the implicit kernels take the Coordinates face
-  // areas, volumes and centre distances
+  // spherical-polar or cubed-sphere mesh: the kernels take the Coordinates geometry
   bool sph_geom = false;
-  // cubed sphere (sets sph_geom too)
-  bool cs_geom = false;
+  bool cs_geom = false;   // cubed sphere (sets sph_geom too)
   // cubed-sphere transverse operator (CubedInit):
-  //   vetbcs     mb_bcs with BoundaryFlag::panel read as block (a seam is an open face)
+  //   vetbcs    mb_bcs with BoundaryFlag::panel read as block (a seam is an open face)
   //   cs_seam   per MeshBlock: its inner_x2, outer_x2, inner_x3, outer_x3 face is a seam
   //   csg2/3    seam geometry (VetCsSeamGeom) of the x2 / x3 seam faces,
   //             (m, {dth, angm, sfoot, smid}, along-seam cell incl. ghosts, side lo/hi)
@@ -555,22 +480,17 @@ class RadiationVet {
   void CubedInit();
   //! print the timers and positivity totals of the implicit transport
   void ImplicitReport();
-  // acl_cnt_d: StageTimers clips over active cells (0 E raised, 1 |F| scaled)
-  DvceArray1D<Real> acl_cnt_d;
+  DvceArray1D<Real> acl_cnt_d;   // StageTimers clips (0 E raised, 1 |F| scaled)
   void EventTotals(Real *v);
-  //! VET: read <rad_vet>/vet_*, check the mesh, allocate
+  //! Cartesian rays: read <rad_vet>/vet_*, check the mesh, allocate
   void ScCartInit(ParameterInput *pin);
-  //! VET: short-characteristics formal solution and the uniaxial tensor (chi, n)
-  //! VET, vet_tensor = full: guarded D = K/J (and its ghosts) for the solve
-  //! VET: cost line at the end of the run
+  //! Cartesian rays: cost line at the end of the run
   void ScCartReport();
-  //! VET, several MeshBlocks: allocate the banded buffers and neighbour tables
-  // Cartesian sc rays on the curved shell sweep as a slab (x1 plays r), where it has
-  // every feature of the run; decided at the first build (ScSlabSelect)
+  // Cartesian sc rays sweep as a slab (x1 plays r) where it has every feature of the
+  // run; decided at the first build (ScSlabSelect)
   int vgd_slab = -1;         // -1 undecided, 0 the Cartesian sweep, 1 the slab
   void ScSlabSelect();
-  // its geometry (the Cartesian mesh keeps none): x1 centres / faces as r, r_f, cell
-  // volumes and face areas for ClosureFromSc and RayFaceSums (ScSlabArgs)
+  // slab geometry: x1 centres / faces as r, r_f, cell volumes and face areas (ScSlabArgs)
   DvceArray2D<Real> vgd_sx1v, vgd_sx1f;
   DvceArray4D<Real> vgd_svol, vgd_sar[3];
   // x1 periodic: the half widths of the mesh's first cell (0: centre - face) and last
@@ -578,29 +498,27 @@ class RadiationVet {
   DvceArray1D<Real> vgd_x1hw;
   void ScSlabGeom();
   void ScSlabArgs(SolveArgs &x) const;
-  // its sets by key: the turn beta of the vet_sc set about x1, in [0, 2 pi) (ScRotate)
+  // slab sets by key: the turn beta about x1, in [0, 2 pi) (ScRotate)
   std::map<Real, std::vector<double>> vgd_slabset;
   Real ScSlabKey(const int64_t blk);
-  // x1 periodic: the passes of one build (ScSweepX1); vgd_x1p 0 off, 1 the first pass
-  // from the entry rule, 2 from the periodic image (exit shells, ScX1Exit)
+  // x1 periodic passes of one build (ScSweepX1): 0 off, 1 the first pass from the entry
+  // rule, 2 from the periodic image (exit shells, ScX1Exit)
   int vgd_x1p = 0;
   void ScSweepX1();
-  // the slab's closure_consistency face sums, made in the sweep (as the Cartesian
-  // sweep's): the rays' scalars of two shells, (2 nmb, 5 n, nx3, nx2)
+  // slab face sums made in the sweep: the rays' scalars of two shells (2 nmb, 5 n, nx3,
+  // nx2)
   DvceArray4D<Real> vgd_rgs;
   void ScSlabFaceZero();
   void ScSlabFaceSum(const int i, const int l, const int lv, const bool inw);
   void ScSlabFaceX1(const bool inw);
-  // spherical polar and cubed sphere (VET_SP_FS): the r-face sums made in the sweep
-  // (ScSweepSpFs, ScCsSweepT<true>), per shell from the rays' scalars in vgd_rgs (2 nmb,
-  // VGD_SPFS_NS n, nx3, nx2) into the Cartesian sums of each cell's low r face (and the
-  // top face), vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1); RayFaceSums projects them
-  // (vgd_spfs: made this sweep)
+  // sp and cs (VET_SP_FS): the r-face sums made in the sweep, from the rays' scalars in
+  // vgd_rgs into vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1), the Cartesian sums of each cell's
+  // low r face (and the top); RayFaceSums projects them
   DvceArray5D<Real> vgd_cfs;
-  DvceArray4D<Real> vgd_rgs_xb;   // (the other cross-fade set's, swapped with it)
+  DvceArray4D<Real> vgd_rgs_xb;   // the other cross-fade set's, swapped with it
   DvceArray5D<Real> vgd_cfs_xb;
   DvceArray4D<Real> vgd_cfa;      // (nmb, 3, nx3, nx2): r-face vector areas / r_f^2
-  bool vgd_spfs = false;
+  bool vgd_spfs = false;   // made this sweep
   bool ScSpFsOn() const;
   void ScSpFaceZero(const DevExeSpace &ex);
   void ScSpFacePass(const DevExeSpace &ex);
@@ -609,7 +527,7 @@ class RadiationVet {
   void ScSpFaceX1(const bool alt);
   Real ScX1Exit(const bool cmp, Real &amax);
   void ScX1Load();
-  // ---- scheme = clean: the implicit stage solve (rad_vet_tasks.cpp)
+  // ---- the implicit stage solve (rad_vet_tasks.cpp)
   TaskStatus StageSolve(Driver *d, int stage);
   // the step's radiation (rad_vet_imex.cpp), called by Driver::Execute
   void RunStage(Driver *pdrive, const int stage);
@@ -663,7 +581,7 @@ class RadiationVet {
   void FaceCoefficients();
   void AdvectiveCoefficients();
   void FirstIterate();
-  // (beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums)
+  // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
   void RightHandSide(const bool beta = false, const bool lat = true);
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
@@ -698,8 +616,7 @@ class RadiationVet {
                      const Real w0);
   void FluxMemoryRetry(const bool save);   // dt_retry: d to / from cln_rstd
   int RingFields(int *fm, const bool file = false) const;   // ring
-  // time2_face_fct's two scratch slots of iw (clean: the line-solve slots)
-  int Time2FctSlot(const int q) const;
+  int Time2FctSlot(const int q) const;   // time2_face_fct's two scratch slots of iw
   void Time2FctHalo(const int c);
   int RingRstN() const;            // ring channels in the restart (version 4)
   // vet_rotate_avg_ema: a fill takes 2 sets; cln_rr = EMA offsets e, aux J and D11 and
@@ -709,19 +626,16 @@ class RadiationVet {
   int RingNd(const int nf) const {return vra_ema ? nf + 3 : nf;}
   void RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb, const int m0,
                    const bool pk, const bool have);
-  // closure components in the restart (extrap history, ring), RstSlot
-  // order; the cell layout keeps the first CLN_N - 1, CLN_JR is staggered only
+  // closure components in the restart (extrap history, ring) in RstSlot order
   int RstNq() const;
-  // ray intensity channels of the restart: the cs sc rays' (cln_fvi), and their last
-  // build when a reflecting top mirrors it (cln_scmem: its top shell)
+  // ray intensity channels of the restart: cln_fvi (cs), the top shell (cln_scmem), I^n
   int RstNfv() const;
-  // (the cubed sphere's sc-ray restart channels)
-  bool RstCssc() const {return cln_cssc;}
+  bool RstCssc() const {return cln_cssc;}   // the cubed sphere's sc-ray channels
   void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
   DvceArray5D<Real> &RstFv() {
-    if (hr_td) {HrTdRst(); return vgd_tdr;}     // (hrflux_rays_td: the last build)
+    if (hr_td) {HrTdRst(); return vgd_tdr;}     // I^n
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -756,7 +670,7 @@ class RadiationVet {
   void GhostPhys(DvceArray5D<T> a, const int c0, const int nc);
   void GhostDefer(DvceArray5D<Real> a, const int c0, const int nc,
                   const int dep = 0);
-  void GhostFill(const WorkVec &a, const int c0, const int nc,   // (in one array)
+  void GhostFill(const WorkVec &a, const int c0, const int nc,   // in one array
                  const int part = 0, const int dep = 0,
                  const std::array<uint32_t, 4> fm = {~0u, ~0u, ~0u, ~0u});
   void GhostDefer(const WorkVec &a, const int c0, const int nc, const int dep = 0);
@@ -772,18 +686,15 @@ class RadiationVet {
   Real cln_c0 = 0.1;            // closure_w_c0: C1 below which w = 0
   Real cln_c1 = 0.5;            // closure_w_c1: C1 above which w = 1
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
-  // clean_init_cnorm: the steady start's per-cell test (0 off)
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   int cln_optn = 3;             // gas_opac_passes: refreshed in passes < N
-  // the operator's rows (CLN_ST per active cell, PreconditionerSetup)
-  DvceArray5D<Real> cln_st;
-  //   (cubed sphere: CLN_CSY coefficients of the lateral sums)
-  DvceArray5D<Real> cln_csy;
+  DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)
+  DvceArray5D<Real> cln_csy;    // cubed sphere: CLN_CSY coefficients of the lateral sums
   bool cln_csyok = false;       //   cln_csy is of the current closure (no rebuild)
   bool cln_ysum = false;        // clean_stag_lat_sums: the sums Y off the cubed sphere
-  DvceArray5D<Real> cln_yl;     //   (in their own array: CLW_L is the F solve's scratch)
+  DvceArray5D<Real> cln_yl;     //   in their own array
   int cln_maxnl = 50;           // newton_maxit: Newton iterations
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   bool cln_c1b = false;         // newton_closure_budget
@@ -795,40 +706,35 @@ class RadiationVet {
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
-  // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is
-  // diffusive (|grad S|/(chi S) < ray_cut_r, none thinner than
-  // vet_col_lat_cut_thin), less clean_ray_cut_margin optical depths, at
-  // tau_top >= clean_ray_cut_taumin; rises only after ray_cut_wait builds
+  // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
+  // rises only after ray_cut_wait builds
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
   Real cln_rcut_r = 0.003;
   ParameterInput *pin_rcut_ = nullptr;
-  bool cln_k1ok = false;        // K1 = f(U^n) valid (an accepted solve wrote it): the
-                                // predictor and the budget's time error also in BE steps
+  bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true, const bool hold = false);
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
-  int cln_xqs = -1;   // (3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k),
-                    //  C's last change)
+  // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change
+  int cln_xqs = -1;
   int cln_lza = 0;          // clean_cs_lz_abs
-  bool cln_lzbook = false;  // (the L_z ledger: cubed sphere, or 3-D spherical polar)
+  bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   bool cln_latwb = false;   // flux_balance_lat
   bool cln_thinf = false;   // face_thin
-  DvceArray1D<Real> cln_mclc;    // (the Newton passes' momentum cap: the terms it moved)
+  DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_foxa = false;    // face_opacity_x1 = arithmetic
   int cln_frt = 2;          // face_ray_tau: 0 donor, 1 thin, 2 half (default)
-  bool cln_xdh = false;     // (its hold in this pass)
-  bool cln_tfix = false;    // (passes without gas coupling: T stays the first iterate's)
-  // clean L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not
-  // take, booked as the radiation's; its sums as the gas momentum's slopes K1 (cln_lzs1),
-  // K2 (cln_lzs2), stage-start increment (cln_lzc) and stage-1 part pending (cln_lzp).
-  // 3-D spherical polar: the L_z that crossed the radial boundaries.
+  bool cln_xdh = false;     // its hold in this pass
+  bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
+  // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
+  // booked as the radiation's, with its slopes K1, K2, stage-start increment and
+  // pending stage-1 part; 3-D sp: also the L_z that crossed the radial boundaries
   Real cln_lzl = 0.0, cln_lzs1 = 0.0, cln_lzs2 = 0.0, cln_lzc = 0.0, cln_lzp = 0.0;
-  // 3-D spherical polar: the radiation's torque through the physical x1 faces (FaceStress
-  // rb), a boundary flux, not the ledger's: booked alike (l, K1, K2, increment, pending),
-  // the last step's over its dt (Lz_rflx; cln_lzra its sum, cln_lzrc its cycle)
+  // 3-D sp: the radiation's torque through the physical x1 faces, a boundary flux booked
+  // alike (l, K1, K2, increment, pending); Lz_rflx the last step's over its dt
   bool cln_lzro = false;
   Real cln_lzr[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   Real cln_lzrf = 0.0, cln_lzra = 0.0;
@@ -845,7 +751,7 @@ class RadiationVet {
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange
-  bool cln_budget = false;      // newton_conv = budget (staggered default): StageSolve
+  bool cln_budget = false;      // newton_conv = budget
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bkap = 1.0;          // newton_conv_kappa
@@ -861,11 +767,11 @@ class RadiationVet {
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
   int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
-  bool cln_fsolve = false;      // staggered: the face F of a separate F solve
-  bool cln_dok = true;          // staggered fkin: the last solve converged (memory d)
-  bool cln_upw = false;         // staggered: donor-cell advective flux, lagged rest
-  bool cln_split = false;       // staggered: energy flux apart from the face momentum
-  int cln_nr1 = 0, cln_nr2 = 0;  // staggered: cells E < 0, faces |F| > c E_donor
+  bool cln_fsolve = false;      // the face F of a separate F solve
+  bool cln_dok = true;          // fkin: the last solve converged (memory d)
+  bool cln_upw = false;         // donor-cell advective flux, lagged rest
+  bool cln_split = false;       // energy flux apart from the face momentum
+  int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv
   bool cln_feedback = false;    // gas coupling active
   bool cln_init = false;        // arrays allocated
@@ -873,19 +779,18 @@ class RadiationVet {
   bool cln_havec = false;       // a closure has been built
   bool cln_sout = false;        // cln_s holds a closure of this run (vet_vet output)
   bool cln_cip = false;         // a closure is in place
-  // opac holds predicted opacities during the formal solution
-  bool cln_opsaved = false;
+  bool cln_opsaved = false;     // opac holds predicted opacities during the rays
   Real cln_tc = -1.0e300;       // time of the closure build
   Real cln_dtb = 0.0;           // dt of the closure build
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
-  bool cln_cssc = false;        // the cubed sphere, clean_rays = sc (vet_gd sweep)
+  bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
   bool cln_rfh = false;         // cs cell half ranges in the ring (CLN_HO)
   DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
   DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)
   int cln_fvn = 0;              // their number
   std::vector<Real> cln_fvkey;  // the set (block key) in each slot of a rotating union
-  // ring: the rotating union swept as the current and the next set only, the
-  // K - 1 older sets carried as offsets of their ray moments (RingMoments)
+  // ring: the rotating union swept as the current and the next set only, the K - 1
+  // older sets carried as offsets of their ray moments (RingMoments)
   int cln_ring = 0;             // ring = live (1: + the next set) | jump (2)
   bool cln_rfuse = false;       // ring_fuse: live ring's two sets in one sweep
   bool cln_rfuse_said = false;
@@ -906,8 +811,7 @@ class RadiationVet {
   std::vector<DvceArray2D<Real>> cln_fvdm;   // the directions with only slot q weighted
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
-  // the slots' moments g = M/J (CLN_J: J); a build's scratch
-  DvceArray5D<Real> cln_rl;
+  DvceArray5D<Real> cln_rl;     // the slots' moments g = M/J (CLN_J: J); build scratch
   DvceArray5D<Real> cln_rr;     // offsets g_{b-j} - g_b, J_{b-j}/J_b (< 0: none), K-1
   DvceArray5D<Real> cln_rpd;    // the pending Delta g_{b+1} - g_b, J_{b+1}/J_b
   bool cln_rpfree = false;      // its memory is scratch of the build (RayFaceSums)
@@ -915,14 +819,12 @@ class RadiationVet {
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
-  // closure_form = extrap1: ray moments (CLN_* layout, not normalised by J) of the
-  // states at t^n (cln_mn) and of the last stage-1 closure (cln_mc), with their times
-  // and validity
+  // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
+  // the last stage-1 closure (cln_mc), with their times and validity
   DvceArray5D<Real> cln_mn, cln_mc;
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
-  // hrflux: the fresh start's backward-Euler step redone with its end state's closure
-  // (ClosureRedo): the moments its last attempt took, the redos so far (no checkpoint)
+  // ClosureRedo: the moments the first step's last attempt took, the redos so far
   DvceArray5D<Real> hr_c0b;
   int hr_c0n = 0;
   bool ClosureRedo();
@@ -933,18 +835,17 @@ class RadiationVet {
   Real cln_nguard_sum = 0.0, cln_next_sum = 0.0;   // guard falls, extrapolated closures
   WorkVec cln_w;                 // work vectors (CLW_*)
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
-  void LayerMatch(const FaceVars &f, const int n);   // (rad_vet_update.cpp)
-  void LayerShare(const SolveArgs &x);   // (rad_vet_update.cpp)
-  void LayerOperatorMatch(const int src, const int dst);   // (rad_vet_solver.cpp)
+  void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
+  void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
+  void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
-  void LayerSlopeRHS();          // (rad_vet_rhs.cpp)
+  void LayerSlopeRHS();          // rad_vet_rhs.cpp
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
   bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
-  DvceArray5D<Real> cln_fref;   // force_reference = clean: reference force (m,3,k,j,i)
-  // staggered: cell flux of the faces' energy flux Phi (m,3,k,j,i; output vet_phi); u0 F
-  // holds the face momenta's
+  DvceArray5D<Real> cln_fref;   // force_reference: reference force channels (m,n,k,j,i)
+  // cell flux of the faces' energy flux Phi (m,3,k,j,i; output vet_phi)
   DvceArray5D<Real> cln_phic;
-  DvceArray5D<Real> cln_rstd;   // staggered fkin: the restart's d and its K1 (m,6,k,j,i)
+  DvceArray5D<Real> cln_rstd;   // fkin: the restart's d and its K1 (m,6,k,j,i)
   DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve
   bool cln_mdcap = false;       // wb_arad_md: the write-back captures cln_fref (steady)
@@ -955,8 +856,7 @@ class RadiationVet {
   DvceArray3D<Real> cln_tg;   // spherical polar: SolveArgs::tg
   DvceArray2D<Real> cln_lidx;   // a layered mesh: SolveArgs::lidx
   // vet_gd_theta_seam_sym: SolveArgs' geometry with the theta-periodic seam's ghost rows
-  // their periodic images' (SeamImage): vol, area x1f / x2f, dxface x2f / x3f,
-  // x2v, tg
+  // their periodic images' (SeamImage): vol, area x1f / x2f, dxface x2f / x3f, x2v, tg
   DvceArray4D<Real> cln_sgv, cln_sga0, cln_sga1, cln_sgd1, cln_sgd2;
   DvceArray2D<Real> cln_sgx;
   DvceArray3D<Real> cln_sgtg;
@@ -985,7 +885,7 @@ class RadiationVet {
     int ng = 0, dcur = 0;
     std::vector<int> slend, rlend, nld;
     DvceArray1D<int> rd, ldp, sdp;
-    // (d < ng: the sent / received entries of depth <= d, in list order; nsx, nrx counts)
+    // d < ng: the sent / received entries of depth <= d, in list order; nsx, nrx counts
     std::vector<DvceArray1D<int>> sdx, rdx;
     std::vector<int> nsx, nrx;
     // device buffers on HIP too (GPU-aware MPI; host staging is copy bound on MI300A)
@@ -1014,29 +914,24 @@ class RadiationVet {
   Real cln_nsolve = 0.0, cln_nit = 0.0, cln_nfail = 0.0, cln_nneg = 0.0;
 
   bool vray_ready{};            // VetRayInit has run
-  // vet_scatter: electron scattering, the opacity split (otab.scat, opac VET_OP_S) and
-  // VetScatterMix
-  bool vscat = false;
+  bool vscat = false;   // vet_scatter: the electron-scattering opacity split (VET_OP_S)
   void VetRayInit();           // checks, buffers, the direction set (first call)
   void VetRayReport();
 
-  // ---- the source (ln chi, ln S) of the vet_gd rays (rays/sc_source.cpp)
-  // Athena++ <mesh>/x2rat, x3rat named != 1 (AthenaK grids are uniform): VetRayInit
-  // refuses them
-  std::string vray_rat_keys;
+  // ---- the source (ln chi, ln S) of the rays (rays/sc_source.cpp)
+  std::string vray_rat_keys;   // <mesh>/x2rat, x3rat != 1 named: VetRayInit refuses them
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
   DvceArray5D<Real> vray_cs;   // (m, 2, k, j, i): ln chi, ln S (ghosts exchanged)
   DvceArray5D<Real> vray_cs_c;
   DvceArray1D<Real> vray_cnt;  // (1): gd: lateral reads clamped; Cartesian: I < 0 clipped
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
-  void VetRaySource();   // ln chi, ln S of a vet_gd build
+  void VetRaySource();   // ln chi, ln S of a build
 
-  // ---- vet_gd (rays/sc_sph_sweep.cpp): Eddington tensor from an SC sweep along globally
-  // fixed (Cartesian) HEALPix directions; sp wedge / cubed sphere
+  // ---- curved-mesh rays (rays/sc_sph_sweep.cpp): an SC sweep along globally fixed
+  // (Cartesian) HEALPix directions; sp wedge / cubed sphere
   bool vgd_on = false;         // closure = sc on spherical polar, cubed sphere
-  // HEALPix nside of a set that names none (12 nside^2 directions)
-  static constexpr int vgd_nside = 3;
+  static constexpr int vgd_nside = 3;   // default HEALPix nside (12 nside^2 directions)
   int vgd_n = 0;
   int vgd_ls = 0;              // vet_gd_ls = 6/8/10/12: level-symmetric LQ_N set instead
   double vgd_zper = 0.5*M_PI;  // z-rotation period of the set (ScInit)
@@ -1044,50 +939,39 @@ class RadiationVet {
   int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)
   bool vgd_gl_stag = true;     // vet_gd_gl_stagger: alternate rings half a step
   int vgd_rot = 0;             // vet_gd_rotate_every: z-rotation every N cycles
-  // vet_gd_rotate_dt > 0: rotate in physical time, block
-  // b = floor((t + dt/2)/dt_rot); steps
-  // land on block boundaries (RotAlignDt)
+  // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
+  // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
-  // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first dt, recorded in pin_rot_
-  bool vgd_rot_auto = false;
-  // the unnamed default resolves from the uncapped first CFL dt (Mesh::dt_uncapped)
-  bool vgd_rot_unc = false;
+  bool vgd_rot_auto = false;   // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first dt
+  bool vgd_rot_unc = false;    // unnamed default: from the uncapped first CFL dt
   Real vgd_rot_auto_fac = 20.0;
   ParameterInput *pin_rot_ = nullptr;
   double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)
   int64_t vgd_rot_lastblk = INT64_MIN;
   void RotNewBlock();
   Real vgd_alpha = -1.0;       // current z-angle (-1: tables not built)
-  // vet_gd_rotate_axis = z | 3d (default z on sp, 3d on the cubed sphere). 3d: the set of
-  // block b is R_b n, R_b a 3-D rotation about a quasi-random axis (ScRot3); vgd_alpha
-  // is then the block key, not an angle
+  // vet_gd_rotate_axis = z | 3d: 3d sets are R_b n, R_b a 3-D rotation about a
+  // quasi-random axis (ScRot3); vgd_alpha is then the block key, not an angle
   bool vgd_rot3 = false;
   void ScRot3(const Real key, double r[9]) const;
   std::vector<double> ScRotate(const Real alpha) const;
-  // vet_rotate_avg = K >= 2 (the ring, RingMoments): the closure is the mean over the
-  // last K
-  // rotated direction sets. A closure registers its normalised fields (ratios to J); the
-  // mean is kept as offsets d_j = g_{b-j} - g_b, each from two sweeps of the same state:
-  // used = g_b(now) + sum_j d_j / K. Needs a rotating closure.
+  // vet_rotate_avg = K >= 2 (the ring): the closure is the mean over the last K rotated
+  // sets, kept as offsets d_j = g_{b-j} - g_b of the normalised fields g
   static constexpr int VET_RA_NF = 16;
   int vra_k = 0;               // vet_rotate_avg (K; 0/1 off)
-  // vet_rotate_avg_ema = N: the K-window mean replaced by an exponential moving average
-  // over the rotated sets, weight a = 1/N per block, in the same offset form (one slot
-  // e = avg - g_b(now), r = Jbar/J_b, + an aux slot; vra_k = 3)
+  // vet_rotate_avg_ema = N: an exponential moving average over the rotated sets, weight
+  // 1/N per block, in the same offset form (e = avg - g_b, r = Jbar/J_b, aux; vra_k = 3)
   bool vra_ema = false;
   Real vra_ema_n = 0.0;
   static constexpr Real kEmaEps = 0.05;   // the change test's relative change
   bool vra_ema_chstep = false; // vet_rotate_avg_ema_change_form = step | linear
-  // curved meshes (clean ring): a = a_ch alone (no 1/N floor, no 1/(n + 1)
-  // count): a static state keeps its closure
+  // curved meshes: a = a_ch alone (no 1/N floor): a static state keeps its closure
   bool vra_ema_wb = false;
-  // vet_gd_rotate_xfade (needs vet_gd_rotate_dt > 0): clean ring live, the closure
-  // cross-faded from the current to the next set over each block (RingSets); both
-  // sets' tables on the device (ScXfTables)
+  // vet_gd_rotate_xfade (vet_gd_rotate_dt > 0): the closure cross-faded from the current
+  // to the next set over each block (RingSets); both sets' tables on the device
   bool vgd_xf = false;
-  // vgd_xff: both sets of a cross-fade build in one sweep (one launch per shell, one
-  // message per partner), bitwise the two sweeps. The second set keeps its own
-  // intensities (vgd_i_xb), shell and halo lists. Falls back where ScXffOk fails.
+  // both sets of a cross-fade build in one sweep, bitwise the two sweeps; the second set
+  // keeps its own intensities (vgd_i_xb), shell and halo lists (ScXffOk)
   bool vgd_xff = false;
   bool vgd_xff_now = false;      // this sweep carries the next set too (ScSweep)
   bool vgd_xff_prep = false;     // ScSweep: the set's lists only, no passes
@@ -1111,7 +995,7 @@ class RadiationVet {
   bool ScHlXff(const int i, const int ws);
   bool ScGbHaloX(const int i, const int ws);   // vgd_raw: both sets, one message
   // early send (ScCsSweep): the shell's send cells first on a second high-priority
-  // stream; the host exchanges while the shell kernel (skipping them) runs
+  // stream, exchanged while the shell kernel runs
   DevExeSpace vgd_es2;
   bool vgd_es2_made = false;
   DvceArray4D<int> vgd_est[2];     // per set (m, kb, jb, d): stamp of the early cells
@@ -1122,18 +1006,16 @@ class RadiationVet {
   int64_t vra_gen = 0;        // bumped by every writer of the ring's offsets (cln_rr)
   void RotAvgParse(ParameterInput *pin);
   bool RotLastStep() const;    // the step is the last of its rotation block
-  // history in the restart file (kVetRaRstMagic, rad_vet_restart.cpp: not written)
-  static constexpr int VET_RA_RST_NH = 11;   // int64 header entries (10)
+  // ring history in an old restart file (kVetRaRstMagic): read, not written
+  static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
   bool RotAvgRstLoad(const int64_t *h, const DvceArray5D<Real> &src, const int nmb);
   void ScSweepPost();       // sweep, moments, ScPost
   bool vgd_tbath = false;   // the top (x1max Marshak) bath enters the sweep
   std::vector<double> vgd_base;   // unrotated set (x, y, z, w)
   DvceArray2D<Real> vgd_dir;   // (d, 0..3): n_x, n_y, n_z, weight (sum 1)
-  // (m, d, k, j, i) intensities, ghosts lagged, as a ragged per-shell band: shell i keeps
-  // only the lateral band it needs (depth wi(i) <= vgd_w) and only on sides whose
-  // neighbour is off-rank. Index space (m, d, k, j, i) with k, j in the band space of
-  // depth vgd_w; one slab per (m, i), d fastest, then k, then j. An access outside the
-  // slab goes to a dummy element and is counted (ScRag::oos, must stay 0).
+  // (m, d, k, j, i) intensities as a ragged per-shell band: shell i keeps only the
+  // lateral band it needs (depth wi(i) <= vgd_w), only on off-rank sides; one slab per
+  // (m, i), d fastest, then k, then j. Out-of-slab accesses hit a dummy (oos, must be 0)
   struct ScRag {
     DvceArray1D<Real> d;
     Kokkos::View<int64_t**, DevMemSpace> off;  // (m, i): first element of slab (m, i)
@@ -1142,9 +1024,9 @@ class RadiationVet {
     DvceArray1D<Real> oos;                     // (0): out-of-slab accesses
     int nmb = 0, n = 0, nx2 = 0, nx3 = 0, w = 0, c1 = 0;
     int64_t dummy = 0;
-    Kokkos::View<int64_t**, DevMemSpace> offc;   // (m, i): compact slabs (vet_gd_band_ring)
+    Kokkos::View<int64_t**, DevMemSpace> offc;   // (m, i): compact slabs (band ring)
     int64_t nth = 0;                             // thick shells' values (ScRagThick)
-    // is (k, j) of shell i of block m stored?  (band index space of depth w)
+    // is (k, j) of shell i of block m stored? (band index space of depth w)
     KOKKOS_INLINE_FUNCTION
     bool Has(const int m, const int k, const int j, const int i) const {
       const int wl = wi(i);
@@ -1163,7 +1045,8 @@ class RadiationVet {
         Kokkos::atomic_add(&oos(0), 1.0);
         return d(dummy);
       }
-      return d(off(m,i) + v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
+      return d(off(m,i) + v +
+               static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
     }
     // slab (m, i) for repeated interior reads of one thread: value (v, k, j) of an
     // active cell (w <= k < w + nx3, w <= j < w + nx2) is d(b + v + n*(k + c3*j)),
@@ -1189,8 +1072,8 @@ class RadiationVet {
   int vgd_rag_cut = 0;   // shells below: one slab for both fused sets (ScRagThick)
   bool vgd_rag_said = false;
   void ScRagThick();
-  // memory arena (with vet_gd): the intensity arrays and the solve scratch dead across a
-  // ScBuild in one allocation
+  // memory arena: the intensity arrays and the solve scratch dead across a ScBuild in
+  // one allocation
   bool marena_on = false, marena_sealed = false;
   DvceArray1D<Real> marena;   // intensities, then (first checkpoint) solve scratch
   int64_t marena_sw = 0;      // Reals of the intensity arrays bound so far
@@ -1210,11 +1093,9 @@ class RadiationVet {
   void MemArenaGrow(int64_t need, bool keep = true);
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
-  // vet_gd_band_ring (MPI band with exact halo lists, or cs compact lists): the ragged
-  // array keeps each shell's interior only and lends a shell one of VGD_RING_K slabs of
-  // its full band depth while the sweep needs its band (outward pass: interior copied in,
-  // the saved inward-exchange band put back). Only off(m, i) / wi(i) switch, so every
-  // value read is the dense band's (bitwise).
+  // vet_gd_band_ring: the ragged array keeps each shell's interior only and lends a shell
+  // one of VGD_RING_K full-depth slabs while the sweep needs its band; only off(m, i) /
+  // wi(i) switch, so every value read is the dense band's (bitwise)
   static constexpr int VGD_RING_K = 3;
   int vgd_rg_k = VGD_RING_K;          // slots of this allocation
   struct ScRingOp {
@@ -1239,15 +1120,14 @@ class RadiationVet {
   std::vector<int> vgd_rg_sk;         // (i): save kind: 1 exact list, 2 dense band, 3 raw
   std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
   std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
-  // vgd_raw: band positions (as exact lists) each raw exchange writes, keyed as vgd_gbcf
-  // (ScRawRec)
+  // vgd_raw: band positions each raw exchange writes, keyed as vgd_gbcf (ScRawRec)
   std::map<int, DvceArray1D<int>> vgd_gbrec, vgd_gbrec_xb;
   int ScRawKey(const int i, const bool inw, const int ws) const;
   DvceArray1D<int> ScRawRec(const int key);
   int64_t vgd_rg_stop = 0;            // store fill this sweep
-  // saved inward band values (main, then twin). HIP: in managed memory: on MI300A with
-  // several processes per APU, values written into this freshly grown device allocation
-  // were at times replaced later by older contents of that memory (docs/vet_clean/BUILD.md s.5)
+  // saved inward band values (main, then twin); HIP: managed memory, since a freshly
+  // grown device allocation could later read stale contents on MI300A with several
+  // processes per APU
 #if defined(KOKKOS_ENABLE_HIP)
   Kokkos::View<Real *, LayoutWrapper, Kokkos::HIPManagedSpace> vgd_rg_store;
 #else
@@ -1261,7 +1141,7 @@ class RadiationVet {
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
-  // (direction indices: int16_t, vgd_n <= 32767, ScInit)
+  // direction indices: int16_t, vgd_n <= 32767 (ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
   //! \struct ScMrTab
@@ -1274,26 +1154,24 @@ class RadiationVet {
   };
   ScMrTab vgd_mrt;
   void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
-  // vet_gd_wall_interp: wall ghosts from the 3 nearest same-branch directions
-  // (m, k, j, d, 3)
-  bool vgd_wint = false;
+  bool vgd_wint = false;   // vet_gd_wall_interp: wall ghosts from 3 nearest directions
   // vet_gd_wall_sym (needs _wall_interp): the set turned so a mirror plane is the wedge
   // mid-plane, phi-wall ghosts linear in azimuth on their ring (ScMirPick)
   bool vgd_wsym = false;
   bool vgd_wsx = false;       // and its phi wall map inexact: both-frame seam faces
   Real vgd_wsw = 0.0;         // phi period W
   DvceArray1D<int> vgd_mir;   // (n): mirror image of each direction
-  // vet_gd_theta_seam_sym (needs _wall_interp): clean theta seam faces in both frames
-  bool vgd_wst = false;
+  bool vgd_wst = false;   // vet_gd_theta_seam_sym: theta seam faces in both frames
   DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
-  ScLG vgd_lg;   // the vet_gd sweep geometry from the global index
+  ScLG vgd_lg;   // the sweep geometry from the global index
   // (m, k, j, d, t) stored for the wall band cells only (ScWallUp): v(sl(m, k, j),
-  // 3 d + t); every other cell reads slot 0 (zeros, as before)
+  // 3 d + t); every other cell reads slot 0 (zeros)
   template <class T> struct ScWallTab {
     Kokkos::View<T **, LayoutWrapper, DevMemSpace> v;
     DvceArray3D<int> sl;
     KOKKOS_INLINE_FUNCTION
-    T &operator()(const int m, const int k, const int j, const int d, const int t) const {
+    T &operator()(const int m, const int k, const int j, const int d,
+                  const int t) const {
       return v(sl(m,k,j), 3*d + t);
     }
   };
@@ -1304,41 +1182,33 @@ class RadiationVet {
   DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
   void ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3, const DevExeSpace &ex,
                 const bool sync);
-  // vet_gd_theta_wall = periodic | mirror: mirror makes the theta walls specular; a theta
-  // ghost at depth g reads the interior row at depth g across the wall, direction
-  // (n.r, n.theta, n.phi) -> (n.r, -n.theta, n.phi), from up to 3 same-branch directions
-  // (vgd_wall = 2, vgd_map / vgd_m3 / vgd_w3); ln chi, ln S from the mirror rows
-  // (ScThMirCs)
+  // vet_gd_theta_wall = mirror: specular theta walls; a ghost at depth g reads the
+  // interior row across the wall, direction n.theta -> -n.theta (vgd_wall = 2, ScThMirCs)
   bool vgd_thmir = false;
-  bool cln_scmem = false;      // clean sc rays, reflecting top: its mirror reads cln_top
-  DvceArray5D<Real> cln_top;   // its last top shell: slot s, direction d at (s*nt + d/n1,
-                               // i = d%n1), nt = ceil(n/n1) (ScTopCopy)
+  bool cln_scmem = false;      // reflecting top: its mirror reads cln_top
+  // the last top shell: slot s, direction d at (s*nt + d/n1, i = d%n1), nt = ceil(n/n1)
+  DvceArray5D<Real> cln_top;
   void ScTopCopy();
-  int cln_rq = 0;               // ring, sc rays: slot swept (RingSets)
+  int cln_rq = 0;               // ring: slot swept (RingSets)
   int cln_rqm = 0;              // its sp top-mirror slot (blk mod 2)
   void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  // vet_gd_theta_wall = vacuum (1) | extrap (2) at a physical theta wall (flag 3 / 4):
-  // vacuum: I = 0 entering at the wall (ghost reads 0); extrap: ghosts read the edge
-  // row's intensity (zero gradient); ln chi, ln S from the edge row (ScThVacCs)
+  // vet_gd_theta_wall = vacuum (1): I = 0 entering | extrap (2): ghosts read the edge row
   int vgd_thvac = 0;
   void ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
   MeshBoundaryValuesCC *pbval_gd = nullptr;
   // exact per-shell lateral halo: vgd_i and vgd_cs carry a ghost band of vgd_w cells,
-  // filled shell by shell from the 8 lateral neighbours (on-rank copies + MPI)
+  // filled shell by shell from the 8 lateral neighbours
   int vgd_w = 0;
-  // clean closure on a wedge: band of any depth keyed on the global cell
-  // (ScGlobalBandInit); the sweep reads an on-rank owner (vgd_own) directly, a remote
-  // one from the band, and applies the wall map at the read
+  // wedge: band of any depth keyed on the global cell (ScGlobalBandInit); on-rank owners
+  // read directly (vgd_own), remote ones from the band, wall map applied at the read
   bool vgd_raw = false;
-  bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what the sweep reads
-  DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's local index (-1 remote),
-                              // its band k, j
+  bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what is read
+  DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's index (-1 remote), k, j
   DvceArray5D<Real> vgd_cs;    // (m, 2, k, j, i): ln chi, ln S with the vgd_w band
   DvceArray1D<int> vgd_hloc;   // (8 nmb): local index of the slot's neighbour, -1 remote
   std::vector<int> vgd_hrank, vgd_hlid;   // (8 nmb): remote neighbour's rank, lid
-  // flat message buffers, one piece per remote (block, slot), contiguous per rank pair in
-  // the receiver's (block, slot) order; offsets per band depth ws in units of nv*ni:
-  // (ws, 8 m + o), -1 for an on-rank slot
+  // flat message buffers, one piece per remote (block, slot), in the receiver's order;
+  // offsets (ws, 8 m + o) per band depth in units of nv*ni, -1 on-rank
   DvceArray1D<Real> vgd_sbuf, vgd_rbuf;
   DvceArray2D<int> vgd_soff, vgd_roff;
   std::vector<int> vgd_prk;                  // partner ranks
@@ -1351,13 +1221,11 @@ class RadiationVet {
   Real vgd_nrb = 0.0, vgd_trb = 0.0;
   MeshBoundaryValuesCC *pbval_hr = nullptr;
   void ScHaloInit();
-  // vet_gd on the cubed sphere (rays/sc_cs_sweep.cpp): a block's band is its own panel's
-  // index space with the four neighbour panels' strips unfolded at the edges; each band
-  // position holds one global cell, filled per shell by exact keyed copies. The upwind
-  // point is found in Cartesian (panel by the largest normal component, (xi, eta) by the
-  // gnomonic chart); bilinear reads, linear across a seam strip, spherical barycentric
-  // weights at a cube vertex.
-  bool vgd_csg = false;               // vet_gd on the cubed sphere
+  // cubed-sphere rays (rays/sc_cs_sweep.cpp): a block's band is its panel's index space
+  // with the neighbour panels' strips unfolded at the edges, filled per shell by exact
+  // keyed copies; upwind points found in Cartesian, bilinear reads (barycentric at a
+  // cube vertex)
+  bool vgd_csg = false;               // rays on the cubed sphere
   int vgd_csn = 0;                    // cells per panel edge
   DvceArray4D<Real> vgd_csr;          // (m, k, j, 3): band cell unit vector, 0 none
   std::vector<double> vgd_csr_h;      // same on the host (double), (m, k, j, 3)
@@ -1368,21 +1236,19 @@ class RadiationVet {
   DvceArray2D<int> vgd_cssl, vgd_csrl;   // (e, 3): MPI send src / recv dst (m,k,j)
   std::vector<int> vgd_csprk;         // partner ranks
   std::vector<int> vgd_csps, vgd_cspn, vgd_cspr, vgd_cspm;   // send/recv displ, count
-  // message buffers in pinned host memory (pack/unpack kernels access them): MPI never
-  // sees a GPU pointer here
+  // message buffers in pinned host memory: MPI never sees a GPU pointer here
   Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_cssb, vgd_csrb;
   int vgd_csnloc = 0, vgd_csnsnd = 0, vgd_csnrcv = 0;
   void ScCsInit();
   void ScCsSource();
   void ScCsSweep();
-  template <bool FS> void ScCsSweepT();   // (FS: the r-face sums in the sweep)
+  template <bool FS> void ScCsSweepT();   // FS: the r-face sums in the sweep
   void ScCsTab(const std::vector<double> &d);   // into vgd_tabh (walls off, mr)
   template <class V>
   void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
                 const int ws = -1);
-  // several x1 levels and the ray cut: the source band (ScSource) of the swept levels'
-  // blocks only, vgd_csgate[m] (empty: every block). ScCsGate: the kept entries of
-  // ScCsHalo's lists (send, receive, on-rank) and per-partner counts, for one depth
+  // several x1 levels and the ray cut: the source band of the swept levels' blocks only,
+  // vgd_csgate[m] (empty: every block); ScCsGate: the kept entries of ScCsHalo's lists
   struct ScCsGate {
     std::vector<char> need;
     int wq = -2;
@@ -1395,10 +1261,9 @@ class RadiationVet {
   ScCsGate vgd_csgt;
   const ScCsGate &ScCsGateGet(const bool dp, const int wq);
   Kokkos::View<int ****, LayoutWrapper, DevMemSpace> vgd_csown;   // (m, k, j, 3) owner
-  // vet_gd_halo_compact > 0 on cs: chart-aware exact lists, per shell and pass only the
-  // (remote band cell, direction) values the sweep reads (ScCsCompact: a read-mask
-  // kernel replays the upwind stencils; masks sent to the owners once per set). Every
-  // remote read is checked against the mask: fatal on a miss.
+  // vet_gd_halo_compact > 0 on cs: exact lists of the (remote band cell, direction)
+  // values the sweep reads (ScCsCompact replays the upwind stencils into read masks);
+  // every remote read is checked against the mask: fatal on a miss
   struct ScCsCl {
     Real alpha = -9.0;
     int64_t use = 0;
@@ -1409,14 +1274,12 @@ class RadiationVet {
     Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace> msk;
   };
   bool vgd_cscomp = false;
-  // vet_gd_cs_list_pad: read-mask stride per receive entry (n*nx1, or rounded up to 16);
+  int64_t vgd_csper = 0;   // vet_gd_cs_list_pad: read-mask stride per receive entry
   // list-build sub-timers (rank 0): mask kernel, download + check, mark exchange, host
   // lists, upload
-  int64_t vgd_csper = 0;
   double vgd_cstb_k = 0.0, vgd_cstb_d = 0.0, vgd_cstb_m = 0.0, vgd_cstb_h = 0.0,
          vgd_cstb_u = 0.0;
-  // persistent host buffers of the read-mask exchange: own marks (sent), the receivers'
-  // (received)
+  // host buffers of the read-mask exchange: own marks (sent), the receivers' (received)
   std::vector<uint32_t> vgd_csmw_h, vgd_csmw_r;
   // the cache holds max(2, vet_rotate_avg) sets (vgd_csncl): each set's lists made once
   static constexpr int VET_VGD_CSCL_MAX = 16;
@@ -1442,8 +1305,7 @@ class RadiationVet {
   // several MeshBlocks along x1: the levels swept in turn
   int vgd_nb1 = 1;
   std::vector<int> vgd_x1nb, vgd_x1lv;   // (2 m + 0/1): gid below / above, -1 none; lx1
-  DvceArray1D<int> vgd_x1f;   // (m): 1 innermost, 2 outermost level, 4 reflecting top,
-                              // + 8 lx1
+  DvceArray1D<int> vgd_x1f;   // (m): 1 innermost, 2 outermost, 4 reflecting top, + 8 lx1
   DvceArray1D<int> vgd_x1mo;  // blocks by level (the shell list order)
   DvceArray2D<int> vgd_x1sl;  // (up, m): the on-rank block ScX1Pass hands to m, -1 none
   bool vgd_x1lay = false;     // a layered mesh with 1:2 x1 interfaces (ScX1Layer)
@@ -1461,10 +1323,8 @@ class RadiationVet {
   void ScInnerMirror();
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_lxy;   // (m, 0/1): lx2, lx3
   DvceArray1D<Real> vgd_csb, vgd_crb;
-  // the next shell's compact mask is built while this shell's messages travel; 2 slots
-  // of flags/positions (vgd_hfs/hfr) and partner bounds (vgd_hpb, pinned), tagged
-  // (i, inw, ws, icut, sweep id, x1 level); several MeshBlocks along x1: the masks of the
-  // level being swept (vgd_hlv), the others' blocks exchange nothing
+  // the next shell's compact mask is built while this shell's messages travel: 2 slots
+  // of flags/positions and partner bounds, tagged (i, inw, ws, icut, sweep id, x1 level)
   DvceArray1D<int> vgd_hfs[2], vgd_hfr[2];
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hpb[2];
   int vgd_htag[2][6] = {{-1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1} };
@@ -1480,22 +1340,19 @@ class RadiationVet {
   template <class V>
   bool ScHaloCompact(V &a, const int nv, const int i0, const int ws);
   // compact-halo lists per (pass, shell), built from the masks at the first exchange of a
-  // mask set (direction set, cut, depth) and reused: gather pack, MPI, scatter (+ zeros
-  // on the other pass's entries) instead of flag / scan / pack / expand / dense unpack
+  // mask set (direction set, cut, depth) and reused: gather pack, MPI, scatter
   struct ScHlEntry {
     DvceArray1D<int> sl;          // (ns): packed band address of each sent value
     DvceArray1D<int> dl, sr;      // (nr): packed band address, compact source position
     DvceArray1D<int> dw, sw;      // (nw), (3 nw): wall_interp ghosts: address, sources
     std::vector<int> sp, rp;      // (np + 1): partner bounds of the compact messages
-  std::vector<int> dsto;        // (np): start of my values in each partner's receive
-                                // layout (batch-made exact lists)
+    std::vector<int> dsto;        // (np): start of my values in each partner's receive
     Real alpha = -2.0;
-    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // (mr: the read-mark rule, 0)
+    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // mr: the read-mark rule
     int64_t gen = -1;             // build id (> 0) while valid
     bool nofit = false;           // over the budget for (alpha, scut, ws)
     size_t bytes = 0;
-    // vet_gd_halo_exact: only the values the sweep reads (sr / sw = -1: a read ghost with
-    // no source in the mask, written 0)
+    // vet_gd_halo_exact: only the values the sweep reads (sr / sw = -1: written 0)
     bool exact = false;
   };
   static constexpr int vgd_hl_mb = 4096;   // MB per rank: budget of the halo lists
@@ -1508,28 +1365,25 @@ class RadiationVet {
   int64_t vgd_hl_gen = 0;
   Real vgd_hl_nmade = 0.0, vgd_hl_nuse = 0.0, vgd_hl_ndense = 0.0;
   DvceArray1D<int> vgd_hl_fn, vgd_hl_fw;    // build scratch: dest flags -> positions
-  // per band array and pass: build id of the entry whose exchange last wrote each shell's
-  // band (0: never written, all zero; -1: unknown)
+  // per band array and pass: build id of the list that last wrote each shell's band
+  // (0: never written, all zero; -1: unknown)
   std::map<const void *, std::array<std::vector<int64_t>, 2>> vgd_hl_gw;
   bool ScHlBuild(const int e, const int i, const bool inw, const int ws,
                  const DvceArray1D<int> &fs, const DvceArray1D<int> &fr,
                  const std::vector<int> &pbh);
   DvceArray4D<Real> vgd_trig;   // (m, k, j, 4): sin, cos of theta, phi (shell kernel)
-  // vet_gd on a stretched theta and/or the full sphere (rays/sc_sph_globalband.cpp).
-  // vgd_sth: band-row theta from the node table vgd_thn (extended chart: beyond a pole
-  // theta continues as (-theta, phi + pi)), upwind rows linear between nodes. vgd_pol:
-  // halo slots beyond a pole take the pole partner (lx2, lx3 + nb3/2) with rows reversed
-  // (vgd_hpol 1 north, 2 south); reads beyond the stored band are clamped (counted).
+  // stretched theta and/or the full sphere (rays/sc_sph_globalband.cpp). vgd_sth:
+  // band-row theta from vgd_thn (beyond a pole: (-theta, phi + pi)); vgd_pol: halo
+  // slots beyond a pole take the pole partner, rows reversed; clamps counted
   bool vgd_sth = false, vgd_pol = false;
-  static constexpr Real vgd_bcolat = 30.0;   // (deg) full sphere's polar band zone
+  static constexpr Real vgd_bcolat = 30.0;   // deg: full sphere's polar band zone
   DvceArray2D<Real> vgd_thn;              // (m, c2w) band-row theta (extended chart)
   std::vector<double> vgd_thn_h;          // host copy, m-major
   DvceArray1D<int> vgd_hpol;              // (8 nmb) pole slot flag
   DvceArray2D<int> vgd_wsd;               // (2, c1) per-shell halo depth: inward, outward
-  // vet_gd_band_global (full sphere): a decomposition-independent band. Every band
-  // position is an exact copy of its owner's value keyed on the global cell (the cs lists
-  // vgd_cs*, ScCsHalo; any depth), per shell only within its halo depth; the upwind
-  // stencil is clamped to the cell's own window (k +- wu, j +- wu), not the block's band
+  // vet_gd_band_global (full sphere): a decomposition-independent band, each position an
+  // exact copy of its owner's value keyed on the global cell (ScCsHalo lists); the upwind
+  // stencil is clamped to the cell's own window (k +- wu, j +- wu)
   bool vgd_gband = false;
   DvceArray2D<Real> vgd_phc;              // (m, band k): band-column phi, global index
   std::vector<double> vgd_phc_h;          // host copy, m-major
@@ -1537,9 +1391,8 @@ class RadiationVet {
   std::vector<int> vgd_gdnl;              // (ws): on-rank entries with depth <= ws
   std::vector<std::vector<int>> vgd_gdsn, vgd_gdrn;   // (ws)(partner): send / recv counts
   void ScGlobalBandInit();
-  // vet_gd_halo_compact > 0 with vet_gd_band_global: per shell and pass only the values
-  // ScHaloKeep passes at the source cell's global (J, K); rows in the polar zone
-  // (colatitude < vet_gd_band_colat) + the band depth keep their whole branch
+  // vet_gd_halo_compact with vet_gd_band_global: only the values ScHaloKeep passes; rows
+  // in the polar zone (colatitude < vet_gd_band_colat) keep their whole branch
   bool vgd_gbc = false;
   DvceArray2D<int> vgd_gbjs, vgd_gbjr;    // (entry, 2): source cell global J, K
   DvceArray1D<Real> vgd_gbth, vgd_gbdt;   // (J): node theta, theta cell width
@@ -1558,7 +1411,6 @@ class RadiationVet {
   int ScPoleSlot(const int o, const int lx2, const int nb2) const;  // 0, 1 N, 2 S
   Kokkos::View<int64_t*, DevMemSpace> vgd_scan_sums;   // ScScan2 chunk sums
   // vet_gd_halo_exact: the compact-halo lists cut to the band values the sweep reads
-  // (marked from its ray geometry), senders told by one request per list build
   bool vgd_hx_on = false;
   DvceArray1D<int> vgd_hx_mk;              // (m, v, k, j) dense band: read marks
   int vgd_hx_stamp = 0;                    // marks of the current build
@@ -1574,16 +1426,15 @@ class RadiationVet {
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
   bool ScCutSame(const int l, const int a0) const;
-  // the halo records' cut key: vgd_scut, several levels the ScCutSet cut (every
-  // level's cut follows from it)
+  // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
   void ScHxBuild2(const int e, const int i, const int ws);
-  // exact lists of many shells in a few collectives (ScHxBatch): scratch pools,
-  // per-depth partner / piece tables, pinned bounds
+  // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
   DvceArray1D<char> vgd_hxb_tmp;
   int vgd_hxb_g = 0, vgd_hxb_npc = 0;
   size_t vgd_hxb_rcap = 0, vgd_hxb_scap = 0;
-  DvceArray1D<int> vgd_hxb_nd, vgd_hxb_f0, vgd_hxb_f1, vgd_hxb_rq, vgd_hxb_so, vgd_hxb_oc;
+  DvceArray1D<int> vgd_hxb_nd, vgd_hxb_f0, vgd_hxb_f1, vgd_hxb_rq, vgd_hxb_so,
+                   vgd_hxb_oc;
   Kokkos::View<int**, LayoutWrapper, DevMemSpace> vgd_hxb_pst, vgd_hxb_pcs, vgd_hxb_pci,
                                                   vgd_hxb_pds;
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hxb_hb, vgd_hxb_sp;
@@ -1605,8 +1456,8 @@ class RadiationVet {
   std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
   std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
   double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
-  // regions start small (single set): a kept list that does not fit goes over MPI for
-  // that pair (both ends see it), and the next ScIpcCheck regrows them collectively
+  // regions start small: a list that does not fit goes over MPI for that pair, and the
+  // next ScIpcCheck regrows them collectively
   bool vgd_ipc_grow = false;
   std::vector<long long> vgd_ipc_rneed;   // largest kept receive per partner
   std::vector<size_t> vgd_ipc_dcap;      // the dense bound per partner (never above)
@@ -1614,7 +1465,7 @@ class RadiationVet {
   void ScIpcRegrow();
   DualArray1D<int> vgd_ipc_pslot;
   std::vector<void *> vgd_ipc_open;
-  // (cap: per-partner region sizes, else np regions of cs)
+  // cap: per-partner region sizes, else np regions of cs
   void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
                  const std::vector<size_t> &cap = {});
   void ScIpcCheck();
@@ -1636,12 +1487,11 @@ class RadiationVet {
     Kokkos::Timer tq;
   };
   ScHlPend vgd_hlp;
-  // sp sweep over MPI, interior / edge split: the next shell's interior items launched
-  // behind this shell's pack (ScHlBegin, ScGbHaloC), while the host posts and waits for
-  // the messages; the items whose stencil reaches the band are listed (vgd_edl, count
-  // vgd_edn) and run after the unpack
+  // sp sweep over MPI, interior / edge split: the next shell's interior items run while
+  // the messages travel; the items whose stencil reaches the band (vgd_edl, vgd_edn) run
+  // after the unpack
   std::function<void()> vgd_mid;
-  std::function<void()> vgd_gbmk;   // (vet_gd_band_exact: this exchange's read marks)
+  std::function<void()> vgd_gbmk;   // vet_gd_band_exact: this exchange's read marks
   void ScMidRun() {
     if (vgd_mid) {
       vgd_mid();
@@ -1654,9 +1504,8 @@ class RadiationVet {
   bool ScHlBegin(V &a, const int nv, const int i0, const int ws);
   void ScHlEnd();
   std::vector<int> vgd_wsh;    // (i): band depth the shell's data needs (<= vgd_w)
-  // lateral cells a solve reads beyond its 2x2 upwind stencil (the max over the
-  // features that read further); widens the band depth, the read boxes (ScCand: exact
-  // lists, keep test) and the interior / edge split alike
+  // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
+  // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
   std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read
@@ -1709,19 +1558,18 @@ class RadiationVet {
   void ScTabPoll();
   void ScBuild();
   void ScSweep();
-  void ScSweepSp();     // (sc_sph_sweep_shell.inc: spherical polar)
-  void ScSweepSlab();   // (the Cartesian slab, ScSlabSelect)
-  void ScSweepSpFs();   // (spherical polar, closure_consistency: the face sums in it)
+  void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
+  void ScSweepSlab();   // the Cartesian slab (ScSlabSelect)
+  void ScSweepSpFs();   // spherical polar with the face sums in the sweep
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
   DvceArray1D<char> vgd_bbuf2, vgd_bbuf3;   // CUDA gx-false closures
 #endif
   int vgd_icl = 0;             // vray_icut of the last ScCutSet
-  int vgd_scut = 0;            // vray_icut the running sweep uses (sync: = vray_icut;
-                               // several x1 levels: the lowest cut of a swept level)
-  // several x1 levels and the ray cut (ScCutSet): each level's own cut shell (n1: the
-  // level not swept) and each block's first swept shell (-1: none of its own)
+  int vgd_scut = 0;            // the running sweep's cut (several levels: the lowest)
+  // several x1 levels (ScCutSet): each level's own cut shell (n1: not swept) and each
+  // block's first swept shell (-1: none of its own)
   std::vector<int> vgd_lcl;
   DvceArray1D<int> vgd_lcv;
   DevExeSpace vgd_cur;         // instance the sweep/halo use
@@ -1731,36 +1579,34 @@ class RadiationVet {
   void ScSource();
   void ScPost();
   void VetRaySourceEnd();
-  bool csc_hr = false;            // hrflux: the half-range face fluxes (C)
-  bool hr_gdx = false;            // (hrflux_gd_extrap)
-  bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
-  bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
-  // hrflux_rays_td (gd rays, extrap1): time-dependent gd short characteristics, backward
-  // Euler (hrflux_rays_td_bdf2: BDF2), one build per accepted step (HrTdAccept): after a
-  // point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a) (sweep body), q = 1/(c dt),
-  // g = I^n_d of that point.  I^n (vgd_tds, outside the mem_arena) only on the shells
-  // from vgd_tdb0 (<= the ray cut) up, no band: (m, shell - is - vgd_tdb0, j, k, d); -1
-  // where the last accepted build did not sweep (below the cut): the point takes g = S
+  bool csc_hr = false;            // the half-range face fluxes
+  bool hr_gdx = false;            // hrflux_gd_extrap
+  bool hr_gdc = false;            // hrflux_gd_consistency: FaceBracket's face_thin tilt
+  bool hr_gd = false;             // the face shapes from the ray sweep
+  // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
+  // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
+  // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
+  // the shells from vgd_tdb0 (<= the ray cut) up: (m, shell - is - vgd_tdb0, j, k, d);
+  // -1 where the last accepted build did not sweep: the point takes g = S
   bool hr_td = false;
-  bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)
+  bool hr_tdf = false;   // I^0 not yet made: the next build's static sweep
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
   // the point step's weights vgd_tdw (a0, 1, 0: backward Euler, ScTdK); vgd_tdp the
-  // SDIRK2 stage vector (below), its clips counted in vgd_tdl
+  // SDIRK2 stage vector, its clips counted in vgd_tdl
   DvceArray5D<Real> vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
   Real vgd_tdw[3] = {0.0, 0.0, 0.0};
-  // hrflux_rays_td_sdirk2: Alexander's SDIRK2 as the moments', I^{n+1} = Y2: after the
-  // stage-1 solve a sweep Y1 = I^n + g dt R(Y1) (HrTdStage1) leaves vgd_tdp = I^n + (1 -
-  // g)/g (Y1 - I^n) (clipped at 0, counted), the accepted step's sweep Y2 = vgd_tdp +
-  // g dt R(Y2); vgd_tdst: the (t, dt) of that stage 1 (a retried or BE step: BE rays)
-  bool vgd_tdnm = false;   // (hrflux_rays_td: a build without moments, HrTdAccept)
-  bool hr_tds2 = false, hr_tds2ok = false, hr_tds2n = false;   // (ok: stage 2 solved; n: named)
+  // hrflux_rays_td_sdirk2: SDIRK2 as the moments', I^{n+1} = Y2: a stage-1 sweep
+  // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
+  // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
+  bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
+  // ok: stage 2 solved; n: named in the input
+  bool hr_tds2 = false, hr_tds2ok = false, hr_tds2n = false;
   Real vgd_tdst[2] = {-1.0, -1.0};
-  // (the sweeps' TD point step, one form for the sp/slab and cs sweeps (sweep body); q = 0
-  // (steady) in a set other than I^n's (vgd_tda, a rotated set: HrTdKeep takes its
-  // static sweep, CSCCOV's R1); q < 0: I^n itself)
+  // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
+  // set other than I^n's (vgd_tda); q < 0: I^n itself
   struct ScTdK {
     Real q = 0.0, w[3] = {0.0, 0.0, 0.0};
     DvceArray5D<Real> a, p;
@@ -1773,7 +1619,7 @@ class RadiationVet {
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
       const int it = i - b, jt = j - wb, kt = k - wb;
       Real g = a(m,it,jt,kt,d), aa = 1.0;
-      if (!(g >= 0.0)) {   // (not swept at the last accept: S)
+      if (!(g >= 0.0)) {   // not swept at the last accept: S
         g = s0;
       } else if (w[0] > 0.0 && p(m,it,jt,kt,d) >= 0.0) {
         g = w[1]*g - w[2]*p(m,it,jt,kt,d);
@@ -1794,23 +1640,21 @@ class RadiationVet {
     t.wb = vgd_w;
     return t;
   }
-  Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
-  bool vgd_tds1 = false;  // (HrTdStage1's build: HrTdKeep makes the stage vector)
+  Real vgd_tda = 0.0;     // the set of I^n: its vgd_alpha
+  bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();
-  // (restart channels: I^n, BDF2's I^{n-1} and dt_{n-1}, iw's E^n, vgd_tda)
-  int HrTdNch() const {return vgd_n + 2;}
+  int HrTdNch() const {return vgd_n + 2;}   // restart channels: I^n, iw's E^n, vgd_tda
   ScIView HrTdVi();
-  DvceArray1D<int> vgd_tdwi;   // (band ring: vgd_i's compact slabs, wi 0)
-  DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
+  DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
+  DvceArray5D<Real> vgd_tdr;   // the restart's cell-sized channels (HrTdRst)
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();
   void HrTdCopy();
   void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
-  // (a dump's writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i),
-  // kHrTdRstC at a time through vgd_tdr (freed after): no cell-sized nmb x n-channel
-  // device scratch; false: no I^n yet, the caller writes RstFv's)
+  // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC
+  // at a time through vgd_tdr (no nmb-sized scratch); false: no I^n yet (RstFv's)
   template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
     if (!hr_td || !vgd_tds.is_allocated()) return false;
     const int nc = dst.extent_int(0);
@@ -1818,30 +1662,30 @@ class RadiationVet {
       const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
       HrTdRst(mb, q0 + c, cr.second - c);
       Kokkos::deep_copy(Kokkos::subview(dst, cr, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
-                        Kokkos::subview(vgd_tdr, 0, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
-                                        Kokkos::ALL));
+                        Kokkos::subview(vgd_tdr, 0, Kokkos::ALL, Kokkos::ALL,
+                                        Kokkos::ALL, Kokkos::ALL));
     }
     vgd_tdr = DvceArray5D<Real>();
     return true;
   }
   static constexpr int kHrTdRstC = 8;
-  // (the record's only ray channels are I^n's: restart.cpp may window them)
+  // the record's only ray channels are I^n's: restart.cpp may window them
   bool HrTdRstWin() const {return hr_td && vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
-  DvceArray5D<Real> hr_f;         // (hrflux: the cell F rows' solution, HrCellFlux)
-  DvceArray5D<Real> hr_g;         // (hrflux, sph, cs: the rays' flux factor, frame of y)
-  DvceArray4D<Real> hr_b;         // (hrflux, sph: the rays' inflow sum_d w_d B_d of the
-                                  //  x1 end cells (m, low/high, k, j), FaceSource)
+  DvceArray5D<Real> hr_f;         // the cell F rows' solution (HrCellFlux)
+  DvceArray5D<Real> hr_g;         // the rays' flux factor (cs: frame of y)
+  // sph: the rays' inflow sum_d w_d B_d of the x1 end cells (m, low/high, k, j)
+  DvceArray4D<Real> hr_b;
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
   void HrFaceF();
   void HrBooks(const int phase);
-  Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // (HrBooks: before the solve)
-  bool hr_ff = false;             // (hrflux_face_f: TDHOLO6 c3, HrFaceF)
-  bool hr_tg = false;             // (hr_ff or hrflux_telegraph: the telegraph memory F_v)
-  bool hr_tt = false;             // (hrflux_trunk_telegraph: the trunk's w and memory G)
-  bool hr_pt = false;             // (hrflux_pi_tau: HrPi's D E faces, HcTauW)
-  bool hr_pct = false;            // (hrflux_pass_contract: PassSettled)
+  Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // HrBooks: before the solve
+  bool hr_ff = false;             // hrflux_face_f (HrFaceF)
+  bool hr_tg = false;             // hr_ff or hrflux_telegraph: the telegraph memory F_v
+  bool hr_tt = false;             // hrflux_trunk_telegraph: w and memory G
+  bool hr_pt = false;             // hrflux_pi_tau: HrPi's D E faces (HcTauW)
+  bool hr_pct = false;            // hrflux_pass_contract (PassSettled)
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);
