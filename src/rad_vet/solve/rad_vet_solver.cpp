@@ -63,7 +63,7 @@ void RadiationVet::FaceCoefficients() {
   const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
   const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
   const bool fari = cln_foxa;   // (face_opacity_x1)
-  const bool htt = hr_tt;       // (hrflux_trunk_telegraph: no thin floor)
+  const bool htt = hr_tt;       // (telegraph faces: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
   const int nd = (pmy_pack->pmesh->use_cubed_sphere)
@@ -86,10 +86,9 @@ void RadiationVet::FaceCoefficients() {
                            ThinG(*px, dir, m, k, j, i, kl, jl, il));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
-      // (hrflux: the t2inc F channels are the cells' F, HrCellFlux; the face G no stage
-      // increment)
+      // (x.hr: the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
       fc(m,CLF_G,k,j,i) = f0(m,k,j,i) + ((stage && !px->hr) ? inc(m,tf,k,j,i) : 0.0);
-      if (fsk) fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (fsolve: start of its F)
+      if (fsk) fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
 
       // rays' half-range fluxes H+ = h+ J (from the left) and H- = h- J (from the right)
       auto hp = [&](const int kk, const int jj, const int ii) {
@@ -102,7 +101,7 @@ void RadiationVet::FaceCoefficients() {
         return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
       };
       if (px->hr) {
-        // (hrflux: the upwind cells' own half ranges, the rays' face sums; w also 1 where
+        // (the upwind cells' own half ranges, the rays' face sums; w also 1 where
         // the face is thin, exp(-(tau_f/tau_0)^2), tau_f = chi_f dx)
         // (x2: the streaming is HrStream's)
         // (cs: each cell's family q about the face and the sign of its normal, CsSlot)
@@ -832,8 +831,8 @@ int RadiationVet::SolveBiCGStab() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   WorkVec w = cln_w;
   const int nc = 1;
-  // newton_conv = budget, in the Newton passes (a single solve keeps solver_tol in its own
-  // norm): the rows over their gross terms S (RightHandSide), W A X = W B with
+  // newton_conv = budget, in the Newton passes (a single solve keeps solver_tol in its
+  // own norm): the rows over their gross terms S (RightHandSide), W A X = W B with
   // W = 1/S, right-preconditioned by M^-1 W^-1, so that every norm below is the budget's
   // (cln_ewr -3: newton_closure_budget's pass, in that norm to 0.1 newton_conv_max)
   const bool bud = cln_bon && (cln_ewr > -1.5 || cln_ewr < -2.5);
@@ -883,7 +882,7 @@ int RadiationVet::SolveBiCGStab() {
   // the recursive residual is confirmed on the true one (<= 10 tol), else restart
   Real rho = 1.0, alpha = 1.0, omega = 1.0, rr = 0.0, r0r0 = 0.0, rho_new = 0.0, bb = 0.0;
   int it0 = 0;
-  // clean_bud_maxnorm: max_i |r_i| of the vector a sum pass just formed, in the same
+  // max_i |r_i| of the vector a sum pass just formed, in the same
   // reduction (GlobalSumsMax); rmx of r, smx of s
   const bool mn = bud && cln_bmn;
   Real rmx = 0.0, smx = 0.0;

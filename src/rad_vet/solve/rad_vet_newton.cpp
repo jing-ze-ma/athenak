@@ -179,7 +179,7 @@ void RadiationVet::AdvectiveCoefficients() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::StageOpacity
-//! \brief clean_stag_opac_update: the active cells' opacities at the Newton iterate's gas
+//! \brief the active cells' opacities at the Newton iterate's gas
 //! temperature (stage density), then the face coefficients and bracket that use them
 
 void RadiationVet::StageOpacity() {
@@ -286,7 +286,7 @@ void RadiationVet::FirstIterate() {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::NewtonUpdate
 //! \brief new iterate E_k = X and the gas temperature in exchange equilibrium with it
-//! (absorption of max(X, 0); also the iterate without clean_stag_gflux or hrflux).
+//! (absorption of max(X, 0)).
 //! Returns max |dE|/E, |dT|/T.
 
 Real RadiationVet::NewtonUpdate() {
@@ -333,7 +333,7 @@ Real RadiationVet::NewtonUpdate() {
     const Real xr = poslim ? x : fmax(x, 0.0);   // the change: undamped
     const Real ex = fmax(x, 0.0);
     const Real e = poslim ? x : ex, g = w(m,CLW_GM,k,j,i);
-    // gflux: the gas takes the Doppler part hc kE dop E of sb at X, as the E row in r
+    // the gas takes the Doppler part hc kE dop E of sb at X, as the E row in r
     // (lagged at E_k, T and E drifted apart pass by pass in moving opaque cells)
     if (gfd) w(m,CLW_EP,k,j,i) -= w(m,CLW_JV+1,k,j,i)*(x - e_old);
     const Real hcke = hc*op(m,VET_OP_E,k,j,i);
@@ -369,11 +369,8 @@ Real RadiationVet::NewtonUpdate() {
   cln_fe = std::numeric_limits<Real>::epsilon()*femax;
   if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
     // change the linear solve fixes at the floor, its 0.1 tfl in the budget's norm)
-    // (a step dt_retry redoes keeps it: its passes stall where a cut dt does not lower
-    // the change, and the strict tfl failed every cut; a converged redo: CLEAN RETRY)
-    // (newton_closure_budget, newton_maxnorm: the time error down to
-    // newton_tol, as each relaxes the passes to it; at 10 solver_tol a step whose time
-    // error is below, a 1e-6 wave's 1e-11 at a change of 1e-9, lost the wave's phase)
+    // (a step dt_retry redoes keeps it: a cut dt need not lower the change; with
+    // newton_closure_budget or newton_maxnorm the time error goes down to newton_tol)
     const Real tfl = fmax(cln_tol_nl, 10.0*cln_tol);
     const Real tlo = (cln_c1b || cln_bmn) ? cln_tol_nl : tfl;
     cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, tlo), cln_bmax) : tfl;
@@ -523,9 +520,9 @@ int RadiationVet::CountUnrealizable() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceBracket
-//! \brief staggered closure_consistency: the bracket C_f = w (F_ray,f - Phi_f(J)) of every
-//! interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper cell),
-//! Phi_f(J) the flux of the rays' own J, so Phi(J) + C = (1 - w) Phi(J) + w F_ray.
+//! \brief staggered closure_consistency: the bracket C_f = w (F_ray,f - Phi_f(J)) of
+//! every interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper
+//! cell), Phi_f(J) the flux of the rays' own J, so Phi(J) + C = (1 - w) Phi(J) + w F_ray.
 //! Lagged (fixed in the solve), energy flux only.  It enters the streaming share as flux
 //! factors, Phi_w = c (g+ E_L + g- E_R) with
 //!   c (g+ J_L + g- J_R) w = c (h+ J_L + h- J_R) w + C_f  (CLF_HP, CLF_HM):
@@ -533,8 +530,8 @@ int RadiationVet::CountUnrealizable() {
 //!   H+-' = H+-_f (1 +- dd/s),  s = H+_f - H-_f,
 //! the shrinking one at most to 0.  Linear in E with upwind signs, so the M-matrix holds
 //! for any E.  g+- are not capped at 1 (a beam edge's face flux can exceed c J_donor).
-//! Cubed sphere: a panel seam's high x2, x3 faces take the rays' flux from their last cell
-//! (CLN_FH, RayFace).  face_thin takes the flux of the cells' half ranges there
+//! Cubed sphere: a panel seam's high x2, x3 faces take the rays' flux from their last
+//! cell (CLN_FH, RayFace).  face_thin takes the flux of the cells' half ranges there
 //! (the face sum with fixed sets): the two MeshBlocks of a face mix or extrapolate its
 //! sum with their own cells' weights, and the write-back's face tie would move the
 //! difference into one side's E.
@@ -547,7 +544,7 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  const bool thf = cln_thinf || hr_gdc;   // (hrflux gd: the face_thin tilt)
+  const bool thf = cln_thinf || hr_gdc;   // (gd consistency: the face_thin tilt)
   const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
@@ -580,7 +577,7 @@ void RadiationVet::FaceBracket() {
       const Real fr0 = RayFace(x, dir, m, k, j, i);
       const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
       if (bf) return;
-      // (hrflux: no bracket, the half ranges are the csc rays' face sums; gd: the tilt)
+      // (no bracket unless thf: the half ranges are the rays' face sums)
       if (!thf) return;
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
@@ -590,9 +587,9 @@ void RadiationVet::FaceBracket() {
       // (r_d/r_f)^2 on sp / cs) keeps the share e = (1 - min/max of the cells' r^2 H)
       // e^-tau_d, so a jump in H (beam edge, shadow) keeps the transport solution and
       // smooth or opaque regions the interpolation; a convex blend, single-valued per
-      // face.  (hrflux gd, cubed sphere: the rays' own upwind r face sum, which the
-      // faces' upwind half ranges already carry; the cells' H interpolated is no face sum
-      // and moves the ring's static state: wb_cs rot 3.0e-8)
+      // face.  (gd rays, cubed sphere: the rays' own upwind r face sum, which the faces'
+      // upwind half ranges already carry; the cells' H interpolated is no face sum and
+      // moves the ring's static state)
       Real fy = fr0;
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
@@ -624,8 +621,8 @@ void RadiationVet::FaceBracket() {
       // [0, 1], g- in [-1, 0]: the thin share w c (g+ E_L + g- E_R) is within [-c E_R,
       // c E_L], realisable by construction, no DG.  A flux the cap cuts is carried by a
       // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
-      // closure_ray_min E_old) E streams along the rays' own direction: per closure_ray_min
-      // E_old, g -> 0 as J -> 0, so E would stay, its flux independent of it.
+      // closure_ray_min E_old) E streams along the rays' own direction: per
+      // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
       const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
       const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
       const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
@@ -652,14 +649,14 @@ SolvePass RadiationVet::PassSetup() {
   // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
   // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
   // of its own first iterate once (pass 1), else the step is first order in time.
-  // (hrflux: the qd HO-LO iteration, pass 1 takes the rays swept with pass 0's source;
-  // hrflux_rays_td: that re-trace is the rays' TD stage 1, ClosureIterate)
+  // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
+  // TD stage 1 (ClosureIterate).
   p.clos1 = (cln_extrap && (t2_solve == VET_T2S_STAGE1)) || (csc_hr && !hr_gdx);
   p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
   p.nmax = p.iterate ? cln_maxnl : 1;
-  // passes without the gas coupling (hrflux's closure pass; the steady start's frozen
+  // passes without the gas coupling (the closure pass; the steady start's frozen
   // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
   cln_tfix = csc_hr && p.iterate && !cln_feedback;
   // lagged slopes settle only to the linear tolerance.  newton_conv = budget: the pass's
@@ -667,7 +664,7 @@ SolvePass RadiationVet::PassSetup() {
   p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
   cln_tolb = p.tol_nl;
   // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
-  // otherwise the strict test (hrflux too: a closure pass's change is no time error)
+  // otherwise the strict test (a closure pass's change is no time error)
   cln_bon = cln_budget && p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
             t2_solve != VET_T2S_NONE && !cln_vzero &&
             t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
@@ -690,10 +687,10 @@ void RadiationVet::FirstPass() {
   // stage or discarded attempt does not carry the last solve's)
   if (cln_feedback) RightHandSide(true);
   if (cln_feedback) FaceDrag(true);
-  // clean_stag_xdonor: q of the first iterate with its drag share b (CLW_L holds E_k's
+  // FaceDonor: q of the first iterate with its drag share b (CLW_L holds E_k's
   // lateral sums after the first drag)
   FaceDonor(true, !cln_feedback);
-  cln_gpic = false;   // clean_gas_newton_switch: the solve's history
+  cln_gpic = false;   // (the stall switch: the solve's history)
 }
 
 //----------------------------------------------------------------------------------------
@@ -718,7 +715,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     FaceDrag(false);
     AdvectiveCoefficients();
   }
-  // clean_stag_xdonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
+  // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
   // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
   if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback,
                          cln_xdfz > 0 && p.n >= cln_xdfz);
@@ -729,7 +726,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
 //! \brief a pass's linear system: right-hand side, operator rows, preconditioner
 
 void RadiationVet::PassRows(const SolvePass &p) {
-  // after the xdonor: the lateral sums of E_k are its
+  // after FaceDonor the lateral sums of E_k are its
   RightHandSide(false, !(p.n > 0 && cln_xd_on));
   // the first iterate's T from the pass's gas row, then its RHS
   if (p.n == 0 && cln_feedback) {
@@ -746,8 +743,8 @@ void RadiationVet::PassRows(const SolvePass &p) {
 
 bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
-  // hrflux's pass 0 always, strictly without a closure pass (gd extrap: the budget's row
-  // scale holds the streaming c dt/dx E of thin cells, which left their E unconverged)
+  // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
+  // which would leave their E unconverged)
   const bool cnext = (p.clos1 || csc_hr) && p.n == 0;
   if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
@@ -759,7 +756,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   cln_nsolve += 1.0;
   cln_nit += std::abs(p.nit);
   if (p.nit < 0) p.dnl = std::numeric_limits<Real>::infinity();
-  // implicit_lin_maxit: a linear solve that ends at its cap leaves its iterate to the
+  // a linear solve that ends at its cap leaves its iterate to the
   // pass, which is then not the last one
   p.lp = p.nit < 0 && p.n + 1 < p.nmax;
   return p.iterate && (p.nit >= 0 || p.lp);
@@ -786,16 +783,15 @@ void RadiationVet::PassUpdate(SolvePass &p) {
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::PassSettled
-//! \brief the stop test of the passes; also the stall switch clean_gas_newton_switch
+//! \brief the stop test of the passes; also the stall switch of the gas Newton slope
 
 bool RadiationVet::PassSettled(SolvePass &p) {
   p.dnl0 = (p.n + 1 == p.nmax) ? p.dnl : -1.0;
   p.dnl = fmax(p.de, p.dv);
-  // clean_gas_newton_switch = W: a stalled solve (pass + 1 >= _min and > W, the
-  // minimum over the last W passes >= clean_stall_fac x the one before, up at least
-  // twice in the window) drops the gas Newton slope for its remaining passes: the gas
-  // T takes the bracketed root of its row, a contraction (Newton cycles where c_v
-  // jumps, e.g. H ionisation).  Deterministic in the passes: restarts bitwise.
+  // a stalled solve (pass + 1 >= 6, the minimum over the last 4 passes >= 1/2 the one
+  // before, up at least twice in the window) drops the gas Newton slope for its
+  // remaining passes: the gas T takes the bracketed root of its row, a contraction
+  // (Newton cycles where c_v jumps, e.g. H ionisation).  Deterministic: restarts bitwise.
   if (!cln_gpic) {
     p.rhist.push_back(p.dnl);
     constexpr int nw = 4;
@@ -836,11 +832,8 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     p.dv0 = p.dv;
     return false;
   }
-  // (clean_stag_fwork: pass 0's rows hold F^H, the F solve's F only from pass 1 on, so
-  // pass 0 is not the scheme's system and cannot be the last; a converged start would
-  // else write back after 0 linear iterations against F^H)
-  // hrflux_pass_contract (budget passes): also settled when the remaining correction the
-  // contraction r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance
+  // (budget passes: also settled when the remaining correction the contraction
+  // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance)
   const bool ct = hr_pct && cln_bon && p.n > 0;
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
