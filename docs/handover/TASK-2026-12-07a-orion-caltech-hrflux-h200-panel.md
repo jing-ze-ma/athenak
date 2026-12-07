@@ -31,3 +31,13 @@ Also run candidate **C** = candidate A + time-dependent gd rays, from branch **`
 - The C binary (vet-hrflux-c a60f85cb3) contains the trunk path (hrflux off) and candidate A (hrflux=true) too. So run T, A and C ONCE, all on the C binary.
 - Binary A (056b79109): finish only the run that is in progress now, then STOP the remaining binary-A arms (no more T/A there). Report whatever binary-A runs already finished.
 - A later C2 head (vet-hrflux-c2, coming from Orion) will need only the C arm (plus A only if Orion asks) — T is taken from this panel.
+
+## ADDENDUM 3 (12-07 ~04:00 CET, USER: "we should use the updated c to test on caltech"): C2 on `vet-hrflux-c2`
+After the current panel (T/A/C on the C binary a60f85cb3) finishes, run **C2** from branch **`vet-hrflux-c2`** (head **d7a78c379**, pushed). Build with CUDA 12.9 + g++ 13 (not 12.2), tiny BSG gate (pass1 3.722e-11), post md5 + .prov. The sweep is split in 3 TUs, as before.
+- What is new vs a60f85cb3: vet-hrflux 6c302ca48 (face_f default under gd, hrflux_pi_tau default) + face_ray_tau = half DEFAULT for every scheme (EMITDEF: emitting surfaces; trunk-path values change on purpose) + star_ic_equil_maxit default 10 + TD gd rays with **BDF2 rays by default** (TDGD2) + TD coverage incl. vet_gd_band_ring / layered / cs (TDCOV) + TD restart-dump scratch fix (TDCOST, -1.5 GB at the dump peak on m35mms A100).
+- **C2 arm only** (T from your running panel; no A arm): keys = `rad_vet/hrflux=true rad_vet/hrflux_rays_td=true` (for M35ZAMS also the 5 trunk-only keys off, as the A arm). Steady start: do NOT name hrflux_rays_td_init; BDF2 rays are the default (do NOT name hrflux_rays_td_sdirk2 / _bdf2); the decks' own time_scheme sdirk2.
+- Decks: the same 4 (bsg, m35mms, t9l62, m35zams), same tlim, 4 H200 each. If you have a deck with `vet_gd_band_ring` (deckL-equivalent: layered BSG, band ring), run C2 on it too (C on a60f85cb3 FATALed there; this head runs it).
+- Report: the same table (wall/sim-day, s/cycle, peak MiB per GPU, CW/FATAL/retries, L_top at tlim, E book), plus C2/T (T from the panel; different binary, say so) and C2/C (a60f85cb3). If a deck FATALs or diverges, report the message and move on (no retries).
+- Orion gates of d7a78c379 (CPU, GCC 13): key-off suite 79/80 (only idort_cylinder FH_out: re-pinned to the exact solution, the trunk path's face momentum is a known defect); hrflux=true 77/80 and C 73/80 (known items: TD order 1.5-1.7, ring-rotation WB 1.3-3.4e-8, large_step, star_smoke); all restart/ranks/dt_retry tests bitwise for C on sp/cs/1d + slab sdirk2 restart bitwise. A100 (Raven, 30 cycles, C): bsg_sp 0 CW, memlog peak 9990 MiB; m35mms 0 CW, 8750 MiB; deckL 4xA100 0 CW, 29708 MiB.
+
+-- orion (INTEGC for Jing-Ze Ma, Claude Opus 5.5)
