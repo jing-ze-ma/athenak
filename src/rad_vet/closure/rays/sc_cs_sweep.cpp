@@ -82,10 +82,6 @@ void RadiationVet::ScCsSweepT() {
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
   const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
-  // <rad_vet>/csc (rays/sc_csc.hpp; off in closure sweeps): read in device memory, not
-  // captured (the shell kernels' launch-bounded functors stay small: CUDA); DevCopy slot
-  // 6 is this CscK's alone
-  const CscK *pcs_ = SolveDev(csc_k, 6);
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
@@ -332,7 +328,6 @@ void RadiationVet::ScCsSweepT() {
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
       if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
-      CscFeet(l - 1, l + 1);   // (csc: this shell's and its neighbours' sub-ray feet)
       if (rga) {
         // this shell's wide slab: inward from scratch, outward with its interior and
         // its inward-exchange band values

@@ -27,8 +27,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
   const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
-  const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
-  const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mrt;
@@ -122,7 +120,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // on the pass's branch, widened by 1e-12 (the kernel's test still decides); remade
   // when the set changes
   if (vgd_shl_alpha != vgd_alpha) {
-    csc_bin.clear();   // (CscBin's lists of these lists)
     const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
     const int ntot = (nmb1 + 1)*nkj*n;
     for (int p = 0; p < 2; ++p) {
@@ -400,14 +397,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       const ScBodymT *bq_ = bmp;
 #endif
 #if defined(KOKKOS_ENABLE_CUDA)
-      // csc: an inner shell's S > 1 items (CscTrig's sv) on their own launch, kCscLanes
-      // lanes each (CscLanes: the same terms in the same order), the plain one skips them
-      // (CscBin: per list range and shell, built once)
-      const int nbn = VET_VGD_SWEEP_SLAB ? -1
-                                         : CscBin(cl, c0, c1, l, n1, ks, js, nkj, nj);
-      auto sv_ = csc_k.sv;
-      const bool bin_ = (nbn >= 0);
-      const int lb = l;
       // launch-bounds variants of the CUDA gx-false kernel (VET_VGD_CUDA_LB; 0 = the
       // ScShellPol launch): register allocation and block size only (same bits)
 #define VET_VGD_GF_CU(...)                                                    \
@@ -420,7 +409,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
-          if (bin_ && sv_(m,k-ks,j-js,lb,d) > 1) {return;}                \
           (*bq_)(m, k, j, d, i, l, f_, f_);                               \
         });                                                               \
       } else {                                                            \
@@ -432,7 +420,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
-          if (bin_ && sv_(m,k-ks,j-js,lb,d) > 1) {return;}                \
           (*bp_)(m, k, j, d, i, l, f_, f_);                               \
         });                                                               \
       }
@@ -445,26 +432,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         default: VET_VGD_GF_CU(ScShellPol(vgd_cur, c0, c1)); break;
       }
 #undef VET_VGD_GF_CU
-      if (nbn > 0) {
-        const auto &bl = csc_bin[{reinterpret_cast<int64_t>(cl.data()), c0, c1}];
-        auto B_ = bl.first;
-        const int b0 = bl.second[l];
-        Kokkos::parallel_for("vet_vgd_shell_bin", Kokkos::RangePolicy<>(vgd_cur, 0,
-                             nbn*kCscLanes), KOKKOS_LAMBDA(const int c) {
-          int t = B_(b0 + c/kCscLanes);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
-          if (bq_ != nullptr) {
-            (*bq_)(m, k, j, d, i, l, false, true);
-          } else {
-            (*bp_)(m, k, j, d, i, l, false, true);
-          }
-        });
-      }
 #else
       if (bq_ != nullptr) {
         Kokkos::parallel_for(name, ScShellPol(vgd_cur, c0, c1),
@@ -638,16 +605,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
               }
             }
           };
-          // (csc: the reads of its gather, CscCand, in every sweep once its tables
-          // exist, ScMarkRule: the lists either sweep makes serve both)
-          if (cu_) {
-            CscCand(csc_, lg_, cx1v, cx1f, dir_, m, k, j, d, ir, lr, n1, js, ks, lcut, mkf);
-          }
-          if (!csc_.on) {
-            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
-                   dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
-                   mkf);
-          }
+          ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
+                 mkf);
         });
       };
       if (inw) {
@@ -731,7 +691,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         vgd_gbmk = nullptr;
       }
       const int i = is + l;
-      CscFeet(l - 1, l + 1);   // (csc: this shell's and its neighbours' sub-ray feet)
       // the shell exchanged after this one (its mask is prepared while this shell's
       // messages travel)
       if (q + 1 < nsh) {

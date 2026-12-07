@@ -133,23 +133,6 @@
           auto rd = [&](const int kk, const int jj, const int ii) -> Real {
             return rdq(kk, jj, ii, d);
           };
-          if (csc_.on) {
-            // <rad_vet>/csc (rays/sc_csc.hpp, CscCell); a donor in the band waits for it
-            // (interior / edge split)
-            const int sj = lg_.Sj(m, js), sk = lg_.Sk(m, ks);
-            const Real v = CscCell(csc_, nx, ny, nz, m, k, j, i, d, j + sj, k + sk,
-                                   k - wb, j - wb, i - is, l == 0 && (csc_.x1f(m) & 1),
-                                   inw && l == n1 - 1 && (x1f_(m) & 2), dir_(d,3),
-                                   csx(m,0,k,j,i), cx1v, cx1f,
-                                   [&](const int iu, const int J, const int K) -> Real {
-              const int kk = K - sk, jj = J - sj;
-              if (dfr && (kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b)) {
-                dfd = true;
-              }
-              return dfd ? 0.0 : rd(kk, jj, iu);
-            }, dfd, vec);
-            return dfd ? 0.0 : v;
-          }
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);
