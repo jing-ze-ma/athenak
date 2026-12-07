@@ -577,9 +577,9 @@ void RadiationVet::TraceRays() {
   } else {
     if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();
-    if (hr_td && (hr_tdf || cln_insteady)) Kokkos::deep_copy(vgd_tds.d, vgd_i.d);   // (I^0)
+    if (hr_td && (hr_tdf || cln_insteady)) HrTdCopy();   // (I^0)
     if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-    if (hr_td && hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_i.d);
+    if (hr_td && hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
     hr_tdf = false;
     if (cln_scmem) ScTopCopy();
   }
@@ -651,8 +651,8 @@ void RadiationVet::HrTdInit() {
     a->d = DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
     Kokkos::deep_copy(a->d, vgd_i.d);
   }
-  hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, TraceRays)
-  if (!rf && hr_tdi) {   // (hrflux_rays_td_init = local: I^0_d = E of the cell, isotropic)
+  hr_tdf = !rf && !hr_tdi;   // (static: I^0 the first build's sweep, TraceRays)
+  if (!rf) {   // (I^0_d = E of the cell, isotropic: init = local, and below the ray cut)
     // (straight into I^n's cells: the sweep reads only a point's own I^n, no band)
     auto va = vgd_tds;
     auto u0_ = u0;
@@ -663,7 +663,6 @@ void RadiationVet::HrTdInit() {
       va(m,d,k+w,j+w,i) = fmax(u0_(m,VET_E,k+ks,j+js,i), 0.0);
     });
     if (hr_tdb) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
-    hr_tdf = false;
   }
   if (rf) {
     HrTdLoad(vgd_tds, 0);
@@ -707,8 +706,27 @@ void RadiationVet::HrTdAccept() {
     std::swap(vgd_tds.d, vgd_tdp.d);
     vgd_tdh = pm->dt;
   }
-  // (the swept shells: below the ray cut (mesh shell vray_icut) I^n keeps the last swept
-  // value, not the arena's scratch, for when the cut moves down)
+  HrTdCopy();
+  if (hr_tdb && cln_verbose > 1) {
+    Real nl = 0.0;
+    Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("hrflux_rays_td cycle %d: BDF2 history clipped at %.0f points\n", pm->ncycle, nl);
+    }
+    Kokkos::deep_copy(vgd_tdl, 0.0);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdCopy
+//! \brief hrflux_rays_td: the build's swept cells into I^n; below the ray cut (mesh
+//! shell vray_icut) I^n keeps its last value (the local E or a swept one), not the
+//! arena's scratch, for when the cut moves down
+
+void RadiationVet::HrTdCopy() {
   if (vray_icut > 0) {
     auto &id = pmy_pack->pmesh->mb_indcs;
     const ScIView a = vgd_tds, v = vgd_i;
@@ -721,17 +739,6 @@ void RadiationVet::HrTdAccept() {
     });
   } else {
     Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
-  }
-  if (hr_tdb && cln_verbose > 1) {
-    Real nl = 0.0;
-    Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
-    if (global_variable::my_rank == 0) {
-      std::printf("hrflux_rays_td cycle %d: BDF2 history clipped at %.0f points\n", pm->ncycle, nl);
-    }
-    Kokkos::deep_copy(vgd_tdl, 0.0);
   }
 }
 
