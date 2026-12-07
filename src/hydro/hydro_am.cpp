@@ -155,7 +155,9 @@ AmModule::~AmModule() {
 }
 
 void AmModule::Apply(Driver *pdrive, int stage, Real bdt, const AmFluid &fl) {
-  AmBndFlux(pdrive, stage, bdt, fl);
+  // (the x1 faces' L_z books: curvilinear only; a Cartesian mesh has no area arrays)
+  Mesh *pm = pmy_pack->pmesh;
+  if (pm->use_cubed_sphere || pm->use_spherical_polar) AmBndFlux(pdrive, stage, bdt, fl);
   if (am_transport) {
     AmTransport(bdt, pdrive, stage, fl);
   }
