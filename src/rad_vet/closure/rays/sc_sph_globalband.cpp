@@ -674,7 +674,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       const bool fit = c1.v[p] - c0.v[p] <= rm && b1.v[p] - b0.v[p] <= vgd_ipc_pcap[p];
       if (fit) {ok |= 1u << p;}
     }
-    mm = ((1u << np) - 1u) & ~ok;
+    mm = ((np < 32) ? (1u << np) - 1u : ~0u) & ~ok;   // (np = VGD_IPC_NS = 32 allowed)
     vgd_ipc_grow = vgd_ipc_grow || (mm != 0);
     const int nS = cb[4*np], nR = cb[4*np + 1];
     auto pk = KOKKOS_LAMBDA(const int o) {
