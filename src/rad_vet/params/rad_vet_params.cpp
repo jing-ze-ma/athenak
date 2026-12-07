@@ -614,10 +614,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
     }
     cln_foxa = (fox == "arithmetic");
-    // face_ray_tau (FaceBracket's face flux F_y at an opaque donor): donor (default) the
-    // depth-interpolated cell H; thin: the rays' face flux where a side is thin; half: a
-    // thick donor's own half range h+- J into a thin cell (an emitting surface)
-    const std::string frt = pin->GetOrAddString("rad_vet","face_ray_tau","donor");
+    // face_ray_tau (FaceBracket's face flux F_y at an opaque donor): half (default, USER
+    // 12-07) a thick donor's own half range h+- J into a thin cell (an emitting surface);
+    // donor the depth-interpolated cell H; thin: the rays' face flux where a side is thin
+    const std::string frt = pin->GetOrAddString("rad_vet","face_ray_tau","half");
     if (frt != "donor" && frt != "thin" && frt != "half") {
       RadVetFatal("<rad_vet>/face_ray_tau = donor | thin | half");
     }
