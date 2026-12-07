@@ -991,6 +991,7 @@ class RadiationVet {
   // holds the face momenta's
   DvceArray5D<Real> cln_phic;
   DvceArray5D<Real> cln_rstd;   // staggered fkin: the restart's d and its K1 (m,6,k,j,i)
+  DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve
   bool cln_mdcap = false;       // wb_arad_md: the write-back captures cln_fref (steady)
   bool cln_vzero = false;       // the iterates keep the gas momentum (steady start)
