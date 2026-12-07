@@ -606,7 +606,13 @@ void RadiationVet::TraceRays() {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // (I^n is made at the first sweep, once the ray cut is known: HrTdInit from ScSweepPost)
-  if (!vgd_tds.is_allocated()) hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) {
+    hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
+    if (hr_tdb && vgd_tdr.extent_int(1) == 2*vgd_n + 1) {   // (a restart: dt_{n-1})
+      auto &id = pm->mb_indcs;
+      Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*vgd_n, id.ks, id.js, id.is));
+    }
+  }
   // (a build that is not an accepted step's, e.g. the first step's closure, once I^n
   // exists: the moments of I^n itself, the sweep's tdq < 0, TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -662,9 +668,6 @@ void RadiationVet::HrTdInit() {
       ts(m,i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0) : vr(m,d,k+ks,j+js,i+b0);
       if (b) tp(m,i,j,k,d) = loc ? ts(m,i,j,k,d) : vr(m,n+d,k+ks,j+js,i+b0);
     });
-  }
-  if (rf && b) {
-    Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, ks, js, id.is));
   }
   // (a restart: the sweep's own lagged reads (slab) and a reflecting top's cln_top
   // (ScTopMirror) as after the build the file holds: the swept shells of I^n, the band
