@@ -272,7 +272,8 @@ void RadiationVet::ScInit() {
     }
   };
   raw_halo();
-  // vet_gd_wall_sym / vet_gd_theta_seam_sym do nothing without a phi wall or a
+  // the mirror-paired phi walls (wall_sym) and the theta seam from both sides
+  // (theta_seam_sym), on with the wall interpolation, do nothing without a phi wall or a
   // periodic theta seam
   const bool sp3 = !vgd_csg && !vgd_pol && pm->three_d;
   vgd_wsym = vgd_wsym && sp3 &&
@@ -289,7 +290,7 @@ void RadiationVet::ScInit() {
     if (vgd_gl_nphi < 4 ||
         (!vgd_csg && !vgd_wsym && std::fabs(m - std::round(m)) > 1.0e-9)) {
       ScFatal("vet_gd_gl_nphi must be >= 4 with 2 pi/nphi dividing the phi period of "
-              "the wedge (exact wall maps), or vet_gd_wall_sym = true");
+              "the wedge (exact wall maps), or vet_gd_wall_interp = true");
     }
   }
   if (vgd_slab == 1) {
@@ -331,25 +332,22 @@ void RadiationVet::ScInit() {
   if (vgd_wsym && ScRotOn()) {
     // a set turning about z on a wedge of whole azimuthal periods: the turn by the period
     // W maps every turned set onto itself (the two turns commute), so its phi wall maps
-    // are exact and there is nothing to symmetrise (the key does nothing)
+    // are exact and there is nothing to symmetrise
     const double w = pm->mesh_size.x3max - pm->mesh_size.x3min;
     const std::vector<int> pw = img(std::cos(w), std::sin(w), 1.0, 1.0);
-    if (!vgd_wint || vgd_rot3 || *std::min_element(pw.begin(), pw.end()) < 0) {
-      ScFatal("vet_gd_wall_sym with a rotating set needs vet_gd_wall_interp = true, a "
-              "turn about z and a wedge of whole azimuthal periods of the set");
+    if (vgd_rot3 || *std::min_element(pw.begin(), pw.end()) < 0) {
+      ScFatal("a rotating set on a phi wedge needs a turn about z and a wedge of whole "
+              "azimuthal periods of the set (exact phi wall maps)");
     }
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd_wall_sym: the turning set's phi wall maps are exact "
-                << "(no effect)" << std::endl;
+                << "(no pairing)" << std::endl;
     }
     vgd_wsym = false;
   }
   if (vgd_wsym) {
     // vet_gd_wall_sym: turn the set about z by the least angle that puts one of its
     // mirror planes (GL k pi/nphi, the octahedral sets k pi/4) on the wedge mid-plane
-    if (!vgd_wint) {
-      ScFatal("vet_gd_wall_sym needs vet_gd_wall_interp = true");
-    }
     const double pc = 0.5*(pm->mesh_size.x3min + pm->mesh_size.x3max);
     const double pp = (vgd_gl_nmu > 0) ? M_PI/vgd_gl_nphi : 0.25*M_PI;
     const double da = pc - pp*std::round(pc/pp);
@@ -372,10 +370,10 @@ void RadiationVet::ScInit() {
     // vet_gd_theta_seam_sym: the theta seam faces in both frames, with the equatorial
     // mirror (a theta wedge centred on the equator).  A turn about z keeps the set's
     // equatorial mirror (the permutation of every turned set); a 3-D one does not
-    if (!vgd_wint || (ScRotOn() && vgd_rot3) ||
+    if ((ScRotOn() && vgd_rot3) ||
         std::fabs(pm->mesh_size.x2min + pm->mesh_size.x2max - M_PI) > 1.0e-12) {
-      ScFatal("vet_gd_theta_seam_sym needs a theta wedge centred on the equator, "
-              "vet_gd_wall_interp = true and no 3-D set rotation");
+      ScFatal("vet_gd_theta_seam_sym: a theta-periodic wedge needs to be centred on the "
+              "equator, with no 3-D set rotation");
     }
     vgd_mirz = dev(img(1.0, 0.0, 1.0, -1.0), "vet_gd_theta_seam_sym");
   }

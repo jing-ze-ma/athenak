@@ -1328,8 +1328,7 @@ def t_ray_cut_slab(c):
     o = {'mesh/nx3': 16, 'meshblock/nx3': 8, 'rad_vet/vet_gd_rotate_dt': 1.0e4,
          'rad_vet/ring_fuse': 'true', 'rad_vet/ray_cut_wait': 0,
          'rad_vet/verbose': 1, 'time/dt_retry': 'true', 'time/nlim': 3,
-         'rad_vet/vet_gd_wall_interp': 'true', 'rad_vet/vet_gd_wall_sym': 'true',
-         'rad_vet/vet_gd_theta_seam_sym': 'true',   # (default with a fixed set only)
+         'rad_vet/vet_gd_wall_interp': 'true',
          'output9/file_type': 'rst', 'output9/dcycle': 3}
     exe, c.exe = c.exe, c.star
     arms = (('shared', {}), ('nofuse', {'rad_vet/ring_fuse': 'false'}),
@@ -1441,17 +1440,18 @@ def t_radwave(c):
 def t_wedge_sym(c):
     """the closed shell at rest and spherically symmetric (no rotation, no lateral mode) on
     phi wedges with the production Gauss-Legendre 7 x 18 set (azimuthal period 20 deg):
-    a 20-deg wedge (exact phi-wall maps) and narrow 3.7 and 7.3 deg wedges with
-    vet_gd_wall_sym = true; the wedge-mean F_phi must vanish: fphi = max over the 9 dumps
+    a 20-deg wedge (exact phi-wall maps) and narrow 3.7 and 7.3 deg wedges, the walls
+    mirror-paired (vet_gd_wall_sym, on with the wall interpolation); the wedge-mean F_phi
+    must vanish: fphi = max over the 9 dumps
     (cycles 0 .. 8) of |sum F3| / sum |F1|, fphi_ng = max of |sum F3| / sum |F3| (net to
-    gross; one sample swings with the solver settings).  The narrow wedge without the key
-    must stop with the wedge FATAL.
-    The same shell made theta-periodic (20 deg wedge) with vet_gd_theta_seam_sym = true: the
-    seam face from both sides (the equatorial mirror), fth = |sum F_theta| / sum |F_r|;
-    without the key it must stop with the theta-image FATAL.  fth_rot: the theta-periodic
+    gross; one sample swings with the solver settings).  The narrow wedge without the wall
+    interpolation must stop with the wedge FATAL.
+    The same shell made theta-periodic (20 deg wedge), vet_gd_theta_seam_sym: the seam face
+    from both sides (the equatorial mirror), fth = |sum F_theta| / sum |F_r|; without the
+    wall interpolation it must stop with the theta-image FATAL.  fth_rot: the theta-periodic
     30 deg wedge with GL 11 x 12 (odd nmu: every ring pairs with its equatorial mirror)
     turning about z with the production rotation stack of vet_gd_rotate_dt (EMA ring,
-    cross-fade), both seam keys (fth, fth_rot and their _ng as fphi); GL 10 x 12 staggered
+    cross-fade), both seam forms (fth, fth_rot and their _ng as fphi); GL 10 x 12 staggered
     (even nmu, no mirror) must stop with the mirror FATAL (rot_fatal)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
          'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
@@ -1464,35 +1464,32 @@ def t_wedge_sym(c):
              for m in map(vett.read_bin, vett.bins(d, 'vet'))]
         return (float(max(a/(r or 1.0) for a, g, r in s)),
                 float(max(a/(g or 1.0) for a, g, r in s)))
-    for tag, w, sym in (('w20', np.pi/9, 'false'), ('w3.7', 0.064, 'true'),
-                        ('w7.3', 0.128, 'true')):
-        d = c.run('shell_sp.athinput', tag, dict(o, **{'mesh/x3max': w,
-                                                        'rad_vet/vet_gd_wall_sym': sym}))
+    for tag, w in (('w20', np.pi/9), ('w3.7', 0.064), ('w7.3', 0.128)):
+        d = c.run('shell_sp.athinput', tag, dict(o, **{'mesh/x3max': w}))
         for k, v in zip(('fphi', 'fphi_ng'), fmax(d, 'vet_f3')):
             out[k].append(v)
         out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
     try:
         c.run('shell_sp.athinput', 'w3.7_nosym', dict(o, **{
-            'mesh/x3max': 0.064, 'rad_vet/vet_gd_wall_sym': 'false',
-            'rad_vet/vet_gd_wall_interp': 'false'}))
+            'mesh/x3max': 0.064, 'rad_vet/vet_gd_wall_interp': 'false'}))
         out['wedge_fatal'] = 0
     except RuntimeError:
         log = open(os.path.join(c.dir, 'w3.7_nosym', 'run.log')).read()
-        out['wedge_fatal'] = int('vet_gd_wall_sym' in log and 'FATAL' in log)
+        out['wedge_fatal'] = int('phi period of the wedge' in log and 'FATAL' in log)
     th = dict(o, **{'mesh/x3max': np.pi/9, 'mesh/ix2_bc': 'periodic',
-                    'mesh/ox2_bc': 'periodic', 'rad_vet/vet_gd_wall_sym': 'true'})
-    d = c.run('shell_sp.athinput', 'th20', dict(th, **{'rad_vet/vet_gd_theta_seam_sym': 'true'}))
+                    'mesh/ox2_bc': 'periodic'})
+    d = c.run('shell_sp.athinput', 'th20', th)
     out['fth'], out['fth_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
     try:
         c.run('shell_sp.athinput', 'th20_nosym', dict(
-            th, **{'rad_vet/vet_gd_theta_seam_sym': 'false'}))
+            th, **{'rad_vet/vet_gd_wall_interp': 'false'}))
         out['theta_fatal'] = 0
     except RuntimeError:
         log = open(os.path.join(c.dir, 'th20_nosym', 'run.log')).read()
-        out['theta_fatal'] = int('vet_gd_theta_seam_sym' in log and 'FATAL' in log)
+        out['theta_fatal'] = int('theta-periodic wedge' in log and 'FATAL' in log)
     r = dict(th, **{'mesh/x3max': np.pi/6, 'rad_vet/vet_gd_gl_nphi': 12,
-                    'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_theta_seam_sym': 'true',
+                    'rad_vet/vet_gd_rotate_dt': 2.0,
                     # (strict solves: with the budget keys the iterate is mirror-symmetric only
                     # to the time-error tolerance, and the turning set carries that seed on)
                     'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false'})

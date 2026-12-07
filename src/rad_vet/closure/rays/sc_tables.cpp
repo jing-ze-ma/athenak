@@ -596,12 +596,11 @@ void RadiationVet::ScTables(const Real alpha) {
   }
   if (H.nphx > 0 && !vgd_wsym) {
     // any set: an interpolated / nearest phi-wall map breaks the set's phi mirror
-    // symmetry (a net F_phi), unless vet_gd_wall_sym pairs the maps
+    // symmetry (a net F_phi), unless the wall interpolation pairs the maps (wall_sym)
     ScFatal("phi-periodic wedge width W must be a multiple of the ray set's azimuthal "
             "period for exact wall maps (" + std::to_string(H.nphx) + " of " +
-            std::to_string(nmap) + " phi-wall direction maps inexact), or name "
-            "rad_vet/vet_gd_wall_sym = true (with vet_gd_wall_interp = true) for "
-            "mirror-paired phi walls");
+            std::to_string(nmap) + " phi-wall direction maps inexact), or "
+            "rad_vet/vet_gd_wall_interp = true for mirror-paired phi walls");
   }
   if (H.nthx > 0 && !vgd_wst &&
       pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic) {
@@ -609,8 +608,8 @@ void RadiationVet::ScTables(const Real alpha) {
     // reflecting theta wall has no seam face
     ScFatal("theta-periodic wedge: the theta wall maps are inexact (" +
             std::to_string(H.nthx) + " of " + std::to_string(nmap) + " direction maps); "
-            "name rad_vet/vet_gd_theta_seam_sym = true (with vet_gd_wall_interp = true) "
-            "for mirror-paired theta seams");
+            "rad_vet/vet_gd_wall_interp = true takes the seam from both sides "
+            "(mirror-paired theta seams)");
   }
   const bool first = (vgd_alpha < 0.0);
   // the compact global band's kept lists belong to a set: a new set remakes them

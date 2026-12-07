@@ -24,10 +24,9 @@ solver_mg_levels = 2
 solver_maxit = 200
 # a star with rotating rays (vet_gd_rotate_dt > 0) runs the one rotating form: the live
 # ring with the cross-fade and the EMA (128, linear); a file storing another form NOTEs it
-# a spherical-polar wedge (periodic theta and phi walls, fixed rays):
+# a spherical-polar wedge (periodic theta and phi walls): the wall interpolation, with it
+# the mirror-paired walls and seams
 #vet_gd_wall_interp = true
-#vet_gd_wall_sym = true
-#vet_gd_theta_seam_sym = true
 # the RSG (default 4):
 #face_xdonor_freeze = 8
 
