@@ -316,14 +316,6 @@ void RadiationVet::WriteBack() {
   auto pgd = pgc_def;
   const bool xwb = feedback && !cln_vzero;
   const bool cls = xwb;   // the closure in CLW_PW, printed below
-  // (update_mcap: the gas's momentum at the passes' cap, that of the E row's work; the
-  // terms capped and their momentum withheld per face family, CLEAN MCAP below)
-  const bool wmc = cln_wbmc && feedback && !x.vzero;
-  if (wmc) {
-    xh.mcl = true;
-    xh.mclc = DvceArray1D<Real>("cln_wbmcc", 4);
-    xh.mcls = SlotScratch("cln_mcsl", 3);
-  }
   px = DevArgs(x, 0);   // the F solve took the slots; xh changed
   pxh = DevArgs(xh, 1);
   const bool lzb = cln_lzbook && feedback;
@@ -639,27 +631,10 @@ void RadiationVet::WriteBack() {
     });
     WbFct(x, px, wfp, pfo, pf);
   }
-  // (the write-back's own, not the probe's)
-  if (wmc) Kokkos::deep_copy(DevExeSpace(), xh.mclc, 0.0);
-  if (wmc) Kokkos::deep_copy(DevExeSpace(), xh.mcls, 0);
   SolveFor("cln_wbcell", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     wbc(m, k, j, i, false);
   });
-  if (wmc) {
-    SlotSum(xh.mcls, Kokkos::subview(xh.mclc, Kokkos::make_pair(1, 4)), 3);
-    auto hm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), xh.mclc);
-    Real r[4];
-    for (int n = 0; n < 4; ++n) r[n] = GlobalReduce(hm(n), false);
-    if (global_variable::my_rank == 0 && r[0] > 0.0) {
-      std::printf("CLEAN MCAP cycle %d t2s %d: %.0f face momentum terms at the cap in the "
-                  "write-back, gas momentum withheld sum dp V (x1 x2 x3) %.6e %.6e %.6e\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, r[0], r[1], r[2], r[3]);
-    }
-    // (p_ledger: the gas's momentum less the uncapped terms', as the cut's)
-    const Real a[3] = {r[1], r[2], r[3]};
-    p_ledger::Withheld(3, a, PSlope(t2_solve), h, true);
-  }
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
     // (p_ledger: the reference force the gas does not take, h sum V rf; P components)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;

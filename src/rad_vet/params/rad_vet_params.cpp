@@ -300,7 +300,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/clean_stag_fsweeps", "x"},
     // study and debug keys, removed
     {"rad_vet/time2_dbg_fail", "x"}, {"rad_vet/opac_abs_*", "x"},
-    {"rad_vet/closure_sphere_radius", "x"},
+    {"rad_vet/closure_sphere_radius", "x"}, {"rad_vet/update_mcap", "=false"},
     // C's face forms: harmonic x1 face opacity, the thick donor's half range into a thin
     // cell, the face_thin tilt
     {"rad_vet/face_opacity_x1", "=harmonic"}, {"rad_vet/face_ray_tau", "=half"},
@@ -529,11 +529,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // |r0| in the max norm over the cells, as the pass's own test (NewtonUpdate)
     cln_bmn = pin->GetOrAddBoolean("rad_vet","newton_maxnorm",
                                    fix("newton_maxnorm", "true", "false"));
-    // update_mcap (read when named): the write-back caps the gas's face momentum terms
-    // at h chi_f E, whose work the E row paid (FaceMomentumChange); prints the rest
-    if (pin->DoesParameterExist("rad_vet","update_mcap")) {
-      cln_wbmc = pin->GetBoolean("rad_vet","update_mcap");
-    }
     // update_floor_diag N (read when named): prints the terms of the first N cells of
     // each write-back whose E the floor raises (CLEAN WBFDIAG)
     if (pin->DoesParameterExist("rad_vet","update_floor_diag")) {

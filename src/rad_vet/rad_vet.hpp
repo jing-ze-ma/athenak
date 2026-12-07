@@ -692,7 +692,6 @@ class RadiationVet {
   bool cln_bmn = false;         // newton_maxnorm
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
-  bool cln_wbmc = false;        // update_mcap
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E

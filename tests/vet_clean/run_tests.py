@@ -115,7 +115,7 @@ def t_conservation_cs(c):
 # L_z-exact caps and cuts (read only when named)
 
 LZ_KEYS = {'rad_vet/flux_cone': 'true', 'rad_vet/flux_cone_lz': 'true',
-           'rad_vet/flux_cone_emax': 'true', 'rad_vet/update_mcap': 'true',
+           'rad_vet/flux_cone_emax': 'true',
            'rad_vet/lz_spin': 'true', 'hydro/eos': 'general',
            'hydro/floor_from_ekin': 'true', 'hydro/vceil': 5e-3, 'units/length_cgs': 1.0,
            'units/mass_cgs': 1.0, 'units/time_cgs': 1.0}
@@ -129,7 +129,7 @@ HR_NA = ('fcone_lz', 'box_violent_cut', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 def t_conservation_lz(c):
     """the closed rotating shells with every L_z-exact cap / cut on (flux_cone_lz,
-    lz_spin, flux_cone_emax, update_mcap, floor_from_ekin with vceil 5e-3
+    lz_spin, flux_cone_emax, floor_from_ekin with vceil 5e-3
     below the shell's speeds; the floor-gas cap of every cell, floorcap_lz, on both
     meshes, on spherical polar with fwb_ring): energy, mass and L_z drifts as conservation_sp, plus
     dLz_gr (gas + radiation, no ledger); restart (8 + 8 = 16 cycles) and a forced dt_retry
