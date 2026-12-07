@@ -33,6 +33,7 @@
 #include "bvals/bvals.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/scratch_view.hpp"
+#include "utils/eint_from_cons.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 
 namespace hydro {
@@ -375,7 +376,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
   auto &size = pp->pmb->mb_size;
   auto pnl = pp->pmb->mb_panel.d_view;
   auto bcs = pp->pmb->mb_bcs;
-  auto u0_ = flu.u0, th = flu.dfl_th, w0_ = flu.w0;
+  auto u0_ = flu.u0, th = flu.dfl_th;
   auto q1 = flu.pdfl_f0->x1f, q2 = flu.pdfl_f0->x2f, q3 = flu.pdfl_f0->x3f;
   for (int c = 0; c < 4; ++c) {
     if (c == 3 || c < nc) Kokkos::deep_copy(DevExeSpace(), flu.dfl_g[c], 0.0);
@@ -517,6 +518,10 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     flu.pbval_dfs->ClearFluxSend();
     flu.pbval_dfs->ClearFluxRecv();
   }
+  const bool eg = flu.use_etotgrav, mag = !std::is_same<F, Hydro>::value;
+  auto pc0 = flu.phicc0;
+  DvceArray5D<Real> bc;   // (MHD: the cell field, MagEnergyCC)
+  if constexpr (!std::is_same<F, Hydro>::value) bc = flu.bcc0;
   // every cell at least as dense as the donor takes g of each donor whose outflow came
   // in, times that weight (a lighter cell does not: that P is not moved, counted), so no
   // floor gas is driven by the held gas's momentum
@@ -560,15 +565,17 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
       }
     }
     const Real iv = mt ? 1.0/vol(m,k,j,i) : 1.0;
-    // (the kinetic energy it adds at most 1e-2 of the cell's eint: else scaled, the rest
-    // not moved, counted)
+    // (the kinetic energy it adds at most 1e-2 of the cell's eint now, EintFromCons of
+    // u0 (not the stage-start w0): else scaled, the rest not moved, counted)
     const Real d = u0_(m,IDN,k,j,i), dq[3] = {in[0]*iv, in[1]*iv, in[2]*iv};
     Real a = 0.0, b = 0.0;
     for (int n = 0; n < nc; ++n) {
       a += 0.5*dq[n]*dq[n]/d;
       b += u0_(m,IM1+n,k,j,i)*dq[n]/d;
     }
-    const Real cap = 1.0e-2*fmax(w0_(m,IEN,k,j,i), 0.0);
+    const Real cap = 1.0e-2*fmax(EintFromCons(u0_, m, k, j, i, cs ? cosc(m,k,j) : 0.0, cs,
+                                 eg, eg ? pc0(m,k,j,i) : 0.0,
+                                 mag ? MagEnergyCC(bc, m, k, j, i) : 0.0), 0.0);
     const Real s = (a + b <= cap) ? 1.0 : ((a > 0.0) ? fmin(fmax((-b + sqrt(fmax(b*b +
                    4.0*a*cap, 0.0)))/(2.0*a), 0.0), 1.0) : 0.0);
     if (s < 1.0) sd += (1.0 - s)*sqrt(2.0*a*d)/iv*(mt ? 1.0 : vol0);
