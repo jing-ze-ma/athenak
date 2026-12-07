@@ -873,7 +873,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tdal", vgd_tdal);
   v.value("vgd_tds1", vgd_tds1);
   v.view("vgd_tdwi", vgd_tdwi);
-  v.view("vgd_tdr", vgd_tdr);
   v.value("csc_q0", csc_q0);
   v.value("csc_st0", csc_st0);
   v.value("csc_hrk", csc_hrk);
@@ -1036,6 +1035,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdh : Real (protocol counter, kept monotonic)
+//   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pmy_pack : MeshBlockPack *
 
 #endif  // RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_
