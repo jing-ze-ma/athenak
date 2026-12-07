@@ -3436,6 +3436,7 @@ void StarWallFlux(Mesh *pm) {
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
   auto flx1 = radvet::FluidRef::Get(pmbp).uflx->x1f;
+  auto w0 = radvet::FluidRef::Get(pmbp).w0;
   const int nv = flx1.extent_int(1);
   auto &mbbcs = pmbp->pmb->mb_bcs;
   const bool binf = star_binf_;
@@ -3448,6 +3449,11 @@ void StarWallFlux(Mesh *pm) {
       mbbcs.d_view(m, BoundaryFace::outer_x1) == BoundaryFlag::user &&
       !(flx1(m,IDN,k,j,ie+1) > 0.0)};
     mn(m,k,j) = z[1] ? flx1(m,IDN,k,j,ie+1) : 0.0;   // (Min_top)
+    for (int s = 0; s < 2; ++s) {   // (IM1 keeps the pressure: less F_rho u_f, u_f =
+      const int f = s ? ie + 1 : is;   // F_rho/rho_d of the donor, as DflFace closes one)
+      const Real q = flx1(m,IDN,k,j,f);
+      if (z[s] && q != 0.0) flx1(m,IM1,k,j,f) -= q*q/w0(m,IDN,k,j,(q > 0.0) ? f - 1 : f);
+    }
     for (int n = 0; n < nv; ++n) {
       if (n == IM1) continue;
       if (z[0]) flx1(m,n,k,j,is) = 0.0;
