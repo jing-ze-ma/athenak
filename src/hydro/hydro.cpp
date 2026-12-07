@@ -649,6 +649,12 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     // <hydro>/dfloor_flux_pass (default true): the momentum DflMomentum takes leaves by a
     // face floor flux (false: it vanishes, the old sink; p_ledger flr)
     if (use_dfl) dfl_pass = pin->GetOrAddBoolean("hydro", "dfloor_flux_pass", true);
+    // <hydro>/vceil_phi (default true where it applies): VphiCap, dfloor_flux.cpp
+    const auto &ed = peos->eos_data;
+    use_vcap = pin->DoesBlockExist("rad_vet") && ed.ekin_heat && ed.ekin_keep_x3 &&
+               ed.vceil > 0.0 &&
+               pmy_pack->pmesh->three_d && !pmy_pack->pmesh->multilevel &&
+               pin->GetOrAddBoolean("hydro", "vceil_phi", true);
     // <hydro>/p_ledger (read only when named): the momentum ledger, utils/p_ledger.hpp
     if (pin->DoesParameterExist("hydro", "p_ledger")) {
       p_ledger::on = pin->GetBoolean("hydro", "p_ledger");
