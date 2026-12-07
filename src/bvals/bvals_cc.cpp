@@ -120,6 +120,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
   }
   const BvVarList vlst_ = MakeBvVarList(a.extent_int(1), vmask);
   int nvar = (vmask != 0) ? vlst_.n : a.extent_int(1);
+  CheckNvar(nvar, "PackAndSendCC");
 
   {int my_rank = global_variable::my_rank;
   auto &nghbr = pmy_pack->pmb->nghbr;
@@ -403,6 +404,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
   // the variables moved (default vmask = 0: all of a, in order); see bvals.hpp
   const BvVarList vlst_ = MakeBvVarList(a.extent_int(1), vmask);
   int nvar = (vmask != 0) ? vlst_.n : a.extent_int(1);
+  CheckNvar(nvar, "RecvAndUnpackCC");
 
   // Outer loop over (# of MeshBlocks)*(# of buffers)*(# of variables)
   const int nsp_ = BvCcSplit(cc_split);

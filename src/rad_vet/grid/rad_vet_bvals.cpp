@@ -170,6 +170,11 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   const int n3 = sg[0].a.extent_int(2);
   int nc = 0;
   for (auto &s : sg) nc += s.nc;
+  if (nc > cln_hmax) {   // (no silent overrun: callers split, GhostFillT / GhostDefer)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "GhostExchange: " << nc << " variables > cln_hmax " << cln_hmax << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   if (!cln_hpb) {
     cln_hpb.reset(new MeshBoundaryValuesCC(pmy_pack, nullptr, false));
     cln_hpb->InitializeBuffers(cln_hmax);
