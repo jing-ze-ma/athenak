@@ -14,8 +14,8 @@
 ## Gate
 - **pass 1 = 3.722e-11 -> PASS**, ending "Terminating on cycle limit".
 - Deck: tiny_bsg_rel6 (`b1_1124/gate_rel6.athinput`, md5 7d516464), the same deck as the C3 gate.
-- Ran on 1 H200 as step 9587072.6 (hpc-sm-02-05, 2 CPU, 16G), beside t9l62.
-- First try used the wrong deck, `gate_relt.athinput`. That deck names `time_scheme = hesdirk2`, and C4 stops on it (FATAL, retired name). This was my deck mix-up, not a C4 problem.
+- Ran on 1 H200 as step 9587072.8 (hpc-sm-02-05, 2 CPU, 16G), beside t9l62.
+- First try used the wrong deck, `gate_relt.athinput`. That deck names `time_scheme = hesdirk2`, and C4 stops on it (FATAL, retired name). This was my deck mix-up, not a C4 problem. A run of gate_relt with hesdirk2 renamed to sdirk2 (step .6) also gives 3.722e-11.
 
 ## Panel (07s item 2)
 - One-binary T/A/C panel on bsg, m35mms, t9l62 and m35zams, same decks, keys and tlim as the C3 panel (07q).
