@@ -26,3 +26,8 @@ Also run candidate **C** = candidate A + time-dependent gd rays, from branch **`
 - On that C binary also run T and A (so C/T and C/A ratios come from one binary).
 - Known limits of this head (Orion A100): C FATALs on decks with `vet_gd_band_ring` ("hrflux_rays_td: not with vet_gd_band_ring") and diverged on the layered bsg_sp deck; m35mms/t9l62/m35zams ran (wall 0.82-1.05x T, memory +44-50 % over A, mostly restart-dump scratch, being fixed). If a deck FATALs or diverges, report the message and move on (no retries).
 - Report the same table for C (wall/sim-day, s/cycle, peak MiB per GPU, CW/FATAL/retries, L_top, E book), plus C/T and C/A ratios.
+
+## ADDENDUM 2 (12-07 ~03:25 CET, USER: "don't run trunk and A twice, no unnecessary tests")
+- The C binary (vet-hrflux-c a60f85cb3) contains the trunk path (hrflux off) and candidate A (hrflux=true) too. So run T, A and C ONCE, all on the C binary.
+- Binary A (056b79109): finish only the run that is in progress now, then STOP the remaining binary-A arms (no more T/A there). Report whatever binary-A runs already finished.
+- A later C2 head (vet-hrflux-c2, coming from Orion) will need only the C arm (plus A only if Orion asks) — T is taken from this panel.
