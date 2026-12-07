@@ -605,7 +605,8 @@ void RadiationVet::TraceRays() {
 
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
-  if (!vgd_tds.is_allocated()) HrTdInit();
+  // (I^n is made at the first sweep, once the ray cut is known: HrTdInit from ScSweepPost)
+  if (!vgd_tds.is_allocated()) hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
   // (a build that is not an accepted step's, e.g. the first step's closure, once I^n
   // exists: the moments of I^n itself, the sweep's tdq < 0, TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
