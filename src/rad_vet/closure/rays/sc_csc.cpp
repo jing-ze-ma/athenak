@@ -473,9 +473,11 @@ void RadiationVet::CscSeam(const int X, CscGeo &g) {
   const size_t nt = static_cast<size_t>(2*tg*nlv)*n3t*n*3;
   std::vector<int> tm(nt, -1);
   std::vector<Real> tv(nt, -1.0);
-  decltype(Kokkos::create_mirror_view(vgd_m3.sl)) sl, sw;   // (w3 has its own slots)
-  decltype(Kokkos::create_mirror_view(vgd_m3.v)) m3;
-  decltype(Kokkos::create_mirror_view(vgd_w3.v)) w3;
+  // (the type of a HostMemSpace mirror: on a unified-memory HIP build create_mirror_view
+  // keeps the device space)
+  decltype(Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.sl)) sl, sw;
+  decltype(Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.v)) m3;
+  decltype(Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.v)) w3;
   if (tg) {
     if (!vgd_wint) {CscFatal("a theta seam needs vet_gd_wall_interp = true");}
     sl = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.sl);
