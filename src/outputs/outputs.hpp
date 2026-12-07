@@ -333,6 +333,7 @@ class BaseTypeOutput {
   HostArray5D<Real> outarray_wpv;   // hydro w0 (its IDN, IVX..IVZ go to the eint record)
   std::vector<DvceArray5D<Real>> rst_keep_;   // device packs a zero-copy staging reads
   DvceArray5D<Real> outarray_vett_d;   // (its memory where the host reads device memory)
+  Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vett_pin_;   // (else, streamed)
   // radvet::kVetCtrRstMagic.
   // <hydro>/rad_signal_speed: the VET inputs of the signal speed (RadiationVet::RssSlot);
   // empty unless the signal speed is on.  radvet::kVetRssRstMagic.
