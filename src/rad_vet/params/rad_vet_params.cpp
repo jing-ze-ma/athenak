@@ -594,6 +594,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
     }
     cln_foxa = (fox == "arithmetic");
+    // face_ray_tau (FaceBracket's face flux F_y at an opaque donor): half (default, USER
+    // 12-07) a thick donor's own half range h+- J into a thin cell (an emitting surface);
+    // donor the depth-interpolated cell H; thin: the rays' face flux where a side is thin
+    const std::string frt = pin->GetOrAddString("rad_vet","face_ray_tau","half");
+    if (frt != "donor" && frt != "thin" && frt != "half") {
+      RadVetFatal("<rad_vet>/face_ray_tau = donor | thin | half");
+    }
+    cln_frt = (frt == "thin") ? 1 : ((frt == "half") ? 2 : 0);
     // clean_cs_lz_abs = 2 (cubed sphere, the only form): the gas phi momentum is the
     // faces' absorption as its r and theta; the L_z it does not take is booked as the
     // radiation's (LzBook)

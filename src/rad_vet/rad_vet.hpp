@@ -853,6 +853,7 @@ class RadiationVet {
   DvceArray1D<Real> cln_fconc;   // (fcone: the faces scaled, their momentum sum)
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_foxa = false;    // face_opacity_x1 = arithmetic
+  int cln_frt = 2;          // face_ray_tau: 0 donor, 1 thin, 2 half (default)
   bool cln_xdh = false;     // (its hold in this pass)
   // clean L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not
   // take, booked as the radiation's; its sums as the gas momentum's slopes K1 (cln_lzs1),
