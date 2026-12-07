@@ -810,14 +810,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_hxb_nrealloc", vgd_hxb_nrealloc);
   v.value("vgd_ipc_on", vgd_ipc_on);
   v.value("vgd_ipc_n", vgd_ipc_n);
-  v.dual("vgd_ipc_poff", vgd_ipc_poff);
-  v.value("vgd_ipc_roff", vgd_ipc_roff);
-  v.value("vgd_ipc_pcap", vgd_ipc_pcap);
-  v.value("vgd_ipc_kfr", vgd_ipc_kfr);
-  v.value("vgd_ipc_grow", vgd_ipc_grow);
-  v.value("vgd_ipc_rneed", vgd_ipc_rneed);
-  v.value("vgd_ipc_dcap", vgd_ipc_dcap);
-  v.value("vgd_ipc_nmpi", vgd_ipc_nmpi);
   v.value("vgd_mid", vgd_mid);
   v.value("vgd_gbmk", vgd_gbmk);
   v.view("vgd_edl", vgd_edl);
@@ -1025,6 +1017,14 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_psig : DualArray1D<unsigned long long> (protocol counter, kept monotonic)
 //   vgd_ipc_phalf : DualArray1D<long long> (protocol counter, kept monotonic)
 //   vgd_ipc_pcs : DualArray1D<long long> (protocol counter, kept monotonic)
+//   vgd_ipc_poff : DualArray1D<long long> (protocol counter, kept monotonic)
+//   vgd_ipc_roff : std::vector<long long> (protocol counter, kept monotonic)
+//   vgd_ipc_pcap : std::vector<long long> (protocol counter, kept monotonic)
+//   vgd_ipc_kfr : double (protocol counter, kept monotonic)
+//   vgd_ipc_grow : bool (protocol counter, kept monotonic)
+//   vgd_ipc_rneed : std::vector<long long> (protocol counter, kept monotonic)
+//   vgd_ipc_dcap : std::vector<size_t> (protocol counter, kept monotonic)
+//   vgd_ipc_nmpi : double (protocol counter, kept monotonic)
 //   vgd_ipc_pslot : DualArray1D<int> (protocol counter, kept monotonic)
 //   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
 //   vgd_hlp : ScHlPend

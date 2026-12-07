@@ -51,11 +51,15 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # DevCopy rewrites a slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
 # vgd_tabh.mt: ScTabCompute's scratch, remade each call (55 -> 3 ms per checkpoint on AC64, ISOLAY2 A2)
 # std::unique_ptr members (cln_hpb, cln_hpw): owned objects made at first use and kept, never copied
+# vgd_ipc_poff/roff/pcap/grow/rneed/dcap (+ the kfr/nmpi reports): the CUDA IPC regions' bounds, which the peers share; kept
+# with the regions (vgd_ipc_state ...): ScIpcRegrow may remake them within a step, a rolled-back bound would not match the peers'
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; their copy was ~55 ms of host time per checkpoint on the A100 RSG / HG decks)
 SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
               'cln_sgtg', 'cln_wci', 'cln_pdh', 'cln_fpv', 'vgd_ipc_seq', 'vgd_ipc_state', 'vgd_ipc_cs', 'vgd_ipc_half', 'vgd_ipc_prb',
-              'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open', 'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
+              'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open',
+              'vgd_ipc_poff', 'vgd_ipc_roff', 'vgd_ipc_pcap', 'vgd_ipc_grow', 'vgd_ipc_rneed', 'vgd_ipc_dcap', 'vgd_ipc_kfr', 'vgd_ipc_nmpi',
+              'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
