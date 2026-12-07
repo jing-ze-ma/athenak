@@ -1817,6 +1817,7 @@ class RadiationVet {
   // stage-1 solve a sweep Y1 = I^n + g dt R(Y1) (HrTdStage1) leaves vgd_tdp = I^n + (1 -
   // g)/g (Y1 - I^n) (clipped at 0, counted), the accepted step's sweep Y2 = vgd_tdp +
   // g dt R(Y2); vgd_tdst: the (t, dt) of that stage 1 (a retried or BE step: BE rays)
+  bool vgd_tdnm = false;   // (hrflux_rays_td: a build without moments, HrTdAccept)
   bool hr_tds2 = false, hr_tds2ok = false, hr_tds2n = false;   // (ok: stage 2 solved; n: named)
   Real vgd_tdst[2] = {-1.0, -1.0};
   // (the sweeps' TD point step, one form for the sp/slab and cs sweeps (sweep body); q = 0

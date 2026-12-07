@@ -598,7 +598,7 @@ void RadiationVet::TraceRays() {
     RingMoments();
     if (vgd_tdq < 0.0) vgd_tdq = 0.0;
     if (hr_gd) HrShapes();   // (hrflux: the faces' shares of the ring's mixture)
-  } else {
+  } else if (!vgd_tdnm) {   // (hrflux_rays_td: an sdirk2 accept needs no moments)
     ClosureFromSc();
     // (cubed-sphere sc rays: also the face half ranges from cln_fvi, FaceHalf)
     // (Cartesian slab: the face sums are made in the sweep)
@@ -738,7 +738,9 @@ void RadiationVet::HrTdAccept() {
   // makes it again, so the dump and the builds hold one array)
   if (!hr_tdb) vgd_tdp = DvceArray5D<Real>();
   if (sd) {
+    vgd_tdnm = !cln_ring;   // (the next stage closure rewrites cln_s: ClosureExtrap)
     RayBuild();
+    vgd_tdnm = false;
     cln_havec = false;
   } else {
     ClosureAfterSolve();
@@ -811,18 +813,27 @@ void RadiationVet::HrTdStage1Vec() {
   auto tdl_ = vgd_tdl;
   const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
   const Real f = (1.0 - g)/g;
-  par_for("vet_hr_tds1", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
-          ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+  // (the clips counted by a reduction, not one atomic address)
+  const int nd = vgd_n, nk3 = id.nx3, nj2 = id.nx2, ni1 = ts.extent_int(1);
+  Real ncl = 0.0;
+  Kokkos::parallel_reduce("vet_hr_tds1", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
+  KOKKOS_LAMBDA(const int64_t t, Real &c) {
+    const int d = t % nd, k = (t/nd) % nk3, j = (t/(nd*nk3)) % nj2;
+    const int i = (t/(static_cast<int64_t>(nd)*nk3*nj2)) % ni1;
+    const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1);
     const Real in = ts(m,i,j,k,d);
     if ((x1f_(m) >> 3)*n1 + b0 + i < tc || !(in >= 0.0)) {
       tp(m,i,j,k,d) = -1.0;
       return;
     }
     Real v = in + f*(vi(m,d,k+w,j+w,is+b0+i) - in);
-    if (v < 0.0) {v = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
+    if (v < 0.0) {v = 0.0; c += 1.0;}
     tp(m,i,j,k,d) = v;
-  });
+  }, Kokkos::Sum<Real>(ncl));
+  if (ncl > 0.0) {
+    par_for("vet_hr_tds1n", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {tdl_(0) += ncl;});
+  }
 }
 
 //----------------------------------------------------------------------------------------
