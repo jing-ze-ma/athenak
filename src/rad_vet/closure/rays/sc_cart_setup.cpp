@@ -398,9 +398,7 @@ Real RadiationVet::VetRotBeta(const int64_t blk) const {
       (vet_bc_mirror_hi && ibc_x1max == VET_IBC_REFLECT))) {
     return 0.0;
   }
-  // stratified phase with vet_rotate_avg (RotPhase)
-  const Real q = vra_on ? static_cast<Real>(RotPhase(blk))
-                        : RotAngleBlk(blk)/(0.5*M_PI);
+  const Real q = static_cast<Real>(RotPhase(blk));   // (a rotating set: the EMA's)
   return (vet_ring_n > 0) ? 0.8*(q - 0.5)*2.0*M_PI/vet_ring_n : q*2.0*M_PI/vet_nphi;
 }
 

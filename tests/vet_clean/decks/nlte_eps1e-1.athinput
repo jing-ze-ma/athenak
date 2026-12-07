@@ -39,7 +39,6 @@ rsolver = advect
 gamma = 1.000001
 
 <rad_vet>
-vet_rotate_avg = 4
 vet_scatter = true
 c_light = 1.0
 arad = 1.0

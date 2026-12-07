@@ -16,7 +16,6 @@
 #include <array>
 #include <chrono>  // NOLINT(build/c++11)
 #include <cmath>
-#include <future>
 #include <iostream>
 #include <string>
 #include <thread>  // NOLINT(build/c++11)
@@ -445,7 +444,7 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTabAlloc
 //! \brief pinned host buffers of the tables (once, zero-filled) and, with dev, the
-//! second set of device tables the prefetch uploads into
+//! second set of device tables (the cross-fade's next set)
 
 void RadiationVet::ScTabAlloc(const bool dev) {
   ScTabHost &H = vgd_tabh;
@@ -483,38 +482,6 @@ void RadiationVet::ScTabAlloc(const bool dev) {
     Kokkos::realloc(vgd_tabd.mrt.a, a.extent(0), a.extent(1), a.extent(2), a.extent(3));
     vgd_tabd.mrt.w = vgd_mrt.w;
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScTabPrefetch
-//! \brief compute the next rotation block's tables on a host thread (ScTabCompute,
-//! same numbers); ScTabPoll uploads them into the second device set, ScTables
-//! swaps them in at the next rotation
-
-void RadiationVet::ScTabPrefetch(const int cyc) {
-  // (the slab keys its sets by their turn about x1: ScSlabKey, no prefetch)
-  if (!ScRotOn() || vgd_tab_state != 0 || vgd_xf || vgd_slab == 1) {return;}
-  const Real an = RotAngleBlk(RotBlock(cyc) + 1);
-  if (an == vgd_alpha) {return;}
-  ScTabAlloc(true);
-  vgd_tab_state = 1;
-  vgd_tabf = std::async(std::launch::async, [this, an]() {ScTabCompute(an, 8);});
-}
-
-void RadiationVet::ScTabPoll() {
-  if (vgd_tab_state != 1) {return;}
-  if (vgd_tabf.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {return;}
-  vgd_tabf.get();
-  // the second device set is not read by anything in flight (swapped out at the last
-  // rotation, fenced since): upload on the table instance
-  ScTabHost &H = vgd_tabh;
-  Kokkos::deep_copy(vgd_tex, vgd_tabd.dir, H.dir);
-  Kokkos::deep_copy(vgd_tex, vgd_tabd.wall, H.w);
-  Kokkos::deep_copy(vgd_tex, vgd_tabd.map, H.mp);
-  if (vgd_csg) {Kokkos::deep_copy(vgd_tex, vgd_tabd.mr, H.mr);}
-  ScMrUp(vgd_tabd.mrt, vgd_tex);
-  if (vgd_wint) {ScWallUp(vgd_tabd.m3, vgd_tabd.w3, vgd_tex, false);}
-  vgd_tab_state = 3;
 }
 
 //----------------------------------------------------------------------------------------
@@ -608,37 +575,19 @@ Real g_vgd_tab_alpha = -9.0;
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTables
-//! \brief the set rotated by alpha -> vgd_dir, wall maps and branch tables (from the
-//! prefetched device set when it holds alpha, else computed now and copied)
+//! \brief the set rotated by alpha -> vgd_dir, wall maps and branch tables (computed
+//! now and copied)
 
 void RadiationVet::ScTables(const Real alpha) {
-  ScTabPoll();
   ScTabHost &H = vgd_tabh;
-  if (vgd_tab_state == 3 && H.alpha == alpha) {
-    vgd_tex.fence();
-    std::swap(vgd_dir, vgd_tabd.dir);
-    std::swap(vgd_wall, vgd_tabd.wall);
-    std::swap(vgd_map, vgd_tabd.map);
-    std::swap(vgd_mr, vgd_tabd.mr);
-    std::swap(vgd_mrt, vgd_tabd.mrt);
-    if (vgd_wint) {
-      std::swap(vgd_m3, vgd_tabd.m3);
-      std::swap(vgd_w3, vgd_tabd.w3);
-    }
-    vgd_tab_nswap += 1.0;
-  } else {
-    if (vgd_tab_state == 1) {vgd_tabf.get();}     // another angle: not used
-    if (vgd_tab_state == 3) {vgd_tex.fence();}    // the host buffers are being read
-    ScTabAlloc(false);
-    if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
-    Kokkos::deep_copy(vgd_dir, H.dir);
-    if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
-    ScMrUp(vgd_mrt, DevExeSpace());
-    if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
-    Kokkos::deep_copy(vgd_wall, H.w);
-    Kokkos::deep_copy(vgd_map, H.mp);
-  }
-  vgd_tab_state = 0;
+  ScTabAlloc(false);
+  if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
+  Kokkos::deep_copy(vgd_dir, H.dir);
+  if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
+  ScMrUp(vgd_mrt, DevExeSpace());
+  if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
+  Kokkos::deep_copy(vgd_wall, H.w);
+  Kokkos::deep_copy(vgd_map, H.mp);
   const int n = vgd_n;
   const int nwall = H.nwall, nexact = H.nexact, nmap = H.nmap;
   if (vgd_gband && nexact != nmap) {
@@ -685,8 +634,7 @@ void RadiationVet::ScTables(const Real alpha) {
               << " (" << n << " directions); "
               << (vgd_rot3 ? "3-D rotation (quasi-random axis; angle = block key)"
                            : "z-rotation") << " every "
-              << ((vgd_rot_dt > 0.0) ? (std::to_string(vgd_rot_dt) + " in time")
-                                     : (std::to_string(vgd_rot) + " cycle(s)"))
+              << std::to_string(vgd_rot_dt) << " in time"
               << " (0 = fixed), first angle " << alpha << ";"
               << " rank 0 wall ghost columns " << nwall << ", direction maps exact "
               << nexact << " of " << nmap << " (the rest: nearest direction)"

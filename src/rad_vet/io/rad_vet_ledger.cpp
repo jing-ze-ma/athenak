@@ -482,8 +482,7 @@ void RadiationVet::VetRayReport() {
   }
   std::cout << "<rad_vet> (rank 0) exact-list batches " << vgd_hxb_ngroup
             << " (group " << vgd_hxb_g << ", " << vgd_hxb_t << " s, list reallocs "
-            << vgd_hxb_nrealloc << "); table prefetch 1"
-            << " swapped in " << vgd_tab_nswap << " of the rotations" << std::endl;
+            << vgd_hxb_nrealloc << ")" << std::endl;
 }
 
 }  // namespace radvet

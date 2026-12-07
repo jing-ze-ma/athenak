@@ -638,7 +638,6 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
     }
     return;
   }
-  if (vgd_tab_state == 1 && vgd_tabf.valid()) {vgd_tabf.wait();}
   if (vgd_on) {vgd_tex.fence();}
 }
 
@@ -654,10 +653,8 @@ void RadiationVet::DtRetryAfterRestore() {
     auto AL = Kokkos::ALL;
     Kokkos::deep_copy(Kokkos::subview(iw, AL, VET_IW_EN, AL, AL, AL), cln_ien);
   }
-  if (vgd_tabf.valid()) {vgd_tabf.get();}
   if (vgd_on) {
     vgd_tex.fence();
-    vgd_tab_state = 0;
     vgd_tabh.alpha = -9.0;
     // the halo caches (vgd_hle, vgd_hxe, vgd_htag) have checkpointed keys but arrays
     // remade in place: drop every record, the next sweep remakes them (same numbers)

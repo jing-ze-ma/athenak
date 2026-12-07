@@ -38,10 +38,6 @@ namespace radvet {
 // <rad_vet>/vet_gd_twin_srw: weight the twin's pattern subtraction per cell by the
 // symref weight w = min(J_twin/J, 1) (ScSrW); w = 1 cells are bitwise. Parsed in
 // rad_vet.cpp.
-// <rad_vet>/vet_rotate_advance: with vet_rotate_avg = K the angle set of block b does
-// not repeat with period K, so the averaged window advances through SO(3) / the azimuth
-// (parsed in VetRotInit)
-bool g_vra_adv = false;
 
 namespace {
 
@@ -317,12 +313,8 @@ void RadiationVet::ScBuildSet(std::vector<double> &d) const {
 
 void RadiationVet::VetRotInit(ParameterInput *pin) {
   const bool fresh = !global_variable::restart_run;
-  // the rotated sets do not repeat (the averaged last-K window advances) on the curved
-  // meshes and on the ring
-  g_vra_adv = vgd_on || cln_ring > 0;
   {
     const bool rdt_named = pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt");
-    const bool rev_named = pin->DoesParameterExist("rad_vet","vet_gd_rotate_every");
     // vet_sc rotates on the same clock with the same keys, unless its set is pinned
     // by boundary beams (implicit_beam_n)
     const bool sc_pin = vet_sc &&
@@ -340,10 +332,10 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
         vgd_rot_dt = pin->GetReal("rad_vet","vet_gd_rotate_dt");
       }
       rot_phys = vgd_rot_auto || (vgd_rot_dt > 0.0);
-    } else if (vgd_on && !rev_named && fresh) {
+    } else if (vgd_on && fresh) {
       vgd_rot_auto = vgd_rot_unc = true;
       rot_phys = true;
-    } else if (vet_sc && !sc_pin && !rev_named && fresh) {
+    } else if (vet_sc && !sc_pin && fresh) {
       vgd_rot_auto = vgd_rot_unc = true;
       rot_phys = true;
     }
@@ -356,22 +348,13 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
     }
     if (rot_phys) {
       vsc_rot = vet_sc;
-      vgd_rot = 0;
       pin_rot_ = pin;
-      if (vet_sc && !cln_ring) {
-        recipe::Rule(pin, "rad_vet", "vet_gd_rotate_slope", "correct");
-        recipe::Rule(pin, "rad_vet", "vet_gd_rotate_slope_frac",
-                     ParameterInput::RealToString(1.0 - 1.0/std::sqrt(2.0)));
-      }
       if (vgd_rot_auto) {
         vgd_rot_auto_fac = 20.0;
         // recorded once resolved; until then the key reads "auto"
         pin->SetString("rad_vet","vet_gd_rotate_dt","auto");
       }
     }
-  }
-  if (ScRotOn()) {
-    recipe::Rule(pin, "rad_vet", "vet_rotate_advance", g_vra_adv ? "true" : "false");
   }
   // the axis: sp turns the set about the polar axis (exact wall maps for HEALPix), the
   // cubed sphere about a quasi-random axis per rotation block, so no direction stays
@@ -384,9 +367,9 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::RotAngle
-//! \brief vet_gd_rotate_every = N > 0: the z-rotation of the set for cycle c, constant
-//! per block of N cycles: alpha = P frac((c/N) g), g = (sqrt 5 - 1)/2, P the set's
-//! period (deterministic: reruns and restarts bitwise)
+//! \brief the rotation of the set for the step of cycle c (its block, RotBlock): about
+//! z the golden phase alpha = P frac(b g), g = (sqrt 5 - 1)/2, P the set's period; 3d
+//! the block key (ScRot3). Deterministic: reruns and restarts bitwise
 
 Real RadiationVet::RotAngle(const int cyc) const {
   if (!ScRotOn()) {return 0.0;}
@@ -394,38 +377,17 @@ Real RadiationVet::RotAngle(const int cyc) const {
 }
 
 Real RadiationVet::RotAngleBlk(const int64_t blk) const {
-  // vet_gd_rotate_axis = 3d: the key of block b (decoded by ScRot3) is zigzag(b), or
-  // zigzag(b mod K) with vet_rotate_avg = K. vet_rotate_advance: always zigzag(b), so
-  // any K consecutive blocks are consecutive R_3 points and the window moves by one set
-  // per block. vet_rotate_avg_ema: a never-repeating sequence (3d: key of b; z: golden
-  // phase of b)
-  if (vra_ema) {
-    if (vgd_rot3) {
-      const int64_t z = (blk >= 0) ? 2*blk : (-2*blk - 1);
-      return static_cast<Real>(z);
-    }
-    const double per = vgd_zper;
-    const double b = static_cast<double>(blk);
-    const double g = 0.5*(std::sqrt(5.0) - 1.0);
-    const double a = per*(b*g - std::floor(b*g));
-    return static_cast<Real>(a);
-  }
+  // a never-repeating sequence: 3d the key zigzag(b) (decoded by ScRot3), z the golden
+  // phase of b
   if (vgd_rot3) {
-    int64_t r = blk;
-    if (vra_on && vra_k >= 2 && !g_vra_adv) {r = ((blk % vra_k) + vra_k) % vra_k;}
-    const int64_t z = (r >= 0) ? 2*r : (-2*r - 1);
+    const int64_t z = (blk >= 0) ? 2*blk : (-2*blk - 1);
     return static_cast<Real>(z);
   }
-  // vet_rotate_avg = K: angle = period x RotPhase, (b mod K)/K, so any K consecutive
-  // blocks are K equispaced rotations (the K-fold refined azimuth set)
-  if (vra_on) {
-    const double per = vgd_zper;
-    return static_cast<Real>(per*RotPhase(blk));
-  }
+  const double per = vgd_zper;
   const double b = static_cast<double>(blk);
   const double g = 0.5*(std::sqrt(5.0) - 1.0);
-  // a product set keeps pi/2 here
-  return ((vgd_gl_nmu > 0) ? 0.5*M_PI : vgd_zper)*(b*g - std::floor(b*g));
+  const double a = per*(b*g - std::floor(b*g));
+  return static_cast<Real>(a);
 }
 
 //----------------------------------------------------------------------------------------
@@ -478,32 +440,22 @@ void RadiationVet::ScRot3(const Real key, double r[9]) const {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::RotPhase
-//! \brief rotation of block blk as a fraction of the set's period in [0, 1): golden
-//! frac(b g), or with vet_rotate_avg = K the stratified (b mod K)/K
+//! \brief rotation of block blk as a fraction of the period in [0, 1) (the Cartesian
+//! slab's turn): frac(b (1 + gam)/K), gam = g/(4 (K-1)), K = vra_k: any K consecutive
+//! phases are equispaced to within 0.16/K of the period, drifting by gam/K per block
+//! without repeating
 
 double RadiationVet::RotPhase(const int64_t blk) const {
-  // vet_rotate_advance: frac(b (1 + gam)/K), gam = g/(4 (K-1)): any K consecutive phases
-  // are equispaced to within 0.16/K of the period, and the window drifts by gam/K per
-  // block without repeating
-  if (vra_on && vra_k >= 2 && g_vra_adv) {
-    const double g = 0.5*(std::sqrt(5.0) - 1.0);
-    const double kk = static_cast<double>(vra_k);
-    const double x = static_cast<double>(blk)*(1.0 + g/(4.0*(kk - 1.0)))/kk;
-    return x - std::floor(x);
-  }
-  if (vra_on && vra_k >= 2) {
-    const int64_t r = ((blk % vra_k) + vra_k) % vra_k;
-    return static_cast<double>(r)/static_cast<double>(vra_k);
-  }
-  const double b = static_cast<double>(blk);
   const double g = 0.5*(std::sqrt(5.0) - 1.0);
-  return b*g - std::floor(b*g);
+  const double kk = static_cast<double>(vra_k);
+  const double x = static_cast<double>(blk)*(1.0 + g/(4.0*(kk - 1.0)))/kk;
+  return x - std::floor(x);
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn int64_t RadiationVet::RotBlock
-//! \brief rotation block of the step of cycle cyc. Cycle clock (vet_gd_rotate_every =
-//! N): cyc/N. Physical clock (vet_gd_rotate_dt > 0): floor((t + dt/2 - t0)/dt_rot),
+//! \brief rotation block of the step of cycle cyc (vet_gd_rotate_dt > 0):
+//! floor((t + dt/2)/dt_rot),
 //! the block of the step midpoint, shared by all stages and builds of the step. With
 //! vet_gd_rotate_align every jump sits on a step boundary. Restart-safe.
 
@@ -513,48 +465,7 @@ int64_t RadiationVet::RotBlock(const int cyc) const {
     const Real dt = (pm->dt > 0.0 && pm->dt < vgd_rot_dt) ? pm->dt : 0.0;
     return static_cast<int64_t>(std::floor((pm->time + 0.5*dt)/vgd_rot_dt));
   }
-  return (vgd_rot > 0) ? static_cast<int64_t>(cyc/vgd_rot) : 0;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::RotLastStep
-//! \brief is the current step the last of its rotation block? Physical clock: t + dt
-//! reaches t0 + (b+1) dt_rot; cycle clock: (cyc+1) % N == 0. Shared with vet_sc.
-
-bool RadiationVet::RotLastStep() const {
-  const Mesh *pm = pmy_pack->pmesh;
-  if (vgd_rot_dt > 0.0) {
-    const int64_t b = RotBlock(pm->ncycle);
-    const double tk = (static_cast<double>(b) + 1.0)*vgd_rot_dt;
-    return pm->time + pm->dt >= tk - 1.0e-9*vgd_rot_dt;
-  }
-  if (vgd_rot > 0) {return ((pm->ncycle + 1) % vgd_rot) == 0;}
-  return false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RotNewBlock
-//! \brief (Driver) on the first step of a new rotation block
-//! the stored sdirk2 slope K1 belongs to the old set; be resets it (t2_ok = false).
-//! The first call takes the block before t as the last one (restart on a boundary).
-
-void RadiationVet::RotNewBlock() {
-  if (!(vgd_rot_dt > 0.0) || !(vgd_on || vsc_rot)) {return;}
-  const int64_t b = RotBlock(pmy_pack->pmesh->ncycle);
-  if (vgd_rot_lastblk == INT64_MIN) {
-    const Mesh *pm = pmy_pack->pmesh;
-    vgd_rot_lastblk = static_cast<int64_t>(
-        std::floor(pm->time/vgd_rot_dt - 1.0e-9));
-  }
-  // the cross-fade has no jump; ring = jump: a backward-Euler step
-  if (vgd_xf && vgd_on) {
-    vgd_rot_lastblk = b;
-    return;
-  }
-  if (b != vgd_rot_lastblk) {
-    if (cln_ring == 2) t2_ok = false;
-  }
-  vgd_rot_lastblk = b;
+  return 0;
 }
 
 //----------------------------------------------------------------------------------------

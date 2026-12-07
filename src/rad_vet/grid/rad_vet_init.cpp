@@ -47,7 +47,6 @@ const char *const kCarve[] = {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys", "c
                               "cln_lay", "cln_lays", "cln_hrrg"};
 }  // namespace
 
-extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::InitArrays
@@ -175,30 +174,10 @@ void RadiationVet::InitArrays() {
     RadVetFatal("<rad_vet>/force_reference = wb_arad_md needs steady_init = steady (its "
                 "reference is the steady start's force)");
   }
-  if ((vgd_on || (vsc_rot && cln_ring)) && ScRotOn()) {
-    // rotating rays (RingSets): the closure is the J-weighted mean of the sets, made
-    // continuous across blocks by the cross-fade, no slope correction.
-    // vet_rotate_avg_ema: only with ring = live (RingEma)
-    if ((vra_ema && cln_ring != 1) ||
-        (vgd_xf && !(vgd_rot_dt > 0.0 || vgd_rot_auto)) ||
-        (vgd_rot3 && !pm->three_d)) {
-      RadVetFatal("<rad_vet>/scheme = clean with a rotating vet_gd set: vet_rotate_avg = "
-                  "K " "(J-weighted; _ema only with ring = live), "
-                  "vet_gd_rotate_xfade with vet_gd_rotate_dt, and on a "
-                  "2-D axisymmetric mesh the z axis");
-    }
-  }
-  const bool ring_ok = (vgd_on || vsc_rot) && vra_on && g_vra_adv &&
-                       (vgd_rot_dt > 0.0 || vgd_rot_auto) &&
-                       vra_k <= VET_RA_NF;
-  if (cln_ring && !(ring_ok && vgd_xf == (cln_ring == 1))) {
-    RadVetFatal("<rad_vet>/ring needs vet_gd or vet_sc rays rotating in time: "
-                "vet_rotate_avg = K and vet_gd_rotate_dt");
-  }
-  // sc rays sweep one set at a time: a mean or cross-fade of sets needs the ring
-  if (vgd_on && ScRotOn() && (vra_on || vgd_xf) && !cln_ring) {
-    RadVetFatal("<rad_vet>/clean_rays = sc with vet_rotate_avg or vet_gd_rotate_xfade "
-                "needs ring");
+  // a rotating set (RotAvgParse): on a 2-D axisymmetric mesh it turns about z
+  if (vgd_on && ScRotOn() && vgd_rot3 && !pm->three_d) {
+    RadVetFatal("<rad_vet>/vet_gd_rotate_dt: a rotating set on a 2-D axisymmetric mesh "
+                "turns about the z axis");
   }
   if (pm->use_cubed_sphere) {
     // rays: vet_gd's (clean_rays = sc: its band, ScCsSweep); an even panel resolution

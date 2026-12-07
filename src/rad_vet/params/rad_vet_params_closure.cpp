@@ -27,7 +27,6 @@
 
 namespace radvet {
 
-extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 
 //----------------------------------------------------------------------------------------
 //----------------------------------------------------------------------------------------
@@ -59,67 +58,36 @@ bool RadiationVet::VetBcEmit() const {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RotAvgParse
-//! \brief <rad_vet>/vet_rotate_avg (+ _weight) and vet_rotate_avg_ema*, after the
-//! closure's rotation keys
+//! \brief the one form of a rotating set (vet_gd_rotate_dt > 0 or auto), after the
+//! closure's rotation keys: the ring, live with the cross-fade, its closure an EMA over
+//! the rotated sets (N = 128 blocks, change weight a_ch = min(1, c/eps)); a fixed set
+//! has none. The keys of the other forms were removed (ring, vet_rotate_avg_ema,
+//! vet_rotate_avg_ema_change_form: computed; vet_rotate_avg, vet_gd_rotate_every:
+//! CheckKeys)
 
 void RadiationVet::RotAvgParse(ParameterInput *pin) {
-  // vet_rotate_avg = K (read only when named; < 2 off): closure averaged over the last
-  // K rotated sets (the ring, rad_vet_closure_ring.cpp)
-  if (pin->DoesParameterExist("rad_vet","vet_rotate_avg")) {
-    vra_k = pin->GetInteger("rad_vet","vet_rotate_avg");
-    if (vra_k > VET_RA_NF) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/vet_rotate_avg must be <= " << VET_RA_NF
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    vra_on = (vra_k >= 2) && (vgd_on || vet_sc);
-    const bool rot = vgd_on ? ScRotOn() : vsc_rot;
-    if (vra_on && !rot && global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_rotate_avg = " << vra_k << ": the direction set does "
-                << "not rotate (vet_gd_rotate_dt / _every 0, or pinned): inert"
-                << std::endl;
-    }
-    if (vra_on && rot && global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_rotate_avg = " << vra_k << ": the "
-                << (vgd_on ? "vet_gd" : "vet_sc") << " closure is the mean over the "
-                << "last " << vra_k << " rotated sets" << std::endl;
-    }
+  const bool rot = (vgd_on || vet_sc) && ScRotOn();
+  if (rot && global_variable::restart_run && global_variable::my_rank == 0 &&
+      !pin->DoesParameterExist("rad_vet","vet_rotate_avg_ema")) {
+    std::cout << "### NOTE: <rad_vet>/vet_rotate_avg_ema is not in the restart file: the "
+              << "rotating set runs the EMA ring (N = 128)" << std::endl;
   }
-  // vet_rotate_avg_ema = N (default 128 for a fresh run whose set rotates; 0 off): the
-  // exponential moving average over the rotated sets
-  const bool nw = !global_variable::restart_run;
-  const bool erot = nw && (vgd_on || vet_sc) && (vgd_on ? ScRotOn() : vsc_rot);
-  recipe::Old(pin, "rad_vet", "vet_rotate_avg_ema", "0");
-  if (erot || pin->DoesParameterExist("rad_vet","vet_rotate_avg_ema")) {
-    vra_ema_n = pin->GetOrAddReal("rad_vet","vet_rotate_avg_ema",128.0);
-  }
-  if (vra_ema_n >= 1.0 && (vgd_on || vet_sc)) {
-    vra_ema = true;
-    vra_k = 3;   // slot 0 the EMA, slot 1 the change-test aux, slot 2 the Delta
-    {
-      // vet_rotate_avg_ema_change_form = linear | step
-      const std::string fm = pin->GetOrAddString("rad_vet",
-                                                 "vet_rotate_avg_ema_change_form",
-                                                 "linear");
-      if (fm.compare("step") == 0) {
-        vra_ema_chstep = true;
-      } else if (fm.compare("linear") != 0) {
-        std::cout << "### FATAL ERROR <rad_vet>/vet_rotate_avg_ema_change_form = '" << fm
-                  << "' is not a choice (linear | step)" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
-    vra_ema_wb = vgd_on;
-    recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_wb", vgd_on ? "true" : "false");
-    vra_on = true;
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_rotate_avg_ema = " << vra_ema_n << ": "
-                << "the closure is an exponential moving average over the rotated sets "
-                << "(a = 1/N per block; change test eps " << kEmaEps << ")"
-                << "; vet_rotate_avg is not used"
-                << std::endl;
-    }
+  recipe::Rule(pin, "rad_vet", "ring", rot ? "live" : "off");
+  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema", rot ? "128" : "0");
+  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_change_form", "linear");
+  if (!rot) return;
+  recipe::Rule(pin, "rad_vet", "vet_rotate_advance", "true");
+  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_wb", vgd_on ? "true" : "false");
+  recipe::Rule(pin, "rad_vet", "vet_gd_rotate_xfade", "true");
+  cln_ring = 1;
+  vra_ema = vra_on = vgd_xf = true;
+  vgd_xff = vgd_on;
+  vra_k = 3;   // slot 0 the EMA, slot 1 the change-test aux, slot 2 the Delta
+  vra_ema_wb = vgd_on;
+  if (global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> rotating set: the closure is an exponential moving average "
+              << "over the rotated sets on the live ring (N = " << vra_ema_n << ", "
+              << "change test eps " << kEmaEps << ")" << std::endl;
   }
 }
 
@@ -175,44 +143,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
     VetRotInit(pin);   // the vet_gd rotation keys and defaults
-    // vet_gd_rotate_every has no vet_sc clock: inert
-    if (pin->DoesParameterExist("rad_vet","vet_gd_rotate_every") &&
-        pin->GetInteger("rad_vet","vet_gd_rotate_every") > 0 &&
-        global_variable::my_rank == 0) {
-      std::cout << "### NOTE: <rad_vet>/vet_gd_rotate_every has no effect on a "
-                << "Cartesian mesh (the set does not rotate); name vet_gd_rotate_dt"
-                << std::endl;
-    }
-    RotAvgParse(pin);  // vet_rotate_avg (shared key)
-    // a set rotating in time: the ring, live with the cross-fade, as on spherical polar
-    // and the cubed sphere (the old vet_sc moment averaging and the slope correction of
-    // a rotating set without the ring were removed: ring = off is refused, a restart file
-    // without the key continues on the ring)
-    if (vsc_rot && ScRotOn()) {
-      if (cln_ring_named && cln_ring == 0) {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-          << std::endl << "<rad_vet>/ring = off with a rotating Cartesian set: the "
-          << "moment averaging and the slope correction of the old Cartesian sweep were "
-          << "removed; name ring = live (or jump), or a fixed set (vet_gd_rotate_dt = 0)"
-          << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-      if (!cln_ring_named) {
-        cln_ring = 1;
-        if (vra_on) g_vra_adv = true;   // (VetRotInit: the averaged window advances on the ring)
-        pin->SetString("rad_vet", "ring", "live");
-        if (global_variable::restart_run && global_variable::my_rank == 0) {
-          std::cout << "### NOTE: <rad_vet>/ring = live: the restart file's rotating "
-                    << "Cartesian set continues on the ring (the old moment averaging "
-                    << "was removed; its history is not read)" << std::endl;
-        }
-      }
-    }
-    // ring = live: the rotating set's cross-fade on the clean ring
-    vgd_xf = vsc_rot && cln_ring == 1 && ScRotOn();
-    if (ScRotOn()) {
-      recipe::Rule(pin, "rad_vet", "vet_gd_rotate_xfade", vgd_xf ? "true" : "false");
-    }
+    RotAvgParse(pin);  // a rotating set: the ring, live with the cross-fade, and the EMA
   } else {
     // spherical polar, cubed sphere (rays/sc_source.cpp, rays/sc_sph_sweep.cpp)
     vgd_on = VetCurvedRays(pin);
@@ -241,8 +172,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // default of a fresh start on spherical polar: a fixed set (vet_gd_rotate_dt = 0)
     if (vgd_on && ppack->pmesh->use_spherical_polar && !global_variable::restart_run &&
-        recipe::NewDefaults(pin) && !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")
-        && !pin->DoesParameterExist("rad_vet","vet_gd_rotate_every")) {
+        recipe::NewDefaults(pin) && !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
       pin->GetOrAddString("rad_vet","vet_gd_rotate_dt","0");
       recipe::Log("<rad_vet>/vet_gd_rotate_dt = 0 (default on spherical polar)");
     }
@@ -289,20 +219,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                                "stagger (default on 3-D spherical polar)")
                  : std::string("<rad_vet>/vet_gd_geo = 3 (default)")));
     }
-    // a fresh vet_gd run whose set rotates and names no vet_rotate_avg averages 4 rotated
-    // sets (with the time clock: the cross-fade)
-    if (vgd_on && recipe::NewDefaults(pin) && !global_variable::restart_run &&
-        !pin->DoesParameterExist("rad_vet","vet_rotate_avg")) {
-      const bool rdt = !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt") ||
-          pin->GetString("rad_vet","vet_gd_rotate_dt") == "auto" ||
-          pin->GetReal("rad_vet","vet_gd_rotate_dt") > 0.0;
-      const bool rev = pin->DoesParameterExist("rad_vet","vet_gd_rotate_every") &&
-          pin->GetInteger("rad_vet","vet_gd_rotate_every") > 0;
-      if (rdt || rev) {
-        pin->GetOrAddInteger("rad_vet","vet_rotate_avg",4);
-        recipe::Log("<rad_vet>/vet_rotate_avg = 4 (default with a rotating vet_gd set)");
-      }
-    }
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu")) {
       vgd_gl_nmu = pin->GetInteger("rad_vet","vet_gd_gl_nmu");
     }
@@ -328,37 +244,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                 << "(vet_gd_ls = 0 / vet_gd_geo = 0 for the product set)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_rotate_every")) {
-      vgd_rot = pin->GetInteger("rad_vet","vet_gd_rotate_every");
-    }
     // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (20 x the first
     // step's dt, recorded) on a physical-time clock; default auto on a fresh vet_gd run
-    // naming neither _dt nor _every and no vet_gd_beam. Sub-keys _t0, _align, _stretch,
-    // _slope.
+    // naming no vet_gd_rotate_dt. A rotating set: the ring, live with the cross-fade
+    // (each build sweeps the current and the next set, fused where ScXffOk allows), and
+    // the EMA closure (RotAvgParse)
     VetRotInit(pin);   // shared with vet_sc (rays/sc_directions.cpp)
-    // clean sp / cs, fresh, rotating on the time clock: vet_rotate_avg = 4 (recorded)
-    const bool clk = vgd_on && ScRotOn() && (vgd_rot_dt > 0.0 || vgd_rot_auto);
-    if (clk && nw) pin->GetOrAddInteger("rad_vet","vet_rotate_avg",4);
-    RotAvgParse(pin);   // also after vet_sc's VetRotInit
-    // the mean of sets rotating in time is cross-faded from the current to the next ray
-    // set over each block (two sweeps per build, fused where ScXffOk allows), except
-    // under ring = jump
-    vgd_xf = vgd_xff = clk && vra_on && !(cln_ring_named && cln_ring != 1);
-    if (ScRotOn()) {
-      recipe::Rule(pin, "rad_vet", "vet_gd_rotate_xfade", vgd_xf ? "true" : "false");
-    }
+    RotAvgParse(pin);
     // the cubed sphere with clean_rays = sc: vet_gd's own sweep (intensities to cln_fvi)
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
-    // (vet_rotate_avg_ema_wb: the ring carries the cells' half ranges, CLN_HO, so that a
-    // set change keeps them in a static state, as the moments)
-    // (hrflux gd: k+ holds those slots; the faces take the cells' family half ranges)
+    // (hrflux gd: k+ holds the ring's half-range slots; the faces take the cells' family
+    // half ranges)
     cln_rfh = false;
-    // ring unnamed: live where the vet_gd rays rotate in time with a cross-fade
-    // (decided before a restart file's channels are counted)
-    if (!cln_ring_named && vgd_on && vra_on && g_vra_adv &&
-        vgd_xf && vra_k <= VET_RA_NF) {
-      cln_ring = 1;
-    }
     // vet_bc_bath: the top shell's inward rays start from the incident bath
     // implicit_ebath_x1max of a Marshak outer x1
     if (vgd_on) {

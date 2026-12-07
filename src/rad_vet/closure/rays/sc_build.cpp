@@ -86,20 +86,14 @@ void RadiationVet::ScBuild() {
   ScSource();
   Kokkos::fence();
   vgd_tsrc += tm.seconds();
-  ScTabPoll();      // the prefetched tables, uploaded when ready
-  // vet_gd_rotate_every: a new z-angle at the first build of a block of N cycles; the
-  // stored intensities (read only by a reflecting outer x1 face) belong to the old
-  // directions and re-converge there
+  // the set's angle (fixed sets: 0; rotating sets are swept on the ring, RingMoments)
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
                                   : RotAngle(pmy_pack->pmesh->ncycle);
-  // no vet_rotate_avg here: rotating sets are swept on the ring (RingMoments); without
-  // the ring they are refused (InitArrays)
   if (al != vgd_alpha) {
     Kokkos::Timer tt;
     ScTables(al);
     vgd_ttab += tt.seconds();
   }
-  ScTabPrefetch(pmy_pack->pmesh->ncycle);
   ScSweepPost();
 }
 

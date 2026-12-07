@@ -111,7 +111,6 @@ vet_gd_rotate_dt = 2.2e4
 c_light = 2.99792458e10
 arad = 1.583122e-46
 vet_gd_gl_nmu = 10
-vet_gd_rotate_every = 10
 vet_gd_wall_interp = true
 temp_unit_kelvin = 1.202724e-8
 e_floor = 1.0e-4

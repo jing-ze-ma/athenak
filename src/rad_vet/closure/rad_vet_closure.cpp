@@ -146,40 +146,12 @@ void RadiationVet::ClosureAfterSolve() {
     cln_tm = time + (tb.a21 + tb.g)*dt;
     cln_have_c = true;
     cln_cand_be = false;
-    RingJump();
     return;
   }
   RayMoments(cln_mc);
   cln_tm = time + dt;
   cln_have_c = true;
   cln_cand_be = (t2_solve != VET_T2S_STAGE2);
-  RingJump();
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RingSolveSet
-//! \brief ring = jump: the face half ranges use the swept set of the step's rotation
-//! block
-
-void RadiationVet::RingSolveSet() {
-  if (cln_cssc) return;   // cubed-sphere sc rays: RingUnion's two sets
-  const int64_t bs = RotBlock(pmy_pack->pmesh->ncycle);
-  const int ns = static_cast<int>(cln_fvblk.size());
-  for (int q = 0; q < ns && ns > 1; ++q) {
-    if (cln_fvblk[q] == bs) Kokkos::deep_copy(cln_fvd, cln_fvdm[q]);
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RingJump
-//! \brief ring = jump: at a rotation-block end the moments jump to the next
-//! block's; the next step does not extrapolate through it
-
-void RadiationVet::RingJump() {
-  if (!cln_rjump) return;
-  Kokkos::deep_copy(cln_mc, cln_rnew);
-  cln_cand_be = true;
-  cln_rjump = false;
 }
 
 //----------------------------------------------------------------------------------------
@@ -833,7 +805,6 @@ void RadiationVet::StageClosure() {
   } else {
     BuildClosure();
   }
-  if (cln_ring == 2) RingSolveSet();
 }
 
 }  // namespace radvet

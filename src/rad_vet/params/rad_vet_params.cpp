@@ -321,7 +321,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "=true"},
     {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"},
     // opacities of the Newton passes 0, 1, 2, then frozen; the split work's stiff form
-    {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"}};
+    {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"},
+    // a rotating set's one form (RotAvgParse): the time clock, no window average
+    {"rad_vet/vet_gd_rotate_every", "=0"}, {"rad_vet/vet_rotate_avg", "=0"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -461,21 +463,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-5);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
-    // ring = off | live | jump: the rotating union swept as the current (+ next) set,
-    // older sets as moment offsets (RingMoments). ring_fuse: the live ring's two sets in
-    // one sweep (bitwise the two sweeps; a second intensity array)
+    // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
+    // intensity array)
     cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",
                                      fix("ring_fuse", "true", "false"));
-    if (pin->DoesParameterExist("rad_vet","ring")) {
-      std::string rr = pin->GetString("rad_vet","ring");
-      cln_ring = (rr.compare("live") == 0) ? 1 : ((rr.compare("jump") == 0) ? 2 : 0);
-      cln_ring_named = true;
-      if (cln_ring == 0 && rr.compare("off") != 0) {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-          << std::endl << "<rad_vet>/ring = off | live | jump" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);

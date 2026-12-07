@@ -280,7 +280,7 @@ void RadiationVet::Time2Stash() {
 //! \brief save: keep the rays' history (RayKeep); else restore it (a stage failed)
 
 void RadiationVet::RayHistory(const bool save) {
-  DvceArray5D<Real> *a[6] = {&cln_fvi, &cln_fh, &cln_top, &cln_rr, &cln_rpd, &cln_rnew};
+  DvceArray5D<Real> *a[5] = {&cln_fvi, &cln_fh, &cln_top, &cln_rr, &cln_rpd};
   auto &k = cln_rk;
   auto cp = [](auto &d, const auto &s) {
     if (s.size() == 0) {
@@ -302,7 +302,7 @@ void RadiationVet::RayHistory(const bool save) {
   // (off the cubed sphere, without the reflecting top's memory, cln_fvi is each build's
   // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
   const bool fvs = !cln_scmem && !cln_cssc;
-  for (int q = 0; q < 6; ++q) {
+  for (int q = 0; q < 5; ++q) {
     if (fvs && a[q] == &cln_fvi) {
       k.v[q] = DvceArray5D<Real>();
     } else if (fix && (a[q] == &cln_rr || a[q] == &cln_rpd)) {
@@ -319,8 +319,7 @@ void RadiationVet::RayHistory(const bool save) {
   auto sw = [&](auto &x, auto &y) {if (save) {y = x;} else {x = y;}};
   sw(cln_fvblk, k.fvblk); sw(cln_rb, k.rb); sw(cln_rpb, k.rpb); sw(cln_rbld, k.rbld);
   sw(cln_rpt, k.rpt); sw(cln_rs, k.rs); sw(cln_rguard_sum, k.rg); sw(cln_roff_sum, k.ro);
-  sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_rlast, k.rlast);
-  sw(cln_rjump, k.rjump); sw(cln_fvn, k.fvn); sw(cln_fvkey, k.fvkey);
+  sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_fvn, k.fvn); sw(cln_fvkey, k.fvkey);
   sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
   sw(cln_rhist, k.rhist);
 }

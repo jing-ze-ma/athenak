@@ -39,7 +39,7 @@ gamma = 1.666666666666667
 
 <rad_vet>
 vet_scatter = true
-vet_gd_rotate_every = 0
+vet_gd_rotate_dt = 0
 c_light = 100.0
 arad = 1.0
 e_floor = 1.0e-30

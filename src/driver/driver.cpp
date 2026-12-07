@@ -758,9 +758,6 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // solve runs INSIDE each Heun stage, after its after_stagen; a stage that is not
       // admissible sends the step back to U^n and through the backward-Euler path below.
       radvet::RadiationVet *pvet = pmesh->pmb_pack->pradvet;
-      // the first step of a new vet_gd rotation block drops the old set's
-      // slope (vet_gd_rotate_slope; no-op without vet_gd_rotate_dt)
-      if (pvet != nullptr) {pvet->RotNewBlock();}
       if (pvet != nullptr) {pvet->FrefLevel(false);}   // wb_level: a restart's reference
       // <rad_vet>/time2_auto_be (off unless named): a step of a skip run takes
       // the backward-Euler redo path at once (t2_ok = false: no stages)

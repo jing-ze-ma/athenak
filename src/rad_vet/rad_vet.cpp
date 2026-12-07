@@ -624,8 +624,6 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
 
 RadiationVet::~RadiationVet() {
   if (marena_bound) {ScratchHook() = nullptr;}   // ScratchCarve's provider
-  if (vgd_tab_state == 1) {vgd_tabf.wait();}   // the table prefetch
-  if (vgd_tab_state == 3) {vgd_tex.fence();}
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
     (void)cudaDeviceSynchronize();

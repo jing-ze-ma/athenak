@@ -1306,9 +1306,7 @@ def t_ray_clamp(c):
     lateral band: with vet_gd_allow_clamp = false it must stop (fatal), with the fixed
     set, and with the rotating one through ring (its sweeps made no such check)."""
     o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2}
-    ring = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_rotate_avg': 4,
-            'rad_vet/vet_gd_rotate_xfade': 'true', 'rad_vet/vet_gd_rotate_align': 'true',
-            'rad_vet/ring': 'live'}
+    ring = {'rad_vet/vet_gd_rotate_dt': 0.5}
     out = {}
     for tag, q in (('fixed', {}), ('ring', ring)):
         try:
@@ -1328,8 +1326,6 @@ def t_ray_cut_slab(c):
     with a forced dt_retry at factor 1; ray_cut_wait = 0: the cut is the wanted one
     at every build in all arms, and moves.  Dumps bitwise (maxdiff)."""
     o = {'mesh/nx3': 16, 'meshblock/nx3': 8, 'rad_vet/vet_gd_rotate_dt': 1.0e4,
-         'rad_vet/vet_rotate_avg': 4, 'rad_vet/vet_gd_rotate_xfade': 'true',
-         'rad_vet/vet_gd_rotate_align': 'true', 'rad_vet/ring': 'live',
          'rad_vet/ring_fuse': 'true', 'rad_vet/ray_cut_wait': 0,
          'rad_vet/verbose': 1, 'time/dt_retry': 'true', 'time/nlim': 3,
          'rad_vet/vet_gd_wall_interp': 'true', 'rad_vet/vet_gd_wall_sym': 'true',

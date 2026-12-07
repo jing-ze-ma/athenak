@@ -389,10 +389,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_ring", cln_ring);
   v.value("cln_rfuse", cln_rfuse);
   v.value("cln_rfuse_said", cln_rfuse_said);
-  v.value("cln_ring_named", cln_ring_named);
-  v.value("cln_rlast", cln_rlast);
-  v.value("cln_rjump", cln_rjump);
-  v.view("cln_rnew", cln_rnew);
   v.value("cln_rfix", cln_rfix);
   v.value("cln_rok", cln_rok);
   v.value("cln_rhist", cln_rhist);
@@ -476,19 +472,15 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_gl_nmu", vgd_gl_nmu);
   v.value("vgd_gl_nphi", vgd_gl_nphi);
   v.value("vgd_gl_stag", vgd_gl_stag);
-  v.value("vgd_rot", vgd_rot);
   v.value("vgd_rot_dt", vgd_rot_dt);
   v.value("vgd_rot_auto", vgd_rot_auto);
   v.value("vgd_rot_unc", vgd_rot_unc);
   v.value("vgd_rot_auto_fac", vgd_rot_auto_fac);
   v.value("vgd_rot_nalign", vgd_rot_nalign);
-  v.value("vgd_rot_lastblk", vgd_rot_lastblk);
   v.value("vgd_alpha", vgd_alpha);
   v.value("vgd_rot3", vgd_rot3);
   v.value("vra_k", vra_k);
   v.value("vra_ema", vra_ema);
-  v.value("vra_ema_n", vra_ema_n);
-  v.value("vra_ema_chstep", vra_ema_chstep);
   v.value("vra_ema_wb", vra_ema_wb);
   v.value("vgd_xf", vgd_xf);
   v.value("vgd_xff", vgd_xff);
@@ -791,8 +783,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tabd.mrt", vgd_tabd.mrt);
   v.value("vgd_tabd.m3", vgd_tabd.m3);
   v.value("vgd_tabd.w3", vgd_tabd.w3);
-  v.value("vgd_tab_state", vgd_tab_state);
-  v.value("vgd_tab_nswap", vgd_tab_nswap);
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
   v.value("vgd_icl", vgd_icl);
@@ -876,7 +866,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
 //   vgd_hlp : ScHlPend
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
-//   vgd_tabf : std::future<void>
 //   vgd_tex : DevExeSpace
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm

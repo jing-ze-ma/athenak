@@ -22,15 +22,8 @@ time2_gtime_mom = true
 solver_mg_levels = 2
 # not stored in old files, and the value a restart takes is not the stars'
 solver_maxit = 200
-# a star with rotating rays: the average of the rotated sets.  All continuation runs
-# (RSG, HG, R136) name ema, _wb and the ring; R136 and RSG files store no ema (the restart
-# default is none: the stored vet_rotate_avg sets), HG stores 128 in the form step.  xfade
-# (not in RSG files) is the restart default with averaged sets; named for clarity
-#vet_gd_rotate_xfade = true
-#vet_rotate_avg_ema = 128
-#vet_rotate_avg_ema_change_form = linear
-#vet_rotate_avg_ema_wb = true
-#ring = live
+# a star with rotating rays (vet_gd_rotate_dt > 0) runs the one rotating form: the live
+# ring with the cross-fade and the EMA (128, linear); a file storing another form NOTEs it
 # a spherical-polar wedge (periodic theta and phi walls, fixed rays):
 #vet_gd_wall_interp = true
 #vet_gd_wall_sym = true

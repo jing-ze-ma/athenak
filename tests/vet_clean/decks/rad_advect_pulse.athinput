@@ -44,7 +44,7 @@ gamma = 1.666666666666667
 
 <rad_vet>
 vet_scatter = true
-vet_gd_rotate_every = 0
+vet_gd_rotate_dt = 0
 # --- this test's physics ---
 c_light = 2.99792458e10
 arad = 4.8032223745536764e-45

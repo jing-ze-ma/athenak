@@ -26,7 +26,6 @@
 
 namespace radvet {
 
-extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RingUnion
@@ -52,10 +51,8 @@ void RadiationVet::RingUnion() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool RingMix
-//! \brief ring: raw moments q of the ring mix: current set (slot 0), next (qn, weight
-//! s), older sets r (weights 1, the last 1 - s), J-weighted with r_r = J_{b-r}/J_b.
-//! Invalid offsets (r_r < 0) skipped; false if the current set has no rays
+//! \struct RingL
+//! \brief ring: slot o's normalised moments of the swept sets
 
 struct RingL {
   DvceArray5D<Real> rl, cs;
@@ -72,38 +69,6 @@ struct RingL {
     return rl(m,((ol < 0) ? o*nf : 0)+fm[n],k,j,i);
   }
 };
-
-KOKKOS_INLINE_FUNCTION
-bool RingMix(const RingL &rl, const DvceArray5D<Real> &rr,
-             const Kokkos::Array<int, CLN_NQ> &fr, const int nfr, const int qn,
-             const int nr, const Real s, const int m, const int k, const int j,
-             const int i, Real *q) {
-  const Real jb = rl(m,0,CLN_J,k,j,i);
-  if (!(jb > 0.0)) return false;
-  Real a[RadiationVet::VET_RA_NF];
-  const Real wn = s*rl(m,qn,CLN_J,k,j,i)/jb;
-  Real na = 1.0 + s, nw = 1.0 + wn;
-  for (int r = 0; r < nr; ++r) {
-    const Real rj = rr(m,r*nfr+fr[int{CLN_J}],k,j,i), w = (r == nr - 1) ? 1.0 - s : 1.0;
-    a[r] = (rj >= 0.0) ? w*rj : 0.0;
-    na += (rj >= 0.0) ? w : 0.0;
-    nw += a[r];
-  }
-  q[CLN_J] = jb*nw/na;
-  for (int n = 0; n < CLN_NQ; ++n) {
-    if (n == CLN_J) continue;
-    if (rl.fm[n] < 0) {q[n] = 0.0; continue;}
-    const Real gb = rl(m,0,n,k,j,i);
-    if (fr[n] < 0) {   // not on the ring: the swept sets', as the fallback below
-      q[n] = (1.0 - s)*(gb*jb) + s*(rl(m,qn,n,k,j,i)*rl(m,qn,CLN_J,k,j,i));
-      continue;
-    }
-    Real v = gb + wn*rl(m,qn,n,k,j,i);
-    for (int r = 0; r < nr; ++r) v += a[r]*(gb + rr(m,r*nfr+fr[n],k,j,i));
-    q[n] = v/nw*q[CLN_J];
-  }
-  return true;
-}
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RingEma
@@ -137,7 +102,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
     if (n == CLN_J) continue;
     if (rl.fm[n] < 0) {q[n] = 0.0; continue;}
     const Real gb = rl(m,0,n,k,j,i), gn = rl(m,qn,n,k,j,i);
-    if (fr[n] < 0) {   // not on the ring: the swept sets', as RingMix
+    if (fr[n] < 0) {   // not on the ring: the swept sets'
       q[n] = (1.0 - s)*(gb*jb) + s*(gn*jn);
       continue;
     }
@@ -184,7 +149,6 @@ int RadiationVet::RingFields(int *fm, const bool file) const {
 
 void RadiationVet::RingShift(const int64_t b) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nr = vra_k - 1;
   Kokkos::Array<int, CLN_NQ> fm;
   const int nf = RingFields(fm.data());
   const Real tk = static_cast<Real>(b)*vgd_rot_dt;
@@ -192,7 +156,7 @@ void RadiationVet::RingShift(const int64_t b) {
   vra_gen += 1;
   auto rr = cln_rr;
   auto pd = cln_rpd;
-  if (vra_ema) {
+  {
     // EMA update with the boundary's Delta and weight a_ch; no history or no Delta:
     // the current set alone
     const Real a0 = vra_ema_wb ? -1.0 : 1.0/vra_ema_n;   // < 0: a_ch alone
@@ -216,21 +180,6 @@ void RadiationVet::RingShift(const int64_t b) {
       }
       rr(m,nf+2,k,j,i) = (aw >= 1.0) ? 1.0 : fmin(nset + 1.0, 1.0e9);
     });
-  } else {
-    par_for("cln_ring_shift", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
-            id.nx3 - 1, 0, id.nx2 - 1, 0, id.nx1 - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const int fj = fm[int{CLN_J}];
-      const Real rp = pd(m,fj,k,j,i);
-      for (int f = 0; f < nf; ++f) {
-        for (int r = nr - 1; r > 0; --r) {
-          const Real o = rr(m,(r-1)*nf+f,k,j,i);
-          rr(m,r*nf+f,k,j,i) = (f != fj) ? o - pd(m,f,k,j,i) :
-                               ((rp > 0.0 && o >= 0.0) ? o/rp : -1.0);
-        }
-        rr(m,f,k,j,i) = (f != fj) ? -pd(m,f,k,j,i) : ((rp > 0.0) ? 1.0/rp : -1.0);
-      }
-    });
   }
   cln_rok = true;
   cln_rb = b;
@@ -244,7 +193,7 @@ int64_t RadiationVet::RingBlk(const Real dt) const {
 
 // live with the cross-fade: every build sweeps the sets b and b+1
 bool RadiationVet::RingTwo() const {
-  return cln_ring == 1 && vgd_xf && !(vra_on && !g_vra_adv);
+  return cln_ring == 1;
 }
 
 // cubed-sphere sc rays: true if the face half ranges cln_fh are rebuilt before every
@@ -271,15 +220,14 @@ void RadiationVet::RingPreShift() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RingMoments
-//! \brief ring: closure of the rotating union of K = vet_rotate_avg sets with
-//! cross-fade, sweeping only the current set b and the next b+1:
-//!   M = (1 - s)/K M_{b-K+1} + 1/K sum_{j=1}^{K-2} M_{b-j} + 1/K M_b + s/K M_{b+1}
-//! older sets from the current g = M/J plus offsets d_j = g_{b-j} - g_b,
-//! r_j = J_{b-j}/J_b (RingMix). The build closing block b (s = 1) gives Delta =
-//! M_{b+1} - M_b; block b+1's first build shifts the ring (RingShift). Offsets are
-//! piecewise constant, so the closure stays continuous in t. A fresh start fills the
-//! ring with one full sweep. Unrealisable mixtures fall back to (1 - s) M_b + s M_{b+1}
-//! (counted); linear in the moments, so face sums stay single-valued and conservative
+//! \brief ring: closure of the rotating sets, an EMA over the rotated sets with the
+//! cross-fade, sweeping only the current set b and the next b+1 (RingEma): the EMA is
+//! carried as offsets of the current set's normalised fields g = M/J and its J ratio.
+//! The build closing block b (s = 1) gives Delta = M_{b+1} - M_b; block b+1's first
+//! build shifts the ring (RingShift). Offsets are piecewise constant, so the closure
+//! stays continuous in t. A fresh start fills the ring from the current and previous
+//! set. Unrealisable mixtures fall back to (1 - s) M_b + s M_{b+1} (counted); linear in
+//! the moments, so face sums stay single-valued and conservative
 
 void RadiationVet::RingMoments() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -325,10 +273,9 @@ void RadiationVet::RingMoments() {
     Kokkos::realloc(cln_rpd, nmb, RingNd(nfr), c3, c2, c1);
     cln_rok = false;
   }
-  // vet_rotate_avg_ema: rr = EMA offsets, aux J and D11 (last boundary), set count n;
-  // pd also a_ch and the next set's J and D11
-  const bool ema = vra_ema, estep = vra_ema_chstep;
-  const Real a0 = ema ? (vra_ema_wb ? -1.0 : 1.0/vra_ema_n) : 1.0, eps = kEmaEps;
+  // the EMA: rr = offsets, aux J and D11 (last boundary), set count n; pd also a_ch and
+  // the next set's J and D11
+  const Real a0 = vra_ema_wb ? -1.0 : 1.0/vra_ema_n, eps = kEmaEps;
   std::vector<int> slot(nk + 2, -1);   // slot of block b - nk + 1 + p
   for (int q = 0; q < ns; ++q) {
     const int64_t p = cln_fvblk[q] - (b - nk + 1);
@@ -446,7 +393,7 @@ void RadiationVet::RingMoments() {
     const bool f0 = !cln_insteady;   // f0: fill outside the steady start
     if (shift) {
       RingShift(b);
-    } else if (full && ema) {
+    } else if (full) {
       // EMA init: J-weighted equal mix of the current and previous set, aux := current.
       // f0: the current set alone, count 1; a restart with converged EMA history
       // (cln_rhist): count N, no warm-up
@@ -468,26 +415,6 @@ void RadiationVet::RingMoments() {
         rr(m,nfr,k,j,i) = jb;
         rr(m,nfr+1,k,j,i) = rl(m,qb,CLN_D11,k,j,i);
         rr(m,nfr+2,k,j,i) = v ? fmax(2.0, n0) : ((f0 && jb > 0.0 && jb >= jm) ? n0 : 0.0);
-      });
-    } else if (full) {
-      // a fill: in SteadyStart the older sets' offsets from their sweeps; elsewhere
-      // zero offsets (J ratio 1), the older sets entering one per block via the shifts
-      // (sweeping them at a step's build would add an O(dt) error)
-      par_for("cln_ring_fill", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
-      KOKKOS_LAMBDA(const int m, const int k0, const int j0, const int i0) {
-        const int k = k0 - ks, j = j0 - js, i = i0 - is;
-        const Real jb = rl(m,qb,CLN_J,k,j,i);
-        const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
-        for (int r = 0; r < nr; ++r) {
-          for (int n = 0; n < CLN_NQ; ++n) {
-            const int f = fr[n];
-            if (f < 0) continue;
-            const Real o = rr(m,r*nfr+f,k,j,i);
-            rr(m,r*nfr+f,k,j,i) = f0 ? ((n != CLN_J) ? 0.0 : 1.0) : (n != CLN_J) ?
-                                  o - rl(m,qb,n,k,j,i) :
-                                  ((jb > 0.0 && jb >= jm && o >= jm) ? o/jb : -1.0);
-          }
-        }
       });
     } else {
       // a boundary missed: this build takes the swept sets, the next one the union
@@ -511,7 +438,6 @@ void RadiationVet::RingMoments() {
         pd(m,fr[n],k,j,i) = (n != CLN_J) ? rl(m,qn,n,k,j,i) - rl(m,qb,n,k,j,i) :
                                 ((jb > 0.0 && jb >= jm && jn >= jm) ? jn/jb : -1.0);
       }
-      if (!ema) return;
       // EMA change weight a_ch from c = max |ln J_b/J_aux|, |D11_b - D11_aux|; the next
       // set's J and D11 for the aux
       Real ach = -1.0;
@@ -519,22 +445,17 @@ void RadiationVet::RingMoments() {
         const Real jo = rr(m,nfr,k,j,i);
         Real c = (jb > 0.0 && jo > 0.0) ? fabs(log(jb/jo)) : 1.0e30;
         c = fmax(c, fabs(rl(m,qb,CLN_D11,k,j,i) - rr(m,nfr+1,k,j,i)));
-        ach = estep ? fmin(1.0, fmax(0.0, c/eps - 1.0)) : fmin(1.0, c/eps);
+        ach = fmin(1.0, c/eps);
       }
       pd(m,nfr,k,j,i) = ach;
       pd(m,nfr+1,k,j,i) = jn;
       pd(m,nfr+2,k,j,i) = rl(m,qn,CLN_D11,k,j,i);
     });
     cln_rpb = b;
-    cln_rpt = (static_cast<Real>(b) + (cln_rlast ? 1.0 : s))*vgd_rot_dt;
+    cln_rpt = (static_cast<Real>(b) + s)*vgd_rot_dt;
   }
-  // the mixture; jump: at the block-closing build also the next block's window (cln_rnew)
+  // the mixture
   const bool ring = cln_rok;
-  const bool nxt = ring && cln_rlast && slot[nk] >= 0;
-  if (nxt && cln_rnew.extent_int(0) != nmb) {   // the layout of cln_mc it becomes
-    Kokkos::realloc(cln_rnew, nmb, cln_s.extent_int(1), c3, c2, c1);
-  }
-  auto rw = cln_rnew;
   auto iw_ = iw;
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
@@ -555,10 +476,7 @@ void RadiationVet::RingMoments() {
       return (n == CLN_J) ? jo : ((fm[n] < 0) ? 0.0 : rl(m,o,n,kr,jr,ir)*jo);
     };
     Real q[CLN_NQ];
-    const bool mix = ring && (ema ? RingEma(rl, rr, pd, fr, nfr, qn, s, a0, m, kr,
-                                            jr, ir, q)
-                                  : RingMix(rl, rr, fr, nfr, qn, nr, s, m, kr, jr,
-                                            ir, q));
+    const bool mix = ring && RingEma(rl, rr, pd, fr, nfr, qn, s, a0, m, kr, jr, ir, q);
     if (!mix) {
       for (int n = 0; n < CLN_NQ; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
     }
@@ -570,23 +488,7 @@ void RadiationVet::RingMoments() {
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
-    if (!nxt) return;
-    // the next block's window: the union at s = 1
-    if (!(RingMix(rl, rr, fr, nfr, qn, nr, 1.0, m, kr, jr, ir, q) &&
-          q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk))) {
-      if (rl(m,qn,CLN_J,kr,jr,ir) > 0.0) ++ng;
-      for (int n = 0; n < CLN_NQ; ++n) {
-        if (!x.cub || CellMoment(n)) q[n] = raw(qn, n);
-      }
-    }
-    if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) {
-      for (int n = 0; n < CLN_NQ; ++n) {
-        if (CellMoment(n, kb)) q[n] = 0.0;
-      }
-    }
-    for (int n = 0; n < cs.extent_int(1); ++n) rw(m,n,kr,jr,ir) = q[n];
   }, Kokkos::Sum<int>(nguard));
-  cln_rjump = nxt;
   cln_rguard_sum += GlobalReduce(nguard, false);
   cln_rl = DvceArray5D<Real>();   // build scratch: freed, every build writes it first
   if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // and so cln_fvi
@@ -596,15 +498,15 @@ void RadiationVet::RingMoments() {
 //! \fn void RadiationVet::RingSets
 //! \brief the swept directions (cln_fvd, cln_fvn) for the closure at time tc: the union
 //! of the rotating sets, the set weights folded into the quadrature weights (moments are
-//! weighted means: single-valued, conservative, realisable). vet_rotate_avg = K: sets
-//! b-K+1 .. b, 1/K each; vet_gd_rotate_xfade adds b+1, weights (1 - s)/K oldest and s/K
-//! next, s the fraction of block b passed. Slot blk mod (K + xfade); a function of t
+//! weighted means: single-valued, conservative, realisable): the current set b and the
+//! next b+1, weights 1 - s and s, s the fraction of block b passed (the ring's fill: b-1
+//! and b, then b+1). Slot blk mod the set count; a function of t
 
 void RadiationVet::RingSets(const Real tc, const int cyc) {
   const int n = vgd_n;
   const Mesh *pm = pmy_pack->pmesh;
   const int nk = vra_on ? RingK() : 1;
-  const bool xf = vgd_xf && !(vra_on && !g_vra_adv);
+  const bool xf = vgd_xf;
   int64_t b = RotBlock(cyc);
   Real s = 0.0;
   if (vgd_rot_dt > 0.0) {
@@ -619,12 +521,9 @@ void RadiationVet::RingSets(const Real tc, const int cyc) {
       s = 1.0;
     }
   }
-  // ring with its history: the current set and the next one, (1 - s) and s;
-  // jump: the next one (weight 0) only at the build that closes the block
+  // ring with its history: the current set and the next one, (1 - s) and s
   const bool two = cln_ring && cln_rok;
-  cln_rlast = (cln_ring == 2) &&
-              tc >= (static_cast<Real>(b) + 1.0 - 1.0e-9)*vgd_rot_dt;
-  const int nx = (xf || cln_rlast) ? 1 : 0;
+  const int nx = xf ? 1 : 0;
   const int ns = (two ? 1 : nk) + nx;
   // the sets' tables by their own count: RingUnion resets cln_fvn to two sets
   if (cln_fvn != ns*n || static_cast<int>(cln_fvkey.size()) != ns) {

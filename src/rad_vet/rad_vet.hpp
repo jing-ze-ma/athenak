@@ -565,8 +565,6 @@ class RadiationVet {
   bool RingTwo() const;
   bool FhBuilt() const;
   void RingPreShift();   // dt_retry: shift before the checkpoint
-  void RingJump();
-  void RingSolveSet();
   void ClosureFill();
   void FaceCoefficients();
   void AdvectiveCoefficients();
@@ -591,7 +589,7 @@ class RadiationVet {
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
   struct RayKeep {
-    DvceArray5D<Real> v[6];
+    DvceArray5D<Real> v[5];
     DvceArray2D<Real> fvd;
     std::vector<DvceArray2D<Real>> fvdm;
     std::vector<Real> fvkey;
@@ -599,7 +597,7 @@ class RadiationVet {
     int64_t rb = 0, rpb = 0, rbld = 0;
     Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
     int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
-    bool rok = false, rfix = false, rlast = false, rjump = false, rhist = false;
+    bool rok = false, rfix = false, rhist = false;
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
@@ -609,11 +607,11 @@ class RadiationVet {
   int Time2FctSlot(const int q) const;   // time2_face_fct's two scratch slots of iw
   void Time2FctHalo(const int c);
   int RingRstN() const;            // ring channels in the restart (version 4)
-  // vet_rotate_avg_ema: a fill takes 2 sets; cln_rr = EMA offsets e, aux J and D11 and
-  // the set count n; cln_rpd = Delta, a_ch and the next set's J and D11 (RingEma)
-  int RingK() const {return vra_ema ? 2 : vra_k;}
-  int RingNr(const int nf) const {return vra_ema ? nf + 3 : (vra_k - 1)*nf;}
-  int RingNd(const int nf) const {return vra_ema ? nf + 3 : nf;}
+  // the EMA ring: a fill takes 2 sets; cln_rr = EMA offsets e, aux J and D11 and the set
+  // count n; cln_rpd = Delta, a_ch and the next set's J and D11 (RingEma)
+  static constexpr int RingK() {return 2;}
+  static int RingNr(const int nf) {return nf + 3;}
+  static int RingNd(const int nf) {return nf + 3;}
   void RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb, const int m0,
                    const bool pk, const bool have);
   // closure components in the restart (extrap history, ring) in RstSlot order
@@ -770,15 +768,11 @@ class RadiationVet {
   DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)
   int cln_fvn = 0;              // their number
   std::vector<Real> cln_fvkey;  // the set (block key) in each slot of a rotating union
-  // ring: the rotating union swept as the current and the next set only, the K - 1
-  // older sets carried as offsets of their ray moments (RingMoments)
-  int cln_ring = 0;             // ring = live (1: + the next set) | jump (2)
+  // ring (a rotating set): the union swept as the current and the next set only, the
+  // older sets carried as EMA offsets of their ray moments (RingMoments)
+  int cln_ring = 0;             // 1 with a rotating set, else 0
   bool cln_rfuse = false;       // ring_fuse: live ring's two sets in one sweep
   bool cln_rfuse_said = false;
-  bool cln_ring_named = false;  // ring named in the input
-  bool cln_rlast = false;       // jump: the build closes its block (the next set swept)
-  bool cln_rjump = false;       // jump: cln_rnew holds the next block's moments
-  DvceArray5D<Real> cln_rnew;   // jump: moments of block b+1's window at the boundary
   bool cln_rfix = false;        // no build of this cycle shifts (RingPreShift)
   bool cln_rok = false;         // the ring holds the offsets of the sets before cln_rb
   bool cln_rhist = false;       // the restart file's EMA history is converged
@@ -914,7 +908,6 @@ class RadiationVet {
   int vgd_gl_nmu = 0;          // vet_gd_gl_nmu > 0: product set GL(nmu in n_z) x nphi
   int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)
   bool vgd_gl_stag = true;     // vet_gd_gl_stagger: alternate rings half a step
-  int vgd_rot = 0;             // vet_gd_rotate_every: z-rotation every N cycles
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
@@ -923,24 +916,19 @@ class RadiationVet {
   Real vgd_rot_auto_fac = 20.0;
   ParameterInput *pin_rot_ = nullptr;
   double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)
-  int64_t vgd_rot_lastblk = INT64_MIN;
-  void RotNewBlock();
   Real vgd_alpha = -1.0;       // current z-angle (-1: tables not built)
   // vet_gd_rotate_axis = z | 3d: 3d sets are R_b n, R_b a 3-D rotation about a
   // quasi-random axis (ScRot3); vgd_alpha is then the block key, not an angle
   bool vgd_rot3 = false;
   void ScRot3(const Real key, double r[9]) const;
   std::vector<double> ScRotate(const Real alpha) const;
-  // vet_rotate_avg = K >= 2 (the ring): the closure is the mean over the last K rotated
-  // sets, kept as offsets d_j = g_{b-j} - g_b of the normalised fields g
-  static constexpr int VET_RA_NF = 16;
-  int vra_k = 0;               // vet_rotate_avg (K; 0/1 off)
-  // vet_rotate_avg_ema = N: an exponential moving average over the rotated sets, weight
-  // 1/N per block, in the same offset form (e = avg - g_b, r = Jbar/J_b, aux; vra_k = 3)
+  // a rotating set: the closure is an exponential moving average over the rotated sets
+  // (N = 128 blocks), kept as offsets of the normalised fields g (e = avg - g_b,
+  // r = Jbar/J_b, aux; vra_k = 3), its change weight a_ch = min(1, c/eps)
+  int vra_k = 0;
   bool vra_ema = false;
-  Real vra_ema_n = 0.0;
+  static constexpr Real vra_ema_n = 128.0;
   static constexpr Real kEmaEps = 0.05;   // the change test's relative change
-  bool vra_ema_chstep = false; // vet_rotate_avg_ema_change_form = step | linear
   // curved meshes: a = a_ch alone (no 1/N floor): a static state keeps its closure
   bool vra_ema_wb = false;
   // vet_gd_rotate_xfade (vet_gd_rotate_dt > 0): the closure cross-faded from the current
@@ -981,7 +969,6 @@ class RadiationVet {
   bool vra_on = false;
   int64_t vra_gen = 0;        // bumped by every writer of the ring's offsets (cln_rr)
   void RotAvgParse(ParameterInput *pin);
-  bool RotLastStep() const;    // the step is the last of its rotation block
   // ring history in an old restart file (kVetRaRstMagic): read, not written
   static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
   bool RotAvgRstLoad(const int64_t *h, const DvceArray5D<Real> &src, const int nmb);
@@ -1492,7 +1479,7 @@ class RadiationVet {
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
   void ScInit();
   Real RotAngle(const int cyc) const;
-  bool ScRotOn() const {return vgd_rot > 0 || vgd_rot_dt > 0.0 || vgd_rot_auto;}
+  bool ScRotOn() const {return vgd_rot_dt > 0.0 || vgd_rot_auto;}
   int64_t RotBlock(const int cyc) const;       // rotation block
   Real RotAngleBlk(const int64_t b) const;
   double RotPhase(const int64_t b) const;   // block -> fraction of period
@@ -1523,14 +1510,9 @@ class RadiationVet {
   };
   ScTabHost vgd_tabh;
   ScTabDev vgd_tabd;
-  std::future<void> vgd_tabf;
-  int vgd_tab_state = 0;       // 0 idle, 1 host thread running, 3 uploaded (vgd_tabd)
-  Real vgd_tab_nswap = 0.0;
   DevExeSpace vgd_tex;
   void ScTabCompute(const Real alpha, const int nthr);
   void ScTabAlloc(const bool dev);
-  void ScTabPrefetch(const int cyc);
-  void ScTabPoll();
   void ScBuild();
   void ScSweep();
   void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
