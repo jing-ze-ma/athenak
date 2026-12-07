@@ -461,9 +461,6 @@ void RadiationVet::HrTdStart() {
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
-  vgd_tdw[0] = 0.0;
-  vgd_tdw[1] = 1.0;
-  vgd_tdw[2] = 0.0;
 }
 
 //----------------------------------------------------------------------------------------

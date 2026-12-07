@@ -201,7 +201,7 @@ void RadiationVet::RayFaceSums() {
   // the sweep's r faces: also low, high r), in direction chunks
   const bool six = x.cub && vgd_nb1 == 1 && !cln_scmem;
   const bool gl = (x.sph && !axi && pmy_pack->pmesh->three_d && !cln_scmem) || six;
-  const bool x1g = gl && !six && vgd_nb1 > 1 && !vgd_spfs;
+  const bool x1g = gl && !six && vgd_nb1 > 1;
   RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie, x1g};
   if (gl) {
     const int ng = indcs.ng;
@@ -431,10 +431,6 @@ void RadiationVet::RayFaceSums() {
   // rr (spherical polar, Cartesian slab): r faces carry the rays' own upwind fluxes, not
   // the balance march, which loses the diffusion flux of thick cells in V chi (S - J)
   const bool rr = x.sph || (vgd_slab == 1);
-  // spherical polar and cubed sphere, VET_SP_FS: the r faces' sums made in the sweep
-  // (vgd_cfs, rays/sc_sph_facesum.cpp) in place of the upwind cell's intensity (cubed
-  // sphere: also the lowest face)
-  const bool isw = (x.sph || x.cub) && vgd_spfs;
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
     const SolveArgs &x = *px;
@@ -489,7 +485,7 @@ void RadiationVet::RayFaceSums() {
     SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
-      const bool rb = (i == is) || isw;
+      const bool rb = (i == is);
       Real a1[3], a2[3], a0[3] = {0.0}, e[3][3], q[4];
       Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0};
       const bool b1 = bnd(1, m, k, j, i), b2 = bnd(2, m, k, j, i);
@@ -542,31 +538,18 @@ void RadiationVet::RayFaceSums() {
     }
     GhostFill(cln_s, CLN_F2, 4);
     GhostFill(cln_s, CLN_F3, 4);
-    if (!isw) {   // else the sweep made the boundary faces too
-      par_for("cln_gd_rb", DevExeSpace(), 0, nmb1, i1, 1, ks, ke, js, je,
-      KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
-        const int i = b ? ie + 1 : is;
-        Real q[4];
-        rflux(m, k, j, i, q);
-        for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
-      });
-    }
-  } else if (rf_on && !isw) {
-    SolveForK("cln_gd_rf", nmb1, ks, ke, js, je, is + i1, ie + 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    par_for("cln_gd_rb", DevExeSpace(), 0, nmb1, i1, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
+      const int i = b ? ie + 1 : is;
       Real q[4];
       rflux(m, k, j, i, q);
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
-  }
-  if (isw) {   // the r faces on their bases, as rflux: the face's sums, not per area
-    auto cf_ = vgd_cfs;
-    SolveForK("cln_gd_sws", nmb1, ks, ke, js, je, is, ie + 1,
+  } else if (rf_on) {
+    SolveForK("cln_gd_rf", nmb1, ks, ke, js, je, is + i1, ie + 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      Real a[3], e[3][3], s[4], q[4];
-      face(0, m, k, j, i, a, e);
-      for (int c = 0; c < 4; ++c) s[c] = cf_(m,c,k-ks,j-js,i-is);
-      proj(e, 1.0, s, q);
+      Real q[4];
+      rflux(m, k, j, i, q);
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
   }
@@ -616,7 +599,7 @@ void RadiationVet::RayFaceSums() {
   }
   // the level below's column sums are read only without the rays' r-face fluxes or
   // with a reflecting top
-  const bool colx = !(rr || isw) || ibc_x1max == VET_IBC_REFLECT;
+  const bool colx = !rr || ibc_x1max == VET_IBC_REFLECT;
   for (int lev = 0; lev < vgd_nb1; ++lev) {
     if (lev > 0 && colx) ScX1Pass(true);
     SolveForCol("cln_gd_col", nmb1, ks, ke, js, je,
@@ -626,16 +609,16 @@ void RadiationVet::RayFaceSums() {
       const bool in = (xf_(m) & 1);
       const int kj = (k - ks)*nj + j - js;
       face(0, m, k, j, is, a, e);
-      for (int d = 0; open && in && !rr && !isw && d < n; ++d) {   // rr, isw: rf below
+      for (int d = 0; open && in && !rr && d < n; ++d) {   // rr: rf below
         const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
         const Real iv = (emi && f > 0.0) ? iemit : inten(m, d, k, j, is);
         add(e, x.area[0](m,k,j,is), d, f*iv, q);
       }
-      if (in && !open && !rr && !isw) mirror(m, k, j, is, is, -1.0, q);
+      if (in && !open && !rr) mirror(m, k, j, is, is, -1.0, q);
       for (int c = 0; c < 4; ++c) {
         q[c] = in ? q[c]*x.area[0](m,k,j,is) : qr_(m,c*nkj + kj);
       }
-      for (int c = 0; c < 4 && (rr || isw); ++c) q[c] = rf(m,c,k-ks,j-js,0);
+      for (int c = 0; c < 4 && rr; ++c) q[c] = rf(m,c,k-ks,j-js,0);
       const Real vb = in ? 0.0 : qr_(m,4*nkj + kj);   // the column's volume below
       for (int i = is; i <= ie && !cel; ++i) {
         for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);

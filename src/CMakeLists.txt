@@ -227,9 +227,7 @@ add_executable(
         rad_vet/closure/rays/sc_sph_halo_exact.cpp
         rad_vet/closure/rays/sc_sph_halo_fused.cpp
         rad_vet/closure/rays/sc_sph_sweep.cpp
-        rad_vet/closure/rays/sc_sph_sweep_fs.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
-        rad_vet/closure/rays/sc_sph_facesum.cpp
         rad_vet/closure/rays/sc_sph_walls.cpp
         rad_vet/closure/rays/sc_tables.cpp
         radiation/radiation.cpp

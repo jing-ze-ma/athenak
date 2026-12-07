@@ -518,13 +518,6 @@ class RadiationVet {
   DvceArray4D<Real> vgd_rgs_xb;   // the other cross-fade set's, swapped with it
   DvceArray5D<Real> vgd_cfs_xb;
   DvceArray4D<Real> vgd_cfa;      // (nmb, 3, nx3, nx2): r-face vector areas / r_f^2
-  bool vgd_spfs = false;   // made this sweep
-  bool ScSpFsOn() const;
-  void ScSpFaceZero(const DevExeSpace &ex);
-  void ScSpFacePass(const DevExeSpace &ex);
-  void ScSpFaceSum(const int i, const int l, const int lv, const bool inw,
-                   const DevExeSpace &ex, const bool alt);
-  void ScSpFaceX1(const bool alt);
   Real ScX1Exit(const bool cmp, Real &amax);
   void ScX1Load();
   // ---- the implicit stage solve (rad_vet_tasks.cpp)
@@ -747,7 +740,6 @@ class RadiationVet {
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope
   Real cln_ngnsw = 0.0;   // solves switched so far
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
-  bool cln_consist = false;     // closure_consistency: bracket C = F_ray - f(Ur), cell
   bool cln_extrap = false;      // closure_form = extrap1 (the default)
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
@@ -1235,7 +1227,6 @@ class RadiationVet {
   void ScCsInit();
   void ScCsSource();
   void ScCsSweep();
-  template <bool FS> void ScCsSweepT();   // FS: the r-face sums in the sweep
   void ScCsTab(const std::vector<double> &d);   // into vgd_tabh (walls off, mr)
   template <class V>
   void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
@@ -1553,7 +1544,6 @@ class RadiationVet {
   void ScSweep();
   void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
   void ScSweepSlab();   // the Cartesian slab (ScSlabSelect)
-  void ScSweepSpFs();   // spherical polar with the face sums in the sweep
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
@@ -1582,11 +1572,9 @@ class RadiationVet {
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
-  // the point step's weights vgd_tdw (a0, 1, 0: backward Euler, ScTdK); vgd_tdp the
-  // SDIRK2 stage vector, its clips counted in vgd_tdl
+  // vgd_tdp: the SDIRK2 stage vector, its clips counted in vgd_tdl
   DvceArray5D<Real> vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
-  Real vgd_tdw[3] = {0.0, 0.0, 0.0};
   // hrflux_rays_td_sdirk2: SDIRK2 as the moments', I^{n+1} = Y2: a stage-1 sweep
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
@@ -1597,9 +1585,8 @@ class RadiationVet {
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
   // set other than I^n's (vgd_tda); q < 0: I^n itself
   struct ScTdK {
-    Real q = 0.0, w[3] = {0.0, 0.0, 0.0};
-    DvceArray5D<Real> a, p;
-    DvceArray1D<Real> nl;
+    Real q = 0.0;
+    DvceArray5D<Real> a;
     int b = 0, wb = 0;
     KOKKOS_INLINE_FUNCTION
     Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
@@ -1607,24 +1594,15 @@ class RadiationVet {
       if (q == 0.0) return iv;
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
       const int it = i - b, jt = j - wb, kt = k - wb;
-      Real g = a(m,it,jt,kt,d), aa = 1.0;
-      if (!(g >= 0.0)) {   // not swept at the last accept: S
-        g = s0;
-      } else if (w[0] > 0.0 && p(m,it,jt,kt,d) >= 0.0) {
-        g = w[1]*g - w[2]*p(m,it,jt,kt,d);
-        aa = w[0];
-        if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&nl(0), 1.0);}
-      }
-      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl*aa);
+      Real g = a(m,it,jt,kt,d);
+      if (!(g >= 0.0)) g = s0;   // not swept at the last accept: S
+      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
   };
   ScTdK ScTd() const {
     ScTdK t;
     t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
-    for (int e = 0; e < 3; ++e) t.w[e] = vgd_tdw[e];
     t.a = vgd_tds;
-    t.p = vgd_tdp;
-    t.nl = vgd_tdl;
     t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
     t.wb = vgd_w;
     return t;

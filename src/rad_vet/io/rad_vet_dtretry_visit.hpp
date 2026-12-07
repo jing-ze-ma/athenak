@@ -302,8 +302,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_rgs_xb", vgd_rgs_xb);
   v.view("vgd_cfs_xb", vgd_cfs_xb);
   v.view("vgd_cfa", vgd_cfa);
-  v.value("vgd_spfs", vgd_spfs);
-  v.view("hr_pc", hr_pc);
   v.value("cln_rk", cln_rk);
   v.value("cln_c0", cln_c0);
   v.value("cln_c1", cln_c1);
@@ -336,12 +334,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_xqs", cln_xqs);
   v.value("cln_lza", cln_lza);
   v.value("cln_lzbook", cln_lzbook);
-  v.value("cln_lzt", cln_lzt);
   v.value("cln_latwb", cln_latwb);
   v.value("cln_thinf", cln_thinf);
   v.view("cln_mclc", cln_mclc);
-  v.value("cln_fwb", cln_fwb);
-  v.value("cln_fcone", cln_fcone);
   v.value("cln_xdfz", cln_xdfz);
   v.value("cln_foxa", cln_foxa);
   v.value("cln_frt", cln_frt);
@@ -360,7 +355,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_gpic", cln_gpic);
   v.value("cln_ngnsw", cln_ngnsw);
   v.value("cln_opt", cln_opt);
-  v.value("cln_consist", cln_consist);
   v.value("cln_extrap", cln_extrap);
   v.value("cln_wo_nc", cln_wo_nc);
   v.value("cln_budget", cln_budget);
@@ -381,12 +375,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_mgn", cln_mgn);
   v.value("cln_mgt", cln_mgt);
   v.value("cln_mgnl", cln_mgnl);
-  v.value("cln_fsolve", cln_fsolve);
-  v.value("cln_fkin", cln_fkin);
   v.value("cln_dok", cln_dok);
-  v.value("cln_fwork", cln_fwork);
-  v.value("cln_upw", cln_upw);
-  v.value("cln_split", cln_split);
   v.value("cln_nr1", cln_nr1);
   v.value("cln_nr2", cln_nr2);
   v.value("cln_fe", cln_fe);
@@ -820,122 +809,22 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_scut", vgd_scut);
   v.value("vgd_lcl", vgd_lcl);
   v.view("vgd_lcv", vgd_lcv);
-  v.value("csc_on", csc_on);
-  v.value("csc_hr", csc_hr);
-  v.value("hr_gdx", hr_gdx);
-  v.value("hr_gdc", hr_gdc);
-  v.value("hr_gd", hr_gd);
-  v.value("hr_td", hr_td);
   v.value("hr_tdf", hr_tdf);
-  v.value("hr_tdi", hr_tdi);
-  v.value("hr_tdin", hr_tdin);
   v.value("vgd_tdq", vgd_tdq);
   v.value("vgd_tdb0", vgd_tdb0);
-  v.value("hr_tdb", hr_tdb);
   v.view("vgd_tdl", vgd_tdl);
-  v.value("vgd_tdw", vgd_tdw);
-  v.value("hr_tdom", hr_tdom);
-  v.value("vgd_tdnbe", vgd_tdnbe);
   v.value("vgd_tdnm", vgd_tdnm);
   v.value("hr_tds2", hr_tds2);
   v.value("hr_tds2ok", hr_tds2ok);
   v.value("hr_tds2n", hr_tds2n);
   v.value("vgd_tdst", vgd_tdst);
   v.value("vgd_tda", vgd_tda);
-  v.value("vgd_tdal", vgd_tdal);
   v.value("vgd_tds1", vgd_tds1);
   v.view("vgd_tdwi", vgd_tdwi);
-  v.value("csc_q0", csc_q0);
-  v.value("csc_st0", csc_st0);
-  v.value("csc_hrk", csc_hrk);
   v.view("hr_f", hr_f);
   v.view("hr_g", hr_g);
   v.view("hr_b", hr_b);
-  v.view("hr_q", hr_q);
-  v.view("hr_t", hr_t);
-  v.value("hr_qm", hr_qm);
-  v.view("hr_c", hr_c);
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("hr_s[]", hr_s[q0_]);}
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("hr_sv[]", hr_sv[q0_]);}
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("hr_sx[]", hr_sx[q0_]);}
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("hr_so[]", hr_so[q0_]);}
-  v.value("hr_sn", hr_sn);
-  v.view("hr_qb", hr_qb);
-  v.view("hr_wb", hr_wb);
   v.value("hr_b0", hr_b0);
-  v.value("hr_have", hr_have);
-  v.value("hr_ff", hr_ff);
-  v.value("hr_tg", hr_tg);
-  v.value("hr_tt", hr_tt);
-  v.value("hr_ex", hr_ex);
-  v.value("hr_pt", hr_pt);
-  v.value("hr_nsw", hr_nsw);
-  v.value("hr_tmb", hr_tmb);
-  v.value("hr_pcc", hr_pcc);
-  v.value("hr_bud", hr_bud);
-  v.value("hr_p0b", hr_p0b);
-  v.value("hr_pct", hr_pct);
-  v.value("csc_bin", csc_bin);
-  v.value("csc_fh", csc_fh);
-  v.value("csc_fw0", csc_fw0);
-  v.value("csc_fw1", csc_fw1);
-  v.value("csc_sx", csc_sx);
-  v.value("csc_reach", csc_reach);
-  v.value("csc_k", csc_k);
-  v.view("csc_in", csc_in);
-  v.view("csc_nx", csc_nx);
-  v.view("csc_io", csc_io);
-  v.value("csc_s2", csc_s2);
-  v.view("csc_lt", csc_lt);
-  v.view("csc_xt", csc_xt);
-  v.view("csc_lh", csc_lh);
-  v.view("csc_bt", csc_bt);
-  v.view("csc_bs", csc_bs);
-  v.view("csc_ph", csc_ph);
-  v.view("csc_rv", csc_rv);
-  v.value("csc_nst", csc_nst);
-  v.view("csc_zm", csc_zm);
-  v.view("csc_ps", csc_ps);
-  v.view("csc_lz", csc_lz);
-  v.view("csc_gm", csc_gm);
-  v.view("csc_sr", csc_sr);
-  v.view("csc_bv", csc_bv);
-  v.view("csc_xe", csc_xe);
-  v.value("csc_mir", csc_mir);
-  v.view("csc_xw", csc_xw);
-  v.view("csc_bw", csc_bw);
-  v.value("csc_bal", csc_bal);
-  v.value("csc_t", csc_t);
-  v.value("csc_nxv", csc_nxv);
-  v.value("csc_res", csc_res);
-  v.value("csc_nneg", csc_nneg);
-  v.value("csc_rzx", csc_rzx);
-  v.value("csc_rzfmax", csc_rzfmax);
-  v.value("csc_rzn", csc_rzn);
-  v.value("csc_rztest", csc_rztest);
-  v.value("csc_rzflip", csc_rzflip);
-  v.value("csc_em", csc_em);
-  v.view("csc_tn", csc_tn);
-  v.view("csc_bn", csc_bn);
-  v.view("csc_fl", csc_fl);
-  v.value("cscz_on", cscz_on);
-  v.value("cscz_taus", cscz_taus);
-  v.value("cscz_ssw", cscz_ssw);
-  v.value("cscz_ztol", cscz_ztol);
-  v.value("cscz_cap", cscz_cap);
-  v.value("cscz_gas", cscz_gas);
-  v.value("cscz_emit", cscz_emit);
-  v.value("cscz_all", cscz_all);
-  v.view("cscz_z", cscz_z);
-  v.value("cscz_xdt", cscz_xdt);
-  v.value("cscz_gdt", cscz_gdt);
-  v.view("cscz_u", cscz_u);
-  v.view("cscz_r", cscz_r);
-  v.view("cscz_o", cscz_o);
-  for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("cscz_f[]", cscz_f[q0_]);}
-  v.value("cscz_res", cscz_res);
-  v.value("cscz_rz", cscz_rz);
-  v.value("cscz_rzk", cscz_rzk);
 }
 
 // not visited (pointers, const, threads, timers, MPI, ...):
@@ -949,8 +838,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_c0b : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_c0n : int (protocol counter, kept monotonic)
 //   cln_sgv : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga0 : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga1 : DvceArray4D<Real> (protocol counter, kept monotonic)
@@ -1005,7 +892,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_tdh : Real (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pmy_pack : MeshBlockPack *
 

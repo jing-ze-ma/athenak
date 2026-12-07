@@ -5,12 +5,9 @@
 //========================================================================================
 //! \file sc_sph_sweep_shell.inc
 //! \brief the shell sweep of RadiationVet::ScSweep, one instance per translation unit
-//! (sc_sph_sweep.cpp, sc_sph_sweep_slab.cpp, sc_sph_sweep_fs.cpp):
-//! VET_VGD_SWEEP_SLAB 0 (ScSweepSp: spherical polar) and 1 (ScSweepSlab: the Cartesian
-//! slab, ScSlabSelect), so either kernel holds only its own geometry and captures;
-//! VET_VGD_SWEEP_FS 1 (ScSweepSpFs): spherical polar with the closure_consistency face
-//! sums made in the sweep (ScSpFaceSum).  Needs VET_VGD_SWEEP_NAME, VET_VGD_SWEEP_SLAB
-//! and VET_VGD_SWEEP_FS.
+//! (sc_sph_sweep.cpp, sc_sph_sweep_slab.cpp): VET_VGD_SWEEP_SLAB 0 (ScSweepSp: spherical
+//! polar) and 1 (ScSweepSlab: the Cartesian slab, ScSlabSelect), so either kernel holds
+//! only its own geometry and captures.  Needs VET_VGD_SWEEP_NAME, VET_VGD_SWEEP_SLAB.
 
 void RadiationVet::VET_VGD_SWEEP_NAME() {
   Mesh *pm = pmy_pack->pmesh;
@@ -96,24 +93,13 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // closure_consistency: the face sums in the sweep (ScSlabFaceSum), per shell from the
   // rays' x1 scalars in vgd_rgs (two shells: the next shell's interior may run while a
   // shell is summed); zeroed per pass, so only a set's last x1 pass counts
-  const bool sfs_ = cln_consist || hr_gdc;   // (hrflux gd consistency: the tilt's sums)
+  const bool sfs_ = true;   // (the gd consistency tilt's sums)
   const bool x1pr_ = vet_x1per;
   const int nmbt_ = nmb1 + 1;
   if (sfs_ && !vgd_xff_prep) {ScSlabFaceZero();}
   auto rgs_ = vgd_rgs;
 #endif
-#if VET_VGD_SWEEP_FS
-  // closure_consistency: the face sums in the sweep (ScSpFaceSum), per shell from the
-  // rays' scalars in vgd_rgs (two shells, as the slab's)
-  const int nmbt_ = nmb1 + 1;
-  if (!vgd_xff_prep) {ScSpFaceZero(vgd_cur);}
-  auto rgs_ = vgd_rgs;
-#define VET_VGD_FSP(q) (&gq[q])
-#define VET_VGD_XRG(a) , a   // (the fused sets: each its own scalars)
-#else
-#define VET_VGD_FSP(q) nullptr
 #define VET_VGD_XRG(a)
-#endif
   // the fused sweep counts as two sweeps, a list-only preparation as none
   if (!vgd_xff_prep) {vgd_hsweep += vgd_xff_now ? 2 : 1;}
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies
@@ -219,9 +205,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
-#if VET_VGD_SWEEP_FS
-    ScSpFacePass(vgd_cur);
-#endif
     auto isc_ = vgd_isc;
 #define VET_VGD_BODY_NAME body
 #define VET_VGD_BODY_MIR 0
@@ -739,10 +722,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if VET_VGD_SWEEP_SLAB
       if (sfs_) {ScSlabFaceSum(i, l, lv, inw);}
 #endif
-#if VET_VGD_SWEEP_FS
-      ScSpFaceSum(i, l, lv, inw, vgd_cur, false);
-      if (xffs) {ScSpFaceSum(i, l, lv, inw, vgd_cur, true);}   // (the other set's)
-#endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band
         // (inward pass), its interior back to the compact slab, lend the next shell a
@@ -851,15 +830,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
 #endif
   }
-#if VET_VGD_SWEEP_FS
-  // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
-  if (vgd_nb1 > 1) {
-    ScSpFaceX1(false);
-    if (xffs) {ScSpFaceX1(true);}
-  }
-#endif
   ScRingSweepEnd();
   vgd_lvgate = false;
 }
-#undef VET_VGD_FSP
 #undef VET_VGD_XRG

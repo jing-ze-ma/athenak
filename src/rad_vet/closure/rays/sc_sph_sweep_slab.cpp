@@ -26,16 +26,13 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
-#include "rad_vet/closure/rays/sc_sph_facesum.hpp"
 
 namespace radvet {
 
-#define VET_VGD_SWEEP_FS 0
 #define VET_VGD_SWEEP_NAME ScSweepSlab
 #define VET_VGD_SWEEP_SLAB 1
 #include "rad_vet/closure/rays/sc_sph_sweep_shell.inc"
 #undef VET_VGD_SWEEP_NAME
 #undef VET_VGD_SWEEP_SLAB
-#undef VET_VGD_SWEEP_FS
 
 }  // namespace radvet

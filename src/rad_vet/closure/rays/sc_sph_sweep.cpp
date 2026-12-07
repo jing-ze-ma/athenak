@@ -41,7 +41,6 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
-#include "rad_vet/closure/rays/sc_sph_facesum.hpp"
 
 namespace radvet {
 
@@ -58,23 +57,15 @@ void RadiationVet::ScSweep() {
     ScSweepSlab();
     return;
   }
-  // closure_consistency: the face sums in the sweep (rays/sc_sph_facesum.cpp)
-  vgd_spfs = ScSpFsOn() && !vgd_tdnm;   // (the sdirk2 accept: no face sums)
-  if (vgd_spfs) {
-    ScSweepSpFs();
-    return;
-  }
   ScSweepSp();
 }
 
 // one shell sweep per translation unit (they compile in parallel):
-// ScSweepSlab in sc_sph_sweep_slab.cpp, ScSweepSpFs in sc_sph_sweep_fs.cpp
-#define VET_VGD_SWEEP_FS 0
+// ScSweepSlab in sc_sph_sweep_slab.cpp
 #define VET_VGD_SWEEP_NAME ScSweepSp
 #define VET_VGD_SWEEP_SLAB 0
 #include "rad_vet/closure/rays/sc_sph_sweep_shell.inc"
 #undef VET_VGD_SWEEP_NAME
 #undef VET_VGD_SWEEP_SLAB
-#undef VET_VGD_SWEEP_FS
 
 }  // namespace radvet

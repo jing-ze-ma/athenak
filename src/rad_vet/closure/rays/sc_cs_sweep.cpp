@@ -39,7 +39,6 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
-#include "rad_vet/closure/rays/sc_sph_facesum.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -50,20 +49,9 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScCsSweep
 //! \brief one sweep (inward then outward) of every direction on the cubed sphere:
-//! the ScSweep body with the cs upwind stencil; closure_consistency: the variant that
-//! makes the r-face sums (rays/sc_sph_facesum.cpp)
+//! the ScSweep body with the cs upwind stencil
 
 void RadiationVet::ScCsSweep() {
-  vgd_spfs = ScSpFsOn();
-  if (vgd_spfs) {
-    ScCsSweepT<true>();
-  } else {
-    ScCsSweepT<false>();
-  }
-}
-
-template <bool FS>
-void RadiationVet::ScCsSweepT() {
   if (vgd_xff_prep) {return;}   // nothing to prepare (lists made below)
   // vet_gd_rotate_xfade_fuse: the next set (own intensities vgd_i_xb, tables, lists)
   // is swept in the same shell kernels
@@ -110,10 +98,6 @@ void RadiationVet::ScCsSweepT() {
   auto cx1f = pmy_pack->pcoord->xx1f;
   const Real lcr = log(kVetCornerRatio);
   vgd_hsweep += xffs ? 2 : 1;
-  // closure_consistency (FS): the rays' r-face scalars of two shells (ScSpFaceSum)
-  if constexpr (FS) {ScSpFaceZero(DevExeSpace());}
-  auto rgs_ = vgd_rgs;
-  const int nmbt_ = nmb1 + 1;
   // compact lists of this set (built on first sweep); a remote read missing from the
   // read mask is fatal below
   const bool ccl = vgd_cscomp;
@@ -314,7 +298,6 @@ void RadiationVet::ScCsSweepT() {
   ScRingSweepBegin(xffs);   // the other set's array second
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
-    if constexpr (FS) {ScSpFacePass(DevExeSpace());}
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int s = 0; s < nst; ++s) {
@@ -417,7 +400,6 @@ void RadiationVet::ScCsSweepT() {
           auto mr_ = vgd_tabd.mr;
           auto vi_ = vgd_i_xb;
           const ScTdK tdk_{};   // (the TD rays: the next set steady, HrTdKeep)
-          auto rgs_ = vgd_rgs_xb;
           auto msk_ = vgd_cscl[(xcurb >= 0) ? xcurb : vgd_cscur].msk;
 #define VET_VGDCS_SHELL_NAME shellx_
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
@@ -460,10 +442,6 @@ void RadiationVet::ScCsSweepT() {
       }   // !xffs
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
 #undef VET_VGDCS_LAUNCHN
-      if constexpr (FS) {   // the shell's r-face sums (the fused sweep: both sets')
-        ScSpFaceSum(i, l, lv, inw, DevExeSpace(), false);
-        if (xffs) {ScSpFaceSum(i, l, lv, inw, DevExeSpace(), true);}
-      }
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back
         // to the compact slab; the next shell gets a slab after this exchange
@@ -539,8 +517,6 @@ void RadiationVet::ScCsSweepT() {
       ScRingFlush();
     }
   }
-  // several MeshBlocks along r: the faces between levels (ScSpFaceX1)
-  if (FS && nst > 1) {ScSpFaceX1(false);}
   ScRingSweepEnd();
   Kokkos::fence();
   if (ccl) {
