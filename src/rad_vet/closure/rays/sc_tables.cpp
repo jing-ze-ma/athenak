@@ -656,7 +656,7 @@ void RadiationVet::ScTables(const Real alpha) {
   }
   if (H.nthx > 0 && !vgd_wst &&
       pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic) {
-    // a theta-periodic mesh: its clean theta seam face is one-frame (a net F_theta); a
+    // a theta-periodic mesh: its theta seam face is one-frame (a net F_theta); a
     // reflecting theta wall has no seam face
     ScFatal("theta-periodic wedge: the theta wall maps are inexact (" +
             std::to_string(H.nthx) + " of " + std::to_string(nmap) + " direction maps); "

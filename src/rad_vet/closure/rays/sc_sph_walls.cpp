@@ -145,10 +145,10 @@ void RadiationVet::ScX1Hand(const bool up) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTopMirror
-//! \brief reflecting outer x1 (clean scheme): the inflow of every inward direction at
-//! the top face = the top cell's last-sweep intensity in the specular image
-//! n - 2 (n . r) r (nearest set direction), scaled so the inflow returns the outflow's
-//! radial flux; the top cell's isotropic E when there is no outflow yet
+//! \brief reflecting outer x1: the inflow of every inward direction at the top face =
+//! the top cell's last-sweep intensity in the specular image n - 2 (n . r) r (nearest
+//! set direction), scaled so the inflow returns the outflow's radial flux; the top
+//! cell's isotropic E when there is no outflow yet
 
 void RadiationVet::ScTopMirror() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -177,9 +177,9 @@ void RadiationVet::ScTopMirror() {
   auto vi_ = vgd_i;
   auto iw_ = iw;
   auto xf_ = vgd_x1f;
-  // clean sc rays: the last build's top shell from its copy cln_top (kept in restart
-  // files; ring: the set's slot), else the top cell's E. cln_top holds either
-  // every direction per cell (older files) or n1 per packed slot
+  // the last build's top shell from its copy cln_top (kept in restart files; ring:
+  // the set's slot), else the top cell's E. cln_top holds either every direction per
+  // cell (older files) or n1 per packed slot
   auto fi_ = cln_top;
   const int ns = cln_ring ? 2 : 1, n1 = fi_.extent_int(4);
   const bool all = (fi_.extent_int(1) == ns*n);
@@ -236,10 +236,10 @@ void RadiationVet::ScTopCopy() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScInnerMirror
-//! \brief reflecting inner x1 (clean scheme), after the inward pass: per column of the
-//! first shell, inward radial flux / outward flux of its specular images (nearest set
-//! directions, robust to round-off): the scale of the mirrored inner-face inflow
-//! (1 where either vanishes)
+//! \brief reflecting inner x1, after the inward pass: per column of the first shell,
+//! inward radial flux / outward flux of its specular images (nearest set directions,
+//! robust to round-off): the scale of the mirrored inner-face inflow (1 where either
+//! vanishes)
 
 void RadiationVet::ScInnerMirror() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;

@@ -94,7 +94,7 @@ void RadiationVet::ScInit() {
   if (ibc_x1max != VET_IBC_MARSHAK &&
       !(ibc_x1max == VET_IBC_REFLECT || ibc_x1max == VET_IBC_OUTFLOW) &&
       !(vgd_slab == 1 && vet_x1per)) {
-    // the sweep has a vacuum top, or a mirror (ScTopMirror) for the clean scheme
+    // the sweep has a vacuum top, or a mirror (ScTopMirror)
     ScFatal("outer x1 needs implicit_bc_x1max = marshak or "
             "reflect with scheme = clean");
   }
@@ -362,16 +362,16 @@ void RadiationVet::ScInit() {
       }
     }
     vgd_mir = dev(img(std::cos(2.0*pc), std::sin(2.0*pc), -1.0, 1.0), "vet_gd_wall_sym");
-    // inexact phi wall map (the turn by the period is not a set map): the clean
-    // scheme's seam faces in both frames (RayFaceSums)
+    // inexact phi wall map (the turn by the period is not a set map): the seam faces in
+    // both frames (RayFaceSums)
     vgd_wsw = pm->mesh_size.x3max - pm->mesh_size.x3min;
     const std::vector<int> pw = img(std::cos(vgd_wsw), std::sin(vgd_wsw), 1.0, 1.0);
     vgd_wsx = *std::min_element(pw.begin(), pw.end()) < 0;
   }
   if (vgd_wst) {
-    // vet_gd_theta_seam_sym: the clean scheme's theta seam faces in both frames, with the
-    // equatorial mirror (a theta wedge centred on the equator).  A turn about z keeps the
-    // set's equatorial mirror (the permutation of every turned set); a 3-D one does not
+    // vet_gd_theta_seam_sym: the theta seam faces in both frames, with the equatorial
+    // mirror (a theta wedge centred on the equator).  A turn about z keeps the set's
+    // equatorial mirror (the permutation of every turned set); a 3-D one does not
     if (!vgd_wint || (ScRotOn() && vgd_rot3) ||
         std::fabs(pm->mesh_size.x2min + pm->mesh_size.x2max - M_PI) > 1.0e-12) {
       ScFatal("vet_gd_theta_seam_sym needs a theta wedge centred on the equator, "
@@ -615,7 +615,7 @@ void RadiationVet::ScInit() {
   {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
-    // remote side; without the cs compact lists the clean sc rays keep the ragged band
+    // remote side; without the cs compact lists the rays keep the ragged band
     if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
@@ -633,7 +633,7 @@ void RadiationVet::ScInit() {
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
   // combinations the fused sweep never covers (ScXffOk) keep two sweeps and no
-  // second array (the clean ring, RingMoments, sweeps one set at a time)
+  // second array (the ring, RingMoments, sweeps one set at a time)
   if (vgd_xff && ((cln_ring && !(cln_rfuse && cln_ring == 1 &&
                                           ibc_x1max != VET_IBC_REFLECT)) ||
                   (vgd_gband && !vgd_raw) || vgd_nb1 > 1)) {

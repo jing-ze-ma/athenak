@@ -267,7 +267,7 @@ void ScCand(const int m, const int k, const int j, const int d, const int i, con
   } else if (p2 > t2 - tol) {
     box(i, 2.0*zr, d);                      // a turned ray
   }
-  // reflecting inner face (clean scheme, imir): the first shell's inward intensity at
+  // reflecting inner face (imir): the first shell's inward intensity at
   // the face point in the specular image direction (every direction within 1e-9 of it)
   if (imir && l == lcut && p2 <= t2*(1.0 + 1.0e-13) + tol) {
     const Real ds = zr - sqrt(fmax(t2 - p2, 0.0));
