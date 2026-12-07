@@ -114,21 +114,21 @@ void RadiationVet::WriteBack() {
   GhostFill(cln_w, CLW_X, 1);
   CsLateralStress(CLW_X);
   SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = cln_split;   // clean_stag_split: the faces store the momentum state
+  xh.hi = cln_split;   // split: the faces store the momentum state
   auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
   if (marena_k2 && t2_solve == VET_T2S_STAGE1) {   // (as its own allocation: 0 elsewhere)
     Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
     Kokkos::deep_copy(DevExeSpace(), t2pf2, 0.0);
   }
-  // h div Phi of the solution (CLW_Q) before the F solve below moves the memory d
-  // (clean_stag_fkin): E takes the residual of the operator it was solved with; with
-  // clean_stag_split also the cell flux of Phi (the faces keep F^H)
+  // h div Phi of the solution (CLW_Q) before the F solve below moves the memory d: E
+  // takes the residual of the operator it was solved with; split: also the cell flux of
+  // Phi (the faces keep F^H)
   auto u0_ = u0;
   // face tie: each shared face's CLF_PT the lower gid's (CsFaceTie), so energy
   // telescopes across MeshBlock faces and the periodic wraps
   CsFaceTie(1, CLF_PT);
   LayerMatch(cln_fc1, CLF_PT);
-  // clean_stag_xdonor: the cell flux (radiation momentum) of the central cross flux and
+  // the cell flux (radiation momentum) of the central cross flux and
   // face sources, as the gas momentum's stress: Phi's donor form equals it only at the
   // exact fixed point of q
   SolveArgs xc = x;
@@ -358,7 +358,7 @@ void RadiationVet::WriteBack() {
         fr(m,n,k,j,i) = s*dr[n];
         fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
         if (n >= x.nf) continue;
-        // (hrflux: no face F; the gas takes the cell force, each half cell its half)
+        // (x.hr: no face F; the gas takes the cell force, each half cell its half)
         if (x.hr) {
           cf[0] = cf[1] = 0.5*dr[n];
         } else {
@@ -381,7 +381,7 @@ void RadiationVet::WriteBack() {
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, &dlz);
-      if (lzb && x.hr && (x.cub || x.sph)) {   // (hrflux: trunk dlz -V R (dF/c^2+dp)_phi)
+      if (lzb && x.hr && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
         Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         Real fp = 0.0, dp = 0.0;
         const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
@@ -415,9 +415,9 @@ void RadiationVet::WriteBack() {
       }
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
-      if (lzb) lzw(m,k,j,i) = dlz;   // clean_cs_lz_abs = 2: LzBook
-      if (lzr && x.hr) {   // (hrflux: the torque of its rows' physical x1 faces, HrPi's
-        // phi flux with HrLever's lever, as HrBooks: Lz_rflx)
+      if (lzb) lzw(m,k,j,i) = dlz;   // (LzBook)
+      if (lzr && x.hr) {   // (the torque of its rows' physical x1 faces, HrPi's phi
+        // flux with HrLever's lever, as HrBooks: Lz_rflx)
         Real rb = 0.0;
         for (int s = 0; s < 2 && !x.vzero; ++s) {
           if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
@@ -451,7 +451,7 @@ void RadiationVet::WriteBack() {
       Real div = DivF(x, 0, m, k, j, i, f1(m,k,j,i), f1(m,k,j,i+1));
       if (multi_d) div += DivF(x, 1, m, k, j, i, f2(m,k,j,i), f2(m,k,j+1,i));
       if (three_d) div += DivF(x, 2, m, k, j, i, f3(m,k,j,i), f3(m,k+1,j,i));
-      // clean_stag_split: the faces store F^H, E moved by the energy flux; esrc is the
+      // split: the faces store F^H, E moved by the energy flux; esrc is the
       // radiation's external source (the gas takes the exchange only)
       den = -(e - x.w(m,CLW_EO,k,j,i)) - ((xh.hi || x.sph || x.cub) ?
             x.w(m,CLW_Q,k,j,i) : h*div) + (eso ? h*es(m,k,j,i) : 0.0);
@@ -471,7 +471,7 @@ void RadiationVet::WriteBack() {
         // little where the exchange is stiff).  wpa: E pays fref_wacc; the slope keeps no
         // payment (wex: FrefWaccStage) or the payment wr, re-applied by the next stages
         const Real wp = wpa ? fra*wc(m,k,j,i) : wr;
-        // clean_gas_tfloor: the gas eint changes by that of its T root (>= tfloor),
+        // the gas eint changes by that of its T root (>= tfloor),
         // e(rho, T) - eint, not by the exchange (two terms ~E >> eint where r ~ 1):
         // positive by construction; E takes all the rest.  The floor only here (inside
         // the Newton passes it caused 2-cycles); a root below it raises the gas to
@@ -623,11 +623,11 @@ void RadiationVet::WriteBack() {
       Real fv[3];
       CellVector(x, m, k, j, i, c, fv);
       ToHydroFrame(x, m, k, j, i, fv);
-      Real hv[3] = {0.0, 0.0, 0.0};   // (hrflux: the cell F rows', frame of y on cs)
+      Real hv[3] = {0.0, 0.0, 0.0};   // (the cell F rows', frame of y on cs)
       for (int d = 0; d < 3 && x.hr; ++d) hv[d] = x.hrf(m,d,k,j,i);
       if (x.hr) ToHydroFrame(x, m, k, j, i, hv);
       for (int d = 0; d < 3; ++d) {
-        u0_(m,VET_F1+d,k,j,i) = x.hr ? hv[d] : fv[d];   // (hrflux: cell F)
+        u0_(m,VET_F1+d,k,j,i) = x.hr ? hv[d] : fv[d];   // (x.hr: cell F)
         if (!xh.hi) phq(m,d,k,j,i) = fv[d];   // no split: Phi is the face momentum
       }
     }

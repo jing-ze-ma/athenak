@@ -4,7 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_flux.cpp
-//! \brief C's fluxes of a given E: the cell F rows (HrCellFlux), the face energy flux
+//! \brief the fluxes of a given E: the cell F rows (HrCellFlux), the face energy flux
 //! (HrFaceF), the energy and momentum books (HrBooks) and the ring sums (HrRingSums).
 //!
 //!  called from: rad_vet_newton.cpp, rad_vet_update.cpp, rad_vet_tasks.cpp
@@ -47,11 +47,11 @@ static void HrRingPut(const SolveArgs &x, const DvceArray5D<Real> &rg, const Rea
 
 //----------------------------------------------------------------------------------------
 //! \fn void HrRingSums
-//! \brief hrflux: per ring of the root grid (the cells of one global (x1, x2) index along
+//! \brief per ring of the root grid (the cells of one global (x1, x2) index along
 //! x3; shell: of one global x1 index), the sums of a(m,c,k,j,i) (active cells from 0),
 //! c = 0, 1, into b(m,c,j,i) (shell: j = 0), every cell term deposited exactly
 //! (repro::ReproSum, merged over the ranks): the same bits for every MeshBlock layout
-//! and rank count; tq: the rings' sum of a0.  Uniform root grid (hrflux: no SMR/layers).
+//! and rank count; tq: the rings' sum of a0.  Uniform root grid (no SMR/layers).
 
 static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Real> &a,
                        DvceArray4D<Real> &b, Real &tq, const bool dev = false) {
@@ -211,7 +211,7 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
-//! \brief hrflux (the qd LO, tdholo/QD_RECIPE.md): with E = work vector e, the cell F of
+//! \brief the qd LO: with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
 //!   (F - F^n)/(c^2 h) + div Pi + chi_T (F - a E)/c = beta (kP a T^4 - kE E)
 //! with the faces' momentum fluxes Pi (HrPi), so the momentum is exact; spherical polar:
@@ -273,16 +273,16 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
-      // the beta term HrBeta, as the trunk's face rows: a moving opaque cell carries a E)
+      // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.hrf(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
-      // faces' mean w; its momentum is not exact, the USER's thin-share exception;
+      // faces' mean w; its momentum is not exact (the thin-share exception);
       // sph phi's L_z: ring, as cs)
-      if (!x.cub) {   // (sph and the slab, csc and gd rays)
+      if (!x.cub) {   // (sph and the slab)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
         Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i);
-        // (a reflecting face (FaceSource's F = 0): the trunk's cell F, CellVector's mean of
-        // its faces, the other face's energy flux; not c E g of a lagged g)
+        // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
+        // faces, the other face's energy flux; not c E g of a lagged g)
         const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
         const bool rl = c < x.nf && p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
                         FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
@@ -292,8 +292,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
           tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
                FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
         }
-        // (the rate sx/(1 - w): continuous into w = 1's F = T, as the trunk's blend of
-        // its faces; a jump there loses the sdirk2 order where w reaches 1, order_time)
+        // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
+        // sdirk2 order where w reaches 1)
         const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
         const Real df = (w < 1.0) ?
             w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.hrf(m,c,k,j,i))/(dd + w*sw) :
@@ -403,24 +403,23 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrFaceF
-//! \brief hrflux_face_f (TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2), at WriteBack: each
-//! face's F (CLF_N, WriteBack's f0x) is the energy flux Phi that moved E (CLF_PT;
-//! FaceFlux on physical faces), so the energy flux is the momentum F exactly; inner faces
-//! keep the telegraph branch's flux (HrBranch) as the next step's memory F_v (CLF_N + 3),
-//! a converged solve's only; a sdirk2 stage's also its slope (CLF_KD, CLF_KD + 1), as
-//! clean_stag_fkin's d (FluxMemoryInc), and both tied across MeshBlock faces (CsFaceTie).
+//! \brief at WriteBack: each face's F (CLF_N, WriteBack's f0x) is the energy flux Phi
+//! that moved E (CLF_PT; FaceFlux on physical faces), so the energy flux is the momentum
+//! F exactly; inner faces keep the telegraph branch's flux (HrBranch) as the next step's
+//! memory F_v (CLF_N + 3), a converged solve's only; a sdirk2 stage's also its slope
+//! (CLF_KD, CLF_KD + 1), both tied across MeshBlock faces (CsFaceTie).
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share
 
 void RadiationVet::HrFaceF() {
-  // (the memory's donor E_k at a MeshBlock face: its ghosts, as the face tie's owner reads
-  // them; an sdirk2 stage's last E_k has none yet)
+  // (the memory's donor E_k at a MeshBlock face: its ghosts, as the face tie's owner
+  // reads them; an sdirk2 stage's last E_k has none yet)
   GhostFill(cln_w, CLW_EK, 1, 0, 1);
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
-  x.xq = -1;   // (xdonor: the central cross flux, as WriteBack's xc; else F_v has none)
+  x.xq = -1;   // (the central cross flux, as WriteBack's xc; else F_v has none)
   SolveArgs xz = x;
-  xz.wz = true;   // (hrflux_trunk_telegraph: the telegraph branch, FaceFlux at w = 0)
+  xz.wz = true;   // (the telegraph branch, FaceFlux at w = 0)
   const bool dok = cln_dok, ff = hr_ff, tt = hr_tt;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
@@ -432,7 +431,7 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const bool b = IsBoundaryFace(x, dir, m, k, j, i);
       const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      // (hrflux_trunk_telegraph: the trunk's memory G, its face flux, of the (1 - w) branch)
+      // (tt: the memory G, the face flux of the (1 - w) branch)
       const Real v = b ? 0.0 : (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
                                    : HrBranch(x, CLW_X, dir, m, k, j, i));
       if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
@@ -464,11 +463,10 @@ void RadiationVet::HrFaceF() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrBooks
-//! \brief hrflux: the solve's energy and momentum books (phase 0 before it, 1 after):
+//! \brief the solve's energy and momentum books (phase 0 before it, 1 after):
 //!   res_E = d sum V (E + gas total energy) + h sum_bnd A Phi_out,
-//!   res_p = d sum V F/c^2 + sum V dm_gas + h sum_bnd A Pi_out (each component: dm_gas
-//!   the gas's share as CellMomentumChange gives it (h chi_T F/c), also where the gas is
-//!   frozen;
+//!   res_p = d sum V F/c^2 + sum V dm_gas + h sum_bnd A Pi_out (each component; dm_gas
+//!   the gas's share as CellMomentumChange gives it, h chi_T F/c, also for frozen gas;
 //!   sph: less h sum V HrCurv, phi as L_z with HrLever's levers; cs: x, y and L_z),
 //! relative to the sums of their magnitudes; printed once per solve (rank 0)
 
@@ -527,7 +525,7 @@ void RadiationVet::HrBooks(const int phase) {
         return;
       }
       if (!bnd) return;
-      if (c > 0) {   // (the gas's share as it takes it: CellMomentumChange, callers' frame)
+      if (c > 0) {   // (the gas's share as it takes it: CellMomentumChange)
         Real dm[3], mg[3];
         CellMomentumChange(x, CLW_X, m, k, j, i, dm, mg);
         const Real g = (x.cub && c == 3) ? x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*dm[1] -
