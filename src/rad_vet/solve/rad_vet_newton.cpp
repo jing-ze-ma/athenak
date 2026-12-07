@@ -47,18 +47,15 @@ static void ReduceMax(Real &a, Real &b, Real &c) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void VelocityCell
-//! \brief VelocityUpdate's cell (k,j,i): the momentum change (CLW_DM), the advective
-//! coefficients of the new velocity if fa (CLW_A1), and the maxima of |dv|, |v| and the
-//! force scale
+//! \brief VelocityUpdate's cell (k,j,i): the momentum change (CLW_DM) and the maxima of
+//! |dv|, |v| and the force scale
 
 KOKKOS_INLINE_FUNCTION
 static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
-                         const SolveArgs &xa,
                          const DvceArray5D<Real> &uh,
                          const int fref, const DvceArray5D<Real> &fr,
                          const DvceArray4D<Real> &aref, const bool cap,
                          const DvceArray5D<Real> &op, const Real arad_,
-                         const bool fa,
                          const int m, const int k, const int j, const int i,
                          Real &dv_max, Real &v_max, Real &fv_max) {
   const Real d = uh(m,IDN,k,j,i);
@@ -88,11 +85,6 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
     v2 += SQR((pg[dir] + dm)/d);
   }
   v_max = fmax(v_max, std::sqrt(v2));
-  if (!fa) return;
-  Real v[3], a[3];
-  for (int n = 0; n < 3; ++n) v[n] = (pg[n] + x.w(m,CLW_DM+n,k,j,i))/d;
-  AdvectCoeff(xa, m, k, j, i, v, a);
-  for (int n = 0; n < 3; ++n) x.w(m,CLW_A1+n,k,j,i) = a[n];
 }
 
 //----------------------------------------------------------------------------------------
@@ -409,11 +401,8 @@ Real RadiationVet::VelocityUpdate() {
   auto fr = cln_fref;
   auto aref = arad_ref;
 
-  auto xa = x;
-  xa.cub = false;
   Real dvmax = 0.0, vmax = 0.0, fvmax = 0.0;
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
-             const SolveArgs *pxa = DevArgs(xa, 4);)
+  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);)
   auto cell = KOKKOS_LAMBDA(const int idx, int &m, int &k, int &j, int &i) {
     m = idx/nkji;
     k = (idx - m*nkji)/nji + ks;
@@ -422,11 +411,11 @@ Real RadiationVet::VelocityUpdate() {
   };
   AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
   KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max) {
-    CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh, &xa = *pxa;)   // device memory
+    CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // device memory
     int m, k, j, i;
     cell(idx, m, k, j, i);
-    VelocityCell(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, false, m,
-                        k, j, i, dv_max, v_max, fv_max);
+    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, m, k, j, i, dv_max, v_max,
+                 fv_max);
   }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
   ReduceMax(dvmax, vmax, fvmax);
   FaceDrag(false, false, false);   // this dm's coefficients
