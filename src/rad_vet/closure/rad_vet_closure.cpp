@@ -122,6 +122,22 @@ void RadiationVet::ClosureEddington() {
 //! the stage-1 solve's pass 1)
 
 void RadiationVet::ClosureIterate() {
+  IterateState();
+  // (hrflux_rays_td: the rays' stage 1 from I^n, q = 1/(c g dt): the trunk's stage-1
+  // set; SDIRK2 rays keep its stage vector, HrTdKeep)
+  if (hr_td) vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  vgd_tds1 = hr_td;
+  TraceRays();
+  vgd_tds1 = false;
+  vgd_tdq = 0.0;
+  ClosureFill();
+  GhostFill(cln_s, 0, cln_s.extent_int(1));
+  cln_havec = false;
+  cln_cip = true;
+}
+
+// (the rays' state: the Newton iterate's E and T, u0's F)
+void RadiationVet::IterateState() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -138,17 +154,6 @@ void RadiationVet::ClosureIterate() {
     iw_(m,VET_IW_F2,k,j,i) = u0_(m,VET_F1+1,k,j,i);
     iw_(m,VET_IW_F3,k,j,i) = u0_(m,VET_F1+2,k,j,i);
   });
-  // (hrflux_rays_td: the rays' stage 1 from I^n, q = 1/(c g dt): the trunk's stage-1
-  // set; SDIRK2 rays keep its stage vector, HrTdKeep)
-  if (hr_td) vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
-  vgd_tds1 = hr_td;
-  TraceRays();
-  vgd_tds1 = false;
-  vgd_tdq = 0.0;
-  ClosureFill();
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
-  cln_havec = false;
-  cln_cip = true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -157,9 +162,17 @@ void RadiationVet::ClosureIterate() {
 //! new state, re-anchored to its E (CscStep): the rays the next step's closure reads
 
 void RadiationVet::HrSweep() {
-  PredictState(false);
+  RayBuild();
+}
+
+// a formal solution of the current state; hrflux_rays_td's I^{n+1} build (q > 0) of the
+// Newton iterate's (IterateState, as the trunk's re-trace), not of u0, whose write-back
+// of the solve's residual the rays would keep in I^n
+void RadiationVet::RayBuild() {
+  const bool it = hr_td && vgd_tdq > 0.0;
+  if (it) {IterateState();} else {PredictState(false);}
   TraceRays();
-  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
 }
 
 //----------------------------------------------------------------------------------------
@@ -175,11 +188,7 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
 
-  if (solve) {
-    PredictState(false);
-    TraceRays();
-    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-  }
+  if (solve) RayBuild();
 
   auto cs = cln_s;
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
@@ -729,9 +738,7 @@ void RadiationVet::HrTdAccept() {
   // makes it again, so the dump and the builds hold one array)
   if (!hr_tdb) vgd_tdp = DvceArray5D<Real>();
   if (sd) {
-    PredictState(false);
-    TraceRays();
-    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+    RayBuild();
     cln_havec = false;
   } else {
     ClosureAfterSolve();
