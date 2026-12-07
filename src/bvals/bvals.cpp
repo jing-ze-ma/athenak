@@ -98,7 +98,15 @@ MeshBoundaryValues::~MeshBoundaryValues() {
 //! NOTE2: work here cannot be done in MeshBoundaryValues constructor since it calls pure
 //! virtual functions that only get instantiated when the derived classes are constructed
 
+void MeshBoundaryValues::CheckNvar(const int nvar, const char *fn) const {
+  if (nvar <= nvar_cap) return;   // (no silent overrun of the buffers)
+  std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+            << fn << ": " << nvar << " variables, the buffers hold " << nvar_cap << std::endl;
+  std::exit(EXIT_FAILURE);
+}
+
 void MeshBoundaryValues::InitializeBuffers(const int nvar) {
+  nvar_cap = nvar;
   // allocate memory for inflow BCs (but only if domain not strictly periodic)
   if (!(pmy_pack->pmesh->strictly_periodic)) {
     Kokkos::realloc(u_in, nvar, 6);

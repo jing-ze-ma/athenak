@@ -29,6 +29,7 @@
 //! \brief Posts non-blocking receives (with MPI) for boundary communications of vars.
 
 TaskStatus MeshBoundaryValues::InitRecv(const int nvars, const int vmask) {
+  CheckNvar((vmask != 0) ? __builtin_popcount(vmask) : nvars, "InitRecv");
 #if MPI_PARALLEL_ENABLED
   // detfence-1020: the receive buffers are still READ by the previous exchange's unpack
   // kernel (queued on the device stream, not yet run when the host gets here), and a
