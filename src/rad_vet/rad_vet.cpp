@@ -5,14 +5,7 @@
 //========================================================================================
 //! \file rad_vet.cpp
 //! \brief RadiationVet constructor: reads the <rad_vet> keys, checks them and allocates
-//! the module's arrays.
-//!
-//!  called from: rad_vet_rhs.cpp, rad_vet_steady.cpp, rad_vet_update.cpp,
-//!    driver/driver.cpp, pgen/box_convection.cpp, pgen/ry_per_accretor.cpp,
-//!    pgen/star_vet.cpp, pgen/tests/rad_vet_rhse.cpp, pgen/tests/rad_vet_tests2.cpp
-//!  calls into: rad_vet_geometry.cpp, rad_vet_ledger.cpp, rad_vet_params.cpp,
-//!    rad_vet_params_closure.cpp, rad_vet_params_implicit.cpp, rad_vet_params_matter.cpp,
-//!    rays/sc_cart_setup.cpp
+//! the module's arrays; the well-balanced force reference (FrefLevel*).
 
 #include <float.h>
 
@@ -53,14 +46,13 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     coarse_u0("vet_coarse_u0",1,1,1,1,1),
     uflx("vet_uflx",1,1,1,1,1),
     pmy_pack(ppack) {
-  // (1) parameters
   c_light = pin->GetReal("rad_vet","c_light");
   if (!(c_light > 0.0)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/c_light must be positive" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  chat = c_light;   // (no reduced speed of light: chat_over_c was removed)
+  chat = c_light;   // no reduced speed of light
   // transport: implicit only
   {std::string tr = pin->GetOrAddString("rad_vet","transport","explicit");
   if (tr.compare("implicit") != 0) {
@@ -70,7 +62,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     std::exit(EXIT_FAILURE);
   }
   }
-  // (2) keys and checks, in this order (it is the order of the parameter dump)
+  // keys and checks, in this order (the order of the parameter dump)
   ReadSchemeKeys(pin);    // rad_vet_params.cpp
   CheckGeometry(pin);     // rad_vet_geometry.cpp
   ReadMatterKeys(pin);    // rad_vet_params_matter.cpp
@@ -131,8 +123,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   ImplicitInit(pin);
   // clean sc rays with a reflecting top: the mirror reads the last build
   cln_scmem = vgd_on && sph_geom && ibc_x1max == VET_IBC_REFLECT;
-  // the ray cut (RayCut): sc rays on 3-D sp, no reflecting top; rad_vet/ray_cut (default
-  // true), several MeshBlocks along x1 included
+  // ray_cut: the ray cut (RayCut), sc rays on 3-D sp without a reflecting top
   const Mesh *pm = ppack->pmesh;
   const bool ok = vgd_on && sph_geom && pm->three_d && !pm->multilevel && !cln_scmem &&
                   pin->GetOrAddBoolean("rad_vet", "ray_cut", true);
@@ -156,12 +147,12 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     CubedInit();
   }
 
-  // (5) boundary buffers
+  // boundary buffers
   pbval_u = new MeshBoundaryValuesCC(ppack, pin, false);
   // <mesh>/cs_seam_blockend = extend also on E, F (bvals_cc.cpp's along-seam resample)
   pbval_u->cs_blockend_ext_ = CsSeamBlockendExtend(ppack, pin);
   pbval_u->InitializeBuffers(VET_NVAR);
-  // (F2, F3) is the tangential pair; E and F1 (radial) are scalars.  Cubed sphere: F is
+  // (F2, F3) is the tangential pair; E and F1 (radial) are scalars. Cubed sphere: F is
   // in the frame of y (r_hat, theta_hat, phi_hat), the same at both sides of a seam
   pbval_u->SetVectorPairs(VET_NVAR, ppack->pmesh->use_cubed_sphere ?
                           std::vector<std::pair<int,int>>{} :
@@ -224,14 +215,11 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevel
 //! \brief force_reference = wb_level, at the end of each accepted step for the next one
-//! (every stage and solve of a step holds one reference: the work split and the ledger
-//! stay exact): arad_ref = <f_x1>/<rho>, f the radiation force density the step's last
-//! solve gave the gas (WriteBack's CellMomentumChange / h: chi F/c, thick and thin), over
-//! the cell's level set of Phi (here the global x1 shell, exact repro::ShellSums), where
-//! the pgen's WB window is open (else the pgen's a_ref0, cln_fref 2); the x1 walks take
-//! a_ref - a_ref0 as half-cell potentials (cln_fref 3 face to centre, 4 centre to
-//! face, WbRadPhi).  It needs the step's solve, so it is rst state (cln_fref, as
-//! wb_arad_md's); end = false (cycle start) only installs a restart's, once.
+//! (one reference per step keeps the work split and the ledger exact).
+//! arad_ref = <f_x1>/<rho> over the global x1 shell (exact repro::ShellSums), f the
+//! radiation force density of the step's last solve, inside the pgen's WB window (else
+//! a_ref0, cln_fref 2); cln_fref 3, 4: a_ref - a_ref0 as half-cell potentials (WbRadPhi).
+//! Restart state; end = false (cycle start) only installs a restart's, once
 
 void RadiationVet::FrefLevel(const bool end) {
   if (!fref_lvl) return;
@@ -242,12 +230,12 @@ void RadiationVet::FrefLevel(const bool end) {
   }
   auto fr = cln_fref;
   auto a = arad_ref;
-  if (!end) {   // (cycle start: a restart's reference, read with cln_fref, once)
+  if (!end) {   // cycle start: a restart's reference, read with cln_fref, once
     if (!cln_fref_set || fref_lvl_live) return;
     if (!cln_init) InitArrays();
     auto &ix = pmy_pack->pmesh->mb_indcs;
-    par_for("vet_frefl_rst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ix.ks, ix.ke,
-            ix.js, ix.je, ix.is, ix.ie,
+    par_for("vet_frefl_rst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ix.ks,
+            ix.ke, ix.js, ix.je, ix.is, ix.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       a(m,k,j,i) = fr(m,0,k,j,i);
     });
@@ -255,13 +243,14 @@ void RadiationVet::FrefLevel(const bool end) {
     fref_lvl_live = true;
     return;
   }
-  if (!fref_lvl_meas) return;   // (no solve with feedback this step: the reference stays)
+  if (!fref_lvl_meas) return;   // no solve with feedback this step: the reference stays
   fref_lvl_meas = false;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nr = x1rows::Rows(pmy_pack->pmesh);
   const int is = id.is, nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
-  if (!cln_fref_set) {   // (the pgen's a_ref, kept as the WB window's outside value)
-    par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
+  if (!cln_fref_set) {   // the pgen's a_ref, kept as the WB window's outside value
+    par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is,
+            id.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       fr(m,2,k,j,i) = a(m,k,j,i);
     });
@@ -271,14 +260,14 @@ void RadiationVet::FrefLevel(const bool end) {
   auto vol = pmy_pack->pcoord->volume;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto row = x1rows::Of(pmy_pack);
-  std::vector<Real> rs;   // (q = 2 n + row: n 0 rho a, 1 rho; per cell i)
+  std::vector<Real> rs;   // q = n nr + row: n 0 rho a, 1 rho; per cell i
   repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
                    KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                  const int i) {
     if (row(m) != q % nr) return 0.0;
     const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
     if (q >= nr) return v*d;
-    return v*fr(m,1,k,j,i);   // (rho a: the step's radiation force, WriteBack)
+    return v*fr(m,1,k,j,i);   // rho a: the step's radiation force (WriteBack)
   }, rs);
   DvceArray1D<Real> ab("vet_frefla", nr*nx1);
   auto hb = Kokkos::create_mirror_view(ab);
@@ -290,13 +279,15 @@ void RadiationVet::FrefLevel(const bool end) {
   Kokkos::deep_copy(ab, hb);
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
-  const Real x1w = pmy_pack->pmesh->mesh_size.x1min*(1.0 + 1.0e-12);   // (the wall shell)
-  const Real x1o = pmy_pack->pmesh->mesh_size.x1max*(1.0 - 1.0e-12);   // (the outer BC shell)
+  // the wall shell and the outer BC shell
+  const Real x1w = pmy_pack->pmesh->mesh_size.x1min*(1.0 + 1.0e-12);
+  const Real x1o = pmy_pack->pmesh->mesh_size.x1max*(1.0 - 1.0e-12);
   auto phc = fl.phicc_wb;
   par_for("vet_frefl", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    // out of the window, and the BC shells, keep a_ref0
     const bool out = (phc(m,k,j,i) > phx) || (rmx > 0.0 && x1v(m,i) > rmx) ||
-                     x1f(m,i) <= x1w || x1f(m,i+1) >= x1o;   // (the BC shells keep a_ref0)
+                     x1f(m,i) <= x1w || x1f(m,i+1) >= x1o;
     a(m,k,j,i) = out ? fr(m,2,k,j,i) : ab(i - is + nx1*row(m));
     const Real d = a(m,k,j,i) - fr(m,2,k,j,i);
     fr(m,0,k,j,i) = a(m,k,j,i);
@@ -320,7 +311,7 @@ void RadiationVet::FrefLevelMode() {
   const bool wba = fl.ph ? fl.ph->wb_all : (fl.pm ? fl.pm->wb_all : false);
   const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere;
   fref_lvl_phi = (fref_lvl_bins == 2) || (fref_lvl_bins == 0 && !sph);
-  if (fref_lvl_bins == 0 && sph && wba) {   // (a cell off its block's (ks, js) cell)
+  if (fref_lvl_bins == 0 && sph && wba) {   // count cells off their (ks, js) cell's Phi
     auto pc = fl.phicc0;
     auto &id = pm->mb_indcs;
     const int ks = id.ks, js = id.js;
@@ -353,18 +344,17 @@ void RadiationVet::FrefLevelMode() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevelPhi
-//! \brief FrefLevel of wb_level_bins = phi (wbphi/DESIGN.md): bins uniform in Phi =
-//! phicc0 over the window's range; exact per-bin sums (SlotAdd) of rho V, V f.n, rho V
-//! |grad Phi| (f = fref_lvl_f); Gamma = S_a/S_g, psi = -int Gamma dPhi (LvlPsi).  The
-//! reference in wb_arad_md's layout on every cell and ghost from Phi alone (cs seams, sp
-//! poles; the rst holds the ghosts): 3 + 2 d + s the half-cell psi differences (x1 less
-//! a_ref0's, which stays in phicc_wb), 0..2 -grad psi (cs: Cartesian).  Out of
-//! the window (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
+//! \brief FrefLevel of wb_level_bins = phi: bins uniform in Phi = phicc0 over the
+//! window's range; exact per-bin sums (SlotAdd) of rho V, V f.n, rho V |grad Phi|
+//! (f = fref_lvl_f); Gamma = S_a/S_g, psi = -int Gamma dPhi (LvlPsi). The reference in
+//! wb_arad_md's layout on every cell and ghost from Phi alone: 3 + 2 d + s the half-cell
+//! psi differences (x1 less a_ref0's), 0..2 -grad psi (cs: Cartesian). Out of the window
+//! (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
 //! end = false: before the first reference, a_ref0
 
 void RadiationVet::FrefLevelPhi(const bool end) {
   auto fr = cln_fref;
-  auto a0 = arad_ref;   // (phi mode never writes arad_ref)
+  auto a0 = arad_ref;   // phi mode never writes arad_ref
   if (!end) {
     if (fref_lvl_live) return;
     if (!cln_init) InitArrays();
@@ -430,7 +420,7 @@ void RadiationVet::FrefLevelPhi(const bool end) {
                                 q*((d == 1) ? x3v(m,k) : x3f(m,k+1)), f);
       for (int b = 0; b < 3; ++b) a[d][b] = r*(f[b] - e[b]);
     }
-    for (int d = 0; d < 3; ++d) {   // (c[d] = a[d+1] x a[d+2])
+    for (int d = 0; d < 3; ++d) {   // c[d] = a[d+1] x a[d+2]
       const int p = (d + 1)%3, n = (d + 2)%3;
       for (int b = 0; b < 3; ++b) {
         c[d][b] = a[p][(b + 1)%3]*a[n][(b + 2)%3] - a[p][(b + 2)%3]*a[n][(b + 1)%3];
@@ -542,8 +532,9 @@ void RadiationVet::FrefLevelPhi(const bool end) {
       }
     }
     grad(m, k, j, i, D, g);
-    if (cub) cubed_sphere::PanelToCart(pnl(m), 0.25*M_PI*x2v(m,j), 0.25*M_PI*x3v(m,k), u);
-    for (int b = 0; b < 3; ++b) fr(m,b,k,j,i) = in ? g[b] : a*u[b];   // (psi: all of f)
+    if (cub)
+      cubed_sphere::PanelToCart(pnl(m), 0.25*M_PI*x2v(m,j), 0.25*M_PI*x3v(m,k), u);
+    for (int b = 0; b < 3; ++b) fr(m,b,k,j,i) = in ? g[b] : a*u[b];   // psi: all of f
   });
   cln_fref_set = true;
   fref_lvl_live = true;
@@ -582,9 +573,13 @@ void RadiationVet::SetX2FaceFlux(const DvceArray3D<Real> &flo,
   ifx2_on = true;
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn RadiationVet::FrefWaccOn, FrefWaccStage, FrefWaccGam0, FrefWacc
+//! \brief force_reference_work = split: the accumulator of the reference work the gas
+//! receives in the hydro stages (fref_wacc)
+
 bool RadiationVet::FrefWaccOn() const {
-  // also the backward-Euler steps of a sdirk2 run (first step, a
-  // redo; not a helper solve)
+  // also the backward-Euler steps of an sdirk2 run (first step, a redo)
   return fref_wsplit && (!t2_ok || FrefWaccStage());
 }
 
@@ -608,11 +603,6 @@ Real RadiationVet::FrefWaccGam0(Real bdt, Real dt_mesh) const {
   return 0.0;
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn RadiationVet::FrefWaccOn, FrefWaccGam0, FrefWacc
-//! \brief force_reference_work = split: the accumulator of the reference work the gas
-//! receives in the hydro stages (fref_wacc)
-
 DvceArray4D<Real> RadiationVet::FrefWacc() {
   const int n0 = arad_ref.extent_int(0), n1 = arad_ref.extent_int(1);
   const int n2 = arad_ref.extent_int(2), n3 = arad_ref.extent_int(3);
@@ -629,7 +619,7 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
 //! \brief waits for pending table work, frees IPC buffers, prints the reports
 
 RadiationVet::~RadiationVet() {
-  if (marena_bound) {ScratchHook() = nullptr;}   // (ScratchCarve's provider)
+  if (marena_bound) {ScratchHook() = nullptr;}   // ScratchCarve's provider
   if (vgd_tab_state == 1) {vgd_tabf.wait();}   // the table prefetch
   if (vgd_tab_state == 3) {vgd_tex.fence();}
 #if defined(KOKKOS_ENABLE_CUDA)

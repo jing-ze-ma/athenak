@@ -4,12 +4,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_newdt.cpp
-//! \brief time step, the reduced-light-speed check, the radiation inputs of the hydro's
-//! signal speed.
-//!
-//!  called from: rad_vet_opacity.cpp, driver/driver.cpp, hydro/hydro_newdt.cpp,
-//!    mhd/mhd_newdt.cpp, outputs/restart.cpp, pgen/pgen.cpp
-//!  calls into: rad_vet_opacity.cpp
+//! \brief time step and the radiation inputs of the hydro's signal speed (with their
+//! restart record).
 
 #include <algorithm>
 #include <cstdlib>
@@ -42,14 +38,14 @@ int RadiationVet::RssRstMode() const {return RssMode() + 16;}
 //! \brief the closure tensor <hydro>/rad_signal_speed reads (hydro_newdt.cpp)
 
 int RadiationVet::RssMode() const {
-  // clean: its own Eddington tensor cln_s, once InitArrays ran
+  // the Eddington tensor of cln_s, once InitArrays ran
   if (cln_s.extent(0) > 0 && cln_init) return 5;
   return (vet_sc && vet_full && vet_cell.extent(0) > 0) ? 4 : 0;
 }
 
 int RadiationVet::RssRstNch(int mode) const {
-  // extended restart state (mode + 16): also the other opacity components.  Modes 2, 3
-  // (files of removed closure tensors): their channels are counted and read past
+  // extended restart state (mode + 16): also the other opacity components. Old files
+  // with modes 2, 3: their channels are counted and read past
   if (mode >= 16) return RssRstNch(mode - 16) + (opac.extent_int(1) - 1);
   if (mode == 2 || mode == 3) return 5;
   if (mode == 4) return 4;
@@ -176,18 +172,19 @@ TaskStatus RadiationVet::NewTimeStep(Driver *pdriver, int stage) {
   const int nmkji = (pmy_pack->nmb_thispack)*nx3*nx2*nx1;
   const int nkji = nx3*nx2*nx1;
 
-  const bool str1 = pmy_pack->pmesh->cart_str1;   // (the stretched x1 widths dx1)
+  const bool str1 = pmy_pack->pmesh->cart_str1;   // the stretched x1 widths dx1
   auto cdx1 = pmy_pack->pcoord->dx1;
   const int is1 = indcs.is, js1 = indcs.js, ks1 = indcs.ks;
   Kokkos::parallel_reduce("RadVetNudt", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmkji),
   KOKKOS_LAMBDA(const int &idx, Real &min_dt1, Real &min_dt2, Real &min_dt3) {
     int m = (idx)/nkji;
-    min_dt1 = fmin(str1 ? cdx1(m,ks1,js1,is1 + idx%nx1) : size.d_view(m).dx1, min_dt1);
+    min_dt1 = fmin(str1 ? cdx1(m,ks1,js1,is1 + idx%nx1) : size.d_view(m).dx1,
+                   min_dt1);
     min_dt2 = fmin((size.d_view(m).dx2), min_dt2);
     min_dt3 = fmin((size.d_view(m).dx3), min_dt3);
   }, Kokkos::Min<Real>(dt1), Kokkos::Min<Real>(dt2), Kokkos::Min<Real>(dt3));
-  // (one level, no layers: the mesh's cell width, the same bits for every MeshBlock split;
-  // a MeshBlock's own width differs by round-off where the mesh's min != 0)
+  // one level, no layers: the mesh's cell width, the same bits for every MeshBlock
+  // split (a MeshBlock's own width differs by round-off where the mesh's min != 0)
   if (!pmy_pack->pmesh->multilevel && !pmy_pack->pmesh->layered) {
     dt1 = str1 ? dt1 : MeshBlock0Dx(0);
     dt2 = MeshBlock0Dx(1);
