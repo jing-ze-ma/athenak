@@ -4,12 +4,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_fct.cpp
-//! \brief limited face energy fluxes of the stages (time2_face_fct, clean_wb_fct) and the
-//! energy flux's memory d.
-//!
-//!  called from: rad_vet_imex.cpp, rad_vet_ledger.cpp, rad_vet_restart.cpp,
-//!    rad_vet_update.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
+//! \brief Zalesak-limited face energy fluxes of the stage increment and the write-back
+//! (Time2FaceFct, WbFct), and the face flux memory.
 
 #include <algorithm>
 #include <cmath>
@@ -38,8 +34,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxMemoryKeep
-//! \brief clean_stag_fkin: the energy flux memory d (CLF_N + 3) at the stage-loop start
-//! into CLF_DS (save) or back (a rejected stage's write-backs are discarded)
+//! \brief the face flux memory d (CLF_N + 3) at the stage-loop start into CLF_DS (save)
+//! or back (a rejected stage's write-backs are discarded)
 
 void RadiationVet::FluxMemoryKeep(const bool save) {
   if (!cln_init) InitArrays();
@@ -53,9 +49,9 @@ void RadiationVet::FluxMemoryKeep(const bool save) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxMemoryInc
-//! \brief clean_stag_fkin: d of a sdirk2 stage's old vector: the stage start state
-//! (stage 2: w1 d^n + w0 Y1) plus the increment c1 K1 + c2 K2 of d's own slopes (CLF_KD,
-//! CLF_KD + 1), as every other component of the integrated state
+//! \brief the memory d of a sdirk2 stage's old vector: the stage start state (stage 2:
+//! w1 d^n + w0 Y1) plus c1 K1 + c2 K2 of d's own slopes (CLF_KD, CLF_KD + 1), as every
+//! other component of the integrated state
 
 void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
                                  const Real w1, const Real w0) {
@@ -94,15 +90,14 @@ void RadiationVet::FluxMemoryRetry(const bool save) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WbFct
-//! \brief clean_wb_fct: Zalesak limit of the written faces' energy flux Phi (cln_wbdiv's,
-//! fp 0..2) so that E > e_floor after the write-back by construction.  A cell's E is
-//! Q - P: Q its E without face transport (cln_wbcell probe, fp 3, less e_floor and
-//! round-off) plus inflow, P its outflow.  A cell with Q - R P not > 0 takes R = min(1,
-//! (1 - 1e-12) Q/P) (0, counted 'left', where Q <= 0); each face is scaled by its donor's
-//! R; rounds until no R falls (an R that fell carries its sign bit, so the next round
-//! evaluates only its neighbours).  The limited faces' (1 - s) Phi leave qf (CLW_Q), pf
-//! and the x1 boundary ledger.  Face F is not touched: momentum and L_z exact
-//! (hrflux_face_f: the face F is that Phi, limited alike; momentum by its identity).
+//! \brief Zalesak limit of the written faces' energy flux Phi (fp 0..2) so that
+//! E > e_floor after the write-back by construction.  A cell's E is Q - P: Q its E
+//! without face transport (fp 3, less e_floor and round-off) plus inflow, P its outflow.
+//! A cell with Q - R P not > 0 takes R = min(1, (1 - 1e-12) Q/P) (0, counted 'left',
+//! where Q <= 0); each face takes its donor's R; rounds until no R falls (a fallen R
+//! carries its sign bit: the next round evaluates only its neighbours).  The limited
+//! faces' (1 - s) Phi leave qf (CLW_Q), pf, the face F (that Phi, hr_ff) and the x1
+//! boundary ledger.
 
 void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
                          const DvceArray5D<Real> &fp, const bool pfo,
@@ -251,7 +246,7 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
       pf(m,n,k,j,i) -= wh(n, m, k, j, i);
     });
   }
-  for (int n = 0; n < nf && hr_ff; ++n) {   // (hrflux_face_f: the face F is what moved E)
+  for (int n = 0; n < nf && hr_ff; ++n) {   // the face F is what moved E
     auto f0 = (n == 0) ? f0x1 : ((n == 1) ? f0x2 : f0x3);
     auto fc = (n == 0) ? cln_fc1 : ((n == 1) ? cln_fc2 : cln_fc3);
     SolveFor("cln_wbff", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
@@ -277,8 +272,8 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2FctHalo
-//! \brief exchange of the limiter R (iw slot c): first ghost layer only, the clean direct
-//! lists, without the deferred clean exchanges
+//! \brief exchange of the limiter R (iw slot c): first ghost layer only, the direct
+//! lists, without the deferred exchanges
 
 void RadiationVet::Time2FctHalo(const int c) {
   std::vector<GSeg<Real>> hp;
@@ -289,12 +284,11 @@ void RadiationVet::Time2FctHalo(const int c) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2FaceFct
-//! \brief time2_face_fct: Zalesak positivity limiter on the face fluxes of the stage
-//! increment t2inc (E and face F channels).  G_f = A_f (c1 t2pf1 + c2 t2pf2) is the
-//! energy the increment carries across face f; only cells whose old vector E + dE is not
-//! > 0 are limited, by R_i = (1 - 1e-12) Q_i/P_i, and a face takes its donor's R.  Rounds
-//! repeat until no cell is newly limited (R only decreases; cap 4096).  Bitwise where no
-//! face is limited.
+//! \brief Zalesak positivity limiter on the face fluxes of the stage increment t2inc.
+//! G_f = A_f (c1 t2pf1 + c2 t2pf2) is the energy the increment carries across face f;
+//! only cells whose old vector E + dE is not > 0 are limited, R_i = (1 - 1e-12) Q_i/P_i,
+//! a face takes its donor's R; rounds until no cell is newly limited (R only falls; cap
+//! 4096).  Bitwise where no face is limited.
 
 void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   const bool two = (stage != 1);
@@ -450,15 +444,14 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   int sa = ca, sb = cb;
   Real ncell = 0.0;
   int nround = 0;
-  // exchange R only after a round that changed a cell within 2 ng of a
-  // MeshBlock face; the first exchange always runs
+  // exchange R only after a round that changed a cell within 2 ng of a MeshBlock face;
+  // the first exchange always runs
   const int zd = 2*id.ng;
   const bool zx2 = pmy_pack->pmesh->multi_d, zx3 = pmy_pack->pmesh->three_d;
   bool zfirst = true;
-  // an R that fell is written with its sign bit set; the next round
-  // evaluates only cells with such a face neighbour, the others keep |R|
-  // no exchange: the face ghosts of the slot read next are those of the
-  // other slot
+  // an R that fell is written with its sign bit set; the next round evaluates only cells
+  // with such a face neighbour, the others keep |R|. fghost (no exchange): the face
+  // ghosts of the slot read next are those of the other slot
   auto fghost = [&](const int c, const int cf) {
     const int n1 = ie - is + 1, n2 = je - js + 1, n3 = ke - ks + 1;
     const int f1 = n3*n2, f2 = tr2 ? n3*n1 : 0, f3 = tr3 ? n2*n1 : 0;
@@ -562,8 +555,8 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_cells += ncell;
   t2_ffct_rmax = std::max(t2_ffct_rmax, static_cast<Real>(nround));
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
-  // (hrflux_face_f: the face F is no integrated state but each stage solve's Phi
-  // (HrFaceF), which this limit of the old vector's E increment leaves: printed)
+  // (the face F is no integrated state but each stage solve's Phi (HrFaceF), which this
+  // limit of the old vector's E increment leaves: printed)
   if (hr_ff && global_variable::my_rank == 0) {
     std::printf("HRFLUX face_f cycle %d t2s %d time2_face_fct limited %.0f cells\n",
                 pmy_pack->pmesh->ncycle, stage, ncell);
@@ -592,8 +585,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
     }
   }, Kokkos::Sum<Real>(lv[0]), Kokkos::Sum<Real>(lv[1]), Kokkos::Sum<Real>(lv[2]),
      Kokkos::Min<Real>(qmin));
-  // clean staggered: face F is the radiation momentum, left alone by the limiter, so
-  // momentum and L_z stay exact
+  // the face F channels are left alone by the limiter: momentum and L_z stay exact
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, lv, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, &qmin, 1, MPI_ATHENA_REAL, MPI_MIN, MPI_COMM_WORLD);
@@ -603,6 +595,10 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_left += lv[0];
   t2_ffct_de += lv[1];
 }
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::Time2FctSlot
+//! \brief iw slot q (0, 1) of the limiter R
 
 int RadiationVet::Time2FctSlot(const int q) const {
   return q ? VET_IW_S2 : VET_IW_S1;
