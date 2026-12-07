@@ -128,6 +128,7 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   for (int q0_ = 0; q0_ < 4; ++q0_) {v.view("dfl_g[]", dfl_g[q0_]);}
   v.view("dfl_lay", dfl_lay);
   v.view("dfl_sm", dfl_sm);
+  v.value("use_vcap", use_vcap);
 }
 
 // not visited (pointers, const, threads, timers, MPI, ...):
