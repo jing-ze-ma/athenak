@@ -678,7 +678,6 @@ SolvePass RadiationVet::PassSetup() {
 void RadiationVet::FirstPass() {
   const bool opu = cln_opt && cln_feedback;
   FirstIterate();
-  cln_csyok = false;   // lateral sums' coefficients once per closure
   if (opu) StageOpacity();
   if (cln_feedback) AdvectiveCoefficients();
   // the drag's face flux from the first iterate's beta and emission (a restart, failed
@@ -702,7 +701,6 @@ void RadiationVet::PassClosure(SolvePass &p) {
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
-    cln_csyok = false;
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
     if (!p.opr) FaceBracket();

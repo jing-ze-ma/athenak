@@ -627,7 +627,7 @@ class RadiationVet {
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0);
-  void CsLateralStress(const int e, const bool st = false, const int part = 0);
+  void CsLateralStress(const int e);
   void WriteBack();
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
              const bool pfo, const DvceArray5D<Real> &pf);
@@ -678,8 +678,6 @@ class RadiationVet {
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
   DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)
-  DvceArray5D<Real> cln_csy;    // cubed sphere: CLN_CSY coefficients of the lateral sums
-  bool cln_csyok = false;       //   cln_csy is of the current closure (no rebuild)
   bool cln_ysum = false;        // clean_stag_lat_sums: the sums Y off the cubed sphere
   DvceArray5D<Real> cln_yl;     //   in their own array
   int cln_maxnl = 50;           // newton_maxit: Newton iterations

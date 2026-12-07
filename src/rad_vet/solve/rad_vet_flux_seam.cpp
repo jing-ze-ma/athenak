@@ -93,40 +93,13 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
 //! A n.(P_R - P_L) plus the other families' Y (FaceStress), exact for uniform P.
 //! The owner computes Y and the ghosts take it (a seam face sees the true geometry).
 
-void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
+void RadiationVet::CsLateralStress(const int e) {
   if (!pmy_pack->pmesh->multi_d) return;
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
   SolveArgs x = MakeArgs();
-  const int ks = indcs.ks, js = indcs.js, is = indcs.is;
-  auto cy = cln_csy;
   // the sums' array and first slot (off the cubed sphere cln_yl, x.yl)
   const bool cub = pmy_pack->pmesh->use_cubed_sphere, wl = (CLW_L < cln_w.ns);
   auto ya = !cub ? cln_yl : (wl ? cln_w.s : cln_w.o);
   const int y0 = !cub ? 0 : (wl ? CLW_L : CLW_L - cln_w.ns);
-  // st: from the pass's coefficients (cln_csyb, PreconditionerSetup)
-  if (st) {
-    par_for("cln_cslst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
-            indcs.js, indcs.je, indcs.is, indcs.ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      for (int q = 0; q < 3; ++q) {
-        const int dk = (q == 2), dj = (q == 1), di = (q == 0);
-        // a seam side's slot holds the cell 2 away in panel (cln_csyb)
-        const int ol = TransSide(x, q, m, k, j, i, 0) ? -1 : 2;
-        const int oh = TransSide(x, q, m, k, j, i, 1) ? 1 : -2;
-        for (int b = 0; b < 3; ++b) {
-          x.w(m,CLW_L+3*q+b,k,j,i) = cy(m,18+3*q+b,k-ks,j-js,i-is)*x.w(m,e,k,j,i) +
-              ((cy(m,6*q+b,k-ks,j-js,i-is) != 0.0) ?   // none past a boundary
-               cy(m,6*q+b,k-ks,j-js,i-is)*x.w(m,e,k+ol*dk,j+ol*dj,i+ol*di) : 0.0) +
-              ((cy(m,6*q+3+b,k-ks,j-js,i-is) != 0.0) ?
-               cy(m,6*q+3+b,k-ks,j-js,i-is)*x.w(m,e,k+oh*dk,j+oh*dj,i+oh*di) : 0.0);
-        }
-      }
-    });
-    // read by the faces' own cells: depth 1, the two families other than the face's
-    // (CsLat; part 1: ApplyOperator finishes it)
-    GhostFill(cln_w, CLW_L, 9, part, 1, {0770, 0707, 0077, 0});
-    return;
-  }
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real p0[6];   // the cell's own P, once
     for (int n = 0; n < 6; ++n) p0[n] = x.cs(m,CLN_D11+n,k,j,i)*x.w(m,e,k,j,i);
@@ -176,10 +149,11 @@ void RadiationVet::CsLateralStress(const int e, const bool st, const int part) {
       for (int b = 0; b < 3; ++b) ya(m,y0+3*q+b,k,j,i) = y[b];
     }
   };
-  // the cells it sends first, its exchange in flight behind the inner ones
+  // the cells it sends first, its exchange in flight behind the inner ones; read by the
+  // faces' own cells: depth 1, the two families other than the face's (CsLat)
   const bool ov = (cln_hmax >= 9);
   const std::function<void()> post = [&]() {
-    GhostFill(ya, y0, 9, true, ov ? 1 : 0, 1, {0770, 0707, 0077, 0});   // as above
+    GhostFill(ya, y0, 9, true, ov ? 1 : 0, 1, {0770, 0707, 0077, 0});
   };
   const std::function<void()> fin = [&]() {
     if (ov) GhostFill(ya, y0, 9, true, 2, 1);

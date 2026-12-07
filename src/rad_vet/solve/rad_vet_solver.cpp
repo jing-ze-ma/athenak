@@ -198,111 +198,21 @@ void RadiationVet::FaceCoefficients() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ApplyOperator
 //! \brief w(dst) = A w(src) over the active cells; src's exchange overlaps the inner
-//! cells (cubed sphere: only with the xdonor, else the lateral sums need ghosts first)
+//! cells (the cross flux is the xdonor's, in the right-hand side)
 
 void RadiationVet::ApplyOperator(const int src, const int dst) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, js = indcs.js, ks = indcs.ks;
-  const bool ov = !pmy_pack->pmesh->use_cubed_sphere || cln_xd_on;
   auto wa = (src < cln_w.ns) ? cln_w.s : cln_w.o;   // (src's array, CLW_NS)
   const int ws = (src < cln_w.ns) ? src : src - cln_w.ns;
-  // (the 19-point stencil, the cubed sphere's cross terms and the lateral sums read the
-  // first ghost layer only: an exchange of depth 1)
-  GhostFill(wa, ws, 1, true, ov ? 1 : 0, 1);
-  const std::function<void()> fin = [&]() {if (ov) GhostFill(wa, ws, 1, true, 2);};
-  // (cubed sphere: the exchange of src's lateral sums Y overlaps the inner cross terms)
-  const bool yov = pmy_pack->pmesh->use_cubed_sphere && !cln_xd_on;
-  if (!cln_xd_on) CsLateralStress(src, true, yov ? 1 : 0);   // (xdonor: none)
-  SolveArgs x = MakeArgs();
-  x.fwc = true;
+  // (the 19-point stencil reads the first ghost layer only: an exchange of depth 1)
+  GhostFill(wa, ws, 1, true, 1, 1);
+  const std::function<void()> fin = [&]() {GhostFill(wa, ws, 1, true, 2);};
   // (the operator from its rows, PreconditionerSetup)
   auto w = cln_w;
   auto st = cln_st;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
-  // (cubed sphere: lateral stress from the sums Y; none with the xdonor)
-  const bool cub = x.cub, cxf = cub && !(x.xq >= 0 && !x.hi);
-  const SolveArgs *px = cxf ? DevArgs(x, 0) : nullptr;
-  // (cubed sphere: each face's cross term once, not per adjacent cell)
-  DvceArray5D<Real> xf;
-  if (cxf) {
-    const int ie = indcs.ie, je = indcs.je, ke = indcs.ke;
-    xf = ScratchView<DvceArray5D<Real>>("cln_xf", pmy_pack->nmb_thispack, 3,
-                                        w.s.extent_int(2), w.s.extent_int(3),
-                                        w.s.extent_int(4));
-    // (pass 0: faces between two active cells; pass 1, after the exchange: end planes)
-    for (int ps = 0; ps < 2; ++ps) {
-      if (ps == 1 && yov) GhostFill(cln_w, CLW_L, 9, 2, 1);
-      const bool xon0 = x.multi_d && !(x.xq >= 0 && !x.hi);
-      if (ps == 1 || !xon0) {
-        // all directions' faces in one launch: pass 1 the end planes, pass 0 (no inner
-        // kernel) the inner faces
-        const int ne[3] = {ie - is + 1, je - js + 1, ke - ks + 1};
-        Kokkos::Array<int, 7> c0;   // (segment s: faces c0[s] .. c0[s+1]-1 per block)
-        Kokkos::Array<int, 6> sd, sk0, sj0, si0, snj, sni;
-        int ns = 0;
-        c0[0] = 0;
-        for (int d = 0; d < x.nf; ++d) {
-          const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-          for (int pl = 0; pl < (ps ? 2 : 1); ++pl) {
-            const int o = pl*ne[d];
-            const int k0 = ps ? ks + o*dk : ks + dk, k1 = ps ? (dk ? ks + o : ke) : ke;
-            const int j0 = ps ? js + o*dj : js + dj, j1 = ps ? (dj ? js + o : je) : je;
-            const int i0 = ps ? is + o*di : is + di, i1 = ps ? (di ? is + o : ie) : ie;
-            sd[ns] = d;
-            sk0[ns] = k0;
-            sj0[ns] = j0;
-            si0[ns] = i0;
-            snj[ns] = j1 - j0 + 1;
-            sni[ns] = i1 - i0 + 1;
-            c0[ns+1] = c0[ns] + (k1 - k0 + 1)*snj[ns]*sni[ns];
-            ++ns;
-          }
-        }
-        const int nper = c0[ns];
-        Kokkos::parallel_for("cln_xfe", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                             pmy_pack->nmb_thispack*nper),
-        KOKKOS_LAMBDA(const int t) {
-          const int m = t/nper;
-          int c = t - m*nper, q = 0;
-          while (c >= c0[q+1]) {++q;}
-          c -= c0[q];
-          const int i = si0[q] + c % sni[q];
-          c /= sni[q];
-          const int j = sj0[q] + c % snj[q];
-          const int k = sk0[q] + c/snj[q];
-          xf(m,sd[q],k,j,i) = FaceCross(*px, src, sd[q], m, k, j, i);
-        });
-        continue;
-      }
-      for (int d = 0; d < x.nf; ++d) {
-        const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-        auto gn = x.g;
-        auto fcd = x.fc[d];
-        // (inside: FaceCross with no boundary or seam, its own kernel)
-        SolveFor("cln_xf", pmy_pack->nmb_thispack - 1, ks + dk, ke, js + dj, je, is + di,
-                 ie,
-        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-          const int kl = k - dk, jl = j - dj, il = i - di;
-          auto lat = [&](const int kc, const int jc, const int ic) {
-            Real s;   // (CsLat)
-            const int q = d ? CsSlot(*px, d, m, k, j, i, kc, jc, ic, false, s)/2
-                            : 0;
-            const int p = (q == 0) ? 1 : 0, pp = (q == 2) ? 1 : 2;
-            Real r = 0.0;
-            for (int c = 0; c < 3; ++c) {
-              r += gn.At<CLG_N>(m,3*d+c,k,j,i)*(w(m,CLW_L+3*p+c,kc,jc,ic) +
-                                           w(m,CLW_L+3*pp+c,kc,jc,ic));
-            }
-            return r;
-          };
-          Real dv = 0.0;
-          dv += lat(kl, jl, il) + lat(k, j, i);
-          xf(m,d,k,j,i) = fcd(m,CLF_QL+2,k,j,i)*
-              (dv/(0.5*(gn(m,CLG_F+3,k,j,i) + gn(m,CLG_F+3,kl,jl,il))));
-        });
-      }
-    }
-  }
+  const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real a = 0.0;
 #pragma unroll
@@ -314,18 +224,9 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
       }
       a += st(m,s,k-ks,j-js,i-is)*w(m,src,k+dk,j+dj,i+di);
     }
-    if (cxf) {
-      const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
-      for (int d = 0; d < 3; ++d) {
-        for (int sd = 0; sd < 2 && d < x.nf; ++sd) {
-          const int kf = k + sd*(d == 2), jf = j + sd*(d == 1), iff = i + sd*(d == 0);
-          a += (sd ? x.h : -x.h)*DivW(x, d, m, k, j, i, sd)*xf(m,d,kf,jf,iff);
-        }
-      }
-    }
     w(m,dst,k,j,i) = a;
   };
-  OverlapFor("cln_apply_st", pmy_pack, ov, f, fin);
+  OverlapFor("cln_apply_st", pmy_pack, true, f, fin);
   LayerOperatorMatch(src, dst);
 }
 
@@ -410,52 +311,6 @@ void RadiationVet::PreconditionerSetup() {
     StencilRow(x, m, k, j, i, c);
     for (int s = 0; s < CLN_ST; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
   });
-  // (lateral stress sums' coefficients: geometry and closure only, built once per
-  // closure, cln_csyok)
-  if (x.cub && !cln_csyok) {
-    cln_csyok = true;
-    auto cy = cln_csy;
-    par_for("cln_csyb", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
-      for (int q = 0; q < 3; ++q) {
-        const int dk = (q == 2), dj = (q == 1), di = (q == 0);
-        Real y0[3] = {0.0, 0.0, 0.0}, yn[2][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
-        const int vl = TransSide(x, q, m, k, j, i, 0);
-        const int vh = TransSide(x, q, m, k, j, i, 1);
-        // (seam side: ghost extrapolated in panel, CsSeamCoef)
-        const bool o2 = (vl + vh == 1) && x.mbc(m,2*q+vl) == BoundaryFlag::panel;
-        const Real wq = (vl + vh == 2 || o2) ? 0.25 : 0.5;
-        for (int s = -1; s <= 1; s += 2) {
-          const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
-          const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
-          if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
-          const Real a = wq*s*x.area[q](m,kf,jf,iff);
-          for (int b = 0; b < 3; ++b) {
-            for (int c = 0; c < 3; ++c) {
-              const int n = CLN_D11 + ((b == c) ? b : 2 + b + c);
-              const Real ag = a*x.g.At<CLG_N>(m,3*q+c,kf,jf,iff);
-              if (ex) {   // (c0 P0 + c1 P1 + c2 P2 of the other side's cells)
-                Real cf[3];
-                CsSeamCoef(x, n, q, m, k, j, i, -s, cf);
-                y0[b] += cf[0]*ag*x.cs(m,n,k,j,i);
-                yn[s < 0][b] += cf[1]*ag*x.cs(m,n,k-s*dk,j-s*dj,i-s*di);
-                yn[s > 0][b] += cf[2]*ag*x.cs(m,n,k-2*s*dk,j-2*s*dj,i-2*s*di);
-                continue;
-              }
-              yn[s > 0][b] += ag*x.cs(m,n,k+s*dk,j+s*dj,i+s*di);
-              y0[b] -= ag*x.cs(m,n,k,j,i);
-            }
-          }
-        }
-        for (int b = 0; b < 3; ++b) {
-          cy(m,6*q+b,k-ks,j-js,i-is) = yn[0][b];
-          cy(m,6*q+3+b,k-ks,j-js,i-is) = yn[1][b];
-        }
-        for (int b = 0; b < 3; ++b) cy(m,18+3*q+b,k-ks,j-js,i-is) = y0[b];
-      }
-    });
-  }
   par_for("cln_pcsetup", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     CLEAN_HIPX(const SolveArgs &x = *px;)   // (in device memory: no per-thread copy)

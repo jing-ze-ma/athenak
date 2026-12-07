@@ -366,9 +366,6 @@ Real InvDx(const SolveArgs &x, const int d, const int m) {
 // Slot of (dk, dj, di): 0 the cell; 1 + 2 a + (d > 0) faces along axis a (i, j, k);
 // 7 + 4 p + 2 (d1 > 0) + (d2 > 0) edges in plane p of axes (j, i), (k, i), (k, j)
 constexpr int CLN_ST = 19;
-// cubed sphere: coefficients of a cell's lateral sums Y_q,b on E of its neighbour
-// across face s of family q (slot 3 (2 q + s) + b) and on its own E (18 + 3 q + b)
-constexpr int CLN_CSY = 27;
 
 KOKKOS_INLINE_FUNCTION
 constexpr int StSlot(const int dk, const int dj, const int di) {

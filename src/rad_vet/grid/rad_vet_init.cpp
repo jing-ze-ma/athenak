@@ -118,9 +118,6 @@ void RadiationVet::InitArrays() {
   } else {
     Kokkos::realloc(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
   }
-  if (pmy_pack->pmesh->use_cubed_sphere) {
-    Kokkos::realloc(cln_csy, nmb, CLN_CSY, indcs.nx3, indcs.nx2, indcs.nx1);
-  }
   if (cln_ysum) Kokkos::realloc(cln_yl, nmb, 9, n3, n2, n1);
   // multigrid levels of the preconditioner: halve x2 and x3 where the tile's are even
   // (>= 4), solver_mg_levels coarse levels at most (x1 is never halved)
@@ -562,7 +559,6 @@ void RadiationVet::MemArenaBind(const bool keep) {
     if (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1) bind(cln_st, "cln_st");
     bind(cln_yl, "cln_yl");
     bind(cln_vf, "cln_vf");
-    if (cln_extrap) bind(cln_csy, "cln_csy");   // (else RingMoments' scratch)
     for (auto &a : cln_mg) bind(a, "cln_mg");
     // (the closure built once per stage: no pass keeps the faces' coefficients over one)
     for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o, "cln_fc.o");
