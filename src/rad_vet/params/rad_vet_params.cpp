@@ -148,11 +148,6 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/clean_cs_lz_bnd_free", "+true"}, {"rad_vet/clean_stag_eicarry", "+true"},
     {"rad_vet/clean_wb_floor_fail", "=false"}, {"rad_vet/clean_rst_mshare", "=true"},
     {"rad_vet/clean_rot_ring_fill_rst", "=true"},
-    // staggered operator: constants; where a rule decides (fwb, freal with
-    // closure_consistency; fschur, fsweeps by the mesh; fwb_ring by the x3 wrap) the rule
-    {"rad_vet/clean_stag_fwb", nullptr}, {"rad_vet/clean_stag_fwb_ring", nullptr},
-    {"rad_vet/clean_stag_freal", nullptr},
-    {"rad_vet/clean_stag_fschur", nullptr}, {"rad_vet/clean_stag_fsweeps", nullptr},
     {"rad_vet/clean_gas_tfloor", "=true"}, {"rad_vet/clean_wb_fct", "+true"},
     {"rad_vet/clean_xt_exact", "+cons"}, {"rad_vet/clean_stag_central", "+true"},
     {"rad_vet/clean_stag_upwind_central", ""},
