@@ -21,7 +21,7 @@
 #if defined(KOKKOS_ENABLE_CUDA)
     const int v = BvVarOf(vmask_, vl);   // (bvals.hpp)
 #else
-    const int v = vlst_.v[vl];
+    const int v = BvVarOf(vmask, vl);
 #endif
 
     // only load buffers when neighbor exists. CUBED-SPHERE CUBE VERTEX: skipped on

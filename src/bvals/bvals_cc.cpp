@@ -203,7 +203,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendCC(DvceArray5D<Real> &a,
     const int m = (tmember.league_rank())/(nnghbr*nvar);
     const int n = (tmember.league_rank() - m*(nnghbr*nvar))/nvar;
     const int vl = (tmember.league_rank() - m*(nnghbr*nvar) - n*nvar);
-    const int v = vlst_.v[vl];
+    const int v = BvVarOf(vmask, vl);
 
     // only load buffers when neighbor exists. CUBED-SPHERE CUBE VERTEX: skipped on
     // both sides; FillPanelCornersCC overwrites exactly this corner block. See bvals.hpp.
@@ -414,7 +414,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
     const int m = (lr_)/(nnghbr*nvar);
     const int n = (lr_ - m*(nnghbr*nvar))/nvar;
     const int vl = (lr_ - m*(nnghbr*nvar) - n*nvar);
-    const int v = vlst_.v[vl];
+    const int v = BvVarOf(vmask, vl);
 
     // only unpack buffers when neighbor exists (cube vertex skipped -- see bvals.hpp)
     if (nghbr.d_view(m,n).gid >= 0 &&
@@ -519,7 +519,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackCC(DvceArray5D<Real> &a,
     const int m = (tmember.league_rank())/(nnghbr*nvar);
     const int n = (tmember.league_rank() - m*(nnghbr*nvar))/nvar;
     const int vl = (tmember.league_rank() - m*(nnghbr*nvar) - n*nvar);
-    const int v = vlst_.v[vl];
+    const int v = BvVarOf(vmask, vl);
     // only unpack buffers when neighbor exists (cube vertex skipped -- see bvals.hpp)
     if (nghbr.d_view(m,n).gid >= 0 &&
         !(use_cs && IsCubeVertexCorner(nghbr.d_view, mbpanel.d_view, m, n)) &&
@@ -654,7 +654,7 @@ void MeshBoundaryValuesCC::FillPanelCornersCC(DvceArray5D<Real> &a, bool coarse,
   par_for("cs_fill_corners_cc", DevExeSpace(), 0,(nmb-1), 0,3, 0,(nvar-1), 0,(n1-1),
           0,(ng*ng-1),
   KOKKOS_LAMBDA(const int m, const int c, const int vl, const int i, const int g) {
-    const int v = v0 + ((nv > 0) ? vl : vlst_.v[vl]);
+    const int v = v0 + ((nv > 0) ? vl : BvVarOf(vmask, vl));
     const int gj = g/ng;
     const int gk = g - gj*ng;
     const int sj = (c & 1) ? 1 : -1;      // -1 = the -x2 side of the block
