@@ -813,6 +813,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   hr_c0b : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   hr_c0n : int (protocol counter, kept monotonic)
 //   cln_sgv : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga0 : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga1 : DvceArray4D<Real> (protocol counter, kept monotonic)
