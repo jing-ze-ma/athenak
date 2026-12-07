@@ -11,6 +11,7 @@
 //! kinetic energy DflMomentum takes becomes heat at fixed E (|B|^2/2 untouched).
 
 #include <cfloat>
+#include <type_traits>
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
 #endif
@@ -44,12 +45,23 @@ int NFluid(const mhd::MHD &h) {return h.nmhd;}
 //! of an x1/2/3 face), i.e. FOFC's LLF / HLLC dissipative part, is set to 0, and on the
 //! cubed sphere the normal covariant flux loses the cos (cc) x tangential part (IM3 / IM2
 //! of an x2 / x3 face) it holds.  Both sides of the face hold the same t: exact.
+//! An orthogonal hydro face (of: cc = 0, no field stresses) scales all its fluxes but the
+//! normal momentum by t, and the normal momentum loses (1 - t) F_rho u_f, u_f =
+//! F_rho/rho_d the face's normal speed: continuous into the closed face (its pressure).
 KOKKOS_INLINE_FUNCTION
 void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
              const int i, const Real t, const Real m1, const Real m2, const Real m3,
              const Real h, const DvceArray5D<Real> &w, const int nvar, const int kd,
-             const int jd, const int id, const int dr, const Real cc) {
+             const int jd, const int id, const int dr, const Real cc, const bool of) {
   const Real df = (1.0 - t)*f(m,IDN,k,j,i);
+  if (of) {   // (orthogonal face: every flux but the normal momentum scaled by t,
+    // which loses the taken mass's F_rho u_f: at t = 0 its pressure, continuous in t)
+    for (int n = 0; n < nvar; ++n) {
+      if (n != dr) f(m,n,k,j,i) *= t;
+    }
+    f(m,dr,k,j,i) -= df*((dr == IM1) ? m1 : ((dr == IM2) ? m2 : m3));
+    return;
+  }
   f(m,IDN,k,j,i) -= df;
   f(m,IM1,k,j,i) -= df*m1;
   f(m,IM2,k,j,i) -= df*m2;
@@ -231,6 +243,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
   auto w0_ = flu.w0, wd = flu.wder;
   const int nvar = NFluid(flu) + flu.nscalars;
   const bool gen = flu.peos->eos_data.IsGeneral(), eg = flu.use_etotgrav;
+  const bool hyd = std::is_same<F, Hydro>::value;   // (MHD: F_t, F_E hold field terms)
   const Real gm1 = flu.peos->eos_data.gamma - 1.0;
   auto p1 = flu.phi0.x1f, p2 = flu.phi0.x2f, p3 = flu.phi0.x3f;
   auto cxi = cs ? pp->pcoord->cos_face_xi : DvceArray3D<Real>("dfl_c", 1, 1, 1);
@@ -279,8 +292,17 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
       v[q] = srec ? r(m,q,k,j,i) : DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, kd, jd, id);
     }
     if (!(v[0] < 1.0)) return;
+    // the mass taken leaves at the face's own normal speed F_rho/rho_d (contravariant;
+    // the cubed sphere's covariant pair moves by cc), not the donor's cell velocity:
+    // a closed face keeps its pressure, not F_rho (u_f - v_d), which drove a floor cell's
+    // velocity extremum (BSG C v_phi collapse); a seam record keeps the cell velocity
+    const int tp = (dr == 2) ? 3 : 2;
+    const Real du = srec ? 0.0 : f(m,IDN,k,j,i)/u0_(m,IDN,kd,jd,id) -
+                                 (v[dr] - cc*v[tp])/(1.0 - cc*cc);
+    v[dr] += du;
+    v[tp] += cc*du;
     DflFace(f, m, k, j, i, v[0], v[1], v[2], v[3], v[4] + phif, w0_, nvar, kd, jd, id, dr,
-            cc);
+            cc, hyd && cc == 0.0);
   };
   par_for("dfl_f1", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie + 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
