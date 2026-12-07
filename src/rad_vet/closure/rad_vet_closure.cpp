@@ -649,16 +649,16 @@ void RadiationVet::HrTdInit() {
   }
   hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, TraceRays)
   if (!rf && hr_tdi) {   // (hrflux_rays_td_init = local: I^0_d = E of the cell, isotropic)
-    Kokkos::realloc(vgd_tdr, nmb, n, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
-    auto vr = vgd_tdr;
+    // (straight into I^n's cells: the sweep reads only a point's own I^n, no band)
+    auto va = vgd_tds;
     auto u0_ = u0;
-    par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, vr.extent_int(2) - 1, 0,
-            vr.extent_int(3) - 1, 0, vr.extent_int(4) - 1,
+    const int w = vgd_w, ks = pm->mb_indcs.ks, js = pm->mb_indcs.js;
+    par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, pm->mb_indcs.nx3 - 1, 0,
+            pm->mb_indcs.nx2 - 1, 0, va.c1 - 1,
     KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
-      vr(m,d,k,j,i) = fmax(u0_(m,VET_E,k,j,i), 0.0);
+      va(m,d,k+w,j+w,i) = fmax(u0_(m,VET_E,k+ks,j+js,i), 0.0);
     });
-    HrTdLoad(vgd_tds, 0);
-    if (hr_tdb) HrTdLoad(vgd_tdp, 0);
+    if (hr_tdb) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
     hr_tdf = false;
   }
   if (rf) {
@@ -725,7 +725,7 @@ void RadiationVet::HrTdAccept() {
     MPI_Allreduce(MPI_IN_PLACE, &nl, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
-      std::printf("hrflux_rays_td cycle %d: BDF2 blended toward backward Euler at %.0f points\n", pm->ncycle, nl);
+      std::printf("hrflux_rays_td cycle %d: BDF2 history clipped at %.0f points\n", pm->ncycle, nl);
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
