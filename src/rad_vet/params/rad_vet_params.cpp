@@ -284,7 +284,21 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/chat_over_c", "=1"}, {"rad_vet/rsla_force", "=false"},
     {"rad_vet/rsla_vmax", "=-1"}, {"rad_vet/rsla_warn", "=0.1"},
     {"rad_vet/scaled_prefactor", "=20"}, {"rad_vet/vet_axis", "=flux"},
-    {"rad_vet/time2_be_only", "=false"}, {"rad_vet/floorcap_mesh_vol", "=true"}};
+    {"rad_vet/time2_be_only", "=false"}, {"rad_vet/floorcap_mesh_vol", "=true"},
+    // C, the only scheme: the half-range face fluxes of time-dependent gd rays (SDIRK2
+    // rays, static start); its alternatives and csc were removed
+    {"rad_vet/hrflux", "=true"}, {"rad_vet/hrflux_rays", "=gd"},
+    {"rad_vet/hrflux_gd_extrap", "=true"}, {"rad_vet/hrflux_gd_consistency", "=true"},
+    {"rad_vet/hrflux_rays_td", "=true"}, {"rad_vet/hrflux_rays_td_sdirk2", "=true"},
+    {"rad_vet/hrflux_rays_td_bdf2", "=false"}, {"rad_vet/hrflux_rays_td_bdf2_ratio", "x"},
+    {"rad_vet/hrflux_rays_td_init", "=static"}, {"rad_vet/hrflux_face_f", "=true"},
+    {"rad_vet/hrflux_telegraph", "=true"}, {"rad_vet/hrflux_trunk_telegraph", "=true"},
+    {"rad_vet/hrflux_pi_tau", "=true"}, {"rad_vet/hrflux_budget", "=true"},
+    {"rad_vet/hrflux_pass_contract", "=true"}, {"rad_vet/hrflux_expo", "=false"},
+    {"rad_vet/hrflux_pass0_budget", "=false"}, {"rad_vet/hrflux_sweeps", "=1"},
+    {"rad_vet/hrflux_kappa_max", "x"}, {"rad_vet/hrflux_pc_columns", "x"},
+    {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/csc", "=false"},
+    {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -368,25 +382,14 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 //! \brief keys of the implicit scheme
 
 void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
-  // hrflux: the trunk's face F keys default off (no face F solve), so hrflux = true alone
-  // runs; a named value is kept (ReadClosureKeys' FATAL then names the conflict)
-  if (pin->DoesParameterExist("rad_vet","hrflux") && pin->GetBoolean("rad_vet","hrflux")) {
-    for (const char *k : {"closure_consistency", "flux_cone", "lz_spin"}) {
-      if (!pin->DoesParameterExist("rad_vet",k)) pin->SetBoolean("rad_vet", k, false);
-    }
-    if (pmy_pack->pmesh->use_cubed_sphere &&
-        !pin->DoesParameterExist("rad_vet","lz_telescope")) {
-      pin->SetBoolean("rad_vet", "lz_telescope", false);
-    }
-    // (csc rays hold state: a fixed set, RingMoments' FATAL in closure/rad_vet_closure_ring
-    // .cpp:290; gd rays run the ring and the rotation)
-    if (pin->DoesParameterExist("rad_vet","hrflux_rays") &&
-        pin->GetString("rad_vet","hrflux_rays") == "csc") {
-      if (!pin->DoesParameterExist("rad_vet","ring")) pin->SetString("rad_vet","ring","off");
-      if (!pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
-        pin->SetReal("rad_vet", "vet_gd_rotate_dt", 0.0);
-      }
-    }
+  // the trunk's face F keys default off (C has no face F solve); a named value is kept
+  // (ReadClosureKeys' FATAL then names the conflict)
+  for (const char *k : {"closure_consistency", "flux_cone", "lz_spin"}) {
+    if (!pin->DoesParameterExist("rad_vet",k)) pin->SetBoolean("rad_vet", k, false);
+  }
+  if (pmy_pack->pmesh->use_cubed_sphere &&
+      !pin->DoesParameterExist("rad_vet","lz_telescope")) {
+    pin->SetBoolean("rad_vet", "lz_telescope", false);
   }
   // ---- scheme = clean (rad_vet_tasks.cpp), the only scheme of a fresh implicit run
   const bool nw = !global_variable::restart_run;
@@ -565,12 +568,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // fwb: F rows in deviation form about the rays' own state, their exact steady state
     // (FluxSolve); fwb_ring: its s of the phi faces (3-D sp, periodic x3) less its
     // ring mean: no torque on a ring (FluxBalanceProject)
-    // (<rad_vet>/csc_zones, FELIM3 C2: the MOM rows keep fkin and fwork, the carriers of
-    // the steady state, but not fwb, whose residual is booked momentum)
-    auto named = [&](const char *k) {
-      return pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k);
-    };
-    cln_fwb = cln_consist && !(named("csc") && named("csc_zones"));
+    cln_fwb = cln_consist;
     cln_fwbring = cln_fwb && pmy_pack->pmesh->use_spherical_polar &&
         pmy_pack->pmesh->three_d &&
         pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
@@ -661,15 +659,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_lzsp && !lzs_ok) {
       std::cout << "### FATAL ERROR: <rad_vet>/lz_spin needs flux_cone_lz "
                 << "(the cubed sphere: and lz_telescope)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    const bool hrf = pin->DoesParameterExist("rad_vet","hrflux") &&
-                     pin->GetBoolean("rad_vet","hrflux");   // (hrflux: no LayerTorque)
-    if (!cln_lzsp && !hrf && pmy_pack->pmesh->layered &&
-        pmy_pack->pmesh->use_spherical_polar && pmy_pack->pmesh->three_d) {
-      // (LayerTorque's L_z is the gas's through X)
-      std::cout << "### FATAL ERROR: <rad_vet>/lz_spin = false on a layered 3-D "
-                << "spherical-polar mesh (LayerTorque needs it)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     if (cln_lzbook) {

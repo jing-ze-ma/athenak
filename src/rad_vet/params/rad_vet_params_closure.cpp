@@ -233,250 +233,74 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // vet_source_noesrc (default false on every mesh): the rays' source without the
   // explicit source term in backward-Euler solves (VsrcNoes; rays/sc_source.cpp)
   vsrc_noes = pin->GetOrAddBoolean("rad_vet","vet_source_noesrc",false);
-  // csc (FELIM3 C1, read only when named): the intensities of a fixed set are the state
-  // (rays/sc_csc.cpp); csc_reach: extra width of its loss-table search (beyond the reach)
-  csc_on = pin->DoesParameterExist("rad_vet","csc") && pin->GetBoolean("rad_vet","csc");
-  // hrflux (read only when named; tdholo/proto/qd.py): the moments stay the state (E,
-  // cell F), their face fluxes take the half ranges of csc rays swept as a
-  // time-dependent closure, twice per step (not state, re-anchored to E)
-  csc_hr = pin->DoesParameterExist("rad_vet","hrflux") &&
-           pin->GetBoolean("rad_vet","hrflux");
-  // hrflux_rays = gd (default, USER 12-06) | csc: the shapes from the gd sweep (steady, no ray
-  // state) or from the csc rays
-  hr_gd = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_rays") ||
-                    pin->GetString("rad_vet","hrflux_rays") == "gd");   // (default gd)
-  // hrflux_gd_extrap (hrflux_rays = gd; default true, USER 12-06; false: every stage re-traces):
-  // the gd rays hold no state, so the closure takes the trunk's closure_form = extrap1
-  // (one sweep per step).  closure_form = eddington | sphere: no rays, the faces take the
-  // analytic closure's half ranges as gd's (HrShapes), built once per step as the trunk's
-  // (neither key read: a named one is never read)
+  // C, the only scheme (CheckKeys accepts its keys only at these values): the moments
+  // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
+  // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
+  // time_scheme = be), I^0 the first build's steady sweep.  closure_form = eddington |
+  // sphere: no rays, the faces take the analytic closure's half ranges (HrShapes)
   const bool anl = cln_edd || cln_sphere;
-  hr_gdx = hr_gd && (anl || !pin->DoesParameterExist("rad_vet","hrflux_gd_extrap") ||
-                     pin->GetBoolean("rad_vet","hrflux_gd_extrap"));
-  if (csc_hr && anl && !hr_gd) {   // (csc rays are the closure's state)
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays = csc needs closure_form = extrap1" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // hrflux_gd_consistency (gd; default true, USER 12-06; the absorbing shadow holds with
-  // the strict pass 0): the faces' half
-  // ranges tilted to the rays' face flux as the trunk's closure consistency (FaceBracket's
+  csc_on = false;
+  cscz_on = false;
+  csc_em = false;
+  csc_sx = 0;
+  csc_hr = true;
+  hr_gd = true;
+  hr_gdx = true;
+  // gd_consistency: the faces' half ranges tilted to the rays' face flux (FaceBracket's
   // face_thin), so E = J of the rays carries the sweep's face flux
-  hr_gdc = hr_gd && !anl && (!pin->DoesParameterExist("rad_vet","hrflux_gd_consistency") ||
-                     pin->GetBoolean("rad_vet","hrflux_gd_consistency"));
-  // (gd on the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux, as csc's;
-  // lz_telescope reads face momenta hrflux has not: wb_cs 0.17 c_s with it)
-  if (hr_gd && pmy_pack->pmesh->use_cubed_sphere && cln_lzt) {
+  hr_gdc = !anl;
+  // (the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux; lz_telescope reads
+  // face momenta C has not)
+  if (pmy_pack->pmesh->use_cubed_sphere && cln_lzt) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux on the cubed sphere with lz_telescope: name "
               << "rad_vet/lz_telescope = false" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  hr_td = hr_gd && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
-          pin->GetBoolean("rad_vet","hrflux_rays_td");
-  // (closure_form = eddington | sphere: no rays, so no ray state: the keys are read and
-  // have no effect, a named NOTE, as vet_gd_rotate_every on a Cartesian mesh)
-  if (hr_td && anl) {
-    for (const char *k : {"hrflux_rays_td_bdf2", "hrflux_rays_td_init",
-                          "hrflux_rays_td_sdirk2"}) {
-      if (pin->DoesParameterExist("rad_vet",k)) pin->GetString("rad_vet",k);
-    }
-    if (global_variable::my_rank == 0) {
-      std::cout << "### NOTE: <rad_vet>/hrflux_rays_td has no effect with closure_form = "
-                << "eddington | sphere (no rays)" << std::endl;
-    }
-    hr_td = false;
+  hr_td = !anl;
+  if (anl && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
+      global_variable::my_rank == 0) {
+    std::cout << "### NOTE: <rad_vet>/hrflux_rays_td has no effect with closure_form = "
+              << "eddington | sphere (no rays)" << std::endl;
   }
-  // hrflux_rays_td_bdf2 (read only when named; false): BDF2 rays.  hrflux_rays_td_sdirk2
-  // (read only when named; default true unless BDF2, USER 12-07): the rays take the
-  // moments' SDIRK2 stages (ClosureIterate's stage 1, HrTdAccept's stage 2); under
-  // time_scheme = be backward-Euler rays (HrTdInit)
-  hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
-           pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
+  hr_tdb = false;
   hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
-  hr_tds2 = hr_td && (hr_tds2n ? pin->GetBoolean("rad_vet","hrflux_rays_td_sdirk2") : !hr_tdb);
-  if (hr_tds2 && hr_tdb) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays_td_sdirk2 and hrflux_rays_td_bdf2: one ray scheme"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero
-  // stability: < 1 + sqrt 2; read only when named, 2); above it the rays take backward Euler (named NOTE)
-  if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2_ratio")) {
-    hr_tdom = pin->GetReal("rad_vet","hrflux_rays_td_bdf2_ratio");
-  }
-  if (hr_tdb && !(hr_tdom > 0.0 && hr_tdom < 1.0 + std::sqrt(2.0))) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays_td_bdf2_ratio must be in (0, 1 + sqrt 2)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // hrflux_rays_td_init (read only when named): static (default, I^0 the first build's
-  // steady sweep) | local (I^0_d = the cell's E, isotropic: a vacuum starts empty)
-  hr_tdin = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_init");
-  hr_tdi = hr_tdin && pin->GetString("rad_vet","hrflux_rays_td_init") == "local";
-  if (hr_td && !hr_gdx) {   // (one build per accepted step, the arena over vgd_i)
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_rays_td needs the gd rays' closure (closure_form = "
-              << "extrap1, hrflux_gd_extrap = true)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  csc_on = csc_on || (csc_hr && !hr_gd);
-  // hrflux_kappa_max (read only when named): the closure rays' outflow kappa in [1, it]
-  // (1: the step form; 2-D: step, as qd.py's, until the 2nd order is positive there)
-  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_kappa_max")) {
-    csc_hrk = pin->GetReal("rad_vet","hrflux_kappa_max");
-  }
-  // hrflux_face_f (hrflux; default true, USER 12-06; TDHOLO6 c3, tdholo/HANDBACK6.md
-  // ROUND 2): the face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w)
-  // share the telegraph with an implicit upwind memory F_v^n
-  hr_ff = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_face_f") ||
-                     pin->GetBoolean("rad_vet","hrflux_face_f"));
-  // hrflux_telegraph (default true under hrflux_rays = gd, USER 12-06): face_f's telegraph
-  // (1 - w) share with its memory F_v^n, the momentum staying the rows' cell F (gd: steady
-  // c/chi lost order_time)
-  hr_tg = hr_ff || (csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_telegraph") ?
-                               pin->GetBoolean("rad_vet","hrflux_telegraph") : hr_gd));
-  // hrflux_trunk_telegraph (default true under hrflux_rays = gd, USER 12-06; needs the
-  // telegraph): the trunk's form of
-  // its (1 - w) share: w = S(ThinG) also on thin faces (an isotropic thin field is not
-  // streaming), memory F_v^n = the face flux that moved E (the trunk's G = f0), F_v^0 the
-  // cells' mean (InitFaceFluxes); order_space
-  hr_tt = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_trunk_telegraph") ?
-                    pin->GetBoolean("rad_vet","hrflux_trunk_telegraph") : hr_gd && hr_tg);
-  if (hr_tt && !hr_tg) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_trunk_telegraph needs the telegraph (hrflux_telegraph"
-              << " or hrflux_face_f): the steady c/chi is unbounded on thin faces"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // hrflux_pi_tau (hrflux; default true, USER 12-07): HrPi's (1 - w) D E at the face linear
-  // in optical depth (the trunk's HcTauW), not the cells' mean: a 2:1 radial cell jump
-  hr_pt = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_pi_tau") ||
-                     pin->GetBoolean("rad_vet","hrflux_pi_tau"));
-  // hrflux_expo (opt-in, read when named; LITAPPLY): the telegraph faces' exact
-  // exponential factors over h (Stone, Mihalas & Norman 1992 eq. 26), HrTh
-  hr_ex = pin->DoesParameterExist("rad_vet","hrflux_expo") &&
-          pin->GetBoolean("rad_vet","hrflux_expo");
-  if (hr_ex && !hr_tg) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_expo needs hrflux with its telegraph" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  if (pin->DoesParameterExist("rad_vet","hrflux_ray_drag")) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux_ray_drag retired (USER 12-06): c3 uses the rows' force"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // (hrflux, csc or gd rays: no face F solve, so none of its fwb / flux_cone / fwork; a
-  // restart file of the trunk stores them on)
-  if (csc_hr && (cln_fwb || cln_fcone || cln_fwork)) {
+  hr_tds2 = hr_td;
+  // rays_td_init = static: I^0 the first build's steady sweep; a restart file without
+  // I^n (a trunk-era file, handed over) starts the rays from its state, with a NOTE
+  hr_tdin = true;
+  hr_tdi = false;
+  // face_f: the face energy flux is the staggered momentum F_f (HrFaceF), its (1 - w)
+  // share the telegraph with an implicit upwind memory F_v^n in the trunk's form (w =
+  // S(ThinG) also on thin faces, F_v^n the face flux that moved E)
+  hr_ff = true;
+  hr_tg = true;
+  hr_tt = true;
+  // pi_tau: HrPi's (1 - w) D E at the face linear in optical depth (HcTauW)
+  hr_pt = true;
+  hr_ex = false;
+  // (no face F solve, so none of its fwb / flux_cone / fwork; a restart file of the trunk
+  // stores them on)
+  if (cln_fwb || cln_fcone || cln_fwork) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux without the F solve's fwb, flux_cone, fwork: name "
               << "closure_consistency = false, flux_cone = false, lz_spin = false"
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  cln_extrap = cln_extrap && (!csc_hr || hr_gdx);   // (its own closure form: one sweep per step)
-  // hrflux_sweeps (hrflux; default 1): 2 = the step's rays from a last sweep of the new
-  // state (HrSweep), 1 = the re-solve's rays are the step's (TDHOLO5 qds.py)
-  if (csc_hr) {hr_nsw = 1;}
-  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_sweeps")) {
-    hr_nsw = pin->GetInteger("rad_vet","hrflux_sweeps");
-    if (hr_nsw != 1 && hr_nsw != 2) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-                << "<rad_vet>/hrflux_sweeps must be 1 or 2" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-  }
-  // hrflux_table_mb (hrflux; default 1024): the readers' pair table hr_c per rank in MB,
-  // shells taken in chunks that fit (bitwise for any value); also the csc sub-ray feet's
-  // (CscFeet: all held, else a window of shells)
-  if (csc_hr && pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
+  hr_nsw = 1;
+  // hrflux_table_mb (default 1024): the readers' pair table hr_c per rank in MB, shells
+  // taken in chunks that fit (bitwise for any value)
+  if (pin->DoesParameterExist("rad_vet","hrflux_table_mb")) {
     hr_tmb = pin->GetReal("rad_vet","hrflux_table_mb");
   }
-  // csc_split_spread (0 off = 8 x 8, 2..8; default 4 under hrflux, else off): a cell whose
-  // corners reach two upwind shells takes sub-rays from its corners' spread, at least
-  // this many per side (CscVisit), not 8 x 8
-  csc_sx = (csc_on && csc_hr) ? 4 : 0;
-  if (csc_on && pin->DoesParameterExist("rad_vet","csc_split_spread")) {
-    csc_sx = pin->GetInteger("rad_vet","csc_split_spread");
-  }
-  if (csc_sx != 0 && (csc_sx < 2 || csc_sx > 8)) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/csc_split_spread = " << csc_sx << " is not 0 (off) or 2..8"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // hrflux_pc_columns (hrflux; default true, USER 12-06): the x1 lines of the
-  // preconditioner also take the lateral streaming's donors in the cell's column and
-  // lateral neighbours (sph)
-  hr_pcc = csc_hr && !hr_gd && (!pin->DoesParameterExist("rad_vet","hrflux_pc_columns") ||
-           pin->GetBoolean("rad_vet","hrflux_pc_columns"));
-  // hrflux_budget (hrflux; default true, USER 12-06): the gas-coupled Newton passes take
-  // the budget norm and the Eisenstat-Walker linear tolerance as the trunk's (PassSetup);
-  // false: the strict test
-  hr_bud = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_budget") ||
-                      pin->GetBoolean("rad_vet","hrflux_budget"));
-  // hrflux_pass0_budget (read only when named): pass 0 without a closure pass in the
-  // trunk's closure-pass norm (newton_closure_budget: budget, 0.1 newton_conv_max), not strict
-  hr_p0b = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pass0_budget") &&
-           pin->GetBoolean("rad_vet","hrflux_pass0_budget");
-  // hrflux_pass_contract (read only when named; default on with hrflux_rays_td): the
-  // budget passes also stop when the remaining correction their contraction predicts is
-  // below the time-error tolerance
-  hr_pct = csc_hr && (pin->DoesParameterExist("rad_vet","hrflux_pass_contract") ?
-                      pin->GetBoolean("rad_vet","hrflux_pass_contract") : hr_td);
-  // csc_emit (C3, read only when named): emission at T^{n+1} in the thin zone
-  csc_em = csc_on && pin->DoesParameterExist("rad_vet","csc_emit") &&
-           pin->GetBoolean("rad_vet","csc_emit");
-  // C4 (read only when named): the max-entropy |f| cap; the round-trip gate's cycle
-  if (pin->DoesParameterExist("rad_vet","csc_rz_fmax")) {
-    csc_rzfmax = pin->GetReal("rad_vet","csc_rz_fmax");
-  }
-  if (pin->DoesParameterExist("rad_vet","csc_rz_flip")) {
-    csc_rzflip = pin->GetInteger("rad_vet","csc_rz_flip");
-  }
-  if (pin->DoesParameterExist("rad_vet","csc_rz_test")) {
-    csc_rztest = pin->GetInteger("rad_vet","csc_rz_test");
-  }
-  if (pin->DoesParameterExist("rad_vet","csc_reach")) {
-    csc_reach = pin->GetInteger("rad_vet","csc_reach");
-  }
-  // csc_xr: the footprints' reach beyond the 2 x 2 read box (widens the ray halo)
-  if (csc_on) {
-    vgd_xr = pin->DoesParameterExist("rad_vet","csc_xr") ?
-             pin->GetInteger("rad_vet","csc_xr") : 2;
-  }
-  // csc_zones (FELIM3 C2, read only when named; needs csc): DOM and MOM zones
-  // (solve/rad_vet_cscz.cpp); csc_tau_s: the DOM zone's largest tau_c = chi_T V/A_x1
-  cscz_on = csc_on && pin->DoesParameterExist("rad_vet","csc_zones") &&
-            pin->GetBoolean("rad_vet","csc_zones");
-  // csc_dom_gas (read only when named, default false): the DOM gas takes the collision
-  // exchange (else frozen, booked, until C3's implicit correction)
-  if (cscz_on) {
-    cscz_taus = pin->GetOrAddReal("rad_vet","csc_tau_s",1.0);
-    cscz_gas = pin->DoesParameterExist("rad_vet","csc_dom_gas") &&
-               pin->GetBoolean("rad_vet","csc_dom_gas");
-    // (csc_emit, C3: the DOM emission at T^{n+1} is C1's, not part of csc_sr)
-    cscz_emit = pin->DoesParameterExist("rad_vet","csc_emit") &&
-                pin->GetBoolean("rad_vet","csc_emit");
-    // (csc_steady_sweeps: the DOM sweeps of a steady_init pass)
-    cscz_ssw = pin->GetOrAddInteger("rad_vet","csc_steady_sweeps",1);
-    // (csc_steady_tol, 0 off: steady_init also needs the DOM zone's own change below it;
-    // USER 12-04: 1e-8 by default with csc_dom_gas, whose force reference needs a filled DOM)
-    cscz_ztol = pin->GetOrAddReal("rad_vet","csc_steady_tol",cscz_gas ? 1.0e-8 : 0.0);
-    // (csc_rezone, C4: the zones move with the field, solve/rad_vet_cscz.cpp)
-    cscz_rz = pin->DoesParameterExist("rad_vet","csc_rezone") &&
-              pin->GetBoolean("rad_vet","csc_rezone");
-    const char *rk[7] = {"csc_rz_f_lo", "csc_rz_f_hi", "csc_rz_d_lo", "csc_rz_d_hi",
-                         "csc_rz_dwell", "csc_rz_every", "csc_rz_tau_max"};
-    for (int q = 0; q < 7 && cscz_rz; ++q) {
-      cscz_rzk[q] = pin->GetOrAddReal("rad_vet", rk[q], cscz_rzk[q]);
-    }
-  }
+  hr_pcc = false;
+  // budget: the gas-coupled Newton passes take the budget norm and the Eisenstat-Walker
+  // linear tolerance (PassSetup); pass_contract: they also stop when the remaining
+  // correction their contraction predicts is below the time-error tolerance
+  hr_bud = true;
+  hr_p0b = false;
+  hr_pct = hr_td || pin->DoesParameterExist("rad_vet","hrflux_pass_contract");
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
