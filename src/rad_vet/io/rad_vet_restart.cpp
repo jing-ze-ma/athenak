@@ -628,6 +628,17 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
     for (int c = 0; c < vgd_csncl; ++c) {g_vgd_csgen_save[c] = g_vgd_csgen[c];}
     RingPreShift();
     FluxMemoryRetry(true);
+    // (extrap1: iw's E^n, the last build's E that ClosureFill weights the next
+    // extrapolate's fill by; an attempt's stage-1 build rewrites it. Its channel only,
+    // not a clone of iw: DtRetryAfterRestore puts it back)
+    if (cln_extrap) {
+      if (cln_ien.extent_int(0) != iw.extent_int(0)) {
+        Kokkos::realloc(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
+                        iw.extent_int(4));
+      }
+      Kokkos::deep_copy(cln_ien, Kokkos::subview(iw, Kokkos::ALL, VET_IW_EN, Kokkos::ALL,
+                                                 Kokkos::ALL, Kokkos::ALL));
+    }
     return;
   }
   if (vgd_tab_state == 1 && vgd_tabf.valid()) {vgd_tabf.wait();}
@@ -642,6 +653,10 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
 
 void RadiationVet::DtRetryAfterRestore() {
   FluxMemoryRetry(false);
+  if (cln_ien.is_allocated()) {   // (extrap1: iw's E^n, DtRetryQuiesce)
+    auto AL = Kokkos::ALL;
+    Kokkos::deep_copy(Kokkos::subview(iw, AL, VET_IW_EN, AL, AL, AL), cln_ien);
+  }
   if (vgd_tabf.valid()) {vgd_tabf.get();}
   if (vgd_on) {
     vgd_tex.fence();

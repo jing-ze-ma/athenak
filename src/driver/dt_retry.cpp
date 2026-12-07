@@ -115,10 +115,6 @@ const char *kDtrMinimal[] = {
   // vet_x1_periodic (adaptive): the last build's exit plane, the next build's warm start
   // (not cloned before: a forced retry at fac 1 of the Cartesian box was not bitwise)
   "vet.vet_x1ent",
-  // closure_form = extrap1: iw's E^n, the last build's E that ClosureFill weights the
-  // next extrapolate's fill by (an attempt's stage-1 build rewrites it; without it a
-  // forced retry at fac 1 of an absorbing shadow was not bitwise)
-  "vet.iw",
 };
 
 // the Views of kDtrMinimal that <rad_vet>/scheme = clean does not write
