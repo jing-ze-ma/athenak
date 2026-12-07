@@ -19,3 +19,10 @@ USER (12-07, ~02:35 CET) approved pushing vet-hrflux and using holder 9439582 (4
 Context: on A100 (Raven) A/T wall is 0.80-0.96 on the same decks (SPEEDA final table 12-06); the old c1fdc8497 head was 1.37-1.66 on H200 (06p). This run checks the new head on H200.
 
 -- orion (coordinator, Jing-Ze Ma with Claude Opus 5.5)
+
+## ADDENDUM (12-07 ~02:45 CET, USER: "we should do candidate c")
+Also run candidate **C** = candidate A + time-dependent gd rays, from branch **`vet-hrflux-c`** (head **a60f85cb3**, pushed; this branch has its own copy of the sweep-TU split). Build it as a second binary (same CUDA 12.9 / g++ 13 recipe + tiny BSG gate).
+- C arm keys = A's keys + `rad_vet/hrflux_rays_td=true` (steady start: do NOT name hrflux_rays_td_init; the decks' own time_scheme sdirk2).
+- On that C binary also run T and A (so C/T and C/A ratios come from one binary).
+- Known limits of this head (Orion A100): C FATALs on decks with `vet_gd_band_ring` ("hrflux_rays_td: not with vet_gd_band_ring") and diverged on the layered bsg_sp deck; m35mms/t9l62/m35zams ran (wall 0.82-1.05x T, memory +44-50 % over A, mostly restart-dump scratch, being fixed). If a deck FATALs or diverges, report the message and move on (no retries).
+- Report the same table for C (wall/sim-day, s/cycle, peak MiB per GPU, CW/FATAL/retries, L_top, E book), plus C/T and C/A ratios.
