@@ -4,8 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_steady.cpp
-//! \brief the steady start (steady_init = steady), the first face fluxes of a run and of a
-//! restart from the old scheme.
+//! \brief the steady start (steady_init = steady) and the first face fluxes of a run.
 //!
 //!  called from: rad_vet_tasks.cpp, driver/driver.cpp
 //!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_gas.cpp, rad_vet_geometry.cpp,
@@ -322,93 +321,6 @@ void RadiationVet::InitFaceFluxes() {
       f0(m,k,j,i) = 0.5*(fn(k, j, i) + fn(k-dk, j-dj, i-di));
       if (tt) fc(m,CLF_N+3,k,j,i) = f0(m,k,j,i);
     });
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RestartFaces
-//! \brief staggered restart from a file without the clean state (the old scheme): its
-//! faces hold the comoving normal flux F0 and its cells F = mean(F0) + a E, a = v + v.D,
-//! while the staggered faces hold the lab-frame flux.  Each interior face adds the old
-//! scheme's enthalpy flux a_f E_f (implicit_enthalpy: plm, central, or upwind donor) with
-//! a = (F - mean F0)/E per cell (Cartesian on the cubed sphere, exchanged across seams);
-//! physical-boundary faces keep theirs.
-
-void RadiationVet::RestartFaces() {
-  if (!cln_rstold) return;
-  if (!cln_init) InitArrays();
-  BindWorkVecs();
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  auto u0_ = u0;
-  auto w = cln_w;
-  auto f1 = f0x1, f2 = f0x2, f3 = f0x3;
-  auto cw = pmy_pack->pcoord->cos_cell, sw = pmy_pack->pcoord->sin_cell;
-  const Real efl = e_floor;
-  // a of every cell (CLW_DM, 3) and its E (CLW_B), as the old scheme's write-back
-  par_for("cln_rsta", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real e = fmax(u0_(m,VET_E,k,j,i), efl);
-    Real g[3] = {0.5*(f1(m,k,j,i) + f1(m,k,j,i+1)), 0.0, 0.0};
-    if (x.nf > 1) g[1] = 0.5*(f2(m,k,j,i) + f2(m,k,j+1,i));
-    if (x.nf > 2) g[2] = 0.5*(f3(m,k,j,i) + f3(m,k+1,j,i));
-    w(m,CLW_B,k,j,i) = e;
-    for (int d = 0; d < 3; ++d) w(m,CLW_DM+d,k,j,i) = (u0_(m,VET_F1+d,k,j,i) - g[d])/e;
-    if (!x.cub) return;
-    // covariant e_xi, e_eta components (face normals g = sin (a^xi, a^eta))
-    const Real c = cw(m,k,j), sn = sw(m,k,j), s2 = 1.0 - c*c;
-    const Real a2 = (u0_(m,VET_F2,k,j,i) - c*u0_(m,VET_F3,k,j,i))/s2 - g[1]/sn;
-    const Real a3 = (u0_(m,VET_F3,k,j,i) - c*u0_(m,VET_F2,k,j,i))/s2 - g[2]/sn;
-    const Real a1 = u0_(m,VET_F1,k,j,i) - g[0];
-    for (int b = 0; b < 3; ++b) {
-      w(m,CLW_DM+b,k,j,i) = (a1*x.g.At<CLG_R>(m,b,k,j,i) + a2*x.g.At<CLG_E>(m,b,k,j,i) +
-                             a3*x.g.At<CLG_E>(m,3+b,k,j,i))/e;
-    }
-  });
-  GhostFill(cln_w, CLW_DM, 4);
-  for (int dir = 0; dir < x.nf; ++dir) {
-    auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    par_for("cln_rstf", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      // cell o = -2, -1 | 0, 1 of the face: its a along the face normal, and E
-      auto a = [&](const int o) {
-        return FaceNormalPart(x, CLW_DM, dir, m, k, j, i, k+o*dk, j+o*dj, i+o*di);
-      };
-      auto e = [&](const int o) {return w(m,CLW_B,k+o*dk,j+o*dj,i+o*di);};
-      Real af = 0.5*(a(-1) + a(0)), ef = 0.5*(e(-1) + e(0)), dum;
-      if (!IsBoundaryFace(x, dir, m, k-dk, j-dj, i-di) &&
-          !IsBoundaryFace(x, dir, m, k+dk, j+dj, i+di)) {
-        Real afl, afr;
-        PLM(a(-2), a(-1), a(0), afl, dum);
-        PLM(a(-1), a(0), a(1), dum, afr);
-        af = 0.5*(afl + afr);
-        if (af > 0.0) PLM(e(-2), e(-1), e(0), ef, dum);
-        if (af < 0.0) PLM(e(-1), e(0), e(1), dum, ef);
-      }
-      f0(m,k,j,i) += af*ef;
-    });
-  }
-  // the cell flux of these faces, as WriteBack stores it (cubed sphere: the frame of
-  // y, not the old covariant panel components)
-  par_for("cln_rstc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real c[6] = {f1(m,k,j,i), f1(m,k,j,i+1), (x.nf > 1) ? f2(m,k,j,i) : 0.0,
-                       (x.nf > 1) ? f2(m,k,j+1,i) : 0.0, (x.nf > 2) ? f3(m,k,j,i) : 0.0,
-                       (x.nf > 2) ? f3(m,k+1,j,i) : 0.0};
-    Real fv[3];
-    CellVector(x, m, k, j, i, c, fv);
-    ToHydroFrame(x, m, k, j, i, fv);
-    for (int d = 0; d < 3; ++d) u0_(m,VET_F1+d,k,j,i) = fv[d];
-  });
-  Kokkos::deep_copy(cln_w.s, 0.0);
-  Kokkos::deep_copy(cln_w.o, 0.0);
-  if (global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> clean restart from a file without the clean state: the faces "
-              << "take its enthalpy flux a E (lab-frame F)" << std::endl;
   }
 }
 

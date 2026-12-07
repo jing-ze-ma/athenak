@@ -325,7 +325,7 @@ void RadiationVet::RayHistory(const bool save) {
   sw(cln_rpt, k.rpt); sw(cln_rs, k.rs); sw(cln_rguard_sum, k.rg); sw(cln_roff_sum, k.ro);
   sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_rlast, k.rlast);
   sw(cln_rjump, k.rjump); sw(cln_fvn, k.fvn); sw(cln_fvkey, k.fvkey);
-  sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n); sw(cln_rfdone, k.rfdone);
+  sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
   sw(cln_rhist, k.rhist);
 }
 

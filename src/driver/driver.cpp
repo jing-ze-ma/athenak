@@ -468,10 +468,6 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
     }
   }
 
-  // a restart of the staggered clean scheme from the old scheme's file: its face fluxes
-  if (res_flag && pmesh->pmb_pack->pradvet != nullptr) {
-    pmesh->pmb_pack->pradvet->RestartFaces();
-  }
   //---- Step 2b. <rad_vet>/ic_rad (opt-in; FRESH STARTS ONLY, never on a
   // restart): the steady radiation of
   // <rad_vet>/steady_init = steady (rad_vet_steady.cpp) at the first dt, then the

@@ -1911,18 +1911,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                       pradvet->Time2RstAccept(nt2_file, nt2_ver);
   const bool t2_read = t2_acc &&
                        (!t2_h2 || static_cast<int>(pradvet->t2k1.extent(0)) >= nmb);
-  // (staggered fkin: every clean file carries its state in that block, a file without
-  // it is the old scheme's, RestartFaces; of the old block only its slope K1, the first
-  // slabs: the first step is the stage step it would have taken)
-  const bool t2_old = (pradvet != nullptr) &&
-                      pradvet->cln_fsolve && pradvet->cln_fkin && !t2_acc;
-  if (pradvet != nullptr) pradvet->cln_rstold = t2_old;
-  if (t2_old) {   // (none of the clean block's layout applies)
-    pradvet->t2_nfv = 0;
-  }
-  const bool t2_k1 = t2_old && t2_want && nt2_file >= radvet::VET_T2_NK &&
-                     static_cast<int>(pradvet->t2k1.extent(0)) >= nmb;
-  if (t2_want && !t2_read && !t2_k1 && global_variable::my_rank == 0) {
+  if (t2_want && !t2_read && global_variable::my_rank == 0) {
     std::cout << "### WARNING: restart file has no <rad_vet> sdirk2 slope; the first "
               << "step is backward Euler and this restart is not bitwise." << std::endl;
   }
@@ -1969,7 +1958,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                  "the "
               << "restart is not bitwise)." << std::endl;
   }
-  if (wt_hyd || wt_mhd || nwarm_read > 0 || t2_read || t2_k1 ||
+  if (wt_hyd || wt_mhd || nwarm_read > 0 || t2_read ||
       nck_file > 0 ||
       neint_file > 0 ||   // an ideal-gas eint slab alone
       rss_read || ra_read || ams_read ||
@@ -2094,7 +2083,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         ts::rt_warm_stage2.assign(wtin.data(), wtin.data() + nw);
       }
     }
-    if (t2_read || t2_k1) {
+    if (t2_read) {
       // the slope slabs sit behind every other tail slab of the record
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
                   + (wd_mhd ? 2 : 0)
@@ -2102,7 +2091,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
-      for (int n=0; n<(t2_read ? nt2_file : radvet::VET_T2_NK); ++n) {
+      for (int n=0; n<nt2_file; ++n) {
         read_slab("rad_vet sdirk2 slope");
         pradvet->Time2RstSet(n, wtin, nmb);
       }
@@ -2111,7 +2100,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       const int fl = static_cast<int>(t2_hv[2] + 0.5);
       pradvet->t2_ok = t2_want && (nt2_ver < 3 || (fl & 2));
       pradvet->cln_k1ok = (nt2_ver < 3) ? pradvet->t2_ok : ((fl & 4) != 0);
-      pradvet->pred2_ok = t2_read && (t2_hv[0] > 0.0);
+      pradvet->pred2_ok = (t2_hv[0] > 0.0);
       pradvet->pred2_dt = t2_hv[0];
       pradvet->t2_dtprev = t2_hv[1];
       pradvet->t2_vprev = ((fl & 1) != 0);

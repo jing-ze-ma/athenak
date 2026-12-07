@@ -636,7 +636,6 @@ class RadiationVet {
   void CsGeometry();
   void SteadyStart(Driver *pdrive);
   void InitFaceFluxes();
-  void RestartFaces();
   void OldVector();
   void BuildClosure();
   void PredictState(const bool use_k1);
@@ -696,8 +695,7 @@ class RadiationVet {
     int64_t rb = 0, rpb = 0, rbld = 0;
     Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
     int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
-    bool rok = false, rfix = false, rlast = false, rjump = false, rfdone = false,
-         rhist = false;
+    bool rok = false, rfix = false, rlast = false, rjump = false, rhist = false;
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
@@ -813,8 +811,6 @@ class RadiationVet {
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid (an accepted solve wrote it): the
                                 // predictor and the budget's time error also in BE steps
-  bool cln_rfdone = false;      // its fill taken
-  bool cln_rmdone = false;      // its start taken
   void FaceDonor(const bool first, const bool lat = true, const bool hold = false);
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
@@ -889,7 +885,6 @@ class RadiationVet {
   bool cln_feedback = false;    // gas coupling active
   bool cln_init = false;        // arrays allocated
   bool cln_faces_set = false;   // starting face fluxes set
-  bool cln_rstold = false;      // restart from a file without the clean state
   bool cln_havec = false;       // a closure has been built
   bool cln_sout = false;        // cln_s holds a closure of this run (vet_vet output)
   bool cln_cip = false;         // a closure is in place
