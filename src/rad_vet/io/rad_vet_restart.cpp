@@ -152,7 +152,8 @@ int RadiationVet::RstNfv() const {
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
   // them); the time-dependent rays' channels after them (HrTdNch; the file's t2_ntd
   // before a build)
-  const int td = vgd_tds.is_allocated() ? HrTdNch() : (RstCssc() ? t2_ntd : t2_nfv);
+  const int td = vgd_tds.is_allocated() ? HrTdNtop() + HrTdNch() :
+                 (RstCssc() ? t2_ntd : t2_nfv);
   if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
@@ -381,7 +382,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // it is built), the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo; cubed
   // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
   const int nr = RstNfv();
-  const int ntd = vgd_tds.is_allocated() ? HrTdNch() : 0;
+  const int ntd = vgd_tds.is_allocated() ? HrTdNtop() + HrTdNch() : 0;
   const int nfh = (RstCssc() && nr > 0) ? (FhBuilt() ? 0 : 12) : 0;
   if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
     put(c, nfh, cln_fh, 0);

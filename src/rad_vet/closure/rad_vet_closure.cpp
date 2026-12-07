@@ -449,7 +449,8 @@ void RadiationVet::HrTdInit() {
   };
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   // a restart file without I^n: the rays start from the restart state as a fresh run
-  const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == HrTdNch();
+  const int o = HrTdOff();
+  const bool rf = vgd_tdr.extent_int(0) == nmb && o >= 0;
   if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
               << "start from the restart state (hrflux_rays_td_init = static)"
@@ -470,7 +471,7 @@ void RadiationVet::HrTdInit() {
     par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      ts(m,i,j,k,d) = vr(m,d,k+ks,j+js,i+b0);
+      ts(m,i,j,k,d) = vr(m,o+d,k+ks,j+js,i+b0);
     });
   }
   // a restart: the sweep's lagged reads (slab) and a reflecting top's cln_top
@@ -478,7 +479,7 @@ void RadiationVet::HrTdInit() {
   // exchanged shell by shell, both passes
   if (rf) {   // I^n's set and iw's E^n, the last two channels
     Kokkos::deep_copy(vgd_tda,
-                      Kokkos::subview(vgd_tdr, 0, HrTdNch() - 1, ks, js, id.is));
+                      Kokkos::subview(vgd_tdr, 0, o + HrTdNch() - 1, ks, js, id.is));
   }
   if (rf) {
     auto vi = HrTdVi();
@@ -497,7 +498,19 @@ void RadiationVet::HrTdInit() {
     }
     vgd_hinw = hw;
   }
-  if (rf && cln_scmem) ScTopCopy();
+  if (rf && o > 0) {   // the file's cln_top, both slots
+    Kokkos::realloc(cln_top, nmb, o, cln_s.extent_int(2), cln_s.extent_int(3),
+                    cln_s.extent_int(4));
+    Kokkos::deep_copy(cln_top, Kokkos::subview(vgd_tdr, Kokkos::ALL, std::make_pair(0, o),
+                                               Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
+  } else if (rf && cln_scmem) {
+    if (HrTdNtop() > 0 && global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no ring top-shell "
+                << "slots (cln_top): rebuilt from I^n, the next set's not as the run's"
+                << std::endl;
+    }
+    ScTopCopy();
+  }
   if (hr_tds2) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
 }
@@ -680,8 +693,8 @@ void RadiationVet::HrTdBase() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRst
-//! \brief the restart channels, cell-sized (-1 off the stored shells): I^n (vgd_tds),
-//! then iw's E^n and I^n's set. mb >= 0 (dump writer, HrTdRstTo): MeshBlock mb's
+//! \brief the restart channels, cell-sized (-1 off the stored shells): a rotating ring's
+//! cln_top (HrTdNtop), I^n (vgd_tds), then iw's E^n and I^n's set. mb >= 0 (dump writer, HrTdRstTo): MeshBlock mb's
 //! channels c0 .. c0 + nc - 1 alone
 
 void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
@@ -689,7 +702,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   const int js = id.js, ks = id.ks, b0 = id.is + vgd_tdb0;
-  const int na = HrTdNch() - 1;   // last channels: iw's E^n, vgd_tda (I^n's set)
+  const int o = HrTdNtop(), na = o + HrTdNch() - 1;   // last: iw's E^n, vgd_tda
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
   Kokkos::realloc(vgd_tdr, (mb < 0) ? nmb : 1, nq, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
@@ -708,9 +721,17 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {
-    const int c = q + q0, ms = m + m0;
-    if (c < n) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
+    const int c = q + q0 - o, ms = m + m0;
+    if (c >= 0 && c < n) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
   });
+  const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
+  if (q0 < hi && cln_top.extent_int(1) == o) {
+    Kokkos::deep_copy(Kokkos::subview(vr, Kokkos::ALL, std::make_pair(0, hi - q0),
+                                      Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
+                      Kokkos::subview(cln_top, std::make_pair(m0, m0 + nv),
+                                      std::make_pair(q0, hi), Kokkos::ALL, Kokkos::ALL,
+                                      Kokkos::ALL));
+  }
 }
 
 //----------------------------------------------------------------------------------------

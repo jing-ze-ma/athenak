@@ -624,7 +624,6 @@ class RadiationVet {
   DvceArray5D<Real> &RstFv() {
     HrTdRst();
     return vgd_tdr;   // I^n
-    return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0);
@@ -1581,6 +1580,16 @@ class RadiationVet {
   void HrTdKeep();
   void HrTdStage1Vec();
   int HrTdNch() const {return vgd_n + 2;}   // restart channels: I^n, iw's E^n, vgd_tda
+  // a ring with a reflecting top: cln_top's two set slots before them (the next set's is
+  // no part of I^n); HrTdOff: where a restart's I^n starts, -1: not this run's layout
+  int HrTdNtop() const {
+    const int n1 = cln_s.extent_int(4);
+    return (cln_scmem && cln_ring && !cln_cssc) ? 2*((vgd_n + n1 - 1)/n1) : 0;
+  }
+  int HrTdOff() const {
+    const int o = vgd_tdr.extent_int(1) - HrTdNch();
+    return (o == 0 || o == HrTdNtop()) ? o : -1;
+  }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
   DvceArray5D<Real> vgd_tdr;   // the restart's cell-sized channels (HrTdRst)
