@@ -284,6 +284,20 @@ void RadiationVet::ClosureExtrap() {
   }
   if (!cln_have_n || !(cln_tn <= time)) {
     BuildClosure();
+    // (hrflux, a fresh start's backward-Euler step: the moments it takes, ClosureRedo)
+    if (csc_hr && !hr_td && pmy_pack->pmesh->ncycle == 0 && !cln_insteady &&
+        t2_solve < VET_T2S_STAGE1
+        && hr_c0n >= 0) {
+      if (!dtr_on && global_variable::my_rank == 0) {
+        std::printf("<rad_vet> NOTE hrflux: no first-step closure redo without "
+                    "<time>/dt_retry\n");
+      }
+      if (!dtr_on) hr_c0n = -1;
+      if (dtr_on && hr_c0b.size() != cln_mc.size()) {
+        hr_c0b = DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
+      }
+      if (dtr_on) RayMoments(hr_c0b, false);
+    }
     return;
   }
 
@@ -1030,6 +1044,64 @@ void RadiationVet::StageClosure() {
     BuildClosure();
   }
   if (cln_ring == 2) RingSolveSet();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::ClosureRedo
+//! \brief hrflux: a fresh start's backward-Euler step (cycle 0, no closure history) took
+//! the closure of its start state; at c dt/dx >> 1 the field it ends in has other rays
+//! (large_step: the thin share's g).  Before the step is accepted, the moments of its end
+//! state are compared with those it took; while D, H+- or J differ by more than 1e-3
+//! (each over its max), at most 20 times, the step is redone (dt_retry, reason closure,
+//! same dt) with them: backward Euler's closure at t^n+1.  The builds lie between solves
+//! only (mem_arena).  Not with hrflux_rays_td: its rays from the static I^0 amplify the
+//! redone step's round-off asymmetry (wedge_sym fphi 1e-10 -> 1e-7)
+
+bool RadiationVet::ClosureRedo() {
+  if (!hr_c0b.is_allocated() || hr_c0n < 0) return false;
+  auto a = cln_mc, b = hr_c0b;
+  Real d = 0.0;
+  for (int n = CLN_D11; n <= CLN_J; ++n) {   // (D, H+-, J: the closure's moments)
+    if (n == CLN_J - 1) continue;
+    Real r[2] = {0.0, 0.0};
+    Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
+    KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
+      const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
+      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
+      x = fmax(x, fabs(a(m,n,k,j,i) - b(m,n,k,j,i)));
+      y = fmax(y, fabs(b(m,n,k,j,i)));
+    }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
+    r[0] = GlobalReduce(r[0], true);
+    r[1] = GlobalReduce(r[1], true);
+    if (r[1] > 0.0) d = fmax(d, r[0]/r[1]);
+  }
+  const bool redo = d > 1.0e-3 && hr_c0n < 20;
+  if (global_variable::my_rank == 0) {
+    std::printf("HRFLUX first-step closure %d: end state's moments change %.3e%s\n", hr_c0n,
+                d, redo ? ", redone with them" : ((d > 1.0e-3) ? " (NOT settled after 20 "
+                "redos, kept)" : ""));
+  }
+  if (!redo) {
+    hr_c0b = DvceArray5D<Real>();
+    hr_c0n = -1;
+    return false;
+  }
+  Kokkos::deep_copy(hr_c0b, cln_mc);
+  hr_c0n += 1;
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ClosureRedoSet
+//! \brief after the put-back of a closure redo: the step's closure is hr_c0b, as the
+//! extrap1 line's moments at t^n (ClosureExtrap at backward Euler takes them as they are)
+
+void RadiationVet::ClosureRedoSet() {
+  cln_mn = hr_c0b;   // (cycle 0 has no t^n set; a put-back drops this handle again)
+  cln_tn = pmy_pack->pmesh->time;
+  cln_have_n = true;
+  cln_have_c = false;
 }
 
 }  // namespace radvet

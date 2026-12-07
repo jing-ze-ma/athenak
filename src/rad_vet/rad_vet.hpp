@@ -974,6 +974,12 @@ class RadiationVet {
   DvceArray5D<Real> cln_mn, cln_mc;
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
+  // hrflux: the fresh start's backward-Euler step redone with its end state's closure
+  // (ClosureRedo): the moments its last attempt took, the redos so far (no checkpoint)
+  DvceArray5D<Real> hr_c0b;
+  int hr_c0n = 0;
+  bool ClosureRedo();
+  void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n

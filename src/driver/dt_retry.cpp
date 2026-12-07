@@ -126,6 +126,8 @@ const char *kDtrNotClean[] = {
 // debug (dt_retry_poison_n / dt_retry_poison_cells): restrict the poison of
 // 5-D Views to a variable range and to the active or ghost cells (ng ghosts)
 int g_pn_lo = -1, g_pn_hi = -1, g_pcells = 0, g_png = 0;
+// the mem_arena's range at a put-back (a View the attempt bound into it, DtRetry::Retry)
+const char *g_arena_lo = nullptr, *g_arena_hi = nullptr;
 
 // is (i, j, k) of an (n3, n2, n1) block with ng ghosts in the dt_retry_poison_cells
 // region
@@ -242,7 +244,11 @@ struct ViewEntry : public Entry {
     for (int r = 0; r < static_cast<int>(T::rank) && !moved; ++r) {
       moved = (p->extent(r) != orig.extent(r));
     }
-    if (moved) {*p = orig;}
+    // (a View without storage at the checkpoint that the attempt bound into the mem_arena
+    // keeps that binding: cycle 0's checkpoint precedes the first solve's bind, the arena
+    // holds scratch, and a put-back to none would rebind it under unvisited Views)
+    const char *d = reinterpret_cast<const char *>(p->data());
+    if (moved && !(orig.data() == nullptr && d >= g_arena_lo && d < g_arena_hi)) {*p = orig;}
     if (have) {
       if (onhost) {
         Kokkos::deep_copy(*p, hclone);
@@ -670,6 +676,11 @@ bool DtRetry::Failed(Mesh *pm) {
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }
+  // (hrflux: the fresh start's step again with its end state's closure, ClosureRedo)
+  if (!vet->dtr_fail && vet->ClosureRedo()) {
+    vet->dtr_fail = true;
+    vet->dtr_why = 10;
+  }
   return vet->dtr_fail;
 }
 
@@ -679,8 +690,8 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   const int why = vet->dtr_why;
   const Real res = vet->dtr_resid;
   const Real dto = pm->dt;
-  const Real f = (why == 9) ? force_fac_ : fac_;
-  ncut_ += 1;
+  const Real f = (why == 9) ? force_fac_ : ((why == 10) ? 1.0 : fac_);
+  ncut_ += (why != 10);
   nretry_ += 1;
   if (ncut_ > maxcut_) {
     if (global_variable::my_rank == 0) {
@@ -711,14 +722,17 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     }
   }
   vet->DtRetryQuiesce(true);
+  g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
+  g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
   for (auto &e : ent_) {e->Restore();}
   Kokkos::fence();
   vet->DtRetryAfterRestore();
+  if (why == 10) vet->ClosureRedoSet();
   // (vkick_be_retry bookkeeping); set after the put-back, which
   // (generated visitor) rolls dtr_ncut back to its cycle-start value
   vet->dtr_ncut = ncut_;
   // (a failed step, not a forced one)
-  if (why != 9 || force_redo_) vet->dtr_redo = true;
+  if ((why != 9 && why != 10) || force_redo_) vet->dtr_redo = true;
   vet->dtr_fail = false;
   vet->dtr_why = 0;
   vet->dtr_resid = 0.0;
@@ -746,7 +760,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     std::cout << std::endl;
   }
   Real dtn = f*dto;
-  if (why != 9 || f != 1.0) {
+  if ((why != 9 && why != 10) || f != 1.0) {
     pm->dt_cap = dtn;
     ngood_ = 0;
   }
@@ -761,7 +775,8 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
                                "masked_resid>implicit_resid_fatal_masked", "eint<=0",
                                "?", "vkick", "floor_pay_unpaid", "efloor_column",
                                "forced"};
-  if (global_variable::my_rank == 0) {
+  // (10: ClosureRedo prints its own line; the step is not retried for a failure)
+  if (global_variable::my_rank == 0 && why != 10) {
     std::cout << "DT_RETRY cycle=" << pm->ncycle << " t=" << pm->time << " dt " << dto
               << " -> " << dtn << " reason=" << whys[std::min(std::max(why, 0), 9)]
               << " resid=";
