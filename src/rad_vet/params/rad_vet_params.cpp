@@ -297,7 +297,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_pass_contract", "=true"}, {"rad_vet/hrflux_expo", "=false"},
     {"rad_vet/hrflux_pass0_budget", "=false"}, {"rad_vet/hrflux_sweeps", "=1"},
     {"rad_vet/hrflux_kappa_max", "x"}, {"rad_vet/hrflux_pc_columns", "x"},
-    {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/csc", "=false"},
+    {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/hrflux_table_mb", "x"},
+    {"rad_vet/csc", "=false"},
     {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
     // the trunk's face F solve and its bounds (C's face fluxes are the half ranges')
     {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone", "=false"},
