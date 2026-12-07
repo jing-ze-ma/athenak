@@ -496,7 +496,7 @@ TIGHT = {'rad_vet/newton_conv_max': 1e-12, 'rad_vet/newton_tol': 1e-13,
 # star settings the layout test cannot take: the 2 x 2 difference (bound 1e-8) is 7e-8 on
 # the 60 deg wedge with GL 7 x 18 and 8e-8 with the budget norms; dfloor_keep_velocity
 # creates energy where the density floor acts (no floor_pay with this ideal gas)
-LAYOUT_OFF = {'rad_vet/vet_gd_wall_sym': 'false', 'mesh/x3max': 1.5707963267948966,
+LAYOUT_OFF = {'mesh/x3max': 1.5707963267948966,
               'rad_vet/vet_gd_gl_nmu': 16, 'rad_vet/vet_gd_gl_nphi': 32,
               'hydro/dfloor_keep_velocity': 'false'}
 
@@ -1183,8 +1183,7 @@ def t_mhd_radwave_sc(c):
 # vet_rotate_avg_ema_wb, so that a set change leaves a static state's closure unchanged
 WB_ROT = {'rad_vet/vet_rotate_avg_ema_wb': 'true', 'rad_vet/vet_gd_gl_nphi': 12,
           'rad_vet/vet_gd_gl_stagger': 'true'}
-WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_nmu': 11,
-                            'rad_vet/vet_gd_wall_sym': 'true'})
+WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_nmu': 11})
 WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_nmu': 10})
 
 

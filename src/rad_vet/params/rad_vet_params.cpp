@@ -293,6 +293,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // newton_conv_max); the gd wall ghosts from the 3 nearest directions
     {"rad_vet/newton_conv", "=budget"}, {"rad_vet/newton_closure_budget", "=true"},
     {"rad_vet/newton_maxnorm", "=true"}, {"rad_vet/vet_gd_wall_interp", "=true"},
+    {"rad_vet/vet_gd_wall_sym", "=true"}, {"rad_vet/vet_gd_theta_seam_sym", "=true"},
     {"rad_vet/csc", "=false"},
     {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
     // face F solve and its bounds: removed (the face fluxes are the half ranges')

@@ -290,18 +290,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
     }
     vgd_hcomp = vgd_on ? 2 : 0;   // (ScInit switches it off where it does not apply)
-    // the wall ghosts from the 3 nearest directions (off the cubed sphere, ScInit). On a
-    // fresh 3-D spherical-polar run the phi walls are mirror-paired (vet_gd_wall_sym) and
-    // a periodic theta seam is taken from both sides (vet_gd_theta_seam_sym), where they
-    // apply (ScInit): symmetric and exact
-    const bool w3 = nw && vgd_on && ppack->pmesh->use_spherical_polar &&
-                    ppack->pmesh->three_d && !ppack->pmesh->use_polar_boundary;
-    vgd_wint = vgd_on;
-    vgd_wsym = vgd_wst = w3;
-    if (vgd_on) {
-      recipe::Rule(pin, "rad_vet", "vet_gd_wall_sym", w3 ? "true" : "false");
-      recipe::Rule(pin, "rad_vet", "vet_gd_theta_seam_sym", w3 ? "true" : "false");
-    }
+    // the wall ghosts from the 3 nearest directions, the phi walls mirror-paired
+    // (vet_gd_wall_sym) and a periodic theta seam taken from both sides
+    // (vet_gd_theta_seam_sym), where they apply (ScInit): symmetric and exact
+    vgd_wint = vgd_wsym = vgd_wst = vgd_on;
     // vet_gd_theta_wall: periodic | mirror (specular) | vacuum (no incoming intensity at
     // a physical theta wall) | extrap (zero gradient)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_theta_wall")) {
