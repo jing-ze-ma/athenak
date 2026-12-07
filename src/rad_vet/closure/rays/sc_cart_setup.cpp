@@ -140,21 +140,10 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   // vet_bc_inner / vet_bc_reflect (VetBcInit); vet_bc_bath: an x1 end with
   // implicit_bc = marshak gives its entering rays the bath implicit_ebath
   VetBcInit(pin, false);
-  vet_bc_bath = pin->GetOrAddBoolean("rad_vet", "vet_bc_bath",
-      recipe::Fix(pin, "rad_vet", "vet_bc_bath", "true", "false"));
-  // vet_bc_diff: E of the bottom diffusion intensity from the cell, or moved to the face
-  // by the source's linear extrapolation, E + (S_f - S_0), S_f = 1.5 S_0 - 0.5 S_1
-  {
-    std::string bd = pin->GetOrAddString("rad_vet", "vet_bc_diff",
-        recipe::Fix(pin, "rad_vet", "vet_bc_diff", "face", "cell") ? "face" : "cell");
-    if (bd.compare("face") == 0) {
-      vet_bc_face = true;
-    } else if (bd.compare("cell") == 0) {
-      vet_bc_face = false;
-    } else {
-      VetFatal("<rad_vet>/vet_bc_diff must be cell or face");
-    }
-  }
+  vet_bc_bath = true;
+  // the bottom diffusion intensity's E moved to the face by the source's linear
+  // extrapolation, E + (S_f - S_0), S_f = 1.5 S_0 - 0.5 S_1
+  vet_bc_face = true;
   vet_full = true;
   if (vet_nmu < 1 || vet_nphi < 1) {VetFatal("<rad_vet>/vet_nmu, vet_nphi must be >= 1");}
   // vet_x1_periodic: periodic x1 sweep, up to vet_x1_npass passes, each entering from
@@ -165,23 +154,10 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   if (pin->DoesParameterExist("rad_vet", "vet_x1_npass")) {
     vet_mirror_npass = std::max(2, pin->GetInteger("rad_vet", "vet_x1_npass"));
   }
-  // default true on a fresh run with a periodic x1 mesh: the open sweep is not periodic
-  const bool x1meshper =
-      (pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic);
-  if (pin->DoesParameterExist("rad_vet", "vet_x1_periodic")) {
-    vet_x1per = pin->GetBoolean("rad_vet", "vet_x1_periodic");
-  } else if (x1meshper && !global_variable::restart_run) {
-    vet_x1per = true;
-    pin->SetBoolean("rad_vet", "vet_x1_periodic", vet_x1per);
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_sc: periodic x1 mesh, vet_x1_periodic defaulted to true"
-                << std::endl;
-    }
-  }
+  // on a periodic x1 mesh (vet_x1_periodic, recorded: its value is the mesh's)
+  vet_x1per = (pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic);
+  recipe::Rule(pin, "rad_vet", "vet_x1_periodic", vet_x1per ? "true" : "false");
   if (vet_x1per) {
-    if (pm->mesh_bcs[BoundaryFace::inner_x1] != BoundaryFlag::periodic) {
-      VetFatal("<rad_vet>/vet_x1_periodic needs periodic x1 boundaries");
-    }
     const bool np_named = pin->DoesParameterExist("rad_vet", "vet_x1_npass");
     vet_x1npass = pin->GetOrAddInteger("rad_vet", "vet_x1_npass", 64);
     if (vet_x1npass < 1) {VetFatal("<rad_vet>/vet_x1_npass must be >= 1");}
@@ -198,22 +174,10 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
                 << ", vet_x1_npass=" << vet_x1npass
                 << ((vet_x1ptol > 0.0) ? " (cap)" : "") << std::endl;
     }
-    // vet_x1_periodic_inflow: entry intensity of the first pass.
-    //   source:   both directions enter with the face source S (uniform state: I = S,
-    //             H = 0 exactly);
-    //   boundary: the ordinary boundary intensities (one-sided: a spurious H ~ J at
-    //             small npass).
-    std::string vin = pin->GetOrAddString("rad_vet", "vet_x1_periodic_inflow",
-        recipe::Fix(pin, "rad_vet", "vet_x1_periodic_inflow", "source", "boundary")
-            ? "source" : "boundary");
-    if (vin.compare("source") == 0) {
-      vet_x1src = true;
-    } else if (vin.compare("boundary") == 0) {
-      vet_x1src = false;
-    } else {
-      VetFatal("<rad_vet>/vet_x1_periodic_inflow = '" + vin
-               + "' is not a choice (source | boundary)");
-    }
+    // the first pass's entry intensity: both directions enter with the face source S
+    // (uniform state: I = S, H = 0 exactly; vet_x1_periodic_inflow = source)
+    recipe::Rule(pin, "rad_vet", "vet_x1_periodic_inflow", "source");
+    vet_x1src = true;
   }
   vet_nray = 2*vet_nmu*vet_nphi;
   // vet_ring = N: the 2-D ring of N in-plane directions theta = (l + 1/2) 2 pi/N from +x1

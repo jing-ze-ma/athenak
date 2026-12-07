@@ -315,7 +315,11 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_hold", "=true"}, {"rad_vet/time2_auto_be", "=16"},
     {"rad_vet/vet_source_noesrc", "=false"}, {"rad_vet/wb_level_bins", "=auto"},
     {"rad_vet/implicit_maxit", ""}, {"rad_vet/implicit_lin_maxit", ""},
-    {"rad_vet/implicit_tol_rel_max", ""}};
+    {"rad_vet/implicit_tol_rel_max", ""},
+    // C's ray boundary forms (VetBcInit) and the curved meshes' gd rays
+    {"rad_vet/vet_bc_inner", "=auto"}, {"rad_vet/vet_gd_inner", "=auto"},
+    {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "=true"},
+    {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;

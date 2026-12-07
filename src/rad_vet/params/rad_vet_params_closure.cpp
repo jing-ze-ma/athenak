@@ -32,76 +32,16 @@ extern bool g_vra_adv;   // vet_rotate_advance (rays/sc_directions.cpp)
 //----------------------------------------------------------------------------------------
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetBcInit
-//! \brief x1 boundary intensity of the formal solutions, one rule for vet_sc and vet_gd.
-//!   vet_bc_inner = auto | diff | emit (alias vet_gd_inner): rays entering at a Marshak
-//!     or flux inner face; diff = the bottom cell's diffusion intensity (vet_bc_diff),
-//!     emit = the face's own emission (bath implicit_ebath_x1min, or black sphere 4 F/c),
-//!     auto = emit at Marshak, diff at flux. Restart files without it: vet_sc auto if
-//!     vet_bc_bath, else diff; vet_gd diff.
-//!   vet_bc_reflect = auto | mirror | open at a reflecting x1 end: mirror = specular
-//!     (H = 0 at the face); open = diffusion at x1min, vacuum at x1max; auto = diffusion
-//!     at x1min, mirror at x1max on vet_sc. vet_gd cannot mirror (its global set has no
-//!     specular images). Restart files without it: open.
+//! \brief x1 boundary intensity of the formal solutions (vet_sc and vet_gd): rays entering
+//!   at a Marshak inner face take the face's own emission (bath implicit_ebath_x1min, or
+//!   black sphere 4 F/c), at a flux face the bottom cell's diffusion intensity; at a
+//!   reflecting x1 end the inner end takes the diffusion intensity, the outer end a
+//!   specular mirror on vet_sc (vet_gd's global set has no specular images: open)
 
 void RadiationVet::VetBcInit(ParameterInput *pin, const bool gd) {
-  const bool rst = global_variable::restart_run;
-  const std::string kin = gd ? VetKeyName(pin, "vet_bc_inner", {"vet_gd_inner"})
-                             : std::string("vet_bc_inner");
-  const bool bnamed = pin->DoesParameterExist("rad_vet", "vet_bc_bath");
-  const bool bath = bnamed ? pin->GetBoolean("rad_vet", "vet_bc_bath") : !rst;
-  std::string vi;
-  if (pin->DoesParameterExist("rad_vet", kin)) {
-    vi = pin->GetString("rad_vet", kin);
-  } else if (!gd && (rst || (bnamed && !bath))) {
-    vi = bath ? "auto" : "diff";     // vet_sc: the vet_bc_bath rule
-  } else if (gd && rst) {
-    vi = "diff";                     // vet_gd: vet_gd_inner unset
-  } else {
-    vi = pin->GetOrAddString("rad_vet", "vet_bc_inner", "auto");
-  }
-  if (vi.compare("diff") == 0) {
-    vet_bc_inner = 0;
-  } else if (vi.compare("emit") == 0) {
-    vet_bc_inner = 1;
-  } else if (vi.compare("auto") == 0) {
-    vet_bc_inner = 2;
-  } else {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/" << kin << " = '" << vi << "' is not a choice "
-              << "(auto | diff | emit)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  std::string vr;
-  if (pin->DoesParameterExist("rad_vet", "vet_bc_reflect")) {
-    vr = pin->GetString("rad_vet", "vet_bc_reflect");
-  } else if (rst) {
-    vr = "open";
-  } else {
-    vr = pin->GetOrAddString("rad_vet", "vet_bc_reflect", "auto");
-  }
-  if (vr.compare("auto") == 0) {
-    // inner end: diffusion intensity (the isotropic part of H = 0); outer end: mirror
-    vet_bc_mirror = false;
-    vet_bc_mirror_hi = !gd;
-  } else if (vr.compare("mirror") == 0) {
-    if (gd) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/vet_bc_reflect = mirror is not available on "
-                << "vet_gd (its direction set is global: the specular image of a "
-                << "direction is not in it); use auto or open" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    vet_bc_mirror = true;
-    vet_bc_mirror_hi = true;
-  } else if (vr.compare("open") == 0) {
-    vet_bc_mirror = false;
-    vet_bc_mirror_hi = false;
-  } else {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/vet_bc_reflect = '" << vr << "' is not a choice "
-              << "(auto | mirror | open)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
+  vet_bc_inner = 2;   // emit at Marshak, diff at flux
+  vet_bc_mirror = false;
+  vet_bc_mirror_hi = !gd;
 }
 
 //----------------------------------------------------------------------------------------

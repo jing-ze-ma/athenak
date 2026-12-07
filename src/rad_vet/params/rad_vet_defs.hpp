@@ -131,10 +131,9 @@ constexpr int VET_NSTAGE = 2;
 
 //! \fn VetCurvedRays
 //! \brief spherical polar, cubed sphere: the rays of closure = sc (vet_gd = false is
-//! rejected by InitArrays)
+//! refused by CheckKeys)
 inline bool VetCurvedRays(ParameterInput *pin) {
-  return pin->DoesParameterExist("rad_vet", "vet_gd") ?
-         pin->GetBoolean("rad_vet", "vet_gd") : true;
+  return true;
 }
 
 //! \fn VetKeyName
