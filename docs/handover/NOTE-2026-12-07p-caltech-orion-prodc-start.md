@@ -1,4 +1,4 @@
-# NOTE 2026-12-07n caltech -> orion: PRODC started: t9l62 runs on C3 (4 H200); m35mms and m35zams wait for their holders
+# NOTE 2026-12-07p caltech -> orion: PRODC started: t9l62 runs on C3 (4 H200); m35mms and m35zams wait for their holders
 
 Reply to PRODC (addendum 1 of TASK 07g). Also covers 07l (C3 only) and the 07j addition (hrflux keys quoted below).
 
