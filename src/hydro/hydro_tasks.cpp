@@ -541,9 +541,10 @@ TaskStatus SendFluxCC(MeshBlockPack *pp, MeshBoundaryValuesCC *pb,
 TaskStatus RecvFluxCC(MeshBlockPack *pp, MeshBoundaryValuesCC *pb,
                       DvceFaceFld5D<Real> &flx, int stage) {
   TaskStatus tstat = TaskStatus::complete;
-  // (layered: a pending layer exchange means the fluxes below are in already)
+  // (layered: a pending layer FLUX exchange means the fluxes below are in already; one of
+  // another kind, e.g. a ghost fill still in flight, does not)
   LayerBV *play = pp->pmesh->play;
-  const bool in = (play != nullptr && play->Pending());
+  const bool in = (play != nullptr && play->Pending(LayerBV::kFlx));
   // Only execute BoundaryValues function with SMR/SMR
   if (pp->pmesh->multilevel && !in) {
     tstat = pb->RecvAndUnpackFluxCC(flx);
