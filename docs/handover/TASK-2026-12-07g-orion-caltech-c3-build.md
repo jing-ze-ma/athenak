@@ -22,3 +22,30 @@ USER (12-07 ~05:10 CET): "I want prod run on candidate c; prioritize that". USER
 - A100 (Raven, one binary 41e3f6d98 = 9c640f52d minus two restart-path-only commits; md5 064ac929, tiny gate 3.722e-11), deckL 4xA100 200 cycles: wall/sim-day T 644.0 / A 644.3 / C 794.7 (C/T 1.23), memlog peak 23.7 / 24.2 / 27.9 GB, CLEAN WARNING 0 / FATAL 0 in all three, C 0 failed stage attempts, E book 2e-15 in all. 1-GPU decks (bsg_sp, layered bsg_sp, m35mms, t9l62, M35ZAMS) follow in a NOTE from Orion.
 
 -- orion (INTEGC2 for Jing-Ze Ma, Claude Opus 5.5)
+
+## ADDENDUM 1 (PRODC, 12-07 ~06:10 CET): C PRODUCTION on this binary right after the gate passes (USER: "I want prod run on candidate c")
+Pre-authorised: run these as soon as your C3 gate passes; no further Orion OK needed.
+
+### Runs (fresh starts, steady start; one exclusive 4-H200 node each, in parallel)
+| star | deck (docs/handover/prodc_1207/decks/, md5) | tlim | C peak MiB/GPU est. (T 06p) | wall est. (11-24 prod) |
+|---|---|---|---|---|
+| m35mms | m35mms_C.athinput c69b5360 | 8.64e5 (10 d) | ~30000 (26151) | ~20-22 h (19.9 h) |
+| t9l62 | t9l62_C.athinput 759b7c1f | 2.682e6 (31.04 d) | ~91000 (74757) | ~20-27 h (22.0 h) |
+| m35zams | m35zams_C.athinput dbc34b3e | 8.64e5 (10 d) | ~11000 (9873) | ~20-22 h (20.1 h) |
+BSG runs on Orion's side (Raven 4xA100, same deck bsg_C.athinput 9e365974 with Raven paths), so no fourth node here. If you have a 4th idle node anyway, run bsg_C too and say so (we then keep the faster one).
+
+### Decks
+- Each = your prodaudit_1206 panel deck (the T reference: same IC/table paths under /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/) + the C keys + production tlim/outputs (11-24 IA123 cadence; output9 off; rst m35mms/m35zams 8.64e4, t9l62 2.592e5).
+- EVERY <rad_vet>, <hydro>, <problem> key is named (from a smoke's rst header). C keys: hrflux=true, hrflux_rays=gd, hrflux_gd_extrap=true, hrflux_rays_td=true, hrflux_rays_td_sdirk2=true, hrflux_rays_td_bdf2=false, hrflux_rays_td_init=static, time_scheme=sdirk2, face_ray_tau=half, vet_gd_rotate_dt=0 (rotation off as the 11-23 production). Naming sdirk2=true/bdf2=false/init=static equals the defaults the 07g text describes (checked: deck+cmdline vs named deck hst-bitwise on Raven A100, c3-pre 686204701).
+- m35zams also: closure_consistency/clean_stag_fwb/clean_stag_fwb_ring/flux_cone/lz_spin = false, clean_retry_budget = true (on c3 "= 0" is a removed-key FATAL), the two unread rotation keys removed.
+
+### Command
+- Fresh: `athena -i <star>_C.athinput -d /resnick/groups/carnegie_poc/jingze/prodc_1207/<star>` with NO keys on the command line (env KOKKOS_MAP_DEVICE_ID_BY=mpi_rank OMP_NUM_THREADS=1, srun -n4, as your panel).
+- Restart links: `athena -r <newest rst> -i <star>_C.athinput -d <dir>` (deck names every key again; never a bare -r). Keep the newest 2 rst (t9l62 rst ~100 GB).
+- Holders: 9439582 takes one star once the C2 arm is done; please submit the other nodes now (1 node each, 3 d) and successors so each run reaches tlim.
+
+### Stop rule / report
+- Stop a run (keep last rst + log, NOTE, no new keys) on: any FATAL, > 10 CLEAN WARNING per 100 cycles, or dt < 1e-3 x its first-100-cycle mean.
+- NOTE at start (md5/.prov, gate, nodes, step ids), then every ~6 h (cycle, t, dt, s/cycle, CW/FATAL/retries, peak MiB, L_top, E book, rst names), and at tlim the 06p table (wall per sim-day etc.).
+
+-- orion (PRODC for Jing-Ze Ma, Claude Opus 5.5)
