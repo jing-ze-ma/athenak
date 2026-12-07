@@ -5,10 +5,6 @@
 //========================================================================================
 //! \file rad_vet_closure_faces.cpp
 //! \brief the rays' sums and half ranges on faces.
-//!
-//!  called from: rad_vet_closure.cpp, rad_vet_closure_ring.cpp, rad_vet_tasks.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp, rad_vet_params_closure.cpp,
-//!    rays/sc_cart_setup.cpp, rays/sc_sph_walls.cpp
 
 #include <algorithm>
 #include <cstdint>
@@ -61,7 +57,7 @@ struct RayIntensity {
   bool six = false;
   int ke = 0, je = 0, is = 0, ie = 0;
   bool x1g = false;
-  // (the ghost side of (k, j, i) or -1, and its two indices)
+  // the ghost side of (k, j, i) or -1, and its two indices
   KOKKOS_INLINE_FUNCTION
   int Side(const int k, const int j, const int i, int &r, int &t) const {
     if (j < js || (six && j > je)) {r = k - ks; t = i; return (j < js) ? 0 : 2;}
@@ -106,7 +102,7 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
   auto fh = cln_fh;
   auto fi = cln_fvi;
   auto gn = cln_gn;
-  // (the swept set in vgd_i plus ghost layers; a version-5 restart's in cln_fvi)
+  // the swept set in vgd_i plus ghost layers; a version-5 restart's in cln_fvi
   const bool fv = cln_fvi.extent_int(0) > 0;
   const RayIntensity gi{vgd_i, cln_gdgl, vgd_w - ks, vgd_w - indcs.ng, ks, js, true, ke,
                         je, is, ie};
@@ -114,13 +110,13 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveForK("cln_facehalf", nmb1, ks, ke+dk, js, je+dj, is, ie+di,   // (HIP: k fastest)
+    SolveForK("cln_facehalf", nmb1, ks, ke+dk, js, je+dj, is, ie+di,   // HIP: k fastest
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
-      // (J_L, J_R, H+_L, H-_R as scalars: nvcc -O3 miscompiles a runtime-indexed local)
+      // J_L, J_R, H+_L, H-_R as scalars: nvcc -O3 miscompiles a runtime-indexed local
       Real jl0 = zero ? 0.0 : fh(m,4*dir,k,j,i), jr0 = zero ? 0.0 : fh(m,4*dir+1,k,j,i);
       Real hp0 = zero ? 0.0 : fh(m,4*dir+2,k,j,i), hm0 = zero ? 0.0 : fh(m,4*dir+3,k,j,i);
-      // (the two cells' intensity rows once)
+      // the two cells' intensity rows once
       const DirRow gl_ = fv ? DirRow{nullptr, 0} : gi.At(m, kl, jl, il);
       const DirRow gr_ = fv ? DirRow{nullptr, 0} : gi.At(m, k, j, i);
 #pragma unroll 4   // (several rays in flight on hipcc)
@@ -146,14 +142,12 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayFaceSums
-//! \brief vet_gd face fluxes (CLN_FX, F2, F3, F1): sum_d w (n_d . A_f) I_f / A_f and the
-//! stress columns in the face basis, A_f the exact closed vector area.  Lateral faces
-//! (and staggered r faces) carry the upwind intensity.  Else r faces follow the cell
-//! balances from the inner face (outer = inner + V chi (S - J, -H) - lateral outflow),
-//! so each cell's energy balance is the vet_gd exchange to round-off; CLN_G is the stress
-//! curvature left over.  Several MeshBlocks along x1: one level per pass from the one
-//! below; a reflecting top spreads the remainder over the outermost level.  Cubed
-//! sphere: Cartesian momentum, upwind r faces
+//! \brief ray face fluxes (CLN_FX, F2, F3, F1): sum_d w (n_d . A_f) I_f / A_f and the
+//! stress columns in the face basis, A_f the exact closed vector area.
+//! Lateral faces carry the upwind intensity; r faces either the rays' own upwind fluxes
+//! (rr) or the cell balances marched from the inner face (outer = inner + V chi (S - J,
+//! -H) - lateral outflow); CLN_G is the stress curvature left over. A reflecting top
+//! spreads the remainder over the column. Cubed sphere: Cartesian momentum
 
 void RadiationVet::RayFaceSums() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -174,11 +168,11 @@ void RadiationVet::RayFaceSums() {
   auto w3_ = vgd_w3;
   const bool wint = vgd_wint;
   auto cs = cln_s;
-  const bool f1 = cln_s.extent_int(1) > CLN_F1 &&   // (the cubed sphere's CLN_F1)
+  const bool f1 = cln_s.extent_int(1) > CLN_F1 &&   // the cubed sphere's CLN_F1
                   pmy_pack->pmesh->use_cubed_sphere;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
-  // (args in device memory: light launches)
+  // args in device memory: light launches
   cln_gdx = DevArgs(x, 3);
   const SolveArgs *px = cln_gdx;
   // nx3 = 1 (axisymmetric): no phi boundary; the low phi face's upwind cell is the cell
@@ -211,15 +205,15 @@ void RadiationVet::RayFaceSums() {
   RayIntensity gi{vi_, DvceArray5D<Real>(), ok, og, ks, js, six, ke, je, is, ie, x1g};
   if (gl) {
     const int ng = indcs.ng;
-    // (cubed sphere: chunks of clean_halo_vars/4, the build's largest scratch)
+    // cubed sphere: chunks of clean_halo_vars/4, the build's largest scratch
     const int nc = std::min(n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
     const int nt = std::max(ke - ks + 1, je - js + 1);
-    // (persistent scratch; gl's unwritten rows stay zero, ch is written before read)
+    // persistent scratch; gl's unwritten rows stay zero, ch is written before read
     cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n,
                                               six ? 6 : (x1g ? 4 : 2), nt,
                                               std::max(cs.extent_int(4), je - js + 1));
     gi.gl = cln_gdgl;
-    // (over the ring's Delta, or (six) cln_st off the arena, where it fits: dead here)
+    // over the ring's Delta, or (six) cln_st off the arena, where it fits: dead here
     const std::size_t nch = static_cast<std::size_t>(nmb1 + 1)*nc*cs.extent_int(2)*
                             cs.extent_int(3)*cs.extent_int(4);
     const bool orp = cln_rpfree && cln_rpd.span() >= nch;
@@ -236,7 +230,7 @@ void RadiationVet::RayFaceSums() {
     auto gg = gi.gl;
     for (int d0 = 0; d0 < n; d0 += nc) {
       const int nd = std::min(nc, n - d0);
-      // (only the ng layers the exchange reads)
+      // only the ng layers the exchange reads
       SolveFor("cln_gd_chc", nmb1, ks, ke, js, je, is, ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         if (j >= js + ng && j <= je - ng && k >= ks + ng && k <= ke - ng &&
@@ -246,7 +240,7 @@ void RadiationVet::RayFaceSums() {
         const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
         for (int c = 0; c < nd; ++c) ch(m,c,k,j,i) = r[d0+c];
       });
-      GhostFill(ch, 0, nd, true, 0, 1);   // (glc, glr read the first layer)
+      GhostFill(ch, 0, nd, true, 0, 1);   // glc, glr read the first layer
       par_for("cln_gd_glc", DevExeSpace(), 0, nmb1, 0, nd - 1, 0, nt - 1, is, ie,
       KOKKOS_LAMBDA(const int m, const int c, const int t, const int i) {
         if (t <= ke - ks) gg(m,d0+c,0,t,i) = ch(m,c,ks+t,js-1,i);
@@ -255,7 +249,7 @@ void RadiationVet::RayFaceSums() {
         if (six && t <= je - js) gg(m,d0+c,3,t,i) = ch(m,c,ke+1,js+t,i);
       });
       if (!six && !x1g) continue;
-      const int sx = six ? 4 : 2;   // (the low r side's row)
+      const int sx = six ? 4 : 2;   // the low r side's row
       par_for("cln_gd_glr", DevExeSpace(), 0, nmb1, 0, nd - 1, ks, ke, js, je,
       KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
         gg(m,d0+c,sx,k-ks,j-js) = ch(m,c,k,j,is-1);
@@ -304,7 +298,8 @@ void RadiationVet::RayFaceSums() {
     if (axi && dir == 2) return f*inten(m, mp_(m,kl+ok,j+og,d), k, j, i);
     const bool seam = (dir == 1) ? (j == js && x.mbc(m,2) == BoundaryFlag::periodic)
                                  : (k == ks && x.mbc(m,4) == BoundaryFlag::periodic);
-    if (!seam || wl_(m,kl+ok,jl+og) == 0) return f*(gl ? ru[d] : inten(m, d, kl, jl, i));
+    if (!seam || wl_(m,kl+ok,jl+og) == 0)
+      return f*(gl ? ru[d] : inten(m, d, kl, jl, i));
     if (!wint) {
       const int e = mp_(m,kl+ok,jl+og,d);
       return f*(gl ? ru[e] : inten(m, e, kl, jl, i));
@@ -399,8 +394,8 @@ void RadiationVet::RayFaceSums() {
     for (int b = 0; b < 3; ++b) q[1+b] = wn*nf[b];
   };
   // with gl: a cell's low lateral faces and low r face in one pass over the directions
-  // (cln_gd_fs), each sum in the same order as the separate kernels; what few faces add
-  // (r boundaries, cubed-sphere high faces, seams) in kernels of their own
+  // (cln_gd_fs), each sum in the order of the separate kernels; r boundaries,
+  // cubed-sphere high faces and seams in kernels of their own
   const bool fs = gl && !axi;
   // a lateral face of cell (k,j,i): the low (up 0), or cubed sphere the MeshBlock's high
   // one (CLN_FH of its last cell)
@@ -445,8 +440,8 @@ void RadiationVet::RayFaceSums() {
     const SolveArgs &x = *px;
     Real a[3], e[3][3], sc[4] = {0.0};
     face(0, m, k, j, i, a, e);
-    // (reflecting x1 face: mirror images of the leaving beams, FvMirror, scaled so
-    // the face returns the energy it receives)
+    // reflecting x1 face: mirror images of the leaving beams (FvMirror), scaled so the
+    // face returns the energy it receives
     const int ic = (i == is) ? is : ie;
     const Real sg = (i == is) ? -1.0 : 1.0, an = sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
     const Real t[3] = {a[0]/an, a[1]/an, a[2]/an};
@@ -476,7 +471,7 @@ void RadiationVet::RayFaceSums() {
       }
       addc(d, f*iv, sc);
     }
-    proj(e, 1.0, sc, q);   // (the face's sums, not per area)
+    proj(e, 1.0, sc, q);   // the face's sums, not per area
   };
   auto xf_ = vgd_x1f;
   auto qb_ = vgd_x1b;
@@ -525,7 +520,7 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
     for (int dir = 1; dir < 3; ++dir) {
-      const bool kp = (dir == 2), sm = kp ? wsx : wst;   // (a seam's sums, both sides)
+      const bool kp = (dir == 2), sm = kp ? wsx : wst;   // a seam's sums, both sides
       for (int up = 0; up < 2; ++up) {
         if (up ? !x.cub : !sm) continue;
         par_for("cln_gd_lats", DevExeSpace(), 0, nmb1, 0, (kp ? nj : nk) - 1, is, ie,
@@ -547,7 +542,7 @@ void RadiationVet::RayFaceSums() {
     }
     GhostFill(cln_s, CLN_F2, 4);
     GhostFill(cln_s, CLN_F3, 4);
-    if (!isw) {   // (the sweep made the boundary faces too)
+    if (!isw) {   // else the sweep made the boundary faces too
       par_for("cln_gd_rb", DevExeSpace(), 0, nmb1, i1, 1, ks, ke, js, je,
       KOKKOS_LAMBDA(const int m, const int b, const int k, const int j) {
         const int i = b ? ie + 1 : is;
@@ -564,7 +559,7 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
   }
-  if (isw) {   // (the r faces on their bases, as rflux: the face's sums, not per area)
+  if (isw) {   // the r faces on their bases, as rflux: the face's sums, not per area
     auto cf_ = vgd_cfs;
     SolveForK("cln_gd_sws", nmb1, ks, ke, js, je, is, ie + 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -619,8 +614,8 @@ void RadiationVet::RayFaceSums() {
       for (int b = 0; b < 2; ++b) cs(m,CLN_G+b,k,j,i) = g[b];
     });
   }
-  // (the level below's column sums are read only without the rays' r-face fluxes or
-  // with a reflecting top)
+  // the level below's column sums are read only without the rays' r-face fluxes or
+  // with a reflecting top
   const bool colx = !(rr || isw) || ibc_x1max == VET_IBC_REFLECT;
   for (int lev = 0; lev < vgd_nb1; ++lev) {
     if (lev > 0 && colx) ScX1Pass(true);
@@ -631,7 +626,7 @@ void RadiationVet::RayFaceSums() {
       const bool in = (xf_(m) & 1);
       const int kj = (k - ks)*nj + j - js;
       face(0, m, k, j, is, a, e);
-      for (int d = 0; open && in && !rr && !isw && d < n; ++d) {   // (rr, isw: rf below)
+      for (int d = 0; open && in && !rr && !isw && d < n; ++d) {   // rr, isw: rf below
         const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
         const Real iv = (emi && f > 0.0) ? iemit : inten(m, d, k, j, is);
         add(e, x.area[0](m,k,j,is), d, f*iv, q);
@@ -644,7 +639,7 @@ void RadiationVet::RayFaceSums() {
       const Real vb = in ? 0.0 : qr_(m,4*nkj + kj);   // the column's volume below
       for (int i = is; i <= ie && !cel; ++i) {
         for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
-        if (x.cub) {   // (no curvature terms: Cartesian momentum)
+        if (x.cub) {   // no curvature terms: Cartesian momentum
           for (int c = 0; c < 4; ++c) q[c] = rf(m,c,k-ks,j-js,i+1-is);
           continue;
         }
@@ -652,7 +647,7 @@ void RadiationVet::RayFaceSums() {
         // the exchange V chi (S - J, -H_b) and the lateral outflow of the cell
         const Real chi = x.vol(m,k,j,i)*exp(cw_(m,0,k+ok,j+og,i));
         const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
-        for (int d = 0; d < n && !rr; ++d) {   // (rr: the face fluxes are the rays')
+        for (int d = 0; d < n && !rr; ++d) {   // rr: the face fluxes are the rays'
           const Real di = dir_(d,3)*inten(m, d, k, j, i);
           q[0] += chi*(dir_(d,3)*s0 - di);
           for (int b = 0; b < 3; ++b) {
@@ -707,8 +702,8 @@ void RadiationVet::RayFaceSums() {
       const SolveArgs &x = *px;
       if ((xf_(m) >> 3) != lev) return;
       const int kj = (k - ks)*nj + j - js;
-      // (the level's own volume below, slot 5 of its up march: the sums of one
-      // MeshBlock along x1, bitwise)
+      // the level's own volume below, slot 5 of its up march: bitwise the sums of one
+      // MeshBlock along x1
       const Real vt = qr_(m,4*nkj + kj);
       Real vc = qb_(m,5*nkj + kj);
       for (int c = 0; c < 5; ++c) qb_(m,c*nkj + kj) = qr_(m,c*nkj + kj);

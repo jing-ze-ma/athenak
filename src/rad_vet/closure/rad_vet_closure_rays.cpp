@@ -4,10 +4,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_closure_rays.cpp
-//! \brief the closure of a cell (D, h+-, k+, C1) from the moments of the ray sweeps.
-//!
-//!  called from: rad_vet_closure.cpp, rad_vet_closure_ring.cpp, rays/sc_source.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
+//! \brief the closure of a cell (D, h+-, k+, C1) from the moments of the ray sweeps;
+//! the ray cut below which the closure is the diffusion limit.
 
 #include <algorithm>
 #include <climits>
@@ -29,18 +27,13 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayCut
-//! \brief clean_ray_cut: first swept shell vray_icut (global min over columns); below
-//! it the closure is the diffusion limit (ThickI, error O(R^2),
-//! R = |grad S|/(chi S)).
-//! A column's cut: 10 optical depths below its lowest cell with R >= ray_cut_r
-//! or thinner than one optical depth.  Moves down at once, up after ray_cut_wait
-//! builds (both in the restart file).  sc rays only.  Several MeshBlocks along x1: the
-//! columns walked level by level (each level's first cell that stops the cut, then the
-//! 10 optical depths back down the levels below), the same shell as one MeshBlock.
-//! A layered mesh: the column states cross its 1:2 interfaces (ScX1Layer); a finer
-//! side's 2 x 2 (2) columns under one coarse column send their reduction (the coarse
-//! column searches on while one of them does, and walks on from the least depth of the
-//! pending ones), a coarser side's column goes to each of its children
+//! \brief clean_ray_cut: first swept shell vray_icut (global min over columns); below it
+//! the closure is the diffusion limit (ThickI, error O(R^2), R = |grad S|/(chi S)).
+//! A column's cut: 10 optical depths below its lowest cell with R >= ray_cut_r or
+//! thinner than one optical depth. Moves down at once, up after ray_cut_wait builds
+//! (both in the restart file). Several MeshBlocks along x1: walked level by level, the
+//! same shell as one MeshBlock; on a layered mesh the 2 x 2 (2) finer columns under one
+//! coarse column reduce to it (ScX1Layer)
 
 void RadiationVet::RayCut() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -97,7 +90,7 @@ void RadiationVet::RayCut() {
     const bool lay = vgd_x1lay;
     DvceArray2D<int> ro;
     if (lay) {ro = pmy_pack->pmesh->play->Roles();}
-    const int ng = (nk > 1) ? 4 : 2;   // (the columns under one coarse column)
+    const int ng = (nk > 1) ? 4 : 2;   // the columns under one coarse column
     auto gc = KOKKOS_LAMBDA(const int c, const int a) {
       return ((nk > 1 ? (c/nj) & ~1 : c/nj) + a/2)*nj + ((c % nj) & ~1) + a % 2;
     };
@@ -185,9 +178,9 @@ void RadiationVet::RayCut() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureFromSc
-//! \brief closure from the vet_gd intensities, mu_b = n . e_b in the cell's basis:
+//! \brief closure from the ray intensities, mu_b = n . e_b in the cell's basis:
 //! J = <I>, K_bc = <I mu_b mu_c>, H+-_b = <I mu_b> over mu_b >< 0, K+^d_b = <I mu_b mu_d>
-//! over mu_d > 0, C1 = <|I - S|>/J.  Cubed sphere: Cartesian D, half ranges about the
+//! over mu_d > 0, C1 = <|I - S|>/J. Cubed sphere: Cartesian D, half ranges about the
 //! family normals
 
 void RadiationVet::ClosureFromSc() {
@@ -207,23 +200,23 @@ void RadiationVet::ClosureFromSc() {
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
-  const bool hf = cln_rfh;   // (CLN_HO)
+  const bool hf = cln_rfh;   // CLN_HO
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  const bool kp = cs.extent_int(1) > kb + 8;   // (k+, not CLN_HO)
+  const bool kp = cs.extent_int(1) > kb + 8;   // k+, not CLN_HO
   auto gn = cln_gn;
-  // Cartesian slab: the raw moments J, K, H also into vet_cell (the vet_sc outputs)
+  // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
-  // (in device memory, RayFaceSums)
+  // args in device memory, as RayFaceSums
   cln_gdx = DevArgs(x, 3);
   const SolveArgs *px = cln_gdx;
   // clean_ray_cut: below the cut vgd_i holds the diffusion limit
   if (vgd_on && vray_icut > 0) {
     const Real ic = 1.0/c_light;
-    // (one team per cell, lanes along the directions: contiguous stores)
-    // (several levels: each block its own cut cells, ScCutSet)
+    // one team per cell, lanes along the directions: contiguous stores;
+    // several levels: each block its own cut cells (ScCutSet)
     const bool lev = (vgd_nb1 > 1);
     auto lcv_ = vgd_lcv;
     const int nc = lev ? indcs.nx1 : vray_icut, nj = je - js + 1, nk = ke - ks + 1;
@@ -236,7 +229,7 @@ void RadiationVet::ClosureFromSc() {
       const int k = ks + (t/(nc*nj)) % nk, m = t/(nc*nj*nk);
       if (lev && i - is >= lcv_(m)) return;
       const SolveArgs &x = *px;
-      Real e[3][3];   // (the cell's frame, F and E once, not per direction)
+      Real e[3][3];   // the cell's frame, F and E once, not per direction
       ThickFrame(x, x3v, m, k, j, i, e);
       const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                          iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
@@ -250,17 +243,17 @@ void RadiationVet::ClosureFromSc() {
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
-    // (spherical polar only: other meshes hold no angle arrays)
+    // spherical polar only: other meshes hold no angle arrays
     const Real st = x.sph ? sin(x2v(m,j)) : 0.0, ct = x.sph ? cos(x2v(m,j)) : 0.0;
     const Real sp = x.sph ? sin(x3v(m,k)) : 0.0, cp = x.sph ? cos(x3v(m,k)) : 0.0;
     const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
     // cubed sphere: Cartesian D, half ranges about the families n_d
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);
-    Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // (q in registers)
-    Real qm[9] = {0.0};   // (hr, cs: k-, CLN_KMC)
+    Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
+    Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
-    for (int a = 0; a < 9 && hf; ++a) {   // (the normals of the high and low faces)
+    for (int a = 0; a < 9 && hf; ++a) {   // the normals of the high and low faces
       fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
       fl[a/3][a%3] = gn.At<CLG_N>(m,a,k,j,i);
     }
@@ -276,7 +269,7 @@ void RadiationVet::ClosureFromSc() {
       const Real nv[3] = {nx, ny, nz};
       const Real iv = r[d];
       const Real a = dir_(d,3)*iv;
-      const Real ao = a;   // (x1: I_o)
+      const Real ao = a;   // x1: I_o
       q[CLN_J] += a;
       for (int b = 0; b < 3; ++b) {
         q[CLN_D11+b] += a*mu[b]*mu[b];
@@ -312,7 +305,7 @@ void RadiationVet::ClosureFromSc() {
     for (int c = 0; c < 3 && hr; ++c) {
       q[CLN_KMX+c] = (q[CLN_J] > 0.0) ? q[CLN_KMX+c]/q[CLN_J] : 0.0;
     }
-    // (Cartesian slab: the face sums the sweep made, ScSlabFaceSum)
+    // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
     for (int c = 0; c < 4 && slb; ++c) {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
@@ -322,19 +315,16 @@ void RadiationVet::ClosureFromSc() {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }
-    // (cells the rays leave dark take the fill's closure, as the trunk's; csc's rays are
-    // the state: kept)
+    // cells the rays leave dark take the fill's closure
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i, kb);
-    for (int a = 0; a < 9 && hr && x.cub; ++a) {   // (k-, as StoreMoments' k+)
+    for (int a = 0; a < 9 && hr && x.cub; ++a) {   // k-, as StoreMoments' k+
       cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0
                                                                             : 0.0);
     }
-    // vet_rotate_avg_ema_wb on the cubed sphere: FaceHalf's half ranges per cell,
-    // each about the normal of the face it leaves through: CLN_HO + b = h+ out of the
-    // high face of family b, CLN_HO + 3 + b = h- out of the low one (over the cell's J).
-    // The ring carries them as cell moments, so a set change keeps a static state's; a
-    // face takes its two cells' (a ghost's in its own axes, CsSlot)
+    // cubed sphere: half ranges per cell about the normal of the face they leave through:
+    // CLN_HO + b = h+ out of the high face of family b, CLN_HO + 3 + b = h- out of the
+    // low one (over the cell's J); carried by the ring as cell moments
     const bool ohk = cs(m,CLN_J,k,j,i) > 0.0 && q[CLN_JR] > 0.0;
     for (int b = 0; b < 3 && hf; ++b) {
       cs(m,CLN_HO+b,k,j,i) = ohk ? oh[b]/q[CLN_JR] : 0.25;
@@ -346,21 +336,22 @@ void RadiationVet::ClosureFromSc() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrShapes
-//! \brief hrflux: the cells' half-range sums per face family, hr_g (cubed sphere: the
-//! rays' flux factor about the families in the frame of y, RayFlux)
+//! \brief the cells' half-range sums per face family into hr_g (cubed sphere: the rays'
+//! flux factor about the families in the frame of y, RayFlux)
 
 void RadiationVet::HrShapes() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
-  {   // (gd rays: no tables, the faces take the cells' half ranges; sph: hr_g)
-    const bool cub = pmy_pack->pmesh->use_cubed_sphere;   // (sp, cs and the slab: hr_g)
+  {
+    const bool cub = pmy_pack->pmesh->use_cubed_sphere;
     Kokkos::realloc(hr_g, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
     auto g_ = hr_g;
     auto cs = cln_s;
-    if (cub) {   // (cs: the flux factor about the families, RayFlux, in the frame of y)
+    if (cub) {
       const SolveArgs *px = DevArgs(MakeArgs(), 5);
-      par_for("cln_hr_gdcs", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is,
-              id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      par_for("cln_hr_gdcs", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je,
+              id.is, id.ie,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         Real s[3], h[3], q[3][3];
         for (int c = 0; c < 3; ++c) s[c] = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
         RayFlux(*px, m, k, j, i, s, h);
@@ -371,9 +362,9 @@ void RadiationVet::HrShapes() {
       });
       return;
     }
-    par_for("cln_hr_gd", DevExeSpace(), 0, nmb - 1, 0, 2, id.ks, id.ke, id.js, id.je, id.is,
-            id.ie, KOKKOS_LAMBDA(const int m, const int c, const int k, const int j,
-                                 const int i) {
+    par_for("cln_hr_gd", DevExeSpace(), 0, nmb - 1, 0, 2, id.ks, id.ke, id.js, id.je,
+            id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int c, const int k, const int j, const int i) {
       g_(m,c,k,j,i) = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
     });
     return;
