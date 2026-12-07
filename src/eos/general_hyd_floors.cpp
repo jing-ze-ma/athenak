@@ -143,7 +143,11 @@ void GeneralHydro::ConsToPrimFloors(DvceArray5D<Real> &cons, DvceArray5D<Real> &
     // the energy the velocity ceiling clipped: see EventCounters::vceil_de
     sumvde += vceil_de;
     if (kvtally && !only_testfloors && dfloor_fv < 1.0) {
-      sumdke += (1.0 - dfloor_fv*dfloor_fv*dfloor_fv)*ke_in;
+      // (floor_from_ekin: pf phi_hat kept, (1 - fv^2) pf^2/(2 dfloor) of KE not removed)
+      const Real pf = (eos.ekin_heat && dfloor_fv > 0.0) ? cons(m,IM1,k,j,i)*phx +
+          cons(m,IM2,k,j,i)*phy + (eos.ekin_keep_x3 ? cons(m,IM3,k,j,i) : 0.0) : 0.0;
+      sumdke += (1.0 - dfloor_fv*dfloor_fv*dfloor_fv)*ke_in -
+                0.5*(1.0 - dfloor_fv*dfloor_fv)*pf*pf/eos.dfloor;
     }
 
     // set FOFC flag and quit loop if this function called only to check floors

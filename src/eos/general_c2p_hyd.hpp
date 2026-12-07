@@ -238,17 +238,27 @@ void SingleC2P_GeneralHyd(HydCons1D &u, const EOS_Data &eos, HydPrim1D &w,
                           const Real phy = 0.0) {
   // density floor: by default raise u.d only; dfloor_keep_velocity scales the momentum by
   // fv = d_old/dfloor and removes the lost kinetic energy (on the cubed sphere the energy
-  // correction is deferred to GnomonicEquiangleRaiseVel through dfloor_fv)
+  // correction is deferred to GnomonicEquiangleRaiseVel through dfloor_fv); under
+  // floor_from_ekin its L_z part pf phi_hat (EkinScaleTo's) is kept
   dfloor_fv = 1.0;
   if (u.d < eos.dfloor) {
     if (eos.dfloor_keep_velocity) {
       const Real fv = (u.d > 0.0) ? u.d/eos.dfloor : 0.0;
+      const bool lz = eos.ekin_heat && fv > 0.0 && !eos.defer_cons_floors;
+      const Real f[3] = {phx, phy, eos.ekin_keep_x3 ? 1.0 : 0.0};
+      const Real pf = lz ? u.mx*f[0] + u.my*f[1] + u.mz*f[2] : 0.0;
       if (!eos.defer_cons_floors) {
         const Real ke_old = (u.d > 0.0)
             ? 0.5*(SQR(u.mx) + SQR(u.my) + SQR(u.mz))/u.d : 0.0;
         if (eos.dfloor_keep_velocity) u.e -= (1.0 - fv*fv*fv)*ke_old;
+        if (lz) u.e += 0.5*(1.0 - fv*fv)*pf*pf/eos.dfloor;
       }
-      if (eos.dfloor_keep_velocity) {
+      if (lz) {
+        u.mx = fv*(u.mx - pf*f[0]) + pf*f[0];
+        u.my = fv*(u.my - pf*f[1]) + pf*f[1];
+        u.mz = fv*(u.mz - pf*f[2]) + pf*f[2];
+        mom_scaled = true;
+      } else if (eos.dfloor_keep_velocity) {
         u.mx *= fv;
         u.my *= fv;
         u.mz *= fv;
