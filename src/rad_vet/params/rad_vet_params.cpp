@@ -467,7 +467,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
     recipe::Old(pin, "rad_vet", "solver_maxit", "800");
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",nw ? 200 : 800);
-    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-5);
+    // newton_conv_max 1e-7: the cap is for symmetry, not time accuracy (kappa x the time
+    // error alone, and 1e-5 or 1e-6, leave mirror-asymmetric iterates that a lateral mode
+    // grows: wedge_sym fth_rot 2.6e-8 at 1e-5, 1.0e-10 at 1e-7; LSTEP 12-07)
+    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second

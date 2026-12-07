@@ -362,8 +362,9 @@ Scheme options (in brackets the templates' values):
 - `ray_cut` (true): the ray cut on 3-D spherical polar and the cubed sphere without a reflecting top, also with several MeshBlocks along x1; false sweeps every shell.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 
-Solver internals (in brackets the templates' values): `newton_conv_max` (1e-5),
-`newton_conv_kappa`, `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
+Solver internals (in brackets the templates' values): `newton_conv_max`
+(1e-7; 1e-5 before 2026-12-07: a restart file that holds 1e-5 keeps it), `newton_conv_kappa`,
+`solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
 `solver_sweep` (default `rb`; `sym` adds a post-sweep), `solver_mg_levels` (default 2, the levels of the
 staggered multigrid preconditioner),
 `implicit_resid_fatal`, `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
