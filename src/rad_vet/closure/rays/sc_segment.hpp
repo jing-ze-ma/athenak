@@ -67,6 +67,13 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 #endif
 }
 
+// the sp shell kernel's upwind corner intensities (VET_VGD_SHELL_PREFETCH; the same
+// values either way): 1 = read once before the solve, 0 = in place where used, 2 = the
+// prefetch for the upwind intensity only, in place in the closing segment
+#ifndef VET_VGD_SHELL_PREFETCH
+#define VET_VGD_SHELL_PREFETCH 1
+#endif
+
 // CUDA gx-false shell kernel launch bounds (VET_VGD_CUDA_LB; 0 = plain ScShellPol,
 // 2 = <128, 5>: the default on A100 and H100/H200/GH200, bitwise to 0)
 #if defined(KOKKOS_ENABLE_CUDA)
