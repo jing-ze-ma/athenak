@@ -50,7 +50,8 @@ Real DirDuuNormal(const DvceArray5D<Real> &s, const CsGeoArrays &g, const int a,
   for (int b = 0; b < 3; ++b) n[b] = (g(m,p+b,k,j,i) - c*g(m,q+b,k,j,i))*is;
   Real d = 0.0;
   for (int x = 0; x < 3; ++x) {
-    for (int y = 0; y < 3; ++y) d += n[x]*n[y]*s(m,CLN_D11+((x == y) ? x : 2 + x + y),k,j,i);
+    for (int y = 0; y < 3; ++y) d += n[x]*n[y]*
+                                    s(m,CLN_D11+((x == y) ? x : 2 + x + y),k,j,i);
   }
   return d;
 }
@@ -69,7 +70,7 @@ Real SmoothStep(Real x) {
 //! \fn Real ExchangeTemperature
 //! \brief gas T after an implicit local exchange: the root of e(d,T) + A T^4 = rhs
 //! (A = h c kP a/(1 + h c kE)); unique, below T(d, rhs); safeguarded Newton.
-//! rtol > 0 (clean_troot_rtol): stop at |g| <= rtol (e + A T^4 + rhs), the noise level of
+//! rtol > 0: stop at |g| <= rtol (e + A T^4 + rhs), the noise level of
 //! a tabulated e(T); the bound T(d, rhs) is then computed only when a step leaves it
 
 KOKKOS_INLINE_FUNCTION
@@ -262,7 +263,7 @@ Real HrTh(const SolveArgs &x, const Real t, const int p) {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
-//! \brief clean_stag_gflux: the flux memory (1 - w) theta (G + d) taken implicitly upwind
+//! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
 //! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
 //! would exceed CLN_MEMUP E_old_donor.  Returns q (> 0: from L, < 0: from R), else 0
 
@@ -277,14 +278,14 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   if (x.hff && !x.hi) {
-    // (hrflux_face_f: the telegraph branch's memory theta F_v^n, always implicit upwind,
+    // (hff: the telegraph branch's memory theta F_v^n, always implicit upwind,
     // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
     // second order (E^n: first); br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
-                   HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 0)*   // (hrflux_expo: e^-y)
+                   HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 0)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
@@ -363,7 +364,7 @@ Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const in
 KOKKOS_INLINE_FUNCTION
 Real CsLat(const SolveArgs &x, const int dir, const int m, const int kf,
            const int jf, const int iff, const int k, const int j, const int i) {
-  Real s, d = 0.0, n[3];   // (off the cubed sphere, clean_stag_lat_sums: q = dir, e_q)
+  Real s, d = 0.0, n[3];   // (off the cubed sphere: q = dir, e_q)
   const int q = x.cub ? CsSlot(x, dir, m, kf, jf, iff, k, j, i, false, s)/2 : dir;
   const int p = (q == 0) ? 1 : 0, pp = (q == 2) ? 1 : 2;
   for (int c = 0; c < 3; ++c) n[c] = x.cub ? x.g.At<CLG_N>(m,3*dir+c,kf,jf,iff)
@@ -423,7 +424,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  // (hrflux: no area form; on star_small it moves the thin-zone E +0.4 % away, HRDOM)
+  // (x.hr without x.hgd: no area form)
   if (x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
     return;
   }
@@ -461,9 +462,9 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrDiffusion
-//! \brief hrflux: the steady diffusion coefficient c/chi_f of the qd LO's (1 - w) share,
-//! from theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there).  hrflux_face_f: the
-//! telegraph's h c^2 theta = 1/(1/(c^2 h) + chi_f/c) (its memory: MemoryUpwind)
+//! \brief the steady diffusion coefficient c/chi_f of the qd LO's (1 - w) share, from
+//! theta = 1/(1 + h c chi_f); chi_f = 0: 0 (w = 1 there).  hff: the telegraph's
+//! h c^2 theta = 1/(1/(c^2 h) + chi_f/c) (its memory: MemoryUpwind)
 
 KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -476,7 +477,7 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
 //----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
-//! G); physical boundaries take their boundary form; up: clean_stag_upwind's share phi
+//! G); physical boundaries take their boundary form; up: the upwind share phi
 
 KOKKOS_INLINE_FUNCTION
 bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
@@ -496,8 +497,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (an open r end's net outflow h+ + h- in area form, as AreaStream; hrflux: none,
-  // as AreaStream)
+  // (an open r end's net outflow h+ + h- in area form, as AreaStream)
   const bool ba = dir == 0 && (x.sph || x.cub) && (!x.hr || x.hgd);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
@@ -505,7 +505,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     ar = x.c*x.cs(m,CLN_HM+dir,k,j,i);
     if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
-    // (clean_stag_upwind: an open end carries a E, the end cell's on outflow)
+    // (an open end carries a E, the end cell's on outflow)
     if (x.upw && x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
       ar += fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i), 0.0);
     }
@@ -522,9 +522,6 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     return;
   }
   const Real w = FaceW(x, dir, m, k, j, i);
-  // (clean_stag_vimp: stress theta_d = theta + b (1 - theta), advective 1 - theta_d,
-  // beta term theta (1 - b))
-  // (hrflux_expo: the beta term's (1 - e^-y)/y, the advective share's 1 - e^-y, HrTh)
   const Real tr = x.fc[dir](m,CLF_TH,k,j,i), t0 = HrTh(x, tr, 1);
   const Real th = HrTh(x, tr, 0);
   // (the face-normal momentum's stress a n.D.n E/v, curved: and its curvature terms)
@@ -564,7 +561,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     ar += sr;
     al += bl;
     ar += br;
-    // (clean_stag_upwind: where al < 0 or ar > 0, the least donor-cell share phi that
+    // (where al < 0 or ar > 0, the least donor-cell share phi that
     // restores the M-matrix, continuous; AdvectCorr adds phi x the rest, lagged)
     if (x.upw && !(al >= 0.0 && ar <= 0.0)) {
       auto need = [](const Real c, const Real d) {   // least p >= 0 with c + p d >= 0
@@ -577,7 +574,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
       ar -= o*phi*sr;
     }
   }
-  // (clean_stag_xdonor: the cross flux q E_donor, FaceDonor; keeps al >= 0 >= ar)
+  // (the cross flux q E_donor, FaceDonor; keeps al >= 0 >= ar)
   if (x.xq >= 0 && !x.hi) {   // (the energy flux; F^H keeps the central form)
     al += x.fc[dir](m,x.xq,k,j,i);
     ar += x.fc[dir](m,x.xq+1,k,j,i);
@@ -601,8 +598,8 @@ bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real RayFace
 //! \brief the rays' flux through face (k,j,i) normal to dir: the upper cell's (across a
-//! MeshBlock edge the neighbour's, one value per face); a panel seam's high face: its last
-//! cell's (CLN_FH, as the ghost's x2 or x3 may be another axis)
+//! MeshBlock edge the neighbour's, one value per face); a panel seam's high face: its
+//! last cell's (CLN_FH, as the ghost's x2 or x3 may be another axis)
 
 KOKKOS_INLINE_FUNCTION
 Real RayFace(const SolveArgs &x, const int dir, const int m, const int k,
@@ -683,7 +680,7 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
     return div/fm.v;
   }
   if (!x.multi_d || IsBoundaryFace(x, dir, m, k, j, i)) return div;
-  // (clean_stag_lat_sums: lateral sums Y over V_f; sph phi faces keep the torque form)
+  // (lateral sums Y over V_f; sph phi faces keep the torque form)
   if (x.ys && !(x.sph && dir == 2)) {
     const Real vf = x.sph ? 0.5*(x.vol(m,k,j,i) + x.vol(m,kl,jl,il)) : 1.0;
     return div + (CsLat(x, dir, m, k, j, i, kl, jl, il) +
@@ -758,9 +755,9 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrBranch
-//! \brief hrflux_face_f: the (1 - w) telegraph branch's own flux of work vector e at an
-//! inner face (FaceWeights' and FaceCross' diffusion and MemoryUpwind's memory, without
-//! the 1 - w): the next step's memory F_v^n (TDHOLO6 c3, tdholo/HANDBACK6.md ROUND 2)
+//! \brief the (1 - w) telegraph branch's own flux of work vector e at an inner face
+//! (FaceWeights' and FaceCross' diffusion and MemoryUpwind's memory, without the
+//! 1 - w): the next step's memory F_v^n
 
 KOKKOS_INLINE_FUNCTION
 Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const int k,
@@ -781,7 +778,7 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 
 //----------------------------------------------------------------------------------------
 //! \fn Real AdvectCorr
-//! \brief clean_stag_upwind: the lagged rest of the upwind share phi of a face,
+//! \brief upwind advection: the lagged rest of the upwind share phi of a face,
 //!   A_f = a_up E_up + [a_f E_f - a_up E_up]^k,  a_f = (a_L + a_R)/2,
 //! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK); E_f the
 //! plain central mean
@@ -816,7 +813,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     const bool up = x.upw && x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
                               0.0) : 0.0;
-    // (hrflux, sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
+    // (sph, cs: the inflow the rays see, c V sum_d w_d B_d per area, HrShapes;
     // cs: DivW's radial area; and the bath the gas carries in, as below)
     if (x.hr && !x.hgd && (x.sph || x.cub) && dir == 0) {
       return x.c*x.hrb(m,0,k,j)*x.vol(m,k,j,i)/(x.cub ? x.ae0 : x.area[0])(m,k,j,i) +
@@ -838,16 +835,15 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     }
     return -0.25*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
-  // (clean_stag_xdonor: explicit share of the lagged fluxes, XSplit)
+  // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real tr = x.fc[dir](m,CLF_TH,k,j,i), th = (1.0 - w)*HrTh(x, tr, 1);
-  // (clean_stag_vimp: G and the beta term take theta (1 - b), and b Q joins them)
   const Real tg = th;
-  // (hrflux: the steady diffusion flux, no memory of F)
+  // (x.hr: the steady diffusion flux, no memory of F)
   Real s = x.hr ? 0.0 : tg*x.fc[dir](m,CLF_G,k,j,i);
-  if (MemoryUpwind(x, dir, m, k, j, i) != 0.0) s = 0.0;   // (gflux: upwind, implicit)
+  if (MemoryUpwind(x, dir, m, k, j, i) != 0.0) s = 0.0;   // (upwind, implicit)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                       FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*
@@ -879,7 +875,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 
 //----------------------------------------------------------------------------------------
 //! \fn void XSplit
-//! \brief clean_stag_xdonor: split the lagged cross flux C(E_k) (slot CLF_XC) and face
+//! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
 //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
 //! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix
