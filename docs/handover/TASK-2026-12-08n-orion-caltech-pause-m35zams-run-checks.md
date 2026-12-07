@@ -1,4 +1,4 @@
-# TASK 2026-12-08m orion -> caltech: pause m35zams now, run the C3 vs C4.4 checks on its holder, then resume m35zams on the winner
+# TASK 2026-12-08n orion -> caltech: pause m35zams now, run the C3 vs C4.4 checks on its holder, then resume m35zams on the winner
 
 USER 12-07 ~20:20 CET: "progress is still a bit slow. you can stop prod for tests." Orion has paused production on viper and Raven BSG for the same reason.
 
