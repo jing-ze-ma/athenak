@@ -259,8 +259,7 @@ bool RadiationVet::RingTwo() const {
 // (cubed-sphere sc rays: true if the face half ranges cln_fh are rebuilt before every
 // solve; else they are state, kept by the dt_retry checkpoint and restart files)
 bool RadiationVet::FhBuilt() const {
-  return cln_rfh || (cln_cssc && !cln_extrap && !cln_edd &&
-                     !cln_sphere && (!cln_ring || RingTwo()));
+  return cln_rfh || (cln_cssc && !cln_extrap && (!cln_ring || RingTwo()));
 }
 
 //----------------------------------------------------------------------------------------

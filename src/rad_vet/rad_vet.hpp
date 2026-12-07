@@ -660,7 +660,6 @@ class RadiationVet {
   void RingJump();
   void RingSolveSet();
   void ClosureFill();
-  void ClosureEddington();
   void FaceCoefficients();
   void AdvectiveCoefficients();
   void FirstIterate();
@@ -769,7 +768,6 @@ class RadiationVet {
                                  const std::array<int, 4> ab);
   Real GlobalReduce(Real v, const bool max);
   Real SumCells(const DvceArray4D<Real> &a);
-  void ClosureSphere();
 
   Real cln_c0 = 0.1;            // closure_w_c0: C1 below which w = 0
   Real cln_c1 = 0.5;            // closure_w_c1: C1 above which w = 1
@@ -844,9 +842,6 @@ class RadiationVet {
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
   bool cln_consist = false;     // closure_consistency: bracket C = F_ray - f(Ur), cell
   bool cln_extrap = false;      // closure_form = extrap1 (the default)
-  bool cln_edd = false;         // closure_form = eddington (D = I/3, no rays)
-  bool cln_sphere = false;      // closure_form = sphere (spherical polar)
-  Real cln_sph_r = 0.0;         // closure_sphere_radius
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange

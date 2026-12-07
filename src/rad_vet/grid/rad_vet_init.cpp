@@ -216,32 +216,25 @@ void RadiationVet::InitArrays() {
                 "needs ring");
   }
   if (pm->use_cubed_sphere) {
-    // rays: vet_gd's (clean_rays = sc: its band, ScCsSweep) or the analytic sphere
-    // (eddington: infinite radius); an even panel resolution keeps cell centres off the z
-    // axis (CsFrame)
+    // rays: vet_gd's (clean_rays = sc: its band, ScCsSweep); an even panel resolution
+    // keeps cell centres off the z axis (CsFrame)
     bool odd = false;   // (every x1 row's panel resolution)
     for (int r = 0; r < std::max(pm->lay_nrow, 1); ++r) {
       odd = odd || (pm->mesh_indcs.nx2/pm->LayF(r)) % 2 != 0;
     }
-    if (!(cln_sphere || cln_edd || vgd_on) || odd) {
-      RadVetFatal("<rad_vet>/scheme = clean on the cubed sphere needs "
-                  "closure_form = sphere | eddington or the rays (closure = sc) and an "
-                  "even <mesh>/nx2");
-    }
-    if (!vgd_on) {
-      if (cln_edd) cln_sph_r = std::numeric_limits<Real>::max();
-      cln_sphere = true;
+    if (!vgd_on || odd) {
+      RadVetFatal("<rad_vet>/scheme = clean on the cubed sphere needs the rays "
+                  "(closure = sc) and an even <mesh>/nx2");
     }
     CsGeometry();
     cln_init = true;
     return;
   }
   if (pm->use_spherical_polar) {
-    // rays: vet_gd's fixed direction set swept from the first shell, or the analytic
-    // sphere (closure_form = sphere | eddington)
-    if (!(cln_sphere || vgd_on || cln_edd)) {
-      RadVetFatal("<rad_vet>/scheme = clean on spherical polar needs closure_form = "
-                  "sphere | eddington or the rays (closure = sc)");
+    // rays: vet_gd's fixed direction set swept from the first shell
+    if (!vgd_on) {
+      RadVetFatal("<rad_vet>/scheme = clean on spherical polar needs the rays "
+                  "(closure = sc)");
     }
     // theta walls: vet_gd_theta_wall or the mesh's (rad_vet.cpp); the sweep starts at the
     // first shell or the ray cut (vray_icut).  No clean solve reads the half-range ratios
@@ -250,9 +243,9 @@ void RadiationVet::InitArrays() {
     cln_init = true;
     return;
   }
-  if (cln_sphere || !vet_sc || !vet_full) {
+  if (!vet_sc || !vet_full) {
     RadVetFatal("<rad_vet>/scheme = clean on a Cartesian mesh needs "
-                "vet_tensor = full (closure_form = sphere is for spherical polar)");
+                "vet_tensor = full");
   }
   // the formal solution provides the half-range sums (not C1: vet_thsw writes -1)
   impl_beam_hr = true;
@@ -312,7 +305,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hr = csc_hr;
   x.hgd = hr_gd;
   x.hpt = hr_pt;
-  x.han = csc_hr && (cln_edd || cln_sphere);
   x.hff = hr_tg;
   x.hrf = hr_f;
   x.hrg = hr_g;

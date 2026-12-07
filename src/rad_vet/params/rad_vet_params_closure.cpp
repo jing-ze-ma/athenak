@@ -202,26 +202,19 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   vray_ready = false;
   // sc: short characteristics, on a Cartesian mesh and (vgd_on) on spherical polar and
   // the cubed sphere.  An older name is read as sc only where it ran the same closure:
-  // vet_sc on a Cartesian mesh, vet_col with vet_gd = true on a curved one; with an
-  // analytic closure_form there also vet_col and, in a restart file, m1, minerbo, kershaw
-  // and eddington (a file without the key ran m1)
+  // vet_sc on a Cartesian mesh, vet_col with vet_gd = true on a curved one
   {std::string cl = pin->GetOrAddString("rad_vet","closure",
                                         global_variable::restart_run ? "m1" : "sc");
   if (cl.compare("sc") != 0) {
-    const bool an = sph_geom && VetAnalytic(pin);
     const bool gd = sph_geom && pin->DoesParameterExist("rad_vet","vet_gd") &&
                     pin->GetBoolean("rad_vet","vet_gd");
-    const bool oldcl = (cl.compare("m1") == 0) || (cl.compare("minerbo") == 0) ||
-                       (cl.compare("kershaw") == 0) || (cl.compare("eddington") == 0);
     if (!((cl.compare("vet_sc") == 0 && !sph_geom) ||
-          (cl.compare("vet_col") == 0 && (gd || an)) ||
-          (oldcl && an && global_variable::restart_run))) {
+          (cl.compare("vet_col") == 0 && gd))) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet>/closure = '" << cl << "' was removed (only sc: the "
         << "rays, on every mesh; vet_sc is read as sc on a Cartesian mesh, vet_col with "
-        << "vet_gd = true on spherical polar and the cubed sphere; the analytic closures "
-        << "are closure_form = eddington | sphere).  Name closure = sc to change to the "
-        << "rays" << std::endl;
+        << "vet_gd = true on spherical polar and the cubed sphere).  Name closure = sc"
+        << std::endl;
       std::exit(EXIT_FAILURE);
     }
     if (global_variable::my_rank == 0) {
@@ -236,21 +229,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // C, the only scheme (CheckKeys accepts its keys only at these values): the moments
   // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
-  // time_scheme = be), I^0 the first build's steady sweep.  closure_form = eddington |
-  // sphere: no rays, the faces take the analytic closure's half ranges (HrShapes)
-  const bool anl = cln_edd || cln_sphere;
+  // time_scheme = be), I^0 the first build's steady sweep
   csc_hr = true;
   hr_gd = true;
   hr_gdx = true;
   // gd_consistency: the faces' half ranges tilted to the rays' face flux (FaceBracket's
   // face_thin), so E = J of the rays carries the sweep's face flux
-  hr_gdc = !anl;
-  hr_td = !anl;
-  if (anl && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
-      global_variable::my_rank == 0) {
-    std::cout << "### NOTE: <rad_vet>/hrflux_rays_td has no effect with closure_form = "
-              << "eddington | sphere (no rays)" << std::endl;
-  }
+  hr_gdc = true;
+  hr_td = true;
   hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
   hr_tds2 = hr_td;
   // (rays_td_init = static: I^0 the first build's steady sweep; a restart file without

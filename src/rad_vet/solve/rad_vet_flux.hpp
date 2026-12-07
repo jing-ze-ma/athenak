@@ -104,11 +104,8 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   // diffusion limit's d(D E)/dl = -chi phi/c)
   // (cs: the normal's component c, S_c/A)
   const Real nc = x.cub ? sv[c]/af : (dir == c);
-  // (closure_form = eddington | sphere: an open face as a flux face with its boundary
-  // flux, so the cell's F is the mean of its faces' fluxes, the trunk's CellVector; the
-  // outflow's k+ E of an isotropic closure is no atmosphere's top)
   const bool opn = IsOpenFace(x, m, 2*dir + s);
-  if (!opn || x.han) {
+  if (!opn) {
     // (a reflecting wall: its normal stress only, D's shear odd across it, so the wall
     // puts no torque on the radiation: n.D.n E n)
     if (FaceBc(x, m, 2*dir + s) == VET_IBC_REFLECT) {

@@ -37,62 +37,23 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BuildClosure
 //! \brief builds the closure for t^{n+1}, once per step and dt (all stage solves end
-//! there); closure_form = eddington: isotropic
+//! there): a steady sweep of the current state
 
 void RadiationVet::BuildClosure() {
-  if (cln_sphere) {
-    if (!cln_havec) ClosureSphere();
-    if (!cln_havec && csc_hr) HrShapes();   // (hrflux: the faces' analytic half ranges)
-    cln_havec = true;
-    return;
-  }
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
-  if (cln_edd) {
-    ClosureEddington();
-    if (csc_hr) HrShapes();
-  } else {
-    PredictState(!csc_hr);   // (hrflux: a steady sweep of the current state)
-    TraceRays();
-    if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-    ClosureFill();
-  }
+  PredictState(!csc_hr);   // (hrflux: a steady sweep of the current state)
+  TraceRays();
+  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
 
   cln_tc = time;
   cln_dtb = dt;
   cln_havec = true;
   cln_cip = true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureEddington
-//! \brief closure_form = eddington: D = I/3, h+- = +-1/4, k+ = I/6, C1 = 0
-
-void RadiationVet::ClosureEddington() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto cs = cln_s;
-  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  SolveFor("cln_edd", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int a = 0; a < 3; ++a) {
-      cs(m,CLN_D11+a,k,j,i) = 1.0/3.0;
-      cs(m,CLN_D11+3+a,k,j,i) = 0.0;
-      cs(m,CLN_HP+a,k,j,i) = 0.25;
-      cs(m,CLN_HM+a,k,j,i) = -0.25;
-    }
-    for (int a = 0; a < 9 && kb + a < cs.extent_int(1); ++a) {
-      cs(m,kb+a,k,j,i) = (a%4 == 0) ? 1.0/6.0 : 0.0;
-    }
-    cs(m,CLN_C1,k,j,i) = 0.0;
-    cs(m,CLN_J,k,j,i) = 0.0;
-  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -463,86 +424,6 @@ void RadiationVet::PredictState(const bool use_k1) {
       if (scat) opac_(m,VET_OP_S,k,j,i) = d*os;
     }
   });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureSphere
-//! \brief exact closure of a uniformly bright sphere of radius R = closure_sphere_radius
-//! in vacuum.  Outside, the cone mu > mu_c = sqrt(1 - R^2/r^2): D_rr = (1 + mu_c +
-//! mu_c^2)/3, D_tt = D_pp = (1 - D_rr)/2, h+_r = (1 + mu_c)/2, h-_r = 0, h+-_t = h+-_p =
-//! +-S/(pi (1 - mu_c)), S = int_{mu_c}^1 sqrt(1 - mu^2) dmu, C1 = 1; k+^r = (D_rr, 0, 0),
-//! k+^t = (k, D_tt/2, 0), k+^p = (k, 0, D_pp/2), k = (R/r)(1 + mu_c)/(3 pi).  Inside:
-//! isotropic.  Cubed sphere: Cartesian about r_hat and the lateral family normals n_d
-
-void RadiationVet::ClosureSphere() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  const Real rs = cln_sph_r;
-  const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  auto x1v = pmy_pack->pcoord->x1v;
-  auto cs = cln_s;
-  SolveArgs x = MakeArgs();
-
-  SolveFor("cln_sphere", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real r = x1v(m,i);
-    Real drr = 1.0/3.0, hpr = 0.25, hmr = -0.25, ht = 0.25, c1 = 0.0, kr = 0.0,
-         krr = 1.0/6.0;
-    if (r > rs) {
-      const Real q = rs/r;
-      const Real mc = std::sqrt(fmax(1.0 - q*q, 0.0));
-      drr = (1.0 + mc + mc*mc)/3.0;
-      hpr = 0.5*(1.0 + mc);
-      hmr = 0.0;
-      // S/(pi (1 - mu_c)) with 1 - mu_c = q^2/(1 + mu_c); S ~ 2 q^3/3 for small q
-      const Real s = 0.5*(std::asin(q) - mc*q);
-      ht = (q > 1.0e-4) ? s*(1.0 + mc)/(M_PI*q*q) : 2.0*q/(3.0*M_PI);
-      c1 = 1.0;
-      kr = q*(1.0 + mc)/(3.0*M_PI);
-      krr = drr;
-    }
-    cs(m,CLN_D11,k,j,i) = drr;
-    cs(m,CLN_D11+1,k,j,i) = 0.5*(1.0 - drr);
-    cs(m,CLN_D11+2,k,j,i) = 0.5*(1.0 - drr);
-    for (int a = 3; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = 0.0;
-    cs(m,CLN_HP,k,j,i) = hpr;
-    cs(m,CLN_HM,k,j,i) = hmr;
-    for (int a = 1; a < 3; ++a) {
-      cs(m,CLN_HP+a,k,j,i) = ht;
-      cs(m,CLN_HM+a,k,j,i) = -ht;
-    }
-    cs(m,CLN_C1,k,j,i) = c1;
-    cs(m,CLN_J,k,j,i) = 1.0;
-    const int kb = KpSlot(cub);
-    const bool kp = cs.extent_int(1) > kb + 8;   // (k+, not CLN_HO)
-    if (kp) {
-      for (int a = 0; a < 9; ++a) cs(m,kb+a,k,j,i) = 0.0;
-      cs(m,kb,k,j,i) = krr;
-      cs(m,kb+3,k,j,i) = kr;
-      cs(m,kb+4,k,j,i) = 0.25*(1.0 - drr);
-      cs(m,kb+6,k,j,i) = kr;
-      cs(m,kb+8,k,j,i) = 0.25*(1.0 - drr);
-    }
-    if (!cub) return;
-    const Real dt = 0.5*(1.0 - drr);
-    Real nd[3][3];
-    CsFamily(x, m, k, j, i, nd);
-    const int ab[6][2] = {{0, 0}, {1, 1}, {2, 2}, {0, 1}, {0, 2}, {1, 2}};
-    for (int a = 0; a < 6; ++a) {
-      cs(m,CLN_D11+a,k,j,i) = (drr - dt)*nd[0][ab[a][0]]*nd[0][ab[a][1]] +
-                              ((a < 3) ? dt : 0.0);
-    }
-    for (int b = 0; b < 3 && kp; ++b) {
-      cs(m,kb+b,k,j,i) = krr*nd[0][b];
-      for (int d = 1; d < 3; ++d) {
-        cs(m,kb+3*d+b,k,j,i) = kr*nd[0][b] + 0.5*dt*nd[d][b];
-      }
-    }
-  });
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
 }
 
 //----------------------------------------------------------------------------------------

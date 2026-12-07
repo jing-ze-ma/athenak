@@ -66,7 +66,7 @@ void RadiationVet::FaceCoefficients() {
   const bool htt = hr_tt;       // (hrflux_trunk_telegraph: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
-  const int nd = (pmy_pack->pmesh->use_cubed_sphere && !cln_edd && !cln_sphere)
+  const int nd = (pmy_pack->pmesh->use_cubed_sphere)
                  ? cln_fvn : 0;
 
   for (int dir = 0; dir < 3; ++dir) {

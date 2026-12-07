@@ -129,20 +129,12 @@ constexpr int VET_NVAR = 4;
 // explicit stages of the PD-ARS (Chu et al. 2019) integrator per substep
 constexpr int VET_NSTAGE = 2;
 
-//! \fn VetAnalytic
-//! \brief the input names an analytic closure_form (eddington | sphere): no rays
-inline bool VetAnalytic(ParameterInput *pin) {
-  if (!pin->DoesParameterExist("rad_vet", "closure_form")) {return false;}
-  const std::string c = pin->GetString("rad_vet", "closure_form");
-  return c == "eddington" || c == "sphere";
-}
-
 //! \fn VetCurvedRays
-//! \brief spherical polar, cubed sphere: the rays of closure = sc.  Off with an analytic
-//! closure_form; an input that names the old key vet_gd decides
+//! \brief spherical polar, cubed sphere: the rays of closure = sc (an input that names
+//! the old key vet_gd = false has none: InitArrays stops it)
 inline bool VetCurvedRays(ParameterInput *pin) {
   return pin->DoesParameterExist("rad_vet", "vet_gd") ?
-         pin->GetBoolean("rad_vet", "vet_gd") : !VetAnalytic(pin);
+         pin->GetBoolean("rad_vet", "vet_gd") : true;
 }
 
 //! \fn VetKeyName

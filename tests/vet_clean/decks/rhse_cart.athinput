@@ -1,5 +1,5 @@
 # Grey scattering envelope in hydrostatic + radiative equilibrium (2-D Cartesian, uniform gravity),
-# <hydro>, closure_form = eddington, on a stretched x1 (f_stretch_r = 2: cells 7.4x finer at the
+# <hydro>, on a stretched x1 (f_stretch_r = 2: cells 7.4x finer at the
 # bottom) or uniform; the test runs it with the dynamic WB (wb_dirs = all) and the flux F0
 # imposed at x1min: must stay at rest. Used by: cart_stretch.
 
@@ -47,7 +47,6 @@ wellbalance_static_reconst = true
 fofc = true
 
 <rad_vet>
-closure_form = eddington
 c_light = 40.0
 e_floor = 1.0e-30
 kappa_s = 500.0

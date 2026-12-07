@@ -451,17 +451,6 @@ def t_restart_cs(c):
     return restart_pair(c, 'shell_cs.athinput', 8, 4)
 
 
-SP1D = {'mesh/nx2': 1, 'meshblock/nx2': 1, 'mesh/nx3': 1, 'meshblock/nx3': 1,
-        'mesh/layout_invariant_mode': None, 'mesh/layout_tile': None,
-        'rad_vet/closure_form': 'eddington'}
-
-
-def t_restart_1d(c):
-    """a 1-D mesh (shell_sp, nx2 = nx3 = 1, eddington): 16 cycles straight vs 8 + a
-    restart bitwise (one applied face flux slab in the file)"""
-    return restart_pair(c, 'shell_sp.athinput', 16, 8, SP1D)
-
-
 def t_dt_retry(c):
     """a forced dt_retry with factor 1 repeats the step exactly; factor 0.5 runs on.  The
     forced retry redone as a failed step (dt_retry_force_redo): the redo keeps the
@@ -1135,33 +1124,6 @@ def mhd_wave(c, tag, mode, prat, x, di, n, eta=0.0, ead=0.0, over=None):
             float(-w.imag/w.real), vett.warnings(open(os.path.join(d, 'run.log')).read()))
 
 
-def t_mhd_radwave(c):
-    """radiation-modified fast and slow magnetosonic and Alfven waves (<mhd>, Eddington
-    closure, field at 45 deg to k, Alfven speed = the sound speed of gas + radiation, one
-    period; as Jiang, Stone & Davis 2012 sect. 6.1.2 with our own linear system,
-    vett.radmhd_root): phase speed and damping errors at two resolutions, along x1, on an
-    inclined 2-D box (n cells per 1.118 wavelengths) and the 3-D diagonal; P_rad/P_gas
-    0.01 - 100, thin to trapped; nonideal: fast and Alfven with Ohmic and ambipolar
-    diffusion; geneos: eos = general (gamma) against ideal, same wave."""
-    out = {'err_cph': [], 'err_damp': [], 'ord_damp': [], 'warnings': 0}
-    for i, (mode, p, x, di, ns) in enumerate(MHDWAVE):
-        r = [mhd_wave(c, '%d_%s_%d' % (i, mode, n), mode, p, x, di, n) for n in ns]
-        out['err_cph'].append(abs(r[1][0]))
-        out['err_damp'].append(abs(r[1][1]))
-        out['ord_damp'].append(float(np.log2(abs(r[0][1])/abs(r[1][1]))))
-        out['warnings'] += r[0][3] + r[1][3]
-    ni = [mhd_wave(c, 'ni_' + q, q, 1.0, 1.0, 'x1', 64, 0.02, 0.005)
-          for q in ('fast', 'alfven')]
-    ge = mhd_wave(c, 'geneos', 'fast', 1.0, 100.0, 'x1', 64, over={
-        'mhd/eos': 'general', 'units/length_cgs': 1.0, 'units/mass_cgs': 1.0,
-        'units/time_cgs': 1.0})
-    out['warnings'] += ge[3] + ni[0][3] + ni[1][3]
-    out['nonideal_cph'] = [abs(z[0]) for z in ni]
-    out['nonideal_damp'] = [abs(z[1]) for z in ni]
-    out['geneos'] = [abs(ge[0]), abs(ge[1])]
-    return out
-
-
 def t_order_mhd(c):
     """the fast magnetosonic wave of mhd_radwave (P_rad/P_gas 1, along x1, 32 cells, one
     period, strict solves), time step T/64 ... T/512: x = 1e-6 (exchange stiffness z = dt
@@ -1326,7 +1288,7 @@ def t_init_flux_cs(c):
     o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
          'problem/e_amp': 0, 'problem/gas_rot': 0.3, 'problem/rad_eq_boost': 'true',
          'problem/gas_temp': 0.05, 'rad_vet/kappa_p': 0, 'rad_vet/kappa_s': 0,
-         'rad_vet/closure_form': 'eddington', 'time/nlim': 1,
+         'time/nlim': 1,
          'output2/variable': 'hydro_w'}
     out = {}
     # df_thick: opaque, kappa_P = kappa_F = 1000 (the equilibrium F0 = 0 holds the F)
@@ -1336,24 +1298,6 @@ def t_init_flux_cs(c):
         a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
                           for n in (1, 2, 3)]) for g in (f[0], f[-1])]
         out[tag] = float(np.abs(b - a).max()/np.abs(a).max())
-    return out
-
-
-def t_eddington_cs(c):
-    """closure_form = eddington on the cubed sphere with vet_gd named: no rays are
-    swept, so the solve must not read their sums.  Drifts of the closed shell, 4 cycles;
-    restart bitwise; warnings; nogd: the largest difference from the run with vet_gd = false (closure_consistency off in both): the same scheme, D = I/3
-    written with another round-off."""
-    o = {'rad_vet/closure_form': 'eddington', 'time/nlim': 4,
-         'rad_vet/vet_gd': 'true'}   # not set by default then
-    d = c.run('shell_cs.athinput', 'run', o)
-    out = am_budget(d, 'cs')
-    out['warnings'] = vett.warnings(open(os.path.join(d, 'run.log')).read())
-    out['restart_maxdiff'] = restart_pair(c, 'shell_cs.athinput', 4, 2, o)['maxdiff']
-    o['rad_vet/closure_consistency'] = 'false'
-    a = c.run('shell_cs.athinput', 'nc', o)
-    b = c.run('shell_cs.athinput', 'nogd', dict(o, **{'rad_vet/vet_gd': 'false'}))
-    out['nogd'] = vett.compare_dirs(a, b)[1]
     return out
 
 
@@ -2050,9 +1994,8 @@ def t_p_ledger(c):
     out['restart_lines'] = sum(st.get(k) != v for k, v in pl('restarted'))
     sub.dir = os.path.join(c.dir, 'rst_lz')
     os.makedirs(sub.dir, exist_ok=True)
-    # (eddington: the restart's first stage starts before the closure's arrays exist)
     out['lz_restart_hst'] = restart_pair(sub, 'shell_sp.athinput', n, n//2, {
-        'hydro/p_ledger_lz': 'true', 'rad_vet/closure_form': 'eddington'})['maxdiff']
+        'hydro/p_ledger_lz': 'true'})['maxdiff']
     pz = lambda d: re.findall(r'CLEAN LZLEDGER cycle (\d+) (.*)', open(os.path.join(
         sub.dir, d, 'run.log')).read())
     sz = dict(pz('straight'))
@@ -2176,8 +2119,7 @@ def t_x1_blocks_sp(c):
 def t_x1_blocks_cs(c):
     """several MeshBlocks along x1 on the cubed-sphere shell (the cs ray sweep level by
     level, ScX1Hand; the dense band: no compact lists, no band ring), layout_tile_x1 8: 1
-    and 2 MeshBlocks along x1 bitwise with the rays (maxdiff_x1) and eddington
-    (maxdiff_x1_edd); 2 along x1 on 1, 2 and 4 ranks bitwise (maxdiff_ranks); restart
+    and 2 MeshBlocks along x1 bitwise (maxdiff_x1); 2 along x1 on 1, 2 and 4 ranks bitwise (maxdiff_ranks); restart
     bitwise (maxdiff_restart); an open top, thick enough for the ray cut, 1 vs 2 along x1
     and 2 on 4 ranks bitwise (maxdiff_x1_open; ray_cut_shell the cut of the 1 MeshBlock
     run); vet_gd_band_ring = true with 2 along x1 is FATAL (fatal_ring); no CLEAN
@@ -2185,7 +2127,7 @@ def t_x1_blocks_cs(c):
     o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
          'meshblock/nx1': 8}
     out, runs = {}, []
-    for tag, q in (('', {}), ('_edd', {'rad_vet/closure_form': 'eddington'})):
+    for tag, q in (('', {}),):
         a = c.run('shell_cs.athinput', 'r1' + tag, dict(o, **dict(q, **{'meshblock/nx1': 16})))
         b = c.run('shell_cs.athinput', 'r2' + tag, dict(o, **q))
         out['maxdiff_x1' + tag] = vett.compare_dirs(a, b)[1]
@@ -2324,14 +2266,6 @@ def t_idort_radshock(c, m, deck='idort_radshock_m%s.athinput'):
         e = np.interp(x, a[:, 0], a[:, n + 1])
         out['L1_' + k] = float(np.abs(v - e).mean()/np.abs(e).mean())
     return out
-
-
-def t_idort_radshock_m2(c):
-    return t_idort_radshock(c, '2')
-
-
-def t_idort_radshock_m5(c):
-    return t_idort_radshock(c, '5')
 
 
 def t_idort_thermal_eq2(c):
@@ -2695,8 +2629,7 @@ def t_wb_star(c):
 # ---------------------------------------------------------------------------------------
 # a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh, Mesh::cart_str1)
 
-CSTR = {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0,
-        'rad_vet/closure_form': 'eddington'}
+CSTR = {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0}
 CSTR_DYN = {'hydro/wellbalance_static': 'false',
             'hydro/wellbalance_static_reconst': 'false',
             'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true',
@@ -2713,7 +2646,7 @@ def cstr_widths(m):
 
 def t_cart_stretch(c):
     """the stretched Cartesian x1 (rhse_cart f_stretch_r = 2, the bottom cells 7.4x finer
-    than the top; else 1, 2.7x; closure_form = eddington unless named).
+    than the top; else 1, 2.7x).
     wb: max v / c_s of the radiative envelope at rest, dynamic WB (wb_dirs = all, the flux
     F0 imposed at x1min), uniform (_u; _u_rows 4 MeshBlocks along x1), stretched (_s) and
     stretched with the ray closure (_s_rays); the static WB with eddington is off balance on the uniform grid too.
@@ -2754,7 +2687,7 @@ def t_cart_stretch(c):
     # <mhd>: the envelope (dynamic WB) without and with an oblique field; div B
     mdyn = dict({k.replace('hydro/', 'mhd/'): v for k, v in CSTR_DYN.items()}, **{
         'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 2.0,
-        'rad_vet/closure_form': 'eddington', 'output2/file_type': 'bin',
+        'output2/file_type': 'bin',
         'output2/variable': 'mhd_divb', 'output2/dt': 0.5, 'output2/bin_double': 'true'})
     for g, gs in (('u', uni), ('s', {})):
         fld = {'problem/rh_b%d' % q: 0.02 for q in (1, 2, 3)}
@@ -2888,7 +2821,6 @@ TESTS = [  # name, function, in --quick
     ('restart_fixes', t_restart_fixes, False),
     ('restart_sp', t_restart_sp, True),
     ('restart_cs', t_restart_cs, False),
-    ('restart_1d', t_restart_1d, True),
     ('dt_retry', t_dt_retry, True),
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
@@ -2912,7 +2844,6 @@ TESTS = [  # name, function, in --quick
     ('mhd_layout', t_mhd_layout, True),
     ('mhd_wrap', t_mhd_wrap, True),
     ('mhd_geneos', t_mhd_geneos, False),
-    ('mhd_radwave', t_mhd_radwave, False),
     ('mhd_radwave_sc', t_mhd_radwave_sc, False),
     ('mhd_wb', t_mhd_wb, False),
     ('mhd_vet', t_mhd_vet, False),
@@ -2922,7 +2853,6 @@ TESTS = [  # name, function, in --quick
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('init_flux_cs', t_init_flux_cs, True),
-    ('eddington_cs', t_eddington_cs, True),
     ('ray_clamp', t_ray_clamp, True),
     ('ray_cut_slab', t_ray_cut_slab, False),
     ('momentum_box', t_momentum_box, True),
@@ -2947,8 +2877,6 @@ TESTS = [  # name, function, in --quick
     ('idort_shadow_gl', t_idort_shadow_gl, True),
     ('idort_shadow_gd', t_idort_shadow_gd, False),
     ('idort_cylinder', t_idort_cylinder, False),
-    ('idort_radshock_m2', t_idort_radshock_m2, False),
-    ('idort_radshock_m5', t_idort_radshock_m5, False),
     ('idort_thermal_eq2', t_idort_thermal_eq2, False),
     # classic radiation tests
     ('diffusion', t_diffusion, True),
