@@ -716,6 +716,9 @@ void RadiationVet::HrTdAccept() {
   const bool s2 = sd && hr_tds2;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
   if (s2) std::swap(vgd_tds, vgd_tdp);
+  // (SDIRK2 rays: vgd_tdp, now I^n or an unused stage vector, is dead: HrTdStage1Vec
+  // makes it again, so the dump and the builds hold one array)
+  if (!hr_tdb) vgd_tdp = DvceArray5D<Real>();
   if (sd) {
     PredictState(false);
     TraceRays();
@@ -778,6 +781,11 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tdst[1] = pm->dt;
   hr_tds2ok = false;
   if (!hr_tds2) return;
+  if (!vgd_tdp.is_allocated()) {   // (written whole below)
+    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+                                                   Kokkos::WithoutInitializing),
+                                vgd_tds.layout());
+  }
   const Real g = imex_sdirk2::Gamma();
   auto &id = pm->mb_indcs;
   auto ts = vgd_tds;
@@ -847,7 +855,8 @@ void RadiationVet::HrTdBase() {
   const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
   if (vgd_tds.is_allocated() && lc >= bo && bn <= bo + 8) return;
   for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp}) {
-    if (a == &vgd_tdp && !hr_tdb && !hr_tds2) continue;
+    // (SDIRK2 rays: the stage vector only while it is live, HrTdStage1Vec)
+    if (a == &vgd_tdp && !hr_tdb && !a->is_allocated()) continue;
     DvceArray5D<Real> nw("vet_hr_tds", nmb, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = *a;
     const bool keep = a->is_allocated();
