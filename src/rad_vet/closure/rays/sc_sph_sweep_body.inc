@@ -308,12 +308,14 @@
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;
             const int64_t ub = vix.Base(m, iu, uc3);
+#if VET_VGD_SWEEP_FS || VET_VGD_SWEEP_SLAB
             auto fIu = [&](const int kk, const int jj) -> Real {
               if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                 return vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
               }
               return rd(kk,jj,iu);
             };
+#endif
             // branch n . r_hat of a stencil cell
             auto mrq = [&](const int kk, const int jj) -> int {return mr_.c(m,kk,jj,d);};
             bool bdone = false;
@@ -480,8 +482,43 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
+#if VET_VGD_SWEEP_FS || VET_VGD_SWEEP_SLAB
+              // (the face-sum and slab sweeps keep the in-place corner reads: the
+              // prefetch slowed the face-sum sweep's multi-rank edge launch 1.7x)
+              auto fI4 = fIu;
+#else
+              // the corners' upwind intensities, read once before the solve (the corners
+              // ScUpwindI reads; ScSegFinish reads a subset of them): active cells
+              // straight from the slab, band cells through one copy of the band read
+              Real iq0 = 0.0, iq1 = 0.0, iq2 = 0.0, iq3 = 0.0;
+              int qb = 0;   // (band corners still to read)
+              auto pre = [&](const int q, Real &v) {
+                const int kk = st4.K(q), jj = st4.J(q);
+                if (!(all || (ok[q] && st4.W(q) > 0.0))) {return;}
+                if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
+                  v = vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
+                } else {
+                  qb |= 1 << q;
+                }
+              };
+              pre(0, iq0);
+              pre(1, iq1);
+              pre(2, iq2);
+              pre(3, iq3);
+#pragma unroll 1
+              for (int q = 0; q < 4; ++q) {
+                if (!((qb >> q) & 1)) {continue;}
+                const Real v = rd(st4.K(q), st4.J(q), iu);
+                if (q == 0) {iq0 = v;} else if (q == 1) {iq1 = v;}
+                else if (q == 2) {iq2 = v;} else {iq3 = v;}
+              }
+              // (a 2-D slab's k1 = k0: its corners 2, 3 are 0, 1)
+              auto fI4 = [&](const int kk, const int jj) -> Real {
+                return (kk == k0) ? ((jj == j0) ? iq0 : iq1) : ((jj == j0) ? iq2 : iq3);
+              };
+#endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fIu, ok, all);
+              const Real ivu = ScUpwindI(st4, fI4, ok, all);
               auto lin = [&](const int c) {
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
@@ -502,13 +539,13 @@
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScSegFinish(st4, fIu, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, sfs_ ? &fc : nullptr);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
-              iv = ScSegFinish(st4, fIu, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, VET_VGD_FSP(SPFS_XV));
 #endif
