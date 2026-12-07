@@ -110,19 +110,18 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr) {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::LzTotal
 //! \brief history L_z: sum V R (p_phi + F_phi/c^2) of gas and radiation plus the L_z
-//! ledger (LzBook); 0 before the first solve; lz_telescope: face momenta.  part 1: the
-//! gas's of ug (default u0) alone, 2: the radiation's alone (p_ledger_lz; spherical
-//! polar: each cell's halves of its x3 faces' F, which the restart file holds)
+//! ledger (LzBook); 0 before the first solve and on Cartesian meshes.  part 1: the gas's
+//! of ug (default u0) alone, 2: the radiation's alone (p_ledger_lz; spherical polar: each
+//! cell's halves of its x3 faces' F, which the restart file holds)
 
 Real RadiationVet::LzTotal(const int part, const DvceArray5D<Real> *ug) {
-  if (!cln_init || !(sph_geom || cs_geom || cln_lzsp)) return 0.0;
+  if (!cln_init || !(sph_geom || cs_geom)) return 0.0;
   SolveArgs x = MakeArgs();
   FluidRef fl = FluidRef::Get(pmy_pack);
   const bool fo = fl.on && part != 2;
   auto uh = ug ? *ug : fl.u0;
   auto ur = u0;
-  auto f2 = f0x2, f3 = f0x3;
-  const bool tel = cln_lzt;
+  auto f3 = f0x3;
   const Real ic2 = (part == 1) ? 0.0 : 1.0/(x.c*x.c);
   const bool fh = (part == 2) && x.sph;   // (its x3 faces' halves, as LzBook's dlz)
   const Real s = SumExact(pmy_pack, "cln_lztot",
@@ -131,22 +130,8 @@ Real RadiationVet::LzTotal(const int part, const DvceArray5D<Real> *ug) {
     if (fo) GasMomentum(x, uh, m, k, j, i, p);
     const Real r = LzArm(x, m, k, j, i);
     const Real v = CellVolume(x, m, k, j, i);
-    if (!tel) {   // (Cartesian: x p_y - y p_x)
-      const Real f = fh ? 0.5*(f3(m,k,j,i) + f3(m,k+1,j,i)) : ur(m,VET_F3,k,j,i);
-      s0 += (x.sph || x.cub) ? v*r*(p[2] + f*ic2) :
-            v*(x.x1v(m,i)*(p[1] + ur(m,VET_F2,k,j,i)*ic2) -
-               x.x2v(m,j)*(p[0] + ur(m,VET_F1,k,j,i)*ic2));
-      return;
-    }
-    Real lr = 0.0;   // (the cell's halves of its lateral faces' V F lambda/c^2)
-    for (int qd = 1; qd < 3; ++qd) {
-      for (int sd = 0; sd < 2; ++sd) {
-        const int kf = k + sd*(qd == 2), jf = j + sd*(qd == 1);
-        lr += 0.5*v*((qd == 1) ? f2(m,kf,jf,i) : f3(m,kf,jf,i))*ic2*
-              CsArm(x, qd, m, kf, jf, i);
-      }
-    }
-    s0 += v*r*p[2] + lr;
+    const Real f = fh ? 0.5*(f3(m,k,j,i) + f3(m,k+1,j,i)) : ur(m,VET_F3,k,j,i);
+    s0 += v*r*(p[2] + f*ic2);
   });
   return s + ((cln_lzbook && part == 0) ? cln_lzl + cln_lzp : 0.0);
 }

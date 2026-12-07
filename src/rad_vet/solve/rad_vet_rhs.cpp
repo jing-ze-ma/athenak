@@ -59,28 +59,6 @@ static void ParForLb(const char *name, const int nmb1, const int ks, const int k
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real AdvFace
-//! \brief the advective flux a E at face (k,j,i) normal to n as the face fluxes carry it:
-//! clean_stag_upwind takes the share phi as donor-cell a_f E_f plus the lagged rest
-//! (FaceWeights), else the central mean; xh the face momentum state
-
-KOKKOS_INLINE_FUNCTION
-static Real AdvFace(const SolveArgs &x, const SolveArgs &xh, const int n,
-                    const int m, const int kk, const int jj, const int ii) {
-  const int kl = kk - (n == 2), jl = jj - (n == 1), il = ii - (n == 0);
-  const Real ul = x.w(m,CLW_A1+n,kl,jl,il), ur = x.w(m,CLW_A1+n,kk,jj,ii);
-  const Real el = x.w(m,CLW_EK,kl,jl,il), er = x.w(m,CLW_EK,kk,jj,ii);
-  const Real ac = 0.5*(ul*el + ur*er);
-  if (!x.upw || IsBoundaryFace(x, n, m, kk, jj, ii)) return ac;
-  Real al, ar, phi = 0.0;
-  FaceWeights(xh, n, m, kk, jj, ii, al, ar, &phi);
-  if (!(phi > 0.0)) return ac;
-  const Real ah = AdvectCorr(x, n, m, kk, jj, ii) +
-                  ((ul + ur > 0.0) ? ul*el : ur*er);
-  return ac + phi*(ah - ac);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RightHandSide
 //! \brief B = E_old + h c kP a T^4 - r h c kE E_k - W - h div F_source + h esrc, the
 //! exchange linearised about the iterate (r = s/(d cv + s), s = 4 h c kP a T^3), and the
@@ -153,16 +131,16 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   SolveArgs xh = x;   // face momentum state (clean_stag_split)
   xh.hi = cln_split;
   // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
-  const bool fh = x.feedback && !cln_fsk;
+  const bool fh = x.feedback;
   xh.fs = true;
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
   const auto *peos = SolveDev(eos, 2);
   SolveArgs xr = x;   // clean_stag_xdonor: the face sources as they are
   xr.xq = -1;
   const SolveArgs *pxr = DevArgs(xr, 3);
-  // each face's source once, for its two cells (CLF_SR), and with gflux its a E (CLF_PT)
+  // each face's source once, for its two cells (CLF_SR)
   const int nf = x.nf;
-  const bool af = x.feedback && x.gf && !x.cub, xsp = (x.xq >= 0) && !cln_xdh;
+  const bool xsp = (x.xq >= 0) && !cln_xdh;
   // one launch per direction, its face code for a compile-time direction (DirCase)
   for (int dir = 0; dir < nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -175,7 +153,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i);
         if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,
                                                      true);
-        if (af) x.fc[n](m,CLF_PT,k,j,i) = AdvFace(x, xh, n, m, k, j, i);
       });
     });
   }

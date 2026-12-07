@@ -287,18 +287,6 @@ constexpr int VET_NCNT = 5;
 //----------------------------------------------------------------------------------------
 //! \struct RadiationVetTaskIDs
 //! \brief container to hold TaskIDs of all rad_vet tasks
-
-//! \struct RingMates
-//! \brief the MeshBlocks of each local block's line along a direction (RingMatesInit)
-struct RingMates {
-  int nmb = -1, nt = -1, nslot = 0;   // blocks here and in the mesh; received blocks
-  DvceArray2D<int> src;               // (m, position): local block or -1 - received slot
-                                      // (a layered mesh: INT_MIN past the row's blocks)
-  DvceArray1D<int> one;               // (m): 1 the block alone on its line (layered)
-  std::vector<std::array<int, 3>> snd, rcv;   // (block or slot, rank, source gid)
-};
-
-
 struct RadiationVetTaskIDs {
   TaskID irecv;
   TaskID copyu;

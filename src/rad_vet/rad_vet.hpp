@@ -437,11 +437,10 @@ class RadiationVet {
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit (sets
-                                                         // t2_nfv, t2_rstd3)
+                                                         // t2_nfv)
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // (cubed sphere: hrflux_rays_td's, after cln_fh's)
   int t2_rskip = 0;             // a file's ring channels read with the ring off
-  bool t2_rstd3 = false;        // version-1 file: the fkin block is d only (no K1_d)
   int t2_rstv = 5;              // clean file version: <= 3 zero predictor / extrap2
                                 // channels and the ring in CLN_N ghosted slabs per
                                 // record, 4 the cubed sphere's sc rays' cln_fvi ghosted
@@ -677,7 +676,6 @@ class RadiationVet {
   void LineSolve(const MgLevel &lv, const int src, const int dst,
                  const int col, const int lim = -1);
   void CoarseSetup();
-  void RingMatesInit(const int d, RingMates &rm);
   void VCycle(const int l, const int src, const int dst);
   void ApplyOperator(const int src, const int dst);
   int SolveBiCGStab();
@@ -686,7 +684,6 @@ class RadiationVet {
   void CopyIterate();
   int CountUnrealizable();
   void FaceBracket();
-  void FluxSolve(const int e, const bool tie = true, const bool lat = true);
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -735,18 +732,7 @@ class RadiationVet {
     return (cln_scmem && !cln_cssc) ? cln_top : cln_fvi;
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
-  void FluxCsShared();
-  void FluxCone(const int e, const int kd);
-  void FluxBalanceProject(const int d, const int slot, const DvceArray4D<Real> &rs,
-                          const DvceArray4D<Real> &rw,
-                          const DvceArray1D<std::int64_t> &sl);
-  void FluxTie(const int e, const int kd, const bool pt = false);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0);
-  Real FluxSweepChange();
-  void FluxSchur();
-  void FluxSchurTile(const int gr[3], const int gs[3], const bool per[3],
-                     const int ngd);
-  void FluxTileGather(const int dir, const int nkd, const int nbd);
   void CsLateralStress(const int e, const bool st = false, const int part = 0);
   void WriteBack();
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
@@ -806,14 +792,11 @@ class RadiationVet {
   bool cln_csyok = false;       //   cln_csy is of the current closure (no rebuild)
   bool cln_ysum = false;        // clean_stag_lat_sums: the sums Y off the cubed sphere
   DvceArray5D<Real> cln_yl;     //   (in their own array: CLW_L is the F solve's scratch)
-  int cln_fsweeps = 1;          // clean_stag_fsweeps: line-solve sweeps of the F solve
-  bool cln_fschur = false;      // clean_stag_fschur: the F lines exact across MeshBlocks
   int cln_maxnl = 50;           // newton_maxit: Newton iterations
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   bool cln_c1b = false;         // newton_closure_budget
   bool cln_bmn = false;         // newton_maxnorm
   bool cln_wbxl = false;        // update_exchange_local
-  Real cln_fwba[3] = {0.0, 0.0, 0.0};   // the write-back's cut + fwb s in N1 (p_ledger)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   bool cln_wbmc = false;        // update_mcap
@@ -830,12 +813,10 @@ class RadiationVet {
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid (an accepted solve wrote it): the
                                 // predictor and the budget's time error also in BE steps
-  bool cln_gflux = false;       // clean_stag_gflux: rays' face flux as flux factors
   bool cln_rfdone = false;      // its fill taken
   bool cln_rmdone = false;      // its start taken
   void FaceDonor(const bool first, const bool lat = true, const bool hold = false);
   void WorstCell(const Real dnl, const Real dnl0);
-  bool cln_freal = false;       // clean_stag_freal: realisable sb, restart faces
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
   int cln_xqs = -1;   // (3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k),
@@ -847,19 +828,7 @@ class RadiationVet {
   bool cln_thinf = false;   // face_thin
   DvceArray1D<Real> cln_mclc;    // (the Newton passes' momentum cap: the terms it moved)
   bool cln_fwb = false;     // clean_stag_fwb
-  DvceArray3D<Real> cln_fsjt[3];   // (layout tile: the F join per tile, FluxTileArray)
-  DvceArray3D<Real> cln_fsjg;      // (FluxTileGather: the line's raw tile segments)
-  std::vector<int> cln_fsgp[3];    // (FluxTileGather: the MeshBlocks along each line)
-  std::array<RingMates, 3> cln_fwr;   // (fwb: the lines' MeshBlocks)
-  DvceArray1D<Real> cln_fwbc;    // (fwb: the faces, their momentum sums |dp|, x1 dp)
   bool cln_fcone = false;   // flux_cone
-  bool cln_fclz = false;    // flux_cone_lz
-  bool cln_fcemx = false;   // flux_cone_emax
-  bool cln_lzsp = false;    // lz_spin
-  DvceArray5D<Real> cln_fcx;   // (lz_spin: fcone's cut withheld, by face)
-  DvceArray2D<Real> cln_cx[2];   // (lz_spin, Cartesian: the cell centres x, y)
-  bool cln_fwbring = false;   // clean_stag_fwb_ring
-  DvceArray1D<Real> cln_fconc;   // (fcone: the faces scaled, their momentum sum)
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_foxa = false;    // face_opacity_x1 = arithmetic
   int cln_frt = 2;          // face_ray_tau: 0 donor, 1 thin, 2 half (default)
@@ -883,7 +852,6 @@ class RadiationVet {
   Real LzTotal(const int part = 0, const DvceArray5D<Real> *ug = nullptr);
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope
   Real cln_ngnsw = 0.0;   // solves switched so far
-  int cln_fdg = -1;             // staggered bracket: face slot of its lagged flux DG
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
   bool cln_consist = false;     // closure_consistency: bracket C = F_ray - f(Ur), cell
   bool cln_extrap = false;      // closure_form = extrap1 (the default)
@@ -914,7 +882,6 @@ class RadiationVet {
                                 //   momentum flux
   bool cln_dok = true;          // staggered fkin: the last solve converged (memory d)
   bool cln_fwork = false;       // staggered fsolve: also in the Newton loop (the work W)
-  bool cln_fsk = false;         //   CLF_N holds the F solve's F of the iterate
   bool cln_upw = false;         // staggered: donor-cell advective flux, lagged rest
   bool cln_split = false;       // staggered: energy flux apart from the face momentum
   int cln_nr1 = 0, cln_nr2 = 0;  // staggered: cells E < 0, faces |F| > c E_donor
@@ -988,7 +955,6 @@ class RadiationVet {
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
   void LayerMatch(const FaceVars &f, const int n);   // (rad_vet_update.cpp)
   void LayerShare(const SolveArgs &x);   // (rad_vet_update.cpp)
-  DvceArray4D<Real> LayerTorque(const SolveArgs &x, const int e);   // (rad_vet_update.cpp)
   void LayerOperatorMatch(const int src, const int dst);   // (rad_vet_solver.cpp)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // (rad_vet_rhs.cpp)

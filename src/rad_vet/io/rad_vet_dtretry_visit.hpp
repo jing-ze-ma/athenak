@@ -246,7 +246,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_nfv", t2_nfv);
   v.value("t2_ntd", t2_ntd);
   v.value("t2_rskip", t2_rskip);
-  v.value("t2_rstd3", t2_rstd3);
   v.value("t2_rstv", t2_rstv);
   v.view("rss_stage", rss_stage);
   v.value("rss_stage_mode", rss_stage_mode);
@@ -320,14 +319,11 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_csyok", cln_csyok);
   v.value("cln_ysum", cln_ysum);
   v.view("cln_yl", cln_yl);
-  v.value("cln_fsweeps", cln_fsweeps);
-  v.value("cln_fschur", cln_fschur);
   v.value("cln_maxnl", cln_maxnl);
   v.value("cln_tol_nl", cln_tol_nl);
   v.value("cln_c1b", cln_c1b);
   v.value("cln_bmn", cln_bmn);
   v.value("cln_wbxl", cln_wbxl);
-  v.value("cln_fwba", cln_fwba);
   v.value("cln_flrun", cln_flrun);
   v.value("cln_flrid", cln_flrid);
   v.value("cln_wbmc", cln_wbmc);
@@ -339,10 +335,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_rcut_n", cln_rcut_n);
   v.value("cln_rcut_r", cln_rcut_r);
   v.value("cln_k1ok", cln_k1ok);
-  v.value("cln_gflux", cln_gflux);
   v.value("cln_rfdone", cln_rfdone);
   v.value("cln_rmdone", cln_rmdone);
-  v.value("cln_freal", cln_freal);
   v.value("cln_xd_on", cln_xd_on);
   v.value("cln_xqs", cln_xqs);
   v.value("cln_lza", cln_lza);
@@ -352,18 +346,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_thinf", cln_thinf);
   v.view("cln_mclc", cln_mclc);
   v.value("cln_fwb", cln_fwb);
-  for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("cln_fsjt[]", cln_fsjt[q0_]);}
-  v.view("cln_fsjg", cln_fsjg);
-  v.value("cln_fsgp", cln_fsgp);
-  v.view("cln_fwbc", cln_fwbc);
   v.value("cln_fcone", cln_fcone);
-  v.value("cln_fclz", cln_fclz);
-  v.value("cln_fcemx", cln_fcemx);
-  v.value("cln_lzsp", cln_lzsp);
-  v.view("cln_fcx", cln_fcx);
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("cln_cx[]", cln_cx[q0_]);}
-  v.value("cln_fwbring", cln_fwbring);
-  v.view("cln_fconc", cln_fconc);
   v.value("cln_xdfz", cln_xdfz);
   v.value("cln_foxa", cln_foxa);
   v.value("cln_frt", cln_frt);
@@ -381,7 +364,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_lzrc", cln_lzrc);
   v.value("cln_gpic", cln_gpic);
   v.value("cln_ngnsw", cln_ngnsw);
-  v.value("cln_fdg", cln_fdg);
   v.value("cln_opt", cln_opt);
   v.value("cln_consist", cln_consist);
   v.value("cln_extrap", cln_extrap);
@@ -411,7 +393,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_fkin", cln_fkin);
   v.value("cln_dok", cln_dok);
   v.value("cln_fwork", cln_fwork);
-  v.value("cln_fsk", cln_fsk);
   v.value("cln_upw", cln_upw);
   v.value("cln_split", cln_split);
   v.value("cln_nr1", cln_nr1);
@@ -975,7 +956,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter, kept monotonic)
 //   cln_dbginf : int (one-shot test injection, kept)
 //   pin_rcut_ : ParameterInput *
-//   cln_fwr : std::array<RingMates, 3> (protocol counter, kept monotonic)
 //   cln_lzpin : ParameterInput *
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   hr_c0b : DvceArray5D<Real> (protocol counter, kept monotonic)

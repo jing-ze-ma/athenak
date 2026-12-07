@@ -84,26 +84,6 @@ void CellVector(const SolveArgs &x, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
-//! \brief the face families with an L_z arm, (z x r).e_d != 0: spherical polar x3, the
-//! cubed sphere x2, x3 (lateral), Cartesian x1, x2 (L_z about z); the others, without
-//! one, are those a cap or cut may take momentum from (flux_cone_lz)
-KOKKOS_INLINE_FUNCTION
-bool LzFamily(const bool sph, const bool cub, const int d) {
-  return sph ? (d == 2) : (cub ? (d > 0) : (d < 2));
-}
-
-//! \brief the arm (z x r).e_dir of momentum along e_dir in cell (k,j,i), or at its face
-//! normal to dir: spherical polar R along x3, Cartesian -y along x1 and x along x2 (the
-//! cell centres of lz_spin), else 0 (the cubed sphere's faces: CsArm)
-KOKKOS_INLINE_FUNCTION
-Real DirLzArm(const SolveArgs &x, const int dir, const int m, const int k,
-              const int j, const int i) {
-  if (x.sph) return (dir == 2) ? x.x1v(m,i)*x.tg(m,2,j) : 0.0;
-  if (x.cub || x.x2v.extent_int(0) == 0) return 0.0;
-  return (dir == 0) ? -x.x2v(m,j) : ((dir == 1) ? x.x1v(m,i) : 0.0);
-}
-
-//----------------------------------------------------------------------------------------
 //! \brief cell (k,j,i)'s share of its face's (side 0 low, 1 high) momentum term (normal
 //! to dir): half, or (clean_stag_split) by chi: chi_c/(chi_L + chi_R), on curvilinear
 //! meshes each half cell its absorption of V_f F
@@ -196,41 +176,6 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
                           (de(kf,jf,iff) + de(kf-dk,jf-dj,iff-di)));
   }
   return dm;
-}
-
-// dissipation weight candidates (<rad_vet>/clean_alpha)
-constexpr int CLA_TAU = 0;          // A(tau)^2, A = (1 - exp(-tau))/tau
-constexpr int CLA_TAU_SENSOR = 1;   // max(A(tau)^2 psi, s_ray)
-constexpr int CLA_TAU_RAY = 2;      // max(A(tau)^2, s_ray)
-constexpr int CLA_ONE = 3;          // 1
-constexpr int CLA_ZERO = 4;         // 0
-
-//----------------------------------------------------------------------------------------
-//! \fn Real DissipationWeight
-//! \brief face dissipation weight al from tau = chi_f dx_d, sensor psi and the rays'
-//! streaming weight sray; rc = (1 - al)/tau (analytic to tau = 0 for clean_alpha = tau).
-//! A^2 makes the dissipation O(1/tau^2) against the O(1/tau) diffusion flux
-
-KOKKOS_INLINE_FUNCTION
-Real DissipationWeight(const int mode, const Real tau, const Real psi,
-                       const Real sray, Real &rc, const int p = 2) {
-  // A = 1 - b tau
-  const Real b = (tau > 1.0e-4) ? (1.0 + expm1(-tau)/tau)/tau
-                                : 0.5 - tau*(1.0 - 0.25*tau)/6.0;
-  const Real a = (tau > 1.0e-4) ? -expm1(-tau)/tau : 1.0 - b*tau;
-  // A^p, p = <rad_vet>/clean_dissip_power
-  const Real ap = (p == 3) ? a*a*a : a*a;
-  Real al = 0.0;
-  switch (mode) {
-    case CLA_TAU: al = ap; break;
-    case CLA_TAU_SENSOR: al = fmax(ap*psi, sray); break;
-    case CLA_TAU_RAY: al = fmax(ap, sray); break;
-    case CLA_ONE: al = 1.0; break;
-    default: break;
-  }
-  rc = (mode == CLA_TAU) ? b*(1.0 + a + ((p == 3) ? a*a : 0.0))
-                         : (1.0 - al)/fmax(tau, 2.0);
-  return al;
 }
 
 //----------------------------------------------------------------------------------------

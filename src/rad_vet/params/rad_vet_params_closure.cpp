@@ -249,14 +249,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // gd_consistency: the faces' half ranges tilted to the rays' face flux (FaceBracket's
   // face_thin), so E = J of the rays carries the sweep's face flux
   hr_gdc = !anl;
-  // (the cubed sphere: L_z is the cell F rows' lever form, HrCellFlux; lz_telescope reads
-  // face momenta C has not)
-  if (pmy_pack->pmesh->use_cubed_sphere && cln_lzt) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux on the cubed sphere with lz_telescope: name "
-              << "rad_vet/lz_telescope = false" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   hr_td = !anl;
   if (anl && pin->DoesParameterExist("rad_vet","hrflux_rays_td") &&
       global_variable::my_rank == 0) {
@@ -279,15 +271,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // pi_tau: HrPi's (1 - w) D E at the face linear in optical depth (HcTauW)
   hr_pt = true;
   hr_ex = false;
-  // (no face F solve, so none of its fwb / flux_cone / fwork; a restart file of the trunk
-  // stores them on)
-  if (cln_fwb || cln_fcone || cln_fwork) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "<rad_vet>/hrflux without the F solve's fwb, flux_cone, fwork: name "
-              << "closure_consistency = false, flux_cone = false, lz_spin = false"
-              << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   hr_nsw = 1;
   // hrflux_table_mb (default 1024): the readers' pair table hr_c per rank in MB, shells
   // taken in chunks that fit (bitwise for any value)

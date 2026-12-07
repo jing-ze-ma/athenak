@@ -40,66 +40,6 @@ static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real CsTorque
-//! \brief cubed sphere, lz_telescope: the gas L_z change of cell (k,j,i) over the
-//! stage in telescoping form; rl: the radiation's (halves of V F_f lambda_f/c^2 of the
-//! lateral faces, lambda_f = (M_f x n_f)_z/A_f); xs: the stress part (exact less faces').
-//! The gas takes the faces' absorption torque V cf lambda plus the exact stress torque of
-//! P = D E: fluxes r_f A (n x P n)_z (radial) and (M_f x P n)_z (lateral), P the two-cell
-//! mean (one-sided at a radial boundary).  Interior faces cancel; LzBook books the
-//! boundary torque.  Radial boundary faces take no stress
-//! torque (lever arm along n), so gas and radiation L_z are exact with no ledger.
-
-KOKKOS_INLINE_FUNCTION
-static Real CsTorque(const SolveArgs &x, const int e, const int m, const int k,
-                     const int j, const int i, Real &rl, Real &xs) {
-  const Real v = x.vol(m,k,j,i), ic2 = 1.0/(x.c*x.c);
-  Real gl = 0.0, gs = 0.0, tc = 0.0, p0[6];
-  rl = 0.0;
-  for (int q = 1; q < 3; ++q) {   // lateral faces: absorption and momenta
-    Real cf[2], wf[2], tq[2];
-    FaceMomentumChange(x, e, q, m, k, j, i, nullptr, cf, wf, tq);
-    for (int s = 0; s < 2; ++s) {
-      const int kf = k + s*(q == 2), jf = j + s*(q == 1);
-      const Real f = x.fs ? x.fc[q](m,CLF_N,kf,jf,i)
-                          : FaceFlux(x, e, q, m, kf, jf, i, true);
-      const Real df = (f - x.fc[q](m,CLF_G,kf,jf,i))*ic2;
-      const Real lam = CsArm(x, q, m, kf, jf, i);
-      gl += v*lam*cf[s];
-      gs += 0.5*v*lam*(tq[s] - df);
-      rl += 0.5*v*lam*df;
-    }
-  }
-  for (int n = 0; n < 6; ++n) p0[n] = x.cs(m,CLN_D11+n,k,j,i)*x.w(m,e,k,j,i);
-  for (int q = 0; q < 3; ++q) {   // stress torque through the six faces
-    const int dk = (q == 2), dj = (q == 1), di = (q == 0);
-    for (int s = 0; s < 2; ++s) {
-      const int o = 2*s - 1, kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
-      const int ko = k + o*dk, jo = j + o*dj, io = i + o*di;
-      const bool bnd = IsBoundaryFace(x, q, m, kf, jf, iff);
-      if (bnd && q == 0) continue;
-      Real pf[6], a[3], t[2];
-      for (int n = 0; n < 6; ++n) {
-        pf[n] = bnd ? p0[n] : 0.5*(p0[n] + x.cs(m,CLN_D11+n,ko,jo,io)*x.w(m,e,ko,jo,io));
-      }
-      for (int c = 0; c < 3; ++c) {
-        a[c] = (q == 0) ? x.x1f(m,iff)*x.area[0](m,kf,jf,iff)*x.g.At<CLG_N>(m,c,kf,jf,iff)
-                        : x.g.At<CLG_M>(m,3*(q-1)+c,kf,jf,iff);
-      }
-      for (int b = 0; b < 2; ++b) {   // P n, outward: x and y components
-        t[b] = 0.0;
-        for (int c = 0; c < 3; ++c) {
-          t[b] += o*pf[(b == c) ? b : 2 + b + c]*x.g.At<CLG_N>(m,3*q+c,kf,jf,iff);
-        }
-      }
-      tc += a[0]*t[1] - a[1]*t[0];
-    }
-  }
-  xs = gs - x.h*tc;
-  return gl + xs;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WriteBack
 //! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
 //! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
@@ -158,56 +98,6 @@ void RadiationVet::LayerShare(const SolveArgs &x) {
     });
     if (c == 1) pm->play->FixFlux(r, 0, 1);
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn DvceArray4D<Real> RadiationVet::LayerTorque
-//! \brief layered 3-D spherical polar: the L_z the phi faces' stress (E = work vector e)
-//! moves through an interface x1 face, FaceStress's torque form h A r pe sin per phi face,
-//! each cell its FaceShare of its two faces' (C).  The coarser side's cell takes its fine
-//! sub-cells' sum (LayerBV::FixFlux); the difference to its own C (returned per cell,
-//! zero-sum along a ring) joins lz_spin's X, the gas's rigid rotation: L_z telescopes and
-//! no interface cell is kicked.  Empty otherwise
-
-DvceArray4D<Real> RadiationVet::LayerTorque(const SolveArgs &x, const int e) {
-  Mesh *pm = pmy_pack->pmesh;
-  if (!pm->layered || !x.sph || x.nf < 3) return DvceArray4D<Real>();
-  auto &id = pm->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto ro = pm->play->Roles();
-  auto a1 = pmy_pack->pcoord->area.x1f;
-  auto &f = cln_fc1.s;
-  auto r = ScratchView<DvceArray5D<Real>>("cln_ltf", nmb1 + 1, 1, f.extent_int(2),
-                                          f.extent_int(3), f.extent_int(4));
-  auto t = ScratchView<DvceArray4D<Real>>("cln_ltq", nmb1 + 1, u0.extent_int(2),
-                                          u0.extent_int(3), u0.extent_int(4));
-  Kokkos::deep_copy(DevExeSpace(), t, 0.0);
-  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' C, 2: the coarser's difference)
-    par_for("cln_ltq", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
-    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-      if (ro(2*m + s,0) != c) return;
-      const int i = s ? ie + 1 : is, ic = s ? ie : is;
-      auto de = [&](const int kk, const int ii) {
-        return x.cs(m,CLN_D11+4,kk,j,ii)*x.w(m,e,kk,j,ii);
-      };
-      Real q = 0.0;
-      for (int sd = 0; sd < 2; ++sd) {
-        if (IsBoundaryFace(x, 2, m, k + sd, j, ic)) continue;
-        const Real pe = 0.25*(de(k+sd,i) + de(k+sd-1,i) + de(k+sd,i-1) + de(k+sd-1,i-1));
-        q += FaceShare(x, 2, m, k, j, ic, sd)*x.area[0](m,k+sd,j,i)*x.x1f(m,i)*pe*
-             x.tg(m,2,j);
-      }
-      if (c == 1) {
-        r(m,0,k,j,i) = q/a1(m,k,j,i);
-      } else {
-        t(m,k,j,ic) += (s ? -1.0 : 1.0)*x.h*(r(m,0,k,j,i)*a1(m,k,j,i) - q)/
-                       (x.vol(m,k,j,ic)*x.x1v(m,ic)*x.tg(m,2,j));
-      }
-    });
-    if (c == 1) pm->play->FixFlux(r, 0, 1);
-  }
-  return t;
 }
 
 void RadiationVet::WriteBack() {
@@ -334,102 +224,13 @@ void RadiationVet::WriteBack() {
                                                                      k, j, i, true);
     });
   }
-  // face F of the F solve and its dissipation (lateral sums of X: above)
-  for (int q = 0; q < 3; ++q) cln_fwba[q] = 0.0;   // (cut, fwb's s: FluxSolve's)
-  if (!csc_hr) {
-    FluxSolve(CLW_X, true, false);
-  } else {
-    HrCellFlux(CLW_X);   // (hrflux: the cell F rows, no face F solve)
-    if (hr_tg) HrFaceF();   // (hrflux_face_f: the face F is the energy flux)
-  }
+  // the cell F rows and the face energy flux (lateral sums of X: above)
+  HrCellFlux(CLW_X);
+  if (hr_tg) HrFaceF();
   xh.fs = true;
-  xh.fa = true;   // the tied T in CLF_PT (FluxTie)
+  xh.fa = true;   // the tied T in CLF_PT (CsFaceTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);
-  if (!csc_hr) xh.ltq = LayerTorque(xh, CLW_X);   // (hrflux: the rows, no face torque)
 
-  // lz_telescope: CsTorque's stress torque xs is zero-sum noise per cell; the gas
-  // takes only its net X = sum xs, as the solid-body rotation dOmega = X/I of least
-  // kinetic energy, I = sum rho V R^2.  tqv: the gas's L_z gl and the ledger's; lxs, lxi:
-  // xs and rho V R^2, lzs their sums X and I
-  const bool lzt = cln_lzt && feedback;
-  DvceArray5D<Real> tqv;
-  Real lzs[2] = {0.0, 0.0};
-  // (lz_spin: X, the L_z of fcone's cut of the faces with an arm (FluxCone)
-  // and of update_mcap's cap (a pass of the arm families' terms), the gas's as the
-  // rigid rotation dOmega = X/I, I = sum rho V R^2; the cubed sphere: none, its gas phi
-  // momentum is lz_tel's torque of the uncut, uncapped face terms)
-  const bool spn = cln_lzsp && feedback && !x.vzero && !x.cub;
-  Real lzx = 0.0;
-  if (spn) {   // (per cell, then summed in a fixed order: each cell's own halves)
-    SolveArgs xm = xh;
-    xm.mcl = cln_wbmc;
-    xm.mclc = DvceArray1D<Real>("cln_lzmc", 1);
-    auto fcx = cln_fcx;
-    auto lxx = ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
-                                              u0.extent_int(3), u0.extent_int(4));
-    CLEAN_HIPX(const SolveArgs *pxm = DevArgs(xm, 0), *pxh = DevArgs(xh, 1);)
-    SolveFor("cln_lzmc", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      CLEAN_HIPX(const SolveArgs &xm = *pxm, &xh = *pxh;)
-      Real s = 0.0;
-      for (int d = 0; d < xh.nf; ++d) {
-        if (!LzFamily(xh.sph, xh.cub, d)) continue;
-        Real cf[2], wf[2], a = 0.0;
-        const Real u = FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, cf, wf);
-        for (int sd = 0; sd < 2; ++sd) {   // (fcone's cut, as the gas's share of it)
-          a += wf[sd]*fcx(m,d,k+sd*(d == 2),j+sd*(d == 1),i+sd*(d == 0));
-        }
-        if (xm.mcl) a += u - FaceMomentumChange(xm, CLW_X, d, m, k, j, i);
-        s += a*DirLzArm(xh, d, m, k, j, i);
-      }
-      // (layered: LayerTorque's L_z joins X, not the interface row's own m_phi)
-      if (xh.ltq.extent_int(0) > 0) s += xh.ltq(m,k,j,i)*LzArm(xh, m, k, j, i);
-      lxx(m,k,j,i) = s*CellVolume(xh, m, k, j, i);
-    });
-    lzx = SumCells(lxx);
-    lzs[0] = lzx;
-    if (!lzt) {
-      auto ug = FluidRef::Get(pmy_pack).u0;
-      auto lxi = ScratchView<DvceArray4D<Real>>("cln_lxi", nmb1 + 1, u0.extent_int(2),
-                                                u0.extent_int(3), u0.extent_int(4));
-      SolveFor("cln_lzsi", nmb1, ks, ke, js, je, is, ie,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        lxi(m,k,j,i) = ug(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*
-                       SQR(LzArm(x, m, k, j, i));
-      });
-      lzs[1] = SumCells(lxi);
-    }
-  }
-  if (lzt) {
-    tqv = ScratchView<DvceArray5D<Real>>("cln_tqv", nmb1 + 1, 3, u0.extent_int(2),
-                                         u0.extent_int(3), u0.extent_int(4));
-    auto lxs = ScratchView<DvceArray4D<Real>>("cln_lxs", nmb1 + 1, u0.extent_int(2),
-                                              u0.extent_int(3), u0.extent_int(4));
-    auto lxi = ScratchView<DvceArray4D<Real>>("cln_lxi", nmb1 + 1, u0.extent_int(2),
-                                              u0.extent_int(3), u0.extent_int(4));
-    px = DevArgs(x, 0);   // xh changed: the F solve's F
-    pxh = DevArgs(xh, 1);
-    auto ug = FluidRef::Get(pmy_pack).u0;
-    SolveFor("cln_wbtq", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)
-      Real rl, xs, q[3][3];
-      const Real gl = CsTorque(xh, CLW_X, m, k, j, i, rl, xs);
-      const Real rc = CsFrame(x, m, k, j, i, q);
-      lxs(m,k,j,i) = xs;
-      lxi(m,k,j,i) = ug(m,IDN,k,j,i)*x.vol(m,k,j,i)*rc*rc;
-      tqv(m,1,k,j,i) = gl - xs;   // the absorption torque
-      tqv(m,2,k,j,i) = -(gl + rl);
-    });
-    lzs[0] += SumCells(lxs);
-    lzs[1] = SumCells(lxi);
-  }
-  const Real lzw_ = (lzs[1] > 0.0) ? lzs[0]/lzs[1] : 0.0;   // (dOmega)
-  if (spn && global_variable::my_rank == 0 && lzx != 0.0) {
-    std::printf("CLEAN LZSPIN cycle %d t2s %d: L_z of the cut and capped momentum X "
-                "%.6e, the gas's as dOmega %.6e (I %.6e)\n", pmy_pack->pmesh->ncycle,
-                t2_solve, lzx, lzw_, lzs[1]);
-  }
 
   // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
   // its fine sub-faces, so energy telescopes)
@@ -600,28 +401,6 @@ void RadiationVet::WriteBack() {
         Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         if (x.cub) CsFrame(x, m, k, j, i, q);
         fr(m,1,k,j,i) = (q[0][0]*dm[0] + q[0][1]*dm[1] + q[0][2]*dm[2])/h;
-      }
-      if (spn) {   // (lz_spin: dOmega rho z x r; the ledger's withheld L_z back)
-        const Real w = lzw_*uh(m,IDN,k,j,i), r = LzArm(x, m, k, j, i);
-        if (x.sph) {
-          dm[2] += w*r;
-        } else {
-          dm[0] -= w*x.x2v(m,j);
-          dm[1] += w*x.x1v(m,i);
-        }
-        dlz -= w*r*r*CellVolume(x, m, k, j, i);
-      }
-      if (lzt) {   // (lz_telescope: the gas phi momentum of CsTorque, cln_wbtq)
-        Real q[3][3];
-        const Real rc = CsFrame(x, m, k, j, i, q);
-        const Real dp = tqv(m,1,k,j,i)/(x.vol(m,k,j,i)*rc) + lzw_*uh(m,IDN,k,j,i)*rc -
-                        (q[2][0]*dm[0] + q[2][1]*dm[1] + q[2][2]*dm[2]);
-        // force_reference = clean: the reference withholds this phi row too (cln_fref 3),
-        // its torque booked as that of cln_fref 0..2
-        const Real dw = (fref != VET_FREF_CLEAN) ? 0.0 : (fcap ? dp : h*fr(m,3,k,j,i));
-        if (fcap) fr(m,3,k,j,i) = dp/h;
-        for (int n = 0; n < 3; ++n) dm[n] += (dp - dw)*q[2][n];
-        dlz = tqv(m,2,k,j,i) + x.vol(m,k,j,i)*rc*dw;
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
@@ -985,8 +764,7 @@ void RadiationVet::WriteBack() {
     }, repro::ReproRed<6, Kokkos::HostSpace>(v));
     repro::AllMerge(v.s, 6);
     const Real ab[3] = {-v.s[0].Value(), -v.s[1].Value(), -v.s[2].Value()};
-    const Real ag[3] = {-v.s[3].Value() - cln_fwba[0], -v.s[4].Value() - cln_fwba[1],
-                        -v.s[5].Value() - cln_fwba[2]};
+    const Real ag[3] = {-v.s[3].Value(), -v.s[4].Value(), -v.s[5].Value()};
     p_ledger::Withheld(4, ab, PSlope(t2_solve), h, true);
     p_ledger::Withheld(5, ag, PSlope(t2_solve), h, true);
   }

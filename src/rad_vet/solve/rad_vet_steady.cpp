@@ -347,9 +347,6 @@ void RadiationVet::RestartFaces() {
   auto f1 = f0x1, f2 = f0x2, f3 = f0x3;
   auto cw = pmy_pack->pcoord->cos_cell, sw = pmy_pack->pcoord->sin_cell;
   const Real efl = e_floor;
-  const bool fre = cln_freal;
-  DvceArray1D<Real> rc("cln_rstr", 2);
-  auto rsl = fre ? SlotScratch("cln_rsts", 1) : SlotView();   // (rc(1), SlotSum)
   // a of every cell (CLW_DM, 3) and its E (CLW_B), as the old scheme's write-back
   par_for("cln_rsta", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -393,29 +390,7 @@ void RadiationVet::RestartFaces() {
         if (af < 0.0) PLM(e(-1), e(0), e(1), dum, ef);
       }
       f0(m,k,j,i) += af*ef;
-      // clean_stag_freal: realisable, |F| <= c E of its donor.  In an old E-floor hole
-      // the file's F, F0 are not those of its E (the old scheme would have clipped them),
-      // so the excess is dropped: counted and its momentum sum |dF| V/c^2 reported
-      const Real fc = fmin(fmax(f0(m,k,j,i), -x.c*e(0)), x.c*e(-1));
-      if (fre && fc != f0(m,k,j,i)) {
-        const Real v = CellVolume(x, m, k, j, i);
-        Kokkos::atomic_add(&rc(0), 1.0);
-        SlotAdd(rsl, 0, m, k, j, i, fabs(f0(m,k,j,i) - fc)*v/(x.c*x.c));
-        f0(m,k,j,i) = fc;
-      }
     });
-  }
-  if (fre) {
-    SlotSum(rsl, Kokkos::subview(rc, Kokkos::make_pair(1, 2)), 1);
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rc);
-    const Real n = GlobalReduce(h(0), false), p = GlobalReduce(h(1), false);
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> clean_stag_freal RESTART CONVERSION (one time, not a "
-                << "deposit): faces of the old scheme's file above c E_donor taken at it="
-                << n << ", radiation momentum removed sum |dF| V/c^2=" << p
-                << " (its energy equivalent c sum |dF| V/c^2=" << p*x.c
-                << "; E unchanged)" << std::endl;
-    }
   }
   // the cell flux of these faces, as WriteBack stores it (cubed sphere: the frame of
   // y, not the old covariant panel components)

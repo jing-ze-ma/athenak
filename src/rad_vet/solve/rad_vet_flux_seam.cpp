@@ -7,9 +7,8 @@
 //! \brief faces shared by MeshBlocks and panels: one value each; the cubed sphere's
 //! lateral stress sums; the drag terms of the faces.
 //!
-//!  called from: rad_vet_flux.cpp, rad_vet_flux_bounds.cpp, rad_vet_newton.cpp,
-//!    rad_vet_rhs.cpp, rad_vet_solver.cpp, rad_vet_tasks.cpp,
-//!    rad_vet_update.cpp
+//!  called from: rad_vet_flux.cpp, rad_vet_newton.cpp, rad_vet_rhs.cpp,
+//!    rad_vet_solver.cpp, rad_vet_update.cpp
 //!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
 
 #include <functional>
@@ -21,90 +20,8 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
-#include "rad_vet/solve/rad_vet_flux.hpp"
 
 namespace radvet {
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FluxTie
-//! \brief the face tie (spherical polar, Cartesian): a face shared by two MeshBlocks (or
-//! one across a periodic wrap) takes its owner's values (the block whose low face it is),
-//! as its F does: the momentum exchange T = (F - G)/c^2 + h div P - h N1
-//! (FaceMomentumChange), the memory d and its slope.  Both sides then give the gas the
-//! halves of one T.  Each block computes its low faces' into CLW_L + 3 dir (+ 1 d, + 2
-//! slope); the exchange hands them to the other side.  Cubed sphere (and
-//! clean_stag_tie_gid): T in CLF_PT, the lower gid's (CsFaceTie).
-
-void RadiationVet::FluxTie(const int e, const int kq, const bool pt) {
-  // d's slope: clean_stag_fkin only (otherwise the face arrays end before CLF_KD)
-  const int kd = cln_fkin ? kq : 0;
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  x.fs = true;
-  const int nf = x.nf;
-  for (int d = 0; d < nf && !pt; ++d) {   // as FaceDrag; none at physical faces
-    auto fc = x.fc[d];
-    SolveFor("cln_tiet", nmb1, ks, ke+(d == 2), js, je+(d == 1), is, ie+(d == 0),
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (IsBoundaryFace(x, d, m, k, j, i)) return;
-      fc(m,CLF_PT,k,j,i) = (fc(m,CLF_N,k,j,i) - fc(m,CLF_G,k,j,i))/(x.c*x.c) +
-          x.h*FaceStress(x, e, d, m, k, j, i, true) - x.h*fc(m,CLF_N+1,k,j,i);
-    });
-  }
-  CsFaceTie((kd > 0) ? 3 : 2, CLF_PT, CLF_N + 3, kd);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FluxCsShared
-//! \brief cubed sphere, the F solve's last step: a face shared with another MeshBlock
-//! takes the lower gid's solution (in our axes, CsSlot), bitwise the same on both
-//! sides (CLF_N + 2), and the cells' slots of cln_vf take it
-
-void RadiationVet::FluxCsShared() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  auto v = cln_vf;
-  for (int dir = 0; dir < 3; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    auto fc = x.fc[dir];
-    SolveFor("cln_fcs3", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const int kl = k - dk, jl = j - dj, il = i - di;
-      if (IsBoundaryFace(x, dir, m, k, j, i)) {
-        fc(m,CLF_N+2,k,j,i) = fc(m,CLF_N,k,j,i);
-        return;
-      }
-      const bool lin = (dir == 0) ? (i > is) : ((dir == 1) ? (j > js) : (k > ks));
-      const bool rin = (dir == 0) ? (i <= ie) : ((dir == 1) ? (j <= je) : (k <= ke));
-      Real f = lin ? v(m,9+2*dir+1,kl,jl,il) : v(m,9+2*dir,k,j,i);
-      if (!(lin && rin)) {   // the other MeshBlock's solution, in our axes
-        const int kg = lin ? k : kl, jg = lin ? j : jl, ig = lin ? i : il;
-        const int ko = lin ? kl : k, jo = lin ? jl : j, io = lin ? il : i;
-        Real s;
-        const int n = CsSlot(x, dir, m, k, j, i, kg, jg, ig, false, s);
-        if (x.g(m,CLG_F+7,kg,jg,ig) < x.g(m,CLG_F+7,ko,jo,io)) f = s*v(m,9+n,kg,jg,ig);
-      }
-      fc(m,CLF_N+2,k,j,i) = f;
-    });
-  }
-  SolveFor("cln_fcs4", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int q = 0; q < 3; ++q) {
-      v(m,9+2*q,k,j,i) = x.fc[q](m,CLF_N+2,k,j,i);
-      v(m,9+2*q+1,k,j,i) = x.fc[q](m,CLF_N+2,k+(q == 2),j+(q == 1),i+(q == 0));
-    }
-  });
-  // one MeshBlock along x1: not the x1 family's F (FluxSolve)
-  const int f0 =
-      (pmy_pack->pmesh->nmb_rootx1 == 1 && !pmy_pack->pmesh->multilevel) ? 2 : 0;
-  GhostFill(cln_vf, 9 + f0, 6 - f0, true, 0, 1, FluxMask(f0));   // (as the F solve)
-}
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CsFaceTie

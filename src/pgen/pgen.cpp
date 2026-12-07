@@ -1918,7 +1918,6 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                       pradvet->cln_fsolve && pradvet->cln_fkin && !t2_acc;
   if (pradvet != nullptr) pradvet->cln_rstold = t2_old;
   if (t2_old) {   // (none of the clean block's layout applies)
-    pradvet->t2_rstd3 = false;
     pradvet->t2_nfv = 0;
   }
   const bool t2_k1 = t2_old && t2_want && nt2_file >= radvet::VET_T2_NK &&
@@ -1926,11 +1925,6 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   if (t2_want && !t2_read && !t2_k1 && global_variable::my_rank == 0) {
     std::cout << "### WARNING: restart file has no <rad_vet> sdirk2 slope; the first "
               << "step is backward Euler and this restart is not bitwise." << std::endl;
-  }
-  if (t2_want && t2_read && pradvet->t2_rstd3 && global_variable::my_rank == 0) {
-    std::cout << "### WARNING: restart file has the staggered energy-flux memory d "
-              << "without its slope (an older file version); the first step is "
-              << "backward Euler and this restart is not bitwise." << std::endl;
   }
   // the time2_auto_be back-off state of the dumping run (a skip run in
   // progress continues; the record is written only then)
@@ -2115,7 +2109,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
       // the slope was written only with t2_ok)
       const int fl = static_cast<int>(t2_hv[2] + 0.5);
-      pradvet->t2_ok = t2_want && !pradvet->t2_rstd3 && (nt2_ver < 3 || (fl & 2));
+      pradvet->t2_ok = t2_want && (nt2_ver < 3 || (fl & 2));
       pradvet->cln_k1ok = (nt2_ver < 3) ? pradvet->t2_ok : ((fl & 4) != 0);
       pradvet->pred2_ok = t2_read && (t2_hv[0] > 0.0);
       pradvet->pred2_dt = t2_hv[0];

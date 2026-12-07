@@ -93,10 +93,8 @@ void RadiationVet::InitArrays() {
   // opacities at the iterate's T where they depend on it (tables, powerlaw T exponent)
   cln_opt = !opac_zero && (opacity_type == VET_OPAC_TABLE ||
             (opacity_type != VET_OPAC_CONST && opac_b != 0.0));
-  // staggered bracket's lagged flux DG: one more slot (FaceBracket)
-  cln_fdg = cln_consist ? CLF_NF : -1;
-  cln_xqs = CLF_NF + (cln_fdg >= 0);   // clean_stag_xdonor's q
-  const int nfx = CLF_NF + (cln_fdg >= 0) + 3;
+  cln_xqs = CLF_NF;   // clean_stag_xdonor's q
+  const int nfx = CLF_NF + 3;
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
@@ -122,7 +120,7 @@ void RadiationVet::InitArrays() {
   }
   if ((force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || fref_lvl) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
-    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3 + cln_lzt, n3,
+    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3,
                     n2,
                     n1);
   }
@@ -225,10 +223,10 @@ void RadiationVet::InitArrays() {
     for (int r = 0; r < std::max(pm->lay_nrow, 1); ++r) {
       odd = odd || (pm->mesh_indcs.nx2/pm->LayF(r)) % 2 != 0;
     }
-    if (!(cln_sphere || cln_edd || vgd_on) || (cln_consist && !vgd_on) || odd) {
+    if (!(cln_sphere || cln_edd || vgd_on) || odd) {
       RadVetFatal("<rad_vet>/scheme = clean on the cubed sphere needs "
-                  "closure_form = sphere | eddington (no closure_consistency) or the "
-                  "rays (closure = sc) and an even <mesh>/nx2");
+                  "closure_form = sphere | eddington or the rays (closure = sc) and an "
+                  "even <mesh>/nx2");
     }
     if (!vgd_on) {
       if (cln_edd) cln_sph_r = std::numeric_limits<Real>::max();
@@ -241,11 +239,9 @@ void RadiationVet::InitArrays() {
   if (pm->use_spherical_polar) {
     // rays: vet_gd's fixed direction set swept from the first shell, or the analytic
     // sphere (closure_form = sphere | eddington)
-    if (!(cln_sphere || vgd_on || cln_edd) ||
-        (cln_consist && !vgd_on)) {
+    if (!(cln_sphere || vgd_on || cln_edd)) {
       RadVetFatal("<rad_vet>/scheme = clean on spherical polar needs closure_form = "
-                  "sphere | eddington (no closure_consistency) or the "
-                  "rays (closure = sc)");
+                  "sphere | eddington or the rays (closure = sc)");
     }
     // theta walls: vet_gd_theta_wall or the mesh's (rad_vet.cpp); the sweep starts at the
     // first shell or the ray cut (vray_icut).  No clean solve reads the half-range ratios
@@ -336,14 +332,14 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hbw = vgd_w;
   x.hdir = vgd_dir;
   x.fs = false;
-  x.fd = cln_fsolve && cln_fkin;
-  x.gf = cln_gflux;
-  x.fre = cln_freal;
-  x.fdg = cln_fdg;
+  x.fd = false;
+  x.gf = false;
+  x.fre = false;
+  x.fdg = -1;
   x.xq = cln_xd_on ? cln_xqs : -1;
   x.drag = cln_feedback && !csc_hr;   // (hrflux: the cell F rows, no face drag)
   x.upw = cln_upw;
-  x.sar = !cln_gflux;
+  x.sar = true;
   x.op = opac;
   x.nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   x.is = indcs.is;
@@ -418,29 +414,6 @@ SolveArgs RadiationVet::MakeArgs() {
     x.g = cln_gn;
     x.x1v = pmy_pack->pcoord->x1v;
     x.x1f = pmy_pack->pcoord->xx1f;
-  }
-  if (!x.sph && !x.cub && cln_lzsp) {   // (lz_spin, Cartesian: z x r of cells)
-    const int nmb = pmy_pack->nmb_thispack, ng = indcs.ng;
-    const int n1 = indcs.nx1 + 2*ng, n2 = (indcs.nx2 > 1) ? indcs.nx2 + 2*ng : 1;
-    if (cln_cx[0].extent_int(0) != nmb) {
-      Kokkos::realloc(cln_cx[0], nmb, n1);
-      Kokkos::realloc(cln_cx[1], nmb, n2);
-      auto cx = cln_cx[0], cy = cln_cx[1];
-      auto size = pmy_pack->pmb->mb_size.d_view;
-      auto pcx = pmy_pack->pcoord->x1v;   // (cart_str1: the stretched x1)
-      const bool str1 = x.str1;
-      const int is = indcs.is, js = indcs.js, nx1 = indcs.nx1, nx2 = indcs.nx2;
-      par_for("cln_cx", DevExeSpace(), 0, nmb - 1, 0, std::max(n1, n2) - 1,
-      KOKKOS_LAMBDA(const int m, const int i) {
-        if (i < n1) {
-          cx(m,i) = str1 ? pcx(m,i) : CellCenterX(i - is, nx1, size(m).x1min,
-                                                  size(m).x1max);
-        }
-        if (i < n2) cy(m,i) = CellCenterX(i - js, nx2, size(m).x2min, size(m).x2max);
-      });
-    }
-    x.x1v = cln_cx[0];
-    x.x2v = cln_cx[1];
   }
   FluidRef fl = FluidRef::Get(pmy_pack);
   x.etg = fl.on && fl.use_etotgrav;

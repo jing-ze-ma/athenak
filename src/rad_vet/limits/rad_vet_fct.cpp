@@ -42,7 +42,6 @@ namespace radvet {
 //! into CLF_DS (save) or back (a rejected stage's write-backs are discarded)
 
 void RadiationVet::FluxMemoryKeep(const bool save) {
-  if ((!cln_fsolve || !cln_fkin) && !hr_tg) return;   // (hrflux_face_f, _telegraph: F_v)
   if (!cln_init) InitArrays();
   auto AL = Kokkos::ALL;
   for (auto fc : {cln_fc1, cln_fc2, cln_fc3}) {
@@ -60,7 +59,6 @@ void RadiationVet::FluxMemoryKeep(const bool save) {
 
 void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
                                  const Real w1, const Real w0) {
-  if ((!cln_fsolve || !cln_fkin) && !hr_tg) return;   // (hrflux_face_f, _telegraph: F_v)
   for (auto fc : {cln_fc1, cln_fc2, cln_fc3}) {
     par_for("cln_dinc", DevExeSpace(), 0, fc.extent_int(0) - 1, 0, fc.extent_int(2) - 1,
             0, fc.extent_int(3) - 1, 0, fc.extent_int(4) - 1,
@@ -80,7 +78,6 @@ void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
 
 void RadiationVet::FluxMemoryRetry(const bool save) {
   const int nmb = cln_fc1.extent_int(0);
-  if ((!cln_fsolve || !cln_fkin) && !hr_tg) return;   // (hrflux_face_f, _telegraph: F_v)
   if (nmb == 0) return;
   auto AL = Kokkos::ALL;
   if (save && (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 6)) {

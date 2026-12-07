@@ -194,8 +194,6 @@ add_executable(
         rad_vet/closure/rad_vet_closure_ring.cpp
         rad_vet/limits/rad_vet_fct.cpp
         rad_vet/rad_vet_flux.cpp
-        rad_vet/limits/rad_vet_flux_bounds.cpp
-        rad_vet/solve/rad_vet_flux_schur.cpp
         rad_vet/solve/rad_vet_flux_seam.cpp
         rad_vet/matter/rad_vet_gas.cpp
         rad_vet/grid/rad_vet_geometry.cpp

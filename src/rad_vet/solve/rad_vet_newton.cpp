@@ -218,7 +218,7 @@ void RadiationVet::StageOpacity() {
     GhostFill(opac, 0, opac.extent_int(1), false);
   }
   FaceCoefficients();
-  if (cln_consist || hr_gdc) FaceBracket();
+  if (hr_gdc) FaceBracket();
 }
 
 //----------------------------------------------------------------------------------------
@@ -304,10 +304,10 @@ Real RadiationVet::NewtonUpdate() {
   auto eos = fl.eos;
   auto op = opac;
   auto w = cln_w;
-  // (hrflux: the iterate unclipped as the trunk's gflux: a clip re-opens a floor cell's
-  // whole row residual every pass, and Eisenstat-Walker's forcing stays at 0.1)
-  const bool poslim = cln_gflux || csc_hr;
-  const bool gfd = (cln_gflux || csc_hr) && cln_feedback;   // (hrflux: as gflux, RHS)
+  // (the iterate unclipped: a clip re-opens a floor cell's whole row residual every
+  // pass, and Eisenstat-Walker's forcing stays at 0.1)
+  const bool poslim = true;
+  const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
   // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
   // rows' explicit stencils, cross fluxes and lateral sums, read the DOM state)
@@ -387,15 +387,6 @@ Real RadiationVet::NewtonUpdate() {
     cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, tlo), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
-  // fwork: emission hc kP a T^4 of the new T for the face beta terms of the velocity
-  // update's F solve
-  if (cln_fwork && cln_feedback) {
-    par_for("cln_sbre", DevExeSpace(), 0, nmb-1, ks, ks+nx3-1, js, js+nx2-1, is,
-            is+nx1-1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      w(m,CLW_RE,k,j,i) = hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(w(m,CLW_T,k,j,i)));
-    });
-    GhostDefer(cln_w, CLW_RE, 1, 1);
-  }
   // staggered: the ghosts of the new E_k, for the velocity update and the next RHS
   if (cln_feedback) GhostFill(cln_w, CLW_EK, 1, 0, 1);
   return change;
@@ -419,17 +410,9 @@ Real RadiationVet::VelocityUpdate() {
   if (cln_mclc.extent_int(0) != 1) Kokkos::realloc(cln_mclc, 1);
   Kokkos::deep_copy(DevExeSpace(), cln_mclc, 0.0);   // (stream order: no fence)
   xh.mclc = cln_mclc;
-  // the F solve's face tie after the drag (same face T: CLF_PT)
-  const bool td = cln_fwork;
-  // clean_stag_fwork: the F solve's momentum, which the write-back gives the gas (work W)
-  if (cln_fwork) {
-    FluxSolve(CLW_EK, !td, false);
-    xh.fs = true;
-    cln_fsk = true;
-  }
-  // (hrflux: the cell F rows of E_k, so the gas momentum of the iterate takes their
-  // h chi_T (F - a E_k)/c, not the last write-back's F)
-  if (csc_hr && !cln_fwork) HrCellFlux(CLW_EK, false);
+  // the cell F rows of E_k, so the gas momentum of the iterate takes their
+  // h chi_T (F - a E_k)/c, not the last write-back's F
+  HrCellFlux(CLW_EK, false);
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto op = opac;
@@ -439,61 +422,28 @@ Real RadiationVet::VelocityUpdate() {
   auto fr = cln_fref;
   auto aref = arad_ref;
 
-  // with the F solve's F: the faces' terms and drag first, once per face, then the cells'
-  // momentum and advective coefficients
-  const bool fa = xh.fs;
-  if (fa) FaceDrag(false, true, false);   // lateral sums of E_k: above
-  if (td) FluxTie(CLW_EK, (t2_solve == VET_T2S_NONE) ? 0 : ((t2_solve ==
-                  VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD), true);
-  // (layered: the interface faces' terms as the write-back gives them, so the iterate's
-  // velocity and force_reference = clean's captured reference are the write-back's)
-  if (fa && pmy_pack->pmesh->layered) LayerShare(xh);
-  xh.fa = fa;
   auto xa = x;
   xa.cub = false;
   Real dvmax = 0.0, vmax = 0.0, fvmax = 0.0;
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
              const SolveArgs *pxa = DevArgs(xa, 4);)
-  // fa: CellMomentumChange<true> reads the faces' terms, in a kernel of its own (HIP: 256
-  // VGPRs, 2 waves per SIMD)
-#if defined(KOKKOS_ENABLE_HIP)
-  constexpr int vmb = 2;
-#else
-  constexpr int vmb = SolveLbMb(2);
-#endif
   auto cell = KOKKOS_LAMBDA(const int idx, int &m, int &k, int &j, int &i) {
     m = idx/nkji;
     k = (idx - m*nkji)/nji + ks;
     j = (idx - m*nkji - (k - ks)*nji)/nx1 + js;
     i = idx - m*nkji - (k - ks)*nji - (j - js)*nx1 + is;
   };
-  if (fa) {
-    AthReduce("cln_velocity", Kokkos::RangePolicy<DevExeSpace,
-              Kokkos::LaunchBounds<256, vmb>>(DevExeSpace(), 0, nmb*nkji),
-    KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max) {
-      CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh, &xa = *pxa;)   // device memory
-      int m, k, j, i;
-      cell(idx, m, k, j, i);
-      VelocityCell<true>(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, true, m,
-                         k, j, i, dv_max, v_max, fv_max);
-    }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
-  } else {
-    AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
-    KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max) {
-      CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh, &xa = *pxa;)   // device memory
-      int m, k, j, i;
-      cell(idx, m, k, j, i);
-      VelocityCell<false>(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, false, m,
-                          k, j, i, dv_max, v_max, fv_max);
-    }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
-  }
+  AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max) {
+    CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh, &xa = *pxa;)   // device memory
+    int m, k, j, i;
+    cell(idx, m, k, j, i);
+    VelocityCell<false>(x, xh, xa, uh, fref, fr, aref, cap, op, arad_, false, m,
+                        k, j, i, dv_max, v_max, fv_max);
+  }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
   ReduceMax(dvmax, vmax, fvmax);
-  if (fa) {
-    GhostDefer(cln_w, CLW_A1, 3, 1);   // as AdvectiveCoefficients
-  } else {
-    FaceDrag(false, false, false);   // this dm's coefficients
-    AdvectiveCoefficients();
-  }
+  FaceDrag(false, false, false);   // this dm's coefficients
+  AdvectiveCoefficients();
   vmax = fmax(vmax, 1.0e-300);
   cln_fv = std::numeric_limits<Real>::epsilon()*fvmax/vmax;
   return dvmax/vmax;
@@ -783,7 +733,6 @@ SolvePass RadiationVet::PassSetup() {
 void RadiationVet::FirstPass() {
   const bool opu = cln_opt && cln_feedback;
   FirstIterate();
-  cln_fsk = false;
   cln_csyok = false;   // lateral sums' coefficients once per closure
   if (opu) StageOpacity();
   if (cln_feedback) AdvectiveCoefficients();
@@ -811,7 +760,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     cln_csyok = false;
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
-    if ((cln_consist || hr_gdc) && !p.opr) FaceBracket();
+    if (hr_gdc && !p.opr) FaceBracket();
     if (cln_feedback) AdvectiveCoefficients();
   }
   if (p.opr) {
@@ -948,7 +897,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   };
   if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
       (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
-      !(p.clos1 && p.n == 0) && !(cln_fwork && p.n == 0)) {
+      !(p.clos1 && p.n == 0)) {
     p.converged = true;
     return true;
   }

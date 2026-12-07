@@ -179,19 +179,17 @@ int RadiationVet::Time2RstNchWant() {
   const int nt = t2_rbe ? 0 :
          VET_T2_NK + (sk ? 0 : np) + (vet_sc ? VET_T2_NVET : 0)
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
-  return nt + ((force_ref == VET_FREF_CLEAN) ? 4 + cln_lzt : 0)   // the reference, set
+  return nt + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference, set
          + ((force_ref == VET_FREF_WB_MD || FrefLvlRst()) ? 10 : 0)   // 9, set
          + (cln_extrap ? 2*RstNq() + 1 + (t2_rstv >= 8) : 0)   // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
-         + (((cln_fsolve && cln_fkin) || hr_tg) ? 6 : 0)       // stag fkin: d and its K1
+         + (hr_tg ? 6 : 0)       // stag fkin: d and its K1
          + (cscz_on ? kCsczN : 0)                   // csc_zones: zone, G, reference
          + RstNfv();                                    // the rays' intensities
 }
 
 bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
-  // version 1 holds d without its slope K1_d: K1_d = 0, backward-Euler first step
-  t2_rstd3 = (ver < 2) && cln_fsolve && cln_fkin;
   // version 5 on the cubed sphere (sc ray intensities) is refused
   if (RstCssc() && ver == 5) {
     std::cout << "### FATAL ERROR <rad_vet> restart: a version-5 clean file on the cubed "
@@ -202,7 +200,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   // a file of the old pure backward-Euler path (time_scheme = be on a polar or non-rk2
   // run before the two be paths were one): no slope channels, read as written
   t2_rbe = false;
-  int nb = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
+  int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
   if (fref_lvl && !(RstCssc() || cln_scmem) && nfile == nb - 10) {
@@ -215,7 +213,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   }
   if (t2_beonly && !(RstCssc() || cln_scmem) && nfile != nb) {
     t2_rbe = true;
-    const int nr = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0);
+    const int nr = Time2RstNchWant() - RstNfv();
     if (nfile == nr) {
       nb = nr;
       if (global_variable::my_rank == 0) {
@@ -309,7 +307,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // force_reference = clean (wb_arad_md): the reference force (and potentials) and
   // whether it is set
   if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || FrefLvlRst()) {
-    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 + cln_lzt : 9;
+    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 : 9;
     const bool have = (cln_fref.extent_int(0) >= m0 + nmb);
     if (have) put(c, nr, cln_fref, 0);
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
@@ -377,7 +375,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // clean_stag_fkin: the energy flux memory d of the three face families (CLF_N + 3),
   // then its slope K1 (CLF_KD); before the first solve, those read from the file
   // (hrflux_face_f: the telegraph branch's memory F_v in its place)
-  if ((cln_fsolve && cln_fkin) || hr_tg) {
+  if (hr_tg) {
     for (int d = 0; d < 3; ++d) {
       auto fc = (d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3);
       if (!cln_init && cln_rstd.extent_int(0) >= m0 + nmb) {
@@ -434,7 +432,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   };
   // the last t2_nfv channels: the sc rays' intensities (their number is not
   // known before the first sweep, Time2RstAccept)
-  const int nfv0 = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0) + t2_rskip;
+  const int nfv0 = Time2RstNchWant() - RstNfv() + t2_rskip;
   if (RstCssc() && t2_rstv >= 6 && ch >= nfv0 + t2_nfv) {   // (hrflux_rays_td: I^n)
     if (vgd_tdr.extent_int(0) != nmb || vgd_tdr.extent_int(1) != t2_ntd) {
       Kokkos::realloc(vgd_tdr, nmb, t2_ntd, w.extent_int(1), w.extent_int(2),
@@ -479,7 +477,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     ch -= VET_T2_NVET;
   }
   if (force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || FrefLvlRst()) {
-    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 + cln_lzt : 9;
+    const int nr = (force_ref == VET_FREF_CLEAN) ? 3 : 9;
     if (ch < nr) {
       if (cln_fref.extent_int(0) != nmb) {
         Kokkos::realloc(cln_fref, nmb, nr, w.extent_int(1), w.extent_int(2),
@@ -584,17 +582,16 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     ch -= nr + nq + 1;
   }
-  if ((cln_fsolve && cln_fkin) || hr_tg) {   // (InitArrays copies it to the face arrays)
-    const int nd = t2_rstd3 ? 3 : 6;
-    if (ch < nd) {
-      if (cln_rstd.extent_int(0) != nmb) {   // (zeroed: K1_d = 0 for a version-1 file)
+  if (hr_tg) {   // (InitArrays copies it to the face arrays)
+    if (ch < 6) {
+      if (cln_rstd.extent_int(0) != nmb) {
         Kokkos::realloc(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),
                         w.extent_int(3));
       }
       DeepCopyAcross(Kokkos::subview(cln_rstd, mb, ch, AL, AL, AL), w);
       return;
     }
-    ch -= nd;
+    ch -= 6;
   }
   if (cscz_on && ch < kCsczN) {   // csc_zones: zone, next G, reference (CscZBefore)
     if (cscz_z.extent_int(0) != nmb) {

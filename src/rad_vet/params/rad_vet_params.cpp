@@ -298,7 +298,14 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_pass0_budget", "=false"}, {"rad_vet/hrflux_sweeps", "=1"},
     {"rad_vet/hrflux_kappa_max", "x"}, {"rad_vet/hrflux_pc_columns", "x"},
     {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/csc", "=false"},
-    {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"}};
+    {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
+    // the trunk's face F solve and its bounds (C's face fluxes are the half ranges')
+    {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone", "=false"},
+    {"rad_vet/flux_cone_lz", "=false"}, {"rad_vet/flux_cone_emax", "=false"},
+    {"rad_vet/lz_spin", "=false"}, {"rad_vet/lz_telescope", "=false"},
+    {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
+    {"rad_vet/clean_stag_freal", "=false"}, {"rad_vet/clean_stag_fschur", "x"},
+    {"rad_vet/clean_stag_fsweeps", "x"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -382,15 +389,6 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 //! \brief keys of the implicit scheme
 
 void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
-  // the trunk's face F keys default off (C has no face F solve); a named value is kept
-  // (ReadClosureKeys' FATAL then names the conflict)
-  for (const char *k : {"closure_consistency", "flux_cone", "lz_spin"}) {
-    if (!pin->DoesParameterExist("rad_vet",k)) pin->SetBoolean("rad_vet", k, false);
-  }
-  if (pmy_pack->pmesh->use_cubed_sphere &&
-      !pin->DoesParameterExist("rad_vet","lz_telescope")) {
-    pin->SetBoolean("rad_vet", "lz_telescope", false);
-  }
   // ---- scheme = clean (rad_vet_tasks.cpp), the only scheme of a fresh implicit run
   const bool nw = !global_variable::restart_run;
   // the fresh default of a scheme key, on a restart without it too (fix)
@@ -490,118 +488,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // gas_opac_passes: opacities of passes 0 .. N-1, then frozen
     cln_optn = pin->GetOrAddInteger("rad_vet","gas_opac_passes",3);
-    // fschur where it applies: F lines exact across MeshBlocks
-    // and periodic wraps (FluxSchur); needs a uniform mesh and MeshBlocks of >= 3
-    // cells along a line (>= 6 on longer or open lines)
-    {Mesh *pm = pmy_pack->pmesh;
-    // (cubed sphere: a lateral line is a ring of four panels' MeshBlocks)
-    const bool cs = pm->use_cubed_sphere;
-    bool ok = !pm->multilevel, lag = false;
-    for (int d = 0; d < 3; ++d) {
-      // (layout_invariant_mode = tile: tiles as MeshBlocks, FluxSchurTile)
-      const int n = (d > 0 && repro::tile_n > 0) ? repro::tile_n :
-          ((d == 0) ? ((repro::tile_n1 > 0) ? repro::tile_n1 : pm->mb_indcs.nx1) :
-                      ((d == 1) ? pm->mb_indcs.nx2 : pm->mb_indcs.nx3));
-      const int nb = ((cs && d > 0) ? 4 : 1)*((d == 0) ? pm->mesh_indcs.nx1 :
-                     ((d == 1) ? pm->mesh_indcs.nx2 : pm->mesh_indcs.nx3))/n;
-      const bool per = (cs && d > 0) || (pm->mesh_bcs[2*d] == BoundaryFlag::periodic);
-      const int nlong = (cs && per && nb%2 == 0) ? 7 : 6;   // cs: the kept segment
-      const int nmin = (nb > 2 || (nb == 2 && !per)) ? nlong : ((nb == 2) ? 3 : 0);
-      ok = ok && n >= nmin && (nmin == 0 || pm->mb_indcs.ng >= 3);
-      lag = lag || nmin > 0;
-    }
-    cln_fschur = ok;
-    if (!ok && lag && !cs) {   // no silent lagged ends
-      std::cout << "### FATAL ERROR: <rad_vet>: the F solve's lines need nghost >= 3 and "
-                << "MeshBlocks of >= 3 cells along a line of two round a periodic one, "
-                << ">= 6 along longer or open ones" << std::endl;
-      std::exit(EXIT_FAILURE);
-    } else if (!ok && global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> the F solve's line ends are lagged (mesh or MeshBlock size)"
-                << std::endl;
-    }
-    // layout_tile: a periodic line joins whole MeshBlocks (FluxSchurTile)
-    for (int d = 0; d < 3 && cln_fschur && !cs; ++d) {
-      const int td = (d > 0) ? repro::tile_n : repro::tile_n1;   // (x1: layout_tile_x1)
-      const int nx = (d == 0) ? pm->mb_indcs.nx1 :
-                     ((d == 1) ? pm->mb_indcs.nx2 : pm->mb_indcs.nx3);
-      const int nbm = ((d == 0) ? pm->mesh_indcs.nx1 :
-                       ((d == 1) ? pm->mesh_indcs.nx2 : pm->mesh_indcs.nx3))/nx;
-      if (td > 0 && nx > td && nbm%2 == 1 && nbm > 1 &&
-          pm->mesh_bcs[2*d] == BoundaryFlag::periodic) {
-        std::cout << "### FATAL ERROR: <mesh>/layout_tile: a "
-                  << "periodic line of MeshBlocks of more than one tile needs an even "
-                  << "number of them (or one)" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
-    // cubed sphere without fschur iterates its seams (Thomas lines)
-    if (cs && !cln_fschur) cln_fsweeps = 64;
-    recipe::Rule(pin, "rad_vet", "clean_stag_fschur", cln_fschur ? "true" : "false");
-    recipe::Rule(pin, "rad_vet", "clean_stag_fsweeps", std::to_string(cln_fsweeps));}
-    // closure_consistency: default on Cartesian, and on sp / cs with the vet_gd rays (sc)
-    const bool curv = pmy_pack->pmesh->use_spherical_polar ||
-                      pmy_pack->pmesh->use_cubed_sphere;
-    const bool vg = VetCurvedRays(pin);
-    cln_split = true;
-    cln_consist = pin->GetOrAddBoolean("rad_vet","closure_consistency", !curv || vg);
     // staggered: energy flux apart from the face momentum (split), face momentum of its
-    // own F solve (fsolve) in the Newton loop (fwork); with consistency the rays'
-    // kinetic momentum flux (fkin) and face flux as flux factors (gflux); donor-cell
-    // advective share (upwind). Read only when named.
-    auto stag = [&](const char *key, const bool def) {
-      return pin->DoesParameterExist("rad_vet", key) ? pin->GetBoolean("rad_vet", key) :
-                                                      def;
-    };
+    // own F (fsolve), donor-cell advective share (upwind)
+    cln_split = true;
     cln_fsolve = cln_upw = cln_split;
-    cln_fkin = cln_fwork = cln_gflux = cln_split && cln_consist;
-    for (const char *k : {"clean_stag_fwb", "clean_stag_freal"}) {
-      recipe::Rule(pin, "rad_vet", k, cln_consist ? "true" : "false");
-    }
-    // freal: realisable sb (comoving part <= 2 |beta| hc kE E_k) and restart
-    // faces <= c E of their donor
-    cln_freal = cln_gflux;
     // face_thin: the bracket's ray correction in the face half ranges, realisable
     // (FaceBracket)
     cln_thinf = pin->GetOrAddBoolean("rad_vet","face_thin",
                                      fix("face_thin", "true", "false"));
-    // fwb: F rows in deviation form about the rays' own state, their exact steady state
-    // (FluxSolve); fwb_ring: its s of the phi faces (3-D sp, periodic x3) less its
-    // ring mean: no torque on a ring (FluxBalanceProject)
-    cln_fwb = cln_consist;
-    cln_fwbring = cln_fwb && pmy_pack->pmesh->use_spherical_polar &&
-        pmy_pack->pmesh->three_d &&
-        pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
-    recipe::Rule(pin, "rad_vet", "clean_stag_fwb_ring", cln_fwbring ? "true" : "false");
-    // flux_cone (default on with fwb, recorded): every cell's flux vector within
-    // its realisable cone, |F| <= c E, by construction: the faces scaled towards 0
-    // (FluxCone)
-    cln_fcone = pin->GetOrAddBoolean("rad_vet","flux_cone",cln_fwb &&
-                                     fix("flux_cone", "true", "false"));
-    if (cln_fcone && !cln_fsolve) {
-      std::cout << "### FATAL ERROR: <rad_vet>/flux_cone needs the staggered F "
-                << "solve" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    // flux_cone_lz (default on, not on Cartesian meshes): fcone takes a cell's
-    // excess from its faces without L_z lever arm first (LzFamily: spherical polar
-    // x1, x2; cubed sphere x1; Cartesian x3), cut and counted as now; a face with an arm
-    // is scaled only where those faces alone exceed c E, and its cut is the gas's at the
-    // face (as fcone_gas; lz_spin: a rigid rotation), so that L_z is exact (cubed
-    // sphere: CsTorque)
-    cln_fclz = cln_fcone && pin->GetOrAddBoolean("rad_vet","flux_cone_lz", curv &&
-                                fix("flux_cone_lz", "true", "false"));
-    // flux_cone_emax (read only when named; needs flux_cone): every inner
-    // face's F within c max(E_L, E_R), also an opaque face's: no face F streams more than
-    // its brighter cell holds, so the gas's face terms stay below the cap h chi_f E
-    if (pin->DoesParameterExist("rad_vet","flux_cone_emax")) {
-      cln_fcemx = pin->GetBoolean("rad_vet","flux_cone_emax");
-      if (cln_fcemx && !cln_fcone) {
-        std::cout << "### FATAL ERROR: <rad_vet>/flux_cone_emax needs "
-                  << "flux_cone" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
@@ -626,39 +520,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
     cln_lzbook = (cln_lza == 2) || (pmy_pack->pmesh->use_spherical_polar &&
                                     pmy_pack->pmesh->three_d);
-    // lz_telescope: L_z by telescoping (gas phi momentum of CsTorque, radiation
-    // L_z of its face momenta), so the ledger holds the radial boundaries' torque alone
-    if (cln_lza == 2 || pin->DoesParameterExist("rad_vet", "lz_telescope")) {
-      cln_lzt = pin->GetOrAddBoolean("rad_vet","lz_telescope",
-                                     fix("lz_telescope", "true", "false"));
-    }
     // flux_balance_lat: a spherically symmetric P gives the cs lateral faces no force
     // (CsLat).  Default on for the cubed sphere, also on a restart without it
     if (cln_lza == 2) {
       cln_latwb = pin->GetOrAddBoolean("rad_vet","flux_balance_lat",
                                        fix("flux_balance_lat", "true", "false"));
       recipe::OldStored(pin, "rad_vet", "flux_balance_lat", "false", "true");
-    } else if (stag("flux_balance_lat", false)) {
-      std::cout << "### FATAL ERROR: <rad_vet>/flux_balance_lat needs the cubed sphere "
-                << "and clean_layout = staggered" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    if (cln_lzt && cln_lza != 2) {
-      std::cout << "### FATAL ERROR: <rad_vet>/lz_telescope needs the cubed sphere "
-                << "and clean_layout = staggered" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    // lz_spin (default on with flux_cone_lz, not on Cartesian meshes; needs
-    // flux_cone_lz, on the cubed sphere lz_telescope): the L_z of the momentum
-    // that fcone's cut of the faces with an arm and update_mcap's cap withhold is the
-    // gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 (WriteBack), not the
-    // face's gas: L_z exact, no kick
-    const bool lzs_ok = cln_fclz && (!pmy_pack->pmesh->use_cubed_sphere || cln_lzt);
-    cln_lzsp = pin->GetOrAddBoolean("rad_vet","lz_spin", curv && lzs_ok &&
-                                    fix("lz_spin", "true", "false"));
-    if (cln_lzsp && !lzs_ok) {
-      std::cout << "### FATAL ERROR: <rad_vet>/lz_spin needs flux_cone_lz "
-                << "(the cubed sphere: and lz_telescope)" << std::endl;
+    } else if (pin->DoesParameterExist("rad_vet","flux_balance_lat") &&
+               pin->GetBoolean("rad_vet","flux_balance_lat")) {
+      std::cout << "### FATAL ERROR: <rad_vet>/flux_balance_lat needs the cubed sphere"
+                << std::endl;
       std::exit(EXIT_FAILURE);
     }
     if (cln_lzbook) {

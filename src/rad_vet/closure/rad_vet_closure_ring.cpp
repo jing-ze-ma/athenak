@@ -429,7 +429,7 @@ void RadiationVet::RingMoments() {
       if (cln_scmem) ScTopCopy();
       ClosureFromSc();
       // (Cartesian slab: the face sums are made in the sweep)
-      if (((cln_consist || hr_gdc) && vgd_slab != 1) || cln_cssc) RayFaceSums();
+      if ((hr_gdc && vgd_slab != 1) || cln_cssc) RayFaceSums();
       if (cln_cssc && !cln_rfh && (p == nr || p == nk)) {
         FaceHalf(dfull, cln_rqm*vgd_n, fh0, 0);
         fh0 = false;
