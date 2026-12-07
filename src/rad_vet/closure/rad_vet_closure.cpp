@@ -578,6 +578,7 @@ void RadiationVet::TraceRays() {
     if (hr_td) HrTdStart();   // (hrflux_rays_td: I^n)
     ScBuild();
     if (hr_td && (hr_tdf || cln_insteady)) Kokkos::deep_copy(vgd_tds.d, vgd_i.d);   // (I^0)
+    if (vgd_tdq < 0.0) vgd_tdq = 0.0;
     if (hr_td && hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_i.d);
     hr_tdf = false;
     if (cln_scmem) ScTopCopy();
@@ -605,6 +606,9 @@ void RadiationVet::TraceRays() {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   if (!vgd_tds.d.is_allocated()) HrTdInit();
+  // (a build that is not an accepted step's, e.g. the first step's closure, once I^n
+  // exists: the moments of I^n itself, the sweep's tdq < 0, TraceRays resets it)
+  if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
   // (an accepted step's sweep, HrTdAccept: BDF2 once I^{n-1} exists)
   Real om = (hr_tdb && vgd_tdh > 0.0 && vgd_tdq > 0.0) ? pm->dt/vgd_tdh : 0.0;
   // (BDF2 is zero-stable for dt_n/dt_{n-1} < 1 + sqrt 2: above hr_tdom the rays take a

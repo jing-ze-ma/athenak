@@ -523,8 +523,9 @@
           // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt): I = (I_sc + q l
           // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
           // a = a0, the history clipped where g < 0 as csc_bdf2's, counted). Its fixed point
-          // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read)
-          if (tdq_ > 0.0) {
+          // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read;
+          // tdq_ < 0: a build between accepted steps, I = I^n itself)
+          if (tdq_ != 0.0) {
             const Real tl = tdq_*((ch0*dst > 1.0e-8) ? (1.0 - exp(-ch0*dst))/ch0 : dst);
             Real g = tds_(m,d,k,j,i), a = 1.0;
             if (tdw_[0] > 0.0) {
@@ -532,7 +533,7 @@
               a = tdw_[0];
               if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
             }
-            iv = (iv + tl*g)/(1.0 + tl*a);
+            iv = (tdq_ < 0.0) ? g : (iv + tl*g)/(1.0 + tl*a);
           }
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
