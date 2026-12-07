@@ -68,10 +68,10 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 }
 
 // CUDA gx-false shell kernel launch bounds (VET_VGD_CUDA_LB; 0 = plain ScShellPol,
-// 2 = <128, 5> on A100)
+// 2 = <128, 5>: the default on A100 and H100/H200/GH200, bitwise to 0)
 #if defined(KOKKOS_ENABLE_CUDA)
 #ifndef VET_VGD_CUDA_LB
-#if defined(KOKKOS_ARCH_AMPERE80)
+#if defined(KOKKOS_ARCH_AMPERE80) || defined(KOKKOS_ARCH_HOPPER90)
 #define VET_VGD_CUDA_LB 2
 #else
 #define VET_VGD_CUDA_LB 0
