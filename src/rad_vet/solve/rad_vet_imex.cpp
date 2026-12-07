@@ -61,23 +61,19 @@ bool RadiationVet::Time2Active() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2GasTime
-//! \brief time2_tableau = sdirk2: one time per stage for gas and radiation, which keeps
-//! the IMEX coupling conditions b_E.c_I = b_I.c_E = 1/2 with the Heun hydro.
-//!   which = 1 (before the stage-1 solve): the Heun-stage-1 gas U* is kept in t2hs; the
+//! \brief one time per stage for gas and radiation, which keeps the IMEX coupling
+//! conditions b_E.c_I = b_I.c_E = 1/2 with the Heun hydro.
+//!   which = 1 (before the stage-1 solve): keep the Heun-stage-1 gas U* in t2hs; the
 //!     solve takes S = U^n + g (U* - U^n), the gas at t^n + g dt.
 //!   which = 2 (first in GasUpdate, gas Y = S + d): the gas becomes U* + d.
-//!   which = 3 (after the stage tasks): w0 is refreshed from the hydro's stage-2 flux
-//!     state U* + f d (f = 1/g non-stiff, -> 1 stiff), then u0 is U* + d again.
-//! Momentum's f = 1/g in every cell.  The flux state's eint increment (hs_ IEN, raw) is
-//! (1-g) dt minmod(K1, K2), K1 the last step's stage-2 slope of eint and K2 = d/(g dt)
-//! (f not used for the energy).  At which = 3 it is added to the gas
-//! the caps and floors left, in the Patankar form where it is negative (positive).  Its
-//! floors act on the primitives only: u0 is restored to U* + d as it was, so they
-//! create no energy and nothing is paid.
-//! <mhd>: the solve takes B from S as it takes the momentum, B^n + g (B* - B^n), through
-//! its |B|^2/2 (emag0, held from which = 1 to 2); d of B is 0, so the gas U* + d and the
-//! flux state have B*, and the CT update of the hydro's stage 2 takes its EMFs from the
-//! flux state as the gas fluxes (Heun weights).  b0 is not touched.
+//!   which = 3 (after the stage tasks): w0 from the hydro's stage-2 flux state
+//!     U* + f d (momentum f = 1/g), then u0 is U* + d again.
+//! The flux state's eint increment (hs_ IEN) is (1-g) dt minmod(K1, K2), K1 the last
+//! step's stage-2 slope of eint, K2 = d/(g dt), added in the Patankar form where
+//! negative; its floors act on the primitives only (u0 restored: no energy created).
+//! <mhd>: the solve takes B^n + g (B* - B^n) through |B|^2/2 (emag0); d of B is 0, so
+//! the gas and the flux state have B* and the stage-2 CT takes its EMFs from the flux
+//! state (Heun weights).  b0 is not touched.
 
 //----------------------------------------------------------------------------------------
 
@@ -257,7 +253,7 @@ void RadiationVet::Time2FormStage(int stage, Real dt) {
     if (two) {v += c2*k2_(m,n,k,j,i);}
     in_(m,n,k,j,i) = v;
   });
-  cln_lzc = c1*cln_lzs1 + (two ? c2*cln_lzs2 : 0.0);   // (clean_cs_lz_abs = 2)
+  cln_lzc = c1*cln_lzs1 + (two ? c2*cln_lzs2 : 0.0);
   cln_lzr[3] = c1*cln_lzr[1] + (two ? c2*cln_lzr[2] : 0.0);
   p_ledger::Inc(c1, two ? c2 : 0.0);
   FluxMemoryInc(two, c1, c2, 0.5, 0.5);
@@ -391,8 +387,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
 //! \fn bool RadiationVet::Time2AutoBeBegin
 //! \brief time2_auto_be: called by the Driver at the cycle start (after RotNewBlock).
 //! A skip step is put in the state the stage fallback leaves (Time2Restore): no valid
-//! slope (Heun hydro, then the BESTORE solve), cold predictor.  A retried cycle calls it
-//! again with the same state.
+//! slope (Heun hydro, then a backward-Euler solve storing K1), cold predictor.  A
+//! retried cycle calls it again with the same state.
 
 bool RadiationVet::Time2AutoBeBegin() {
   t2_abe_now = false;

@@ -4,9 +4,9 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_rhs.cpp
-//! \brief the right-hand side of the E solve: exchange, work, face sources; the old vector
-//! of a stage and the lagged donor form of the off-diagonal stress flux (OldVector,
-//! FaceDonor).
+//! \brief the right-hand side of the E solve: exchange, work, face sources; the old
+//! vector of a stage and the lagged donor form of the off-diagonal stress flux
+//! (OldVector, FaceDonor).
 //!
 //!  called from: rad_vet_tasks.cpp
 //!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_flux_seam.cpp, rad_vet_init.cpp,
@@ -33,8 +33,8 @@
 
 namespace radvet {
 
-// cln_rhs's CUDA blocks of 256 per SM (build override, as ATHENA_LB_* in rad_vet_args.hpp;
-// a cap changes only register allocation and occupancy: bitwise)
+// cln_rhs's CUDA blocks of 256 per SM (build override as ATHENA_LB_* in
+// rad_vet_args.hpp; a cap changes only register allocation and occupancy: bitwise)
 #ifndef ATHENA_LB_RHS
 #define ATHENA_LB_RHS 3
 #endif
@@ -127,14 +127,14 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     if (lat) CsLateralStress(CLW_EK);
   }
   if (beta) return;
-  SolveArgs xh = x;   // face momentum state (clean_stag_split)
+  SolveArgs xh = x;   // face momentum state
   xh.hi = cln_split;
   // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
   const bool fh = x.feedback;
   xh.fs = true;
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
   const auto *peos = SolveDev(eos, 2);
-  SolveArgs xr = x;   // clean_stag_xdonor: the face sources as they are
+  SolveArgs xr = x;   // the face sources with the central cross flux
   xr.xq = -1;
   const SolveArgs *pxr = DevArgs(xr, 3);
   // each face's source once, for its two cells (CLF_SR)
@@ -157,7 +157,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   }
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
   const bool xte = x.feedback;   // CLW_XA, CLW_XW
-  const bool gpic = cln_gpic;   // clean_gas_newton_switch
+  const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
   // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T
   const bool gsc = t2_solve == VET_T2S_STAGE2;
   const Real eps_ = std::numeric_limits<Real>::epsilon();
@@ -172,7 +172,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     bool gr = false;
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, bp = 0.0, y2 = 0.0, fs[3] = {0.0, 0.0, 0.0};
-      // clean_stag_fwork: the F solve's F, which the gas takes
+      // the faces' F, which the gas takes
       auto ff = [&](const int d, const int kk, const int jj, const int ii) {
         return xh.fc[d](m,CLF_N,kk,jj,ii);
       };
@@ -191,8 +191,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         CellVector(x, m, k, j, i, c, fs);
         for (int d = 0; d < 3; ++d) fs[d] *= 2.0;
       }
-      // (hrflux: the cell F rows' F, which the gas takes, as the trunk's F solve's F;
-      // their a E the cell's, and the gflux form below)
+      // (the cell F rows' F, which the gas takes; their a E the cell's, sb below)
       for (int d = 0; d < 3 && x.hr; ++d) fs[d] = 2.0*x.hrf(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
@@ -207,12 +206,12 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       if (y2 > SQR(ek)) by *= ek/std::sqrt(y2);
       gm = 1.0 - 0.5*b2;
       sb = hcke*((0.5*b2 - ba)*x.w(m,CLW_EK,k,j,i) + 2.0*by);
-      // gflux: sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E taken
+      // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E taken
       // face by face, not as the faces' mean F less the cell's a E (at a front these
       // differ by the neighbour's a E, a lagged source the iteration could not settle)
       dop = 0.5*b2 + ba;
       if (x.hr) sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
-      // clean_stag_freal: the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
+      // the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
       // of a hot neighbour through a cold opaque cell is no flux of its E); gas: same sb
       if (x.hr) {
         const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
@@ -235,7 +234,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // (the tangent overshoots the root of the concave E -> e map when radiation heats
       // cold gas, giving E < 0).
       Real s = 4.0*hckp*arad_*t*t*t, cg = d*cv;
-      // clean_stag_eicarry: a carried deficit eint < 0 takes the chord's T_o at 0
+      // a carried deficit eint < 0 takes the chord's T_o at 0
       const Real ei = fmax(x.w(m,CLW_EI,k,j,i), 0.0), eo = x.w(m,CLW_EO,k,j,i);
       const bool sec = eg > ei && eo*(cg + s) + cg*hckp*arad_*SQR(SQR(t)) < s*(eg - ei);
       const Real to = sec ? eos.Temperature(d, ei, t) : t;
@@ -260,7 +259,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       rr = (s > 0.0) ? s/(cg + s) : 0.0;   // no exchange where T = 0
       // 1 - r = cg/(cg + s) without cancellation
       x.w(m,CLW_RY,k,j,i) = (s > 0.0) ? cg/(cg + s) : 1.0;
-      // clean_gas_newton_switch: a stalled solve's remaining passes drop the gas Newton
+      // a stalled solve's remaining passes drop the gas Newton
       // slope (Picard on the bracketed root T of the gas row)
       if (gpic) {
         rr = 0.0;
@@ -271,7 +270,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // in radiation-dominated opaque gas)
       if (gr) gres = rr*(x.w(m,CLW_EI,k,j,i) + hcke*ek - sb - eg -
                          hckp*arad_*SQR(SQR(t)));
-      // gflux: the Doppler part hcke dop E of sb is taken in the Newton step as the
+      // the Doppler part hcke dop E of sb is taken in the Newton step as the
       // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
       // the lagged term diverges
       if (x.hr) {
@@ -365,12 +364,11 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::LayerSlopeRHS
-//! \brief layered mesh: the operator's ghosts across an interface are piecewise constant
-//! in the Krylov solve (a linear M-matrix operator, D4); the pass's E (CLW_EK) with the
-//! limited (minmod) slope of the coarse cells moves each fine sub-face's flux by c (E
-//! sloped - E constant) of its ghost, which the
-//! right-hand side takes explicitly, the coarse row as the mean of its sub-faces' (one
-//! flux per sub-face, as LayerOperatorMatch); no-op otherwise
+//! \brief layered mesh: the right-hand side takes the coarse cells' limited slope.
+//! The Krylov operator's ghosts across an interface are piecewise constant (a linear
+//! M-matrix); the pass's E (CLW_EK) with the minmod slope of the coarse cells moves
+//! each fine sub-face's flux by c (E sloped - E constant) of its ghost, the coarse row
+//! the mean of its sub-faces' (as LayerOperatorMatch); no-op otherwise
 
 void RadiationVet::LayerSlopeRHS() {
   Mesh *pm = pmy_pack->pmesh;
@@ -468,7 +466,7 @@ void RadiationVet::OldVector() {
     if (!Kokkos::isfinite(w(m,CLW_EO,k,j,i))) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]));
   SumOverRanks(nn, 3);   // (counts: one reduction)
-  // clean_cs_lz_abs = 2: the increment's L_z, of the slopes' sums (Time2FormStage)
+  // the increment's L_z, of the slopes' sums (Time2FormStage)
   if (cln_lzbook && fluid && feedback && stage) LzBook(cln_lzc, true, cln_lzr[3]);
   // p_ledger: the increment's gas momentum withheld (cone cut, fwb, reference force)
   if (fluid && feedback && stage && !cln_vzero) p_ledger::Start();
@@ -485,7 +483,7 @@ void RadiationVet::OldVector() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceDonor
-//! \brief clean_stag_xdonor (staggered): the off-diagonal stress flux of each face,
+//! \brief staggered: the off-diagonal stress flux of each face,
 //! C = -(1-w) theta h c^2 d_t(D_nt E) (FaceCross), of the iterate E_k enters the
 //! pass as a donor-cell coefficient, C(E) -> q E_donor, q = C(E_k)/E_k,donor, |q| <= c.
 //! q adds to al (>= 0) or ar (<= 0) only, so the operator stays an M-matrix for any D, h:
