@@ -327,6 +327,20 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   const bool wbpert_ = use_wellbalance_static_reconst_perturb;
   const int nhyd_f = nhydro;
   const int nvar_f = nhydro + nscalars;
+  // <hydro>/wellbalance_dynamic + wb_x1: a WB cell's first-order state at its x1 face is
+  // its hydrostatic walk there (wbq0 at imh / iph: rho, e, p), the WB reconstruction at
+  // zero deviation (the hydrostatic reconstruction of Audusse et al. 2004): a hydrostatic
+  // column keeps no jump at the face, and the LLF momentum flux carries the walked face
+  // pressures the x1 WB gravity (StarGravity's pressure form) balances.  Cells the
+  // reconstruction treats plain (wb_rmax, wb_phimax on its non-uniform-grid path) and
+  // those outside the cache (is-1 .. ie+1) keep their cell state.
+  const bool wbx1_ = use_wellbalance_dynamic && use_wb_x1;
+  const bool wwin_ = pmy_pack->pmesh->use_spherical_polar || cs_ ||
+                     pmy_pack->pmesh->cart_str1;
+  const Real wbr_ = wb_rmax, wbp_ = wb_phimax;
+  auto &wbq0_ = wbq0;
+  auto &pwc_ = phicc_wb;
+  auto &x1c_ = pmy_pack->pcoord->x1v;
 
   // Index bounds
   int il = is-1, iu = ie+1, jl = js, ju = je, kl = ks, ku = ke;
@@ -364,6 +378,13 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       }
       q.vx = q1;  q.vy = q2;  q.vz = q3;
       if (eos.is_ideal) { q.e = wfull(IEN,k,j,ii); }
+    };
+    auto wbx1 = [&](const int ii, const int s, HydPrim1D &q, Real &p) {
+      if (!wbx1_ || ii < is - 1 || ii > ie + 1 || (wwin_ && ((wbr_ > 0.0 &&
+          x1c_(m,ii) > wbr_) || pwc_(m,k,j,ii) > wbp_))) return;
+      q.d = wbq0_(m,5*WBVar::wb_dens + 1 + 2*s,k,j,ii);
+      q.e = wbq0_(m,5*WBVar::wb_eint + 1 + 2*s,k,j,ii);
+      p = wbq0_(m,5*WBVar::wb_pres + 1 + 2*s,k,j,ii);
     };
     auto rotflx1 = [&](const int f) {
       if (cs_) {
@@ -453,6 +474,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       // load right state
       HydPrim1D wi;
       ldx1(i, wi);
+      Real pim1 = 0.0, pi = 0.0;   // (general EOS: the pressures; WB: the walk's)
+      if (eos.IsGeneral()) {pim1 = wder_(m,IDPR,k,j,i-1); pi = wder_(m,IDPR,k,j,i);}
+      wbx1(i-1, 1, wim1, pim1);
+      wbx1(i, 0, wi, pi);
 
       // compute new 1st-order LLF flux
       HydCons1D flux;
@@ -473,8 +498,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         SingleStateLLF_SRHyd(wim1, wi, eos, flux);
       } else {
         if (eos.IsGeneral()) {
-          SingleStateLLF_GenHyd(wim1, wi,
-              wder_(m,IDPR,k,j,i-1), wder_(m,IDPR,k,j,i),
+          SingleStateLLF_GenHyd(wim1, wi, pim1, pi,
               wder_(m,IDG1,k,j,i-1), wder_(m,IDG1,k,j,i), flux);
         } else {
           SingleStateLLF_Hyd(wim1, wi, eos, flux);
@@ -497,9 +521,14 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
 
       // replace x1-flux at i+1 (unless the cell at i+1 replaces it)
       if (!nbr(k, j, i+1)) {
-      // load right state (left state just wi from above)
-      HydPrim1D wip1;
+      // load right state (left state: cell i at this face)
+      HydPrim1D wip1, wil;
       ldx1(i+1, wip1);
+      ldx1(i, wil);
+      Real pil = 0.0, pip1 = 0.0;
+      if (eos.IsGeneral()) {pil = wder_(m,IDPR,k,j,i); pip1 = wder_(m,IDPR,k,j,i+1);}
+      wbx1(i, 1, wil, pil);
+      wbx1(i+1, 0, wip1, pip1);
 
       // compute new 1st-order LLF flux
       if (is_gr) {
@@ -514,16 +543,15 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
         Real &x3min = size.d_view(m).x3min;
         Real &x3max = size.d_view(m).x3max;
         Real x3v = CellCenterX(k-ks, nx3, x3min, x3max);
-        SingleStateLLF_GRHyd(wi, wip1, x1v, x2v, x3v, IVX, coord, eos, flux);
+        SingleStateLLF_GRHyd(wil, wip1, x1v, x2v, x3v, IVX, coord, eos, flux);
       } else if (is_sr) {
-        SingleStateLLF_SRHyd(wi, wip1, eos, flux);
+        SingleStateLLF_SRHyd(wil, wip1, eos, flux);
       } else {
         if (eos.IsGeneral()) {
-          SingleStateLLF_GenHyd(wi, wip1,
-              wder_(m,IDPR,k,j,i), wder_(m,IDPR,k,j,i+1),
+          SingleStateLLF_GenHyd(wil, wip1, pil, pip1,
               wder_(m,IDG1,k,j,i), wder_(m,IDG1,k,j,i+1), flux);
         } else {
-          SingleStateLLF_Hyd(wi, wip1, eos, flux);
+          SingleStateLLF_Hyd(wil, wip1, eos, flux);
         }
       }
 
