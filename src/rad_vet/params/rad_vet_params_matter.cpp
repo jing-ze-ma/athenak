@@ -6,8 +6,6 @@
 //! \file rad_vet_params_matter.cpp
 //! \brief keys of the matter side: opacities, scattering, coupling, floor caps, force
 //! reference.
-//!
-//!  called from: rad_vet.cpp
 
 #include <cmath>
 #include <cstdlib>
@@ -83,16 +81,11 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
   opac_zero = (kappa_p == 0.0 && kappa_e == 0.0 && kappa_f == 0.0 && kappa_s == 0.0 &&
                opacity_type != VET_OPAC_USER && opacity_type != VET_OPAC_TABLE);
-  // vet_scatter: electron scattering.
-  //  (i) opacity split: table os = kappa_e, of = kappa_a = kappa_R - kappa_e (guarded,
-  //      kappa_a >= vet_kappa_floor), kappa_e = vet_kappa_es (const) or
-  //      sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. rho kappa_e goes to
-  //      opac(VET_OP_S); the extinction stays the total VET_OP_T; scattering exchanges no
-  //      energy.
-  //  (ii) closure source VetScatterMix: the ma form,
-  //      vet_scatter_j = relaxed | current.
-  // Default on for a fresh run with rays, opacity =
-  // table and a tabulated general EOS (kappa_e = eos); else off.
+  // vet_scatter: electron scattering (on for a fresh run with rays and opacity = table).
+  // Table split kappa_a = kappa_R - kappa_e >= vet_kappa_floor, kappa_e = vet_kappa_es
+  // (const) or sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. rho kappa_e goes
+  // to opac(VET_OP_S), the extinction stays VET_OP_T; scattering exchanges no energy.
+  // Closure source: VetScatterMix
   const bool fresh = !global_variable::restart_run;
   bool gen_eos_tab = false;   // <hydro|mhd>/eos = general with general_eos = table
   for (const char *bk : {"hydro", "mhd"}) {
@@ -224,14 +217,13 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","floorcap_v")) {
       fcap_v = pin->GetReal("rad_vet","floorcap_v");
     }
-    // default true (recorded); a restart file without the key keeps the old false
+    // floorcap_lz*: on; a restart file without the key keeps false
     auto lzd = [&](const char *k) {
       recipe::Old(pin, "rad_vet", k, "false");
       return nw || pin->DoesParameterExist("rad_vet", k);
     };
-    // floorcap_lz: the velocity cap scales the momentum without L_z only (phi_hat:
-    // spherical polar e3, Cartesian (-y, x)/R, the cubed sphere GnomonicPhiHat; the part
-    // along it is kept, also where it alone exceeds floorcap_v), so that L_z is exact
+    // floorcap_lz: the velocity cap scales only the momentum off phi_hat (sp e3,
+    // Cartesian (-y, x)/R, cs GnomonicPhiHat), the phi_hat part is kept: L_z exact
     fcap_lz = pin->GetOrAddBoolean("rad_vet","floorcap_lz",lzd("floorcap_lz"));
     if (fcap_lz && pmy_pack->pmesh->cart_str1) {   // (FloorCapMomentum: a uniform arm)
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -244,7 +236,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     // above floorcap_rho as one rigid rotation (FloorGasCap)
     fcap_spin = pin->GetOrAddBoolean("rad_vet","floorcap_lz_spin",
                                      lzd("floorcap_lz_spin") && fcap_lz);
-    // floorcap_report N (read only when named, default 25): the counters every N cycles
+    // floorcap_report N (read when named): the counters every N cycles
     fcap_report = pin->DoesParameterExist("rad_vet","floorcap_report") ?
                   pin->GetInteger("rad_vet","floorcap_report") : 25;
     if (fcap_spin && !fcap_lz) {
@@ -291,8 +283,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
 
   // force_reference: wb_arad = an external well-balanced scheme delivers rho*arad_ref to
-  // the gas (SetForceReference, required); clean = the clean solve's own force of its
-  // first coupled solve, the hydro's static well-balanced background
+  // the gas (SetForceReference, required); clean = the solve's own force of its first
+  // coupled solve, the hydro's static well-balanced background
   {std::string fr = pin->GetOrAddString("rad_vet","force_reference","none");
   if (fr.compare("none") == 0) {
     force_ref = VET_FREF_NONE;
@@ -302,13 +294,15 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     force_ref = VET_FREF_CLEAN;
   } else if (fr.compare("wb_arad_md") == 0) {
     force_ref = VET_FREF_WB_MD;
-  } else if (fr.compare("wb_level") == 0) {   // (wb_arad, the reference on Phi's level sets)
+  } else if (fr.compare("wb_level") == 0) {   // wb_arad on Phi's level sets
     force_ref = VET_FREF_WB_ARAD;
     fref_lvl = true;
     const std::string lb = pin->GetOrAddString("rad_vet", "wb_level_bins", "auto");
-    fref_lvl_bins = (lb == "auto") ? 0 : ((lb == "shell") ? 1 : ((lb == "phi") ? 2 : -1));
+    fref_lvl_bins = (lb == "auto") ? 0 :
+                    ((lb == "shell") ? 1 : ((lb == "phi") ? 2 : -1));
     if (fref_lvl_bins < 0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl
         << "<rad_vet>/wb_level_bins = '" << lb << "' is not a valid choice (auto | shell "
         << "| phi)" << std::endl;
       std::exit(EXIT_FAILURE);

@@ -4,10 +4,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_params.cpp
-//! \brief keys of the scheme (called by the constructor), and the checks of the keys an
-//! input names.
-//!
-//!  called from: rad_vet.cpp
+//! \brief keys of the scheme (called by the constructor in rad_vet.cpp), and the checks
+//! of the keys an input names.
 
 #include <algorithm>
 #include <cmath>
@@ -32,9 +30,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CheckKeys
-//! \brief checks the <rad_vet> / <time> keys an input names under scheme = clean: a
-//! replaced key names its clean counterpart, unread keys are listed once, and a key that
-//! would change the physics stops the run unless off.
+//! \brief checks the <rad_vet> / <time> keys an input names: a replaced key names its
+//! counterpart, unread keys are listed once, a key that would change the physics stops.
 
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix): nullptr read, "" no effect, "!" fatal unless off, "x"
@@ -221,8 +218,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_gd_hr_split", "=none"}, {"rad_vet/vet_gd_hr_split_*", ""},
     {"rad_vet/vet_gd_hr_latfit", "=-1"}, {"rad_vet/vet_gd_hr_latfit_*", ""},
     {"rad_vet/sp_face_sync", "!"}, {"rad_vet/sp_face_sync_relax", ""},
-    // the column formal solution, its lateral correction and
-    // the relaxed source of lagged builds: no effect; only the values the rays had
+    // column formal solution, its lateral correction, relaxed lagged source: no effect
     {"rad_vet/vet_col_ncore", ""}, {"rad_vet/vet_col_nsub", ""},
     {"rad_vet/vet_col_nmu", ""}, {"rad_vet/vet_col_fk_min", ""},
     {"rad_vet/vet_col_reflect_top", ""}, {"rad_vet/vet_col_axis", "=radial"},
@@ -285,8 +281,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/rsla_vmax", "=-1"}, {"rad_vet/rsla_warn", "=0.1"},
     {"rad_vet/scaled_prefactor", "=20"}, {"rad_vet/vet_axis", "=flux"},
     {"rad_vet/time2_be_only", "=false"}, {"rad_vet/floorcap_mesh_vol", "=true"},
-    // C, the only scheme: the half-range face fluxes of time-dependent gd rays (SDIRK2
-    // rays, static start); its alternatives and csc were removed
+    // half-range face fluxes of time-dependent gd rays (SDIRK2, static start): fixed;
+    // the other closures and csc: removed
     {"rad_vet/hrflux", "=true"}, {"rad_vet/hrflux_rays", "=gd"},
     {"rad_vet/hrflux_gd_extrap", "=true"}, {"rad_vet/hrflux_gd_consistency", "=true"},
     {"rad_vet/hrflux_rays_td", "=true"}, {"rad_vet/hrflux_rays_td_sdirk2", "=true"},
@@ -300,7 +296,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/hrflux_table_mb", "x"},
     {"rad_vet/csc", "=false"},
     {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
-    // the trunk's face F solve and its bounds (C's face fluxes are the half ranges')
+    // face F solve and its bounds: removed (the face fluxes are the half ranges')
     {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone", "=false"},
     {"rad_vet/flux_cone_lz", "=false"}, {"rad_vet/flux_cone_emax", "=false"},
     {"rad_vet/lz_spin", "=false"}, {"rad_vet/lz_telescope", "=false"},
@@ -393,7 +389,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 //! \brief keys of the implicit scheme
 
 void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
-  // ---- scheme = clean (rad_vet_tasks.cpp), the only scheme of a fresh implicit run
+  // keys of the clean solve (rad_vet_tasks.cpp)
   const bool nw = !global_variable::restart_run;
   // the fresh default of a scheme key, on a restart without it too (fix)
   auto fix = [&](const char *k, const char *v, const char *o) {
@@ -401,8 +397,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
   };
   {
     CheckKeys(pin);
-    // rst_version, recorded: a restart file without it is of an older code, whose value of
-    // a key it does not hold is not the only one left; name it to continue with that
+    // rst_version: a restart file without it is of an older code; a key it does not hold
+    // whose old value differs from the code's must be named
     if (!nw && !pin->DoesParameterExist("rad_vet","rst_version")) {
       auto has = [&](const char *k) {return pin->DoesParameterExist("rad_vet", k);};
       const bool curved = pmy_pack->pmesh->use_spherical_polar ||
@@ -426,7 +422,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       for (const auto &[k, v, need] : old) {
         if (!need || has(k)) continue;
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-          << std::endl << "<rad_vet>: the restart file does not hold " << k << " and is of "
+          << std::endl << "<rad_vet>: the restart file does not hold " << k
+          << " and is of "
           << "an older code, which ran another value; the code runs " << v << " (name "
           << k << "=" << v << " to continue so; inputs/stars/restart_old_files.txt)"
           << std::endl;
@@ -434,16 +431,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
     }
     pin->GetOrAddInteger("rad_vet","rst_version",1);
-    // thin-share thinness g = max(|H|/J, eps C1/1.5), eps = min(kappa_P/chi,
-    // 1), w = smoothstep((g - c0)/(c1 - c0)): upwind streaming where the field is
-    // anisotropic, not merely non-local
-    // eps -> 1 - (1 - eps)(1 - exp(-tau_d)), tau_d = chi V/A_f
+    // closure_w_c0/c1: thin share w = smoothstep((g - c0)/(c1 - c0)), g = max(|H|/J,
+    // eps C1/1.5), eps = 1 - (1 - min(kappa_P/chi, 1))(1 - exp(-chi V/A_f)): upwind
+    // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
-    // newton_maxit, solver_maxit, newton_conv_max do not take implicit_maxit,
-    // implicit_lin_maxit, implicit_tol_rel_max (a named other value prints a NOTE).
-    // A linear solve ending at solver_maxit leaves its iterate to the next pass.
+    // newton_maxit, solver_maxit, newton_conv_max (a differing implicit_maxit,
+    // _lin_maxit, _tol_rel_max prints a NOTE); a linear solve at solver_maxit leaves its
+    // iterate to the next pass
     {Real ov[3] = {0.0, 0.0, 0.0};   // named implicit_maxit, _lin_maxit, _tol_rel_max
     const char *ok[3] = {"implicit_maxit", "implicit_lin_maxit", "implicit_tol_rel_max"};
     const char *ck[3] = {"newton_maxit", "solver_maxit", "newton_conv_max"};
@@ -474,10 +470,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
-    // ring = off | live | jump (live where the vet_gd rays rotate with a
-    // cross-fade, InitArrays): the rotating union swept as the current (+ next) set,
-    // older sets as moment offsets (RingMoments). ring_fuse: the live ring's two
-    // sets in one fused sweep (bitwise the two sweeps; a second intensity array)
+    // ring = off | live | jump: the rotating union swept as the current (+ next) set,
+    // older sets as moment offsets (RingMoments). ring_fuse: the live ring's two sets in
+    // one sweep (bitwise the two sweeps; a second intensity array)
     cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",
                                      fix("ring_fuse", "true", "false"));
     if (pin->DoesParameterExist("rad_vet","ring")) {
@@ -510,22 +505,21 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
     }
     cln_foxa = (fox == "arithmetic");
-    // face_ray_tau (FaceBracket's face flux F_y at an opaque donor): half (default, USER
-    // 12-07) a thick donor's own half range h+- J into a thin cell (an emitting surface);
-    // donor the depth-interpolated cell H; thin: the rays' face flux where a side is thin
+    // face_ray_tau (FaceBracket's F_y at an opaque donor): half, a thick donor's own half
+    // range h+- J into a thin cell (an emitting surface); donor, the depth-interpolated
+    // cell H; thin, the rays' face flux where a side is thin
     const std::string frt = pin->GetOrAddString("rad_vet","face_ray_tau","half");
     if (frt != "donor" && frt != "thin" && frt != "half") {
       RadVetFatal("<rad_vet>/face_ray_tau = donor | thin | half");
     }
     cln_frt = (frt == "thin") ? 1 : ((frt == "half") ? 2 : 0);
-    // clean_cs_lz_abs = 2 (cubed sphere, the only form): the gas phi momentum is the
-    // faces' absorption as its r and theta; the L_z it does not take is booked as the
-    // radiation's (LzBook)
+    // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
+    // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
     cln_lzbook = (cln_lza == 2) || (pmy_pack->pmesh->use_spherical_polar &&
                                     pmy_pack->pmesh->three_d);
-    // flux_balance_lat: a spherically symmetric P gives the cs lateral faces no force
-    // (CsLat).  Default on for the cubed sphere, also on a restart without it
+    // flux_balance_lat (cubed sphere only): a spherically symmetric P gives the lateral
+    // faces no force (CsLat); on, also on a restart without it
     if (cln_lza == 2) {
       cln_latwb = pin->GetOrAddBoolean("rad_vet","flux_balance_lat",
                                        fix("flux_balance_lat", "true", "false"));
@@ -560,43 +554,39 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       std::istringstream is(pin->GetString("rad_vet", "lz_ledger_rbt"));
       is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf;
     }
-    // newton_closure_budget (default; false: the strict norm): a pass whose iterate the next
-    // pass takes the closure of in the budget's norm, to 0.1 newton_conv_max, the floor of
-    // the passes after it at the budget's ceiling (a step dt_retry redoes strictly, as
-    // its budget)
+    // newton_closure_budget (false: strict norm): a pass whose iterate gives the next
+    // pass's closure is held to 0.1 newton_conv_max in the budget's norm, the later
+    // passes at the budget's ceiling (a dt_retry redo is strict)
     cln_c1b = pin->GetOrAddBoolean("rad_vet","newton_closure_budget",
                                    fix("newton_closure_budget", "true", "false"));
-    // newton_maxnorm (default; false: the L2 norm): the budget passes' linear test and
-    // Eisenstat-Walker |r0| in the max norm over the cells, the norm of the pass's own
-    // test (NewtonUpdate)
+    // newton_maxnorm (false: L2): the budget passes' linear test and Eisenstat-Walker
+    // |r0| in the max norm over the cells, as the pass's own test (NewtonUpdate)
     cln_bmn = pin->GetOrAddBoolean("rad_vet","newton_maxnorm",
                                    fix("newton_maxnorm", "true", "false"));
-    // update_exchange_local (default): the write-back's cell exchange
-    // solved exactly from the transported E (E > 0, gas >= e(rho, tfloor))
+    // update_exchange_local: the write-back's cell exchange solved exactly from the
+    // transported E (E > 0, gas >= e(rho, tfloor))
     cln_wbxl = pin->GetOrAddBoolean("rad_vet","update_exchange_local",
                                    fix("update_exchange_local", "true", "false"));
-    // update_mcap (read only when named; default false): the write-back gives the gas
-    // the face momentum terms at the Newton passes' cap h chi_f E, the momentum whose
-    // work the E row paid (FaceMomentumChange); the terms withheld are printed
+    // update_mcap (read when named): the write-back caps the gas's face momentum terms
+    // at h chi_f E, whose work the E row paid (FaceMomentumChange); prints the rest
     if (pin->DoesParameterExist("rad_vet","update_mcap")) {
       cln_wbmc = pin->GetBoolean("rad_vet","update_mcap");
     }
-    // update_floor_diag N (diagnostic, read only when named): the terms of the first
-    // N cells of each write-back whose E the floor raises (CLEAN WBFDIAG)
+    // update_floor_diag N (read when named): prints the terms of the first N cells of
+    // each write-back whose E the floor raises (CLEAN WBFDIAG)
     if (pin->DoesParameterExist("rad_vet","update_floor_diag")) {
       cln_wbfdg = pin->GetInteger("rad_vet","update_floor_diag");
     }
-    // dbg_inf C (test, read only when named): the first stage-1 write-back of cycle
-    // C gives rank 0's first active cell a non-finite E iterate (the test of the
-    // non-finite rejection, tests/vet_clean inf_reject)
+    // dbg_inf C (read when named): the first stage-1 write-back of cycle C gives rank
+    // 0's first active cell a non-finite E iterate (tests the non-finite rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
     }
     // preconditioner: mg (VCycle)
     {
     // layout_tile N: the mg acts on fixed N x N (x2, x3) tiles as on MeshBlocks, so the
-    // solve is the same for every layout of whole tiles (one MeshBlock along x1)
-    // (layout_tile_x1 L: and on x1 segments of L cells, block-Jacobi at their ends)
+    // solve is the same for every layout of whole tiles; layout_tile_x1 L: also on x1
+    // segments of L cells (block-Jacobi at their ends)
     Mesh *pmt = pmy_pack->pmesh;
     if (pmt->layout_invariant && repro::block_mode && pmt->nmb_rootx1 > 1 &&
         !pin->DoesParameterExist("mesh", "layout_tile_x1")) {
@@ -621,17 +611,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_mgt = {(repro::tile_n1 > 0) ? repro::tile_n1 : mi.nx1, nt, d3 ? nt3 : 1};
     }
-    // solver_mg_levels N (default 2): the mg's coarse levels at
-    // most, each halving the tile's x2 and x3 where even (>= 4); 0: the sweep alone
+    // solver_mg_levels N: the mg's coarse levels at most, each halving the tile's x2 and
+    // x3 where even (>= 4); 0: the sweep alone
     cln_mgnl = pin->GetOrAddInteger("rad_vet","solver_mg_levels",cln_mgnl);
     if (cln_mgnl < 0) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "<rad_vet>/solver_mg_levels N >= 0" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // solver_sweep = rb (the default, recorded) | rbr | sym | rbrsym: the mg's
-    // smoothing on each level, a forward red-black sweep, + a second red pass (rbr), + a
-    // black-red post-sweep after the coarse correction (sym) (VCycle)
+    // solver_sweep = rb | rbr | sym | rbrsym: the mg's smoothing per level, a red-black
+    // sweep, + a second red pass (rbr), + a black-red post-sweep (sym) (VCycle)
     const std::string sw = pin->GetOrAddString("rad_vet","solver_sweep","rb");
     cln_pcsweep = (sw == "rbr") + 2*(sw == "sym") + 3*(sw == "rbrsym");
     if (!cln_pcsweep && sw != "rb") {
@@ -643,9 +632,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form
     cln_ysum = pmy_pack->pmesh->multi_d && !pmy_pack->pmesh->use_cubed_sphere;
-    // closure_form: extrap1.  Removed: extrap, extrap2 (a stored one runs extrap1 with a
-    // NOTE: the same restart channels), predict, iterate (their restart files hold other
-    // channels: FATAL), eddington, sphere (the analytic closures)
+    // closure_form = extrap1; extrap, extrap2 run as extrap1 (same restart channels);
+    // predict, iterate (other channels), eddington, sphere: FATAL
     {std::string cl = pin->GetOrAddString("rad_vet","closure_form","extrap1");
     if (cl == "extrap" || cl == "extrap2") {
       recipe::Rule(pin, "rad_vet", "closure_form", "extrap1");
@@ -659,17 +647,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         << "predict, iterate, extrap2, eddington and sphere were removed)" << std::endl;
       std::exit(EXIT_FAILURE);
     }}
-    // verbose (read only when named): 0 (default) the CLEAN cycle lines, warnings
-    // and events; 1 also the per-solve diagnostics (CLEAN MCAP, OLDVEC, FCONE, FWB, LZ,
-    // WBFCT, KPOS, KREAL, XPAT, the write-back closure and the ray cut); 2 also the
-    // CLEAN PASS line of every pass (its changes de, dv against tol_nl)
+    // verbose (read when named): 0 the CLEAN cycle lines, warnings and events; 1 also
+    // the per-solve diagnostics; 2 also the CLEAN PASS line of every pass
     if (pin->DoesParameterExist("rad_vet","verbose")) {
       cln_verbose = pin->GetInteger("rad_vet","verbose");
     }
-    // newton_conv = budget | strict. budget: every row measured in the cell's own step
-    // budget S (sum of its gross terms), tolerance newton_conv_kappa x the step's
-    // time-error estimate, between newton_tol and newton_conv_max, BiCGStab in that norm
-    // with Eisenstat-Walker forcing; strict: E, T relative to themselves, newton_tol
+    // newton_conv = budget | strict. budget: each row relative to the cell's step budget
+    // (sum of its gross terms), tolerance newton_conv_kappa x the step's time-error
+    // estimate within [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that
+    // norm; strict: E, T relative to themselves, newton_tol
     {const std::string cv = pin->GetOrAddString("rad_vet","newton_conv","budget");
     if (cv != "budget" && cv != "strict") {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -678,8 +664,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     cln_budget = (cv == "budget");}
     cln_bkap = pin->GetOrAddReal("rad_vet","newton_conv_kappa",1.0);
-    // steady_init = given | steady: steady relaxes the radiation
-    // before step 1
+    // steady_init = given | steady: steady relaxes the radiation before step 1
     {
       const std::string ci = pin->GetOrAddString("rad_vet","steady_init","given");
       if (ci != "given" && ci != "steady") {

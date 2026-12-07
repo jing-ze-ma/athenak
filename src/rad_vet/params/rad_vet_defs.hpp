@@ -130,8 +130,8 @@ constexpr int VET_NVAR = 4;
 constexpr int VET_NSTAGE = 2;
 
 //! \fn VetCurvedRays
-//! \brief spherical polar, cubed sphere: the rays of closure = sc (an input that names
-//! the old key vet_gd = false has none: InitArrays stops it)
+//! \brief spherical polar, cubed sphere: the rays of closure = sc (vet_gd = false is
+//! rejected by InitArrays)
 inline bool VetCurvedRays(ParameterInput *pin) {
   return pin->DoesParameterExist("rad_vet", "vet_gd") ?
          pin->GetBoolean("rad_vet", "vet_gd") : true;
@@ -218,10 +218,9 @@ constexpr int VET_OPAC_TABLE    = 3;   // stellar Rosseland + Planck tables
 // force (arad_ref)
 constexpr int VET_FREF_NONE    = 0;
 constexpr int VET_FREF_WB_ARAD = 1;
-constexpr int VET_FREF_CLEAN   = 2;   // scheme = clean: its own force of the first solve
-// wb_arad_md: staggered clean, steady-start force in
+constexpr int VET_FREF_CLEAN   = 2;   // its own force of the first solve
+// wb_arad_md: staggered, steady-start force in every direction (cln_fref)
 constexpr int VET_FREF_WB_MD   = 3;
-                                     // every direction (cln_fref)
 
 //----------------------------------------------------------------------------------------
 //! \struct VetOpacTab
@@ -321,8 +320,7 @@ struct SolvePass {
   }
 };
 
-// ---- implicit transport (formerly rad_vet_implicit.hpp): key values, work-array
-// layouts, restart block markers, device-inline helpers
+// ---- implicit transport: key values, work-array layouts, restart block markers
 // Restart block markers (8 bytes).  Each block is written behind the previous one only
 // when its state exists; a file without it restarts from the cold state.
 // implicit_predictor = step: int32 have, int32 ncomp, Real pred_dt; ncomp slabs of ipred
@@ -334,7 +332,8 @@ constexpr int VET_T2S_BESTORE = 1;  // backward Euler, K1 = (Y - rhs)/dt stored
 constexpr int VET_T2S_STAGE1 = 2;   // stage solve 1 (gamma dt), K2 stored
 constexpr int VET_T2S_STAGE2 = 3;   // stage solve 2 (gamma dt), K1 (FSAL) stored
 // p_ledger: the slope a write-back's sums take (stage 1: K2, else K1; -1 none)
-inline int PSlope(const int t2s) {return (t2s == VET_T2S_NONE) ? -1 : t2s == VET_T2S_STAGE1;}
+inline int PSlope(const int t2s) {
+  return (t2s == VET_T2S_NONE) ? -1 : t2s == VET_T2S_STAGE1;}
 // channels of t2k1 / t2k2 / t2inc: E, gas momentum, total energy, face fluxes F0 x1..x3
 constexpr int VET_T2_E = 0;
 constexpr int VET_T2_M1 = 1;
@@ -352,7 +351,7 @@ constexpr char kVetOnePassRstMagic[8] = {'M', '1', 'O', 'N', 'E', 'P', '0', '1'}
 constexpr char kVetMRRstMagic[8] = {'M', '1', 'M', 'R', 'W', 'I', 'N', '1'};
 // time2_auto_be back-off while active: int32 len, int32 left
 constexpr char kVetAutoBeRstMagic[8] = {'M', '1', 'A', 'U', 'T', 'O', 'B', 'E'};
-// removed closure memory of old files (read past): int32 have, nch = 4; slabs last
+// old files: closure memory (skipped): int32 have, nch = 4; slabs last
 constexpr char kVetCtrRstMagic[8] = {'M', '1', 'C', 'T', 'R', 'L', 'X', '1'};
 // rad_signal_speed inputs: int32 have = 1, nch, mode, 0; nch slabs (opac T, tensor)
 constexpr char kVetRssRstMagic[8] = {'M', '1', 'R', 'S', 'S', 'I', 'G', '1'};
@@ -405,6 +404,8 @@ constexpr int VET_IW_S1   = 6;   // FCT scratch (Time2FctSlot)
 constexpr int VET_IW_S2   = 7;
 constexpr int VET_NIW = 8;
 
+//! \fn VetCsSeamGeom
+//! \brief cubed-sphere seam geometry of cell q of n along a panel edge
 KOKKOS_INLINE_FUNCTION
 void VetCsSeamGeom(const int q, const int n, Real &dth, Real &angm, Real &sfoot,
                   Real &smid) {

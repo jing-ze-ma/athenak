@@ -6,9 +6,6 @@
 //! \file rad_vet_params_implicit.cpp
 //! \brief keys of the implicit transport (ImplicitInit) and of its IMEX stages
 //! (Time2Init).
-//!
-//!  called from: rad_vet.cpp
-//!  calls into: rad_vet_init.cpp, rays/sc_cart_setup.cpp
 
 #include <algorithm>
 #include <cstdlib>
@@ -79,7 +76,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   const bool h2ok = !pmh->use_polar_boundary &&
                     (integ.compare("rk2") == 0);
   recipe::Old(pin, "rad_vet", "time_scheme", "be");
-  // the old name hesdirk2 of sdirk2 (removed): stored -> NOTE, named -> FATAL
+  // old name hesdirk2 of sdirk2: stored -> NOTE, named -> FATAL
   if (pin->DoesParameterExist("rad_vet","time_scheme") &&
       pin->GetString("rad_vet","time_scheme").compare("hesdirk2") == 0) {
     recipe::Rule(pin, "rad_vet", "time_scheme", "sdirk2");
@@ -136,7 +133,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
       Kokkos::deep_copy(hold_m, 0.0);
     }
   }
-  // the old scheme's predictor order: the channels of its restart files
+  // implicit_predictor_order: the channel layout of old restart files
   if (global_variable::restart_run) {
     impl_pord = pin->DoesParameterExist("rad_vet","implicit_predictor_order") ?
                 pin->GetInteger("rad_vet","implicit_predictor_order") : 1;
@@ -256,9 +253,8 @@ const Real kT2G = imex_sdirk2::Gamma();   // shared tableau
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2Init
-//! \brief reads time_scheme (sdirk2 | be; its default set by ImplicitInit) and the
-//! time2_* keys, and allocates the stage state.  be (t2_beonly) runs every step as the
-//! sdirk2 path's backward-Euler solve after the hydro stages (one path for both)
+//! \brief reads time_scheme (sdirk2 | be) and the time2_* keys, allocates the stage
+//! state; be (t2_beonly) runs every step as the sdirk2 path's backward-Euler solve
 
 void RadiationVet::Time2Init(ParameterInput *pin) {
   {std::string s = pin->GetString("rad_vet", "time_scheme");
@@ -279,9 +275,8 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
               << "= rk2 (its explicit part IS the Heun hydro)" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // stage coefficients (utils/imex_sdirk2.hpp): SDIRK2, no explicit K1 (Time2GasTime).
-  // time2_tableau is removed (hesdirk2, trbdf2 retired): a stored other value runs sdirk2
-  // with a NOTE, a named one is FATAL
+  // stage coefficients (utils/imex_sdirk2.hpp): SDIRK2, no explicit K1 (Time2GasTime);
+  // time2_tableau: a stored other value runs sdirk2 with a NOTE, a named one is FATAL
   recipe::Rule(pin, "rad_vet", "time2_tableau", "sdirk2");
   {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
@@ -299,8 +294,8 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
                pin->GetString("rad_vet", kvc).compare("extrap2") == 0;
   }
 
-  // the stage increment's Zalesak limiter (Time2FaceFct): the clean solve stores the
-  // energy flux Phi that moved E (WriteBack)
+  // the stage increment's Zalesak limiter (Time2FaceFct): the solve stores the energy
+  // flux Phi that moved E (WriteBack)
   t2_pfst = true;
   t2_ffct_emin = 0.1;   // (rad_vet.hpp)
   t2_abe = pin->GetOrAddInteger("rad_vet", "time2_auto_be", t2_abe);
