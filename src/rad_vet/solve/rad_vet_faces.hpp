@@ -292,23 +292,7 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
-  if (!x.gf || x.hi || x.hr) return 0.0;   // (hrflux: no memory of F)
-  // (clean_stag_vimp: G takes theta (1 - b), FaceSource)
-  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;
-  const Real g = (1.0 - x.fc[dir](m,CLF_W,k,j,i))*x.fc[dir](m,CLF_TH,k,j,i)*
-                 ((1.0 - qd)*x.fc[dir](m,CLF_G,k,j,i) +
-                  (x.fd ? x.fc[dir](m,CLF_N+3,k,j,i) : 0.0));
-  if (g == 0.0) return 0.0;
-  const bool up = (g > 0.0);   // (the donor: L for an outflow to R)
-  const Real eo = up ? x.w(m,CLW_EO,kl,jl,il) : x.w(m,CLW_EO,k,j,i);
-  // (cubed sphere: A_f over the owner's V, so both sides of a seam decide alike)
-  const Real out = x.h*fabs(g)*(!x.cub ? (up ? DivW(x, dir, m, kl, jl, il, 1) :
-                                             DivW(x, dir, m, k, j, i, 0)) :
-                   ((dir == 0) ? x.ae0 : x.area[dir])(m,k,j,i)/
-                   (up ? x.g(m,CLG_F+3,kl,jl,il) : x.g(m,CLG_F+3,k,j,i)));
-  if (out <= CLN_MEMUP*eo) return 0.0;
-  const Real q = (eo > 0.0) ? fmin(fabs(g)/eo, x.c) : x.c;
-  return up ? q : -q;
+  return 0.0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -444,7 +428,7 @@ KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
   // (hrflux: no area form; on star_small it moves the thin-zone E +0.4 % away, HRDOM)
-  if (!x.sar || x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
+  if (x.hi || (x.hr && !x.hgd) || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
     return;
   }
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
@@ -657,8 +641,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   // beta term theta (1 - b))
   // (hrflux_expo: the beta term's (1 - e^-y)/y, the advective share's 1 - e^-y, HrTh)
   const Real tr = x.fc[dir](m,CLF_TH,k,j,i), t0 = HrTh(x, tr, 1);
-  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;
-  const Real th = HrTh(x, tr, 0) + qd*(1.0 - t0);
+  const Real th = HrTh(x, tr, 0);
   // (the face-normal momentum's stress a n.D.n E/v, curved: and its curvature terms)
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
@@ -694,7 +677,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     const Real ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
     const Real sl = s*ul, sr = s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
-    const Real b = -0.25*(1.0 - w)*t0*(1.0 - qd)*x.c*
+    const Real b = -0.25*(1.0 - w)*t0*x.c*
                    (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                     FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c;
     // of (1 - r) kE E: emission follows E through the gas T (r = s/(d cv + s)); the full
@@ -891,9 +874,7 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
     return 0.0;
   }
   const Real w = FaceW(x, dir, m, k, j, i);
-  const Real t0 = x.fc[dir](m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, as
-  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0;   //  FaceWeights)
-  const Real th = t0 + qd*(1.0 - t0);
+  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
                  (x.hr ? -(1.0 - w)*HrDiffusion(x, dir, m, k, j, i)
                        : -(1.0 - w)*th*x.h*x.c*x.c);
@@ -938,17 +919,6 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
   const Real ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k-dk, j-dj, i-di);
   const Real ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
   return 0.5*((ul + ur > 0.0) ? ur*e(0) - ul*e(-1) : ul*e(-1) - ur*e(0));
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real ThinFaceDG
-//! \brief the lagged thin-face flux w DG, DG = q c (F_y - h+ J_L - h- J_R) of
-//! FaceBracket (0 without it)
-
-KOKKOS_INLINE_FUNCTION
-Real ThinFaceDG(const SolveArgs &x, const int dir, const int m, const int k,
-                const int j, const int i, const Real w) {
-  return (x.fdg >= 0) ? w*x.fc[dir](m,x.fdg,k,j,i) : 0.0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -999,10 +969,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real tr = x.fc[dir](m,CLF_TH,k,j,i), th = (1.0 - w)*HrTh(x, tr, 1);
   // (clean_stag_vimp: G and the beta term take theta (1 - b), and b Q joins them)
-  const Real qd = x.drag ? x.fc[dir](m,CLF_DB,k,j,i) : 0.0, tg = th*(1.0 - qd);
+  const Real tg = th;
   // (hrflux: the steady diffusion flux, no memory of F)
   Real s = x.hr ? 0.0 : tg*x.fc[dir](m,CLF_G,k,j,i);
-  if (x.fd && !x.hi && !x.hr) s += th*x.fc[dir](m,CLF_N+3,k,j,i);   // (fkin: of F^H)
   if (MemoryUpwind(x, dir, m, k, j, i) != 0.0) s = 0.0;   // (gflux: upwind, implicit)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
@@ -1018,8 +987,6 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
            (rk(kl, jl, il) + rk(k, j, i));
     }
   }
-  if (x.drag) s += (1.0 - w)*qd*x.fc[dir](m,CLF_DQ,k,j,i);
-  if (!x.hi) s += ThinFaceDG(x, dir, m, k, j, i, w);   // (FaceBracket's DG)
   // (the advective share 1 - theta_d of an upwind face, FaceWeights)
   if (x.upw && x.feedback) {
     Real al, ar, phi = 0.0;   // (phw: the caller's phi of these args, FaceFlux)
@@ -1028,7 +995,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     else
       FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
     if (phi > 0.0) {
-      s += phi*((1.0 - w) - (x.hex ? (1.0 - w)*HrTh(x, tr, 0) : th))*(1.0 - qd)*
+      s += phi*((1.0 - w) - (x.hex ? (1.0 - w)*HrTh(x, tr, 0) : th))*
            AdvectCorr(x, dir, m, k, j, i);
     }
   }

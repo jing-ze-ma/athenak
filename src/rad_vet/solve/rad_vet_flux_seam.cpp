@@ -217,7 +217,6 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
   if (lat) CsLateralStress(CLW_EK);
   SolveArgs x = MakeArgs(), xh = x;
   xh.hi = true;
-  xh.drag = x.drag && !first;   // the flux the iterate's velocity came from
   auto uh = FluidRef::Get(pmy_pack).u0;
   const bool off = cln_vzero || (first && force_ref == VET_FREF_CLEAN && !cln_fref_set);
   const bool lag = !first || (force_ref != VET_FREF_NONE);

@@ -318,10 +318,6 @@ struct SolveArgs {
   bool use_beam;
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
-  bool fd;                     // clean_stag_fkin: energy flux G + F^H - F
-  bool gf;                     // clean_stag_gflux: low-order flux factors
-  bool fre;                    // clean_stag_freal: realisable comoving sb
-  int fdg;                     // bracket: face slot of its lagged flux DG (-1: none)
   bool fs;                     // clean_stag_fsolve: face F of the F solve (CLF_N)
   bool hi;                     // clean_stag_split: face momentum state F^H (w = 0)
   DvceArray5D<Real> cz;         // csc_zones: the zone (slot 0: 1 DOM, 0 MOM); empty: off
@@ -353,7 +349,6 @@ struct SolveArgs {
   int hrr;
   DvceArray5D<Real> hwb;       // (hrflux, sph: CLF_W of the x1 faces, the work vectors
   int hbw;                     //  beyond the MeshBlock, band hbw: HrBand)
-  bool sar;                    // streaming share's net flux in area form
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;

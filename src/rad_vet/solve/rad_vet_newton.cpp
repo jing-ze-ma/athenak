@@ -576,50 +576,28 @@ void RadiationVet::FaceBracket() {
   GhostFill(cln_w, thf ? CLW_Y : CLW_Z, thf ? 2 : 1);
   CsLateralStress(CLW_Z);
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
-  const bool fari = cln_foxa;   // (face_opacity_x1)
   const int frt = cln_frt;   // (face_ray_tau)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      // Phi(J) at its steady value, -(c/chi_f) div(D J), in the share 1 - w, so the
-      // bracket (and the scheme's steady state) does not depend on h or G.  Where the
-      // diffusion flux exceeds free streaming, lambda = |div(D J)|/(chi_f J_f) > 1, it
-      // takes c J_f along -div(D J) (Larsen's max limiter)
-      const Real w = x.fc[dir](m,CLF_W,k,j,i);
-      const Real chi = FaceChi(x.op, x.x1f, x.mbc, dir, m, k, j, i, is, ie, fari);
-      const Real st = FaceStress(x, CLW_Z, dir, m, k, j, i, true);
-      const Real jf = 0.5*(x.w(m,CLW_Z,k,j,i) + x.w(m,CLW_Z,k-dk,j-dj,i-di));
-      const Real cd = (jf > 0.0 && fabs(st) > chi*jf) ? x.c*jf/fabs(st) :
-                      ((chi > 0.0) ? x.c/chi : x.fc[dir](m,CLF_TH,k,j,i)*x.h*x.c*x.c);
-      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]; the rest is DG below
+      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
       x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(x.fc[dir](m,CLF_HP,k,j,i), 0.0), 1.0);
       x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(x.fc[dir](m,CLF_HM,k,j,i), 0.0), -1.0);
-      Real gl = 0.0, gr = 0.0;
-      AreaStream(x, dir, m, k, j, i, w, gl, gr);
-      const Real pj = -(1.0 - w)*cd*st +
-          w*x.c*(x.fc[dir](m,CLF_HP,k,j,i)*x.w(m,CLW_Z,k-dk,j-dj,i-di) +
-                 x.fc[dir](m,CLF_HM,k,j,i)*x.w(m,CLW_Z,k,j,i)) +
-          gl*x.w(m,CLW_Z,k-dk,j-dj,i-di) + gr*x.w(m,CLW_Z,k,j,i);
       const Real fr0 = RayFace(x, dir, m, k, j, i);
       const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
       if (bf) return;
       // (hrflux: no bracket, the half ranges are the csc rays' face sums; gd: the tilt)
-      if (x.hr && !(x.hgd && thf)) {
-        x.fc[dir](m,x.fdg,k,j,i) = 0.0;
-        return;
-      }
+      if (!thf) return;
       // (csc_zones: an interface face keeps the MOM cell's own half range, CscZFaces, and
       // no lagged thin flux; the rays' net face flux is not the MOM cell's outflow)
       if (x.cz.extent_int(0) > 0 &&
           (x.cz(m,0,k-dk,j-dj,i-di) > 0.0) != (x.cz(m,0,k,j,i) > 0.0)) {
-        x.fc[dir](m,x.fdg,k,j,i) = 0.0;
         return;
       }
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-      const Real jd = (fr0 > 0.0) ? x.cs(m,CLN_JR,k-dk,j-dj,i-di) : x.cs(m,CLN_JR,k,j,i);
       // the rays' face flux interpolated linearly in optical depth,
       // H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths (H r^2 on
       // sp / cs radial faces; x1 faces there, every face on Cartesian).  F_ray (x
@@ -662,33 +640,19 @@ void RadiationVet::FaceBracket() {
       // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
       // closure_ray_min E_old) E streams along the rays' own direction: per closure_ray_min
       // E_old, g -> 0 as J -> 0, so E would stay, its flux independent of it.
-      if (thf) {
-        const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
-        const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
-        const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
-        const bool cut = (tl < 0.0) || (tr > 0.0);
-        const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
-        const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
-        const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
-        const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-        const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-        const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-        const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
-        if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
-        if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-        if (x.fdg >= 0) x.fc[dir](m,x.fdg,k,j,i) = 0.0;
-        return;
-      }
-      // default form: half ranges h+- realisable, the rest the lagged flux DG/w = q c
-      // (F_y - h+ J_L - h- J_R) (ThinFaceDG), F_y clamped to [-J_R, J_L], q = r^2
-      // the quasi-steadiness gate, r the worse of the two cells' min(E_old/J, J/E_old)
-      auto rq = [&](const Real a, const Real b) {
-        return (fmax(a, b) > 0.0) ? fmin(a, b)/fmax(a, b) : 1.0;
-      };
-      const Real r = fmin(rq(fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0), fmax(jl, 0.0)),
-                          rq(fmax(x.w(m,CLW_EO,k,j,i), 0.0), fmax(jr, 0.0)));
-      const Real hup = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      x.fc[dir](m,x.fdg,k,j,i) = r*r*x.c*(fmin(fmax(fy, -jr), jl) - hup);
+      const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
+      const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
+      const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
+      const bool cut = (tl < 0.0) || (tr > 0.0);
+      const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
+      const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
+      const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
+      const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
+      const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+      const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
+      if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
+      if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
     });
   }
 }

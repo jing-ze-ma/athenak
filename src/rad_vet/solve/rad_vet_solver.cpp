@@ -419,8 +419,7 @@ void RadiationVet::PreconditionerSetup() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *pxw;)   // (in device memory: no per-thread copy)
       FaceWeights(x, dir, m, k, j, i, fc(m,CLF_QL,k,j,i), fc(m,CLF_QL+1,k,j,i));
-      const Real t0 = fc(m,CLF_TH,k,j,i);   // (clean_stag_vimp: theta_d, FaceCross)
-      const Real th = t0 + (x.drag ? fc(m,CLF_DB,k,j,i) : 0.0)*(1.0 - t0);
+      const Real th = fc(m,CLF_TH,k,j,i);   // (FaceCross)
       fc(m,CLF_QL+2,k,j,i) = (x.xq >= 0) ? 0.0 : (x.hr ?
           -(1.0 - fc(m,CLF_W,k,j,i))*HrDiffusion(x, dir, m, k, j, i) :
           -(1.0 - fc(m,CLF_W,k,j,i))*th*x.h*x.c*x.c);

@@ -127,11 +127,8 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
     const Real xc = x.op(m,VET_OP_T,k,j,i);
     Real wt = FaceShare(x, dir, m, k, j, i, side);
     if (x.hi && IsBoundaryFace(x, dir, m, kf, jf, iff)) {
-      // (boundary flux: the inner half cell's absorption of it, chi dx/2; gflux on an
-      // open face: 1 - exp(-chi dx/2))
-      const Real dc = 1.0/DivW(x, dir, m, k, j, i, side), q = 0.5*xc*dc;
-      const bool gq = x.gf && IsOpenFace(x, m, 2*dir + side);
-      const Real db = gq ? -expm1(-q)*x.h*f/(x.c*dc) : 0.5*x.h*xc*f/x.c;
+      // (boundary flux: the inner half cell's absorption of it, chi dx/2)
+      const Real db = 0.5*x.h*xc*f/x.c;
       dm += db;
       if (cf) {
         cf[side] = db;

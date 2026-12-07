@@ -332,14 +332,9 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hbw = vgd_w;
   x.hdir = vgd_dir;
   x.fs = false;
-  x.fd = false;
-  x.gf = false;
-  x.fre = false;
-  x.fdg = -1;
   x.xq = cln_xd_on ? cln_xqs : -1;
   x.drag = cln_feedback && !csc_hr;   // (hrflux: the cell F rows, no face drag)
   x.upw = cln_upw;
-  x.sar = true;
   x.op = opac;
   x.nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   x.is = indcs.is;
