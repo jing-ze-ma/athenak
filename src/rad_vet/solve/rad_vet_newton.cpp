@@ -46,6 +46,16 @@ static void ReduceMax(Real &a, Real &b, Real &c) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real NanInf
+//! \brief a pass's change term c for the max reductions: +inf where the iterate (a, b) or
+//! c is not finite, since fmax drops a NaN (a diverged iterate must not read as settled)
+
+KOKKOS_INLINE_FUNCTION
+static Real NanInf(const Real c, const Real a, const Real b) {
+  return (Kokkos::isfinite(c) && Kokkos::isfinite(a) && Kokkos::isfinite(b)) ? c : INFINITY;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void VelocityCell
 //! \brief VelocityUpdate's cell (k,j,i): the momentum change (CLW_DM) and the maxima of
 //! |dv|, |v| and the force scale
@@ -80,7 +90,7 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
                CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(x.w(m,CLW_T,k,j,
                i))))/e));
     }
-    dv_max = fmax(dv_max, fabs(dm - x.w(m,CLW_DM+dir,k,j,i))/d);
+    dv_max = fmax(dv_max, NanInf(fabs(dm - x.w(m,CLW_DM+dir,k,j,i))/d, dm, 0.0));
     x.w(m,CLW_DM+dir,k,j,i) = dm;
     v2 += SQR((pg[dir] + dm)/d);
   }
@@ -340,11 +350,11 @@ Real RadiationVet::NewtonUpdate() {
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
-      dmax = fmax(dmax, fmax(fabs(xr - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)));
+      dmax = fmax(dmax, NanInf(fmax(fabs(xr - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)), xr, t));
       if (kok) er_max = fmax(er_max, 0.5*fabs(e - w(m,CLW_EO,k,j,i) -
                                               h*k1(m,VET_T2_E,k,j,i))/se);
     } else {
-      dmax = fmax(dmax, fmax(de, dt));
+      dmax = fmax(dmax, NanInf(fmax(de, dt), xr, t));
     }
     // round-off level of E (its terms over E)
     fe_max = fmax(fe_max, (fabs(e)*(1.0 + hc*op(m,VET_OP_E,k,j,i)) +
