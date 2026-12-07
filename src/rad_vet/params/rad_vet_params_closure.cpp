@@ -264,8 +264,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // vet_bc_inner / vet_bc_reflect shared with vet_sc (VetBcInit; alias vet_gd_inner).
     if (vgd_on) {VetBcInit(pin, true);}
-    if (vgd_on) vgd_allow_clamp =
-        pin->GetOrAddBoolean("rad_vet","vet_gd_allow_clamp",vgd_allow_clamp);
     // an sp full sphere: the global band
     {
       Mesh *pm = ppack->pmesh;

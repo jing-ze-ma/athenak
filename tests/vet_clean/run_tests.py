@@ -1303,7 +1303,7 @@ def t_init_flux_cs(c):
 
 def t_ray_clamp(c):
     """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
-    lateral band: with vet_gd_allow_clamp = false it must stop (fatal), with the fixed
+    lateral band: it must stop (a clamped read is fatal), with the fixed
     set, and with the rotating one through ring (its sweeps made no such check)."""
     o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2}
     ring = {'rad_vet/vet_gd_rotate_dt': 0.5}
@@ -2521,7 +2521,7 @@ def t_star_cs_ring(c):
     o = {'mesh/nx1': 274, 'meshblock/nx1': 274, 'mesh/f_stretch_r_head_nin': 296,
          'mesh/f_stretch_r_head_ij': 55, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16,
          'meshblock/nx3': 16,
-         'rad_vet/vet_gd_allow_clamp': 'true', 'problem/star_ic_equil': 'false',
+         'problem/star_ic_equil': 'false',
          'time/nlim': 2, 'output2/dcycle': 3, 'output3/dcycle': 3, 'output9/file_type': 'rst',
          'output9/dcycle': 2}
     exe, c.exe = c.exe, c.star

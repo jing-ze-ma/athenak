@@ -1260,7 +1260,7 @@ class RadiationVet {
   DvceArray1D<int> vgd_cslst;               // per-pass branch lists
   // vet_gd_halo_compact = 0 (off), 1 (pass branch), 2 (+ ray reach): compact messages
   int vgd_hcomp = 0;
-  bool vgd_capped = false, vgd_allow_clamp = false;
+  bool vgd_capped = false;
   Real vgd_nclamp_seen = 0.0;
   bool vgd_hinw = true;
   int vgd_nb2 = 1, vgd_nb3 = 1;

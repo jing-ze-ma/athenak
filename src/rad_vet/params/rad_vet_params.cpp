@@ -322,8 +322,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"},
     // opacities of the Newton passes 0, 1, 2, then frozen; the split work's stiff form
     {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"},
-    // a rotating set's one form (RotAvgParse): the time clock, no window average
-    {"rad_vet/vet_gd_rotate_every", "=0"}, {"rad_vet/vet_rotate_avg", "=0"}};
+    // a rotating set's one form (RotAvgParse): the time clock, no window average; a
+    // clamped (inexact) lateral read of the gd sweep is fatal
+    {"rad_vet/vet_gd_rotate_every", "=0"}, {"rad_vet/vet_rotate_avg", "=0"},
+    {"rad_vet/vet_gd_allow_clamp", "=false"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
