@@ -373,9 +373,7 @@ void RadiationVet::RingMoments() {
   auto rr = cln_rr;
   // ring_fuse: sweep the live sets b, b+1 in one fused ScSweep (vgd_xff_now;
   // own tables and intensities each); the loop below then takes each set's moments
-  // (hrflux_rays_td: two sweeps, the next set's steady; the fused kernel has one ScTdK)
-  const bool fuse = vgd_on && cln_rfuse && !cln_scmem && ns == 2 && !fill && ScXffOk() &&
-                    !hr_td;
+  const bool fuse = vgd_on && cln_rfuse && !cln_scmem && ns == 2 && !fill && ScXffOk();
   // (the cut below the sets' shared slabs, ScRagThick: the same cut on every rank)
   const bool low = vgd_rag_cut > vray_icut;
   if (vgd_on && cln_rfuse && !fuse && ns == 2 && !fill) {
