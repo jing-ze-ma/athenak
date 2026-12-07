@@ -174,7 +174,7 @@ int RadiationVet::Time2RstNchWant() {
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 + cln_lzt : 0)   // the reference, set
          + ((force_ref == VET_FREF_WB_MD || FrefLvlRst()) ? 10 : 0)   // 9, set
-         + (cln_extrap ? 2*RstNq() + 1 : 0)         // extrap history
+         + (cln_extrap ? 2*RstNq() + 1 + (t2_rstv >= 8) : 0)   // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + ((cln_fsolve && cln_fkin) ? 6 : 0)       // stag fkin: d and its K1
@@ -254,7 +254,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   t2_rbe = false;   // (the writer: this run's layout)
   fref_lvl_nofile = false;
-  t2_rstv = 7;   // (the writer: version 7, after a restart from an older file too)
+  t2_rstv = 8;   // (the writer: version 8, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -304,7 +304,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     c += nr + 1;
   }
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
-  // t^n, that end time and the flags at i = 0..4
+  // t^n, that end time and the flags at i = 0..4, then (version >= 8) iw's E^n, the E
+  // of the last build that ClosureFill weights the extrapolate's fill by
   const int nq = RstNq();
   if (cln_extrap) {
     const bool have = (cln_mn.extent_int(0) >= m0 + nmb);
@@ -337,7 +338,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
                          ((i == 3) ? v3 : ((i == 4) ? v4 : 0.0))));
       });
     }
-    c += 2*nq + 1;
+    if (t2_rstv >= 8) put(c + 2*nq + 1, 1, iw, VET_IW_EN);
+    c += 2*nq + 1 + (t2_rstv >= 8);
   }
   // ring: the offsets and the pending Delta of the fields the ring carries
   // (interior cells, dense: RingRstCopy), then the ring's flag, block, the pending
@@ -499,7 +501,11 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       cln_cand_be = (w(0,0,0,4) > 0.5);
       return;
     }
-    ch -= 2*nq + 1;
+    if (ch == 2*nq + 1 && t2_rstv >= 8) {   // (a version < 8 file: E^n zero, as before)
+      DeepCopyAcross(Kokkos::subview(iw, mb, VET_IW_EN, AL, AL, AL), w);
+      return;
+    }
+    ch -= 2*nq + 1 + (t2_rstv >= 8);
   }
   if (t2_rskip > 0) {  // the file's ring with the ring off: not read
     if (ch < t2_rskip) return;
