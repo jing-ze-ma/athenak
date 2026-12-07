@@ -227,7 +227,9 @@
 #else
             ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
 #endif
-            dst = ds;
+            // (a segment from the inner face starts at its boundary value: no TD memory,
+            // as the steady sweep's (else the face's mirror choice accumulates in I^n)
+            dst = (typ == 2) ? 0.0 : ds;
             // upwind point, its lateral cell and bilinear fractions (index space);
             // fractional upwind index at its global magnitude (sj_ = sk_ = 0 without
             // layout_invariant): stencil base and fractions are layout independent
