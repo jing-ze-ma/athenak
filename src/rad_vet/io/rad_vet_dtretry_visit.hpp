@@ -37,8 +37,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("otab.tunit", otab.tunit);
   v.value("otab.dunit", otab.dunit);
   v.value("otab.kunit", otab.kunit);
-  v.value("otab.amask_rho", otab.amask_rho);
-  v.value("otab.amask_kes", otab.amask_kes);
   v.value("otab.scat", otab.scat);
   v.value("otab.kes", otab.kes);
   v.value("otab.kfl", otab.kfl);
@@ -188,7 +186,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_ok", t2_ok);
   v.value("t2_solve", t2_solve);
   v.value("t2_fail", t2_fail);
-  v.value("t2_dbg_fail", t2_dbg_fail);
   v.value("ebnd_on", ebnd_on);
   v.value("ebnd_acc", ebnd_acc);
   v.value("ebnd_split", ebnd_split);

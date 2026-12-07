@@ -83,13 +83,6 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
     os = VetScatterGuard(kt, tab.kes, tab.kfl);
     of = kt - os;
   }
-  // <rad_vet>/opac_abs_rho_max: below this density the gas only scatters (0 = off)
-  if (d < tab.amask_rho) {
-    op = 0.0;
-    oe = 0.0;
-    of = tab.amask_kes;
-    os = 0.0;
-  }
 }
 
 //----------------------------------------------------------------------------------------

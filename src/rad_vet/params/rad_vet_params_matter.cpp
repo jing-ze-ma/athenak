@@ -63,21 +63,6 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       << "be positive" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // opac_abs_rho_max (read only when named): absorption mask of the table opacity; cells
-  // with code density below it get kappa_P = kappa_E = 0 and the transport opacity
-  // opac_abs_kappa_s [cm^2/g]; applied at every table lookup (VetTableOpacities)
-  if (pin->DoesParameterExist("rad_vet","opac_abs_rho_max")) {
-    otab.amask_rho = pin->GetReal("rad_vet","opac_abs_rho_max");
-    const Real kes = pin->DoesParameterExist("rad_vet","opac_abs_kappa_s") ?
-                     pin->GetReal("rad_vet","opac_abs_kappa_s") : 0.34;
-    otab.amask_kes = kes*otab.kunit;
-    if (otab.amask_rho < 0.0 || kes < 0.0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/opac_abs_rho_max and opac_abs_kappa_s must be >= 0"
-        << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-  }
   kappa_p = pin->GetOrAddReal("rad_vet","kappa_p",0.0);
   kappa_e = pin->GetOrAddReal("rad_vet","kappa_e",kappa_p);
   kappa_f = pin->GetOrAddReal("rad_vet","kappa_f",kappa_p);

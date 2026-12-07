@@ -343,7 +343,6 @@ class RadiationVet {
   bool t2_ok{};                 // a valid FSAL slope K1 is stored
   int t2_solve{};               // what the next ImplicitSolve does (VET_T2S_*)
   bool t2_fail{};               // the last stage solve was not admissible
-  int t2_dbg_fail{};            // debug time2_dbg_fail: fail stage 1 at this cycle
   void Time2Stash();
   // Ebnd (diagnostic, ebnd_on set by a pgen): radiation energy put in through the
   // physical x1 faces (inner minus outer) over the accepted steps. A sdirk2 step

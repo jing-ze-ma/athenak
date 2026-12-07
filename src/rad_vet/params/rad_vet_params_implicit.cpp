@@ -298,10 +298,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
     t2_x2old = pin->DoesParameterExist("rad_vet", kvc) &&
                pin->GetString("rad_vet", kvc).compare("extrap2") == 0;
   }
-  t2_dbg_fail = -1;
-  if (pin->DoesParameterExist("rad_vet", "time2_dbg_fail")) {
-    t2_dbg_fail = pin->GetInteger("rad_vet", "time2_dbg_fail");
-  }
 
   // the stage increment's Zalesak limiter (Time2FaceFct): the clean solve stores the
   // energy flux Phi that moved E (WriteBack)

@@ -305,7 +305,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/lz_spin", "=false"}, {"rad_vet/lz_telescope", "=false"},
     {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
     {"rad_vet/clean_stag_freal", "=false"}, {"rad_vet/clean_stag_fschur", "x"},
-    {"rad_vet/clean_stag_fsweeps", "x"}};
+    {"rad_vet/clean_stag_fsweeps", "x"},
+    // study and debug keys, removed
+    {"rad_vet/time2_dbg_fail", "x"}, {"rad_vet/opac_abs_*", "x"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;

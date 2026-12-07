@@ -246,9 +246,6 @@ struct VetOpacTab {
   Real tunit = 1.0;
   Real dunit = 1.0;
   Real kunit = 1.0;
-  // opac_abs_rho_max: below amask_rho no absorption and transport opacity amask_kes
-  Real amask_rho = 0.0;
-  Real amask_kes = 0.0;
   // vet_scatter: split of kappa_R into kappa_a = kappa_R - kappa_e and kappa_e.
   // scat 0 none, 1 constant kes, 2 kxe x_e/mu (VetScatterEos); code units (times kunit)
   int scat = 0;
