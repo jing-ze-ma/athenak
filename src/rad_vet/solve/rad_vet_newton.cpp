@@ -289,8 +289,8 @@ void RadiationVet::FirstIterate() {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::NewtonUpdate
 //! \brief new iterate E_k = X and the gas temperature in exchange equilibrium with it
-//! (absorption of max(X, 0); also the iterate without clean_stag_gflux).  Returns
-//! max |dE|/E, |dT|/T.
+//! (absorption of max(X, 0); also the iterate without clean_stag_gflux or hrflux).
+//! Returns max |dE|/E, |dT|/T.
 
 Real RadiationVet::NewtonUpdate() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -304,7 +304,9 @@ Real RadiationVet::NewtonUpdate() {
   auto eos = fl.eos;
   auto op = opac;
   auto w = cln_w;
-  const bool poslim = cln_gflux;
+  // (hrflux: the iterate unclipped as the trunk's gflux: a clip re-opens a floor cell's
+  // whole row residual every pass, and Eisenstat-Walker's forcing stays at 0.1)
+  const bool poslim = cln_gflux || csc_hr;
   const bool gfd = (cln_gflux || csc_hr) && cln_feedback;   // (hrflux: as gflux, RHS)
   const bool tfix = cln_tfix;
   // (csc_zones: a DOM cell's inert row keeps its E_k at E_old, the DOM's E, so the MOM
