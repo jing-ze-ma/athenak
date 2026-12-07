@@ -366,6 +366,8 @@ class MeshBoundaryValues {
   virtual void InitSendIndices(MeshBoundaryBuffer &buf,int x,int y,int z,int a,int b)=0;
   virtual void InitRecvIndices(MeshBoundaryBuffer &buf,int x,int y,int z,int a,int b)=0;
   void InitializeBuffers(const int nvar);
+  int nvar_cap = 1 << 30;   // InitializeBuffers' nvar: the most one exchange moves
+  void CheckNvar(const int nvar, const char *fn) const;   // FATAL above nvar_cap
 
   // vmask (default 0 = every variable): post the receives for the variables whose bit
   // is set only (uniform grids: the selected variables travel as one compact block at

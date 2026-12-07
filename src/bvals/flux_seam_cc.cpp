@@ -209,6 +209,7 @@ bool MeshBoundaryValuesCC::Wrap() const {
 //! \brief Post non-blocking receives for the seam flux exchange.
 
 TaskStatus MeshBoundaryValuesCC::InitFluxSeamRecv(const int nvars) {
+  CheckNvar(nvars, "InitFluxSeamRecv");
 #if MPI_PARALLEL_ENABLED
   // wait for queued kernels that still read the receive buffers before posting receives
   // (GPU-aware MPI writes the device buffers directly)
@@ -266,6 +267,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxSeamCC(DvceFaceFld5D<Real> &flx)
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
   int nvar = flx.x1f.extent_int(1);
+  CheckNvar(nvar, "PackAndSendFluxSeamCC");
 
   int my_rank = global_variable::my_rank;
   auto &nghbr = pmy_pack->pmb->nghbr;
@@ -613,6 +615,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxSeamCC(DvceFaceFld5D<Real> &fl
 #endif
 
   int nvar = flx.x1f.extent_int(1);
+  CheckNvar(nvar, "RecvAndUnpackFluxSeamCC");
   const int sfmode = seam_raw ? -1 : pmy_pack->pmesh->cs_seam_flux;
   if (sfmode == -1) {
     // seam_raw: every variable of the face takes the neighbour's value (the pack already
