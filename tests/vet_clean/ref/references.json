@@ -1,5 +1,5 @@
 {
- "_about": "Criteria of tests/vet_clean/run_tests.py. Reference values measured on CPU with GCC 13, -ffp-contract=off. max / min: bounds; equal: exact values; near: [reference, relative tolerance] (lists: the last element, i.e. the finest level); last: true applies max / min to the last element of a list only.",
+ "_about": "Criteria of tests/vet_clean/run_tests.py. Reference values measured on CPU with GCC 13, -ffp-contract=off. max / min: bounds; equal: exact values; near: [reference, relative tolerance] (lists: the last element, i.e. the finest level); last: true applies max / min to the last element of a list only. Entries <test>@hrflux (rad_vet/hrflux = true) and <test>@hrflux_td (also hrflux_rays_td = true) replace <test>'s criteria on that path (run_tests.py one()): near references are each scheme's own error constants (vet-hrflux-c3 9c640f52d, Orion gate 252684); the order bars stay, except order_space@hrflux_td: C's TD ray memory is first order along the chord (ScTdK::Step takes the time derivative at the point; no positive linear 2nd-order memory exists at this deck's stage Courant numbers c g dt/ds < 1/2 (Godunov) and the non-positive trapezoidal form is unstable in C, FIXORD 12-07), so its E bar is 1.3 at c dt/dx ~ 2; the term's weight is ~ 1/nu, nu = c dt/ds >> 1 in star decks.",
  "conservation_sp": {
   "max": {
    "dE": 1e-13,
@@ -259,6 +259,10 @@
    ]
   }
  },
+ "order_time@hrflux": {"last": true, "min": {"order_E": 1.7, "order_F": 1.7, "order_T": 1.7},
+  "near": {"err_E": [1.06e-05, 0.05], "err_F": [3.84e-05, 0.05], "err_T": [2.65e-06, 0.05]}},
+ "order_time@hrflux_td": {"last": true, "min": {"order_E": 1.7, "order_F": 1.7, "order_T": 1.7},
+  "near": {"err_E": [1.93e-05, 0.05], "err_F": [8.83e-05, 0.05], "err_T": [4.31e-06, 0.05]}},
  "order_stiff": {
   "last": true,
   "min": {
@@ -339,6 +343,8 @@
    ]
   }
  },
+ "order_space@hrflux_td": {"last": true, "min": {"order_E": 1.3, "order_v": 1.7},
+  "near": {"err_E": [0.044, 0.05], "err_v": [0.00996, 0.05]}},
  "order_space": {
   "last": true,
   "min": {

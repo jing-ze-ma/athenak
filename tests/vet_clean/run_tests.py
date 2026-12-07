@@ -3008,6 +3008,9 @@ def one(a, name, fn):
     try:
         res = fn(c)
         ref = c.ref   # (hrflux: no cone, no fwb; their counts are 0, not bounded below)
+        if c.keys.get('rad_vet/hrflux') == 'true':   # (a path's own criteria: <name>@path)
+            ref = REF.get(name + ('@hrflux_td' if c.keys.get('rad_vet/hrflux_rays_td') ==
+                                  'true' else '@hrflux'), ref)
         if c.keys.get('rad_vet/hrflux') == 'true' and 'min' in ref:
             ref = dict(ref, min={k: v for k, v in ref['min'].items() if k not in HR_NA})
         bad = check(name, res, ref) if ref else ['no reference in references.json']
