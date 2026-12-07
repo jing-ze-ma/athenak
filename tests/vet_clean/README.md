@@ -48,8 +48,8 @@ is a FAIL with the path of its `run.log`.
 | `layout_cs` | `shell_cs` (16 x 16 per panel) | tile mode on the cubed sphere: an optically thin rotating shell with turning rays, 8 cycles, one MeshBlock per panel vs 2 x 2; again with `closure_ray_min = 1` (most cells hold no rays) | identical (8e-3 of the largest lateral flux while a MeshBlock's high face took its last cell's ray sum, `RayFace`); dE, dM, dLz <= 1e-13; no `CLEAN WARNING` |
 | `fofc_layout_cs` | `fofc_cs` | hydro shell on the cubed sphere whose fluxes FOFC replaces (density floor, cfl 0.8), 8 cycles: one MeshBlock per panel vs 2 x 2, 2 along r and 2 x 2 x 2; restart and a forced dt_retry of the 2 x 2 run | identical; E, L_z drifts of the 2 x 2 run, M drift of a fast shell without the density floor <= 1e-13 |
 | `order_time` | `deckD` | time step halved at a fixed grid (3 levels quick, 5 full); successive-difference L1 of E, F_r, T | order of the finest pair >= 1.7; errors within 5 % of the reference |
-| `order_mhd` | `mhd_wave` | the fast wave of `mhd_radwave` (P_rad/P_gas 1, along x1, 32 cells) under `<mhd>`, time step T/64 ... T/512: x = 1e-6 (exchange stiffness z 2.9 ... 0.36; E stays at the solve tolerance, reported), and with strict solves x = 100 (stiff) and x = 1 with Ohmic and ambipolar diffusion, explicit in the stages and (`_rkg`) by the Strang RKG super-steps around the step (full only) | order of the finest pair of v_x, B_t (and E of the stiff arms) >= 1.7; errors within 5 % of the reference |
-| `order_stiff` | `wave_cart` | radiation-acoustic wave in the trapped regime (x = 100, P_rad/P_gas 1), time step T/64 ... T/512, strict solves (full only) | order of the finest pair >= 1.7; errors within 5 % of the reference |
+| `order_mhd` | `mhd_wave` | the fast wave of `mhd_radwave` (P_rad/P_gas 1, along x1, 32 cells) under `<mhd>`, time step T/64 ... T/512: x = 1e-6 (exchange stiffness z 2.9 ... 0.36; E at the solve tolerance, reported), and x = 100 (stiff) and x = 1 with Ohmic and ambipolar diffusion, explicit in the stages and (`_rkg`) by the Strang RKG super-steps around the step (full only) | order of the finest pair of v_x, B_t (and E of the stiff arms) >= 1.7; errors within 5 % of the reference |
+| `order_stiff` | `wave_cart` | radiation-acoustic wave in the trapped regime (x = 100, P_rad/P_gas 1), time step T/64 ... T/512, tight solves (`TIGHT`: `newton_conv_max` 1e-12, `newton_tol` 1e-13, `solver_tol` 1e-14; full only) | order of the finest pair >= 1.7; errors within 5 % of the reference |
 | `order_space` | `wave_cart` | linear radiation-hydro wave, one period, N = 16 ... 128 cells with dt following the CFL | order of the finest pair >= 1.7 (full only) |
 | `nlte_eps1e-1`, `nlte_eps1e-4` | `nlte_eps*` | two-level-atom non-LTE atmosphere (Jiang 2021, ApJS 253, 49, sec. 4.5): J vs the exact transport solution (`ref/nlte_exact_eps*.txt`) | L1 within 5 % of the reference value |
 | `thermal_eq` | `thermal_eq` | uniform gas + radiation relaxing to equilibrium (Jiang 2021, sec. 4.1) vs the exact ODE | max relative error of E(t), T(t) <= bound |
@@ -145,8 +145,7 @@ generator); `equil`, `equil_table` (= `thermal_eq`), `atmosphere` (= `nlte_*`);
 The decks run the settings of the production star decks (`inputs/stars/`) where a test can
 take them: cfl 0.3, `dt_retry` with the stars' factors, three ghost zones, tile mode, the
 radiation signal speed with `rad_signal_speed_diff` and `_phase`, FOFC,
-`dfloor_flux_limit`, `dfloor_keep_velocity`, the budget norms (`newton_closure_budget`,
-`newton_maxnorm`), `solver_maxit` 200, `update_exchange_local`, the default solver tolerances,
+`dfloor_flux_limit`, `dfloor_keep_velocity`, `solver_maxit` 200, `update_exchange_local`, the default solver tolerances,
 and on spherical-polar decks the 60 deg wedge with Gauss-Legendre 7 x 18 and the
 interpolated, symmetrised walls (cubed sphere: 10 x 12). Not taken:
 
@@ -190,12 +189,12 @@ Notes on the results of this release:
   `floor_pay` measures dE from t = 0 (`dE0`, the first step alone, is printed).
 - **Narrow wedges.** On a phi-periodic wedge every ray set needs the width to be a multiple
   of its azimuthal period (GL n_theta x n_phi: 360/n_phi deg; LQ10: 90 deg; the default
-  icosahedral set: 180 deg), else the run stops with a FATAL; `vet_gd_wall_sym = true` (with
-  `vet_gd_wall_interp = true`) lifts it on narrow wedges. All suite decks meet the rule. A
+  icosahedral set: 180 deg), else the run stops with a FATAL; `vet_gd_wall_sym = true` lifts it
+  on narrow wedges. All suite decks meet the rule. A
   theta-periodic mesh needs `vet_gd_theta_seam_sym = true` (FATAL otherwise; `wedge_sym`).
-  With the budget keys (`newton_closure_budget`, `newton_maxnorm`) a stage solve stops at the
-  time-error tolerance, so the mirror symmetry holds only to that tolerance; the turning-set arm
-  of `wedge_sym` therefore names them false, so it tests the mirror pairing under a `--keys` run.
+  A stage solve stops at the budget's time-error tolerance, so the mirror symmetry holds only
+  to that tolerance; the turning-set arm of `wedge_sym` therefore runs tight solves (`TIGHT`),
+  so it tests the mirror pairing (6e-8 at the default tolerance).
 - **Linear momentum.** The scheme does not conserve linear momentum (gas + radiation) in
   general (`p_ledger` books it by operator class): the face-flux cone cut (`flux_cone`), the well-balancing residual (`clean_stag_fwb`) and the
   floor velocity rules (`floorcap`, `dfloor_keep_velocity`, the velocity ceiling) change it

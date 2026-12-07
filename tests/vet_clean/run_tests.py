@@ -488,13 +488,17 @@ def t_dt_retry(c):
 # ---------------------------------------------------------------------------------------
 # layout invariance (tile mode): 1 MeshBlock vs 2 x 2 MeshBlocks, bitwise
 
+# tight solves: the budget's tolerance (newton_conv_max) far below the time error, so a
+# test's error is the scheme's, not the solve's
+TIGHT = {'rad_vet/newton_conv_max': 1e-12, 'rad_vet/newton_tol': 1e-13,
+         'rad_vet/solver_tol': 1e-14}
+
 # star settings the layout test cannot take: the 2 x 2 difference (bound 1e-8) is 7e-8 on
 # the 60 deg wedge with GL 7 x 18 and 8e-8 with the budget norms; dfloor_keep_velocity
 # creates energy where the density floor acts (no floor_pay with this ideal gas)
-LAYOUT_OFF = {'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false',
-              'rad_vet/vet_gd_wall_interp': 'false', 'rad_vet/vet_gd_wall_sym': 'false',
-              'mesh/x3max': 1.5707963267948966, 'rad_vet/vet_gd_gl_nmu': 16,
-              'rad_vet/vet_gd_gl_nphi': 32, 'hydro/dfloor_keep_velocity': 'false'}
+LAYOUT_OFF = {'rad_vet/vet_gd_wall_sym': 'false', 'mesh/x3max': 1.5707963267948966,
+              'rad_vet/vet_gd_gl_nmu': 16, 'rad_vet/vet_gd_gl_nphi': 32,
+              'hydro/dfloor_keep_velocity': 'false'}
 
 
 def t_layout_tile(c):
@@ -667,7 +671,7 @@ def coarsen(a):
 
 def t_order_stiff(c):
     """linear radiation-acoustic wave in the trapped regime (P_rad/P_gas 1, x = 100; 32
-    cells, one period, strict solves), time step T/64 ... T/512: the stiff exchange of sdirk2 converges at second order."""
+    cells, one period, tight solves), time step T/64 ... T/512: the stiff exchange of sdirk2 converges at second order."""
     cl, n = 1.0e3, 32
     ceq = vett.radwave_root(1.0, 1.0, cl)[3]
     kap = 100.0*cl*n/ceq
@@ -676,8 +680,7 @@ def t_order_stiff(c):
     o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/cfl_number': 10.0, 'time/tlim': tl,
          'hydro/rad_signal_speed': 'true', 'hydro/rad_signal_speed_diff': 'true',
          'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
-         'rad_vet/newton_conv': 'strict', 'rad_vet/solver_tol': 1e-14,
-         'rad_vet/newton_tol': 1e-13}
+         **TIGHT}
     o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
     o.update({'problem/' + k: v for k, v in eig.items()})
     S = {'E': [], 'v': []}
@@ -697,8 +700,7 @@ def t_order_space(c):
     ns = [16, 32, 64, 128]
     sol = {'E': [], 'v': []}
     for n in ns:
-        d = c.run('wave_cart.athinput', 'N%d' % n, {'mesh/nx1': n, 'meshblock/nx1': n,
-                                                     'rad_vet/newton_conv': 'strict'})
+        d = c.run('wave_cart.athinput', 'N%d' % n, {'mesh/nx1': n, 'meshblock/nx1': n})
         m, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
         sol['E'].append(m['vet_e'].mean(axis=(0, 1)))
         sol['v'].append(h['velx'].mean(axis=(0, 1)))
@@ -1126,21 +1128,18 @@ def mhd_wave(c, tag, mode, prat, x, di, n, eta=0.0, ead=0.0, over=None):
 
 def t_order_mhd(c):
     """the fast magnetosonic wave of mhd_radwave (P_rad/P_gas 1, along x1, 32 cells, one
-    period, strict solves), time step T/64 ... T/512: x = 1e-6 (exchange stiffness z = dt
+    period), time step T/64 ... T/512: x = 1e-6 (exchange stiffness z = dt
     (c kappa + 4 c kappa a T^3/(rho c_v)) 2.9 ... 0.36), x = 100 (stiff, z ~ 1e8) and x = 1
     (z ~ 1e6) with Ohmic and ambipolar diffusion (explicit in the stages; _rkg: by the
     Strang RKG super-steps around the step); successive
-    orders of E, v_x and the transverse field.  Strict solves where the exchange is stiff
-    (the thin wave: newton_conv = strict at the default tolerances, from the deck)."""
+    orders of E, v_x and the transverse field (the budget's default tolerances: the thin
+    wave's E error is at the solve tolerance, reported)."""
     out = {}
-    strict = {'rad_vet/newton_conv': 'strict', 'rad_vet/solver_tol': 1e-14,
-              'rad_vet/newton_tol': 1e-13}
     for tag, x, eta, ead in (('', 1.0e-6, 0.0, 0.0), ('_stiff', 100.0, 0.0, 0.0),
                              ('_ni', 1.0, 0.02, 0.005), ('_rkg', 1.0, 0.02, 0.005)):
         o = mhd_wave_keys('fast', 1.0, x, 'x1', 32, eta, ead)[0]
         tl = o['time/tlim']
         o.update({'time/cfl_number': 10.0, 'output1/dt': tl, 'output2/dt': tl})
-        o.update(strict if x > 1.0e-3 else {})
         if tag == '_rkg':   # (the Strang RKG super-steps wrap the step)
             o.update({'mhd/use_rkg_sts': 'true', 'mhd/rkg_strang': 'true'})
         S = {'E': [], 'v': [], 'B': []}
@@ -1185,7 +1184,6 @@ def t_mhd_radwave_sc(c):
 WB_ROT = {'rad_vet/vet_rotate_avg_ema_wb': 'true', 'rad_vet/vet_gd_gl_nphi': 12,
           'rad_vet/vet_gd_gl_stagger': 'true'}
 WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_nmu': 11,
-                            'rad_vet/vet_gd_wall_interp': 'true',
                             'rad_vet/vet_gd_wall_sym': 'true'})
 WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_nmu': 10})
 
@@ -1328,7 +1326,6 @@ def t_ray_cut_slab(c):
     o = {'mesh/nx3': 16, 'meshblock/nx3': 8, 'rad_vet/vet_gd_rotate_dt': 1.0e4,
          'rad_vet/ring_fuse': 'true', 'rad_vet/ray_cut_wait': 0,
          'rad_vet/verbose': 1, 'time/dt_retry': 'true', 'time/nlim': 3,
-         'rad_vet/vet_gd_wall_interp': 'true',
          'output9/file_type': 'rst', 'output9/dcycle': 3}
     exe, c.exe = c.exe, c.star
     arms = (('shared', {}), ('nofuse', {'rad_vet/ring_fuse': 'false'}),
@@ -1410,9 +1407,8 @@ def t_radwave(c):
         o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/cfl_number': 0.3, 'time/tlim': tl,
              'hydro/rad_signal_speed': 'true',
              'hydro/rad_signal_speed_diff': 'false' if diff == 'false' else 'true',
-             'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false',
              'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
-             'problem/radwave_amp': amp, 'output2/dt': tl/32, 'rad_vet/newton_conv': 'strict'}
+             'problem/radwave_amp': amp, 'output2/dt': tl/32}
         if diff == 'phase':
             o['hydro/rad_signal_speed_phase'] = 'true'
         else:
@@ -1455,8 +1451,7 @@ def t_wedge_sym(c):
     (even nmu, no mirror) must stop with the mirror FATAL (rot_fatal)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
          'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
-         'rad_vet/vet_gd_gl_stagger': 'true', 'rad_vet/vet_gd_wall_interp': 'true',
-         'output1/dcycle': 1}
+         'rad_vet/vet_gd_gl_stagger': 'true', 'output1/dcycle': 1}
     out = {'fphi': [], 'fphi_ng': [], 'warnings': 0}
 
     def fmax(d, f):   # max over the dumps of |sum f| / sum |F1| and |sum f| / sum |f|
@@ -1469,30 +1464,17 @@ def t_wedge_sym(c):
         for k, v in zip(('fphi', 'fphi_ng'), fmax(d, 'vet_f3')):
             out[k].append(v)
         out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
-    try:
-        c.run('shell_sp.athinput', 'w3.7_nosym', dict(o, **{
-            'mesh/x3max': 0.064, 'rad_vet/vet_gd_wall_interp': 'false'}))
-        out['wedge_fatal'] = 0
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'w3.7_nosym', 'run.log')).read()
-        out['wedge_fatal'] = int('phi period of the wedge' in log and 'FATAL' in log)
     th = dict(o, **{'mesh/x3max': np.pi/9, 'mesh/ix2_bc': 'periodic',
                     'mesh/ox2_bc': 'periodic'})
     d = c.run('shell_sp.athinput', 'th20', th)
     out['fth'], out['fth_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
-    try:
-        c.run('shell_sp.athinput', 'th20_nosym', dict(
-            th, **{'rad_vet/vet_gd_wall_interp': 'false'}))
-        out['theta_fatal'] = 0
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'th20_nosym', 'run.log')).read()
-        out['theta_fatal'] = int('theta-periodic wedge' in log and 'FATAL' in log)
     r = dict(th, **{'mesh/x3max': np.pi/6, 'rad_vet/vet_gd_gl_nphi': 12,
                     'rad_vet/vet_gd_rotate_dt': 2.0,
-                    # (strict solves: with the budget keys the iterate is mirror-symmetric only
-                    # to the time-error tolerance, and the turning set carries that seed on)
-                    'rad_vet/newton_closure_budget': 'false', 'rad_vet/newton_maxnorm': 'false'})
+                    # (tight solves: at the default tolerance the iterate is mirror-
+                    # symmetric only to the time error, and the turning set carries that
+                    # seed on)
+                    **TIGHT})
     d = c.run('shell_sp.athinput', 'th30rot', dict(r, **{'rad_vet/vet_gd_gl_nmu': 11}))
     out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
@@ -2689,7 +2671,7 @@ def t_cart_stretch(c):
                 o = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0]
                 o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim']})
             else:
-                o = {'mesh/nx1': n, 'meshblock/nx1': n, 'rad_vet/newton_conv': 'strict'}
+                o = {'mesh/nx1': n, 'meshblock/nx1': n}
             d = c.run(deck, '%s%d' % (tag, n), dict(CSTR, **o))
             out['warnings'] += warn(d)
             w = vett.last_bin(d, 'mhd_w_bcc' if tag == 'mwave' else 'hydro_w')

@@ -44,7 +44,6 @@ fofc = true
 rad_signal_speed = true
 
 <rad_vet>
-newton_conv = strict
 c_light = 10
 e_floor = 1.0e-30
 kappa_p = 0.10000000000000001
@@ -57,8 +56,6 @@ implicit_lin_maxit = 400
 vet_gd_rotate_dt = 0
 vet_x1_ptol = 1e-14
 vet_x1_npass = 134
-newton_closure_budget = false
-newton_maxnorm = false
 
 <problem>
 pgen_name = rad_vet_beam

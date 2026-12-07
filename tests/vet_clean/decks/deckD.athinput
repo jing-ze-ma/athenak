@@ -45,14 +45,12 @@ rsolver = advect
 gamma = 1.666666666666667
 
 <rad_vet>
-newton_conv = strict
 c_light = 1.0
 e_floor = 1.0e-30
 kappa_p = 0.02
 kappa_f = 0.0
 kappa_s = 0.02
 arad = 1.0e7
-dbg_gas_force = false
 implicit_cfl = 16.0
 vet_gd_gl_nmu = 2
 vet_gd_gl_nphi = 4
