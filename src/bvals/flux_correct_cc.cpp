@@ -31,6 +31,7 @@ TaskStatus MeshBoundaryValuesCC::PackAndSendFluxCC(DvceFaceFld5D<Real> &flx) {
   int nmb = pmy_pack->nmb_thispack;
   int nnghbr = pmy_pack->pmb->nnghbr;
   int nvar = flx.x1f.extent_int(1);  // TODO(@user): 2nd idx from L of in arr must be NVAR
+  CheckNvar(nvar, "PackAndSendFluxCC");
 
   auto &cis = pmy_pack->pmesh->mb_indcs.cis;
   auto &cjs = pmy_pack->pmesh->mb_indcs.cjs;
@@ -290,6 +291,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
   //----- STEP 2: buffers have all completed, so unpack
 
   int nvar = flx.x1f.extent_int(1); // TODO(@user): 2nd idx from L of in arr must be NVAR
+  CheckNvar(nvar, "RecvAndUnpackFluxCC");
 
   // see the note in PackAndSendFluxCC: the buffer carries sum(A_f F_f), so divide by THIS
   // block's own face area to turn it back into the flux density the update multiplies by.
@@ -364,6 +366,7 @@ TaskStatus MeshBoundaryValuesCC::RecvAndUnpackFluxCC(DvceFaceFld5D<Real> &flx) {
 //! levels.  This is different than for fluxes of face-centered vars.
 
 TaskStatus MeshBoundaryValuesCC::InitFluxRecv(const int nvars) {
+  CheckNvar(nvars, "InitFluxRecv");
 #if MPI_PARALLEL_ENABLED
   // detfence-1020: the receive buffers are still READ by the previous exchange's unpack
   // kernel (queued on the device stream, not yet run when the host gets here), and a
