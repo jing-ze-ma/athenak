@@ -235,7 +235,7 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     const Real vrad = cart ? vr : vr*sin(M_PI*(r - a.rin)/(rout - a.rin));
     for (int n = 0; n < 3; ++n) v[n] += vrad*e1[n] + vrand*(2.0*hash(1.0 + n) - 1.0);
     // (cs: e_phi = (-y, x, 0)/(r sin theta))
-    const Real st = sqrt(st2), th = csm ? atan2(st, rh[2]) : x2v(m,j);
+    const Real st = sqrt(st2), th = csm ? atan2(st, rh[2]) : (cart ? 0.0 : x2v(m,j));
     for (int n = 0; n < 3 && alf != 0.0; ++n) {
       v[n] += alf*AmWbAlf(r, th, ar, wb, ax)*(csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
                                                          : 0.0) : tb[n]);
