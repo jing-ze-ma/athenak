@@ -103,6 +103,11 @@ void RadiationVet::GhostFill(DvceArray5D<Real> a, const int c0, const int nc,
 
 void RadiationVet::GhostDefer(DvceArray5D<Real> a, const int c0, const int nc,
                               const int dep) {
+  if (nc > cln_hmax) {   // (as GhostFillT: the exchange moves at most cln_hmax at once)
+    GhostDefer(a, c0, cln_hmax, dep);
+    GhostDefer(a, c0 + cln_hmax, nc - cln_hmax, dep);
+    return;
+  }
   int np = nc;
   for (auto &s : cln_hpend) np += s.nc;
   if (np > cln_hmax) GhostFlush();
