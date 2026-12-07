@@ -2033,7 +2033,7 @@ void MHD::CsSeamResist(const DvceFaceFld4D<Real> &b0, const DvceArray4D<Real> &e
         out(3) = x2t ? e1(m,cb+c+1,sf,i) : e1(m,sf,cb+c+1,i);
       }
     });
-    pbrs_->InitFluxSeamRecv(4);
+    pbrs_->InitFluxSeamRecv(rsown_->x1f.extent_int(1));   // (the sent count)
     pbrs_->PackAndSendFluxSeamCC(*rsown_);
     while (pbrs_->RecvAndUnpackFluxSeamCC(*rsnbr_) != TaskStatus::complete) {}
     pbrs_->ClearFluxSend();
