@@ -124,7 +124,8 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   cln_xd_on = false;                // the donor q is of this solve's passes only
 
   // 4. closure_form = extrap(2): ray moments of the new state, for the next closure
-  if (cln_extrap && !t2_fail && !hr_td) ClosureAfterSolve();   // (hrflux_rays_td: HrTdAccept)
+  // (hrflux_rays_td: HrTdAccept; the steady start's passes as the trunk's)
+  if (cln_extrap && !t2_fail && (!hr_td || cln_insteady)) ClosureAfterSolve();
   if (hr_tds2 && !t2_fail && t2_solve == VET_T2S_STAGE1) HrTdStage1();
   if (hr_tds2 && !t2_fail && t2_solve == VET_T2S_STAGE2) hr_tds2ok = true;
   return TaskStatus::complete;
