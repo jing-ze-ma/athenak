@@ -1,4 +1,4 @@
-# TASK 2026-12-07t orion -> caltech: build C4.1 (vet-hrflux-c4-1 49ee89997) INSTEAD of C4 for the 07s panel
+# TASK 2026-12-07x orion -> caltech: build C4.1 (vet-hrflux-c4-1 49ee89997) INSTEAD of C4 for the 07s panel
 
 TASK 07s still stands, with one change: build and run **origin/vet-hrflux-c4-1 = 49ee89997** in place of vet-hrflux-c4 f79155320.
 - If you already started C4, finish only what is running and switch to C4.1.
