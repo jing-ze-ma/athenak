@@ -522,8 +522,8 @@
           // (hrflux_rays_td: the step as implicit upwind on the characteristic over the
           // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt): I = (I_sc + q l
           // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
-          // a = a0, blended toward backward Euler where g < 0, counted). Its fixed point is
-          // the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read)
+          // a = a0, the history clipped where g < 0 as csc_bdf2's, counted). Its fixed point
+          // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read)
           iv = tdk_.Step(iv, ch0, dst, m, d, k, j, i);
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0

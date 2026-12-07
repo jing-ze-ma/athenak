@@ -1820,14 +1820,11 @@ class RadiationVet {
               const int k, const int j, const int i) const {
       if (!(q > 0.0)) return iv;
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
-      const Real in = a(m,d,k,j,i);
-      Real g = in, aa = 1.0;
-      if (w[0] > 0.0) {   // (BDF2, blended toward backward Euler where g < 0, counted)
-        const Real gb = w[1]*in - w[2]*p(m,d,k,j,i);
-        const Real th = (gb < 0.0) ? gb/(gb - in) : 0.0;
-        if (th > 0.0) Kokkos::atomic_add(&nl(0), 1.0);
-        g = (1.0 - th)*gb + th*in;
-        aa = (1.0 - th)*w[0] + th;
+      Real g = a(m,d,k,j,i), aa = 1.0;
+      if (w[0] > 0.0) {   // (BDF2: the history clipped where g < 0, csc_bdf2's, counted)
+        g = w[1]*g - w[2]*p(m,d,k,j,i);
+        aa = w[0];
+        if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&nl(0), 1.0);}
       }
       return (iv + tl*g)/(1.0 + tl*aa);
     }
