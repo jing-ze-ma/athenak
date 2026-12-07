@@ -1788,21 +1788,22 @@ class RadiationVet {
   bool hr_gdc = false;            // (hrflux_gd_consistency: FaceBracket's face_thin tilt)
   bool hr_gd = false;             // hrflux_rays = gd: the shapes from the gd sweep instead
   // hrflux_rays_td (gd rays, extrap1): time-dependent gd short characteristics, backward
-  // Euler (hrflux_rays_td_bdf2: BDF2), one build per accepted step (HrTdAccept): the
-  // sweep's chi, S at every point it reads them become chi + q, (chi S + q I^n_d)/(chi + q),
-  // q = 1/(c dt), I^n_d of that point read as the rays from vgd_tds (interior and band,
-  // outside the mem_arena).  Not csc: no conservative transport, no reach cap
+  // Euler (hrflux_rays_td_bdf2: BDF2), one build per accepted step (HrTdAccept): after a
+  // point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a) (sweep body), q = 1/(c dt),
+  // g = I^n_d of that point.  I^n (vgd_tds, outside the mem_arena) only on the shells
+  // from vgd_tdb0 (<= the ray cut) up, no band: (m, shell - is - vgd_tdb0, j, k, d); -1
+  // where the last accepted build did not sweep (below the cut): the point takes g = S
   bool hr_td = false;
-  bool hr_tdf = false;
-  bool hr_tdi = false;   // (hrflux_rays_td_init = local: I^0 the cells' E, HrTdInit)   // (I^0 not yet made: the next build's static sweep)   // (hrflux_rays_td_lo: FaceBracket's tilt per E_old, HOLO consistency)
+  bool hr_tdf = false;   // (I^0 not yet made: the next build's static sweep)
+  bool hr_tdi = false;   // (hrflux_rays_td_init = local: I^0 the cells' E, HrTdInit)
   Real vgd_tdq = 0.0;
-  ScIView vgd_tds;
+  DvceArray5D<Real> vgd_tds;
+  int vgd_tdb0 = 0;
   // BDF2: (a0 I^{n+1} - (1 + om) I^n + om^2/(1 + om) I^{n-1})/dt, om = dt/dt_{n-1},
-  // I^{n-1} vgd_tdp; per point toward backward Euler where the source would turn negative
-  // (counted, vgd_tdl); vgd_tdw = a0, 1 + om, om^2/(1 + om) (0: BE); vgd_tdh dt_{n-1}
-  // (0: none yet)
+  // I^{n-1} vgd_tdp; the history clipped where g < 0 (counted, vgd_tdl); vgd_tdw = a0,
+  // 1 + om, om^2/(1 + om) (0: BE); vgd_tdh dt_{n-1} (0: none yet)
   bool hr_tdb = false;
-  ScIView vgd_tdp;
+  DvceArray5D<Real> vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
   Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
@@ -1812,7 +1813,7 @@ class RadiationVet {
   void HrTdAccept();
   void HrTdCopy();
   void HrTdRst();
-  void HrTdLoad(ScIView &a, const int c0);
+  void HrTdBase();
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)
   Real csc_hrk = 2.0;             // hrflux_kappa_max: the outflow's kappa bound (1: step)
