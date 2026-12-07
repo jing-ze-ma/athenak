@@ -646,18 +646,24 @@ void RadiationVet::HrTdInit() {
   const bool rf = vgd_tdr.extent_int(0) == nmb && vgd_tdr.extent_int(1) == HrTdNch();
   if (pm->ncycle > 0 && !rf) fatal("the restart file has no I^n");
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
+  // (I^n compact: every shell's interior only, no band (the sweep reads a point's own
+  // I^n), own offsets: none of vgd_i's band, lent slots (vet_gd_band_ring) or arena)
   for (ScIView *a : {&vgd_tds, &vgd_tdp}) {
     if (a == &vgd_tdp && !hr_tdb) continue;
     *a = vgd_i;
-    a->d = DvceArray1D<Real>("vet_hr_tds", vgd_i.d.extent(0));
-    Kokkos::deep_copy(a->d, vgd_i.d);
-    // (vet_gd_band_ring lends wide slots to vgd_i's offsets during a sweep: I^n keeps
-    // the compact slabs, where every sweep leaves the interior; its band is not read)
-    if (vgd_i.offc.extent(0) > 0) {
-      a->off = decltype(a->off)("vet_hr_tdo", a->nmb, a->c1);
-      Kokkos::deep_copy(a->off, vgd_i.offc);
-      a->wi = DvceArray1D<int>("vet_hr_tdw", a->c1);
+    const int64_t sl = static_cast<int64_t>(n)*a->nx2*a->nx3, ns = int64_t{a->nmb}*a->c1;
+    a->off = decltype(a->off)("vet_hr_tdo", a->nmb, a->c1);
+    auto oh = Kokkos::create_mirror_view(a->off);
+    for (int m = 0; m < a->nmb; ++m) {
+      for (int i = 0; i < a->c1; ++i) oh(m,i) = (int64_t{m}*a->c1 + i)*sl;
     }
+    Kokkos::deep_copy(a->off, oh);
+    a->wi = DvceArray1D<int>("vet_hr_tdw", a->c1);
+    a->offc = decltype(a->offc)();
+    a->nth = 0;
+    a->dummy = ns*sl;
+    a->d = DvceArray1D<Real>("vet_hr_tds", ns*sl + 1);
+    HrTdCopy(*a, vgd_i);
   }
   hr_tdf = !rf;   // (a fresh run: I^0 is the first build's static sweep, HrTdKeep)
   if (!rf && hr_tdi) {   // (hrflux_rays_td_init = local: I^0_d = E of the cell, isotropic)
@@ -667,7 +673,8 @@ void RadiationVet::HrTdInit() {
     vgd_tdal = true;   // (isotropic: I^0 of any set, HrTdKeep)
   }
   if (rf) {
-    HrTdLoad(vgd_tds, 0);
+    HrTdLoad(vgd_i, 0);   // (and the sweep's own lagged reads (slab), with its band)
+    HrTdCopy(vgd_tds, vgd_i);
     if (hr_tdb) {
       HrTdLoad(vgd_tdp, n);
       Kokkos::deep_copy(vgd_tdh, Kokkos::subview(vgd_tdr, 0, 2*n, pm->mb_indcs.ks,
@@ -676,9 +683,8 @@ void RadiationVet::HrTdInit() {
     Kokkos::deep_copy(vgd_tda, Kokkos::subview(vgd_tdr, 0, HrTdNch() - 1, pm->mb_indcs.ks,
                                                pm->mb_indcs.js, pm->mb_indcs.is));
   }
-  // (a restart: the sweep's own lagged reads (slab) and a reflecting top's cln_top
-  // (ScTopMirror) as after the build the file holds: its top shell is I^n's)
-  if (rf) Kokkos::deep_copy(vgd_i.d, vgd_tds.d);
+  // (a restart: a reflecting top's cln_top (ScTopMirror) as after the build the file
+  // holds: its top shell is I^n's)
   if (rf && cln_scmem) ScTopCopy();
   if (hr_tdb) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
@@ -696,7 +702,7 @@ void RadiationVet::HrTdKeep() {
   if (vgd_tdal) vgd_tda = vgd_alpha;   // (local I^0: isotropic, any set's)
   vgd_tdal = false;
   if (hr_tdf || cln_insteady) {   // (I^0)
-    Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+    HrTdCopy(vgd_tds, vgd_i);
     if (vray_icut > 0) HrTdLocal(vgd_tds, vray_icut);
     if (hr_tdb && hr_tdf) Kokkos::deep_copy(vgd_tdp.d, vgd_tds.d);
     hr_tdf = false;
@@ -706,7 +712,7 @@ void RadiationVet::HrTdKeep() {
   if (!(vgd_tdq > 0.0)) return;
   const bool nset = vgd_alpha != vgd_tda;   // (a new set: BDF2's next step is BE)
   vgd_tda = vgd_alpha;
-  if (vgd_i.d.extent(0) != vgd_tds.d.extent(0)) {
+  if (vgd_i.c1 != vgd_tds.c1 || vgd_i.nmb != vgd_tds.nmb) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/hrflux_rays_td: ray layout changed" << std::endl;
     std::exit(EXIT_FAILURE);
@@ -715,8 +721,19 @@ void RadiationVet::HrTdKeep() {
     std::swap(vgd_tds.d, vgd_tdp.d);
     vgd_tdh = nset ? 0.0 : pm->dt;
   }
-  Kokkos::deep_copy(vgd_tds.d, vgd_i.d);
+  HrTdCopy(vgd_tds, vgd_i);
   if (vray_icut > 0) HrTdLocal(vgd_tds, vray_icut);
+}
+
+// (hrflux_rays_td: every shell's interior of b into a, the two layouts' own offsets)
+void RadiationVet::HrTdCopy(const ScIView &a, const ScIView &b) {
+  const ScIView va = a, vb = b;
+  const int w = vgd_w;
+  par_for("vet_hr_tdcp", DevExeSpace(), 0, a.nmb - 1, 0, a.n - 1, 0, a.nx3 - 1, 0,
+          a.nx2 - 1, 0, a.c1 - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
+    va(m,d,k+w,j+w,i) = vb(m,d,k+w,j+w,i);
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -782,9 +799,9 @@ void RadiationVet::HrTdLoad(ScIView &a, const int c0) {
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j, const int i) {
     va(m,d,k+w,j+w,i) = vr(m,c0+d,k+ks,j+js,i);
   });
-  // (the band shell by shell, both passes, as ScX1Load; the cubed sphere and a lent band
-  // (vet_gd_band_ring): none, the sweep reads no lagged band there)
-  if (vgd_csg || vgd_i.offc.extent(0) > 0) return;
+  // (vgd_i's band shell by shell, both passes, as ScX1Load; I^n has none; the cubed
+  // sphere and a lent band (vet_gd_band_ring): none, the sweep reads no lagged band there)
+  if (a.d.data() != vgd_i.d.data() || vgd_csg || a.offc.extent(0) > 0) return;
   const bool hw = vgd_hinw;
   for (int i = 0; i < a.c1; ++i) {
     for (int p = 0; p < 2; ++p) {
