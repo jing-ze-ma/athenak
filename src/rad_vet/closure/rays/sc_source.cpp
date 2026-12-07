@@ -151,15 +151,12 @@ void RadiationVet::VetRaySource() {
   auto cs_ = vray_cs;
 
   const bool thermal = fl_on && coupling && !opac_zero;
-  // vet_source_noesrc: the physical E^n = u0
-  const bool noes = VsrcNoes();   // rad_vet.hpp
-  auto ur_ = u0;
   const bool vsf = vscat;   // vet_scatter
   const Real ar = arad, efl = e_floor;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
-    Real e = fmax(noes ? ur_(m,VET_E,k,j,i) : iw_(m,VET_IW_EN,k,j,i), efl);
+    Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real s = e;
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);

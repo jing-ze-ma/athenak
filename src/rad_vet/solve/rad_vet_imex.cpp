@@ -437,16 +437,6 @@ void RadiationVet::Time2AutoBeEnd(int kind, Real tw_a, Real tw_b) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::VsrcNoes
-//! \brief vet_source_noesrc in force for the current solve: every backward-Euler solve
-//! (under sdirk2 too), never a stage solve
-
-bool RadiationVet::VsrcNoes() const {
-  if (!vsrc_noes) return false;
-  return (t2_solve != VET_T2S_STAGE1) && (t2_solve != VET_T2S_STAGE2);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RunStage
 //! \brief one implicit stage: the vet_* task lists (rad_vet_tasks.cpp)
 

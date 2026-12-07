@@ -115,15 +115,11 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
     recipe::Log("<rad_vet>/implicit_resid_fatal = 0 (off: restart input has no key, the "
                 "old default kept; set it to switch)");
   }
-  // implicit_pos_floor (default true)
-  impl_pos_floor = pin->GetOrAddBoolean("rad_vet","implicit_pos_floor",
-      recipe::Fix(pin, "rad_vet", "implicit_pos_floor", "true", "false"));
   Kokkos::realloc(pos_cnt_d, VET_POS_N);
   Kokkos::deep_copy(pos_cnt_d, 0.0);
   marshak_q = pin->GetOrAddReal("rad_vet","marshak_q",0.5);
   {  // implicit_hold: inert unless a pgen marks hold_m
-    impl_hold = pin->GetOrAddBoolean("rad_vet","implicit_hold",true);
-    if (impl_hold) {
+    {
       auto &idh = pmy_pack->pmesh->mb_indcs;
       const int nh1 = idh.nx1 + 2*idh.ng;
       const int nh2 = (idh.nx2 > 1) ? (idh.nx2 + 2*idh.ng) : 1;
@@ -298,12 +294,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
   // flux Phi that moved E (WriteBack)
   t2_pfst = true;
   t2_ffct_emin = 0.1;   // (rad_vet.hpp)
-  t2_abe = pin->GetOrAddInteger("rad_vet", "time2_auto_be", t2_abe);
-  if (t2_abe < 0) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "<rad_vet>/time2_auto_be must be >= 0" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
   if (global_variable::my_rank == 0 && t2_abe > 0) {
     std::cout << "<rad_vet> time2_auto_be=" << t2_abe << ": after a stage fallback the "
               << "next 1, 2, 4, ... " << t2_abe << " steps take the backward-Euler redo "

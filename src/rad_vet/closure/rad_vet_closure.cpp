@@ -763,7 +763,7 @@ void RadiationVet::ClosureFill() {
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - kb, 18), 0);
   auto iw_ = iw;
-  const bool thf = cln_thinf;
+  const bool thf = true;   // (face_thin)
   const Real efl = fmax(e_floor, 1.0e-300);
   // no cell without rays: the passes would change nothing
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;

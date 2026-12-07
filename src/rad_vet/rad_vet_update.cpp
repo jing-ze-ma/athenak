@@ -286,7 +286,7 @@ void RadiationVet::WriteBack() {
   auto cx3 = pmy_pack->pcoord->x3v, cf1 = pmy_pack->pcoord->xx1f;
   auto cf2 = pmy_pack->pcoord->xx2f, cf3 = pmy_pack->pcoord->xx3f;
   const Real tgf = eos.tfloor;
-  const bool lex = cln_wbxl && feedback;
+  const bool lex = feedback;
   if (lex && !(tgf > 0.0)) RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > "
                                        "0");
   const Real pgf = 1.0e-3, efl = e_floor;
@@ -297,7 +297,7 @@ void RadiationVet::WriteBack() {
   const int fcy = pmy_pack->pmesh->ncycle, fts = t2_solve;
   auto pc_ = pos_cnt_d;
   auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
-  const bool pflr = impl_pos_floor, pfc = pflr;
+  const bool pflr = true, pfc = pflr;
   // the E floor's raise neither gas nor column covered (created, VET_POS_FLR_UN): its
   // change in this write-back, CLEAN WARNING below
   if (pfc && pfc_def.extent_int(0) != nmb1 + 1) {
@@ -960,7 +960,7 @@ void RadiationVet::VerdictState(const SolvePass &p) {
   if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) {
     // implicit_pos_floor(_cons): an E < 0 raised by the conservative write-back floor
     // does not fail the stage (counted)
-    const bool flr = impl_pos_floor;
+    const bool flr = true;
     t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0);
     if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
       LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here

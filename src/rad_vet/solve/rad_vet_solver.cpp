@@ -62,7 +62,6 @@ void RadiationVet::FaceCoefficients() {
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const bool fsc = cln_cssc;   // (the sc rays: their folded sums, FaceHalf)
   const bool fho = cln_rfh;    // (vet_rotate_avg_ema_wb: the cells' own)
-  const bool fari = cln_foxa;   // (face_opacity_x1)
   const bool htt = true;       // (telegraph faces: no thin floor)
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   // (closure_form = eddington | sphere sweeps no rays: the cells' half ranges)
@@ -81,7 +80,7 @@ void RadiationVet::FaceCoefficients() {
                                     ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
-      const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie, fari);
+      const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
       const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i),
                            ThinG(*px, dir, m, k, j, i, kl, jl, il));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
@@ -770,7 +769,6 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
   const MgLevel f = GetMgLevel(l);
   LineSolve(f, src, dst, 0, -1);
   LineSolve(f, src, dst, 1, 1);
-  if (cln_pcsweep & 1) LineSolve(f, src, dst, 0, 1);
   if (l == static_cast<int>(cln_mg.size())) return;
   int nmb1 = pmy_pack->nmb_thispack - 1;
   const MgLevel c = GetMgLevel(l+1);
@@ -804,10 +802,6 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     f.u(m,dst,k,j,i) += c.u(m,CLS_X,(k - f.o[2])/r[2],(j - f.o[1])/r[1],i - f.o[0]);
   });
-  if (cln_pcsweep & 2) {
-    LineSolve(f, src, dst, 1, 1);
-    LineSolve(f, src, dst, 0, 1);
-  }
 }
 
 //----------------------------------------------------------------------------------------

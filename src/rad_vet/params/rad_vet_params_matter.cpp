@@ -297,16 +297,6 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   } else if (fr.compare("wb_level") == 0) {   // wb_arad on Phi's level sets
     force_ref = VET_FREF_WB_ARAD;
     fref_lvl = true;
-    const std::string lb = pin->GetOrAddString("rad_vet", "wb_level_bins", "auto");
-    fref_lvl_bins = (lb == "auto") ? 0 :
-                    ((lb == "shell") ? 1 : ((lb == "phi") ? 2 : -1));
-    if (fref_lvl_bins < 0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl
-        << "<rad_vet>/wb_level_bins = '" << lb << "' is not a valid choice (auto | shell "
-        << "| phi)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     const auto &ms = pmy_pack->pmesh->mesh_indcs;
     fref_lvl_nb = pin->GetOrAddInteger("rad_vet", "wb_level_nbin",
         (pmy_pack->pmesh->use_spherical_polar || ms.nx1 < 2) ? ms.nx1 : ms.nx1/2);
@@ -326,17 +316,16 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   if (fwb || pin->DoesParameterExist("rad_vet", "force_reference_work")) {
     const std::string fw = pin->GetOrAddString("rad_vet", "force_reference_work",
                                                "auto");
-    if (fw.compare("split") == 0) {
-      fref_wsplit = fwb;
-    } else if (fw.compare("auto") == 0) {
-      fref_wsplit = fwb;
-      fref_wsplit_auto = fref_wsplit;
-    } else if (fw.compare("full") != 0) {
+    // (auto only; a named split is auto that must resolve to split, SetForceReference)
+    if (fw.compare("split") != 0 && fw.compare("auto") != 0) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/force_reference_work = '" << fw << "' is not a valid "
-        << "choice (auto | full | split)" << std::endl;
+        << std::endl << "<rad_vet>/force_reference_work = '" << fw << "' was removed: "
+        << "C runs auto (split where the pgen gives the reference work)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    fref_wsplit = fwb;
+    fref_wsplit_auto = fref_wsplit;
+    fref_wnsplit = (fw.compare("split") == 0);
   }
   // force_reference_work_stiff (split only; default on, stored in the restart)
   fref_wstiff = fref_wsplit &&

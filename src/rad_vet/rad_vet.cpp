@@ -125,12 +125,11 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   cln_scmem = vgd_on && sph_geom && ibc_x1max == VET_IBC_REFLECT;
   // ray_cut: the ray cut (RayCut), sc rays on 3-D sp without a reflecting top
   const Mesh *pm = ppack->pmesh;
-  const bool ok = vgd_on && sph_geom && pm->three_d && !pm->multilevel && !cln_scmem &&
-                  pin->GetOrAddBoolean("rad_vet", "ray_cut", true);
+  const bool ok = vgd_on && sph_geom && pm->three_d && !pm->multilevel && !cln_scmem;
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> clean_ray_cut: off (rad_vet/ray_cut = false, or not sc rays "
-              << "on 3-D spherical polar without a reflecting top)" << std::endl;
+    std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on 3-D spherical polar "
+              << "without a reflecting top)" << std::endl;
   }
   if (cln_rcut_on) {
     cln_rcut_wait = pin->GetOrAddInteger("rad_vet","ray_cut_wait",10);
@@ -205,6 +204,10 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
   if (fref_wsplit_auto) {
     fref_wsplit = fref_wsplit_ok;
     fref_wsplit_auto = false;
+    if (fref_wnsplit && !fref_wsplit) {
+      RadVetFatal("<rad_vet>/force_reference_work = split, but this pgen gives no "
+                  "reference work (auto resolves to full): remove the key");
+    }
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> force_reference_work = auto -> "
                 << (fref_wsplit ? "split" : "full") << std::endl;
@@ -310,8 +313,8 @@ void RadiationVet::FrefLevelMode() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   const bool wba = fl.ph ? fl.ph->wb_all : (fl.pm ? fl.pm->wb_all : false);
   const bool sph = pm->use_spherical_polar || pm->use_cubed_sphere;
-  fref_lvl_phi = (fref_lvl_bins == 2) || (fref_lvl_bins == 0 && !sph);
-  if (fref_lvl_bins == 0 && sph && wba) {   // count cells off their (ks, js) cell's Phi
+  fref_lvl_phi = !sph;   // the bins: Phi's level sets off a shell geometry
+  if (sph && wba) {   // count cells off their (ks, js) cell's Phi
     auto pc = fl.phicc0;
     auto &id = pm->mb_indcs;
     const int ks = id.ks, js = id.js;
@@ -328,8 +331,9 @@ void RadiationVet::FrefLevelMode() {
     fref_lvl_phi = (nd > 0.0);
   }
   if (fref_lvl_phi ? (!wba || (fref_wsplit && !fref_wvec_ok)) : !sph) {
-    RadVetFatal("<rad_vet>/wb_level_bins: phi needs wb_dirs = all and, with split "
-                "work, a pgen giving the vector work (fref_wvec_ok); shell sp or cs");
+    RadVetFatal("<rad_vet>/force_reference = wb_level: Phi's level-set bins need "
+                "wb_dirs = all and, with split work, a pgen giving the vector work "
+                "(fref_wvec_ok)");
   }
   if (fref_lvl_phi) {
     Kokkos::realloc(fref_lvl_f, pmy_pack->nmb_thispack, 3, u0.extent(2), u0.extent(3),

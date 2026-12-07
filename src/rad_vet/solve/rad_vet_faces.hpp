@@ -437,13 +437,13 @@ void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real FaceChi
 //! \brief chi of a face: mean of its two cells; an x1 face off physical boundaries takes
-//! the distance-weighted harmonic mean (ari: the distance-weighted arithmetic mean)
+//! the distance-weighted harmonic mean
 
 KOKKOS_INLINE_FUNCTION
 Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
              const DvceArray2D<BoundaryFlag> &bc, const int dir,
              const int m, const int k, const int j, const int i, const int is,
-             const int ie, const bool ari) {
+             const int ie) {
   const Real cl = op(m,VET_OP_T,k-(dir == 2),j-(dir == 1),i-(dir == 0));
   const Real cr = op(m,VET_OP_T,k,j,i);
   auto phys = [&](const int s) {
@@ -454,10 +454,10 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
     return 0.5*(cl + cr);
   }
   if (x1f.extent_int(1) <= i + 1) {   // (Cartesian: uniform)
-    return ari ? 0.5*(cl + cr) : 2.0*cl*cr/(cl + cr);
+    return 2.0*cl*cr/(cl + cr);
   }
   const Real hl = x1f(m,i) - x1f(m,i-1), hr = x1f(m,i+1) - x1f(m,i);
-  return ari ? (hl*cl + hr*cr)/(hl + hr) : (hl + hr)/(hl/cl + hr/cr);
+  return (hl + hr)/(hl/cl + hr/cr);
 }
 
 //----------------------------------------------------------------------------------------

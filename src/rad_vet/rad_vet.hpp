@@ -79,8 +79,6 @@ class RadiationVet {
   // vector and slope
   DvceArray4D<Real> esrc;
   bool esrc_on = false;
-  bool vsrc_noes = false;   // vet_source_noesrc: ray source E^n without esrc (be only)
-  bool VsrcNoes() const;
 
   // the fluid (<hydro> or <mhd>, FluidRef); MHD: eint less emag0 = |B|^2/2
   bool fl_on = false;           // a fluid exists (<hydro> or <mhd>)
@@ -163,7 +161,6 @@ class RadiationVet {
   int nstage{};                 // 1: one stage solve per task-list pass
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
-  bool impl_pos_floor = false;   // implicit_pos_floor: the E floor takes gas energy
   DvceArray1D<Real> pos_cnt_d;   // positivity counters (VET_POS_*), device
   Real pos_cnt[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // all ranks
   Real pos_un_drop = 0.0;   // E-floor energy of discarded attempts (rank-local)
@@ -211,6 +208,7 @@ class RadiationVet {
   bool fref_wstiff = true;
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
+  bool fref_wnsplit = false;      // force_reference_work = split named (must resolve so)
   // force_reference = wb_level: arad_ref follows the radiation force over the level sets
   // of Phi (FrefLevel); its change from the pgen's (cln_fref 2) as half-cell potentials
   bool fref_lvl = false;
@@ -220,7 +218,7 @@ class RadiationVet {
   bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // rst channels
   // wb_level_bins: phi = bins of Phi_eff (phicc0), a_ref = -grad psi(Phi) in
   // wb_arad_md's channel layout; auto decides once (FrefLevelMode)
-  int fref_lvl_bins = 0, fref_lvl_nb = 0;   // 0 auto, 1 shell, 2 phi; the bin count
+  int fref_lvl_nb = 0;   // wb_level: the bin count
   bool fref_lvl_phi = false, fref_lvl_set = false;
   bool fref_wvec_ok = false;   // a pgen whose split work takes cln_fref 0..2
   DvceArray5D<Real> fref_lvl_f;   // phi: the force density of the last solve (m,3,k,j,i)
@@ -319,7 +317,6 @@ class RadiationVet {
   void EbndAccept(Real dt, bool t2step);
   // implicit_hold: cells a pgen holds (hold_m = 1) are Dirichlet rows of every solve;
   // the write-back leaves them to the pgen
-  bool impl_hold = false;
   DvceArray4D<Real> hold_m;
   Real t2_nstep{}, t2_nbe{}, t2_nfall{}; // stage steps, BE steps, fallbacks (counters)
   // time2_auto_be = N (0 off): after a stage fallback the next steps take backward
@@ -693,7 +690,6 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   bool cln_c1b = false;         // newton_closure_budget
   bool cln_bmn = false;         // newton_maxnorm
-  bool cln_wbxl = false;        // update_exchange_local
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   bool cln_wbmc = false;        // update_mcap
@@ -716,11 +712,8 @@ class RadiationVet {
   int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   bool cln_latwb = false;   // flux_balance_lat
-  bool cln_thinf = false;   // face_thin
   DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   int cln_xdfz = 0;         // face_xdonor_freeze
-  bool cln_foxa = false;    // face_opacity_x1 = arithmetic
-  int cln_frt = 2;          // face_ray_tau: 0 donor, 1 thin, 2 half (default)
   bool cln_xdh = false;     // its hold in this pass
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
   // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
@@ -752,7 +745,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing
   int cln_verbose = 0;          // verbose: 1 = also the per-solve diagnostics
-  int cln_pcsweep = 0;          // solver_sweep: +1 a 2nd red pass, +2 a post-sweep
   bool cln_steady = false;      // steady_init = steady: radiation relaxed before step 1
   int cln_steady_n = 50;        // steady_n: most pre-solve passes
   Real cln_steady_dtfac = 1.0e6, cln_steady_tol = 1.0e-8;  // steady_dtfac, _tol

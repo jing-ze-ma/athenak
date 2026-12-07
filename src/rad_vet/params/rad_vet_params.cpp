@@ -300,7 +300,22 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/clean_stag_fsweeps", "x"},
     // study and debug keys, removed
     {"rad_vet/time2_dbg_fail", "x"}, {"rad_vet/opac_abs_*", "x"},
-    {"rad_vet/closure_sphere_radius", "x"}};
+    {"rad_vet/closure_sphere_radius", "x"},
+    // C's face forms: harmonic x1 face opacity, the thick donor's half range into a thin
+    // cell, the face_thin tilt
+    {"rad_vet/face_opacity_x1", "=harmonic"}, {"rad_vet/face_ray_tau", "=half"},
+    {"rad_vet/face_thin", "=true"},
+    // C's iteration and solver forms: the ray cut on, the mg's red-black sweep, the
+    // write-back's local exchange, the E floor's gas energy, held Dirichlet cells, 16
+    // BE steps after a stage fallback, the full ray source in BE solves, wb_level's
+    // automatic bins; the old implicit_* caps (newton_maxit, solver_maxit,
+    // newton_conv_max are read)
+    {"rad_vet/ray_cut", "=true"}, {"rad_vet/solver_sweep", "=rb"},
+    {"rad_vet/update_exchange_local", "=true"}, {"rad_vet/implicit_pos_floor", "=true"},
+    {"rad_vet/implicit_hold", "=true"}, {"rad_vet/time2_auto_be", "=16"},
+    {"rad_vet/vet_source_noesrc", "=false"}, {"rad_vet/wb_level_bins", "=auto"},
+    {"rad_vet/implicit_maxit", ""}, {"rad_vet/implicit_lin_maxit", ""},
+    {"rad_vet/implicit_tol_rel_max", ""}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -432,37 +447,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
-    // newton_maxit, solver_maxit, newton_conv_max (a differing implicit_maxit,
-    // _lin_maxit, _tol_rel_max prints a NOTE); a linear solve at solver_maxit leaves its
-    // iterate to the next pass
-    {Real ov[3] = {0.0, 0.0, 0.0};   // named implicit_maxit, _lin_maxit, _tol_rel_max
-    const char *ok[3] = {"implicit_maxit", "implicit_lin_maxit", "implicit_tol_rel_max"};
-    const char *ck[3] = {"newton_maxit", "solver_maxit", "newton_conv_max"};
-    for (const InputBlock &ib : pin->block) {
-      if (ib.block_name != "rad_vet") continue;
-      for (const InputLine &ln : ib.line) {
-        if (ln.param_comment == ParameterInput::default_comment) continue;
-        for (int n = 0; n < 3; ++n) {
-          if (ln.param_name == ok[n]) ov[n] = pin->GetReal("rad_vet", ok[n]);
-        }
-      }
-    }
-    bool nck[3];
-    for (int n = 0; n < 3; ++n) nck[n] = pin->DoesParameterExist("rad_vet", ck[n]);
+    // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
+    // its iterate to the next pass
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
     recipe::Old(pin, "rad_vet", "solver_maxit", "800");
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",nw ? 200 : 800);
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-5);
-    const Real cv[3] = {static_cast<Real>(cln_maxnl), static_cast<Real>(cln_maxit),
-                        cln_bmax};
-    for (int n = 0; n < 3; ++n) {
-      if (global_variable::my_rank == 0 && ov[n] > 0.0 && !nck[n] && ov[n] != cv[n]) {
-        std::cout << "### NOTE: <rad_vet>/" << ok[n] << " = " << ov[n] << " is not the "
-                  << "clean solve's: " << ck[n] << " = " << cv[n] << " (name " << ck[n]
-                  << " to change it)" << std::endl;
-      }
-    }
-    }
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring = off | live | jump: the rotating union swept as the current (+ next) set,
@@ -482,28 +472,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // gas_opac_passes: opacities of passes 0 .. N-1, then frozen
     cln_optn = pin->GetOrAddInteger("rad_vet","gas_opac_passes",3);
-    // face_thin: the bracket's ray correction in the face half ranges, realisable
-    // (FaceBracket)
-    cln_thinf = pin->GetOrAddBoolean("rad_vet","face_thin",
-                                     fix("face_thin", "true", "false"));
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
-    // face_opacity_x1: chi of an inner x1 face, the distance-weighted harmonic (default)
-    // or arithmetic mean of its two cells
-    const std::string fox = pin->GetOrAddString("rad_vet","face_opacity_x1","harmonic");
-    if (fox != "harmonic" && fox != "arithmetic") {
-      RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
-    }
-    cln_foxa = (fox == "arithmetic");
-    // face_ray_tau (FaceBracket's F_y at an opaque donor): half, a thick donor's own half
-    // range h+- J into a thin cell (an emitting surface); donor, the depth-interpolated
-    // cell H; thin, the rays' face flux where a side is thin
-    const std::string frt = pin->GetOrAddString("rad_vet","face_ray_tau","half");
-    if (frt != "donor" && frt != "thin" && frt != "half") {
-      RadVetFatal("<rad_vet>/face_ray_tau = donor | thin | half");
-    }
-    cln_frt = (frt == "thin") ? 1 : ((frt == "half") ? 2 : 0);
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
@@ -554,10 +525,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // |r0| in the max norm over the cells, as the pass's own test (NewtonUpdate)
     cln_bmn = pin->GetOrAddBoolean("rad_vet","newton_maxnorm",
                                    fix("newton_maxnorm", "true", "false"));
-    // update_exchange_local: the write-back's cell exchange solved exactly from the
-    // transported E (E > 0, gas >= e(rho, tfloor))
-    cln_wbxl = pin->GetOrAddBoolean("rad_vet","update_exchange_local",
-                                   fix("update_exchange_local", "true", "false"));
     // update_mcap (read when named): the write-back caps the gas's face momentum terms
     // at h chi_f E, whose work the E row paid (FaceMomentumChange); prints the rest
     if (pin->DoesParameterExist("rad_vet","update_mcap")) {
@@ -610,16 +577,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
                 << std::endl << "<rad_vet>/solver_mg_levels N >= 0" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // solver_sweep = rb | rbr | sym | rbrsym: the mg's smoothing per level, a red-black
-    // sweep, + a second red pass (rbr), + a black-red post-sweep (sym) (VCycle)
-    const std::string sw = pin->GetOrAddString("rad_vet","solver_sweep","rb");
-    cln_pcsweep = (sw == "rbr") + 2*(sw == "sym") + 3*(sw == "rbrsym");
-    if (!cln_pcsweep && sw != "rb") {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/solver_sweep = " << sw << ": rb | rbr | sym "
-                << "| rbrsym (wave was removed)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }}
+    }
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form
     cln_ysum = pmy_pack->pmesh->multi_d && !pmy_pack->pmesh->use_cubed_sphere;

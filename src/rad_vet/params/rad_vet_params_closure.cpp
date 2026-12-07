@@ -223,9 +223,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     pin->SetString("rad_vet","closure","sc");
   }
-  // vet_source_noesrc (default false on every mesh): the rays' source without the
-  // explicit source term in backward-Euler solves (VsrcNoes; rays/sc_source.cpp)
-  vsrc_noes = pin->GetOrAddBoolean("rad_vet","vet_source_noesrc",false);
   // C, the only scheme (CheckKeys accepts its keys only at these values): the moments
   // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
