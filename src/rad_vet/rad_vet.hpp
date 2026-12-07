@@ -544,7 +544,7 @@ class RadiationVet {
   void InitFaceFluxes();
   void OldVector();
   void BuildClosure();
-  void PredictState(const bool use_k1);
+  void PredictState();
   void RayMoments(DvceArray5D<Real> dst, const bool solve = true);
   void ClosureExtrap();
   void ClosureAfterSolve();

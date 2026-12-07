@@ -422,15 +422,6 @@ void OverlapFor(const std::string &nm, MeshBlockPack *pp, const bool ov, const F
   if (post) post(), inner(), fin();
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn Real PredictE
-//! \brief predicted E = e0 + de, positive: e0 exp(de/e0) where e0 + de <= 0
-
-KOKKOS_INLINE_FUNCTION
-Real PredictE(const Real e0, const Real de) {
-  return (e0 + de > 0.0) ? e0 + de : ((e0 > 0.0) ? e0*exp(de/e0) : 0.0);
-}
-
 //! \fn ZalesakCapWarn
 //! \brief warn when the Zalesak rounds hit their cap unconverged (E not bounded)
 inline void ZalesakCapWarn(const char *who, const int cycle, const int t2s) {

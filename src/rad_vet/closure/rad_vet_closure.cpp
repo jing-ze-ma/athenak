@@ -37,7 +37,7 @@ void RadiationVet::BuildClosure() {
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
-  PredictState(false);   // the current state (no K1 prediction)
+  PredictState();
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
   ClosureFill();
@@ -99,7 +99,7 @@ void RadiationVet::IterateState() {
 
 void RadiationVet::RayBuild() {
   const bool it = vgd_tdq > 0.0;
-  if (it) {IterateState();} else {PredictState(false);}
+  if (it) {IterateState();} else {PredictState();}
   TraceRays();
   if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
 }
@@ -281,12 +281,10 @@ void RadiationVet::ClosureExtrap() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PredictState
-//! \brief the state for the formal solution in iw (E, T, F; opac if T-dependent).
-//! use_k1 = false: the current state. use_k1: the t^{n+1} state, O(dt^2), from the
-//! hydro's explicit stage and K1 = f(U^n): momentum hydro + dt K1_M, transport
-//! dt (K1_E + K1_EN), then the implicit local exchange of (eint, E) over dt
+//! \brief the current state for the formal solution in iw (E, T, F; opac if
+//! T-dependent)
 
-void RadiationVet::PredictState(const bool use_k1) {
+void RadiationVet::PredictState() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -295,14 +293,11 @@ void RadiationVet::PredictState(const bool use_k1) {
   int n2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb1 = pmy_pack->nmb_thispack - 1;
-  Real dt = pmy_pack->pmesh->dt;
 
   FluidRef fl = FluidRef::Get(pmy_pack);
   const bool fluid = fl.on;
-  const bool exch = use_k1;
-  const bool rates = exch && t2_ok && (t2k1.extent_int(0) > nmb1);
 
-  // opacities at the predicted state; the solve itself uses those of the stage
+  // opacities at this state; the solve itself uses those of the stage
   cln_opsaved = fluid && !opac_zero && (opacity_type != VET_OPAC_CONST);
   if (cln_opsaved) {
     if (cln_opb.extent_int(1) != opac.extent_int(1)) {
@@ -317,25 +312,18 @@ void RadiationVet::PredictState(const bool use_k1) {
   auto u0_ = u0;
   auto uh = fl.u0;
   auto eos = fl.eos;
-  auto k1 = t2k1;
   auto opac_ = opac;
   int otype = opacity_type;
   Real kp = kappa_p, ke_ = kappa_e, kf = kappa_f, ksc = kappa_s;
   Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
   VetOpacTab otab_ = otab;
   bool scat = vscat;
-  Real arad_ = arad, cl = c_light;
-  const bool feedback = cln_feedback;
   SolveArgs x = MakeArgs();
 
   SolveFor("cln_predict", nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    // K1 is stored on active cells only; ghost cells take the explicit state
     const bool active = (k >= ks && k <= ke && j >= js && j <= je && i >= is && i <= ie);
-    const bool use_rates = rates && active;
-    const bool relax = exch && feedback && active;
-    const Real e0 = u0_(m,VET_E,k,j,i);
-    Real e = e0, d = 1.0, t = 0.0;
+    Real e = u0_(m,VET_E,k,j,i), d = 1.0, t = 0.0;
     if (fluid) {
       d = uh(m,IDN,k,j,i);
       Real mom[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)};
@@ -345,31 +333,6 @@ void RadiationVet::PredictState(const bool use_k1) {
       const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
       const Real eint_h = fmax(GasEint(x, uh, ekin, m, k, j, i), 0.0);
       t = eos.Temperature(d, eint_h);
-      if (use_rates && !feedback) {
-        // gas held fixed: E advances at its own rate, which includes the exchange
-        const Real de = dt*k1(m,VET_T2_E,k,j,i);
-        e = PredictE(e0, de);
-      } else if (relax) {
-        // transport over dt (valid K1) less the radiation force's work, then the
-        // implicit local exchange of (eint, E)
-        if (use_rates) {
-          for (int n = 0; n < 3; ++n) mom[n] += dt*k1(m,VET_T2_M1+n,k,j,i);
-          GasVector(x, m, k, j, i, mom, pv);
-          const Real ekin_new = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
-          const Real de = dt*(k1(m,VET_T2_E,k,j,i) + k1(m,VET_T2_EN,k,j,i))
-                          - (ekin_new - ekin);
-          e = PredictE(e0, de);
-        }
-        // E (1 + h c kE) = e + h c kP a T^4,  eint(T) + E = eint_h + e
-        const Real hce = dt*cl*opac_(m,VET_OP_E,k,j,i);
-        const Real hcp = dt*cl*opac_(m,VET_OP_P,k,j,i)*arad_;
-        t = ExchangeTemperature(eos, d, hcp/(1.0 + hce), eint_h + e*hce/(1.0 + hce),
-                                t);
-        e = (e + hcp*SQR(SQR(t)))/(1.0 + hce);
-      }
-    } else if (use_rates) {
-      const Real de = dt*k1(m,VET_T2_E,k,j,i);
-      e = PredictE(e0, de);
     }
 
     if (active) {
