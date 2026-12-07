@@ -155,11 +155,14 @@ int RadiationVet::RstNfv() const {
   // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
   // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
   // them)
-  if (RstCssc() && t2_rstv >= 6) return FhBuilt() ? 0 : 12;
+  // (hrflux_rays_td: its channels after them, HrTdNch; the file's t2_ntd before a build)
+  const int td = !hr_td ? 0 : (vgd_tds.is_allocated() ? HrTdNch() :
+                               (RstCssc() ? t2_ntd : t2_nfv));
+  if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
   if (csc_on) return csc_nx.is_allocated() ? csc_nx.extent_int(1) : t2_nfv;   // (csc)
-  if (hr_td) return vgd_tds.is_allocated() ? (hr_tdb ? 2*vgd_n + 1 : vgd_n) : t2_nfv;
+  if (hr_td) return td;
   return cln_scmem ? cln_top.extent_int(1) : 0;
 }
 
@@ -224,6 +227,11 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     }
   }
   t2_nfv = (RstCssc() || cln_scmem || csc_on || hr_td) ? nfile - nb : 0;
+  t2_ntd = 0;
+  if (RstCssc() && ver >= 6 && hr_td) {   // (hrflux_rays_td: after the face half ranges)
+    t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
+    t2_nfv -= t2_ntd;
+  }
   // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
   // refused without them, and one without them with them: 1 .. 11 channels over)
   const bool fho = cln_rfh ? t2_nfv != 0 : (t2_nfv > 0 && t2_nfv < 12);
@@ -252,7 +260,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 << "offsets (" << t2_rskip << " channels) are not read" << std::endl;
     }
   }
-  return (nfile == nb + t2_nfv + t2_rskip) && (t2_nfv >= 0);
+  return (nfile == nb + t2_nfv + t2_ntd + t2_rskip) && (t2_nfv >= 0);
 }
 
 int RadiationVet::Time2RstNch() {
@@ -391,12 +399,17 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // the sc rays' intensities the next build reads, last (unless a has no room for them:
   // restart.cpp copies them itself)
   if (a.extent_int(1) < c + RstNfv()) return;
-  if (RstCssc() && RstNfv() > 0) {   // (version 6: cln_fh)
-    auto af = Kokkos::subview(a, mb, std::make_pair(c, c + 12), AL, AL, AL);
+  if (RstCssc() && RstNfv() > 0) {   // (version 6: cln_fh; hrflux_rays_td: then I^n)
+    const int nfh = FhBuilt() ? 0 : 12;
+    auto af = Kokkos::subview(a, mb, std::make_pair(c, c + nfh), AL, AL, AL);
     if (cln_fh.extent_int(0) >= m0 + nmb) {
       Kokkos::deep_copy(af, Kokkos::subview(cln_fh, ms, AL, AL, AL, AL));
     } else {
       Kokkos::deep_copy(af, 0.0);
+    }
+    if (RstNfv() > nfh && RstFv().extent_int(0) >= m0 + nmb) {
+      Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(c + nfh, c + RstNfv()), AL,
+                                        AL, AL), Kokkos::subview(RstFv(), ms, AL, AL, AL, AL));
     }
   } else if (RstNfv() > 0 && RstFv().extent_int(0) >= m0 + nmb) {
     Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(c, c + RstNfv()), AL, AL,
@@ -422,6 +435,14 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   // the last t2_nfv channels: the sc rays' intensities (their number is not
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv() - (t2_rstd3 ? 3 : 0) + t2_rskip;
+  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0 + t2_nfv) {   // (hrflux_rays_td: I^n)
+    if (vgd_tdr.extent_int(0) != nmb || vgd_tdr.extent_int(1) != t2_ntd) {
+      Kokkos::realloc(vgd_tdr, nmb, t2_ntd, w.extent_int(1), w.extent_int(2),
+                      w.extent_int(3));
+    }
+    DeepCopyAcross(Kokkos::subview(vgd_tdr, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
+    return;
+  }
   if (RstCssc() && t2_rstv >= 6 && ch >= nfv0) {   // (cln_fh)
     if (cln_fh.extent_int(0) != nmb) {
       Kokkos::realloc(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));

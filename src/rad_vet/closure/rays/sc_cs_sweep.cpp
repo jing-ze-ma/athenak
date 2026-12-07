@@ -81,6 +81,7 @@ void RadiationVet::ScCsSweepT() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
+  const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
   // <rad_vet>/csc (rays/sc_csc.hpp; off in closure sweeps): read in device memory, not
   // captured (the shell kernels' launch-bounded functors stay small: CUDA); DevCopy slot
   // 6 is this CscK's alone
@@ -420,6 +421,7 @@ void RadiationVet::ScCsSweepT() {
           auto dir_ = vgd_tabd.dir;
           auto mr_ = vgd_tabd.mr;
           auto vi_ = vgd_i_xb;
+          const ScTdK tdk_{};   // (hrflux_rays_td: the next set steady, HrTdKeep)
           auto rgs_ = vgd_rgs_xb;
           auto msk_ = vgd_cscl[(xcurb >= 0) ? xcurb : vgd_cscur].msk;
 #define VET_VGDCS_SHELL_NAME shellx_

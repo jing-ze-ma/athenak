@@ -292,7 +292,7 @@ void RadiationVet::RingPreShift() {
 //! (counted); linear in the moments, so face sums stay single-valued and conservative
 
 void RadiationVet::RingMoments() {
-  if (csc_on || (csc_hr && !hr_gd)) {   // (CscInit's need; gd rays hold no state)
+  if (csc_on || (csc_hr && !hr_gd)) {   // (CscInit's need; gd rays: HrTdKeep's R1)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
               << "<rad_vet>/csc or hrflux needs a fixed set: vet_gd_rotate_dt = 0, "
               << "ring = off" << std::endl;
@@ -393,9 +393,12 @@ void RadiationVet::RingMoments() {
               << "sweeps per build" << std::endl;
     cln_rfuse_said = true;
   }
+  // (hrflux_rays_td: I^n's shells once the cut is known, as ScSweepPost)
+  auto tdbase = [this]() {if (hr_td) {vgd_tds.is_allocated() ? HrTdBase() : HrTdInit();}};
   if (fuse) {
     const int qa = (cln_fvblk[0] < cln_fvblk[1]) ? 0 : 1, qb = 1 - qa;
     ScCutSet();
+    tdbase();
     ScXfTables(cln_fvkey[qb]);
     vgd_xff_prep = true;
     ScSweep();
@@ -420,7 +423,9 @@ void RadiationVet::RingMoments() {
       cln_rqm = static_cast<int>(cln_fvblk[q] & 1);
       ScXfTables(cln_fvkey[q]);
       ScCutSet();
+      if (!fuse) tdbase();
       if (!fuse) ScSweepX1();
+      if (hr_td && p == nr) HrTdKeep();   // (hrflux_rays_td: the current set's I^n)
       if (cln_scmem) ScTopCopy();
       ClosureFromSc();
       // (Cartesian slab: the face sums are made in the sweep)
@@ -646,7 +651,10 @@ void RadiationVet::RingSets(const Real tc, const int cyc) {
     cln_fvkey.assign(ns, std::numeric_limits<Real>::quiet_NaN());
     cln_fvblk.assign(ns, 0);
     if (cln_ring) {
-      cln_fvdm.resize(ns);
+      // (never shrunk or moved: the dt_retry checkpoint holds its elements' addresses,
+      // made at the first save; a set count above ns is unused, cln_fvblk has ns)
+      cln_fvdm.reserve(RingK() + 1);
+      if (static_cast<int>(cln_fvdm.size()) < ns) cln_fvdm.resize(ns);
       for (int q = 0; q < ns; ++q) cln_fvdm[q] = DvceArray2D<Real>("cln_fvdm", ns*n, 4);
     }
   }

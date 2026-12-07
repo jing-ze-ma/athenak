@@ -526,19 +526,7 @@
           // last accepted build did not sweep the point). Its fixed point
           // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read;
           // tdq_ < 0: a build between accepted steps, I = I^n itself)
-          if (tdq_ != 0.0) {
-            const Real tl = tdq_*((ch0*dst > 1.0e-8) ? (1.0 - exp(-ch0*dst))/ch0 : dst);
-            const int it = i - tdb_, jt = j - wb, kt = k - wb;
-            Real g = tds_(m,it,jt,kt,d), a = 1.0;
-            if (!(g >= 0.0)) {   // (not swept at the last accept: S)
-              g = s0;
-            } else if (tdw_[0] > 0.0 && tdp_(m,it,jt,kt,d) >= 0.0) {
-              g = tdw_[1]*g - tdw_[2]*tdp_(m,it,jt,kt,d);
-              a = tdw_[0];
-              if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
-            }
-            iv = (tdq_ < 0.0) ? g : (iv + tl*g)/(1.0 + tl*a);
-          }
+          iv = tdk_.Step(iv, ch0, dst, s0, m, d, k, j, i);
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
           // (and from a fine side above a 1:2 x1 interface, ScX1Layer)
