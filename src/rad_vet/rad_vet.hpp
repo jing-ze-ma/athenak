@@ -439,6 +439,7 @@ class RadiationVet {
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit (sets
                                                          // t2_nfv, t2_rstd3)
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
+  int t2_ntd = 0;               // (cubed sphere: hrflux_rays_td's, after cln_fh's)
   int t2_rskip = 0;             // a file's ring channels read with the ring off
   bool t2_rstd3 = false;        // version-1 file: the fkin block is d only (no K1_d)
   int t2_rstv = 5;              // clean file version: <= 3 zero predictor / extrap2
@@ -659,7 +660,7 @@ class RadiationVet {
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void RingJump();
   void RingSolveSet();
-  void ClosureFill(const bool state = false);
+  void ClosureFill();
   void ClosureEddington();
   void FaceCoefficients();
   void AdvectiveCoefficients();
@@ -1815,6 +1816,51 @@ class RadiationVet {
   bool hr_tds2 = false, hr_tds2ok = false;   // (ok: this step's stage 2 solved)
   Real vgd_tdst[2] = {-1.0, -1.0};
   void HrTdStage1();
+  // (the sweeps' TD point step, one form for the sp/slab and cs sweeps (sweep body); q = 0
+  // (steady) in a set other than I^n's (vgd_tda, a rotated set: HrTdKeep takes its
+  // static sweep, CSCCOV's R1); q < 0: I^n itself)
+  struct ScTdK {
+    Real q = 0.0, w[3] = {0.0, 0.0, 0.0};
+    DvceArray5D<Real> a, p;
+    DvceArray1D<Real> nl;
+    int b = 0, wb = 0;
+    KOKKOS_INLINE_FUNCTION
+    Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
+              const int d, const int k, const int j, const int i) const {
+      if (q == 0.0) return iv;
+      const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
+      const int it = i - b, jt = j - wb, kt = k - wb;
+      Real g = a(m,it,jt,kt,d), aa = 1.0;
+      if (!(g >= 0.0)) {   // (not swept at the last accept: S)
+        g = s0;
+      } else if (w[0] > 0.0 && p(m,it,jt,kt,d) >= 0.0) {
+        g = w[1]*g - w[2]*p(m,it,jt,kt,d);
+        aa = w[0];
+        if (g < 0.0) {g = 0.0; Kokkos::atomic_add(&nl(0), 1.0);}
+      }
+      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl*aa);
+    }
+  };
+  ScTdK ScTd() const {
+    ScTdK t;
+    t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
+    for (int e = 0; e < 3; ++e) t.w[e] = vgd_tdw[e];
+    t.a = vgd_tds;
+    t.p = vgd_tdp;
+    t.nl = vgd_tdl;
+    t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
+    t.wb = vgd_w;
+    return t;
+  }
+  Real vgd_tda = 0.0;     // (the set of I^n: its vgd_alpha)
+  bool vgd_tdal = false;  // (local I^0, isotropic: the next kept build's set)
+  bool vgd_tds1 = false;  // (HrTdStage1's build: HrTdKeep makes the stage vector)
+  void HrTdKeep();
+  void HrTdStage1Vec();
+  // (restart channels: I^n, BDF2's I^{n-1} and dt_{n-1}, iw's E^n, vgd_tda)
+  int HrTdNch() const {return hr_tdb ? 2*vgd_n + 3 : vgd_n + 2;}
+  ScIView HrTdVi();
+  DvceArray1D<int> vgd_tdwi;   // (band ring: vgd_i's compact slabs, wi 0)
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
   void HrTdInit();

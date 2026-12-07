@@ -26,14 +26,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  // (hrflux_rays_td: q = 1/(c dt) (0: steady), I^n tds_; BDF2: I^{n-1} tdp_, weights tdw_,
-  // blends counted in tdl_)
-  const Real tdq_ = vgd_tdq;
-  auto tds_ = vgd_tds;
-  auto tdp_ = vgd_tdp;
-  const int tdb_ = indcs.is + vgd_tdb0;
-  const Real tdw_[3] = {vgd_tdw[0], vgd_tdw[1], vgd_tdw[2]};
-  auto tdl_ = vgd_tdl;
+  const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
   const CscK csc_ = csc_k;   // <rad_vet>/csc (rays/sc_csc.hpp): off in closure sweeps
   const bool cu_ = ScMarkRule() != 0;   // (the read marks: both sweeps' reads)
   auto dir_ = vgd_dir;
@@ -274,7 +267,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     using ScIV = decltype(vgd_i);
     auto mkx0 = [&](const ScDirV dir_, const ScWallV wl_, const ScMapV mp_,
                     const ScMrV mr_, const ScM3V m3_, const ScW3V w3_,
-                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_)) {
+                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_),
+                    const ScTdK tdk_) {
 #define VET_VGD_BODY_NAME bodyx
 #define VET_VGD_BODY_MIR 0
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
@@ -284,7 +278,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     };
     auto mkx1 = [&](const ScDirV dir_, const ScWallV wl_, const ScMapV mp_,
                     const ScMrV mr_, const ScM3V m3_, const ScW3V w3_,
-                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_)) {
+                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_),
+                    const ScTdK tdk_) {
 #define VET_VGD_BODY_NAME bodyx
 #define VET_VGD_BODY_MIR 1
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
@@ -316,9 +311,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #endif
     // both sets' gx-false closures in device memory (ScXffOk)
     using ScXb0T = decltype(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                 vgd_i VET_VGD_XRG(vgd_rgs)));
+                                 vgd_i VET_VGD_XRG(vgd_rgs), tdk_));
     using ScXb1T = decltype(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                 vgd_i VET_VGD_XRG(vgd_rgs)));
+                                 vgd_i VET_VGD_XRG(vgd_rgs), tdk_));
     const ScXb0T *xa0 = nullptr, *xq0 = nullptr;
     const ScXb1T *xa1 = nullptr, *xq1 = nullptr;
     if (xffs) {
@@ -330,16 +325,16 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #endif
       if (thm) {
         xa1 = ScClosureToDevice(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                     vgd_i VET_VGD_XRG(vgd_rgs)), bba);
+                                     vgd_i VET_VGD_XRG(vgd_rgs), tdk_), bba);
         xq1 = ScClosureToDevice(mkx1(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
                                      vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
-                                     VET_VGD_XRG(vgd_rgs_xb)), vgd_bbufx);
+                                     VET_VGD_XRG(vgd_rgs_xb), ScTdK{}), vgd_bbufx);
       } else {
         xa0 = ScClosureToDevice(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                     vgd_i VET_VGD_XRG(vgd_rgs)), bba);
+                                     vgd_i VET_VGD_XRG(vgd_rgs), tdk_), bba);
         xq0 = ScClosureToDevice(mkx0(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
                                      vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
-                                     VET_VGD_XRG(vgd_rgs_xb)), vgd_bbufx);
+                                     VET_VGD_XRG(vgd_rgs_xb), ScTdK{}), vgd_bbufx);
       }
     }
     const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
