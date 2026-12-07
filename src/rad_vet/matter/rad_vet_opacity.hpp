@@ -163,10 +163,10 @@ void VetOpacities(const int otype, const Real d, const Real t,
 
 template <class EosT>
 KOKKOS_INLINE_FUNCTION
-void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos, const Real
-                      d,
-                     const Real t, const Real kp, const Real ke, const Real kf,
-                     const Real ks, const Real rho_ref, const Real t_ref, const Real aa,
+void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
+                     const Real d, const Real t, const Real kp, const Real ke,
+                     const Real kf, const Real ks, const Real rho_ref, const Real t_ref,
+                     const Real aa,
                      const Real bb, Real &op, Real &oe, Real &of, Real &os) {
   if (otype == VET_OPAC_TABLE) {
     VetTableOpacities(ot, d, t, op, oe, of, os);

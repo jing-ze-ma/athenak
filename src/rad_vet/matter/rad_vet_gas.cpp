@@ -5,10 +5,7 @@
 //========================================================================================
 //! \file rad_vet_gas.cpp
 //! \brief fluid side of the VET module: ghost exchange and inversion after a write of
-//! the conserved fluid, near-floor gas cap, |B|^2/2, the opacity task and RSLA check.
-//!
-//!  called from: rad_vet_imex.cpp, rad_vet_steady.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_imex.cpp, rad_vet_init.cpp, rad_vet_ledger.cpp
+//! the conserved fluid, near-floor gas cap.
 
 #include <math.h>
 
@@ -77,12 +74,11 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void FloorCapMomentum
-//! \brief the floor-gas cap's |m|^2 msq of a cell momentum p (the cubed sphere: m2, m3
-//! covariant on the unit tangents, cos_cell c, so msq = m1^2 + (m2^2 - 2 c m2 m3 +
-//! m3^2)/(1 - c^2), the metric norm of the ceiling's |v|) and, with lz, its phi_hat f
-//! (spherical polar e3, Cartesian (-y, x)/R of the cell, the cubed sphere its covariant
-//! (0, f2, f3), GnomonicPhiHat), the part pf = m.phi_hat that carries L_z (the cubed
-//! sphere m_a phi^a) and the Cartesian arm R of the cell (else 0)
+//! \brief the floor-gas cap's msq = |m|^2 of a cell momentum p and, with lz, phi_hat f,
+//! the part pf = m.phi_hat that carries L_z and the Cartesian arm R (else 0).
+//! Cubed sphere: m2, m3 covariant on the unit tangents (cos_cell c), msq = m1^2 + (m2^2 -
+//! 2 c m2 m3 + m3^2)/(1 - c^2), f covariant (0, f2, f3) (GnomonicPhiHat), pf = m_a phi^a;
+//! spherical polar f = e3; Cartesian f = (-y, x)/R
 
 KOKKOS_INLINE_FUNCTION
 void FloorCapMomentum(const bool sph, const bool cub, const bool lz, const int pnl,
@@ -114,17 +110,14 @@ void FloorCapMomentum(const bool sph, const bool cub, const bool lz, const int p
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FloorGasCap
-//! \brief cap |v| and T_gas of near-floor gas (rho < fcap_rho) after
-//! the implicit solve, active cells, on the conserved state (FluidRefresh follows).
-//! The cap acts where the gas carries a negligible share of the energy (rho 4+ decades
-//! below the photosphere) and only there sets the CFL dt (hot, fast floor pockets).
-//! T <= T_rad mimics Compton equilibration, which the model has no term for.  Energy:
-//! the clipped kinetic energy and the excess internal energy go to E_rad,
-//! so gas + radiation energy is conserved per cell (chat = c).  Momentum is removed.
-//! floorcap_lz_spin: the whole velocity is capped (so |v| <= floorcap_v), and the L_z
-//! X it removes goes to the gas at or above floorcap_rho as one rigid rotation
-//! dOmega = X/I, I = sum rho V R^2 (both summed per cell, then in a fixed order:
-//! SumCells), its kinetic energy paid from the cell's E_rad: L_z and E exact.
+//! \brief caps |v| and T_gas of near-floor gas (rho < fcap_rho) after the implicit
+//! solve, on the conserved state of the active cells (FluidRefresh follows).
+//! The cap acts where the gas holds a negligible share of the energy, which would else
+//! set the CFL dt (hot, fast floor pockets). T <= T_rad mimics Compton equilibration.
+//! The clipped kinetic and excess internal energy go to E_rad (energy conserved per
+//! cell); momentum is removed. floorcap_lz_spin: the whole velocity is capped and the
+//! L_z X it removes goes to the gas at or above floorcap_rho as one rigid rotation
+//! dOmega = X/I, I = sum rho V R^2 (SumCells), its KE paid from E_rad: L_z and E exact.
 
 void RadiationVet::FloorGasCap() {
   if (!fl_on) return;
@@ -150,8 +143,7 @@ void RadiationVet::FloorGasCap() {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   auto cosc = cub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>("fcap_c",1,1,1);
   auto pnl = pmy_pack->pmb->mb_panel.d_view;
-  // the counters by the mesh cell volume, |dp| and L_z in the frame of y (CellVolume,
-  // LzArm)
+  // counters by the mesh cell volume, |dp| and L_z in the frame of y (CellVolume, LzArm)
   SolveArgs x = MakeArgs();
   // (floorcap_lz_spin: dOmega = X/I, from the state before the cap)
   const bool spn = fcap_spin;

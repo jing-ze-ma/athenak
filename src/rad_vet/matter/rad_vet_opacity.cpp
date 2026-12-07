@@ -5,9 +5,6 @@
 //========================================================================================
 //! \file rad_vet_opacity.cpp
 //! \brief the opacity task: rho kappa of the stage's gas (and |B|^2/2 under MHD).
-//!
-//!  called from: rad_vet_imex.cpp, rad_vet_newdt.cpp
-//!  calls into: rad_vet_newdt.cpp
 
 #include <cstdlib>
 #include <iostream>
@@ -30,8 +27,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::EmagBuild
-//! \brief |B|^2/2 per cell (incl. ghosts) of the field b1 + w (b0 - b1) -> emag0, with the
-//! MHD C2P's face average: w = 1 the current field b0, w = g sdirk2's stage-1 field
+//! \brief |B|^2/2 per cell (incl. ghosts) of the field b1 + w (b0 - b1) -> emag0, with
+//! the MHD C2P's face average: w = 1 the current field b0, w = g sdirk2's stage-1 field
 //! (Time2GasTime). No-op for hydro.
 
 void RadiationVet::EmagBuild(Real w) {
@@ -58,8 +55,8 @@ void RadiationVet::EmagBuild(Real w) {
   par_for("vet_emag", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     em(m,k,j,i) = csr ? VetEmagCs(b1f, b2f, b3f, ccl, csn, x1v, x1f, m, k, j, i) :
-                  VetEmagCell(b1f, b2f, b3f, sph, x1v, x1f, x2v, x2f, x3v, x3f, m, k, j,
-                              i);
+                  VetEmagCell(b1f, b2f, b3f, sph, x1v, x1f, x2v, x2f, x3v, x3f,
+                              m, k, j, i);
   });
 }
 
@@ -125,8 +122,7 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
       if (csk) {
         const Real c = ccl(m,k,j);
         const Real m2 = uh(m,IM2,k,j,i), m3 = uh(m,IM3,k,j,i);
-        ke_dens = CsKeMom(uh(m,IM1,k,j,i), m2, m3, c)
-                  /fmax(d, 1.0e-300);
+        ke_dens = CsKeMom(uh(m,IM1,k,j,i), m2, m3, c)/fmax(d, 1.0e-300);
       }
       Real eint = uh(m,IEN,k,j,i) - ke_dens;
       if (etg) eint -= d*phicc(m,k,j,i);
