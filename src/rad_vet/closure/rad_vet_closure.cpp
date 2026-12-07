@@ -875,16 +875,18 @@ void RadiationVet::HrTdBase() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRst
 //! \brief hrflux_rays_td: the restart's channels, cell-sized (-1 off the stored shells):
-//! I^n (vgd_tds); BDF2: then I^{n-1} (vgd_tdp) and dt_{n-1} in channel 2 n
+//! I^n (vgd_tds); BDF2: then I^{n-1} (vgd_tdp) and dt_{n-1} in channel 2 n.  mb >= 0 (a
+//! dump's writer, HrTdRstTo): MeshBlock mb's channels c0 .. c0 + nc - 1 alone
 
-void RadiationVet::HrTdRst() {
+void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   if (!vgd_tds.is_allocated()) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   const int js = id.js, ks = id.ks, is0 = id.is, b0 = id.is + vgd_tdb0;
   const bool b = hr_tdb;
   const int na = HrTdNch() - 1;   // (the last channels: iw's E^n, vgd_tda I^n's set)
-  Kokkos::realloc(vgd_tdr, nmb, na + 1, u0.extent_int(2), u0.extent_int(3),
+  const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
+  Kokkos::realloc(vgd_tdr, (mb < 0) ? nmb : 1, nq, u0.extent_int(2), u0.extent_int(3),
                   u0.extent_int(4));
   Kokkos::deep_copy(vgd_tdr, -1.0);
   auto vr = vgd_tdr;
@@ -892,18 +894,19 @@ void RadiationVet::HrTdRst() {
   auto tp = vgd_tdp;
   const Real dd = vgd_tdh, da = vgd_tda;
   auto iw_ = iw;
-  par_for("vet_hr_tdrw", DevExeSpace(), 0, nmb - 1, 0, u0.extent_int(2) - 1, 0,
+  par_for("vet_hr_tdrw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0, u0.extent_int(2) - 1, 0,
           u0.extent_int(3) - 1, 0, u0.extent_int(4) - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    vr(m,na-1,k,j,i) = iw_(m,VET_IW_EN,k,j,i);
-    vr(m,na,k,j,i) = da;
+    if (na - 1 >= q0 && na - 1 < q0 + nq) vr(m,na-1-q0,k,j,i) = iw_(m+m0,VET_IW_EN,k,j,i);
+    if (na >= q0 && na < q0 + nq) vr(m,na-q0,k,j,i) = da;
   });
-  par_for("vet_hr_tdr", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0, id.nx2 - 1,
-          0, id.nx3 - 1, 0, n - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-    vr(m,d,k+ks,j+js,i+b0) = ts(m,i,j,k,d);
-    if (b) vr(m,n+d,k+ks,j+js,i+b0) = tp(m,i,j,k,d);
-    if (b && d == 0 && i == 0 && j == 0 && k == 0) vr(m,2*n,ks,js,is0) = dd;
+  par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0, ts.extent_int(1) - 1, 0,
+          id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {
+    const int c = q + q0, ms = m + m0;
+    if (c < n) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
+    if (b && c >= n && c < 2*n) vr(m,q,k+ks,j+js,i+b0) = tp(ms,i,j,k,c-n);
+    if (b && c == 2*n && i == 0 && j == 0 && k == 0) vr(m,q,ks,js,is0) = dd;
   });
 }
 

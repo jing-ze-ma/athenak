@@ -1865,7 +1865,26 @@ class RadiationVet {
   void HrTdInit();
   void HrTdAccept();
   void HrTdCopy();
-  void HrTdRst();
+  void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
+  // (a dump's writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i),
+  // kHrTdRstC at a time through vgd_tdr (freed after): no cell-sized nmb x n-channel
+  // device scratch; false: no I^n yet, the caller writes RstFv's)
+  template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
+    if (!hr_td || !vgd_tds.is_allocated()) return false;
+    const int nc = dst.extent_int(0);
+    for (int c = 0; c < nc; c += kHrTdRstC) {
+      const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
+      HrTdRst(mb, q0 + c, cr.second - c);
+      Kokkos::deep_copy(Kokkos::subview(dst, cr, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
+                        Kokkos::subview(vgd_tdr, 0, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                        Kokkos::ALL));
+    }
+    vgd_tdr = DvceArray5D<Real>();
+    return true;
+  }
+  static constexpr int kHrTdRstC = 8;
+  // (the record's only ray channels are I^n's: restart.cpp may window them)
+  bool HrTdRstWin() const {return hr_td && vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
   bool csc_q0 = false;            // (hrflux: BuildClosure's steady sweep, q = 0)
   bool csc_st0 = false;           // (hrflux: the last sweep was a static one)

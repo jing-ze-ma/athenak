@@ -309,30 +309,41 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
       // staging, no host copy, no host memset)
       constexpr bool um =
           Kokkos::SpaceAccessibility<HostMemSpace, DevMemSpace>::accessible;
-      // (independent I/O, synchronous: one MeshBlock's buffer, packed and written
-      // MeshBlock by MeshBlock in WriteOutputFile)
-      const bool st = um && nfv == 0 && !IOWrapper::collective;
+      // (independent I/O, synchronous: one MeshBlock's buffer the device writes (the
+      // device array where the host reads device memory, else pinned host memory),
+      // packed and written MeshBlock by MeshBlock in WriteOutputFile, the rays' channels
+      // too (Time2RstPack): no host copy of the record)
+      const bool st = !IOWrapper::collective;
       const int nst = st ? 1 : nmb;
-      // (and, without ray intensities in the record, in windows of at most
-      // <job>/restart_window_mb and half of rad_vet's arena, dbuf)
+      // (and, without ray intensities in the record or with hrflux_rays_td's only, in
+      // windows of at most <job>/restart_window_mb and half of rad_vet's arena, dbuf)
       const double ns = static_cast<double>(nout1)*nout2*nout3;
       double nw = win_mb_*1048576.0/(sizeof(Real)*ns);
       const double na = 0.5*pradvet->marena.extent(0)/ns;
       if (na >= 1.0) nw = std::min(nw, na);
-      const int nwin = (st && pradvet->RstNfv() == 0) ?
+      const int nwin = (st && (pradvet->RstNfv() == 0 || pradvet->HrTdRstWin())) ?
           std::max(1, static_cast<int>(std::min(static_cast<double>(nct), nw))) : nct;
       if (um) {
         outarray_vett_d = dbuf("rst-vett-d", nst, nwin);
         outarray_vett = HostArray5D<Real>(outarray_vett_d.data(), nst, nwin, nout3,
                                           nout2,
                                          nout1);
+      } else if (st) {
+        vett_pin_ = Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace>("rst-vett-mb",
+            static_cast<size_t>(nwin)*nout3*nout2*nout1);
+        outarray_vett = HostArray5D<Real>(vett_pin_.data(), 1, nwin, nout3, nout2, nout1);
       } else {
         Kokkos::realloc(outarray_vett, nmb, nct, nout3, nout2, nout1);
       }
       Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> pin("rst-vett-mb",
-          um ? 0 : static_cast<size_t>(nc0)*nout3*nout2*nout1);
+          (um || st) ? 0 : static_cast<size_t>(nc0)*nout3*nout2*nout1);
       auto AL = Kokkos::ALL;
       for (int m = 0; m < ((nst < nmb || nwin < nct) ? 0 : nmb); ++m) {
+        if (st) {   // (one buffer holds the whole record: packed here, every channel)
+          DvceArray5D<Real> t(outarray_vett.data(), 1, nct, nout3, nout2, nout1);
+          pradvet->Time2RstPack(t, 1, m);
+          continue;
+        }
         DvceArray5D<Real> tmp(um ? outarray_vett_d.data() + outarray_vett_d.stride(0)*m
                               :
                               pin.data(), 1, nc0, nout3, nout2, nout1);
@@ -345,7 +356,8 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
         }
         auto fv = Kokkos::subview(outarray_vett, m, std::make_pair(nc0, nct), AL, AL,
                                   AL);
-        if (nfv > 0 && pradvet->RstFv().extent_int(0) > m) {
+        if (nfv > 0 && pradvet->HrTdRstTo(Kokkos::subview(fv, AL, AL, AL, AL), m)) {
+        } else if (nfv > 0 && pradvet->RstFv().extent_int(0) > m) {
           Kokkos::deep_copy(fv, Kokkos::subview(pradvet->RstFv(), m, AL, AL, AL,
                                                 AL));
         } else if (nfv > 0) {
@@ -1569,6 +1581,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       outarray_ams = outarray_pgs = outarray_fax = outarray_x1e = outarray_wpv =
       HostArray5D<Real>();
   outarray_vett_d = DvceArray5D<Real>();
+  vett_pin_ = decltype(vett_pin_)();
   rst_keep_.clear();
   outarray_vetf = outarray_vetf2 = outarray_vetf3 = outarray_wth = outarray_wtm =
       outarray_wdp = outarray_wdg = outarray_wdpm = outarray_wdgm = outarray_weh =

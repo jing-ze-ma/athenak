@@ -393,28 +393,26 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     if (cscz_z.extent_int(0) >= m0 + nmb) put(c, kCsczN, cscz_z, 0);
     c += kCsczN;
   }
-  // (a window that does not reach the rays' intensities: restart.cpp windows only a
-  // record without them)
-  if (w0 > 0 || w1 < c + RstNfv()) return;
-  // the sc rays' intensities the next build reads, last (unless a has no room for them:
-  // restart.cpp copies them itself)
-  if (a.extent_int(1) < c + RstNfv()) return;
-  if (RstCssc() && RstNfv() > 0) {   // (version 6: cln_fh; hrflux_rays_td: then I^n)
-    const int nfh = FhBuilt() ? 0 : 12;
-    auto af = Kokkos::subview(a, mb, std::make_pair(c, c + nfh), AL, AL, AL);
-    if (cln_fh.extent_int(0) >= m0 + nmb) {
-      Kokkos::deep_copy(af, Kokkos::subview(cln_fh, ms, AL, AL, AL, AL));
-    } else {
-      Kokkos::deep_copy(af, 0.0);
-    }
-    if (RstNfv() > nfh && RstFv().extent_int(0) >= m0 + nmb) {
-      Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(c + nfh, c + RstNfv()), AL,
-                                        AL, AL), Kokkos::subview(RstFv(), ms, AL, AL, AL, AL));
-    }
-  } else if (RstNfv() > 0 && RstFv().extent_int(0) >= m0 + nmb) {
-    Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(c, c + RstNfv()), AL, AL,
-                                      AL),
-                      Kokkos::subview(RstFv(), ms, AL, AL, AL, AL));
+  // the sc rays' intensities the next build reads, last: the cubed sphere's cln_fh (zeros
+  // before it is built), the rays' (RstFv), hrflux_rays_td's I^n (HrTdRstTo; on the
+  // cubed sphere after cln_fh's), each the part inside the window (restart.cpp streams
+  // the record in windows)
+  const int nr = RstNfv();
+  const int ntd = (hr_td && vgd_tds.is_allocated()) ? HrTdNch() : 0;
+  const int nfh = (RstCssc() && nr > 0) ? (FhBuilt() ? 0 : 12) : 0;
+  if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
+    put(c, nfh, cln_fh, 0);
+  } else if (nfh > 0 && std::max(c, w0) < std::min(c + nfh, w1)) {
+    Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(std::max(c, w0) - w0,
+                                      std::min(c + nfh, w1) - w0), AL, AL, AL), 0.0);
+  }
+  const int t0 = c + nr - ntd, lo = std::max(t0, w0), hi = std::min(c + nr, w1);
+  for (int m = 0; m < nmb && lo < hi; ++m) {
+    HrTdRstTo(Kokkos::subview(a, m, std::make_pair(lo - w0, hi - w0), AL, AL, AL), m0 + m,
+              lo - t0);
+  }
+  if (nr > nfh + ntd && RstFv().extent_int(0) >= m0 + nmb) {
+    put(c + nfh, nr - nfh - ntd, RstFv(), 0);
   }
 }
 
