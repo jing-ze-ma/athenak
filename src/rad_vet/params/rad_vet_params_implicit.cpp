@@ -82,8 +82,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
     recipe::Rule(pin, "rad_vet", "time_scheme", "sdirk2");
     pin->SetString("rad_vet", "time_scheme", "sdirk2");
   }
-  (void) pin->GetOrAddString("rad_vet","time_scheme",
-                             (h2ok && !global_variable::restart_run) ? "sdirk2" : "be");
+  (void) pin->GetOrAddString("rad_vet","time_scheme", h2ok ? "sdirk2" : "be");
   // be: every step on the sdirk2 path's backward-Euler solve (t2_beonly), on every mesh
   // and with every integrator
   t2_beonly = pin->GetString("rad_vet","time_scheme").compare("be") == 0;}

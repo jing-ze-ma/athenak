@@ -321,6 +321,9 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     fref_wsplit = fwb;
     fref_wsplit_auto = fref_wsplit;
     fref_wnsplit = (fw.compare("split") == 0);
+    // (split is auto that must resolve to split: the line runs as auto, no restart
+    // fallback)
+    if (fref_wnsplit) pin->SetString("rad_vet", "force_reference_work", "auto");
   }
   // the split work's stiff form (force_reference_work_stiff)
   fref_wstiff = fref_wsplit;

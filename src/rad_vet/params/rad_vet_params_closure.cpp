@@ -111,8 +111,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // sc: short characteristics, on a Cartesian mesh and (vgd_on) on spherical polar and
   // the cubed sphere.  An older name is read as sc only where it ran the same closure:
   // vet_sc on a Cartesian mesh, vet_col with vet_gd = true on a curved one
-  {std::string cl = pin->GetOrAddString("rad_vet","closure",
-                                        global_variable::restart_run ? "m1" : "sc");
+  {std::string cl = pin->GetOrAddString("rad_vet","closure","sc");
   if (cl.compare("sc") != 0) {
     const bool gd = sph_geom && pin->DoesParameterExist("rad_vet","vet_gd") &&
                     pin->GetBoolean("rad_vet","vet_gd");

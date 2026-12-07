@@ -54,7 +54,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   }
   chat = c_light;   // no reduced speed of light
   // transport: implicit only
-  {std::string tr = pin->GetOrAddString("rad_vet","transport","explicit");
+  {std::string tr = pin->GetOrAddString("rad_vet","transport","implicit");
   if (tr.compare("implicit") != 0) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/transport = '" << tr << "': only transport = implicit "
