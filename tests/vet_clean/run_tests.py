@@ -1764,8 +1764,8 @@ def t_cmdline_keys(c):
     a misspelt one stops the run (code 1) after the first cycle, as does a block that does
     not exist"""
     o = {'time/nlim': 2}
-    a = c.run('shell_sp.athinput', 'deck', dict(o, **{'rad_vet/gas_opac_passes': 1}))
-    b = c.run('shell_sp.athinput', 'cmd', o, args=['rad_vet/gas_opac_passes=1'])
+    a = c.run('shell_sp.athinput', 'deck', dict(o, **{'rad_vet/newton_maxit': 150}))
+    b = c.run('shell_sp.athinput', 'cmd', o, args=['rad_vet/newton_maxit=150'])
     out = dict(same=vett.compare_dirs(a, b)[1],
                note=open(os.path.join(b, 'run.log')).read().count('added from the command'))
     for t, k in (('typo', 'rad_vet/clean_stag_opac_pases=1'), ('block', 'rad_vett/x=1')):
@@ -2509,19 +2509,10 @@ def t_star_smoke(c):
     """the star_small deck (decks/star_small.athinput, 256 x 8 x 8; the decided production
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
-    CFL-step answer, whose time error is larger than the bound; dev_dt8: the same span at a
-    fixed dt/8 with force_reference_work_stiff on vs off, which agree there (the term changes
-    only the time error)."""
+    CFL-step answer, whose time error is larger than the bound."""
     d = star_run(c, 'run', {})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
     out['dev'], out['worst'] = star_dev(d, None)
-    lab, h = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
-    t20 = float(h[-1, lab.index('time')])
-    o = {'time/dt_fixed': t20/160, 'time/nlim': 165, 'time/tlim': t20,
-         'time/cfl_number': 2.0}
-    d1 = star_run(c, 'dt8_on', dict(o, **{'rad_vet/force_reference_work_stiff': 'true'}))
-    d0 = star_run(c, 'dt8_off', dict(o, **{'rad_vet/force_reference_work_stiff': 'false'}))
-    out['dev_dt8'] = star_dev(d0, d1)[0]
     return out
 
 

@@ -680,7 +680,7 @@ class RadiationVet {
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
-  int cln_optn = 3;             // gas_opac_passes: refreshed in passes < N
+  static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
   DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)
   DvceArray5D<Real> cln_csy;    // cubed sphere: CLN_CSY coefficients of the lateral sums
   bool cln_csyok = false;       //   cln_csy is of the current closure (no rebuild)

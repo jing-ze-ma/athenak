@@ -327,9 +327,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     fref_wsplit_auto = fref_wsplit;
     fref_wnsplit = (fw.compare("split") == 0);
   }
-  // force_reference_work_stiff (split only; default on, stored in the restart)
-  fref_wstiff = fref_wsplit &&
-                pin->GetOrAddBoolean("rad_vet", "force_reference_work_stiff", true);
+  // the split work's stiff form (force_reference_work_stiff)
+  fref_wstiff = fref_wsplit;
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {
     const std::string hi = pin->DoesParameterExist("time", "integrator") ?

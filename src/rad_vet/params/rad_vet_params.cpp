@@ -319,7 +319,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // C's ray boundary forms (VetBcInit) and the curved meshes' gd rays
     {"rad_vet/vet_bc_inner", "=auto"}, {"rad_vet/vet_gd_inner", "=auto"},
     {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "=true"},
-    {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"}};
+    {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"},
+    // opacities of the Newton passes 0, 1, 2, then frozen; the split work's stiff form
+    {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -474,8 +476,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
-    // gas_opac_passes: opacities of passes 0 .. N-1, then frozen
-    cln_optn = pin->GetOrAddInteger("rad_vet","gas_opac_passes",3);
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
