@@ -471,6 +471,9 @@ class Hydro : public WbRecon {
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);
   void DflMomentum();
+  // <hydro>/vceil_phi: v_phi above vceil capped, its L_z back to the ring (VphiCap)
+  bool use_vcap = false;
+  void VphiCap();
 
   void AddGravFlux(const DvceFaceFld4D<Real> &phi0, DvceFaceFld5D<Real> &flx);
   void AddGravEtot(const DvceArray4D<Real> &phicc0, DvceArray5D<Real> &cons,

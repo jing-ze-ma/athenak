@@ -627,6 +627,7 @@ TaskStatus Hydro::HydroSrcTerms(Driver *pdrive, int stage) {
   eint_ledger::Mark(pmy_pack->pmesh, "usrc_rest");
   if (use_dfl) DflMomentum();   // (after every momentum source of the stage)
   eint_ledger::Mark(pmy_pack->pmesh, "dfl");
+  if (use_vcap) VphiCap();   // (after DflMomentum: the stage's final momentum)
 
   return TaskStatus::complete;
 }
