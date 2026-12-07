@@ -6,8 +6,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_closure.hpp
-//! \brief Levermore's closure factor chi, the physical-boundary ghost fill (device inline).
-//! E, F_i lab-frame moments, f_i = F_i/(c E), |f| <= 1, n_i = f_i/|f|:
+//! \brief Levermore closure factor chi and the physical-boundary ghost fill (device
+//! inline). E, F_i lab-frame moments, f_i = F_i/(c E), |f| <= 1, n_i = f_i/|f|:
 //!   P_ij = E [ (1-chi)/2 delta_ij + (3 chi - 1)/2 n_i n_j ]
 
 #include <math.h>
@@ -17,8 +17,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn VetChi
-//! \brief Levermore's (1984) chi(|f|) = (3 + 4 f^2)/(5 + 2 sqrt(4 - 3 f^2)) (problem
-//! generators: initial states and exact solutions)
+//! \brief Levermore (1984) chi(|f|) = (3 + 4 f^2)/(5 + 2 sqrt(4 - 3 f^2)), used by the
+//! problem generators for initial states and exact solutions
 
 KOKKOS_INLINE_FUNCTION
 Real VetChi(const Real fnorm) {
@@ -30,8 +30,8 @@ Real VetChi(const Real fnorm) {
 
 //----------------------------------------------------------------------------------------
 //! \fn VetFillGhost
-//! \brief fill one physical-boundary ghost cell from the conserved moments of active
-//! cell (ka,ja,ia); shared by RadVetBCs and user BCs.
+//! \brief fill one physical-boundary ghost cell from active cell (ka,ja,ia); shared by
+//! RadVetBCs and user BCs.
 //! mode 0 = copy (outflow), 1 = reflect (flip normal flux), 2 = vacuum (dark ghost).
 //! inorm = 1,2,3 is the face-normal flux component; sgn = +1 if outgoing is +x.
 
@@ -54,9 +54,8 @@ void VetFillGhost(const DvceArray5D<Real> &u, const int m,
       f3 = -f3;
     }
   } else if (mode == 2) {
-    // vacuum: dark ghost (E = e_floor, F = 0), no incoming radiation. A beam at f = 1
-    // still leaves (HLL b_L = 0 for a dark state); the HLL flux then gives a
-    // Marshak-like F-E relation at the face. Copying the interior would let E float.
+    // vacuum: dark ghost (E = e_floor, F = 0), no incoming radiation; the HLL flux
+    // still lets a beam leave and gives a Marshak-like F-E relation at the face.
     (void) sgn;
     e = efl;
     f1 = 0.0;

@@ -27,7 +27,7 @@ KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const Real *q, const int m, const int k, const int j,
                   const int i, const int kb, const int nq = CLN_N) {
-  // (the staggered layout: no k+, InitArrays; nq = CLN_NQ: q also holds cs hrflux's k-)
+  // nq = CLN_NQ: q also holds the cs k- rows; a layout without k+ slots: see InitArrays
   const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
   if (q[CLN_J] > 0.0) {
     const Real ij = 1.0/q[CLN_J];
@@ -55,7 +55,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
     cs(m,CLN_J,k,j,i) = 0.0;
     valid(m,0,k,j,i) = 0.0;
   }
-  // (a fixed trip count: q's indices known at compile time, q in registers)
+  // fixed trip count: q indices known at compile time, q stays in registers
   for (int n = CLN_F2; n < CLN_KP; ++n) {
     if (n < ns && n < kb) cs(m,n,k,j,i) = q[n];
   }
@@ -78,7 +78,7 @@ void FaceVector(const SolveArgs &x, const DvceArray2D<Real> &x3f, const int dir,
     for (int c = 0; c < 3; ++c) a[c] = (c == dir) ? x.area[dir](m,k,j,i) : 0.0;
     return;
   }
-  // (a theta or phi face reads only its own angle: no j+1 (k+1) edge in 1-D (2-D))
+  // a theta (phi) face reads only its own angle: no j+1 (k+1) edge in 1-D (2-D)
   const Real r1 = x.x1f(m,i), r2 = x.x1f(m,i+1), t1 = x.x2f(m,j);
   const Real t2 = (dir == 1) ? t1 : x.x2f(m,j+1);
   const Real p1 = x3f(m,k), p2 = (dir == 2) ? p1 : x3f(m,k+1);
@@ -161,8 +161,8 @@ bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
   const Real m12 = a[1][1]*a[2][2] - a[1][2]*a[1][2];
   const Real det = a[0][0]*m12 - a[0][1]*(a[0][1]*a[2][2] - a[1][2]*a[0][2])
                    + a[0][2]*(a[0][1]*a[1][2] - a[1][1]*a[0][2]);
-  // (hk, cs hrflux: k+- about the families, P+-_b = n_b.k+-_b = <nu_b^2>+-, so
-  // 0 <= P+_b <= h+_b and 0 <= P-_b <= -h-_b)
+  // hk (cs): k+- about the families, P+-_b = n_b.k+-_b = <nu_b^2>+-, so
+  // 0 <= P+_b <= h+_b and 0 <= P-_b <= -h-_b
   Real nd[3][3];
   if (hk) CsFamily(x, m, k, j, i, nd);
   for (int b = 0; b < 3 && hk; ++b) {
