@@ -1,0 +1,26 @@
+2026-12-06 21:58:53 C3 panel start (TASK 07l)
+2026-12-06 21:58:53 athena_hrfC3_9c640f52d bsg T start
+2026-12-06 22:06:44 athena_hrfC3_9c640f52d bsg T done: 2026-12-06 22:06:44 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.560173e+02 cycle=594 time=1.000000e+05 dt=1.291348e+02
+2026-12-06 22:06:44 athena_hrfC3_9c640f52d bsg A start
+2026-12-06 22:13:40 athena_hrfC3_9c640f52d bsg A done: 2026-12-06 22:13:40 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=4.063509e+02 cycle=594 time=1.000000e+05 dt=1.440609e+02
+2026-12-06 22:13:40 athena_hrfC3_9c640f52d bsg C start
+2026-12-06 22:22:47 athena_hrfC3_9c640f52d bsg C done: 2026-12-06 22:22:46 rc=0 end: Terminating on time limit CW 0 WARNING 4 FATAL 0 last: elapsed=5.322078e+02 cycle=594 time=1.000000e+05 dt=1.440610e+02
+2026-12-06 22:22:47 athena_hrfC3_9c640f52d m35mms T start
+2026-12-06 22:27:38 athena_hrfC3_9c640f52d m35mms T done: 2026-12-06 22:27:38 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=2.769892e+02 cycle=250 time=3.000000e+03 dt=1.200762e+01
+2026-12-06 22:27:38 athena_hrfC3_9c640f52d m35mms A start
+2026-12-06 22:32:14 athena_hrfC3_9c640f52d m35mms A done: 2026-12-06 22:32:14 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=2.621740e+02 cycle=250 time=3.000000e+03 dt=1.200761e+01
+2026-12-06 22:32:14 athena_hrfC3_9c640f52d m35mms C start
+2026-12-06 22:38:22 athena_hrfC3_9c640f52d m35mms C done: 2026-12-06 22:38:21 rc=0 end: Terminating on time limit CW 0 WARNING 3 FATAL 0 last: elapsed=3.588746e+02 cycle=250 time=3.000000e+03 dt=1.200761e+01
+2026-12-06 22:38:22 athena_hrfC3_9c640f52d t9l62 T start
+2026-12-06 23:10:31 athena_hrfC3_9c640f52d t9l62 T done: 2026-12-06 23:10:31 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=1.915354e+03 cycle=517 time=5.000000e+04 dt=5.822197e+01
+2026-12-06 23:10:31 athena_hrfC3_9c640f52d t9l62 A start
+2026-12-06 23:37:54 athena_hrfC3_9c640f52d t9l62 A done: 2026-12-06 23:37:54 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=1.628260e+03 cycle=517 time=5.000000e+04 dt=6.030077e+01
+2026-12-06 23:37:54 athena_hrfC3_9c640f52d t9l62 C start
+2026-12-07 00:16:50 athena_hrfC3_9c640f52d t9l62 C done: 2026-12-07 00:16:50 rc=0 end: Terminating on time limit CW 0 WARNING 2 FATAL 0 last: elapsed=2.321559e+03 cycle=517 time=5.000000e+04 dt=6.030080e+01
+2026-12-07 00:16:50 athena_hrfC3_9c640f52d m35zams T start
+2026-12-07 00:18:42 athena_hrfC3_9c640f52d m35zams T done: 2026-12-07 00:18:41 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=8.785550e+01 cycle=202 time=7.000000e+02 dt=8.362345e-01
+2026-12-07 00:18:42 athena_hrfC3_9c640f52d m35zams A start
+2026-12-07 00:20:23 athena_hrfC3_9c640f52d m35zams A done: 2026-12-07 00:20:23 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=8.768711e+01 cycle=202 time=7.000000e+02 dt=8.363052e-01
+2026-12-07 00:20:23 athena_hrfC3_9c640f52d m35zams C start
+2026-12-07 00:22:34 athena_hrfC3_9c640f52d m35zams C done: 2026-12-07 00:22:34 rc=0 end: Terminating on time limit CW 0 WARNING 5 FATAL 0 last: elapsed=1.168556e+02 cycle=202 time=7.000000e+02 dt=8.363052e-01
+2026-12-07 00:22:34 ALL DONE
