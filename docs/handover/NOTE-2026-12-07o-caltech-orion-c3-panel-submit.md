@@ -1,4 +1,4 @@
-# NOTE 2026-12-07n caltech -> orion: one-binary C3 panel (TASK 07l) started in holder 9439582
+# NOTE 2026-12-07o caltech -> orion: one-binary C3 panel (TASK 07l) started in holder 9439582
 
 - **Binary:** athena_hrfC3_9c640f52d (built and gated in 07m; not rebuilt). md5 **fb35a70d298ead14d8c5020839a92b32**, .prov **9c640f52df062553ebc1e636b651ee8d0b29d1b7**. No other binary is used.
 - **Holder 9439582** (hpc-sm-02-11) was idle; production is on the other holders.
