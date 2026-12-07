@@ -1927,6 +1927,7 @@ class RadiationVet {
   bool hr_pcc = false;            // (hrflux_pc_columns, cln_pcsetup)
   bool hr_bud = false;            // (hrflux_budget: PassSetup cln_bon)
   bool hr_p0b = false;            // (hrflux_pass0_budget: PassSolve's pass 0 norm)
+  bool hr_pct = false;            // (hrflux_pass_contract: PassSettled)
   // (CscBin: per shell list range (codes, c0, c1) its S > 1 items, by shell from offset
   // second[l])
   std::map<std::array<int64_t, 3>, std::pair<DvceArray1D<int>, std::vector<int>>> csc_bin;

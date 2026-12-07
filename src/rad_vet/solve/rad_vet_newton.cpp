@@ -940,7 +940,14 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   // (clean_stag_fwork: pass 0's rows hold F^H, the F solve's F only from pass 1 on, so
   // pass 0 is not the scheme's system and cannot be the last; a converged start would
   // else write back after 0 linear iterations against F^H)
-  if (p.Settled(p.de, p.de0, cln_fe) && p.Settled(p.dv, p.dv0, cln_fv) &&
+  // hrflux_pass_contract (budget passes): also settled when the remaining correction the
+  // contraction r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance
+  const bool ct = hr_pct && cln_bon && p.n > 0;
+  auto rem = [&](const Real d, const Real d0) {
+    return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
+  };
+  if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
+      (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
       !(p.clos1 && p.n == 0) && !(cln_fwork && p.n == 0)) {
     p.converged = true;
     return true;
