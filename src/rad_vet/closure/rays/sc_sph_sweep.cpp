@@ -59,7 +59,7 @@ void RadiationVet::ScSweep() {
     return;
   }
   // closure_consistency: the face sums in the sweep (rays/sc_sph_facesum.cpp)
-  vgd_spfs = ScSpFsOn() && !vgd_tdnm;   // (hrflux_rays_td's sdirk2 accept: no face sums)
+  vgd_spfs = ScSpFsOn() && !vgd_tdnm;   // (the sdirk2 accept: no face sums)
   if (vgd_spfs) {
     ScSweepSpFs();
     return;

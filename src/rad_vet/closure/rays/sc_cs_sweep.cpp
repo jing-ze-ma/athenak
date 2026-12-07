@@ -81,7 +81,7 @@ void RadiationVet::ScCsSweepT() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
+  const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mr;
@@ -386,7 +386,7 @@ void RadiationVet::ScCsSweepT() {
             const int x = si_(es0 + o);
             const int e = x/n, d = x - e*n;
             // (a cell sent to several partners is listed once per partner: computed
-            // once, its stamp negated; csc's mode 3 updates its state in place)
+            // once, its stamp negated)
             if (Kokkos::atomic_compare_exchange(&est_(S_(e,0), S_(e,1) - ks, S_(e,2) - js,
                                                       d), sid_, -sid_) != sid_) {return;}
             shell_(S_(e,0), S_(e,1), S_(e,2), d, true);
@@ -416,7 +416,7 @@ void RadiationVet::ScCsSweepT() {
           auto dir_ = vgd_tabd.dir;
           auto mr_ = vgd_tabd.mr;
           auto vi_ = vgd_i_xb;
-          const ScTdK tdk_{};   // (hrflux_rays_td: the next set steady, HrTdKeep)
+          const ScTdK tdk_{};   // (the TD rays: the next set steady, HrTdKeep)
           auto rgs_ = vgd_rgs_xb;
           auto msk_ = vgd_cscl[(xcurb >= 0) ? xcurb : vgd_cscur].msk;
 #define VET_VGDCS_SHELL_NAME shellx_

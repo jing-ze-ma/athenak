@@ -34,8 +34,7 @@ namespace radvet {
 
 void RadiationVet::ScSource() {
   VetRaySource();
-  // from the first shell up (gd sweep), or every shell for the clean scheme, whose rays
-  // and closure read the whole column
+  // every shell: the rays and the closure read the whole column
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int og = vgd_w - indcs.ng, ok = vgd_w - indcs.ks, x1g = (vgd_nb1 > 1) ? 1 : 0;
   const int cut = 0;
@@ -93,8 +92,8 @@ void RadiationVet::ScBuild() {
   // directions and re-converge there
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
                                   : RotAngle(pmy_pack->pmesh->ncycle);
-  // no vet_rotate_avg or cross-fade here: the clean scheme sweeps rotating sets on its
-  // ring (RingMoments); without ring they are refused (InitArrays)
+  // no vet_rotate_avg here: rotating sets are swept on the ring (RingMoments); without
+  // the ring they are refused (InitArrays)
   if (al != vgd_alpha) {
     Kokkos::Timer tt;
     ScTables(al);
@@ -113,7 +112,7 @@ void RadiationVet::ScSweepPost() {
   // the per-shell halo makes one sweep exact
   vgd_cur = DevExeSpace();
   ScCutSet();
-  if (hr_td) {   // (hrflux_rays_td: I^n's shells)
+  if (hr_td) {   // (the TD rays: I^n's shells)
     if (vgd_tds.is_allocated()) {HrTdBase();} else {HrTdInit();}
   }
   tm.reset();
