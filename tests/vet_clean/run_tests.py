@@ -52,12 +52,9 @@ class Ctx:
         overrides go into every fresh run (the test's own overrides win); a restart takes
         only the test's own overrides, so the --keys never override what the restart file
         stored from the run it continues; a --keys key of a block the run has not is left
-        out (a radiation key on a hydro / MHD deck).  Under --keys rad_vet/hrflux=true the
-        trunk's face F solve keys (HR_OFF) are not named: hrflux has no F solve and stops
-        on a named one."""
-        own = dict(over or {})
-        if self.keys.get('rad_vet/hrflux') == 'true':
-            own = {k: v for k, v in own.items() if k not in HR_OFF}
+        out (a radiation key on a hydro / MHD deck).  The trunk's face F solve keys (HR_OFF)
+        are not named: C has no F solve and stops on a named one."""
+        own = {k: v for k, v in (over or {}).items() if k not in HR_OFF}
         blk = {k.split('/')[0] for k in own} | (set() if restart else set(re.findall(
             r'^\s*<(\w+)>', open(os.path.join(DECKS, deck)).read(), re.M)))
         over = dict({k: v for k, v in self.keys.items() if k.split('/')[0] in blk}, **own)
@@ -382,9 +379,8 @@ def t_layer_spin(c):
     """star_small on the production BSG's layers (layer_f 2:1:2, rows 1:2:1, blocks of 64
     along x1; floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: the largest
     |v_phi| of the first coarse row (i 192) over that of the rows two cells below and
-    above it (v3_ratio; LayerTorque's L_z is lz_spin's rigid rotation, no interface cell
-    kicked); 5 cycles + a restart bitwise (maxdiff_restart); lz_spin = false a named FATAL
-    (fatal); no CLEAN WARNING."""
+    above it (v3_ratio; the cell F rows' force, no interface cell kicked); 5 cycles + a
+    restart bitwise (maxdiff_restart); no CLEAN WARNING."""
     o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
          'hydro/merge_lat_diag': None, 'problem/star_ic_profile_seed_group': 'false',
          'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
@@ -405,15 +401,7 @@ def t_layer_spin(c):
     out = dict(v3_ratio=v[:, :, 192].max()/max(v[:, :, 190].max(), v[:, :, 194].max()),
                maxdiff_restart=vett.compare_dirs(a, r, last_only=True)[1],
                warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                            for d in (a, r)), fatal=0)
-    try:   # (hrflux: no LayerTorque, lz_spin = false is allowed: the check is skipped)
-        if c.keys.get('rad_vet/hrflux', 'false') == 'true':
-            out['fatal'] = 1
-        else:
-            star_run(c, 'nospin', dict(o, **{'time/nlim': 1, 'rad_vet/lz_spin': 'false'}))
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'nospin', 'run.log')).read()
-        out['fatal'] = int('FATAL' in log and 'lz_spin = false on a layered' in log)
+                            for d in (a, r)))
     return out
 
 
@@ -2562,17 +2550,16 @@ def t_x1_blocks_star(c):
                              for d in (a, b, b2, r)))
 
 
-def star_dev(d, ref, tag=''):
+def star_dev(d, ref):
     """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
-    run directory, or None: ref/star_smoke<tag>.*.hst) -> (dev, worst column).  tag
-    @hrflux / @hrflux_td: that path's own stored history, and L_intE in place of L_int (its
-    face F is the energy flux, the trunk's the face momentum)"""
+    run directory, or None: ref/star_smoke.*.hst) -> (dev, worst column).  Against the
+    stored history L_intE replaces L_int (the face F f0x1 is the energy flux)"""
     dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
-        cols = [q for q in cols if not (tag and q == 'L_int')]
+        cols = [q for q in cols if not (ref is None and q == 'L_int')]
         lab, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % kind))
         rl, r = vett.read_hst(os.path.join(ref, 'bsg3d.%s.hst' % kind) if ref else
-                              os.path.join(HERE, 'ref', 'star_smoke%s.%s.hst' % (tag, kind)))
+                              os.path.join(HERE, 'ref', 'star_smoke.%s.hst' % kind))
         if a.shape != r.shape:
             raise RuntimeError('%s history: %s rows x columns, reference %s' % (
                 kind, a.shape, r.shape))
@@ -2593,10 +2580,7 @@ def t_star_smoke(c):
     only the time error)."""
     d = star_run(c, 'run', {})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
-    hr = c.keys.get('rad_vet/hrflux') == 'true'   # (a path's own history, star_dev)
-    tag = ('@hrflux_td' if c.keys.get('rad_vet/hrflux_rays_td') == 'true' else '@hrflux'
-           ) if hr else ''
-    out['dev'], out['worst'] = star_dev(d, None, tag)
+    out['dev'], out['worst'] = star_dev(d, None)
     lab, h = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
     t20 = float(h[-1, lab.index('time')])
     o = {'time/dt_fixed': t20/160, 'time/nlim': 165, 'time/tlim': t20,
@@ -3020,11 +3004,8 @@ def one(a, name, fn):
     c = Ctx(a, name)
     try:
         res = fn(c)
-        ref = c.ref   # (hrflux: no cone, no fwb; their counts are 0, not bounded below)
-        if c.keys.get('rad_vet/hrflux') == 'true':   # (a path's own criteria: <name>@path)
-            ref = REF.get(name + ('@hrflux_td' if c.keys.get('rad_vet/hrflux_rays_td') ==
-                                  'true' else '@hrflux'), ref)
-        if c.keys.get('rad_vet/hrflux') == 'true' and 'min' in ref:
+        ref = c.ref   # (C: no cone, no fwb; their counts are 0, not bounded below)
+        if 'min' in ref:
             ref = dict(ref, min={k: v for k, v in ref['min'].items() if k not in HR_NA})
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
