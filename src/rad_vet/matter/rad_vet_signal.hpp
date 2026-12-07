@@ -30,6 +30,7 @@ struct RssArgs {
   CsGeoArrays gn;
 };
 
+//! \fn RssSetup
 //! \brief RssArgs of <blk>/rad_signal_speed = on (FATAL without a <rad_vet> block)
 inline RssArgs RssSetup(MeshBlockPack *pp, const std::string &blk, const bool on,
                         const bool inertia, const bool diff, const bool phase) {
@@ -54,6 +55,7 @@ inline RssArgs RssSetup(MeshBlockPack *pp, const std::string &blk, const bool on
   return r;
 }
 
+//! \fn FloorCourantRho
 //! \brief <rad_vet>/floorcap_rho for <blk>/dt_floor_courant (dfc > 0), else 0
 inline Real FloorCourantRho(MeshBlockPack *pp, const std::string &blk, const Real dfc) {
   if (dfc <= 0.0) {return 0.0;}
@@ -81,7 +83,7 @@ void RssSpeed2(const RssArgs &r, const EOS_Data &eos, const bool cub,
   for (int a = 0; a < 3; ++a) dd[a] = 1.0/3.0;
   er = fmax(r.erad(m,VET_E,k,j,i), 0.0);
   // diagonal of the Eddington tensor, D_dd = P_dd/E
-  if (r.mode >= 4) {   // (5: clean's cln_s, 0 before its first closure: 1/3)
+  if (r.mode >= 4) {   // (5: cln_s, 0 before its first closure: 1/3)
     const int d0 = (r.mode == 5) ? CLN_D11 : VETRAY_D11;
     if (r.mode == 4 || r.vcel(m,d0,k,j,i) > 0.0) {
       for (int a = 0; a < 3; ++a) {

@@ -1,7 +1,7 @@
 #ifndef RAD_VET_RAD_VET_FLUID_HPP_
 #define RAD_VET_RAD_VET_FLUID_HPP_
 //========================================================================================
-// AthenaXXX astrophysical plasma code
+// AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
@@ -24,6 +24,8 @@
 
 namespace radvet {
 
+//! \struct FluidRef
+//! \brief handles, flags and EOS of the fluid (<hydro> or <mhd>)
 struct FluidRef {
   hydro::Hydro *ph = nullptr;
   mhd::MHD *pm = nullptr;
@@ -102,7 +104,7 @@ struct FaceMix {
 //! \fn Real VetEmagCell
 //! \brief |B|^2/2 of the cell field, averaged from faces exactly as the MHD ConsToPrim
 //! does (sph: x_v-weighted; else plain means); the cubed sphere takes VetEmagCs.
-//! A hydro caller may pass any 4-D View as never-read face arrays; F is a View or FaceMix.
+//! A hydro caller may pass any 4-D View as never-read face arrays; F: View or FaceMix.
 
 template <class F>
 KOKKOS_INLINE_FUNCTION

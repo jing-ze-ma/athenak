@@ -31,7 +31,7 @@ Real CsArm(const SolveArgs &x, const int q, const int m, const int kf, const int
 //! \fn void CsVector
 //! \brief cubed sphere: the cell vector u from its six face projections p (c = w p,
 //! face 2 q + s) by weighted least squares, (sum w n n^T) u = sum c n; exact for uniform
-//! u.  clean_stag_csvec_radial: lateral normals less their r_hat part (radial u exact)
+//! u; lateral normals less their r_hat part (radial u exact)
 
 KOKKOS_INLINE_FUNCTION
 void CsVector(const SolveArgs &x, const int m, const int k, const int j,
@@ -69,6 +69,7 @@ void CsVector(const SolveArgs &x, const int m, const int k, const int j,
   for (int t = 0; t < 3; ++t) u[t] = (ca[0][t]*b[0] + ca[1][t]*b[1] + ca[2][t]*b[2])/det;
 }
 
+//! \fn void CellVector
 //! \brief cell vector u from its six face values c: the mean of each family's two
 //! faces; on the cubed sphere CsVector with unit weights
 
@@ -84,9 +85,10 @@ void CellVector(const SolveArgs &x, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceShare
 //! \brief cell (k,j,i)'s share of its face's (side 0 low, 1 high) momentum term (normal
-//! to dir): half, or (clean_stag_split) by chi: chi_c/(chi_L + chi_R), on curvilinear
-//! meshes each half cell its absorption of V_f F
+//! to dir): half, or (x.hi) by chi, chi_c/(chi_L + chi_R); on curvilinear meshes each
+//! half cell its absorption of V_f F
 
 KOKKOS_INLINE_FUNCTION
 Real FaceShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -108,7 +110,7 @@ Real FaceShare(const SolveArgs &x, const int dir, const int m, const int k, cons
 //! \fn Real FaceMomentumChange
 //! \brief momentum the radiation gives cell (k,j,i) along dir over the stage, in
 //! conservative form: per face -[(F - G)/c^2 + h div(D E)], shared half and half
-//! (clean_stag_split: by chi).  cf, wf: each face's term and weight; tq: its whole term
+//! (FaceShare).  cf, wf: each face's term and weight; tq: its whole term
 
 template <bool kFs = false>
 KOKKOS_INLINE_FUNCTION
@@ -142,11 +144,10 @@ Real FaceMomentumChange(const SolveArgs &x, const int e, const int dir, const in
                     (fs ? x.h*x.fc[dir](m,CLF_N+1,kf,jf,iff) : 0.0));
     if (tq) tq[side] = tu;
     Real t = wt*tu;
-    // (mcl, the Newton passes: the conservative term equals the face's absorption
-    // h chi_f F/c only where the iterate's F satisfies its equation; capped there at the
-    // force of a realisable flux, |F| <= c E, as the production deposit, so that a lagged
-    // F does not kick floor gas to ~c; the write-back keeps the conservative term, with
-    // update_mcap the capped one, whose work the E row paid)
+    // (mcl, the Newton passes: the term equals the face's absorption h chi_f F/c only
+    // where the iterate's F satisfies its equation; capped at the force of a realisable
+    // flux |F| <= c E, so a lagged F does not kick floor gas to ~c; the write-back keeps
+    // the conservative term, with update_mcap the capped one)
     if (x.mcl) {
       const Real cap = wt*(1.0/x.fc[dir](m,CLF_TH,kf,jf,iff) - 1.0)/x.c*
                        fmax(fmax(x.w(m,e,kf,jf,iff), x.w(m,e,kf-dk,jf-dj,iff-di)), 0.0);
@@ -215,6 +216,7 @@ Real CsFrame(const SolveArgs &x, const int m, const int k, const int j, const in
   return x.x1v(m,i)*rho;
 }
 
+//! \fn Real LzArm
 //! \brief the arm R of L_z = R p_phi of a cell vector p in the frame of y: spherical
 //! polar x1v sin(theta), the cubed sphere CsFrame's; Cartesian |(x, y)| with the
 //! cell centres of lz_spin, else 0
@@ -351,8 +353,8 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 
 //----------------------------------------------------------------------------------------
 //! \fn void HcTauW
-//! \brief clean_face_hctau / clean_face_jse: weights of a cell value interpolated
-//! linearly in optical depth to the face, wl = tau_R/(tau_L + tau_R) (half-cell depths),
+//! \brief weights of a cell value interpolated to the face linearly in optical depth,
+//! wl = tau_R/(tau_L + tau_R) (half-cell depths),
 //! times (r/r_f)^2 on radial faces; tg: tau_L, tau_R and the two (r/r_f)^2
 
 KOKKOS_INLINE_FUNCTION
@@ -429,6 +431,7 @@ Real PredictE(const Real e0, const Real de) {
   return (e0 + de > 0.0) ? e0 + de : ((e0 > 0.0) ? e0*exp(de/e0) : 0.0);
 }
 
+//! \fn ZalesakCapWarn
 //! \brief warn when the Zalesak rounds hit their cap unconverged (E not bounded)
 inline void ZalesakCapWarn(const char *who, const int cycle, const int t2s) {
   if (global_variable::my_rank == 0) {
@@ -454,6 +457,7 @@ static void FaceFrameGasMomentum(const SolveArgs &x, const DvceArray5D<Real> &uh
   for (int b = 0; b < 3; ++b) p[b] = y[0]*q[0][b] + y[1]*q[1][b] + y[2]*q[2][b];
 }
 
+//! \fn void ToHydroFrame
 //! \brief staggered: v from FaceFrameGasMomentum's components to the hydro's (changed on
 //! the cubed sphere only)
 
@@ -493,10 +497,8 @@ static void RefForce(const SolveArgs &x, const int fref,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrBeta
-//! \brief hrflux: the beta term of the cell F row of component d,
-//! beta_d (kP a T^4 - kE E), E of work vector e (Ma et al. 2025, eq. 57; the trunk's face
-//! rows, FaceWeights and FaceSource): the momentum of a moving cell's emission less its
-//! absorption
+//! \brief the beta term of the cell F row of component d, beta_d (kP a T^4 - kE E), E of
+//! work vector e (Ma et al. 2025, eq. 57): a moving cell's emission less its absorption
 
 KOKKOS_INLINE_FUNCTION
 Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
@@ -507,21 +509,20 @@ Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int
 
 //----------------------------------------------------------------------------------------
 //! \fn void CellMomentumChange
-//! \brief staggered: the radiation's momentum change of cell (k,j,i) over the stage, the
-//! cell's shares of its faces' absorption (FaceMomentumChange; mag: the terms' size), in
-//! FaceFrameGasMomentum's components.
-//! Cubed sphere: the face changes combine by CsVector (weights 1/2).  Lateral
-//! faces are no phi faces, so L_z does not telescope: dlz = -V R (dF_phi/c^2 + dp_phi) is
-//! booked as the radiation's (LzBook).  3-D spherical polar: dlz of the phi faces,
-//! which telescopes to the L_z crossing the boundaries.
+//! \brief the radiation's momentum change of cell (k,j,i) over the stage in
+//! FaceFrameGasMomentum's components (mag: the terms' size). x.hr: the cell F rows'
+//! absorption; else the cell's shares of its faces' (FaceMomentumChange), on the cubed
+//! sphere combined by CsVector (weights 1/2) with dlz = -V R (dF_phi/c^2 + dp_phi) booked
+//! as the radiation's (LzBook; lateral faces are no phi faces); 3-D spherical polar: dlz
+//! of the phi faces, which telescopes to the L_z crossing the boundaries.
 
 template <bool kFs = false>
 KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
                                const int j, const int i, Real dm[3], Real mag[3],
                                Real *dlz = nullptr) {
-  // (hrflux: the gas takes the cell F rows' absorption h chi_T F/c; cs: hr_f
-  // Cartesian, as the face terms' dm below: the callers take it to the hydro's)
+  // the gas takes the cell F rows' absorption h chi_T F/c (cs: hr_f Cartesian; the
+  // callers take it to the hydro's)
   if (x.hr) {
     // (the cell F row's source, h chi_T (F - a E)/c less h HrBeta)
     for (int d = 0; d < 3; ++d) {
@@ -529,9 +530,9 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
       dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
       if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
     }
-    if (x.cub) {   // (cs: as the trunk's CsVector, the part along the x1 faces' normal K
-      // (the cell's solid-angle centroid) goes along r_hat, c/(K.r_hat); in the meridional
-      // plane, so the phi part and L_z stay exact)
+    if (x.cub) {   // (as CsVector: the part along the x1 faces' normal K (the cell's
+      // solid-angle centroid) goes along r_hat, c/(K.r_hat), in the meridional plane:
+      // the phi part and L_z stay exact)
       Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
       CsFrame(x, m, k, j, i, q);
       for (int c = 0; c < 3; ++c) {
@@ -544,8 +545,8 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
       f[1] -= a*kc[1]/kn;
       for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
     }
-    // (mag: the size of the row's terms, as the trunk's below: its faces' h D E/dx, so
-    // the passes' |dv| test has the trunk's scale, not the net force's)
+    // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
+    // test has the terms' scale, not the net force's)
     for (int d = 0; d < 3; ++d) {
       mag[d] = fabs(dm[d]);
       const int dk = (d == 2), dj = (d == 1), di = (d == 0);
