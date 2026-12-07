@@ -302,10 +302,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // hrflux_pi_tau (opt-in, read when named): HrPi's (1 - w) D E at the face linear in
-  // optical depth (the trunk's HcTauW), not the cells' mean: a 2:1 radial cell jump
-  hr_pt = csc_hr && pin->DoesParameterExist("rad_vet","hrflux_pi_tau") &&
-          pin->GetBoolean("rad_vet","hrflux_pi_tau");
+  // hrflux_pi_tau (hrflux; default true, USER 12-07): HrPi's (1 - w) D E at the face linear
+  // in optical depth (the trunk's HcTauW), not the cells' mean: a 2:1 radial cell jump
+  hr_pt = csc_hr && (!pin->DoesParameterExist("rad_vet","hrflux_pi_tau") ||
+                     pin->GetBoolean("rad_vet","hrflux_pi_tau"));
   // hrflux_expo (opt-in, read when named; LITAPPLY): the telegraph faces' exact
   // exponential factors over h (Stone, Mihalas & Norman 1992 eq. 26), HrTh
   hr_ex = pin->DoesParameterExist("rad_vet","hrflux_expo") &&
