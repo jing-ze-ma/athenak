@@ -280,7 +280,7 @@ constexpr int CLW_Z = 35;
 constexpr int CLW_TM = 36;   // mg: coefficients of E_{j-1}, E_{j+1}, E_{k-1}, E_{k+1} (4)
 constexpr int CLW_L = 40;    // cubed sphere: lateral stress sums Y of face family q at
                              // CLW_L + 3 q (CsLateralStress)
-constexpr int CLW_SE = 49;   // newton_conv = budget: gross terms S of the E and gas rows
+constexpr int CLW_SE = 49;   // the budget: gross terms S of the E and gas rows
 constexpr int CLW_SG = 50;   //   (their scales), the weighted B and a preconditioner
 constexpr int CLW_BW = 51;   //   input (SolveBiCGStab)
 constexpr int CLW_PW = 52;

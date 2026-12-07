@@ -151,15 +151,10 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   fl_mhd = have_mhd;
   coupling = pin->GetOrAddBoolean("rad_vet","coupling",!opac_zero);
   gas_feedback = pin->GetOrAddBoolean("rad_vet","gas_feedback",true);
-  // debug switch (see rad_vet.hpp)
-  dbg_gas_force = pin->GetOrAddBoolean("rad_vet","dbg_gas_force",true);
-  if (!dbg_gas_force && global_variable::my_rank == 0) {
-    std::cout << "### WARNING: <rad_vet> DEBUG switch dbg_gas_force = false is active"
-              << " -- this is not a physical configuration" << std::endl;
-  }
   // removed debug switches: only their production values
   {const std::pair<const char *, bool> rm[] = {{"opac_freeze", false},
-       {"dbg_gas_heat", true}, {"dbg_gas_force_trans", true}};
+       {"dbg_gas_heat", true}, {"dbg_gas_force", true},
+       {"dbg_gas_force_trans", true}};
   for (const auto &r : rm) {
     if (pin->DoesParameterExist("rad_vet", r.first) &&
         pin->GetBoolean("rad_vet", r.first) != r.second) {

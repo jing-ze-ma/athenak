@@ -316,7 +316,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       x.w(m,CLW_XW,k,j,i) = work;
     }
     x.w(m,CLW_X,k,j,i) = x.w(m,CLW_EK,k,j,i);
-    if (!bud) return;   // newton_conv = budget: the gross terms of the E and gas rows
+    if (!bud) return;   // the budget: the gross terms of the E and gas rows
     const Real xc = hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) + hckp*arad_*SQR(SQR(t)) +
                     fabs(work) + fabs(sb);
     // face flux scale: the old vector's, at least what the cell's E can stream through
@@ -336,7 +336,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
-  LayerSlopeRHS();   // (every pass: not only with newton_conv = budget)
+  LayerSlopeRHS();   // (every pass: not only the budget passes)
   if (!bud) return;
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;

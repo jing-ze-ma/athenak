@@ -289,6 +289,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_pass0_budget", "=false"}, {"rad_vet/hrflux_sweeps", "=1"},
     {"rad_vet/hrflux_kappa_max", "x"}, {"rad_vet/hrflux_pc_columns", "x"},
     {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/hrflux_table_mb", "x"},
+    // the Newton passes: the budget norm (max norm, closure pass held to 0.1
+    // newton_conv_max); the gd wall ghosts from the 3 nearest directions
+    {"rad_vet/newton_conv", "=budget"}, {"rad_vet/newton_closure_budget", "=true"},
+    {"rad_vet/newton_maxnorm", "=true"}, {"rad_vet/vet_gd_wall_interp", "=true"},
     {"rad_vet/csc", "=false"},
     {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
     // face F solve and its bounds: removed (the face fluxes are the half ranges')
@@ -513,15 +517,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       std::istringstream is(pin->GetString("rad_vet", "lz_ledger_rbt"));
       is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf;
     }
-    // newton_closure_budget (false: strict norm): a pass whose iterate gives the next
-    // pass's closure is held to 0.1 newton_conv_max in the budget's norm, the later
-    // passes at the budget's ceiling (a dt_retry redo is strict)
-    cln_c1b = pin->GetOrAddBoolean("rad_vet","newton_closure_budget",
-                                   fix("newton_closure_budget", "true", "false"));
-    // newton_maxnorm (false: L2): the budget passes' linear test and Eisenstat-Walker
-    // |r0| in the max norm over the cells, as the pass's own test (NewtonUpdate)
-    cln_bmn = pin->GetOrAddBoolean("rad_vet","newton_maxnorm",
-                                   fix("newton_maxnorm", "true", "false"));
     // update_floor_diag N (read when named): prints the terms of the first N cells of
     // each write-back whose E the floor raises (CLEAN WBFDIAG)
     if (pin->DoesParameterExist("rad_vet","update_floor_diag")) {
@@ -593,17 +588,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","verbose")) {
       cln_verbose = pin->GetInteger("rad_vet","verbose");
     }
-    // newton_conv = budget | strict. budget: each row relative to the cell's step budget
-    // (sum of its gross terms), tolerance newton_conv_kappa x the step's time-error
-    // estimate within [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that
-    // norm; strict: E, T relative to themselves, newton_tol
-    {const std::string cv = pin->GetOrAddString("rad_vet","newton_conv","budget");
-    if (cv != "budget" && cv != "strict") {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/newton_conv = budget | strict" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    cln_budget = (cv == "budget");}
+    // the Newton passes' budget: each row relative to the cell's step budget (sum of its
+    // gross terms), tolerance newton_conv_kappa x the step's time-error estimate within
+    // [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that norm (max norm);
+    // the closure pass to 0.1 newton_conv_max
     cln_bkap = pin->GetOrAddReal("rad_vet","newton_conv_kappa",1.0);
     // steady_init = given | steady: steady relaxes the radiation before step 1
     {

@@ -102,7 +102,6 @@ class RadiationVet {
   bool coupling{};     // run the implicit local solve at all
   bool gas_feedback{}; // write the solve's reaction back to the gas (off: static medium)
   Real arad{};         // radiation constant in code units: E_eq = arad*T^4 (EOS's T)
-  bool dbg_gas_force{};   // debug: false gives the gas no momentum and no work
 
   // ---- Cartesian short characteristics (rays/sc_cart_*.cpp)
   bool vet_sc{};             // closure = sc on a Cartesian mesh
@@ -686,8 +685,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_yl;     //   in their own array
   int cln_maxnl = 50;           // newton_maxit: Newton iterations
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
-  bool cln_c1b = false;         // newton_closure_budget
-  bool cln_bmn = false;         // newton_maxnorm
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
@@ -734,7 +731,6 @@ class RadiationVet {
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange
-  bool cln_budget = false;      // newton_conv = budget
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bkap = 1.0;          // newton_conv_kappa
@@ -1117,7 +1113,7 @@ class RadiationVet {
   };
   ScMrTab vgd_mrt;
   void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
-  bool vgd_wint = false;   // vet_gd_wall_interp: wall ghosts from 3 nearest directions
+  bool vgd_wint = false;   // wall ghosts from the 3 nearest directions (off cs)
   // vet_gd_wall_sym (needs _wall_interp): the set turned so a mirror plane is the wedge
   // mid-plane, phi-wall ghosts linear in azimuth on their ring (ScMirPick)
   bool vgd_wsym = false;

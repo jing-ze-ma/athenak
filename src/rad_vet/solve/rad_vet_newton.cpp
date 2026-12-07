@@ -306,7 +306,7 @@ Real RadiationVet::NewtonUpdate() {
   const bool poslim = true;
   const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
-  // newton_conv = budget: changes over the rows' gross terms, and the time error
+  // the budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
   const bool kok = bud && (t2_ok || cln_k1ok) && t2_solve != VET_T2S_NONE &&
@@ -369,11 +369,10 @@ Real RadiationVet::NewtonUpdate() {
   cln_fe = std::numeric_limits<Real>::epsilon()*femax;
   if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
     // change the linear solve fixes at the floor, its 0.1 tfl in the budget's norm)
-    // (a step dt_retry redoes keeps it: a cut dt need not lower the change; with
-    // newton_closure_budget or newton_maxnorm the time error goes down to newton_tol)
+    // (a step dt_retry redoes keeps it: a cut dt need not lower the change; the time
+    // error goes down to newton_tol)
     const Real tfl = fmax(cln_tol_nl, 10.0*cln_tol);
-    const Real tlo = (cln_c1b || cln_bmn) ? cln_tol_nl : tfl;
-    cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, tlo), cln_bmax) : tfl;
+    cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, cln_tol_nl), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
   // staggered: the ghosts of the new E_k, for the velocity update and the next RHS
@@ -658,13 +657,13 @@ SolvePass RadiationVet::PassSetup() {
   // passes without the gas coupling (the closure pass; the steady start's frozen
   // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
   cln_tfix = p.iterate && !cln_feedback;
-  // lagged slopes settle only to the linear tolerance.  newton_conv = budget: the pass's
+  // lagged slopes settle only to the linear tolerance.  The budget: the pass's
   // tolerance (NewtonUpdate), the first solve's from the floor (restarts bitwise)
   p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
   cln_tolb = p.tol_nl;
   // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
   // otherwise the strict test (a closure pass's change is no time error)
-  cln_bon = cln_budget && p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
+  cln_bon = p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
             t2_solve != VET_T2S_NONE && !cln_vzero &&
             t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
   cln_ewr = -1.0;
@@ -745,7 +744,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
   const bool cnext = p.n == 0;
-  if (cnext) cln_ewr = (cln_c1b && p.clos1) ? -3.0 : -2.0;
+  if (cnext) cln_ewr = p.clos1 ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
   cln_layc = false;

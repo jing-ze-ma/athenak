@@ -825,10 +825,10 @@ int RadiationVet::SolveBiCGStab() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   WorkVec w = cln_w;
   const int nc = 1;
-  // newton_conv = budget, in the Newton passes (a single solve keeps solver_tol in its
+  // the budget, in the Newton passes (a single solve keeps solver_tol in its
   // own norm): the rows over their gross terms S (RightHandSide), W A X = W B with
   // W = 1/S, right-preconditioned by M^-1 W^-1, so that every norm below is the budget's
-  // (cln_ewr -3: newton_closure_budget's pass, in that norm to 0.1 newton_conv_max)
+  // (cln_ewr -3: the closure pass, in that norm to 0.1 newton_conv_max)
   const bool bud = cln_bon && (cln_ewr > -1.5 || cln_ewr < -2.5);
   const int sx = CLW_X, sb = bud ? CLW_BW : CLW_B;
   const int sr = CLW_R, sr0 = CLW_R0;
@@ -878,7 +878,7 @@ int RadiationVet::SolveBiCGStab() {
   int it0 = 0;
   // max_i |r_i| of the vector a sum pass just formed, in the same
   // reduction (GlobalSumsMax); rmx of r, smx of s
-  const bool mn = bud && cln_bmn;
+  const bool mn = bud;
   Real rmx = 0.0, smx = 0.0;
   auto gr = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     return fabs(w(m,sr,k,j,i));
@@ -919,7 +919,7 @@ int RadiationVet::SolveBiCGStab() {
   };
   restart(-1);
   Real tol = cln_tol*fmax(std::sqrt(bb), 1.0e-300);
-  // newton_maxnorm: the budget's tests on max_i |r_i|, the norm of the pass's own test
+  // the budget's tests on max_i |r_i|, the norm of the pass's own test
   // (an L2 norm above sqrt(N) t has its max above t: not reduced)
   const Real sqn = std::sqrt(static_cast<Real>(pmy_pack->pmesh->nmb_total)*
                              (ie - is + 1)*(je - js + 1)*(ke - ks + 1));
