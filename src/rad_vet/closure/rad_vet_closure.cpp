@@ -704,13 +704,13 @@ void RadiationVet::HrTdAccept() {
     std::exit(EXIT_FAILURE);
   }
   // (hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler)
-  const bool s2 = hr_tds2 && t2_solve == VET_T2S_STAGE2 && vgd_tdst[0] == pm->time &&
-                  vgd_tdst[1] == pm->dt;
+  const bool s2 = hr_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
   if (s2) std::swap(vgd_tds, vgd_tdp);
   ClosureAfterSolve();
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
+  hr_tds2ok = false;
   if (hr_tdb) {   // (I^{n-1}: the step before's I^n)
     std::swap(vgd_tds, vgd_tdp);
     vgd_tdh = pm->dt;
@@ -766,6 +766,7 @@ void RadiationVet::HrTdStage1() {
   });
   vgd_tdst[0] = pm->time;
   vgd_tdst[1] = pm->dt;
+  hr_tds2ok = false;
 }
 
 //----------------------------------------------------------------------------------------
