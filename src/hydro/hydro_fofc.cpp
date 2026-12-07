@@ -155,6 +155,9 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
       FofcTrialCons(m, k, j, i, ntv_, curv_, multi_d, three_d, drop2, drop3, gam0, gam1,
                     beta_dt, uflx_, vol_, area_, size.d_view(m), u0_, u1_, utest_);
     });
+    if (fofc_trial_src != nullptr) {
+      fofc_trial_src(pmy_pack, beta_dt, utest_, il, iu, jl, ju, kl, ku);
+    }
 
     // <hydro>/etotgrav: the trial energy still carries rho*Phi and lacks the
     // gravitational energy flux; make it e + KE of the trial state before the floor test

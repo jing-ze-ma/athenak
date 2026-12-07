@@ -2457,6 +2457,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   star_sp_law_ = (sf == "lawson");}
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
+  hydro::fofc_trial_src = StarGravMom;
   if (star_zflux_) {
     user_hydro_flux_func = StarWallFlux;
     Kokkos::realloc(star_min_, pmbp->nmb_thispack, indcs.nx3 + 2*indcs.ng,
@@ -3167,71 +3168,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
     stardrive::DetSum(&s, 1);
     return s;
   };
-  if (star_pm_) {
-    // star_gravity = pointmass: the Athena++ point-mass source
-    // (srcterms PointMass): d(rho v_r) = -dt rho GM coord_src1/x1v, coord_src1 =
-    // (r_+^2 - r_-^2)/2 / ((r_+^3 - r_-^3)/3).  The energy needs no source: etotgrav
-    // carries rho Phi in the total energy and its flux.
-    auto &x1vg = pmbp->pcoord->x1v;
-    auto &x1fg = pmbp->pcoord->xx1f;
-    const Real gmp = star_gm_;
-    par_for("star_grav_pm", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real rm = x1fg(m,i), rp = x1fg(m,i+1);
-      const Real src1 = 1.5*(rp*rp - rm*rm)/(rp*rp*rp - rm*rm*rm);
-      u0(m,IM1,k,j,i) -= bdt*w0(m,IDN,k,j,i)*gmp*src1/x1vg(m,i);
-    });
-  } else if (star_wbwin_) {
-  // problem/star_wb_grav_window: outside the fluid's WB window (x1v > wb_rmax > 0 or
-  // phicc_wb > wb_phimax: exactly the cells whose x1
-  // reconstruction is plain, hydro_fluxes.cpp / mhd_fluxes.cpp) the cached hydrostatic
-  // walk describes no supported atmosphere (H << dr above a star): its face pressures
-  // fall by orders of magnitude across the cell and the pressure form over-pulls the gas.
-  // There the face pressures are walked at the CELL density, pl = p + d (Phi_c - Phi_l),
-  // pr = p - d (Phi_r - Phi_c): the source becomes -d [A_r (Phi_r - Phi_c) + A_l (Phi_c -
-  // Phi_l)]/V, the plain -rho dPhi_wb/dr in the same face form and on the same effective
-  // potential (so the a_ref split and the energy flux are untouched); so also wherever
-  // wb_guard flattened the walk (WBGuard: no background to balance).  The switch is per
-  // cell and coincides with the reconstruction's; the two forms differ by O(dr/H) of
-  // the force where H is resolved, so the transition at wb_rmax is continuous to that
-  // order.  Window absent (both at their defaults): bitwise the branch below.
-  const Real wrmax = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
-  const Real wphmax = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
-  auto &x1vw = pmbp->pcoord->x1v;
-  auto pwcw = ph->phicc_wb, pwfw = ph->phi_wb_x1f;
-  par_for("star_grav_win", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = w0(m,IDN,k,j,i);
-    Real pl, pr, d1, d2, d3;
-    WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
-    const Real e_ = w0(m,IEN,k,j,i);
-    const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    const Real r = x1vw(m,i);
-    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
-        WBFlat(d1, pl, d2, pr, d3)) {
-      pl = p + d*(pwcw(m,k,j,i) - pwfw(m,k,j,i));
-      pr = p - d*(pwfw(m,k,j,i+1) - pwcw(m,k,j,i));
-    }
-    u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
-                       /volume(m,k,j,i);
-  });
-  } else {
-  auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
-  par_for("star_grav", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = w0(m,IDN,k,j,i);
-    Real pl, pr, d1, d2, d3;
-    WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
-    const Real e_ = w0(m,IEN,k,j,i);
-    const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    if (WBFlat(d1, pl, d2, pr, d3)) {   // (wb_guard flattened the walk: the plain form)
-      pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
-      pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));
-    }
-    u0(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
-                       /volume(m,k,j,i);
-  });
-  }
+  StarGravMom(pmbp, bdt, u0, is, ie, js, je, ks, ke);
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick
   // at the stage-start velocity; the radiation pays it in its solve
   auto *pvet = pmbp->pradvet;
@@ -3419,6 +3356,90 @@ void StarGravity(Mesh *pm, const Real bdt) {
   p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
   }
   if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, htsum() - hdsp0);}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarGravMom()
+//! \brief StarGravity's momentum source (the point mass, or the x1 WB pressure form) on
+//! u over the cells [il, iu] x [jl, ju] x [kl, ku], from w0 and the WB cache of this stage;
+//! also Hydro::fofc_trial_src (the FOFC trial state, ghosts included)
+
+void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
+                 const int il, const int iu, const int jl, const int ju, const int kl,
+                 const int ku) {
+  const int nmb1 = pmbp->nmb_thispack - 1;
+  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
+  auto *ph = &fl;
+  auto w0 = ph->w0;
+  auto eos = ph->peos->eos_data;
+  auto wbq0 = ph->wbq0;
+  auto &area1 = pmbp->pcoord->area.x1f;
+  auto &volume = pmbp->pcoord->volume;
+  if (star_pm_) {
+    // star_gravity = pointmass: the Athena++ point-mass source
+    // (srcterms PointMass): d(rho v_r) = -dt rho GM coord_src1/x1v, coord_src1 =
+    // (r_+^2 - r_-^2)/2 / ((r_+^3 - r_-^3)/3).  The energy needs no source: etotgrav
+    // carries rho Phi in the total energy and its flux.
+    auto &x1vg = pmbp->pcoord->x1v;
+    auto &x1fg = pmbp->pcoord->xx1f;
+    const Real gmp = star_gm_;
+    par_for("star_grav_pm", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real rm = x1fg(m,i), rp = x1fg(m,i+1);
+      const Real src1 = 1.5*(rp*rp - rm*rm)/(rp*rp*rp - rm*rm*rm);
+      u(m,IM1,k,j,i) -= bdt*w0(m,IDN,k,j,i)*gmp*src1/x1vg(m,i);
+    });
+  } else if (star_wbwin_) {
+  // problem/star_wb_grav_window: outside the fluid's WB window (x1v > wb_rmax > 0 or
+  // phicc_wb > wb_phimax: exactly the cells whose x1
+  // reconstruction is plain, hydro_fluxes.cpp / mhd_fluxes.cpp) the cached hydrostatic
+  // walk describes no supported atmosphere (H << dr above a star): its face pressures
+  // fall by orders of magnitude across the cell and the pressure form over-pulls the gas.
+  // There the face pressures are walked at the CELL density, pl = p + d (Phi_c - Phi_l),
+  // pr = p - d (Phi_r - Phi_c): the source becomes -d [A_r (Phi_r - Phi_c) + A_l (Phi_c -
+  // Phi_l)]/V, the plain -rho dPhi_wb/dr in the same face form and on the same effective
+  // potential (so the a_ref split and the energy flux are untouched); so also wherever
+  // wb_guard flattened the walk (WBGuard: no background to balance).  The switch is per
+  // cell and coincides with the reconstruction's; the two forms differ by O(dr/H) of
+  // the force where H is resolved, so the transition at wb_rmax is continuous to that
+  // order.  Window absent (both at their defaults): bitwise the branch below.
+  const Real wrmax = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
+  const Real wphmax = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
+  auto &x1vw = pmbp->pcoord->x1v;
+  auto pwcw = ph->phicc_wb, pwfw = ph->phi_wb_x1f;
+  par_for("star_grav_win", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = w0(m,IDN,k,j,i);
+    Real pl, pr, d1, d2, d3;
+    WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
+    const Real e_ = w0(m,IEN,k,j,i);
+    const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
+    const Real r = x1vw(m,i);
+    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
+        WBFlat(d1, pl, d2, pr, d3)) {
+      pl = p + d*(pwcw(m,k,j,i) - pwfw(m,k,j,i));
+      pr = p - d*(pwfw(m,k,j,i+1) - pwcw(m,k,j,i));
+    }
+    u(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
+                       /volume(m,k,j,i);
+  });
+  } else {
+  auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
+  par_for("star_grav", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = w0(m,IDN,k,j,i);
+    Real pl, pr, d1, d2, d3;
+    WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
+    const Real e_ = w0(m,IEN,k,j,i);
+    const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
+    if (WBFlat(d1, pl, d2, pr, d3)) {   // (wb_guard flattened the walk: the plain form)
+      pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
+      pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));
+    }
+    u(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
+                       /volume(m,k,j,i);
+  });
+  }
 }
 
 //----------------------------------------------------------------------------------------

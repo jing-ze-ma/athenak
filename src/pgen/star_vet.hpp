@@ -499,6 +499,9 @@ Real StarKeCs(const Real m1, const Real m2, const Real m3, const Real d, const R
   return CsKeMom(m1, m2, m3, c)/d;
 }
 void StarGravity(Mesh *pm, const Real bdt);
+void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
+                 const int il, const int iu, const int jl, const int ju, const int kl,
+                 const int ku);
 void StarWallFlux(Mesh *pm);
 //! |B|^2/2 of the cell field as the MHD C2P forms it: spherical polar the x_v-weighted
 //! face means (VetEmagCell), the cubed sphere the metric form (VetEmagCs)

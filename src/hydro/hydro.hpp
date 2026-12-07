@@ -104,6 +104,13 @@ inline int rsolv_nanrep_lines = 0;
 // runs; read once by the Hydro constructor. An input that names the key is unchanged; a
 // RESTART whose embedded input lacks the key keeps the old default (off).
 inline bool fofc_pgen_default = false;
+// a problem generator's momentum source added to the FOFC trial state (u, beta dt, the
+// trial's cell range; star_vet: StarGravMom), so the floor test sees the stage's gravity
+// with its flux divergence: without it a hydrostatic cell's trial carries the whole
+// pressure gradient as momentum (KE ~ eint (dt g/c_s)^2: false flags)
+inline void (*fofc_trial_src)(MeshBlockPack *, const Real, DvceArray5D<Real> &, const int,
+                              const int, const int, const int, const int,
+                              const int) = nullptr;
 // <hydro>/etotgrav pgen-level support flag. The default
 // etotgrav = true (utils/recipe.hpp) applies only where SUPPORTED: a problem generator
 // that fills the potential (phicc0/phi0) and writes its energy with rho*Phi sets this
