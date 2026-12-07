@@ -685,7 +685,7 @@ void RadiationVet::HrTdInit() {
     vgd_hinw = hw;
   }
   if (rf && cln_scmem) ScTopCopy();
-  if (hr_tdb) Kokkos::realloc(vgd_tdl, 1);
+  if (hr_tdb || hr_tds2) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
 }
 
@@ -703,15 +703,20 @@ void RadiationVet::HrTdAccept() {
               << "<rad_vet>/hrflux_rays_td: fixed direction sets, ring = off" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  vgd_tdq = 1.0/(c_light*pm->dt);
+  // (hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler)
+  const bool s2 = hr_tds2 && t2_solve == VET_T2S_STAGE2 && vgd_tdst[0] == pm->time &&
+                  vgd_tdst[1] == pm->dt;
+  vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
+  if (s2) std::swap(vgd_tds, vgd_tdp);
   ClosureAfterSolve();
   vgd_tdq = 0.0;
+  vgd_tdst[0] = vgd_tdst[1] = -1.0;
   if (hr_tdb) {   // (I^{n-1}: the step before's I^n)
     std::swap(vgd_tds, vgd_tdp);
     vgd_tdh = pm->dt;
   }
   HrTdCopy();
-  if (hr_tdb && cln_verbose > 1) {
+  if ((hr_tdb || hr_tds2) && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
 #if MPI_PARALLEL_ENABLED
@@ -722,6 +727,45 @@ void RadiationVet::HrTdAccept() {
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdStage1
+//! \brief hrflux_rays_td_sdirk2, after the stage-1 solve: the rays' stage 1 Y1 from I^n
+//! (q = 1/(c g dt), the stage-1 state's source, as the trunk's stage-1 build), then
+//! vgd_tdp = I^n + (1 - g)/g (Y1 - I^n), clipped at 0 (counted), -1 off the swept points
+
+void RadiationVet::HrTdStage1() {
+  Mesh *pm = pmy_pack->pmesh;
+  const Real g = imex_sdirk2::Gamma();
+  vgd_tdq = 1.0/(c_light*pm->dt*g);
+  PredictState(false);
+  TraceRays();
+  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  cln_havec = false;
+  vgd_tdq = 0.0;
+  auto &id = pm->mb_indcs;
+  auto ts = vgd_tds;
+  auto tp = vgd_tdp;
+  auto vi = vgd_i;
+  auto x1f_ = vgd_x1f;
+  auto tdl_ = vgd_tdl;
+  const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
+  const Real f = (1.0 - g)/g;
+  par_for("vet_hr_tds1", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+          ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+    const Real in = ts(m,i,j,k,d);
+    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || !(in >= 0.0)) {
+      tp(m,i,j,k,d) = -1.0;
+      return;
+    }
+    Real v = in + f*(vi(m,d,k+w,j+w,is+b0+i) - in);
+    if (v < 0.0) {v = 0.0; Kokkos::atomic_add(&tdl_(0), 1.0);}
+    tp(m,i,j,k,d) = v;
+  });
+  vgd_tdst[0] = pm->time;
+  vgd_tdst[1] = pm->dt;
 }
 
 //----------------------------------------------------------------------------------------
@@ -759,7 +803,7 @@ void RadiationVet::HrTdBase() {
   const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
   if (vgd_tds.is_allocated() && lc >= bo && bn <= bo + 8) return;
   for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp}) {
-    if (a == &vgd_tdp && !hr_tdb) continue;
+    if (a == &vgd_tdp && !hr_tdb && !hr_tds2) continue;
     DvceArray5D<Real> nw("vet_hr_tds", nmb, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = *a;
     const bool keep = a->is_allocated();

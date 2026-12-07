@@ -276,6 +276,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           pin->GetBoolean("rad_vet","hrflux_rays_td");
   hr_tdb = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2") &&
            pin->GetBoolean("rad_vet","hrflux_rays_td_bdf2");
+  // hrflux_rays_td_sdirk2 (read only when named): the rays take the moments' SDIRK2
+  // stages (time_scheme = sdirk2; HrTdStage1), not BDF2
+  hr_tds2 = hr_td && pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2") &&
+            pin->GetBoolean("rad_vet","hrflux_rays_td_sdirk2");
+  if (hr_tds2 && (hr_tdb || t2_beonly)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/hrflux_rays_td_sdirk2 needs time_scheme = sdirk2, not with "
+              << "hrflux_rays_td_bdf2" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   // hrflux_rays_td_bdf2_ratio: the largest dt_n/dt_{n-1} of a BDF2 ray step (zero
   // stability: < 1 + sqrt 2; read only when named, 2); above it the rays take backward Euler (named NOTE)
   if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_bdf2_ratio")) {

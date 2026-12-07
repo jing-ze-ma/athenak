@@ -1807,6 +1807,13 @@ class RadiationVet {
   DvceArray1D<Real> vgd_tdl;
   Real vgd_tdw[3] = {0.0, 0.0, 0.0}, vgd_tdh = 0.0;
   Real hr_tdom = 2.0, vgd_tdnbe = 0.0;   // (hrflux_rays_td_bdf2_ratio; BE steps taken)
+  // hrflux_rays_td_sdirk2: Alexander's SDIRK2 as the moments', I^{n+1} = Y2: after the
+  // stage-1 solve a sweep Y1 = I^n + g dt R(Y1) (HrTdStage1) leaves vgd_tdp = I^n + (1 -
+  // g)/g (Y1 - I^n) (clipped at 0, counted), the accepted step's sweep Y2 = vgd_tdp +
+  // g dt R(Y2); vgd_tdst: the (t, dt) of that stage 1 (a retried or BE step: BE rays)
+  bool hr_tds2 = false;
+  Real vgd_tdst[2] = {-1.0, -1.0};
+  void HrTdStage1();
   DvceArray5D<Real> vgd_tdr;   // (the restart's cell-sized I^n (I^{n-1}, dt_{n-1}), HrTdRst)
   void HrTdStart();
   void HrTdInit();
