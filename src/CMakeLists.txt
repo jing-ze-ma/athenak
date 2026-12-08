@@ -189,6 +189,7 @@ add_executable(
         rad_vet/rad_vet.cpp
         rad_vet/grid/rad_vet_bvals.cpp
         rad_vet/closure/rad_vet_closure.cpp
+        rad_vet/closure/rad_vet_closure_td.cpp
         rad_vet/closure/rad_vet_closure_faces.cpp
         rad_vet/closure/rad_vet_closure_rays.cpp
         rad_vet/closure/rad_vet_closure_ring.cpp
