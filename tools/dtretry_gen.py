@@ -28,8 +28,6 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # members that count the exchanges of a peer-to-peer protocol (CUDA IPC halos): the peers'
 # flags in device memory have moved on with the failed attempt, so these stay monotonic
 # (rolled back, the next exchange would wait for -- or accept -- a stale flag)
-# acc_nccl is the lazily made NCCL communicator's state (with acc_ncomm, a
-# pointer, not visited): rolled back to -1 a retry would make a second communicator
 # cln_hbuf: the storage that the unmanaged scratch views of cln_halo (not visited, not
 # copyable) alias; rolled back to an older handle, the exchanges would write freed memory
 # cln_halo / cln_hpb / cln_hdl: the clean ghost exchange, made at first use over cln_hbuf (kept)
@@ -39,44 +37,41 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # pos_un_drop: the positivity report's sum over discarded attempts (CounterKeep::Restore adds after the checkpoint)
 # vgd_csmb: the cubed sphere's two read-mask buffers (a cache: dropped after a restore, the mask kernel re-runs on reuse)
 # cln_pcrl: the GPU PCR's lines of each colour (a cache keyed by the level's shape, rebuilt on a miss)
-# cln_fwr: the lines' MeshBlocks of fwb's ring sums (a cache of the mesh, rebuilt when it changes)
 # cln_dbginf: dbg_inf's cycle, cleared once injected (rolled back, a dt_retry redo
 # would inject again, without end)
 # cln_sgv / cln_sga0 / cln_sga1 / cln_sgd1 / cln_sgd2 / cln_sgx / cln_sgtg: the theta-seam image geometry
 # (SeamImage; built once from pcoord when the extent changes, read only)
-# cln_wci: clean_retry_budget's CLEAN WORST scratch (E before the last pass, refilled by every solve)
-# cln_pdh: clean_pass_damp's last pass change of E (scratch: a solve's first pass writes it before it reads it)
-# cln_fpv: clean_conv_est_f's last pass F (scratch: a stage's first F solve writes it before it reads it)
+# cln_wci: the CLEAN WORST scratch (E before the last pass, refilled by every solve)
 # cln_xdev / cln_xdev_h: the device copies of kernel arguments and the bytes last copied to each slot (a cache:
 # DevCopy rewrites a slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
-# vgd_tabh.mt: ScTabCompute's scratch, remade each call (55 -> 3 ms per checkpoint on AC64, ISOLAY2 A2)
+# vgd_tabh.mt: ScTabCompute's scratch, remade each call
 # std::unique_ptr members (cln_hpb, cln_hpw): owned objects made at first use and kept, never copied
 # vgd_tdrtop / vgd_tdrta / vgd_tdrcyc: a restart's first-step load of cln_top and vgd_tda (HrTdInit), loaded after the
 # checkpoints, which a redo of that step takes again (HrTdRedo): not rolled back
 # dfl_th/thc/g/lay/sm: <hydro|mhd>/dfloor_flux_limit's arrays (DflInit, written before read in every call): made at the first
-# step, after its checkpoint; rolled back to none, a retry of a fresh or restarted run's first step re-ran DflInit (a new dfl_f0,
-# its exchange buffers made again; H200: cudaErrorIllegalAddress in hflux_x2, Caltech 09b)
+# step, after its checkpoint; rolled back to none, a retry of a fresh or restarted run's first step re-ran DflInit (a new dfl_f0 and
+# exchange buffers under the old handles)
 # wbam_u / wbam_w: wb_dirs = all + am_transport scratch (WbAllAmBackground, zeroed / written every call), made at the first use
-# with the raw wbam_f; rolled back to none, a first step's retry or redo aborted in their deep_copy (LAYC)
+# with the raw wbam_f; rolled back to none, a first step's retry or redo aborted in their deep_copy
 # vgd_tdb0: vgd_tds's first stored shell, kept with vgd_tds (HrTdBase): rolled back, a retry of a restart's first step read the
-# attempt's vgd_tds with the file's shell offset 0 (H200: cudaErrorIllegalAddress in vet_hr_tdbase, Caltech 08zu)
+# attempt's vgd_tds with the file's shell offset 0 (an out-of-bounds read)
 # vgd_tdr: the restart's staged TD I^n (HrTdRst), consumed and freed by the first build; a checkpoint's handle would keep
 # its 2-3 GB alive past the first step after a restart (scratch: a retry of that step re-reads vgd_tds, not vgd_tdr)
 # vgd_ipc_poff/roff/pcap/grow/rneed/dcap (+ the kfr/nmpi reports): the CUDA IPC regions' bounds, which the peers share; kept
 # with the regions (vgd_ipc_state ...): ScIpcRegrow may remake them within a step, a rolled-back bound would not match the peers'
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
-# reads them; their copy was ~55 ms of host time per checkpoint on the A100 RSG / HG decks)
-SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
-              'cln_sgtg', 'cln_wci', 'cln_pdh', 'cln_fpv', 'vgd_ipc_seq', 'vgd_ipc_state', 'vgd_ipc_cs', 'vgd_ipc_half', 'vgd_ipc_prb',
+# reads them; a copy would cost host time per checkpoint)
+SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
+              'cln_sgtg', 'cln_wci', 'vgd_ipc_seq', 'vgd_ipc_state', 'vgd_ipc_cs', 'vgd_ipc_half', 'vgd_ipc_prb',
               'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open',
               'vgd_ipc_poff', 'vgd_ipc_roff', 'vgd_ipc_pcap', 'vgd_ipc_grow', 'vgd_ipc_rneed', 'vgd_ipc_dcap', 'vgd_ipc_kfr', 'vgd_ipc_nmpi',
-              'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
+              'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'dfl_th', 'dfl_thc', 'dfl_g', 'dfl_lay', 'dfl_sm', 'wbam_u', 'wbam_w',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
-              'vgd_tds', 'vgd_tdb0', 'vgd_tdp', 'vgd_tdh', 'vgd_tdr',
-              'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc'}   # (ClosureRedo: carried from the attempt into its redo)   # (hrflux_rays_td: changed only once a step is accepted, HrTdAccept)
+              'vgd_tds', 'vgd_tdb0', 'vgd_tdp', 'vgd_tdr',
+              'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc'}   # (the redo state, carried into the redo; vgd_td*: changed only by an accepted step)
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):
@@ -117,8 +112,7 @@ def emit(fields, pre, out, skipped):
         base = re.sub(r'(\[\d+\])+$', '', t).strip()
         dims = re.findall(r'\[(\d+)\]', t[len(base):])
         if n in SKIP_NAMES or nm in SKIP_NAMES:
-            why = {'acc_nccl': ' (communicator state, kept)',
-                   'cln_hbuf': ' (the storage of cln_halo, kept)',
+            why = {'cln_hbuf': ' (the storage of cln_halo, kept)',
                    'cln_halo': ' (views over cln_hbuf, kept)',
                    'cln_hpb': ' (made at first use, kept)',
                    'dfl_th': ' (DflInit, made at first use, kept)', 'dfl_thc': ' (DflInit, made at first use, kept)',
