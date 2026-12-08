@@ -164,10 +164,9 @@ void RadiationVet::ClosureAfterSolve() {
 //! (not a backward-Euler set, not across a ring reset), reaching at most kLineReach set
 //! spacings ahead, else the latest set is held. One weight for the whole mesh, the line's
 //! halved until every ray-holding cell's extrapolate is realisable, so the closure is
-//! everywhere the moments of one ray state (cell D and the rays' face sums agree: a
-//! per-cell fallback mixed two states and broke the theta momentum books); cells
-//! without rays keep the latest moments (counted); first step, restart and backward
-//! Euler use t^n alone (or build it)
+//! everywhere the moments of one ray state (cell D and the rays' face sums agree);
+//! cells without rays keep the latest moments (counted); first step, restart and
+//! backward Euler use t^n alone (or build it)
 
 void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
@@ -280,7 +279,7 @@ void RadiationVet::ClosureExtrap() {
     const int j = js + (t/ni)%nj;
     const int k = ks + (t/(ni*nj))%nk;
     const int m = t/(ni*nj*nk);
-    // (no c dt/dx damping: the moments follow the field's own light-travel changes)
+    // (the line at full weight: the moments follow the field's own light-travel changes)
     const Real wc = wm;
     Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
     const int kr = k - ks, jr = j - js, ir = i - is;
