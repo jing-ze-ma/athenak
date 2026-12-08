@@ -1,0 +1,167 @@
+first cudaError at log line 427914: (cuda_instance->cuda_event_record_wrapper( CudaInternal::constantMemReusablePerDevice[cuda_device])) error( cudaErrorIllegalAddress): an illegal memory access w
+last Allocate<Cuda> before the fault:
+  426402: KokkosP: Allocate<Cuda> name: dfl_f0.x1f pointer: 0x7fcf22200000 size: 148819328
+  426413: KokkosP: Allocate<Cuda> name: dfl_f0.x2f pointer: 0x7fcf2b000000 size: 148819328
+  426424: KokkosP: Allocate<Cuda> name: dfl_f0.x3f pointer: 0x7fcf33e00000 size: 148819328
+  426434: KokkosP: Allocate<Cuda> name:  pointer: 0x7fcf3cc00000 size: 148819328
+  426444: KokkosP: Allocate<Cuda> name:  pointer: 0x7fcf45a00000 size: 148819328
+
+== device id 1: 1962 kernels; last 30
+ 155967 parallel-for   Kokkos::View::initialization [vet_vgd_hxb_pst_mirror] via memset
+ 155977 parallel-for   Kokkos::View::initialization [vet_vgd_hxb_pcs_mirror] via memset
+ 155987 parallel-for   Kokkos::View::initialization [vet_vgd_hxb_pci_mirror] via memset
+ 155997 parallel-for   Kokkos::View::initialization [vet_vgd_hxb_pds_mirror] via memset
+ 358311 parallel-for   Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+ 358393 parallel-for   Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+ 358445 parallel-for   Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+ 358505 parallel-for   Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+ 362327 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 362375 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 362431 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 362492 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 363587 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 363638 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 363692 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 363756 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 400314 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 400380 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 400438 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 400464 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 402827 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 402890 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 402917 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 402955 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ 404024 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 404089 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 404145 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 404173 parallel-for   Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ 427846 parallel-for   Kokkos::View::initialization [sbuf_dv_mirror]
+ 427853 parallel-for   Kokkos::View::initialization [rbuf_dv_mirror]
+
+== device id 33554433: 14064 kernels; last 30
+ 426172 parallel-for   FOFC-etotgrav
+ 426175 parallel-reduce hyd_c2p_gen
+ 426191 parallel-for   Kokkos::deep_copy: copy between contiguous views, post copy fence
+ 426263 parallel-reduce FOFC-retest
+ 426280 parallel-for   Kokkos::View::initialization [] via memset
+ 426286 parallel-for   FOFC-flag
+ 426293 parallel-for   Kokkos::View::initialization [fofc_xc] via memset
+ 426305 parallel-for   SendBuff
+ 426314 parallel-for   RecvBuff
+ 426317 parallel-for   FOFC-owner
+ 426321 parallel-for   FOFC-count
+ 426324 parallel-for   FOFC-flx
+ 426327 parallel-for   FOFC-reset
+ 426330 parallel-for   etotgrav1
+ 426333 parallel-for   etotgrav2
+ 426336 parallel-for   etotgrav3
+ 426339 parallel-for   star_wallflux
+ 426342 parallel-for   SeamFluxSendLocal
+ 426345 parallel-for   SeamFluxSendMPI
+ 426348 parallel-for   SeamFluxRecv
+ 426355 parallel-for   Kokkos::View::initialization [] via memset
+ 426365 parallel-for   Kokkos::View::initialization [] via memset
+ 426375 parallel-for   Kokkos::View::initialization [dfl_f0.x1f] via memset
+ 426385 parallel-for   Kokkos::View::initialization [dfl_f0.x2f] via memset
+ 426395 parallel-for   Kokkos::View::initialization [dfl_f0.x3f] via memset
+ 426406 parallel-for   Kokkos::View::initialization [dfl_f0.x1f] via memset
+ 426417 parallel-for   Kokkos::View::initialization [dfl_f0.x2f] via memset
+ 426428 parallel-for   Kokkos::View::initialization [dfl_f0.x3f] via memset
+ 426438 parallel-for   Kokkos::View::initialization [] via memset
+ 426448 parallel-for   Kokkos::View::initialization [] via memset
+
+== device id 33816577: 14027 kernels; last 30
+ 407133 parallel-for   radvetbc_x1
+ 407136 parallel-for   star_bc
+ 407139 parallel-reduce HydroNudt2
+ 424370 parallel-for   Kokkos::ViewCopy-4D
+ 424543 parallel-for   Kokkos::View::initialization [] via memset
+ 424553 parallel-for   Kokkos::View::initialization [] via memset
+ 424563 parallel-for   Kokkos::View::initialization [] via memset
+ 424593 parallel-for   Kokkos::View::initialization [] via memset
+ 424616 parallel-for   Kokkos::View::initialization [] via memset
+ 424639 parallel-for   Kokkos::View::initialization [] via memset
+ 424665 parallel-for   Kokkos::ViewCopy-4D
+ 424681 parallel-for   Kokkos::ViewCopy-4D
+ 424697 parallel-for   Kokkos::ViewCopy-4D
+ 424713 parallel-for   Kokkos::ViewCopy-4D
+ 424729 parallel-for   Kokkos::ViewCopy-4D
+ 424745 parallel-for   Kokkos::ViewCopy-4D
+ 424758 parallel-for   Kokkos::View::initialization [] via memset
+ 424768 parallel-for   Kokkos::View::initialization [cln_mg] via memset
+ 424778 parallel-for   Kokkos::View::initialization [cln_mg] via memset
+ 425826 parallel-for   vet_frefl_rst
+ 425829 parallel-for   cln_hd_pack
+ 425835 parallel-for   cln_hd_copy
+ 425838 parallel-for   cln_hd_unpack
+ 425841 parallel-for   cln_ghost1
+ 426008 parallel-for   Kokkos::ViewCopy-4D
+ 426024 parallel-for   Kokkos::ViewCopy-4D
+ 426040 parallel-for   Kokkos::ViewCopy-4D
+ 427906 parallel-for   wbcache
+ 427909 parallel-for   hflux_x1
+ 427912 parallel-for   hflux_x2
+
+== device id 33685505: 14041 kernels; last 30
+ 424264 parallel-for   Kokkos::ViewCopy-4D
+ 424280 parallel-for   Kokkos::ViewCopy-4D
+ 424296 parallel-for   Kokkos::ViewCopy-4D
+ 424312 parallel-for   Kokkos::ViewCopy-4D
+ 424383 parallel-for   Kokkos::ViewCopy-4D
+ 424399 parallel-for   Kokkos::ViewCopy-4D
+ 424412 parallel-for   Kokkos::View::initialization [] via memset
+ 424422 parallel-for   Kokkos::View::initialization [cln_mg] via memset
+ 424432 parallel-for   Executing fence on device 33554432 with unique execution identifier 30334
+ 425416 parallel-for   vet_frefl_rst
+ 425419 parallel-for   cln_hd_pack
+ 425425 parallel-for   cln_hd_copy
+ 425428 parallel-for   cln_hd_unpack
+ 425431 parallel-for   cln_ghost1
+ 425481 parallel-for   Kokkos::ViewCopy-4D
+ 425497 parallel-for   Kokkos::ViewCopy-4D
+ 425513 parallel-for   Kokkos::ViewCopy-4D
+ 426065 parallel-for   wbcache
+ 426068 parallel-for   hflux_x1
+ 426071 parallel-for   hflux_x2
+ 426080 parallel-for   SeamFluxSendLocal
+ 426083 parallel-for   SeamFluxSendMPI
+ 426086 parallel-for   SeamStateRecvRaw
+ 426089 parallel-for   hflux_x2
+ 426092 parallel-for   hflux_x3
+ 426095 parallel-for   FOFC-newu
+ 426098 parallel-for   FOFC-etotgrav
+ 426101 parallel-reduce hyd_c2p_gen
+ 426117 parallel-for   Kokkos::View::initialization [dr_c] via memset
+ 426123 parallel-reduce FOFC-retest
+
+== device id 33947649: 14035 kernels; last 30
+ 425557 parallel-for   Kokkos::View::initialization [] via memset
+ 425580 parallel-for   Kokkos::View::initialization [] via memset
+ 425606 parallel-for   Kokkos::ViewCopy-4D
+ 425622 parallel-for   Kokkos::ViewCopy-4D
+ 425638 parallel-for   Kokkos::ViewCopy-4D
+ 425654 parallel-for   Kokkos::ViewCopy-4D
+ 425670 parallel-for   Kokkos::ViewCopy-4D
+ 425686 parallel-for   Kokkos::ViewCopy-4D
+ 425699 parallel-for   Kokkos::View::initialization [] via memset
+ 425768 parallel-for   Kokkos::View::initialization [cln_mg] via memset
+ 425778 parallel-for   Kokkos::View::initialization [cln_mg] via memset
+ 425784 parallel-for   vet_frefl_rst
+ 425787 parallel-for   cln_hd_pack
+ 425793 parallel-for   cln_hd_copy
+ 425796 parallel-for   cln_hd_unpack
+ 425799 parallel-for   cln_ghost1
+ 425965 parallel-for   Kokkos::ViewCopy-4D
+ 425981 parallel-for   Kokkos::ViewCopy-4D
+ 425997 parallel-for   Kokkos::ViewCopy-4D
+ 426210 parallel-for   wbcache
+ 426213 parallel-for   hflux_x1
+ 426216 parallel-for   hflux_x2
+ 426225 parallel-for   SeamFluxSendLocal
+ 426228 parallel-for   SeamFluxSendMPI
+ 426231 parallel-for   SeamStateRecvRaw
+ 426234 parallel-for   hflux_x2
+ 426237 parallel-for   hflux_x3
+ 426240 parallel-for   FOFC-newu
+ 426243 parallel-for   FOFC-etotgrav
+ 426246 parallel-reduce hyd_c2p_gen
