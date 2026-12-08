@@ -43,7 +43,7 @@ Real WbRamp(const Real q, const Real a, const Real b) {
   return (q <= a) ? 1.0 : ((q >= b) ? 0.0 : (b - q)/(b - a));
 }
 
-//! <rad_vet>/force_reference = wb_arad_md: the potentials of the walk along dir (1..3)
+//! <rad_vet>/force_reference = wb_level: the potentials of the walk along dir (1..3)
 //! from cell (k,j,i) to its -1, -1/2, +1/2, +1 points less those of the reference
 //! radiation force, rr = RadiationVet::cln_fref 1 + 2 dir + side (WbRadRef): the line
 //! integral P of the acceleration over each half cell (side 0 face to centre, 1 centre
@@ -273,13 +273,13 @@ struct WbAllCtx {
   DvceArray1D<Real> wbg;   // the fluid's wb_guard count (wbg_cnt)
   DvceArray4D<Real> phicc, phiwb, wtemp, pwb;   // phiwb: the x1 WB potential (wb_phimax)
   DvceArray4D<Real> phi1f, phi2f, phi3f;   // the face potentials (phi0.x1f/x2f/x3f)
-  DvceArray5D<Real> rr;   // wb_arad_md: the reference radiation potentials (WbRadPhi)
+  DvceArray5D<Real> rr;   // wb_level: the reference radiation potentials (WbRadPhi)
   class AmModule *pam = nullptr;
   DvceArray5D<Real> *wbam_u = nullptr, *wbam_w = nullptr;
   DvceFaceFld5D<Real> **wbam_f = nullptr;
 };
 
-DvceArray5D<Real> WbRadRef(MeshBlockPack *pp);   // (empty unless wb_arad_md is set)
+DvceArray5D<Real> WbRadRef(MeshBlockPack *pp);   // (empty unless wb_level is set)
 void WbAllBuild(WbAllCtx &c);
 void WbAllGravity(WbAllCtx &c, const Real bdt, const bool with_x1);
 void WbAllAmBackground(WbAllCtx &c);

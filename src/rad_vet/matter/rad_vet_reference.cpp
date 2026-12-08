@@ -189,7 +189,7 @@ void RadiationVet::FrefLevelMode() {
 //! \brief FrefLevel of wb_level_bins = phi: bins uniform in Phi = phicc0 over the
 //! window's range; exact per-bin sums (SlotAdd) of rho V, V f.n, rho V |grad Phi|
 //! (f = fref_lvl_f); Gamma = S_a/S_g, psi = -int Gamma dPhi (LvlPsi). The reference in
-//! wb_arad_md's layout on every cell and ghost from Phi alone: 3 + 2 d + s the half-cell
+//! the vector layout on every cell and ghost from Phi alone: 3 + 2 d + s the half-cell
 //! psi differences (x1 less a_ref0's), 0..2 -grad psi (cs: Cartesian). Out of the window
 //! (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
 //! end = false: before the first reference, a_ref0

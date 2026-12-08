@@ -104,7 +104,7 @@ void RadiationVet::InitArrays() {
     Kokkos::deep_copy(Kokkos::subview(fc.s, AL, CLF_KD, AL, AL, AL),
                       Kokkos::subview(cln_rstd, AL, 3 + d, AL, AL, AL));
   }
-  if ((force_ref == VET_FREF_CLEAN || force_ref == VET_FREF_WB_MD || fref_lvl) &&
+  if ((force_ref == VET_FREF_CLEAN || fref_lvl) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
     Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3, n2, n1);
   }
@@ -159,14 +159,10 @@ void RadiationVet::InitArrays() {
   if (iebath_hi_col_on) {
     RadVetFatal("scheme = clean has no per-column outer bath");
   }
-  if ((force_ref == VET_FREF_WB_ARAD || force_ref == VET_FREF_WB_MD) && !fref_wsplit) {
-    RadVetFatal("<rad_vet>/force_reference = wb_arad(_md) with scheme = clean needs the "
+  if (force_ref == VET_FREF_WB_ARAD && !fref_wsplit) {
+    RadVetFatal("<rad_vet>/force_reference = wb_arad with scheme = clean needs the "
                 "reference work given by the problem generator (force_reference_work = "
                 "split)");
-  }
-  if (force_ref == VET_FREF_WB_MD && !cln_steady && !cln_fref_set) {
-    RadVetFatal("<rad_vet>/force_reference = wb_arad_md needs steady_init = steady (its "
-                "reference is the steady start's force)");
   }
   // a rotating set (RotAvgParse): on a 2-D axisymmetric mesh it turns about z
   if (vgd_on && ScRotOn() && vgd_rot3 && !pm->three_d) {

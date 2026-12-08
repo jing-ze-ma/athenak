@@ -211,8 +211,8 @@ class RadiationVet {
   bool fref_lvl_meas = false;   // a solve with feedback set cln_fref 1 this step
   bool fref_lvl_nofile = false;   // a restart file without wb_level's channels
   bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // rst channels
-  // wb_level_bins: phi = bins of Phi_eff (phicc0), a_ref = -grad psi(Phi) in
-  // wb_arad_md's channel layout; auto decides once (FrefLevelMode)
+  // wb_level_bins: phi = bins of Phi_eff (phicc0), a_ref = -grad psi(Phi) in the vector
+  // layout (cln_fref 0..2, 3 + 2 d + s); auto decides once (FrefLevelMode)
   int fref_lvl_nb = 0;   // wb_level: the bin count
   bool fref_lvl_phi = false, fref_lvl_set = false;
   bool fref_wvec_ok = false;   // a pgen whose split work takes cln_fref 0..2
@@ -235,7 +235,7 @@ class RadiationVet {
       return t(b) - ((ge + gc)*0.5*h + gc*u + (t(nb + 2 + b) - gc)*u*u/(2.0*h));
     }
   } fref_lvl_psi;
-  int FrefKind() const {return fref_lvl_phi ? VET_FREF_WB_MD : force_ref;}   // RefForce
+  int FrefKind() const {return fref_lvl_phi ? VET_FREF_VEC : force_ref;}   // RefForce
   int64_t fref_lvl_cnt[4] = {-1, -1, -1, -1};   // the last printed cut counts
   // split with be: the pgen accumulates its increments (acc = gam0_s acc + incr) and
   // the be write-back makes E pay exactly fref_wacc (times dt_solve/dt_mesh)
@@ -809,7 +809,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_rstd;   // fkin: the restart's d and its K1 (m,6,k,j,i)
   DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve
-  bool cln_mdcap = false;       // wb_arad_md: the write-back captures cln_fref (steady)
   bool cln_vzero = false;       // the iterates keep the gas momentum (steady start)
   // cubed sphere: face areas, centroid distances across the faces, normals and centroids
   DvceArray4D<Real> cln_ga[3], cln_gd[3];

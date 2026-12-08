@@ -218,8 +218,8 @@ constexpr int VET_OPAC_TABLE    = 3;   // stellar Rosseland + Planck tables
 constexpr int VET_FREF_NONE    = 0;
 constexpr int VET_FREF_WB_ARAD = 1;
 constexpr int VET_FREF_CLEAN   = 2;   // its own force of the first solve
-// wb_arad_md: steady-start force in every direction (cln_fref)
-constexpr int VET_FREF_WB_MD   = 3;
+// (internal, no key value) a stored vector reference, cln_fref 0..2: wb_level's phi bins
+constexpr int VET_FREF_VEC     = 3;
 
 //----------------------------------------------------------------------------------------
 //! \struct VetOpacTab

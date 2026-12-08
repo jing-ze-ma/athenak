@@ -224,7 +224,7 @@ void WB_CLASS::BuildWBCache(const int jl, const int ju, const int kl, const int 
   auto &c = wbq0;
   const bool wbgi = wb_guard_ideal;
   const bool wbci = wb_clamp_ideal;
-  auto rr = hydro::WbRadRef(pmy_pack);   // (wb_arad_md: the reference radiation force)
+  auto rr = hydro::WbRadRef(pmy_pack);   // (wb_level: the reference radiation force)
   auto gc = wbg_cnt;
   const Real dfl = eos.dfloor;   // (wb_guard: a density-floor cell counted apart)
   radvet::par_for_lb("wbcache", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, is-1, ie+1,

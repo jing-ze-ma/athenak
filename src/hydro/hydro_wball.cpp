@@ -215,13 +215,12 @@ void WbAllBuild(WbAllCtx &c) {
 
 //----------------------------------------------------------------------------------------
 //! \fn DvceArray5D<Real> WbRadRef
-//! \brief <rad_vet>/force_reference = wb_arad_md or wb_level, once set: its reference
+//! \brief <rad_vet>/force_reference = wb_level, once set: its reference
 //! (WbRadPhi)
 
 DvceArray5D<Real> WbRadRef(MeshBlockPack *pp) {
   const radvet::RadiationVet *pr = pp->pradvet;
-  return (pr != nullptr && (pr->force_ref == radvet::VET_FREF_WB_MD || pr->fref_lvl) &&
-          pr->cln_fref_set) ?
+  return (pr != nullptr && pr->fref_lvl && pr->cln_fref_set) ?
          pr->cln_fref : DvceArray5D<Real>();
 }
 

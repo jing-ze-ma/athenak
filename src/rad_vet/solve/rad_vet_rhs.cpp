@@ -83,7 +83,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   auto op = opac;
   // wb_arad: the reference work rides the row (force_reference_work = split)
   const int fref = FrefKind();
-  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_WB_MD) && !x.vzero;
+  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC) && !x.vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;
   // backward-Euler step, FrefWaccOn: E pays exactly the reference work the gas got in the

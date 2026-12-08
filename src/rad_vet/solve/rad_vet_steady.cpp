@@ -23,7 +23,6 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
-#include "coordinates/cubed_sphere.hpp"
 #include "driver/driver.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
@@ -66,7 +65,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   auto uh = fl.u0;
   gas_feedback = relax;
   cln_vzero = relax;
-  cln_mdcap = (force_ref == VET_FREF_WB_MD);   // every pass's write-back: the last wins
   t2_solve = VET_T2S_NONE;
   nsub = 1;
   bool big = true, ok = false;
@@ -103,9 +101,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       t[c] = GlobalReduce(a, false);
     }
   };
-  // u0 <-> uo with ghosts, plus face F and the write-back captures (cln_fref, icr_dm)
+  // u0 <-> uo with ghosts, plus face F and the write-back capture icr_dm
   DvceArray4D<Real> fo[4];
-  DvceArray5D<Real> ro;
   auto copy = [&](const bool save) {
     DvceArray4D<Real> fv[4] = {f0x1, f0x2, f0x3, icr_dm};
     for (int d = 0; d < 4; ++d) {
@@ -114,10 +111,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       if (save) Kokkos::deep_copy(fo[d], fv[d]);
       if (!save) Kokkos::deep_copy(fv[d], fo[d]);
     }
-    if (cln_mdcap && ro.size() != cln_fref.size()) {
-      ro = DvceArray5D<Real>("cln_steady_r", cln_fref.layout());
-    }
-    if (cln_mdcap) Kokkos::deep_copy(save ? ro : cln_fref, save ? cln_fref : ro);
     Kokkos::parallel_for("cln_steady_copy", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                          uo.size()),
     KOKKOS_LAMBDA(const int q) {
@@ -194,49 +187,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   cln_insteady = false;
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
-  if (cln_mdcap) {   // wb_arad_md: the reference in the ghosts, read by the hydro walks
-    GhostFill(cln_fref, 0, 9, true, 0);
-    if (pm->use_spherical_polar && pm->multi_d) {   // across a pole: no theta halves
-      auto fr = cln_fref;
-      auto bc = pmy_pack->pmb->mb_bcs.d_view;
-      const int n1 = fr.extent_int(4), n3 = fr.extent_int(2), ng = indcs.ng;
-      par_for("cln_mdpole", DevExeSpace(), 0, nmb1, 0, n3-1, 0, ng-1, 0, n1-1,
-      KOKKOS_LAMBDA(const int m, const int k, const int g, const int i) {
-        for (int s = 0; s < 2; ++s) {
-          if (bc(m,s ? BoundaryFace::outer_x2 : BoundaryFace::inner_x2) !=
-              BoundaryFlag::polar) continue;
-          const int j = s ? je + 1 + g : js - 1 - g;
-          fr(m,5,k,j,i) = fr(m,6,k,j,i) = 0.0;
-        }
-      });
-    }
-    if (pm->use_cubed_sphere) {
-      // cubed sphere: the lateral walks run along (e_xi, e_eta) and a seam ghost holds
-      // the neighbour's axes, so each lateral half is a.(X_face - X_centre)
-      auto fr = cln_fref;
-      auto pnl = pmy_pack->pmb->mb_panel.d_view;
-      auto x1v = pmy_pack->pcoord->x1v, x2v = pmy_pack->pcoord->x2v;
-      auto x3v = pmy_pack->pcoord->x3v;
-      auto x2f = pmy_pack->pcoord->xx2f, x3f = pmy_pack->pcoord->xx3f;
-      const int n1 = fr.extent_int(4), n2 = fr.extent_int(3), n3 = fr.extent_int(2);
-      par_for("cln_mdcs", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        Real c[3], f[3];
-        const Real q = 0.25*M_PI;
-        cubed_sphere::PanelToCart(pnl(m), q*x2v(m,j), q*x3v(m,k), c);
-        for (int sd = 0; sd < 4; ++sd) {   // xi -, +, eta -, +
-          const Real a2 = (sd < 2) ? x2f(m,j+sd) : x2v(m,j);
-          const Real a3 = (sd < 2) ? x3v(m,k) : x3f(m,k+sd-2);
-          cubed_sphere::PanelToCart(pnl(m), q*a2, q*a3, f);
-          Real p = 0.0;
-          for (int b = 0; b < 3; ++b) p += fr(m,b,k,j,i)*x1v(m,i)*(f[b] - c[b]);
-          fr(m,5+sd,k,j,i) = (sd % 2) ? p : -p;
-        }
-      });
-    }
-    cln_fref_set = true;
-    cln_mdcap = false;
-  }
   // wb_level: the first reference, from the last pass (x1 shells: unless the pgen's
   // a_ref0 is in Phi_wb, which then holds until the first step's)
   if (fref_lvl_phi || (fref_lvl && !fl.use_phi_wb)) {

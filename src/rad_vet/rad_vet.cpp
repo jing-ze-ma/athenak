@@ -168,8 +168,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     std::cout << "         opacity=" << (opacity_type == VET_OPAC_TABLE ? "table" : "")
               << " force_reference="
               << (force_ref == VET_FREF_WB_ARAD ? "wb_arad" :
-                  (force_ref == VET_FREF_CLEAN ? "clean" :
-                  (force_ref == VET_FREF_WB_MD ? "wb_arad_md" : "none")))
+                  (force_ref == VET_FREF_CLEAN ? "clean" : "none"))
               << " temp_unit_kelvin=" << otab.tunit
               << " rho_unit_cgs=" << otab.dunit << std::endl;
   }

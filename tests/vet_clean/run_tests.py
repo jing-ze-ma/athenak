@@ -370,7 +370,7 @@ def t_layer_rays(c):
     CLEAN WARNING."""
     o = {'hydro/wellbalance_static': 'false', 'hydro/wellbalance_static_reconst': 'false',
          'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true', 'hydro/wb_dirs': 'all',
-         'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_arad_md',
+         'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
          'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024,
          'mesh/use_grid_stretch_r': 'false', 'mesh/nx2': 8, 'mesh/x2max': 0.5,
          'meshblock/nx2': 4, 'meshblock/nx1': 12, 'mesh/layout_tile': 4,
@@ -1246,14 +1246,14 @@ def t_mhd_wb(c):
     Cartesian, static WB without a field, with a force-free one (field: the monopole 1e-3 on
     sp and cs, an oblique uniform field on Cartesian) and with eos = general (geneos, not cs);
     restart: sp with the field, 10 + 10 cycles.  dyn: Cartesian with wellbalance_dynamic
-    (wb_dirs = all, wb_arad_md), without a field, with the field and with eos = general.
+    (wb_dirs = all, wb_level), without a field, with the field and with eos = general.
     monopole: the field 0.1 on sp, whose J x B truncation the static background does not
     hold (second order)."""
     ge = {'mhd/eos': 'general', 'units/length_cgs': 1.0, 'units/mass_cgs': 1.0,
           'units/time_cgs': 1.0}
     dyn = {'mhd/wellbalance_static': 'false', 'mhd/wellbalance_static_reconst': 'false',
            'mhd/wellbalance_dynamic': 'true', 'mhd/wb_x1': 'true', 'mhd/wb_dirs': 'all',
-           'mhd/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_arad_md',
+           'mhd/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
            'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024}
     mono = {'problem/rh_b1': 1e-3}
     unif = {'problem/rh_b%d' % q: 0.02 for q in (1, 2, 3)}
@@ -2635,7 +2635,7 @@ CSTR_DYN = {'hydro/wellbalance_static': 'false',
             'hydro/wellbalance_static_reconst': 'false',
             'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true',
             'hydro/wb_dirs': 'all',
-            'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_arad_md',
+            'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
             'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024}
 
 

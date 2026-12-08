@@ -287,8 +287,12 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     force_ref = VET_FREF_WB_ARAD;
   } else if (fr.compare("clean") == 0) {
     force_ref = VET_FREF_CLEAN;
-  } else if (fr.compare("wb_arad_md") == 0) {
-    force_ref = VET_FREF_WB_MD;
+  } else if (fr.compare("wb_arad_md") == 0) {   // (a restart stores its key: named)
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+      << std::endl << "<rad_vet>/force_reference = wb_arad_md is removed: set wb_level "
+      << "(on a restart: rad_vet/force_reference=wb_level on the command line)"
+      << std::endl;
+    std::exit(EXIT_FAILURE);
   } else if (fr.compare("wb_level") == 0) {   // wb_arad on Phi's level sets
     force_ref = VET_FREF_WB_ARAD;
     fref_lvl = true;
@@ -298,7 +302,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/force_reference = '" << fr << "' is not a valid choice "
-      << "(none | wb_arad | wb_level | clean or wb_arad_md with scheme = clean)"
+      << "(none | wb_arad | wb_level | clean)"
       << std::endl;
     std::exit(EXIT_FAILURE);
   }
@@ -307,7 +311,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // reference work (fref_wsplit_ok before SetForceReference), else full
   fref_wsplit = false;
   fref_wsplit_auto = false;
-  const bool fwb = (force_ref == VET_FREF_WB_ARAD) || (force_ref == VET_FREF_WB_MD);
+  const bool fwb = (force_ref == VET_FREF_WB_ARAD);
   if (fwb || pin->DoesParameterExist("rad_vet", "force_reference_work")) {
     const std::string fw = pin->GetOrAddString("rad_vet", "force_reference_work",
                                                "auto");

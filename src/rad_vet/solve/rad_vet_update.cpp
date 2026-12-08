@@ -254,7 +254,7 @@ void RadiationVet::WriteBack() {
   auto eos = fl.eos;
   auto f1 = f0x1, f2 = f0x2, f3 = f0x3;
   const int fref = FrefKind();
-  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_WB_MD);
+  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC);
   const bool fcap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;
@@ -272,18 +272,6 @@ void RadiationVet::WriteBack() {
   const bool eso = esrc_on;
   auto es = esrc;
   const Real arad_ = arad;
-  // wb_arad_md, steady_init = steady: the steady state's reference; cln_fref 0..2 its
-  // acceleration (components of dm), 3 + 2 dir + side the potential the hydro walks of
-  // <hydro>/wb_dirs = all take along dir: the line integral of 2 cf/(h rho) over each
-  // half cell (side 0 face to centre, 1 centre to face).  None outside the Roche lobe
-  // (problem/wb_lobe_cut): the window of the walks that read it is wb_phimax alone (the
-  // wball weight and WbAllGravity's x1 wbq0 have no wb_rmax), so wb_rmax is not tested
-  const bool mdc = cln_mdcap;
-  const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
-  auto phc = fl.phicc_wb;
-  auto cx1 = pmy_pack->pcoord->x1v, cx2 = pmy_pack->pcoord->x2v;
-  auto cx3 = pmy_pack->pcoord->x3v, cf1 = pmy_pack->pcoord->xx1f;
-  auto cf2 = pmy_pack->pcoord->xx2f, cf3 = pmy_pack->pcoord->xx3f;
   const Real tgf = eos.tfloor;
   const bool lex = feedback;
   if (lex && !(tgf > 0.0)) RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > "
@@ -336,7 +324,7 @@ void RadiationVet::WriteBack() {
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
     Real e = x.w(m,CLW_X,k,j,i);
-    auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: on r_hat)
+    auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: along r_hat)
       Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
       if (x.cub) CsFrame(x, m, k, j, i, q);
       return q[0][0]*v[0] + q[0][1]*v[1] + q[0][2]*v[2];
@@ -348,28 +336,6 @@ void RadiationVet::WriteBack() {
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
       } else {   // (x1 shells: the radial force density, as the feedback write-back's)
         fr(m,1,k,j,i) = rad(dr)/h;
-      }
-    }
-    if (mdc) {
-      Real dr[3], mg[3], cf[2];
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
-      const Real d = uh(m,IDN,k,j,i), s = (phc(m,k,j,i) > phx) ? 0.0 : 1.0/(h*d);
-      const Real dr1 = rad(dr);   // (cs: dr Cartesian; the x1 walk takes dr.r_hat)
-      for (int n = 0; n < 3; ++n) {
-        fr(m,n,k,j,i) = s*dr[n];
-        fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
-        if (n >= x.nf) continue;
-        // (no face F: the gas takes the cell force, each half cell its half)
-        cf[0] = cf[1] = 0.5*((n == 0) ? dr1 : dr[n]);
-        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-        for (int sd = 0; sd < 2; ++sd) {
-          const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
-          const bool lc = x.sph || x.cub || (x.str1 && n == 0);   // (else 0.5 dx)
-          const Real l = !lc ? 0.5/InvDx(x, n, m) : ((n == 0) ?
-              fabs(cf1(m,iff) - cx1(m,i)) : ((n == 1) ? cx1(m,i)*fabs(cf2(m,jf) -
-              cx2(m,j)) : cx1(m,i)*sin(cx2(m,j))*fabs(cf3(m,kf) - cx3(m,k))));
-          fr(m,3+2*n+sd,k,j,i) = 2.0*s*cf[sd]*l;
-        }
       }
     }
     Real dm[3] = {0.0, 0.0, 0.0}, dh[3] = {0.0, 0.0, 0.0};

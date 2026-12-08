@@ -9,7 +9,7 @@
 //! or
 //! spherical (spherical polar or cubed sphere, x1 = r, gravity rh_gm/r^2).  The test of
 //! the well-balanced clean scheme (<rad_vet>/force_reference = clean with
-//! <hydro|mhd>/wellbalance_static, or = wb_arad_md with wellbalance_dynamic and wb_dirs =
+//! <hydro|mhd>/wellbalance_static, or = wb_level with wellbalance_dynamic and wb_dirs =
 //! all).  <hydro> or <mhd>, eos = ideal or general.
 //!
 //! Gas: ideal, p = rho T.  The flux F (F0 at the bottom, F0 (r_in/r)^2 on a sphere) with
@@ -36,7 +36,7 @@
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
-//! the x1 walk of the steady radiation's force (wb_arad_md or wb_level).
+//! the x1 walk of the steady radiation's force (wb_level).
 
 #include <algorithm>
 #include <cmath>
@@ -235,12 +235,11 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     }
   }
   const bool wbd = fl.use_wellbalance_dynamic;
-  const bool fmd = (pvet->force_ref == radvet::VET_FREF_WB_MD) || pvet->fref_lvl;
   const bool eff = (rh_om != 0.0 || rh_q != 0.0);   // (Phi_eff: rotation or companion)
-  if (wbd && (!fl.wball || !fmd || pvet->kappa_p > 0.0 || fl.use_etotgrav)) {
+  if (wbd && (!fl.wball || !pvet->fref_lvl || pvet->kappa_p > 0.0 || fl.use_etotgrav)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "vet_test = rhse with wellbalance_dynamic needs wb_dirs = "
-              << "all, <rad_vet>/force_reference = wb_arad_md or wb_level, kappa_p = 0, "
+              << "all, <rad_vet>/force_reference = wb_level, kappa_p = 0, "
               << "no etotgrav" << std::endl;
     std::exit(EXIT_FAILURE);
   }
@@ -580,9 +579,9 @@ void RhseGravity(Mesh *pm, const Real bdt) {
 //----------------------------------------------------------------------------------------
 //! \fn void RhseRelax
 //! \brief wellbalance_dynamic, after the steady start: rho (isothermal, T = rh_temp) of
-//! each column from its x1min cell along the x1 walk of the reference (wb_arad_md,
-//! wb_level shells), rho_{i+1} = rho_i exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T),
-//! eight rounds with the steady start; then the rotation (RhseBackground)
+//! each column from its x1min cell along the x1 walk of the reference (wb_level shells),
+//! rho_{i+1} = rho_i exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T), eight rounds with
+//! the steady start; then the rotation (RhseBackground)
 
 void RhseRelax(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -655,7 +654,7 @@ void RhseRelax(Mesh *pm) {
 //----------------------------------------------------------------------------------------
 //! \fn void RhseWbGravity
 //! \brief wellbalance_dynamic: the walked background's gravity (AddWbGravity, all
-//! directions), its work -rho v.grad Phi and the reference work rho a.v of wb_arad_md
+//! directions), its work -rho v.grad Phi and the reference work rho a.v of wb_level
 //! (the module's acceleration; cubed sphere: on the hydro's basis)
 
 void RhseWbGravity(Mesh *pm, const Real bdt) {
