@@ -4,8 +4,9 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_reference.cpp
-//! \brief the well-balanced force reference: force_reference = wb_arad (SetForceReference),
-//! wb_level (FrefLevel*) and the split reference work's accumulator (FrefWacc*).
+//! \brief the well-balanced force reference: force_reference = wb_arad
+//! (SetForceReference), wb_level (FrefLevel*) and the split reference work's
+//! accumulator (FrefWacc*).
 
 #include <algorithm>
 #include <cmath>
