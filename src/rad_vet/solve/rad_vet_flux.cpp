@@ -488,7 +488,8 @@ void RadiationVet::HrFaceF() {
 //!   res_E = d sum V (E + gas total energy) + h sum_bnd A Phi_out,
 //!   res_p = d sum V F/c^2 + sum V dm_gas + h sum_bnd A Pi_out (each component; dm_gas
 //!   the gas's share as CellMomentumChange gives it, h chi_T F/c, also for frozen gas;
-//!   sph: less h sum V HrCurv, phi as L_z with HrLever's levers; cs: x, y and L_z),
+//!   sph: less h sum V HrCurv, theta as r p_theta and phi as L_z with HrLever's levers;
+//!   cs: x, y and L_z),
 //! relative to the sums of their magnitudes; printed once per solve (rank 0)
 
 void RadiationVet::HrBooks(const int phase) {
@@ -521,9 +522,10 @@ void RadiationVet::HrBooks(const int phase) {
       const int k = t % nx3 + ks;
       const int m = t/nx3;
       const int c = n % 4;
-      // (sph: L_z for phi, r sin(theta) V F_phi; HrLever)
+      // (sph: theta as r V F_theta and phi as L_z, r sin(theta) V F_phi: what the rows
+      // conserve with HrLever's r-face levers)
       const Real v = CellVolume(x, m, k, j, i)*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
-                                                                   : 1.0);
+                                                : ((x.sph && c == 2) ? x.x1v(m,i) : 1.0));
       // (cs: F Cartesian, u0's in the frame of y)
       auto fy = [&](const bool ad) {
         Real f[3];
