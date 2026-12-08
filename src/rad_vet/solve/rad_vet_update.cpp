@@ -331,7 +331,7 @@ void RadiationVet::WriteBack() {
     };
     if (lvs) {
       Real dr[3], mg[3];
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
+      CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg, uh(m,IDN,k,j,i));
       if (lph) {
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
       } else {   // (x1 shells: the radial force density, as the feedback write-back's)
@@ -343,7 +343,20 @@ void RadiationVet::WriteBack() {
     Real dg[5] = {0.0, 0.0, 0.0, 0.0, 0.0};   // update_floor_diag: eg wk wp dw rd
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
-      CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
+      CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg, uh(m,IDN,k,j,i));
+      // (hrflux_thin_lines: the x1 line share dx of dm)
+      Real dx[3] = {0.0, 0.0, 0.0};
+      if (xh.lsum.extent_int(0) > 0) {
+        Real d0[3], m0[3];
+        CellMomentumChange(xh, CLW_X, m, k, j, i, d0, m0, 0.0);
+        // (force_reference = clean withholds the first solve's force, so momentum is not
+        // booked there by design: no line share either, the static balance kept)
+        const bool cl = (fref == VET_FREF_CLEAN);
+        for (int n = 0; n < 3; ++n) {
+          dx[n] = cl ? 0.0 : dm[n] - d0[n];
+          if (cl) dm[n] = d0[n];
+        }
+      }
       if (lzb && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
         Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
         Real fp = 0.0, dp = 0.0;
@@ -375,7 +388,7 @@ void RadiationVet::WriteBack() {
                                          : rf[2]);
       }
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
-      if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
+      if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = dx[0] = dx[1] = dx[2] = 0.0;
       if (lzb) lzw(m,k,j,i) = dlz;   // (LzBook)
       if (lzr) {   // (the torque of its rows' physical x1 faces, HrPi's phi flux with
         // HrLever's lever, as HrBooks: Lz_rflx)
@@ -389,9 +402,11 @@ void RadiationVet::WriteBack() {
       }
       // the kinetic energy the gas gains (the E row's W at convergence); with wb_arad wr,
       // the reference work at the velocity after the kick, which E pays
-      Real wk = 0.0, wr = 0.0;
+      Real wk = 0.0, wr = 0.0, wl = 0.0;
       for (int n = 0; n < 3; ++n) {
         wk += (pg[n] + 0.5*dm[n])*dm[n]/uh(m,IDN,k,j,i);
+        // (the line share's work wl: the gas eint pays it, not the cell's E)
+        wl += (pg[n] + dm[n] - 0.5*dx[n])*dx[n]/uh(m,IDN,k,j,i);
         if (wsp && !x.vzero) wr += h*rf[n]*(pg[n] + dm[n])/uh(m,IDN,k,j,i);
         dh[n] = dm[n];
       }
@@ -438,7 +453,7 @@ void RadiationVet::WriteBack() {
         // c4 = h c kP G a), increasing in T, so unique; E = (E* - s + c4 T^4)/(1 + b) > 0
         // for E* - s > 0 and the gas takes E* - E; the face FCT's probe keeps the
         // iterate's T
-        const Real es = x.w(m,CLW_X,k,j,i) + den - wk - wp;
+        const Real es = x.w(m,CLW_X,k,j,i) + den - (wk - wl) - wp;
         const Real sp = x.w(m,CLW_EP,k,j,i);
         const Real lb = x.h*x.c*x.op(m,VET_OP_E,k,j,i);
         if (lex && !prb) {
@@ -484,8 +499,8 @@ void RadiationVet::WriteBack() {
         // goes to E whole, eint the heating only
         const Real dw = xwb ? x.w(m,CLW_XW,k,j,i) - wk - wp +
                               x.w(m,CLW_PD,k,j,i)*x.w(m,CLW_X,k,j,i) : 0.0;
-        const Real rd = den - eg - wk - wp - dw + dw;
-        if (cls) x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
+        const Real rd = den - eg - (wk - wl) - wp - dw + dw;
+        if (cls) x.w(m,CLW_PW,k,j,i) = fabs(den - eg - (wk - wl) - wp)/fmax(fabs(e) +
             fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
         e += rd;
         if (fdn > 0) {dg[0] = eg; dg[1] = wk; dg[2] = wp; dg[3] = dw; dg[4] = rd;}

@@ -257,6 +257,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fa = false;
   x.fwc = false;
   x.fcell = cln_fcell;
+  x.lsum = cln_thl ? cln_lsum : DvceArray4D<Real>();
   x.fray = cln_fray;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;

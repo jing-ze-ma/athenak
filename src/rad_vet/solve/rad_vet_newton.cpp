@@ -70,7 +70,7 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
                          Real &dv_max, Real &v_max, Real &fv_max) {
   const Real d = uh(m,IDN,k,j,i);
   Real v2 = 0.0, dmv[3], mg[3], pg[3], rf[3];
-  CellMomentumChange(xh, CLW_EK, m, k, j, i, dmv, mg);
+  CellMomentumChange(xh, CLW_EK, m, k, j, i, dmv, mg, 0.0);
   FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
   RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
   // every component: the write-back gives the gas all three of the cell F rows' dm

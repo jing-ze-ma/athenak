@@ -314,6 +314,7 @@ struct SolveArgs {
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
+  DvceArray4D<Real> lsum;      // (hrflux_thin_lines: the x1 lines' sums, m, 4, k, j)
   DvceArray5D<Real> fray;      // (sph, cs: the rays' flux factor, m, 3, k, j, i)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)

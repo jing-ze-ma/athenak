@@ -530,7 +530,8 @@ Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int
 
 KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
-                               const int j, const int i, Real dm[3], Real mag[3]) {
+                               const int j, const int i, Real dm[3], Real mag[3],
+                               const Real rho) {
   // the gas takes the cell F rows' absorption, h chi_T (F - a E)/c less h HrBeta (cs:
   // cln_fcell Cartesian; the callers take it to the hydro's)
   for (int d = 0; d < 3; ++d) {
@@ -539,6 +540,21 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
     if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
   if (x.cub) CsDragDir(x, m, k, j, i, dm);
+  // (hrflux_thin_lines, rho > 0: the write-back's and the books', not the passes'): the
+  // gas's mass share rho V/M of its x1 line's thin-share momentum back (HrCellFlux's
+  // line sums of the converged rows; the write-back's gas eint pays its work), along the
+  // line: sph r and theta (r p_theta, as the rows' r-face lever), cs CsFrame's r_hat;
+  // slab all, the mesh as one line
+  const int kr = k - x.ks, jr = j - x.js;
+  if (rho > 0.0 && x.lsum.extent_int(0) > 0 && x.lsum(m,3,kr,jr) > 0.0) {
+    Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    if (x.cub) CsFrame(x, m, k, j, i, qf);
+    const Real s = rho/x.lsum(m,3,kr,jr);
+    for (int b = 0; b < (x.cub ? 1 : (x.sph ? 2 : 3)); ++b) {
+      const Real lv = (x.sph && b == 1) ? 1.0/x.x1v(m,i) : 1.0;
+      for (int d = 0; d < 3; ++d) dm[d] -= s*lv*x.lsum(m,b,kr,jr)*qf[b][d];
+    }
+  }
   // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
   // test has the terms' scale, not the net force's)
   for (int d = 0; d < 3; ++d) {
