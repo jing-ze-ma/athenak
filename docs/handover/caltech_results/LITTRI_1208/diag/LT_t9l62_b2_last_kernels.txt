@@ -1,0 +1,161 @@
+first cudaError at log line 455147: cudaDeviceSynchronize() error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/
+
+== device id 1: 2136 kernels logged; last 30 (log line, type, name, exec id, completed?)
+ 445792 parallel-for   Kokkos::View::initialization [vet_vgd_tab_m3] via memset                                   id 31977 done
+ 445810 parallel-for   Kokkos::View::initialization [vet_vgd_tab_mr] via memset                                   id 31994 done
+ 445820 parallel-for   Kokkos::View::initialization [vet_vgd_tab_m3] via memset                                   id 31997 done
+ 445830 parallel-for   Kokkos::View::initialization [vet_vgd_tab_w3] via memset                                   id 32000 done
+ 445856 parallel-for   Kokkos::View::initialization [vet_vgd_wsl] via memset                                      id 32008 done
+ 445910 parallel-for   Kokkos::View::initialization [vet_vgd_wslw] via memset                                     id 32024 done
+ 446042 parallel-for   Kokkos::View::initialization [vet_vgd_tab_w3] via memset                                   id 31980 done
+ 446068 parallel-for   Kokkos::View::initialization [vet_vgd_wsl] via memset                                      id 31988 done
+ 446122 parallel-for   Kokkos::View::initialization [vet_vgd_wslw] via memset                                     id 32004 done
+ 446401 parallel-for   Kokkos::View::initialization [vet_vgd_tab_m3] via memset                                   id 32031 done
+ 446411 parallel-for   Kokkos::View::initialization [vet_vgd_tab_w3] via memset                                   id 32034 done
+ 446437 parallel-for   Kokkos::View::initialization [vet_vgd_wsl] via memset                                      id 32042 done
+ 446458 parallel-for   Kokkos::View::initialization [vet_vgd_tab_mr] via memset                                   id 31974 done
+ 446468 parallel-for   Kokkos::View::initialization [vet_vgd_tab_m3] via memset                                   id 31977 done
+ 446478 parallel-for   Kokkos::View::initialization [vet_vgd_tab_w3] via memset                                   id 31980 done
+ 446504 parallel-for   Kokkos::View::initialization [vet_vgd_wsl] via memset                                      id 31988 done
+ 446553 parallel-for   Kokkos::View::initialization [vet_vgd_wslw] via memset                                     id 32058 done
+ 446690 parallel-for   Kokkos::View::initialization [vet_vgd_wslw] via memset                                     id 32004 done
+ 449389 parallel-for   Kokkos::View::initialization [vet_lay_part_h] via memset                                   id 32262 done
+ 449413 parallel-for   Kokkos::View::initialization [vet_lay_part_h] via memset                                   id 32316 done
+ 449482 parallel-for   Kokkos::View::initialization [vet_lay_part_h] via memset                                   id 32282 done
+ 449540 parallel-for   Kokkos::View::initialization [vet_lay_part_h] via memset                                   id 32262 done
+ 454317 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset                                  id 32661 done
+ 454340 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset                                  id 32715 done
+ 454403 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset                                  id 32681 done
+ 454458 parallel-for   Kokkos::View::initialization [cln_hrrv_mirror] via memset                                  id 32661 done
+ 455039 parallel-for   Kokkos::View::initialization [_mirror] via memset                                          id 32725 done
+ 455205 parallel-for   Kokkos::View::initialization [_mirror] via memset                                          id 32725 done
+ 455310 parallel-for   Kokkos::View::initialization [_mirror] via memset                                          id 32745 done
+ 455414 parallel-for   Kokkos::View::initialization [_mirror] via memset                                          id 32779 done
+
+== device id 33554433: 14895 kernels logged; last 30 (log line, type, name, exec id, completed?)
+ 454649 parallel-for   cln_drag                                                                                   id 32732 done
+ 454652 parallel-for   cln_advcoef                                                                                id 32733 done
+ 454655 parallel-for   cln_clositer                                                                               id 32734 done
+ 454658 parallel-for   cln_gd_chi                                                                                 id 32735 done
+ 454661 parallel-for   vet_ray_src                                                                                id 32736 done
+ 454670 parallel-for   SendBuff                                                                                   id 32739 done
+ 454679 parallel-for   RecvBuff                                                                                   id 32742 done
+ 454682 parallel-reduce cln_raycut                                                                                 id 32743 done
+ 454691 parallel-for   vet_vgd_csw                                                                                id 32746 done
+ 454694 parallel-for   vet_vgd_halo                                                                               id 32747 done
+ 454700 parallel-for   vet_vgd_unpack                                                                             id 32749 done
+ 454703 parallel-for   vet_vgd_halo                                                                               id 32750 done
+ 454845 parallel-for   vet_vgd_unpack                                                                             id 32752 done
+ 454848 parallel-for   vet_vgd_halo                                                                               id 32753 done
+ 454854 parallel-for   vet_vgd_unpack                                                                             id 32755 done
+ 454857 parallel-for   vet_vgd_halo                                                                               id 32756 done
+ 454863 parallel-for   vet_vgd_unpack                                                                             id 32758 done
+ 454866 parallel-for   vet_vgd_halo                                                                               id 32759 done
+ 454872 parallel-for   vet_vgd_unpack                                                                             id 32761 done
+ 454875 parallel-for   vet_vgd_halo                                                                               id 32762 done
+ 454881 parallel-for   vet_vgd_unpack                                                                             id 32764 done
+ 454884 parallel-for   vet_vgd_halo                                                                               id 32765 done
+ 454890 parallel-for   vet_vgd_unpack                                                                             id 32767 done
+ 454893 parallel-for   vet_vgd_halo                                                                               id 32768 done
+ 454899 parallel-for   vet_vgd_unpack                                                                             id 32770 done
+ 454902 parallel-for   vet_vgd_halo                                                                               id 32771 done
+ 454908 parallel-for   vet_vgd_unpack                                                                             id 32773 done
+ 455407 parallel-for   Kokkos::View::initialization [] via memset                                                 id 32777 done
+ 455447 parallel-for   Kokkos::View::initialization [vet_hr_tds] via memset                                       id 32789 done
+ 455453 parallel-for   vet_hr_tdbase                                                                              id 32791 NOT COMPLETED
+
+== device id 33816577: 14891 kernels logged; last 30 (log line, type, name, exec id, completed?)
+ 454558 parallel-for   cln_drag                                                                                   id 32678 done
+ 454561 parallel-for   cln_advcoef                                                                                id 32679 done
+ 454564 parallel-for   cln_clositer                                                                               id 32680 done
+ 454567 parallel-for   cln_gd_chi                                                                                 id 32681 done
+ 454570 parallel-for   vet_ray_src                                                                                id 32682 done
+ 454779 parallel-for   SendBuff                                                                                   id 32685 done
+ 454788 parallel-for   RecvBuff                                                                                   id 32688 done
+ 454791 parallel-reduce cln_raycut                                                                                 id 32689 done
+ 454800 parallel-for   vet_vgd_csw                                                                                id 32692 done
+ 454803 parallel-for   vet_vgd_halo                                                                               id 32693 done
+ 454809 parallel-for   vet_vgd_unpack                                                                             id 32695 done
+ 454812 parallel-for   vet_vgd_halo                                                                               id 32696 done
+ 454818 parallel-for   vet_vgd_unpack                                                                             id 32698 done
+ 454821 parallel-for   vet_vgd_halo                                                                               id 32699 done
+ 454827 parallel-for   vet_vgd_unpack                                                                             id 32701 done
+ 454830 parallel-for   vet_vgd_halo                                                                               id 32702 done
+ 454836 parallel-for   vet_vgd_unpack                                                                             id 32704 done
+ 454839 parallel-for   vet_vgd_halo                                                                               id 32705 done
+ 454983 parallel-for   vet_vgd_unpack                                                                             id 32707 done
+ 454986 parallel-for   vet_vgd_halo                                                                               id 32708 done
+ 454992 parallel-for   vet_vgd_unpack                                                                             id 32710 done
+ 454995 parallel-for   vet_vgd_halo                                                                               id 32711 done
+ 455001 parallel-for   vet_vgd_unpack                                                                             id 32713 done
+ 455004 parallel-for   vet_vgd_halo                                                                               id 32714 done
+ 455010 parallel-for   vet_vgd_unpack                                                                             id 32716 done
+ 455013 parallel-for   vet_vgd_halo                                                                               id 32717 done
+ 455019 parallel-for   vet_vgd_unpack                                                                             id 32719 done
+ 455032 parallel-for   Kokkos::View::initialization [] via memset                                                 id 32723 done
+ 455139 parallel-for   Kokkos::View::initialization [vet_hr_tds] via memset                                       id 32735 done
+ 455145 parallel-for   vet_hr_tdbase                                                                              id 32737 done
+
+== device id 33685505: 14897 kernels logged; last 30 (log line, type, name, exec id, completed?)
+ 454584 parallel-for   cln_drag                                                                                   id 32698 done
+ 454587 parallel-for   cln_advcoef                                                                                id 32699 done
+ 454590 parallel-for   cln_clositer                                                                               id 32700 done
+ 454593 parallel-for   cln_gd_chi                                                                                 id 32701 done
+ 454596 parallel-for   vet_ray_src                                                                                id 32702 done
+ 454605 parallel-for   SendBuff                                                                                   id 32705 done
+ 454614 parallel-for   RecvBuff                                                                                   id 32708 done
+ 454617 parallel-reduce cln_raycut                                                                                 id 32709 done
+ 454626 parallel-for   vet_vgd_csw                                                                                id 32712 done
+ 454629 parallel-for   vet_vgd_halo                                                                               id 32713 done
+ 454635 parallel-for   vet_vgd_unpack                                                                             id 32715 done
+ 454638 parallel-for   vet_vgd_halo                                                                               id 32716 done
+ 454914 parallel-for   vet_vgd_unpack                                                                             id 32718 done
+ 454917 parallel-for   vet_vgd_halo                                                                               id 32719 done
+ 454923 parallel-for   vet_vgd_unpack                                                                             id 32721 done
+ 454926 parallel-for   vet_vgd_halo                                                                               id 32722 done
+ 454932 parallel-for   vet_vgd_unpack                                                                             id 32724 done
+ 454935 parallel-for   vet_vgd_halo                                                                               id 32725 done
+ 454941 parallel-for   vet_vgd_unpack                                                                             id 32727 done
+ 454944 parallel-for   vet_vgd_halo                                                                               id 32728 done
+ 454950 parallel-for   vet_vgd_unpack                                                                             id 32730 done
+ 454953 parallel-for   vet_vgd_halo                                                                               id 32731 done
+ 454959 parallel-for   vet_vgd_unpack                                                                             id 32733 done
+ 454962 parallel-for   vet_vgd_halo                                                                               id 32734 done
+ 454968 parallel-for   vet_vgd_unpack                                                                             id 32736 done
+ 454971 parallel-for   vet_vgd_halo                                                                               id 32737 done
+ 454977 parallel-for   vet_vgd_unpack                                                                             id 32739 done
+ 455303 parallel-for   Kokkos::View::initialization [] via memset                                                 id 32743 done
+ 455343 parallel-for   Kokkos::View::initialization [vet_hr_tds] via memset                                       id 32755 done
+ 455349 parallel-for   vet_hr_tdbase                                                                              id 32757 NOT COMPLETED
+
+== device id 33947649: 14891 kernels logged; last 30 (log line, type, name, exec id, completed?)
+ 454710 parallel-for   cln_drag                                                                                   id 32678 done
+ 454713 parallel-for   cln_advcoef                                                                                id 32679 done
+ 454716 parallel-for   cln_clositer                                                                               id 32680 done
+ 454719 parallel-for   cln_gd_chi                                                                                 id 32681 done
+ 454722 parallel-for   vet_ray_src                                                                                id 32682 done
+ 454731 parallel-for   SendBuff                                                                                   id 32685 done
+ 454740 parallel-for   RecvBuff                                                                                   id 32688 done
+ 454743 parallel-reduce cln_raycut                                                                                 id 32689 done
+ 454752 parallel-for   vet_vgd_csw                                                                                id 32692 done
+ 454755 parallel-for   vet_vgd_halo                                                                               id 32693 done
+ 454761 parallel-for   vet_vgd_unpack                                                                             id 32695 done
+ 454764 parallel-for   vet_vgd_halo                                                                               id 32696 done
+ 454770 parallel-for   vet_vgd_unpack                                                                             id 32698 done
+ 454773 parallel-for   vet_vgd_halo                                                                               id 32699 done
+ 455051 parallel-for   vet_vgd_unpack                                                                             id 32701 done
+ 455054 parallel-for   vet_vgd_halo                                                                               id 32702 done
+ 455060 parallel-for   vet_vgd_unpack                                                                             id 32704 done
+ 455063 parallel-for   vet_vgd_halo                                                                               id 32705 done
+ 455069 parallel-for   vet_vgd_unpack                                                                             id 32707 done
+ 455072 parallel-for   vet_vgd_halo                                                                               id 32708 done
+ 455078 parallel-for   vet_vgd_unpack                                                                             id 32710 done
+ 455081 parallel-for   vet_vgd_halo                                                                               id 32711 done
+ 455087 parallel-for   vet_vgd_unpack                                                                             id 32713 done
+ 455090 parallel-for   vet_vgd_halo                                                                               id 32714 done
+ 455096 parallel-for   vet_vgd_unpack                                                                             id 32716 done
+ 455099 parallel-for   vet_vgd_halo                                                                               id 32717 done
+ 455105 parallel-for   vet_vgd_unpack                                                                             id 32719 done
+ 455198 parallel-for   Kokkos::View::initialization [] via memset                                                 id 32723 done
+ 455238 parallel-for   Kokkos::View::initialization [vet_hr_tds] via memset                                       id 32735 done
+ 455244 parallel-for   vet_hr_tdbase                                                                              id 32737 done
