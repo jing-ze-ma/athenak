@@ -580,10 +580,9 @@ void RhseGravity(Mesh *pm, const Real bdt) {
 //----------------------------------------------------------------------------------------
 //! \fn void RhseRelax
 //! \brief wellbalance_dynamic, after the steady start: rho (isothermal, T = rh_temp) of
-//! each column from its x1min cell along the x1 walk of the reference (wb_arad_md, wb_level
-//! shells), rho_{i+1} = rho_i exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T), eight
-//! rounds with the steady start;
-//! then the rotation (RhseBackground)
+//! each column from its x1min cell along the x1 walk of the reference (wb_arad_md,
+//! wb_level shells), rho_{i+1} = rho_i exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T),
+//! eight rounds with the steady start; then the rotation (RhseBackground)
 
 void RhseRelax(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
