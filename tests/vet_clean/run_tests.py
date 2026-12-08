@@ -72,6 +72,14 @@ class Ctx:
             raise RuntimeError('%s: return code %s (see %s/run.log)' % (sub, rc, d))
         return d
 
+    def runs(self, specs, at_once=6):
+        """run the independent specs [(deck, sub, over, kw)] concurrently (each in its own
+        directory, as run() one after the other), at most at_once at a time; returns their
+        run directories in order"""
+        with cf.ThreadPoolExecutor(min(len(specs), at_once)) as ex:
+            fs = [ex.submit(self.run, dk, sub, ov, **kw) for dk, sub, ov, kw in specs]
+            return [f.result() for f in fs]
+
 
 def rel_drift(x):
     """max |x - x_0| / |x_0| over a history column."""
@@ -563,9 +571,9 @@ def t_hst_ranks(c):
              ((1, 16), (2, 8), (4, 8), (8, 8))),
             ('df', 'shell_sp.athinput', dict(o, **{'mesh/layout_tile': None}),
              ((1, 64), (4, 16)))):
-        ds = [c.run(deck, '%s_r%d_mb%d' % (tag, r, n), dict(o, **{
+        ds = c.runs([(deck, '%s_r%d_mb%d' % (tag, r, n), dict(o, **{
             'meshblock/nx3': n, 'meshblock/nx2': o.get('meshblock/nx2', n)}),
-            ranks=r, timeout=900) for r, n in runs]
+            dict(ranks=r, timeout=900)) for r, n in runs])
         fs = [os.path.basename(f) for f in vett.hsts(ds[0])]
         out['files_' + tag] = len(fs)
         out['diff_' + tag] = sum(not os.path.exists(os.path.join(d, f)) or
@@ -2636,42 +2644,81 @@ def t_cart_stretch(c):
     out = {'warnings': 0}
     vm = lambda d: float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
     uni = {'mesh/use_grid_stretch_r': 'false'}
-    for g, gs in (('u', uni), ('s', {})):
-        d = c.run('rhse_cart.athinput', 'wb_' + g, dict(CSTR_DYN, **gs))
-        out['warnings'] += warn(d)
-        out['vmax_' + g] = vm(d)
-    # 4 MeshBlocks along x1: the steady start's relaxed envelope as the one-block run's
-    d = c.run('rhse_cart.athinput', 'wb_u_rows', dict(CSTR_DYN, **uni, **{
-        'meshblock/nx1': 12, 'mesh/layout_tile_x1': 0}))
-    out['warnings'] += warn(d)
-    out['vmax_u_rows'] = vm(d)
-    d = c.run('rhse_cart.athinput', 'wb_s_rays', dict(CSTR_DYN, **{
-        'rad_vet/closure_form': 'extrap1'}))
-    out['warnings'] += warn(d)
-    out['vmax_s_rays'] = vm(d)
+    # every independent run first, concurrently (c.runs); the restart pair after them
+    S = []   # (deck, sub, over, kw)
+    # wb: uniform, stretched; 4 MeshBlocks along x1 (the steady start's relaxed envelope
+    # as the one-block run's); the ray closure
+    wbs = (('u', dict(CSTR_DYN, **uni)), ('s', dict(CSTR_DYN)),
+           ('u_rows', dict(CSTR_DYN, **uni, **{'meshblock/nx1': 12,
+                                               'mesh/layout_tile_x1': 0})),
+           ('s_rays', dict(CSTR_DYN, **{'rad_vet/closure_form': 'extrap1'})))
+    S += [('rhse_cart.athinput', 'wb_' + g, o, {}) for g, o in wbs]
     # <mhd>: the envelope (dynamic WB) without and with an oblique field; div B
     mdyn = dict({k.replace('hydro/', 'mhd/'): v for k, v in CSTR_DYN.items()}, **{
         'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 2.0,
         'output2/file_type': 'bin',
         'output2/variable': 'mhd_divb', 'output2/dt': 0.5, 'output2/bin_double': 'true'})
-    for g, gs in (('u', uni), ('s', {})):
-        fld = {'problem/rh_b%d' % q: 0.02 for q in (1, 2, 3)}
-        for f, fo in (('', {}), ('_field', fld)):
-            d = c.run('mhd_rhse_ct.athinput', 'mwb_' + g + f, dict(mdyn, **gs, **fo))
-            out['warnings'] += warn(d)
-            out['mvmax_' + g + f] = vm(d)
-            out['mdivb_' + g + f] = divb_max(d)
+    fld = {'problem/rh_b%d' % q: 0.02 for q in (1, 2, 3)}
+    mwbs = [(g + f, dict(mdyn, **gs, **fo)) for g, gs in (('u', uni), ('s', {}))
+            for f, fo in (('', {}), ('_field', fld))]
+    S += [('mhd_rhse_ct.athinput', 'mwb_' + g, o, {}) for g, o in mwbs]
     # linear waves on nested stretched grids: the radiating sound wave (wave_cart) and
     # the fast magnetosonic wave (mhd_wave), L1 of E_n against the 2n run restricted
-    for tag, deck in (('wave', 'wave_cart.athinput'), ('mwave', 'mhd_wave.athinput')):
-        F, ns = {}, ((16, 32, 64, 128) if tag == 'mwave' else (32, 64, 128, 256))
+    waves = (('wave', 'wave_cart.athinput', (32, 64, 128, 256)),
+             ('mwave', 'mhd_wave.athinput', (16, 32, 64, 128)))
+    for tag, deck, ns in waves:
         for n in ns:
             if tag == 'mwave':
                 o = mhd_wave_keys('fast', 1.0, 1.0e-6, 'x1', n)[0]
                 o.update({'output1/dt': o['time/tlim'], 'output2/dt': o['time/tlim']})
             else:
                 o = {'mesh/nx1': n, 'meshblock/nx1': n}
-            d = c.run(deck, '%s%d' % (tag, n), dict(CSTR, **o))
+            S.append((deck, '%s%d' % (tag, n), dict(CSTR, **o), {}))
+    # the ray closure on the stretched grid: the shadow of an opaque clump
+    shs = (('u', uni), ('s', {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0}))
+    for g, gs in shs:
+        S += [('rad_shadow.athinput', 'sh_' + g, gs, {}),
+              ('rad_shadow.athinput', 'shn_' + g, dict(gs, **{'problem/shadow_ratio': 1.0}),
+               {})]
+    lay = dict(CSTR, **{'time/nlim': 20, 'time/tlim': 1e30, 'output2/dcycle': 20,
+                        'output1/dcycle': 20, 'mesh/nx2': 8, 'meshblock/nx2': 8,
+                        'rad_vet/vet_x1_ptol': 0.0, 'mesh/layout_tile_x1': 64})
+    lays = (('x2', {'meshblock/nx2': 4}), ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4}))
+    for g, gs in (('', {}), ('_u', uni)):
+        S.append(('wave_cart.athinput', 'lay1' + g, dict(lay, **gs), {}))
+        S += [('wave_cart.athinput', 'lay_%s%s' % (t, g), dict(lay, **gs, **o),
+               {'ranks': 2}) for t, o in lays]
+    # diffusion: self-convergence on nested stretched grids
+    tc, n0 = 1e3, 128
+    D = 1.0/(3.0*tc*n0)
+    t = 5e-4/(2.0*D)
+    dif = dict(CSTR, **{'rad_vet/kappa_s': tc*n0, 'time/tlim': t, 'time/dt_fixed': t/100})
+    S += [('rad_diffusion.athinput', 'dif%d' % n,
+           dict(dif, **{'mesh/nx1': n, 'meshblock/nx1': n}), {}) for n in (64, 128, 256, 512)]
+    S += [('rad_diffusion.athinput', 'ex_' + g, dict(dif, **gs), {})
+          for g, gs in (('u', uni), ('s', {}))]
+    # Marshak: stretched against a fine uniform run
+    mws = (('f', dict(uni, **{'mesh/nx1': 512, 'meshblock/nx1': 512})), ('u', uni), ('s', {}))
+    S += [('rad_marshak.athinput', 'mw_' + g, dict(CSTR, **gs), {}) for g, gs in mws]
+    # conservation on the radiating periodic box
+    wv = dict(CSTR, **{'time/nlim': 40, 'time/tlim': 1e30, 'output3/file_type': 'bin',
+                       'output3/variable': 'hydro_u', 'output3/dcycle': 40,
+                       'output3/bin_double': 'true', 'output1/dcycle': 40,
+                       'hydro/p_ledger': 'true'})
+    S.append(('wave_cart.athinput', 'wave', wv, {}))
+    R = dict(zip([s[1] for s in S], c.runs(S, at_once=8)))
+    for g, _ in wbs:
+        out['warnings'] += warn(R['wb_' + g])
+        out['vmax_' + g] = vm(R['wb_' + g])
+    for g, _ in mwbs:
+        d = R['mwb_' + g]
+        out['warnings'] += warn(d)
+        out['mvmax_' + g] = vm(d)
+        out['mdivb_' + g] = divb_max(d)
+    for tag, deck, ns in waves:
+        F = {}
+        for n in ns:
+            d = R['%s%d' % (tag, n)]
             out['warnings'] += warn(d)
             w = vett.last_bin(d, 'mhd_w_bcc' if tag == 'mwave' else 'hydro_w')
             F[n] = (cstr_widths(w), [x1prof(w, 'velx')] + ([x1prof(w, 'bcc2')] if
@@ -2685,12 +2732,8 @@ def t_cart_stretch(c):
         out[tag + '_L1'] = e
         out[tag + '_order'] = [float(np.log2(e[q]/e[q + 1])) for q in range(2)]
     out['mwave_order_fine'] = out['mwave_order'][-1]   # (16 cells: pre-asymptotic)
-    # the ray closure on the stretched grid: the shadow of an opaque clump
-    for g, gs in (('u', uni), ('s', {'mesh/use_grid_stretch_r': 'true',
-                                      'mesh/f_stretch_r': 1.0})):
-        a = c.run('rad_shadow.athinput', 'sh_' + g, gs)
-        b = c.run('rad_shadow.athinput', 'shn_' + g,
-                  dict(gs, **{'problem/shadow_ratio': 1.0}))
+    for g, _ in shs:
+        a, b = R['sh_' + g], R['shn_' + g]
         out['warnings'] += warn(a) + warn(b)
         ma = vett.last_bin(a, 'vet')
         x = ma['_x1v'] if g == 's' else vett.cell_centres(a)[0]
@@ -2698,26 +2741,14 @@ def t_cart_stretch(c):
         ea, eb = ma['vet_e'][0], vett.last_bin(b, 'vet')['vet_e'][0]
         out['umbra_' + g] = float(ea[um].sum()/eb[um].sum())
         out['lit_err_' + g] = float(np.abs(ea[lit]/eb[lit] - 1.0).max())
-    lay = dict(CSTR, **{'time/nlim': 20, 'time/tlim': 1e30, 'output2/dcycle': 20,
-                        'output1/dcycle': 20, 'mesh/nx2': 8, 'meshblock/nx2': 8,
-                        'rad_vet/vet_x1_ptol': 0.0, 'mesh/layout_tile_x1': 64})
-    for g, gs in (('', {}), ('_u', uni)):
-        a = c.run('wave_cart.athinput', 'lay1' + g, dict(lay, **gs))
-        for t, o in (('x2', {'meshblock/nx2': 4}),
-                     ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4})):
-            b = c.run('wave_cart.athinput', 'lay_%s%s' % (t, g), dict(lay, **gs, **o),
-                      ranks=2)
-            out['layout_%s%s' % (t, g)] = vett.compare_dirs(a, b)[1]
+    for g in ('', '_u'):
+        for tl, _ in lays:
+            out['layout_%s%s' % (tl, g)] = vett.compare_dirs(R['lay1' + g],
+                                                            R['lay_%s%s' % (tl, g)])[1]
     out['restart_maxdiff'] = restart_pair(c, 'wave_cart.athinput', 20, 10, lay)['maxdiff']
-    # diffusion: self-convergence on nested stretched grids
-    tc, n0 = 1e3, 128
-    D = 1.0/(3.0*tc*n0)
-    t = 5e-4/(2.0*D)
-    dif = dict(CSTR, **{'rad_vet/kappa_s': tc*n0, 'time/tlim': t, 'time/dt_fixed': t/100})
     E, W = {}, {}
     for n in (64, 128, 256, 512):
-        d = c.run('rad_diffusion.athinput', 'dif%d' % n,
-                  dict(dif, **{'mesh/nx1': n, 'meshblock/nx1': n}))
+        d = R['dif%d' % n]
         out['warnings'] += warn(d)
         m0, m1 = vett.read_bin(vett.bins(d, 'vet')[0]), vett.last_bin(d, 'vet')
         E[n], W[n] = x1prof(m1, 'vet_e'), cstr_widths(m1)
@@ -2732,19 +2763,17 @@ def t_cart_stretch(c):
     out['dif_L1'] = l1
     out['dif_order'] = [float(np.log2(l1[q]/l1[q + 1])) for q in range(2)]
     s2 = 0.05**2 + 4.0*D*t
-    for g, gs in (('u', uni), ('s', {})):
-        d = c.run('rad_diffusion.athinput', 'ex_' + g, dict(dif, **gs))
+    for g in ('u', 's'):
+        d = R['ex_' + g]
         m1 = vett.last_bin(d, 'vet')
         x = xs if g == 's' else vett.cell_centres(d)[0]
         w = cstr_widths(m1) if g == 's' else np.full(len(x), 1.0/len(x))
         ex = (0.05**2/s2)**0.5*np.exp(-(x - 0.5)**2/s2)
         out['L1_' + g] = float((np.abs(x1prof(m1, 'vet_e') - 1e-3 - ex)*w).sum() /
                                (ex*w).sum())
-    # Marshak: stretched against a fine uniform run
     mw = {}
-    for g, gs in (('f', dict(uni, **{'mesh/nx1': 512, 'meshblock/nx1': 512})), ('u', uni),
-                  ('s', {})):
-        d = c.run('rad_marshak.athinput', 'mw_' + g, dict(CSTR, **gs))
+    for g, _ in mws:
+        d = R['mw_' + g]
         out['warnings'] += warn(d)
         m1 = vett.last_bin(d, 'vet')
         mw[g] = (m1['_x1v'] if g == 's' else vett.cell_centres(d)[0], x1prof(m1, 'vet_e'))
@@ -2752,12 +2781,7 @@ def t_cart_stretch(c):
         ef = np.interp(mw[g][0], *mw['f'])
         k = 'marshak_L1' + ('' if g == 's' else '_u')
         out[k] = float(np.abs(mw[g][1] - ef).sum()/np.abs(ef).sum())
-    # conservation on the radiating periodic box
-    wv = dict(CSTR, **{'time/nlim': 40, 'time/tlim': 1e30, 'output3/file_type': 'bin',
-                       'output3/variable': 'hydro_u', 'output3/dcycle': 40,
-                       'output3/bin_double': 'true', 'output1/dcycle': 40,
-                       'hydro/p_ledger': 'true'})
-    d = c.run('wave_cart.athinput', 'wave', wv)
+    d = R['wave']
     L = pledger(d)
     pb = lambda q, k: float(np.abs(q[k]*q['dt'][0]).max()/q['gross'][0])
     out['wave_dP_END'] = max(pb(q, 'END') for q in L)   # (gas + radiation P, its books
