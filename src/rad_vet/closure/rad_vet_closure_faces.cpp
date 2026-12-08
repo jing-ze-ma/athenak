@@ -213,14 +213,18 @@ void RadiationVet::RayFaceSums() {
                                               six ? 6 : (x1g ? 4 : 2), nt,
                                               std::max(cs.extent_int(4), je - js + 1));
     gi.gl = cln_gdgl;
-    // over the ring's Delta, or (six) cln_st off the arena, where it fits: dead here
+    // over the ring's Delta, (six) cln_st off the arena, or the arena above the
+    // intensities, where it fits: dead here
     const std::size_t nch = static_cast<std::size_t>(nmb1 + 1)*nc*cs.extent_int(2)*
                             cs.extent_int(3)*cs.extent_int(4);
     const bool orp = cln_rpfree && cln_rpd.span() >= nch;
     const bool ost = six && cln_st.span() >= nch && !MemArenaIn(cln_st.data());
-    auto ch = (orp || ost) ? DvceArray5D<Real>(orp ? cln_rpd.data() : cln_st.data(),
-                             nmb1 + 1, nc, cs.extent_int(2), cs.extent_int(3),
-                             cs.extent_int(4))
+    Real *const oa = MemArenaBuild(nch);
+    if (oa != nullptr) ScratchMap<DvceArray5D<Real>>().erase("cln_gd_ch");
+    auto ch = (orp || ost || oa != nullptr) ?
+              DvceArray5D<Real>(orp ? cln_rpd.data() : (ost ? cln_st.data() : oa),
+                                nmb1 + 1, nc, cs.extent_int(2), cs.extent_int(3),
+                                cs.extent_int(4))
             : (six || cln_ring == 1) ?
               DvceArray5D<Real>("cln_gd_ch", nmb1 + 1, nc, cs.extent_int(2),
                                 cs.extent_int(3), cs.extent_int(4))
@@ -477,9 +481,13 @@ void RadiationVet::RayFaceSums() {
   // sphere: above the lowest face, no march there
   const bool rf_on = rr || x.cub;
   const int nk = ke - ks + 1, i1 = x.cub ? 1 : 0;
-  DvceArray5D<Real> rf = ScratchView<DvceArray5D<Real>>("cln_gd_rf",
-                       rf_on ? nmb1 + 1 : 1, 4, rf_on ? nk : 1, rf_on ? nj : 1,
-                       rf_on ? ie - is + 2 : 1);
+  // (over the arena above the intensities where it fits, as cln_gd_ch)
+  const int rm = rf_on ? nmb1 + 1 : 1, rk = rf_on ? nk : 1, rj = rf_on ? nj : 1;
+  const int ri = rf_on ? ie - is + 2 : 1;
+  Real *const oa = MemArenaBuild(static_cast<std::size_t>(rm)*4*rk*rj*ri);
+  if (oa != nullptr) ScratchMap<DvceArray5D<Real>>().erase("cln_gd_rf");
+  DvceArray5D<Real> rf = (oa != nullptr) ? DvceArray5D<Real>(oa, rm, 4, rk, rj, ri)
+                       : ScratchView<DvceArray5D<Real>>("cln_gd_rf", rm, 4, rk, rj, ri);
   Kokkos::deep_copy(DevExeSpace(), rf, 0.0);
   if (fs) {
     SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs", nmb1, ks, ke, js, je, is, ie,
