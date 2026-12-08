@@ -36,6 +36,8 @@
 class Driver;
 
 namespace radvet {
+struct ScFv;   // the FV-DO rules (rays/sc_fv.hpp)
+
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -1551,7 +1553,7 @@ class RadiationVet {
   bool vgd_fv = false;
   Real vgd_fv_alpha = 0.0;
   bool vgd_fv_slopes = true;   // ray_fv_slopes (study): false = first-order faces
-  void ScFvMake(void *pf);
+  void ScFvMake(ScFv &f);   // (rays/sc_fv.hpp)
   void ScSweepFv();
   void ScFvFaceSums();
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
