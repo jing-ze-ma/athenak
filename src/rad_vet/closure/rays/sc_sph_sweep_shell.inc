@@ -48,12 +48,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool bfc = vet_bc_face;   // vet_bc_diff = face
   // (the mesh's inner face, no ray cut: vray_icut, several levels' lcut is a level's)
   const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
-                    (!VET_VGD_SWEEP_SLAB || vet_bc_mirror);
+                    !VET_VGD_SWEEP_SLAB;
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
   constexpr int spe = 3;
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
   // inner emission at the physical inner face (icut = 0): black sphere of flux F_in
-  // (vet_bc_inner, VetBcEmit: emit, or auto at a Marshak face)
+  // (VetBcEmit: at a Marshak face)
   const bool emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   const Real iemit = VetBathLo();
   // top bath (vet_bc_bath, Marshak outer x1, implicit_ebath_x1max != 0): carried by the

@@ -29,7 +29,6 @@ namespace radvet {
 
 
 //----------------------------------------------------------------------------------------
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetBcInit
 //! \brief x1 boundary intensity of the formal solutions (vet_sc and vet_gd): rays entering
 //!   at a Marshak inner face take the face's own emission (bath implicit_ebath_x1min, or
@@ -38,22 +37,16 @@ namespace radvet {
 //!   specular mirror on vet_sc (vet_gd's global set has no specular images: open)
 
 void RadiationVet::VetBcInit(ParameterInput *pin, const bool gd) {
-  vet_bc_inner = 2;   // emit at Marshak, diff at flux
-  vet_bc_mirror = false;
   vet_bc_mirror_hi = !gd;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::VetBcEmit
-//! \brief vet_bc_inner resolves to emit at the current inner x1 face
+//! \brief the rays entering at the current inner x1 face take its emission: a Marshak
+//! face (outflow: nothing enters)
 
 bool RadiationVet::VetBcEmit() const {
-  if (ibc_x1min == VET_IBC_OUTFLOW) {return true;}   // clean: nothing enters
-  if (vet_bc_inner == 1) {
-    return (ibc_x1min == VET_IBC_MARSHAK) || (ibc_x1min == VET_IBC_FLUX);
-  }
-  if (vet_bc_inner == 2) {return (ibc_x1min == VET_IBC_MARSHAK);}
-  return false;
+  return (ibc_x1min == VET_IBC_OUTFLOW) || (ibc_x1min == VET_IBC_MARSHAK);
 }
 
 //----------------------------------------------------------------------------------------
@@ -264,7 +257,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_tbath = pin->GetOrAddBoolean("rad_vet", "vet_bc_bath",
                                        fix("vet_bc_bath", "true", "false"));
     }
-    // vet_bc_inner / vet_bc_reflect shared with vet_sc (VetBcInit; alias vet_gd_inner).
+    // the x1 ends' entering rays as vet_sc's (VetBcInit)
     if (vgd_on) {VetBcInit(pin, true);}
     // an sp full sphere: the global band
     {

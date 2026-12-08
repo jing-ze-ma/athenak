@@ -107,10 +107,8 @@ class RadiationVet {
   bool vet_sc{};             // closure = sc on a Cartesian mesh
   int vet_nmu = 0, vet_nphi = 0, vet_nray = 0;  // mu nodes per hemisphere, azimuths, rays
   bool vet_bc_bath = false;  // a Marshak x1 end gives the rays its bath
-  // vet_bc_inner: entering intensity at a Marshak / flux inner face, 0 diff, 1 emit,
-  // 2 auto (emit at Marshak, diff at flux) (VetBcInit)
-  int vet_bc_inner = 0;
-  bool vet_bc_mirror = false;   // mirror at a reflecting x1min (vet_bc_reflect = mirror)
+  // the rays entering at the inner x1 face: emission at a Marshak face, the bottom cell's
+  // diffusion intensity at a flux face (VetBcEmit); no mirror at a reflecting x1min
   bool vet_bc_mirror_hi = false;   // ... at a reflecting x1max (mirror or auto)
   void VetBcInit(ParameterInput *pin, const bool gd);
   bool VetBcEmit() const;    // the inner rule at the current implicit_bc_x1min is emit
@@ -130,7 +128,6 @@ class RadiationVet {
   bool X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb, const int nsl);
   Real vet_x1_nbuild = 0.0, vet_x1_npsum = 0.0, vet_x1_ncap = 0.0;
   int vet_x1_npmax = 0;
-  int vet_mirror_npass = 4;  // passes of a cavity mirrored at both x1 ends
   bool vet_x1src = false;    // vet_x1_periodic_inflow = source
   // a non-periodic x2 (x3) mesh boundary is a vacuum face (I = 0) for the rays
   bool vet_x2open = false, vet_x3open = false;

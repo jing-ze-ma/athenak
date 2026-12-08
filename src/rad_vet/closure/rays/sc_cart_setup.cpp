@@ -100,8 +100,8 @@ void GaussLegendre01(const int n, std::vector<double> &x, std::vector<double> &w
 
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::VetBathLo
-//! \brief isotropic intensity entering the sweep at the inner x1 face when vet_bc_inner
-//! resolves to emit: Marshak bath, 4 F/c of a flux face, 0 at outflow; -1 = diffusion
+//! \brief isotropic intensity entering the sweep at the inner x1 face when VetBcEmit:
+//! Marshak bath, 4 F/c of a flux face, 0 at outflow; -1 = diffusion
 
 Real RadiationVet::VetBathLo() const {
   if (!VetBcEmit()) {return -1.0;}
@@ -137,7 +137,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   }
   vet_nmu = pin->GetOrAddInteger("rad_vet", "vet_nmu", 4);
   vet_nphi = pin->GetOrAddInteger("rad_vet", "vet_nphi", 8);
-  // vet_bc_inner / vet_bc_reflect (VetBcInit); vet_bc_bath: an x1 end with
+  // the x1 ends' entering rays (VetBcInit); vet_bc_bath: an x1 end with
   // implicit_bc = marshak gives its entering rays the bath implicit_ebath
   VetBcInit(pin, false);
   vet_bc_bath = true;
@@ -150,10 +150,6 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   // the exit plane of the pass before; only the last pass accumulates
   vet_x1per = false;
   vet_x1npass = 1;
-  // vet_x1_npass is also the pass count of the mirrored cavity (vet_mirror_npass, >= 2)
-  if (pin->DoesParameterExist("rad_vet", "vet_x1_npass")) {
-    vet_mirror_npass = std::max(2, pin->GetInteger("rad_vet", "vet_x1_npass"));
-  }
   // on a periodic x1 mesh (vet_x1_periodic, recorded: its value is the mesh's)
   vet_x1per = (pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic);
   recipe::Rule(pin, "rad_vet", "vet_x1_periodic", vet_x1per ? "true" : "false");
@@ -215,8 +211,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   vet_ring_n = vring;
   vet_ring_g = vrgrp;
   ScCartAngles(0.0);
-  if (vsc_gd && vsc_gdmir < 0 && ((vet_bc_mirror && ibc_x1min == VET_IBC_REFLECT) ||
-                                  (vet_bc_mirror_hi && ibc_x1max == VET_IBC_REFLECT))) {
+  if (vsc_gd && vsc_gdmir < 0 && vet_bc_mirror_hi && ibc_x1max == VET_IBC_REFLECT) {
     VetFatal("<rad_vet>/vet_sc_set = gd: a mirrored x1 end needs a set with x1 mirror "
              "pairs (e.g. vet_gd_gl_stagger = false)");
   }
@@ -394,8 +389,7 @@ void RadiationVet::ScGdAngles(const Real beta) {
 
 Real RadiationVet::VetRotBeta(const int64_t blk) const {
   // a mirrored x1 end needs x1 mirror pairs: a turned ring has none, so it stays fixed
-  if (vet_ring_n > 0 && !vet_x1per && ((vet_bc_mirror && ibc_x1min == VET_IBC_REFLECT) ||
-      (vet_bc_mirror_hi && ibc_x1max == VET_IBC_REFLECT))) {
+  if (vet_ring_n > 0 && !vet_x1per && vet_bc_mirror_hi && ibc_x1max == VET_IBC_REFLECT) {
     return 0.0;
   }
   const Real q = static_cast<Real>(RotPhase(blk));   // (a rotating set: the EMA's)
@@ -664,7 +658,7 @@ Real RadiationVet::ScSlabKey(const int64_t blk) {
 
 void RadiationVet::ScSweepX1() {
   // a mirrored top (vet_bc_reflect = mirror) enters from the pass before (ScTopMirror):
-  // exact in 2 passes, vet_x1_npass with a mirrored bottom too (a closed cavity)
+  // exact in 2 passes
   const bool tmir = (vgd_slab == 1) && !vet_x1per && vet_bc_mirror_hi &&
                     ibc_x1max == VET_IBC_REFLECT;
   if (vgd_slab != 1 || !(vet_x1per || tmir)) {
@@ -672,8 +666,7 @@ void RadiationVet::ScSweepX1() {
     return;
   }
   if (tmir) {
-    const bool bmir = vet_bc_mirror && ibc_x1min == VET_IBC_REFLECT;
-    for (int p = 0; p < (bmir ? vet_mirror_npass : 2); ++p) {ScSweep();}
+    for (int p = 0; p < 2; ++p) {ScSweep();}
     return;
   }
   const bool adapt = vet_x1ptol > 0.0 && vet_x1ent.extent_int(1) == vgd_n;

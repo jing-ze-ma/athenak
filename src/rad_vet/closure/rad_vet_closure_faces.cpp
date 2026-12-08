@@ -183,8 +183,8 @@ void RadiationVet::RayFaceSums() {
     const SolveArgs &x = *px;
     return !(axi && dir == 2) && IsBoundaryFace(x, dir, m, k, j, i);
   };
-  // inner face: no flux if reflecting, else outward beams from the emission (vet_bc_inner
-  // emit) or the first cell, inward beams from the first cell
+  // inner face: no flux if reflecting, else outward beams from the emission (VetBcEmit)
+  // or the first cell, inward beams from the first cell
   const bool open = (ibc_x1min != VET_IBC_REFLECT);
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();

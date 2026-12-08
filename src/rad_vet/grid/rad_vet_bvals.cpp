@@ -752,14 +752,13 @@ void RadiationVet::GhostPhys(DvceArray5D<T> a, const int c0, const int nc) {
   const int ib[6] = {ibc_x1min, ibc_x1max, ibc_x2min, ibc_x2max, ibc_x3min, ibc_x3max};
   int rf = 0;   // (bit s: side s reflects)
   for (int s = 0; s < 6; ++s) rf |= (ib[s] == VET_IBC_REFLECT) ? (1 << s) : 0;
-  // (x1min without vet_bc_reflect = mirror: the rays do not mirror there, so the D_12
-  // ghost stays even (no spurious shear); D_13 stays odd (no wall torque: L_z exact))
-  const bool rm = vet_bc_mirror;
+  // (x1min: the rays do not mirror there, so the D_12 ghost stays even (no spurious
+  // shear); D_13 stays odd (no wall torque: L_z exact))
   auto sg = [=] KOKKOS_FUNCTION (const int c, const int s, const int m) {
     const int p = c - CLN_D11 - 3;   // (D12, D13, D23: axes 01, 02, 12; p != 2 - d)
     if (!ts || p < 0 || p > 2) return 1.0;
     if (bc(m,s) == BoundaryFlag::polar) return (p < 2) ? -1.0 : 1.0;
-    if (s == 0 && !rm && p == 0) return 1.0;
+    if (s == 0 && p == 0) return 1.0;
     return (((rf >> s) & 1) && p != 2 - s/2) ? -1.0 : 1.0;
   };
   // (no launch for a direction without a physical side on this rank)

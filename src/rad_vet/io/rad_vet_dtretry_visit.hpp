@@ -63,8 +63,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vet_nphi", vet_nphi);
   v.value("vet_nray", vet_nray);
   v.value("vet_bc_bath", vet_bc_bath);
-  v.value("vet_bc_inner", vet_bc_inner);
-  v.value("vet_bc_mirror", vet_bc_mirror);
   v.value("vet_bc_mirror_hi", vet_bc_mirror_hi);
   v.value("vet_bc_face", vet_bc_face);
   v.value("vet_x1per", vet_x1per);
@@ -76,7 +74,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vet_x1_npsum", vet_x1_npsum);
   v.value("vet_x1_ncap", vet_x1_ncap);
   v.value("vet_x1_npmax", vet_x1_npmax);
-  v.value("vet_mirror_npass", vet_mirror_npass);
   v.value("vet_x1src", vet_x1src);
   v.value("vet_x2open", vet_x2open);
   v.value("vet_x3open", vet_x3open);
