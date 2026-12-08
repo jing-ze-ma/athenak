@@ -252,7 +252,8 @@ void RadiationVet::ClosureExtrap() {
     const int j = js + (t/ni)%nj;
     const int k = ks + (t/(ni*nj))%nk;
     const int m = t/(ni*nj*nk);
-    // (the line at full weight: the moments follow the field's own light-travel changes)
+    // (no damping by c dt/dx: the shape follows the sources and light travel over the
+    // mean free path, not the cell crossing; a weight in z lags it with resolution)
     const Real wc = wx;
     Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
     const int kr = k - ks, jr = j - js, ir = i - is;
