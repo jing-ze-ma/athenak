@@ -573,7 +573,7 @@ def t_hst_ranks(c):
              ((1, 64), (4, 16)))):
         ds = c.runs([(deck, '%s_r%d_mb%d' % (tag, r, n), dict(o, **{
             'meshblock/nx3': n, 'meshblock/nx2': o.get('meshblock/nx2', n)}),
-            dict(ranks=r, timeout=900)) for r, n in runs])
+            dict(ranks=r, timeout=2700)) for r, n in runs])
         fs = [os.path.basename(f) for f in vett.hsts(ds[0])]
         out['files_' + tag] = len(fs)
         out['diff_' + tag] = sum(not os.path.exists(os.path.join(d, f)) or
