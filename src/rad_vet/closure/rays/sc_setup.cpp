@@ -504,8 +504,13 @@ void RadiationVet::ScInit() {
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
           const double aout = !up ? 0.0 : slb ? (x1v_h(m,l+1) - r)
                                       : std::sqrt(x1v_h(m,l+1)*x1v_h(m,l+1) - r*r);
+          // (ray_foot_exact: a reader at a pole covers the polar row's whole ring, n3/4
+          // columns either side in the extended chart)
+          const int wpx = (vgd_pol && vgd_xfoot) ?
+                          pm->mesh_indcs.nx3/4 + 2 : 0;
           auto cells = [&](const double a) {
-            return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
+            return std::max(static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 +
+                            vgd_xr, wpx);
           };
           const int wl = cells(std::max(ain, aout));
           wneed = std::max(wneed, wl);

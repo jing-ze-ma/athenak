@@ -357,6 +357,209 @@
               bdone = true;
             }
 #endif
+            // exact foot (sc_overlap.hpp; 3-D): the reader's facet remapped from the
+            // facets it covers on the disc shell (inward rays: i + 1, outward: i - 1, the
+            // first shell: the inner face, no intensities) and, outward beyond that
+            // shell's silhouette, from the inward facets of its own shell (turned rays):
+            // ivx the foot; the first shell: xa the face's area, xs the turned photons
+            Real ivx = -1.0, xs = 0.0, xa = 0.0, xq = 0.0, xf = 0.0;
+#if !VET_VGD_SWEEP_SLAB
+            if (xft_ && nx3b > 1 && !bdone) {
+              const ScOvPlane pl(nx, ny, nz);
+              auto thq = [&](const int jj) {
+                return sth_ ? thn_(m,jj) : lg_.Th(mbsize, m, jj, js);
+              };
+              auto phq = [&](const int kk) {
+                return gphb_ ? phcb_(m, gpwb_ + kk - ks) : lg_.Ph(mbsize, m, kk, ks);
+              };
+              auto fct = [&](const Real rr, const int kk, const int jj) {
+                return pl.Facet(rr, [&](const int e, const int c) {
+                  return ovn_(m,kk - 1 + ((e >= 2) ? 1 : 0),jj - 1 + ((e == 1 || e == 2) ? 1 : 0),c);
+                });
+              };
+              const ScOvPoly qc = fct(r, k, j);
+              const Real aq = qc.Area();
+              // the cell of the direction (xv, yv, zv) (index chart of this cell, as the
+              // trunk's foot)
+              auto cell3 = [&](const Real xv, const Real yv, const Real zv, int &kc, int &jc) {
+                Real tv = acos(fmin(fmax(zv/sqrt(xv*xv + yv*yv + zv*zv), -1.0), 1.0));
+                Real dv = atan2(yv, xv) - ph;
+                dv -= twopi*floor((dv + M_PI)/twopi);
+                ScPoleChart(pol_, th, tv, dv);
+                jc = static_cast<int>(floor(0.5 + (sth_ ? ScThFj(thn_, m, j, tv, c2w_)
+                                                        : j + (tv - th)/lg_.Dx2(mbsize, m))));
+                kc = static_cast<int>(floor(0.5 + k + dv/lg_.Dx3(mbsize, m)));
+              };
+              // the cell under the plane point (u, v) on the sphere ru, branch in
+              auto cell = [&](Real u, Real v, const Real ru, const bool in, int &kc, int &jc) {
+                const Real pp = u*u + v*v;
+                if (pp > ru*ru) {u *= ru/sqrt(pp); v *= ru/sqrt(pp);}
+                const Real h = (in ? -1.0 : 1.0)*sqrt(fmax(ru*ru - u*u - v*v, 0.0));
+                cell3(u*pl.a[0] + v*pl.b[0] + h*nx, u*pl.a[1] + v*pl.b[1] + h*ny,
+                      u*pl.a[2] + v*pl.b[2] + h*nz, kc, jc);
+              };
+              // turned rays: the own shell's facet mirrored across the plane perpendicular
+              // to n (e < 0: the cell centre, else the reader's node e)
+              auto cellm = [&](const int e, int &kc, int &jc) {
+                const int kn = k - 1 + ((e >= 2) ? 1 : 0), jn = j - 1 + ((e == 1 || e == 2) ? 1 : 0);
+                const Real ux = (e < 0) ? st*cp : ovn_(m,kn,jn,0);
+                const Real uy = (e < 0) ? st*sp : ovn_(m,kn,jn,1);
+                const Real uz = (e < 0) ? ct : ovn_(m,kn,jn,2);
+                const Real un = 2.0*(ux*nx + uy*ny + uz*nz);
+                cell3(ux - un*nx, uy - un*ny, uz - un*nz, kc, jc);
+              };
+              // the reader's vertex nearest to (far: farthest from) the axis of n
+              auto vtx = [&](const bool far, int &kc, int &jc, const Real ru, const bool in) {
+                int e0 = 0;
+                for (int e = 1; e < 4; ++e) {
+                  const Real de = qc.x[e]*qc.x[e] + qc.y[e]*qc.y[e];
+                  const Real d0 = qc.x[e0]*qc.x[e0] + qc.y[e0]*qc.y[e0];
+                  if (far ? (de > d0) : (de < d0)) {e0 = e;}
+                }
+                cell(qc.x[e0], qc.y[e0], ru, in, kc, jc);
+              };
+              // full sphere: a cell behind a pole (extended chart) is the cell nh3 columns
+              // on with the mirrored row; the window holds one of the two
+              const int nh3 = static_cast<int>(floor(M_PI/lg_.Dx3(mbsize, m) + 0.5));
+              auto mir = [&](const int jj) {
+                const Real t = thq(jj), tr = (t < 0.5*M_PI) ? -t : (2.0*M_PI - t);
+                const int s = (tr > t) ? 1 : -1;
+                for (int jr = jj; jr >= 0 && jr <= c2w_ - 1; jr += s) {
+                  if (fabs(thq(jr) - tr) < 1.0e-9) {return jr;}
+                }
+                return -1;
+              };
+              auto inwin = [&](const int kk, const int jj) {
+                return kk >= ((klo_ > 1) ? klo_ : 1) && kk <= khi_ + 1 && kk <= nx3b + 2*wb - 2 &&
+                       jj >= ((jlo_ > 1) ? jlo_ : 1) && jj <= jhi_ + 1 && jj <= c2w_ - 2;
+              };
+              // the facets of radius rr, branch in, that meet the reader: flood from the 3 x 3
+              // cells around (ks0, js0) through the edge neighbours of every facet met (the
+              // facets meeting a convex region are edge-connected); hits hk, hj, ha (area)
+              constexpr int NQ = 96, NH = 40;
+              bool xb = false;   // (a cell of the band met: the interior launch defers)
+              auto flood = [&](const Real rr, const bool in, const int ps, const bool far,
+                               int *hk, int *hj, Real *ha) -> int {
+                int vk[NQ], vj[NQ], vy[NQ];
+                int nv = 0, nh = 0;
+                auto push = [&](int kk, int jj) {
+                  if (pol_ && !inwin(kk, jj) && jj >= 0 && jj <= c2w_ - 1) {
+                    jj = mir(jj);
+                    kk += (kk > k) ? -nh3 : nh3;
+                  }
+                  if (!inwin(kk, jj) || (mrq(kk,jj) == 0) != in) {return;}
+                  xb = xb || kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b;
+                  // key: the real cell (row, column modulo the ring)
+                  const Real tj = thq(jj);
+                  const bool fl = pol_ && (tj < 0.0 || tj > M_PI);
+                  int kr = fl ? (kk + nh3) : kk;
+                  const int jr = fl ? mir(jj) : jj;
+                  if (pol_) {kr = ((kr - k) % (2*nh3) + 2*nh3) % (2*nh3);}
+                  const int y = jr*4096 + kr;
+                  for (int q = 0; q < nv; ++q) {if (vy[q] == y) {return;}}
+                  if (nv < NQ) {vk[nv] = kk; vj[nv] = jj; vy[nv++] = y;}
+                };
+                // seeds: the cells around the reader's vertex nearest to (far: farthest
+                // from) the axis; a second pass (ps 1) around all four vertices
+                for (int e = 0; e < ((ps == 0) ? 1 : 4); ++e) {
+                  int kc, jc;
+                  if (far) {
+                    cellm((ps == 0) ? -1 : e, kc, jc);
+                  } else if (ps == 0) {
+                    vtx(far, kc, jc, rr, in);
+                  } else {
+                    cell(qc.x[e], qc.y[e], rr, in, kc, jc);
+                  }
+                  for (int q = 0; q < 9; ++q) {push(kc + q % 3 - 1, jc + q/3 - 1);}
+                }
+                for (int q = 0; q < nv; ++q) {
+                  const int kk = vk[q], jj = vj[q];
+                  const ScOvPoly fu = fct(rr, kk, jj);
+                  if (qc.Apart(fu)) {continue;}
+                  ScOvPoly o = qc;
+                  o.Clip(fu);
+                  const Real a = o.Area();
+                  if (!(a > 0.0)) {continue;}
+                  if (nh < NH) {hk[nh] = kk; hj[nh] = jj; ha[nh] = a;}
+                  ++nh;
+                  push(kk - 1, jj);
+                  push(kk + 1, jj);
+                  push(kk, jj - 1);
+                  push(kk, jj + 1);
+                }
+                return (nh < NH) ? nh : NH;
+              };
+              const int idk = inw ? (i + 1) : (i - 1);
+              const bool fce = !inw && l == lcb;
+              const Real rdk = fce ? cx1f(m,i) : cx1v(m,idk);
+              int dk[NH], dj[NH], bk[NH], bj[NH];
+              Real da[NH], ba[NH];
+              int nd = 0, nb = 0;
+              Real sa = 0.0;
+              // (a second pass with more seeds where the first left part of the reader)
+              for (int ps = 0; ps < 2 && aq > 0.0; ++ps) {
+                nd = flood(rdk, inw, ps, false, dk, dj, da);
+                sa = 0.0;
+                for (int h = 0; h < nd; ++h) {sa += da[h];}
+                nb = 0;
+                Real sb = 0.0;
+                // turned rays: the own shell's inward facets outside the disc shell's
+                // silhouette (their overlap less its parts on the disc shell's facets)
+                if (!inw && sa < aq*(1.0 - 1.0e-12)) {
+                  nb = flood(r, true, ps, true, bk, bj, ba);
+                  for (int h = 0; h < nb; ++h) {
+                    ScOvPoly o = qc;
+                    o.Clip(fct(r, bk[h], bj[h]));
+                    for (int g = 0; g < nd && ba[h] > 0.0; ++g) {
+                      const ScOvPoly fu = fct(rdk, dk[g], dj[g]);
+                      if (o.Apart(fu)) {continue;}
+                      ScOvPoly t = o;
+                      t.Clip(fu);
+                      ba[h] -= t.Area();
+                    }
+                    ba[h] = fmax(ba[h], 0.0);
+                    sb += ba[h];
+                  }
+                }
+                if (sa + sb >= aq*(1.0 - 1.0e-11)) {break;}
+              }
+              if (dfr && xb) {
+                dfd = true;
+                return 0.0;
+              }
+              Real svd = 0.0, svb = 0.0, sb = 0.0;
+              for (int h = 0; h < nd && !fce; ++h) {
+                svd += da[h]*rd(dk[h],dj[h],idk);
+              }
+              for (int h = 0; h < nb; ++h) {
+                if (ba[h] > 0.0) {
+                  svb += ba[h]*rd(bk[h],bj[h],i);
+                  sb += ba[h];
+                }
+              }
+              // the centre's ray (typ) carries the remapped intensity of its own part; the
+              // other part's photons cross a plain segment at the cell's chi, S (chord at
+              // the middle of the band between the two silhouettes): iv = (xa iv + xs) / xq
+              const bool dmn = (typ != 3);
+              const Real am = dmn ? sa : sb;
+              if (inw || !(am > 0.0)) {
+                if (aq > 0.0 && !fce) {ivx = (svd + svb)/aq;}
+              } else {
+                // (disc photons: chi, S linear in tau from the cell below)
+                const Real rr2 = r*r - rdk*rdk;
+                const Real chm = fce ? ch0 : exp(csx(m,0,k,j,i-1));
+                const Real sm = fce ? s0 : exp(csx(m,1,k,j,i-1));
+                Real ex, w0, wu;
+                VetSegW(dmn ? ch0*sqrt(fmax(2.0*rr2, 0.0)) : 0.5*(ch0 + chm)*sqrt(fmax(rr2, 0.0)),
+                        ex, w0, wu);
+                ivx = dmn ? (fce ? -1.0 : svd/sa) : svb/sb;
+                xs = dmn ? (svb*ex + sb*(wu + w0)*s0) : (svd*ex + sa*(wu*sm + w0*s0));
+                xa = am;
+                xq = aq;
+                xf = (fce && !dmn) ? sa : 0.0;   // (the face part, valued at the segment)
+              }
+            }
+#endif
             if (bdone) {
               // segment from the theta wall
             } else if (typ == 2 && (emi || psrc)) {
@@ -497,8 +700,18 @@
                 return (kk == k0) ? ((jj == j0) ? iq0 : iq1) : ((jj == j0) ? iq2 : iq3);
               };
 #endif
+#if !VET_VGD_SWEEP_SLAB
+              // first shell, a turned ray at the centre: the face's part at its value
+              if (xf > 0.0) {
+                Real ex, w0, wu;
+                VetSegW(ch0*sqrt(fmax(r*r - cx1f(m,i)*cx1f(m,i), 0.0)), ex, w0, wu);
+                xs = xf*((imir ? s0 : ScInnerFace(st4, fC, i, emi, iemit, bfc, cx1f(m,i),
+                                                  cx1v(m,i), cx1v(m,i+1), p2, ch0, 0.0, s0))*ex +
+                         (wu + w0)*s0);
+              }
+#endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fI4, ok, all);
+              const Real ivu = (ivx >= 0.0) ? ivx : ScUpwindI(st4, fI4, ok, all);
               auto lin = [&](const int c) {
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
@@ -530,11 +743,18 @@
 #else
               auto fIs = fI4;
 #endif
-              iv = ScSegFinish(st4, fIs, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              // (the exact foot: every stencil corner's segment starts from its value)
+              auto fIx = [&](const int kk, const int jj) -> Real {
+                return (ivx >= 0.0) ? ivx : fIs(kk, jj);
+              };
+              iv = ScSegFinish(st4, fIx, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr);
 #endif
             }
+            // exact foot: the centre's ray on its part of the reader, the other part's
+            // photons on the rest
+            if (xq > 0.0) {iv = (xa*iv + xs)/xq;}
           }
           // (the time-dependent step, implicit upwind on the characteristic over the
           // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt):
