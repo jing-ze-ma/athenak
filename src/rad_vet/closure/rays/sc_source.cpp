@@ -210,11 +210,14 @@ void RadiationVet::VetRaySource() {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
       Real t2 = tg*tg;
       Real eth = fmin(opac_(m,VET_OP_P,k,j,i)/chi, 1.0);
+      // chi S = kP a T^4 + (chi_T - kE) E' (Ma et al. 2025): the absorbed share of E' is
+      // kE's (the difference 0 where kE = kP, as for the tables)
+      const Real dke = eth - fmin(opac_(m,VET_OP_E,k,j,i)/chi, 1.0);
       if (vsf) {
         const Real rkp = fmin(opac_(m,VET_OP_P,k,j,i), chi);   // (S between J and B)
-        s = VetScatterMix(rkp, chi, ar*t2*t2, e);
+        s = fmax(VetScatterMix(rkp, chi, ar*t2*t2, e) + dke*e, 0.0);
       } else {
-        s = eth*ar*t2*t2 + (1.0 - eth)*e;
+        s = eth*ar*t2*t2 + (1.0 - eth)*e + dke*e;
       }
     }
     cs_(m,0,k,j,i) = log(chi);
