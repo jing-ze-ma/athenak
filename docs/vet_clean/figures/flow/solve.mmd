@@ -9,11 +9,11 @@ flowchart TD
   rows["Right-hand side and operator<br/>PassRows, rad_vet_newton.cpp"]
   esol["Solve for E (multigrid, BiCGStab)<br/>SolveBiCGStab, rad_vet_solver.cpp"]
   newt["Gas temperature (Newton)<br/>NewtonUpdate, rad_vet_newton.cpp"]
-  fsol["Face fluxes F, bounded by c E<br/>FluxSolve, rad_vet_flux.cpp"]
+  fsol["Cell F of the iterate from the faces' momentum fluxes<br/>HrCellFlux, rad_vet_flux.cpp"]
   mom["Gas momentum and drag<br/>VelocityUpdate, rad_vet_newton.cpp"]
   test{"Changes settled?<br/>PassSettled, rad_vet_newton.cpp"}
   verd["Counts; converged or not<br/>VerdictSolve, rad_vet_newton.cpp"]
-  wb["Write-back: E, F, gas, slopes, limiter<br/>WriteBack, rad_vet_update.cpp"]
+  wb["Write-back: E, cell F, face energy flux, gas, slopes, limiter<br/>WriteBack, rad_vet_update.cpp"]
   verd2["Floors and gas energy accepted or not<br/>VerdictState, rad_vet_update.cpp"]
   rays["Ray moments for the next closure<br/>ClosureAfterSolve, rad_vet_closure.cpp"]
   gas["Floor caps, gas ghosts, primitives<br/>GasUpdate, rad_vet_gas.cpp"]
