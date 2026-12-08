@@ -1,0 +1,3 @@
+2026-12-08 03:09:05 athena_r38_510d9111c BIN 217b19010fbf14c97d009b68084b6e9a prov 510d9111c2517057c8fbf11b33426bc9a6811ddf holder 9587072 hpc-sm-02-05 ngpu 4  deck /resnick/groups/carnegie_poc/jingze/prodaudit_1206/decks/t9l62.athinput md5 62846de3 K: output9/dt=1e30 time/nlim=30 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30
+T0 1796728145.626217649 try 1
+2026-12-08 03:14:16 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.022418e+02 cycle=30 time=2.905556e+03 dt=9.685087e+01

@@ -1,0 +1,3 @@
+2026-12-08 03:28:06 athena_r38_510d9111c BIN 217b19010fbf14c97d009b68084b6e9a prov 510d9111c2517057c8fbf11b33426bc9a6811ddf holder 9587072 hpc-sm-02-05 ngpu 4  deck /resnick/groups/carnegie_poc/jingze/prodaudit_1206/decks/m35zams.athinput md5 b093164e K: rad_vet/time_scheme=sdirk2 rad_vet/clean_retry_budget=true output9/dt=1e30 time/nlim=30 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30
+T0 1796729286.158387553 try 1
+2026-12-08 03:28:51 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.724823e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00

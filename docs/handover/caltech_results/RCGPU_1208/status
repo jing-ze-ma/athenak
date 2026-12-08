@@ -58,3 +58,53 @@ GATE PASS ctru k: athe a_ctru k_11e03bfd2 md5 5d715a0f  ode hpc-sm-02-09 pass1=3
 2026-12-08 02:45:09 t2/m35zams done: 2026-12-08 02:45:08 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.800930e+01 cycle=50 time=1.740254e+02 dt=3.480507e+00
 2026-12-08 02:45:09 laneB DONE
 2026-12-08 02:45:09 RC ALL DONE
+2026-12-08 02:52:13 RC3 start pid 2313524 (TASK 09v: Table 3 prod-res C vs T + 2 h rehearsal, C trunk ca15db31d fixed)
+2026-12-08 03:00:59 C trunk ca15db31d: BUILD_OK ctrunk md5=d17e37a525b373c153fbbc9d5c50af95 prov=ca15db31dedcfc70069478f75e7a11d48bc28119 GATE PASS ctrunk: athena_ctrunk_ca15db31d md5 d17e37a5 node hpc-sm-02-09 pass1=3.718e-11 log date 12-08 03:00:53 end: Terminating on cycle limit 
+2026-12-08 03:00:59 T3 bsg start (C ca15db31d)
+2026-12-08 03:00:59 T3 t9l62 start (C ca15db31d)
+2026-12-08 03:03:12 t3/bsg/1C done: 2026-12-08 03:03:12 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.182918e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 03:04:47 t3/bsg/2T done: 2026-12-08 03:04:47 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.969623e+01 cycle=30 time=4.964508e+03 dt=1.665716e+02
+2026-12-08 03:06:13 t3/bsg/3T done: 2026-12-08 03:06:13 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.705300e+01 cycle=30 time=4.964508e+03 dt=1.665716e+02
+2026-12-08 03:08:30 t3/bsg/4C done: 2026-12-08 03:08:30 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.218592e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 03:08:30 T3 bsg DONE
+2026-12-08 03:08:30 T3 m35mms start (C ca15db31d)
+2026-12-08 03:09:05 t3/t9l62/1C done: 2026-12-08 03:09:05 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.711776e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 03:11:21 t3/m35mms/1C done: 2026-12-08 03:11:21 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.567080e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 03:13:21 t3/m35mms/2T done: 2026-12-08 03:13:20 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.055713e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 03:14:16 t3/t9l62/2T done: 2026-12-08 03:14:16 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.022418e+02 cycle=30 time=2.905556e+03 dt=9.685087e+01
+2026-12-08 03:15:14 t3/m35mms/3T done: 2026-12-08 03:15:14 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.042426e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 03:17:51 t3/m35mms/4C done: 2026-12-08 03:17:50 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.479575e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 03:17:51 T3 m35mms DONE
+2026-12-08 03:17:51 laneA T3 DONE
+2026-12-08 03:17:51 REH bsg start
+2026-12-08 03:19:36 t3/t9l62/3T done: 2026-12-08 03:19:36 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.058898e+02 cycle=30 time=2.905556e+03 dt=9.685087e+01
+2026-12-08 03:26:58 t3/t9l62/4C done: 2026-12-08 03:26:58 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.274495e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 03:26:58 T3 t9l62 DONE
+2026-12-08 03:26:58 T3 m35zams start (C ca15db31d)
+2026-12-08 03:28:06 t3/m35zams/1C done: 2026-12-08 03:28:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.338858e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 03:28:51 t3/m35zams/2T done: 2026-12-08 03:28:51 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.724823e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 03:29:42 t3/m35zams/3T done: 2026-12-08 03:29:41 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.634357e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 03:30:45 t3/m35zams/4C done: 2026-12-08 03:30:45 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.491672e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 03:30:45 T3 m35zams DONE
+2026-12-08 03:30:45 laneB T3 DONE
+2026-12-08 03:30:45 REH t9l62 start
+2026-12-08 05:19:33 reh/bsg done: 2026-12-08 05:19:33 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.280281e+03 cycle=11520 time=1.924973e+06 dt=1.694118e+02
+2026-12-08 05:19:33 REH bsg DONE
+2026-12-08 05:19:33 REH m35mms start
+2026-12-08 05:34:53 reh/t9l62 done: 2026-12-08 05:34:52 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.438305e+03 cycle=3105 time=3.006786e+05 dt=9.683384e+01
+2026-12-08 05:34:53 REH t9l62 DONE
+2026-12-08 05:34:53 REH m35zams start
+2026-12-08 05:44:50 RC4 start pid 3374190 (TASK 09aa: C arms on df8d9a019 + 2 h rehearsal bsg/m35mms); waiting for RC3 ALL DONE and the df8d9a019 gate
+2026-12-08 05:48:12 RC4 start pid 3391856 (TASK 09aa: C arms on df8d9a019 + 2 h rehearsal bsg/m35mms); waiting for rc3 to finish and for the df8d9a019 gate
+2026-12-08 06:40:39 09ac: rc4 (df8d9a019, pid 3391856) killed before any df8d9a019 arm ran; only one rc4 was alive (3374190 was killed at 05:48); rc5 = 2282a8ac3
+2026-12-08 06:40:46 RC5 start pid 3720234 (TASK 09ac: C arms on 2282a8ac3 (route 1 corrected) + 2 h rehearsal bsg/m35mms); waiting for rc3 to finish and for the 2282a8ac3 gate
+2026-12-08 07:20:54 reh/m35mms done: 2026-12-08 07:20:54 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.271389e+03 cycle=7805 time=7.288402e+04 dt=5.652309e+00
+2026-12-08 07:20:54 REH m35mms DONE
+2026-12-08 07:20:54 laneA DONE
+2026-12-08 07:35:43 reh/m35zams done: 2026-12-08 07:35:43 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.234627e+03 cycle=24614 time=8.185588e+04 dt=2.801891e+00
+2026-12-08 07:35:43 REH m35zams DONE
+2026-12-08 07:35:43 laneB DONE
+2026-12-08 07:35:43 RC3 ALL DONE
+2026-12-08 07:35:47 C trunk 2282a8ac3: BUILD_OK ctrunk md5=93740a1cbade1bcf934803f6e8ef97dc prov=2282a8ac322da8b72fe42d1677b1c7bb9de1065c GATE PASS ctrunk: athena_ctrunk_2282a8ac3 md5 93740a1c node hpc-sm-02-09 pass1=3.718e-11 log date 12-08 06:53:42 end: Terminating on cycle limit 
+2026-12-08 07:35:47 T5 bsg start (C 2282a8ac3)
+2026-12-08 07:35:47 T5 t9l62 start (C 2282a8ac3)

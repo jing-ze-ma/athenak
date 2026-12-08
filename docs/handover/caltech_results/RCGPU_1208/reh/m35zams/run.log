@@ -1,0 +1,3 @@
+2026-12-08 05:34:53 athena_ctrunk_ca15db31d BIN d17e37a525b373c153fbbc9d5c50af95 prov ca15db31dedcfc70069478f75e7a11d48bc28119 holder 9587072 hpc-sm-02-05 ngpu 4  deck /resnick/groups/carnegie_poc/jingze/rcgpu_1208/decks/m35zams_C_trunk.athinput md5 474b7905 K: time/nlim=-1 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output5/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30
+T0 1796736893.213095627 try 1
+2026-12-08 07:35:43 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.234627e+03 cycle=24614 time=8.185588e+04 dt=2.801891e+00
