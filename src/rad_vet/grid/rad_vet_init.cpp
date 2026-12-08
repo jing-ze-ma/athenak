@@ -264,7 +264,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fa = false;
   x.fwc = false;
   x.hrf = hr_f;
-  x.hrg = hr_g;
+  x.fray = cln_fray;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
   x.op = opac;

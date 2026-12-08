@@ -280,7 +280,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-        Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,c,k,j,i);
+        Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
         // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
         // faces, the other face's energy flux; not c E g of a lagged g)
         const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
@@ -346,7 +346,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         fb += qf[b][c]*x.hrf(m,c,k,j,i);
         nb += qf[b][c]*(q*fn[c] + ae[c]);
       }
-      const Real tg = x.c*x.w(m,e,k,j,i)*x.hrg(m,b,k,j,i);
+      const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
       const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
                                   tg - fb;
@@ -558,7 +558,7 @@ void RadiationVet::HrBooks(const int phase) {
   MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (phase == 0) {
-    for (int n = 0; n < 4; ++n) {hr_b0[n] = q[n]; hr_b0[4+n] = q[8+n];}
+    for (int n = 0; n < 4; ++n) {cln_books0[n] = q[n]; cln_books0[4+n] = q[8+n];}
     // (the cell F rows' F, which the passes' gas momentum reads: F^n until HrCellFlux,
     // a restart's and a dt_retry's alike)
     if (hr_f.extent_int(0) != nmb) {
@@ -581,8 +581,8 @@ void RadiationVet::HrBooks(const int phase) {
   if (global_variable::my_rank != 0) return;
   Real r[4];
   for (int c = 0; c < 4; ++c) {
-    const Real sc = hr_b0[4+c] + q[8+c] + fabs(q[4+c]);
-    r[c] = (q[c] - hr_b0[c] + q[4+c])/((sc > 0.0) ? sc : 1.0);
+    const Real sc = cln_books0[4+c] + q[8+c] + fabs(q[4+c]);
+    r[c] = (q[c] - cln_books0[c] + q[4+c])/((sc > 0.0) ? sc : 1.0);
   }
   std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
               pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);

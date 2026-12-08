@@ -1534,7 +1534,6 @@ class RadiationVet {
   void ScSource();
   void ScPost();
   void VetRaySourceEnd();
-  static constexpr bool hr_gdc = true;   // the gd consistency tilt's face sums (sweeps)
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
   // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
   // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
@@ -1628,12 +1627,13 @@ class RadiationVet {
   bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
   DvceArray5D<Real> hr_f;         // the cell F rows' solution (HrCellFlux)
-  DvceArray5D<Real> hr_g;         // the rays' flux factor (cs: frame of y)
+  DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
   void HrFaceF();
   void HrBooks(const int phase);
-  Real hr_b0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // HrBooks: before the solve
+  // HrBooks: the sums before the solve
+  Real cln_books0[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 
   // ...in "vet_before_stagen"
   TaskStatus InitRecv(Driver *d, int stage);

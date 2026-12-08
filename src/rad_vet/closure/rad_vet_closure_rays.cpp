@@ -336,16 +336,17 @@ void RadiationVet::ClosureFromSc() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrShapes
-//! \brief the cells' half-range sums per face family into hr_g (cubed sphere: the rays'
-//! flux factor about the families in the frame of y, RayFlux)
+//! \brief the cells' half-range sums per face family into cln_fray (cubed sphere:
+//! the rays' flux factor about the families in the frame of y, RayFlux)
 
 void RadiationVet::HrShapes() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
   {
     const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-    Kokkos::realloc(hr_g, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
-    auto g_ = hr_g;
+    Kokkos::realloc(cln_fray, nmb, 3, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
+    auto g_ = cln_fray;
     auto cs = cln_s;
     if (cub) {
       const SolveArgs *px = DevArgs(MakeArgs(), 5);
