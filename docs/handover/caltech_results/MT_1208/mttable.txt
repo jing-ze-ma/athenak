@@ -1,0 +1,66 @@
+## TASK 09ar: C trunk a9bce50bb (memtrim) vs C trunk 2282a8ac3 (RCGPU5 arms) and old trunk r38 510d9111c (RCGPU T arms); prod-res 4 H200, fresh ICs, swap decks (verbose = 1), 30 cycles; steady s/cycle over cycles 2..29; device peak = Kokkos Cuda-space high water MiB/GPU
+| star | a9b R1 / R2 s/cyc | a9b peak | C (2282a8ac3) s/cyc mean / peak | T (r38) s/cyc mean / peak | a9b/C s/cyc | a9b/C peak | a9b/T s/cyc | a9b/T peak | rc/CW/FATAL R1 R2 |
+|---|---|---|---|---|---|---|---|---|---|
+| bsg | 0.5790 / 0.5802 | 22397 | 0.5910 / 25176 | 0.6238 / 18874 | 0.981 | 0.890 | 0.929 | 1.187 | 0/0/0 0/0/0 |
+| m35mms | 0.7566 / 0.7547 | 30713 | 0.7503 / 30743 | 0.7201 / 25162 | 1.007 | 0.999 | 1.049 | 1.221 | 0/0/0 0/0/0 |
+| t9l62 | 2.3315 / 2.3405 | 101295 | 2.3346 / 101337 | 2.3858 / 73838 | 1.001 | 1.000 | 0.979 | 1.372 | 0/0/0 0/0/0 |
+| m35zams | 0.3066 / 0.3072 | 10052 | 0.2942 / 10088 | 0.2810 / 8483 | 1.043 | 0.996 | 1.092 | 1.185 | 0/0/0 0/0/0 |
+
+### bsg: physics, a9b R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 4.962758e+03): a9b 5.277228e+37, C 5.277308e+37, rel -1.513e-05; max |rel| over rows 1..30 3.788e-03
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): a9b -3.044e-04, C -3.045e-04
+- books a9b R1, cycles 1..29: max |res_E| 1.11e-16, max |res_p| r/th/phi 4.41e-01 / 1.12e-11 / 8.61e-12; last (cycle 29) res_E 6.73e-17 res_p -6.27e-04 2.41e-12 1.39e-12
+- books 2282a8ac3 verbose-1 run books_2282 (cycles <= 12), cycles 1..12: max |res_E| 1.65e-16, max |res_p| r/th/phi 4.37e-01 / 8.22e-12 / 8.03e-12; last (cycle 11) res_E 1.86e-17 res_p -1.62e-03 -7.54e-12 1.57e-12
+- books ca15db31d (route 1, reverted) t3 1C, cycles 1..29: max |res_E| 1.54e-16, max |res_p| r/th/phi 4.37e-01 / 4.43e-08 / 2.49e-08; last (cycle 29) res_E -5.01e-18 res_p -8.22e-04 -2.67e-11 4.19e-12
+- books a9b R1 cycles 1..12: max |res_E| 1.11e-16, max |res_p| 4.41e-01 / 9.00e-12 / 8.60e-12
+### m35mms: physics, a9b R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 3.602290e+02): a9b 1.028363e+37, C 1.028363e+37, rel +3.703e-07; max |rel| over rows 1..30 4.878e-04
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): a9b -1.681e-07, C -1.678e-07
+- books a9b R1, cycles 1..29: max |res_E| 9.88e-17, max |res_p| r/th/phi 2.74e-03 / 3.63e-05 / 2.28e-10; last (cycle 29) res_E 1.45e-17 res_p 1.76e-03 2.69e-05 -2.91e-11
+- books 2282a8ac3 1C, cycles 1..29: max |res_E| 1.09e-16, max |res_p| r/th/phi 2.63e-03 / 3.51e-05 / 1.95e-10; last (cycle 29) res_E -2.62e-18 res_p 1.65e-03 2.62e-05 1.22e-10
+### t9l62: physics, a9b R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 2.905550e+03): a9b 8.877437e+38, C 8.886574e+38, rel -1.028e-03; max |rel| over rows 1..30 7.841e-02
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): a9b -5.394e-05, C -5.398e-05
+- books a9b R1, cycles 1..29: max |res_E| 1.60e-16, max |res_p| r/th/phi 4.61e-04 / 1.88e-10 / 5.15e-14; last (cycle 29) res_E 9.57e-17 res_p 2.89e-04 1.88e-10 2.48e-14
+- books 2282a8ac3 1C, cycles 1..29: max |res_E| 1.41e-16, max |res_p| r/th/phi 4.56e-04 / 1.38e-09 / 7.40e-14; last (cycle 29) res_E 9.29e-17 res_p 2.40e-04 1.38e-09 3.37e-14
+### m35zams: physics, a9b R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 1.044152e+02): a9b 2.162839e+35, C 2.162839e+35, rel +1.230e-07; max |rel| over rows 1..30 1.431e-04
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): a9b -1.580e-07, C -1.579e-07
+- books a9b R1, cycles 1..29: max |res_E| 9.86e-17, max |res_p| r/th/phi 3.64e-03 / 1.12e-04 / 5.55e-10; last (cycle 29) res_E -1.86e-17 res_p -1.27e-03 3.30e-05 3.43e-11
+- books ca15db31d (route 1, reverted) t3 1C; 2282a8ac3 m35zams arms ran without verbose (no books), cycles 1..29: max |res_E| 1.06e-16, max |res_p| r/th/phi 3.68e-03 / 1.10e-04 / 4.41e-10; last (cycle 29) res_E 1.92e-17 res_p -1.31e-03 3.23e-05 1.54e-10
+
+## mem_arena lines (rank 0, first run R1): arena vs intensities
+### bsg a9bce50bb R1:
+  <rad_vet> mem_arena: 3.12842 GB of solver and hydro scratch over the intensities
+  <rad_vet> mem_arena: intensities 5.062096e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):
+### bsg 2282a8ac3 1C:
+  <rad_vet> mem_arena: 3.12842 GB of solver and hydro scratch over the intensities
+  <rad_vet> mem_arena: intensities 5.062096e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):
+### m35mms a9bce50bb R1:
+  <rad_vet> mem_arena: 5.99657 GB of solver and hydro scratch over the intensities
+  ### NOTE: mem_arena: no room for cln_hrrg 0.132121 GB over the intensities (own allocation)
+  <rad_vet> mem_arena: intensities 5.898978e+00 GB in one allocation; solve scratch moved over them (1.670339e+00 GB on rank 0):
+  ### NOTE: mem_arena: no room for cln_lzq 4.912762e-02 GB over the intensities (own allocation)
+### m35mms 2282a8ac3 1C:
+  <rad_vet> mem_arena: 5.99657 GB of solver and hydro scratch over the intensities
+  ### NOTE: mem_arena: no room for cln_hrrg 0.132121 GB over the intensities (own allocation)
+  <rad_vet> mem_arena: intensities 5.898978e+00 GB in one allocation; solve scratch moved over them (1.670339e+00 GB on rank 0):
+  ### NOTE: mem_arena: no room for cln_lzq 4.912762e-02 GB over the intensities (own allocation)
+### t9l62 a9bce50bb R1:
+  <rad_vet> mem_arena: 18.1569 GB of solver and hydro scratch over the intensities
+  ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+  <rad_vet> mem_arena: intensities 1.746381e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+  ### NOTE: mem_arena: no room for cln_lzw 1.488193e-01 GB over the intensities (own allocation)
+  ### NOTE: mem_arena: no room for cln_lzq 1.488193e-01 GB over the intensities (own allocation)
+### t9l62 2282a8ac3 1C:
+  <rad_vet> mem_arena: 18.1569 GB of solver and hydro scratch over the intensities
+  ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+  <rad_vet> mem_arena: intensities 1.746381e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+  ### NOTE: mem_arena: no room for cln_lzw 1.488193e-01 GB over the intensities (own allocation)
+  ### NOTE: mem_arena: no room for cln_lzq 1.488193e-01 GB over the intensities (own allocation)
+### m35zams a9bce50bb R1:
+  <rad_vet> mem_arena: 1.8393 GB of solver and hydro scratch over the intensities
+  <rad_vet> mem_arena: intensities 1.916019e+00 GB in one allocation; solve scratch moved over them (5.197921e-01 GB on rank 0):
+### m35zams 2282a8ac3 1C:
+  <rad_vet> mem_arena: 1.8393 GB of solver and hydro scratch over the intensities
+  <rad_vet> mem_arena: intensities 1.916019e+00 GB in one allocation; solve scratch moved over them (5.197921e-01 GB on rank 0):
