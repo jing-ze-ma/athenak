@@ -1,0 +1,307 @@
+ via memset
+KokkosP: Execution of kernel 32723 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32724
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32724 is completed.
+KokkosP: Allocate<Host> name: _mirror pointer: 0x1fa14b00 size: 8
+KokkosP: Executing parallel-for kernel on device 1 with unique execution identifier 32725
+KokkosP:     Kokkos::View::initialization [_mirror] via memset
+KokkosP: Executing fence on device 1 with unique execution identifier 32726
+KokkosP:     HostSpace fence
+KokkosP: Execution of fence 32726 is completed.
+KokkosP: Execution of kernel 32725 is completed.
+KokkosP: Executing fence on device 1 with unique execution identifier 32727
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32727 is completed.
+KokkosP: DeepCopy<Cuda,Host> DST(name:  pointer: 0x7fa2953fae80) SRC(name: _mirror pointer 0x1fa14b80) Size: 8
+KokkosP: Executing fence on device 0 with unique execution identifier 32728
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32728 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32729
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32729 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32730
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32730 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32731
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32731 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32732
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32732 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32733
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32733 is completed.
+KokkosP: Deallocate<Host> name: _mirror pointer: 0x1fa14b00 size: 8
+KokkosP: Allocate<Cuda> name: vet_hr_tds pointer: 0x7f964e000000 size: 13245087744
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32734
+KokkosP:     SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+KokkosP: Execution of fence 32734 is completed.
+KokkosP: Executing parallel-for kernel on device 33947649 with unique execution identifier 32735
+KokkosP:     Kokkos::View::initialization [vet_hr_tds] via memset
+KokkosP: Execution of kernel 32735 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32736
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32736 is completed.
+KokkosP: Executing parallel-for kernel on device 33947649 with unique execution identifier 32737
+KokkosP:     vet_hr_tdbase
+cudaDeviceSynchronize() error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_Cuda_Instance.cpp:154
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e27605] 
+[0x1e01b25] 
+[0x1e1b045] 
+[0x163d85b] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7fb7ba8295d0] 
+[0x7fb7ba829680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3513989] *** Process received signal ***
+[hpc-sm-02-04:3513989] Signal: Aborted (6)
+[hpc-sm-02-04:3513989] Signal code:  (-6)
+[hpc-sm-02-04:3513989] [ 0] /lib64/libc.so.6(+0x3e730)[0x7fb7ba83e730]
+[hpc-sm-02-04:3513989] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7fb7ba88ba6c]
+[hpc-sm-02-04:3513989] [ 2] /lib64/libc.so.6(raise+0x16)[0x7fb7ba83e686]
+[hpc-sm-02-04:3513989] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7fb7ba828833]
+[hpc-sm-02-04:3513989] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3513989] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3513989] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27605]
+[hpc-sm-02-04:3513989] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e01b25]
+[hpc-sm-02-04:3513989] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1b045]
+[hpc-sm-02-04:3513989] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d85b]
+[hpc-sm-02-04:3513989] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3513989] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3513989] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3513989] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3513989] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3513989] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3513989] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3513989] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3513989] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3513989] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3513989] [20] /lib64/libc.so.6(+0x295d0)[0x7fb7ba8295d0]
+[hpc-sm-02-04:3513989] [21] /lib64/libc.so.6(__libc_start_main+0x80)[0x7fb7ba829680]
+[hpc-sm-02-04:3513989] [22] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3513989] *** End of error message ***
+KokkosP: Execution of fence 32740 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32741
+KokkosP:     Kokkos::fence: Unnamed Global Fence
+KokkosP: Execution of fence 32741 is completed.
+KokkosP: Allocate<Cuda> name:  pointer: 0x7eeae5fff000 size: 8
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32742
+KokkosP:     SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+KokkosP: Execution of fence 32742 is completed.
+KokkosP: Executing parallel-for kernel on device 33685505 with unique execution identifier 32743
+KokkosP:     Kokkos::View::initialization [] via memset
+KokkosP: Execution of kernel 32743 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32744
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32744 is completed.
+KokkosP: Allocate<Host> name: _mirror pointer: 0x205eae00 size: 8
+KokkosP: Executing parallel-for kernel on device 1 with unique execution identifier 32745
+KokkosP:     Kokkos::View::initialization [_mirror] via memset
+KokkosP: Executing fence on device 1 with unique execution identifier 32746
+KokkosP:     HostSpace fence
+KokkosP: Execution of fence 32746 is completed.
+KokkosP: Execution of kernel 32745 is completed.
+KokkosP: Executing fence on device 1 with unique execution identifier 32747
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32747 is completed.
+KokkosP: DeepCopy<Cuda,Host> DST(name:  pointer: 0x7eeae5fff080) SRC(name: _mirror pointer 0x205eae80) Size: 8
+KokkosP: Executing fence on device 0 with unique execution identifier 32748
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32748 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32749
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32749 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32750
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32750 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32751
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32751 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32752
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32752 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32753
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32753 is completed.
+KokkosP: Deallocate<Host> name: _mirror pointer: 0x205eae00 size: 8
+KokkosP: Allocate<Cuda> name: vet_hr_tds pointer: 0x7ede92000000 size: 13245087744
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32754
+KokkosP:     SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+KokkosP: Execution of fence 32754 is completed.
+KokkosP: Executing parallel-for kernel on device 33685505 with unique execution identifier 32755
+KokkosP:     Kokkos::View::initialization [vet_hr_tds] via memset
+KokkosP: Execution of kernel 32755 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32756
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32756 is completed.
+KokkosP: Executing parallel-for kernel on device 33685505 with unique execution identifier 32757
+KokkosP:     vet_hr_tdbase
+cudaDeviceSynchronize() error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_Cuda_Instance.cpp:154
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e27605] 
+[0x1e01b25] 
+[0x1e1b045] 
+[0x163d85b] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7f00010295d0] 
+[0x7f0001029680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3513987] *** Process received signal ***
+[hpc-sm-02-04:3513987] Signal: Aborted (6)
+[hpc-sm-02-04:3513987] Signal code:  (-6)
+[hpc-sm-02-04:3513987] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f000103e730]
+[hpc-sm-02-04:3513987] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f000108ba6c]
+[hpc-sm-02-04:3513987] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f000103e686]
+[hpc-sm-02-04:3513987] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f0001028833]
+[hpc-sm-02-04:3513987] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3513987] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3513987] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27605]
+[hpc-sm-02-04:3513987] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e01b25]
+[hpc-sm-02-04:3513987] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1b045]
+[hpc-sm-02-04:3513987] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d85b]
+[hpc-sm-02-04:3513987] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3513987] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3513987] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3513987] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3513987] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3513987] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3513987] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3513987] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3513987] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3513987] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3513987] [20] /lib64/libc.so.6(+0x295d0)[0x7f00010295d0]
+[hpc-sm-02-04:3513987] [21] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f0001029680]
+[hpc-sm-02-04:3513987] [22] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3513987] *** End of error message ***
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32775
+KokkosP:     Kokkos::fence: Unnamed Global Fence
+KokkosP: Execution of fence 32775 is completed.
+KokkosP: Allocate<Cuda> name:  pointer: 0x7f5177ffa800 size: 8
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32776
+KokkosP:     SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+KokkosP: Execution of fence 32776 is completed.
+KokkosP: Executing parallel-for kernel on device 33554433 with unique execution identifier 32777
+KokkosP:     Kokkos::View::initialization [] via memset
+KokkosP: Execution of kernel 32777 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32778
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32778 is completed.
+KokkosP: Allocate<Host> name: _mirror pointer: 0x1ecad800 size: 8
+KokkosP: Executing parallel-for kernel on device 1 with unique execution identifier 32779
+KokkosP:     Kokkos::View::initialization [_mirror] via memset
+KokkosP: Executing fence on device 1 with unique execution identifier 32780
+KokkosP:     HostSpace fence
+KokkosP: Execution of fence 32780 is completed.
+KokkosP: Execution of kernel 32779 is completed.
+KokkosP: Executing fence on device 1 with unique execution identifier 32781
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32781 is completed.
+KokkosP: DeepCopy<Cuda,Host> DST(name:  pointer: 0x7f5177ffa880) SRC(name: _mirror pointer 0x1ecad880) Size: 8
+KokkosP: Executing fence on device 0 with unique execution identifier 32782
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32782 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32783
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, pre view equality check
+KokkosP: Execution of fence 32783 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32784
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32784 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32785
+KokkosP:     Kokkos::deep_copy: copy between contiguous views, post deep copy fence
+KokkosP: Execution of fence 32785 is completed.
+KokkosP: Executing fence on device 0 with unique execution identifier 32786
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32786 is completed.
+KokkosP: Executing fence on device 33554432 with unique execution identifier 32787
+KokkosP:     HostSpace::impl_deallocate before free
+KokkosP: Execution of fence 32787 is completed.
+KokkosP: Deallocate<Host> name: _mirror pointer: 0x1ecad800 size: 8
+KokkosP: Allocate<Cuda> name: vet_hr_tds pointer: 0x7f452e000000 size: 13245087744
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32788
+KokkosP:     SharedAllocationRecord<Kokkos::CudaSpace, void>::SharedAllocationRecord(): fence after copying header from HostSpace
+KokkosP: Execution of fence 32788 is completed.
+KokkosP: Executing parallel-for kernel on device 33554433 with unique execution identifier 32789
+KokkosP:     Kokkos::View::initialization [vet_hr_tds] via memset
+KokkosP: Execution of kernel 32789 is completed.
+KokkosP: Executing fence on device 33554433 with unique execution identifier 32790
+KokkosP:     Kokkos::View::initialization via memset
+KokkosP: Execution of fence 32790 is completed.
+KokkosP: Executing parallel-for kernel on device 33554433 with unique execution identifier 32791
+KokkosP:     vet_hr_tdbase
+cudaDeviceSynchronize() error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_Cuda_Instance.cpp:154
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e27605] 
+[0x1e01b25] 
+[0x1e1b045] 
+[0x163d85b] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7f669c8295d0] 
+[0x7f669c829680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3513986] *** Process received signal ***
+[hpc-sm-02-04:3513986] Signal: Aborted (6)
+[hpc-sm-02-04:3513986] Signal code:  (-6)
+[hpc-sm-02-04:3513986] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f669c83e730]
+[hpc-sm-02-04:3513986] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f669c88ba6c]
+[hpc-sm-02-04:3513986] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f669c83e686]
+[hpc-sm-02-04:3513986] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f669c828833]
+[hpc-sm-02-04:3513986] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3513986] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3513986] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27605]
+[hpc-sm-02-04:3513986] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e01b25]
+[hpc-sm-02-04:3513986] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1b045]
+[hpc-sm-02-04:3513986] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d85b]
+[hpc-sm-02-04:3513986] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3513986] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3513986] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3513986] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3513986] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3513986] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3513986] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3513986] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3513986] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3513986] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3513986] [20] /lib64/libc.so.6(+0x295d0)[0x7f669c8295d0]
+[hpc-sm-02-04:3513986] [21] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f669c829680]
+[hpc-sm-02-04:3513986] [22] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3513986] *** End of error message ***
+srun: error: hpc-sm-02-04: tasks 0,2-3: Aborted (core dumped)
+srun: error: hpc-sm-02-04: task 1: Aborted (core dumped)
