@@ -552,8 +552,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       DvceArray1D<int> f0_(vgd_hxb_f0.data() + s*rcap, rtot + 1);
       DvceArray1D<int> f1_(vgd_hxb_f1.data() + s*rcap, rtot + 1);
       DvceArray1D<int> rq_(vgd_hxb_rq.data() + s*rcap, rtot + 1);
-      vgd_hx_stamp += 1;
-      const int stamp = vgd_hx_stamp;
+      const int stamp = ScHxStamp();
       const int wsx = ws;
       // marks (ScSweep hx_mark): ghosts of shell i's band read by the stencils of
       // the shells reading this exchange

@@ -471,8 +471,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       if (!vgd_hx_oc.is_allocated()) {
         vgd_hx_oc = Kokkos::View<int, DevMemSpace>("vet_vgd_hx_oc");
       }
-      vgd_hx_stamp += 1;
-      const int stamp = vgd_hx_stamp;
+      const int stamp = ScHxStamp();
       Kokkos::deep_copy(vgd_cur, vgd_hx_oc, 0);
       auto oc_ = vgd_hx_oc;
       auto mk_ = vgd_hx_mk;
