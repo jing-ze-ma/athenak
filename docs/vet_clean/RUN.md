@@ -49,9 +49,9 @@ MeshBlock smaller and set `<mesh>/layout_tile` to the new lateral MeshBlock size
 with tiles of N x N cells gives the same answer, bit for bit, for every layout of whole-tile
 MeshBlocks. Different N give answers that differ at the solver tolerance.
 
-On a phi-periodic wedge the width must be a multiple of the ray set's azimuthal period (GL
-7 x 18: 20 deg; LQ10: 90 deg; the default icosahedral set: 180 deg), else the run stops with a
-FATAL; a narrower wedge names `vet_gd_wall_sym = true`.
+On a 3-D spherical-polar wedge the ray set is turned to have a mirror plane on the wedge
+centre and the walls are mirror-paired, for any width; a set turning about z needs a wedge of
+whole azimuthal periods of the set (GL 7 x 18: 20 deg), else the run stops with a FATAL.
 
 The templates name `<rad_vet>/verbose = 1`, which prints the per-solve `CLEAN`
 diagnostic lines (useful context for any `CLEAN WARNING`); your own decks can leave it at the
