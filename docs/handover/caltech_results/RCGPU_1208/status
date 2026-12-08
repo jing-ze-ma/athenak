@@ -108,3 +108,21 @@ GATE PASS ctru k: athe a_ctru k_11e03bfd2 md5 5d715a0f  ode hpc-sm-02-09 pass1=3
 2026-12-08 07:35:47 C trunk 2282a8ac3: BUILD_OK ctrunk md5=93740a1cbade1bcf934803f6e8ef97dc prov=2282a8ac322da8b72fe42d1677b1c7bb9de1065c GATE PASS ctrunk: athena_ctrunk_2282a8ac3 md5 93740a1c node hpc-sm-02-09 pass1=3.718e-11 log date 12-08 06:53:42 end: Terminating on cycle limit 
 2026-12-08 07:35:47 T5 bsg start (C 2282a8ac3)
 2026-12-08 07:35:47 T5 t9l62 start (C 2282a8ac3)
+2026-12-08 07:37:55 t5/bsg/1C done: 2026-12-08 07:37:55 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.179789e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 07:39:59 t5/bsg/2C done: 2026-12-08 07:39:59 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.144779e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 07:39:59 T5 bsg DONE
+2026-12-08 07:39:59 T5 m35mms start (C 2282a8ac3)
+2026-12-08 07:42:41 t5/m35mms/1C done: 2026-12-08 07:42:40 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.532160e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 07:43:20 t5/t9l62/1C done: 2026-12-08 07:43:20 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.389274e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 07:45:27 t5/m35mms/2C done: 2026-12-08 07:45:27 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.526934e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 07:45:27 T5 m35mms DONE
+2026-12-08 07:45:27 laneA T5 DONE
+2026-12-08 07:51:16 t5/t9l62/2C done: 2026-12-08 07:51:16 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.615880e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 07:51:16 T5 t9l62 DONE
+2026-12-08 07:51:16 T5 m35zams start (C 2282a8ac3)
+2026-12-08 07:52:23 t5/m35zams/1C done: 2026-12-08 07:52:23 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.302592e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 07:53:31 t5/m35zams/2C done: 2026-12-08 07:53:30 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.309055e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
+2026-12-08 07:53:31 T5 m35zams DONE
+2026-12-08 07:53:31 laneB T5 DONE
+2026-12-08 07:53:31 REH3 bsg start
+2026-12-08 07:53:31 REH3 m35mms start

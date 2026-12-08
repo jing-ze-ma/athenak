@@ -1,0 +1,3 @@
+2026-12-08 07:52:23 athena_ctrunk_2282a8ac3 BIN 93740a1cbade1bcf934803f6e8ef97dc prov 2282a8ac322da8b72fe42d1677b1c7bb9de1065c holder 9587072 hpc-sm-02-05 ngpu 4  deck /resnick/groups/carnegie_poc/jingze/rcgpu_1208/decks/m35zams_C_trunk.athinput md5 474b7905 K: time/nlim=30 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output5/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30
+T0 1796745143.979465943 try 1
+2026-12-08 07:53:30 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.309055e+01 cycle=30 time=1.044152e+02 dt=3.480507e+00
