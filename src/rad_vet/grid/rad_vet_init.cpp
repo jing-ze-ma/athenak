@@ -37,14 +37,11 @@ namespace radvet {
 
 namespace {
 // ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
-// reads within one call, with no closure build inside it. FluxSolve's line temporaries;
-// the write-back's L_z, layer and fwb-ring sums (LayerShare, LayerTorque, WriteBack,
-// FluxSolve); the layer interface's matched fluxes (LayerOperatorMatch, LayerSlopeRHS);
-// the ring channels of the cell F rows (HrCellFlux)
-const char *const kCarve[] = {"cln_fstr", "cln_fsro", "cln_fwry", "cln_fwys", "cln_lsh",
-                              "cln_ltf", "cln_ltq", "cln_lxx", "cln_lxi", "cln_lxs",
-                              "cln_tqv", "cln_lzw", "cln_lzq", "cln_fwrs", "cln_fwrw",
-                              "cln_lay", "cln_lays", "cln_hrrg"};
+// reads within one call, with no closure build inside it: the write-back's layer and L_z
+// sums (LayerShare, WriteBack); the layer interface's matched fluxes (LayerOperatorMatch,
+// LayerSlopeRHS); the ring channels of the cell F rows (HrCellFlux)
+const char *const kCarve[] = {"cln_lsh", "cln_lzw", "cln_lzq", "cln_lay", "cln_lays",
+                              "cln_hrrg"};
 }  // namespace
 
 
