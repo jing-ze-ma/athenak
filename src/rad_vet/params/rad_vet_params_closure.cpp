@@ -136,6 +136,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // time_scheme = be), I^0 the first build's steady sweep
   hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
   hr_tds2 = true;
+  // the stage vector's clip count: made before the first dt_retry checkpoint, whose
+  // put-back of a View made later is an empty handle (a retried first step)
+  vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);
   // (rays_td_init = static: I^0 the first build's steady sweep; a restart file without
   // I^n, a trunk-era file handed over, starts the rays from its state, HrTdInit)
   if (!sph_geom) {

@@ -493,7 +493,6 @@ void RadiationVet::HrTdInit() {
     }
     ScTopCopy();
   }
-  if (hr_tds2) Kokkos::realloc(vgd_tdl, 1);
   vgd_tdr = DvceArray5D<Real>();
 }
 
