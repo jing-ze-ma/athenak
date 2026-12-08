@@ -118,7 +118,9 @@ void RadiationVet::FrefLevel(const bool end) {
   Kokkos::deep_copy(ab, hb);
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
-  // the wall shell and the outer BC shell
+  // the wall shell and the outer BC shell keep a_ref0 where it is in the x1 WB pair's
+  // Phi_wb (use_phi_wb: the stars); else no a_ref0 balances there (rhse): measured
+  const bool bck = fl.use_phi_wb;
   const Real x1w = pmy_pack->pmesh->mesh_size.x1min*(1.0 + 1.0e-12);
   const Real x1o = pmy_pack->pmesh->mesh_size.x1max*(1.0 - 1.0e-12);
   auto phc = fl.phicc_wb;
@@ -126,7 +128,7 @@ void RadiationVet::FrefLevel(const bool end) {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // out of the window, and the BC shells, keep a_ref0
     const bool out = (phc(m,k,j,i) > phx) || (rmx > 0.0 && x1v(m,i) > rmx) ||
-                     x1f(m,i) <= x1w || x1f(m,i+1) >= x1o;
+                     (bck && (x1f(m,i) <= x1w || x1f(m,i+1) >= x1o));
     a(m,k,j,i) = out ? fr(m,2,k,j,i) : ab(i - is + nx1*row(m));
     const Real d = a(m,k,j,i) - fr(m,2,k,j,i);
     fr(m,0,k,j,i) = a(m,k,j,i);

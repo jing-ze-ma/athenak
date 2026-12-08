@@ -237,9 +237,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     cln_fref_set = true;
     cln_mdcap = false;
   }
-  if (fref_lvl_phi) {   // wb_level_bins = phi: the first reference, from the last pass
+  if (fref_lvl) {   // wb_level: the first reference, from the last pass
     fref_lvl_meas = true;
-    FrefLevelPhi(true);
+    FrefLevel(true);
   }
   gas_feedback = sfb;
   cln_vzero = false;

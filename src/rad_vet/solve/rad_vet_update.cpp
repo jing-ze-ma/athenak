@@ -260,7 +260,7 @@ void RadiationVet::WriteBack() {
   auto aref = arad_ref;
   const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
   fref_lvl_meas = fref_lvl_meas || lvl;
-  const bool lph = fref_lvl_phi, lvs = lph && cln_insteady;   // (lvs: SteadyStart's)
+  const bool lph = fref_lvl_phi, lvs = fref_lvl && cln_insteady;   // (SteadyStart's)
   auto lf = fref_lvl_f;
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
@@ -338,18 +338,27 @@ void RadiationVet::WriteBack() {
     if (lvs) {
       Real dr[3], mg[3];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
-      for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
+      if (lph) {
+        for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
+      } else {   // (x1 shells: the radial force density, as the feedback write-back's)
+        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        if (x.cub) CsFrame(x, m, k, j, i, q);
+        fr(m,1,k,j,i) = (q[0][0]*dr[0] + q[0][1]*dr[1] + q[0][2]*dr[2])/h;
+      }
     }
     if (mdc) {
       Real dr[3], mg[3], cf[2];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
       const Real d = uh(m,IDN,k,j,i), s = (phc(m,k,j,i) > phx) ? 0.0 : 1.0/(h*d);
+      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+      if (x.cub) CsFrame(x, m, k, j, i, q);   // (cs: dr Cartesian; x1 walk: dr.r_hat)
+      const Real dr1 = q[0][0]*dr[0] + q[0][1]*dr[1] + q[0][2]*dr[2];
       for (int n = 0; n < 3; ++n) {
         fr(m,n,k,j,i) = s*dr[n];
         fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
         if (n >= x.nf) continue;
         // (no face F: the gas takes the cell force, each half cell its half)
-        cf[0] = cf[1] = 0.5*dr[n];
+        cf[0] = cf[1] = 0.5*((n == 0) ? dr1 : dr[n]);
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
