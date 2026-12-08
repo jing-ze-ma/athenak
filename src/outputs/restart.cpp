@@ -1479,6 +1479,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     for (int iq=0; iq<static_cast<int>(wq.size()); ++iq) {
       const int m = wq[iq][0], w0 = wq[iq][1];
       if (st) {
+        if (nbf == 1 && iq > 0) {pack(iq);}   // (one buffer: packed just before its write)
         Kokkos::fence();
         if (nbf == 2 && iq + 1 < static_cast<int>(wq.size())) {pack(iq + 1);}
       }
