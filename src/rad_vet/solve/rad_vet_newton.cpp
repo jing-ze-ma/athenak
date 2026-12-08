@@ -92,8 +92,9 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
              i))))/e));
   }
   // the gas velocity eliminated from the cell F rows exactly (as FaceDrag's faces): the
-  // rows' dm(v) = dmv - G P A (v - v_k), A = 1 + D (cs: P CsDragDir), so rho v = p + dm(v)
-  // is the 3x3 local solve (d + G P A) dv = dm - dm_k; the stiff drag at any R in one pass
+  // rows' dm(v) = dmv - G P A (v - v_k), A = 1 + D (cs: P CsDragDir), so
+  // rho v = p + dm(v) is the 3x3 local solve (d + G P A) dv = dm - dm_k; the stiff drag
+  // at any R in one pass
   const Real gs = (cap || x.vzero) ? 0.0 : DragSlope(xh, CLW_EK, m, k, j, i);
   if (gs > 0.0) {
     Real a[3][3], r[3];
