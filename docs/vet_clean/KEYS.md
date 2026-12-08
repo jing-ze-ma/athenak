@@ -331,7 +331,7 @@ choices the one scheme fixes are removed the same way:
 | `hrflux_budget` = `true` | `hrflux_expo` = `false` | `hrflux_face_f` = `true` |
 | `hrflux_gd_consistency` = `true` | `hrflux_gd_extrap` = `true` | `hrflux_pass0_budget` = `false` |
 | `hrflux_pass_contract` = `true` | `hrflux_pi_tau` = `true` | `hrflux_rays` = `gd` |
-| `hrflux_rays_td` = `true` | `hrflux_rays_td_bdf2` = `false` | `hrflux_rays_td_init` = `static` |
+| `hrflux_rays_td` = `true` | `hrflux_rays_td_bdf2` = `false` | (`hrflux_rays_td_init`: a key, above) |
 | `hrflux_rays_td_sdirk2` = `true` | `hrflux_sweeps` = `1` | `hrflux_telegraph` = `true` |
 | `hrflux_trunk_telegraph` = `true` | `implicit_hold` = `true` | `implicit_pos_floor` = `true` |
 | `lz_spin` = `false` | `lz_telescope` = `false` | `newton_closure_budget` = `true` |
