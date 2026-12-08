@@ -767,20 +767,20 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_scut", vgd_scut);
   v.value("vgd_lcl", vgd_lcl);
   v.view("vgd_lcv", vgd_lcv);
-  v.value("hr_tdf", hr_tdf);
+  v.value("vgd_tdf", vgd_tdf);
   v.value("vgd_tdloc", vgd_tdloc);
   v.value("vgd_tdal", vgd_tdal);
   v.value("vgd_tdq", vgd_tdq);
   v.view("vgd_tdl", vgd_tdl);
   v.value("vgd_tdnm", vgd_tdnm);
-  v.value("hr_tds2", hr_tds2);
-  v.value("hr_tds2ok", hr_tds2ok);
-  v.value("hr_tds2n", hr_tds2n);
+  v.value("vgd_tds2", vgd_tds2);
+  v.value("vgd_tds2ok", vgd_tds2ok);
+  v.value("vgd_tds2n", vgd_tds2n);
   v.value("vgd_tdst", vgd_tdst);
   v.value("vgd_tda", vgd_tda);
   v.value("vgd_tds1", vgd_tds1);
   v.view("vgd_tdwi", vgd_tdwi);
-  v.view("hr_f", hr_f);
+  v.view("cln_fcell", cln_fcell);
   v.view("cln_fray", cln_fray);
   v.value("cln_books0", cln_books0);
 }
@@ -796,8 +796,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_c0b : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_c0n : int (protocol counter, kept monotonic)
+//   cln_redo_c : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   cln_redo_n : int (protocol counter, kept monotonic)
 //   cln_sgv : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga0 : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga1 : DvceArray4D<Real> (protocol counter, kept monotonic)
@@ -853,9 +853,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdb0 : int (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_rtop : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   hr_rta : Real (protocol counter, kept monotonic)
-//   hr_rcyc : int (protocol counter, kept monotonic)
+//   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   vgd_tdrta : Real (protocol counter, kept monotonic)
+//   vgd_tdrcyc : int (protocol counter, kept monotonic)
 //   pmy_pack : MeshBlockPack *
 
 #endif  // RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_

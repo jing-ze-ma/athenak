@@ -274,7 +274,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       const Real fo = fn[c];
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
-      x.hrf(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
+      x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
       // faces' mean w; its momentum is not exact (the thin-share exception);
       // sph phi's L_z: ring, as cs)
@@ -296,9 +296,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         // sdirk2 order where w reaches 1)
         const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
         const Real df = (w < 1.0) ?
-            w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.hrf(m,c,k,j,i))/(dd + w*sw) :
-            tg - x.hrf(m,c,k,j,i);
-        x.hrf(m,c,k,j,i) += df;
+            w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
+            tg - x.fcell(m,c,k,j,i);
+        x.fcell(m,c,k,j,i) += df;
         const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
         ps += a;
@@ -307,7 +307,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
           HrRingPut(x, rg, q, m, k, j, i, w, x.x1v(m,i)*x.tg(m,2,j), df);
         }
       }
-      if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.hrf(m,c,k,j,i) - fo)/h;
+      if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
     }
     if (!x.cub) return;
     // (cs: the thin share of all three components, the rays' g in the frame of y
@@ -338,26 +338,26 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     // (as a force density in the rows, before the thin share: the gas's absorption of it
     // included)
     const Real dq = dl/(v*rc*dd);
-    for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) -= dq*qf[2][c];
+    for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
     const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {
-        fb += qf[b][c]*x.hrf(m,c,k,j,i);
+        fb += qf[b][c]*x.fcell(m,c,k,j,i);
         nb += qf[b][c]*(q*fn[c] + ae[c]);
       }
       const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
       const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
                                   tg - fb;
-      for (int c = 0; c < 3; ++c) x.hrf(m,c,k,j,i) += df*qf[b][c];
+      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
       if (b == 0) {ps += a; pa += fabs(a);}
       if (b == 2) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
     }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
-      sl[c] = (x.hrf(m,c,k,j,i) - fn[c])/h;
+      sl[c] = (x.fcell(m,c,k,j,i) - fn[c])/h;
     }
     ToHydroFrame(x, m, k, j, i, sl);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
@@ -382,7 +382,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
       if (x.cub) CsFrame(x, m, k, j, i, qf);
       for (int c = 0; c < 3; ++c) {
-        x.hrf(m,c,k,j,i) -= d*qf[2][c];
+        x.fcell(m,c,k,j,i) -= d*qf[2][c];
         sl[c] = -d*qf[2][c]/h;
       }
       ToHydroFrame(x, m, k, j, i, sl);
@@ -440,7 +440,7 @@ void RadiationVet::HrFaceF() {
     });
   }
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
-  // (the force the gas takes this solve, sum V chi_T hr_f/c, printed)
+  // (the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3, is = id.is, js = id.js, ks = id.ks;
   Real fg[3];
   for (int c = 0; c < 3; ++c) {
@@ -449,7 +449,7 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int t, Real &a) {
       const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
       const int m = t/(n1*n2*n3);
-      a += CellVolume(x, m, k, j, i)*x.op(m,VET_OP_T,k,j,i)*x.hrf(m,c,k,j,i)/x.c;
+      a += CellVolume(x, m, k, j, i)*x.op(m,VET_OP_T,k,j,i)*x.fcell(m,c,k,j,i)/x.c;
     }, fg[c]);
   }
 #if MPI_PARALLEL_ENABLED
@@ -561,14 +561,15 @@ void RadiationVet::HrBooks(const int phase) {
     for (int n = 0; n < 4; ++n) {cln_books0[n] = q[n]; cln_books0[4+n] = q[8+n];}
     // (the cell F rows' F, which the passes' gas momentum reads: F^n until HrCellFlux,
     // a restart's and a dt_retry's alike)
-    if (hr_f.extent_int(0) != nmb) {
-      Kokkos::realloc(hr_f, nmb, 3, u0.extent_int(2), u0.extent_int(3), u0.extent_int(4));
+    if (cln_fcell.extent_int(0) != nmb) {
+      Kokkos::realloc(cln_fcell, nmb, 3, u0.extent_int(2), u0.extent_int(3),
+                      u0.extent_int(4));
     }
-    Kokkos::deep_copy(hr_f, Kokkos::subview(u0, Kokkos::ALL,
+    Kokkos::deep_copy(cln_fcell, Kokkos::subview(u0, Kokkos::ALL,
                                             std::make_pair(VET_F1, VET_F1 + 3),
                                             Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
-    if (x.cub) {   // (cs: hr_f Cartesian)
-      auto hf = hr_f;
+    if (x.cub) {   // (cs: cln_fcell Cartesian)
+      auto hf = cln_fcell;
       par_for("cln_hrf_cs", DevExeSpace(), 0, nmb - 1, ks, id.ke, js, id.je, is, id.ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         Real f[3] = {hf(m,0,k,j,i), hf(m,1,k,j,i), hf(m,2,k,j,i)};

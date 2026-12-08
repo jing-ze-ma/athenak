@@ -127,8 +127,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
-  hr_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
-  hr_tds2 = true;
+  vgd_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
+  vgd_tds2 = true;
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);

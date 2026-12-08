@@ -185,8 +185,8 @@ void RadiationVet::ClosureExtrap() {
     // a fresh start's backward-Euler step: keep the moments it takes (ClosureRedo); a
     // redo's I^0 is made again by the build above, then the redo's closure is set
     if (pmy_pack->pmesh->ncycle == 0 && !cln_insteady && t2_solve < VET_T2S_STAGE1 &&
-        hr_c0n >= 0) {
-      if (hr_c0n > 0) {
+        cln_redo_n >= 0) {
+      if (cln_redo_n > 0) {
         ClosureRedoSet();
         ClosureExtrap();
         return;
@@ -195,11 +195,11 @@ void RadiationVet::ClosureExtrap() {
         std::printf("<rad_vet> NOTE hrflux: no first-step closure redo without "
                     "<time>/dt_retry\n");
       }
-      if (!dtr_on) hr_c0n = -1;
-      if (dtr_on && hr_c0b.size() != cln_mc.size()) {
-        hr_c0b = DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
+      if (!dtr_on) cln_redo_n = -1;
+      if (dtr_on && cln_redo_c.size() != cln_mc.size()) {
+        cln_redo_c = DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
       }
-      if (dtr_on) RayMoments(hr_c0b, false);
+      if (dtr_on) RayMoments(cln_redo_c, false);
     }
     return;
   }
@@ -501,9 +501,9 @@ void RadiationVet::StageClosure() {
 //! starts the rays from I^0 again (the ray state is not in the dt_retry checkpoint)
 
 bool RadiationVet::ClosureRedo() {
-  if (!hr_c0b.is_allocated() || hr_c0n < 0) return false;
+  if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
   HrTdAccept();
-  auto a = cln_mc, b = hr_c0b;
+  auto a = cln_mc, b = cln_redo_c;
   Real d = 0.0;
   for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
     if (n == CLN_J - 1) continue;
@@ -520,31 +520,31 @@ bool RadiationVet::ClosureRedo() {
     r[1] = GlobalReduce(r[1], true);
     if (r[1] > 0.0) d = fmax(d, r[0]/r[1]);
   }
-  const bool redo = d > 1.0e-3 && hr_c0n < 20;
+  const bool redo = d > 1.0e-3 && cln_redo_n < 20;
   if (global_variable::my_rank == 0) {
     std::printf("HRFLUX first-step closure %d: end state's moments change %.3e%s\n",
-                hr_c0n, d, redo ? ", redone with them" :
+                cln_redo_n, d, redo ? ", redone with them" :
                 ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
   }
   if (!redo) {
-    hr_c0b = DvceArray5D<Real>();
-    hr_c0n = -2;   // HrTdAccept done
+    cln_redo_c = DvceArray5D<Real>();
+    cln_redo_n = -2;   // HrTdAccept done
     return false;
   }
   vgd_tds = DvceArray5D<Real>();
   vgd_tdp = DvceArray5D<Real>();
-  Kokkos::deep_copy(hr_c0b, cln_mc);
-  hr_c0n += 1;
+  Kokkos::deep_copy(cln_redo_c, cln_mc);
+  cln_redo_n += 1;
   return true;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureRedoSet
-//! \brief a closure redo's step (after its I^0 build): its closure is hr_c0b, held as the
-//! moments at t^n (ClosureExtrap at backward Euler takes them as they are)
+//! \brief a closure redo's step (after its I^0 build): its closure is cln_redo_c, held
+//! as the moments at t^n (ClosureExtrap at backward Euler takes them as they are)
 
 void RadiationVet::ClosureRedoSet() {
-  cln_mn = hr_c0b;   // cycle 0 has no t^n set; a put-back drops this handle again
+  cln_mn = cln_redo_c;   // cycle 0 has no t^n set; a put-back drops this handle again
   cln_tn = pmy_pack->pmesh->time;
   cln_have_n = true;
   cln_have_c = false;

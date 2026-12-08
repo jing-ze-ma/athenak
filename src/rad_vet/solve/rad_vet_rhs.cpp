@@ -173,7 +173,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, y2 = 0.0, fs[3];
       // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
-      for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.hrf(m,d,k,j,i);
+      for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.fcell(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
         if (n < x.nf) by += bt*0.5*fs[n]/x.c;

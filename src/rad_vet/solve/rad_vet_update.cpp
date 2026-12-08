@@ -372,7 +372,7 @@ void RadiationVet::WriteBack() {
         Real fp = 0.0, dp = 0.0;
         const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
         for (int c = 0; c < 3; ++c) {
-          fp += q[2][c]*xh.hrf(m,c,k,j,i);
+          fp += q[2][c]*xh.fcell(m,c,k,j,i);
           dp += q[2][c]*dm[c];
         }
         const Real fo = u0_(m,VET_F3,k,j,i) + (stg_ ? inc_(m,VET_T2_F1+2,k,j,i) : 0.0);
@@ -604,7 +604,7 @@ void RadiationVet::WriteBack() {
       CellVector(x, m, k, j, i, c, fv);
       ToHydroFrame(x, m, k, j, i, fv);
       Real hv[3];   // (the cell F rows', frame of y on cs)
-      for (int d = 0; d < 3; ++d) hv[d] = x.hrf(m,d,k,j,i);
+      for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
       ToHydroFrame(x, m, k, j, i, hv);
       for (int d = 0; d < 3; ++d) {
         u0_(m,VET_F1+d,k,j,i) = hv[d];   // (cell F)

@@ -35,10 +35,10 @@ namespace radvet {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) hr_tdf = !vgd_tdloc && vgd_tdr.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) vgd_tdf = !vgd_tdloc && vgd_tdr.extent_int(0) == 0;
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
-  if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
+  if (!(vgd_tdq > 0.0) && !vgd_tdf && !cln_insteady) vgd_tdq = -1.0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -64,13 +64,13 @@ void RadiationVet::HrTdInit() {
               << (vgd_tdloc ? "local" : "static") << ")"
               << std::endl;
   }
-  if (hr_tds2 && t2_beonly) {   // SDIRK2 rays follow the moments' stages
-    if (hr_tds2n) fatal("hrflux_rays_td_sdirk2 needs time_scheme = sdirk2");
-    hr_tds2 = false;
+  if (vgd_tds2 && t2_beonly) {   // SDIRK2 rays follow the moments' stages
+    if (vgd_tds2n) fatal("hrflux_rays_td_sdirk2 needs time_scheme = sdirk2");
+    vgd_tds2 = false;
   }
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   HrTdBase();
-  hr_tdf = !rf && !vgd_tdloc;   // static start: I^0 the first build's sweep (TraceRays)
+  vgd_tdf = !rf && !vgd_tdloc;   // static start: I^0 the first build's sweep (TraceRays)
   auto &id = pm->mb_indcs;
   const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
   auto ts = vgd_tds;
@@ -124,11 +124,11 @@ void RadiationVet::HrTdInit() {
     ScTopCopy();
   }
   if (rf) {
-    hr_rcyc = pm->ncycle;
-    hr_rta = vgd_tda;
+    vgd_tdrcyc = pm->ncycle;
+    vgd_tdrta = vgd_tda;
     if (cln_top.is_allocated()) {
-      hr_rtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
-      Kokkos::deep_copy(hr_rtop, cln_top);
+      vgd_tdrtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
+      Kokkos::deep_copy(vgd_tdrtop, cln_top);
     }
   }
   vgd_tdr = DvceArray5D<Real>();
@@ -140,11 +140,11 @@ void RadiationVet::HrTdInit() {
 //! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit)
 
 void RadiationVet::HrTdRedo() {
-  if (hr_rcyc != pmy_pack->pmesh->ncycle) return;
-  vgd_tda = hr_rta;
-  if (hr_rtop.is_allocated()) {
-    cln_top = DvceArray5D<Real>("cln_top", hr_rtop.layout());
-    Kokkos::deep_copy(cln_top, hr_rtop);
+  if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
+  vgd_tda = vgd_tdrta;
+  if (vgd_tdrtop.is_allocated()) {
+    cln_top = DvceArray5D<Real>("cln_top", vgd_tdrtop.layout());
+    Kokkos::deep_copy(cln_top, vgd_tdrtop);
   }
 }
 
@@ -154,13 +154,13 @@ void RadiationVet::HrTdRedo() {
 //! the rays' backward-Euler (or SDIRK2 stage-2) step from I^n; vgd_i is then I^{n+1}
 
 void RadiationVet::HrTdAccept() {
-  if (hr_c0n == -2) {hr_c0n = -1; return;}   // ClosureRedo made this step's sweep
+  if (cln_redo_n == -2) {cln_redo_n = -1; return;}   // ClosureRedo made this step's sweep
   Mesh *pm = pmy_pack->pmesh;
   // hrflux_rays_td_sdirk2: stage 2 from this step's stage-1 vector, else backward Euler;
   // an sdirk2 step's closure sets are the stage-1 ones (ClosureIterate): the rays only
   // advance; a backward-Euler step's build is the t^{n+1} set
-  const bool sd = hr_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
-  const bool s2 = sd && hr_tds2;
+  const bool sd = vgd_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
+  const bool s2 = sd && vgd_tds2;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
   if (s2) std::swap(vgd_tds, vgd_tdp);
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
@@ -176,10 +176,10 @@ void RadiationVet::HrTdAccept() {
   }
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
-  hr_tds2ok = false;
-  hr_rcyc = -1;
-  hr_rtop = DvceArray5D<Real>();
-  if (hr_tds2 && cln_verbose > 1) {
+  vgd_tds2ok = false;
+  vgd_tdrcyc = -1;
+  vgd_tdrtop = DvceArray5D<Real>();
+  if (vgd_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
 #if MPI_PARALLEL_ENABLED
@@ -204,9 +204,9 @@ void RadiationVet::HrTdKeep() {
   Mesh *pm = pmy_pack->pmesh;
   if (vgd_tdal) vgd_tda = vgd_alpha;   // local I^0 is isotropic: any set's
   vgd_tdal = false;
-  if (hr_tdf || cln_insteady) {   // I^0
+  if (vgd_tdf || cln_insteady) {   // I^0
     HrTdCopy();
-    hr_tdf = false;
+    vgd_tdf = false;
     vgd_tda = vgd_alpha;
     return;
   }
@@ -225,8 +225,8 @@ void RadiationVet::HrTdStage1Vec() {
   Mesh *pm = pmy_pack->pmesh;
   vgd_tdst[0] = pm->time;
   vgd_tdst[1] = pm->dt;
-  hr_tds2ok = false;
-  if (!hr_tds2) return;
+  vgd_tds2ok = false;
+  if (!vgd_tds2) return;
   if (!vgd_tdp.is_allocated()) {   // written whole below
     vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),

@@ -531,10 +531,10 @@ KOKKOS_INLINE_FUNCTION
 static void CellMomentumChange(const SolveArgs &x, const int e, const int m, const int k,
                                const int j, const int i, Real dm[3], Real mag[3]) {
   // the gas takes the cell F rows' absorption, h chi_T (F - a E)/c less h HrBeta (cs:
-  // hr_f Cartesian; the callers take it to the hydro's)
+  // cln_fcell Cartesian; the callers take it to the hydro's)
   for (int d = 0; d < 3; ++d) {
     const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
-    dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
+    dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.fcell(m,d,k,j,i) - ae)/x.c;
     if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
   if (x.cub) CsDragDir(x, m, k, j, i, dm);

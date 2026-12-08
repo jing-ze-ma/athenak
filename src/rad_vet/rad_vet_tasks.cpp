@@ -111,7 +111,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   if (!t2_fail && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
     ClosureAfterSolve();   // stage 1: the set of ClosureIterate's sweep
   }
-  if (!t2_fail && t2_solve == VET_T2S_STAGE2) hr_tds2ok = true;
+  if (!t2_fail && t2_solve == VET_T2S_STAGE2) vgd_tds2ok = true;
   return TaskStatus::complete;
 }
 

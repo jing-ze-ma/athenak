@@ -781,8 +781,8 @@ class RadiationVet {
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
   // accepted, its HrTdAccept done)
-  DvceArray5D<Real> hr_c0b;
-  int hr_c0n = 0;
+  DvceArray5D<Real> cln_redo_c;
+  int cln_redo_n = 0;
   bool ClosureRedo();
   void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
@@ -1527,7 +1527,7 @@ class RadiationVet {
   // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
   // the shells from vgd_tdb0 (<= the ray cut) up: (m, shell - is - vgd_tdb0, j, k, d);
   // -1 where the last accepted build did not sweep: the point takes g = S
-  bool hr_tdf = false;   // I^0 not yet made: the next build's static sweep
+  bool vgd_tdf = false;   // I^0 not yet made: the next build's static sweep
   bool vgd_tdloc = false;   // hrflux_rays_td_init = local: I^0 the cells' E (HrTdInit)
   bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
@@ -1541,7 +1541,7 @@ class RadiationVet {
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
   bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
   // ok: stage 2 solved; n: named in the input
-  bool hr_tds2 = false, hr_tds2ok = false, hr_tds2n = false;
+  bool vgd_tds2 = false, vgd_tds2ok = false, vgd_tds2n = false;
   Real vgd_tdst[2] = {-1.0, -1.0};
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
   // set other than I^n's (vgd_tda); q < 0: I^n itself
@@ -1588,9 +1588,9 @@ class RadiationVet {
   DvceArray5D<Real> vgd_tdr;   // the restart's cell-sized channels (HrTdRst)
   // a restart's first step: cln_top and vgd_tda as its first build loaded them
   // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
-  DvceArray5D<Real> hr_rtop;
-  Real hr_rta = 0.0;
-  int hr_rcyc = -1;
+  DvceArray5D<Real> vgd_tdrtop;
+  Real vgd_tdrta = 0.0;
+  int vgd_tdrcyc = -1;
   void HrTdRedo();
   void HrTdStart();
   void HrTdInit();
@@ -1616,7 +1616,7 @@ class RadiationVet {
   // the record's only ray channels are I^n's: restart.cpp may window them
   bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
-  DvceArray5D<Real> hr_f;         // the cell F rows' solution (HrCellFlux)
+  DvceArray5D<Real> cln_fcell;    // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);

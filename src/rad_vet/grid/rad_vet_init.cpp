@@ -262,7 +262,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
-  x.hrf = hr_f;
+  x.fcell = cln_fcell;
   x.fray = cln_fray;
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
