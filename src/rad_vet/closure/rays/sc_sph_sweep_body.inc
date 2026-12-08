@@ -461,7 +461,10 @@
                 };
                 // seeds: the cells around the reader's vertex nearest to (far: farthest
                 // from) the axis; a second pass (ps 1) around all four vertices
-                for (int e = 0; e < ((ps == 0) ? 1 : 4); ++e) {
+                // (the centre's own group: the trunk foot's 2 x 2 stencil, no trig)
+                const bool s4 = (ps == 0) && (far ? (typ == 3) : (typ == 1));
+                for (int q = 0; q < 4 && s4; ++q) {push(st4.K(q), st4.J(q));}
+                for (int e = 0; e < ((ps == 0) ? 1 : 4) && !s4; ++e) {
                   int kc, jc;
                   if (far) {
                     cellm((ps == 0) ? -1 : e, kc, jc);
