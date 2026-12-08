@@ -93,10 +93,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // closure_consistency: the face sums in the sweep (ScSlabFaceSum), per shell from the
   // rays' x1 scalars in vgd_rgs (two shells: the next shell's interior may run while a
   // shell is summed); zeroed per pass, so only a set's last x1 pass counts
-  const bool sfs_ = true;   // (the gd consistency tilt's sums)
   const bool x1pr_ = vet_x1per;
   const int nmbt_ = nmb1 + 1;
-  if (sfs_ && !vgd_xff_prep) {ScSlabFaceZero();}
+  if (!vgd_xff_prep) {ScSlabFaceZero();}
   auto rgs_ = vgd_rgs;
 #endif
 #define VET_VGD_XRG(a)
@@ -720,7 +719,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       }
       // slab: the shell's face sums, after its interior and edge items (ScSlabFaceSum)
 #if VET_VGD_SWEEP_SLAB
-      if (sfs_) {ScSlabFaceSum(i, l, lv, inw);}
+      ScSlabFaceSum(i, l, lv, inw);
 #endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band
@@ -827,7 +826,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (rga) {rg_last(is + lend, qs.empty() ? 0 : qs.back()[0]);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts
-    if (sfs_ && vgd_nb1 > 1) {ScSlabFaceX1(inw);}
+    if (vgd_nb1 > 1) {ScSlabFaceX1(inw);}
 #endif
   }
   ScRingSweepEnd();

@@ -762,7 +762,6 @@ void RadiationVet::ClosureFill() {
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - kb, 18), 0);
   auto iw_ = iw;
-  const bool thf = true;   // (face_thin)
   const Real efl = fmax(e_floor, 1.0e-300);
   // no cell without rays: the passes would change nothing
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
@@ -774,13 +773,12 @@ void RadiationVet::ClosureFill() {
     if (!(valid(m,0,ks+k,js+j,is+idx-m*nkji-k*nji-j*ni) > 0.0)) a += 1.0;
   }, Kokkos::Sum<Real>(nbad));
   if (GlobalReduce(nbad, false) == 0.0) return;
-  if (thf) {   // the weight, E
-    par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      valid(m,2,k,j,i) = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
-    });
-    GhostFill(cln_v, 2, 1);
-  }
+  // the first pass's weight: E
+  par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    valid(m,2,k,j,i) = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
+  });
+  GhostFill(cln_v, 2, 1);
 
   constexpr int npass = 8;   // fill layers
   for (int pass = 0; pass < npass; ++pass) {
@@ -799,7 +797,7 @@ void RadiationVet::ClosureFill() {
         for (int jj = j-dj; jj <= j+dj; ++jj) {
           for (int ii = i-1; ii <= i+1; ++ii) {
             if (valid(m,0,kk,jj,ii) <= 0.0) continue;
-            const Real wt = (thf && pass == 0) ? valid(m,2,kk,jj,ii) : 1.0;
+            const Real wt = (pass == 0) ? valid(m,2,kk,jj,ii) : 1.0;
             nv += wt;
             for (int t = 0; t < nfl; ++t) {
               sum[t] += wt*cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,kk,jj,ii);

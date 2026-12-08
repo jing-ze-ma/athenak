@@ -48,7 +48,7 @@
         if (inw == (mr >= 0.0)) {return false;}
         bool dfd = false;
 #if VET_VGD_SWEEP_SLAB
-        // closure_consistency (sfs_): the ray's x1 face-sum scalars (entry, crossing,
+        // the gd consistency tilt's sums: the ray's x1 face-sum scalars (entry, crossing,
         // exit; the x2 / x3 ones in ScSlabFaceSum), as the Cartesian sweep's
         Real gq[3] = {0.0, 0.0, 0.0};
 #endif
@@ -166,7 +166,7 @@
             dst = ds;
 #if VET_VGD_SWEEP_SLAB
             // (a mirrored face carries no entry, as the Cartesian sweep)
-            if (sfs_ && !rfl) {gq[0] = dir_(d,3)*nx*((tbh || psrc) ? tin : 0.0);}
+            if (!rfl) {gq[0] = dir_(d,3)*nx*((tbh || psrc) ? tin : 0.0);}
 #endif
           } else if (!VET_VGD_SWEEP_SLAB && !inw && zr < 1.0e-12*r) {
             iv = s0;                     // tangent at the cell centre (measure zero)
@@ -368,7 +368,7 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               sfs_ ? &fc : nullptr);
+                               &fc);
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, true, iemit, bfc, cx1f(m,i), cx1v(m,i),
@@ -408,7 +408,7 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
-                               sfs_ ? &fc : nullptr);
+                               &fc);
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
@@ -505,7 +505,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, sfs_ ? &fc : nullptr);
+                               idd, &fc);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
@@ -530,8 +530,8 @@
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
           // (and from a fine side above a 1:2 x1 interface, ScX1Layer)
-          if (sfs_ && ((!x1pr_ && (inw ? (l == lcb) : ((x1f_(m) & 2) && l == n1 - 1))) ||
-                       (inw && (fi_(m) & 1) && l == 0))) {
+          if ((!x1pr_ && (inw ? (l == lcb) : ((x1f_(m) & 2) && l == n1 - 1))) ||
+              (inw && (fi_(m) & 1) && l == 0)) {
             const Real ex = exp(-ch0*fabs(cx1f(m,inw ? i : (i + 1)) - r)/fabs(mr));
             gq[2] = dir_(d,3)*nx*(iv*ex + (1.0 - ex)*s0);
           }
@@ -542,7 +542,7 @@
         if (dfd) {return true;}
         vi_(m,d,k,j,i) = v;
 #if VET_VGD_SWEEP_SLAB
-        for (int q = 0; q < 3 && sfs_; ++q) {
+        for (int q = 0; q < 3; ++q) {
           rgs_((l & 1)*nmbt_ + m,q*n + d,k-ks,j-js) = gq[q];
         }
 #endif
