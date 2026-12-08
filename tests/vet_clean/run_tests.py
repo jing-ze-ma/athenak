@@ -52,9 +52,8 @@ class Ctx:
         overrides go into every fresh run (the test's own overrides win); a restart takes
         only the test's own overrides, so the --keys never override what the restart file
         stored from the run it continues; a --keys key of a block the run has not is left
-        out (a radiation key on a hydro / MHD deck).  The trunk's face F solve keys (HR_OFF)
-        are not named: C has no F solve and stops on a named one."""
-        own = {k: v for k, v in (over or {}).items() if k not in HR_OFF}
+        out (a radiation key on a hydro / MHD deck)."""
+        own = dict(over or {})
         blk = {k.split('/')[0] for k in own} | (set() if restart else set(re.findall(
             r'^\s*<(\w+)>', open(os.path.join(DECKS, deck)).read(), re.M)))
         over = dict({k: v for k, v in self.keys.items() if k.split('/')[0] in blk}, **own)
@@ -122,29 +121,24 @@ def t_conservation_cs(c):
 
 # L_z-exact caps and cuts (read only when named)
 
-LZ_KEYS = {'rad_vet/flux_cone': 'true', 'rad_vet/flux_cone_lz': 'true',
-           'rad_vet/flux_cone_emax': 'true',
-           'rad_vet/lz_spin': 'true', 'hydro/eos': 'general',
+LZ_KEYS = {'hydro/eos': 'general',
            'hydro/floor_from_ekin': 'true', 'hydro/vceil': 5e-3, 'units/length_cgs': 1.0,
            'units/mass_cgs': 1.0, 'units/time_cgs': 1.0}
 LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
          'rad_vet/floorcap_lz': 'true'}
-LZ_SP = dict(LZ_FC, **{'rad_vet/clean_stag_fwb_ring': 1})
-HR_OFF = ('rad_vet/flux_cone', 'rad_vet/flux_cone_lz', 'rad_vet/flux_cone_emax',
-          'rad_vet/lz_spin', 'rad_vet/clean_stag_fwb_ring')   # (the face F solve's)
 HR_NA = ('fcone_lz', 'box_violent_cut', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
     """the closed rotating shells with the L_z-exact floor caps on (floor_from_ekin with
     vceil 5e-3 below the shell's speeds; the floor-gas cap of every cell, floorcap_lz,
-    on both meshes; the face F solve's keys in LZ_KEYS are dropped by HR_OFF):
+    on both meshes):
     energy, mass and L_z drifts as conservation_sp, plus dLz_gr (gas + radiation, no
     ledger); restart (8 + 8 = 16 cycles) and a forced dt_retry
     with factor 1 at cycle 4 with the same keys: bitwise.  floorcap_rho = 1e30 leaves no gas
     to take a spin, so floorcap_lz_spin is named false."""
     ns = {'rad_vet/floorcap_lz_spin': 'false'}
-    sp = dict(LZ_KEYS, **dict(LZ_SP, **ns))
+    sp = dict(LZ_KEYS, **dict(LZ_FC, **ns))
     out = {'sp_' + k: v for k, v in
            am_budget(c.run('shell_sp.athinput', 'sp', dict(sp, **{'time/nlim': 40})),
                      'sp').items()}
@@ -182,8 +176,7 @@ def t_mpi_ranks(c):
            'hydro/floor_audit_worst': 'true', 'rad_vet/verbose': 2}
     out = {'warnings': 0, 'fcone_lz': 0, 'files': 0}
     for tag, deck, o in (
-            ('sp', 'shell_sp.athinput', dict(LZ_KEYS, **dict(fc, **dict(sp, **{
-                'rad_vet/clean_stag_fwb_ring': 1})))),
+            ('sp', 'shell_sp.athinput', dict(LZ_KEYS, **dict(fc, **sp))),
             ('cs', 'shell_cs.athinput', dict(LZ_KEYS, **dict(fc, **{
                 'rad_vet/floorcap_rho': 1.0, 'rad_vet/floorcap_v': 0.05,
                 'time/nlim': 4}))),
@@ -248,7 +241,7 @@ def t_floorcap_spin(c):
     same with floorcap_lz off, for information."""
     fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'rad_vet/floorcap_lz_spin': 'true',
                         'rad_vet/floorcap_report': 1})
-    sp = dict(LZ_KEYS, **dict(fc, **{'rad_vet/clean_stag_fwb_ring': 1}))
+    sp = dict(LZ_KEYS, **fc)
     d = c.run('shell_sp.athinput', 'sp', dict(sp, **{'time/nlim': 40}))
     out = {'sp_' + k: v for k, v in am_budget(d, 'sp').items()}
     n = re.findall(r'floorcap cycle \d+ \(cumulative, all calls\): n_v (\S+)',
@@ -2055,10 +2048,8 @@ def t_idort_beams(c):
     """two crossing beams in vacuum: E against the exact straight beams (L1 over the box;
     lum_top: the energy of the third row below the x1max face relative to the exact);
     flux_err: the largest |x1 energy flux through a row (sum of vet_phi1) / injected - 1|;
-    F_nocone: the largest |F|/(c E_max) without the cone cut (flux_cone = false)"""
+    F_nocone: the largest |F|/(c E_max)"""
     d = c.run('idort_beams.athinput', 'run')
-    n = vett.last_bin(c.run('idort_beams.athinput', 'nocone',
-                            {'rad_vet/flux_cone': 'false'}), 'vet')
     m, Ex = vett.last_bin(d, 'vet'), beams_exact(d)
     E, x2 = m['vet_e'][0], vett.cell_centres(d)[1]
     cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
@@ -2067,8 +2058,8 @@ def t_idort_beams(c):
     fx = m['vet_phi1'][0].sum(axis=0)*(x2[1] - x2[0])/cl
     return dict(L1=l1(E, Ex), lum_top=float(E[:, -3].sum()/Ex[:, -3].sum()),
                 flux_err=float(np.abs(fx/fin - 1.0).max()),
-                F_nocone=float(max(np.abs(n['vet_f%d' % a]).max() for a in (1, 2))/
-                               (cl*n['vet_e'].max())))
+                F_nocone=float(max(np.abs(m['vet_f%d' % a]).max() for a in (1, 2))/
+                               (cl*m['vet_e'].max())))
 
 
 def t_idort_beams_mb(c):
