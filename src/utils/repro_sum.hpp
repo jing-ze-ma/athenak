@@ -55,8 +55,8 @@ inline bool block_mode = true;
 //! MeshBlock's nx2 (the Mesh constructor)
 inline int tile_n = 0, tile_nx2 = 0;
 //! <mesh>/layout_tile_x1 L: the tiles cut into x1 segments of L cells (VetLayReduce,
-//! the mg's x1 lines, the F lines' FluxSchurTile), so several MeshBlocks along x1 give
-//! the answer of one; 0: the MeshBlock's x1 extent
+//! the mg's x1 lines), so several MeshBlocks along x1 give the answer of one; 0: the
+//! MeshBlock's x1 extent
 inline int tile_n1 = 0;
 //! <mesh>/layout_invariant: the history sums (HistSums) deposit their per-MeshBlock
 //! partials exactly and merge them over the ranks, so the history does not change with

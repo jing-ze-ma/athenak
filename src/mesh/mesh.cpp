@@ -932,7 +932,7 @@ Mesh::Mesh(ParameterInput *pin) :
   // start: 16, so every layout of whole 16 x 16 tiles gives the same answer (8: as many
   // Krylov iterations, +18 % passes on star3d_sp); the square lateral MeshBlock where
   // such tiles do not fit (not a multiple of 16, more than one
-  // MeshBlock along x1, SMR/AMR, an odd periodic line of MeshBlocks: FluxSchurTile).
+  // MeshBlock along x1, SMR/AMR, an odd periodic line of MeshBlocks).
   // Recorded; without it (older restart files) the MeshBlock is the tile. A tile of
   // the MeshBlock's size is the MeshBlock (tile_n 0: the same sums and preconditioner).
   if (layout_invariant && repro::block_mode) {
