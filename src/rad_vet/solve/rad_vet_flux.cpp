@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <type_traits>
 #include <vector>
@@ -408,6 +409,45 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       ToHydroFrame(x, m, k, j, i, sl);
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
+  }
+  if (diag && x.sph && std::getenv("THINMOM_PIC") != nullptr) {   // (study print, x1 only)
+    Real r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0;
+    Kokkos::parallel_reduce("cln_pic", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int t, Real &a0, Real &a1, Real &a2, Real &a3, Real &a4, Real &a5,
+                  Real &a6) {
+      const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
+      const int m = t/(n1*n2*n3);
+      if (i == is + n1 - 1) return;
+      const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+      const Real jc = x.cs(m,CLN_JR,k,j,i);
+      if (!(w > 0.99) || !(jc > 0.0)) return;
+      const Real v = CellVolume(x, m, k, j, i), lc = x.w(m,e,k,j,i)/jc;
+      Real rm = 0.0, rl = 0.0, dp = 0.0;
+      for (int s = 0; s < 2; ++s) {
+        const Real af = (s ? 1.0 : -1.0)*DivW(x, 0, m, k, j, i, s)*v;
+        const Real pr = x.cs(m,CLN_FX+1,k,j,i+s), fe = x.cs(m,CLN_FX,k,j,i+s);
+        const int id = i + s - ((fe > 0.0) ? 1 : 0);
+        const Real jd = x.cs(m,CLN_JR,k,j,id);
+        const Real ld = (jd > 0.0) ? x.w(m,e,k,j,id)/jd : lc;
+        rm += af*(HrPi(x, e, 0, 0, m, k, j, i, s) - lc*pr);
+        rl += af*(ld - lc)*pr;
+        dp += af*pr;
+      }
+      a0 += fabs(rm); a1 += fabs(rl); a2 += fabs(lc*dp);
+      a3 += v*fabs(x.op(m,VET_OP_T,k,j,i)/x.c*x.fcell(m,0,k,j,i));
+      a4 += 1.0; a5 += (fabs(lc - 1.0) > 0.01) ? 1.0 : 0.0;
+      a6 += (fabs(lc - 1.0) > 0.1) ? 1.0 : 0.0;
+    }, r0, r1, r2, r3, r4, r5, r6);
+    Real q[7] = {r0, r1, r2, r3, r4, r5, r6};
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, q, 7, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("THINMOM PIC cycle %d thin %.0f |l-1|>1%% %.0f >10%% %.0f | sum |div Pi - l "
+                  "div P_ray| %.4e lambda-gradient part %.4e | l div P_ray %.4e | absorption "
+                  "ct F %.4e | thin share |.|/h %.4e\n", pmy_pack->pmesh->ncycle, q[4], q[5],
+                  q[6], q[0], q[1], q[2], q[3], dp[1]/h);
+    }
   }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
