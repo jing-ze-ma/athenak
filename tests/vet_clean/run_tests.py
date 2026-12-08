@@ -128,11 +128,11 @@ HR_NA = ('fcone_lz', 'box_violent_cut', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
-    """the closed rotating shells with every L_z-exact cap / cut on (flux_cone_lz,
-    lz_spin, flux_cone_emax, floor_from_ekin with vceil 5e-3
-    below the shell's speeds; the floor-gas cap of every cell, floorcap_lz, on both
-    meshes, on spherical polar with fwb_ring): energy, mass and L_z drifts as conservation_sp, plus
-    dLz_gr (gas + radiation, no ledger); restart (8 + 8 = 16 cycles) and a forced dt_retry
+    """the closed rotating shells with the L_z-exact floor caps on (floor_from_ekin with
+    vceil 5e-3 below the shell's speeds; the floor-gas cap of every cell, floorcap_lz,
+    on both meshes; the face F solve's keys in LZ_KEYS are dropped by HR_OFF):
+    energy, mass and L_z drifts as conservation_sp, plus dLz_gr (gas + radiation, no
+    ledger); restart (8 + 8 = 16 cycles) and a forced dt_retry
     with factor 1 at cycle 4 with the same keys: bitwise.  floorcap_rho = 1e30 leaves no gas
     to take a spin, so floorcap_lz_spin is named false."""
     ns = {'rad_vet/floorcap_lz_spin': 'false'}
