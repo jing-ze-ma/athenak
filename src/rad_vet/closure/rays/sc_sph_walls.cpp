@@ -449,8 +449,8 @@ double RadiationVet::ScThetaDmin() const {
                               : std::min(std::sin(t0), std::sin(t1));
   auto &mbs = pmy_pack->pmb->mb_size;
   // (the finest phi spacing: a layered rank's first block may be a coarse one)
-  return std::min(dth, smin*vgd_lg.Dx3H(mbs, 0)/
-                           pm->LayF(pm->lloc_eachmb[pmy_pack->gids].lx1));
+  return std::min(dth, smin*vgd_lg.Dx3H(mbs, 0)/(pm->three_d ?
+                           pm->LayF(pm->lloc_eachmb[pmy_pack->gids].lx1) : 1));
 }
 
 //----------------------------------------------------------------------------------------

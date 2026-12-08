@@ -268,7 +268,8 @@ void RadiationVet::ScGlobalBandInit() {
     for (int m = 0; m < nmb; ++m) {
       const LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx3 = l.lx3;   // (its layer's phi cells)
-      const double dp = (pm->mesh_size.x3max - p0)/(nt3/pm->LayF(l.lx1));
+      const int n3l = pm->three_d ? nt3/pm->LayF(l.lx1) : nt3;   // (2-D: x3 uncoarsened)
+      const double dp = (pm->mesh_size.x3max - p0)/n3l;
       for (int kb = 0; kb < c3w; ++kb) {
         const int K = lx3*nx3 + kb - w;
         const double v = p0 + (K + 0.5)*dp;
