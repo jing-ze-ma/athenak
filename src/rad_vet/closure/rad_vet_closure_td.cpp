@@ -177,6 +177,10 @@ void RadiationVet::HrTdAccept() {
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
+  // a ring reset in the accept build: the sets before it are no line base (the next
+  // stage 1 builds t^n's, stage 2 holds)
+  if (cln_rjump) cln_have_n = cln_have_c = false;
+  cln_rjump = false;
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
   if (vgd_tds2 && cln_verbose > 1) {
