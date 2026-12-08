@@ -493,7 +493,8 @@ static void ToHydroFrame(const SolveArgs &x, const int m, const int k, const int
 //! \brief the reference force density withheld from the gas of cell (k,j,i),
 //! in FaceFrameGasMomentum's components.  clean: the stored force; wb_arad: d arad_ref
 //! along x1 (radial on the cubed sphere: no torque); the vector kind (wb_level's phi
-//! bins): d times the stored acceleration; else 0.  The gas then takes the residual of the radiation force.
+//! bins): d times the stored acceleration; else 0.  The gas then takes the residual of
+//! the radiation force.
 
 KOKKOS_INLINE_FUNCTION
 static void RefForce(const SolveArgs &x, const int fref,
