@@ -407,7 +407,9 @@ Real FaceNormalPart(const SolveArgs &x, const int v, const int dir, const int m,
 //! \fn void AreaStream
 //! \brief the net streaming part s = h+ + h- in area form: adds w c s (A_d/A_f - 1) to
 //! the donor's coefficient pl or pr (A_d the area at the donor's centre), so a free
-//! stream keeps A_d E_d; signs (M-matrix) kept.  AreaRatio: A_d/A_f
+//! stream keeps A_d E_d; signs (M-matrix) kept.  AreaRatio: A_d/A_f.  Cubed sphere only:
+//! its faces' half ranges are the donor's point values, while on spherical polar
+//! FaceBracket's are the rays' face fluxes per donor J, which carry the face geometry
 
 KOKKOS_INLINE_FUNCTION
 Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
@@ -424,9 +426,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  if (x.hi || !(x.sph || x.cub) || (!x.cub && dir == 2)) {
-    return;
-  }
+  if (x.hi || !x.cub) return;
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
   const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
   const int kd = k - d*(dir == 2);
