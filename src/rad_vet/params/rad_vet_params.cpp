@@ -282,7 +282,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_gd_extrap", "=true"}, {"rad_vet/hrflux_gd_consistency", "=true"},
     {"rad_vet/hrflux_rays_td", "=true"}, {"rad_vet/hrflux_rays_td_sdirk2", "=true"},
     {"rad_vet/hrflux_rays_td_bdf2", "=false"}, {"rad_vet/hrflux_rays_td_bdf2_ratio", "x"},
-    {"rad_vet/hrflux_rays_td_init", "=static"}, {"rad_vet/hrflux_face_f", "=true"},
+    {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/hrflux_face_f", "=true"},
     {"rad_vet/hrflux_telegraph", "=true"}, {"rad_vet/hrflux_trunk_telegraph", "=true"},
     {"rad_vet/hrflux_pi_tau", "=true"}, {"rad_vet/hrflux_budget", "=true"},
     {"rad_vet/hrflux_pass_contract", "=true"}, {"rad_vet/hrflux_expo", "=false"},

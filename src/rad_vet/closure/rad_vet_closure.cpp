@@ -411,7 +411,7 @@ void RadiationVet::TraceRays() {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) hr_tdf = vgd_tdr.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -419,8 +419,9 @@ void RadiationVet::HrTdStart() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdInit
-//! \brief makes I^n at the first sweep: a restart file's channels, else the first
-//! build's static sweep of the start state
+//! \brief makes I^n at the first sweep: a restart file's channels, else the start
+//! state's: hrflux_rays_td_init = static the first build's static sweep (TraceRays),
+//! local the cells' E, isotropic
 
 void RadiationVet::HrTdInit() {
   Mesh *pm = pmy_pack->pmesh;
@@ -435,7 +436,8 @@ void RadiationVet::HrTdInit() {
   const bool rf = vgd_tdr.extent_int(0) == nmb && o >= 0;
   if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
-              << "start from the restart state (hrflux_rays_td_init = static)"
+              << "start from the restart state (hrflux_rays_td_init = "
+              << (hr_tdi ? "local" : "static") << ")"
               << std::endl;
   }
   if (hr_tds2 && t2_beonly) {   // SDIRK2 rays follow the moments' stages
@@ -444,18 +446,22 @@ void RadiationVet::HrTdInit() {
   }
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   HrTdBase();
-  hr_tdf = !rf;   // static start: I^0 is the first build's sweep (TraceRays)
+  hr_tdf = !rf && !hr_tdi;   // static start: I^0 the first build's sweep (TraceRays)
   auto &id = pm->mb_indcs;
   const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
   auto ts = vgd_tds;
   auto vr = vgd_tdr;
-  if (rf) {   // a restart's file
+  auto u0_ = u0;
+  const bool loc = !rf && hr_tdi;
+  if (rf || loc) {   // a restart's file, or local: I^0_d = max(E, 0) of the cell
     par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      ts(m,i,j,k,d) = vr(m,o+d,k+ks,j+js,i+b0);
+      ts(m,i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0)
+                          : vr(m,o+d,k+ks,j+js,i+b0);
     });
   }
+  vgd_tdal = loc;   // (isotropic: the set of the build that keeps it, HrTdKeep)
   // a restart: the sweep's lagged reads (slab) and a reflecting top's cln_top
   // (ScTopMirror) as after the build the file holds: the swept shells of I^n, the band
   // exchanged shell by shell, both passes
@@ -572,6 +578,8 @@ void RadiationVet::HrTdAccept() {
 
 void RadiationVet::HrTdKeep() {
   Mesh *pm = pmy_pack->pmesh;
+  if (vgd_tdal) vgd_tda = vgd_alpha;   // local I^0 is isotropic: any set's
+  vgd_tdal = false;
   if (hr_tdf || cln_insteady) {   // I^0
     HrTdCopy();
     hr_tdf = false;

@@ -132,8 +132,19 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);
-  // (rays_td_init = static: I^0 the first build's steady sweep; a restart file without
-  // I^n, a trunk-era file handed over, starts the rays from its state, HrTdInit)
+  // rays_td_init = static (default, equilibrium starts: stars, prod): I^0 the first
+  // build's steady sweep; local (time-evolving tests, as IDORT's IdortInitMode 0/1):
+  // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (HrTdInit)
+  if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_init")) {
+    const std::string ti = pin->GetString("rad_vet","hrflux_rays_td_init");
+    hr_tdi = (ti == "local");
+    if (!hr_tdi && ti != "static") {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/hrflux_rays_td_init = '" << ti << "': name static "
+        << "or local" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;

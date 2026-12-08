@@ -1535,6 +1535,8 @@ class RadiationVet {
   // the shells from vgd_tdb0 (<= the ray cut) up: (m, shell - is - vgd_tdb0, j, k, d);
   // -1 where the last accepted build did not sweep: the point takes g = S
   bool hr_tdf = false;   // I^0 not yet made: the next build's static sweep
+  bool hr_tdi = false;   // hrflux_rays_td_init = local: I^0 the cells' E (HrTdInit)
+  bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
