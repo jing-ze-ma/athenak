@@ -97,7 +97,7 @@ Paths are relative to `src/rad_vet/`.
 | `closure/rays/sc_sph_globalband.cpp`, `closure/rays/sc_band.hpp` | Stretched theta and the full sphere, all bands in one exchange; band cell positions and spacings |
 | `closure/rays/sc_cs_sweep.cpp`, `closure/rays/sc_cs_shell.inc`, `closure/rays/sc_cs_halo.cpp`, `closure/rays/sc_cs_setup.cpp`, `closure/rays/sc_cs.hpp`, `closure/rays/sc_cs_unfold.hpp` | Short characteristics, cubed sphere; its lateral stencil; a panel's unfolded lattice and the foot of an upwind point |
 | `closure/rays/sc_source.cpp`, `closure/rays/sc_build.cpp`, `closure/rays/sc_setup.cpp`, `closure/rays/sc_tables.cpp`, `closure/rays/sc_directions.cpp`, `closure/rays/sc_bandring.cpp` | Shared by both curved meshes |
-| `closure/rays/sc_ray.hpp`, `closure/rays/sc_segment.hpp`, `closure/rays/sc_halo.hpp` | Upwind core of a ray shared by the sp and cs sweeps; segment kernels and launch policies; halo helpers |
+| `closure/rays/sc_ray.hpp`, `closure/rays/sc_segment.hpp`, `closure/rays/sc_halo.hpp`, `closure/rays/sc_foot.hpp` | Upwind core of a ray shared by the sp and cs sweeps; segment kernels and launch policies; halo helpers; the Cartesian slab's conservative PLM foot |
 
 Outside the module: `driver/driver.cpp` (the step), `driver/dt_retry.cpp` (checkpoint), `utils/imex_sdirk2.hpp`
 (tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows along x1, for a problem generator that walks a column from x1min), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions), `mesh/mesh_layers.cpp` (layered meshes: the `layer_*` keys and the
