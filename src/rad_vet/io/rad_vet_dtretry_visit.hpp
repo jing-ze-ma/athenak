@@ -784,7 +784,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_lcv", vgd_lcv);
   v.value("hr_tdf", hr_tdf);
   v.value("vgd_tdq", vgd_tdq);
-  v.value("vgd_tdb0", vgd_tdb0);
   v.view("vgd_tdl", vgd_tdl);
   v.value("vgd_tdnm", vgd_tdnm);
   v.value("hr_tds2", hr_tds2);
@@ -864,6 +863,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   vgd_tdb0 : int (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   hr_rtop : DvceArray5D<Real> (protocol counter, kept monotonic)
