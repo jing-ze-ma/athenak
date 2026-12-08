@@ -60,7 +60,7 @@
         }
         const DvceArray5D<Real> &cv = cs_;   // ln chi, ln S
         const ScIView &va = vi_;            // the intensities
-        const Real lg = ScLnGam(bv_, dop_, m, k - wb, j - wb, i - is, nx, ny, nz);
+        const Real lg = ScLnGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
         const Real ch0 = exp(cv(m,0,k,j,i) + lg);
         const Real s0 = exp(cv(m,1,k,j,i) - 4.0*lg);
         Real iv;
