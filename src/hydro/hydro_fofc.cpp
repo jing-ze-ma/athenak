@@ -335,8 +335,10 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   // zero deviation (the hydrostatic reconstruction of Audusse et al. 2004): a hydrostatic
   // column keeps no jump at the face, and the LLF momentum flux carries the walked face
   // pressures the x1 WB gravity (StarGravity's pressure form) balances.  Cells the
-  // reconstruction treats plain (wb_rmax, wb_phimax on its non-uniform-grid path) and
-  // those outside the cache (is-1 .. ie+1) keep their cell state.
+  // reconstruction treats plain (wb_rmax, wb_phimax on its non-uniform-grid path), those
+  // outside the cache (is-1 .. ie+1) and both sides of a physical x1 boundary face (its
+  // ghosts hold the boundary condition, not a column: walked, a copied top ghost made
+  // an inflow) keep their cell state.
   const bool wbx1_ = use_wellbalance_dynamic && use_wb_x1;
   const bool wwin_ = pmy_pack->pmesh->use_spherical_polar || cs_ ||
                      pmy_pack->pmesh->cart_str1;
@@ -344,6 +346,7 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   auto &wbq0_ = wbq0;
   auto &pwc_ = phicc_wb;
   auto &x1c_ = pmy_pack->pcoord->x1v;
+  auto bcs_ = pmy_pack->pmb->mb_bcs;
 
   // Index bounds
   int il = is-1, iu = ie+1, jl = js, ju = je, kl = ks, ku = ke;
@@ -385,6 +388,11 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
     auto wbx1 = [&](const int ii, const int s, HydPrim1D &q, Real &p) {
       if (!wbx1_ || ii < is - 1 || ii > ie + 1 || (wwin_ && ((wbr_ > 0.0 &&
           x1c_(m,ii) > wbr_) || pwc_(m,k,j,ii) > wbp_))) return;
+      if (ii + s == is || ii + s == ie + 1) {   // (the face: ii + s)
+        const BoundaryFlag b = bcs_.d_view(m, (ii + s == is) ? BoundaryFace::inner_x1
+                                                              : BoundaryFace::outer_x1);
+        if (b != BoundaryFlag::block && b != BoundaryFlag::periodic) return;
+      }
       q.d = wbq0_(m,5*WBVar::wb_dens + 1 + 2*s,k,j,ii);
       q.e = wbq0_(m,5*WBVar::wb_eint + 1 + 2*s,k,j,ii);
       p = wbq0_(m,5*WBVar::wb_pres + 1 + 2*s,k,j,ii);
