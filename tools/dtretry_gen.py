@@ -70,7 +70,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
-              'vgd_tds', 'vgd_tdb0', 'vgd_tdp', 'vgd_tdr',
+              'vgd_tds', 'vgd_tdb0', 'vgd_tdm', 'vgd_tdmh', 'vgd_tdp', 'vgd_tdr',
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc'}   # (the redo state, carried into the redo; vgd_td*: changed only by an accepted step)
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 

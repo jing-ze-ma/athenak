@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -74,6 +75,7 @@ void RadiationVet::HrTdInit() {
   auto &id = pm->mb_indcs;
   const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
   auto ts = vgd_tds;
+  auto tm = vgd_tdm;
   auto vr = vgd_tdr;
   auto u0_ = u0;
   const bool loc = !rf && vgd_tdloc;
@@ -81,8 +83,9 @@ void RadiationVet::HrTdInit() {
     par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      ts(m,i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0)
-                          : vr(m,o+d,k+ks,j+js,i+b0);
+      if (tm(m) < 0) return;
+      ts(tm(m),i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0)
+                              : vr(m,o+d,k+ks,j+js,i+b0);
     });
   }
   vgd_tdal = loc;   // (isotropic: the set of the build that keeps it, HrTdKeep)
@@ -98,7 +101,7 @@ void RadiationVet::HrTdInit() {
     par_for("vet_hr_tdvi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      vi(m,d,k+w,j+w,i+b0) = ts(m,i,j,k,d);
+      vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? ts(tm(m),i,j,k,d) : -1.0;
     });
     const bool hw = vgd_hinw;
     // cubed sphere and a lent band (vet_gd_band_ring): the sweep reads no lagged band
@@ -240,6 +243,7 @@ void RadiationVet::HrTdStage1Vec() {
   auto &id = pm->mb_indcs;
   auto ts = vgd_tds;
   auto tp = vgd_tdp;
+  auto tm = vgd_tdm;
   auto vi = HrTdVi();
   auto x1f_ = vgd_x1f;
   auto tdl_ = vgd_tdl;
@@ -253,15 +257,16 @@ void RadiationVet::HrTdStage1Vec() {
   KOKKOS_LAMBDA(const int64_t t, Real &c) {
     const int d = t % nd, k = (t/nd) % nk3, j = (t/(nd*nk3)) % nj2;
     const int i = (t/(static_cast<int64_t>(nd)*nk3*nj2)) % ni1;
-    const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1);
-    const Real in = ts(m,i,j,k,d);
+    const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1), s = tm(m);
+    if (s < 0) return;
+    const Real in = ts(s,i,j,k,d);
     if ((x1f_(m) >> 3)*n1 + b0 + i < tc || !(in >= 0.0)) {
-      tp(m,i,j,k,d) = -1.0;
+      tp(s,i,j,k,d) = -1.0;
       return;
     }
     Real v = in + f*(vi(m,d,k+w,j+w,is+b0+i) - in);
     if (v < 0.0) {v = 0.0; c += 1.0;}
-    tp(m,i,j,k,d) = v;
+    tp(s,i,j,k,d) = v;
   }, Kokkos::Sum<Real>(ncl));
   if (ncl > 0.0) {
     par_for("vet_hr_tds1n", DevExeSpace(), 0, 0,
@@ -277,13 +282,16 @@ void RadiationVet::HrTdStage1Vec() {
 void RadiationVet::HrTdCopy() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto ts = vgd_tds;
+  auto tm = vgd_tdm;
   auto vi = HrTdVi();
   auto x1f_ = vgd_x1f;
   const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
   par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-    ts(m,i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i) : -1.0;
+    if (tm(m) < 0) return;
+    ts(tm(m),i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i)
+                                                            : -1.0;
   });
 }
 
@@ -304,32 +312,48 @@ RadiationVet::ScIView RadiationVet::HrTdVi() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdBase
 //! \brief before a sweep: I^n (and the stage vector) stored from shell vgd_tdb0 = lowest
-//! block cut - 4 (>= 0) up; re-made (kept shells copied, new ones -1) when the cut
-//! moves below it or 8 shells above it
+//! block cut - 4 (>= 0) up, on the blocks with shells at or above their cut - 4 (several
+//! x1 levels: the blocks wholly below it hold none, vgd_tdm -1); re-made (kept shells
+//! copied, new ones -1) when the cut moves below the base or a block's, or 8 shells above
 
 void RadiationVet::HrTdBase() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1;
-  int lc = n1 - 1;
+  int lc = n1 - 1, ns = 0;
+  bool same = vgd_tds.is_allocated();
+  const std::vector<int> &hm = vgd_tdmh;
+  std::vector<int> sl(nmb, -1);
   for (int m = 0; m < nmb; ++m) {
-    lc = std::min(lc, std::max(vray_icut - vgd_x1lv[m]*n1, 0));
+    const int c = std::max(vray_icut - vgd_x1lv[m]*n1, 0);
+    if (c - 4 < n1) {
+      sl[m] = ns++;
+      lc = std::min(lc, c);
+    }
+    // a block wholly 8 shells or more above its cut - 4 is dropped at the next re-make
+    same = same && (sl[m] < 0 ? hm[m] < 0 || c - 4 < n1 + 8 : hm[m] >= 0);
   }
   const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
-  if (vgd_tds.is_allocated() && lc >= bo && bn <= bo + 8) return;
+  if (same && lc >= bo && bn <= bo + 8) return;
+  DvceArray1D<int> tm("vet_hr_tdm", nmb);
+  Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
+  auto om = vgd_tdm;
   for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp}) {
     // SDIRK2 rays: the stage vector only while it is live (HrTdStage1Vec)
     if (a == &vgd_tdp && !a->is_allocated()) continue;
-    DvceArray5D<Real> nw("vet_hr_tds", nmb, n1 - bn, id.nx2, id.nx3, vgd_n);
+    DvceArray5D<Real> nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = *a;
     const bool keep = a->is_allocated();
     par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
             id.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      if (tm(m) < 0) return;
       const int io = i + bn - bo;
-      nw(m,i,j,k,d) = (keep && io >= 0) ? o(m,io,j,k,d) : -1.0;
+      nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ? o(om(m),io,j,k,d) : -1.0;
     });
     *a = nw;
   }
+  vgd_tdm = tm;
+  vgd_tdmh = sl;
   vgd_tdb0 = bn;
 }
 
@@ -351,6 +375,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   Kokkos::deep_copy(vgd_tdr, -1.0);
   auto vr = vgd_tdr;
   auto ts = vgd_tds;
+  auto tm = vgd_tdm;
   const Real da = vgd_tda;
   auto iw_ = iw;
   par_for("vet_hr_tdrw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
@@ -363,8 +388,8 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {
-    const int c = q + q0 - o, ms = m + m0;
-    if (c >= 0 && c < n) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
+    const int c = q + q0 - o, ms = tm(m + m0);
+    if (c >= 0 && c < n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
   });
   const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
   if (q0 < hi && cln_top.extent_int(1) == o) {

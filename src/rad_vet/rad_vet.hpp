@@ -1549,14 +1549,17 @@ class RadiationVet {
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
   // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
   // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
-  // the shells from vgd_tdb0 (<= the ray cut) up: (m, shell - is - vgd_tdb0, j, k, d);
-  // -1 where the last accepted build did not sweep: the point takes g = S
+  // the shells from vgd_tdb0 (<= the ray cut) up of the blocks with such shells:
+  // (vgd_tdm(m), shell - is - vgd_tdb0, j, k, d); -1 where the last accepted build did
+  // not sweep (and on a block with vgd_tdm -1): the point takes g = S
   bool vgd_tdf = false;   // I^0 not yet made: the next build's static sweep
   bool vgd_tdloc = false;   // hrflux_rays_td_init = local: I^0 the cells' E (HrTdInit)
   bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
   DvceArray5D<Real> vgd_tds;
   int vgd_tdb0 = 0;
+  DvceArray1D<int> vgd_tdm;   // (m): the block's slot of vgd_tds, -1 none (HrTdBase)
+  std::vector<int> vgd_tdmh;  // (its host copy)
   // vgd_tdp: the SDIRK2 stage vector, its clips counted in vgd_tdl
   DvceArray5D<Real> vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
@@ -1572,6 +1575,7 @@ class RadiationVet {
   struct ScTdK {
     Real q = 0.0;
     DvceArray5D<Real> a;
+    DvceArray1D<int> s;
     int b = 0, wb = 0;
     KOKKOS_INLINE_FUNCTION
     Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
@@ -1579,7 +1583,8 @@ class RadiationVet {
       if (q == 0.0) return iv;
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
       const int it = i - b, jt = j - wb, kt = k - wb;
-      Real g = a(m,it,jt,kt,d);
+      const int ms = s(m);
+      Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
       if (!(g >= 0.0)) g = s0;   // not swept at the last accept: S
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
@@ -1588,6 +1593,7 @@ class RadiationVet {
     ScTdK t;
     t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
     t.a = vgd_tds;
+    t.s = vgd_tdm;
     t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
     t.wb = vgd_w;
     return t;
