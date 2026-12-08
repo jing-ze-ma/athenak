@@ -540,13 +540,27 @@
  "wb_sp": {
   "max": {
    "vmax_over_cs": 1e-08,
-   "vmax_over_cs_rot": 1e-08
+   "vmax_over_cs_rot": 1e-08,
+   "lvl_vmax_over_cs": 3e-04
+  },
+  "equal": {
+   "lvl_ranks_maxdiff": 0,
+   "lvl_retry_maxdiff": 0,
+   "lvl_restart_maxdiff": 0,
+   "warnings": 0
   }
  },
  "wb_cs": {
   "max": {
    "vmax_over_cs": 1e-08,
-   "vmax_over_cs_rot": 1e-08
+   "vmax_over_cs_rot": 1e-08,
+   "lvl_vmax_over_cs": 1e-03
+  },
+  "equal": {
+   "lvl_ranks_maxdiff": 0,
+   "lvl_retry_maxdiff": 0,
+   "lvl_restart_maxdiff": 0,
+   "warnings": 0
   }
  },
  "rot_equil_cs": {

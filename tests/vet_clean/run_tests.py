@@ -1195,22 +1195,50 @@ WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_
 WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_nmu': 10})
 
 
-def t_wb(c, deck, rot):
-    """max v / c_s of the envelope with the fixed set and with the rotating one"""
+# lvl: wellbalance_dynamic with force_reference = wb_level (x1-shell bins), four
+# MeshBlocks along x1, sp with mirror theta walls (a vacuum wall leaks radiation: no
+# equilibrium)
+WB_LVL = {'hydro/wellbalance_static': 'false',
+          'hydro/wellbalance_static_reconst': 'false', 'hydro/wellbalance_dynamic': 'true',
+          'hydro/wb_x1': 'true', 'hydro/wb_dirs': 'all',
+          'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
+          'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024,
+          'mesh/nghost': 3, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 12,
+          'meshblock/nx1': 12, 'output2/file_type': 'bin', 'output2/bin_double': 'true',
+          'output2/dt': 1e30, 'output2/variable': 'hydro_w'}
+
+
+def t_wb(c, deck, rot, lvl, tlim):
+    """max v / c_s of the envelope with the fixed set and with the rotating one; lvl:
+    wb_level's envelope (WB_LVL) to tlim on 4 ranks, and 20 cycles: 1 vs 4 ranks, 10 + a
+    restart and a forced dt_retry at cycle 4 against straight (maxdiff, bitwise)"""
     out = {}
     for tag, o in (('', None), ('_rot', rot)):
         d = c.run(deck, 'run' + tag, o)
         v = hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max')
         out['vmax_over_cs' + tag] = float(v.max())
+    o = dict(WB_LVL, **lvl)
+    d = c.run(deck, 'lvl', dict(o, **{'time/tlim': tlim}), ranks=4)
+    out['lvl_vmax_over_cs'] = float(hst_col(os.path.join(d, 'rh.user.hst'),
+                                            'vcs_max').max())
+    o.update({'time/nlim': 20, 'time/dt_retry': 'true'})
+    a = c.run(deck, 'lvl_r4', o, ranks=4)
+    out['lvl_ranks_maxdiff'] = vett.compare_dirs(c.run(deck, 'lvl_r1', o), a)[1]
+    out['lvl_retry_maxdiff'] = vett.compare_dirs(a, c.run(deck, 'lvl_retry', dict(o, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}), ranks=4))[1]
+    out['lvl_restart_maxdiff'] = restart_pair(c, deck, 20, 10, o, ranks=4)['maxdiff']
+    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
+                          for t in ('lvl', 'lvl_r1', 'lvl_r4', 'lvl_retry', 'restarted'))
     return out
 
 
 def t_wb_sp(c):
-    return t_wb(c, 'rhse_sp.athinput', WB_ROT_SP)
+    return t_wb(c, 'rhse_sp.athinput', WB_ROT_SP, {
+        'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}, 1.0)
 
 
 def t_wb_cs(c):
-    return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS)
+    return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5)
 
 
 def t_mhd_wb(c):
