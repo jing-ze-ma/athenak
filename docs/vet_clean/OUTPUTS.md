@@ -66,9 +66,8 @@ Definitions used in the table:
   from the top of the mesh, reaches `<problem>/star_tau_int` (1.0 in the decks), i.e. the
   initial photosphere (`star_vet.cpp`). If it is never reached, `r_int = r_in`.
   "The L_int face" is the lower x1 face of the cell that contains `r_int`.
-- `F`: the radiation flux stored on the x1 face. In the staggered scheme this is the
-  face flux variable of the F equation (the radiation momentum times c^2, in flux units). In
-  a steady state it equals the energy flux to O(v/c), but it is not the flux that moved E.
+- `F`: the radiation flux stored on the x1 face. Each write-back sets it to the energy flux
+  that moved E in that solve (`HrFaceF`).
 - `Phi`: the radiation **energy** flux that the radiation solve applied at a face in the step's
   last solve (the stage-2 solve of an sdirk2 step, or the backward-Euler solve). This is the
   flux that changed E; it includes the advective part (4/3) v E.
@@ -140,7 +139,7 @@ Notes:
   cm^2/s; the step's rates (g cm^2/s^2) of the same
   classes (`LzL_hflx`: the gas's torque through the physical x1 faces, `Lz_hflx`; cut, fwb
   and the reference force stay in `LzL_rad`); `LzL_lzb`, the L_z ledger's growth (`CLEAN
-  LZB`: cone cut, update_mcap cap, reference torque, lz_spin's return, what does not
+  LZB`: the reference torque, what does not
   telescope), and `LzL_rbt`, the radiation's torque through the physical x1 faces (the
   off-diagonal stress D_{r phi} E of the x3 faces' torque form; `Lz_rflx` x dt), booked
   outside the ledger. So `LzL_rad` + `LzL_lzb` + `LzL_rbt` is the write-back's L_z that
@@ -286,10 +285,9 @@ handled but that the user should know about.
 ### 4.2 Other per-cycle lines of the scheme
 
 With `<rad_vet>/verbose = 0` (default) the code prints the `CLEAN cycle` lines, the
-`CLEAN WARNING` lines and the event lines (`CLEAN WORST`, `GNSW`, `KPOS`
-without a face slope). `verbose = 1` adds the per-solve diagnostics (`CLEAN MCAP`,
-`OLDVEC`, `FWB`, `FCONE`, `LZ`/`LZB`, `WBFCT`, `KPOS`, `KREAL`, `XPAT`, the `XT`
-write-back closure, the ray cut). `verbose = 2` adds a `CLEAN PASS cycle N t2s S
+`CLEAN WARNING` lines and the event lines (`CLEAN WORST`, `GNSW`). `verbose = 1` adds the
+per-solve diagnostics (`CLEAN MCAP`, `OLDVEC`, `LZ`/`LZB`, `WBFCT`, the `XT` write-back
+closure, the ray cut). `verbose = 2` adds a `CLEAN PASS cycle N t2s S
 pass P it K de D dv V tol T fe F fv G [clos] [opac]` line for every pass of every solve:
 its Krylov iterations, its changes against the tolerance the convergence test uses, and the
 round-off levels of that test (to see which passes a solve needs and why).
@@ -302,14 +300,11 @@ round-off levels of that test (to see which passes a solve needs and why).
 | `CLEAN WORST cycle N ... gid g k j i E E_old T S chi_T` | Printed with a not-converged backward-Euler solve: the cell with the largest last change (`BREAKDOWN` if not finite). | Where and why a solve fails. |
 | `CLEAN GNSW cycle N t2s S pass P: stalled, the gas Newton slope off (K so far)` | A stalled solve continues on the bracketed gas root. | Informational; many per cycle point to a hard region. |
 | `CLEAN OLDVEC cycle N t2s S eint<0 K (carried) E<0 Q` | The state that starts a stage has K cells with gas internal energy < 0 (carried into the gas row) and Q cells with E < 0. | Occasional values are expected in floor gas; growing counts are a warning sign. |
-| `CLEAN FWB cycle N t2s S faces K radiation momentum sum \|dp\| X x1 faces sum dp Y` | `clean_stag_fwb`: the radiation momentum of the well-balancing residuals of this solve. | Diagnostic. |
-| `CLEAN FCONE cycle N t2s S faces K momentum cut sum \|dF\| V/c^2 X` | `flux_cone` scaled K faces back to \|F\| <= cE; X is the momentum removed. | Should stay small compared with the radiation momentum. |
 | `CLEAN WBFCT cycle N t2s S rounds R left K kept X` | The limiter rounds of the write-back; `left` = cells still limited after the last round. | `left` > 0 means the limiter could not fully protect E > e_floor in those cells. |
 | `CLEAN MCAP cycle N t2s S: K face momentum terms at the cap h chi_f E in the last pass` | Face momentum exchange terms at their cap. | Diagnostic. |
 | `CLEAN LZB cycle N t2s S ledger X` | 3-D spherical polar: the radiation's L_z ledger (stored in the restart file), without the torque through the physical x1 faces, which is a flux (`Lz_rflx`). | Use with `Lz_tot` in the history. |
 | `CLEAN FLOORMOM cycle N: ekin K dp X Y Z \|dp\| X Y Z vceil ... other ...` | The momentum the step's primitive recoveries removed, with their end-of-step weights: `ekin` (`floor_from_ekin`), `vceil`, `other` (density floor, or with a raised E); K cell-conversions, then the signed and absolute sums x volume of (r, theta, phi), Cartesian (x, y, z). Exact sums (any layout / rank count). `initial`: the first conversion; the run end prints the job's totals (not stored in the restart file: the lines of the jobs add up). | Compare with the total momentum; large values mean the floors drive the flow. |
 | `CLEAN PLEDGER cycle N dt T hflx .. ntel .. src .. rad .. cut .. fwb .. flr .. mrg .. gap .. P .. END .. gross G` | `hydro/p_ledger`: the step's momentum books by class as rates (one value per component: r on spherical polar / cubed sphere, x y z on Cartesian), P = gas + radiation momentum after the step, END = dP + hflx dt - (the other classes) dt, G = sum V \|p\| (gas + radiation). | END / G is round-off (1e-16); `ntel`, `fwb`, `mrg` and `gap` should be round-off too. |
-| `CLEAN KPOS`, `CLEAN KREAL`, `CLEAN XPAT` | Only with those (non-production) keys. | - |
 | `DT_RETRY cycle=N t=T dt A -> B reason=R resid=X cut K` | A cycle is taken again with a smaller dt. `reason`: NON-CONVERGED, resid>implicit_resid_fatal, eint<=0, vkick, floor_pay_unpaid, forced. | A few per run are normal for dynamic stars; many in a row mean the run is in trouble. |
 | `CLEAN RETRY cycle N t2s S: the redone step's solve converged (last change X, tolerance T)` | A solve of a cycle that dt_retry takes again converged. The redo is held to the tolerance of any step (the time-error budget at the cut dt), not a stricter one: a stalled step cannot be rescued by a cut dt alone otherwise. | - |
 | `DT_RETRY recovered cycle=N ...` | The dt cap that dt_retry imposed is lifted. | - |
@@ -348,8 +343,8 @@ block of `<rad_vet>`, `<time>` and `<hydro>` lines. The ones that matter for thi
   `rad_vet/time2_stage_local_be=false`).
 - `<rad_vet>/scheme = clean currently needs a uniform mesh and chat = c`, `... on spherical
   polar needs ... the rays (closure = sc)`, `force_reference = wb_arad(_md) ... needs
-  ... force_reference_work = split`, `clean_stag_fschur cannot take this mesh (nghost >= 3,
-  MeshBlock size, uniform mesh)`, `<mesh>/layout_tile N needs ...`:
+  ... force_reference_work = split`,
+  `<mesh>/layout_tile N needs ...`:
   set-up checks; the message says which key or mesh property to change.
 - `### FATAL ERROR in src/main.cpp: a key that places the cells differs from the restart
   file`: a restart deck changes the grid; restart with the grid the file was written with.
