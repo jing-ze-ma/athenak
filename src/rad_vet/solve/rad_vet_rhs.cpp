@@ -411,13 +411,25 @@ void RadiationVet::OldVector() {
   // counted: gas eint < 0 at the stage start (taken as 0 by the exchange), E < 0, and a
   // non-finite start (a NaN max(e0, 0) would hide: the solve fails, the step is redone).
   // A flat range; the counts are integers, exact in any order.
-  Real nn[3] = {0.0, 0.0, 0.0};
+  // A stage start's E below th E^n (th = t2_ffct_emin, the face limiter's floor: sdirk2's
+  // explicit stage-2 start E^n + (1 - g) dt K2 extrapolates the stage-1 change by
+  // (1 - g)/g = 2.41, so a stiff drain that a limited inflow no longer covers overshoots
+  // below 0) is raised to th E^n with the gas energy of the same cell, down to its
+  // e(rho, tfloor): energy exact, momentum kept (counted); what the gas cannot cover is
+  // raised by the write-back's floor (implicit_pos_floor: gas, then column; counted).
+  // E^n = u1: Time2FormStage(1) copies U^n there at each stage-1 start (also of a cycle
+  // that dt_retry retakes); only Time2Restore reads it back, and a backward-Euler redo
+  // has no stage start
+  auto un_ = u1;
+  const Real eth = t2_ffct_emin;
+  Real nn[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   Kokkos::parallel_reduce("cln_old", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &ng, Real &ne, Real &nf) {
+  KOKKOS_LAMBDA(const int idx, Real &ng, Real &ne, Real &nf, Real &na, Real &nu) {
     const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
     const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
     Real t = 0.0;
+    Real eo = u0_(m,VET_E,k,j,i) + (stage ? inc(m,VET_T2_E,k,j,i) : 0.0);
     if (fluid) {
       if (feedback && stage) {
         for (int n = 0; n < 3; ++n) uh(m,IM1+n,k,j,i) += inc(m,VET_T2_M1+n,k,j,i);
@@ -428,18 +440,39 @@ void RadiationVet::OldVector() {
       GasMomentum(x, uh, m, k, j, i, p);
       const Real ekin = 0.5*(SQR(p[0]) + SQR(p[1]) + SQR(p[2]))/d;
       // a deficit eint < 0 stays in the gas row, paid by its implicit exchange (e(T) > 0)
-      const Real eint = GasEint(x, uh, ekin, m, k, j, i);
+      Real eint = GasEint(x, uh, ekin, m, k, j, i);
+      const Real en = eth*fmax(un_(m,VET_E,k,j,i), 0.0);
+      if (feedback && stage && eo < en) {
+        Real ef = 0.0, pr, chi_rho, chi_t, cv;
+        if (eos.tfloor > 0.0) eos.ThermoAt(d, eos.tfloor, ef, pr, chi_rho, chi_t, cv);
+        const Real dq = fmax(fmin(en - eo, eint - ef), 0.0);
+        if (eint - ef < en - eo) nu += 1.0;
+        inc(m,VET_T2_E,k,j,i) += dq;
+        inc(m,VET_T2_EN,k,j,i) -= dq;
+        uh(m,IEN,k,j,i) -= dq;
+        eint -= dq;
+        eo += dq;
+        na += 1.0;
+      }
       if (eint < 0.0) ng += 1.0;
       if (!(Kokkos::isfinite(eint) && Kokkos::isfinite(d))) nf += 1.0;
       t = eos.Temperature(d, fmax(eint, 0.0));
       w(m,CLW_EI,k,j,i) = eint;
     }
     w(m,CLW_T,k,j,i) = t;
-    w(m,CLW_EO,k,j,i) = u0_(m,VET_E,k,j,i) + (stage ? inc(m,VET_T2_E,k,j,i) : 0.0);
-    if (w(m,CLW_EO,k,j,i) < 0.0) ne += 1.0;
-    if (!Kokkos::isfinite(w(m,CLW_EO,k,j,i))) nf += 1.0;
-  }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]));
-  SumOverRanks(nn, 3);   // (counts: one reduction)
+    w(m,CLW_EO,k,j,i) = eo;
+    if (eo < 0.0) ne += 1.0;
+    if (!Kokkos::isfinite(eo)) nf += 1.0;
+  }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
+     Kokkos::Sum<Real>(nn[3]), Kokkos::Sum<Real>(nn[4]));
+  SumOverRanks(nn, 5);   // (counts: one reduction)
+  t2_spos_n += nn[3];
+  t2_spos_un += nn[4];
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && nn[4] > 0.0) {
+    std::printf("CLEAN STAGEPOS cycle %d t2s %d: %.0f cells' gas at e(rho, tfloor) left E "
+                "below %.2f E^n (the write-back floor raises it, counted)\n",
+                pmy_pack->pmesh->ncycle, t2_solve, nn[4], eth);
+  }
   // the increment's L_z, of the slopes' sums (Time2FormStage)
   if (cln_lzbook && fluid && feedback && stage) LzBook(cln_lzc, true, cln_lzr[3]);
   // p_ledger: the increment's gas momentum withheld (cone cut, fwb, reference force)
@@ -452,6 +485,10 @@ void RadiationVet::OldVector() {
   if (global_variable::my_rank == 0 && cln_verbose > 0 && (nn[0] > 0.0 || nn[1] > 0.0)) {
     std::printf("CLEAN OLDVEC cycle %d t2s %d eint<0 %.0f (carried) E<0 %.0f\n",
                 pmy_pack->pmesh->ncycle, t2_solve, nn[0], nn[1]);
+  }
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && nn[3] > 0.0) {
+    std::printf("CLEAN STAGEPOS cycle %d t2s %d E raised to %.2f E^n from the gas: %.0f "
+                "cells\n", pmy_pack->pmesh->ncycle, t2_solve, eth, nn[3]);
   }
 }
 
