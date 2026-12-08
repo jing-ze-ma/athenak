@@ -70,8 +70,6 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("wbq2", wbq2);
   v.view("wbq3", wbq3);
   v.view("wbw", wbw);
-  v.view("wbam_u", wbam_u);
-  v.view("wbam_w", wbam_w);
   v.value("use_phi_wb", use_phi_wb);
   v.view("phicc_wb", phicc_wb);
   v.view("phi_wb_x1f", phi_wb_x1f);
@@ -139,6 +137,8 @@ void hydro::Hydro::DtRetryVisit(V &v) {
 //   pam : hydro::AmModule *
 //   pmlat : hydro::MergeLat *
 //   pravg : hydro::RingAvg *
+//   wbam_u : DvceArray5D<Real> (WbAllAmBackground scratch, made with wbam_f, kept)
+//   wbam_w : DvceArray5D<Real> (WbAllAmBackground scratch, made with wbam_f, kept)
 //   wbam_f : DvceFaceFld5D<Real> *
 //   pbval_fs : MeshBoundaryValuesCC *
 //   pseamfs : DvceFaceFld5D<Real> *

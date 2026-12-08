@@ -56,6 +56,8 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # dfl_th/thc/g/lay/sm: <hydro|mhd>/dfloor_flux_limit's arrays (DflInit, written before read in every call): made at the first
 # step, after its checkpoint; rolled back to none, a retry of a fresh or restarted run's first step re-ran DflInit (a new dfl_f0,
 # its exchange buffers made again; H200: cudaErrorIllegalAddress in hflux_x2, Caltech 09b)
+# wbam_u / wbam_w: wb_dirs = all + am_transport scratch (WbAllAmBackground, zeroed / written every call), made at the first use
+# with the raw wbam_f; rolled back to none, a first step's retry or redo aborted in their deep_copy (LAYC)
 # vgd_tdb0: vgd_tds's first stored shell, kept with vgd_tds (HrTdBase): rolled back, a retry of a restart's first step read the
 # attempt's vgd_tds with the file's shell offset 0 (H200: cudaErrorIllegalAddress in vet_hr_tdbase, Caltech 08zu)
 # vgd_tdr: the restart's staged TD I^n (HrTdRst), consumed and freed by the first build; a checkpoint's handle would keep
@@ -69,7 +71,7 @@ SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1'
               'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open',
               'vgd_ipc_poff', 'vgd_ipc_roff', 'vgd_ipc_pcap', 'vgd_ipc_grow', 'vgd_ipc_rneed', 'vgd_ipc_dcap', 'vgd_ipc_kfr', 'vgd_ipc_nmpi',
               'acc_nccl', 'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
-              'dfl_th', 'dfl_thc', 'dfl_g', 'dfl_lay', 'dfl_sm',
+              'dfl_th', 'dfl_thc', 'dfl_g', 'dfl_lay', 'dfl_sm', 'wbam_u', 'wbam_w',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
@@ -122,6 +124,8 @@ def emit(fields, pre, out, skipped):
                    'dfl_th': ' (DflInit, made at first use, kept)', 'dfl_thc': ' (DflInit, made at first use, kept)',
                    'dfl_g': ' (DflInit, made at first use, kept)', 'dfl_lay': ' (DflInit, made at first use, kept)',
                    'dfl_sm': ' (DflInit, made at first use, kept)',
+                   'wbam_u': ' (WbAllAmBackground scratch, made with wbam_f, kept)',
+                   'wbam_w': ' (WbAllAmBackground scratch, made with wbam_f, kept)',
                    'cln_hdl': ' (cell lists made at first use, kept)',
                    'vgd_es2_made': ' (vgd_es2 made, kept)',
                    'vgd_csmb': ' (read-mask cache, rebuilt on reuse)',

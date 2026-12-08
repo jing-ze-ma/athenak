@@ -113,8 +113,6 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("wbq2", wbq2);
   v.view("wbq3", wbq3);
   v.view("wbw", wbw);
-  v.view("wbam_u", wbam_u);
-  v.view("wbam_w", wbam_w);
   v.value("wb_guard_ideal", wb_guard_ideal);
   v.value("wb_clamp_ideal", wb_clamp_ideal);
   v.value("c2p_freeze_derived", c2p_freeze_derived);
@@ -199,6 +197,8 @@ void mhd::MHD::DtRetryVisit(V &v) {
 //   pseamfs : DvceFaceFld5D<Real> *
 //   pusown : DvceFaceFld5D<Real> *
 //   pusnbr : DvceFaceFld5D<Real> *
+//   wbam_u : DvceArray5D<Real> (WbAllAmBackground scratch, made with wbam_f, kept)
+//   wbam_w : DvceArray5D<Real> (WbAllAmBackground scratch, made with wbam_f, kept)
 //   wbam_f : DvceFaceFld5D<Real> *
 //   pam : hydro::AmModule *
 //   pbval_dfl : MeshBoundaryValuesCC *
