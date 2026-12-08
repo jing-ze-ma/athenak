@@ -36,7 +36,7 @@
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
-//! the x1 walk of the steady radiation's force (wb_arad_md, one MeshBlock in x1).
+//! the x1 walk of the steady radiation's force (wb_arad_md or wb_level).
 
 #include <algorithm>
 #include <cmath>
@@ -242,14 +242,6 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
               << std::endl << "vet_test = rhse with wellbalance_dynamic needs wb_dirs = "
               << "all, <rad_vet>/force_reference = wb_arad_md or wb_level, kappa_p = 0, "
               << "no etotgrav" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // (wb_level's x1-shell bins (sp / cs, no Phi_eff) under wb_dirs = all do not hold this
-  // envelope: v/c_s 0.4-0.8 by t = 1 on sp, uniform and layered alike (LAYC 12-08))
-  if (wbd && pvet->fref_lvl && rh_sph && !eff) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "vet_test = rhse on sp / cs: force_reference = wb_level "
-              << "needs rh_omega or rh_q (Phi_eff level bins); use wb_arad_md" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   if (eff && (!wbd || (rh_q != 0.0 && !rh_sph))) {
@@ -588,8 +580,9 @@ void RhseGravity(Mesh *pm, const Real bdt) {
 //----------------------------------------------------------------------------------------
 //! \fn void RhseRelax
 //! \brief wellbalance_dynamic, after the steady start: rho (isothermal, T = rh_temp) of
-//! each column from its x1min cell along the x1 walk of wb_arad_md, rho_{i+1} = rho_i
-//! exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T), eight rounds with the steady start;
+//! each column from its x1min cell along the x1 walk of the reference (wb_arad_md, wb_level
+//! shells), rho_{i+1} = rho_i exp(-(Phi_{i+1} - Phi_i - P_1(i) - P_0(i+1))/T), eight
+//! rounds with the steady start;
 //! then the rotation (RhseBackground)
 
 void RhseRelax(Mesh *pm) {
