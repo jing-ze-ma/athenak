@@ -126,6 +126,8 @@ const char *kDtrNotClean[] = {
 // debug (dt_retry_poison_n / dt_retry_poison_cells): restrict the poison of
 // 5-D Views to a variable range and to the active or ghost cells (ng ghosts)
 int g_pn_lo = -1, g_pn_hi = -1, g_pcells = 0, g_png = 0;
+// the mem_arena's range at a put-back (a View the attempt bound into it, DtRetry::Retry)
+const char *g_arena_lo = nullptr, *g_arena_hi = nullptr;
 
 // is (i, j, k) of an (n3, n2, n1) block with ng ghosts in the dt_retry_poison_cells
 // region
@@ -242,7 +244,11 @@ struct ViewEntry : public Entry {
     for (int r = 0; r < static_cast<int>(T::rank) && !moved; ++r) {
       moved = (p->extent(r) != orig.extent(r));
     }
-    if (moved) {*p = orig;}
+    // (a View without storage at the checkpoint that the attempt bound into the mem_arena
+    // keeps that binding: a run's first checkpoint precedes the first solve's bind, the arena
+    // holds scratch, and a put-back to none would rebind it under unvisited Views)
+    const char *d = reinterpret_cast<const char *>(p->data());
+    if (moved && !(orig.data() == nullptr && d >= g_arena_lo && d < g_arena_hi)) {*p = orig;}
     if (have) {
       if (onhost) {
         Kokkos::deep_copy(*p, hclone);
@@ -711,6 +717,8 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     }
   }
   vet->DtRetryQuiesce(true);
+  g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
+  g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
   for (auto &e : ent_) {e->Restore();}
   Kokkos::fence();
   vet->DtRetryAfterRestore();
