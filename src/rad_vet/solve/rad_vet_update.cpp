@@ -260,7 +260,8 @@ void RadiationVet::WriteBack() {
   auto aref = arad_ref;
   const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
   fref_lvl_meas = fref_lvl_meas || lvl;
-  const bool lph = fref_lvl_phi, lvs = fref_lvl && cln_insteady;   // (SteadyStart's)
+  const bool lph = fref_lvl_phi;   // (lvs: SteadyStart's first wb_level reference)
+  const bool lvs = (lph || (fref_lvl && !fl.use_phi_wb)) && cln_insteady;
   auto lf = fref_lvl_f;
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();

@@ -237,7 +237,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     cln_fref_set = true;
     cln_mdcap = false;
   }
-  if (fref_lvl) {   // wb_level: the first reference, from the last pass
+  // wb_level: the first reference, from the last pass (x1 shells: unless the pgen's a_ref0
+  // is in Phi_wb, which then holds until the first step's)
+  if (fref_lvl_phi || (fref_lvl && !fl.use_phi_wb)) {
     fref_lvl_meas = true;
     FrefLevel(true);
   }
