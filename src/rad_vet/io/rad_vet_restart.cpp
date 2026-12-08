@@ -623,6 +623,13 @@ bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
 
 void RadiationVet::DtRetryQuiesce(bool restoring) {
   if (!restoring) {
+    // a restart's first step: the arrays and the direction set (SolveBegin's) made
+    // before the checkpoint; else the put-back rolls vray_ready / cln_init back and the
+    // retry sets them up again over live views (H200: illegal address)
+    if (pmy_pack->pmesh->ncycle > 0) {
+      if (!cln_init) InitArrays();
+      if (vgd_on && !vray_ready) VetRayInit();
+    }
     // compact-list build generations at the checkpoint
     for (int c = 0; c < vgd_csncl; ++c) {g_vgd_csgen_save[c] = g_vgd_csgen[c];}
     RingPreShift();
