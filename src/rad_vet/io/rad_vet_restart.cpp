@@ -271,7 +271,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   auto put = [&](const int c0, const int n, const auto &src, const int s0) {
     const int lo = std::max(c0, w0), hi = std::min(c0 + n, w1);
     if (lo < hi) {
-      Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(lo - w0, hi - w0), AL, AL,
+      Kokkos::deep_copy(DevExeSpace(),
+                        Kokkos::subview(a, mb, std::make_pair(lo - w0, hi - w0), AL, AL,
                                         AL),
                         Kokkos::subview(src, ms,
                                         std::make_pair(s0 + lo - c0, s0 + hi - c0),
@@ -280,7 +281,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   };
   auto one = [&](const int cc, const Real v) {
     if (cc >= w0 && cc < w1) {
-      Kokkos::deep_copy(Kokkos::subview(a, mb, cc - w0, AL, AL, AL), v);
+      Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(a, mb, cc - w0, AL, AL, AL), v);
     }
   };
   const int na3 = static_cast<int>(a.extent(2)), na2 = static_cast<int>(a.extent(3));
@@ -385,7 +386,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
     put(c, nfh, cln_fh, 0);
   } else if (nfh > 0 && std::max(c, w0) < std::min(c + nfh, w1)) {
-    Kokkos::deep_copy(Kokkos::subview(a, mb, std::make_pair(std::max(c, w0) - w0,
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(a, mb, std::make_pair(std::max(c, w0) - w0,
                                       std::min(c + nfh, w1) - w0), AL, AL, AL), 0.0);
   }
   const int t0 = c + nr - ntd, lo = std::max(t0, w0), hi = std::min(c + nr, w1);
