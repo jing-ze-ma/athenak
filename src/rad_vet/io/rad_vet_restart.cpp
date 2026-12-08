@@ -148,12 +148,11 @@ int RadiationVet::RstNq() const {
 
 int RadiationVet::RstNfv() const {
   // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
-  // version >= 6: the face half ranges cln_fh instead (none where every solve rebuilds
-  // them); the time-dependent rays' channels after them (HrTdNch; the file's t2_ntd
-  // before a build)
+  // version >= 6: the face half ranges cln_fh instead; the time-dependent rays' channels
+  // after them (HrTdNch; the file's t2_ntd before a build)
   const int td = vgd_tds.is_allocated() ? HrTdNtop() + HrTdNch() :
                  (RstCssc() ? t2_ntd : t2_nfv);
-  if (RstCssc() && t2_rstv >= 6) return (FhBuilt() ? 0 : 12) + td;
+  if (RstCssc() && t2_rstv >= 6) return 12 + td;
   if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
   if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
   return td;
@@ -173,7 +172,7 @@ int RadiationVet::Time2RstNchWant() {
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference, set
          + ((force_ref == VET_FREF_WB_MD || FrefLvlRst()) ? 10 : 0)   // 9, set
-         + (cln_extrap ? 2*RstNq() + 1 + (t2_rstv >= 8) : 0)   // extrap history
+         + 2*RstNq() + 1 + (t2_rstv >= 8)   // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + 6                     // the face memory d and its K1
@@ -218,7 +217,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   t2_nfv = nfile - nb;
   t2_ntd = 0;
   if (RstCssc() && ver >= 6) {   // the rays' I^n: after the face half ranges
-    t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
+    t2_ntd = std::max(t2_nfv - 12, 0);
     t2_nfv -= t2_ntd;
   }
   // (a file of a run with the ring's half ranges, without cln_fh channels, is refused:
@@ -382,7 +381,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
   const int nr = RstNfv();
   const int ntd = vgd_tds.is_allocated() ? HrTdNtop() + HrTdNch() : 0;
-  const int nfh = (RstCssc() && nr > 0) ? (FhBuilt() ? 0 : 12) : 0;
+  const int nfh = (RstCssc() && nr > 0) ? 12 : 0;
   if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
     put(c, nfh, cln_fh, 0);
   } else if (nfh > 0 && std::max(c, w0) < std::min(c + nfh, w1)) {

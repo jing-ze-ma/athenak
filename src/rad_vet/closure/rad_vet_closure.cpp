@@ -824,12 +824,8 @@ void RadiationVet::ClosureFill() {
 
 void RadiationVet::StageClosure() {
   // from the gas before the stage increments
-  if (cln_extrap) {
-    ClosureExtrap();
-    HrShapes();   // the faces' shares of the extrapolated closure
-  } else {
-    BuildClosure();
-  }
+  ClosureExtrap();
+  HrShapes();   // the faces' shares of the extrapolated closure
 }
 
 //----------------------------------------------------------------------------------------

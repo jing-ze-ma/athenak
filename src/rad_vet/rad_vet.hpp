@@ -559,8 +559,6 @@ class RadiationVet {
   void RingMoments();
   void RingShift(const int64_t b);
   int64_t RingBlk(const Real dt) const;
-  bool RingTwo() const;
-  bool FhBuilt() const;
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void ClosureFill();
   void FaceCoefficients();
@@ -722,7 +720,7 @@ class RadiationVet {
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope
   Real cln_ngnsw = 0.0;   // solves switched so far
   bool cln_opt = false;         // clean_stag_opac_update: opacities at the iterate's T
-  bool cln_extrap = false;      // closure_form = extrap1 (the default)
+  static constexpr bool cln_extrap = true;   // closure_form = extrap1 (the only form)
   static constexpr Real cln_trtol = 1.0e-13;   // residual stop of the exchange root
   int cln_wo_nc = 0;            // the slots of cln_w.o (BindWorkVecs)
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange

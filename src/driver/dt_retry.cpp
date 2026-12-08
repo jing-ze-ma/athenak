@@ -578,11 +578,10 @@ void DtRetry::Build(Mesh *pm) {
     // (clean sc rays, staggered, without the reflecting top's memory: cln_fvi is each
     // build's copy of vgd_i, written before it is read; RayFaceSums)
     auto *vet = pk->pradvet;
-    // (on the cubed sphere too; their face half ranges cln_fh where every solve rebuilds
-    // them first, FhBuilt)
+    // (on the cubed sphere too; its face half ranges cln_fh are state)
     if (!vet->cln_scmem) {
       sel.erase("vet.cln_fvi");
-      if (!vet->cln_cssc || vet->FhBuilt()) sel.erase("vet.cln_fh");
+      if (!vet->cln_cssc) sel.erase("vet.cln_fh");
     }
     // (and the rays' source vray_cs, each build's, written before it is read)
     sel.erase("vet.vray_cs");

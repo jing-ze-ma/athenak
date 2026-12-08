@@ -108,7 +108,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
 
   // 4. closure_form = extrap(2): ray moments of the new state, for the next closure
   // (time-dependent rays: HrTdAccept after the dt_retry check; here the steady start)
-  if (cln_extrap && !t2_fail && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
+  if (!t2_fail && (cln_insteady || t2_solve == VET_T2S_STAGE1)) {
     ClosureAfterSolve();   // stage 1: the set of ClosureIterate's sweep
   }
   if (!t2_fail && t2_solve == VET_T2S_STAGE2) hr_tds2ok = true;

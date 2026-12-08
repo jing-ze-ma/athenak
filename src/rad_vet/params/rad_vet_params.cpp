@@ -580,8 +580,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       pin->SetString("rad_vet", "closure_form", "extrap1");
       cl = "extrap1";
     }
-    cln_extrap = (cl.compare("extrap1") == 0);
-    if (!cln_extrap) {
+    if (cl.compare("extrap1") != 0) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet>/closure_form = " << cl << ": extrap1 (the rays; "
         << "predict, iterate, extrap2, eddington and sphere were removed)" << std::endl;

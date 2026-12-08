@@ -191,17 +191,6 @@ int64_t RadiationVet::RingBlk(const Real dt) const {
   return (tau - static_cast<Real>(b) < 1.0e-9) ? b - 1 : b;   // as RingSets
 }
 
-// live with the cross-fade: every build sweeps the sets b and b+1
-bool RadiationVet::RingTwo() const {
-  return cln_ring == 1;
-}
-
-// cubed-sphere sc rays: true if the face half ranges cln_fh are rebuilt before every
-// solve; else they are state, kept by the dt_retry checkpoint and restart files
-bool RadiationVet::FhBuilt() const {
-  return cln_cssc && !cln_extrap && (!cln_ring || RingTwo());
-}
-
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RingPreShift
 //! \brief before the dt_retry checkpoint: with ring = live, cross-fade and
@@ -211,7 +200,7 @@ bool RadiationVet::FhBuilt() const {
 
 void RadiationVet::RingPreShift() {
   const Real dt = pmy_pack->pmesh->dt;
-  cln_rfix = RingTwo() && vgd_rot_dt > 0.0 && dt < vgd_rot_dt &&
+  cln_rfix = cln_ring == 1 && vgd_rot_dt > 0.0 && dt < vgd_rot_dt &&
              RingBlk(dt) == RingBlk(1.0e-6*dt);   // any retry's dt
   if (cln_rfix && cln_rok && cln_rpb == cln_rb && RingBlk(dt) == cln_rb + 1) {
     RingShift(cln_rb + 1);
@@ -260,7 +249,7 @@ void RadiationVet::RingMoments() {
   // rewritten before every read, dead across a build
   const int nrl = ((ol < 0) ? 2 : 1)*nf;
   const std::size_t nrs = static_cast<std::size_t>(nmb)*nrl*c3*c2*c1;
-  if (cln_extrap && !cln_have_c && cln_mc.span() >= nrs) {
+  if (!cln_have_c && cln_mc.span() >= nrs) {
     cln_rl = DvceArray5D<Real>(cln_mc.data(), nmb, nrl, c3, c2, c1);
   } else if (cln_rl.extent_int(0) != nmb || cln_rl.extent_int(1) != nrl) {
     Kokkos::realloc(cln_rl, nmb, nrl, c3, c2, c1);
