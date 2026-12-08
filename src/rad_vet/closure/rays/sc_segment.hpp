@@ -89,6 +89,10 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 #define VET_VGD_CUDA_LB 0
 #endif
 #endif
+// the same for the interior / edge split launches (vgd_mid, MPI sweeps); 0 = ScShellPol
+#ifndef VET_VGD_CUDA_LBS
+#define VET_VGD_CUDA_LBS 0
+#endif
 template <unsigned T, unsigned B>
 inline auto ScLbPol(const DevExeSpace &ex, const int a, const int b) {
   return Kokkos::Experimental::require(
