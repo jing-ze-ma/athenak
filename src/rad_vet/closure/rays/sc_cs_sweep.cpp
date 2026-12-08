@@ -315,14 +315,7 @@ void RadiationVet::ScCsSweep() {
         // this shell's wide slab: inward from scratch, outward with its interior and
         // its inward-exchange band values
         ScRingFlush();
-        if (vgd_rg_state[i] < 0) {
-          ScRingOp o;
-          o.kind = 3;
-          o.i = i;
-          o.copyin = !inw;
-          o.restore = !inw;
-          vgd_rg_pend.push_back(o);
-        }
+        if (vgd_rg_state[i] < 0) {ScRingAcquire(i, -1, !inw, !inw);}
         ScRingFlush();
       }
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
@@ -445,26 +438,8 @@ void RadiationVet::ScCsSweep() {
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back
         // to the compact slab; the next shell gets a slab after this exchange
-        if (q > 0) {
-          const int ip = inw ? (i + 1) : (i - 1);
-          ScRingOp o;
-          if (inw) {
-            o.kind = 1;
-            o.i = ip;
-            vgd_rg_pend.push_back(o);
-          }
-          o.kind = 2;
-          o.i = ip;
-          vgd_rg_pend.push_back(o);
-        }
-        if (q + 1 < nsh) {
-          ScRingOp o;
-          o.kind = 3;
-          o.i = inw ? (i - 1) : (i + 1);
-          o.copyin = !inw;
-          o.restore = !inw;
-          vgd_rg_pend.push_back(o);
-        }
+        if (q > 0) {ScRingRelease(inw ? (i + 1) : (i - 1), inw);}
+        if (q + 1 < nsh) {ScRingAcquire(inw ? (i - 1) : (i + 1), -1, !inw, !inw);}
       }
       Kokkos::Timer th;
       if (early) {
@@ -503,17 +478,7 @@ void RadiationVet::ScCsSweep() {
     if (rga) {
       // last shell of the pass: saved (inward), back to its compact slab
       const int il = is + (inw ? lcut : (n1 - 1));
-      if (vgd_rg_state[il] >= 0) {
-        ScRingOp o;
-        if (inw) {
-          o.kind = 1;
-          o.i = il;
-          vgd_rg_pend.push_back(o);
-        }
-        o.kind = 2;
-        o.i = il;
-        vgd_rg_pend.push_back(o);
-      }
+      if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw);}
       ScRingFlush();
     }
   }

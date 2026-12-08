@@ -589,19 +589,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     const int rgc = static_cast<int>(vgd_rg_state.size());
     auto rgr = [&](const int il, const int lvl) {return vgd_lvgate ? il + lvl*rgc : il;};
     auto rg_last = [&](const int il, const int lvl) {
-      if (vgd_rg_state[il] >= 0) {
-        ScRingOp o;
-        if (inw) {
-          o.kind = 1;
-          o.i = il;
-          o.r = rgr(il, lvl);
-          vgd_rg_pend.push_back(o);
-        }
-        o.r = -1;
-        o.kind = 2;
-        o.i = il;
-        vgd_rg_pend.push_back(o);
-      }
+      if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, lvl));}
       ScRingFlush();
     };
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
@@ -645,13 +633,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // inward from scratch, outward with its interior and inward band
         ScRingFlush();
         if (vgd_rg_state[i] < 0) {
-          ScRingOp o;
-          o.kind = 3;
-          o.i = i;
-          o.r = rgr(i, lv);
-          o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
-          o.restore = !inw;
-          vgd_rg_pend.push_back(o);
+          // (several levels: the others' interiors copied in)
+          ScRingAcquire(i, rgr(i, lv), !inw || nst > 1, !inw);
           vgd_rg_lv[i] = (nst > 1) ? lv : -1;
         }
         ScRingFlush();
@@ -679,27 +662,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // slab; in this shell's exchange hook (ScHlBegin) or before the next kernel
         const int ip = inw ? (i + 1) : (i - 1);
         if (q > 0 || vgd_rg_state[ip] >= 0) {   // (q 0: the x1 ghost shell)
-          ScRingOp o;
-          if (inw && q > 0) {
-            o.kind = 1;
-            o.i = ip;
-            o.r = rgr(ip, lv);
-            vgd_rg_pend.push_back(o);
-          }
-          o.kind = 2;
-          o.i = ip;
-          o.r = -1;
-          vgd_rg_pend.push_back(o);
+          ScRingRelease(ip, inw && q > 0, rgr(ip, lv));
         }
         if (q + 1 < nsh) {
-          ScRingOp o;
-          o.kind = 3;
-          o.i = inw ? (i - 1) : (i + 1);
-          o.r = rgr(o.i, lv);
-          o.copyin = !inw || nst > 1;   // (several levels: the others' interiors)
-          o.restore = !inw;
-          vgd_rg_pend.push_back(o);
-          vgd_rg_lv[o.i] = (nst > 1) ? lv : -1;
+          const int in = inw ? (i - 1) : (i + 1);
+          ScRingAcquire(in, rgr(in, lv), !inw || nst > 1, !inw);
+          vgd_rg_lv[in] = (nst > 1) ? lv : -1;
         }
       }
       const int wsx = inw ? vgd_wsi[i] : vgd_wso[i];

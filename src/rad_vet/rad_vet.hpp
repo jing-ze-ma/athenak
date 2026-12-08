@@ -1085,6 +1085,25 @@ class RadiationVet {
 #endif
   Kokkos::View<int64_t**, DevMemSpace> vgd_rg_dsoff;   // (s, m)
   std::vector<ScRingOp> vgd_rg_pend;
+  // queued ring ops of shell i: its inward band saved to record r (save), then its slab
+  // released; a slab lent (acquire), its interior copied in, its band restored
+  void ScRingRelease(const int i, const bool save, const int r = -1) {
+    ScRingOp o;
+    o.i = i;
+    if (save) {o.kind = 1; o.r = r; vgd_rg_pend.push_back(o);}
+    o.kind = 2;
+    o.r = -1;
+    vgd_rg_pend.push_back(o);
+  }
+  void ScRingAcquire(const int i, const int r, const bool copyin, const bool restore) {
+    ScRingOp o;
+    o.kind = 3;
+    o.i = i;
+    o.r = r;
+    o.copyin = copyin;
+    o.restore = restore;
+    vgd_rg_pend.push_back(o);
+  }
   Real vgd_rg_nk = 0.0, vgd_rg_ndense = 0.0;
   void ScRingFlush();
   void ScRingSweepBegin(const bool two);
