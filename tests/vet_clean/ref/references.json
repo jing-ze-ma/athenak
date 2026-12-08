@@ -841,55 +841,55 @@
   }
  },
  "idort_shadow": {
-  "_about": "L1 of E against the exact attenuated beams (the thermal part, a T^4 <= 1 against E_b = 200 per beam, is not in the exact field)",
+  "_about": "L1 of E against the exact attenuated beams (the thermal part, a T^4 <= 1 against E_b = 200 per beam, is not in the exact field). 12-08 (PHYSSHADOW): the slab's foot is the conservative PLM remap (sc_foot.hpp, the 11-24 Cartesian sweep's rule): 0.02236 -> 0.01374 (M1H 11-24: 0.0137)",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4; Jiang 2021, ApJS 253, 49 sec. 4.3; Jiang, Stone & Davis 2012, ApJS 199, 14, sec. 6.5",
   "near": {
    "L1": [
-    0.02236,
+    0.01374,
     0.05
    ]
   }
  },
  "idort_shadow_gl": {
-  "_about": "as idort_shadow, the general 8 x 32 ray set; the exact field uses the snapped beam angle (11.38 deg)",
+  "_about": "as idort_shadow, the general 8 x 32 ray set; the exact field uses the snapped beam angle (11.38 deg); 12-08 PLM-remap foot: 0.01955 -> 0.01261",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
   "near": {
    "L1": [
-    0.01955,
+    0.01261,
     0.05
    ]
   }
  },
  "idort_shadow_gd": {
-  "_about": "as idort_shadow_gl, vet_sc_set = gd (the global geodesic set of 162 rays, pole on x1); the exact field uses the snapped beam angle",
+  "_about": "as idort_shadow_gl, vet_sc_set = gd (the global geodesic set of 162 rays, pole on x1); the exact field uses the snapped beam angle; 12-08 PLM-remap foot: 0.02051 -> 0.01227",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
   "equal": {
    "nray": 162
   },
   "near": {
    "L1": [
-    0.02051,
+    0.01227,
     0.05
    ]
   }
  },
  "idort_cylinder": {
-  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value",
+  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.2; Jiang 2021, ApJS 253, 49 sec. 4.6",
   "max": {
    "FH_out": 0.0125
   },
   "near": {
    "E_in": [
-    0.0005231,
+    0.0005278,
     0.05
    ],
    "E_out": [
-    0.009651,
+    0.01018,
     0.05
    ],
    "F_out": [
-    0.0121,
+    0.01092,
     0.05
    ]
   }
@@ -1097,7 +1097,7 @@
   }
  },
  "cart_stretch": {
-  "_about": "a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh), every leg with C's ray closure (vet-hrflux-prod: the analytic closures were removed; CPROD 12-07: vmax_u 1.66e-9, vmax_u_rows 6.09e-9, mvmax_u 1.64e-9, bound 5e-8 as the earlier rays leg vmax_s_rays; wave_order 1.44 1.35: C's TD rays are first order along the chord, as order_space, bar 1.3); bounds from the first measurement (vet-cartstretch on vet-next6, Orion CPU: vmax_u 3.4e-11, vmax_s 5.6e-11, vmax_s_rays 2.6e-8, mvmax 2.7e-11 ... 6.8e-11, mdivb <= 2.5e-13, wave_order 1.92 2.12, mwave_order 1.59 1.83 at cfl 0.3 (16 cells pre-asymptotic: the finest pair bounded; cfl 0.15 since the A100's 1.69: the radiation coupling's time error), dif_order 1.99 2.00, L1_s 1.37e-3, marshak_L1 0.022, umbra_s 5.79e-3 (uniform 5.81e-3), lit_err_s 0.013, wave_dP_END 1.4e-22, wave_dP_rad 1.7e-17 (every cycle), wave_dM 0, wave_dE 0); L1_u, marshak_L1_u, umbra_u, lit_err_u reported, not bounded",
+  "_about": "a stretched Cartesian x1 (mesh/use_grid_stretch_r on a Cartesian mesh), every leg with C's ray closure (vet-hrflux-prod: the analytic closures were removed; CPROD 12-07: vmax_u 1.66e-9, vmax_u_rows 6.09e-9, mvmax_u 1.64e-9, bound 5e-8 as the earlier rays leg vmax_s_rays; wave_order 1.44 1.35: C's TD rays are first order along the chord, as order_space, bar 1.3); bounds from the first measurement (vet-cartstretch on vet-next6, Orion CPU: vmax_u 3.4e-11, vmax_s 5.6e-11, vmax_s_rays 2.6e-8, mvmax 2.7e-11 ... 6.8e-11, mdivb <= 2.5e-13, wave_order 1.92 2.12, mwave_order 1.59 1.83 at cfl 0.3 (16 cells pre-asymptotic: the finest pair bounded; cfl 0.15 since the A100's 1.69: the radiation coupling's time error), dif_order 1.99 2.00, L1_s 1.37e-3, marshak_L1 0.022, umbra_s 5.79e-3 (uniform 5.81e-3), lit_err_s 0.013, wave_dP_END 1.4e-22, wave_dP_rad 1.7e-17 (every cycle), wave_dM 0, wave_dE 0); L1_u, marshak_L1_u, umbra_u, lit_err_u reported, not bounded. 12-08 PHYSSHADOW, the slab PLM-remap foot: lit_err_s 0.0131 -> 0.0246 (max |E/E_noclump - 1| at x 0.039 near the lit face, y +-0.024: the clump's back-emission; at 2x (280 x 160) 0.0125 vs the bilinear foot 0.0090, both converging at first order; umbra_s 0.00580 -> 0.00601): bound 0.02 -> 0.03",
   "max": {
    "vmax_u": 5e-8,
    "vmax_u_rows": 5e-8,
@@ -1115,7 +1115,7 @@
    "L1_s": 1.6e-3,
    "marshak_L1": 0.03,
    "umbra_s": 0.02,
-   "lit_err_s": 0.02,
+   "lit_err_s": 0.03,
    "wave_dM": 1e-14,
    "wave_dE": 1e-13,
    "wave_dP_END": 1e-15,

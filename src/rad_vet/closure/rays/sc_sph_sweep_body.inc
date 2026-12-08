@@ -447,8 +447,24 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
-#if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH == 0
-              // (the slab sweep and VET_VGD_SHELL_PREFETCH = 0 keep the in-place reads)
+#if VET_VGD_SWEEP_SLAB
+              // the slab's foot: the conservative PLM remap of the upwind plane on every
+              // corner (sc_foot.hpp; its low-face flux is in ScSlabFaceSum, same reads)
+              Real dvp = 0.0;
+              if (all && !clp && typ == 1 &&
+                  ScFootPlain([&](const int dk, const int dj) {
+                    return wl_(m,k0 + dk,j0 + dj) == 0;
+                  }, nx3b > 1)) {
+                Real flp[2];
+                dvp = ScPlmFoot([&](const int dk, const int dj) {
+                  return fIu(k0 + dk, j0 + dj);
+                }, uj, uk, nx3b > 1, flp);
+              }
+              auto fI4 = [&](const int kk, const int jj) -> Real {
+                return fIu(kk, jj) + dvp;
+              };
+#elif VET_VGD_SHELL_PREFETCH == 0
+              // (VET_VGD_SHELL_PREFETCH = 0 keeps the in-place reads)
               auto fI4 = fIu;
 #else
               // the corners' upwind intensities, read once before the solve (the corners

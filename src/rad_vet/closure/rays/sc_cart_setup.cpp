@@ -34,6 +34,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rays/sc_cart_sum.hpp"
+#include "rad_vet/closure/rays/sc_foot.hpp"
 #include "utils/recipe.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -532,6 +533,8 @@ void RadiationVet::ScSlabSelect() {
              "cover:" + lack);
   }
   vgd_slab = 1;
+  // the foot's PLM remap reads one cell beyond the 2x2 stencil (sc_foot.hpp)
+  vgd_xr = 1;
   // the top bath of vet_bc_bath; the halo (compact masks, exact lists, IPC, band ring)
   // with sp's defaults, on the slab's read boxes (ScCand) and branch (ScHaloKeepTP)
   vgd_tbath = vet_bc_bath;
@@ -800,9 +803,10 @@ void RadiationVet::ScSlabFaceZero() {
 //! \fn void RadiationVet::ScSlabFaceSum
 //! \brief the face sums of slab shell i (pass inw).  (1) One thread per (block, ray,
 //! cell): the x2 (x3) scalar, the upwind shell's intensity the ray's constant foot shift
-//! sh carries across the low face, the x3 (x2) part halved (S2 and S3 commute; no PLM
-//! term), read from the shell iu the sweep read (the periodic image at an x1 end), into
-//! vgd_rgs beside the shell kernel's x1 scalars (entry, crossing, exit).  (2) One thread
+//! sh carries across the low face, the x3 (x2) part halved (S2 and S3 commute), plus
+//! the foot's PLM remap flux (sc_foot.hpp), read from the shell iu the sweep read (the
+//! periodic image at an x1 end), into vgd_rgs beside the shell kernel's x1 scalars
+//! (entry, crossing, exit).  (2) One thread
 //! per (cell, component): the sums in ray order (VetScSum's face groups), entry, exit
 //! and the outward rays' crossing to the cell, the inward rays' crossing and every
 //! foot-shift flux to the upwind cell.  Only the MeshBlocks of x1 level lv (the one
@@ -898,6 +902,15 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
       auto g3f = [&](const int q) {
         return 0.5*(ipq(q,0) + (1.0 - a2)*ipq(q,o2) + a2*ipq(q,o2+1));
       };
+      // the foot's PLM remap: its own flux across the low face (sc_foot.hpp), on the
+      // cells the shell kernel's foot read
+      Real flp[2] = {0.0, 0.0};
+      if (ScFootPlain([&](const int dk, const int dj) {
+            return wl_(m,k + o3 + dk,j + o2 + dj) == 0;
+          }, thr)) {
+        ScPlmFoot([&](const int dk, const int dj) {return ipq(o3 + dk, o2 + dj);},
+                  a2, a3, thr, flp);
+      }
       for (int c = 0; c < (thr ? 2 : 1); ++c) {
         const Real sh = (c == 0) ? sh2 : sh3, s = fabs(sh), fl = floor(s);
         const int nn = static_cast<int>(fl), sg = (sh < 0.0) ? 1 : -1;
@@ -905,7 +918,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
         Real p = (s - fl)*g((sg > 0) ? (-1 - nn) : nn);
         for (int q = 0; q < nn; ++q) {p += g((sg > 0) ? (-1 - q) : q);}
         g12[c] = wd*amr*((c == 0) ? lg_.Dx2(mbsize, m)
-                                  : lg_.Dx3(mbsize, m))/dxl*sg*p;
+                                  : lg_.Dx3(mbsize, m))/dxl*(sg*p + flp[c]);
       }
     }
     rg_(ib*nmb + m,3*n + r,kc-ks,jc-js) = g12[0];
