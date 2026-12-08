@@ -195,8 +195,8 @@ void RadiationVet::ClosureFromSc() {
   auto dir_ = vgd_dir;
   auto cw_ = vgd_cs;
   auto x2v = pmy_pack->pcoord->x2v;
-  auto bv_ = vray_bv;   // (the gas's beta: ScLnGam)
-  const bool dop_ = cln_feedback && vray_bv.extent_int(0) > 0;
+  auto bv_ = vray_bf;   // (the gas's beta: ScLnGam)
+  const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
   auto cs = cln_s;
@@ -282,8 +282,7 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
       // (a moving gas: the direction's own S Gamma^-4)
-      q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k - ks, j - js, i - is,
-                                                 nx, ny, nz));
+      q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
     }
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];
