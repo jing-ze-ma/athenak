@@ -498,22 +498,6 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // <rad_vet> time_scheme = sdirk2: the slope block, behind the predictor one --
   // int32 have, int32 nch, Real pred2_dt, Real dt_prev, Real vprev
   const int nt2 = (pradvet != nullptr) ? pradvet->Time2RstNch() : 0;
-  // <rad_vet> implicit_one_pass: its state, behind the sdirk2 header
-  // (9 Reals; 18 with implicit_one_pass_auto, whose switch-off state follows)
-  const bool wonep = (pradvet != nullptr) && (pradvet->impl_onep > 0);
-  Real onep_hdr[18];
-  IOWrapperSizeT onep_nb = 0;
-  if (wonep) {
-    for (int t = 0; t < 3; ++t) {
-      onep_hdr[t] = pradvet->onep_qa[t];
-      onep_hdr[3+t] = pradvet->onep_qb[t];
-      onep_hdr[6+t] = pradvet->onep_cnt[t];
-      onep_hdr[9+t] = pradvet->onep_off[t];
-      onep_hdr[12+t] = pradvet->onep_actr[t];
-      onep_hdr[15+t] = pradvet->onep_prb[t];
-    }
-    onep_nb = (pradvet->impl_onep_auto ? 18 : 9)*sizeof(Real);
-  }
   // the time2_auto_be back-off state, only while a skip run is active
   const bool wabe = (pradvet != nullptr) && (pradvet->t2_abe > 0) &&
                     (pradvet->t2_abe_len > 0 || pradvet->t2_abe_left > 0);
@@ -793,14 +777,6 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       resfile.Write_any_type(&nb, sizeof(IOWrapperSizeT), "byte", single_file_per_rank);
       resfile.Write_any_type(&(t2_hdr[0]), nb, "byte", single_file_per_rank);
     }
-    if (wonep) {
-      IOWrapperSizeT nb = onep_nb;
-      resfile.Write_any_type(&(radvet::kVetOnePassRstMagic[0]),
-                             sizeof(radvet::kVetOnePassRstMagic), "byte",
-                             single_file_per_rank);
-      resfile.Write_any_type(&nb, sizeof(IOWrapperSizeT), "byte", single_file_per_rank);
-      resfile.Write_any_type(&(onep_hdr[0]), nb, "byte", single_file_per_rank);
-    }
     if (wabe) {
       IOWrapperSizeT nb = sizeof(abe_hdr);
       resfile.Write_any_type(&(radvet::kVetAutoBeRstMagic[0]),
@@ -974,10 +950,6 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   if (nt2 > 0) {
     step3size += sizeof(radvet::kVetTime2RstMagic) + sizeof(IOWrapperSizeT)
                  + sizeof(t2_hdr);
-  }
-  if (wonep) {
-    step3size += sizeof(radvet::kVetOnePassRstMagic) + sizeof(IOWrapperSizeT)
-                 + onep_nb;
   }
   if (wabe) {
     step3size += sizeof(radvet::kVetAutoBeRstMagic) + sizeof(IOWrapperSizeT)

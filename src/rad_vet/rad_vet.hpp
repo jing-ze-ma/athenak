@@ -274,13 +274,6 @@ class RadiationVet {
 
   // ---- the linear solve (Krylov cost options: off, nothing allocated)
   DvceArray5D<Real> ost;        // (m,19,k,j,i) stencil
-  int impl_onep{};              // implicit_one_pass: check period N (0 = off)
-  Real onep_qa[3]{}, onep_qb[3]{};  // last two measured contractions (be, stage 1, 2)
-  Real onep_cnt[3]{};           // solves since the last measurement
-  bool impl_onep_auto{};        // implicit_one_pass_auto: off per kind if it does not pay
-  Real onep_off[3]{};           // 1: one_pass switched off for this kind (be, s1, s2)
-  Real onep_actr[3]{};          // solves since the last acceptance (on) or switch-off
-  Real onep_prb[3]{};           // 1: on as a re-probe, not yet confirmed by an acceptance
   int impl_pord = 2;            // implicit_predictor_order of an old restart file
   DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: VetLayReduce partials
   Kokkos::View<Real*, Kokkos::HostSpace> lay_part_h;   // their host copy

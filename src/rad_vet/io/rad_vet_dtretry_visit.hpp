@@ -161,14 +161,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("f0x2", f0x2);
   v.view("f0x3", f0x3);
   v.view("ost", ost);
-  v.value("impl_onep", impl_onep);
-  v.value("onep_qa", onep_qa);
-  v.value("onep_qb", onep_qb);
-  v.value("onep_cnt", onep_cnt);
-  v.value("impl_onep_auto", impl_onep_auto);
-  v.value("onep_off", onep_off);
-  v.value("onep_actr", onep_actr);
-  v.value("onep_prb", onep_prb);
   v.value("impl_pord", impl_pord);
   v.view("lay_part", lay_part);
   v.view("lay_part_h", lay_part_h);

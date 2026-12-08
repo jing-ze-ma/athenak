@@ -666,9 +666,9 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     nt2_ver = static_cast<int>(hdr[0]);
   }
 
-  // --- THE <rad_vet> implicit_one_pass HEADER (radvet::kVetOnePassRstMagic), behind the
-  // sdirk2 one: 9 Reals (18 with implicit_one_pass_auto), no slabs
-  bool onep_file = false, onep_auto_file = false;
+  // --- THE <rad_vet> implicit_one_pass HEADER (radvet::kVetOnePassRstMagic) of older
+  // files, behind the sdirk2 one: 9 Reals (18 with implicit_one_pass_auto), read and
+  // ignored (the solve keeps no one-pass state)
   Real onep_hv[18];
   if (std::memcmp(variabledata, &(radvet::kVetOnePassRstMagic[0]),
                   sizeof(radvet::kVetOnePassRstMagic)) == 0) {
@@ -690,14 +690,12 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       MPI_Bcast(variabledata, variablesize, MPI_CHAR, 0, MPI_COMM_WORLD);
     }
 #endif
-    onep_auto_file = ok && (nb == 18*sizeof(Real));
     if (!ok) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "the <rad_vet> one-pass header of this restart file is "
                 << "broken." << std::endl;
       exit(EXIT_FAILURE);
     }
-    onep_file = true;
   }
 
   // --- THE <rad_vet> implicit_mr_every / vet_sc_every HEADER (radvet::kVetMRRstMagic),
@@ -1923,20 +1921,6 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> time2_auto_be skip run restored (len "
                 << abe_hv[0] << ", left " << abe_hv[1] << ")" << std::endl;
-    }
-  }
-  if (onep_file && pradvet != nullptr && pradvet->impl_onep > 0) {
-    for (int t = 0; t < 3; ++t) {
-      pradvet->onep_qa[t] = onep_hv[t];
-      pradvet->onep_qb[t] = onep_hv[3+t];
-      pradvet->onep_cnt[t] = onep_hv[6+t];
-      // implicit_one_pass_auto: a file without its state (auto off, or older) starts
-      // with one_pass on and fresh counters
-      if (onep_auto_file && pradvet->impl_onep_auto) {
-        pradvet->onep_off[t] = onep_hv[9+t];
-        pradvet->onep_actr[t] = onep_hv[12+t];
-        pradvet->onep_prb[t] = onep_hv[15+t];
-      }
     }
   }
   // <hydro|mhd>/rad_signal_speed: the signal-speed inputs of the last VET step, staged
