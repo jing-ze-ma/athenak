@@ -66,7 +66,7 @@ void RadiationVet::InitArrays() {
     Kokkos::realloc(cln_phic, nmb, 3, n3, n2, n1);
   }
   Kokkos::realloc(cln_v, nmb, 3, n3, n2, n1);
-  // staggered on the cubed sphere: cell terms and faces of FluxSolve
+  // cubed sphere: the shared faces' slots of the face tie (CsFaceTie)
   if (pmy_pack->pmesh->use_cubed_sphere) Kokkos::realloc(cln_vf, nmb, 18, n3, n2, n1);
   // mem_arena: the shared slots follow cln_w.o (BindWorkVecs), unless the closure is
   // built inside the solve (closure_form = extrap1)

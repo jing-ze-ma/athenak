@@ -237,7 +237,7 @@ constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 
-// work vectors (array cln_w): CLW_NS shared, then the staggered layout's own
+// work vectors (array cln_w): CLW_NS shared, then the layout's own
 constexpr int CLW_EO = 0;    // E of the old vector
 constexpr int CLW_EK = 1;    // Newton iterate of E
 constexpr int CLW_T = 2;     // gas temperature of the iterate
@@ -251,13 +251,13 @@ constexpr int CLW_X = 12;    // solution
 constexpr int CLW_BT = 13;   // beta = v/c of the iterate (3)
 constexpr int CLW_RE = 16;   // h S_E = hc kP G a T^4 - hc kE E + RE E + RY.y - W (Ma et
 constexpr int CLW_GM = 17;   //   al. 2025, eq. 56, G = CLW_GM): beta terms (RY: 3);
-                             //   staggered: RE = hc kP a T^4, RY 1 - r
+                             //   RE = hc kP a T^4, RY 1 - r
 constexpr int CLW_EP = 18;   // -(RE E + RY.y) of the solution (gas eint)
 constexpr int CLW_JV = 19;   // (1 - r) dA/dbeta/(c^2 rho), dS_p/dbeta/(c^2 rho) (3 + 1):
 constexpr int CLW_GX = 22;   //   implicit gas velocity; gflux: JV + 1 = hc kE dop
 constexpr int CLW_RY = 23;
 constexpr int CLW_NS = 24;
-constexpr int CLW_AM = 24;   // staggered layout: x1-line coefficient of E_{i-1}
+constexpr int CLW_AM = 24;   // x1-line coefficient of E_{i-1}
 constexpr int CLW_A0 = 25;   // diagonal
 constexpr int CLW_AP = 26;   // x1-line coefficient of E_{i+1}
 constexpr int CLW_CP = 27;   // tridiagonal solve scratch
@@ -348,7 +348,7 @@ Real InvDx(const SolveArgs &x, const int d, const int m) {
   return x.lay ? x.lidx(m,d) : x.idx[d];
 }
 
-// staggered operator row: coefficients of E at the cell and its 18 face/edge neighbours.
+// operator row: coefficients of E at the cell and its 18 face/edge neighbours.
 // Slot of (dk, dj, di): 0 the cell; 1 + 2 a + (d > 0) faces along axis a (i, j, k);
 // 7 + 4 p + 2 (d1 > 0) + (d2 > 0) edges in plane p of axes (j, i), (k, i), (k, j)
 constexpr int CLN_ST = 19;
@@ -472,7 +472,7 @@ using repro::SlotSum;
 
 //----------------------------------------------------------------------------------------
 //! \struct MgLevel
-//! \brief one level of the staggered multigrid: its blocks, vectors and their slots
+//! \brief one level of the multigrid: its blocks, vectors and their slots
 
 struct MgLevel {
   WorkVec u;                    // blocks and vectors (m, slot, k, j, i)

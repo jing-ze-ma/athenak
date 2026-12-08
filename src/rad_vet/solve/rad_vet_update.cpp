@@ -29,7 +29,7 @@
 
 namespace radvet {
 
-//! \brief staggered: the radial component of a vector v in the components of
+//! \brief the radial component of a vector v in the components of
 //! FaceFrameGasMomentum (spherical polar: v[0]; the cubed sphere: r_hat . v)
 
 KOKKOS_INLINE_FUNCTION

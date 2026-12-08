@@ -456,7 +456,7 @@ inline void ZalesakCapWarn(const char *who, const int cycle, const int t2s) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void FaceFrameGasMomentum
-//! \brief staggered: the gas momentum of cell (k,j,i) in the mesh's face-flux components
+//! \brief the gas momentum of cell (k,j,i) in the mesh's face-flux components
 //! (Cartesian on the cubed sphere)
 
 KOKKOS_INLINE_FUNCTION
@@ -472,7 +472,7 @@ static void FaceFrameGasMomentum(const SolveArgs &x, const DvceArray5D<Real> &uh
 }
 
 //! \fn void ToHydroFrame
-//! \brief staggered: v from FaceFrameGasMomentum's components to the hydro's (changed on
+//! \brief v from FaceFrameGasMomentum's components to the hydro's (changed on
 //! the cubed sphere only)
 
 KOKKOS_INLINE_FUNCTION
@@ -490,7 +490,7 @@ static void ToHydroFrame(const SolveArgs &x, const int m, const int k, const int
 
 //----------------------------------------------------------------------------------------
 //! \fn void RefForce
-//! \brief staggered: the reference force density withheld from the gas of cell (k,j,i),
+//! \brief the reference force density withheld from the gas of cell (k,j,i),
 //! in FaceFrameGasMomentum's components.  clean: the stored force; wb_arad: d arad_ref
 //! along x1 (radial on the cubed sphere: no torque); wb_arad_md: d times the stored
 //! acceleration; else 0.  The gas then takes the residual of the radiation force.

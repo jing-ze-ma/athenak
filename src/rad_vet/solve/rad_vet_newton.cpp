@@ -186,7 +186,7 @@ void RadiationVet::AdvectiveCoefficients() {
   auto uh = fl.u0;
   auto w = cln_w;
   SolveArgs x = MakeArgs(), xa = x;
-  // staggered on the cubed sphere: Cartesian (FaceFrameGasMomentum)
+  // cubed sphere: Cartesian (FaceFrameGasMomentum)
   const bool sc = x.cub;
   xa.cub = false;
 
@@ -405,7 +405,7 @@ Real RadiationVet::NewtonUpdate() {
     cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, cln_tol_nl), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
-  // staggered: the ghosts of the new E_k, for the velocity update and the next RHS
+  // the ghosts of the new E_k, for the velocity update and the next RHS
   if (cln_feedback) GhostFill(cln_w, CLW_EK, 1, 0, 1);
   return change;
 }
@@ -466,7 +466,7 @@ Real RadiationVet::VelocityUpdate() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceDrag
-//! \brief staggered, gas coupling: the gas velocity implicit in the
+//! \brief gas coupling: the gas velocity implicit in the
 //! face momentum, eliminated face by face so the E solve stays scalar.  A change dm_f of
 //! face f's momentum moves its two half cells (mass rho_c/2, share wt_c = chi_c/(chi_L +
 //! chi_R)) by dv_c = 2 wt_c dm_f/rho_c, and the advective flux by (1 - theta) dA_f =
@@ -554,7 +554,7 @@ void RadiationVet::CopyIterate() {
 
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::CountUnrealizable
-//! \brief staggered: realizability of the solution X beyond the solver tolerance (10
+//! \brief realizability of the solution X beyond the solver tolerance (10
 //! solver_tol max|B|).  R1: cells with E < 0 (cln_nr1); R2: interior faces whose flux
 //! exceeds c E of the donor (cln_nr2).  Returns cln_nr1 + cln_nr2.
 
@@ -617,7 +617,7 @@ int RadiationVet::CountUnrealizable() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceBracket
-//! \brief staggered closure_consistency: the bracket C_f = w (F_ray,f - Phi_f(J)) of
+//! \brief the gd consistency tilt: the bracket C_f = w (F_ray,f - Phi_f(J)) of
 //! every interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper
 //! cell), Phi_f(J) the flux of the rays' own J, so Phi(J) + C = (1 - w) Phi(J) + w F_ray.
 //! Lagged (fixed in the solve), energy flux only.  It enters the streaming share as flux

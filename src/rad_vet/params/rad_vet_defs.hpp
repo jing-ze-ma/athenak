@@ -36,7 +36,7 @@ struct MgLevel;  // rad_vet_args.hpp
 
 //! \struct WorkVec
 //! \brief the clean work vectors cln_w (CLW_*): slots n < ns in s, the layout's own
-//! slots in o (n - ns; staggered: in mem_arena, MemArenaSeal)
+//! slots in o (n - ns; in mem_arena, MemArenaSeal)
 
 struct WorkVec {
   DvceArray5D<Real> s, o;
@@ -76,11 +76,11 @@ constexpr int CLG_X = 9;     // cell centroid
 constexpr int CLG_R = 12;    // r_hat of the cell centre (the hydro's, hydro_am.hpp)
 constexpr int CLG_E = 15;    // the hydro's unit panel tangents e_xi, e_eta (+3)
 constexpr int CLG_M = 21;    // first moment int x dA of the lower x2, x3 face (+3)
-constexpr int CLG_F = 27;    // staggered, exchanged: normal of the lower x2 face, volume
+constexpr int CLG_F = 27;    // exchanged: normal of the lower x2 face, volume
                              // (+3), normal of the lower x3 face (+4), MeshBlock gid (+7)
-constexpr int CLG_A = 35;    // staggered, exchanged: mean area of the two faces of family
+constexpr int CLG_A = 35;    // exchanged: mean area of the two faces of family
                              // x1, x2, x3 (+2), AreaStream
-constexpr int CLG_Q = 38;    // staggered: face family and orientation in the owner's axes
+constexpr int CLG_Q = 38;    // face family and orientation in the owner's axes
                              // (CsSlotQ), 4 bits per x2 (low) and x3 face
 constexpr int CLG_NV = 39;
 constexpr int CLG_NA = 25;   // components of CsGeoArrays::a
@@ -218,7 +218,7 @@ constexpr int VET_OPAC_TABLE    = 3;   // stellar Rosseland + Planck tables
 constexpr int VET_FREF_NONE    = 0;
 constexpr int VET_FREF_WB_ARAD = 1;
 constexpr int VET_FREF_CLEAN   = 2;   // its own force of the first solve
-// wb_arad_md: staggered, steady-start force in every direction (cln_fref)
+// wb_arad_md: steady-start force in every direction (cln_fref)
 constexpr int VET_FREF_WB_MD   = 3;
 
 //----------------------------------------------------------------------------------------

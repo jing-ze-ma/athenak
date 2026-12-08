@@ -86,7 +86,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CsLateralStress
-//! \brief staggered, cubed sphere: for E in work vector e, the lateral stress sums of
+//! \brief cubed sphere: for E in work vector e, the lateral stress sums of
 //! every cell and face family q, Y_q = 1/4 sum over its two faces of A n.(P' - P), P = D
 //! E (Cartesian, n outward, P' of the cell across; one-sided where a side's ghosts do not
 //! carry the field, TransSide).  A face's F_n changes by n.div P of its half cells:

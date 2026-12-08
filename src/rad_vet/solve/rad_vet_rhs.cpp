@@ -457,7 +457,7 @@ void RadiationVet::OldVector() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceDonor
-//! \brief staggered: the off-diagonal stress flux of each face,
+//! \brief the off-diagonal stress flux of each face,
 //! C = -(1-w) theta h c^2 d_t(D_nt E) (FaceCross), of the iterate E_k enters the
 //! pass as a donor-cell coefficient, C(E) -> q E_donor, q = C(E_k)/E_k,donor, |q| <= c.
 //! q adds to al (>= 0) or ar (<= 0) only, so the operator stays an M-matrix for any D, h:

@@ -246,7 +246,7 @@ void RadiationVet::PreconditionerSetup() {
 
 //----------------------------------------------------------------------------------------
 //! \fn MgLevel RadiationVet::GetMgLevel
-//! \brief level l of the staggered mg: 0 the mesh (cln_w), l > 0 cln_mg[l-1]; scalar
+//! \brief level l of the mg: 0 the mesh (cln_w), l > 0 cln_mg[l-1]; scalar
 //! rows in cln_w's slot order (AM, A0, AP, scratch) on every level
 
 MgLevel RadiationVet::GetMgLevel(const int l) {
@@ -286,7 +286,7 @@ MgLevel RadiationVet::GetMgLevel(const int l) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CoarseSetup
-//! \brief coarse rows of the staggered mg, Galerkin R A P: P constant over 2 x 2 (x2,x3)
+//! \brief coarse rows of the mg, Galerkin R A P: P constant over 2 x 2 (x2,x3)
 //! aggregates at fixed x1 within a MeshBlock, R = P^T; in-aggregate couplings go onto
 //! the diagonal.  Curved meshes: the mesh rows weighted by cell volume
 
@@ -505,7 +505,7 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VCycle
-//! \brief u(dst) = M^{-1} u(src) on level l of the staggered mg: z0 = red-black x1-line
+//! \brief u(dst) = M^{-1} u(src) on level l of the mg: z0 = red-black x1-line
 //! sweep, r1 = R (r - A z0) (volume-weighted on curved meshes), z = z0 + P z1 with z1
 //! from level l+1; the coarsest level only sweeps.  solver_sweep: &1 a second even
 //! pass, &2 a post-sweep (odd, then even)
