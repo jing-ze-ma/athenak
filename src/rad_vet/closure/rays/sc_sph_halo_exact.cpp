@@ -564,13 +564,8 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         Kokkos::parallel_for("vet_vgd_hxb_mark", Kokkos::RangePolicy<>(ex_, 0,
                                                                        vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
-          int t = L_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
+          int d, m, k, j;
+          ScShCode(L_(c), n, nkj, nj, ks, js, d, m, k, j);
           auto mkf = [&](const int iu, const int ka, const int kb, const int ja,
                          const int jb, const int dr) {
             if (iu != i) {return;}

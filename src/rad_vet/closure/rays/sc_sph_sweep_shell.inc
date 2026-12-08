@@ -335,13 +335,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         KOKKOS_LAMBDA(const int c) {
           const bool sb = (c >= nP);
           if (!sb && c >= nA) {return;}
-          int t = sb ? LB_(c - nP) : LA_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
+          int d, m, k, j;
+          ScShCode(sb ? LB_(c - nP) : LA_(c), n, nkj, nj, ks, js, d, m, k, j);
           (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
         });
       } else {
@@ -351,13 +346,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         KOKKOS_LAMBDA(const int c) {
           const bool sb = (c >= nP);
           if (!sb && c >= nA) {return;}
-          int t = sb ? LB_(c - nP) : LA_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
+          int d, m, k, j;
+          ScShCode(sb ? LB_(c - nP) : LA_(c), n, nkj, nj, ks, js, d, m, k, j);
           (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
         });
       }
@@ -382,24 +372,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #define VET_VGD_GF(...)                                                       \
       if (bq_ != nullptr) {                                               \
         Kokkos::parallel_for(name, __VA_ARGS__, KOKKOS_LAMBDA(const int c) { \
-          int t = L_(c);                                                  \
-          const int d = t % n;                                            \
-          t /= n;                                                         \
-          const int m = t/nkj;                                            \
-          t -= m*nkj;                                                     \
-          const int k = ks + t/nj;                                        \
-          const int j = js + (t % nj);                                    \
+          int d, m, k, j;                                                 \
+          ScShCode(L_(c), n, nkj, nj, ks, js, d, m, k, j);                \
           (*bq_)(m, k, j, d, i, l, f_);                                   \
         });                                                               \
       } else {                                                            \
         Kokkos::parallel_for(name, __VA_ARGS__, KOKKOS_LAMBDA(const int c) { \
-          int t = L_(c);                                                  \
-          const int d = t % n;                                            \
-          t /= n;                                                         \
-          const int m = t/nkj;                                            \
-          t -= m*nkj;                                                     \
-          const int k = ks + t/nj;                                        \
-          const int j = js + (t % nj);                                    \
+          int d, m, k, j;                                                 \
+          ScShCode(L_(c), n, nkj, nj, ks, js, d, m, k, j);                \
           (*bp_)(m, k, j, d, i, l, f_);                                   \
         });                                                               \
       }
@@ -503,13 +483,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
             lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
-          int t = L_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
+          int d, m, k, j;
+          ScShCode(L_(c), n, nkj, nj, ks, js, d, m, k, j);
           // (the block's own cut: several MeshBlocks along x1, a level above the cut reads
           // its x1 ghost shell)
           auto mkf = [&](const int iu, const int ka, const int kb, const int ja,

@@ -89,6 +89,20 @@ static void ScBandAt(int ad, const int c2, const int c3, const int nv, int &m, i
   m = ad/nv;
 }
 
+//! \fn void ScShCode
+//! \brief a shell list code t = (m nkj + (k - ks) nj + j - js) n + d, decoded
+
+KOKKOS_INLINE_FUNCTION
+static void ScShCode(int t, const int n, const int nkj, const int nj, const int ks,
+                     const int js, int &d, int &m, int &k, int &j) {
+  d = t % n;
+  t /= n;
+  m = t/nkj;
+  t -= m*nkj;
+  k = ks + t/nj;
+  j = js + (t % nj);
+}
+
 KOKKOS_INLINE_FUNCTION
 static void ScIpcWaitGE(const long long *f, const long long target, int *err) {
 #if defined(__CUDA_ARCH__)
