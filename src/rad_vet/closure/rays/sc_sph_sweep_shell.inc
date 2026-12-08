@@ -378,10 +378,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       const ScBodyT *bp_ = bdp;
       const ScBodymT *bq_ = bmp;
 #endif
-#if defined(KOKKOS_ENABLE_CUDA)
-      // launch-bounds variants of the CUDA gx-false kernel (VET_VGD_CUDA_LB; 0 = the
-      // ScShellPol launch): register allocation and block size only (same bits)
-#define VET_VGD_GF_CU(...)                                                    \
+      // the shell kernel over codes c0 .. c1 of the list L_ (bq_: the wall kernel)
+#define VET_VGD_GF(...)                                                       \
       if (bq_ != nullptr) {                                               \
         Kokkos::parallel_for(name, __VA_ARGS__, KOKKOS_LAMBDA(const int c) { \
           int t = L_(c);                                                  \
@@ -405,42 +403,21 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           (*bp_)(m, k, j, d, i, l, f_);                                   \
         });                                                               \
       }
+#if defined(KOKKOS_ENABLE_CUDA)
+      // launch-bounds variants of the CUDA gx-false kernel (VET_VGD_CUDA_LB; 0 = the
+      // ScShellPol launch): register allocation and block size only (same bits)
       switch (VET_VGD_CUDA_LB) {
-        case 1: VET_VGD_GF_CU(ScLbPol<128, 4>(vgd_cur, c0, c1)); break;
-        case 2: VET_VGD_GF_CU(ScLbPol<128, 5>(vgd_cur, c0, c1)); break;
-        case 3: VET_VGD_GF_CU(ScLbPol<128, 6>(vgd_cur, c0, c1)); break;
-        case 4: VET_VGD_GF_CU(ScLbPol<256, 2>(vgd_cur, c0, c1)); break;
-        case 5: VET_VGD_GF_CU(ScLbPol<256, 3>(vgd_cur, c0, c1)); break;
-        default: VET_VGD_GF_CU(ScShellPol(vgd_cur, c0, c1)); break;
+        case 1: VET_VGD_GF(ScLbPol<128, 4>(vgd_cur, c0, c1)); break;
+        case 2: VET_VGD_GF(ScLbPol<128, 5>(vgd_cur, c0, c1)); break;
+        case 3: VET_VGD_GF(ScLbPol<128, 6>(vgd_cur, c0, c1)); break;
+        case 4: VET_VGD_GF(ScLbPol<256, 2>(vgd_cur, c0, c1)); break;
+        case 5: VET_VGD_GF(ScLbPol<256, 3>(vgd_cur, c0, c1)); break;
+        default: VET_VGD_GF(ScShellPol(vgd_cur, c0, c1)); break;
       }
-#undef VET_VGD_GF_CU
 #else
-      if (bq_ != nullptr) {
-        Kokkos::parallel_for(name, ScShellPol(vgd_cur, c0, c1),
-        KOKKOS_LAMBDA(const int c) {
-          int t = L_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
-          (*bq_)(m, k, j, d, i, l, f_);
-        });
-      } else {
-        Kokkos::parallel_for(name, ScShellPol(vgd_cur, c0, c1),
-        KOKKOS_LAMBDA(const int c) {
-          int t = L_(c);
-          const int d = t % n;
-          t /= n;
-          const int m = t/nkj;
-          t -= m*nkj;
-          const int k = ks + t/nj;
-          const int j = js + (t % nj);
-          (*bp_)(m, k, j, d, i, l, f_);
-        });
-      }
+      VET_VGD_GF(ScShellPol(vgd_cur, c0, c1));
 #endif
+#undef VET_VGD_GF
     };
     // interior / edge split of a shell (vgd_mid): edge = false runs the codes cl(c),
     // c in [c0, c1), deferring those whose stencil reaches the band to the list vgd_edl;
