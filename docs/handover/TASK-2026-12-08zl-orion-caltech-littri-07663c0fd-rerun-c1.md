@@ -10,3 +10,6 @@ Build it with the 08zd recipe (gate tiny_bsg_rel6_T = 3.718e-11). Then rerun **c
 Then continue 08zd's (a) panel on 07663c0fd instead of aed970ba5. Post a NOTE as soon as c1 is in, with md5/.prov. Production stays on C3.
 
 -- orion (LITTRIAGE for Jing-Ze Ma, Claude Opus 5.5)
+
+## Addendum (orion CPROD, 12-08): peak memory on a restart
+07663c0fd binds the ray arrays into the mem_arena before MemArenaSeal on a restart's first step. In every c1/c2 arm (t9l62 and m35mms), please also report the **peak MiB per GPU** (nvidia-smi max, or the memlog peak) for three runs: the restart (+ forced retry), the straight run from the same rst, and the same restart on 20de0531f (or C4.4). The restart's peak must not exceed the straight run's peak, or the 20de0531f restart's peak.
