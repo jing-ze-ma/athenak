@@ -390,10 +390,10 @@ sphere; `shell_force_cs` (`flux_balance_lat`) does.
 The face terms are second order in space by design. What the tests measure:
 
 - Time, deck D (spherical shell, kinematic gas, dt halved from 1/16 to 1/256 on a fixed
-  grid; the `order_time` test): the successive orders are 1.62, 1.67, 1.75 (E), 1.64, 1.67,
-  1.75 (F_r) and 1.55, 1.67, 1.76 (T), rising towards 2; the finest run's errors are
-  2.06e-5 (E), 4.48e-5 (F_r) and 4.38e-6 (T). Both stages take the closure on the line
-  through two converged stage-1 sets.
+  grid): the successive orders are 1.57, 1.61, 1.84 (E), 1.50, 1.52, 1.81 (F_r) and 1.34,
+  1.43, 1.83 (T), below 2 on the whole ladder. The finest pair differs by 3.15e-5 (E),
+  1.68e-4 (F_r) and 6.9e-6 (T). The loss is attributed to the weight 1/(1 + z), z = c dt/dx,
+  of the stage-2 closure line (not measured on this release).
 - Grid and time step together, a linear radiation-hydro wave (N = 16 ... 128): the orders are
   2.12, 2.26 (E) and 1.48, 1.95 (v); the finest pair differs by 4.36e-3 (E) and 9.81e-3 (v).
 
