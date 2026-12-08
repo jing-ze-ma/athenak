@@ -250,6 +250,29 @@ void CsFamily(const SolveArgs &x, const int m, const int k, const int j, const i
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void CsDragDir
+//! \brief cubed sphere: the direction CellMomentumChange gives the gas's drag v of cell
+//! (k,j,i) (linear in v), as CsVector: the part along the x1 faces' normal K (the cell's
+//! solid-angle centroid) goes along r_hat, c/(K.r_hat), in the meridional plane; the phi
+//! part and L_z stay exact
+
+KOKKOS_INLINE_FUNCTION
+void CsDragDir(const SolveArgs &x, const int m, const int k, const int j, const int i,
+               Real v[3]) {
+  Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
+  CsFrame(x, m, k, j, i, q);
+  for (int c = 0; c < 3; ++c) {
+    for (int b = 0; b < 2; ++b) kc[b] += x.g.At<CLG_N>(m,c,k,j,i)*q[b][c];
+    for (int b = 0; b < 3; ++b) f[b] += v[c]*q[b][c];
+  }
+  const Real kn = std::sqrt(kc[0]*kc[0] + kc[1]*kc[1]);
+  const Real a = (f[0]*kc[0] + f[1]*kc[1])/kn;
+  f[0] += a*(kn/kc[0] - kc[0]/kn);
+  f[1] -= a*kc[1]/kn;
+  for (int d = 0; d < 3; ++d) v[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RayFlux
 //! \brief rays' flux factor h = H/J from s_b = h+_b + h-_b: s; cubed sphere: solves
 //! n_b . h = s_b (CsFamily normals)
@@ -514,21 +537,7 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
     dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.hrf(m,d,k,j,i) - ae)/x.c;
     if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
-  if (x.cub) {   // (as CsVector: the part along the x1 faces' normal K (the cell's
-    // solid-angle centroid) goes along r_hat, c/(K.r_hat), in the meridional plane:
-    // the phi part and L_z stay exact)
-    Real q[3][3], kc[2] = {0.0, 0.0}, f[3] = {0.0, 0.0, 0.0};
-    CsFrame(x, m, k, j, i, q);
-    for (int c = 0; c < 3; ++c) {
-      for (int b = 0; b < 2; ++b) kc[b] += x.g.At<CLG_N>(m,c,k,j,i)*q[b][c];
-      for (int b = 0; b < 3; ++b) f[b] += dm[c]*q[b][c];
-    }
-    const Real kn = std::sqrt(kc[0]*kc[0] + kc[1]*kc[1]);
-    const Real a = (f[0]*kc[0] + f[1]*kc[1])/kn;
-    f[0] += a*(kn/kc[0] - kc[0]/kn);
-    f[1] -= a*kc[1]/kn;
-    for (int d = 0; d < 3; ++d) dm[d] = f[0]*q[0][d] + f[1]*q[1][d] + f[2]*q[2][d];
-  }
+  if (x.cub) CsDragDir(x, m, k, j, i, dm);
   // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
   // test has the terms' scale, not the net force's)
   for (int d = 0; d < 3; ++d) {
@@ -547,7 +556,8 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
 //! B ct E A dv (ct = chi_T/c, B = 1/(q + ct + w sw) with its thin share w; w = 1: F = c E g,
-//! B = 0), so CellMomentumChange's dm moves by -G A dv, G = h ct E (1 - B ct)
+//! B = 0), so CellMomentumChange's dm moves by -G P A dv, G = h ct E (1 - B ct) (P: cs
+//! CsDragDir, else 1)
 
 KOKKOS_INLINE_FUNCTION
 Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const int j,

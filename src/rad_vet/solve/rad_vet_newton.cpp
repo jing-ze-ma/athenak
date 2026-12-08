@@ -92,16 +92,17 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
              i))))/e));
   }
   // the gas velocity eliminated from the cell F rows exactly (as FaceDrag's faces): the
-  // rows' dm(v) = dmv - G A (v - v_k), A = 1 + D, so rho v = p + dm(v) is the 3x3 local
-  // solve (d + G A) dv = dm - dm_k; the stiff drag at any R in one pass (Picard: -R)
+  // rows' dm(v) = dmv - G P A (v - v_k), A = 1 + D (cs: P CsDragDir), so rho v = p + dm(v)
+  // is the 3x3 local solve (d + G P A) dv = dm - dm_k; the stiff drag at any R in one pass
   const Real gs = (cap || x.vzero) ? 0.0 : DragSlope(xh, CLW_EK, m, k, j, i);
   if (gs > 0.0) {
     Real a[3][3], r[3];
-    for (int b = 0; b < 3; ++b) {
-      for (int c = 0; c < 3; ++c) {
-        a[b][c] = gs*((b == c) + DiagD(xh, b, c, m, k, j, i)) + ((b == c) ? d : 0.0);
-      }
-      r[b] = dn[b] - x.w(m,CLW_DM+b,k,j,i);
+    for (int c = 0; c < 3; ++c) {   // (column c: G P A e_c + d e_c)
+      Real pa[3];
+      for (int b = 0; b < 3; ++b) pa[b] = (b == c) + DiagD(xh, b, c, m, k, j, i);
+      if (xh.cub) CsDragDir(xh, m, k, j, i, pa);
+      for (int b = 0; b < 3; ++b) a[b][c] = gs*pa[b] + ((b == c) ? d : 0.0);
+      r[c] = dn[c] - x.w(m,CLW_DM+c,k,j,i);
     }
     const Real c0 = a[1][1]*a[2][2] - a[1][2]*a[2][1], c1 = a[1][2]*a[2][0] -
                     a[1][0]*a[2][2], c2 = a[1][0]*a[2][1] - a[1][1]*a[2][0];
