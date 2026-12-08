@@ -363,7 +363,7 @@ block of `<rad_vet>`, `<time>` and `<hydro>` lines. The ones that matter for thi
   added in later versions; always read the header.
 - `Phi` in L_midE/L_intE is the flux of the step's last solve as stored for the next step's
   first slope (`t2pf1`). This follows the code comment and the write path in
-  `WriteBack` (`src/rad_vet/rad_vet_update.cpp`); it was not checked against a dump.
+  `WriteBack` (`src/rad_vet/solve/rad_vet_update.cpp`); it was not checked against a dump.
 - That `E_hflx` contains the potential-energy flux rho v Phi_grav (so that Etot closes with
   etotgrav) follows from the conserved-energy flux the hydro uses; it was not traced line by
   line.

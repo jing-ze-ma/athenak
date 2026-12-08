@@ -71,7 +71,8 @@ Paths are relative to `src/rad_vet/`.
 |---|---|
 | `rad_vet_tasks.cpp` | Task list, the radiation solve as named steps |
 | `rad_vet.cpp`, `rad_vet.hpp` | Constructor; the class |
-| `rad_vet_update.cpp`, `rad_vet_newdt.cpp` | Write-back; time step, signal speed for the hydrodynamics |
+| `rad_vet_newdt.cpp` | Time step, signal speed for the hydrodynamics |
+| `solve/rad_vet_update.cpp` | Write-back of a solve (`WriteBack`), its verdict (`VerdictState`) |
 | `solve/rad_vet_imex.cpp` | Stages of a step, backward-Euler step, restore after a failed stage |
 | `solve/rad_vet_rhs.cpp`, `solve/rad_vet_newton.cpp`, `solve/rad_vet_solver.cpp` | Start of a stage, right-hand side; the passes (first iterate, gas temperature, momentum and the face drag, stop test); operator, preconditioner, BiCGStab |
 | `solve/rad_vet_flux.cpp`, `solve/rad_vet_flux.hpp` | Cell fluxes from the half-range face fluxes (`HrCellFlux`), the face energy flux at the write-back (`HrFaceF`), the energy and momentum books (`HrBooks`); the faces' momentum flux, lever and curvature term (device) |
