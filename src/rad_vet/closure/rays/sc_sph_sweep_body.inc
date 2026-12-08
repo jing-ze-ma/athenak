@@ -9,15 +9,14 @@
 //! costs the default kernel nothing. Needs VET_VGD_BODY_NAME and VET_VGD_BODY_MIR.
 //! Returns true for an item deferred by dfr (bool or std::false_type): its stencil
 //! reaches the band, which an exchange still in flight fills (interior / edge split,
-//! RadiationVet::vgd_mid); vec: an S > 1 csc item on its lanes (CscBin).  With
-//! VET_VGD_SWEEP_SLAB (sc_sph_sweep_shell.inc) the Cartesian slab's geometry, x1 ends
-//! and face scalars.
+//! RadiationVet::vgd_mid). With VET_VGD_SWEEP_SLAB (sc_sph_sweep_shell.inc) the
+//! Cartesian slab's geometry, x1 ends and face scalars.
 
 // nvcc rejects generic __host__ __device__ lambdas: on CUDA the arguments are plain bools
 #if defined(KOKKOS_ENABLE_CUDA) && defined(VET_VGD_BODY_GX0)
       auto VET_VGD_BODY_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                             const int d, const int i, const int l,
-                                            const bool dfr, const bool vec) -> bool {
+                                            const bool dfr) -> bool {
 #else
 #if defined(KOKKOS_ENABLE_CUDA)
 #define VET_VGD_TT bool
@@ -26,8 +25,7 @@
 #endif
       auto VET_VGD_BODY_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                             const int d, const int i, const int l,
-                                            const VET_VGD_TT dfr,
-                                            const VET_VGD_TT vec) -> bool {
+                                            const VET_VGD_TT dfr) -> bool {
 #undef VET_VGD_TT
 #endif
         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
@@ -132,7 +130,7 @@
           const Real p2 = fmax(r*r - zr*zr, 0.0);
           const Real ch0 = exp(csx(m,0,k,j,i));
           const Real s0 = exp(csx(m,1,k,j,i));
-          Real iv, dst = 0.0;   // (dst: the segment's chord, hrflux_rays_td)
+          Real iv, dst = 0.0;   // (dst: the segment's chord, ScTdK)
 #if VET_VGD_SWEEP_SLAB
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
           // from the periodic image of the other end (img)
@@ -522,13 +520,12 @@
 #endif
             }
           }
-          // (hrflux_rays_td: the step as implicit upwind on the characteristic over the
-          // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt): I = (I_sc + q l
-          // g)/(1 + q l a), g = I^n_d, a = 1 (BDF2: g = (1 + om) I^n - om^2/(1 + om) I^{n-1},
-          // a = a0, the history clipped where g < 0 as csc_bdf2's, counted; g = S where the
-          // last accepted build did not sweep the point). Its fixed point
-          // is the steady I_sc; thick: (chi S + q g)/(chi + q a); only this point's I^n read;
-          // tdq_ < 0: a build between accepted steps, I = I^n itself)
+          // (the time-dependent step, implicit upwind on the characteristic over the
+          // segment's memory l = (1 - e^{-chi_0 ds})/chi_0, q = 1/(c dt):
+          // I = (I_sc + q l g)/(1 + q l), g = I^n_d (S where the last accepted build did
+          // not sweep the point). Its fixed point is the steady I_sc; thick:
+          // (chi S + q g)/(chi + q); only this point's I^n read; q < 0: a build between
+          // accepted steps, I = I^n itself)
           iv = tdk_.Step(iv, ch0, dst, s0, m, d, k, j, i);
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0

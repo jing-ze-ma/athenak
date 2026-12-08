@@ -23,7 +23,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
   auto vi_ = vgd_i;
-  const ScTdK tdk_ = ScTd();   // (hrflux_rays_td: the point step, q = 0 steady)
+  const ScTdK tdk_ = ScTd();   // (the time-dependent point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mrt;
@@ -343,7 +343,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          (*(sb ? qb : qa))(m, k, j, d, i, l, f_, f_);   // one body: one call site
+          (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
         });
       } else {
         const auto *qa = xa0;
@@ -359,7 +359,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          (*(sb ? qb : qa))(m, k, j, d, i, l, f_, f_);   // one body: one call site
+          (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
         });
       }
     };
@@ -392,7 +392,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
-          (*bq_)(m, k, j, d, i, l, f_, f_);                               \
+          (*bq_)(m, k, j, d, i, l, f_);                                   \
         });                                                               \
       } else {                                                            \
         Kokkos::parallel_for(name, __VA_ARGS__, KOKKOS_LAMBDA(const int c) { \
@@ -403,7 +403,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;                                                     \
           const int k = ks + t/nj;                                        \
           const int j = js + (t % nj);                                    \
-          (*bp_)(m, k, j, d, i, l, f_, f_);                               \
+          (*bp_)(m, k, j, d, i, l, f_);                                   \
         });                                                               \
       }
       switch (VET_VGD_CUDA_LB) {
@@ -426,7 +426,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          (*bq_)(m, k, j, d, i, l, f_, f_);
+          (*bq_)(m, k, j, d, i, l, f_);
         });
       } else {
         Kokkos::parallel_for(name, ScShellPol(vgd_cur, c0, c1),
@@ -438,7 +438,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           t -= m*nkj;
           const int k = ks + t/nj;
           const int j = js + (t % nj);
-          (*bp_)(m, k, j, d, i, l, f_, f_);
+          (*bp_)(m, k, j, d, i, l, f_);
         });
       }
 #endif
@@ -481,9 +481,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           int m, k, j, d;
           item(E_(c), m, k, j, d);
           if (bq_ != nullptr) {
-            (*bq_)(m, k, j, d, i, l, f_, f_);
+            (*bq_)(m, k, j, d, i, l, f_);
           } else {
-            (*bp_)(m, k, j, d, i, l, f_, f_);
+            (*bp_)(m, k, j, d, i, l, f_);
           }
         });
         return;
@@ -493,8 +493,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       KOKKOS_LAMBDA(const int c) {
         int m, k, j, d;
         item(L_(c), m, k, j, d);
-        const bool df = (bq_ != nullptr) ? (*bq_)(m, k, j, d, i, l, true, f_)
-                                         : (*bp_)(m, k, j, d, i, l, true, f_);
+        const bool df = (bq_ != nullptr) ? (*bq_)(m, k, j, d, i, l, true)
+                                         : (*bp_)(m, k, j, d, i, l, true);
         if (df) {E_(Kokkos::atomic_fetch_add(&En_(), 1)) = L_(c);}
       });
     };
