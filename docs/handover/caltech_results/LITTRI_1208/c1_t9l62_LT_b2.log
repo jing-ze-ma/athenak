@@ -1,0 +1,339 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+### NOTE: parameter 'final_restart' in block 'job' is absent from the restart's input: added from the command line (= false)
+
+Root grid = 1 x 2 x 4 MeshBlocks
+Total number of MeshBlocks = 8
+Number of logical  levels of refinement = 2 (3 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 2 MeshBlocks, cost = 2
+  Rank = 1: 2 MeshBlocks, cost = 2
+  Rank = 2: 2 MeshBlocks, cost = 2
+  Rank = 3: 2 MeshBlocks, cost = 2
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 3.26704e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.793633  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 8.10636e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.326  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=6.9466e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=3.26704e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=8.10636e-09 rho_unit_cgs=1
+<rad_vet> restart: applied face fluxes fax* (3 slabs) restored
+star_vet: IC column T(rho,eint)/T_col - 1: max 4.44089e-16 at r = 1.80607e+12 (star_ic_eint_from_t = true)
+star_vet: column inside the tables: log10 rho -18.4437 .. -3.8562, log10 T 4.33189 .. 6.2452
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from no stored numbers in the restart file: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 7.40338e+27, F_in = 6.9466e+13, tau(r_in) = 7.78158e+06, r_int (tau = 1) = 6.52547e+12, r_top = 5.63216e+13, sponge rate = 0 above r = 6.52547e+12
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 8.1063567271e-09 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 6.9466003350e+13 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/solver_maxit = 200 (default 800) file
+  rad_vet/opacity = table (default const) file
+  rad_vet/vet_scatter = true (default false) file
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/newton_conv_max = 1e-05 (default 1e-07) file
+  rad_vet/lz_ledger = -2.414738460442248e+33 (default 0) restart
+  rad_vet/lz_ledger_k1 = 2.347048698284622e+29 (default 0) restart
+  rad_vet/ray_cut_now = 115 (default -1) restart
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 3.6e-19 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 1.0e-12 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 123359972487.0939 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 7.504290e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/sp_x2_periodic_image = true (default false) file
+  hydro/etotgrav = true (default false) file
+  hydro/floor_from_ekin = true (default false) file
+  time/nlim = 12535 (default -1) cmdline
+  time/dt_retry_grow = 1.1 (default 1.25) file
+  time/dt_retry_ngood = 20 (default 10) file
+  time/dt_retry_force_fac = 1.0 (default 0.5) cmdline
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (32 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=8.416487e+01 cycle=12534 time=1.036931e+06 dt=9.647408e+01
+<hydro> floor_audit cycle 12534 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12534 [refresh] cell-c2p 67108864 e_c<=0 0 kedom 1675 sub_tfloor 41 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12534 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<time> dt_retry checkpoint: 939 members, 299 Views (11 copied, 5.211185e+03 MB on rank 0): hyd.u0 7.440966e+02 hyd.w0 7.440966e+02 hyd.wder 2.976387e+02 hyd.wtemp 1.488193e+02 vet.f0x1 1.491066e+02 vet.f0x2 1.499299e+02 vet.f0x3 1.499299e+02 vet.t2k1 1.190555e+03 vet.t2pf1 4.464580e+02 vet.u0 5.952773e+02 vet.opac 5.952773e+02
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> clean_halo_direct: ON, rank 0 copies 786432 ghosts, sends 823296 cells, receives 823296 in 2 messages; on-rank ghosts by depth 262144 524288 786432
+CLEAN STIFFWORK cycle 12534 bdt 9.647408e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 9
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.661338e-16, |sum w n| 1.994932e-17, |sum w nn - I/3| 2.775558e-16 (rotated 1.110223e-16), 4th-moment anisotropy 2.498002e-16 (rotated 1.110223e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 57 cells (needed 57), per-shell depth mean 5.696875e+01
+<rad_vet> vet_gd_band_ring: compact intensities 1.710961e+01 GB + 3 band slots 3.541951e-01 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.746381e+01 GB on rank 0 (dense band 6.115768e+01 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 48678, direction maps exact 2657340 of 6133428 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.815691e+01 GB of solver and hydro scratch over the intensities
+### NOTE: mem_arena: no room for cln_hrrg 4.026532e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 1.326023e+02 MB per rank)
+CLEAN cycle 12534 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 12534 radial momentum added 2.418734e+26 |.| 3.156982e+29 (h 2.825660e+01) L_z to the rings 1.860291e+42
+HRFLUX face_f cycle 12534 gas force 2.9535233377e+35 9.8389671491e+32 -2.0845771643e+32
+### NOTE: mem_arena: no room for cln_lzw 1.488193e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.488193e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+CLEAN WBFCT cycle 12534 t2s 2 rounds 5 left 0 kept 1.456264e+38
+CLEAN XT cycle 12534 t2s 2 write-back closure 5.996e+00
+HRFLUX books cycle 12534 res_E 2.132e-19 res_p 9.917e-07 2.476e-04 5.979e-15
+CLEAN STIFFWORK cycle 12534 bdt 4.823704e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 6
+HRFLUX face_f cycle 12534 t2s 2 time2_face_fct limited 130716 cells
+CLEAN OLDVEC cycle 12534 t2s 3 eint<0 1825 (carried) E<0 0
+CLEAN cycle 12534 t2s 3 it 1 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 2
+HRFLUX thin share cycle 12534 radial momentum added 1.759567e+28 |.| 3.377559e+29 (h 2.825660e+01) L_z to the rings 1.860322e+42
+HRFLUX face_f cycle 12534 gas force 2.9526063801e+35 9.8491983067e+32 -2.1201995203e+32
+CLEAN WBFCT cycle 12534 t2s 3 rounds 7 left 0 kept 3.188838e+38
+CLEAN XT cycle 12534 t2s 3 write-back closure 5.851e+00
+CLEAN LZB cycle 12534 t2s 3 ledger -2.4410977443455666e+33
+HRFLUX books cycle 12534 res_E 5.396e-17 res_p 7.214e-05 2.345e-04 4.569e-15
+DT_RETRY cycle=12534 t=1.036931e+06 dt 9.647408e+01 -> 9.647408e+01 reason=forced resid=0.000000e+00 cut 1
+<rad_vet> wb_level bins: x1 shells
+CLEAN STIFFWORK cycle 12534 bdt 9.647408e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 9
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.661338e-16, |sum w n| 1.994932e-17, |sum w nn - I/3| 2.775558e-16 (rotated 1.110223e-16), 4th-moment anisotropy 2.498002e-16 (rotated 1.110223e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 57 cells (needed 57), per-shell depth mean 5.696875e+01
+<rad_vet> vet_gd_band_ring: compact intensities 1.710961e+01 GB + 3 band slots 3.541951e-01 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.746381e+01 GB on rank 0 (dense band 6.115768e+01 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 48678, direction maps exact 2657340 of 6133428 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.815691e+01 GB of solver and hydro scratch over the intensities
+cudaFree(arg_alloc_ptr) error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_CudaSpace.cpp:379
+Backtrace:
+cudaFree(arg_alloc_ptr) error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_CudaSpace.cpp:379
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e22f0d] 
+[0x1e242c3] 
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e22f0d] 
+[0x1e242c3] 
+[0x5a154d] 
+[0x1e1efaf] 
+[0x163d7a2] 
+[0x18c3b82] 
+[0x5a154d] 
+[0x1e1efaf] 
+[0x163d7a2] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7f19608295d0] 
+[0x7f4a6d6295d0] 
+[0x7f1960829680] __libc_start_main
+[0x57dcc5] 
+[0x7f4a6d629680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3500782] *** Process received signal ***
+[hpc-sm-02-04:3500784] *** Process received signal ***
+[hpc-sm-02-04:3500782] Signal: Aborted (6)
+[hpc-sm-02-04:3500782] Signal code:  (-6)
+[hpc-sm-02-04:3500784] Signal: Aborted (6)
+[hpc-sm-02-04:3500784] Signal code:  (-6)
+[hpc-sm-02-04:3500782] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f196083e730]
+[hpc-sm-02-04:3500784] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f4a6d63e730]
+[hpc-sm-02-04:3500782] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f196088ba6c]
+[hpc-sm-02-04:3500784] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f4a6d68ba6c]
+[hpc-sm-02-04:3500782] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f196083e686]
+[hpc-sm-02-04:3500782] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f1960828833]
+[hpc-sm-02-04:3500782] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3500782] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3500782] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e22f0d]
+[hpc-sm-02-04:3500782] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e242c3]
+[hpc-sm-02-04:3500782] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x5a154d]
+[hpc-sm-02-04:3500784] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f4a6d63e686]
+[hpc-sm-02-04:3500784] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f4a6d628833]
+[hpc-sm-02-04:3500784] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3500784] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3500784] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e22f0d]
+[hpc-sm-02-04:3500784] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e242c3]
+[hpc-sm-02-04:3500784] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x5a154d]
+[hpc-sm-02-04:3500784] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1efaf]
+[hpc-sm-02-04:3500784] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d7a2]
+[hpc-sm-02-04:3500784] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3500784] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3500784] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3500782] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1efaf]
+[hpc-sm-02-04:3500782] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d7a2]
+[hpc-sm-02-04:3500782] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3500782] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3500782] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3500782] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3500782] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3500782] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3500784] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3500784] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3500784] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3500784] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3500784] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3500784] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3500784] [20] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3500782] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3500782] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3500782] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3500782] [20] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3500782] [21] /lib64/libc.so.6(+0x295d0)[0x7f19608295d0]
+[hpc-sm-02-04:3500782] [22] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f1960829680]
+[hpc-sm-02-04:3500782] [23] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3500782] *** End of error message ***
+[hpc-sm-02-04:3500784] [21] /lib64/libc.so.6(+0x295d0)[0x7f4a6d6295d0]
+[hpc-sm-02-04:3500784] [22] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f4a6d629680]
+[hpc-sm-02-04:3500784] [23] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3500784] *** End of error message ***
+cudaFree(arg_alloc_ptr) error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_CudaSpace.cpp:379
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e22f0d] 
+[0x1e242c3] 
+[0x5a154d] 
+[0x1e1efaf] 
+[0x163d7a2] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7f05cf8295d0] 
+[0x7f05cf829680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3500785] *** Process received signal ***
+[hpc-sm-02-04:3500785] Signal: Aborted (6)
+[hpc-sm-02-04:3500785] Signal code:  (-6)
+[hpc-sm-02-04:3500785] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f05cf83e730]
+[hpc-sm-02-04:3500785] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f05cf88ba6c]
+[hpc-sm-02-04:3500785] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f05cf83e686]
+[hpc-sm-02-04:3500785] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f05cf828833]
+[hpc-sm-02-04:3500785] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3500785] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3500785] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e22f0d]
+[hpc-sm-02-04:3500785] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e242c3]
+[hpc-sm-02-04:3500785] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x5a154d]
+[hpc-sm-02-04:3500785] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1efaf]
+[hpc-sm-02-04:3500785] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d7a2]
+[hpc-sm-02-04:3500785] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3500785] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3500785] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3500785] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3500785] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3500785] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3500785] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3500785] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3500785] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3500785] [20] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3500785] [21] /lib64/libc.so.6(+0x295d0)[0x7f05cf8295d0]
+[hpc-sm-02-04:3500785] [22] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f05cf829680]
+[hpc-sm-02-04:3500785] [23] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3500785] *** End of error message ***
+cudaFree(arg_alloc_ptr) error( cudaErrorIllegalAddress): an illegal memory access was encountered /resnick/groups/carnegie_poc/jingze/wt_orion1121/hrfLT/kokkos/core/src/Cuda/Kokkos_CudaSpace.cpp:379
+Backtrace:
+[0x1e1f2b3] 
+[0x1dffeb7] 
+[0x1e27389] 
+[0x1e22f0d] 
+[0x1e242c3] 
+[0x5a154d] 
+[0x1e1efaf] 
+[0x163d7a2] 
+[0x18c3b82] 
+[0x16402e2] 
+[0x1643d85] 
+[0x17b468f] 
+[0x188c45c] 
+[0x85225c] 
+[0x1750d59] 
+[0x175e039] 
+[0x85b6d7] 
+[0x50aaf7] 
+[0x7f553fc295d0] 
+[0x7f553fc29680] __libc_start_main
+[0x57dcc5] 
+[hpc-sm-02-04:3500783] *** Process received signal ***
+[hpc-sm-02-04:3500783] Signal: Aborted (6)
+[hpc-sm-02-04:3500783] Signal code:  (-6)
+[hpc-sm-02-04:3500783] [ 0] /lib64/libc.so.6(+0x3e730)[0x7f553fc3e730]
+[hpc-sm-02-04:3500783] [ 1] /lib64/libc.so.6(+0x8ba6c)[0x7f553fc8ba6c]
+[hpc-sm-02-04:3500783] [ 2] /lib64/libc.so.6(raise+0x16)[0x7f553fc3e686]
+[hpc-sm-02-04:3500783] [ 3] /lib64/libc.so.6(abort+0xd3)[0x7f553fc28833]
+[hpc-sm-02-04:3500783] [ 4] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1dffec6]
+[hpc-sm-02-04:3500783] [ 5] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e27389]
+[hpc-sm-02-04:3500783] [ 6] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e22f0d]
+[hpc-sm-02-04:3500783] [ 7] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e242c3]
+[hpc-sm-02-04:3500783] [ 8] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x5a154d]
+[hpc-sm-02-04:3500783] [ 9] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1e1efaf]
+[hpc-sm-02-04:3500783] [10] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x163d7a2]
+[hpc-sm-02-04:3500783] [11] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x18c3b82]
+[hpc-sm-02-04:3500783] [12] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x16402e2]
+[hpc-sm-02-04:3500783] [13] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1643d85]
+[hpc-sm-02-04:3500783] [14] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x17b468f]
+[hpc-sm-02-04:3500783] [15] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x188c45c]
+[hpc-sm-02-04:3500783] [16] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85225c]
+[hpc-sm-02-04:3500783] [17] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x1750d59]
+[hpc-sm-02-04:3500783] [18] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x175e039]
+[hpc-sm-02-04:3500783] [19] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x85b6d7]
+[hpc-sm-02-04:3500783] [20] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x50aaf7]
+[hpc-sm-02-04:3500783] [21] /lib64/libc.so.6(+0x295d0)[0x7f553fc295d0]
+[hpc-sm-02-04:3500783] [22] /lib64/libc.so.6(__libc_start_main+0x80)[0x7f553fc29680]
+[hpc-sm-02-04:3500783] [23] /resnick/groups/carnegie_poc/jingze/wt_orion1121/bin/athena_hrfLT_aed970ba5[0x57dcc5]
+[hpc-sm-02-04:3500783] *** End of error message ***
+srun: error: hpc-sm-02-04: tasks 0,2-3: Aborted (core dumped)
+srun: error: hpc-sm-02-04: task 1: Aborted (core dumped)

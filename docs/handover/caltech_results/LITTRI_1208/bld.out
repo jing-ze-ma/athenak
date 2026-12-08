@@ -1,0 +1,7 @@
+BUILD hrfLT rc=0 wall=614 s TUs=279
+BUILD_OK hrfLT md5=ded4bfbc0bd674f5fa98a9bf815d2d37 prov=aed970ba57420237a4314eadba1a781fcafa5582
+GATE PASS hrfLT: athena_hrfLT_aed970ba5 md5 ded4bfbc node hpc-sm-02-04 pass1=3.718e-11 log date 12-07 18:21:32 end: Terminating on cycle limit
+BUILD hrfCT rc=0 wall=614 s TUs=279
+BUILD_OK hrfCT md5=8359e52ca197597d437bc43a06ea44d9 prov=20de0531f12664282ad52d7ef859fcd15c41c944
+GATE PASS hrfCT: athena_hrfCT_20de0531f md5 8359e52c node hpc-sm-02-04 pass1=3.718e-11 log date 12-07 18:32:09 end: Terminating on cycle limit
+BLD2 DONE

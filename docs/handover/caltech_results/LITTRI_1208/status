@@ -1,0 +1,39 @@
+2026-12-07 18:12:31 LT8ZD waiter start pid 3041618: waiting for BLD2 DONE
+2026-12-07 18:22:04 LT8ZD waiter start pid 3098693: waiting for BLD2 DONE
+2026-12-07 18:31:53 LT8ZD waiter start pid 3158102: waiting for BLD2 DONE
+2026-12-07 18:31:53 LT8ZD start
+2026-12-07 18:31:59 (c1) t9l62 LT straight start
+2026-12-07 18:32:04 (c1) t9l62 LT straight done: 2026-12-07 18:32:04 rc=126 end:  CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: 
+2026-12-07 18:32:05 (c1) t9l62 LT b1 start
+2026-12-07 18:32:11 (c1) t9l62 LT b1 done: 2026-12-07 18:32:11 rc=126 end:  CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: 
+2026-12-07 18:32:11 guard: (c1) t9l62 LT: b1 wrote no rst, b2 skipped
+2026-12-07 18:32:11 (c1) t9l62 LT: written rsts deleted
+2026-12-07 18:32:11 (c1) m35mms LT straight start
+2026-12-07 18:32:17 (c1) m35mms LT straight done: 2026-12-07 18:32:17 rc=126 end:  CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: 
+2026-12-07 18:32:17 (c1) m35mms LT b1 start
+2026-12-07 18:32:23 (c1) m35mms LT b1 done: 2026-12-07 18:32:23 rc=126 end:  CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: 
+2026-12-07 18:32:23 guard: (c1) m35mms LT: b1 wrote no rst, b2 skipped
+2026-12-07 18:32:23 (c1) m35mms LT: written rsts deleted
+2026-12-07 18:32:23 (c1 LT) DONE
+2026-12-07 18:32:24 (b) t9l62 LT straight start
+2026-12-07 18:32:30 (b) t9l62 LT straight done: 2026-12-07 18:32:30 rc=126 end:  CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: 
+2026-12-07 18:32:30 (b) t9l62 LT b1 start
+2026-12-07 18:32:45 runs 18:32 (c1 LT, b t9l62) were bogus: empty binary path (BN index bug), rc 126, moved to bogus_rc126_1832/; relaunch
+2026-12-07 18:32:45 LT8ZD waiter start pid 3165319: waiting for BLD2 DONE
+2026-12-07 18:32:45 LT8ZD start
+2026-12-07 18:32:46 (c1) t9l62 LT straight start
+2026-12-07 18:34:51 (c1) t9l62 LT straight done: 2026-12-07 18:34:51 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 1 SEGV 0 last: elapsed=1.109899e+02 cycle=12535 time=1.037028e+06 dt=9.647463e+01
+2026-12-07 18:34:51 (c1) t9l62 LT b1 start
+2026-12-07 18:39:30 (c1) t9l62 LT b1 done: 2026-12-07 18:39:30 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=2.651491e+02 cycle=12534 time=1.036931e+06 dt=9.647408e+01
+2026-12-07 18:39:30 (c1) t9l62 LT b2 start
+2026-12-07 18:41:16 (c1) t9l62 LT b2 done: 2026-12-07 18:41:16 rc=134 end:  CW 0 FATAL 0 DT_RETRY 1 SEGV 0 last: elapsed=8.416487e+01 cycle=12534 time=1.036931e+06 dt=9.647408e+01
+2026-12-07 18:41:16 (c1) t9l62 LT: written rsts deleted
+2026-12-07 18:41:22 (c1) m35mms LT straight start
+2026-12-07 18:42:10 (c1) m35mms LT straight done: 2026-12-07 18:42:10 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 1 SEGV 0 last: elapsed=3.463709e+01 cycle=26467 time=1.728111e+05 dt=4.537235e+00
+2026-12-07 18:42:10 (c1) m35mms LT b1 start
+2026-12-07 18:43:56 (c1) m35mms LT b1 done: 2026-12-07 18:43:56 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=9.133448e+01 cycle=26466 time=1.728066e+05 dt=4.532685e+00
+2026-12-07 18:43:56 (c1) m35mms LT b2 start
+2026-12-07 18:44:41 (c1) m35mms LT b2 done: 2026-12-07 18:44:40 rc=134 end:  CW 0 FATAL 0 DT_RETRY 1 SEGV 0 last: elapsed=2.659303e+01 cycle=26466 time=1.728066e+05 dt=4.532685e+00
+2026-12-07 18:44:41 (c1) m35mms LT: written rsts deleted
+2026-12-07 18:44:41 (c1 LT) DONE
+2026-12-07 18:44:41 (b) t9l62 LT straight start
