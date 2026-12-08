@@ -34,6 +34,52 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn void ScTop3
+//! \brief keep the three largest dd (b3, descending) and their directions r3
+
+static void ScTop3(const double dd, const int r, double b3[3], int r3[3]) {
+  if (dd > b3[0]) {
+    b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = b3[0]; r3[1] = r3[0];
+    b3[0] = dd; r3[0] = r;
+  } else if (dd > b3[1]) {
+    b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = dd; r3[1] = r;
+  } else if (dd > b3[2]) {
+    b3[2] = dd; r3[2] = r;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScBary3
+//! \brief weights w3 of m = (mx, my, mz) on the directions r3: barycentric (Cramer)
+//! when all >= 0, else inverse-angle from their cosines b3
+
+static void ScBary3(const std::vector<double> &d, const double mx, const double my,
+                    const double mz, const int r3[3], const double b3[3], double w3[3]) {
+  const double *u = &d[4*r3[0]], *v = &d[4*r3[1]], *x = &d[4*r3[2]];
+  auto det3 = [](const double *a, const double *b, const double *c) {
+    return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0])
+           + a[2]*(b[0]*c[1] - b[1]*c[0]);
+  };
+  const double mv[3] = {mx, my, mz};
+  const double dt0 = det3(u, v, x);
+  bool ok = std::fabs(dt0) > 1.0e-12;
+  double ww[3] = {0.0, 0.0, 0.0};
+  if (ok) {
+    ww[0] = det3(mv, v, x)/dt0;
+    ww[1] = det3(u, mv, x)/dt0;
+    ww[2] = det3(u, v, mv)/dt0;
+    ok = (ww[0] >= -1.0e-12) && (ww[1] >= -1.0e-12) && (ww[2] >= -1.0e-12);
+  }
+  if (!ok) {
+    for (int t = 0; t < 3; ++t) {
+      ww[t] = 1.0/std::max(std::acos(std::min(b3[t], 1.0)), 1.0e-9);
+    }
+  }
+  const double ws = std::max(ww[0], 0.0) + std::max(ww[1], 0.0) + std::max(ww[2], 0.0);
+  for (int t = 0; t < 3; ++t) {w3[t] = std::max(ww[t], 0.0)/ws;}
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn static void ScMirPick
 //! \brief vet_gd_theta_wall = mirror: set directions standing in for direction m at a
 //! cell with radial unit vector (rx, ry, rz): an exact match, else the nearest of m's
@@ -54,14 +100,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     if (dd > bd) {bd = dd; best = r;}
     const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
     if ((br >= 0.0) != up) {continue;}
-    if (dd > b3[0]) {
-      b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = b3[0]; r3[1] = r3[0];
-      b3[0] = dd; r3[0] = r;
-    } else if (dd > b3[1]) {
-      b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = dd; r3[1] = r;
-    } else if (dd > b3[2]) {
-      b3[2] = dd; r3[2] = r;
-    }
+    ScTop3(dd, r, b3, r3);
   }
   w3[0] = 1.0;
   w3[1] = w3[2] = 0.0;
@@ -104,28 +143,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     // direction alone (paired under both mirrors)
     if (ronly && ra >= 0) {r3[0] = r3[1] = r3[2] = ra; return;}
   }
-  const double *u = &d[4*r3[0]], *v = &d[4*r3[1]], *x = &d[4*r3[2]];
-  auto det3 = [](const double *a, const double *b, const double *c) {
-    return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0])
-           + a[2]*(b[0]*c[1] - b[1]*c[0]);
-  };
-  const double mv[3] = {mx, my, mz};
-  const double dt0 = det3(u, v, x);
-  bool ok = std::fabs(dt0) > 1.0e-12;
-  double ww[3] = {0.0, 0.0, 0.0};
-  if (ok) {
-    ww[0] = det3(mv, v, x)/dt0;
-    ww[1] = det3(u, mv, x)/dt0;
-    ww[2] = det3(u, v, mv)/dt0;
-    ok = (ww[0] >= -1.0e-12) && (ww[1] >= -1.0e-12) && (ww[2] >= -1.0e-12);
-  }
-  if (!ok) {
-    for (int t = 0; t < 3; ++t) {
-      ww[t] = 1.0/std::max(std::acos(std::min(b3[t], 1.0)), 1.0e-9);
-    }
-  }
-  const double ws = std::max(ww[0], 0.0) + std::max(ww[1], 0.0) + std::max(ww[2], 0.0);
-  for (int t = 0; t < 3; ++t) {w3[t] = std::max(ww[t], 0.0)/ws;}
+  ScBary3(d, mx, my, mz, r3, b3, w3);
 }
 
 //----------------------------------------------------------------------------------------
@@ -272,40 +290,10 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
                 const double br = d[4*r]*sw*cpw + d[4*r+1]*sw*spw + d[4*r+2]*cw;
                 if ((br >= 0.0) != (mt >= 0.0)) {continue;}
                 const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
-                if (dd > b3[0]) {
-                  b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = b3[0]; r3[1] = r3[0];
-                  b3[0] = dd; r3[0] = r;
-                } else if (dd > b3[1]) {
-                  b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = dd; r3[1] = r;
-                } else if (dd > b3[2]) {
-                  b3[2] = dd; r3[2] = r;
-                }
+                ScTop3(dd, r, b3, r3);
               }
               if (b3[2] > -2.0) {
-                // solve [n_r0 n_r1 n_r2] w = m (Cramer)
-                const double *u = &d[4*r3[0]], *v = &d[4*r3[1]], *x = &d[4*r3[2]];
-                auto det3 = [](const double *a, const double *b, const double *c) {
-                  return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0])
-                         + a[2]*(b[0]*c[1] - b[1]*c[0]);
-                };
-                const double mv[3] = {mx, my, mz};
-                const double dt0 = det3(u, v, x);
-                bool ok = std::fabs(dt0) > 1.0e-12;
-                double ww[3] = {0.0, 0.0, 0.0};
-                if (ok) {
-                  ww[0] = det3(mv, v, x)/dt0;
-                  ww[1] = det3(u, mv, x)/dt0;
-                  ww[2] = det3(u, v, mv)/dt0;
-                  ok = (ww[0] >= -1.0e-12) && (ww[1] >= -1.0e-12) && (ww[2] >= -1.0e-12);
-                }
-                if (!ok) {
-                  for (int t = 0; t < 3; ++t) {
-                    ww[t] = 1.0/std::max(std::acos(std::min(b3[t], 1.0)), 1.0e-9);
-                  }
-                }
-                const double ws = std::max(ww[0], 0.0) + std::max(ww[1], 0.0)
-                                  + std::max(ww[2], 0.0);
-                for (int t = 0; t < 3; ++t) {w3[t] = std::max(ww[t], 0.0)/ws;}
+                ScBary3(d, mx, my, mz, r3, b3, w3);
               } else {
                 r3[0] = r3[1] = r3[2] = best;
               }
