@@ -772,6 +772,13 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   if (cnext) cln_ewr = p.clos1 ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
+  // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
+  // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
+  // the cells light crosses in dt, the cap does not; at most newton_maxit restarts
+  for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
+    n = SolveBiCGStab();
+    p.nit = (n < 0) ? n - r*cln_maxit : n + r*cln_maxit;
+  }
   cln_layc = false;
   if (cnext) cln_ewr = -1.0;
   p.nit_sum += std::abs(p.nit);
