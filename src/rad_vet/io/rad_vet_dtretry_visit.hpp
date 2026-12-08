@@ -130,7 +130,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("tmr_acc", tmr_acc);
   v.value("tmr_cnt", tmr_cnt);
   v.value("tmr_last", tmr_last);
-  v.value("dbg_hydro_off", dbg_hydro_off);
   v.value("fref_wsplit", fref_wsplit);
   v.value("fref_wstiff", fref_wstiff);
   v.value("fref_wsplit_ok", fref_wsplit_ok);

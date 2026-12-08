@@ -195,7 +195,6 @@ class RadiationVet {
   double tmr_acc[12] = {}, tmr_cnt[8] = {}, tmr_last = 0.0;
   Kokkos::Timer tmr_t;
   void TmrMark(int c);
-  bool dbg_hydro_off = false;   // diagnostic: the Driver skips hydro stages
   // force_reference_work: full = the solve gives the gas the full force's work; split =
   // the WB source gives rho arad_ref's work, the solve the residual's
   bool fref_wsplit = false;
