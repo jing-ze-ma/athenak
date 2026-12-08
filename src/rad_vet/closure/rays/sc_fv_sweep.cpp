@@ -11,13 +11,16 @@
 //!   (q + chi) I + sum_a (|n_a|/dx_a) (Phi_out,a - Phi_in,a) = chi S + q I^n,
 //! q = 1/(c h) (ScTdK; 0 steady), one face value Phi per face, U, D its upwind and
 //! downwind cells:
-//!   Phi = I_U [(1 + w)/2 (1 + theta_U) + (1 - w)/2 (E_D/E_U) (1 + theta_D)],
+//!   Phi = (1 + w)/2 (I_U + sigma/2) + (1 - w)/2 I_U (E_D/E_U) (1 + theta_D),
 //! w = 1/(1 + alpha min(chi_U, chi_D) dx) the thick-face weight (IDORT closure_weight;
 //! alpha = 0: upwind): the face blends U's reconstruction with D's, the downwind cell's
-//! value taken as U's intensity times the moments' ratio E_D/E_U.  theta is the
-//! MC-limited relative slope of E toward the face (|theta| <= 1).  Every shape comes from
-//! the state the rays read (iw: the stage's E), none from an earlier ray build, and the
-//! face is linear in I_U with coefficients >= 0, so I >= 0 by construction.  The photon
+//! value taken as U's intensity times the moments' ratio E_D/E_U, theta_D the MC-limited
+//! relative slope of E in D toward the face (|theta| <= 1).  U's slope is the
+//! direction's own, sigma = minmod(I_U - I_UU, 2 m) >= -I_U, m the larger of the upwind
+//! difference I_UU - I_UUU (this sweep) and the moments' downwind one I_U (E_D/E_U - 1)
+//! in its direction: no shape comes from an earlier ray build, so Phi >= I_U (1 + w)/4
+//! and I >= 0 by construction; the cell equation is piecewise linear and rising in I
+//! (solved exactly between its branch points).  The photon
 //! balance of every direction telescopes.  At a ray cut the inflow is the diffusion-limit
 //! intensity E + 3 n . F/c (ThickI) of the cell below, the face's one value.  The sweep
 //! runs the diagonal planes of the upwind order; the closure's face sums (CLN_FX, F2,
@@ -29,6 +32,7 @@
 
 #include <algorithm>
 #include <string>
+#include <type_traits>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -83,8 +87,7 @@ void RadiationVet::ScFvMake(ScFv &f) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScSweepFv
-//! \brief one FV-DO sweep of every direction: the diagonal planes of each direction's
-//! upwind order, one launch per plane
+//! \brief one FV-DO sweep of every direction in its upwind order, one launch per sweep
 
 void RadiationVet::ScSweepFv() {
   if (vgd_xff_prep) return;
@@ -92,39 +95,38 @@ void RadiationVet::ScSweepFv() {
   ScFv f;
   ScFvMake(f);
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int n = vgd_n, n1 = indcs.nx1, n2 = indcs.nx2, n3 = indcs.nx3, i0 = f.i0;
   // (above the ray cut only: below it the moments carry the diffusion form)
-  for (int lv = 0; lv < n1 - i0 + n2 + n3 - 2; ++lv) {
-    par_for("vet_fv_sweep", vgd_cur, 0, n3 - 1, 0, n2 - 1, 0, n - 1,
-    KOKKOS_LAMBDA(const int a3, const int a2, const int d) {
-      const int a1 = lv - a2 - a3;
-      if (a1 < 0 || a1 >= n1 - i0) return;
-      const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
-      const int c[3] = {(nv[0] < 0.0) ? n1 - 1 - a1 : i0 + a1,
-                        (nv[1] < 0.0) ? n2 - 1 - a2 : a2,
-                        (nv[2] < 0.0) ? n3 - 1 - a3 : a3};
-      const Real chi = f.Chi(c);
-      const int kb = c[2] + f.wb, jb = c[1] + f.wb, ib = c[0] + f.is;
-      const Real s0 = f.S(c), g = f.td.In(s0, 0, d, kb, jb, ib);
-      Real iv = g;
-      if (!(f.td.q < 0.0)) {
-        Real num = chi*s0 + f.td.q*g, den = f.td.q + chi;
-        for (int a = 0; a < f.nax; ++a) {
-          if (nv[a] == 0.0) continue;
-          const int up = (nv[a] > 0.0);   // the downwind side is high
-          const Real s = up ? 1.0 : -1.0, ca = fabs(nv[a])/f.dx[a];
-          int u[3] = {c[0], c[1], c[2]}, w[3] = {c[0], c[1], c[2]};
-          num += ca*(f.Nb(a, 1 - up, u)
-                     ? f.Fc(u, c, a, s, f.W(f.Chi(u), chi, a))*f.I(d, u)
-                     : f.Bc(d, a, 1 - up, c));
-          den += ca*(f.Nb(a, up, w) ? f.Fc(c, w, a, s, f.W(chi, f.Chi(w), a))
-                                    : 1.0 + f.Th(c, a, s));
+  const int n = vgd_n, n2 = indcs.nx2, n3 = indcs.nx3, m1 = indcs.nx1 - f.i0;
+  // one launch per sweep, the directions independent: on a host one thread per direction
+  // in its upwind order; on a device one team per direction runs the diagonal planes in
+  // turn, a team barrier between planes
+  if (std::is_same<DevExeSpace, Kokkos::DefaultHostExecutionSpace>::value) {
+    Kokkos::parallel_for("vet_fv_sweep", Kokkos::RangePolicy<>(vgd_cur, 0, n),
+    KOKKOS_LAMBDA(const int d) {
+      for (int a3 = 0; a3 < n3; ++a3) {
+        for (int a2 = 0; a2 < n2; ++a2) {
+          for (int a1 = 0; a1 < m1; ++a1) f.Cell(d, a1, a2, a3);
         }
-        iv = num/den;
       }
-      f.vi(0,d,kb,jb,ib) = iv;
     });
+    return;
   }
+  using TP = Kokkos::TeamPolicy<>;
+  Kokkos::parallel_for("vet_fv_sweep", TP(vgd_cur, n, Kokkos::AUTO),
+  KOKKOS_LAMBDA(const TP::member_type &tm) {
+    const int d = tm.league_rank();
+    for (int lv = 0; lv < m1 + n2 + n3 - 2; ++lv) {
+      const int k0 = std::max(0, lv - m1 - n2 + 2), k1 = std::min(n3 - 1, lv);
+      const int j0 = std::max(0, lv - k1 - m1 + 1);
+      const int nj = std::min(n2 - 1, lv - k0) - j0 + 1;
+      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, (k1 - k0 + 1)*nj),
+      [&](const int t) {
+        const int a3 = k0 + t/nj, a2 = j0 + t % nj;
+        f.Cell(d, lv - a2 - a3, a2, a3);
+      });
+      tm.team_barrier();
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -153,16 +155,15 @@ void RadiationVet::ScFvFaceSums() {
     const int b[3] = {i, j, k};
     int l[3] = {i, j, k};
     const bool in = (a < f.nax) && f.Nb(a, 0, l);
-    const Real w = in ? f.W(f.Chi(l), f.Chi(b), a) : 1.0;
     Scr fl(tm.team_scratch(0), n);
     Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, n), [&](const int d) {
       const Real nv = (a < f.nax) ? f.dir(d,a) : 0.0;
       const Real sg = (nv > 0.0) ? 1.0 : -1.0;
       Real phi = 0.0;
       if (nv > 0.0) {
-        phi = in ? f.Fc(l, b, a, sg, w)*f.I(d, l) : f.Bc(d, a, 0, b);
+        phi = in ? ScFv::V(f.Ff(d, l, a, sg), f.I(d, l)) : f.Bc(d, a, 0, b);
       } else if (nv < 0.0) {
-        phi = (in ? f.Fc(b, l, a, sg, w) : 1.0 + f.Th(b, a, sg))*f.I(d, b);
+        phi = ScFv::V(f.Ff(d, b, a, sg), f.I(d, b));
       }
       fl(d) = f.dir(d,3)*nv*phi;
     });

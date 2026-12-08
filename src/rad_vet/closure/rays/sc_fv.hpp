@@ -73,6 +73,84 @@ struct ScFv {
     const Real eu = E(u), q = (eu > 0.0) ? E(w)/eu : 1.0;
     return 0.5*(1.0 + ww)*(1.0 + Th(u, a, s)) + 0.5*(1.0 - ww)*q*(1.0 + Th(w, a, -s));
   }
+  // the direction's own slope: face = A x + B sigma(x) of the cell's intensity x,
+  // sigma = minmod(x - p, 2 m) >= -x, m = the larger of e and r x in x - p's direction
+  // (p = I_U, e = I_U - I_UU of the upwind cells along the axis, this sweep; r x = the
+  // downwind difference as the moments see it, r = E_D/E_U - 1); the thick blend in A
+  struct Lf {Real a = 1.0, b = 0.0, p = 0.0, e = 0.0, r = 0.0;};
+  KOKKOS_INLINE_FUNCTION
+  static Real V(const Lf &l, const Real x) {
+    const Real dl = x - l.p, m = 2.0*((dl > 0.0) ? fmax(l.e, l.r*x) : fmin(l.e, l.r*x));
+    if (!(dl*m > 0.0)) return l.a*x;
+    return l.a*x + l.b*fmax((fabs(dl) < fabs(m)) ? dl : m, -x);
+  }
+  // the face of cell u toward side s of axis a in direction d (no downwind cell: I_u)
+  KOKKOS_INLINE_FUNCTION
+  Lf Ff(const int d, const int u[3], const int a, const Real s) const {
+    Lf l;
+    int w[3] = {u[0], u[1], u[2]}, v[3] = {u[0], u[1], u[2]};
+    if (!Nb(a, s > 0.0, w)) return l;
+    const Real ww = W(Chi(u), Chi(w), a), eu = E(u), q = (eu > 0.0) ? E(w)/eu : 1.0;
+    l.a = 0.5*(1.0 + ww) + 0.5*(1.0 - ww)*q*(1.0 + Th(w, a, -s));
+    if (slp && Nb(a, s < 0.0, v)) {
+      l.p = I(d, v);
+      l.b = 0.25*(1.0 + ww);
+      l.r = q - 1.0;
+      if (Nb(a, s < 0.0, v)) l.e = l.p - I(d, v);
+    }
+    return l;
+  }
+  // the sweep's cell (a1, a2, a3) of direction d's upwind order (a1 from the cut): the
+  // outflow faces are piecewise linear in I (the slope's branches), so
+  // G(x) = (q + chi) x + sum_a ca (Phi_out,a(x) - Phi_in,a) - chi S - q g rises with x:
+  // its root is bracketed between the branch points, linear in between
+  KOKKOS_INLINE_FUNCTION
+  void Cell(const int d, const int a1, const int a2, const int a3) const {
+    if (a1 < 0 || a1 >= nx[0] - i0) return;
+    const Real nv[3] = {dir(d,0), dir(d,1), dir(d,2)};
+    const int c[3] = {(nv[0] < 0.0) ? nx[0] - 1 - a1 : i0 + a1,
+                      (nv[1] < 0.0) ? nx[1] - 1 - a2 : a2,
+                      (nv[2] < 0.0) ? nx[2] - 1 - a3 : a3};
+    const Real chi = Chi(c);
+    const int kb = c[2] + wb, jb = c[1] + wb, ib = c[0] + is;
+    const Real s0 = S(c), g = td.In(s0, 0, d, kb, jb, ib);
+    Real iv = g;
+    if (!(td.q < 0.0)) {
+      const Real num = chi*s0 + td.q*g, den = td.q + chi;
+      Lf lf[3];
+      Real ca[3] = {0.0, 0.0, 0.0}, fin = 0.0;
+      for (int a = 0; a < nax; ++a) {
+        if (nv[a] == 0.0) continue;
+        const int up = (nv[a] > 0.0);   // the downwind side is high
+        const Real s = up ? 1.0 : -1.0;
+        int u[3] = {c[0], c[1], c[2]};
+        ca[a] = fabs(nv[a])/dx[a];
+        fin += ca[a]*(Nb(a, 1 - up, u) ? V(Ff(d, u, a, s), I(d, u))
+                                         : Bc(d, a, 1 - up, c));
+        lf[a] = Ff(d, c, a, s);
+      }
+      auto gx = [&](const Real x) {
+        Real r = den*x - num - fin;
+        for (int a = 0; a < nax; ++a) r += ca[a]*V(lf[a], x);
+        return r;
+      };
+      Real xl = 0.0, gl = -num - fin, xh = -1.0, gh = 0.0;
+      for (int a = 0; a < nax; ++a) {
+        const Real p = lf[a].p, e = 2.0*lf[a].e, r = 2.0*lf[a].r;   // (the branch points)
+        const Real bp[6] = {p, 0.5*p, p + e, -e, e/r, p/(1.0 - r)};
+        for (int k = 0; k < 6 && lf[a].b > 0.0; ++k) {
+          const Real x = bp[k];
+          if (!(x > 0.0) || !isfinite(x)) continue;
+          const Real gv = gx(x);
+          if (gv <= 0.0 && x > xl) {xl = x; gl = gv;}
+          if (gv > 0.0 && (xh < 0.0 || x < xh)) {xh = x; gh = gv;}
+        }
+      }
+      if (xh < 0.0) {xh = xl + fmax(xl, (num + fin)/den); gh = gx(xh);}
+      iv = (gl < 0.0) ? xl - gl*(xh - xl)/(gh - gl) : xl;
+    }
+    vi(0,d,kb,jb,ib) = iv;
+  }
   // inflow through the mesh face of axis a (hi: the high face) of boundary cell c:
   // x1 below: at a ray cut the diffusion-limit intensity E + 3 n . F/c (ThickI) of the
   // cell below (one value for the sweep and the face sums); at the mesh face the
