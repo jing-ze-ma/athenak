@@ -1,0 +1,533 @@
+### NOTE: parameter 'layout_tile' in block 'mesh' is absent from the input: added from the command line (= 64)
+### NOTE: parameter 'dt' in block 'output3' is absent from the input: added from the command line (= 1e30)
+### NOTE: parameter 'dt' in block 'output6' is absent from the input: added from the command line (= 1e30)
+### NOTE: old key names read by their new names (<problem>/he_*, hs_* as star_*; <rad_vet> without clean, docs/vet_clean/KEYS.md): problem/he_bc_inner problem/he_bc_linhao problem/he_bc_outer problem/he_bc_outer_r2 problem/he_gm problem/he_gravity problem/he_grid_dump problem/he_ic_balance problem/he_ic_cols problem/he_ic_eint_from_t problem/he_ic_file problem/he_ic_linhao problem/he_ic_linhao_amp problem/he_ic_linhao_file problem/he_ic_linhao_gconst problem/he_ic_linhao_gext problem/he_ic_linhao_rho_thr problem/he_ic_linhao_rng problem/he_ic_rad problem/he_ic_rad_gas problem/he_ic_rad_hse problem/he_nfine problem/he_opac_table problem/he_planck_table problem/he_seed problem/he_seed_band problem/he_tau_int problem/he_wall_closed problem/he_wall_zero_flux rad_vet/clean_conv_kappa rad_vet/clean_conv_max rad_vet/clean_cs_lz_tel rad_vet/clean_init rad_vet/clean_maxit rad_vet/clean_stag_fcone_gas rad_vet/clean_stag_thinf rad_vet/clean_wb_exch_local
+
+Root grid = 1 x 4 x 4 MeshBlocks
+Total number of MeshBlocks = 16
+Number of logical  levels of refinement = 2 (3 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+### WARNING (scheme = clean): no effect: rad_vet/time2_enth_be rad_vet/vet_gd_twin_state rad_vet/vet_gd_twin_weight rad_vet/vet_source rad_vet/time2_vstage rad_vet/time2_pred_cap rad_vet/time2_vet_col_source rad_vet/implicit_gas_src rad_vet/vet_gd_symref rad_vet/vet_gd_twin_fuse rad_vet/vet_gd_twin_lowmem rad_vet/vet_gd_twin_det rad_vet/implicit_pos_floor_solve rad_vet/report_newton_fb rad_vet/vet_gd_replace rad_vet/vet_col_lat_taucut rad_vet/vet_col_lat_offdiag rad_vet/vet_gd_tangential rad_vet/time2_stage_local_be rad_vet/cs_vertex_mono rad_vet/cs_cross_mono
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+### NOTE: <rad_vet>/closure = vet_col is read as sc (the same closure under its new name)
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=2.29421e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=2.33927e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=7.45689e-09 rho_unit_cgs=1
+star_vet: column inside the tables: log10 rho -20 .. -3.97273, log10 T 4.19001 .. 6.10965
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from mlt_flux_frozen = false: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+### NOTE: <problem>/star_bc_outer = copy is the old name of outflow: runs outflow
+star_vet: GM = 2.62502e+27, F_in = 2.29421e+13, tau(r_in) = 5.53012e+06, r_int (tau = 1) = 3.67803e+12, r_top = 5.5656e+12, sponge rate = 0 above r = 3.67803e+12
+star_vet: star_ic_profile: /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/linhao_profile_full.txt (327682 rows, r 1.14819e+12 .. rmax 3.65147e+12), T(rmax) 63364.2 K, rho(rmax) 2.64193e-11, g(rmax) 199.054 (gext invsq: hydrostatic in GM/r^2 above, GM = star_gm); perturbation amp 0.05 where rho > 6.15245e-07 (last profile row above: r 2.1858e+12), rng 0; star_seed off
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- defaults ---
+  <hydro>/floor_from_ekin = true (default on a fresh star start)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/temp_unit_kelvin = 7.4568864364e-9 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/force_reference = wb_arad (default none) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/implicit_flux_x1min = 2.2942145641e+13 (default 0) file
+  rad_vet/implicit_bc_x1max = marshak (default auto) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/solver_maxit = 800 (default 200) file
+  hydro/eos = general (default ideal) file
+  hydro/fofc = false (default true) file
+  hydro/etotgrav = true (default false) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/dfloor = 6.15245e-14 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 8.9014e-3 (default 1.1754943508222875e-38) file
+  hydro/vceil = 1.0e8 (default 0) file
+  hydro/tfloor = 134104228155.32465 (default 1.1754943508222875e-38) file
+  hydro/wb_x1 = true (default false) file
+  hydro/wb_rmax = 4.231839e+12 (default 0) file
+  time/nlim = 30 (default -1) cmdline
+  mesh/nghost = 3 (default 2) file
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r_poly = true (default false) file
+--- end (23 keys) ---
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.66134e-16, |sum w n| 1.99493e-17, |sum w nn - I/3| 2.77556e-16 (rotated 1.11022e-16), 4th-moment anisotropy 2.498e-16 (rotated 1.11022e-16)
+<rad_vet> vet_gd: the exact-list band needs 102 cells, MeshBlocks of 64 x 64 (theta x phi) hold 64: the raw global band (no clamped reads)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 102 cells (needed 102), per-shell depth mean 59.5078
+<rad_vet> vet_gd_halo_ipc: ON (node-local GPU IPC, GPU-driven per-shell halo of the exact lists, no host wait); receive buffer 0.000000 GB on rank 0
+<rad_vet> vet_gd_band_global: band 102 cells keyed on the global cell (exact copies from any block; rank 0: on-rank 1083648, sent 0, received 0 positions per shell at full depth, partners 0); stencil clamped to the cell's own window (layout independent)
+<rad_vet> vet_gd: ragged per-shell band intensity array 17.3078 GB on rank 0 (dense band 303.495 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0; rank 0 wall ghost columns 521920, direction maps exact 27941760 of 65761920 (the rest: nearest direction)
+<rad_vet> mem_arena: 18.9257 GB of solver and hydro scratch over the intensities
+<rad_vet> clean_halo_direct: ON, rank 0 copies 3293184 ghosts, sends 0 cells, receives 0 in 0 messages; on-rank ghosts by depth 1064960 2162688 3293184
+CLEAN cycle 0 t2s 0 it 19 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+HRFLUX thin share cycle 0 radial momentum added 1.099360e+38 |.| 1.099363e+38 (h 8.374616e+07) L_z to the rings -1.088912e+28
+HRFLUX face_f cycle 0 gas force 8.6375834575e+33 2.2473470450e+28 1.4974468761e+17
+HRFLUX books cycle 0 res_E 9.951e-01 res_p 1.000e+00 6.312e-06 8.500e-07
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 9.631e-02
+CLEAN cycle 0 t2s 0 it 7 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+HRFLUX thin share cycle 0 radial momentum added 1.099359e+38 |.| 1.099362e+38 (h 8.374616e+07) L_z to the rings -1.088092e+28
+HRFLUX face_f cycle 0 gas force 8.6375834574e+33 2.2473470450e+28 1.5424828724e+17
+HRFLUX books cycle 0 res_E 9.951e-01 res_p 1.000e+00 3.351e-06 5.480e-07
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 4.764e-10
+CLEAN cycle 0 t2s 0 it 12 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+HRFLUX thin share cycle 0 radial momentum added 1.099360e+32 |.| 1.099364e+32 (h 8.374616e+01) L_z to the rings -2.070602e+29
+HRFLUX face_f cycle 0 gas force 8.6375834588e+33 2.2473470450e+28 1.4875952519e+17
+HRFLUX books cycle 0 res_E 2.023e-04 res_p 3.638e-01 2.523e-12 4.420e-13
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 7.291e-09
+<rad_vet> clean_init steady: converged after 3 passes, residual 7.291e-09 (tol 1.0e-08; 0 formal solutions); radiation E 4.1527620104e+45 -> 4.1604832148e+45, F/c 3.5094e+39 0.0000e+00 0.0000e+00 -> 2.8816e+42 2.6506e+33 -9.2569e+32 (volume sums)
+<restart> rst/bsg3d.00000.rst: the cell and face variables written at 2.5 s
+<restart> rst/bsg3d.00000.rst: rad_vet sdirk2 slope written at 47.0 s
+<restart> rst/bsg3d.00000.rst: hydro w0 density and velocities written at 48.9 s
+<restart> rst/bsg3d.00000.rst: rad_signal_speed inputs written at 50.7 s
+<restart> rst/bsg3d.00000.rst: all (file closed) written at 50.7 s
+
+Setup complete, executing task list(s)...
+
+elapsed=7.397305e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+<hydro> floor_audit cycle 0 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 0 [refresh] cell-c2p 33554432 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 0 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<rad_vet> mem_arena: intensities 1.730780e+01 GB in one allocation; solve scratch moved over them (5.587098e+00 GB on rank 0):
+<time> dt_retry checkpoint: 917 members, 291 Views (11 copied, 5.756746e+03 MB on rank 0): hyd.u0 8.216320e+02 hyd.w0 8.216320e+02 hyd.wder 3.286528e+02 hyd.wtemp 1.643264e+02 vet.f0x1 1.649536e+02 vet.f0x2 1.666739e+02 vet.f0x3 1.666739e+02 vet.t2k1 1.314611e+03 vet.t2pf1 4.929792e+02 vet.u0 6.573056e+02 vet.opac 6.573056e+02
+CLEAN cycle 0 t2s 1 it 30 (sum 166) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added 5.120102e+30 |.| 1.111161e+31 (h 8.271448e+01) L_z to the rings -2.014982e+29
+HRFLUX face_f cycle 0 gas force 8.4090897708e+33 1.5863943868e+29 -5.1152808070e+28
+### NOTE: mem_arena: no room for cln_lzw 1.643264e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.643264e-01 GB over the intensities (own allocation)
+HRFLUX books cycle 0 res_E -1.873e-17 res_p 2.594e-02 4.807e-12 3.279e-13
+HRFLUX first-step closure 0: end state's moments change 5.123e-01, redone with them
+CLEAN cycle 0 t2s 1 it 42 (sum 238) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added -5.365925e+29 |.| 7.786505e+30 (h 8.271448e+01) L_z to the rings -2.014869e+29
+HRFLUX face_f cycle 0 gas force 8.4090587373e+33 1.5864304244e+29 -5.1153693638e+28
+HRFLUX books cycle 0 res_E 8.317e-18 res_p -2.799e-03 3.379e-12 4.123e-13
+HRFLUX first-step closure 1: end state's moments change 7.954e-02, redone with them
+CLEAN cycle 0 t2s 1 it 33 (sum 193) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added 1.427689e+30 |.| 7.728308e+30 (h 8.271448e+01) L_z to the rings -2.015621e+29
+HRFLUX face_f cycle 0 gas force 8.4090686651e+33 1.5863296689e+29 -5.1154348708e+28
+HRFLUX books cycle 0 res_E -4.444e-17 res_p 7.371e-03 3.141e-12 8.933e-13
+HRFLUX first-step closure 2: end state's moments change 2.411e-02, redone with them
+CLEAN cycle 0 t2s 1 it 37 (sum 210) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added 8.474832e+29 |.| 7.765865e+30 (h 8.271448e+01) L_z to the rings -2.015193e+29
+HRFLUX face_f cycle 0 gas force 8.4090655380e+33 1.5863936420e+29 -5.1153769814e+28
+HRFLUX books cycle 0 res_E -7.628e-17 res_p 4.388e-03 3.546e-12 3.240e-13
+HRFLUX first-step closure 3: end state's moments change 8.044e-03, redone with them
+CLEAN cycle 0 t2s 1 it 37 (sum 204) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added 1.036093e+30 |.| 7.762905e+30 (h 8.271448e+01) L_z to the rings -2.015404e+29
+HRFLUX face_f cycle 0 gas force 8.4090665136e+33 1.5863007964e+29 -5.1154976947e+28
+HRFLUX books cycle 0 res_E 1.604e-17 res_p 5.360e-03 3.598e-12 5.694e-13
+HRFLUX first-step closure 4: end state's moments change 2.480e-03, redone with them
+CLEAN cycle 0 t2s 1 it 38 (sum 207) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 0 radial momentum added 9.791796e+29 |.| 7.763878e+30 (h 8.271448e+01) L_z to the rings -2.015416e+29
+HRFLUX face_f cycle 0 gas force 8.4090662149e+33 1.5863992017e+29 -5.1146267508e+28
+HRFLUX books cycle 0 res_E 4.559e-17 res_p 5.067e-03 4.214e-12 8.127e-13
+HRFLUX first-step closure 5: end state's moments change 7.819e-04
+### WARNING: 11 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   mesh/cs_seam_blockend = extend
+###   mesh/cs_vertex_3cell = true
+###   mesh/cs_seam_rho_guard = 4
+###   hydro/wb_cache_every = 0
+###   rad_vet/implicit_lin_maxit = 200
+###   rad_vet/implicit_maxit = 200
+###   rad_vet/implicit_pos_floor = true
+###   problem/star_ic_rad_gas = column
+###   problem/star_ic_rad_hse = false
+###   problem/user_bcs = true
+###   output1/dt = 1000.0
+elapsed=9.341609e+01 cycle=1 time=8.271448e+01 dt=8.242081e+01
+<hydro> floor_audit cycle 1 [update] cell-c2p 33554432 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 1 [refresh] cell-c2p 50331648 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 1 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 1 t2s 2 it 2 (sum 73) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 7
+HRFLUX thin share cycle 1 radial momentum added 1.550136e+29 |.| 1.683431e+30 (h 2.414050e+01) L_z to the rings -6.563803e+29
+HRFLUX face_f cycle 1 gas force 8.3360663126e+33 1.8212124616e+29 -1.0569775708e+28
+HRFLUX books cycle 1 res_E -8.092e-17 res_p 2.086e-03 1.833e-12 2.849e-13
+HRFLUX face_f cycle 1 t2s 2 time2_face_fct limited 210668737 cells
+CLEAN cycle 1 t2s 3 it 2 (sum 68) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 1 radial momentum added 5.887795e+29 |.| 3.256522e+30 (h 2.414050e+01) L_z to the rings -6.338775e+29
+HRFLUX face_f cycle 1 gas force 8.1353260016e+33 2.4120547153e+29 1.5614468963e+29
+HRFLUX books cycle 1 res_E 3.490e-18 res_p 1.583e-02 2.375e-12 6.809e-13
+elapsed=9.713410e+01 cycle=2 time=1.651353e+02 dt=8.225878e+01
+<hydro> floor_audit cycle 2 [update] cell-c2p 67108864 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 2 [refresh] cell-c2p 100663296 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 2 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 2 t2s 2 it 2 (sum 108) pos 0 mark 0 all 0 neg 0 r1 0 r2 81640 first 0 81640 guard 0 solves 10
+HRFLUX thin share cycle 2 radial momentum added -2.280034e+29 |.| 3.554133e+29 (h 2.409304e+01) L_z to the rings -6.229998e+29
+HRFLUX face_f cycle 2 gas force 8.0452050718e+33 2.7137295234e+29 2.1370566504e+29
+HRFLUX books cycle 2 res_E -6.695e-17 res_p -3.497e-02 5.050e-12 1.448e-12
+HRFLUX face_f cycle 2 t2s 2 time2_face_fct limited 34242947 cells
+CLEAN cycle 2 t2s 3 it 2 (sum 126) pos 0 mark 0 all 0 neg 0 r1 0 r2 3080 first 0 3080 guard 0 solves 6
+HRFLUX thin share cycle 2 radial momentum added 8.814460e+29 |.| 9.366596e+29 (h 2.409304e+01) L_z to the rings -5.999270e+29
+HRFLUX face_f cycle 2 gas force 7.8101597073e+33 3.6000828888e+29 3.5332413065e+29
+HRFLUX books cycle 2 res_E -8.273e-17 res_p 2.535e-01 8.554e-11 1.792e-12
+elapsed=1.021375e+02 cycle=3 time=2.473941e+02 dt=8.221743e+01
+<hydro> floor_audit cycle 3 [update] cell-c2p 100663296 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 3 [refresh] cell-c2p 150994944 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 3 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 3 t2s 2 it 12 (sum 94) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 3 radial momentum added 7.783720e+28 |.| 1.832245e+29 (h 2.408093e+01) L_z to the rings -5.940030e+29
+HRFLUX face_f cycle 3 gas force 7.7074391077e+33 4.0161374458e+29 3.9366074799e+29
+HRFLUX books cycle 3 res_E -2.579e-17 res_p 4.538e-02 4.109e-10 -5.071e-13
+HRFLUX face_f cycle 3 t2s 2 time2_face_fct limited 829002 cells
+CLEAN cycle 3 t2s 3 it 8 (sum 55) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 3 radial momentum added -2.653586e+29 |.| 2.743429e+29 (h 2.408093e+01) L_z to the rings -5.728200e+29
+HRFLUX face_f cycle 3 gas force 7.4492093872e+33 5.1847162896e+29 4.5343622603e+29
+HRFLUX books cycle 3 res_E -1.166e-17 res_p -1.624e-01 -2.873e-09 1.520e-12
+elapsed=1.056638e+02 cycle=4 time=3.296115e+02 dt=8.226659e+01
+<hydro> floor_audit cycle 4 [update] cell-c2p 134217728 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 4 [refresh] cell-c2p 201326592 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 4 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 4 t2s 2 it 11 (sum 50) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 4 radial momentum added 8.073074e+28 |.| 8.354094e+28 (h 2.409533e+01) L_z to the rings -5.617441e+29
+HRFLUX face_f cycle 4 gas force 7.3389647625e+33 5.6877448105e+29 4.6122573332e+29
+HRFLUX books cycle 4 res_E 9.620e-19 res_p 4.964e-02 1.395e-09 1.317e-12
+HRFLUX face_f cycle 4 t2s 2 time2_face_fct limited 953838 cells
+CLEAN cycle 4 t2s 3 it 8 (sum 56) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 4 radial momentum added -1.333763e+29 |.| 1.339599e+29 (h 2.409533e+01) L_z to the rings -5.419119e+29
+HRFLUX face_f cycle 4 gas force 7.0688686284e+33 6.9834779281e+29 4.2699968092e+29
+HRFLUX books cycle 4 res_E -5.222e-17 res_p -9.379e-02 -2.175e-09 9.449e-13
+elapsed=1.088239e+02 cycle=5 time=4.118781e+02 dt=8.233618e+01
+<hydro> floor_audit cycle 5 [update] cell-c2p 167772160 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5 [refresh] cell-c2p 251658240 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 5 t2s 2 it 9 (sum 45) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 5 radial momentum added 4.222637e+27 |.| 1.065457e+28 (h 2.411571e+01) L_z to the rings -5.304074e+29
+HRFLUX face_f cycle 5 gas force 6.9555536840e+33 7.5165058554e+29 4.0169007820e+29
+HRFLUX books cycle 5 res_E -1.734e-17 res_p 3.273e-03 -7.701e-11 1.509e-12
+CLEAN cycle 5 t2s 3 it 5 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5 radial momentum added -1.394246e+28 |.| 1.592446e+28 (h 2.411571e+01) L_z to the rings -5.114154e+29
+HRFLUX face_f cycle 5 gas force 6.6855054938e+33 8.9570657246e+29 3.1467641203e+29
+HRFLUX books cycle 5 res_E -6.956e-17 res_p -1.076e-02 1.307e-10 -1.441e-13
+elapsed=1.114800e+02 cycle=6 time=4.942143e+02 dt=8.237673e+01
+<hydro> floor_audit cycle 6 [update] cell-c2p 201326592 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6 [refresh] cell-c2p 301989888 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 6 t2s 2 it 7 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+HRFLUX thin share cycle 6 radial momentum added -6.439556e+26 |.| 6.187297e+27 (h 2.412758e+01) L_z to the rings -4.985245e+29
+HRFLUX face_f cycle 6 gas force 6.5703285231e+33 9.5438030981e+29 2.6578335766e+29
+HRFLUX books cycle 6 res_E -4.205e-17 res_p -5.132e-04 4.571e-11 1.513e-13
+CLEAN cycle 6 t2s 3 it 7 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6 radial momentum added -3.365264e+27 |.| 5.705569e+27 (h 2.412758e+01) L_z to the rings -4.773669e+29
+HRFLUX face_f cycle 6 gas force 6.3051118711e+33 1.1431134989e+30 1.3116313262e+29
+HRFLUX books cycle 6 res_E 5.292e-19 res_p -2.797e-03 -4.269e-11 1.405e-12
+elapsed=1.140794e+02 cycle=7 time=5.765910e+02 dt=8.242822e+01
+<hydro> floor_audit cycle 7 [update] cell-c2p 234881024 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 7 [refresh] cell-c2p 352321536 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 7 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 7 t2s 2 it 12 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+HRFLUX thin share cycle 7 radial momentum added -1.525827e+27 |.| 4.525100e+27 (h 2.414267e+01) L_z to the rings -4.696366e+29
+HRFLUX face_f cycle 7 gas force 6.1927588965e+33 1.2175125483e+30 6.0648459847e+28
+HRFLUX books cycle 7 res_E 2.327e-17 res_p -1.306e-03 1.551e-12 8.343e-13
+CLEAN cycle 7 t2s 3 it 8 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 7 radial momentum added -2.716054e+27 |.| 4.533223e+27 (h 2.414267e+01) L_z to the rings -4.438061e+29
+HRFLUX face_f cycle 7 gas force 5.9364875201e+33 1.4244227832e+30 -1.2804084336e+29
+HRFLUX books cycle 7 res_E -4.007e-17 res_p -2.350e-03 8.513e-12 1.015e-12
+elapsed=1.165100e+02 cycle=8 time=6.590192e+02 dt=8.248245e+01
+<hydro> floor_audit cycle 8 [update] cell-c2p 268435456 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 8 [refresh] cell-c2p 402653184 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 8 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 8 t2s 2 it 9 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+HRFLUX thin share cycle 8 radial momentum added -1.137515e+27 |.| 3.788057e+27 (h 2.415855e+01) L_z to the rings -4.402952e+29
+HRFLUX face_f cycle 8 gas force 5.8283610745e+33 1.5016195000e+30 -2.1571918796e+29
+HRFLUX books cycle 8 res_E 4.216e-17 res_p -1.007e-03 1.244e-11 -4.145e-13
+CLEAN cycle 8 t2s 3 it 7 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 8 radial momentum added -2.204817e+27 |.| 3.839894e+27 (h 2.415855e+01) L_z to the rings -4.184898e+29
+HRFLUX face_f cycle 8 gas force 5.5835662291e+33 1.7397808591e+30 -4.7004985079e+29
+HRFLUX books cycle 8 res_E 2.138e-17 res_p -1.988e-03 6.717e-12 2.204e-12
+elapsed=1.188922e+02 cycle=9 time=7.415017e+02 dt=8.253520e+01
+<hydro> floor_audit cycle 9 [update] cell-c2p 301989888 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 9 [refresh] cell-c2p 452984832 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 9 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 9 t2s 2 it 5 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 9 radial momentum added -1.408456e+27 |.| 3.466587e+27 (h 2.417400e+01) L_z to the rings -4.036685e+29
+HRFLUX face_f cycle 9 gas force 5.4828520717e+33 1.8314831103e+30 -5.7556508910e+29
+HRFLUX books cycle 9 res_E 7.466e-17 res_p -1.292e-03 -1.036e-12 5.058e-13
+CLEAN cycle 9 t2s 3 it 8 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 9 radial momentum added -1.652136e+27 |.| 3.336640e+27 (h 2.417400e+01) L_z to the rings -3.938510e+29
+HRFLUX face_f cycle 9 gas force 5.2489896529e+33 2.0374211209e+30 -8.6703344683e+29
+HRFLUX books cycle 9 res_E -6.193e-17 res_p -1.531e-03 1.061e-11 1.099e-12
+elapsed=1.210373e+02 cycle=10 time=8.240369e+02 dt=8.258567e+01
+<hydro> floor_audit cycle 10 [update] cell-c2p 335544320 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 10 [refresh] cell-c2p 503316480 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 10 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 10 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 10 radial momentum added -1.295876e+27 |.| 3.210186e+27 (h 2.418878e+01) L_z to the rings -3.686640e+29
+HRFLUX face_f cycle 10 gas force 5.1539853700e+33 2.1199915382e+30 -9.8075676254e+29
+HRFLUX books cycle 10 res_E 1.125e-16 res_p -1.219e-03 9.875e-12 3.917e-13
+CLEAN cycle 10 t2s 3 it 7 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 10 radial momentum added -1.584167e+27 |.| 3.120990e+27 (h 2.418878e+01) L_z to the rings -3.499185e+29
+HRFLUX face_f cycle 10 gas force 4.9344564483e+33 2.3015130319e+30 -1.2275539589e+30
+HRFLUX books cycle 10 res_E 8.570e-18 res_p -1.505e-03 6.229e-13 3.191e-13
+elapsed=1.231700e+02 cycle=11 time=9.066225e+02 dt=8.263262e+01
+<hydro> floor_audit cycle 11 [update] cell-c2p 369098752 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 11 [refresh] cell-c2p 553648128 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 11 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 11 t2s 2 it 5 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 11 radial momentum added -1.252391e+27 |.| 3.016131e+27 (h 2.420253e+01) L_z to the rings -3.252349e+29
+HRFLUX face_f cycle 11 gas force 4.8454805308e+33 2.3731926770e+30 -1.3164801387e+30
+HRFLUX books cycle 11 res_E -5.412e-17 res_p -1.204e-03 5.196e-12 7.405e-13
+CLEAN cycle 11 t2s 3 it 7 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 11 radial momentum added -1.463392e+27 |.| 2.939564e+27 (h 2.420253e+01) L_z to the rings -3.003325e+29
+HRFLUX face_f cycle 11 gas force 4.6406521750e+33 2.5755976199e+30 -1.4690743911e+30
+HRFLUX books cycle 11 res_E 9.500e-17 res_p -1.417e-03 5.300e-12 6.086e-13
+elapsed=1.253290e+02 cycle=12 time=9.892551e+02 dt=8.265432e+01
+<hydro> floor_audit cycle 12 [update] cell-c2p 402653184 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12 [refresh] cell-c2p 603979776 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 12 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 12 radial momentum added -1.205628e+27 |.| 2.848630e+27 (h 2.420889e+01) L_z to the rings -2.681494e+29
+HRFLUX face_f cycle 12 gas force 4.5577994043e+33 2.6566717906e+30 -1.5209696906e+30
+HRFLUX books cycle 12 res_E 6.400e-17 res_p -1.178e-03 5.822e-12 1.433e-12
+CLEAN cycle 12 t2s 3 it 6 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 12 radial momentum added -1.372164e+27 |.| 2.774202e+27 (h 2.420889e+01) L_z to the rings -2.459711e+29
+HRFLUX face_f cycle 12 gas force 4.3675473558e+33 2.8648317036e+30 -1.5914378187e+30
+HRFLUX books cycle 12 res_E -1.226e-17 res_p -1.349e-03 5.128e-12 9.221e-13
+elapsed=1.274689e+02 cycle=13 time=1.071909e+03 dt=8.268043e+01
+<hydro> floor_audit cycle 13 [update] cell-c2p 436207616 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 13 [refresh] cell-c2p 654311424 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 13 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 13 t2s 2 it 5 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 13 radial momentum added -1.169855e+27 |.| 2.707345e+27 (h 2.421654e+01) L_z to the rings -2.093407e+29
+HRFLUX face_f cycle 13 gas force 4.2906787535e+33 2.9481766794e+30 -1.6136092100e+30
+HRFLUX books cycle 13 res_E 1.233e-17 res_p -1.159e-03 6.409e-12 1.687e-12
+CLEAN cycle 13 t2s 3 it 8 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 13 radial momentum added -1.293282e+27 |.| 2.639462e+27 (h 2.421654e+01) L_z to the rings -1.823800e+29
+HRFLUX face_f cycle 13 gas force 4.1143990216e+33 3.1556027221e+30 -1.6156667675e+30
+HRFLUX books cycle 13 res_E -1.436e-17 res_p -1.288e-03 5.743e-12 1.924e-12
+elapsed=1.296195e+02 cycle=14 time=1.154590e+03 dt=8.270253e+01
+<hydro> floor_audit cycle 14 [update] cell-c2p 469762048 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 14 [refresh] cell-c2p 704643072 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 14 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 14 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 14 radial momentum added -1.129777e+27 |.| 2.584256e+27 (h 2.422301e+01) L_z to the rings -1.541407e+29
+HRFLUX face_f cycle 14 gas force 4.0432303048e+33 3.2381706042e+30 -1.6093788525e+30
+HRFLUX books cycle 14 res_E 2.614e-17 res_p -1.132e-03 3.926e-12 2.320e-12
+CLEAN cycle 14 t2s 3 it 8 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 14 radial momentum added -1.233467e+27 |.| 2.522746e+27 (h 2.422301e+01) L_z to the rings -1.206999e+29
+HRFLUX face_f cycle 14 gas force 3.8801621494e+33 3.4368173778e+30 -1.5459181790e+30
+HRFLUX books cycle 14 res_E -1.726e-17 res_p -1.241e-03 4.421e-12 1.209e-12
+elapsed=1.317378e+02 cycle=15 time=1.237292e+03 dt=8.270394e+01
+<hydro> floor_audit cycle 15 [update] cell-c2p 503316480 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 15 [refresh] cell-c2p 754974720 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 15 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 15 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 15 radial momentum added -1.093540e+27 |.| 2.475627e+27 (h 2.422342e+01) L_z to the rings -1.052646e+29
+HRFLUX face_f cycle 15 gas force 3.8143627992e+33 3.5121969317e+30 -1.5157015625e+30
+HRFLUX books cycle 15 res_E -8.136e-17 res_p -1.106e-03 3.585e-12 2.859e-12
+CLEAN cycle 15 t2s 3 it 7 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 15 radial momentum added -1.179219e+27 |.| 2.420548e+27 (h 2.422342e+01) L_z to the rings -7.297841e+28
+HRFLUX face_f cycle 15 gas force 3.6637831311e+33 3.6869619895e+30 -1.4210845923e+30
+HRFLUX books cycle 15 res_E -8.467e-18 res_p -1.197e-03 7.038e-12 1.422e-12
+elapsed=1.338774e+02 cycle=16 time=1.319996e+03 dt=8.271018e+01
+<hydro> floor_audit cycle 16 [update] cell-c2p 536870912 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 16 [refresh] cell-c2p 805306368 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 16 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 16 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 16 radial momentum added -1.062074e+27 |.| 2.380858e+27 (h 2.422525e+01) L_z to the rings -6.760569e+28
+HRFLUX face_f cycle 16 gas force 3.6030529295e+33 3.7508975767e+30 -1.3792160941e+30
+HRFLUX books cycle 16 res_E 7.707e-17 res_p -1.082e-03 2.322e-12 1.777e-12
+CLEAN cycle 16 t2s 3 it 7 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 16 radial momentum added -1.136556e+27 |.| 2.332434e+27 (h 2.422525e+01) L_z to the rings -3.775601e+28
+HRFLUX face_f cycle 16 gas force 3.4641254070e+33 3.8852168115e+30 -1.2612681428e+30
+HRFLUX books cycle 16 res_E 5.904e-17 res_p -1.161e-03 5.593e-12 1.619e-12
+elapsed=1.360043e+02 cycle=17 time=1.402707e+03 dt=8.272284e+01
+<hydro> floor_audit cycle 17 [update] cell-c2p 570425344 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 17 [refresh] cell-c2p 855638016 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 17 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 17 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 17 radial momentum added -1.031173e+27 |.| 2.297485e+27 (h 2.422896e+01) L_z to the rings -3.949554e+28
+HRFLUX face_f cycle 17 gas force 3.4081219719e+33 3.9321347150e+30 -1.2115447292e+30
+HRFLUX books cycle 17 res_E 7.201e-18 res_p -1.057e-03 5.288e-12 1.786e-12
+CLEAN cycle 17 t2s 3 it 7 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 17 radial momentum added -1.098370e+27 |.| 2.254034e+27 (h 2.422896e+01) L_z to the rings -1.413826e+28
+HRFLUX face_f cycle 17 gas force 3.2800414197e+33 4.0129713768e+30 -1.0841654261e+30
+HRFLUX books cycle 17 res_E -8.497e-17 res_p -1.128e-03 7.850e-12 2.274e-12
+elapsed=1.381364e+02 cycle=18 time=1.485429e+03 dt=8.274189e+01
+<hydro> floor_audit cycle 18 [update] cell-c2p 603979776 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 18 [refresh] cell-c2p 905969664 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 18 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 18 t2s 2 it 8 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 18 radial momentum added -1.002756e+27 |.| 2.222983e+27 (h 2.423454e+01) L_z to the rings -1.566307e+28
+HRFLUX face_f cycle 18 gas force 3.2284312121e+33 4.0393717411e+30 -1.0316111422e+30
+HRFLUX books cycle 18 res_E 8.587e-17 res_p -1.033e-03 5.509e-12 1.029e-12
+CLEAN cycle 18 t2s 3 it 4 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 18 radial momentum added -1.065135e+27 |.| 2.184859e+27 (h 2.423454e+01) L_z to the rings 2.945590e+27
+HRFLUX face_f cycle 18 gas force 3.1104921855e+33 4.0736528719e+30 -9.1102873070e+29
+HRFLUX books cycle 18 res_E -1.244e-17 res_p -1.099e-03 5.404e-12 1.605e-12
+elapsed=1.402864e+02 cycle=19 time=1.568171e+03 dt=8.276684e+01
+<hydro> floor_audit cycle 19 [update] cell-c2p 637534208 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 19 [refresh] cell-c2p 956301312 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 19 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 19 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 19 radial momentum added -9.847200e+26 |.| 2.157669e+27 (h 2.424185e+01) L_z to the rings -7.066606e+27
+HRFLUX face_f cycle 19 gas force 3.0630090434e+33 4.0826698336e+30 -8.6218105062e+29
+HRFLUX books cycle 19 res_E -4.580e-17 res_p -1.018e-03 3.899e-12 8.358e-13
+CLEAN cycle 19 t2s 3 it 5 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 19 radial momentum added -1.018252e+27 |.| 2.118481e+27 (h 2.424185e+01) L_z to the rings 6.819153e+27
+HRFLUX face_f cycle 19 gas force 2.9545673887e+33 4.0807793532e+30 -7.4674247062e+29
+HRFLUX books cycle 19 res_E 2.957e-17 res_p -1.054e-03 5.488e-12 5.069e-13
+elapsed=1.423889e+02 cycle=20 time=1.650938e+03 dt=8.279693e+01
+<hydro> floor_audit cycle 20 [update] cell-c2p 671088640 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 20 [refresh] cell-c2p 1006632960 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 20 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 20 t2s 2 it 6 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 20 radial momentum added -9.596637e+26 |.| 2.097394e+27 (h 2.425066e+01) L_z to the rings -1.494201e+28
+HRFLUX face_f cycle 20 gas force 2.9109622745e+33 4.0759222015e+30 -6.9865436191e+29
+HRFLUX books cycle 20 res_E 6.402e-18 res_p -9.954e-04 6.679e-12 2.237e-12
+CLEAN cycle 20 t2s 3 it 6 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 20 radial momentum added -9.986134e+26 |.| 2.063938e+27 (h 2.425066e+01) L_z to the rings -8.786327e+27
+HRFLUX face_f cycle 20 gas force 2.8115008499e+33 4.0488564449e+30 -5.8094628219e+29
+HRFLUX books cycle 20 res_E -6.039e-17 res_p -1.037e-03 5.285e-12 1.269e-12
+elapsed=1.444831e+02 cycle=21 time=1.733735e+03 dt=8.283082e+01
+<hydro> floor_audit cycle 21 [update] cell-c2p 704643072 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 21 [refresh] cell-c2p 1056964608 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 21 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 21 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 21 radial momentum added -9.402811e+26 |.| 2.043994e+27 (h 2.426059e+01) L_z to the rings -3.281509e+28
+HRFLUX face_f cycle 21 gas force 2.7715743091e+33 4.0346469701e+30 -5.3121399061e+29
+HRFLUX books cycle 21 res_E 4.130e-17 res_p -9.779e-04 7.295e-12 4.911e-13
+CLEAN cycle 21 t2s 3 it 9 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 21 radial momentum added -9.696491e+26 |.| 2.013101e+27 (h 2.426059e+01) L_z to the rings -3.725126e+28
+HRFLUX face_f cycle 21 gas force 2.6806934309e+33 3.9943718126e+30 -4.1853606995e+29
+HRFLUX books cycle 21 res_E 1.053e-16 res_p -1.009e-03 3.673e-12 1.691e-12
+elapsed=1.466213e+02 cycle=22 time=1.816566e+03 dt=8.286690e+01
+<hydro> floor_audit cycle 22 [update] cell-c2p 738197504 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 22 [refresh] cell-c2p 1107296256 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 22 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 22 t2s 2 it 4 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 22 radial momentum added -9.194617e+26 |.| 1.995537e+27 (h 2.427115e+01) L_z to the rings -5.740762e+28
+HRFLUX face_f cycle 22 gas force 2.6442984944e+33 3.9750208454e+30 -3.7204631182e+29
+HRFLUX books cycle 22 res_E 2.152e-17 res_p -9.582e-04 6.209e-12 4.735e-13
+CLEAN cycle 22 t2s 3 it 5 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 22 radial momentum added -9.463324e+26 |.| 1.967897e+27 (h 2.427115e+01) L_z to the rings -7.448651e+28
+HRFLUX face_f cycle 22 gas force 2.5616540958e+33 3.9260701560e+30 -2.6783896255e+29
+HRFLUX books cycle 22 res_E 5.632e-17 res_p -9.869e-04 7.604e-12 2.869e-12
+elapsed=1.486937e+02 cycle=23 time=1.899433e+03 dt=8.290371e+01
+<hydro> floor_audit cycle 23 [update] cell-c2p 771751936 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 23 [refresh] cell-c2p 1157627904 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 23 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 23 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 23 radial momentum added -9.009338e+26 |.| 1.950879e+27 (h 2.428193e+01) L_z to the rings -8.615874e+28
+HRFLUX face_f cycle 23 gas force 2.5286448895e+33 3.9038468306e+30 -2.2596703183e+29
+HRFLUX books cycle 23 res_E -4.836e-17 res_p -9.403e-04 7.859e-12 -9.192e-13
+CLEAN cycle 23 t2s 3 it 3 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 23 radial momentum added -9.233620e+26 |.| 1.924530e+27 (h 2.428193e+01) L_z to the rings -1.090032e+29
+HRFLUX face_f cycle 23 gas force 2.4538815042e+33 3.8505471190e+30 -1.3193895735e+29
+HRFLUX books cycle 23 res_E 7.927e-17 res_p -9.642e-04 3.964e-12 1.422e-13
+elapsed=1.507615e+02 cycle=24 time=1.982336e+03 dt=8.294010e+01
+<hydro> floor_audit cycle 24 [update] cell-c2p 805306368 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 24 [refresh] cell-c2p 1207959552 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 24 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 24 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 24 radial momentum added -8.836502e+26 |.| 1.910127e+27 (h 2.429259e+01) L_z to the rings -1.181726e+29
+HRFLUX face_f cycle 24 gas force 2.4241160134e+33 3.8275515231e+30 -9.5071122606e+28
+HRFLUX books cycle 24 res_E -7.986e-17 res_p -9.234e-04 7.078e-12 -2.663e-13
+CLEAN cycle 24 t2s 3 it 5 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 24 radial momentum added -9.023399e+26 |.| 1.885499e+27 (h 2.429259e+01) L_z to the rings -1.323760e+29
+HRFLUX face_f cycle 24 gas force 2.3569746732e+33 3.7788624126e+30 -1.9088530026e+28
+HRFLUX books cycle 24 res_E 3.462e-17 res_p -9.433e-04 6.029e-12 2.582e-12
+elapsed=1.528278e+02 cycle=25 time=2.065277e+03 dt=8.297531e+01
+<hydro> floor_audit cycle 25 [update] cell-c2p 838860800 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 25 [refresh] cell-c2p 1258291200 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 25 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 25 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 25 radial momentum added -8.671653e+26 |.| 1.872483e+27 (h 2.430290e+01) L_z to the rings -1.501254e+29
+HRFLUX face_f cycle 25 gas force 2.3303470188e+33 3.7587608478e+30 9.8785199293e+27
+HRFLUX books cycle 25 res_E -8.739e-17 res_p -9.071e-04 4.589e-12 6.583e-13
+CLEAN cycle 25 t2s 3 it 4 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 25 radial momentum added -8.836639e+26 |.| 1.849520e+27 (h 2.430290e+01) L_z to the rings -1.667396e+29
+HRFLUX face_f cycle 25 gas force 2.2706083985e+33 3.7176927556e+30 6.4659477438e+28
+HRFLUX books cycle 25 res_E 4.254e-17 res_p -9.246e-04 4.269e-12 -6.820e-13
+elapsed=1.549183e+02 cycle=26 time=2.148252e+03 dt=8.300863e+01
+<hydro> floor_audit cycle 26 [update] cell-c2p 872415232 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26 [refresh] cell-c2p 1308622848 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 26 t2s 2 it 4 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 26 radial momentum added -8.515109e+26 |.| 1.837730e+27 (h 2.431267e+01) L_z to the rings -1.836853e+29
+HRFLUX face_f cycle 26 gas force 2.2470297841e+33 3.7015466233e+30 8.5360507665e+28
+HRFLUX books cycle 26 res_E -8.581e-17 res_p -8.914e-04 4.214e-12 -3.017e-14
+CLEAN cycle 26 t2s 3 it 2 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 26 radial momentum added -8.660175e+26 |.| 1.816821e+27 (h 2.431267e+01) L_z to the rings -2.097678e+29
+HRFLUX face_f cycle 26 gas force 2.1945191382e+33 3.6743132742e+30 1.1912826161e+29
+HRFLUX books cycle 26 res_E -2.768e-17 res_p -9.068e-04 4.383e-12 3.645e-13
+elapsed=1.569540e+02 cycle=27 time=2.231261e+03 dt=8.303985e+01
+<hydro> floor_audit cycle 27 [update] cell-c2p 905969664 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 27 [refresh] cell-c2p 1358954496 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 27 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 27 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 27 radial momentum added -8.360145e+26 |.| 1.805408e+27 (h 2.432181e+01) L_z to the rings -2.100939e+29
+HRFLUX face_f cycle 27 gas force 2.1738939165e+33 3.6648357712e+30 1.3106534720e+29
+HRFLUX books cycle 27 res_E -5.237e-17 res_p -8.757e-04 5.953e-12 -4.685e-13
+CLEAN cycle 27 t2s 3 it 3 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 27 radial momentum added -8.508860e+26 |.| 1.786319e+27 (h 2.432181e+01) L_z to the rings -2.252457e+29
+HRFLUX face_f cycle 27 gas force 2.1282932214e+33 3.6493782847e+30 1.4461373297e+29
+HRFLUX books cycle 27 res_E -3.144e-17 res_p -8.914e-04 6.529e-12 2.397e-12
+elapsed=1.590148e+02 cycle=28 time=2.314300e+03 dt=8.306925e+01
+<hydro> floor_audit cycle 28 [update] cell-c2p 939524096 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 28 [refresh] cell-c2p 1409286144 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 28 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 28 t2s 2 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 28 radial momentum added -8.163371e+26 |.| 1.775318e+27 (h 2.433042e+01) L_z to the rings -2.082628e+29
+HRFLUX face_f cycle 28 gas force 2.1105462037e+33 3.6455603353e+30 1.4896985543e+29
+HRFLUX books cycle 28 res_E 1.958e-17 res_p -8.554e-04 6.536e-12 2.266e-12
+CLEAN cycle 28 t2s 3 it 3 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 28 radial momentum added -8.476604e+26 |.| 1.760157e+27 (h 2.433042e+01) L_z to the rings -1.925183e+29
+HRFLUX face_f cycle 28 gas force 2.0716309154e+33 3.6489867813e+30 1.4835027018e+29
+HRFLUX books cycle 28 res_E -7.400e-17 res_p -8.884e-04 7.392e-12 6.623e-15
+elapsed=1.610642e+02 cycle=29 time=2.397370e+03 dt=8.309754e+01
+<hydro> floor_audit cycle 29 [update] cell-c2p 973078528 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 29 [refresh] cell-c2p 1459617792 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 29 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN cycle 29 t2s 2 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 29 radial momentum added -8.032686e+26 |.| 1.747750e+27 (h 2.433870e+01) L_z to the rings -1.688849e+29
+HRFLUX face_f cycle 29 gas force 2.0566018207e+33 3.6537094189e+30 1.4711643433e+29
+HRFLUX books cycle 29 res_E 1.751e-17 res_p -8.420e-04 6.412e-12 -3.087e-13
+CLEAN cycle 29 t2s 3 it 3 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 29 radial momentum added -8.306864e+26 |.| 1.733388e+27 (h 2.433870e+01) L_z to the rings -1.675214e+29
+HRFLUX face_f cycle 29 gas force 2.0241158784e+33 3.6792364181e+30 1.3497034663e+29
+HRFLUX books cycle 29 res_E 4.593e-17 res_p -8.709e-04 3.417e-12 8.021e-13
+<time> dt_retry: 30 checkpoints (1.392942e-01 s, 5.756746e+03 MB on rank 0), 5 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 5, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<restart> rst/bsg3d.00001.rst: the cell and face variables written at 3.7 s
+<restart> rst/bsg3d.00001.rst: rad_vet sdirk2 slope written at 47.2 s
+<restart> rst/bsg3d.00001.rst: hydro w0 density and velocities written at 48.4 s
+<restart> rst/bsg3d.00001.rst: rad_signal_speed inputs written at 50.4 s
+<restart> rst/bsg3d.00001.rst: rad_vet applied face flux written at 51.0 s
+<restart> rst/bsg3d.00001.rst: all (file closed) written at 51.0 s
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0 energy created x vol=0 | FOFC first-order cell-stages=0
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=3e+08, their x1 momentum x vol removed=2e+31, kinetic energy x vol made heat=4e+36, momentum a lighter cell did not take (not moved) |dp| x vol=3e+30
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=0 mass change x vol=0
+elapsed=2.210526e+02 cycle=30 time=2.480467e+03 dt=8.312456e+01
+
+Terminating on cycle limit
+time=2480.46716513 cycle=30
+tlim=1e+30 nlim=30
+
+MeshBlock-cycles = 480
+cpu time used  = 147.079528809
+main loop time (before the final outputs) = 89.1336212158
+zone-cycles/cpu_second = 3422070.25
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 66 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 1.025794682, sweeps 12.54728876 (of which per-shell halo+walls 0.000816566, of which MPI wait 0), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 0, bytes sent 0 (0 per exchange), post 0 s, partners 0; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd_halo_ipc (rank 0): largest kept receive 0 of its partner's region; pair exchanges over MPI (no room yet) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 0 MB of 0 (key 4096, GPU: <= free/2); exchanges by list 0, dense 0
+<rad_vet> (rank 0) exact-list batches 0 (group 0, 0 s, list reallocs 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=0
+<rad_vet> time_scheme=sdirk2: stage steps=29 backward-Euler steps=1 stage fallbacks=0 face_fct calls=58 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=246694524 max rounds=119 withheld E x vol=2.9978972942e+42 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=1 min E/E^n=0.1 (rank 0: rounds=313 R exchanges=311) clean_wb_fct fired=0 rounds=0 kept=0
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 62.99295592 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 2.926616528 | discarded dt_retry attempts 0

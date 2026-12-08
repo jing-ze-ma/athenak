@@ -1,0 +1,60 @@
+2026-12-08 01:41:31 RC waiter start pid 1892045: waiting for 9587072 / 9587073 to be freed (prodc_1207/{t9l62,m35zams}/ENDED, no pc_ steps)
+2026-12-08 01:41:31 holder A = 9587073 (hpc-sm-02-09) free; build there
+2026-12-08 01:45:37 RC2 start pid 1917031 (09s: latest trunk per row)
+2026-12-08 01:45:37 lane B waiting for holder 9587072
+2026-12-08 01:45:38 holder B = 9587072 (hpc-sm-02-05) free
+2026-12-08 01:48:04 C trunk 11e03bfd2: BUILD_OK ctru k md5=5d715a0f6c18afb8338a63efcedbad19 prov=11e03bfd2efe98eec2c63507b5663122a2e60d62
+GATE PASS ctru k: athe a_ctru k_11e03bfd2 md5 5d715a0f  ode hpc-sm-02-09 pass1=3.718e-11 log date 12-08 01:48:00 e d: Termi ati g o  cycle limit
+2026-12-08 01:48:04 T1 bsg_sp row uses C trunk 11e03bfd2
+2026-12-08 01:48:04 T1 bsg_sp 1C start
+2026-12-08 01:48:04 T1 m35mms row uses C trunk 11e03bfd2
+2026-12-08 01:48:04 T1 m35mms 1C start
+2026-12-08 01:48:04 T1 deckL row uses C trunk 11e03bfd2
+2026-12-08 01:48:04 T1 deckL 1C start
+2026-12-08 01:50:28 t1/deckL/1C done: 2026-12-08 01:50:28 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.156842e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 01:50:28 T1 deckL 2T start
+2026-12-08 01:51:52 t1/bsg_sp/1C done: 2026-12-08 01:51:51 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.210526e+02 cycle=30 time=2.480467e+03 dt=8.312456e+01
+2026-12-08 01:51:52 T1 bsg_sp 2T start
+2026-12-08 01:51:55 t1/m35mms/1C done: 2026-12-08 01:51:55 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.225774e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 01:51:55 T1 m35mms 2T start
+2026-12-08 01:51:59 t1/deckL/2T done: 2026-12-08 01:51:59 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=8.115344e+01 cycle=30 time=4.964508e+03 dt=1.665716e+02
+2026-12-08 01:51:59 T1 deckL 3T start
+2026-12-08 01:53:27 t1/deckL/3T done: 2026-12-08 01:53:27 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.802863e+01 cycle=30 time=4.964508e+03 dt=1.665716e+02
+2026-12-08 01:53:27 T1 deckL 4C start
+2026-12-08 01:54:35 t1/bsg_sp/2T done: 2026-12-08 01:54:35 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.593821e+02 cycle=30 time=2.480986e+03 dt=8.312721e+01
+2026-12-08 01:54:35 T1 bsg_sp 3T start
+2026-12-08 01:54:53 t1/m35mms/2T done: 2026-12-08 01:54:53 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.687709e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 01:54:53 T1 m35mms 3T start
+2026-12-08 01:55:43 t1/deckL/4C done: 2026-12-08 01:55:43 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.133759e+02 cycle=30 time=4.962758e+03 dt=1.665436e+02
+2026-12-08 01:55:49 T1 t9l62 row uses C trunk 11e03bfd2
+2026-12-08 01:55:49 T1 t9l62 1C start
+2026-12-08 01:57:23 t1/bsg_sp/3T done: 2026-12-08 01:57:23 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.589872e+02 cycle=30 time=2.480986e+03 dt=8.312721e+01
+2026-12-08 01:57:23 T1 bsg_sp 4C start
+2026-12-08 01:57:41 t1/m35mms/3T done: 2026-12-08 01:57:41 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.651192e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 01:57:41 T1 m35mms 4C start
+2026-12-08 02:01:17 t1/bsg_sp/4C done: 2026-12-08 02:01:17 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.219263e+02 cycle=30 time=2.480467e+03 dt=8.312456e+01
+2026-12-08 02:01:29 t1/m35mms/4C done: 2026-12-08 02:01:29 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.247064e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-08 02:01:29 laneA T1 DONE
+2026-12-08 02:01:35 trunk moved: building a23862ab3 on 9587073 (hpc-sm-02-09)
+2026-12-08 02:03:33 t1/t9l62/1C done: 2026-12-08 02:03:33 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.554604e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 02:03:33 T1 t9l62 2T start
+2026-12-08 02:09:44 t1/t9l62/2T done: 2026-12-08 02:09:44 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.564714e+02 cycle=30 time=2.905556e+03 dt=9.685087e+01
+2026-12-08 02:09:44 T1 t9l62 3T start
+2026-12-08 02:11:41 C trunk a23862ab3: BUILD_OK ctrunk md5=36775f54c116a0130d2e6453038ad274 prov=a23862ab310a216e72df1e99503ae7e780bf267c GATE PASS ctrunk: athena_ctrunk_a23862ab3 md5 36775f54 node hpc-sm-02-09 pass1=3.718e-11 log date 12-08 02:11:41 end: Terminating on cycle limit 
+2026-12-08 02:11:41 T2 bsg start (C trunk a23862ab3)
+2026-12-08 02:14:02 t2/bsg done: 2026-12-08 02:14:02 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.261545e+02 cycle=50 time=8.296982e+03 dt=1.672532e+02
+2026-12-08 02:14:08 T2 m35mms start (C trunk a23862ab3)
+2026-12-08 02:15:06 t1/t9l62/3T done: 2026-12-08 02:15:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=3.130883e+02 cycle=30 time=2.905556e+03 dt=9.685087e+01
+2026-12-08 02:15:06 T1 t9l62 4C start
+2026-12-08 02:17:01 t2/m35mms done: 2026-12-08 02:17:01 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.645058e+02 cycle=50 time=6.003817e+02 dt=1.200763e+01
+2026-12-08 02:17:01 laneA DONE
+2026-12-08 02:23:07 t1/t9l62/4C done: 2026-12-08 02:23:07 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.666029e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01
+2026-12-08 02:23:07 laneB T1 DONE
+2026-12-08 02:23:12 trunk moved: building c84e4a8b3 on 9587072 (hpc-sm-02-05)
+2026-12-08 02:35:30 C trunk c84e4a8b3: BUILD_OK ctrunk md5=166d8ee5e87499d33306f8b2747f9a1e prov=c84e4a8b32bc1482e4ff3e1cea96fb92538ab9cb GATE PASS ctrunk: athena_ctrunk_c84e4a8b3 md5 166d8ee5 node hpc-sm-02-05 pass1=3.718e-11 log date 12-08 02:35:29 end: Terminating on cycle limit 
+2026-12-08 02:35:30 T2 t9l62 start (C trunk c84e4a8b3)
+2026-12-08 02:44:01 t2/t9l62 done: 2026-12-08 02:44:01 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.017888e+02 cycle=50 time=4.842539e+03 dt=9.684844e+01
+2026-12-08 02:44:01 T2 m35zams start (C trunk c84e4a8b3)
+2026-12-08 02:45:09 t2/m35zams done: 2026-12-08 02:45:08 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=5.800930e+01 cycle=50 time=1.740254e+02 dt=3.480507e+00
+2026-12-08 02:45:09 laneB DONE
+2026-12-08 02:45:09 RC ALL DONE

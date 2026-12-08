@@ -1,0 +1,3 @@
+BUILD ctrunk rc=0 wall=371 s TUs=280
+BUILD_OK ctrunk md5=5d715a0f6c18afb8338a63efcedbad19 prov=11e03bfd2efe98eec2c63507b5663122a2e60d62
+GATE PASS ctrunk: athena_ctrunk_11e03bfd2 md5 5d715a0f node hpc-sm-02-09 pass1=3.718e-11 log date 12-08 01:48:00 end: Terminating on cycle limit

@@ -1,0 +1,4 @@
+/resnick/groups/carnegie_poc/jingze/rcgpu_1208/t1/bsg_sp/1C: dropped 'vet_gd_allow_clamp       = true           # [OURS-BIN] binary compatibility, not physics: the 10-14 binaries clamped the' (rad_vet/vet_gd_allow_clamp)
+/resnick/groups/carnegie_poc/jingze/rcgpu_1208/t1/deckL/1C: dropped 'vet_gd_allow_clamp       = true           # [OURS-BIN] binary compatibility, not physics: the 10-14 binaries clamped the' (rad_vet/vet_gd_allow_clamp)
+/resnick/groups/carnegie_poc/jingze/rcgpu_1208/t1/deckL/4C: dropped 'vet_gd_allow_clamp       = true           # [OURS-BIN] binary compatibility, not physics: the 10-14 binaries clamped the' (rad_vet/vet_gd_allow_clamp)
+/resnick/groups/carnegie_poc/jingze/rcgpu_1208/t1/bsg_sp/4C: dropped 'vet_gd_allow_clamp       = true           # [OURS-BIN] binary compatibility, not physics: the 10-14 binaries clamped the' (rad_vet/vet_gd_allow_clamp)

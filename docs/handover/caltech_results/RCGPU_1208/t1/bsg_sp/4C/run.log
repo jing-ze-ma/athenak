@@ -1,0 +1,4 @@
+2026-12-08 01:57:23 athena_ctrunk_11e03bfd2 BIN 5d715a0f6c18afb8338a63efcedbad19 prov 11e03bfd2efe98eec2c63507b5663122a2e60d62 holder 9587073 hpc-sm-02-09 ngpu 1 DEV 0 deck /resnick/groups/carnegie_poc/jingze/prodaudit_1206/decks/bsg.athinput md5 fb142cf0 K: meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/nlim=30 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 rad_m1/newton_conv_max=1e-7
+T0 1796723843.665332283 try 1
+T0 1796723851.717873247 try 2
+2026-12-08 02:01:17 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.219263e+02 cycle=30 time=2.480467e+03 dt=8.312456e+01
