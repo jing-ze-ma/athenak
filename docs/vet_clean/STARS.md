@@ -210,8 +210,5 @@ The notebook in the repository was executed on the 4-MI300A runs above.
 The production templates (`star_bsg.athinput` and the others, [RUN.md](RUN.md)) differ from
 these decks only in resolution, MeshBlock size (`layout_tile` must equal the lateral
 MeshBlock size), run length and outputs. Both sp decks use the Gauss-Legendre 7 x 18 ray
-set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). On a
-phi-periodic wedge the width must be a multiple of the ray set's azimuthal period
-(360 deg / nphi = 20 deg here, the wedge is 60 deg; LQ10: 90 deg; the default icosahedral set:
-180 deg), else the run stops with a FATAL. A narrow wedge that cannot meet this (e.g. 0.064 rad)
-names `vet_gd_wall_sym = true` ([KEYS.md](KEYS.md)).
+set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
+of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).
