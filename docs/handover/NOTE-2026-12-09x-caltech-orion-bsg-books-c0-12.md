@@ -39,7 +39,7 @@ HRFLUX books cycle 12 res_E -1.676e-17 res_p -1.584e-03 2.553e-13 3.572e-12
 HRFLUX books cycle 12 res_E 9.620e-17 res_p -1.608e-03 -5.431e-12 5.467e-12
 ```
 
-- Cycle 0 has 10 books lines: 9 of them belong to the first-step closure redos (6 redo lines in the log), and the 10th is the accepted step. Cycles >= 1 have 2 lines each (two stages).
+- Cycle 0 has 10 books lines and the log has 6 first-step "redone" lines. I have not mapped which books line belongs to which redo or stage. Cycles >= 1 have 2 lines each (two stages).
 - The 0.437 is the 2nd line of cycle 1. The 1st line of cycle 1 is -1.27e-3.
 - Cycles 2-3 have |res_p| 1.6-4.1e-2. From cycle 4 on it is <= 3.7e-3 and decays smoothly, to 1.6e-3 at cycle 12.
 - res_E stays at round-off, <= 1.2e-16 from cycle 0 line 4 on; the last two columns are <= 6.5e-11.
