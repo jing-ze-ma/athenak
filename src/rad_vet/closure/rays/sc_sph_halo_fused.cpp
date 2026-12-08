@@ -168,12 +168,8 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
         int p = 0;
         while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
         int ad = b ? slB_(cc) : slA_(cc);
-        const int jb = ad % c2_;
-        ad /= c2_;
-        const int kb = ad % c3_;
-        ad /= c3_;
-        const int v = ad % nv_;
-        const int m = ad/nv_;
+        int m, v, kb, jb;
+        ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
         Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + (b ? pcs(p) : 0) +
                     (b ? db.v[p] : da.v[p]) + (cc - sx.v[p]);
         *dst = b ? aB_(m,v,kb,jb,i) : aA_(m,v,kb,jb,i);
@@ -196,12 +192,8 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
         const int nr = b ? nrB : nrA;
         const Real *rx = rb_ + (b ? cs_ : 0);
         int ad = (c < nr) ? (b ? dlB_(c) : dlA_(c)) : (b ? dwB_(c - nr) : dwA_(c - nr));
-        const int jb = ad % c2_;
-        ad /= c2_;
-        const int kb = ad % c3_;
-        ad /= c3_;
-        const int v = ad % nv_;
-        const int m = ad/nv_;
+        int m, v, kb, jb;
+        ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
         Real val = 0.0;
         if (c < nr) {
           const int s = b ? srB_(c) : srA_(c);
@@ -241,12 +233,8 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
       int p = 0;
       while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
       int ad = b ? slB_(cc) : slA_(cc);
-      const int jb = ad % c2_;
-      ad /= c2_;
-      const int kb = ad % c3_;
-      ad /= c3_;
-      const int v = ad % nv_;
-      const int m = ad/nv_;
+      int m, v, kb, jb;
+      ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
       const int pos = sm.v[p] + (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
       sbuf_(pos) = b ? aB_(m,v,kb,jb,i) : aA_(m,v,kb,jb,i);
     });
@@ -306,12 +294,8 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
         return rm.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (s - rx.v[p]);
       };
       int ad = (c < nr) ? (b ? dlB_(c) : dlA_(c)) : (b ? dwB_(c - nr) : dwA_(c - nr));
-      const int jb = ad % c2_;
-      ad /= c2_;
-      const int kb = ad % c3_;
-      ad /= c3_;
-      const int v = ad % nv_;
-      const int m = ad/nv_;
+      int m, v, kb, jb;
+      ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
       if (c < nr) {
         const int s = b ? srB_(c) : srA_(c);
         const Real x = (s >= 0) ? rbuf_(at(s)) : 0.0;

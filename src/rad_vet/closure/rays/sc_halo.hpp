@@ -75,6 +75,20 @@ struct ScIpcIdx {int v[VGD_IPC_NS + 1];};
 #define VETG_STREAM(ex) (ex).cuda_stream()
 #endif
 
+//! \fn void ScBandAt
+//! \brief a band address ad = ((m nv + v) c3 + kb) c2 + jb, decoded
+
+KOKKOS_INLINE_FUNCTION
+static void ScBandAt(int ad, const int c2, const int c3, const int nv, int &m, int &v,
+                     int &kb, int &jb) {
+  jb = ad % c2;
+  ad /= c2;
+  kb = ad % c3;
+  ad /= c3;
+  v = ad % nv;
+  m = ad/nv;
+}
+
 KOKKOS_INLINE_FUNCTION
 static void ScIpcWaitGE(const long long *f, const long long target, int *err) {
 #if defined(__CUDA_ARCH__)

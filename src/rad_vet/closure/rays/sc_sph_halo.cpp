@@ -711,12 +711,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
             int p = 0;
             while (p + 1 < np_ && spi.v[p+1] <= c) {++p;}
             int ad = sl_(c);
-            const int jb = ad % c2_;
-            ad /= c2_;
-            const int kb = ad % c3_;
-            ad /= c3_;
-            const int v = ad % nv_;
-            const int m = ad/nv_;
+            int m, v, kb, jb;
+            ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
             Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
                         (c - spi.v[p]);
             *dst = a_(m,v,kb,jb,i);
@@ -735,12 +731,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           tm.team_barrier();
           for (int c = c0; c < nr + nw; c += dc) {
             int ad = (c < nr) ? dl_(c) : dw_(c - nr);
-            const int jb = ad % c2_;
-            ad /= c2_;
-            const int kb = ad % c3_;
-            ad /= c3_;
-            const int v = ad % nv_;
-            const int m = ad/nv_;
+            int m, v, kb, jb;
+            ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
             if (c < nr) {
               const int s = sr_(c);
               a_(m,v,kb,jb,i) = (s >= 0) ? rb_[s] : 0.0;
@@ -764,12 +756,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           int p = 0;
           while (p + 1 < np_ && spi.v[p+1] <= c) {++p;}
           int ad = sl_(c);
-          const int jb = ad % c2_;
-          ad /= c2_;
-          const int kb = ad % c3_;
-          ad /= c3_;
-          const int v = ad % nv_;
-          const int m = ad/nv_;
+          int m, v, kb, jb;
+          ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
           Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
                       (c - spi.v[p]);
           *dst = a_(m,v,kb,jb,i);
@@ -802,12 +790,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
       Kokkos::parallel_for("vet_vgd_hl_pack", ScLight(vgd_cur, 0, X.ns),
       KOKKOS_LAMBDA(const int c) {
         int ad = sl_(c);
-        const int jb = ad % c2_;
-        ad /= c2_;
-        const int kb = ad % c3_;
-        ad /= c3_;
-        const int v = ad % nv_;
-        const int m = ad/nv_;
+        int m, v, kb, jb;
+        ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
         csb_(c) = a_(m,v,kb,jb,i);
       });
     }
@@ -846,12 +830,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
       Kokkos::parallel_for("vet_vgd_hl_zero", ScLight(vgd_cur, 0, ny + nyw),
       KOKKOS_LAMBDA(const int c) {
         int ad = (c < ny) ? ydl_(c) : ydw_(c - ny);
-        const int jb = ad % c2_;
-        ad /= c2_;
-        const int kb = ad % c3_;
-        ad /= c3_;
-        const int v = ad % nv_;
-        const int m = ad/nv_;
+        int m, v, kb, jb;
+        ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
         if (jb < w - ws || jb >= w + nx2 + ws || kb < w - ws || kb >= w + nx3 + ws) {
           return;
         }
@@ -928,12 +908,8 @@ void RadiationVet::ScHlEnd() {
                          ScLight(vgd_cur, 0, nr + nw),
     KOKKOS_LAMBDA(const int c) {
       int ad = (c < nr) ? dl_(c) : dw_(c - nr);
-      const int jb = ad % c2_;
-      ad /= c2_;
-      const int kb = ad % c3_;
-      ad /= c3_;
-      const int v = ad % nv_;
-      const int m = ad/nv_;
+      int m, v, kb, jb;
+      ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
       if (c < nr) {
         // exact lists: sr = -1 is a read ghost the masks do not send: 0, as the dense
         // path
