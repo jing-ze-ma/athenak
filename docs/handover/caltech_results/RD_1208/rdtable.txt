@@ -1,0 +1,30 @@
+## TASK 09ak: raydopp-land b98fabcd8 vs C trunk 2282a8ac3 (RCGPU5 arms, star binary = trunk 89ed5d068) and old trunk r38 510d9111c (RCGPU T arms); prod-res 4 H200, fresh ICs, swap decks (raydopp: rad_vet/verbose = 1), 30 cycles; steady s/cycle over cycles 2..29; device peak = Kokkos Cuda-space high water MiB/GPU
+| star | raydopp R1 / R2 s/cyc | raydopp peak | C (2282a8ac3) s/cyc mean / peak | T (r38) s/cyc mean / peak | raydopp/C s/cyc | raydopp/C peak | raydopp/T s/cyc | raydopp/T peak | rc/CW/FATAL R1 R2 |
+|---|---|---|---|---|---|---|---|---|---|
+| bsg | 0.6098 / 0.6099 | 25270 | 0.5910 / 25176 | 0.6238 / 18874 | 1.032 | 1.004 | 0.978 | 1.339 | 0/0/0 0/0/0 |
+| m35mms | 0.7955 / 0.7914 | 30897 | 0.7503 / 30743 | 0.7201 / 25162 | 1.058 | 1.005 | 1.102 | 1.228 | 0/0/0 0/0/0 |
+| t9l62 | 2.5398 / 2.5434 | 101800 | 2.3346 / 101337 | 2.3858 / 73838 | 1.089 | 1.005 | 1.065 | 1.379 | 0/0/0 0/0/0 |
+| m35zams | 0.3167 / 0.3193 | 10139 | 0.2942 / 10088 | 0.2810 / 8483 | 1.081 | 1.005 | 1.132 | 1.195 | 0/0/0 0/0/0 |
+
+### bsg: physics, raydopp R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 4.962758e+03): raydopp 5.277335e+37, C 5.277308e+37, rel +5.103e-06; max |rel| over rows 1..30 1.934e-05
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): raydopp -3.045e-04, C -3.045e-04
+- books raydopp R1, cycles 1..29: max |res_E| 1.69e-16, max |res_p| r/th/phi 4.37e-01 / 1.01e-11 / 1.23e-11; last (cycle 29) res_E -3.52e-18 res_p -8.22e-04 -5.57e-12 -1.84e-12
+- books 2282a8ac3 verbose-1 run books_2282 (cycles <= 12), cycles 1..12: max |res_E| 1.65e-16, max |res_p| r/th/phi 4.37e-01 / 8.22e-12 / 8.03e-12; last (cycle 11) res_E 1.86e-17 res_p -1.62e-03 -7.54e-12 1.57e-12
+- books ca15db31d (route 1, reverted) t3 1C, cycles 1..29: max |res_E| 1.54e-16, max |res_p| r/th/phi 4.37e-01 / 4.43e-08 / 2.49e-08; last (cycle 29) res_E -5.01e-18 res_p -8.22e-04 -2.67e-11 4.19e-12
+- books raydopp R1 cycles 1..12: max |res_E| 1.14e-16, max |res_p| 4.37e-01 / 9.65e-12 / 8.88e-12
+### m35mms: physics, raydopp R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 3.602290e+02): raydopp 1.028363e+37, C 1.028363e+37, rel -1.261e-08; max |rel| over rows 1..30 2.007e-08
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): raydopp -1.678e-07, C -1.678e-07
+- books raydopp R1, cycles 1..29: max |res_E| 9.87e-17, max |res_p| r/th/phi 2.63e-03 / 3.64e-05 / 1.77e-10; last (cycle 29) res_E 1.64e-17 res_p 1.65e-03 2.70e-05 4.61e-11
+- books 2282a8ac3 1C, cycles 1..29: max |res_E| 1.09e-16, max |res_p| r/th/phi 2.63e-03 / 3.51e-05 / 1.95e-10; last (cycle 29) res_E -2.62e-18 res_p 1.65e-03 2.62e-05 1.22e-10
+### t9l62: physics, raydopp R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 2.905550e+03): raydopp 8.886564e+38, C 8.886574e+38, rel -1.190e-06; max |rel| over rows 1..30 1.190e-06
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): raydopp -5.398e-05, C -5.398e-05
+- books raydopp R1, cycles 1..29: max |res_E| 1.58e-16, max |res_p| r/th/phi 4.56e-04 / 1.85e-10 / 4.48e-14; last (cycle 29) res_E -1.62e-17 res_p 2.40e-04 1.85e-10 2.70e-14
+- books 2282a8ac3 1C, cycles 1..29: max |res_E| 1.41e-16, max |res_p| r/th/phi 4.56e-04 / 1.38e-09 / 7.40e-14; last (cycle 29) res_E 9.29e-17 res_p 2.40e-04 1.38e-09 3.37e-14
+### m35zams: physics, raydopp R1 vs 2282a8ac3 1C (same cycles)
+- L_top at row 30 (t 1.044152e+02): raydopp 2.162839e+35, C 2.162839e+35, rel +9.605e-09; max |rel| over rows 1..30 7.311e-08
+- Etot drift (Etot(row 30) - Etot(0))/Etot(0): raydopp -1.579e-07, C -1.579e-07
+- books raydopp R1, cycles 1..29: max |res_E| 8.88e-17, max |res_p| r/th/phi 3.68e-03 / 1.12e-04 / 4.19e-10; last (cycle 29) res_E -3.34e-17 res_p -1.31e-03 3.30e-05 4.53e-11
+- books ca15db31d (route 1, reverted) t3 1C; 2282a8ac3 m35zams arms ran without verbose (no books), cycles 1..29: max |res_E| 1.06e-16, max |res_p| r/th/phi 3.68e-03 / 1.10e-04 / 4.41e-10; last (cycle 29) res_E 1.92e-17 res_p -1.31e-03 3.23e-05 1.54e-10
