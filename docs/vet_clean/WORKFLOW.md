@@ -34,7 +34,7 @@ other boxes are tasks of the same list (`AssembleRadVetTasks`).
 | old E and gas | The start of the stage, with the increments of the IMEX stages (`OldVector`). |
 | right-hand side and operator | `RightHandSide` in `rad_vet_rhs.cpp`, `PreconditionerSetup` in `rad_vet_solver.cpp`. |
 | solve for E | BiCGStab (`SolveBiCGStab`) with the operator `ApplyOperator` and the multigrid cycle `VCycle`, all in `rad_vet_solver.cpp`. |
-| cell fluxes F | No face-flux solve. The face energy flux is a blend of the telegraph flux and the rays' half ranges, written in E (`FaceWeights`, `HrBranch`, `HrDiffusion` in `solve/rad_vet_faces.hpp`). `HrCellFlux` (`solve/rad_vet_flux.cpp`) gives each cell its flux vector F from the cell's backward-Euler row, with the faces' momentum fluxes `HrPi` (spherical polar: the levers and curvature terms `HrLever`, `HrCurv`; all in `solve/rad_vet_flux.hpp`), so momentum is exact; `HrRingSums` returns the L_z of each x1 ring. In the passes `VelocityUpdate` calls it for the gas momentum of the iterate. `CsFaceTie` (`solve/rad_vet_flux_seam.cpp`) gives a face shared by two MeshBlocks one value. |
+| cell fluxes F | No face-flux solve. The face energy flux is a blend of the telegraph flux and the rays' half ranges, written in E (`FaceWeights`, `HrBranch`, `HrDiffusion` in `solve/rad_vet_faces.hpp`). `HrCellFlux` (`solve/rad_vet_flux.cpp`) gives each cell its flux vector F from the cell's backward-Euler row, with the faces' momentum fluxes `HrPi` (spherical polar: the levers and curvature terms `HrLever`, `HrCurv`; all in `solve/rad_vet_flux.hpp`), so momentum is exact; `HrRingSums` returns the L_z of each x1 ring. In the passes `VelocityUpdate` calls it for the gas momentum of the iterate. `CsFaceTie` (`solve/rad_vet_seam.cpp`) gives a face shared by two MeshBlocks one value. |
 | changes settled | Changes of E and of the gas velocity below the tolerance, or at their round-off level (`PassSettled`). |
 | write-back | E, the cell fluxes, the face fluxes, the gas and the slopes. `HrFaceF` sets each face's F to the energy flux that moved E. The limiter `WbFct` (`limits/rad_vet_fct.cpp`) limits the face energy fluxes so that E stays above its floor. `HrBooks` prints the solve's energy and momentum books; the books of angular momentum and boundary energy are in `io/rad_vet_ledger.cpp`. |
 | floors accepted or not | `VerdictState`: a stage fails, or the step asks for a retry. |
@@ -73,16 +73,17 @@ Paths are relative to `src/rad_vet/`.
 | `rad_vet.cpp`, `rad_vet.hpp` | Constructor; the class |
 | `rad_vet_update.cpp`, `rad_vet_newdt.cpp` | Write-back; time step, signal speed for the hydrodynamics |
 | `solve/rad_vet_imex.cpp` | Stages of a step, backward-Euler step, restore after a failed stage |
-| `solve/rad_vet_rhs.cpp`, `solve/rad_vet_newton.cpp`, `solve/rad_vet_solver.cpp` | Start of a stage, right-hand side; the passes (first iterate, gas temperature, momentum, stop test); operator, preconditioner, BiCGStab |
+| `solve/rad_vet_rhs.cpp`, `solve/rad_vet_newton.cpp`, `solve/rad_vet_solver.cpp` | Start of a stage, right-hand side; the passes (first iterate, gas temperature, momentum and the face drag, stop test); operator, preconditioner, BiCGStab |
 | `solve/rad_vet_flux.cpp`, `solve/rad_vet_flux.hpp` | Cell fluxes from the half-range face fluxes (`HrCellFlux`), the face energy flux at the write-back (`HrFaceF`), the energy and momentum books (`HrBooks`); the faces' momentum flux, lever and curvature term (device) |
-| `solve/rad_vet_flux_seam.cpp`, `solve/rad_vet_steady.cpp` | Shared faces, the cubed sphere's lateral stress, the drag of the faces; steady start |
+| `solve/rad_vet_seam.cpp`, `solve/rad_vet_steady.cpp` | Shared faces, the cubed sphere's lateral stress; steady start |
 | `solve/rad_vet_args.hpp`, `solve/rad_vet_faces.hpp`, `solve/rad_vet_rows.hpp` | Device functions |
 | `limits/rad_vet_fct.cpp` | Limited face energy fluxes |
 | `matter/rad_vet_opacity.cpp`, `matter/rad_vet_opacity.hpp` | Opacity of the gas; the opacity laws (device) |
 | `matter/rad_vet_gas.cpp`, `matter/rad_vet_momentum.hpp` | Gas after the solve; momentum device functions |
 | `matter/rad_vet_reference.cpp` | The well-balanced force reference (`force_reference`) and the split reference work |
 | `matter/rad_vet_fluid.hpp`, `matter/rad_vet_signal.hpp` | `FluidRef`: one accessor for `<hydro>` or `<mhd>`; the radiation signal speed for the hydrodynamics' time step |
-| `closure/rad_vet_closure.cpp`, `closure/rad_vet_closure.hpp` | Closure of a stage, predicted state, call of the rays, the time-dependent ray state (`HrTdInit`, `HrTdAccept`, `HrTdStage1Vec`), the first-step closure redo; Levermore's factor, boundary ghosts (device) |
+| `closure/rad_vet_closure.cpp`, `closure/rad_vet_closure.hpp` | Closure of a stage, predicted state, call of the rays, the first-step closure redo; Levermore's factor, boundary ghosts (device) |
+| `closure/rad_vet_closure_td.cpp` | The time-dependent ray state I^n (`HrTdInit`, `HrTdAccept`, `HrTdStage1Vec`, restart channels `HrTdRst`) |
 | `closure/rad_vet_closure_rays.cpp`, `closure/rad_vet_closure_faces.cpp` | Closure of a cell, the ray cut (`RayCut`); ray sums on faces |
 | `closure/rad_vet_closure_ring.cpp`, `closure/rad_vet_moments.hpp` | Rotating direction sets; moment device functions |
 | `grid/rad_vet_init.cpp`, `grid/rad_vet_geometry.cpp`, `grid/rad_vet_bvals.cpp`, `grid/rad_vet_reduce.hpp` | Arrays; geometry; ghost zones; global sums |

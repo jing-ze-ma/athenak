@@ -8,7 +8,7 @@
 //!
 //!  called from: rad_vet_tasks.cpp
 //!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_fct.cpp, rad_vet_flux.cpp,
-//!    rad_vet_flux_seam.cpp, rad_vet_init.cpp, rad_vet_ledger.cpp
+//!    rad_vet_seam.cpp, rad_vet_init.cpp, rad_vet_ledger.cpp
 
 #include <cmath>
 #include <cstdio>

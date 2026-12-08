@@ -9,7 +9,7 @@
 //! BiCGStab.
 //!
 //!  called from: rad_vet_newton.cpp, rad_vet_tasks.cpp
-//!  calls into: rad_vet_bvals.cpp, rad_vet_flux_seam.cpp, rad_vet_init.cpp
+//!  calls into: rad_vet_bvals.cpp, rad_vet_seam.cpp, rad_vet_init.cpp
 
 #include <algorithm>
 #include <array>
