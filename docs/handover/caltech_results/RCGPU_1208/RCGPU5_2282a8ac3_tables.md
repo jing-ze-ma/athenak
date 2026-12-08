@@ -9,5 +9,7 @@
 ## 2 h rehearsal: athena_ctrunk_2282a8ac3 + swap deck, fresh IC, 4 H200, STOP file after 7200 s
 | star | rc | end | CW | FATAL | DT_RETRY | cycles | sim time | dt first / min / median / last | res_E max / last (cycles>=1) | res_p max / last (cycles>=1) | device peak | steady s/cyc |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| bsg | ? | - | 0 | 0 | 0 | - | - | - | - | - | 0 | nan |
-| m35mms | ? | - | 0 | 0 | 0 | - | - | - | - | - | 0 | nan |
+| bsg | 0 | stop requested (STOP file) | 0 | 0 | 0 | 11679 | 1.951909e+06 | 1.6511e+02 / 1.4351e+02 / 1.6955e+02 / 1.6943e+02 | - | - | 25205 | 0.6183 |
+  L_top bsg (time: value): 0.0000e+00: 7.5543e+40, 3.2910e+05: 4.4943e+37, 6.5924e+05: 4.4741e+37, 9.8745e+05: 5.0111e+37, 1.2916e+06: 6.5958e+37, 1.6218e+06: 5.4229e+37, 1.9519e+06: 5.2114e+37
+| m35mms | 0 | stop requested (STOP file) | 0 | 0 | 0 | 7826 | 7.300120e+04 | 1.2008e+01 / 3.9960e+00 / 9.5206e+00 / 5.5393e+00 | 1.52e-16 / -4.66e-17 | 2.63e-03 / -2.05e-04 | 32478 | 0.9205 |
+  L_top m35mms (time: value): 0.0000e+00: 1.6405e+37, 1.5658e+04: 1.0266e+37, 3.1316e+04: 1.0283e+37, 4.3924e+04: 1.0431e+37, 5.2603e+04: 1.0569e+37, 6.2812e+04: 1.1561e+37, 7.3001e+04: 1.0515e+37

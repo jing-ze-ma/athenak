@@ -126,3 +126,8 @@ GATE PASS ctru k: athe a_ctru k_11e03bfd2 md5 5d715a0f  ode hpc-sm-02-09 pass1=3
 2026-12-08 07:53:31 laneB T5 DONE
 2026-12-08 07:53:31 REH3 bsg start
 2026-12-08 07:53:31 REH3 m35mms start
+2026-12-08 09:54:52 reh_228/m35mms done: 2026-12-08 09:54:52 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.271667e+03 cycle=7826 time=7.300120e+04 dt=5.539276e+00
+2026-12-08 09:54:52 REH3 m35mms DONE
+2026-12-08 09:55:12 reh_228/bsg done: 2026-12-08 09:55:11 rc=0 end: Terminating on stop request CW 0 FATAL 0 DT_RETRY 0 last: elapsed=7.278916e+03 cycle=11679 time=1.951909e+06 dt=1.694285e+02
+2026-12-08 09:55:12 REH3 bsg DONE
+2026-12-08 09:55:12 RC5 ALL DONE
