@@ -248,9 +248,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     RotAvgParse(pin);
     // the cubed sphere with clean_rays = sc: vet_gd's own sweep (intensities to cln_fvi)
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
-    // (hrflux gd: k+ holds the ring's half-range slots; the faces take the cells' family
-    // half ranges)
-    cln_rfh = false;
     // vet_bc_bath: the top shell's inward rays start from the incident bath
     // implicit_ebath_x1max of a Marshak outer x1
     if (vgd_on) {

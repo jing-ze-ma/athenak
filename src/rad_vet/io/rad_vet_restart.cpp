@@ -143,8 +143,7 @@ using deep_copy_across::DeepCopyAcross;
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  return std::max(CLN_N, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh,
-                                         true));
+  return std::max(CLN_N, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true));
 }
 
 int RadiationVet::RstNfv() const {
@@ -222,11 +221,11 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
     t2_ntd = std::max(t2_nfv - (FhBuilt() ? 0 : 12), 0);
     t2_nfv -= t2_ntd;
   }
-  // (the ring's half ranges, cln_rfh: no cln_fh channels; a file of a run with them is
-  // refused without them, and one without them with them: 1 .. 11 channels over)
-  const bool fho = cln_rfh ? t2_nfv != 0 : (t2_nfv > 0 && t2_nfv < 12);
+  // (a file of a run with the ring's half ranges, without cln_fh channels, is refused:
+  // 1 .. 11 channels over)
+  const bool fho = t2_nfv > 0 && t2_nfv < 12;
   if (RstCssc() && ver >= 6 && fho) {
-    std::cout << "### FATAL ERROR <rad_vet> restart: a file " << (cln_rfh ? "not " : "")
+    std::cout << "### FATAL ERROR <rad_vet> restart: a file "
               << "written with the ring's half ranges (vet_rotate_avg_ema_wb on the "
               << "cubed sphere; " << t2_nfv << " channels over)" << std::endl;
     std::exit(EXIT_FAILURE);
@@ -480,7 +479,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   if (cln_extrap) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
-      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, cln_rfh, true);
+      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true);
       const int s = FileSlot(RstSlot(ch%nq), KpSlot(pmy_pack->pmesh->use_cubed_sphere));
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

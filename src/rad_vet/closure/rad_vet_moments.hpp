@@ -48,8 +48,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HM+a,k,j,i) = -0.25;
     }
     for (int a = 0; a < nk && kb + a < ns; ++a) {
-      cs(m,kb+a,k,j,i) = (ns == CLN_NHO) ? ((a < 3) ? 0.25 : -0.25) :
-                         (((a%9)%4 == 0) ? 1.0/6.0 : 0.0);
+      cs(m,kb+a,k,j,i) = ((a%9)%4 == 0) ? 1.0/6.0 : 0.0;
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = 0.0;

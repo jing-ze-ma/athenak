@@ -181,11 +181,6 @@ constexpr int CLN_KMX = CLN_FH;   // Cartesian slab: k-^1_b of the x1 outflow (3
 constexpr int CLN_N = 50;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
-// vet_rotate_avg_ema_wb on the cubed sphere: in place of k+, each cell's half ranges
-// about its faces' normals, h+ out of its high faces (3), h- of its low ones (3)
-// (ClosureFromSc), so that the ring carries them as cell moments
-constexpr int CLN_HO = CLN_KP;
-constexpr int CLN_NHO = CLN_HO + 6;
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
@@ -193,8 +188,8 @@ KOKKOS_INLINE_FUNCTION
 int KpSlot(const bool cub) {return cub ? CLN_KP : CLN_KMX + 3;}
 
 // the slots of cln_s (kp: also the stress k+)
-inline int NumClosureSlots(const bool cub, const bool ho = false, const bool kp = false) {
-  return (cub && !kp) ? (ho ? CLN_NHO : CLN_F1) :
+inline int NumClosureSlots(const bool cub, const bool kp = false) {
+  return (cub && !kp) ? CLN_F1 :
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
 

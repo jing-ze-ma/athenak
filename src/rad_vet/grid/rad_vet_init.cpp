@@ -59,8 +59,7 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere,
-                                                cln_rfh, true),
+    Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true),
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {

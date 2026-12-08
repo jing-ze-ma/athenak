@@ -124,7 +124,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  const int ns = NumClosureSlots(cub, cln_rfh, true);   // the slots of cln_s
+  const int ns = NumClosureSlots(cub, true);   // the slots of cln_s
   const int kb = KpSlot(cub), nl = (ns > kb) ? ns - kb + CLN_KP : ns;   // the file's
   int nf = 0;
   for (int n = 0; n < CLN_NQ; ++n) fm[n] = -1;
@@ -199,7 +199,7 @@ bool RadiationVet::RingTwo() const {
 // cubed-sphere sc rays: true if the face half ranges cln_fh are rebuilt before every
 // solve; else they are state, kept by the dt_retry checkpoint and restart files
 bool RadiationVet::FhBuilt() const {
-  return cln_rfh || (cln_cssc && !cln_extrap && (!cln_ring || RingTwo()));
+  return cln_cssc && !cln_extrap && (!cln_ring || RingTwo());
 }
 
 //----------------------------------------------------------------------------------------
@@ -361,7 +361,7 @@ void RadiationVet::RingMoments() {
       ClosureFromSc();
       // Cartesian slab: the face sums are made in the sweep
       if (vgd_slab != 1 || cln_cssc) RayFaceSums();
-      if (cln_cssc && !cln_rfh && (p == nr || p == nk)) {
+      if (cln_cssc && (p == nr || p == nk)) {
         FaceHalf(dfull, cln_rqm*vgd_n, fh0, 0);
         fh0 = false;
       }

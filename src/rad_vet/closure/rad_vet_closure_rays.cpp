@@ -196,14 +196,11 @@ void RadiationVet::ClosureFromSc() {
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;
-  const bool hr = true;
   auto cs = cln_s;
   auto valid = cln_v;
   Real ray_min = cln_raymin;
-  const bool hf = cln_rfh;   // CLN_HO
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  const bool kp = cs.extent_int(1) > kb + 8;   // k+, not CLN_HO
-  auto gn = cln_gn;
+  const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
   auto vc_ = vet_cell;
@@ -252,11 +249,6 @@ void RadiationVet::ClosureFromSc() {
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
-    Real fh[3][3] = {{0.0}}, fl[3][3] = {{0.0}}, oh[3] = {0.0}, ol[3] = {0.0};
-    for (int a = 0; a < 9 && hf; ++a) {   // the normals of the high and low faces
-      fh[a/3][a%3] = gn.At<CLG_N>(m,a,k+(a/3 == 2),j+(a/3 == 1),i+(a/3 == 0));
-      fl[a/3][a%3] = gn.At<CLG_N>(m,a,k,j,i);
-    }
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     for (int d = 0; d < n; ++d) {
       const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
@@ -276,22 +268,13 @@ void RadiationVet::ClosureFromSc() {
         const Real ab = (b == 0) ? ao : a;
         if (!(nu[b] > 0.0)) {
           hm[b] += ab*nu[b];
-          for (int c = 0; c < 3 && hr && x.cub; ++c) qm[3*b+c] += ab*mu[c]*nu[b];
+          for (int c = 0; c < 3 && x.cub; ++c) qm[3*b+c] += ab*mu[c]*nu[b];
           continue;
         }
         hp[b] += ab*nu[b];
         for (int c = 0; c < 3 && kp; ++c) q[kb+3*b+c] += ab*mu[c]*nu[b];
       }
-      for (int c = 0; c < 3 && hr && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
-      for (int b = 0; b < 3 && hf; ++b) {
-        Real mh = 0.0, ml = 0.0;
-        for (int c = 0; c < 3; ++c) {
-          mh += dir_(d,c)*fh[b][c];
-          ml += dir_(d,c)*fl[b][c];
-        }
-        if (mh > 0.0) oh[b] += a*mh;
-        if (!(ml > 0.0)) ol[b] += a*ml;
-      }
+      for (int c = 0; c < 3 && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
       q[CLN_D11+3] += a*mu[0]*mu[1];
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
@@ -302,7 +285,7 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_HM+b] = hm[b];
     }
     q[CLN_JR] = q[CLN_J];
-    for (int c = 0; c < 3 && hr; ++c) {
+    for (int c = 0; c < 3; ++c) {
       q[CLN_KMX+c] = (q[CLN_J] > 0.0) ? q[CLN_KMX+c]/q[CLN_J] : 0.0;
     }
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
@@ -318,20 +301,12 @@ void RadiationVet::ClosureFromSc() {
     // cells the rays leave dark take the fill's closure
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
     StoreMoments(cs, valid, q, m, k, j, i, kb);
-    for (int a = 0; a < 9 && hr && x.cub; ++a) {   // k-, as StoreMoments' k+
+    for (int a = 0; a < 9 && x.cub; ++a) {   // k-, as StoreMoments' k+
       cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0
                                                                             : 0.0);
     }
-    // cubed sphere: half ranges per cell about the normal of the face they leave through:
-    // CLN_HO + b = h+ out of the high face of family b, CLN_HO + 3 + b = h- out of the
-    // low one (over the cell's J); carried by the ring as cell moments
-    const bool ohk = cs(m,CLN_J,k,j,i) > 0.0 && q[CLN_JR] > 0.0;
-    for (int b = 0; b < 3 && hf; ++b) {
-      cs(m,CLN_HO+b,k,j,i) = ohk ? oh[b]/q[CLN_JR] : 0.25;
-      cs(m,CLN_HO+3+b,k,j,i) = ohk ? ol[b]/q[CLN_JR] : -0.25;
-    }
   });
-  if (hr) HrShapes();
+  HrShapes();
 }
 
 //----------------------------------------------------------------------------------------

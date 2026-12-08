@@ -754,7 +754,6 @@ class RadiationVet {
   Real cln_dtb = 0.0;           // dt of the closure build
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
   bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
-  bool cln_rfh = false;         // cs cell half ranges in the ring (CLN_HO)
   DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
   DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)
   int cln_fvn = 0;              // their number
