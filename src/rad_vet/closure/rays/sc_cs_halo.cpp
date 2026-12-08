@@ -714,8 +714,12 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
   if (vgd_hmpi) {
     // (the chunks of the whole lists also with vgd_csgate: partners chunk alike)
     const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
-    // full-sphere global band: device buffers (CUDA-aware MPI); cubed sphere: pinned host
-    const int cap = static_cast<int>((dp ? vgd_sbuf.extent(0) : vgd_cssb.extent(0))/nent);
+    // full-sphere global band: device buffers (CUDA-aware MPI); cubed sphere: pinned host.
+    // The chunks follow the width per list entry the buffers were made with (the band
+    // setups), the same on every rank: a buffer grown on one rank only (ScGbHaloC,
+    // ScCsHaloCX) must not change the message sizes its partners expect
+    const int cap = (dp || vgd_csg) ? ((dp && vgd_raw) ? 2*8 : std::max(vgd_n, 2*8))
+                                    : static_cast<int>(vgd_cssb.extent(0)/nent);
     const int nich = std::max(1, cap/nv);
     // (a buffer below one shell of all nv: also chunks of nvc channels, the same values)
     const int nvc = std::max(1, std::min(nv, cap)), nq = (i1 - i0 + nich)/nich;
