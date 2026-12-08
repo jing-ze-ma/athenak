@@ -219,6 +219,9 @@ implicit_cfl                = -1                                                
 implicit_ebath_x1min        = 0                                                                          # default (named by PRODC)
 implicit_ebath_x1max        = 0                                                                          # default (named by PRODC)
 ray_cut_r                   = 0.003                                                                      # default (named by PRODC)
+<rad_vet>
+verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
+
 <problem>
 # block written by PRODC mkdeck.py from bsg3d.00002.rst: every key the run read, defaults named
 star_seed_band             = old                                                                          # FRESHPREP

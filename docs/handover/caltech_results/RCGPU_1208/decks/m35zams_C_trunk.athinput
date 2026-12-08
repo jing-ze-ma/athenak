@@ -122,6 +122,7 @@ fofc_flag_exchange         = 1                      # default (named by PRODC)
 dfloor_flux_pass           = 1                      # default (named by PRODC)
 eos_radiation              = 0                      # default (named by PRODC)
 <rad_vet>
+verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
 # block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
 solver_mg_levels            = 2                                                                          # USER 11-24: mg 2 for all stars (reverses mg 4)
 floorcap_report             = 25                                                                         # PROD 11-21 (orion ig/ih)
