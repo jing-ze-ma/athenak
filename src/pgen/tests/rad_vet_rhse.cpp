@@ -244,6 +244,14 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
               << "no etotgrav" << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  // (wb_level's x1-shell bins (sp / cs, no Phi_eff) under wb_dirs = all do not hold this
+  // envelope: v/c_s 0.4-0.8 by t = 1 on sp, uniform and layered alike (LAYC 12-08))
+  if (wbd && pvet->fref_lvl && rh_sph && !eff) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "vet_test = rhse on sp / cs: force_reference = wb_level "
+              << "needs rh_omega or rh_q (Phi_eff level bins); use wb_arad_md" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   if (eff && (!wbd || (rh_q != 0.0 && !rh_sph))) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
               << std::endl << "vet_test = rhse with rh_omega / rh_q needs "
