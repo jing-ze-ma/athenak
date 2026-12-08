@@ -210,8 +210,10 @@ void RadiationVet::ClosureExtrap() {
                     "<time>/dt_retry\n");
       }
       if (!dtr_on) cln_redo_n = -1;
+      // (over cln_mo, which holds no set before the second step; ClosureRedoSet)
       if (dtr_on && cln_redo_c.size() != cln_mc.size()) {
-        cln_redo_c = DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
+        cln_redo_c = (cln_mo.size() == cln_mc.size()) ? cln_mo
+                     : DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
       }
       if (dtr_on) RayMoments(cln_redo_c, false);
     }
@@ -583,6 +585,8 @@ bool RadiationVet::ClosureRedo() {
 //! as the moments at t^n (ClosureExtrap at backward Euler takes them as they are)
 
 void RadiationVet::ClosureRedoSet() {
+  // (cln_redo_c over cln_mo: cln_mo takes cln_mn's buffer, the three stay distinct)
+  if (cln_redo_c.data() == cln_mo.data()) cln_mo = cln_mn;
   cln_mn = cln_redo_c;   // cycle 0 has no t^n set; a put-back drops this handle again
   cln_tn = pmy_pack->pmesh->time;
   cln_have_n = true;
