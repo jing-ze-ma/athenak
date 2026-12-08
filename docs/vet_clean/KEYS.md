@@ -5,7 +5,7 @@ boundaries, opacities and units, the layout mode, and output. The production val
 of the star templates in `inputs/stars/` (`star_bsg`, `star_m35mms`, `star_t9l62`:
 3-D spherical-polar wedges, one MeshBlock along x1, fixed rays, problem generator
 `star_vet`). Solver internals and keys without effect are listed only by name in the
-appendix. A full sphere with poles or a stretched theta under `vet_gd` are in the
+appendix. A full sphere with poles or a stretched theta under the rays are in the
 code but no deck or test covers them ([SCHEME.md](SCHEME.md), "In the code but not tested").
 
 Columns: **default** is the value the code uses when the key is absent; **production** is
@@ -110,11 +110,10 @@ athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_til
 | `<rad_vet>/time2_gtime_slope`, `time2_gtime_pos` | `true` | removed keys; older files may store false (NOTE, the code runs true) |
 | `<rad_vet>/solver_mg_levels` | `2` | early files may store 4 |
 | `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
-| `<rad_vet>/vet_gd_wall_sym`, `vet_gd_theta_seam_sym` | `true` | spherical-polar wedges with fixed rays (commented out in the file); a theta-periodic wedge without them is FATAL |
 | `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |
 | `<problem>/star_bc_outer` | `outflow` | `copy` (named, through `he_bc_outer`, or stored) is the old name of `outflow`: runs `outflow` with a NOTE (bitwise). In a file without `star_bc_names`, a stored `outflow` was the removed wind form (rho ~ r^-2 ghosts): FATAL until `star_bc_outer = outflow` is named. `wind`: FATAL (removed). |
 | `<hydro>/merge_lat_mom`, `merge_lat_blockend` | `radial`, `exchange` | commented out, a choice of physics: a stored `rigid` (RSG) or `flat` stays (NOTE) |
-| `<rad_vet>/vet_rotate_avg_ema`, `_change_form`, `ring` | `128`, `linear`, `live` | commented out: stars with rotating rays (HG, RSG, R136 continuations) |
+| `<rad_vet>/vet_rotate_avg_ema`, `_change_form`, `ring` | not named | stars with rotating rays (HG, RSG, R136 continuations) run the one rotating form, the live ring with the EMA (128, `linear`); a file that stores another form prints a NOTE |
 | `<problem>/mlt_src_time` | `stage` | files of the release ccab558ee store `start` (MLT stars) |
 | `<mesh>/layout_tile` | the lateral size of the file's MeshBlocks | not stored (block files): the MeshBlock is the tile; name it to keep the answer on a new layout (commented out) |
 | `<time>/restart_refill_ghosts` | `false` | some files store true |
@@ -128,37 +127,44 @@ key, default and form under `<mhd>`.
 
 ## Scheme selection
 
+There is one scheme: E and the cell flux vector F are the state, the face fluxes take the
+half ranges of the rays, and the rays are time dependent, stepped with the SDIRK2 stages of
+the moments (backward Euler under `time_scheme = be`) from a static start ([SCHEME.md](SCHEME.md)). The keys that chose other forms
+(`hrflux*`, `csc*`, the face-flux solve and its bounds) are removed ([Removed keys](#removed-keys)).
+
 | key | meaning | default | production | read in |
 |---|---|---|---|---|
 | `rad_vet/transport` | Radiation transport; the scheme needs `implicit`. | `implicit` on a fresh run with a `<rad_vet>` block | all: `implicit` | `rad_vet/rad_vet.cpp` (constructor) |
 | `rad_vet/closure` | Only `sc`: the Eddington tensor from the short-characteristics rays, on Cartesian meshes and by the global sweep on spherical polar and the cubed sphere. An older name is read as `sc` (NOTE) only where it ran the same closure: `vet_sc` on a Cartesian mesh, `vet_col` with `vet_gd = true` on a curved one; every other value stops the run. | `sc` | - | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
-| `rad_vet/closure_form` | How the closure follows the solution in time: `extrap1` (one ray sweep per step), `eddington` (D = I/3, no rays; for tests), `sphere` (analytic). Removed: `extrap`, `extrap2` (a stored one runs `extrap1`, NOTE), `predict`, `iterate` (FATAL: their restart files hold other channels). | `extrap1` | all: `extrap1` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
+| `rad_vet/closure_form` | How the closure follows the solution in time: only `extrap1` (the time-dependent rays, the moments taken along a line in time between sweeps). A restart file's stored `extrap` or `extrap2` runs `extrap1` (NOTE; named, they stop the run); any other value stops the run (`predict`, `iterate`, `eddington`, `sphere` were removed). | `extrap1` | all: `extrap1` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 | `hydro/reconstruct`, `mhd/reconstruct` | Reconstruction of the fluid sweeps (`dc`, `plm`, `ppm4`, `ppmx`, `wenoz`) on Cartesian meshes and in the cubed sphere's lateral sweeps (its radial sweep is the grid PLM). On spherical polar every sweep is the grid PLM, and with `wb_dirs = all` the well-balanced PLM: there a value other than `plm` stops the run (FATAL). `wb_x1`, `wb_rho`, `wall_wb_onesided` set without `wellbalance_dynamic = true`, `wb_guard_ideal` / `wb_clamp_ideal` with a general EOS, `mhd/fofc_rsolver = hlle` without `fofc`, `mhd/polar_emf_diss` without `use_polar_boundary` stop the run too (they would not act). `time/dt_retry_views = all` stops the run on the cubed sphere (its retried step differs at a ray-set change). | `plm` | not named | `hydro/hydro.cpp`, `mhd/mhd.cpp` |
 
 ## Rays
 
 | key | meaning | default | production | read in |
 |---|---|---|---|---|
-| `rad_vet/vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger` | Product direction set: nmu Gauss-Legendre polar nodes times nphi azimuths, alternate rings shifted with `stagger`. 2 pi/nphi must divide the phi extent (FATAL otherwise). Takes precedence over the other sets. | 7, 18, `true` on a fresh 3-D spherical-polar run; else `vet_gd_geo = 3` (3-D) | all: 7, 18, `true` (126 directions) | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
+| `rad_vet/vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger` | Product direction set: nmu Gauss-Legendre polar nodes times nphi azimuths, alternate rings shifted with `stagger`. 2 pi/nphi must divide the phi extent (FATAL otherwise), except on a 3-D spherical-polar wedge, whose walls are mirror-paired (below). Takes precedence over the other sets. | 7, 18, `true` on a fresh 3-D spherical-polar run; else `vet_gd_geo = 3` (3-D) | all: 7, 18, `true` (126 directions) | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_gd_ls` | Level-symmetric set LQ_N, N = 6, 8, 10, 12 (N = 10: 120 directions). Naming it together with the product set (`vet_gd_gl_nmu` > 0) is FATAL: name one set (0 = off). | 0 (off) | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_gd_geo` | Geodesic set, 10 n^2 + 2 directions. | 3 when no set is named | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_sc_set` | Cartesian meshes: `gd` sweeps the global direction set of the curved meshes (`vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger`, `vet_gd_ls` or `vet_gd_geo`; with none named the geodesic set 4, 162 directions) with its pole on x1, instead of the double-Gauss set about x1. Replaces `vet_ring` (FATAL with it); a mirrored x1 end needs a set with x1 mirror pairs (FATAL otherwise). Read only when named. | double-Gauss set about x1 | not named | `rad_vet/closure/rays/sc_cart_setup.cpp` (constructor) |
 | `rad_vet/vet_gd_rotate_dt` | Rotate the direction set every dt_rot of physical time (`auto` = 20 x the first dt; 0 = fixed set). | `0` on spherical polar, else `auto` (fresh runs that name no rotation key) | all: `0` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
-| `rad_vet/vet_rotate_avg` | With rotation: average the closure over the last K sets (0 = off). | 4 with a rotating set on a fresh run | all: `0` | `rad_vet/params/rad_vet_params_closure.cpp` (`RotAvgParse`) |
-| `rad_vet/vet_rotate_avg_ema` | With rotation: the closure is an exponential moving average over the rotated sets, weight 1/N per block (0 = off; then `vet_rotate_avg` is the K-set window). | 128 on a fresh run with a rotating set; read only when named on a restart | RSG, HG: `128`; all: `0` (fixed rays) | `rad_vet/params/rad_vet_params_closure.cpp` (`RotAvgParse`) |
-| `rad_vet/ring` | Rotating ray ring of the scheme: `off`, `live`, `jump`. Every mesh: `live` (recorded) where the set rotates in time with a mean of sets, and on a Cartesian mesh for every rotating set, where `off` is refused (the old moment averaging and the slope correction were retired). | `live` with a rotating set | all: `off` | `rad_vet/params/rad_vet_params.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
 | `rad_vet/vet_scatter` | Split the opacity into absorption and electron scattering in the ray source (Ma et al. 2026, eq. 7). Changes only the rays' source function. | true on a fresh run with table opacity and the rays | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/vet_scatter_kappa_e` | Electron-scattering opacity: `const` or `eos` (from the EOS ionisation). | `eos` with a tabulated EOS; `const` otherwise | all: `const` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
-| `rad_vet/vet_gd_wall_sym` | Phi-periodic wedges: centre the set on the wedge, mirror-paired phi-wall maps, the seam face from both sides. Identical results on wedges that are whole azimuthal periods; required on narrower ones. With a set turning about z it needs a wedge of whole periods (exact wall maps for every turn) and does nothing; FATAL otherwise. No effect without a phi wall (cubed sphere, full 2 pi, 2-D). | true on a 3-D spherical-polar wedge (no poles) with a fixed GL set, else false (recorded) | all: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
-| `rad_vet/vet_gd_theta_seam_sym` | Theta-periodic wedges: the theta seam face's other side is its exact equatorial mirror (both frames, as the phi seam). Required on a theta-periodic mesh (FATAL otherwise); the ray set must be mirror-symmetric about the equator (FATAL otherwise; e.g. GL with even nmu and stagger is not; GL with odd nmu is); a set turning about z keeps its mirror at every turn. No effect without a theta seam. | true on a theta-periodic 3-D wedge centred on the equator with a fixed GL set of odd nmu or no stagger, else false (recorded) | all: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor), `rad_vet/params/rad_vet_params_closure.cpp` |
 | `rad_vet/hrflux_rays_td_init` | Start of the time-dependent rays' state I^0 on a fresh run. `static`: the first build's steady sweep of the start state (a radiation field already in equilibrium with the gas: stars, production; IDORT's `IdortInitMode 2`). `local`: I^0 = the cell's E, isotropic (max(E, 0)), so a switched-on source or a set-up pulse starts from the given field (time-evolving tests: bubbles, beam switch-on, breakout, radiation pulses; IDORT's `IdortInitMode 0/1`); its first steps carry a one-off start error, so a fixed-dt ladder from t = 0 measures order ~1 (deck D: 0.8-0.96, `order_time` keeps `static`). A restart file holding I^n starts from it either way; one without I^n (an older code's) starts the rays from its state by the named form (NOTE). Any other value: FATAL. | `static` | all: `static` (not named) | `rad_vet/params/rad_vet_params_closure.cpp` (`ReadClosureKeys`) |
 
-The wedge rule: on a phi-periodic spherical-polar wedge the width must be a multiple of the
-ray set's azimuthal period (Gauss-Legendre: 360 deg / nphi, 20 deg for nphi = 18; LQ10: 90
-deg; the default icosahedral set: 180 deg), else the run stops with a FATAL. A narrow wedge
-that cannot meet it (e.g. 0.064 rad) names `vet_gd_wall_sym = true` (the `wedge_sym` test).
-A theta-periodic wedge (all the star templates) stops with a FATAL unless it names `vet_gd_theta_seam_sym = true`; a restart
-from a file written before these keys must name both on the command line.
+A rotating set (`vet_gd_rotate_dt` > 0 or `auto`) runs one form, with no key: the live ray
+ring with the cross-fade, its closure an exponential moving average over the rotated sets
+(N = 128). A fixed set has none. The keys of the other forms are removed (below).
+
+The wedge rule: on a 3-D spherical-polar wedge with a phi wall the set is turned to have a
+mirror plane on the wedge centre, the two walls' maps are mirror images and the seam face is
+taken in both frames; on a theta-periodic wedge the theta seam face's other side is its exact
+equatorial mirror. Both are always on where they apply (the former keys
+`vet_gd_wall_sym`, `vet_gd_theta_seam_sym` are removed). A theta-periodic wedge must be
+centred on the equator, with no 3-D set rotation, and the set must be mirror-symmetric about
+the equator (e.g. Gauss-Legendre with odd nmu; FATAL otherwise). A set turning about z on
+a phi wedge needs a wedge of whole azimuthal periods of the set (Gauss-Legendre: 360 deg /
+nphi; FATAL otherwise).
 
 ## Time integration, time step and retries
 
@@ -172,14 +178,13 @@ from a file written before these keys must name both on the command line.
 | `hydro/rad_signal_speed_phase` | (also `<mhd>`.) With `rad_signal_speed_diff = true`: that weight is 1 - exp(-x^2), the in-phase (restoring) part of the radiation-pressure perturbation; the linear weight also counts its damping part, which grows as rho^-1/2 in thin gas. Same weight at x = 1, larger for x > 1. Time step only. Needs `rad_signal_speed` and `rad_signal_speed_diff` (FATAL otherwise). | true with `rad_signal_speed_diff` | all: `true` | `hydro/hydro.cpp` |
 | `problem/mlt_src_time` | Time of the MLT source (`mlt_flux_frozen`: the ramp w(t), the `adaptive` / `pressure` closure's F_sub): `stage` takes it at the time of each implicit stage (second order), `start` at t^n for the whole step (first order; under `sdirk2` dt/2 late). A frozen flux without a ramp is the same either way. A restart file that stores `start` keeps it unless `stage` is named; the first step after the switch of an `adaptive` or `pressure` run takes the target of t^n for both ends (NOTE). | `stage` (a restart file without the key too, NOTE) | none of the templates has an MLT flux | `pgen/star_vet.cpp` |
 | `rad_vet/time_scheme` | `sdirk2`: two implicit stages per step (Alexander's SDIRK2) with the Heun hydro, second order (the slope-limited exchange where the gas-radiation exchange is stiff); `be`: one backward-Euler solve per step after the hydro stages (first order; the sdirk2 path's backward-Euler step, on every mesh and integrator). | fixed by the mesh, not a choice: `sdirk2` without a polar boundary and with integrator rk2, `be` otherwise; named with the other value: FATAL, stored with it: NOTE | all: `sdirk2` (the templates no longer name it) | `rad_vet/params/rad_vet_params_implicit.cpp` (`ImplicitInit`) |
-| `rad_vet/time2_auto_be` | After a step whose stages fell back to backward Euler, the next 1, 2, 4, ... N steps take backward Euler at once (0 = off). | 16 | all: `16` | `rad_vet/params/rad_vet_params_implicit.cpp` (`Time2Init`) |
 | `rad_vet/steady_init` | `steady`: before step 1 the radiation is relaxed to the scheme's steady solution in the given gas; `given`: start from the given field. | `given` (star_vet: `steady`) | all: `steady` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 | `rad_vet/steady_dtfac`, `steady_tol`, `steady_n` | Pseudo time step (in units of the first dt), tolerance and pass limit of the steady start. | 1e6, 1e-8, 40 or 50 (problem dependent) | all: `1.0e6`, not named, not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 | `time/dt_retry` | A cycle whose implicit solve fails (not converged, non-finite, unpaid floor energy) is undone and taken again with a smaller dt. Bitwise: a retry restores the full cycle. | true | all: `true` | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_fac` | dt factor of a retry. | 0.5 | all: `0.5` | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_grow`, `dt_retry_ngood` | After a cut, dt grows back by this factor per good cycle, starting after this many good cycles. | 1.1, 20 | all: `1.1`, `20` | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_force_cycle`, `dt_retry_force_fac` | Testing: force one retry at this cycle with this factor (the `dt_retry` test). | off | not named | `driver/dt_retry.cpp` (`DtRetry`) |
-| `rad_vet/dbg_inf` | Testing: the first stage-1 write-back of this cycle gives one cell a non-finite E iterate. `implicit_pos_floor` never raises a non-finite E; the stage is rejected and redone (the `inf_reject` test). | off | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
+| `rad_vet/dbg_inf` | Testing: the first stage-1 write-back of this cycle gives one cell a non-finite E iterate. The E floor never raises a non-finite E; the stage is rejected and redone (the `inf_reject` test). | off | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 
 ## Boundaries
 
@@ -205,8 +210,7 @@ Transverse Marshak faces are not supported by the ray sweep (FATAL).
 | `rad_vet/c_light`, `arad` | Speed of light and radiation constant in code units. The start-up log compares them with the values `<units>` implies. | required | per deck | `rad_vet/rad_vet.cpp` (constructor) |
 | `rad_vet/temp_unit_kelvin`, `rho_unit_cgs`, `kappa_unit` | Unit conversions for the table lookup: K per code temperature, g/cm^3 per code density, code opacity per cm^2/g. | 1.0 | per deck | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/coupling`, `gas_feedback` | Gas-radiation exchange on; exchange acts back on the gas. | true | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
-| `rad_vet/force_reference`, `force_reference_work` | `wb_arad`: well-balanced radiative envelope; the problem generator supplies the reference radiative acceleration, the gas receives only the residual force; its work is paid as `split` (required by the scheme). `wb_level`: the reference on level sets of Phi_eff, rebuilt each step from the force the solve gave the gas. `wb_level_bins`: `shell` (the x1 shells; spherical polar and cubed sphere), `phi` (`wb_level_nbin` bins uniform in Phi_eff; needs `wb_dirs = all`), `auto` (default: `phi` on Cartesian meshes and where Phi_eff is not spherical under `wb_dirs = all`, else `shell`). `wb_level_nbin` defaults to `<mesh>/nx1` on spherical polar, else nx1/2. A fresh star_vet start without the key takes `wb_level` (cart, sp, cs alike); a restart keeps its stored key; `wb_arad` (time-fixed reference) stays available by name. | `none` (star_vet fresh start: `wb_level`); `auto` (= `split` there) | all: `wb_level`, `split` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
-| `rad_vet/force_reference_work_stiff` | with `split`: the gas eint pays the stiff share sigma = 1 - exp(-dt c kappa_P rho (1 + 4 E/eint)) of the reference work, E the rest (second order in time; `false` = E pays all, first order). Stored in the restart; production decks name it. | `true` | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor), `pgen/star_vet.cpp` (StarGravity) |
+| `rad_vet/force_reference`, `force_reference_work` | `wb_arad`: well-balanced radiative envelope; the problem generator supplies the reference radiative acceleration, the gas receives only the residual force; its work is paid as `split` (required by the scheme): the gas eint pays the stiff share sigma = 1 - exp(-dt c kappa_P rho (1 + 4 E/eint)) of it, E the rest (second order in time). `wb_level`: the reference on level sets of Phi_eff, rebuilt each step from the force the solve gave the gas; its bins are `wb_level_nbin` bins uniform in Phi_eff on Cartesian meshes and where Phi_eff is not spherical under `wb_dirs = all`, else the x1 shells. `wb_level_nbin` defaults to `<mesh>/nx1` on spherical polar, else nx1/2. A fresh star_vet start without the key takes `wb_level` (cart, sp, cs alike); a restart keeps its stored key; `wb_arad` (time-fixed reference) stays available by name. | `none` (star_vet fresh start: `wb_level`); `auto` (= `split` there) | all: `wb_level`, `split` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/e_floor` | Floor of E (code units). | FLT_MIN | all: `1.0e-4` | `rad_vet/grid/rad_vet_geometry.cpp` (constructor) |
 | `rad_vet/floorcap_rho`, `floorcap_v` | (also `<mhd>`: the gas energy without \|B\|^2/2.) Floor-gas cap: in cells with rho below `floorcap_rho`, \|v\| is capped at `floorcap_v` and T at max(T_rad, floor); the removed energy goes to E (momentum is removed and reported). | off | all: `1e-14`, `3e7` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/floorcap_lz` | The floor-gas velocity cap scales only the momentum without L_z: spherical polar r / theta, Cartesian the part off phi_hat = (-y, x)/R, the cubed sphere the part off phi_hat in the metric of the covariant momentum (`GnomonicPhiHat`, p_phi = m_a phi^a). The phi part is kept, also where it alone exceeds `floorcap_v`, so L_z is exact. (The cap itself measures \|v\| in the metric norm on the cubed sphere.) | true with `floorcap_rho` (recorded; a restart file without it: false) | all: default | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
@@ -232,12 +236,12 @@ Transverse Marshak faces are not supported by the ray sweep (FATAL).
 | `rad_vet/vet_gd_halo_ipc` | Same-node ray halo exchange through CUDA/HIP IPC instead of MPI (off-node partners always take MPI); results are the same either way. `false` saves the IPC buffers: with `time/dt_retry_host = true` it fits the layered AC64 deck on 2 x A100-40 instead of 4 (bitwise to 4 GPUs, ~1.4 GB headroom; the two keys cost ~2.8 % at 4 GPUs). | `true` on CUDA / HIP without a theta wall | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `time/dt_retry_host` | The dt_retry clones in pinned host memory (`true`; `m1`: the radiation's clones only) instead of on the GPU: the same bytes are restored, so results are bitwise. Use it to fit a deck on fewer GPUs (with `rad_vet/vet_gd_halo_ipc = false`, AC64 on 2 x A100-40). | `false` (read only when named) | not named | `driver/dt_retry.cpp` |
 | `mesh/layout_tile` | Tile size N for `tile` mode. N dividing `<meshblock>` nx2 and nx3 (FATAL otherwise); a tile smaller than the MeshBlock needs one MeshBlock along x1 or `layout_tile_x1` (rad_vet). Recorded. Without it (restart of an older file) the MeshBlock is the tile. | fresh start: `16`, so every layout of whole 16 x 16 tiles gives the same answer without naming it; the square lateral MeshBlock where such tiles do not fit (lateral size not a multiple of 16, more than one MeshBlock along x1, SMR/AMR, an odd number of MeshBlocks on a periodic line) | `128` | `mesh/mesh.cpp` (constructor) |
-| `mesh/layout_tile_x1` | x1 length L of the tiles (`tile` mode): the mg x1 lines (block-Jacobi at the segment ends), the F lines (joined across segment ends by FluxSchurTile in tile order) and the sums (VetLayReduce, HistSums) work on x1 segments of L cells, so every split along x1 into whole segments gives the same answer (bitwise). L divides `<meshblock>` nx1. Recorded (in the rst). With more than one MeshBlock along x1 it must be named (rad_vet FATAL otherwise; `0` accepts a split-dependent answer). On the GPU the x1 F lines take Thomas, not PCR | unset: the MeshBlock's x1 extent | `32` | `mesh/mesh.cpp` (constructor), `rad_vet_params.cpp` |
+| `mesh/layout_tile_x1` | x1 length L of the tiles (`tile` mode): the mg x1 lines (block-Jacobi at the segment ends), the E floor's radial column and the sums (VetLayReduce, HistSums) work on x1 segments of L cells, so every split along x1 into whole segments gives the same answer (bitwise). L divides `<meshblock>` nx1. Recorded (in the rst). With more than one MeshBlock along x1 it must be named (rad_vet FATAL otherwise; `0` accepts a split-dependent answer). | unset: the MeshBlock's x1 extent | `32` | `mesh/mesh.cpp` (constructor), `rad_vet_params.cpp` |
 | `mesh/layer_f`, `layer_x1` | Layered mesh: x1 layers of MeshBlocks, each with its own uniform lateral resolution. `layer_f` = f_0:f_1:... is each layer's lateral coarsening from x1min up (powers of 2, neighbours differ by at most 2, the finest 1); `layer_x1` the interfaces (one fewer; lists separated by `:` or `,`), on MeshBlock x1 edges unless `layer_rows` is named. Not multilevel: every MeshBlock has the same cells; the coarse-fine faces are x1 faces, their fluxes the sums of the fine faces (mass, energy, radial momentum and L_z exact). Hydro, MHD and `<rad_vet>` on Cartesian, spherical-polar and cubed-sphere meshes; FATAL on a 1-D mesh and with refinement, `<radiation>`, `<hydro>` with `<mhd>`, particles, self-gravity, `merge_lat`, the shearing box and the implicit transverse conduction. Recorded. | unset (uniform mesh) | not named | `mesh/mesh_layers.cpp` (`Mesh::LayerSetup`) |
 | `mesh/layer_f1` | x1 coarsening of each layer (one per layer, powers of 2, the finest 1, neighbours 2:1; a layer may not be coarser laterally and finer in x1 than its neighbour). An x1 ghost across a 2:1 x1 interface is the other layer's own cell with its true geometry (spherical polar, cubed sphere, Cartesian). Excludes `layer_rows`. | all 1 | not named | `mesh/mesh_layers.cpp` |
 | `mesh/layer_rows` | k_0:k_1:...: layer l is k_l MeshBlock rows of `<meshblock>` nx1 cells over its own x1 extent, so the interfaces (`layer_x1`) sit anywhere and the layers' x1 spacings may differ by any ratio. The counts sum to `<mesh>/nx1` / `<meshblock>/nx1`. | unset | not named | `mesh/mesh_layers.cpp` |
 | `mesh/layer_order` | MeshBlock order of a layered mesh: `row` (row by row along x1) or `column` (each rank's MeshBlocks span every row of its lateral columns). A restart keeps the file's order (a different one is FATAL). | `row` | not named | `mesh/mesh_layers.cpp` |
-| `mesh/nghost` | Ghost cells; the face line solves across MeshBlocks need >= 3. | 3 on a fresh VET run | all: `3` | `mesh/mesh.cpp` (constructor) |
+| `mesh/nghost` | Ghost cells; `<rad_vet>` needs >= 2, `fofc` with `plm` >= 3. | 3 on a fresh VET run | all: `3` | `mesh/mesh.cpp` (constructor) |
 | `meshblock/nx1`, `nx2`, `nx3` | MeshBlock size. Spherical polar (wedges and the full sphere) and the cubed sphere take several MeshBlocks along x1 (the ray sweep level by level, bitwise the sweep of one MeshBlock, also with the ray cut); in tile mode they need `layout_tile_x1` (FATAL otherwise; `0` accepts a solve that differs at its tolerance). `star_vet` on a wedge takes several MeshBlocks along x1 (its radial column is the global one; with `layout_tile_x1` bitwise to one MeshBlock). | = mesh | per deck | `mesh/mesh.cpp` (constructor) |
 | `mesh/use_grid_stretch_r` + `f_stretch_r`, `mesh/use_grid_stretch_r_poly` + `f_stretch_r_c*` | The x1 stretch (exponential, or the polynomial map with its bumps / plateaus / head / tail): the radius on spherical polar and the cubed sphere, x1 on a Cartesian mesh (`Mesh::cart_str1`: the metric arrays of `Coordinates::CoordCartesianStretch`, faces from the global index, periodic x1 ghosts wrapped; hydro, `<mhd>` (CT with edge lengths), rad_vet and the ray slab read them). Cartesian: FATAL with `<radiation>`, `<gravity>`, refinement, isotropic viscosity / conduction, Ohmic / ambipolar diffusion, `rad_vet/floorcap_lz` and a problem generator that sets uniform x1 positions (`ProblemGenerator::x1_stretch_ok`). Recorded. | false | sp / cs stars per deck | `mesh/mesh.cpp` (constructor) |
 
@@ -314,21 +318,50 @@ prints one NOTE with the keys and values the code runs.
 | `vet_seg_plateau` = `false` | `vet_source_noesrc_h2be` = `true` | `vet_tensor` = `full` |
 | `zalesak_active` = `true` | `zalesak_halo_skip` = `true` |  |
 
+The keys of the other schemes and closures, the face-flux solve and its bounds, and the
+choices the one scheme fixes are removed the same way:
+
+| removed key = value | | |
+|---|---|---|
+| `clean_stag_freal` = `false` | `clean_stag_fwb` = `false` | `clean_stag_fwb_ring` = `false` |
+| `closure_consistency` = `false` | `csc` = `false` | `csc_zones` = `false` |
+| `face_opacity_x1` = `harmonic` | `face_ray_tau` = `half` | `face_thin` = `true` |
+| `flux_cone` = `false` | `flux_cone_emax` = `false` | `flux_cone_lz` = `false` |
+| `force_reference_work_stiff` = `true` | `gas_opac_passes` = `3` | `hrflux` = `true` |
+| `hrflux_budget` = `true` | `hrflux_expo` = `false` | `hrflux_face_f` = `true` |
+| `hrflux_gd_consistency` = `true` | `hrflux_gd_extrap` = `true` | `hrflux_pass0_budget` = `false` |
+| `hrflux_pass_contract` = `true` | `hrflux_pi_tau` = `true` | `hrflux_rays` = `gd` |
+| `hrflux_rays_td` = `true` | `hrflux_rays_td_bdf2` = `false` | `hrflux_rays_td_init` = `static` |
+| `hrflux_rays_td_sdirk2` = `true` | `hrflux_sweeps` = `1` | `hrflux_telegraph` = `true` |
+| `hrflux_trunk_telegraph` = `true` | `implicit_hold` = `true` | `implicit_pos_floor` = `true` |
+| `lz_spin` = `false` | `lz_telescope` = `false` | `newton_closure_budget` = `true` |
+| `newton_conv` = `budget` | `newton_maxnorm` = `true` | `ray_cut` = `true` |
+| `solver_sweep` = `rb` | `time2_auto_be` = `16` | `update_exchange_local` = `true` |
+| `update_mcap` = `false` | `vet_bc_bath` = `true` | `vet_bc_diff` = `face` |
+| `vet_bc_inner` = `auto` | `vet_bc_reflect` = `auto` | `vet_gd` = `true` |
+| `vet_gd_allow_clamp` = `false` | `vet_gd_inner` = `auto` | `vet_gd_rotate_every` = `0` |
+| `vet_gd_theta_seam_sym` = `true` | `vet_gd_wall_interp` = `true` | `vet_gd_wall_sym` = `true` |
+| `vet_rotate_avg` = `0` | `vet_source_noesrc` = `false` | `wb_level_bins` = `auto` |
+
 Removed keys whose value follows from the run (FATAL when named otherwise):
 
 | key | the rule |
 |---|---|
-| `clean_stag_fwb`, `clean_stag_freal` | as `closure_consistency` |
-| `clean_stag_fschur` | true where the mesh allows it (nghost >= 3, MeshBlocks long enough), else the cubed sphere iterates its seams and any other multi-block line is FATAL |
-| `clean_stag_fsweeps` | 1; 64 on a cubed sphere without fschur |
-| `clean_stag_fwb_ring` | true on 3-D spherical polar with a periodic phi and the rays |
+| `ring` | `live` with a rotating set, else `off` |
+| `vet_rotate_avg_ema` | 128 with a rotating set, else 0 |
+| `vet_rotate_avg_ema_change_form` | `linear` |
 | `vet_gd_rotate_axis` | `3d` on the cubed sphere, `z` on spherical polar |
-| `vet_gd_rotate_xfade` | true with a mean of sets rotating in time, not with `ring = jump`; on a Cartesian mesh with `ring = live` only |
-| `vet_rotate_advance` | true on the curved meshes and with `ring`, else false |
-| `vet_rotate_avg_ema_wb` | true on the curved meshes, else false |
+| `vet_gd_rotate_xfade` | true with a rotating set |
+| `vet_rotate_advance` | true with a rotating set |
+| `vet_rotate_avg_ema_wb` | with a rotating set: true on the curved meshes, else false |
 | `vet_gd_band_global` | true on a full sphere |
 | `vet_gd_rotate_slope`, `vet_gd_rotate_slope_frac` | none: the slope correction of a Cartesian rotating set without the ring was removed (a rotating Cartesian set runs on the ring) |
 | `implicit_predictor_order` | 2; an older restart file's value is read as the layout of its records |
+
+Removed keys that stop the run when named (a value only the restart file holds: a NOTE):
+`clean_stag_fschur`, `clean_stag_fsweeps`, `closure_sphere_radius`, `csc_*`,
+`hrflux_kappa_max`, `hrflux_pc_columns`, `hrflux_ray_drag`, `hrflux_rays_td_bdf2_ratio`,
+`hrflux_table_mb`, `opac_abs_*`, `time2_dbg_fail`.
 
 Removed without effect (named: listed at the start, any value): `advect_split`, `implicit_gas_src`,
 `implicit_cs2_vimp_npass`, `implicit_vimp*`, `implicit_recon`, `implicit_solver`, `implicit_offdiag`,
@@ -344,44 +377,28 @@ bitwise restart check, and a comparison with the templates).
 
 Scheme options (in brackets the templates' values):
 
-- `closure_consistency` (true with the rays), `face_thin` (true), `flux_cone` (true): the flux bound by the rays, the thin-limit correction, the cone limit |F| <= cE.
 - `flux_balance_lat` (default true on the cubed sphere, also on a restart whose file lacks it, with a NOTE in the log: name `flux_balance_lat=false` to keep the old; cubed sphere only, else FATAL): a spherically symmetric radiation pressure pushes the gas along r alone, the same in every cell of a shell. Lateral faces: their cells' lateral stress sums are projected perpendicular to each cell's radial direction (without it a constant lateral force of O(dtheta^2) of the radial one, at every radius, with the cube's symmetry: the interior m = 4 pattern). Radial faces: the normal stress takes the hydro's area r^2 Omega instead of the vector area r^2 |S| (without it a smaller panel pattern of the radial force). Test `shell_force_cs`.
-- `flux_cone_lz` (true with `flux_cone` on spherical polar and the cubed sphere, also on a restart whose file lacks it, with a NOTE; false on Cartesian meshes, where L_z about the mesh z axis is not a property of the scheme): fcone takes a cell's excess from the face families without an L_z arm first (spherical polar x1, x2; cubed sphere x1; Cartesian x3); that cut is counted and printed signed per family (`CLEAN FCONE_LZ`). The faces with an arm are scaled only where they alone exceed cE, and the gas takes their cut at the face, so L_z is exact.
-- `lz_spin` (true with `flux_cone_lz` on spherical polar and the cubed sphere, also on a restart whose file lacks it, with a NOTE; false on Cartesian meshes, where the rigid rotation would change the box's linear momentum; needs `flux_cone_lz`; a no-op on the cubed sphere, where `lz_telescope` covers it): the L_z X of the arm faces' fcone cut, the `flux_cone_emax` clamp and the `update_mcap` cap goes to the gas as one rigid rotation dOmega = X/I, I = sum rho V R^2 (no per-cell kick; E pays the kinetic energy; `CLEAN LZSPIN`).
-- `flux_cone_emax` (read only when named; needs `flux_cone`): every inner face's F within c max(E_L, E_R), an opaque face's too. L_z-exact with `flux_cone_lz` + `lz_spin`.
-- `update_mcap` (read only when named): the write-back gives the gas the face momentum terms at the Newton passes' cap h chi_f E; the withheld momentum is printed per family (`CLEAN MCAP write-back`). L_z-exact only with `lz_spin`.
-- `update_exchange_local` (true): the write-back's cell exchange is solved exactly from the transported E (E > 0 and gas >= e(rho, tfloor) by construction); needs an EOS `tfloor` > 0.
-- `lz_telescope` (true on the cubed sphere): L_z by telescoping of the face momenta.
 - `face_xdonor_freeze` (4): the pass from which the donor form of the off-diagonal stress is held.
-- `face_ray_tau` (`half`, USER 12-07; was `donor`): FaceBracket's face flux F_y (closure_consistency / face_thin, and hrflux gd's tilt) where one side is opaque. `donor`: the cells' H interpolated linearly in optical depth, the rays' face flux weighted by e^-tau of the donor's half cell; at an opaque cell next to a thin one this takes the thin cell's centre H, diluted in 2-D/3-D (a 1-cell emitter sends 21 %, a 4-cell block 64 % of its exact c a T^4/4 per face, EMITDEF). `half` (default): adds b (h+_L J_L + h-_R J_R - F_y), b = (1 - e^-tau_d)^2 e^-tau_r (tau the half-cell depths), so a thick donor's face into a thin cell carries the donor's own half range (blocks 0.99-1.00 of exact at rho kappa dx >= 100). `thin`: the rays' face flux where either side is thin (diagnostic).
-- `face_opacity_x1` (`harmonic`): chi of an inner x1 face (cart, sp, cs), the distance-weighted `harmonic` or `arithmetic` (chi_L dx_L + chi_R dx_R)/(dx_L + dx_R) mean of its two cells; lateral faces and physical boundaries keep the arithmetic mean. Note: arithmetic is a diagnostic option; it is unstable at unresolved density cliffs (a T9 refresh: 1.64e6 E-floor raises vs 908 with harmonic); do not use for production.
 - `closure_w_c0` (0.3), `closure_w_c1` (0.6): thresholds of the weight of the kinetic share.
-- `gas_opac_passes` (3): passes with opacities at the iterate's temperature.
-- `implicit_pos_floor` (true): the E floor, paid from the cell's gas and its radial column. A non-finite E (a diverged iterate) is never raised: the write-back rejects the solve.
-- `vet_rotate_avg_ema_change_form` (`linear`; HG: `step`); `vet_source_noesrc` (false on every mesh; Cartesian runs took true before).
-- `vet_bc_inner`, `vet_bc_diff`, `vet_bc_bath`, `vet_gd_allow_clamp`, `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
-- `ray_cut` (true): the ray cut on 3-D spherical polar and the cubed sphere without a reflecting top, also with several MeshBlocks along x1; false sweeps every shell.
+- `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 
 Solver internals (in brackets the templates' values): `newton_conv_max`
 (1e-7; 1e-5 before 2026-12-07: a restart file that holds 1e-5 keeps it), `newton_conv_kappa`,
 `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
-`solver_sweep` (default `rb`; `sym` adds a post-sweep), `solver_mg_levels` (default 2, the levels of the
-staggered multigrid preconditioner),
+`solver_mg_levels` (default 2, the levels of the
+multigrid preconditioner),
 `implicit_resid_fatal`, `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 
-Tests and diagnostics: `dbg_inf`, `time2_dbg_fail`, `update_floor_diag`,
+Tests and diagnostics: `dbg_inf`, `update_floor_diag`,
 `implicit_timers`. State kept in restart files: `rst_version`, `ray_cut_now`,
-`ray_cut_count`. Number of `<rad_vet>` keys the code reads: 131 (user 71, physics 26,
-scheme and solver 21, tests 8, pgen / state 5).
+`ray_cut_count`.
 
 Removed study and debug keys stop the run with a message when named with another value than
 their old default (`CheckKeys` in `rad_vet/params/rad_vet_params.cpp` lists them); keys of the
 removed solvers that old decks and restart files carry are accepted without effect (listed at
 the start): also `vet_col_*` (`vet_col_axis` only `radial`, `vet_col_every` only 1), `vet_every` (only 1), `vet_source`, `vet_gd_replace`,
 `vet_gd_tangential`, `vet_gd_rotate_slope_reuse`, `time2_vet_source*` and `cs_vertex_mono*`.
-`vet_gd` is read only where `closure_form` is `eddington` or `sphere` (true: the rays' arrays
-are set up).
 
 Keys that are never read are listed by the `never read` warning after the first cycle.
