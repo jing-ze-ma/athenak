@@ -52,7 +52,8 @@ static void ReduceMax(Real &a, Real &b, Real &c) {
 
 KOKKOS_INLINE_FUNCTION
 static Real NanInf(const Real c, const Real a, const Real b) {
-  return (Kokkos::isfinite(c) && Kokkos::isfinite(a) && Kokkos::isfinite(b)) ? c : INFINITY;
+  return (Kokkos::isfinite(c) && Kokkos::isfinite(a) && Kokkos::isfinite(b)) ? c
+         : INFINITY;
 }
 
 //----------------------------------------------------------------------------------------
@@ -379,7 +380,8 @@ Real RadiationVet::NewtonUpdate() {
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
-      dmax = fmax(dmax, NanInf(fmax(fabs(xr - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)), xr, t));
+      dmax = fmax(dmax, NanInf(fmax(fabs(xr - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
+                               xr, t));
       if (kok) er_max = fmax(er_max, 0.5*fabs(e - w(m,CLW_EO,k,j,i) -
                                               h*k1(m,VET_T2_E,k,j,i))/se);
     } else {
