@@ -141,10 +141,11 @@ void RadiationVet::VetRaySourceEnd() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRayBeta
 //! \brief a moving gas: beta = v/c of the step's start state (global Cartesian, vray_bf)
-//! for the rays (VetRaySource, ScLnGam) and the thin measure (FaceCoefficients), from the
+//! for the rays (VetRaySource, ScGam) and the thin measure (FaceCoefficients), from the
 //! active cells with the ghosts exchanged (single valued at MeshBlock and tile faces),
 //! once per step (SolveBegin of its first solve): the same in a straight run and after a
-//! restart, whatever builds, stages and passes follow; |beta| >= 1/2 stops the run (ScPost)
+//! restart, whatever builds, stages and passes follow; |beta| >= 1/2 stops the run
+//! (ScPost)
 
 void RadiationVet::VetRayBeta() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -203,7 +204,7 @@ void RadiationVet::VetRaySource() {
   const bool vsf = vscat;   // vet_scatter
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
-  // (ScLnGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
+  // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
   // the comoving E' = E - 2 beta.F/c
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   auto bv_ = vray_bf;

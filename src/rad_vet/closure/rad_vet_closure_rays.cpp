@@ -195,7 +195,7 @@ void RadiationVet::ClosureFromSc() {
   auto dir_ = vgd_dir;
   auto cw_ = vgd_cs;
   auto x2v = pmy_pack->pcoord->x2v;
-  auto bv_ = vray_bf;   // (the gas's beta: ScLnGam)
+  auto bv_ = vray_bf;   // (the gas's beta: ScGam)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   auto x3v = pmy_pack->pcoord->x3v;
   auto iw_ = iw;

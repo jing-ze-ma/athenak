@@ -22,7 +22,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int n = vgd_n;
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
-  auto bv_ = vray_bf;   // (the gas's beta: ScLnGam)
+  auto bv_ = vray_bf;   // (the gas's beta: ScGam)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;

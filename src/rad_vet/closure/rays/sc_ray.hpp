@@ -55,20 +55,18 @@ void ScRayChord(const bool inw, const int l, const int lcut, const int m, const 
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn ScLnGam
-//! \brief ln Gamma of direction (nx, ny, nz) in a gas at beta = bv(m, :, k,
-//! j, i), Gamma = gamma (1 - n.beta): the lab ray sees chi Gamma and S Gamma^-4 of the
-//! comoving chi, S (Ma et al. 2025, frequency-integrated); 0 without the view.  One log
-//! per call: ln Gamma = ln((1 - n.beta)^2/(1 - beta^2))/2.  ScGam4: Gamma^-4 itself.
+//! \fn ScGam, ScGam4
+//! \brief a moving gas: Gamma = gamma (1 - n.beta) of direction (nx, ny, nz) in the gas
+//! at beta = bv(m, :, k, j, i): the lab ray sees chi Gamma and S Gamma^-4 of the comoving
+//! chi, S (Ma et al. 2025, frequency-integrated); ScGam4: Gamma^-4.  1 without the view
 
 template <typename V>
 KOKKOS_INLINE_FUNCTION
-Real ScLnGam(const V &bv, const bool on, const int m, const int k, const int j,
-             const int i, const Real nx, const Real ny, const Real nz) {
-  if (!on) {return 0.0;}
+Real ScGam(const V &bv, const bool on, const int m, const int k, const int j,
+           const int i, const Real nx, const Real ny, const Real nz) {
+  if (!on) {return 1.0;}
   const Real bx = bv(m,0,k,j,i), by = bv(m,1,k,j,i), bz = bv(m,2,k,j,i);
-  const Real g = 1.0 - (nx*bx + ny*by + nz*bz);
-  return 0.5*log(g*g/(1.0 - (bx*bx + by*by + bz*bz)));
+  return (1.0 - (nx*bx + ny*by + nz*bz))/sqrt(1.0 - (bx*bx + by*by + bz*bz));
 }
 
 template <typename V>
@@ -103,17 +101,18 @@ Real ScTopInflow(const Real ch0, const Real ds, const Real s0, const Real sbl,
 //! \brief typ 2 value: emit (ie0 carried in) or diffusion S + mu (-dS/dtau_r) at the
 //! inner face rf (bfc: face S = 1.5 S_a - 0.5 S_b); ra, rb = first two shell radii;
 //! mus >= 0: the face cosine mu (Cartesian slab), else from the impact parameter p2;
-//! bad: a beam's intensity added to the diffusion intensity; ifc: the face intensity
+//! bad: a beam's intensity added to the diffusion intensity; ifc: the face intensity;
+//! gc, gs: a moving gas's Gamma, Gamma^-4 on every chi, S of fC (ScGam)
 template <typename A, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
                  const Real ie0, const bool bfc, const Real rf, const Real ra,
                  const Real rb, const Real p2, const Real ch0, const Real ds,
                  const Real s0, const Real mus = -1.0, const Real bad = 0.0,
-                 Real *ifc = nullptr) {
+                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0) {
   const int i1 = i + 1;
   auto sbt = [&](const int kk, const int jj) {
-    return fmax(1.5*exp(fC(1,kk,jj,i)) - 0.5*exp(fC(1,kk,jj,i1)), 1.0e-300);
+    return fmax((1.5*exp(fC(1,kk,jj,i)) - 0.5*exp(fC(1,kk,jj,i1)))*gs, 1.0e-300);
   };
   if (emi) {
     Real ex, w0, wu;
@@ -124,8 +123,8 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   }
   const Real muf = (mus >= 0.0) ? mus : sqrt(fmax(1.0 - p2/(rf*rf), 0.0));
   auto ib = [&](const int kk, const int jj) {
-    const Real sa = exp(fC(1,kk,jj,i)), sb = exp(fC(1,kk,jj,i1));
-    const Real g0 = -(sb - sa)/(rb - ra)/exp(fC(0,kk,jj,i));
+    const Real sa = exp(fC(1,kk,jj,i))*gs, sb = exp(fC(1,kk,jj,i1))*gs;
+    const Real g0 = -(sb - sa)/(rb - ra)/(exp(fC(0,kk,jj,i))*gc);
     return (bfc ? (1.5*sa - 0.5*sb) : sa) + g0*muf;
   };
   Real ex, w0, wu;
@@ -170,17 +169,18 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
                  const Real ch0, const Real s0, const Real ds, const Real dso,
                  const bool spl, const int spe, const int typ, const int l,
                  const int lcut, const Real p2, const Real rfi, const Real zr,
-                 const int vim, const int iuu, const int idd, Real *ifc = nullptr) {
+                 const int vim, const int iuu, const int idd, Real *ifc = nullptr,
+                 const Real gc = 1.0, const Real gs = 1.0) {
   // jump: S one shell further upwind (iuu) / downstream (idd); -1 where none
   const bool hu2 = (spl && spe == 2 && typ == 1 && iuu != iu);
-  const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))
+  const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))*gs
                                                               : -1.0;
   if (spl && spe >= 2 && typ == 3 && l > lcut && p2 < rfi*rfi) {
     auto lind = [&](const int c) {
       const Real a = acc.Interp([&](const int kk, const int jj) {
         return fC(c, kk, jj, i - 1);
       });
-      return exp(0.5*(a + fC(c, k, j, i - 1)));
+      return exp(0.5*(a + fC(c, k, j, i - 1)))*(c ? gs : gc);
     };
     const Real zf = sqrt(fmax(rfi*rfi - p2, 0.0));
     const Real e1 = exp(-chu*(zr - zf)), e2 = exp(-lind(0)*2.0*zf);
@@ -193,13 +193,13 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
       const Real we = acc.W(e);
       if (!(we > 0.0) || !(ok[e] || ivu < 0.0)) {continue;}
       const int kk = acc.K(e), jj = acc.J(e);
-      const Real cq = exp(fC(0,kk,jj,iu)), sq = exp(fC(1,kk,jj,iu));
+      const Real cq = exp(fC(0,kk,jj,iu))*gc, sq = exp(fC(1,kk,jj,iu))*gs;
       const Real iq = (ivu < 0.0) ? sq : fI(kk, jj);
       Real vq, fq = 0.0;
       if (spl) {
         vq = VetSegSplit(iq, sq, s0, cq*(ds - dso), ch0*dso, spe,
                          (ifc != nullptr) ? &fq : nullptr,
-                         hu2 ? exp(fC(1,kk,jj,iuu)) : -1.0, sdd);
+                         hu2 ? exp(fC(1,kk,jj,iuu))*gs : -1.0, sdd);
       } else {
         Real ex, w0, wu;
         VetSegW(0.5*(cq + ch0)*ds, ex, w0, wu);
@@ -215,7 +215,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
   } else if (spl) {
     const Real suu = hu2 ? exp(acc.Interp([&](const int kk, const int jj) {
       return fC(1, kk, jj, iuu);
-    })) : -1.0;
+    }))*gs : -1.0;
     return fmax(VetSegSplit((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, spe,
                             ifc, suu, sdd), 0.0);
   } else {

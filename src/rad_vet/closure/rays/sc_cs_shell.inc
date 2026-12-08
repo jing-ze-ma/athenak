@@ -60,23 +60,24 @@
         }
         const DvceArray5D<Real> &cv = cs_;   // ln chi, ln S
         const ScIView &va = vi_;            // the intensities
-        const Real lg = ScLnGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
-        const Real ch0 = exp(cv(m,0,k,j,i) + lg);
-        const Real s0 = exp(cv(m,1,k,j,i) - 4.0*lg);
+        const Real gc = ScGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
+        const Real gs = 1.0/SQR(SQR(gc));   // (Gamma, Gamma^-4 on chi, S)
+        const Real ch0 = exp(cv(m,0,k,j,i))*gc;
+        const Real s0 = exp(cv(m,1,k,j,i))*gs;
         Real iv;
         // stencil and field reads of the shared upwind core
         const ScCsA acc{st};
         auto fC = [&](const int c, const int kk, const int jj, const int ii) -> Real {
-          return cv(m,c,kk,jj,ii) + (c ? -4.0*lg : lg);
+          return cv(m,c,kk,jj,ii);
         };
         if (br == 0) {
-          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1) - 4.0*lg), tbh, itop);
+          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1))*gs, tbh, itop);
         } else if (br == 1) {
           iv = s0;
         } else {
           if (typ == 2) {
             iv = ScInnerFace(acc, fC, i, emi, iemit, bfc, cx1f(m,i), cx1v(m,i),
-                             cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr);
+                             cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr, gc, gs);
           } else {
             // stencil-cell intensity: owner's interior if on this rank (shell iu done;
             // the other branch of shell i is masked), else the band copy
@@ -98,8 +99,8 @@
               for (int e = 0; e < st.n; ++e) {s += st.w[e]*cv(m,c,st.k[e],st.j[e],ii);}
               return s;
             };
-            const Real chu = exp(lin(0, iu));
-            const Real su = exp(lin(1, iu));
+            const Real chu = exp(lin(0, iu))*gc;
+            const Real su = exp(lin(1, iu))*gs;
             const Real rfi = cx1f(m,i);
             bool edge = false;
             if (vim == 3) {
@@ -120,7 +121,7 @@
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
             iv = ScSegFinish(acc, rdi, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
                              ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr);
+                             idd, nullptr, gc, gs);
           }
         }
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
