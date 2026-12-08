@@ -411,7 +411,7 @@ void RadiationVet::TraceRays() {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) hr_tdf = !hr_tdi && vgd_tdr.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) hr_tdf = !vgd_tdloc && vgd_tdr.extent_int(0) == 0;
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !hr_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -437,7 +437,7 @@ void RadiationVet::HrTdInit() {
   if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
               << "start from the restart state (hrflux_rays_td_init = "
-              << (hr_tdi ? "local" : "static") << ")"
+              << (vgd_tdloc ? "local" : "static") << ")"
               << std::endl;
   }
   if (hr_tds2 && t2_beonly) {   // SDIRK2 rays follow the moments' stages
@@ -446,13 +446,13 @@ void RadiationVet::HrTdInit() {
   }
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   HrTdBase();
-  hr_tdf = !rf && !hr_tdi;   // static start: I^0 the first build's sweep (TraceRays)
+  hr_tdf = !rf && !vgd_tdloc;   // static start: I^0 the first build's sweep (TraceRays)
   auto &id = pm->mb_indcs;
   const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
   auto ts = vgd_tds;
   auto vr = vgd_tdr;
   auto u0_ = u0;
-  const bool loc = !rf && hr_tdi;
+  const bool loc = !rf && vgd_tdloc;
   if (rf || loc) {   // a restart's file, or local: I^0_d = max(E, 0) of the cell
     par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
