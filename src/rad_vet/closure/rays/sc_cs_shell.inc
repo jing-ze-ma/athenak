@@ -60,16 +60,17 @@
         }
         const DvceArray5D<Real> &cv = cs_;   // ln chi, ln S
         const ScIView &va = vi_;            // the intensities
-        const Real ch0 = exp(cv(m,0,k,j,i));
-        const Real s0 = exp(cv(m,1,k,j,i));
+        const Real lg = ScLnGam(bv_, dop_, m, k - wb, j - wb, i - is, nx, ny, nz);
+        const Real ch0 = exp(cv(m,0,k,j,i) + lg);
+        const Real s0 = exp(cv(m,1,k,j,i) - 4.0*lg);
         Real iv;
         // stencil and field reads of the shared upwind core
         const ScCsA acc{st};
         auto fC = [&](const int c, const int kk, const int jj, const int ii) -> Real {
-          return cv(m,c,kk,jj,ii);
+          return cv(m,c,kk,jj,ii) + (c ? -4.0*lg : lg);
         };
         if (br == 0) {
-          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1)), tbh, itop);
+          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1) - 4.0*lg), tbh, itop);
         } else if (br == 1) {
           iv = s0;
         } else {

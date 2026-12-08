@@ -884,6 +884,7 @@ class RadiationVet {
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
   DvceArray5D<Real> vray_cs;   // (m, 2, k, j, i): ln chi, ln S (ghosts exchanged)
+  DvceArray5D<Real> vray_bv;   // (m, 3, k, j, i) active cells: the gas's v/c (Cartesian)
   DvceArray5D<Real> vray_cs_c;
   DvceArray1D<Real> vray_cnt;  // (1): gd: lateral reads clamped; Cartesian: I < 0 clipped
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs

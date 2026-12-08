@@ -128,8 +128,10 @@
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);
-          const Real ch0 = exp(csx(m,0,k,j,i));
-          const Real s0 = exp(csx(m,1,k,j,i));
+          // a moving gas: the cell's ln Gamma on every source value of its segment
+          const Real lg = ScLnGam(bv_, dop_, m, k - wb, j - wb, i - is, nx, ny, nz);
+          const Real ch0 = exp(csx(m,0,k,j,i) + lg);
+          const Real s0 = exp(csx(m,1,k,j,i) - 4.0*lg);
           Real iv, dst = 0.0;   // (dst: the segment's chord, ScTdK)
 #if VET_VGD_SWEEP_SLAB
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
@@ -272,7 +274,7 @@
               if (wf >= 8 && (wf & 1)) {jj = (jj < wb) ? wb : (wb + nx2b - 1);}
               if (wf >= 8 && (wf & 2)) {kk = (kk < wb) ? wb : (wb + nx3b - 1);}
 #endif
-              return csx(m,c,kk,jj,ii);
+              return csx(m,c,kk,jj,ii) + (c ? -4.0*lg : lg);
             };
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;

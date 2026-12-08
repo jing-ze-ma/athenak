@@ -55,6 +55,33 @@ void ScRayChord(const bool inw, const int l, const int lcut, const int m, const 
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn ScLnGam
+//! \brief ln Gamma of direction (nx, ny, nz) in a gas at beta = bv(m, :, k,
+//! j, i), Gamma = gamma (1 - n.beta): the lab ray sees chi Gamma and S Gamma^-4 of the
+//! comoving chi, S (Ma et al. 2025, frequency-integrated); 0 without the view.  One log
+//! per call: ln Gamma = ln((1 - n.beta)^2/(1 - beta^2))/2.  ScGam4: Gamma^-4 itself.
+
+template <typename V>
+KOKKOS_INLINE_FUNCTION
+Real ScLnGam(const V &bv, const bool on, const int m, const int k, const int j,
+             const int i, const Real nx, const Real ny, const Real nz) {
+  if (!on) {return 0.0;}
+  const Real bx = bv(m,0,k,j,i), by = bv(m,1,k,j,i), bz = bv(m,2,k,j,i);
+  const Real g = 1.0 - (nx*bx + ny*by + nz*bz);
+  return 0.5*log(g*g/(1.0 - (bx*bx + by*by + bz*bz)));
+}
+
+template <typename V>
+KOKKOS_INLINE_FUNCTION
+Real ScGam4(const V &bv, const bool on, const int m, const int k, const int j,
+            const int i, const Real nx, const Real ny, const Real nz) {
+  if (!on) {return 1.0;}
+  const Real bx = bv(m,0,k,j,i), by = bv(m,1,k,j,i), bz = bv(m,2,k,j,i);
+  const Real g = 1.0 - (nx*bx + ny*by + nz*bz), q = 1.0 - (bx*bx + by*by + bz*bz);
+  return SQR(q/(g*g));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn ScTopInflow
 //! \brief inflow at the top face: extrapolated S (vacuum) or attenuated bath intensity;
 //! sbl = S of the shell below
