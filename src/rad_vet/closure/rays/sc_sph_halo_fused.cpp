@@ -165,8 +165,7 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
         const bool b = (c >= nsA);
         const int cc = b ? (c - nsA) : c;
         const ScIpcIdx &sx = b ? sb : sa;
-        int p = 0;
-        while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
+        int p = ScPiece(sx, npk, cc);
         int ad = b ? slB_(cc) : slA_(cc);
         int m, v, kb, jb;
         ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
@@ -230,8 +229,7 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
       const bool b = (c >= nsA);
       const int cc = b ? (c - nsA) : c;
       const ScIpcIdx &sx = b ? sb : sa;
-      int p = 0;
-      while (p + 1 < npk && sx.v[p+1] <= cc) {++p;}
+      int p = ScPiece(sx, npk, cc);
       int ad = b ? slB_(cc) : slA_(cc);
       int m, v, kb, jb;
       ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
@@ -289,8 +287,7 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
       const ScIpcIdx &rx = b ? rb : ra;
       // merged receive position of compact source s of this set
       auto at = [&](const int s) -> int {
-        int p = 0;
-        while (p + 1 < npk && rx.v[p+1] <= s) {++p;}
+        int p = ScPiece(rx, npk, s);
         return rm.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (s - rx.v[p]);
       };
       int ad = (c < nr) ? (b ? dlB_(c) : dlA_(c)) : (b ? dwB_(c - nr) : dwA_(c - nr));

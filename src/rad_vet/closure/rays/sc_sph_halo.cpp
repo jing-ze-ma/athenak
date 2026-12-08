@@ -708,8 +708,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
         KOKKOS_LAMBDA(const TeamMember_t &tm) {
           const int c0 = tm.league_rank()*kT + tm.team_rank(), dc = tm.league_size()*kT;
           for (int c = c0; c < ns_; c += dc) {
-            int p = 0;
-            while (p + 1 < np_ && spi.v[p+1] <= c) {++p;}
+            int p = ScPiece(spi, np_, c);
             int ad = sl_(c);
             int m, v, kb, jb;
             ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
@@ -753,8 +752,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
       if (X.ns > 0) {
         Kokkos::parallel_for("vet_vgd_ipc_pack", ScLight(vgd_cur, 0, X.ns),
         KOKKOS_LAMBDA(const int c) {
-          int p = 0;
-          while (p + 1 < np_ && spi.v[p+1] <= c) {++p;}
+          int p = ScPiece(spi, np_, c);
           int ad = sl_(c);
           int m, v, kb, jb;
           ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);

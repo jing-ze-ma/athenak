@@ -541,8 +541,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
       const bool b = (c >= nsa);
       const int o = b ? (c - nsa) : c;
       const ScIpcIdx &sx = b ? sb : sa;
-      int p = 0;
-      while (p + 1 < npk && sx.v[p+1] <= o) {++p;}
+      int p = ScPiece(sx, npk, o);
       const int x = b ? siB_(s0B + o) : siA_(s0A + o);
       const int e = x/n, d = x - e*n;
       const int pos = sm.v[p] + (b ? (sa.v[p+1] - sa.v[p]) : 0) + (o - sx.v[p]);
@@ -579,8 +578,7 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
       const bool b = (c >= nra);
       const int o = b ? (c - nra) : c;
       const ScIpcIdx &rx = b ? rb : ra;
-      int p = 0;
-      while (p + 1 < npk && rx.v[p+1] <= o) {++p;}
+      int p = ScPiece(rx, npk, o);
       const int x = b ? riB_(r0B + o) : riA_(r0A + o);
       const int e = x/n, d = x - e*n;
       const Real v = rbp[rm.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (o - rx.v[p])];

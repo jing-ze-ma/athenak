@@ -64,6 +64,16 @@ constexpr long long VGD_IPC_SPIN_HIP = 2000000000LL;
 
 struct ScIpcIdx {int v[VGD_IPC_NS + 1];};
 
+//! \fn int ScPiece
+//! \brief the piece p of a compact list position c: x.v[p] <= c < x.v[p+1] (np pieces)
+
+KOKKOS_INLINE_FUNCTION
+static int ScPiece(const ScIpcIdx &x, const int np, const int c) {
+  int p = 0;
+  while (p + 1 < np && x.v[p+1] <= c) {++p;}
+  return p;
+}
+
 // HIP IPC halo: flags in fine-grained device memory, system-scope atomics; the receive
 // buffer is written by the partner's pack kernel and read by my scatter kernel after
 // k2 has seen the partner's flag (system fences + kernel boundaries order the data)
