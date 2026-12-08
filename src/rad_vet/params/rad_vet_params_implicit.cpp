@@ -286,10 +286,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
                pin->GetString("rad_vet", kvc).compare("extrap2") == 0;
   }
 
-  // the stage increment's Zalesak limiter (Time2FaceFct): the solve stores the energy
-  // flux Phi that moved E (WriteBack)
-  t2_pfst = true;
-  t2_ffct_emin = 0.1;   // (rad_vet.hpp)
   if (global_variable::my_rank == 0 && t2_abe > 0) {
     std::cout << "<rad_vet> time2_auto_be=" << t2_abe << ": after a stage fallback the "
               << "next 1, 2, 4, ... " << t2_abe << " steps take the backward-Euler redo "
@@ -307,14 +303,13 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
   Kokkos::deep_copy(t2k1, 0.0);
   Kokkos::deep_copy(t2k2, 0.0);
   Kokkos::deep_copy(t2inc, 0.0);
-  if (t2_pfst) {  // zero: no face flux known (start, restart)
-    Kokkos::realloc(t2pf1, nmb, 3, n3, n2, n1);
-    Kokkos::realloc(t2pf2, nmb, 3, n3, n2, n1);
-    Kokkos::deep_copy(t2pf1, 0.0);
-    Kokkos::deep_copy(t2pf2, 0.0);
-    t2pf1_ok = false;
-    t2pf2_ok = false;
-  }
+  // the applied face fluxes, zero: none known (start, restart)
+  Kokkos::realloc(t2pf1, nmb, 3, n3, n2, n1);
+  Kokkos::realloc(t2pf2, nmb, 3, n3, n2, n1);
+  Kokkos::deep_copy(t2pf1, 0.0);
+  Kokkos::deep_copy(t2pf2, 0.0);
+  t2pf1_ok = false;
+  t2pf2_ok = false;
   Kokkos::realloc(t2f1, nmb, n3, n2, n1+1);
   if (trans_on) {
     Kokkos::realloc(t2f2, nmb, n3, n2+1, n1);

@@ -2249,8 +2249,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       }
     }
     // the rad_vet applied face fluxes (kVetFaxRstMagic), last of the record
-    if (nfax_file == 0 && pradvet != nullptr && pradvet->t2_pfst &&
-        global_variable::my_rank == 0) {
+    if (nfax_file == 0 && pradvet != nullptr && global_variable::my_rank == 0) {
       std::cout << "NOTE <rad_vet> restart: no time2_face_fct face fluxes in the file; the "
                 << "first stage takes the stage-start face F" << std::endl;
     }

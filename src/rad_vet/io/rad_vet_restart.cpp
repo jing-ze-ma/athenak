@@ -117,7 +117,7 @@ bool RadiationVet::FaxRstUnpack(DvceArray5D<Real> in, int nmb, int nsl) {
   const int n3 = in.extent_int(2), n2 = in.extent_int(3), n1 = in.extent_int(4);
   // file without them: the first stage takes the stage-start face F
   const int nd = trans_on ? (trans_x3 ? 3 : 2) : 1;
-  if (t2_pfst && t2pf1.extent_int(0) >= nmb && (nsl == nd || nsl == 2*nd)) {
+  if (t2pf1.extent_int(0) >= nmb && (nsl == nd || nsl == 2*nd)) {
     auto pf = t2pf1;
     const int st = (nsl == nd) ? 1 : 2;
     par_for("pf_rst_unpack", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,
@@ -127,7 +127,7 @@ bool RadiationVet::FaxRstUnpack(DvceArray5D<Real> in, int nmb, int nsl) {
     t2pf1_ok = true;
     return true;
   }
-  if (t2_pfst && global_variable::my_rank == 0) {
+  if (global_variable::my_rank == 0) {
     std::cout << "NOTE <rad_vet> restart: no time2_face_fct face fluxes in the file; the "
               << "first stage takes the stage-start face F" << std::endl;
   }

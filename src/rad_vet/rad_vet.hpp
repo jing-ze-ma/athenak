@@ -255,7 +255,7 @@ class RadiationVet {
   // direction, kVetFaxRstMagic); old files' implicit_hr_cmem_rst slabs: read, ignored
   int FaxRstNslab() const {
     const int nd = trans_on ? (trans_x3 ? 3 : 2) : 1;
-    return (t2_pfst && t2pf1_ok && t2pf1.extent_int(0) > 0) ? nd : 0;
+    return (t2pf1_ok && t2pf1.extent_int(0) > 0) ? nd : 0;
   }
   void FaxRstPack(DvceArray5D<Real> out, int nmb);
   bool FaxRstUnpack(DvceArray5D<Real> in, int nmb, int nsl);
@@ -400,7 +400,7 @@ class RadiationVet {
   // BoundaryEnergyAcc: cln_lacc(m,4,k,j) = energy through the physical x1 faces so far,
   // inner (0, + inward), outer (1, + outward), the old vector's face part (2, 3);
   // cln_ldt = the step's dt (0: none yet)
-  bool t2_pfst = false;
+  static constexpr bool t2_pfst = true;   // the solve stores Phi (WriteBack)
   DvceArray4D<Real> cln_lacc;
   Real cln_ldt = 0.0;
   void BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real dt);
@@ -409,7 +409,8 @@ class RadiationVet {
   Real t2_ffct_rmax = 0.0, t2_ffct_de = 0.0, t2_ffct_nop = 0.0, t2_ffct_fill = 0.0;
   // t2_ffct_emin = th: a limited cell keeps th V E^n; counted: cells left below th E^n,
   // min E/E^n of limited cells
-  Real t2_ffct_emin = 0.0, t2_ffct_nemp = 0.0, t2_ffct_qmin = 1.0e300;
+  static constexpr Real t2_ffct_emin = 0.1;
+  Real t2_ffct_nemp = 0.0, t2_ffct_qmin = 1.0e300;
   void Time2FaceFct(int stage, Real c1, Real c2);
   bool am_vec = false;             // <hydro>/am_vector: the vector form
   DvceArray4D<Real> amk1;         // spin slope (FSAL)
