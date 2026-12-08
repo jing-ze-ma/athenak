@@ -137,6 +137,9 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
              "vacuum face of both the formal solution and the moment solve");
   }
   vet_nmu = pin->GetOrAddInteger("rad_vet", "vet_nmu", 4);
+  vgd_fv = pin->GetOrAddBoolean("rad_vet", "ray_fv", false);
+  vgd_fv_alpha = pin->GetOrAddReal("rad_vet", "ray_fv_alpha", 5.0);
+  vgd_fv_slopes = pin->GetOrAddBoolean("rad_vet", "ray_fv_slopes", true);
   vet_nphi = pin->GetOrAddInteger("rad_vet", "vet_nphi", 8);
   // the x1 ends' entering rays (VetBcInit); vet_bc_bath: an x1 end with
   // implicit_bc = marshak gives its entering rays the bath implicit_ebath

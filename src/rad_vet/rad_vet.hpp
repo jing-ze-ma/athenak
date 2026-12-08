@@ -1543,6 +1543,14 @@ class RadiationVet {
   void ScSweep();
   void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
   void ScSweepSlab();   // the Cartesian slab (ScSlabSelect)
+  // <rad_vet>/ray_fv (study): the slab's rays as upwind finite-volume discrete
+  // ordinates (rays/sc_fv_sweep.cpp); thick-face weight 1/(1 + ray_fv_alpha chi dx)
+  bool vgd_fv = false;
+  Real vgd_fv_alpha = 0.0;
+  bool vgd_fv_slopes = true;   // ray_fv_slopes (study): false = first-order faces
+  void ScFvMake(void *pf);
+  void ScSweepFv();
+  void ScFvFaceSums();
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
@@ -1602,6 +1610,15 @@ class RadiationVet {
       Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
       if (!(g >= 0.0)) g = s0;   // not swept at the last accept: S
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
+    }
+    // I^n of the point (S where the last accept did not sweep it; 0 steady): ScSweepFv
+    KOKKOS_INLINE_FUNCTION
+    Real In(const Real s0, const int m, const int d, const int k, const int j,
+            const int i) const {
+      if (q == 0.0) return 0.0;
+      const int ms = s(m);
+      const Real g = (ms >= 0) ? a(ms,i - b,j - wb,k - wb,d) : -1.0;
+      return (g >= 0.0) ? g : s0;
     }
   };
   ScTdK ScTd() const {
