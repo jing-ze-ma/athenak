@@ -55,6 +55,10 @@ void RadiationVet::ScSweep() {
     ScCsSweep();
     return;
   }
+  if (vgd_fv) {
+    ScSweepFv();
+    return;
+  }
   if (vgd_slab == 1) {
     ScSweepSlab();
     return;
