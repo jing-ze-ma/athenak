@@ -232,6 +232,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_gl_nphi = pin->GetOrAddInteger("rad_vet","vet_gd_gl_nphi",vgd_gl_nphi);
       vgd_gl_stag = pin->GetOrAddBoolean("rad_vet","vet_gd_gl_stagger",vgd_gl_stag);
     }
+    // <rad_vet>/ray_fv (study) on the curved mesh: rays/sc_fv_sph.cpp
+    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_fv")) {
+      vgd_fv = pin->GetBoolean("rad_vet","ray_fv");
+      vgd_fv_check = pin->GetOrAddBoolean("rad_vet","ray_fv_check",false);
+    }
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_ls")) {
       vgd_ls = pin->GetInteger("rad_vet","vet_gd_ls");
     }

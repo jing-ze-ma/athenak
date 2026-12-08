@@ -1556,6 +1556,18 @@ class RadiationVet {
   void ScFvMake(ScFv &f);   // (rays/sc_fv.hpp)
   void ScSweepFv();
   void ScFvFaceSums();
+  // ray_fv on sp (rays/sc_fv_sph.cpp): per pass the level-sorted (code, level) nodes
+  // and the level offsets (host, once per set)
+  bool vgd_fv_check = false;   // ray_fv_check (study): photon balance per build
+  Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nd[2];
+  std::vector<int> vgd_fvs_off[2];
+  Kokkos::View<char **, LayoutWrapper, DevMemSpace> vgd_fvs_lf;   // lagged seam (slot, d)
+  DvceArray3D<Real> vgd_fvs_lg;   // their inflow (slot, i, d), the previous build's
+  int vgd_fvs_n = 0;
+  Real vgd_fvs_alpha = -1.0;
+  void ScFvSphOrder();
+  void ScSweepFvSph();
+  void ScFvSphCheck(const void *pf);
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
