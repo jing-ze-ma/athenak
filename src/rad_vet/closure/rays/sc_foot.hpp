@@ -6,8 +6,8 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_foot.hpp
-//! \brief The Cartesian slab's upwind foot: the conservative PLM remap of the upwind
-//! plane (the 11-24 Cartesian sweep's rule).
+//! \brief the Cartesian slab's upwind foot: the conservative PLM remap of the upwind
+//! plane.
 //!
 //! Along an ordinate I is constant; the step from one x1 plane to the next translates the
 //! plane's photons by the constant shift sh = dx1 n_2 / (|n_1| dx2) (x3 alike).  The
