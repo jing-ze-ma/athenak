@@ -660,6 +660,7 @@ class RadiationVet {
 
   Real cln_c0 = 0.1;            // closure_w_c0: C1 below which w = 0
   Real cln_c1 = 0.5;            // closure_w_c1: C1 above which w = 1
+  bool cln_thx = false;         // hrflux_thin_exact: the thin share's momentum via x.dp
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
@@ -1662,6 +1663,7 @@ class RadiationVet {
   bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
   DvceArray5D<Real> cln_fcell;    // the cell F rows' solution (HrCellFlux)
+  DvceArray5D<Real> cln_hrdp;     // hrflux_thin_exact: x1 faces' thin-share momentum
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);

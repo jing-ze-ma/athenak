@@ -316,6 +316,8 @@ struct SolveArgs {
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> fray;      // (sph, cs: the rays' flux factor, m, 3, k, j, i)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
+  bool thx;                    // hrflux_thin_exact (sph): HrPi adds dp on x1 faces
+  DvceArray5D<Real> dp;        // (x1 faces' thin-share momentum, m, 3, k, j, i + 1)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;
   bool multi_d, three_d;

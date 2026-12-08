@@ -46,10 +46,11 @@ Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const 
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
-//! else D E of the cell (a flux face: extrapolated with its flux)
+//! else D E of the cell (a flux face: extrapolated with its flux).  HrPi: with the
+//! thin share's momentum x.dp on the x1 faces (hrflux_thin_exact, HrCellFlux)
 
 KOKKOS_INLINE_FUNCTION
-Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+Real HrPiF(const SolveArgs &x, const int e, const int dir, const int c, const int m,
           const int k, const int j, const int i, const int s) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
@@ -130,6 +131,13 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
                         nc*x.ebath[2*dir+s]/6.0;
   return (s ? kp(0) : km(0))*ec(0) + pin;
+}
+
+KOKKOS_INLINE_FUNCTION
+Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+          const int k, const int j, const int i, const int s) {
+  const Real p = HrPiF(x, e, dir, c, m, k, j, i, s);
+  return (x.thx && dir == 0) ? p + x.dp(m,c,k,j,i+s) : p;
 }
 
 //----------------------------------------------------------------------------------------

@@ -253,7 +253,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     par_for("cln_hrpf", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
             is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int s = (i == is + n1) ? 1 : 0;   // (the last face from its own cell)
-      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = HrPi(x, e, 0, c, m, k, j, i - s, s);
+      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = HrPiF(x, e, 0, c, m, k, j, i - s, s);
     });
     pmy_pack->pmesh->play->FixFlux(pf, 0, 3, x.cub ? -1 : 0);
   }
@@ -281,8 +281,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
         const bool lx = lay && dir == 0;
-        const Real ph = lx ? pf(m,c,k,j,i+1) : HrPi(x, e, dir, c, m, k, j, i, 1);
-        const Real pl = lx ? pf(m,c,k,j,i) : HrPi(x, e, dir, c, m, k, j, i, 0);
+        const Real ph = lx ? pf(m,c,k,j,i+1) : HrPiF(x, e, dir, c, m, k, j, i, 1);
+        const Real pl = lx ? pf(m,c,k,j,i) : HrPiF(x, e, dir, c, m, k, j, i, 0);
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -293,8 +293,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
       // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
-      // faces' mean w; its momentum is not exact (the thin-share exception);
-      // sph phi's L_z: ring, as cs)
+      // faces' mean w; its momentum is not exact (the thin-share exception) but with
+      // hrflux_thin_exact (r, theta: x.dp, below); sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
         const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
@@ -316,6 +316,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
             w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
             tg - x.fcell(m,c,k,j,i);
         x.fcell(m,c,k,j,i) += df;
+        if (x.thx) x.dp(m,c,k,j,i) = (c < 2) ? -dd*df : 0.0;   // (the march's source)
         const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
         ps += a;
@@ -389,6 +390,63 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   } else {
     Kokkos::parallel_for("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
     KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
+  }
+  // (hrflux_thin_exact, sph: the thin share's F_r, F_theta momentum through the x1
+  // faces: x.dp, marched up each column from its foot, dp_+ = (dt + W_- dp_-)/W_+
+  // (W = DivW HrLever, dt = -(q + chi_T/c) df the row's), so a row with HrPi's dp is
+  // the cell's F and the momentum telescopes; the force is the row's, local.  Each
+  // MeshBlock marches from 0, then adds its foot's total T = A_f r_f^(c > 0) dp, which
+  // a source-free column keeps; the records T/V and 1/V of the top cell, so a layered
+  // 1:2 interface's volume means give the children's sum over their number nl (coarse
+  // side) or a coarse cell's T to each child (its share 1/nl): FixFlux's coarse face)
+  if (x.thx) {
+    auto dq = x.dp;
+    auto qb_ = vgd_x1b, qr_ = vgd_x1r;
+    auto xf_ = vgd_x1f;
+    auto ro = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
+    const Real nl = (n3 > 1) ? 4.0 : 2.0;
+    const int nkj = n3*n2;
+    SolveForCol("cln_hrdp", nmb1, ks, ks + n3 - 1, js, js + n2 - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      for (int c = 0; c < 3; ++c) {
+        Real d = 0.0;
+        for (int i = is; i < is + n1; ++i) {
+          const Real dt = dq(m,c,k,j,i);
+          dq(m,c,k,j,i) = d;
+          d = (dt + DivW(x, 0, m, k, j, i, 0)*HrLever(x, 0, c, m, j, i, 0)*d)/
+              (DivW(x, 0, m, k, j, i, 1)*HrLever(x, 0, c, m, j, i, 1));
+        }
+        dq(m,c,k,j,is+n1) = d;
+      }
+    });
+    // (the foot's total from the records, 0 at x1min)
+    auto ft = KOKKOS_LAMBDA(const int m, const int c, const int kj) -> Real {
+      const int rl = lay ? ro(2*m,0) : 0;
+      const Real f = (rl == 2) ? nl : ((rl == 1) ? 1.0/nl : 1.0);
+      return (xf_(m) & 1) ? 0.0 : f*qr_(m,c*nkj + kj)/qr_(m,3*nkj + kj);
+    };
+    for (int lev = 0; lev < vgd_nb1; ++lev) {
+      if (lev > 0) ScX1Pass(true, 4);
+      par_for("cln_hrdpt", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1,
+      KOKKOS_LAMBDA(const int m, const int kr, const int jr) {
+        const int k = ks + kr, j = js + jr, kj = kr*n2 + jr, it = is + n1;
+        const Real iv = 1.0/x.vol(m,k,j,it-1);
+        for (int c = 0; c < 3; ++c) {
+          const Real tl = dq(m,c,k,j,it)*x.area[0](m,k,j,it)*(c ? x.x1f(m,it) : 1.0);
+          qb_(m,c*nkj + kj) = (((lev > 0) ? ft(m, c, kj) : 0.0) + tl)*iv;
+        }
+        qb_(m,3*nkj + kj) = iv;
+      });
+    }
+    if (vgd_nb1 > 1) {
+      par_for("cln_hrdpf", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
+              is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        for (int c = 0; c < 3; ++c) {
+          dq(m,c,k,j,i) += ft(m, c, (k - ks)*n2 + j - js)/
+                           (x.area[0](m,k,j,i)*(c ? x.x1f(m,i) : 1.0));
+        }
+      });
+    }
   }
   Real tq = 0.0;
   if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
@@ -590,6 +648,11 @@ void RadiationVet::HrBooks(const int phase) {
       Kokkos::realloc(cln_fcell, nmb, 3, u0.extent_int(2), u0.extent_int(3),
                       u0.extent_int(4));
     }
+    if (cln_thx && cln_hrdp.extent_int(0) != nmb) {
+      Kokkos::realloc(cln_hrdp, nmb, 3, u0.extent_int(2), u0.extent_int(3),
+                      u0.extent_int(4));
+    }
+    if (cln_thx) Kokkos::deep_copy(cln_hrdp, 0.0);   // (restart, dt_retry alike)
     Kokkos::deep_copy(cln_fcell, Kokkos::subview(u0, Kokkos::ALL,
                                             std::make_pair(VET_F1, VET_F1 + 3),
                                             Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));

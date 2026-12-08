@@ -461,6 +461,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
+    // hrflux_thin_exact: the thin share's F_r, F_theta stay the cell's, but its momentum
+    // goes through the x1 faces (x.dp, HrCellFlux), so the books are exact and the force
+    // local; spherical polar meshes so far
+    cln_thx = pin->GetOrAddBoolean("rad_vet","hrflux_thin_exact",false);
+    if (cln_thx && !pmy_pack->pmesh->use_spherical_polar) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<rad_vet>/hrflux_thin_exact: spherical polar meshes only"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
