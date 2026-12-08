@@ -912,7 +912,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       uh(m,IEN,k,j,i) = d*tt/gm1 + 0.5*d*vv*vv;
       if (mhdw) uh(m,IEN,k,j,i) += ebw;
       Real ee = er0 + derad*cp;
-      Real ff = (4.0/3.0)*vv*er0 + fdif*sp;
+      // (realizable, |F| <= c E: at a small kappa_f the diffusion flux exceeds the free
+      // stream, which no radiation field carries)
+      const Real fc = cl*fmax(ee, efl);
+      const Real ff = fmin(fmax((4.0/3.0)*vv*er0 + fdif*sp, -fc), fc);
       u0(m,radvet::VET_E,k,j,i) = fmax(ee, efl);
       u0(m,radvet::VET_F1,k,j,i) = ff*nx;
       u0(m,radvet::VET_F2,k,j,i) = ff*ny;
