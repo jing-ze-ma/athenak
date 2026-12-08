@@ -128,10 +128,11 @@
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);
-          // a moving gas: the cell's ln Gamma on every source value of its segment
-          const Real lg = ScLnGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
-          const Real ch0 = exp(csx(m,0,k,j,i) + lg);
-          const Real s0 = exp(csx(m,1,k,j,i) - 4.0*lg);
+          // a moving gas: the cell's Gamma, Gamma^-4 on every chi, S of its segment
+          const Real gc = ScGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
+          const Real gs = 1.0/SQR(SQR(gc));
+          const Real ch0 = exp(csx(m,0,k,j,i))*gc;
+          const Real s0 = exp(csx(m,1,k,j,i))*gs;
           Real iv, dst = 0.0;   // (dst: the segment's chord, ScTdK)
 #if VET_VGD_SWEEP_SLAB
           // x1 periodic: the first pass enters with the face S (psrc), the later ones
@@ -161,7 +162,7 @@
             const Real ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
 #endif
             const bool rfl = (x1f_(m) & 4);
-            const Real sbl = exp(csx(m,1,k,j,i-1));
+            const Real sbl = exp(csx(m,1,k,j,i-1))*gs;
             const Real tin = rfl ? vix(m,d,k,j,i+1)
                                  : (psrc ? fmax(1.5*s0 - 0.5*sbl, 1.0e-300) : itop);
             iv = ScTopInflow(ch0, ds, s0, sbl, tbh || rfl || psrc, tin);
@@ -274,7 +275,7 @@
               if (wf >= 8 && (wf & 1)) {jj = (jj < wb) ? wb : (wb + nx2b - 1);}
               if (wf >= 8 && (wf & 2)) {kk = (kk < wb) ? wb : (wb + nx3b - 1);}
 #endif
-              return csx(m,c,kk,jj,ii) + (c ? -4.0*lg : lg);
+              return csx(m,c,kk,jj,ii);
             };
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;
@@ -365,17 +366,17 @@
               // vet_gd_inner = emit: boundary emission at the inner-face point; x1
               // periodic first pass: the face S
 #if VET_VGD_SWEEP_SLAB
-              const Real ie0 = psrc ? fmax(1.5*s0 - 0.5*exp(csx(m,1,k,j,i+1)), 0.0)
+              const Real ie0 = psrc ? fmax(1.5*s0 - 0.5*exp(csx(m,1,k,j,i+1))*gs, 0.0)
                                     : iemit;
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               &fc);
+                               &fc, gc, gs);
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, true, iemit, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr);
+                               nullptr, gc, gs);
 #endif
             } else if (typ == 2 && imir) {
               // reflecting inner face: first-shell inward intensity in the nearest
@@ -402,7 +403,7 @@
               }, ok, all);
               iv = ScInnerFace(st4, fC, i, true, (im < 0.0) ? s0 : isc_(m,k-ks,j-js)*im,
                                bfc, cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0,
-                               -1.0, 0.0, nullptr);
+                               -1.0, 0.0, nullptr, gc, gs);
             } else if (typ == 2) {
               // diffusion intensity S + mu (-dS/dtau_r) at the inner face; vet_bc_diff =
               // face: face S = 1.5 S_a - 0.5 S_b (cell S is O(dtau_cell) low)
@@ -410,12 +411,12 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
-                               &fc);
+                               &fc, gc, gs);
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr);
+                               nullptr, gc, gs);
 #endif
             } else {
               // one intensity per (cell, direction), of the pass n_d . r_hat selects;
@@ -505,8 +506,8 @@
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
               };
-              const Real chu = exp(lin(0));
-              const Real su = exp(lin(1));
+              const Real chu = exp(lin(0))*gc;
+              const Real su = exp(lin(1))*gs;
               const Real rfi = cx1f(m,i);
               // closing segment
               auto edgef = [&]() {
@@ -523,7 +524,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc);
+                               idd, &fc, gc, gs);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
@@ -534,7 +535,7 @@
 #endif
               iv = ScSegFinish(st4, fIs, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, nullptr);
+                               idd, nullptr, gc, gs);
 #endif
             }
           }
