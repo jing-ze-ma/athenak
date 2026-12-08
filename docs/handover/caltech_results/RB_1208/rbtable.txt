@@ -1,0 +1,24 @@
+## TASK 09bf: raydopp-rb a5bb7a1e0 (on trunk 6cf4124ea) vs C trunk a9bce50bb (09au memtrim arms, mt_1208); prod-res 4 H200, fresh ICs, swap decks (verbose 1), 30 cycles; steady s/cycle over cycles 2..29; device Cuda-space peak MiB/GPU; target rb/a9b s/cycle <= 1.02
+| star | rb R1 / R2 s/cyc | rb peak | a9bce50bb s/cyc / peak | rb/a9b s/cyc | rb/a9b peak | rb/T s/cyc (r38) | <= +2 % | rc/CW/FATAL |
+|---|---|---|---|---|---|---|---|---|
+| bsg | 0.5871 / 0.5886 | 22492 | 0.5796 / 22397 | 1.014 | 1.004 | 0.942 | PASS | 0/0/0 0/0/0 |
+| m35mms | 0.7759 / 0.7739 | 30867 | 0.7556 / 30713 | 1.025 | 1.005 | 1.076 | FAIL | 0/0/0 0/0/0 |
+| t9l62 | 2.3989 / 2.4027 | 101757 | 2.3360 / 101295 | 1.028 | 1.005 | 1.006 | FAIL | 0/0/0 0/0/0 |
+| m35zams | 0.3149 / 0.3132 | 10093 | 0.3069 / 10052 | 1.023 | 1.004 | 1.118 | FAIL | 0/0/0 0/0/0 |
+
+### bsg: rb R1 vs a9bce50bb R1
+- L_top at cycle 30 (t 4.962758e+03): rb 5.277188e+37, a9b 5.277228e+37, rel -7.606e-06
+- books rb R1, cycles 1..29: max |res_E| 1.25e-16, max |res_p| r/th/phi 4.41e-01 / 1.24e-11 / 9.03e-12; last (cycle 29) res_E 1.06e-17 res_p -6.23e-04 -1.25e-12 -5.20e-12
+- books a9bce50bb R1, cycles 1..29: max |res_E| 1.11e-16, max |res_p| r/th/phi 4.41e-01 / 1.12e-11 / 8.61e-12; last (cycle 29) res_E 6.73e-17 res_p -6.27e-04 2.41e-12 1.39e-12
+### m35mms: rb R1 vs a9bce50bb R1
+- L_top at cycle 30 (t 3.602290e+02): rb 1.028363e+37, a9b 1.028363e+37, rel -1.274e-08
+- books rb R1, cycles 1..29: max |res_E| 1.06e-16, max |res_p| r/th/phi 2.74e-03 / 3.63e-05 / 2.19e-10; last (cycle 29) res_E 5.25e-17 res_p 1.76e-03 2.69e-05 -4.71e-11
+- books a9bce50bb R1, cycles 1..29: max |res_E| 9.88e-17, max |res_p| r/th/phi 2.74e-03 / 3.63e-05 / 2.28e-10; last (cycle 29) res_E 1.45e-17 res_p 1.76e-03 2.69e-05 -2.91e-11
+### t9l62: rb R1 vs a9bce50bb R1
+- L_top at cycle 30 (t 2.905550e+03): rb 8.877438e+38, a9b 8.877437e+38, rel +1.199e-07
+- books rb R1, cycles 1..29: max |res_E| 1.44e-16, max |res_p| r/th/phi 4.61e-04 / 1.88e-10 / 5.51e-14; last (cycle 29) res_E -6.27e-17 res_p 2.89e-04 1.88e-10 -2.37e-14
+- books a9bce50bb R1, cycles 1..29: max |res_E| 1.60e-16, max |res_p| r/th/phi 4.61e-04 / 1.88e-10 / 5.15e-14; last (cycle 29) res_E 9.57e-17 res_p 2.89e-04 1.88e-10 2.48e-14
+### m35zams: rb R1 vs a9bce50bb R1
+- L_top at cycle 30 (t 1.044152e+02): rb 2.162839e+35, a9b 2.162839e+35, rel +1.356e-08
+- books rb R1, cycles 1..29: max |res_E| 9.22e-17, max |res_p| r/th/phi 3.64e-03 / 1.12e-04 / 3.39e-10; last (cycle 29) res_E -2.19e-17 res_p -1.27e-03 3.30e-05 2.51e-10
+- books a9bce50bb R1, cycles 1..29: max |res_E| 9.86e-17, max |res_p| r/th/phi 3.64e-03 / 1.12e-04 / 5.55e-10; last (cycle 29) res_E -1.86e-17 res_p -1.27e-03 3.30e-05 3.43e-11
