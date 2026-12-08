@@ -1030,6 +1030,7 @@ class RadiationVet {
   int64_t marena_hyd = 0;     // Reals of the hydro's fluxes at its start
   void MemArenaHydro();       // zeroes those (Hydro::Fluxes)
   bool marena_k2 = false;     // t2k2, t2pf2 in it (zeroed in stage 1's WriteBack)
+  bool marena_k2live = false;   // they hold this step's K2: no sweep, no regrow
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
   int64_t marena_cv = 0;     // ScratchCarve: Reals of the arena given out (above binds)

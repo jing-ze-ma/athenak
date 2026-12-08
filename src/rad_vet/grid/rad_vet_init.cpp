@@ -425,6 +425,7 @@ bool RadiationVet::MemArenaRays(ScRag &a, const int64_t n) {
 void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
   const int64_t have = static_cast<int64_t>(marena.extent(0));
   if (need <= have) return;
+  if (marena_k2live && !keep) RadVetFatal("<rad_vet> mem_arena: a regrow drops K2");
   Kokkos::fence();
   const Real *o0 = marena.data(), *o1 = marena.data() + have;
   if (!keep) marena = DvceArray1D<Real>();

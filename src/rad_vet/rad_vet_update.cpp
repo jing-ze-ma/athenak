@@ -116,7 +116,8 @@ void RadiationVet::WriteBack() {
   SolveArgs x = MakeArgs(), xh = x;
   xh.hi = true;   // split: the faces store the momentum state
   auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
-  if (marena_k2 && t2_solve == VET_T2S_STAGE1) {   // (as its own allocation: 0 elsewhere)
+  marena_k2live = marena_k2 && t2_solve == VET_T2S_STAGE1;   // (to stage 2's)
+  if (marena_k2live) {   // (as its own allocation: 0 elsewhere)
     Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
     Kokkos::deep_copy(DevExeSpace(), t2pf2, 0.0);
   }

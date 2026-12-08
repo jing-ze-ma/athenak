@@ -491,6 +491,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("marena_bound", marena_bound);
   v.value("marena_hyd", marena_hyd);
   v.value("marena_k2", marena_k2);
+  v.value("marena_k2live", marena_k2live);
   v.value("marena_cv", marena_cv);
   v.value("vgd_rg_k", vgd_rg_k);
   v.value("vgd_ring", vgd_ring);

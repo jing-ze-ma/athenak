@@ -271,6 +271,7 @@ void RadiationVet::Time2FormStage(int stage, Real dt) {
 //! memory and ray history
 
 void RadiationVet::Time2Stash() {
+  marena_k2live = false;   // (a retried cycle)
   FluxMemoryKeep(true);
   RayHistory(true);
 }
@@ -331,6 +332,7 @@ void RadiationVet::RayHistory(const bool save) {
 
 void RadiationVet::Time2Restore(Driver *pdrive) {
   t2_gt = 0;   // (Time2GasTime)
+  marena_k2live = false;   // (the stages' K2 is discarded)
   emag_hold = false;
   Kokkos::deep_copy(DevExeSpace(), u0, u1);
   Kokkos::deep_copy(DevExeSpace(), f0x1, t2f1);
