@@ -71,6 +71,7 @@ make -C build_cuda -j 32 athena
 
 `<ARCH>` is `AMPERE80` for A100, `HOPPER90` for H100 / H200 / GH200.
 On both architectures the gd sweep's shell kernel uses launch bounds `<128, 5>` (`VET_VGD_CUDA_LB=2`). The results are bitwise identical to plain launches (`-D CMAKE_CXX_FLAGS="... -DVET_VGD_CUDA_LB=0"`), and faster: 1.6-1.7x on A100, 12 % on the H200 BSG run (Caltech 08r).
+The shell kernel's upwind-corner prefetch (`VET_VGD_SHELL_PREFETCH`) defaults to 2 on Hopper and 1 elsewhere, which is the faster form on each architecture (H200 1-4 %, Caltech 08zc). All forms are bitwise identical.
 `Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF` turns off the stream-ordered allocator, as in every
 production build (the same for HIP below). Check that `--fmad=false` appears in the build commands
 (`grep fmad build_cuda/build.ninja` or the make log); it is what makes GPU and CPU agree.

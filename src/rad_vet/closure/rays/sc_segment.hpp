@@ -69,9 +69,14 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 
 // the sp shell kernel's upwind corner intensities (VET_VGD_SHELL_PREFETCH; the same
 // values either way): 1 = read once before the solve, 0 = in place where used, 2 = the
-// prefetch for the upwind intensity only, in place in the closing segment
+// prefetch for the upwind intensity only, in place in the closing segment. Default 2 on
+// Hopper (H200: t9l62 -1.4 %, bsg_sp -2 %, Caltech 08zc), 1 elsewhere (A100: 1 faster)
 #ifndef VET_VGD_SHELL_PREFETCH
+#if defined(KOKKOS_ARCH_HOPPER90)
+#define VET_VGD_SHELL_PREFETCH 2
+#else
 #define VET_VGD_SHELL_PREFETCH 1
+#endif
 #endif
 
 // CUDA gx-false shell kernel launch bounds (VET_VGD_CUDA_LB; 0 = plain ScShellPol,
