@@ -26,6 +26,7 @@
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "utils/scratch_view.hpp"
 
@@ -53,6 +54,38 @@ void RadiationVet::FaceCoefficients() {
   auto x1f = pmy_pack->pcoord->xx1f;
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  // a moving gas: the thin measure reads the comoving ray flux (ThinG), shifted by
+  // u = beta + D beta of the cell's gas along its half-range axes (sp: (r, theta, phi);
+  // cs: the families). beta: the step's start state (VetRayBeta, global Cartesian)
+  const bool fb = cln_feedback && vray_bf.extent_int(0) > 0;
+  auto bv = vray_bf;
+  auto x3v = pmy_pack->pcoord->x3v;
+  auto shift = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
+                                    Real du[3]) {
+    for (int a = 0; a < 3; ++a) {du[a] = 0.0;}
+    if (!fb) {return;}
+    const SolveArgs &x = *px;
+    Real b[3], u[3], e[3][3];
+    // (D's frame: sp the local (r, theta, phi) basis, cs and the slab Cartesian)
+    if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), e);}
+    for (int a = 0; a < 3; ++a) {
+      b[a] = x.sph ? e[a][0]*bv(m,0,k,j,i) + e[a][1]*bv(m,1,k,j,i) + e[a][2]*bv(m,2,k,j,i)
+                   : bv(m,a,k,j,i);
+    }
+    for (int a = 0; a < 3; ++a) {
+      u[a] = b[a];
+      for (int c2 = 0; c2 < 3; ++c2) {
+        u[a] += x.cs(m,CLN_D11+((a == c2) ? a : 2 + a + c2),k,j,i)*b[c2];
+      }
+    }
+    if (!x.cub) {
+      for (int a = 0; a < 3; ++a) {du[a] = u[a];}
+      return;
+    }
+    Real nd[3][3];
+    CsFamily(x, m, k, j, i, nd);
+    for (int a = 0; a < 3; ++a) {du[a] = nd[a][0]*u[0] + nd[a][1]*u[1] + nd[a][2]*u[2];}
+  };
 
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
@@ -66,8 +99,11 @@ void RadiationVet::FaceCoefficients() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
       const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
-      const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i),
-                           ThinG(*px, dir, m, k, j, i, kl, jl, il));
+      Real ur[3], ul[3];
+      shift(m, k, j, i, ur);
+      shift(m, kl, jl, il, ul);
+      const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, ur),
+                           ThinG(*px, dir, m, k, j, i, kl, jl, il, ul));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
       // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)

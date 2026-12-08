@@ -720,6 +720,11 @@ void RadiationVet::SolveBegin() {
   if (!cln_init) InitArrays();
   // the vet_gd direction set first (a restart's first solve reads it before any build)
   if (vgd_on && !vray_ready) VetRayInit();
+  // (Cartesian sc rays too, as TraceRays: a moving gas's beta needs their exchange)
+  if (vet_sc && !vgd_on && !vray_ready) {
+    if (vgd_slab < 0) ScSlabSelect();
+    VetRayInit();
+  }
   // sc rays' ring on the cubed sphere: the union's directions and weights too
   if (vgd_on && cln_cssc && cln_ring && cln_fvn == 0) {
     RingSets(pmy_pack->pmesh->time, pmy_pack->pmesh->ncycle - 1);
@@ -740,6 +745,11 @@ void RadiationVet::SolveBegin() {
   }
   FluidRef fl = FluidRef::Get(pmy_pack);
   cln_feedback = gas_feedback && fl.on;
+  // (a moving gas: the rays' and ThinG's beta, of the step's start state)
+  if (cln_feedback && vray_ready && pmy_pack->pmesh->time != vray_bft) {
+    VetRayBeta();
+    vray_bft = pmy_pack->pmesh->time;
+  }
 
   // 1. starting face fluxes on the first cycle (restarts carry them)
   if (!cln_faces_set) {

@@ -129,7 +129,7 @@
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);
           // a moving gas: the cell's ln Gamma on every source value of its segment
-          const Real lg = ScLnGam(bv_, dop_, m, k - wb, j - wb, i - is, nx, ny, nz);
+          const Real lg = ScLnGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
           const Real ch0 = exp(csx(m,0,k,j,i) + lg);
           const Real s0 = exp(csx(m,1,k,j,i) - 4.0*lg);
           Real iv, dst = 0.0;   // (dst: the segment's chord, ScTdK)

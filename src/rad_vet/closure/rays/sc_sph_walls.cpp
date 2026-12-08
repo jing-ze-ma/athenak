@@ -370,10 +370,9 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   auto mc_ = vgd_mr;
   const bool csg = vgd_csg;
   auto cs_ = vray_cs;
-  auto bv_ = vray_bv;   // (the gas's beta: S Gamma^-4 of direction q, ScLnGam)
-  const bool dop_ = cln_feedback && vray_bv.extent_int(0) > 0;
+  auto bv_ = vray_bf;   // (the gas's beta: S Gamma^-4 of direction q, ScLnGam)
+  const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   auto dir_ = vgd_dir;
-  const int ib_ = up ? indcs.is : indcs.ie;   // (idst's active neighbour)
   // (sums, q/4 = 0 F2, 1 FX, 2 F3: a face family's faces of even index lie on the
   // coarse faces, the odd ones inside a coarse cell)
   const int is = indcs.is, ie = indcs.ie, n2g = indcs.nx2 + 2*ng;
@@ -394,8 +393,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
           !((csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q)) < 1.0e-12);
       t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t)
                              : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc) - 4.0*
-          ScLnGam(bv_, dop_, m, k - ks, j - js, isrc - indcs.is, dir_(q,0), dir_(q,1),
-                  dir_(q,2))));
+          ScLnGam(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1), dir_(q,2))));
     });
     pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
     par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
@@ -415,7 +413,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       // receiver takes the cell's S there, as the inward pass's own estimate)
       if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
       r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst) - 4.0*ScLnGam(bv_, dop_,
-          m, k - ks, j - js, ib_ - indcs.is, dir_(q,0), dir_(q,1), dir_(q,2))) : v;
+          m, k, j, idst, dir_(q,0), dir_(q,1), dir_(q,2))) : v;
     });
     par_for("vet_vgd_x1lay_zero", vgd_cur, 0, nmb1, 0, nq - 1, 0, c3*n2g - 1, 0, 2*ng,
     KOKKOS_LAMBDA(const int m, const int q, const int t, const int a) {

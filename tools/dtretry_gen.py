@@ -59,6 +59,8 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # its 2-3 GB alive past the first step after a restart (scratch: a retry of that step re-reads vgd_tds, not vgd_tdr)
 # vgd_ipc_poff/roff/pcap/grow/rneed/dcap (+ the kfr/nmpi reports): the CUDA IPC regions' bounds, which the peers share; kept
 # with the regions (vgd_ipc_state ...): ScIpcRegrow may remake them within a step, a rolled-back bound would not match the peers'
+# vray_bf: the gas's beta of the rays and the thin measure, remade every step
+# (VetRayBeta, SolveBegin) from the state
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; a copy would cost host time per checkpoint)
 SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
@@ -71,7 +73,8 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
               'vgd_tds', 'vgd_tdb0', 'vgd_tdp', 'vgd_tdr',
-              'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc'}   # (the redo state, carried into the redo; vgd_td*: changed only by an accepted step)
+              'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',   # (the redo state, carried into the redo; vgd_td*: changed only by an accepted step)
+              'vray_bf'}
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):

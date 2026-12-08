@@ -111,15 +111,13 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   Kokkos::realloc(vray_cs, nmb, 2, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
-  Kokkos::realloc(vray_cs_c, nmb, 2, 1, 1, 1);
-  // the gas's beta of the moving-gas ray source (VetRaySource; read with gas coupling, as
-  // the moments' beta terms: not in the steady start's static passes)
-  if (fl_on) {Kokkos::realloc(vray_bv, nmb, 3, indcs.nx3, indcs.nx2, indcs.nx1);}
+  Kokkos::realloc(vray_cs_c, nmb, fl_on ? 3 : 2, 1, 1, 1);
   Kokkos::realloc(vray_cnt, 2);
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
-  pbval_vs->InitializeBuffers(2);
+  pbval_vs->InitializeBuffers(fl_on ? 3 : 2);
   pbval_vs->SetVectorPairs(2, {});
+  pbval_vs->SetVectorPairs(3, {});   // (beta: global Cartesian, scalars)
   // follow <mesh>/cs_seam_blockend as pbval_u does
   pbval_vs->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
   vray_ready = true;
@@ -138,6 +136,51 @@ void RadiationVet::VetRaySourceEnd() {
     pmy_pack->pmesh->play->FillCC(vray_cs, nullptr, -1, nullptr, 0, -1, false);
   }
   RayCut();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetRayBeta
+//! \brief a moving gas: beta = v/c of the step's start state (global Cartesian, vray_bf)
+//! for the rays (VetRaySource, ScLnGam) and the thin measure (FaceCoefficients), from the
+//! active cells with the ghosts exchanged (single valued at MeshBlock and tile faces),
+//! once per step (SolveBegin of its first solve): the same in a straight run and after a
+//! restart, whatever builds, stages and passes follow; |beta| >= 1/2 stops the run (ScPost)
+
+void RadiationVet::VetRayBeta() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke;
+  const int nmb = pmy_pack->nmb_thispack;
+  // (remade every step: not in dt_retry; ghosts the exchange does not fill, e.g. at a
+  // physical boundary, keep the allocation's 0, the same in a straight run and a restart)
+  if (vray_bf.extent_int(0) != nmb) {
+    Kokkos::realloc(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
+                    vray_cs.extent_int(4));
+  }
+  SolveArgs x = MakeArgs();
+  auto bv = vray_bf;
+  auto x3v = pmy_pack->pcoord->x3v;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto cnt = vray_cnt;
+  const Real ic = 1.0/c_light;
+  par_for("cln_thinbeta", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real p[3], f[3][3], b2 = 0.0;
+    FaceFrameGasMomentum(x, uh, m, k, j, i, p);   // (cs: Cartesian)
+    if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
+    for (int c = 0; c < 3; ++c) {
+      Real b = 0.0;
+      for (int a = 0; a < 3; ++a) {b += (x.sph ? f[a][c] : (a == c ? 1.0 : 0.0))*p[a];}
+      bv(m,c,k,j,i) = b*ic/uh(m,IDN,k,j,i);
+      b2 += SQR(bv(m,c,k,j,i));
+    }
+    // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run
+    if (!(b2 < 0.25)) {Kokkos::atomic_max(&cnt(1), b2);}
+  });
+  pbval_vs->ExchangeNow(vray_bf, vray_cs_c, 3);
+  if (pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FillCC(vray_bf, nullptr, -1, nullptr, 0, -1, false);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -160,30 +203,21 @@ void RadiationVet::VetRaySource() {
   const bool vsf = vscat;   // vet_scatter
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
-  // (ScLnGam) of the gas's beta per active cell (global Cartesian, the direction set's
-  // frame), and the scattered share takes the comoving E' = E - 2 beta.F/c
-  const bool dop = cln_feedback && vray_bv.extent_int(0) > 0;
-  auto bv_ = vray_bv;
-  auto uh = dop ? FluidRef::Get(pmy_pack).u0 : DvceArray5D<Real>();
+  // (ScLnGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
+  // the comoving E' = E - 2 beta.F/c
+  const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  auto bv_ = vray_bf;
   auto x3v = pmy_pack->pcoord->x3v;
   SolveArgs x = MakeArgs();
   const Real ic = 1.0/c_light;
-  auto cnt = vray_cnt;
   const bool opac_zero_ = opac_zero;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     if (dop) {
-      Real p[3], b[3] = {0.0, 0.0, 0.0}, fx[3] = {0.0, 0.0, 0.0}, f[3][3];
-      FaceFrameGasMomentum(x, uh, m, k, j, i, p);   // (cs: Cartesian)
-      const Real id = ic/uh(m,IDN,k,j,i);
+      Real fx[3] = {0.0, 0.0, 0.0}, f[3][3];
       if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
-      for (int c = 0; c < 3; ++c) {
-        for (int a = 0; a < 3; ++a) {
-          b[c] += (x.sph ? f[a][c] : (a == c ? 1.0 : 0.0))*p[a]*id;
-        }
-      }
       if (x.cub) {CsFrame(x, m, k, j, i, f);}   // iw F: the ThickFrame components
       for (int c = 0; c < 3; ++c) {
         for (int a = 0; a < 3; ++a) {
@@ -191,15 +225,11 @@ void RadiationVet::VetRaySource() {
                    iw_(m,VET_IW_F1+a,k,j,i);
         }
       }
-      Real b2 = 0.0, bf = 0.0, f2 = 0.0;
+      Real bf = 0.0, f2 = 0.0;
       for (int c = 0; c < 3; ++c) {
-        bv_(m,c,k-ks,j-js,i-is) = b[c];
-        b2 += b[c]*b[c];
-        bf += b[c]*fx[c]*ic;
+        bf += bv_(m,c,k,j,i)*fx[c]*ic;
         f2 += fx[c]*fx[c]*ic*ic;
       }
-      // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run
-      if (!(b2 < 0.25)) {Kokkos::atomic_max(&cnt(1), b2);}
       // E' = E - 2 beta.F/c with F realisable (|F| <= c E), as sb's clamp: E' > 0 (no
       // opacity: no emission, S stays E as the static rays')
       if (f2 > e*e) {bf *= e/sqrt(f2);}

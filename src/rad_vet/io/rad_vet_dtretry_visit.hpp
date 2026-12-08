@@ -442,7 +442,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vray_ncall", vray_ncall);
   v.value("vray_nclamp", vray_nclamp);
   v.view("vray_cs", vray_cs);
-  v.view("vray_bv", vray_bv);
+  v.value("vray_bft", vray_bft);
   v.view("vray_cs_c", vray_cs_c);
   v.view("vray_cnt", vray_cnt);
   v.value("vgd_on", vgd_on);
@@ -814,6 +814,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_hpw : std::unique_ptr<MeshBoundaryValuesCC>
 //   cln_hbuf : DvceArray5D<Real> (the storage of cln_halo, kept)
 //   cln_hdl : SolveHaloList (cell lists made at first use, kept)
+//   vray_bf : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pbval_vs : MeshBoundaryValuesCC *
 //   pin_rot_ : ParameterInput *
 //   vgd_es2 : DevExeSpace
