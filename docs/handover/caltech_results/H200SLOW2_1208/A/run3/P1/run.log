@@ -1,0 +1,4 @@
+2026-12-07 16:35:01 pass A run 3 (bsg fresh, 1 H200; run 3 = bsg_sp = bsg deck + KGPU) arm P1 athena_hrfPF1_8a3a4ac4e BIN 6fd7564438de739b01f242c31fbf2558 prov 8a3a4ac4e44b3d853bbb21cda90530725ab19ac9 K: time/ndiag=1 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 
+T0 1796690101.960087117 try 1
+T0 1796690109.029710850 try 2
+2026-12-07 16:38:37 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.005750e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01

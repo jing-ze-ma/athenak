@@ -1,0 +1,64 @@
+2026-12-07 15:23:34 PF8Z waiter start pid 1604689: waiting for ct8v.sh (pid 1588158) and the PF gates
+2026-12-07 15:55:35 gate hst bsg3d.hydro.hst: P0=P1 SAME, P2=P1 SAME, CT(08v)=P1 SAME
+2026-12-07 15:55:35 gate hst bsg3d.user.hst: P0=P1 SAME, P2=P1 SAME, CT(08v)=P1 SAME
+2026-12-07 15:55:35 PF8Z start
+2026-12-07 15:55:35 pass A run1 P1 start
+2026-12-07 15:58:21 pass A run1 P1 done: 2026-12-07 15:58:21 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.460836e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 15:58:21 pass A run1 P0 start
+2026-12-07 16:01:06 pass A run1 P0 done: 2026-12-07 16:01:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.457016e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 16:01:06 pass A run1 P2 start
+2026-12-07 16:03:42 pass A run1 P2 done: 2026-12-07 16:03:42 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.410907e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 16:03:43 pass A run3 P1 start
+2026-12-07 16:05:33 pass A run3 P1 done: 2026-12-07 16:05:33 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=8.069119e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:05:33 pass A run3 P0 start
+2026-12-07 16:07:30 pass A run3 P0 done: 2026-12-07 16:07:30 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=8.664434e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:07:30 pass A run3 P2 start
+2026-12-07 16:09:21 pass A run3 P2 done: 2026-12-07 16:09:21 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=8.779380e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:09:21 pass B run1 P1 start
+2026-12-07 16:13:32 pass B run1 P1 done: 2026-12-07 16:13:32 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.308374e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 16:13:32 pass B run1 P0 start
+2026-12-07 16:16:18 pass B run1 P0 done: 2026-12-07 16:16:18 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.506422e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 16:16:18 pass B run1 P2 start
+2026-12-07 16:19:12 pass B run1 P2 done: 2026-12-07 16:19:12 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.541472e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+2026-12-07 16:19:12 pass B run3 P1 start
+2026-12-07 16:20:59 pass B run3 P1 done: 2026-12-07 16:20:59 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=7.827141e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:20:59 pass B run3 P0 start
+2026-12-07 16:22:48 pass B run3 P0 done: 2026-12-07 16:22:48 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=7.999852e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:22:48 pass B run3 P2 start
+2026-12-07 16:24:36 pass B run3 P2 done: 2026-12-07 16:24:36 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=7.992018e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
+2026-12-07 16:24:36 pass A run2 P1 start
+2026-12-07 16:25:46 pass A run2 P1 done: 2026-12-07 16:25:46 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.975697e+01 cycle=26485 time=1.728933e+05 dt=4.579788e+00
+2026-12-07 16:25:46 pass A run2 P0 start
+2026-12-07 16:26:52 pass A run2 P0 done: 2026-12-07 16:26:52 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.973820e+01 cycle=26485 time=1.728933e+05 dt=4.579788e+00
+2026-12-07 16:26:52 pass A run2 P2 start
+2026-12-07 16:28:01 pass A run2 P2 done: 2026-12-07 16:28:01 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=4.977463e+01 cycle=26485 time=1.728933e+05 dt=4.579788e+00
+2026-12-07 16:28:01 pass A run4 P1 start
+2026-12-07 16:29:39 pass A run4 P1 done: 2026-12-07 16:29:39 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=7.798815e+01 cycle=0 time=0.000000e+00 dt=1.200764e+01
+2026-12-07 16:29:40 pass A run4 P0 start
+2026-12-07 16:31:19 pass A run4 P0 done: 2026-12-07 16:31:19 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=8.092272e+01 cycle=0 time=0.000000e+00 dt=1.200764e+01
+2026-12-07 16:31:20 pass A run4 P2 start
+2026-12-07 16:33:00 pass A run4 P2 done: 2026-12-07 16:33:00 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=8.122013e+01 cycle=0 time=0.000000e+00 dt=1.200764e+01
+2026-12-07 16:33:00 PF8Z DONE
+2026-12-07 16:35:01 PF8Z FRESH rerun pid 2307344 (runs 3/4 without job/final_restart)
+2026-12-07 16:35:01 gate hst bsg3d.hydro.hst: P0=P1 SAME, P2=P1 SAME, CT(08v)=P1 SAME
+2026-12-07 16:35:01 gate hst bsg3d.user.hst: P0=P1 SAME, P2=P1 SAME, CT(08v)=P1 SAME
+2026-12-07 16:35:01 PF8Z start
+2026-12-07 16:35:01 pass A run3 P1 start
+2026-12-07 16:38:37 pass A run3 P1 done: 2026-12-07 16:38:37 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.005750e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:38:37 pass A run3 P0 start
+2026-12-07 16:42:10 pass A run3 P0 done: 2026-12-07 16:42:10 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.059899e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:42:10 pass A run3 P2 start
+2026-12-07 16:45:41 pass A run3 P2 done: 2026-12-07 16:45:41 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.034451e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:45:41 pass B run3 P1 start
+2026-12-07 16:49:06 pass B run3 P1 done: 2026-12-07 16:49:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.968689e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:49:06 pass B run3 P0 start
+2026-12-07 16:52:43 pass B run3 P0 done: 2026-12-07 16:52:43 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.093797e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:52:43 pass B run3 P2 start
+2026-12-07 16:56:06 pass B run3 P2 done: 2026-12-07 16:56:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.955011e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01
+2026-12-07 16:56:06 pass A run4 P1 start
+2026-12-07 17:00:23 pass A run4 P1 done: 2026-12-07 17:00:23 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.496465e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-07 17:00:23 pass A run4 P0 start
+2026-12-07 17:04:25 pass A run4 P0 done: 2026-12-07 17:04:25 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.336113e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-07 17:04:25 pass A run4 P2 start
+2026-12-07 17:08:26 pass A run4 P2 done: 2026-12-07 17:08:26 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=2.342097e+02 cycle=30 time=3.602290e+02 dt=1.200763e+01
+2026-12-07 17:08:26 PF8Z FRESH DONE

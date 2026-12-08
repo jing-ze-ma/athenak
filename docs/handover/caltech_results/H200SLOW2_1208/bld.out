@@ -1,0 +1,10 @@
+BUILD hrfPF1 rc=0 wall=614 s TUs=279
+BUILD_OK hrfPF1 md5=6fd7564438de739b01f242c31fbf2558 prov=8a3a4ac4e44b3d853bbb21cda90530725ab19ac9
+GATE PASS hrfPF1: athena_hrfPF1_8a3a4ac4e md5 6fd75644 node hpc-sm-02-04 pass1=3.718e-11 log date 12-07 15:33:30 end: Terminating on cycle limit
+BUILD hrfPF0 rc=0 wall=616 s TUs=279
+BUILD_OK hrfPF0 md5=aa9da8fd9bd1f1fc14048fc2f2f8de8e prov=2e15cd166dede83ce6c7df313a57555ec68bde21
+GATE PASS hrfPF0: athena_hrfPF0_2e15cd166 md5 aa9da8fd node hpc-sm-02-04 pass1=3.718e-11 log date 12-07 15:44:05 end: Terminating on cycle limit
+BUILD hrfPF2 rc=0 wall=614 s TUs=279
+BUILD_OK hrfPF2 md5=244e12400ef48e2dc583b37ad55c05a5 prov=1f20d627220d289d6fe36717a0ecafa1f989ce8a
+GATE PASS hrfPF2: athena_hrfPF2_1f20d6272 md5 244e1240 node hpc-sm-02-04 pass1=3.718e-11 log date 12-07 15:54:37 end: Terminating on cycle limit
+BLD3 DONE

@@ -1,0 +1,3 @@
+2026-12-07 16:52:43 pass B run 3 (bsg fresh, 1 H200; run 3 = bsg_sp = bsg deck + KGPU) arm P2 athena_hrfPF2_1f20d6272 BIN 244e12400ef48e2dc583b37ad55c05a5 prov 1f20d627220d289d6fe36717a0ecafa1f989ce8a K: time/ndiag=1 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 tool kp_kernel_timer rank 0
+T0 1796691163.439359439 try 1
+2026-12-07 16:56:06 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 last: elapsed=1.955011e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01

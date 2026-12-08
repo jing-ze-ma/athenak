@@ -1,0 +1,567 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+### NOTE: parameter 'final_restart' in block 'job' is absent from the restart's input: added from the command line (= false)
+
+Root grid = 1 x 2 x 2 MeshBlocks
+Total number of MeshBlocks = 4
+Number of logical  levels of refinement = 1 (2 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 1 MeshBlocks, cost = 1
+  Rank = 1: 1 MeshBlocks, cost = 1
+  Rank = 2: 1 MeshBlocks, cost = 1
+  Rank = 3: 1 MeshBlocks, cost = 1
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 2.36199e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.850802  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 7.47493e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.3785  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=1.85871e+14 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=2.36199e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=7.47493e-09 rho_unit_cgs=1
+<rad_vet> restart: applied face fluxes fax* (3 slabs) restored
+star_vet: IC column T(rho,eint)/T_col - 1: max 4.44089e-16 at r = 6.91118e+11 (star_ic_eint_from_t = true)
+star_vet: column inside the tables: log10 rho -17 .. -3.71035, log10 T 4.51065 .. 6.23566
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from no stored numbers in the restart file: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 4.64494e+27, F_in = 1.85871e+14, tau(r_in) = 3.35041e+06, r_int (tau = 1) = 9.53976e+11, r_top = 1.06412e+12, sponge rate = 0 above r = 9.53976e+11
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/solver_mg_levels = 4 (default 2) file
+  rad_vet/temp_unit_kelvin = 7.4749268633e-09 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 1.8587122274e+14 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/solver_maxit = 200 (default 800) file
+  rad_vet/opacity = table (default const) file
+  rad_vet/vet_scatter = true (default false) file
+  rad_vet/closure = sc (default m1) file
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/time_scheme = sdirk2 (default be) file
+  rad_vet/newton_conv_max = 1e-05 (default 1e-07) file
+  rad_vet/transport = implicit (default explicit) restart
+  rad_vet/lz_ledger = -2.8971868682779565e+28 (default 0) restart
+  rad_vet/lz_ledger_k1 = -4.443697325547606e+25 (default 0) restart
+  rad_vet/ray_cut_now = 198 (default -1) restart
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 1.0e-17 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 1.0e-12 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 133780565496.86447 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 1.097072e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/sp_x2_periodic_image = true (default false) file
+  hydro/etotgrav = true (default false) file
+  hydro/floor_from_ekin = true (default false) file
+  time/nlim = 26485 (default -1) cmdline
+  time/dt_retry_grow = 1.1 (default 1.25) file
+  time/dt_retry_ngood = 20 (default 10) file
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (35 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=2.487239e+01 cycle=26465 time=1.728020e+05 dt=4.528444e+00
+<hydro> floor_audit cycle 26465 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26465 [refresh] cell-c2p 22020096 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26465 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<time> dt_retry checkpoint: 939 members, 299 Views (11 copied, 1.720343e+03 MB on rank 0): hyd.u0 2.456381e+02 hyd.w0 2.456381e+02 hyd.wder 9.825523e+01 hyd.wtemp 4.912762e+01 vet.f0x1 4.927126e+01 vet.f0x2 4.949424e+01 vet.f0x3 4.949424e+01 vet.t2k1 3.930209e+02 vet.t2pf1 1.473828e+02 vet.u0 1.965105e+02 vet.opac 1.965105e+02
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> clean_halo_direct: ON, rank 0 copies 0 ghosts, sends 528192 cells, receives 528192 in 3 messages; on-rank ghosts by depth 0 0 0
+CLEAN STIFFWORK cycle 26465 bdt 4.528444e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.661338e-16, |sum w n| 1.994932e-17, |sum w nn - I/3| 2.775558e-16 (rotated 1.110223e-16), 4th-moment anisotropy 2.498002e-16 (rotated 1.110223e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 80 cells (needed 80), per-shell depth mean 7.993155e+01
+<rad_vet> vet_gd_band_ring: compact intensities 5.648155e+00 GB + 3 band slots 2.508227e-01 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 5.898977e+00 GB on rank 0 (dense band 2.859378e+01 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 39680, direction maps exact 2096640 of 4999680 (the rest: nearest direction)
+<rad_vet> mem_arena: 5.996574e+00 GB of solver and hydro scratch over the intensities
+### NOTE: mem_arena: no room for cln_hrrg 1.321206e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.132121 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.132121 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.132121 GB over the intensities (own allocation)
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 1.599610e+02 MB per rank)
+CLEAN cycle 26465 t2s 2 it 5 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 3
+HRFLUX thin share cycle 26465 radial momentum added 4.605144e+24 |.| 8.489397e+25 (h 1.326351e+00) L_z to the rings 1.426441e+38
+HRFLUX face_f cycle 26465 gas force 9.4751303663e+32 1.2920544065e+29 -2.3602355815e+27
+### NOTE: mem_arena: no room for cln_lzq 4.912762e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0491276 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0491276 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0491276 GB over the intensities (own allocation)
+CLEAN XT cycle 26465 t2s 2 write-back closure 1.115e-02
+HRFLUX books cycle 26465 res_E -3.997e-17 res_p 5.504e-04 -9.025e-05 -1.233e-15
+CLEAN STIFFWORK cycle 26465 bdt 2.264222e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26465 t2s 3 eint<0 1442 (carried) E<0 0
+CLEAN cycle 26465 t2s 3 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26465 radial momentum added 4.596790e+24 |.| 8.487790e+25 (h 1.326351e+00) L_z to the rings 1.427304e+38
+HRFLUX face_f cycle 26465 gas force 9.4756100847e+32 1.2874093012e+29 -2.4149977737e+27
+CLEAN XT cycle 26465 t2s 3 write-back closure 7.239e-02
+CLEAN LZB cycle 26465 t2s 3 ledger -2.8347134937653130e+28
+HRFLUX books cycle 26465 res_E 2.975e-17 res_p 5.494e-04 -1.951e-04 -1.492e-14
+CLEAN FLOORMOM cycle 26465: ekin 3 dp 7.540840095095626e+14 4.594724702921606e+10 0.000000000000000e+00 |dp| 7.540840e+14 4.594725e+10 0.000000e+00
+CLEAN FALLBACK cycle 26465: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3220079 T 2914306 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.715e+25 floor_pay 3.715e+25 (unpaid 0.000e+00) wb_guard 67 (floor 103)
+### WARNING: 22 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   job/final_restart = false  (command line)
+###   rad_vet/implicit_pos_floor = 1
+###   rad_vet/implicit_hold = 1
+###   problem/star_seed_band = n2
+###   problem/star_seed = 0.001
+###   problem/star_seed_k = 4
+###   problem/star_seed_rlo = 674635000000
+###   problem/star_seed_rhi = 953976090667.4866
+###   problem/star_seed_n2_frac = 0.3
+###   problem/star_seed_n2_nmin = 4
+###   problem/star_seed_n2_gap = 2
+###   problem/star_seed_n2_ppw = 8
+###   problem/star_seed_nk = 0
+###   problem/star_seed_rad = 0
+###   problem/star_seed_kmin = 1
+###   problem/star_seed_kmax = 2
+###   problem/star_seed_rng = 1234
+###   problem/star_seed_signs = positive
+###   problem/star_seed_kdist = box
+###   problem/star_seed_lmin = 16
+###   problem/star_seed_lmax = 64
+###   output9/bin_double = true
+elapsed=2.780351e+01 cycle=26466 time=1.728066e+05 dt=4.532685e+00
+<hydro> floor_audit cycle 26466 [update] cell-c2p 44040192 e_c<=0 1873 kedom 2396 sub_tfloor 2263 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 2263 (kedom 2239) floor_de 3.715321882e+25 <r> 1.034249732e+12 <r>_de 1.036429741e+12 skip(dfloor/vceil) 3 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26466 [refresh] cell-c2p 88080384 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26466 pay: paid 3.715321882e+25 unpaid 0 given_to_rad 0 cells 2247 | fofc_retest: retested 2874825 unflagged 0
+<rad_vet> mem_arena: intensities 5.898978e+00 GB in one allocation; solve scratch moved over them (1.670339e+00 GB on rank 0):
+CLEAN STIFFWORK cycle 26466 bdt 4.532685e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26466 t2s 2 it 4 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 3
+HRFLUX thin share cycle 26466 radial momentum added 4.630265e+24 |.| 8.488637e+25 (h 1.327593e+00) L_z to the rings 1.426001e+38
+HRFLUX face_f cycle 26466 gas force 9.4758112904e+32 1.2854943794e+29 -2.4353524545e+27
+CLEAN XT cycle 26466 t2s 2 write-back closure 1.745e-02
+HRFLUX books cycle 26466 res_E -1.271e-17 res_p 5.534e-04 -8.528e-05 -2.050e-14
+CLEAN STIFFWORK cycle 26466 bdt 2.266342e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26466 t2s 3 eint<0 1369 (carried) E<0 0
+CLEAN cycle 26466 t2s 3 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26466 radial momentum added 4.627608e+24 |.| 8.487143e+25 (h 1.327593e+00) L_z to the rings 1.426845e+38
+HRFLUX face_f cycle 26466 gas force 9.4763017012e+32 1.2808645936e+29 -2.4902011734e+27
+CLEAN XT cycle 26466 t2s 3 write-back closure 1.798e-01
+CLEAN LZB cycle 26466 t2s 3 ledger -2.7196256483533035e+28
+HRFLUX books cycle 26466 res_E -8.335e-17 res_p 5.531e-04 -1.888e-04 1.498e-14
+CLEAN FLOORMOM cycle 26466: ekin 2 dp 3.228984246861608e+14 7.332068502819562e-02 0.000000000000000e+00 |dp| 3.228984e+14 7.332069e-02 0.000000e+00
+CLEAN FALLBACK cycle 26466: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3234860 T 2937995 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.440e+25 floor_pay 1.440e+25 (unpaid 0.000e+00) wb_guard 88 (floor 24)
+elapsed=2.872432e+01 cycle=26467 time=1.728111e+05 dt=4.537235e+00
+<hydro> floor_audit cycle 26467 [update] cell-c2p 88080384 e_c<=0 2599 kedom 3328 sub_tfloor 3133 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 3133 (kedom 3098) floor_de 5.155730778e+25 <r> 1.033666185e+12 <r>_de 1.036456324e+12 skip(dfloor/vceil) 5 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26467 [refresh] cell-c2p 154140672 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26467 pay: paid 5.155730778e+25 unpaid 0 given_to_rad 0 cells 3111 | fofc_retest: retested 5751221 unflagged 0
+CLEAN STIFFWORK cycle 26467 bdt 4.537235e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26467 t2s 2 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 3
+HRFLUX thin share cycle 26467 radial momentum added 4.655709e+24 |.| 8.488790e+25 (h 1.328925e+00) L_z to the rings 1.425446e+38
+HRFLUX face_f cycle 26467 gas force 9.4765073586e+32 1.2789556428e+29 -2.5106486714e+27
+CLEAN XT cycle 26467 t2s 2 write-back closure 8.153e-02
+HRFLUX books cycle 26467 res_E -5.020e-18 res_p 5.564e-04 -7.907e-05 2.793e-14
+CLEAN STIFFWORK cycle 26467 bdt 2.268617e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26467 t2s 3 eint<0 1348 (carried) E<0 0
+CLEAN cycle 26467 t2s 3 it 1 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 2
+HRFLUX thin share cycle 26467 radial momentum added 4.655369e+24 |.| 8.487305e+25 (h 1.328925e+00) L_z to the rings 1.426302e+38
+HRFLUX face_f cycle 26467 gas force 9.4770085571e+32 1.2743418709e+29 -2.5654253931e+27
+CLEAN WBFCT cycle 26467 t2s 3 rounds 25 left 0 kept 1.573437e+33
+CLEAN XT cycle 26467 t2s 3 write-back closure 2.252e+00
+CLEAN LZB cycle 26467 t2s 3 ledger -2.9223904040285160e+28
+HRFLUX books cycle 26467 res_E -5.473e-18 res_p 5.563e-04 -1.833e-04 -7.823e-15
+CLEAN FLOORMOM cycle 26467: ekin 1 dp 1.117717679025722e+14 1.531919674732924e+09 0.000000000000000e+00 |dp| 1.117718e+14 1.531920e+09 0.000000e+00
+CLEAN FALLBACK cycle 26467: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3246032 T 2931051 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.158e+25 floor_pay 1.158e+25 (unpaid 0.000e+00) wb_guard 85 (floor 17)
+elapsed=2.964421e+01 cycle=26468 time=1.728156e+05 dt=4.542148e+00
+<hydro> floor_audit cycle 26468 [update] cell-c2p 132120576 e_c<=0 3137 kedom 4029 sub_tfloor 3772 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 3772 (kedom 3728) floor_de 6.313359156e+25 <r> 1.033893915e+12 <r>_de 1.036872935e+12 skip(dfloor/vceil) 6 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26468 [refresh] cell-c2p 220200960 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26468 pay: paid 6.313359156e+25 unpaid 0 given_to_rad 0 cells 3747 | fofc_retest: retested 8639803 unflagged 0
+CLEAN STIFFWORK cycle 26468 bdt 4.542148e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26468 t2s 2 it 3 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 4
+HRFLUX thin share cycle 26468 radial momentum added 4.670852e+24 |.| 8.489293e+25 (h 1.330364e+00) L_z to the rings 1.424795e+38
+HRFLUX face_f cycle 26468 gas force 9.4772186967e+32 1.2724384089e+29 -2.5860170403e+27
+CLEAN XT cycle 26468 t2s 2 write-back closure 1.100e-01
+HRFLUX books cycle 26468 res_E -8.779e-17 res_p 5.582e-04 -7.108e-05 -1.793e-14
+CLEAN STIFFWORK cycle 26468 bdt 2.271074e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26468 t2s 2 time2_face_fct limited 407 cells
+CLEAN OLDVEC cycle 26468 t2s 3 eint<0 1253 (carried) E<0 0
+CLEAN cycle 26468 t2s 3 it 3 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26468 radial momentum added 4.691631e+24 |.| 8.487992e+25 (h 1.330364e+00) L_z to the rings 1.425639e+38
+HRFLUX face_f cycle 26468 gas force 9.4777310538e+32 1.2678435269e+29 -2.6394033461e+27
+CLEAN XT cycle 26468 t2s 3 write-back closure 9.156e-02
+CLEAN LZB cycle 26468 t2s 3 ledger -2.8026916432890791e+28
+HRFLUX books cycle 26468 res_E 5.400e-17 res_p 5.606e-04 -1.785e-04 7.906e-15
+CLEAN FLOORMOM cycle 26468: ekin 1 dp 3.463684940761401e+14 4.728311756417992e-01 0.000000000000000e+00 |dp| 3.463685e+14 4.728312e-01 0.000000e+00
+CLEAN FALLBACK cycle 26468: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3255724 T 2908099 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 8.507e+24 floor_pay 8.507e+24 (unpaid 0.000e+00) wb_guard 92 (floor 20)
+elapsed=3.073956e+01 cycle=26469 time=1.728202e+05 dt=4.547156e+00
+<hydro> floor_audit cycle 26469 [update] cell-c2p 176160768 e_c<=0 3543 kedom 4555 sub_tfloor 4257 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 4257 (kedom 4207) floor_de 7.164092917e+25 <r> 1.033958626e+12 <r>_de 1.037019331e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26469 [refresh] cell-c2p 286261248 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26469 pay: paid 7.164092917e+25 unpaid 0 given_to_rad 0 cells 4231 | fofc_retest: retested 11526613 unflagged 0
+CLEAN STIFFWORK cycle 26469 bdt 4.547156e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26469 t2s 2 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26469 radial momentum added 4.718949e+24 |.| 8.491962e+25 (h 1.331831e+00) L_z to the rings 1.424073e+38
+HRFLUX face_f cycle 26469 gas force 9.4779450981e+32 1.2659365757e+29 -2.6632344942e+27
+CLEAN WBFCT cycle 26469 t2s 2 rounds 1 left 0 kept 7.662981e+30
+CLEAN XT cycle 26469 t2s 2 write-back closure 8.016e-01
+HRFLUX books cycle 26469 res_E -5.884e-17 res_p 5.639e-04 -6.517e-05 4.054e-15
+CLEAN STIFFWORK cycle 26469 bdt 2.273578e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26469 t2s 2 time2_face_fct limited 94 cells
+CLEAN OLDVEC cycle 26469 t2s 3 eint<0 1258 (carried) E<0 0
+CLEAN cycle 26469 t2s 3 it 2 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26469 radial momentum added 4.678157e+24 |.| 8.487685e+25 (h 1.331831e+00) L_z to the rings 1.424879e+38
+HRFLUX face_f cycle 26469 gas force 9.4784686891e+32 1.2613615882e+29 -2.7151083618e+27
+CLEAN XT cycle 26469 t2s 3 write-back closure 1.060e-01
+CLEAN LZB cycle 26469 t2s 3 ledger -2.7178492900443777e+28
+HRFLUX books cycle 26469 res_E 3.824e-17 res_p 5.590e-04 -1.749e-04 -3.507e-14
+CLEAN FALLBACK cycle 26469: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3264854 T 2877469 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 7.607e+24 floor_pay 7.607e+24 (unpaid 0.000e+00) wb_guard 69 (floor 17)
+elapsed=3.170176e+01 cycle=26470 time=1.728247e+05 dt=4.552041e+00
+<hydro> floor_audit cycle 26470 [update] cell-c2p 220200960 e_c<=0 3895 kedom 5002 sub_tfloor 4671 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 4671 (kedom 4618) floor_de 7.924795596e+25 <r> 1.034183757e+12 <r>_de 1.037369e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26470 [refresh] cell-c2p 352321536 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26470 pay: paid 7.924795596e+25 unpaid 0 given_to_rad 0 cells 4644 | fofc_retest: retested 14413194 unflagged 0
+CLEAN STIFFWORK cycle 26470 bdt 4.552041e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26470 t2s 2 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26470 radial momentum added 4.749302e+24 |.| 8.492466e+25 (h 1.333262e+00) L_z to the rings 1.423385e+38
+HRFLUX face_f cycle 26470 gas force 9.4786872640e+32 1.2594609228e+29 -2.7389197396e+27
+CLEAN WBFCT cycle 26470 t2s 2 rounds 1 left 0 kept 1.553720e+30
+CLEAN XT cycle 26470 t2s 2 write-back closure 6.807e-01
+HRFLUX books cycle 26470 res_E -5.769e-17 res_p 5.675e-04 -6.641e-05 -9.186e-16
+CLEAN STIFFWORK cycle 26470 bdt 2.276021e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26470 t2s 2 time2_face_fct limited 104 cells
+CLEAN OLDVEC cycle 26470 t2s 3 eint<0 1252 (carried) E<0 0
+CLEAN cycle 26470 t2s 3 it 3 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26470 radial momentum added 4.706196e+24 |.| 8.488923e+25 (h 1.333262e+00) L_z to the rings 1.424219e+38
+HRFLUX face_f cycle 26470 gas force 9.4792218139e+32 1.2549008486e+29 -2.7909133413e+27
+CLEAN XT cycle 26470 t2s 3 write-back closure 9.458e-02
+CLEAN LZB cycle 26470 t2s 3 ledger -2.7336973920078051e+28
+HRFLUX books cycle 26470 res_E 5.665e-17 res_p 5.623e-04 -1.591e-04 6.289e-15
+CLEAN FALLBACK cycle 26470: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3273455 T 2849062 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 7.320e+24 floor_pay 7.320e+24 (unpaid 0.000e+00) wb_guard 73 (floor 15)
+elapsed=3.267201e+01 cycle=26471 time=1.728293e+05 dt=4.556724e+00
+<hydro> floor_audit cycle 26471 [update] cell-c2p 264241152 e_c<=0 4193 kedom 5382 sub_tfloor 5021 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 5021 (kedom 4963) floor_de 8.656753354e+25 <r> 1.034329254e+12 <r>_de 1.03764323e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26471 [refresh] cell-c2p 418381824 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26471 pay: paid 8.656753354e+25 unpaid 0 given_to_rad 0 cells 4993 | fofc_retest: retested 17297461 unflagged 0
+CLEAN STIFFWORK cycle 26471 bdt 4.556724e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26471 t2s 2 it 4 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 3
+HRFLUX thin share cycle 26471 radial momentum added 4.766990e+24 |.| 8.491073e+25 (h 1.334633e+00) L_z to the rings 1.422776e+38
+HRFLUX face_f cycle 26471 gas force 9.4794452415e+32 1.2530117355e+29 -2.8131352994e+27
+CLEAN XT cycle 26471 t2s 2 write-back closure 3.116e-02
+HRFLUX books cycle 26471 res_E 1.821e-18 res_p 5.696e-04 -5.623e-05 2.902e-14
+CLEAN STIFFWORK cycle 26471 bdt 2.278362e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26471 t2s 3 eint<0 1211 (carried) E<0 0
+CLEAN cycle 26471 t2s 3 it 1 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26471 radial momentum added 4.750877e+24 |.| 8.489341e+25 (h 1.334633e+00) L_z to the rings 1.423634e+38
+HRFLUX face_f cycle 26471 gas force 9.4799901520e+32 1.2484565253e+29 -2.8685026206e+27
+CLEAN WBFCT cycle 26471 t2s 3 rounds 2 left 0 kept 5.651785e+30
+CLEAN XT cycle 26471 t2s 3 write-back closure 7.916e-01
+CLEAN LZB cycle 26471 t2s 3 ledger -2.9097918365727504e+28
+HRFLUX books cycle 26471 res_E -2.026e-17 res_p 5.676e-04 -1.538e-04 -1.794e-14
+CLEAN FALLBACK cycle 26471: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3281557 T 2825716 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.317e+24 floor_pay 5.317e+24 (unpaid 0.000e+00) wb_guard 59 (floor 6)
+elapsed=3.359502e+01 cycle=26472 time=1.728338e+05 dt=4.560903e+00
+<hydro> floor_audit cycle 26472 [update] cell-c2p 308281344 e_c<=0 4448 kedom 5719 sub_tfloor 5338 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 5338 (kedom 5276) floor_de 9.18841065e+25 <r> 1.03445e+12 <r>_de 1.037720672e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26472 [refresh] cell-c2p 484442112 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26472 pay: paid 9.18841065e+25 unpaid 0 given_to_rad 0 cells 5310 | fofc_retest: retested 20180846 unflagged 0
+CLEAN STIFFWORK cycle 26472 bdt 4.560903e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26472 t2s 2 it 5 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 1 first 0 1 guard 0 solves 3
+HRFLUX thin share cycle 26472 radial momentum added 4.776680e+24 |.| 8.489824e+25 (h 1.335858e+00) L_z to the rings 1.422313e+38
+HRFLUX face_f cycle 26472 gas force 9.4802184215e+32 1.2465787800e+29 -2.8891837230e+27
+CLEAN XT cycle 26472 t2s 2 write-back closure 1.459e-01
+HRFLUX books cycle 26472 res_E 3.026e-18 res_p 5.707e-04 -5.140e-05 -1.171e-14
+CLEAN STIFFWORK cycle 26472 bdt 2.280452e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26472 t2s 2 time2_face_fct limited 48 cells
+CLEAN OLDVEC cycle 26472 t2s 3 eint<0 1167 (carried) E<0 0
+CLEAN cycle 26472 t2s 3 it 5 (sum 35) pos 0 mark 0 all 0 neg 0 r1 0 r2 1 first 0 1 guard 0 solves 4
+HRFLUX thin share cycle 26472 radial momentum added 4.784453e+24 |.| 8.488629e+25 (h 1.335858e+00) L_z to the rings 1.423159e+38
+HRFLUX face_f cycle 26472 gas force 9.4807746170e+32 1.2420448565e+29 -2.9429123171e+27
+CLEAN XT cycle 26472 t2s 3 write-back closure 5.457e-02
+CLEAN LZB cycle 26472 t2s 3 ledger -2.8422818917364006e+28
+HRFLUX books cycle 26472 res_E 6.432e-17 res_p 5.716e-04 -1.444e-04 8.747e-15
+CLEAN FALLBACK cycle 26472: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3289508 T 2807331 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 6.665e+24 floor_pay 6.665e+24 (unpaid 0.000e+00) wb_guard 68 (floor 7)
+elapsed=3.462836e+01 cycle=26473 time=1.728384e+05 dt=4.563490e+00
+<hydro> floor_audit cycle 26473 [update] cell-c2p 352321536 e_c<=0 4695 kedom 6016 sub_tfloor 5618 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 5618 (kedom 5552) floor_de 9.854888643e+25 <r> 1.034568582e+12 <r>_de 1.038122899e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26473 [refresh] cell-c2p 550502400 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26473 pay: paid 9.854888643e+25 unpaid 0 given_to_rad 0 cells 5590 | fofc_retest: retested 23057155 unflagged 0
+CLEAN STIFFWORK cycle 26473 bdt 4.563490e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26473 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26473 radial momentum added 4.815220e+24 |.| 8.487094e+25 (h 1.336615e+00) L_z to the rings 1.422340e+38
+HRFLUX face_f cycle 26473 gas force 9.4810067402e+32 1.2401640182e+29 -2.9668967726e+27
+CLEAN WBFCT cycle 26473 t2s 2 rounds 1 left 0 kept 3.406203e+30
+CLEAN XT cycle 26473 t2s 2 write-back closure 6.767e-01
+HRFLUX books cycle 26473 res_E 4.827e-17 res_p 5.752e-04 -4.612e-05 -1.675e-14
+CLEAN STIFFWORK cycle 26473 bdt 2.281745e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26473 t2s 2 time2_face_fct limited 221 cells
+CLEAN OLDVEC cycle 26473 t2s 3 eint<0 1194 (carried) E<0 0
+CLEAN cycle 26473 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26473 radial momentum added 4.774146e+24 |.| 8.483221e+25 (h 1.336615e+00) L_z to the rings 1.423147e+38
+HRFLUX face_f cycle 26473 gas force 9.4815740581e+32 1.2356524889e+29 -3.0191275896e+27
+CLEAN XT cycle 26473 t2s 3 write-back closure 5.416e-02
+CLEAN LZB cycle 26473 t2s 3 ledger -2.6059777351749543e+28
+HRFLUX books cycle 26473 res_E 4.656e-17 res_p 5.703e-04 -1.392e-04 -2.932e-14
+CLEAN FALLBACK cycle 26473: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3297221 T 2792403 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 6.294e+24 floor_pay 6.294e+24 (unpaid 0.000e+00) wb_guard 72 (floor 8)
+elapsed=3.561424e+01 cycle=26474 time=1.728430e+05 dt=4.566111e+00
+<hydro> floor_audit cycle 26474 [update] cell-c2p 396361728 e_c<=0 4922 kedom 6303 sub_tfloor 5886 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 5886 (kedom 5819) floor_de 1.048432651e+26 <r> 1.034697137e+12 <r>_de 1.038595719e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26474 [refresh] cell-c2p 616562688 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26474 pay: paid 1.048432651e+26 unpaid 0 given_to_rad 0 cells 5858 | fofc_retest: retested 25919380 unflagged 0
+CLEAN STIFFWORK cycle 26474 bdt 4.566111e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26474 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26474 radial momentum added 4.845731e+24 |.| 8.483321e+25 (h 1.337383e+00) L_z to the rings 1.422357e+38
+HRFLUX face_f cycle 26474 gas force 9.4818106693e+32 1.2337790089e+29 -3.0430979838e+27
+CLEAN XT cycle 26474 t2s 2 write-back closure 4.477e-01
+HRFLUX books cycle 26474 res_E 2.102e-17 res_p 5.788e-04 -3.653e-05 -1.491e-14
+CLEAN STIFFWORK cycle 26474 bdt 2.283056e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26474 t2s 2 time2_face_fct limited 133 cells
+CLEAN OLDVEC cycle 26474 t2s 3 eint<0 1210 (carried) E<0 0
+CLEAN cycle 26474 t2s 3 it 5 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26474 radial momentum added 4.807111e+24 |.| 8.479764e+25 (h 1.337383e+00) L_z to the rings 1.423143e+38
+HRFLUX face_f cycle 26474 gas force 9.4823888394e+32 1.2292848794e+29 -3.0954123576e+27
+CLEAN XT cycle 26474 t2s 3 write-back closure 6.059e-02
+CLEAN LZB cycle 26474 t2s 3 ledger -2.4407945318378111e+28
+HRFLUX books cycle 26474 res_E -2.452e-17 res_p 5.742e-04 -1.449e-04 -1.158e-14
+CLEAN FALLBACK cycle 26474: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3304665 T 2779858 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.359e+24 floor_pay 5.359e+24 (unpaid 0.000e+00) wb_guard 74 (floor 9)
+elapsed=3.658954e+01 cycle=26475 time=1.728475e+05 dt=4.569066e+00
+<hydro> floor_audit cycle 26475 [update] cell-c2p 440401920 e_c<=0 5153 kedom 6580 sub_tfloor 6148 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 6148 (kedom 6078) floor_de 1.102026818e+26 <r> 1.034728117e+12 <r>_de 1.038668284e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26475 [refresh] cell-c2p 682622976 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26475 pay: paid 1.102026818e+26 unpaid 0 given_to_rad 0 cells 6120 | fofc_retest: retested 28781625 unflagged 0
+CLEAN STIFFWORK cycle 26475 bdt 4.569066e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26475 t2s 2 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26475 radial momentum added 4.864059e+24 |.| 8.479390e+25 (h 1.338249e+00) L_z to the rings 1.422246e+38
+HRFLUX face_f cycle 26475 gas force 9.4826299704e+32 1.2274183480e+29 -3.1194133650e+27
+CLEAN WBFCT cycle 26475 t2s 2 rounds 1 left 0 kept 1.148624e+31
+CLEAN XT cycle 26475 t2s 2 write-back closure 6.350e-01
+HRFLUX books cycle 26475 res_E -1.423e-17 res_p 5.810e-04 -2.711e-05 5.177e-15
+<rad_vet> floorcap cycle 26475 (cumulative, all calls): n_v 3.431070e+07 n_t 3.052876e+07 dKE 1.534621e+31 dEint 4.354845e+30 (erg, to E_rad) momentum removed |dp| 4.851928e+23 dL_z 8.025057e+18
+CLEAN STIFFWORK cycle 26475 bdt 2.284533e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26475 t2s 2 time2_face_fct limited 215 cells
+CLEAN OLDVEC cycle 26475 t2s 3 eint<0 1161 (carried) E<0 0
+CLEAN cycle 26475 t2s 3 it 4 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 4
+HRFLUX thin share cycle 26475 radial momentum added 4.840631e+24 |.| 8.476415e+25 (h 1.338249e+00) L_z to the rings 1.423039e+38
+HRFLUX face_f cycle 26475 gas force 9.4832190697e+32 1.2229415361e+29 -3.1717960194e+27
+CLEAN XT cycle 26475 t2s 3 write-back closure 6.361e-02
+CLEAN LZB cycle 26475 t2s 3 ledger -2.4933231475411014e+28
+HRFLUX books cycle 26475 res_E -6.544e-17 res_p 5.782e-04 -1.397e-04 2.887e-15
+<rad_vet> floorcap cycle 26475 (cumulative, all calls): n_v 3.597981e+07 n_t 3.139257e+07 dKE 1.611858e+31 dEint 4.356115e+30 (erg, to E_rad) momentum removed |dp| 5.105198e+23 dL_z 8.002675e+18
+CLEAN FALLBACK cycle 26475: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3311857 T 2769277 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 4.977e+24 floor_pay 4.977e+24 (unpaid 0.000e+00) wb_guard 73 (floor 8)
+elapsed=3.757020e+01 cycle=26476 time=1.728521e+05 dt=4.572508e+00
+<hydro> floor_audit cycle 26476 [update] cell-c2p 484442112 e_c<=0 5352 kedom 6830 sub_tfloor 6379 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 6379 (kedom 6307) floor_de 1.15179821e+26 <r> 1.034837722e+12 <r>_de 1.038861023e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26476 [refresh] cell-c2p 748683264 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26476 pay: paid 1.15179821e+26 unpaid 0 given_to_rad 0 cells 6351 | fofc_retest: retested 31645616 unflagged 0
+CLEAN STIFFWORK cycle 26476 bdt 4.572508e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26476 t2s 2 it 5 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 3
+HRFLUX thin share cycle 26476 radial momentum added 4.885430e+24 |.| 8.475196e+25 (h 1.339257e+00) L_z to the rings 1.421957e+38
+HRFLUX face_f cycle 26476 gas force 9.4834650763e+32 1.2210874567e+29 -3.1941743594e+27
+CLEAN XT cycle 26476 t2s 2 write-back closure 3.216e-02
+HRFLUX books cycle 26476 res_E -5.196e-17 res_p 5.835e-04 -2.034e-05 -3.866e-14
+CLEAN STIFFWORK cycle 26476 bdt 2.286254e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26476 t2s 3 eint<0 1170 (carried) E<0 0
+CLEAN cycle 26476 t2s 3 it 1 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26476 radial momentum added 4.877677e+24 |.| 8.474406e+25 (h 1.339257e+00) L_z to the rings 1.422805e+38
+HRFLUX face_f cycle 26476 gas force 9.4840645949e+32 1.2166174871e+29 -3.2497677217e+27
+CLEAN WBFCT cycle 26476 t2s 3 rounds 5 left 0 kept 3.670864e+33
+CLEAN XT cycle 26476 t2s 3 write-back closure 1.622e+00
+CLEAN LZB cycle 26476 t2s 3 ledger -2.1006922490076045e+28
+HRFLUX books cycle 26476 res_E 9.447e-17 res_p 5.826e-04 -1.298e-04 -2.235e-14
+CLEAN FALLBACK cycle 26476: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3319102 T 2760588 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.588e+24 floor_pay 5.588e+24 (unpaid 0.000e+00) wb_guard 81 (floor 14)
+elapsed=3.851452e+01 cycle=26477 time=1.728567e+05 dt=4.576546e+00
+<hydro> floor_audit cycle 26477 [update] cell-c2p 528482304 e_c<=0 5568 kedom 7097 sub_tfloor 6634 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 6634 (kedom 6557) floor_de 1.207676351e+26 <r> 1.03494299e+12 <r>_de 1.039028651e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26477 [refresh] cell-c2p 814743552 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26477 pay: paid 1.207676351e+26 unpaid 0 given_to_rad 0 cells 6606 | fofc_retest: retested 34511842 unflagged 0
+CLEAN STIFFWORK cycle 26477 bdt 4.576546e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26477 t2s 2 it 3 (sum 24) pos 0 mark 0 all 0 neg 0 r1 0 r2 1 first 0 1 guard 0 solves 4
+HRFLUX thin share cycle 26477 radial momentum added 4.835375e+24 |.| 8.483168e+25 (h 1.340439e+00) L_z to the rings 1.421358e+38
+HRFLUX face_f cycle 26477 gas force 9.4843155081e+32 1.2147744564e+29 -3.2706935643e+27
+CLEAN XT cycle 26477 t2s 2 write-back closure 5.470e-02
+HRFLUX books cycle 26477 res_E -6.306e-17 res_p 5.775e-04 -2.620e-05 -6.091e-14
+CLEAN STIFFWORK cycle 26477 bdt 2.288273e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26477 t2s 2 time2_face_fct limited 3189 cells
+CLEAN OLDVEC cycle 26477 t2s 3 eint<0 1152 (carried) E<0 0
+CLEAN cycle 26477 t2s 3 it 1 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 1 first 0 1 guard 0 solves 4
+HRFLUX thin share cycle 26477 radial momentum added 4.978103e+24 |.| 8.487674e+25 (h 1.340439e+00) L_z to the rings 1.422477e+38
+HRFLUX face_f cycle 26477 gas force 9.4849264734e+32 1.2103252802e+29 -3.3248480414e+27
+CLEAN XT cycle 26477 t2s 3 write-back closure 4.077e-01
+CLEAN LZB cycle 26477 t2s 3 ledger -1.6253295435633557e+28
+HRFLUX books cycle 26477 res_E -1.655e-18 res_p 5.945e-04 -1.134e-04 7.341e-15
+CLEAN FALLBACK cycle 26477: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3326097 T 2751866 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 4.867e+24 floor_pay 4.867e+24 (unpaid 0.000e+00) wb_guard 112 (floor 12)
+elapsed=3.961654e+01 cycle=26478 time=1.728613e+05 dt=4.581065e+00
+<hydro> floor_audit cycle 26478 [update] cell-c2p 572522496 e_c<=0 5750 kedom 7332 sub_tfloor 6852 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 6852 (kedom 6770) floor_de 1.256344365e+26 <r> 1.035044937e+12 <r>_de 1.039207496e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26478 [refresh] cell-c2p 880803840 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26478 pay: paid 1.256344365e+26 unpaid 0 given_to_rad 0 cells 6824 | fofc_retest: retested 37379877 unflagged 0
+CLEAN STIFFWORK cycle 26478 bdt 4.581065e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26478 t2s 2 it 4 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 3
+HRFLUX thin share cycle 26478 radial momentum added 4.937148e+24 |.| 8.478317e+25 (h 1.341763e+00) L_z to the rings 1.420882e+38
+HRFLUX face_f cycle 26478 gas force 9.4851817453e+32 1.2084844158e+29 -3.3473345129e+27
+CLEAN XT cycle 26478 t2s 2 write-back closure 6.108e-02
+HRFLUX books cycle 26478 res_E -6.318e-17 res_p 5.896e-04 -1.126e-05 -2.367e-14
+CLEAN STIFFWORK cycle 26478 bdt 2.290532e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26478 t2s 3 eint<0 1098 (carried) E<0 0
+CLEAN cycle 26478 t2s 3 it 2 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 26478 radial momentum added 4.899649e+24 |.| 8.475430e+25 (h 1.341763e+00) L_z to the rings 1.421645e+38
+HRFLUX face_f cycle 26478 gas force 9.4858036568e+32 1.2040453675e+29 -3.4033064842e+27
+CLEAN XT cycle 26478 t2s 3 write-back closure 1.418e+00
+CLEAN LZB cycle 26478 t2s 3 ledger -1.4761881883366701e+28
+HRFLUX books cycle 26478 res_E 1.058e-17 res_p 5.851e-04 -1.200e-04 1.321e-14
+CLEAN FALLBACK cycle 26478: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3333215 T 2743852 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.477e+24 floor_pay 5.477e+24 (unpaid 0.000e+00) wb_guard 76 (floor 8)
+elapsed=4.054374e+01 cycle=26479 time=1.728658e+05 dt=4.585364e+00
+<hydro> floor_audit cycle 26479 [update] cell-c2p 616562688 e_c<=0 5960 kedom 7588 sub_tfloor 7094 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 7094 (kedom 7010) floor_de 1.311116764e+26 <r> 1.035189342e+12 <r>_de 1.03947144e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26479 [refresh] cell-c2p 946864128 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26479 pay: paid 1.311116764e+26 unpaid 0 given_to_rad 0 cells 7066 | fofc_retest: retested 40252245 unflagged 0
+CLEAN STIFFWORK cycle 26479 bdt 4.585364e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26479 t2s 2 it 6 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 3
+HRFLUX thin share cycle 26479 radial momentum added 5.006422e+24 |.| 8.472346e+25 (h 1.343022e+00) L_z to the rings 1.420491e+38
+HRFLUX face_f cycle 26479 gas force 9.4860639040e+32 1.2022165977e+29 -3.4241198464e+27
+CLEAN XT cycle 26479 t2s 2 write-back closure 6.880e-02
+HRFLUX books cycle 26479 res_E -2.612e-18 res_p 5.978e-04 1.551e-06 2.365e-14
+CLEAN STIFFWORK cycle 26479 bdt 2.292682e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26479 t2s 2 time2_face_fct limited 31 cells
+CLEAN OLDVEC cycle 26479 t2s 3 eint<0 1112 (carried) E<0 0
+CLEAN cycle 26479 t2s 3 it 6 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 3 first 0 3 guard 0 solves 4
+HRFLUX thin share cycle 26479 radial momentum added 4.893991e+24 |.| 8.471563e+25 (h 1.343022e+00) L_z to the rings 1.421103e+38
+HRFLUX face_f cycle 26479 gas force 9.4866974044e+32 1.1977992861e+29 -3.4784281115e+27
+CLEAN XT cycle 26479 t2s 3 write-back closure 4.823e-02
+CLEAN LZB cycle 26479 t2s 3 ledger -1.7059168158966779e+28
+HRFLUX books cycle 26479 res_E 5.104e-17 res_p 5.844e-04 -1.207e-04 9.574e-15
+CLEAN FALLBACK cycle 26479: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3340052 T 2737327 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 4.572e+24 floor_pay 4.572e+24 (unpaid 0.000e+00) wb_guard 77 (floor 9)
+elapsed=4.159303e+01 cycle=26480 time=1.728704e+05 dt=4.583460e+00
+<hydro> floor_audit cycle 26480 [update] cell-c2p 660602880 e_c<=0 6118 kedom 7788 sub_tfloor 7278 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 7278 (kedom 7192) floor_de 1.356838727e+26 <r> 1.03526975e+12 <r>_de 1.039568616e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26480 [refresh] cell-c2p 1012924416 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26480 pay: paid 1.356838727e+26 unpaid 0 given_to_rad 0 cells 7250 | fofc_retest: retested 43128122 unflagged 0
+CLEAN STIFFWORK cycle 26480 bdt 4.583460e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26480 t2s 2 it 5 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 3
+HRFLUX thin share cycle 26480 radial momentum added 4.962081e+24 |.| 8.458504e+25 (h 1.342464e+00) L_z to the rings 1.421803e+38
+HRFLUX face_f cycle 26480 gas force 9.4869616613e+32 1.1959741678e+29 -3.5009511985e+27
+CLEAN XT cycle 26480 t2s 2 write-back closure 2.817e-02
+HRFLUX books cycle 26480 res_E -9.886e-18 res_p 5.925e-04 8.804e-06 -1.680e-14
+CLEAN STIFFWORK cycle 26480 bdt 2.291730e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26480 t2s 3 eint<0 1056 (carried) E<0 0
+CLEAN cycle 26480 t2s 3 it 1 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 2
+HRFLUX thin share cycle 26480 radial momentum added 4.991489e+24 |.| 8.457069e+25 (h 1.342464e+00) L_z to the rings 1.422518e+38
+HRFLUX face_f cycle 26480 gas force 9.4876052870e+32 1.1915735106e+29 -3.5569892744e+27
+CLEAN WBFCT cycle 26480 t2s 3 rounds 1 left 0 kept 8.832484e+30
+CLEAN XT cycle 26480 t2s 3 write-back closure 5.560e-01
+CLEAN LZB cycle 26480 t2s 3 ledger -1.5793054101264648e+28
+HRFLUX books cycle 26480 res_E -2.159e-17 res_p 5.960e-04 -1.048e-04 3.176e-15
+CLEAN FALLBACK cycle 26480: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3346791 T 2730283 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 4.371e+24 floor_pay 4.371e+24 (unpaid 0.000e+00) wb_guard 72 (floor 10)
+elapsed=4.251339e+01 cycle=26481 time=1.728750e+05 dt=4.582098e+00
+<hydro> floor_audit cycle 26481 [update] cell-c2p 704643072 e_c<=0 6287 kedom 8007 sub_tfloor 7481 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 7481 (kedom 7390) floor_de 1.400545557e+26 <r> 1.0352786e+12 <r>_de 1.039542611e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26481 [refresh] cell-c2p 1078984704 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26481 pay: paid 1.400545557e+26 unpaid 0 given_to_rad 0 cells 7453 | fofc_retest: retested 46006662 unflagged 0
+CLEAN STIFFWORK cycle 26481 bdt 4.582098e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26481 t2s 2 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 4
+HRFLUX thin share cycle 26481 radial momentum added 4.982946e+24 |.| 8.447456e+25 (h 1.342066e+00) L_z to the rings 1.422897e+38
+HRFLUX face_f cycle 26481 gas force 9.4878742135e+32 1.1897626851e+29 -3.5778091953e+27
+CLEAN XT cycle 26481 t2s 2 write-back closure 4.345e-02
+HRFLUX books cycle 26481 res_E 7.207e-17 res_p 5.950e-04 1.511e-05 9.112e-15
+CLEAN STIFFWORK cycle 26481 bdt 2.291049e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26481 t2s 2 time2_face_fct limited 16 cells
+CLEAN OLDVEC cycle 26481 t2s 3 eint<0 1056 (carried) E<0 0
+CLEAN cycle 26481 t2s 3 it 2 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 4
+HRFLUX thin share cycle 26481 radial momentum added 4.981196e+24 |.| 8.445875e+25 (h 1.342066e+00) L_z to the rings 1.423706e+38
+HRFLUX face_f cycle 26481 gas force 9.4885286728e+32 1.1853890428e+29 -3.6321435466e+27
+CLEAN XT cycle 26481 t2s 3 write-back closure 3.887e-02
+CLEAN LZB cycle 26481 t2s 3 ledger -1.6193766996539880e+28
+HRFLUX books cycle 26481 res_E -1.475e-17 res_p 5.947e-04 -9.126e-05 -1.046e-14
+CLEAN FALLBACK cycle 26481: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3353202 T 2724144 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.843e+24 floor_pay 3.843e+24 (unpaid 0.000e+00) wb_guard 69 (floor 6)
+elapsed=4.356301e+01 cycle=26482 time=1.728796e+05 dt=4.581341e+00
+<hydro> floor_audit cycle 26482 [update] cell-c2p 748683264 e_c<=0 6448 kedom 8201 sub_tfloor 7673 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 7673 (kedom 7578) floor_de 1.438971963e+26 <r> 1.035314923e+12 <r>_de 1.039592193e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26482 [refresh] cell-c2p 1145044992 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26482 pay: paid 1.438971963e+26 unpaid 0 given_to_rad 0 cells 7644 | fofc_retest: retested 48887219 unflagged 0
+CLEAN STIFFWORK cycle 26482 bdt 4.581341e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26482 t2s 2 it 5 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 3
+HRFLUX thin share cycle 26482 radial momentum added 5.016287e+24 |.| 8.436941e+25 (h 1.341844e+00) L_z to the rings 1.423899e+38
+HRFLUX face_f cycle 26482 gas force 9.4888016783e+32 1.1835814804e+29 -3.6546896004e+27
+CLEAN XT cycle 26482 t2s 2 write-back closure 3.009e-02
+HRFLUX books cycle 26482 res_E -1.287e-17 res_p 5.989e-04 2.093e-05 -1.560e-14
+CLEAN STIFFWORK cycle 26482 bdt 2.290670e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 26482 t2s 3 eint<0 1085 (carried) E<0 0
+CLEAN cycle 26482 t2s 3 it 1 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 2
+HRFLUX thin share cycle 26482 radial momentum added 4.994989e+24 |.| 8.435591e+25 (h 1.341844e+00) L_z to the rings 1.424654e+38
+HRFLUX face_f cycle 26482 gas force 9.4894664373e+32 1.1792232747e+29 -3.7107498206e+27
+CLEAN WBFCT cycle 26482 t2s 3 rounds 1 left 0 kept 5.399247e+30
+CLEAN XT cycle 26482 t2s 3 write-back closure 7.441e-01
+CLEAN LZB cycle 26482 t2s 3 ledger -1.4109996860835002e+28
+HRFLUX books cycle 26482 res_E -2.775e-17 res_p 5.963e-04 -8.395e-05 -2.334e-14
+CLEAN FALLBACK cycle 26482: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3359436 T 2718217 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.272e+24 floor_pay 5.272e+24 (unpaid 0.000e+00) wb_guard 67 (floor 8)
+elapsed=4.448470e+01 cycle=26483 time=1.728842e+05 dt=4.581110e+00
+<hydro> floor_audit cycle 26483 [update] cell-c2p 792723456 e_c<=0 6617 kedom 8417 sub_tfloor 7871 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 7871 (kedom 7774) floor_de 1.491689347e+26 <r> 1.035383847e+12 <r>_de 1.039686436e+12 skip(dfloor/vceil) 7 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26483 [refresh] cell-c2p 1211105280 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26483 pay: paid 1.491689347e+26 unpaid 0 given_to_rad 0 cells 7842 | fofc_retest: retested 51768971 unflagged 0
+CLEAN STIFFWORK cycle 26483 bdt 4.581110e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26483 t2s 2 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 6 first 0 6 guard 0 solves 4
+HRFLUX thin share cycle 26483 radial momentum added 5.024078e+24 |.| 8.427549e+25 (h 1.341776e+00) L_z to the rings 1.424688e+38
+HRFLUX face_f cycle 26483 gas force 9.4897441866e+32 1.1774298147e+29 -3.7315792330e+27
+CLEAN XT cycle 26483 t2s 2 write-back closure 1.105e-01
+HRFLUX books cycle 26483 res_E 3.560e-17 res_p 5.998e-04 2.971e-05 4.648e-15
+CLEAN STIFFWORK cycle 26483 bdt 2.290555e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26483 t2s 2 time2_face_fct limited 43 cells
+CLEAN OLDVEC cycle 26483 t2s 3 eint<0 1063 (carried) E<0 0
+CLEAN cycle 26483 t2s 3 it 3 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 4
+HRFLUX thin share cycle 26483 radial momentum added 5.024963e+24 |.| 8.426560e+25 (h 1.341776e+00) L_z to the rings 1.425449e+38
+HRFLUX face_f cycle 26483 gas force 9.4904199614e+32 1.1730976135e+29 -3.7859488093e+27
+CLEAN XT cycle 26483 t2s 3 write-back closure 2.990e-02
+CLEAN LZB cycle 26483 t2s 3 ledger -1.5391302158433363e+28
+HRFLUX books cycle 26483 res_E 3.592e-17 res_p 5.999e-04 -7.167e-05 2.683e-14
+CLEAN FLOORMOM cycle 26483: ekin 1 dp 7.287893049242706e+14 -3.935250867591387e-05 0.000000000000000e+00 |dp| 7.287893e+14 3.935251e-05 0.000000e+00
+CLEAN FALLBACK cycle 26483: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3365608 T 2712696 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.394e+24 floor_pay 5.394e+24 (unpaid 0.000e+00) wb_guard 62 (floor 5)
+elapsed=4.557196e+01 cycle=26484 time=1.728887e+05 dt=4.581366e+00
+<hydro> floor_audit cycle 26484 [update] cell-c2p 836763648 e_c<=0 6792 kedom 8625 sub_tfloor 8079 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 8079 (kedom 7978) floor_de 1.545630668e+26 <r> 1.035452918e+12 <r>_de 1.039798853e+12 skip(dfloor/vceil) 8 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26484 [refresh] cell-c2p 1277165568 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 26484 pay: paid 1.545630668e+26 unpaid 0 given_to_rad 0 cells 8050 | fofc_retest: retested 54653791 unflagged 0
+CLEAN STIFFWORK cycle 26484 bdt 4.581366e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 26484 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 5 first 0 5 guard 0 solves 2
+HRFLUX thin share cycle 26484 radial momentum added 5.053433e+24 |.| 8.420377e+25 (h 1.341851e+00) L_z to the rings 1.425328e+38
+HRFLUX face_f cycle 26484 gas force 9.4907015468e+32 1.1713011895e+29 -3.8101914397e+27
+CLEAN WBFCT cycle 26484 t2s 2 rounds 1 left 0 kept 2.037067e+31
+CLEAN XT cycle 26484 t2s 2 write-back closure 9.479e-01
+HRFLUX books cycle 26484 res_E -4.000e-17 res_p 6.032e-04 3.309e-05 -1.031e-14
+CLEAN STIFFWORK cycle 26484 bdt 2.290683e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+HRFLUX face_f cycle 26484 t2s 2 time2_face_fct limited 228 cells
+CLEAN OLDVEC cycle 26484 t2s 3 eint<0 995 (carried) E<0 0
+CLEAN cycle 26484 t2s 3 it 3 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 4 first 0 4 guard 0 solves 4
+HRFLUX thin share cycle 26484 radial momentum added 5.019688e+24 |.| 8.417667e+25 (h 1.341851e+00) L_z to the rings 1.426037e+38
+HRFLUX face_f cycle 26484 gas force 9.4913884247e+32 1.1669946258e+29 -3.8629449253e+27
+CLEAN XT cycle 26484 t2s 3 write-back closure 1.401e-01
+CLEAN LZB cycle 26484 t2s 3 ledger -1.4464387740385160e+28
+HRFLUX books cycle 26484 res_E -7.900e-17 res_p 5.992e-04 -6.283e-05 -1.546e-15
+CLEAN FALLBACK cycle 26484: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 3371778 T 2706971 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.262e+24 floor_pay 3.262e+24 (unpaid 0.000e+00) wb_guard 66 (floor 7)
+<time> dt_retry: 20 checkpoints (4.715079e-02 s, 1.720343e+03 MB on rank 0), 0 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 0, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<job> final_restart = false: no restart file at the end of the run
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0.000000e+00 energy created x vol=1.578255e+26 | FOFC first-order cell-stages=5.753985e+07
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=1.154232e+08, their x1 momentum x vol removed=-2.957105e+23, kinetic energy x vol made heat=5.647857e+28, momentum a lighter cell did not take (not moved) |dp| x vol=4.888544e+22
+<hydro> floor momentum ledger, accepted steps, RK-weighted: ekin 8 dp 2.263912001098706e+15 4.747916670449510e+10 0.000000000000000e+00 |dp| 2.263912e+15 4.747917e+10 0.000000e+00
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=0.000000e+00 mass change x vol=0.000000e+00
+elapsed=4.977463e+01 cycle=26485 time=1.728933e+05 dt=4.579788e+00
+
+Terminating on cycle limit
+time=172893.326579 cycle=26485
+tlim=864000 nlim=26485
+
+MeshBlock-cycles = 80
+cpu time used  = 24.9022121429
+main loop time (before the final outputs) = 21.6772499084
+zone-cycles/cpu_second = 17685252
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 40 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.350290281, sweeps 3.596803587 (of which per-shell halo+walls 3.32386992, of which MPI wait 1.919758196), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 11280, bytes sent 20871413120 (1850302.58156 per exchange), post 0.071969878 s, partners 3; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> vet_gd_band_ring (rank 0): sweeps 40, dense band saves 0, save store 0.080467784 GB
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 333.746604919 MB of 4096 (key 4096, GPU: <= free/2); exchanges by list 11040, dense 0
+<rad_vet> (rank 0) vet_gd_halo_exact lists made 276, fallbacks 0 (marked reads outside the masks' region 0), read ghosts with an unsent source 0; received values per list: exact/mask 0
+<rad_vet> (rank 0) exact-list batches 276 (group 1, 0.214155681 s, list reallocs 1380)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=1.57825490748e+26
+<rad_vet> time_scheme=sdirk2: stage steps=20 backward-Euler steps=0 stage fallbacks=0 face_fct calls=40 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=4729 max rounds=31 withheld E x vol=3.13943833126e+34 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.100000000001 (rank 0: rounds=102 R exchanges=59) clean_wb_fct fired=10 rounds=39 kept=5.30866440456e+33
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 19.323548544 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0 | discarded dt_retry attempts 0

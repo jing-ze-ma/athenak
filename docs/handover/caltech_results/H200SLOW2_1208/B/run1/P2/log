@@ -1,0 +1,1483 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+KokkosP: Simple Kernel Timer Library Initialized (sequence is 0, version: 20240906)
+### NOTE: parameter 'final_restart' in block 'job' is absent from the restart's input: added from the command line (= false)
+
+Root grid = 1 x 2 x 4 MeshBlocks
+Total number of MeshBlocks = 8
+Number of logical  levels of refinement = 2 (3 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 2 MeshBlocks, cost = 2
+  Rank = 1: 2 MeshBlocks, cost = 2
+  Rank = 2: 2 MeshBlocks, cost = 2
+  Rank = 3: 2 MeshBlocks, cost = 2
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 3.26704e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.793633  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 8.10636e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.326  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=6.9466e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=3.26704e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=8.10636e-09 rho_unit_cgs=1
+<rad_vet> restart: applied face fluxes fax* (3 slabs) restored
+star_vet: IC column T(rho,eint)/T_col - 1: max 4.44089e-16 at r = 1.80607e+12 (star_ic_eint_from_t = true)
+star_vet: column inside the tables: log10 rho -18.4437 .. -3.8562, log10 T 4.33189 .. 6.2452
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from no stored numbers in the restart file: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 7.40338e+27, F_in = 6.9466e+13, tau(r_in) = 7.78158e+06, r_int (tau = 1) = 6.52547e+12, r_top = 5.63216e+13, sponge rate = 0 above r = 6.52547e+12
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 8.1063567271e-09 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 6.9466003350e+13 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/solver_maxit = 200 (default 800) file
+  rad_vet/opacity = table (default const) file
+  rad_vet/vet_scatter = true (default false) file
+  rad_vet/closure = sc (default m1) file
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/time_scheme = sdirk2 (default be) file
+  rad_vet/newton_conv_max = 1e-05 (default 1e-07) file
+  rad_vet/transport = implicit (default explicit) restart
+  rad_vet/lz_ledger = 2.5036709784614657e+32 (default 0) restart
+  rad_vet/lz_ledger_k1 = 7.657168327330682e+29 (default 0) restart
+  rad_vet/ray_cut_now = 47 (default -1) restart
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 3.6e-19 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 1.0e-12 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 123359972487.0939 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 7.504290e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/sp_x2_periodic_image = true (default false) file
+  hydro/etotgrav = true (default false) file
+  hydro/floor_from_ekin = true (default false) file
+  time/nlim = 6006 (default -1) cmdline
+  time/dt_retry_grow = 1.1 (default 1.25) file
+  time/dt_retry_ngood = 20 (default 10) file
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (34 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=8.470094e+01 cycle=5986 time=5.184297e+05 dt=3.898342e+01
+<hydro> floor_audit cycle 5986 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5986 [refresh] cell-c2p 67108864 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5986 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<time> dt_retry checkpoint: 939 members, 299 Views (11 copied, 5.211185e+03 MB on rank 0): hyd.u0 7.440966e+02 hyd.w0 7.440966e+02 hyd.wder 2.976387e+02 hyd.wtemp 1.488193e+02 vet.f0x1 1.491066e+02 vet.f0x2 1.499299e+02 vet.f0x3 1.499299e+02 vet.t2k1 1.190555e+03 vet.t2pf1 4.464580e+02 vet.u0 5.952773e+02 vet.opac 5.952773e+02
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> clean_halo_direct: ON, rank 0 copies 786432 ghosts, sends 823296 cells, receives 823296 in 2 messages; on-rank ghosts by depth 262144 524288 786432
+CLEAN STIFFWORK cycle 5986 bdt 3.898342e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 311640
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.661338e-16, |sum w n| 1.994932e-17, |sum w nn - I/3| 2.775558e-16 (rotated 1.110223e-16), 4th-moment anisotropy 2.498002e-16 (rotated 1.110223e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 57 cells (needed 57), per-shell depth mean 5.696875e+01
+<rad_vet> vet_gd_band_ring: compact intensities 1.710961e+01 GB + 3 band slots 3.541951e-01 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.746381e+01 GB on rank 0 (dense band 6.115768e+01 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 48678, direction maps exact 2657340 of 6133428 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.815691e+01 GB of solver and hydro scratch over the intensities
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 4.026532e-01 GB over the intensities (own allocation)
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 1.326023e+02 MB per rank)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+CLEAN cycle 5986 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5986 radial momentum added 3.832810e+27 |.| 3.538273e+29 (h 1.141798e+01) L_z to the rings 7.844951e+42
+HRFLUX face_f cycle 5986 gas force -8.9943518519e+35 -5.7549309410e+34 -3.3119580175e+33
+### NOTE: mem_arena: no room for cln_lzw 1.488193e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.488193e-01 GB over the intensities (own allocation)
+CLEAN XT cycle 5986 t2s 2 write-back closure 4.481e-02
+HRFLUX books cycle 5986 res_E -1.648e-17 res_p 1.277e-05 3.345e-05 2.238e-15
+CLEAN STIFFWORK cycle 5986 bdt 1.949171e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 311582
+CLEAN OLDVEC cycle 5986 t2s 3 eint<0 14 (carried) E<0 0
+CLEAN cycle 5986 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5986 radial momentum added 1.240890e+28 |.| 3.539218e+29 (h 1.141798e+01) L_z to the rings 7.841599e+42
+HRFLUX face_f cycle 5986 gas force -9.0068981283e+35 -5.7308515783e+34 -3.3124813596e+33
+CLEAN XT cycle 5986 t2s 3 write-back closure 1.415e-01
+CLEAN LZB cycle 5986 t2s 3 ledger 2.2604052331703527e+32
+HRFLUX books cycle 5986 res_E 3.280e-17 res_p 4.136e-05 3.513e-05 1.208e-15
+CLEAN FLOORMOM cycle 5986: ekin 968 dp 3.251438350987022e+21 1.165130097427719e+16 0.000000000000000e+00 |dp| 3.251438e+21 7.504779e+16 0.000000e+00
+CLEAN FALLBACK cycle 5986: pos_gas 597 (from E 8.455e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543729 T 20298658 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.286e+26 floor_pay 3.286e+26 (unpaid 0.000e+00) wb_guard 19 (floor 3790)
+### WARNING: 22 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   job/final_restart = false  (command line)
+###   rad_vet/implicit_pos_floor = 1
+###   rad_vet/implicit_hold = 1
+###   problem/star_seed_band = n2
+###   problem/star_seed = 0.001
+###   problem/star_seed_k = 4
+###   problem/star_seed_rlo = 1685098434500
+###   problem/star_seed_rhi = 6525474616758.832
+###   problem/star_seed_n2_frac = 0.3
+###   problem/star_seed_n2_nmin = 4
+###   problem/star_seed_n2_gap = 2
+###   problem/star_seed_n2_ppw = 8
+###   problem/star_seed_nk = 0
+###   problem/star_seed_rad = 0
+###   problem/star_seed_kmin = 1
+###   problem/star_seed_kmax = 2
+###   problem/star_seed_rng = 1234
+###   problem/star_seed_signs = positive
+###   problem/star_seed_kdist = box
+###   problem/star_seed_lmin = 6
+###   problem/star_seed_lmax = 22
+###   output9/bin_double = true
+elapsed=9.053442e+01 cycle=5987 time=5.184687e+05 dt=3.909518e+01
+<hydro> floor_audit cycle 5987 [update] cell-c2p 134217728 e_c<=0 9 kedom 19 sub_tfloor 27 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 27 (kedom 15) floor_de 3.285952883e+26 <r> 3.056614114e+13 <r>_de 1.046014901e+13 skip(dfloor/vceil) 503 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5987 [refresh] cell-c2p 268435456 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 763 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5987 pay: paid 3.285952883e+26 unpaid 0 given_to_rad 0 cells 22 | fofc_retest: retested 35200019 unflagged 0
+<rad_vet> mem_arena: intensities 1.746381e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+CLEAN STIFFWORK cycle 5987 bdt 3.909518e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 311008
+CLEAN cycle 5987 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5987 radial momentum added 3.900977e+27 |.| 3.547750e+29 (h 1.145071e+01) L_z to the rings 7.817936e+42
+HRFLUX face_f cycle 5987 gas force -9.0119866342e+35 -5.7208309824e+34 -3.3126564090e+33
+CLEAN XT cycle 5987 t2s 2 write-back closure 9.424e-02
+HRFLUX books cycle 5987 res_E -4.747e-17 res_p 1.300e-05 3.357e-05 -3.384e-15
+CLEAN STIFFWORK cycle 5987 bdt 1.954759e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 310936
+CLEAN OLDVEC cycle 5987 t2s 3 eint<0 12 (carried) E<0 0
+CLEAN cycle 5987 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5987 radial momentum added 1.242199e+28 |.| 3.546425e+29 (h 1.145071e+01) L_z to the rings 7.814593e+42
+HRFLUX face_f cycle 5987 gas force -9.0239627524e+35 -5.6965925046e+34 -3.3129260370e+33
+CLEAN XT cycle 5987 t2s 3 write-back closure 1.665e-01
+CLEAN LZB cycle 5987 t2s 3 ledger 2.4170658923181365e+32
+HRFLUX books cycle 5987 res_E 2.531e-17 res_p 4.141e-05 3.535e-05 3.697e-15
+CLEAN FLOORMOM cycle 5987: ekin 962 dp 3.311839699369782e+21 1.180954212511824e+16 0.000000000000000e+00 |dp| 3.311840e+21 7.622152e+16 0.000000e+00
+CLEAN FALLBACK cycle 5987: pos_gas 583 (from E 8.385e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543809 T 20241432 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 2.496e+25 floor_pay 2.496e+25 (unpaid 0.000e+00) wb_guard 25 (floor 3750)
+elapsed=9.336114e+01 cycle=5988 time=5.185078e+05 dt=3.921206e+01
+<hydro> floor_audit cycle 5988 [update] cell-c2p 268435456 e_c<=0 10 kedom 21 sub_tfloor 39 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 39 (kedom 16) floor_de 3.535545172e+26 <r> 3.702804241e+13 <r>_de 1.046602011e+13 skip(dfloor/vceil) 1011 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5988 [refresh] cell-c2p 469762048 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 1506 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5988 pay: paid 3.535545172e+26 unpaid 0 given_to_rad 0 cells 30 | fofc_retest: retested 70320068 unflagged 0
+CLEAN STIFFWORK cycle 5988 bdt 3.921206e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 310437
+CLEAN cycle 5988 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5988 radial momentum added 3.910987e+27 |.| 3.556293e+29 (h 1.148495e+01) L_z to the rings 7.790068e+42
+HRFLUX face_f cycle 5988 gas force -9.0288142609e+35 -5.6865044570e+34 -3.3129937346e+33
+CLEAN XT cycle 5988 t2s 2 write-back closure 1.427e-01
+HRFLUX books cycle 5988 res_E 2.993e-17 res_p 1.304e-05 3.372e-05 -9.548e-16
+CLEAN STIFFWORK cycle 5988 bdt 1.960603e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 310371
+CLEAN OLDVEC cycle 5988 t2s 3 eint<0 13 (carried) E<0 0
+CLEAN cycle 5988 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5988 radial momentum added 1.249049e+28 |.| 3.554598e+29 (h 1.148495e+01) L_z to the rings 7.786754e+42
+HRFLUX face_f cycle 5988 gas force -9.0402143374e+35 -5.6621038443e+34 -3.3130075402e+33
+CLEAN XT cycle 5988 t2s 3 write-back closure 3.902e-01
+CLEAN LZB cycle 5988 t2s 3 ledger 2.4857485362857058e+32
+HRFLUX books cycle 5988 res_E 7.253e-17 res_p 4.164e-05 3.551e-05 5.359e-16
+CLEAN FLOORMOM cycle 5988: ekin 933 dp 3.206001701373655e+21 1.046518358349086e+16 0.000000000000000e+00 |dp| 3.206002e+21 7.733756e+16 0.000000e+00
+CLEAN FALLBACK cycle 5988: pos_gas 578 (from E 8.317e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543990 T 20224899 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 2.981e+25 floor_pay 2.981e+25 (unpaid 0.000e+00) wb_guard 25 (floor 3730)
+elapsed=9.614915e+01 cycle=5989 time=5.185470e+05 dt=3.933435e+01
+<hydro> floor_audit cycle 5989 [update] cell-c2p 402653184 e_c<=0 12 kedom 24 sub_tfloor 55 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 55 (kedom 19) floor_de 3.833664155e+26 <r> 3.99388788e+13 <r>_de 1.04897581e+13 skip(dfloor/vceil) 1502 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5989 [refresh] cell-c2p 671088640 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 2233 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5989 pay: paid 3.833664155e+26 unpaid 0 given_to_rad 0 cells 42 | fofc_retest: retested 105420864 unflagged 0
+CLEAN STIFFWORK cycle 5989 bdt 3.933435e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 309812
+CLEAN cycle 5989 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5989 radial momentum added 3.942127e+27 |.| 3.565261e+29 (h 1.152076e+01) L_z to the rings 7.761331e+42
+HRFLUX face_f cycle 5989 gas force -9.0448260627e+35 -5.6519471909e+34 -3.3129692973e+33
+CLEAN XT cycle 5989 t2s 2 write-back closure 2.572e-01
+HRFLUX books cycle 5989 res_E 5.388e-17 res_p 1.314e-05 3.387e-05 -6.176e-16
+CLEAN STIFFWORK cycle 5989 bdt 1.966717e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 309729
+CLEAN OLDVEC cycle 5989 t2s 3 eint<0 16 (carried) E<0 0
+CLEAN cycle 5989 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5989 radial momentum added 1.285612e+28 |.| 3.565858e+29 (h 1.152076e+01) L_z to the rings 7.758057e+42
+HRFLUX face_f cycle 5989 gas force -9.0556416957e+35 -5.6273822218e+34 -3.3127395415e+33
+CLEAN XT cycle 5989 t2s 3 write-back closure 8.339e-01
+CLEAN LZB cycle 5989 t2s 3 ledger 2.4272644256863505e+32
+HRFLUX books cycle 5989 res_E 1.039e-16 res_p 4.286e-05 3.559e-05 2.987e-15
+CLEAN FLOORMOM cycle 5989: ekin 936 dp 3.133770755913280e+21 1.434053628380260e+16 0.000000000000000e+00 |dp| 3.133771e+21 8.210265e+16 0.000000e+00
+CLEAN FALLBACK cycle 5989: pos_gas 576 (from E 8.250e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543944 T 20216418 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.067e+26 floor_pay 1.067e+26 (unpaid 0.000e+00) wb_guard 20 (floor 3711)
+elapsed=9.891474e+01 cycle=5990 time=5.185863e+05 dt=3.946292e+01
+<hydro> floor_audit cycle 5990 [update] cell-c2p 536870912 e_c<=0 15 kedom 29 sub_tfloor 70 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 70 (kedom 24) floor_de 4.901138114e+26 <r> 4.002359955e+13 <r>_de 1.045280782e+13 skip(dfloor/vceil) 1991 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5990 [refresh] cell-c2p 872415232 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 2967 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5990 pay: paid 4.901138114e+26 unpaid 0 given_to_rad 0 cells 53 | fofc_retest: retested 140510007 unflagged 0
+CLEAN STIFFWORK cycle 5990 bdt 3.946292e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 309134
+CLEAN cycle 5990 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5990 radial momentum added 3.879426e+27 |.| 3.574175e+29 (h 1.155842e+01) L_z to the rings 7.731575e+42
+HRFLUX face_f cycle 5990 gas force -9.0600141753e+35 -5.6171544106e+34 -3.3125825480e+33
+CLEAN XT cycle 5990 t2s 2 write-back closure 2.420e-01
+HRFLUX books cycle 5990 res_E -4.457e-17 res_p 1.294e-05 3.397e-05 2.710e-15
+CLEAN STIFFWORK cycle 5990 bdt 1.973146e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 309051
+HRFLUX face_f cycle 5990 t2s 2 time2_face_fct limited 7 cells
+CLEAN OLDVEC cycle 5990 t2s 3 eint<0 17 (carried) E<0 0
+CLEAN cycle 5990 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5990 radial momentum added 1.270183e+28 |.| 3.575240e+29 (h 1.155842e+01) L_z to the rings 7.728337e+42
+HRFLUX face_f cycle 5990 gas force -9.0702453743e+35 -5.5924192035e+34 -3.3120824562e+33
+CLEAN XT cycle 5990 t2s 3 write-back closure 7.761e-01
+CLEAN LZB cycle 5990 t2s 3 ledger 2.0388770741176215e+32
+HRFLUX books cycle 5990 res_E 7.796e-17 res_p 4.236e-05 3.591e-05 4.191e-15
+CLEAN FLOORMOM cycle 5990: ekin 938 dp 3.140714026732430e+21 1.271437904042237e+16 0.000000000000000e+00 |dp| 3.140714e+21 7.786810e+16 0.000000e+00
+CLEAN FALLBACK cycle 5990: pos_gas 571 (from E 8.183e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543945 T 20206335 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.308e+25 floor_pay 5.308e+25 (unpaid 0.000e+00) wb_guard 15 (floor 3691)
+elapsed=1.016978e+02 cycle=5991 time=5.186258e+05 dt=3.959879e+01
+<hydro> floor_audit cycle 5991 [update] cell-c2p 671088640 e_c<=0 17 kedom 33 sub_tfloor 84 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 84 (kedom 27) floor_de 5.431957688e+26 <r> 4.099102708e+13 <r>_de 1.046812681e+13 skip(dfloor/vceil) 2482 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5991 [refresh] cell-c2p 1073741824 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 3697 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5991 pay: paid 5.431957688e+26 unpaid 0 given_to_rad 0 cells 63 | fofc_retest: retested 175595191 unflagged 0
+CLEAN STIFFWORK cycle 5991 bdt 3.959879e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 308454
+CLEAN cycle 5991 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5991 radial momentum added 3.974110e+27 |.| 3.585897e+29 (h 1.159822e+01) L_z to the rings 7.700626e+42
+HRFLUX face_f cycle 5991 gas force -9.0743712132e+35 -5.5821201462e+34 -3.3118283350e+33
+CLEAN XT cycle 5991 t2s 2 write-back closure 1.798e-01
+HRFLUX books cycle 5991 res_E -3.605e-17 res_p 1.325e-05 3.406e-05 -2.547e-15
+CLEAN STIFFWORK cycle 5991 bdt 1.979940e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 308381
+HRFLUX face_f cycle 5991 t2s 2 time2_face_fct limited 3 cells
+CLEAN OLDVEC cycle 5991 t2s 3 eint<0 26 (carried) E<0 0
+CLEAN cycle 5991 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5991 radial momentum added 1.266068e+28 |.| 3.583114e+29 (h 1.159822e+01) L_z to the rings 7.697419e+42
+HRFLUX face_f cycle 5991 gas force -9.0840094191e+35 -5.5572115298e+34 -3.3110725926e+33
+CLEAN XT cycle 5991 t2s 3 write-back closure 6.701e-01
+CLEAN LZB cycle 5991 t2s 3 ledger 2.0476323934498174e+32
+HRFLUX books cycle 5991 res_E 6.053e-17 res_p 4.223e-05 3.604e-05 5.935e-15
+CLEAN FLOORMOM cycle 5991: ekin 938 dp 3.025338742072090e+21 1.507953277091942e+16 0.000000000000000e+00 |dp| 3.025339e+21 8.306811e+16 0.000000e+00
+CLEAN FALLBACK cycle 5991: pos_gas 564 (from E 8.119e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543916 T 20187187 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 6.337e+25 floor_pay 6.337e+25 (unpaid 0.000e+00) wb_guard 22 (floor 3673)
+elapsed=1.044929e+02 cycle=5992 time=5.186654e+05 dt=3.974176e+01
+<hydro> floor_audit cycle 5992 [update] cell-c2p 805306368 e_c<=0 20 kedom 36 sub_tfloor 100 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 100 (kedom 30) floor_de 6.065685689e+26 <r> 4.195713315e+13 <r>_de 1.052499191e+13 skip(dfloor/vceil) 2968 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5992 [refresh] cell-c2p 1275068416 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 4433 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5992 pay: paid 6.065685689e+26 unpaid 0 given_to_rad 0 cells 74 | fofc_retest: retested 210672728 unflagged 0
+CLEAN STIFFWORK cycle 5992 bdt 3.974176e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 307703
+CLEAN cycle 5992 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5992 radial momentum added 3.999910e+27 |.| 3.596914e+29 (h 1.164009e+01) L_z to the rings 7.668548e+42
+HRFLUX face_f cycle 5992 gas force -9.0878885835e+35 -5.5468387298e+34 -3.3107110171e+33
+CLEAN XT cycle 5992 t2s 2 write-back closure 3.048e-01
+HRFLUX books cycle 5992 res_E 6.994e-17 res_p 1.334e-05 3.414e-05 -4.189e-15
+CLEAN STIFFWORK cycle 5992 bdt 1.987088e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 307643
+HRFLUX face_f cycle 5992 t2s 2 time2_face_fct limited 3 cells
+CLEAN OLDVEC cycle 5992 t2s 3 eint<0 17 (carried) E<0 0
+CLEAN cycle 5992 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5992 radial momentum added 1.271363e+28 |.| 3.593772e+29 (h 1.164009e+01) L_z to the rings 7.665375e+42
+HRFLUX face_f cycle 5992 gas force -9.0969291205e+35 -5.5217520342e+34 -3.3096945271e+33
+CLEAN XT cycle 5992 t2s 3 write-back closure 6.682e-01
+CLEAN LZB cycle 5992 t2s 3 ledger 2.5808798646639291e+32
+HRFLUX books cycle 5992 res_E 1.344e-16 res_p 4.241e-05 3.618e-05 -4.485e-15
+CLEAN FLOORMOM cycle 5992: ekin 907 dp 3.087665807229908e+21 1.366538900195815e+16 0.000000000000000e+00 |dp| 3.087666e+21 8.886564e+16 0.000000e+00
+CLEAN FALLBACK cycle 5992: pos_gas 561 (from E 8.055e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544128 T 20157984 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.209e+25 floor_pay 3.209e+25 (unpaid 0.000e+00) wb_guard 18 (floor 3650)
+elapsed=1.072757e+02 cycle=5993 time=5.187051e+05 dt=3.989222e+01
+<hydro> floor_audit cycle 5993 [update] cell-c2p 939524096 e_c<=0 22 kedom 39 sub_tfloor 113 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 113 (kedom 32) floor_de 6.386575175e+26 <r> 4.271765323e+13 <r>_de 1.054465474e+13 skip(dfloor/vceil) 3451 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5993 [refresh] cell-c2p 1476395008 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 5137 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5993 pay: paid 6.386575175e+26 unpaid 0 given_to_rad 0 cells 83 | fofc_retest: retested 245746986 unflagged 0
+CLEAN STIFFWORK cycle 5993 bdt 3.989222e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 306965
+CLEAN cycle 5993 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5993 radial momentum added 4.024088e+27 |.| 3.608631e+29 (h 1.168416e+01) L_z to the rings 7.635303e+42
+HRFLUX face_f cycle 5993 gas force -9.1005589051e+35 -5.5113036805e+34 -3.3092275021e+33
+CLEAN XT cycle 5993 t2s 2 write-back closure 1.615e-01
+HRFLUX books cycle 5993 res_E -5.194e-17 res_p 1.342e-05 3.427e-05 -3.555e-15
+CLEAN STIFFWORK cycle 5993 bdt 1.994611e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 306898
+HRFLUX face_f cycle 5993 t2s 2 time2_face_fct limited 3 cells
+CLEAN OLDVEC cycle 5993 t2s 3 eint<0 15 (carried) E<0 0
+CLEAN cycle 5993 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5993 radial momentum added 1.279155e+28 |.| 3.605614e+29 (h 1.168416e+01) L_z to the rings 7.632173e+42
+HRFLUX face_f cycle 5993 gas force -9.1089958907e+35 -5.4860345698e+34 -3.3079520683e+33
+CLEAN XT cycle 5993 t2s 3 write-back closure 8.626e-01
+CLEAN LZB cycle 5993 t2s 3 ledger 3.0057036342818957e+32
+HRFLUX books cycle 5993 res_E 4.586e-17 res_p 4.267e-05 3.642e-05 -3.378e-15
+CLEAN FLOORMOM cycle 5993: ekin 918 dp 3.131047572537593e+21 4.774818371430270e+15 0.000000000000000e+00 |dp| 3.131048e+21 8.493265e+16 0.000000e+00
+CLEAN FALLBACK cycle 5993: pos_gas 556 (from E 7.993e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544234 T 20119414 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.513e+26 floor_pay 1.513e+26 (unpaid 0.000e+00) wb_guard 23 (floor 3625)
+elapsed=1.100577e+02 cycle=5994 time=5.187450e+05 dt=4.005046e+01
+<hydro> floor_audit cycle 5994 [update] cell-c2p 1073741824 e_c<=0 27 kedom 44 sub_tfloor 127 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 127 (kedom 37) floor_de 7.899223707e+26 <r> 4.234518596e+13 <r>_de 1.051126281e+13 skip(dfloor/vceil) 3933 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5994 [refresh] cell-c2p 1677721600 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 5852 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5994 pay: paid 7.899223707e+26 unpaid 0 given_to_rad 0 cells 93 | fofc_retest: retested 280814292 unflagged 0
+CLEAN STIFFWORK cycle 5994 bdt 4.005046e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 306245
+CLEAN cycle 5994 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5994 radial momentum added 4.052286e+27 |.| 3.620859e+29 (h 1.173051e+01) L_z to the rings 7.600868e+42
+HRFLUX face_f cycle 5994 gas force -9.1123743159e+35 -5.4755085427e+34 -3.3073768083e+33
+CLEAN XT cycle 5994 t2s 2 write-back closure 1.696e-01
+HRFLUX books cycle 5994 res_E -1.216e-16 res_p 1.352e-05 3.445e-05 2.532e-16
+CLEAN STIFFWORK cycle 5994 bdt 2.002523e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 306192
+HRFLUX face_f cycle 5994 t2s 2 time2_face_fct limited 4 cells
+CLEAN OLDVEC cycle 5994 t2s 3 eint<0 16 (carried) E<0 0
+CLEAN cycle 5994 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5994 radial momentum added 1.282754e+28 |.| 3.618308e+29 (h 1.173051e+01) L_z to the rings 7.597767e+42
+HRFLUX face_f cycle 5994 gas force -9.1202019967e+35 -5.4500520611e+34 -3.3058406775e+33
+CLEAN XT cycle 5994 t2s 3 write-back closure 6.266e-01
+CLEAN LZB cycle 5994 t2s 3 ledger 2.9717834842259284e+32
+HRFLUX books cycle 5994 res_E 3.982e-17 res_p 4.280e-05 3.659e-05 3.321e-16
+CLEAN FLOORMOM cycle 5994: ekin 906 dp 3.186278709224219e+21 -6.889515958695962e+15 0.000000000000000e+00 |dp| 3.186279e+21 8.137101e+16 0.000000e+00
+CLEAN FALLBACK cycle 5994: pos_gas 550 (from E 7.933e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544369 T 20077117 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.126e+25 floor_pay 1.126e+25 (unpaid 0.000e+00) wb_guard 24 (floor 3607)
+elapsed=1.128595e+02 cycle=5995 time=5.187851e+05 dt=4.021687e+01
+<hydro> floor_audit cycle 5995 [update] cell-c2p 1207959552 e_c<=0 27 kedom 48 sub_tfloor 138 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 138 (kedom 38) floor_de 8.011837755e+26 <r> 4.306974188e+13 <r>_de 1.052328768e+13 skip(dfloor/vceil) 4411 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5995 [refresh] cell-c2p 1879048192 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 6553 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5995 pay: paid 8.011837755e+26 unpaid 0 given_to_rad 0 cells 100 | fofc_retest: retested 315878452 unflagged 0
+CLEAN STIFFWORK cycle 5995 bdt 4.021687e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 305494
+CLEAN cycle 5995 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5995 radial momentum added 4.086631e+27 |.| 3.634035e+29 (h 1.177925e+01) L_z to the rings 7.565194e+42
+HRFLUX face_f cycle 5995 gas force -9.1233266544e+35 -5.4394461094e+34 -3.3051558593e+33
+CLEAN XT cycle 5995 t2s 2 write-back closure 1.525e-01
+HRFLUX books cycle 5995 res_E -9.920e-17 res_p 1.364e-05 3.452e-05 2.712e-15
+CLEAN STIFFWORK cycle 5995 bdt 2.010844e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 305421
+HRFLUX face_f cycle 5995 t2s 2 time2_face_fct limited 1 cells
+CLEAN OLDVEC cycle 5995 t2s 3 eint<0 13 (carried) E<0 0
+CLEAN cycle 5995 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5995 radial momentum added 1.289517e+28 |.| 3.631547e+29 (h 1.177925e+01) L_z to the rings 7.562119e+42
+HRFLUX face_f cycle 5995 gas force -9.1305390753e+35 -5.4137970880e+34 -3.3033579636e+33
+CLEAN XT cycle 5995 t2s 3 write-back closure 4.443e-01
+CLEAN LZB cycle 5995 t2s 3 ledger 2.8950349239650786e+32
+HRFLUX books cycle 5995 res_E 1.260e-17 res_p 4.303e-05 3.671e-05 -4.449e-15
+CLEAN FLOORMOM cycle 5995: ekin 917 dp 3.195617581857103e+21 -1.581888313440641e+16 0.000000000000000e+00 |dp| 3.195618e+21 7.911091e+16 0.000000e+00
+CLEAN FALLBACK cycle 5995: pos_gas 545 (from E 7.873e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544298 T 20025811 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 5.782e+25 floor_pay 5.782e+25 (unpaid 0.000e+00) wb_guard 30 (floor 3589)
+elapsed=1.156819e+02 cycle=5996 time=5.188253e+05 dt=4.039170e+01
+<hydro> floor_audit cycle 5996 [update] cell-c2p 1342177280 e_c<=0 29 kedom 50 sub_tfloor 150 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 150 (kedom 40) floor_de 8.590056227e+26 <r> 4.346018846e+13 <r>_de 1.055333032e+13 skip(dfloor/vceil) 4887 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5996 [refresh] cell-c2p 2080374784 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 7266 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5996 pay: paid 8.590056227e+26 unpaid 0 given_to_rad 0 cells 108 | fofc_retest: retested 350937123 unflagged 0
+CLEAN STIFFWORK cycle 5996 bdt 4.039170e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 304710
+CLEAN cycle 5996 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5996 radial momentum added 4.113423e+27 |.| 3.648163e+29 (h 1.183046e+01) L_z to the rings 7.528273e+42
+HRFLUX face_f cycle 5996 gas force -9.1334073338e+35 -5.4031091053e+34 -3.3025641880e+33
+CLEAN XT cycle 5996 t2s 2 write-back closure 1.800e-01
+HRFLUX books cycle 5996 res_E -9.580e-18 res_p 1.373e-05 3.468e-05 3.425e-15
+CLEAN STIFFWORK cycle 5996 bdt 2.019585e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 304646
+HRFLUX face_f cycle 5996 t2s 2 time2_face_fct limited 1 cells
+CLEAN OLDVEC cycle 5996 t2s 3 eint<0 13 (carried) E<0 0
+CLEAN cycle 5996 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5996 radial momentum added 1.297184e+28 |.| 3.644895e+29 (h 1.183046e+01) L_z to the rings 7.525230e+42
+HRFLUX face_f cycle 5996 gas force -9.1399979186e+35 -5.3772622548e+34 -3.3005029023e+33
+CLEAN XT cycle 5996 t2s 3 write-back closure 5.510e-01
+CLEAN LZB cycle 5996 t2s 3 ledger 2.4837867447596213e+32
+HRFLUX books cycle 5996 res_E -4.908e-17 res_p 4.329e-05 3.691e-05 3.140e-15
+CLEAN FLOORMOM cycle 5996: ekin 892 dp 3.162450540673367e+21 -1.718296817337292e+16 0.000000000000000e+00 |dp| 3.162451e+21 8.142537e+16 0.000000e+00
+CLEAN FALLBACK cycle 5996: pos_gas 542 (from E 7.815e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544343 T 19974277 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.111e+26 floor_pay 1.111e+26 (unpaid 0.000e+00) wb_guard 25 (floor 3568)
+elapsed=1.184867e+02 cycle=5997 time=5.188657e+05 dt=4.057522e+01
+<hydro> floor_audit cycle 5997 [update] cell-c2p 1476395008 e_c<=0 32 kedom 56 sub_tfloor 165 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 165 (kedom 46) floor_de 9.700643386e+26 <r> 4.291620567e+13 <r>_de 1.054623201e+13 skip(dfloor/vceil) 5357 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5997 [refresh] cell-c2p 2281701376 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 7956 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5997 pay: paid 9.700643386e+26 unpaid 0 given_to_rad 0 cells 120 | fofc_retest: retested 385993478 unflagged 0
+CLEAN STIFFWORK cycle 5997 bdt 4.057522e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 303916
+CLEAN cycle 5997 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5997 radial momentum added 4.142907e+27 |.| 3.662560e+29 (h 1.188421e+01) L_z to the rings 7.490095e+42
+HRFLUX face_f cycle 5997 gas force -9.1426067034e+35 -5.3664900621e+34 -3.2996011452e+33
+CLEAN XT cycle 5997 t2s 2 write-back closure 1.375e-01
+HRFLUX books cycle 5997 res_E -1.965e-17 res_p 1.383e-05 3.485e-05 -2.377e-15
+CLEAN STIFFWORK cycle 5997 bdt 2.028761e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 303857
+HRFLUX face_f cycle 5997 t2s 2 time2_face_fct limited 2 cells
+CLEAN OLDVEC cycle 5997 t2s 3 eint<0 11 (carried) E<0 0
+CLEAN cycle 5997 t2s 3 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5997 radial momentum added 1.335664e+28 |.| 3.662064e+29 (h 1.188421e+01) L_z to the rings 7.487093e+42
+HRFLUX face_f cycle 5997 gas force -9.1485662565e+35 -5.3404407781e+34 -3.2972860775e+33
+CLEAN XT cycle 5997 t2s 3 write-back closure 9.212e-01
+CLEAN LZB cycle 5997 t2s 3 ledger 2.8489099616435014e+32
+HRFLUX books cycle 5997 res_E -6.720e-17 res_p 4.459e-05 3.703e-05 -4.442e-15
+CLEAN FLOORMOM cycle 5997: ekin 866 dp 3.131151001260537e+21 -1.888479856937777e+16 0.000000000000000e+00 |dp| 3.131151e+21 8.721989e+16 0.000000e+00
+CLEAN FALLBACK cycle 5997: pos_gas 536 (from E 7.759e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544110 T 19916854 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.489e+25 floor_pay 1.489e+25 (unpaid 0.000e+00) wb_guard 20 (floor 3546)
+elapsed=1.213110e+02 cycle=5998 time=5.189062e+05 dt=4.076765e+01
+<hydro> floor_audit cycle 5998 [update] cell-c2p 1610612736 e_c<=0 33 kedom 59 sub_tfloor 178 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 178 (kedom 48) floor_de 9.849519348e+26 <r> 4.332718172e+13 <r>_de 1.055801487e+13 skip(dfloor/vceil) 5815 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5998 [refresh] cell-c2p 2483027968 e_c<=0 0 kedom 0 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 8630 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5998 pay: paid 9.849519348e+26 unpaid 0 given_to_rad 0 cells 130 | fofc_retest: retested 421045044 unflagged 0
+CLEAN STIFFWORK cycle 5998 bdt 4.076765e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 303113
+CLEAN cycle 5998 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5998 radial momentum added 4.099444e+27 |.| 3.677262e+29 (h 1.194057e+01) L_z to the rings 7.450650e+42
+HRFLUX face_f cycle 5998 gas force -9.1509153215e+35 -5.3295809379e+34 -3.2962630327e+33
+CLEAN XT cycle 5998 t2s 2 write-back closure 4.061e-01
+HRFLUX books cycle 5998 res_E -1.129e-17 res_p 1.369e-05 3.499e-05 1.917e-15
+CLEAN STIFFWORK cycle 5998 bdt 2.038382e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 303047
+HRFLUX face_f cycle 5998 t2s 2 time2_face_fct limited 22 cells
+CLEAN OLDVEC cycle 5998 t2s 3 eint<0 24 (carried) E<0 0
+CLEAN cycle 5998 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5998 radial momentum added 1.317926e+28 |.| 3.677952e+29 (h 1.194057e+01) L_z to the rings 7.447656e+42
+HRFLUX face_f cycle 5998 gas force -9.1562411273e+35 -5.3033216001e+34 -3.2936711644e+33
+CLEAN XT cycle 5998 t2s 3 write-back closure 9.802e-01
+CLEAN LZB cycle 5998 t2s 3 ledger 2.4876838709026039e+32
+HRFLUX books cycle 5998 res_E -6.871e-17 res_p 4.400e-05 3.724e-05 5.082e-15
+CLEAN FLOORMOM cycle 5998: ekin 857 dp 3.138192652508519e+21 -1.744146138526678e+16 0.000000000000000e+00 |dp| 3.138193e+21 8.285933e+16 0.000000e+00
+CLEAN FALLBACK cycle 5998: pos_gas 531 (from E 7.704e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544064 T 19869330 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 3.646e+25 floor_pay 3.646e+25 (unpaid 0.000e+00) wb_guard 23 (floor 3524)
+elapsed=1.240975e+02 cycle=5999 time=5.189470e+05 dt=4.096954e+01
+<hydro> floor_audit cycle 5999 [update] cell-c2p 1744830464 e_c<=0 34 kedom 63 sub_tfloor 190 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 190 (kedom 51) floor_de 1.021410322e+27 <r> 4.339040957e+13 <r>_de 1.057302961e+13 skip(dfloor/vceil) 6273 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5999 [refresh] cell-c2p 2684354560 e_c<=0 0 kedom 1 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 9295 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 5999 pay: paid 1.021410322e+27 unpaid 0 given_to_rad 0 cells 139 | fofc_retest: retested 456094395 unflagged 0
+CLEAN STIFFWORK cycle 5999 bdt 4.096954e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 302313
+CLEAN cycle 5999 t2s 2 it 2 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+HRFLUX thin share cycle 5999 radial momentum added 3.228816e+27 |.| 3.685267e+29 (h 1.199970e+01) L_z to the rings 7.409842e+42
+HRFLUX face_f cycle 5999 gas force -9.1582576801e+35 -5.2923970022e+34 -3.2928321811e+33
+CLEAN XT cycle 5999 t2s 2 write-back closure 1.264e-01
+HRFLUX books cycle 5999 res_E -7.133e-17 res_p 1.078e-05 3.525e-05 4.955e-15
+CLEAN STIFFWORK cycle 5999 bdt 2.048477e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 302243
+HRFLUX face_f cycle 5999 t2s 2 time2_face_fct limited 7 cells
+CLEAN OLDVEC cycle 5999 t2s 3 eint<0 16 (carried) E<0 0
+CLEAN cycle 5999 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 5999 radial momentum added 1.302845e+28 |.| 3.691413e+29 (h 1.199970e+01) L_z to the rings 7.406852e+42
+HRFLUX face_f cycle 5999 gas force -9.1630044233e+35 -5.2658985653e+34 -3.2896845039e+33
+CLEAN XT cycle 5999 t2s 3 write-back closure 6.931e-01
+CLEAN LZB cycle 5999 t2s 3 ledger 2.1935665376743215e+32
+HRFLUX books cycle 5999 res_E 1.943e-17 res_p 4.349e-05 3.740e-05 -3.985e-15
+CLEAN FLOORMOM cycle 5999: ekin 855 dp 3.115992793988588e+21 -9.749003633864158e+15 0.000000000000000e+00 |dp| 3.115993e+21 7.954203e+16 0.000000e+00
+CLEAN FALLBACK cycle 5999: pos_gas 522 (from E 7.650e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544052 T 19833590 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 7.183e+25 floor_pay 7.183e+25 (unpaid 0.000e+00) wb_guard 19 (floor 3500)
+elapsed=1.270412e+02 cycle=6000 time=5.189880e+05 dt=4.118056e+01
+<hydro> floor_audit cycle 6000 [update] cell-c2p 1879048192 e_c<=0 36 kedom 66 sub_tfloor 199 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 199 (kedom 53) floor_de 1.093243561e+27 <r> 4.348340796e+13 <r>_de 1.058511896e+13 skip(dfloor/vceil) 6724 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6000 [refresh] cell-c2p 2885681152 e_c<=0 0 kedom 1 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 9960 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6000 pay: paid 1.093243561e+27 unpaid 0 given_to_rad 0 cells 145 | fofc_retest: retested 491139850 unflagged 0
+CLEAN STIFFWORK cycle 6000 bdt 4.118056e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 301446
+CLEAN cycle 6000 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6000 radial momentum added 4.208947e+27 |.| 3.710916e+29 (h 1.206151e+01) L_z to the rings 7.367834e+42
+HRFLUX face_f cycle 6000 gas force -9.1648164786e+35 -5.2548586307e+34 -3.2884486754e+33
+CLEAN XT cycle 6000 t2s 2 write-back closure 1.357e-01
+HRFLUX books cycle 6000 res_E -6.649e-17 res_p 1.406e-05 3.538e-05 2.645e-15
+<rad_vet> floorcap cycle 6000 (cumulative, all calls): n_v 3.688216e+07 n_t 2.909049e+08 dKE 1.160988e+36 dEint 1.983933e+34 (erg, to E_rad) momentum removed |dp| 3.857425e+28 dL_z 2.551961e+23
+CLEAN STIFFWORK cycle 6000 bdt 2.059028e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 301369
+HRFLUX face_f cycle 6000 t2s 2 time2_face_fct limited 2 cells
+CLEAN OLDVEC cycle 6000 t2s 3 eint<0 22 (carried) E<0 0
+CLEAN cycle 6000 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6000 radial momentum added 1.329782e+28 |.| 3.709623e+29 (h 1.206151e+01) L_z to the rings 7.364904e+42
+HRFLUX face_f cycle 6000 gas force -9.1688452173e+35 -5.2281627349e+34 -3.2853178621e+33
+CLEAN XT cycle 6000 t2s 3 write-back closure 8.126e-01
+CLEAN LZB cycle 6000 t2s 3 ledger 2.1686676887563070e+32
+HRFLUX books cycle 6000 res_E -2.806e-17 res_p 4.441e-05 3.750e-05 -5.582e-15
+<rad_vet> floorcap cycle 6000 (cumulative, all calls): n_v 3.816090e+07 n_t 3.011532e+08 dKE 1.190724e+36 dEint 1.983959e+34 (erg, to E_rad) momentum removed |dp| 3.956327e+28 dL_z 2.291995e+23
+CLEAN FLOORMOM cycle 6000: ekin 845 dp 3.041498965582773e+21 -1.300622597716724e+16 0.000000000000000e+00 |dp| 3.041499e+21 6.581353e+16 0.000000e+00
+CLEAN FALLBACK cycle 6000: pos_gas 514 (from E 7.598e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2543969 T 19803869 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 2.288e+25 floor_pay 2.288e+25 (unpaid 0.000e+00) wb_guard 25 (floor 3475)
+elapsed=1.298303e+02 cycle=6001 time=5.190292e+05 dt=4.127692e+01
+<hydro> floor_audit cycle 6001 [update] cell-c2p 2013265920 e_c<=0 37 kedom 69 sub_tfloor 210 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 210 (kedom 55) floor_de 1.116124957e+27 <r> 4.36865964e+13 <r>_de 1.058440963e+13 skip(dfloor/vceil) 7163 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6001 [refresh] cell-c2p 3087007744 e_c<=0 0 kedom 1 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 10624 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6001 pay: paid 1.116124957e+27 unpaid 0 given_to_rad 0 cells 153 | fofc_retest: retested 526182958 unflagged 0
+CLEAN STIFFWORK cycle 6001 bdt 4.127692e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 300864
+CLEAN cycle 6001 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6001 radial momentum added 4.263828e+27 |.| 3.718822e+29 (h 1.208973e+01) L_z to the rings 7.346643e+42
+HRFLUX face_f cycle 6001 gas force -9.1703799968e+35 -5.2170619576e+34 -3.2839745153e+33
+CLEAN XT cycle 6001 t2s 2 write-back closure 1.323e-01
+HRFLUX books cycle 6001 res_E -5.883e-17 res_p 1.424e-05 3.539e-05 -2.716e-15
+CLEAN STIFFWORK cycle 6001 bdt 2.063846e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 300799
+HRFLUX face_f cycle 6001 t2s 2 time2_face_fct limited 3 cells
+CLEAN OLDVEC cycle 6001 t2s 3 eint<0 15 (carried) E<0 0
+CLEAN cycle 6001 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+HRFLUX thin share cycle 6001 radial momentum added 1.407145e+28 |.| 3.720719e+29 (h 1.208973e+01) L_z to the rings 7.343713e+42
+HRFLUX face_f cycle 6001 gas force -9.1736691008e+35 -5.1902447348e+34 -3.2808915471e+33
+CLEAN XT cycle 6001 t2s 3 write-back closure 6.687e-02
+CLEAN LZB cycle 6001 t2s 3 ledger 2.3342211066771287e+32
+HRFLUX books cycle 6001 res_E 2.261e-17 res_p 4.700e-05 3.722e-05 2.068e-15
+CLEAN FLOORMOM cycle 6001: ekin 841 dp 2.977917492115932e+21 -1.231378499873129e+16 0.000000000000000e+00 |dp| 2.977917e+21 6.888388e+16 0.000000e+00
+CLEAN FALLBACK cycle 6001: pos_gas 509 (from E 7.524e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544029 T 19779513 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 4.534e+25 floor_pay 4.534e+25 (unpaid 0.000e+00) wb_guard 20 (floor 3452)
+elapsed=1.327938e+02 cycle=6002 time=5.190704e+05 dt=4.129924e+01
+<hydro> floor_audit cycle 6002 [update] cell-c2p 2147483648 e_c<=0 39 kedom 72 sub_tfloor 221 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 221 (kedom 58) floor_de 1.161461422e+27 <r> 4.366388786e+13 <r>_de 1.058617382e+13 skip(dfloor/vceil) 7597 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6002 [refresh] cell-c2p 3288334336 e_c<=0 0 kedom 1 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 11285 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6002 pay: paid 1.161461422e+27 unpaid 0 given_to_rad 0 cells 161 | fofc_retest: retested 561221476 unflagged 0
+CLEAN STIFFWORK cycle 6002 bdt 4.129924e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 300497
+CLEAN cycle 6002 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6002 radial momentum added 4.208908e+27 |.| 3.717555e+29 (h 1.209627e+01) L_z to the rings 7.338676e+42
+HRFLUX face_f cycle 6002 gas force -9.1749915976e+35 -5.1790783112e+34 -3.2791355157e+33
+CLEAN XT cycle 6002 t2s 2 write-back closure 1.057e-01
+HRFLUX books cycle 6002 res_E 5.075e-17 res_p 1.406e-05 3.544e-05 -4.240e-15
+CLEAN STIFFWORK cycle 6002 bdt 2.064962e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 300422
+CLEAN OLDVEC cycle 6002 t2s 3 eint<0 20 (carried) E<0 0
+CLEAN cycle 6002 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6002 radial momentum added 1.362948e+28 |.| 3.720151e+29 (h 1.209627e+01) L_z to the rings 7.335738e+42
+HRFLUX face_f cycle 6002 gas force -9.1776687841e+35 -5.1521392510e+34 -3.2755024719e+33
+CLEAN XT cycle 6002 t2s 3 write-back closure 2.365e-01
+CLEAN LZB cycle 6002 t2s 3 ledger 2.7695483062844695e+32
+HRFLUX books cycle 6002 res_E -2.936e-17 res_p 4.553e-05 3.746e-05 -1.869e-15
+CLEAN FLOORMOM cycle 6002: ekin 806 dp 2.985818594045652e+21 -1.285188594884200e+16 0.000000000000000e+00 |dp| 2.985819e+21 7.154150e+16 0.000000e+00
+CLEAN FALLBACK cycle 6002: pos_gas 504 (from E 7.438e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544005 T 19770508 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 9.367e+25 floor_pay 9.367e+25 (unpaid 0.000e+00) wb_guard 30 (floor 3428)
+elapsed=1.356045e+02 cycle=6003 time=5.191117e+05 dt=4.133370e+01
+<hydro> floor_audit cycle 6003 [update] cell-c2p 2281701376 e_c<=0 42 kedom 78 sub_tfloor 234 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 234 (kedom 63) floor_de 1.255130421e+27 <r> 4.336004453e+13 <r>_de 1.057681759e+13 skip(dfloor/vceil) 8028 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6003 [refresh] cell-c2p 3489660928 e_c<=0 0 kedom 1 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 11909 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6003 pay: paid 1.255130421e+27 unpaid 0 given_to_rad 0 cells 171 | fofc_retest: retested 596257210 unflagged 0
+CLEAN STIFFWORK cycle 6003 bdt 4.133370e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 300034
+CLEAN cycle 6003 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6003 radial momentum added 4.230739e+27 |.| 3.719745e+29 (h 1.210636e+01) L_z to the rings 7.328560e+42
+HRFLUX face_f cycle 6003 gas force -9.1786441874e+35 -5.1409536536e+34 -3.2739380649e+33
+CLEAN XT cycle 6003 t2s 2 write-back closure 1.280e-01
+HRFLUX books cycle 6003 res_E -4.286e-17 res_p 1.414e-05 3.546e-05 2.469e-15
+CLEAN STIFFWORK cycle 6003 bdt 2.066685e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 299973
+CLEAN OLDVEC cycle 6003 t2s 3 eint<0 12 (carried) E<0 0
+CLEAN cycle 6003 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6003 radial momentum added 1.373028e+28 |.| 3.719607e+29 (h 1.210636e+01) L_z to the rings 7.325623e+42
+HRFLUX face_f cycle 6003 gas force -9.1806432446e+35 -5.1139104816e+34 -3.2700542472e+33
+CLEAN XT cycle 6003 t2s 3 write-back closure 8.487e-01
+CLEAN LZB cycle 6003 t2s 3 ledger 2.5689144789791453e+32
+HRFLUX books cycle 6003 res_E 8.272e-19 res_p 4.587e-05 3.733e-05 -2.998e-16
+CLEAN FLOORMOM cycle 6003: ekin 799 dp 2.991237843425453e+21 -1.413719403651944e+16 0.000000000000000e+00 |dp| 2.991238e+21 7.366422e+16 0.000000e+00
+CLEAN FALLBACK cycle 6003: pos_gas 499 (from E 7.353e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544008 T 19774996 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.060e+26 floor_pay 1.060e+26 (unpaid 0.000e+00) wb_guard 24 (floor 3400)
+elapsed=1.384056e+02 cycle=6004 time=5.191531e+05 dt=4.137834e+01
+<hydro> floor_audit cycle 6004 [update] cell-c2p 2415919104 e_c<=0 45 kedom 83 sub_tfloor 247 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 247 (kedom 67) floor_de 1.361133651e+27 <r> 4.327893871e+13 <r>_de 1.062965544e+13 skip(dfloor/vceil) 8446 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6004 [refresh] cell-c2p 3690987520 e_c<=0 0 kedom 2 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 12540 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6004 pay: paid 1.361133651e+27 unpaid 0 given_to_rad 0 cells 181 | fofc_retest: retested 631287814 unflagged 0
+CLEAN STIFFWORK cycle 6004 bdt 4.137834e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 299617
+CLEAN cycle 6004 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6004 radial momentum added 4.196257e+27 |.| 3.721117e+29 (h 1.211944e+01) L_z to the rings 7.316655e+42
+HRFLUX face_f cycle 6004 gas force -9.1813377092e+35 -5.1026790860e+34 -3.2683856985e+33
+CLEAN XT cycle 6004 t2s 2 write-back closure 2.019e-01
+HRFLUX books cycle 6004 res_E 2.115e-17 res_p 1.402e-05 3.557e-05 -3.088e-15
+CLEAN STIFFWORK cycle 6004 bdt 2.068917e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 299566
+HRFLUX face_f cycle 6004 t2s 2 time2_face_fct limited 5 cells
+CLEAN OLDVEC cycle 6004 t2s 3 eint<0 17 (carried) E<0 0
+CLEAN cycle 6004 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6004 radial momentum added 1.383034e+28 |.| 3.723534e+29 (h 1.211944e+01) L_z to the rings 7.313712e+42
+HRFLUX face_f cycle 6004 gas force -9.1826580684e+35 -5.0755264759e+34 -3.2642565083e+33
+CLEAN XT cycle 6004 t2s 3 write-back closure 1.185e+00
+CLEAN LZB cycle 6004 t2s 3 ledger 2.7289304054939413e+32
+HRFLUX books cycle 6004 res_E 3.036e-17 res_p 4.622e-05 3.729e-05 3.104e-15
+CLEAN FLOORMOM cycle 6004: ekin 792 dp 3.132961229283463e+21 -1.744385159478546e+16 0.000000000000000e+00 |dp| 3.132961e+21 7.730960e+16 0.000000e+00
+CLEAN FALLBACK cycle 6004: pos_gas 497 (from E 7.271e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544339 T 19786235 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.757e+25 floor_pay 1.757e+25 (unpaid 0.000e+00) wb_guard 30 (floor 3378)
+elapsed=1.411907e+02 cycle=6005 time=5.191944e+05 dt=4.143252e+01
+<hydro> floor_audit cycle 6005 [update] cell-c2p 2550136832 e_c<=0 46 kedom 85 sub_tfloor 256 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 256 (kedom 69) floor_de 1.378707856e+27 <r> 4.335717418e+13 <r>_de 1.063078188e+13 skip(dfloor/vceil) 8867 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6005 [refresh] cell-c2p 3892314112 e_c<=0 0 kedom 2 sub_tfloor 1 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 1 (kedom 0) floor_de 1.794452188e+19 <r> 5.536549775e+13 <r>_de 5.536549775e+13 skip(dfloor/vceil) 13161 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 6005 pay: paid 1.378707856e+27 unpaid 0 given_to_rad 0 cells 187 | fofc_retest: retested 666316910 unflagged 0
+CLEAN STIFFWORK cycle 6005 bdt 4.143252e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 299191
+CLEAN cycle 6005 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 6005 radial momentum added 4.205415e+27 |.| 3.724863e+29 (h 1.213530e+01) L_z to the rings 7.303082e+42
+HRFLUX face_f cycle 6005 gas force -9.1830736052e+35 -5.0642464629e+34 -3.2624760922e+33
+CLEAN XT cycle 6005 t2s 2 write-back closure 1.719e-01
+HRFLUX books cycle 6005 res_E 1.314e-17 res_p 1.406e-05 3.561e-05 6.861e-15
+CLEAN STIFFWORK cycle 6005 bdt 2.071626e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 299129
+HRFLUX face_f cycle 6005 t2s 2 time2_face_fct limited 17 cells
+CLEAN OLDVEC cycle 6005 t2s 3 eint<0 16 (carried) E<0 0
+CLEAN cycle 6005 t2s 3 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+HRFLUX thin share cycle 6005 radial momentum added 1.428122e+28 |.| 3.727717e+29 (h 1.213530e+01) L_z to the rings 7.300129e+42
+HRFLUX face_f cycle 6005 gas force -9.1836514464e+35 -5.0370022390e+34 -3.2583907141e+33
+CLEAN XT cycle 6005 t2s 3 write-back closure 1.109e-01
+CLEAN LZB cycle 6005 t2s 3 ledger 2.1855335808670415e+32
+HRFLUX books cycle 6005 res_E -1.788e-17 res_p 4.773e-05 3.701e-05 -1.682e-15
+CLEAN FLOORMOM cycle 6005: ekin 806 dp 3.266386032645107e+21 -1.833010848854705e+16 0.000000000000000e+00 |dp| 3.266386e+21 8.091283e+16 0.000000e+00
+CLEAN FALLBACK cycle 6005: pos_gas 492 (from E 7.191e+27) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 2544511 T 19794423 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 2.465e+25 floor_pay 2.465e+25 (unpaid 0.000e+00) wb_guard 26 (floor 3353)
+<time> dt_retry: 20 checkpoints (1.013967e-01 s, 5.211185e+03 MB on rank 0), 0 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 0, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<job> final_restart = false: no restart file at the end of the run
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0.000000e+00 energy created x vol=1.403357e+27 | FOFC first-order cell-stages=7.013420e+08
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=1.339277e+09, their x1 momentum x vol removed=-1.094397e+28, kinetic energy x vol made heat=4.282644e+32, momentum a lighter cell did not take (not moved) |dp| x vol=2.361600e+26
+<hydro> floor momentum ledger, accepted steps, RK-weighted: ekin 17682 dp 6.261332009282645e+22 -7.954899974815738e+16 0.000000000000000e+00 |dp| 6.261332e+22 1.575098e+18 0.000000e+00
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=0.000000e+00 mass change x vol=0.000000e+00
+elapsed=1.541472e+02 cycle=6006 time=5.192359e+05 dt=4.136447e+01
+
+Terminating on cycle limit
+time=519235.877131 cycle=6006
+tlim=2682000 nlim=6006
+
+MeshBlock-cycles = 160
+cpu time used  = 69.4462814331
+main loop time (before the final outputs) = 59.4293365479
+zone-cycles/cpu_second = 19326842
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 40 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.327688471, sweeps 22.587530732 (of which per-shell halo+walls 19.237201989, of which MPI wait 0.75402963), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 37560, bytes sent 33166355200 (883023.301384 per exchange), post 0.112892536 s, partners 2; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> vet_gd_band_ring (rank 0): sweeps 40, dense band saves 0, save store 0.238383664 GB
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 883.421516418 MB of 4096 (key 4096, GPU: <= free/2); exchanges by list 37200, dense 0
+<rad_vet> (rank 0) vet_gd_halo_exact lists made 930, fallbacks 0 (marked reads outside the masks' region 0), read ghosts with an unsent source 0; received values per list: exact/mask 0
+<rad_vet> (rank 0) exact-list batches 930 (group 1, 0.750769482 s, list reallocs 4650)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=10827 energy moved rad->gas=1.5686505401e+29 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=1.40335702892e+27
+<rad_vet> time_scheme=sdirk2: stage steps=20 backward-Euler steps=0 stage fallbacks=0 face_fct calls=40 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=80 max rounds=4 withheld E x vol=6.87162374641e+36 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.100000000003 (rank 0: rounds=20 R exchanges=14) clean_wb_fct fired=0 rounds=0 kept=0
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 46.954396199 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0 | discarded dt_retry attempts 0
+
+ (Type)   Total Time, Call Count, Avg. Time per Call, %Total Time in Kernels, %Total Program Time
+-------------------------------------------------------------------------
+
+Regions: 
+
+
+-------------------------------------------------------------------------
+Kernels: 
+
+- vet_vgd_shell_int
+ (ParFor)   13.399683 37120 0.000361 23.163938 8.667459
+- Kokkos::ViewCopy-4D
+ (ParFor)   4.826303 813 0.005936 8.343195 3.121848
+- vet_vgd_ring
+ (ParFor)   3.664824 37360 0.000098 6.335355 2.370557
+- cln_hrcf
+ (ParFor)   3.296336 123 0.026799 5.698353 2.132204
+- cln_drag
+ (ParFor)   2.997346 166 0.018056 5.181492 1.938805
+- cln_rhsaf
+ (ParFor)   2.558944 369 0.006935 4.423629 1.655229
+- vet_vgd_shell_edge
+ (ParFor)   2.442574 37120 0.000066 4.222460 1.579956
+- cln_pcr2
+ (ParFor)   1.940716 4860 0.000399 3.354902 1.255334
+- cln_gd
+ (ParFor)   1.558669 20 0.077933 2.694461 1.008211
+- star_grav_fws_x
+ (ParFor)   1.191724 40 0.029793 2.060125 0.770855
+- cln_hrbooks
+ (ParRed)   1.111531 800 0.001389 1.921496 0.718983
+- cln_gd_fs
+ (ParFor)   0.897316 20 0.044866 1.551183 0.580420
+- cln_cslat
+ (ParFor)   0.886262 492 0.001801 1.532076 0.573271
+- cln_apply_st
+ (ParFor)   0.699069 976 0.000716 1.208475 0.452186
+- cls_restrict
+ (ParFor)   0.681255 1620 0.000421 1.177681 0.440663
+- vet_hr_tds1
+ (ParRed)   0.588709 20 0.029435 1.017697 0.380801
+- cln_rhs
+ (ParFor)   0.541973 123 0.004406 0.936906 0.350570
+- cln_extrap
+ (ParRed)   0.474343 40 0.011859 0.819994 0.306824
+- cln_wbcell
+ (ParFor)   0.472132 40 0.011803 0.816172 0.305394
+- vet_vgd_hl_scatter
+ (ParFor)   0.469177 37160 0.000013 0.811063 0.303483
+- cln_hrff
+ (ParFor)   0.467191 120 0.003893 0.807631 0.302198
+- dfl_th
+ (ParRed)   0.463228 40 0.011581 0.800778 0.299634
+- vet_vgd_hl_pack
+ (ParFor)   0.412829 37160 0.000011 0.713655 0.267035
+- cln_fwc
+ (ParFor)   0.387211 249 0.001555 0.669369 0.250464
+- cln_velocity
+ (ParRed)   0.354599 83 0.004272 0.612992 0.229369
+- Kokkos::View::initialization [d_out_var_mirror] via memset
+ (ParFor)   0.351526 56 0.006277 0.607680 0.227381
+- Kokkos::View::initialization [cc_outvar] via memset
+ (ParFor)   0.340660 13 0.026205 0.588896 0.220353
+- cln_wbxc
+ (ParFor)   0.339258 120 0.002827 0.586472 0.219446
+- cln_stencil
+ (ParFor)   0.331933 83 0.003999 0.573810 0.214708
+- vet_hr_tdcp
+ (ParFor)   0.324694 20 0.016235 0.561297 0.210025
+- hflux_x3
+ (ParFor)   0.307651 40 0.007691 0.531833 0.199001
+- hflux_x2
+ (ParFor)   0.297844 80 0.003723 0.514881 0.192658
+- cln_dot_x
+ (ParFor)   0.289292 394 0.000734 0.500097 0.187126
+- cln_real
+ (ParRed)   0.276347 120 0.002303 0.477719 0.178753
+- cln_facecoef
+ (ParFor)   0.265899 249 0.001068 0.459658 0.171995
+- cln_newton
+ (ParRed)   0.249414 123 0.002028 0.431161 0.161331
+- cln_xdonor
+ (ParFor)   0.239977 249 0.000964 0.414846 0.155227
+- FOFC-flx
+ (ParFor)   0.228281 40 0.005707 0.394627 0.147661
+- hflux_x1
+ (ParFor)   0.226928 40 0.005673 0.392288 0.146786
+- cln_wbprb
+ (ParFor)   0.222339 40 0.005558 0.384356 0.143818
+- hyd_c2p_gen
+ (ParRed)   0.221453 140 0.001582 0.382824 0.143245
+- duale_post
+ (ParRed)   0.213983 101 0.002119 0.369911 0.138413
+- Kokkos::View::initialization [rst-tail-ahead] via memset
+ (ParFor)   0.212935 2 0.106467 0.368099 0.137735
+- cln_dot
+ (ParFor)   0.212443 810 0.000262 0.367249 0.137417
+- cln_sbracket
+ (ParFor)   0.203621 249 0.000818 0.351998 0.131710
+- vet_vgd_hxb_mark
+ (ParFor)   0.191975 1393 0.000138 0.331865 0.124177
+- cln_cnorm
+ (ParRed)   0.186159 511 0.000364 0.321812 0.120415
+- vet_frefl_blk
+ (ParFor)   0.150768 20 0.007538 0.260631 0.097523
+- cls_prolong
+ (ParFor)   0.145383 1620 0.000090 0.251322 0.094040
+- cln_beta
+ (ParFor)   0.133958 163 0.000822 0.231572 0.086650
+- cln_cslat_sh
+ (ParFor)   0.133580 492 0.000272 0.230920 0.086405
+- cln_advcoef
+ (ParFor)   0.125216 186 0.000673 0.216460 0.080995
+- Kokkos::View::initialization [rst-cc-in] via memset
+ (ParFor)   0.123015 3 0.041005 0.212655 0.079571
+- wbcache
+ (ParFor)   0.121951 40 0.003049 0.210816 0.078883
+- HydroNudt2
+ (ParRed)   0.121929 41 0.002974 0.210778 0.078869
+- cln_apply_st_sh
+ (ParFor)   0.106924 976 0.000110 0.184839 0.069163
+- cln_hrrc
+ (ParFor)   0.104131 123 0.000847 0.180011 0.067356
+- cln_dot_s
+ (ParFor)   0.100525 416 0.000242 0.173777 0.065024
+- vet_lay_red2
+ (ParFor)   0.095392 1946 0.000049 0.164903 0.061703
+- cln_scale
+ (ParFor)   0.093954 693 0.000136 0.162418 0.060773
+- HistSums_row
+ (ParFor)   0.093692 20 0.004685 0.161965 0.060604
+- cln_old
+ (ParRed)   0.092967 40 0.002324 0.160711 0.060135
+- h_update
+ (ParFor)   0.092201 40 0.002305 0.159387 0.059639
+- cln_hd_copy
+ (ParFor)   0.090663 3682 0.000025 0.156729 0.058645
+- cln_ghost1
+ (ParFor)   0.087938 3544 0.000025 0.152018 0.056882
+- cln_hd_unpack
+ (ParFor)   0.086251 3682 0.000023 0.149101 0.055791
+- hydro_am_transport
+ (ParFor)   0.084682 40 0.002117 0.146390 0.054776
+- cln_hd_pack
+ (ParFor)   0.084114 3682 0.000023 0.145407 0.054408
+- dfl_gin
+ (ParRed)   0.078975 40 0.001974 0.136523 0.051084
+- cln_dot_rst
+ (ParFor)   0.078461 166 0.000473 0.135635 0.050752
+- vet_vgd_hxb_need
+ (ParFor)   0.076636 930 0.000082 0.132479 0.049571
+- cln_pcsetup
+ (ParFor)   0.076529 83 0.000922 0.132296 0.049502
+- cln_wbdiv
+ (ParFor)   0.074554 40 0.001864 0.128881 0.048224
+- vet_vgd_hxb_rlist
+ (ParFor)   0.073232 930 0.000079 0.126595 0.047369
+- duale_led
+ (ParRed)   0.072235 80 0.000903 0.124872 0.046724
+- vet_t2_gtime
+ (ParFor)   0.071566 60 0.001193 0.123716 0.046292
+- star_grav_win
+ (ParFor)   0.070944 80 0.000887 0.122640 0.045889
+- vet_t2_ffct_r
+ (ParRed)   0.070190 60 0.001170 0.121336 0.045402
+- cln_opac
+ (ParFor)   0.068319 83 0.000823 0.118102 0.044191
+- cln_raymom
+ (ParFor)   0.066189 20 0.003309 0.114420 0.042814
+- FOFC-newu
+ (ParFor)   0.065746 40 0.001644 0.113654 0.042527
+- vet_opacity
+ (ParFor)   0.061714 40 0.001543 0.106684 0.039919
+- vet_floorcap
+ (ParFor)   0.058200 40 0.001455 0.100611 0.037646
+- cln_iter0
+ (ParFor)   0.057103 40 0.001428 0.098713 0.036936
+- cln_pupdate
+ (ParFor)   0.056060 416 0.000135 0.096911 0.036262
+- cln_wbfr
+ (ParRed)   0.055864 40 0.001397 0.096571 0.036135
+- vet_hr_tdi
+ (ParFor)   0.055360 1 0.055360 0.095701 0.035809
+- duale_pay_col
+ (ParRed)   0.053947 41 0.001316 0.093257 0.034895
+- spsrc
+ (ParFor)   0.052295 40 0.001307 0.090402 0.033826
+- dfl_mom
+ (ParRed)   0.051845 40 0.001296 0.089624 0.033535
+- cln_gd_chc
+ (ParFor)   0.046903 160 0.000293 0.081081 0.030339
+- vet_vgd_halo
+ (ParFor)   0.044381 360 0.000123 0.076721 0.028707
+- cls_galerkin
+ (ParFor)   0.042851 166 0.000258 0.074076 0.027718
+- vet_t2_inc
+ (ParFor)   0.041626 40 0.001041 0.071959 0.026926
+- vet_vgd_unpack
+ (ParFor)   0.040842 360 0.000113 0.070603 0.026418
+- duale_pre
+ (ParFor)   0.040279 101 0.000399 0.069630 0.026054
+- Kokkos::ViewCopy-5D
+ (ParFor)   0.038202 41 0.000932 0.066040 0.024711
+- HistSums_blk
+ (ParFor)   0.036261 20 0.001813 0.062685 0.023455
+- cln_raycut
+ (ParRed)   0.035656 40 0.000891 0.061639 0.023064
+- cln_gd_cel
+ (ParFor)   0.034966 20 0.001748 0.060445 0.022617
+- cln_neint
+ (ParRed)   0.032250 40 0.000806 0.055750 0.020860
+- cln_rayj
+ (ParFor)   0.032157 83 0.000387 0.055590 0.020801
+- cln_cstie
+ (ParFor)   0.030319 80 0.000379 0.052412 0.019611
+- vet_vgd_hxb_req
+ (ParFor)   0.029087 930 0.000031 0.050282 0.018815
+- cln_hrrs
+ (ParFor)   0.028288 123 0.000230 0.048901 0.018298
+- FOFC-retest
+ (ParRed)   0.027013 40 0.000675 0.046697 0.017473
+- cln_gd_thk
+ (ParFor)   0.026468 20 0.001323 0.045755 0.017121
+- star_hist_blk
+ (ParFor)   0.025747 20 0.001287 0.044508 0.016654
+- star_hist_row
+ (ParFor)   0.025429 20 0.001271 0.043959 0.016449
+- RecvBuff
+ (ParFor)   0.025144 362 0.000069 0.043466 0.016264
+- vet_vgd_shell
+ (ParFor)   0.025053 80 0.000313 0.043309 0.016205
+- SendBuff
+ (ParFor)   0.024435 362 0.000067 0.042240 0.015805
+- dfl_f1
+ (ParFor)   0.023584 40 0.000590 0.040769 0.015255
+- duale_ledn
+ (ParRed)   0.023569 80 0.000295 0.040743 0.015245
+- dfl_f3
+ (ParFor)   0.023468 40 0.000587 0.040569 0.015180
+- dfl_f2
+ (ParFor)   0.023247 40 0.000581 0.040188 0.015037
+- Kokkos::ViewFill-4D
+ (ParFor)   0.023206 160 0.000145 0.040116 0.015010
+- cln_cstie2
+ (ParFor)   0.023134 240 0.000096 0.039991 0.014964
+- cln_hr_gd
+ (ParFor)   0.022673 60 0.000378 0.039195 0.014666
+- cln_sfloor
+ (ParFor)   0.022628 123 0.000184 0.039117 0.014637
+- Kokkos::View::initialization [] via memset
+ (ParFor)   0.021866 866 0.000025 0.037800 0.014144
+- FOFC-etotgrav
+ (ParFor)   0.021860 40 0.000547 0.037789 0.014140
+- vet_t2_ffct_e
+ (ParRed)   0.021801 14 0.001557 0.037686 0.014101
+- cln_hrffg
+ (ParRed)   0.021166 120 0.000176 0.036590 0.013691
+- cln_smax
+ (ParRed)   0.020865 123 0.000170 0.036069 0.013496
+- vet_vgd_hxb_slist
+ (ParFor)   0.020521 930 0.000022 0.035474 0.013274
+- star_hflx_blk
+ (ParFor)   0.020463 20 0.001023 0.035373 0.013236
+- star_bc
+ (ParFor)   0.020214 140 0.000144 0.034944 0.013075
+- SeamFluxSendLocal
+ (ParFor)   0.019846 80 0.000248 0.034308 0.012837
+- cln_dinc
+ (ParFor)   0.018672 120 0.000156 0.032278 0.012078
+- cln_clositer
+ (ParFor)   0.016161 40 0.000404 0.027938 0.010454
+- vet_hr_tdvi
+ (ParFor)   0.015501 1 0.015501 0.026797 0.010027
+- etotgravrem
+ (ParFor)   0.015481 101 0.000153 0.026761 0.010013
+- Kokkos::View::initialization [vetfcin] via memset
+ (ParFor)   0.014678 1 0.014678 0.025374 0.009494
+- etotgravadd
+ (ParFor)   0.014567 101 0.000144 0.025182 0.009423
+- Kokkos::View::initialization [vetf3in] via memset
+ (ParFor)   0.014434 1 0.014434 0.024952 0.009337
+- vet_floorcap_lz
+ (ParFor)   0.013921 40 0.000348 0.024065 0.009005
+- cln_pos_flr_cons
+ (ParFor)   0.013770 40 0.000344 0.023805 0.008907
+- Kokkos::View::initialization [vet_vgd_tab_w3] via memset
+ (ParFor)   0.013761 1 0.013761 0.023789 0.008901
+- Kokkos::View::initialization [rst-wt-in] via memset
+ (ParFor)   0.013726 2 0.006863 0.023728 0.008879
+- Kokkos::View::initialization [vetf2in] via memset
+ (ParFor)   0.013161 1 0.013161 0.022751 0.008513
+- cln_sumc
+ (ParFor)   0.012600 160 0.000079 0.021782 0.008150
+- vet_ray_src
+ (ParFor)   0.012469 40 0.000312 0.021555 0.008065
+- cln_wbface
+ (ParFor)   0.012007 120 0.000100 0.020757 0.007767
+- vet_hr_tdbase
+ (ParFor)   0.011119 1 0.011119 0.019222 0.007192
+- vet_t2_clnset
+ (ParFor)   0.010967 82 0.000134 0.018959 0.007094
+- vet_t2_avg
+ (ParFor)   0.010311 20 0.000516 0.017825 0.006670
+- vcap
+ (ParRed)   0.009513 40 0.000238 0.016446 0.006154
+- vet_vgd_hxb_bnd
+ (ParFor)   0.008969 930 0.000010 0.015505 0.005802
+- Kokkos::View::initialization [vet_arena] via memset
+ (ParFor)   0.008240 2 0.004120 0.014245 0.005330
+- vet_vgd_shl
+ (ParScan)  0.008090 2 0.004045 0.013985 0.005233
+- vet_t2_gtime3
+ (ParFor)   0.007966 20 0.000398 0.013770 0.005152
+- vet_t2_avgf
+ (ParFor)   0.007496 60 0.000125 0.012959 0.004849
+- vet_vgd_csw
+ (ParFor)   0.007381 40 0.000185 0.012759 0.004774
+- SeamStateRecvRaw
+ (ParFor)   0.006823 40 0.000171 0.011794 0.004413
+- SeamFluxRecv
+ (ParFor)   0.006618 40 0.000165 0.011441 0.004281
+- cln_lztot
+ (ParRed)   0.006134 20 0.000307 0.010603 0.003968
+- duale_pay
+ (ParRed)   0.005907 41 0.000144 0.010211 0.003821
+- vet_vgd_mrup
+ (ParFor)   0.005745 1 0.005745 0.009931 0.003716
+- cln_fill_n
+ (ParRed)   0.005656 60 0.000094 0.009777 0.003659
+- etotgrav1
+ (ParFor)   0.005656 40 0.000141 0.009777 0.003658
+- etotgrav2
+ (ParFor)   0.005486 40 0.000137 0.009484 0.003549
+- Kokkos::ViewCopy-3D
+ (ParFor)   0.005480 56 0.000098 0.009473 0.003544
+- etotgrav3
+ (ParFor)   0.005450 40 0.000136 0.009421 0.003525
+- vet_t2_ffct_abs
+ (ParFor)   0.005334 40 0.000133 0.009220 0.003450
+- vet_frefl
+ (ParFor)   0.005259 20 0.000263 0.009091 0.003402
+- cln_gd_glc
+ (ParFor)   0.004836 160 0.000030 0.008360 0.003128
+- Kokkos::View::initialization [vet_vgd_tab_mr] via memset
+ (ParFor)   0.004634 1 0.004634 0.008011 0.002998
+- cln_wbclose
+ (ParRed)   0.004516 40 0.000113 0.007807 0.002921
+- spcoord
+ (ParFor)   0.004428 1 0.004428 0.007655 0.002864
+- Kokkos::View::initialization [vet_t2_clnrd] via memset
+ (ParFor)   0.004372 82 0.000053 0.007557 0.002828
+- cln_bmax
+ (ParRed)   0.004280 40 0.000107 0.007399 0.002768
+- FOFC-owner
+ (ParFor)   0.004221 40 0.000106 0.007297 0.002730
+- FOFC-count
+ (ParFor)   0.004197 40 0.000105 0.007256 0.002715
+- cln_gd_chi
+ (ParFor)   0.004173 40 0.000104 0.007213 0.002699
+- cln_gd_lats
+ (ParFor)   0.004131 20 0.000207 0.007141 0.002672
+- FOFC-flag
+ (ParFor)   0.004123 40 0.000103 0.007127 0.002667
+- cln_copy
+ (ParFor)   0.004084 40 0.000102 0.007060 0.002642
+- cln_wbbnd
+ (ParFor)   0.004055 40 0.000101 0.007010 0.002623
+- Kokkos::ViewFill-1D
+ (ParFor)   0.003922 40 0.000098 0.006780 0.002537
+- FOFC-reset
+ (ParFor)   0.003769 40 0.000094 0.006515 0.002438
+- Kokkos::View::initialization [vet_hr_tds] via memset
+ (ParFor)   0.003493 1 0.003493 0.006038 0.002259
+- Kokkos::View::initialization [cln_hrrv_mirror] via memset
+ (ParFor)   0.003328 83 0.000040 0.005752 0.002152
+- cln_gd_rb
+ (ParFor)   0.003216 20 0.000161 0.005560 0.002080
+- cln_axpby
+ (ParFor)   0.002985 22 0.000136 0.005161 0.001931
+- vet_vgd_wallup
+ (ParFor)   0.002831 1 0.002831 0.004894 0.001831
+- cln_gd_col
+ (ParFor)   0.002552 20 0.000128 0.004411 0.001650
+- vet_t2_gtime3g
+ (ParFor)   0.002507 20 0.000125 0.004335 0.001622
+- Kokkos::View::initialization [vet_vgd_tab_m3] via memset
+ (ParFor)   0.002258 1 0.002258 0.003903 0.001461
+- repro_slot
+ (ParFor)   0.001973 80 0.000025 0.003411 0.001276
+- vet_arena_wbq0
+ (ParFor)   0.001889 39 0.000048 0.003265 0.001222
+- hydrobc_x1
+ (ParFor)   0.001832 100 0.000018 0.003167 0.001185
+- Kokkos::View::initialization [d_out_var] via memset
+ (ParFor)   0.001829 56 0.000033 0.003162 0.001183
+- cln_bndacc
+ (ParFor)   0.001762 40 0.000044 0.003046 0.001140
+- Kokkos::View::initialization [cln_hrrb_mirror] via memset
+ (ParFor)   0.001638 40 0.000041 0.002832 0.001060
+- cln_hrrv
+ (ParFor)   0.001611 83 0.000019 0.002785 0.001042
+- star_col
+ (ParFor)   0.001527 1 0.001527 0.002639 0.000988
+- hydro_am_bflx
+ (ParFor)   0.001520 40 0.000038 0.002627 0.000983
+- vet_face_out
+ (ParFor)   0.001434 2 0.000717 0.002479 0.000927
+- cln_tg
+ (ParFor)   0.001154 1 0.001154 0.001995 0.000746
+- Kokkos::View::initialization [vet_vgd_tab_mp] via memset
+ (ParFor)   0.001098 1 0.001098 0.001898 0.000710
+- hydrobc_etg
+ (ParFor)   0.001065 100 0.000011 0.001841 0.000689
+- star_wallflux
+ (ParFor)   0.000944 40 0.000024 0.001633 0.000611
+- star_hflx_row
+ (ParFor)   0.000927 20 0.000046 0.001602 0.000599
+- SeamFluxSendMPI
+ (ParFor)   0.000901 80 0.000011 0.001558 0.000583
+- Kokkos::View::initialization [star_phieff_mirror] via memset
+ (ParFor)   0.000855 1 0.000855 0.001478 0.000553
+- nan_check
+ (ParRed)   0.000802 1 0.000802 0.001386 0.000519
+- cln_hd_id
+ (ParFor)   0.000783 2 0.000391 0.001354 0.000506
+- vet_frefl_rst
+ (ParFor)   0.000696 1 0.000696 0.001203 0.000450
+- radvetbc_x1
+ (ParFor)   0.000646 40 0.000016 0.001117 0.000418
+- Kokkos::View::initialization [derived-var] via memset
+ (ParFor)   0.000630 11 0.000057 0.001088 0.000407
+- Kokkos::View::initialization [sbuf_dv]
+ (ParFor)   0.000618 7 0.000088 0.001069 0.000400
+- hyd_c2p_frozen
+ (ParFor)   0.000606 1 0.000606 0.001048 0.000392
+- Kokkos::View::initialization [repro_slf] via memset
+ (ParFor)   0.000562 80 0.000007 0.000972 0.000364
+- Kokkos::View::initialization [cln_gd_ch] via memset
+ (ParFor)   0.000545 1 0.000545 0.000942 0.000353
+- Kokkos::View::initialization [cln_norole] via memset
+ (ParFor)   0.000544 80 0.000007 0.000941 0.000352
+- vet_vet_cln
+ (ParFor)   0.000514 1 0.000514 0.000889 0.000332
+- Kokkos::View::initialization [dfl_c] via memset
+ (ParFor)   0.000507 80 0.000006 0.000876 0.000328
+- cln_posd_add
+ (ParFor)   0.000431 40 0.000011 0.000745 0.000279
+- pf_rst_unpack
+ (ParFor)   0.000361 1 0.000361 0.000624 0.000233
+- Kokkos::View::initialization [star_E_mirror] via memset
+ (ParFor)   0.000334 1 0.000334 0.000577 0.000216
+- Kokkos::View::initialization [star_F_mirror] via memset
+ (ParFor)   0.000329 1 0.000329 0.000569 0.000213
+- Kokkos::View::initialization [star_kt_mirror] via memset
+ (ParFor)   0.000324 1 0.000324 0.000560 0.000210
+- Kokkos::View::initialization [rbuf_dv]
+ (ParFor)   0.000298 7 0.000043 0.000515 0.000193
+- vet_frefl_dep
+ (ParFor)   0.000267 20 0.000013 0.000461 0.000173
+- Kokkos::View::initialization [_mirror] via memset
+ (ParFor)   0.000261 72 0.000004 0.000451 0.000169
+- Kokkos::View::initialization [dr_c] via memset
+ (ParFor)   0.000257 40 0.000006 0.000445 0.000166
+- Kokkos::View::initialization [fcap_c] via memset
+ (ParFor)   0.000256 40 0.000006 0.000442 0.000165
+- Kokkos::View::initialization [cs_seamfs.x3f] via memset
+ (ParFor)   0.000254 2 0.000127 0.000439 0.000164
+- Kokkos::View::initialization [star_stw_cnt] via memset
+ (ParFor)   0.000252 40 0.000006 0.000436 0.000163
+- Kokkos::View::initialization [cs_seamfs.x1f] via memset
+ (ParFor)   0.000252 2 0.000126 0.000436 0.000163
+- Kokkos::View::initialization [cs_seamfs.x2f] via memset
+ (ParFor)   0.000250 1 0.000250 0.000432 0.000162
+- star_aref
+ (ParFor)   0.000240 1 0.000240 0.000415 0.000155
+- spcoord_add
+ (ParFor)   0.000233 1 0.000233 0.000403 0.000151
+- Kokkos::View::initialization [fofc_xc] via memset
+ (ParFor)   0.000232 40 0.000006 0.000402 0.000150
+- star_phi
+ (ParFor)   0.000219 1 0.000219 0.000378 0.000142
+- Kokkos::View::initialization [cln_hrrl_mirror] via memset
+ (ParFor)   0.000216 1 0.000216 0.000373 0.000140
+- star_phieff
+ (ParFor)   0.000215 1 0.000215 0.000372 0.000139
+- Kokkos::View::initialization [cln_hrr0_mirror] via memset
+ (ParFor)   0.000215 1 0.000215 0.000371 0.000139
+- Kokkos::View::initialization [vet_vgd_wslw] via memset
+ (ParFor)   0.000201 1 0.000201 0.000347 0.000130
+- Kokkos::View::initialization [cons] via memset
+ (ParFor)   0.000188 2 0.000094 0.000325 0.000122
+- Kokkos::View::initialization [cons1] via memset
+ (ParFor)   0.000185 2 0.000093 0.000320 0.000120
+- Kokkos::View::initialization [prim] via memset
+ (ParFor)   0.000185 2 0.000093 0.000320 0.000120
+- Kokkos::View::initialization [vet_vgd_wsl] via memset
+ (ParFor)   0.000184 1 0.000184 0.000318 0.000119
+- Kokkos::View::initialization [uflx.x1f] via memset
+ (ParFor)   0.000184 2 0.000092 0.000318 0.000119
+- Kokkos::View::initialization [uflx.x3f] via memset
+ (ParFor)   0.000184 2 0.000092 0.000318 0.000119
+- Kokkos::View::initialization [utest] via memset
+ (ParFor)   0.000184 2 0.000092 0.000318 0.000119
+- Kokkos::View::initialization [uflx.x2f] via memset
+ (ParFor)   0.000183 2 0.000092 0.000317 0.000118
+- vet_t2_ffct_fg
+ (ParFor)   0.000167 6 0.000028 0.000289 0.000108
+- Kokkos::View::initialization [x1rows] via memset
+ (ParFor)   0.000155 22 0.000007 0.000269 0.000101
+- nan_irange
+ (ParRed)   0.000150 1 0.000150 0.000260 0.000097
+- Kokkos::View::initialization [vet_u0] via memset
+ (ParFor)   0.000148 2 0.000074 0.000256 0.000096
+- Kokkos::View::initialization [vet_u1] via memset
+ (ParFor)   0.000147 2 0.000073 0.000254 0.000095
+- Kokkos::View::initialization [vet_frefla] via memset
+ (ParFor)   0.000136 20 0.000007 0.000235 0.000088
+- Kokkos::View::initialization [cln_gd_rf] via memset
+ (ParFor)   0.000131 1 0.000131 0.000226 0.000085
+- vet_hr_tdiw
+ (ParFor)   0.000129 1 0.000129 0.000223 0.000083
+- Kokkos::View::initialization [cln_mg] via memset
+ (ParFor)   0.000126 2 0.000063 0.000218 0.000082
+- Kokkos::View::initialization [rst-fax-in] via memset
+ (ParFor)   0.000121 1 0.000121 0.000209 0.000078
+- cln_hd_chk
+ (ParRed)   0.000106 1 0.000106 0.000183 0.000068
+- Kokkos::View::initialization [cln_hrrg] via memset
+ (ParFor)   0.000102 1 0.000102 0.000176 0.000066
+- Kokkos::View::initialization [cln_sgd1] via memset
+ (ParFor)   0.000102 2 0.000051 0.000176 0.000066
+- Kokkos::View::initialization [cln_sga0] via memset
+ (ParFor)   0.000102 2 0.000051 0.000176 0.000066
+- vet_hr_tds1n
+ (ParFor)   0.000100 4 0.000025 0.000173 0.000065
+- Kokkos::View::initialization [cln_sgd2] via memset
+ (ParFor)   0.000100 2 0.000050 0.000173 0.000065
+- Kokkos::View::initialization [cln_sga1] via memset
+ (ParFor)   0.000096 2 0.000048 0.000166 0.000062
+- Kokkos::View::initialization [cln_sgv] via memset
+ (ParFor)   0.000094 2 0.000047 0.000162 0.000061
+- cln_hcopy
+ (ParFor)   0.000090 2 0.000045 0.000156 0.000058
+- Kokkos::View::initialization [bin] via memset
+ (ParFor)   0.000080 14 0.000006 0.000138 0.000052
+- Kokkos::View::initialization [uin] via memset
+ (ParFor)   0.000078 14 0.000006 0.000135 0.000050
+- Kokkos::View::initialization [iin] via memset
+ (ParFor)   0.000076 14 0.000005 0.000131 0.000049
+- Kokkos::View::initialization [sbuf_dv_mirror]
+ (ParFor)   0.000076 7 0.000011 0.000131 0.000049
+- Kokkos::View::initialization [cln_gd_gl] via memset
+ (ParFor)   0.000073 1 0.000073 0.000126 0.000047
+- Kokkos::View::initialization [rbuf_dv_mirror]
+ (ParFor)   0.000072 7 0.000010 0.000125 0.000047
+- Kokkos::View::initialization [vcap_a] via memset
+ (ParFor)   0.000071 1 0.000071 0.000123 0.000046
+- cln_hback
+ (ParFor)   0.000071 2 0.000035 0.000122 0.000046
+- Kokkos::View::initialization [phi_cc] via memset
+ (ParFor)   0.000057 3 0.000019 0.000099 0.000037
+- Kokkos::View::initialization [cln_hdl_rbuf] via memset
+ (ParFor)   0.000057 1 0.000057 0.000099 0.000037
+- Kokkos::View::initialization [DualView::modified_flags] via memset
+ (ParFor)   0.000057 30 0.000002 0.000098 0.000037
+- Kokkos::View::initialization [x1rows_mirror] via memset
+ (ParFor)   0.000053 22 0.000002 0.000092 0.000034
+- Kokkos::View::initialization [phi_fc.x2f] via memset
+ (ParFor)   0.000052 2 0.000026 0.000090 0.000034
+- Kokkos::View::initialization [phi_fc.x1f] via memset
+ (ParFor)   0.000052 2 0.000026 0.000089 0.000033
+- Kokkos::View::initialization [volume] via memset
+ (ParFor)   0.000051 2 0.000026 0.000088 0.000033
+- Kokkos::View::initialization [dfl_f0.x1f] via memset
+ (ParFor)   0.000050 2 0.000025 0.000087 0.000033
+- Kokkos::View::initialization [z_ov_rC] via memset
+ (ParFor)   0.000050 2 0.000025 0.000087 0.000032
+- Kokkos::View::initialization [area.x3f] via memset
+ (ParFor)   0.000050 2 0.000025 0.000087 0.000032
+- Kokkos::View::initialization [phi_fc.x3f] via memset
+ (ParFor)   0.000050 2 0.000025 0.000087 0.000032
+- Kokkos::View::initialization [dfl_f0.x3f] via memset
+ (ParFor)   0.000049 2 0.000024 0.000084 0.000032
+- Kokkos::View::initialization [dx2] via memset
+ (ParFor)   0.000049 2 0.000024 0.000084 0.000032
+- Kokkos::View::initialization [dfl_f0.x2f] via memset
+ (ParFor)   0.000049 2 0.000024 0.000084 0.000032
+- Kokkos::View::initialization [dxf.x3f] via memset
+ (ParFor)   0.000049 2 0.000024 0.000084 0.000032
+- Kokkos::View::initialization [area.x2f] via memset
+ (ParFor)   0.000048 2 0.000024 0.000083 0.000031
+- Kokkos::View::initialization [dxf.x2f] via memset
+ (ParFor)   0.000048 2 0.000024 0.000083 0.000031
+- Kokkos::View::initialization [dxf.x1f] via memset
+ (ParFor)   0.000048 2 0.000024 0.000083 0.000031
+- Kokkos::View::initialization [area.x1f] via memset
+ (ParFor)   0.000048 2 0.000024 0.000083 0.000031
+- Kokkos::View::initialization [dx3] via memset
+ (ParFor)   0.000047 2 0.000024 0.000082 0.000031
+- Kokkos::View::initialization [x_ov_rD] via memset
+ (ParFor)   0.000047 2 0.000024 0.000082 0.000031
+- Kokkos::View::initialization [y_ov_rC] via memset
+ (ParFor)   0.000047 2 0.000023 0.000081 0.000030
+- Kokkos::View::initialization [fofc_cnt] via memset
+ (ParFor)   0.000047 2 0.000023 0.000081 0.000030
+- Kokkos::View::initialization [dx1] via memset
+ (ParFor)   0.000046 2 0.000023 0.000080 0.000030
+- Kokkos::View::initialization [fcap_lxx] via memset
+ (ParFor)   0.000045 1 0.000045 0.000078 0.000029
+- Kokkos::View::initialization [cln_pcrl] via memset
+ (ParFor)   0.000044 6 0.000007 0.000077 0.000029
+- Kokkos::View::initialization [phi_fc_wb] via memset
+ (ParFor)   0.000044 1 0.000044 0.000076 0.000029
+- Kokkos::View::initialization [phi_cc_wb] via memset
+ (ParFor)   0.000044 1 0.000044 0.000076 0.000028
+- Kokkos::View::initialization [cln_hdl_y] via memset
+ (ParFor)   0.000043 1 0.000043 0.000075 0.000028
+- Kokkos::View::initialization [cln_hdl_x] via memset
+ (ParFor)   0.000043 1 0.000043 0.000074 0.000028
+- Kokkos::View::initialization [cln_lzq] via memset
+ (ParFor)   0.000043 1 0.000043 0.000074 0.000028
+- Kokkos::View::initialization [vet_frefla_mirror] via memset
+ (ParFor)   0.000042 20 0.000002 0.000073 0.000027
+- Kokkos::View::initialization [fcap_lxi] via memset
+ (ParFor)   0.000042 1 0.000042 0.000073 0.000027
+- Kokkos::View::initialization [star_aref] via memset
+ (ParFor)   0.000042 1 0.000042 0.000073 0.000027
+- Kokkos::View::initialization [cln_lzw] via memset
+ (ParFor)   0.000042 1 0.000042 0.000073 0.000027
+- vet_vgd_trig
+ (ParFor)   0.000036 1 0.000036 0.000062 0.000023
+- Kokkos::View::initialization [star_T_mirror] via memset
+ (ParFor)   0.000034 1 0.000034 0.000059 0.000022
+- Kokkos::View::initialization [cln_hdl_sbuf] via memset
+ (ParFor)   0.000033 1 0.000033 0.000057 0.000021
+- hyd_dtdiag
+ (ParFor)   0.000030 1 0.000030 0.000052 0.000019
+- Kokkos::View::initialization [iin_mirror] via memset
+ (ParFor)   0.000025 14 0.000002 0.000043 0.000016
+- Kokkos::View::initialization [bin_mirror] via memset
+ (ParFor)   0.000024 14 0.000002 0.000042 0.000016
+- Kokkos::View::initialization [uin_mirror] via memset
+ (ParFor)   0.000022 14 0.000002 0.000039 0.000014
+- Kokkos::View::initialization [cln_hdl_ld] via memset
+ (ParFor)   0.000022 1 0.000022 0.000038 0.000014
+- Kokkos::View::initialization [cln_hdl_sdx] via memset
+ (ParFor)   0.000021 2 0.000010 0.000036 0.000014
+- Kokkos::View::initialization [cln_hdl_rdx] via memset
+ (ParFor)   0.000020 2 0.000010 0.000035 0.000013
+- Kokkos::View::initialization [fofc] via memset
+ (ParFor)   0.000020 2 0.000010 0.000034 0.000013
+- Kokkos::View::initialization [HistSums_row] via memset
+ (ParFor)   0.000019 1 0.000019 0.000033 0.000012
+- Kokkos::View::initialization [cln_hdl_so] via memset
+ (ParFor)   0.000018 1 0.000018 0.000031 0.000012
+- Kokkos::View::initialization [fc_outvar.x2f] via memset
+ (ParFor)   0.000015 8 0.000002 0.000026 0.000010
+- Kokkos::View::initialization [cln_pcrl_mirror] via memset
+ (ParFor)   0.000015 6 0.000003 0.000026 0.000010
+- Kokkos::View::initialization [star_hist_row] via memset
+ (ParFor)   0.000015 1 0.000015 0.000026 0.000010
+- Kokkos::View::initialization [vet_vgd_tab_w] via memset
+ (ParFor)   0.000015 1 0.000015 0.000026 0.000010
+- Kokkos::View::initialization [fc_outvar.x3f] via memset
+ (ParFor)   0.000015 8 0.000002 0.000026 0.000010
+- Kokkos::View::initialization [cln_hrrs] via memset
+ (ParFor)   0.000014 1 0.000014 0.000024 0.000009
+- Kokkos::View::initialization [star_hflx_row] via memset
+ (ParFor)   0.000014 1 0.000014 0.000024 0.000009
+- Kokkos::View::initialization [fc_outvar.x1f] via memset
+ (ParFor)   0.000014 8 0.000002 0.000024 0.000009
+- Kokkos::View::initialization [cln_hrr0] via memset
+ (ParFor)   0.000013 1 0.000013 0.000023 0.000008
+- Kokkos::View::initialization [star_phieff] via memset
+ (ParFor)   0.000013 1 0.000013 0.000023 0.000008
+- Kokkos::View::initialization [vet_vgd_body] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [x1v] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [vet_vgd_wsl_l] via memset
+ (ParFor)   0.000012 1 0.000012 0.000021 0.000008
+- Kokkos::View::initialization [sp_wrap_pairs] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [cln_hrrp] via memset
+ (ParFor)   0.000012 1 0.000012 0.000021 0.000008
+- Kokkos::View::initialization [star_E] via memset
+ (ParFor)   0.000012 1 0.000012 0.000021 0.000008
+- Kokkos::View::initialization [xx1f] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [x2v] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [cln_posl] via memset
+ (ParFor)   0.000012 1 0.000012 0.000021 0.000008
+- Kokkos::View::initialization [d] via memset
+ (ParFor)   0.000012 2 0.000006 0.000021 0.000008
+- Kokkos::View::initialization [cln_hdl_ro] via memset
+ (ParFor)   0.000011 1 0.000011 0.000019 0.000007
+- Kokkos::View::initialization [cln_hdl_sf] via memset
+ (ParFor)   0.000011 1 0.000011 0.000019 0.000007
+- Kokkos::View::initialization [cln_sgtg] via memset
+ (ParFor)   0.000011 1 0.000011 0.000019 0.000007
+- Kokkos::View::initialization [cln_hdl_sc] via memset
+ (ParFor)   0.000011 1 0.000011 0.000019 0.000007
+- Kokkos::View::initialization [xx2f] via memset
+ (ParFor)   0.000011 2 0.000005 0.000019 0.000007
+- Kokkos::View::initialization [vet_uflx.x3f] via memset
+ (ParFor)   0.000011 2 0.000005 0.000019 0.000007
+- Kokkos::View::initialization [cln_hdl_rd] via memset
+ (ParFor)   0.000011 1 0.000011 0.000019 0.000007
+- Kokkos::View::initialization [vet_frefl] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_rc] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [vet_uflx.x2f] via memset
+ (ParFor)   0.000010 2 0.000005 0.000017 0.000006
+- Kokkos::View::initialization [star_kt] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [vet_uflx.x1f] via memset
+ (ParFor)   0.000010 2 0.000005 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_lf] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_rf] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_ldp] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_ls] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [xx3f] via memset
+ (ParFor)   0.000010 2 0.000005 0.000017 0.000006
+- Kokkos::View::initialization [cln_csl] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hdl_sdp] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hrrv] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [cln_hrrb] via memset
+ (ParFor)   0.000010 1 0.000010 0.000017 0.000006
+- Kokkos::View::initialization [x3v] via memset
+ (ParFor)   0.000010 2 0.000005 0.000017 0.000006
+- Kokkos::View::initialization [star_F] via memset
+ (ParFor)   0.000009 1 0.000009 0.000016 0.000006
+- Kokkos::View::initialization [star_T] via memset
+ (ParFor)   0.000009 1 0.000009 0.000015 0.000006
+- Kokkos::View::initialization [cln_hrrl] via memset
+ (ParFor)   0.000009 1 0.000009 0.000015 0.000006
+- Kokkos::View::initialization [cln_sgx] via memset
+ (ParFor)   0.000008 1 0.000008 0.000014 0.000005
+- Kokkos::View::initialization [mb_gid] via memset
+ (ParFor)   0.000008 1 0.000008 0.000014 0.000005
+- Kokkos::View::initialization [ru] via memset
+ (ParFor)   0.000007 1 0.000007 0.000012 0.000005
+- Kokkos::View::initialization [vet_hr_tdwi] via memset
+ (ParFor)   0.000007 1 0.000007 0.000012 0.000005
+- Kokkos::View::initialization [vet_vgd_hxb_oc] via memset
+ (ParFor)   0.000007 1 0.000007 0.000012 0.000005
+- Kokkos::View::initialization [vet_frefl_blk] via memset
+ (ParFor)   0.000007 1 0.000007 0.000012 0.000005
+- Kokkos::View::initialization [cln_posd] via memset
+ (ParFor)   0.000007 1 0.000007 0.000012 0.000004
+- Kokkos::View::initialization [sin_cell] via memset
+ (ParFor)   0.000006 1 0.000006 0.000011 0.000004
+- Kokkos::View::initialization [presfwb.x3f] via memset
+ (ParFor)   0.000006 1 0.000006 0.000011 0.000004
+- Kokkos::View::initialization [primfwb.x2f] via memset
+ (ParFor)   0.000006 1 0.000006 0.000011 0.000004
+- Kokkos::View::initialization [star_hist_blk] via memset
+ (ParFor)   0.000006 1 0.000006 0.000011 0.000004
+- Kokkos::View::initialization [vet_vgd_hxb_pst] via memset
+ (ParFor)   0.000006 1 0.000006 0.000011 0.000004
+- Kokkos::View::initialization [HistSums_blk] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [star_hflx_blk] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [x1glob] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [vet_gd_wall_sym] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [phi_fc] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [vet_vgd_hxb_pds] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [vet_vgd_hxb_pcs] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [vet_vgd_hxb_pci] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [vet_vgd_edn] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [sp_phi_k0] via memset
+ (ParFor)   0.000006 1 0.000006 0.000010 0.000004
+- Kokkos::View::initialization [primwb] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [sin_face_xi] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [sp_glob_lev] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [primfwb.x1f] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [sin_face_eta] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [primfwb.x3f] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [presfwb.x1f] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [areae.x3e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [preswb] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [mbsize] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [areae.x2e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [areae.x1e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [mbbcs] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [ccons] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [presfwb.x2f] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [vet_coarse_u0] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [mb_panel] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [mb_lev] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [conswb] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [cos_cell] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [cos_face_eta] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [cos_face_xi] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [cprim] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [excision_flux] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [excision_floor] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [dxe.x3e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [dxe.x2e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [dxe.x1e] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [vet_gd_theta_seam_sym] via memset
+ (ParFor)   0.000005 1 0.000005 0.000009 0.000003
+- Kokkos::View::initialization [sp_wrap_pairs_mirror] via memset
+ (ParFor)   0.000004 2 0.000002 0.000007 0.000003
+- Kokkos::View::initialization [vet_vgd_hxb_hb] via memset
+ (ParFor)   0.000003 1 0.000003 0.000005 0.000002
+- Kokkos::View::initialization [vet_vgd_pin_cnt] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [vet_vgd_tab_dir] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [rst-fc-in.x2f] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [vet_vgd_hxb_sp] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [sp_phi_k0_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [sp_glob_lev_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [rst-fc-in.x1f] via memset
+ (ParFor)   0.000002 1 0.000002 0.000004 0.000001
+- Kokkos::View::initialization [vet_vgd_hxb_pds_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_gd_theta_seam_sym_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_gd_wall_sym_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_lay_part_h] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_vgd_hxb_pci_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_vgd_hxb_pcs_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [vet_vgd_hxb_pst_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [mb_panel_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [rst-fc-in.x3f] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [mb_lev_mirror] via memset
+ (ParFor)   0.000002 1 0.000002 0.000003 0.000001
+- Kokkos::View::initialization [mb_gid_mirror] via memset
+ (ParFor)   0.000001 1 0.000001 0.000002 0.000001
+- Kokkos::View::initialization [x1glob_mirror] via memset
+ (ParFor)   0.000001 1 0.000001 0.000002 0.000001
+- Kokkos::View::initialization [mbsize_mirror] via memset
+ (ParFor)   0.000001 1 0.000001 0.000002 0.000001
+- Kokkos::View::initialization [mbbcs_mirror] via memset
+ (ParFor)   0.000001 1 0.000001 0.000002 0.000001
+
+-------------------------------------------------------------------------
+Summary:
+
+Total Execution Time (incl. Kokkos + non-Kokkos):                 154.59759 seconds
+Total Time in Kokkos kernels:                                      57.84717 seconds
+   -> Time outside Kokkos kernels:                                 96.75042 seconds
+   -> Percentage in Kokkos kernels:                                   37.42 %
+Total Calls to Kokkos Kernels:                                       238225
+-------------------------------------------------------------------------
+

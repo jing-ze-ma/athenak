@@ -1,0 +1,3 @@
+2026-12-07 16:19:12 pass B run 3 (bsg fresh, 1 H200; run 3 = bsg_sp = bsg deck + KGPU) arm P1 athena_hrfPF1_8a3a4ac4e BIN 6fd7564438de739b01f242c31fbf2558 prov 8a3a4ac4e44b3d853bbb21cda90530725ab19ac9 K: meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/ndiag=1 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 job/final_restart=false tool kp_kernel_timer rank 0
+T0 1796689152.485880418 try 1
+2026-12-07 16:20:59 rc=1 end:  CW 0 FATAL 1 DT_RETRY 0 last: elapsed=7.827141e+01 cycle=0 time=0.000000e+00 dt=8.271448e+01
