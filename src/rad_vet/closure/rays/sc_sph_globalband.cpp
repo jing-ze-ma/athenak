@@ -279,7 +279,10 @@ void RadiationVet::ScGlobalBandInit() {
     Kokkos::deep_copy(vgd_phc, ph_h);
   }
   // compact global band (vet_gd_halo_compact > 0, MPI band); kept lists per direction set
-  vgd_gbc = (vgd_hcomp > 0) && vgd_hmpi;
+  // (the full sphere with several MeshBlocks along x1: the dense lists; its kept lists
+  // have no level gate, which only the raw band's read marks give: 3+ ranks read other
+  // levels' values)
+  vgd_gbc = (vgd_hcomp > 0) && vgd_hmpi && (vgd_raw || vgd_nb1 == 1);
   if (vgd_gbc) {
     const int n = vgd_n;
     Kokkos::realloc(vgd_gbjs, std::max(vgd_csnsnd, 1), 3);
