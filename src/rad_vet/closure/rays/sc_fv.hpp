@@ -13,6 +13,7 @@
 #include "athena.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
 
 namespace radvet {
 
@@ -21,6 +22,7 @@ struct ScFv {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
   DvceArray5D<Real> cs, iw;   // ln chi, ln S (band); the rays' state E, F
+  DvceArray5D<Real> bv;       // a moving gas's beta (VetRayBeta; dop)
   DvceArray2D<Real> dir;
   DvceArray4D<Real> bmi;      // the inner x1 face's beams (ImplBeamInit)
   Kokkos::Array<int, 4> bmr;
@@ -28,7 +30,7 @@ struct ScFv {
   Kokkos::Array<int, 3> nx;
   Kokkos::Array<bool, 3> per;
   int is = 0, js = 0, ks = 0, i0 = 0, wb = 0, nax = 2, bmn = 0;   // (i0: vgd_scut)
-  bool emi = false, bfc = false, slp = true;
+  bool emi = false, bfc = false, slp = true, dop = false;
   Real iemit = 0.0, ihi = 0.0, alpha = 0.0, ic = 1.0;
 
   KOKKOS_INLINE_FUNCTION
@@ -39,6 +41,13 @@ struct ScFv {
   Real Chi(const int c[3]) const {return exp(cs(0,0,c[2] + wb,c[1] + wb,c[0] + is));}
   KOKKOS_INLINE_FUNCTION
   Real S(const int c[3]) const {return exp(cs(0,1,c[2] + wb,c[1] + wb,c[0] + is));}
+  // a moving gas: direction d sees chi Gamma and S Gamma^-4 (ScGam, ScGam4)
+  KOKKOS_INLINE_FUNCTION
+  Real Gam(const int d, const int c[3], const bool s4) const {
+    const int k = c[2] + ks, j = c[1] + js, i = c[0] + is;
+    return s4 ? ScGam4(bv, dop, 0, k, j, i, dir(d,0), dir(d,1), dir(d,2))
+              : ScGam(bv, dop, 0, k, j, i, dir(d,0), dir(d,1), dir(d,2));
+  }
   // the neighbour of c on side hi of axis a; false at a mesh face (x1, open) or the cut
   KOKKOS_INLINE_FUNCTION
   bool Nb(const int a, const int hi, int c[3]) const {
@@ -111,9 +120,9 @@ struct ScFv {
     const int c[3] = {(nv[0] < 0.0) ? nx[0] - 1 - a1 : i0 + a1,
                       (nv[1] < 0.0) ? nx[1] - 1 - a2 : a2,
                       (nv[2] < 0.0) ? nx[2] - 1 - a3 : a3};
-    const Real chi = Chi(c);
+    const Real chi = Chi(c)*Gam(d, c, false);
     const int kb = c[2] + wb, jb = c[1] + wb, ib = c[0] + is;
-    const Real s0 = S(c), g = td.In(s0, 0, d, kb, jb, ib);
+    const Real s0 = S(c)*Gam(d, c, true), g = td.In(s0, 0, d, kb, jb, ib);
     Real iv = g;
     if (!(td.q < 0.0)) {
       const Real num = chi*s0 + td.q*g, den = td.q + chi;
@@ -171,8 +180,9 @@ struct ScFv {
     Real v = iemit;
     if (!emi) {
       const int b[3] = {i0 + 1, c[1], c[2]};
-      const Real s0 = S(c), sb = S(b);
-      v = fmax((bfc ? 1.5*s0 - 0.5*sb : s0) + fabs(dir(d,0))*(s0 - sb)/(dx[0]*Chi(c)),
+      const Real s0 = S(c)*Gam(d, c, true), sb = S(b)*Gam(d, b, true);
+      const Real ch = Chi(c)*Gam(d, c, false);
+      v = fmax((bfc ? 1.5*s0 - 0.5*sb : s0) + fabs(dir(d,0))*(s0 - sb)/(dx[0]*ch),
                0.0);
     }
     for (int q = 0; q < bmn; ++q) {

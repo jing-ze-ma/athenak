@@ -55,13 +55,15 @@ void RadiationVet::ScFvMake(ScFv &f) {
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
   need(pm->nmb_total == 1 && global_variable::nranks == 1, " one MeshBlock;");
   need(!cln_ring, " ring = off;");
-  need(!vet_x1per && ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT,
-       " open x1 faces;");
+  need(ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT,
+       " open or periodic x1 faces;");
   if (!lack.empty()) RadVetFatal("<rad_vet>/ray_fv (study) needs:" + lack);
   f.vi = vgd_i;
   f.td = ScTd();
   f.cs = vgd_cs;
   f.iw = iw;
+  f.bv = vray_bf;
+  f.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   f.dir = vgd_dir;
   f.bmi = ibm_i;
   f.bmn = ibm_nr;
@@ -69,7 +71,7 @@ void RadiationVet::ScFvMake(ScFv &f) {
   auto &sz = pmy_pack->pmb->mb_size.h_view(0);
   f.dx = {sz.dx1, sz.dx2, sz.dx3};
   f.nx = {indcs.nx1, indcs.nx2, indcs.nx3};
-  f.per = {false, !vet_x2open, !vet_x3open};
+  f.per = {vet_x1per, !vet_x2open, !vet_x3open};
   f.is = indcs.is;
   f.js = indcs.js;
   f.ks = indcs.ks;
