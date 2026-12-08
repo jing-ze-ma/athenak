@@ -336,24 +336,25 @@ void RadiationVet::WriteBack() {
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
     Real e = x.w(m,CLW_X,k,j,i);
+    auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: on r_hat)
+      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+      if (x.cub) CsFrame(x, m, k, j, i, q);
+      return q[0][0]*v[0] + q[0][1]*v[1] + q[0][2]*v[2];
+    };
     if (lvs) {
       Real dr[3], mg[3];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
       if (lph) {
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dr[n]/h;
       } else {   // (x1 shells: the radial force density, as the feedback write-back's)
-        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-        if (x.cub) CsFrame(x, m, k, j, i, q);
-        fr(m,1,k,j,i) = (q[0][0]*dr[0] + q[0][1]*dr[1] + q[0][2]*dr[2])/h;
+        fr(m,1,k,j,i) = rad(dr)/h;
       }
     }
     if (mdc) {
       Real dr[3], mg[3], cf[2];
       CellMomentumChange(xh, CLW_X, m, k, j, i, dr, mg);
       const Real d = uh(m,IDN,k,j,i), s = (phc(m,k,j,i) > phx) ? 0.0 : 1.0/(h*d);
-      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-      if (x.cub) CsFrame(x, m, k, j, i, q);   // (cs: dr Cartesian; x1 walk: dr.r_hat)
-      const Real dr1 = q[0][0]*dr[0] + q[0][1]*dr[1] + q[0][2]*dr[2];
+      const Real dr1 = rad(dr);   // (cs: dr Cartesian; the x1 walk takes dr.r_hat)
       for (int n = 0; n < 3; ++n) {
         fr(m,n,k,j,i) = s*dr[n];
         fr(m,3+2*n,k,j,i) = fr(m,4+2*n,k,j,i) = 0.0;
@@ -394,9 +395,7 @@ void RadiationVet::WriteBack() {
       if (lvl && lph) {   // (wb_level_bins = phi: the vector)
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
       } else if (lvl) {
-        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-        if (x.cub) CsFrame(x, m, k, j, i, q);
-        fr(m,1,k,j,i) = (q[0][0]*dm[0] + q[0][1]*dm[1] + q[0][2]*dm[2])/h;
+        fr(m,1,k,j,i) = rad(dm)/h;
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
