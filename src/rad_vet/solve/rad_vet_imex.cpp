@@ -358,6 +358,7 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
   }
   FluxMemoryKeep(false);
   RayHistory(false);
+  HrTdRedo();
   cln_lzp = cln_lzr[4] = 0.0;   // (the L_z ledger: the failed stages' pending, LzBook)
   t2_fail = false;
   t2_ok = false;

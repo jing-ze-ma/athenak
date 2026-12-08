@@ -493,7 +493,29 @@ void RadiationVet::HrTdInit() {
     }
     ScTopCopy();
   }
+  if (rf) {
+    hr_rcyc = pm->ncycle;
+    hr_rta = vgd_tda;
+    if (cln_top.is_allocated()) {
+      hr_rtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
+      Kokkos::deep_copy(hr_rtop, cln_top);
+    }
+  }
   vgd_tdr = DvceArray5D<Real>();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRedo
+//! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
+//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit)
+
+void RadiationVet::HrTdRedo() {
+  if (hr_rcyc != pmy_pack->pmesh->ncycle) return;
+  vgd_tda = hr_rta;
+  if (hr_rtop.is_allocated()) {
+    cln_top = DvceArray5D<Real>("cln_top", hr_rtop.layout());
+    Kokkos::deep_copy(cln_top, hr_rtop);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -525,6 +547,8 @@ void RadiationVet::HrTdAccept() {
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   hr_tds2ok = false;
+  hr_rcyc = -1;
+  hr_rtop = DvceArray5D<Real>();
   if (hr_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));

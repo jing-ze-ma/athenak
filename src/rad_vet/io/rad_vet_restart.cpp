@@ -650,6 +650,7 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
 
 void RadiationVet::DtRetryAfterRestore() {
   FluxMemoryRetry(false);
+  HrTdRedo();
   if (cln_ien.is_allocated()) {   // (extrap1: iw's E^n, DtRetryQuiesce)
     auto AL = Kokkos::ALL;
     Kokkos::deep_copy(Kokkos::subview(iw, AL, VET_IW_EN, AL, AL, AL), cln_ien);

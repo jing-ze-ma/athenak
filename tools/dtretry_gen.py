@@ -51,6 +51,8 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # DevCopy rewrites a slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
 # vgd_tabh.mt: ScTabCompute's scratch, remade each call (55 -> 3 ms per checkpoint on AC64, ISOLAY2 A2)
 # std::unique_ptr members (cln_hpb, cln_hpw): owned objects made at first use and kept, never copied
+# hr_rtop / hr_rta / hr_rcyc: a restart's first-step load of cln_top and vgd_tda (HrTdInit), loaded after the
+# checkpoints, which a redo of that step takes again (HrTdRedo): not rolled back
 # vgd_tdr: the restart's staged TD I^n (HrTdRst), consumed and freed by the first build; a checkpoint's handle would keep
 # its 2-3 GB alive past the first step after a restart (scratch: a retry of that step re-reads vgd_tds, not vgd_tdr)
 # vgd_ipc_poff/roff/pcap/grow/rneed/dcap (+ the kfr/nmpi reports): the CUDA IPC regions' bounds, which the peers share; kept
@@ -66,7 +68,7 @@ SKIP_NAMES = {'hi_seq', 'cln_pcrl', 'cln_fwr', 'cln_sgv', 'cln_sga0', 'cln_sga1'
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
               'vgd_tds', 'vgd_tdp', 'vgd_tdh', 'vgd_tdr',
-              'hr_c0b', 'hr_c0n'}   # (hrflux ClosureRedo: carried from the attempt into its redo)   # (hrflux_rays_td: changed only once a step is accepted, HrTdAccept)
+              'hr_c0b', 'hr_c0n', 'hr_rtop', 'hr_rta', 'hr_rcyc'}   # (hrflux ClosureRedo: carried from the attempt into its redo)   # (hrflux_rays_td: changed only once a step is accepted, HrTdAccept)
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):

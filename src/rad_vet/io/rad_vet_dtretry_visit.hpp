@@ -866,6 +866,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   hr_rtop : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   hr_rta : Real (protocol counter, kept monotonic)
+//   hr_rcyc : int (protocol counter, kept monotonic)
 //   pmy_pack : MeshBlockPack *
 
 #endif  // RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_

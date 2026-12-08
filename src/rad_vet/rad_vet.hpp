@@ -1597,6 +1597,12 @@ class RadiationVet {
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
   DvceArray5D<Real> vgd_tdr;   // the restart's cell-sized channels (HrTdRst)
+  // a restart's first step: cln_top and vgd_tda as its first build loaded them
+  // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
+  DvceArray5D<Real> hr_rtop;
+  Real hr_rta = 0.0;
+  int hr_rcyc = -1;
+  void HrTdRedo();
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();
