@@ -8,7 +8,7 @@
 //!
 //!  called from: rad_vet_tasks.cpp, driver/driver.cpp
 //!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_gas.cpp, rad_vet_geometry.cpp,
-//!    rad_vet_init.cpp, rad_vet_tasks.cpp
+//!    rad_vet_init.cpp, rad_vet_reference.cpp, rad_vet_tasks.cpp
 
 #include <math.h>
 
