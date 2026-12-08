@@ -330,6 +330,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
     if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
+    // the sp inward rays' foot as the exact photon remap (closure/rays/sc_overlap.hpp)
+    if (vgd_on) {vgd_xfoot = pin->GetOrAddBoolean("rad_vet", "ray_foot_exact", false);}
     // vet_col_lat_cut_thin (RayCut)
   }
   }

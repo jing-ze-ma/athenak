@@ -78,6 +78,30 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto wsd_ = vgd_wsd;
   const int c2w_ = indcs.nx2 + 2*wb;
   const int xr_ = vgd_xr;   // reads beyond the 2x2 stencil (rad_vet.hpp)
+  // the exact curved foot (rad_vet/ray_foot_exact, sc_overlap.hpp)
+  const bool xft_ = !VET_VGD_SWEEP_SLAB && vgd_xfoot;
+  // its facet nodes over the band (unit radius; sc_overlap.hpp)
+  static DvceArray4D<Real> *ovnp = new DvceArray4D<Real>();   // (never freed)
+  if (xft_) {
+    if (ovnp->extent_int(0) != nmb1 + 1 || ovnp->extent_int(2) != c2w_ - 1) {
+      Kokkos::realloc(*ovnp, nmb1 + 1, nx3b + 2*wb - 1, c2w_ - 1, 3);
+    }
+    auto on = *ovnp;
+    const bool sth = vgd_sth, gph = vgd_gband;
+    auto thn = vgd_thn;
+    auto phc = vgd_phc;
+    const ScLG lg = vgd_lg;
+    auto &mbs = pmy_pack->pmb->mb_size;
+    par_for("vgd_ovn", DevExeSpace(), 0, nmb1, 0, nx3b + 2*wb - 2, 0, c2w_ - 2,
+    KOKKOS_LAMBDA(const int m, const int kb, const int jb) {
+      auto th = [&](const int jj) {return sth ? thn(m,jj) : lg.Th(mbs, m, jj, wb);};
+      auto ph = [&](const int kk) {return gph ? phc(m,kk) : lg.Ph(mbs, m, kk, wb);};
+      Real v[3];
+      ScOvNode(th(jb), th(jb + 1), ph(kb), ph(kb + 1), v);
+      for (int c = 0; c < 3; ++c) {on(m,kb,jb,c) = v[c];}
+    });
+  }
+  auto ovn_ = *ovnp;
   // Cartesian slab (ScSlabSelect, VET_VGD_SWEEP_SLAB): x1 plays r, constant foot offsets
   // per direction
   const int slbc_ = VET_VGD_SWEEP_SLAB ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)

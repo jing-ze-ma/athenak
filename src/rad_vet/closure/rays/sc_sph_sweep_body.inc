@@ -357,6 +357,160 @@
               bdone = true;
             }
 #endif
+            // exact foot (sc_overlap.hpp; 3-D, inward rays): the reader's facet remapped
+            // from the inward facets of shell i + 1 it covers (ivx; else -1)
+            Real ivx = -1.0;
+#if !VET_VGD_SWEEP_SLAB
+            if (xft_ && inw && nx3b > 1 && !bdone) {
+              const ScOvPlane pl(nx, ny, nz);
+              const Real rdk = cx1v(m,i+1);
+              auto fct = [&](const Real rr, const int kk, const int jj) {
+                return pl.Facet(rr, [&](const int e, const int c) {
+                  return ovn_(m,kk - 1 + ((e >= 2) ? 1 : 0),
+                              jj - 1 + ((e == 1 || e == 2) ? 1 : 0),c);
+                });
+              };
+              const ScOvPoly qc = fct(r, k, j);
+              const Real aq = qc.Area();
+              auto inwin = [&](const int kk, const int jj) {
+                return kk >= ((klo_ > 1) ? klo_ : 1) && kk <= khi_ + 1 &&
+                       kk <= nx3b + 2*wb - 2 && jj >= ((jlo_ > 1) ? jlo_ : 1) &&
+                       jj <= jhi_ + 1 && jj <= c2w_ - 2;
+              };
+              auto inb = [&](const int kk, const int jj) {
+                return kk < wb || kk >= wb + nx3b || jj < wb || jj >= wb + nx2b;
+              };
+              // fast path: the 3 x 3 facets around the stencil corner nearest the foot,
+              // their 16 nodes projected once; exact when they cover the reader (the
+              // inward facets tile the silhouette)
+              const int kc = (uk < 0.5) ? k0 : k1, jc = (uj < 0.5) ? j0 : j1;
+              const bool win = inwin(kc - 1, jc - 1) && inwin(kc + 1, jc + 1);
+              if (dfr && (!win || inb(kc - 1, jc - 1) || inb(kc + 1, jc + 1))) {
+                dfd = true;
+                return 0.0;
+              }
+              Real sa = 0.0, sv = 0.0;
+              if (win) {
+                Real px[16], py[16];
+                for (int q = 0; q < 16; ++q) {
+                  const int kn = kc - 2 + q/4, jn = jc - 2 + q%4;
+                  px[q] = rdk*(pl.a[0]*ovn_(m,kn,jn,0) + pl.a[1]*ovn_(m,kn,jn,1) +
+                               pl.a[2]*ovn_(m,kn,jn,2));
+                  py[q] = rdk*(pl.b[0]*ovn_(m,kn,jn,0) + pl.b[1]*ovn_(m,kn,jn,1) +
+                               pl.b[2]*ovn_(m,kn,jn,2));
+                }
+                for (int w = 0; w < 9; ++w) {
+                  const int kk = kc - 1 + w/3, jj = jc - 1 + w%3;
+                  if (mrq(kk,jj) != 0) {continue;}
+                  ScOvPoly fu;
+                  fu.n = 4;
+                  for (int e = 0; e < 4; ++e) {
+                    const int q = 4*(w/3 + ((e >= 2) ? 1 : 0)) + w%3 +
+                                  ((e == 1 || e == 2) ? 1 : 0);
+                    fu.x[e] = px[q];
+                    fu.y[e] = py[q];
+                  }
+                  fu.Ccw();
+                  if (qc.Apart(fu)) {continue;}
+                  ScOvPoly o = qc;
+                  o.Clip(fu);
+                  const Real a = o.Area();
+                  if (a > 0.0) {
+                    sa += a;
+                    sv += a*rd(kk,jj,i+1);
+                  }
+                }
+              }
+              // else (polar rows): an exact flood fill over the edge neighbours of every
+              // facet met (the facets meeting a convex region are edge-connected), seeded
+              // by the stencil (pass 0), then around the reader's four vertices
+              if (!(fabs(sa - aq) <= 1.0e-11*aq)) {
+                // the inward cell under the plane point (u, v) (index chart of this cell)
+                auto cell = [&](Real u, Real v, int &kc2, int &jc2) {
+                  const Real pp = u*u + v*v;
+                  if (pp > rdk*rdk) {u *= rdk/sqrt(pp); v *= rdk/sqrt(pp);}
+                  const Real h = -sqrt(fmax(rdk*rdk - u*u - v*v, 0.0));
+                  const Real xv = u*pl.a[0] + v*pl.b[0] + h*nx;
+                  const Real yv = u*pl.a[1] + v*pl.b[1] + h*ny;
+                  const Real zv = u*pl.a[2] + v*pl.b[2] + h*nz;
+                  Real tv = acos(fmin(fmax(zv/sqrt(xv*xv + yv*yv + zv*zv), -1.0), 1.0));
+                  Real dv = atan2(yv, xv) - ph;
+                  dv -= twopi*floor((dv + M_PI)/twopi);
+                  ScPoleChart(pol_, th, tv, dv);
+                  jc2 = static_cast<int>(floor(0.5 + (sth_ ?
+                                                      ScThFj(thn_, m, j, tv, c2w_) :
+                                                      j + (tv - th)/lg_.Dx2(mbsize, m))));
+                  kc2 = static_cast<int>(floor(0.5 + k + dv/lg_.Dx3(mbsize, m)));
+                };
+                auto thq = [&](const int jj) {
+                  return sth_ ? thn_(m,jj) : lg_.Th(mbsize, m, jj, js);
+                };
+                // full sphere: a cell behind a pole (extended chart) is the cell nh3
+                // columns on with the mirrored row; the window holds one of the two
+                const int nh3 = static_cast<int>(floor(M_PI/lg_.Dx3(mbsize, m) + 0.5));
+                auto mir = [&](const int jj) {
+                  const Real t = thq(jj), tr = (t < 0.5*M_PI) ? -t : (2.0*M_PI - t);
+                  const int s = (tr > t) ? 1 : -1;
+                  for (int jr = jj; jr >= 0 && jr <= c2w_ - 1; jr += s) {
+                    if (fabs(thq(jr) - tr) < 1.0e-9) {return jr;}
+                  }
+                  return -1;
+                };
+                constexpr int NQ = 96;
+                bool xb = false;   // (a cell of the band met: the interior launch defers)
+                for (int ps = 0; ps < 2; ++ps) {
+                  int vk[NQ], vj[NQ], vy[NQ];
+                  int nv = 0;
+                  auto push = [&](int kk, int jj) {
+                    if (pol_ && !inwin(kk, jj) && jj >= 0 && jj <= c2w_ - 1) {
+                      jj = mir(jj);
+                      kk += (kk > k) ? -nh3 : nh3;
+                    }
+                    if (!inwin(kk, jj) || mrq(kk,jj) != 0) {return;}
+                    xb = xb || inb(kk, jj);
+                    // key: the real cell (row, column modulo the ring)
+                    const Real tj = thq(jj);
+                    const bool fl = pol_ && (tj < 0.0 || tj > M_PI);
+                    int kr = fl ? (kk + nh3) : kk;
+                    const int jr = fl ? mir(jj) : jj;
+                    if (pol_) {kr = ((kr - k) % (2*nh3) + 2*nh3) % (2*nh3);}
+                    const int y = jr*4096 + kr;
+                    for (int q = 0; q < nv; ++q) {if (vy[q] == y) {return;}}
+                    if (nv < NQ) {vk[nv] = kk; vj[nv] = jj; vy[nv++] = y;}
+                  };
+                  for (int q = 0; q < 4 && ps == 0; ++q) {push(st4.K(q), st4.J(q));}
+                  for (int e = 0; e < 4 && ps == 1; ++e) {
+                    int kc2, jc2;
+                    cell(qc.x[e], qc.y[e], kc2, jc2);
+                    for (int q = 0; q < 9; ++q) {push(kc2 + q % 3 - 1, jc2 + q/3 - 1);}
+                  }
+                  sa = 0.0;
+                  sv = 0.0;
+                  for (int q = 0; q < nv; ++q) {
+                    const int kk = vk[q], jj = vj[q];
+                    const ScOvPoly fu = fct(rdk, kk, jj);
+                    if (qc.Apart(fu)) {continue;}
+                    ScOvPoly o = qc;
+                    o.Clip(fu);
+                    const Real a = o.Area();
+                    if (!(a > 0.0)) {continue;}
+                    if (!(dfr && xb)) {sv += a*rd(kk,jj,i+1);}
+                    sa += a;
+                    push(kk - 1, jj);
+                    push(kk + 1, jj);
+                    push(kk, jj - 1);
+                    push(kk, jj + 1);
+                  }
+                  if (sa >= aq*(1.0 - 1.0e-11)) {break;}
+                }
+                if (dfr && xb) {
+                  dfd = true;
+                  return 0.0;
+                }
+              }
+              if (aq > 0.0) {ivx = sv/aq;}
+            }
+#endif
             if (bdone) {
               // segment from the theta wall
             } else if (typ == 2 && (emi || psrc)) {
@@ -498,7 +652,7 @@
               };
 #endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fI4, ok, all);
+              const Real ivu = (ivx >= 0.0) ? ivx : ScUpwindI(st4, fI4, ok, all);
               auto lin = [&](const int c) {
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
@@ -530,7 +684,11 @@
 #else
               auto fIs = fI4;
 #endif
-              iv = ScSegFinish(st4, fIs, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              // (the exact foot: every stencil corner's segment starts from its value)
+              auto fIx = [&](const int kk, const int jj) -> Real {
+                return (ivx >= 0.0) ? ivx : fIs(kk, jj);
+              };
+              iv = ScSegFinish(st4, fIx, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr);
 #endif

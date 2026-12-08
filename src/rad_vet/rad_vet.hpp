@@ -1183,6 +1183,7 @@ class RadiationVet {
   // read directly (vgd_own), remote ones from the band, wall map applied at the read
   bool vgd_raw = false;
   bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what is read
+  bool vgd_xfoot = false;   // ray_foot_exact: inward photon-exact foot (sc_overlap.hpp)
   DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's index (-1 remote), k, j
   DvceArray5D<Real> vgd_cs;    // (m, 2, k, j, i): ln chi, ln S with the vgd_w band
   DvceArray1D<int> vgd_hloc;   // (8 nmb): local index of the slot's neighbour, -1 remote
