@@ -407,6 +407,7 @@ void RadiationVet::RingMoments() {
       // a boundary missed: this build takes the swept sets, the next one the union
       cln_roff_sum += 1.0;
       cln_rok = false;
+      cln_rjump = true;   // the mixture jumps: the next set is no line base
     }
     if (shift || full) {
       cln_rok = true;

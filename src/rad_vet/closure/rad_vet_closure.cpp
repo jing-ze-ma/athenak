@@ -145,7 +145,8 @@ void RadiationVet::ClosureAfterSolve() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
     cln_have_c = true;
-    cln_cand_be = false;
+    cln_cand_be = cln_rjump;   // a ring reset in this step: no line base
+    cln_rjump = false;
     return;
   }
   RayMoments(cln_mc);
@@ -158,10 +159,15 @@ void RadiationVet::ClosureAfterSolve() {
 //! \fn void RadiationVet::ClosureExtrap
 //! \brief the stage closure from ray moments of converged solutions, extrapolated
 //! linearly in time (exact for S and inflow linear in t).
-//! sdirk2: stage 1 takes the last step's stage-1 moments, stage 2 the line through the
-//! last and this step's stage-1 sets, weighted 1/(1 + z), z = c dt/dx. Cells whose
-//! extrapolate is not realisable keep the latest moments (counted); first step, restart
-//! and backward Euler use t^n alone (or build it)
+//! sdirk2: stage 1 the line through the last two steps' stage-1 sets, stage 2 the line
+//! through the last and this step's: a time difference of two converged sets of one kind
+//! (not a backward-Euler set, not across a ring reset), reaching at most kLineReach set
+//! spacings ahead, else the latest set is held. One weight for the whole mesh, the line's
+//! halved until every ray-holding cell's extrapolate is realisable, so the closure is
+//! everywhere the moments of one ray state (cell D and the rays' face sums agree: a
+//! per-cell fallback mixed two states and broke the theta momentum books); cells
+//! without rays keep the latest moments (counted); first step, restart and backward
+//! Euler use t^n alone (or build it)
 
 void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
@@ -173,9 +179,18 @@ void RadiationVet::ClosureExtrap() {
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
   if (t2_solve == VET_T2S_STAGE2 && !usec) return;
 
-  // a new step: the last stage-1 set (before t^n+1) becomes t^n's
+  // a new step: the last stage-1 set (before t^n+1) becomes t^n's, t^n's moves to
+  // cln_mo for stage 1's line, and this step's set is written into the third buffer, so
+  // a dt_retry (which puts back the handles, not the contents) finds both sets intact
+  const Real tprev = cln_tn;
+  const bool pok = cln_have_n && !cln_cand_be;
+  bool shifted = false;
   if (cln_have_c && cln_tm <= time) {
-    std::swap(cln_mn, cln_mc);
+    shifted = true;
+    DvceArray5D<Real> spare = cln_mo;
+    cln_mo = cln_mn;
+    cln_mn = cln_mc;
+    cln_mc = spare;
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
@@ -211,10 +226,14 @@ void RadiationVet::ClosureExtrap() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     ts = time + (tb.a21 + tb.g)*dt;
   }
-  const bool line = stage && usec;
-  auto ma = cln_mn;
+  // stage 1: the line through the last two stage-1 sets (no hold of a step-old set)
+  const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
+                    ts - cln_tn <= kLineReach*(cln_tn - tprev);
+  const bool line = (stage && usec) || use1;
+  auto ma = use1 ? cln_mo : cln_mn;
   auto mb = usec ? cln_mc : cln_mn;
-  const Real wx = line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0;
+  const Real wx = use1 ? (ts - cln_tn)/(cln_tn - tprev) :
+                  (line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0);
   auto mn = usec ? cln_mc : cln_mn;   // a guarded cell: the latest moments
 
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -228,6 +247,31 @@ void RadiationVet::ClosureExtrap() {
   const bool hk = ns > CLN_KMC;   // cs: k- held
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
+  // the mesh's weight: wx 2^-h, h the fewest halvings (kLineHalvings: hold) at which
+  // every cell with rays in both sets has a realisable extrapolate
+  Real wm = wx;
+  if (line) {
+    int hmax = 0;
+    Kokkos::parallel_reduce("cln_extrap_w",
+                            Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+    KOKKOS_LAMBDA(const int t, int &hm) {
+      const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
+      const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
+      if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
+      int h = 0;
+      for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
+        Real q[CLN_NQ];
+        for (int n = 0; n < CLN_NQ; ++n) {
+          q[n] = (n >= ns) ? 0.0 :
+                 mb(m,n,kr,jr,ir) + w*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+        }
+        if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
+      }
+      hm = (h > hm) ? h : hm;
+    }, Kokkos::Max<int>(hmax));
+    hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
+    wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
+  }
   int nguard = 0;
   Kokkos::parallel_reduce("cln_extrap",
                           Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
@@ -236,12 +280,8 @@ void RadiationVet::ClosureExtrap() {
     const int j = js + (t/ni)%nj;
     const int k = ks + (t/(ni*nj))%nk;
     const int m = t/(ni*nj*nk);
-    // stage 2: the line times 1/(1 + z), z = c dt/dx of the thinnest direction
-    Real z = 0.0;
-    for (int d = 0; d < x.nf && line; ++d) {
-      z = fmax(z, x.c*dt*DivF(x, d, m, k, j, i, 0.0, 1.0));
-    }
-    const Real wc = wx/(1.0 + z);
+    // (no c dt/dx damping: the moments follow the field's own light-travel changes)
+    const Real wc = wm;
     Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
     const int kr = k - ks, jr = j - js, ir = i - is;
     for (int n = 0; n < CLN_NQ; ++n) {

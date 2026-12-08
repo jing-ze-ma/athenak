@@ -777,6 +777,7 @@ class RadiationVet {
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
   // the last stage-1 closure (cln_mc), with their times and validity
   DvceArray5D<Real> cln_mn, cln_mc;
+  DvceArray5D<Real> cln_mo;   // the set before cln_mn (stage 1's line), then the spare
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
@@ -786,6 +787,11 @@ class RadiationVet {
   bool ClosureRedo();
   void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
+  bool cln_rjump = false;       // a ring reset since the last set (step-local)
+  // the closure line reaches at most this many set spacings ahead (consecutive steps,
+  // dt growth); farther (a backward-Euler set's spacing g dt) it holds
+  static constexpr Real kLineReach = 1.5;
+  static constexpr int kLineHalvings = 8;   // the closure line's mesh weight: then hold
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
   Real cln_nguard_sum = 0.0, cln_next_sum = 0.0;   // guard falls, extrapolated closures
