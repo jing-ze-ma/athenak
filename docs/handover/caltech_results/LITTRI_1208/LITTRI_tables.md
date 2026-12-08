@@ -1,18 +1,31 @@
 ## (a) panel 30 cyc, no keys (main s / steady s/cyc / peak MiB per GPU / flags); hst LT vs REF by row (row = cycle)
 | deck | REF 20de0531f | LT aed970ba5 | LT/REF steady | hst LT vs REF |
 |---|---|---|---|---|
-| bsg_sp | missing | missing | nan | hydro: missing; user: missing |
-| deckL | missing | missing | nan | hydro: missing; user: missing |
-| m35mms | missing | missing | nan | hydro: missing; user: missing |
-| t9l62 | missing | missing | nan | hydro: missing; user: missing |
+| bsg_sp | 148.6 / 4.6618 / 99841 / rc0 CW0 F0 DTR0 dirset1 ring0 | 152.2 / 4.8039 / 99841 / rc0 CW0 F0 DTR0 dirset1 ring0 | 1.030 | hydro: SAME; user: SAME |
+| deckL | 104.6 / 3.2301 / 87065 / rc0 CW0 F0 DTR0 dirset1 ring0 | 111.8 / 3.5181 / 87065 / rc0 CW0 F0 DTR0 dirset1 ring0 | 1.089 | hydro: SAME; user: SAME |
+| m35mms | 154.6 / 5.2740 / 112723 / rc0 CW0 F0 DTR0 dirset1 ring0 | 156.3 / 5.3451 / 112723 / rc0 CW0 F0 DTR0 dirset1 ring0 | 1.013 | hydro: SAME; user: SAME |
+| t9l62 | 260.8 / 9.5656 / 97387 / rc0 CW0 F0 DTR0 dirset1 ring2 | 259.9 / 9.5294 / 97387 / rc0 CW0 F0 DTR0 dirset1 ring2 | 0.996 | hydro: SAME; user: SAME |
 
 ## (b)/(c1)/(c2) prod rst, 4 H200: straight +4 vs b1 (+2, final rst) + b2 (restart +2); hst rows matched on equal time
-| case | star | arm | straight | b1 | b2 | straight vs b1+b2 | straight vs (b) LT straight |
+| case | star | arm | straight +2 | b1 (+1, rst) | b2 (restart +1) | straight vs b1+b2 | straight vs (b) LT straight |  (cells: main s / s/cyc / smi peak MiB per GPU / flags; dirset = vet_gd direction set lines, ring = band_ring lines)
 |---|---|---|---|---|---|---|---|
-| b | t9l62 | LT | FAIL rc? F0 SEGV0 | missing | missing | hydro: missing; user: missing | - |
-| c1 | t9l62 | LT | 24.1 / 12.0719 / 107809 / rc0 CW0 F0 DTR1 | 193.5 / 193.4836 / 107809 / rc0 CW0 F0 DTR0 | FAIL rc134 F0 SEGV0 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: missing; user: missing |
-| c1 | m35mms | LT | 8.0 / 3.9830 / 32773 / rc0 CW0 F0 DTR1 | 63.9 / 63.8730 / 32773 / rc0 CW0 F0 DTR0 | FAIL rc134 F0 SEGV0 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: missing; user: missing |
+| b | t9l62 | LT | 17.7 / 8.8635 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | 197.6 / 197.6160 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | 15.3 / 15.2703 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | hydro: SAME; user: SAME | - |
+| b | m35mms | LT | 7.1 / 3.5635 / 33255 / rc0 CW0 F0 DTR0 dirset1 ring2 | 63.1 / 63.1105 / 33019 / rc0 CW0 F0 DTR0 dirset1 ring2 | 6.2 / 6.2071 / 33255 / rc0 CW0 F0 DTR0 dirset1 ring2 | hydro: SAME; user: SAME | - |
+| c1 | t9l62 | LT | 24.1 / 12.0719 / 107809 / rc0 CW0 F0 DTR1 dirset1 ring2 | 193.5 / 193.4836 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 118985 dirset2 ring2 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | t9l62 | REF | 20.4 / 10.2187 / 107809 / rc0 CW0 F0 DTR1 dirset1 ring2 | 191.8 / 191.8305 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 118985 dirset2 ring2 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | t9l62 | C3 | 23.5 / 11.7575 / 107699 / rc0 CW0 F0 DTR1 dirset1 ring2 | 196.8 / 196.8251 / 107699 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc137 F0 SEGV0 peak 107697 dirset1 ring1 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 8.39e-11); user: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 9.10e-06) |
+| c1 | t9l62 | LT3 | 20.9 / 10.4418 / 133265 / rc0 CW0 F0 DTR1 dirset1 ring2 | 190.4 / 190.4202 / 133265 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 133265 dirset1 ring1 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | t9l62 | R38 | 22.7 / 11.3366 / 73029 / rc0 CW2 F0 DTR1 dirset1 ring2 | 126.2 / 126.1707 / 74285 / rc0 CW2 F0 DTR0 dirset1 ring2 | 18.7 / 18.7062 / 75155 / rc0 CW2 F0 DTR1 dirset2 ring3 | hydro: SAME; user: SAME | hydro: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 1.55e-03); user: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 5.75e-02) |
+| c1 | t9l62 | RT | 20.5 / 10.2579 / 107809 / rc0 CW0 F0 DTR1 dirset1 ring2 | 182.8 / 182.8067 / 107809 / rc0 CW0 F0 DTR0 dirset1 ring2 | 20.5 / 20.5278 / 110387 / rc0 CW0 F0 DTR1 dirset2 ring3 | hydro: SAME; user: SAME | hydro: SAME; user: SAME |
+| c1 | t9l62 | C3A | 24.3 / 12.1251 / 107699 / rc0 CW0 F0 DTR1 dirset1 ring2 | 187.6 / 187.6075 / 107699 / rc0 CW0 F0 DTR0 dirset1 ring2 | 21.9 / 21.8861 / 108427 / rc0 CW0 F0 DTR1 dirset2 ring3 | hydro: SAME; user: SAME | hydro: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 8.39e-11); user: DIFF (first diff row 0, t 1.0369312473631917e+06, max rel 9.10e-06) |
+| c1 | m35mms | LT | 8.0 / 3.9830 / 32773 / rc0 CW0 F0 DTR1 dirset1 ring2 | 63.9 / 63.8730 / 32773 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 34869 dirset2 ring2 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | m35mms | REF | 8.1 / 4.0611 / 33255 / rc0 CW0 F0 DTR1 dirset1 ring2 | 68.4 / 68.3989 / 33019 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 34869 dirset2 ring2 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | m35mms | C3 | 8.9 / 4.4407 / 33317 / rc0 CW0 F0 DTR1 dirset1 ring2 | 57.7 / 57.6527 / 33081 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 33317 dirset1 ring1 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: DIFF (first diff row 0, t 1.7280657416122113e+05, max rel 7.67e-08); user: DIFF (first diff row 0, t 1.7280657416122113e+05, max rel 1.00e+00) |
+| c1 | m35mms | LT3 | 8.0 / 4.0068 / 37529 / rc0 CW0 F0 DTR1 dirset1 ring2 | 65.8 / 65.8058 / 36173 / rc0 CW0 F0 DTR0 dirset1 ring2 | FAIL rc134 F0 SEGV0 peak 37625 dirset1 ring1 | hydro: rows matched 1/2; user: rows matched 1/2 | hydro: SAME; user: SAME |
+| c1 | m35mms | RT | 8.1 / 4.0723 / 32495 / rc0 CW0 F0 DTR1 dirset1 ring2 | 64.6 / 64.6366 / 33255 / rc0 CW0 F0 DTR0 dirset1 ring2 | 8.0 / 8.0428 / 33457 / rc0 CW0 F0 DTR1 dirset2 ring3 | hydro: SAME; user: SAME | hydro: SAME; user: SAME |
+| c1 | m35mms | C3A | 8.9 / 4.4427 / 32833 / rc0 CW0 F0 DTR1 dirset1 ring2 | 63.2 / 63.1687 / 33317 / rc0 CW0 F0 DTR0 dirset1 ring2 | 8.7 / 8.6649 / 33331 / rc0 CW0 F0 DTR1 dirset2 ring3 | hydro: SAME; user: SAME | hydro: DIFF (first diff row 0, t 1.7280657416122113e+05, max rel 7.67e-08); user: DIFF (first diff row 0, t 1.7280657416122113e+05, max rel 1.00e+00) |
+| c2 | t9l62 | LT3 | 18.6 / 9.2822 / 133265 / rc0 CW1 F0 DTR0 dirset1 ring2 | 171.1 / 171.1230 / 133265 / rc0 CW0 F0 DTR0 dirset1 ring2 | 16.0 / 15.9626 / 133265 / rc0 CW1 F0 DTR0 dirset1 ring2 | hydro: SAME; user: SAME | hydro: DIFF (first diff row 1, t 1.0370277214430266e+06, max rel 1.74e-05); user: DIFF (first diff row 1, t 1.0370277214430266e+06, max rel 1.05e-02) |
 
-stage-fallback CLEAN WARNING lines (c2): LT a: -, LT b1: -, LT b2: -, REF a: -, REF b1: -, REF b2: -
+stage-fallback CLEAN WARNING lines (c2): LT3 a: 1, LT3 b1: 0, LT3 b2: 1
 
 ## (d) skipped: no ws66 x2 / bench drag deck for this binary on disk (the beams-1110 / task_1117 decks use pgen rad_m1_beam, absent from the source)

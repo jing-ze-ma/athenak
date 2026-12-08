@@ -1,0 +1,4 @@
+2026-12-07 19:47:09 (a) deckL REF athena_hrfCT_20de0531f BIN 8359e52ca197597d437bc43a06ea44d9 prov 20de0531f12664282ad52d7ef859fcd15c41c944 ngpu 1 DEV 1 (3 decks concurrent) K: time/ndiag=1 problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30
+T0 1796701629.264027653 try 1
+T0 1796701640.346890133 try 2
+2026-12-07 19:50:54 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=2.017825e+02 cycle=30 time=4.962757e+03 dt=1.665436e+02

@@ -1,0 +1,3 @@
+2026-12-07 19:39:03 (c2) t9l62 LT3 straight +2 BIN 081ad1964aa799b54da7ce08d6b49869 rst /resnick/groups/carnegie_poc/jingze/cprod_1208/rst/t9l62/t9l62.00004.rst X: time/dt_retry=true rad_vet/dbg_inf=12534
+T0 1796701143.089326194 try 1
+2026-12-07 19:40:56 rc=0 end: Terminating on cycle limit CW 1 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=9.923090e+01 cycle=12535 time=1.037028e+06 dt=9.647464e+01

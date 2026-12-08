@@ -1,0 +1,3 @@
+2026-12-07 19:51:28 (a) t9l62 REF athena_hrfCT_20de0531f BIN 8359e52ca197597d437bc43a06ea44d9 prov 20de0531f12664282ad52d7ef859fcd15c41c944 ngpu 4  K: time/ndiag=1 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30 output9/dt=1e30
+T0 1796701888.977474691 try 1
+2026-12-07 19:59:15 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=4.521397e+02 cycle=30 time=2.905550e+03 dt=9.685040e+01

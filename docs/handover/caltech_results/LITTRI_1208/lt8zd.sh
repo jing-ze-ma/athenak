@@ -66,6 +66,7 @@ until grep -q "BLD2 DONE" $Y/bld.out 2>/dev/null; do ck; sleep 30; done
 grep -q "GATE PASS hrfCT:" $Y/bld.out || { st "guard: hrfCT (20de0531f) gate not PASS: STOP"; exit 1; }
 for s in t9l62 m35mms; do rpair c1 REF $s time/dt_retry=true time/dt_retry_force_cycle=N+1 time/dt_retry_force_fac=1.0; done
 st "(c1 REF) DONE"
+. $Y/lt2.inc
 apanel
 st "(a) DONE"
 for a in LT REF; do rpair c2 $a t9l62 time/dt_retry=true rad_vet/dbg_inf=N+1; done

@@ -1,0 +1,4 @@
+2026-12-07 19:47:09 (a) bsg_sp REF athena_hrfCT_20de0531f BIN 8359e52ca197597d437bc43a06ea44d9 prov 20de0531f12664282ad52d7ef859fcd15c41c944 ngpu 1 DEV 0 (3 decks concurrent) K: time/ndiag=1 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 time/tlim=1e30 time/nlim=30 output2/dt=1e30 output3/dt=1e30 output6/dt=1e30 output7/dt=1e30
+T0 1796701629.255544330 try 1
+T0 1796701640.208124968 try 2
+2026-12-07 19:51:28 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=2.384863e+02 cycle=30 time=2.480467e+03 dt=8.312457e+01

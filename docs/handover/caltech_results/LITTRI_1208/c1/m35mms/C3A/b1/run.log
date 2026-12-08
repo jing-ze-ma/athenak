@@ -1,0 +1,3 @@
+2026-12-07 21:36:13 (c1) m35mms C3A +1 with the final rst BIN c9b21ecc6a1d41b8381e9e8576612dbd rst /resnick/groups/carnegie_poc/jingze/cprod_1208/rst/m35mms/m35mms.00002.rst X: time/dt_retry=true time/dt_retry_force_cycle=26466 time/dt_retry_force_fac=1.0
+T0 1796708173.622068339 try 1
+2026-12-07 21:37:57 rc=0 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 SEGV 0 last: elapsed=8.976276e+01 cycle=26466 time=1.728066e+05 dt=4.532685e+00

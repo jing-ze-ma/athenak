@@ -1,0 +1,193 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+### NOTE: parameter 'dt_retry_force_cycle' in block 'time' is absent from the restart's input: added from the command line (= 12534)
+### NOTE: parameter 'dt_retry_force_fac' in block 'time' is absent from the restart's input: added from the command line (= 1.0)
+
+Root grid = 1 x 2 x 4 MeshBlocks
+Total number of MeshBlocks = 8
+Number of logical  levels of refinement = 2 (3 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 2 MeshBlocks, cost = 2
+  Rank = 1: 2 MeshBlocks, cost = 2
+  Rank = 2: 2 MeshBlocks, cost = 2
+  Rank = 3: 2 MeshBlocks, cost = 2
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 3.26704e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.793633  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 8.10636e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.326  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=6.9466e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=3.26704e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=8.10636e-09 rho_unit_cgs=1
+<rad_vet> restart: applied face fluxes fax* (3 slabs) restored
+star_vet: IC column T(rho,eint)/T_col - 1: max 4.44089e-16 at r = 1.80607e+12 (star_ic_eint_from_t = true)
+star_vet: column inside the tables: log10 rho -18.4437 .. -3.8562, log10 T 4.33189 .. 6.2452
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from no stored numbers in the restart file: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 7.40338e+27, F_in = 6.9466e+13, tau(r_in) = 7.78158e+06, r_int (tau = 1) = 6.52547e+12, r_top = 5.63216e+13, sponge rate = 0 above r = 6.52547e+12
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- defaults ---
+  <rad_vet>/vet_rotate_avg_ema = 0 (restart file without it: the old default kept)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 8.1063567271e-09 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 6.9466003350e+13 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/solver_maxit = 200 (default 800) file
+  rad_vet/opacity = table (default const) file
+  rad_vet/vet_scatter = true (default false) file
+  rad_vet/closure = sc (default m1) file
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/vet_gd_wall_interp = true (default false) file
+  rad_vet/vet_gd_wall_sym = true (default false) file
+  rad_vet/vet_gd_theta_seam_sym = true (default false) file
+  rad_vet/time_scheme = sdirk2 (default be) file
+  rad_vet/transport = implicit (default explicit) restart
+  rad_vet/closure_consistency = 0 (default true) restart
+  rad_vet/lz_ledger = -2.4452216702872538e+33 (default 0) restart
+  rad_vet/lz_ledger_k1 = -4.242321143708748e+28 (default 0) restart
+  rad_vet/ray_cut_now = 115 (default -1) restart
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 3.6e-19 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 1.0e-12 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 123359972487.0939 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 7.504290e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/sp_x2_periodic_image = true (default false) file
+  hydro/etotgrav = true (default false) file
+  hydro/floor_from_ekin = true (default false) file
+  time/nlim = 12534 (default -1) cmdline
+  time/dt_retry_grow = 1.1 (default 1.25) file
+  time/dt_retry_ngood = 20 (default 10) file
+  time/dt_retry_force_fac = 1.0 (default 0.5) cmdline
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (38 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=7.813116e+01 cycle=12533 time=1.036835e+06 dt=9.647354e+01
+<hydro> floor_audit cycle 12533 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12533 [refresh] cell-c2p 67108864 e_c<=0 0 kedom 1579 sub_tfloor 48 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 12533 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<time> dt_retry checkpoint: 1048 members, 335 Views (11 copied, 5.211185e+03 MB on rank 0): hyd.u0 7.440966e+02 hyd.w0 7.440966e+02 hyd.wder 2.976387e+02 hyd.wtemp 1.488193e+02 vet.f0x1 1.491066e+02 vet.f0x2 1.499299e+02 vet.f0x3 1.499299e+02 vet.t2k1 1.190555e+03 vet.t2pf1 4.464580e+02 vet.u0 5.952773e+02 vet.opac 5.952773e+02
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> clean_halo_direct: ON, rank 0 copies 786432 ghosts, sends 823296 cells, receives 823296 in 2 messages; on-rank ghosts by depth 262144 524288 786432
+CLEAN STIFFWORK cycle 12533 bdt 9.647354e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 9
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.661338e-16, |sum w n| 1.994932e-17, |sum w nn - I/3| 2.775558e-16 (rotated 1.110223e-16), 4th-moment anisotropy 2.498002e-16 (rotated 1.110223e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 57 cells (needed 57), per-shell depth mean 5.696875e+01
+<rad_vet> vet_gd_band_ring: compact intensities 1.710961e+01 GB + 3 band slots 3.541951e-01 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.746381e+01 GB on rank 0 (dense band 6.115768e+01 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0 cycle(s) (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 48678, direction maps exact 2657340 of 6133428 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.815691e+01 GB of solver and hydro scratch over the intensities
+### NOTE: mem_arena: no room for cln_hrrg 4.026532e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 1.326023e+02 MB per rank)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+CLEAN cycle 12533 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+HRFLUX thin share cycle 12533 radial momentum added 5.181193e+26 |.| 3.146337e+29 (h 2.825645e+01) L_z to the rings 1.860047e+42
+HRFLUX face_f cycle 12533 gas force 2.9547045726e+35 9.8146743520e+32 -2.0337933248e+32
+### NOTE: mem_arena: no room for cln_lzw 1.488193e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.488193e-01 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.148819 GB over the intensities (own allocation)
+CLEAN WBFCT cycle 12533 t2s 2 rounds 24 left 0 kept 1.422496e+38
+CLEAN XT cycle 12533 t2s 2 write-back closure 6.020e+00
+HRFLUX books cycle 12533 res_E -2.485e-18 res_p 2.124e-06 2.510e-04 -3.881e-15
+CLEAN STIFFWORK cycle 12533 bdt 4.823677e+01 capped at eint/2 0 | work cells 67108864, sigma < 0.99 4
+HRFLUX face_f cycle 12533 t2s 2 time2_face_fct limited 125515 cells
+CLEAN OLDVEC cycle 12533 t2s 3 eint<0 1761 (carried) E<0 0
+CLEAN cycle 12533 t2s 3 it 1 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 2 first 0 2 guard 0 solves 2
+HRFLUX thin share cycle 12533 radial momentum added 1.807020e+28 |.| 3.382216e+29 (h 2.825645e+01) L_z to the rings 1.860186e+42
+HRFLUX face_f cycle 12533 gas force 2.9538821561e+35 9.8330078605e+32 -2.0698158804e+32
+CLEAN WBFCT cycle 12533 t2s 3 rounds 6 left 0 kept 2.714753e+38
+CLEAN XT cycle 12533 t2s 3 write-back closure 4.903e+00
+CLEAN LZB cycle 12533 t2s 3 ledger -2.4467523145075315e+33
+HRFLUX books cycle 12533 res_E 4.464e-17 res_p 7.409e-05 2.321e-04 1.048e-14
+CLEAN FLOORMOM cycle 12533: ekin 198 dp -3.463762443800771e+24 4.170766617687926e+23 0.000000000000000e+00 |dp| 3.463762e+24 6.375570e+23 0.000000e+00 other 21 dp -1.129074781392229e+24 1.764881185745565e+23 0.000000000000000e+00 |dp| 1.129075e+24 2.268760e+23 0.000000e+00
+CLEAN FALLBACK cycle 12533: pos_gas 333 (from E 1.388e+35) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 198137 T 4300031 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.829e+21 floor_pay 2.754e+20 (unpaid 0.000e+00) wb_guard 3388 (floor 0)
+### WARNING: 19 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   problem/star_seed_band = n2
+###   problem/star_seed = 0.001
+###   problem/star_seed_k = 4
+###   problem/star_seed_rlo = 1685098434500
+###   problem/star_seed_rhi = 6525474616758.832
+###   problem/star_seed_n2_frac = 0.3
+###   problem/star_seed_n2_nmin = 4
+###   problem/star_seed_n2_gap = 2
+###   problem/star_seed_n2_ppw = 8
+###   problem/star_seed_nk = 0
+###   problem/star_seed_rad = 0
+###   problem/star_seed_kmin = 1
+###   problem/star_seed_kmax = 2
+###   problem/star_seed_rng = 1234
+###   problem/star_seed_signs = positive
+###   problem/star_seed_kdist = box
+###   problem/star_seed_lmin = 6
+###   problem/star_seed_lmax = 22
+###   output9/bin_double = true
+<time> dt_retry: 1 checkpoints (6.703515e-03 s, 5.211185e+03 MB on rank 0), 0 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 0, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<restart> rst/t9l62.00005.rst: the cell and face variables written at 58.0 s
+<restart> rst/t9l62.00005.rst: rad_vet sdirk2 slope written at 172.8 s
+<restart> rst/t9l62.00005.rst: hydro w0 density and velocities written at 173.5 s
+<restart> rst/t9l62.00005.rst: rad_signal_speed inputs written at 175.1 s
+<restart> rst/t9l62.00005.rst: rad_vet applied face flux written at 175.8 s
+<restart> rst/t9l62.00005.rst: all (file closed) written at 175.8 s
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0 energy created x vol=2e+21 | FOFC first-order cell-stages=1e+07
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=3e+07, their x1 momentum x vol removed=-1e+27, kinetic energy x vol made heat=1e+31, momentum a lighter cell did not take (not moved) |dp| x vol=2e+25
+<hydro> floor momentum ledger, accepted steps, RK-weighted: ekin 198 dp -3.463762443800771e+24 4.170766617687926e+23 0.000000000000000e+00 |dp| 3.463762e+24 6.375570e+23 0.000000e+00 other 21 dp -1.129074781392229e+24 1.764881185745565e+23 0.000000000000000e+00 |dp| 1.129075e+24 2.268760e+23 0.000000e+00
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=9e+20 mass change x vol=0
+elapsed=2.749563e+02 cycle=12534 time=1.036931e+06 dt=9.647408e+01
+
+Terminating on cycle limit
+time=1036931.24736 cycle=12534
+tlim=2682000 nlim=12534
+
+MeshBlock-cycles = 8
+cpu time used  = 196.825042725
+main loop time (before the final outputs) = 7.0970044136
+zone-cycles/cpu_second = 340956.9375
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 2 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.094425909, sweeps 2.63112114 (of which per-shell halo+walls 1.782214483, of which MPI wait 1.288614561), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 1606, bytes sent 1547809600 (963766.874222 per exchange), post 0.049674931 s, partners 2; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> vet_gd_band_ring (rank 0): sweeps 2, dense band saves 0, save store 0.203469 GB
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 754.002220154 MB of 4096 (key 4096, GPU: <= free/2); exchanges by list 1588, dense 0
+<rad_vet> (rank 0) vet_gd_halo_exact lists made 794, fallbacks 0 (marked reads outside the masks' region 0), read ghosts with an unsent source 0; received values per list: exact/mask 0
+<rad_vet> (rank 0) exact-list batches 794 (group 1, 0.791888256 s, list reallocs 3970); table prefetch 1 swapped in 0 of the rotations
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=333 energy moved rad->gas=1.38777825038e+35 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=1.82899152531e+21
+<rad_vet> time_scheme=sdirk2: stage steps=1 backward-Euler steps=0 stage fallbacks=0 face_fct calls=2 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=125515 max rounds=51 withheld E x vol=6.85344401936e+39 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 (rank 0: rounds=51 R exchanges=44) clean_wb_fct fired=2 rounds=30 kept=4.13724933362e+38
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 5.998547013 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0 | discarded dt_retry attempts 0

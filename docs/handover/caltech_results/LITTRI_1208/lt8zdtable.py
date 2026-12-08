@@ -9,7 +9,7 @@ def info(d):
     el = [(float(e[0]), int(e[1])) for e in re.findall(r'^elapsed=(\S+) cycle=(\d+)', log, re.M)]
     m = re.findall(r'rc=(\d+)', rl)
     r = {'rc': m[-1] if m else '?', 'cw': log.count('CLEAN WARNING'), 'fatal': log.count('### FATAL'), 'dtr': log.count('DT_RETRY'),
-         'segv': len(re.findall(r'segmentation|signal 11|SIGSEGV', log, re.I)), 'fb': len(re.findall(r'CLEAN WARNING[^\n]*stage fallback', log))}
+         'segv': len(re.findall(r'segmentation|signal 11|SIGSEGV', log, re.I)), 'dirset': log.count('vet_gd direction set'), 'bring': len(re.findall(r'band_ring', log)), 'fb': len(re.findall(r'CLEAN WARNING[^\n]*stage fallback', log))}
     if len(el) > 1:
         c0 = el[0][1]; r['main'] = el[-1][0] - el[0][0]; r['n'] = el[-1][1] - c0; e5 = [e for e in el if e[1] == c0 + 5]
         r['steady'] = (el[-1][0] - e5[0][0])/(el[-1][1] - c0 - 5) if e5 and el[-1][1] > c0 + 5 else r['main']/max(r['n'], 1)
@@ -48,25 +48,25 @@ def cmp(da, dbs, bytime):
         s = 'SAME' if first is None and n == len(Ak) else ('DIFF' if first else f'rows matched {n}/{len(Ak)}')
         out.append(f'{kind}: {s}' + (f' (first diff row {first[0]}, t {first[1]}, max rel {mx:.2e})' if first else ''))
     return '; '.join(out)
-fmt = lambda r: (f"{r['main']:.1f} / {r['steady']:.4f} / {r['peak']} / rc{r['rc']} CW{r['cw']} F{r['fatal']} DTR{r['dtr']}" + (f" SEGV{r['segv']}" if r['segv'] else '') if r and 'main' in r else (f"FAIL rc{r['rc']} F{r['fatal']} SEGV{r['segv']}" if r else 'missing'))
+fmt = lambda r: (f"{r['main']:.1f} / {r['steady']:.4f} / {r['peak']} / rc{r['rc']} CW{r['cw']} F{r['fatal']} DTR{r['dtr']} dirset{r['dirset']} ring{r['bring']}" + (f" SEGV{r['segv']}" if r['segv'] else '') if r and 'main' in r else (f"FAIL rc{r['rc']} F{r['fatal']} SEGV{r['segv']} peak {r['peak']} dirset{r['dirset']} ring{r['bring']}" if r else 'missing'))
 o = ['## (a) panel 30 cyc, no keys (main s / steady s/cyc / peak MiB per GPU / flags); hst LT vs REF by row (row = cycle)',
      '| deck | REF 20de0531f | LT aed970ba5 | LT/REF steady | hst LT vs REF |', '|---|---|---|---|---|']
 for s in ('bsg_sp', 'deckL', 'm35mms', 't9l62'):
-    R, L = info(f'{Y}/a/{s}/REF'), info(f'{Y}/a/{s}/LT')
+    R, L = info(f'{Y}/a/{s}/REF'), info(f'{Y}/a/{s}/LT')   # 08zx: panel is LT aed970ba5 vs REF
     try: rt = f"{L['steady']/R['steady']:.3f}"
     except Exception: rt = 'nan'
     o.append(f"| {s} | {fmt(R)} | {fmt(L)} | {rt} | {cmp(f'{Y}/a/{s}/LT', [f'{Y}/a/{s}/REF'], False)} |")
 o += ['\n## (b)/(c1)/(c2) prod rst, 4 H200: straight +4 vs b1 (+2, final rst) + b2 (restart +2); hst rows matched on equal time',
-      '| case | star | arm | straight | b1 | b2 | straight vs b1+b2 | straight vs (b) LT straight |', '|---|---|---|---|---|---|---|---|']
+      '| case | star | arm | straight +2 | b1 (+1, rst) | b2 (restart +1) | straight vs b1+b2 | straight vs (b) LT straight |  (cells: main s / s/cyc / smi peak MiB per GPU / flags; dirset = vet_gd direction set lines, ring = band_ring lines)', '|---|---|---|---|---|---|---|---|']
 for c in ('b', 'c1', 'c2'):
     for s in ('t9l62', 'm35mms'):
-        for a in ('LT', 'REF'):
+        for a in ('LT', 'REF', 'C3', 'LT3', 'R38', 'RT', 'C3A'):
             base = f'{Y}/{c}/{s}/{a}'
             if not os.path.isdir(base): continue
             v = [info(f'{base}/{x}') for x in ('a', 'b1', 'b2')]
             ref = cmp(f'{base}/a', [f'{Y}/b/{s}/LT/a'], True) if c != 'b' else '-'
             o.append(f"| {c} | {s} | {a} | {fmt(v[0])} | {fmt(v[1])} | {fmt(v[2])} | {cmp(f'{base}/a', [f'{base}/b1', f'{base}/b2'], True)} | {ref} |")
-o.append('\nstage-fallback CLEAN WARNING lines (c2): ' + ', '.join(f"{a} {x}: {(info(f'{Y}/c2/t9l62/{a}/{x}') or {}).get('fb', '-')}" for a in ('LT', 'REF') for x in ('a', 'b1', 'b2')))
+o.append('\nstage-fallback CLEAN WARNING lines (c2): ' + ', '.join(f"{a} {x}: {(info(f'{Y}/c2/t9l62/{a}/{x}') or {}).get('fb', '-')}" for a in ('LT3',) for x in ('a', 'b1', 'b2')))
 o.append('\n## (d) skipped: no ws66 x2 / bench drag deck for this binary on disk (the beams-1110 / task_1117 decks use pgen rad_m1_beam, absent from the source)')
 txt = '\n'.join(o); os.makedirs(OUT, exist_ok=True); open(OUT + '/LITTRI_tables.md', 'w').write(txt + '\n'); print(txt)
 for d in glob.glob(f'{Y}/a/*/*') + glob.glob(f'{Y}/c*/*/*/*') + glob.glob(f'{Y}/b/*/*/*'):
