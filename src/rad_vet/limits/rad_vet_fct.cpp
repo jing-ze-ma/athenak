@@ -556,8 +556,8 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_rmax = std::max(t2_ffct_rmax, static_cast<Real>(nround));
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
   // (the face F is no integrated state but each stage solve's Phi (HrFaceF), which this
-  // limit of the old vector's E increment leaves: printed)
-  if (global_variable::my_rank == 0) {
+  // limit of the old vector's E increment leaves: printed with verbose > 0)
+  if (global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("HRFLUX face_f cycle %d t2s %d time2_face_fct limited %.0f cells\n",
                 pmy_pack->pmesh->ncycle, stage, ncell);
   }

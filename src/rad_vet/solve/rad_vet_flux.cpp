@@ -409,11 +409,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
   }
-  if ((!x.sph && !x.cub) || !diag) return;
+  if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  if (global_variable::my_rank == 0) {
+  if (global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("HRFLUX thin share cycle %d radial momentum added %.6e |.| %.6e (h %.6e)",
                 pmy_pack->pmesh->ncycle, dp[0], dp[1], h);
     if (rng) std::printf(" L_z to the rings %.6e", tq);
@@ -460,7 +460,8 @@ void RadiationVet::HrFaceF() {
     });
   }
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
-  // (the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)
+  // (verbose > 0: the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)
+  if (cln_verbose == 0) return;
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3, is = id.is, js = id.js, ks = id.ks;
   Real fg[3];
   for (int c = 0; c < 3; ++c) {
@@ -503,8 +504,10 @@ void RadiationVet::HrBooks(const int phase) {
   const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   auto inc = t2inc;
   // q: 0..3 the state's E and momenta; 4..7 the boundary outflows; 8..11 magnitudes
-  Real q[12];
-  for (int n = 0; n < 12; ++n) {
+  // (summed for the printed books only: verbose > 0)
+  const bool sums = cln_verbose > 0;
+  Real q[12] = {0.0};
+  for (int n = 0; n < 12 && sums; ++n) {
     Real a = 0.0;
     if (!bnd && n >= 4 && n < 8) {q[n] = 0.0; continue;}   // (phase 0: no outflows)
     Kokkos::parallel_reduce("cln_hrbooks", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -575,7 +578,7 @@ void RadiationVet::HrBooks(const int phase) {
     q[n] = a;
   }
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (phase == 0) {
     for (int n = 0; n < 4; ++n) {cln_books0[n] = q[n]; cln_books0[4+n] = q[8+n];}
@@ -599,7 +602,7 @@ void RadiationVet::HrBooks(const int phase) {
     }
     return;
   }
-  if (global_variable::my_rank != 0) return;
+  if (!sums || global_variable::my_rank != 0) return;
   Real r[4];
   for (int c = 0; c < 4; ++c) {
     const Real sc = cln_books0[4+c] + q[8+c] + fabs(q[4+c]);

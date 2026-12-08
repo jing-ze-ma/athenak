@@ -297,7 +297,7 @@ form, and the gas receives exactly the exchange term the row gives up. Gravity a
 boundaries change the momentum as physical sources. One scheme term is not exact: on
 spherical-polar and Cartesian meshes a thin cell's flux takes the share $w$ of the rays' own
 flux (the thin share), whose radial momentum is printed on spherical polar, signed and absolute
-(`HRFLUX thin share` lines).
+(`HRFLUX thin share` lines, verbose >= 1).
 
 `dfloor_flux_limit`'s held cells send the momentum they lose by a face floor flux to the
 cells their outflow went to (a physical face's share is a boundary flux), as far as a
