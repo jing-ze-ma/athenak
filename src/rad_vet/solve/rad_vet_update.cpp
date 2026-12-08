@@ -899,7 +899,8 @@ void RadiationVet::VerdictState(const SolvePass &p) {
     // implicit_pos_floor(_cons): an E < 0 raised by the conservative write-back floor
     // does not fail the stage (counted)
     const bool flr = true;
-    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0);
+    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0) ||
+              t2_spos_fail;
     if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
       LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here
     }
