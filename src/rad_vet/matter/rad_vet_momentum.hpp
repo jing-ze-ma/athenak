@@ -543,6 +543,23 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn Real DragSlope
+//! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
+//! B ct E A dv (ct = chi_T/c, B = 1/(q + ct + w sw) with its thin share w; w = 1: F = c E g,
+//! B = 0), so CellMomentumChange's dm moves by -G A dv, G = h ct E (1 - B ct)
+
+KOKKOS_INLINE_FUNCTION
+Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const int j,
+               const int i) {
+  if (!x.feedback) return 0.0;
+  const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
+  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
+  const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
+  return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + ws)/(q + ct + ws) : 1.0);
+}
+
 }  // namespace radvet
 
 #endif  // RAD_VET_RAD_VET_MOMENTUM_HPP_

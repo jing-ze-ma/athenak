@@ -73,23 +73,50 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
   CellMomentumChange(xh, CLW_EK, m, k, j, i, dmv, mg);
   FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
   RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+  // every component: the write-back gives the gas all three of the cell F rows' dm
+  Real dn[3];
   for (int dir = 0; dir < 3; ++dir) {
-    Real dm = 0.0;
-    if (dir == 0 || (dir == 1 && x.multi_d) || (dir == 2 && x.three_d)) {
-      const Real mag = mg[dir];
-      dm = dmv[dir];
-      v_max = fmax(v_max, mag/d);   // |v| floor: size of the stage's force terms
-      // force_reference = clean: the first coupled solve's force is the reference,
-      // withheld from the gas (as wb_arad's)
-      if (cap) fr(m,dir,k,j,i) = dm/x.h;
-      if (fref != VET_FREF_NONE) dm -= cap ? dm : x.h*rf[dir];
-      if (x.vzero) dm = 0.0;
-      // force scale relative to E in the stress
-      const Real e = fmax(fabs(x.w(m,CLW_EK,k,j,i)), 1.0e-300), hc = x.h*x.c;
-      fv_max = fmax(fv_max, mag/d*(2.0 + (e*hc*op(m,VET_OP_E,k,j,i) + fabs(x.w(m,
-               CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(x.w(m,CLW_T,k,j,
-               i))))/e));
+    const Real mag = mg[dir];
+    Real dm = dmv[dir];
+    v_max = fmax(v_max, mag/d);   // |v| floor: size of the stage's force terms
+    // force_reference = clean: the first coupled solve's force is the reference,
+    // withheld from the gas (as wb_arad's)
+    if (cap) fr(m,dir,k,j,i) = dm/x.h;
+    if (fref != VET_FREF_NONE) dm -= cap ? dm : x.h*rf[dir];
+    if (x.vzero) dm = 0.0;
+    dn[dir] = dm;
+    // force scale relative to E in the stress
+    const Real e = fmax(fabs(x.w(m,CLW_EK,k,j,i)), 1.0e-300), hc = x.h*x.c;
+    fv_max = fmax(fv_max, mag/d*(2.0 + (e*hc*op(m,VET_OP_E,k,j,i) + fabs(x.w(m,
+             CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(x.w(m,CLW_T,k,j,
+             i))))/e));
+  }
+  // the gas velocity eliminated from the cell F rows exactly (as FaceDrag's faces): the
+  // rows' dm(v) = dmv - G A (v - v_k), A = 1 + D, so rho v = p + dm(v) is the 3x3 local
+  // solve (d + G A) dv = dm - dm_k; the stiff drag at any R in one pass (Picard: -R)
+  const Real gs = (cap || x.vzero) ? 0.0 : DragSlope(xh, CLW_EK, m, k, j, i);
+  if (gs > 0.0) {
+    Real a[3][3], r[3];
+    for (int b = 0; b < 3; ++b) {
+      for (int c = 0; c < 3; ++c) {
+        a[b][c] = gs*((b == c) + DiagD(xh, b, c, m, k, j, i)) + ((b == c) ? d : 0.0);
+      }
+      r[b] = dn[b] - x.w(m,CLW_DM+b,k,j,i);
     }
+    const Real c0 = a[1][1]*a[2][2] - a[1][2]*a[2][1], c1 = a[1][2]*a[2][0] -
+                    a[1][0]*a[2][2], c2 = a[1][0]*a[2][1] - a[1][1]*a[2][0];
+    const Real id = d/(a[0][0]*c0 + a[0][1]*c1 + a[0][2]*c2);   // (d det^-1, Cramer)
+    const Real s[3] = {
+        id*(r[0]*c0 + r[1]*(a[0][2]*a[2][1] - a[0][1]*a[2][2]) +
+            r[2]*(a[0][1]*a[1][2] - a[0][2]*a[1][1])),
+        id*(r[0]*c1 + r[1]*(a[0][0]*a[2][2] - a[0][2]*a[2][0]) +
+            r[2]*(a[0][2]*a[1][0] - a[0][0]*a[1][2])),
+        id*(r[0]*c2 + r[1]*(a[0][1]*a[2][0] - a[0][0]*a[2][1]) +
+            r[2]*(a[0][0]*a[1][1] - a[0][1]*a[1][0]))};
+    for (int b = 0; b < 3; ++b) dn[b] = x.w(m,CLW_DM+b,k,j,i) + s[b];
+  }
+  for (int dir = 0; dir < 3; ++dir) {
+    const Real dm = dn[dir];
     dv_max = fmax(dv_max, NanInf(fabs(dm - x.w(m,CLW_DM+dir,k,j,i))/d, dm, 0.0));
     x.w(m,CLW_DM+dir,k,j,i) = dm;
     v2 += SQR((pg[dir] + dm)/d);
