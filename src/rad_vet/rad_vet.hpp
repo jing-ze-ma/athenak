@@ -403,6 +403,8 @@ class RadiationVet {
   // min E/E^n of limited cells
   static constexpr Real t2_ffct_emin = 0.1;
   Real t2_ffct_nemp = 0.0, t2_ffct_qmin = 1.0e300;
+  // stage-start E raised to th E^n from the gas (OldVector); cells the gas did not cover
+  Real t2_spos_n = 0.0, t2_spos_un = 0.0;
   void Time2FaceFct(int stage, Real c1, Real c2);
   bool am_vec = false;             // <hydro>/am_vector: the vector form
   DvceArray4D<Real> amk1;         // spin slope (FSAL)
