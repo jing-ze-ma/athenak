@@ -73,7 +73,13 @@ sweep and the direction set follow the mesh: shell by shell on spherical-polar a
 cubed-sphere meshes, with a global set (a Gauss-Legendre product set, level-symmetric,
 geodesic or HEALPix set), and layer by layer along x1 on Cartesian meshes, with a double-Gauss set about x1, a ring, or the same global set. The source
 function is the state's own ($\epsilon\,aT^4 + (1-\epsilon)E$, or an absorption/scattering
-split). Besides $\mathsf D$, the rays give the
+split). In moving gas each ray sees the
+mixed-frame extinction $\chi\Gamma$ and source $S\,\Gamma^{-4}$, with
+$\Gamma = \gamma(1 - \hat n\cdot\boldsymbol\beta)$ of the cell's own
+$\boldsymbol\beta = \mathbf v/c$ along the segment, and the scattered part of $S$ takes
+the comoving $E' = E - 2\boldsymbol\beta\cdot\mathbf F/c$ (Ma et al. 2025). The rays' own
+energy and momentum sources are then those of the moment equations to $O(v/c)$.
+Besides $\mathsf D$, the rays give the
 half-range fluxes (outgoing and incoming parts of the flux) and the rays' own flux through
 each face, which the face fluxes use in optically thin regions.
 

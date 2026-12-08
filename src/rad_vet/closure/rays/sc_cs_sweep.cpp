@@ -68,6 +68,8 @@ void RadiationVet::ScCsSweep() {
   const int n = vgd_n;
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
+  auto bv_ = vray_bv;   // (the gas's beta: ScLnGam)
+  const bool dop_ = cln_feedback && vray_bv.extent_int(0) > 0;
   auto vi_ = vgd_i;
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;

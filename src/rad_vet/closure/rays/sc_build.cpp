@@ -132,12 +132,18 @@ void RadiationVet::ScPost() {
   }
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);
-  // all ranks (sweep exactness: a read beyond the band is clamped and counted)
-  vgd_nclamp_all = vray_nclamp;
+  // all ranks (sweep exactness: a read beyond the band is clamped and counted; a gas
+  // at |v|/c >= 1/2, the moving-gas source's largest beta^2, VetRaySource)
+  Real all[2] = {vray_nclamp, vgd_pin_cnt(1)};
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, &vgd_nclamp_all, 1, MPI_ATHENA_REAL, MPI_SUM,
-                MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, all, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
+  vgd_nclamp_all = all[0];
+  if (all[1] > 0.0) {
+    ScFatal("the gas moves at |v|/c >= 1/2 somewhere (the ranks' largest beta^2 "
+            "summed: " + std::to_string(all[1]) + "): the rays' O(v/c) source (chi "
+            "Gamma, S Gamma^-4, E' = E - 2 beta.F/c) needs a slow gas");
+  }
   // the band is capped at the block size: a read beyond it is clamped (inexact).
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with
   // margin, not an exact reach)
