@@ -1051,9 +1051,11 @@ class RadiationVet {
   // build scratch of n Reals above the intensities (the binds and carves there are dead
   // across a build), nullptr where the arena has no room for it
   Real *MemArenaBuild(const std::size_t n) const {
-    return (marena_sw + static_cast<int64_t>(n) <= static_cast<int64_t>(marena.extent(0)))
+    return (marena_sw + static_cast<int64_t>(n) <=
+            static_cast<int64_t>(marena.extent(0)) - marena_top)
            ? marena.data() + marena_sw : nullptr;
   }
+  int64_t marena_top = 0;   // Reals at the arena's top a build holds (vgd_fvs_cx)
   void MemArenaInit(ParameterInput *pin, int nmb, int niw, int n3, int n2, int n1);
   bool MemArenaRays(ScRag &a, int64_t n);
   void MemArenaGrow(int64_t need, bool keep = true);
