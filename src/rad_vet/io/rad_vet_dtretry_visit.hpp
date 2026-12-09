@@ -780,10 +780,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_fva_t", vgd_fva_t);
   v.view("vgd_fva_gd", vgd_fva_gd);
   v.view("vgd_fva_rows", vgd_fva_rows);
-  v.view("vgd_fva_rh", vgd_fva_rh);
   v.value("vgd_fva_ng", vgd_fva_ng);
   v.value("vgd_fva_nr", vgd_fva_nr);
-  v.view("vgd_fva_lg", vgd_fva_lg);
   v.value("vgd_fva_j0s", vgd_fva_j0s);
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
@@ -873,6 +871,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tex : DevExeSpace
 //   vgd_fvs_lg : DvceArray3D<Real> (remade from I^n at an attempt's first sweep)
+//   vgd_fva_rh : Kokkos::View<uint8_t ****, LayoutWrapper, DevMemSpace> (written before read in each sweep)
+//   vgd_fva_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
