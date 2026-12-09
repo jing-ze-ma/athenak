@@ -21,6 +21,7 @@
 #include "mesh/mesh.hpp"
 #include "mesh/mesh_layers.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
@@ -242,6 +243,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
+  const bool lzx = diag && rng;   // (lz_spin's L_z per cell)
+  auto lx = lzx ? ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
+                                                 u0.extent_int(3), u0.extent_int(4))
+                : DvceArray4D<Real>();
+  if (lzx) Kokkos::deep_copy(DevExeSpace(), lx, 0.0);
   // (layered mesh: each x1 face's momentum flux once, a coarse interface face's the sum
   // of its fine sub-faces' (LayerBV::FixFlux, as LayerMatch the energy flux's), so the
   // rows' momentum telescopes across a 2:1 interface)
@@ -409,6 +415,34 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
   }
+  // flux_cone: |F| <= c E (E of work vector e), F scaled towards 0 as the old trunk's
+  // faces were, so the gas's drag is that of a realisable flux.  The momentum cut, V dF
+  // (1/c^2 + h chi_T/c): the L_z (sph, cs) joins lz_spin's X, the rest is booked
+  auto fx = diag ? ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, n3, n2, n1)
+                 : DvceArray5D<Real>();
+  par_for("cln_fcone", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
+          is + n1 - 1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real d[3];
+    const bool cut = FluxConeCut(x.c*x.w(m,e,k,j,i), x.fcell(m,0,k,j,i),
+                                 x.fcell(m,1,k,j,i), x.fcell(m,2,k,j,i), d);
+    const Real a = CellVolume(x, m, k, j, i)*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+    for (int c = 0; c < 3; ++c) {
+      if (diag) fx(m,c,k-ks,j-js,i-is) = a*d[c];
+      if (cut) x.fcell(m,c,k,j,i) -= d[c];
+    }
+    if (!cut) return;
+    if (lzx) {
+      Real qf[3][3];
+      lx(m,k,j,i) = !x.cub ? a*x.x1v(m,i)*x.tg(m,2,j)*d[2] :
+          a*CsFrame(x, m, k, j, i, qf)*(qf[2][0]*d[0] + qf[2][1]*d[1] + qf[2][2]*d[2]);
+    }
+    ToHydroFrame(x, m, k, j, i, d);
+    for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) -= d[c]/h;
+  });
+  if (diag) {
+    cln_lzx = lzx ? SumCells(lx) : 0.0;
+    FluxConeBook(fx, true);
+  }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
@@ -418,6 +452,71 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                 pmy_pack->pmesh->ncycle, dp[0], dp[1], h);
     if (rng) std::printf(" L_z to the rings %.6e", tq);
     std::printf("\n");
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FluxConeBook
+//! \brief flux_cone's cut momentum fx (cells from 0; Cartesian on cs, else the rows'
+//! components): cln_fcb its sums as HrBooks' components (wb: a write-back's), cln_fcn the
+//! run's cells cut and signed sums (ImplicitReport), p_ledger's class cut; nothing to sum
+//! where no cell is cut
+
+void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks;
+  const int nc = pmy_pack->nmb_thispack*id.nx3*id.nx2*id.nx1;
+  const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
+  Real n = 0.0;
+  Kokkos::parallel_reduce("cln_fconn", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
+  KOKKOS_LAMBDA(const int t, Real &a) {
+    const int i = t % n1, j = (t/n1) % n2, k = (t/(n1*n2)) % n3, m = t/(n1*n2*n3);
+    if (fx(m,0,k,j,i) != 0.0 || fx(m,1,k,j,i) != 0.0 || fx(m,2,k,j,i) != 0.0) a += 1.0;
+  }, n);
+  n = GlobalReduce(n, false);
+  for (int c = 0; c < 3 && wb; ++c) cln_fcb[c] = 0.0;
+  if (cln_insteady) return;   // (the steady start: no step, not counted)
+  if (!(n > 0.0)) {   // (the ledger's slope of this stage: 0, not the last cut's)
+    if (wb && cln_feedback) {
+      p_ledger::Withheld(0, cln_fcb, PSlope(t2_solve), dt_sub, true);
+    }
+    return;
+  }
+  SolveArgs x = MakeArgs();
+  Real p[4];   // (1: r V F_theta on sph, HrBooks'; 3: V F_theta, p_ledger's)
+  for (int b = 0; b < 2; ++b) {
+    const auto s = GlobalSums(pmy_pack, "cln_fconb", 2,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0,
+                  Real &s1) {
+      const int kr = k - ks, jr = j - js, ir = i - is;
+      s0 += fx(m,2*b,kr,jr,ir);
+      s1 += fx(m,1,kr,jr,ir)*((b == 0 && x.sph) ? x.x1v(m,i) : 1.0);
+    });
+    p[2*b] = s[0];
+    p[2*b+1] = s[1];
+  }
+  for (int c = 0; c < 3 && wb; ++c) cln_fcb[c] = p[c];
+  cln_fcn[0] += n;
+  for (int c = 0; c < 3; ++c) cln_fcn[1+c] += p[c];
+  if (p_ledger::on && cln_feedback) {
+    Real a[3] = {p[0], p[3], p[2]};
+    if (x.cub) {   // (P_r only)
+      a[0] = GlobalSums(pmy_pack, "cln_fconr", 1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
+        for (int c = 0; c < 3; ++c) s += x.g.At<CLG_R>(m,c,k,j,i)*fx(m,c,k-ks,j-js,i-is);
+      })[0];
+      a[1] = a[2] = 0.0;
+    }
+    if (wb) {
+      p_ledger::Withheld(0, a, PSlope(t2_solve), dt_sub, true);
+    } else {
+      p_ledger::ConeState(a, t2_solve == VET_T2S_STAGE1);
+    }
+  }
+  if (cln_verbose > 0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN FCONE cycle %d t2s %d%s cells %.0f momentum cut %.6e %.6e %.6e\n",
+                pmy_pack->pmesh->ncycle, t2_solve, wb ? "" : " state", n, p[0], p[1],
+                p[2]);
   }
 }
 
@@ -578,6 +677,10 @@ void RadiationVet::HrBooks(const int phase) {
       }
     }, Kokkos::Sum<Real>(a));
     q[n] = a;
+  }
+  // (lz_spin's X, rank 0 alone: the gas's share besides CellMomentumChange)
+  for (int c = 0; c < 3 && bnd && global_variable::my_rank == 0; ++c) {
+    q[5+c] += (c == 2 && (x.sph || x.cub)) ? cln_lzx : cln_fcb[c];   // (and flux_cone's)
   }
 #if MPI_PARALLEL_ENABLED
   if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);

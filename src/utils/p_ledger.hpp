@@ -270,6 +270,17 @@ inline void Withheld(const int b, const Real a[3], const int k, const Real h,
   }
 }
 
+//! flux_cone's cut a of the stored radiation after the solve (FluxConeState): out of flr
+//! to cut; of stage 1 (s1) half, which Time2FormStage's mean keeps (its other half: rad)
+inline void ConeState(const Real a[3], const bool s1) {
+  if (!on) return;
+  for (int q = 0; q < (lz ? 1 : 3); ++q) {
+    br[6][q] += a[q];
+    br[4][q] -= s1 ? 0.5*a[q] : a[q];
+    if (s1) br[3][q] -= 0.5*a[q];
+  }
+}
+
 //! the momentum a that dfloor_flux_limit's held cells send out by physical faces
 //! (DflMomentum): out of flr, a boundary flux (hflx, outward +)
 inline void Outflow(const Real a[3]) {
