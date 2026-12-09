@@ -29,8 +29,10 @@
 #include "mhd/mhd.hpp"
 #include "pgen/pgen.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/eint_ledger.hpp"
 #include "utils/scratch_view.hpp"
 
@@ -57,14 +59,17 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
     }
   }
   eint_ledger::Mark(pmy_pack->pmesh, "vet_ravg");
-  if (!coupling || !gas_feedback) return TaskStatus::complete;
-  if (!fl_on) return TaskStatus::complete;
+  if (!coupling || !gas_feedback || !fl_on) {
+    FluxConeState();
+    return TaskStatus::complete;
+  }
   if (pmy_pack->pmesh->pgen->user_vetpost_func != nullptr) {
     (pmy_pack->pmesh->pgen->user_vetpost_func)(pmy_pack->pmesh);
   }
   eint_ledger::Mark(pmy_pack->pmesh, "vet_post");
   // skip on a failed solve (dt_retry discards it; inf/NaN would poison the counters)
   if (fcap_rho > 0.0 && !dtr_fail) {FloorGasCap();}
+  FluxConeState();
   eint_ledger::Mark(pmy_pack->pmesh, "floorcap");
   FluidRefresh(pdrive);
   eint_ledger::Mark(pmy_pack->pmesh, "vet_c2p");
@@ -273,6 +278,59 @@ void RadiationVet::FloorGasCap() {
                 << " momentum removed |dp| " << c[4] << " dL_z " << c[5] << std::endl;
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FluxConeState
+//! \brief flux_cone of the stored state, after the last change of E in the stage
+//! (write-back limiters and floors, merge_lat, FloorGasCap): |F| <= c E.  The momentum
+//! V dF/c^2 cut is booked (FluxConeBook), its L_z (sph, cs) the gas's as lz_spin's
+//! rotation, at fixed gas energy: E, the bound, does not move again
+
+void RadiationVet::FluxConeState() {
+  if (dtr_fail || t2_fail) return;   // (a discarded solve)
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  auto u0_ = u0;
+  auto fx = ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, nx3, nx2, nx1);
+  auto lx = ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
+                                           u0.extent_int(3), u0.extent_int(4));
+  par_for("cln_fcones", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real d[3];
+    const bool cut = FluxConeCut(x.c*u0_(m,VET_E,k,j,i), u0_(m,VET_F1,k,j,i),
+                                 u0_(m,VET_F2,k,j,i), u0_(m,VET_F3,k,j,i), d);
+    const Real a = CellVolume(x, m, k, j, i)/(x.c*x.c);
+    for (int c = 0; c < 3 && cut; ++c) u0_(m,VET_F1+c,k,j,i) -= d[c];
+    lx(m,k,j,i) = a*d[2]*LzArm(x, m, k, j, i);   // (frame of y: F_phi)
+    ToHydroFrame(x, m, k, j, i, d, true);
+    for (int c = 0; c < 3; ++c) fx(m,c,k-ks,j-js,i-is) = a*d[c];
+  });
+  const Real n = cln_fcn[0];
+  FluxConeBook(fx, false);
+  if (cln_fcn[0] == n || !(x.sph || x.cub)) return;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
+    s0 += lx(m,k,j,i);
+    s1 += uh(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*SQR(LzArm(x, m, k, j, i));
+  });
+  const Real dom = s[0]/s[1];
+  const bool sph = x.sph, cub = x.cub;
+  auto cosc = cub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>("fcap_c",1,1,1);
+  auto pnl = pmy_pack->pmb->mb_panel.d_view;
+  auto mbs = pmy_pack->pmb->mb_size;
+  par_for("cln_fcspin", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real p[3] = {0.0, 0.0, 0.0}, w = dom*uh(m,IDN,k,j,i)*LzArm(x, m, k, j, i);
+    Real f[3], msq, pf, r;
+    FloorCapMomentum(sph, cub, true, pnl(m), mbs.d_view(m), cub ? cosc(m,k,j) : 0.0,
+                     i - is, j - js, k - ks, nx1, nx2, nx3, p, f, msq, pf, r);
+    for (int c = 0; c < 3; ++c) uh(m,IM1+c,k,j,i) += w*f[c];
+  });
 }
 
 //----------------------------------------------------------------------------------------

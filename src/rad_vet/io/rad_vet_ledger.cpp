@@ -203,6 +203,9 @@ void RadiationVet::ImplicitReport() {
     for (int q = 0; q < 11; ++q) {std::cout << " " << nm[q] << "=" << tmr_acc[q];}
     std::cout << std::endl;
   }
+  std::cout << "<rad_vet> flux_cone: cell-solves cut=" << cln_fcn[0] << " momentum cut"
+            << " (x volume, signed)=" << cln_fcn[1] << " " << cln_fcn[2] << " "
+            << cln_fcn[3] << std::endl;
   std::cout << "<rad_vet> vet-positivity: gas cell-solves=" << pos_cnt[VET_POS_GAS]
             << " energy moved rad->gas=" << pos_cnt[VET_POS_GAS_DE]
             << " | E floor raises cell-solves=" << pos_cnt[VET_POS_FLR]
