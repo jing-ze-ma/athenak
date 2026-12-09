@@ -2334,8 +2334,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       const bool got = (pradvet != nullptr) &&
                        pradvet->X1eRstUnpack(x1ein, nmb, nx1e_file);
       if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> restart: vet_x1_periodic warm-start plane (" << nx1e_file
-                  << " slabs) " << (got ? "restored" : "IGNORED (no adaptive x1 sweep)")
+        std::cout << "<rad_vet> restart: vet_x1_periodic warm-start plane or ray_drag state ("
+                  << nx1e_file << " slabs) " << (got ? "restored" : "IGNORED (neither on)")
                   << std::endl;
       }
     }

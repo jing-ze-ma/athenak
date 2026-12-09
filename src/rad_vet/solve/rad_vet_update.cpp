@@ -228,6 +228,7 @@ void RadiationVet::WriteBack() {
   }
   // the cell F rows and the face energy flux (lateral sums of X: above)
   HrCellFlux(CLW_X);
+  if (rd_key) RayDragKeep();
   HrFaceF();
   xh.fs = true;
   xh.fa = true;   // the tied T in CLF_PT (CsFaceTie)

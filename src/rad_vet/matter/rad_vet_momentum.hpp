@@ -538,6 +538,12 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
     dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.fcell(m,d,k,j,i) - ae)/x.c;
     if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
   }
+  // (ray_drag: above the band the rays' drag; everywhere the impulse owed since the last
+  // accepted step, over this one)
+  for (int d = 0; d < 3 && x.rdi > 0.0; ++d) {
+    if (d < x.rdc && RdCell(x, m, i) == 1.0) dm[d] = x.h*x.rdr(m,x.rds+RD_D+d,k,j,i);
+    dm[d] += x.h*x.rdi*x.rdp(m,d,k,j,i);
+  }
   if (x.cub) CsDragDir(x, m, k, j, i, dm);
   // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|
   // test has the terms' scale, not the net force's)
@@ -563,7 +569,7 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 KOKKOS_INLINE_FUNCTION
 Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const int j,
                const int i) {
-  if (!x.feedback) return 0.0;
+  if (!x.feedback || RdCell(x, m, i) == 1.0) return 0.0;   // (ray_drag: the rays' beta)
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
   const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
   const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));

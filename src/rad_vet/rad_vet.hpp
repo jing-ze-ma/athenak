@@ -123,7 +123,9 @@ class RadiationVet {
   // the next adaptive sweep starts warm from vet_x1ent; both in the restart file
   // (kVetX1eRstMagic; a file without them restarts the sweep cold)
   bool vet_x1_warm = false;
+  // (ray_drag, sp only: its state in the same record, RayDragRst)
   int X1eRstNslab(const int n1) const {
+    if (rd_key) return rd_on ? kRdRst : 0;
     return vet_x1_warm ? (vet_x1ent.extent_int(1) + n1 - 1)/n1 : 0;
   }
   void X1eRstPack(DvceArray5D<Real> &dst, const int nmb) const;
@@ -1616,6 +1618,24 @@ class RadiationVet {
   DvceArray5D<Real> vgd_fva_of;
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
   bool vgd_fv_o2s = true, vgd_fv_o2a = true, vgd_fv_o2b = true, vgd_fv_o2c = false;
+  // ray_drag (sp, lab-frame ray_fv; solve/rad_vet_raydrag.cpp): the gas's radiation force
+  // = the rays' own drag above a band of rd_n x1 faces from the mesh's face rd_i1 (rd_off
+  // shells above the ray cut), the cell F rows' below, one blended x1 face momentum flux.
+  // rd_r(m, RD_NR s + .): the sums of the rays' stage-1 (s = 0) and accept (1) sweep (rd_s:
+  // the last); rd_m(m, 6 s + .): the force and x1 face stress of the stage-1 and the last
+  // solve; rd_p, rd_x: the impulse and lever L_z the gas is still owed, given over the next
+  // step; rd_h: the last step's F.  In the restart file: rd_p, the accept drag, rd_i1, rd_x
+  bool rd_key = false, rd_on = false, rd_lat = true, rd_book = false;
+  int rd_off = 8, rd_n = 8, rd_i1 = -1, rd_s = 1;
+  Real rd_x = 0.0, rd_l[3] = {0.0, 0.0, 0.0};   // (rd_l, rd_book: the printed L_z book)
+  DvceArray5D<Real> rd_r, rd_m, rd_p, rd_h;
+  DvceArray1D<int> rd_i0;   // each block's first x1 face in the mesh
+  static constexpr int kRdRst = 7;   // its restart slabs (X1eRst*)
+  void ScFvDragSums(const void *pf);
+  void RayDragKeep();
+  void RayDragAccept(const bool sd, const bool s2);
+  void RayDragAlloc();
+  void RayDragRst(const DvceArray5D<Real> &a, const int nmb, const bool load);
   Real vgd_fv_tau0 = 3.0;   // ray_fv_tau0 (FvsTauShare; 0: centred S on the r faces)
   int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
   DvceArray3D<Real> vgd_fva_tj;   // (m, j, :) sin, cos of x2f (ScFvLocMake)

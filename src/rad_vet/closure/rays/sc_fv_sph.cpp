@@ -44,6 +44,7 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
@@ -837,6 +838,89 @@ void RadiationVet::ScSweepFvSph() {
   if (ScFvLagEnd(lag, sw, nsw)) break;
   }
   if (vgd_fv_check && !(f.td.q < 0.0)) ScFvSphCheck(&f);
+  if (rd_key && vgd_tdq > 0.0) ScFvDragSums(&f);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvDragSums
+//! \brief ray_drag: per swept cell the sums RD_* of the last sweep, the stage-1 one into
+//! slot 0, the accept one into slot 1, with the faces as the cell's balance reads them,
+//!   D V + q V (H - H_in) + F = 0 at round-off.  The block's top face: its P at i = ie + 1
+
+void RadiationVet::ScFvDragSums(const void *pf) {
+  const ScFvSph f = *static_cast<const ScFvSph *>(pf);
+  const int n = vgd_n;
+  if (rd_r.extent_int(0) != pmy_pack->nmb_thispack) {
+    Kokkos::realloc(rd_r, pmy_pack->nmb_thispack, 2*RD_NR, u0.extent_int(2),
+                    u0.extent_int(3), u0.extent_int(4));
+  }
+  rd_s = vgd_tds1 ? 0 : 1;
+  const int s = RD_NR*rd_s;
+  auto r = rd_r;
+  auto x2v = pmy_pack->pcoord->x2v;
+  auto x3f = pmy_pack->pcoord->xx3f;
+  par_for("vet_rd_sums", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, f.ks, f.ke, f.js,
+          f.je, f.is, f.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    for (int c = 0; c < RD_NR; ++c) r(m,s+c,k,j,i) = 0.0;
+    for (int c = 0; c < 3 && i == f.ie; ++c) r(m,s+RD_P+c,k,j,i+1) = 0.0;
+    if (i < f.is + f.I0(m)) return;
+    const SolveArgs &x = *f.px;
+    const Real st = sin(x2v(m,j)), ct = cos(x2v(m,j)), sp = sin(f.x3v(m,k));
+    const Real cp = cos(f.x3v(m,k)), rc = x.x1v(m,i);
+    const Real b[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+    Real q[RD_NR] = {0.0}, pt[3] = {0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)}, w = f.dir(d,3);
+      Real mu[3], chi, s0;
+      for (int c = 0; c < 3; ++c) mu[c] = nv[0]*b[c][0] + nv[1]*b[c][1] + nv[2]*b[c][2];
+      f.ChiS(m, nv, k, j, i, chi, s0);
+      const Real iv = f.I(m, d, k, j, i);
+      for (int c = 0; c < 3; ++c) {
+        q[RD_D+c] += w*mu[c]*chi*(iv - s0);
+        q[RD_H+c] += w*mu[c]*iv*x.c;
+      }
+      for (int a = 0; a < 3; ++a) {
+        for (int hi = 0; hi < 2; ++hi) {
+          FvsSide e;
+          f.Side(m, nv, a, hi, k, j, i, e);
+          if (e.f == 0.0 || e.src == -4) continue;
+          const Real fl = w*e.f*f.FaceVal(m, d, nv, a, hi, k, j, i, e, s0);
+          for (int c = 0; c < 3; ++c) q[RD_F+c] += fl*mu[c];
+          for (int c = 0; c < 3 && a == 0; ++c) (hi ? pt[c] : q[RD_P+c]) += (hi ? 1.0 : -1.0)*fl*mu[c];
+          const Real rf = (a == 0) ? x.x1f(m,i+hi) : rc;
+          const Real sf = (a == 1) ? f.gt(m,0,j+hi,3) : st;
+          const Real ph = (a == 2) ? x3f(m,k+hi) : f.x3v(m,k);
+          const Real lf = fl*rf*sf*(cos(ph)*nv[1] - sin(ph)*nv[0]);
+          q[RD_L] += lf - fl*rc*st*mu[2];
+          if (a == 0 && hi == 1 && i == f.ie && (f.xf(m) & 2)) q[RD_T] += lf;
+          if (a > 0 && e.src != -1) q[RD_S] += lf;
+        }
+      }
+    }
+    for (int c = 0; c < 3; ++c) {
+      q[RD_P+c] /= x.area[0](m,k,j,i);
+      pt[c] /= x.area[0](m,k,j,i+1);
+    }
+    // the sums are lab vectors of a cell (an r face) over which the basis turns: a field of
+    // components (f_r, f_theta) has the mean M f, M = <e_b> . e_c (weight sin theta dtheta
+    // dphi, the same for both), so the gas's components are M^-1 of them (a radial field
+    // has no theta force); e_phi only shrinks: left, with its L_z in RD_L
+    const Real s1 = f.gt(m,0,j,3), c1 = f.gt(m,0,j,4), s2 = f.gt(m,0,j+1,3);
+    const Real c2 = f.gt(m,0,j+1,4), dp = x3f(m,k+1) - x3f(m,k), dc = c1 - c2;
+    const Real sc = 2.0*sin(0.5*dp)/dp, sa = f.gt(m,0,j,0)/dc, ca = 0.5*(s2*s2 - s1*s1)/dc;
+    const Real m00 = sc*sa*st + ca*ct, m10 = sc*sa*ct - ca*st;
+    const Real m01 = sc*ca*st - sa*ct, m11 = sc*ca*ct + sa*st, dt = m00*m11 - m01*m10;
+    for (int c = 0; c <= RD_L; c += 3) {
+      Real *z = (c < RD_L) ? &q[c] : pt;
+      const Real v0 = z[0], v1 = z[1];
+      z[0] = (m11*v0 - m01*v1)/dt;
+      z[1] = (m00*v1 - m10*v0)/dt;
+    }
+    for (int c = 0; c < 3 && i == f.ie; ++c) r(m,s+RD_P+c,k,j,i+1) = pt[c];
+    for (int c = 0; c < RD_NR; ++c) r(m,s+c,k,j,i) = q[c];
+  });
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(rd_r, s + RD_P, 3, 0);
 }
 
 //----------------------------------------------------------------------------------------

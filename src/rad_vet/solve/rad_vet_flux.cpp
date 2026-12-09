@@ -295,6 +295,12 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
+      if (c < x.rdc && RdCell(x, m, i) == 1.0) {   // (ray_drag: no row, the rays' c H)
+        x.fcell(m,c,k,j,i) = x.rdr(m,x.rds+RD_H+c,k,j,i);
+        if (slopes) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
+        if (c == 2) HrRingPut(x, rg, q, m, k, j, i, 0.0, 0.0, 0.0);
+        continue;
+      }
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
@@ -423,7 +429,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   par_for("cln_fcone", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
           is + n1 - 1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real d[3];
-    const bool cut = FluxConeCut(x.c*x.w(m,e,k,j,i), x.fcell(m,0,k,j,i),
+    // (ray_drag: the rays' cells hold |F| <= c J, and their momentum is the rays')
+    const bool rc = x.rdc == 3 && RdCell(x, m, i) == 1.0;
+    const bool cut = FluxConeCut(rc ? INFINITY : x.c*x.w(m,e,k,j,i), x.fcell(m,0,k,j,i),
                                  x.fcell(m,1,k,j,i), x.fcell(m,2,k,j,i), d);
     const Real a = CellVolume(x, m, k, j, i)*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
     for (int c = 0; c < 3; ++c) {
@@ -441,6 +449,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   });
   if (diag) {
     cln_lzx = lzx ? SumCells(lx) : 0.0;
+    if (x.rdi > 0.0) cln_lzx += h*x.rdi*rd_x;   // (ray_drag's levers)
     FluxConeBook(fx, true);
   }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)

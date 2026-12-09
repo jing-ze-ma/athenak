@@ -259,6 +259,16 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fwc = false;
   x.fcell = cln_fcell;
   x.fray = cln_fray;
+  if (rd_on && cln_feedback && !cln_vzero) {
+    x.rdi = 1.0/pmy_pack->pmesh->dt;
+    x.rds = RD_NR*rd_s;
+    x.rd1 = rd_i1;
+    x.rdn = rd_n;
+    x.rdc = rd_lat ? 3 : 1;
+    x.rd0 = rd_i0;
+    x.rdr = rd_r;
+    x.rdp = rd_p;
+  }
   x.fs = false;
   x.xq = cln_xd_on ? cln_xqs : -1;
   x.op = opac;

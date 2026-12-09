@@ -251,6 +251,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_fv_o2b = pin->GetOrAddBoolean("rad_vet","ray_fv_o2b",vgd_fv_o2s);
       vgd_fv_o2a = pin->GetOrAddBoolean("rad_vet","ray_fv_o2a",true);
       vgd_fv_o2c = pin->GetOrAddBoolean("rad_vet","ray_fv_o2c",false) && vgd_fv_o2s;
+      rd_key = pin->GetOrAddBoolean("rad_vet","ray_drag",false);
+      rd_off = pin->GetOrAddInteger("rad_vet","ray_drag_off",8);
+      rd_n = pin->GetOrAddInteger("rad_vet","ray_drag_n",8);
+      rd_lat = pin->GetOrAddBoolean("rad_vet","ray_drag_lat",true);
+      if (rd_key && (!vgd_fv || vgd_fv_loc || !vgd_fv_o2s || rd_off < 2 || rd_n < 1 ||
+                     !pmy_pack->pmesh->use_spherical_polar || pmy_pack->pmesh->layered)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<rad_vet>/ray_drag needs the sp mesh without layers, "
+                  << "ray_fv with ray_fv_frame = lab and ray_fv_o2s, ray_drag_off >= 2, "
+                  << "ray_drag_n >= 1" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
       vgd_fv_tau0 = pin->GetOrAddReal("rad_vet","ray_fv_tau0",vgd_fv_o2s ? 3.0 : 0.0);
       if (vgd_fv_tau0 > 0.0 && !vgd_fv_o2s) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

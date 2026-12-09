@@ -286,6 +286,12 @@ constexpr int CLW_NX = 58;
 //! \struct SolveArgs
 //! \brief everything the device functions of the clean solve read
 
+// ray_drag: rd_r's slots per sweep (cell basis): the drag on the gas per volume, the low x1
+// face's momentum flux per area, c H, the sum of the faces' outward momentum flux, the L_z
+// of the faces' levers less the cell's, the L_z out of the mesh's top and the block's
+// lateral faces (the printed book)
+enum {RD_D = 0, RD_P = 3, RD_H = 6, RD_F = 9, RD_L = 12, RD_T = 13, RD_S = 14, RD_NR = 15};
+
 struct SolveArgs {
   DvceArray5D<Real> cs;        // closure of the stage
   WorkVec w;                    // work vectors
@@ -315,6 +321,13 @@ struct SolveArgs {
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
+  // ray_drag (on: rdi = 1/dt > 0): the rays' sums (the force at rds), the owed impulse, the
+  // band's first x1 face in the mesh and width, each block's first face, the components
+  // the rays give
+  Real rdi = 0.0;
+  int rds = 0, rd1 = 0, rdn = 1, rdc = 3;
+  DvceArray1D<int> rd0;
+  DvceArray5D<Real> rdr, rdp;
   DvceArray5D<Real> fray;      // (sph, cs: the rays' flux factor, m, 3, k, j, i)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
@@ -344,6 +357,16 @@ struct SolveArgs {
   bool etg, mhd;
   DvceArray4D<Real> phi, emag;
 };
+
+// ray_drag: the rays' weight of x1 face i of block m, of cell i (1: the rays' cell)
+KOKKOS_INLINE_FUNCTION
+Real RdFace(const SolveArgs &x, const int m, const int i) {
+  return fmin(fmax(static_cast<Real>(x.rd0(m) + i - x.is - x.rd1)/x.rdn, 0.0), 1.0);
+}
+KOKKOS_INLINE_FUNCTION
+Real RdCell(const SolveArgs &x, const int m, const int i) {
+  return (x.rdi > 0.0) ? 0.5*(RdFace(x, m, i) + RdFace(x, m, i + 1)) : 0.0;
+}
 
 // inverse cell width along x(d+1) of MeshBlock m (a layered mesh: its row's)
 KOKKOS_INLINE_FUNCTION

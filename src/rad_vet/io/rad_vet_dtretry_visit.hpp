@@ -788,6 +788,16 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_fv_o2a", vgd_fv_o2a);
   v.value("vgd_fv_o2b", vgd_fv_o2b);
   v.value("vgd_fv_o2c", vgd_fv_o2c);
+  v.value("rd_key", rd_key);
+  v.value("rd_on", rd_on);
+  v.value("rd_lat", rd_lat);
+  v.value("rd_book", rd_book);
+  v.value("rd_off", rd_off);
+  v.value("rd_n", rd_n);
+  v.value("rd_i1", rd_i1);
+  v.value("rd_s", rd_s);
+  v.value("rd_x", rd_x);
+  v.value("rd_l", rd_l);
   v.value("vgd_fv_tau0", vgd_fv_tau0);
   v.value("vgd_fva_ng", vgd_fva_ng);
   v.value("vgd_fva_nr", vgd_fva_nr);
@@ -894,6 +904,11 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_fvs_body : DvceArray1D<char> (the cell rule's device copy, written each sweep)
 //   vgd_fva_of : DvceArray5D<Real> (written before read in each sweep)
 //   vgd_fva_ob : Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> (ring solve scratch)
+//   rd_r : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   rd_m : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   rd_p : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   rd_h : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   rd_i0 : DvceArray1D<int> (protocol counter, kept monotonic)
 //   vgd_fva_c0 : int (describes vgd_fva_of, which is not rolled back)
 //   vgd_fva_tj : DvceArray3D<Real> (geometry, made once)
 //   vgd_fva_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)

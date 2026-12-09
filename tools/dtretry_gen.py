@@ -76,6 +76,8 @@ SKIP_NAMES = {'marena_top', 'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_
               # (the redo state, carried into the redo; vgd_td*: changed only by an
               # accepted step)
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
+              'rd_r', 'rd_m', 'rd_p', 'rd_h', 'rd_i0',   # (ray_drag: changed only by an accepted step, or
+              # written before read in every attempt: rd_r slot 0, rd_m)
               'vray_bf', 'vgd_fvs_lg', 'vgd_fvs_lk', 'vgd_fvs_kd', 'vgd_fvs_ln', 'vgd_fvs_cx',
               'vgd_fvs_gt', 'vgd_fvs_nb', 'vgd_fvs_lr', 'vgd_fvs_x1', 'vgd_fvs_body',
               'vgd_fva_lg', 'vgd_fva_of', 'vgd_fva_ob', 'vgd_fva_c0',

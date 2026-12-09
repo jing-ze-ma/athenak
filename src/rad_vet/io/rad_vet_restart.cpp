@@ -588,6 +588,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
 //! cell i = r % n1
 
 void RadiationVet::X1eRstPack(DvceArray5D<Real> &dst, const int nmb) const {
+  if (rd_key) {const_cast<RadiationVet*>(this)->RayDragRst(dst, nmb, false); return;}
   auto e_ = vet_x1ent;
   auto d_ = dst;
   const int nray = e_.extent_int(1), n1 = dst.extent_int(4);
@@ -601,6 +602,7 @@ void RadiationVet::X1eRstPack(DvceArray5D<Real> &dst, const int nmb) const {
 
 bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
                                 const int nsl) {
+  if (rd_key && nsl == kRdRst) {RayDragRst(src, nmb, true); return true;}
   auto e_ = vet_x1ent;
   auto s_ = src;
   const int nray = e_.extent_int(1), n1 = src.extent_int(4);

@@ -197,6 +197,7 @@ void RadiationVet::HrTdAccept() {
     }
     Kokkos::deep_copy(vgd_fvs_ln, vgd_fvs_lg);
   }
+  if (rd_key) RayDragAccept(sd, s2);
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;

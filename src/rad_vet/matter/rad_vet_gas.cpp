@@ -300,7 +300,8 @@ void RadiationVet::FluxConeState() {
   par_for("cln_fcones", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real d[3];
-    const bool cut = FluxConeCut(x.c*u0_(m,VET_E,k,j,i), u0_(m,VET_F1,k,j,i),
+    const bool rc = x.rdc == 3 && RdCell(x, m, i) == 1.0;   // (ray_drag: as HrCellFlux's)
+    const bool cut = FluxConeCut(rc ? INFINITY : x.c*u0_(m,VET_E,k,j,i), u0_(m,VET_F1,k,j,i),
                                  u0_(m,VET_F2,k,j,i), u0_(m,VET_F3,k,j,i), d);
     const Real a = CellVolume(x, m, k, j, i)/(x.c*x.c);
     for (int c = 0; c < 3 && cut; ++c) u0_(m,VET_F1+c,k,j,i) -= d[c];
