@@ -552,37 +552,32 @@ void FvLocKeep(const ScFvLoc &f0, const bool n0, const int nmb) {
   });
 }
 
-// the largest change of a lagged row cell in the last sweep, sum_d w |of - kept| /
-// sum_d w (|of| + |kept|) over the directions read across its link: the kept rows are
-// the ones the sweep read (ray_fv_tol), this rank
+// the lagged rows' change in the last sweep (FvsRowLag over the directions read across
+// each link): the kept rows are the ones the sweep read (ray_fv_tol), this rank
 Real FvLocLag(const ScFvLoc &f, const int nmb) {
-  const int n = f.n, n1 = f.ie - (f.is + f.i0) + 1, nr = f.mb ? 2*(f.n2 + f.n3) : 0;
-  const int nc = 3*f.n3 + nr;   // (three lag rows, then the block-face slots)
-  Real e = 0.0;
-  Kokkos::parallel_reduce("vet_fva_lag", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          nmb*nc*n1),
-  KOKKOS_LAMBDA(const int q, Real &mx) {
-    const int i = f.is + f.i0 + q % n1, c = (q/n1) % nc, m = q/(n1*nc);
-    int a = 1, k = f.ks + c % f.n3, j = (c < f.n3) ? f.js : ((c < 2*f.n3) ? f.je
-                                                                         : f.J0s(m));
-    if (c >= 3*f.n3) FvsSlotCell(c - 3*f.n3, f.n2, f.n3, f.ks, f.ke, f.js, f.je, a, k, j);
-    if (j < f.js) return;
-    Real dv = 0.0, sv = 0.0;
-    // (the directions read across the link: out through the row's lagged face)
-    const int sb = c - 3*f.n3;
-    const bool hi = (sb < 0) ? (c/f.n3 == 1)
-                             : ((a == 1) ? sb >= f.n3 : sb >= 2*f.n3 + f.n2);
-    for (int d = 0; d < n; ++d) {
-      if ((f.at(d,a) > 0.0) != hi) continue;
-      const Real o = (c < 3*f.n3) ? f.lg(3*m + c/f.n3,k - f.ks,i - f.is,d)
-                                  : f.bs(m,c - 3*f.n3,i,d);
-      const Real v = f.Of(m, a, d, k, j, i), w = f.at(d,10);
-      dv += w*fabs(v - o);
-      sv += w*(fabs(v) + fabs(o));
-    }
-    mx = fmax(mx, dv/fmax(sv, 1.0e-300));
-  }, Kokkos::Max<Real>(e));
-  return e;
+  const int i0 = f.is + f.i0, n3 = f.n3;
+  Real e = FvsRowLag(nmb, 3*n3, i0, f.ie, f.n,   // (seam rows js, je, first south row)
+  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &w, Real &v,
+                Real &o) {
+    const int t = s/n3, k = f.ks + s % n3;
+    const int j = (t == 0) ? f.js : ((t == 1) ? f.je : f.J0s(m));
+    if (j < f.js || (f.at(d,1) > 0.0) != (t == 1)) return;
+    w = f.at(d,10);
+    v = f.Of(m, 1, d, k, j, i);
+    o = f.lg(3*m + t,k - f.ks,i - f.is,d);
+  });
+  if (!f.mb) return e;
+  return fmax(e, FvsRowLag(nmb, 2*(f.n2 + n3), i0, f.ie, f.n,   // (block faces)
+  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &w, Real &v,
+                Real &o) {
+    int a, k, j;
+    FvsSlotCell(s, f.n2, n3, f.ks, f.ke, f.js, f.je, a, k, j);
+    const bool hi = (a == 1) ? s >= n3 : s >= 2*n3 + f.n2;
+    if ((f.at(d,a) > 0.0) != hi) return;
+    w = f.at(d,10);
+    v = f.Of(m, a, d, k, j, i);
+    o = f.bs(m,s,i,d);
+  }));
 }
 
 }  // namespace
@@ -838,7 +833,6 @@ void RadiationVet::ScSweepFvSphLocal() {
   auto rows = vgd_fva_rows;
   // ray_fv_tol > 0: sweeps until the lagged rows change by at most tol (ray_fv_sweeps
   // at most), the same count on every rank
-  Real lag = 0.0;
   for (int sw = 0; sw < vgd_fv_nsw; ++sw) {
   f.sw0 = (sw == 0);
   if (sw > 0 || n0) {
@@ -865,21 +859,8 @@ void RadiationVet::ScSweepFvSphLocal() {
       }
     }
   }
-  if (vgd_fv_tol > 0.0 || vgd_fv_check) {   // the lagged rows' change (all ranks)
-    lag = FvLocLag(f, nmb);
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, &lag, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
-#endif
-    if (vgd_fv_check && global_variable::my_rank == 0) {
-      std::printf("<rad_vet> ray_fv local sweep %d: lagged rows changed by %.3e\n", sw,
-                  lag);
-    }
-    if (vgd_fv_tol > 0.0 && lag <= vgd_fv_tol) break;
-  }
-  }
-  if (vgd_fv_tol > 0.0 && lag > vgd_fv_tol && global_variable::my_rank == 0) {
-    std::printf("<rad_vet> ray_fv local: WARNING lagged rows changed by %.3e > ray_fv_tol "
-                "after ray_fv_sweeps = %d (cycle %d)\n", lag, vgd_fv_nsw, pm->ncycle);
+  const bool lag = vgd_fv_tol > 0.0 || vgd_fv_check;
+  if (lag && ScFvLagEnd(FvLocLag(f, nmb), sw, vgd_fv_nsw)) break;
   }
   f.sw0 = false;
   f.c0 = vgd_fva_c0 = f.i0;

@@ -522,6 +522,14 @@ void RadiationVet::ScSweepFvSph() {
   const int nst = vgd_nb1, nn = f.n2*f.n3, nnd = nn*n;
   const int nsh = f.ie - ((nst > 1) ? f.is : i0) + 1;
   auto x1b = vgd_x1b;
+  // ray_fv_tol > 0: sweeps until the kept rows change by at most tol (ray_fv_sweeps at
+  // most; each later sweep reads the last one's rows), else one
+  const int nsw = (vgd_fv_tol > 0.0) ? vgd_fv_nsw : 1;
+  for (int sw = 0; sw < nsw; ++sw) {
+  if (sw > 0) {
+    ScFvSphKeep();
+    if (vgd_hmpi) ScFvSphRows();
+  }
   for (int p = 0; p < 2; ++p) {
     auto nd = vgd_fvs_nd[p];
     const auto &off = vgd_fvs_off[p];
@@ -570,6 +578,22 @@ void RadiationVet::ScSweepFvSph() {
     }
     }
   }
+  if (f.td.q < 0.0 || !(vgd_fv_tol > 0.0 || vgd_fv_check)) break;
+  auto lg = f.lg;
+  auto vi = f.vi;
+  const int w = f.wb, n2 = f.n2, n3 = f.n3;
+  const Real lag = FvsRowLag(nmb, 2*(n2 + n3), i0, f.ie, n,
+  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &wt, Real &v,
+                Real &o) {
+    if (i < f.is + f.I0(m)) return;
+    int a, kb, jb;
+    FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
+    wt = f.dir(d,3);
+    v = vi(m,d,kb + w,jb + w,i);
+    o = lg(m,s,i,d);
+  });
+  if (ScFvLagEnd(lag, sw, nsw)) break;
+  }
   if (vgd_fv_check && !(f.td.q < 0.0)) ScFvSphCheck(&f);
 }
 
@@ -614,6 +638,28 @@ void RadiationVet::ScFvSphRows() {
   }
   MPI_Waitall(static_cast<int>(req.size()), req.data(), MPI_STATUSES_IGNORE);
 #endif
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::ScFvLagEnd
+//! \brief both frames, after sweep sw of nsw: the lagged rows' change lag (FvsRowLag) over
+//! all ranks; true when ray_fv_tol > 0 is reached (the same on every rank), a WARNING
+//! when the last sweep has not reached it
+
+bool RadiationVet::ScFvLagEnd(Real lag, const int sw, const int nsw) {
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &lag, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  const bool done = vgd_fv_tol > 0.0 && lag <= vgd_fv_tol;
+  const bool r0 = global_variable::my_rank == 0;
+  if (vgd_fv_check && r0) {
+    std::printf("<rad_vet> ray_fv sweep %d: lagged rows changed by %.3e\n", sw, lag);
+  }
+  if (vgd_fv_tol > 0.0 && !done && sw + 1 == nsw && r0) {
+    std::printf("<rad_vet> ray_fv: WARNING lagged rows changed by %.3e > ray_fv_tol after "
+                "ray_fv_sweeps = %d (cycle %d)\n", lag, nsw, pmy_pack->pmesh->ncycle);
+  }
+  return done;
 }
 
 //----------------------------------------------------------------------------------------

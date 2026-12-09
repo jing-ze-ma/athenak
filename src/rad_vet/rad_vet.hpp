@@ -1579,6 +1579,7 @@ class RadiationVet {
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
   void ScFvSphRows();
+  bool ScFvLagEnd(Real lag, const int sw, const int nsw);
   // ray_fv_frame = local (rays/sc_fv_sph_local.cpp): directions in the cell frame; the
   // angle table, per (phase, group) direction steps, the rows of each hemisphere, the
   // upwind cells' deviation cut rho (uint8 / 255) and ray_fv_nit ring iterations

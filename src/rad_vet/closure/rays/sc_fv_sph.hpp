@@ -108,6 +108,31 @@ void FvsSlotCell(const int s, const int n2, const int n3, const int ks, const in
   j = (a == 1) ? (hi ? je : js) : js + t;
 }
 
+// the largest change of a kept row cell (m, s, i), i in [i0, ie], over its directions,
+// sum_d w |v - o| / sum_d w (|v| + |o|); cur(m, s, i, d, w, v, o) gives the weight (0:
+// not read across the link), the current value and the kept one (ray_fv_tol, both frames)
+template <typename F>
+Real FvsRowLag(const int nmb, const int ns, const int i0, const int ie, const int n,
+               const F &cur) {
+  const int n1 = ie - i0 + 1;
+  Real e = 0.0;
+  if (n1 <= 0 || ns <= 0) return e;
+  Kokkos::parallel_reduce("vet_fvs_rowlag", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*ns*n1),
+  KOKKOS_LAMBDA(const int q, Real &mx) {
+    const int i = i0 + q % n1, s = (q/n1) % ns, m = q/(n1*ns);
+    Real dv = 0.0, sv = 0.0;
+    for (int d = 0; d < n; ++d) {
+      Real w = 0.0, v = 0.0, o = 0.0;
+      cur(m, s, i, d, w, v, o);
+      dv += w*fabs(v - o);
+      sv += w*(fabs(v) + fabs(o));
+    }
+    mx = fmax(mx, dv/fmax(sv, 1.0e-300));
+  }, Kokkos::Max<Real>(e));
+  return e;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real FvsFace(const Real iu, const Real b, const Real ds) {
   return fmax(iu + b*ds, 0.5*iu);
