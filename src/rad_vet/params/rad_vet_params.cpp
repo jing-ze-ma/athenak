@@ -21,6 +21,7 @@
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
+#include "hydro/hydro.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "utils/recipe.hpp"
@@ -463,6 +464,32 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
+    // advect_face (read only when named): the normal velocity that carries E through a
+    // face: mean (default) of the two cells; hydro: the mass flux's (FaceSlip)
+    if (pin->DoesParameterExist("rad_vet","advect_face")) {
+      const std::string af = pin->GetString("rad_vet","advect_face");
+      if (af != "mean" && af != "hydro") {
+        RadVetFatal("<rad_vet>/advect_face = mean | hydro");
+      }
+      if (af == "hydro") {
+        Mesh *pm = pmy_pack->pmesh;
+        hydro::Hydro *ph = pmy_pack->phydro;
+        if (ph == nullptr || pm->use_cubed_sphere || pm->multilevel || pm->layered ||
+            pin->GetString("time","integrator") != "rk2" ||
+            (ph->rsolver_method != Hydro_RSolver::advect &&
+             ph->rsolver_method != Hydro_RSolver::hllc &&
+             ph->rsolver_method != Hydro_RSolver::lhllc)) {
+          RadVetFatal("<rad_vet>/advect_face = hydro needs <hydro> with rsolver = hllc, "
+                      "lhllc or advect, rk2, and a Cartesian or spherical-polar mesh of one level");
+        }
+        auto &id = pm->mb_indcs;
+        const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;
+        const int n2 = pm->multi_d ? id.nx2 + 2*id.ng : 1;
+        const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
+        Kokkos::realloc(cln_slip, nmb, 3, n3, n2, n1);
+        Kokkos::realloc(ph->rhof, nmb, 3, n3, n2, n1);
+      }
+    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass

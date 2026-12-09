@@ -303,6 +303,8 @@ struct SolveArgs {
   DvceArray3D<Real> ifx2[2];   // imposed fluxes of x2 flux faces (m, k, i), x2min/max
   bool use_beam;
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
+  bool slp;                    // advect_face = hydro:
+  DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)

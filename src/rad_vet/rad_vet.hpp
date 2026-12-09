@@ -1683,6 +1683,10 @@ class RadiationVet {
   Real LzSpin(const SolveArgs &x, const Real lz, const bool state);
   void RejectStep();
   bool DbgReject(const int at);
+  // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
+  // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
+  DvceArray5D<Real> cln_slip;
+  void FaceSlip(const int stage);
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

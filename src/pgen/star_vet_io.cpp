@@ -79,6 +79,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   const bool hpf = pvet->t2pf1_ok && pvet->t2pf1.extent_int(0) > 0;
   auto pf1 = pvet->t2pf1;
   const Real icc = pvet->c_light/pvet->chat;
+  const bool hsl = pvet->cln_slip.size() > 0;   // (advect_face = hydro: its velocity)
+  auto sl_ = pvet->cln_slip;
   auto lacc = pvet->cln_lacc;
   const Real ildt = lac ? 1.0/pvet->cln_ldt : 0.0;
   // v1sq_wall: mean v_r^2 over the wall (first active) cells of the whole mesh (a
@@ -116,7 +118,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       }
       if (it) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
     }
-    const Real cof = (w0(m,IVX,k,j,i-1) + w0(m,IVX,k,j,i))*(ur(m,radvet::VET_E,k,j,i-1) +
+    const Real cof = (w0(m,IVX,k,j,i-1) + w0(m,IVX,k,j,i) +
+                      (hsl ? 2.0*sl_(m,0,k,j,i) : 0.0))*(ur(m,radvet::VET_E,k,j,i-1) +
                      ur(m,radvet::VET_E,k,j,i))*area1(m,k,j,i)/3.0;
     if (hpf && g == imid) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
     if (hpf && g == imid) h.the_array[26] = h.the_array[24] - cof;

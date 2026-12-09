@@ -789,6 +789,17 @@ void Hydro::FOFC(Driver *pdriver, int stage) {
   });
   // reset the FOFC flags (not the excision flags) once every face is written
   if (use_fofc_) {
+    if (rhof.size() > 0) {   // (the LLF flux's velocity is the two cells' mean)
+      auto rhof_ = rhof;
+      const int nd = three_d ? 3 : (multi_d ? 2 : 1);
+      par_for("FOFC-rhof", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        if (!fofc_(m,k,j,i)) return;
+        for (int d = 0; d < nd; ++d) {
+          rhof_(m,d,k,j,i) = rhof_(m,d,k+(d == 2),j+(d == 1),i+(d == 0)) = 0.0;
+        }
+      });
+    }
     par_for("FOFC-reset", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       fofc_(m,k,j,i) = false;

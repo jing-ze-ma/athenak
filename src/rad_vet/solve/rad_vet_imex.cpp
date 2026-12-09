@@ -192,6 +192,39 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FaceSlip
+//! \brief advect_face = hydro, called by the hydro's update with the fluxes that move the
+//! mass: s = F_rho/rho_f - (v_L + v_R)/2 of hydro stage `stage` (its w0; rho_f the donor's
+//! face density, Hydro::rhof), into cln_slip for the next implicit solve.  sdirk2: s1 in
+//! stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and g then add up
+//! to the Heun step's (s1 + s2)/2; a backward-Euler step takes that mean itself
+
+void RadiationVet::FaceSlip(const int stage) {
+  hydro::Hydro *ph = pmy_pack->phydro;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto s_ = cln_slip;
+  auto r_ = ph->rhof;
+  auto w_ = ph->w0;
+  const Real g = kT2G;
+  const bool t2 = Time2Active();
+  const Real c2 = (stage == 1) ? 1.0 : (t2 ? 0.5/g : 0.5);
+  const Real c1 = (stage == 1) ? 0.0 : (t2 ? 1.0 - 0.5/g : 0.5);
+  const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
+  for (int d = 0; d < nd; ++d) {
+    auto f_ = (d == 0) ? ph->uflx.x1f : ((d == 1) ? ph->uflx.x2f : ph->uflx.x3f);
+    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    par_for("vet_slip", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke + dk,
+            id.js, id.je + dj, id.is, id.ie + di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real r = r_(m,d,k,j,i);
+      const Real s = (r > 0.0) ? f_(m,IDN,k,j,i)/r - 0.5*(w_(m,IVX+d,k-dk,j-dj,i-di) +
+                                                          w_(m,IVX+d,k,j,i)) : 0.0;
+      s_(m,d,k,j,i) = c2*s + c1*s_(m,d,k,j,i);
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2FormStage
 //! \brief after the hydro's stage `stage`: the radiation stage start (stage 1 U^n, stage
 //! 2 the Heun average of U^n and Y2) and t2inc, which ImplicitSolve adds to form the old
