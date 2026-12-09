@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -108,6 +109,7 @@ struct ScFvSph {
   int n2 = 0, n3 = 0;
   bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
   bool o2b = false;
+  int fvpm = 3;   // FVPHYS study, env FVP_SL: slopes on r (1), lateral (2) faces
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   // the first swept shell of block m (local; n1: none)
@@ -262,7 +264,7 @@ struct ScFvSph {
                         chn*fabs(x.x1f(m,i_f) - x.x1v(m,inb)), tau0) : 0.5;
         Real c = (sw && f > 0.0) ? sh*b2*(sn - s0) : 0.0;
         int br = 0;
-        if (sw && f > 0.0) {
+        if (sw && f > 0.0 && (fvpm & ((a == 0) ? 1 : 2))) {   // (FVPHYS study)
           c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi], sn, br);
         }
         o->a[o->no] = f;
@@ -686,6 +688,7 @@ void RadiationVet::ScSweepFvSph() {
   f.tau0 = vgd_fv_tau0;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
   f.o2b = vgd_fv_o2b;
+  if (const char *e = std::getenv("FVP_SL")) f.fvpm = std::atoi(e);
   if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays

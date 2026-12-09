@@ -7,6 +7,8 @@
 //! \brief the closure of a cell (D, h+-, k+, C1) from the moments of the ray sweeps;
 //! the ray cut below which the closure is the diffusion limit.
 
+#include <cstdio>
+#include <cstdlib>
 #include <algorithm>
 #include <climits>
 #include <cstdio>
@@ -243,6 +245,15 @@ void RadiationVet::ClosureFromSc() {
       });
     });
   }
+  if (fvp_i == nullptr) {
+    fvp_i = new DvceArray5D<Real>("fvp_i", nmb1 + 1, 5, cs.extent_int(2),
+                                  cs.extent_int(3), cs.extent_int(4));
+  }
+  auto fvi_ = *fvp_i;
+  Kokkos::Array<int, 5> fvd = {0, 0, 0, 0, 0};
+  if (const char *e = std::getenv("FVP_D")) {
+    std::sscanf(e, "%d,%d,%d,%d,%d", &fvd[0], &fvd[1], &fvd[2], &fvd[3], &fvd[4]);
+  }
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
@@ -256,6 +267,7 @@ void RadiationVet::ClosureFromSc() {
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    for (int c = 0; c < 5; ++c) fvi_(m,c,k,j,i) = r[fvd[c]];
     for (int d = 0; d < n; ++d) {
       const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,

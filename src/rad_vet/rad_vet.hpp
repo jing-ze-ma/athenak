@@ -36,6 +36,7 @@
 class Driver;
 
 namespace radvet {
+inline DvceArray5D<Real> *fvp_i = nullptr;   // FVPHYS study output
 struct ScFv;   // the FV-DO rules (rays/sc_fv.hpp)
 
 //----------------------------------------------------------------------------------------
