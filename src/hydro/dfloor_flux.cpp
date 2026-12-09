@@ -29,6 +29,7 @@
 #include "coordinates/gnomonic_raisevel.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
+#include "utils/sym2_probe.hpp"
 #include "mhd/mhd.hpp"
 #include "bvals/bvals.hpp"
 #include "utils/p_ledger.hpp"
@@ -41,6 +42,13 @@ namespace hydro {
 namespace {
 int NFluid(const Hydro &h) {return h.nhydro;}
 int NFluid(const mhd::MHD &h) {return h.nmhd;}
+
+//! DflMomentum's receiver test: a cell lighter than the donor by more than the update's
+//! round-off (DflLimit's margin) takes none of its P.  Densities equal to round-off (the
+//! floor atmosphere: rho = dfloor + a few ulp) take it alike, so the decision does not
+//! depend on each cell's last ulp (before: a phi-mirror break at the floor).
+KOKKOS_INLINE_FUNCTION
+bool DflLighter(const Real d, const Real rd) {return d < rd - 8.0*DBL_EPSILON*(d + rd);}
 
 //! the outflow limiter's face correction: the mass flux fd at a face whose donor has the
 //! factor t < 1 is scaled by t, and the momentum (mr: the donor's m/rho, covariant on the
@@ -248,6 +256,14 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     }
   }, Kokkos::Sum<Real>(nlim));
   flu.dfl_n += nlim;
+  {  // SYM2 study
+    static int pj = std::getenv("SYM2J") ? std::atoi(std::getenv("SYM2J")) : 6;
+    static int pi = std::getenv("SYM2II") ? std::atoi(std::getenv("SYM2II")) : 193;
+    Sym2Row("dfl_th", th, 0, pj, pi); Sym2Row("rho_u0", u0_, IDN, pj, pi);
+    Sym2Row("rho_u1", u1_, IDN, pj, pi); Sym2Row("f1_rho", f1, IDN, pj, pi);
+    Sym2Row("f1_rho+", f1, IDN, pj, pi + 1); Sym2Row("f3_rho", f3, IDN, pj, pi);
+    Sym2Row("f2_rho", f2, IDN, pj, pi); Sym2Row("f2_rho+", f2, IDN, pj + 1, pi);
+  }
   flu.pbval_dfl->ExchangeNow(th, flu.dfl_thc, 1);
   if (lay != nullptr) lay->FillCC(th, nullptr, -1, nullptr, 0, 1, false);   // (constant)
   auto w0_ = flu.w0, wd = flu.wder;
@@ -489,7 +505,8 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
       bool bd;
       const Real w = wout(m, 0, s, k, j, ia, bd);
       const Real a = mt ? a1(m,k,j,iff) : 1.0/size.d_view(m).dx1;
-      const bool ok = w > 0.0 && !(u0_(m,IDN,k,j,ia + 2*s - 1) < g3(m,0,k,j,ia));
+      const bool ok = w > 0.0 &&
+                      !DflLighter(u0_(m,IDN,k,j,ia + 2*s - 1), g3(m,0,k,j,ia));
       for (int n = 0; n < nc; ++n) {
         pl(m,1+n,k,j,iff) = ok ? w/a*(n ? ((n == 1) ? g1 : g2) : g0)(m,0,k,j,ia) : 0.0;
       }
@@ -520,6 +537,14 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
     while (flu.pbval_dfs->RecvAndUnpackFluxSeamCC(fs) != TaskStatus::complete) {}
     flu.pbval_dfs->ClearFluxSend();
     flu.pbval_dfs->ClearFluxRecv();
+  }
+  {  // SYM2 study
+    for (int ii = 192; ii <= 195; ++ii) Sym2Row("dm_rho", u0_, IDN, 6, ii);
+    for (int ii = 193; ii <= 195; ++ii) Sym2Row("dm_g0", g0, 0, 6, ii);
+    Sym2Row("dm_g3_194", g3, 0, 6, 194); Sym2Row("dm_th_194", th, 0, 6, 194);
+    Sym2Row4("dm_f0_194", q1, 6, 194); Sym2Row4("dm_f0_195", q1, 6, 195);
+    Sym2Row4("dm_q3_193", q3, 6, 193); Sym2Row4("dm_q2_193", q2, 6, 193);
+    Sym2Row4("dm_q2_193+", q2, 7, 193);
   }
   const bool eg = flu.use_etotgrav, mag = !std::is_same<F, Hydro>::value;
   auto pc0 = flu.phicc0;
@@ -559,7 +584,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
                              : g3(m,0,kn,jn,in_);
         const Real ga = srec ? ((d == 1) ? r2(m,5,kf,jf,iff) : r3(m,5,kf,jf,iff))
                              : g0(m,0,kn,jn,in_);
-        if (u0_(m,IDN,k,j,i) < rd) {
+        if (DflLighter(u0_(m,IDN,k,j,i), rd)) {
           sd += w*fabs(ga)*(mt ? 1.0 : vol0);
           continue;
         }

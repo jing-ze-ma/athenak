@@ -299,6 +299,7 @@ TaskStatus Hydro::InitRecv(Driver *pdrive, int stage) {
 //! handle RK register logic at given stage
 
 TaskStatus Hydro::CopyCons(Driver *pdrive, int stage) {
+  Sym2Probe("stage_start", u0, stage);   // SYM2 study
   if (stage == 1) {
     Kokkos::deep_copy(DevExeSpace(), u1, u0);
   } else {

@@ -44,6 +44,7 @@
 #include "coordinates/coordinates.hpp"
 #include "hydro/hydro.hpp"
 #include "utils/p_ledger.hpp"
+#include "utils/sym2_probe.hpp"
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
 #endif
@@ -214,6 +215,11 @@ inline void Take(Mesh *pm, const int op, const bool book) {
 }
 
 inline void Mark(Mesh *pm, const char *name) {
+  if (pm->pmb_pack->phydro != nullptr) {   // SYM2 study
+    Sym2Probe(name, pm->pmb_pack->phydro->u0, pm->ncycle);
+    Sym2Row(name, pm->pmb_pack->phydro->u0, IM1, 6, 193);
+    Sym2Row(name, pm->pmb_pack->phydro->u0, IEN, 6, 193);
+  }
   p_ledger::Mark(pm, name);   // (the momentum ledger shares the marks)
   if (!on) return;
   Take(pm, OpIndex(name), true);
