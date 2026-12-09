@@ -1,0 +1,26 @@
+## (2) bsg_sp and m35mms, 1 H200, 30 cycles, steady s/cycle over cycles 2..29 (arms in order tr1 ld1 l41 l42 ld2 tr2)
+| deck | trunk (2 arms) | land (2 arms) | l4 (2 arms) | land/trunk | l4/trunk | land >= 1 % faster |
+|---|---|---|---|---|---|---|
+| bsg_sp | 2.5173 / 2.5216 | 2.5232 / 2.5177 | 2.5736 / 2.5715 | 1.0004 | 1.0211 | FAIL |
+| m35mms | 2.4442 / 2.4409 | 2.4402 / 2.4411 | 2.4852 / 2.4855 | 0.9992 | 1.0175 | FAIL |
+
+## (1) t9l62, 4 H200, 30 cycles, rst every 10 cycles (output5/dcycle=10: cycles 0, 10, 20, 30 + the final one): steady s/cycle = median and mean of the cycle walls over cycles 2..29 without the write cycles 10 and 20
+| arm | median s/cycle | mean s/cycle (no write cycles) | write-cycle extra wall (cycle 10 / 20) | rad_vet writer: "all (file closed)" per file (s) |
+|---|---|---|---|---|
+| trunk 82252e4b9 #1 | 2.3555 | 2.4214 | +185.9 / +188.9 s | 00000 179.6, 00001 183.0, 00002 186.1, 00003 181.1, 00004 177.5 |
+| land 7b25eb47f #1 | 2.2881 | 2.3556 | +183.1 / +180.5 s | 00000 173.0, 00001 179.5, 00002 177.1, 00003 178.3, 00004 178.9 |
+| trunk 82252e4b9 #2 | 2.3399 | 2.4038 | +176.2 / +179.0 s | 00000 177.6, 00001 173.2, 00002 176.2, 00003 177.7, 00004 174.7 |
+| land 7b25eb47f #2 | 2.3043 | 2.3628 | +181.9 / +172.7 s | 00000 173.8, 00001 178.3, 00002 169.3, 00003 176.3, 00004 169.8 |
+land/trunk steady (mean, no write cycles): 0.9779 -> >= 1 % faster: PASS
+rst cmp land vs trunk, pair 1: t9l62.00000.rst 169068813332 IDENTICAL; t9l62.00001.rst 170854649550 IDENTICAL; t9l62.00002.rst 170854649700 IDENTICAL; t9l62.00003.rst 170854649550 IDENTICAL; t9l62.00004.rst 170854649542 IDENTICAL
+rst cmp land vs trunk, pair 2: t9l62.00000.rst 169068813332 IDENTICAL; t9l62.00001.rst 170854649550 IDENTICAL; t9l62.00002.rst 170854649700 IDENTICAL; t9l62.00003.rst 170854649550 IDENTICAL; t9l62.00004.rst 170854649542 IDENTICAL
+
+## ncu: ScSweepSp ParallelFor (regex ParallelFor<radvet::RadiationVet::ScSweepSp\(\), launch-count 9), 1 H200, steady launches 2..9 (median)
+| deck | binary | kernel | regs/thread | achieved occupancy % | local ld sectors | local st sectors | duration us | n |
+|---|---|---|---|---|---|---|---|---|
+| bsg_sp | trunk 82252e4b9 | inst 1,4 | 96 | 28.5 | 3.6e+06 | 3.14e+06 | 874.5 | 8 |
+| bsg_sp | land 7b25eb47f | inst 1,4 | 96 | 28.5 | 3.6e+06 | 3.14e+06 | 873.7 | 8 |
+| bsg_sp | l4 6d158c9de | inst 1,2 | 120 | 22.7 | 0 | 7.94e+05 | 978.3 | 8 |
+| m35mms | trunk 82252e4b9 | inst 1,4 | 96 | 28.3 | 3.6e+06 | 2.99e+06 | 825.3 | 8 |
+| m35mms | land 7b25eb47f | inst 1,4 | 96 | 28.3 | 3.6e+06 | 2.99e+06 | 824.7 | 8 |
+| m35mms | l4 6d158c9de | inst 1,2 | 120 | 22.5 | 0 | 7.22e+05 | 922.3 | 8 |
