@@ -8,3 +8,10 @@
 2026-12-09 11:27:12 SCb done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 used: newton_conv_max=1e-7 verbose=0  elapsed=1.288554e+02 cycle=60 time=9.972170e+03 dt=1.677520e+02
 2026-12-09 11:27:12 CQ4 COMPLETE
 2026-12-09 11:27:16 T start athena_r38_510d9111c 217b1901 keys: problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 rad_vet/verbose=0
+2026-12-09 11:29:02 T done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 used: newton_conv_max=1.0e-5 verbose=0  elapsed=9.641735e+01 cycle=60 time=9.974388e+03 dt=1.677631e+02
+2026-12-09 11:29:03 Tn start athena_r38_510d9111c 217b1901 keys: problem/he_ic_profile_seed_group=false rad_vet/force_reference=wb_level problem/star_bc_outer=copy problem/star_bc_outer_r2=false mesh/layer_f=2:1:2 mesh/layer_rows=1:2:1 mesh/layer_x1=2.43495e12:4.52205e12 mesh/layer_order=column meshblock/nx1=64 mesh/layout_tile_x1=64 meshblock/nx2=64 meshblock/nx3=64 mesh/layout_tile=64 rad_vet/verbose=0
+2026-12-09 11:30:52 Tn done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 used: newton_conv_max=1.0e-7 verbose=0  elapsed=9.440517e+01 cycle=60 time=9.974388e+03 dt=1.677631e+02
+2026-12-09 11:30:53 B2h start athena_fv_fvi_c9b1c7146 60b78303 keys: rad_vet/ray_fv=true
+2026-12-09 11:34:36 B2h done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 used: newton_conv_max=1e-7 verbose=0 ray_fv=true ray_fv_frame=lab ray_fv_o2s=1  elapsed=2.084540e+02 cycle=60 time=9.972172e+03 dt=1.677521e+02
+2026-12-09 11:34:36 CQ7 COMPLETE
+2026-12-09 11:34:36 09cn driver resumed
