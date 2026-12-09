@@ -40,7 +40,7 @@ c8a2e65fd (md5 bdec87d2, gate 3.722e-11), both arms from m35mms.00010 to t0 + 2e
 
 - **Amplitude rates (fit over 2e4 s):** A0 +8.4e-6 /s, production +8.5e-6. A1 **-3.5e-5 /s** (aligned).
 - The oblique waves fall too, to 0.22 (A0: x1.9). So they were fed by the aligned ones or by the same error.
-- **Caution on the A1 rate:** 2e4 s is about half a wave period, so KE in v_r alone also swings with the phase. The fall flattens at the end (0.45 of the rate between 1.89e4 and 2e4 s). The sign is safe: a wave that only swung would have moved its energy to v_h or buoyancy, and 2-KE and 3-KE fall as well. The exact rate needs a longer run.
+- **Caution on the A1 rate:** 2e4 s is about half a wave period, so KE in v_r alone also swings with the phase. The fall flattens at the end (-1.1e-5 /s between the last two dumps). The sign is safe: a wave that only swung would have moved its energy to v_h or buoyancy, and 2-KE and 3-KE fall as well. The exact rate needs a longer run.
 
 ## 3. Convection and surface: the same
 
@@ -52,7 +52,7 @@ c8a2e65fd (md5 bdec87d2, gate 3.722e-11), both arms from m35mms.00010 to t0 + 2e
 | v_r rms, 9.2 - 9.6e11, last dump | 2.704e6 | 2.703e6 |
 | v_r rms, stable layer above the wave (7.8 - 8.6e11) | 8.12e4 | 8.15e4 |
 
-All differences are 0.5 % or less in every dump; the natural scatter of v_r in c20 is 0.8 % in the convection zone, 5 % at the photosphere, and 2.5e-3 in L.
+All differences are 0.7 % or less in every dump (0.12 % in the convection zone); the natural scatter of v_r in c20 is 0.8 % in the convection zone, 5 % at the photosphere, and 2.5e-3 in L.
 
 ## 4. Inner wall, bottom 10 cells (09db, 09dc): no runaway
 
@@ -81,7 +81,7 @@ All differences are 0.5 % or less in every dump; the natural scatter of v_r in c
 | median v_phi, whole star, range over the dumps (cm/s) | -38 to 1579 | -63 to 981 |
 
 - **Device memory was not measured.** A 30-cycle pair with the memory tool gives it; tell us if you want it now.
-- dt is 12.0 in both against 2.3 - 7.2 in production: the limiter. **The whole 2e4 s took 40 min instead of about 1.7 h.**
+- dt is 12.0 in both against 2.3 - 7.2 in production: the limiter. **The whole 2e4 s took 40 min instead of about 1.4 h.**
 
 ## What is open before production
 1. **t9l62** has the same wave (c17). The same pair on it would show whether the fix carries over; there is no C-trunk rst of t9l62 with the wave. A fresh run needs about 1.5e6 s, or the old-trunk rst t9l62.00012 if today's trunk can read it.
