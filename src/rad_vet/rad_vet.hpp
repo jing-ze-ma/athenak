@@ -1589,7 +1589,11 @@ class RadiationVet {
   DvceArray2D<Real> vgd_fva_t;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_fva_gd;
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fva_rows;
-  Kokkos::View<uint8_t ****, LayoutWrapper, DevMemSpace> vgd_fva_rh;
+  // the stored outflow values per (f, d, cell) and the ring solve's beta (ray_fv_o2s:
+  // limited space slopes on I - S, ray_fv_o2a: limited angle edges)
+  DvceArray5D<Real> vgd_fva_of;
+  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
+  bool vgd_fv_o2s = false, vgd_fv_o2a = false;
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};
   DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
