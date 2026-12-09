@@ -1,0 +1,10 @@
+2026-12-09 14:19:18 A0 s1 start bdec87d2 rad_vet/advect_face=mean 9587085 hpc-sm-02-04 time/nlim=156013 time/tlim=1e30
+2026-12-09 14:19:18 A1 s1 start bdec87d2 rad_vet/advect_face=hydro 9650876 hpc-sm-02-11 time/nlim=156013 time/tlim=1e30
+2026-12-09 14:20:48 A1 s1 done rc=0 Terminating on cycle limit CW 0 bad 0 bins 1 elapsed=7.347146e+01 cycle=156013 time=7.776087e+05 dt=3.033103e+00
+2026-12-09 14:20:48 A0 s1 done rc=0 Terminating on cycle limit CW 0 bad 0 bins 1 elapsed=7.118829e+01 cycle=156013 time=7.776087e+05 dt=3.033104e+00
+2026-12-09 14:20:48 A1 m start bdec87d2 rad_vet/advect_face=hydro 9650876 hpc-sm-02-11 time/nlim=-1 time/tlim=7.976027e5 output2/dcycle=300 output3/dcycle=300
+2026-12-09 14:20:48 A0 m start bdec87d2 rad_vet/advect_face=mean 9587085 hpc-sm-02-04 time/nlim=-1 time/tlim=7.976027e5 output2/dcycle=300 output3/dcycle=300
+2026-12-09 15:00:44 A0 m done rc=0 Terminating on time limit CW 0 bad 0 bins 7 elapsed=2.373930e+03 cycle=157890 time=7.976027e+05 dt=1.063008e+01
+2026-12-09 15:00:44 A0 ARM COMPLETE
+2026-12-09 15:00:54 A1 m done rc=0 Terminating on time limit CW 0 bad 0 bins 7 elapsed=2.387027e+03 cycle=157889 time=7.976027e+05 dt=1.199626e+01
+2026-12-09 15:00:54 A1 ARM COMPLETE
