@@ -57,6 +57,7 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
+#include "rad_vet/closure/rays/fvsym_probe.hpp"
 
 namespace radvet {
 
@@ -87,6 +88,7 @@ struct ScFvLoc {
   // is the block's own (one block in phi: cyclic, else an open march)
   bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
   bool o2a = false, mb = false, c3 = true;
+  int fsym = 0;   // FVSYM study modes
   Real iemit = 0.0, ihi = 0.0, ic = 1.0;
 
   KOKKOS_INLINE_FUNCTION
@@ -305,6 +307,7 @@ struct ScFvLoc {
       c[1] += 0.5*FvLim(ps - pu, pu - puu, hu,
                       (jd >= 0) ? Ip(m, d, k, jd, i) - Sd(m, d, k, jd, i) - ps : 0.0,
                       jd >= 0, br[1]);
+      if ((fsym & 2) && Lagged(m, ju, j, et)) br[1] = 0;
     }
     // phi (the ring iterate)
     const int sx = (xs > 0.0) ? 1 : -1, ku = Kn(k, -sx), kuu = Kn(k, -2*sx), kd = Kn(k, sx);
@@ -315,6 +318,7 @@ struct ScFvLoc {
       c[2] += 0.5*FvLim(ps - pu, hu ? pu - I(m, d, kuu, j, i) + Sd(m, d, kuu, j, i) : 0.0,
                       hu, hn ? I(m, d, kd, j, i) - Sd(m, d, kd, j, i) - ps : 0.0, hn,
                       br[2]);
+      if (fsym & 1) br[2] = 0;   // FVSYM study: phi slope frozen at the ring iterate
     }
     // mu edge m + 1/2 (GL nodes: per unit mu; edge e_{m+1} = -1 + sum of the weights)
     const int mr = static_cast<int>(at(d,9));
@@ -337,6 +341,9 @@ struct ScFvLoc {
       const Real iu_ = I(m, du, k, j, i);
       c[4] = 0.5*FvLim(x - iu_, iu_ - I(m, duu, k, j, i), hu, Ip(m, dd, k, j, i) - x, true,
                      br[4]);
+    }
+    if (fsym & 4) {
+      for (int f = 0; f < 5; ++f) if (br[f] == 0 && c[f] != 0.0 && !(f == 2 && (fsym & 1))) br[f] = 1;
     }
   }
   // the phi ring of (m, j, i) in direction d: nit iterations of (corrections at the
@@ -591,8 +598,16 @@ void RadiationVet::ScFvLocSetup() {
   std::vector<double> al(nmu + 1, 0.0), bw(nw + 1, 0.0);
   for (int m = 0; m < nmu; ++m) al[m + 1] = al[m] - 2.0*wt[m]*mu[m];
   al[nmu] = 0.0;
-  for (int k = 0; k < nw; ++k) bw[k + 1] = bw[k] + std::cos((k + 0.5)*2.0*M_PI/nw);
-  bw[0] = bw[nw/2] = bw[nw] = 0.0;
+  // phi-mirror exact (w -> 2 pi - w: xi, b odd, eta even)
+  std::vector<double> cw(nw), sw(nw);
+  for (int k = 0; k < nw; ++k) {
+    const int km = std::min(k, nw - 1 - k);
+    cw[k] = std::cos((km + 0.5)*2.0*M_PI/nw);
+    sw[k] = (k == km ? 1.0 : -1.0)*std::sin((km + 0.5)*2.0*M_PI/nw);
+  }
+  for (int k = 0; k < nw/2; ++k) bw[k + 1] = bw[k] + cw[k];
+  bw[nw/2] = 0.0;
+  for (int e = nw/2 + 1; e <= nw; ++e) bw[e] = -bw[nw - e];
   Kokkos::realloc(vgd_fva_t, n, FA_NT);
   auto ht = Kokkos::create_mirror_view(vgd_fva_t);
   auto hd = Kokkos::create_mirror_view(vgd_dir);
@@ -602,8 +617,7 @@ void RadiationVet::ScFvLocSetup() {
     em += wt[m];
     for (int k = 0; k < nw; ++k) {
       const int d = m*nw + k;
-      const double w = (k + 0.5)*2.0*M_PI/nw;
-      const double nv[3] = {mu[m], s*std::cos(w), s*std::sin(w)};
+      const double nv[3] = {mu[m], s*cw[k], s*sw[k]};
       for (int b = 0; b < 3; ++b) {hd(d,b) = nv[b]; ht(d,b) = nv[b];}
       hd(d,3) = 0.5*wt[m]/nw;
       ht(d,3) = al[m + 1]/wt[m];
@@ -652,7 +666,7 @@ void RadiationVet::ScFvLocSetup() {
         std::vector<int> br[2];
         for (int kk = 0; kk < nw; ++kk) {
           const int k = ko[p][kk];
-          const bool eneg = std::cos((k + 0.5)*2.0*M_PI/nw) < 0.0;
+          const bool eneg = cw[k] < 0.0;
           // the phase's first eta sign: north eta < 0, south eta > 0
           if ((eneg == (p == 0)) == first) br[kk % 2].push_back(m*nw + k);
         }
@@ -735,6 +749,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.tna = vgd_tds.is_allocated();
   f.o2s = vgd_fv_o2s;
   f.o2a = vgd_fv_o2a;
+  f.fsym = std::getenv("FVSYMM") ? std::atoi(std::getenv("FVSYMM")) : 0;
   const int nmb = pmy_pack->nmb_thispack;
   ScFvStore(&f.st, 5, 0);
   if (vgd_fva_lg.extent_int(0) != 3*nmb || vgd_fva_lg.extent_int(3) != vgd_n) {
@@ -826,6 +841,34 @@ void RadiationVet::ScSweepFvSphLocal() {
           f.Ring(m, d, j, i);
         });
       }
+    }
+  }
+  {  // FVSYM study probe
+    static int bld = -1;
+    if (sw == 0) ++bld;
+    if (bld < FvSymN() || (FvSymN() > 0 && bld % 20 == 0)) {
+      const int n1 = indcs.nx1, n2 = indcs.nx2, n3 = indcs.nx3, nw_ = f.nw;
+      DvceArray5D<Real> g("fvsym", 17, n, n3, n2, n1);
+      par_for("fvsym_g", DevExeSpace(), 0, n - 1, 0, n3 - 1, 0, n2 - 1, f.is + f.i0, f.ie,
+      KOKKOS_LAMBDA(const int d, const int kk, const int jj, const int i) {
+        const int k = f.ks + kk, j = f.js + jj, ii = i - f.is;
+        g(0,d,kk,jj,ii) = f.I(0, d, k, j, i);
+        for (int q = 0; q < 5; ++q) {
+          g(1 + q,d,kk,jj,ii) = f.Of(0, q, d, k, j, i);
+          g(6 + q,d,kk,jj,ii) = f.Ob(0, q, d, k, j, i);
+        }
+        g(11,d,kk,jj,ii) = f.Cs(0, 0, k, j, i)*f.Gam(0, d, k, j, i);
+        g(12,d,kk,jj,ii) = f.Sd(0, d, k, j, i);
+        Real v, ar[2], ath[2], aph;
+        f.Geo(0, k, j, i, v, ar, ath, aph);
+        g(13,d,kk,jj,ii) = v; g(14,d,kk,jj,ii) = ar[0]; g(15,d,kk,jj,ii) = ath[0];
+        g(16,d,kk,jj,ii) = aph;
+      });
+      std::vector<int> dm(n);
+      for (int d = 0; d < n; ++d) dm[d] = (d/nw_)*nw_ + nw_ - 1 - d % nw_;
+      FvSymReport("A", bld, sw, g, {"I", "Of_r", "Of_th", "Of_ph", "Of_mu", "Of_w", "Ob_r",
+                  "Ob_th", "Ob_ph", "Ob_mu", "Ob_w", "chi", "S", "vol", "ar", "ath", "aph"}, {0, 0, 0, 0, 0, 0, 1, 1, 1,
+                  1, 1, 0, 0, 0, 0, 0, 0}, dm, f.i0);
     }
   }
   const bool lag = vgd_fv_tol > 0.0 || vgd_fv_check;

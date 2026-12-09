@@ -50,6 +50,7 @@
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
+#include "rad_vet/closure/rays/fvsym_probe.hpp"
 
 namespace radvet {
 
@@ -290,7 +291,11 @@ struct ScFvSph {
   KOKKOS_INLINE_FUNCTION
   void Out(const int m, const int d, const int k, const int j, const int i, const Real rin,
            const Real base, FvsOut &o) const {
+    Real c0[6];
+    for (int q = 0; q < o.no; ++q) c0[q] = o.c[q] - FvBeta(o.br[q], o.h[q])*o.x;
     FvCut(o.no, o.x, rin, o.a, o.h, o.c, o.br);
+    int scl[6];
+    for (int q = 0; q < o.no; ++q) scl[q] = (o.br[q] != 2 && o.c[q] != c0[q]) ? 4 : 0;
     Real x = 0.0;
     for (int it = 0; it <= o.no; ++it) {
       Real nm = rin, dn = base;
@@ -314,6 +319,8 @@ struct ScFvSph {
       const int a = o.fc[q]/2, hi = o.fc[q] % 2;
       st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi) =
           o.c[q] + (1.0 + FvBeta(o.br[q], o.h[q]))*x;
+      st.C(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi) =
+          static_cast<uint8_t>(o.br[q] + scl[q]);   // FVSYM study
     }
   }
   // the inflow through the r face hi of cell (m, k, j, i): at a block's x1 face the x1
@@ -690,6 +697,109 @@ void RadiationVet::ScSweepFvSph() {
     }
   }
   if (f.o2 && !(f.td.q < 0.0)) vgd_fva_c0 = vray_icut;
+  {  // FVSYM study probe
+    static int bld = -1;
+    if (sw == 0 && !(f.td.q < 0.0)) ++bld;
+    if (!(f.td.q < 0.0) && (bld < FvSymN() || (FvSymN() > 0 && bld % 20 == 0))) {
+      const int n1 = indcs.nx1, n2 = indcs.nx2, n3 = indcs.nx3;
+      DvceArray5D<Real> g("fvsym", 11, n, n3, n2, n1);
+      const bool o2 = f.o2;
+      par_for("fvsym_g", DevExeSpace(), 0, n - 1, 0, n3 - 1, 0, n2 - 1, i0, f.ie,
+      KOKKOS_LAMBDA(const int d, const int kk, const int jj, const int i) {
+        const int k = f.ks + kk, j = f.js + jj, ii = i - f.is;
+        g(0,d,kk,jj,ii) = f.I(0, d, k, j, i);
+        {
+          const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
+          Real chi, s0;
+          f.ChiS(0, nv, k, j, i, chi, s0);
+          g(9,d,kk,jj,ii) = chi;
+          g(10,d,kk,jj,ii) = s0;
+        }
+        if (!o2) return;
+        g(1,d,kk,jj,ii) = f.st.V(0, 0, d, k, j, i);
+        g(2,d,kk,jj,ii) = f.st.V(0, 1, d, k, j, i);
+        g(3,d,kk,jj,ii) = f.st.V(0, 2, d, k, j, i);
+        g(4,d,kk,jj,ii) = f.st.V(0, 2, d, k + 1, j, i);
+        g(5,d,kk,jj,ii) = f.st.C(0, 0, d, k, j, i);
+        g(6,d,kk,jj,ii) = f.st.C(0, 1, d, k, j, i);
+        g(7,d,kk,jj,ii) = f.st.C(0, 2, d, k, j, i);
+        g(8,d,kk,jj,ii) = f.st.C(0, 2, d, k + 1, j, i);
+      });
+      auto hd = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
+      auto x3f = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->xx3f);
+      const double pc = 0.5*(x3f(0,f.ks) + x3f(0,f.ke + 1));
+      const double e0 = -std::sin(pc), e1 = std::cos(pc);
+      std::vector<int> dm(n, -1);
+      double worst = 0.0;
+      for (int d = 0; d < n; ++d) {
+        const double ne = hd(d,0)*e0 + hd(d,1)*e1;
+        const double r0 = hd(d,0) - 2.0*ne*e0, r1 = hd(d,1) - 2.0*ne*e1, r2 = hd(d,2);
+        double best = 1e30;
+        for (int q = 0; q < n; ++q) {
+          const double dd = std::fabs(hd(q,0) - r0) + std::fabs(hd(q,1) - r1) +
+                            std::fabs(hd(q,2) - r2) + std::fabs(hd(q,3) - hd(d,3));
+          if (dd < best) {best = dd; dm[d] = q;}
+        }
+        worst = std::fmax(worst, best);
+      }
+      if (global_variable::my_rank == 0) std::printf("FVSYM B mirror set: worst match %.3e\n", worst);
+      if (bld == 0 && sw == 0 && global_variable::my_rank == 0) {
+        auto hw = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_wall);
+        auto hm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_map);
+        const int nk = hw.extent_int(1), nj = hw.extent_int(2);
+        long bad = 0, tot = 0, wb2 = 0;
+        for (int gk = 0; gk < nk; ++gk) for (int gj = 0; gj < nj; ++gj) {
+          const int gm = nk - 1 - gk;
+          if (hw(0,gk,gj) != hw(0,gm,gj)) ++wb2;
+          if (hw(0,gk,gj) == 0) continue;
+          for (int d = 0; d < n; ++d) {
+            ++tot;
+            if (hm(0,gm,gj,dm[d]) != dm[hm(0,gk,gj,d)]) {
+              if (bad < 5) std::printf("FVSYM map bad gk %d gj %d d %d -> %d ; mirror d %d -> %d (want %d)\n", gk, gj, d, (int)hm(0,gk,gj,d), dm[d], (int)hm(0,gm,gj,dm[d]), dm[hm(0,gk,gj,d)]);
+              ++bad;
+            }
+          }
+        }
+        if (vgd_wint) {
+          auto m3v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.v);
+          auto m3s = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.sl);
+          auto w3v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.v);
+          auto w3s = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.sl);
+          long b3 = 0, b3w = 0, t3 = 0; double wmx = 0.0;
+          for (int gk = 0; gk < nk; ++gk) for (int gj = 0; gj < nj; ++gj) {
+            const int gm = nk - 1 - gk;
+            if (hw(0,gk,gj) == 0) continue;
+            for (int d = 0; d < n; ++d) {
+              ++t3;
+              const int e = dm[d];
+              bool sameset = true, samew = true;
+              for (int t = 0; t < 3; ++t) {   // effective weight of each source direction
+                const int a = m3v(m3s(0,gk,gj),3*d + t);
+                double wa = 0.0, wb = 0.0;
+                for (int u = 0; u < 3; ++u) {
+                  if (m3v(m3s(0,gk,gj),3*d + u) == a) wa += w3v(w3s(0,gk,gj),3*d + u);
+                  if (m3v(m3s(0,gm,gj),3*e + u) == dm[a]) wb += w3v(w3s(0,gm,gj),3*e + u);
+                }
+                if (std::fabs(wa - wb) > 1.0e-12) samew = false;
+                if (std::fabs(wa - wb) > 1.0e-6 && b3w < 4 && t == 0) std::printf("FVSYM w3 big gk %d gj %d d %d a %d wa %.3e wb %.3e | m3 %d %d %d w %.3f %.3f %.3f | mir %d %d %d w %.3f %.3f %.3f\n", gk, gj, d, a, wa, wb, (int)m3v(m3s(0,gk,gj),3*d), (int)m3v(m3s(0,gk,gj),3*d+1), (int)m3v(m3s(0,gk,gj),3*d+2), w3v(w3s(0,gk,gj),3*d), w3v(w3s(0,gk,gj),3*d+1), w3v(w3s(0,gk,gj),3*d+2), (int)m3v(m3s(0,gm,gj),3*e), (int)m3v(m3s(0,gm,gj),3*e+1), (int)m3v(m3s(0,gm,gj),3*e+2), w3v(w3s(0,gm,gj),3*e), w3v(w3s(0,gm,gj),3*e+1), w3v(w3s(0,gm,gj),3*e+2));
+                wmx = std::fmax(wmx, std::fabs(wa - wb));
+              }
+              if (!sameset) {
+                if (b3 < 4) std::printf("FVSYM m3 bad gk %d gj %d d %d: %d %d %d | mirror d %d: %d %d %d (mapped back)\n", gk, gj, d, dm[m3v(m3s(0,gk,gj),3*d)], dm[m3v(m3s(0,gk,gj),3*d+1)], dm[m3v(m3s(0,gk,gj),3*d+2)], e, (int)m3v(m3s(0,gm,gj),3*e), (int)m3v(m3s(0,gm,gj),3*e+1), (int)m3v(m3s(0,gm,gj),3*e+2));
+                ++b3;
+              }
+              if (!samew) ++b3w;
+            }
+          }
+          std::printf("FVSYM B m3/w3 mirror: set mismatches %ld, weight mismatches %ld (max |dw| %.3e) of %ld\n", b3, b3w, wmx, t3);
+        }
+        std::printf("FVSYM B wall map mirror: bad %ld of %ld, wall-type mismatches %ld, wint %d, band %d x %d\n", bad, tot, wb2, (int)vgd_wint, nk, nj);
+      }
+      FvSymReport("B", bld, sw, g, {"I", "Of_r", "Of_th", "Of_phlo", "Of_phhi", "Ob_r",
+                  "Ob_th", "Ob_phlo", "Ob_phhi", "chi", "S"}, {0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0}, dm,
+                  i0 - f.is, {0, 1, 2, 4, 3, 5, 6, 8, 7, 9, 10});
+    }
+  }
   if (f.td.q < 0.0 || !(vgd_fv_tol > 0.0 || vgd_fv_check)) break;
   // o2: the rows as they would be kept (stored face values, ScFvSphKeep into lo)
   DvceArray4D<Real> lo;
