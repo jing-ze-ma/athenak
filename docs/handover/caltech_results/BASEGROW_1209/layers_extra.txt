@@ -1,0 +1,41 @@
+W2/W1E: aligned growth per 0.01 cycles/cell bin (r 6.8-7.4e11): cells: v_r at 2.0e5, at end, rate 2.0e5-end, axis share end
+mm_W1 40.0c:7e-01>1e+00 +1.1e-5 a0.28 28.6c:5e-01>1e+00 +1.4e-5 a0.69 22.2c:2e-01>8e-01 +1.3e-5 a0.47 18.2c:5e-01>1e+00 +1.5e-5 a0.53 15.4c:4e-01>2e+00 +2.3e-5 a0.77 13.3c:3e+00>4e+01 +3.5e-5 a1.00 11.8c:7e+00>1e+02 +4.4e-5 a0.99 10.5c:4e+00>1e+02 +4.3e-5 a1.00 9.5c:1e+01>2e+02 +4.0e-5 a1.00 8.7c:4e+00>3e+01 +2.7e-5 a1.00 8.0c:1e+00>5e+00 +2.3e-5 a0.91 7.4c:9e-01>7e+00 +3.2e-5 a0.95 6.9c:4e-01>2e+00 +2.5e-5 a0.64 6.5c:2e-01>1e+00 +2.7e-5 a0.84 6.1c:2e-01>2e+00 +3.5e-5 a0.95
+mm_W1E 40.0c:2e+00>1e+00 -0.6e-5 a0.26 28.6c:1e+00>2e+00 -0.1e-5 a0.79 22.2c:6e-01>3e-01 -0.4e-5 a0.28 18.2c:6e-01>4e-01 -0.6e-5 a0.55 15.4c:3e-01>2e-01 -1.1e-5 a0.64 13.3c:4e-01>4e-01 -0.5e-5 a0.86 11.8c:2e-01>2e-01 -0.5e-5 a0.77 10.5c:1e-01>9e-02 -0.7e-5 a0.63 9.5c:1e-01>9e-02 -0.4e-5 a0.71 8.7c:8e-02>8e-02 +0.0e-5 a0.88 8.0c:5e-02>5e-02 -0.3e-5 a0.70 7.4c:5e-02>6e-02 -0.1e-5 a0.82 6.9c:4e-02>4e-02 -0.1e-5 a0.73 6.5c:3e-02>3e-02 +0.1e-5 a0.73 6.1c:4e-02>2e-02 -0.2e-5 a0.62
+mm_W2 40.0c:2e-01>7e-01 +1.8e-5 a0.10 28.6c:2e-01>2e-01 +0.7e-5 a0.22 22.2c:6e-02>7e-02 +0.4e-5 a0.25 18.2c:8e-02>9e-02 +0.3e-5 a0.49 15.4c:7e-02>2e-01 +1.3e-5 a0.97 13.3c:1e-01>4e-01 +1.8e-5 a0.99 11.8c:1e-01>3e-01 +1.7e-5 a0.99 10.5c:7e-02>1e-01 +0.6e-5 a0.94 9.5c:4e-02>4e-02 -0.0e-5 a0.77 8.7c:3e-02>3e-02 -0.2e-5 a0.68 8.0c:3e-02>2e-02 -0.2e-5 a0.71 7.4c:2e-02>2e-02 -0.1e-5 a0.68 6.9c:2e-02>2e-02 -0.2e-5 a0.75 6.5c:1e-02>1e-02 -0.1e-5 a0.67 6.1c:1e-02>1e-02 -0.1e-5 a0.74
+bsg below 1.9e12, aligned 8-16 and 16-33 stored cells: v_r max, axis share; late growth
+bsg_c1 4.92e+06 end v 2.9e+02 max(t>2e6) 4.2e+02 share 0.72 rate -7.0e-08 || end v 1.9e+03 max(t>2e6) 1.9e+03 share 0.52 rate -5.5e-08 || total flux/F -3.41e-03 at 1.79e+12, by cells >100:-3.8e-03 50-100:+4.6e-04 33-50:-5.5e-05 <33:-7.5e-06
+bsg_F 8.89e+06 end v 2.8e+02 max(t>2e6) 4.0e+02 share 0.70 rate -1.4e-08 || end v 1.6e+03 max(t>2e6) 3.0e+03 share 0.52 rate -1.6e-08 || total flux/F -8.96e-03 at 1.53e+12, by cells >100:-1.1e-02 50-100:+2.0e-03 33-50:-4.2e-05 <33:-4.4e-06
+bsg_rc3 4.92e+06 end v 2.9e+02 max(t>2e6) 4.8e+02 share 0.71 rate -1.1e-07 || end v 1.5e+03 max(t>2e6) 2.1e+03 share 0.54 rate +4.5e-08 || total flux/F -2.30e-03 at 1.66e+12, by cells >100:-4.7e-03 50-100:+2.3e-03 33-50:+8.5e-05 <33:+7.4e-07
+bsg_ia11 4.92e+06 end v 3.2e+02 max(t>2e6) 3.9e+02 share 0.68 rate -3.6e-08 || end v 1.4e+03 max(t>2e6) 2.0e+03 share 0.51 rate -1.2e-08 || total flux/F -3.27e-03 at 1.58e+12, by cells >100:-2.0e-03 50-100:-1.0e-03 33-50:-1.8e-04 <33:-3.2e-07
+bsg_fresh 4.92e+06 end v 2.9e+02 max(t>2e6) 3.7e+02 share 0.67 rate -6.3e-08 || end v 1.9e+03 max(t>2e6) 2.2e+03 share 0.51 rate +1.4e-07 || total flux/F -4.92e-03 at 1.53e+12, by cells >100:+3.1e-04 50-100:-5.1e-03 33-50:-1.5e-04 <33:-4.6e-07
+bsg_li1104 4.96e+06 end v 1.5e+03 max(t>2e6) 1.5e+03 share 0.29 rate +4.7e-07 || end v 1.0e+04 max(t>2e6) 1.0e+04 share 0.25 rate +4.7e-07 || total flux/F +2.41e-01 at 1.53e+12, by cells >100:+2.8e-03 50-100:+1.5e-01 33-50:+8.9e-02 <33:+2.9e-03
+bsg_li1014 4.96e+06 end v 2.6e+02 max(t>2e6) 2.7e+02 share 0.32 rate +4.5e-08 || end v 2.7e+03 max(t>2e6) 3.0e+03 share 0.39 rate +6.7e-08 || total flux/F -3.37e-03 at 1.84e+12, by cells >100:-2.1e-03 50-100:-1.3e-03 33-50:-2.1e-05 <33:+1.6e-05
+bsg_1012 3.37e+06 end v 2.2e+02 max(t>2e6) 3.0e+02 share 0.30 rate -2.1e-07 || end v 2.3e+03 max(t>2e6) 3.9e+03 share 0.40 rate +5.1e-08 || total flux/F -2.12e-03 at 1.71e+12, by cells >100:-3.7e-04 50-100:-1.8e-03 33-50:+5.0e-05 <33:+2.6e-05
+angle distribution (15 deg bins from theta axis) of the 17-50 cell band
+t9_c4 1.36e+06 v 7.5e+03 [0.05 0.16 0.28 0.29 0.12 0.1 ] flux/F of this band +8.04e-04
+t9_c4 2.68e+06 v 9.3e+04 [0.02 0.04 0.32 0.42 0.13 0.08] flux/F of this band +2.08e-01
+t9mlt_F 3.22e+06 v 1.0e+05 [0.02 0.04 0.32 0.38 0.15 0.09] flux/F of this band +2.44e-01
+t9mlt_F 3.63e+06 v 1.2e+05 [0.02 0.04 0.31 0.43 0.1  0.09] flux/F of this band +3.24e-01
+mm_W05 1.80e+05 v 1.4e+02 [0.01 0.   0.   0.99 0.   0.  ] flux/F of this band +1.25e-07
+mm_W05 3.50e+05 v 1.8e+02 [0.01 0.05 0.   0.85 0.07 0.02] flux/F of this band -3.88e-07
+mm_W1 1.80e+05 v 1.7e+00 [0.16 0.08 0.   0.53 0.05 0.18] flux/F of this band +1.35e-11
+mm_W1 3.50e+05 v 3.1e+01 [0.15 0.19 0.08 0.15 0.17 0.26] flux/F of this band +4.90e-09
+t9: time when aligned 5-16 cell flux share (max over r<2.2e12) passes 1,5,10,50 %
+t9_c4 max 0.94 at 2.53e+06 ['1%: 1.43e+06', '5%: 1.75e+06', '10%: 1.81e+06', '50%: 2.14e+06'] end 0.655
+t9mlt max 1.06 at 2.66e+06 ['1%: 1.49e+06', '5%: 1.75e+06', '10%: 1.88e+06', '50%: 2.14e+06'] end 0.679
+t9_fresh max 0.06 at 1.68e+06 ['1%: 1.43e+06', '5%: 1.68e+06', '10%: -', '50%: -'] end 0.060
+t9_t9r max 0.01 at 1.50e+06 ['1%: 1.49e+06', '5%: -', '10%: -', '50%: -'] end 0.012
+bsg_li1104 r=1.53e12, 33-100 cell band: t, v, angle bins, flux/F, N2
+1.73e+06 9.5e+03 [0.15 0.12 0.07 0.27 0.27 0.11] -2.2e-04 N2 +7.0e-10
+2.42e+06 1.4e+04 [0.1  0.1  0.06 0.45 0.07 0.22] +7.1e-04 N2 +6.7e-10
+3.11e+06 1.7e+04 [0.09 0.19 0.15 0.28 0.13 0.16] +5.3e-03 N2 +6.7e-10
+3.80e+06 2.9e+04 [0.09 0.14 0.21 0.31 0.12 0.13] +2.3e-02 N2 +6.7e-10
+4.49e+06 4.8e+04 [0.06 0.19 0.22 0.31 0.1  0.13] +7.7e-02 N2 +6.9e-10
+stable layers above the base in the last dumps: contiguous N2>0 ranges (thick part, T>3e4 K), axis share of the 5-16 cell band (median, max), v band
+zams_c1 8.64e+05 4.73e+11-5.36e+11: share med 0.77 max 0.99 @5.07e+11 v 1.6e+05 | 5.45e+11-5.61e+11: share med 0.35 max 0.51 @5.61e+11 v 8.9e+05
+zams_lumr 1.21e+06 4.73e+11-5.36e+11: share med 0.64 max 0.98 @5.10e+11 v 1.9e+05 | 5.45e+11-5.61e+11: share med 0.32 max 0.48 @5.49e+11 v 9.5e+05
+t9_c4 2.68e+06 1.69e+12-3.01e+12: share med 0.44 max 0.98 @2.12e+12 v 2.3e+06 | 4.27e+12-4.93e+12: share med 0.34 max 0.37 @4.35e+12 v 4.9e+06
+t9mlt 2.68e+06 1.69e+12-2.83e+12: share med 0.90 max 0.97 @2.12e+12 v 2.2e+06 | 3.47e+12-3.77e+12: share med 0.36 max 0.36 @3.47e+12 v 1.4e+06
+t9mlt_F 3.63e+06 1.69e+12-2.83e+12: share med 0.72 max 0.92 @2.12e+12 v 2.2e+06 | 3.47e+12-3.69e+12: share med 0.35 max 0.37 @3.54e+12 v 1.4e+06
+bsg_c1 4.92e+06 1.40e+12-2.66e+12: share med 0.38 max 0.78 @1.58e+12 v 6.7e+05 | 3.11e+12-3.44e+12: share med 0.41 max 0.49 @3.31e+12 v 3.3e+05
+bsg_F 8.89e+06 1.40e+12-2.66e+12: share med 0.41 max 0.75 @1.58e+12 v 6.5e+05 | 3.11e+12-3.44e+12: share med 0.40 max 0.43 @3.40e+12 v 3.4e+05

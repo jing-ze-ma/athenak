@@ -48,7 +48,7 @@
 | W1R2 | 256, radial x2 | HLLC | grows, 22 waves |
 | W1L | 256 | LHLLC | grows faster (6.7e-5 /s), 26-30 waves |
 | **W1E** | 256 | **HLLE** | **no growth** to 3.5e5 s |
-| **W2** | **512** | HLLC | 22-28 wave band **does not take off** to 2.68e5 s |
+| **W2** | **512** | HLLC | 22-28 wave band **does not take off** to 2.68e5 s. **Corrected in c18: W2 does have the wave, at 12-15 cells (35-44 waves), only slower** |
 
 **This is the strongest evidence:** whether the same physical wave grows depends on the cell size and the Riemann solver.
 
@@ -58,7 +58,7 @@
 - Linear theory with the run's opacity, diffusion and closed wall: the physical equations are stable at all 8 wave numbers tested (2-50). With the scheme's lateral truncation, nothing fitted, waves grow at up to 4.5e-5 /s around 18 waves. With equal face velocities all are damped.
 
 **Against this cause:**
-- For 512 cells the theory predicts growth of 4.3e-5 /s at 26-28 waves; W2 does not show it. W2 has a weak band at 10-18 waves growing late, still tiny. Neither is explained.
+- For 512 cells the theory predicts growth of 4.3e-5 /s at 26-28 waves; W2 does not show it. W2 has a weak band at 10-18 waves growing late, still tiny. Neither is explained. **Corrected in c18:** W2 grows at 35-44 waves, at about 1.8e-5 /s, slower than the theory.
 - The theory peaks at about 25 % lower wave number than measured.
 - With the limiter strength inferred from the later drag, it gives slight damping instead of the measured 1e-5 /s.
 
