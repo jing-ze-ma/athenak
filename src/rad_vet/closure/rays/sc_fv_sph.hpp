@@ -193,6 +193,15 @@ bool FvLow(const Real x, const Real beta, const Real alpha) {
   return (0.5 + beta)*x + alpha < 0.0;
 }
 
+// the floor (one shot, no further (iii) re-solve): after FvCut a cell has x >= l =
+// rin/(2 dk), dk = base + sum a (1 + beta), and every inflow value is >= 0, so alpha >=
+// -(1/2 + beta) l keeps every outflow value (1 + beta) x + alpha >= x/2 for any ring
+// order (induction around the ring); the floor is <= 0, so (ii) still holds
+KOKKOS_INLINE_FUNCTION
+void FvFloor(const int nf, const Real l, const Real beta[], Real c[]) {
+  for (int f = 0; f < nf; ++f) c[f] = fmax(c[f], -(0.5 + beta[f])*l);
+}
+
 // the stored outflow values (vgd_fva_of, codes vgd_fva_ob), read by the downstream cells
 // and the face sums: value f of (m, d) at (k, j, i), frame A the owner cell's (f: r,
 // theta, phi face, mu, w edge), frame B axis f's low face of cell (k, j, i). Kept: shell
