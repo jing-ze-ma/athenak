@@ -1,0 +1,38 @@
+mode (1, -23) sig +9.57e-06 -1.69e-04: KE/PE 0.74; contributions to amplitude growth [1/s]: rad. diffusion -1.81e-05, entropy residual +4.60e-05, horiz. momentum residual -1.71e-05, radial momentum residual -1.48e-06, pressure work +2.60e-07, compress. +7.47e-08; sum +9.57e-06; |vsol|/|vh| 0.19
+mode (1, -23) sig +1.18e-05 +1.71e-04: KE/PE 0.69; contributions to amplitude growth [1/s]: rad. diffusion -1.87e-05, entropy residual +4.88e-05, horiz. momentum residual -1.73e-05, radial momentum residual -1.29e-06, pressure work +1.42e-07, compress. +1.20e-07; sum +1.18e-05; |vsol|/|vh| 0.19
+   i   Rs/adv (complex)    diff/adv      theta/adv*s    Rh/(rho vh) [1/s]   | density of Rs work, diff work
+    3 +3.454+1.307j -0.056-0.415j +4.397+0.892j -6.38e-04-3.13e-04j Rs/th +3.02e-05-1.36e-04j Qd/th -1.52e-05+4.35e-06j
+    6 +2.060+1.450j +0.058-0.357j +3.118+1.093j -6.22e-04-2.71e-04j Rs/th +4.22e-05-1.22e-04j Qd/th -1.84e-05+2.22e-06j
+   10 +1.525+1.235j +0.059-0.319j +2.584+0.916j -6.60e-04-2.70e-04j Rs/th +4.69e-05-1.12e-04j Qd/th -2.00e-05+2.02e-06j
+   15 +0.999+1.077j +0.071-0.278j +2.071+0.799j -6.83e-04-2.39e-04j Rs/th +5.49e-05-9.79e-05j Qd/th -2.19e-05+1.33e-06j
+   20 +0.666+0.946j +0.075-0.257j +1.741+0.688j -7.07e-04-2.16e-04j Rs/th +6.23e-05-8.42e-05j Qd/th -2.43e-05+8.99e-07j
+   28 +0.263+0.762j +0.076-0.234j +1.339+0.528j -7.51e-04-1.68e-04j Rs/th +7.55e-05-5.75e-05j Qd/th -2.90e-05+1.34e-07j
+   36 -0.022+0.632j +0.078-0.222j +1.056+0.411j -7.74e-04-5.64e-05j Rs/th +9.10e-05-2.62e-05j Qd/th -3.51e-05-8.06e-07j
+   44 -0.217+0.546j +0.080-0.220j +0.864+0.326j -6.98e-04+6.40e-05j Rs/th +1.08e-04+7.87e-06j Qd/th -4.29e-05-1.92e-06j
+   52 -0.362+0.478j +0.082-0.225j +0.719+0.253j -5.98e-04+1.23e-04j Rs/th +1.25e-04+4.78e-05j Qd/th -5.31e-05-3.50e-06j
+   60 -0.492+0.419j +0.085-0.229j +0.592+0.189j -5.21e-04+1.33e-04j Rs/th +1.44e-04+1.01e-04j Qd/th -6.63e-05-6.66e-06j
+   70 -0.621+0.320j +0.068-0.227j +0.447+0.092j -4.88e-04+1.03e-04j Rs/th +1.51e-04+2.11e-04j Qd/th -8.71e-05-1.25e-05j
+   80 -0.622+0.233j +0.000-0.266j +0.378-0.034j -5.15e-04+9.63e-06j Rs/th +6.26e-05+2.90e-04j Qd/th -1.18e-04-1.73e-05j
+mode (0, 24) sig +9.44e-06 -1.75e-04: KE/PE 0.73; contributions to amplitude growth [1/s]: rad. diffusion -2.12e-05, entropy residual +4.91e-05, horiz. momentum residual -1.84e-05, radial momentum residual -4.82e-07, pressure work +3.58e-07, compress. +3.73e-08; sum +9.44e-06; |vsol|/|vh| 0.00
+mode (0, 24) sig +9.60e-06 +1.76e-04: KE/PE 0.71; contributions to amplitude growth [1/s]: rad. diffusion -2.12e-05, entropy residual +4.99e-05, horiz. momentum residual -1.92e-05, radial momentum residual -2.48e-07, pressure work +3.85e-07, compress. -3.49e-08; sum +9.60e-06; |vsol|/|vh| 0.00
+mode (0, 23) sig +1.09e-05 -1.71e-04: KE/PE 0.72; contributions to amplitude growth [1/s]: rad. diffusion -1.85e-05, entropy residual +4.72e-05, horiz. momentum residual -1.75e-05, radial momentum residual -5.64e-07, pressure work +2.06e-07, compress. +9.01e-08; sum +1.09e-05; |vsol|/|vh| 0.00
+mode (0, 23) sig +1.02e-05 +1.68e-04: KE/PE 0.75; contributions to amplitude growth [1/s]: rad. diffusion -1.82e-05, entropy residual +4.59e-05, horiz. momentum residual -1.73e-05, radial momentum residual -6.08e-07, pressure work +3.53e-07, compress. +7.53e-08; sum +1.02e-05; |vsol|/|vh| 0.00
+   i   Rs/adv (complex)    diff/adv      theta/adv*s    Rh/(rho vh) [1/s]   | density of Rs work, diff work
+    3 +3.543+1.344j -0.057-0.420j +4.486+0.925j -6.45e-04-3.19e-04j Rs/th +3.14e-05-1.39e-04j Qd/th -1.53e-05+4.32e-06j
+    6 +2.103+1.453j +0.053-0.354j +3.156+1.099j -6.29e-04-2.69e-04j Rs/th +4.29e-05-1.24e-04j Qd/th -1.83e-05+2.27e-06j
+   10 +1.540+1.261j +0.061-0.316j +2.601+0.944j -6.71e-04-2.81e-04j Rs/th +4.82e-05-1.14e-04j Qd/th -1.99e-05+1.91e-06j
+   15 +1.020+1.084j +0.070-0.275j +2.090+0.809j -6.94e-04-2.41e-04j Rs/th +5.57e-05-9.95e-05j Qd/th -2.17e-05+1.23e-06j
+   20 +0.698+0.943j +0.071-0.258j +1.769+0.685j -7.20e-04-2.10e-04j Rs/th +6.24e-05-8.60e-05j Qd/th -2.42e-05+9.44e-07j
+   28 +0.294+0.777j +0.074-0.238j +1.368+0.540j -7.58e-04-1.54e-04j Rs/th +7.58e-05-6.06e-05j Qd/th -2.90e-05+3.19e-07j
+   36 +0.015+0.667j +0.080-0.230j +1.095+0.438j -7.68e-04-6.51e-05j Rs/th +9.16e-05-3.24e-05j Qd/th -3.54e-05-6.31e-07j
+   44 -0.187+0.578j +0.084-0.228j +0.896+0.350j -7.03e-04+3.68e-05j Rs/th +1.08e-04+5.35e-07j Qd/th -4.33e-05-1.89e-06j
+   52 -0.346+0.516j +0.090-0.233j +0.744+0.284j -6.00e-04+8.99e-05j Rs/th +1.28e-04+3.83e-05j Qd/th -5.37e-05-3.71e-06j
+   60 -0.487+0.462j +0.098-0.234j +0.611+0.227j -5.20e-04+1.01e-04j Rs/th +1.53e-04+8.78e-05j Qd/th -6.66e-05-7.02e-06j
+   70 -0.616+0.364j +0.085-0.236j +0.469+0.128j -4.81e-04+1.03e-04j Rs/th +1.70e-04+1.87e-04j Qd/th -8.78e-05-1.26e-05j
+   80 -0.641+0.277j +0.026-0.273j +0.385+0.004j -4.94e-04+5.64e-05j Rs/th +1.09e-04+2.92e-04j Qd/th -1.21e-04-1.80e-05j
+mode (24, 1) sig +9.53e-06 +1.73e-04: KE/PE 0.71; contributions to amplitude growth [1/s]: rad. diffusion -2.10e-05, entropy residual +4.90e-05, horiz. momentum residual -1.86e-05, radial momentum residual -2.98e-07, pressure work +4.56e-07, compress. +3.09e-09; sum +9.53e-06; |vsol|/|vh| 0.20
+mode (24, 1) sig +8.47e-06 -1.78e-04: KE/PE 0.71; contributions to amplitude growth [1/s]: rad. diffusion -2.18e-05, entropy residual +4.96e-05, horiz. momentum residual -1.92e-05, radial momentum residual -6.39e-07, pressure work +4.37e-07, compress. +3.83e-08; sum +8.47e-06; |vsol|/|vh| 0.19
+mode (22, 1) sig +1.18e-05 -1.64e-04: KE/PE 0.72; contributions to amplitude growth [1/s]: rad. diffusion -1.55e-05, entropy residual +4.33e-05, horiz. momentum residual -1.59e-05, radial momentum residual -3.13e-07, pressure work +1.51e-07, compress. +1.64e-07; sum +1.18e-05; |vsol|/|vh| 0.17
+mode (22, 1) sig +1.09e-05 +1.65e-04: KE/PE 0.73; contributions to amplitude growth [1/s]: rad. diffusion -1.54e-05, entropy residual +4.16e-05, horiz. momentum residual -1.54e-05, radial momentum residual -1.88e-07, pressure work +1.53e-07, compress. +1.47e-07; sum +1.09e-05; |vsol|/|vh| 0.17
+mode (0, 22) sig +1.19e-05 -1.66e-04: KE/PE 0.74; contributions to amplitude growth [1/s]: rad. diffusion -1.57e-05, entropy residual +4.37e-05, horiz. momentum residual -1.58e-05, radial momentum residual -4.21e-07, pressure work +2.26e-08, compress. +1.71e-07; sum +1.19e-05; |vsol|/|vh| 0.00
+mode (0, 22) sig +1.26e-05 +1.64e-04: KE/PE 0.73; contributions to amplitude growth [1/s]: rad. diffusion -1.53e-05, entropy residual +4.37e-05, horiz. momentum residual -1.56e-05, radial momentum residual -4.65e-07, pressure work +1.52e-07, compress. +1.30e-07; sum +1.26e-05; |vsol|/|vh| 0.00
