@@ -56,7 +56,7 @@ void RadiationVet::ScSweep() {
     return;
   }
   if (vgd_fv) {
-    (vgd_slab == 1) ? ScSweepFv() : ScSweepFvSph();
+    (vgd_slab == 1) ? ScSweepFv() : (vgd_fv_loc ? ScSweepFvSphLocal() : ScSweepFvSph());
     return;
   }
   if (vgd_slab == 1) {

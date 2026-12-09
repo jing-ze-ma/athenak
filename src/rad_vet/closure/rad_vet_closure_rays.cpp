@@ -213,6 +213,8 @@ void RadiationVet::ClosureFromSc() {
   cln_gdx = DevArgs(x, 3);
   const SolveArgs *px = cln_gdx;
   // clean_ray_cut: below the cut vgd_i holds the diffusion limit
+  // ray_fv_frame = local: the directions are the cell frame's components
+  const bool loc = vgd_fv && vgd_fv_loc && x.sph;
   if (vgd_on && vray_icut > 0) {
     const Real ic = 1.0/c_light;
     // one team per cell, lanes along the directions: contiguous stores;
@@ -231,6 +233,7 @@ void RadiationVet::ClosureFromSc() {
       const SolveArgs &x = *px;
       Real e[3][3];   // the cell's frame, F and E once, not per direction
       ThickFrame(x, x3v, m, k, j, i, e);
+      for (int b = 0; b < 9 && loc; ++b) e[b/3][b%3] = (b%4 == 0) ? 1.0 : 0.0;
       const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                          iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
       const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
@@ -258,7 +261,7 @@ void RadiationVet::ClosureFromSc() {
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
                     -nx*sp + ny*cp}, nu[3];
       for (int b = 0; b < 3; ++b) {
-        if (!x.sph) mu[b] = dir_(d,b);
+        if (!x.sph || loc) mu[b] = dir_(d,b);
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
       const Real nv[3] = {nx, ny, nz};

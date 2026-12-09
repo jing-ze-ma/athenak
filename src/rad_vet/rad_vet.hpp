@@ -1578,6 +1578,27 @@ class RadiationVet {
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
   void ScFvSphRows();
+  // ray_fv_frame = local (rays/sc_fv_sph_local.cpp): directions in the cell frame; the
+  // angle table, per (phase, group) direction steps, the rows of each hemisphere, the
+  // upwind cells' deviation cut rho (uint8 / 255) and ray_fv_nit ring iterations
+  bool vgd_fv_loc = true;
+  int vgd_fv_nit = 2;
+  bool vgd_fv_gcurv = true;   // ray_fv_edge_curv: HrCurv from the rays' angle edges
+  int vgd_fv_nsw = 1;   // ray_fv_sweeps: sweeps per build (the lagged links converge)
+  bool vgd_fva_ok = false;
+  DvceArray2D<Real> vgd_fva_t;
+  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_fva_gd;
+  Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fva_rows;
+  Kokkos::View<uint8_t ****, LayoutWrapper, DevMemSpace> vgd_fva_rh;
+  std::vector<int> vgd_fva_ng;
+  int vgd_fva_nr[2] = {0, 0};
+  DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator)
+  int vgd_fva_j0s = -1;
+  void ScFvLocSetup();
+  void ScSweepFvSphLocal();
+  void ScFvLocCheck(const void *pf);
+  void ScFvLocMake(void *pf);
+  void ScFvLocFaceSums();
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
