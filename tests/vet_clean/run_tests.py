@@ -410,14 +410,44 @@ def t_advect_face(c):
     """advect_face = hydro.  An opaque, convectively unstable layer (rh_thick, 8 cells per
     wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of the
     10 wall cells over it (wall); linear theory, exact: 1.29e3 cm/s and 0.17; mean gives
-    0.96e3 and 0.002 (it stops the convection of the wall layer).  layer_spin with the key:
-    v3_ratio, restart bitwise, no CLEAN WARNING."""
+    0.96e3 and 0.002 (it stops the convection of the wall layer); x3: the wave along x3
+    against that along x2 at 5e3 s (largest difference over the largest v1).
+    poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
+    the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
+    with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
+    drifts.  layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
-    v = vett.last_bin(c.run('rh_thick.athinput', 'box', key), 'hydro_w')['velx'][0]
+    out = t_layer_spin(c, key)
+    x3 = {'mesh/nx2': 4, 'meshblock/nx2': 4, 'mesh/x2max': 5.38e9, 'mesh/nx3': 8,
+          'meshblock/nx3': 8, 'mesh/x3max': 1.076e10, 'time/tlim': 5e3}
+    sh = {'time/nlim': 8, 'time/dt_retry': 'true', 'output2/dt': 0, 'output2/dcycle': 8}
+    po = {'time/dt_retry_views': 'all', 'time/dt_retry_force_cycle': 4,
+          'time/dt_retry_force_fac': 1.0, 'time/dt_retry_poison': 2,
+          'time/dt_retry_poison_match': 'cln_slip,rhof'}
+    fo = {'mesh/nx3': 16, 'meshblock/nx3': 16, 'time/nlim': 8, 'hydro/dfloor': 99.9,
+          'hydro/dfloor_flux_limit': 'false', 'hydro/fofc': 'true',
+          'hydro/dfloor_keep_velocity': 'false', 'output9/file_type': 'log',
+          'output9/dcycle': 2}
+    bx, sp = 'rh_thick.athinput', 'shell_sp.athinput'
+    d = c.runs([(bx, 'box', key, {}), (bx, 'box_x3', dict(x3, **key), {}),
+                (bx, 'straight0', dict(sh, **key), {}),
+                (bx, 'poison', dict(sh, **dict(po, **key)), {}),
+                (sp, 'fofc1', dict(fo, **key), {}),
+                (sp, 'fofc2', dict(fo, **dict(key, **{'meshblock/nx3': 8})), {})])
+    v = vett.last_bin(d[0], 'hydro_w')['velx'][0]
     y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
     a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
     rms = [float(np.sqrt((x**2).mean())) for x in (a[20:80], a[:10])]
-    return dict(t_layer_spin(c, key), v_in=rms[0], wall=rms[1]/rms[0])
+    out.update(v_in=rms[0], wall=rms[1]/rms[0])
+    v2, v3 = [vett.read_bin(vett.bins(r)[1])['velx'] for r in d[:2]]
+    out['x3'] = float(np.abs(v3[:, 0] - v2[0]).max()/np.abs(v2).max())
+    out['maxdiff_retry'] = vett.compare_dirs(d[2], d[3], last_only=True)[1]
+    out['maxdiff_fofc'] = vett.compare_dirs(d[4], d[5], last_only=True)[1]
+    out.update({k + '_fofc': v for k, v in am_budget(d[5], 'sp').items() if k in
+                ('dE', 'dLz')})
+    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)',
+                                      open(os.path.join(d[5], 'run.log')).read())[-1])
+    return out
 
 
 def t_restart_fixes(c):

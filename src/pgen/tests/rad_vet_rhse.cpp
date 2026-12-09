@@ -39,7 +39,7 @@
 //! x1min rh_rho0 and rh_temp, the flux F0 imposed at x1min, at x1max the bath that lets F0
 //! out of the last cell (E - 2 F0/c there), closed gas walls, no background; rh_seed
 //! is then the amplitude of v1 = sin(pi (x1 - x1min)/L1) cos(2 pi (x2 - x2min)/L2), a
-//! standing gravity wave one x2 box long.
+//! standing gravity wave one x2 box long (along x3 with nx3 > nx2).
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
 //! the x1 walk of the steady radiation's force (wb_level).
@@ -371,8 +371,8 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "rh_thick needs a uniform Cartesian x1, <hydro> with eos = "
-                << "ideal, no well balancing, kappa_p > 0, implicit_bc_x1min = flux, x1max = marshak"
-                << std::endl;
+                << "ideal, no well balancing, kappa_p > 0, implicit_bc_x1min = flux and "
+                << "x1max = marshak" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     // the column: d p_rad/dx = -ef g rho, p - p_b = (1 - ef)/ef (p_rad - p_rad,b)
@@ -392,14 +392,17 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     pvet->iebath_x1max = col(b - 0.5*(b - a)/pmy_mesh_->mesh_indcs.nx1, dt_, tt_) -
                          2.0*f0/cl;
     if (restart) return;
-    const Real ly = pmy_mesh_->mesh_size.x2max - pmy_mesh_->mesh_size.x2min;
-    const Real y0 = pmy_mesh_->mesh_size.x2min, sd = rh_seed;
-    const int js = indcs.js, nx2 = indcs.nx2;
+    const auto ms = pmy_mesh_->mesh_size;
+    const bool l3 = pmy_mesh_->mesh_indcs.nx3 > pmy_mesh_->mesh_indcs.nx2;
+    const Real y0 = l3 ? ms.x3min : ms.x2min, ly = (l3 ? ms.x3max : ms.x2max) - y0;
+    const Real sd = rh_seed;
+    const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
     par_for("rhse_thick", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const auto &z = size.d_view(m);
       const Real x = CellCenterX(i-is, nx1, z.x1min, z.x1max);
-      const Real y = CellCenterX(j-js, nx2, z.x2min, z.x2max);
+      const Real y = l3 ? CellCenterX(k-ks, nx3, z.x3min, z.x3max)
+                        : CellCenterX(j-js, nx2, z.x2min, z.x2max);
       Real d, t;
       const Real e = col(x, d, t);
       const Real v = sd*sin(M_PI*(x - a)/(b - a))*cos(2.0*M_PI*(y - y0)/ly);

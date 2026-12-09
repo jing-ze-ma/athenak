@@ -74,4 +74,4 @@ dt = 200.0
 file_type = bin
 bin_double = true
 variable = hydro_w
-dt = 1.0e4
+dt = 5.0e3
