@@ -149,6 +149,7 @@ void RadiationVet::HrTdInit() {
 //! again and takes the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
+  vgd_fvs_n = 0;   // (ray_fv: the lagged rows as at the step's first sweep, not the attempt's)
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
     vgd_tds = DvceArray5D<Real>();
     vgd_tdp = DvceArray5D<Real>();
