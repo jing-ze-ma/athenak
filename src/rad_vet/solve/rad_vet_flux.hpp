@@ -152,8 +152,12 @@ KOKKOS_INLINE_FUNCTION
 Real HrCurv(const SolveArgs &x, const int e, const int c, const int m, const int k,
             const int j, const int i) {
   if (!x.sph || c >= x.nf || c == 2) return 0.0;
-  const Real p = x.w(m,e,k,j,i)*(c ? x.cs(m,CLN_D11+2,k,j,i) :
-                 0.5*(x.cs(m,CLN_D11+1,k,j,i) + x.cs(m,CLN_D11+2,k,j,i)));
+  // ray_fv_frame = local: the rays' own angle-edge Eddingtons (CLN_G: D_perp, D_phph),
+  // so the F row's curvature is the moment of the rays' angular term
+  const bool ge = x.fva && x.cs(m,CLN_G+c,k,j,i) >= 0.0;
+  const Real p = x.w(m,e,k,j,i)*(ge ? (c ? 1.0 : 0.5)*x.cs(m,CLN_G+c,k,j,i) :
+                 (c ? x.cs(m,CLN_D11+2,k,j,i) :
+                  0.5*(x.cs(m,CLN_D11+1,k,j,i) + x.cs(m,CLN_D11+2,k,j,i))));
   return p*(DivW(x, c, m, k, j, i, 1) - DivW(x, c, m, k, j, i, 0));
 }
 

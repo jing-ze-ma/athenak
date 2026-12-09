@@ -279,6 +279,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.geo = x.sph || x.cub || x.str1;
   x.ys = !x.cub && cln_ysum;
   x.lwb = x.cub && cln_latwb;
+  x.fva = x.sph && vgd_fv && vgd_fv_loc && vgd_fv_gcurv;
   x.yl = cln_yl;
   if (x.sph || x.str1) {
     auto *pc = pmy_pack->pcoord;

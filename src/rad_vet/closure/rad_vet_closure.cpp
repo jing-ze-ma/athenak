@@ -438,7 +438,10 @@ void RadiationVet::TraceRays() {
     ClosureFromSc();
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
-    if (vgd_slab != 1 || cln_cssc) RayFaceSums();
+    if ((vgd_slab != 1 || cln_cssc) && !(vgd_fv && vgd_fv_loc && vgd_slab != 1)) {
+      RayFaceSums();
+    }
+    if (vgd_fv && vgd_fv_loc && vgd_slab != 1) ScFvLocFaceSums();
     if (vgd_fv && vgd_slab == 1) ScFvFaceSums();
     if (cln_cssc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch

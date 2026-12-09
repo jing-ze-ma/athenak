@@ -236,6 +236,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_fv")) {
       vgd_fv = pin->GetBoolean("rad_vet","ray_fv");
       vgd_fv_check = pin->GetOrAddBoolean("rad_vet","ray_fv_check",false);
+      const std::string fr = pin->GetOrAddString("rad_vet","ray_fv_frame","local");
+      if (fr != "local" && fr != "lab") {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<rad_vet>/ray_fv_frame must be local or lab" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      vgd_fv_loc = (fr == "local");
+      vgd_fv_nit = pin->GetOrAddInteger("rad_vet","ray_fv_nit",2);
+      vgd_fv_nsw = pin->GetOrAddInteger("rad_vet","ray_fv_sweeps",1);
+      vgd_fv_gcurv = pin->GetOrAddBoolean("rad_vet","ray_fv_edge_curv",true);
     }
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_ls")) {
       vgd_ls = pin->GetInteger("rad_vet","vet_gd_ls");
