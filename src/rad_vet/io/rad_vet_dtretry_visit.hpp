@@ -879,6 +879,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_fvs_x1 : DvceArray3D<Real> (handed within each sweep)
 //   vgd_fvs_cx : DvceArray5D<Real> (made from vgd_cs each sweep)
 //   vgd_fvs_gt : DvceArray4D<Real> (geometry, made once per set)
+//   vgd_fvs_body : DvceArray1D<char> (the cell rule's device copy, written each sweep)
 //   vgd_fva_of : DvceArray5D<Real> (written before read in each sweep)
 //   vgd_fva_ob : Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> (ring solve scratch)
 //   vgd_fva_c0 : int (describes vgd_fva_of, which is not rolled back)
