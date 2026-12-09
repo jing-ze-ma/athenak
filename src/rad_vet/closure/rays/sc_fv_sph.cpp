@@ -477,10 +477,7 @@ void RadiationVet::ScSweepFvSph() {
   f.wb = vgd_w;
   f.lc = vgd_lcv;
   f.xf = vgd_x1f;
-  if (vgd_nb1 > 1 && vgd_fvs_x1.extent_int(2) != vgd_x1r.extent_int(1)) {
-    vgd_fvs_x1 = DvceArray3D<Real>("vet_fvs_x1", 2, vgd_x1r.extent(0), vgd_x1r.extent(1));
-  }
-  f.xr = vgd_fvs_x1;
+  f.xr = ScFvsX1();
   f.emi = VetBcEmit();
   f.iemit = VetBathLo();
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
@@ -544,14 +541,7 @@ void RadiationVet::ScSweepFvSph() {
           x1b(m,d*nn + t) = f.I(m, d, f.ks + t/f.n2, f.js + t % f.n2, isrc);
         }
       });
-      ScX1Pass(p == 1, n);
-      auto x1r = vgd_x1r;
-      auto xs = f.xr;
-      const int hs = 1 - p;   // (inward: into the top face's slot)
-      par_for("vet_fvs_x1take", vgd_cur, 0, nmb - 1, 0, n*nn - 1,
-      KOKKOS_LAMBDA(const int m, const int t) {
-        if ((f.xf(m) >> 3) == lx) xs(hs,m,t) = x1r(m,t);
-      });
+      ScFvsX1Take(p == 1, lx, n);
     }
     for (int lv = 0; lv < nsh + lm; ++lv) {
       const int b = off[std::max(lv - nsh + 1, 0)], e = off[std::min(lv, lm) + 1];
@@ -734,6 +724,34 @@ void RadiationVet::ScFvSphCheck(const void *pf) {
                 "per cell max %.2e, max |I/S - 1| %.2e, I < 0: %.0f\n", vgd_fvs_n, bal, cell,
                 lsum, neg);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn RadiationVet::ScFvsX1, ScFvsX1Take
+//! \brief several MeshBlocks along x1 (both frames): vgd_fvs_x1 (hi, m, d n2 n3 + ..),
+//! the x1 neighbours' boundary values of the current pass; ScFvsX1Take: level lx's blocks
+//! take the shell packed in vgd_x1b by level lx -/+ 1 (ScX1Pass; up: into the bottom
+//! face's slot 0, inward into the top face's 1)
+
+DvceArray3D<Real> RadiationVet::ScFvsX1() {
+  if (vgd_nb1 > 1 && vgd_fvs_x1.extent_int(2) != vgd_x1r.extent_int(1)) {
+    vgd_fvs_x1 = DvceArray3D<Real>("vet_fvs_x1", 2, vgd_x1r.extent(0), vgd_x1r.extent(1));
+  }
+  return vgd_fvs_x1;
+}
+
+void RadiationVet::ScFvsX1Take(const bool up, const int lx, const int n) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  ScX1Pass(up, n);
+  auto x1r = vgd_x1r;
+  auto xs = vgd_fvs_x1;
+  auto xf = vgd_x1f;
+  const int hs = up ? 0 : 1;
+  par_for("vet_fvs_x1take", vgd_cur, 0, pmy_pack->nmb_thispack - 1, 0,
+          n*indcs.nx2*indcs.nx3 - 1,
+  KOKKOS_LAMBDA(const int m, const int t) {
+    if ((xf(m) >> 3) == lx) xs(hs,m,t) = x1r(m,t);
+  });
 }
 
 }  // namespace radvet
