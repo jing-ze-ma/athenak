@@ -34,6 +34,7 @@
 //!
 //!  called from: rays/sc_sph_sweep.cpp (ScSweep)
 
+#include <cstdlib>
 #include <math.h>
 
 #include <algorithm>
@@ -598,6 +599,8 @@ void RadiationVet::ScSweepFvSph() {
   // function of the restart state
   const int ns = 2*(f.n2 + f.n3);
   bool first = (vgd_fvs_n == 0) || (f.tna && pm->time != vgd_fvs_t);
+  static const bool keep_ = std::getenv("FVB_KEEPROWS") != nullptr;   // FVBUILDS study
+  if (keep_ && vgd_fvs_n > 0) first = false;
   // rows per build kind (a fresh start's closure redo alternates steady and accept
   // builds): a build reads its own kind's last rows of this step (else remade)
   const int kd = (f.td.q > 0.0) ? 1 : 0;
