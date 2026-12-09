@@ -1,0 +1,19 @@
+m35mms__C3_Ctrunk: plateau 1e5..5e5 mean 6.327e+38 std 4.43e+37; max 1.081e+40 at t=8.650e+05; first 1e4-s bin after 4e5 that stays above 1.3x plateau: 6.40e+05
+  fit 5.50e+05-6.50e+05 raw                KE e-fold 3.784e+05 s
+  fit 5.50e+05-6.50e+05 plateau subtracted KE e-fold 3.500e+04 s
+  fit 6.50e+05-7.20e+05 raw                KE e-fold 1.055e+05 s
+  fit 6.50e+05-7.20e+05 plateau subtracted KE e-fold 4.576e+04 s
+  fit 7.20e+05-8.00e+05 raw                KE e-fold 6.420e+04 s
+  fit 7.20e+05-8.00e+05 plateau subtracted KE e-fold 5.005e+04 s
+  fit 6.80e+05-8.64e+05 raw                KE e-fold 7.177e+04 s
+  fit 6.80e+05-8.64e+05 plateau subtracted KE e-fold 5.605e+04 s
+m35mms__c1_lumr: plateau 1e5..5e5 mean 6.333e+38 std 4.08e+37; max 9.260e+39 at t=8.650e+05; first 1e4-s bin after 4e5 that stays above 1.3x plateau: 6.40e+05
+  fit 5.50e+05-6.50e+05 raw                KE e-fold 3.639e+05 s
+  fit 5.50e+05-6.50e+05 plateau subtracted KE e-fold 4.700e+04 s
+  fit 6.50e+05-7.20e+05 raw                KE e-fold 8.293e+04 s
+  fit 6.50e+05-7.20e+05 plateau subtracted KE e-fold 3.912e+04 s
+  fit 7.20e+05-8.00e+05 raw                KE e-fold 6.455e+04 s
+  fit 7.20e+05-8.00e+05 plateau subtracted KE e-fold 5.206e+04 s
+  fit 6.80e+05-8.64e+05 raw                KE e-fold 8.004e+04 s
+  fit 6.80e+05-8.64e+05 plateau subtracted KE e-fold 6.298e+04 s
+  decay 9.2e5-1.0e6 (plateau subtracted) KE e-fold -6.387e+04 s
