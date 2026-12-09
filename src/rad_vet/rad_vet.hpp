@@ -1573,6 +1573,7 @@ class RadiationVet {
   DvceArray5D<Real> vgd_fvs_cx;   // (m, k, j, i, FVS_*) packed cells, per sweep
   void ScFvsCx(const bool loc = false);
   DvceArray4D<Real> vgd_fvs_gt;   // the face angle tables (FvsArea), once per set
+  DvceArray1D<char> vgd_fvs_body;   // the sweep's cell rule in device memory
   Real vgd_fvs_t = -1.0;
   int vgd_fvs_n = 0;
   Real vgd_fvs_alpha = -1.0;

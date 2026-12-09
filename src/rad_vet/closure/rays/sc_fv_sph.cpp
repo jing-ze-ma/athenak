@@ -50,6 +50,7 @@
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
 
@@ -693,6 +694,9 @@ void RadiationVet::ScSweepFvSph() {
     ScFvSphKeep();
     if (vgd_hmpi) ScFvSphRows();
   }
+  // the cell rule in device memory, the level kernels get its address (the SC shell
+  // kernels' launch: no constant-memory functor and its host wait per launch)
+  const ScFvSph *fp = ScClosureToDevice(f, vgd_fvs_body);
   for (int p = 0; p < 2; ++p) {
     auto nd = vgd_fvs_nd[p];
     const auto &off = vgd_fvs_off[p];
@@ -712,8 +716,9 @@ void RadiationVet::ScSweepFvSph() {
     for (int lv = 0; lv < nsh + lm; ++lv) {
       const int b = off[std::max(lv - nsh + 1, 0)], e = off[std::min(lv, lm) + 1];
       if (e <= b) continue;
-      Kokkos::parallel_for("vet_fvs_sweep", Kokkos::RangePolicy<>(vgd_cur, b, e),
+      Kokkos::parallel_for("vet_fvs_sweep", ScLight(vgd_cur, b, e),
       KOKKOS_LAMBDA(const int c) {
+        const ScFvSph &f = *fp;
         const int code = nd(c,0), t = lv - nd(c,1), m = code/nnd;
         const int d = (code % nnd)/nn, r = code % nn;
         const int j = f.js + r % f.n2, k = f.ks + r/f.n2;
