@@ -264,7 +264,10 @@ void RadiationVet::ClosureFromSc() {
         if (!x.sph || loc) mu[b] = dir_(d,b);
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
-      const Real nv[3] = {nx, ny, nz};
+      // the lab direction (frame A: from the cell frame's components, for ScGam4)
+      const Real nv[3] = {loc ? nx*st*cp + ny*ct*cp - nz*sp : nx,
+                          loc ? nx*st*sp + ny*ct*sp + nz*cp : ny,
+                          loc ? nx*ct - ny*st : nz};
       const Real iv = r[d];
       const Real a = dir_(d,3)*iv;
       const Real ao = a;   // x1: I_o
@@ -285,7 +288,8 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
       // (a moving gas: the direction's own S Gamma^-4)
-      q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
+      q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nv[0], nv[1],
+                                                 nv[2]));
     }
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];
