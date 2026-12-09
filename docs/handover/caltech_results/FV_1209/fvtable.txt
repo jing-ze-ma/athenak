@@ -1,0 +1,67 @@
+## Timing (1 H200, nlim 2, sdirk2): ms per build = rank-0 "fenced seconds ... sweeps" / "builds checked"; device peak = Kokkos Cuda-space high water (MiB)
+| deck | arm | rc / FATAL | builds | sweeps s | ms per build | device peak MiB | other fenced lines |
+|---|---|---|---|---|---|---|---|
+| one | SC | 0 / 0 | 10 | 0.11561632 | 11.6 | 6342 |  |
+| one | B1base | 0 / 0 | 16 | 0.581986908 | 36.4 | 6461 |  |
+| one | B1 | 0 / 0 | 16 | 0.457461041 | 28.6 | 6628 |  |
+| one | A1base | 0 / 0 | 12 | 108.67987068 | 9056.7 | 11866 |  |
+| one | A1 | 0 / 0 | 12 | 85.179334297 | 7098.3 | 12089 |  |
+| one | A2base | 0 / 0 | 12 | 176.985503634 | 14748.8 | 11866 |  |
+| one | A2 | 0 / 0 | 12 | 130.257994417 | 10854.8 | 12089 |  |
+| one | R1 | 0 / 0 | 12 | 5.01744629 | 418.1 | 12089 |  |
+| one | R2 | 0 / 0 | 12 | 5.86657315 | 488.9 | 12089 |  |
+| bsg | SC | 0 / 0 | 10 | 0.145838796 | 14.6 | 9262 |  |
+| bsg | B1base | 0 / 0 | 22 | 0.513901929 | 23.4 | 9418 |  |
+| bsg | B1 | 0 / 0 | 22 | 0.453785258 | 20.6 | 9519 |  |
+| bsg | A1base | 0 / 0 | 20 | 35.65800974 | 1782.9 | 15252 |  |
+| bsg | A1 | 0 / 0 | 20 | 30.394715359 | 1519.7 | 15252 |  |
+| bsg | A2base | 0 / 0 | 18 | 51.998753469 | 2888.8 | 15252 |  |
+| bsg | A2 | 0 / 0 | 18 | 39.677375955 | 2204.3 | 15252 |  |
+| bsg | R1 | 0 / 0 | 20 | 5.704454643 | 285.2 | 15252 |  |
+| bsg | R2 | 0 / 0 | 18 | 6.677710033 | 371.0 | 15252 |  |
+
+## ncu: one mid-run sweep launch (launch-skip 4, count 1; skip 0 if fewer launches). SC: ParallelFor ScSweepSp; B: ScSweepFvSph (vet_fvs_sweep); A: ScSweepFvSphLocal (vet_fva_sweep)
+| deck | arm | kernel | threads/launch (grid x block) | regs | achieved occ % | theoretical occ % | local ld / st sectors | L1 hit % | L2 hit % | DRAM % peak | duration us | top stalls (warps per issue) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| one | SC |  inst 1,4 | 258048 (2016 x 128) | 96 | 25.6 | 31.2 | 2.25e+05 / 1.94e+05 | 77.3 | 73.9 | 3.2 | 62.2 | long_scoreboard 3.49, wait 2.55, selected 1.00, no_instruction 0.67 |
+| one | B1base |  inst 1 | 896 (7 x 128) | 109 | 5.6 | 25.0 | 540 / 424 | 63.1 | 56.4 | 0.3 | 28.4 | long_scoreboard 5.60, wait 2.07, imc_miss 1.16, selected 1.00 |
+| one | B1 |  inst 1 | 1536 (12 x 128) | 110 | 5.8 | 25.0 | 0 / 0 | 71.1 | 57.3 | 0.4 | 21.5 | long_scoreboard 5.59, wait 2.21, imc_miss 1.52, no_instruction 1.33 |
+| one | A1base |  inst 1,1 | 1280 (10 x 128) | 126 | 2.7 | 25.0 | 1.84e+04 / 1.84e+04 | 56.4 | 81.9 | 0.0 | 2602.3 | wait 2.31, long_scoreboard 2.26, selected 1.00, short_scoreboard 0.45 |
+| one | A1 |  inst 1,1 | 1280 (10 x 128) | 114 | 2.7 | 25.0 | 1.84e+04 / 1.84e+04 | 54.3 | 82.6 | 0.0 | 1921.8 | long_scoreboard 2.88, wait 2.27, selected 1.00, short_scoreboard 0.38 |
+| one | A2base |  inst 1,1 | 1280 (10 x 128) | 126 | 2.7 | 25.0 | 1.84e+04 / 1.84e+04 | 63.2 | 85.7 | 0.0 | 3907.1 | wait 2.25, long_scoreboard 1.81, selected 1.00, no_instruction 0.43 |
+| one | A2 |  inst 1,1 | 1280 (10 x 128) | 114 | 2.7 | 25.0 | 1.84e+04 / 1.84e+04 | 60.4 | 84.6 | 0.0 | 2802.0 | long_scoreboard 2.51, wait 2.28, selected 1.00, no_instruction 0.36 |
+| one | R1 | not run / no rep |
+| one | R2 |  inst 1 | 81920 (1280 x 64) | 107 | 9.7 | 25.0 | 1.86e+03 / 1.86e+03 | 57.3 | 83.3 | 0.6 | 52.6 | imc_miss 8.72, no_instruction 3.04, long_scoreboard 2.29, wait 2.07 |
+| bsg | SC |  inst 1,4 | 258048 (2016 x 128) | 96 | 25.9 | 31.2 | 2.23e+05 / 1.97e+05 | 79.0 | 73.7 | 2.8 | 76.5 | long_scoreboard 3.69, wait 2.52, no_instruction 1.19, selected 1.00 |
+| bsg | B1base |  inst 1 | 7296 (57 x 128) | 109 | 6.1 | 25.0 | 4.57e+03 / 3.65e+03 | 70.3 | 53.8 | 1.1 | 29.7 | long_scoreboard 5.35, wait 2.07, imc_miss 1.05, selected 1.00 |
+| bsg | B1 |  inst 1 | 12160 (95 x 128) | 110 | 6.2 | 25.0 | 0 / 0 | 76.1 | 57.9 | 1.3 | 23.6 | long_scoreboard 5.14, wait 2.21, imc_miss 1.51, no_instruction 1.42 |
+| bsg | A1base |  inst 1,1 | 10240 (80 x 128) | 126 | 4.5 | 25.0 | 2.46e+04 / 2.46e+04 | 59.6 | 80.0 | 0.1 | 538.9 | long_scoreboard 2.90, wait 2.16, selected 1.00, short_scoreboard 0.41 |
+| bsg | A1 |  inst 1,1 | 10240 (80 x 128) | 114 | 4.4 | 25.0 | 2.46e+04 / 2.46e+04 | 57.0 | 80.3 | 0.2 | 413.1 | long_scoreboard 3.75, wait 2.05, selected 1.00, no_instruction 0.42 |
+| bsg | A2base |  inst 1,1 | 10240 (80 x 128) | 126 | 4.6 | 25.0 | 2.71e+04 / 2.71e+04 | 67.9 | 84.1 | 0.1 | 883.3 | wait 2.15, long_scoreboard 2.01, selected 1.00, no_instruction 0.55 |
+| bsg | A2 |  inst 1,1 | 10240 (80 x 128) | 114 | 4.5 | 25.0 | 2.71e+04 / 2.71e+04 | 65.4 | 82.6 | 0.1 | 646.4 | long_scoreboard 2.77, wait 2.13, selected 1.00, no_instruction 0.50 |
+| bsg | R1 | not run / no rep |
+| bsg | R2 | not run / no rep |
+
+## 09bt: vet_fva_sweep launches per build and kernel time vs wall (nsys -t cuda, R2 on deck one)
+builds checked 12; ScSweepFvSphLocal launches 126953 (10579 per build), kernel time 25.24 s (198.9 us per launch); all kernels 29.20 s; run wall (elapsed at the last cycle) 4.7 s
+  top kernel: ScSweepFvSphLocal calls 126952 total 25.24 s avg 198.8 us
+  top kernel: LineSolve/MgLevel calls 23160 total 0.59 s avg 25.5 us
+  top kernel: SolveFor/ClosureFromSc calls 51 total 0.29 s avg 5771.8 us
+  top kernel: VCycle calls 7720 total 0.27 s avg 34.8 us
+  top kernel: ScFvLocFaceSums calls 51 total 0.24 s avg 4662.3 us
+
+## last user.hst row: L_int, L_top, E_rad (time runs)
+| deck | arm | time | L_int | L_top | E_rad |
+|---|---|---|---|---|---|
+| one | A1 | 6.5678211994348396e+02 | 1.2059269653977287e+38 | 2.0988960288534536e+39 | 4.1550890466535374e+45 |
+| one | A2 | 6.5678211994727098e+02 | 1.1412920630826247e+38 | 2.0182896670584975e+39 | 4.1550858970595430e+45 |
+| one | R1 | 6.5678211994705885e+02 | 1.2059269654311391e+38 | 2.0988960288252893e+39 | 4.1550890466537827e+45 |
+| one | R2 | 6.5678211994295543e+02 | 1.1414164927423939e+38 | 2.0181637103196217e+39 | 4.1550858950366858e+45 |
+| one | A1base | 6.5678211994348396e+02 | 1.2059269653977287e+38 | 2.0988960288534536e+39 | 4.1550890466535374e+45 |
+| one | A2base | 6.5678211994727098e+02 | 1.1412920630826247e+38 | 2.0182896670584975e+39 | 4.1550858970595430e+45 |
+| bsg | A1 | 6.5678212005105570e+02 | 1.2364737826413993e+38 | 2.1629128831734741e+39 | 4.1550918288772229e+45 |
+| bsg | A2 | 6.5678212005157411e+02 | 1.1954280073723935e+38 | 2.0641850669481607e+39 | 4.1550885258751768e+45 |
+| bsg | R1 | 6.5678212005181945e+02 | 1.2364737828948942e+38 | 2.1629128835417477e+39 | 4.1550918288766860e+45 |
+| bsg | R2 | 6.5678212005554406e+02 | 1.1954443336625086e+38 | 2.0641923167828383e+39 | 4.1550885264419649e+45 |
+| bsg | A1base | 6.5678212005105570e+02 | 1.2364737826413993e+38 | 2.1629128831734741e+39 | 4.1550918288772229e+45 |
+| bsg | A2base | 6.5678212005157411e+02 | 1.1954280073723935e+38 | 2.0641850669481607e+39 | 4.1550885258751768e+45 |
