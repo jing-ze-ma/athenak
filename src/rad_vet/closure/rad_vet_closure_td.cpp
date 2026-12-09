@@ -135,6 +135,8 @@ void RadiationVet::HrTdInit() {
       vgd_tdrtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
       Kokkos::deep_copy(vgd_tdrtop, cln_top);
     }
+  } else if (pm->ncycle > 0) {
+    vgd_tdrcyc = -2 - pm->ncycle;   // (no I^n in the file: a redo makes I^0 again)
   }
   vgd_tdr = DvceArray5D<Real>();
 }
@@ -142,9 +144,16 @@ void RadiationVet::HrTdInit() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRedo
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
-//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit)
+//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit). A file
+//! without I^n: the discarded attempt's I^0 goes, so the redo's first build makes it
+//! again and takes the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
+  if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
+    vgd_tds = DvceArray5D<Real>();
+    vgd_tdp = DvceArray5D<Real>();
+    return;
+  }
   if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
   vgd_tda = vgd_tdrta;
   if (vgd_tdrtop.is_allocated()) {
@@ -380,9 +389,12 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   const int js = id.js, ks = id.ks, b0 = id.is + vgd_tdb0;
   const int o = HrTdNtop(), na = o + HrTdNch() - 1;   // last: iw's E^n, vgd_tda
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
-  Kokkos::realloc(vgd_tdr, (mb < 0) ? nmb : 1, nq, u0.extent_int(2), u0.extent_int(3),
-                  u0.extent_int(4));
-  Kokkos::deep_copy(vgd_tdr, -1.0);
+  const int nr0 = (mb < 0) ? nmb : 1;
+  if (vgd_tdr.extent_int(0) != nr0 || vgd_tdr.extent_int(1) != nq) {   // (dump: kept)
+    Kokkos::realloc(vgd_tdr, nr0, nq, u0.extent_int(2), u0.extent_int(3),
+                    u0.extent_int(4));
+  }
+  Kokkos::deep_copy(DevExeSpace(), vgd_tdr, -1.0);
   auto vr = vgd_tdr;
   auto ts = vgd_tds;
   auto tm = vgd_tdm;
@@ -404,7 +416,8 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   if (vgd_fvs_ln.is_allocated()) ScFvSphRst(mb, o - q0, true);   // (ray_fv: in the ghosts)
   const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
   if (q0 < hi && cln_top.extent_int(1) == o) {
-    Kokkos::deep_copy(Kokkos::subview(vr, Kokkos::ALL, std::make_pair(0, hi - q0),
+    Kokkos::deep_copy(DevExeSpace(),
+                      Kokkos::subview(vr, Kokkos::ALL, std::make_pair(0, hi - q0),
                                       Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
                       Kokkos::subview(cln_top, std::make_pair(m0, m0 + nv),
                                       std::make_pair(q0, hi), Kokkos::ALL, Kokkos::ALL,

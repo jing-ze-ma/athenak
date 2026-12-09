@@ -681,6 +681,7 @@ void RadiationVet::ScHalfSum() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, is = indcs.is;
   Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3));
   Kokkos::deep_copy(vgd_hin, 0.25);
+  // (known limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3)
   if (cln_ring && (vgd_slab != 1 || vet_ring_n > 0)) {return;}
   DvceArray2D<Real> d_("vgd_base", n, 4);
   auto h = Kokkos::create_mirror_view(d_);

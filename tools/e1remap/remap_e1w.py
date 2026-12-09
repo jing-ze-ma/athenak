@@ -101,6 +101,9 @@ def read_rst(fn):
         return struct.unpack_from('<i', blocks[mg], 4 * k)[0] if mg in blocks else 0
     npred = i32(b'M1PRED01', 1)
     nt2 = i32(b'M1TIME2A', 1)
+    if len(blocks.get(b'M1TIME2A', b'')) > 32:
+        raise SystemExit('time2 record with per-channel boxes (independent-I/O restart): '
+                         'not supported, expand it to whole slabs first')
     neint = i32(b'EINTRST1', 0)
     nctr = i32(b'M1CTRLX1', 1)
     nrss = i32(b'M1RSSIG1', 1)

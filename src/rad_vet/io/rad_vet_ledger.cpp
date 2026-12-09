@@ -357,7 +357,9 @@ void RadiationVet::Time2Report() {
             << t2_ffct_rmax << " withheld E x vol=" << t2_ffct_de << " left (Q<=0)="
             << t2_ffct_left << " emptied (E < " << t2_ffct_emin << " E^n) cells="
             << t2_ffct_nemp << " min E/E^n="
-            << t2_ffct_qmin << " (rank 0: rounds=" << zl_rounds << " R exchanges="
+            << t2_ffct_qmin << " stage start E raised from the gas=" << t2_spos_n
+            << " (gas at its floor=" << t2_spos_un << ")"
+            << " (rank 0: rounds=" << zl_rounds << " R exchanges="
             << zl_halos;
   std::cout << ")";
   std::cout << " clean_wb_fct fired=" << cln_wbn << " rounds=" << cln_wbr << " kept="

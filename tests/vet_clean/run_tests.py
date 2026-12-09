@@ -1287,6 +1287,24 @@ def t_shell_force_cs(c):
                 rad=float(np.sqrt((dv**2).mean())/rms))
 
 
+def t_bath_uniform(c):
+    """a uniform field in equilibrium with the baths of both x1 ends stays uniform, sp and
+    cubed sphere with a fixed ray set: max |E - 1| over every cycle's dump (the moment
+    solve's incoming flux is the ray set's own half-range sum, ScHalfSum)."""
+    cs = {'mesh/use_spherical_polar': 'false', 'mesh/use_polar_boundary': 'false',
+          'mesh/use_cubed_sphere': 'true', 'mesh/nx3': 16}
+    for x in ('x2', 'x3'):
+        cs.update({'mesh/%smin' % x: -1.0, 'mesh/%smax' % x: 1.0,
+                   'mesh/i%s_bc' % x: 'panel', 'mesh/o%s_bc' % x: 'panel'})
+    out = {}
+    for g, o in (('sp', {}), ('cs', cs)):
+        fs = vett.bins(c.run('bath_uniform.athinput', g, o), 'vet')
+        e = [max(float(np.abs(x['vet_e'] - 1.0).max()) for _, x in vett.read_blocks(f))
+             for f in fs]
+        out['de_' + g], out['dumps_' + g] = max(e), len(e)
+    return out
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -2860,6 +2878,7 @@ TESTS = [  # name, function, in --quick
     ('wb_cs', t_wb_cs, False),
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
+    ('bath_uniform', t_bath_uniform, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('ray_clamp', t_ray_clamp, True),
     ('ray_cut_slab', t_ray_cut_slab, False),

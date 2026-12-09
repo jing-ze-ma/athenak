@@ -248,6 +248,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_ffct_fill", t2_ffct_fill);
   v.value("t2_ffct_nemp", t2_ffct_nemp);
   v.value("t2_ffct_qmin", t2_ffct_qmin);
+  v.value("t2_spos_n", t2_spos_n);
+  v.value("t2_spos_un", t2_spos_un);
   v.value("am_vec", am_vec);
   v.view("amk1", amk1);
   v.view("u0", u0);

@@ -433,8 +433,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         k = ks + t/nj;
         j = js + (t % nj);
       };
+      // (VET_VGD_CUDA_LB 2: the split kernels' launch bounds <128, 5>, same bits)
+#if defined(KOKKOS_ENABLE_CUDA) && VET_VGD_CUDA_LB == 2
+#define VET_VGD_SPOL(a, b) ScLbPol<128, 5>(ex, a, b)
+#else
+#define VET_VGD_SPOL(a, b) ScShellPol(ex, a, b)
+#endif
       if (edge) {
-        Kokkos::parallel_for("vet_vgd_shell_edge", ScShellPol(ex, 0, c1 - c0),
+        Kokkos::parallel_for("vet_vgd_shell_edge", VET_VGD_SPOL(0, c1 - c0),
         KOKKOS_LAMBDA(const int c) {
           if (c >= En_()) {return;}
           int m, k, j, d;
@@ -448,7 +454,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         return;
       }
       Kokkos::deep_copy(ex, vgd_edn, 0);
-      Kokkos::parallel_for("vet_vgd_shell_int", ScShellPol(ex, c0, c1),
+      Kokkos::parallel_for("vet_vgd_shell_int", VET_VGD_SPOL(c0, c1),
       KOKKOS_LAMBDA(const int c) {
         int m, k, j, d;
         item(L_(c), m, k, j, d);
@@ -456,6 +462,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                                          : (*bp_)(m, k, j, d, i, l, true);
         if (df) {E_(Kokkos::atomic_fetch_add(&En_(), 1)) = L_(c);}
       });
+#undef VET_VGD_SPOL
     };
     // vet_gd_halo_exact: read marks of shell i's band in this pass (when its record
     // does not match; same decision on every rank): the ghosts read by inward shell i-1
