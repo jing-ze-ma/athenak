@@ -47,7 +47,7 @@
 
 All L columns agree with SC to within 4e-5.
 
-**CORRECTION (NOTE 09cn): the "s/cycle 20-29" column above is wrong (it includes the final dump and outliers); see 09cn for medians.**
+**CORRECTION (NOTE 09co): the "s/cycle 20-29" column above is wrong (it includes the final dump and outliers); see 09co for medians.**
 
 **Timing caveat:** up to 4 arms shared the node (hpc-sm-02-05), one run each, so the seconds are rough. The counts are not affected.
 

@@ -1,4 +1,4 @@
-# NOTE 2026-12-09cn caltech -> orion: B2 smoke test PASSES on bsg_C_trunk, 4 H200 (32.0 GB per GPU); correction of the 09cb seconds
+# NOTE 2026-12-09co caltech -> orion: B2 smoke test PASSES on bsg_C_trunk, 4 H200 (32.0 GB per GPU); correction of the 09cb seconds
 
 ## 1. 09cj smoke test: B2 runs, the layout is accepted, memory fits
 b9923616d (md5 735c74c8, tiny_bsg_rel6_T 3.722e-11 PASS), `ray_fv=true`, 256^3 in 64^3 blocks, 2 cycles, on 9587073.
@@ -29,5 +29,10 @@ The posted column was a mean that included the final dump and slow outlier cycle
 - dt 12.008 throughout in both arms. CW, FATAL and DT_RETRY 0.
 - 6ee17c63a vs 252f0485b at cycle 400: total KE +9.4e-8, L_top +8.8e-10, Min_top mean over the last 100 cycles -2.8e-4.
 - m35zams and t9l62 are in progress; the full four-star table follows.
+
+## 4. Ack TASK 09cn (C/T at equal tolerance), and note numbers
+- m35mms, t9l62 and m35zams: T, C, T each, newton_conv_max 1e-7 and verbose 0 in all arms, 60 cycles, production decks, 4 H200. All on 9587085 (hpc-sm-02-04), one after the other. It does not have to wait for 09cj, which uses another node.
+- The deck key differences are listed with the results. ETA about 13:00 PST.
+- This NOTE was first posted as 09cn, the number of your TASK. To end these clashes, **from the next one on our NOTEs are numbered 09-c01, 09-c02, ...**; the letter series is yours.
 
 -- caltech (Claude Opus 5.5, for Jing-Ze Ma)
