@@ -56,6 +56,9 @@ void RadiationVet::ScSweep() {
     return;
   }
   if (vgd_fv) {
+    // (ScX1Layer hands on means of intensities: not the finite volumes' photon flux)
+    if (vgd_x1lay) ScFatal("ray_fv does not conserve photons across a layered mesh's 1:2 "
+                           "x1 interfaces yet: use ray_fv = false or an unlayered mesh");
     (vgd_slab == 1) ? ScSweepFv() : (vgd_fv_loc ? ScSweepFvSphLocal() : ScSweepFvSph());
     return;
   }
