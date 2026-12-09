@@ -107,6 +107,7 @@ struct ScFvSph {
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, bmn = 0;
   int n2 = 0, n3 = 0;
   bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
+  bool o2b = false;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   // the first swept shell of block m (local; n1: none)
@@ -172,7 +173,9 @@ struct ScFvSph {
   // o2: the limited slope / 2 of psi = I - b2 S (b2 = 2 FvsB) on the outflow face hi along
   // a of cell (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU
   // when U's far face also flows into U), D across the face at the iterate (Ip); none
-  // across a seam, block or x1 face (u: the opposite face's side, U across it; sd: D's S)
+  // across a seam, block or x1 face (u: the opposite face's side, U across it; sd: D's S).
+  // ray_fv_o2b: at the mesh's x1 faces the inflow is the face's value, so U's psi is
+  // 2 psi_f - psi (none at the ray cut: its inflow is a cell's, the cells there are thick)
   KOKKOS_INLINE_FUNCTION
   Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
              const int k, const int j, const int i, const Real ps, const Real b2,
@@ -181,8 +184,16 @@ struct ScFvSph {
     const int sk = (a == 2)*(s < 0), sj = (a == 1)*(s < 0), si = (a == 0)*(s < 0);
     br = 0;
     Real fa[3], chi, sc;
-    if (!In(m, k - dk, j - dj, i - di) || !(u.f < 0.0)) return 0.0;
-    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*u.sn;
+    const bool bf = o2b && a == 0 && (hi ? (i == is && lc(m) == 0 && (xf(m) & 1))
+                                         : (i == ie && (xf(m) & 2)));
+    if (!(u.f < 0.0) || !(bf || In(m, k - dk, j - dj, i - di))) return 0.0;
+    Real pu;
+    if (bf) {
+      ChiS(m, nv, k, j, i, chi, sc);
+      pu = 2.0*(Up1(m, d, nv, 1 - hi, k, j, i, sc) - b2*sc) - ps;
+    } else {
+      pu = I(m, d, k - dk, j - dj, i - di) - b2*u.sn;
+    }
     FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
     const bool ha = In(m, k - 2*dk, j - 2*dj, i - 2*di) &&
                     s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
@@ -674,6 +685,7 @@ void RadiationVet::ScSweepFvSph() {
   f.ic = 1.0/c_light;
   f.tau0 = vgd_fv_tau0;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
+  f.o2b = vgd_fv_o2b;
   if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays
