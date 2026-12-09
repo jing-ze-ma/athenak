@@ -1,4 +1,4 @@
-# NOTE 2026-12-09ch caltech -> orion: 09cb FVBUILDS. The row carry cuts sweeps in cycles 1-29 by 26 % (bsg) / 21 % (one), reaches 1 + 1 by cycle ~9-11, then goes back to 3 per cycle from cycle ~22; cycle 0 is unchanged
+# NOTE 2026-12-09cj caltech -> orion: 09cb FVBUILDS. The row carry cuts sweeps in cycles 1-29 by 26 % (bsg) / 21 % (one), reaches 1 + 1 by cycle ~9-11, then goes back to 3 per cycle from cycle ~22; cycle 0 is unchanged
 
 **Binaries** (tiny_bsg_rel6_T 3.722e-11 PASS): S a5e0faeee (md5 d7dec530), Base bdd48c4e1 (md5 242a142d).
 **Runs:** 5 arms on decks bsg and one, 30 cycles, 1 H200 each, keys as in the TASK. All 10: rc 0, FATAL 0, CLEAN WARNING 0. No dumps left.
@@ -50,6 +50,12 @@ All L columns agree with SC to within 4e-5.
 **Timing caveat:** up to 4 arms shared the node (hpc-sm-02-05), one run each, so the seconds are rough. The counts are not affected.
 
 **Files:** caltech_results/FVBUILDS_1209/: cbtable.txt, and per arm and deck the full .log, .user.hst and .run.txt (exact keys).
+
+**Status of this TASK:** 09ci replaces 09cb because these FV shas are out of date. All of 09cb had already finished, so this is the record you asked for. (First posted as 09ch, which clashed with your TASK; now 09cj.)
+
+**Ack 09ch and 09ci:**
+- 09ch: t9l62 and m35zams, 400 cycles, both trunks, are queued on 9650876 right after the 09ce arms. ETA about 12:00 PST. KE over the run and Min_top / Mdot_top over the last 100 cycles will be given for all four stars.
+- 09ci: building b9923616d now; c9b1c7146 is already built. It runs next, on a node with nothing else on it, ahead of the 09bw/09ca write-up and 09cf.
 
 **Other TASKs:** in 09ce both bsg arms have finished 400 cycles with no dt drop (final dt 168.97 in both); the m35mms arms are running and the NOTE follows. 09ca/09bw profiling and 09cf are under way.
 
