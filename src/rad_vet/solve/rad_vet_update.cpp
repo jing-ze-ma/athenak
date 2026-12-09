@@ -324,12 +324,28 @@ void RadiationVet::WriteBack() {
   // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
   // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E
   // pays its kinetic energy (wk): L_z and energy exact, no kick of thin gas
+  // A rotation whose energy is above 1e-6 of the gas's internal energy (a speed of ~1e-3
+  // of the sound speed), or not finite, is the L_z of cells without a solution: rejected
   Real dom = 0.0;
+  cln_wbrej = 0;
   if (feedback && !x.vzero && cln_lzx != 0.0) {
-    dom = cln_lzx/GlobalSums(pmy_pack, "cln_lzsi", 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
-      s += uh(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*SQR(LzArm(x, m, k, j, i));
-    })[0];
+    const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0,
+                  Real &s1) {
+      const Real v = CellVolume(x, m, k, j, i);
+      s0 += uh(m,IDN,k,j,i)*v*SQR(LzArm(x, m, k, j, i));
+      s1 += x.w(m,CLW_EI,k,j,i)*v;
+    });
+    dom = cln_lzx/s[0];
+    const Real er = 0.5*cln_lzx*dom/s[1];
+    if (!(er <= 1.0e-6)) {
+      cln_wbrej = 11;
+      if (global_variable::my_rank == 0) {
+        std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by flux_cone's L_z has "
+                    "%.3e of the gas's internal energy (at most 1e-6): rejected\n",
+                    pmy_pack->pmesh->ncycle, t2_solve, er);
+      }
+    }
   }
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                            const bool prb) CLEAN_HIP_INLINE {
@@ -912,11 +928,17 @@ void RadiationVet::VerdictState(const SolvePass &p) {
                 "cells of gas eint below 0 / its floor, E < 0 or not finite (no "
                 "dt_retry)\n", pmy_pack->pmesh->ncycle, t2_solve, cln_neint);
   }
+  if (cln_wbrej > 0 && !p.t2stage) {   // (a stage: t2_fail)
+    if (!dtr_on) RadVetFatal("a rejected backward-Euler step needs <time>/dt_retry");
+    if (!dtr_fail) dtr_why = cln_wbrej;
+    dtr_fail = true;
+  }
   if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) {
     // implicit_pos_floor(_cons): an E < 0 raised by the conservative write-back floor
     // does not fail the stage (counted)
     const bool flr = true;
-    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0);
+    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0) ||
+              cln_wbrej > 0;
     if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
       LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here
     }
