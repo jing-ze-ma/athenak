@@ -98,7 +98,7 @@ struct ScFvLoc {
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> nf;   // vgd_fvs_nb
   DvceArray1D<int> hl;    // vgd_hloc
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, i0 = 0, n2 = 0, n3 = 0;
-  int n = 0, nw = 0, nit = 2;
+  int n = 0, nw = 0, nit = 2, c0 = 0;   // c0: the cut of the sweep that wrote of
   // per2: theta wraps inside the block (periodic, one block in theta); c3: the phi ring
   // is the block's own (one block in phi: cyclic, else an open march)
   bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
@@ -135,6 +135,9 @@ struct ScFvLoc {
   }
   KOKKOS_INLINE_FUNCTION
   bool Swept(const int i) const {return i >= is + i0 && i <= ie;}
+  // of holds shell i (the last sweep's; an accept build or a lower cut since: I)
+  KOKKOS_INLINE_FUNCTION
+  bool Kept(const int i) const {return i >= is + c0 && i <= ie;}
   KOKKOS_INLINE_FUNCTION
   void Geo(const int m, const int k, const int j, const int i, Real &v, Real ar[2],
            Real ath[2], Real &aph) const {
@@ -447,7 +450,7 @@ struct ScFvLoc {
     if (jl < 0 && up) return 0.0;   // an open theta edge
     if (a == 0 && i == is && up) return emi ? iemit : Sd(m, d, k, j, i);   // inner face
     const int ku = up ? kl : k, ju = up ? jl : j, iu = up ? il : i;
-    return Swept(iu) ? Of(m, a, d, ku, ju, iu) : I(m, d, ku, ju, iu);
+    return (Swept(iu) && Kept(iu)) ? Of(m, a, d, ku, ju, iu) : I(m, d, ku, ju, iu);
   }
   // the rays' angle-edge Eddingtons of cell (m, k, j, i) from the stored edge values:
   // D_perp (mu edges) and D_phph (w edges), so that sum_d w n_d T_d = (-c_r J D_perp,
@@ -457,7 +460,7 @@ struct ScFvLoc {
              Real g[2]) const {
     Real e = 0.0, pp = 0.0, pw = 0.0;
     const Real ct = sin(x2f(m,j+1)) - sin(x2f(m,j));
-    const bool sw = Swept(i);
+    const bool sw = Swept(i) && Kept(i);
     for (int d = 0; d < n_; ++d) {
       const Real wt = at(d,10), iv = I(m, d, k, j, i);
       e += 0.5*wt/nw*iv;
@@ -693,6 +696,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.tna = vgd_tds.is_allocated();
   f.o2s = vgd_fv_o2s;
   f.o2a = vgd_fv_o2a;
+  f.c0 = vgd_fva_c0;
   const int nmb = pmy_pack->nmb_thispack;
   if (vgd_fva_of.extent_int(1) != nmb*vgd_n) {
     Kokkos::realloc(vgd_fva_of, 5, nmb*vgd_n, f.n3, f.n2, indcs.nx1);
@@ -788,6 +792,7 @@ void RadiationVet::ScSweepFvSphLocal() {
   keep(false);
   }
   f.sw0 = false;
+  f.c0 = vgd_fva_c0 = f.i0;
   if (vgd_fv_check) ScFvLocCheck(&f);
 }
 

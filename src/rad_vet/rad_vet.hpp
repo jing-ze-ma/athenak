@@ -1595,6 +1595,7 @@ class RadiationVet {
   DvceArray5D<Real> vgd_fva_of;
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
   bool vgd_fv_o2s = false, vgd_fv_o2a = false;
+  int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};
   DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
