@@ -1567,6 +1567,8 @@ class RadiationVet {
   // first sweep of a step (vgd_fvs_t: the time of the last sweep), so not part of the
   // dt_retry state
   DvceArray4D<Real> vgd_fvs_lg;
+  DvceArray4D<Real> vgd_fvs_lk;   // the other build kind's rows of this step
+  int vgd_fvs_kd = 0;   // lg's kind: steady (q <= 0) 0, time-dependent (q > 0) 1
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nb;   // (m, face): neighbour
   DvceArray4D<Real> vgd_fvs_lr;   // the remote neighbours' rows (ScFvSphRows)
   DvceArray3D<Real> vgd_fvs_x1;   // (hi, m, :): the x1 neighbours' shells of each pass
