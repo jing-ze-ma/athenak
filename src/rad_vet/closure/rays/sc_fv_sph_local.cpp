@@ -97,7 +97,7 @@ struct ScFvLoc {
   int n = 0, nw = 0, nit = 2, cg = 0;
   // per2: theta wraps inside the block (periodic, one block in theta); c3: the phi ring
   // is the block's own (one block in phi: cyclic, else an open march)
-  bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
+  bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false, o2b = false;
   bool o2a = false, mb = false, c3 = true;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
@@ -303,8 +303,12 @@ struct ScFvLoc {
       c[0] = FvsTauShare(ch*fabs(rf - x1v(m,i)), cd*fabs(rf - x1v(m,idn)), tau0)*b2*
              (Sd(m, d, k, j, idn) - sc);
     }
-    if (o2s && Swept(m, iu)) {
-      const Real pu = I(m, d, k, j, iu) - b2*Sd(m, d, k, j, iu);
+    // ray_fv_o2b (as frame B's Slope): the mesh's x1 face upwind, U's psi = 2 psi_f - psi
+    const bool bf = o2b && !Swept(m, iu) &&
+                    ((sr > 0) ? (Lx(m) == 0 && I0(m, cg) == 0) : (xf(m) & 2) != 0);
+    if (o2s && (bf || Swept(m, iu))) {
+      const Real pu = bf ? 2.0*(((sr < 0) ? ihi : (emi ? iemit : sc)) - b2*sc) - ps
+                         : I(m, d, k, j, iu) - b2*Sd(m, d, k, j, iu);
       const Real puu = ha ? I(m, d, k, j, iuu) - b2*Sd(m, d, k, j, iuu) : 0.0;
       const Real pd = hd ? Ip(m, d, k, j, idn) - b2*Sd(m, d, k, j, idn) : 0.0;
       c[0] += 0.5*FvLim(ps - pu, ha ? pu - puu : 0.0, ha, hd ? pd - ps : 0.0, hd, br[0]);
@@ -804,6 +808,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.tna = vgd_tds.is_allocated();
   f.tau0 = vgd_fv_tau0;
   f.o2s = vgd_fv_o2s;
+  f.o2b = vgd_fv_o2b;
   f.o2a = vgd_fv_o2a;
   const int nmb = pmy_pack->nmb_thispack;
   ScFvStore(&f.st, 5, 0);
