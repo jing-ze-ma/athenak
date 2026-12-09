@@ -1,0 +1,82 @@
+# 09ca: nsys nlim 2 (arm E deck one: --cuda-event-trace=false; the others default). all-kernel ms here excludes memcpy / memset rows (bwtable.txt includes them)
+| deck | arm | sweep launches | total ms | median us | median gap us | FvsRowLag | cudaEventSynchronize calls / ms | cudaMalloc calls / ms | all-kernel ms |
+|---|---|---|---|---|---|---|---|---|---|
+| one | SC | 5176 | 254.8 | 49.0 | 1.4 | 0 | 10078 / 870 | 13184 / 233 | 1755 |
+| one | E | 166096 | 20966.1 | 125.5 | 14.2 | 344 | 191605 / 23613 | 31889 / 1739 | 24939 |
+| one | B3 | 166096 | 20758.4 | 115.5 | 2.0 | 344 | 25509 / 1826 | 31546 / 76 | 24732 |
+| one | B5 | 166096 | 20170.4 | 119.9 | 2.0 | 344 | 25509 / 1830 | 31546 / 183 | 24143 |
+| one | BD | 166096 | 20594.9 | 117.7 | 1.9 | 344 | 25509 / 1825 | 31546 / 155 | 24563 |
+| one | BD0 | 166096 | 20157.2 | 119.9 | 1.9 | 344 | 25509 / 1827 | 31546 / 63 | 24126 |
+| bsg | B3 | 106002 | 17763.4 | 209.9 | 2.1 | 371 | 26501 / 2031 | 33194 / 310 | 22156 |
+| bsg | B5 | 106002 | 18505.6 | 221.4 | 1.8 | 371 | 26501 / 2022 | 33194 / 68 | 22902 |
+| bsg | BD | 106002 | 17905.7 | 210.7 | 1.8 | 371 | 26501 / 2021 | 33194 / 505 | 22299 |
+| bsg | BD0 | 106002 | 18502.7 | 221.3 | 1.8 | 371 | 26501 / 2024 | 33194 / 67 | 22899 |
+
+# steady state, deck one, nlim 6 - nlim 2 (cycles 2-5)
+| arm | builds (ScSource) | FV sweeps | sweeps per build | launches | kernel ms | ms per sweep |
+|---|---|---|---|---|---|---|
+| SC | 8 | 0 | 1.00 | 1872 | 96.4 | 12.04 |
+| E | 8 | 38 | 4.75 | 18906 | 2499.5 | 65.78 |
+| B5 | 8 | 38 | 4.75 | 18906 | 2429.6 | 63.94 |
+
+# ncu, launch-skip 120, deck one
+| arm | threads (grid x block) | regs | occupancy achieved / theoretical % | local ld / st sectors | L1 / L2 hit % | DRAM % | duration us | top stalls |
+|---|---|---|---|---|---|---|---|---|
+| B3 | 238464 (1863 x 128) | 124 | 21.2 / 25.0 | 3.06e+06 / 5.929e+06 | 61.2 / 72.6 | 25.0 | 221.6 | long_scoreboard 14.21, wait 2.53, no_instruction 1.28, selected 1.00, branch_resolving 0.35 |
+| B5 | 238464 (1863 x 128) | 152 | 16.6 / 18.8 | 0 / 4.564e+06 | 64.8 / 74.3 | 18.2 | 204.8 | long_scoreboard 9.92, wait 2.46, selected 1.00, no_instruction 0.97, branch_resolving 0.38 |
+| BD | 238464 (1863 x 128) | 152 | 17.2 / 18.8 | 0 / 4.542e+06 | 65.6 / 71.7 | 17.9 | 205.6 | long_scoreboard 8.55, wait 2.54, selected 1.00, no_instruction 0.42, branch_resolving 0.41 |
+
+# serial timing on hpc-sm-02-05, one run at a time, 2 repeats; bitwise checks
+| deck | arm | rc/CW/FATAL | builds checked | fenced ms per build r1 / r2 | step wall s r1 / r2 | main loop s before final outputs r1 / r2 | cycle 0 s r1 / r2 | device peak MiB |
+|---|---|---|---|---|---|---|---|---|
+| one | SC | 0/0/0, 0/0/0 | 10 | 11.49 / 11.48 | 10.71 / 5.55 | 1.87 / 1.87 | 1.63 / 1.63 | 6342 |
+| one | E | 0/0/0, 0/0/0 | 18 | 179.16 / 178.69 | 31.09 / 36.17 | 26.12 / 26.14 | 24.89 / 24.90 | 10151 |
+| one | B3 | 0/0/0, 0/0/0 | 18 | 167.54 / 167.46 | 29.11 / 34.20 | 24.23 / 24.22 | 23.09 / 23.08 | 10151 |
+| one | B5 | 0/0/0, 0/0/0 | 18 | 161.38 / 161.22 | 28.57 / 28.41 | 23.64 / 23.62 | 22.52 / 22.50 | 10151 |
+| one | BD | 0/0/0, 0/0/0 | 18 | 168.10 / 168.00 | 28.97 / 34.91 | 23.99 / 23.97 | 22.85 / 22.84 | 10151 |
+| one | BD0 | 0/0/0, 0/0/0 | 18 | 163.19 / 162.94 | 33.62 / 34.78 | 23.61 / 23.63 | 22.50 / 22.52 | 10151 |
+| bsg | SC | 0/0/0, 0/0/0 | 10 | 14.33 / 14.33 | 16.50 / 11.40 | 2.02 / 2.02 | 1.75 / 1.75 | 9262 |
+| bsg | E | 0/0/0, 0/0/0 | 18 | 174.50 / 174.38 | 29.13 / 29.17 | 23.90 / 23.89 | 22.71 / 22.69 | 13374 |
+| bsg | B3 | 0/0/0, 0/0/0 | 18 | 157.53 / 157.43 | 31.94 / 31.86 | 21.58 / 21.58 | 20.50 / 20.50 | 13374 |
+| bsg | B5 | 0/0/0, 0/0/0 | 18 | 161.90 / 161.88 | 33.03 / 32.61 | 22.23 / 22.23 | 21.11 / 21.12 | 13374 |
+| bsg | BD | 0/0/0, 0/0/0 | 18 | 160.08 / 160.11 | 33.06 / 32.12 | 21.73 / 21.58 | 20.53 / 20.50 | 13374 |
+| bsg | BD0 | 0/0/0, 0/0/0 | 18 | 163.30 / 163.28 | 37.68 / 28.25 | 22.21 / 22.20 | 21.10 / 21.09 | 13374 |
+| bsg4 | SC | 0/0/0, 0/0/0 | 10 | 26.70 / 23.96 | 13.04 / 11.80 | 1.59 / 1.59 | 1.40 / 1.40 | 2416 |
+| bsg4 | E | 0/0/0, 0/0/0 | 18 | 68.75 / 68.82 | 26.03 / 20.92 | 10.43 / 10.43 | 9.89 / 9.90 | 3585 |
+| bsg4 | B3 | 0/0/0, 0/0/0 | 18 | 51.29 / 51.40 | 18.99 / 18.43 | 8.41 / 8.41 | 7.95 / 7.97 | 3585 |
+| bsg4 | B5 | 0/0/0, 0/0/0 | 18 | 57.59 / 57.80 | 19.54 / 19.23 | 9.15 / 9.14 | 8.67 / 8.66 | 3585 |
+
+| deck | arm | final bins vs E (payload) | user.hst vs E | hydro.hst vs E | L_int | L_top |
+|---|---|---|---|---|---|---|
+| one | E (r1 / r2) | BITWISE / BITWISE: 4 files, 201 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1373658307665225e+38 | 1.9041890454833944e+39 |
+| one | B3 (r1 / r2) | BITWISE / BITWISE: 4 files, 201 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1373658307665225e+38 | 1.9041890454833944e+39 |
+| one | B5 (r1 / r2) | BITWISE / BITWISE: 4 files, 201 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1373658307665225e+38 | 1.9041890454833944e+39 |
+| one | BD (r1 / r2) | BITWISE / BITWISE: 4 files, 201 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1373658307665225e+38 | 1.9041890454833944e+39 |
+| one | BD0 (r1 / r2) | BITWISE / BITWISE: 4 files, 201 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1373658307665225e+38 | 1.9041890454833944e+39 |
+| bsg | E (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg | B3 (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg | B5 (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg | BD (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg | BD0 (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg4 | E (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg4 | B3 (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+| bsg4 | B5 (r1 / r2) | BITWISE / BITWISE: 4 files, 202 MB | BITWISE / BITWISE | BITWISE / BITWISE | 1.1375312332411090e+38 | 1.9049052951783841e+39 |
+
+# 09bw correction: main loop s (bwtable.txt took the last elapsed line, which includes the final dumps)
+| deck | arm | bwtable | before the final outputs |
+|---|---|---|---|
+| one | SC | 2.06 | 1.87 |
+| one | E | 29.22 | 29.05 |
+| one | B1 | 27.84 | 27.65 |
+| one | B3 | 25.33 | 24.94 |
+| one | B3o1 | 6.76 | 5.05 |
+| bsg | SC | 2.52 | 2.32 |
+| bsg | E | 26.37 | 26.19 |
+| bsg | B1 | 28.96 | 28.74 |
+| bsg | B3 | 24.39 | 24.16 |
+| bsg | B3o1 | 5.59 | 5.36 |
+| bsg4 | SC | 1.88 | 1.71 |
+| bsg4 | E | 10.77 | 10.55 |
+| bsg4 | B1 | 8.90 | 8.74 |
+| bsg4 | B3 | 8.69 | 8.51 |
+| bsg4 | B3o1 | 2.58 | 2.42 |
