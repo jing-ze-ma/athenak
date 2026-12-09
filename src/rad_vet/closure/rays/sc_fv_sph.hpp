@@ -172,8 +172,8 @@ Real FvsFace(const Real iu, const Real b, const Real ds) {
 }
 
 // Second order (ray_fv_o2s / o2a, stag2/fv2nd/RECIPE.md), both frames. A face's S term
-// is b (S_D - S), b = FvsB (r faces: 2 FvsB FvsTauShare; 0 without a D: thin faces upwind, thick ones centred S, as
-// first order), its slope sig/2 on psi = I - 2 b S, so face = (I + I_D)/2 + O(dx^2) for
+// is b (S_D - S), b = FvsB (r faces: 2 FvsB FvsTauShare; 0 without a D: thin faces
+// upwind, thick ones centred S, as first order), its slope sig/2 on psi = I - 2 b S, so face = (I + I_D)/2 + O(dx^2) for
 // any b and psi is uniform in a uniform field. An outflow value
 // of a cell is x + c, x its I, c = alpha + beta x: beta = h where the limiter took its
 // upwind branch (code 1), -1/2 on a fraction face x/2 (code 2), else 0 (frozen at the
