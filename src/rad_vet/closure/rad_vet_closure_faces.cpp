@@ -299,10 +299,9 @@ void RadiationVet::RayFaceSums() {
   // off the key, at the cut and below, at the top
   const bool fvs = vgd_fv && x.sph;
   const int fn2 = je - js + 1, fn3 = ke - ks + 1;
-  auto bv_ = vray_bf;
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   auto lg_ = vgd_fvs_lg;
-  auto cx_ = vgd_fvs_cx;   // this build's chi, S (made by the sweep)
+  auto cx_ = vgd_fvs_cx;   // this build's packed cells (made by the sweep)
   auto hl_ = vgd_hloc;
   auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   auto lr_ = vgd_fvs_lr;
@@ -326,15 +325,14 @@ void RadiationVet::RayFaceSums() {
     const int kw = wk ? ke : kl, jw = wj ? je : jl;
     const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
     Real ch, sh, cl, sl;
-    FvsChiS(bv_, dop, m, k, j, i, nv, cx_(m,0,k+ok,j+og,i), cx_(m,1,k+ok,j+og,i), ch, sh);
-    FvsChiS(bv_, dop, m, kw, jw, il, nv, cx_(m,0,kw+ok,jw+og,il),
-            cx_(m,1,kw+ok,jw+og,il), cl, sl);
+    FvsChiS(cx_, dop, m, k+ok, j+og, i, nv, ch, sh);
+    FvsChiS(cx_, dop, m, kw+ok, jw+og, il, nv, cl, sl);
     const Real dx = x.dxf[dir](m,k,j,i);
     if (f > 0.0) {
-      const Real g = FvsBudget(x, m, kw, jw, il, cl, sl);
+      const Real g = FvsBudget(cx_, m, kw+ok, jw+og, il, cl, sl);
       return FvsFace(v, FvsShare(cl, ch, dx, sh - sl, g), sh - sl);
     }
-    const Real g = FvsBudget(x, m, k, j, i, ch, sh);
+    const Real g = FvsBudget(cx_, m, k+ok, j+og, i, ch, sh);
     return FvsFace(v, FvsShare(ch, cl, dx, sl - sh, g), sl - sh);
   };
   auto latu = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,

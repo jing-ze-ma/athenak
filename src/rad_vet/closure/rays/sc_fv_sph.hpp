@@ -26,13 +26,24 @@
 
 namespace radvet {
 
-// g of cell (m, k, j, i) with opacity chi and source S
+// the sum of cell (m, k, j, i)'s 6 face areas (FvsBudget's a; vgd_fvs_cx(m, 2), per sweep)
 KOKKOS_INLINE_FUNCTION
-Real FvsBudget(const SolveArgs &x, const int m, const int k, const int j, const int i,
+Real FvsAreaSum(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  return x.area[0](m,k,j,i) + x.area[0](m,k,j,i+1) + x.area[1](m,k,j,i) +
+         x.area[1](m,k,j+1,i) + x.area[2](m,k,j,i) + x.area[2](m,k+1,j,i);
+}
+
+// vgd_fvs_cx(m, k, j, i, :), one cell's direction-independent values packed (ScFvsCx,
+// per sweep): exp ln chi, exp ln S, face area sum, volume, the gas's beta (lab: frame B,
+// the cell's basis: frame A) and 1 - beta^2
+enum {FVS_CHI, FVS_S, FVS_A, FVS_V, FVS_B, FVS_Q = FVS_B + 3, FVS_NC};
+
+// g of cell (m, k, j, i) (band indices) with opacity chi and source S
+template <typename C>
+KOKKOS_INLINE_FUNCTION
+Real FvsBudget(const C &cx, const int m, const int k, const int j, const int i,
                const Real chi, const Real s) {
-  const Real a = x.area[0](m,k,j,i) + x.area[0](m,k,j,i+1) + x.area[1](m,k,j,i) +
-                 x.area[1](m,k,j+1,i) + x.area[2](m,k,j,i) + x.area[2](m,k+1,j,i);
-  return 2.0*x.vol(m,k,j,i)*chi*s/a;
+  return 2.0*cx(m,k,j,i,FVS_V)*chi*s/cx(m,k,j,i,FVS_A);
 }
 
 // b = (1 - w)/2 of a face (U upwind, D downwind): the thin share w = 1/(1 + t + t^2)
@@ -50,15 +61,20 @@ Real FvsShare(const Real chiu, const Real chid, const Real dx, const Real ds,
   return (ds > 0.0) ? fmin(b, 0.5*gu/ds) : b;
 }
 
-// direction n's chi Gamma and S Gamma^-4 of cell (k, j, i) (mesh indices) from its
-// comoving chi0, s0 (vgd_fvs_cx: the band's exp of ln chi, ln S, made per sweep)
-template <typename V>
+// direction n's chi Gamma and S Gamma^-4 of cell (m, k, j, i) (band indices; ScGam,
+// ScGam4 of a moving gas from the packed beta, same products)
+template <typename C>
 KOKKOS_INLINE_FUNCTION
-void FvsChiS(const V &bv, const bool dop, const int m, const int k, const int j,
-             const int i, const Real n[3], const Real chi0, const Real s0, Real &chi,
-             Real &s) {
-  chi = chi0*ScGam(bv, dop, m, k, j, i, n[0], n[1], n[2]);
-  s = s0*ScGam4(bv, dop, m, k, j, i, n[0], n[1], n[2]);
+void FvsChiS(const C &cx, const bool dop, const int m, const int k, const int j,
+             const int i, const Real n[3], Real &chi, Real &s) {
+  chi = cx(m,k,j,i,FVS_CHI);
+  s = cx(m,k,j,i,FVS_S);
+  if (!dop) return;
+  const Real q = cx(m,k,j,i,FVS_Q);
+  const Real g = 1.0 - (n[0]*cx(m,k,j,i,FVS_B) + n[1]*cx(m,k,j,i,FVS_B+1) +
+                        n[2]*cx(m,k,j,i,FVS_B+2));
+  chi *= g/sqrt(q);
+  s *= SQR(q/(g*g));
 }
 
 // FaceVector's sp vector area (rad_vet_moments.hpp, same products) from the per-block
