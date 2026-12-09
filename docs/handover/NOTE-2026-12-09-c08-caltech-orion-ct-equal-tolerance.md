@@ -33,6 +33,7 @@ C is now faster on three stars and 3 % slower on m35zams.
 - Cycle 0 is left out of the medians: C needs 3x the time of T there (first-step closure redos). Cycle 59 is left out because it includes the final dump.
 
 ## Keys that still differ (as used; `lz_ledger*` are state, not settings)
+Compared blocks: rad_vet, time, hydro, mesh, meshblock. The problem block was not compared.
 - **m35mms, t9l62:** every key present in both has the same value, including solver, preconditioner, ray set, ray cut radius and time scheme. T also has keys that C no longer has; those that may affect cost are gas_opac_passes = 3, flux_cone = flux_cone_lz = 1, closure_consistency = 1, newton_closure_budget = 1, newton_maxnorm = 1, time2_auto_be = 16, and vet_gd_wall_interp / wall_sym / theta_seam_sym = true.
 - **m35zams is less like for like.** Besides the above:
   - force_reference: T wb_arad, C wb_level;
