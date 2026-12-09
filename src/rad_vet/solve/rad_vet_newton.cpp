@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <limits>
 #include <utility>
@@ -646,6 +647,7 @@ void RadiationVet::FaceBracket() {
   const bool thf = true;   // (gd consistency: the face_thin tilt)
   const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
+  const int fvu = std::getenv("FVU_BR") ? std::atoi(std::getenv("FVU_BR")) : 0;   // (study)
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -692,7 +694,7 @@ void RadiationVet::FaceBracket() {
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if (!x.cub && (dir == 0 || !x.sph)) {
+      if (!x.cub && (dir == 0 || !x.sph) && !(fvu & 1)) {
         const int il = i - di;
         auto hc = [&](const int kk, const int jj, const int ii) {
           return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*
@@ -729,9 +731,10 @@ void RadiationVet::FaceBracket() {
       const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
       const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
       const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-      const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-      const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-      const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
+      const Real dl = (fvu & 2) ? jl : fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+      const Real dr = (fvu & 2) ? jr : fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      const Real gp = (fvu & 4) ? hp/dl : fmin(hp/dl, 1.0);
+      const Real gm = (fvu & 4) ? hm/dr : fmax(hm/dr, -1.0);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
     });

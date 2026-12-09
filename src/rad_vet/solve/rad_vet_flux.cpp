@@ -411,15 +411,21 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
   }
   if (diag && x.sph && std::getenv("THINMOM_PIC") != nullptr) {   // (study print, x1 only)
-    Real r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0;
+    Real r0 = 0, r1 = 0, r2 = 0, r3 = 0, r4 = 0, r5 = 0, r6 = 0, r7 = 0, r8 = 0, r9 = 0,
+         r10 = 0, r11 = 0, r12 = 0, r13 = 0, r14 = 0;
+    const int fvl = std::getenv("FVU_LINE") ? std::atoi(std::getenv("FVU_LINE")) : -1;
     Kokkos::parallel_reduce("cln_pic", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
     KOKKOS_LAMBDA(const int t, Real &a0, Real &a1, Real &a2, Real &a3, Real &a4, Real &a5,
-                  Real &a6) {
+                  Real &a6, Real &a7, Real &a8, Real &a9, Real &a10, Real &a11, Real &a12, Real &a13, Real &a14) {
       const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
       const int m = t/(n1*n2*n3);
       if (i == is + n1 - 1) return;
       const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
       const Real jc = x.cs(m,CLN_JR,k,j,i);
+      if (fvl >= 0 && j == js + fvl && (k == ks + fvl || k == ks)) {   // (study line)
+        printf("FVL k %d i %d chi %.3e w %.4f E %.6e JR %.6e l %.6e\n", k - ks, i - is,
+               x.op(m,VET_OP_T,k,j,i), w, x.w(m,e,k,j,i), jc, x.w(m,e,k,j,i)/jc);
+      }
       if (!(w > 0.99) || !(jc > 0.0)) return;
       const Real v = CellVolume(x, m, k, j, i), lc = x.w(m,e,k,j,i)/jc;
       Real rm = 0.0, rl = 0.0, dp = 0.0;
@@ -437,12 +443,35 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       a3 += v*fabs(x.op(m,VET_OP_T,k,j,i)/x.c*x.fcell(m,0,k,j,i));
       a4 += 1.0; a5 += (fabs(lc - 1.0) > 0.01) ? 1.0 : 0.0;
       a6 += (fabs(lc - 1.0) > 0.1) ? 1.0 : 0.0;
-    }, r0, r1, r2, r3, r4, r5, r6);
-    Real q[7] = {r0, r1, r2, r3, r4, r5, r6};
+      a7 += fabs(lc - 1.0); a8 += (fabs(lc - 1.0) > 1e-3) ? 1.0 : 0.0;
+      if (j == js || j == js + n2 - 1) return;   // (rays' radial momentum balance)
+      Real ni = x.area[0](m,k,j,i)*x.cs(m,CLN_FX+1,k,j,i) -
+                x.area[0](m,k,j,i+1)*x.cs(m,CLN_FX+1,k,j,i+1);
+      for (int d = 1; d < 3; ++d) {
+        const int nf = (d == 1) ? CLN_F2 : CLN_F3;
+        const int ku = k + (d == 2), ju = j + (d == 1);
+        ni += x.area[d](m,k,j,i)*x.cs(m,nf+1,k,j,i) - x.area[d](m,ku,ju,i)*x.cs(m,nf+1,ku,ju,i);
+      }
+      ni -= x.cs(m,CLN_G,k,j,i);
+      const Real ab = v*x.op(m,VET_OP_T,k,j,i)*(x.cs(m,CLN_HP,k,j,i) +
+                      x.cs(m,CLN_HM,k,j,i))*jc;
+      const Real dr = x.c*x.h*(fabs(lc*(ni - ab)) + fabs(rl))/(v*x.w(m,e,k,j,i));
+      if (x.c*x.h*x.op(m,VET_OP_T,k,j,i) < 1.0e-2) {a12 += dr; a13 = fmax(a13, dr); a14 += 1.0;}
+      if (fvl >= 0 && dr > 0.03 && x.c*x.h*x.op(m,VET_OP_T,k,j,i) < 1.0e-2) {
+        printf("FVD k %d j %d i %d r %.3e lam %.5f ray %.3e lgr %.3e chi %.2e\n", k - ks, j - js,
+               i - is, dr, lc, fabs(lc*(ni - ab)), fabs(rl), x.op(m,VET_OP_T,k,j,i));
+      }
+      a9 += fabs(ni - ab); a10 += fabs(ab); a11 += fabs(x.area[0](m,k,j,i+1)*
+                                          x.cs(m,CLN_FX+1,k,j,i+1));
+    }, r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, Kokkos::Max<Real>(r13), r14);
+    Real q[14] = {r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r14};
 #if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, q, 7, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, q, 14, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
+      std::printf("FVU mean|l-1| %.4e >0.1%% %.0f raymom |net-abs| %.4e |abs| %.4e |A P_r| "
+                  "%.4e drift(theta~1: %.0f) r mean %.4e max(rank0) %.4e ", q[7]/fmax(q[4], 1.0), q[8],
+                  q[9], q[10], q[11], q[13], q[12]/fmax(q[13], 1.0), r13);
       std::printf("THINMOM PIC cycle %d thin %.0f |l-1|>1%% %.0f >10%% %.0f | sum |div Pi - l "
                   "div P_ray| %.4e lambda-gradient part %.4e | l div P_ray %.4e | absorption "
                   "ct F %.4e | thin share |.|/h %.4e\n", pmy_pack->pmesh->ncycle, q[4], q[5],
@@ -620,7 +649,7 @@ void RadiationVet::HrBooks(const int phase) {
     q[n] = a;
   }
 #if MPI_PARALLEL_ENABLED
-  if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 14, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (phase == 0) {
     for (int n = 0; n < 4; ++n) {cln_books0[n] = q[n]; cln_books0[4+n] = q[8+n];}

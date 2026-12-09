@@ -305,6 +305,7 @@ struct SolveArgs {
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)
+  int fvu;                     // (study FVUNIFY: FVU_BR bits)
   int xq;                      // face slots qL, qR of the lagged cross donor part,
                                // explicit part, C(E_k) (-1: central)
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)

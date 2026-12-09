@@ -430,7 +430,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  if (x.hi || !(x.cub || (x.sph && dir == 1))) return;
+  if (x.hi || (x.fvu & 8) || !(x.cub || (x.sph && dir == 1))) return;
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
   const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
   const int kd = k - d*(dir == 2);

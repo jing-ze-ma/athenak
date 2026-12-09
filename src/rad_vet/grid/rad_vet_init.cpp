@@ -253,6 +253,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.feedback = cln_feedback;
   x.vzero = cln_vzero;
   x.hi = false;
+  x.fvu = std::getenv("FVU_BR") ? std::atoi(std::getenv("FVU_BR")) : 0;   // (study)
   x.mcl = false;
   x.fa = false;
   x.fwc = false;
