@@ -1675,6 +1675,7 @@ class RadiationVet {
   void HrCellFlux(const int e, const bool diag = true);
   Real cln_lzx = 0.0;   // lz_spin: the L_z X of this write-back the gas takes
   bool cln_lzstar = false;   // lz_return = star
+  bool cln_lzrej = false;    // its rotation rejects this solve
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

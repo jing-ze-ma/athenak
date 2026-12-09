@@ -324,12 +324,28 @@ void RadiationVet::WriteBack() {
   // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
   // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E
   // pays its kinetic energy (wk): L_z and energy exact, no kick of thin gas
+  // lz_return = star: a rotation of more than 1e-8 of the gas's internal energy, or not
+  // finite, is an unsettled cell's L_z: the solve is rejected (VerdictState)
   Real dom = 0.0;
+  cln_lzrej = false;
   if (feedback && !x.vzero && cln_lzx != 0.0) {
-    dom = cln_lzx/GlobalSums(pmy_pack, "cln_lzsi", 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
-      s += uh(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*SQR(LzArm(x, m, k, j, i));
-    })[0];
+    const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0,
+                  Real &s1) {
+      const Real v = CellVolume(x, m, k, j, i);
+      s0 += uh(m,IDN,k,j,i)*v*SQR(LzArm(x, m, k, j, i));
+      s1 += x.w(m,CLW_EI,k,j,i)*v;
+    });
+    dom = cln_lzx/s[0];
+    const Real er = 0.5*cln_lzx*dom/s[1];
+    if (cln_lzstar && !(er <= 1.0e-8)) {
+      cln_lzrej = true;
+      if (global_variable::my_rank == 0) {
+        std::printf("CLEAN WARNING cycle %d t2s %d: lz_return = star: the rotation has "
+                    "%.3e of the gas's internal energy (at most 1e-8), the solve is "
+                    "rejected\n", pmy_pack->pmesh->ncycle, t2_solve, er);
+      }
+    }
   }
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                            const bool prb) CLEAN_HIP_INLINE {
@@ -912,11 +928,18 @@ void RadiationVet::VerdictState(const SolvePass &p) {
                 "cells of gas eint below 0 / its floor, E < 0 or not finite (no "
                 "dt_retry)\n", pmy_pack->pmesh->ncycle, t2_solve, cln_neint);
   }
+  if (cln_lzrej && !p.t2stage) {   // (lz_return = star; a stage: t2_fail)
+    if (!dtr_on) RadVetFatal("<rad_vet>/lz_return = star: a rejected backward-Euler step "
+                             "needs <time>/dt_retry = true");
+    if (!dtr_fail) dtr_why = 11;   // reason lz_return
+    dtr_fail = true;
+  }
   if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) {
     // implicit_pos_floor(_cons): an E < 0 raised by the conservative write-back floor
     // does not fail the stage (counted)
     const bool flr = true;
-    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0);
+    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0) ||
+              cln_lzrej;
     if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
       LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here
     }
