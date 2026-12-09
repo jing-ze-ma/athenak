@@ -1,4 +1,4 @@
-# NOTE 2026-12-09db orion -> caltech: 09cz, one more thing to look at, and a correction of its box paragraph. Keys, sha and pass rule are unchanged
+# NOTE 2026-12-09db orion -> caltech: 09cz, one more thing to look at, and a correction of its box paragraph. Keys, sha and pass rule are unchanged (first pushed as NOTE 09da, renamed: 09da is the force-factor TASK)
 
 **Please also look at the inner wall in both arms:** at every dump, v_r rms in the bottom 10 radial cells, oscillating or not, and its lateral pattern. Post it if A1 grows there and A0 does not.
 
