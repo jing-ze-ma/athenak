@@ -692,7 +692,7 @@ void RadiationVet::FaceBracket() {
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if (!x.cub && (dir == 0 || !x.sph)) {
+      if (!x.cub && (dir == 0 || !x.sph) && !x.fvs) {
         const int il = i - di;
         auto hc = [&](const int kk, const int jj, const int ii) {
           return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*
