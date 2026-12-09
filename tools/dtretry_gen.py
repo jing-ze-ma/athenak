@@ -76,7 +76,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               # (the redo state, carried into the redo; vgd_td*: changed only by an
               # accepted step)
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
-              'vray_bf', 'vgd_fvs_lg', 'vgd_fvs_lk', 'vgd_fvs_kd', 'vgd_fvs_cx', 'vgd_fvs_gt', 'vgd_fvs_nb', 'vgd_fvs_lr', 'vgd_fvs_x1',
+              'vray_bf', 'vgd_fvs_lg', 'vgd_fvs_lk', 'vgd_fvs_kd', 'vgd_fvs_ln', 'vgd_fvs_cx', 'vgd_fvs_gt', 'vgd_fvs_nb', 'vgd_fvs_lr', 'vgd_fvs_x1',
               'vgd_fva_lg', 'vgd_fva_of', 'vgd_fva_ob', 'vgd_fva_c0'}
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
@@ -139,6 +139,7 @@ def emit(fields, pre, out, skipped):
                    'vgd_fvs_lg': ' (remade from I^n at an attempt\'s first sweep)',
                    'vgd_fvs_lk': ' (as vgd_fvs_lg, the other build kind)',
                    'vgd_fvs_kd': ' (the kind of vgd_fvs_lg, kept with it)',
+                   'vgd_fvs_ln': ' (changed only by an accepted step, as vgd_tds)',
                    'vgd_fvs_cx': ' (made from vgd_cs each sweep)',
                    'vgd_fvs_gt': ' (geometry, made once per set)',
                    'vgd_fvs_nb': ' (the block neighbours, made once per set)',

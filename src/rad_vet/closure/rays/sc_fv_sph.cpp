@@ -608,12 +608,19 @@ void RadiationVet::ScSweepFvSph() {
     Kokkos::realloc(vgd_fvs_lg, nmb, ns, f.ie + 1, n);
     first = true;
   }
+  // a step's first time-dependent build starts from the accepted step's rows
+  const bool fromn = first && f.tna && kd == 1 && vgd_fvs_ln.extent_int(0) == nmb &&
+                     vgd_fvs_ln.extent_int(2) == f.ie + 1;
+  if (fromn) Kokkos::deep_copy(vgd_cur, vgd_fvs_lg, vgd_fvs_ln);
   vgd_fvs_t = pm->time;
   f.lg = vgd_fvs_lg;
-  if (first) {
-    par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, i0, f.ie, 0, n - 1,
+  // every build: rows below the block's cut are marked -1 (unswept), so a shell the cut
+  // uncovers later in the step takes I^n's row as at a first sweep (not a stale one)
+  {
+    par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, f.is, f.ie, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
-      if (i < f.is + f.I0(m)) return;   // (below the block's cut: no I^n)
+      if (i < f.is + f.I0(m)) {f.lg(m,s,i,d) = -1.0; return;}
+      if (!(first && !fromn) && f.lg(m,s,i,d) != -1.0) return;
       int a, k, j;
       FvsSlotCell(s, f.n2, f.n3, f.ks, f.ke, f.js, f.je, a, k, j);
       const int kb = k - f.ks + f.wb, jb = j - f.js + f.wb;
@@ -849,6 +856,36 @@ void RadiationVet::ScFvSphKeep(DvceArray4D<Real> *to) {
       out = (2*hi - 1)*NdotA(dir(d,0), dir(d,1), dir(d,2), fa) > 0.0;
     }
     lg(m,s,i,d) = out ? st.of(a,m*n + d,kf,jf,i - id.is) : vi(m,d,kb + w,jb + w,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvSphRst
+//! \brief the accepted step's rows vgd_fvs_ln in the restart file: slot s's row of
+//! direction d in the lateral ghost cell across its face of I^n's channel d (vgd_tdr
+//! layout, c0 the channel of direction 0; -1 where no row). put: into vgd_tdr (MeshBlock
+//! mb >= 0 alone), else from it (all MeshBlocks; a file without rows: -1, remade from I^n)
+
+void RadiationVet::ScFvSphRst(const int mb, const int c0, const bool put) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, n2 = id.nx2, n3 = id.nx3;
+  const int ns = 2*(n2 + n3), ks = id.ks, ke = id.ke, js = id.js, je = id.je;
+  const int m0 = (mb < 0) ? 0 : mb, is = id.is;
+  if (!put) Kokkos::realloc(vgd_fvs_ln, nmb, ns, id.ie + 1, n);
+  else if (vgd_fvs_ln.extent_int(0) != nmb) return;
+  auto ln = vgd_fvs_ln;
+  auto vr = vgd_tdr;
+  const int nq = vr.extent_int(1);
+  par_for("vet_fvs_rst", DevExeSpace(), 0, vr.extent_int(0) - 1, 0, ns - 1, 0, id.ie, 0,
+          n - 1,
+  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
+    int a, k, j;
+    FvsSlotCell(s, n2, n3, ks, ke, js, je, a, k, j);
+    const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
+    if (a == 1) {j += 2*hi - 1;} else {k += 2*hi - 1;}
+    const int q = c0 + d;
+    if (put && q >= 0 && q < nq && i >= is) vr(m,q,k,j,i) = ln(m + m0,s,i,d);
+    if (!put) ln(m,s,i,d) = (i >= is) ? vr(m,q,k,j,i) : -1.0;
   });
 }
 
