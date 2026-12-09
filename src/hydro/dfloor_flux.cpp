@@ -42,6 +42,13 @@ namespace {
 int NFluid(const Hydro &h) {return h.nhydro;}
 int NFluid(const mhd::MHD &h) {return h.nmhd;}
 
+//! DflMomentum's receiver test: a cell lighter than the donor by more than the update's
+//! round-off (DflLimit's margin) takes none of its P.  Densities equal to round-off (the
+//! floor atmosphere: rho = dfloor + a few ulp) take it alike: there the decision does
+//! not depend on each cell's last ulp.
+KOKKOS_INLINE_FUNCTION
+bool DflLighter(const Real d, const Real rd) {return d < rd - 8.0*DBL_EPSILON*(d + rd);}
+
 //! the outflow limiter's face correction: the mass flux fd at a face whose donor has the
 //! factor t < 1 is scaled by t, and the momentum (mr: the donor's m/rho, covariant on the
 //! cubed sphere), energy (h: (e + p + m.v/2)/rho, + the face potential under etotgrav)
@@ -489,7 +496,8 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
       bool bd;
       const Real w = wout(m, 0, s, k, j, ia, bd);
       const Real a = mt ? a1(m,k,j,iff) : 1.0/size.d_view(m).dx1;
-      const bool ok = w > 0.0 && !(u0_(m,IDN,k,j,ia + 2*s - 1) < g3(m,0,k,j,ia));
+      const bool ok = w > 0.0 &&
+                      !DflLighter(u0_(m,IDN,k,j,ia + 2*s - 1), g3(m,0,k,j,ia));
       for (int n = 0; n < nc; ++n) {
         pl(m,1+n,k,j,iff) = ok ? w/a*(n ? ((n == 1) ? g1 : g2) : g0)(m,0,k,j,ia) : 0.0;
       }
@@ -559,7 +567,7 @@ void DflMomentumT(F &flu, MeshBlockPack *pp) {
                              : g3(m,0,kn,jn,in_);
         const Real ga = srec ? ((d == 1) ? r2(m,5,kf,jf,iff) : r3(m,5,kf,jf,iff))
                              : g0(m,0,kn,jn,in_);
-        if (u0_(m,IDN,k,j,i) < rd) {
+        if (DflLighter(u0_(m,IDN,k,j,i), rd)) {
           sd += w*fabs(ga)*(mt ? 1.0 : vol0);
           continue;
         }
