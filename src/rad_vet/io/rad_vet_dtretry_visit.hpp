@@ -881,6 +881,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_fva_of : DvceArray5D<Real> (written before read in each sweep)
 //   vgd_fva_ob : Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> (ring solve scratch)
 //   vgd_fva_c0 : int (describes vgd_fva_of, which is not rolled back)
+//   vgd_fva_tj : DvceArray3D<Real> (geometry, made once)
 //   vgd_fva_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
