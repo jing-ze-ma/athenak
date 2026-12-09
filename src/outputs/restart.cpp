@@ -9,6 +9,7 @@
 #include <sys/stat.h>  // mkdir
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -332,6 +333,7 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
         vett_pin_ = Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace>("rst-vett-mb",
             static_cast<size_t>(nwin)*nout3*nout2*nout1);
         outarray_vett = HostArray5D<Real>(vett_pin_.data(), 1, nwin, nout3, nout2, nout1);
+        vett_pin2_ = decltype(vett_pin_)("rst-vett-mb2", vett_pin_.size());
       } else {
         Kokkos::realloc(outarray_vett, nmb, nct, nout3, nout2, nout1);
       }
@@ -364,7 +366,7 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
           Kokkos::deep_copy(fv, 0.0);
         }
       }
-      if (um) Kokkos::fence();
+      Kokkos::fence();   // (the packs run on the device stream)
     }
     // <hydro|mhd>/rad_signal_speed: the signal-speed inputs of the last VET step
     if ((phydro != nullptr && phydro->rad_signal_speed) ||
@@ -1460,16 +1462,32 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     const bool st = pk && (a.extent_int(0) < pm->nmb_thisrank || a.extent_int(1) < n);
     const int nw = st ? a.extent_int(1) : n;
     const IOWrapperSizeT ns = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
+    // (streamed: with a twin buffer the next window is packed, on the device stream,
+    // while this one is written; same bytes)
+    Real *bf[2] = {const_cast<Real *>(a.data()), vett_pin2_.data()};
+    const int nbf = (st && vett_pin2_.size() == a.size()) ? 2 : 1;
+    std::vector<std::array<int, 2>> wq;
     for (int m=0; m<pm->nmb_thisrank; ++m) {
-      for (int w0=0; w0<n; w0+=nw) {
-        if (st) {
-          DvceArray5D<Real> t(const_cast<Real *>(a.data()), 1, nw, nout3, nout2, nout1);
-          Kokkos::deep_copy(t, 0.0);
-          pk(t, m, w0);
-          Kokkos::fence();
-        }
-        const Real *p = Kokkos::subview(a, st ? 0 : m, Kokkos::ALL, Kokkos::ALL,
-                                        Kokkos::ALL, Kokkos::ALL).data();
+      for (int w0=0; w0<n; w0+=nw) {wq.push_back({m, w0});}
+    }
+    auto pack = [&](const int q) {
+      DvceArray5D<Real> t(bf[q % nbf], 1, nw, nout3, nout2, nout1);
+      Kokkos::deep_copy(DevExeSpace(), t, 0.0);
+      pk(t, wq[q][0], wq[q][1]);
+    };
+    if (st && !wq.empty()) {pack(0);}
+    for (int iq=0; iq<static_cast<int>(wq.size()); ++iq) {
+      const int m = wq[iq][0], w0 = wq[iq][1];
+      if (st) {
+        // (one buffer: packed just before its write)
+        if (nbf == 1 && iq > 0) {pack(iq);}
+        Kokkos::fence();
+        if (nbf == 2 && iq + 1 < static_cast<int>(wq.size())) {pack(iq + 1);}
+      }
+      {
+        const Real *p = st ? bf[iq % nbf]
+                        : Kokkos::subview(a, m, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                          Kokkos::ALL).data();
         const IOWrapperSizeT cw = std::min(nw, n - w0)*ns, o = w0*ns;
         for (IOWrapperSizeT q=0; q<cw; q+=(IOWrapperSizeT{1} << 27)) {
           const IOWrapperSizeT c = std::min(cw - q, IOWrapperSizeT{1} << 27);
@@ -1553,6 +1571,12 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       HostArray5D<Real>();
   outarray_vett_d = DvceArray5D<Real>();
   vett_pin_ = decltype(vett_pin_)();
+  vett_pin2_ = decltype(vett_pin_)();
+  // HrTdRstTo's chunk, kept through the dump (with I^n made, vgd_tdr is scratch only;
+  // before, it may hold a restart's pending I^n)
+  if (pradvet != nullptr && pradvet->vgd_tds.is_allocated()) {
+    pradvet->vgd_tdr = DvceArray5D<Real>();
+  }
   rst_keep_.clear();
   outarray_vetf = outarray_vetf2 = outarray_vetf3 = outarray_wth = outarray_wtm =
       outarray_wdp = outarray_wdg = outarray_wdpm = outarray_wdgm = outarray_weh =
