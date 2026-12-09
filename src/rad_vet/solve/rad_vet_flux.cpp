@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <type_traits>
 #include <vector>
@@ -257,6 +258,15 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
     pmy_pack->pmesh->play->FixFlux(pf, 0, 3, x.cub ? -1 : 0);
   }
+  static const int nc0 = pmy_pack->pmesh->ncycle;
+  const bool f0c = std::getenv("FPHI_F0") != nullptr && pmy_pack->pmesh->ncycle == nc0;
+  // FPHI study: FPHI_DUMP = records of the cells with |F| > c E per diag solve
+  static const bool fdg = std::getenv("FPHI_DUMP") != nullptr;
+  static const bool frg = std::getenv("FPHI_NORING") == nullptr;
+  const bool dg = fdg && diag;
+  static auto *dbs = new DvceArray5D<Real>();   // (never freed: a study build)
+  if (dg && dbs->extent_int(0) == 0) Kokkos::realloc(*dbs, nmb1 + 1, 35, n3, n2, n1);
+  auto db = *dbs;
   auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
@@ -264,6 +274,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     Real fn[3];
     for (int c = 0; c < 3; ++c) {
       fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
+    }
+    if (f0c) {   // (FPHI study, FPHI_F0: the first step starts from |F^n| <= c E^n)
+      const Real ce = x.c*u0_(m,VET_E,k,j,i);
+      const Real f = sqrt(SQR(fn[0]) + SQR(fn[1]) + SQR(fn[2]));
+      for (int c = 0; c < 3 && f > ce; ++c) fn[c] *= ce/f;
     }
     ToHydroFrame(x, m, k, j, i, fn, true);
     // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
@@ -286,6 +301,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
+        if (dg) db(m,10*c+1+dir,k-ks,j-js,i-is) = dv;
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
@@ -296,7 +312,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // faces' mean w; its momentum is not exact (the thin-share exception);
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
-        const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+        const Real w = FphiW(x, m, k, j, i);
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
         // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
         // faces, the other face's energy flux; not c E g of a lagged g)
@@ -315,6 +331,15 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         const Real df = (w < 1.0) ?
             w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
             tg - x.fcell(m,c,k,j,i);
+        if (dg) {
+          const int K = k-ks, J = j-js, I = i-is, o = 10*c;
+          db(m,o,K,J,I) = fo; db(m,o+4,K,J,I) = HrCurv(x, e, c, m, k, j, i);
+          db(m,o+5,K,J,I) = ae[c]; db(m,o+6,K,J,I) = tg;
+          db(m,o+7,K,J,I) = df; db(m,o+8,K,J,I) = x.fcell(m,c,k,j,i);
+          db(m,30,K,J,I) = w; db(m,31,K,J,I) = x.w(m,e,k,j,i);
+          db(m,32,K,J,I) = x.op(m,VET_OP_T,k,j,i); db(m,33,K,J,I) = 1.0/(sx*x.c);
+          db(m,34,K,J,I) = h;
+        }
         x.fcell(m,c,k,j,i) += df;
         const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
@@ -359,7 +384,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     // included)
     const Real dq = dl/(v*rc*dd);
     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
-    const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+    const Real w = FphiW(x, m, k, j, i);
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {
@@ -391,7 +416,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
   }
   Real tq = 0.0;
-  if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
+  if (rng && frg) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
     DvceArray4D<Real> rb;
     HrRingSums(pmy_pack, x.cub, rg, rb, tq, !diag);
     par_for("cln_hrrc", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
@@ -408,6 +433,70 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       ToHydroFrame(x, m, k, j, i, sl);
       for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
     });
+  }
+  // FPHI study, FPHI_CONE: |F| <= c E (the old trunk's flux_cone on the cell F): F -> l F,
+  // l = c E/|F|; the momentum cut V (1 - l) F (1/c^2 + h chi_T/c) (x3: its L_z) is NOT
+  // returned: printed
+  static const bool fcn = std::getenv("FPHI_CONE") != nullptr;
+  if (fcn) {
+    Real cs[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+    Kokkos::parallel_reduce("fphi_cone", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int t, Real &sn, Real &s1, Real &s2, Real &s3, Real &sa) {
+      const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
+      const int m = t/(n1*n2*n3);
+      const Real ce = x.c*fmax(x.w(m,e,k,j,i), 0.0);
+      const Real f2 = SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
+                      SQR(x.fcell(m,2,k,j,i));
+      if (f2 <= ce*ce) return;
+      const Real l = ce/sqrt(f2);
+      const Real a = CellVolume(x, m, k, j, i)*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      Real d[3], sl[3];
+      for (int c = 0; c < 3; ++c) {
+        d[c] = (1.0 - l)*x.fcell(m,c,k,j,i);
+        x.fcell(m,c,k,j,i) *= l;
+        sl[c] = -d[c]/h;
+      }
+      ToHydroFrame(x, m, k, j, i, sl);
+      for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
+      const Real r = x.sph ? x.x1v(m,i)*x.tg(m,2,j) : 1.0;
+      sn += 1.0; s1 += a*d[0]; s2 += a*d[1]; s3 += a*d[2]*r; sa += a*fabs(d[2])*r;
+    }, cs[0], cs[1], cs[2], cs[3], cs[4]);
+    if (diag) {
+      for (int c = 0; c < 5; ++c) cs[c] = GlobalReduce(cs[c], false);
+      if (global_variable::my_rank == 0) {
+        std::printf("FPHI CONE cycle %d t2s %d cells %.0f cut p_r %.4e p_th %.4e L_z %.4e "
+                    "|L_z| %.4e\n", pmy_pack->pmesh->ncycle, static_cast<int>(t2_solve),
+                    cs[0], cs[1], cs[2], cs[3], cs[4]);
+      }
+    }
+  }
+  if (dg) {
+    par_for("fphi", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      for (int c = 0; c < 3; ++c) db(m,10*c+9,k,j,i) = x.fcell(m,c,k+ks,j+js,i+is);
+    });
+    auto hh = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), db);
+    static int nc = 0;
+    char fn[80];
+    std::snprintf(fn, sizeof(fn), "fphi_%03d_c%d_s%d_r%d.dat", nc++,
+                  pmy_pack->pmesh->ncycle, static_cast<int>(t2_solve),
+                  global_variable::my_rank);
+    FILE *fp = std::fopen(fn, "wb");
+    int64_t ct3[3] = {0, 0, 0};
+    for (int m = 0; m <= nmb1; ++m) for (int k = 0; k < n3; ++k)
+      for (int j = 0; j < n2; ++j) for (int i = 0; i < n1; ++i) {
+        const double ce = c_light*hh(m,31,k,j,i), w = hh(m,30,k,j,i);
+        if (SQR(hh(m,9,k,j,i)) + SQR(hh(m,19,k,j,i)) + SQR(hh(m,29,k,j,i)) <= ce*ce) {
+          continue;
+        }
+        ct3[(w >= 1.0) ? 2 : (w > 0.0)]++;
+        double a[39] = {double(m + pmy_pack->gids), double(k), double(j), double(i)};
+        for (int n = 0; n < 35; ++n) a[4+n] = hh(m,n,k,j,i);
+        std::fwrite(a, 8, 39, fp);
+      }
+    std::fclose(fp);
+    std::printf("FPHI %s |F| > cE cells: w = 0 %ld, 0 < w < 1 %ld, w = 1 %ld\n", fn,
+                long(ct3[0]), long(ct3[1]), long(ct3[2]));
   }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED

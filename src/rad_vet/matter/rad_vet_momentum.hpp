@@ -8,6 +8,7 @@
 //! \file rad_vet_momentum.hpp
 //! \brief device functions of the momentum and L_z exchange and of the gas state.
 
+#include <cstdlib>
 #include <cstdio>
 #include <string>
 #include "rad_vet/solve/rad_vet_rows.hpp"
@@ -553,6 +554,19 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
   }
 }
 
+//! FPHI study (CPU only), FPHI_WTAU: the cell rows' thin share also where the cell itself
+//! is thin, w' = max(w, exp(-10 chi_T dr)), whatever the rays' |H|/J
+inline bool FphiWtau() {
+  static const bool b = std::getenv("FPHI_WTAU") != nullptr;
+  return b;
+}
+KOKKOS_INLINE_FUNCTION
+Real FphiW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  if (!FphiWtau()) return w;
+  return fmax(w, exp(-10.0*x.op(m,VET_OP_T,k,j,i)*(x.x1f(m,i+1) - x.x1f(m,i))));
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
@@ -565,7 +579,7 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
                const int i) {
   if (!x.feedback) return 0.0;
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
-  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  const Real w = FphiW(x, m, k, j, i);
   const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
   const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + ws)/(q + ct + ws) : 1.0);
