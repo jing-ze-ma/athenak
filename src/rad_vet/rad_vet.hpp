@@ -1565,6 +1565,8 @@ class RadiationVet {
   // first sweep of a step (vgd_fvs_t: the time of the last sweep), so not part of the
   // dt_retry state
   DvceArray3D<Real> vgd_fvs_lg;
+  DvceArray5D<Real> vgd_fvs_cx;   // chi, S of the band (exp of vgd_cs), made per sweep
+  DvceArray4D<Real> vgd_fvs_gt;   // the face angle tables (FvsArea), once per set
   Real vgd_fvs_t = -1.0;
   int vgd_fvs_n = 0;
   Real vgd_fvs_alpha = -1.0;

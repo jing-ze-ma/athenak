@@ -76,7 +76,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               # (the redo state, carried into the redo; vgd_td*: changed only by an
               # accepted step)
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
-              'vray_bf', 'vgd_fvs_lg'}
+              'vray_bf', 'vgd_fvs_lg', 'vgd_fvs_cx', 'vgd_fvs_gt'}
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
 def ast(header, name):
@@ -135,7 +135,9 @@ def emit(fields, pre, out, skipped):
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
                    'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
                    'vgd_tabh.mt': ' (ScTabCompute scratch, remade each call)',
-                   'vgd_fvs_lg': ' (remade from I^n at an attempt\'s first sweep)'}
+                   'vgd_fvs_lg': ' (remade from I^n at an attempt\'s first sweep)',
+                   'vgd_fvs_cx': ' (made from vgd_cs each sweep)',
+                   'vgd_fvs_gt': ' (geometry, made once per set)'}
             skipped.append(nm + ' : ' + t + why.get(nm, why.get(n, ' (protocol counter, kept monotonic)'))); continue
         if t.startswith('const ') or t.endswith('*') or '(*)' in t or t.endswith('&'):
             skipped.append(nm + ' : ' + t); continue

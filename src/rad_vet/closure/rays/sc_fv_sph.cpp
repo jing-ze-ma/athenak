@@ -63,11 +63,12 @@ Real NdotA(const Real n0, const Real n1, const Real n2, const Real a[3]) {
 struct ScFvSph {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
-  DvceArray5D<Real> cs, iw;   // ln chi, ln S (band); the rays' state E, F
+  DvceArray5D<Real> cx, iw;   // chi, S (band, vgd_fvs_cx); the rays' state E, F
+  DvceArray4D<Real> gt;       // the face angle tables (FvsArea)
   DvceArray3D<Real> lg;       // (row slot, i, d): the boundary rows of the last sweep
   DvceArray5D<Real> bv;       // a moving gas's beta (VetRayBeta; dop)
   RadiationVet::ScTdK tn;     // I^n (tna: made), the rows at a step's first sweep
-  DvceArray2D<Real> dir, x3f, x3v;
+  DvceArray2D<Real> dir, x3v;
   DvceArray4D<Real> bmi;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wl;
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> mp;
@@ -88,8 +89,8 @@ struct ScFvSph {
   KOKKOS_INLINE_FUNCTION
   void ChiS(const Real nv[3], const int k, const int j, const int i, Real &chi,
             Real &s) const {
-    FvsChiS(bv, dop, 0, k, j, i, nv, cs(0,0,k - ks + wb,j - js + wb,i),
-            cs(0,1,k - ks + wb,j - js + wb,i), chi, s);
+    FvsChiS(bv, dop, 0, k, j, i, nv, cx(0,0,k - ks + wb,j - js + wb,i),
+            cx(0,1,k - ks + wb,j - js + wb,i), chi, s);
   }
   // the image row's slot of the lateral face (a = 1 theta, 2 phi; hi: the cell's high
   // face) of a boundary cell, its ghost (band k, j) and image cell (k, j); -1: no seam
@@ -135,7 +136,7 @@ struct ScFvSph {
       for (int hi = 0; hi < 2; ++hi) {
         Real fa[3];
         const int kf = k + (a == 2)*hi, jf = j + (a == 1)*hi, i_f = i + (a == 0)*hi;
-        FaceVector(x, x3f, a, 0, kf, jf, i_f, fa);
+        FvsArea(x, gt, a, 0, kf, jf, i_f, fa);
         const Real f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
         if (f == 0.0) continue;
         int gk, gj, ik, ij;
@@ -245,6 +246,31 @@ void RadiationVet::ScFvSphOrder() {
     fl(a,k,j,d) = NdotA(dir(d,0), dir(d,1), dir(d,2), fa);
   });
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl);
+  // FvsArea's angle tables (FaceVector's factors, mesh j, k up to the high faces)
+  const int nmb = pmy_pack->nmb_thispack, nt3 = std::max(indcs.je, indcs.ke) + 2;
+  Kokkos::realloc(vgd_fvs_gt, nmb, 2, nt3, 5);
+  auto gt = vgd_fvs_gt;
+  auto x2f = MakeArgs().x2f;
+  const int jt = indcs.je, kt = indcs.ke;
+  par_for("vet_fvs_gt", DevExeSpace(), 0, nmb - 1, 0, nt3 - 1,
+  KOKKOS_LAMBDA(const int m, const int c) {
+    if (c >= js && c <= jt + 1) {
+      const Real t1 = x2f(m,c), t2 = (c <= jt) ? x2f(m,c+1) : t1;
+      gt(m,0,c,0) = 0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1));
+      gt(m,0,c,1) = SQR(sin(t2)) - SQR(sin(t1));
+      gt(m,0,c,2) = t2 - t1;
+      gt(m,0,c,3) = sin(t1);
+      gt(m,0,c,4) = cos(t1);
+    }
+    if (c >= ks && c <= kt + 1) {
+      const Real p1 = x3f(m,c), p2 = (c <= kt) ? x3f(m,c+1) : p1;
+      gt(m,1,c,0) = sin(p2) - sin(p1);
+      gt(m,1,c,1) = cos(p1) - cos(p2);
+      gt(m,1,c,2) = p2 - p1;
+      gt(m,1,c,3) = sin(p1);
+      gt(m,1,c,4) = cos(p1);
+    }
+  });
   const bool per2 = !vet_x2open, per3 = !vet_x3open;
   // the graph over (j, k, d) inside the block; every seam inflow (slot, d) is lagged
   // one sweep (vgd_fvs_lg): measured on star_small, lagging all of them converges the
@@ -367,10 +393,21 @@ void RadiationVet::ScSweepFvSph() {
   f.tna = vgd_tds.is_allocated();
   f.vi = vgd_i;
   f.td = ScTd();
-  f.cs = vgd_cs;
+  // chi, S of the band once per sweep (the cells read them for up to 6 neighbours and
+  // every direction)
+  Kokkos::realloc(Kokkos::WithoutInitializing, vgd_fvs_cx, vgd_cs.extent(0), 2,
+                  vgd_cs.extent(2), vgd_cs.extent(3), vgd_cs.extent(4));
+  auto cs = vgd_cs;
+  auto cx = vgd_fvs_cx;
+  par_for("vet_fvs_cx", vgd_cur, 0, cx.extent_int(0) - 1, 0, 1, 0, cx.extent_int(2) - 1,
+          0, cx.extent_int(3) - 1, 0, cx.extent_int(4) - 1,
+  KOKKOS_LAMBDA(const int m, const int v, const int k, const int j, const int i) {
+    cx(m,v,k,j,i) = exp(cs(m,v,k,j,i));
+  });
+  f.cx = cx;
+  f.gt = vgd_fvs_gt;
   f.iw = iw;
   f.dir = vgd_dir;
-  f.x3f = pmy_pack->pcoord->xx3f;
   f.x3v = pmy_pack->pcoord->x3v;
   f.bmi = ibm_i;
   f.bmn = ibm_nr;

@@ -302,6 +302,7 @@ void RadiationVet::RayFaceSums() {
   auto bv_ = vray_bf;
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   auto lg_ = vgd_fvs_lg;
+  auto cx_ = vgd_fvs_cx;   // this build's chi, S (made by the sweep)
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
                                   const int d, const Real f, const Real v) {
@@ -310,9 +311,9 @@ void RadiationVet::RayFaceSums() {
     const int kw = (kl < ks) ? ke : kl, jw = (jl < js) ? je : jl;
     const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
     Real ch, sh, cl, sl;
-    FvsChiS(bv_, dop, m, k, j, i, nv, cw_(m,0,k+ok,j+og,i), cw_(m,1,k+ok,j+og,i), ch, sh);
-    FvsChiS(bv_, dop, m, kw, jw, il, nv, cw_(m,0,kw+ok,jw+og,il),
-            cw_(m,1,kw+ok,jw+og,il), cl, sl);
+    FvsChiS(bv_, dop, m, k, j, i, nv, cx_(m,0,k+ok,j+og,i), cx_(m,1,k+ok,j+og,i), ch, sh);
+    FvsChiS(bv_, dop, m, kw, jw, il, nv, cx_(m,0,kw+ok,jw+og,il),
+            cx_(m,1,kw+ok,jw+og,il), cl, sl);
     const Real dx = x.dxf[dir](m,k,j,i);
     if (f > 0.0) {
       const Real g = FvsBudget(x, m, kw, jw, il, cl, sl);

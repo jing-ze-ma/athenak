@@ -43,15 +43,41 @@ Real FvsShare(const Real chiu, const Real chid, const Real dx, const Real ds,
   return (ds > 0.0) ? fmin(b, 0.5*gu/ds) : b;
 }
 
-// direction n's chi Gamma and S Gamma^-4 of cell (k, j, i) (mesh indices) from the
-// band's ln chi, ln S (lc, ls)
+// direction n's chi Gamma and S Gamma^-4 of cell (k, j, i) (mesh indices) from its
+// comoving chi0, s0 (vgd_fvs_cx: the band's exp of ln chi, ln S, made per sweep)
 template <typename V>
 KOKKOS_INLINE_FUNCTION
 void FvsChiS(const V &bv, const bool dop, const int m, const int k, const int j,
-             const int i, const Real n[3], const Real lc, const Real ls, Real &chi,
+             const int i, const Real n[3], const Real chi0, const Real s0, Real &chi,
              Real &s) {
-  chi = exp(lc)*ScGam(bv, dop, m, k, j, i, n[0], n[1], n[2]);
-  s = exp(ls)*ScGam4(bv, dop, m, k, j, i, n[0], n[1], n[2]);
+  chi = chi0*ScGam(bv, dop, m, k, j, i, n[0], n[1], n[2]);
+  s = s0*ScGam4(bv, dop, m, k, j, i, n[0], n[1], n[2]);
+}
+
+// FaceVector's sp vector area (rad_vet_moments.hpp, same products) from the per-block
+// angle tables gt (vgd_fvs_gt, ScFvSphOrder): gt(m, 0, j, :) row j's s2, sin^2 t2 -
+// sin^2 t1, t2 - t1, sin t1, cos t1; gt(m, 1, k, :) sin p2 - sin p1, cos p1 - cos p2,
+// p2 - p1, sin p1, cos p1 (t1, p1 the low edges)
+template <typename G>
+KOKKOS_INLINE_FUNCTION
+void FvsArea(const SolveArgs &x, const G &gt, const int a, const int m, const int k,
+             const int j, const int i, Real v[3]) {
+  const Real r1 = x.x1f(m,i), r2 = x.x1f(m,i+1), hr = 0.5*(r2*r2 - r1*r1);
+  if (a == 0) {
+    const Real s2 = gt(m,0,j,0);
+    v[0] = r1*r1*s2*gt(m,1,k,0);
+    v[1] = r1*r1*s2*gt(m,1,k,1);
+    v[2] = r1*r1*0.5*gt(m,0,j,1)*gt(m,1,k,2);
+  } else if (a == 1) {
+    const Real st = gt(m,0,j,3), ct = gt(m,0,j,4);
+    v[0] = st*hr*ct*gt(m,1,k,0);
+    v[1] = st*hr*ct*gt(m,1,k,1);
+    v[2] = -st*hr*st*gt(m,1,k,2);
+  } else {
+    v[0] = -hr*gt(m,0,j,2)*gt(m,1,k,3);
+    v[1] = hr*gt(m,0,j,2)*gt(m,1,k,4);
+    v[2] = 0.0;
+  }
 }
 
 // the inflow of direction d through a periodic seam: row slot s of lg through the
