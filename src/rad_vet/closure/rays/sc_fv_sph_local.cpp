@@ -418,17 +418,18 @@ void RadiationVet::ScFvLocSetup() {
       std::vector<int> &v = gs[4*p + g];
       for (int m = 0; m < nmu; ++m) {
         if ((mu[m] > 0.0) != up) continue;
-        std::vector<int> ring;
+        // each branch in its own w order (an eta = 0 direction, nw/2 odd, sits on one
+        // branch only: pairing the filtered ring would put it beside its downwind one)
+        std::vector<int> br[2];
         for (int kk = 0; kk < nw; ++kk) {
           const int k = ko[p][kk];
           const bool eneg = std::cos((k + 0.5)*2.0*M_PI/nw) < 0.0;
           // the phase's first eta sign: north eta < 0, south eta > 0
-          if ((eneg == (p == 0)) == first) ring.push_back(m*nw + k);
+          if ((eneg == (p == 0)) == first) br[kk % 2].push_back(m*nw + k);
         }
-        // steps of two (the two branches leave the start together)
-        for (size_t c = 0; c < ring.size(); c += 2) {
-          v.push_back(ring[c]);
-          v.push_back((c + 1 < ring.size()) ? ring[c + 1] : -1);
+        // step t: the t-th direction of each branch (both leave the start together)
+        for (size_t c = 0; c < std::max(br[0].size(), br[1].size()); ++c) {
+          for (int b = 0; b < 2; ++b) v.push_back((c < br[b].size()) ? br[b][c] : -1);
         }
       }
       vgd_fva_ng[4*p + g] = static_cast<int>(v.size()/2);
