@@ -1586,6 +1586,7 @@ class RadiationVet {
   int vgd_fv_nit = 2;
   bool vgd_fv_gcurv = true;   // ray_fv_edge_curv: HrCurv from the rays' angle edges
   int vgd_fv_nsw = 2;   // ray_fv_sweeps: sweeps per build (the lagged links converge)
+  Real vgd_fv_tol = 0.0;   // ray_fv_tol > 0: stop when the lagged rows change by <= tol
   bool vgd_fva_ok = false;
   DvceArray2D<Real> vgd_fva_t;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_fva_gd;
