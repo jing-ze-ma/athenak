@@ -489,6 +489,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc(ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
+    // lz_return (read only when named): where the L_z goes that the thin share takes off
+    // the cells' F_phi rows: ring (default) back into F_phi of its ring; star to all gas
+    // as one rigid rotation (lz_spin), for a star that does not rotate
+    if (pin->DoesParameterExist("rad_vet","lz_return")) {
+      const std::string lr = pin->GetString("rad_vet","lz_return");
+      if (lr != "ring" && lr != "star") RadVetFatal("<rad_vet>/lz_return = ring | star");
+      cln_lzstar = (lr == "star");
+    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
