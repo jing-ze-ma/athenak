@@ -65,11 +65,15 @@ Real NdotA(const Real n0, const Real n1, const Real n2, const Real a[3]) {
 }
 
 // second order (ray_fv_o2s): a cell's outflow faces (coefficient a, corrections c at the
-// iterate x, h, codes br, the face fc = 2 axis + hi) for the shared cut and solve
+// iterate x, h, codes br) for the shared cut and solve, by face q = 2 axis + hi (bit q of
+// on: an outflow face; the others stay 0, which the cut and the sums pass unchanged), so
+// every index is known at compile time and the arrays stay in registers
 struct FvsOut {
-  int no = 0;
-  Real x = 0.0, a[6], c[6], h[6];
-  int br[6], fc[6];
+  int no = 0, on = 0;
+  Real x = 0.0;
+  Real a[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, c[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  Real h[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  int br[6] = {0, 0, 0, 0, 0, 0};
 };
 
 // face hi along a of a cell: f = its outward n . A, where its inflow is read (src: Lat;
@@ -251,11 +255,12 @@ struct ScFvSph {
         if (sw && f > 0.0) {
           c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi], sn, br);
         }
-        o->a[o->no] = f;
-        o->c[o->no] = c;
-        o->h[o->no] = 0.5;
-        o->br[o->no] = br;
-        o->fc[o->no++] = 2*a + hi;
+        o->a[q] = f;
+        o->c[q] = c;
+        o->h[q] = 0.5;
+        o->br[q] = br;
+        o->on |= 1 << q;
+        o->no += 1;
         continue;
       }
       if (f > 0.0) {   // outflow: FvsFace(I) with U = this cell
@@ -321,18 +326,21 @@ struct ScFvSph {
   KOKKOS_INLINE_FUNCTION
   void Out(const int m, const int d, const int k, const int j, const int i, const Real rin,
            const Real base, FvsOut &o) const {
-    FvCut(o.no, o.x, rin, o.a, o.h, o.c, o.br);
+    FvCut(6, o.x, rin, o.a, o.h, o.c, o.br);
     Real x = 0.0;
     for (int it = 0; it <= o.no; ++it) {
       Real nm = rin, dn = base;
-      for (int q = 0; q < o.no; ++q) {
+#pragma unroll
+      for (int q = 0; q < 6; ++q) {
+        if (!((o.on >> q) & 1)) continue;
         nm -= o.a[q]*o.c[q];
         dn += o.a[q]*(1.0 + FvBeta(o.br[q], o.h[q]));
       }
       x = nm/dn;
       bool bad = false;
-      for (int q = 0; q < o.no; ++q) {
-        if (FvLow(x, FvBeta(o.br[q], o.h[q]), o.c[q])) {
+#pragma unroll
+      for (int q = 0; q < 6; ++q) {
+        if (((o.on >> q) & 1) && FvLow(x, FvBeta(o.br[q], o.h[q]), o.c[q])) {
           o.c[q] = 0.0;
           o.br[q] = 2;
           bad = true;
@@ -341,8 +349,10 @@ struct ScFvSph {
       if (!bad) break;
     }
     vi(m,d,k - ks + wb,j - js + wb,i) = x;
-    for (int q = 0; q < o.no; ++q) {
-      const int a = o.fc[q]/2, hi = o.fc[q] % 2;
+#pragma unroll
+    for (int q = 0; q < 6; ++q) {
+      if (!((o.on >> q) & 1)) continue;
+      const int a = q/2, hi = q % 2;
       st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi) =
           o.c[q] + (1.0 + FvBeta(o.br[q], o.h[q]))*x;
     }
@@ -939,8 +949,9 @@ void RadiationVet::ScFvSphCheck(const void *pf) {
           FvsOut o;
           f.Cell(m, d, k, j, i, num, den, ab, &o);
           Real res = num - den*f.I(m, d, k, j, i);
-          for (int q = 0; q < (f.o2 ? o.no : 0); ++q) {
-            const int a = o.fc[q]/2, hi = o.fc[q] % 2;
+          for (int q = 0; q < 6; ++q) {
+            if (!((o.on >> q) & 1)) continue;
+            const int a = q/2, hi = q % 2;
             res -= o.a[q]*f.st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi);
           }
           r += res;
