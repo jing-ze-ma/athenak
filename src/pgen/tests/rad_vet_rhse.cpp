@@ -34,12 +34,19 @@
 //! on a sphere rh_b1 is the monopole B_r = rh_b1 (x1min/r)^2 (both force free), rh_b3 the
 //! azimuthal field B_phi = rh_b3 r sin(theta)/x1min (spherical polar: not force free).
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
+//! rh_wind = w > 0 (read only when named; sphere, scattering only): a wind instead of the
+//! atmosphere.  Gravity gm (1 + w (x1min/r)^4)/r^2, light rh_eddf gm/r^2 with rh_eddf
+//! below 1 + w and above 1: the isothermal transonic solution (sound speed^2 rh_temp,
+//! rho0 at x1min, gamma close to 1) is the initial state; ix1_bc = user holds its density
+//! and T with the first cell's mass flux, ox1_bc = outflow.  rh_exact = true: the light's
+//! force by hand (with gas_feedback = false), the hydro's own error.
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
 //! the x1 walk of the steady radiation's force (wb_level).
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
 #include <iostream>
 
 #include "athena.hpp"
@@ -69,6 +76,8 @@ int rh_round = 0;
 // Cartesian about the x1 axis (no companion); rh_rho0 the relax's anchor (wb_level phi)
 Real rh_om = 0.0, rh_q = 0.0, rh_sep = 1.0, rh_rho0 = 1.0;
 bool rh_sph = false;
+Real rh_wind = 0.0, rh_push = 0.0, rh_a = 1.0;   // rh_wind: w, the light by hand, x1min
+DvceArray2D<Real> rh_wd;                          // its density at the cells' x1v
 bool rh_xa = false;   // the Coordinates x1 arrays (sp, cs or a stretched Cartesian x1)
 
 //! the fluid (<hydro> or <mhd>) and its well-balancing members
@@ -94,6 +103,32 @@ struct RhFluid : public radvet::FluidRef {
 KOKKOS_INLINE_FUNCTION
 Real RhGravity(const bool sph, const Real g, const Real gm, const Real x) {
   return sph ? gm/(x*x) : g;
+}
+
+//! the wind's v at r (gm = 1 units of a = x1min: gm/a): v^2/2 - s ln v = s/2 - s ln(s)/2 +
+//! Psi(r) - Psi(rc), Psi' = 2 s/r - g_net, Psi'(rc) = 0, s the sound speed^2
+Real RhWindV(const Real r, const Real a, const Real gm, const Real w, const Real ef,
+             const Real s) {
+  auto dp = [&](const Real x) {
+    return 2.0*s/x - gm*(1.0 - ef + w*std::pow(a/x, 4))/(x*x);
+  };
+  auto psi = [&](const Real x) {
+    return 2.0*s*std::log(x) + gm*(1.0 - ef + 0.2*w*std::pow(a/x, 4))/x;
+  };
+  Real lo = 0.5*a, hi = 20.0*a;
+  for (int n = 0; n < 200; ++n) {
+    const Real m = 0.5*(lo + hi);
+    if (dp(m) < 0.0) {lo = m;} else {hi = m;}
+  }
+  const Real rc = lo, q = (psi(r) - psi(rc))/s + 0.5;
+  lo = (r < rc) ? -600.0 : 0.0;   // (ln of the Mach number)
+  hi = (r < rc) ? 0.0 : 10.0;
+  for (int n = 0; n < 200; ++n) {
+    const Real m = 0.5*(lo + hi);
+    const bool up = (0.5*std::exp(2.0*m) - m > q) == (r >= rc);
+    if (up) {hi = m;} else {lo = m;}
+  }
+  return std::sqrt(s)*std::exp(lo);
 }
 
 //! Phi_eff and its gradient at the point X (sp/cs: Cartesian, the star at 0;
@@ -179,6 +214,7 @@ Real RhseEdd(const bool sph, const Real x, const Real a, const Real b, const Rea
 }
 
 void RhseGravity(Mesh *pm, const Real bdt);
+void RhWindBc(Mesh *pm);
 void RhseWbGravity(Mesh *pm, const Real bdt);
 void RhseRelax(Mesh *pm);
 void RhseBackground(Mesh *pm);
@@ -234,6 +270,11 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
                 << " Phi(L1) " << pl1 << std::endl;
     }
   }
+  rh_wind = key("rh_wind");
+  rh_a = pmy_mesh_->mesh_size.x1min;
+  rh_push = (pin->DoesParameterExist("problem", "rh_exact") &&
+             pin->GetBoolean("problem", "rh_exact")) ? rh_eddf*rh_gm : 0.0;
+  if (rh_wind > 0.0) user_bcs_func = RhWindBc;
   const bool wbd = fl.use_wellbalance_dynamic;
   const bool eff = (rh_om != 0.0 || rh_q != 0.0);   // (Phi_eff: rotation or companion)
   if (wbd && (!fl.wball || !pvet->fref_lvl || pvet->kappa_p > 0.0 || fl.use_etotgrav)) {
@@ -357,6 +398,28 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       });
     }
   }
+  DvceArray2D<Real> wv;
+  if (rh_wind > 0.0) {
+    auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1v);
+    rh_wd = DvceArray2D<Real>("rh_wd", nmb1 + 1, n1);
+    wv = DvceArray2D<Real>("rh_wv", nmb1 + 1, n1);
+    auto hd = Kokkos::create_mirror_view(rh_wd);
+    auto hv = Kokkos::create_mirror_view(wv);
+    const Real vb = RhWindV(a, a, gm, rh_wind, ef, t0);
+    for (int m = 0; m <= nmb1; ++m) {
+      for (int i = 0; i < n1; ++i) {
+        hv(m,i) = RhWindV(hx(m,i), a, gm, rh_wind, ef, t0);
+        hd(m,i) = rho0*vb*a*a/(hv(m,i)*SQR(hx(m,i)));
+      }
+    }
+    Kokkos::deep_copy(rh_wd, hd);
+    Kokkos::deep_copy(wv, hv);
+    if (global_variable::my_rank == 0) {
+      std::cout << std::setprecision(12) << "rhse: wind, Mdot/(4 pi) "
+                << rho0*vb*a*a << " v(x1max) " << RhWindV(b, a, gm, rh_wind, ef, t0)
+                << " flux at x1min " << f0 << std::endl;
+    }
+  }
   if (restart) return;
   if (fl.mhd) {
     const Real b1 = key("rh_b1"), b2 = key("rh_b2"), b3 = key("rh_b3");
@@ -411,6 +474,20 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     u0(m,radvet::VET_F2,k,j,i) = 0.0;
     u0(m,radvet::VET_F3,k,j,i) = 0.0;
   });
+  if (rh_wind > 0.0) {
+    auto wd = rh_wd;
+    par_for("rhse_wind", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real d = wd(m,i), v = wv(m,i);
+      uh(m,IDN,k,j,i) = d;
+      uh(m,IM1,k,j,i) = d*v;
+      uh(m,IEN,k,j,i) = d*t0/gm1 + 0.5*d*v*v;
+      // (a start only: the bare sphere's thin E)
+      const Real f = f0*SQR(a/x1v(m,i));
+      u0(m,radvet::VET_E,k,j,i) = f/cl*(1.0 + SQR(a/x1v(m,i)));
+      u0(m,radvet::VET_F1,k,j,i) = f;
+    });
+  }
   if (fl.mhd) {
     auto em = RhseEmag(pmy_mesh_);
     par_for("rhse_em", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
@@ -564,15 +641,47 @@ void RhseGravity(Mesh *pm, const Real bdt) {
   auto &size = pmbp->pmb->mb_size;
   const bool wbs = fl.wbs, sph = rh_sph;
   const bool xa = rh_xa;
-  const Real g = rh_g, gm = rh_gm;
+  const Real g = rh_g, gm = rh_gm, wd = rh_wind, pu = rh_push, a = rh_a;
   par_for("rhse_grav", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
                                                 size.d_view(m).x1max);
     const Real d = w0(m,IDN,k,j,i) - (wbs ? w0wb(m,IDN,k,j,i) : 0.0);
-    const Real s = -bdt*RhGravity(sph, g, gm, x)*d;
+    Real gr = RhGravity(sph, g, gm, x);
+    if (wd > 0.0) gr = (gm*(1.0 + wd*SQR(SQR(a/x))) - pu)/(x*x);
+    const Real s = -bdt*gr*d;
     u0(m,IM1,k,j,i) += s;
     u0(m,IEN,k,j,i) += s*w0(m,IVX,k,j,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RhWindBc
+//! \brief rh_wind's x1min ghosts: the exact density and T, the first cell's mass flux
+
+void RhWindBc(Mesh *pm) {
+  MeshBlockPack *pp = pm->pmb_pack;
+  auto &id = pm->mb_indcs;
+  RhFluid fl(pp);
+  auto u = fl.u0;
+  auto w = fl.w0;
+  auto wd = rh_wd;
+  auto r = pp->pcoord->x1v;
+  auto &bcs = pp->pmb->mb_bcs;
+  const int is = id.is;
+  const Real t0 = rh_t0, gm1 = fl.eos.gamma - 1.0;
+  par_for("rhse_windbc", DevExeSpace(), 0, pp->nmb_thispack-1, 0, u.extent_int(2)-1, 0,
+          u.extent_int(3)-1, 0, is-1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (bcs.d_view(m,BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+    const Real d = wd(m,i), v = u(m,IM1,k,j,is)*SQR(r(m,is)/r(m,i))/d;
+    u(m,IDN,k,j,i) = w(m,IDN,k,j,i) = d;
+    u(m,IM1,k,j,i) = d*v;
+    u(m,IM2,k,j,i) = u(m,IM3,k,j,i) = 0.0;
+    u(m,IEN,k,j,i) = d*t0/gm1 + 0.5*d*v*v;
+    w(m,IVX,k,j,i) = v;
+    w(m,IVY,k,j,i) = w(m,IVZ,k,j,i) = 0.0;
+    w(m,IEN,k,j,i) = d*t0/gm1;
   });
 }
 
