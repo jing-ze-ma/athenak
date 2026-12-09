@@ -583,6 +583,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
       if (!dry) marena_hyd = off;
       bind(ph->wbq0, "wbq0");
       bind(ph->utest, "utest");
+      bind(ph->rhof, "rhof");
       auto record = [&](DvceFaceFld5D<Real> *r) {
         if (r == nullptr) return;
         bind(r->x2f, "flux record x2f");
