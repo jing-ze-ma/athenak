@@ -220,7 +220,8 @@ void RadiationVet::FaceSlip(const int stage) {
       const Real r = r_(m,d,k,j,i);
       const Real s = (r > 0.0) ? f_(m,IDN,k,j,i)/r - 0.5*(w_(m,IVX+d,k-dk,j-dj,i-di) +
                                                           w_(m,IVX+d,k,j,i)) : 0.0;
-      s_(m,d,k,j,i) = c2*s + c1*s_(m,d,k,j,i);
+      // (stage 1 reads no old slip: one of a failed attempt may not be finite)
+      s_(m,d,k,j,i) = (c1 == 0.0) ? c2*s : c2*s + c1*s_(m,d,k,j,i);
     });
   }
   // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)
