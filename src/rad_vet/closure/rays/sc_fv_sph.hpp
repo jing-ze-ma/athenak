@@ -138,6 +138,84 @@ Real FvsFace(const Real iu, const Real b, const Real ds) {
   return fmax(iu + b*ds, 0.5*iu);
 }
 
+// Second order (ray_fv_o2s / o2a, stag2/fv2nd/RECIPE.md), both frames. An outflow value
+// of a cell is x + c, x its I, c = alpha + beta x: beta = h where the limiter took its
+// upwind branch (code 1), -1/2 on a fraction face x/2 (code 2), else 0 (frozen at the
+// iterate). FVCPP2's limiter: sig = minmod(dl, 2 m), m the larger available of dll (ha),
+// dr (hb) in dl's direction (none: 0); br = 1 where sig = dl
+KOKKOS_INLINE_FUNCTION
+Real FvLim(const Real dl, const Real dll, const bool ha, const Real dr, const bool hb,
+           int &br) {
+  const Real s = (dl > 0.0) ? 1.0 : -1.0;
+  Real m = -1.0e300;
+  if (ha) m = fmax(m, s*dll);
+  if (hb) m = fmax(m, s*dr);
+  br = 0;
+  if (dl == 0.0 || m <= 0.0) return 0.0;
+  if (s*dl <= 2.0*m) {
+    br = 1;
+    return dl;
+  }
+  return 2.0*s*m;
+}
+
+KOKKOS_INLINE_FUNCTION
+Real FvBeta(const int code, const Real h) {
+  if (code != 1) return (code == 2) ? -0.5 : 0.0;
+  return h;
+}
+
+// the cuts at the iterate x of a cell's nf outflow values (coefficients a, c in: the
+// corrections at x, out: alpha; br: the codes): (i) a value below x/2 becomes a fraction
+// face, (ii) sum a alpha^+ <= rin/2 (rin: source + inflow), so x >= rin/(2 den) >= 0
+KOKKOS_INLINE_FUNCTION
+void FvCut(const int nf, const Real x, const Real rin, const Real a[], const Real h[],
+           Real c[], int br[]) {
+  Real pos = 0.0;
+  for (int f = 0; f < nf; ++f) {
+    if (c[f] < -0.5*fmax(x, 0.0)) {
+      c[f] = 0.0;
+      br[f] = 2;
+    } else {
+      c[f] -= FvBeta(br[f], h[f])*x;
+    }
+    if (c[f] > 0.0) pos += a[f]*c[f];
+  }
+  const Real r = (pos > 0.5*rin) ? ((rin > 0.0) ? 0.5*rin/pos : 0.0) : 1.0;
+  for (int f = 0; f < nf; ++f) {
+    if (c[f] > 0.0) c[f] = r*c[f];
+  }
+}
+
+// (iii) after the solve x: an outflow value below x/2 (re-solve with a fraction face)
+KOKKOS_INLINE_FUNCTION
+bool FvLow(const Real x, const Real beta, const Real alpha) {
+  return (0.5 + beta)*x + alpha < 0.0;
+}
+
+// the stored outflow values (vgd_fva_of, codes vgd_fva_ob), read by the downstream cells
+// and the face sums: value f of (m, d) at (k, j, i), frame A the owner cell's (f: r,
+// theta, phi face, mu, w edge), frame B axis f's low face of cell (k, j, i). Kept: shell
+// i (mesh column offset lv n1 + i - is) was written by the last sweep (c0: its ray cut;
+// an accept or a lower cut since: read I)
+struct FvStore {
+  DvceArray5D<Real> of;
+  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> ob;
+  int n = 0, ks = 0, js = 0, is = 0, c0 = 0;
+  KOKKOS_INLINE_FUNCTION
+  Real &V(const int m, const int f, const int d, const int k, const int j,
+          const int i) const {
+    return of(f,m*n + d,k - ks,j - js,i - is);
+  }
+  KOKKOS_INLINE_FUNCTION
+  uint8_t &C(const int m, const int f, const int d, const int k, const int j,
+             const int i) const {
+    return ob(f,m*n + d,k - ks,j - js,i - is);
+  }
+  KOKKOS_INLINE_FUNCTION
+  bool Kept(const int lvn, const int i) const {return lvn + i >= is + c0;}
+};
+
 }  // namespace radvet
 
 #endif  // RAD_VET_CLOSURE_RAYS_SC_FV_SPH_HPP_

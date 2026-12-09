@@ -598,6 +598,29 @@ void RadiationVet::ScSweepFvSph() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvStore
+//! \brief the stored outflow values of both frames (ps: a FvStore, rays/sc_fv_sph.hpp): nf
+//! per (m, d) and cell, fx = 1 per face (frame B: up to the high faces)
+
+void RadiationVet::ScFvStore(void *ps, const int nf, const int fx) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nd = pmy_pack->nmb_thispack*vgd_n;
+  if (vgd_fva_of.extent_int(0) != nf || vgd_fva_of.extent_int(1) != nd ||
+      vgd_fva_of.extent_int(4) != id.nx1 + fx) {
+    Kokkos::realloc(vgd_fva_of, nf, nd, id.nx3 + fx, id.nx2 + fx, id.nx1 + fx);
+    Kokkos::realloc(vgd_fva_ob, nf, nd, id.nx3 + fx, id.nx2 + fx, id.nx1 + fx);
+  }
+  FvStore &st = *static_cast<FvStore *>(ps);
+  st.of = vgd_fva_of;
+  st.ob = vgd_fva_ob;
+  st.n = vgd_n;
+  st.ks = id.ks;
+  st.js = id.js;
+  st.is = id.is;
+  st.c0 = vgd_fva_c0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScFvSphRows
 //! \brief the lagged rows of remote lateral neighbours: per (block, face) with a remote
 //! neighbour one message each way of the row group facing it (lg's slots, contiguous),

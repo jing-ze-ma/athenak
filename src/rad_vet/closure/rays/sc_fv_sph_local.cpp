@@ -67,32 +67,13 @@ namespace {
 // e_{m+1} = -1 + sum of the weights up to m
 constexpr int FA_NT = 12;
 
-// FVCPP2's limiter: sig = minmod(dl, 2 m), m = the larger available of dll (ha), dr (hb) in
-// dl's direction (none: 0); br = 1 where sig = dl (the upwind branch)
-KOKKOS_INLINE_FUNCTION
-Real Lim(const Real dl, const Real dll, const bool ha, const Real dr, const bool hb,
-         int &br) {
-  const Real s = (dl > 0.0) ? 1.0 : -1.0;
-  Real m = -1.0e300;
-  if (ha) m = fmax(m, s*dll);
-  if (hb) m = fmax(m, s*dr);
-  br = 0;
-  if (dl == 0.0 || m <= 0.0) return 0.0;
-  if (s*dl <= 2.0*m) {
-    br = 1;
-    return dl;
-  }
-  return 2.0*s*m;
-}
-
 struct ScFvLoc {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
   DvceArray5D<Real> cs, iw, bf;
   DvceArray2D<Real> at, x1f, x2f, x3f, x2v, x3v;
   RadiationVet::ScTdK tn;   // I^n (tna: made)
-  DvceArray5D<Real> of;     // (f, m n + d, k, j, i - is): the stored outflow values (Of)
-  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> ob;   // the ring solve's beta
+  FvStore st;   // the stored outflow values (Of) and the ring solve's beta codes (Ob)
   DvceArray4D<Real> lg;   // (3 m + slot, k, i - is, d): the rows lagged links read (Of 1)
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> rows;   // (2 m + phase): count, rows
   // lateral MeshBlocks (mb): the block-face rows (m, slot, i, d) of the last sweep
@@ -101,7 +82,7 @@ struct ScFvLoc {
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> nf;   // vgd_fvs_nb
   DvceArray1D<int> hl;    // vgd_hloc
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, i0 = 0, n2 = 0, n3 = 0;
-  int n = 0, nw = 0, nit = 2, c0 = 0;   // c0: the cut of the sweep that wrote of
+  int n = 0, nw = 0, nit = 2;
   // per2: theta wraps inside the block (periodic, one block in theta); c3: the phi ring
   // is the block's own (one block in phi: cyclic, else an open march)
   bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
@@ -140,7 +121,7 @@ struct ScFvLoc {
   bool Swept(const int i) const {return i >= is + i0 && i <= ie;}
   // of holds shell i (the last sweep's; an accept build or a lower cut since: I)
   KOKKOS_INLINE_FUNCTION
-  bool Kept(const int i) const {return i >= is + c0 && i <= ie;}
+  bool Kept(const int i) const {return st.Kept(0, i) && i <= ie;}
   KOKKOS_INLINE_FUNCTION
   void Geo(const int m, const int k, const int j, const int i, Real &v, Real ar[2],
            Real ath[2], Real &aph) const {
@@ -212,20 +193,23 @@ struct ScFvLoc {
   KOKKOS_INLINE_FUNCTION
   Real &Of(const int m, const int f, const int d, const int k, const int j,
            const int i) const {
-    return of(f,m*n + d,k - ks,j - js,i - is);
+    return st.V(m, f, d, k, j, i);
   }
   KOKKOS_INLINE_FUNCTION
   uint8_t &Ob(const int m, const int f, const int d, const int k, const int j,
               const int i) const {
-    return ob(f,m*n + d,k - ks,j - js,i - is);
+    return st.C(m, f, d, k, j, i);
   }
-  // beta of f in a ring solve (ob: 1 the limiter's upwind branch, 2 a fraction face)
+  // h of f (FvBeta: the upwind branch's dc/dx; the mu edge's per-unit-mu slope)
+  KOKKOS_INLINE_FUNCTION
+  Real H(const int d, const int f, const int code) const {
+    return (code == 1 && f == 3) ? (at(d,11) - at(d,0))/(at(d,0) - at(d - nw,0)) : 0.5;
+  }
   KOKKOS_INLINE_FUNCTION
   Real Beta(const int m, const int f, const int d, const int k, const int j,
             const int i) const {
     const int b = Ob(m, f, d, k, j, i);
-    if (b != 1) return (b == 2) ? -0.5 : 0.0;
-    return (f == 3) ? (at(d,11) - at(d,0))/(at(d,0) - at(d - nw,0)) : 0.5;
+    return FvBeta(b, H(d, f, b));
   }
   // a cell not swept yet in this sweep: I in place; at a build's first sweep (vgd_i holds
   // no earlier build) I^n (S where unstored)
@@ -302,7 +286,7 @@ struct ScFvLoc {
     if (hd) c[0] = 0.5*(Sd(m, d, k, j, idn) - sc);
     if (o2s && Swept(iu)) {
       const Real pu = I(m, d, k, j, iu) - Sd(m, d, k, j, iu);
-      c[0] += 0.5*Lim(ps - pu, ha ? pu - I(m, d, k, j, iuu) + Sd(m, d, k, j, iuu) : 0.0,
+      c[0] += 0.5*FvLim(ps - pu, ha ? pu - I(m, d, k, j, iuu) + Sd(m, d, k, j, iuu) : 0.0,
                       ha, hd ? Ip(m, d, k, j, idn) - Sd(m, d, k, j, idn) - ps : 0.0, hd,
                       br[0]);
     }
@@ -318,7 +302,7 @@ struct ScFvLoc {
       const Real puu = hu ? (Lagged(m, juu, j, et) ? Ip(m, d, k, juu, i)
                                                    : I(m, d, k, juu, i)) -
                             Sd(m, d, k, juu, i) : 0.0;
-      c[1] += 0.5*Lim(ps - pu, pu - puu, hu,
+      c[1] += 0.5*FvLim(ps - pu, pu - puu, hu,
                       (jd >= 0) ? Ip(m, d, k, jd, i) - Sd(m, d, k, jd, i) - ps : 0.0,
                       jd >= 0, br[1]);
     }
@@ -328,7 +312,7 @@ struct ScFvLoc {
     if (o2s && (n3 > 2 || !c3) && Kin(ku)) {
       const bool hu = Kin(kuu), hn = Kin(kd);
       const Real pu = I(m, d, ku, j, i) - Sd(m, d, ku, j, i);
-      c[2] += 0.5*Lim(ps - pu, hu ? pu - I(m, d, kuu, j, i) + Sd(m, d, kuu, j, i) : 0.0,
+      c[2] += 0.5*FvLim(ps - pu, hu ? pu - I(m, d, kuu, j, i) + Sd(m, d, kuu, j, i) : 0.0,
                       hu, hn ? I(m, d, kd, j, i) - Sd(m, d, kd, j, i) - ps : 0.0, hn,
                       br[2]);
     }
@@ -339,7 +323,7 @@ struct ScFvLoc {
       const Real mm = at(d - nw,0), iu_ = I(m, d - nw, k, j, i);
       const Real dll = hu ? (iu_ - I(m, d - 2*nw, k, j, i))/(mm - at(d - 2*nw,0)) : 0.0;
       const Real dr = hn ? (Ip(m, d + nw, k, j, i) - x)/(at(d + nw,0) - u) : 0.0;
-      const Real sg = Lim((x - iu_)/(u - mm), dll, hu, dr, hn, br[3]);
+      const Real sg = FvLim((x - iu_)/(u - mm), dll, hu, dr, hn, br[3]);
       c[3] = (at(d,11) - u)*sg;
     }
     // w outflow edge, along the w flow (an inflow edge at w = 0, pi has no upstream)
@@ -351,7 +335,7 @@ struct ScFvLoc {
       const int dd = static_cast<int>(at(d,dn));
       const bool hu = at(du,(vh > 0.0) ? 5 : 6) != 0.0;
       const Real iu_ = I(m, du, k, j, i);
-      c[4] = 0.5*Lim(x - iu_, iu_ - I(m, duu, k, j, i), hu, Ip(m, dd, k, j, i) - x, true,
+      c[4] = 0.5*FvLim(x - iu_, iu_ - I(m, duu, k, j, i), hu, Ip(m, dd, k, j, i) - x, true,
                      br[4]);
     }
   }
@@ -371,24 +355,16 @@ struct ScFvLoc {
       // c = alpha + beta x: (i) a face below x/2 at the iterate is a fraction face (x/2);
       // (ii) sum a alpha^+ <= rin/2 (the positive alphas scaled): x >= rin/(2 den) >= 0
       for (int k = ks; k <= ke; ++k) {
-        Real rin, base, a[5], sc, c[5];
+        Real rin, base, a[5], sc, c[5], h[5];
         int br[5];
         Inflow(m, d, k, j, i, rin, base, a, sc);
         Corr(m, d, k, j, i, sc, c, br);
-        const Real x = I(m, d, k, j, i);
-        Real pos = 0.0;
+        for (int f = 0; f < 5; ++f) h[f] = H(d, f, br[f]);
+        FvCut(5, I(m, d, k, j, i), rin, a, h, c, br);
         for (int f = 0; f < 5; ++f) {
+          Of(m, f, d, k, j, i) = c[f];
           Ob(m, f, d, k, j, i) = static_cast<uint8_t>(br[f]);
-          if (c[f] < -0.5*fmax(x, 0.0)) {
-            c[f] = 0.0;
-            Ob(m, f, d, k, j, i) = 2;
-          } else {
-            c[f] -= Beta(m, f, d, k, j, i)*x;
-          }
-          if (c[f] > 0.0) pos += a[f]*c[f];
         }
-        const Real r = (pos > 0.5*rin) ? ((rin > 0.0) ? 0.5*rin/pos : 0.0) : 1.0;
-        for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = (c[f] > 0.0) ? r*c[f] : c[f];
       }
       // the exact cyclic solve (two marches: the closing value, then the ring; an open
       // ring: one march); (iii) a face below x/2 at the solution becomes a fraction face,
@@ -422,8 +398,7 @@ struct ScFvLoc {
         int bad = 0;
         for (int k = ks; k <= ke; ++k) {
           for (int f = 0; f < 5; ++f) {
-            const Real b = 0.5 + Beta(m, f, d, k, j, i);
-            if (b*I(m, d, k, j, i) + Of(m, f, d, k, j, i) < 0.0) {
+            if (FvLow(I(m, d, k, j, i), Beta(m, f, d, k, j, i), Of(m, f, d, k, j, i))) {
               Of(m, f, d, k, j, i) = 0.0;
               Ob(m, f, d, k, j, i) = 2;
               ++bad;
@@ -760,14 +735,8 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.tna = vgd_tds.is_allocated();
   f.o2s = vgd_fv_o2s;
   f.o2a = vgd_fv_o2a;
-  f.c0 = vgd_fva_c0;
   const int nmb = pmy_pack->nmb_thispack;
-  if (vgd_fva_of.extent_int(1) != nmb*vgd_n) {
-    Kokkos::realloc(vgd_fva_of, 5, nmb*vgd_n, f.n3, f.n2, indcs.nx1);
-    Kokkos::realloc(vgd_fva_ob, 5, nmb*vgd_n, f.n3, f.n2, indcs.nx1);
-  }
-  f.of = vgd_fva_of;
-  f.ob = vgd_fva_ob;
+  ScFvStore(&f.st, 5, 0);
   if (vgd_fva_lg.extent_int(0) != 3*nmb || vgd_fva_lg.extent_int(3) != vgd_n) {
     Kokkos::realloc(vgd_fva_lg, 3*nmb, f.n3, indcs.nx1, vgd_n);
   }
@@ -836,7 +805,7 @@ void RadiationVet::ScSweepFvSphLocal() {
   for (int sw = 0; sw < vgd_fv_nsw; ++sw) {
   f.sw0 = (sw == 0);
   if (sw > 0 || n0) {
-    f.c0 = f.i0;
+    f.st.c0 = f.i0;
     FvLocKeep(f, n0 && sw == 0, nmb);
     if (f.mb && vgd_hmpi) ScFvSphRows();
   }
@@ -863,7 +832,7 @@ void RadiationVet::ScSweepFvSphLocal() {
   if (lag && ScFvLagEnd(FvLocLag(f, nmb), sw, vgd_fv_nsw)) break;
   }
   f.sw0 = false;
-  f.c0 = vgd_fva_c0 = f.i0;
+  f.st.c0 = vgd_fva_c0 = f.i0;
   if (vgd_fv_check) ScFvLocCheck(&f);
 }
 
