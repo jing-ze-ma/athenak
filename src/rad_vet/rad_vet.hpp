@@ -1568,7 +1568,7 @@ class RadiationVet {
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nb;   // (m, face): neighbour
   DvceArray4D<Real> vgd_fvs_lr;   // the remote neighbours' rows (ScFvSphRows)
   DvceArray3D<Real> vgd_fvs_x1;   // (hi, m, :): the x1 neighbours' shells of each pass
-  DvceArray5D<Real> vgd_fvs_cx;   // chi, S of the band (exp of vgd_cs), made per sweep
+  DvceArray5D<Real> vgd_fvs_cx;   // (m, k, j, i, FVS_*) packed cells, per sweep
   DvceArray4D<Real> vgd_fvs_gt;   // the face angle tables (FvsArea), once per set
   Real vgd_fvs_t = -1.0;
   int vgd_fvs_n = 0;
@@ -1576,6 +1576,7 @@ class RadiationVet {
   void ScFvSphOrder();
   void ScFvSphNb();
   void ScSweepFvSph();
+  void ScFvsCx(const bool loc = false);
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
   void ScFvSphRows();

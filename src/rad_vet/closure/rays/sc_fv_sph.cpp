@@ -71,7 +71,6 @@ struct ScFvSph {
   DvceArray4D<Real> gt;       // the face angle tables (FvsArea)
   DvceArray4D<Real> lg;       // (m, row slot, i, d): the boundary rows of the last sweep
   DvceArray4D<Real> lr;       // (m, row slot, i, d): a remote neighbour's (ScFvSphRows)
-  DvceArray5D<Real> bv;       // a moving gas's beta (VetRayBeta; dop)
   RadiationVet::ScTdK tn;     // I^n (tna: made), the rows at a step's first sweep
   DvceArray2D<Real> dir, x3v;
   DvceArray4D<Real> bmi;
@@ -101,8 +100,7 @@ struct ScFvSph {
   KOKKOS_INLINE_FUNCTION
   void ChiS(const int m, const Real nv[3], const int k, const int j, const int i,
             Real &chi, Real &s) const {
-    FvsChiS(bv, dop, m, k, j, i, nv, cx(m,0,k - ks + wb,j - js + wb,i),
-            cx(m,1,k - ks + wb,j - js + wb,i), chi, s);
+    FvsChiS(cx, dop, m, k - ks + wb, j - js + wb, i, nv, chi, s);
   }
   // the neighbour across the lateral face (a = 1 theta, 2 phi; hi: the cell's high
   // face) of cell (m, k, j): its cell (nk, nj) for chi, S and geometry (mesh indices;
@@ -138,71 +136,78 @@ struct ScFvSph {
             Real &den, Real &ab) const {
     const SolveArgs &x = *px;
     const Real nv[3] = {dir(d,0), dir(d,1), dir(d,2)};
-    const Real vol = x.vol(m,k,j,i);
+    const Real vol = cx(m,k - ks + wb,j - js + wb,i,FVS_V);
     Real chi, s0;
     ChiS(m, nv, k, j, i, chi, s0);
     const Real g = td.In(s0, m, d, k - ks + wb, j - js + wb, i);
-    const Real gc = FvsBudget(x, m, k, j, i, chi, s0);
+    const Real gc = FvsBudget(cx, m, k - ks + wb, j - js + wb, i, chi, s0);
     num = vol*(chi*s0 + td.q*g);
     den = vol*(td.q + chi);
     ab = num;
-    Real fo[6], bo[6];
+    // fo, bo by face q = 2 a + hi (fo = 0: not such a face), the loops unrolled so they
+    // stay in registers (a stack array would go to local memory)
+    Real fo[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, bo[6];
     int no = 0;
-    for (int a = 0; a < 3; ++a) {
-      for (int hi = 0; hi < 2; ++hi) {
-        Real fa[3];
-        const int kf = k + (a == 2)*hi, jf = j + (a == 1)*hi, i_f = i + (a == 0)*hi;
-        FvsArea(x, gt, a, m, kf, jf, i_f, fa);
-        const Real f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
-        if (f == 0.0) continue;
-        int ik = k, ij = j, gk, gj, sl = -1;
-        const int src = (a == 0) ? -1 : Lat(m, a, hi, k, j, ik, ij, gk, gj, sl);
-        if (src == -3) continue;
-        const int inb = i + (a == 0)*(2*hi - 1);
-        const bool sw = (a != 0) || (inb >= is + I0(m) && inb <= ie);   // swept neighbour
-        Real chn = 0.0, sn = 0.0;
-        if (sw) ChiS(m, nv, ik, ij, inb, chn, sn);
-        const Real dx = x.dxf[a](m,kf,jf,i_f);
-        if (f > 0.0) {   // outflow: FvsFace(I) with U = this cell
-          const Real ds = sn - s0, b = sw ? FvsShare(chi, chn, dx, ds, gc) : 0.0;
-          if (b*ds < 0.0) {
-            fo[no] = f;
-            bo[no++] = -b*ds;
-          } else {
-            den += f;
-            num -= f*b*ds;
-          }
-          continue;
-        }
-        Real u;
-        if (a == 0) {
-          u = Up1(m, d, nv, hi, k, j, i, s0);
-        } else if (src == -1) {
-          u = I(m, d, ik, ij, i);
+#pragma unroll
+    for (int q = 0; q < 6; ++q) {
+      const int a = q/2, hi = q % 2;
+      Real fa[3];
+      const int kf = k + (a == 2)*hi, jf = j + (a == 1)*hi, i_f = i + (a == 0)*hi;
+      FvsArea(x, gt, a, m, kf, jf, i_f, fa);
+      const Real f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
+      if (f == 0.0) continue;
+      int ik = k, ij = j, gk, gj, sl = -1;
+      const int src = (a == 0) ? -1 : Lat(m, a, hi, k, j, ik, ij, gk, gj, sl);
+      if (src == -3) continue;
+      const int inb = i + (a == 0)*(2*hi - 1);
+      const bool sw = (a != 0) || (inb >= is + I0(m) && inb <= ie);   // swept neighbour
+      Real chn = 0.0, sn = 0.0;
+      if (sw) ChiS(m, nv, ik, ij, inb, chn, sn);
+      const Real dx = x.dxf[a](m,kf,jf,i_f);
+      if (f > 0.0) {   // outflow: FvsFace(I) with U = this cell
+        const Real ds = sn - s0, b = sw ? FvsShare(chi, chn, dx, ds, gc) : 0.0;
+        if (b*ds < 0.0) {
+          fo[q] = f;
+          bo[q] = -b*ds;
+          ++no;
         } else {
-          u = (src == -2) ? FvsSeamIn(wl, mp, m3, w3, wint, lr, m, m, gk, gj, sl, i, d)
-                          : FvsSeamIn(wl, mp, m3, w3, wint, lg, src, m, gk, gj, sl, i, d);
+          den += f;
+          num -= f*b*ds;
         }
-        Real v = u;
-        if (sw) {
-          const Real ds = s0 - sn, gu = FvsBudget(x, m, ik, ij, inb, chn, sn);
-          v = FvsFace(u, FvsShare(chn, chi, dx, ds, gu), ds);
-        }
-        num -= f*v;
-        ab -= f*v;
+        continue;
       }
+      Real u;
+      if (a == 0) {
+        u = Up1(m, d, nv, hi, k, j, i, s0);
+      } else if (src == -1) {
+        u = I(m, d, ik, ij, i);
+      } else {
+        u = (src == -2) ? FvsSeamIn(wl, mp, m3, w3, wint, lr, m, m, gk, gj, sl, i, d)
+                        : FvsSeamIn(wl, mp, m3, w3, wint, lg, src, m, gk, gj, sl, i, d);
+      }
+      Real v = u;
+      if (sw) {
+        const Real ds = s0 - sn,
+                   gu = FvsBudget(cx, m, ik - ks + wb, ij - js + wb, inb, chn, sn);
+        v = FvsFace(u, FvsShare(chn, chi, dx, ds, gu), ds);
+      }
+      num -= f*v;
+      ab -= f*v;
     }
     // the faces where S falls: linear I - bo while I >= 2 bo, else I/2
     bool cut[6] = {false, false, false, false, false, false};
     for (int it = 0; it <= no; ++it) {
       Real nm = num, dn = den;
-      for (int q = 0; q < no; ++q) {
+#pragma unroll
+      for (int q = 0; q < 6; ++q) {
+        if (fo[q] == 0.0) continue;
         dn += cut[q] ? 0.5*fo[q] : fo[q];
         nm += cut[q] ? 0.0 : fo[q]*bo[q];
       }
       bool more = false;
-      for (int q = 0; q < no; ++q) {
-        if (!cut[q] && nm < 2.0*bo[q]*dn) {
+#pragma unroll
+      for (int q = 0; q < 6; ++q) {
+        if (fo[q] != 0.0 && !cut[q] && nm < 2.0*bo[q]*dn) {
           cut[q] = true;
           more = true;
         }
@@ -419,6 +424,54 @@ void RadiationVet::ScFvSphNb() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvsCx
+//! \brief vgd_fvs_cx once per sweep (both frames): chi, S of the band (the cells read
+//! them for up to 6 neighbours and every direction) and each cell's face area sum
+
+void RadiationVet::ScFvsCx(const bool loc) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  Kokkos::realloc(Kokkos::WithoutInitializing, vgd_fvs_cx, vgd_cs.extent(0),
+                  vgd_cs.extent(2), vgd_cs.extent(3), vgd_cs.extent(4), FVS_NC);
+  auto cs = vgd_cs;
+  auto cx = vgd_fvs_cx;
+  auto bf = vray_bf;
+  auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
+  const SolveArgs *pa = DevArgs(MakeArgs(), 3);
+  const int ok = indcs.ks - vgd_w, oj = indcs.js - vgd_w;
+  const bool dop = cln_feedback && bf.extent_int(0) > 0;
+  par_for("vet_fvs_cx", vgd_cur, 0, cx.extent_int(0) - 1, 0, cx.extent_int(1) - 1,
+          0, cx.extent_int(2) - 1, 0, cx.extent_int(3) - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int km = k + ok, jm = j + oj;
+    cx(m,k,j,i,FVS_CHI) = exp(cs(m,0,k,j,i));
+    cx(m,k,j,i,FVS_S) = exp(cs(m,1,k,j,i));
+    const bool in = km >= 0 && jm >= 0 && km + 1 < pa->area[2].extent_int(1) &&
+                    jm + 1 < pa->area[1].extent_int(2) &&
+                    i + 1 < pa->area[0].extent_int(3);
+    cx(m,k,j,i,FVS_A) = in ? FvsAreaSum(*pa, m, km, jm, i) : 1.0;
+    cx(m,k,j,i,FVS_V) = in ? pa->vol(m,km,jm,i) : 1.0;
+    Real b[3] = {0.0, 0.0, 0.0}, b2 = 0.0;
+    if (dop && in && km < bf.extent_int(2) && jm < bf.extent_int(3) &&
+        i < bf.extent_int(4)) {
+      for (int c = 0; c < 3; ++c) b[c] = bf(m,c,km,jm,i);
+      if (loc) {   // ScFvLoc::Gam's sums, same order
+        Real e[3][3];
+        LocalBasis(x2v(m,jm), x3v(m,km), e);
+        for (int c = 0; c < 3; ++c) {
+          b[c] = e[c][0]*bf(m,0,km,jm,i) + e[c][1]*bf(m,1,km,jm,i) +
+                 e[c][2]*bf(m,2,km,jm,i);
+          b2 += b[c]*b[c];
+        }
+      } else {     // ScGam's
+        b2 = b[0]*b[0] + b[1]*b[1] + b[2]*b[2];
+      }
+    }
+    for (int c = 0; c < 3; ++c) cx(m,k,j,i,FVS_B+c) = b[c];
+    cx(m,k,j,i,FVS_Q) = 1.0 - b2;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScSweepFvSph
 //! \brief one FV-DO sweep of every direction on sp: inward pass, outward pass, one
 //! launch per level over a contiguous slice of the level-sorted nodes
@@ -437,25 +490,14 @@ void RadiationVet::ScSweepFvSph() {
   if (!lack.empty()) RadVetFatal("<rad_vet>/ray_fv on sp (study) needs:" + lack);
   if (vgd_fvs_alpha != vgd_alpha || vgd_fvs_off[0].empty()) ScFvSphOrder();
   ScFvSph f;
-  f.bv = vray_bf;
   f.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   f.tn = ScTd();
   f.tn.q = 1.0;
   f.tna = vgd_tds.is_allocated();
   f.vi = vgd_i;
   f.td = ScTd();
-  // chi, S of the band once per sweep (the cells read them for up to 6 neighbours and
-  // every direction)
-  Kokkos::realloc(Kokkos::WithoutInitializing, vgd_fvs_cx, vgd_cs.extent(0), 2,
-                  vgd_cs.extent(2), vgd_cs.extent(3), vgd_cs.extent(4));
-  auto cs = vgd_cs;
-  auto cx = vgd_fvs_cx;
-  par_for("vet_fvs_cx", vgd_cur, 0, cx.extent_int(0) - 1, 0, 1, 0, cx.extent_int(2) - 1,
-          0, cx.extent_int(3) - 1, 0, cx.extent_int(4) - 1,
-  KOKKOS_LAMBDA(const int m, const int v, const int k, const int j, const int i) {
-    cx(m,v,k,j,i) = exp(cs(m,v,k,j,i));
-  });
-  f.cx = cx;
+  ScFvsCx();
+  f.cx = vgd_fvs_cx;
   f.gt = vgd_fvs_gt;
   f.iw = iw;
   f.dir = vgd_dir;
