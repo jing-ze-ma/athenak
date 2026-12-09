@@ -1394,11 +1394,15 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     if (derived_var.extent(4) <= 1)
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
+    auto cs_ = pm->pmb_pack->pradvet->cln_s;   // (FVPHYS study: the rays' J and H/J)
     par_for("vet_gw_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      for (int c = 0; c < 5; ++c) {
-        dv(m,i_dv+c,k,j,i) = 0.0;
+      dv(m,i_dv,k,j,i) = cs_(m,radvet::CLN_JR,k,j,i);
+      for (int c = 0; c < 3; ++c) {
+        dv(m,i_dv+1+c,k,j,i) = cs_(m,radvet::CLN_HP+c,k,j,i) +
+                               cs_(m,radvet::CLN_HM+c,k,j,i);
       }
+      dv(m,i_dv+4,k,j,i) = 0.0;
     });
     i_dv += 5;
   }
