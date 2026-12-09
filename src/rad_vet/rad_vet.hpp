@@ -36,6 +36,7 @@
 class Driver;
 
 namespace radvet {
+inline DvceArray5D<Real> *fvp_i = nullptr;   // FVPHYS study output
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
