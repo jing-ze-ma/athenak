@@ -89,9 +89,14 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 #define VET_VGD_CUDA_LB 0
 #endif
 #endif
-// the same for the interior / edge split launches (vgd_mid, MPI sweeps); 0 = ScShellPol
+// the same for the interior / edge split launches (vgd_mid, MPI sweeps); 0 = ScShellPol,
+// 2 = <128, 5> on A100 / H100 / H200 / GH200 (t9l62-like 2 A100: -2.7 %, same bits)
 #ifndef VET_VGD_CUDA_LBS
+#if defined(KOKKOS_ARCH_AMPERE80) || defined(KOKKOS_ARCH_HOPPER90)
+#define VET_VGD_CUDA_LBS 2
+#else
 #define VET_VGD_CUDA_LBS 0
+#endif
 #endif
 template <unsigned T, unsigned B>
 inline auto ScLbPol(const DevExeSpace &ex, const int a, const int b) {
