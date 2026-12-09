@@ -791,7 +791,8 @@ void RadiationVet::ScSweepFvSph() {
       par_for("vet_fvs_x1pack", vgd_cur, 0, nmb - 1, 0, n - 1, 0, nn - 1,
       KOKKOS_LAMBDA(const int m, const int d, const int t) {
         if ((f.xf(m) >> 3) == lp) {
-          x1b(m,d*nn + t) = f.I(m, d, f.ks + t/f.n2, f.js + t % f.n2, isrc);
+          x1b(m,d*nn + t) = f.o2 ? f.st.V(m, 0, d, f.ks + t/f.n2, f.js + t % f.n2, isrc + p)
+                                 : f.I(m, d, f.ks + t/f.n2, f.js + t % f.n2, isrc);
         }
       });
       ScFvsX1Take(p == 1, lx, n);
