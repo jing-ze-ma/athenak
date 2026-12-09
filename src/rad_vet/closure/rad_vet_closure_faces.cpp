@@ -298,18 +298,19 @@ void RadiationVet::RayFaceSums() {
   // cell (kl, jl, il) (across the block's own periodic wrap the image, as the sweep); v
   // off the key, at the cut and below, at the top
   const bool fvs = vgd_fv && x.sph;
-  const int fvi = is + vgd_scut, fn2 = je - js + 1, fn3 = ke - ks + 1;
+  const int fn2 = je - js + 1, fn3 = ke - ks + 1;
   auto bv_ = vray_bf;
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   auto lg_ = vgd_fvs_lg;
   auto cx_ = vgd_fvs_cx;   // this build's chi, S (made by the sweep)
   auto hl_ = vgd_hloc;
+  auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   auto lr_ = vgd_fvs_lr;
   auto nb_ = vgd_fvs_nb;
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
                                   const int d, const Real f, const Real v) {
-    if (!fvs || il < fvi || i > ie) return v;
+    if (!fvs || il < is + ((lcv_(m) > 0) ? lcv_(m) : 0) || i > ie) return v;
     const SolveArgs &x = *px;
     const bool wk = kl < ks && hl_(8*m + 1) == m, wj = jl < js && hl_(8*m + 3) == m;
     const int kw = wk ? ke : kl, jw = wj ? je : jl;
@@ -358,7 +359,7 @@ void RadiationVet::RayFaceSums() {
     // a lateral block face (or periodic seam), swept shells: the sweep's lagged rows on
     // both sides, the neighbour row's (inflow, through the wall map; a remote one's
     // received copy) or this row's, which the neighbour read (outflow)
-    const bool seam = (i >= fvi && i <= ie) &&
+    const bool seam = (i >= is + ((lcv_(m) > 0) ? lcv_(m) : 0) && i <= ie) &&
                       ((dir == 1) ? (j == js && nb_(m,0)) : (k == ks && nb_(m,2)));
     const int sl = (dir == 1) ? k - ks : 2*fn3 + j - js;
     const int nl = seam ? hl_(8*m + ((dir == 1) ? 3 : 1)) : -1;
