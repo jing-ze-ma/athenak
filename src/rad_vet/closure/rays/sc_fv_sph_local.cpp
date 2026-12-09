@@ -77,7 +77,7 @@ struct ScFvLoc {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
   DvceArray5D<Real> cx, iw;   // the band's packed cells (vgd_fvs_cx, FVS_*)
-  DvceArray2D<Real> at, x1f, x2f, x3f;
+  DvceArray2D<Real> at, x1f, x1v, x2f, x3f;
   DvceArray3D<Real> tj;   // (m, j, :) sin, cos of x2f
   DvceArray4D<Real> dxf[3];   // (SolveArgs dxf: the cell-centre distances across faces)
   RadiationVet::ScTdK tn;   // I^n (tna: made)
@@ -99,7 +99,7 @@ struct ScFvLoc {
   // is the block's own (one block in phi: cyclic, else an open march)
   bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
   bool o2a = false, mb = false, c3 = true;
-  Real iemit = 0.0, ihi = 0.0, ic = 1.0;
+  Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   KOKKOS_INLINE_FUNCTION
   Real &I(const int m, const int d, const int k, const int j, const int i) const {
@@ -298,7 +298,11 @@ struct ScFvLoc {
     const int sr = (u > 0.0) ? 1 : -1, iu = i - sr, iuu = i - 2*sr, idn = i + sr;
     const bool hd = Swept(m, idn), ha = Swept(m, iuu);
     Real b2 = hd ? B2(m, d, 0, ch, k, j, idn, k, j, i + (sr > 0)) : 0.0, ps = x - b2*sc;
-    if (hd) c[0] = 0.5*b2*(Sd(m, d, k, j, idn) - sc);
+    if (hd) {
+      const Real rf = x1f(m,i+(sr > 0)), cd = Cs(m, FVS_CHI, k, j, idn)*Gam(m, d, k, j, idn);
+      c[0] = FvsTauShare(ch*fabs(rf - x1v(m,i)), cd*fabs(rf - x1v(m,idn)), tau0)*b2*
+             (Sd(m, d, k, j, idn) - sc);
+    }
     if (o2s && Swept(m, iu)) {
       const Real pu = I(m, d, k, j, iu) - b2*Sd(m, d, k, j, iu);
       const Real puu = ha ? I(m, d, k, j, iuu) - b2*Sd(m, d, k, j, iuu) : 0.0;
@@ -774,6 +778,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.x2f = pmy_pack->pcoord->xx2f;
   f.x3f = pmy_pack->pcoord->xx3f;
   const SolveArgs xa = MakeArgs();
+  f.x1v = xa.x1v;
   for (int a = 0; a < 3; ++a) f.dxf[a] = xa.dxf[a];
   f.is = indcs.is; f.ie = indcs.ie; f.js = indcs.js; f.je = indcs.je;
   f.ks = indcs.ks; f.ke = indcs.ke;
@@ -797,6 +802,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.tn = f.td;
   f.tn.q = 1.0;
   f.tna = vgd_tds.is_allocated();
+  f.tau0 = vgd_fv_tau0;
   f.o2s = vgd_fv_o2s;
   f.o2a = vgd_fv_o2a;
   const int nmb = pmy_pack->nmb_thispack;
