@@ -221,8 +221,9 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
 //! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
-//! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger
-//! and F_phi stays bounded.  diag = false (VelocityUpdate's per-pass rows): the same
+//! dF = -w R d (HrRingSums, exact and layout-invariant), or (lz_return = star) all gas
+//! as one rigid rotation (lz_spin), so L_z is exact with no ledger; F_phi is bounded by
+//! flux_cone.  diag = false (VelocityUpdate's per-pass rows): the same
 //! rows without the printed momentum sums (no reduction, no print)
 
 void RadiationVet::HrCellFlux(const int e, const bool diag) {
@@ -240,10 +241,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
+  const bool str = cln_lzstar;   // (lz_return = star: the thin share's L_z to lz_spin)
+  const bool rng = (x.cub || x.sph) && !str;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
-  const bool lzx = diag && rng;   // (lz_spin's L_z per cell)
+  const bool lzx = diag && (x.cub || x.sph);   // (lz_spin's L_z per cell)
   auto lx = lzx ? ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
                                                  u0.extent_int(3), u0.extent_int(4))
                 : DvceArray4D<Real>();
@@ -326,7 +328,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
         ps += a;
         pa += fabs(a);
-        if (c == 2 && x.sph) {
+        if (c == 2 && str && lzx) {
+          lx(m,k,j,i) = -x.x1v(m,i)*x.tg(m,2,j)*CellVolume(x, m, k, j, i)*df*h*dd;
+        } else if (c == 2 && rng) {
           HrRingPut(x, rg, q, m, k, j, i, w, x.x1v(m,i)*x.tg(m,2,j), df);
         }
       }
@@ -379,7 +383,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
       if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
+      if (b == 2 && str && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
+      if (b == 2 && rng) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
     }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
@@ -433,7 +438,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     if (!cut) return;
     if (lzx) {
       Real qf[3][3];
-      lx(m,k,j,i) = !x.cub ? a*x.x1v(m,i)*x.tg(m,2,j)*d[2] :
+      lx(m,k,j,i) += !x.cub ? a*x.x1v(m,i)*x.tg(m,2,j)*d[2] :
           a*CsFrame(x, m, k, j, i, qf)*(qf[2][0]*d[0] + qf[2][1]*d[1] + qf[2][2]*d[2]);
     }
     ToHydroFrame(x, m, k, j, i, d);
@@ -442,6 +447,15 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   if (diag) {
     cln_lzx = lzx ? SumCells(lx) : 0.0;
     FluxConeBook(fx, true);
+    // (lz_return = star moves L_z across the star: its rate beside the radiation's loss)
+    const int cyc = pmy_pack->pmesh->ncycle;
+    if (str && (cyc == 10 || (cyc > 0 && cyc % 1000 == 0)) && cln_feedback &&
+        !cln_vzero && t2_solve != VET_T2S_STAGE1 && global_variable::my_rank == 0) {
+      std::printf("### NOTE cycle %d: <rad_vet>/lz_return = star moves L_z to the whole "
+                  "gas at %.3e (with flux_cone's); the radiation's L_z leaves through "
+                  "the x1 faces at %.3e%s\n", cyc, cln_lzx/h, cln_lzrf,
+                  cln_lzro ? "" : " (not measured on this mesh)");
+    }
   }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
