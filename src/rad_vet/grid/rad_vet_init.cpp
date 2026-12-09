@@ -249,6 +249,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.ebath[0] = iebath_x1min;
   x.ebath[1] = iebath_x1max;
   for (int s = 0; s < 2; ++s) x.ebath[s] *= (bc[s] != VET_IBC_OUTFLOW);
+  x.hin = vgd_hin;
   x.use_beam = (ibm_n > 0);
   x.feedback = cln_feedback;
   x.vzero = cln_vzero;
