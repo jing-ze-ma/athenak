@@ -121,11 +121,10 @@ void RadiationVet::ScSweepFv() {
       const int k0 = std::max(0, lv - m1 - n2 + 2), k1 = std::min(n3 - 1, lv);
       const int j0 = std::max(0, lv - k1 - m1 + 1);
       const int nj = std::min(n2 - 1, lv - k0) - j0 + 1;
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, (k1 - k0 + 1)*nj),
-      [&](const int t) {
+      for (int t = tm.team_rank(); t < (k1 - k0 + 1)*nj; t += tm.team_size()) {
         const int a3 = k0 + t/nj, a2 = j0 + t % nj;
         f.Cell(d, lv - a2 - a3, a2, a3);
-      });
+      }
       tm.team_barrier();
     }
   });
