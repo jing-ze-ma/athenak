@@ -474,13 +474,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (af == "hydro") {
         Mesh *pm = pmy_pack->pmesh;
         hydro::Hydro *ph = pmy_pack->phydro;
-        if (ph == nullptr || pm->use_cubed_sphere || pm->multilevel || pm->layered ||
+        if (ph == nullptr || pm->use_cubed_sphere || pm->multilevel ||
             pin->GetString("time","integrator") != "rk2" ||
             (ph->rsolver_method != Hydro_RSolver::advect &&
              ph->rsolver_method != Hydro_RSolver::hllc &&
              ph->rsolver_method != Hydro_RSolver::lhllc)) {
           RadVetFatal("<rad_vet>/advect_face = hydro needs <hydro> with rsolver = hllc, "
-                      "lhllc or advect, rk2, and a Cartesian or spherical-polar mesh of one level");
+                      "lhllc or advect, rk2, and a Cartesian or spherical-polar mesh "
+                      "without SMR");
         }
         auto &id = pm->mb_indcs;
         const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;
