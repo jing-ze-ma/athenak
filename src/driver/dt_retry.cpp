@@ -763,11 +763,12 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   static const char *whys[] = {"?", "NON-CONVERGED", "resid>implicit_resid_fatal",
                                "masked_resid>implicit_resid_fatal_masked", "eint<=0",
                                "?", "vkick", "floor_pay_unpaid", "efloor_column",
-                               "forced", "closure_redo", "flux_cone_turn"};
+                               "forced", "closure_redo", "flux_cone_turn",
+                               "write_back_closure"};
   // (10: ClosureRedo prints its own line; the step is not retried for a failure)
   if (global_variable::my_rank == 0 && why != 10) {
     std::cout << "DT_RETRY cycle=" << pm->ncycle << " t=" << pm->time << " dt " << dto
-              << " -> " << dtn << " reason=" << whys[std::min(std::max(why, 0), 11)]
+              << " -> " << dtn << " reason=" << whys[std::min(std::max(why, 0), 12)]
               << " resid=";
     if (std::isfinite(res)) {std::cout << res;} else {std::cout << "nonfinite";}
     std::cout << " cut " << ncut_ << std::endl;
