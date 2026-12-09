@@ -344,6 +344,10 @@ constexpr int VET_T2_NVET = 10;
 // sdirk2 slope: int32 have, int32 nch, Real pred2_dt, dt_prev, vprev; nch slabs
 // (K1, ipred2, vet_prev) behind the predictor slabs
 constexpr char kVetTime2RstMagic[8] = {'M', '1', 'T', 'I', 'M', 'E', '2', 'A'};
+// (independent I/O: then one RstBox per channel, its fill bits and the box (k, j, i) of
+// its other cells on every MeshBlock; the record holds the boxes alone, nch counting its
+// whole slabs, and the reader refills the rest: the same channels, fewer bytes)
+struct RstBox {std::uint64_t f; std::int32_t lo[3], hi[3];};
 // implicit_one_pass > 0: 9 Reals (last two contractions, solve counters)
 constexpr char kVetOnePassRstMagic[8] = {'M', '1', 'O', 'N', 'E', 'P', '0', '1'};
 // implicit_mr_every / vet_sc_every > 1: multi-rate window and tensor cadence, 10 Reals
