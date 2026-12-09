@@ -810,7 +810,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
                               0.0) : 0.0;
-    return 0.25*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
+    return x.hin(m,k,j)*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_REFLECT) return 0.0;
@@ -820,7 +820,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)
                        : 0.0;
-    return -0.25*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
+    return -x.hin(m,k,j)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
   // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);

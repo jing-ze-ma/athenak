@@ -298,6 +298,7 @@ struct SolveArgs {
   int bc[6];                   // boundary types x1min, x1max, ..., x3max
   DvceArray2D<BoundaryFlag> mbc;  // boundary flags of the six faces of each MeshBlock
   Real ebath[6];               // boundary bath energy densities
+  DvceArray3D<Real> hin;       // a bath's incoming flux over c ebath (ScHalfSum)
   Real iflux[2];               // imposed fluxes of x1 flux faces, x1min/max
   DvceArray3D<Real> ifx2[2];   // imposed fluxes of x2 flux faces (m, k, i), x2min/max
   bool use_beam;
