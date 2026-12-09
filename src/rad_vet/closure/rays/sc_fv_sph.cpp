@@ -63,6 +63,14 @@ Real NdotA(const Real n0, const Real n1, const Real n2, const Real a[3]) {
   return (fabs(f) > 1.0e-12*(fabs(a[0]) + fabs(a[1]) + fabs(a[2]))) ? f : 0.0;
 }
 
+// second order (ray_fv_o2s): a cell's outflow faces (coefficient a, corrections c at the
+// iterate x, h, codes br, the face fc = 2 axis + hi) for the shared cut and solve
+struct FvsOut {
+  int no = 0;
+  Real x = 0.0, a[6], c[6], h[6];
+  int br[6], fc[6];
+};
+
 // the FV-DO cell rule on sp (one MeshBlock, m = 0)
 struct ScFvSph {
   RadiationVet::ScIView vi;
@@ -83,11 +91,12 @@ struct ScFvSph {
   DvceArray1D<int> lc, xf;    // vgd_lcv (the block's cut), vgd_x1f (its x1 level, ends)
   DvceArray3D<Real> xr;       // (hi, m, :): the x1 neighbour's boundary shell, each pass's
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> nb;   // vgd_fvs_nb
+  FvStore st;                 // o2: the stored face values (axis, low face (k, j, i))
   const SolveArgs *px = nullptr;
   Kokkos::Array<int, 4> bmr;
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, bmn = 0;
   int n2 = 0, n3 = 0;
-  bool emi = false, wint = false, dop = false, tna = false;
+  bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0;
 
   // the first swept shell of block m (local; n1: none)
@@ -129,13 +138,61 @@ struct ScFvSph {
     }
     return (nl >= 0) ? nl : -2;
   }
+  // cell (m, k, j, i) is in the block and swept
+  KOKKOS_INLINE_FUNCTION
+  bool In(const int m, const int k, const int j, const int i) const {
+    return k >= ks && k <= ke && j >= js && j <= je && i >= is + I0(m) && i <= ie;
+  }
+  // o2: the limited slope / 2 of psi = I - S on the outflow face hi along a of cell
+  // (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU when U's
+  // far face also flows into U), D across the face at the iterate (Ip); none across a
+  // seam, block or x1 face
+  KOKKOS_INLINE_FUNCTION
+  Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
+             const int k, const int j, const int i, const Real ps, int &br) const {
+    const int s = 2*hi - 1, dk = (a == 2)*s, dj = (a == 1)*s, di = (a == 0)*s;
+    const int sk = (a == 2)*(s < 0), sj = (a == 1)*(s < 0), si = (a == 0)*(s < 0);
+    br = 0;
+    Real fa[3], chi, sc;
+    FvsArea(*px, gt, a, m, k + sk, j + sj, i + si, fa);
+    if (!In(m, k - dk, j - dj, i - di) || !(s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0)) {
+      return 0.0;
+    }
+    ChiS(m, nv, k - dk, j - dj, i - di, chi, sc);
+    const Real pu = I(m, d, k - dk, j - dj, i - di) - sc;
+    FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
+    const bool ha = In(m, k - 2*dk, j - 2*dj, i - 2*di) &&
+                    s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
+    const bool hd = In(m, k + dk, j + dj, i + di);
+    Real puu = 0.0, pd = 0.0;
+    if (ha) {
+      ChiS(m, nv, k - 2*dk, j - 2*dj, i - 2*di, chi, sc);
+      puu = I(m, d, k - 2*dk, j - 2*dj, i - 2*di) - sc;
+    }
+    if (hd) {
+      ChiS(m, nv, k + dk, j + dj, i + di, chi, sc);
+      pd = Ip(m, d, k + dk, j + dj, i + di, sc) - sc;
+    }
+    return 0.5*FvLim(ps - pu, pu - puu, ha, pd - ps, hd, br);
+  }
+  // a cell not swept yet in this sweep: I in place; at a build's first sweep (vgd_i
+  // holds no earlier build) I^n (S where unstored; before I^n exists S)
+  KOKKOS_INLINE_FUNCTION
+  Real Ip(const int m, const int d, const int k, const int j, const int i,
+          const Real s0) const {
+    if (!sw0) return I(m, d, k, j, i);
+    return tna ? tn.In(s0, m, d, k - ks + wb, j - js + wb, i) : s0;
+  }
   // num, den of cell (m, k, j, i), direction d: I = num/den; ab = sum of the terms. Faces
   // between swept cells take FvsFace (rays/sc_fv_sph.hpp), the cut and the mesh's x1
   // faces first order; an outflow face where S falls is max(I + b ds, I/2): solved by
-  // switching those faces to I/2 while I < 2 b |ds| (I only falls, at most 6 switches)
+  // switching those faces to I/2 while I < 2 b |ds| (I only falls, at most 6 switches).
+  // o2 (second order, the shared cut and solve, Out): num = source + inflow (the upwind
+  // stored face values), den = V (q + chi), the outflow faces in o: c = (S_D - S)/2 + the
+  // limited slope / 2, face = x where no swept D (x1 faces, the cut, the top)
   KOKKOS_INLINE_FUNCTION
   void Cell(const int m, const int d, const int k, const int j, const int i, Real &num,
-            Real &den, Real &ab) const {
+            Real &den, Real &ab, FvsOut *o = nullptr) const {
     const SolveArgs &x = *px;
     const Real nv[3] = {dir(d,0), dir(d,1), dir(d,2)};
     const Real vol = x.vol(m,k,j,i);
@@ -148,13 +205,14 @@ struct ScFvSph {
     ab = num;
     Real fo[6], bo[6];
     int no = 0;
+    if (o2) o->x = Ip(m, d, k, j, i, s0);
     for (int a = 0; a < 3; ++a) {
       for (int hi = 0; hi < 2; ++hi) {
         Real fa[3];
         const int kf = k + (a == 2)*hi, jf = j + (a == 1)*hi, i_f = i + (a == 0)*hi;
         FvsArea(x, gt, a, m, kf, jf, i_f, fa);
         const Real f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
-        if (f == 0.0) continue;
+        if (f == 0.0 && !(o2 && hi)) continue;   // (o2: its low cell stores x there)
         int ik = k, ij = j, gk, gj, sl = -1;
         const int src = (a == 0) ? -1 : Lat(m, a, hi, k, j, ik, ij, gk, gj, sl);
         if (src == -3) continue;
@@ -163,6 +221,17 @@ struct ScFvSph {
         Real chn = 0.0, sn = 0.0;
         if (sw) ChiS(m, nv, ik, ij, inb, chn, sn);
         const Real dx = x.dxf[a](m,kf,jf,i_f);
+        if (!(f < 0.0) && o2) {
+          Real c = (sw && f > 0.0) ? 0.5*(sn - s0) : 0.0;
+          int br = 0;
+          if (sw && f > 0.0) c += Slope(m, d, nv, a, hi, k, j, i, o->x - s0, br);
+          o->a[o->no] = f;
+          o->c[o->no] = c;
+          o->h[o->no] = 0.5;
+          o->br[o->no] = br;
+          o->fc[o->no++] = 2*a + hi;
+          continue;
+        }
         if (f > 0.0) {   // outflow: FvsFace(I) with U = this cell
           const Real ds = sn - s0, b = sw ? FvsShare(chi, chn, dx, ds, gc) : 0.0;
           if (b*ds < 0.0) {
@@ -175,7 +244,9 @@ struct ScFvSph {
           continue;
         }
         Real u;
-        if (a == 0) {
+        if (o2 && sw && (a == 0 || src == -1)) {   // the upwind cell's stored value
+          u = st.V(m, a, d, kf, jf, i_f);
+        } else if (a == 0) {
           u = Up1(m, d, nv, hi, k, j, i, s0);
         } else if (src == -1) {
           u = I(m, d, ik, ij, i);
@@ -184,7 +255,7 @@ struct ScFvSph {
                           : FvsSeamIn(wl, mp, m3, w3, wint, lg, src, m, gk, gj, sl, i, d);
         }
         Real v = u;
-        if (sw) {
+        if (sw && !o2) {
           const Real ds = s0 - sn, gu = FvsBudget(x, m, ik, ij, inb, chn, sn);
           v = FvsFace(u, FvsShare(chn, chi, dx, ds, gu), ds);
         }
@@ -192,6 +263,7 @@ struct ScFvSph {
         ab -= f*v;
       }
     }
+    if (o2) return;
     // the faces where S falls: linear I - bo while I >= 2 bo, else I/2
     bool cut[6] = {false, false, false, false, false, false};
     for (int it = 0; it <= no; ++it) {
@@ -212,6 +284,36 @@ struct ScFvSph {
         den = dn;
         break;
       }
+    }
+  }
+  // o2: the cuts (FvCut), the cell solve with (iii) (FvLow), I and the stored faces
+  KOKKOS_INLINE_FUNCTION
+  void Out(const int m, const int d, const int k, const int j, const int i, const Real rin,
+           const Real base, FvsOut &o) const {
+    FvCut(o.no, o.x, rin, o.a, o.h, o.c, o.br);
+    Real x = 0.0;
+    for (int it = 0; it <= o.no; ++it) {
+      Real nm = rin, dn = base;
+      for (int q = 0; q < o.no; ++q) {
+        nm -= o.a[q]*o.c[q];
+        dn += o.a[q]*(1.0 + FvBeta(o.br[q], o.h[q]));
+      }
+      x = nm/dn;
+      bool bad = false;
+      for (int q = 0; q < o.no; ++q) {
+        if (FvLow(x, FvBeta(o.br[q], o.h[q]), o.c[q])) {
+          o.c[q] = 0.0;
+          o.br[q] = 2;
+          bad = true;
+        }
+      }
+      if (!bad) break;
+    }
+    vi(m,d,k - ks + wb,j - js + wb,i) = x;
+    for (int q = 0; q < o.no; ++q) {
+      const int a = o.fc[q]/2, hi = o.fc[q] % 2;
+      st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi) =
+          o.c[q] + (1.0 + FvBeta(o.br[q], o.h[q]))*x;
     }
   }
   // the inflow through the r face hi of cell (m, k, j, i): at a block's x1 face the x1
@@ -485,6 +587,8 @@ void RadiationVet::ScSweepFvSph() {
   f.iemit = VetBathLo();
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   f.ic = 1.0/c_light;
+  f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
+  if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays
   // between builds): those of the last sweep, at a step's first sweep (a new time; a
@@ -526,6 +630,7 @@ void RadiationVet::ScSweepFvSph() {
   // most; each later sweep reads the last one's rows), else one
   const int nsw = (vgd_fv_tol > 0.0) ? vgd_fv_nsw : 1;
   for (int sw = 0; sw < nsw; ++sw) {
+  f.sw0 = (sw == 0);
   if (sw > 0) {
     ScFvSphKeep();
     if (vgd_hmpi) ScFvSphRows();
@@ -572,16 +677,31 @@ void RadiationVet::ScSweepFvSph() {
           f.vi(m,d,kb,jb,i) = f.td.In(s0, m, d, kb, jb, i);
           return;
         }
+        if (f.o2) {
+          FvsOut o;
+          f.Cell(m, d, k, j, i, num, den, ab, &o);
+          f.Out(m, d, k, j, i, num, den, o);
+          return;
+        }
         f.Cell(m, d, k, j, i, num, den, ab);
         f.vi(m,d,kb,jb,i) = num/den;
       });
     }
     }
   }
+  if (f.o2 && !(f.td.q < 0.0)) vgd_fva_c0 = vray_icut;
   if (f.td.q < 0.0 || !(vgd_fv_tol > 0.0 || vgd_fv_check)) break;
+  // o2: the rows as they would be kept (stored face values, ScFvSphKeep into lo)
+  DvceArray4D<Real> lo;
+  if (f.o2) {
+    lo = DvceArray4D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "vet_fvs_lo"),
+                           nmb, ns, f.ie + 1, n);
+    ScFvSphKeep(&lo);
+  }
   auto lg = f.lg;
   auto vi = f.vi;
   const int w = f.wb, n2 = f.n2, n3 = f.n3;
+  const bool o2 = f.o2;
   const Real lag = FvsRowLag(nmb, 2*(n2 + n3), i0, f.ie, n,
   KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &wt, Real &v,
                 Real &o) {
@@ -589,7 +709,7 @@ void RadiationVet::ScSweepFvSph() {
     int a, kb, jb;
     FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
     wt = f.dir(d,3);
-    v = vi(m,d,kb + w,jb + w,i);
+    v = o2 ? lo(m,s,i,d) : vi(m,d,kb + w,jb + w,i);
     o = lg(m,s,i,d);
   });
   if (ScFvLagEnd(lag, sw, nsw)) break;
@@ -690,18 +810,37 @@ bool RadiationVet::ScFvLagEnd(Real lag, const int sw, const int nsw) {
 //! \brief after a build's face sums (TraceRays): the boundary rows of this sweep, the
 //! next sweep's lagged block-face inflows (RayFaceSums read the rows this sweep read)
 
-void RadiationVet::ScFvSphKeep() {
+void RadiationVet::ScFvSphKeep(DvceArray4D<Real> *to) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n2 = id.nx2, n3 = id.nx3, w = vgd_w, n = vgd_n, ns = 2*(n2 + n3);
-  auto lg = vgd_fvs_lg;
+  auto lg = to ? *to : vgd_fvs_lg;
   auto vi = vgd_i;
   auto lc = vgd_lcv;
+  auto xf = vgd_x1f;
+  // o2: a direction leaving the row through the block face keeps its stored face value
+  // (what the neighbour and the face sums read), the others the row's I (read only
+  // through a wall map's direction image)
+  FvStore st;
+  const bool o2 = vgd_fv_o2s;
+  if (o2) ScFvStore(&st, 3, 1);
+  const SolveArgs *px = DevArgs(MakeArgs(), 3);
+  auto gt = vgd_fvs_gt;
+  auto dir = vgd_dir;
   par_for("vet_fvs_keep", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, ns - 1,
           id.is + vgd_scut, id.ie, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
     int a, kb, jb;
     FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
-    if (i >= id.is + lc(m)) lg(m,s,i,d) = vi(m,d,kb + w,jb + w,i);
+    if (i < id.is + lc(m)) return;
+    const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
+    const int kf = kb + (a == 2)*hi, jf = jb + (a == 1)*hi;
+    bool out = o2 && st.Kept((xf(m) >> 3)*id.nx1, i);
+    if (out) {
+      Real fa[3];
+      FvsArea(*px, gt, a, m, kf + id.ks, jf + id.js, i, fa);
+      out = (2*hi - 1)*NdotA(dir(d,0), dir(d,1), dir(d,2), fa) > 0.0;
+    }
+    lg(m,s,i,d) = out ? st.of(a,m*n + d,kf,jf,i - id.is) : vi(m,d,kb + w,jb + w,i);
   });
 }
 
@@ -723,8 +862,13 @@ void RadiationVet::ScFvSphCheck(const void *pf) {
       for (int k = f.ks; k <= f.ke; ++k) {
         for (int j = f.js; j <= f.je; ++j) {
           Real num, den, ab;
-          f.Cell(m, d, k, j, i, num, den, ab);
-          const Real res = num - den*f.I(m, d, k, j, i);
+          FvsOut o;
+          f.Cell(m, d, k, j, i, num, den, ab, &o);
+          Real res = num - den*f.I(m, d, k, j, i);
+          for (int q = 0; q < (f.o2 ? o.no : 0); ++q) {
+            const int a = o.fc[q]/2, hi = o.fc[q] % 2;
+            res -= o.a[q]*f.st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi);
+          }
           r += res;
           a += ab;
           const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};

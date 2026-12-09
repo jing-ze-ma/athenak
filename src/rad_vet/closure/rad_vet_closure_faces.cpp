@@ -307,10 +307,20 @@ void RadiationVet::RayFaceSums() {
   auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   auto lr_ = vgd_fvs_lr;
   auto nb_ = vgd_fvs_nb;
+  // ray_fv_o2s: the sweep's stored face values (FvStore) on the shells it wrote, else v
+  const bool fo2 = fvs && !vgd_fv_loc && vgd_fv_o2s;
+  FvStore st_;
+  if (fo2) ScFvStore(&st_, 3, 1);
+  auto fx1_ = vgd_x1f;
+  const int fn1 = ie - is + 1;
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
                                   const int d, const Real f, const Real v) {
     if (!fvs || il < is + ((lcv_(m) > 0) ? lcv_(m) : 0) || i > ie) return v;
+    if (fo2) {
+      const bool kp = st_.Kept((fx1_(m) >> 3)*fn1, (f > 0.0) ? il : i);
+      return kp ? st_.V(m, dir, d, k, j, i) : v;
+    }
     const SolveArgs &x = *px;
     const bool wk = kl < ks && hl_(8*m + 1) == m, wj = jl < js && hl_(8*m + 3) == m;
     const int kw = wk ? ke : kl, jw = wj ? je : jl;
@@ -369,7 +379,7 @@ void RadiationVet::RayFaceSums() {
                                          jl+og, sl + ((dir == 1) ? fn3 : fn2), i, d)
                              : FvsSeamIn(wl_, mp_, m3_, w3_, wint, lr_, m, m, kl+ok,
                                          jl+og, sl + ((dir == 1) ? fn3 : fn2), i, d);
-    return f*fvf(dir, m, k, j, i, kl, jl, i, d, f, v);
+    return f*((fo2 && seam) ? v : fvf(dir, m, k, j, i, kl, jl, i, d, f, v));
   };
   // vet_gd_wall_sym / vet_gd_theta_seam_sym: a seam face's sums q averaged with those
   // seen from the other side (own beams exact, incoming via the mirrored wall map)

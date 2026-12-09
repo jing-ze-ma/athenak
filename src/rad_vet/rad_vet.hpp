@@ -1577,7 +1577,7 @@ class RadiationVet {
   void ScFvSphNb();
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
-  void ScFvSphKeep();
+  void ScFvSphKeep(DvceArray4D<Real> *to = nullptr);   // (to: in place of vgd_fvs_lg)
   void ScFvSphRows();
   bool ScFvLagEnd(Real lag, const int sw, const int nsw);
   // ray_fv_frame = local (rays/sc_fv_sph_local.cpp): directions in the cell frame; the
