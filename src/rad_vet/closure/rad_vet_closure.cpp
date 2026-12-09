@@ -405,6 +405,16 @@ void RadiationVet::PredictState() {
 //! state's own source (no dt-dependent relaxation)
 
 void RadiationVet::TraceRays() {
+  {  // FVBUILDS study: one line per build (not rolled back by dt_retry)
+    static int nb = 0;
+    if (global_variable::my_rank == 0) {
+      std::printf("FVBUILDS build %d cyc %d steady %d tdq %.4e s1 %d nm %d redo %d t2s %d "
+                  "time %.10e dt %.10e\n", nb, pmy_pack->pmesh->ncycle, cln_insteady ? 1 : 0,
+                  vgd_tdq, vgd_tds1 ? 1 : 0, vgd_tdnm ? 1 : 0, cln_redo_n, t2_solve,
+                  pmy_pack->pmesh->time, pmy_pack->pmesh->dt);
+    }
+    ++nb;
+  }
   // the closure's time; a step of at least one rotation block takes its start's sets
   const Real dt = pmy_pack->pmesh->dt, tc = pmy_pack->pmesh->time +
                   ((vgd_rot_dt > 0.0 && dt >= vgd_rot_dt) ? 0.0 : dt);

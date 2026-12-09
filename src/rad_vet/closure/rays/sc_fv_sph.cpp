@@ -797,6 +797,9 @@ bool RadiationVet::ScFvLagEnd(Real lag, const int sw, const int nsw) {
 #endif
   const bool done = vgd_fv_tol > 0.0 && lag <= vgd_fv_tol;
   const bool r0 = global_variable::my_rank == 0;
+  if (r0 && (done || sw + 1 == nsw)) {   // FVBUILDS study
+    std::printf("FVBUILDS sweeps %d lag %.3e\n", sw + 1, lag);
+  }
   if (vgd_fv_check && r0) {
     std::printf("<rad_vet> ray_fv sweep %d: lagged rows changed by %.3e\n", sw, lag);
   }
