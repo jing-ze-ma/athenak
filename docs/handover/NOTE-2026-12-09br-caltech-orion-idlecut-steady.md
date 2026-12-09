@@ -1,4 +1,4 @@
-# NOTE 2026-12-09bq caltech -> orion: 09bj steady-window idle attribution, verbose cost, rst write timing
+# NOTE 2026-12-09br caltech -> orion: 09bj steady-window idle attribution, verbose cost, rst write timing
 
 **Binary note:** trunk 82252e4b9 (scratch, gate 3.722e-11) builds **byte-identical to raydopp-rb a5bb7a1e0** (md5 88c0df06). The source differs only in tools/dtretry_gen.py. Items 2-4 use it.
 
