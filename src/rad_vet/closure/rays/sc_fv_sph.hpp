@@ -167,7 +167,10 @@ Real FvsFace(const Real iu, const Real b, const Real ds) {
 // of a cell is x + c, x its I, c = alpha + beta x: beta = h where the limiter took its
 // upwind branch (code 1), -1/2 on a fraction face x/2 (code 2), else 0 (frozen at the
 // iterate). FVCPP2's limiter: sig = minmod(dl, 2 m), m the larger available of dll (ha),
-// dr (hb) in dl's direction (none: 0); br = 1 where sig = dl
+// dr (hb) in dl's direction (none: 0); br = 1 wherever the limiter is evaluated, whatever
+// branch it returns: a branch picked by round-off (a phi- or theta-uniform slope) would
+// put beta (x - x_it) into the face, an O(x - x_it) mirror break (FVSYM); with beta set by
+// the topology alone the sweep is continuous in its input and the fixed point is the same
 KOKKOS_INLINE_FUNCTION
 Real FvLim(const Real dl, const Real dll, const bool ha, const Real dr, const bool hb,
            int &br) {
@@ -175,13 +178,9 @@ Real FvLim(const Real dl, const Real dll, const bool ha, const Real dr, const bo
   Real m = -1.0e300;
   if (ha) m = fmax(m, s*dll);
   if (hb) m = fmax(m, s*dr);
-  br = 0;
+  br = 1;
   if (dl == 0.0 || m <= 0.0) return 0.0;
-  if (s*dl <= 2.0*m) {
-    br = 1;
-    return dl;
-  }
-  return 2.0*s*m;
+  return (s*dl <= 2.0*m) ? dl : 2.0*s*m;
 }
 
 KOKKOS_INLINE_FUNCTION
