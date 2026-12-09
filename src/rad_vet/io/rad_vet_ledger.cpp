@@ -254,9 +254,9 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
   KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
     const int i = s ? ie + 1 : is;
     const Real g = ar(m,k,j,i)*(c1*(ok1 ? p1(m,0,k,j,i) : crp*g1(m,k,j,i)) +
-                                cc2*p2(m,0,k,j,i));
+                                ((cc2 == 0.0) ? 0.0 : cc2*p2(m,0,k,j,i)));
     const Real rd = lim ? iw_(m,sr,k,j,(g > 0.0) ? i - 1 : i) : 1.0;
-    la(m,2+s,k,j) = w*la(m,s,k,j) + rd*g;
+    la(m,2+s,k,j) = ((w == 0.0) ? 0.0 : w*la(m,s,k,j)) + rd*g;
   });
 }
 

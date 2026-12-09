@@ -358,7 +358,9 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   };
   auto gf = KOKKOS_LAMBDA(const int m, const int d, const int k, const int j,
                           const int i) {
-    return fa(m, d, k, j, i)*(cc1*p1_(m,d,k,j,i) + cc2*p2_(m,d,k,j,i));
+    // (stage 1, cc2 = 0, does not read p2: it may be non-finite after a failed attempt)
+    return fa(m, d, k, j, i)*(cc1*p1_(m,d,k,j,i) +
+                              ((cc2 == 0.0) ? 0.0 : cc2*p2_(m,d,k,j,i)));
   };
   auto cvol = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const auto &s = mbsize.d_view(m);
@@ -377,7 +379,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       if (ro(2*m + s,0) != 1) return;
       const int i = s ? ie + 1 : is;
-      const Real phi = cc1*p1_(m,0,k,j,i) + cc2*p2_(m,0,k,j,i);
+      const Real phi = cc1*p1_(m,0,k,j,i) + ((cc2 == 0.0) ? 0.0 : cc2*p2_(m,0,k,j,i));
       lw(m,0,k,j,i) = (1.0 - fabs(iw_(m,c,k,j,(phi > 0.0) ? i - 1 : i)))*phi;
     });
     pmy_pack->pmesh->play->FixFlux(lw, 0, 1);
