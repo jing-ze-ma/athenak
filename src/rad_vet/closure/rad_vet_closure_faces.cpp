@@ -16,6 +16,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_fv_sph.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -292,16 +293,27 @@ void RadiationVet::RayFaceSums() {
   };
   // beam of direction d through the low lateral face of vector area a (not a boundary);
   // gl: ro, ru the rows of the cell and its lower neighbour
-  // <rad_vet>/ray_fv on sp (rays/sc_fv_sph.cpp): the face value of swept cells is the
-  // deviation form I_U + (S_D - S_U)/2; fvd = the face's (S_hi - S_lo)/2 (one MeshBlock:
-  // a seam's low cell is the image across it), 0 off the key, at the cut and below
+  // <rad_vet>/ray_fv on sp (rays/sc_fv_sph.cpp): the face value of two swept cells is
+  // FvsFace of the upwind value v (rays/sc_fv_sph.hpp); the low cell (kl, jl, il) (one
+  // MeshBlock: a seam's low cell is the image across it); v off the key, at the cut and
+  // below, at the top
   const bool fvs = vgd_fv && x.sph;
   const int fvi = is + vgd_scut;
-  auto fvd = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
-                                  const int kl, const int jl, const int il) {
-    if (!fvs || il < fvi) return 0.0;
+  auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
+                                  const int i, const int kl, const int jl, const int il,
+                                  const Real f, const Real v) {
+    if (!fvs || il < fvi || i > ie) return v;
+    const SolveArgs &x = *px;
     const int kw = (kl < ks) ? ke : kl, jw = (jl < js) ? je : jl;
-    return 0.5*(exp(cw_(m,1,k+ok,j+og,i)) - exp(cw_(m,1,kw+ok,jw+og,il)));
+    const Real ch = exp(cw_(m,0,k+ok,j+og,i)), sh = exp(cw_(m,1,k+ok,j+og,i));
+    const Real cl = exp(cw_(m,0,kw+ok,jw+og,il)), sl = exp(cw_(m,1,kw+ok,jw+og,il));
+    const Real dx = x.dxf[dir](m,k,j,i);
+    if (f > 0.0) {
+      const Real g = FvsBudget(x, m, kw, jw, il, cl, sl);
+      return FvsFace(v, FvsShare(cl, ch, dx, sh - sl, g), sh - sl);
+    }
+    const Real g = FvsBudget(x, m, k, j, i, ch, sh);
+    return FvsFace(v, FvsShare(ch, cl, dx, sl - sh, g), sl - sh);
   };
   auto latu = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                    const int i, const int d, const Real a[3],
@@ -329,8 +341,9 @@ void RadiationVet::RayFaceSums() {
                                   const int i, const int d, const Real a[3],
                                   const DirRow &ro, const DirRow &ru) {
     const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
-    return ((f > 0.0) ? f : -f)*fvd(m, k, j, i, k - (dir == 2), j - (dir == 1), i) +
-           latu(dir, m, k, j, i, d, a, ro, ru);
+    if (!fvs || f == 0.0) return latu(dir, m, k, j, i, d, a, ro, ru);
+    return f*fvf(dir, m, k, j, i, k - (dir == 2), j - (dir == 1), i, f,
+                 latu(dir, m, k, j, i, d, a, ro, ru)/f);
   };
   // vet_gd_wall_sym / vet_gd_theta_seam_sym: a seam face's sums q averaged with those
   // seen from the other side (own beams exact, incoming via the mirrored wall map)
@@ -475,9 +488,8 @@ void RadiationVet::RayFaceSums() {
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     for (int d = 0; d < n; ++d) {
       const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
-      Real iv = (gl ? ((f > 0.0) ? rl[d] : rh[d])
-                    : inten(m, d, k, j, (f > 0.0) ? i - 1 : i)) +
-                ((f > 0.0) ? 1.0 : -1.0)*fvd(m, k, j, i, k, j, i - 1);
+      Real iv = fvf(0, m, k, j, i, k, j, i - 1, f, gl ? ((f > 0.0) ? rl[d] : rh[d])
+                                     : inten(m, d, k, j, (f > 0.0) ? i - 1 : i));
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
         iv = (i == is) ? ((f > 0.0) ? (emi ? iemit : s0) : iv)
@@ -528,8 +540,7 @@ void RadiationVet::RayFaceSums() {
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
         if (!rb) {
           const Real f = dir_(d,0)*a0[0] + dir_(d,1)*a0[1] + dir_(d,2)*a0[2];
-          addc(d, f*((f > 0.0) ? rl[d] : ro[d]) +
-                  fabs(f)*fvd(m, k, j, i, k, j, i - 1), s0);
+          addc(d, f*fvf(0, m, k, j, i, k, j, i - 1, f, (f > 0.0) ? rl[d] : ro[d]), s0);
         }
       }
       face(1, m, k, j, i, a1, e);
