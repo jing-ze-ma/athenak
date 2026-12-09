@@ -26,6 +26,7 @@
 #include "globals.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "driver/driver.hpp"
@@ -222,6 +223,8 @@ void RadiationVet::FaceSlip(const int stage) {
       s_(m,d,k,j,i) = c2*s + c1*s_(m,d,k,j,i);
     });
   }
+  // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
 }
 
 //----------------------------------------------------------------------------------------
