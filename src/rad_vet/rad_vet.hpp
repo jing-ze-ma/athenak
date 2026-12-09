@@ -1648,19 +1648,20 @@ class RadiationVet {
   void HrTdCopy();
   void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
   // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC
-  // at a time through vgd_tdr (no nmb-sized scratch); false: no I^n yet (RstFv's)
+  // at a time through vgd_tdr (no nmb-sized scratch), on the device stream (no fence:
+  // the writer fences); false: no I^n yet (RstFv's)
   template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
     if (!vgd_tds.is_allocated()) return false;
     const int nc = dst.extent_int(0);
     for (int c = 0; c < nc; c += kHrTdRstC) {
       const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
       HrTdRst(mb, q0 + c, cr.second - c);
-      Kokkos::deep_copy(Kokkos::subview(dst, cr, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
+      Kokkos::deep_copy(DevExeSpace(),
+                        Kokkos::subview(dst, cr, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
                         Kokkos::subview(vgd_tdr, 0, Kokkos::ALL, Kokkos::ALL,
                                         Kokkos::ALL, Kokkos::ALL));
     }
-    vgd_tdr = DvceArray5D<Real>();
-    return true;
+    return true;   // (vgd_tdr: freed by the writer after the dump, stream order)
   }
   static constexpr int kHrTdRstC = 8;
   // the record's only ray channels are I^n's: restart.cpp may window them
