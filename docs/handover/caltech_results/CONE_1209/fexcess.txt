@@ -1,0 +1,45 @@
+m35mms.vet.00481.bin cycle 173744 t 864004 cells 22020096 n(|F|>cE) 4056569 n(>2) 3658432 n(>10) 2156498 max 578.6 at (k,j,i) (27, 255, 335) | max F_r 0.887 F_th 1.73 F_ph 579 | ring-mean F_ph max 485 at i 335
+   violating cells: rho < 1.01 dfloor 0.550, rho/dfloor median 1 max 9.15e+06, shells i 240..335
+   mass fraction 2.53e-10; excess force / gravity in the cells: mass mean 0.473, max 164
+m35mms.vet.00481.bin cycle 173800 t 864209 cells 22020096 n(|F|>cE) 4052904 n(>2) 3652525 n(>10) 2158155 max 582.5 at (k,j,i) (27, 255, 335) | max F_r 0.908 F_th 1.48 F_ph 583 | ring-mean F_ph max 490 at i 335
+   violating cells: rho < 1.01 dfloor 0.553, rho/dfloor median 1 max 1.08e+07, shells i 241..335
+   mass fraction 2.48e-10; excess force / gravity in the cells: mass mean 0.487, max 164
+m35mms.vet.00482.bin cycle 173900 t 864576 cells 22020096 n(|F|>cE) 4009773 n(>2) 3640889 n(>10) 2155820 max 572 at (k,j,i) (27, 255, 335) | max F_r 0.987 F_th 1.08 F_ph 572 | ring-mean F_ph max 491 at i 335
+   violating cells: rho < 1.01 dfloor 0.561, rho/dfloor median 1 max 1.07e+07, shells i 242..335
+   mass fraction 2.32e-10; excess force / gravity in the cells: mass mean 0.498, max 165
+m35mms.vet.00483.bin cycle 174000 t 864918 cells 22020096 n(|F|>cE) 3965753 n(>2) 3622189 n(>10) 2152314 max 557.8 at (k,j,i) (27, 255, 335) | max F_r 1.25 F_th 1.58 F_ph 558 | ring-mean F_ph max 490 at i 335
+   violating cells: rho < 1.01 dfloor 0.570, rho/dfloor median 1 max 1.01e+07, shells i 241..335
+   mass fraction 2.07e-10; excess force / gravity in the cells: mass mean 0.548, max 165
+m35mms.vet.00484.bin cycle 174043 t 865033 cells 22020096 n(|F|>cE) 3956984 n(>2) 3612075 n(>10) 2151786 max 554.1 at (k,j,i) (27, 255, 335) | max F_r 1.16 F_th 1.59 F_ph 554 | ring-mean F_ph max 490 at i 335
+   violating cells: rho < 1.01 dfloor 0.572, rho/dfloor median 1 max 1.13e+07, shells i 241..335
+   mass fraction 2.14e-10; excess force / gravity in the cells: mass mean 0.532, max 165
+m35mms.vet.00481.bin cycle 173744 t 864004 cells 22020096 n(|F|>cE) 1408576 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (40, 66, 288) | max F_r 0.887 F_th 0.991 F_ph 1 | ring-mean F_ph max 1 at i 335
+   violating cells: rho < 1.01 dfloor 0.634, rho/dfloor median 1 max 8.18e+06, shells i 243..335
+   mass fraction 3.00e-11; excess force / gravity in the cells: mass mean 9.05e-09, max 4.26e-08
+m35mms.vet.00481.bin cycle 173800 t 864239 cells 22020096 n(|F|>cE) 94941 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (193, 40, 288) | max F_r 0.86 F_th 0.979 F_ph 0.97 | ring-mean F_ph max 0.861 at i 259
+   violating cells: rho < 1.01 dfloor 0.533, rho/dfloor median 1 max 1.2e+07, shells i 242..335
+   mass fraction 1.95e-11; excess force / gravity in the cells: mass mean 1.38e-08, max 7.18e-08
+m35mms.vet.00482.bin cycle 173900 t 864743 cells 22020096 n(|F|>cE) 110185 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (33, 129, 292) | max F_r 0.926 F_th 0.955 F_ph 0.97 | ring-mean F_ph max 0.856 at i 262
+   violating cells: rho < 1.01 dfloor 0.547, rho/dfloor median 1 max 9.94e+06, shells i 242..335
+   mass fraction 1.30e-11; excess force / gravity in the cells: mass mean 1.3e-08, max 7.82e-08
+m35mms.vet.00483.bin cycle 174000 t 865316 cells 22020096 n(|F|>cE) 117005 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (195, 103, 287) | max F_r 0.909 F_th 0.999 F_ph 0.973 | ring-mean F_ph max 0.853 at i 265
+   violating cells: rho < 1.01 dfloor 0.556, rho/dfloor median 1 max 1.24e+07, shells i 242..335
+   mass fraction 2.17e-11; excess force / gravity in the cells: mass mean 2.18e-08, max 1.22e-07
+m35mms.vet.00484.bin cycle 174043 t 865583 cells 22020096 n(|F|>cE) 144833 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (231, 134, 292) | max F_r 0.824 F_th 1 F_ph 0.975 | ring-mean F_ph max 0.853 at i 265
+   violating cells: rho < 1.01 dfloor 0.537, rho/dfloor median 1 max 1.15e+07, shells i 244..335
+   mass fraction 2.40e-11; excess force / gravity in the cells: mass mean 1.38e-08, max 9.14e-08
+m35mms.vet.00481.bin cycle 173744 t 864004 cells 22020096 n(|F|>cE) 2 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (118, 172, 248) | max F_r 0.887 F_th 0.991 F_ph 0.999 | ring-mean F_ph max 0.0229 at i 275
+   violating cells: rho < 1.01 dfloor 0.000, rho/dfloor median 8.1e+06 max 8.18e+06, shells i 248..254
+   mass fraction 9.35e-13; excess force / gravity in the cells: mass mean 3.28e-08, max 6.07e-08
+m35mms.vet.00481.bin cycle 173800 t 864239 cells 22020096 n(|F|>cE) 3 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (140, 205, 242) | max F_r 0.86 F_th 0.975 F_ph 0.967 | ring-mean F_ph max 0.021 at i 276
+   violating cells: rho < 1.01 dfloor 0.000, rho/dfloor median 8.61e+06 max 1.19e+07, shells i 242..253
+   mass fraction 1.31e-12; excess force / gravity in the cells: mass mean 3.4e-08, max 4.71e-08
+m35mms.vet.00482.bin cycle 173900 t 864741 cells 22020096 n(|F|>cE) 10 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (71, 133, 245) | max F_r 0.921 F_th 0.954 F_ph 0.97 | ring-mean F_ph max 0.0195 at i 296
+   violating cells: rho < 1.01 dfloor 0.000, rho/dfloor median 7.93e+06 max 1.15e+07, shells i 242..257
+   mass fraction 4.45e-12; excess force / gravity in the cells: mass mean 3.68e-08, max 6.87e-08
+m35mms.vet.00483.bin cycle 174000 t 865317 cells 22020096 n(|F|>cE) 21 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (61, 220, 247) | max F_r 0.911 F_th 0.999 F_ph 0.974 | ring-mean F_ph max 0.0214 at i 258
+   violating cells: rho < 1.01 dfloor 0.000, rho/dfloor median 7.13e+06 max 1.25e+07, shells i 242..264
+   mass fraction 8.60e-12; excess force / gravity in the cells: mass mean 4.35e-08, max 1.11e-07
+m35mms.vet.00484.bin cycle 174043 t 865586 cells 22020096 n(|F|>cE) 12 n(>2) 0 n(>10) 0 max 1 at (k,j,i) (47, 188, 266) | max F_r 0.823 F_th 1 F_ph 0.973 | ring-mean F_ph max 0.0238 at i 258
+   violating cells: rho < 1.01 dfloor 0.000, rho/dfloor median 5.72e+06 max 1.16e+07, shells i 242..266
+   mass fraction 3.82e-12; excess force / gravity in the cells: mass mean 2.71e-08, max 6.97e-08

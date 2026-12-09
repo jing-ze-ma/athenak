@@ -1,0 +1,66 @@
+t0 rows 300 300 s/cycle median last 200 (no dump cycles) 1.0655 n 195 | floored/cycle 1.1705685618729098 FOFC/cycle 2039142 | per stage it,sum,solves [4.01, 23.42, 3.81] CW 0 FATAL 0 DT_RETRY 0
+c1 rows 300 300 s/cycle median last 200 (no dump cycles) 1.0668 n 195 | floored/cycle 0.7959866220735786 FOFC/cycle 2253831 | per stage it,sum,solves [4.0, 25.93, 3.43] CW 0 FATAL 0 DT_RETRY 0
+c2 rows 300 300 s/cycle median last 200 (no dump cycles) 1.0177 n 195 | floored/cycle 0.7357859531772575 FOFC/cycle 2073816 | per stage it,sum,solves [3.91, 26.16, 3.46] CW 0 FATAL 0 DT_RETRY 0
+| +cycle | time-8.64e5 t0 | time-8.64e5 c1 | time-8.64e5 c2 | dt t0 | dt c1 | dt c2 | KE t0 | KE c1 | KE c2 | L_top t0 | L_top c1 | L_top c2 | Mdot_top t0 | Mdot_top c1 | Mdot_top c2 | Min_top t0 | Min_top c1 | Min_top c2 | Lz_tot t0 | Lz_tot c1 | Lz_tot c2 |
+| 0 | 3.7 | 3.7 | 3.7 | 3.733 | 3.733 | 3.733 | 1.29618e+40 | 1.29618e+40 | 1.29618e+40 | 1.03036e+37 | 1.03036e+37 | 1.03036e+37 | 0.00e+00 | 0.00e+00 | 0.00e+00 | -1.098e+11 | -1.120e+11 | -1.100e+11 | 3.09165e+40 | 3.09165e+40 | 3.09165e+40 |
+| 50 | 187.4 | 211.8 | 211.1 | 3.597 | 4.550 | 4.544 | 1.29729e+40 | 1.29744e+40 | 1.29743e+40 | 1.02925e+37 | 1.02928e+37 | 1.02927e+37 | 0.00e+00 | 0.00e+00 | 0.00e+00 | -1.104e+11 | -1.389e+11 | -1.390e+11 | 3.11042e+40 | 3.11286e+40 | 3.11279e+40 |
+| 100 | 369.0 | 451.3 | 450.5 | 3.697 | 4.990 | 5.013 | 1.29840e+40 | 1.29891e+40 | 1.29890e+40 | 1.02950e+37 | 1.02962e+37 | 1.02962e+37 | 0.00e+00 | 0.00e+00 | 0.00e+00 | -1.116e+11 | -1.520e+11 | -1.531e+11 | 3.12809e+40 | 3.13573e+40 | 3.13566e+40 |
+| 150 | 553.6 | 710.1 | 708.3 | 3.661 | 5.358 | 5.355 | 1.29955e+40 | 1.30054e+40 | 1.30053e+40 | 1.02978e+37 | 1.03007e+37 | 1.03006e+37 | 0.00e+00 | 2.01e-08 | 0.00e+00 | -1.116e+11 | -1.628e+11 | -1.635e+11 | 3.14479e+40 | 3.15815e+40 | 3.15799e+40 |
+| 200 | 737.6 | 986.9 | 984.9 | 3.613 | 5.722 | 5.737 | 1.30072e+40 | 1.30232e+40 | 1.30231e+40 | 1.03013e+37 | 1.03074e+37 | 1.03073e+37 | 4.39e-12 | 6.92e-11 | 0.00e+00 | -1.105e+11 | -1.727e+11 | -1.746e+11 | 3.16034e+40 | 3.18029e+40 | 3.18009e+40 |
+| 250 | 901.0 | 1280.2 | 1280.1 | 2.921 | 5.984 | 6.046 | 1.30177e+40 | 1.30423e+40 | 1.30423e+40 | 1.03052e+37 | 1.03165e+37 | 1.03166e+37 | 0.00e+00 | 0.00e+00 | 0.00e+00 | -9.290e+10 | -1.798e+11 | -1.838e+11 | 3.17347e+40 | 3.20259e+40 | 3.20252e+40 |
+| 299 | 1032.6 | 1582.7 | 1586.4 | 2.477 | 6.358 | 6.439 | 1.30262e+40 | 1.30621e+40 | 1.30623e+40 | 1.03086e+37 | 1.03347e+37 | 1.03348e+37 | 0.00e+00 | 0.00e+00 | 0.00e+00 | -7.898e+10 | -1.888e+11 | -1.938e+11 | 3.18366e+40 | 3.22675e+40 | 3.22697e+40 |
+equal star time, relative to t0:
+200 {'KE': ['-5.79e-08', '-4.42e-08'], 'KE3': ['-5.00e-07', '-3.38e-07'], 'Ltop': ['+9.33e-07', '-4.11e-06'], 'Lz': ['+3.19e-06', '+3.14e-06'], 'Min': ['+2.58e-01', '+2.60e-01'], 'Etot': ['-5.34e-12', '-4.28e-12']}
+500 {'KE': ['-2.14e-07', '-1.62e-07'], 'KE3': ['-1.35e-06', '-7.55e-07'], 'Ltop': ['+8.33e-07', '-7.71e-06'], 'Lz': ['+1.44e-05', '+1.32e-05'], 'Min': ['+3.85e-01', '+3.91e-01'], 'Etot': ['-1.30e-11', '-9.09e-12']}
+800 {'KE': ['-4.52e-07', '-3.58e-07'], 'KE3': ['-2.22e-06', '-1.09e-06'], 'Ltop': ['+6.04e-06', '-2.55e-06'], 'Lz': ['+2.89e-05', '+2.28e-05'], 'Min': ['+5.55e-01', '+5.63e-01'], 'Etot': ['-1.37e-11', '-4.97e-12']}
+1000 {'KE': ['-7.06e-07', '-5.90e-07'], 'KE3': ['-3.09e-06', '-1.73e-06'], 'Ltop': ['-5.57e-06', '-8.03e-06'], 'Lz': ['+4.23e-05', '+3.08e-05'], 'Min': ['+1.10e+00', '+1.13e+00'], 'Etot': ['-1.91e-11', '-1.27e-11']}
+c1 CLEAN FCONE cycle 173743 t2s 2 cells 4056394 momentum cut 8.113578e+26 1.738137e+36 -1.015534e+27
+c1 HRFLUX thin share cycle 173743 radial momentum added 5.806230e+24 |.| 6.709417e+25 (h 1.093454e+00) L_z to the rings 1.051291e+39
+c1 CLEAN FCONE cycle 173743 t2s 2 state cells 1987627 momentum cut 2.014449e+19 6.476964e+28 -5.086744e+18
+c1 CLEAN FCONE cycle 173743 t2s 3 cells 3602203 momentum cut 7.564703e+26 1.586418e+36 1.262649e+27
+c1 HRFLUX thin share cycle 173743 radial momentum added 1.964579e+27 |.| 2.003916e+27 (h 1.093454e+00) L_z to the rings -1.294478e+39
+c1 CLEAN FCONE cycle 173743 t2s 3 state cells 1856518 momentum cut 4.706076e+18 4.878613e+28 9.514427e+17
+c1 CLEAN FCONE cycle 173752 t2s 2 cells 78331 momentum cut 3.350243e+23 -6.720462e+33 4.851493e+22
+c1 HRFLUX thin share cycle 173752 radial momentum added 6.300434e+24 |.| 6.830826e+25 (h 1.118171e+00) L_z to the rings -5.046939e+37
+c1 CLEAN FCONE cycle 173752 t2s 2 state cells 38570 momentum cut 1.179619e+18 2.995367e+28 3.751030e+17
+c1 CLEAN FCONE cycle 173752 t2s 3 cells 83324 momentum cut 3.572901e+23 -6.019392e+33 6.199975e+22
+c1 HRFLUX thin share cycle 173752 radial momentum added 6.308699e+24 |.| 6.829088e+25 (h 1.118171e+00) L_z to the rings -5.047390e+37
+c1 CLEAN FCONE cycle 173752 t2s 3 state cells 41522 momentum cut 6.729062e+16 -1.650419e+28 3.882857e+15
+c1 CLEAN FCONE cycle 173842 t2s 2 cells 302507 momentum cut 1.366145e+24 2.939962e+33 1.078712e+23
+c1 HRFLUX thin share cycle 173842 radial momentum added 8.932357e+24 |.| 8.653389e+25 (h 1.456490e+00) L_z to the rings -2.186064e+37
+c1 CLEAN FCONE cycle 173842 t2s 2 state cells 145779 momentum cut 2.938469e+18 2.055615e+28 1.973757e+16
+c1 CLEAN FCONE cycle 173842 t2s 3 cells 303609 momentum cut 1.372112e+24 2.950942e+33 1.086284e+23
+c1 HRFLUX thin share cycle 173842 radial momentum added 8.933220e+24 |.| 8.654905e+25 (h 1.456490e+00) L_z to the rings -2.176628e+37
+c1 CLEAN FCONE cycle 173842 t2s 3 state cells 148060 momentum cut 7.984825e+17 -1.824274e+28 -2.076541e+17
+c1 CLEAN FCONE cycle 174042 t2s 2 cells 395913 momentum cut 2.020034e+24 1.235518e+34 1.021458e+22
+c1 HRFLUX thin share cycle 174042 radial momentum added 8.997394e+24 |.| 1.134162e+26 (h 1.862355e+00) L_z to the rings -3.633248e+35
+c1 CLEAN FCONE cycle 174042 t2s 2 state cells 206735 momentum cut 2.876825e+19 -1.114256e+30 -3.599573e+18
+c1 CLEAN FCONE cycle 174042 t2s 3 cells 396153 momentum cut 2.024350e+24 1.165844e+34 8.104701e+21
+c1 HRFLUX thin share cycle 174042 radial momentum added 9.041642e+24 |.| 1.134727e+26 (h 1.862355e+00) L_z to the rings -3.178129e+35
+c1 CLEAN FCONE cycle 174042 t2s 3 state cells 193753 momentum cut 2.031082e+18 5.977113e+29 -6.689115e+17
+['<rad_vet> flux_cone: cell-solves cut=307856087 momentum cut (x volume, signed)=2.61534652083e+27 7.51073821632e+36 3.08723408434e+26']
+c2 CLEAN FCONE cycle 173743 t2s 2 cells 24 momentum cut 2.189357e+21 -1.006169e+33 2.914570e+21
+c2 HRFLUX thin share cycle 173743 radial momentum added 5.806227e+24 |.| 6.709418e+25 (h 1.093454e+00) L_z to the gas -1.149536e+39
+c2 CLEAN FCONE cycle 173743 t2s 2 state cells 8 momentum cut 3.989324e+17 -3.623993e+28 9.777271e+17
+c2 CLEAN FCONE cycle 173743 t2s 3 cells 14 momentum cut 1.074572e+20 8.855433e+31 2.258416e+20
+c2 HRFLUX thin share cycle 173743 radial momentum added 5.895286e+24 |.| 6.701445e+25 (h 1.093454e+00) L_z to the gas 1.625561e+39
+c2 CLEAN FCONE cycle 173743 t2s 3 state cells 4 momentum cut 4.576143e+16 3.024660e+28 1.452786e+17
+c2 CLEAN FCONE cycle 173752 t2s 2 cells 21 momentum cut 8.568574e+20 -3.762420e+32 8.276223e+20
+c2 HRFLUX thin share cycle 173752 radial momentum added 5.970571e+24 |.| 6.827466e+25 (h 1.117839e+00) L_z to the gas -3.626557e+34
+c2 CLEAN FCONE cycle 173752 t2s 2 state cells 12 momentum cut 3.041151e+16 2.711845e+28 4.749009e+16
+c2 CLEAN FCONE cycle 173752 t2s 3 cells 21 momentum cut 8.528136e+20 -4.007602e+32 7.563884e+20
+c2 HRFLUX thin share cycle 173752 radial momentum added 5.965372e+24 |.| 6.825899e+25 (h 1.117839e+00) L_z to the gas -3.759581e+34
+c2 CLEAN FCONE cycle 173752 t2s 3 state cells 10 momentum cut 1.125201e+16 -1.545567e+28 7.983079e+15
+c2 CLEAN FCONE cycle 173842 t2s 2 cells 25 momentum cut 2.013831e+21 -7.619509e+32 -7.602239e+21
+c2 HRFLUX thin share cycle 173842 radial momentum added 7.613798e+24 |.| 8.691457e+25 (h 1.463611e+00) L_z to the gas -1.116709e+34
+c2 CLEAN FCONE cycle 173842 t2s 2 state cells 12 momentum cut 5.696722e+16 1.779727e+28 -4.074208e+16
+c2 CLEAN FCONE cycle 173842 t2s 3 cells 23 momentum cut 1.975989e+21 -8.204155e+32 -7.651312e+21
+c2 HRFLUX thin share cycle 173842 radial momentum added 7.608409e+24 |.| 8.692828e+25 (h 1.463611e+00) L_z to the gas -1.131948e+34
+c2 CLEAN FCONE cycle 173842 t2s 3 state cells 14 momentum cut 2.037197e+17 5.411488e+28 -1.555522e+17
+c2 CLEAN FCONE cycle 174042 t2s 2 cells 63 momentum cut 7.031514e+21 8.711977e+33 -2.043748e+22
+c2 HRFLUX thin share cycle 174042 radial momentum added 7.097953e+24 |.| 1.147299e+26 (h 1.885988e+00) L_z to the gas 3.864282e+35
+c2 CLEAN FCONE cycle 174042 t2s 2 state cells 24 momentum cut 4.549014e+18 -1.056886e+30 -6.215841e+18
+c2 CLEAN FCONE cycle 174042 t2s 3 cells 63 momentum cut 7.173233e+21 7.885749e+33 -2.186465e+22
+c2 HRFLUX thin share cycle 174042 radial momentum added 7.116527e+24 |.| 1.147861e+26 (h 1.885988e+00) L_z to the gas 3.848095e+35
+c2 CLEAN FCONE cycle 174042 t2s 3 state cells 23 momentum cut 1.869095e+17 1.480272e+29 -2.431092e+17
+['<rad_vet> flux_cone: cell-solves cut=41146 momentum cut (x volume, signed)=2.32168859814e+24 1.9120359757e+36 -6.64547214982e+24']

@@ -1,0 +1,16 @@
+2026-12-09 12:37:18 GATE PASS t0: athena_fv_t0_8c4f053fa md5 8187d109 node hpc-sm-02-05 pass1=3.722e-11 end: Terminating on cycle limit
+2026-12-09 12:37:18 t0_s1 start athena_fv_t0_8c4f053fa 8187d109 deck 617ac310
+2026-12-09 12:38:44 t0_s1 done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 2 elapsed=7.189173e+01 cycle=173744 time=8.640037e+05 dt=3.724469e+00
+2026-12-09 12:38:44 t0_m start athena_fv_t0_8c4f053fa 8187d109 deck 617ac310
+2026-12-09 12:45:34 t0_m done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 8 elapsed=4.011524e+02 cycle=174043 time=8.650326e+05 dt=2.468300e+00
+2026-12-09 12:45:34 GATE PASS c1: athena_fv_c1_330aacc27 md5 662eb81e node hpc-sm-02-05 pass1=3.722e-11 end: Terminating on cycle limit
+2026-12-09 12:45:34 c1_s1 start athena_fv_c1_330aacc27 662eb81e deck 617ac310
+2026-12-09 12:46:56 c1_s1 done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 2 elapsed=6.736509e+01 cycle=173744 time=8.640037e+05 dt=3.742433e+00
+2026-12-09 12:46:56 c1_m start athena_fv_c1_330aacc27 662eb81e deck 617ac310
+2026-12-09 12:53:52 c1_m done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 8 elapsed=4.024676e+02 cycle=174043 time=8.655827e+05 dt=6.366580e+00
+2026-12-09 12:53:52 GATE PASS c2: athena_fv_c2_8c7b26d1e md5 df27be5e node hpc-sm-02-09 pass1=3.722e-11 end: Terminating on cycle limit
+2026-12-09 12:53:52 c2_s1 start athena_fv_c2_8c7b26d1e df27be5e deck 617ac310
+2026-12-09 12:55:13 c2_s1 done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 2 elapsed=7.182498e+01 cycle=173744 time=8.640037e+05 dt=3.742618e+00
+2026-12-09 12:55:13 c2_m start athena_fv_c2_8c7b26d1e df27be5e deck 617ac310
+2026-12-09 13:01:49 c2_m done rc=0 Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 bins 8 elapsed=3.870327e+02 cycle=174043 time=8.655864e+05 dt=6.461161e+00
+2026-12-09 13:01:49 CONE COMPLETE
