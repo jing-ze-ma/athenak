@@ -891,8 +891,8 @@ void RadiationVet::ScFvSphRst(const int mb, const int c0, const bool put) {
   KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
     int a, k, j;
     FvsSlotCell(s, n2, n3, ks, ke, js, je, a, k, j);
-    if (a == 1) j += (j == je) ? 1 : -1;
-    if (a == 2) k += (k == ke) ? 1 : -1;
+    const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
+    if (a == 1) {j += 2*hi - 1;} else {k += 2*hi - 1;}
     const int q = c0 + d;
     if (put && q >= 0 && q < nq && i >= is) vr(m,q,k,j,i) = ln(m + m0,s,i,d);
     if (!put) ln(m,s,i,d) = (i >= is) ? vr(m,q,k,j,i) : -1.0;
