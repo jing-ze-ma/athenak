@@ -1586,8 +1586,8 @@ class RadiationVet {
   bool vgd_fv_loc = true;
   int vgd_fv_nit = 2;
   bool vgd_fv_gcurv = true;   // ray_fv_edge_curv: HrCurv from the rays' angle edges
-  int vgd_fv_nsw = 2;   // ray_fv_sweeps: sweeps per build (the lagged links converge)
-  Real vgd_fv_tol = 0.0;   // ray_fv_tol > 0: stop when the lagged rows change by <= tol
+  int vgd_fv_nsw = 8;   // ray_fv_sweeps: most sweeps per build (ray_fv_tol)
+  Real vgd_fv_tol = 1.0e-2;   // ray_fv_tol > 0: stop when the lagged rows change by <= tol
   bool vgd_fva_ok = false;
   DvceArray2D<Real> vgd_fva_t;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_fva_gd;
@@ -1598,7 +1598,7 @@ class RadiationVet {
   void ScFvStore(void *ps, const int nf, const int fx);
   DvceArray5D<Real> vgd_fva_of;
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
-  bool vgd_fv_o2s = false, vgd_fv_o2a = false;
+  bool vgd_fv_o2s = true, vgd_fv_o2a = true;
   int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};

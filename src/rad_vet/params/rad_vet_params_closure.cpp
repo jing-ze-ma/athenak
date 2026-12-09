@@ -244,11 +244,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_fv_loc = (fr == "local");
       vgd_fv_nit = pin->GetOrAddInteger("rad_vet","ray_fv_nit",2);
-      vgd_fv_nsw = pin->GetOrAddInteger("rad_vet","ray_fv_sweeps",2);
-      vgd_fv_tol = pin->GetOrAddReal("rad_vet","ray_fv_tol",0.0);
+      vgd_fv_nsw = pin->GetOrAddInteger("rad_vet","ray_fv_sweeps",8);
+      vgd_fv_tol = pin->GetOrAddReal("rad_vet","ray_fv_tol",1.0e-2);
       vgd_fv_gcurv = pin->GetOrAddBoolean("rad_vet","ray_fv_edge_curv",true);
-      vgd_fv_o2s = pin->GetOrAddBoolean("rad_vet","ray_fv_o2s",false);
-      vgd_fv_o2a = pin->GetOrAddBoolean("rad_vet","ray_fv_o2a",false);
+      vgd_fv_o2s = pin->GetOrAddBoolean("rad_vet","ray_fv_o2s",true);
+      vgd_fv_o2a = pin->GetOrAddBoolean("rad_vet","ray_fv_o2a",true);
     }
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_ls")) {
       vgd_ls = pin->GetInteger("rad_vet","vet_gd_ls");
