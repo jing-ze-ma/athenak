@@ -236,7 +236,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_fv")) {
       vgd_fv = pin->GetBoolean("rad_vet","ray_fv");
       vgd_fv_check = pin->GetOrAddBoolean("rad_vet","ray_fv_check",false);
-      const std::string fr = pin->GetOrAddString("rad_vet","ray_fv_frame","local");
+      const std::string fr = pin->GetOrAddString("rad_vet","ray_fv_frame","lab");
       if (fr != "local" && fr != "lab") {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                   << std::endl << "<rad_vet>/ray_fv_frame must be local or lab" << std::endl;

@@ -1585,10 +1585,11 @@ class RadiationVet {
   bool ScFvLagEnd(Real lag, const int sw, const int nsw);
   DvceArray3D<Real> ScFvsX1();
   void ScFvsX1Take(const bool up, const int lx, const int n);
-  // ray_fv_frame = local (rays/sc_fv_sph_local.cpp): directions in the cell frame; the
-  // angle table, per (phase, group) direction steps, the rows of each hemisphere, the
-  // upwind cells' deviation cut rho (uint8 / 255) and ray_fv_nit ring iterations
-  bool vgd_fv_loc = true;
+  // ray_fv_frame = local (rays/sc_fv_sph_local.cpp; the default is lab, USER 2026-12-09):
+  // directions in the cell frame; the angle table, per (phase, group) direction steps,
+  // the rows of each hemisphere, the upwind cells' deviation cut rho (uint8 / 255) and
+  // ray_fv_nit ring iterations
+  bool vgd_fv_loc = false;
   int vgd_fv_nit = 2;
   bool vgd_fv_gcurv = true;   // ray_fv_edge_curv: HrCurv from the rays' angle edges
   int vgd_fv_nsw = 8;   // ray_fv_sweeps: most sweeps per build (ray_fv_tol)
