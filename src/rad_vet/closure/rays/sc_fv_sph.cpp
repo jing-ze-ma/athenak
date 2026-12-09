@@ -39,6 +39,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <tuple>
+#include <cstdlib>
 #include <vector>
 
 #include "athena.hpp"
@@ -511,7 +513,10 @@ void RadiationVet::ScFvSphOrder() {
   for (int p = 0; p < 2; ++p) {
     std::vector<int> o(cd[p].size());
     for (size_t c = 0; c < o.size(); ++c) o[c] = static_cast<int>(c);
-    std::stable_sort(o.begin(), o.end(), [&](int a, int b) {return lv[p][a] < lv[p][b];});
+    const bool dfast = std::getenv("FVBF_DFAST") != nullptr;   // (study hook)
+    auto key = [&](int c) {const int g = cd[p][c]; return std::make_tuple(lv[p][c], g/(nn*n),
+                                       dfast ? g % nn : 0, (g/nn) % n);};
+    std::stable_sort(o.begin(), o.end(), [&](int a, int b) {return key(a) < key(b);});
     const int lm = lv[p].empty() ? -1 : lv[p][o.back()];
     vgd_fvs_off[p].assign(lm + 2, 0);
     Kokkos::realloc(vgd_fvs_nd[p], std::max<size_t>(o.size(), 1), 2);
