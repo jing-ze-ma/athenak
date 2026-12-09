@@ -1,0 +1,4 @@
+2026-12-09 11:15:55 count B2h BIN 60b783030e7cf197ea7db54390d84198 prov c9b1c7146ef8138a7bdc1e48c3bf984afd34a73a holder 9587073 hpc-sm-02-09 4 GPUs deck /resnick/groups/carnegie_poc/jingze/rcgpu_1208/decks/bsg_C_trunk.athinput md5 a9b35105 K: rad_vet/ray_fv=true time/nlim=100 time/tlim=1e30 time/ndiag=1 output2/dt=1e30 output3/dt=1e30 output5/dt=1e30 output6/dt=1e30 output7/dt=1e30 rad_vet/verbose=0 rad_vet/ray_fv_check=true
+other steps on the holder at start: 9587073.237 cj_B1;
+2026-12-09 11:22:32 rc=0 wall_s=389.5 end: Terminating on cycle limit CW 0 FATAL 0 DT_RETRY 0 tolwarn 28 last: elapsed=3.750406e+02 cycle=100 time=1.669179e+04 dt=1.682022e+02
+USED (parameter dump in header of bsg3d.vet_vet.00001.bin): time_scheme = sdirk2;newton_conv_max = 1e-7;verbose = 0;ray_fv = true;ray_fv_frame = lab;ray_fv_tol = 0.01;ray_fv_o2s = 1;
