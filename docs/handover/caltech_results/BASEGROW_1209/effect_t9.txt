@@ -1,0 +1,24 @@
+#### t9; turnover Hp/v_r = 5.8e+04 s
+windows: A1 <0.2%: 8.50e+05-1.14e+06 s, 13 dumps, 5 turnovers, mean share 7.3e-04; A2 <1%: 1.14e+06-1.43e+06 s, 14 dumps, 5 turnovers, mean share 5.6e-03; B 10-50%: 1.81e+06-2.14e+06 s, 16 dumps, 6 turnovers, mean share 3.0e-01; C >50%: 2.14e+06-2.68e+06 s, 25 dumps, 9 turnovers, mean share 8.3e-01
+quantity | A1 <0.2% | A2 <1% | B 10-50% | C >50% | natural: sd of 4 block means (1.4e+05 s) before the wave, trend/block-length there
+CZ: v_r rms max [cm/s] | 8.0145e+06 | 8.4623e+06 | 7.1674e+06 | 7.0604e+06 | sd 1.6e+05 (detrended 1.9e+05) trend +6.7e+03 || (last windows - A)/sd: -6.7 -7.4
+CZ: enthalpy flux max / F | 0.95641 | 1.0647 | 0.8197 | 0.76515 | sd 0.15 (detrended 0.15) trend +0.067 || (last windows - A)/sd: -1.3 -1.7
+CZ: KE flux min / F | -0.17039 | -0.2949 | -0.21233 | -0.19212 | sd 0.071 (detrended 0.032) trend -0.051 || (last windows - A)/sd: +0.3 +0.6
+CZ: lower edge N2=0 [cm] | 3.0562e+12 | 3.1061e+12 | 3.1126e+12 | 3.0818e+12 | sd 3.9e+10 (detrended 2e+10) trend +2.7e+10 || (last windows - A)/sd: +0.8 +0.0
+CZ: lower edge F_enth=0 [cm] | 2.72e+12 | 2.6633e+12 | 2.6582e+12 | 2.6573e+12 | sd 4.4e+10 (detrended 1.9e+10) trend -3.1e+10 || (last windows - A)/sd: -0.8 -0.8
+overshoot: r where v_r = 0.1 max [cm] | 2.3902e+12 | 2.3582e+12 | 2.3458e+12 | 2.3509e+12 | sd 2.4e+10 (detrended 1.1e+10) trend -1.7e+10 || (last windows - A)/sd: -1.2 -1.0
+overshoot: min F_enth / F | -0.13194 | -0.25044 | -0.18988 | -0.16302 | sd 0.07 (detrended 0.028) trend -0.051 || (last windows - A)/sd: +0.0 +0.4
+surface: L_top/L_in | 1.9299 | 1.8044 | 1.4355 | 1.3642 | sd 0.23 (detrended 0.29) trend -0.015 || (last windows - A)/sd: -1.8 -2.2
+surface: sd(L_top)/L, detrended | 0.055747 | 0.028536 | 0.018703 | 0.012198 | sd 0.013 (detrended 0.0096) trend -0.0076 || (last windows - A)/sd: -1.9 -2.4
+surface: T_eff [K] | 10087 | 8750.8 | 7807.5 | 8068.5 | sd 8.1e+02 (detrended 2.5e+02) trend -6.1e+02 || (last windows - A)/sd: -2.0 -1.7
+surface: R_ph [R_sun] | 329.19 | 432.69 | 496.37 | 450.21 | sd 66 (detrended 2.1) trend +51 || (last windows - A)/sd: +1.8 +1.1
+surface: v_r rms at tau=1 [km/s] | 42.151 | 28.906 | 22.568 | 24.56 | sd 8.3 (detrended 2.4) trend -6.3 || (last windows - A)/sd: -1.6 -1.3
+surface: v_th rms at tau=1 [km/s] | 19.534 | 13.995 | 11.744 | 12.511 | sd 3.6 (detrended 0.94) trend -2.8 || (last windows - A)/sd: -1.4 -1.2
+surface: v spectrum centroid [cells/wave] | 56.911 | 44.556 | 30.074 | 30.359 | sd 8.6 (detrended 1.5) trend -6.6 || (last windows - A)/sd: -2.4 -2.4
+surface: share of v power < 16 cells | 0.043419 | 0.075972 | 0.15408 | 0.15258 | sd 0.025 (detrended 0.0097) trend +0.019 || (last windows - A)/sd: +3.7 +3.7
+profiles: largest |change| in each layer, window minus A2, against A2 minus A1 (natural) [d ln rho, d ln T, d s/(4 pr/p+..)= ds, frac. radiative flux]
+  deep 1.69e+12-2.20e+12: natural A2-A1 3.5e-04 1.7e-03 3.0e-02 6.3e-03 8.9e-03 4.1e-05 | B 10-50%-A2 3.9e-03 2.6e-03 2.1e-02 1.9e-02 2.3e-01 1.3e-03 | C >50%-A2 1.7e-02 5.4e-03 6.0e-02 3.9e-02 7.3e-01 1.1e-02
+  between 2.25e+12-2.60e+12: natural A2-A1 5.0e-02 1.3e-02 1.8e+00 1.3e-01 1.5e-01 8.8e-02 | B 10-50%-A2 7.4e-02 1.4e-02 1.8e+00 3.3e-02 6.2e-02 4.4e-02 | C >50%-A2 7.8e-02 1.1e-02 2.3e+00 2.7e-02 8.7e-02 4.7e-02
+  conv. zone 2.65e+12-4.20e+12: natural A2-A1 1.2e-01 4.4e-02 1.0e+01 1.7e-01 2.7e-01 1.5e-01 | B 10-50%-A2 2.5e-01 1.7e-01 9.6e+00 8.2e-02 3.2e-01 8.5e-02 | C >50%-A2 3.3e-01 2.3e-01 1.1e+01 1.0e-01 3.9e-01 1.1e-01
+  radius of the mass shell that sits at 2.25e+12 in A2, change/r: A1 <0.2% +1.1e-03 A2 <1% +0.0e+00 B 10-50% -1.8e-03 C >50% -2.0e-03
+  aligned 5-16 cell v_r at 2.40e+12 (top of the analysed layer) / total v_r there, per window: 1.2e+05/8.5e+05 3.6e+05/1.3e+06 2.6e+05/1.1e+06 2.8e+05/1.1e+06

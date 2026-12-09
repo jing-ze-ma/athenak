@@ -1,0 +1,11 @@
+## t9mlt: wave at r 1.848e+12; layer up to the convection zone 2.600e+12; heat content (rho c_p T) between them / L = 3.46e+08 s; diffusion time (r-distance)^2/chi: 2.2e+08 s (median chi 2.6e+15)
+   energy moved by the wave by 3.63e+06 s: 9.95e+05 s x L = 2.9e-03 of that heat content; run time 3.6e+06 s x L
+   t 1.49e+06: predicted change of the flux entering the convection zone -1.14e-07 of F; |dT/T| max 2.6e-05 at 2.209e+12; dT/T at 25/50/75 % of the way up +1.4e-05 -1.4e-05 -5.1e-07
+   t 1.80e+06: predicted change of the flux entering the convection zone -3.15e-05 of F; |dT/T| max 1.1e-04 at 2.007e+12; dT/T at 25/50/75 % of the way up +1.1e-04 -1.5e-05 -6.3e-06
+   t 2.10e+06: predicted change of the flux entering the convection zone -1.81e-04 of F; |dT/T| max 6.5e-04 at 1.993e+12; dT/T at 25/50/75 % of the way up +6.4e-04 -1.6e-05 -1.3e-05
+   t 2.41e+06: predicted change of the flux entering the convection zone -3.50e-04 of F; |dT/T| max 2.3e-03 at 1.993e+12; dT/T at 25/50/75 % of the way up +2.3e-03 +4.1e-05 -1.8e-05
+   t 2.71e+06: predicted change of the flux entering the convection zone -4.63e-04 of F; |dT/T| max 4.3e-03 at 1.993e+12; dT/T at 25/50/75 % of the way up +4.2e-03 +1.8e-04 -1.4e-05
+   t 3.02e+06: predicted change of the flux entering the convection zone -3.24e-04 of F; |dT/T| max 5.3e-03 at 1.993e+12; dT/T at 25/50/75 % of the way up +5.2e-03 +4.5e-04 +1.0e-05
+   t 3.32e+06: predicted change of the flux entering the convection zone +3.99e-04 of F; |dT/T| max 5.7e-03 at 1.993e+12; dT/T at 25/50/75 % of the way up +5.7e-03 +8.2e-04 +7.1e-05
+   t 3.63e+06: predicted change of the flux entering the convection zone +2.12e-03 of F; |dT/T| max 5.9e-03 at 2.007e+12; dT/T at 25/50/75 % of the way up +5.9e-03 +1.2e-03 +1.8e-04
+   check, entropy change / c_p against the model at the end: r=1.71e+12: -9.9e-04 / -1.8e-03 r=1.80e+12: -8.4e-04 / -1.6e-03 r=1.89e+12: +8.1e-04 / +1.3e-03 r=1.98e+12: +4.3e-03 / +5.7e-03 r=2.09e+12: +2.7e-03 / +4.0e-03 r=2.19e+12: -1.2e-03 / +1.2e-03 r=2.30e+12: -2.2e-03 / +3.8e-04 r=2.41e+12: -1.7e-03 / +1.3e-04 r=2.55e+12: -1.6e-03 / +4.4e-05

@@ -1,0 +1,11 @@
+## mmO: wave at r 6.965e+11; layer up to the convection zone 8.750e+11; heat content (rho c_p T) between them / L = 4.80e+07 s; diffusion time (r-distance)^2/chi: 2.3e+07 s (median chi 1.4e+15)
+   energy moved by the wave by 4.00e+06 s: 1.61e+05 s x L = 3.4e-03 of that heat content; run time 4.0e+06 s x L
+   t 6.00e+05: predicted change of the flux entering the convection zone +3.25e-09 of F; |dT/T| max 9.3e-06 at 7.205e+11; dT/T at 25/50/75 % of the way up +2.0e-06 +3.6e-09 +2.4e-10
+   t 1.09e+06: predicted change of the flux entering the convection zone +3.98e-04 of F; |dT/T| max 2.1e-03 at 7.186e+11; dT/T at 25/50/75 % of the way up +1.2e-03 +7.4e-05 +2.1e-05
+   t 1.57e+06: predicted change of the flux entering the convection zone +8.03e-03 of F; |dT/T| max 1.9e-03 at 7.215e+11; dT/T at 25/50/75 % of the way up +1.7e-03 +7.4e-04 +3.7e-04
+   t 2.06e+06: predicted change of the flux entering the convection zone +1.39e-02 of F; |dT/T| max 1.8e-03 at 7.343e+11; dT/T at 25/50/75 % of the way up +1.8e-03 +1.1e-03 +6.3e-04
+   t 2.54e+06: predicted change of the flux entering the convection zone +1.55e-02 of F; |dT/T| max 1.7e-03 at 6.797e+11; dT/T at 25/50/75 % of the way up +1.7e-03 +1.2e-03 +7.0e-04
+   t 3.03e+06: predicted change of the flux entering the convection zone +1.51e-02 of F; |dT/T| max 1.9e-03 at 6.797e+11; dT/T at 25/50/75 % of the way up +1.5e-03 +1.2e-03 +6.8e-04
+   t 3.51e+06: predicted change of the flux entering the convection zone +1.41e-02 of F; |dT/T| max 2.0e-03 at 6.797e+11; dT/T at 25/50/75 % of the way up +1.4e-03 +1.1e-03 +6.3e-04
+   t 4.00e+06: predicted change of the flux entering the convection zone +1.32e-02 of F; |dT/T| max 2.1e-03 at 6.797e+11; dT/T at 25/50/75 % of the way up +1.4e-03 +1.0e-03 +5.9e-04
+   check, entropy change / c_p against the model at the end: r=6.77e+11: +nan / -1.9e-03 r=6.98e+11: +nan / +3.9e-04 r=7.21e+11: +nan / +1.3e-03 r=7.44e+11: +nan / +1.4e-03 r=7.68e+11: +nan / +1.2e-03 r=7.92e+11: +nan / +9.1e-04 r=8.18e+11: +nan / +6.6e-04 r=8.44e+11: +nan / +4.4e-04 r=8.72e+11: +nan / +1.9e-04

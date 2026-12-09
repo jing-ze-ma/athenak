@@ -1,0 +1,24 @@
+#### t9mlt; turnover Hp/v_r = 5.0e+04 s
+windows: A1 <0.2%: 7.50e+05-1.10e+06 s, 10 dumps, 7 turnovers, mean share 3.4e-04; A2 <1%: 1.10e+06-1.49e+06 s, 12 dumps, 8 turnovers, mean share 3.8e-03; B 10-50%: 1.88e+06-2.14e+06 s, 8 dumps, 5 turnovers, mean share 3.0e-01; C >50%: 2.14e+06-2.78e+06 s, 19 dumps, 13 turnovers, mean share 9.4e-01; D decaying: 3.20e+06-3.63e+06 s, 14 dumps, 9 turnovers, mean share 2.1e-01
+quantity | A1 <0.2% | A2 <1% | B 10-50% | C >50% | D decaying | natural: sd of 4 block means (1.8e+05 s) before the wave, trend/block-length there
+CZ: v_r rms max [cm/s] | 6.0141e+06 | 5.8183e+06 | 5.5052e+06 | 5.4612e+06 | 5.5035e+06 | sd 1.6e+05 (detrended 7.7e+04) trend -1.1e+05 || (last windows - A)/sd: -2.6 -2.9 -2.7
+CZ: enthalpy flux max / F | 0.51172 | 0.51034 | 0.49134 | 0.47455 | 0.4757 | sd 0.009 (detrended 0.0093) trend +0.0037 || (last windows - A)/sd: -2.2 -4.1 -3.9
+CZ: KE flux min / F | -0.10634 | -0.10875 | -0.10422 | -0.10223 | -0.10267 | sd 0.0038 (detrended 0.0046) trend -0.00064 || (last windows - A)/sd: +0.9 +1.4 +1.3
+CZ: lower edge N2=0 [cm] | 2.8922e+12 | 2.8685e+12 | 2.8573e+12 | 2.861e+12 | 2.8531e+12 | sd 1.6e+10 (detrended 6.5e+09) trend -1.2e+10 || (last windows - A)/sd: -1.4 -1.2 -1.7
+CZ: lower edge F_enth=0 [cm] | 2.6336e+12 | 2.6214e+12 | 2.6044e+12 | 2.6085e+12 | 2.6125e+12 | sd 1.1e+10 (detrended 7.6e+09) trend -7.4e+09 || (last windows - A)/sd: -2.0 -1.7 -1.3
+overshoot: r where v_r = 0.1 max [cm] | 2.3789e+12 | 2.3654e+12 | 2.3571e+12 | 2.359e+12 | 2.3742e+12 | sd 1.1e+10 (detrended 7.4e+09) trend -7.4e+09 || (last windows - A)/sd: -1.3 -1.2 +0.2
+overshoot: min F_enth / F | -0.098002 | -0.098433 | -0.089177 | -0.092139 | -0.093273 | sd 0.0053 (detrended 0.0063) trend -0.00078 || (last windows - A)/sd: +1.7 +1.2 +0.9
+surface: L_top/L_in | 1.0883 | 1.0692 | 1.0316 | 1.0232 | 1.0154 | sd 0.012 (detrended 0.0051) trend -0.0086 || (last windows - A)/sd: -4.0 -4.7 -5.4
+surface: sd(L_top)/L, detrended | 0.038087 | 0.022363 | 0.0066104 | 0.0074876 | 0.0087603 | sd 0.0072 (detrended 0.0045) trend -0.0048 || (last windows - A)/sd: -3.3 -3.2 -3.0
+surface: T_eff [K] | 22303 | 22413 | 22419 | 22553 | 22535 | sd 1.6e+02 (detrended 97) trend +1.1e+02 || (last windows - A)/sd: +0.4 +1.2 +1.1
+surface: R_ph [R_sun] | 56.422 | 55.389 | 54.42 | 53.979 | 53.62 | sd 0.98 (detrended 0.38) trend -0.72 || (last windows - A)/sd: -1.5 -2.0 -2.3
+surface: v_r rms at tau=1 [km/s] | 35.131 | 37.418 | 43.108 | 35.866 | 36.016 | sd 3.1 (detrended 3) trend +1.5 || (last windows - A)/sd: +2.2 -0.1 -0.1
+surface: v_th rms at tau=1 [km/s] | 63.811 | 66.245 | 70.664 | 66.44 | 62.87 | sd 2.2 (detrended 2.4) trend +0.74 || (last windows - A)/sd: +2.6 +0.7 -1.0
+surface: v spectrum centroid [cells/wave] | 34.773 | 36.218 | 38.258 | 36.649 | 35.338 | sd 1.9 (detrended 2.2) trend -0.3 || (last windows - A)/sd: +1.5 +0.6 -0.1
+surface: share of v power < 16 cells | 0.10023 | 0.096912 | 0.085174 | 0.098577 | 0.099771 | sd 0.007 (detrended 0.0079) trend +0.0022 || (last windows - A)/sd: -1.9 +0.0 +0.2
+profiles: largest |change| in each layer, window minus A2, against A2 minus A1 (natural) [d ln rho, d ln T, d s/(4 pr/p+..)= ds, frac. radiative flux]
+  deep 1.69e+12-2.20e+12: natural A2-A1 1.1e-04 2.1e-04 3.2e-03 4.7e-04 3.4e-03 4.1e-06 | B 10-50%-A2 3.5e-03 7.4e-04 1.2e-02 2.7e-03 2.8e-01 2.6e-03 | C >50%-A2 1.9e-02 4.5e-03 7.1e-02 2.1e-02 8.4e-01 1.4e-02 | D decaying-A2 4.2e-02 1.1e-02 1.5e-01 4.5e-02 4.8e-01 8.8e-04
+  between 2.25e+12-2.60e+12: natural A2-A1 2.1e-02 2.5e-03 5.8e-01 1.8e-02 1.6e-02 6.4e-03 | B 10-50%-A2 2.6e-02 1.6e-03 8.8e-01 1.9e-02 2.6e-02 3.1e-03 | C >50%-A2 4.0e-02 3.8e-03 1.2e+00 2.3e-02 1.9e-02 3.7e-03 | D decaying-A2 5.4e-02 1.0e-02 1.5e+00 2.6e-02 1.1e-02 1.6e-03
+  conv. zone 2.65e+12-3.60e+12: natural A2-A1 3.3e-01 1.5e-01 3.3e+02 3.6e-02 6.2e-02 4.9e-03 | B 10-50%-A2 4.2e-01 1.7e-01 1.7e+02 3.4e-02 7.1e-02 1.2e-02 | C >50%-A2 6.2e-01 2.5e-01 3.2e+05 4.1e-02 9.1e-02 1.5e-02 | D decaying-A2 8.1e-01 3.3e-01 2.0e+05 5.2e-02 1.1e-01 1.8e-02
+  radius of the mass shell that sits at 2.25e+12 in A2, change/r: A1 <0.2% +1.4e-04 A2 <1% +0.0e+00 B 10-50% -1.4e-07 C >50% +7.6e-04 D decaying +2.3e-03
+  aligned 5-16 cell v_r at 2.40e+12 (top of the analysed layer) / total v_r there, per window: 1.8e+05/7.2e+05 1.8e+05/7.7e+05 2.1e+05/7.8e+05 2.0e+05/7.8e+05 1.8e+05/6.9e+05
