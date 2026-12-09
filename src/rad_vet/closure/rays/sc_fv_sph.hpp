@@ -228,6 +228,32 @@ bool FvLow(const Real x, const Real beta, const Real alpha) {
   return (0.5 + beta)*x + alpha < 0.0;
 }
 
+// one cell's solve after FvCut (rin with every inflow): x = (rin - sum a alpha)/(base +
+// sum a (1 + beta)), again with each value (iii) finds made a fraction face (at most nf)
+KOKKOS_INLINE_FUNCTION
+Real FvSolve(const int nf, const Real rin, const Real base, const Real a[], const Real h[],
+             Real c[], int br[]) {
+  Real x = 0.0;
+  for (int it = 0; it <= nf; ++it) {
+    Real nm = rin, dn = base;
+    for (int q = 0; q < nf; ++q) {
+      nm -= a[q]*c[q];
+      dn += a[q]*(1.0 + FvBeta(br[q], h[q]));
+    }
+    x = nm/dn;
+    bool bad = false;
+    for (int q = 0; q < nf; ++q) {
+      if (FvLow(x, FvBeta(br[q], h[q]), c[q])) {
+        c[q] = 0.0;
+        br[q] = 2;
+        bad = true;
+      }
+    }
+    if (!bad) break;
+  }
+  return x;
+}
+
 // the floor (one shot, no further (iii) re-solve): after FvCut a cell has x >= l =
 // rin/(2 dk), dk = base + sum a (1 + beta), and every inflow value is >= 0, so alpha >=
 // -(1/2 + beta) l keeps every outflow value (1 + beta) x + alpha >= x/2 for any ring

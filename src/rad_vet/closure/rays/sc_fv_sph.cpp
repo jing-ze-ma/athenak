@@ -336,24 +336,7 @@ struct ScFvSph {
   void Out(const int m, const int d, const int k, const int j, const int i, const Real rin,
            const Real base, FvsOut &o) const {
     FvCut(o.no, o.x, rin, o.a, o.h, o.c, o.br);
-    Real x = 0.0;
-    for (int it = 0; it <= o.no; ++it) {
-      Real nm = rin, dn = base;
-      for (int q = 0; q < o.no; ++q) {
-        nm -= o.a[q]*o.c[q];
-        dn += o.a[q]*(1.0 + FvBeta(o.br[q], o.h[q]));
-      }
-      x = nm/dn;
-      bool bad = false;
-      for (int q = 0; q < o.no; ++q) {
-        if (FvLow(x, FvBeta(o.br[q], o.h[q]), o.c[q])) {
-          o.c[q] = 0.0;
-          o.br[q] = 2;
-          bad = true;
-        }
-      }
-      if (!bad) break;
-    }
+    const Real x = FvSolve(o.no, rin, base, o.a, o.h, o.c, o.br);
     vi(m,d,k - ks + wb,j - js + wb,i) = x;
     for (int q = 0; q < o.no; ++q) {
       const int a = o.fc[q]/2, hi = o.fc[q] % 2;
@@ -447,7 +430,7 @@ void RadiationVet::ScFvSphOrder() {
   // cross-direction cycles (12) at equal accuracy, and the levels drop 34 -> 15
   const int nn = n2*n3, nt = nmb*nn*n;
   std::vector<std::vector<int>> out(nt);
-  std::vector<int> lev(nt, 0), deg(nt, 0), q(nt), pas(nt);
+  std::vector<int> pas(nt);
   for (int g = 0; g < nt; ++g) {
     const int m = g/(nn*n), d = (g/nn) % n;
     pas[g] = (h(m,0,(g % nn)/n2,g % n2,d) > 0.0) ? 1 : 0;
@@ -489,6 +472,27 @@ void RadiationVet::ScFvSphOrder() {
       }
     }
   }
+  ScFvLevels(out, pas, oi);
+  vgd_fvs_alpha = vgd_alpha;
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> ray_fv sp order: %d dirs, pass 1 %d nodes %d levels, pass 2 "
+                "%d nodes %d levels, lagged block-face inflows %d of %d (rank 0)\n", n,
+                vgd_fvs_off[0].back(), static_cast<int>(vgd_fvs_off[0].size()) - 1,
+                vgd_fvs_off[1].back(), static_cast<int>(vgd_fvs_off[1].size()) - 1, nlg,
+                nmb*ns*n);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvLevels
+//! \brief both frames: the level-sorted node lists vgd_fvs_nd, vgd_fvs_off of the two
+//! passes (pas) from the graph out (node -> its downwind nodes); oi: outward -> inward
+//! edges found (fatal, as a cycle)
+
+void RadiationVet::ScFvLevels(const std::vector<std::vector<int>> &out,
+                              const std::vector<int> &pas, const int oi) {
+  const int nt = static_cast<int>(out.size());
+  std::vector<int> lev(nt, 0), deg(nt, 0), q(nt);
   // Kahn: longest path inside each pass
   for (int u = 0; u < nt; ++u) for (int v : out[u]) deg[v] += 1;
   int t = 0, hd = 0;
@@ -528,13 +532,6 @@ void RadiationVet::ScFvSphOrder() {
       vgd_fvs_off[p][l] = std::max(vgd_fvs_off[p][l], vgd_fvs_off[p][l - 1]);
     }
     Kokkos::deep_copy(vgd_fvs_nd[p], hn);
-  }
-  vgd_fvs_alpha = vgd_alpha;
-  if (global_variable::my_rank == 0) {
-    std::printf("<rad_vet> ray_fv sp order: %d dirs, pass 1 %zu nodes %d levels, pass 2 "
-                "%zu nodes %d levels, lagged block-face inflows %d of %d (rank 0)\n", n,
-                cd[0].size(), static_cast<int>(vgd_fvs_off[0].size()) - 1, cd[1].size(),
-                static_cast<int>(vgd_fvs_off[1].size()) - 1, nlg, nmb*ns*n);
   }
 }
 

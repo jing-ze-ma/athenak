@@ -41,6 +41,10 @@
 //! Several MeshBlocks along x1: per (phase, group) the levels in the group's mu order,
 //! each from the r-face outflow of the level before (ScFvsX1Take, as frame B), so a
 //! block's x1 face is exact (same sweep) and first order; each block from its own cut.
+//! ray_fv_wrap (study): the ring of a block that is the whole ring is cut at its low phi
+//! face, a lagged link as a block face (the block's own kept row). Without the loop the
+//! cells are swept one by one: pass 1 mu <= 0, pass 2 mu > 0, level = shell offset + the
+//! longest path over (phi rank, row, direction) (ScFvLocOrder), one flat launch per level.
 //! Scope: ring off, open x1, periodic phi.
 //!
 //!  called from: rays/sc_sph_sweep.cpp (ScSweep)
@@ -61,6 +65,7 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
 
@@ -96,9 +101,9 @@ struct ScFvLoc {
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, i0 = 0, n1 = 0, n2 = 0, n3 = 0;
   int n = 0, nw = 0, nit = 2, cg = 0;
   // per2: theta wraps inside the block (periodic, one block in theta); c3: the phi ring
-  // is the block's own (one block in phi: cyclic, else an open march)
+  // is closed (one block in phi, c1, and not ray_fv_wrap, wv: cyclic, else an open march)
   bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
-  bool o2a = false, mb = false, c3 = true;
+  bool o2a = false, mb = false, c3 = true, c1 = true, wv = false;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   KOKKOS_INLINE_FUNCTION
@@ -188,10 +193,10 @@ struct ScFvLoc {
   // ring cell k + s (cyclic; an open ring: beyond the block, the band ghost)
   KOKKOS_INLINE_FUNCTION
   int Kn(const int k, const int s) const {
-    return c3 ? ks + ((k - ks + s) % n3 + n3) % n3 : k + s;
+    return c1 ? ks + ((k - ks + s) % n3 + n3) % n3 : k + s;
   }
   KOKKOS_INLINE_FUNCTION
-  bool Kin(const int k) const {return k >= ks && k <= ke;}
+  bool Kin(const int k) const {return c3 || (k >= ks && k <= ke);}
   // face hi of (m, k, j) along a (1 theta, 2 phi) is a lateral MeshBlock face
   KOKKOS_INLINE_FUNCTION
   bool Bf(const int m, const int a, const int hi, const int k, const int j) const {
@@ -332,11 +337,12 @@ struct ScFvLoc {
     b2 = B2(m, d, 2, ch, kd, j, i, k + (sx > 0), j, i);
     ps = x - b2*sc;
     c[2] = 0.5*b2*(Sd(m, d, kd, j, i) - sc);
-    if (o2s && (n3 > 2 || !c3) && Kin(ku)) {
-      const bool hu = Kin(kuu), hn = Kin(kd);
+    if (o2s && (n3 > 2 || !c3) && Kin(k - sx)) {
+      const bool hu = Kin(k - 2*sx), hn = Kin(k + sx);
       const Real pu = I(m, d, ku, j, i) - b2*Sd(m, d, ku, j, i);
       const Real puu = hu ? I(m, d, kuu, j, i) - b2*Sd(m, d, kuu, j, i) : 0.0;
-      const Real pd = hn ? I(m, d, kd, j, i) - b2*Sd(m, d, kd, j, i) : 0.0;
+      const Real pd = hn ? (wv ? Ip(m, d, kd, j, i) : I(m, d, kd, j, i)) -
+                           b2*Sd(m, d, kd, j, i) : 0.0;
       c[2] += 0.5*FvLim(ps - pu, hu ? pu - puu : 0.0, hu, hn ? pd - ps : 0.0, hn, br[2]);
     }
     // mu edge m + 1/2 (GL nodes: per unit mu; edge e_{m+1} = -1 + sum of the weights)
@@ -463,6 +469,31 @@ struct ScFvLoc {
       for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = w(12+f,t) + (1.0 + w(17+f,t))*x;
     });
   }
+  // the phi inflow of (m, k, j, i), d: the upwind cell's stored outflow, across a block
+  // face or the cut the kept row
+  KOKKOS_INLINE_FUNCTION
+  Real PhiIn(const int m, const int d, const int k, const int j, const int i) const {
+    const int hi = (at(d,2) > 0.0) ? 0 : 1;
+    return Bf(m, 2, hi, k, j) ? Blk(m, 2, hi, d, k, j, i)
+                              : Of(m, 2, d, Kn(k, 2*hi - 1), j, i);
+  }
+  // ray_fv_wrap: one cell, every upwind value known (nit iterations of the corrections)
+  KOKKOS_INLINE_FUNCTION
+  void Cell(const int m, const int d, const int k, const int j, const int i) const {
+    Real rin, base, a[5], sc, c[5], h[5], x = Ip(m, d, k, j, i);
+    int br[5];
+    Inflow(m, d, k, j, i, rin, base, a, sc);
+    rin += a[2]*PhiIn(m, d, k, j, i);
+    for (int it = 0; it < nit; ++it) {
+      I(m, d, k, j, i) = x;
+      Corr(m, d, k, j, i, sc, c, br);
+      for (int f = 0; f < 5; ++f) h[f] = H(d, f, br[f]);
+      FvCut(5, x, rin, a, h, c, br);
+      x = FvSolve(5, rin, base, a, h, c, br);
+    }
+    I(m, d, k, j, i) = x;
+    for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = c[f] + (1.0 + FvBeta(br[f], h[f]))*x;
+  }
   // this block's kept outflow row on its face hi along a (what the neighbour read)
   KOKKOS_INLINE_FUNCTION
   Real Own(const int m, const int a, const int hi, const int d, const int k, const int j,
@@ -535,9 +566,7 @@ struct ScFvLoc {
            const bool fs, Real &ab) const {
     Real rin, base, a[5], sc;
     Inflow(m, d, k, j, i, rin, base, a, sc);
-    const int hi = (at(d,2) > 0.0) ? 0 : 1;
-    rin += a[2]*(Bf(m, 2, hi, k, j) ? Blk(m, 2, hi, d, k, j, i)
-                                    : Of(m, 2, d, Kn(k, 2*hi - 1), j, i));
+    rin += a[2]*PhiIn(m, d, k, j, i);
     Real out = base*I(m, d, k, j, i);
     for (int f = 0; f < 5; ++f) {
       out += a[f]*((fs && (f == 1 || f == 2)) ? Out(m, f, d, k, j, i)
@@ -605,6 +634,18 @@ Real FvLocLag(const ScFvLoc &f, const int nmb) {
     v = f.Of(m, a, d, k, j, i);
     o = f.bs(m,s,i,d);
   }));
+}
+
+// several x1 levels: level lp's r outflow (up: of its top shell) into x1b (ScFvsX1Take)
+void FvLocX1Pack(const ScFvLoc &f, const DvceArray2D<Real> &x1b, const DevExeSpace &ex,
+                 const bool up, const int lp, const int nmb) {
+  const int isrc = up ? f.ie : f.is, nn = f.n2*f.n3;
+  par_for("vet_fva_x1pack", ex, 0, nmb - 1, 0, f.n - 1, 0, nn - 1,
+  KOKKOS_LAMBDA(const int m, const int d, const int t) {
+    if (f.Lx(m) == lp) {
+      x1b(m,d*nn + t) = f.Of(m, 0, d, f.ks + t/f.n2, f.js + t % f.n2, isrc);
+    }
+  });
 }
 
 }  // namespace
@@ -747,6 +788,56 @@ void RadiationVet::ScFvLocSetup() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvLocOrder
+//! \brief ray_fv_wrap: the graph over (m, d, k, j) inside each block (host, once): the
+//! flow through the theta, phi faces and the mu, w edges; a row read through a lagged link
+//! (ScFvLoc::Lagged, as U or UU) comes after its reader
+
+void RadiationVet::ScFvLocOrder(const bool per2) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int n2 = id.nx2, n3 = id.nx3, n = vgd_n, nw = vgd_gl_nphi, js = id.js;
+  const int nmb = pmy_pack->nmb_thispack, nn = n2*n3;
+  auto at = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_fva_t);
+  auto tj = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_fva_tj);
+  std::vector<std::vector<int>> out(nmb*n*nn);
+  std::vector<int> pas(out.size());
+  int oi = 0;
+  auto jn = [&](const int j, const int s) {
+    return (j + s >= 0 && j + s < n2) ? j + s : (per2 ? (j + s + n2) % n2 : -1);
+  };
+  for (int g = 0; g < static_cast<int>(out.size()); ++g) {
+    pas[g] = (at((g/nn) % n,0) > 0.0) ? 1 : 0;
+  }
+  for (int g = 0; g < static_cast<int>(out.size()); ++g) {
+    const int m = g/(nn*n), d = (g/nn) % n, k = (g % nn)/n2, j = g % n2;
+    auto ct = [&](const int q) {return tj(m,js+q+1,0) - tj(m,js+q,0);};
+    auto edge = [&](const int u, const int v) {
+      if (pas[u] == 1 && pas[v] == 0) oi += 1;
+      if (pas[u] == pas[v]) out[u].push_back(v);
+    };
+    const int s = (at(d,1) > 0.0) ? 1 : -1, kd = k + ((at(d,2) > 0.0) ? 1 : -1);
+    auto lag = [&](const int ju) {
+      const int pu = (ct(ju) > 0.0) ? 0 : 1, pj = (ct(j) > 0.0) ? 0 : 1;
+      return pu > pj || (pu == pj && s*(ju - j) > 0);
+    };
+    const int ju = jn(j, -s), juu = (ju < 0) ? -1 : jn(ju, -s);
+    if (ju >= 0) lag(ju) ? edge(g, g + ju - j) : edge(g + ju - j, g);
+    if (juu >= 0 && juu != j && lag(juu)) edge(g, g + juu - j);
+    if (kd >= 0 && kd < n3) edge(g, g + (kd - k)*n2);
+    if (at(d,4) != 0.0) edge(g - nw*nn, g);
+    if (at(d,6)*ct(j) < 0.0) edge(g + (static_cast<int>(at(d,8)) - d)*nn, g);
+    if (at(d,5)*ct(j) > 0.0) edge(g + (static_cast<int>(at(d,7)) - d)*nn, g);
+  }
+  ScFvLevels(out, pas, oi);
+  if (global_variable::my_rank == 0) {
+    std::printf("<rad_vet> ray_fv_wrap order: levels %d + %d, nodes %d + %d (rank 0)\n",
+                static_cast<int>(vgd_fvs_off[0].size()) - 1,
+                static_cast<int>(vgd_fvs_off[1].size()) - 1, vgd_fvs_off[0].back(),
+                vgd_fvs_off[1].back());
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScFvLocMake
 //! \brief the frame-A rule struct (pf: a ScFvLoc) from the current state
 
@@ -792,8 +883,10 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.nit = vgd_fv_nit;
   f.per2 = pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic &&
            vgd_nb2 == 1;
-  f.c3 = vgd_nb3 == 1;
-  f.mb = pmy_pack->pmesh->nmb_total > 1;
+  f.wv = vgd_fv_wrap;
+  f.c1 = vgd_nb3 == 1;
+  f.c3 = f.c1 && !f.wv;
+  f.mb = pmy_pack->pmesh->nmb_total > 1 || f.wv;
   f.emi = VetBcEmit();
   f.iemit = VetBathLo();
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
@@ -871,8 +964,8 @@ void RadiationVet::ScSweepFvSphLocal() {
   vgd_fvs_n += 1;
   auto gd = vgd_fva_gd;
   auto rows = vgd_fva_rows;
-  auto x1b = vgd_x1b;
-  const int nst = vgd_nb1, nn = f.n2*f.n3;
+  const int nst = vgd_nb1, nn = f.n2*f.n3, nnd = nn*n;
+  if (f.wv && vgd_fvs_off[0].empty()) ScFvLocOrder(f.per2);
   // a ring per team: lanes over its cells (host: one)
   const bool hs = std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace>;
   const int ts = hs ? 1 : std::min(128, 32*((f.n3 + 31)/32));
@@ -886,7 +979,33 @@ void RadiationVet::ScSweepFvSphLocal() {
     FvLocKeep(f, n0 && sw == 0, nmb);
     if (f.mb && vgd_hmpi) ScFvSphRows();
   }
-  for (int p = 0; p < 2; ++p) {
+  // ray_fv_wrap: frame B's launches (the rule in device memory, a slice of the nodes)
+  const ScFvLoc *fp = f.wv ? ScClosureToDevice(f, vgd_fvs_body) : nullptr;
+  for (int p = 0; f.wv && p < 2; ++p) {
+    auto nd = vgd_fvs_nd[p];
+    const auto &off = vgd_fvs_off[p];
+    const int lm = static_cast<int>(off.size()) - 2;
+    for (int st = 0; st < nst; ++st) {
+      const int lx = p ? st : nst - 1 - st;
+      if (st > 0) {
+        FvLocX1Pack(f, vgd_x1b, vgd_cur, p == 1, p ? lx - 1 : lx + 1, nmb);
+        ScFvsX1Take(p == 1, lx, n);
+      }
+      for (int lv = 0; lv < nsh + lm; ++lv) {
+        const int b = off[std::max(lv - nsh + 1, 0)], e = off[std::min(lv, lm) + 1];
+        if (e <= b) continue;
+        Kokkos::parallel_for("vet_fva_wave", ScLight(vgd_cur, b, e),
+        KOKKOS_LAMBDA(const int c) {
+          const ScFvLoc &f = *fp;
+          const int code = nd(c,0), t = lv - nd(c,1), m = code/nnd, r = code % nn;
+          const int i0 = f.is + f.I0(m, f.cg), i = p ? i0 + t : f.ie - t;
+          if (f.Lx(m) != lx || i < i0 || i > f.ie) return;
+          f.Cell(m, (code % nnd)/nn, f.ks + r/f.n2, f.js + r % f.n2, i);
+        });
+      }
+    }
+  }
+  for (int p = 0; !f.wv && p < 2; ++p) {
     const int nh = vgd_fva_nr[p];
     if (nh == 0 && nst == 1) continue;   // (x1 levels: every rank hands on)
     for (int g = 0; g < 4; ++g) {
@@ -897,13 +1016,7 @@ void RadiationVet::ScSweepFvSphLocal() {
       const bool up = g >= 2;
       const int lx = up ? st : nst - 1 - st;
       if (st > 0) {
-        const int lp = up ? lx - 1 : lx + 1, isrc = up ? f.ie : f.is;
-        par_for("vet_fva_x1pack", vgd_cur, 0, nmb - 1, 0, n - 1, 0, nn - 1,
-        KOKKOS_LAMBDA(const int m, const int d, const int t) {
-          if (f.Lx(m) == lp) {
-            x1b(m,d*nn + t) = f.Of(m, 0, d, f.ks + t/f.n2, f.js + t % f.n2, isrc);
-          }
-        });
+        FvLocX1Pack(f, vgd_x1b, vgd_cur, up, up ? lx - 1 : lx + 1, nmb);
         ScFvsX1Take(up, lx, n);
       }
       for (int lv = 0; nh > 0 && lv < nsh + nh + ng - 2; ++lv) {

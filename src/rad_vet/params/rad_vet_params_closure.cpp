@@ -244,6 +244,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_fv_loc = (fr == "local");
       vgd_fv_nit = pin->GetOrAddInteger("rad_vet","ray_fv_nit",2);
+      if (vgd_fv_loc) vgd_fv_wrap = pin->GetOrAddBoolean("rad_vet","ray_fv_wrap",false);
       vgd_fv_nsw = pin->GetOrAddInteger("rad_vet","ray_fv_sweeps",8);
       vgd_fv_tol = pin->GetOrAddReal("rad_vet","ray_fv_tol",1.0e-2);
       vgd_fv_gcurv = pin->GetOrAddBoolean("rad_vet","ray_fv_edge_curv",true);

@@ -1585,6 +1585,8 @@ class RadiationVet {
   int vgd_fvs_n = 0;
   Real vgd_fvs_alpha = -1.0;
   void ScFvSphOrder();
+  void ScFvLevels(const std::vector<std::vector<int>> &out, const std::vector<int> &pas,
+                  const int oi);
   void ScFvSphNb();
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
@@ -1600,6 +1602,7 @@ class RadiationVet {
   // ray_fv_nit ring iterations
   bool vgd_fv_loc = false;
   int vgd_fv_nit = 2;
+  bool vgd_fv_wrap = false;   // ray_fv_wrap (study): the phi ring cut, swept in levels
   bool vgd_fv_gcurv = true;   // ray_fv_edge_curv: HrCurv from the rays' angle edges
   int vgd_fv_nsw = 8;   // ray_fv_sweeps: most sweeps per build (ray_fv_tol)
   Real vgd_fv_tol = 1.0e-2;   // ray_fv_tol > 0: stop when the lagged rows change by <= tol
@@ -1621,6 +1624,7 @@ class RadiationVet {
   int vgd_fva_nr[2] = {0, 0};
   DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
   void ScFvLocSetup();
+  void ScFvLocOrder(const bool per2);
   void ScSweepFvSphLocal();
   void ScFvLocCheck(const void *pf);
   void ScFvLocMake(void *pf);
