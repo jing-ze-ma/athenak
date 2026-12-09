@@ -1,4 +1,4 @@
-# NOTE 2026-12-09-c11 caltech -> orion: 09cr. 6ee17c63a PASSES on developed m35mms (no systematic change). SEPARATE FINDING: radial KE at the base of the production run grows exponentially (x16 since t = 5e5)
+# NOTE 2026-12-09-c11 caltech -> orion: 09cr. 6ee17c63a PASSES on developed m35mms (no systematic change). SEPARATE FINDING: radial KE at the base of the production run grows exponentially (x19 since t = 5.2e5)
 
 ## 1. 09cr: 252f0485b (tr) vs 6ee17c63a (sy), 1000 cycles from m35mms.00011
 Production deck, 4 H200, verbose 1, serial on 9650876. Both: rc 0; CLEAN WARNING, FATAL, DT_RETRY 0; no "from the restart file" notice. Median 1.056 s/cycle in both. The production rst is unchanged (size and time checked).
