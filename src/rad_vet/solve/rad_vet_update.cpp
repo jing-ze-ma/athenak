@@ -20,6 +20,7 @@
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
@@ -320,6 +321,16 @@ void RadiationVet::WriteBack() {
   if (dinf) cln_dbginf = -1;
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
+  // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E pays
+  // its kinetic energy (wk): L_z and energy exact, no kick of thin gas
+  Real dom = 0.0;
+  if (feedback && !x.vzero && cln_lzx != 0.0) {
+    dom = cln_lzx/GlobalSums(pmy_pack, "cln_lzsi", 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
+      s += uh(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*SQR(LzArm(x, m, k, j, i));
+    })[0];
+  }
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
@@ -362,6 +373,12 @@ void RadiationVet::WriteBack() {
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
       } else if (lvl) {
         fr(m,1,k,j,i) = rad(dm)/h;
+      }
+      if (dom != 0.0) {   // (lz_spin: dOmega rho R phi_hat; the ledger's L_z back)
+        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        const Real r = x.cub ? CsFrame(x, m, k, j, i, q) : LzArm(x, m, k, j, i);
+        for (int n = 0; n < 3; ++n) dm[n] += dom*uh(m,IDN,k,j,i)*r*q[2][n];
+        dlz -= dom*uh(m,IDN,k,j,i)*r*r*CellVolume(x, m, k, j, i);
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
