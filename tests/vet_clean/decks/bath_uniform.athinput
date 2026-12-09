@@ -1,0 +1,65 @@
+# Uniform gas and radiation (E = a T^4 = 1, F = 0) in a full spherical-polar shell between
+# two radiation baths E = 1 (Marshak x1 faces): an exact steady state. Used by: bath_uniform.
+
+<job>
+basename = bath
+
+<mesh>
+nx1 = 16
+x1min = 3.0
+x1max = 5.0
+ix1_bc = outflow
+ox1_bc = outflow
+nx2 = 16
+x2min = 0.0
+x2max = 3.141592653589793
+ix2_bc = polar
+ox2_bc = polar
+nx3 = 32
+x3min = 0.0
+x3max = 6.283185307179586
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+use_polar_boundary = true
+
+<meshblock>
+nx1 = 16
+nx2 = 16
+nx3 = 16
+
+<time>
+nlim = 4
+tlim = 1.0e30
+ndiag = 1000000
+
+<hydro>
+eos = ideal
+gamma = 1.666666666666667
+
+<rad_vet>
+c_light = 10.0
+e_floor = 1.0e-30
+kappa_s = 0.01
+arad = 1.0
+implicit_cfl = 20.0
+gas_feedback = false
+vet_gd_rotate_dt = 0
+implicit_bc_x1min = marshak
+implicit_bc_x1max = marshak
+implicit_ebath_x1min = 1.0
+implicit_ebath_x1max = 1.0
+
+<problem>
+pgen_name = rad_vet_beam
+vet_test = sph_shell
+gas_rho = 100.0
+gas_teq = true
+e_out = 1.0
+
+<output1>
+file_type = bin
+bin_double = true
+variable = vet
+dt = 0
+dcycle = 1
