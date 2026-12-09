@@ -1561,13 +1561,17 @@ class RadiationVet {
   bool vgd_fv_check = false;   // ray_fv_check (study): photon balance per build
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nd[2];
   std::vector<int> vgd_fvs_off[2];
-  Kokkos::View<char **, LayoutWrapper, DevMemSpace> vgd_fvs_lf;   // lagged seam (slot, d)
-  DvceArray3D<Real> vgd_fvs_lg;   // their inflow (slot, i, d), the previous build's
+  // the boundary rows (slot, i, d) the seams read lagged: the last sweep's, I^n's at the
+  // first sweep of a step (vgd_fvs_t: the time of the last sweep), so not part of the
+  // dt_retry state
+  DvceArray3D<Real> vgd_fvs_lg;
+  Real vgd_fvs_t = -1.0;
   int vgd_fvs_n = 0;
   Real vgd_fvs_alpha = -1.0;
   void ScFvSphOrder();
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
+  void ScFvSphKeep();
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)

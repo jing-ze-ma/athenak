@@ -769,8 +769,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_fv_check", vgd_fv_check);
   for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_fvs_nd[]", vgd_fvs_nd[q0_]);}
   v.value("vgd_fvs_off", vgd_fvs_off);
-  v.view("vgd_fvs_lf", vgd_fvs_lf);
-  v.view("vgd_fvs_lg", vgd_fvs_lg);
+  v.value("vgd_fvs_t", vgd_fvs_t);
   v.value("vgd_fvs_n", vgd_fvs_n);
   v.value("vgd_fvs_alpha", vgd_fvs_alpha);
   v.view("vgd_bbuf0", vgd_bbuf0);
@@ -860,6 +859,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_hlp : ScHlPend
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tex : DevExeSpace
+//   vgd_fvs_lg : DvceArray3D<Real> (remade from I^n at an attempt's first sweep)
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)

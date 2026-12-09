@@ -20,8 +20,12 @@
 //! the angular level La(j, k, d) inside the pass (longest path, host, once per set).
 //! Inflow: the ray cut's face = ThickI of the cell below (as RayFaceSums reads it
 //! there), the mesh's inner face = the emission or S, the top = the bath; a periodic
-//! seam reads the image cell through the trunk's wall map, lagged one sweep
-//! (vgd_fvs_lg), so the order has no edge between directions.
+//! seam reads the image row through the trunk's wall map, lagged one sweep: the
+//! boundary rows' intensities at the end of the last sweep (vgd_fvs_lg; at a step's
+//! first sweep I^n's, the time-dependent rays' restart state, so a restart or a dt
+//! retry sweeps as the run: FvsLag), so the order has no edge between directions;
+//! RayFaceSums takes the same lagged value on both sides of a seam face.
+//! A moving gas: chi Gamma_d, S Gamma_d^-4 per direction (FvsChiS).
 //! Scope: one MeshBlock, one rank, ring off, periodic or polar theta.
 //!
 //!  called from: rays/sc_sph_sweep.cpp (ScSweep)
@@ -60,8 +64,9 @@ struct ScFvSph {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
   DvceArray5D<Real> cs, iw;   // ln chi, ln S (band); the rays' state E, F
-  DvceArray3D<Real> lg;       // (seam slot, i, d): a lagged seam inflow
-  Kokkos::View<char **, LayoutWrapper, DevMemSpace> lf;   // (slot, d): lagged
+  DvceArray3D<Real> lg;       // (row slot, i, d): the boundary rows of the last sweep
+  DvceArray5D<Real> bv;       // a moving gas's beta (VetRayBeta; dop)
+  RadiationVet::ScTdK tn;     // I^n (tna: made), the rows at a step's first sweep
   DvceArray2D<Real> dir, x3f, x3v;
   DvceArray4D<Real> bmi;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wl;
@@ -72,19 +77,23 @@ struct ScFvSph {
   Kokkos::Array<int, 4> bmr;
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, i0 = 0, bmn = 0;
   int n2 = 0, n3 = 0;
-  bool emi = false, wint = false, per2 = false, per3 = false;
+  bool emi = false, wint = false, per2 = false, per3 = false, dop = false, tna = false;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0;
 
   KOKKOS_INLINE_FUNCTION
   Real I(const int d, const int k, const int j, const int i) const {
     return vi(0,d,k - ks + wb,j - js + wb,i);
   }
+  // direction d's chi Gamma, S Gamma^-4 of cell (k, j, i)
   KOKKOS_INLINE_FUNCTION
-  Real Cs(const int v, const int k, const int j, const int i) const {
-    return exp(cs(0,v,k - ks + wb,j - js + wb,i));
+  void ChiS(const Real nv[3], const int k, const int j, const int i, Real &chi,
+            Real &s) const {
+    FvsChiS(bv, dop, 0, k, j, i, nv, cs(0,0,k - ks + wb,j - js + wb,i),
+            cs(0,1,k - ks + wb,j - js + wb,i), chi, s);
   }
-  // the seam slot of the lateral face (a = 1 theta, 2 phi; hi: the cell's high face) of
-  // a boundary cell, its ghost (band k, j) and image cell (k, j); -1: not a seam
+  // the image row's slot of the lateral face (a = 1 theta, 2 phi; hi: the cell's high
+  // face) of a boundary cell, its ghost (band k, j) and image cell (k, j); -1: no seam
+  // (row slots: theta js, je rows by k, then phi ks, ke rows by j)
   KOKKOS_INLINE_FUNCTION
   int Seam(const int a, const int hi, const int k, const int j, int &gk, int &gj,
            int &ik, int &ij) const {
@@ -96,22 +105,12 @@ struct ScFvSph {
       if (!per2 || j != (hi ? je : js)) return -1;
       gj += hi ? 1 : -1;
       ij = hi ? js : je;
-      return hi*n3 + k - ks;
+      return (1 - hi)*n3 + k - ks;
     }
     if (!per3 || k != (hi ? ke : ks)) return -1;
     gk += hi ? 1 : -1;
     ik = hi ? ks : ke;
-    return 2*n3 + hi*n2 + j - js;
-  }
-  // the ghost value the trunk's wall map gives direction d at a seam (as RayFaceSums)
-  KOKKOS_INLINE_FUNCTION
-  Real Mapped(const int d, const int gk, const int gj, const int ik, const int ij,
-              const int i) const {
-    if (wl(0,gk,gj) == 0) return I(d, ik, ij, i);
-    if (!wint) return I(mp(0,gk,gj,d), ik, ij, i);
-    Real v = 0.0;
-    for (int t = 0; t < 3; ++t) v += w3(0,gk,gj,d,t)*I(m3(0,gk,gj,d,t), ik, ij, i);
-    return v;
+    return 2*n3 + (1 - hi)*n2 + j - js;
   }
   // num, den of cell (k, j, i), direction d: I = num/den; ab = sum of the terms. Faces
   // between swept cells take FvsFace (rays/sc_fv_sph.hpp), the cut and the mesh's x1
@@ -122,7 +121,9 @@ struct ScFvSph {
             Real &ab) const {
     const SolveArgs &x = *px;
     const Real nv[3] = {dir(d,0), dir(d,1), dir(d,2)};
-    const Real vol = x.vol(0,k,j,i), chi = Cs(0, k, j, i), s0 = Cs(1, k, j, i);
+    const Real vol = x.vol(0,k,j,i);
+    Real chi, s0;
+    ChiS(nv, k, j, i, chi, s0);
     const Real g = td.In(s0, 0, d, k - ks + wb, j - js + wb, i);
     const Real gc = FvsBudget(x, 0, k, j, i, chi, s0);
     num = vol*(chi*s0 + td.q*g);
@@ -146,10 +147,7 @@ struct ScFvSph {
         const int inb = i + (a == 0)*(2*hi - 1);
         const bool sw = (a != 0) || (inb >= is + i0 && inb <= ie);   // swept neighbour
         Real chn = 0.0, sn = 0.0;
-        if (sw) {
-          chn = Cs(0, ik, ij, inb);
-          sn = Cs(1, ik, ij, inb);
-        }
+        if (sw) ChiS(nv, ik, ij, inb, chn, sn);
         const Real dx = x.dxf[a](0,kf,jf,i_f);
         if (f > 0.0) {   // outflow: FvsFace(I) with U = this cell
           const Real ds = sn - s0, b = sw ? FvsShare(chi, chn, dx, ds, gc) : 0.0;
@@ -168,7 +166,7 @@ struct ScFvSph {
         } else if (sl < 0) {
           u = I(d, ik, ij, i);
         } else {
-          u = lf(sl,d) ? lg(sl,i,d) : Mapped(d, gk, gj, ik, ij, i);
+          u = FvsSeamIn(wl, mp, m3, w3, wint, lg, 0, gk, gj, sl, i, d);
         }
         Real v = u;
         if (sw) {
@@ -306,10 +304,6 @@ void RadiationVet::ScFvSphOrder() {
   const int cyc = nt - t;
   int nlg = 0;
   for (char c : lgd) nlg += c;
-  Kokkos::realloc(vgd_fvs_lf, ns, n);
-  auto hl = Kokkos::create_mirror_view(vgd_fvs_lf);
-  for (int c = 0; c < ns*n; ++c) hl(c/n,c % n) = lgd[c];
-  Kokkos::deep_copy(vgd_fvs_lf, hl);
   std::vector<std::vector<int>> cd(2), lv(2);
   for (int g = 0; g < nt; ++g) {
     cd[pas[g]].push_back(g);
@@ -366,6 +360,11 @@ void RadiationVet::ScSweepFvSph() {
   if (!lack.empty()) RadVetFatal("<rad_vet>/ray_fv on sp (study) needs:" + lack);
   if (vgd_fvs_alpha != vgd_alpha || vgd_fvs_off[0].empty()) ScFvSphOrder();
   ScFvSph f;
+  f.bv = vray_bf;
+  f.dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  f.tn = ScTd();
+  f.tn.q = 1.0;
+  f.tna = vgd_tds.is_allocated();
   f.vi = vgd_i;
   f.td = ScTd();
   f.cs = vgd_cs;
@@ -394,31 +393,33 @@ void RadiationVet::ScSweepFvSph() {
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   f.ic = 1.0/c_light;
   const int n = vgd_n, i0 = f.is + f.i0;
-  // the lagged seam inflows: the mapped image at the end of the previous sweep (kept
-  // here: vgd_i does not hold the rays between builds), S before the first
+  // the lagged seam inflows read the boundary rows (vgd_i does not hold the rays
+  // between builds): those of the last sweep, at a step's first sweep (a new time; a
+  // dt retry restores vgd_fvs_t) I^n's (S where not stored; before I^n exists, S): a
+  // function of the restart state
   const int ns = 2*(f.n2 + f.n3);
-  bool first = (vgd_fvs_n == 0);
+  bool first = (vgd_fvs_n == 0) || (f.tna && pm->time != vgd_fvs_t);
   if (vgd_fvs_lg.extent_int(0) != ns || vgd_fvs_lg.extent_int(1) != f.ie + 1) {
     Kokkos::realloc(vgd_fvs_lg, ns, f.ie + 1, n);
     first = true;
   }
+  vgd_fvs_t = pm->time;
   f.lg = vgd_fvs_lg;
-  f.lf = vgd_fvs_lf;
-  auto lag = [&](const bool s0) {
+  if (first) {
     par_for("vet_fvs_lag", vgd_cur, 0, ns - 1, i0, f.ie, 0, n - 1,
     KOKKOS_LAMBDA(const int s, const int i, const int d) {
-      if (!f.lf(s,d)) return;
       const int a = (s < 2*f.n3) ? 1 : 2;
       const int hi = (a == 1) ? (s >= f.n3) : (s >= 2*f.n3 + f.n2);
       const int t = (a == 1) ? s - hi*f.n3 : s - 2*f.n3 - hi*f.n2;
       const int k = (a == 1) ? f.ks + t : (hi ? f.ke : f.ks);
       const int j = (a == 1) ? (hi ? f.je : f.js) : f.js + t;
-      int gk, gj, ik, ij;
-      f.Seam(a, hi, k, j, gk, gj, ik, ij);
-      f.lg(s,i,d) = s0 ? f.Cs(1, ik, ij, i) : f.Mapped(d, gk, gj, ik, ij, i);
+      const int kb = k - f.ks + f.wb, jb = j - f.js + f.wb;
+      const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
+      Real chi, s0;
+      f.ChiS(nv, k, j, i, chi, s0);
+      f.lg(s,i,d) = f.tna ? f.tn.In(s0, 0, d, kb, jb, i) : s0;
     });
-  };
-  if (first) lag(true);
+  }
   vgd_hsweep += 1;
   vgd_fvs_n += 1;
   const int nsh = f.ie - i0 + 1, nn = f.n2*f.n3;
@@ -437,7 +438,10 @@ void RadiationVet::ScSweepFvSph() {
         const int kb = k - f.ks + f.wb, jb = j - f.js + f.wb;
         Real num, den, ab;
         if (f.td.q < 0.0) {
-          f.vi(0,d,kb,jb,i) = f.td.In(f.Cs(1, k, j, i), 0, d, kb, jb, i);
+          const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
+          Real chi, s0;
+          f.ChiS(nv, k, j, i, chi, s0);
+          f.vi(0,d,kb,jb,i) = f.td.In(s0, 0, d, kb, jb, i);
           return;
         }
         f.Cell(d, k, j, i, num, den, ab);
@@ -446,7 +450,26 @@ void RadiationVet::ScSweepFvSph() {
     }
   }
   if (vgd_fv_check && !(f.td.q < 0.0)) ScFvSphCheck(&f);
-  lag(false);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvSphKeep
+//! \brief after a build's face sums (TraceRays): the boundary rows of this sweep, the
+//! next sweep's lagged seam inflows (RayFaceSums read the rows this sweep read)
+
+void RadiationVet::ScFvSphKeep() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int n2 = id.nx2, n3 = id.nx3, w = vgd_w, n = vgd_n, ns = 2*(n2 + n3);
+  auto lg = vgd_fvs_lg;
+  auto vi = vgd_i;
+  par_for("vet_fvs_keep", DevExeSpace(), 0, ns - 1, id.is + vgd_scut, id.ie, 0, n - 1,
+  KOKKOS_LAMBDA(const int s, const int i, const int d) {
+    const int a = (s < 2*n3) ? 1 : 2;
+    const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
+    const int t = (a == 1) ? s - hi*n3 : s - 2*n3 - hi*n2;
+    const int kb = (a == 1) ? t : hi*(n3 - 1), jb = (a == 1) ? hi*(n2 - 1) : t;
+    lg(s,i,d) = vi(0,d,kb + w,jb + w,i);
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -469,7 +492,10 @@ void RadiationVet::ScFvSphCheck(const void *pf) {
         const Real res = num - den*f.I(d, k, j, i);
         r += res;
         a += ab;
-        l = fmax(l, fabs(f.I(d, k, j, i)/f.Cs(1, k, j, i) - 1.0));
+        const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
+        Real chi, s0;
+        f.ChiS(nv, k, j, i, chi, s0);
+        l = fmax(l, fabs(f.I(d, k, j, i)/s0 - 1.0));
         cm = fmax(cm, fabs(res)/ab);
         ng += (f.I(d, k, j, i) < 0.0) ? 1.0 : 0.0;
       }

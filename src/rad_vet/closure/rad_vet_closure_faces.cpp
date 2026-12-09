@@ -294,19 +294,25 @@ void RadiationVet::RayFaceSums() {
   // beam of direction d through the low lateral face of vector area a (not a boundary);
   // gl: ro, ru the rows of the cell and its lower neighbour
   // <rad_vet>/ray_fv on sp (rays/sc_fv_sph.cpp): the face value of two swept cells is
-  // FvsFace of the upwind value v (rays/sc_fv_sph.hpp); the low cell (kl, jl, il) (one
-  // MeshBlock: a seam's low cell is the image across it); v off the key, at the cut and
-  // below, at the top
+  // FvsFace of the upwind value v (rays/sc_fv_sph.hpp) with direction d's chi, S; the low
+  // cell (kl, jl, il) (one MeshBlock: a seam's low cell is the image across it); v off
+  // the key, at the cut and below, at the top
   const bool fvs = vgd_fv && x.sph;
-  const int fvi = is + vgd_scut;
+  const int fvi = is + vgd_scut, fn2 = je - js + 1, fn3 = ke - ks + 1;
+  auto bv_ = vray_bf;
+  const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  auto lg_ = vgd_fvs_lg;
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
-                                  const Real f, const Real v) {
+                                  const int d, const Real f, const Real v) {
     if (!fvs || il < fvi || i > ie) return v;
     const SolveArgs &x = *px;
     const int kw = (kl < ks) ? ke : kl, jw = (jl < js) ? je : jl;
-    const Real ch = exp(cw_(m,0,k+ok,j+og,i)), sh = exp(cw_(m,1,k+ok,j+og,i));
-    const Real cl = exp(cw_(m,0,kw+ok,jw+og,il)), sl = exp(cw_(m,1,kw+ok,jw+og,il));
+    const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+    Real ch, sh, cl, sl;
+    FvsChiS(bv_, dop, m, k, j, i, nv, cw_(m,0,k+ok,j+og,i), cw_(m,1,k+ok,j+og,i), ch, sh);
+    FvsChiS(bv_, dop, m, kw, jw, il, nv, cw_(m,0,kw+ok,jw+og,il),
+            cw_(m,1,kw+ok,jw+og,il), cl, sl);
     const Real dx = x.dxf[dir](m,k,j,i);
     if (f > 0.0) {
       const Real g = FvsBudget(x, m, kw, jw, il, cl, sl);
@@ -342,8 +348,19 @@ void RadiationVet::RayFaceSums() {
                                   const DirRow &ro, const DirRow &ru) {
     const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
     if (!fvs || f == 0.0) return latu(dir, m, k, j, i, d, a, ro, ru);
-    return f*fvf(dir, m, k, j, i, k - (dir == 2), j - (dir == 1), i, f,
-                 latu(dir, m, k, j, i, d, a, ro, ru)/f);
+    const SolveArgs &x = *px;
+    const int kl = k - (dir == 2), jl = j - (dir == 1);
+    // a periodic seam's swept shells: the sweep's lagged rows on both sides, the image
+    // row's (inflow) or this row's, which the image read (outflow): one value
+    const bool seam = (i >= fvi && i <= ie) &&
+                      ((dir == 1) ? (j == js && x.mbc(m,2) == BoundaryFlag::periodic)
+                                  : (k == ks && x.mbc(m,4) == BoundaryFlag::periodic));
+    const int sl = (dir == 1) ? k - ks : 2*fn3 + j - js;
+    const Real v = !seam ? latu(dir, m, k, j, i, d, a, ro, ru)/f
+                 : (f > 0.0) ? FvsSeamIn(wl_, mp_, m3_, w3_, wint, lg_, m, kl+ok, jl+og,
+                                         sl + ((dir == 1) ? fn3 : fn2), i, d)
+                             : lg_(sl,i,d);
+    return f*fvf(dir, m, k, j, i, kl, jl, i, d, f, v);
   };
   // vet_gd_wall_sym / vet_gd_theta_seam_sym: a seam face's sums q averaged with those
   // seen from the other side (own beams exact, incoming via the mirrored wall map)
@@ -488,7 +505,7 @@ void RadiationVet::RayFaceSums() {
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     for (int d = 0; d < n; ++d) {
       const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
-      Real iv = fvf(0, m, k, j, i, k, j, i - 1, f, gl ? ((f > 0.0) ? rl[d] : rh[d])
+      Real iv = fvf(0, m, k, j, i, k, j, i - 1, d, f, gl ? ((f > 0.0) ? rl[d] : rh[d])
                                      : inten(m, d, k, j, (f > 0.0) ? i - 1 : i));
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
@@ -540,7 +557,7 @@ void RadiationVet::RayFaceSums() {
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
         if (!rb) {
           const Real f = dir_(d,0)*a0[0] + dir_(d,1)*a0[1] + dir_(d,2)*a0[2];
-          addc(d, f*fvf(0, m, k, j, i, k, j, i - 1, f, (f > 0.0) ? rl[d] : ro[d]), s0);
+          addc(d, f*fvf(0, m, k, j, i, k, j, i - 1, d, f, (f > 0.0) ? rl[d] : ro[d]), s0);
         }
       }
       face(1, m, k, j, i, a1, e);

@@ -443,6 +443,7 @@ void RadiationVet::TraceRays() {
     if (cln_cssc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
+  if (vgd_fv && vgd_slab != 1) ScFvSphKeep();   // (sp: the next sweep's seam rows)
 }
 
 //----------------------------------------------------------------------------------------
