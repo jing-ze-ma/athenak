@@ -1,0 +1,77 @@
+# Opaque layer with the values of the base of a 35 Msun main-sequence star (cgs, p = rho T),
+# closed walls, gamma = 1.2: convectively unstable everywhere (N^2 -5e-8 to -1.2e-7 s^-2);
+# one wave along x2, 8 cells long (test advect_face).
+<job>
+basename = gw
+
+<mesh>
+nx1 = 96
+x1min = 0.0
+x1max = 6.72e10
+ix1_bc = reflect
+ox1_bc = reflect
+nx2 = 8
+x2min = 0.0
+x2max = 1.076e10
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 1
+x3min = 0.0
+x3max = 1.0e9
+ix3_bc = periodic
+ox3_bc = periodic
+nghost = 3
+
+<meshblock>
+nx1 = 96
+nx2 = 8
+nx3 = 1
+
+<time>
+nlim = -1
+tlim = 2.0e4
+ndiag = 1000
+
+<hydro>
+eos = ideal
+reconstruct = plm
+rsolver = hllc
+gamma = 1.2
+rad_signal_speed = true
+
+<rad_vet>
+c_light = 2.99792458e10
+e_floor = 1.0e-4
+kappa_s = 0.0
+kappa_p = 0.533
+kappa_e = 0.533
+kappa_f = 0.533
+arad = 2.3619941258e-47
+vet_gd_rotate_dt = 0
+vet_gd_gl_nmu = 4
+vet_gd_gl_nphi = 8
+implicit_bc_x1min = flux
+implicit_bc_x1max = marshak
+
+<problem>
+pgen_name = rad_vet_beam
+vet_test = rhse
+user_srcs = true
+user_hist = true
+rh_thick = true
+rh_g = 9.49e3
+rh_eddf = 0.32336769267989524
+rh_rho0 = 9.56e-5
+rh_temp = 1.797e14
+rh_seed = 1.0e2
+
+<output1>
+file_type = hst
+data_format = %24.16e
+dt = 200.0
+
+<output2>
+file_type = bin
+bin_double = true
+variable = hydro_w
+dt = 1.0e4

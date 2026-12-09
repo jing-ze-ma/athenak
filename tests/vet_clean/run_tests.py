@@ -376,7 +376,7 @@ def t_layer_rays(c):
     return out
 
 
-def t_layer_spin(c):
+def t_layer_spin(c, add=None):
     """star_small on the production BSG's layers (layer_f 2:1:2, rows 1:2:1, blocks of 64
     along x1; floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: the largest
     |v_phi| of the first coarse row (i 192) over that of the rows two cells below and
@@ -388,7 +388,7 @@ def t_layer_spin(c):
          'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
          'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 64, 'time/nlim': 10, 'output2/dcycle': 5,
-         'output3/dcycle': 5}
+         'output3/dcycle': 5, **(add or {})}
     a = star_run(c, 'straight', o, ranks=4)
     r = star_run(c, 'restarted', dict(o, **{'time/nlim': 5, 'output9/file_type': 'rst',
                                              'output9/dcycle': 5}), ranks=4)
@@ -404,6 +404,20 @@ def t_layer_spin(c):
                warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
                             for d in (a, r)))
     return out
+
+
+def t_advect_face(c):
+    """advect_face = hydro.  An opaque, convectively unstable layer (rh_thick, 8 cells per
+    wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of the
+    10 wall cells over it (wall); linear theory, exact: 1.29e3 cm/s and 0.17; mean gives
+    0.96e3 and 0.002 (it stops the convection of the wall layer).  layer_spin with the key:
+    v3_ratio, restart bitwise, no CLEAN WARNING."""
+    key = {'rad_vet/advect_face': 'hydro'}
+    v = vett.last_bin(c.run('rh_thick.athinput', 'box', key), 'hydro_w')['velx'][0]
+    y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
+    a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
+    rms = [float(np.sqrt((x**2).mean())) for x in (a[20:80], a[:10])]
+    return dict(t_layer_spin(c, key), v_in=rms[0], wall=rms[1]/rms[0])
 
 
 def t_restart_fixes(c):
@@ -2894,6 +2908,7 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
+    ('advect_face', t_advect_face, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),
