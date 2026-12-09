@@ -326,7 +326,7 @@ choices the one scheme fixes are removed the same way:
 | `clean_stag_freal` = `false` | `clean_stag_fwb` = `false` | `clean_stag_fwb_ring` = `false` |
 | `closure_consistency` = `false` | `csc` = `false` | `csc_zones` = `false` |
 | `face_opacity_x1` = `harmonic` | `face_ray_tau` = `half` | `face_thin` = `true` |
-| `flux_cone` = `false` | `flux_cone_emax` = `false` | `flux_cone_lz` = `false` |
+| `flux_cone` = `true` | `flux_cone_emax` = `false` | `flux_cone_lz` (no effect) |
 | `force_reference_work_stiff` = `true` | `gas_opac_passes` = `3` | `hrflux` = `true` |
 | `hrflux_budget` = `true` | `hrflux_expo` = `false` | `hrflux_face_f` = `true` |
 | `hrflux_gd_consistency` = `true` | `hrflux_gd_extrap` = `true` | `hrflux_pass0_budget` = `false` |
@@ -334,7 +334,7 @@ choices the one scheme fixes are removed the same way:
 | `hrflux_rays_td` = `true` | `hrflux_rays_td_bdf2` = `false` | (`hrflux_rays_td_init`: a key, above) |
 | `hrflux_rays_td_sdirk2` = `true` | `hrflux_sweeps` = `1` | `hrflux_telegraph` = `true` |
 | `hrflux_trunk_telegraph` = `true` | `implicit_hold` = `true` | `implicit_pos_floor` = `true` |
-| `lz_spin` = `false` | `lz_telescope` = `false` | `newton_closure_budget` = `true` |
+| `lz_spin` (no effect) | `lz_telescope` = `false` | `newton_closure_budget` = `true` |
 | `newton_conv` = `budget` | `newton_maxnorm` = `true` | `ray_cut` = `true` |
 | `solver_sweep` = `rb` | `time2_auto_be` = `16` | `update_exchange_local` = `true` |
 | `update_mcap` = `false` | `vet_bc_bath` = `true` | `vet_bc_diff` = `face` |

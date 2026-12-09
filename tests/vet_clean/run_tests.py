@@ -2535,6 +2535,22 @@ def t_star_smoke(c):
     return out
 
 
+def t_flux_cone(c):
+    """star_small with a random density factor 0.5 .. 1.5 in every cell, 3 cycles: |F| <= c E
+    in every cell of every dump (fmax = max |F|/(c E), round-off), also where a ring's mean
+    F_phi has no other way out than lz_spin; no CLEAN WARNING."""
+    d = star_run(c, 'run', {'problem/star_ic_profile_amp': 1.0,
+                            'problem/star_ic_profile_rho_thr': 1e-16, 'time/nlim': 3,
+                            'output2/dcycle': 1, 'output3/dcycle': 1})
+    fmax = 0.0
+    for f in sorted(glob.glob(os.path.join(d, 'bin', '*.vet.*.bin'))):
+        v = vett.read_bin(f)
+        f2 = v['vet_f1']**2 + v['vet_f2']**2 + v['vet_f3']**2
+        fmax = max(fmax, float((np.sqrt(f2)/(2.99792458e10*v['vet_e'])).max()))
+    return {'fmax': fmax,
+            'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
+
+
 def t_star_cs_ring(c):
     """the production RSG deck (inputs/stars/star3d_cs: cubed sphere, live ring, fused
     two-set sweeps, general EOS, well-balanced x1, fofc) on 274 x 16 x 16 cells a panel,
@@ -2895,6 +2911,7 @@ TESTS = [  # name, function, in --quick
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
+    ('flux_cone', t_flux_cone, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
     ('mlt_time', t_mlt_time, False),
@@ -2997,12 +3014,14 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('star_smoke', 'star_cs_ring', 'ray_cut_slab', 'wb_star', 'mlt_time'):
+        for n in ('star_smoke', 'flux_cone', 'star_cs_ring', 'ray_cut_slab', 'wb_star',
+                  'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
         sel = [t for t in sel if t[0] not in
-               ('star_smoke', 'star_cs_ring', 'ray_cut_slab', 'wb_star', 'mlt_time')]
+               ('star_smoke', 'flux_cone', 'star_cs_ring', 'ray_cut_slab', 'wb_star',
+                'mlt_time')]
     for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)

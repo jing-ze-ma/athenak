@@ -1673,6 +1673,11 @@ class RadiationVet {
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
+  Real cln_lzx = 0.0;   // lz_spin: the L_z X of this write-back the gas takes
+  void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
+  void FluxConeState();
+  Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum
+  Real cln_fcn[4] = {0.0, 0.0, 0.0, 0.0};   // the run's: cells cut, signed momentum
   void HrFaceF();
   void HrBooks(const int phase);
   // HrBooks: the sums before the solve
