@@ -1,0 +1,985 @@
+### NOTE: parameter 'time_scheme' in block 'rad_vet' is absent from the input: added from the command line (= sdirk2)
+### NOTE: parameter 'ray_fv' in block 'rad_vet' is absent from the input: added from the command line (= true)
+### NOTE: parameter 'ray_fv_frame' in block 'rad_vet' is absent from the input: added from the command line (= lab)
+### NOTE: parameter 'ray_fv_check' in block 'rad_vet' is absent from the input: added from the command line (= true)
+
+Root grid = 1 x 1 x 1 MeshBlocks
+Total number of MeshBlocks = 1
+Number of logical  levels of refinement = 0 (1 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 0
+MLAT merged lateral cells: 3 shell(s): x1v < 2.43495e+12 f 2; x1v < 3.82635e+12 f 1; x1v < 5.5656e+12 f 2; mom radial, rad fine
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=2.29421e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=2.33927e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=7.45689e-09 rho_unit_cgs=1
+star_vet: column inside the tables: log10 rho -20 .. -3.97273, log10 T 4.19001 .. 6.10965
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from mlt_flux_frozen = false: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 2.62502e+27, F_in = 2.29421e+13, tau(r_in) = 5.53012e+06, r_int (tau = 1) = 3.67803e+12, r_top = 5.5656e+12, sponge rate = 0 above r = 3.67803e+12
+star_vet: star_ic_profile: star3d_data/bsg_profile.txt (1796 rows, r 1.14819e+12 .. rmax 3.65147e+12), T(rmax) 63364.2 K, rho(rmax) 2.64193e-11, g(rmax) 199.054 (gext invsq: hydrostatic in GM/r^2 above, GM = star_gm); perturbation amp 0.05 where rho > 6.15245e-07 (last profile row above: r 2.18498e+12), rng 0; star_seed off
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- defaults ---
+  <hydro>/wb_option = polytropic (default with wellbalance_dynamic)
+  <hydro>/dfloor_keep_velocity = true (default on a fresh star start)
+  <hydro>/floor_from_ekin = true (default on a fresh star start)
+  <rad_vet>/transport = implicit (the default of a fresh run)
+  <time>/cfl_number = 0.3 (the default of a fresh clean VET run)
+  <time>/evolution = dynamic (the default of a fresh clean VET run)
+  <time>/integrator = rk2 (the default of a fresh clean VET run)
+  <hydro>/rsolver = hllc (the default of a fresh clean VET run)
+  <mesh>/layout_invariant = true (default; fresh, restart)
+  <hydro>/split_c2p_once = true (default, fresh start and restart)
+  <hydro>/wall_wb_onesided = true (default with wellbalance_dynamic + wb_x1, fresh start and restart; acts at closed / reflecting x1 walls)
+  <hydro>/am_transport = true (default on the spherical-polar mesh; set it false to switch the angular-momentum transport correction off)
+  <hydro>/merge_lat_mom = radial (default on a fresh start)
+  <rad_vet>/vet_gd_rotate_dt = 0 (default on spherical polar)
+  <rad_vet>/vet_gd_gl_nmu = 7, vet_gd_gl_nphi = 18, stagger (default on 3-D spherical polar)
+  <rad_vet>/implicit_resid_fatal = 1e-2 (default)
+  <time>/dt_retry = true (default)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 7.4568864364e-9 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 2.2942145641e+13 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/ray_fv_frame = lab (default local) cmdline
+  rad_vet/ray_fv_check = true (default false) cmdline
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 6.15245e-14 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 8.9014e-3 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 134104228155.32465 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 4.231839e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/etotgrav = true (default false) file
+  time/nlim = 30 (default -1) cmdline
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r_poly = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (21 keys) ---
+MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.402823e+38 M 2.9012807061522441e+31 E 1.1467545034651313e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.66134e-16, |sum w n| 1.99493e-17, |sum w nn - I/3| 2.77556e-16 (rotated 1.11022e-16), 4th-moment anisotropy 2.498e-16 (rotated 1.11022e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 27 cells (needed 27), per-shell depth mean 16.7422
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.08174 GB on rank 0 (dense band 3.67727 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0; rank 0 wall ghost columns 9828, direction maps exact 435456 of 1238328 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.38005 GB of solver and hydro scratch over the intensities
+<rad_vet> ray_fv sp order: 126 dirs, pass 1 258048 nodes 133 levels, pass 2 258048 nodes 133 levels, lagged block-face inflows 15616 of 32256 (rank 0)
+<rad_vet> ray_fv sweep 0: lagged rows changed by 3.727e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.965e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.831e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.529e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.338e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 2.088e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.398e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.028e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.028e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 1): per (shell, dir) balance max 5.63e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_halo_direct: ON, rank 0 copies 205824 ghosts, sends 0 cells, receives 0 in 0 messages; on-rank ghosts by depth 66560 135168 205824
+CLEAN cycle 0 t2s 0 it 11 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+### NOTE: mem_arena: no room for cln_hrrg 0.0251658 GB over the intensities (own allocation)
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.010e-03
+<rad_vet> ray_fv sp check (sweep 2): per (shell, dir) balance max 5.56e-17, per cell max 1.13e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 9.609e-02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 3.985e-03
+<rad_vet> ray_fv sp check (sweep 3): per (shell, dir) balance max 5.63e-17, per cell max 1.19e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 8 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.486e-03
+<rad_vet> ray_fv sp check (sweep 4): per (shell, dir) balance max 5.54e-17, per cell max 1.08e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 4.575e-07
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.717e-03
+<rad_vet> ray_fv sp check (sweep 5): per (shell, dir) balance max 5.65e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 7 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 6.912e-04
+<rad_vet> ray_fv sp check (sweep 6): per (shell, dir) balance max 5.58e-17, per cell max 1.13e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 4.972e-07
+<rad_vet> ray_fv sweep 0: lagged rows changed by 5.283e-04
+<rad_vet> ray_fv sp check (sweep 7): per (shell, dir) balance max 5.64e-17, per cell max 1.13e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 6 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.888e-04
+<rad_vet> ray_fv sp check (sweep 8): per (shell, dir) balance max 5.57e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 3: max(|dE|, |dF|/c)/max E = 3.240e-07
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.417e-04
+<rad_vet> ray_fv sp check (sweep 9): per (shell, dir) balance max 5.60e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 5 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 4.295e-05
+<rad_vet> ray_fv sp check (sweep 10): per (shell, dir) balance max 5.57e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 4: max(|dE|, |dF|/c)/max E = 7.180e-08
+<rad_vet> ray_fv sweep 0: lagged rows changed by 4.700e-06
+<rad_vet> ray_fv sp check (sweep 11): per (shell, dir) balance max 5.66e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 4 (sum 4) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 5.028e-07
+<rad_vet> ray_fv sp check (sweep 12): per (shell, dir) balance max 5.56e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 5: max(|dE|, |dF|/c)/max E = 5.905e-09
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.914e-07
+<rad_vet> ray_fv sp check (sweep 13): per (shell, dir) balance max 5.64e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 0 it 6 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.647e-07
+<rad_vet> ray_fv sp check (sweep 14): per (shell, dir) balance max 5.58e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+<rad_vet> clean_init steady pass 6: max(|dE|, |dF|/c)/max E = 1.672e-09
+<rad_vet> clean_init steady: converged after 7 passes, residual 1.672e-09 (tol 1.0e-08; 0 formal solutions); radiation E 4.1527644358e+45 -> 4.1598482037e+45, F/c 3.5094e+39 0.0000e+00 0.0000e+00 -> 2.8780e+42 3.6807e+35 -2.0193e+33 (volume sums)
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522441e+31 E 1.1467545034651313e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+
+Setup complete, executing task list(s)...
+
+elapsed=3.755107e+00 cycle=0 time=0.000000e+00 dt=3.283991e+02
+<rad_vet> mem_arena: intensities 1.081738e+00 GB in one allocation; solve scratch moved over them (3.491937e-01 GB on rank 0):
+<time> dt_retry checkpoint: 942 members, 297 Views (11 copied, 3.597966e+02 MB on rank 0): hyd.u0 5.135200e+01 hyd.w0 5.135200e+01 hyd.wder 2.054080e+01 hyd.wtemp 1.027040e+01 vet.f0x1 1.030960e+01 vet.f0x2 1.041712e+01 vet.f0x3 1.041712e+01 vet.t2k1 8.216320e+01 vet.t2pf1 3.081120e+01 vet.u0 4.108160e+01 vet.opac 4.108160e+01
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+CLEAN cycle 0 t2s 1 it 11 (sum 61) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+### NOTE: mem_arena: no room for cln_lzw 1.027040e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.027040e-02 GB over the intensities (own allocation)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611842987010e+46 P -4.5667722861e+33 -2.9852234776e+33 2.0640018418e+33 L -5.1097427258152441e+43 9.4293806722743892e+43 -7.4071375718168403e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402519354e+35 Labs 1.3916308928e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.000e+00
+<rad_vet> ray_fv sweep 1: lagged rows changed by 6.208e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 4.000e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.377e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 3.083e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.666e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.166e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.182e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.75e-17, per cell max 1.23e-15, max |I/S - 1| 1.96e+00, I < 0: 0
+HRFLUX first-step closure 0: end state's moments change 8.065e-01, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.333e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.948e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.038e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.599e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.933e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.328e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 9.011e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.73e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 16 (sum 92) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611946166335e+46 P -4.5698107457e+33 -2.9869778735e+33 2.0640021633e+33 L -5.1097358439440925e+43 9.4293624751190130e+43 6.4762879186777090e+37 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402232175e+35 Labs 1.3916205422e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.474e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.797e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.566e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.443e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.814e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.597e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.155e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.588e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 3.11e-17, per cell max 1.09e-15, max |I/S - 1| 2.17e+00, I < 0: 0
+HRFLUX first-step closure 1: end state's moments change 1.333e-01, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.966e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.533e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.003e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.174e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.812e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.189e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.055e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 3.11e-17, per cell max 1.16e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 77) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611908269236e+46 P -4.5686667431e+33 -2.9863171124e+33 2.0640017155e+33 L -5.1097363366257679e+43 9.4293766493818976e+43 1.0396038478674961e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402341862e+35 Labs 1.3916244924e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.594e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.980e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.775e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.443e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.840e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.701e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.202e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.542e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.36e-17, per cell max 1.09e-15, max |I/S - 1| 2.11e+00, I < 0: 0
+HRFLUX first-step closure 2: end state's moments change 7.589e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.109e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.544e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.925e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.108e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.979e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.195e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.146e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.92e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 14 (sum 82) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611923402936e+46 P -4.5691137116e+33 -2.9865756452e+33 2.0640023856e+33 L -5.1097337139530175e+43 9.4293862584574962e+43 -5.7341851016595599e+37 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402298502e+35 Labs 1.3916229350e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.547e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.907e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.679e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.410e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.902e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.612e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.097e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.657e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.42e-17, per cell max 1.15e-15, max |I/S - 1| 2.08e+00, I < 0: 0
+HRFLUX first-step closure 3: end state's moments change 7.707e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.049e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.495e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.000e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.859e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.920e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.182e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.200e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.86e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 77) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611918052390e+46 P -4.5689557511e+33 -2.9864833127e+33 2.0640015942e+33 L -5.1097422370593320e+43 9.4293906967012845e+43 2.1442717135615824e+36 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402313446e+35 Labs 1.3916234880e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.563e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.932e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.708e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.333e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.984e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.644e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.132e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.057e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.057e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.57e-17, per cell max 1.14e-15, max |I/S - 1| 2.11e+00, I < 0: 0
+HRFLUX first-step closure 4: end state's moments change 6.745e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.069e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.472e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.156e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.166e-01
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.728e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.113e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 7.925e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.71e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 13 (sum 80) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919954459e+46 P -4.5690139288e+33 -2.9865177194e+33 2.0640022393e+33 L -5.1097437486020017e+43 9.4293772705498491e+43 -1.6035970969376231e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402308306e+35 Labs 1.3916232948e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.557e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.923e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.698e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.554e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.974e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.741e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.154e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.019e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.019e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.72e-17, per cell max 1.18e-15, max |I/S - 1| 2.11e+00, I < 0: 0
+HRFLUX first-step closure 5: end state's moments change 7.205e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.061e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.489e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.087e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.053e-01
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.740e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.066e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.283e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.71e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919279172e+46 P -4.5689931316e+33 -2.9865046811e+33 2.0640019238e+33 L -5.1097443652738500e+43 9.4293638606950604e+43 8.9712555193963461e+36 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402310736e+35 Labs 1.3916233722e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.927e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.703e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.285e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.929e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.588e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.105e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.529e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.66e-17, per cell max 1.16e-15, max |I/S - 1| 2.18e+00, I < 0: 0
+HRFLUX first-step closure 6: end state's moments change 6.664e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.064e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.483e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.985e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.614e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.661e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.193e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.051e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.71e-17, per cell max 1.21e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 80) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919518512e+46 P -4.5689998892e+33 -2.9865094691e+33 2.0640015685e+33 L -5.1097405323782486e+43 9.4294000471005294e+43 -2.3688313904673224e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309383e+35 Labs 1.3916233374e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.586e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.890e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.675e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.061e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.014e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.014e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.51e-17, per cell max 1.12e-15, max |I/S - 1| 2.09e+00, I < 0: 0
+HRFLUX first-step closure 7: end state's moments change 5.918e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.480e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.028e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.462e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.744e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.061e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.998e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 3.00e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919433369e+46 P -4.5689962459e+33 -2.9865076217e+33 2.0640025610e+33 L -5.1097135425964597e+43 9.4293838962828401e+43 -1.7277308597491608e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402310056e+35 Labs 1.3916233524e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.729e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.868e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.749e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.085e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.567e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.70e-17, per cell max 1.18e-15, max |I/S - 1| 2.08e+00, I < 0: 0
+HRFLUX first-step closure 8: end state's moments change 7.458e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.471e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.971e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.435e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.807e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.130e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.362e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.75e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919464173e+46 P -4.5689958547e+33 -2.9865068484e+33 2.0640022041e+33 L -5.1097619979970611e+43 9.4293769803514618e+43 -1.4956846443916954e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309878e+35 Labs 1.3916233480e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.176e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.935e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.686e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.108e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.783e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.94e-17, per cell max 1.11e-15, max |I/S - 1| 2.07e+00, I < 0: 0
+HRFLUX first-step closure 9: end state's moments change 6.475e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.485e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.003e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.895e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.774e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.090e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 9.577e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.71e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 80) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919453028e+46 P -4.5689983586e+33 -2.9865083370e+33 2.0640021624e+33 L -5.1097437140069691e+43 9.4293620756011158e+43 -1.0340164401625026e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402310040e+35 Labs 1.3916233512e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.372e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 3.105e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.697e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.071e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.991e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.70e-17, per cell max 1.18e-15, max |I/S - 1| 2.07e+00, I < 0: 0
+HRFLUX first-step closure 10: end state's moments change 5.419e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.471e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.980e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.515e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.769e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.119e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.831e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.96e-17, per cell max 1.21e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919456942e+46 P -4.5689974440e+33 -2.9865079653e+33 2.0640025906e+33 L -5.1097456579087186e+43 9.4293656116668456e+43 2.3304472788963266e+37 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309739e+35 Labs 1.3916233469e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.529e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.980e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.908e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.079e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.045e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.045e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.71e-17, per cell max 1.12e-15, max |I/S - 1| 2.08e+00, I < 0: 0
+HRFLUX first-step closure 11: end state's moments change 6.666e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.555e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.008e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.823e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.760e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.174e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.229e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 3.01e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919456014e+46 P -4.5689955531e+33 -2.9865070929e+33 2.0640020599e+33 L -5.1097298161311491e+43 9.4293571183183755e+43 8.0890530989265132e+36 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309947e+35 Labs 1.3916233497e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.277e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.940e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.692e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.172e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.603e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.78e-17, per cell max 1.21e-15, max |I/S - 1| 2.14e+00, I < 0: 0
+HRFLUX first-step closure 12: end state's moments change 6.562e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.479e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.877e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.795e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.003e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.093e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 7.937e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.82e-17, per cell max 1.14e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455142e+46 P -4.5689976410e+33 -2.9865078763e+33 2.0640016599e+33 L -5.1097342783071826e+43 9.4293712157852437e+43 1.1301788428090718e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309322e+35 Labs 1.3916233406e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.498e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.968e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.672e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.104e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.590e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.53e-17, per cell max 1.19e-15, max |I/S - 1| 2.12e+00, I < 0: 0
+HRFLUX first-step closure 13: end state's moments change 7.340e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.474e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.982e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.416e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.772e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.145e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.009e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 6.237e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.77e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 80) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455669e+46 P -4.5689961981e+33 -2.9865074406e+33 2.0640026816e+33 L -5.1097300312786471e+43 9.4293857381973847e+43 -9.9934913402652657e+37 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309761e+35 Labs 1.3916233468e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.525e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 3.100e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.708e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.131e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.109e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.51e-17, per cell max 1.15e-15, max |I/S - 1| 2.16e+00, I < 0: 0
+HRFLUX first-step closure 14: end state's moments change 7.686e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.476e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.028e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.382e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.787e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.182e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.108e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.72e-17, per cell max 1.21e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455943e+46 P -4.5689964539e+33 -2.9865079038e+33 2.0640021891e+33 L -5.1097307593561541e+43 9.4293861545334876e+43 4.6969199835830694e+37 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309612e+35 Labs 1.3916233449e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.346e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.822e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.709e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.164e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.893e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 3.07e-17, per cell max 1.13e-15, max |I/S - 1| 2.13e+00, I < 0: 0
+HRFLUX first-step closure 15: end state's moments change 6.693e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.478e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.114e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.690e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.877e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.238e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.717e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.81e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455799e+46 P -4.5689986853e+33 -2.9865085210e+33 2.0640026769e+33 L -5.1097266582832766e+43 9.4293792564339760e+43 -1.0914866430207599e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309440e+35 Labs 1.3916233423e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.445e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.851e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.702e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.174e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.570e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.33e-17, per cell max 1.18e-15, max |I/S - 1| 2.08e+00, I < 0: 0
+HRFLUX first-step closure 16: end state's moments change 4.995e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.478e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.074e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.664e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.746e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.154e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.732e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.79e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919456214e+46 P -4.5689960008e+33 -2.9865072331e+33 2.0640026878e+33 L -5.1097303174112669e+43 9.4293779189071629e+43 2.7276683532024611e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309909e+35 Labs 1.3916233492e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.925e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.042e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.931e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.642e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.201e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.002e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.002e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.58e-17, per cell max 1.15e-15, max |I/S - 1| 2.16e+00, I < 0: 0
+HRFLUX first-step closure 17: end state's moments change 5.332e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.473e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.936e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.395e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.766e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.119e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 8.490e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.96e-17, per cell max 1.19e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455139e+46 P -4.5689995981e+33 -2.9865103270e+33 2.0640019591e+33 L -5.1097406614289302e+43 9.4293813031317865e+43 -1.0101367756673755e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309215e+35 Labs 1.3916233391e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.233e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.933e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.733e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.136e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 9.715e-03
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.55e-17, per cell max 1.12e-15, max |I/S - 1| 2.09e+00, I < 0: 0
+HRFLUX first-step closure 18: end state's moments change 6.016e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.481e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.139e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.795e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.690e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.089e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 7.853e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.71e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919455193e+46 P -4.5689955749e+33 -2.9865068851e+33 2.0640015634e+33 L -5.1097218693386810e+43 9.4293858038179677e+43 1.8003463086462654e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309437e+35 Labs 1.3916233424e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.924e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.211e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 3.147e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.652e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.093e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.113e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.113e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.62e-17, per cell max 1.15e-15, max |I/S - 1| 2.09e+00, I < 0: 0
+HRFLUX first-step closure 19: end state's moments change 5.873e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.063e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.520e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 2.077e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 8.485e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.703e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.145e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 7.686e-03
+<rad_vet> ray_fv sp check (sweep 15): per (shell, dir) balance max 2.85e-17, per cell max 1.14e-15, max |I/S - 1| 1.00e+00, I < 0: 0
+CLEAN cycle 0 t2s 1 it 12 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611919456014e+46 P -4.5689969587e+33 -2.9865084753e+33 2.0640021601e+33 L -5.1097221142961871e+43 9.4293742803405208e+43 -1.9954318604608578e+38 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309565e+35 Labs 1.3916233441e+48 dLzm 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.559e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.926e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.701e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 9.303e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 2.932e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.737e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.098e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 1.070e-02
+<rad_vet> ray_fv: WARNING lagged rows changed by 1.070e-02 > ray_fv_tol after ray_fv_sweeps = 8 (cycle 0)
+<rad_vet> ray_fv sp check (sweep 16): per (shell, dir) balance max 2.55e-17, per cell max 1.17e-15, max |I/S - 1| 2.15e+00, I < 0: 0
+HRFLUX first-step closure 20: end state's moments change 6.591e-02 (NOT settled after 20 redos, kept)
+CLEAN FLOORMOM cycle 0: other 134384 dp -7.090222154408023e+13 -4.154546908602779e+10 0.000000000000000e+00 |dp| 7.927380e+13 1.830123e+12 0.000000e+00
+CLEAN FALLBACK cycle 0: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 136836 (mass 1.821e+08) c2p_efloor -2.431e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.709750e+01 cycle=1 time=3.283991e+02 dt=3.283831e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 4.076e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 2.660e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.392e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 3.991e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.022e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 7.408e-03
+<rad_vet> ray_fv sp check (sweep 17): per (shell, dir) balance max 2.46e-17, per cell max 1.13e-15, max |I/S - 1| 3.33e+00, I < 0: 0
+CLEAN cycle 1 t2s 2 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 1 t2s 3 it 5 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.000e+00
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.654e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 7.626e-01
+<rad_vet> ray_fv sweep 3: lagged rows changed by 2.162e-01
+<rad_vet> ray_fv sweep 4: lagged rows changed by 8.872e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.943e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 1.021e-02
+<rad_vet> ray_fv sweep 7: lagged rows changed by 7.975e-03
+<rad_vet> ray_fv sp check (sweep 18): per (shell, dir) balance max 3.33e-17, per cell max 1.18e-15, max |I/S - 1| 1.99e+00, I < 0: 0
+CLEAN FLOORMOM cycle 1: other 178480 dp -8.737526103430522e+13 -9.351150405086306e+09 0.000000000000000e+00 |dp| 9.217398e+13 6.683849e+11 0.000000e+00
+CLEAN FALLBACK cycle 1: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178480 (mass 2.512e+08) c2p_efloor -5.448e+17 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 100188 (floor 117612)
+elapsed=3.857699e+01 cycle=2 time=6.567821e+02 dt=3.283648e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.013e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.397e-01
+<rad_vet> ray_fv sweep 2: lagged rows changed by 5.042e-02
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.517e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.189e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 8.952e-03
+<rad_vet> ray_fv sp check (sweep 19): per (shell, dir) balance max 3.58e-17, per cell max 1.24e-15, max |I/S - 1| 3.91e+00, I < 0: 0
+CLEAN cycle 2 t2s 2 it 3 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 2 t2s 3 it 2 (sum 24) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.000e+00
+<rad_vet> ray_fv sweep 1: lagged rows changed by 7.626e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.132e-02
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.603e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.125e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.060e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 7.444e-03
+<rad_vet> ray_fv sp check (sweep 20): per (shell, dir) balance max 3.47e-17, per cell max 1.13e-15, max |I/S - 1| 1.87e+01, I < 0: 0
+CLEAN FLOORMOM cycle 2: other 178480 dp -3.485201186023400e+13 -1.091763661849239e+08 0.000000000000000e+00 |dp| 4.318416e+13 3.970582e+11 0.000000e+00
+CLEAN FALLBACK cycle 2: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178480 (mass 2.512e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.996317e+01 cycle=3 time=9.851469e+02 dt=3.283447e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 6.248e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.623e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.062e-02
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.554e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 1.029e-02
+<rad_vet> ray_fv sweep 5: lagged rows changed by 1.170e-02
+<rad_vet> ray_fv sweep 6: lagged rows changed by 9.356e-03
+<rad_vet> ray_fv sp check (sweep 21): per (shell, dir) balance max 3.79e-17, per cell max 1.20e-15, max |I/S - 1| 1.22e+01, I < 0: 0
+CLEAN cycle 3 t2s 2 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 3 t2s 3 it 2 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.039e-01
+<rad_vet> ray_fv sweep 1: lagged rows changed by 8.763e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 3.524e-02
+<rad_vet> ray_fv sweep 3: lagged rows changed by 1.552e-02
+<rad_vet> ray_fv sweep 4: lagged rows changed by 9.850e-03
+<rad_vet> ray_fv sp check (sweep 22): per (shell, dir) balance max 3.76e-17, per cell max 1.18e-15, max |I/S - 1| 7.82e+00, I < 0: 0
+CLEAN FLOORMOM cycle 3: other 178464 dp -2.653240203452448e+13 -1.871913507719159e+07 0.000000000000000e+00 |dp| 3.334580e+13 3.489526e+11 0.000000e+00
+CLEAN FALLBACK cycle 3: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178464 (mass 2.512e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.126695e+01 cycle=4 time=1.313492e+03 dt=3.283225e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.254e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.691e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 8.046e-03
+<rad_vet> ray_fv sp check (sweep 23): per (shell, dir) balance max 3.95e-17, per cell max 1.12e-15, max |I/S - 1| 9.22e+00, I < 0: 0
+CLEAN cycle 4 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 4 t2s 3 it 4 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.000e+00
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.889e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 1.144e-02
+<rad_vet> ray_fv sweep 3: lagged rows changed by 7.457e-03
+<rad_vet> ray_fv sp check (sweep 24): per (shell, dir) balance max 4.07e-17, per cell max 1.16e-15, max |I/S - 1| 1.04e+01, I < 0: 0
+CLEAN FLOORMOM cycle 4: other 178128 dp -1.648036359624076e+13 -2.864943749514625e+08 0.000000000000000e+00 |dp| 2.418616e+13 2.913325e+11 0.000000e+00
+CLEAN FALLBACK cycle 4: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178128 (mass 2.507e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.220096e+01 cycle=5 time=1.641814e+03 dt=3.282982e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.337e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.232e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 8.058e-03
+<rad_vet> ray_fv sp check (sweep 25): per (shell, dir) balance max 4.33e-17, per cell max 1.18e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN cycle 5 t2s 2 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 5 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 2.599e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 2.006e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 9.041e-03
+<rad_vet> ray_fv sp check (sweep 26): per (shell, dir) balance max 4.13e-17, per cell max 1.11e-15, max |I/S - 1| 9.62e+00, I < 0: 0
+CLEAN FLOORMOM cycle 5: other 177960 dp -5.058793441280105e+12 -2.803813679738554e+08 0.000000000000000e+00 |dp| 1.408144e+13 2.424873e+11 0.000000e+00
+CLEAN FALLBACK cycle 5: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177960 (mass 2.504e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.304835e+01 cycle=6 time=1.970112e+03 dt=3.282721e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.628e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.070e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 6.738e-03
+<rad_vet> ray_fv sp check (sweep 27): per (shell, dir) balance max 3.71e-17, per cell max 1.17e-15, max |I/S - 1| 9.68e+00, I < 0: 0
+CLEAN cycle 6 t2s 2 it 2 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 6 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.814e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.323e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 6.621e-03
+<rad_vet> ray_fv sp check (sweep 28): per (shell, dir) balance max 5.11e-17, per cell max 1.14e-15, max |I/S - 1| 9.87e+00, I < 0: 0
+CLEAN FLOORMOM cycle 6: other 177760 dp -6.121480998116182e+11 4.031276097893450e+08 0.000000000000000e+00 |dp| 1.184245e+13 1.993289e+11 0.000000e+00
+CLEAN FALLBACK cycle 6: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177760 (mass 2.501e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.386869e+01 cycle=7 time=2.298384e+03 dt=3.282442e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.679e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.035e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 6.109e-03
+<rad_vet> ray_fv sp check (sweep 29): per (shell, dir) balance max 3.67e-17, per cell max 1.08e-15, max |I/S - 1| 9.83e+00, I < 0: 0
+CLEAN cycle 7 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 7 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.000e+00
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.150e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 5.636e-03
+<rad_vet> ray_fv sp check (sweep 30): per (shell, dir) balance max 3.91e-17, per cell max 1.14e-15, max |I/S - 1| 9.81e+00, I < 0: 0
+CLEAN FLOORMOM cycle 7: other 177532 dp 3.439856300135989e+12 -2.104059755000874e+08 0.000000000000000e+00 |dp| 1.051472e+13 1.670155e+11 0.000000e+00
+CLEAN FALLBACK cycle 7: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177532 (mass 2.496e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.471746e+01 cycle=8 time=2.626629e+03 dt=3.282148e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.612e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.009e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 5.809e-03
+<rad_vet> ray_fv sp check (sweep 31): per (shell, dir) balance max 4.50e-17, per cell max 1.10e-15, max |I/S - 1| 9.82e+00, I < 0: 0
+CLEAN cycle 8 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 8 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.063e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.080e-03
+<rad_vet> ray_fv sp check (sweep 32): per (shell, dir) balance max 3.92e-17, per cell max 1.18e-15, max |I/S - 1| 9.89e+00, I < 0: 0
+CLEAN FLOORMOM cycle 8: other 177128 dp 6.884090914662901e+12 3.256790337253777e+07 0.000000000000000e+00 |dp| 1.026180e+13 1.364311e+11 0.000000e+00
+CLEAN FALLBACK cycle 8: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177128 (mass 2.490e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.546811e+01 cycle=9 time=2.954843e+03 dt=3.281842e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.533e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.906e-03
+<rad_vet> ray_fv sp check (sweep 33): per (shell, dir) balance max 4.09e-17, per cell max 1.13e-15, max |I/S - 1| 9.87e+00, I < 0: 0
+CLEAN cycle 9 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 9 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.099e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.673e-03
+<rad_vet> ray_fv sp check (sweep 34): per (shell, dir) balance max 4.01e-17, per cell max 1.13e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 9: other 176656 dp 9.776228859819998e+12 8.273599993057498e+07 0.000000000000000e+00 |dp| 1.105959e+13 1.127858e+11 0.000000e+00
+CLEAN FALLBACK cycle 9: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176656 (mass 2.482e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.614348e+01 cycle=10 time=3.283028e+03 dt=3.281526e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.509e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.703e-03
+<rad_vet> ray_fv sp check (sweep 35): per (shell, dir) balance max 4.03e-17, per cell max 1.15e-15, max |I/S - 1| 9.99e+00, I < 0: 0
+CLEAN cycle 10 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 10 t2s 3 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.871e-03
+<rad_vet> ray_fv sp check (sweep 36): per (shell, dir) balance max 4.79e-17, per cell max 1.08e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 10: other 176252 dp 1.201255746818796e+13 -2.620153835410653e+08 0.000000000000000e+00 |dp| 1.245825e+13 9.359933e+10 0.000000e+00
+CLEAN FALLBACK cycle 10: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176252 (mass 2.475e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.673682e+01 cycle=11 time=3.611180e+03 dt=3.281203e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.808e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.050e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 6.758e-03
+<rad_vet> ray_fv sp check (sweep 37): per (shell, dir) balance max 3.90e-17, per cell max 1.17e-15, max |I/S - 1| 9.94e+00, I < 0: 0
+CLEAN cycle 11 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 11 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.191e-03
+<rad_vet> ray_fv sp check (sweep 38): per (shell, dir) balance max 4.02e-17, per cell max 1.24e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 11: other 176040 dp 1.389122915802378e+13 -2.910731804491389e+07 0.000000000000000e+00 |dp| 1.401248e+13 7.731355e+10 0.000000e+00
+CLEAN FALLBACK cycle 11: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176040 (mass 2.472e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.739589e+01 cycle=12 time=3.939300e+03 dt=3.280874e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.662e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.139e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 7.006e-03
+<rad_vet> ray_fv sp check (sweep 39): per (shell, dir) balance max 4.45e-17, per cell max 1.17e-15, max |I/S - 1| 9.94e+00, I < 0: 0
+CLEAN cycle 12 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 12 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 6.751e-03
+<rad_vet> ray_fv sp check (sweep 40): per (shell, dir) balance max 3.87e-17, per cell max 1.11e-15, max |I/S - 1| 9.97e+00, I < 0: 0
+CLEAN FLOORMOM cycle 12: other 175872 dp 1.553764276746158e+13 2.837364918155615e+08 0.000000000000000e+00 |dp| 1.557999e+13 6.457854e+10 0.000000e+00
+CLEAN FALLBACK cycle 12: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175872 (mass 2.469e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.805587e+01 cycle=13 time=4.267388e+03 dt=3.280541e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.573e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.871e-03
+<rad_vet> ray_fv sp check (sweep 41): per (shell, dir) balance max 5.60e-17, per cell max 1.17e-15, max |I/S - 1| 9.94e+00, I < 0: 0
+CLEAN cycle 13 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 13 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.778e-03
+<rad_vet> ray_fv sp check (sweep 42): per (shell, dir) balance max 3.98e-17, per cell max 1.13e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN FLOORMOM cycle 13: other 175720 dp 1.694374180696739e+13 -8.261770731634916e+07 0.000000000000000e+00 |dp| 1.697124e+13 5.409046e+10 0.000000e+00
+CLEAN FALLBACK cycle 13: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175720 (mass 2.466e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.864572e+01 cycle=14 time=4.595442e+03 dt=3.280204e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.610e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.576e-03
+<rad_vet> ray_fv sp check (sweep 43): per (shell, dir) balance max 4.98e-17, per cell max 1.10e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 14 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 14 t2s 3 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.151e-03
+<rad_vet> ray_fv sp check (sweep 44): per (shell, dir) balance max 3.91e-17, per cell max 1.09e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 14: other 175628 dp 1.817337338370678e+13 -2.996696613992665e+08 0.000000000000000e+00 |dp| 1.819791e+13 4.548298e+10 0.000000e+00
+CLEAN FALLBACK cycle 14: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175628 (mass 2.464e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.923877e+01 cycle=15 time=4.923462e+03 dt=3.279865e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.687e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.744e-03
+<rad_vet> ray_fv sp check (sweep 45): per (shell, dir) balance max 3.64e-17, per cell max 1.11e-15, max |I/S - 1| 9.99e+00, I < 0: 0
+CLEAN cycle 15 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 15 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.475e-03
+<rad_vet> ray_fv sp check (sweep 46): per (shell, dir) balance max 3.66e-17, per cell max 1.15e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 15: other 175444 dp 1.924324515104229e+13 -1.169733854781096e+07 0.000000000000000e+00 |dp| 1.926674e+13 3.802691e+10 0.000000e+00
+CLEAN FALLBACK cycle 15: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175444 (mass 2.461e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.982569e+01 cycle=16 time=5.251449e+03 dt=3.279526e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.660e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.818e-03
+<rad_vet> ray_fv sp check (sweep 47): per (shell, dir) balance max 4.91e-17, per cell max 1.18e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 16 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 16 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 7.567e-03
+<rad_vet> ray_fv sp check (sweep 48): per (shell, dir) balance max 3.64e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 16: other 175256 dp 2.015021361509893e+13 1.325506795534865e+07 0.000000000000000e+00 |dp| 2.017263e+13 3.259667e+10 0.000000e+00
+CLEAN FALLBACK cycle 16: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175256 (mass 2.458e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.041680e+01 cycle=17 time=5.579401e+03 dt=3.279189e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.695e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.839e-03
+<rad_vet> ray_fv sp check (sweep 49): per (shell, dir) balance max 4.27e-17, per cell max 1.14e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 17 t2s 2 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 17 t2s 3 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.044e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 5.293e-03
+<rad_vet> ray_fv sp check (sweep 50): per (shell, dir) balance max 4.52e-17, per cell max 1.18e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 17: other 175004 dp 2.093444198134278e+13 -1.560507197387135e+08 0.000000000000000e+00 |dp| 2.095792e+13 2.794083e+10 0.000000e+00
+CLEAN FALLBACK cycle 17: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175004 (mass 2.454e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.112382e+01 cycle=18 time=5.907320e+03 dt=3.278855e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.484e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.772e-03
+<rad_vet> ray_fv sp check (sweep 51): per (shell, dir) balance max 3.95e-17, per cell max 1.18e-15, max |I/S - 1| 9.99e+00, I < 0: 0
+CLEAN cycle 18 t2s 2 it 1 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 18 t2s 3 it 1 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.623e-03
+<rad_vet> ray_fv sp check (sweep 52): per (shell, dir) balance max 3.64e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 18: other 174792 dp 2.147693608180301e+13 -2.061990388825683e+07 0.000000000000000e+00 |dp| 2.150022e+13 2.397635e+10 0.000000e+00
+CLEAN FALLBACK cycle 18: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174792 (mass 2.451e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.175090e+01 cycle=19 time=6.235206e+03 dt=3.278523e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.547e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.560e-03
+<rad_vet> ray_fv sp check (sweep 53): per (shell, dir) balance max 4.16e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 19 t2s 2 it 3 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 19 t2s 3 it 3 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.345e-03
+<rad_vet> ray_fv sp check (sweep 54): per (shell, dir) balance max 4.03e-17, per cell max 1.22e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 19: other 174524 dp 2.176511454447960e+13 -9.354628323536055e+06 0.000000000000000e+00 |dp| 2.178850e+13 2.058712e+10 0.000000e+00
+CLEAN FALLBACK cycle 19: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174524 (mass 2.447e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.235952e+01 cycle=20 time=6.563058e+03 dt=3.278193e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.528e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.950e-03
+<rad_vet> ray_fv sp check (sweep 55): per (shell, dir) balance max 4.29e-17, per cell max 1.09e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 20 t2s 2 it 4 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 20 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 8.683e-03
+<rad_vet> ray_fv sp check (sweep 56): per (shell, dir) balance max 4.62e-17, per cell max 1.17e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 20: other 174364 dp 2.183751196952948e+13 -1.153500995624642e+08 0.000000000000000e+00 |dp| 2.186051e+13 1.822651e+10 0.000000e+00
+CLEAN FALLBACK cycle 20: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174364 (mass 2.444e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.295943e+01 cycle=21 time=6.890878e+03 dt=3.277865e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.542e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.752e-03
+<rad_vet> ray_fv sp check (sweep 57): per (shell, dir) balance max 4.18e-17, per cell max 1.11e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 21 t2s 2 it 2 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 21 t2s 3 it 2 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.054e-03
+<rad_vet> ray_fv sp check (sweep 58): per (shell, dir) balance max 4.47e-17, per cell max 1.18e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 21: other 174108 dp 2.184009953730731e+13 -1.018714685989399e+08 0.000000000000000e+00 |dp| 2.186365e+13 1.602631e+10 0.000000e+00
+CLEAN FALLBACK cycle 21: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174108 (mass 2.440e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.355802e+01 cycle=22 time=7.218664e+03 dt=3.277538e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.563e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.772e-03
+<rad_vet> ray_fv sp check (sweep 59): per (shell, dir) balance max 4.60e-17, per cell max 1.17e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 22 t2s 2 it 3 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 22 t2s 3 it 3 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.369e-03
+<rad_vet> ray_fv sp check (sweep 60): per (shell, dir) balance max 4.16e-17, per cell max 1.10e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 22: other 173960 dp 2.183877303148928e+13 -4.669472542839213e+07 0.000000000000000e+00 |dp| 2.186176e+13 1.436076e+10 0.000000e+00
+CLEAN FALLBACK cycle 22: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173960 (mass 2.438e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.416236e+01 cycle=23 time=7.546418e+03 dt=3.277212e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.612e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.025e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 5.250e-03
+<rad_vet> ray_fv sp check (sweep 61): per (shell, dir) balance max 4.23e-17, per cell max 1.13e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 23 t2s 2 it 0 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 23 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.568e-03
+<rad_vet> ray_fv sp check (sweep 62): per (shell, dir) balance max 4.45e-17, per cell max 1.15e-15, max |I/S - 1| 9.97e+00, I < 0: 0
+CLEAN FLOORMOM cycle 23: other 173712 dp 2.181671216486991e+13 -7.246424539432372e+07 0.000000000000000e+00 |dp| 2.183942e+13 1.300471e+10 0.000000e+00
+CLEAN FALLBACK cycle 23: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173712 (mass 2.434e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.483592e+01 cycle=24 time=7.874139e+03 dt=3.276887e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.469e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.901e-03
+<rad_vet> ray_fv sp check (sweep 63): per (shell, dir) balance max 3.97e-17, per cell max 1.15e-15, max |I/S - 1| 9.95e+00, I < 0: 0
+CLEAN cycle 24 t2s 2 it 0 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 24 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.736e-03
+<rad_vet> ray_fv sp check (sweep 64): per (shell, dir) balance max 4.11e-17, per cell max 1.20e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN FLOORMOM cycle 24: other 173452 dp 2.180077917384784e+13 -6.038640970072998e+07 0.000000000000000e+00 |dp| 2.182403e+13 1.190835e+10 0.000000e+00
+CLEAN FALLBACK cycle 24: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173452 (mass 2.431e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.544017e+01 cycle=25 time=8.201828e+03 dt=3.276560e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.542e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.821e-03
+<rad_vet> ray_fv sp check (sweep 65): per (shell, dir) balance max 6.32e-17, per cell max 1.17e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN cycle 25 t2s 2 it 0 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+CLEAN cycle 25 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.911e-03
+<rad_vet> ray_fv sp check (sweep 66): per (shell, dir) balance max 4.28e-17, per cell max 1.12e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 25: other 173228 dp 2.178552405900569e+13 -4.540893137286974e+07 0.000000000000000e+00 |dp| 2.180874e+13 1.090277e+10 0.000000e+00
+CLEAN FALLBACK cycle 25: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173228 (mass 2.427e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.605432e+01 cycle=26 time=8.529484e+03 dt=3.276232e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.565e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.961e-03
+<rad_vet> ray_fv sp check (sweep 67): per (shell, dir) balance max 3.75e-17, per cell max 1.21e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 26 t2s 2 it 3 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 26 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 9.992e-03
+<rad_vet> ray_fv sp check (sweep 68): per (shell, dir) balance max 4.33e-17, per cell max 1.19e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 26: other 173060 dp 2.178360847607284e+13 -3.248846547854022e+07 0.000000000000000e+00 |dp| 2.180667e+13 1.004706e+10 0.000000e+00
+CLEAN FALLBACK cycle 26: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173060 (mass 2.424e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.665823e+01 cycle=27 time=8.857107e+03 dt=3.275902e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.534e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 1.038e-02
+<rad_vet> ray_fv sweep 2: lagged rows changed by 5.550e-03
+<rad_vet> ray_fv sp check (sweep 69): per (shell, dir) balance max 5.57e-17, per cell max 1.15e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN cycle 27 t2s 2 it 0 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 27 t2s 3 it 2 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.010e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 2.726e-03
+<rad_vet> ray_fv sp check (sweep 70): per (shell, dir) balance max 4.46e-17, per cell max 1.19e-15, max |I/S - 1| 9.96e+00, I < 0: 0
+CLEAN FLOORMOM cycle 27: other 172964 dp 2.176187682313452e+13 -1.889012854443112e+07 0.000000000000000e+00 |dp| 2.178506e+13 9.412709e+09 0.000000e+00
+CLEAN FALLBACK cycle 27: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 172964 (mass 2.423e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.741267e+01 cycle=28 time=9.184697e+03 dt=3.275573e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.415e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.733e-03
+<rad_vet> ray_fv sp check (sweep 71): per (shell, dir) balance max 4.21e-17, per cell max 1.27e-15, max |I/S - 1| 9.94e+00, I < 0: 0
+CLEAN cycle 28 t2s 2 it 0 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 28 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.014e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.419e-03
+<rad_vet> ray_fv sp check (sweep 72): per (shell, dir) balance max 4.60e-17, per cell max 1.18e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN FLOORMOM cycle 28: other 172816 dp 2.172689334809366e+13 -2.391132053776554e+07 0.000000000000000e+00 |dp| 2.174959e+13 8.958624e+09 0.000000e+00
+CLEAN FALLBACK cycle 28: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 172816 (mass 2.421e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.810002e+01 cycle=29 time=9.512254e+03 dt=3.275240e+02
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.410e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 9.851e-03
+<rad_vet> ray_fv sp check (sweep 73): per (shell, dir) balance max 4.07e-17, per cell max 1.14e-15, max |I/S - 1| 1.01e+01, I < 0: 0
+CLEAN cycle 29 t2s 2 it 0 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29 t2s 3 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+<rad_vet> ray_fv sweep 0: lagged rows changed by 1.013e-02
+<rad_vet> ray_fv sweep 1: lagged rows changed by 3.627e-03
+<rad_vet> ray_fv sp check (sweep 74): per (shell, dir) balance max 4.15e-17, per cell max 1.21e-15, max |I/S - 1| 1.00e+01, I < 0: 0
+CLEAN FLOORMOM cycle 29: other 172608 dp 2.171114178318766e+13 -3.190545628346803e+07 0.000000000000000e+00 |dp| 2.173370e+13 8.506918e+09 0.000000e+00
+CLEAN FALLBACK cycle 29: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 172608 (mass 2.417e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+<time> dt_retry: 30 checkpoints (2.199250e-02 s, 3.597966e+02 MB on rank 0), 20 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 20, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=7.325188e+09 energy created x vol=-2.976127e+18 | FOFC first-order cell-stages=1.271968e+07
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=1.820480e+07, their x1 momentum x vol removed=-4.658378e+30, kinetic energy x vol made heat=3.673015e+36, momentum a lighter cell did not take (not moved) |dp| x vol=5.863575e+30
+<hydro> floor momentum ledger, accepted steps, RK-weighted: other 5223776 dp 1.763183907887948e+14 -5.240687754964011e+10 0.000000000000000e+00 |dp| 7.289629e+14 4.993447e+12 0.000000e+00
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=8.438322e+24 mass change x vol=6.303115e+09
+elapsed=5.900340e+01 cycle=30 time=9.839778e+03 dt=3.274903e+02
+
+Terminating on cycle limit
+time=9839.77839367 cycle=30
+tlim=846720 nlim=30
+
+MeshBlock-cycles = 30
+cpu time used  = 55.2482719421
+main loop time (before the final outputs) = 55.0399475098
+zone-cycles/cpu_second = 569380.3125
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 74 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.117790868, sweeps 21.167224864 (of which per-shell halo+walls 0, of which MPI wait 0), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 0, bytes sent 0 (0 per exchange), post 0 s, partners 0; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 0 MB of 0 (key 4096, GPU: <= free/2); exchanges by list 0, dense 0
+<rad_vet> (rank 0) exact-list batches 0 (group 0, 0 s, list reallocs 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=-2.97612703895e+18
+<rad_vet> time_scheme=sdirk2: stage steps=29 backward-Euler steps=1 stage fallbacks=0 face_fct calls=58 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=32532559 max rounds=118 withheld E x vol=1.53377617036e+43 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 (rank 0: rounds=192 R exchanges=192) clean_wb_fct fired=0 rounds=0 kept=0
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 13.466881101 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0.743973736 | discarded dt_retry attempts 0

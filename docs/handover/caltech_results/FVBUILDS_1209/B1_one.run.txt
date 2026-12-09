@@ -1,0 +1,2 @@
+2026-12-09 10:39:29 count B1_one arm cbB1 deck one BIN d7dec53085a237d11ed6ee3f80e910ba prov a5e0faeee892f74564a50dce74beeea70f0e1c4e holder 9587072 hpc-sm-02-05 GPU 3 ngpu 1 env FVJ=1 K: meshblock/nx2=64 meshblock/nx3=64 time/nlim=30 time/ndiag=1 rad_vet/time_scheme=sdirk2 rad_vet/ray_fv=true rad_vet/ray_fv_frame=lab rad_vet/ray_fv_check=true output2/dcycle=100000 output3/dcycle=100000
+2026-12-09 10:40:33 rc=0 wall_s=63.75 end: Terminating on cycle limit CW 0 FATAL 0 | 

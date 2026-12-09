@@ -1,0 +1,394 @@
+### NOTE: parameter 'time_scheme' in block 'rad_vet' is absent from the input: added from the command line (= sdirk2)
+
+Root grid = 1 x 1 x 1 MeshBlocks
+Total number of MeshBlocks = 1
+Number of logical  levels of refinement = 0 (1 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 0
+MLAT merged lateral cells: 3 shell(s): x1v < 2.43495e+12 f 2; x1v < 3.82635e+12 f 1; x1v < 5.5656e+12 f 2; mom radial, rad fine
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=2.29421e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=2.33927e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=7.45689e-09 rho_unit_cgs=1
+star_vet: column inside the tables: log10 rho -20 .. -3.97273, log10 T 4.19001 .. 6.10965
+<rad_vet> force_reference_work = auto -> split
+star_vet: mlt_ramp auto (start auto, time auto) from mlt_flux_frozen = false: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_vet: GM = 2.62502e+27, F_in = 2.29421e+13, tau(r_in) = 5.53012e+06, r_int (tau = 1) = 3.67803e+12, r_top = 5.5656e+12, sponge rate = 0 above r = 3.67803e+12
+star_vet: star_ic_profile: star3d_data/bsg_profile.txt (1796 rows, r 1.14819e+12 .. rmax 3.65147e+12), T(rmax) 63364.2 K, rho(rmax) 2.64193e-11, g(rmax) 199.054 (gext invsq: hydrostatic in GM/r^2 above, GM = star_gm); perturbation amp 0.05 where rho > 6.15245e-07 (last profile row above: r 2.18498e+12), rng 0; star_seed off
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- defaults ---
+  <hydro>/wb_option = polytropic (default with wellbalance_dynamic)
+  <hydro>/dfloor_keep_velocity = true (default on a fresh star start)
+  <hydro>/floor_from_ekin = true (default on a fresh star start)
+  <rad_vet>/transport = implicit (the default of a fresh run)
+  <time>/cfl_number = 0.3 (the default of a fresh clean VET run)
+  <time>/evolution = dynamic (the default of a fresh clean VET run)
+  <time>/integrator = rk2 (the default of a fresh clean VET run)
+  <hydro>/rsolver = hllc (the default of a fresh clean VET run)
+  <mesh>/layout_invariant = true (default; fresh, restart)
+  <hydro>/split_c2p_once = true (default, fresh start and restart)
+  <hydro>/wall_wb_onesided = true (default with wellbalance_dynamic + wb_x1, fresh start and restart; acts at closed / reflecting x1 walls)
+  <hydro>/am_transport = true (default on the spherical-polar mesh; set it false to switch the angular-momentum transport correction off)
+  <hydro>/merge_lat_mom = radial (default on a fresh start)
+  <rad_vet>/vet_gd_rotate_dt = 0 (default on spherical polar)
+  <rad_vet>/vet_gd_gl_nmu = 7, vet_gd_gl_nphi = 18, stagger (default on 3-D spherical polar)
+  <rad_vet>/implicit_resid_fatal = 1e-2 (default)
+  <time>/dt_retry = true (default)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 7.4568864364e-9 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/implicit_flux_x1min = 2.2942145641e+13 (default 0) file
+  rad_vet/force_reference = wb_level (default none) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 6.15245e-14 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 8.9014e-3 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 134104228155.32465 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 4.231839e+12 (default 0) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/wb_x1 = true (default false) file
+  hydro/etotgrav = true (default false) file
+  time/nlim = 30 (default -1) cmdline
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r_poly = true (default false) file
+  mesh/nghost = 3 (default 2) file
+--- end (19 keys) ---
+MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.402823e+38 M 2.9012807061522441e+31 E 1.1467545034651313e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.66134e-16, |sum w n| 1.99493e-17, |sum w nn - I/3| 2.77556e-16 (rotated 1.11022e-16), 4th-moment anisotropy 2.498e-16 (rotated 1.11022e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 27 cells (needed 27), per-shell depth mean 16.7422
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.08174 GB on rank 0 (dense band 3.67727 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0; rank 0 wall ghost columns 9828, direction maps exact 435456 of 1238328 (the rest: nearest direction)
+<rad_vet> mem_arena: 1.38005 GB of solver and hydro scratch over the intensities
+FVBUILDS build 0 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+08
+<rad_vet> clean_halo_direct: ON, rank 0 copies 205824 ghosts, sends 0 cells, receives 0 in 0 messages; on-rank ghosts by depth 66560 135168 205824
+CLEAN cycle 0 t2s 0 it 11 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+### NOTE: mem_arena: no room for cln_hrrg 0.0251658 GB over the intensities (own allocation)
+FVBUILDS build 1 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+08
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 9.609e-02
+FVBUILDS build 2 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+08
+CLEAN cycle 0 t2s 0 it 4 (sum 4) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+FVBUILDS build 3 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+08
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 9.315e-11
+FVBUILDS build 4 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 0 it 6 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+FVBUILDS build 5 cyc 0 steady 1 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 1.837e-09
+<rad_vet> clean_init steady: converged after 3 passes, residual 1.837e-09 (tol 1.0e-08; 0 formal solutions); radiation E 4.1527644358e+45 -> 4.1598493981e+45, F/c 3.5094e+39 0.0000e+00 0.0000e+00 -> 2.8784e+42 -1.0123e+34 8.1809e+30 (volume sums)
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522441e+31 E 1.1467545034651313e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+
+Setup complete, executing task list(s)...
+
+elapsed=1.095253e+00 cycle=0 time=0.000000e+00 dt=3.283991e+02
+<rad_vet> mem_arena: intensities 1.081738e+00 GB in one allocation; solve scratch moved over them (3.491937e-01 GB on rank 0):
+<time> dt_retry checkpoint: 942 members, 297 Views (11 copied, 3.597966e+02 MB on rank 0): hyd.u0 5.135200e+01 hyd.w0 5.135200e+01 hyd.wder 2.054080e+01 hyd.wtemp 1.027040e+01 vet.f0x1 1.030960e+01 vet.f0x2 1.041712e+01 vet.f0x3 1.041712e+01 vet.t2k1 8.216320e+01 vet.t2pf1 3.081120e+01 vet.u0 4.108160e+01 vet.opac 4.108160e+01
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 6 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 0 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 10 (sum 59) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+### NOTE: mem_arena: no room for cln_lzw 1.027040e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 1.027040e-02 GB over the intensities (own allocation)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611842463931e+46 P -4.5667608625e+33 -2.9852172392e+33 2.0640015217e+33 L -5.1097358839952755e+43 9.4293688242620201e+43 -6.8644167357778782e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402520334e+35 Labs 1.3916309346e+48 dLzm 0.000000e+00
+FVBUILDS build 7 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 0 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 0: end state's moments change 8.320e-01, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 8 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 1 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 15 (sum 86) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611948525167e+46 P -4.5698959755e+33 -2.9870266162e+33 2.0640022219e+33 L -5.1097510476710684e+43 9.4293950870509832e+43 -6.8641964814860885e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402223209e+35 Labs 1.3916202277e+48 dLzm 0.000000e+00
+FVBUILDS build 9 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 1 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 1: end state's moments change 1.418e-01, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 10 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 2 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 75) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611908310800e+46 P -4.5686808432e+33 -2.9863254837e+33 2.0640018777e+33 L -5.1097403836752749e+43 9.4293762275942158e+43 -6.8430441466580302e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402339912e+35 Labs 1.3916244304e+48 dLzm 0.000000e+00
+FVBUILDS build 11 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 2 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 2: end state's moments change 5.368e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 12 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 3 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611924715466e+46 P -4.5691723343e+33 -2.9866090687e+33 2.0640016229e+33 L -5.1097481573640401e+43 9.4293900040775642e+43 -6.8453782083257005e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402292714e+35 Labs 1.3916227359e+48 dLzm 0.000000e+00
+FVBUILDS build 13 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 3 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 3: end state's moments change 2.084e-02, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 14 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 4 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 75) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611918889362e+46 P -4.5689927365e+33 -2.9865056109e+33 2.0640022634e+33 L -5.1097263593323957e+43 9.4293522965274079e+43 -6.8431867573505559e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402309640e+35 Labs 1.3916233499e+48 dLzm 0.000000e+00
+FVBUILDS build 15 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 4 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 4: end state's moments change 8.519e-03, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 16 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 5 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611920976495e+46 P -4.5690537032e+33 -2.9865411541e+33 2.0640016732e+33 L -5.1097444311591423e+43 9.4293835661282960e+43 -6.8436050820486312e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402303725e+35 Labs 1.3916231337e+48 dLzm 0.000000e+00
+FVBUILDS build 17 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 5 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 5: end state's moments change 2.657e-03, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 18 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 6 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611920228711e+46 P -4.5690328753e+33 -2.9865285409e+33 2.0640023198e+33 L -5.1097446687914264e+43 9.4293841522798240e+43 -6.8444353931917807e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402305890e+35 Labs 1.3916232121e+48 dLzm 0.000000e+00
+FVBUILDS build 19 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 6 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 6: end state's moments change 1.008e-03, redone with them
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467545034651316e+46 P -1.9708705453e+34 -1.1445741838e+34 1.5934543868e+32 L -1.6992881755248009e+40 2.8663808464902029e+40 -1.0692707089327472e+29 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.0778253202e+34 Labs 1.2619074221e+47 dLzm 0.000000e+00
+FVBUILDS build 20 cyc 0 steady 0 tdq 0.0000e+00 s1 0 nm 0 redo 7 t2s 1 time 0.0000000000e+00 dt 3.2839906499e+02
+CLEAN cycle 0 t2s 1 it 14 (sum 79) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.283991e+02 M 2.9012807061522446e+31 E 1.1467611920495898e+46 P -4.5690410101e+33 -2.9865333356e+33 2.0640009639e+33 L -5.1097437644200232e+43 9.4293825131600927e+43 -6.8442531684179979e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 8.8402304817e+35 Labs 1.3916231798e+48 dLzm 0.000000e+00
+FVBUILDS build 21 cyc 0 steady 0 tdq 1.0157e-13 s1 0 nm 0 redo 7 t2s 0 time 0.0000000000e+00 dt 3.2839906499e+02
+HRFLUX first-step closure 7: end state's moments change 3.432e-04
+CLEAN FLOORMOM cycle 0: other 134384 dp -7.060460670960009e+13 -3.801496159740857e+10 0.000000000000000e+00 |dp| 7.897619e+13 1.471891e+12 0.000000e+00
+CLEAN FALLBACK cycle 0: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 136836 (mass 1.821e+08) c2p_efloor -2.431e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.775460e+00 cycle=1 time=3.283991e+02 dt=3.283831e+02
+FVBUILDS build 22 cyc 1 steady 0 tdq 3.4681e-13 s1 1 nm 0 redo -1 t2s 2 time 3.2839906499e+02 dt 3.2838305238e+02
+CLEAN cycle 1 t2s 2 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 1 t2s 3 it 4 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 23 cyc 1 steady 0 tdq 3.4681e-13 s1 0 nm 1 redo -1 t2s 0 time 3.2839906499e+02 dt 3.2838305238e+02
+CLEAN FLOORMOM cycle 1: other 178480 dp -8.717344998483838e+13 -1.137362742328283e+10 0.000000000000000e+00 |dp| 9.198604e+13 3.845720e+11 0.000000e+00
+CLEAN FALLBACK cycle 1: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178480 (mass 2.512e+08) c2p_efloor -5.448e+17 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 100176 (floor 117612)
+elapsed=3.023403e+00 cycle=2 time=6.567821e+02 dt=3.283648e+02
+FVBUILDS build 24 cyc 2 steady 0 tdq 3.4683e-13 s1 1 nm 0 redo -1 t2s 2 time 6.5678211737e+02 dt 3.2836480979e+02
+CLEAN cycle 2 t2s 2 it 3 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 2 t2s 3 it 2 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 25 cyc 2 steady 0 tdq 3.4683e-13 s1 0 nm 1 redo -1 t2s 0 time 6.5678211737e+02 dt 3.2836480979e+02
+CLEAN FLOORMOM cycle 2: other 178480 dp -3.465727581586916e+13 -1.333441700912662e+08 0.000000000000000e+00 |dp| 4.301357e+13 3.144527e+10 0.000000e+00
+CLEAN FALLBACK cycle 2: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178480 (mass 2.512e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.255895e+00 cycle=3 time=9.851469e+02 dt=3.283447e+02
+FVBUILDS build 26 cyc 3 steady 0 tdq 3.4685e-13 s1 1 nm 0 redo -1 t2s 2 time 9.8514692716e+02 dt 3.2834465268e+02
+CLEAN cycle 3 t2s 2 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 3 t2s 3 it 1 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 27 cyc 3 steady 0 tdq 3.4685e-13 s1 0 nm 1 redo -1 t2s 0 time 9.8514692716e+02 dt 3.2834465268e+02
+CLEAN FLOORMOM cycle 3: other 178464 dp -2.628081753131216e+13 -2.182457624083847e+08 0.000000000000000e+00 |dp| 3.312313e+13 1.925303e+10 0.000000e+00
+CLEAN FALLBACK cycle 3: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178464 (mass 2.512e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.466581e+00 cycle=4 time=1.313492e+03 dt=3.283225e+02
+FVBUILDS build 28 cyc 4 steady 0 tdq 3.4687e-13 s1 1 nm 0 redo -1 t2s 2 time 1.3134915798e+03 dt 3.2832245857e+02
+CLEAN cycle 4 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 4 t2s 3 it 3 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 29 cyc 4 steady 0 tdq 3.4687e-13 s1 0 nm 1 redo -1 t2s 0 time 1.3134915798e+03 dt 3.2832245857e+02
+CLEAN FLOORMOM cycle 4: other 178112 dp -1.687983619017321e+13 -1.099075374287421e+08 0.000000000000000e+00 |dp| 2.476241e+13 1.262213e+10 0.000000e+00
+CLEAN FALLBACK cycle 4: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 178112 (mass 2.506e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.650493e+00 cycle=5 time=1.641814e+03 dt=3.282982e+02
+FVBUILDS build 30 cyc 5 steady 0 tdq 3.4690e-13 s1 1 nm 0 redo -1 t2s 2 time 1.6418140384e+03 dt 3.2829823068e+02
+CLEAN cycle 5 t2s 2 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 5 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 31 cyc 5 steady 0 tdq 3.4690e-13 s1 0 nm 1 redo -1 t2s 0 time 1.6418140384e+03 dt 3.2829823068e+02
+CLEAN FLOORMOM cycle 5: other 177940 dp -4.532629256910646e+12 -1.186627051177535e+08 0.000000000000000e+00 |dp| 1.381228e+13 1.021508e+10 0.000000e+00
+CLEAN FALLBACK cycle 5: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177940 (mass 2.503e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.831550e+00 cycle=6 time=1.970112e+03 dt=3.282721e+02
+FVBUILDS build 32 cyc 6 steady 0 tdq 3.4693e-13 s1 1 nm 0 redo -1 t2s 2 time 1.9701122691e+03 dt 3.2827208597e+02
+CLEAN cycle 6 t2s 2 it 2 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 6 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 33 cyc 6 steady 0 tdq 3.4693e-13 s1 0 nm 1 redo -1 t2s 0 time 1.9701122691e+03 dt 3.2827208597e+02
+CLEAN FLOORMOM cycle 6: other 177720 dp -5.300929023964861e+11 -9.829717451933111e+07 0.000000000000000e+00 |dp| 1.186144e+13 8.880852e+09 0.000000e+00
+CLEAN FALLBACK cycle 6: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177720 (mass 2.500e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.989965e+00 cycle=7 time=2.298384e+03 dt=3.282442e+02
+FVBUILDS build 34 cyc 7 steady 0 tdq 3.4695e-13 s1 1 nm 0 redo -1 t2s 2 time 2.2983843551e+03 dt 3.2824420768e+02
+CLEAN cycle 7 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 7 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 35 cyc 7 steady 0 tdq 3.4695e-13 s1 0 nm 1 redo -1 t2s 0 time 2.2983843551e+03 dt 3.2824420768e+02
+CLEAN FLOORMOM cycle 7: other 177404 dp 3.240238968567898e+12 -1.083963039278504e+08 0.000000000000000e+00 |dp| 1.069017e+13 8.123656e+09 0.000000e+00
+CLEAN FALLBACK cycle 7: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 177404 (mass 2.494e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.147818e+00 cycle=8 time=2.626629e+03 dt=3.282148e+02
+FVBUILDS build 36 cyc 8 steady 0 tdq 3.4699e-13 s1 1 nm 0 redo -1 t2s 2 time 2.6266285627e+03 dt 3.2821482525e+02
+CLEAN cycle 8 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 8 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 37 cyc 8 steady 0 tdq 3.4699e-13 s1 0 nm 1 redo -1 t2s 0 time 2.6266285627e+03 dt 3.2821482525e+02
+CLEAN FLOORMOM cycle 8: other 176888 dp 6.735012314868488e+12 -1.017941286319257e+08 0.000000000000000e+00 |dp| 1.040326e+13 7.571656e+09 0.000000e+00
+CLEAN FALLBACK cycle 8: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176888 (mass 2.485e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.306127e+00 cycle=9 time=2.954843e+03 dt=3.281842e+02
+FVBUILDS build 38 cyc 9 steady 0 tdq 3.4702e-13 s1 1 nm 0 redo -1 t2s 2 time 2.9548433880e+03 dt 3.2818419066e+02
+CLEAN cycle 9 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 9 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 39 cyc 9 steady 0 tdq 3.4702e-13 s1 0 nm 1 redo -1 t2s 0 time 2.9548433880e+03 dt 3.2818419066e+02
+CLEAN FLOORMOM cycle 9: other 176416 dp 9.529967430084129e+12 -8.966608729726042e+07 0.000000000000000e+00 |dp| 1.105136e+13 7.192024e+09 0.000000e+00
+CLEAN FALLBACK cycle 9: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176416 (mass 2.477e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.464520e+00 cycle=10 time=3.283028e+03 dt=3.281526e+02
+FVBUILDS build 40 cyc 10 steady 0 tdq 3.4705e-13 s1 1 nm 0 redo -1 t2s 2 time 3.2830275786e+03 dt 3.2815259633e+02
+CLEAN cycle 10 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 10 t2s 3 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 41 cyc 10 steady 0 tdq 3.4705e-13 s1 0 nm 1 redo -1 t2s 0 time 3.2830275786e+03 dt 3.2815259633e+02
+CLEAN FLOORMOM cycle 10: other 176040 dp 1.169245632841763e+13 -7.980857805934961e+07 0.000000000000000e+00 |dp| 1.224900e+13 6.931463e+09 0.000000e+00
+CLEAN FALLBACK cycle 10: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 176040 (mass 2.471e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.640004e+00 cycle=11 time=3.611180e+03 dt=3.281203e+02
+FVBUILDS build 42 cyc 11 steady 0 tdq 3.4709e-13 s1 1 nm 0 redo -1 t2s 2 time 3.6111801750e+03 dt 3.2812029070e+02
+CLEAN cycle 11 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 11 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 43 cyc 11 steady 0 tdq 3.4709e-13 s1 0 nm 1 redo -1 t2s 0 time 3.6111801750e+03 dt 3.2812029070e+02
+CLEAN FLOORMOM cycle 11: other 175728 dp 1.350953390552233e+13 -8.082867930866906e+07 0.000000000000000e+00 |dp| 1.366867e+13 6.727790e+09 0.000000e+00
+CLEAN FALLBACK cycle 11: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175728 (mass 2.466e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.796408e+00 cycle=12 time=3.939300e+03 dt=3.280874e+02
+FVBUILDS build 44 cyc 12 steady 0 tdq 3.4712e-13 s1 1 nm 0 redo -1 t2s 2 time 3.9393004657e+03 dt 3.2808742902e+02
+CLEAN cycle 12 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 12 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 45 cyc 12 steady 0 tdq 3.4712e-13 s1 0 nm 1 redo -1 t2s 0 time 3.9393004657e+03 dt 3.2808742902e+02
+CLEAN FLOORMOM cycle 12: other 175596 dp 1.511038805894015e+13 -7.326069046388197e+07 0.000000000000000e+00 |dp| 1.516293e+13 6.575450e+09 0.000000e+00
+CLEAN FALLBACK cycle 12: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175596 (mass 2.464e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=4.953139e+00 cycle=13 time=4.267388e+03 dt=3.280541e+02
+FVBUILDS build 46 cyc 13 steady 0 tdq 3.4716e-13 s1 1 nm 0 redo -1 t2s 2 time 4.2673878947e+03 dt 3.2805411876e+02
+CLEAN cycle 13 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 13 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 47 cyc 13 steady 0 tdq 3.4716e-13 s1 0 nm 1 redo -1 t2s 0 time 4.2673878947e+03 dt 3.2805411876e+02
+CLEAN FLOORMOM cycle 13: other 175536 dp 1.644356369773935e+13 -7.220012221940194e+07 0.000000000000000e+00 |dp| 1.648019e+13 6.451698e+09 0.000000e+00
+CLEAN FALLBACK cycle 13: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175536 (mass 2.463e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.109300e+00 cycle=14 time=4.595442e+03 dt=3.280204e+02
+FVBUILDS build 48 cyc 14 steady 0 tdq 3.4719e-13 s1 1 nm 0 redo -1 t2s 2 time 4.5954420135e+03 dt 3.2802041442e+02
+CLEAN cycle 14 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 14 t2s 3 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 49 cyc 14 steady 0 tdq 3.4719e-13 s1 0 nm 1 redo -1 t2s 0 time 4.5954420135e+03 dt 3.2802041442e+02
+CLEAN FLOORMOM cycle 14: other 175404 dp 1.766407371715550e+13 -7.617717454178201e+07 0.000000000000000e+00 |dp| 1.769920e+13 6.348719e+09 0.000000e+00
+CLEAN FALLBACK cycle 14: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175404 (mass 2.460e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.286988e+00 cycle=15 time=4.923462e+03 dt=3.279865e+02
+FVBUILDS build 50 cyc 15 steady 0 tdq 3.4723e-13 s1 1 nm 0 redo -1 t2s 2 time 4.9234624279e+03 dt 3.2798646986e+02
+CLEAN cycle 15 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 15 t2s 3 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 51 cyc 15 steady 0 tdq 3.4723e-13 s1 0 nm 1 redo -1 t2s 0 time 4.9234624279e+03 dt 3.2798646986e+02
+CLEAN FLOORMOM cycle 15: other 175284 dp 1.871559843904071e+13 -7.820462573507227e+07 0.000000000000000e+00 |dp| 1.874963e+13 6.236139e+09 0.000000e+00
+CLEAN FALLBACK cycle 15: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175284 (mass 2.458e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.464408e+00 cycle=16 time=5.251449e+03 dt=3.279526e+02
+FVBUILDS build 52 cyc 16 steady 0 tdq 3.4726e-13 s1 1 nm 0 redo -1 t2s 2 time 5.2514488977e+03 dt 3.2795256965e+02
+CLEAN cycle 16 t2s 2 it 1 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 16 t2s 3 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 53 cyc 16 steady 0 tdq 3.4726e-13 s1 0 nm 1 redo -1 t2s 0 time 5.2514488977e+03 dt 3.2795256965e+02
+CLEAN FLOORMOM cycle 16: other 175076 dp 1.959961462439548e+13 -7.698053644664641e+07 0.000000000000000e+00 |dp| 1.963300e+13 6.146541e+09 0.000000e+00
+CLEAN FALLBACK cycle 16: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 175076 (mass 2.455e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.659577e+00 cycle=17 time=5.579401e+03 dt=3.279189e+02
+FVBUILDS build 54 cyc 17 steady 0 tdq 3.4730e-13 s1 1 nm 0 redo -1 t2s 2 time 5.5794014674e+03 dt 3.2791890839e+02
+CLEAN cycle 17 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 17 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 55 cyc 17 steady 0 tdq 3.4730e-13 s1 0 nm 1 redo -1 t2s 0 time 5.5794014674e+03 dt 3.2791890839e+02
+CLEAN FLOORMOM cycle 17: other 174772 dp 2.033380637557457e+13 -7.358586155039728e+07 0.000000000000000e+00 |dp| 2.036669e+13 6.068827e+09 0.000000e+00
+CLEAN FALLBACK cycle 17: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174772 (mass 2.450e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.814176e+00 cycle=18 time=5.907320e+03 dt=3.278855e+02
+FVBUILDS build 56 cyc 18 steady 0 tdq 3.4733e-13 s1 1 nm 0 redo -1 t2s 2 time 5.9073203758e+03 dt 3.2788549609e+02
+CLEAN cycle 18 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 18 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 57 cyc 18 steady 0 tdq 3.4733e-13 s1 0 nm 1 redo -1 t2s 0 time 5.9073203758e+03 dt 3.2788549609e+02
+CLEAN FLOORMOM cycle 18: other 174528 dp 2.087828924151927e+13 -6.842113917151812e+07 0.000000000000000e+00 |dp| 2.091119e+13 6.006327e+09 0.000000e+00
+CLEAN FALLBACK cycle 18: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174528 (mass 2.446e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=5.970365e+00 cycle=19 time=6.235206e+03 dt=3.278523e+02
+FVBUILDS build 58 cyc 19 steady 0 tdq 3.4737e-13 s1 1 nm 0 redo -1 t2s 2 time 6.2352058719e+03 dt 3.2785231037e+02
+CLEAN cycle 19 t2s 2 it 1 (sum 6) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 19 t2s 3 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 59 cyc 19 steady 0 tdq 3.4737e-13 s1 0 nm 1 redo -1 t2s 0 time 6.2352058719e+03 dt 3.2785231037e+02
+CLEAN FLOORMOM cycle 19: other 174412 dp 2.113026131581679e+13 -6.948196026816285e+07 0.000000000000000e+00 |dp| 2.116218e+13 5.944562e+09 0.000000e+00
+CLEAN FALLBACK cycle 19: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174412 (mass 2.444e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=6.148140e+00 cycle=20 time=6.563058e+03 dt=3.278193e+02
+FVBUILDS build 60 cyc 20 steady 0 tdq 3.4740e-13 s1 1 nm 0 redo -1 t2s 2 time 6.5630581822e+03 dt 3.2781932154e+02
+CLEAN cycle 20 t2s 2 it 3 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 20 t2s 3 it 3 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+FVBUILDS build 61 cyc 20 steady 0 tdq 3.4740e-13 s1 0 nm 1 redo -1 t2s 0 time 6.5630581822e+03 dt 3.2781932154e+02
+CLEAN FLOORMOM cycle 20: other 174276 dp 2.125724068504455e+13 -7.350090635565001e+07 0.000000000000000e+00 |dp| 2.128850e+13 5.897018e+09 0.000000e+00
+CLEAN FALLBACK cycle 20: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174276 (mass 2.442e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=6.379574e+00 cycle=21 time=6.890878e+03 dt=3.277865e+02
+FVBUILDS build 62 cyc 21 steady 0 tdq 3.4744e-13 s1 1 nm 0 redo -1 t2s 2 time 6.8908775038e+03 dt 3.2778650243e+02
+CLEAN cycle 21 t2s 2 it 3 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN cycle 21 t2s 3 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 63 cyc 21 steady 0 tdq 3.4744e-13 s1 0 nm 1 redo -1 t2s 0 time 6.8908775038e+03 dt 3.2778650243e+02
+CLEAN FLOORMOM cycle 21: other 174012 dp 2.129220905197293e+13 -6.605051599783485e+07 0.000000000000000e+00 |dp| 2.132311e+13 5.851470e+09 0.000000e+00
+CLEAN FALLBACK cycle 21: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 174012 (mass 2.438e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=6.545574e+00 cycle=22 time=7.218664e+03 dt=3.277538e+02
+FVBUILDS build 64 cyc 22 steady 0 tdq 3.4747e-13 s1 1 nm 0 redo -1 t2s 2 time 7.2186640062e+03 dt 3.2775381979e+02
+CLEAN cycle 22 t2s 2 it 1 (sum 5) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 22 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 65 cyc 22 steady 0 tdq 3.4747e-13 s1 0 nm 1 redo -1 t2s 0 time 7.2186640062e+03 dt 3.2775381979e+02
+CLEAN FLOORMOM cycle 22: other 173888 dp 2.129634693593924e+13 -6.142899606765424e+07 0.000000000000000e+00 |dp| 2.132785e+13 5.814551e+09 0.000000e+00
+CLEAN FALLBACK cycle 22: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173888 (mass 2.436e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=7.580304e+00 cycle=23 time=7.546418e+03 dt=3.277212e+02
+FVBUILDS build 66 cyc 23 steady 0 tdq 3.4751e-13 s1 1 nm 0 redo -1 t2s 2 time 7.5464178260e+03 dt 3.2772124459e+02
+CLEAN cycle 23 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 23 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 67 cyc 23 steady 0 tdq 3.4751e-13 s1 0 nm 1 redo -1 t2s 0 time 7.5464178260e+03 dt 3.2772124459e+02
+CLEAN FLOORMOM cycle 23: other 173752 dp 2.127589087070260e+13 -5.948635421359416e+07 0.000000000000000e+00 |dp| 2.130651e+13 5.785820e+09 0.000000e+00
+CLEAN FALLBACK cycle 23: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173752 (mass 2.434e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=7.735783e+00 cycle=24 time=7.874139e+03 dt=3.276887e+02
+FVBUILDS build 68 cyc 24 steady 0 tdq 3.4754e-13 s1 1 nm 0 redo -1 t2s 2 time 7.8741390706e+03 dt 3.2768867092e+02
+CLEAN cycle 24 t2s 2 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 24 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+FVBUILDS build 69 cyc 24 steady 0 tdq 3.4754e-13 s1 0 nm 1 redo -1 t2s 0 time 7.8741390706e+03 dt 3.2768867092e+02
+CLEAN FLOORMOM cycle 24: other 173576 dp 2.126839639411399e+13 -5.948356775595249e+07 0.000000000000000e+00 |dp| 2.129922e+13 5.749313e+09 0.000000e+00
+CLEAN FALLBACK cycle 24: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173576 (mass 2.432e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.017168e+00 cycle=25 time=8.201828e+03 dt=3.276560e+02
+FVBUILDS build 70 cyc 25 steady 0 tdq 3.4758e-13 s1 1 nm 0 redo -1 t2s 2 time 8.2018277415e+03 dt 3.2765599039e+02
+CLEAN cycle 25 t2s 2 it 1 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+CLEAN cycle 25 t2s 3 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+FVBUILDS build 71 cyc 25 steady 0 tdq 3.4758e-13 s1 0 nm 1 redo -1 t2s 0 time 8.2018277415e+03 dt 3.2765599039e+02
+CLEAN FLOORMOM cycle 25: other 173368 dp 2.125586292369821e+13 -6.357253067491642e+07 0.000000000000000e+00 |dp| 2.128646e+13 5.720449e+09 0.000000e+00
+CLEAN FALLBACK cycle 25: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173368 (mass 2.429e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.214030e+00 cycle=26 time=8.529484e+03 dt=3.276232e+02
+FVBUILDS build 72 cyc 26 steady 0 tdq 3.4761e-13 s1 1 nm 0 redo -1 t2s 2 time 8.5294837319e+03 dt 3.2762315960e+02
+CLEAN cycle 26 t2s 2 it 1 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 26 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 73 cyc 26 steady 0 tdq 3.4761e-13 s1 0 nm 1 redo -1 t2s 0 time 8.5294837319e+03 dt 3.2762315960e+02
+CLEAN FLOORMOM cycle 26: other 173248 dp 2.123147259858991e+13 -6.520730444165754e+07 0.000000000000000e+00 |dp| 2.126178e+13 5.699256e+09 0.000000e+00
+CLEAN FALLBACK cycle 26: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173248 (mass 2.427e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.408283e+00 cycle=27 time=8.857107e+03 dt=3.275902e+02
+FVBUILDS build 74 cyc 27 steady 0 tdq 3.4765e-13 s1 1 nm 0 redo -1 t2s 2 time 8.8571068915e+03 dt 3.2759024005e+02
+CLEAN cycle 27 t2s 2 it 1 (sum 4) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 27 t2s 3 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 75 cyc 27 steady 0 tdq 3.4765e-13 s1 0 nm 1 redo -1 t2s 0 time 8.8571068915e+03 dt 3.2759024005e+02
+CLEAN FLOORMOM cycle 27: other 173112 dp 2.121931581150988e+13 -6.830538861862458e+07 0.000000000000000e+00 |dp| 2.124963e+13 5.678516e+09 0.000000e+00
+CLEAN FALLBACK cycle 27: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 173112 (mass 2.424e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.582635e+00 cycle=28 time=9.184697e+03 dt=3.275573e+02
+FVBUILDS build 76 cyc 28 steady 0 tdq 3.4768e-13 s1 1 nm 0 redo -1 t2s 2 time 9.1846971315e+03 dt 3.2755725850e+02
+CLEAN cycle 28 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2
+CLEAN cycle 28 t2s 3 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 77 cyc 28 steady 0 tdq 3.4768e-13 s1 0 nm 1 redo -1 t2s 0 time 9.1846971315e+03 dt 3.2755725850e+02
+CLEAN FLOORMOM cycle 28: other 172972 dp 2.120316697989869e+13 -6.873782347848690e+07 0.000000000000000e+00 |dp| 2.123393e+13 5.659310e+09 0.000000e+00
+CLEAN FALLBACK cycle 28: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 172972 (mass 2.422e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.768979e+00 cycle=29 time=9.512254e+03 dt=3.275240e+02
+FVBUILDS build 78 cyc 29 steady 0 tdq 3.4772e-13 s1 1 nm 0 redo -1 t2s 2 time 9.5122543900e+03 dt 3.2752401966e+02
+CLEAN cycle 29 t2s 2 it 1 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29 t2s 3 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+FVBUILDS build 79 cyc 29 steady 0 tdq 3.4772e-13 s1 0 nm 1 redo -1 t2s 0 time 9.5122543900e+03 dt 3.2752401966e+02
+CLEAN FLOORMOM cycle 29: other 172812 dp 2.117497158451449e+13 -7.017686678860317e+07 0.000000000000000e+00 |dp| 2.120529e+13 5.641852e+09 0.000000e+00
+CLEAN FALLBACK cycle 29: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 172812 (mass 2.420e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+<time> dt_retry: 30 checkpoints (2.104402e-02 s, 3.597966e+02 MB on rank 0), 7 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 7, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=7.320351e+09 energy created x vol=-2.976127e+18 | FOFC first-order cell-stages=1.284925e+07
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=1.820289e+07, their x1 momentum x vol removed=-4.498532e+30, kinetic energy x vol made heat=3.659551e+36, momentum a lighter cell did not take (not moved) |dp| x vol=5.875486e+30
+<hydro> floor momentum ledger, accepted steps, RK-weighted: other 5221680 dp 1.663989698625266e+14 -5.177180251227177e+10 0.000000000000000e+00 |dp| 7.185448e+14 2.082701e+12 0.000000e+00
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=8.433239e+24 mass change x vol=6.299561e+09
+elapsed=9.176999e+00 cycle=30 time=9.839778e+03 dt=3.274903e+02
+
+Terminating on cycle limit
+time=9839.77840971 cycle=30
+tlim=846720 nlim=30
+
+MeshBlock-cycles = 30
+cpu time used  = 8.0817232132
+main loop time (before the final outputs) = 7.88191080093
+zone-cycles/cpu_second = 3892397.5
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 66 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.109922841, sweeps 0.822303448 (of which per-shell halo+walls 0.001575368, of which MPI wait 0), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 0, bytes sent 0 (0 per exchange), post 0 s, partners 0; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 0 MB of 0 (key 4096, GPU: <= free/2); exchanges by list 0, dense 0
+<rad_vet> (rank 0) exact-list batches 0 (group 0, 0 s, list reallocs 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=-2.97612703895e+18
+<rad_vet> time_scheme=sdirk2: stage steps=29 backward-Euler steps=1 stage fallbacks=0 face_fct calls=58 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=32614045 max rounds=117 withheld E x vol=1.52571948367e+43 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 (rank 0: rounds=197 R exchanges=197) clean_wb_fct fired=0 rounds=0 kept=0
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 4.916375202 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0.181078525 | discarded dt_retry attempts 0
