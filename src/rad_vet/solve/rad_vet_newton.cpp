@@ -461,7 +461,8 @@ Real RadiationVet::VelocityUpdate() {
   ReduceMax(dvmax, vmax, fvmax);
   FaceDrag(false, false, false);   // this dm's coefficients
   AdvectiveCoefficients();
-  vmax = fmax(vmax, 1.0e-300);
+  // (at most c: a cell that blows up must not make every change look small)
+  vmax = fmin(fmax(vmax, 1.0e-300), c_light);
   cln_fv = std::numeric_limits<Real>::epsilon()*fvmax/vmax;
   return dvmax/vmax;
 }

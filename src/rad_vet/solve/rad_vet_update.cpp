@@ -757,6 +757,14 @@ void RadiationVet::WriteBack() {
                   std::isfinite(cm) ? "" : "WARNING ",
                   pmy_pack->pmesh->ncycle, t2_solve, cm);
     }
+    // (catches garbage only, no accuracy test: healthy runs < 1, clumpy stars to ~1e3)
+    if (!(cm <= 1.0e6) && cln_wbrej == 0) {
+      cln_wbrej = 12;
+      if (global_variable::my_rank == 0) {
+        std::printf("CLEAN WARNING cycle %d t2s %d: write-back closure %.3e (at most "
+                    "1e6): rejected\n", pmy_pack->pmesh->ncycle, t2_solve, cm);
+      }
+    }
   }
   // implicit_pos_floor_cons: the uncovered raise of a cell from the radiation above
   // e_floor of the nearest cells of its radial column, i -+ d, split by their energy
