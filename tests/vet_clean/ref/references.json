@@ -795,6 +795,12 @@
    "warnings": 0
   }
  },
+ "lz_return": {
+  "_about": "lz_return = star: closed rotating shells with a thin share (sp, cs) to round-off, L_z really moved; clumpy star: |F| <= c E, hardly a cell left for flux_cone (ring: 3e4), the L_z book closed",
+  "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz": 1e-13, "cs_dE": 1e-13, "cs_dM": 1e-13,
+          "cs_dLz": 1e-13, "fmax": 1.000000000001, "cut": 100, "lz_book": 1e-8},
+  "equal": {"sp_moved": 1, "cs_moved": 1, "warnings": 0}
+ },
  "star_cs_ring": {
   "equal": {
    "maxdiff_r3": 0.0,
