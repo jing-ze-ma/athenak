@@ -63,7 +63,7 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # (VetRayBeta, SolveBegin) from the state
 # vgd_csmw_h / vgd_csmw_r: the read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; a copy would cost host time per checkpoint)
-SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
+SKIP_NAMES = {'marena_top', 'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2', 'cln_sgx',
               'cln_sgtg', 'cln_wci', 'vgd_ipc_seq', 'vgd_ipc_state', 'vgd_ipc_cs', 'vgd_ipc_half', 'vgd_ipc_prb',
               'vgd_ipc_psig', 'vgd_ipc_phalf', 'vgd_ipc_pcs', 'vgd_ipc_pslot', 'vgd_ipc_open',
               'vgd_ipc_poff', 'vgd_ipc_roff', 'vgd_ipc_pcap', 'vgd_ipc_grow', 'vgd_ipc_rneed', 'vgd_ipc_dcap', 'vgd_ipc_kfr', 'vgd_ipc_nmpi',
@@ -137,6 +137,7 @@ def emit(fields, pre, out, skipped):
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
                    'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
                    'vgd_tabh.mt': ' (ScTabCompute scratch, remade each call)',
+                   'marena_top': ' (vgd_fvs_cx\'s arena reservation, remade each sweep)',
                    'vgd_fvs_lg': ' (remade from I^n at an attempt\'s first sweep)',
                    'vgd_fvs_cx': ' (made from vgd_cs each sweep)',
                    'vgd_fvs_gt': ' (geometry, made once per set)',

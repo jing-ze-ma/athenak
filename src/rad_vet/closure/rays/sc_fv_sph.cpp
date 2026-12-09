@@ -430,8 +430,25 @@ void RadiationVet::ScFvSphNb() {
 
 void RadiationVet::ScFvsCx(const bool loc) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  Kokkos::realloc(Kokkos::WithoutInitializing, vgd_fvs_cx, vgd_cs.extent(0),
-                  vgd_cs.extent(2), vgd_cs.extent(3), vgd_cs.extent(4), FVS_NC);
+  // at the arena's top where it fits above the intensities (dead across a build like
+  // the build scratch below it, which MemArenaBuild keeps clear of it), else its own
+  const int64_t ncx = static_cast<int64_t>(vgd_cs.extent(0))*vgd_cs.extent(2)*
+                      vgd_cs.extent(3)*vgd_cs.extent(4)*FVS_NC;
+  const int64_t top = static_cast<int64_t>(marena.extent(0)) - ncx;
+  marena_top = 0;
+  if (marena_on && top >= marena_sw) {
+    marena_top = ncx;
+    vgd_fvs_cx = DvceArray5D<Real>(marena.data() + top, vgd_cs.extent(0), vgd_cs.extent(2),
+                                   vgd_cs.extent(3), vgd_cs.extent(4), FVS_NC);
+  } else if (MemArenaIn(vgd_fvs_cx.data()) || vgd_fvs_cx.extent(4) != FVS_NC ||
+             vgd_fvs_cx.extent(0) != vgd_cs.extent(0) ||
+             vgd_fvs_cx.extent(1) != vgd_cs.extent(2) ||
+             vgd_fvs_cx.extent(2) != vgd_cs.extent(3) ||
+             vgd_fvs_cx.extent(3) != vgd_cs.extent(4)) {
+    vgd_fvs_cx = DvceArray5D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
+                                   "vgd_fvs_cx"), vgd_cs.extent(0), vgd_cs.extent(2),
+                                   vgd_cs.extent(3), vgd_cs.extent(4), FVS_NC);
+  }
   auto cs = vgd_cs;
   auto cx = vgd_fvs_cx;
   auto bf = vray_bf;
