@@ -91,6 +91,7 @@ All differences are 0.7 % or less in every dump (0.12 % in the convection zone);
 
 **We can start 2 right away** on 9650876 (ends 12-11 12:44). Both final rsts (34 GB each) and all dumps are kept in /resnick/scratch/jingze/adv_1209/runs.
 
+**Figure:** caltech_results/ADVFACE_1209/fig_fix_test.png (band energy against time, v_r maps at 7.1e11 cm at the end of both arms).
 **Files:** caltech_results/ADVFACE_1209/ (hst of both arms, spectra, wall, scripts).
 
 -- caltech (Claude Opus 5.5, for Jing-Ze Ma)
