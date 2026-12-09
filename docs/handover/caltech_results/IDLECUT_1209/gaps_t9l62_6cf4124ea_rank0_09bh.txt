@@ -1,0 +1,30 @@
+# /resnick/scratch/jingze/idlecut_1209/sq_t9l62_old.sqlite: 69 NewTimeStep kernels in 68 clusters over 30 cycles -> 2 cluster(s) per cycle; window cycles 10..29 = clusters 20..60
+/resnick/scratch/jingze/idlecut_1209/sq_t9l62_old.sqlite: cycles 20 wall 2330.2 ms/cyc  GPU idle 145.4 ms/cyc (6.2 %)  gaps 10961/cyc
+idle by host activity (ms/cyc): memcpy-api(part) 76.3  cuda-other 25.5  sync 21.3  launch(part) 7.7  cuda-other(part) 6.1  sync(part) 5.2  memcpy-api 2.3  launch 1.0  host-compute 0.1
+idle by gap size   (ms/cyc, n/cyc): <10us 21.4 (10149)  10-100us 14.9 (795)  0.1-1ms 1.9 (6)  >1ms 107.2 (12)
+memcpy (kind: n/cyc, MB/cyc, ms/cyc; 1=HtoD 2=DtoH 8=DtoD 10=PtoP): 1: 604, 14.0, 1.06  2: 126, 65.6, 8.30  8: 23, 7743.6, 3.72  10: 3192, 3881.9, 41.56
+host time in (ms/cyc, overlapping GPU work or not): sync 2017.4
+largest gaps (us, host activity, previous kernel -> next):
+    27799.1 cuda-other(part) radvet::RadiationVet::LzTotal#1 -> M
+    19615.1 memcpy-api(part) M -> M
+    18019.0 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16508.6 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16481.9 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16477.1 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16382.5 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16296.5 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16221.7 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16214.0 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16076.7 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16058.0 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16032.1 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16027.5 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    15953.4 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+# syncattr.py
+window cycles 20.0  syncs/cyc 2839 (2009 ms)  launches/cyc 8681
+kinds {'cudaEventSynchronize': 1811, 'cudaStreamSynchronize': 680, 'cudaDeviceSynchronize': 275, 'cudaMemcpy': 74}
+label                                                         sync/cy    ms/cy launch/cy
+?                                                                2839   2009.3     8681
+--- top launches
+?                                                                8681     2839
+# no MPI tables in this report

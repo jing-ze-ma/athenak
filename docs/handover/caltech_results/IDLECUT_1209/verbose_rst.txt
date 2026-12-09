@@ -1,0 +1,20 @@
+## (3) bsg_sp, binary athena_ctrunk_82252e4b9 (bitwise the same executable as raydopp-rb a5bb7a1e0), 1 H200, 30 cycles; steady s/cycle over cycles 2..29
+- V1a: 2.5229
+- V0a: 2.4212
+- V0b: 2.4213
+- V1b: 2.5418
+verbose 0 mean 2.4212, verbose 1 mean 2.5324, v1/v0 1.0459 (+4.59 %)
+
+## (4) rst write wall (output5/dcycle=10, nlim 20: rsts at cycle 0 (startup), 10, 20 and the final one at nlim)
+### bsg_sp C (82252e4b9): normal cycle 2.251 s; extra wall at the write cycles: cycle 10 +50.26 s, cycle 11 +0.19 s, cycle 20 +99.20 s, cycle 21 +nan s
+  rad_vet writer progress lines (last per file): bsg3d.00000.rst all (file closed) 50.6 s; bsg3d.00001.rst all (file closed) 47.4 s; bsg3d.00002.rst all (file closed) 46.2 s; bsg3d.00003.rst all (file closed) 43.9 s
+  rst sizes: bsg3d.00000.rst 45.0 GB, bsg3d.00001.rst 45.5 GB, bsg3d.00002.rst 45.5 GB, bsg3d.00003.rst 45.5 GB
+### bsg_sp T (r38 510d9111c): normal cycle 2.185 s; extra wall at the write cycles: cycle 10 +30.13 s, cycle 11 -0.03 s, cycle 20 +63.91 s, cycle 21 +nan s
+  rad_vet writer progress lines (last per file): bsg3d.00000.rst all (file closed) 23.6 s; bsg3d.00001.rst all (file closed) 24.1 s; bsg3d.00002.rst all (file closed) 24.1 s; bsg3d.00003.rst all (file closed) 23.9 s
+  rst sizes: bsg3d.00000.rst 24.0 GB, bsg3d.00001.rst 24.5 GB, bsg3d.00002.rst 24.5 GB, bsg3d.00003.rst 24.5 GB
+### t9l62 C (82252e4b9): normal cycle 2.464 s; extra wall at the write cycles: cycle 10 +171.64 s, cycle 11 -0.15 s, cycle 20 +348.42 s, cycle 21 +nan s
+  rad_vet writer progress lines (last per file): t9l62.00000.rst all (file closed) 169.5 s; t9l62.00001.rst all (file closed) 168.8 s; t9l62.00002.rst all (file closed) 169.4 s; t9l62.00003.rst all (file closed) 163.9 s
+  rst sizes: t9l62.00000.rst 169.1 GB, t9l62.00001.rst 170.9 GB, t9l62.00002.rst 170.9 GB, t9l62.00003.rst 170.9 GB
+### t9l62 T (r38 510d9111c): normal cycle 2.361 s; extra wall at the write cycles: cycle 10 +104.92 s, cycle 11 -0.03 s, cycle 20 +226.02 s, cycle 21 +nan s
+  rad_vet writer progress lines (last per file): t9l62.00000.rst all (file closed) 91.8 s; t9l62.00001.rst all (file closed) 92.8 s; t9l62.00002.rst all (file closed) 97.0 s; t9l62.00003.rst all (file closed) 94.7 s
+  rst sizes: t9l62.00000.rst 92.9 GB, t9l62.00001.rst 94.7 GB, t9l62.00002.rst 94.7 GB, t9l62.00003.rst 94.7 GB

@@ -1,0 +1,98 @@
+# /resnick/scratch/jingze/idlecut_1209/prof_t9l62_r0nvtx/r0.sqlite: 39 NewTimeStep kernels in 38 clusters over 15 cycles -> 2 cluster(s) per cycle; window cycles 5..14 = clusters 10..30
+/resnick/scratch/jingze/idlecut_1209/prof_t9l62_r0nvtx/r0.sqlite: cycles 10 wall 2553.4 ms/cyc  GPU idle 165.1 ms/cyc (6.5 %)  gaps 11608/cyc
+idle by host activity (ms/cyc): MPI(part) 54.3  MPI 42.9  cuda-other 24.2  sync 22.4  launch(part) 6.4  sync(part) 5.2  cuda-other(part) 4.7  memcpy-api 1.9  memcpy-api(part) 1.8  launch 1.1  host-compute 0.1
+idle by gap size   (ms/cyc, n/cyc): <10us 22.7 (10601)  10-100us 19.1 (984)  0.1-1ms 2.9 (10)  >1ms 120.3 (13)
+memcpy (kind: n/cyc, MB/cyc, ms/cyc; 1=HtoD 2=DtoH 8=DtoD 10=PtoP): 1: 733, 15.4, 1.41  2: 160, 72.4, 4.22  8: 23, 7743.6, 3.72  10: 3267, 4155.4, 44.07
+host time in (ms/cyc, overlapping GPU work or not): sync 2186.7  MPI 216.0
+largest gaps (us, host activity, previous kernel -> next):
+    20991.1 MPI            M -> M
+    18104.3 MPI            M -> M
+    18001.5 MPI            M -> M
+    17682.6 MPI            M -> M
+    17416.6 MPI            M -> M
+    17387.4 MPI            M -> M
+    17376.0 MPI            M -> M
+    16954.9 MPI            M -> M
+    16740.5 MPI            M -> M
+    16599.5 MPI            M -> M
+    16414.7 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16219.9 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+    16190.0 MPI            M -> M
+    16170.2 MPI            M -> M
+    16145.5 cuda-other     hydro::Hydro::NewTimeStep#1 -> radvet::RadiationVet::IterateState#1
+# syncattr.py
+window cycles 10.0  syncs/cyc 3030 (2171 ms)  launches/cyc 9157
+kinds {'cudaEventSynchronize': 1934, 'cudaStreamSynchronize': 741, 'cudaDeviceSynchronize': 280, 'cudaMemcpy': 75}
+label                                                         sync/cy    ms/cy launch/cy
+?                                                                2256   1220.8        0
+cln_pcr2                                                          322    163.7      322
+cln_hrbooks                                                        80     56.3       40
+cln_cnorm                                                          28     10.1       28
+cln_cslat_sh                                                       28      2.1       28
+vet_vgd_unpack                                                     18      0.0       18
+cln_facecoef                                                       15     20.1       15
+cln_sbracket                                                       15     17.3       15
+cln_xdonor                                                         15     13.0       15
+cln_fwc                                                            15     16.7       15
+hyd_c2p_gen                                                        14     36.2        7
+cln_newton                                                         14     14.4        7
+cln_real                                                           12     14.6        6
+cln_cstie2                                                         12      0.8       12
+cln_hrffg                                                          12      1.0        6
+cln_advcoef                                                        11      1.4       11
+duale_post                                                         10     10.5        5
+cln_velocity                                                       10     27.3        5
+cln_beta                                                            9      7.5        9
+cln_hrcf                                                            9     78.3        7
+star_bc                                                             7      0.0        7
+cln_smax                                                            7    175.5        7
+cln_hrff                                                            6     14.8        6
+vet_t2_ffct_r                                                       5      9.2        3
+cln_rayj                                                            5     10.7        5
+cln_old                                                             4      5.2        2
+cln_bmax                                                            4      3.7        2
+cln_cstie                                                           4      0.0        4
+cln_neint                                                           4      1.6        2
+HydroNudt2                                                          4      6.2        2
+--- top launches
+vet_vgd_ring                                                     1320        0
+vet_vgd_hl_pack                                                  1310        0
+vet_vgd_hl_scatter                                               1310        0
+vet_vgd_shell_int                                                1308        0
+vet_vgd_shell_edge                                               1308        0
+cln_pcr2                                                          322      322
+cln_hd_pack                                                       220        0
+cln_hd_copy                                                       220        0
+cln_hd_unpack                                                     220        0
+cln_ghost1                                                        213        0
+vet_lay_red2                                                      125        0
+cls_restrict                                                      107        0
+cls_prolong                                                       107        0
+cln_apply_st                                                       63        0
+cln_apply_st_sh                                                    63        0
+cln_scale                                                          59        0
+cln_dot                                                            54        0
+cln_hrbooks                                                        40       80
+cln_cnorm                                                          28       28
+cln_pupdate                                                        28        0
+cln_dot_s                                                          28        0
+cln_cslat_sh                                                       28       28
+cln_cslat                                                          28        0
+cln_dot_x                                                          26        0
+cln_rhsaf                                                          21        0
+SendBuff                                                           19        0
+RecvBuff                                                           19        0
+Kokkos::ViewCopy-4D                                                18        0
+vet_vgd_halo                                                       18        0
+vet_vgd_unpack                                                     18       18
+cln_facecoef                                                       15       15
+cln_sbracket                                                       15       15
+cln_xdonor                                                         15       15
+cln_fwc                                                            15       15
+cln_cstie2                                                         12       12
+cln_advcoef                                                        11       11
+cln_drag                                                           10        0
+cls_galerkin                                                       10        0
+cln_dot_rst                                                        10        0
+cln_beta                                                            9        9
+# MPI time in the window: 216.0 ms per cycle (tables ['MPI_COLLECTIVES_EVENTS', 'MPI_OTHER_EVENTS', 'MPI_P2P_EVENTS', 'MPI_START_WAIT_EVENTS'])

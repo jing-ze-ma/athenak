@@ -1,0 +1,30 @@
+# /resnick/scratch/jingze/idlecut_1209/prof_t9l62_r0conn/r0.sqlite: 39 NewTimeStep kernels in 38 clusters over 15 cycles -> 2 cluster(s) per cycle; window cycles 5..14 = clusters 10..30
+/resnick/scratch/jingze/idlecut_1209/prof_t9l62_r0conn/r0.sqlite: cycles 10 wall 2581.8 ms/cyc  GPU idle 191.9 ms/cyc (7.4 %)  gaps 11603/cyc
+idle by host activity (ms/cyc): MPI 90.8  MPI(part) 32.5  cuda-other 25.4  sync 22.8  launch(part) 6.2  cuda-other(part) 5.6  sync(part) 4.3  memcpy-api 2.3  memcpy-api(part) 1.0  launch 1.0  host-compute 0.1
+idle by gap size   (ms/cyc, n/cyc): <10us 23.2 (10659)  10-100us 17.8 (923)  0.1-1ms 2.4 (8)  >1ms 148.5 (12)
+memcpy (kind: n/cyc, MB/cyc, ms/cyc; 1=HtoD 2=DtoH 8=DtoD 10=PtoP): 1: 733, 15.4, 1.35  2: 160, 72.4, 4.33  8: 23, 7743.6, 3.72  10: 3267, 4155.4, 44.03
+host time in (ms/cyc, overlapping GPU work or not): sync 2192.3  MPI 241.9
+largest gaps (us, host activity, previous kernel -> next):
+    43978.0 MPI            M -> M
+    30916.3 MPI            M -> M
+    24324.5 MPI            M -> M
+    23791.5 MPI            M -> M
+    23419.9 MPI            M -> M
+    22912.4 MPI            M -> M
+    22765.9 MPI            M -> M
+    22371.7 MPI            M -> M
+    22260.7 MPI            M -> M
+    22083.9 MPI            M -> M
+    22030.6 MPI            M -> M
+    21628.7 MPI            M -> M
+    21155.2 MPI            M -> M
+    20908.2 MPI            M -> M
+    20597.1 MPI            M -> M
+# syncattr.py
+window cycles 10.0  syncs/cyc 3030 (2176 ms)  launches/cyc 9157
+kinds {'cudaEventSynchronize': 1934, 'cudaStreamSynchronize': 741, 'cudaDeviceSynchronize': 280, 'cudaMemcpy': 75}
+label                                                         sync/cy    ms/cy launch/cy
+?                                                                3030   2176.0     9157
+--- top launches
+?                                                                9157     3030
+# MPI time in the window: 241.9 ms per cycle (tables ['MPI_COLLECTIVES_EVENTS', 'MPI_OTHER_EVENTS', 'MPI_P2P_EVENTS', 'MPI_START_WAIT_EVENTS'])

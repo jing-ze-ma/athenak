@@ -1,0 +1,24 @@
+# /resnick/scratch/jingze/idlecut_1209/sq_bsg_sp.sqlite: 73 NewTimeStep kernels in 72 clusters over 30 cycles -> 2 cluster(s) per cycle; window cycles 10..29 = clusters 20..60
+/resnick/scratch/jingze/idlecut_1209/sq_bsg_sp.sqlite: cycles 20 wall 2299.1 ms/cyc  GPU idle 66.0 ms/cyc (2.9 %)  gaps 4934/cyc
+idle by host activity (ms/cyc): memcpy-api(part) 31.2  sync 10.6  sync(part) 8.6  cuda-other 6.4  memcpy-api 4.1  launch(part) 3.7  launch 0.9  cuda-other(part) 0.5  host-compute 0.0
+idle by gap size   (ms/cyc, n/cyc): <10us 10.2 (4022)  10-100us 15.3 (903)  0.1-1ms 1.9 (2)  >1ms 38.7 (6)
+memcpy (kind: n/cyc, MB/cyc, ms/cyc; 1=HtoD 2=DtoH 8=DtoD 10=PtoP): 1: 995, 9.5, 1.30  2: 256, 42.1, 2.20  8: 21, 8555.6, 4.10
+host time in (ms/cyc, overlapping GPU work or not): sync 1960.6
+largest gaps (us, host activity, previous kernel -> next):
+    18728.6 sync(part)     radvet::RadiationVet::LzTotal#1 -> M
+    14310.6 memcpy-api(part) M -> M
+    14294.0 memcpy-api(part) M -> M
+    14247.7 memcpy-api(part) M -> M
+    14237.9 memcpy-api(part) M -> M
+    14222.0 memcpy-api(part) M -> M
+    14212.7 memcpy-api(part) M -> M
+    14207.6 memcpy-api(part) M -> M
+    13750.2 memcpy-api(part) M -> M
+    13725.2 memcpy-api(part) M -> M
+    13695.6 memcpy-api(part) M -> M
+    13692.8 memcpy-api(part) M -> M
+    13688.0 memcpy-api(part) M -> M
+    13683.1 memcpy-api(part) M -> M
+    13658.1 memcpy-api(part) M -> M
+# syncattr.py skipped: no NVTX push/pop ranges (Kokkos labels) in this report
+# no MPI tables in this report
