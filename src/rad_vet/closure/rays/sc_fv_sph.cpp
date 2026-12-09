@@ -610,6 +610,10 @@ void RadiationVet::ScSweepFvSph() {
   }
   vgd_fvs_t = pm->time;
   f.lg = vgd_fvs_lg;
+  if (global_variable::my_rank == 0) {   // FVBUILDS study
+    std::printf("FVBUILDS cut %d icut %d first %d kd %d q %.4e\n", vgd_scut, vray_icut,
+                first ? 1 : 0, kd, f.td.q);
+  }
   if (first) {
     par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, i0, f.ie, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
