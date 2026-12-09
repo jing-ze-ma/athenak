@@ -406,6 +406,24 @@ Real FaceNormalPart(const SolveArgs &x, const int v, const int dir, const int m,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void FaceAdvect
+//! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
+//! plus (1 + n.D.n) x the face's slip, so that (ul + ur)/2 moves E with the gas's mass
+
+KOKKOS_INLINE_FUNCTION
+void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+                const int i, Real &ul, Real &ur) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il);
+  ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
+  if (x.slp) {
+    const Real s = x.slip(m,dir,k,j,i);
+    ul += s*(1.0 + FaceDnn(x, dir, m, k, j, i, kl, jl, il));
+    ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void AreaStream
 //! \brief the net streaming part s = h+ + h- in area form: adds w c s (A_d/A_f - 1) to
 //! the donor's coefficient pl or pr (A_d the area at the donor's centre), so a free
@@ -545,8 +563,8 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   if (q < 0.0) ar += q;
   if (x.feedback) {
     const Real s = 0.5*(1.0 - w)*(1.0 - th);
-    const Real ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il);
-    const Real ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
+    Real ul, ur;
+    FaceAdvect(x, dir, m, k, j, i, ul, ur);
     const Real sl = s*ul, sr = s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
     const Real b = -0.25*(1.0 - w)*t0*x.c*
@@ -785,8 +803,8 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   auto e = [&](const int o) {return x.w(m,CLW_EK,k+o*dk,j+o*dj,i+o*di);};
-  const Real ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k-dk, j-dj, i-di);
-  const Real ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
+  Real ul, ur;
+  FaceAdvect(x, dir, m, k, j, i, ul, ur);
   return 0.5*((ul + ur > 0.0) ? ur*e(0) - ul*e(-1) : ul*e(-1) - ur*e(0));
 }
 

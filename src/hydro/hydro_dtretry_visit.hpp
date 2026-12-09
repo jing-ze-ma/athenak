@@ -34,6 +34,7 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("uflx.x1f", uflx.x1f);
   v.view("uflx.x2f", uflx.x2f);
   v.view("uflx.x3f", uflx.x3f);
+  v.view("rhof", rhof);
   v.value("dtnew", dtnew);
   v.value("dtnew_m", dtnew_m);
   v.value("dtnew_k", dtnew_k);

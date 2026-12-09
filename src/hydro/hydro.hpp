@@ -184,6 +184,9 @@ class Hydro : public WbRecon {
   // following only used for time-evolving flow
   DvceArray5D<Real> u1;       // conserved variables at intermediate step
   DvceFaceFld5D<Real> uflx;   // fluxes of conserved quantities on cell faces
+  // <rad_vet>/advect_face = hydro: the donor density of each low face's Riemann flux
+  // (m, dir, k, j, i), 0 on a first-order (FOFC) face; else empty
+  DvceArray5D<Real> rhof;
   Real dtnew;
   // The cell that set dtnew, and its state, for the `### dt COLLAPSE` report in
   // Mesh::NewTimeStep. Conduction has carried this since the radiative-diffusion

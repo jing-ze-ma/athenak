@@ -42,6 +42,22 @@ namespace hydro {
 constexpr int kHFluxMinTeams = 432;
 
 //----------------------------------------------------------------------------------------
+//! \fn void DonorDensity
+//! \brief the density of the reconstructed state the mass flux flx comes from, at the
+//! faces i = il..iu of direction d (Hydro::rhof)
+
+KOKKOS_INLINE_FUNCTION
+void DonorDensity(TeamMember_t const &member, const int d, const int m, const int k,
+                  const int j, const int il, const int iu, const ScrArray2D<Real> &wl,
+                  const ScrArray2D<Real> &wr, const DvceArray5D<Real> &flx,
+                  const DvceArray5D<Real> &rhof) {
+  par_for_inner(member, il, iu, [&](const int i) {
+    rhof(m,d,k,j,i) = (flx(m,IDN,k,j,i) >= 0.0) ? wl(IDN,i) : wr(IDN,i);
+  });
+  member.team_barrier();   // (the next row's reconstruction rewrites wl, wr)
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void Hydro::CalculateFluxes
 //! \brief Calls reconstruction and Riemann solver functions to compute hydro fluxes
 //! Note this function is templated over RS for better performance on GPUs.
@@ -75,6 +91,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
   if (recon_method == ReconstructionMethod::ppmx) {
     extrema = true;
   }
+  const bool rfon_ = rhof.size() > 0;
+  auto rhof_ = rhof;
 
   // --- <problem>/nan_report: the HLLC in-kernel capture (see hllc_hyd.hpp). Zeroed once
   // per Fluxes call; the first face with a non-finite energy flux wins the record. When
@@ -531,6 +549,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           GnomonicEquiangleFluxX1(gtrig_cell,member,m,k,j,il,iu,flx1);
       }
     member.team_barrier();
+    if (rfon_) DonorDensity(member, 0, m, k, j, il, iu, wl, wr, flx1, rhof_);
 
     // calculate fluxes of scalars (if any)
     if (nvars > nhyd_) {
@@ -879,6 +898,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                 GnomonicEquiangleFluxX2(gtrig_xi,member,m,k,j,il,iu,flx2);
             }
           member.team_barrier();
+          if (rfon_) DonorDensity(member, 1, m, k, j, il, iu, wl, wr, flx2, rhof_);
         }
 
         // calculate fluxes of scalars (if any); a later chunk's first row is the
@@ -1170,6 +1190,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                 GnomonicEquiangleFluxX3(gtrig_eta,member,m,k,j,il,iu,flx3);
             }
           member.team_barrier();
+          if (rfon_) DonorDensity(member, 2, m, k, j, il, iu, wl, wr, flx3, rhof_);
         }
 
         // calculate fluxes of scalars (if any); see the x2 sweep
