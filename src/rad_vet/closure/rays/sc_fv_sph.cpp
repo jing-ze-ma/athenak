@@ -770,27 +770,9 @@ void RadiationVet::ScSweepFvSph() {
   }
   if (f.o2 && !(f.td.q < 0.0)) vgd_fva_c0 = vray_icut;
   if (f.td.q < 0.0 || !(vgd_fv_tol > 0.0 || vgd_fv_check)) break;
-  // o2: the rows as they would be kept (stored face values, ScFvSphKeep into lo)
-  DvceArray4D<Real> lo;
-  if (f.o2) {
-    lo = DvceArray4D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing, "vet_fvs_lo"),
-                           nmb, ns, f.ie + 1, n);
-    ScFvSphKeep(&lo);
-  }
-  auto lg = f.lg;
-  auto vi = f.vi;
-  const int w = f.wb, n2 = f.n2, n3 = f.n3;
-  const bool o2 = f.o2;
-  const Real lag = FvsRowLag(nmb, 2*(n2 + n3), i0, f.ie, n,
-  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &wt, Real &v,
-                Real &o) {
-    if (i < f.is + f.I0(m)) return;
-    int a, kb, jb;
-    FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
-    wt = f.dir(d,3);
-    v = o2 ? lo(m,s,i,d) : vi(m,d,kb + w,jb + w,i);
-    o = lg(m,s,i,d);
-  });
+  // the rows as they would be kept against the kept ones (ScFvSphKeep)
+  Real lag = 0.0;
+  ScFvSphKeep(&lag);
   if (ScFvLagEnd(lag, sw, nsw)) break;
   }
   if (vgd_fv_check && !(f.td.q < 0.0)) ScFvSphCheck(&f);
@@ -889,10 +871,10 @@ bool RadiationVet::ScFvLagEnd(Real lag, const int sw, const int nsw) {
 //! \brief after a build's face sums (TraceRays): the boundary rows of this sweep, the
 //! next sweep's lagged block-face inflows (RayFaceSums read the rows this sweep read)
 
-void RadiationVet::ScFvSphKeep(DvceArray4D<Real> *to) {
+void RadiationVet::ScFvSphKeep(Real *lag) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n2 = id.nx2, n3 = id.nx3, w = vgd_w, n = vgd_n, ns = 2*(n2 + n3);
-  auto lg = to ? *to : vgd_fvs_lg;
+  auto lg = vgd_fvs_lg;
   auto vi = vgd_i;
   auto lc = vgd_lcv;
   auto xf = vgd_x1f;
@@ -905,12 +887,9 @@ void RadiationVet::ScFvSphKeep(DvceArray4D<Real> *to) {
   const SolveArgs *px = DevArgs(MakeArgs(), 3);
   auto gt = vgd_fvs_gt;
   auto dir = vgd_dir;
-  par_for("vet_fvs_keep", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, ns - 1,
-          id.is + vgd_scut, id.ie, 0, n - 1,
-  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
+  auto kept = KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
     int a, kb, jb;
     FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
-    if (i < id.is + lc(m)) return;
     const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
     const int kf = kb + (a == 2)*hi, jf = jb + (a == 1)*hi;
     bool out = o2 && st.Kept((xf(m) >> 3)*id.nx1, i);
@@ -919,7 +898,23 @@ void RadiationVet::ScFvSphKeep(DvceArray4D<Real> *to) {
       FvsArea(*px, gt, a, m, kf + id.ks, jf + id.js, i, fa);
       out = (2*hi - 1)*NdotA(dir(d,0), dir(d,1), dir(d,2), fa) > 0.0;
     }
-    lg(m,s,i,d) = out ? st.of(a,m*n + d,kf,jf,i - id.is) : vi(m,d,kb + w,jb + w,i);
+    return out ? st.of(a,m*n + d,kf,jf,i - id.is) : vi(m,d,kb + w,jb + w,i);
+  };
+  const int nmb = pmy_pack->nmb_thispack, i0 = id.is + vgd_scut;
+  if (lag) {   // ray_fv_tol: their change (FvsRowLag) from the kept rows, which stay
+    *lag = FvsRowLag(nmb, ns, i0, id.ie, n,
+    KOKKOS_LAMBDA(const int m, const int s, const int i, const int d, Real &wt, Real &v,
+                  Real &o) {
+      if (i < id.is + ((lc(m) > 0) ? lc(m) : 0)) return;
+      wt = dir(d,3);
+      v = kept(m, s, i, d);
+      o = lg(m,s,i,d);
+    });
+    return;
+  }
+  par_for("vet_fvs_keep", DevExeSpace(), 0, nmb - 1, 0, ns - 1, i0, id.ie, 0, n - 1,
+  KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
+    if (i >= id.is + lc(m)) lg(m,s,i,d) = kept(m, s, i, d);
   });
 }
 

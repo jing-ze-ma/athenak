@@ -1581,7 +1581,7 @@ class RadiationVet {
   void ScFvSphNb();
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
-  void ScFvSphKeep(DvceArray4D<Real> *to = nullptr);   // (to: in place of vgd_fvs_lg)
+  void ScFvSphKeep(Real *lag = nullptr);   // (lag: the rows' change, nothing kept)
   void ScFvSphRows();
   bool ScFvLagEnd(Real lag, const int sw, const int nsw);
   DvceArray3D<Real> ScFvsX1();
