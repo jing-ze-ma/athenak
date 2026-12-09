@@ -72,6 +72,16 @@ struct FvsOut {
   int br[6], fc[6];
 };
 
+// face hi along a of a cell: f = its outward n . A, where its inflow is read (src: Lat;
+// -4 not used: no flux), the neighbour cell (ik, ij, inb), whether it is swept (sw) and
+// its chi, S there; both faces of an axis are made first, so the slope's upwind cell
+// takes them from the opposite face instead of reading them again
+struct FvsSide {
+  Real f = 0.0, chn = 0.0, sn = 0.0;
+  int src = -4, ik = 0, ij = 0, gk = 0, gj = 0, sl = -1, inb = 0;
+  bool sw = false;
+};
+
 // the FV-DO cell rule on sp (one MeshBlock, m = 0)
 struct ScFvSph {
   RadiationVet::ScIView vi;
@@ -142,24 +152,37 @@ struct ScFvSph {
   bool In(const int m, const int k, const int j, const int i) const {
     return k >= ks && k <= ke && j >= js && j <= je && i >= is + I0(m) && i <= ie;
   }
+  // the side of face hi along a of cell (m, k, j, i) (FvsSide)
+  KOKKOS_INLINE_FUNCTION
+  void Side(const int m, const Real nv[3], const int a, const int hi, const int k,
+            const int j, const int i, FvsSide &e) const {
+    Real fa[3];
+    FvsArea(*px, gt, a, m, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi, fa);
+    e.f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
+    if (e.f == 0.0 && !(o2 && hi)) return;   // (o2: its low cell stores x there)
+    e.ik = k;
+    e.ij = j;
+    const int src = (a == 0) ? -1 : Lat(m, a, hi, k, j, e.ik, e.ij, e.gk, e.gj, e.sl);
+    if (src == -3) return;
+    e.src = src;
+    e.inb = i + (a == 0)*(2*hi - 1);
+    e.sw = (a != 0) || (e.inb >= is + I0(m) && e.inb <= ie);   // swept neighbour
+    if (e.sw) ChiS(m, nv, e.ik, e.ij, e.inb, e.chn, e.sn);
+  }
   // o2: the limited slope / 2 of psi = I - b2 S (b2 = 2 FvsB) on the outflow face hi along
   // a of cell (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU
   // when U's far face also flows into U), D across the face at the iterate (Ip); none
-  // across a seam, block or x1 face
+  // across a seam, block or x1 face (u: the opposite face's side, U across it; sd: D's S)
   KOKKOS_INLINE_FUNCTION
   Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
              const int k, const int j, const int i, const Real ps, const Real b2,
-             int &br) const {
+             const FvsSide &u, const Real sd, int &br) const {
     const int s = 2*hi - 1, dk = (a == 2)*s, dj = (a == 1)*s, di = (a == 0)*s;
     const int sk = (a == 2)*(s < 0), sj = (a == 1)*(s < 0), si = (a == 0)*(s < 0);
     br = 0;
     Real fa[3], chi, sc;
-    FvsArea(*px, gt, a, m, k + sk, j + sj, i + si, fa);
-    if (!In(m, k - dk, j - dj, i - di) || !(s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0)) {
-      return 0.0;
-    }
-    ChiS(m, nv, k - dk, j - dj, i - di, chi, sc);
-    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*sc;
+    if (!In(m, k - dk, j - dj, i - di) || !(u.f < 0.0)) return 0.0;
+    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*u.sn;
     FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
     const bool ha = In(m, k - 2*dk, j - 2*dj, i - 2*di) &&
                     s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
@@ -169,10 +192,7 @@ struct ScFvSph {
       ChiS(m, nv, k - 2*dk, j - 2*dj, i - 2*di, chi, sc);
       puu = I(m, d, k - 2*dk, j - 2*dj, i - 2*di) - b2*sc;
     }
-    if (hd) {
-      ChiS(m, nv, k + dk, j + dj, i + di, chi, sc);
-      pd = Ip(m, d, k + dk, j + dj, i + di, sc) - b2*sc;
-    }
+    if (hd) pd = Ip(m, d, k + dk, j + dj, i + di, sd) - b2*sd;
     return 0.5*FvLim(ps - pu, pu - puu, ha, pd - ps, hd, br);
   }
   // a cell not swept yet in this sweep: I in place; at a build's first sweep (vgd_i
@@ -199,7 +219,7 @@ struct ScFvSph {
     Real chi, s0;
     ChiS(m, nv, k, j, i, chi, s0);
     const Real g = td.In(s0, m, d, k - ks + wb, j - js + wb, i);
-    const Real gc = FvsBudget(cx, m, k - ks + wb, j - js + wb, i, chi, s0);
+    const Real gc = o2 ? 0.0 : FvsBudget(cx, m, k - ks + wb, j - js + wb, i, chi, s0);
     num = vol*(chi*s0 + td.q*g);
     den = vol*(td.q + chi);
     ab = num;
@@ -209,26 +229,28 @@ struct ScFvSph {
     int no = 0;
     if (o2) o->x = Ip(m, d, k, j, i, s0);
 #pragma unroll
-    for (int q = 0; q < 6; ++q) {
-      const int a = q/2, hi = q % 2;
-      Real fa[3];
+    for (int a = 0; a < 3; ++a) {
+    FvsSide sd[2];
+    Side(m, nv, a, 0, k, j, i, sd[0]);
+    Side(m, nv, a, 1, k, j, i, sd[1]);
+#pragma unroll
+    for (int hi = 0; hi < 2; ++hi) {
+      const int q = 2*a + hi;
+      const FvsSide &e = sd[hi];
+      if (e.src == -4) continue;
       const int kf = k + (a == 2)*hi, jf = j + (a == 1)*hi, i_f = i + (a == 0)*hi;
-      FvsArea(x, gt, a, m, kf, jf, i_f, fa);
-      const Real f = (hi ? 1.0 : -1.0)*NdotA(nv[0], nv[1], nv[2], fa);
-      if (f == 0.0 && !(o2 && hi)) continue;   // (o2: its low cell stores x there)
-      int ik = k, ij = j, gk, gj, sl = -1;
-      const int src = (a == 0) ? -1 : Lat(m, a, hi, k, j, ik, ij, gk, gj, sl);
-      if (src == -3) continue;
-      const int inb = i + (a == 0)*(2*hi - 1);
-      const bool sw = (a != 0) || (inb >= is + I0(m) && inb <= ie);   // swept neighbour
-      Real chn = 0.0, sn = 0.0;
-      if (sw) ChiS(m, nv, ik, ij, inb, chn, sn);
+      const int src = e.src, ik = e.ik, ij = e.ij, gk = e.gk, gj = e.gj, sl = e.sl;
+      const int inb = e.inb;
+      const bool sw = e.sw;
+      const Real f = e.f, chn = e.chn, sn = e.sn;
       const Real dx = x.dxf[a](m,kf,jf,i_f);
       if (!(f < 0.0) && o2) {
         const Real b2 = (sw && f > 0.0) ? 2.0*FvsB(chi, chn, dx) : 0.0;
         Real c = (sw && f > 0.0) ? 0.5*b2*(sn - s0) : 0.0;
         int br = 0;
-        if (sw && f > 0.0) c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, br);
+        if (sw && f > 0.0) {
+          c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi], sn, br);
+        }
         o->a[o->no] = f;
         o->c[o->no] = c;
         o->h[o->no] = 0.5;
@@ -267,6 +289,7 @@ struct ScFvSph {
       }
       num -= f*v;
       ab -= f*v;
+    }
     }
     if (o2) return;
     // the faces where S falls: linear I - bo while I >= 2 bo, else I/2
