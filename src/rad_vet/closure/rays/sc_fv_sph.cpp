@@ -301,12 +301,14 @@ void RadiationVet::ScFvSphOrder() {
   }
   Kokkos::realloc(vgd_fvs_nb, nmb, 4);
   auto hb = Kokkos::create_mirror_view(vgd_fvs_nb);
+  const bool p2 = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  const bool p3 = pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
   for (int m = 0; m < nmb; ++m) {
     const LogicalLocation &l = pm->lloc_eachmb[pmy_pack->gids + m];
-    hb(m,0) = (l.lx2 > 0 || !vet_x2open) ? 1 : 0;
-    hb(m,1) = (l.lx2 < nb2 - 1 || !vet_x2open) ? 1 : 0;
-    hb(m,2) = (l.lx3 > 0 || !vet_x3open) ? 1 : 0;
-    hb(m,3) = (l.lx3 < nb3 - 1 || !vet_x3open) ? 1 : 0;
+    hb(m,0) = (l.lx2 > 0 || p2) ? 1 : 0;
+    hb(m,1) = (l.lx2 < nb2 - 1 || p2) ? 1 : 0;
+    hb(m,2) = (l.lx3 > 0 || p3) ? 1 : 0;
+    hb(m,3) = (l.lx3 < nb3 - 1 || p3) ? 1 : 0;
   }
   Kokkos::deep_copy(vgd_fvs_nb, hb);
   // the graph over (m, d, k, j) inside each block; every block-face inflow (slot, d) is
