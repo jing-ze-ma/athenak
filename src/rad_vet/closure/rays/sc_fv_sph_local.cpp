@@ -54,6 +54,7 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
+#include "rad_vet/closure/rays/sc_fv_sph.hpp"
 
 namespace radvet {
 
@@ -85,8 +86,9 @@ Real Lim(const Real dl, const Real dll, const bool ha, const Real dr, const bool
 struct ScFvLoc {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
-  DvceArray5D<Real> cs, iw, bf;
-  DvceArray2D<Real> at, x1f, x2f, x3f, x2v, x3v;
+  DvceArray5D<Real> cx, iw;   // the band's packed cells (vgd_fvs_cx, FVS_*)
+  DvceArray2D<Real> at, x1f, x2f, x3f;
+  DvceArray3D<Real> tj;   // (m, j, :) sin, cos of x2f
   RadiationVet::ScTdK tn;   // I^n (tna: made)
   DvceArray5D<Real> of;     // (f, m n + d, k, j, i - is): the stored outflow values (Of)
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> ob;   // the ring solve's beta
@@ -111,27 +113,20 @@ struct ScFvLoc {
   }
   KOKKOS_INLINE_FUNCTION
   Real Cs(const int m, const int v, const int k, const int j, const int i) const {
-    return exp(cs(m,v,k - ks + wb,j - js + wb,i));
+    return cx(m,k - ks + wb,j - js + wb,i,v);
   }
   // Gamma of direction d in the gas of cell (k, j, i) (1 at rest)
   KOKKOS_INLINE_FUNCTION
   Real Gam(const int m, const int d, const int k, const int j, const int i) const {
     if (!dop) return 1.0;
-    Real e[3][3];
-    LocalBasis(x2v(m,j), x3v(m,k), e);
-    Real nb = 0.0, b2 = 0.0;
-    for (int b = 0; b < 3; ++b) {
-      const Real v = e[b][0]*bf(m,0,k,j,i) + e[b][1]*bf(m,1,k,j,i) +
-                     e[b][2]*bf(m,2,k,j,i);
-      nb += at(d,b)*v;
-      b2 += v*v;
-    }
-    return (1.0 - nb)/sqrt(1.0 - b2);
+    const Real nb = at(d,0)*Cs(m, FVS_B, k, j, i) + at(d,1)*Cs(m, FVS_B+1, k, j, i) +
+                    at(d,2)*Cs(m, FVS_B+2, k, j, i);
+    return (1.0 - nb)/sqrt(Cs(m, FVS_Q, k, j, i));
   }
   KOKKOS_INLINE_FUNCTION
   Real Sd(const int m, const int d, const int k, const int j, const int i) const {
     const Real g = Gam(m, d, k, j, i);
-    return Cs(m, 1, k, j, i)/SQR(SQR(g));
+    return Cs(m, FVS_S, k, j, i)/SQR(SQR(g));
   }
   KOKKOS_INLINE_FUNCTION
   bool Swept(const int i) const {return i >= is + i0 && i <= ie;}
@@ -143,8 +138,8 @@ struct ScFvLoc {
            Real ath[2], Real &aph) const {
     const Real r1 = x1f(m,i), r2 = x1f(m,i+1), t1 = x2f(m,j), t2 = x2f(m,j+1);
     const Real dp = x3f(m,k+1) - x3f(m,k), hr = 0.5*(r2*r2 - r1*r1);
-    const Real dc = cos(t1) - cos(t2);
-    Real s1 = sin(t1), s2 = sin(t2);
+    const Real dc = tj(m,j,1) - tj(m,j+1,1);
+    Real s1 = tj(m,j,0), s2 = tj(m,j+1,0);
     if (fabs(s1) < 1.0e-15) s1 = 0.0;   // a pole
     if (fabs(s2) < 1.0e-15) s2 = 0.0;
     v = (r2*r2*r2 - r1*r1*r1)/3.0*dc*dp;
@@ -165,7 +160,7 @@ struct ScFvLoc {
   // the hemisphere phase of row j (0 north: swept first)
   KOKKOS_INLINE_FUNCTION
   int Ph(const int m, const int j) const {
-    return (sin(x2f(m,j+1)) - sin(x2f(m,j)) > 0.0) ? 0 : 1;
+    return (tj(m,j+1,0) - tj(m,j,0) > 0.0) ? 0 : 1;
   }
   // the block's first south row (-1 none)
   KOKKOS_INLINE_FUNCTION
@@ -241,8 +236,8 @@ struct ScFvLoc {
     const Real u = at(d,0), et = at(d,1), xs = at(d,2);
     Real v, ar[2], ath[2], aph;
     Geo(m, k, j, i, v, ar, ath, aph);
-    const Real g = Gam(m, d, k, j, i), chi = Cs(m, 0, k, j, i)*g;
-    sc = Cs(m, 1, k, j, i)/SQR(SQR(g));
+    const Real g = Gam(m, d, k, j, i), chi = Cs(m, FVS_CHI, k, j, i)*g;
+    sc = Cs(m, FVS_S, k, j, i)/SQR(SQR(g));
     rin = v*(chi*sc + td.q*td.In(sc, m, d, k - ks + wb, j - js + wb, i));
     base = v*(td.q + chi);
     // r (the ray cut: the cell below's diffusion-limit intensity)
@@ -340,7 +335,7 @@ struct ScFvLoc {
       c[3] = (at(d,11) - u)*sg;
     }
     // w outflow edge, along the w flow (an inflow edge at w = 0, pi has no upstream)
-    const Real ctn = sin(x2f(m,j+1)) - sin(x2f(m,j)), vl = at(d,5)*ctn, vh = at(d,6)*ctn;
+    const Real ctn = tj(m,j+1,0) - tj(m,j,0), vl = at(d,5)*ctn, vh = at(d,6)*ctn;
     const Real vin = (vh > 0.0) ? vl : vh;
     if (o2a && (vh > 0.0 || vl < 0.0) && vin != 0.0) {
       const int up = (vh > 0.0) ? 7 : 8, dn = 15 - up;   // the w neighbour up / downstream
@@ -459,7 +454,7 @@ struct ScFvLoc {
   void EdgeD(const int m, const int k, const int j, const int i, const int n_,
              Real g[2]) const {
     Real e = 0.0, pp = 0.0, pw = 0.0;
-    const Real ct = sin(x2f(m,j+1)) - sin(x2f(m,j));
+    const Real ct = tj(m,j+1,0) - tj(m,j,0);
     const bool sw = Swept(i) && Kept(i);
     for (int d = 0; d < n_; ++d) {
       const Real wt = at(d,10), iv = I(m, d, k, j, i);
@@ -665,16 +660,27 @@ void RadiationVet::ScFvLocMake(void *pf) {
   ScFvLoc &f = *static_cast<ScFvLoc *>(pf);
   f.vi = vgd_i;
   f.td = ScTd();
-  f.cs = vgd_cs;
+  // the band's packed cells (chi, S, a moving gas's beta in the cell's basis) once per
+  // call, not per (cell, direction, ring pass); sin, cos of x2f once
+  ScFvsCx(true);
+  f.cx = vgd_fvs_cx;
+  auto x2 = pmy_pack->pcoord->xx2f;
+  if (vgd_fva_tj.extent_int(0) != x2.extent_int(0)) {
+    Kokkos::realloc(vgd_fva_tj, x2.extent_int(0), x2.extent_int(1), 2);
+    auto tj = vgd_fva_tj;
+    par_for("vet_fva_tj", DevExeSpace(), 0, x2.extent_int(0) - 1, 0, x2.extent_int(1) - 1,
+    KOKKOS_LAMBDA(const int m, const int j) {
+      tj(m,j,0) = sin(x2(m,j));
+      tj(m,j,1) = cos(x2(m,j));
+    });
+  }
+  f.tj = vgd_fva_tj;
   f.iw = iw;
-  f.bf = vray_bf;
   f.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   f.at = vgd_fva_t;
   f.x1f = pmy_pack->pcoord->xx1f;
   f.x2f = pmy_pack->pcoord->xx2f;
   f.x3f = pmy_pack->pcoord->xx3f;
-  f.x2v = pmy_pack->pcoord->x2v;
-  f.x3v = pmy_pack->pcoord->x3v;
   f.is = indcs.is; f.ie = indcs.ie; f.js = indcs.js; f.je = indcs.je;
   f.ks = indcs.ks; f.ke = indcs.ke;
   f.n2 = indcs.nx2; f.n3 = indcs.nx3;
@@ -864,8 +870,8 @@ void RadiationVet::ScFvLocCheck(const void *pf) {
           }
           emx = fmax(emx, e);
           emn = fmin(emn, e);
-          smx = fmax(smx, f.Cs(m, 1, k, j, i));
-          smn = fmin(smn, f.Cs(m, 1, k, j, i));
+          smx = fmax(smx, f.Cs(m, FVS_S, k, j, i));
+          smn = fmin(smn, f.Cs(m, FVS_S, k, j, i));
         }
       }
     }

@@ -1569,6 +1569,7 @@ class RadiationVet {
   DvceArray4D<Real> vgd_fvs_lr;   // the remote neighbours' rows (ScFvSphRows)
   DvceArray3D<Real> vgd_fvs_x1;   // (hi, m, :): the x1 neighbours' shells of each pass
   DvceArray5D<Real> vgd_fvs_cx;   // (m, k, j, i, FVS_*) packed cells, per sweep
+  void ScFvsCx(const bool loc = false);
   DvceArray4D<Real> vgd_fvs_gt;   // the face angle tables (FvsArea), once per set
   Real vgd_fvs_t = -1.0;
   int vgd_fvs_n = 0;
@@ -1576,7 +1577,6 @@ class RadiationVet {
   void ScFvSphOrder();
   void ScFvSphNb();
   void ScSweepFvSph();
-  void ScFvsCx(const bool loc = false);
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
   void ScFvSphRows();
@@ -1597,6 +1597,7 @@ class RadiationVet {
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
   bool vgd_fv_o2s = false, vgd_fv_o2a = false;
   int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
+  DvceArray3D<Real> vgd_fva_tj;   // (m, j, :) sin, cos of x2f (ScFvLocMake)
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};
   DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
