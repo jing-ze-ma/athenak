@@ -617,10 +617,13 @@ void RadiationVet::ScSweepFvSph() {
     std::printf("FVBUILDS cut %d icut %d first %d kd %d q %.4e\n", vgd_scut, vray_icut,
                 first ? 1 : 0, kd, f.td.q);
   }
-  if (first) {
-    par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, i0, f.ie, 0, n - 1,
+  // every build: rows below the block's cut are marked -1 (unswept), so a shell the cut
+  // uncovers later in the step takes I^n's row as at a first sweep (not a stale one)
+  {
+    par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, f.is, f.ie, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
-      if (i < f.is + f.I0(m)) return;   // (below the block's cut: no I^n)
+      if (i < f.is + f.I0(m)) {f.lg(m,s,i,d) = -1.0; return;}
+      if (!first && f.lg(m,s,i,d) != -1.0) return;
       int a, k, j;
       FvsSlotCell(s, f.n2, f.n3, f.ks, f.ke, f.js, f.je, a, k, j);
       const int kb = k - f.ks + f.wb, jb = j - f.js + f.wb;
