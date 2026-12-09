@@ -89,6 +89,8 @@ void RadiationVet::HrTdInit() {
     });
   }
   vgd_tdal = loc;   // (isotropic: the set of the build that keeps it, HrTdKeep)
+  vgd_fvs_ln = DvceArray4D<Real>();   // ray_fv's rows with I^n: the file's (ScFvSphRst)
+  if (rf && vgd_fv && !vgd_fv_loc && vgd_slab != 1) ScFvSphRst(-1, o, false);
   // a restart: the sweep's lagged reads (slab) and a reflecting top's cln_top
   // (ScTopMirror) as after the build the file holds: the swept shells of I^n, the band
   // exchanged shell by shell, both passes
@@ -176,6 +178,14 @@ void RadiationVet::HrTdAccept() {
     cln_havec = false;
   } else {
     ClosureAfterSolve();
+  }
+  // ray_fv (sp, lab frame): its lagged rows with I^n
+  if (vgd_fvs_lg.is_allocated() && vgd_fvs_kd == 1) {
+    if (vgd_fvs_ln.extent(0) != vgd_fvs_lg.extent(0) ||
+        vgd_fvs_ln.extent(2) != vgd_fvs_lg.extent(2)) {
+      vgd_fvs_ln = DvceArray4D<Real>("vet_fvs_ln", vgd_fvs_lg.layout());
+    }
+    Kokkos::deep_copy(vgd_fvs_ln, vgd_fvs_lg);
   }
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
@@ -391,6 +401,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     const int c = q + q0 - o, ms = tm(m + m0);
     if (c >= 0 && c < n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
   });
+  if (vgd_fvs_ln.is_allocated()) ScFvSphRst(mb, o - q0, true);   // (ray_fv: in the ghosts)
   const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
   if (q0 < hi && cln_top.extent_int(1) == o) {
     Kokkos::deep_copy(Kokkos::subview(vr, Kokkos::ALL, std::make_pair(0, hi - q0),

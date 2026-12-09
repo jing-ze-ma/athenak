@@ -1569,6 +1569,9 @@ class RadiationVet {
   DvceArray4D<Real> vgd_fvs_lg;
   DvceArray4D<Real> vgd_fvs_lk;   // the other build kind's rows of this step
   int vgd_fvs_kd = 0;   // lg's kind: steady (q <= 0) 0, time-dependent (q > 0) 1
+  // the accepted step's rows (time-dependent, kept with I^n: a new step starts from them;
+  // the restart file holds them in the lateral ghosts of I^n's channels, ScFvSphRst)
+  DvceArray4D<Real> vgd_fvs_ln;
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nb;   // (m, face): neighbour
   DvceArray4D<Real> vgd_fvs_lr;   // the remote neighbours' rows (ScFvSphRows)
   DvceArray3D<Real> vgd_fvs_x1;   // (hi, m, :): the x1 neighbours' shells of each pass
@@ -1584,6 +1587,7 @@ class RadiationVet {
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep(DvceArray4D<Real> *to = nullptr);   // (to: in place of vgd_fvs_lg)
   void ScFvSphRows();
+  void ScFvSphRst(const int mb, const int c0, const bool put);
   bool ScFvLagEnd(Real lag, const int sw, const int nsw);
   DvceArray3D<Real> ScFvsX1();
   void ScFvsX1Take(const bool up, const int lx, const int n);
