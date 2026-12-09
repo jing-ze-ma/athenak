@@ -65,6 +65,8 @@ namespace {
 // the w neighbours below / above (as Real), the ring m, its GL weight wt, the mu edge
 // e_{m+1} = -1 + sum of the weights up to m
 constexpr int FA_NT = 12;
+// cut (iii) passes before every negative alpha becomes a fraction face
+constexpr int FV_FIX = 8;
 
 // FVCPP2's limiter: sig = minmod(dl, 2 m), m = the larger available of dll (ha), dr (hb) in
 // dl's direction (none: 0); br = 1 where sig = dl (the upwind branch)
@@ -351,16 +353,18 @@ struct ScFvLoc {
   // the phi ring of (m, j, i) in direction d, one team (lanes over the ring cells; t: the
   // position in sweep order): the inflow parts once, then nit iterations of (corrections
   // at the iterate, cut, exact solve), then the stored faces; the ring's iterate lives in
-  // vi. Each cell is affine in its upwind neighbour, x_t = Q_t + P_t x_{t-1}: a scan of
-  // the composed maps (fixed tree order) gives x_t from the closing value x_{n3-1}. Phi
-  // split into blocks: an open march from the upwind neighbour's kept outflow (Blk, P_0 = 0)
+  // vi, each cell's alpha_f, beta_f in the team's scratch. Each cell is affine in its
+  // upwind neighbour, x_t = Q_t + P_t x_{t-1}: a scan of the composed maps (fixed tree
+  // order) gives x_t from the closing value x_{n3-1}. Phi split into blocks: an open march
+  // from the upwind neighbour's kept outflow (Blk, P_0 = 0)
   KOKKOS_INLINE_FUNCTION
   void Ring(const TeamMember_t &tm, const ScrArray2D<Real> &w, const int m, const int d,
             const int j, const int i) const {
     const Real xs = at(d,2);
     const int sx = (xs > 0.0) ? 1 : -1, k0 = (xs > 0.0) ? ks : ke;
     const Real fin = c3 ? 0.0 : Blk(m, 2, (xs > 0.0) ? 0 : 1, d, k0, j, i);
-    // w rows: 0 rin, 1 base, 2 sc, 3-7 a, 8-11 the scan's (P, Q) ping-pong
+    // w rows: 0 rin, 1 base, 2 sc, 3-7 a, 8-11 the scan's (P, Q) ping-pong, 12-16 alpha,
+    // 17-21 beta
     Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
       const int k = Kn(k0, sx*t);
       if (sw0) I(m, d, k, j, i) = Ip(m, d, k, j, i);
@@ -380,34 +384,48 @@ struct ScFvLoc {
         const Real x = I(m, d, k, j, i);
         Real pos = 0.0;
         for (int f = 0; f < 5; ++f) {
-          Ob(m, f, d, k, j, i) = static_cast<uint8_t>(br[f]);
+          Real b = 0.0;
           if (c[f] < -0.5*fmax(x, 0.0)) {
             c[f] = 0.0;
-            Ob(m, f, d, k, j, i) = 2;
+            b = -0.5;
           } else {
-            c[f] -= Beta(m, f, d, k, j, i)*x;
+            if (br[f] == 1) b = (f == 3) ? (at(d,11) - at(d,0))/(at(d,0) - at(d - nw,0)) : 0.5;
+            c[f] -= b*x;
           }
+          w(17+f,t) = b;
           if (c[f] > 0.0) pos += w(3+f,t)*c[f];
         }
         const Real rin = w(0,t);
         const Real r = (pos > 0.5*rin) ? ((rin > 0.0) ? 0.5*rin/pos : 0.0) : 1.0;
-        for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = (c[f] > 0.0) ? r*c[f] : c[f];
+        for (int f = 0; f < 5; ++f) w(12+f,t) = (c[f] > 0.0) ? r*c[f] : c[f];
       });
       tm.team_barrier();
       // the exact solve; (iii) a face below x/2 at the solution becomes a fraction face,
-      // solved again
-      for (int fix = 0; fix <= 4*n3; ++fix) {
+      // solved again; at pass FV_FIX every face with alpha < 0 is one (closed form: then
+      // x >= 0 and every face >= x/2, so no face can fail and the passes are bounded)
+      for (int fix = 0; fix <= FV_FIX; ++fix) {
+        if (fix == FV_FIX) {
+          Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+            for (int f = 0; f < 5; ++f) {
+              if (w(12+f,t) < 0.0) {
+                w(12+f,t) = 0.0;
+                w(17+f,t) = -0.5;
+              }
+            }
+          });
+          tm.team_barrier();
+        }
         Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
-          const int k = Kn(k0, sx*t), ku = Kn(k, -sx);
+          const int tu = (t > 0) ? t - 1 : n3 - 1;
           Real dk = w(1,t), dw = 0.0;
           for (int f = 0; f < 5; ++f) {
-            dk += w(3+f,t)*(1.0 + Beta(m, f, d, k, j, i));
-            dw += w(3+f,t)*Of(m, f, d, k, j, i);
+            dk += w(3+f,t)*(1.0 + w(17+f,t));
+            dw += w(3+f,t)*w(12+f,t);
           }
           const bool op = !c3 && t == 0;
           const Real a2 = w(5,t);
-          w(8,t) = op ? 0.0 : a2*(1.0 + Beta(m, 2, d, ku, j, i))/dk;
-          w(9,t) = (w(0,t) - dw + a2*(op ? fin : Of(m, 2, d, ku, j, i)))/dk;
+          w(8,t) = op ? 0.0 : a2*(1.0 + w(19,tu))/dk;
+          w(9,t) = (w(0,t) - dw + a2*(op ? fin : w(14,tu)))/dk;
         });
         tm.team_barrier();
         int src = 8;
@@ -423,13 +441,12 @@ struct ScFvLoc {
         const Real xl = (pn < 1.0) ? qn/(1.0 - pn) : qn;
         int bad = 0;
         Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, n3), [&](const int t, int &nb) {
-          const int k = Kn(k0, sx*t);
           const Real x = w(src+1,t) + w(src,t)*xl;
-          I(m, d, k, j, i) = x;
+          I(m, d, Kn(k0, sx*t), j, i) = x;
           for (int f = 0; f < 5; ++f) {
-            if ((0.5 + Beta(m, f, d, k, j, i))*x + Of(m, f, d, k, j, i) < 0.0) {
-              Of(m, f, d, k, j, i) = 0.0;
-              Ob(m, f, d, k, j, i) = 2;
+            if ((0.5 + w(17+f,t))*x + w(12+f,t) < 0.0) {
+              w(12+f,t) = 0.0;
+              w(17+f,t) = -0.5;
               ++nb;
             }
           }
@@ -441,9 +458,7 @@ struct ScFvLoc {
     Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
       const int k = Kn(k0, sx*t);
       const Real x = I(m, d, k, j, i);
-      for (int f = 0; f < 5; ++f) {
-        Of(m, f, d, k, j, i) += (1.0 + Beta(m, f, d, k, j, i))*x;
-      }
+      for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = w(12+f,t) + (1.0 + w(17+f,t))*x;
     });
   }
   // the value on the low face of cell (m, k, j, i) along a (0 r, 1 theta, 2 phi) carried
@@ -791,7 +806,7 @@ void RadiationVet::ScSweepFvSphLocal() {
   // a ring per team: lanes over its cells (host: one)
   const bool hs = std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace>;
   const int ts = hs ? 1 : std::min(128, 32*((f.n3 + 31)/32));
-  const size_t scr = ScrArray2D<Real>::shmem_size(12, f.n3);
+  const size_t scr = ScrArray2D<Real>::shmem_size(22, f.n3);
   for (int sw = 0; sw < vgd_fv_nsw; ++sw) {
   f.sw0 = (sw == 0);
   for (int p = 0; p < 2; ++p) {
@@ -811,7 +826,7 @@ void RadiationVet::ScSweepFvSphLocal() {
           if (ir < 0 || ir >= nsh || d < 0 || jr >= nr) return;
           const int i = (f.at(d,0) > 0.0) ? f.is + f.i0 + ir : f.ie - ir;
           const int j = rows(2*m + p,1 + ((f.at(d,1) > 0.0) ? jr : nr - 1 - jr));
-          f.Ring(tm, ScrArray2D<Real>(tm.team_scratch(0), 12, f.n3), m, d, j, i);
+          f.Ring(tm, ScrArray2D<Real>(tm.team_scratch(0), 22, f.n3), m, d, j, i);
         });
       }
     }
