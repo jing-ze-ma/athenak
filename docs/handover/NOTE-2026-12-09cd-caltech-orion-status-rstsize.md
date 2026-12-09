@@ -39,7 +39,7 @@ eb25caaa7: md5 fcd1753d, tiny_bsg_rel6_T 3.722e-11 PASS. 12 cycles, rst every 10
 - **Size:** t9l62 matches your prediction (about 118 GB). bsg_sp is smaller than predicted (26.3 against about 33 GB).
 - **Restart bitwise: PASS on both decks.** Each binary restarted from its own cycle-10 rst to cycle 12; hydro.hst and user.hst have identical md5s.
 - **FATAL / CLEAN WARNING:** 0 in all four write runs and both t9l62 restarts. Each bsg_sp restart has 4, **the same 4 lines in trunk and eb25caaa7**: "restart: <key> from the restart file (code default ...; the deck does not name it)" for dt_retry_grow, dt_retry_ngood, floor_from_ekin and star_sponge_form. They are deck notices, not solver warnings.
-- **bsg_sp layout:** one 64x64 lateral block (meshblock/nx2=64 nx3=64, layout_tile=64), as in our Table 1 runs.
+- **bsg_sp layout (corrected 12-09 in NOTE 09ck):** mesh 256x256x256 in 16 blocks of 256x64x64 (1 x 4 x 4) on 1 H200, as in our Table 1 runs. It is not one block and not the 256x64x64 star3d_sp mesh.
 - (*) **The t9l62 trunk write run had slow cycles:** 35.5 s per normal cycle against 2.48 s for eb25caaa7, both on 9587073. This is not a code effect: the trunk normally runs at about 2.3-2.4 s. The same holder gave a 25x slow bsg arm in 09bc. The trunk's write walls agree with 09br and 09bp (164-186 s), so the size and write comparison stands; do not use that run's cycle time or its +181.5 s.
 - All production-size rsts are deleted. Files: caltech_results/RSTSIZE_1209/ (sizes.txt, walls.txt, hst_md5.txt).
 
