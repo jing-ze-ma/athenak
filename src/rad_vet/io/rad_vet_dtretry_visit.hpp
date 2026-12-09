@@ -830,6 +830,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_es2_made : bool (vgd_es2 made, kept)
 //   vgd_est : DvceArray4D<int>[2] (stamps, kept)
 //   vgd_esid : int (stamp id, kept monotonic)
+//   marena_top : int64_t (vgd_fvs_cx's arena reservation, remade each sweep)
 //   pbval_gd : MeshBoundaryValuesCC *
 //   pbval_hr : MeshBoundaryValuesCC *
 //   vgd_csmw_h : std::vector<uint32_t> (mark exchange scratch, written before read)
