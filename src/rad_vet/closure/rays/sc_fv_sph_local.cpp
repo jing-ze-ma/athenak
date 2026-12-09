@@ -64,7 +64,7 @@ struct ScFvLoc {
   DvceArray5D<Real> cs, iw, bf;
   DvceArray2D<Real> at, x1f, x2f, x3f, x2v, x3v;
   Kokkos::View<uint8_t ****, LayoutWrapper, DevMemSpace> rh;   // (d, k, j, i - is)
-  DvceArray4D<Real> lg;   // (slot, k, i - is, d): the rows a lagged link reads (Lag)
+  DvceArray4D<Real> lg;   // (slot, k, i - is, d): the rows a lagged link reads, rho
   int j0s = -1;           // the first south row
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, i0 = 0, n2 = 0, n3 = 0;
   int nw = 0, nit = 2;
@@ -186,10 +186,15 @@ struct ScFvLoc {
     // theta (the upwind row's face value; a pole has no area)
     const int ot = (et > 0.0) ? 1 : 0;
     const int ju = Jn(j, 1 - ot), jd = Jn(j, ot);
+    // (a lagged link: the kept row and its rho; remade rows (rho < 0) a cut from the row
+    // alone, face >= I_U/2)
     if (ju >= 0 && ath[1 - ot] != 0.0) {
-      const Real iu = Lagged(ju, j, et) ? lg(Slot(ju),k - ks,i - is,d) : I(d, k, ju, i);
-      num += fabs(et)*ath[1 - ot]*(iu + 0.5*Rho(d, k, ju, i)*
-                                   (sc - Sd(d, k, ju, i)));
+      const bool lag = Lagged(ju, j, et);
+      const Real iu = lag ? lg(Slot(ju),k - ks,i - is,d) : I(d, k, ju, i);
+      const Real du = sc - Sd(d, k, ju, i);
+      Real ru = lag ? lg(3 + Slot(ju),k - ks,i - is,d) : Rho(d, k, ju, i);
+      if (ru < 0.0) ru = (du < 0.0) ? fmin(fmax(iu, 0.0)/(-du), 1.0) : 1.0;
+      num += fabs(et)*ath[1 - ot]*(iu + 0.5*ru*du);
     }
     a[1] = fabs(et)*ath[ot];
     den += a[1];
@@ -321,14 +326,20 @@ struct ScFvLoc {
   }
 };
 
-// the lagged rows after a sweep (s: S, the first build's)
-void FvLocKeep(const ScFvLoc &f, const bool s) {
+// the lagged rows after a sweep; n0: at a step's first sweep I^n's (S where not stored;
+// tna: I^n made), a function of the restart state
+void FvLocKeep(const ScFvLoc &f, const bool n0, const bool tna) {
   const int n = f.at.extent_int(0);
+  auto tn = f.td;
+  tn.q = 1.0;
   par_for("vet_fva_keep", DevExeSpace(), 0, 2, f.ks, f.ke, f.is + f.i0, f.ie, 0, n - 1,
   KOKKOS_LAMBDA(const int t, const int k, const int i, const int d) {
     const int j = (t == 0) ? f.js : ((t == 1) ? f.je : f.j0s);
     if (j < f.js) return;
-    f.lg(t,k - f.ks,i - f.is,d) = s ? f.Sd(d, k, j, i) : f.I(d, k, j, i);
+    const Real s0 = f.Sd(d, k, j, i);
+    const Real in = tna ? tn.In(s0, 0, d, k - f.ks + f.wb, j - f.js + f.wb, i) : s0;
+    f.lg(t,k - f.ks,i - f.is,d) = n0 ? in : f.I(d, k, j, i);
+    f.lg(3 + t,k - f.ks,i - f.is,d) = n0 ? -1.0 : f.Rho(d, k, j, i);
   });
 }
 
@@ -501,7 +512,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   }
   f.rh = vgd_fva_rh;
   if (vgd_fva_lg.extent_int(3) != vgd_n) {
-    Kokkos::realloc(vgd_fva_lg, 3, f.n3, indcs.nx1, vgd_n);
+    Kokkos::realloc(vgd_fva_lg, 6, f.n3, indcs.nx1, vgd_n);
   }
   f.lg = vgd_fva_lg;
   f.j0s = vgd_fva_j0s;
@@ -534,7 +545,11 @@ void RadiationVet::ScSweepFvSphLocal() {
     });
     return;
   }
-  if (vgd_fvs_n == 0) FvLocKeep(f, true);   // the first build's lagged rows: S
+  // the lagged rows: the last sweep's; at a step's first sweep (a new time; a dt retry
+  // restores vgd_fvs_t) remade from I^n, so neither they nor rho are restart state
+  const bool tna = vgd_tds.is_allocated();
+  if (vgd_fvs_n == 0 || (tna && pm->time != vgd_fvs_t)) FvLocKeep(f, true, tna);
+  vgd_fvs_t = pm->time;
   vgd_hsweep += 1;
   vgd_fvs_n += 1;
   auto gd = vgd_fva_gd;
@@ -559,7 +574,7 @@ void RadiationVet::ScSweepFvSphLocal() {
       }
     }
   }
-  FvLocKeep(f, false);
+  FvLocKeep(f, false, tna);
   }
   if (vgd_fv_check) ScFvLocCheck(&f);
 }

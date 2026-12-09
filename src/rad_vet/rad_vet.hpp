@@ -1592,7 +1592,7 @@ class RadiationVet {
   Kokkos::View<uint8_t ****, LayoutWrapper, DevMemSpace> vgd_fva_rh;
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};
-  DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator)
+  DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
   int vgd_fva_j0s = -1;
   void ScFvLocSetup();
   void ScSweepFvSphLocal();
