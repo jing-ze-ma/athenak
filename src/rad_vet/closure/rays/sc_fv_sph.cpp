@@ -292,25 +292,8 @@ void RadiationVet::ScFvSphOrder() {
     fl(m,a,k,j,d) = NdotA(dir(d,0), dir(d,1), dir(d,2), fa);
   });
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl);
-  // the lateral neighbours (vgd_fvs_nb (m, q): theta low, high, phi low, high face; 0 at
-  // a pole or an open wall): every block face is a lagged link like a periodic seam
-  int nb2 = 1, nb3 = 1;
-  for (int g = 0; g < pm->nmb_total; ++g) {
-    nb2 = std::max(nb2, pm->lloc_eachmb[g].lx2 + 1);
-    nb3 = std::max(nb3, pm->lloc_eachmb[g].lx3 + 1);
-  }
-  Kokkos::realloc(vgd_fvs_nb, nmb, 4);
-  auto hb = Kokkos::create_mirror_view(vgd_fvs_nb);
-  const bool p2 = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
-  const bool p3 = pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
-  for (int m = 0; m < nmb; ++m) {
-    const LogicalLocation &l = pm->lloc_eachmb[pmy_pack->gids + m];
-    hb(m,0) = (l.lx2 > 0 || p2) ? 1 : 0;
-    hb(m,1) = (l.lx2 < nb2 - 1 || p2) ? 1 : 0;
-    hb(m,2) = (l.lx3 > 0 || p3) ? 1 : 0;
-    hb(m,3) = (l.lx3 < nb3 - 1 || p3) ? 1 : 0;
-  }
-  Kokkos::deep_copy(vgd_fvs_nb, hb);
+  ScFvSphNb();
+  auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_fvs_nb);
   // the graph over (m, d, k, j) inside each block; every block-face inflow (slot, d) is
   // lagged one sweep (vgd_fvs_lg): measured on star_small, lagging all of a periodic
   // seam's converges the closure faster (9 first-step redos) than lagging only the
@@ -409,6 +392,33 @@ void RadiationVet::ScFvSphOrder() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvSphNb
+//! \brief the lateral neighbours vgd_fvs_nb (m, q): theta low, high, phi low, high face;
+//! 0 at a pole or an open wall: every block face is a lagged link like a periodic seam
+
+void RadiationVet::ScFvSphNb() {
+  Mesh *pm = pmy_pack->pmesh;
+  const int nmb = pmy_pack->nmb_thispack;
+  int nb2 = 1, nb3 = 1;
+  for (int g = 0; g < pm->nmb_total; ++g) {
+    nb2 = std::max(nb2, pm->lloc_eachmb[g].lx2 + 1);
+    nb3 = std::max(nb3, pm->lloc_eachmb[g].lx3 + 1);
+  }
+  Kokkos::realloc(vgd_fvs_nb, nmb, 4);
+  auto hb = Kokkos::create_mirror_view(vgd_fvs_nb);
+  const bool p2 = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  const bool p3 = pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic;
+  for (int m = 0; m < nmb; ++m) {
+    const LogicalLocation &l = pm->lloc_eachmb[pmy_pack->gids + m];
+    hb(m,0) = (l.lx2 > 0 || p2) ? 1 : 0;
+    hb(m,1) = (l.lx2 < nb2 - 1 || p2) ? 1 : 0;
+    hb(m,2) = (l.lx3 > 0 || p3) ? 1 : 0;
+    hb(m,3) = (l.lx3 < nb3 - 1 || p3) ? 1 : 0;
+  }
+  Kokkos::deep_copy(vgd_fvs_nb, hb);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScSweepFvSph
 //! \brief one FV-DO sweep of every direction on sp: inward pass, outward pass, one
 //! launch per level over a contiguous slice of the level-sorted nodes
@@ -492,11 +502,8 @@ void RadiationVet::ScSweepFvSph() {
     par_for("vet_fvs_lag", vgd_cur, 0, nmb - 1, 0, ns - 1, i0, f.ie, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
       if (i < f.is + f.I0(m)) return;   // (below the block's cut: no I^n)
-      const int a = (s < 2*f.n3) ? 1 : 2;
-      const int hi = (a == 1) ? (s >= f.n3) : (s >= 2*f.n3 + f.n2);
-      const int t = (a == 1) ? s - hi*f.n3 : s - 2*f.n3 - hi*f.n2;
-      const int k = (a == 1) ? f.ks + t : (hi ? f.ke : f.ks);
-      const int j = (a == 1) ? (hi ? f.je : f.js) : f.js + t;
+      int a, k, j;
+      FvsSlotCell(s, f.n2, f.n3, f.ks, f.ke, f.js, f.je, a, k, j);
       const int kb = k - f.ks + f.wb, jb = j - f.js + f.wb;
       const Real nv[3] = {f.dir(d,0), f.dir(d,1), f.dir(d,2)};
       Real chi, s0;
@@ -623,10 +630,8 @@ void RadiationVet::ScFvSphKeep() {
   par_for("vet_fvs_keep", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, ns - 1,
           id.is + vgd_scut, id.ie, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int s, const int i, const int d) {
-    const int a = (s < 2*n3) ? 1 : 2;
-    const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
-    const int t = (a == 1) ? s - hi*n3 : s - 2*n3 - hi*n2;
-    const int kb = (a == 1) ? t : hi*(n3 - 1), jb = (a == 1) ? hi*(n2 - 1) : t;
+    int a, kb, jb;
+    FvsSlotCell(s, n2, n3, 0, n3 - 1, 0, n2 - 1, a, kb, jb);
     if (i >= id.is + lc(m)) lg(m,s,i,d) = vi(m,d,kb + w,jb + w,i);
   });
 }

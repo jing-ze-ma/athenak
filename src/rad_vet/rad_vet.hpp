@@ -1574,6 +1574,7 @@ class RadiationVet {
   int vgd_fvs_n = 0;
   Real vgd_fvs_alpha = -1.0;
   void ScFvSphOrder();
+  void ScFvSphNb();
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
@@ -1597,7 +1598,6 @@ class RadiationVet {
   std::vector<int> vgd_fva_ng;
   int vgd_fva_nr[2] = {0, 0};
   DvceArray4D<Real> vgd_fva_lg;   // the rows the lagged links read (theta seams, equator) + rho
-  int vgd_fva_j0s = -1;
   void ScFvLocSetup();
   void ScSweepFvSphLocal();
   void ScFvLocCheck(const void *pf);

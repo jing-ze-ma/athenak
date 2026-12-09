@@ -96,6 +96,18 @@ Real FvsSeamIn(const W &wl, const P &mp, const M3 &m3, const W3 &w3, const bool 
   return v;
 }
 
+// the cell (k, j) of a block's lateral row slot s (vgd_fvs_lg: theta js, je rows by k,
+// then phi ks, ke columns by j) and its axis a (1 theta, 2 phi)
+KOKKOS_INLINE_FUNCTION
+void FvsSlotCell(const int s, const int n2, const int n3, const int ks, const int ke,
+                 const int js, const int je, int &a, int &k, int &j) {
+  a = (s < 2*n3) ? 1 : 2;
+  const int hi = (a == 1) ? (s >= n3) : (s >= 2*n3 + n2);
+  const int t = (a == 1) ? s - hi*n3 : s - 2*n3 - hi*n2;
+  k = (a == 1) ? ks + t : (hi ? ke : ks);
+  j = (a == 1) ? (hi ? je : js) : js + t;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real FvsFace(const Real iu, const Real b, const Real ds) {
   return fmax(iu + b*ds, 0.5*iu);
