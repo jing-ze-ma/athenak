@@ -176,17 +176,17 @@ struct ScFvSph {
   // o2: the limited slope / 2 of psi = I - b2 S (b2 = 2 FvsB) on the outflow face hi along
   // a of cell (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU
   // when U's far face also flows into U), D across the face at the iterate (Ip); none
-  // across a seam, block or x1 face (u: the opposite face's side, U across it; sd: D's S)
+  // across a seam, block or x1 face (fu, su: the opposite face's n . A and U's S; sd: D's S)
   KOKKOS_INLINE_FUNCTION
   Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
              const int k, const int j, const int i, const Real ps, const Real b2,
-             const FvsSide &u, const Real sd, int &br) const {
+             const Real fu, const Real su, const Real sd, int &br) const {
     const int s = 2*hi - 1, dk = (a == 2)*s, dj = (a == 1)*s, di = (a == 0)*s;
     const int sk = (a == 2)*(s < 0), sj = (a == 1)*(s < 0), si = (a == 0)*(s < 0);
     br = 0;
     Real fa[3], chi, sc;
-    if (!In(m, k - dk, j - dj, i - di) || !(u.f < 0.0)) return 0.0;
-    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*u.sn;
+    if (!In(m, k - dk, j - dj, i - di) || !(fu < 0.0)) return 0.0;
+    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*su;
     FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
     const bool ha = In(m, k - 2*dk, j - 2*dj, i - 2*di) &&
                     s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
@@ -253,7 +253,8 @@ struct ScFvSph {
         Real c = (sw && f > 0.0) ? 0.5*b2*(sn - s0) : 0.0;
         int br = 0;
         if (sw && f > 0.0) {
-          c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi], sn, br);
+          c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi].f,
+                     sd[1 - hi].sn, sn, br);
         }
         o->a[q] = f;
         o->c[q] = c;
