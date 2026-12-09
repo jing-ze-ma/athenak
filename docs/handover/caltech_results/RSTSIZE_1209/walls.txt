@@ -1,0 +1,5 @@
+# write wall per file: the last "<restart> ...: all (file closed) written at X s" line; extra wall of cycle 10 = elapsed(10)-elapsed(9) - median normal cycle; FATAL|CLEAN WARNING count
+bsg_sp trunk 252f0485b: bsg3d.00000.rst 45.3 s, bsg3d.00001.rst 44.5 s, bsg3d.00002.rst 46.0 s; cycle 10 extra wall +47.3 s (normal cycle 2.829 s); FATAL|CLEAN WARNING (write run) 0
+bsg_sp rstsize eb25caaa7: bsg3d.00000.rst 23.4 s, bsg3d.00001.rst 31.0 s, bsg3d.00002.rst 31.1 s; cycle 10 extra wall +38.7 s (normal cycle 2.827 s); FATAL|CLEAN WARNING (write run) 0
+t9l62 trunk 252f0485b: t9l62.00000.rst 176.4 s, t9l62.00001.rst 178.7 s, t9l62.00002.rst 179.9 s; cycle 10 extra wall +181.5 s (normal cycle 35.535 s); FATAL|CLEAN WARNING (write run) 0
+t9l62 rstsize eb25caaa7: t9l62.00000.rst 89.1 s, t9l62.00001.rst 122.5 s, t9l62.00002.rst 122.9 s; cycle 10 extra wall +130.2 s (normal cycle 2.484 s); FATAL|CLEAN WARNING (write run) 0

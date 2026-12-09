@@ -1,0 +1,17 @@
+# md5 of the restart runs' hst (restart from the cycle-10 rst, same binary, to nlim 12)
+bsg_sp trunk 252f0485b restart bsg3d.hydro.hst ec5e8b27a14b0c92a1085b38b10d055e
+bsg_sp trunk 252f0485b restart bsg3d.user.hst c63514749933b8ec8d16f1b89babba65
+bsg_sp trunk 252f0485b restart run: FATAL|CLEAN WARNING 4
+bsg_sp rstsize eb25caaa7 restart bsg3d.hydro.hst ec5e8b27a14b0c92a1085b38b10d055e
+bsg_sp rstsize eb25caaa7 restart bsg3d.user.hst c63514749933b8ec8d16f1b89babba65
+bsg_sp rstsize eb25caaa7 restart run: FATAL|CLEAN WARNING 4
+bsg_sp restart hydro.hst eb vs trunk: BITWISE
+bsg_sp restart user.hst eb vs trunk: BITWISE
+t9l62 trunk 252f0485b restart t9l62.hydro.hst 998ff97a498d6d8ac7412645c208c28d
+t9l62 trunk 252f0485b restart t9l62.user.hst ceb4c4f07add4d4fc0998b8f260b8961
+t9l62 trunk 252f0485b restart run: FATAL|CLEAN WARNING 0
+t9l62 rstsize eb25caaa7 restart t9l62.hydro.hst 998ff97a498d6d8ac7412645c208c28d
+t9l62 rstsize eb25caaa7 restart t9l62.user.hst ceb4c4f07add4d4fc0998b8f260b8961
+t9l62 rstsize eb25caaa7 restart run: FATAL|CLEAN WARNING 0
+t9l62 restart hydro.hst eb vs trunk: BITWISE
+t9l62 restart user.hst eb vs trunk: BITWISE

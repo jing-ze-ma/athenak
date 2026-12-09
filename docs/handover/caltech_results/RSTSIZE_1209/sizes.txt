@@ -1,0 +1,5 @@
+# rst sizes (ls -l bytes, from the write run): cycle-10 file (.00001) and final file (.00002, cycle 12); .00000 = cycle 0
+bsg_sp trunk 252f0485b: bsg3d.00000.rst 45030806885 B (45.03 GB), bsg3d.00001.rst 45523794120 B (45.52 GB), bsg3d.00002.rst 45523794112 B (45.52 GB)
+bsg_sp rstsize eb25caaa7: bsg3d.00000.rst 18081285093 B (18.08 GB), bsg3d.00001.rst 26297613128 B (26.30 GB), bsg3d.00002.rst 26461939520 B (26.46 GB)
+t9l62 trunk 252f0485b: t9l62.00000.rst 169068813332 B (169.07 GB), t9l62.00001.rst 170854649550 B (170.85 GB), t9l62.00002.rst 170854649542 B (170.85 GB)
+t9l62 rstsize eb25caaa7: t9l62.00000.rst 86325275092 B (86.33 GB), t9l62.00001.rst 118470254222 B (118.47 GB), t9l62.00002.rst 118470254214 B (118.47 GB)
