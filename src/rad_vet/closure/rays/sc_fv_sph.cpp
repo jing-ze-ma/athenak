@@ -96,6 +96,7 @@ struct ScFvSph {
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, bmn = 0;
   int n2 = 0, n3 = 0;
   bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
+  bool o2b = false;           // ray_fv_o2b (study): Slope at the mesh's x1 faces
   Real iemit = 0.0, ihi = 0.0, ic = 1.0;
 
   // the first swept shell of block m (local; n1: none)
@@ -154,9 +155,17 @@ struct ScFvSph {
     br = 0;
     Real fa[3], chi, sc;
     FvsArea(*px, gt, a, m, k + sk, j + sj, i + si, fa);
-    if (!In(m, k - dk, j - dj, i - di) || !(s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0)) {
-      return 0.0;
+    const bool fl = s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
+    // o2b: the mesh's x1 face upwind, its inflow the face's value: dl = 2 (psi - psi_f)
+    if (o2b && fl && a == 0 && (hi ? (i == is && lc(m) == 0 && (xf(m) & 1))
+                                   : (i == ie && (xf(m) & 2)))) {
+      ChiS(m, nv, k, j, i, chi, sc);
+      const Real dl = 2.0*(ps - (Up1(m, d, nv, 1 - hi, k, j, i, sc) - b2*sc));
+      if (!In(m, k, j, i + di)) return 0.5*dl;
+      ChiS(m, nv, k, j, i + di, chi, sc);
+      return 0.5*FvLim(dl, 0.0, false, Ip(m, d, k, j, i + di, sc) - b2*sc - ps, true, br);
     }
+    if (!In(m, k - dk, j - dj, i - di) || !fl) return 0.0;
     ChiS(m, nv, k - dk, j - dj, i - di, chi, sc);
     const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*sc;
     FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
@@ -646,6 +655,7 @@ void RadiationVet::ScSweepFvSph() {
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   f.ic = 1.0/c_light;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
+  f.o2b = vgd_fv_o2b;
   if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays
