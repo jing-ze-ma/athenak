@@ -226,24 +226,21 @@ void FvFloor(const int nf, const Real l, const Real beta[], Real c[]) {
   for (int f = 0; f < nf; ++f) c[f] = fmax(c[f], -(0.5 + beta[f])*l);
 }
 
-// the stored outflow values (vgd_fva_of, codes vgd_fva_ob), read by the downstream cells
-// and the face sums: value f of (m, d) at (k, j, i), frame A the owner cell's (f: r,
-// theta, phi face, mu, w edge), frame B axis f's low face of cell (k, j, i). Kept: shell
-// i (mesh column offset lv n1 + i - is) was written by the last sweep (c0: its ray cut;
-// an accept or a lower cut since: read I)
+// the stored outflow values (vgd_fva_of), read by the downstream cells and the face sums:
+// value f of (m, d) at (k, j, i), frame A the owner cell's (f: r, theta, phi face, mu, w
+// edge), frame B axis f's low face of cell (k, j, i). d fastest, then f, k, j, i, as the
+// intensities (ScRag); frame B holds each block's shells above the cut only (o0: block m's
+// first value less those below). Kept: shell i (mesh column offset lv n1 + i - is) was
+// written by the last sweep (c0: its ray cut; an accept or a lower cut since: read I)
 struct FvStore {
-  DvceArray5D<Real> of;
-  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> ob;
-  int n = 0, ks = 0, js = 0, is = 0, c0 = 0;
+  DvceArray1D<Real> of;
+  DvceArray1D<int64_t> o0;
+  int n = 0, nf = 0, m2 = 0, m3 = 0, ks = 0, js = 0, is = 0, c0 = 0;
   KOKKOS_INLINE_FUNCTION
   Real &V(const int m, const int f, const int d, const int k, const int j,
           const int i) const {
-    return of(f,m*n + d,k - ks,j - js,i - is);
-  }
-  KOKKOS_INLINE_FUNCTION
-  uint8_t &C(const int m, const int f, const int d, const int k, const int j,
-             const int i) const {
-    return ob(f,m*n + d,k - ks,j - js,i - is);
+    return of(o0(m) + d + static_cast<int64_t>(n)*(f + nf*(k - ks + m3*(j - js +
+                                                                        m2*(i - is)))));
   }
   KOKKOS_INLINE_FUNCTION
   bool Kept(const int lvn, const int i) const {return lvn + i >= is + c0;}

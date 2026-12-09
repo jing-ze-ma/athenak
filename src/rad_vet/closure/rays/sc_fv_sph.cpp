@@ -681,7 +681,7 @@ void RadiationVet::ScSweepFvSph() {
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   f.ic = 1.0/c_light;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
-  if (f.o2) ScFvStore(&f.st, 3, 1);
+  if (f.o2) ScFvStore(&f.st, 3, 1, (f.td.q < 0.0) ? -1 : vray_icut);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays
   // between builds): those of the last sweep, at a step's first sweep (a new time; a
@@ -792,20 +792,35 @@ void RadiationVet::ScSweepFvSph() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScFvStore
 //! \brief the stored outflow values of both frames (ps: a FvStore, rays/sc_fv_sph.hpp): nf
-//! per (m, d) and cell, fx = 1 per face (frame B: up to the high faces)
+//! per (m, d) and cell, fx = 1 per face (frame B: up to the high faces). cut >= 0 (a sweep
+//! that writes them): room for each block's shells above this cut of the mesh's x1 column,
+//! remade (no contents kept) where the cut falls below the one they were made for
 
-void RadiationVet::ScFvStore(void *ps, const int nf, const int fx) {
+void RadiationVet::ScFvStore(void *ps, const int nf, const int fx, const int cut) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nd = pmy_pack->nmb_thispack*vgd_n;
-  if (vgd_fva_of.extent_int(0) != nf || vgd_fva_of.extent_int(1) != nd ||
-      vgd_fva_of.extent_int(4) != id.nx1 + fx) {
-    Kokkos::realloc(vgd_fva_of, nf, nd, id.nx3 + fx, id.nx2 + fx, id.nx1 + fx);
-    Kokkos::realloc(vgd_fva_ob, nf, nd, id.nx3 + fx, id.nx2 + fx, id.nx1 + fx);
+  const int nmb = pmy_pack->nmb_thispack;
+  const int64_t sh = static_cast<int64_t>(vgd_n)*nf*(id.nx3 + fx)*(id.nx2 + fx);
+  if (cut >= 0 && (vgd_fva_o0.extent_int(0) != nmb || vgd_fva_sh != sh || cut < vgd_fva_b)) {
+    Kokkos::realloc(vgd_fva_o0, nmb);
+    auto h = Kokkos::create_mirror_view(vgd_fva_o0);
+    int64_t tot = 0;
+    for (int m = 0; m < nmb; ++m) {
+      const int b = std::min(std::max(cut - vgd_x1lv[m]*id.nx1, 0), id.nx1);
+      h(m) = tot - sh*b;
+      if (b < id.nx1) tot += sh*(id.nx1 + fx - b);
+    }
+    Kokkos::deep_copy(vgd_fva_o0, h);
+    Kokkos::realloc(vgd_fva_of, tot);
+    vgd_fva_b = cut;
+    vgd_fva_sh = sh;
   }
   FvStore &st = *static_cast<FvStore *>(ps);
   st.of = vgd_fva_of;
-  st.ob = vgd_fva_ob;
+  st.o0 = vgd_fva_o0;
   st.n = vgd_n;
+  st.nf = nf;
+  st.m2 = id.nx2 + fx;
+  st.m3 = id.nx3 + fx;
   st.ks = id.ks;
   st.js = id.js;
   st.is = id.is;
@@ -909,7 +924,7 @@ void RadiationVet::ScFvSphKeep(Real *lag) {
       FvsArea(*px, gt, a, m, kf + id.ks, jf + id.js, i, fa);
       out = (2*hi - 1)*NdotA(dir(d,0), dir(d,1), dir(d,2), fa) > 0.0;
     }
-    return out ? st.of(a,m*n + d,kf,jf,i - id.is) : vi(m,d,kb + w,jb + w,i);
+    return out ? st.V(m, a, d, kf + id.ks, jf + id.js, i) : vi(m,d,kb + w,jb + w,i);
   };
   const int nmb = pmy_pack->nmb_thispack, i0 = id.is + vgd_scut;
   if (lag) {   // ray_fv_tol: their change (FvsRowLag) from the kept rows, which stay

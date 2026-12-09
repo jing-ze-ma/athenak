@@ -81,7 +81,7 @@ struct ScFvLoc {
   DvceArray3D<Real> tj;   // (m, j, :) sin, cos of x2f
   DvceArray4D<Real> dxf[3];   // (SolveArgs dxf: the cell-centre distances across faces)
   RadiationVet::ScTdK tn;   // I^n (tna: made)
-  FvStore st;   // the stored outflow values (Of) and the ring solve's beta codes (Ob)
+  FvStore st;   // the stored outflow values (Of)
   DvceArray4D<Real> lg;   // (3 m + slot, k, i - is, d): the rows lagged links read (Of 1)
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> rows;   // (2 m + phase): count, rows
   // lateral MeshBlocks (mb): the block-face rows (m, slot, i, d) of the last sweep
@@ -800,7 +800,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.o2s = vgd_fv_o2s;
   f.o2a = vgd_fv_o2a;
   const int nmb = pmy_pack->nmb_thispack;
-  ScFvStore(&f.st, 5, 0);
+  ScFvStore(&f.st, 5, 0, 0);
   if (vgd_fva_lg.extent_int(0) != 3*nmb || vgd_fva_lg.extent_int(3) != vgd_n) {
     Kokkos::realloc(vgd_fva_lg, 3*nmb, f.n3, indcs.nx1, vgd_n);
   }

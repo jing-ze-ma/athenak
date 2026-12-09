@@ -78,7 +78,7 @@ SKIP_NAMES = {'marena_top', 'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
               'vray_bf', 'vgd_fvs_lg', 'vgd_fvs_cx', 'vgd_fvs_gt', 'vgd_fvs_nb', 'vgd_fvs_lr', 'vgd_fvs_x1',
               'vgd_fvs_body',
-              'vgd_fva_lg', 'vgd_fva_of', 'vgd_fva_ob', 'vgd_fva_c0',
+              'vgd_fva_lg', 'vgd_fva_of', 'vgd_fva_o0', 'vgd_fva_b', 'vgd_fva_sh', 'vgd_fva_c0',
               'vgd_fva_tj'}
 NESTED = ['ScTabHost', 'ScTabDev', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']   # structs holding Views
 
@@ -149,7 +149,9 @@ def emit(fields, pre, out, skipped):
                    'vgd_fvs_x1': ' (handed within each sweep)',
                    'vgd_fva_lg': ' (remade from I^n at an attempt\'s first sweep)',
                    'vgd_fva_of': ' (written before read in each sweep)',
-                   'vgd_fva_ob': ' (ring solve scratch)',
+                   'vgd_fva_o0': ' (describes vgd_fva_of)',
+                   'vgd_fva_b': ' (describes vgd_fva_of)',
+                   'vgd_fva_sh': ' (describes vgd_fva_of)',
                    'vgd_fva_c0': ' (describes vgd_fva_of, which is not rolled back)'}
             skipped.append(nm + ' : ' + t + why.get(nm, why.get(n, ' (protocol counter, kept monotonic)'))); continue
         if t.startswith('const ') or t.endswith('*') or '(*)' in t or t.endswith('&'):

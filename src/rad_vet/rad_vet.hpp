@@ -1599,12 +1599,13 @@ class RadiationVet {
   DvceArray2D<Real> vgd_fva_t;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_fva_gd;
   Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fva_rows;
-  // the stored outflow values per (f, d, cell or face) and the solve's beta codes, both
-  // frames (FvStore, ScFvStore; ray_fv_o2s: limited space slopes on I - S, ray_fv_o2a:
+  // the stored outflow values per (f, d, cell or face), both frames (FvStore, ScFvStore; ray_fv_o2s: limited space slopes on I - S, ray_fv_o2a:
   // limited angle edges)
-  void ScFvStore(void *ps, const int nf, const int fx);
-  DvceArray5D<Real> vgd_fva_of;
-  Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
+  void ScFvStore(void *ps, const int nf, const int fx, const int cut = -1);
+  DvceArray1D<Real> vgd_fva_of;
+  DvceArray1D<int64_t> vgd_fva_o0;   // per block, for the cut vgd_fva_b; a shell's values
+  int vgd_fva_b = 0;
+  int64_t vgd_fva_sh = 0;
   bool vgd_fv_o2s = true, vgd_fv_o2a = true;
   int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
   DvceArray3D<Real> vgd_fva_tj;   // (m, j, :) sin, cos of x2f (ScFvLocMake)
