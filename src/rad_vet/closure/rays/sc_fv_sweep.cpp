@@ -89,7 +89,7 @@ void RadiationVet::ScFvMake(ScFv &f) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScSweepFv
-//! \brief one FV-DO sweep of every direction in its upwind order, one launch per sweep
+//! \brief one FV-DO sweep of every direction in its upwind order
 
 void RadiationVet::ScSweepFv() {
   if (vgd_xff_prep) return;
@@ -99,9 +99,8 @@ void RadiationVet::ScSweepFv() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   // (above the ray cut only: below it the moments carry the diffusion form)
   const int n = vgd_n, n2 = indcs.nx2, n3 = indcs.nx3, m1 = indcs.nx1 - f.i0;
-  // one launch per sweep, the directions independent: on a host one thread per direction
-  // in its upwind order; on a device one team per direction runs the diagonal planes in
-  // turn, a team barrier between planes
+  // the directions are independent: on a host one thread per direction in its upwind
+  // order (one launch); on a device one launch per diagonal plane over its cells
   if (std::is_same<DevExeSpace, Kokkos::DefaultHostExecutionSpace>::value) {
     Kokkos::parallel_for("vet_fv_sweep", Kokkos::RangePolicy<>(vgd_cur, 0, n),
     KOKKOS_LAMBDA(const int d) {
@@ -113,21 +112,16 @@ void RadiationVet::ScSweepFv() {
     });
     return;
   }
-  using TP = Kokkos::TeamPolicy<>;
-  Kokkos::parallel_for("vet_fv_sweep", TP(vgd_cur, n, 128),
-  KOKKOS_LAMBDA(const TP::member_type &tm) {
-    const int d = tm.league_rank();
-    for (int lv = 0; lv < m1 + n2 + n3 - 2; ++lv) {
-      const int k0 = std::max(0, lv - m1 - n2 + 2), k1 = std::min(n3 - 1, lv);
-      const int j0 = std::max(0, lv - k1 - m1 + 1);
-      const int nj = std::min(n2 - 1, lv - k0) - j0 + 1;
-      for (int t = tm.team_rank(); t < (k1 - k0 + 1)*nj; t += tm.team_size()) {
-        const int a3 = k0 + t/nj, a2 = j0 + t % nj;
-        f.Cell(d, lv - a2 - a3, a2, a3);
-      }
-      tm.team_barrier();
-    }
-  });
+  for (int lv = 0; lv < m1 + n2 + n3 - 2; ++lv) {
+    const int k0 = std::max(0, lv - m1 - n2 + 2), k1 = std::min(n3 - 1, lv);
+    const int j0 = std::max(0, lv - k1 - m1 + 1);
+    const int nj = std::min(n2 - 1, lv - k0) - j0 + 1;
+    Kokkos::parallel_for("vet_fv_sweep", Kokkos::RangePolicy<>(vgd_cur, 0,
+                         (k1 - k0 + 1)*nj*n), KOKKOS_LAMBDA(const int q) {
+      const int t = q/n, a3 = k0 + t/nj, a2 = j0 + t % nj;
+      f.Cell(q % n, lv - a2 - a3, a2, a3);
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
