@@ -787,6 +787,14 @@
    "warnings": 0
   }
  },
+ "flux_cone": {
+  "max": {
+   "fmax": 1.000000000001
+  },
+  "equal": {
+   "warnings": 0
+  }
+ },
  "star_cs_ring": {
   "equal": {
    "maxdiff_r3": 0.0,
