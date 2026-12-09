@@ -780,10 +780,10 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_fva_t", vgd_fva_t);
   v.view("vgd_fva_gd", vgd_fva_gd);
   v.view("vgd_fva_rows", vgd_fva_rows);
-  v.view("vgd_fva_rh", vgd_fva_rh);
+  v.value("vgd_fv_o2s", vgd_fv_o2s);
+  v.value("vgd_fv_o2a", vgd_fv_o2a);
   v.value("vgd_fva_ng", vgd_fva_ng);
   v.value("vgd_fva_nr", vgd_fva_nr);
-  v.view("vgd_fva_lg", vgd_fva_lg);
   v.value("vgd_fva_j0s", vgd_fva_j0s);
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
@@ -878,6 +878,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_fvs_x1 : DvceArray3D<Real> (handed within each sweep)
 //   vgd_fvs_cx : DvceArray5D<Real> (made from vgd_cs each sweep)
 //   vgd_fvs_gt : DvceArray4D<Real> (geometry, made once per set)
+//   vgd_fva_of : DvceArray5D<Real> (written before read in each sweep)
+//   vgd_fva_ob : Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> (ring solve scratch)
+//   vgd_fva_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)

@@ -250,14 +250,17 @@ struct ScFvLoc {
       c[0] += 0.5*Lim(ps - pu, ha ? pu - I(d, k, j, iuu) + Sd(d, k, j, iuu) : 0.0, ha,
                       hd ? Ip(d, k, j, idn) - Sd(d, k, j, idn) - ps : 0.0, hd, br[0]);
     }
-    // theta (a lagged upwind row: no slope)
+    // theta (a lagged upwind row: its previous I)
     const int ot = (et > 0.0) ? 1 : 0, ju = Jn(j, 1 - ot), jd = Jn(j, ot);
     if (jd >= 0) c[1] = 0.5*(Sd(d, k, jd, i) - sc);
-    if (o2s && ju >= 0 && !Lagged(ju, j, et)) {
+    if (o2s && ju >= 0) {
       const int juu = Jn(ju, 1 - ot);
-      const bool hu = juu >= 0 && !Lagged(juu, j, et);
-      const Real pu = I(d, k, ju, i) - Sd(d, k, ju, i);
-      c[1] += 0.5*Lim(ps - pu, hu ? pu - I(d, k, juu, i) + Sd(d, k, juu, i) : 0.0, hu,
+      const bool hu = juu >= 0;
+      const Real pu = (Lagged(ju, j, et) ? Ip(d, k, ju, i) : I(d, k, ju, i)) -
+                      Sd(d, k, ju, i);
+      const Real puu = hu ? (Lagged(juu, j, et) ? Ip(d, k, juu, i) : I(d, k, juu, i)) -
+                            Sd(d, k, juu, i) : 0.0;
+      c[1] += 0.5*Lim(ps - pu, pu - puu, hu,
                       (jd >= 0) ? Ip(d, k, jd, i) - Sd(d, k, jd, i) - ps : 0.0, jd >= 0,
                       br[1]);
     }
@@ -591,7 +594,7 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.i0 = vgd_scut;
   f.nw = vgd_gl_nphi;
   f.nit = vgd_fv_nit;
-  f.per2 = !vet_x2open;
+  f.per2 = pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
   f.emi = VetBcEmit();
   f.iemit = VetBathLo();
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
@@ -629,7 +632,7 @@ void RadiationVet::ScSweepFvSphLocal() {
   need(pm->nmb_total == 1 && global_variable::nranks == 1, " one MeshBlock;");
   need(!cln_ring, " ring = off;");
   need(ibc_x1min != VET_IBC_REFLECT && ibc_x1max != VET_IBC_REFLECT, " open x1 faces;");
-  need(!vet_x3open, " periodic phi;");
+  need(pm->mesh_bcs[BoundaryFace::inner_x3] == BoundaryFlag::periodic, " periodic phi;");
   need(ibm_nr == 0, " no x1 beams (lab directions);");
   if (!lack.empty()) RadVetFatal("<rad_vet>/ray_fv_frame = local (study) needs:" + lack);
   ScFvLoc f;
