@@ -630,8 +630,11 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 
   // --- THE <rad_vet> time_scheme = sdirk2 HEADER (radvet::kVetTime2RstMagic), behind
   // the predictor one: nch slabs of the stored FSAL slope follow the predictor slabs.
-  int nt2_file = 0, nt2_ver = 1;
+  // (independent I/O: then the channels' boxes, radvet::RstBox; nt2_disk: the slabs the
+  // record holds)
+  int nt2_file = 0, nt2_ver = 1, nt2_disk = 0;
   Real t2_hv[3] = {0.0, 0.0, 0.0};
+  std::vector<radvet::RstBox> t2bx;
   if (std::memcmp(variabledata, &(radvet::kVetTime2RstMagic[0]),
                   sizeof(radvet::kVetTime2RstMagic)) == 0) {
     char t2_hdr[2*sizeof(std::int32_t) + 3*sizeof(Real)];
@@ -639,8 +642,13 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     bool ok = true;
     if (global_variable::my_rank == 0 || single_file_per_rank) {
       ok = (resfile.Read_bytes(&nb, 1, sizeof(IOWrapperSizeT), single_file_per_rank)
-            == sizeof(IOWrapperSizeT)) && (nb == sizeof(t2_hdr));
-      ok = ok && (resfile.Read_bytes(&(t2_hdr[0]), 1, nb, single_file_per_rank) == nb);
+            == sizeof(IOWrapperSizeT)) && (nb >= sizeof(t2_hdr)) &&
+           ((nb - sizeof(t2_hdr)) % sizeof(radvet::RstBox) == 0);
+      ok = ok && (resfile.Read_bytes(&(t2_hdr[0]), 1, sizeof(t2_hdr), single_file_per_rank)
+                  == sizeof(t2_hdr));
+      if (ok) t2bx.resize((nb - sizeof(t2_hdr))/sizeof(radvet::RstBox));
+      ok = ok && (resfile.Read_bytes(t2bx.data(), 1, nb - sizeof(t2_hdr),
+                                     single_file_per_rank) == nb - sizeof(t2_hdr));
       ok = ok && (resfile.Read_bytes(variabledata, 1, variablesize, single_file_per_rank)
                   == variablesize);
     }
@@ -649,6 +657,10 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       MPI_Bcast(&ok, sizeof(bool), MPI_CHAR, 0, MPI_COMM_WORLD);
       MPI_Bcast(&(t2_hdr[0]), sizeof(t2_hdr), MPI_CHAR, 0, MPI_COMM_WORLD);
       MPI_Bcast(variabledata, variablesize, MPI_CHAR, 0, MPI_COMM_WORLD);
+      int nbx = static_cast<int>(t2bx.size());
+      MPI_Bcast(&nbx, 1, MPI_INT, 0, MPI_COMM_WORLD);
+      t2bx.resize(nbx);
+      MPI_Bcast(t2bx.data(), nbx*sizeof(radvet::RstBox), MPI_CHAR, 0, MPI_COMM_WORLD);
     }
 #endif
     std::int32_t hdr[2] = {0, 0};
@@ -662,7 +674,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                 << "broken." << std::endl;
       exit(EXIT_FAILURE);
     }
-    nt2_file = static_cast<int>(hdr[1]);
+    nt2_disk = static_cast<int>(hdr[1]);
+    nt2_file = t2bx.empty() ? nt2_disk : static_cast<int>(t2bx.size());
     nt2_ver = static_cast<int>(hdr[0]);
   }
 
@@ -1286,7 +1299,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   // and behind both of them, the mode-3 warm-start history: nwarm_file slabs, a number
   // the marked header above gave us rather than something inferred from the length
   // (and behind those the npred_file <rad_vet> predictor slabs, also header-declared)
-  IOWrapperSizeT wm_size = static_cast<IOWrapperSizeT>(nwarm_file + npred_file + nt2_file
+  IOWrapperSizeT wm_size = static_cast<IOWrapperSizeT>(nwarm_file + npred_file + nt2_disk
                             + neint_file + nwpv_file + nck_file + nctr_file + nrss_file
                             + nvgd_file
                             + ncsk_file + nra_file + nams_file + npgs_file + nfax_file
@@ -2075,8 +2088,37 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
+      std::vector<Real> gb;
+      IOWrapperSizeT o = 0;
       for (int n=0; n<nt2_file; ++n) {
-        read_slab("rad_vet sdirk2 slope");
+        if (t2bx.empty()) {
+          read_slab("rad_vet sdirk2 slope");
+        } else {   // the channel's box, its other cells the fill
+          const auto &b = t2bx[n];
+          const int n1 = b.hi[2] - b.lo[2] + 1;
+          gb.resize((b.hi[0] < b.lo[0]) ? 0 : static_cast<IOWrapperSizeT>(n1)*
+                    (b.hi[0] - b.lo[0] + 1)*(b.hi[1] - b.lo[1] + 1));
+          Real fv;
+          std::memcpy(&fv, &b.f, sizeof(Real));
+          for (int m=0; m<nmb; ++m) {
+            if (resfile.Read_Reals_at(gb.data(), gb.size(), offset_myrank + m*data_size +
+                                      o*sizeof(Real), single_file_per_rank) != gb.size()) {
+              std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                        << std::endl << "rad_vet sdirk2 slope not read correctly from "
+                        << "rst file, restart file is broken." << std::endl;
+              exit(EXIT_FAILURE);
+            }
+            Kokkos::deep_copy(Kokkos::subview(wtin, m, Kokkos::ALL, Kokkos::ALL,
+                                              Kokkos::ALL), fv);
+            const Real *r = gb.data();
+            for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
+              for (int j = b.lo[1]; j <= b.hi[1]; ++j, r += n1) {
+                std::copy(r, r + n1, &wtin(m, k, j, b.lo[2]));
+              }
+            }
+          }
+          o += gb.size();
+        }
         pradvet->Time2RstSet(n, wtin, nmb);
       }
       // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
@@ -2100,7 +2142,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     if (neint_file > 0 && neint_file == neint_want && wd_hyd == wt_hyd &&
         wd_mhd == wt_mhd) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file;
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk;
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
@@ -2134,7 +2176,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // call(s) of the restarted run (utils/two_stream_ck_rst_state.hpp)
     if (nck_file > 0) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file;
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
@@ -2156,7 +2198,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // the rad_signal_speed inputs (kVetRssRstMagic), the last slabs of the record
     if (rss_read) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file;
       offset_myrank = tail0
@@ -2173,7 +2215,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // the vet_rotate_avg history (kVetRaRstMagic), the last slabs of the record
     if (ra_read) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file;
       offset_myrank = tail0
@@ -2190,7 +2232,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // the am_vector spin (+ amk1), hydro::kAmSpinRstMagic, the last slabs of the record
     if (ams_read) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file;
       offset_myrank = tail0
@@ -2217,7 +2259,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // record, into pgen_rst_slabs_in for the restart call of the problem generator
     if (npgs_file > 0) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file
                   + nams_file;
@@ -2239,7 +2281,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     }
     if (nfax_file > 0) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file
                   + nams_file + npgs_file;
@@ -2275,7 +2317,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // the vet_x1_periodic warm-start plane (kVetX1eRstMagic), last of the record
     if (nx1e_file > 0) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_file + neint_file
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
                   + nwpv_file
                   + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file
                   + nams_file + npgs_file + nfax_file + nthc_file + nxfd_file;
