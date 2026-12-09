@@ -114,7 +114,7 @@ void RadiationVet::ScSweepFv() {
     return;
   }
   using TP = Kokkos::TeamPolicy<>;
-  Kokkos::parallel_for("vet_fv_sweep", TP(vgd_cur, n, Kokkos::AUTO),
+  Kokkos::parallel_for("vet_fv_sweep", TP(vgd_cur, n, 128),
   KOKKOS_LAMBDA(const TP::member_type &tm) {
     const int d = tm.league_rank();
     for (int lv = 0; lv < m1 + n2 + n3 - 2; ++lv) {
