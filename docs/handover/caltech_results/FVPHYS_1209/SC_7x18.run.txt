@@ -1,0 +1,2 @@
+2026-12-09 10:38:56 time L_SC_7x18 arm L_SC_7x18 deck bsg BIN 60b783030e7cf197ea7db54390d84198 prov c9b1c7146ef8138a7bdc1e48c3bf984afd34a73a holder 9587073 hpc-sm-02-09 GPU 1 ngpu 1 env FVJ=1 K: time/nlim=20 time/ndiag=1 rad_vet/time_scheme=sdirk2 rad_vet/vet_gd_gl_nmu=7 rad_vet/vet_gd_gl_nphi=18
+2026-12-09 10:39:13 rc=0 wall_s=17.09 end: Terminating on cycle limit CW 0 FATAL 0 | 

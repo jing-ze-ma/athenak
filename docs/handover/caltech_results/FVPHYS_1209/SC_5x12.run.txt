@@ -1,0 +1,2 @@
+2026-12-09 10:39:09 time L_SC_5x12 arm L_SC_5x12 deck bsg BIN 60b783030e7cf197ea7db54390d84198 prov c9b1c7146ef8138a7bdc1e48c3bf984afd34a73a holder 9587073 hpc-sm-02-09 GPU 2 ngpu 1 env FVJ=1 K: time/nlim=20 time/ndiag=1 rad_vet/time_scheme=sdirk2 rad_vet/vet_gd_gl_nmu=5 rad_vet/vet_gd_gl_nphi=12
+2026-12-09 10:39:23 rc=0 wall_s=14.05 end: Terminating on cycle limit CW 0 FATAL 0 | 
