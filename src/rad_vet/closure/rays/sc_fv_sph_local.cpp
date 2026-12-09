@@ -97,7 +97,8 @@ struct ScFvLoc {
   int n = 0, nw = 0, nit = 2, cg = 0;
   // per2: theta wraps inside the block (periodic, one block in theta); c3: the phi ring
   // is the block's own (one block in phi: cyclic, else an open march)
-  bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false, o2b = false;
+  bool emi = false, per2 = false, dop = false, tna = false, sw0 = false, o2s = false;
+  bool o2b = false;
   bool o2a = false, mb = false, c3 = true;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
