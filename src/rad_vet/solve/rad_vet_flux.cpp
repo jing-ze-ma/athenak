@@ -456,6 +456,36 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::LzSpin
+//! \brief lz_spin: dOmega = X/I of the rigid rotation that gives the gas the L_z X = lz,
+//! I = sum rho V R^2 of the mesh (state: FluxConeState's, else the write-back's).  More
+//! than 1e-6 of the gas's internal energy (w0) in it, or a value that is not finite, is
+//! the L_z of cells without a solution: rejected (cln_wbrej)
+
+Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0, wh = fl.w0;
+  const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
+    const Real v = CellVolume(x, m, k, j, i);
+    s0 += uh(m,IDN,k,j,i)*v*SQR(LzArm(x, m, k, j, i));
+    s1 += wh(m,IEN,k,j,i)*v;
+  });
+  const Real l = DbgReject(state ? 10 : 0) ? sqrt(4.0e-6*s[0]*s[1]) : lz;
+  const Real dom = l/s[0], er = 0.5*l*dom/s[1];
+  if (!(er >= 0.0 && er <= 1.0e-6)) {
+    cln_wbrej = 11;
+    cln_wbres = er;
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by flux_cone's L_z%s has "
+                  "%.3e of the gas's internal energy (at most 1e-6): rejected\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, state ? " (stored state)" : "", er);
+    }
+  }
+  return dom;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxConeBook
 //! \brief flux_cone's cut momentum fx (cells from 0; Cartesian on cs, else the rows'
 //! components): cln_fcb its sums as HrBooks' components (wb: a write-back's), cln_fcn the

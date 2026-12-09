@@ -2551,6 +2551,33 @@ def t_flux_cone(c):
             'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
 
 
+def t_state_reject(c):
+    """flux_cone's star with one value above its bound, once (dbg_reject): the whole-star
+    rotation or the closure of a write-back, the rotation of the stored state.  stage1: a stage 1 write-back is redone by backward Euler, both checks.  Else
+    dt_retry takes the cycle again with its reason (retry = 4 runs): backward Euler (cycle
+    0) and the stored state of stages 1 and 2, bitwise the forced retry of that cycle."""
+    o = {'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
+         'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4}
+
+    def go(sub, **k):
+        d = star_run(c, sub, dict(o, **{n.replace('__', '/'): v for n, v in k.items()}))
+        g = open(os.path.join(d, 'run.log')).read()
+        return d, g, g.count(': rejected')
+    out = dict(stage1=0, retry=0, maxdiff=0.0)
+    for at in (2, 22):
+        _, g, n = go('stage%d' % at, rad_vet__dbg_reject=2, rad_vet__dbg_reject_at=at)
+        out['stage1'] += n == 1 and '(stage fallback 1)' in g and 'DT_RETRY' not in g
+    f = {cyc: go('forced%d' % cyc, time__dt_retry_force_cycle=cyc,
+                 time__dt_retry_force_fac=0.5, time__dt_retry_force_redo='true')[0]
+         for cyc in (0, 2)}
+    for cyc, at, why in ((0, 1, 'flux_cone_turn'), (0, 21, 'write_back_closure'),
+                         (2, 12, 'flux_cone_turn'), (2, 13, 'flux_cone_turn')):
+        d, g, n = go('retry%d' % at, rad_vet__dbg_reject=cyc, rad_vet__dbg_reject_at=at)
+        out['retry'] += n == 1 and g.count('reason=' + why) == 1
+        out['maxdiff'] = max(out['maxdiff'], vett.compare_dirs(d, f[cyc])[1])
+    return out
+
+
 def t_star_cs_ring(c):
     """the production RSG deck (inputs/stars/star3d_cs: cubed sphere, live ring, fused
     two-set sweeps, general EOS, well-balanced x1, fofc) on 274 x 16 x 16 cells a panel,
@@ -2912,6 +2939,7 @@ TESTS = [  # name, function, in --quick
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
     ('flux_cone', t_flux_cone, False),
+    ('state_reject', t_state_reject, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
     ('mlt_time', t_mlt_time, False),
@@ -3014,14 +3042,14 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('star_smoke', 'flux_cone', 'star_cs_ring', 'ray_cut_slab', 'wb_star',
-                  'mlt_time'):
+        for n in ('star_smoke', 'flux_cone', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
+                  'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
         sel = [t for t in sel if t[0] not in
-               ('star_smoke', 'flux_cone', 'star_cs_ring', 'ray_cut_slab', 'wb_star',
-                'mlt_time')]
+               ('star_smoke', 'flux_cone', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
+                'wb_star', 'mlt_time')]
     for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)

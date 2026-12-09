@@ -185,6 +185,7 @@ nphi; FATAL otherwise).
 | `time/dt_retry_grow`, `dt_retry_ngood` | After a cut, dt grows back by this factor per good cycle, starting after this many good cycles. | 1.1, 20 | all: `1.1`, `20` | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_force_cycle`, `dt_retry_force_fac` | Testing: force one retry at this cycle with this factor (the `dt_retry` test). | off | not named | `driver/dt_retry.cpp` (`DtRetry`) |
 | `rad_vet/dbg_inf` | Testing: the first stage-1 write-back of this cycle gives one cell a non-finite E iterate. The E floor never raises a non-finite E; the stage is rejected and redone (the `inf_reject` test). | off | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
+| `rad_vet/dbg_reject`, `dbg_reject_at` | Testing: once in cycle `dbg_reject` a value above its bound, in the solve t2s = `dbg_reject_at` (1 backward Euler, 2 / 3 the stages): the L_z of `flux_cone`'s whole-star rotation in the write-back, + 10: of the stored state's cut, + 20: the write-back's closure. It is rejected (the `state_reject` test). | off, 2 | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 
 ## Boundaries
 
@@ -391,7 +392,7 @@ multigrid preconditioner),
 `implicit_resid_fatal`, `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 
-Tests and diagnostics: `dbg_inf`, `update_floor_diag`,
+Tests and diagnostics: `dbg_inf`, `dbg_reject`, `dbg_reject_at`, `update_floor_diag`,
 `implicit_timers`. State kept in restart files: `rst_version`, `ray_cut_now`,
 `ray_cut_count`.
 

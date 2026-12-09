@@ -53,7 +53,9 @@ class RadiationVet {
   // <time>/dt_retry: a failed cycle is retaken with a smaller dt
   bool dtr_on = false;
   bool dtr_fail = false;   // a solve that would stop the run asks for a retry
-  int dtr_why = 0;   // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0
+  int dtr_why = 0;   // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0,
+                     // 6 vkick, 7 floor_pay_unpaid, 8 efloor_column, 9 forced,
+                     // 10 closure_redo, 11 flux_cone_turn, 12 write_back_closure
   Real dtr_resid = 0.0;
   template <class V> void DtRetryVisit(V &v);   // rad_vet_dtretry_visit.hpp (generated)
   void DtRetryQuiesce(bool restoring);          // no host thread writes while restoring
@@ -676,6 +678,8 @@ class RadiationVet {
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
+  int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
+  int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds
@@ -1674,7 +1678,11 @@ class RadiationVet {
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
   Real cln_lzx = 0.0;   // lz_spin: the L_z X of this write-back the gas takes
-  int cln_wbrej = 0;    // this write-back is rejected: its dtr_why (VerdictState)
+  int cln_wbrej = 0;    // this solve's state is rejected: its dtr_why
+  Real cln_wbres = 0.0;   // and dtr_resid
+  Real LzSpin(const SolveArgs &x, const Real lz, const bool state);
+  void RejectStep();
+  bool DbgReject(const int at);
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

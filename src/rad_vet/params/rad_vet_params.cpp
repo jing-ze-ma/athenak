@@ -532,6 +532,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
     }
+    // dbg_reject C (read when named): once in cycle C a value above its bound, in the
+    // solve t2s = dbg_reject_at: the L_z of LzSpin's rotation in the write-back, + 10 in
+    // FluxConeState, + 20 the write-back's closure (tests the rejections)
+    if (pin->DoesParameterExist("rad_vet","dbg_reject")) {
+      cln_dbgrej = pin->GetInteger("rad_vet","dbg_reject");
+      cln_dbgrej_at = pin->GetOrAddInteger("rad_vet","dbg_reject_at", 2);
+    }
     // preconditioner: mg (VCycle)
     {
     // layout_tile N: the mg acts on fixed N x N (x2, x3) tiles as on MeshBlocks, so the

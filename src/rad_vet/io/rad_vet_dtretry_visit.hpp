@@ -300,6 +300,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_flrun", cln_flrun);
   v.value("cln_flrid", cln_flrid);
   v.value("cln_wbfdg", cln_wbfdg);
+  v.value("cln_dbgrej_at", cln_dbgrej_at);
   v.value("cln_raymin", cln_raymin);
   v.value("cln_rcut_on", cln_rcut_on);
   v.value("cln_rcut_wait", cln_rcut_wait);
@@ -789,6 +790,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("cln_fray", cln_fray);
   v.value("cln_lzx", cln_lzx);
   v.value("cln_wbrej", cln_wbrej);
+  v.value("cln_wbres", cln_wbres);
   v.value("cln_fcb", cln_fcb);
   v.value("cln_fcn", cln_fcn);
   v.value("cln_books0", cln_books0);
@@ -802,6 +804,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_gdx : const SolveArgs *
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter, kept monotonic)
 //   cln_dbginf : int (one-shot test injection, kept)
+//   cln_dbgrej : int (one-shot test injection, kept)
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)

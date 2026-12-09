@@ -37,7 +37,7 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # pos_un_drop: the positivity report's sum over discarded attempts (CounterKeep::Restore adds after the checkpoint)
 # vgd_csmb: the cubed sphere's two read-mask buffers (a cache: dropped after a restore, the mask kernel re-runs on reuse)
 # cln_pcrl: the GPU PCR's lines of each colour (a cache keyed by the level's shape, rebuilt on a miss)
-# cln_dbginf: dbg_inf's cycle, cleared once injected (rolled back, a dt_retry redo
+# cln_dbginf, cln_dbgrej: dbg_inf's, dbg_reject's cycle, cleared once injected (rolled back, a dt_retry redo
 # would inject again, without end)
 # cln_sgv / cln_sga0 / cln_sga1 / cln_sgd1 / cln_sgd2 / cln_sgx / cln_sgtg: the theta-seam image geometry
 # (SeamImage; built once from pcoord when the extent changes, read only)
@@ -70,7 +70,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               'cln_hbuf', 'cln_halo', 'cln_hpb', 'cln_hdl',
               'dfl_th', 'dfl_thc', 'dfl_g', 'dfl_lay', 'dfl_sm', 'wbam_u', 'wbam_w',
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
-              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_xdev', 'cln_xdev_h',
+              'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_dbgrej', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
               'vgd_tds', 'vgd_tdb0', 'vgd_tdm', 'vgd_tdmh', 'vgd_tdp', 'vgd_tdr',
               # (the redo state, carried into the redo; vgd_td*: changed only by an
@@ -132,6 +132,7 @@ def emit(fields, pre, out, skipped):
                    'vgd_csmw_r': ' (mark exchange scratch, written before read)',
                    'vgd_esid': ' (stamp id, kept monotonic)', 'vgd_est': ' (stamps, kept)',
                    'cln_dbginf': ' (one-shot test injection, kept)',
+                   'cln_dbgrej': ' (one-shot test injection, kept)',
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
                    'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
                    'vgd_tabh.mt': ' (ScTabCompute scratch, remade each call)'}

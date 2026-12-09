@@ -795,6 +795,13 @@
    "warnings": 0
   }
  },
+ "state_reject": {
+  "equal": {
+   "stage1": 2,
+   "retry": 4,
+   "maxdiff": 0.0
+  }
+ },
  "star_cs_ring": {
   "equal": {
    "maxdiff_r3": 0.0,

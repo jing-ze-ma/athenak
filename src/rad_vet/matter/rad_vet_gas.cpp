@@ -313,12 +313,16 @@ void RadiationVet::FluxConeState() {
   if (cln_fcn[0] == n || !cln_feedback || !(x.sph || x.cub)) return;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
-  const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
-    s0 += lx(m,k,j,i);
-    s1 += uh(m,IDN,k,j,i)*CellVolume(x, m, k, j, i)*SQR(LzArm(x, m, k, j, i));
-  });
-  const Real dom = s[0]/s[1];
+  const Real dom = LzSpin(x, GlobalSums(pmy_pack, "cln_lzsx", 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
+    s += lx(m,k,j,i);
+  })[0], true);
+  if (cln_wbrej > 0) {
+    // a stage too is dt_retry's, not redone: VerdictState has booked it as accepted
+    RejectStep();
+    t2_fail = true;
+    return;
+  }
   const bool sph = x.sph, cub = x.cub;
   auto cosc = cub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>("fcap_c",1,1,1);
   auto pnl = pmy_pack->pmb->mb_panel.d_view;
