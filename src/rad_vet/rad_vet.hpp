@@ -1615,7 +1615,7 @@ class RadiationVet {
   void ScFvStore(void *ps, const int nf, const int fx);
   DvceArray5D<Real> vgd_fva_of;
   Kokkos::View<uint8_t *****, LayoutWrapper, DevMemSpace> vgd_fva_ob;
-  bool vgd_fv_o2s = true, vgd_fv_o2a = true, vgd_fv_o2b = true;
+  bool vgd_fv_o2s = true, vgd_fv_o2a = true, vgd_fv_o2b = true, vgd_fv_o2c = false;
   Real vgd_fv_tau0 = 3.0;   // ray_fv_tau0 (FvsTauShare; 0: centred S on the r faces)
   int vgd_fva_c0 = 1 << 30;   // the cut of the sweep that wrote vgd_fva_of (none yet)
   DvceArray3D<Real> vgd_fva_tj;   // (m, j, :) sin, cos of x2f (ScFvLocMake)

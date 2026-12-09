@@ -250,6 +250,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_fv_o2s = pin->GetOrAddBoolean("rad_vet","ray_fv_o2s",true);
       vgd_fv_o2b = pin->GetOrAddBoolean("rad_vet","ray_fv_o2b",vgd_fv_o2s);
       vgd_fv_o2a = pin->GetOrAddBoolean("rad_vet","ray_fv_o2a",true);
+      vgd_fv_o2c = pin->GetOrAddBoolean("rad_vet","ray_fv_o2c",false) && vgd_fv_o2s;
       vgd_fv_tau0 = pin->GetOrAddReal("rad_vet","ray_fv_tau0",vgd_fv_o2s ? 3.0 : 0.0);
       if (vgd_fv_tau0 > 0.0 && !vgd_fv_o2s) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

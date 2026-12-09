@@ -312,9 +312,19 @@ void RadiationVet::RayFaceSums() {
   if (fo2) ScFvStore(&st_, 3, 1);
   auto fx1_ = vgd_x1f;
   const int fn1 = ie - is + 1;
+  // ray_fv_o2c: a MeshBlock's x1 face to a swept neighbour holds the value the sweep's
+  // hand-over carried (this block's stored one, or the received one, xr_)
+  const bool fo2c = fo2 && vgd_fv_o2c && vgd_nb1 > 1;
+  auto xr_ = ScFvsX1();
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
                                   const int d, const Real f, const Real v) {
+    if (fo2c && dir == 0 && (i == is ? lcv_(m) < 0 : (i > ie && !(fx1_(m) & 2)))) {
+      if (!st_.Kept((fx1_(m) >> 3)*fn1, (f > 0.0) ? il : i)) return v;
+      return ((i == is) == (f > 0.0)) ?
+          xr_((i == is) ? 0 : 1, m, (d*fn3 + k - ks)*fn2 + j - js) :
+          st_.V(m, 0, d, k, j, i);
+    }
     if (!fvs || il < is + ((lcv_(m) > 0) ? lcv_(m) : 0) || i > ie) return v;
     if (fo2) {
       const bool kp = st_.Kept((fx1_(m) >> 3)*fn1, (f > 0.0) ? il : i);

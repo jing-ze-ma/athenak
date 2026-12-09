@@ -107,7 +107,7 @@ struct ScFvSph {
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, bmn = 0;
   int n2 = 0, n3 = 0;
   bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
-  bool o2b = false;
+  bool o2b = false, o2c = false;
   Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   // the first swept shell of block m (local; n1: none)
@@ -153,6 +153,18 @@ struct ScFvSph {
   bool In(const int m, const int k, const int j, const int i) const {
     return k >= ks && k <= ke && j >= js && j <= je && i >= is + I0(m) && i <= ie;
   }
+  // ray_fv_o2c: face hi along x1 of shell i is a MeshBlock face to a swept neighbour
+  KOKKOS_INLINE_FUNCTION
+  bool X1n(const int m, const int hi, const int i) const {
+    return o2c && (hi ? (i == ie && !(xf(m) & 2)) : (i == is && lc(m) < 0));
+  }
+  // the share of D's S in r face i_f between U (cell iu, opacity cu) and D (id, cd)
+  KOKKOS_INLINE_FUNCTION
+  Real ShareR(const int m, const int i_f, const int iu, const Real cu, const int id,
+              const Real cd) const {
+    const Real r = px->x1f(m,i_f);
+    return FvsTauShare(cu*fabs(r - px->x1v(m,iu)), cd*fabs(r - px->x1v(m,id)), tau0);
+  }
   // the side of face hi along a of cell (m, k, j, i) (FvsSide)
   KOKKOS_INLINE_FUNCTION
   void Side(const int m, const Real nv[3], const int a, const int hi, const int k,
@@ -167,7 +179,7 @@ struct ScFvSph {
     if (src == -3) return;
     e.src = src;
     e.inb = i + (a == 0)*(2*hi - 1);
-    e.sw = (a != 0) || (e.inb >= is + I0(m) && e.inb <= ie);   // swept neighbour
+    e.sw = (a != 0) || (e.inb >= is + I0(m) && e.inb <= ie) || X1n(m, hi, i);   // swept
     if (e.sw) ChiS(m, nv, e.ik, e.ij, e.inb, e.chn, e.sn);
   }
   // o2: the limited slope / 2 of psi = I - b2 S (b2 = 2 FvsB) on the outflow face hi along
@@ -175,7 +187,8 @@ struct ScFvSph {
   // when U's far face also flows into U), D across the face at the iterate (Ip); none
   // across a seam, block or x1 face (u: the opposite face's side, U across it; sd: D's S).
   // ray_fv_o2b: at the mesh's x1 faces the inflow is the face's value, so U's psi is
-  // 2 psi_f - psi (none at the ray cut: its inflow is a cell's, the cells there are thick)
+  // 2 psi_f - psi (none at the ray cut: its inflow is a cell's, the cells there are thick);
+  // ray_fv_o2c: so at a seam or MeshBlock face, psi_f with the S that face's value holds
   KOKKOS_INLINE_FUNCTION
   Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
              const int k, const int j, const int i, const Real ps, const Real b2,
@@ -186,9 +199,15 @@ struct ScFvSph {
     Real fa[3], chi, sc;
     const bool bf = o2b && a == 0 && (hi ? (i == is && lc(m) == 0 && (xf(m) & 1))
                                          : (i == ie && (xf(m) & 2)));
-    if (!(u.f < 0.0) || !(bf || In(m, k - dk, j - dj, i - di))) return 0.0;
+    const bool cf = o2c && ((a == 0) ? X1n(m, 1 - hi, i) : (u.src >= 0 || u.src == -2));
+    if (!(u.f < 0.0) || !(bf || cf || In(m, k - dk, j - dj, i - di))) return 0.0;
     Real pu;
-    if (bf) {
+    if (cf) {
+      ChiS(m, nv, k, j, i, chi, sc);
+      const Real sh = (a == 0) ? ShareR(m, i + 1 - hi, u.inb, u.chn, i, chi) : 0.5;
+      pu = 2.0*(FaceVal(m, d, nv, a, 1 - hi, k, j, i, u, sc) -
+                b2*(u.sn + sh*(sc - u.sn))) - ps;
+    } else if (bf) {
       ChiS(m, nv, k, j, i, chi, sc);
       pu = 2.0*(Up1(m, d, nv, 1 - hi, k, j, i, sc) - b2*sc) - ps;
     } else {
@@ -257,9 +276,7 @@ struct ScFvSph {
       const Real dx = x.dxf[a](m,kf,jf,i_f);
       if (!(f < 0.0) && o2) {
         const Real b2 = (sw && f > 0.0) ? 2.0*FvsB(chi, chn, dx) : 0.0;
-        const Real sh = (a == 0 && sw && f > 0.0) ?
-            FvsTauShare(chi*fabs(x.x1f(m,i_f) - x.x1v(m,i)),
-                        chn*fabs(x.x1f(m,i_f) - x.x1v(m,inb)), tau0) : 0.5;
+        const Real sh = (a == 0 && sw && f > 0.0) ? ShareR(m, i_f, i, chi, inb, chn) : 0.5;
         Real c = (sw && f > 0.0) ? sh*b2*(sn - s0) : 0.0;
         int br = 0;
         if (sw && f > 0.0) {
@@ -285,8 +302,8 @@ struct ScFvSph {
         continue;
       }
       Real u;
-      if (o2 && sw && (a == 0 || src == -1)) {   // the upwind cell's stored value
-        u = st.V(m, a, d, kf, jf, i_f);
+      if (o2) {
+        u = FaceVal(m, d, nv, a, hi, k, j, i, e, s0);
       } else if (a == 0) {
         u = Up1(m, d, nv, hi, k, j, i, s0);
       } else if (src == -1) {
@@ -330,6 +347,19 @@ struct ScFvSph {
         break;
       }
     }
+  }
+  // o2: the value of face hi along a (its side e) in the balance of cell (m, k, j, i): the
+  // upwind cell's stored one, at a seam, block or mesh face the received inflow
+  KOKKOS_INLINE_FUNCTION
+  Real FaceVal(const int m, const int d, const Real nv[3], const int a, const int hi,
+               const int k, const int j, const int i, const FvsSide &e,
+               const Real s0) const {
+    if (e.f > 0.0 || (e.sw && e.src == -1 && !(a == 0 && X1n(m, hi, i)))) {
+      return st.V(m, a, d, k + (a == 2)*hi, j + (a == 1)*hi, i + (a == 0)*hi);
+    }
+    if (a == 0) return Up1(m, d, nv, hi, k, j, i, s0);
+    return (e.src == -2) ? FvsSeamIn(wl, mp, m3, w3, wint, lr, m, m, e.gk, e.gj, e.sl, i, d)
+                  : FvsSeamIn(wl, mp, m3, w3, wint, lg, e.src, m, e.gk, e.gj, e.sl, i, d);
   }
   // o2: the cuts (FvCut), the cell solve with (iii) (FvLow), I and the stored faces
   KOKKOS_INLINE_FUNCTION
@@ -686,6 +716,7 @@ void RadiationVet::ScSweepFvSph() {
   f.tau0 = vgd_fv_tau0;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
   f.o2b = vgd_fv_o2b;
+  f.o2c = vgd_fv_o2c;
   if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
   // the lagged block-face inflows read the boundary rows (vgd_i does not hold the rays
