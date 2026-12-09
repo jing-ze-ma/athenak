@@ -875,6 +875,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_fvs_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)
 //   vgd_fvs_lk : DvceArray4D<Real> (as vgd_fvs_lg, the other build kind)
 //   vgd_fvs_kd : int (the kind of vgd_fvs_lg, kept with it)
+//   vgd_fvs_ln : DvceArray4D<Real> (changed only by an accepted step, as vgd_tds)
 //   vgd_fvs_nb : Kokkos::View<int **, LayoutWrapper, DevMemSpace> (the block neighbours, made once per set)
 //   vgd_fvs_lr : DvceArray4D<Real> (received from lg at each sweep)
 //   vgd_fvs_x1 : DvceArray3D<Real> (handed within each sweep)
