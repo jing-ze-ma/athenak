@@ -39,6 +39,22 @@ Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const 
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn bool FluxConeCut
+//! \brief flux_cone: d = (1 - ce/|F|) F, what a flux above ce = c E loses, else 0 (a
+//! flux at ce to round-off is not cut again)
+
+KOKKOS_INLINE_FUNCTION
+bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Real d[3]) {
+  const Real f = sqrt(f1*f1 + f2*f2 + f3*f3), l = fmax(ce, 0.0);
+  const bool cut = f > l*(1.0 + 1.0e-13);
+  const Real s = cut ? 1.0 - l/f : 0.0;
+  d[0] = s*f1;
+  d[1] = s*f2;
+  d[2] = s*f3;
+  return cut;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real HrPi
 //! \brief the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:

@@ -297,9 +297,11 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/csc", "=false"},
     {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
     // face F solve and its bounds: removed (the face fluxes are the half ranges')
-    {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone", "=false"},
-    {"rad_vet/flux_cone_lz", "=false"}, {"rad_vet/flux_cone_emax", "=false"},
-    {"rad_vet/lz_spin", "=false"}, {"rad_vet/lz_telescope", "=false"},
+    {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone_emax", "=false"},
+    {"rad_vet/lz_telescope", "=false"},
+    // |F| <= c E (HrCellFlux, FluxConeState), its L_z the gas's: always
+    {"rad_vet/flux_cone", "=true"}, {"rad_vet/flux_cone_lz", ""},
+    {"rad_vet/lz_spin", ""},
     {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
     {"rad_vet/clean_stag_freal", "=false"}, {"rad_vet/clean_stag_fschur", "x"},
     {"rad_vet/clean_stag_fsweeps", "x"},
