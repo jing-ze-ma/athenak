@@ -24,8 +24,8 @@
 //! equator (and a theta-periodic seam's inflow from a later row) is the previous build's.
 //! Inside a phase four groups (sign mu, then the hemisphere's first / second eta sign)
 //! share one r and theta order; one launch per level = r rank + theta rank + angle step,
-//! one thread per (shell, row, direction) solving its periodic phi ring exactly (cyclic
-//! bidiagonal: one pass for the closing value, one to write).
+//! one team per (shell, row, direction) solving its periodic phi ring exactly (cyclic
+//! bidiagonal: a scan of the cells' affine maps in their upwind neighbour).
 //! Space in deviation form: face = I_U + b (S_D - S_U) between swept cells (b = FvsB,
 //! frame B's), cut in the sweep so a face keeps half its upwind I and a cell's outflow
 //! corrections take at most half its inflow + source (FvCut, FvLow), ray_fv_nit ring
@@ -50,6 +50,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -60,7 +61,6 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_fv_sph.hpp"
-#include "rad_vet/closure/rays/sc_fv_sph.hpp"
 
 namespace radvet {
 
@@ -70,6 +70,8 @@ namespace {
 // the w neighbours below / above (as Real), the ring m, its GL weight wt, the mu edge
 // e_{m+1} = -1 + sum of the weights up to m
 constexpr int FA_NT = 12;
+// cut (iii) re-solves before the one-shot floor (FvFloor)
+constexpr int FV_FIX = 8;
 
 struct ScFvLoc {
   RadiationVet::ScIView vi;
@@ -206,27 +208,16 @@ struct ScFvLoc {
     return (nl >= 0) ? bs(nl,s,i,d) : bsr(m,s,i,d);
   }
   // the stored outflow value of (cell, d), f = 0 r, 1 theta, 2 phi face, 3 mu edge
-  // m + 1/2, 4 the w outflow edge: what the downstream side reads (in a ring solve: alpha)
+  // m + 1/2, 4 the w outflow edge: what the downstream side reads
   KOKKOS_INLINE_FUNCTION
   Real &Of(const int m, const int f, const int d, const int k, const int j,
            const int i) const {
     return st.V(m, f, d, k, j, i);
   }
-  KOKKOS_INLINE_FUNCTION
-  uint8_t &Ob(const int m, const int f, const int d, const int k, const int j,
-              const int i) const {
-    return st.C(m, f, d, k, j, i);
-  }
   // h of f (FvBeta: the upwind branch's dc/dx; the mu edge's per-unit-mu slope)
   KOKKOS_INLINE_FUNCTION
   Real H(const int d, const int f, const int code) const {
     return (code == 1 && f == 3) ? (at(d,11) - at(d,0))/(at(d,0) - at(d - nw,0)) : 0.5;
-  }
-  KOKKOS_INLINE_FUNCTION
-  Real Beta(const int m, const int f, const int d, const int k, const int j,
-            const int i) const {
-    const int b = Ob(m, f, d, k, j, i);
-    return FvBeta(b, H(d, f, b));
   }
   // a cell not swept yet in this sweep: I in place; at a build's first sweep (vgd_i holds
   // no earlier build) I^n (S where unstored)
@@ -367,81 +358,106 @@ struct ScFvLoc {
                      br[4]);
     }
   }
-  // the phi ring of (m, j, i) in direction d: nit iterations of (corrections at the
-  // iterate, cut, exact cyclic solve), then the stored faces; the ring's iterate lives in
-  // vi. Phi split into blocks: the block's segment is an open march from the upwind
-  // neighbour's kept outflow (Blk)
+  // the phi ring of (m, j, i) in direction d, one team (lanes over the ring cells; t: the
+  // position in sweep order): the inflow parts once, then nit iterations of (corrections
+  // at the iterate, cuts (i)-(iii), exact solve), then the stored faces; the ring's
+  // iterate lives in vi, each cell's alpha_f, beta_f in the team's scratch. Each cell is
+  // affine in its upwind neighbour, x_t = Q_t + P_t x_{t-1}: a scan of the composed maps
+  // (fixed tree order, in sweep order: a phi mirror maps it onto itself) gives x_t from
+  // the closing value x_{n3-1}. Phi split into blocks: an open march from the upwind
+  // neighbour's kept outflow (Blk, P_0 = 0)
   KOKKOS_INLINE_FUNCTION
-  void Ring(const int m, const int d, const int j, const int i) const {
+  void Ring(const TeamMember_t &tm, const ScrArray2D<Real> &w, const int m, const int d,
+            const int j, const int i) const {
     const Real xs = at(d,2);
     const int sx = (xs > 0.0) ? 1 : -1, k0 = (xs > 0.0) ? ks : ke;
     const Real fin = c3 ? 0.0 : Blk(m, 2, (xs > 0.0) ? 0 : 1, d, k0, j, i);
-    if (sw0) {
-      for (int k = ks; k <= ke; ++k) I(m, d, k, j, i) = Ip(m, d, k, j, i);
-    }
+    // w rows: 0 rin, 1 base, 2 sc, 3-7 a, 8-11 the scan's (P, Q) ping-pong, 12-16 alpha,
+    // 17-21 beta, 22 dk, 23 sum a alpha
+    Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+      const int k = Kn(k0, sx*t);
+      if (sw0) I(m, d, k, j, i) = Ip(m, d, k, j, i);
+      Real a[5];
+      Inflow(m, d, k, j, i, w(0,t), w(1,t), a, w(2,t));
+      for (int f = 0; f < 5; ++f) w(3+f,t) = a[f];
+    });
+    tm.team_barrier();
     for (int it = 0; it < nit; ++it) {
-      // c = alpha + beta x: (i) a face below x/2 at the iterate is a fraction face (x/2);
-      // (ii) sum a alpha^+ <= rin/2 (the positive alphas scaled): x >= rin/(2 den) >= 0
-      for (int k = ks; k <= ke; ++k) {
-        Real rin, base, a[5], sc, c[5], h[5];
+      // c = alpha + beta x: cuts (i)/(ii) at the iterate (FvCut)
+      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+        const int k = Kn(k0, sx*t);
+        Real a[5], c[5], h[5];
         int br[5];
-        Inflow(m, d, k, j, i, rin, base, a, sc);
-        Corr(m, d, k, j, i, sc, c, br);
-        for (int f = 0; f < 5; ++f) h[f] = H(d, f, br[f]);
-        FvCut(5, I(m, d, k, j, i), rin, a, h, c, br);
+        Corr(m, d, k, j, i, w(2,t), c, br);
         for (int f = 0; f < 5; ++f) {
-          Of(m, f, d, k, j, i) = c[f];
-          Ob(m, f, d, k, j, i) = static_cast<uint8_t>(br[f]);
+          h[f] = H(d, f, br[f]);
+          a[f] = w(3+f,t);
         }
-      }
-      // the exact cyclic solve (two marches: the closing value, then the ring; an open
-      // ring: one march); (iii) a face below x/2 at the solution becomes a fraction face,
-      // solved again
-      for (int fix = 0; fix <= 4*n3; ++fix) {
-        Real pp = 1.0, qq = 0.0, x = 0.0;
-        for (int pass = c3 ? 0 : 1; pass < 2; ++pass) {
-          int k = k0;
-          for (int t = 0; t < n3; ++t, k = Kn(k, sx)) {
-            Real rin, base, a[5], sc;
-            Inflow(m, d, k, j, i, rin, base, a, sc);
-            const int ku = Kn(k, -sx);
-            Real dk = base, dw = 0.0;
-            for (int f = 0; f < 5; ++f) {
-              dk += a[f]*(1.0 + Beta(m, f, d, k, j, i));
-              dw += a[f]*Of(m, f, d, k, j, i);
-            }
-            const bool op = !c3 && t == 0;
-            const Real c0 = rin - dw + a[2]*(op ? fin : Of(m, 2, d, ku, j, i));
-            const Real gb = op ? 0.0 : a[2]*(1.0 + Beta(m, 2, d, ku, j, i));
-            if (pass == 0) {
-              pp = gb*pp/dk;
-              qq = (c0 + gb*qq)/dk;
-            } else {
-              x = (c0 + gb*x)/dk;
-              I(m, d, k, j, i) = x;
-            }
+        FvCut(5, I(m, d, k, j, i), w(0,t), a, h, c, br);
+        for (int f = 0; f < 5; ++f) {
+          w(12+f,t) = c[f];
+          w(17+f,t) = FvBeta(br[f], h[f]);
+        }
+      });
+      tm.team_barrier();
+      // the exact solve; (iii) a value below x/2 at the solution becomes a fraction face,
+      // solved again; at pass FV_FIX the floor (FvFloor) instead, solved once: then every
+      // value >= x/2 by construction, so the passes are bounded
+      for (int fix = 0; fix <= FV_FIX; ++fix) {
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+          Real dk = w(1,t), dw = 0.0;
+          for (int f = 0; f < 5; ++f) dk += w(3+f,t)*(1.0 + w(17+f,t));
+          if (fix == FV_FIX) {
+            Real c[5], b[5];
+            for (int f = 0; f < 5; ++f) {c[f] = w(12+f,t); b[f] = w(17+f,t);}
+            FvFloor(5, 0.5*w(0,t)/dk, b, c);
+            for (int f = 0; f < 5; ++f) w(12+f,t) = c[f];
           }
-          if (pass == 0) x = (pp < 1.0) ? qq/(1.0 - pp) : qq;
+          for (int f = 0; f < 5; ++f) dw += w(3+f,t)*w(12+f,t);
+          w(22,t) = dk;
+          w(23,t) = dw;
+        });
+        tm.team_barrier();
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+          const int tu = (t > 0) ? t - 1 : n3 - 1;
+          const bool op = !c3 && t == 0;
+          const Real a2 = w(5,t), dk = w(22,t);
+          w(8,t) = op ? 0.0 : a2*(1.0 + w(19,tu))/dk;
+          w(9,t) = (w(0,t) - w(23,t) + a2*(op ? fin : w(14,tu)))/dk;
+        });
+        tm.team_barrier();
+        int src = 8;
+        for (int s = 1; s < n3; s *= 2, src = 18 - src) {   // (P, Q)_t o (P, Q)_{t-s}
+          Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+            const Real p = w(src,t), q = w(src+1,t);
+            w(18-src,t) = (t >= s) ? p*w(src,t-s) : p;
+            w(19-src,t) = (t >= s) ? q + p*w(src+1,t-s) : q;
+          });
+          tm.team_barrier();
         }
+        const Real pn = w(src,n3-1), qn = w(src+1,n3-1);
+        const Real xl = (pn < 1.0) ? qn/(1.0 - pn) : qn;
         int bad = 0;
-        for (int k = ks; k <= ke; ++k) {
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, n3), [&](const int t, int &nb) {
+          const Real x = w(src+1,t) + w(src,t)*xl;
+          I(m, d, Kn(k0, sx*t), j, i) = x;
           for (int f = 0; f < 5; ++f) {
-            if (FvLow(I(m, d, k, j, i), Beta(m, f, d, k, j, i), Of(m, f, d, k, j, i))) {
-              Of(m, f, d, k, j, i) = 0.0;
-              Ob(m, f, d, k, j, i) = 2;
-              ++bad;
+            if (FvLow(x, w(17+f,t), w(12+f,t))) {
+              w(12+f,t) = 0.0;
+              w(17+f,t) = -0.5;
+              ++nb;
             }
           }
-        }
+        }, bad);
+        tm.team_barrier();
         if (bad == 0) break;
       }
     }
-    for (int k = ks; k <= ke; ++k) {
+    Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n3), [&](const int t) {
+      const int k = Kn(k0, sx*t);
       const Real x = I(m, d, k, j, i);
-      for (int f = 0; f < 5; ++f) {
-        Of(m, f, d, k, j, i) += (1.0 + Beta(m, f, d, k, j, i))*x;
-      }
-    }
+      for (int f = 0; f < 5; ++f) Of(m, f, d, k, j, i) = w(12+f,t) + (1.0 + w(17+f,t))*x;
+    });
   }
   // this block's kept outflow row on its face hi along a (what the neighbour read)
   KOKKOS_INLINE_FUNCTION
@@ -851,6 +867,10 @@ void RadiationVet::ScSweepFvSphLocal() {
   auto rows = vgd_fva_rows;
   auto x1b = vgd_x1b;
   const int nst = vgd_nb1, nn = f.n2*f.n3;
+  // a ring per team: lanes over its cells (host: one)
+  const bool hs = std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace>;
+  const int ts = hs ? 1 : std::min(128, 32*((f.n3 + 31)/32));
+  const size_t scr = ScrArray2D<Real>::shmem_size(24, f.n3);
   // ray_fv_tol > 0: sweeps until the lagged rows change by at most tol (ray_fv_sweeps
   // at most), the same count on every rank
   for (int sw = 0; sw < vgd_fv_nsw; ++sw) {
@@ -881,16 +901,19 @@ void RadiationVet::ScSweepFvSphLocal() {
         ScFvsX1Take(up, lx, n);
       }
       for (int lv = 0; nh > 0 && lv < nsh + nh + ng - 2; ++lv) {
-        par_for("vet_fva_sweep", vgd_cur, 0, nmb - 1, 0, ng - 1, 0, nh - 1, 0, 1,
-        KOKKOS_LAMBDA(const int m, const int t, const int jr, const int br) {
-          const int ir = lv - t - jr, nr = rows(2*m + p,0);
+        // one team per (block, step, theta rank, branch): its phi ring
+        AthFor("vet_fva_sweep", Kokkos::TeamPolicy<>(vgd_cur, nmb*ng*nh*2, ts)
+               .set_scratch_size(0, Kokkos::PerTeam(scr)),
+        KOKKOS_LAMBDA(const TeamMember_t &tm) {
+          const int l = tm.league_rank(), br = l % 2, jr = (l/2) % nh, t = (l/(2*nh)) % ng;
+          const int m = l/(2*nh*ng), ir = lv - t - jr, nr = rows(2*m + p,0);
           const int d = gd(c,t,br);
           if (ir < 0 || ir >= nsh || d < 0 || jr >= nr || f.Lx(m) != lx) return;
           const int i0 = f.is + f.I0(m, f.cg);
           const int i = (f.at(d,0) > 0.0) ? i0 + ir : f.ie - ir;
           if (i < i0 || i > f.ie) return;
           const int j = rows(2*m + p,1 + ((f.at(d,1) > 0.0) ? jr : nr - 1 - jr));
-          f.Ring(m, d, j, i);
+          f.Ring(tm, ScrArray2D<Real>(tm.team_scratch(0), 24, f.n3), m, d, j, i);
         });
       }
       }
