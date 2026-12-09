@@ -689,6 +689,12 @@ void RadiationVet::ScSweepFvSph() {
   // function of the restart state
   const int ns = 2*(f.n2 + f.n3);
   bool first = (vgd_fvs_n == 0) || (f.tna && pm->time != vgd_fvs_t);
+  // rows per build kind (a fresh start's closure redo alternates steady and accept
+  // builds): a build reads its own kind's last rows of this step (else remade)
+  const int kd = (f.td.q > 0.0) ? 1 : 0;
+  if (kd != vgd_fvs_kd) std::swap(vgd_fvs_lg, vgd_fvs_lk);
+  vgd_fvs_kd = kd;
+  if (first) vgd_fvs_lk = DvceArray4D<Real>();
   if (vgd_fvs_lg.extent_int(0) != nmb || vgd_fvs_lg.extent_int(2) != f.ie + 1) {
     Kokkos::realloc(vgd_fvs_lg, nmb, ns, f.ie + 1, n);
     first = true;
