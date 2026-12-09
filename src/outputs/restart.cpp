@@ -501,7 +501,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // int32 have, int32 nch, Real pred2_dt, Real dt_prev, Real vprev
   const int nt2 = (pradvet != nullptr) ? pradvet->Time2RstNch() : 0;
   // with independent I/O its channels' boxes (radvet::RstBox): every window packed once
-  // more and scanned on the device for the cells other than +0 and other than -1 (the
+  // more and scanned on the host for the cells other than +0 and other than -1 (the
   // smaller box wins), over every MeshBlock; t2o: a channel's offset in the record
   // (Reals), nt2s: the whole slabs the boxes fill
   constexpr std::uint64_t kM1 = 0xBFF0000000000000;   // (the bits of -1.0)
@@ -510,47 +510,43 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   std::vector<IOWrapperSizeT> t2o;
   int nt2s = nt2;
   if (nt2 > 0 && !IOWrapper::collective) {
-    const int nw = outarray_vett.extent_int(1), n1 = nout1;
+    const int nw = outarray_vett.extent_int(1);
     const bool st = outarray_vett.extent_int(0) < pm->nmb_thisrank || nw < nt2;
     std::vector<int> bh(12*nt2);
     for (int q = 0; q < 12*nt2; ++q) bh[q] = (q % 6 < 3) ? (1 << 30) : 1;   // lo, -hi
-    DvceArray1D<int> bd("rst-t2box", 12*nt2);
-    Kokkos::deep_copy(bd, HostArray1D<int>(bh.data(), 12*nt2));
     for (int m = 0; m < pm->nmb_thisrank; ++m) {
       for (int w0 = 0; w0 < nt2; w0 += nw) {
-        DvceArray5D<Real> t(outarray_vett.data(), 1, nw, nout3, nout2, nout1);
         if (st) {
+          DvceArray5D<Real> t(outarray_vett.data(), 1, nw, nout3, nout2, nout1);
           Kokkos::deep_copy(DevExeSpace(), t, 0.0);
           pradvet->Time2RstPack(t, 1, m, w0);
+          Kokkos::fence();
         }
-        const std::uint64_t m1 = kM1;
-        par_for("rst_t2box", DevExeSpace(), 0, std::min(nw, nt2 - w0) - 1, 0, nout3 - 1,
-                0, nout2 - 1,
-        KOKKOS_LAMBDA(const int c, const int k, const int j) {
-          int a[2] = {n1, n1}, b[2] = {-1, -1};
-          for (int i = 0; i < n1; ++i) {
-            const std::uint64_t u = Kokkos::bit_cast<std::uint64_t>(t(0,c,k,j,i));
-            for (int f = 0; f < 2; ++f) {
-              if (u != (f ? m1 : 0)) {
-                a[f] = Kokkos::min(a[f], i);
-                b[f] = i;
-              }
-            }
-          }
+        const std::uint64_t *u = reinterpret_cast<const std::uint64_t *>(
+            outarray_vett.data());
+        Kokkos::parallel_for("rst_t2box", Kokkos::MDRangePolicy<Kokkos::
+            DefaultHostExecutionSpace, Kokkos::Rank<3>>({0, 0, 0},
+            {std::min(nw, nt2 - w0), nout3, nout2}),
+        [&](const int c, const int k, const int j) {
+          const std::uint64_t *r = u + ((static_cast<IOWrapperSizeT>(c)*nout3 + k)*
+                                        nout2 + j)*nout1;
           for (int f = 0; f < 2; ++f) {
-            int *q = &bd(12*(w0 + c) + 6*f);
-            if (b[f] < 0) continue;
+            const std::uint64_t v = f ? kM1 : 0;
+            int a = 0, b = nout1 - 1;
+            while (a <= b && r[a] == v) ++a;
+            while (b >= a && r[b] == v) --b;
+            if (a > b) continue;
+            int *q = &bh[12*(w0 + c) + 6*f];
             Kokkos::atomic_min(q, k);
             Kokkos::atomic_min(q + 1, j);
-            Kokkos::atomic_min(q + 2, a[f]);
+            Kokkos::atomic_min(q + 2, a);
             Kokkos::atomic_min(q + 3, -k);
             Kokkos::atomic_min(q + 4, -j);
-            Kokkos::atomic_min(q + 5, -b[f]);
+            Kokkos::atomic_min(q + 5, -b);
           }
         });
       }
     }
-    Kokkos::deep_copy(HostArray1D<int>(bh.data(), 12*nt2), bd);
 #if MPI_PARALLEL_ENABLED
     if (!out_params.single_file_per_rank) {
       MPI_Allreduce(MPI_IN_PLACE, bh.data(), 12*nt2, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
