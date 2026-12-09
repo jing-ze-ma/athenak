@@ -1,15 +1,15 @@
-| deck | arm | rc/FATAL/CLEAN WARNING | FVBUILDS builds (all) | of which cyc 0 / >=1 | ray_fv sweep lines cyc 0 | cyc >=1 | cyc 20-29 | tol not met (WARNING lines) cyc 0 / >=1 | first-step redos, last line | builds checked | fenced sweeps s | s per cycle 20-29 | main loop s |
+| deck | arm | rc/FATAL/CLEAN WARNING | FVBUILDS builds (all) | of which cyc 0 / >=1 | ray_fv sweep lines cyc 0 | cyc >=1 | cyc 20-29 | tol not met (WARNING lines) cyc 0 / >=1 | first-step redos, last line | builds checked | fenced sweeps s | median s per cycle 20-28 (the last elapsed line includes the final dumps) | main loop s before the final outputs |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| bsg | SC | 0/0/0 | 80 | 22 / 58 | 0 | 0 | 0 | 0 / 0 | 8: 7: end state's moments change 3.432e-04 | 66 | 1.013608275 | 0.224 | 7.9 |
-| bsg | B0 | 0/0/0 | 0 | 0 / 0 | 355 | 162 | 40 | 42 / 4 | 21: 20: end state's moments change 1.038e-01 (NOT settled after 20 redos, kept) | 74 | 22.632852897 | 0.872 | 52.1 |
-| bsg | B1 | 0/0/0 | 114 | 56 / 58 | 355 | 120 | 28 | 37 / 4 | 21: 20: end state's moments change 9.802e-02 (NOT settled after 20 redos, kept) | 74 | 18.522771062 | 0.577 | 47.3 |
-| bsg | B1t0 | 0/0/0 | 128 | 70 / 58 | 69 | 58 | 20 | 0 / 0 | 21: 20: end state's moments change 4.547e-02 (NOT settled after 20 redos, kept) | 88 | 14.413349751 | 0.531 | 28.2 |
-| bsg | B1o1 | 0/0/0 | 88 | 30 / 58 | 53 | 103 | 29 | 1 / 1 | 11: 10: end state's moments change 6.720e-04 | 68 | 7.557169985 | 0.447 | 16.5 |
-| one | SC | 0/0/0 | 80 | 22 / 58 | 0 | 0 | 0 | 0 / 0 | 8: 7: end state's moments change 3.432e-04 | 66 | 0.822303448 | 0.303 | 8.1 |
-| one | B0 | 0/0/0 | 0 | 0 / 0 | 330 | 141 | 35 | 8 / 0 | 21: 20: end state's moments change 6.591e-02 (NOT settled after 20 redos, kept) | 74 | 21.167224864 | 0.664 | 55.2 |
-| one | B1 | 0/0/0 | 114 | 56 / 58 | 329 | 112 | 27 | 21 / 0 | 21: 20: end state's moments change 4.922e-02 (NOT settled after 20 redos, kept) | 74 | 19.088966623 | 0.604 | 51.1 |
-| one | B1t0 | 0/0/0 | 122 | 64 / 58 | 63 | 58 | 20 | 0 / 0 | 21: 20: end state's moments change 1.953e-02 (NOT settled after 20 redos, kept) | 82 | 15.939313758 | 0.553 | 28.0 |
-| one | B1o1 | 0/0/0 | 88 | 30 / 58 | 44 | 97 | 28 | 0 / 0 | 11: 10: end state's moments change 7.548e-04 | 68 | 8.691561792 | 0.419 | 17.4 |
+| bsg | SC | 0/0/0 | 80 | 22 / 58 | 0 | 0 | 0 | 0 / 0 | 8: 7: end state's moments change 3.432e-04 | 66 | 1.013608275 | 0.198 | 7.6 |
+| bsg | B0 | 0/0/0 | 0 | 0 / 0 | 355 | 162 | 40 | 42 / 4 | 21: 20: end state's moments change 1.038e-01 (NOT settled after 20 redos, kept) | 74 | 22.632852897 | 0.623 | 51.9 |
+| bsg | B1 | 0/0/0 | 114 | 56 / 58 | 355 | 120 | 28 | 37 / 4 | 21: 20: end state's moments change 9.802e-02 (NOT settled after 20 redos, kept) | 74 | 18.522771062 | 0.559 | 47.1 |
+| bsg | B1t0 | 0/0/0 | 128 | 70 / 58 | 69 | 58 | 20 | 0 / 0 | 21: 20: end state's moments change 4.547e-02 (NOT settled after 20 redos, kept) | 88 | 14.413349751 | 0.507 | 28.1 |
+| bsg | B1o1 | 0/0/0 | 88 | 30 / 58 | 53 | 103 | 29 | 1 / 1 | 11: 10: end state's moments change 6.720e-04 | 68 | 7.557169985 | 0.373 | 16.3 |
+| one | SC | 0/0/0 | 80 | 22 / 58 | 0 | 0 | 0 | 0 / 0 | 8: 7: end state's moments change 3.432e-04 | 66 | 0.822303448 | 0.194 | 7.9 |
+| one | B0 | 0/0/0 | 0 | 0 / 0 | 330 | 141 | 35 | 8 / 0 | 21: 20: end state's moments change 6.591e-02 (NOT settled after 20 redos, kept) | 74 | 21.167224864 | 0.604 | 55.0 |
+| one | B1 | 0/0/0 | 114 | 56 / 58 | 329 | 112 | 27 | 21 / 0 | 21: 20: end state's moments change 4.922e-02 (NOT settled after 20 redos, kept) | 74 | 19.088966623 | 0.596 | 50.9 |
+| one | B1t0 | 0/0/0 | 122 | 64 / 58 | 63 | 58 | 20 | 0 / 0 | 21: 20: end state's moments change 1.953e-02 (NOT settled after 20 redos, kept) | 82 | 15.939313758 | 0.529 | 27.8 |
+| one | B1o1 | 0/0/0 | 88 | 30 / 58 | 44 | 97 | 28 | 0 / 0 | 11: 10: end state's moments change 7.548e-04 | 68 | 8.691561792 | 0.409 | 17.3 |
 
 | deck | arm | time | L_int | L_mid | L_top | Lz_rflx |
 |---|---|---|---|---|---|---|
