@@ -143,13 +143,14 @@ struct ScFvSph {
   bool In(const int m, const int k, const int j, const int i) const {
     return k >= ks && k <= ke && j >= js && j <= je && i >= is + I0(m) && i <= ie;
   }
-  // o2: the limited slope / 2 of psi = I - S on the outflow face hi along a of cell
-  // (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU when U's
-  // far face also flows into U), D across the face at the iterate (Ip); none across a
-  // seam, block or x1 face
+  // o2: the limited slope / 2 of psi = I - b2 S (b2 = 2 FvsB) on the outflow face hi along
+  // a of cell (m, k, j, i) (ps: its psi at the iterate): U, UU upwind inside the block (UU
+  // when U's far face also flows into U), D across the face at the iterate (Ip); none
+  // across a seam, block or x1 face
   KOKKOS_INLINE_FUNCTION
   Real Slope(const int m, const int d, const Real nv[3], const int a, const int hi,
-             const int k, const int j, const int i, const Real ps, int &br) const {
+             const int k, const int j, const int i, const Real ps, const Real b2,
+             int &br) const {
     const int s = 2*hi - 1, dk = (a == 2)*s, dj = (a == 1)*s, di = (a == 0)*s;
     const int sk = (a == 2)*(s < 0), sj = (a == 1)*(s < 0), si = (a == 0)*(s < 0);
     br = 0;
@@ -159,7 +160,7 @@ struct ScFvSph {
       return 0.0;
     }
     ChiS(m, nv, k - dk, j - dj, i - di, chi, sc);
-    const Real pu = I(m, d, k - dk, j - dj, i - di) - sc;
+    const Real pu = I(m, d, k - dk, j - dj, i - di) - b2*sc;
     FvsArea(*px, gt, a, m, k - dk + sk, j - dj + sj, i - di + si, fa);
     const bool ha = In(m, k - 2*dk, j - 2*dj, i - 2*di) &&
                     s*NdotA(nv[0], nv[1], nv[2], fa) > 0.0;
@@ -167,11 +168,11 @@ struct ScFvSph {
     Real puu = 0.0, pd = 0.0;
     if (ha) {
       ChiS(m, nv, k - 2*dk, j - 2*dj, i - 2*di, chi, sc);
-      puu = I(m, d, k - 2*dk, j - 2*dj, i - 2*di) - sc;
+      puu = I(m, d, k - 2*dk, j - 2*dj, i - 2*di) - b2*sc;
     }
     if (hd) {
       ChiS(m, nv, k + dk, j + dj, i + di, chi, sc);
-      pd = Ip(m, d, k + dk, j + dj, i + di, sc) - sc;
+      pd = Ip(m, d, k + dk, j + dj, i + di, sc) - b2*sc;
     }
     return 0.5*FvLim(ps - pu, pu - puu, ha, pd - ps, hd, br);
   }
@@ -188,8 +189,8 @@ struct ScFvSph {
   // faces first order; an outflow face where S falls is max(I + b ds, I/2): solved by
   // switching those faces to I/2 while I < 2 b |ds| (I only falls, at most 6 switches).
   // o2 (second order, the shared cut and solve, Out): num = source + inflow (the upwind
-  // stored face values), den = V (q + chi), the outflow faces in o: c = (S_D - S)/2 + the
-  // limited slope / 2, face = x where no swept D (x1 faces, the cut, the top)
+  // stored face values), den = V (q + chi), the outflow faces in o: c = b (S_D - S) + the
+  // limited slope / 2 (b = FvsB), face = x where no swept D (x1 faces, the cut, the top)
   KOKKOS_INLINE_FUNCTION
   void Cell(const int m, const int d, const int k, const int j, const int i, Real &num,
             Real &den, Real &ab, FvsOut *o = nullptr) const {
@@ -222,9 +223,10 @@ struct ScFvSph {
         if (sw) ChiS(m, nv, ik, ij, inb, chn, sn);
         const Real dx = x.dxf[a](m,kf,jf,i_f);
         if (!(f < 0.0) && o2) {
-          Real c = (sw && f > 0.0) ? 0.5*(sn - s0) : 0.0;
+          const Real b2 = (sw && f > 0.0) ? 2.0*FvsB(chi, chn, dx) : 0.0;
+          Real c = (sw && f > 0.0) ? 0.5*b2*(sn - s0) : 0.0;
           int br = 0;
-          if (sw && f > 0.0) c += Slope(m, d, nv, a, hi, k, j, i, o->x - s0, br);
+          if (sw && f > 0.0) c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, br);
           o->a[o->no] = f;
           o->c[o->no] = c;
           o->h[o->no] = 0.5;

@@ -26,10 +26,10 @@
 //! share one r and theta order; one launch per level = r rank + theta rank + angle step,
 //! one thread per (shell, row, direction) solving its periodic phi ring exactly (cyclic
 //! bidiagonal: one pass for the closing value, one to write).
-//! Space in deviation form: face = I_U + rho_U (S_D - S_U)/2 between swept cells, rho of
-//! the upwind cell (uint8, k/255: both sides read the same value) cut in the sweep so a
-//! face keeps half its upwind I and a cell's outflow corrections take at most half its
-//! inflow + source (FVHOLO sweep3 rules), ray_fv_nit ring iterations; angle edges upwind.
+//! Space in deviation form: face = I_U + b (S_D - S_U) between swept cells (b = FvsB,
+//! frame B's), cut in the sweep so a face keeps half its upwind I and a cell's outflow
+//! corrections take at most half its inflow + source (FvCut, FvLow), ray_fv_nit ring
+//! iterations; second order: rays/sc_fv_sph.hpp.
 //! Doppler: chi Gamma, S Gamma^-4 (Gamma of the local n in the gas's local beta).
 //! Lateral MeshBlocks: a block face is a lagged link (the neighbour's stored outflow of
 //! the last sweep: Blk); the phi ring of a block that is not the whole ring is an open
@@ -72,6 +72,7 @@ struct ScFvLoc {
   RadiationVet::ScTdK td;
   DvceArray5D<Real> cs, iw, bf;
   DvceArray2D<Real> at, x1f, x2f, x3f, x2v, x3v;
+  DvceArray4D<Real> dxf[3];   // (SolveArgs dxf: the cell-centre distances across faces)
   RadiationVet::ScTdK tn;   // I^n (tna: made)
   FvStore st;   // the stored outflow values (Of) and the ring solve's beta codes (Ob)
   DvceArray4D<Real> lg;   // (3 m + slot, k, i - is, d): the rows lagged links read (Of 1)
@@ -116,6 +117,12 @@ struct ScFvLoc {
   Real Sd(const int m, const int d, const int k, const int j, const int i) const {
     const Real g = Gam(m, d, k, j, i);
     return Cs(m, 1, k, j, i)/SQR(SQR(g));
+  }
+  // 2 FvsB of the face (kf, jf, i_f) along a between a cell (chi c) and D (k, j, i)
+  KOKKOS_INLINE_FUNCTION
+  Real B2(const int m, const int d, const int a, const Real c, const int k, const int j,
+          const int i, const int kf, const int jf, const int i_f) const {
+    return 2.0*FvsB(c, Cs(m, 0, k, j, i)*Gam(m, d, k, j, i), dxf[a](m,kf,jf,i_f));
   }
   KOKKOS_INLINE_FUNCTION
   bool Swept(const int i) const {return i >= is + i0 && i <= ie;}
@@ -271,50 +278,57 @@ struct ScFvLoc {
     if (vl > 0.0) rin += vl*Of(m, 4, static_cast<int>(at(d,7)), k, j, i);
   }
   // the outflow corrections c[f] (face = x + c) of (m, k, j, i), d at the iterate x (in
-  // place): b (S_D - S_c) + sig/2 on the faces (sig limited on psi = I - S, ray_fv_o2s),
+  // place): b (S_D - S_c) + sig/2 on the faces (b = FvsB, 0 without a D; sig limited on
+  // psi = I - 2 b S, ray_fv_o2s),
   // the limited per-unit-mu slope to the mu edge and sig/2 on I along w (ray_fv_o2a); br:
   // 1 where the limiter took the upwind branch (linear in x, Beta), else frozen at the
   // iterate. Across a block face U, UU and D are not available (D's S is the band's)
   KOKKOS_INLINE_FUNCTION
   void Corr(const int m, const int d, const int k, const int j, const int i,
             const Real sc, Real c[5], int br[5]) const {
-    const Real u = at(d,0), et = at(d,1), xs = at(d,2), x = I(m, d, k, j, i), ps = x - sc;
+    const Real u = at(d,0), et = at(d,1), xs = at(d,2), x = I(m, d, k, j, i);
+    const Real ch = Cs(m, 0, k, j, i)*Gam(m, d, k, j, i);
     for (int f = 0; f < 5; ++f) {c[f] = 0.0; br[f] = 0;}
     // r
     const int sr = (u > 0.0) ? 1 : -1, iu = i - sr, iuu = i - 2*sr, idn = i + sr;
     const bool hd = Swept(idn), ha = Swept(iuu);
-    if (hd) c[0] = 0.5*(Sd(m, d, k, j, idn) - sc);
+    Real b2 = hd ? B2(m, d, 0, ch, k, j, idn, k, j, i + (sr > 0)) : 0.0, ps = x - b2*sc;
+    if (hd) c[0] = 0.5*b2*(Sd(m, d, k, j, idn) - sc);
     if (o2s && Swept(iu)) {
-      const Real pu = I(m, d, k, j, iu) - Sd(m, d, k, j, iu);
-      c[0] += 0.5*FvLim(ps - pu, ha ? pu - I(m, d, k, j, iuu) + Sd(m, d, k, j, iuu) : 0.0,
-                      ha, hd ? Ip(m, d, k, j, idn) - Sd(m, d, k, j, idn) - ps : 0.0, hd,
-                      br[0]);
+      const Real pu = I(m, d, k, j, iu) - b2*Sd(m, d, k, j, iu);
+      const Real puu = ha ? I(m, d, k, j, iuu) - b2*Sd(m, d, k, j, iuu) : 0.0;
+      const Real pd = hd ? Ip(m, d, k, j, idn) - b2*Sd(m, d, k, j, idn) : 0.0;
+      c[0] += 0.5*FvLim(ps - pu, ha ? pu - puu : 0.0, ha, hd ? pd - ps : 0.0, hd, br[0]);
     }
     // theta (a lagged upwind row: its previous I)
     const int ot = (et > 0.0) ? 1 : 0, ju = Jn(j, 1 - ot), jd = Jn(j, ot);
     const int jg = (jd < 0 && Bf(m, 1, ot, k, j)) ? j + 2*ot - 1 : jd;
-    if (jg >= 0) c[1] = 0.5*(Sd(m, d, k, jg, i) - sc);
+    b2 = (jg >= 0) ? B2(m, d, 1, ch, k, jg, i, k, j + ot, i) : 0.0;
+    ps = x - b2*sc;
+    if (jg >= 0) c[1] = 0.5*b2*(Sd(m, d, k, jg, i) - sc);
     if (o2s && ju >= 0) {
       const int juu = Jn(ju, 1 - ot);
       const bool hu = juu >= 0;
       const Real pu = (Lagged(m, ju, j, et) ? Ip(m, d, k, ju, i) : I(m, d, k, ju, i)) -
-                      Sd(m, d, k, ju, i);
+                      b2*Sd(m, d, k, ju, i);
       const Real puu = hu ? (Lagged(m, juu, j, et) ? Ip(m, d, k, juu, i)
                                                    : I(m, d, k, juu, i)) -
-                            Sd(m, d, k, juu, i) : 0.0;
+                            b2*Sd(m, d, k, juu, i) : 0.0;
       c[1] += 0.5*FvLim(ps - pu, pu - puu, hu,
-                      (jd >= 0) ? Ip(m, d, k, jd, i) - Sd(m, d, k, jd, i) - ps : 0.0,
+                      (jd >= 0) ? Ip(m, d, k, jd, i) - b2*Sd(m, d, k, jd, i) - ps : 0.0,
                       jd >= 0, br[1]);
     }
     // phi (the ring iterate)
     const int sx = (xs > 0.0) ? 1 : -1, ku = Kn(k, -sx), kuu = Kn(k, -2*sx), kd = Kn(k, sx);
-    c[2] = 0.5*(Sd(m, d, kd, j, i) - sc);
+    b2 = B2(m, d, 2, ch, kd, j, i, k + (sx > 0), j, i);
+    ps = x - b2*sc;
+    c[2] = 0.5*b2*(Sd(m, d, kd, j, i) - sc);
     if (o2s && (n3 > 2 || !c3) && Kin(ku)) {
       const bool hu = Kin(kuu), hn = Kin(kd);
-      const Real pu = I(m, d, ku, j, i) - Sd(m, d, ku, j, i);
-      c[2] += 0.5*FvLim(ps - pu, hu ? pu - I(m, d, kuu, j, i) + Sd(m, d, kuu, j, i) : 0.0,
-                      hu, hn ? I(m, d, kd, j, i) - Sd(m, d, kd, j, i) - ps : 0.0, hn,
-                      br[2]);
+      const Real pu = I(m, d, ku, j, i) - b2*Sd(m, d, ku, j, i);
+      const Real puu = hu ? I(m, d, kuu, j, i) - b2*Sd(m, d, kuu, j, i) : 0.0;
+      const Real pd = hn ? I(m, d, kd, j, i) - b2*Sd(m, d, kd, j, i) : 0.0;
+      c[2] += 0.5*FvLim(ps - pu, hu ? pu - puu : 0.0, hu, hn ? pd - ps : 0.0, hn, br[2]);
     }
     // mu edge m + 1/2 (GL nodes: per unit mu; edge e_{m+1} = -1 + sum of the weights)
     const int mr = static_cast<int>(at(d,9));
@@ -714,6 +728,8 @@ void RadiationVet::ScFvLocMake(void *pf) {
   f.x3f = pmy_pack->pcoord->xx3f;
   f.x2v = pmy_pack->pcoord->x2v;
   f.x3v = pmy_pack->pcoord->x3v;
+  const SolveArgs xa = MakeArgs();
+  for (int a = 0; a < 3; ++a) f.dxf[a] = xa.dxf[a];
   f.is = indcs.is; f.ie = indcs.ie; f.js = indcs.js; f.je = indcs.je;
   f.ks = indcs.ks; f.ke = indcs.ke;
   f.n2 = indcs.nx2; f.n3 = indcs.nx3;

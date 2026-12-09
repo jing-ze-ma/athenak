@@ -35,12 +35,18 @@ Real FvsBudget(const SolveArgs &x, const int m, const int k, const int j, const 
   return 2.0*x.vol(m,k,j,i)*chi*s/a;
 }
 
-// b of a face (U upwind, D downwind; ds = S_D - S_U, gu = FvsBudget of U)
+// b = (1 - w)/2 of a face (U upwind, D downwind): the thin share w = 1/(1 + t + t^2)
+KOKKOS_INLINE_FUNCTION
+Real FvsB(const Real chiu, const Real chid, const Real dx) {
+  const Real t = 5.0*fmin(chiu, chid)*dx, t2 = t + t*t;
+  return 0.5*t2/(1.0 + t2);
+}
+
+// first order: FvsB capped where S rises (ds = S_D - S_U, gu = FvsBudget of U)
 KOKKOS_INLINE_FUNCTION
 Real FvsShare(const Real chiu, const Real chid, const Real dx, const Real ds,
               const Real gu) {
-  const Real t = 5.0*fmin(chiu, chid)*dx, t2 = t + t*t;
-  const Real b = 0.5*t2/(1.0 + t2);
+  const Real b = FvsB(chiu, chid, dx);
   return (ds > 0.0) ? fmin(b, 0.5*gu/ds) : b;
 }
 
@@ -138,7 +144,10 @@ Real FvsFace(const Real iu, const Real b, const Real ds) {
   return fmax(iu + b*ds, 0.5*iu);
 }
 
-// Second order (ray_fv_o2s / o2a, stag2/fv2nd/RECIPE.md), both frames. An outflow value
+// Second order (ray_fv_o2s / o2a, stag2/fv2nd/RECIPE.md), both frames. A face's S term
+// is b (S_D - S), b = FvsB (0 without a D: thin faces upwind, thick ones centred S, as
+// first order), its slope sig/2 on psi = I - 2 b S, so face = (I + I_D)/2 + O(dx^2) for
+// any b and psi is uniform in a uniform field. An outflow value
 // of a cell is x + c, x its I, c = alpha + beta x: beta = h where the limiter took its
 // upwind branch (code 1), -1/2 on a fraction face x/2 (code 2), else 0 (frozen at the
 // iterate). FVCPP2's limiter: sig = minmod(dl, 2 m), m the larger available of dll (ha),
