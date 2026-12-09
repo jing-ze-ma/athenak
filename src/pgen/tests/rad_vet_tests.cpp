@@ -46,12 +46,15 @@
 #include <math.h>
 
 #include <algorithm>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "parameter_input.hpp"
 #include "coordinates/cell_locations.hpp"
+#include "coordinates/coordinates.hpp"
 #include "mesh/mesh.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
@@ -484,6 +487,54 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     if (restart) return;
     auto uh = pmbp->phydro->u0;
     int nx2 = indcs.nx2, nx3 = indcs.nx3;
+    // clump_file (read only when named; spherical polar): lines x y z a chi, balls of
+    // radius a, edge blob_edge, density chi clump_scale on bg_rho, cell averages over
+    // 2^3 Gauss points; a core of blob_rho, blob_temp at r < clump_core
+    if (pin->DoesParameterExist("problem","clump_file")) {
+      std::ifstream fi(pin->GetString("problem","clump_file"));
+      std::vector<Real> q;
+      for (Real z; fi >> z;) q.push_back(z);
+      const int nc = static_cast<int>(q.size())/5;
+      DualArray1D<Real> cl("vet_clumps", 5*nc + 1);
+      for (int n = 0; n < 5*nc; ++n) cl.h_view(n) = q[n];
+      cl.template modify<HostMemSpace>();
+      cl.template sync<DevExeSpace>();
+      const Real sc = pin->GetReal("problem","clump_scale");
+      const Real rcore = pin->GetReal("problem","clump_core");
+      auto f1 = pmbp->pcoord->xx1f;
+      if (global_variable::my_rank == 0) std::cout << "hot_blob: " << nc << " clumps\n";
+      par_for("vet_clump_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
+      KOKKOS_LAMBDA(int m, int k, int j, int i) {
+        const auto &z = size.d_view(m);
+        const Real x2v = CellCenterX(j-js, nx2, z.x2min, z.x2max);
+        const Real x3v = CellCenterX(k-ks, nx3, z.x3min, z.x3max);
+        const Real h = 0.5/sqrt(3.0);
+        Real sd = 0.0, sv = 0.0;
+        for (int g = 0; g < 8; ++g) {
+          const Real r = 0.5*(f1(m,i) + f1(m,i+1)) +
+                         ((g & 1) ? h : -h)*(f1(m,i+1) - f1(m,i));
+          const Real t = x2v + ((g & 2) ? h : -h)*z.dx2, p = x3v + ((g & 4) ? h : -h)*z.dx3;
+          const Real dv = r*r*fabs(sin(t));
+          Real c = 0.0;
+          for (int n = 0; n < nc; ++n) {
+            const Real *b = &cl.d_view(5*n);
+            const Real e = sqrt(SQR(r*sin(t)*cos(p) - b[0]) + SQR(r*sin(t)*sin(p) - b[1]) +
+                                SQR(r*cos(t) - b[2]))/b[3];
+            c += b[4]*0.5*(1.0 - tanh((e - 1.0)/ew));
+          }
+          sd += c*dv;
+          sv += dv;
+        }
+        const bool in = 0.5*(f1(m,i) + f1(m,i+1)) < rcore;
+        const Real d = in ? rc : rb + sc*sd/sv, t = in ? tc : tb;
+        uh(m,IDN,k,j,i) = d;
+        uh(m,IM1,k,j,i) = uh(m,IM2,k,j,i) = uh(m,IM3,k,j,i) = 0.0;
+        uh(m,IEN,k,j,i) = d*t/gm1;
+        u0(m,radvet::VET_E,k,j,i) = fmax(ar*t*t*t*t, efl);
+        for (int n = 1; n < 4; ++n) u0(m,radvet::VET_E+n,k,j,i) = 0.0;
+      });
+      return;
+    }
     par_for("vet_hotblob_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real x1v = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
