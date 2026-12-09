@@ -11,6 +11,7 @@
 //!  calls into: rad_vet_init.cpp, rays/sc_cs_setup.cpp, rays/sc_directions.cpp,
 //!    rays/sc_sph_globalband.cpp, rays/sc_sph_walls.cpp, rays/sc_tables.cpp
 
+#include <cstdio>
 #include <math.h>
 
 #include <algorithm>
@@ -303,6 +304,24 @@ void RadiationVet::ScInit() {
     for (int q = 0; q < 4*vet_nray; ++q) {vgd_base[q] = ah(q/4, q%4);}
   } else {
     ScBuildSet(vgd_base);
+  }
+  // FVPHYS study: env FVP_ROT = "a,b,c,d" turns the whole set by that unit quaternion
+  if (const char *ev = std::getenv("FVP_ROT")) {
+    double a = 1.0, b = 0.0, c = 0.0, d = 0.0;
+    if (std::sscanf(ev, "%lf,%lf,%lf,%lf", &a, &b, &c, &d) != 4) ScFatal("FVP_ROT");
+    const double r[9] = {1 - 2*(c*c + d*d), 2*(b*c - a*d), 2*(b*d + a*c),
+                         2*(b*c + a*d), 1 - 2*(b*b + d*d), 2*(c*d - a*b),
+                         2*(b*d - a*c), 2*(c*d + a*b), 1 - 2*(b*b + c*c)};
+    for (size_t q = 0; q < vgd_base.size()/4; ++q) {
+      const double v[3] = {vgd_base[4*q], vgd_base[4*q+1], vgd_base[4*q+2]};
+      for (int k = 0; k < 3; ++k) {
+        vgd_base[4*q+k] = r[3*k]*v[0] + r[3*k+1]*v[1] + r[3*k+2]*v[2];
+      }
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "FVP_ROT " << ev << ": first direction " << vgd_base[0] << " "
+                << vgd_base[1] << " " << vgd_base[2] << std::endl;
+    }
   }
   // the set's image under (x, y, z) -> (c x - t s y, s x + t c y, tz z): a turn about z
   // (t = 1), a meridian mirror (t = -1) or the equatorial mirror (tz = -1); -1 where
