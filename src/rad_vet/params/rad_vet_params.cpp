@@ -463,6 +463,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
+    // thin_share_tau (read only when named; study): ThinShare
+    if (pin->DoesParameterExist("rad_vet","thin_share_tau")) {
+      cln_wtau = pin->GetReal("rad_vet","thin_share_tau");
+    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass

@@ -112,7 +112,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // faces' mean w; its momentum is not exact (the thin-share exception);
       // sph phi's L_z: lz_spin, as cs)
       if (!x.cub) {   // (sph and the slab)
-        const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+        const Real w = ThinShare(x, m, k, j, i);
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
         // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
         // faces, the other face's energy flux; not c E g of a lagged g)
@@ -175,7 +175,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     // included)
     const Real dq = dl/(v*rc*dd);
     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
-    const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+    const Real w = ThinShare(x, m, k, j, i);
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {

@@ -252,6 +252,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.hin = vgd_hin;
   x.use_beam = (ibm_n > 0);
   x.feedback = cln_feedback;
+  x.wtau = cln_wtau;
   x.vzero = cln_vzero;
   x.hi = false;
   x.mcl = false;

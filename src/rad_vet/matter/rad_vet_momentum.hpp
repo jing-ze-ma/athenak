@@ -554,6 +554,21 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real ThinShare
+//! \brief the thin share w of the cell F rows (HrCellFlux): the x1 faces' mean blend
+//! weight; thin_share_tau > 0: at least exp(-(tau/thin_share_tau)^2), tau = chi_T dr the
+//! cell's own, so a thin cell in a near-isotropic field (a cavity between opaque clumps)
+//! takes the rays' F too: its row alone has no way to lose F
+
+KOKKOS_INLINE_FUNCTION
+Real ThinShare(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  if (!(x.wtau > 0.0)) return w;
+  const Real dr = x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m);
+  return fmax(w, exp(-SQR(x.op(m,VET_OP_T,k,j,i)*dr/x.wtau)));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
 //! B ct E A dv (ct = chi_T/c, B = 1/(q + ct + w sw) with its thin share w; w = 1: F = c E g,
@@ -565,7 +580,7 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
                const int i) {
   if (!x.feedback) return 0.0;
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
-  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  const Real w = ThinShare(x, m, k, j, i);
   const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
   const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + ws)/(q + ct + ws) : 1.0);

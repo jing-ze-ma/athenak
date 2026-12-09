@@ -662,6 +662,7 @@ class RadiationVet {
 
   Real cln_c0 = 0.1;            // closure_w_c0: C1 below which w = 0
   Real cln_c1 = 0.5;            // closure_w_c1: C1 above which w = 1
+  Real cln_wtau = 0.0;          // thin_share_tau
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
