@@ -46,7 +46,7 @@ void RadiationVet::RayCut() {
                                                   (pmy_pack->pmesh->multi_d ? 2 : 1);
   SolveArgs x = MakeArgs();
   auto cs_ = vray_cs;
-  const Real rr = cln_rcut_r;
+  const Real rr = cln_rcut_r, tm = cln_rcut_tau;
   // several levels: a column's state per block (S 0 searching, 1 its cut found here, 2
   // found here, 10 optical depths not yet reached, 3 found below; T the optical depth so
   // far; A the first cell that stops the cut, n1 none), G its cut where found
@@ -84,7 +84,7 @@ void RadiationVet::RayCut() {
     }
     if (nst > 1) {A_(m,idx % (nk*nj)) = i - is; return;}
     int lc = i - is;
-    for (Real t = 0.0; lc > 0 && t < 10.0;) t += tc(is + --lc);
+    for (Real t = 0.0; lc > 0 && t < tm;) t += tc(is + --lc);
     lm = (lc < lm) ? lc : lm;
   }, Kokkos::Min<int>(lmin));
   if (nst > 1) {
@@ -102,11 +102,11 @@ void RadiationVet::RayCut() {
     // cut found (t >= 10 or the mesh's first cell), else pending below
     auto walk = KOKKOS_LAMBDA(const int m, const int c, int lc, Real t, const int lv) {
       const int k = ks + c/nj, j = js + c % nj;
-      for (; lc > 0 && t < 10.0;) {
+      for (; lc > 0 && t < tm;) {
         --lc;
         t += exp(cs_(m,0,k,j,is + lc))*(x.x1f(m,is + lc + 1) - x.x1f(m,is + lc));
       }
-      const bool done = t >= 10.0 || lv == 0;
+      const bool done = t >= tm || lv == 0;
       if (done) {G_(m,c) = lv*n1 + lc;}
       S_(m,c) = done ? 1 : 2;
       T_(m,c) = t;

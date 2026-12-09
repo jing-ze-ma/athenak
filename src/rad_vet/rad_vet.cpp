@@ -135,6 +135,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     recipe::Fix(pin, "rad_vet", "ray_cut_r", "0.003", "0.01");
     recipe::OldStored(pin, "rad_vet", "ray_cut_r", "0.01", "0.003");
     cln_rcut_r = pin->GetOrAddReal("rad_vet","ray_cut_r",0.003);
+    cln_rcut_tau = pin->GetOrAddReal("rad_vet","ray_cut_tau",10.0);   // study: the margin
     // the cut and its count in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
     cln_rcut_n = pin->GetOrAddInteger("rad_vet","ray_cut_count",0);

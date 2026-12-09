@@ -681,7 +681,7 @@ class RadiationVet {
   // rises only after ray_cut_wait builds
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
-  Real cln_rcut_r = 0.003;
+  Real cln_rcut_r = 0.003, cln_rcut_tau = 10.0;   // (ray_cut_tau: study key)
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true, const bool hold = false);
