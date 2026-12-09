@@ -20,8 +20,8 @@
 //! the angular level La(j, k, d) inside the pass (longest path, host, once per set).
 //! Inflow: the ray cut's face = ThickI of the cell below (as RayFaceSums reads it
 //! there), the mesh's inner face = the emission or S, the top = the bath; a periodic
-//! seam reads the image cell through the trunk's wall map (an edge between directions
-//! in the order), lagged one sweep (vgd_fvs_lg) where that edge closes a cycle.
+//! seam reads the image cell through the trunk's wall map, lagged one sweep
+//! (vgd_fvs_lg), so the order has no edge between directions.
 //! Scope: one MeshBlock, one rank, ring off, periodic or polar theta.
 //!
 //!  called from: rays/sc_sph_sweep.cpp (ScSweep)
@@ -247,109 +247,63 @@ void RadiationVet::ScFvSphOrder() {
     fl(a,k,j,d) = NdotA(dir(d,0), dir(d,1), dir(d,2), fa);
   });
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl);
-  auto hw = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_wall);
-  auto hm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_map);
-  auto hs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.sl);
-  auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_m3.v);
-  auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_w3.v);
-  const bool per2 = !vet_x2open, per3 = !vet_x3open, wint = vgd_wint;
-  // one graph over all (j, k, d): a seam's inflow reads the image cell in the
-  // direction(s) the trunk's wall map gives at the ghost (gk, gj) (as RayFaceSums)
+  const bool per2 = !vet_x2open, per3 = !vet_x3open;
+  // the graph over (j, k, d) inside the block; every seam inflow (slot, d) is lagged
+  // one sweep (vgd_fvs_lg): measured on star_small, lagging all of them converges the
+  // closure faster (9 first-step redos) than lagging only the cross-direction cycles
+  // (12) at equal accuracy, and the levels drop 34 -> 15
   const int nn = n2*n3, nt = nn*n;
   std::vector<std::vector<int>> out(nt);
-  std::vector<int> lev(nt), deg(nt), q(nt), pas(nt);
+  std::vector<int> lev(nt, 0), deg(nt, 0), q(nt), pas(nt);
   for (int g = 0; g < nt; ++g) pas[g] = (h(0,(g % nn)/n2,g % n2,g/nn) > 0.0) ? 1 : 0;
-  // the lagged seam inflows (slot, d): a seam edge on a cycle (periodic seams carry
-  // rays around the wedge) or from an outward into an inward node
   const int ns = 2*(n2 + n3);
   std::vector<char> lgd(ns*n, 0);
-  int oi = 0, cyc = 0;
-  for (int it = 0; it < 8; ++it) {
-    for (auto &o : out) o.clear();
-    oi = 0;
-    auto edge = [&](const int u, const int v) {
-      if (pas[u] == 1 && pas[v] == 0) oi += 1;
-      if (pas[u] == pas[v]) out[u].push_back(v);
-    };
-    // a seam's inflow reads the image cell ic in the direction(s) the trunk's wall map
-    // gives at the ghost (gk, gj) (as RayFaceSums)
-    auto seam = [&](const int d, const int v, const int ic, const int gk, const int gj,
-                    const int sl) {
-      if (lgd[sl*n + d]) return;
-      int u[3] = {-1, -1, -1};
-      if (hw(0,gk,gj) == 0) {
-        u[0] = d*nn + ic;
-      } else if (!wint) {
-        u[0] = hm(0,gk,gj,d)*nn + ic;
-      } else {
-        for (int t = 0; t < 3; ++t) {
-          if (hx(hs(0,gk,gj),3*d + t) != 0.0) u[t] = hv(hs(0,gk,gj),3*d + t)*nn + ic;
-        }
-      }
-      for (int t = 0; t < 3; ++t) {
-        if (u[t] >= 0 && pas[u[t]] == 1 && pas[v] == 0) lgd[sl*n + d] = 1;
-      }
-      for (int t = 0; t < 3 && !lgd[sl*n + d]; ++t) if (u[t] >= 0) edge(u[t], v);
-    };
-    for (int d = 0; d < n; ++d) {
-      const int o = d*nn;
-      // a seam face is read only by its inflow side: the low wrap face (f > 0) by row
-      // 0, the high one (f < 0) by the last row, each from the image across the seam
-      for (int k = 0; k < n3; ++k) {
-        for (int j = 0; j <= n2; ++j) {   // theta faces (low face of row j)
-          const Real f = h(1,k,j,d);
-          if (f == 0.0) continue;
-          if (j > 0 && j < n2) {
-            (f > 0.0) ? edge(o + k*n2 + j - 1, o + k*n2 + j)
-                      : edge(o + k*n2 + j, o + k*n2 + j - 1);
-          } else if (per2 && (j == 0) == (f > 0.0)) {
-            const int jr = (j == 0) ? 0 : n2 - 1, ji = n2 - 1 - jr;
-            seam(d, o + k*n2 + jr, k*n2 + ji, k + wb, (j == 0) ? wb - 1 : wb + n2,
-                 (j == 0) ? k : n3 + k);
-          }
-        }
-      }
-      for (int k = 0; k <= n3; ++k) {
-        for (int j = 0; j < n2; ++j) {   // phi faces
-          const Real f = h(2,k,j,d);
-          if (f == 0.0) continue;
-          if (k > 0 && k < n3) {
-            (f > 0.0) ? edge(o + (k - 1)*n2 + j, o + k*n2 + j)
-                      : edge(o + k*n2 + j, o + (k - 1)*n2 + j);
-          } else if (per3 && (k == 0) == (f > 0.0)) {
-            const int kr = (k == 0) ? 0 : n3 - 1, ki = n3 - 1 - kr;
-            seam(d, o + kr*n2 + j, ki*n2 + j, (k == 0) ? wb - 1 : wb + n3, j + wb,
-                 (k == 0) ? 2*n3 + j : 2*n3 + n2 + j);
-          }
+  int oi = 0;
+  auto edge = [&](const int u, const int v) {
+    if (pas[u] == 1 && pas[v] == 0) oi += 1;
+    if (pas[u] == pas[v]) out[u].push_back(v);
+  };
+  for (int d = 0; d < n; ++d) {
+    const int o = d*nn;
+    // a seam face is read only by its inflow side: the low wrap face (f > 0) by row 0,
+    // the high one (f < 0) by the last row
+    for (int k = 0; k < n3; ++k) {
+      for (int j = 0; j <= n2; ++j) {   // theta faces (low face of row j)
+        const Real f = h(1,k,j,d);
+        if (f == 0.0) continue;
+        if (j > 0 && j < n2) {
+          (f > 0.0) ? edge(o + k*n2 + j - 1, o + k*n2 + j)
+                    : edge(o + k*n2 + j, o + k*n2 + j - 1);
+        } else if (per2 && (j == 0) == (f > 0.0)) {
+          lgd[((j == 0) ? k : n3 + k)*n + d] = 1;
         }
       }
     }
-    // Kahn: longest path inside each pass; the nodes left sit on or below a cycle
-    std::fill(deg.begin(), deg.end(), 0);
-    std::fill(lev.begin(), lev.end(), 0);
-    for (int u = 0; u < nt; ++u) for (int v : out[u]) deg[v] += 1;
-    int t = 0, hd = 0;
-    for (int u = 0; u < nt; ++u) if (deg[u] == 0) q[t++] = u;
-    while (hd < t) {
-      const int u = q[hd++];
-      for (int v : out[u]) {
-        lev[v] = std::max(lev[v], lev[u] + 1);
-        if (--deg[v] == 0) q[t++] = v;
+    for (int k = 0; k <= n3; ++k) {
+      for (int j = 0; j < n2; ++j) {   // phi faces
+        const Real f = h(2,k,j,d);
+        if (f == 0.0) continue;
+        if (k > 0 && k < n3) {
+          (f > 0.0) ? edge(o + (k - 1)*n2 + j, o + k*n2 + j)
+                    : edge(o + k*n2 + j, o + (k - 1)*n2 + j);
+        } else if (per3 && (k == 0) == (f > 0.0)) {
+          lgd[((k == 0) ? 2*n3 + j : 2*n3 + n2 + j)*n + d] = 1;
+        }
       }
-    }
-    cyc = nt - t;
-    if (cyc == 0) break;
-    // lag the seam inflows of the nodes left (the cycles all cross a seam: the angular
-    // graph of one direction inside the block is acyclic)
-    for (int g = 0; g < nt; ++g) {
-      if (deg[g] == 0) continue;
-      const int d = g/nn, c = g % nn, j = c % n2, k = c/n2;
-      if (per2 && j == 0) lgd[k*n + d] = 1;
-      if (per2 && j == n2 - 1) lgd[(n3 + k)*n + d] = 1;
-      if (per3 && k == 0) lgd[(2*n3 + j)*n + d] = 1;
-      if (per3 && k == n3 - 1) lgd[(2*n3 + n2 + j)*n + d] = 1;
     }
   }
+  // Kahn: longest path inside each pass
+  for (int u = 0; u < nt; ++u) for (int v : out[u]) deg[v] += 1;
+  int t = 0, hd = 0;
+  for (int u = 0; u < nt; ++u) if (deg[u] == 0) q[t++] = u;
+  while (hd < t) {
+    const int u = q[hd++];
+    for (int v : out[u]) {
+      lev[v] = std::max(lev[v], lev[u] + 1);
+      if (--deg[v] == 0) q[t++] = v;
+    }
+  }
+  const int cyc = nt - t;
   int nlg = 0;
   for (char c : lgd) nlg += c;
   Kokkos::realloc(vgd_fvs_lf, ns, n);
