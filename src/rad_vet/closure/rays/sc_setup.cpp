@@ -261,8 +261,8 @@ void RadiationVet::ScInit() {
     if (vgd_csg) {vgd_hcomp = 0;}
   }
   // vgd_raw: the raw band where the exact-list band would clamp (same values where
-  // nothing clamps)
-  const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
+  // nothing clamps); ray_fv reads one ghost cell (the exact lists)
+  const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth && !vgd_fv;
   vgd_raw = false;
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}

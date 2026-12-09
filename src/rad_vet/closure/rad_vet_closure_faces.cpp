@@ -295,20 +295,24 @@ void RadiationVet::RayFaceSums() {
   // gl: ro, ru the rows of the cell and its lower neighbour
   // <rad_vet>/ray_fv on sp (rays/sc_fv_sph.cpp): the face value of two swept cells is
   // FvsFace of the upwind value v (rays/sc_fv_sph.hpp) with direction d's chi, S; the low
-  // cell (kl, jl, il) (one MeshBlock: a seam's low cell is the image across it); v off
-  // the key, at the cut and below, at the top
+  // cell (kl, jl, il) (across the block's own periodic wrap the image, as the sweep); v
+  // off the key, at the cut and below, at the top
   const bool fvs = vgd_fv && x.sph;
   const int fvi = is + vgd_scut, fn2 = je - js + 1, fn3 = ke - ks + 1;
   auto bv_ = vray_bf;
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   auto lg_ = vgd_fvs_lg;
   auto cx_ = vgd_fvs_cx;   // this build's chi, S (made by the sweep)
+  auto hl_ = vgd_hloc;
+  auto lr_ = vgd_fvs_lr;
+  auto nb_ = vgd_fvs_nb;
   auto fvf = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int kl, const int jl, const int il,
                                   const int d, const Real f, const Real v) {
     if (!fvs || il < fvi || i > ie) return v;
     const SolveArgs &x = *px;
-    const int kw = (kl < ks) ? ke : kl, jw = (jl < js) ? je : jl;
+    const bool wk = kl < ks && hl_(8*m + 1) == m, wj = jl < js && hl_(8*m + 3) == m;
+    const int kw = wk ? ke : kl, jw = wj ? je : jl;
     const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
     Real ch, sh, cl, sl;
     FvsChiS(bv_, dop, m, k, j, i, nv, cx_(m,0,k+ok,j+og,i), cx_(m,1,k+ok,j+og,i), ch, sh);
@@ -351,16 +355,19 @@ void RadiationVet::RayFaceSums() {
     if (!fvs || f == 0.0) return latu(dir, m, k, j, i, d, a, ro, ru);
     const SolveArgs &x = *px;
     const int kl = k - (dir == 2), jl = j - (dir == 1);
-    // a periodic seam's swept shells: the sweep's lagged rows on both sides, the image
-    // row's (inflow) or this row's, which the image read (outflow): one value
+    // a lateral block face (or periodic seam), swept shells: the sweep's lagged rows on
+    // both sides, the neighbour row's (inflow, through the wall map; a remote one's
+    // received copy) or this row's, which the neighbour read (outflow)
     const bool seam = (i >= fvi && i <= ie) &&
-                      ((dir == 1) ? (j == js && x.mbc(m,2) == BoundaryFlag::periodic)
-                                  : (k == ks && x.mbc(m,4) == BoundaryFlag::periodic));
+                      ((dir == 1) ? (j == js && nb_(m,0)) : (k == ks && nb_(m,2)));
     const int sl = (dir == 1) ? k - ks : 2*fn3 + j - js;
+    const int nl = seam ? hl_(8*m + ((dir == 1) ? 3 : 1)) : -1;
     const Real v = !seam ? latu(dir, m, k, j, i, d, a, ro, ru)/f
-                 : (f > 0.0) ? FvsSeamIn(wl_, mp_, m3_, w3_, wint, lg_, m, kl+ok, jl+og,
-                                         sl + ((dir == 1) ? fn3 : fn2), i, d)
-                             : lg_(sl,i,d);
+                 : (f <= 0.0) ? lg_(m,sl,i,d)
+                 : (nl >= 0) ? FvsSeamIn(wl_, mp_, m3_, w3_, wint, lg_, nl, m, kl+ok,
+                                         jl+og, sl + ((dir == 1) ? fn3 : fn2), i, d)
+                             : FvsSeamIn(wl_, mp_, m3_, w3_, wint, lr_, m, m, kl+ok,
+                                         jl+og, sl + ((dir == 1) ? fn3 : fn2), i, d);
     return f*fvf(dir, m, k, j, i, kl, jl, i, d, f, v);
   };
   // vet_gd_wall_sym / vet_gd_theta_seam_sym: a seam face's sums q averaged with those

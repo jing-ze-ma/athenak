@@ -859,7 +859,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_hlp : ScHlPend
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tex : DevExeSpace
-//   vgd_fvs_lg : DvceArray3D<Real> (remade from I^n at an attempt's first sweep)
+//   vgd_fvs_lg : DvceArray4D<Real> (remade from I^n at an attempt's first sweep)
+//   vgd_fvs_nb : Kokkos::View<int **, LayoutWrapper, DevMemSpace> (the block neighbours, made once per set)
+//   vgd_fvs_lr : DvceArray4D<Real> (received from lg at each sweep)
 //   vgd_fvs_cx : DvceArray5D<Real> (made from vgd_cs each sweep)
 //   vgd_fvs_gt : DvceArray4D<Real> (geometry, made once per set)
 //   vgd_cur : DevExeSpace

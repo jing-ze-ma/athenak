@@ -14,8 +14,9 @@
 //! cell, so its outflow corrections take at most half its emission: I >= 0 by
 //! construction (with Phi >= I_U/2 on the faces where S falls). chi, S are direction
 //! d's: chi Gamma_d, S Gamma_d^-4 of a moving gas (FvsChiS, as the SC sweeps' ScGam).
-//! A periodic seam's inflow is the image row's intensities of the last sweep (the
-//! boundary-row store lg(slot, i, d), FvsSeamIn) in the sweep and RayFaceSums alike.
+//! A periodic seam's or lateral block face's inflow is the neighbour row's intensities
+//! of the last sweep (the boundary-row store lg(m, slot, i, d), FvsSeamIn, or a remote
+//! block's in the band ghost) in the sweep and RayFaceSums alike.
 
 #include <math.h>
 
@@ -80,17 +81,18 @@ void FvsArea(const SolveArgs &x, const G &gt, const int a, const int m, const in
   }
 }
 
-// the inflow of direction d through a periodic seam: row slot s of lg through the
-// trunk's wall map at the ghost (gk, gj) (band indices)
+// the inflow of direction d into block m through a lateral block face (or its own
+// periodic seam): row slot s of on-rank block ms's store lg through the trunk's wall
+// map at m's ghost (gk, gj) (band indices)
 template <typename W, typename P, typename M3, typename W3, typename L>
 KOKKOS_INLINE_FUNCTION
 Real FvsSeamIn(const W &wl, const P &mp, const M3 &m3, const W3 &w3, const bool wint,
-               const L &lg, const int m, const int gk, const int gj, const int s,
-               const int i, const int d) {
-  if (wl(m,gk,gj) == 0) return lg(s,i,d);
-  if (!wint) return lg(s,i,mp(m,gk,gj,d));
+               const L &lg, const int ms, const int m, const int gk, const int gj,
+               const int s, const int i, const int d) {
+  if (wl(m,gk,gj) == 0) return lg(ms,s,i,d);
+  if (!wint) return lg(ms,s,i,mp(m,gk,gj,d));
   Real v = 0.0;
-  for (int t = 0; t < 3; ++t) v += w3(m,gk,gj,d,t)*lg(s,i,m3(m,gk,gj,d,t));
+  for (int t = 0; t < 3; ++t) v += w3(m,gk,gj,d,t)*lg(ms,s,i,m3(m,gk,gj,d,t));
   return v;
 }
 

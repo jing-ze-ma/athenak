@@ -272,10 +272,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // the x1 ends' entering rays as vet_sc's (VetBcInit)
     if (vgd_on) {VetBcInit(pin, true);}
-    // an sp full sphere: the global band
+    // an sp full sphere: the global band (ray_fv: the exact lists, one ghost cell)
     {
       Mesh *pm = ppack->pmesh;
-      vgd_gband = vgd_on && pm->use_spherical_polar && pm->use_polar_boundary &&
+      vgd_gband = vgd_on && !vgd_fv && pm->use_spherical_polar &&
+      pm->use_polar_boundary &&
       pin->GetOrAddString("mesh", "ix2_bc", "") == "polar" &&
       pin->GetOrAddString("mesh", "ox2_bc", "") == "polar" &&
       pin->GetOrAddString("mesh", "ix3_bc", "") == "periodic" &&

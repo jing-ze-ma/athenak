@@ -1564,7 +1564,9 @@ class RadiationVet {
   // the boundary rows (slot, i, d) the seams read lagged: the last sweep's, I^n's at the
   // first sweep of a step (vgd_fvs_t: the time of the last sweep), so not part of the
   // dt_retry state
-  DvceArray3D<Real> vgd_fvs_lg;
+  DvceArray4D<Real> vgd_fvs_lg;
+  Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_fvs_nb;   // (m, face): neighbour
+  DvceArray4D<Real> vgd_fvs_lr;   // the remote neighbours' rows (ScFvSphRows)
   DvceArray5D<Real> vgd_fvs_cx;   // chi, S of the band (exp of vgd_cs), made per sweep
   DvceArray4D<Real> vgd_fvs_gt;   // the face angle tables (FvsArea), once per set
   Real vgd_fvs_t = -1.0;
@@ -1574,6 +1576,7 @@ class RadiationVet {
   void ScSweepFvSph();
   void ScFvSphCheck(const void *pf);
   void ScFvSphKeep();
+  void ScFvSphRows();
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
 #if defined(KOKKOS_ENABLE_CUDA)
