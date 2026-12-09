@@ -78,6 +78,18 @@ constexpr int FA_NT = 12;
 // cut (iii) re-solves before the one-shot floor (FvFloor)
 constexpr int FV_FIX = 8;
 
+// what the outflow corrections of one (cell, direction) read, by face f (ScFvLoc::Corr):
+// c + s FvLim((p - pu)/du, dl, (pd - p)/dd) with p = x - z; s = 0: no slope
+struct FvaNb {
+  Real c[5], s[5], z[5], pu[5], pd[5], dl[5], du[5], dd[5];
+  bool hu[5], hn[5];
+  KOKKOS_INLINE_FUNCTION
+  void Set(const int f, const Real sf, const Real u, const Real l, const bool h,
+           const Real d, const bool n) {
+    s[f] = sf; pu[f] = u; dl[f] = l; hu[f] = h; pd[f] = d; hn[f] = n;
+  }
+};
+
 struct ScFvLoc {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK td;
@@ -287,39 +299,58 @@ struct ScFvLoc {
     if (vh < 0.0) rin -= vh*Of(m, 4, static_cast<int>(at(d,8)), k, j, i);
     if (vl > 0.0) rin += vl*Of(m, 4, static_cast<int>(at(d,7)), k, j, i);
   }
-  // the outflow corrections c[f] (face = x + c) of (m, k, j, i), d at the iterate x (in
-  // place): b (S_D - S_c) + sig/2 on the faces (b = FvsB, 0 without a D; sig limited on
+  // the outflow corrections c[f] (face = x + c) of (m, k, j, i), d at the iterate x: b (S_D - S_c) + sig/2 on the faces (b = FvsB, 0 without a D; sig limited on
   // psi = I - 2 b S, ray_fv_o2s),
   // the limited per-unit-mu slope to the mu edge and sig/2 on I along w (ray_fv_o2a); br:
   // 1 where the limiter took the upwind branch (linear in x, Beta), else frozen at the
   // iterate. Across a block face U, UU and D are not available (D's S is the band's)
+  // (Gather: all that does not depend on x, read once per cell)
   KOKKOS_INLINE_FUNCTION
-  void Corr(const int m, const int d, const int k, const int j, const int i,
-            const Real sc, Real c[5], int br[5]) const {
-    const Real u = at(d,0), et = at(d,1), xs = at(d,2), x = I(m, d, k, j, i);
+  void Corr(const FvaNb &q, const Real x, Real c[5], int br[5]) const {
+#pragma unroll
+    for (int f = 0; f < 5; ++f) {
+      const Real p = x - q.z[f];
+      c[f] = q.c[f];
+      br[f] = 0;
+      if (q.s[f] != 0.0) {
+        c[f] += q.s[f]*FvLim((p - q.pu[f])/q.du[f], q.dl[f], q.hu[f],
+                             q.hn[f] ? (q.pd[f] - p)/q.dd[f] : 0.0, q.hn[f], br[f]);
+      }
+    }
+  }
+  KOKKOS_INLINE_FUNCTION
+  void Gather(const int m, const int d, const int k, const int j, const int i,
+              const Real sc, FvaNb &q) const {
+    const Real u = at(d,0), et = at(d,1), xs = at(d,2);
     const Real ch = Cs(m, FVS_CHI, k, j, i)*Gam(m, d, k, j, i);
-    for (int f = 0; f < 5; ++f) {c[f] = 0.0; br[f] = 0;}
+#pragma unroll
+    for (int f = 0; f < 5; ++f) {
+      q.c[f] = q.s[f] = q.z[f] = q.pu[f] = q.pd[f] = q.dl[f] = 0.0;
+      q.du[f] = q.dd[f] = 1.0;
+      q.hu[f] = q.hn[f] = false;
+    }
     // r
     const int sr = (u > 0.0) ? 1 : -1, iu = i - sr, iuu = i - 2*sr, idn = i + sr;
     const bool hd = Swept(m, idn), ha = Swept(m, iuu);
-    Real b2 = hd ? B2(m, d, 0, ch, k, j, idn, k, j, i + (sr > 0)) : 0.0, ps = x - b2*sc;
+    Real b2 = hd ? B2(m, d, 0, ch, k, j, idn, k, j, i + (sr > 0)) : 0.0;
+    q.z[0] = b2*sc;
     if (hd) {
       const Real rf = x1f(m,i+(sr > 0)), cd = Cs(m, FVS_CHI, k, j, idn)*Gam(m, d, k, j, idn);
-      c[0] = FvsTauShare(ch*fabs(rf - x1v(m,i)), cd*fabs(rf - x1v(m,idn)), tau0)*b2*
+      q.c[0] = FvsTauShare(ch*fabs(rf - x1v(m,i)), cd*fabs(rf - x1v(m,idn)), tau0)*b2*
              (Sd(m, d, k, j, idn) - sc);
     }
     if (o2s && Swept(m, iu)) {
       const Real pu = I(m, d, k, j, iu) - b2*Sd(m, d, k, j, iu);
       const Real puu = ha ? I(m, d, k, j, iuu) - b2*Sd(m, d, k, j, iuu) : 0.0;
       const Real pd = hd ? Ip(m, d, k, j, idn) - b2*Sd(m, d, k, j, idn) : 0.0;
-      c[0] += 0.5*FvLim(ps - pu, ha ? pu - puu : 0.0, ha, hd ? pd - ps : 0.0, hd, br[0]);
+      q.Set(0, 0.5, pu, ha ? pu - puu : 0.0, ha, pd, hd);
     }
     // theta (a lagged upwind row: its previous I)
     const int ot = (et > 0.0) ? 1 : 0, ju = Jn(j, 1 - ot), jd = Jn(j, ot);
     const int jg = (jd < 0 && Bf(m, 1, ot, k, j)) ? j + 2*ot - 1 : jd;
     b2 = (jg >= 0) ? B2(m, d, 1, ch, k, jg, i, k, j + ot, i) : 0.0;
-    ps = x - b2*sc;
-    if (jg >= 0) c[1] = 0.5*b2*(Sd(m, d, k, jg, i) - sc);
+    q.z[1] = b2*sc;
+    if (jg >= 0) q.c[1] = 0.5*b2*(Sd(m, d, k, jg, i) - sc);
     if (o2s && ju >= 0) {
       const int juu = Jn(ju, 1 - ot);
       const bool hu = juu >= 0;
@@ -328,22 +359,21 @@ struct ScFvLoc {
       const Real puu = hu ? (Lagged(m, juu, j, et) ? Ip(m, d, k, juu, i)
                                                    : I(m, d, k, juu, i)) -
                             b2*Sd(m, d, k, juu, i) : 0.0;
-      c[1] += 0.5*FvLim(ps - pu, pu - puu, hu,
-                      (jd >= 0) ? Ip(m, d, k, jd, i) - b2*Sd(m, d, k, jd, i) - ps : 0.0,
-                      jd >= 0, br[1]);
+      q.Set(1, 0.5, pu, pu - puu, hu,
+            (jd >= 0) ? Ip(m, d, k, jd, i) - b2*Sd(m, d, k, jd, i) : 0.0, jd >= 0);
     }
     // phi (the ring iterate)
     const int sx = (xs > 0.0) ? 1 : -1, ku = Kn(k, -sx), kuu = Kn(k, -2*sx), kd = Kn(k, sx);
     b2 = B2(m, d, 2, ch, kd, j, i, k + (sx > 0), j, i);
-    ps = x - b2*sc;
-    c[2] = 0.5*b2*(Sd(m, d, kd, j, i) - sc);
+    q.z[2] = b2*sc;
+    q.c[2] = 0.5*b2*(Sd(m, d, kd, j, i) - sc);
     if (o2s && (n3 > 2 || !c3) && Kin(k - sx)) {
       const bool hu = Kin(k - 2*sx), hn = Kin(k + sx);
       const Real pu = I(m, d, ku, j, i) - b2*Sd(m, d, ku, j, i);
       const Real puu = hu ? I(m, d, kuu, j, i) - b2*Sd(m, d, kuu, j, i) : 0.0;
       const Real pd = hn ? (wv ? Ip(m, d, kd, j, i) : I(m, d, kd, j, i)) -
                            b2*Sd(m, d, kd, j, i) : 0.0;
-      c[2] += 0.5*FvLim(ps - pu, hu ? pu - puu : 0.0, hu, hn ? pd - ps : 0.0, hn, br[2]);
+      q.Set(2, 0.5, pu, hu ? pu - puu : 0.0, hu, pd, hn);
     }
     // mu edge m + 1/2 (GL nodes: per unit mu; edge e_{m+1} = -1 + sum of the weights)
     const int mr = static_cast<int>(at(d,9));
@@ -351,9 +381,9 @@ struct ScFvLoc {
       const bool hu = mr > 1, hn = (d + nw < n);
       const Real mm = at(d - nw,0), iu_ = I(m, d - nw, k, j, i);
       const Real dll = hu ? (iu_ - I(m, d - 2*nw, k, j, i))/(mm - at(d - 2*nw,0)) : 0.0;
-      const Real dr = hn ? (Ip(m, d + nw, k, j, i) - x)/(at(d + nw,0) - u) : 0.0;
-      const Real sg = FvLim((x - iu_)/(u - mm), dll, hu, dr, hn, br[3]);
-      c[3] = (at(d,11) - u)*sg;
+      q.du[3] = u - mm;
+      if (hn) q.dd[3] = at(d + nw,0) - u;
+      q.Set(3, at(d,11) - u, iu_, dll, hu, hn ? Ip(m, d + nw, k, j, i) : 0.0, hn);
     }
     // w outflow edge, along the w flow (an inflow edge at w = 0, pi has no upstream)
     const Real ctn = tj(m,j+1,0) - tj(m,j,0), vl = at(d,5)*ctn, vh = at(d,6)*ctn;
@@ -364,8 +394,7 @@ struct ScFvLoc {
       const int dd = static_cast<int>(at(d,dn));
       const bool hu = at(du,(vh > 0.0) ? 5 : 6) != 0.0;
       const Real iu_ = I(m, du, k, j, i);
-      c[4] = 0.5*FvLim(x - iu_, iu_ - I(m, duu, k, j, i), hu, Ip(m, dd, k, j, i) - x, true,
-                     br[4]);
+      q.Set(4, 0.5, iu_, iu_ - I(m, duu, k, j, i), hu, Ip(m, dd, k, j, i), true);
     }
   }
   // the phi ring of (m, j, i) in direction d, one team (lanes over the ring cells; t: the
@@ -398,7 +427,9 @@ struct ScFvLoc {
         const int k = Kn(k0, sx*t);
         Real a[5], c[5], h[5];
         int br[5];
-        Corr(m, d, k, j, i, w(2,t), c, br);
+        FvaNb q;
+        Gather(m, d, k, j, i, w(2,t), q);
+        Corr(q, I(m, d, k, j, i), c, br);
         for (int f = 0; f < 5; ++f) {
           h[f] = H(d, f, br[f]);
           a[f] = w(3+f,t);
@@ -484,9 +515,10 @@ struct ScFvLoc {
     int br[5];
     Inflow(m, d, k, j, i, rin, base, a, sc);
     rin += a[2]*PhiIn(m, d, k, j, i);
+    FvaNb q;
+    Gather(m, d, k, j, i, sc, q);
     for (int it = 0; it < nit; ++it) {
-      I(m, d, k, j, i) = x;
-      Corr(m, d, k, j, i, sc, c, br);
+      Corr(q, x, c, br);
       for (int f = 0; f < 5; ++f) h[f] = H(d, f, br[f]);
       FvCut(5, x, rin, a, h, c, br);
       x = FvSolve(5, rin, base, a, h, c, br);
