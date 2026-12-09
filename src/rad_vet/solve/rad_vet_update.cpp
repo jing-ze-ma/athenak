@@ -322,8 +322,8 @@ void RadiationVet::WriteBack() {
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
-  // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E pays
-  // its kinetic energy (wk): L_z and energy exact, no kick of thin gas
+  // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E
+  // pays its kinetic energy (wk): L_z and energy exact, no kick of thin gas
   Real dom = 0.0;
   if (feedback && !x.vzero && cln_lzx != 0.0) {
     dom = cln_lzx/GlobalSums(pmy_pack, "cln_lzsi", 1,
