@@ -1642,7 +1642,7 @@ class RadiationVet {
   // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
   DvceArray5D<Real> vgd_tdrtop;
   Real vgd_tdrta = 0.0;
-  int vgd_tdrcyc = -1;
+  int vgd_tdrcyc = -1;   // that step's cycle n (-2 - n: a file without I^n), else -1
   void HrTdRedo();
   void HrTdStart();
   void HrTdInit();

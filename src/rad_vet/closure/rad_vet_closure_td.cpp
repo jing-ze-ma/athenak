@@ -133,6 +133,8 @@ void RadiationVet::HrTdInit() {
       vgd_tdrtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
       Kokkos::deep_copy(vgd_tdrtop, cln_top);
     }
+  } else if (pm->ncycle > 0) {
+    vgd_tdrcyc = -2 - pm->ncycle;   // (no I^n in the file: a redo makes I^0 again)
   }
   vgd_tdr = DvceArray5D<Real>();
 }
@@ -140,9 +142,16 @@ void RadiationVet::HrTdInit() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRedo
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
-//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit)
+//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit). A file
+//! without I^n: the discarded attempt's I^0 goes, so the redo's first build makes it
+//! again and takes the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
+  if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
+    vgd_tds = DvceArray5D<Real>();
+    vgd_tdp = DvceArray5D<Real>();
+    return;
+  }
   if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
   vgd_tda = vgd_tdrta;
   if (vgd_tdrtop.is_allocated()) {
