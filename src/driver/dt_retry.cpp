@@ -287,7 +287,7 @@ struct ViewEntry : public Entry {
       }
       if (p->data() != orig.data()) return;   // reallocated: the put-back replaces it
       auto a = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), *p);
-      pz = Kokkos::create_mirror_view(*p);
+      pz = Kokkos::create_mirror(*p);   // (a mirror view is the View itself on a CPU)
       if (onhost) {
         Kokkos::deep_copy(pz, hclone);
       } else {
