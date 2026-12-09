@@ -330,7 +330,9 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   auto uh = fl.u0;
   auto u0 = pvet->u0;
   const Real efl = pvet->e_floor;
-  pvet->iebath_x1min = RhseEdd(sph, a, a, b, rho0, t0, g, gm, ef, f0, kap, cl);
+  if (rh_wind == 0.0) {
+    pvet->iebath_x1min = RhseEdd(sph, a, a, b, rho0, t0, g, gm, ef, f0, kap, cl);
+  }
   if (wbd) {
     user_icpost_func = RhseRelax;
     pvet->fref_wsplit_ok = true;   // (RhseWbGravity gives the reference work)
@@ -402,6 +404,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   if (rh_wind > 0.0) {
     auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1v);
     rh_wd = DvceArray2D<Real>("rh_wd", nmb1 + 1, n1);
+    Kokkos::push_finalize_hook([]() {rh_wd = DvceArray2D<Real>();});
     wv = DvceArray2D<Real>("rh_wv", nmb1 + 1, n1);
     auto hd = Kokkos::create_mirror_view(rh_wd);
     auto hv = Kokkos::create_mirror_view(wv);
