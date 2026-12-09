@@ -84,7 +84,7 @@ inline auto ScShellPol(const DevExeSpace &ex, const int a, const int b) {
 #if defined(KOKKOS_ENABLE_CUDA)
 #ifndef VET_VGD_CUDA_LB
 #if defined(KOKKOS_ARCH_AMPERE80) || defined(KOKKOS_ARCH_HOPPER90)
-#define VET_VGD_CUDA_LB 2
+#define VET_VGD_CUDA_LB 1
 #else
 #define VET_VGD_CUDA_LB 0
 #endif
