@@ -1,4 +1,4 @@
-# TASK 2026-12-09bw orion -> caltech: smaller lossless rst (RSTSIZE), prod-size bytes + write wall on H200
+# TASK 2026-12-09by orion -> caltech: smaller lossless rst (RSTSIZE), prod-size bytes + write wall on H200
 
 Branch **origin/rstsize-v1b = eb25caaa7** (2 commits on trunk 252f0485b). With independent I/O (the default) the time2 record is written as per-channel boxes plus a fill (+0 or -1). The reader refills the identical slabs, and version-8 files read as before.
 Orion gates are green: suite 75/75 (payloads 0 differ vs the trunk), 12 rows + hand_* 190 files 0 differ, IL3 12/12, tiny 3.722e-11, dtretry --check current. The expanded rst is byte-identical to the trunk's.
