@@ -53,6 +53,17 @@ Real FvsB(const Real chiu, const Real chid, const Real dx) {
   return 0.5*t2/(1.0 + t2);
 }
 
+// ray_fv_tau0 = t0 > 0: the share of S_D in an r face's S, from 1/2 (centred, thin) to
+// t_U/(t_U + t_D) (linear in optical depth, as the moments' HrPi) where both half cells are
+// thick: t_U, t_D their depths, s = t^2/(t^2 + t0^2) of the smaller one; the same face S
+// from either side
+KOKKOS_INLINE_FUNCTION
+Real FvsTauShare(const Real tu, const Real td, const Real t0) {
+  if (!(t0 > 0.0)) return 0.5;
+  const Real t2 = SQR(fmin(tu, td));
+  return 0.5 + t2/(t2 + t0*t0)*(tu/(tu + td) - 0.5);
+}
+
 // first order: FvsB capped where S rises (ds = S_D - S_U, gu = FvsBudget of U)
 KOKKOS_INLINE_FUNCTION
 Real FvsShare(const Real chiu, const Real chid, const Real dx, const Real ds,
@@ -161,7 +172,7 @@ Real FvsFace(const Real iu, const Real b, const Real ds) {
 }
 
 // Second order (ray_fv_o2s / o2a, stag2/fv2nd/RECIPE.md), both frames. A face's S term
-// is b (S_D - S), b = FvsB (0 without a D: thin faces upwind, thick ones centred S, as
+// is b (S_D - S), b = FvsB (r faces: 2 FvsB FvsTauShare; 0 without a D: thin faces upwind, thick ones centred S, as
 // first order), its slope sig/2 on psi = I - 2 b S, so face = (I + I_D)/2 + O(dx^2) for
 // any b and psi is uniform in a uniform field. An outflow value
 // of a cell is x + c, x its I, c = alpha + beta x: beta = h where the limiter took its

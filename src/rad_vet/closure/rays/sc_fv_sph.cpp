@@ -111,7 +111,7 @@ struct ScFvSph {
   int is = 0, ie = 0, js = 0, je = 0, ks = 0, ke = 0, wb = 0, bmn = 0;
   int n2 = 0, n3 = 0;
   bool emi = false, wint = false, dop = false, tna = false, o2 = false, sw0 = true;
-  Real iemit = 0.0, ihi = 0.0, ic = 1.0;
+  Real iemit = 0.0, ihi = 0.0, ic = 1.0, tau0 = 0.0;
 
   // the first swept shell of block m (local; n1: none)
   KOKKOS_INLINE_FUNCTION
@@ -250,7 +250,10 @@ struct ScFvSph {
       const Real dx = x.dxf[a](m,kf,jf,i_f);
       if (!(f < 0.0) && o2) {
         const Real b2 = (sw && f > 0.0) ? 2.0*FvsB(chi, chn, dx) : 0.0;
-        Real c = (sw && f > 0.0) ? 0.5*b2*(sn - s0) : 0.0;
+        const Real sh = (a == 0 && sw && f > 0.0) ?
+            FvsTauShare(chi*fabs(x.x1f(m,i_f) - x.x1v(m,i)),
+                        chn*fabs(x.x1f(m,i_f) - x.x1v(m,inb)), tau0) : 0.5;
+        Real c = (sw && f > 0.0) ? sh*b2*(sn - s0) : 0.0;
         int br = 0;
         if (sw && f > 0.0) {
           c += Slope(m, d, nv, a, hi, k, j, i, o->x - b2*s0, b2, sd[1 - hi].f,
@@ -680,6 +683,7 @@ void RadiationVet::ScSweepFvSph() {
   f.iemit = VetBathLo();
   f.ihi = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   f.ic = 1.0/c_light;
+  f.tau0 = vgd_fv_tau0;
   f.o2 = vgd_fv_o2s;   // (no angle edges in the lab frame: ray_fv_o2a has nothing to do)
   if (f.o2) ScFvStore(&f.st, 3, 1);
   const int n = vgd_n, i0 = f.is + vgd_scut, nmb = pmy_pack->nmb_thispack;
