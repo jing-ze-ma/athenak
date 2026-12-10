@@ -154,6 +154,8 @@ class DtRetry {
   bool Failed(Mesh *pm);
   // put the checkpoint back and cut dt; false = no further cut allowed (caller stops)
   bool Retry(Mesh *pm, Driver *pd);
+  // the named members as at the checkpoint (the backward-Euler redo of a failed stage)
+  void PutBack(const std::set<std::string> &names);
   // an accepted cycle, before Mesh::NewTimeStep: the cap grows after ngood cycles
   void Accept(Mesh *pm);
   // after Mesh::NewTimeStep: the cap is dropped once the CFL dt is below it; recorded
@@ -219,6 +221,7 @@ class CounterKeep {
     bool hpos = false, hacl = false, hopn = false, hfcp = false;
     Real lz[4] = {0, 0, 0, 0};   // (<rad_vet>'s L_z ledger cln_lzl, its pending cln_lzp;
                                  // cln_lzr's)
+    Real bk[9] = {};   // (Books: dfloor_flux_limit's, flux_cone's, clean_wb_fct's totals)
     Real ffl = 0;   // (<rad_vet>'s time2_face_fct 'left' cells, t2_ffct_left)
     Real pay[2] = {0, 0};   // (floor_pay's paid / unpaid, DualEnergy hc, hydro + MHD)
     DvceArray1D<Real> wbg;   // (the fluid's wb_guard count wbg_cnt)
