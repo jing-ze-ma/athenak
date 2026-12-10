@@ -464,11 +464,12 @@ def t_layer_face(c):
     """advect_face = hydro at a 2:1 layer interface: E moves with the velocity of the mass
     flux there too.  Opaque scattering gas (gamma 4/3), rho and v_1 both 1 + sin(x2)/2 at
     uniform pressure and E, blown from the fine into the coarse layer for one step: upwind
-    of the interface ln E - 4/3 ln rho stays.  dS: its largest change in the last fine cell
-    less that two cells before, over 4/3 v dt/dx (ghosts of m over ghosts of rho in the slip
-    against ghosts of v in the solve: 1.3e-2).  6 cycles of it on 1, 2 and 4 ranks, restart
-    (3 + 3) and a forced dt_retry with factor 1: bitwise.  shell: a rotating layered shell
-    with first-order faces (fo_fofc > 0), its energy, mass and L_z drifts."""
+    of the interface ln E - 4/3 ln rho stays.  dS (fine layer below), dS_up (above): its
+    largest change in the last fine cell less that two cells before, over 4/3 v dt/dx
+    (ghosts of m over ghosts of rho in the slip, of v in the solve: 1.3e-2).  6 cycles of
+    it on 1, 2 and 4 ranks, restart (3 + 3) and a forced dt_retry with factor 1: bitwise.
+    shell: a rotating layered shell with first-order faces (fo_fofc > 0), its energy, mass
+    and L_z drifts."""
     key = {'rad_vet/advect_face': 'hydro'}
     o = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'meshblock/nx2': 4,
          'mesh/layer_f': '1:2', 'mesh/layer_x1': 0.5, 'mesh/layout_tile_x1': 16,
@@ -489,13 +490,18 @@ def t_layer_face(c):
                 (dk, 'r2', rr, {'ranks': 2}), (dk, 'r4', rr, {'ranks': 4}),
                 (dk, 'retry', dict(rr, **{'time/dt_retry_force_cycle': 4,
                                           'time/dt_retry_force_fac': 1.0}), {}),
-                ('shell_sp.athinput', 'shell', sh, {'ranks': 2})])
-    q = [[b[1][v] for b in vett.read_blocks(vett.bins(d[0], f)[i])[:4]] for f, v in
-         (('vet', 'vet_e'), ('hydro_w', 'dens')) for i in (0, -1)]
-    ds = np.log(np.divide(q[1], q[0])) - 4.0/3.0*np.log(np.divide(q[3], q[2]))
+                ('shell_sp.athinput', 'shell', sh, {'ranks': 2}),
+                (dk, 'up', dict(o, **{'time/nlim': 1, 'mesh/layer_f': '2:1',
+                                      'problem/gas_vx': -1e-4}), {})])
+
+    def ds(d, fine, i, j):
+        q = [[b[1][v] for b in vett.read_blocks(vett.bins(d, f)[n])[fine]] for f, v in
+             (('vet', 'vet_e'), ('hydro_w', 'dens')) for n in (0, -1)]
+        s = np.log(np.divide(q[1], q[0])) - 4.0/3.0*np.log(np.divide(q[3], q[2]))
+        return float(np.abs(s[..., i] - s[..., j]).max()/(4.0/3.0*1e-4*32.0))
     out = am_budget(d[5], 'sp')
     out.pop('dLz_gr')
-    out.update(dS=float(np.abs(ds[..., -1] - ds[..., -3]).max()/(4.0/3.0*1e-4*32.0)),
+    out.update(dS=ds(d[0], slice(4), -1, -3), dS_up=ds(d[6], slice(-4, None), 0, 2),
                maxdiff_ranks=max(vett.compare_dirs(d[1], x)[1] for x in d[2:4]),
                maxdiff_retry=vett.compare_dirs(d[1], d[4], last_only=True)[1],
                maxdiff_restart=restart_pair(c, dk, 6, 3, rr)['maxdiff'])
