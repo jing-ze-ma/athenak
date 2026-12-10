@@ -1530,6 +1530,8 @@ class RadiationVet {
   int vgd_xr = 0;
   void ScOvFoot(const bool inw, const int i, const int iu);   // STUDY (scfoot)
   void ScOvTable();
+  void ScOvGeo();   // STUDY (scgeo, sc_overlap_sweep.cpp)
+  bool ScOvShell(const bool inw, const int i);
   void ScOvMark(const int p, const int t, const int stamp, const int ws, const int so);
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
   std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read

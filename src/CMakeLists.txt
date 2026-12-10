@@ -232,6 +232,7 @@ add_executable(
         rad_vet/closure/rays/sc_sph_sweep.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
         rad_vet/closure/rays/sc_overlap.cpp
+        rad_vet/closure/rays/sc_overlap_sweep.cpp
         rad_vet/closure/rays/sc_sph_walls.cpp
         rad_vet/closure/rays/sc_tables.cpp
         radiation/radiation.cpp
