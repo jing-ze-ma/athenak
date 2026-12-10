@@ -17,9 +17,9 @@
 | now1, largest | 3e-5 | 2e-5 | 3e-4 | 2e-4 | 7e-4 | 3e-4 |
 | fsd1, largest | 6e-4 | 6e-3 | 7e-3 | 2.5e-2 | 2.5e-2 | 3.1e-2 |
 
-- **The same mode is there today, about 40 - 120x weaker from 233 on,** in the same cells ((18, 254, 422) and next to it); the two maps of the amplitude correlate at .77. In now1 it goes up and down, without steady growth.
+- **The same mode is there today, about 40 - 140x weaker from 233 on,** in the same cells ((18, 254, 422) and next to it); the two maps of the amplitude correlate at .77. In now1 it goes up and down, without steady growth.
 - fsd1's grows by 2.0x per 10 cycles up to cycle 215, then saturates.
-- **My reading (inferred):** this patch is close to unstable with today's flux already. The new flux tips it over slowly, the second sweep fast, with either flux. So the root is in what they share there: the period of 3 cells or cycles at thin cells (chi dr .003) beside the theta wrap, near tau 1. The files below are for that.
+- **My reading (inferred):** this patch is close to unstable with today's flux already. The new flux tips it over slowly, the second sweep fast, with either flux. So the root is in what they share there: the period of 3 cycles at thin cells (chi dr .003) beside the theta wrap, near tau 1. The files below are for that.
 
 ## 2. Opaque minima by > 5 % (by > 10 %; by > 2x)
 
