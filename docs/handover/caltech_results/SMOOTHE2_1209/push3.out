@@ -1,0 +1,10 @@
+== pair times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+pair tau 0.01-0.1, sum from cycle 21 on: rms v at 25 30 40 50 61: 3.41e-02 7.95e-02 1.49e-01 2.24e-01 2.96e-01 | over a random walk: 1.12 1.99 2.82 3.29 3.89 | slope in (cycle - 20) 0.93 | largest at end 1.70e+00 cm/s
+pair tau 0.1-1, sum from cycle 21 on: rms v at 25 30 40 50 61: 1.59e-02 2.72e-02 4.33e-02 5.48e-02 6.55e-02 | over a random walk: 1.44 1.97 2.55 2.59 2.84 | slope in (cycle - 20) 0.65 | largest at end 3.59e-01 cm/s
+pair tau 1-10, sum from cycle 21 on: rms v at 25 30 40 50 61: 1.62e-03 2.82e-03 4.39e-03 5.66e-03 7.50e-03 | over a random walk: 1.50 1.75 2.26 2.39 2.76 | slope in (cycle - 20) 0.65 | largest at end 6.47e-02 cm/s
+pair tau 10-30, sum from cycle 21 on: rms v at 25 30 40 50 61: 2.86e-05 5.19e-05 8.51e-05 1.07e-04 1.29e-04 | over a random walk: 1.54 2.24 3.05 3.38 3.72 | slope in (cycle - 20) 0.75 | largest at end 1.12e-03 cm/s
+== old times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+old tau 0.01-0.1, sum from cycle 21 on: rms v at 25 30 40 50 61: 2.73e-02 4.67e-02 7.83e-02 9.99e-02 1.30e-01 | over a random walk: 1.61 1.94 2.54 2.88 2.38 | slope in (cycle - 20) 0.81 | largest at end 1.30e+00 cm/s
+old tau 0.1-1, sum from cycle 21 on: rms v at 25 30 40 50 61: 1.06e-02 1.65e-02 2.33e-02 3.31e-02 4.31e-02 | over a random walk: 1.61 1.89 2.22 2.70 1.58 | slope in (cycle - 20) 0.70 | largest at end 2.94e-01 cm/s
+old tau 1-10, sum from cycle 21 on: rms v at 25 30 40 50 61: 2.18e-03 3.40e-03 5.49e-03 8.42e-03 1.41e-02 | over a random walk: 1.73 2.20 2.68 3.53 3.51 | slope in (cycle - 20) 0.76 | largest at end 1.10e-01 cm/s
+old tau 10-30, sum from cycle 21 on: rms v at 25 30 40 50 61: 2.55e-05 4.61e-05 8.16e-05 1.01e-04 1.22e-04 | over a random walk: 1.70 2.34 3.24 3.58 3.08 | slope in (cycle - 20) 0.72 | largest at end 8.70e-04 cm/s

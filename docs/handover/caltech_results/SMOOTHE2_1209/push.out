@@ -1,0 +1,66 @@
+### push.py pair
+== pair times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+tau 0.01-0.1 shells 309-312: dE/E rms 3.0e-07 | false a/g rms(cyc>=12) 2.85e-07 largest 7.43e-06 (last cyc 7.67e-07) | v/cycle rms 1.50e-02 cm/s | sum v: rms 2.20e+00 largest 9.27e+00 at end, slope 2.12 (5-20) 0.06 (20-) | real: E-force/g rms 3.00e-03 largest 6.95e-02, gas dv/T/g rms 8.03e-04 | GAS dv A-B rms 3.91e-01 largest 2.38e+00 cm/s = /T/g rms 1.22e-07 largest 7.41e-07; real dv rms 2.57e+03
+tau 0.1-1 shells 303-308: dE/E rms 2.0e-07 | false a/g rms(cyc>=12) 8.84e-08 largest 3.47e-06 (last cyc 2.73e-07) | v/cycle rms 4.66e-03 cm/s | sum v: rms 1.74e+00 largest 6.95e+00 at end, slope 3.55 (5-20) 0.00 (20-) | real: E-force/g rms 1.24e-04 largest 1.90e-03, gas dv/T/g rms 1.60e-04 | GAS dv A-B rms 3.29e-01 largest 2.45e+00 cm/s = /T/g rms 1.02e-07 largest 7.63e-07; real dv rms 5.14e+02
+tau 1-10 shells 292-302: dE/E rms 4.8e-08 | false a/g rms(cyc>=12) 9.35e-09 largest 4.77e-07 (last cyc 1.27e-07) | v/cycle rms 4.97e-04 cm/s | sum v: rms 9.58e-02 largest 5.48e-01 at end, slope 2.68 (5-20) -0.00 (20-) | real: E-force/g rms 1.80e-05 largest 3.68e-04, gas dv/T/g rms 2.15e-05 | GAS dv A-B rms 2.74e-02 largest 2.91e-01 cm/s = /T/g rms 8.46e-09 largest 9.03e-08; real dv rms 6.97e+01
+tau 10-30 shells 284-291: dE/E rms 6.2e-09 | false a/g rms(cyc>=12) 1.25e-10 largest 3.16e-09 (last cyc 6.16e-10) | v/cycle rms 6.72e-06 cm/s | sum v: rms 5.84e-03 largest 2.87e-02 at end, slope 3.53 (5-20) 0.00 (20-) | real: E-force/g rms 1.23e-05 largest 7.08e-05, gas dv/T/g rms 4.01e-05 | GAS dv A-B rms 8.87e-04 largest 9.18e-03 cm/s = /T/g rms 2.71e-10 largest 2.81e-09; real dv rms 1.32e+02
+  LAST CYCLE tau 0.01-0.1: false force rms/g from grad E 1.29e-07, from the dumped lateral flux (kappa .34) 5.47e-09, ratio 23.54 ESTIMATE ONLY
+  LAST CYCLE tau 0.1-1: false force rms/g from grad E 4.08e-08, from the dumped lateral flux (kappa .34) 7.48e-09, ratio 5.46 ESTIMATE ONLY
+  LAST CYCLE tau 1-10: false force rms/g from grad E 1.25e-08, from the dumped lateral flux (kappa .34) 1.06e-09, ratio 11.71 ESTIMATE ONLY
+  LAST CYCLE tau 10-30: false force rms/g from grad E 8.41e-11, from the dumped lateral flux (kappa .34) 1.70e-11, ratio 4.95 ESTIMATE ONLY
+face: fx1/E at i=330 1.820e+10
+  last-cycle face flux, tau 0.01-0.1: |d fx2|,|d fx3| rms over |fx1| mean 4.37e-08, real 2.92e-03
+  last-cycle face flux, tau 0.1-1: |d fx2|,|d fx3| rms over |fx1| mean 5.87e-08, real 1.76e-04
+  last-cycle face flux, tau 1-10: |d fx2|,|d fx3| rms over |fx1| mean 8.33e-09, real 1.93e-05
+  last-cycle face flux, tau 10-30: |d fx2|,|d fx3| rms over |fx1| mean 1.32e-10, real 2.37e-05
+### push2.py pair
+== pair times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+tau 0.01-0.1: largest a/g ALL cycles 1.73e-04 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 1.03 0.97 0.98 1.00 1.01 1.03 | kick correlation with the cycle before, median (>=12) 0.33 | share of v^2 in the top 10 | 100 of 124992 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 5.51e-04 at cycle 9, rms (>=12) 7.27e-07 | JUDGED, larger of the two: 5.51e-04
+   rms v: 0.0e+00 2.5e-01 2.2e-01 2.1e+00 2.0e+00 2.1e+00 2.1e+00 2.1e+00 2.1e+00 2.1e+00 2.1e+00 2.1e+00 2.2e+00 2.2e+00 2.2e+00 2.2e+00 
+   largest a/g: 0e+00 0e+00 3e-06 3e-05 3e-05 2e-05 6e-06 8e-06 7e-06 2e-04 1e-05 1e-05 7e-06 7e-06 7e-06 5e-06 3e-06 2e-06 1e-06 1e-06 1e-06 5e-07 2e-06 9e-07 2e-06 3e-06 5e-07 4e-06 1e-06 7e-07 2e-06 2e-06 1e-06 2e-06 3e-06 3e-06 7e-07 1e-06 9e-07 1e-06 2e-06 7e-07 1e-06 1e-06 2e-06 2e-06 1e-06 2e-06 2e-06 1e-06 2e-06 2e-06 1e-06 2e-06 1e-06 1e-06 1e-06 1e-06 8e-07 1e-06 8e-07 8e-07
+tau 0.1-1: largest a/g ALL cycles 1.31e-04 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 1.00 0.98 0.99 0.99 0.98 0.99 | kick correlation with the cycle before, median (>=12) 0.34 | share of v^2 in the top 10 | 100 of 187488 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 5.22e-04 at cycle 9, rms (>=12) 2.37e-07 | JUDGED, larger of the two: 5.22e-04
+   rms v: 0.0e+00 5.4e-02 4.3e-02 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 1.7e+00 
+   largest a/g: 0e+00 0e+00 2e-06 1e-05 6e-06 1e-05 3e-06 5e-06 4e-06 1e-04 1e-06 9e-06 3e-06 2e-06 3e-06 8e-07 2e-06 1e-06 6e-07 6e-07 3e-07 3e-07 1e-06 4e-07 6e-07 1e-06 2e-07 1e-06 3e-07 3e-07 3e-07 6e-07 2e-07 4e-07 1e-06 8e-07 3e-07 3e-07 4e-07 2e-07 6e-07 4e-07 4e-07 6e-07 6e-07 2e-07 3e-07 5e-07 7e-07 4e-07 5e-07 7e-07 8e-07 6e-07 4e-07 6e-07 4e-07 4e-07 4e-07 4e-07 3e-07 3e-07
+tau 1-10: largest a/g ALL cycles 9.48e-06 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 0.98 0.96 0.95 0.95 0.95 0.96 | kick correlation with the cycle before, median (>=12) 0.00 | share of v^2 in the top 10 | 100 of 343728 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 2.87e-05 at cycle 9, rms (>=12) 2.44e-08 | JUDGED, larger of the two: 2.87e-05
+   rms v: 0.0e+00 3.2e-03 6.8e-03 9.7e-02 9.7e-02 9.6e-02 9.6e-02 9.6e-02 9.5e-02 9.5e-02 9.5e-02 9.5e-02 9.5e-02 9.6e-02 9.6e-02 9.6e-02 
+   largest a/g: 0e+00 0e+00 2e-07 2e-06 1e-06 8e-07 4e-07 2e-07 7e-07 9e-06 5e-07 2e-06 4e-07 5e-07 4e-07 8e-08 2e-07 2e-07 7e-08 1e-07 5e-08 6e-08 1e-07 8e-08 8e-08 6e-08 7e-08 1e-07 8e-08 9e-08 6e-08 7e-08 4e-08 7e-08 5e-08 8e-08 8e-08 5e-08 7e-08 5e-08 6e-08 7e-08 8e-08 4e-08 8e-08 4e-08 1e-07 2e-07 8e-08 4e-08 8e-08 6e-08 1e-07 1e-07 3e-08 5e-08 8e-08 1e-07 4e-08 1e-07 1e-07 1e-07
+tau 10-30: largest a/g ALL cycles 5.57e-07 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 0.92 0.92 0.92 0.93 0.93 0.93 | kick correlation with the cycle before, median (>=12) 0.53 | share of v^2 in the top 10 | 100 of 249984 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 2.06e-06 at cycle 9, rms (>=12) 2.86e-10 | JUDGED, larger of the two: 2.06e-06
+   rms v: 0.0e+00 1.0e-04 1.4e-04 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 5.8e-03 
+   largest a/g: 0e+00 0e+00 2e-09 5e-08 1e-08 6e-09 4e-09 2e-09 8e-09 6e-07 4e-08 1e-08 3e-09 2e-09 3e-09 2e-09 3e-09 1e-09 8e-10 2e-09 8e-10 1e-09 1e-09 2e-09 2e-09 1e-09 7e-10 1e-09 1e-09 8e-10 1e-09 8e-10 5e-10 1e-09 8e-10 1e-09 5e-10 7e-10 5e-10 6e-10 9e-10 6e-10 6e-10 6e-10 7e-10 5e-10 5e-10 9e-10 7e-10 1e-09 5e-10 6e-10 8e-10 5e-10 6e-10 6e-10 6e-10 8e-10 5e-10 5e-10 6e-10 6e-10
+### push.py old
+== old times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+tau 0.01-0.1 shells 309-312: dE/E rms 2.0e-07 | false a/g rms(cyc>=12) 2.01e-07 largest 3.70e-06 (last cyc 3.18e-06) | v/cycle rms 1.06e-02 cm/s | sum v: rms 1.34e+00 largest 8.30e+00 at end, slope 1.74 (5-20) 0.00 (20-) | real: E-force/g rms 3.04e-03 largest 7.24e-02, gas dv/T/g rms 8.02e-04 | GAS dv A-B rms 1.86e-01 largest 1.21e+00 cm/s = /T/g rms 5.79e-08 largest 3.76e-07; real dv rms 2.57e+03
+tau 0.1-1 shells 303-308: dE/E rms 1.6e-07 | false a/g rms(cyc>=12) 1.04e-07 largest 2.29e-06 (last cyc 2.29e-06) | v/cycle rms 5.48e-03 cm/s | sum v: rms 7.13e-01 largest 6.36e+00 at end, slope 2.22 (5-20) 0.02 (20-) | real: E-force/g rms 1.25e-04 largest 1.89e-03, gas dv/T/g rms 1.59e-04 | GAS dv A-B rms 1.36e-01 largest 1.28e+00 cm/s = /T/g rms 4.24e-08 largest 4.00e-07; real dv rms 5.11e+02
+tau 1-10 shells 292-302: dE/E rms 3.5e-08 | false a/g rms(cyc>=12) 1.38e-08 largest 3.23e-07 (last cyc 3.23e-07) | v/cycle rms 7.32e-04 cm/s | sum v: rms 8.10e-03 largest 8.03e-02 at end, slope 1.05 (5-20) -0.48 (20-) | real: E-force/g rms 1.80e-05 largest 3.68e-04, gas dv/T/g rms 2.15e-05 | GAS dv A-B rms 7.97e-03 largest 1.21e-01 cm/s = /T/g rms 2.47e-09 largest 3.75e-08; real dv rms 6.98e+01
+tau 10-30 shells 284-291: dE/E rms 4.6e-09 | false a/g rms(cyc>=12) 1.37e-10 largest 2.58e-09 (last cyc 2.34e-09) | v/cycle rms 7.38e-06 cm/s | sum v: rms 3.27e-04 largest 2.58e-03 at end, slope 1.25 (5-20) 0.26 (20-) | real: E-force/g rms 1.23e-05 largest 7.08e-05, gas dv/T/g rms 4.01e-05 | GAS dv A-B rms 5.32e-04 largest 6.87e-03 cm/s = /T/g rms 1.63e-10 largest 2.10e-09; real dv rms 1.32e+02
+  LAST CYCLE tau 0.01-0.1: false force rms/g from grad E 5.89e-07, from the dumped lateral flux (kappa .34) 4.31e-09, ratio 136.63 ESTIMATE ONLY
+  LAST CYCLE tau 0.1-1: false force rms/g from grad E 4.06e-07, from the dumped lateral flux (kappa .34) 4.86e-09, ratio 83.51 ESTIMATE ONLY
+  LAST CYCLE tau 1-10: false force rms/g from grad E 5.41e-08, from the dumped lateral flux (kappa .34) 2.60e-10, ratio 207.89 ESTIMATE ONLY
+  LAST CYCLE tau 10-30: false force rms/g from grad E 4.57e-10, from the dumped lateral flux (kappa .34) 1.52e-11, ratio 30.00 ESTIMATE ONLY
+face: fx1/E at i=330 1.820e+10
+  last-cycle face flux, tau 0.01-0.1: |d fx2|,|d fx3| rms over |fx1| mean 3.44e-08, real 2.91e-03
+  last-cycle face flux, tau 0.1-1: |d fx2|,|d fx3| rms over |fx1| mean 3.90e-08, real 1.76e-04
+  last-cycle face flux, tau 1-10: |d fx2|,|d fx3| rms over |fx1| mean 2.04e-09, real 1.93e-05
+  last-cycle face flux, tau 10-30: |d fx2|,|d fx3| rms over |fx1| mean 1.18e-10, real 2.37e-05
+### push2.py old
+== old times 208.83 208.83 start dumps equal True r 4.7306e+11..5.7017e+11 dth 5.007e-04 dph 5.000e-04
+tau 0.01-0.1: largest a/g ALL cycles 1.25e-04 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 1.06 1.09 1.09 1.08 1.09 1.08 | kick correlation with the cycle before, median (>=12) 0.10 | share of v^2 in the top 10 | 100 of 124992 values 0.00 0.02
+   ONE-SIDED: largest a/g ALL cycles 3.62e-04 at cycle 9, rms (>=12) 5.71e-07 | JUDGED, larger of the two: 3.62e-04
+   rms v: 0.0e+00 1.7e-01 1.9e-01 1.3e+00 1.3e+00 1.4e+00 1.4e+00 1.4e+00 1.4e+00 1.4e+00 1.3e+00 1.3e+00 1.3e+00 1.4e+00 1.4e+00 1.3e+00 
+   largest a/g: 0e+00 0e+00 7e-06 3e-05 2e-05 3e-05 5e-06 8e-06 5e-06 1e-04 1e-05 2e-06 1e-06 6e-07 2e-06 1e-06 9e-07 1e-06 9e-07 6e-07 1e-06 8e-07 7e-07 6e-07 6e-07 1e-06 1e-06 1e-06 1e-06 1e-06 8e-07 9e-07 5e-07 4e-06 9e-07 7e-07 4e-07 8e-07 1e-06 6e-07 1e-06 1e-06 7e-07 4e-07 5e-07 1e-06 1e-06 4e-07 7e-07 1e-06 5e-07 6e-07 1e-06 3e-07 6e-07 1e-06 1e-06 7e-07 1e-06 7e-07 3e-06 3e-06
+tau 0.1-1: largest a/g ALL cycles 9.38e-05 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 1.02 1.02 1.02 1.02 1.03 1.03 | kick correlation with the cycle before, median (>=12) 0.27 | share of v^2 in the top 10 | 100 of 187488 values 0.00 0.03
+   ONE-SIDED: largest a/g ALL cycles 2.78e-04 at cycle 9, rms (>=12) 3.25e-07 | JUDGED, larger of the two: 2.78e-04
+   rms v: 0.0e+00 5.8e-02 5.5e-02 7.0e-01 7.0e-01 7.1e-01 7.1e-01 7.1e-01 7.0e-01 7.1e-01 7.1e-01 7.1e-01 7.1e-01 7.2e-01 7.3e-01 7.1e-01 
+   largest a/g: 0e+00 0e+00 4e-06 1e-05 1e-05 2e-05 2e-06 4e-06 2e-06 9e-05 6e-06 2e-06 9e-07 3e-07 9e-07 8e-07 6e-07 8e-07 6e-07 2e-07 7e-07 3e-07 3e-07 3e-07 3e-07 8e-07 3e-07 4e-07 3e-07 7e-07 2e-07 2e-07 1e-07 1e-06 2e-07 1e-07 1e-07 4e-07 2e-07 2e-07 3e-07 5e-07 2e-07 2e-07 3e-07 4e-07 3e-07 2e-07 4e-07 3e-07 3e-07 3e-07 3e-07 2e-07 2e-07 5e-07 6e-07 2e-07 7e-07 2e-07 2e-06 2e-06
+tau 1-10: largest a/g ALL cycles 4.29e-06 at cycle 9; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 0.66 0.55 0.42 0.36 0.31 0.38 | kick correlation with the cycle before, median (>=12) 0.37 | share of v^2 in the top 10 | 100 of 343728 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 1.07e-05 at cycle 9, rms (>=12) 4.38e-08 | JUDGED, larger of the two: 1.07e-05
+   rms v: 0.0e+00 3.0e-03 3.6e-03 1.4e-02 1.3e-02 1.1e-02 9.8e-03 9.2e-03 8.5e-03 8.3e-03 7.6e-03 7.0e-03 6.7e-03 6.4e-03 6.4e-03 8.1e-03 
+   largest a/g: 0e+00 0e+00 4e-07 9e-07 2e-06 9e-07 4e-07 2e-07 2e-07 4e-06 5e-07 1e-07 5e-08 4e-08 7e-08 1e-07 8e-08 2e-07 5e-08 8e-08 8e-08 8e-08 1e-07 2e-08 1e-07 1e-07 7e-08 5e-08 7e-08 1e-07 8e-08 7e-08 3e-08 5e-08 7e-08 4e-08 2e-08 9e-08 3e-08 1e-07 5e-08 2e-07 6e-08 1e-07 2e-08 9e-08 2e-08 1e-07 4e-08 7e-08 5e-08 5e-08 4e-08 1e-07 2e-08 5e-08 2e-07 4e-08 1e-07 1e-07 3e-07 3e-07
+tau 10-30: largest a/g ALL cycles 4.82e-08 at cycle 4; cycles > 1e-3: [] | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: 1.28 1.53 1.73 1.89 1.96 1.99 | kick correlation with the cycle before, median (>=12) 0.40 | share of v^2 in the top 10 | 100 of 249984 values 0.00 0.01
+   ONE-SIDED: largest a/g ALL cycles 8.00e-08 at cycle 4, rms (>=12) 3.92e-10 | JUDGED, larger of the two: 8.00e-08
+   rms v: 0.0e+00 2.3e-05 9.9e-05 2.1e-04 2.3e-04 2.4e-04 2.6e-04 2.7e-04 2.9e-04 3.0e-04 3.1e-04 3.1e-04 3.2e-04 3.2e-04 3.2e-04 3.3e-04 
+   largest a/g: 0e+00 0e+00 3e-09 2e-08 5e-08 8e-09 5e-09 2e-09 4e-09 2e-08 1e-08 2e-09 2e-09 2e-09 3e-09 1e-09 2e-09 7e-10 1e-09 7e-10 2e-09 1e-09 2e-09 8e-10 9e-10 8e-10 1e-09 9e-10 8e-10 8e-10 7e-10 7e-10 7e-10 8e-10 6e-10 6e-10 5e-10 6e-10 6e-10 7e-10 6e-10 1e-09 5e-10 8e-10 6e-10 7e-10 6e-10 7e-10 6e-10 5e-10 5e-10 4e-10 4e-10 6e-10 6e-10 4e-10 6e-10 4e-10 7e-10 6e-10 2e-09 2e-09

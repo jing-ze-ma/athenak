@@ -1,0 +1,8 @@
+pair_7
+runs/pair_7                s/cycle 0.4002 | lin. iterations/cycle 39.54 solves 4.00 | fit: 0.2607 + 0.00353 s per iteration | retries 0 limited [('0', '0')]
+pair_9
+runs/pair_9                s/cycle 0.4526 | lin. iterations/cycle 55.46 solves 4.59 | fit: 0.3000 + 0.00275 s per iteration | retries 0 limited [('0', '0')]
+old_7
+runs/old_7                 s/cycle 0.4023 | lin. iterations/cycle 40.10 solves 4.00 | fit: 0.2290 + 0.00432 s per iteration | retries 0 limited [('0', '0')]
+old_9
+runs/old_9                 s/cycle 0.4382 | lin. iterations/cycle 54.46 solves 4.49 | fit: 0.2554 + 0.00336 s per iteration | retries 0 limited [('0', '0')]
