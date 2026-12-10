@@ -780,7 +780,6 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
       vgd_hlp.i = i;
       vgd_hlp.gwa = gwa;
       vgd_hlp.a = a;
-      vgd_ipc_n += 1.0;
       return true;
     }
 #endif

@@ -381,7 +381,6 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
   E.exact = true;
   E.gen = ++vgd_hl_gen;
   vgd_hx_nmade += 1.0;
-  vgd_hx_vexact += rpx[np];
 #endif
 }
 
@@ -887,7 +886,6 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       E.exact = true;
       E.gen = ++vgd_hl_gen;
       vgd_hx_nmade += 1.0;
-      vgd_hx_vexact += rpx[s][np];
     }
     ex_.fence();
     vgd_hxb_ngroup += 1.0;

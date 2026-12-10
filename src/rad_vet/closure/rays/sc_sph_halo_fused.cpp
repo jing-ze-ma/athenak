@@ -212,7 +212,6 @@ bool RadiationVet::ScHlXff(const int i, const int ws) {
         }
       }
     });
-    vgd_ipc_n += 1.0;
     vgd_nexch += 2.0;
     vgd_hl_nuse += 2.0;
     vgd_xff_nmsg += 1.0;
