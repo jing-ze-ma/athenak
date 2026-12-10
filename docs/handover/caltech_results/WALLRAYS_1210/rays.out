@@ -1,0 +1,3 @@
+/resnick/scratch/jingze/cand4_1209/runs/t9fin6/rst/t9l62.00015.rst: cycle 32253 time 2.970084e+06, 8 blocks 512 x 128 x 128; fields before the rays: 12; J/E median, min, max in block 0: 1.000280 0.9223 1.0662; candidates 2
+columns [18, 19, 17, 16, 20, 15, 14, 13, 21, 12, 11, 22, 10, 9, 23, 8, 7, 6, 5, 24, 4, 3, 509, 508, 2, 480, 171, 233, 190, 353, 66, 101]
+wallrays_t9.npz: 31.1 MB
