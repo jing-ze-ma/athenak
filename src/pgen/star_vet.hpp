@@ -237,6 +237,37 @@ inline Real StarMltC(const Mesh *pm, const Real bdt) {
   return (bdt == pvet->fref_hbeta[0]*pm->dt) ? pvet->t2_a21 + imex_sdirk2::Gamma() : 1.0;
 }
 
+//! the initial column, filled in turn by the steps of UserProblem.  Per node of the fine
+//! grid (star_nf_ nodes from star_rlo_, spacing star_dr_) unless said otherwise
+struct StarColumn {
+  EOS_Data eos;
+  Real star_tk = 1.0;             // kelvin per unit code temperature
+  int cn1 = 0, cie = 0;           // global x1 cells incl. ghosts, the last active one
+  std::vector<Real> gx1f, gx1v;   // global x1f (cn1 + 1), x1v (cn1)
+  std::vector<Real> hr, hd, he, hF, hE, hM;   // r, rho, eint, F_r, E (< 0: none), F_MLT/F
+  std::vector<Real> hTcol;        // the file's T [K] where tcol_read
+  bool tcol_read = false, eft = false;        // eft: star_ic_eint_from_t
+  std::vector<Real> hfr_keep, hfM_keep;       // the file's own r, F_MLT/F (per row)
+  bool wic = false;               // star_wind_ic: v_r, the column below it, its radius
+  std::vector<Real> hV, hdc, hec;
+  Real wrc = 0.0;
+  bool hatm_on = false;           // star_ic_rad_atm_force = module: a_module/a_continuum
+  std::vector<Real> hatm_c, hatm_f;           // per global x1 cell; per node
+  std::vector<Real> hphig;        // star_gm_column: the column's potential
+};
+
+//! the table of problem/star_ic_profile: r, T, rho, M, F_r per row, and the last row's r,
+//! T, rho, g
+struct StarProfile {
+  std::string lfn;
+  std::vector<Real> pr, pT, pd, pM, pF;
+  bool gxi = false;               // star_ic_profile_gext = invsq
+  Real lrmax = 0.0, ltmax = 0.0, ldmax = 0.0, lgmax = 0.0;
+  void Read(ParameterInput *pin);
+  void At(const Real x1, const EOS_Data &eos, const Real star_tk, Real &rho, Real &tem,
+          Real &flx) const;
+};
+
 //! the trailer at the end of the pgen restart block blk: n Reals behind their tag (front)
 //! or in front of it. True where it is there: its Reals into v, the trailer cut off
 inline bool StarStripTrailer(std::vector<char> &blk, const char (&tag)[8], const int n,
