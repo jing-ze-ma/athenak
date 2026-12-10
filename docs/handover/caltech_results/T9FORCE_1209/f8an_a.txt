@@ -1,0 +1,4 @@
+t9l62.hydro_w.00282.bin cycle 32054 t 2.95114e+06 s  512 x 256 x 512  opacity form arithmetic, face_pressure_lat mean (not named)  a with D = the dump
+own depth    cells  missing% | share% of the miss:  w = 0  0 - 0.5  0.5 - 1  w = 1 | opened by:  thin h thin an | thin an 50/84/97.5%
+30 - 1000    19923     +4.08 |                         79.3     15.0      3.0    2.7 |               16.9     4.5 | 0.109 0.171 0.233
+0.01 - 30    28363     +4.22 |                         53.1     19.2      9.2   18.6 |               45.4     2.1 | 0.094 0.149 0.219
