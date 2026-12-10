@@ -82,23 +82,40 @@ Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const i
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real SeamShare
+//! \brief the share (CLG_L, CsSeamShift) of the cells next along the seam, (tk, tj), in
+//! the stress of face (k,j,i): every product at a seam face's centre (0 elsewhere)
+
+KOKKOS_INLINE_FUNCTION
+Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, int &tk, int &tj) {
+  const Real lam = (x.cub && dir > 0 && x.pld) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
+  tk = (dir == 1)*((lam > 0.0) ? 1 : -1);
+  tj = (dir == 2)*((lam > 0.0) ? 1 : -1);
+  return fabs(lam);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real HrSurfN
 //! \brief cubed sphere, face_surface: HrPi's D and k+- are Cartesian, so no component is
 //! the normal one; its thin share takes the sideways form for all three, and along the
 //! normal what is missing to the normal pressure of spherical polar and Cartesian faces
+//! (tk, tj: of the cells next along a seam, SeamShare)
 
 KOKKOS_INLINE_FUNCTION
 Real HrSurfN(const SolveArgs &x, const FaceSurf &f, const int e, const int dir,
-             const int m, const int k, const int j, const int i) {
+             const int m, const int kf, const int jf, const int i, const int tk,
+             const int tj) {
+  const int k = kf + tk, j = jf + tj;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
   const Real e0 = x.w(m,e,kl,jl,il), e1 = x.w(m,e,k,j,i);
   const Real et = (1.0 - f.l)*x.w(m,e,kt,jt,it) + f.l*x.w(m,CLW_ES,kt,jt,it);
   const Real el = f.lt ? et : e0, er = f.lt ? e1 : et;
-  const Real kp = CellHalfK(x, dir, m, k, j, i, kl, jl, il, true);
-  const Real km = CellHalfK(x, dir, m, k, j, i, k, j, i, false);
+  const Real kp = CellHalfK(x, dir, m, kf, jf, i, kl, jl, il, true);
+  const Real km = CellHalfK(x, dir, m, kf, jf, i, k, j, i, false);
   const Real es = f.Es(el, er), pc = (1.0 - f.b)*(kp*e0 + km*e1);
-  return fmax(pc + FaceDnn(x, dir, m, k, j, i, kt, jt, it)*(es - (1.0 - f.b)*et), 0.0) -
+  return fmax(pc + FaceDnn(x, dir, m, kf, jf, i, kt, jt, it)*(es - (1.0 - f.b)*et), 0.0) -
          (pc + f.b*(f.lt ? kp*es + km*e1 : kp*e0 + km*es));
 }
 
@@ -169,10 +186,6 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }
     const Real pn = sv[c]/af*drop;
-    // (a seam face: CsSeamShift)
-    Real lam = (x.cub && dir > 0 && x.pld) ? x.g.At<CLG_L>(m,dir-1,kf,jf,iff) : 0.0;
-    const int t = (lam > 0.0) ? 1 : -1;
-    lam = fabs(lam);
     FaceSurf f;
     if (S && x.fsf) f = fp ? *fp : SurfaceFace(x, dir, m, kf, jf, iff);
     const bool nm = !x.cub && dir == c;   // (the normal component; cs: HrSurfN)
@@ -199,10 +212,8 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er + pn) +
              w*(nm ? fmax(pt, 0.0) : pt + sv[c]/af*f.pn);
     };
-    const Real p = pf();
+    const Real p = pf(), lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
     if (lam == 0.0) return p;
-    tk = (dir == 1)*t;   // (a seam face: every product at the face's centre)
-    tj = (dir == 2)*t;
     return (1.0 - lam)*p + lam*pf();
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
@@ -254,7 +265,12 @@ void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const in
   if (S && x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     f = SurfaceFace(x, dir, m, kf, jf, iff);
     if (x.cub && FaceW(x, dir, m, kf, jf, iff) > 0.0) {
-      f.pn = HrSurfN(x, f, e, dir, m, kf, jf, iff);
+      int tk, tj;
+      const Real lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
+      f.pn = HrSurfN(x, f, e, dir, m, kf, jf, iff, 0, 0);
+      if (lam > 0.0) {
+        f.pn = (1.0 - lam)*f.pn + lam*HrSurfN(x, f, e, dir, m, kf, jf, iff, tk, tj);
+      }
     }
   } else {
     f.l = 0.0;
