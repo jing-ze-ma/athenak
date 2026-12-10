@@ -1,0 +1,11 @@
+c1 0.3746 s/cycle rc=0 files a2260576 warn 0 apps 1
+b1 0.4154 s/cycle rc=0 files 8aa00595 warn 0 apps 1
+n1 0.4125 s/cycle rc=0 files 8aa00595 warn 0 apps 1
+c2 0.3841 s/cycle rc=0 files a2260576 warn 0 apps 1
+/resnick/scratch/jingze/scgeo_1210/lb2.sh: line 12: kill: (3875301) - No such process
+b2 0.4013 s/cycle rc=0 files 8aa00595 warn 0 apps 
+n2 0.4041 s/cycle rc=0 files 8aa00595 warn 0 apps 1
+c3 0.3830 s/cycle rc=0 files a2260576 warn 0 apps 1
+b3 0.4141 s/cycle rc=0 files 8aa00595 warn 0 apps 1
+n3 0.4779 s/cycle rc=0 files 8aa00595 warn 0 apps 1
+LBDONE

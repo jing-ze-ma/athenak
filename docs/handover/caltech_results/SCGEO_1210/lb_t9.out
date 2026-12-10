@@ -1,0 +1,10 @@
+c1 0.3941 s/cycle rc=0 files 593a55c8 warn 0 apps 1
+b1 0.4153 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+n1 0.4122 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+c2 0.3997 s/cycle rc=0 files 593a55c8 warn 0 apps 1
+b2 0.4205 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+n2 0.4164 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+c3 0.3952 s/cycle rc=0 files 593a55c8 warn 0 apps 1
+b3 0.4170 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+n3 0.4266 s/cycle rc=0 files 5d07ed16 warn 0 apps 1
+LBDONE
