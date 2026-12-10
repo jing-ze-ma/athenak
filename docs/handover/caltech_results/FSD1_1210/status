@@ -1,0 +1,36 @@
+2026-12-10 02:59:06 fsd2L start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst t9l62.00016.rst nlim 32373
+2026-12-10 03:03:36 sw2L start b80bda8a hpc-sm-02-11 SWEEPS1=2 [VET_SEG_RAMP unset] rst t9l62.00016.rst nlim 32373
+2026-12-10 03:13:23 fsd2L done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=8.473332e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 03:13:23 T9 fsd2 COMPLETE
+2026-12-10 03:13:23 m35 from /resnick/scratch/jingze/ringstr_1210/runs/star/rst/m35mms.00020.rst cycle 159590
+2026-12-10 03:13:24 m_sw2_1 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst m35mms.00020.rst nlim 159750
+2026-12-10 03:17:24 sw2L done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=8.142489e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 03:17:24 T9 sw2 COMPLETE
+2026-12-10 03:18:39 m_sw2_1 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=3.008464e+02 cycle=159750 time=8.195426e+05 dt=1.199700e+01
+2026-12-10 03:18:39 m_sw2_2 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst m35mms.00021.rst nlim 159790
+2026-12-10 03:21:09 m_sw2_2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=1.358378e+02 cycle=159790 time=8.200225e+05 dt=1.199714e+01
+2026-12-10 03:21:09 M35 sw2 COMPLETE
+2026-12-10 03:21:10 m_fsd2_1 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst m35mms.00020.rst nlim 159750
+2026-12-10 03:28:04 m_fsd2_1 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=4.050077e+02 cycle=159750 time=8.195426e+05 dt=1.199700e+01
+2026-12-10 03:28:05 m_fsd2_2 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst m35mms.00021.rst nlim 159790
+2026-12-10 03:28:47 READ t9
+2026-12-10 03:30:58 m_fsd2_2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=1.593582e+02 cycle=159790 time=8.200225e+05 dt=1.199714e+01
+2026-12-10 03:30:58 M35 fsd2 COMPLETE
+2026-12-10 03:31:32 READ m35
+2026-12-10 03:32:42 fsd1 start b80bda8a hpc-sm-02-11 SWEEPS1=1 [VET_SEG_RAMP unset] rst t9l62.00015.rst nlim 32373
+2026-12-10 03:39:57 m35 from /resnick/scratch/jingze/ringstr_1210/runs/star/rst/m35mms.00020.rst cycle 159590
+2026-12-10 03:39:58 m_fsd1_1 start b80bda8a hpc-sm-02-04 SWEEPS1=1 [VET_SEG_RAMP unset] rst m35mms.00020.rst nlim 159750
+2026-12-10 03:46:22 m_fsd1_1 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=3.663844e+02 cycle=159750 time=8.195426e+05 dt=1.199700e+01
+2026-12-10 03:46:22 m_fsd1_2 start b80bda8a hpc-sm-02-04 SWEEPS1=1 [VET_SEG_RAMP unset] rst m35mms.00021.rst nlim 159790
+2026-12-10 03:49:09 m_fsd1_2 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=1.528743e+02 cycle=159790 time=8.200225e+05 dt=1.199714e+01
+2026-12-10 03:49:09 M35 fsd1 COMPLETE
+2026-12-10 03:49:10 m_sw1_1 start b80bda8a hpc-sm-02-04 SWEEPS1=1 [VET_SEG_RAMP unset] rst m35mms.00020.rst nlim 159750
+2026-12-10 03:50:25 fsd1 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=1.053449e+03 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 03:50:25 FSD1 COMPLETE
+2026-12-10 03:53:42 m_sw1_1 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=2.628352e+02 cycle=159750 time=8.195426e+05 dt=1.199700e+01
+2026-12-10 03:53:42 m_sw1_2 start b80bda8a hpc-sm-02-04 SWEEPS1=1 [VET_SEG_RAMP unset] rst m35mms.00021.rst nlim 159790
+2026-12-10 03:55:56 m_sw1_2 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=1.238899e+02 cycle=159790 time=8.200225e+05 dt=1.199714e+01
+2026-12-10 03:55:56 M35 sw1 COMPLETE
+2026-12-10 03:56:51 READ m35 one sweep
+2026-12-10 03:58:22 READ fsd1
+2026-12-10 03:58:53 fsd1L start b80bda8a hpc-sm-02-11 SWEEPS1=1 [VET_SEG_RAMP unset] rst t9l62.00016.rst nlim 32553

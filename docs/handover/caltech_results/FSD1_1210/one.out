@@ -1,0 +1,23 @@
+start cycle 32253 opaque cells 18386623 theta periodic True
+fsd1 cycle 40: opaque cells below all six 210, by > 5 % 2, by > 2x 0
+fsd1 cycle 80: opaque cells below all six 216, by > 5 % 2, by > 2x 0
+fsd1 cycle 100: opaque cells below all six 228, by > 5 % 6, by > 2x 0
+fsd1 cycle 120: opaque cells below all six 238, by > 5 % 2, by > 2x 0
+   at the end, by > 5 %: (37, 90, 140):0.94(chi dr 12) (294, 168, 138):0.92(chi dr 248)
+   cell (175, 32, 149) below all six in 0 of cycles 41-120; E at 40 80 120: 4.43e+04 3.77e+04 3.15e+04
+fsd1 cycles 9-16: flips 0 (shell < 160: 0, >= 160: 0); largest |s| 0.043 | 0.047; largest step 0.292 | 0.212
+fsd1 cycles 17-24: flips 2 (shell < 160: 1, >= 160: 1); largest |s| 0.056 | 0.052; largest step 0.232 | 0.224
+fsd1 cycles 25-32: flips 6 (shell < 160: 4, >= 160: 2); largest |s| 0.084 | 0.073; largest step 0.356 | 0.206
+fsd1 cycles 33-40: flips 13 (shell < 160: 12, >= 160: 1); largest |s| 0.118 | 0.070; largest step 0.456 | 0.210
+fsd1 cycles 41-48: flips 10 (shell < 160: 8, >= 160: 2); largest |s| 0.093 | 0.060; largest step 0.388 | 0.217
+fsd1 cycles 49-56: flips 6 (shell < 160: 4, >= 160: 2); largest |s| 0.075 | 0.058; largest step 0.312 | 0.203
+fsd1 cycles 57-64: flips 3 (shell < 160: 1, >= 160: 2); largest |s| 0.065 | 0.056; largest step 0.277 | 0.211
+fsd1 cycles 65-72: flips 3 (shell < 160: 2, >= 160: 1); largest |s| 0.068 | 0.052; largest step 0.256 | 0.198
+fsd1 cycles 73-80: flips 4 (shell < 160: 3, >= 160: 1); largest |s| 0.107 | 0.052; largest step 0.459 | 0.207
+fsd1 cycles 81-88: flips 5 (shell < 160: 4, >= 160: 1); largest |s| 0.120 | 0.052; largest step 0.478 | 0.203
+fsd1 cycles 89-96: flips 3 (shell < 160: 1, >= 160: 2); largest |s| 0.066 | 0.062; largest step 0.303 | 0.219
+fsd1 cycles 97-104: flips 5 (shell < 160: 2, >= 160: 3); largest |s| 0.102 | 0.065; largest step 0.410 | 0.227
+fsd1 cycles 105-112: flips 4 (shell < 160: 1, >= 160: 3); largest |s| 0.085 | 0.066; largest step 0.341 | 0.207
+      (366, 101, 138):0.08 (509, 86, 166):0.07 (509, 86, 169):0.05 (103, 26, 189):0.05
+fsd1 cycles 113-120: flips 3 (shell < 160: 2, >= 160: 1); largest |s| 0.080 | 0.054; largest step 0.310 | 0.198
+      (360, 53, 135):0.08 (348, 48, 134):0.06 (509, 86, 162):0.05
