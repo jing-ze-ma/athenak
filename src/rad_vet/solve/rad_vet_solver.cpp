@@ -715,6 +715,9 @@ int RadiationVet::SolveBiCGStab() {
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
     tol = 0.1*cln_bmax;
+    // face_opacity_x1 = arithmetic: at least a factor 10 below the start, which a quiet
+    // surface leaves below 0.1 newton_conv_max (0 iterations, and a time error of 0)
+    if (cln_foar) tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
   } else if (bud) {
     const Real r0 = mn ? rmx : std::sqrt(rr);
     Real eta = 0.1;
