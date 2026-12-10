@@ -261,8 +261,8 @@ void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
 }
 
 //! the WB stencil's pressures at the x1 faces i and i + 1 of the column's cell i at the
-//! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf): StarIcPost and
-//! StarIcEquil's hydrostatic walk
+//! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf): the hydrostatic
+//! walk of star_ic_balance, StarIcPost and StarIcEquil
 void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
                    const std::vector<Real> &be, const std::vector<Real> &tc,
                    const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
@@ -275,20 +275,6 @@ void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Re
                       tc[i-1], tc[i], tc[i+1]);
   pimh = s1.p;
   piph = s3.p;
-}
-
-//! the secant iteration on x = log rho from x0 (second point x0 + 1e-6) to res(x) = 0:
-//! the last x and its residual
-template <class F>
-std::pair<Real, Real> StarSecant(Real x0, const F &res) {
-  Real x1 = x0 + 1.0e-6;
-  Real fa = res(x0), fb = res(x1);
-  for (int it=0; it<60 && fabs(fb) > 1.0e-15 && fb != fa; ++it) {
-    const Real x2 = x1 - fb*(x1 - x0)/(fb - fa);
-    x0 = x1; fa = fb; x1 = x2;
-    fb = res(x1);
-  }
-  return std::make_pair(x1, fb);
 }
 
 //! the host cell (m, k, j, i) of u0 at rho d and T t, v kept (ph = Phi_0, em = |B|^2/2)
@@ -569,11 +555,6 @@ void StarIcEquil(Mesh *pm) {
   const int n1 = x1rows::Nc(pm);
   auto row0 = [&](const int m) {return indcs.nx1*pm->lloc_eachmb[pmbp->gids + m].lx1;};
   const Real dfl = star_eq_dfl_;
-  // the march's anchor: the WALL cell (its rho kept), marched OUTWARD.  At fixed force
-  // per volume f (fixed E) the hydrostatic march is stable only outward: a rho error
-  // grows inward relative to rho like (rho_in/rho_out)^(Gamma/(1 - Gamma)) (from the
-  // star_ic_balance anchor at 342 Rsun inward: 1 %/cell in the CZ, then NaN, run d4)
-  const int ianc = is;
   ++star_eq_it_;
   std::vector<Real> pc0, pf0, p0c, p0f, x1v, x1f, ar0;
   StarAtmRadial(pmbp, pc0, pf0, p0c, p0f, x1v, x1f, ar0);
@@ -809,37 +790,26 @@ void StarIcEquil(Mesh *pm) {
   std::vector<Real> ap(a);   // a of the previous pass (convergence of the passes)
   int ilast = ie, npass = 0, nstop = 0, istop = -1;   // (nstop: passes stopped early)
   Real chg = 0.0, rmx = 0.0, rstop = 0.0;
-  // Phi_eff of cell i for a trial a_i = f_i/d_i, the march's known face kept: inward
-  // (face x1f(i+1) known) pc[i], pf[i] and pc[i-1] shifted with pf[i]; outward (face
-  // x1f(i) known) pc[i], pf[i+1] and pc[i+1] shifted with pf[i+1].  Only differences
-  // of Phi_eff enter the walk, so the frame below (inward) / above (outward) is carried
-  // by these shifts; the final StarAtmPhiEff rebuilds the same differences.  Solving a_i
-  // WITH d_i is what makes the march converge: lagged (a = f/rho of the previous pass)
-  // it amplifies a global rho error by ~ sum Gamma dr/H_p > 1 (diverged, run d1)
-  auto setphi = [&](const int i, const Real ai, const bool outward) {
-    if (outward) {
-      const Real sh0 = pf[i+1];
-      pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);
-      pf[i+1] = pf[i] + (p0f[i+1] - p0f[i]) - ai*(x1f[i+1] - x1f[i]);
-      pc[i+1] += pf[i+1] - sh0;
-    } else {
-      const Real sh0 = pf[i];
-      pc[i] = pf[i+1] - (p0f[i+1] - p0c[i]) + ai*(x1f[i+1] - x1v[i]);
-      pf[i] = pc[i] - (p0c[i] - p0f[i]) + ai*(x1v[i] - x1f[i]);
-      pc[i-1] += pf[i] - sh0;
-    }
+  // Phi_eff of cell i for a trial a_i = f_i/d_i, the face x1f(i) kept: pc[i], pf[i+1],
+  // and pc[i+1] shifted with pf[i+1] (only differences enter the walk; the final
+  // StarAtmPhiEff rebuilds them).  a_i is solved WITH d_i: lagged by a pass it amplifies
+  // a global rho error by ~ sum Gamma dr/H_p > 1
+  auto setphi = [&](const int i, const Real ai) {
+    const Real sh0 = pf[i+1];
+    pc[i] = pf[i] + (p0c[i] - p0f[i]) - ai*(x1v[i] - x1f[i]);
+    pf[i+1] = pf[i] + (p0f[i+1] - p0f[i]) - ai*(x1f[i+1] - x1f[i]);
+    pc[i+1] += pf[i+1] - sh0;
   };
-  auto solve = [&](const int i, const Real target, const bool outward) {
-    // outward: PL_i(d_i) = target; inward: PR_i(d_i) = target; a_i = f_i/d_i
+  auto solve = [&](const int i, const Real target) {   // PL_i(d_i) = target
     auto res = [&](const Real lx) {
       Real q1, q2;
       const Real d = exp(lx);
-      setphi(i, fv[i]/d, outward);
+      setphi(i, fv[i]/d);
       walk(i, d, q1, q2);
-      return (outward ? q1 : q2)/target - 1.0;
+      return q1/target - 1.0;
     };
     const auto r = StarSecant(log(bd[i]), res);
-    setphi(i, fv[i]/exp(r.first), outward);   // the Phi_eff of the solution
+    setphi(i, fv[i]/exp(r.first));   // the Phi_eff of the solution
     a[i - is] = fv[i]/exp(r.first);
     return r;
   };
@@ -848,15 +818,16 @@ void StarIcEquil(Mesh *pm) {
     StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
     rmx = 0.0;
     ghosts();
-    // outward from the wall cell to the floor
-    ilast = ianc;
+    // from the wall cell (its rho kept) to the floor: at fixed f the march is stable only
+    // outward, a rho error grows inward like (rho_in/rho_out)^(Gamma/(1 - Gamma))
+    ilast = is;
     bool flo = false;   // the march fell to the floor: the cells above it take the floor
-    for (int i=ianc+1; i<=ie; ++i) {
+    for (int i=is+1; i<=ie; ++i) {
       if (!(d0[i] > dfl*(1.0 + 1.0e-6))) break;
       Real pl, pr;
       walk(i-1, bd[i-1], pl, pr);
       const Real asv = a[i - is];
-      auto r = solve(i, pr, true);
+      const auto r = solve(i, pr);
       if (!std::isfinite(r.first) || !(exp(r.first) > dfl*(1.0 + 1.0e-6)) ||
           fabs(r.second) > 1.0e-10) {
         a[i - is] = asv;
@@ -923,8 +894,8 @@ void StarIcEquil(Mesh *pm) {
   if (global_variable::my_rank == 0) {
     std::printf("star_vet: star_ic_equil round %d update: anchor cell %d (r %.5e), "
                 "cells %d .. %d re-marched, %d passes (last max |da/a| %.3e, face "
-                "residual %.3e), max |drho/rho| %.3e at r %.5e\n", star_eq_it_, ianc - is,
-                x1v[ianc], 0, ilast - is, npass, chg, rmx, dmx, rdm);
+                "residual %.3e), max |drho/rho| %.3e at r %.5e\n", star_eq_it_, 0,
+                x1v[is], 0, ilast - is, npass, chg, rmx, dmx, rdm);
   }
   // (a march stopped below the floor: its cells above keep the column's rho and a_ref)
   if (nstop > 0 && global_variable::my_rank == 0) {
