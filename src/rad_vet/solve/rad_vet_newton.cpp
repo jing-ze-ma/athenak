@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -342,6 +343,29 @@ Real RadiationVet::NewtonUpdate() {
   auto k1 = t2k1;
 
   Real change = 0.0, femax = 0.0, ermax = 0.0;
+  const bool sb_b = (std::getenv("SB") != nullptr);
+  // STUDY: the cell whose E this pass moves most, its S/E, the gross exchange in it
+  const bool sprt = (std::getenv("SPRT") != nullptr);
+#if !defined(KOKKOS_ENABLE_CUDA) && !defined(KOKKOS_ENABLE_HIP)
+  if (sprt && bud) {
+    Kokkos::MaxLoc<Real,int>::value_type ml;
+    Kokkos::parallel_reduce("st", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
+    KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v) {
+      const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/nx1, i = is + q%nx1;
+      const Real d = fabs(w(m,CLW_X,k,j,i) - w(m,CLW_EK,k,j,i))/
+                     fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300);
+      if (d > v.val) {v.val = d; v.loc = q;}
+    }, Kokkos::MaxLoc<Real,int>(ml));
+    const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/nx1;
+    const int i = is + q%nx1;
+    const Real ek = w(m,CLW_EK,k,j,i);
+    std::printf("STUDY cycle %d t2s %d dE/E %.3e m %d k %d j %d i %d S/E %.3e exch/E %.3e "
+                "Eo/E %.3e chiT %.3e tol %.2e\n", pmy_pack->pmesh->ncycle, t2_solve, ml.val,
+                m, k-ks, j-js, i-is, w(m,CLW_SE,k,j,i)/ek, (hc*op(m,VET_OP_E,k,j,i)*ek +
+                hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(w(m,CLW_T,k,j,i))))/ek,
+                w(m,CLW_EO,k,j,i)/ek, op(m,VET_OP_T,k,j,i), cln_tolb);
+  }
+#endif
   // CUDA: 4 blocks of 256 per SM; the reduction keeps its blocks and grid (bitwise)
   using NewtonRp =
       Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, SolveLbMb(4)>>;
@@ -372,7 +396,8 @@ Real RadiationVet::NewtonUpdate() {
     const Real de = fabs(xr - e_old)/fmax(fmax(fabs(xr), fabs(e_old)), 1.0e-300);
     const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), 1.0e-300);
     if (bud) {
-      const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
+      const Real d = uh(m,IDN,k,j,i), se = !sb_b ? w(m,CLW_SE,k,j,i) :
+          fmax(fmax(fabs(xr), fabs(e_old)), w(m,CLW_EO,k,j,i));
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
@@ -911,7 +936,8 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   }
   // (budget passes: also settled when the remaining correction the contraction
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance)
-  const bool ct = cln_bon && p.n > 0;
+  static const int rmo = std::getenv("RMO") ? std::atoi(std::getenv("RMO")) : 0;  // STUDY
+  const bool ct = cln_bon && p.n > rmo;
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };

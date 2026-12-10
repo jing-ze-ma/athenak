@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 
 #include "athena.hpp"
@@ -95,6 +96,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   const bool eso = esrc_on;
   auto es = esrc;
   const bool bud = cln_bon;
+  const bool sb_b = (std::getenv("SB") != nullptr);   // STUDY
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
 
@@ -308,6 +310,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       }
     }
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
+    if (sb_b) x.w(m,CLW_SE,k,j,i) = fmax(x.w(m,CLW_B,k,j,i), eo);
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
   LayerSlopeRHS();   // (every pass: not only the budget passes)
