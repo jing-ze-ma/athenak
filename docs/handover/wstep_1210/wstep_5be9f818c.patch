@@ -1,0 +1,151 @@
+diff --git a/src/rad_vet/closure/rad_vet_closure.cpp b/src/rad_vet/closure/rad_vet_closure.cpp
+index 102224843..ae32570c9 100644
+--- a/src/rad_vet/closure/rad_vet_closure.cpp
++++ b/src/rad_vet/closure/rad_vet_closure.cpp
+@@ -92,7 +92,7 @@ void RadiationVet::HoldVar(const int id, const DvceArray5D<Real> &a, const int n
+ 
+ void RadiationVet::HoldIn(const bool op) {
+   static const bool on = std::getenv("HOLD") != nullptr;
+-  if (!on || cln_insteady) return;
++  if (!on || cln_insteady || ws_in) return;
+   static const bool bad = std::string(std::getenv("HOLD")).empty() ||
+       std::string(std::getenv("HOLD")).find_first_not_of("wgmodxhc") != std::string::npos;
+   if (bad) RadVetFatal("STUDY HOLD: letters of wgmodxhc");
+@@ -154,6 +154,46 @@ void RadiationVet::HoldIn(const bool op) {
+   hld_in = hld_done;
+ }
+ 
++// WSTEP = 1: the faces' w is made once per sdirk2 step, at stage 1's first
++// FaceCoefficients, from the last step's stage-1 set without its line (D, h+-, C1), and
++// read in all passes of both stages, a dt_retry's too (ws_t); all else as without it
++void RadiationVet::WstepSwap() {   // the closure's slots <= C1 <-> ws_c, with ghosts
++  auto a = cln_s, b = ws_c;
++  par_for("ws_swap", DevExeSpace(), 0, a.extent_int(0) - 1, 0, CLN_C1, 0,
++          a.extent_int(2) - 1, 0, a.extent_int(3) - 1, 0, a.extent_int(4) - 1,
++  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
++    const Real t = a(m,n,k,j,i);
++    a(m,n,k,j,i) = b(m,n,k,j,i);
++    b(m,n,k,j,i) = t;
++  });
++}
++
++void RadiationVet::WstepClosure(const DvceArray5D<Real> &mn) {
++  if (!ws_c.is_allocated()) {
++    ws_c = DvceArray5D<Real>("ws_c", cln_s.extent(0), CLN_C1 + 1, cln_s.extent(2),
++                             cln_s.extent(3), cln_s.extent(4));
++  }
++  auto AL = Kokkos::ALL;
++  Kokkos::deep_copy(ws_c, Kokkos::subview(cln_s, AL, std::make_pair(0, CLN_C1 + 1), AL,
++                                          AL, AL));
++  auto &id = pmy_pack->pmesh->mb_indcs;
++  const int is = id.is, js = id.js, ks = id.ks;
++  auto cs = cln_s;
++  par_for("ws_clos", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js, id.je,
++          is, id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
++    const Real q = mn(m,CLN_J,k-ks,j-js,i-is), ij = (q > 0.0) ? 1.0/q : 0.0;
++    if (!(q > 0.0)) return;   // (no rays: the filled value)
++    for (int n = 0; n <= CLN_C1; ++n) {
++      const Real v = mn(m,n,k-ks,j-js,i-is)*ij;
++      cs(m,n,k,j,i) = (n < CLN_HP) ? v : ((n >= CLN_HM && n < CLN_C1) ? fmin(v, 0.0)
++                                                                      : fmax(v, 0.0));
++    }
++  });
++  GhostFill(cln_s, 0, CLN_C1 + 1);
++  WstepSwap();   // the stage's own closure back, ws_c = the last set
++  ws_src = true;
++}
++
+ std::uint64_t RadiationVet::HoldBits(const DvceArray5D<Real> &a, const int n) {
+   auto &id = pmy_pack->pmesh->mb_indcs;
+   const int is = id.is, js = id.js, ks = id.ks, ni = id.nx1, nj = id.nx2, nk = id.nx3;
+@@ -522,6 +562,8 @@ void RadiationVet::ClosureExtrap() {
+   }
+   ClosureFill();
+   GhostFill(cln_s, 0, cln_s.extent_int(1));
++  static const bool ws = std::getenv("WSTEP") != nullptr;
++  if (ws && t2_solve == VET_T2S_STAGE1 && ws_t != time) WstepClosure(cln_mn);   // (STUDY)
+ }
+ 
+ //----------------------------------------------------------------------------------------
+diff --git a/src/rad_vet/rad_vet.hpp b/src/rad_vet/rad_vet.hpp
+index a8094b5eb..dfc59ebff 100644
+--- a/src/rad_vet/rad_vet.hpp
++++ b/src/rad_vet/rad_vet.hpp
+@@ -758,6 +758,13 @@ class RadiationVet {
+   void HoldOut();
+   void HoldIn(const bool op);
+   void HoldCheck(const int pass);
++  void WstepClosure(const DvceArray5D<Real> &mn);
++  void WstepSwap();
++  void WstepFaces(const bool save);
++  bool ws_in = false, ws_src = false;   // WSTEP: its closure is in place | made
++  Real ws_t = -1.0e300;                 // the step (its t^n) of ws_w
++  DvceArray5D<Real> ws_c;
++  DvceArray4D<Real> ws_w[3];
+   std::uint64_t HoldBits(const DvceArray5D<Real> &a, const int n);
+   void HoldVar(const int id, const DvceArray5D<Real> &a, const int n);
+   bool hld_in = false, hld_done = false, hld_c1in = false;
+diff --git a/src/rad_vet/solve/rad_vet_solver.cpp b/src/rad_vet/solve/rad_vet_solver.cpp
+index 9ca490df3..85c00bbac 100644
+--- a/src/rad_vet/solve/rad_vet_solver.cpp
++++ b/src/rad_vet/solve/rad_vet_solver.cpp
+@@ -11,6 +11,8 @@
+ //!  called from: rad_vet_newton.cpp, rad_vet_tasks.cpp
+ //!  calls into: rad_vet_bvals.cpp, rad_vet_seam.cpp, rad_vet_init.cpp
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
+@@ -41,6 +43,20 @@ namespace radvet {
+ void RadiationVet::FaceCoefficients(const bool fop) {
+   HoldOut();   // (STUDY)
+   HoldIn(true);
++  // STUDY: WSTEP (rad_vet_closure.cpp)
++  static const bool wsk = std::getenv("WSTEP") != nullptr;
++  const bool ws = wsk && !ws_in && !cln_insteady &&
++                  (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
++  const Real tn = pmy_pack->pmesh->time;
++  const bool wmk = ws && t2_solve == VET_T2S_STAGE1 && ws_t != tn;
++  if (wmk && ws_src) {   // w of the last set, then all else of the stage's closure
++    ws_in = true;
++    WstepSwap();
++    FaceCoefficients(fop);
++    WstepSwap();
++    WstepFaces(true);
++    ws_in = false;
++  }
+   auto &indcs = pmy_pack->pmesh->mb_indcs;
+   int is = indcs.is, ie = indcs.ie;
+   int js = indcs.js, je = indcs.je;
+@@ -137,6 +153,29 @@ void RadiationVet::FaceCoefficients(const bool fop) {
+       fc(m,CLF_HM,k,j,i) = (sr > 0.0) ? cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
+     });
+   }
++  if (wmk && !ws_src) WstepFaces(true);   // (no last set: this one's)
++  if (wmk) ws_t = tn;
++  if (wmk) ws_src = false;
++  if (ws && ws_t == tn) WstepFaces(false);
++}
++
++// STUDY: WSTEP: the faces' w into ws_w (save) or back
++void RadiationVet::WstepFaces(const bool save) {
++  static bool said = false;
++  if (!said && global_variable::my_rank == 0) {
++    std::printf("STUDY WSTEP: one blend weight per step, of the last step's set\n");
++  }
++  said = true;
++  auto AL = Kokkos::ALL;
++  for (int d = 0; d < 1 + pmy_pack->pmesh->multi_d + pmy_pack->pmesh->three_d; ++d) {
++    auto o = ((d == 0) ? cln_fc1 : ((d == 1) ? cln_fc2 : cln_fc3)).o;
++    auto v = Kokkos::subview(o, AL, CLF_W - CLF_NS, AL, AL, AL);
++    if (!ws_w[d].is_allocated()) {
++      ws_w[d] = DvceArray4D<Real>("ws_w", o.extent(0), o.extent(2), o.extent(3),
++                                  o.extent(4));
++    }
++    if (save) {Kokkos::deep_copy(ws_w[d], v);} else {Kokkos::deep_copy(v, ws_w[d]);}
++  }
+ }
+ 
+ //----------------------------------------------------------------------------------------
