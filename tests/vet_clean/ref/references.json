@@ -23,6 +23,8 @@
    "sp_thin_dLz_gr": 1e-13,
    "cs_dE": 1e-13,
    "cs_dLz_gr": 1e-13,
+   "cs_thin_dE": 1e-13,
+   "cs_thin_dLz_gr": 1e-13,
    "sp_flat_dE": 1e-13,
    "sp_flat_dLz_gr": 1e-13,
    "cs_flat_dE": 1e-13,

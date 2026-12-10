@@ -131,10 +131,11 @@ def t_conservation_cs(c):
 
 
 def t_layer_lz(c):
-    """the closed rotating shells with 2:1 layers (sp: periodic theta, also with the thin
-    share in every cell; cs), 12 cycles: dE and dLz_gr, the L_z of gas + radiation WITHOUT
-    the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot.  flat: the
-    thin share without layers (one w in both copies of a wall's and a panel seam's face)."""
+    """the closed rotating shells with 2:1 layers (sp: periodic theta; cs; both also with
+    the thin share in every cell), 12 cycles: dE and dLz_gr, the L_z of gas + radiation
+    WITHOUT the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot.
+    flat: the thin share without layers (one w in both copies of a wall's and a panel
+    seam's face)."""
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
     sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/layer_x1': 3.0,
                       'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
@@ -143,6 +144,7 @@ def t_layer_lz(c):
     flat = {'mesh/layer_f': None, 'mesh/layer_x1': None}
     out = {}
     for g, n, o in (('sp', 'sp', sp), ('sp', 'sp_thin', dict(sp, **thin)), ('cs', 'cs', cs),
+                    ('cs', 'cs_thin', dict(cs, **thin)),
                     ('sp', 'sp_flat', dict(sp, **dict(thin, **flat))),
                     ('cs', 'cs_flat', dict(cs, **dict(thin, **flat)))):
         a = am_budget(c.run('shell_%s.athinput' % g, n, o), g)
