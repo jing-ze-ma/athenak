@@ -96,7 +96,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   const bool eso = esrc_on;
   auto es = esrc;
   const bool bud = cln_bon;
-  const bool sb_b = (std::getenv("SB") != nullptr);   // STUDY
+  const Real sb_b = std::getenv("SB") ? std::atof(std::getenv("SB")) : 0.0;   // STUDY
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
 
@@ -310,7 +310,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       }
     }
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
-    if (sb_b) x.w(m,CLW_SE,k,j,i) = fmax(x.w(m,CLW_B,k,j,i), eo);
+    if (sb_b > 0.0) x.w(m,CLW_SE,k,j,i) = sb_b*fmax(x.w(m,CLW_B,k,j,i), eo);
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
   LayerSlopeRHS();   // (every pass: not only the budget passes)

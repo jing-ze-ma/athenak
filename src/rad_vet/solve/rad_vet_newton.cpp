@@ -343,7 +343,7 @@ Real RadiationVet::NewtonUpdate() {
   auto k1 = t2k1;
 
   Real change = 0.0, femax = 0.0, ermax = 0.0;
-  const bool sb_b = (std::getenv("SB") != nullptr);
+  const Real sb_b = std::getenv("SB") ? std::atof(std::getenv("SB")) : 0.0;   // STUDY
   // STUDY: the cell whose E this pass moves most, its S/E, the gross exchange in it
   const bool sprt = (std::getenv("SPRT") != nullptr);
 #if !defined(KOKKOS_ENABLE_CUDA) && !defined(KOKKOS_ENABLE_HIP)
@@ -396,8 +396,8 @@ Real RadiationVet::NewtonUpdate() {
     const Real de = fabs(xr - e_old)/fmax(fmax(fabs(xr), fabs(e_old)), 1.0e-300);
     const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), 1.0e-300);
     if (bud) {
-      const Real d = uh(m,IDN,k,j,i), se = !sb_b ? w(m,CLW_SE,k,j,i) :
-          fmax(fmax(fabs(xr), fabs(e_old)), w(m,CLW_EO,k,j,i));
+      const Real d = uh(m,IDN,k,j,i), se = !(sb_b > 0.0) ? w(m,CLW_SE,k,j,i) :
+          sb_b*fmax(fmax(fabs(xr), fabs(e_old)), w(m,CLW_EO,k,j,i));
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
@@ -939,6 +939,10 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   static const int rmo = std::getenv("RMO") ? std::atoi(std::getenv("RMO")) : 0;  // STUDY
   const bool ct = cln_bon && p.n > rmo;
   auto rem = [&](const Real d, const Real d0) {
+    if (rmo < 0) {   // the rate: not faster than the linear solve's own reduction
+      const Real r = fmax(d/fmax(d0, 1.0e-300), cln_eta);
+      return cln_bon && p.n > 0 && r < 0.5 && d*r < p.tol_nl*(1.0 - r);
+    }
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };
   if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
@@ -957,6 +961,31 @@ bool RadiationVet::PassSettled(SolvePass &p) {
 //! \brief the solution of the passes: its iterate, realizability and positivity counts
 
 void RadiationVet::SolveEnd(SolvePass &p) {
+#if !defined(KOKKOS_ENABLE_CUDA) && !defined(KOKKOS_ENABLE_HIP)
+  if (std::getenv("SPRT") && cln_bon) {   // STUDY: opacities at the final T against the used
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int n1 = id.nx1, n2 = id.nx2, nt = pmy_pack->nmb_thispack*id.nx3*n2*n1;
+    FluidRef fl = FluidRef::Get(pmy_pack);
+    Real mx[3] = {0.0, 0.0, 0.0};
+    int at[3] = {0, 0, 0};
+    for (int q = 0; q < nt; ++q) {
+      const int i = id.is + q%n1, j = id.js + (q/n1)%n2, k = id.ks + (q/(n1*n2))%id.nx3;
+      const int m = q/(n1*n2*id.nx3);
+      const Real d = fl.u0(m,IDN,k,j,i);
+      Real o[4];
+      VetCellOpacities(opacity_type, otab, fl.eos, d, cln_w(m,CLW_T,k,j,i), kappa_p,
+                       kappa_e, kappa_f, kappa_s, opac_rho_ref, opac_t_ref, opac_a, opac_b,
+                       o[0], o[1], o[2], o[3]);
+      const Real e[3] = {fabs(d*o[0]/opac(m,VET_OP_P,k,j,i) - 1.0),
+                         fabs(d*o[1]/opac(m,VET_OP_E,k,j,i) - 1.0),
+                         fabs(d*(o[2] + o[3])/opac(m,VET_OP_T,k,j,i) - 1.0)};
+      for (int n = 0; n < 3; ++n) if (e[n] > mx[n]) {mx[n] = e[n]; at[n] = i - id.is;}
+    }
+    std::printf("SCHI cycle %d t2s %d passes %d kP %.3e i %d kE %.3e i %d chiT %.3e i %d\n",
+                pmy_pack->pmesh->ncycle, t2_solve, p.n + 1, mx[0], at[0], mx[1], at[1],
+                mx[2], at[2]);
+  }
+#endif
   if (p.iterate) CopyIterate();
   // R1, R2 of the solution, counted
   CountUnrealizable();
