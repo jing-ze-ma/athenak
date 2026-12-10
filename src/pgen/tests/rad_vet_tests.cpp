@@ -288,6 +288,21 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
         uhv(m,IEN,k,j,i) += 0.5*uhv(m,IDN,k,j,i)*gvx*gvx;
       });
     }
+    // gas_lat = a (read only when named): rho and v_1 times 1 + a sin(2 pi (x2 - x2min)
+    // /L2) at the same pressure, uniform along x1 (test layer_face)
+    if (pin->DoesParameterExist("problem","gas_lat")) {
+      const Real al = pin->GetReal("problem","gas_lat"), ya = pmy_mesh_->mesh_size.x2min;
+      const Real ly = pmy_mesh_->mesh_size.x2max - ya;
+      auto uhv = pmbp->phydro->u0;
+      par_for("vet_thickpulse_l", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
+      KOKKOS_LAMBDA(int m, int k, int j, int i) {
+        const Real y = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+        const Real f = 1.0 + al*sin(2.0*M_PI*(y - ya)/ly);
+        uhv(m,IDN,k,j,i) = dgas*f;
+        uhv(m,IM1,k,j,i) = dgas*f*gvx*f;
+        uhv(m,IEN,k,j,i) = egas + 0.5*dgas*f*SQR(gvx*f);
+      });
+    }
 
     // the Nyquist seed is (-1)^(global cell index), so it must not restart at each
     // MeshBlock: the index is rebuilt from the block's own x1min

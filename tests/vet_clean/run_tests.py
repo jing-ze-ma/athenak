@@ -460,6 +460,57 @@ def t_advect_face(c):
     return out
 
 
+def t_layer_face(c):
+    """advect_face = hydro at a 2:1 layer interface: E moves with the velocity of the mass
+    flux there too.  Opaque scattering gas (gamma 4/3), rho and v_1 both 1 + sin(x2)/2 at
+    uniform pressure and E, blown from the fine into the coarse layer for one step: upwind
+    of the interface ln E - 4/3 ln rho stays.  dS (fine layer below), dS_up (above): its
+    largest change in the last fine cell less that two cells before, over 4/3 v dt/dx
+    (ghosts of m over ghosts of rho in the slip, of v in the solve: 1.3e-2).  6 cycles of
+    it on 1, 2 and 4 ranks, restart (3 + 3) and a forced dt_retry with factor 1: bitwise.
+    shell: a rotating layered shell with first-order faces (fo_fofc > 0), its energy, mass
+    and L_z drifts."""
+    key = {'rad_vet/advect_face': 'hydro'}
+    o = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'meshblock/nx2': 4,
+         'mesh/layer_f': '1:2', 'mesh/layer_x1': 0.5, 'mesh/layout_tile_x1': 16,
+         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
+         'rad_vet/implicit_bc_x1min': 'reflect', 'rad_vet/implicit_bc_x1max': 'reflect',
+         'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/tlim': 100.0,
+         'hydro/rsolver': 'hllc', 'hydro/gamma': 4.0/3.0, 'rad_vet/gas_feedback': 'true',
+         'rad_vet/kappa_s': 1e10, 'rad_vet/e_floor': 1e-40, 'rad_vet/newton_tol': 1e-13,
+         'rad_vet/solver_tol': 1e-13, 'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14,
+         'problem/gas_vx': 1e-4, 'problem/gas_lat': 0.5, 'problem/gas_eint': 1e-8, **key}
+    dk, rr = 'rad_diffusion.athinput', dict(o, **{'time/nlim': 6, 'time/dt_retry': 'true'})
+    sh = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+          'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0, 'mesh/layout_tile_x1': 16,
+          'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
+          'time/nlim': 12, 'hydro/fofc': 'true', 'hydro/dfloor': 99.9,
+          'output9/file_type': 'log', 'output9/dcycle': 2, **key}
+    d = c.runs([(dk, 'step', dict(o, **{'time/nlim': 1}), {}), (dk, 'r1', rr, {}),
+                (dk, 'r2', rr, {'ranks': 2}), (dk, 'r4', rr, {'ranks': 4}),
+                (dk, 'retry', dict(rr, **{'time/dt_retry_force_cycle': 4,
+                                          'time/dt_retry_force_fac': 1.0}), {}),
+                ('shell_sp.athinput', 'shell', sh, {'ranks': 2}),
+                (dk, 'up', dict(o, **{'time/nlim': 1, 'mesh/layer_f': '2:1',
+                                      'problem/gas_vx': -1e-4}), {})])
+
+    def ds(d, fine, i, j):
+        q = [[b[1][v] for b in vett.read_blocks(vett.bins(d, f)[n])[fine]] for f, v in
+             (('vet', 'vet_e'), ('hydro_w', 'dens')) for n in (0, -1)]
+        s = np.log(np.divide(q[1], q[0])) - 4.0/3.0*np.log(np.divide(q[3], q[2]))
+        return float(np.abs(s[..., i] - s[..., j]).max()/(4.0/3.0*1e-4*32.0))
+    out = am_budget(d[5], 'sp')
+    out.pop('dLz_gr')
+    out.update(dS=ds(d[0], slice(4), -1, -3), dS_up=ds(d[6], slice(-4, None), 0, 2),
+               maxdiff_ranks=max(vett.compare_dirs(d[1], x)[1] for x in d[2:4]),
+               maxdiff_retry=vett.compare_dirs(d[1], d[4], last_only=True)[1],
+               maxdiff_restart=restart_pair(c, dk, 6, 3, rr)['maxdiff'])
+    lg = [open(os.path.join(x, 'run.log')).read() for x in d]
+    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)', lg[5])[-1])
+    out['warnings'] = sum(vett.warnings(x) for x in lg)
+    return out
+
+
 def t_x1_step(c):
     """2:1 steps of dr (as the BSG's) in an opaque isentropic layer (rh_thick, gamma 4/3:
     gas and radiation on one adiabat), moved by xi = v1 t << dr: K = (p + E/3)/rho^(4/3)
@@ -3051,6 +3102,7 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
+    ('layer_face', t_layer_face, False),
     ('advect_face', t_advect_face, False),
     ('x1_step', t_x1_step, False),
     ('x1_force', t_x1_force, False),
