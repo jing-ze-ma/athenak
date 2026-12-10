@@ -1,0 +1,12 @@
+tq_h cycle 31860 t 2.93267e+06 max|v_r| 5.2625e+07 (tau>1: 5.2625e+07) | own .1-30 missing +13.57% | sum chi F/c, sum chi Phi/c: 0.1-1: 7.9165e+32 7.9580e+32 missing +0.52% ; 1-10: 4.5887e+33 4.6125e+33 missing +0.52% ; 10-30: 6.4969e+33 7.2890e+33 missing +10.87% ; 30-100: 3.7143e+34 5.0424e+34 missing +26.34% ; 100-1000: 6.1018e+35 6.7056e+35 missing +9.00%
+    tau 10 30 weighted mean F/Phi 0.9211, harmonic form 0.9248, rms diff 0.0425, corr 0.9777
+    tau 30 100 weighted mean F/Phi 0.7436, harmonic form 0.7550, rms diff 0.0378, corr 0.9936
+    tau 100 1000 weighted mean F/Phi 0.9101, harmonic form 0.9167, rms diff 0.0293, corr 0.9898
+tq_h cycle 31870 t 2.93362e+06 max|v_r| 5.2578e+07 (tau>1: 5.2578e+07) | own .1-30 missing +13.68% | sum chi F/c, sum chi Phi/c: 0.1-1: 8.2904e+32 8.3352e+32 missing +0.54% ; 1-10: 4.5406e+33 4.5640e+33 missing +0.51% ; 10-30: 6.4556e+33 7.2308e+33 missing +10.72% ; 30-100: 3.7104e+34 5.0344e+34 missing +26.30% ; 100-1000: 6.1064e+35 6.7104e+35 missing +9.00%
+    tau 10 30 weighted mean F/Phi 0.9220, harmonic form 0.9257, rms diff 0.0426, corr 0.9774
+    tau 30 100 weighted mean F/Phi 0.7440, harmonic form 0.7554, rms diff 0.0377, corr 0.9936
+    tau 100 1000 weighted mean F/Phi 0.9101, harmonic form 0.9165, rms diff 0.0285, corr 0.9903
+tq_h cycle 31873 t 2.93390e+06 max|v_r| 5.2566e+07 (tau>1: 5.2566e+07) | own .1-30 missing +13.72% | sum chi F/c, sum chi Phi/c: 0.1-1: 8.2807e+32 8.3254e+32 missing +0.54% ; 1-10: 4.5383e+33 4.5617e+33 missing +0.51% ; 10-30: 6.4430e+33 7.2131e+33 missing +10.68% ; 30-100: 3.7092e+34 5.0310e+34 missing +26.27% ; 100-1000: 6.1078e+35 6.7135e+35 missing +9.02%
+    tau 10 30 weighted mean F/Phi 0.9224, harmonic form 0.9262, rms diff 0.0426, corr 0.9771
+    tau 30 100 weighted mean F/Phi 0.7444, harmonic form 0.7558, rms diff 0.0378, corr 0.9936
+    tau 100 1000 weighted mean F/Phi 0.9100, harmonic form 0.9164, rms diff 0.0284, corr 0.9903
