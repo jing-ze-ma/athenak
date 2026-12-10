@@ -1340,19 +1340,25 @@ def t_wb_ext(c):
     at 96 (and 192) cells.  iso: T constant, the background is exact (closed walls; dE: the
     relative drift of the total energy).  poly: a T gradient, exact ghosts (a closed wall has
     its own first-order error), second order.  off: wb_ext_ref = false, whose faces drop the
-    background at the extrema, must move."""
+    background at the extrema, must move.  sense: a bump of the gas, p highest where the
+    background's p is lowest, 4 cycles: the key must change nothing (maxdiff)"""
     def vmax(d):
         log = open(os.path.join(d, 'run.log')).read()
         return float(re.search(r'max.dv./cs (\S+)', log).group(1))
     poly = {'problem/strat': 'polytropic', 'mesh/ix1_bc': 'user', 'mesh/ox1_bc': 'user'}
     off = {'hydro/wb_ext_ref': 'false'}
     fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
+    bump = {'mesh/x1min': 1.6, 'mesh/f_stretch_r': -np.log(1.25), 'mesh/ix1_bc': 'user',
+            'mesh/ox1_bc': 'user', 'problem/flow': 'pulse', 'problem/bump': 0.1,
+            'problem/s0': 1.755, 'problem/delta': 0.05, 'time/nlim': 4}
     d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
-        ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)))])
-    v = [vmax(x) for x in d]
+        ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)),
+        ('bump', bump), ('bump_off', dict(bump, **off)))])
+    v = [vmax(x) for x in d[:4]]
     e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
-    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'order': float(np.log2(v[2]/v[3])),
-            'dE': float(np.abs(e/e[0] - 1.0).max())}
+    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3], 'order': float(np.log2(v[2]/v[3])),
+            'dE': float(np.abs(e/e[0] - 1.0).max()),
+            'sense_maxdiff': vett.compare_dirs(d[4], d[5])[1]}
 
 
 def t_wb_cs(c):

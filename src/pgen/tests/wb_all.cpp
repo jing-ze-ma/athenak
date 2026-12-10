@@ -26,6 +26,8 @@
 //!   shear: v = U tanh((s - s0)/delta);  jet: v = U exp(-((s - s0)/delta)^2)
 //! <problem>/flow     = pulse: the start (not the ghosts) gets
 //!   v1 = U exp(-((r - s0)/delta)^2), no exact solution (spherical polar, cubed sphere)
+//! <problem>/bump: the start's rho and p times 1 + bump exp(-((r - s0)/delta)^2) (flow =
+//!   pulse only)
 //! Gravity (user source): <hydro>/wb_dirs = all -> Hydro::AddWbGravity (x1 included);
 //! otherwise the plain central -rho grad Phi from the face potentials (x1: the dynamic
 //! x1 scheme's own source when wellbalance_dynamic + wb_x1).  Energy: v . (-rho grad
@@ -61,6 +63,7 @@ struct WbAllV {
   Real phiref = 0.0;        // Phi at the reference point (0, 0, 0)
   int flow = 0;             // 0 none, 1 shear, 2 jet, 3 pulse
   Real U = 0.0, s0 = 0.0, delta = 0.1;
+  Real bump = 0.0;          // flow = pulse: of rho and p
   Real om = 0.0;            // <problem>/omega: + the centrifugal -om^2 (x^2 + y^2)/2
   bool eg = false;          // etotgrav: the energy holds rho*Phi
   bool sp = false;          // spherical polar: (x1, x2, x3) = (r, theta, phi)
@@ -282,7 +285,10 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     WbAllState(v, WbAllPhi(v, x, y, z), p, d);
     WbAllVel(v, x, y, z, v1, v2, v3);
     if (v.flow == 3 && !only_ghosts) {
-      v1 = v.U*exp(-SQR(((gg.sp ? x : sqrt(x*x + y*y + z*z)) - v.s0)/v.delta));
+      const Real s = exp(-SQR(((gg.sp ? x : sqrt(x*x + y*y + z*z)) - v.s0)/v.delta));
+      v1 = v.U*s;
+      d *= 1.0 + v.bump*s;
+      p *= 1.0 + v.bump*s;
     }
     u0(m,IDN,k,j,i) = d;
     u0(m,IM1,k,j,i) = d*v1;
@@ -350,6 +356,7 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
     std::exit(EXIT_FAILURE);
   }
   v.U = pin->GetOrAddReal("problem", "U", 0.0);
+  v.bump = pin->GetOrAddReal("problem", "bump", 0.0);
   v.s0 = pin->GetOrAddReal("problem", "s0", 0.0);
   v.delta = pin->GetOrAddReal("problem", "delta", 0.1);
   wv_ = v;
