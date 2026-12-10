@@ -2890,28 +2890,27 @@ def t_state_reject(c):
 
 def t_lz_return(c):
     """rad_vet/lz_return = star.  The closed rotating shells, 12 cycles, with a thin share
-    (closure_w_c0, c1 lowered: by default these shells have none): energy, mass and L_z
-    drifts as conservation_sp, moved = 1 where the NOTE of cycle 10 has a rate other than 0.
-    The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves
-    flux_cone still cuts (ring: 3e4); lz_book, the largest |change of Lz_tot + its boundary
-    fluxes x dt| of a step over the L_z the radiation carries off in the run."""
-    k = {'rad_vet/lz_return': 'star'}
+    (closure_w_c0, c1 lowered: by default these shells have none; cs: shell_sp's heavy gas,
+    cells of chi_T dx1 < 1): the drifts of energy, mass and the L_z of gas + radiation
+    (dLz_gr: the wrong sign of the moved L_z gives 1e-4, which the ledger in Lz_tot hides),
+    moved = 1 where the NOTE of cycle 10 has a rate other than 0.
+    The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
+    cuts (ring: 3e4)."""
+    k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
+         'rad_vet/closure_w_c1': 0.02}
+    heavy = {'problem/gas_rho': 1e2, 'problem/gas_rot': 0.1, 'rad_vet/kappa_s': 2e-2,
+             'rad_vet/kappa_p': 1e-2}
     out, logs = {}, []
-    for g in ('sp', 'cs'):
-        d = c.run('shell_%s.athinput' % g, g, dict(k, **{
-            'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3, 'rad_vet/closure_w_c1': 0.02}))
-        out.update({g + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz_gr'})
+    for g, o in (('sp', {}), ('cs', heavy)):
+        d = c.run('shell_%s.athinput' % g, g, dict(k, **o))
+        out.update({g + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
         r = re.search(r'NOTE cycle 10: .*lz_return = star .* whole gas at (\S+)', logs[-1])
         out[g + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
-    d, out['fmax'] = star_clumpy(c, 'star', k)
+    d, out['fmax'] = star_clumpy(c, 'star', {'rad_vet/lz_return': 'star'})
     logs.append(open(os.path.join(d, 'run.log')).read())
     r = re.search(r'flux_cone: cell-solves cut=(\d+)', logs[-1])
     out['cut'] = int(r.group(1)) if r else 0
-    u = os.path.join(d, 'bsg3d.user.hst')
-    t, lz, fr, fh = (hst_col(u, n) for n in ('time', 'Lz_tot', 'Lz_rflx', 'Lz_hflx'))
-    res = np.diff(lz) + np.diff(t)*(fr + fh)[1:]
-    out['lz_book'] = float(np.abs(res).max()/np.abs(np.diff(t)*fr[1:]).sum())
     out['warnings'] = sum(vett.warnings(q) for q in logs)
     return out
 
