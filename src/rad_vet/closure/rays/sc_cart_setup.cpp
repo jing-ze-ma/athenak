@@ -532,6 +532,7 @@ void RadiationVet::ScSlabSelect() {
     VetFatal("<rad_vet>/closure = sc on a Cartesian mesh (the slab sweep) does not "
              "cover:" + lack);
   }
+  if (ScOvOrder() > 0) {VetFatal("SCF_TABLE: spherical polar only");}   // STUDY (scfoot)
   vgd_slab = 1;
   // the foot's PLM remap reads one cell beyond the 2x2 stencil (sc_foot.hpp)
   vgd_xr = 1;
