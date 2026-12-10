@@ -701,6 +701,29 @@
    "dumps_cs": 5
   }
  },
+ "ray_foot_geo": {
+  "_about": "ray_foot = overlap on the cubed sphere, under <mhd> and on a Cartesian box with open side walls (mhd_*: mhd_vet's limits)",
+  "max": {"light": 1e-13, "uniform": 1e-12, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "box_E": 1e-13, "mhd_cs_layout": 1e-12, "mhd_cs_dE": 1e-12, "mhd_cs_dM": 1e-13, "mhd_cs_divb": 1e-13, "mhd_sp_layout": 1e-12, "mhd_sp_dE": 1e-12, "mhd_sp_dM": 1e-13, "mhd_sp_divb": 1e-13, "mhd_cs_dLz": 1e-13, "mhd_sp_dLz": 1e-13},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "box_ranks": 0.0, "warnings": 0, "mhd_cs_ranks": 0.0, "mhd_cs_restart": 0.0, "mhd_cs_retry": 0.0, "mhd_sp_ranks": 0.0, "mhd_sp_restart": 0.0, "mhd_sp_retry": 0.0},
+  "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
+ },
+ "ray_foot": {
+  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, unsupported meshes stop",
+  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
+            "any": 0.0, "poles": 0.0, "fatal_walls": 1, "warnings": 0}
+ },
+ "ray_foot_layers": {
+  "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
+  "max": {"light": 1e-13, "itf": 1e-13, "uniform": 1e-12},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 161280, "pairs": 472,
+            "warnings": 0}
+ },
+ "ray_foot_cut": {
+  "_about": "a ray cut that moves inward and outward, both feet, one MeshBlock along x1 and layers: ranks bitwise",
+  "equal": {"ranks": 0.0, "warnings": 0, "cuts": ["14>11", "0>11", "14>11", "0>11",
+                                                  "30>27", "0>27", "30>27", "0>27"]}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,

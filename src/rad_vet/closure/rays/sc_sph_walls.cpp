@@ -115,9 +115,10 @@ void RadiationVet::ScCutSet() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScX1Hand
 //! \brief several MeshBlocks along x1: the boundary shell of every level to the x1
-//! ghost shell of the level above (up) or below, its band exchanged as a sweep shell
+//! ghost shell of the level above (up) or below, its band exchanged as a sweep shell; ch:
+//! ScX1Layer's
 
-void RadiationVet::ScX1Hand(const bool up) {
+void RadiationVet::ScX1Hand(const bool up, const int ch) {
   if (vgd_scut != 0) {ScFatal("several MeshBlocks along x1 need vray_icut = 0 (the "
                               "sweep from the inner face)");}
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -131,7 +132,7 @@ void RadiationVet::ScX1Hand(const bool up) {
   KOKKOS_LAMBDA(const int m, const int d, const int t) {
     b_(m,d*nk + t) = vi_(m,d,w + t/nx2,w + t % nx2,isrc);
   });
-  ScX1Pass(up, n);
+  ScX1Pass(up, n, false, ch);
   par_for("vet_vgd_x1unpack", vgd_cur, 0, nmb1, 0, n - 1, 0, nk - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int t) {
     vi_(m,d,w + t/nx2,w + t % nx2,idst) = r_(m,d*nk + t);
@@ -287,8 +288,8 @@ void RadiationVet::ScInnerMirror() {
 //! lateral cell (sums: the slab's 12 face-sum slots), 0 RayFaceSums' 6 column records;
 //! all also cross the 1:2 interfaces of a layered mesh (ScX1Layer)
 
-void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
-  if (vgd_x1lay) {ScX1Layer(up, (nv <= 0) ? 6 : nv, sums, nv <= 0);}
+void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums, const int ch) {
+  if (vgd_x1lay) {ScX1Layer(up, (nv <= 0) ? 6 : nv, sums, nv <= 0, ch);}
   const int nmb = pmy_pack->nmb_thispack, u = up ? 1 : 0;
   const int cnt = vgd_x1b.extent_int(1);
   auto b_ = vgd_x1b;
@@ -336,10 +337,12 @@ void RadiationVet::ScX1Pass(const bool up, const int nv, const bool sums) {
 //! sum goes to the faces on it, a fine one's per-area mean (child-internal faces
 //! dropped), a coarse one's value on its fine faces, on an internal one the mean of
 //! the coarse faces beside it.  col (RayFaceSums' column records: the march's sums and
-//! volumes, totals): a finer receiver takes its share 1/4 (1/2), a coarser one the sum
+//! volumes, totals): a finer receiver takes its share 1/4 (1/2), a coarser one the sum.
+//! ch >= 0 (3-D): a finer sender sends its child ch (2 k + j) of each 2x2 for all four:
+//! a coarser receiver takes that child's value
 
 void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
-                             const bool col) {
+                             const bool col, const int ch) {
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nx2 = indcs.nx2, nk = indcs.nx3*nx2;
@@ -368,7 +371,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   const int w = vgd_w;
   auto mr_ = vgd_mrt.a;   // (sph; the cubed sphere keeps vgd_mr over its band)
   auto mc_ = vgd_mr;
-  const bool csg = vgd_csg;
+  const bool csg = vgd_csg, ovl = (vgd_ov != nullptr) && !csg;
   auto cs_ = vray_cs;
   auto bv_ = vray_bf;   // (the gas's beta: S Gamma^-4 of direction q, ScGam4)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
@@ -379,8 +382,10 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   for (int q0 = 0; q0 < nv; q0 += kq) {
     const int nq = std::min(kq, nv - q0);
     par_for("vet_vgd_x1lay_pack", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
-    KOKKOS_LAMBDA(const int m, const int qq, const int t) {
+    KOKKOS_LAMBDA(const int m, const int qq, const int tc) {
       const int q = q0 + qq;
+      const int t = (ch < 0 || ro(2*m + 1 - side,0) != 1) ? tc :
+                    ((tc/nx2/2*2 + ch/2)*nx2 + (tc % nx2)/2*2 + ch % 2);
       const bool fs = sums && ro(2*m + 1 - side,0) == 1;   // (a finer sender)
       const bool on = (q < 4) ? ((t % nx2) % 2 == 0) : (!d3 || q < 8 || (t/nx2) % 2 == 0);
       const Real f = !sums ? 1.0 : ((q >= 4 && q < 8) ? (fs ? 1.0 : 0.0)
@@ -391,9 +396,22 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       const int k = ks + t/nx2, j = js + t % nx2;
       const bool st = ib && ro(2*m,0) != 0 &&
           !ScInward(csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q));
-      t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
-                          exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc,
-                                                 dir_(q,0), dir_(q,1), dir_(q,2)));
+      Real &to = t_(m,qq,ks + tc/nx2,js + tc % nx2,isrc);
+      // (ray_foot = overlap: the nearest direction swept inward; a theta wall's mix,
+      // picked by the receiver's cells, can read it)
+      if (st && ovl) {
+        int qn = q;
+        Real best = -2.0;
+        for (int r = 0; r < nv; ++r) {
+          const Real c = dir_(q,0)*dir_(r,0) + dir_(q,1)*dir_(r,1) + dir_(q,2)*dir_(r,2);
+          if (c > best + 1.0e-12 && ScInward(mr_(m,t/nx2,t % nx2,r))) {best = c; qn = r;}
+        }
+        to = b_(m,qn*nk + t);
+        return;
+      }
+      to = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
+           exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1),
+                                         dir_(q,2)));
     });
     pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
     par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,

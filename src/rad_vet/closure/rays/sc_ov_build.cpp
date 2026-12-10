@@ -1,0 +1,579 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_ov_build.cpp
+//! \brief the rows of the overlap tables (sc_ov_build.hpp), on the device.
+//!
+//! A row: the pieces of reader c's cell cut with the donors' of its branch on the other
+//! radius; an outward reader beyond the donors' silhouette takes the rest from the inward
+//! cells of its own shell (turned light).  Differences of corners are taken with ScDd and
+//! then rounded.  That gives areas to about 1e-16 of a cell; so rows with a cell below
+//! EDGE of a whole one (seen edge-on), or whose cover is off by COVER, are made again
+//! with ScDd throughout: readers and donors to better than 1e-12 of their own area.
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "athena.hpp"
+#include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_ov_build.hpp"
+
+namespace radvet {
+namespace {
+constexpr double EDGE = 3.0e-3, COVER = 5.0e-13;
+
+template <class T> struct OvPt {T x, y;};
+template <class T> struct OvPoly {int n; OvPt<T> p[12];};   // (a quadrilateral cut twice)
+template <class T> struct OvMom {T a, x, y;};
+
+KOKKOS_INLINE_FUNCTION double OvD(const double a) {return a;}
+KOKKOS_INLINE_FUNCTION double OvD(const ScDd &a) {return a.h + a.l;}
+KOKKOS_INLINE_FUNCTION void OvSet(const ScDd &a, double &x) {x = a.h + a.l;}
+KOKKOS_INLINE_FUNCTION void OvSet(const ScDd &a, ScDd &x) {x = a;}
+
+template <class T>
+KOKKOS_INLINE_FUNCTION
+T OvCross(const OvPt<T> &a, const OvPt<T> &b, const OvPt<T> &c) {
+  return (b.x - a.x)*(c.y - a.y) - (b.y - a.y)*(c.x - a.x);
+}
+
+template <class T>
+KOKKOS_INLINE_FUNCTION
+void OvAdd(OvMom<T> &m, const OvPoly<T> &q, const double s) {
+  for (int e = 2; e < q.n; ++e) {
+    const T t = T(0.5*s)*OvCross(q.p[0], q.p[e-1], q.p[e]);
+    m.a = m.a + t;
+    m.x = m.x + t*(q.p[0].x + q.p[e-1].x + q.p[e].x)/T(3.0);
+    m.y = m.y + t*(q.p[0].y + q.p[e-1].y + q.p[e].y)/T(3.0);
+  }
+}
+
+// q cut by the piece c
+template <class T>
+KOKKOS_INLINE_FUNCTION
+void OvClip(OvPoly<T> &q, const OvPoly<T> &c) {
+  const T z(0.0);
+  for (int e = 0; e < 4 && q.n > 2; ++e) {
+    OvPoly<T> o;
+    o.n = 0;
+    const OvPt<T> a = c.p[e], b = c.p[(e + 1) % 4];
+    const T s0 = OvCross(a, b, q.p[0]);
+    T su = s0;
+    for (int i = 0; i < q.n; ++i) {
+      const bool last = (i + 1 == q.n);
+      const OvPt<T> &u = q.p[i], &v = q.p[last ? 0 : (i + 1)];
+      const T sv = last ? s0 : OvCross(a, b, v);
+      if (su >= z && o.n < 12) {o.p[o.n++] = u;}
+      if ((su >= z) != (sv >= z) && o.n < 12) {
+        const T t = su/(su - sv);
+        o.p[o.n].x = u.x + t*(v.x - u.x);
+        o.p[o.n++].y = u.y + t*(v.y - u.y);
+      }
+      su = sv;
+    }
+    q = o;
+  }
+  if (q.n < 3) {q.n = 0;}
+}
+
+// corner i of shell g on radius r; its piece t about o
+KOKKOS_INLINE_FUNCTION
+OvPt<ScDd> OvCor(const ScOvShell &g, const int i, const double r) {
+  const double x = g.P(i,0)*r, y = g.P(i,1)*r;
+  return {ScDd::Quick(x, Kokkos::fma(g.P(i,0), r, -x) + g.P(i,2)*r),
+          ScDd::Quick(y, Kokkos::fma(g.P(i,1), r, -y) + g.P(i,3)*r)};
+}
+
+template <class T>
+KOKKOS_INLINE_FUNCTION
+void OvPiece(const ScOvShell &g, const int t, const double r, const OvPt<ScDd> &o,
+             OvPoly<T> &q) {
+  q.n = 4;
+  for (int e = 0; e < 4; ++e) {
+    const OvPt<ScDd> c = OvCor(g, g.pc(t,e), r);
+    OvSet(c.x - o.x, q.p[e].x);
+    OvSet(c.y - o.y, q.p[e].y);
+  }
+}
+
+// piece s of g on radius r and piece t of h on radius q surely don't touch: one lies
+// outside an edge of the other by more than rounding (cheap; most candidates end here)
+KOKKOS_INLINE_FUNCTION
+bool OvApart(const ScOvShell &g, const int s, const double r, const ScOvShell &h,
+             const int t, const double q) {
+  const double ox = g.P(g.pc(s,0),0)*r, oy = g.P(g.pc(s,0),1)*r;
+  double x[2][4], y[2][4];
+  for (int e = 0; e < 4; ++e) {
+    x[0][e] = g.P(g.pc(s,e),0)*r - ox;
+    y[0][e] = g.P(g.pc(s,e),1)*r - oy;
+    x[1][e] = h.P(h.pc(t,e),0)*q - ox;
+    y[1][e] = h.P(h.pc(t,e),1)*q - oy;
+  }
+  for (int a = 0; a < 2; ++a) {
+    for (int e = 0; e < 4; ++e) {
+      const int f = (e + 1) % 4;
+      const double ex = x[a][f] - x[a][e], ey = y[a][f] - y[a][e];
+      bool out = true;
+      for (int v = 0; v < 4; ++v) {
+        out = out && ex*(y[1-a][v] - y[a][e]) - ey*(x[1-a][v] - x[a][e]) < -1.0e-15;
+      }
+      if (out) {return true;}
+    }
+  }
+  return false;
+}
+
+KOKKOS_INLINE_FUNCTION
+int OvBin(const ScOvShell &g, const double x) {
+  const int i = static_cast<int>(floor((x/1.0001 + 1.0)*0.5*g.nb));
+  return (i < 0) ? 0 : ((i > g.nb - 1) ? (g.nb - 1) : i);
+}
+
+// cell c in the bins under it: counted in at, or listed in g.bl
+KOKKOS_INLINE_FUNCTION
+void OvPut(const ScOvShell &g, const DvceArray1D<int> &at, const int c, const bool put) {
+  if (g.br(c) < 0 || g.ps(c+1) == g.ps(c)) {return;}
+  for (int j = OvBin(g, g.bx(c,2)); j <= OvBin(g, g.bx(c,3)); ++j) {
+    for (int i = OvBin(g, g.bx(c,0)); i <= OvBin(g, g.bx(c,1)); ++i) {
+      const int h = (g.br(c)*g.nb + j)*g.nb + i, z = Kokkos::atomic_fetch_add(&at(h), 1);
+      if (put) {g.bl(g.bs(h) + z) = c;}
+    }
+  }
+}
+
+// one reader's row: entries from row on, at most me, of U (2 x donor + 1 if turned) and W
+template <class T>
+struct OvRow {
+  const DvceArray1D<int> &U;
+  const DvceArray2D<Real> &W;
+  int row, me;
+  int n = 0;
+  bool full = false, edge = false;   // too many entries; a cell for ScDd
+  T sum = T(0.0);
+
+  KOKKOS_INLINE_FUNCTION
+  void Put(const int k, const int u, const Real a, const Real x, const Real y) const {
+    U(k) = u;
+    W(k,0) = a;
+    W(k,1) = x;
+    W(k,2) = y;
+  }
+
+  // cell c of gc on radius rc over g's cells of branch b on radius r, entries t; the
+  // entries before n0 (of gu on radius ru) are taken away.  look: only for small cells
+  KOKKOS_INLINE_FUNCTION
+  void Over(const ScOvShell &gc, const ScOvShell &g, const ScOvShell &gu, const int c,
+            const double rc, const int b, const double r, const double ru, const int t,
+            const T &A, const int n0, const bool look) {
+    const double q = rc/r, tol = 1.0e-12;
+    const double x0 = gc.bx(c,0)*q - tol, x1 = gc.bx(c,1)*q + tol;
+    const double y0 = gc.bx(c,2)*q - tol, y1 = gc.bx(c,3)*q + tol;
+    const int i0 = OvBin(g, x0), i1 = OvBin(g, x1), j0 = OvBin(g, y0), j1 = OvBin(g, y1);
+    const OvPt<ScDd> o = OvCor(gc, gc.pc(gc.ps(c),0), rc);
+    for (int j = j0; j <= j1; ++j) {
+      for (int i = i0; i <= i1; ++i) {
+        const int h = (b*g.nb + j)*g.nb + i;
+        for (int z = g.bs(h); z < g.bs(h+1); ++z) {
+          const int u = g.bl(z);
+          if (g.bx(u,0) > x1 || g.bx(u,1) < x0 || g.bx(u,2) > y1 || g.bx(u,3) < y0 ||
+              i != Kokkos::max(OvBin(g, g.bx(u,0)), i0) ||     // (in its first bin only)
+              j != Kokkos::max(OvBin(g, g.bx(u,2)), j0)) {continue;}
+          if (sizeof(T) == sizeof(double) && g.S(u,0) < EDGE*g.cell) {
+            edge = true;
+            return;
+          }
+          if (look) {continue;}
+          OvMom<T> s = {T(0.0), T(0.0), T(0.0)};
+          for (int a = gc.ps(c); a < gc.ps(c+1); ++a) {
+            for (int f = g.ps(u); f < g.ps(u+1); ++f) {
+              if (OvApart(gc, a, rc, g, f, r)) {continue;}
+              OvPoly<T> Y, Z;
+              OvPiece(gc, a, rc, o, Z);
+              OvPiece(g, f, r, o, Y);
+              OvClip(Z, Y);
+              if (Z.n == 0) {continue;}
+              OvAdd(s, Z, 1.0);
+              for (int e = 0; e < n0; ++e) {
+                const int q0 = U(row+e)/2;
+                for (int v = gu.ps(q0); v < gu.ps(q0+1); ++v) {
+                  if (OvApart(g, f, r, gu, v, ru)) {continue;}
+                  OvPoly<T> W = Z;
+                  OvPiece(gu, v, ru, o, Y);
+                  OvClip(W, Y);
+                  OvAdd(s, W, -1.0);
+                }
+              }
+            }
+          }
+          // (doubles: rounding, <= 1e-13 of any cell here; ScDd: 1e-16 of the smaller)
+          const double small = (sizeof(T) == sizeof(double)) ? 3.0*g.cell*r*r :
+                               fmin(OvD(A), g.S(u,0)*r*r);
+          if (!(OvD(s.a) > 1.0e-16*small)) {continue;}
+          if (n == me) {
+            full = true;
+            return;
+          }
+          // the moments about the donor's centroid, in its index steps
+          const OvPt<ScDd> w = OvCor(g, g.pc(g.ps(u),0), r);
+          T dx, dy;
+          OvSet(o.x - w.x, dx);
+          OvSet(o.y - w.y, dy);
+          const Real X = OvD((s.x + s.a*(dx - T(r*g.S(u,1))))/(T(r)*A));
+          const Real Y = OvD((s.y + s.a*(dy - T(r*g.S(u,2))))/(T(r)*A));
+          const T f = s.a/A;
+          sum = sum + f;
+          int k = row + n++;
+          for (; k > row + n0 && U(k-1)/2 > u; --k) {   // (sums by cell)
+            U(k) = U(k-1);
+            for (int e = 0; e < 3; ++e) {W(k,e) = W(k-1,e);}
+          }
+          Put(k, 2*u + t, OvD(f), g.fr(u,0)*X + g.fr(u,1)*Y, g.fr(u,2)*X + g.fr(u,3)*Y);
+        }
+      }
+    }
+  }
+
+  // reader c of pass p at the ratio l; false: to be made with ScDd
+  KOKKOS_INLINE_FUNCTION
+  bool Make(const ScOvShell &gc, const ScOvShell &gu, const int c, const int p,
+            const double l, const double rim) {
+    constexpr bool dbl = (sizeof(T) == sizeof(double));
+    if (l == 1.0) {   // (the same shell: every cell from itself)
+      Put(row, 2*c, 1.0, 0.0, 0.0);
+      n = 1;
+      sum = T(1.0);
+      return true;
+    }
+    if (dbl && gc.S(c,0) < EDGE*gc.cell) {return false;}
+    const double rc = p ? l : 1.0, ru = p ? 1.0 : l;
+    const OvPt<ScDd> o = OvCor(gc, gc.pc(gc.ps(c),0), rc);
+    OvMom<T> m = {T(0.0), T(0.0), T(0.0)};
+    for (int a = gc.ps(c); a < gc.ps(c+1); ++a) {
+      OvPoly<T> X;
+      OvPiece(gc, a, rc, o, X);
+      OvAdd(m, X, 1.0);
+    }
+    Over(gc, gu, gu, c, rc, p, ru, ru, 0, m.a, 0, false);
+    double far = 0.0;   // (the reader's farthest corner from the axis, squared)
+    for (int a = gc.ps(c); rim > 0.0 && a < gc.ps(c+1); ++a) {
+      for (int e = 0; e < 4; ++e) {
+        const double x = gc.P(gc.pc(a,e),0), y = gc.P(gc.pc(a,e),1);
+        far = fmax(far, (x*x + y*y)*rc*rc);
+      }
+    }
+    if (p == 1 && !edge && !full && far >= rim*ru*ru) {
+      const bool rest = (OvD(T(1.0) - sum) > (dbl ? 1.0e-14 : 1.0e-26));
+      if (rest || dbl) {Over(gc, gc, gu, c, rc, 0, rc, ru, 1, m.a, n, !rest);}
+    }
+    return !dbl || full || (!edge && fabs(OvD(sum) - 1.0) <= COVER);
+  }
+};
+
+// a made row (unit: scaled to the sum 1), its donors now by position; its entries, or < 0
+template <class T>
+KOKKOS_INLINE_FUNCTION
+int OvKeep(const OvRow<T> &r, const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
+           const int nx, const int n, const int d, const bool unit, Real &cov) {
+  if (r.full) {return -2;}
+  cov = fmax(cov, fabs(OvD(r.sum - T(1.0))));
+  Real s = 0.0;
+  for (int i = r.row; i < r.row + r.n; ++i) {s += r.W(i,0);}
+  if (!unit) {s = 1.0;}
+  for (int i = r.row; i < r.row + r.n; ++i) {
+    const int t = r.U(i) % 2, x = t ? mc(r.U(i)/2) : mu(r.U(i)/2);
+    if (x < 0) {return -3;}
+    r.U(i) = (t*nx + x)*n + d;
+    for (int z = 0; z < 3; ++z) {r.W(i,z) /= s;}
+  }
+  return r.n;
+}
+}  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvShell::Finish
+//! \brief areas, centroids, boxes, the slopes' maps and the bins
+
+void ScOvShell::Finish() {
+  ScOvShell g = *this;
+  ScOvFit(g.S, nc, 3);
+  ScOvFit(g.bx, nc, 4);
+  const int nc_ = nc;
+  Kokkos::parallel_for("vet_ov_cells", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc_),
+  KOKKOS_LAMBDA(const int c) {
+    OvMom<ScDd> m = {ScDd(0.0), ScDd(0.0), ScDd(0.0)};
+    Real b[4] = {9.0, -9.0, 9.0, -9.0};
+    const int t0 = g.ps(c), t1 = g.ps(c+1);
+    if (g.br(c) < 0 || t1 == t0) {
+      for (int e = 0; e < 4; ++e) {g.fr(c,e) = 0.0;}
+      for (int e = 0; e < 3; ++e) {g.S(c,e) = 0.0;}
+      return;
+    }
+    const OvPt<ScDd> o = OvCor(g, g.pc(t0,0), 1.0);
+    for (int t = t0; t < t1; ++t) {
+      OvPoly<ScDd> X;
+      OvPiece(g, t, 1.0, o, X);
+      OvAdd(m, X, 1.0);
+      for (int e = 0; e < 4; ++e) {
+        const Real x = g.P(g.pc(t,e),0), y = g.P(g.pc(t,e),1);
+        b[0] = fmin(b[0], x);
+        b[1] = fmax(b[1], x);
+        b[2] = fmin(b[2], y);
+        b[3] = fmax(b[3], y);
+      }
+    }
+    g.S(c,0) = OvD(m.a);
+    g.S(c,1) = OvD(m.x/m.a);
+    g.S(c,2) = OvD(m.y/m.a);
+    for (int e = 0; e < 4; ++e) {g.bx(c,e) = b[e];}
+    // I = I_c + s.fr.(x - centroid), s the two limited differences; the steps widened so
+    // that the cell lies within half a step (no new extremum)
+    const Real jx = g.fr(c,0), jy = g.fr(c,1), kx = g.fr(c,2), ky = g.fr(c,3);
+    const Real D = jx*ky - jy*kx;
+    Real kap = 1.0;
+    const bool ok = (g.br(c) == 0) ? (D < 0.0) : (D > 0.0);
+    for (int t = t0; ok && t < t1; ++t) {
+      OvPoly<double> X;
+      OvPiece(g, t, 1.0, o, X);
+      for (int e = 0; e < 4; ++e) {
+        const Real x = X.p[e].x - g.S(c,1), y = X.p[e].y - g.S(c,2);
+        kap = fmax(kap, 2.0*fmax(fabs((ky*x - kx*y)/D), fabs((jx*y - jy*x)/D)));
+      }
+    }
+    g.fr(c,0) = ok ? ky/(D*kap) : 0.0;
+    g.fr(c,1) = ok ? -kx/(D*kap) : 0.0;
+    g.fr(c,2) = ok ? -jy/(D*kap) : 0.0;
+    g.fr(c,3) = ok ? jx/(D*kap) : 0.0;
+  });
+  g.nb = std::min(1024, std::max(8, static_cast<int>(2.0/sqrt(g.cell))));
+  const int nt = 2*g.nb*g.nb;
+  ScOvFit(g.bs, nt + 1);
+  ScOvFit(g.at, nt);
+  Kokkos::deep_copy(g.at, 0);
+  auto at = g.at;
+  auto bs_ = g.bs;
+  Kokkos::parallel_for("vet_ov_bin", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc_),
+  KOKKOS_LAMBDA(const int c) {OvPut(g, at, c, false);});
+  int tot = 0;
+  Kokkos::parallel_scan("vet_ov_bins", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt + 1),
+  KOKKOS_LAMBDA(const int h, int &s, const bool fin) {
+    if (fin) {bs_(h) = s;}
+    s += (h < nt) ? at(h) : 0;
+  }, tot);
+  Kokkos::deep_copy(at, 0);
+  ScOvFit(g.bl, tot + tot/8 + 1);   // (grows with the angle)
+  const ScOvShell q = g;
+  Kokkos::parallel_for("vet_ov_list", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc_),
+  KOKKOS_LAMBDA(const int c) {OvPut(q, at, c, true);});
+  // (by cell: the same sums on every layout)
+  Kokkos::parallel_for("vet_ov_sort", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+  KOKKOS_LAMBDA(const int h) {
+    for (int i = q.bs(h) + 1; i < q.bs(h+1); ++i) {
+      const int c = q.bl(i);
+      int j = i;
+      for (; j > q.bs(h) && q.bl(j-1) > c; --j) {q.bl(j) = q.bl(j-1);}
+      q.bl(j) = c;
+    }
+  });
+  DevExeSpace().fence();
+  *this = q;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool ScOvBuild::Rows
+//! \brief the rows x0 .. x0 + nw - 1 (table, reader), with room for me entries each;
+//! false if one needs more
+
+bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<int> &rd,
+                     const int p, const int d, const int r0, const int x0, const int nw,
+                     const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
+                     const int me) {
+  const int nr = rd.extent_int(0), n_ = n, nx_ = nx, nc1_ = nc1;
+  ScOvFit(ct, nw);
+  ScOvFit(so, nw);
+  ScOvFit(ls, nw);
+  ScOvFit(uo, nw*me);
+  ScOvFit(wo, nw*me, 3);
+  const auto ct_ = ct, so_ = so, ls_ = ls, uo_ = uo, ka_ = ka, st_ = st0, pos_ = pos;
+  const auto wo_ = wo;
+  const double rim_ = rim;
+  const auto lm_ = lm;
+  // ct: a row's entries, or -1: to be made with ScDd, -2: too long, -3: a donor is not at
+  // hand
+  Real c1 = 0.0, c2 = 0.0;
+  Kokkos::parallel_reduce("vet_ov_row", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+  KOKKOS_LAMBDA(const int y, Real &v) {
+    const int x = x0 + y, c = rd(x % nr);
+    ct_(y) = 0;
+    if (c < 0 || gc.br(c) != p) {return;}
+    OvRow<double> r{uo_, wo_, y*me, me};
+    ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr), rim_) ?
+             OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v) : -1;
+  }, Kokkos::Max<Real>(c1));
+  int nf = 0;
+  Kokkos::parallel_scan("vet_ov_fine", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+  KOKKOS_LAMBDA(const int y, int &s, const bool fin) {
+    if (ct_(y) != -1) {return;}
+    if (fin) {ls_(s) = y;}
+    ++s;
+  }, nf);
+  if (nf > 0) {
+    Kokkos::parallel_reduce("vet_ov_row2", Kokkos::RangePolicy<>(DevExeSpace(), 0, nf),
+    KOKKOS_LAMBDA(const int l, Real &v) {
+      const int y = ls_(l), x = x0 + y;
+      OvRow<ScDd> r{uo_, wo_, y*me, me};
+      r.Make(gc, gu, rd(x % nr), p, lm_(x/nr), rim_);
+      ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v);
+    }, Kokkos::Max<Real>(c2));
+  }
+  int low = 0, top = 0, nz = 0, sum = 0;
+  Kokkos::parallel_reduce("vet_ov_ends", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+  KOKKOS_LAMBDA(const int y, int &a, int &b, int &z) {
+    a = Kokkos::min(a, ct_(y));
+    b = Kokkos::max(b, ct_(y));
+    z += (ct_(y) > 0);
+  }, Kokkos::Min<int>(low), Kokkos::Max<int>(top), nz);
+  if (low == -2) {return false;}
+  if (low == -3) {
+    ScFatal("ray_foot: a donor or a cell of its slopes is beyond the band");
+  }
+  Kokkos::parallel_scan("vet_ov_start", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+  KOKKOS_LAMBDA(const int y, int &s, const bool fin) {
+    if (fin) {so_(y) = s;}
+    s += ct_(y);
+  }, sum);
+  if (ne + sum >= (int64_t{1} << 31)) {
+    ScFatal("ray_foot: more than 2^31 entries on a rank");
+  }
+  if (ne + sum > of0.extent_int(0)) {   // (about 4.2 entries per row, half of the rows)
+    const int64_t m = std::max(ne + sum + (ne + sum)/4,
+                               static_cast<int64_t>(ne > 0 ? 0.0 : 2.3*fill*nk*nc1));
+    const int m1 = static_cast<int>(std::min<int64_t>(m, (int64_t{1} << 31) - 1));
+    Kokkos::resize(Kokkos::WithoutInitializing, of0, m1);
+    Kokkos::resize(Kokkos::WithoutInitializing, w0, m1, 3);
+  }
+  const int e0 = static_cast<int>(ne);
+  const auto of_ = of0;
+  const auto w_ = w0;
+  Kokkos::parallel_for("vet_ov_pack", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+  KOKKOS_LAMBDA(const int y) {
+    if (ct_(y) == 0) {return;}
+    const int x = x0 + y, s = e0 + so_(y);
+    const int c = ka_(x/nr)*nc1_ + (r0 + x % nr)*n_ + d;
+    st_(c) = ct_(y);
+    pos_(c) = s;
+    for (int e = 0; e < ct_(y); ++e) {
+      of_(s+e) = uo_(y*me + e);
+      for (int z = 0; z < 3; ++z) {w_(s+e,z) = wo_(y*me + e,z);}
+    }
+  });
+  ne += sum;
+  rows += nz;
+  fine += nf;
+  longest = std::max(longest, top);
+  worst = fmax(worst, fmax(c1, c2));
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvBuild::Tables
+//! \brief the tables of the next readers
+
+void ScOvBuild::Tables(const std::vector<int> &k, const std::vector<double> &lam) {
+  nl = static_cast<int>(k.size());
+  ka = DvceArray1D<int>("vet_ov_ka", nl);
+  lm = DvceArray1D<Real>("vet_ov_lm", nl);
+  auto kh = Kokkos::create_mirror_view(ka);
+  auto lh = Kokkos::create_mirror_view(lm);
+  for (int a = 0; a < nl; ++a) {
+    kh(a) = k[a];
+    lh(a) = lam[a];
+  }
+  Kokkos::deep_copy(ka, kh);
+  Kokkos::deep_copy(lm, lh);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvBuild::Add
+//! \brief one direction's rows of one block
+
+void ScOvBuild::Add(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<int> &rd,
+                    const int p, const int d, const int r0, const DvceArray1D<int> &mu,
+                    const DvceArray1D<int> &mc) {
+  const int nt = nl*rd.extent_int(0), mx = 1 << 16;
+  for (int x0 = 0; x0 < nt; x0 += mx) {
+    const int nw = std::min(nt - x0, mx);
+    if (Rows(gc, gu, rd, p, d, r0, x0, nw, mu, mc, 64)) {continue;}
+    // (a cell at a pole can have a ring of donors and more)
+    for (int y = 0; y < nw; y += mx/16) {
+      int me = 320;
+      while (!Rows(gc, gu, rd, p, d, r0, x0 + y, std::min(nw - y, mx/16), mu, mc, me)) {
+        me *= 4;
+        if (me > 20480) {ScFatal("ray_foot: a cell has more than 20480 donors");}
+      }
+    }
+  }
+  DevExeSpace().fence();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvBuild::End
+//! \brief the rows in the order of their codes; the builder's arrays are given up
+
+void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real> &w,
+                    DvceArray1D<int> &dl, int nd[2]) {
+  const int nt = nk*nc1, half = nx*n, ne_ = static_cast<int>(ne);
+  ct = ls = uo = so = DvceArray1D<int>();
+  wo = DvceArray2D<Real>();
+  const auto of_ = of0, pos_ = pos, st_ = st0;
+  const auto w_ = w0;
+  DvceArray1D<int> id("vet_ov_id", 2*half + 1);
+  Kokkos::parallel_for("vet_ov_read", Kokkos::RangePolicy<>(DevExeSpace(), 0, ne_),
+  KOKKOS_LAMBDA(const int e) {Kokkos::atomic_store(&id(of_(e)), 1);});
+  int tot = 0;
+  Kokkos::parallel_scan("vet_ov_ids", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*half + 1),
+  KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
+    const int k = id(c);
+    if (fin) {id(c) = s;}
+    s += k;
+  }, tot);
+  int all = 0;
+  Kokkos::parallel_scan("vet_ov_codes", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt + 1),
+  KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
+    const int k = st_(c);
+    if (fin) {st_(c) = s;}
+    s += k;
+  }, all);
+  of = DvceArray1D<int>("vet_ov_of", std::max(ne_, 1));
+  auto ofn = of;
+  Kokkos::parallel_for("vet_ov_order", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+  KOKKOS_LAMBDA(const int c) {
+    for (int e = st_(c); e < st_(c+1); ++e) {ofn(e) = id(of_(pos_(c) + e - st_(c)));}
+  });
+  w = DvceArray2D<Real>("vet_ov_w", std::max(ne_, 1), 3);
+  auto wn = w;
+  Kokkos::parallel_for("vet_ov_order_w", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+  KOKKOS_LAMBDA(const int c) {
+    for (int e = st_(c); e < st_(c+1); ++e) {
+      for (int z = 0; z < 3; ++z) {wn(e,z) = w_(pos_(c) + e - st_(c),z);}
+    }
+  });
+  dl = DvceArray1D<int>("vet_ov_dl", std::max(tot, 1));
+  auto dl_ = dl;
+  Kokkos::parallel_for("vet_ov_donors", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*half),
+  KOKKOS_LAMBDA(const int c) {
+    if (id(c+1) > id(c)) {dl_(id(c)) = c % half;}
+  });
+  DevExeSpace().fence();
+  st = st0;
+  Kokkos::deep_copy(nd[0], Kokkos::subview(id, half));
+  nd[1] = tot - nd[0];
+  st0 = pos = of0 = DvceArray1D<int>();
+  w0 = DvceArray2D<Real>();
+}
+}  // namespace radvet

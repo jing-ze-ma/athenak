@@ -25,6 +25,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"   // ScIpcIdx: per-partner offsets
 
 #if MPI_PARALLEL_ENABLED
@@ -163,6 +164,21 @@ void RadiationVet::ScCsCompact() {
       if (!(p2 <= rf*rf)) {mark(r, 2.0*zr, i, true);}
     }
   });
+  // ray_foot = overlap: the table's donors and the cells beside them, every shell
+  for (int p = 0; vgd_foot && p < 2; ++p) {
+    auto A_ = vgd_ov->ad[p];
+    const int n0 = vgd_ov->nd[p][0], nd = n0 + vgd_ov->nd[p][1];
+    par_for("vet_vgdcs_rmask_ov", DevExeSpace(), 0, nd - 1, 0, 4,
+    KOKKOS_LAMBDA(const int c, const int f) {
+      const int y = A_(c,f), x = rx_(y/(c3b*c2b),(y/c2b) % c3b,y % c2b);
+      if (x < 0) {return;}
+      const bool out = (p == 1 && c < n0);
+      for (int l = out ? 0 : 1; l < n1 - (out ? 1 : 0); ++l) {
+        const int64_t t = static_cast<int64_t>(x)*per_ + A_(c,5)*n1 + l;
+        Kokkos::atomic_or(&msk_(t >> 4), (out ? 2u : 1u) << (2*(t & 15)));
+      }
+    });
+  }
   Kokkos::fence();
   vgd_cstb_k += tsub.seconds();
   tsub.reset();

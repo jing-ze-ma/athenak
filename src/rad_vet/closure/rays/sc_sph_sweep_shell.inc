@@ -173,6 +173,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
+  const bool ovt_ = !VET_VGD_SWEEP_SLAB && vgd_foot;   // ray_foot = overlap
+  if (ovt_) {ScOvTable();}
+#if VET_VGD_SWEEP_SLAB
+  const bool pos_ = (vgd_foot > 0);   // (sc_foot.hpp)
+#endif
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
   if (vgd_ipc_on && vgd_ipc_state == 0 && vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0)) {
@@ -198,6 +203,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
   // a list-only preparation of this set (shell lists, exact halo lists)
   if (vgd_xff_prep) {return;}
+  // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
+  const bool ovq = ovt_ && !(pol_ || sth_ || thm);
+  if (ovq) {ScOvGeo();}
   const bool xffs = vgd_xff_now;
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   // vet_gd_band_ring: shells are lent a wide slab while their band is needed (the
@@ -208,6 +216,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
+    const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
 #define VET_VGD_BODY_NAME body
 #define VET_VGD_BODY_MIR 0
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
@@ -549,9 +558,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
             }
           };
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
-                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
-                 mkf);
+                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir,
+                 (ovt_ && rw) ? 0 : xr_, slbc_, mkf);
         });
+        for (int t = 0; ovt_ && rw && t < 2; ++t) {   // (the overlap table's reads)
+          if ((t ? ir : (inwr ? (ir + 1) : (ir - 1))) == i) {
+            ScOvMark(pr, t, ir, stamp, wsx, -1);
+          }
+        }
       };
       if (inw) {
         // (l = n1: a level's x1 ghost, ScX1Hand: its reads by the level's top shell,
@@ -580,7 +594,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     // (several levels: each from its own cut, the levels below the cut not swept)
@@ -618,7 +632,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // level gate: the ghost shell's band from the new level's read marks only
         if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
         vgd_hinw = inw;
-        ScX1Hand(!inw);
+        if (ovt_) {
+          ScOvHand(inw, ig);
+        } else {
+          ScX1Hand(!inw);
+        }
         vgd_gbmk = nullptr;
       }
       const int i = is + l;
@@ -648,7 +666,15 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
-      if (xffs) {
+      if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
+        ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
+      }
+      if (ovq && qq > 0) {
+        if (ScOvSweep(inw, i, spe)) {
+          run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
+                    vgd_cur);
+        }
+      } else if (xffs) {
         // both cross-fade sets, one launch
         run_xff(i, l);
       } else if (ppl && q > 0) {

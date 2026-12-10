@@ -35,6 +35,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -266,6 +267,15 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
+  if (vgd_foot) {   // (the overlap table: donors and slopes beyond the 2x2 corners)
+    if (!vgd_csg && vgd_slab != 1 && VET_VGD_SHELL_PREFETCH != 1 &&
+        VET_VGD_SHELL_PREFETCH != 2) {
+      ScFatal("ray_foot = overlap: spherical polar only in builds with "
+              "VET_VGD_SHELL_PREFETCH 1 or 2");
+    }
+    if (vgd_slab != 1) {vgd_xr = 3;}
+    vgd_raw = vgd_gband;   // (the poles: a donor is read at its owner)
+  }
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {
@@ -476,6 +486,13 @@ void RadiationVet::ScInit() {
       }
     }
     if (rring) {VetRotSet(vsc_beta);}
+    // ray_foot = overlap: a shell also reads the table of the lattice's next ratio
+    double hs = 0.0;
+    if (vgd_foot && !slb && vgd_nb1 == 1) {   // (else every shell has the full band)
+      std::vector<double> r1;
+      for (int l = indcs.is; l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
+      hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
+    }
     // pass 1: the raw band, where pass 0's exact lists would clamp
     for (int pass = 0; pass < 2; ++pass) {
       int nmax = vgd_raw ? std::numeric_limits<int>::max()
@@ -498,14 +515,14 @@ void RadiationVet::ScInit() {
         const bool lo = (xf_h(m) & 1), hi = (xf_h(m) & 2);
         for (int l = indcs.is; l <= indcs.ie; ++l) {
           const double r = x1v_h(m,l);
-          const double rlo = (l > indcs.is || !lo) ? x1v_h(m,l-1) : x1f_h(m,l);
+          const double rlo = ((l > indcs.is || !lo) ? x1v_h(m,l-1) : x1f_h(m,l)) - hs*r;
           const bool up = (l < indcs.ie || !hi);
           // inward-pass halo of shell s serves (a) and (c), the outward-pass halo (b);
           // slab: the x1 chords to the shells below and above
           const double ain = slb ? (r - rlo)
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
-          const double aout = !up ? 0.0 : slb ? (x1v_h(m,l+1) - r)
-                                      : std::sqrt(x1v_h(m,l+1)*x1v_h(m,l+1) - r*r);
+          const double rup = up ? x1v_h(m,l+1) : r, rd = r - hs*rup;
+          const double aout = !up ? 0.0 : slb ? (rup - r) : std::sqrt(rup*rup - rd*rd);
           auto cells = [&](const double a) {
             return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
           };
@@ -529,6 +546,7 @@ void RadiationVet::ScInit() {
         }
       }
   #endif
+      if (vgd_gband && vgd_foot) {wneed = nmax;}   // (at a pole: donors all around)
       vgd_w = std::min(wneed, nmax);
       if (pass == 0 && raw_ok && wneed > nmax) {
         vgd_raw = true;
@@ -542,8 +560,9 @@ void RadiationVet::ScInit() {
         continue;
       }
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
-      // by the next pass): every shell at the full band, the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per)) {
+      // by the next pass), a table's reads near the poles: every shell at the full band,
+      // the x1 ghosts too
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || (vgd_gband && vgd_foot)) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;

@@ -734,6 +734,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_edn", vgd_edn);
   v.value("vgd_wsh", vgd_wsh);
   v.value("vgd_xr", vgd_xr);
+  v.value("vgd_foot", vgd_foot);
   v.value("vgd_wsi", vgd_wsi);
   v.value("vgd_wso", vgd_wso);
   v.value("vgd_wlv", vgd_wlv);
@@ -849,6 +850,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_pslot : DualArray1D<int> (protocol counter, kept monotonic)
 //   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
 //   vgd_hlp : ScHlPend
+//   vgd_ov : ScOverlap *
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tex : DevExeSpace
 //   vgd_cur : DevExeSpace

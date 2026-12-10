@@ -1,0 +1,295 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_overlap_sweep.cpp
+//! \brief ray_foot = overlap: the sweep's kernel of the plain shells (all but a pass's
+//! first one).
+//!
+//! A ray's chord and upwind stencil come from the shell's own radii (ScOvRay,
+//! sc_sph_sweep_body.inc's formulas): any increasing radii.  ln chi, ln S of the shells
+//! around lie packed by cell, the cell's own chi, S and Gamma's parts are made once per
+//! cell.  In shells with a material edge the rays that need the corner rule go to the
+//! list vgd_edl, run by the general kernel.
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "athena.hpp"
+#include "mesh/mesh.hpp"
+#include "coordinates/coordinates.hpp"
+#include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
+
+namespace radvet {
+
+namespace {
+// the geometry of reader (d, m, k, j) in plain shell i, as sc_sph_sweep_body.inc's; false
+// for a ray of the other pass.  typ: 1 from shell iu, 3 turned (iu = i)
+struct ScOvGm {
+  int typ, iu, j0, k0;
+  Real mr, ds, dso, zr, p2, uj, uk;
+};
+struct ScOvRay {
+  bool inw;
+  int wb;
+  DvceArray2D<Real> x1v, x1f;
+  decltype(RadiationVet::vgd_dir) dir;
+  decltype(RadiationVet::vgd_trig) tg;
+  decltype(MeshBlock::mb_size) sz;
+  ScLG lg;
+
+  KOKKOS_INLINE_FUNCTION
+  bool operator()(const int d, const int m, const int k, const int j, const int i,
+                  ScOvGm &g) const {
+    const Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
+    const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
+    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
+    const Real mr = nx*st*cp + ny*st*sp + nz*ct;
+    if (inw != ScInward(mr)) {return false;}
+    const Real r = x1v(m,i);
+    g.mr = mr;
+    g.zr = r*fabs(mr);
+    g.p2 = fmax(r*r - g.zr*g.zr, 0.0);
+    ScRayChord(inw, 1, 0, m, i, g.zr, g.p2, x1v, x1f, true, g.typ, g.iu, g.ds, g.dso);
+    const Real xu = r*st*cp - g.ds*nx, yu = r*st*sp - g.ds*ny, zu = r*ct - g.ds*nz;
+    const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
+    const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
+    Real dph = atan2(yu, xu) - lg.Ph(sz, m, k, wb);
+    dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
+    const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
+    const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
+    const Real fk = (k + sk) + dph/lg.Dx3(sz, m);
+    g.j0 = static_cast<int>(floor(fj)) - sj;
+    g.k0 = static_cast<int>(floor(fk)) - sk;
+    g.uj = fj - floor(fj);
+    g.uk = fk - floor(fk);
+    return true;
+  }
+};
+
+// one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
+// the list El instead (a flag, not two kernels: the same rounding on every layout)
+struct ScOvSolve {
+  bool edge;
+  int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
+  DvceArray1D<int> L, El;
+  Kokkos::View<int, DevMemSpace> En;
+  DvceArray2D<Real> p, o;
+  ScOvRay ray;
+  RadiationVet::ScIView vi;
+  RadiationVet::ScTdK tdk;
+  ScOvK ovk;
+  ScOvRd rd;
+  decltype(RadiationVet::ScMrTab::c) br;
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int t = L(c);
+    int d, m, k, j;
+    ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+    ScOvGm g;
+    if (!ray(d, m, k, j, i, g)) {return;}
+    const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
+    auto fC = [&](const int v, const int kk, const int jj, const int s) {
+      return p(((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj, v);
+    };
+    const Real rf = ray.x1f(m,i);
+    if (edge && !(g.typ == 3 && g.p2 < rf*rf) && ScEdgeShare(st, fC, g.iu) > 0.0) {
+      El(Kokkos::atomic_fetch_add(&En(), 1)) = t;
+      return;
+    }
+    const int a = oi + t/n;
+    const Real gc = (1.0 - (ray.dir(d,0)*o(a,2) + ray.dir(d,1)*o(a,3) +
+                            ray.dir(d,2)*o(a,4)))/o(a,5);
+    const Real gs = 1.0/SQR(SQR(gc));
+    const Real ch0 = o(a,0)*gc, s0 = o(a,1)*gs;
+    auto lin = [&](const int v) {
+      return exp(st.Interp([&](const int kk, const int jj) {
+        return fC(v, kk, jj, g.iu);
+      }));
+    };
+    const Real chu = lin(0)*gc, su = lin(1)*gs;
+    // the corners' I only for the jump's slope (thicker, hotter upwind cell)
+    // an active stencil: straight from its slab; its branch is this cell's own far enough
+    // from the tangent (sure, as in sc_sph_sweep_body.inc)
+    const bool act = (st.k0 >= wb && st.k1 < wb + vi.nx3 && st.j0 >= wb &&
+                      st.j1 < wb + nx2);
+    int64_t b = 0;
+    int c3s = 0;
+    auto fI = [&](const int kk, const int jj) {
+      return act ? vi.d(b + static_cast<int64_t>(vi.n)*(kk +
+                             static_cast<int64_t>(c3s)*jj)) : rd(m, d, kk, jj, g.iu);
+    };
+    Real ivg = 0.0;
+    if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
+      const int dj = Kokkos::max(st.j1 - j, j - st.j0);
+      const int dk = Kokkos::max(st.k1 - k, k - st.k0);
+      const bool sure = act && fabs(g.mr) > 1.0e-12 + (1.0 + 1.0e-9)*
+                        (fabs(dj*ray.lg.Dx2(ray.sz, m)) + fabs(dk*ray.lg.Dx3(ray.sz, m)));
+      const bool in = (ray.inw || g.typ == 3);
+      bool ok[4], all = true;
+      for (int q = 0; q < 4; ++q) {
+        ok[q] = ((sure ? ray.inw : (br(m,st.K(q),st.J(q),d) == 0)) == in);
+        all = all && ok[q];
+      }
+      if (act) {b = vi.Base(m, g.iu, c3s) + d;}
+      ivg = ScUpwindI(st, fI, ok, all);
+    }
+    // (no corner rule here: vim = 0)
+    const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
+                                ovk.Foot(t, m, i), ivg, chu, su, ch0, s0, g.ds, g.dso,
+                                true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
+                                nullptr, gc, gs);
+    vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
+  }
+};
+
+ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
+  return {inw, pr->vgd_w, pp->pcoord->x1v, pp->pcoord->xx1f, pr->vgd_dir, pr->vgd_trig,
+          pp->pmb->mb_size, pr->vgd_lg};
+}
+}  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScOvGeo
+//! \brief per sweep: the shells with a material edge; once: sizes, and that the band
+//! holds every ray's stencil in every plain shell
+
+void RadiationVet::ScOvGeo() {
+  ScOvRays &T = vgd_ov->ry;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
+  const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
+  const int nmb = pmy_pack->nmb_thispack, is = indcs.is, n1 = indcs.nx1;
+  const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (several levels: also the x1 ghost shells)
+  T.held[0] = T.held[1] = -1;
+  auto cs_ = vgd_cs;
+  // (several levels: the band is filled to the levels' deepest read only, ScSource)
+  int ws = wb;
+  if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1) {
+    ws = std::max(1, std::min(wb, *std::max_element(vgd_wlv.begin(), vgd_wlv.end())));
+  }
+  // (a stencil with max/min chi > kVetCornerRatio)
+  DvceArray2D<int> ed("vet_foot_edge", nmb, n1 + 2*indcs.ng);
+  par_for("vet_foot_edge", vgd_cur, 0, nmb - 1, wb - ws, wb + nx3 + ws - 2, wb - ws,
+          wb + nx2 + ws - 2, is - x1g, indcs.ie + x1g,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
+    const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
+    const Real d = cs_(m,0,k+1,j+1,q);
+    if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
+          (1.0 - 1.0e-9)*log(kVetCornerRatio))) {
+      ed(m,q) = 1;
+    }
+  });
+  if (!T.made) {Kokkos::realloc(T.edge, nmb, n1 + 2*indcs.ng);}
+  Kokkos::deep_copy(vgd_cur, T.edge, ed);
+  vgd_cur.fence();
+  if (T.made) {return;}
+  T.made = true;
+  std::vector<int> mb;
+  for (int lv = 0; lv < vgd_nb1; ++lv) {
+    T.mbl.push_back(static_cast<int>(mb.size()));
+    for (int m = 0; m < nmb; ++m) {
+      if (vgd_x1lv[m] == lv) {mb.push_back(m);}
+    }
+    for (int p = 0; p < 2; ++p) {
+      const int ia = is + ((p == 1 && lv == 0) ? 1 : 0);
+      const int ib = indcs.ie - ((p == 0 && lv == vgd_nb1 - 1) ? 1 : 0);
+      auto L_ = vgd_shl[p];
+      const ScOvRay ray = OvRay(this, pmy_pack, p == 0);
+      int nclp = 0;
+      Kokkos::parallel_reduce("vet_foot_geo", Kokkos::RangePolicy<>(DevExeSpace(),
+                              vgd_shlv[p][lv], vgd_shlv[p][lv+1]),
+      KOKKOS_LAMBDA(const int c, int &clp) {
+        int d, m, k, j;
+        ScShCode(L_(c), n, nkj, nx2, wb, wb, d, m, k, j);
+        ScOvGm g;
+        for (int s = ia; s <= ib; ++s) {
+          clp += ray(d, m, k, j, s, g) && (g.j0 < 0 || g.j0 > c2 - 2 || g.k0 < 0 ||
+                                           g.k0 > c3 - 2);
+        }
+      }, nclp);
+      if (nclp > 0) {ScFatal("ray_foot = overlap: an upwind point beyond the band");}
+    }
+  }
+  T.mbl.push_back(nmb);
+  Kokkos::realloc(T.mb, nmb);
+  auto mh = Kokkos::create_mirror_view(T.mb);
+  for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
+  Kokkos::deep_copy(T.mb, mh);
+  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, 2);
+  Kokkos::realloc(T.o, 2*T.kPl*nmb*nkj, 6);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::ScOvSweep
+//! \brief the swept level's readers of plain shell i; true: some may wait in vgd_edl
+//! (general kernel)
+
+bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
+  ScOvRays &T = vgd_ov->ry;
+  constexpr int kPl = ScOvRays::kPl;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w, lv = vgd_hlv;
+  const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
+  const int nmb = pmy_pack->nmb_thispack, iu = inw ? (i + 1) : (i - 1), pp = inw ? 0 : 1;
+  const int np = nmb*c3*c2, no = nmb*nkj, x1g = (vgd_nb1 > 1) ? 1 : 0;
+  const int m0 = T.mbl[lv], m1 = T.mbl[lv+1], is = indcs.is, ie = indcs.ie;
+  if (m1 == m0) {return false;}
+  for (const int s : {iu, i}) {
+    const int h = s/kPl, key = lv*(ie + kPl) + h;
+    if (T.held[h % 2] == key) {continue;}
+    T.held[h % 2] = key;
+    const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
+    const int qa = std::max(h*kPl, is - x1g), qb = std::min(h*kPl + kPl - 1, ie + x1g);
+    auto cs_ = vgd_cs;
+    auto bv_ = vray_bf;
+    const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+    auto p_ = T.p;
+    auto o_ = T.o;
+    auto mb_ = T.mb;
+    par_for("vet_foot_plane", vgd_cur, m0, m1 - 1, 0, c3 - 1, 0, c2 - 1, qa, qb,
+    KOKKOS_LAMBDA(const int b, const int k, const int j, const int q) {
+      const int m = mb_(b), c = (q % (2*kPl))*np + (m*c3 + k)*c2 + j;
+      p_(c,0) = cs_(m,0,k,j,q);
+      p_(c,1) = cs_(m,1,k,j,q);
+      if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
+      if (q < is || q > ie) {return;}
+      const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
+      o_(a,0) = exp(p_(c,0));
+      o_(a,1) = exp(p_(c,1));
+      Real b2 = 0.0;
+      for (int v = 0; v < 3; ++v) {
+        o_(a,2+v) = dop ? bv_(m,v,k+bko,j+bjo,q) : 0.0;
+        b2 += SQR(o_(a,2+v));
+      }
+      o_(a,5) = sqrt(1.0 - b2);
+    });
+  }
+  bool edge = false;
+  for (int m = 0; m < nmb; ++m) {
+    edge = edge || (vgd_x1lv[m] == lv && (T.edge(m,iu) != 0 || T.edge(m,i) != 0));
+  }
+  if (edge) {
+    if (vgd_edl.extent_int(0) < vgd_shn[pp]) {Kokkos::realloc(vgd_edl, vgd_shn[pp]);}
+    if (!vgd_edn.is_allocated()) {
+      vgd_edn = Kokkos::View<int, DevMemSpace>("vet_vgd_edn");
+    }
+    Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
+  }
+  const ScOvSolve s{edge, spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
+                    (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
+                    T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
+                    ScOvReader(), vgd_mrt.c};
+  const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
+  Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, c0, c1), s);
+  return edge;
+}
+
+}  // namespace radvet

@@ -240,7 +240,8 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
         while (thwrap && thw > t1) {thw -= t1 - t0;}
         while (phw < p0) {phw += p1 - p0;}
         while (phw > p1) {phw -= p1 - p0;}
-        const bool wall = (thw != th) || (phw != ph);
+        // (the overlap foot on a full sphere: phi closes, no image)
+        const bool wall = (thw != th) || (phw != ph && !(vgd_pol && vgd_foot));
         w_h(m,k,j) = wall ? 1 : 0;
         for (int q = 0; q < n; ++q) {mp_h(m,k,j,q) = q;}
         if (!wall) {continue;}
@@ -572,6 +573,7 @@ void RadiationVet::ScTables(const Real alpha) {
   if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
   Kokkos::deep_copy(vgd_dir, H.dir);
   if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
+  if (vgd_csg && vgd_ov != nullptr) {ScCsOvBranch();}   // (ScInit may run again)
   ScMrUp(vgd_mrt, DevExeSpace());
   if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
   Kokkos::deep_copy(vgd_wall, H.w);

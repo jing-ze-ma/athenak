@@ -414,7 +414,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   const bool sth_ = vgd_sth, pol_ = vgd_pol;
   auto thn_ = vgd_thn;
   const int c2w_ = indcs.nx2 + 2*wb;
-  const int xr_ = vgd_xr;
+  const int xr_ = (vgd_ov != nullptr) ? 0 : vgd_xr;   // (the overlap table: ScOvMark)
   const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
   const int nx2b = nx2, nx3b = nx3;
   auto hl_ = vgd_hloc;
@@ -610,6 +610,11 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
                  mkf);
         });
+        for (int t = 0; vgd_ov != nullptr && t < 2; ++t) {   // (before, turned)
+          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {
+            ScOvMark(pr, t, ir, stamp, ws, s);
+          }
+        }
       };
       if (inw) {
         if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
@@ -773,6 +778,9 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         after += tgt[s][q];
       }
       ok[s] = (nout[s] == 0) ? 1 : 0;
+      if (vgd_foot && nout[s] > 0) {
+        ScFatal("ray_foot = overlap: the table reads beyond the exchanged band depth");
+      }
       if (after > have) {
         if (vgd_hl_bytes + grow + sizeof(int)*(after - have) > vgd_hl_cap) {
           ok[s] = 0;

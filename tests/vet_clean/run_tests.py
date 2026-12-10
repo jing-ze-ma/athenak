@@ -1438,13 +1438,13 @@ TABLE_EOS = {'mhd/eos': 'general', 'mhd/general_eos': 'table', 'mhd/eos_h2': 'fa
              'mhd/eos_logt_max': 6.8, 'mhd/eos_dlog': 0.02}
 
 
-def mhd_budgets(c, deck, g, over):
+def mhd_budgets(c, deck, g, over, nb3=8):
     """the closed <mhd> + <rad_vet> problems of mhd_vet / mhd_geneos, 8 cycles: a second
     MeshBlock layout, 2 MPI ranks, restart (4 + 4 cycles), a forced dt_retry with factor 1
     and div B; mass, energy (gas + magnetic + radiation) and L_z drifts"""
     def diff(x, y):
         return max(vett._bin_diff(p, q)[0] for p, q in zip(vett.bins(x), vett.bins(y)))
-    mb = dict(over, **{'meshblock/nx3': 8})
+    mb = dict(over, **{'meshblock/nx3': nb3})
     if g == 'cs':
         mb['meshblock/nx2'] = 8
     a = c.run(deck, g, over)
@@ -1789,6 +1789,197 @@ def t_bath_uniform(c):
         e = [max(float(np.abs(x['vet_e'] - 1.0).max()) for _, x in vett.read_blocks(f))
              for f in fs]
         out['de_' + g], out['dumps_' + g] = max(e), len(e)
+    return out
+
+
+# ray_foot = overlap on a wedge
+FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
+        'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
+        'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+        'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
+        'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+        'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+
+
+def t_ray_foot(c):
+    """ray_foot = overlap on a spherical-polar wedge (periodic theta and phi, logarithmic
+    shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
+    light per direction (CLEAN FOOT, in | out), neg: the largest -I before the guard (0:
+    none negative), over all sweeps; dE, dM, dLz of the closed shell, 8 cycles; ranks: 2 x
+    2 MeshBlocks on 1 | 4 ranks; restart: 8 cycles against 4 + 4; uniform: max |E - 1|
+    between two baths of E = 1; full: the donors read in full, with the readers beyond
+    the walls: every cell and direction; any: radii at equal steps (a lattice of tables),
+    one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
+    light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
+    (in uniform) between the two baths; fatal: theta walls stop with an error."""
+    o = FOOT
+    shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
+                       'problem/r0': 1.5, 'time/nlim': 8})
+    four = dict(shell, **{'meshblock/nx2': 16, 'meshblock/nx3': 16})
+    bath = dict(o, **{'mesh/f_stretch_r': -np.log(5.0/3.0),
+                      'mesh/use_polar_boundary': 'false'})
+    out = dict(restart=restart_pair(c, 'shell_sp.athinput', 8, 4, shell)['maxdiff'])
+    a = os.path.join(c.dir, 'straight')
+    b, q = (c.run('shell_sp.athinput', 'ranks%d' % n, four, ranks=n) for n in (1, 4))
+    u = c.run('bath_uniform.athinput', 'bath', bath)
+    even = dict(shell, **{'mesh/use_grid_stretch_r': 'false', 'mesh/layout_tile_x1': 16})
+    e, f = (c.run('shell_sp.athinput', 'any%d' % n, dict(even, **{
+        'meshblock/nx1': 32//n}), ranks=n) for n in (1, 2))
+    ball = {k: o[k] for k in o if k.startswith('rad_vet/') or 'layout' in k}
+    v = c.run('bath_uniform.athinput', 'ball', ball)
+    lump = dict(ball, **{'problem/vet_test': 'sph_shell', 'problem/e_amp': 1.0,
+                         'problem/r0': 4.0, 'problem/width': 0.3, 'problem/lat_amp': 0.5,
+                         'problem/lat_l2': 3.0, 'problem/lat_l3': 5.0, 'mesh/nx2': 32,
+                         'mesh/nx3': 64, 'meshblock/nx2': 8, 'meshblock/nx3': 8,
+                         'time/nlim': 2})
+    g, h = (c.run('bath_uniform.athinput', 'lump%d' % n, lump, ranks=n) for n in (1, 4))
+    light = np.array([m for d in (a, b, q, e, f, g, h) for m in re.findall(
+        r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*guard \(all sweeps\) (\S+)',
+        open(os.path.join(d, 'run.log')).read())], dtype=float)
+    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()),
+               ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u, v, e, f, g, h),
+               any=vett.compare_dirs(e, f)[1], poles=vett.compare_dirs(g, h)[1],
+               uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
+                           for d in (u, v) for f in vett.bins(d, 'vet')
+                           for _, x in vett.read_blocks(f)))
+    out['full'] = int(re.search(r'donors read in full (\d+) of',
+                                open(os.path.join(a, 'run.log')).read()).group(1))
+    am = am_budget(a, 'sp')
+    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
+    try:
+        c.run('shell_sp.athinput', 'walls', dict(shell, **{'mesh/ix2_bc': 'reflect',
+                                                         'mesh/ox2_bc': 'reflect'}))
+        out['fatal_walls'] = 0
+    except RuntimeError:
+        log = open(os.path.join(c.dir, 'walls', 'run.log')).read()
+        out['fatal_walls'] = int('FATAL' in log and 'ray_foot = overlap' in log)
+    return out
+
+
+def t_ray_foot_geo(c):
+    """ray_foot = overlap on the cubed sphere (closed logarithmic shell, 8 cycles: light and
+    neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks;
+    uniform: max |E - 1| between two baths, density x 100 in every other cell), under <mhd>
+    (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light, neg) and on a
+    Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E the
+    HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
+    o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+         'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+    cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
+    four = dict(cs, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
+                       'meshblock/nx3': 8, 'mesh/layout_tile': 8, 'time/nlim': 8})
+    out = dict(restart=restart_pair(c, 'shell_cs.athinput', 8, 4, four)['maxdiff'])
+    a = os.path.join(c.dir, 'straight')
+    b = c.run('shell_cs.athinput', 'ranks4', four, ranks=4)
+    # many blocks per rank, with edge-on cells whose branch the table changes
+    many = dict(four, **{'mesh/nx2': 32, 'mesh/nx3': 32, 'time/nlim': 2})
+    m = [c.run('shell_cs.athinput', 'many%d' % q, many, ranks=q) for q in (1, 2, 5)]
+    out.update(ranks=max(vett.compare_dirs(*x)[1] for x in ((a, b), m[:2], m[::2])))
+    # at this ratio of the radii some rays have no stencil cell on their branch
+    q = 0.987621252863452
+    edge = dict(four, **{
+        'mesh/x1max': q**-16, 'mesh/f_stretch_r': 16*np.log(q), 'mesh/ix1_bc': 'outflow',
+        'mesh/ox1_bc': 'outflow', 'time/nlim': 2, 'output1/dt': 0, 'output1/dcycle': 1,
+        'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': 1.0, 'rad_vet/gas_feedback': 'false',
+        'rad_vet/implicit_bc_x1min': 'marshak', 'rad_vet/implicit_bc_x1max': 'marshak',
+        'rad_vet/implicit_ebath_x1min': 1.0, 'rad_vet/implicit_ebath_x1max': 1.0,
+        'problem/gas_temp': 1e-8, 'problem/e_amp': 0.0, 'problem/lat_amp': 0.0,
+        'problem/gas_rot': 0.0, 'problem/gas_vr': 0.0, 'problem/rho_lat_amp': 0.0,
+        'problem/rho_step_lat': 100.0, 'problem/rho_step_dir': 2})
+    u = c.run('shell_cs.athinput', 'edge', edge)
+    out.update(uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
+                           for f in vett.bins(u, 'vet') for _, x in vett.read_blocks(f)))
+    am = am_budget(a, 'cs')
+    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
+    sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0, 'problem/r0': 1.5,
+                    'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32,
+                    'meshblock/nx3': 32, 'mesh/x2min': 0.5*np.pi - 0.8,
+                    'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+                    'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
+    w = 0
+    for g, k, nb3 in (('cs', cs, 8), ('sp', sp, 16)):   # (sp: the halo is 12 cells)
+        out.update({'mhd_' + q if not q.startswith('mhd') else q: v for q, v in
+                    mhd_budgets(c, 'mhd_shell_%s.athinput' % g, g, k, nb3).items()})
+        w += out.pop('mhd_warnings')
+    light = np.array([m for d, _, f in os.walk(c.dir) if 'run.log' in f for m in re.findall(
+        r'CLEAN FOOT .*in \| out (\S+) \| ([^\s;]+).*guard \(all sweeps\) ([^\s;]+)',
+        open(os.path.join(d, 'run.log')).read())], dtype=float)
+    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()))
+    box = {'mesh/nghost': 3, 'mesh/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+           'mesh/x3max': 1.0, 'mesh/layout_tile': 8, 'meshblock/nx1': 16,
+           'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/tlim': 1e30, 'time/nlim': 8,
+           'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
+           'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
+           'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
+           'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 1}
+    p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
+    e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
+    out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
+               box_ranks=vett.compare_dirs(p, q)[1], warnings=w + warn(a, b, u, p, q, *m))
+    return out
+
+
+def t_ray_foot_layers(c):
+    """ray_foot = overlap on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
+    neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the fewest
+    (shell, direction) pairs of a sweep; full: the interfaces' donors read in full; ranks:
+    the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4 ranks;
+    uniform: max |E - 1| between two baths of E = 1."""
+    o = dict(FOOT, **{'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
+                      'meshblock/nx1': 8, 'meshblock/nx2': 16, 'meshblock/nx3': 16})
+    shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
+                       'problem/r0': 1.5, 'mesh/layer_x1': '1.25:1.75', 'time/nlim': 4})
+    u = c.run('bath_uniform.athinput', 'bath', dict(o, **{
+        'mesh/f_stretch_r': -np.log(5.0/3.0), 'mesh/use_polar_boundary': 'false',
+        'mesh/layer_x1': '3.5:4.5'}))
+    out = dict(restart=restart_pair(c, 'shell_sp.athinput', 4, 2, shell, 4)['maxdiff'])
+    a, b = os.path.join(c.dir, 'straight'), c.run('shell_sp.athinput', 'ranks1', shell)
+    log = ''.join(open(os.path.join(d, 'run.log')).read() for d in (a, b))
+    x = np.array(re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*interfaces (\S+) '
+                            r'\((\d+) .*guard \(all sweeps\) (\S+)', log), dtype=float)
+    out.update(light=x[:, :2].max(), itf=x[:, 2].max(), pairs=int(x[:, 3].min()),
+               neg=max(0.0, -x[:, 4].min()), ranks=vett.compare_dirs(a, b)[1],
+               warnings=warn(a, b, u), full=sum(int(m) for m in re.findall(
+                   r'interface \d+: donors read in full (\d+)', log))//2,
+               uniform=max(float(np.abs(v['vet_e'] - 1.0).max())
+                           for f in vett.bins(u, 'vet') for _, v in vett.read_blocks(f)))
+    return out
+
+
+def t_ray_foot_cut(c):
+    """a ray cut that moves inward | outward (stored cut above | below the wanted one,
+    ray_cut_wait = 0), 2 x 2 MeshBlocks on 1 | 4 ranks, ray_foot = overlap | corners:
+    thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
+    ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
+    shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
+    o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
+                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2})
+    half = 0.048
+    thin = dict(o, **{
+        'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+        'meshblock/nx2': 8, 'meshblock/nx3': 8, 'mesh/use_grid_stretch_r': 'false',
+        'mesh/x1max': 1.05, 'mesh/x2min': 0.5*np.pi - half,
+        'mesh/x2max': 0.5*np.pi + half, 'mesh/x3max': 2.0*half, 'problem/r0': 1.025,
+        'problem/width': 0.01, 'rad_vet/kappa_s': 6.4})
+    lay = dict(o, **{
+        'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
+        'meshblock/nx1': 8, 'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/x1max': 2.0,
+        'mesh/f_stretch_r': -np.log(2.0), 'problem/r0': 1.5, 'mesh/layer_x1': '1.25:1.75',
+        'rad_vet/kappa_s': 0.5})
+    out, runs = dict(ranks=0.0, cuts=[]), []
+    for tag, d, top in (('thin', thin, 14), ('lay', lay, 30)):
+        for foot in ('overlap', 'corners'):
+            for now in (top, 0):
+                a, b = (c.run('shell_sp.athinput', '%s_%s%d_np%d' % (tag, foot, now, n),
+                              dict(d, **{'rad_vet/ray_foot': foot,
+                                         'rad_vet/ray_cut_now': now}), ranks=n)
+                        for n in (1, 4))
+                out['ranks'] = max(out['ranks'], vett.compare_dirs(a, b)[1])
+                out['cuts'].append('%s>%s' % re.search(
+                    r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
+                    open(os.path.join(b, 'run.log')).read()).groups())
+                runs += [a, b]
+    out['warnings'] = warn(*runs)
     return out
 
 
@@ -3629,6 +3820,10 @@ TESTS = [  # name, function, in --quick
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
+    ('ray_foot', t_ray_foot, True),
+    ('ray_foot_geo', t_ray_foot_geo, True),
+    ('ray_foot_layers', t_ray_foot_layers, True),
+    ('ray_foot_cut', t_ray_foot_cut, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

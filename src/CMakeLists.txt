@@ -220,6 +220,7 @@ add_executable(
         rad_vet/closure/rays/sc_build.cpp
         rad_vet/closure/rays/sc_cart_setup.cpp
         rad_vet/closure/rays/sc_cs_halo.cpp
+        rad_vet/closure/rays/sc_cs_overlap.cpp
         rad_vet/closure/rays/sc_cs_setup.cpp
         rad_vet/closure/rays/sc_cs_sweep.cpp
         rad_vet/closure/rays/sc_directions.cpp
@@ -231,6 +232,10 @@ add_executable(
         rad_vet/closure/rays/sc_sph_halo_fused.cpp
         rad_vet/closure/rays/sc_sph_sweep.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
+        rad_vet/closure/rays/sc_ov_build.cpp
+        rad_vet/closure/rays/sc_overlap.cpp
+        rad_vet/closure/rays/sc_overlap_sweep.cpp
+        rad_vet/closure/rays/sc_overlap_layer.cpp
         rad_vet/closure/rays/sc_sph_walls.cpp
         rad_vet/closure/rays/sc_tables.cpp
         radiation/radiation.cpp

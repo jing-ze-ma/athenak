@@ -349,7 +349,8 @@
               const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
-                iv = fmax(VetSegSplit(0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe), 0.0);
+                iv = fmax(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe),
+                          0.0);
               } else {
                 Real ex, w0, wu;
                 VetSegW(0.5*(chx + ch0)*dsx, ex, w0, wu);
@@ -448,18 +449,33 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
+              auto lin = [&](const int c) {
+                return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
+                              ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
+              };
+              const Real chu = exp(lin(0))*gc;
+              const Real su = exp(lin(1))*gs;
+#if !VET_VGD_SWEEP_SLAB
+              // ray_foot = overlap: the table's foot; the corners only for the jump's
+              // slope (thicker, hotter upwind cell) and the corner rule at an edge
+              const bool ovf = ovt_ && (inw || l > lcb);
+              const bool crn = !ovf || vim == 2 ||
+                               (spe == 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
+                               ScEdgeShare(st4, fC, iu) > 0.0;
+#endif
 #if VET_VGD_SWEEP_SLAB
               // the slab's foot: the conservative PLM remap of the upwind plane on every
               // corner (sc_foot.hpp; its low-face flux is in ScSlabFaceSum, same reads)
               Real dvp = 0.0;
               if (all && !clp && typ == 1 &&
                   ScFootPlain([&](const int dk, const int dj) {
-                    return wl_(m,k0 + dk,j0 + dj) == 0;
+                    const int w = wl_(m,k0 + dk,j0 + dj);
+                    return w == 0 || (pos_ && w >= 8);
                   }, nx3b > 1)) {
                 Real flp[2];
                 dvp = ScPlmFoot([&](const int dk, const int dj) {
                   return fIu(k0 + dk, j0 + dj);
-                }, uj, uk, nx3b > 1, flp);
+                }, uj, uk, nx3b > 1, flp, pos_);
               }
               auto fI4 = [&](const int kk, const int jj) -> Real {
                 return fIu(kk, jj) + dvp;
@@ -475,6 +491,9 @@
               int qb = 0;   // (band corners still to read)
               auto pre = [&](const int q, Real &v) {
                 const int kk = st4.K(q), jj = st4.J(q);
+#if !VET_VGD_SWEEP_SLAB
+                if (!crn) {return;}
+#endif
                 if (!(all || (ok[q] && st4.W(q) > 0.0))) {return;}
                 if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                   v = vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
@@ -499,13 +518,26 @@
               };
 #endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fI4, ok, all);
-              auto lin = [&](const int c) {
-                return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
-                              ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
+              Real ivu = ScUpwindI(st4, fI4, ok, all);
+              const Real ivg = ivu;
+#if !VET_VGD_SWEEP_SLAB
+              // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and
+              // the same mean; a shift cut at zero would add light); no corner on the
+              // ray's branch: the foot's mean at all four
+              Real dvo = 0.0, rso = 1.0;
+              const bool noc = ovf && ivu < 0.0;
+              auto mvo = [&](const Real v) {
+                return (dvo < 0.0) ? v*rso : ((noc ? 0.0 : v) + dvo);
               };
-              const Real chu = exp(lin(0))*gc;
-              const Real su = exp(lin(1))*gs;
+              if (ovf) {
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, m,
+                                          i);
+                dvo = xn - fmax(ivu, 0.0);
+                if (dvo < 0.0) {rso = xn/ivu;}
+                for (int q = 0; q < 4; ++q) {ok[q] = ok[q] || noc;}
+                ivu = xn;
+              }
+#endif
               const Real rfi = cx1f(m,i);
               // closing segment; jump plateau test: the shell one further upwind
               const int iu2 = 2*iu - i;
@@ -514,18 +546,19 @@
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScSegFinish(st4, fI4, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, &fc, gc, gs);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
 #if VET_VGD_SHELL_PREFETCH == 2
-              auto fIs = fIu;   // (only the upwind intensity reads the prefetch)
+              auto &fIg = fIu;   // (only the upwind intensity reads the prefetch)
 #else
-              auto fIs = fI4;
+              auto &fIg = fI4;
 #endif
-              iv = ScSegFinish(st4, fIs, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
+              auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
+              iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr, gc, gs);
 #endif

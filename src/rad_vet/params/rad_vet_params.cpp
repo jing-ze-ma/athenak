@@ -505,6 +505,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (lr != "ring" && lr != "star") RadVetFatal("<rad_vet>/lz_return = ring | star");
       cln_lzstar = (lr == "star");
     }
+    // ray_foot (read only when named): the rays' upwind intensity
+    if (pin->DoesParameterExist("rad_vet","ray_foot")) {
+      const std::string rf = pin->GetString("rad_vet","ray_foot");
+      vgd_foot = (rf == "overlap");
+      if (!vgd_foot && rf != "corners") {
+        RadVetFatal("<rad_vet>/ray_foot = corners | overlap");
+      }
+    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
