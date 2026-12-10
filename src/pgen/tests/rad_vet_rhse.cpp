@@ -371,9 +371,9 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
         pvet->ibc_x1min != radvet::VET_IBC_FLUX ||
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "rh_thick needs a Cartesian mesh without x1 layers, <hydro> "
-                << "with eos = ideal, no well balancing, kappa_p > 0, implicit_bc_x1min = flux and "
-                << "x1max = marshak" << std::endl;
+                << std::endl << "rh_thick needs a Cartesian mesh without x1 layers, "
+                << "<hydro> with eos = ideal, no well balancing, kappa_p > 0, "
+                << "implicit_bc_x1min = flux and x1max = marshak" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     // the column: d p_rad/dx = -ef g rho, p - p_b = (1 - ef)/ef (p_rad - p_rad,b)

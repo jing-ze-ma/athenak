@@ -406,14 +406,27 @@ Real FaceNormalPart(const SolveArgs &x, const int v, const int dir, const int m,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceMeanL
+//! \brief cell L's share in the mean of two cells at a face, linear in distance (R: 1 -
+//! it): dr_R/(dr_L + dr_R) at an x1 face if the mesh's dr varies (x1w), else 1/2
+
+KOKKOS_INLINE_FUNCTION
+Real FaceMeanL(const DvceArray2D<Real> &x1f, const bool x1w, const int dir, const int m,
+               const int i) {
+  return (x1w && dir == 0) ? (x1f(m,i+1) - x1f(m,i))/(x1f(m,i+1) - x1f(m,i-1)) : 0.5;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
 //! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
 //! plus (1 + n.D.n) x the face's slip, and one value for both cells, their mean, so that
 //! E moves with the gas's mass: a jump of the cells' v in a gradient of E carries no heat
+//! (gl: cell L's share in that mean, FaceMeanL)
 
 KOKKOS_INLINE_FUNCTION
 void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-                const int i, Real &ul, Real &ur) {
+                const int i, Real &ul, Real &ur, Real &gl) {
+  gl = FaceMeanL(x.x1f, x.x1w, dir, m, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il);
   ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
@@ -421,7 +434,7 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
     const Real s = x.slip(m,dir,k,j,i);
     ul += s*(1.0 + FaceDnn(x, dir, m, k, j, i, kl, jl, il));
     ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
-    ul = ur = 0.5*(ul + ur);
+    ul = ur = gl*ul + (1.0 - gl)*ur;
   }
 }
 
@@ -564,10 +577,11 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
   if (x.feedback) {
-    const Real s = 0.5*(1.0 - w)*(1.0 - th);
-    Real ul, ur;
-    FaceAdvect(x, dir, m, k, j, i, ul, ur);
-    const Real sl = s*ul, sr = s*ur;
+    const Real s = (1.0 - w)*(1.0 - th);
+    Real ul, ur, gl;
+    FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    const Real gr = 1.0 - gl;
+    const Real sl = gl*s*ul, sr = gr*s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
     const Real b = -0.25*(1.0 - w)*t0*x.c*
                    (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
@@ -587,11 +601,12 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
       auto need = [](const Real c, const Real d) {   // least p >= 0 with c + p d >= 0
         return (c >= 0.0) ? 0.0 : ((d > 0.0) ? -c/d : 1.0);
       };
-      const Real o = (ul + ur > 0.0) ? 1.0 : -1.0;
-      const Real phi = fmin(fmax(need(al, o*sl), need(-ar, o*sr)), 1.0);
+      // (the donor takes the other cell's share too: al = s ul, ar = 0 at phi = 1)
+      const Real o = (gl*ul + gr*ur > 0.0) ? gr : -gl;
+      const Real phi = fmin(fmax(need(al, o*s*ul), need(-ar, o*s*ur)), 1.0);
       if (up) *up = phi;
-      al += o*phi*sl;
-      ar -= o*phi*sr;
+      al += phi*(o*s*ul);
+      ar -= phi*(o*s*ur);
     }
   }
   // (the cross flux q E_donor, FaceDonor; keeps al >= 0 >= ar)
@@ -796,18 +811,18 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //----------------------------------------------------------------------------------------
 //! \fn Real AdvectCorr
 //! \brief upwind advection: the lagged rest of the upwind share phi of a face,
-//!   A_f = a_up E_up + [a_f E_f - a_up E_up]^k,  a_f = (a_L + a_R)/2,
-//! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK); E_f the
-//! plain central mean
+//!   A_f = a_up E_up + [(a E)_f - a_up E_up]^k,  (a E)_f the FaceMeanL mean,
+//! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK)
 
 KOKKOS_INLINE_FUNCTION
 Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   auto e = [&](const int o) {return x.w(m,CLW_EK,k+o*dk,j+o*dj,i+o*di);};
-  Real ul, ur;
-  FaceAdvect(x, dir, m, k, j, i, ul, ur);
-  return 0.5*((ul + ur > 0.0) ? ur*e(0) - ul*e(-1) : ul*e(-1) - ur*e(0));
+  Real ul, ur, gl;
+  FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+  const Real gr = 1.0 - gl;
+  return (gl*ul + gr*ur > 0.0) ? gr*(ur*e(0) - ul*e(-1)) : gl*(ul*e(-1) - ur*e(0));
 }
 
 //----------------------------------------------------------------------------------------

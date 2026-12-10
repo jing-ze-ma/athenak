@@ -329,6 +329,7 @@ struct SolveArgs {
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
   DvceArray4D<Real> dxf[3];    // distances between the cell centres across those faces
   DvceArray2D<Real> x1v, x1f;  // cell-centre (volume centroid) and face radii
+  bool x1w;                    // dr varies along x1 (FaceMeanL)
   DvceArray2D<Real> x2v, x2f;  // cell-centre and face polar angles
   DvceArray3D<Real> tg;         // tan, tan, sin, sin of x2v, x2f, x2v, x2f by (m, q, j)
   Real cseam;                  // cot of a theta-periodic seam face: its two copies' mean

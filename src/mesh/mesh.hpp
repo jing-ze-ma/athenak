@@ -379,6 +379,9 @@ class Mesh {
     for (int q : lay_f1) {if (q != 1) return true;}
     return lay_rows;
   }
+  bool X1Uneven() const {   // dr varies along x1 (a stretch or x1 layers)
+    return use_grid_stretch_r || use_grid_stretch_r_poly || LayX1();
+  }
   void LayerSetup(ParameterInput *pin);
   // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart
   void CsPanelCheck(const int nx, const char *who) const;
