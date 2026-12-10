@@ -327,7 +327,7 @@ choices the one scheme fixes are removed the same way:
 |---|---|---|
 | `clean_stag_freal` = `false` | `clean_stag_fwb` = `false` | `clean_stag_fwb_ring` = `false` |
 | `closure_consistency` = `false` | `csc` = `false` | `csc_zones` = `false` |
-| `face_opacity_x1` = `harmonic` | `face_ray_tau` = `half` | `face_thin` = `true` |
+| `face_ray_tau` = `half` | `face_thin` = `true` | |
 | `flux_cone` = `true` | `flux_cone_emax` = `false` | `flux_cone_lz` (no effect) |
 | `force_reference_work_stiff` = `true` | `gas_opac_passes` = `3` | `hrflux` = `true` |
 | `hrflux_budget` = `true` | `hrflux_expo` = `false` | `hrflux_face_f` = `true` |
@@ -382,6 +382,7 @@ Scheme options (in brackets the templates' values):
 - `flux_balance_lat` (default true on the cubed sphere, also on a restart whose file lacks it, with a NOTE in the log: name `flux_balance_lat=false` to keep the old; cubed sphere only, else FATAL): a spherically symmetric radiation pressure pushes the gas along r alone, the same in every cell of a shell. Lateral faces: their cells' lateral stress sums are projected perpendicular to each cell's radial direction (without it a constant lateral force of O(dtheta^2) of the radial one, at every radius, with the cube's symmetry: the interior m = 4 pattern). Radial faces: the normal stress takes the hydro's area r^2 Omega instead of the vector area r^2 |S| (without it a smaller panel pattern of the radial force). Test `shell_force_cs`.
 - `face_xdonor_freeze` (4): the pass from which the donor form of the off-diagonal stress is held.
 - `closure_w_c0` (0.3), `closure_w_c1` (0.6): thresholds of the weight of the kinetic share.
+- `face_opacity_x1` (`harmonic`): the opacity of an inner x1 face, the distance-weighted harmonic mean of its cells; `arithmetic`: the two half cells' depths in a row, as in the radiation force. With `harmonic` the gas force of an opaque cell is low by 4 R/(1 + R)^2, R the opacity ratio of neighbouring cells (1.5: 4 %, 3: 25 %).
 - `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 

@@ -309,10 +309,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // study and debug keys, removed
     {"rad_vet/time2_dbg_fail", "x"}, {"rad_vet/opac_abs_*", "x"},
     {"rad_vet/closure_sphere_radius", "x"}, {"rad_vet/update_mcap", "=false"},
-    // C's face forms: harmonic x1 face opacity, the thick donor's half range into a thin
-    // cell, the face_thin tilt
-    {"rad_vet/face_opacity_x1", "=harmonic"}, {"rad_vet/face_ray_tau", "=half"},
-    {"rad_vet/face_thin", "=true"},
+    // C's face forms: the thick donor's half range into a thin cell, the face_thin tilt
+    {"rad_vet/face_ray_tau", "=half"}, {"rad_vet/face_thin", "=true"},
     // C's iteration and solver forms: the ray cut on, the mg's red-black sweep, the
     // write-back's local exchange, the E floor's gas energy, held Dirichlet cells, 16
     // BE steps after a stage fallback, the full ray source in BE solves, wb_level's
@@ -501,6 +499,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
+    // face_opacity_x1: chi of an inner x1 face (FaceChi)
+    const std::string fox = pin->GetOrAddString("rad_vet","face_opacity_x1","harmonic");
+    if (fox != "harmonic" && fox != "arithmetic") {
+      RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
+    }
+    cln_foar = (fox == "arithmetic");
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)

@@ -87,6 +87,7 @@ void RadiationVet::FaceCoefficients() {
     for (int a = 0; a < 3; ++a) {du[a] = nd[a][0]*u[0] + nd[a][1]*u[1] + nd[a][2]*u[2];}
   };
 
+  const bool foar = cln_foar;   // (face_opacity_x1)
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -98,7 +99,12 @@ void RadiationVet::FaceCoefficients() {
                                     ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
-      const Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
+      Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
+      if (foar && dir == 0 && !IsBoundaryFace(*px, 0, m, k, j, i)) {
+        Real wl, wr, tg[4];   // (the radiation force's half-cell depths, HrPi)
+        HcTauW(*px, 0, m, k, j, i, wl, wr, tg);
+        chi = (tg[0] + tg[1])/CellFaceDistance(*px, 0, m, k, j, i);
+      }
       Real ur[3], ul[3];
       shift(m, k, j, i, ur);
       shift(m, kl, jl, il, ul);
