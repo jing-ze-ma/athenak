@@ -425,6 +425,7 @@ void RadiationVet::ScOvTable() {
     Kokkos::deep_copy(mp[l], ph);
   }
   ScOvBuild tab[2] = {{nk, nc1, n, ncl*c3*c2}, {nk, nc1, n, ncl*c3*c2}};
+  tab[0].fill = tab[1].fill = std::count(use.begin(), use.end(), 1)/(1.0*ncl*nk);
   DvceArray1D<int> rd("vet_foot_rd", nkj);
   ScOvShell gs;
   for (int d = 0; d < n; ++d) {
