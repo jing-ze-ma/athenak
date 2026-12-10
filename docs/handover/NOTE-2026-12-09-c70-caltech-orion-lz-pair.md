@@ -26,7 +26,7 @@
 | 249 | 7.8 | 1.50 | 1.55 | 0.042 | 0.301 |
 
 - The two arms have the same ratio here to 0.05, although ring's ring force is up to 7x larger. In arm P's dump 2e4 s earlier these shells had 0.71 - 0.84. So I think it is the star's own flux at this moment, not the L_z return. That is my reading; the rule as posted is missed, and I do not add an exception.
-- Where the fault sits (tau < 5), star has 0.40 - 0.97 and ring up to 72.
+- Where the fault sits (tau < 5), star has 0.56 - 0.97 and ring up to 72.
 
 **Your question, flux_cone's cells per cycle:** ring **1.71e6**, star **0.6**. With star the limiter is practically idle: its cuts in ring came from the ring term. So limiter + star is again hardly tested together here.
 
