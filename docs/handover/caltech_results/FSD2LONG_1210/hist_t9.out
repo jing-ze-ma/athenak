@@ -1,0 +1,4 @@
+sw2 CW 0 RETRY 0 median dt 95.1372 median s/cycle 6.157 iterations per stage 67.4
+fsd2 CW 0 RETRY 0 median dt 95.1366 median s/cycle 7.860 iterations per stage 64.1
+L_mid fsd2/sw2 - 1 (%): end -0.0012, largest -0.0198, at quarters -0.0125 -0.0157 -0.0061
+L_top fsd2/sw2 - 1 (%): end -0.0145, largest -0.0188, at quarters -0.0181 -0.0185 -0.0166

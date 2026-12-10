@@ -1,0 +1,14 @@
+start cycle 159590 opaque cells 15482524 theta periodic True
+sw2 cycle 200: opaque cells below all six 0, by > 5 % 0, by > 2x 0
+   at the end, by > 5 %: 
+sw2 cycles 185-192: flips 0; largest |s| 0.012; largest step 0.181; steps > 5 % 2585
+      
+sw2 cycles 193-200: flips 0; largest |s| 0.014; largest step 0.233; steps > 5 % 2555
+      
+fsd2 cycle 200: opaque cells below all six 0, by > 5 % 0, by > 2x 0
+   at the end, by > 5 %: 
+fsd2 cycles 185-192: flips 0; largest |s| 0.008; largest step 0.129; steps > 5 % 2652
+      
+fsd2 cycles 193-200: flips 0; largest |s| 0.011; largest step 0.165; steps > 5 % 2678
+      
+end, tau .01-30: shell mean E, largest change +0.064 % at shell 251 tau 3; push/g largest change +0.0014 (0.384 to 0.386) at shell 259 tau 0.51; lateral KE tau .3-30 -0.002 %
