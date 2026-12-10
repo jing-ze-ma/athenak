@@ -1,0 +1,6 @@
+312 t 5.616e+05 cells in tau range 1157828, such cells 5708 (4.93e-03) share of force cell F: 0.0036 (|.| 0.0036) | phi1: 0.0084 (|.| 0.0084) | with outer < 0.3: 0.0142
+336 t 6.048e+05 cells in tau range 1015255, such cells 7625 (7.51e-03) share of force cell F: 0.0051 (|.| 0.0051) | phi1: 0.0120 (|.| 0.0120) | with outer < 0.3: 0.0182
+384 t 6.912e+05 cells in tau range 1057698, such cells 3286 (3.11e-03) share of force cell F: 0.0020 (|.| 0.0020) | phi1: 0.0043 (|.| 0.0043) | with outer < 0.3: 0.0105
+432 t 7.776e+05 cells in tau range 1069341, such cells 6726 (6.29e-03) share of force cell F: 0.0041 (|.| 0.0041) | phi1: 0.0094 (|.| 0.0094) | with outer < 0.3: 0.0176
+456 t 8.208e+05 cells in tau range 947788, such cells 4549 (4.80e-03) share of force cell F: 0.0026 (|.| 0.0026) | phi1: 0.0056 (|.| 0.0056) | with outer < 0.3: 0.0100
+480 t 8.64e+05 cells in tau range 970187, such cells 4752 (4.90e-03) share of force cell F: 0.0028 (|.| 0.0028) | phi1: 0.0065 (|.| 0.0065) | with outer < 0.3: 0.0123

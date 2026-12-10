@@ -221,6 +221,7 @@ implicit_ebath_x1max        = 0                                                 
 ray_cut_r                   = 0.003                                                                      # default (named by PRODC)
 <rad_vet>
 advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
+face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
 verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
 
 <problem>

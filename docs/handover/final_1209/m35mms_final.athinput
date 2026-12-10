@@ -101,6 +101,7 @@ reconstruct                = plm                    # default (named by PRODC)
 eos_radiation              = 0                      # default (named by PRODC)
 <rad_vet>
 advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
+face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
 # block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
 solver_mg_levels           = 4                                                                          
 floorcap_v                 = 3e7                                                                        
