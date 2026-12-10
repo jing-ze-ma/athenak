@@ -41,16 +41,6 @@ static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::WriteBack
-//! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
-//! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
-//! radiation gives up (less the reference force with force_reference), so both totals
-//! change only by face fluxes; with wb_arad (force_reference_work = split) E pays the
-//! reference work h d arad_ref.v; esrc is the radiation's alone.  Cubed sphere: the gas
-//! takes CellMomentumChange's vector in the hydro's components, the output cell flux is
-//! the face momenta's vector (frame of y): energy and L_z conserved to round-off.
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::LayerMatch
 //! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
 //! of the fine sub-faces' (spherical polar: area-weighted; mesh_layers.cpp); no-op
@@ -101,6 +91,16 @@ void RadiationVet::LayerShare(const SolveArgs &x) {
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::WriteBack
+//! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
+//! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
+//! radiation gives up (less the reference force with force_reference), so both totals
+//! change only by face fluxes; with wb_arad (force_reference_work = split) E pays the
+//! reference work h d arad_ref.v; esrc is the radiation's alone.  Cubed sphere: the gas
+//! takes CellMomentumChange's vector in the hydro's components, the output cell flux is
+//! the face momenta's vector (frame of y): energy and L_z conserved to round-off.
+
 void RadiationVet::WriteBack() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -115,24 +115,20 @@ void RadiationVet::WriteBack() {
   GhostFill(cln_w, CLW_X, 1);
   CsLateralStress(CLW_X);
   SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = true;   // split: the faces store the momentum state
+  xh.hi = true;   // the faces' momentum state F^H
   auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
   marena_k2live = marena_k2 && t2_solve == VET_T2S_STAGE1;   // (to stage 2's)
   if (marena_k2live) {   // (as its own allocation: 0 elsewhere)
     Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
     Kokkos::deep_copy(DevExeSpace(), t2pf2, 0.0);
   }
-  // h div Phi of the solution (CLW_Q) before the F solve below moves the memory d: E
-  // takes the residual of the operator it was solved with; split: also the cell flux of
-  // Phi (the faces keep F^H)
   auto u0_ = u0;
   // face tie: each shared face's CLF_PT the lower gid's (CsFaceTie), so energy
   // telescopes across MeshBlock faces and the periodic wraps
   CsFaceTie(1, CLF_PT);
   LayerMatch(cln_fc1, CLF_PT);
-  // the cell flux (radiation momentum) of the central cross flux and
-  // face sources, as the gas momentum's stress: Phi's donor form equals it only at the
-  // exact fixed point of q
+  // the cell flux (radiation momentum) of the central cross flux and face sources, as the
+  // gas momentum's stress: Phi's donor form equals it only at the exact fixed point of q
   SolveArgs xc = x;
   xc.xq = -1;
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
@@ -144,7 +140,7 @@ void RadiationVet::WriteBack() {
   // (its users write it before they read it)
   auto phq = cln_phic;   // the cell flux of the faces' Phi (output vet_phi)
   DvceArray5D<Real> xcv;
-  if (xh.hi && x.xq >= 0) {
+  if (x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
     for (int n = 0; n < x.nf; ++n) {
@@ -162,16 +158,18 @@ void RadiationVet::WriteBack() {
   const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
       ScratchView<DvceArray5D<Real>>("cln_wbfp", nmb1 + 1, 4, u0.extent_int(2),
                                      u0.extent_int(3), u0.extent_int(4));
+  // h div Phi of the solution (CLW_Q; before HrCellFlux and HrFaceF, so E takes the
+  // residual of the operator it was solved with) and the cell flux of Phi
   SolveFor("cln_wbdiv", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px, &xh = *pxh;   // device memory: no copy
+    const SolveArgs &x = *px;   // device memory: no copy
     // h div Phi with the faces' Phi of CountUnrealizable (CLF_PT), FaceFlux on
     // physical faces
-    Real dv = 0.0, pc[6];   // cubed sphere: each face's (CellVector)
+    Real dv = 0.0, pc[6];   // (pc: each face's, CellVector)
     for (int n = 0; n < 3; ++n) {
       const int dk = (n == 2), dj = (n == 1), di = (n == 0);
       if (n >= x.nf) {
-        if (xh.hi) phq(m,n,k,j,i) = 0.0;
+        phq(m,n,k,j,i) = 0.0;
         continue;
       }
       const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
@@ -180,29 +178,17 @@ void RadiationVet::WriteBack() {
       const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
-      if (wf) {
-        wfp(m,n,k,j,i) = fl;
-        if (n == 0 ? i == x.ie : (n == 1 ? j == x.je : k == x.ke)) {
-          wfp(m,n,k+dk,j+dj,i+di) = fu;
-        }
-      }
-      if (xh.hi && x.xq >= 0) {
-        phq(m,n,k,j,i) = 0.5*(xcv(m,n,k,j,i) + xcv(m,n,k+dk,j+dj,i+di));
-      } else if (xh.hi) {
-        phq(m,n,k,j,i) = 0.5*(fl + fu);
-      }
-      if (xh.hi && x.cub) {
-        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
-        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
-      }
+      pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
+      pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
+      phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
+      // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
+      const bool hf = (n == 0) ? i == x.ie : ((n == 1) ? j == x.je : k == x.ke);
+      if (wf) wfp(m,n,k,j,i) = fl;
+      if (wf && hf) wfp(m,n,k+dk,j+dj,i+di) = fu;
       if (pfo) pf(m,n,k,j,i) = fl;
-      // the MeshBlock's high face: the Phi that moved E, one flux on both sides for
-      // time2_face_fct
-      if (pfo && (n == 0 ? i == x.ie : (n == 1 ? j == x.je : k == x.ke))) {
-        pf(m,n,k+dk,j+dj,i+di) = fu;
-      }
+      if (pfo && hf) pf(m,n,k+dk,j+dj,i+di) = fu;
     }
-    if (xh.hi && x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
+    if (x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
       Real fv[3];
       CellVector(x, m, k, j, i, pc, fv);
       ToHydroFrame(x, m, k, j, i, fv);
@@ -233,7 +219,6 @@ void RadiationVet::WriteBack() {
   xh.fa = true;   // the tied T in CLF_PT (CsFaceTie)
   if (pmy_pack->pmesh->layered) LayerShare(xh);
 
-
   // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
   // its fine sub-faces, so energy telescopes)
   LayerMatch(cln_fc1, CLF_N);
@@ -253,10 +238,8 @@ void RadiationVet::WriteBack() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto eos = fl.eos;
-  auto f1 = f0x1, f2 = f0x2, f3 = f0x3;
   const int fref = FrefKind();
   const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC);
-  const bool fcap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
   auto aref = arad_ref;
   const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
@@ -267,16 +250,15 @@ void RadiationVet::WriteBack() {
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
   const Real fra = FrefWaccStage() ? 1.0 : h/pmy_pack->pmesh->dt;
-  const bool wex = wsp;   // no slope carries a payment
   const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
   auto fmd = icr_dm;
   const bool eso = esrc_on;
   auto es = esrc;
   const Real arad_ = arad;
   const Real tgf = eos.tfloor;
-  const bool lex = feedback;
-  if (lex && !(tgf > 0.0)) RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > "
-                                       "0");
+  if (feedback && !(tgf > 0.0)) {
+    RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > 0");
+  }
   const Real pgf = 1.0e-3, efl = e_floor;
   // update_floor_diag N: the first N floored cells of each write-back, their terms
   const int fdn = cln_wbfdg;
@@ -285,26 +267,16 @@ void RadiationVet::WriteBack() {
   const int fcy = pmy_pack->pmesh->ncycle, fts = t2_solve;
   auto pc_ = pos_cnt_d;
   auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
-  const bool pflr = true, pfc = pflr;
-  // the E floor's raise neither gas nor column covered (created, VET_POS_FLR_UN): its
-  // change in this write-back, CLEAN WARNING below
-  if (pfc && pfc_def.extent_int(0) != nmb1 + 1) {
-    auto &icp = pmy_pack->pmesh->mb_indcs;
-    Kokkos::realloc(pfc_def, nmb1 + 1, icp.nx3 + 2*icp.ng, icp.nx2 + 2*icp.ng,
-                    icp.nx1 + 2*icp.ng);
+  // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
+  for (auto *a : {&pfc_def, &pgc_def}) {
+    if (a->extent_int(0) != nmb1 + 1) {
+      Kokkos::realloc(*a, nmb1 + 1, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
+                      indcs.nx1 + 2*indcs.ng);
+    }
+    Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
   }
-  if (pfc) Kokkos::deep_copy(DevExeSpace(), pfc_def, 0.0);
-  auto pfd = pfc_def;
-  const bool pgc = pfc;
-  if (pgc && pgc_def.extent_int(0) != nmb1 + 1) {
-    Kokkos::realloc(pgc_def, nmb1 + 1, pfc_def.extent_int(1), pfc_def.extent_int(2),
-                    pfc_def.extent_int(3));
-  }
-  if (pgc) Kokkos::deep_copy(DevExeSpace(), pgc_def, 0.0);
-  auto pgd = pgc_def;
-  const bool xwb = feedback && !cln_vzero;
-  const bool cls = xwb;   // the closure in CLW_PW, printed below
-  px = DevArgs(x, 0);   // the F solve took the slots; xh changed
+  auto pfd = pfc_def, pgd = pgc_def;
+  px = DevArgs(x, 0);   // (HrCellFlux and HrFaceF took the slots; xh changed)
   pxh = DevArgs(xh, 1);
   const bool lzb = cln_lzbook && feedback;
   DvceArray4D<Real> lzw, lzq;
@@ -416,13 +388,9 @@ void RadiationVet::WriteBack() {
       for (int n = 0; n < 3 && !prb; ++n) uh(m,IM1+n,k,j,i) += dh[n];
       // gas energy: exactly what the radiation gives up besides its flux divergence, so
       // total energy changes only by the face fluxes
-      Real div = DivF(x, 0, m, k, j, i, f1(m,k,j,i), f1(m,k,j,i+1));
-      if (multi_d) div += DivF(x, 1, m, k, j, i, f2(m,k,j,i), f2(m,k,j+1,i));
-      if (three_d) div += DivF(x, 2, m, k, j, i, f3(m,k,j,i), f3(m,k+1,j,i));
-      // split: the faces store F^H, E moved by the energy flux; esrc is the
-      // radiation's external source (the gas takes the exchange only)
-      den = -(e - x.w(m,CLW_EO,k,j,i)) - ((xh.hi || x.sph || x.cub) ?
-            x.w(m,CLW_Q,k,j,i) : h*div) + (eso ? h*es(m,k,j,i) : 0.0);
+      // (CLW_Q, the energy flux's; esrc, an external source of E, is not the gas's)
+      den = -(e - x.w(m,CLW_EO,k,j,i)) - x.w(m,CLW_Q,k,j,i) +
+            (eso ? h*es(m,k,j,i) : 0.0);
       // steady start: the eint of the iterate's T, not the residual of a step h -> inf
       if (x.vzero) {
         Real ei, p, chi_rho, chi_t, cv;
@@ -437,7 +405,7 @@ void RadiationVet::WriteBack() {
                                x.op(m,VET_OP_E,k,j,i)*fmax(e, 0.0));
         // the residual over the row's local diagonal (all of it in a scattering cell,
         // little where the exchange is stiff).  wpa: E pays fref_wacc; the slope keeps no
-        // payment (wex: FrefWaccStage) or the payment wr, re-applied by the next stages
+        // payment
         const Real wp = wpa ? fra*wc(m,k,j,i) : wr;
         // the gas eint changes by that of its T root (>= tfloor),
         // e(rho, T) - eint, not by the exchange (two terms ~E >> eint where r ~ 1):
@@ -454,7 +422,7 @@ void RadiationVet::WriteBack() {
         const Real es = x.w(m,CLW_X,k,j,i) + den - wk - wp;
         const Real sp = x.w(m,CLW_EP,k,j,i);
         const Real lb = x.h*x.c*x.op(m,VET_OP_E,k,j,i);
-        if (lex && !prb) {
+        if (!prb) {
           const Real d = uh(m,IDN,k,j,i), e0 = x.w(m,CLW_EI,k,j,i);
           const Real c4 = x.h*x.c*x.op(m,VET_OP_P,k,j,i)*x.w(m,CLW_GM,k,j,i)*arad_;
           auto fx = [&](const Real tt, Real &df) {
@@ -485,20 +453,14 @@ void RadiationVet::WriteBack() {
           Real ei, p, chi_rho, chi_t, cv;
           eos.ThermoAt(uh(m,IDN,k,j,i), fmax(t, tgf), ei, p, chi_rho, chi_t, cv);
           eg = ei - x.w(m,CLW_EI,k,j,i);
-          if (t < tgf && !prb) {
-            Real e0;
-            eos.ThermoAt(uh(m,IDN,k,j,i), t, e0, p, chi_rho, chi_t, cv);
-            const Real vol = CellVolume(x, m, k, j, i);
-            Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
-            SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, (ei - e0)*vol);
-          }
         }
         // the work the row took (and q X) but the gas's kinetic energy did not receive
         // goes to E whole, eint the heating only
-        const Real dw = xwb ? x.w(m,CLW_XW,k,j,i) - wk - wp +
-                              x.w(m,CLW_PD,k,j,i)*x.w(m,CLW_X,k,j,i) : 0.0;
+        const Real dw = x.w(m,CLW_XW,k,j,i) - wk - wp +
+                        x.w(m,CLW_PD,k,j,i)*x.w(m,CLW_X,k,j,i);
         const Real rd = den - eg - wk - wp - dw + dw;
-        if (cls) x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
+        // (the closure, reduced below)
+        x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
             fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
         e += rd;
         if (fdn > 0) {dg[0] = eg; dg[1] = wk; dg[2] = wp; dg[3] = dw; dg[4] = rd;}
@@ -510,7 +472,7 @@ void RadiationVet::WriteBack() {
           return;
         }
         den -= rd + wp;
-        wsl = wex ? wp : wp - wr;
+        wsl = wp;
         // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
         // it with energy from the cell's E above e_floor (gas + E kept; counted)
         Real ef = 0.0, pr, chi_rho, chi_t, cv;
@@ -531,18 +493,17 @@ void RadiationVet::WriteBack() {
         }
         // implicit_pos_gas_cons: what E could not cover, from the column, below
         const Real un = need - (tk ? take : 0.0);
-        if (pgc && un > 1.0e-12*emin) pgd(m,k,j,i) = un*vol;
+        if (un > 1.0e-12*emin) pgd(m,k,j,i) = un*vol;
       }
       uh(m,IEN,k,j,i) += den;
       x.w(m,CLW_JV,k,j,i) = den - wk;   // its change of the gas eint (cln_neint)
     }
-    // (implicit_pos_floor: an E at or below e_floor is
-    // raised to it with the energy of the cell's gas above e_min; what the gas cannot
-    // cover is taken from the radiation of the cell's column (implicit_pos_floor_cons,
-    // below), else counted as created; counted).  A non-finite E (a diverged iterate) is
-    // never raised: it stays non-finite, and the check below rejects the solve
+    // implicit_pos_floor: an E at or below e_floor is raised to it with the energy of
+    // the cell's gas above e_min; what the gas cannot cover is taken from the radiation
+    // of the cell's column (implicit_pos_floor_cons, below), else counted as created.  A
+    // non-finite E (a diverged iterate) is never raised: the check below rejects it
     if (dinf && !prb && m == 0 && k == ks && j == js && i == is) e = -INFINITY;
-    if (pflr && e <= efl && Kokkos::isfinite(e)) {
+    if (e <= efl && Kokkos::isfinite(e)) {
       const Real vol = CellVolume(x, m, k, j, i);
       const bool gas = feedback && !x.vzero;
       Real take = 0.0;
@@ -560,11 +521,7 @@ void RadiationVet::WriteBack() {
         x.w(m,CLW_JV,k,j,i) -= take;
         SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, take*vol);
       }
-      if (pfc) {
-        pfd(m,k,j,i) = (efl - e - take)*vol;
-      } else {
-        SlotAdd(psl, VET_POS_FLR_UN, m, k, j, i, (efl - e - take)*vol);
-      }
+      pfd(m,k,j,i) = (efl - e - take)*vol;
       if (fdn > 0 && Kokkos::atomic_fetch_add(&fdc(0), 1.0) < fdn) {
         printf("CLEAN WBFDIAG cycle %d t2s %d m %d kji %d %d %d rho %.4e T %.4e EO %.4e "
                "X %.4e E %.4e Q %.4e EI %.4e eg %.4e wk %.4e wp %.4e dw %.4e "
@@ -582,23 +539,10 @@ void RadiationVet::WriteBack() {
       kk(m,VET_T2_EN,k,j,i) = den/h;
     }
     u0_(m,VET_E,k,j,i) = e;
-    // the cell flux: the face momenta's cell vector (frame of y on the cubed sphere);
-    // Phi's in cln_phic, above
-    {
-      const Real c[6] = {f1(m,k,j,i), f1(m,k,j,i+1), multi_d ? f2(m,k,j,i) : 0.0,
-                         multi_d ? f2(m,k,j+1,i) : 0.0, three_d ? f3(m,k,j,i) : 0.0,
-                         three_d ? f3(m,k+1,j,i) : 0.0};
-      Real fv[3];
-      CellVector(x, m, k, j, i, c, fv);
-      ToHydroFrame(x, m, k, j, i, fv);
-      Real hv[3];   // (the cell F rows', frame of y on cs)
-      for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
-      ToHydroFrame(x, m, k, j, i, hv);
-      for (int d = 0; d < 3; ++d) {
-        u0_(m,VET_F1+d,k,j,i) = hv[d];   // (cell F)
-        if (!xh.hi) phq(m,d,k,j,i) = fv[d];   // no split: Phi is the face momentum
-      }
-    }
+    Real hv[3];   // the cell flux: the cell F rows' (frame of y on the cubed sphere)
+    for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
+    ToHydroFrame(x, m, k, j, i, hv);
+    for (int d = 0; d < 3; ++d) u0_(m,VET_F1+d,k,j,i) = hv[d];
   };
   if (wf) {
     SolveFor("cln_wbprb", nmb1, ks, ke, js, je, is, ie,
@@ -694,7 +638,7 @@ void RadiationVet::WriteBack() {
           }
         }
       }
-      for (int q = 0; q < 2*nc && !xh.cub; ++q) {
+      for (int q = 0; q < 2*nc; ++q) {
         const int d = q/2, sd = q % 2, dk = (d == 2), dj = (d == 1), di = (d == 0);
         const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
         const bool lo = IsBoundaryFace(xh, d, m, k, j, i) ||
@@ -721,7 +665,7 @@ void RadiationVet::WriteBack() {
   }
   // xt_exact: the stage's closure |dE + de + dK + h div Phi| over E + E_old + eint, max
   // over the cells
-  if (cls) {
+  if (wf) {
     auto w = cln_w;
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
     Real cm = 0.0;
@@ -754,74 +698,49 @@ void RadiationVet::WriteBack() {
   // segment (else the MeshBlock's), so every split into whole segments takes the same
   // cells
   const int tn1 = repro::tile_n1;
-  if (pfc) {
-    par_for("cln_pos_flr_cons", DevExeSpace(), 0, nmb1, ks, ke, js, je,
-    KOKKOS_LAMBDA(const int m, const int k, const int j) {
-      CLEAN_HIPX(const SolveArgs &x = *px;)
-      auto vol = [&](const int q) {
-        return CellVolume(x, m, k, j, q);
-      };
-      Real mv = 0.0, un = 0.0;
-      for (int i = is; i <= ie; ++i) {
-        Real def = pfd(m,k,j,i);
-        const int il = (tn1 > 0) ? is + (i - is)/tn1*tn1 : is;
-        const int ih = (tn1 > 0) ? il + tn1 - 1 : ie;
-        for (int d = 1; d <= ie - is && def > 0.0; ++d) {
-          const int qa = i - d, qb = i + d;
-          const Real aa = (qa >= il) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
-          const Real ab = (qb <= ih) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
-          const Real at = aa + ab;
-          if (!(at > 0.0)) continue;
-          const Real tk = fmin(def, at);
-          for (int sd = 0; sd < 2; ++sd) {
-            const int q = sd ? qb : qa;
-            const Real a = sd ? ab : aa;
-            if (!(a > 0.0)) continue;
-            const Real de = (tk*a/at)/vol(q);
-            u0_(m,VET_E,k,j,q) = fmax(u0_(m,VET_E,k,j,q) - de, efl);
-            if (slopes) kk(m,VET_T2_E,k,j,q) -= de/h;
-          }
-          def -= tk;
-          mv += tk;
+  par_for("cln_pos_flr_cons", DevExeSpace(), 0, nmb1, ks, ke, js, je,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    CLEAN_HIPX(const SolveArgs &x = *px;)
+    auto vol = [&](const int q) {return CellVolume(x, m, k, j, q);};
+    // the raise def of cell i from its column (gas: into the cell's gas), mv += the
+    // energy moved; returns what the column cannot give
+    auto column = [&](const int i, Real def, const bool gas, Real &mv) {
+      const int il = (tn1 > 0) ? is + (i - is)/tn1*tn1 : is;
+      const int ih = (tn1 > 0) ? il + tn1 - 1 : ie;
+      for (int d = 1; d <= ie - is && def > 0.0; ++d) {
+        const int q[2] = {i - d, i + d};
+        const Real a[2] = {
+            (q[0] >= il) ? fmax(u0_(m,VET_E,k,j,q[0]) - efl, 0.0)*vol(q[0]) : 0.0,
+            (q[1] <= ih) ? fmax(u0_(m,VET_E,k,j,q[1]) - efl, 0.0)*vol(q[1]) : 0.0};
+        const Real at = a[0] + a[1];
+        if (!(at > 0.0)) continue;
+        const Real tk = fmin(def, at);
+        for (int sd = 0; sd < 2; ++sd) {
+          if (!(a[sd] > 0.0)) continue;
+          const Real de = (tk*a[sd]/at)/vol(q[sd]);
+          u0_(m,VET_E,k,j,q[sd]) = fmax(u0_(m,VET_E,k,j,q[sd]) - de, efl);
+          if (slopes) kk(m,VET_T2_E,k,j,q[sd]) -= de/h;
         }
-        un += fmax(def, 0.0);
-      }
-      if (mv > 0.0) SlotAdd(psl, VET_POS_FLR_MV, m, k, j, 0, mv);
-      if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
-      if (!pgc) return;
-      // implicit_pos_gas_cons: the gas raise E could not cover, the same way, into the
-      // cell's gas; what the column cannot give stays below e_min (the EOS floor ledger)
-      Real gm = 0.0;
-      for (int i = is; i <= ie; ++i) {
-        Real def = pgd(m,k,j,i);
-        const int il = (tn1 > 0) ? is + (i - is)/tn1*tn1 : is;
-        const int ih = (tn1 > 0) ? il + tn1 - 1 : ie;
-        for (int d = 1; d <= ie - is && def > 0.0; ++d) {
-          const int qa = i - d, qb = i + d;
-          const Real aa = (qa >= il) ? fmax(u0_(m,VET_E,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
-          const Real ab = (qb <= ih) ? fmax(u0_(m,VET_E,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
-          const Real at = aa + ab;
-          if (!(at > 0.0)) continue;
-          const Real tk = fmin(def, at);
-          for (int sd = 0; sd < 2; ++sd) {
-            const int q = sd ? qb : qa;
-            const Real a = sd ? ab : aa;
-            if (!(a > 0.0)) continue;
-            const Real de = (tk*a/at)/vol(q);
-            u0_(m,VET_E,k,j,q) = fmax(u0_(m,VET_E,k,j,q) - de, efl);
-            if (slopes) kk(m,VET_T2_E,k,j,q) -= de/h;
-          }
+        if (gas) {
           const Real dg = tk/vol(i);
           uh(m,IEN,k,j,i) += dg;
           x.w(m,CLW_JV,k,j,i) += dg;
           if (slopes) kk(m,VET_T2_EN,k,j,i) += dg/h;
-          def -= tk;
-          gm += tk;
         }
+        def -= tk;
+        mv += tk;
       }
-      if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
-    });
-  }
+      return def;
+    };
+    Real mv = 0.0, un = 0.0, gm = 0.0;
+    for (int i = is; i <= ie; ++i) un += fmax(column(i, pfd(m,k,j,i), false, mv), 0.0);
+    if (mv > 0.0) SlotAdd(psl, VET_POS_FLR_MV, m, k, j, 0, mv);
+    if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
+    // implicit_pos_gas_cons: the gas raise E could not cover; what the column cannot give
+    // stays below e_min (the EOS floor ledger)
+    for (int i = is; i <= ie; ++i) column(i, pgd(m,k,j,i), true, gm);
+    if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
+  });
   // (this write-back's own exact sums, pd; the created energy is pd's, not a difference
   // of the run total: a restart's total starts at 0, and the difference would round
   // differently)
@@ -831,28 +750,25 @@ void RadiationVet::WriteBack() {
   par_for("cln_posd_add", DevExeSpace(), 0, VET_POS_N - 1, KOKKOS_LAMBDA(const int n) {
     pc_(n) += pd(n);
   });
-  if (pflr) {
-    Real un = 0.0;
-    Kokkos::deep_copy(un, Kokkos::subview(pd, VET_POS_FLR_UN));
-    un = GlobalReduce(un, false);   // (rank 0 holds it, the others 0)
-    cln_flrun = un;
-    cln_flrid = 4*pmy_pack->pmesh->ncycle + t2_solve;
-    if (un > 0.0 && global_variable::my_rank == 0) {
-      std::printf("CLEAN WARNING cycle %d t2s %d: implicit_pos_floor created %.6e of E "
-                  "(neither the gas nor the column covered the raise)\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, un);
-    }
+  // the E floor's raise that neither gas nor column covered: created
+  Real un = 0.0;
+  Kokkos::deep_copy(un, Kokkos::subview(pd, VET_POS_FLR_UN));
+  un = GlobalReduce(un, false);   // (rank 0 holds it, the others 0)
+  cln_flrun = un;
+  cln_flrid = 4*pmy_pack->pmesh->ncycle + t2_solve;
+  if (un > 0.0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN WARNING cycle %d t2s %d: implicit_pos_floor created %.6e of E "
+                "(neither the gas nor the column covered the raise)\n",
+                pmy_pack->pmesh->ncycle, t2_solve, un);
   }
   // cells the write-back left with gas eint < 0 or below the EOS floor (the solve is then
   // not accepted; an eint the hydro left there is not the solve's)
   cln_neint = 0;
   if (!feedback) return;
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3, nji = nx2*nx1, nkji = nx3*nji;
-  Real nb = 0.0, nh = 0.0;
-  Kokkos::parallel_reduce("cln_neint", SolveRp256(DevExeSpace(), 0,
-                          (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &n, Real &nf) {
+  const int nx1 = indcs.nx1, nji = indcs.nx2*nx1, nkji = indcs.nx3*nji;
+  Real nb = 0.0;
+  Kokkos::parallel_reduce("cln_neint", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &n) {
     const int m = idx/nkji, k = (idx - m*nkji)/nji + ks;
     const int j = (idx%nji)/nx1 + js, i = idx%nx1 + is;
     Real p[3];
@@ -875,16 +791,9 @@ void RadiationVet::WriteBack() {
     if ((low && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && x.w(m,CLW_EI,k,j,i) > ef + tz) ||
         (low && x.w(m,CLW_EI,k,j,i) < 0.0) ||
         u0_(m,VET_E,k,j,i) < 0.0 || !fin) n += 1.0;
-  }, Kokkos::Sum<Real>(nb), Kokkos::Sum<Real>(nh));
-  Real nbh[2] = {nb, nh};
-  SumOverRanks(nbh, 2);   // (counts: one reduction)
-  cln_neint = static_cast<int>(nbh[0]);
-  nh = nbh[1];
-  if (nh > 0.0 && global_variable::my_rank == 0) {
-    std::printf("CLEAN WARNING cycle %d t2s %d: %.0f cells left with gas eint below the "
-                "EOS floor (implicit_pos_gas off: the hydro's floor raises them, energy "
-                "created)\n", pmy_pack->pmesh->ncycle, t2_solve, nh);
-  }
+  }, Kokkos::Sum<Real>(nb));
+  SumOverRanks(&nb, 1);
+  cln_neint = static_cast<int>(nb);
 }
 
 //----------------------------------------------------------------------------------------
@@ -946,11 +855,8 @@ void RadiationVet::VerdictState(const SolvePass &p) {
   }
   if (cln_wbrej > 0 && !p.t2stage) RejectStep();   // (a stage: t2_fail)
   if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) {
-    // implicit_pos_floor(_cons): an E < 0 raised by the conservative write-back floor
-    // does not fail the stage (counted)
-    const bool flr = true;
-    t2_fail = (p.nit < 0) || (p.nneg > 0 && !flr) || (cln_feedback && cln_neint > 0) ||
-              cln_wbrej > 0;
+    // (an E < 0 that the write-back's floor raised does not fail the stage: counted)
+    t2_fail = (p.nit < 0) || (cln_feedback && cln_neint > 0) || cln_wbrej > 0;
     if (cln_lzbook && cln_feedback && t2_solve == VET_T2S_STAGE2 && !t2_fail) {
       LzBook(0.0, false);   // the accepted stage 2's L_z, pending until here
     }
