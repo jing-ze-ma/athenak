@@ -1,0 +1,5 @@
+L_mid c8L / fsd1 - 1 (%): at 300 -0.0031, largest +0.0147 at cycle 46
+L_top c8L / fsd1 - 1 (%): at 300 +0.0001, largest +0.0003 at cycle 225
+c8L median s/cycle 5.914 CW 0 RETRY 0
+seam fsd1 cells that step by > 1 % in 293-300: 169; mean E of c8L against fsd1 there: median 0.09 %, largest 1.5 %
+spot2 fsd1 cells that step by > 1 % in 293-300: 1749; mean E of c8L against fsd1 there: median 0.05 %, largest 0.8 %
