@@ -497,4 +497,91 @@ void StarAdaptiveUpdate(Mesh *pm) {
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void StarRampKeys()
+//! \brief problem/mlt_ramp_start, mlt_ramp_time.
+//! Both keys default to auto.  A number is used as given, mlt_ramp_start = -1 = no ramp.
+//! auto on a FRESH start (mlt_flux_frozen only, else no ramp): start = 0, time = the
+//! convective saturation time t_sat = mlt_ramp_nefold/(mlt_ramp_sigma_frac sigma_max)
+//! (defaults 10.5 = ln(v_MLT/v_seed) and 0.61 = sigma_eff/sigma_max of a red
+//! supergiant), sigma_max from the IC column (StarN2Compute); the mass-weighted median
+//! 1/sigma (StarN2Median) is printed.  Computed once and kept in the restart file
+//! (kStarRmpTag).  A restart or star_ic_remap_file start with auto and no stored
+//! numbers: no ramp.
+
+void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart, const bool star_rmp,
+                  std::vector<char> &pgen_rststate, StarColumn &col) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto *pvet = pmbp->pradvet;
+  const Real ar = pvet->arad;
+  auto &eos = col.eos;
+  const std::string ms = pin->GetOrAddString("problem","mlt_ramp_start","auto");
+  const std::string mt = pin->GetOrAddString("problem","mlt_ramp_time","auto");
+  const bool sa = (ms == "auto"), ta = (mt == "auto");
+  star_mrs_ = sa ? -1.0 : static_cast<Real>(atof(ms.c_str()));
+  star_mrt_ = ta ? 0.0 : static_cast<Real>(atof(mt.c_str()));
+  Real st[2] = {-1.0, 0.0};
+  bool have = false;
+  if (restart || star_rmp) {   // strip the trailer (the last one) whatever the keys say
+    have = StarStripTrailer(pgen_rststate, kStarRmpTag, 2, st);
+  }
+  const bool on = !(!sa && star_mrs_ < 0.0);   // an explicit negative start: no ramp
+  if ((sa || ta) && on) {
+    std::string how;
+    if (restart || star_rmp) {
+      if (have) {
+        if (sa) star_mrs_ = st[0];
+        if (ta) star_mrt_ = st[1];
+        star_mr_store_ = true;
+        how = "restart file (computed at the fresh start)";
+      } else {
+        star_mrs_ = -1.0;
+        how = "no stored numbers in the restart file: NO ramp";
+      }
+    } else if (!star_mlt_) {
+      star_mrs_ = -1.0;
+      how = "mlt_flux_frozen = false: NO ramp";
+    } else {
+      StarN2Compute(pmbp, eos, ar);
+      if (star_n2_.smax > 0.0) {
+        const Real nef = pin->GetOrAddReal("problem","mlt_ramp_nefold",10.5);
+        const Real sfr = pin->GetOrAddReal("problem","mlt_ramp_sigma_frac",0.61);
+        if (!(nef > 0.0) || !(sfr > 0.0)) {
+          StarFatal("problem/mlt_ramp_nefold and mlt_ramp_sigma_frac must be > 0",
+                    __FILE__, __LINE__);
+        }
+        StarN2Median(pmbp, eos, ar);
+        if (sa) star_mrs_ = 0.0;
+        if (ta) star_mrt_ = nef/(sfr*star_n2_.smax);
+        if (global_variable::my_rank == 0) {
+          std::cout << "star_vet: mlt_ramp auto rule v2: t_sat = n_efold " << nef
+                    << " / (sigma_frac " << sfr << " sigma_max) = "
+                    << nef/(sfr*star_n2_.smax) << " s" << std::endl;
+        }
+        star_mr_store_ = true;
+        how = "IC column N^2";
+      } else {
+        star_mrs_ = -1.0;
+        how = "no unstable cell below r_int: NO ramp";
+      }
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "star_vet: mlt_ramp auto (start " << ms << ", time " << mt
+                << ") from " << how << ": start = " << star_mrs_ << " s ("
+                << star_mrs_/86400.0 << " d), time = " << star_mrt_ << " s ("
+                << star_mrt_/86400.0 << " d)";
+      if (star_n2_.done && star_n2_.smax > 0.0) {
+        std::cout << "; sigma_max " << star_n2_.smax << " /s (1/sigma "
+                  << 1.0/star_n2_.smax/86400.0 << " d) at r/r_int "
+                  << star_n2_.r[star_n2_.ipk]/star_rint_ << ", unstable cells r/r_int "
+                  << star_n2_.r[star_n2_.iu0]/star_rint_ << " - "
+                  << star_n2_.r[star_n2_.iu1]/star_rint_ << " (" << star_n2_.nu
+                  << " cells), mass-weighted median 1/sigma " << star_n2_.med/86400.0
+                  << " d";
+      }
+      std::cout << std::endl;
+    }
+  }
+}
+
 }  // namespace star

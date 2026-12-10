@@ -12,7 +12,7 @@ namespace star {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarBcKeys()
-//! \brief problem/star_bc_inner: wall (default: the closed wall above) | inflow:
+//! \brief problem/star_bc_inner: wall (default: closed, star_wall_closed) | inflow:
 //! the ghosts hold the (balanced) initial column at fixed rho and eint, UNSCALED, with
 //! v_r copied from the first active cell (zero gradient), so mass may enter or leave;
 //! no wall-face correction.  problem/star_bc_outer: outflow (default on a fresh start

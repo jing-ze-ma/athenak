@@ -158,8 +158,6 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
   const Real cl = pvet->c_light, ar = pvet->arad;
-  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
-  auto *ph = &fl;
   const Real rtop = pm->mesh_size.x1max;
   auto &eos = col.eos;
   const Real star_tk = col.star_tk;
@@ -759,7 +757,7 @@ void StarProfile::Read(ParameterInput *pin) {
 //! \fn void StarProfile::At()
 //! \brief the profile at x1: r <= rmax rho, T [K], F_r LINEAR in r between the bracketing
 //! rows (bsg_star.cpp ProblemGenerator's lleft/lright search, verbatim); r > rmax
-//! the atmosphere (see the star_ic_profile block), F_r = 0
+//! the atmosphere (see StarProfileState), F_r = 0
 
 void StarProfile::At(const Real x1, const EOS_Data &eos, const Real star_tk, Real &rho,
                      Real &tem, Real &flx) const {
@@ -809,7 +807,7 @@ void StarProfile::At(const Real x1, const EOS_Data &eos, const Real star_tk, Rea
 //! (wall_closed_ix1, mirror state) is then balanced by construction.  E and F_r keep the
 //! column's values.  Rebuilt on a restart (the BCs read the balanced ghost profiles).
 //! With star_ic_profile the column is the profile file's (rho, T, F_r incl. the inner
-//! ghosts); its seed then multiplies the balanced rho (isobaric, in its block below).
+//! ghosts); its seed then multiplies the balanced rho (isobaric, StarProfileState).
 
 void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfile &prof,
                  StarColumn &col) {

@@ -7,7 +7,7 @@
 //! \brief the star_vet problem generator's shared state and helpers (namespace star):
 //! star_vet.cpp (the setup, gravity, sponge), star_vet_column.cpp (the initial column),
 //! star_vet_bc.cpp (x1 boundaries), star_vet_mlt.cpp (the MLT flux), star_vet_ic.cpp (the
-//! initial-state passes, seed field, N^2 band), star_vet_io.cpp (history, restart
+//! initial state and its passes, seed field, N^2 band), star_vet_io.cpp (history, restart
 //! payload, final)
 
 #ifndef PGEN_STAR_VET_HPP_
@@ -603,7 +603,12 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
                      const std::string &icr, StarColumn &col);
 void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfile &prof,
                  StarColumn &col);
+void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
+                      const StarProfile &prof, const DvceArray1D<Real> &cE,
+                      const DvceArray1D<Real> &cF, StarColumn &col);
 void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col);
+void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart, const bool star_rmp,
+                  std::vector<char> &pgen_rststate, StarColumn &col);
 void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
                        const bool star_rmp, const std::vector<char> &pgen_rststate,
                        StarColumn &col);
