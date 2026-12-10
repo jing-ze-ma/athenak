@@ -8,7 +8,8 @@
 // without sources keeps A H: across theta faces H = 1/sin(theta), so the face flux is
 // 1/sin(theta_f); across phi faces H = 1.  Both signs; cells of depth 0, 1 and steps of
 // 100; a wedge 45-135 deg and 0-180 deg, all faces off the poles.  PASS: <= 1e-13.
-// split: the same for the rays' donor sum.  Build as ceiling_cell.cpp.
+// split: the same for the rays' donor sum.  unequal: two faces with a step in A H
+// against the formula worked out by hand (the half depths).  Build as ceiling_cell.cpp.
 #include <cmath>
 #include <cstdio>
 #include "athena.hpp"
@@ -20,7 +21,7 @@ using namespace radvet;   // NOLINT
 
 int main(int argc, char *argv[]) {
   Kokkos::initialize(argc, argv);
-  double worst[2] = {0.0, 0.0};   // split, depth
+  double worst[2] = {0.0, 0.0}, hand = 0.0;   // split, depth; unequal A H
   {
     const int n = 32;
     SolveArgs x{};
@@ -64,10 +65,27 @@ int main(int argc, char *argv[]) {
         worst[rld] = std::fmax(worst[rld], std::fabs((f + pl + pr)/ex - 1.0));
       }
     }
+    // H = 1 | 2 to the right, chi 2 | 4, r 3, half cell 0.05 rad: half depths
+    // 0.3 | 0.6 (theta; sin 0.5 | 0.6, face 0.55), 0.18 | 0.36 (phi; sin 0.6)
+    x.idx[1] = x.idx[2] = 10.0;
+    x.rld = true;
+    x.tg(0,2,0) = 0.5, x.tg(0,2,1) = 0.6, x.tg(0,3,1) = 0.55;
+    const double ex[2] = {1.141118066654848, 1.190446505702888};
+    for (int d = 1; d < 3; ++d) {
+      for (int s = 0; s < 2; ++s) {
+        const int k = (d == 2) ? s : 1, j = (d == 2) ? 1 : s;
+        x.cs(0,CLN_JR,k,j,0) = 2.0*(1 + s);
+        x.cs(0,CLN_HP+d,k,j,0) = 0.5;
+        x.cs(0,CLN_HM+d,k,j,0) = 0.0;
+        x.op(0,VET_OP_T,k,j,0) = 2.0*(1 + s);
+      }
+      const double f = RayFaceDepth(x, d, 0, 1, 1, 0, 1.0);
+      hand = std::fmax(hand, std::fabs(f/ex[d-1] - 1.0));
+    }
   }
   Kokkos::finalize();
-  const bool bad = !(worst[0] <= 1e-13 && worst[1] <= 1e-13);
-  std::printf("ray_face_sp: worst error split %.1e depth %.1e, %s\n", worst[0], worst[1],
-              bad ? "FAIL" : "PASS");
+  const bool bad = !(worst[0] <= 1e-13 && worst[1] <= 1e-13 && hand <= 1e-13);
+  std::printf("ray_face_sp: worst error split %.1e depth %.1e unequal %.1e, %s\n",
+              worst[0], worst[1], hand, bad ? "FAIL" : "PASS");
   return bad;
 }

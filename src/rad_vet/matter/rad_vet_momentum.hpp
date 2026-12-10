@@ -399,7 +399,7 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   wr *= gr;
   // (other faces: chi -> the half-cell depth)
   Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
-  if (x.sph && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
+  if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
   if (tg) tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
 }
 
