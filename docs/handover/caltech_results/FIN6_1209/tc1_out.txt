@@ -1,0 +1,26 @@
+t9l62.hydro_w.00282.bin cycle 32054 t 2.95114e+06 s  512 x 256 x 512  opacity form arithmetic, face_pressure_lat mean  a with D = the dump
+== own depth 30 - 1000: cells 19923 missing +4.08 %  | median (16 - 84 %)
+  C1/1.5    opaque 0.014 (0.006 - 0.034) | thin 0.213 (0.145 - 0.282)
+  eps C1/1.5 (enters g) opaque 0.014 (0.006 - 0.034) | thin 0.213 (0.145 - 0.282)
+  |H'|/J   opaque 0.014 (0.006 - 0.033) | thin 0.147 (0.100 - 0.208)
+  kappa_P/chi opaque 1.000 (1.000 - 1.000) | thin 1.000 (1.000 - 1.000)
+  J/E       opaque 1.019 (1.009 - 1.041) | thin 1.153 (1.066 - 1.307)
+  S/J       opaque 0.981 (0.960 - 0.992) | thin 0.867 (0.765 - 0.938)
+  B/J       opaque 0.981 (0.960 - 0.992) | thin 0.867 (0.765 - 0.938)
+  w of the face between, code's own 0.000 (0.000 - 0.000) share of cells with w > 0: 10.7 %
+  share of the missing force: thin C1/1.5 > .3 and opaque < .1: 115.2 % | thin > .3: 115.3 % | opaque > .3: 0.0 % | w > 0: 115.8 %
+  opened by (thin cell, share of the missing force): eps C1/1.5 > .3 and |H'|/J < .3: 77.1 % | |H'|/J > .3: 38.7 % | neither: -15.8 %
+== own depth 0.01 - 30: cells 28363 missing +4.22 %  | median (16 - 84 %)
+  C1/1.5    opaque 0.031 (0.016 - 0.051) | thin 0.234 (0.172 - 0.301)
+  eps C1/1.5 (enters g) opaque 0.031 (0.016 - 0.051) | thin 0.234 (0.172 - 0.301)
+  |H'|/J   opaque 0.031 (0.016 - 0.052) | thin 0.172 (0.127 - 0.224)
+  kappa_P/chi opaque 1.000 (1.000 - 1.000) | thin 1.000 (1.000 - 1.000)
+  J/E       opaque 1.038 (1.023 - 1.055) | thin 1.098 (1.042 - 1.213)
+  S/J       opaque 0.963 (0.948 - 0.978) | thin 0.911 (0.825 - 0.960)
+  B/J       opaque 0.963 (0.948 - 0.978) | thin 0.911 (0.825 - 0.960)
+  w of the face between, code's own 0.000 (0.000 - 0.000) share of cells with w > 0: 16.2 %
+  share of the missing force: thin C1/1.5 > .3 and opaque < .1: 95.2 % | thin > .3: 95.7 % | opaque > .3: 0.0 % | w > 0: 95.7 %
+  opened by (thin cell, share of the missing force): eps C1/1.5 > .3 and |H'|/J < .3: 60.7 % | |H'|/J > .3: 35.0 % | neither: 4.3 %
+-- cells that make the miss: w > 0 at the face, thin |H'|/J < .3
+  depth 30-1000 cells 1731 missing +21.3 % | thin: C1/1.5 0.322 (0.305 - 0.349) | S/J 0.743 (0.660 - 0.840) | |S/J - 1|/1.5 0.172 (0.106 - 0.227) | J/E 1.347 (1.191 - 1.516) | |H'|/J 0.229 (0.186 - 0.273) | share of the miss with |S/J-1|/1.5 > .3: 7.1 % | w 0.015 (0.001 - 0.070)
+  depth 0.01-30 cells 4072 missing +12.1 % | thin: C1/1.5 0.326 (0.307 - 0.361) | S/J 0.862 (0.756 - 0.948) | |S/J - 1|/1.5 0.092 (0.036 - 0.163) | J/E 1.160 (1.055 - 1.324) | |H'|/J 0.235 (0.201 - 0.267) | share of the miss with |S/J-1|/1.5 > .3: 0.2 % | w 0.021 (0.002 - 0.107)

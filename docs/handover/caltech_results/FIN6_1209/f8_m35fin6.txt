@@ -1,0 +1,52 @@
+m35mms.hydro_w.00443.bin cycle 158490 t 8.04784e+05 s  336 x 256 x 256  opacity form arithmetic, face_pressure_lat depth  a with D = 1/3
+
+BY SHELL-MEAN DEPTH
+                                      cells  of all% sum/force%   sum/g%   rms/g% worst1%/g%  share%  dPhi%
+depth 0.001 - 0.01                   196608    0.893     +0.814   +0.180    0.827      0.26    69.8   0.72
+depth 0.01 - 0.1                     262144    1.190     +0.598   +0.164    0.485      0.54    59.7   0.91
+depth 0.1 - 1                        458752    2.083     +0.511   +0.215    1.250      3.76    29.9   1.50
+depth 1 - 10                         524288    2.381     +0.439   +0.236    2.187     13.11    26.1   3.78
+depth 10 - 30                        327680    1.488     +0.039   +0.021    0.747      6.37    20.9   4.59
+depth 30 - 100                       458752    2.083     +0.007   +0.004    0.076      0.40     8.4   3.90
+depth 100 - 1000                    1769472    8.036     +0.009   +0.008    0.278      1.01    13.2   3.33
+depth 1000 - 10000                  4259840   19.345     +0.002   +0.001    0.136      1.08    18.3   0.69
+depth 10000 - 1e+06                 6619136   30.060     +0.005   +0.002    0.204      0.57    19.8   0.40
+depth 0.1 - 30                      1310720    5.952     +0.159   +0.086    1.320      9.03    27.9   2.82
+depth 0.01 - 1000                   3801088   17.262     +0.012   +0.010    0.368      4.44     3.4   2.91
+
+CELLS AT A CLIFF, column's own depth 0.01 - 1e4 (band: 34.5 % of all cells)
+last column: their missing force in % of the whole force at own depth 0.1 - 30
+                                      cells  of all% sum/force%   sum/g%   rms/g% worst1%/g%  share%  dPhi%
+all cells of the band               7602615   34.526     +0.003   +0.002    0.167      2.54     4.7   1.66  +1.2058
+own depth 0.1 - 30                   970422    4.407     +0.128   +0.078    1.261      9.18    27.0   3.77  +0.1280
+  > 3 beside < 0.3, thin gas outside: in 3.24 % of the columns
+    opaque cell                        2121    0.010    +10.053   +7.424   15.666     57.51    10.7   9.44  +0.0369
+      at depth 0.01 - 30               2120    0.010    +10.074   +7.447   15.693     57.51    10.7   9.43  +0.0369
+      at depth 30 - 1000                  1    0.000     +1.383   +0.723    0.723      0.72   100.0 136.30  +0.0000
+                                    depth 10 | 50 | 90 % of them: 1.96 | 2.96 | 5.42;  F/Phi (force-weighted) 0.899
+    thin cell                          2073    0.009    -15.266   -5.393    8.028     29.68     4.1  13.85  -0.0024
+      at depth 0.01 - 30               2073    0.009    -15.266   -5.393    8.028     29.68     4.1  13.85  -0.0024
+                                    depth 10 | 50 | 90 % of them: 0.108 | 0.53 | 1.69;  F/Phi (force-weighted) 1.153
+  > 3 beside < 0.3, thin gas inside: in 0.00 % of the columns
+    opaque cell                           3    0.000     +3.174   +1.990    1.990      2.03    35.4  20.72  +0.0000
+      at depth 0.01 - 30                  3    0.000     +3.174   +1.990    1.990      2.03    35.4  20.72  +0.0000
+                                    depth 10 | 50 | 90 % of them: 2.48 | 2.63 | 3.5;  F/Phi (force-weighted) 0.968
+    thin cell                             3    0.000    -16.487   -6.763    6.938      9.04    42.0  31.95  -0.0000
+      at depth 0.01 - 30                  3    0.000    -16.487   -6.763    6.938      9.04    42.0  31.95  -0.0000
+                                    depth 10 | 50 | 90 % of them: 4.25 | 4.44 | 5.25;  F/Phi (force-weighted) 1.165
+  > 1 beside < 0.1, thin gas outside: in 4.41 % of the columns
+    opaque cell                        2888    0.013    +19.530  +13.976   19.506     52.78    10.0   7.00  +0.0452
+      at depth 0.01 - 30               2888    0.013    +19.530  +13.976   19.506     52.78    10.0   7.00  +0.0452
+                                    depth 10 | 50 | 90 % of them: 0.639 | 0.983 | 2.12;  F/Phi (force-weighted) 0.805
+    thin cell                          2666    0.012    -17.276   -5.424    9.131     27.94     6.5   9.02  -0.0013
+      at depth 0.01 - 30               2666    0.012    -17.276   -5.424    9.131     27.94     6.5   9.02  -0.0013
+                                    depth 10 | 50 | 90 % of them: 0.0253 | 0.125 | 0.446;  F/Phi (force-weighted) 1.173
+  > 1 beside < 0.1, thin gas inside: in 0.00 % of the columns
+    opaque cell                           2    0.000    -17.526  -11.207   11.244     12.14    52.8  55.45  -0.0000
+      at depth 0.01 - 30                  2    0.000    -17.526  -11.207   11.244     12.14    52.8  55.45  -0.0000
+                                    depth 10 | 50 | 90 % of them: 1.38 | 1.42 | 1.45;  F/Phi (force-weighted) 1.175
+    thin cell                             2    0.000     +8.892   +5.312    5.390      6.24    58.0  32.34  +0.0000
+      at depth 0.01 - 30                  2    0.000     +8.892   +5.312    5.390      6.24    58.0  32.34  +0.0000
+                                    depth 10 | 50 | 90 % of them: 1.97 | 2.02 | 2.08;  F/Phi (force-weighted) 0.911
+
+LEFT OUT: cells whose F the flux cap or the L_z ring changed are counted as they are; the lateral force.
