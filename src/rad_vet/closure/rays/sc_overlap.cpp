@@ -635,7 +635,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   // (the band copy holds the wall map already, the raw one does not): the same values on
   // every layout
   Kokkos::parallel_for("vet_foot_slope",
-  Kokkos::RangePolicy<>(vgd_cur, 0, n0 + T.nd[p][1]),
+  ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
     int d, l, k, j;
     ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
