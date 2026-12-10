@@ -1010,7 +1010,8 @@ void StarRemapLoad(Mesh *pm, const std::string &fn, const std::int64_t off,
 //! \fn void StarN2Compute
 //! \brief the IC column's convective growth rate on the radial cells of the
 //! (single, full-length) x1 MeshBlock column, from the initial column as the IC kernel
-//! lays it down (star_ic_balance cells, else the fine column), once (star_n2_):
+//! lays it down (the cells star_bd_, star_be_ of star_ic_balance or of a seeded
+//! star_ic_profile, else the fine column), once (star_n2_):
 //!   T from the code EOS; P = p_gas + a T^4/3; Gamma_1 of gas + radiation from the first
 //!   law, chi_rho = p_g chi_rho,g/P, chi_T = (p_g chi_T,g + 4 p_r)/P, rho T c_v = rho T
 //!   c_v,g + 4 a T^4, Gamma_1 = chi_rho + P chi_T^2/(rho T c_v);  g = G m(r)/r^2 (the
@@ -1035,7 +1036,8 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
     return lg ? exp((1.0 - w)*log(a(i)) + w*log(a(i+1))) : (1.0 - w)*a(i) + w*a(i+1);
   };
   decltype(hrho) hbd, hbe, hgm;
-  if (star_bal_) {
+  const bool cel = star_bd_.extent_int(0) > 0;
+  if (cel) {
     hbd = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_bd_);
     hbe = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_be_);
   }
@@ -1048,8 +1050,8 @@ void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar) {
   std::vector<Real> lp(n1), ld(n1);
   for (int i = is - 1; i <= ie + 1; ++i) {
     r[i] = gv[i];
-    const Real d = star_bal_ ? hbd(i) : lint(hrho, r[i], true);
-    const Real e = star_bal_ ? hbe(i) : lint(hein, r[i], true);
+    const Real d = cel ? hbd(i) : lint(hrho, r[i], true);
+    const Real e = cel ? hbe(i) : lint(hein, r[i], true);
     const Real t = eos.Temperature(d, e);
     Real eg, pg, crg, ctg, cvg;
     eos.ThermoAt(d, t, eg, pg, crg, ctg, cvg);

@@ -813,6 +813,21 @@
    "warnings": 0
   }
  },
+ "profile_seed": {
+  "min": {
+   "rlo": 2.70e12,
+   "rms": 3e-4
+  },
+  "max": {
+   "rhi": 3.14e12,
+   "rms": 1.5e-3
+  },
+  "equal": {
+   "gaps": 0,
+   "drho": 0.0,
+   "maxdiff_ranks": 0.0
+  }
+ },
  "state_reject": {
   "equal": {
    "stage1": 2,

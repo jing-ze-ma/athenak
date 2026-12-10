@@ -2655,6 +2655,27 @@ def t_flux_cone(c):
             'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
 
 
+def t_profile_seed(c):
+    """star_small (star_ic_profile) with star_seed = 1e-3, star_seed_band = n2 and no profile
+    noise, against no seed, at t = 0: the gas energy changes in the rows between rlo and rhi
+    (the first and last seeded cell centre), in all of them (gaps), rho nowhere (drho);
+    rms: the largest shell rms of de/e.  4 ranks vs 1 (maxdiff_ranks)."""
+    o = {'problem/star_ic_profile_amp': 0.0, 'problem/star_seed_band': 'n2', 'time/nlim': 1,
+         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'output2/dcycle': 1, 'output2/bin_double': 'true'}
+    d = [star_run(c, 'off', dict(o, **{'problem/star_seed': 0.0}))]
+    for n in (1, 4):
+        d.append(star_run(c, 'np%d' % n, dict(o, **{'problem/star_seed': 1e-3}), ranks=n))
+    w = [vett.read_bin(vett.bins(q, 'hydro_w')[0]) for q in d[:2]]
+    de = w[1]['eint']/w[0]['eint'] - 1.0
+    r, on = w[0]['_x1v'], np.abs(de).max((0, 1)) > 0.0
+    lo, hi = r[on].min(), r[on].max()
+    return dict(rlo=float(lo), rhi=float(hi), gaps=int((~on[(r >= lo) & (r <= hi)]).sum()),
+                rms=float(np.sqrt((de**2).mean((0, 1))).max()),
+                drho=float(np.abs(w[1]['dens'] - w[0]['dens']).max()),
+                maxdiff_ranks=vett.compare_dirs(d[1], d[2])[1])
+
+
 def t_state_reject(c):
     """flux_cone's star with one value above its bound, once (dbg_reject): the whole-star
     rotation or the closure of a write-back, the rotation of the stored state.  stage1: a stage 1 write-back is redone by backward Euler, both checks.  Else
@@ -3046,6 +3067,7 @@ TESTS = [  # name, function, in --quick
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
     ('flux_cone', t_flux_cone, False),
+    ('profile_seed', t_profile_seed, False),
     ('state_reject', t_state_reject, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
@@ -3149,14 +3171,14 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('star_smoke', 'flux_cone', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
-                  'wb_star', 'mlt_time'):
+        for n in ('star_smoke', 'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
+                  'ray_cut_slab', 'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
         sel = [t for t in sel if t[0] not in
-               ('star_smoke', 'flux_cone', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
-                'wb_star', 'mlt_time')]
+               ('star_smoke', 'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
+                'ray_cut_slab', 'wb_star', 'mlt_time')]
     for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)

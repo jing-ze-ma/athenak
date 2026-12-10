@@ -2640,9 +2640,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   const bool sn2 = (sband == "n2");
   Real seed = pin->GetOrAddReal("problem","star_seed",sn2 ? 1.0e-3 : 0.0);
-  if (hlin && seed != 0.0) {
-    StarFatal("problem/star_ic_profile = true replaces the star_seed perturbation by its "
-              "own (set star_seed = 0)", __FILE__, __LINE__);
+  if (hlin && seed != 0.0 &&
+      pin->GetOrAddReal("problem",StarIcKey(pin,"star_ic_profile_amp"),0.05) != 0.0) {
+    StarFatal("problem/star_ic_profile = true has its own perturbation: set star_seed or "
+              "star_ic_profile_amp = 0", __FILE__, __LINE__);
   }
   const Real seedk = pin->GetOrAddReal("problem","star_seed_k",4.0);
   Real srlo = pin->GetOrAddReal("problem","star_seed_rlo",star_rin_);
@@ -2656,6 +2657,22 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     if (!(n2fr > 0.0 && n2fr < 1.0) || n2nm < 1 || n2gp < 0 || !(n2pw >= 2.0)) {
       StarFatal("star_seed_n2_frac in (0,1), _nmin >= 1, _gap >= 0, _ppw >= 2",
                 __FILE__, __LINE__);
+    }
+    if (hlin && !star_bal_) {   // the band of the profile's own cells
+      std::vector<Real> gf, gv;
+      x1rows::Grid(pmbp, &gf, &gv);
+      Kokkos::realloc(star_bd_, gv.size());
+      Kokkos::realloc(star_be_, gv.size());
+      auto h1 = Kokkos::create_mirror_view(star_bd_);
+      auto h2 = Kokkos::create_mirror_view(star_be_);
+      for (std::size_t i = 0; i < gv.size(); ++i) {
+        Real tem, flx, p, cr, ct, cv;
+        lprof(gv[i], h1(i), tem, flx);
+        eos.ThermoAt(h1(i), tem/star_tk, h2(i), p, cr, ct, cv);
+      }
+      Kokkos::deep_copy(star_bd_, h1);
+      Kokkos::deep_copy(star_be_, h2);
+      star_n2_ = StarN2Col();
     }
     if (!StarN2Band(pmbp, eos, ar, star_tk, hcs, n2fr, n2nm, n2gp, n2pw, 64, srlo, srhi,
                     n2lmin, n2lmax)) {
@@ -2833,8 +2850,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     for (int n=0; n<nf; ++n) hw(n) = hV[n];
     Kokkos::deep_copy(cwv, hw);
   }
-  // (star_ic_equil): the seed factor is stored and applied after the equilibrium
-  const bool sdef = star_eq_ && (seed != 0.0);
+  // (star_ic_equil, star_ic_profile): the seed factor is stored and applied after the
+  // equilibrium, or to the profile's gas (spr)
+  const bool sdef = (star_eq_ || hlin) && (seed != 0.0), spr = sdef && !star_eq_;
   star_eq_seed_ = sdef;
   star_eq_srad_ = srad;
   if (sdef) {
@@ -3060,7 +3078,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = x1v(m,i);
       const int g = i + nx1b*x1r(m);
-      const Real d0 = bal ? cbd(g) : ld(m,i), eg = bal ? cbe(g) : le(m,i);
+      const Real fs = spr ? sfc(m,k,j,i) : 1.0;   // (star_seed)
+      const Real d0 = bal ? cbd(g) : ld(m,i), eg = fs*(bal ? cbe(g) : le(m,i));
       Real d = d0;
       if (d0 > lthr) {
         const std::int64_t gi = lo(m,0) + (i - lis) + ng;
@@ -3079,7 +3098,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       } else {
         uh(m,IEN,k,j,i) = eg + d*gm*(1.0/rin - 1.0/r);
       }
-      ur(m,radvet::VET_E,k,j,i) = fmax(lr(m,i), efl);
+      ur(m,radvet::VET_E,k,j,i) = fmax(srad ? lr(m,i)*SQR(SQR(fs)) : lr(m,i), efl);
       ur(m,radvet::VET_F1,k,j,i) = lf(m,i);
       ur(m,radvet::VET_F2,k,j,i) = 0.0;
       ur(m,radvet::VET_F3,k,j,i) = 0.0;
@@ -3105,8 +3124,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                         : " (x (r/rmax)^2 above, as bsg_star.cpp)")
                 << "; perturbation amp " << lamp << " where rho > " << lthr
                 << " (last profile row above: r " << pr[nthr] << "), rng " << lrng
-                << "; star_seed off" << std::endl;
+                << "; star_seed " << (sdef ? "on" : "off") << std::endl;
     }
+    if (spr) star_sfac_ = DvceArray4D<Real>();
   }
   if (smhd) StarSeedField(pin, pmy_mesh_);
   return;
