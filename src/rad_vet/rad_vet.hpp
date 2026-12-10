@@ -37,6 +37,7 @@ class Driver;
 
 namespace radvet {
 struct ScOverlap;   // rays/sc_overlap.hpp
+struct ScOvRd;
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -1301,10 +1302,12 @@ class RadiationVet {
   DvceArray1D<int> vgd_x1fi;  // (m): 1 / 2 its inner / outer side the finer of one
   std::vector<int> vgd_shlv[2];   // (level): first code of the level in vgd_shl[pass]
   DvceArray2D<Real> vgd_x1b, vgd_x1r;    // (m, v): one shell to / from the x1 neighbour
-  void ScX1Hand(const bool up);
+  void ScX1Hand(const bool up, const int ch = -1);
   void ScCutSet();
-  void ScX1Pass(const bool up, const int nv = 0, const bool sums = false);
-  void ScX1Layer(const bool up, const int nv, const bool sums, const bool col = false);
+  void ScX1Pass(const bool up, const int nv = 0, const bool sums = false,
+                const int ch = -1);
+  void ScX1Layer(const bool up, const int nv, const bool sums, const bool col = false,
+                 const int ch = -1);
   DvceArray4D<int> vgd_rmap;   // (m, k, j, d): mirror direction at a reflecting top
   void ScTopMirror();
   DvceArray3D<Real> vgd_isc;   // (m, k, j): flux ratio of a reflecting inner x1
@@ -1508,6 +1511,8 @@ class RadiationVet {
   ScOverlap *vgd_ov = nullptr;
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
+  void ScOvHand(const bool inw, const int ig);
+  ScOvRd ScOvReader() const;
   void ScOvMark(const int p, const int t, const int ir, const int stamp, const int ws,
                 const int so);
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)

@@ -701,6 +701,12 @@
   "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
             "any": 0.0, "poles": 0.0, "fatal_walls": 1, "warnings": 0}
  },
+ "ray_foot_layers": {
+  "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
+  "max": {"light": 1e-13, "itf": 1e-13, "uniform": 1e-12},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 161280, "pairs": 472,
+            "warnings": 0}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,
