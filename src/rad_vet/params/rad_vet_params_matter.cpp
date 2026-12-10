@@ -356,6 +356,14 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
       << "gas_feedback = true: it modifies the momentum handed to the gas" << std::endl;
     std::exit(EXIT_FAILURE);
   }
+  const bool crv = pmy_pack->pmesh->use_spherical_polar ||
+                   pmy_pack->pmesh->use_cubed_sphere;
+  if (cln_lzstar && !(crv && gas_feedback)) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+      << std::endl << "<rad_vet>/lz_return = star needs a spherical-polar or cubed-sphere "
+      << "mesh and gas_feedback = true: the gas takes the L_z" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
 }
 
 }  // namespace radvet

@@ -1689,6 +1689,7 @@ class RadiationVet {
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
   void FaceSlip(const int stage);
+  bool cln_lzstar = false;   // lz_return = star
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

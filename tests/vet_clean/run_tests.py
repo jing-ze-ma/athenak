@@ -2076,8 +2076,9 @@ def t_key_fatal(c):
     spherical polar (every sweep takes the grid PLM), the same under <mhd> and with
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
-    polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere.
-    face_average = depth with face_opacity_x1 = harmonic.
+    polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
+    face_average = depth with face_opacity_x1 = harmonic, lz_return = star on a Cartesian
+    mesh and without gas feedback.
     The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
     avg_same: face_average = depth vs its two old names)."""
     o = {'time/nlim': 2}
@@ -2107,7 +2108,10 @@ def t_key_fatal(c):
              'face_average = depth'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
-                                      'time/dt_retry_views': 'all'}, 'dt_retry_views')):
+                                      'time/dt_retry_views': 'all'}, 'dt_retry_views'),
+            ('lzstar_cart', 'wave_cart', {'rad_vet/lz_return': 'star'}, 'lz_return'),
+            ('lzstar_nofb', 'shell_sp', {'rad_vet/lz_return': 'star',
+                                         'rad_vet/gas_feedback': 'false'}, 'lz_return')):
         out[t] = 0
         try:
             c.run(deck + '.athinput', t, dict(o, **k))
@@ -2833,18 +2837,24 @@ def t_star_wave(c):
     return out
 
 
-def t_flux_cone(c):
-    """star_small with a random density factor 0.5 .. 1.5 in every cell, 3 cycles: |F| <= c E
-    in every cell of every dump (fmax = max |F|/(c E), round-off), also where a ring's mean
-    F_phi has no other way out than lz_spin; no CLEAN WARNING."""
-    d = star_run(c, 'run', {'problem/star_ic_profile_amp': 1.0,
-                            'problem/star_ic_profile_rho_thr': 1e-16, 'time/nlim': 3,
-                            'output2/dcycle': 1, 'output3/dcycle': 1})
+def star_clumpy(c, sub, over):
+    """star_small with a random density factor 0.5 .. 1.5 in every cell, 3 cycles -> (run
+    directory, max |F|/(c E) of its dumps)."""
+    d = star_run(c, sub, dict({'problem/star_ic_profile_amp': 1.0,
+                               'problem/star_ic_profile_rho_thr': 1e-16, 'time/nlim': 3,
+                               'output2/dcycle': 1, 'output3/dcycle': 1}, **over))
     fmax = 0.0
     for f in sorted(glob.glob(os.path.join(d, 'bin', '*.vet.*.bin'))):
         v = vett.read_bin(f)
         f2 = v['vet_f1']**2 + v['vet_f2']**2 + v['vet_f3']**2
         fmax = max(fmax, float((np.sqrt(f2)/(2.99792458e10*v['vet_e'])).max()))
+    return d, fmax
+
+
+def t_flux_cone(c):
+    """the clumpy star: |F| <= c E in every cell of every dump (fmax, round-off), also where
+    a ring's mean F_phi has no other way out than lz_spin; no CLEAN WARNING."""
+    d, fmax = star_clumpy(c, 'run', {})
     return {'fmax': fmax,
             'warnings': warn(d)}
 
@@ -2904,6 +2914,33 @@ def t_state_reject(c):
         d, g, n = go('retry%d' % at, rad_vet__dbg_reject=cyc, rad_vet__dbg_reject_at=at)
         out['retry'] += n == 1 and g.count('reason=' + why) == 1
         out['maxdiff'] = max(out['maxdiff'], vett.compare_dirs(d, f[cyc])[1])
+    return out
+
+
+def t_lz_return(c):
+    """rad_vet/lz_return = star.  The closed rotating shells, 12 cycles, with a thin share
+    (closure_w_c0, c1 lowered: by default these shells have none; cs: shell_sp's heavy gas,
+    cells of chi_T dx1 < 1): the drifts of energy, mass and the L_z of gas + radiation
+    (dLz_gr: the wrong sign of the moved L_z gives 1e-4, which the ledger in Lz_tot hides),
+    moved = 1 where the NOTE of cycle 10 has a rate other than 0.
+    The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
+    cuts (ring: 3e4)."""
+    k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
+         'rad_vet/closure_w_c1': 0.02}
+    heavy = {'problem/gas_rho': 1e2, 'problem/gas_rot': 0.1, 'rad_vet/kappa_s': 2e-2,
+             'rad_vet/kappa_p': 1e-2}
+    out, logs = {}, []
+    for g, o in (('sp', {}), ('cs', heavy)):
+        d = c.run('shell_%s.athinput' % g, g, dict(k, **o))
+        out.update({g + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
+        logs.append(open(os.path.join(d, 'run.log')).read())
+        r = re.search(r'NOTE cycle 10: .*lz_return = star .* whole gas at (\S+)', logs[-1])
+        out[g + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
+    d, out['fmax'] = star_clumpy(c, 'star', {'rad_vet/lz_return': 'star'})
+    logs.append(open(os.path.join(d, 'run.log')).read())
+    r = re.search(r'flux_cone: cell-solves cut=(\d+)', logs[-1])
+    out['cut'] = int(r.group(1)) if r else 0
+    out['warnings'] = sum(vett.warnings(q) for q in logs)
     return out
 
 
@@ -3286,6 +3323,7 @@ TESTS = [  # name, function, in --quick
     ('flux_cone', t_flux_cone, False),
     ('profile_seed', t_profile_seed, False),
     ('state_reject', t_state_reject, False),
+    ('lz_return', t_lz_return, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
     ('mlt_time', t_mlt_time, False),
@@ -3389,8 +3427,8 @@ def main():
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'x1_blocks_star',
-                  'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
-                  'wb_star', 'mlt_time'):
+                  'flux_cone', 'profile_seed', 'state_reject', 'lz_return', 'star_cs_ring',
+                  'ray_cut_slab', 'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
