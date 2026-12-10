@@ -382,6 +382,20 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       const Real fo = fn[c];
       if (prb) phq(m,21+c,k,j,i) = dv;
       if (prb) phq(m,24+c,k,j,i) = q*fo + ae[c];
+      if (prb && c == 2 && x.sph) {   // STUDY: div of the rays' own face sums (phi), by
+        const int nf[3] = {CLN_FX, CLN_F2, CLN_F3}, sl[3] = {21, 22, 24};   // direction
+        for (int dir = 0; dir < 3; ++dir) {
+          phq(m,sl[dir],k,j,i) =
+              DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, 2, m, j, i, 1)*
+              x.cs(m,nf[dir]+3,k+(dir == 2),j+(dir == 1),i+(dir == 0)) -
+              DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, 2, m, j, i, 0)*
+              x.cs(m,nf[dir]+3,k,j,i);
+        }
+        phq(m,25,k,j,i) = DivW(x, 0, m, k, j, i, 1)*HrLever(x, 0, 2, m, j, i, 1)*
+                          HrPi(x, e, 0, 2, m, k, j, i, 1) -
+                          DivW(x, 0, m, k, j, i, 0)*HrLever(x, 0, 2, m, j, i, 0)*
+                          HrPi(x, e, 0, 2, m, k, j, i, 0);
+      }
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
