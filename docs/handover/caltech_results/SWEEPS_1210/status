@@ -1,0 +1,13 @@
+2026-12-10 00:45:49 sw1 start ac6c074a hpc-sm-02-04 SWEEPS1=1 rst /resnick/scratch/jingze/cand4_1209/runs/t9fin6/rst/t9l62.00015.rst nlim 32277
+2026-12-10 00:46:17 ctl_s1 start ac6c074a hpc-sm-02-09 SWEEPS1=1 rst /resnick/scratch/jingze/cand4_1209/runs/t9fin6/rst/t9l62.00015.rst nlim 32255
+2026-12-10 00:48:30 ctl_s1 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=1.181197e+02 cycle=32255 time=2.970275e+06 dt=9.514643e+01
+2026-12-10 00:48:30 ctl_e939 start  hpc-sm-02-09 SWEEPS1=1 rst /resnick/scratch/jingze/cand4_1209/runs/t9fin6/rst/t9l62.00015.rst nlim 32255
+2026-12-10 00:48:36 ctl_e939 done rc=127 STUDY [] CW 0 RETRY 0 
+2026-12-10 00:48:36 CTL invalid (e939455c1 was not built)
+2026-12-10 00:49:45 sw1 done rc=0 STUDY [] CW 0 RETRY 0 elapsed=2.207619e+02 cycle=32277 time=2.972368e+06 dt=9.514614e+01
+2026-12-10 00:49:46 sw2 start ac6c074a hpc-sm-02-04 SWEEPS1=2 rst /resnick/scratch/jingze/cand4_1209/runs/t9fin6/rst/t9l62.00015.rst nlim 32277
+2026-12-10 00:56:40 sw2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=4.054824e+02 cycle=32277 time=2.972368e+06 dt=9.514614e+01
+2026-12-10 00:56:41 sw2e2 start ac6c074a hpc-sm-02-04 SWEEPS1=2 rst /resnick/scratch/jingze/sweeps_1210/runs/sw2/rst/t9l62.00016.rst nlim 32278
+2026-12-10 00:58:25 FLIP12 READ
+2026-12-10 00:58:37 sw2e2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=1.018400e+02 cycle=32278 time=2.972463e+06 dt=9.514569e+01
+2026-12-10 00:58:38 sw2e3 start ac6c074a hpc-sm-02-04 SWEEPS1=3 rst /resnick/scratch/jingze/sweeps_1210/runs/sw2/rst/t9l62.00016.rst nlim 32278
