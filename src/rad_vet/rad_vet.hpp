@@ -683,6 +683,7 @@ class RadiationVet {
   bool cln_pld = false;         // face_average = depth: D E of the lateral faces
   bool cln_rld = false;         // face_average = depth: the rays' flux there
   bool cln_fsf = false;         // face_surface
+  bool cln_fdb = false;         // face_donor_both
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds

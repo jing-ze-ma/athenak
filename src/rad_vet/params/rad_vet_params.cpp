@@ -543,6 +543,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not on the "
                   "cubed sphere, with SMR or layers yet");
     }
+    // face_donor_both (read only when named): the rays' face flux by depth takes both cells
+    // as donors, each by its half range, so it doesn't jump where the net flux changes sign
+    if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
+    if (cln_fdb && !cln_fsf) {
+      RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
+    }
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
