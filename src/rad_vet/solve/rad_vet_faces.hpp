@@ -252,16 +252,6 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real HrTh
-//! \brief the telegraph faces' backward-Euler factor theta = 1/(1 + h c chi_f) of the
-//! memory (p = 0) and of the sources and diffusion (p = 1)
-
-KOKKOS_INLINE_FUNCTION
-Real HrTh(const SolveArgs &x, const Real t, const int p) {
-  return t;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
 //! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
 //! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
@@ -285,7 +275,7 @@ Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
-                   HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 0)*
+                   x.fc[dir](m,CLF_TH,k,j,i)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
@@ -505,7 +495,7 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                  const int i) {
-  return x.h*x.c*x.c*HrTh(x, x.fc[dir](m,CLF_TH,k,j,i), 1);
+  return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
 }
 
 //----------------------------------------------------------------------------------------
@@ -556,8 +546,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     return;
   }
   const Real w = FaceW(x, dir, m, k, j, i);
-  const Real tr = x.fc[dir](m,CLF_TH,k,j,i), t0 = HrTh(x, tr, 1);
-  const Real th = HrTh(x, tr, 0);
+  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   // (the face-normal momentum's stress a n.D.n E/v, curved: and its curvature terms)
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
@@ -583,7 +572,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     const Real gr = 1.0 - gl;
     const Real sl = gl*s*ul, sr = gr*s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
-    const Real b = -0.25*(1.0 - w)*t0*x.c*
+    const Real b = -0.25*(1.0 - w)*th*x.c*
                    (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                     FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c;
     // of (1 - r) kE E: emission follows E through the gas T (r = s/(d cv + s)); the full
@@ -861,11 +850,10 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const Real tr = x.fc[dir](m,CLF_TH,k,j,i), th = (1.0 - w)*HrTh(x, tr, 1);
-  const Real tg = th;
+  const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   Real s = 0.0;   // (the steady diffusion flux, no memory of F)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
-    s += 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
+    s += 0.25*th*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                       FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*
          (x.w(m,CLW_RE,kl,jl,il) + x.w(m,CLW_RE,k,j,i));
     // (less the emission's linear response at E_k, FaceWeights)
@@ -873,7 +861,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
       auto rk = [&](const int kk, const int jj, const int ii) {
         return x.w(m,CLW_GX,kk,jj,ii)*x.op(m,VET_OP_E,kk,jj,ii)*x.w(m,CLW_EK,kk,jj,ii);
       };
-      s -= 0.25*tg*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
+      s -= 0.25*th*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                         FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c*
            (rk(kl, jl, il) + rk(k, j, i));
     }
@@ -886,8 +874,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     else
       FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
     if (phi > 0.0) {
-      s += phi*((1.0 - w) - th)*
-           AdvectCorr(x, dir, m, k, j, i);
+      s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
     }
   }
   return s;
