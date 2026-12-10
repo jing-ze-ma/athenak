@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <climits>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -61,7 +62,7 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
   constexpr double OVH = 0.15;
   const int nmb = static_cast<int>(lev.size()), ie = static_cast<int>(r.size()) - 1;
   auto rt = [&](const int i) {return r[i+1]/r[i];};
-  auto same = [](const double u, const double v) {return fabs(u/v - 1.0) <= 1.0e-10;};
+  auto same = [](const double u, const double v) {return fabs(u/v - 1.0) <= 1.0e-13;};
   std::vector<double> own;
   lmx = 1.0;
   for (int i = 0, i1; i < ie; i = i1) {
@@ -115,7 +116,7 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
 //! \brief some donors, the same ones on every rank.  got: per donor the area that this
 //! rank's readers take, then, if given, the two moments of its slopes, which must cancel;
 //! area: the donor's own, 0 on a rank that doesn't know it and where there is no donor;
-//! in: the donors whose readers are all on the mesh (empty: every one).  In full: to
+//! in: the donors whose readers are all in got (empty: every one).  In full: to
 //! 1e-12 of the donor's own area, the moments to 1e-13 of cell; ok is cleared for the
 //! others
 
@@ -128,12 +129,12 @@ void ScOvFull::Add(std::vector<double> &got, std::vector<double> &area,
   MPI_Allreduce(MPI_IN_PLACE, area.data(), static_cast<int>(n), MPI_DOUBLE, MPI_MAX,
                 MPI_COMM_WORLD);
 #endif
-  nd += n;
   for (size_t g = 0; g < n; ++g) {
     const double e = fabs(got[g] - area[g]);
     double s = 0.0;
     for (size_t q = n + g; q < got.size(); q += n) {s = fmax(s, fabs(got[q]));}
     const bool all = (area[g] > 0.0 && e < 1.0e-12*area[g] && s <= 1.0e-13*cell);
+    nd += (area[g] > 0.0);
     full += all;
     ok[g] = ok[g] && all;
     if (!(area[g] > 0.0) || !(in.empty() || in[g])) {continue;}
@@ -146,19 +147,72 @@ void ScOvFull::Add(std::vector<double> &got, std::vector<double> &area,
 
 //----------------------------------------------------------------------------------------
 //! \fn int64_t ScOvFull::End
-//! \brief the sums' line; a donor not in full though all its readers are on the mesh
-//! stops the run.  Returns the number of donors that had to be in full (0: nothing was
-//! checked)
+//! \brief the sums' line; a donor not in full though all its readers are counted stops
+//! the run, and so does a check without donors.  Returns the number of donors checked
 
 int64_t ScOvFull::End(const std::string &what) const {
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> ray_foot " << what << ": donors read in full " << full
-              << " of " << nd << "; with all readers on the mesh " << far
-              << ", of them not in full " << lost << ", worst " << worst
+              << " of " << nd << "; checked " << far << ", of them not in full "
+              << lost << ", worst " << worst
               << " of its area, " << worstc << " of a cell" << std::endl;
   }
   if (lost > 0) {ScFatal("ray_foot: " + what + " loses light of donors on the mesh");}
+  if (far == 0) {ScFatal("ray_foot: " + what + ": no donor could be checked");}
   return far;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvBeyond
+//! \brief for the check alone: what the readers up to x2, x3 cells beyond a wedge of
+//! N2 x N3 cells would take from its donors (ScOvFull's got), as if the mesh went on in
+//! blocks of nx2 x nx3; a rank's share of the n directions dh, on host threads
+
+template <class V>
+void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int nx2, const int nx3,
+                const int wb, const int N2, const int N3, const int x2, const int x3,
+                const Ldb lam, std::vector<double> &got) {
+  const int64_t ng = got.size()/3;
+  std::atomic<int> next(0);
+  auto work = [&]() {
+    std::vector<OvEnt> E;
+    int nw = 0;
+    for (int d = next++; d < n; d = next++) {
+      if (d % global_variable::nranks != global_variable::my_rank) {continue;}
+      for (int kb = -((x3 + nx3 - 1)/nx3)*nx3; kb < N3 + x3; kb += nx3) {
+        for (int jb = -((x2 + nx2 - 1)/nx2)*nx2; jb < N2 + x2; jb += nx2) {
+          if (kb >= 0 && kb < N3 && jb >= 0 && jb < N2) {continue;}
+          Facets g(wb, nx2, nx3, G.x2a, G.x3a, G.dx2, G.dx3, jb, kb);
+          g.Dir(dh(d,0), dh(d,1), dh(d,2));
+          for (int t = 0; t < nx3*nx2; ++t) {
+            const int k = kb + t/nx2, j = jb + t % nx2;
+            const double th = G.x2a + (j + 0.5)*G.dx2;
+            if (k < -x3 || k >= N3 + x3 || j < -x2 || j >= N2 + x2 || th <= 0.0 ||
+                th >= M_PI) {continue;}
+            const int p = ScInward(static_cast<Real>(g.Mu(wb + k - kb,wb + j - jb)))
+                          ? 0 : 1;
+            const Ldb rc = p ? lam : 1.0, ru = p ? 1.0 : lam;
+            Ldb A;
+            Row(g, g, wb + k - kb, wb + j - jb, p, rc, ru, E, A, nw);
+            for (const OvEnt &e : E) {
+              const int kd = kb + e.k - wb, jd = jb + e.j - wb;
+              if (kd < 0 || kd >= N3 || jd < 0 || jd >= N2) {continue;}
+              const int64_t c = ((p == 1 && !e.t) ? ng/2 : 0)
+                                + (static_cast<int64_t>(kd)*N2 + jd)*n + d;
+              const double a = A/(e.t ? rc*rc : ru*ru);
+              got[c] += e.a*a;
+              got[ng + c] += e.mj*a;
+              got[2*ng + c] += e.mk*a;
+            }
+          }
+        }
+      }
+    }
+  };
+  std::vector<std::thread> th(std::min(16U, std::max(1U,
+                                       std::thread::hardware_concurrency())));
+  for (std::thread &t : th) {t = std::thread(work);}
+  for (std::thread &t : th) {t.join();}
 }
 
 //----------------------------------------------------------------------------------------
@@ -328,6 +382,9 @@ void RadiationVet::ScOvTable() {
       }
       big = std::max(big, static_cast<size_t>(std::count(in.begin(), in.end(), 1)));
     }
+    int64_t nall = 0;
+    for (const int c : st) {nall += c;}
+    if (nall > INT_MAX) {ScFatal("ray_foot: too many table entries for one rank");}
     for (size_t c = 1; c < st.size(); ++c) {st[c] += st[c-1];}
     const int ne = st.back();
     mib += (ne*28.0 + st.size()*4.0)/1048576.0;
@@ -392,10 +449,9 @@ void RadiationVet::ScOvTable() {
               << T.q.size()*8.0/1048576.0 << " MiB, built once in "
               << tbuild.seconds() << " s (inside the first sweep)" << std::endl;
   }
-  // how much of each donor (class 0 inward, 1 outward) the whole wedge's readers take,
-  // without the reads across the wedge's walls (other directions): all of it, or a wall
-  // is within the tables' largest reach over all directions (+ 1; one direction's own is
-  // too short: its readers beyond a wall can reach cells farther than those on the mesh)
+  // how much of each donor (class 0 inward, 1 outward) the stored rows take, without the
+  // reads across the wedge's walls (other directions); ok: all of it.  With the readers
+  // beyond the walls, which the mesh doesn't have, every donor must be taken in full
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const int ng = 2*N3*N2*n;
   Kokkos::realloc(T.cv, ng);
@@ -423,45 +479,50 @@ void RadiationVet::ScOvTable() {
   auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ag);
   std::vector<double> area(ah.data(), ah.data() + ng);
   // (a donor counts if it is read in full at every ratio in use)
-  std::vector<char> ok(ng, 1), far(ng);
-  for (int g = 0; g < ng; ++g) {
-    const int jg = (g/n) % N2, kg = (g/(n*N2)) % N3;
-    const int rj = reach[0] + 1, rk = reach[1] + 1;
-    far[g] = (jg >= rj && jg < N2 - rj && kg >= rk && kg < N3 - rk);
-  }
+  std::vector<char> ok(ng, 1), any(ng, 1);
+  const std::vector<char> none(ng, 0);
+  std::vector<double> got(3*static_cast<size_t>(ng));   // (area, the slopes' moments)
   for (int a = 0; a < nk; ++a) {
     int lu = 0;   // (the lowest level along x1 that uses the table)
     while (lu < vgd_nb1 && !T.use[lu*nk + a]) {++lu;}
     if (lu == vgd_nb1) {continue;}
-    Kokkos::deep_copy(cv_, 0.0);
-    for (int p = 0; p < 2; ++p) {
-      auto L_ = vgd_shl[p];
-      auto st_ = T.st[p];
-      auto of_ = T.of[p];
-      auto D_ = T.dl[p];
-      auto wt_ = T.w[p];
-      auto sh_ = T.sh;
-      const int n0 = T.nd[p][0];
-      const Real l2 = p ? T.lam[a]*T.lam[a] : 1.0/(T.lam[a]*T.lam[a]);
-      par_for("vet_foot_cover", DevExeSpace(), vgd_shlv[p][lu], vgd_shlv[p][lu+1] - 1,
-      KOKKOS_LAMBDA(const int c) {
-        const int m = L_(c)/(n*nkj), r = L_(c) + sh_(m);
-        for (int e = st_(r + a*nc1); e < st_(r + a*nc1 + 1); ++e) {
-          int d, l, k, j;
-          ScShCode(D_(of_(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
-          if (wl_(m,k,j) != 0) {continue;}
-          const bool t = (of_(e) >= n0);
-          const int g = ((lg_.o(m,1) + k - wb)*N2 + lg_.o(m,0) + j - wb)*n + d;
-          Kokkos::atomic_add(&cv_(((p == 1 && !t) ? N3*N2*n : 0) + g),
-                             wt_(e,0)*ar_(r)*(t ? 1.0 : l2));
-        }
-      });
+    for (int q = 0; q < 3; ++q) {
+      Kokkos::deep_copy(cv_, 0.0);
+      for (int p = 0; p < 2; ++p) {
+        auto L_ = vgd_shl[p];
+        auto st_ = T.st[p];
+        auto of_ = T.of[p];
+        auto D_ = T.dl[p];
+        auto wt_ = T.w[p];
+        auto sh_ = T.sh;
+        const int n0 = T.nd[p][0];
+        const Real l2 = p ? T.lam[a]*T.lam[a] : 1.0/(T.lam[a]*T.lam[a]);
+        par_for("vet_foot_cover", DevExeSpace(), vgd_shlv[p][lu], vgd_shlv[p][lu+1] - 1,
+        KOKKOS_LAMBDA(const int c) {
+          const int m = L_(c)/(n*nkj), r = L_(c) + sh_(m);
+          for (int e = st_(r + a*nc1); e < st_(r + a*nc1 + 1); ++e) {
+            int d, l, k, j;
+            ScShCode(D_(of_(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
+            if (wl_(m,k,j) != 0) {continue;}
+            const bool t = (of_(e) >= n0);
+            const int g = ((lg_.o(m,1) + k - wb)*N2 + lg_.o(m,0) + j - wb)*n + d;
+            Kokkos::atomic_add(&cv_(((p == 1 && !t) ? N3*N2*n : 0) + g),
+                               wt_(e,q)*ar_(r)*(t ? 1.0 : l2));
+          }
+        });
+      }
+      DevExeSpace().fence();
+      auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv_);
+      std::copy(ch.data(), ch.data() + ng, got.begin() + q*static_cast<size_t>(ng));
     }
-    DevExeSpace().fence();
-    auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv_);
-    std::vector<double> got(ch.data(), ch.data() + ng);
+    ScOvFull(G.dx2*G.dx3).Add(got, area, none, ok);
+    if (global_variable::my_rank != 0) {std::fill(got.begin(), got.end(), 0.0);}
+    if (T.lam[a] > 1.0) {
+      ScOvBeyond(G, dh, n, nx2, nx3, wb, N2, N3, reach[0] + 1, reach[1] + 1, T.lam[a],
+                 got);
+    }
     ScOvFull full(G.dx2*G.dx3);
-    full.Add(got, area, far, ok);
+    full.Add(got, area, {}, any);
     full.End("table " + std::to_string(a));
   }
   auto ch = Kokkos::create_mirror_view(cv_);
