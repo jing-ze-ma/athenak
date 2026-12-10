@@ -114,6 +114,11 @@
   "max": {"v3_ratio": 2.0},
   "equal": {"maxdiff_restart": 0.0, "warnings": 0}
  },
+ "layer_limits": {
+  "_about": "star_small with noise on layer_f 2:1:2 and 1:2:1, 10 cycles: time2_face_fct acts at the 2:1 interfaces and keeps E >= 0.1 E^n in every cell it limits; 4 ranks, forced retry, restart bitwise, no CLEAN WARNING",
+  "min": {"limited": 3000},
+  "equal": {"left": 0, "emptied": 0, "maxdiff_ranks": 0.0, "maxdiff_retry": 0.0, "maxdiff_restart": 0.0, "warnings": 0}
+ },
  "advect_face": {
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
   "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},

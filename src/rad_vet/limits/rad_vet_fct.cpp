@@ -89,6 +89,22 @@ void RadiationVet::FluxMemoryRetry(const bool save) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void LayerSplit
+//! \brief layered mesh, the limiters WbFct and Time2FaceFct: a fine sub-face of a 1:2 x1
+//! interface (side s of its MeshBlock, flux f, r the fine cell's R) into lw: 0 what r
+//! withholds of a flux into the coarse cell, 1 the flux out of it.  LayerBV::FixFlux sums
+//! both to the coarse face, whose outflow is gross (the sub-faces' signs may differ) and
+//! whose withheld flux is lw_0 + (1 - R_coarse) lw_1: the sub-faces' sum, so E telescopes
+
+KOKKOS_INLINE_FUNCTION
+void LayerSplit(const DvceArray5D<Real> &lw, const int m, const int k, const int j,
+                const int i, const int s, const Real f, const Real r) {
+  const Real fi = s ? fmax(f, 0.0) : fmin(f, 0.0);
+  lw(m,0,k,j,i) = (1.0 - r)*fi;
+  lw(m,1,k,j,i) = f - fi;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WbFct
 //! \brief Zalesak limit of the written faces' energy flux Phi (fp 0..2) so that
 //! E > e_floor after the write-back by construction.  A cell's E is Q - P: Q its E
@@ -114,24 +130,21 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
     Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(iw, Kokkos::ALL, c, Kokkos::ALL,
                       Kokkos::ALL, Kokkos::ALL), 1.0);
   }
-  // layered mesh: a coarse x1 interface face takes what its fine sub-faces' limiter
-  // withheld, lw = sum (1 - R_donor) A_f Phi_f / A_c (LayerBV::FixFlux), so it telescopes
-  // (as time2_face_fct's)
+  // layered mesh: a coarse x1 interface face takes its fine sub-faces' sums (LayerSplit)
   const bool lay = pmy_pack->pmesh->layered;
   const auto ro = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
   const DvceArray5D<Real> lw = !lay ? DvceArray5D<Real>() :
-      ScratchView<DvceArray5D<Real>>("cln_wbf_lw", nmb1 + 1, 1, fp.extent_int(2),
+      ScratchView<DvceArray5D<Real>>("cln_wbf_lw", nmb1 + 1, 2, fp.extent_int(2),
                                      fp.extent_int(3), fp.extent_int(4));
-  auto lfix = [&](const int c) {   // (slot c's R, its ghosts filled)
+  auto lfix = [&](const int c) {   // (slot c's R)
     if (!lay) return;
     par_for("cln_wbf_lwf", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       if (ro(2*m + s,0) != 1) return;
       const int i = s ? ie + 1 : is;
-      const Real f = fp(m,0,k,j,i);
-      lw(m,0,k,j,i) = (1.0 - fabs(iw_(m,c,k,j,(f > 0.0) ? i - 1 : i)))*f;
+      LayerSplit(lw, m, k, j, i, s, fp(m,0,k,j,i), fabs(iw_(m,c,k,j,i-s)));
     });
-    pmy_pack->pmesh->play->FixFlux(lw, 0, 1);
+    pmy_pack->pmesh->play->FixFlux(lw);
   };
   // (the coarse side of a 1:2 x1 interface, lower / upper face of cell i)
   auto cif = KOKKOS_LAMBDA(const int n, const int m, const int i, const int s) {
@@ -148,11 +161,15 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
       const Real al = x.h*DivW(x, n, m, k, j, i, 0), ah = x.h*DivW(x, n, m, k, j, i, 1);
       const Real gl = al*fp(m,n,k,j,i);   // + = in
       const Real gh = ah*fp(m,n,k+dk,j+dj,i+di);
-      if (cif(n, m, i, 0)) {   // (the fine side's withheld: the limited inflow gl - t)
-        if (gl > 0.0) {q += gl - al*lw(m,0,k,j,i);} else {po -= gl;}
+      if (cif(n, m, i, 0)) {   // (gross: the outflow o, the limited inflow)
+        const Real o = -al*lw(m,1,k,j,i);
+        po += o;
+        q += gl + o - al*lw(m,0,k,j,i);
       } else if (gl > 0.0) {q += fabs(iw_(m,c,k-dk,j-dj,i-di))*gl;} else {po -= gl;}
       if (cif(n, m, i, 1)) {
-        if (gh > 0.0) {po += gh;} else {q -= gh - ah*lw(m,0,k,j,i+1);}
+        const Real o = ah*lw(m,1,k,j,i+1);
+        po += o;
+        q += o - gh + ah*lw(m,0,k,j,i+1);
       } else if (gh > 0.0) {po += gh;} else {q -= fabs(iw_(m,c,k+dk,j+dj,i+di))*gh;}
     }
   };
@@ -173,7 +190,8 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
       const Real rc = fabs(iw_(m,sa,k,j,i));
-      bool act = all;
+      // (a coarse interface cell always: its ghosts don't carry each fine cell's mark)
+      bool act = all || cif(0, m, i, 0) || cif(0, m, i, 1);
       for (int n = 0; n < nf && !act; ++n) {
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         act = Kokkos::signbit(iw_(m,sa,k-dk,j-dj,i-di)) ||
@@ -205,12 +223,13 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
   }
   if (nr == 0) return;   // nothing limited: bitwise
   lfix(ca);
-  // a face's withheld flux: (1 - its donor's R) Phi, the coarse interface faces' lw
+  // a face's withheld flux: (1 - its donor's R) Phi, at coarse interface faces from lw
   auto wh = KOKKOS_LAMBDA(const int n, const int m, const int k, const int j,
                           const int i) {
-    return (lay && n == 0 && ((i == is && ro(2*m,0) == 2) ||
-                              (i == ie + 1 && ro(2*m + 1,0) == 2))) ?
-           lw(m,0,k,j,i) : (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
+    const int s = (i > ie);
+    return (cif(n, m, i - s, s)) ?
+           lw(m,0,k,j,i) + (1.0 - iw_(m,ca,k,j,i-s))*lw(m,1,k,j,i) :
+           (1.0 - sf(n, m, k, j, i))*fp(m,n,k,j,i);
   };
   Real lv[2] = {0.0, 0.0};   // 'left': not > 0 at R; the outflow the limit kept
   Kokkos::parallel_reduce("cln_wbfl", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
@@ -273,12 +292,15 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2FctHalo
 //! \brief exchange of the limiter R (iw slot c): first ghost layer only, the direct
-//! lists, without the deferred exchanges
+//! lists, without the deferred exchanges; a layered mesh's fine ghosts take the coarse
+//! donor's R itself, sign bit too (cln_layc: constant)
 
 void RadiationVet::Time2FctHalo(const int c) {
   std::vector<GSeg<Real>> hp;
   hp.swap(cln_hpend);
+  cln_layc = true;
   GhostFill(iw, c, 1, false, 0, 1);
+  cln_layc = false;
   cln_hpend.swap(hp);
 }
 
@@ -366,23 +388,22 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
     const auto &s = mbsize.d_view(m);
     return curv ? vol(m,k,j,i) : (mw ? w1*w2*w3 : s.dx1*s.dx2*s.dx3);
   };
-  // layered mesh: a coarse x1 interface face takes what its fine sub-faces' limiter
-  // withheld, t = sum (1 - R_donor) G_f (lw by LayerBV::FixFlux), so it telescopes
+  // layered mesh: a coarse x1 interface face takes its fine sub-faces' sums (LayerSplit)
   const bool lay = pmy_pack->pmesh->layered;
   const auto ro = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
   const DvceArray5D<Real> lw = !lay ? DvceArray5D<Real>() :
-      ScratchView<DvceArray5D<Real>>("t2_ffct_lw", nmb1 + 1, 1, p1_.extent_int(2),
+      ScratchView<DvceArray5D<Real>>("t2_ffct_lw", nmb1 + 1, 2, p1_.extent_int(2),
                                      p1_.extent_int(3), p1_.extent_int(4));
-  auto lfix = [&](const int c) {   // (slot c's R, its ghosts filled)
+  auto lfix = [&](const int c) {   // (slot c's R)
     if (!lay) return;
     par_for("vet_t2_ffct_lw", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       if (ro(2*m + s,0) != 1) return;
       const int i = s ? ie + 1 : is;
       const Real phi = cc1*p1_(m,0,k,j,i) + ((cc2 == 0.0) ? 0.0 : cc2*p2_(m,0,k,j,i));
-      lw(m,0,k,j,i) = (1.0 - fabs(iw_(m,c,k,j,(phi > 0.0) ? i - 1 : i)))*phi;
+      LayerSplit(lw, m, k, j, i, s, phi, fabs(iw_(m,c,k,j,i-s)));
     });
-    pmy_pack->pmesh->play->FixFlux(lw, 0, 1);
+    pmy_pack->pmesh->play->FixFlux(lw);
   };
   auto un_ = u1;   // (E^n: the limiter keeps th V E^n in a limited cell)
   const Real eth = t2_ffct_emin;
@@ -404,9 +425,12 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
       Real g = gf(m, d, k, j, i);
       const bool cl = lay && d == 0 && i == is && ro(2*m,0) == 2;
       const bool cu = lay && d == 0 && i == ie && ro(2*m + 1,0) == 2;
-      if (cl) {   // (the fine side's withheld t: the limited inflow g - t)
-        const Real t = fa(m, 0, k, j, i)*lw(m,0,k,j,i);
-        if (g > 0.0) {pi += g; pl += g - t;} else {po -= g;}
+      if (cl) {   // (gross: the outflow o, the withheld inflow ti, all withheld t)
+        const Real a = fa(m, 0, k, j, i), o = -a*lw(m,1,k,j,i), ti = a*lw(m,0,k,j,i);
+        const Real t = ti - (1.0 - rc)*o;
+        po += o;
+        pi += g + o;
+        pl += g + o - ti;
         dw -= t;
         lim = lim || (t != 0.0);
       } else if (g > 0.0) {
@@ -421,8 +445,11 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
       // upper face: + = outflow, donor this cell
       g = gf(m, d, k+dk, j+dj, i+di);
       if (cu) {
-        const Real t = fa(m, 0, k, j, i + 1)*lw(m,0,k,j,i + 1);
-        if (g > 0.0) {po += g;} else {pi -= g; pl -= g - t;}
+        const Real a = fa(m, 0, k, j, i+1), o = a*lw(m,1,k,j,i+1), ti = a*lw(m,0,k,j,i+1);
+        const Real t = ti + (1.0 - rc)*o;
+        po += o;
+        pi += o - g;
+        pl += o - g + ti;
         dw += t;
         lim = lim || (t != 0.0);
       } else if (g > 0.0) {
@@ -493,7 +520,9 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
                              Real &a, Real &ab) {
       const Real rc = fabs(iw_(m,s0,k,j,i));
       Real rn = rc;
-      bool act = !zsel;   // (a face neighbour's R fell)
+      // (a face neighbour's R fell; a coarse interface cell always, as WbFct's)
+      bool act = !zsel || (lay && ((i == is && ro(2*m,0) == 2) ||
+                                   (i == ie && ro(2*m + 1,0) == 2)));
       for (int d = 0; d < 3 && !act; ++d) {
         if ((d == 1 && !tr2) || (d == 2 && !tr3)) {continue;}
         const int dk = (d == 2), dj = (d == 1), di = (d == 0);
