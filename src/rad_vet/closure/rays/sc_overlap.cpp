@@ -403,7 +403,8 @@ void RadiationVet::ScOvTable() {
     const int ndm = std::max(T.nd[0][0] + T.nd[0][1], T.nd[1][0] + T.nd[1][1]);
     Kokkos::realloc(T.q, ndm, (T.order == 2) ? 3 : 1);
     if (global_variable::my_rank == 0) {
-      std::cout << "SCF_TABLE order " << T.order << ", ratio - 1 " << T.lam - 1.0
+      std::cout << "SCF_TABLE order " << T.order << ", prefetch mode "
+                << VET_VGD_SHELL_PREFETCH << ", ratio - 1 " << T.lam - 1.0
                 << " (spread " << sprd << "), cover before scaling " << worst
                 << ", wide searches " << nwide << ", work arrays "
                 << (nmb*n*nkj + T.q.size())*8.0/1048576.0 << " MiB, built once in "

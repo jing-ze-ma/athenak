@@ -266,7 +266,13 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
-  if (ScOvOrder() > 0) {vgd_xr = 3;}   // STUDY (scfoot): donors and slopes beyond 2x2
+  if (ScOvOrder() > 0) {   // STUDY (scfoot): donors and slopes beyond 2x2
+    if (vgd_csg || vgd_slab > 0 || (VET_VGD_SHELL_PREFETCH != 1 &&
+                                    VET_VGD_SHELL_PREFETCH != 2)) {
+      ScFatal("SCF_TABLE: this sweep or build doesn't read the table (sp, prefetch 1, 2)");
+    }
+    vgd_xr = 3;
+  }
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {

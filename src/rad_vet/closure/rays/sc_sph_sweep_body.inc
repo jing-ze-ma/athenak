@@ -500,13 +500,17 @@
 #endif
               // none (-1): start from the upwind source
               Real ivu = ScUpwindI(st4, fI4, ok, all);
-#if !VET_VGD_SWEEP_SLAB && VET_VGD_SHELL_PREFETCH == 1
+#if !VET_VGD_SWEEP_SLAB
+              Real dvo = 0.0;   // the corners' shift
               if (ovt_ && (inw || l > lcb)) {   // STUDY (scfoot): the overlap table's foot
-                const Real xn = ovx_(m,k-ks,j-js,d), dv = xn - fmax(ivu, 0.0);
-                iq0 = fmax(iq0 + dv, 0.0);
-                iq1 = fmax(iq1 + dv, 0.0);
-                iq2 = fmax(iq2 + dv, 0.0);
-                iq3 = fmax(iq3 + dv, 0.0);
+                const Real xn = ovx_(m,k-ks,j-js,d);
+                dvo = xn - fmax(ivu, 0.0);
+#if VET_VGD_SHELL_PREFETCH == 1
+                iq0 = fmax(iq0 + dvo, 0.0);
+                iq1 = fmax(iq1 + dvo, 0.0);
+                iq2 = fmax(iq2 + dvo, 0.0);
+                iq3 = fmax(iq3 + dvo, 0.0);
+#endif
                 ivu = xn;
               }
 #endif
@@ -531,7 +535,11 @@
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
 #if VET_VGD_SHELL_PREFETCH == 2
-              auto fIs = fIu;   // (only the upwind intensity reads the prefetch)
+              // (only the upwind intensity reads the prefetch)
+              auto fIs = [&](const int kk, const int jj) -> Real {
+                const Real v = fIu(kk, jj);
+                return (dvo != 0.0) ? fmax(v + dvo, 0.0) : v;
+              };
 #else
               auto fIs = fI4;
 #endif
