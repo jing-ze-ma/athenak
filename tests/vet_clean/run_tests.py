@@ -1758,6 +1758,15 @@ def t_bath_uniform(c):
     return out
 
 
+# ray_foot = overlap on a wedge
+FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
+        'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
+        'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+        'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
+        'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+        'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+
+
 def t_ray_foot(c):
     """ray_foot = overlap on a spherical-polar wedge (periodic theta and phi, logarithmic
     shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
@@ -1769,12 +1778,7 @@ def t_ray_foot(c):
     one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
     light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
     (in uniform) between the two baths; fatal: theta walls stop with an error."""
-    o = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
-         'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
-         'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
-         'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
-         'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
-         'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+    o = FOOT
     shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
                        'problem/r0': 1.5, 'time/nlim': 8})
     four = dict(shell, **{'meshblock/nx2': 16, 'meshblock/nx3': 16})
@@ -1878,6 +1882,33 @@ def t_ray_foot_geo(c):
     e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
     out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
                box_ranks=vett.compare_dirs(p, q)[1], warnings=w + warn(a, b, u, p, q, *m))
+    return out
+
+
+def t_ray_foot_layers(c):
+    """ray_foot = overlap on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
+    neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the fewest
+    (shell, direction) pairs of a sweep; full: the interfaces' donors read in full; ranks:
+    the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4 ranks;
+    uniform: max |E - 1| between two baths of E = 1."""
+    o = dict(FOOT, **{'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
+                      'meshblock/nx1': 8, 'meshblock/nx2': 16, 'meshblock/nx3': 16})
+    shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
+                       'problem/r0': 1.5, 'mesh/layer_x1': '1.25:1.75', 'time/nlim': 4})
+    u = c.run('bath_uniform.athinput', 'bath', dict(o, **{
+        'mesh/f_stretch_r': -np.log(5.0/3.0), 'mesh/use_polar_boundary': 'false',
+        'mesh/layer_x1': '3.5:4.5'}))
+    out = dict(restart=restart_pair(c, 'shell_sp.athinput', 4, 2, shell, 4)['maxdiff'])
+    a, b = os.path.join(c.dir, 'straight'), c.run('shell_sp.athinput', 'ranks1', shell)
+    log = ''.join(open(os.path.join(d, 'run.log')).read() for d in (a, b))
+    x = np.array(re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*interfaces (\S+) '
+                            r'\((\d+) .*guard \(all sweeps\) (\S+)', log), dtype=float)
+    out.update(light=x[:, :2].max(), itf=x[:, 2].max(), pairs=int(x[:, 3].min()),
+               neg=max(0.0, -x[:, 4].min()), ranks=vett.compare_dirs(a, b)[1],
+               warnings=warn(a, b, u), full=sum(int(m) for m in re.findall(
+                   r'interface \d+: donors read in full (\d+)', log))//2,
+               uniform=max(float(np.abs(v['vet_e'] - 1.0).max())
+                           for f in vett.bins(u, 'vet') for _, v in vett.read_blocks(f)))
     return out
 
 
@@ -3714,6 +3745,7 @@ TESTS = [  # name, function, in --quick
     ('bath_uniform', t_bath_uniform, True),
     ('ray_foot', t_ray_foot, True),
     ('ray_foot_geo', t_ray_foot_geo, True),
+    ('ray_foot_layers', t_ray_foot_layers, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

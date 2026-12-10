@@ -615,7 +615,8 @@ bool RadiationVet::ScCsHaloCX(const int pass, const int i, const int eb) {
 //----------------------------------------------------------------------------------------
 //! \fn const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet
 //! \brief the entries of ScCsHalo's lists (at depth wq when dp) whose band block is kept
-//! by vgd_csgate, in list order; a lateral partner's block is on the same x1 level, so
+//! by vgd_csgate, in list order (the levels' flags, not the own blocks': every rank makes
+//! them anew in the same call); a lateral partner's block is on the same x1 level, so
 //! both sides keep the same entries (counts checked with every partner, fatal if not)
 
 const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet(const bool dp, const int wq) {
@@ -625,8 +626,7 @@ const RadiationVet::ScCsGate &RadiationVet::ScCsGateGet(const bool dp, const int
   G.need = vgd_csgate;
   G.wq = w;
   G.sl = vgd_cssl.data();
-  auto keep = [&](const int m) {return m >= 0 && m < static_cast<int>(G.need.size()) &&
-                                       G.need[m] != 0;};
+  auto keep = [&](const int m) {return m >= 0 && G.need[vgd_x1lv[m]] != 0;};
   auto pick = [&](const DvceArray2D<int> &L, const DvceArray1D<int> &D,
                   const std::vector<int> &o, const std::vector<int> &c,
                   std::vector<int> &gn, std::vector<int> &go, DvceArray1D<int> &out) {

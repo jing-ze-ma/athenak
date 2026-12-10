@@ -632,7 +632,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // level gate: the ghost shell's band from the new level's read marks only
         if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
         vgd_hinw = inw;
-        ScX1Hand(!inw);
+        if (ovt_) {
+          ScOvHand(inw, ig);
+        } else {
+          ScX1Hand(!inw);
+        }
         vgd_gbmk = nullptr;
       }
       const int i = is + l;

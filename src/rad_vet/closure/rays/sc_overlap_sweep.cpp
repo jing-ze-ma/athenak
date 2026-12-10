@@ -270,7 +270,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const ScOvSolve s{edge, spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOverlap::Rd(this, nx2, nx3), vgd_mrt.c};
+                    ScOvReader(), vgd_mrt.c};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
   Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, c0, c1), s);
   return edge;

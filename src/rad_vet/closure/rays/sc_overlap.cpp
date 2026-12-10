@@ -51,16 +51,27 @@ static int ScOvCell(int K, int J, const int N2, const int N3) {
   return ((K + 2*N3) % N3)*N2 + J;
 }
 
+//! a donor's global cell on its own grid from the one of its place in the readers' band;
+//! z: ScOvNb's for a donor across a 2:1 interface, else -1
+KOKKOS_INLINE_FUNCTION
+static void ScOvPlace(const int z, int &K, int &J) {
+  if (z < 0) {return;}
+  K = (z == 4) ? (K/2) : (2*K + z/2);
+  J = (z == 4) ? (J/2) : (2*J + z % 2);
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void ScOverlap::Ratios
 //! \brief the tables' ratios and every shell pair's tables and factors, from the radii r
 //! of all the mesh's shells alone; lev: the blocks' levels along x1, of n1 shells each;
-//! is, n1t: a block's first shell, its size with ghosts; dth: the cells' width; sh: the
-//! blocks' shifts from their codes to their rows', nc: codes per table
+//! is, n1t: a block's first shell, its size with ghosts; dth: the finest cells' width,
+//! lf: the levels' widths in it (layers); sh: the blocks' shifts from their codes to
+//! their rows', nc: codes per table
 
 void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev,
                        const int n1, const int is, const int n1t, const double dth,
-                       const std::vector<int> &sh, const int nc) {
+                       const std::vector<int> &lf, const std::vector<int> &sh,
+                       const int nc) {
   // the tables' ratios s of two shells' radii, for any radii: the mesh's own ones if
   // it has few (logarithmic shells: one), else 1 - s = 0, h, 2h, .. with h = .15 lateral
   // cells, .25 if no step is below .45 cells (offline: the error with slopes <= 1.05x the
@@ -73,19 +84,23 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
   auto same = [](const double u, const double v) {return fabs(u/v - 1.0) <= 1.0e-13;};
   std::vector<double> own;
   lmx = 1.0;
-  double lmn = 1.0e300;
+  double smn = 1.0e300;   // (the smallest step in the level's own cells)
   for (int i = 0, i1; i < ie; i = i1) {
     for (i1 = i; i1 < ie && same(rt(i1), rt(i)); ++i1) {}
     const double l = pow(r[i1]/r[i], 1.0/(i1 - i));   // (a run of equal ratios)
     if (!(l > 1.0)) {ScFatal("ray_foot: the shells' radii don't increase");}
     lmx = fmax(lmx, l);
-    lmn = fmin(lmn, l);
+    for (int q = i; q < i1; ++q) {
+      if (lf[q/n1] == lf[(q + 1)/n1]) {smn = fmin(smn, (1.0 - 1.0/l)/(dth*lf[q/n1]));}
+    }
     bool old = false;
     for (const double v : own) {old = old || same(v, l);}
     if (!old) {own.push_back(l);}
   }
-  const double hs = ((1.0 - 1.0/lmn >= 0.45*dth) ? 0.25 : 0.15)*dth;
-  const int nl = 2 + static_cast<int>((1.0 - 1.0/lmx)/hs);
+  // (a coarser layer takes every lf-th ratio: its own cells' h)
+  const double hs = ((smn >= 0.45) ? 0.25 : 0.15)*dth;
+  const int fm = *std::max_element(lf.begin(), lf.end());
+  const int nl = 1 + fm*(1 + static_cast<int>((1.0 - 1.0/lmx)/(fm*hs)));
   if (nl*hs - hs >= 1.0) {ScFatal("ray_foot: the innermost shells are too far apart");}
   lat = (static_cast<int>(own.size()) > nl);
   for (int a = 0; lat && a < nl; ++a) {lam.push_back(1.0/(1.0 - a*hs));}
@@ -100,17 +115,19 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
     for (int g = 0; g <= ie; ++g) {   // (all levels: the same choice on every rank)
       const int lv = g/n1, i = is + g % n1, u = p ? (g - 1) : g;
       if (u < 0 || u >= ie) {continue;}   // (a pass's first shell)
+      if (lf[u/n1] != lf[(u + 1)/n1]) {continue;}   // (an interface: Layers)
       const double l = rt(u), s = 1.0/l;
-      int a = lat ? std::min(static_cast<int>((1.0 - s)/hs), nl - 2) : 0;
+      const int f = lf[lv];
+      int a = lat ? f*std::min(static_cast<int>((1.0 - s)/(f*hs)), (nl - 1)/f - 1) : 0;
       while (!lat && a < nk && !same(lam[a], l)) {++a;}
       if (a == nk) {ScFatal("ray_foot: a pair of shells without a table");}
-      const double sa = 1.0/lam[a], sb = lat ? 1.0/lam[a+1] : 0.0;
+      const double sa = 1.0/lam[a], sb = lat ? 1.0/lam[a+f] : 0.0;
       const double b = lat ? (sa*sa - s*s)/(sa*sa - sb*sb) : 0.0;
-      use[lv*nk + a] = use[lv*nk + (lat ? (a + 1) : a)] = 1;
+      use[lv*nk + a] = use[lv*nk + (lat ? (a + f) : a)] = 1;
       for (int m = 0; m < nmb; ++m) {
         if (lev[m] != lv) {continue;}
         nh(m,i,0) = sh[m] + a*nc;
-        nh(m,i,1) = sh[m] + (lat ? (a + 1) : a)*nc;
+        nh(m,i,1) = sh[m] + (lat ? (a + f) : a)*nc;
         // (an inward reader's area is s^2 times the one at the upper radius)
         fh(m,i,0) = lat ? (1.0 - b)*(p ? 1.0 : sa*sa/(s*s)) : 1.0;
         fh(m,i,1) = lat ? b*(p ? 1.0 : sb*sb/(s*s)) : 0.0;
@@ -215,6 +232,10 @@ struct ScOvSph {
     Kokkos::deep_copy(p, ph);
   }
   void Along(const Real *n, ScOvShell &g) const;
+  KOKKOS_INLINE_FUNCTION
+  Real Mu(const int k, const int j, const Real x, const Real y, const Real z) const {
+    return t(j,4)*(x*p(k,4) + y*p(k,5)) + z*t(j,5);
+  }
 };
 
 //----------------------------------------------------------------------------------------
@@ -244,7 +265,7 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
   KOKKOS_LAMBDA(const int k, const int j) {
     const int c = k*h.c2 + j, k1 = ((k + 1) % h.kc)*(h.c2 + 1), k0 = k*(h.c2 + 1);
     const int i[4] = {k0 + j, k0 + j + 1, k1 + j + 1, k1 + j};
-    const Real mu = h.t(j,4)*(v[0]*h.p(k,4) + v[1]*h.p(k,5)) + v[2]*h.t(j,5);
+    const Real mu = h.Mu(k, j, v[0], v[1], v[2]);
     q.ps(c) = c;
     if (c == q.nc - 1) {q.ps(q.nc) = q.nc;}
     q.br(c) = (h.t(j,6)*h.p(k,6) == 0.0) ? -1 : (ScInward(mu) ? 0 : 1);
@@ -343,10 +364,10 @@ void RadiationVet::ScOvTable() {
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
   if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) || vgd_thmir ||
-      vgd_thvac > 0 || vgd_x1lay || nx3 == 1 || ScRotOn() || !vgd_lg.on ||
+      vgd_thvac > 0 || (vgd_x1lay && pol) || nx3 == 1 || ScRotOn() || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
     ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, fixed "
-            "directions, no x1 layers, layout_invariant, exact halo lists only");
+            "directions, x1 layers on wedges only, layout_invariant, exact halo lists");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
                                                  pmy_pack->pcoord->x1v);
@@ -376,8 +397,16 @@ void RadiationVet::ScOvTable() {
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, r.data(), vgd_nb1*n1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
 #endif
-  T.Ratios(r, lev, n1, is, x1h.extent_int(1), vgd_lg.dx2, sh, nc1);
-  const int nk = static_cast<int>(T.lam.size());
+  Mesh *pm = pmy_pack->pmesh;
+  std::vector<int> lf(vgd_nb1);
+  for (int lv = 0; lv < vgd_nb1; ++lv) {lf[lv] = pm->LayF(lv);}
+  T.Ratios(r, lev, n1, is, x1h.extent_int(1), vgd_lg.dx2, lf, sh, nc1);
+  const int nt = T.nt = static_cast<int>(T.lam.size());
+  for (int lv = 0; lv < vgd_nb1 - 1; ++lv) {
+    if (lf[lv] != lf[lv+1]) {T.fl.push_back(lv);}
+  }
+  T.Layers(r, lev, n1, is, sh, nc1);
+  const int nk = static_cast<int>(T.lam.size()), nq = nk - nt;
   std::vector<char> use(ncl*nk, 0);   // (column, table)
   Kokkos::realloc(T.sh, nmb);
   Kokkos::realloc(T.mc, vgd_nb1, ncl);
@@ -398,10 +427,20 @@ void RadiationVet::ScOvTable() {
   auto mr_ = vgd_mrt.c;
   // a cell of the shell as a donor of column l's readers: its place (column, k, j) in the
   // band, on the whole sphere at its owner's if that is on this rank at every level
-  const int w = pol ? 0 : wb, C2 = N2 + 2*w, C3 = N3 + 2*w;
-  const ScOvSph H(G.x2a, G.x3a, G.dx2, G.dx3, N2, N3, w, pol);
+  // (layers: one grid H per lateral factor gf, with bands of equal width)
+  std::vector<int> gf = lf;
+  std::sort(gf.begin(), gf.end());
+  gf.erase(std::unique(gf.begin(), gf.end()), gf.end());
+  auto gi = [&](const int f) {return std::find(gf.begin(), gf.end(), f) - gf.begin();};
+  std::vector<ScOvSph> H;
+  std::vector<int> wf;
+  for (const int f : gf) {
+    wf.push_back(pol ? 0 : wb*gf.back()/f);
+    H.emplace_back(G.x2a, G.x3a, G.dx2*f, G.dx3*f, N2/f, N3/f, wf.back(), pol);
+  }
   std::vector<DvceArray1D<int>> mp;
   for (int l = 0; l < ncl; ++l) {
+    const int i = gi(G.oh(m1[l],2)), w = wf[i], C2 = H[i].c2, C3 = H[i].c3;
     const int kf = G.oh(m1[l],1) - wb + w, jf = G.oh(m1[l],0) - wb + w;
     mp.emplace_back("vet_foot_mp", C3*C2);
     auto ph = Kokkos::create_mirror_view(mp[l]);
@@ -427,16 +466,48 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::deep_copy(mp[l], ph);
   }
-  ScOvBuild tab[2] = {{nk, nc1, n, ncl*c3*c2}, {nk, nc1, n, ncl*c3*c2}};
-  tab[0].fill = tab[1].fill = std::count(use.begin(), use.end(), 1)/(1.0*ncl*nk);
+  // a donor across an interface, cells half or (cu) twice as wide: its ghost cell in the
+  // band sb, for half as wide sb + ScOvNb's z; the bands follow the columns' own
+  const int nb = ncl*c3*c2;
+  int nsb = ncl;
+  std::vector<int> sb(2*ncl);
+  std::vector<DvceArray1D<int>> mi(2*ncl);
+  for (int x = 0; x < 2*ncl && nq > 0; ++x) {
+    const int l = x/2, cu = x % 2, f = G.oh(m1[l],2);
+    const int i = gi(cu ? (2*f) : (f/2)), s = cu ? 2 : 1;
+    if (i == static_cast<int>(gf.size())) {continue;}
+    const int C2 = H[i].c2, w = wf[i];
+    sb[x] = nsb;
+    nsb += cu ? 1 : 4;
+    mi[x] = DvceArray1D<int>("vet_foot_mi", H[i].c3*C2);
+    auto ph = Kokkos::create_mirror_view(mi[x]);
+    for (int c = 0; c < H[i].c3*C2; ++c) {
+      const int K = c/C2 - w + 2*wb, J = c % C2 - w + 2*wb;   // (2 wb: no division < 0)
+      const int k = (cu ? (2*K - 4*wb) : (K/2 - wb)) - G.oh(m1[l],1) + wb;
+      const int j = (cu ? (2*J - 4*wb) : (J/2 - wb)) - G.oh(m1[l],0) + wb;
+      const int z = cu ? 0 : (2*(K % 2) + J % 2);
+      ph(c) = (k < s || k > c3 - 1 - s || j < s || j > c2 - 1 - s) ? -1 :
+              (((sb[x] + z)*c3 + k)*c2 + j);
+    }
+    Kokkos::deep_copy(mi[x], ph);
+  }
+  if (2.0*nsb*c3*c2*n >= 2147483647.0) {ScFatal("ray_foot: too many donors on a rank");}
+  const int nx = nsb*c3*c2;
+  ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
+  for (int p = 0; p < 2; ++p) {   // (the tables that a column reads)
+    auto k = std::count(use.begin(), use.end(), 1);
+    for (int x = 0; x < nq*ncl; ++x) {k += (mch(T.fl[x/ncl]+p,x % ncl) >= 0);}
+    tab[p].fill = k/(1.0*ncl*nk);
+  }
   DvceArray1D<int> rd("vet_foot_rd", nkj);
-  ScOvShell gs;
+  std::vector<ScOvShell> gs(gf.size());
   for (int d = 0; d < n; ++d) {
     const Real v[3] = {dh(d,0), dh(d,1), dh(d,2)};
-    H.Along(v, gs);
-    const ScOvShell g = gs;
+    for (size_t i = 0; i < gf.size(); ++i) {H[i].Along(v, gs[i]);}
     for (int l = 0; l < ncl; ++l) {
-      const int m = m1[l], r0 = (G.oh(m,1) + w)*C2 + G.oh(m,0) + w;
+      const int m = m1[l], f = G.oh(m,2), i = gi(f), w = wf[i], C2 = H[i].c2;
+      const int r0 = (G.oh(m,1) + w)*C2 + G.oh(m,0) + w;
+      const ScOvShell g = gs[i];
       int bad = 0;
       Kokkos::parallel_reduce("vet_foot_rd", Kokkos::RangePolicy<>(DevExeSpace(), 0, nkj),
       KOKKOS_LAMBDA(const int t, int &x) {
@@ -456,10 +527,15 @@ void RadiationVet::ScOvTable() {
         tab[p].Tables(ka, la);
         tab[p].Add(g, g, rd, p, d, l*nkj, mp[l], mp[l]);
       }
+      for (int x = 0; x < 2*nq; ++x) {
+        const int q = x/2, p = x % 2, fu = lf[T.fl[q]+1-p];
+        if (mch(T.fl[q]+p,l) < 0) {continue;}
+        tab[p].Tables({nt + q}, {T.lam[nt+q]});
+        tab[p].Add(g, gs[gi(fu)], rd, p, d, l*nkj, mi[2*l + (fu > f)], mp[l]);
+      }
     }
   }
   double worst = fmax(tab[0].worst, tab[1].worst), mib = 0.0;
-  int reach[2] = {0, 0};   // (the largest along theta, phi)
   for (int p = 0; p < 2; ++p) {
     try {
       tab[p].End(T.st[p], T.of[p], T.w[p], T.dl[p], T.nd[p]);
@@ -472,26 +548,56 @@ void RadiationVet::ScOvTable() {
     auto of_ = T.of[p];
     auto w_ = T.w[p];
     auto D_ = T.dl[p];
-    DvceArray1D<int> b1("vet_foot_m1", ncl);
-    auto bh = Kokkos::create_mirror_view(b1);
-    for (int l = 0; l < ncl; ++l) {bh(l) = m1[l];}
-    Kokkos::deep_copy(b1, bh);
-    int rj = 0, rk = 0;
-    Kokkos::parallel_reduce("vet_foot_reach", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                                    nk*nc1),
-    KOKKOS_LAMBDA(const int r, int &x, int &y) {
-      const int t = (r % nc1)/n % nkj;
-      for (int e = st_(r); e < st_(r+1); ++e) {
+    if (pol) {
+      DvceArray1D<int> b1("vet_foot_m1", ncl);
+      auto bh = Kokkos::create_mirror_view(b1);
+      for (int l = 0; l < ncl; ++l) {bh(l) = m1[l];}
+      Kokkos::deep_copy(b1, bh);
+      par_for("vet_foot_back", DevExeSpace(), 0, static_cast<int>(tab[p].ne) - 1,
+      KOKKOS_LAMBDA(const int e) {
         int d, l, k, j;
         ScShCode(D_(of_(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
         const int J = lg_.o(b1(l),0) + j - wb;
-        if (pol && (J < 0 || J >= N2)) {w_(e,1) = -w_(e,1);}   // (theta runs back)
-        x = Kokkos::max(x, Kokkos::abs(j - wb - t % nj));
-        y = Kokkos::max(y, Kokkos::abs(k - wb - t/nj));
-      }
-    }, Kokkos::Max<int>(rj), Kokkos::Max<int>(rk));
-    reach[0] = std::max(reach[0], rj);
-    reach[1] = std::max(reach[1], rk);
+        if (J < 0 || J >= N2) {w_(e,1) = -w_(e,1);}   // (theta runs back)
+      });
+    }
+    // the interfaces' donors: the last nl of the shell before's
+    const int n0 = T.nd[p][0];
+    Kokkos::parallel_reduce("vet_foot_nl", Kokkos::RangePolicy<>(DevExeSpace(), 0, n0),
+    KOKKOS_LAMBDA(const int o, int &x) {x += (D_(o) >= nb*n);}, T.nl[p]);
+    const int na = n0 - T.nl[p];
+    Kokkos::realloc(T.lz[p], T.nl[p]);
+    auto z_ = T.lz[p];
+    auto di_ = vgd_dir;
+    for (int x = 0; x < 2*ncl; ++x) {
+      if (mi[x].extent_int(0) == 0) {continue;}
+      const int cu = x % 2, m = m1[x/2], i = gi(cu ? (2*G.oh(m,2)) : (G.oh(m,2)/2));
+      const int s0 = sb[x];
+      const ScOvSph U = H[i];
+      const int wu = wf[i], M2 = N2/gf[i], M3 = N3/gf[i];
+      par_for("vet_foot_on", DevExeSpace(), na, n0 - 1, KOKKOS_LAMBDA(const int o) {
+        int d, l, K, J;
+        ScShCode(D_(o), n, c3*c2, c2, 0, 0, d, l, K, J);
+        if (l < s0 || l >= s0 + (cu ? 1 : 4)) {return;}
+        const int z = cu ? 4 : (l - s0);
+        D_(o) -= (l - x/2)*c3*c2*n;
+        K += lg_.o(m,1) - wb;
+        J += lg_.o(m,0) - wb;
+        ScOvPlace(z, K, J);
+        // slopes: all on the pass's branch.  (Inward light is read by the donors' own
+        // shell too, whose wall mixes other directions than the ghost cells': none
+        // across a wall)
+        bool on = (p == 1 || (K != 0 && K != M3 - 1 && J != 0 && J != M2 - 1));
+        for (int f = 0; f < 4; ++f) {
+          const Real mu = U.Mu(K + wu + ((f == 0) ? -1 : (f == 1)),
+                               J + wu + ((f == 2) ? -1 : (f == 3)), di_(d,0), di_(d,1),
+                               di_(d,2));
+          on = on && (ScInward(mu) == (p == 0));
+        }
+        z_(o-na) = 2*z + on;
+      });
+    }
+    DevExeSpace().fence();
     const double mb = (tab[p].ne*28.0 + T.st[p].size()*4.0)/1048576.0;
     mib += mb;
     if (global_variable::my_rank == 0) {
@@ -499,15 +605,16 @@ void RadiationVet::ScOvTable() {
                 << ncl << " columns of blocks, donors "
                 << static_cast<double>(tab[p].ne)/tab[p].rows << " per row (at most "
                 << tab[p].longest << "), made with two doubles " << tab[p].fine << ", "
-                << mb << " MiB; donor cells " << T.nd[p][0] << " + turned "
-                << T.nd[p][1] << std::endl;
+                << mb << " MiB; donor cells " << na << " + turned "
+                << T.nd[p][1] << " + across interfaces "
+                << T.nl[p] << std::endl;
     }
   }
   const int ndm = std::max(T.nd[0][0] + T.nd[0][1], T.nd[1][0] + T.nd[1][1]);
   Kokkos::realloc(T.q, ndm, 3);
+  Kokkos::realloc(T.v5, std::max(T.nl[0], T.nl[1]), 5);
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
-  MPI_Allreduce(MPI_IN_PLACE, reach, 2, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
 #endif
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> ray_foot = overlap: " << nk
@@ -522,38 +629,48 @@ void RadiationVet::ScOvTable() {
   // how much of each donor (class 0 inward, 1 outward) the stored rows take, without the
   // reads across the wedge's walls (other directions); ok: all of it.  With the readers
   // beyond the walls, which the mesh doesn't have, every donor must be taken in full
-  const int ng = 2*N3*N2*n;
+  const int nh = N3*N2*n, ng = 2*nh;
   Kokkos::realloc(T.cv, ng);
   auto cv_ = T.cv;
   auto wl_ = vgd_wall;
+  auto sh_ = T.sh;
+  auto mc_ = T.mc;
   DvceArray1D<Real> ag("vet_foot_ag", ng);
-  for (int p = 0; p < 2; ++p) {
-    auto L_ = vgd_shl[p];
-    auto st_ = T.st[p];
-    auto na_ = T.na[p];
-    auto sh_ = T.sh;
-    const int i1 = p ? ie : is;   // (a shell with readers; the areas from level 0)
-    par_for("vet_foot_area", DevExeSpace(), 0, vgd_shlv[p][1] - 1,
-    KOKKOS_LAMBDA(const int c) {
-      int d, m, k, j;
-      ScShCode(L_(c), n, nkj, nj, 0, 0, d, m, k, j);
-      const int r = L_(c) + na_(m,i1,0);
-      if (st_(r+1) == st_(r)) {return;}
-      ag(p*N3*N2*n + ((lg_.o(m,1) + k)*N2 + lg_.o(m,0) + j)*n + d) = ar_(L_(c) + sh_(m));
-    });
-  }
-  DevExeSpace().fence();
-  auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ag);
-  std::vector<double> area(ah.data(), ah.data() + ng);
-  // (a donor counts if it is read in full at every ratio in use)
-  std::vector<char> ok(ng, 1), any(ng, 1);
+  // ok, per level (that of the lowest on its grid) and interface: a donor counts if it is
+  // read in full at every ratio in use
+  std::vector<std::vector<char>> ok(vgd_nb1 + nq, std::vector<char>(ng, 1));
+  std::vector<char> any(ng, 1);
   const std::vector<char> none(ng, 0);
   std::vector<double> got(3*static_cast<size_t>(ng));   // (area, the slopes' moments)
-  for (int a = 0; a < nk; ++a) {
-    int lu = 0;   // (the lowest level along x1 that uses the table)
-    while (lu < vgd_nb1 && !T.use[lu*nk + a]) {++lu;}
-    if (lu == vgd_nb1) {continue;}
-    for (int q = 0; q < 3; ++q) {
+  auto low = [&](const int l) {
+    return std::find(lf.begin(), lf.end(), lf[l]) - lf.begin();
+  };
+  // each table on the lowest level that uses it, of every grid; then the interfaces
+  for (int x = 0; x < nt*vgd_nb1 + nq; ++x) {
+    const int q = x - nt*vgd_nb1, a = (q < 0) ? (x/vgd_nb1) : (nt + q), lu = x % vgd_nb1;
+    bool first = (q >= 0 || T.use[lu*nk + a]);
+    for (int l = 0; l < lu && q < 0; ++l) {
+      first = first && !(T.use[l*nk + a] && lf[l] == lf[lu]);
+    }
+    if (!first) {continue;}
+    // pass p's readers on level lr[p], the shell before on ld[p], its class p; turned
+    // light: class 0 on lr[1] = ld[0]
+    const int lr[2] = {(q < 0) ? lu : T.fl[q], (q < 0) ? lu : (T.fl[q] + 1)};
+    const int ld[2] = {lr[1], lr[0]};
+    Kokkos::deep_copy(ag, 0.0);
+    for (int p = 0; p < 2; ++p) {
+      auto L_ = vgd_shl[p];
+      const int lp = ld[p], M2 = N2/lf[lp];
+      par_for("vet_foot_area", DevExeSpace(), vgd_shlv[p][lp], vgd_shlv[p][lp+1] - 1,
+      KOKKOS_LAMBDA(const int c) {
+        int d, m, k, j;
+        ScShCode(L_(c), n, nkj, nj, 0, 0, d, m, k, j);
+        if ((mr_(m,wb+k,wb+j,d) == 0) != (p == 0)) {return;}
+        ag(p*nh + ((lg_.o(m,1) + k)*M2 + lg_.o(m,0) + j)*n + d) = ar_(L_(c) + sh_(m));
+      });
+    }
+    int reach[4] = {0, 0, 0, 0};   // (pass p: the largest along theta, phi)
+    for (int y = 0; y < 3; ++y) {
       Kokkos::deep_copy(cv_, 0.0);
       for (int p = 0; p < 2; ++p) {
         auto L_ = vgd_shl[p];
@@ -561,47 +678,67 @@ void RadiationVet::ScOvTable() {
         auto of_ = T.of[p];
         auto D_ = T.dl[p];
         auto wt_ = T.w[p];
-        auto sh_ = T.sh;
-        auto mc_ = T.mc;
-        const int n0 = T.nd[p][0];
+        auto z_ = T.lz[p];
+        const int n0 = T.nd[p][0], na = n0 - T.nl[p], lp = lr[p];
+        const int fr = lf[lp], fd = lf[ld[p]];
         const Real l2 = p ? T.lam[a]*T.lam[a] : 1.0/(T.lam[a]*T.lam[a]);
-        par_for("vet_foot_cover", DevExeSpace(), vgd_shlv[p][lu], vgd_shlv[p][lu+1] - 1,
-        KOKKOS_LAMBDA(const int c) {
-          const int r = L_(c) + sh_(L_(c)/(n*nkj));
+        Kokkos::parallel_reduce("vet_foot_cover", Kokkos::RangePolicy<>(DevExeSpace(),
+                                vgd_shlv[p][lp], vgd_shlv[p][lp+1]),
+        KOKKOS_LAMBDA(const int c, int &r2, int &r3) {
+          const int r = L_(c) + sh_(L_(c)/(n*nkj)), tc = (L_(c)/n) % nkj;
           for (int e = st_(r + a*nc1); e < st_(r + a*nc1 + 1); ++e) {
+            const int o = of_(e);
             int d, l, k, j;
-            ScShCode(D_(of_(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
-            const int m = mc_(lu,l);
+            ScShCode(D_(o), n, c3*c2, c2, 0, 0, d, l, k, j);
+            r2 = Kokkos::max(r2, Kokkos::abs(j - wb - tc % nj));
+            r3 = Kokkos::max(r3, Kokkos::abs(k - wb - tc/nj));
+            const int m = mc_(lp,l);
             if (wl_(m,k,j) != 0) {continue;}
-            const bool t = (of_(e) >= n0);
-            const int J = lg_.o(m,0) + j - wb;
-            const int g = ScOvCell(lg_.o(m,1) + k - wb, J, N2, N3)*n + d;
-            const Real sg = (q == 1 && (J < 0 || J >= N2)) ? -1.0 : 1.0;   // (as above)
-            Kokkos::atomic_add(&cv_(((p == 1 && !t) ? N3*N2*n : 0) + g),
-                               sg*wt_(e,q)*ar_(r)*(t ? 1.0 : l2));
+            const bool t = (o >= n0);
+            int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
+            // (theta runs back, as above)
+            const Real sg = (y == 1 && pol && (J < 0 || J >= N2)) ? -1.0 : 1.0;
+            ScOvPlace((o >= na && !t) ? (z_(o-na)/2) : -1, K, J);
+            const int f = t ? fr : fd, g = ScOvCell(K, J, N2/f, N3/f)*n + d;
+            Kokkos::atomic_add(&cv_(((p == 1 && !t) ? nh : 0) + g),
+                               sg*wt_(e,y)*ar_(r)*(t ? 1.0 : l2));
           }
-        });
+        }, Kokkos::Max<int>(reach[2*p]), Kokkos::Max<int>(reach[2*p+1]));
       }
       DevExeSpace().fence();
       auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv_);
-      std::copy(ch.data(), ch.data() + ng, got.begin() + q*static_cast<size_t>(ng));
+      std::copy(ch.data(), ch.data() + ng, got.begin() + y*static_cast<size_t>(ng));
     }
-    ScOvFull(G.dx2*G.dx3).Add(got, area, none, ok);
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, reach, 4, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
+    auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ag);
+    std::vector<double> area(ah.data(), ah.data() + ng);
+    const double cell = G.dx2*G.dx3*SQR(std::min(lf[lr[0]], lf[lr[1]]));
+    ScOvFull(cell).Add(got, area, none, ok[(q < 0) ? low(lu) : (vgd_nb1 + q)]);
     if (global_variable::my_rank != 0) {std::fill(got.begin(), got.end(), 0.0);}
     for (int p = 0; p < 2 && T.lam[a] > 1.0 && !pol; ++p) {
-      ScOvBeyond(G, dh, n, wb, N2, N3, 1, 1, p, reach[0] + 1, reach[1] + 1, T.lam[a],
-                 got.data() + p*(ng/2), ng, got.data(), ng);
+      const int f = lf[lr[p]];
+      ScOvBeyond(G, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p, reach[2*p] + 1,
+                 reach[2*p+1] + 1, T.lam[a], got.data() + p*nh, ng, got.data(), ng);
     }
-    ScOvFull full(G.dx2*G.dx3);
+    ScOvFull full(cell);
     full.Add(got, area, {}, any);
-    if (full.End("table " + std::to_string(a)) != ng/2) {   // (one class each)
+    const int64_t nf = full.End((q < 0) ? ("table " + std::to_string(a) +
+                                           ((lf[lu] > 1) ? ", coarser layer" : "")) :
+                                          ("interface " + std::to_string(q)));
+    if (q < 0 && nf != nh/SQR(lf[lu])) {   // (one class each)
       ScFatal("ray_foot: not every donor could be checked");
     }
   }
-  auto ch = Kokkos::create_mirror_view(cv_);
-  for (int g = 0; g < ng; ++g) {ch(g) = ok[g] ? 1.0 : 0.0;}
   if (T.check) {
-    Kokkos::deep_copy(cv_, ch);
+    Kokkos::realloc(T.cv, static_cast<size_t>(vgd_nb1 + nq)*ng);
+    auto ch = Kokkos::create_mirror_view(T.cv);
+    for (int l = 0; l < vgd_nb1 + nq; ++l) {
+      const std::vector<char> &f = ok[(l < vgd_nb1) ? low(l) : l];
+      for (int g = 0; g < ng; ++g) {ch(static_cast<size_t>(l)*ng + g) = f[g] ? 1.0 : 0.0;}
+    }
+    Kokkos::deep_copy(T.cv, ch);
     T.H.assign(2*n1*vgd_nb1*4*n, 0.0);
   } else {
     T.ar = DvceArray1D<Real>();
@@ -632,9 +769,11 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
   auto mp_ = vgd_map;
   auto m3_ = vgd_m3;
   auto lcv_ = vgd_lcv;
+  auto lz_ = T.lz[p];
   const bool rw = (so < 0), wint = vgd_wint;
   const ScOvBand bd{vgd_own, vgd_hloc, vgd_wall, rw, wb, nx2, nx3};
   const int lr = ir - indcs.is, d0 = t ? T.nd[p][0] : 0, nd = T.nd[p][t];
+  const int na = T.nd[p][0] - T.nl[p];
   DvceArray1D<int> us("vet_foot_us", nd);   // (the donors that the shell's rows read)
   for (int lv = rw ? vgd_hlv : 0; lv < (rw ? (vgd_hlv + 1) : vgd_nb1); ++lv) {
     Kokkos::deep_copy(vgd_cur, us, 0);
@@ -659,8 +798,8 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
       ScShCode(D_(d0 + o), n, c3*c2, c2, 0, 0, d, l, k, j);
       const int m = mc_(lv,l);
       for (int f = 0; f < 5; ++f) {
-        const int kk = k + ((f == 1) ? -1 : (f == 2));
-        const int jj = j + ((f == 3) ? -1 : (f == 4));
+        int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
+        if (o >= na && t == 0) {ScOvNb(lz_(o-na)/2, k, j, f, kk, jj);}
         const ScOvAt a = bd(m, kk, jj);
         if (!a.sent) {continue;}
         for (int y = 0; y < ((a.wall && wint) ? 3 : 1); ++y) {
@@ -677,6 +816,16 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn ScOvRd RadiationVet::ScOvReader
+//! \brief the device read of one intensity of the current band arrays
+
+ScOvRd RadiationVet::ScOvReader() const {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  return {{vgd_own, vgd_hloc, vgd_wall, vgd_raw, vgd_w, indcs.nx2, indcs.nx3}, vgd_i,
+          vgd_map, vgd_m3, vgd_w3, vgd_wint};
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvFoot
 //! \brief the donors' intensities and slopes of this pass's readers on shell i from shell
 //! iu (summed in the sweep, ScOvK::Foot): the swept level, its first shell from the x1
@@ -688,18 +837,25 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
   const int nkj = nx2*nx3, nj = nx2, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
-  const ScOvRd rd = ScOverlap::Rd(this, nx2, nx3);
+  const ScOvRd rd = ScOvReader();
+  auto wl_ = vgd_wall;
   auto mr_ = vgd_mrt;
   auto vi_ = vgd_i;
-  const int p = inw ? 0 : 1, n0 = T.nd[p][0];
+  const int p = inw ? 0 : 1, n0 = T.nd[p][0], na = n0 - T.nl[p];
   auto q_ = T.q;
   auto D_ = T.dl[p];
   auto mc_ = T.mc;
   const int lv = vgd_hlv;
-  // the donors' intensities and limited slopes
+  // the donors' level lu; xi: turned light at a 2:1 interface, no slopes across a wall
+  // (ScOvTable)
+  const bool gh = (i == (inw ? indcs.ie : indcs.is));
+  const int lu = gh ? (inw ? (lv + 1) : (lv - 1)) : lv;
+  const bool xi = (!inw && pmy_pack->pmesh->LayF(lu) != pmy_pack->pmesh->LayF(lv));
+  // the donors' intensities and limited slopes: the same values on every layout
   Kokkos::parallel_for("vet_foot_slope",
   ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
+    if (c >= na && c < n0) {return;}   // (across an interface: ScOvHand)
     int d, l, k, j;
     ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
     const int m = mc_(lv,l);   // (the column's block on this level)
@@ -713,33 +869,18 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       v[0] = a[0]; v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];
     } else {
       for (int f = 0; f < 5; ++f) {
-        v[f] = rd(m, d, k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)),
-                  s);
+        v[f] = rd(m, d, k + ((f == 1) ? -1 : (f == 2)),
+                  j + ((f == 3) ? -1 : (f == 4)), s);
       }
     }
-    const Real u = v[0];
-    q_(c,0) = u;
+    q_(c,0) = v[0];
     const int br = mr_.c(m,k,j,d);
-    Real sj = 0.0, sk = 0.0;
-    if (mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br && mr_.c(m,k,j-1,d) == br &&
-        mr_.c(m,k,j+1,d) == br) {
-      sk = 0.5*(v[2] - v[1]);
-      sj = 0.5*(v[4] - v[3]);
-      const Real hi = fmax(u, fmax(fmax(v[1], v[2]), fmax(v[3], v[4]))) - u;
-      const Real lo = u - fmin(u, fmin(fmin(v[1], v[2]), fmin(v[3], v[4])));
-      // (2^-50 below the bound: no round-off below zero)
-      const Real h = 0.5*(fabs(sj) + fabs(sk)), b = fmin(hi, lo)*(1.0 - 8.9e-16);
-      if (h > b) {
-        const Real f = b/h;
-        sj *= f;
-        sk *= f;
-      }
-    }
-    q_(c,1) = sj;
-    q_(c,2) = sk;
+    const bool w = (xi && c >= n0 && (wl_(m,k-1,j) != 0 || wl_(m,k+1,j) != 0 ||
+                                      wl_(m,k,j-1) != 0 || wl_(m,k,j+1) != 0));
+    ScOvSlope(v, !w && mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br &&
+                 mr_.c(m,k,j-1,d) == br && mr_.c(m,k,j+1,d) == br, q_(c,1), q_(c,2));
   });
   if (!T.check) {return;}
-  auto wl_ = vgd_wall;
   auto L_ = vgd_shl[p];
   auto st_ = T.st[p];
   auto of_ = T.of[p];
@@ -749,15 +890,39 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   // inward light of a shell (read by the shell below and by its own turned rays), 1
   // outward
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
-  const int is = indcs.is - vgd_hlv*indcs.nx1, n1 = indcs.nx1*vgd_nb1, ng = N3*N2*n;
+  const int is = indcs.is - vgd_hlv*indcs.nx1, n1 = indcs.nx1*vgd_nb1;
+  // the donors' own shell: index id on level lu; fu, fr: the donors' and the readers'
+  // lateral factors; io: the donors' flags
+  const int id = gh ? (inw ? indcs.is : indcs.ie) : iu;
+  const int fu = pmy_pack->pmesh->LayF(lu), fr = pmy_pack->pmesh->LayF(lv), Nu = N2/fu;
+  const size_t ng = static_cast<size_t>(N3)*N2*n;
+  size_t io = lv*2*ng;
+  for (size_t q = 0; q < T.fl.size(); ++q) {
+    if (gh && T.fl[q] == std::min(lu, lv)) {io = (vgd_nb1 + q)*2*ng;}
+  }
+  auto z_ = T.lz[p];
   const ScLG lg_ = vgd_lg;
   auto cv_ = T.cv;
   auto ar_ = T.ar;
   auto sh_ = T.sh;
-  DvceArray2D<Real> B("vet_foot_b", 6, n);
+  // (per row of cells, added up on the host: less round-off)
+  DvceArray3D<Real> B("vet_foot_b", 6, n, N3);
   auto x1v = pmy_pack->pcoord->x1v;
   Real mn = 0.0;
   const ScOvK ov_ = T.Get(p);
+  Kokkos::parallel_for("vet_foot_given", Kokkos::RangePolicy<>(vgd_cur, vgd_shlv[p][lu],
+                                                               vgd_shlv[p][lu+1]),
+  KOKKOS_LAMBDA(const int c) {
+    int d, m, k, j;
+    ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
+    if (ScInward(mr_.a(m,k-wb,j-wb,d)) != inw) {return;}
+    const Real ru = x1v(m,id);
+    const Real g = ru*ru*ar_(L_(c) + sh_(m))*vi_(m,d,k,j,id);
+    Kokkos::atomic_add(&B(2,d,lg_.o(m,1)+k-wb), g);
+    if (cv_(io + p*ng + ((lg_.o(m,1) + k - wb)*Nu + lg_.o(m,0) + j - wb)*n + d) > 0.5) {
+      Kokkos::atomic_add(&B(0,d,lg_.o(m,1)+k-wb), g);
+    }
+  });
   Kokkos::parallel_reduce("vet_foot_ck", Kokkos::RangePolicy<>(vgd_cur,
                           vgd_shlv[p][vgd_hlv], vgd_shlv[p][vgd_hlv+1]),
   KOKKOS_LAMBDA(const int c, Real &v) {
@@ -765,12 +930,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
     const int r0 = L_(c) + ov_.na(m,i,0);
     if (st_(r0+1) == st_(r0)) {return;}
-    const Real ru = x1v(m,iu), r = x1v(m,i), A = ar_(L_(c) + sh_(m));
-    const Real g = ru*ru*A*vi_(m,d,k,j,iu);
-    Kokkos::atomic_add(&B(2,d), g);
-    if (cv_(p*ng + ((lg_.o(m,1) + k - wb)*N2 + lg_.o(m,0) + j - wb)*n + d) > 0.5) {
-      Kokkos::atomic_add(&B(0,d), g);
-    }
+    const Real r = x1v(m,i), A = ar_(L_(c) + sh_(m));
     Real x = 0.0;
     for (int z = 0; z < ((ov_.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
     const int rz = L_(c) + ov_.na(m,i,z);
@@ -783,17 +943,26 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       y *= r*r*A;
       int dd, l, kk, jj;
       ScShCode(D_(o), n, c3*c2, c2, 0, 0, dd, l, kk, jj);
-      const int mm = mc_(lv,l);
-      Kokkos::atomic_add(&B(3 + 2*t,d), y);
-      const int gc = ScOvCell(lg_.o(mm,1) + kk - wb, lg_.o(mm,0) + jj - wb, N2, N3)*n + d;
-      if (wl_(mm,kk,jj) == 0 && cv_(((p == 1 && !t) ? ng : 0) + gc) > 0.5) {
-        Kokkos::atomic_add(&B(1 + 3*t,d), y);
+      Kokkos::atomic_add(&B(3+2*t,d,lg_.o(m,1)+k-wb), y);
+      const int mm = mc_(lv,l), f = t ? fr : fu;
+      if (wl_(mm,kk,jj) != 0) {continue;}
+      kk += lg_.o(mm,1) - wb;
+      jj += lg_.o(mm,0) - wb;
+      ScOvPlace((o >= na && !t) ? (z_(o-na)/2) : -1, kk, jj);
+      const int gc = ScOvCell(kk, jj, N2/f, N3/f)*n + d;
+      if (cv_(io + ((p == 1 && !t) ? ng : 0) + gc) > 0.5) {
+        Kokkos::atomic_add(&B(1+3*t,d,lg_.o(m,1)+k-wb), y);
       }
     }
     }
     v = fmin(v, x);
   }, Kokkos::Min<Real>(mn));
-  auto Bh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), B);
+  auto Br = Kokkos::create_mirror_view_and_copy(HostMemSpace(), B);
+  HostArray2D<Real> Bh("vet_foot_bh", 6, n);
+  for (int c = 0; c < 6*n*N3; ++c) {
+    const int a = c/(n*N3), d = (c/N3) % n;
+    Bh(a,d) += Br(a,d,c % N3);
+  }
   auto at = [&](const int cl, const int sh, const int a, const int d) -> double & {
     return T.H[((cl*n1 + sh - is)*4 + a)*n + d];
   };
@@ -815,16 +984,27 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   if (global_variable::my_rank != 0) {return;}
   auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
   double wd[2] = {0.0, 0.0}, ws[2] = {0.0, 0.0}, wl = 0.0, sh[2] = {0.0, 0.0};
-  int np = 0;
+  double wi = 0.0, si[2] = {0.0, 0.0};   // (at 2:1 interfaces)
+  int np = 0, ni = 0;
   for (int l = vray_icut + 1; l < n1 - 1; ++l) {
     double dl = 0.0, lt = 0.0;
     for (int cl = 0; cl < 2; ++cl) {
       double s[4] = {0.0, 0.0, 0.0, 0.0};
+      const bool x = (l + cl) % indcs.nx1 == 0 &&
+                     std::count(T.fl.begin(), T.fl.end(), (l + cl)/indcs.nx1 - 1) > 0;
       for (int d = 0; d < n; ++d) {
         const double *b = &S[((cl*n1 + l)*4)*n + d];
         for (int a = 0; a < 4; ++a) {s[a] += dh(d,3)*b[a*n];}
-        if (b[0] > 0.0) {wd[cl] = fmax(wd[cl], fabs(b[n]/b[0] - 1.0)); ++np;}
+        if (!(b[0] > 0.0)) {continue;}
+        const double e = fabs(b[n]/b[0] - 1.0);
+        wd[cl] = fmax(wd[cl], e);
+        ++np;
+        if (x) {
+          wi = fmax(wi, e);
+          ++ni;
+        }
       }
+      for (int a = 0; a < (x ? 2 : 0); ++a) {si[a] += s[2*a];}
       ws[cl] = fmax(ws[cl], fabs(s[3]/s[2] - 1.0));
       sh[cl] += s[0]/s[2]/(n1 - 2 - vray_icut);
       dl += (cl ? 1.0 : -1.0)*(s[3] - s[2]);
@@ -836,6 +1016,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
             << wd[1] << " (" << np << " pairs, " << sh[0] << " | " << sh[1]
             << " of the light; the rest crosses a wedge wall); all directions with the "
             << "walls " << ws[0] << " | " << ws[1] << ", net L " << wl
+            << "; at 2:1 interfaces " << wi << " (" << ni << " pairs, "
+            << ((ni > 0) ? si[0]/si[1] : 0.0) << " of the light)"
             << "; min I before the guard (all sweeps) " << T.mn << std::endl;
 }
 

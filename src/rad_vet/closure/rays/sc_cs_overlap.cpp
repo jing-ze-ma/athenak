@@ -324,7 +324,7 @@ void RadiationVet::ScCsOvTable() {
   std::vector<double> r;
   for (int i = indcs.is; i <= indcs.ie; ++i) {r.push_back(x1h(0,i));}
   T.Ratios(r, std::vector<int>(nmb, 0), indcs.nx1, indcs.is, x1h.extent_int(1),
-           0.5*M_PI/N, std::vector<int>(nmb, 0), nc1);
+           0.5*M_PI/N, {1}, std::vector<int>(nmb, 0), nc1);
   std::vector<int> ka;
   std::vector<double> la;
   for (size_t a = 0; a < T.lam.size(); ++a) {
