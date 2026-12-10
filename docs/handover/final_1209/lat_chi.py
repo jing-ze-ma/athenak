@@ -65,14 +65,8 @@ def interp(q, ok, oj, per):   # (plain, the rays') chi at offsets ok, oj from th
     return lin, np.where(c.max(0) > 4*c.min(0), lin, np.exp((w*np.log(c)).sum(0)))
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('dump')
-    ap.add_argument('--vett', required=True)
-    ap.add_argument('--table')
-    ap.add_argument('--grid')
-    a = ap.parse_args()
+def load(a):
+    """dump, deck, table, x1 faces, lateral factor per shell, units of the arguments a"""
     sys.path.insert(0, a.vett)
     import vett
     deck = header_deck(a.dump, vett)
@@ -116,15 +110,27 @@ def main():
     f = np.ones(n1, int)   # (a layered mesh: each shell on its own cells)
     for q in h.get('_rows', []):
         f[q['i0']:q['i0'] + q['dens'].shape[2]] = q['f']
-    per = [me.get('ix%d_bc' % d) == 'periodic' for d in (3, 2)]
     tu, du, ku = [float(rv.get(k, 1)) for k in ('temp_unit_kelvin', 'rho_unit_cgs',
                                                 'kappa_unit')]
     if 'temp_unit_kelvin' not in rv:
         sys.exit('FATAL: no temp_unit_kelvin in the deck')
     gm1 = float(hy['gamma']) - 1
-    print('dump %s cycle %d time %.6e\ntable %s md5 ok\nx1 faces: %s; gamma - 1 %.6f, '
-          'temp_unit_kelvin %.10e; periodic x3, x2: %s' %
-          (a.dump, h['cycle'], h['time'], path, src, gm1, tu, per))
+    print('table %s md5 ok\nx1 faces: %s' % (path, src))
+    return h, deck, tab, rf, f, tu, du, ku, gm1
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('dump')
+    ap.add_argument('--vett', required=True)
+    ap.add_argument('--table')
+    ap.add_argument('--grid')
+    a = ap.parse_args()
+    h, deck, tab, rf, f, tu, du, ku, gm1 = load(a)
+    n1, per = len(rf) - 1, [deck['mesh'].get('ix%d_bc' % d) == 'periodic' for d in (3, 2)]
+    print('dump %s cycle %d time %.6e; gamma - 1 %.6f, temp_unit_kelvin %.10e; periodic x3, '
+          'x2: %s' % (a.dump, h['cycle'], h['time'], gm1, tu, per))
     res, cm, out = [], np.zeros(n1), 0
     off = (.125, .375, .625, .875)
     for i in range(n1):
