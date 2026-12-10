@@ -1,0 +1,2 @@
+runs/off                   s/cycle 5.2293 | lin. iterations/cycle 117.48 solves 10.41 | fit: 5.0486 + 0.00154 s per iteration | retries 0 limited [('34', '2')]
+runs/on                    s/cycle 5.3351 | lin. iterations/cycle 123.03 solves 10.90 | fit: -2.4482 + 0.06326 s per iteration | retries 0 limited [('32', '2')]
