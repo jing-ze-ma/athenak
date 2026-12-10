@@ -1,0 +1,24 @@
+
+<output21>
+file_type = bin
+variable = hydro_w
+id = cw
+dcycle = 1
+
+<output22>
+file_type = bin
+variable = vet
+id = cv
+dcycle = 1
+
+<output23>
+file_type = bin
+variable = vet_vsc
+id = cj
+dcycle = 1
+
+<output24>
+file_type = bin
+variable = vet_gw
+id = cg
+dcycle = 1
