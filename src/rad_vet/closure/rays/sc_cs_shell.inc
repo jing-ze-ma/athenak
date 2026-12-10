@@ -103,8 +103,8 @@
             const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
-            iv = ScSegFinish(acc, rdi, fC, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
-                             ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
+            iv = ScSegFinish(acc, rdi, rdi, fC, ok, iu, k, j, i, ivu, ivu, chu, su, ch0,
+                             s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                              idd, nullptr, gc, gs);
           }
         }

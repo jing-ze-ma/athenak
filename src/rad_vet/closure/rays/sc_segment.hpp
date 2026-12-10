@@ -154,12 +154,13 @@ Real VetSegFaceI(const Real iu, const Real su, const Real s0, const Real hu,
   VetSegW(hu, ex, w0, wu);
   return iu*ex + wu*su + w0*sf;
 }
-// intensity at the cell centre from I_u, split segment; ifc (if given) gets the face I
+// intensity at the cell centre from I_u, split segment; ifc (if given) gets the face I;
+// ig: I_u at S_u's own foot, for gb (a foot of I alone would be multiplied by hu)
 KOKKOS_INLINE_FUNCTION
-Real VetSegSplit(const Real iu, const Real su, const Real s0, const Real hu,
-                 const Real h0, const int emit, Real *ifc = nullptr,
+Real VetSegSplit(const Real iu, const Real ig, const Real su, const Real s0,
+                 const Real hu, const Real h0, const int emit, Real *ifc = nullptr,
                  const Real suu = -1.0, const Real sdd = -1.0) {
-  const Real sf = VetSegFace(iu, su, s0, hu, h0, emit, suu);
+  const Real sf = VetSegFace(ig, su, s0, hu, h0, emit, suu);
   Real exu, w0u, wuu, ex0, w00, wu0;
   VetSegW(hu, exu, w0u, wuu);
   VetSegW(h0, ex0, w00, wu0);
