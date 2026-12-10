@@ -1,0 +1,45 @@
+m35mms.hydro_w.00441.bin cycle 157891 t 7.97615e+05 s  336 x 256 x 256  opacity form arithmetic, face_pressure_lat mean (not named)  a with D = the dump
+
+BY SHELL-MEAN DEPTH
+                                      cells  of all% sum/force%   sum/g%   rms/g% worst1%/g%  share%  dPhi%
+depth 0.001 - 0.01                   327680    1.488     +0.119   +0.029    0.179      0.70     8.8   0.58
+depth 0.01 - 0.1                     458752    2.083     +0.444   +0.137    0.807      0.75    59.7   0.90
+depth 0.1 - 1                        393216    1.786     +0.797   +0.319    1.568      5.59    21.7   1.72
+depth 1 - 10                         589824    2.679     +0.388   +0.195    2.080      9.81    32.0   3.69
+depth 10 - 30                        327680    1.488     +0.002   +0.001    0.259      2.82    11.5   4.07
+depth 30 - 100                       524288    2.381     -0.001   -0.000    0.075      0.38     9.3   3.83
+depth 100 - 1000                    1769472    8.036     +0.003   +0.002    0.275      1.01    14.2   3.34
+depth 1000 - 10000                  4325376   19.643     +0.000   +0.000    0.132      1.05    18.5   0.68
+depth 10000 - 1e+06                 6619136   30.060     +0.001   +0.000    0.246      0.67    17.7   0.40
+depth 0.1 - 30                      1310720    5.952     +0.142   +0.072    1.228      7.40    28.0   3.02
+depth 0.01 - 1000                   4063232   18.452     +0.006   +0.004    0.351      3.66     3.7   2.82
+
+CELLS AT A CLIFF, column's own depth 0.01 - 1e4 (band: 36.0 % of all cells)
+last column: their missing force in % of the whole force at own depth 0.1 - 30
+                                      cells  of all% sum/force%   sum/g%   rms/g% worst1%/g%  share%  dPhi%
+all cells of the band               7923035   35.981     +0.001   +0.001    0.162      2.26     5.9   1.70  +0.3536
+own depth 0.1 - 30                  1105092    5.019     +0.108   +0.062    1.153      6.90    27.7   3.62  +0.1077
+  > 3 beside < 0.3, thin gas outside: in 2.00 % of the columns
+    opaque cell                        1312    0.006    +11.530   +8.406   19.354     77.50    19.1   9.00  +0.0242
+      at depth 0.01 - 30               1309    0.006    +11.544   +8.427   19.382     77.50    19.1   9.00  +0.0242
+      at depth 30 - 1000                  3    0.000     +3.304   +1.320    1.357      1.70    40.8   4.17  +0.0000
+                                    depth 10 | 50 | 90 % of them: 1.91 | 2.81 | 4.87;  F/Phi (force-weighted) 0.885
+    thin cell                          1312    0.006    -15.017   -5.275    7.172     22.26     3.5  14.34  -0.0016
+      at depth 0.01 - 30               1309    0.006    -14.920   -5.253    7.155     22.26     3.6  14.32  -0.0016
+      at depth 30 - 1000                  3    0.000    -68.747  -10.488   10.519     11.42    35.1  47.43  -0.0000
+                                    depth 10 | 50 | 90 % of them: 0.119 | 0.496 | 1.75;  F/Phi (force-weighted) 1.150
+  > 3 beside < 0.3, thin gas inside: in 0.00 % of the columns
+    opaque cell                           0
+    thin cell                             0
+  > 1 beside < 0.1, thin gas outside: in 4.02 % of the columns
+    opaque cell                        2636    0.012    +18.932  +13.428   19.702     55.03    15.4   5.84  +0.0364
+      at depth 0.01 - 30               2636    0.012    +18.932  +13.428   19.702     55.03    15.4   5.84  +0.0364
+                                    depth 10 | 50 | 90 % of them: 0.654 | 0.9 | 1.55;  F/Phi (force-weighted) 0.811
+    thin cell                          2636    0.012    -14.777   -4.515    7.106     21.37     4.6   7.28  -0.0011
+      at depth 0.01 - 30               2636    0.012    -14.777   -4.515    7.106     21.37     4.6   7.28  -0.0011
+                                    depth 10 | 50 | 90 % of them: 0.0445 | 0.117 | 0.346;  F/Phi (force-weighted) 1.148
+  > 1 beside < 0.1, thin gas inside: in 0.00 % of the columns
+    opaque cell                           0
+    thin cell                             0
+
+LEFT OUT: cells whose F the flux cap or the L_z ring changed are counted as they are; the lateral force.
