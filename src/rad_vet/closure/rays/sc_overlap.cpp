@@ -290,6 +290,9 @@ void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int wb, const int
   DvceArray2D<Real> s("vet_foot_bey", 3, mu + N3*N2);   // (the shell before's, turned)
   ScOvShell gs, us;
   ScOvBuild b(1, nc, 1, na);
+  // (donors over a pole or past the band's end are missing.  The outline of the shell
+  // before: facets with their centre at the edge, so corners and chords this far inside)
+  b.rim = 1.0 - 0.5*fu*fu*(G.dx2*G.dx2 + G.dx3*G.dx3);
   b.Tables({0}, {lam});
   const Real l2 = p ? lam*lam : 1.0/(lam*lam);
   for (int d = global_variable::my_rank; d < n; d += global_variable::nranks) {

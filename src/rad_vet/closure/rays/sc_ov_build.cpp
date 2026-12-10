@@ -203,7 +203,7 @@ struct OvRow {
   // reader c of pass p at the ratio l; false: to be made with ScDd
   KOKKOS_INLINE_FUNCTION
   bool Make(const ScOvShell &gc, const ScOvShell &gu, const int c, const int p,
-            const double l) {
+            const double l, const double rim) {
     constexpr bool dbl = (sizeof(T) == sizeof(double));
     if (l == 1.0) {   // (the same shell: every cell from itself)
       R[0] = {c, 0, {1.0, 0.0, 0.0}};
@@ -221,7 +221,14 @@ struct OvRow {
       OvAdd(m, X, 1.0);
     }
     Over(gc, gu, gu, c, rc, p, ru, ru, 0, m.a, 0, false);
-    if (p == 1 && !edge && !full) {
+    double far = 0.0;   // (the reader's farthest corner from the axis, squared)
+    for (int a = gc.ps(c); rim > 0.0 && a < gc.ps(c+1); ++a) {
+      for (int e = 0; e < 4; ++e) {
+        const double x = gc.P(gc.pc(a,e),0), y = gc.P(gc.pc(a,e),1);
+        far = fmax(far, (x*x + y*y)*rc*rc);
+      }
+    }
+    if (p == 1 && !edge && !full && far >= rim*ru*ru) {
       const bool rest = (OvD(T(1.0) - sum) > (dbl ? 1.0e-14 : 1.0e-26));
       if (rest || dbl) {Over(gc, gc, gu, c, rc, 0, rc, ru, 1, m.a, n, !rest);}
     }
@@ -229,16 +236,18 @@ struct OvRow {
   }
 };
 
-// a made row in the place o of the portion, scaled to the sum 1; its entries, or < 0
+// a made row in the place o of the portion (unit: scaled to the sum 1); its entries, or < 0
 template <class T, int ME>
 KOKKOS_INLINE_FUNCTION
 int OvKeep(const OvRow<T, ME> &r, const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
            const int nx, const int n, const int d, const int o,
-           const DvceArray1D<int> &uo, const DvceArray2D<Real> &wo, Real &cov) {
+           const DvceArray1D<int> &uo, const DvceArray2D<Real> &wo, const bool unit,
+           Real &cov) {
   if (r.full) {return -2;}
   cov = fmax(cov, fabs(OvD(r.sum - T(1.0))));
   Real s = 0.0;
   for (int i = 0; i < r.n; ++i) {s += r.R[i].w[0];}
+  if (!unit) {s = 1.0;}
   for (int i = 0; i < r.n; ++i) {
     const int x = r.R[i].t ? mc(r.R[i].u) : mu(r.R[i].u);
     if (x < 0) {return -3;}
@@ -355,6 +364,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
   ScOvFit(wo, nw*ME, 3);
   const auto ct_ = ct, so_ = so, ls_ = ls, uo_ = uo, ka_ = ka, st_ = st0, pos_ = pos;
   const auto wo_ = wo;
+  const double rim_ = rim;
   const auto lm_ = lm;
   // ct: a row's entries, or -1: to be made with ScDd, -2: too long, -3: a donor is not at
   // hand
@@ -365,8 +375,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     ct_(y) = 0;
     if (c < 0 || gc.br(c) != p) {return;}
     OvRow<double, ME> r;
-    ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr)) ?
-             OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, v) : -1;
+    ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr), rim_) ?
+             OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, rim_ == 0.0, v) : -1;
   }, Kokkos::Max<Real>(c1));
   int nf = 0;
   Kokkos::parallel_scan("vet_ov_fine", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
@@ -380,8 +390,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     KOKKOS_LAMBDA(const int l, Real &v) {
       const int y = ls_(l), x = x0 + y;
       OvRow<ScDd, ME> r;
-      r.Make(gc, gu, rd(x % nr), p, lm_(x/nr));
-      ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, v);
+      r.Make(gc, gu, rd(x % nr), p, lm_(x/nr), rim_);
+      ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, rim_ == 0.0, v);
     }, Kokkos::Max<Real>(c2));
   }
   int low = 0, top = 0, nz = 0, sum = 0;
