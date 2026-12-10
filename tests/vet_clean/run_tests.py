@@ -12,7 +12,6 @@ ref/references.json; see README.md for what each test checks and why.
 import argparse
 import concurrent.futures as cf
 import copy
-import glob
 import json
 import os
 import re
@@ -2861,18 +2860,30 @@ def t_star_wave(c):
     return out
 
 
+def cone_max(d, c_light):
+    """max |F|/(c E) of the radiation dumps of run directory d."""
+    m = 0.0
+    for f in vett.bins(d, 'vet'):
+        v = vett.read_bin(f)
+        for r in v.get('_rows', [v]):   # (a layered mesh: its rows)
+            f2 = r['vet_f1']**2 + r['vet_f2']**2 + r['vet_f3']**2
+            m = max(m, float((np.sqrt(f2)/(c_light*r['vet_e'])).max()))
+    return m
+
+
+def cone_cuts(log):
+    """the cell-solves flux_cone has cut (the report at the end of the run)."""
+    r = re.search(r'flux_cone: cell-solves cut=(\d+)', log)
+    return int(r.group(1)) if r else 0
+
+
 def star_clumpy(c, sub, over):
     """star_small with a random density factor 0.5 .. 1.5 in every cell, 3 cycles -> (run
     directory, max |F|/(c E) of its dumps)."""
     d = star_run(c, sub, dict({'problem/star_ic_profile_amp': 1.0,
                                'problem/star_ic_profile_rho_thr': 1e-16, 'time/nlim': 3,
                                'output2/dcycle': 1, 'output3/dcycle': 1}, **over))
-    fmax = 0.0
-    for f in sorted(glob.glob(os.path.join(d, 'bin', '*.vet.*.bin'))):
-        v = vett.read_bin(f)
-        f2 = v['vet_f1']**2 + v['vet_f2']**2 + v['vet_f3']**2
-        fmax = max(fmax, float((np.sqrt(f2)/(2.99792458e10*v['vet_e'])).max()))
-    return d, fmax
+    return d, cone_max(d, 2.99792458e10)
 
 
 def t_flux_cone(c):
@@ -2947,6 +2958,9 @@ def t_lz_return(c):
     cells of chi_T dx1 < 1): the drifts of energy, mass and the L_z of gas + radiation
     (dLz_gr: the wrong sign of the moved L_z gives 1e-4, which the ledger in Lz_tot hides),
     moved = 1 where the NOTE of cycle 10 has a rate other than 0.
+    _cone: thinner gas and a narrower thin share, so that flux_cone cuts other cells of the
+    same shells (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
+    drifts with both.
     The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
     cuts (ring: 3e4)."""
     k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
@@ -2954,16 +2968,26 @@ def t_lz_return(c):
     heavy = {'problem/gas_rho': 1e2, 'problem/gas_rot': 0.1, 'rad_vet/kappa_s': 2e-2,
              'rad_vet/kappa_p': 1e-2}
     out, logs = {}, []
-    for g, o in (('sp', {}), ('cs', heavy)):
-        d = c.run('shell_%s.athinput' % g, g, dict(k, **o))
-        out.update({g + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
+    thin = {'output1/dcycle': 1, 'rad_vet/kappa_s': 1e-3, 'rad_vet/implicit_cfl': 20.0,
+            'rad_vet/closure_w_c0': 0.05, 'rad_vet/closure_w_c1': 1.0}
+    lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
+           'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
+           'mesh/ox2_bc': 'periodic'}
+    cthin = {'rad_vet/kappa_p': 5e-4, 'rad_vet/closure_w_c0': 0.2,
+             'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
+    for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy), ('sp', 'sp_cone', thin),
+                    ('sp', 'lay_cone', dict(thin, **lay)),
+                    ('cs', 'cs_cone', dict(heavy, **dict(thin, **cthin)))):
+        d = c.run('shell_%s.athinput' % g, n, dict(k, **o))
+        out.update({n + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
         r = re.search(r'NOTE cycle 10: .*lz_return = star .* whole gas at (\S+)', logs[-1])
-        out[g + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
+        out[n + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
+        if n.endswith('_cone'):
+            out.update({n + '_cut': cone_cuts(logs[-1]), n + '_fmax': cone_max(d, 10.0)})
     d, out['fmax'] = star_clumpy(c, 'star', {'rad_vet/lz_return': 'star'})
     logs.append(open(os.path.join(d, 'run.log')).read())
-    r = re.search(r'flux_cone: cell-solves cut=(\d+)', logs[-1])
-    out['cut'] = int(r.group(1)) if r else 0
+    out['cut'] = cone_cuts(logs[-1])
     out['warnings'] = sum(vett.warnings(q) for q in logs)
     return out
 

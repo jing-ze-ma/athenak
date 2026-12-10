@@ -895,8 +895,13 @@
  "lz_return": {
   "_about": "lz_return = star: closed rotating shells with a thin share (sp, cs): E, M and the L_z of gas + radiation (cs: 1e-12 also with ring), L_z really moved; clumpy star: |F| <= c E, hardly a cell left for flux_cone (ring: 3e4)",
   "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz_gr": 1e-13, "cs_dE": 1e-13, "cs_dM": 1e-13,
-          "cs_dLz_gr": 1e-11, "fmax": 1.000000000001, "cut": 100},
-  "equal": {"sp_moved": 1, "cs_moved": 1, "warnings": 0}
+          "cs_dLz_gr": 1e-11, "fmax": 1.000000000001, "cut": 100,
+          "sp_cone_dE": 1e-13, "sp_cone_dM": 1e-13, "sp_cone_dLz_gr": 1e-13, "sp_cone_fmax": 1.000000000001,
+          "lay_cone_dE": 1e-13, "lay_cone_dM": 1e-13, "lay_cone_dLz_gr": 1e-13, "lay_cone_fmax": 1.000000000001,
+          "cs_cone_dE": 1e-13, "cs_cone_dM": 1e-13, "cs_cone_dLz_gr": 1e-13, "cs_cone_fmax": 1.000000000001},
+  "min": {"sp_cone_cut": 1, "lay_cone_cut": 1, "cs_cone_cut": 1},
+  "equal": {"sp_moved": 1, "cs_moved": 1, "sp_cone_moved": 1, "lay_cone_moved": 1,
+            "cs_cone_moved": 1, "warnings": 0}
  },
  "star_cs_ring": {
   "equal": {
