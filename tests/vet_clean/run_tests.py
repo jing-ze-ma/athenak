@@ -462,7 +462,8 @@ def t_advect_face(c):
 
 def t_x1_step(c):
     """2:1 steps of dr (as the BSG's) in an opaque isentropic layer (rh_thick, gamma 4/3:
-    gas and radiation on one adiabat), moved by xi = v1 t << dr: K = (p + E/3)/rho^(4/3)
+    gas and radiation on one adiabat; rh_balance: at rest on the grid, else a sound pulse
+    from the floor crosses the steps), moved by xi = v1 t << dr: K = (p + E/3)/rho^(4/3)
     stays uniform.  dK: the x2 wave of ln K per xi rho g/(p + E/3), summed over dr around
     the steps; its order from 48 to 96 cells; step: its largest value in the cells at the
     steps.  (The plain mean of the cells' E at the step faces: order 1.0, step 0.15.)"""
@@ -473,6 +474,7 @@ def t_x1_step(c):
              'mesh/f_stretch_r_p_amp': -2.0/3.0, 'mesh/f_stretch_r_p_xa': 0.1875,
              'mesh/f_stretch_r_p_xb': 0.6875, 'mesh/f_stretch_r_p_w': 1e-12,
              'hydro/gamma': 4.0/3.0, 'problem/rh_seed': 1e4, 'time/tlim': 2e3,
+             'problem/rh_balance': 'true',
              'rad_vet/advect_face': 'hydro', 'output3/file_type': 'bin',
              'output3/bin_double': 'true', 'output3/variable': 'vet', 'output3/dt': 2e3}
         o.update({'rad_vet/kappa_' + q: 53.3 for q in 'pef'})
