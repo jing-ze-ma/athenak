@@ -37,12 +37,14 @@
 namespace radvet {
 
 namespace {
-struct Poly {int n = 0; double x[24], y[24];};
+// (long double: the nearly edge-on cells' areas to round-off)
+using Ldb = long double;
+struct Poly {int n = 0; Ldb x[24], y[24];};
 
-void Mom(const Poly &p, double &a, double &mx, double &my) {
+void Mom(const Poly &p, Ldb &a, Ldb &mx, Ldb &my) {
   a = mx = my = 0.0;
   for (int e = 2; e < p.n; ++e) {
-    const double t = 0.5*((p.x[e-1] - p.x[0])*(p.y[e] - p.y[0])
+    const Ldb t = 0.5*((p.x[e-1] - p.x[0])*(p.y[e] - p.y[0])
                           - (p.x[e] - p.x[0])*(p.y[e-1] - p.y[0]));
     a += t;
     mx += t*(p.x[0] + p.x[e-1] + p.x[e])/3.0;
@@ -54,15 +56,15 @@ void Mom(const Poly &p, double &a, double &mx, double &my) {
 Poly Clip(Poly p, const Poly &c) {
   for (int e = 0; e < c.n && p.n > 0; ++e) {
     const int f = (e + 1) % c.n;
-    const double ex = c.x[f] - c.x[e], ey = c.y[f] - c.y[e];
+    const Ldb ex = c.x[f] - c.x[e], ey = c.y[f] - c.y[e];
     Poly o;
     for (int a = 0; a < p.n; ++a) {
       const int b = (a + 1) % p.n;
-      const double sa = ex*(p.y[a] - c.y[e]) - ey*(p.x[a] - c.x[e]);
-      const double sb = ex*(p.y[b] - c.y[e]) - ey*(p.x[b] - c.x[e]);
+      const Ldb sa = ex*(p.y[a] - c.y[e]) - ey*(p.x[a] - c.x[e]);
+      const Ldb sb = ex*(p.y[b] - c.y[e]) - ey*(p.x[b] - c.x[e]);
       if (sa >= 0.0) {o.x[o.n] = p.x[a]; o.y[o.n++] = p.y[a];}
       if ((sa >= 0.0) != (sb >= 0.0)) {
-        const double t = sa/(sa - sb);
+        const Ldb t = sa/(sa - sb);
         o.x[o.n] = p.x[a] + t*(p.x[b] - p.x[a]);
         o.y[o.n++] = p.y[a] + t*(p.y[b] - p.y[a]);
       }
@@ -75,51 +77,51 @@ Poly Clip(Poly p, const Poly &c) {
 // one block's facets on the unit shell for one direction; k, j are band indices
 struct Facets {
   int w, n2, n3;
-  double th0, ph0, dt, dp, n[3], a[3], b[3];
-  std::vector<double> sf, cf, sp, cp, st, ct, sc, cc;
-  Facets(const int w_, const int n2_, const int n3_, const double th, const double ph,
-         const double dt_, const double dp_, const int jg, const int kg)
+  Ldb th0, ph0, dt, dp, n[3], a[3], b[3];
+  std::vector<Ldb> sf, cf, sp, cp, st, ct, sc, cc;
+  Facets(const int w_, const int n2_, const int n3_, const Ldb th, const Ldb ph,
+         const Ldb dt_, const Ldb dp_, const int jg, const int kg)
       : w(w_), n2(n2_), n3(n3_), th0(th + jg*dt_), ph0(ph + kg*dp_), dt(dt_), dp(dp_) {
     // (angles from the mesh's corner and the global index: the same on every layout)
     for (int j = -w; j <= n2 + w; ++j) {
-      sf.push_back(sin(th + (jg + j)*dt)/(cos(0.5*dt)*cos(0.5*dp)));
-      cf.push_back(cos(th + (jg + j)*dt)/cos(0.5*dt));
-      st.push_back(sin(th + (jg + j + 0.5)*dt)); ct.push_back(cos(th + (jg + j + 0.5)*dt));
+      sf.push_back(std::sin(th + (jg + j)*dt)/(std::cos(0.5*dt)*std::cos(0.5*dp)));
+      cf.push_back(std::cos(th + (jg + j)*dt)/std::cos(0.5*dt));
+      st.push_back(std::sin(th + (jg + j + 0.5)*dt)); ct.push_back(std::cos(th + (jg + j + 0.5)*dt));
     }
     for (int k = -w; k <= n3 + w; ++k) {
-      sp.push_back(sin(ph + (kg + k)*dp)); cp.push_back(cos(ph + (kg + k)*dp));
-      sc.push_back(sin(ph + (kg + k + 0.5)*dp)); cc.push_back(cos(ph + (kg + k + 0.5)*dp));
+      sp.push_back(std::sin(ph + (kg + k)*dp)); cp.push_back(std::cos(ph + (kg + k)*dp));
+      sc.push_back(std::sin(ph + (kg + k + 0.5)*dp)); cc.push_back(std::cos(ph + (kg + k + 0.5)*dp));
     }
   }
   bool In(const int k, const int j) const {
     return k >= 0 && k < n3 + 2*w && j >= 0 && j < n2 + 2*w;
   }
-  void Dir(const double x, const double y, const double z) {
+  void Dir(const Ldb x, const Ldb y, const Ldb z) {
     n[0] = x; n[1] = y; n[2] = z;
-    const bool zh = fabs(z) < 0.9;
-    const double u0 = zh ? -y : 0.0, u1 = zh ? x : -z, u2 = zh ? 0.0 : y;
-    const double s = 1.0/sqrt(u0*u0 + u1*u1 + u2*u2);
+    const bool zh = std::fabs(z) < 0.9;
+    const Ldb u0 = zh ? -y : 0.0, u1 = zh ? x : -z, u2 = zh ? 0.0 : y;
+    const Ldb s = 1.0/std::sqrt(u0*u0 + u1*u1 + u2*u2);
     a[0] = u0*s; a[1] = u1*s; a[2] = u2*s;
     b[0] = y*a[2] - z*a[1]; b[1] = z*a[0] - x*a[2]; b[2] = x*a[1] - y*a[0];
   }
-  double Mu(const int k, const int j) const {
+  Ldb Mu(const int k, const int j) const {
     return n[0]*st[j]*cc[k] + n[1]*st[j]*sc[k] + n[2]*ct[j];
   }
-  void Cen(const int k, const int j, const double r, double &x, double &y) const {
-    const double X = st[j]*cc[k], Y = st[j]*sc[k], Z = ct[j];
+  void Cen(const int k, const int j, const Ldb r, Ldb &x, Ldb &y) const {
+    const Ldb X = st[j]*cc[k], Y = st[j]*sc[k], Z = ct[j];
     x = r*(a[0]*X + a[1]*Y + a[2]*Z); y = r*(b[0]*X + b[1]*Y + b[2]*Z);
   }
-  Poly Tile(const int k, const int j, const double r, const double ox,
-            const double oy, bool *rev = nullptr) const {
+  Poly Tile(const int k, const int j, const Ldb r, const Ldb ox,
+            const Ldb oy, bool *rev = nullptr) const {
     Poly p;
     p.n = 4;
     for (int e = 0; e < 4; ++e) {
       const int kk = k + (e >= 2), jj = j + (e == 1 || e == 2);
-      const double X = sf[jj]*cp[kk], Y = sf[jj]*sp[kk], Z = cf[jj];
+      const Ldb X = sf[jj]*cp[kk], Y = sf[jj]*sp[kk], Z = cf[jj];
       p.x[e] = r*(a[0]*X + a[1]*Y + a[2]*Z) - ox;
       p.y[e] = r*(b[0]*X + b[1]*Y + b[2]*Z) - oy;
     }
-    double A, mx, my;
+    Ldb A, mx, my;
     Mom(p, A, mx, my);
     if (rev != nullptr) {*rev = (A < 0.0);}
     if (A < 0.0) {
@@ -130,11 +132,11 @@ struct Facets {
   }
 };
 
-struct Hit {int k, j; Poly p; double a, x, y;};
+struct Hit {int k, j; Poly p; Ldb a, x, y;};
 
 // the facets of branch s (1 out, 0 in) on radius r over polygon c about (ox, oy)
-void Over(const Facets &g, const Poly &c, const double r, const int s, const double ox,
-          const double oy, const int wide, std::vector<Hit> &H) {
+void Over(const Facets &g, const Poly &c, const Ldb r, const int s, const Ldb ox,
+          const Ldb oy, const int wide, std::vector<Hit> &H) {
   static std::vector<int> st, seen;
   static std::vector<int> mark;
   static int stamp = 0;
@@ -145,19 +147,19 @@ void Over(const Facets &g, const Poly &c, const double r, const int s, const dou
   }
   ++stamp;
   H.clear(); st.clear();
-  double x = ox, y = oy, p2 = x*x + y*y;
+  Ldb x = ox, y = oy, p2 = x*x + y*y;
   if (p2 > r*r*0.999999) {
-    const double q = r*0.9999995/sqrt(p2);
+    const Ldb q = r*0.9999995/std::sqrt(p2);
     x *= q; y *= q; p2 = x*x + y*y;
   }
-  const double h = (s ? 1.0 : -1.0)*sqrt(fmax(r*r - p2, 0.0));
-  double v[3];
+  const Ldb h = (s ? 1.0 : -1.0)*std::sqrt(std::fmax(r*r - p2, 0.0L));
+  Ldb v[3];
   for (int q = 0; q < 3; ++q) {v[q] = x*g.a[q] + y*g.b[q] + h*g.n[q];}
-  const double th = acos(fmin(fmax(v[2]/r, -1.0), 1.0));
-  double ph = atan2(v[1], v[0]) - (g.ph0 + 0.5*g.n3*g.dp);
-  ph -= 2.0*M_PI*floor((ph + M_PI)/(2.0*M_PI));
-  const int j0 = static_cast<int>(floor((th - g.th0)/g.dt - 0.5)) + g.w;
-  const int k0 = static_cast<int>(floor(ph/g.dp + 0.5*g.n3 - 0.5)) + g.w;
+  const Ldb th = std::acos(std::fmin(std::fmax(v[2]/r, -1.0L), 1.0L));
+  Ldb ph = std::atan2(v[1], v[0]) - (g.ph0 + 0.5*g.n3*g.dp);
+  ph -= 2.0*M_PI*std::floor((ph + M_PI)/(2.0*M_PI));
+  const int j0 = static_cast<int>(std::floor((th - g.th0)/g.dt - 0.5)) + g.w;
+  const int k0 = static_cast<int>(std::floor(ph/g.dp + 0.5*g.n3 - 0.5)) + g.w;
   auto push = [&](const int k, const int j) {
     if (!g.In(k,j) || mark[k*c2 + j] == stamp) {return;}
     mark[k*c2 + j] = stamp;
@@ -166,22 +168,22 @@ void Over(const Facets &g, const Poly &c, const double r, const int s, const dou
   for (int p = -wide; p <= wide + 1; ++p) {
     for (int q = -wide; q <= wide + 1; ++q) {push(k0 + p, j0 + q);}
   }
-  double c0 = 1e99, c1 = -1e99, d0 = 1e99, d1 = -1e99;
+  Ldb c0 = 1e99L, c1 = -1e99, d0 = 1e99L, d1 = -1e99;
   for (int e = 0; e < c.n; ++e) {
-    c0 = fmin(c0, c.x[e]); c1 = fmax(c1, c.x[e]);
-    d0 = fmin(d0, c.y[e]); d1 = fmax(d1, c.y[e]);
+    c0 = std::fmin(c0, c.x[e]); c1 = std::fmax(c1, c.x[e]);
+    d0 = std::fmin(d0, c.y[e]); d1 = std::fmax(d1, c.y[e]);
   }
   while (!st.empty()) {
     const int q = st.back();
     st.pop_back();
     Hit t;
     t.k = q/c2; t.j = q % c2;
-    if (ScInward(g.Mu(t.k,t.j)) != (s == 0)) {continue;}
+    if (ScInward(static_cast<Real>(g.Mu(t.k,t.j))) != (s == 0)) {continue;}
     const Poly f = g.Tile(t.k, t.j, r, ox, oy);
-    double a0 = 1e99, a1 = -1e99, b0 = 1e99, b1 = -1e99;
+    Ldb a0 = 1e99L, a1 = -1e99, b0 = 1e99L, b1 = -1e99;
     for (int e = 0; e < 4; ++e) {
-      a0 = fmin(a0, f.x[e]); a1 = fmax(a1, f.x[e]);
-      b0 = fmin(b0, f.y[e]); b1 = fmax(b1, f.y[e]);
+      a0 = std::fmin(a0, f.x[e]); a1 = std::fmax(a1, f.x[e]);
+      b0 = std::fmin(b0, f.y[e]); b1 = std::fmax(b1, f.y[e]);
     }
     if (a1 <= c0 || c1 <= a0 || b1 <= d0 || d1 <= b0) {continue;}
     t.p = Clip(c, f);
@@ -245,9 +247,10 @@ void RadiationVet::ScOvTable() {
     Kokkos::Timer tbuild;
     T.order = ScOvOrder();
     T.check = (getenv("SCF_CHECK") != nullptr);
-    if (vgd_sth || vgd_pol || vgd_thmir || vgd_thvac > 0 || vgd_nb1 > 1 || nx3 == 1 ||
+    if (vgd_sth || vgd_pol || vgd_thmir || vgd_thvac > 0 || vgd_nb1 > 1 || nx3 == 1 || ScRotOn() ||
         (vgd_hmpi && (vgd_raw || !vgd_hx_on || vgd_hcomp <= 0))) {
-      ScFatal("SCF_TABLE: plain 3-D wedges, one block along x1, exact halo lists only");
+      ScFatal("SCF_TABLE: plain 3-D wedges, fixed directions, one block along x1, "
+              "exact halo lists only");
     }
     auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
                                                    pmy_pack->pcoord->x1v);
@@ -257,6 +260,7 @@ void RadiationVet::ScOvTable() {
       sprd = fmax(sprd, fabs(x1h(0,ii+1)/x1h(0,ii)/T.lam - 1.0));
     }
     if (sprd > 1.0e-10) {ScFatal("SCF_TABLE: the shells are not logarithmic");}
+    auto mh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_mrt.c);
     auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
     Kokkos::realloc(T.ar, nmb*nkj*n);
     auto arh = Kokkos::create_mirror_view(T.ar);
@@ -271,7 +275,7 @@ void RadiationVet::ScOvTable() {
       for (int c = 0; c < nc; ++c) {by[(Lh(c)/(n*nkj))*n + Lh(c) % n].push_back(c);}
       std::vector<std::vector<double>> row(nc);   // (offset, w, mj, mk) per entry
       std::vector<Hit> H, U;
-      const double rc = p ? T.lam : 1.0, ru = p ? 1.0 : T.lam;
+      const Ldb rc = p ? T.lam : 1.0, ru = p ? 1.0 : T.lam;
       for (int m = 0; m < nmb; ++m) {
         const auto &z = mbsize.h_view(m);
         const ScLG &G = vgd_lg;
@@ -282,8 +286,11 @@ void RadiationVet::ScOvTable() {
           g.Dir(dh(d,0), dh(d,1), dh(d,2));
           for (const int c : by[m*n + d]) {
             const int t = (Lh(c)/n) % nkj, k = wb + t/nj, j = wb + t % nj;
-            if (ScInward(g.Mu(k,j)) != (p == 0)) {continue;}   // (the list's widening)
-            double ox, oy, A, ax, ay, sum = 0.0;
+            if ((mh(m,k,j,d) == 0) != (p == 0)) {continue;}   // (the list's widening)
+            if (ScInward(static_cast<Real>(g.Mu(k,j))) != (p == 0)) {
+              ScFatal("SCF_TABLE: a reader's branch differs from the sweep's");
+            }
+            Ldb ox, oy, A, ax, ay, sum = 0.0;
             g.Cen(k, j, rc, ox, oy);
             const Poly f = g.Tile(k, j, rc, ox, oy);
             Mom(f, A, ax, ay);
@@ -292,8 +299,8 @@ void RadiationVet::ScOvTable() {
             for (int wide = 1; wide <= 25; wide += 8) {
               R.clear();
               sum = 0.0;
-              auto add = [&](const Hit &h, const int tt, const double r) {
-                double cx, cy, ua, ux, uy;
+              auto add = [&](const Hit &h, const int tt, const Ldb r) {
+                Ldb cx, cy, ua, ux, uy;
                 g.Cen(h.k, h.j, r, cx, cy);
                 bool rev;
                 const Poly q = g.Tile(h.k, h.j, r, cx, cy, &rev);
@@ -301,18 +308,18 @@ void RadiationVet::ScOvTable() {
                 ux /= ua; uy /= ua;   // (centroid about the cell centre)
                 const int e0 = rev ? 3 : 0, e1 = rev ? 2 : 1, e2 = rev ? 1 : 2,
                           e3 = rev ? 0 : 3;
-                const double jx = 0.5*(q.x[e1] - q.x[e0] + q.x[e2] - q.x[e3]);
-                const double jy = 0.5*(q.y[e1] - q.y[e0] + q.y[e2] - q.y[e3]);
-                const double kx = 0.5*(q.x[e3] - q.x[e0] + q.x[e2] - q.x[e1]);
-                const double ky = 0.5*(q.y[e3] - q.y[e0] + q.y[e2] - q.y[e1]);
-                const double det = jx*ky - jy*kx;
-                double kap = 1.0;
+                const Ldb jx = 0.5*(q.x[e1] - q.x[e0] + q.x[e2] - q.x[e3]);
+                const Ldb jy = 0.5*(q.y[e1] - q.y[e0] + q.y[e2] - q.y[e3]);
+                const Ldb kx = 0.5*(q.x[e3] - q.x[e0] + q.x[e2] - q.x[e1]);
+                const Ldb ky = 0.5*(q.y[e3] - q.y[e0] + q.y[e2] - q.y[e1]);
+                const Ldb det = jx*ky - jy*kx;
+                Ldb kap = 1.0;
                 for (int e = 0; e < 4; ++e) {
-                  const double X = q.x[e] - ux, Y = q.y[e] - uy;
-                  kap = fmax(kap, 2.0*fabs((ky*X - kx*Y)/det));
-                  kap = fmax(kap, 2.0*fabs((jx*Y - jy*X)/det));
+                  const Ldb X = q.x[e] - ux, Y = q.y[e] - uy;
+                  kap = std::fmax(kap, 2.0*std::fabs((ky*X - kx*Y)/det));
+                  kap = std::fmax(kap, 2.0*std::fabs((jx*Y - jy*X)/det));
                 }
-                const double X = h.x + h.a*(ox - cx - ux), Y = h.y + h.a*(oy - cy - uy);
+                const Ldb X = h.x + h.a*(ox - cx - ux), Y = h.y + h.a*(oy - cy - uy);
                 if (h.k < 1 || h.k > c3 - 2 || h.j < 1 || h.j > c2 - 2) {
                   ScFatal("SCF_TABLE: a donor's neighbour is beyond the band");
                 }
@@ -330,18 +337,18 @@ void RadiationVet::ScOvTable() {
                   for (const Hit &v : H) {
                     const Poly z = Clip(h.p, g.Tile(v.k, v.j, ru, ox, oy));
                     if (z.n < 3) {continue;}
-                    double b, bx, by_;
+                    Ldb b, bx, by_;
                     Mom(z, b, bx, by_);
                     h.a -= b; h.x -= bx; h.y -= by_;
                   }
                   if (h.a > 1.0e-14*A) {add(h, 1, rc);}
                 }
               }
-              if (fabs(sum - 1.0) < 1.0e-8) {break;}
+              if (std::fabs(sum - 1.0) < 1.0e-8) {break;}
               ++nwide;
             }
-            worst = fmax(worst, fabs(sum - 1.0));
-            if (!(fabs(sum - 1.0) < 1.0e-7)) {
+            worst = std::max(worst, static_cast<double>(std::fabs(sum - 1.0)));
+            if (!(std::fabs(sum - 1.0) < 1.0e-7)) {
               std::cout << "SCF_TABLE reader pass " << p << " d " << d << " k " << k - wb
                         << " j " << j - wb << " mu " << g.Mu(k,j) << " cover " << sum
                         << std::endl;
