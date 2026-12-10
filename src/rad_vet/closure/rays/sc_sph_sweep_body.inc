@@ -448,6 +448,12 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
+#if !VET_VGD_SWEEP_SLAB
+              // ray_foot = overlap*: the table's foot; the corners then only for the
+              // corner rule at a material edge
+              const bool ovf = ovt_ && (inw || l > lcb);
+              const bool crn = !ovf || vim == 2 || ScEdgeShare(st4, fC, iu) > 0.0;
+#endif
 #if VET_VGD_SWEEP_SLAB
               // the slab's foot: the conservative PLM remap of the upwind plane on every
               // corner (sc_foot.hpp; its low-face flux is in ScSlabFaceSum, same reads)
@@ -475,6 +481,9 @@
               int qb = 0;   // (band corners still to read)
               auto pre = [&](const int q, Real &v) {
                 const int kk = st4.K(q), jj = st4.J(q);
+#if !VET_VGD_SWEEP_SLAB
+                if (!crn) {return;}
+#endif
                 if (!(all || (ok[q] && st4.W(q) > 0.0))) {return;}
                 if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                   v = vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
@@ -499,7 +508,25 @@
               };
 #endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fI4, ok, all);
+              Real ivu = ScUpwindI(st4, fI4, ok, all);
+#if !VET_VGD_SWEEP_SLAB
+              // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and
+              // the same mean; a shift cut at zero would add light)
+              Real dvo = 0.0, rso = 1.0;
+              auto mvo = [&](const Real v) {return (dvo < 0.0) ? v*rso : (v + dvo);};
+              if (ovf) {
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
+                dvo = xn - fmax(ivu, 0.0);
+                if (dvo < 0.0) {rso = xn/ivu;}
+#if VET_VGD_SHELL_PREFETCH == 1
+                iq0 = mvo(iq0);
+                iq1 = mvo(iq1);
+                iq2 = mvo(iq2);
+                iq3 = mvo(iq3);
+#endif
+                ivu = xn;
+              }
+#endif
               auto lin = [&](const int c) {
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
@@ -521,7 +548,10 @@
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
 #if VET_VGD_SHELL_PREFETCH == 2
-              auto fIs = fIu;   // (only the upwind intensity reads the prefetch)
+              // (only the upwind intensity reads the prefetch)
+              auto fIs = [&](const int kk, const int jj) -> Real {
+                return mvo(fIu(kk, jj));
+              };
 #else
               auto fIs = fI4;
 #endif

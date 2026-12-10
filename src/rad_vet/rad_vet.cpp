@@ -29,6 +29,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "utils/recipe.hpp"
 #include "utils/x1_rows.hpp"
 
@@ -220,6 +221,7 @@ void RadiationVet::SetX2FaceFlux(const DvceArray3D<Real> &flo,
 
 RadiationVet::~RadiationVet() {
   if (marena_bound) {ScratchHook() = nullptr;}   // ScratchCarve's provider
+  delete vgd_ov;
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
     (void)cudaDeviceSynchronize();

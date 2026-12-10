@@ -266,6 +266,14 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
+  if (vgd_foot > 0) {   // (the overlap table: donors and slopes beyond the 2x2 corners)
+    if (vgd_csg || vgd_slab > 0 || (VET_VGD_SHELL_PREFETCH != 1 &&
+                                    VET_VGD_SHELL_PREFETCH != 2)) {
+      ScFatal("ray_foot = overlap1 | overlap2: spherical-polar meshes only, in builds "
+              "with VET_VGD_SHELL_PREFETCH 1 or 2");
+    }
+    vgd_xr = 3;
+  }
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {

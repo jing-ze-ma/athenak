@@ -26,6 +26,7 @@
 #include "rad_vet/closure/rays/sc_foot.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
 
 namespace radvet {

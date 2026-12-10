@@ -173,6 +173,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
+  const bool ovt_ = !VET_VGD_SWEEP_SLAB && (vgd_foot > 0);   // ray_foot = overlap*
+  if (ovt_) {ScOvTable();}
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
   if (vgd_ipc_on && vgd_ipc_state == 0 && vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0)) {
@@ -208,6 +210,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
+    const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
 #define VET_VGD_BODY_NAME body
 #define VET_VGD_BODY_MIR 0
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
@@ -580,7 +583,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     // (several levels: each from its own cut, the levels below the cut not swept)
@@ -647,6 +650,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           vgd_rg_lv[i] = (nst > 1) ? lv : -1;
         }
         ScRingFlush();
+      }
+      if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {
+        ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       if (xffs) {
         // both cross-fade sets, one launch
