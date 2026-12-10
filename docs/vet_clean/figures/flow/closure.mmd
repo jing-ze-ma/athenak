@@ -1,0 +1,36 @@
+%% The closure and when rays are swept (time-dependent rays, time2_tableau = sdirk2)
+flowchart TD
+  which{"Which solve?<br/>StageClosure, rad_vet_closure.cpp"}
+  none["No stored moments (first step): static sweep of the start state<br/>BuildClosure, rad_vet_closure.cpp"]
+  s1["Stage 1: moments of the last step<br/>ClosureExtrap, rad_vet_closure.cpp"]
+  s1b["Second pass: rays' stage 1 from I^n at the first iterate<br/>ClosureIterate, rad_vet_closure.cpp"]
+  s2["Stage 2: line in time, no sweep<br/>ClosureExtrap, rad_vet_closure.cpp"]
+  beu["Backward Euler: stored moments, no sweep<br/>ClosureExtrap, rad_vet_closure.cpp"]
+  acc["Step accepted: the rays' step from I^n<br/>HrTdAccept, rad_vet_closure_td.cpp"]
+  tr["Sweep the rays<br/>TraceRays, rad_vet_closure.cpp"]
+  src["Extinction and source of every cell<br/>ScSource, rays/sc_build.cpp"]
+  cut["Ray cut (3-D curved meshes): first shell of each x1 level<br/>RayCut, rad_vet_closure_rays.cpp"]
+  mesh{"Mesh? (x1 levels in turn, each from its cut)<br/>ScSweep, rays/sc_sph_sweep.cpp"}
+  sp["Shell by shell (spherical polar; Cartesian: x1 plays r)<br/>ScSweep, rays/sc_sph_sweep.cpp"]
+  cs["Cubed sphere, shell by shell<br/>ScCsSweep, rays/sc_cs_sweep.cpp"]
+  keepi["Ray state: I^0, the stage-1 vector or I^n+1<br/>HrTdKeep, rad_vet_closure_td.cpp"]
+  cell["Closure of a cell from its rays<br/>ClosureFromSc, rad_vet_closure_rays.cpp"]
+  ring["If the sets rotate: mix the sets<br/>RingMoments, rad_vet_closure_ring.cpp"]
+  face["Ray sums on faces<br/>RayFaceSums, rad_vet_closure_faces.cpp"]
+  fill["Cells without rays, ghost zones<br/>ClosureFill, rad_vet_closure.cpp"]
+  use["Face coefficients of the solve<br/>FaceCoefficients, rad_vet_solver.cpp"]
+  keep["Moments kept for the next closure<br/>ClosureAfterSolve, rad_vet_closure.cpp"]
+  which -->|no stored moments| none --> tr
+  which -->|stage 1| s1 --> s1b --> tr
+  which -->|stage 2| s2 --> fill
+  which -->|backward Euler| beu --> fill
+  acc --> tr
+  tr --> src --> cut --> mesh
+  mesh -->|spherical polar, Cartesian| sp --> keepi
+  mesh -->|cubed sphere| cs --> keepi
+  keepi --> cell
+  cell -->|curved| face --> ring
+  cell -->|Cartesian: face sums in the sweep| ring
+  ring -->|for this solve| fill --> use
+  ring -->|accepted backward-Euler step| keep
+  fill -->|stage 1| keep
