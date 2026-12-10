@@ -848,6 +848,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_pslot : DualArray1D<int> (protocol counter, kept monotonic)
 //   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
 //   vgd_hlp : ScHlPend
+//   vgd_ov : ScOverlap *
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
 //   vgd_tex : DevExeSpace
 //   vgd_cur : DevExeSpace
@@ -858,7 +859,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdmh : std::vector<int> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_ov : ScOverlap *
 //   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrta : Real (protocol counter, kept monotonic)
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)
