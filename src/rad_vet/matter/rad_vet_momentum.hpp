@@ -410,7 +410,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! area ratio g (HcTauW).  fr, the rays' own face sum (times its donor's g), keeps the
 //! share e = (1 - min/max of the cells' g H) e^-tau_d, so a jump in H (beam edge, shadow)
 //! keeps the transport solution and smooth or opaque regions the interpolation; a convex
-//! blend, single-valued per face
+//! blend, single-valued per face.  Across the radius (face_average = depth) the cells' H
+//! may pass 0, where min/max is 0/0: there e = |g H_L - g H_R|/max(|g H|, |g fr|) e^-tau_d
 
 KOKKOS_INLINE_FUNCTION
 Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
@@ -423,8 +424,13 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real hr = (x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i))*jrr;
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
-  const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
   const Real ga = (tg[2+u] - 1.0)*fr;
+  Real e = (hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0;
+  if (x.rld && dir > 0 && (x.sph || x.cub)) {
+    const Real h = fmax(fmax(al, ar), fabs(fr + ga));
+    e = (h > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/h, 1.0) : 0.0;
+  }
+  e *= exp(-tg[u]);
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
