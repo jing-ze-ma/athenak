@@ -368,7 +368,10 @@ void RadiationVet::ScOvTable() {
       auto hlh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_hloc);
       auto rem = [&](const size_t c) -> bool {
         const int q = static_cast<int>(c/n), m = q/(c3*c2), k = (q/c2) % c3, j = q % c2;
-        for (int f = 0; vgd_hmpi && f < ((T.order == 2) ? 5 : 1); ++f) {
+        const int d = static_cast<int>(c % n), br = mh(m,k,j,d);
+        const bool sl = T.order == 2 && mh(m,k-1,j,d) == br && mh(m,k+1,j,d) == br &&
+                        mh(m,k,j-1,d) == br && mh(m,k,j+1,d) == br;   // (has slopes)
+        for (int f = 0; vgd_hmpi && f < (sl ? 5 : 1); ++f) {
           const int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
           const int oo = 3*((kk >= wb) + (kk >= wb + nx3)) + (jj >= wb) + (jj >= wb + nx2);
           if (oo != 4 && hlh(8*m + ((oo < 4) ? oo : (oo - 1))) < 0) {return true;}
@@ -511,7 +514,9 @@ void RadiationVet::ScOvMark(const int p, const int t, const int stamp, const int
                             const int so) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
-  const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, o2 = (ot->order == 2) ? 5 : 1;
+  const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
+  const bool o2 = (ot->order == 2);
+  auto mr_ = vgd_mrt;
   auto D_ = ot->dl[p];
   auto hl_ = vgd_hloc;
   auto mk_ = vgd_hx_mk;
@@ -521,7 +526,10 @@ void RadiationVet::ScOvMark(const int p, const int t, const int stamp, const int
   KOKKOS_LAMBDA(const int c) {
     int d, m, k, j;
     ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, m, k, j);
-    for (int f = 0; f < o2; ++f) {
+    const int br = mr_.c(m,k,j,d);
+    const bool sl = o2 && mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br &&
+                    mr_.c(m,k,j-1,d) == br && mr_.c(m,k,j+1,d) == br;   // (has slopes)
+    for (int f = 0; f < (sl ? 5 : 1); ++f) {
       const int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
       const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
       const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
