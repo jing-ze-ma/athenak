@@ -408,7 +408,8 @@ Real FaceNormalPart(const SolveArgs &x, const int v, const int dir, const int m,
 //----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
 //! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
-//! plus (1 + n.D.n) x the face's slip, so that (ul + ur)/2 moves E with the gas's mass
+//! plus (1 + n.D.n) x the face's slip, and one value for both cells, their mean, so that
+//! E moves with the gas's mass: a jump of the cells' v in a gradient of E carries no heat
 
 KOKKOS_INLINE_FUNCTION
 void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -420,6 +421,7 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
     const Real s = x.slip(m,dir,k,j,i);
     ul += s*(1.0 + FaceDnn(x, dir, m, k, j, i, kl, jl, il));
     ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
+    ul = ur = 0.5*(ul + ur);
   }
 }
 
