@@ -64,48 +64,33 @@ inline DvceArray1D<Real> star_rho_, star_eint_;
 inline Real star_rlo_ = 0.0, star_dr_ = 1.0;
 inline int star_nf_ = 0;
 inline Real star_gm_ = 0.0, star_rin_ = 1.0, star_rint_ = 0.0, star_fin_ = 0.0;
-// problem/star_gm_column (read only when named, default false = the point
-// mass GM = star_gm, bit for bit): the gravity of the ENCLOSED MASS of the initial
-// column, G m(r) = star_gm + G int_{r_in}^{r} 4 pi r'^2 rho_IC dr' (star_gm = G m(r_in),
-// the mass inside the wall), FROZEN at t = 0 (a static monopole, rebuilt from
-// star_ic_file on every start).  star_phig_ = Phi(r) = int_{r_in}^{r} G m/r'^2 dr' and
-// star_gmr_ = G m(r) on the uniform fine grid of the column (star_rlo_, star_dr_,
-// star_nf_).
+// problem/star_gm_column: the gravity of the initial column's enclosed mass, a static
+// monopole: star_gmr_ = G m(r) = star_gm + G int_{r_in}^{r} 4 pi r'^2 rho dr',
+// star_phig_ = Phi(r) = int_{r_in}^{r} G m/r'^2 dr', on the fine grid (false: the point
+// mass star_gm)
 inline bool star_gmc_ = false;
 inline DvceArray1D<Real> star_phig_, star_gmr_;
 inline Real star_sp_rate_ = 0.0, star_sp_r0_ = 0.0, star_rtop_ = 1.0;
 inline bool star_zflux_ = true;
 inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlux)
-// problem/star_wb_grav_window (read only when named, default false): the x1
-// WB gravity source honours the fluid's wb_rmax / wb_phimax window -- the cells
-// the reconstruction treats as plain (Hydro::wb_rmax) take the isodensity walk
-// p -/+ rho dPhi_wb instead of the cached hydrostatic walk (see StarGravity)
+// problem/star_wb_grav_window: the x1 WB gravity source honours the fluid's wb_rmax /
+// wb_phimax window (StarGravMom)
 inline bool star_wbwin_ = false;
-// he-wind-bc: problem/star_bc_inner = inflow (star_binf_); default wall = the
-// he-presn-m1 behaviour
+// problem/star_bc_inner = inflow (StarBcKeys)
 inline bool star_binf_ = false;
 // the initial column's rho, eint at r_in (scales of the table ghosts)
 inline Real star_drv_d0_ = 1.0, star_drv_e0_ = 1.0;
-// problem/star_bc_outer = hse (star_bhse_): the top ghosts are the HYDROSTATIC
-// continuation of the last active cell (StarBC); star_bc_hse_gmax clamps the Eddington
-// factor used there, star_bc_hse_tgrad continues T along the interior's dT/dPhi_eff
-// (polytropic WB walk) instead of holding it (isothermal).  problem/star_sponge_mode =
-// radial (star_sp_rad_) makes the top sponge damp v_r only (default all = v).
-// problem/star_sponge_dmax (default 0 = off): the sponge also acts, at its full rate, on
-// every cell with rho < star_sponge_dmax (the floor gas above the photosphere, which can
-// not be hydrostatic and falls freely)
-// problem/star_sponge_form (default lawson on a fresh start, recorded; a
-// restart file without the key keeps exp, NOTE): exp = u0 *= exp(-bdt rate w)
-// after each RK stage (1st order in time); lawson = the integrating-factor form of the
-// SSP-RK stages (exact for the decay, 2nd order, weights >= 0): the stage's u^n part
-// decays over c_s dt, the rest over (c_s - c_{s-1}) dt; w and the rho < dmax flag from
-// u^n (u1), the same on every stage
+// problem/star_bc_outer = hse (star_bhse_): the top ghosts continue the last active cell
+// in hydrostatic balance (StarBC), T held, or with star_bc_hse_tgrad along the interior's
+// dT/dPhi_eff.  star_sponge_mode = radial (star_sp_rad_): the top sponge damps v_r only.
+// star_sponge_form = lawson (star_sp_law_): the integrating-factor form of the SSP-RK
+// stages (2nd order in time, weights >= 0), else exp(-bdt rate w) after each stage
 inline bool star_bhse_ = false, star_bhse_tg_ = false;
 inline bool star_sp_rad_ = false, star_sp_law_ = false;
-// problem/star_bc_hse_flux = face (default on a fresh start) | cell: the radial flux in
-// the hse top's Gamma.  face = the transported comoving face flux (f0x1, mean of the top
-// cell's two x1 faces); cell = the old clipped lab-frame cell F1.  A restart whose
-// embedded input lacks the key keeps cell (no silent change mid-run).
+// the hse top's Gamma: its radial flux is the transported comoving face flux (true, f0x1,
+// mean of the top cell's two x1 faces) or the clipped lab-frame cell F1
+// (star_bc_hse_flux), Gamma <= star_bc_hse_gmax.  star_sponge_dmax: the sponge also acts,
+// at its full rate, on cells with rho below it
 inline bool star_bhse_face_ = true;
 inline Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
@@ -126,20 +111,16 @@ inline bool star_atp_ = false;
 inline ParameterInput *star_pin_ = nullptr;   // the input (StarIcPost records a_ref)
 inline int star_atp_ia_ = -1;
 inline Real star_atp_dfl_ = 0.0;
-// (Ma, Bildsten & Jiang 2026 setup, all three default off):
-// problem/star_gravity = pointmass (star_pm_): NO well-balanced pair; the point-mass
-//   momentum source in the Athena++ form rho GM <1/r>_vol/x1v (etotgrav keeps the
-//   energy);
-// problem/star_bc_inner = zerocontact (star_bzc_): every inner ghost holds the UNSCALED
-//   initial column (rho, eint), v = 0, except the first ghost layer whose v_r is solved
-//   so that the HLLC contact speed of the code's own PLM states at the wall face is 0;
+// problem/star_gravity = pointmass (star_pm_): no well-balanced pair, the point-mass
+//   momentum source rho GM <1/r>_vol/x1v (etotgrav keeps the energy);
+// problem/star_bc_inner = zerocontact (star_bzc_): the inner ghosts hold the unscaled
+//   initial column, v = 0, except the first layer, whose v_r makes the HLLC contact speed
+//   of the PLM states at the wall face 0;
 // problem/star_bc_outer = outflow (star_bout_): the edge cell's rho, eint, v_t copied,
-//   v_r copied where it points out and 0 where it points in.
+//   v_r copied where it points out and 0 where it points in
 inline bool star_pm_ = false, star_bzc_ = false, star_bout_ = false;
-// problem/star_bc_outer_r2 (read only when named; default false = bitwise;
-// needs star_bc_outer = outflow): bsg_star.cpp Outflow_X1 exactly: edge v_r < 0 -> rho
-// copied, v_r = 0; else (v_r >= 0) ghost rho = previous ghost rho (r_{g-1}/r_g)^2 and v_r
-// copied; P (here eint, ideal gas) and v_t copied in both branches
+// problem/star_bc_outer_r2 (with outflow): where the edge v_r >= 0 the ghost rho falls as
+// r^-2 (the BSG reference setup's Outflow_X1)
 inline bool star_bcr2_ = false;
 // problem/mlt_flux_frozen: the frozen MLT flux of the IC on the x1 faces (index = face)
 inline bool star_mlt_ = false;
@@ -149,9 +130,9 @@ inline DvceArray1D<Real> star_fm_;
 // ramp, w = 1 always); star_mw_ = the w now in <rad_vet>/esrc; star_lmx_ = max over the
 // x1 faces of the UNSCALED L_MLT = F_MLT r^2 Omega (the wedge's solid angle)
 inline Real star_mrs_ = -1.0, star_mrt_ = 0.0, star_mw_ = 1.0, star_lmx_ = 0.0;
-// mlt_ramp_start/_time = auto (default) resolved from the IC column's
-// convective growth rates at the fresh start; star_mr_store_ = the two numbers travel in
-// the restart file (trailer kStarRmpTag, the LAST one: start, time, tag)
+// mlt_ramp_start/_time = auto: from the column's convective growth rates at the fresh
+// start; star_mr_store_: the two numbers travel in the restart file (trailer kStarRmpTag,
+// the last one: start, time, tag)
 inline bool star_mr_store_ = false;
 inline constexpr char kStarRmpTag[8] = {'H', 'S', 'R', 'A', 'M', 'P', '0', '1'};
 // the IC column's per-cell N^2 profile (StarN2Compute), computed once
@@ -164,22 +145,17 @@ struct StarN2Col {
 inline StarN2Col star_n2_;
 // problem/star_esrc_const, star_esrc_rmax (the esrc test, kept when w is re-applied)
 inline Real star_esc_ = 0.0, star_esrmx_ = 0.0;
-// problem/mlt_closure = adaptive (default frozen): the ADAPTIVE SHELL-MEAN DEFICIT
-// closure.  The applied subgrid flux F_sub (x1 faces) relaxes toward
-// s(r) max(0, L - L_rad - L_conv,res)/A over problem/mlt_relax_time, updated every
-// cycle at its START (before any stage), from
-// shell sums over all ranks: L_rad = sum A F_0 (the VET comoving face flux), L_conv,res =
-// the FLUCTUATION flux A (<v_r'(e+p)_gas'> + (4/3) <v_r'E'>) of the cell shells averaged
-// to the face.  s = clamp(fmlt_IC/problem/mlt_closure_taper, 0, 1): the FeCZ of the IC
-// (F_MLT > 0) with its edges tapered.  F_sub(t=0) = F_MLT of the IC.  star_fsub_ and the
-// update clock star_ad_tl_ are RESTART STATE (the pgen block of pgen.hpp).
+// problem/mlt_closure = adaptive: the subgrid flux F_sub (x1 faces) relaxes toward
+// s(r) max(0, L - L_rad - L_conv,res)/A over mlt_relax_time, updated at the start of
+// every cycle from shell sums over all ranks: L_rad = sum A F_0 (the comoving face flux),
+// L_conv,res = A (<v_r'(e+p)_gas'> + (4/3) <v_r'E'>) averaged to the face; s =
+// clamp(fmlt_IC/mlt_closure_taper, 0, 1).  F_sub(t=0) = F_MLT of the IC.  star_fsub_ and
+// the update clock star_ad_tl_ are restart state (the pgen block of pgen.hpp)
 inline bool star_ad_ = false;
-// problem/mlt_closure = pressure (opt-in): the same F_sub machinery (restart
-// state, relaxation over mlt_relax_time, every cycle), but the target
-// is the IC's F_MLT/F as a function of the SHELL-MEAN total pressure, F_sub =
-// fm_IC(P_face) x F_tot,IC(face) with F_tot,IC = L/(4 pi r^2) of the IC: the scaffold is
-// frozen in P instead of r and moves with the envelope.  star_plnp_/star_pfm_: ln P_tot,
-// fm of the IC (ascending in ln P), star_ftot_: F_r + F_MLT of the IC on the faces.
+// problem/mlt_closure = pressure: the same F_sub with the target fm_IC(P_face)
+// F_tot,IC(face), P the shell-mean total pressure: the scaffold moves with the envelope.
+// star_plnp_, star_pfm_: ln P_tot, fm of the IC (ascending in ln P), star_ftot_: F_r +
+// F_MLT of the IC on the faces
 inline bool star_adp_ = false;
 inline std::vector<Real> star_plnp_, star_pfm_, star_ftot_;
 inline DvceArray2D<Real> star_shp_;
@@ -187,13 +163,11 @@ inline Real star_ad_tau_ = 1500.0, star_ad_tl_ = 0.0;
 inline Real star_ad_dout_ = 0.0, star_ad_tout_ = 0.0, star_lsub_ = 0.0;
 inline int star_ad_cyc_ = -1;
 inline DvceArray1D<Real> star_fsub_;
-// problem/mlt_src_time = stage (default; StarMltC) | start (the old form, 1st order in
-// time): the ramp w and the adaptive esrc at the time of each implicit stage, t + c dt,
-// c = a21 + g and 1 (sdirk2 1, 1 with the FSAL slope K1 at 0; sdirk2 g, 1; the
-// backward-Euler solves 1), 2nd order: sum b c = 1/2, and the stiffly accurate last stage
-// has the source of t + dt.  adaptive: F_sub^n = F^{n-1} + a(t^n - t^{n-1})
-// ((tgt^{n-1} + tgt^n)/2 - F^{n-1}) (exponential trapezoid; star_tgp_ = tgt^{n-1}, restart
-// state behind F_sub, hdr[1] = 1) and the stage's F = F^n + a(c dt) (tgt^n - F^n)
+// problem/mlt_src_time = stage (star_mtc_, StarMltC): the ramp w and the adaptive esrc at
+// the time t + c dt of each implicit stage (2nd order: sum b c = 1/2), else at t.
+// adaptive: F_sub^n = F^{n-1} + a(t^n - t^{n-1}) ((tgt^{n-1} + tgt^n)/2 - F^{n-1}), the
+// stage's F = F^n + a(c dt) (tgt^n - F^n); star_tgp_ = tgt^{n-1}, restart state behind
+// F_sub (hdr[1] = 1)
 inline bool star_mtc_ = false;
 inline int star_tgp_ok_ = 0;
 inline DvceArray1D<Real> star_tgp_;
@@ -202,17 +176,15 @@ inline std::vector<Real> star_tap_, star_r2o_;
 inline char star_ad_file_[1024] = {0};
 // Picard counters at the previous history output (StarHist)
 inline Real star_pic_n0_ = 0.0, star_pic_s0_ = 0.0;
-// the open Picard window travels in the pgen restart block as a tagged
-// trailer (tag, solves, passes since the last history output), so the first user.hst row
-// after a restart is the continuous run's
+// the open Picard window in the restart file (trailer: tag, solves, passes since the last
+// history output): the first user.hst row after a restart is the continuous run's
 inline constexpr char kStarPicTag[8] = {'H', 'S', 'P', 'I', 'C', 'W', '0', '1'};
 inline Mesh *star_mesh_ = nullptr;   // (StarAdaptiveRstWrite: the rad_vet counters)
-// problem/star_ic_equil (StarIcEquil; read only when named, default false =
-// nothing): the discrete equilibrium of the initial state on the code's own operators.
-// star_eq_ on; star_eq_it_ the hook calls so far; star_eq_dfl_ the column's floor
-// density; star_eq_a_ a_ref of the active cells is..ie (the restart trailer kStarDicTag);
-// star_sfac_ the star_seed factor of every cell, applied after the equilibrium (deferred
-// seed)
+// problem/star_ic_equil (StarIcEquil): the discrete equilibrium of the initial state on
+// the code's own operators.  star_eq_it_: the hook calls so far; star_eq_dfl_: the
+// column's floor density; star_eq_a_: a_ref of the active cells (restart trailer
+// kStarDicTag); star_sfac_: the star_seed factor of every cell, applied after the
+// equilibrium
 inline bool star_eq_ = false, star_eq_srad_ = false;
 inline bool star_eq_seed_ = false, star_eq_last_ = false;
 inline int star_eq_it_ = 0, star_eq_maxit_ = 30;
@@ -220,8 +192,7 @@ inline Real star_eq_tol_ = 1.0e-9, star_eq_dfl_ = 0.0;
 inline std::vector<Real> star_eq_a_;
 inline DvceArray4D<Real> star_sfac_;
 inline constexpr char kStarDicTag[8] = {'H', 'S', 'D', 'I', 'C', 'E', '0', '1'};
-// (the removed fixed-profile inner face's wall-luminosity trailer: stripped from old
-// restart files)
+// the trailer of a removed inner face: stripped from old restart files
 inline constexpr char kStarLbcTag[8] = {'H', 'S', 'L', 'B', 'A', 'T', 'H', '1'};
 
 //! the frozen-MLT weight w(t): a function of the time only (restart-safe)

@@ -534,11 +534,26 @@ void StarIcPost(Mesh *pm) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarIcEquil
-//! \brief problem/star_ic_equil: one round of the discrete equilibrium of the
-//! initial state (see the enrolment in UserProblem).  Called by Driver::Initialize after
-//! every <rad_vet>/ic_rad run (fresh start); sets user_icpost_again while it wants
-//! another round.  The x1 structure is taken from the shell means (the initial state is l
-//! = 0); each cell keeps its own T and its rho/<rho> ratio.
+//! \brief problem/star_ic_equil: one round of the discrete equilibrium of the initial
+//! state on the code's own operators.  Driver::Initialize calls it after every
+//! <rad_vet>/ic_rad run of a fresh start and repeats both while user_icpost_again.  Each
+//! round:
+//! (1) ic_rad relaxes E, F and the gas T at fixed rho (the relax steps of
+//!     star_ic_equil_dtfac x dt: the steady state of the transport, the frozen MLT
+//!     scaffold (w = 1) and the gas-radiation exchange, i.e. L_rad + L_MLT = L_in at
+//!     every face), then ONE pass with the radiative force on (rad_vet icr_fmeas) gives
+//!     the module's own net momentum deposit dm - dt rho a_ref of every cell;
+//! (2) the force per volume f = dm/dt + rho a_ref (radiation pressure gradient form,
+//!     independent of rho at fixed E) gives a_ref = f/rho; Phi_eff is rebuilt above the
+//!     face x1f(is) from these a_ref (StarAtmPhiEff) and rho is re-marched at the
+//!     relaxed T in the discrete balance of the x1 WB pair (the star_ic_balance face
+//!     condition) OUTWARD from the wall cell (its rho kept) to the floor, a_i =
+//!     f_i/rho_i solved with rho_i in each face solve; e from (rho, T).
+//! It stops (no update) when both residuals -- the measured module deposit and the WB
+//! face condition, as accelerations / g -- are below star_ic_equil_tol, or after
+//! star_ic_equil_maxit rounds.  The star_seed factor is applied after it (deferred).
+//! a_ref travels in the restart files (kStarDicTag).  The x1 structure is taken from the
+//! shell means (the initial state is l = 0); each cell keeps its own T and rho/<rho>.
 
 void StarIcEquil(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;

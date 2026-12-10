@@ -45,8 +45,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
                          "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
                          "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
                          "v1sq_wall", "Picard", "w_mlt", "L_MLT", "P_esrc", "P_sponge",
-                         "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE", "L_intE",
-                         "L_midC", "L_intC"};
+                         "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE",
+                         "L_intE", "L_midC", "L_intC"};
   for (int n=0; n<nb; ++n) pdata->label[n] = lab[n];
   for (int n=0; n<11; ++n) pdata->label[nb+n] = lab[22+n];
   auto &indcs = pm->mb_indcs;

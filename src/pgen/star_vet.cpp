@@ -45,8 +45,8 @@
 //!   * problem/star_seed_band = n2 (default) | old: n2 places the fresh-start seed where
 //!     the initial column is most unstable (Brunt-Vaisala N^2 < 0, gas + radiation,
 //!     general EOS), real Y_lm with l from pi r/H_p clipped to the grid, amplitude
-//!     star_seed default 1e-3; old = the seed of the keys as named (star_seed default 0),
-//!     bitwise as before.  See StarN2Band().
+//!     star_seed default 1e-3; old = the seed of the keys as named (star_seed default 0).
+//!     See StarN2Band().
 //!   * problem/star_gm_column (default off): the gravity of the enclosed
 //!     mass of the initial column instead of the point mass: G m(r) = star_gm + G int 4
 //!     pi r^2 rho_IC dr from r_in (star_gm = G m(r_in)), a static monopole frozen at t =
@@ -259,8 +259,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
   const Real dtau0 = pin->GetOrAddReal("problem","star_ic_rad_dtau",0.05);
   const Real dlnr = pin->GetOrAddReal("problem","star_ic_rad_dlnr",2.0e-3);
   const int ncore = pin->GetOrAddInteger("problem","star_ic_rad_ncore",64);
-  // fresh-start defaults re_atm + hse (the recommended IC, NOTE-icgen);
-  // a restart whose file lacks the keys keeps column / false
+  // fresh-start defaults re_atm + hse; a restart whose file lacks the keys: column, false
   const bool icgdef = !global_variable::restart_run;
   const std::string gasm = pin->GetOrAddString("problem","star_ic_rad_gas",
                                                icgdef ? "re_atm" : "column");
@@ -478,34 +477,23 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
     ftau();
     if (dlr < htol) break;
   }
-  // problem/star_ic_rad_atm_force = module | continuum (needs hse and gas =
-  // re_atm; default continuum = bitwise the old IC; recorded).  In the optically thin
-  // atmosphere above R_ph the flux is fixed by the luminosity (F0 = L/(4 pi r^2) to
-  // 3e-4 after ic_rad, measured) and <rad_vet> gives cell i the force
-  // [(rho k)_{i-1/2} F_{i-1/2} + (rho k)_{i+1/2} F_{i+1/2}]/(2c), (rho k)_face the
-  // distance-weighted mean of the two cells (the matched deposit, and the steady-state
-  // conservative one), not rho_i kt_i F/c: with ~2 cells per density scale height the
-  // face means exceed the cell value by phi = (1 + cosh(dln(rho k)))/2 ~ 1.06 (AG Car
-  // A), an uncompensated outward acceleration (phi - 1) Gamma g ~ 1-4 % g that lifted
-  // the atmosphere (NOTE-vimpbc 4a).  Here, after the HSE loop, rho is re-marched
-  // outward from the lower face of the first mesh cell above R_ph (tau_R 2/3 of the
-  // converged column) with the acceleration phi(r) kt F/c, phi from the code's own mesh
-  // cells (piecewise linear between their centres) at the current rho, T held at the
-  // column's (RE where rho is above the floor, the column's in the floor, as re_atm),
-  // iterated to a fixed point; a_ref of those cells (and Phi_eff above that face) take
-  // the same phi, so the WB pair and the module's force agree.  E, F and everything at
-  // and below that face (fine grid, a_ref, Phi_eff, cells) are bitwise unchanged; the
-  // change reaches below R_ph only through <rad_vet>/ic_rad's relaxation (|de/e| <=
-  // 5e-4 at 0.99 R_ph, <= 1e-6 below 0.95 R_ph at cycle 0, AG Car A), hence opt-in.
-  // See also star_ic_rad_atm_post (StarIcPost).
+  // problem/star_ic_rad_atm_force = module | continuum (module needs hse and gas =
+  // re_atm).  <rad_vet> gives cell i the force [(rho k)_{i-1/2} F_{i-1/2} + (rho
+  // k)_{i+1/2} F_{i+1/2}]/(2c), (rho k)_face the distance-weighted mean of the two
+  // cells, not rho_i kt_i F/c: with few cells per density scale height H the face means
+  // exceed the cell value by phi = (1 + cosh(dln(rho k)))/2, an outward acceleration
+  // (phi - 1) Gamma g that the continuum balance leaves uncompensated in the thin
+  // atmosphere.  module: after the HSE loop rho is re-marched outward from the lower
+  // face of the first mesh cell above R_ph (tau_R 2/3 of the converged column) with the
+  // acceleration phi(r) kt F/c, phi from the code's own mesh cells (piecewise linear
+  // between their centres) at the current rho, T held at the column's, iterated to a
+  // fixed point; a_ref of those cells and Phi_eff above that face take the same phi, so
+  // the WB pair and the module's force agree.  E, F and everything at and below that
+  // face stay.
   // star_ic_rad_atm_relax w (fresh-start default 0.5; a restart whose file lacks the
-  // key keeps 1 = the old march, bitwise): log phi under-relaxed by w, and every face
-  // solve of the march starts from the node below.  The old guess, the last pass's rho
-  // at the node, is the floor once a node fell to it; the secant then misses the root
-  // there, the node stays on the floor: a one-cell rho cliff with phi ~ 20-60 whose
-  // cell alternates between passes (not converged, the result
-  // roundoff-dependent).  With w < 1, not converged in
-  // star_ic_rad_atm_maxit passes (fresh default 1000) is fatal.
+  // key: 1): log phi under-relaxed by w.  With w < 1 every face solve starts
+  // from the node below (the last pass's rho at the node may sit on the floor, where the
+  // secant misses the root), and no convergence in star_ic_rad_atm_maxit passes is fatal.
   {
     const std::string afm = pin->GetOrAddString("problem","star_ic_rad_atm_force",
                                                  "continuum");
@@ -580,7 +568,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
           dph = std::max(dph, std::fabs(ph/hatm_c[i] - 1.0));
           hatm_c[i] = ph;
         }
-        if (it == 0) {   // the old IC's uncompensated acceleration (phi - 1) Gamma
+        if (it == 0) {   // uncompensated in the continuum balance: (phi - 1) Gamma
           ph0 = hatm_c;
           for (int i=ia; i<=aie; ++i) {
             const Real gg = (hatm_c[i] - 1.0)*ckk[i]*0.5*(cf[i] + cf[i+1])/cl
@@ -1053,7 +1041,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
   // rho g with the wall cell alone); the kink dies out within a few cells.
   // Iterated with the balance (a depends on rho); the face x1f(is+NW) keeps its
   // continuum Phi_eff, the cells below are rebuilt downward from it.
-  // problem/star_ic_balance_aref = file (default; read only when named) | dpr (implied
+  // problem/star_ic_balance_aref = file (default) | dpr (implied
   // by star_ic_profile): a_ref = -(dPr/dr)/rho of the column (Pr = a T^4/3 at the
   // faces, the column's rho in the cell), the discrete force of the steady start at the
   // column's T, in every cell (no module form in the wall cells); Phi_eff rebuilt
@@ -1492,8 +1480,6 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
                 __FILE__, __LINE__);
     }
   }
-  // problem/star_bc_linhao (the ghost-built fixed-profile inner face of the old solver)
-  // is removed
   if (pin->DoesParameterExist("problem","star_bc_linhao") &&
       pin->GetBoolean("problem","star_bc_linhao")) {
     StarFatal("problem/star_bc_linhao was removed with the old solver",
@@ -1542,10 +1528,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   MeshBlockPack *pmbp = pmy_mesh_->pmb_pack;
   auto *pvet = pmbp->pradvet;
   star_pin_ = pin;
-  // STAGE CS3 (m1-cs-implicit): the cubed sphere as well (x1 = r on both meshes; the
-  // column, the potentials, the WB pair and the x1 BCs are radial).  On cs the solid
-  // angle is 4 pi and the multi-mode seed is laid down in the global (theta, phi) of the
-  // cell centre (see the seed below).
+  // x1 = r on both meshes: the column, the potentials, the WB pair and the x1 BCs are
+  // radial
   const bool hcs = pmy_mesh_->use_cubed_sphere;
   const bool smhd = (pmbp->pmhd != nullptr);
   if (pvet == nullptr || (pmbp->phydro == nullptr && !smhd) ||
@@ -1706,7 +1690,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   auto &hr = col.hr, &hd = col.hd, &hF = col.hF;
   for (int n=0; n<nf; ++n) hr[n] = star_rlo_ + n*star_dr_;
 
-  // problem/star_wind_ic (he-wind-bc, default false): above the radius r_c where the
+  // problem/star_wind_ic: above the radius r_c where the
   // column's density falls below that of a beta-law wind (star_wind_mdot [g/s, full
   // sphere], star_wind_vinf, star_wind_beta, star_wind_v0 [cm/s], star_wind_r0 [cm]: v =
   // max(v0, vinf (1 - r0/r)^beta), rho = Mdot/(4 pi r^2 v)), the IC is that wind: F_r =
@@ -1716,19 +1700,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // inside it).
   const bool wic = pin->GetOrAddBoolean("problem","star_wind_ic",false);
   col.wic = wic;
-  // problem/star_ic_eint_from_t (default false = bitwise the old IC): set the internal
-  // energy of the column from (rho, T) with the code's OWN EOS, T = the file's column 6
-  // [K] (the 7-column make_ic files), instead of taking the file's eint (column 3).  The
-  // file's eint was computed by the IC builder with its own interpolant of the EOS (for
-  // the general EOS: a cubic spline of the code's table dump, not the code's bicubic
-  // Hermite patch), so T(rho, eint) in the code missed the column T by the difference of
-  // the two interpolants (agcar/geos B: 5.8e-6, vs 4.6e-7 for the ideal gas); E = aT^4 of
-  // the file is then out of equilibrium with the gas by 4x that.  With this key the
-  // code's T equals the column T to round-off (the log-linear resampling aside).
-  // Default true on a fresh run whose file carries the T
-  // column (star_ic_cols = 5 and >= 7 columns on its first data line); otherwise
-  // (4-column files, a restart whose file lacks the key) the old default false.
-  // Recorded.
+  // problem/star_ic_eint_from_t: eint of the column from (rho, T) with the code's own
+  // EOS, T = the file's column 6 [K], so that the code's T is the column's to round-off;
+  // else the file's eint, made with the IC builder's interpolant of the EOS.  Default
+  // true on a fresh start whose file has the T column (star_ic_cols = 5, >= 7 columns)
   const bool eft = pin->GetOrAddBoolean("problem","star_ic_eint_from_t",
                                         ncols == 5 && nc0 >= 7);
   if (eft && ncols != 5) {
@@ -1774,14 +1749,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
 
   // ---- problem/star_ic_rad = file | sph1d (StarSph1dColumn)
-  // DEFAULT sph1d (with star_ic_rad_gas = re_atm, star_ic_rad_hse = true) on
-  // a FRESH start of every star_vet run where it applies: opacity = table, star_ic_cols
-  // = 4 (a 5-column file carries a relaxed E), no star_wind_ic, star_ic_rad_thin unset.
-  // Elsewhere the default stays file (the old IC), silently.  A restart whose file
-  // lacks the key keeps file (the column is rebuilt on every start, so this matters for
-  // the restart too).  The resolved value is echoed (later restarts keep it); explicit
-  // input overrides.  To keep the old IC on a fresh start name problem/star_ic_rad =
-  // file (and rad_vet/ic_rad = none for the old radiation start).
+  // default sph1d on a fresh start with opacity = table, star_ic_cols = 4 (a 5-column
+  // file carries a relaxed E), no star_wind_ic and no star_ic_rad_thin; else file
   const bool icrdef = !global_variable::restart_run && ncols != 5 &&
       (pvet->opacity_type == radvet::VET_OPAC_TABLE) && !wic &&
       !(pin->DoesParameterExist("problem","star_ic_rad_thin") &&
@@ -1790,8 +1759,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                                                icrdef ? "sph1d" : "file");
   if (icr0 != "file") StarSph1dColumn(pin, pmy_mesh_, fn, icr0, col);
 
-  // problem/star_ic_equil (read only when named; default false = nothing): see
-  // StarIcEquil.  Its floor density is the column's minimum (the sph1d floor)
+  // problem/star_ic_equil (StarIcEquil): its floor density is the column's minimum
   star_eq_ = pin->DoesParameterExist("problem","star_ic_equil") &&
              pin->GetBoolean("problem","star_ic_equil");
   if (star_eq_) {
@@ -1910,7 +1878,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // tau from the top face, r_int (tau = star_tau_int), Phi_eff = Phi - int a_ref dr
   std::vector<Real> tau(nf, 0.0), aref(nf), cum(nf, 0.0);
   for (int n=0; n<nf; ++n) aref[n] = hkt(n)*hF[n]/cl;
-  // the module form in the thin atmosphere (hatm_f = 1 elsewhere: bitwise)
+  // the module form in the thin atmosphere (hatm_f = 1 elsewhere)
   if (col.hatm_on) {
     for (int n=0; n<nf; ++n) aref[n] *= col.hatm_f[n];
   }
@@ -1926,13 +1894,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       break;
     }
   }
-  // F7 problem/star_ic_rad_thin (default false = bitwise): the initial
-  // radiation above the photosphere (tau_R < 2/3 from the mesh top, this column) is the
-  // uniformly bright sphere's, E = F_r/(c f), f = (1 + mu_c)/2, mu_c = sqrt(1 -
-  // (R_ph/r)^2), instead of the column's a T^4; F_r is the column's own (= L/(4 pi r^2)
-  // there; printed).  Below R_ph E is blended into the column's: E = w 2F/c + (1 - w)
-  // E_col with w a smoothstep in tau from 1 at 2/3 to 0 at tau 2, so E is continuous
-  // at R_ph (f = 1/2 there).  Gas T, rho, F, a_ref unchanged
+  // problem/star_ic_rad_thin: the initial radiation above the photosphere (tau_R < 2/3
+  // from the mesh top, this column) is the uniformly bright sphere's, E = F_r/(c f), f =
+  // (1 + mu_c)/2, mu_c = sqrt(1 - (R_ph/r)^2), instead of the column's a T^4; F_r is the
+  // column's own (= L/(4 pi r^2) there; printed).  Below R_ph E is blended into the
+  // column's: E = w 2F/c + (1 - w) E_col with w a smoothstep in tau from 1 at 2/3 to 0
+  // at tau 2, so E is continuous at R_ph (f = 1/2 there).  Gas T, rho, F, a_ref unchanged
   // (the thin gas is decoupled; changing T would break the column's balance).
   if (pin->GetOrAddBoolean("problem","star_ic_rad_thin",false)) {
     const Real taub = 2.0, t23 = 2.0/3.0;
@@ -2121,11 +2088,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- problem/star_ic_balance (StarBalance; default false)
   star_bal_ = pin->GetOrAddBoolean("problem","star_ic_balance",false);
-  // problem/star_ic_profile (read only when named; default false = this
-  // IC bitwise, no key added to the input; deprecated name star_ic_linhao) replaces the
-  // initial state by the construction of the BSG reference Athena++ setup bsg_star.cpp
-  // (the block at the end of this function).  Its profile is read here:
-  // problem/star_ic_balance re-marches it (also on a restart).
+  // problem/star_ic_profile (old name star_ic_linhao): the initial state of the BSG
+  // reference setup bsg_star.cpp (the block at the end of this function) from its own
+  // profile, which star_ic_balance re-marches (also on a restart)
   const bool hlin = pin->DoesParameterExist("problem",StarIcKey(pin,"star_ic_profile")) &&
                     pin->GetBoolean("problem",StarIcKey(pin,"star_ic_profile"));
   StarProfile prof;
@@ -2190,7 +2155,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // problem/mlt_ramp_start (s, default -1 = no ramp) and mlt_ramp_time (s): the weight
   // w(t) on the frozen MLT deposit, w = 1 for t < start, 0.5 (1 + cos(pi (t - start)/
   // time)) during the ramp, 0 after.  A function of t only, re-applied on a restart (both
-  // keys may be overridden on the restart's command line).  Unused: esrc bitwise.
+  // keys may be overridden on the restart's command line).
   star_mw_ = 1.0;
   if (star_mrs_ >= 0.0 && !star_mlt_) {
     StarFatal("problem/mlt_ramp_start >= 0 needs problem/mlt_flux_frozen = true",
@@ -2200,15 +2165,15 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // so the adaptive state below reads the block as before); the rad_vet counters restart
   // at 0, so the window base is minus the open window's sums
   star_mesh_ = pmy_mesh_;
-  // problem/star_ic_remap_file (read only when named; absent = nothing,
-  // bitwise the old code): a FRESH start whose state is a remapped restart of another
-  // run (tools: remap_e1w.py).  The file carries the parent's time, its pgen restart
-  // block (Picard window + the star_ic_equil a_ref trailer, applied below exactly as a
-  // restart applies them) and u0, the VET u0 and f0x1 of this mesh including ghosts.
-  // <time>/start_time must equal the parent's time (bitwise; the generated deck sets it)
-  // so that w_mlt(t), the vet_gd rotation clock (physical) and the outputs continue.  No
-  // ic_rad, no star_ic_equil, no seed; everything else is a fresh start (sdirk2 starts
-  // with time2_start, the implicit F0 faces from implicit_f0_init, empty rotavg history).
+  // problem/star_ic_remap_file: a FRESH start whose state is a remapped restart of
+  // another run (tools: remap_e1w.py).  The file carries the parent's time, its pgen
+  // restart block (Picard window + the star_ic_equil a_ref trailer, applied below
+  // exactly as a restart applies them) and u0, the VET u0 and f0x1 of this mesh
+  // including ghosts.  <time>/start_time must equal the parent's time (bitwise; the
+  // generated deck sets it) so that w_mlt(t), the vet_gd rotation clock (physical) and
+  // the outputs continue.  No ic_rad, no star_ic_equil, no seed; everything else is a
+  // fresh start (sdirk2 starts with time2_start, the implicit F0 faces from
+  // implicit_f0_init, empty rotavg history).
   const bool star_rmp = !restart &&
                         pin->DoesParameterExist("problem","star_ic_remap_file");
   std::string star_rmp_fn;
@@ -2270,15 +2235,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // Both keys default to auto.  A number is used as given, mlt_ramp_start = -1 = no ramp.
   // auto on a FRESH start (mlt_flux_frozen only, else no ramp): start = 0, time = the
   // convective saturation time t_sat = mlt_ramp_nefold/(mlt_ramp_sigma_frac sigma_max)
-  // (defaults 10.5 = ln(v_MLT/v_seed) and 0.61 = sigma_eff/sigma_max, measured on a red
-  // supergiant; read only when a ramp key is auto), sigma_max from the IC column
-  // (StarN2Compute).  The
-  // mass-weighted median 1/sigma (StarN2Median) is printed for reference.  Computed once
-  // and kept in the restart file (kStarRmpTag), which a
-  // restart reuses (never recomputed).  A restart (or star_ic_remap_file start) with auto
-  // and no stored numbers keeps NO ramp (an old restart file carries the old binary's
-  // explicit default -1 anyway).
-  // the drive's trailer is the LAST one: strip it first (star_drive.cpp)
+  // (defaults 10.5 = ln(v_MLT/v_seed) and 0.61 = sigma_eff/sigma_max of a red
+  // supergiant), sigma_max from the IC column (StarN2Compute); the mass-weighted median
+  // 1/sigma (StarN2Median) is printed.  Computed once and kept in the restart file
+  // (kStarRmpTag).  A restart or star_ic_remap_file start with auto and no stored
+  // numbers: no ramp.
+  // The drive's trailer is the last one: strip it first (star_drive.cpp)
   if (restart || star_rmp) {stardrive::RestartStrip(&pgen_rststate);}
   {
     const std::string ms = pin->GetOrAddString("problem","mlt_ramp_start","auto");
@@ -2354,8 +2316,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // re-applies it with the Phi_eff rebuilt from it above the face x1f(is), exactly as the
   // fresh start's StarIcEquil left them (stripped here, before the Picard trailer)
   if (restart) {
-    // the removed fixed-profile inner face's wall-luminosity trailer (the last one) is
-    // dropped
     Real lw;
     StarStripTrailer(pgen_rststate, kStarLbcTag, 1, &lw);
   }
@@ -2439,16 +2399,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // top sponge (default off) and hooks
   star_zflux_ = pin->GetOrAddBoolean("problem","star_wall_zero_flux",true);
-  // default true; with the window keys absent it is bitwise the plain branch
   star_wbwin_ = true;
   if (pin->DoesParameterExist("problem","star_wb_grav_window")) {
     star_wbwin_ = pin->GetBoolean("problem","star_wb_grav_window");
   }
-  // the inner wall face sees the exact mirror of the interior-side state
-  // (hydro_fluxes.cpp, wall_closed_ix1, as deep_hot_jupiter_rt problem/wall_closed): zero
-  // mass flux to round-off.  Measured: it does not change the first-cell force
-  // (-2.1e-3 rho g at 640 zones, first order in dx), which is not the wall flux.
   StarBcKeys(pin, pmy_mesh_, restart, col);
+  // star_wall_closed: the inner wall face sees the exact mirror of the interior-side
+  // state (hydro_fluxes.cpp, wall_closed_ix1): zero mass flux to round-off
   bool &wci = smhd ? pmbp->pmhd->wall_closed_ix1 : pmbp->phydro->wall_closed_ix1;
   wci = pin->GetOrAddBoolean("problem","star_wall_closed", !(star_binf_ || star_bzc_));
   if ((star_binf_ || star_bzc_) && wci) {
@@ -2497,7 +2454,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   user_bcs_func = StarBC;
   user_hist_func = StarHist;
-  // (read only when named): problem/am_hist = true takes the history to
+  // problem/am_hist = true takes the history to
   // the energy / angular-momentum budget RadVetAmHistory (pgen/tests/rad_vet_tests2.cpp:
   // Eg, Er, gas L, radiation L, am_vector spin, frame L) instead
   if (pin->DoesParameterExist("problem", "am_hist") &&
@@ -2509,14 +2466,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // problem/star_ic_rad_atm_post (default true with star_ic_rad_atm_force =
   // module; a fresh start whose <rad_vet>/ic_rad runs; the x1 WB pair): after the ic_rad
   // passes the thin atmosphere's gas sits at the code's own radiative-equilibrium T
-  // (0.2-1.8 % in e/rho above the pgen's sph1d RE T, AG Car A; the same shift happens in
-  // the first ~10 cycles with ic_rad = none), which leaves it out of hydrostatic balance
-  // by ~0.5 % g.  StarIcPost re-marches rho of the atmosphere cells outward from the
-  // first cell above R_ph in the DISCRETE balance of the x1 WB pair (the face condition
-  // of star_ic_balance, walk of the code's own WBBackgroundStencil along Phi_eff) at the
-  // relaxed T (shell mean; each cell keeps its own T), until rho reaches the floor.
-  // a_ref and Phi_eff are NOT changed (restart-exact: a restart rebuilds them from the
-  // input); the cells below R_ph are not touched.
+  // (slightly above the pgen's sph1d T), out of hydrostatic balance.  StarIcPost
+  // re-marches rho of the atmosphere cells outward from the first cell above R_ph in the
+  // DISCRETE balance of the x1 WB pair (the face condition of star_ic_balance, walk of
+  // the code's own WBBackgroundStencil along Phi_eff) at the relaxed T (shell mean; each
+  // cell keeps its own T), until rho reaches the floor.  a_ref and Phi_eff
+  // follow (a_ref is recorded for restarts); the cells below R_ph stay.
   {
     const bool atp = pin->GetOrAddBoolean("problem","star_ic_rad_atm_post",col.hatm_on);
     if (atp && !col.hatm_on) {
@@ -2526,26 +2481,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     star_atp_ = atp && !global_variable::restart_run && wbdyn && !star_pm_ && !star_rmp;
     if (star_atp_) user_icpost_func = StarIcPost;
   }
-  // problem/star_ic_equil (read only when named; default false = nothing, bitwise
-  // the old start): the DISCRETE EQUILIBRIUM of the initial state on the code's own
-  // operators, iterated with <rad_vet>/ic_rad (StarIcEquil, called after every ic_rad
-  // run; Driver::Initialize repeats ic_rad + hook while user_icpost_again).  Each round:
-  // (1) ic_rad relaxes E, F and the gas T at fixed rho (the relax steps of
-  //     star_ic_equil_dtfac x dt: the steady state of the transport, the frozen MLT
-  //     scaffold (w = 1) and the gas-radiation exchange, i.e. L_rad + L_MLT = L_in at
-  //     every face), then ONE pass with the radiative force on (rad_vet icr_fmeas) gives
-  //     the module's own net momentum deposit dm - dt rho a_ref of every cell;
-  // (2) the force per volume f = dm/dt + rho a_ref (radiation pressure gradient form,
-  //     independent of rho at fixed E) gives a_ref = f/rho; Phi_eff is rebuilt above the
-  //     face x1f(is) from these a_ref (StarAtmPhiEff) and rho is re-marched at the
-  //     relaxed T in the discrete balance of the x1 WB pair (the star_ic_balance face
-  //     condition) OUTWARD from the wall cell (its rho kept) to the floor, a_i =
-  //     f_i/rho_i solved with rho_i in each face solve; e from (rho, T).
-  // It stops (no update) when both residuals -- the measured module deposit and the WB
-  // face condition, as accelerations / g -- are below star_ic_equil_tol, or after
-  // star_ic_equil_maxit rounds.  The star_seed factor is applied after it (deferred).
-  // a_ref travels in the restart files (kStarDicTag).  Needs star_ic_balance, ic_rad, the
-  // WB pair, a fresh start; replaces star_ic_rad_atm_post.
+  // problem/star_ic_equil (StarIcEquil): needs star_ic_balance, ic_rad, the WB pair, a
+  // fresh start; replaces star_ic_rad_atm_post
   if (star_eq_ && !restart && !star_rmp) {
     if (!star_bal_ || star_pm_ || !pvet->cln_steady || star_atp_)
         {
@@ -2590,8 +2527,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               << ", sponge rate = " << star_sp_rate_ << " above r = " << star_sp_r0_
               << std::endl;
   }
-  // (star_drive.hpp; every key read only when named, absent = bitwise):
-  // the inflow table, the live monopole gravity and the boundary ledgers
+  // star_drive.hpp: the inflow table, the live monopole gravity and the boundary ledgers
   {
     stardrive::SetupArgs da;
     if (pmbp->punit != nullptr) {
@@ -2623,11 +2559,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     stardrive::Setup(pin, pmy_mesh_, restart, da);
     if (stardrive::On()) {user_cycle_func = stardrive::Cycle;}
   }
-  // (star_strip_bg.cpp): one-shot restart-time background strip, off unless
-  // problem/strip_bg_on_restart = true (absent: bitwise)
   if (restart) {
-    stardrive::RestartApply(pmy_mesh_);   // (absent: nothing)
-    StarEosReinitFromT(pin, pmy_mesh_);   // (absent: bitwise)
+    stardrive::RestartApply(pmy_mesh_);
+    StarEosReinitFromT(pin, pmy_mesh_);
     StarStripBackground(pin, pmy_mesh_);
     return;
   }
@@ -2707,14 +2641,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   const int skmin = pin->GetOrAddInteger("problem","star_seed_kmin",1);
   const int skmax = pin->GetOrAddInteger("problem","star_seed_kmax",2);
   const int srng = pin->GetOrAddInteger("problem","star_seed_rng",1234);
-  // star_seed_signs = positive (default, the historical draw: k2, k3 >= 0, so every
+  // star_seed_signs = positive (default: k2, k3 >= 0, so every
   // wavefront tilts the same diagonal way) | random (an independent random sign for k2
   // and for k3 of each mode).  star_seed_kdist = box (default: k2, k3 independently
   // uniform in [kmin, kmax]) | shell (|k| = sqrt(k2^2 + k3^2) uniform in [kmin, kmax],
   // direction uniform, both rounded to integers, k = 0 rejected; with signs = positive
-  // the direction is limited to the first quadrant).  Both extra draws come AFTER the
-  // historical per-mode draws (a separate pass on the same RNG stream), so the default
-  // keys reproduce the old seed bitwise.
+  // the direction is limited to the first quadrant).  Both extra draws come after
+  // the per-mode draws, on the same RNG stream.
   const std::string ssign = pin->GetOrAddString("problem","star_seed_signs","positive");
   const std::string skdist = pin->GetOrAddString("problem","star_seed_kdist","box");
   if (ssign != "positive" && ssign != "random") {
@@ -2780,16 +2713,15 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   smd.modify_host();
   smd.sync_device();
   auto smd_d = smd.d_view;
-  // problem/star_seed_ylm = true (read
-  // only when named) replaces the lateral modes by a random combination of REAL spherical
-  // harmonics Y_lm(theta, phi) in the GLOBAL polar angles of the cell centre (cubed
-  // sphere and spherical polar alike), l in [star_seed_lmin, star_seed_lmax], every m =
-  // -l..l, each coefficient Gaussian (own mt19937 stream seeded by star_seed_rng),
-  // normalised so the lateral field has rms 1/sqrt 2 over the full sphere (the multi-mode
-  // convention), under the same radial envelope.  Smooth at the poles (no taper) and with
-  // no preferred azimuthal period: the 90-degree wedge periods of the modes above are
-  // exactly 4-fold symmetric in phi, which is the cubed sphere's own panel symmetry.
-  // (star_seed_band = n2 forces Y_lm with its own l range; cap 32 -> 64)
+  // problem/star_seed_ylm = true replaces the lateral modes by a random combination of
+  // REAL spherical harmonics Y_lm(theta, phi) in the GLOBAL polar angles of the cell
+  // centre (cubed sphere and spherical polar alike), l in [star_seed_lmin,
+  // star_seed_lmax], every m = -l..l, each coefficient Gaussian (own mt19937 stream
+  // seeded by star_seed_rng), normalised so the lateral field has rms 1/sqrt 2 over the
+  // full sphere (the multi-mode convention), under the same radial envelope.  Smooth at
+  // the poles (no taper) and with no preferred azimuthal period: the 90-degree wedge
+  // periods of the modes above are exactly 4-fold symmetric in phi, which is the cubed
+  // sphere's own panel symmetry. (star_seed_band = n2 forces Y_lm with its own l range)
   const bool sylm = sn2 || (pin->DoesParameterExist("problem","star_seed_ylm") &&
                             pin->GetBoolean("problem","star_seed_ylm"));
   // (n2: an explicit star_seed_lmin / star_seed_lmax in the deck overrides the l window)
@@ -2838,7 +2770,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   sylc.modify_host();
   sylc.sync_device();
   auto sylc_d = sylc.d_view;
-  // STAGE CS3: on the cubed sphere the modes are laid down in the GLOBAL polar angles of
+  // on the cubed sphere the modes are laid down in the GLOBAL polar angles of
   // the cell centre, with the 90 x 90 degree wedge's periods (theta_a = pi/4, L_theta =
   // L_phi = pi/2: the same k2, k3 give the same wavelengths as on the production wedge;
   // phi-periodic over 2 pi since 4 k3 is an integer), tapered by sin(theta) so the seed
@@ -2931,7 +2863,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                                           + smd_d(n,1)*(ph3 - x3a)/lph)
                                 + smd_d(n,3));
         }
-        if (hcs) {amp *= tap;}   // (the sp expression below is the pre-CS3 one)
+        if (hcs) {amp *= tap;}
         fac = 1.0 + seed*sin(M_PI*(r - srlo)/(srhi - srlo))*amp;
       } else {
         fac = 1.0 + seed*sin(2.0*M_PI*seedk*(th2 - x2a)/lth + 0.3)
@@ -3055,9 +2987,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     const std::int64_t gn2 = pmy_mesh_->mesh_indcs.nx2 + 2*ng;
     const std::uint64_t useed = static_cast<std::uint64_t>(lrng);
     const bool m3 = (indcs.nx3 > 1), m2 = (indcs.nx2 > 1);
-    // problem/star_ic_profile_seed_group = true (read only when named): one
-    // deviate per hydro merge_lat group, so a merged 128^2 shell has the seed of the real
-    // coarse cells (same amp and rms) instead of the average of 4 fine deviates.
+    // problem/star_ic_profile_seed_group = true: one deviate per hydro merge_lat group,
+    // so a merged 128^2 shell has the seed of the real coarse cells (same amp and rms)
+    // instead of the average of 4 fine deviates.
     DualArray2D<int> lfg("star_lin_fg", nm, nc1);
     {
       std::vector<Real> mrc;
@@ -3214,8 +3146,9 @@ void StarGravity(Mesh *pm, const Real bdt) {
       // accumulator the be solve makes E pay (acc = gam0 acc + increment)
       auto wacc = pvet->FrefWacc();
       const Real g0 = pvet->FrefWaccGam0(bdt, pm->dt);
-      // force_reference_work_stiff: where the gas-radiation exchange is stiff they are one
-      // reservoir, and paying through E (the implicit variable) is first order in time;
+      // force_reference_work_stiff: where the gas-radiation exchange is stiff they are
+      // one reservoir, and paying through E (the implicit variable) is first order in
+      // time;
       // the gas eint funds sigma w (explicit, Heun), E pays (1 - sigma) w, sigma = 1 -
       // exp(-dt c kP rho (1 + 4 E/eint)); eint funds at most eint/2 (the rest from E,
       // counted: CLEAN STIFFWORK)
@@ -3408,7 +3341,7 @@ void StarSponge(Mesh *pm, const Real bdt) {
 //----------------------------------------------------------------------------------------
 //! \fn void StarGravMom()
 //! \brief StarGravity's momentum source (the point mass, or the x1 WB pressure form) on
-//! u over the cells [il, iu] x [jl, ju] x [kl, ku], from w0 and the WB cache of this stage;
+//! u over the cells [il, iu] x [jl, ju] x [kl, ku], from w0 and this stage's WB cache;
 //! also Hydro::fofc_trial_src (the FOFC trial state, ghosts included)
 
 void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
@@ -3637,7 +3570,7 @@ void StarBC(Mesh *pm) {
       return mh ? StarEmagCell(bb1, bb2, bb3, hcsb, hcclb, hsnb, x1v, x1fb, x2v, x2fb,
                                x3v, x3fb, m, k, j, ii) : 0.0;
     };
-    // a ghost's kinetic energy: the cubed sphere's v2, v3 = m/rho are covariant (StarKeCs)
+    // a ghost's kinetic energy (cubed sphere: v2, v3 = m/rho are covariant, StarKeCs)
     auto keg = [&](const Real dg, const Real v1, const Real v2, const Real v3) {
       return hcsb ? StarKeCs(dg*v1, dg*v2, dg*v3, dg, hcclb(m,k,j))
                   : 0.5*dg*(v1*v1 + v2*v2 + v3*v3);
