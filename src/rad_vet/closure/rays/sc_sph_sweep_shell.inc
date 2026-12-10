@@ -552,9 +552,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
             }
           };
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
-                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir, xr_, slbc_,
-                 mkf);
+                 dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir,
+                 (ovt_ && rw) ? 0 : xr_, slbc_, mkf);
         });
+        for (int t = 0; ovt_ && rw && t < 2; ++t) {   // (the overlap table's reads)
+          if ((t ? ir : (inwr ? (ir + 1) : (ir - 1))) == i) {
+            ScOvMark(pr, t, ir, stamp, wsx, -1);
+          }
+        }
       };
       if (inw) {
         // (l = n1: a level's x1 ghost, ScX1Hand: its reads by the level's top shell,

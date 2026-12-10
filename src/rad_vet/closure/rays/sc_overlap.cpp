@@ -123,7 +123,7 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   if (vgd_sth || vgd_pol || vgd_thmir || vgd_thvac > 0 || vgd_x1lay || nx3 == 1 ||
       ScRotOn() || !vgd_lg.on ||
-      (vgd_hmpi && (vgd_raw || !vgd_hx_on || vgd_hcomp <= 0))) {
+      (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
     ScFatal("ray_foot = overlap: plain 3-D wedges without poles, fixed "
             "directions, no x1 layers, layout_invariant, exact halo lists only");
   }
@@ -407,7 +407,8 @@ void RadiationVet::ScOvTable() {
 //! \fn void RadiationVet::ScOvMark
 //! \brief the remote band cells that the readers of pass p on shell ir take from the
 //! tables (t 0: the shell before, 1: their own) in the exact halo lists' marks; oc counts
-//! reads beyond the depth ws
+//! reads beyond the depth ws.  The raw global band (so < 0): the swept level's reads, in
+//! the directions that a wall map reads
 
 void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int stamp,
                             const int ws, const int so) {
@@ -421,8 +422,15 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
   auto hl_ = vgd_hloc;
   auto mk_ = vgd_hx_mk;
   auto oc_ = vgd_hxb_oc;
+  auto own_ = vgd_own;
+  auto wl_ = vgd_wall;
+  auto mp_ = vgd_map;
+  auto m3_ = vgd_m3;
+  const bool rw = (so < 0), wint = vgd_wint;
   const int n0 = T.nd[p][0];
-  Kokkos::parallel_for("vet_foot_mark", Kokkos::RangePolicy<>(vgd_cur, 0, vgd_shn[p]),
+  Kokkos::parallel_for("vet_foot_mark", Kokkos::RangePolicy<>(vgd_cur,
+                       rw ? vgd_shlv[p][vgd_hlv] : 0,
+                       rw ? vgd_shlv[p][vgd_hlv+1] : vgd_shn[p]),
   KOKKOS_LAMBDA(const int c) {
     const int m = L_(c)/(n*nkj);
     for (int z = 0; z < 2; ++z) {
@@ -437,6 +445,15 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
       const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
       const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
       const int oo = 3*(ek + 1) + (ej + 1);
+      if (rw) {
+        if (oo == 4 || own_(m,kk,jj,0) >= 0) {continue;}
+        const bool wf = (wl_(m,kk,jj) != 0);
+        for (int y = 0; y < ((wf && wint) ? 3 : 1); ++y) {
+          const int dq = !wf ? d : (wint ? m3_(m,kk,jj,d,y) : mp_(m,kk,jj,d));
+          mk_(((m*n + dq)*c3 + kk)*c2 + jj) = stamp;
+        }
+        continue;
+      }
       if (oo == 4 || hl_(8*m + ((oo < 4) ? oo : (oo - 1))) >= 0) {continue;}
       mk_(((m*n + d)*c3 + kk)*c2 + jj) = stamp;
       if (jj < wb - ws || jj >= wb + nx2 + ws || kk < wb - ws || kk >= wb + nx3 + ws) {
@@ -475,7 +492,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto mc_ = T.mc;
   const int lv = vgd_hlv;
   // the donors' intensities and limited slopes; a band cell as the sweep's rd0 reads it
-  // (the band copy holds the wall map already): the same values on every layout
+  // (the band copy holds the wall map already, the raw one does not): the same values on
+  // every layout
   Kokkos::parallel_for("vet_foot_slope",
   Kokkos::RangePolicy<>(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
@@ -489,10 +507,12 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
       if (ek == 0 && ej == 0) {return vi_(m,d,kk,jj,s);}
       const int oo = 3*(ek + 1) + (ej + 1);
-      const int ow = raw_ ? own_(m,kk,jj,0) : hl_(8*m + ((oo < 4) ? oo : (oo - 1)));
-      if (ow < 0) {return vi_(m,d,kk,jj,s);}
-      const int kn = raw_ ? own_(m,kk,jj,1) : (kk - ek*nx3);
-      const int jn = raw_ ? own_(m,kk,jj,2) : (jj - ej*nx2);
+      int ow = raw_ ? own_(m,kk,jj,0) : hl_(8*m + ((oo < 4) ? oo : (oo - 1)));
+      if (ow < 0 && !raw_) {return vi_(m,d,kk,jj,s);}
+      const bool rem = (ow < 0);
+      const int kn = rem ? kk : (raw_ ? own_(m,kk,jj,1) : (kk - ek*nx3));
+      const int jn = rem ? jj : (raw_ ? own_(m,kk,jj,2) : (jj - ej*nx2));
+      if (rem) {ow = m;}
       if (wint && wl_(m,kk,jj) != 0) {
         Real v = 0.0;
         for (int z = 0; z < 3; ++z) {
