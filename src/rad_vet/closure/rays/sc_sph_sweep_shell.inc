@@ -174,8 +174,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
   auto tg_ = vgd_trig;
   const bool ovt_ = !VET_VGD_SWEEP_SLAB && (ScOvOrder() > 0);   // STUDY (scfoot)
-  if (ovt_ && ScOvX().extent_int(1) != n) {
-    Kokkos::realloc(ScOvX(), nmb1 + 1, n, nx3b, nx2b);
+  if (ovt_ && ScOvX().extent_int(3) != n) {
+    Kokkos::realloc(ScOvX(), nmb1 + 1, nx3b, nx2b, n);
+    ScOvTable();
   }
   auto ovx_ = ScOvX();
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
@@ -585,7 +586,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_ &&
+                     (getenv("SCF_NOSPLIT") == nullptr);   // STUDY: its share
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     // (several levels: each from its own cut, the levels below the cut not swept)

@@ -415,7 +415,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   const bool sth_ = vgd_sth, pol_ = vgd_pol;
   auto thn_ = vgd_thn;
   const int c2w_ = indcs.nx2 + 2*wb;
-  const int xr_ = vgd_xr;
+  const int xr_ = (ScOvOrder() > 0) ? 0 : vgd_xr;   // STUDY (scfoot): ScOvMark
   const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
   const int nx2b = nx2, nx3b = nx3;
   auto hl_ = vgd_hloc;
@@ -611,6 +611,9 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
                  mkf);
         });
+        for (int t = 0; ScOvOrder() > 0 && t < 2; ++t) {   // STUDY (scfoot)
+          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {ScOvMark(pr, t, stamp, ws, s);}
+        }
       };
       if (inw) {
         if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
