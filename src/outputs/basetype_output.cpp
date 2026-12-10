@@ -6,6 +6,7 @@
 //  \brief implements BaseTypeOutput constructor, and LoadOutputData functions
 //
 
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>   // std::string, to_string()
@@ -736,12 +737,17 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     auto *pr = pm->pmb_pack->pradvet;
     if (variable.compare("vet") == 0 && pr != nullptr) {
       if (pr->cln_phic.extent_int(0) == 0) {   // (InitArrays keeps it: the same shape)
-        Kokkos::realloc(pr->cln_phic, pr->u0.extent_int(0), 3, pr->u0.extent_int(2),
+        Kokkos::realloc(pr->cln_phic, pr->u0.extent_int(0),
+                        std::getenv("PF_W1OUT") ? 5 : 3, pr->u0.extent_int(2),
                         pr->u0.extent_int(3), pr->u0.extent_int(4));
       }
       for (int n = 0; n < 3; ++n) {
         outvars.emplace_back("vet_phi" + std::to_string(n + 1), n,
                              &(pm->pmb_pack->pradvet->cln_phic));
+      }
+      if (std::getenv("PF_W1OUT")) {   // STUDY: w of the cell's two x1 faces
+        outvars.emplace_back("vet_w1m", 3, &(pr->cln_phic));
+        outvars.emplace_back("vet_w1p", 4, &(pr->cln_phic));
       }
     }
 

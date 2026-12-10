@@ -143,6 +143,7 @@ void RadiationVet::WriteBack() {
   // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
   // (its users write it before they read it)
   auto phq = cln_phic;   // the cell flux of the faces' Phi (output vet_phi)
+  const bool w1o = (phq.extent_int(1) > 3);   // STUDY (PF_W1OUT): w of the x1 faces
   DvceArray5D<Real> xcv;
   if (xh.hi && x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
@@ -209,6 +210,10 @@ void RadiationVet::WriteBack() {
       for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
+    if (w1o) {
+      phq(m,3,k,j,i) = x.fc[0](m,CLF_W,k,j,i);
+      phq(m,4,k,j,i) = x.fc[0](m,CLF_W,k,j,i+1);
+    }
   });
   if (pfo) {
     if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}
