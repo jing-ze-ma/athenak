@@ -45,7 +45,7 @@
         const Real sp = tg_(m,k-ks,j-js,2), cp = tg_(m,k-ks,j-js,3);
         const Real mr = nx*st*cp + ny*st*sp + nz*ct;
 #endif
-        if (inw == (mr >= 0.0)) {return false;}
+        if (inw != ScInward(mr)) {return false;}
         bool dfd = false;
 #if VET_VGD_SWEEP_SLAB
         // the gd consistency tilt's sums: the ray's x1 face-sum scalars (entry, crossing,
@@ -171,8 +171,6 @@
             // (a mirrored face carries no entry, as the Cartesian sweep)
             if (!rfl) {gq[0] = dir_(d,3)*nx*((tbh || psrc) ? tin : 0.0);}
 #endif
-          } else if (!VET_VGD_SWEEP_SLAB && !inw && zr < 1.0e-12*r) {
-            iv = s0;                     // tangent at the cell centre (measure zero)
           } else {
             // upwind shell, chord, own-cell part; typ 1 upwind, 2 inner face, 3 own shell
             int typ, iu;
@@ -390,7 +388,7 @@
                 const Real c = dir_(q,0)*(nx - 2.0*mu*ux) + dir_(q,1)*(ny - 2.0*mu*uy) +
                                dir_(q,2)*(nz - 2.0*mu*uz);
                 const Real mq = dir_(q,0)*ux + dir_(q,1)*uy + dir_(q,2)*uz;
-                if (mq < 0.0 && c > best + 1.0e-12) {best = c; dm = q;}
+                if (ScInward(mq) && c > best + 1.0e-12) {best = c; dm = q;}
               }
               bool ok[4];
               bool all = true;
@@ -439,14 +437,14 @@
                                              + 1.0e-12;
                 sure = fabs(mo) > bd;
                 if (sure) {
-                  all = want_in ? (mo < 0.0) : (mo >= 0.0);
+                  all = (want_in == ScInward(mo));
                   for (int q = 0; q < 4; ++q) {ok[q] = all;}
                 }
               }
               for (int q = 0; !sure && q < 4; ++q) {
                 const int kk = (q < 2) ? k0 : k1;
                 const int jj = (q % 2 == 0) ? j0 : j1;
-                const int mq = mrq(kk,jj);   // (sign class: 0 < 0)
+                const int mq = mrq(kk,jj);   // (0: inward)
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
@@ -509,20 +507,14 @@
               const Real chu = exp(lin(0))*gc;
               const Real su = exp(lin(1))*gs;
               const Real rfi = cx1f(m,i);
-              // closing segment
-              auto edgef = [&]() {
-                auto csr = [&](const int, const int c, const int kk, const int jj,
-                               const int ii) -> Real {return fC(c,kk,jj,ii);};
-                return ScCornerEdge(csr, m, k0, k1, j0, j1, iu, uk, uj);
-              };
-              // jump plateau test: the shell one further upwind (in the block)
+              // closing segment; jump plateau test: the shell one further upwind (in block)
               const int iu2 = 2*iu - i;
               const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
               const int id2 = 2*i - iu;
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScSegFinish(st4, fI4, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fI4, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, &fc, gc, gs);
               // x1: the intensity where the segment crosses the face
@@ -533,7 +525,7 @@
 #else
               auto fIs = fI4;
 #endif
-              iv = ScSegFinish(st4, fIs, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fIs, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr, gc, gs);
 #endif

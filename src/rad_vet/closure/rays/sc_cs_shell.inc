@@ -11,24 +11,23 @@
                                                const int d, const bool cnt) {
         const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
         const Real mr = mr_(m,k,j,d);
-        if (inw == (mr >= 0.0)) {return;}
+        if (inw != ScInward(mr)) {return;}
         const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
         const Real r = cx1v(m,i);
         const Real zr = r*fabs(mr);
         const Real p2 = fmax(r*r - zr*zr, 0.0);
         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
-        // its value. br: 0 top-shell inflow, 1 radial ray at the outward turn, 2 upwind
+        // its value. top: the top shell's inflow
         const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
-        const int br = (inw && l == n1 - 1 && (xf_(m) & 2)) ? 0
-                       : ((!inw && zr < 1.0e-12*r) ? 1 : 2);
+        const bool top = (inw && l == n1 - 1 && (xf_(m) & 2));
         int typ = 1;
         int iu = i + 1;
         Real ds = 0.0, dso = 0.0;
         ScCsSt st;
-        if (br == 0) {
+        if (top) {
           const Real rtop = cx1f(m,ie+1);
           ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
-        } else if (br == 2) {
+        } else {
           // upwind shell, chord and own-cell part
           ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
           // upwind point (Cartesian), its direction and the cs stencil
@@ -50,11 +49,10 @@
         }
         bool ok[4];
         bool all = true;
-        if (br == 2 && typ != 2) {
+        if (!top && typ != 2) {
           const bool want_in = inw || (typ == 3);
           for (int e = 0; e < st.n; ++e) {
-            const Real mq = mr_(m,st.k[e],st.j[e],d);
-            ok[e] = want_in ? (mq < 0.0) : (mq >= 0.0);
+            ok[e] = (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
             all = all && ok[e];
           }
         }
@@ -70,10 +68,8 @@
         auto fC = [&](const int c, const int kk, const int jj, const int ii) -> Real {
           return cv(m,c,kk,jj,ii);
         };
-        if (br == 0) {
+        if (top) {
           iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1))*gs, tbh, itop);
-        } else if (br == 1) {
-          iv = s0;
         } else {
           if (typ == 2) {
             iv = ScInnerFace(acc, fC, i, emi, iemit, bfc, cx1f(m,i), cx1v(m,i),
@@ -102,24 +98,12 @@
             const Real chu = exp(lin(0, iu))*gc;
             const Real su = exp(lin(1, iu))*gs;
             const Real rfi = cx1f(m,i);
-            bool edge = false;
-            if (vim == 3) {
-              Real lmn = 1.0e300, lmx = -1.0e300;
-              for (int e = 0; e < st.n; ++e) {
-                if (!(st.w[e] > 0.0)) {continue;}
-                const Real lc = cv(m,0,st.k[e],st.j[e],iu);
-                lmn = fmin(lmn, lc);
-                lmx = fmax(lmx, lc);
-              }
-              edge = (lmx - lmn) > lcr;
-            }
-            auto edgef = [&]() {return edge;};
             // closing segment; jump plateau test: the shell one further upwind (in block)
             const int iu2 = 2*iu - i;
             const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
-            iv = ScSegFinish(acc, rdi, fC, edgef, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
+            iv = ScSegFinish(acc, rdi, fC, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
                              ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                              idd, nullptr, gc, gs);
           }

@@ -149,6 +149,11 @@
   "max": {"err": 0.01},
   "equal": {"warnings": 0}
  },
+ "ray_mirror": {
+  "_about": "mirror images stay alike where a ray is tangent at a cell centre or its foot lies on a row next to a 10 times denser one",
+  "max": {"d": 1e-11, "p": 1e-11},
+  "equal": {"warnings": 0}
+ },
  "layer_rays": {
   "_about": "rays across layer_f 1:2:1 interfaces (rhse_cart, extrap1, 4 ranks): 40 cycles vs 20 + restart bitwise, no CLEAN WARNING",
   "equal": {"maxdiff": 0.0, "warnings": 0}

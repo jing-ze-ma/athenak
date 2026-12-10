@@ -99,7 +99,6 @@ void RadiationVet::ScCsSweep() {
   const Real itop = tbh ? iebath_x1max : 0.0;
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;
-  const Real lcr = log(kVetCornerRatio);
   vgd_hsweep += xffs ? 2 : 1;
   // compact lists of this set (built on first sweep); a remote read missing from the
   // read mask is fatal below
@@ -206,7 +205,7 @@ void RadiationVet::ScCsSweep() {
         t /= njl;
         const int k = ks + t % nkl;
         const int m = t/nkl;
-        if (inp != (mr_(m,k,j,d) >= 0.0) && (xf_(m) >> 3) == lv) {
+        if (inp == ScInward(mr_(m,k,j,d)) && (xf_(m) >> 3) == lv) {
           if (fin) {L_(off + u) = c;}
           u += 1;
         }
@@ -240,7 +239,7 @@ void RadiationVet::ScCsSweep() {
         t /= njl;
         const int k = ks + t % nkl;
         const int m = t/nkl;
-        if (inp != (mrb_(m,k,j,d) >= 0.0)) {
+        if (inp == ScInward(mrb_(m,k,j,d))) {
           if (fin) {L_(off + u) = c;}
           u += 1;
         }

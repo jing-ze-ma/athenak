@@ -90,7 +90,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
                       const double my, const double mz, const double rx,
                       const double ry, const double rz, const bool wint, int r3[3],
                       double w3[3], const bool ronly = false) {
-  const bool up = (mx*rx + my*ry + mz*rz) >= 0.0;
+  const bool in = ScInward(mx*rx + my*ry + mz*rz);
   double b3[3] = {-2.0, -2.0, -2.0};
   int best = 0;
   double bd = -2.0;
@@ -99,7 +99,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
     if (dd > bd) {bd = dd; best = r;}
     const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
-    if ((br >= 0.0) != up) {continue;}
+    if (ScInward(br) != in) {continue;}
     ScTop3(dd, r, b3, r3);
   }
   w3[0] = 1.0;
@@ -115,7 +115,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     for (int r = 0; r < n; ++r) {
       if (std::fabs(d[4*r+2] - mz) > 1.0e-10) {continue;}
       const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
-      if ((br >= 0.0) != up) {continue;}
+      if (ScInward(br) != in) {continue;}
       const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
       if (dd > da) {
         rb = ra; db = da; ra = r; da = dd;
@@ -288,7 +288,7 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
               double b3[3] = {-2.0, -2.0, -2.0};
               for (int r = 0; r < n; ++r) {
                 const double br = d[4*r]*sw*cpw + d[4*r+1]*sw*spw + d[4*r+2]*cw;
-                if ((br >= 0.0) != (mt >= 0.0)) {continue;}
+                if (ScInward(br) != ScInward(mt)) {continue;}
                 const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
                 ScTop3(dd, r, b3, r3);
               }
@@ -552,7 +552,7 @@ void RadiationVet::ScMrUp(ScMrTab &t, const DevExeSpace &ex) {
           c_.extent_int(2) - 1, 0, c_.extent_int(3) - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
     const Real v = hr_(m,k,j,d);
-    c_(m,k,j,d) = (v < 0.0) ? 0 : ((v < 1.0e-12) ? 1 : 2);
+    c_(m,k,j,d) = ScInward(v) ? 0 : 1;
     if (k >= w && k < w + n3 && j >= w && j < w + n2) {a_(m,k-w,j-w,d) = v;}
   });
 }

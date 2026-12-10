@@ -1137,8 +1137,8 @@ class RadiationVet {
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
   //! \struct ScMrTab
-  //! \brief sph: vgd_mr as its sign class over the band (0: < 0, 1: < 1e-12, else 2, the
-  //! only tests made there) and its value on the active cells (a: k, j less the band)
+  //! \brief sph: vgd_mr as its pass over the band (0: inward, ScInward;
+  //! 1: outward) and its value on the active cells (a: k, j less the band)
   struct ScMrTab {
     Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> c;
     DvceArray4D<Real> a;
