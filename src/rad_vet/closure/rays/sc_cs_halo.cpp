@@ -108,7 +108,7 @@ void RadiationVet::ScCsCompact() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
     const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
     const Real mr = mr_(m,k,j,d);
-    const bool inw = !(mr >= 0.0);
+    const bool inw = ScInward(mr);
     const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
     // mark the reads of one upwind segment (ds, upwind shell iu, branch want_in)
     auto mark = [&](const Real r, const Real ds, const int iu, const bool want_in) {
@@ -126,8 +126,7 @@ void RadiationVet::ScCsCompact() {
       bool ok[4];
       bool all = true;
       for (int e = 0; e < st.n; ++e) {
-        const Real mq = mr_(m,st.k[e],st.j[e],d);
-        ok[e] = want_in ? (mq < 0.0) : (mq >= 0.0);
+        ok[e] = (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
         all = all && ok[e];
       }
       for (int e = 0; e < st.n; ++e) {
@@ -150,7 +149,6 @@ void RadiationVet::ScCsCompact() {
         mark(r, sqrt(ru*ru - p2) - zr, i + 1, true);
         continue;
       }
-      if (zr < 1.0e-12*r) {continue;}
       // as the shell above the cut (l > lcut)
       if (l > 0) {
         const Real rd = cx1v(m,i-1);

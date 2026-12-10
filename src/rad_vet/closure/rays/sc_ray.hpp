@@ -152,21 +152,36 @@ Real ScUpwindI(const A &acc, const FI &fI, const bool *ok, const bool all) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn ScEdgeShare
+//! \brief vet_interp = auto: the corner rule's share at a material edge: the variance of
+//! ln chi over the stencil's weights in units of ln^2(kVetCornerRatio)/4, less 1, in
+//! [0, 1]. 0 for every ratio <= kVetCornerRatio; continuous, also as a weight -> 0
+template <typename A, typename FC>
+KOKKOS_INLINE_FUNCTION
+Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
+  auto l = [&](const int kk, const int jj) {return fC(0, kk, jj, iu);};
+  const Real a = acc.Interp(l);
+  Real v = 0.0;
+  for (int e = 0; e < acc.N(); ++e) {v += acc.W(e)*SQR(l(acc.K(e), acc.J(e)) - a);}
+  return fmin(fmax(4.0*v/SQR(log(kVetCornerRatio)) - 1.0, 0.0), 1.0);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn ScSegFinish
 //! \brief closing segment from the upwind point (ivu, chu, su; ivu < 0: none) to the
 //! cell (ch0, s0) over chord ds (own part dso):
 //!  - jump (spe >= 2), turned ray below inner face rfi: piecewise constant per cell
-//!  - corner (vim 2, or 3 where edgef()): one segment per stencil cell, interpolated
-//!  - else split or plain linear-in-tau segment
+//!  - corner (vim 2, or 3 with its share ScEdgeShare): one segment per stencil cell,
+//!    interpolated
+//!  - the rest: split or plain linear-in-tau segment
 //! iuu / idd: shells one further upwind / downstream for the jump plateau tests;
 //! ifc: the intensity where the segment crosses the face to the upwind shell (not the
 //! turned-ray jump).
-template <typename A, typename FI, typename FC, typename FE>
+template <typename A, typename FI, typename FC>
 KOKKOS_INLINE_FUNCTION
-Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
-                 const bool *ok, const int iu, const int k, const int j,
-                 const int i, const Real ivu, const Real chu, const Real su,
-                 const Real ch0, const Real s0, const Real ds, const Real dso,
+Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const bool *ok, const int iu,
+                 const int k, const int j, const int i, const Real ivu, const Real chu,
+                 const Real su, const Real ch0, const Real s0, const Real ds, const Real dso,
                  const bool spl, const int spe, const int typ, const int l,
                  const int lcut, const Real p2, const Real rfi, const Real zr,
                  const int vim, const int iuu, const int idd, Real *ifc = nullptr,
@@ -187,7 +202,10 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
     const Real e3 = exp(-ch0*(zr - zf));
     const Real ia = ((ivu < 0.0) ? su : ivu)*e1 + su*(1.0 - e1);
     return fmax((ia*e2 + lind(1)*(1.0 - e2))*e3 + s0*(1.0 - e3), 0.0);
-  } else if (vim == 2 || (vim == 3 && edgef())) {
+  }
+  const Real fe = (vim == 3) ? ScEdgeShare(acc, fC, iu) : ((vim == 2) ? 1.0 : 0.0);
+  Real vc = 0.0, fcc = 0.0;
+  if (fe > 0.0) {
     Real ws = 0.0, vs = 0.0, fs = 0.0;
     for (int e = 0; e < acc.N(); ++e) {
       const Real we = acc.W(e);
@@ -210,22 +228,33 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const FE &edgef,
       vs += we*vq;
       fs += we*fq;
     }
-    if (ifc != nullptr) {*ifc = fs/ws;}
-    return fmax(vs/ws, 0.0);
-  } else if (spl) {
+    vc = fmax(vs/ws, 0.0);
+    fcc = fs/ws;
+    if (fe == 1.0) {
+      if (ifc != nullptr) {*ifc = fcc;}
+      return vc;
+    }
+  }
+  Real v;
+  if (spl) {
     const Real suu = hu2 ? exp(acc.Interp([&](const int kk, const int jj) {
       return fC(1, kk, jj, iuu);
     }))*gs : -1.0;
-    return fmax(VetSegSplit((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, spe,
-                            ifc, suu, sdd), 0.0);
+    v = fmax(VetSegSplit((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, spe,
+                         ifc, suu, sdd), 0.0);
   } else {
     Real ex, w0, wu;
     VetSegW(0.5*(chu + ch0)*ds, ex, w0, wu);
     if (ifc != nullptr) {
       *ifc = VetSegFaceI((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, 0);
     }
-    return fmax(((ivu < 0.0) ? su : ivu)*ex + wu*su + w0*s0, 0.0);
+    v = fmax(((ivu < 0.0) ? su : ivu)*ex + wu*su + w0*s0, 0.0);
   }
+  if (fe > 0.0) {
+    if (ifc != nullptr) {*ifc = (1.0 - fe)*(*ifc) + fe*fcc;}
+    v = (1.0 - fe)*v + fe*vc;
+  }
+  return v;
 }
 
 //----------------------------------------------------------------------------------------

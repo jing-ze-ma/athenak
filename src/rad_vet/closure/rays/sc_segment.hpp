@@ -176,7 +176,12 @@ Real VetSegSplit(const Real iu, const Real su, const Real s0, const Real hu,
 }
 
 // a material edge of the upwind stencil: max/min chi > kVetCornerRatio (the corner rule
-// of the curved core, ScCornerEdge)
+// of the curved core, ScEdgeShare)
 constexpr Real kVetCornerRatio = 4.0;
+
+// the pass of a direction at a cell, mr = n . r_hat: a ray tangent at the cell centre
+// (|mr| at round-off) is inward in mirror images alike, as a turned ray of chord -> 0
+KOKKOS_INLINE_FUNCTION
+bool ScInward(const Real mr) {return mr < 1.0e-12;}
 
 #endif  // RAD_VET_RAYS_SC_SEGMENT_HPP_

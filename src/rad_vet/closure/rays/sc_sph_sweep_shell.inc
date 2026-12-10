@@ -105,7 +105,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // the fused sweep counts as two sweeps, a list-only preparation as none
   if (!vgd_xff_prep) {vgd_hsweep += vgd_xff_now ? 2 : 1;}
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies
-  // on the pass's branch, widened by 1e-12 (the kernel's test still decides); remade
+  // on the pass's branch, widened by 1e-12 (the kernel's ScInward still decides); remade
   // when the set changes
   if (vgd_shl_alpha != vgd_alpha) {
     const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
@@ -134,7 +134,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         const Real ph = (gph_ ? phc_(m, gpw_ + k - ks) : lg_.Ph(mbsize, m, k, ks));
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
         const Real mr = VET_VGD_SWEEP_SLAB ? nx : (nx*st*cp + ny*st*sp + nz*ct);
-        const bool keep = inw ? (mr < 1.0e-12) : (mr >= -1.0e-12);
+        const bool keep = inw ? (mr < 2.0e-12) : (mr >= 0.0);
         if (keep) {
           if (fin) {L_(acc) = (m*nkj + t)*n + d;}
           acc += 1;

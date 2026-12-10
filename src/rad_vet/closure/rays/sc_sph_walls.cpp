@@ -198,7 +198,7 @@ void RadiationVet::ScTopMirror() {
     Real hp = 0.0, hm = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
-      if (mr >= 0.0) {
+      if (!ScInward(mr)) {
         hp += dir_(d,3)*mr*top(d);
       } else {
         hm -= dir_(d,3)*mr*top(mp_(m,k,j,d));
@@ -260,7 +260,7 @@ void RadiationVet::ScInnerMirror() {
     Real hi = 0.0, ho = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
-      if (mr < 0.0) {
+      if (ScInward(mr)) {
         hi -= dir_(d,3)*mr*vi_(m,d,k+w,j+w,is);
         continue;
       }
@@ -271,7 +271,7 @@ void RadiationVet::ScInnerMirror() {
         Real c = 0.0;
         for (int a = 0; a < 3; ++a) {c += dir_(q,a)*(dir_(d,a) - 2.0*mr*r[a]);}
         const Real mq = dir_(q,0)*r[0] + dir_(q,1)*r[1] + dir_(q,2)*r[2];
-        if (mq < 0.0 && c > best + 1.0e-12) {best = c; dm = q;}
+        if (ScInward(mq) && c > best + 1.0e-12) {best = c; dm = q;}
       }
       ho += dir_(d,3)*mr*vi_(m,dm,k+w,j+w,is);
     }
@@ -390,7 +390,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       // cell's S, which the coarse mean reads where the coarse cell's branch is inward)
       const int k = ks + t/nx2, j = js + t % nx2;
       const bool st = ib && ro(2*m,0) != 0 &&
-          !((csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q)) < 1.0e-12);
+          !ScInward(csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q));
       t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t)
                              : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc))*
           ScGam4(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1), dir_(q,2)));

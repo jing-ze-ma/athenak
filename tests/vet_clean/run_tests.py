@@ -624,6 +624,34 @@ def t_lat_force(c):
     return dict(err=err, warnings=w)
 
 
+def t_ray_mirror(c):
+    """the shell at rest, its start symmetric about the middles of theta and phi, one cycle,
+    uniform and with every other row along theta 10 times as dense: mirror images alike.
+    15 x 15 lateral cells (theta mirror only): rays tangent at a cell centre; 15 x 16 (both):
+    a turned ray's foot on its own row, next to a denser one.
+    d, p: largest mirror difference of the rays' tensor and of the gas momentum (of its max).
+    (The phi mirror of an odd phi count: 1e-5, two wall directions equally near, ScTop3.)"""
+    out = dict(d=0.0, p=0.0, warnings=0)
+    for n3, s in ((15, 1), (15, 10), (16, 1), (16, 10)):
+        d = c.run('shell_sp.athinput', 'n%d_%d' % (n3, s), dict(TIGHT, **{
+            'mesh/nx2': 15, 'meshblock/nx2': 15, 'mesh/nx3': n3, 'meshblock/nx3': n3,
+            'mesh/layout_invariant_mode': 'block', 'time/nlim': 1, 'problem/gas_rot': 0,
+            'problem/lat_l2': 2, 'problem/lat_l3': 1, 'problem/rho_step_lat': s,
+            'problem/rho_step_dir': 2, 'rad_vet/kappa_s': 0.1}))
+        out['warnings'] += warn(d)
+        for k, v, f, q in (('d', 'vet_vet', 'vet_d', ('11', '22', '33', '12', '13', '23')),
+                           ('p', 'hydro_u', 'mom', '123')):
+            h = vett.last_bin(d, v)
+            m = 1.0 if k == 'd' else max(np.abs(h[f + x]).max() for x in q)
+            for x in q:
+                a = h[f + x]
+                e = [np.abs(a - (-1)**x.count('2')*a[:, ::-1]).max()]
+                if n3 == 16:
+                    e.append(np.abs(a - (-1)**x.count('3')*a[::-1]).max())
+                out[k] = max(out[k], float(max(e)/m))
+    return out
+
+
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
     NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
@@ -3208,6 +3236,7 @@ TESTS = [  # name, function, in --quick
     ('x1_step', t_x1_step, False),
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
+    ('ray_mirror', t_ray_mirror, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),

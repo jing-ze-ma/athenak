@@ -204,23 +204,6 @@ void ScIpcWaitN(const long long *f, const int np, const long long target, int *e
 #endif
 }
 
-// vet_interp = auto: material edge in the upwind stencil, i.e. the ln chi contrast over
-// the corners of nonzero weight > log(kVetCornerRatio)
-template <class CS>
-static KOKKOS_INLINE_FUNCTION
-bool ScCornerEdge(const CS &csx, const int m, const int k0, const int k1, const int j0,
-                  const int j1, const int iu, const Real uk, const Real uj) {
-  Real lmn = 1.0e300, lmx = -1.0e300;
-  for (int q = 0; q < 4; ++q) {
-    const Real wq = ((q < 2) ? (1.0 - uk) : uk)*((q % 2 == 0) ? (1.0 - uj) : uj);
-    if (!(wq > 0.0)) {continue;}
-    const Real l = csx(m,0,(q < 2) ? k0 : k1,(q % 2 == 0) ? j0 : j1,iu);
-    lmn = fmin(lmn, l);
-    lmx = fmax(lmx, l);
-  }
-  return (lmx - lmn) > log(kVetCornerRatio);
-}
-
 // every stencil box f(iu, k_lo, k_hi, j_lo, j_hi) (inclusive band cells of shell iu)
 // that the shell kernel's solve of (m, k, j, d) at shell i may read. Robust to rounding
 // of another compilation: both branches near the threshold (rel 1e-9), every floor
@@ -319,7 +302,7 @@ void ScCand(const int m, const int k, const int j, const int d, const int i, con
       for (int q = 0; q < nd; ++q) {
         const Real c = dir_(q,0)*(nx - 2.0*mu*ux) + dir_(q,1)*(ny - 2.0*mu*uy) +
                        dir_(q,2)*(nz - 2.0*mu*uz);
-        if (dir_(q,0)*ux + dir_(q,1)*uy + dir_(q,2)*uz >= 0.0) {continue;}
+        if (!ScInward(dir_(q,0)*ux + dir_(q,1)*uy + dir_(q,2)*uz)) {continue;}
         if (pass == 0) {
           best = fmax(best, c);
         } else if (c >= best - 1.0e-9) {
@@ -415,7 +398,7 @@ void ScScanOne(const DevExeSpace &ex, const DvceArray1D<int> &a, const size_t n,
 //! \fn KOKKOS_INLINE_FUNCTION bool ScHaloKeep
 //! \brief vet_gd_halo_compact: is direction u at source cell (global gj, gk) at band
 //! depth dep needed by the reads of shell s in this pass? Global indices only, so
-//! sender and receiver agree bitwise. mode 1: the pass's branch (|n.r| < 1e-12 kept);
+//! sender and receiver agree bitwise. mode 1: the pass's branch (|n.r| < 2e-12 kept);
 //! mode 2: also the ray's lateral reach >= dep - 3 cells. wall: branch only.
 
 // the keep test at a source-cell position (theta, phi): shared by the uniform slot halo
@@ -427,11 +410,11 @@ bool ScHaloKeepTP(const Real nx, const Real ny, const Real nz, const Real th,
                   const bool hasm, const bool hasp, const Real gam, const Real dmin,
                   const bool slb = false) {
   if (slb) {   // Cartesian slab: n . r_hat = n_1 everywhere; the branch alone
-    return (fabs(nx) < 1.0e-12) || (inw == (nx < 0.0));
+    return (fabs(nx) < 2.0e-12) || (inw == (nx < 0.0));
   }
   const Real st = sin(th);
   const Real mu = nx*st*cos(ph) + ny*st*sin(ph) + nz*cos(th);
-  if (fabs(mu) < 1.0e-12) {return true;}
+  if (fabs(mu) < 2.0e-12) {return true;}
   if (inw != (mu < 0.0)) {return false;}
   if (mode < 2 || wall) {return true;}
   // the reader is up to dep cells from the source cell (psi differs by up to that;
