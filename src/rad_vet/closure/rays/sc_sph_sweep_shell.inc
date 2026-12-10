@@ -653,7 +653,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         ScRingFlush();
       }
       if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));}
-      if (xffs) {
+      if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {   // STUDY (scgeo): the plain shells
+        if (ScOvShell(inw, i)) {
+          run_split(vgd_shl[pass], 0, vgd_shn[pass], i, l, true, vgd_cur);
+        }
+      } else if (xffs) {
         // both cross-fade sets, one launch
         run_xff(i, l);
       } else if (ppl && q > 0) {
