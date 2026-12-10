@@ -339,10 +339,10 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
-  if (pmy_pack->pmesh->use_grid_stretch_theta || vgd_pol || vgd_thmir ||
+  if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) || vgd_thmir ||
       vgd_thvac > 0 || vgd_x1lay || nx3 == 1 || ScRotOn() || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
-    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges without poles, fixed "
+    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, fixed "
             "directions, no x1 layers, layout_invariant, exact halo lists only");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
