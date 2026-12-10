@@ -504,7 +504,9 @@ The force on an opaque cell is $\chi F/c$ of the energy flux only if the opacity
 and the pressure at the face weigh the two cells alike: `face_average = depth` takes both by
 optical depth, `split` (the default) does not. With `depth` the rays' energy flux at the
 theta and phi faces of spherical polar is also interpolated by optical depth, as at every x1
-and Cartesian face. Tests: `x1_force`, `lat_force`, `lat_dark`.
+and Cartesian face. Known limit: out of a glowing cell 0.3 to 3 deep between thin ones the
+sideways light is then up to 33 to 41 % low (`split`: the rays' own sum). Tests: `x1_force`,
+`lat_force`, `lat_dark`.
 
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by
 v t: L1 <= 3e-3, measured 8e-4), `advect_uniform` (a uniform medium at 0.01 c: T changes by

@@ -779,9 +779,10 @@ def t_lat_dark(c):
     (about 0.01 a cell) and darker: the sheets' light crosses into it with face_average =
     depth as with split, whose flux there is the rays' own face sum.
     err_R: max over theta, phi of |F/F_split - 1|, F the flux out of a sheet on both sides
-    (the cells beside it): 0.17 - 0.25 at R = 30 - 300, the interpolation by depth's limit.
-    (The face sum's share e over max(|H|, |face sum|): err_100 0.4; the opaque cell's donor
-    share 3/4 as well: err_2000 0.2.)"""
+    (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a known limit of depth: H is
+    small on both sides of a glowing cell, and so is the face sum's share e.
+    (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes 0; the opaque
+    cell's donor share 3/4: err_2000 0.2.)"""
     out = dict(warnings=0)
     for R in (30, 100, 300, 2000):
         err = 0.0
