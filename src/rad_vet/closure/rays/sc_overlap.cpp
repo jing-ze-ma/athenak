@@ -652,6 +652,7 @@ void RadiationVet::ScOvTable() {
   // reads across the wedge's walls (other directions); ok: all of it.  With the readers
   // beyond the walls, which the mesh doesn't have, every donor must be taken in full
   const int nh = N3*N2*n, ng = 2*nh;
+  const double smin = std::min(std::sin(G.x2a), std::sin(G.x2a + N2*G.dx2));
   Kokkos::realloc(T.cv, ng);
   auto cv_ = T.cv;
   auto wl_ = vgd_wall;
@@ -691,7 +692,6 @@ void RadiationVet::ScOvTable() {
         ag(p*nh + ((lg_.o(m,1) + k)*M2 + lg_.o(m,0) + j)*n + d) = ar_(L_(c) + sh_(m));
       });
     }
-    int reach[4] = {0, 0, 0, 0};   // (pass p: the largest along theta, phi)
     for (int y = 0; y < 3; ++y) {
       Kokkos::deep_copy(cv_, 0.0);
       for (int p = 0; p < 2; ++p) {
@@ -704,16 +704,14 @@ void RadiationVet::ScOvTable() {
         const int n0 = T.nd[p][0], na = n0 - T.nl[p], lp = lr[p];
         const int fr = lf[lp], fd = lf[ld[p]];
         const Real l2 = p ? T.lam[a]*T.lam[a] : 1.0/(T.lam[a]*T.lam[a]);
-        Kokkos::parallel_reduce("vet_foot_cover", Kokkos::RangePolicy<>(DevExeSpace(),
-                                vgd_shlv[p][lp], vgd_shlv[p][lp+1]),
-        KOKKOS_LAMBDA(const int c, int &r2, int &r3) {
-          const int r = L_(c) + sh_(L_(c)/(n*nkj)), tc = (L_(c)/n) % nkj;
+        Kokkos::parallel_for("vet_foot_cover", Kokkos::RangePolicy<>(DevExeSpace(),
+                             vgd_shlv[p][lp], vgd_shlv[p][lp+1]),
+        KOKKOS_LAMBDA(const int c) {
+          const int r = L_(c) + sh_(L_(c)/(n*nkj));
           for (int e = st_(r + a*nc1); e < st_(r + a*nc1 + 1); ++e) {
             const int o = of_(e);
             int d, l, k, j;
             ScShCode(D_(o), n, c3*c2, c2, 0, 0, d, l, k, j);
-            r2 = Kokkos::max(r2, Kokkos::abs(j - wb - tc % nj));
-            r3 = Kokkos::max(r3, Kokkos::abs(k - wb - tc/nj));
             const int m = mc_(lp,l);
             if (wl_(m,k,j) != 0) {continue;}
             const bool t = (o >= n0);
@@ -725,24 +723,29 @@ void RadiationVet::ScOvTable() {
             Kokkos::atomic_add(&cv_(((p == 1 && !t) ? nh : 0) + g),
                                sg*wt_(e,y)*ar_(r)*(t ? 1.0 : l2));
           }
-        }, Kokkos::Max<int>(reach[2*p]), Kokkos::Max<int>(reach[2*p+1]));
+        });
       }
       DevExeSpace().fence();
       auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv_);
       std::copy(ch.data(), ch.data() + ng, got.begin() + y*static_cast<size_t>(ng));
     }
-#if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, reach, 4, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
-#endif
     auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ag);
     std::vector<double> area(ah.data(), ah.data() + ng);
     const double cell = G.dx2*G.dx3*SQR(std::min(lf[lr[0]], lf[lr[1]]));
     ScOvFull(cell).Add(got, area, none, ok[(q < 0) ? low(lu) : (vgd_nb1 + q)]);
     if (global_variable::my_rank != 0) {std::fill(got.begin(), got.end(), 0.0);}
     for (int p = 0; p < 2 && T.lam[a] > 1.0 && !pol; ++p) {
-      const int f = lf[lr[p]];
-      ScOvBeyond(G, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p, reach[2*p] + 1,
-                 reach[2*p+1] + 1, T.lam[a], got.data() + p*nh, ng, got.data(), ng);
+      // a ray joins no cells further apart than acos(1/lam), turned light twice that;
+      // phi: at the donors' latitudes; + 2: half a reader, half a donor (2 readers wide);
+      // fl: how far the flat cells' corners, a reader's and a donor's, lie in the sphere
+      const int f = lf[lr[p]], fm = std::max(f, lf[ld[p]]);
+      const double fl = 0.25*fm*fm*(G.dx2*G.dx2 + G.dx3*G.dx3);
+      const double an = (1 + p)*std::acos((1.0 - fl)/T.lam[a]), sa = std::sin(an)/smin;
+      const double a3 = (an < 0.5*M_PI && sa < 1.0) ? std::asin(sa) : M_PI;
+      ScOvBeyond(G, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p,
+                 static_cast<int>(std::ceil(an/(f*G.dx2))) + 2,
+                 static_cast<int>(std::ceil(a3/(f*G.dx3))) + 2, T.lam[a],
+                 got.data() + p*nh, ng, got.data(), ng);
     }
     ScOvFull full(cell);
     full.Add(got, area, {}, any);
