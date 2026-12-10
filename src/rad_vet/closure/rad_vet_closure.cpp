@@ -300,8 +300,6 @@ void RadiationVet::ClosureExtrap() {
     StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
   }, Kokkos::Sum<int>(nguard));
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
-  cln_nguard_sum += cln_nguard;
-  if (line) cln_next_sum += 1.0;
 
   // a restart before its first ray build: iw's E^n is the file's (HrTdRst)
   if (vgd_tdr.extent_int(1) > 2 && !vgd_tds.is_allocated()) {
