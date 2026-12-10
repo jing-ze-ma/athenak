@@ -164,6 +164,8 @@ void RadiationVet::VetRayBeta() {
   auto uh = FluidRef::Get(pmy_pack).u0;
   auto cnt = vray_cnt;
   const Real ic = 1.0/c_light;
+  // (a NaN of a discarded attempt would hide every later |beta| >= 1/2)
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 1), 0.0);
   par_for("cln_thinbeta", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real p[3], f[3][3], b2 = 0.0;

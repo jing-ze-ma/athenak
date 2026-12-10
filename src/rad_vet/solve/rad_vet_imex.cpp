@@ -334,10 +334,12 @@ void RadiationVet::Time2Stash() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayHistory
-//! \brief save: keep the rays' history (RayKeep); else restore it (a stage failed)
+//! \brief save: keep the rays' history (RayKeep), without dt_retry also opac and K1 (with
+//! it: DtRetry::PutBack); else restore it (a stage failed)
 
 void RadiationVet::RayHistory(const bool save) {
-  DvceArray5D<Real> *a[5] = {&cln_fvi, &cln_fh, &cln_top, &cln_rr, &cln_rpd};
+  DvceArray5D<Real> *a[7] = {&cln_fvi, &cln_fh, &cln_top, &cln_rr, &cln_rpd, &opac,
+                             &t2k1};
   auto &k = cln_rk;
   auto cp = [](auto &d, const auto &s) {
     if (s.size() == 0) {
@@ -359,8 +361,8 @@ void RadiationVet::RayHistory(const bool save) {
   // (off the cubed sphere, without the reflecting top's memory, cln_fvi is each build's
   // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
   const bool fvs = !cln_scmem && !cln_cssc;
-  for (int q = 0; q < 5; ++q) {
-    if (fvs && a[q] == &cln_fvi) {
+  for (int q = 0; q < 7; ++q) {
+    if ((fvs && a[q] == &cln_fvi) || (q > 4 && dtr_on)) {
       k.v[q] = DvceArray5D<Real>();
     } else if (fix && (a[q] == &cln_rr || a[q] == &cln_rpd)) {
       k.v[q] = DvceArray5D<Real>();
@@ -378,13 +380,15 @@ void RadiationVet::RayHistory(const bool save) {
   sw(cln_rpt, k.rpt); sw(cln_rs, k.rs); sw(cln_rguard_sum, k.rg); sw(cln_roff_sum, k.ro);
   sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_fvn, k.fvn); sw(cln_fvkey, k.fvkey);
   sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
-  sw(cln_rhist, k.rhist);
+  sw(cln_rhist, k.rhist); sw(cln_k1ok, k.k1ok);
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2Restore
 //! \brief a stage failed: put U^n back (radiation, faces, gas, B, spin) and refresh the
-//! hydro; the Driver reruns the Heun stages and takes the step with backward Euler
+//! hydro; the Driver reruns the Heun stages and takes the step with backward Euler.  The
+//! redo reads nothing of the discarded attempt: opac (the pgen's stiff work), K1 (the
+//! first iterate, the tolerance) and the rays' beta are U^n's or made again
 
 void RadiationVet::Time2Restore(Driver *pdrive) {
   t2_gt = 0;   // (Time2GasTime)
@@ -406,7 +410,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
       Kokkos::deep_copy(DevExeSpace(), pm->b0.x2f, pm->b1.x2f);
       Kokkos::deep_copy(DevExeSpace(), pm->b0.x3f, pm->b1.x3f);
     }
-    FluidRefresh(pdrive);
+    FluidRefresh(pdrive, false);   // (w0; u0 stays U^n's: no second average, no floor)
+    Kokkos::deep_copy(DevExeSpace(), fl.u0, fl.u1);
     if (fl.mhd) EmagBuild(1.0);
   }
   // am_vector: the spin reservoir back to U^n (am_spin1)
@@ -417,6 +422,7 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
   FluxMemoryKeep(false);
   RayHistory(false);
   HrTdRedo();
+  vray_bft = -1.0;   // (VetRayBeta again, of the redo's gas)
   cln_lzp = cln_lzr[4] = 0.0;   // (the L_z ledger: the failed stages' pending, LzBook)
   t2_fail = false;
   t2_ok = false;

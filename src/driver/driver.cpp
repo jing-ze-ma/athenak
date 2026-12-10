@@ -799,6 +799,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       if (vett2fail && !dtr_now) {
         if (pctr_ != nullptr) {pctr_->Restore(pmesh, 1, 1);}
         pvet->Time2Restore(this);
+        if (pdtr_ != nullptr && pdtr_->on) {pdtr_->PutBack({"vet.opac", "vet.t2k1"});}
         DualDiscard(pmesh);   // (floor_pay: the failed stages' payment)
         dtretry::PgenStageRestore();
         eint_ledger::Discard(pmesh);   // the redo starts a new baseline
@@ -1286,7 +1287,7 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
 #endif
       if (global_variable::my_rank == 0) {
         std::cout << ((pdh != nullptr) ? "<hydro>" : "<mhd>")
-                  << " dfloor_flux_limit: outflow-limited cell-stages (all "
+                  << " dfloor_flux_limit: outflow-limited cell-stages (accepted "
                   << "attempts)=" << dn[0] << ", their x1 momentum x vol removed="
                   << dn[1] << ", kinetic energy x vol made heat=" << dn[2]
                   << ", momentum a lighter cell did not take (not moved) |dp| x vol="
