@@ -1,0 +1,9 @@
+s7 switches ['STUDY NOLINE1: stage 1 without its line', 'STUDY LINE2 = none'] | control cN | equal bit for bit up to cycle 0 | CW 0 RETRY 0
+   LINEW stage 2 weight: first 0.7071 median 0.7071 min 0.7071 max 0.7071 of 0.7071 | distinct [0.7071] lines 40
+   seam s7 S (turn) per 8 cycles: 0.0800 (110) 0.0397 (108) 0.0203 (106) 0.0073 (106) 0.0020 (115) | last 16 cycles: turn 115.0, strongest (17, 0, 422) amplitude 1.57e-03
+   seam control S (turn) per 8 cycles: 0.3644 (118) 0.6492 (130) 0.5067 (134) 0.4559 (132) 0.5132 (132) | last 16 cycles: turn 132.0, strongest (19, 254, 421) amplitude 1.78e-01
+   => seam QUIET S/control 0.0039 factor per cycle 0.8502 | mean E of the last 8 cycles against the control, 2463 cells that flip by > 1 % there: median 0.21 %, largest 7.0 % | turn 115.0 against 132.0, strongest cells 2 apart
+   spot2 s7 S (turn) per 8 cycles: 0.1649 (180) 0.0030 (156) 0.0003 (155) 0.0005 (60) 0.0003 (65) | last 16 cycles: turn 65.0, strongest (27, 66, 427) amplitude 4.72e-05
+   spot2 control S (turn) per 8 cycles: 0.1906 (180) 0.0307 (158) 0.0059 (157) 0.0013 (156) 0.0004 (156) | last 16 cycles: turn 155.5, strongest (29, 56, 418) amplitude 2.27e-04
+   => spot2 FLIPS S/control 0.9186 factor per cycle 0.9371 | mean E of the last 8 cycles against the control, 0 cells that flip by > 1 % there: median 0.00 %, largest 0.0 % | turn 65.0 against 155.5, strongest cells 10 apart
+   L_mid, L_top against the control (%): end +0.0006 -0.0003 largest 0.0015 0.0011

@@ -1,0 +1,10 @@
+c8 switches ['STUDY LINE1 = dxh', 'STUDY LINE2 = dxh'] | control c0 | equal bit for bit up to cycle 0 | CW 0 RETRY 0
+   LINEW stage 1 weight: first 1.0 median 1.0 min 0.5 max 1.0 of 1.0000 | distinct [0.5, 1.0] lines 40
+   LINEW stage 2 weight: first 0.7071 median 0.7071 min 0.7071 max 0.7071 of 0.7071 | distinct [0.7071] lines 40
+   seam c8 S (turn) per 8 cycles: 0.0788 (110) 0.0394 (107) 0.0100 (107) 0.0019 (112) 0.0011 (116) | last 16 cycles: turn 115.5, strongest (20, 252, 420) amplitude 7.86e-04
+   seam control S (turn) per 8 cycles: 0.0575 (120) 0.1086 (120) 0.0965 (120) 0.0691 (120) 0.0664 (120) | last 16 cycles: turn 120.5, strongest (17, 255, 423) amplitude 3.52e-02
+   => seam QUIET S/control 0.0173 factor per cycle 0.9366 | mean E of the last 8 cycles against the control, 82 cells that flip by > 1 % there: median 0.15 %, largest 1.8 % | turn 115.5 against 120.5, strongest cells 3 apart
+   spot2 c8 S (turn) per 8 cycles: 0.1648 (180) 0.0029 (156) 0.0003 (156) 0.0004 (60) 0.0003 (64) | last 16 cycles: turn 64.5, strongest (27, 66, 427) amplitude 4.57e-05
+   spot2 control S (turn) per 8 cycles: 0.2127 (143) 0.2116 (144) 0.2169 (145) 0.2002 (144) 0.2113 (146) | last 16 cycles: turn 145.5, strongest (29, 56, 418) amplitude 1.08e-01
+   => spot2 QUIET S/control 0.0014 factor per cycle 0.9573 | mean E of the last 8 cycles against the control, 701 cells that flip by > 1 % there: median 0.12 %, largest 1.1 % | turn 64.5 against 145.5, strongest cells 10 apart
+   L_mid, L_top against the control (%): end -0.0016 +0.0002 largest 0.0130 0.0002
