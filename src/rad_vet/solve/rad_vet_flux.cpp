@@ -327,6 +327,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
     pmy_pack->pmesh->play->FixFlux(pf);
   }
+  auto phq = cln_phic;
+  const bool prb = diag && phq.extent_int(1) > 3;   // STUDY (PF_PROBE)
   auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
@@ -378,6 +380,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
       const Real fo = fn[c];
+      if (prb) phq(m,21+c,k,j,i) = dv;
+      if (prb) phq(m,24+c,k,j,i) = q*fo + ae[c];
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;

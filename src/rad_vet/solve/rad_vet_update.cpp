@@ -139,6 +139,7 @@ void RadiationVet::WriteBack() {
   // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
   // (its users write it before they read it)
   auto phq = cln_phic;   // the cell flux of the faces' Phi (output vet_phi)
+  const bool prb = (phq.extent_int(1) > 3);   // STUDY (PF_PROBE)
   DvceArray5D<Real> xcv;
   if (x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
@@ -195,6 +196,20 @@ void RadiationVet::WriteBack() {
       for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
+    if (prb) {
+      for (int d = 0; d < x.nf; ++d) {
+        phq(m,3+2*d,k,j,i) = x.fc[d](m,CLF_W,k,j,i);
+        phq(m,4+2*d,k,j,i) = x.fc[d](m,CLF_W,k+(d == 2),j+(d == 1),i+(d == 0));
+        if (d == 0) continue;
+        phq(m,8+d,k,j,i) = RayFace(x, d, m, k, j, i);
+        phq(m,10+2*d,k,j,i) = x.cs(m,CLN_HP+d,k,j,i);
+        phq(m,11+2*d,k,j,i) = x.cs(m,CLN_HM+d,k,j,i);
+      }
+      phq(m,11,k,j,i) = x.cs(m,CLN_JR,k,j,i);
+      phq(m,16,k,j,i) = x.op(m,VET_OP_T,k,j,i);
+      phq(m,17,k,j,i) = x.w(m,CLW_X,k,j,i);
+      for (int d = 0; d < 3; ++d) phq(m,18+d,k,j,i) = x.fray(m,d,k,j,i);
+    }
   });
   if (pfo) {
     if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}

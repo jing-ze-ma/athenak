@@ -60,7 +60,7 @@ void RadiationVet::InitArrays() {
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {
-    Kokkos::realloc(cln_phic, nmb, 3, n3, n2, n1);
+    Kokkos::realloc(cln_phic, nmb, std::getenv("PF_PROBE") ? 27 : 3, n3, n2, n1);
   }
   Kokkos::realloc(cln_v, nmb, 3, n3, n2, n1);
   // cubed sphere: the shared faces' slots of the face tie (CsFaceTie)
