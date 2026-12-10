@@ -752,6 +752,8 @@ class RadiationVet {
   Real cln_tc = -1.0e300;       // time of the closure build
   Real cln_dtb = 0.0;           // dt of the closure build
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
+  DvceArray5D<Real> cln_sh;     // STUDY PF_RW 16: the last rays, off the line
+  bool cln_hok = false;         // STUDY: cln_sh belongs to the closure in place
   bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
   DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
   DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)

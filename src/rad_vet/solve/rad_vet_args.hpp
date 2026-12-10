@@ -326,6 +326,8 @@ struct SolveArgs {
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool pld;                    // D E linear in depth at every face (HrPi)
+  DvceArray5D<Real> ch;        // STUDY PF_RW 16: cs off the line
+  bool rsh = false;
   int rsw = 0;   // STUDY PF_RW: 1 e over the half ranges, 2 donor shares
   bool rld;                    // the rays' flux by depth at sp's lateral faces too
   DvceArray4D<Real> vol;       // cell volumes

@@ -37,6 +37,7 @@ void RadiationVet::BuildClosure() {
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
+  cln_hok = false;
   PredictState();
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
@@ -55,6 +56,7 @@ void RadiationVet::BuildClosure() {
 //! (extrap1: pass 1 of the stage-1 solve)
 
 void RadiationVet::ClosureIterate() {
+  cln_hok = false;
   IterateState();
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep)
@@ -272,6 +274,31 @@ void RadiationVet::ClosureExtrap() {
     }, Kokkos::Max<int>(hmax));
     hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
     wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
+  }
+  // STUDY PF_RW 16: the latest set as it is, for the share e and the donor side
+  static const bool held = std::getenv("PF_RW") && (atoi(std::getenv("PF_RW")) & 16);
+  cln_hok = held && line;
+  if (cln_hok) {
+    if (cln_sh.size() != cln_s.size()) {
+      cln_sh = DvceArray5D<Real>("cln_sh", cln_s.layout());
+    }
+    auto ch = cln_sh;
+    const int kbh = KpSlot(x.cub);
+    par_for("cln_held", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real q[CLN_NQ];
+      for (int n = 0; n < CLN_NQ; ++n) {
+        q[n] = (n >= ns) ? 0.0 : mn(m,n,k-ks,j-js,i-is);
+      }
+      StoreMoments(ch, valid, q, m, k, j, i, kbh, CLN_NQ);
+    });
+    std::swap(cln_s, cln_sh);
+    ClosureFill();
+    GhostFill(cln_s, 0, cln_s.extent_int(1));
+    std::swap(cln_s, cln_sh);
+    if (global_variable::my_rank == 0) {
+      std::printf("PF_RW 16 held, stage 2 %d, weight %.3f\n", usec ? 1 : 0, wm);
+    }
   }
   int nguard = 0;
   Kokkos::parallel_reduce("cln_extrap",

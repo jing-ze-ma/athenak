@@ -422,8 +422,17 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real hl = (x.cs(m,CLN_HP+dir,kl,jl,il) + x.cs(m,CLN_HM+dir,kl,jl,il))*jrl;
   const Real hr = (x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i))*jrr;
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
-  const int u = (fr > 0.0) ? 0 : 1;   // the donor
-  const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
+  // (STUDY PF_RW 16: e and the donor from the last rays, x.ch, lateral faces)
+  const bool lh = x.rsh && x.rld && !(dir == 0 && x.geo);
+  Real fd = fr, dl = hl, dr = hr;
+  if (lh) {
+    fd = x.ch(m,(dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3),k,j,i);
+    dl = (x.ch(m,CLN_HP+dir,kl,jl,il) + x.ch(m,CLN_HM+dir,kl,jl,il))*x.ch(m,CLN_JR,kl,jl,il);
+    dr = (x.ch(m,CLN_HP+dir,k,j,i) + x.ch(m,CLN_HM+dir,k,j,i))*x.ch(m,CLN_JR,k,j,i);
+  }
+  const Real bl = fabs(tg[2]*dl), br = fabs(tg[3]*dr);
+  const int u = (fd > 0.0) ? 0 : 1;   // the donor
+  const Real e = ((dl*dr > 0.0) ? 1.0 - fmin(bl, br)/fmax(bl, br) : 1.0)*exp(-tg[u]);
   const Real ga = (tg[2+u] - 1.0)*fr;
   if (x.rsw > 0 && x.rld && !(dir == 0 && x.geo)) {
     const Real sl = (x.cs(m,CLN_HP+dir,kl,jl,il) - x.cs(m,CLN_HM+dir,kl,jl,il))*jrl;
