@@ -143,10 +143,9 @@ struct ScOvBuild {
   DvceArray2D<Real> w0;
   DvceArray1D<int> ct, ls, uo, so;   // scratch of a portion of rows
   DvceArray2D<Real> wo;
-  template <int ME>
   bool Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<int> &rd,
             const int p, const int d, const int r0, const int x0, const int nw,
-            const DvceArray1D<int> &mu, const DvceArray1D<int> &mc);
+            const DvceArray1D<int> &mu, const DvceArray1D<int> &mc, const int me);
 };
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_OV_BUILD_HPP_
