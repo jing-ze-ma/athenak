@@ -146,8 +146,8 @@ void RadiationVet::ScPost() {
   }
   // the band is capped at the block size: a read beyond it is clamped (inexact).
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with
-  // margin, not an exact reach)
-  if ((vgd_capped || vgd_csg) && vgd_nclamp_all > vgd_nclamp_seen) {
+  // margin, not an exact reach), and with the overlap foot
+  if ((vgd_capped || vgd_csg || vgd_foot) && vgd_nclamp_all > vgd_nclamp_seen) {
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd: " << (vgd_nclamp_all - vgd_nclamp_seen)
                 << " lateral reads were CLAMPED to the band (all ranks) at cycle "
