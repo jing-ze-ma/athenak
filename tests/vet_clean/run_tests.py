@@ -502,10 +502,12 @@ def t_x1_force(c):
         'mesh/nx1': 20, 'meshblock/nx1': 20, 'time/nlim': 1, 'rad_vet/kappa_p': 0,
         'rad_vet/kappa_s': 1, 'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 1,
         'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 1e-8,
-        'rad_vet/steady_init': 'steady', 'rad_vet/face_opacity_x1': 'arithmetic',
+        'rad_vet/steady_init': 'steady', 'rad_vet/steady_n': 100,
+        'rad_vet/face_opacity_x1': 'arithmetic',
         'problem/user_srcs': 'false', 'output1/variable': 'hydro_w'})
     h = vett.last_bin(d, 'hydro_w')
-    return dict(err=float(np.abs(h['velx'][..., 1:12]/(1e-8*h['time']) - 1.0).max()))
+    return dict(err=float(np.abs(h['velx'][..., 1:12]/(1e-8*h['time']) - 1.0).max()),
+                warnings=warn(d))
 
 
 def t_restart_fixes(c):
