@@ -491,6 +491,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       const Real d = (s1 > 0.0) ? rg(m,iw,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
       Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
       if (x.cub) CsFrame(x, m, k, j, i, qf);
+      if (prb) phq(m,32,k,j,i) = -d;   // (what the ring adds to F_phi)
       for (int c = 0; c < 3; ++c) {
         x.fcell(m,c,k,j,i) -= d*qf[2][c];
         sl[c] = -d*qf[2][c]/h;
