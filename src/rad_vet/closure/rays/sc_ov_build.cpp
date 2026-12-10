@@ -31,7 +31,6 @@ constexpr double EDGE = 3.0e-3, COVER = 5.0e-13;
 template <class T> struct OvPt {T x, y;};
 template <class T> struct OvPoly {int n; OvPt<T> p[12];};   // (a quadrilateral cut twice)
 template <class T> struct OvMom {T a, x, y;};
-struct OvEnt {int u, t; Real w[3];};
 
 KOKKOS_INLINE_FUNCTION double OvD(const double a) {return a;}
 KOKKOS_INLINE_FUNCTION double OvD(const ScDd &a) {return a.h + a.l;}
@@ -148,13 +147,23 @@ void OvPut(const ScOvShell &g, const DvceArray1D<int> &at, const int c, const bo
   }
 }
 
-// one reader's row
-template <class T, int ME>
+// one reader's row: entries from row on, at most me, of U (2 x donor + 1 if turned) and W
+template <class T>
 struct OvRow {
-  OvEnt R[ME];
+  const DvceArray1D<int> &U;
+  const DvceArray2D<Real> &W;
+  int row, me;
   int n = 0;
   bool full = false, edge = false;   // too many entries; a cell for ScDd
   T sum = T(0.0);
+
+  KOKKOS_INLINE_FUNCTION
+  void Put(const int k, const int u, const Real a, const Real x, const Real y) const {
+    U(k) = u;
+    W(k,0) = a;
+    W(k,1) = x;
+    W(k,2) = y;
+  }
 
   // cell c of gc on radius rc over g's cells of branch b on radius r, entries t; the
   // entries before n0 (of gu on radius ru) are taken away.  look: only for small cells
@@ -191,7 +200,8 @@ struct OvRow {
               if (Z.n == 0) {continue;}
               OvAdd(s, Z, 1.0);
               for (int e = 0; e < n0; ++e) {
-                for (int v = gu.ps(R[e].u); v < gu.ps(R[e].u+1); ++v) {
+                const int q0 = U(row+e)/2;
+                for (int v = gu.ps(q0); v < gu.ps(q0+1); ++v) {
                   if (OvApart(g, f, r, gu, v, ru)) {continue;}
                   OvPoly<T> W = Z;
                   OvPiece(gu, v, ru, o, Y);
@@ -205,7 +215,7 @@ struct OvRow {
           const double small = (sizeof(T) == sizeof(double)) ? 3.0*g.cell*r*r :
                                fmin(OvD(A), g.S(u,0)*r*r);
           if (!(OvD(s.a) > 1.0e-16*small)) {continue;}
-          if (n == ME) {
+          if (n == me) {
             full = true;
             return;
           }
@@ -218,11 +228,12 @@ struct OvRow {
           const Real Y = OvD((s.y + s.a*(dy - T(r*g.S(u,2))))/(T(r)*A));
           const T f = s.a/A;
           sum = sum + f;
-          const OvEnt N = {u, t, {OvD(f), g.fr(u,0)*X + g.fr(u,1)*Y,
-                                  g.fr(u,2)*X + g.fr(u,3)*Y}};
-          int k = n++;
-          for (; k > n0 && R[k-1].u > u; --k) {R[k] = R[k-1];}   // (sums by cell)
-          R[k] = N;
+          int k = row + n++;
+          for (; k > row + n0 && U(k-1)/2 > u; --k) {   // (sums by cell)
+            U(k) = U(k-1);
+            for (int e = 0; e < 3; ++e) {W(k,e) = W(k-1,e);}
+          }
+          Put(k, 2*u + t, OvD(f), g.fr(u,0)*X + g.fr(u,1)*Y, g.fr(u,2)*X + g.fr(u,3)*Y);
         }
       }
     }
@@ -234,7 +245,7 @@ struct OvRow {
             const double l, const double rim) {
     constexpr bool dbl = (sizeof(T) == sizeof(double));
     if (l == 1.0) {   // (the same shell: every cell from itself)
-      R[0] = {c, 0, {1.0, 0.0, 0.0}};
+      Put(row, 2*c, 1.0, 0.0, 0.0);
       n = 1;
       sum = T(1.0);
       return true;
@@ -264,23 +275,21 @@ struct OvRow {
   }
 };
 
-// a made row in the place o of the portion (unit: scaled to the sum 1); its entries, or < 0
-template <class T, int ME>
+// a made row (unit: scaled to the sum 1), its donors now by position; its entries, or < 0
+template <class T>
 KOKKOS_INLINE_FUNCTION
-int OvKeep(const OvRow<T, ME> &r, const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
-           const int nx, const int n, const int d, const int o,
-           const DvceArray1D<int> &uo, const DvceArray2D<Real> &wo, const bool unit,
-           Real &cov) {
+int OvKeep(const OvRow<T> &r, const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
+           const int nx, const int n, const int d, const bool unit, Real &cov) {
   if (r.full) {return -2;}
   cov = fmax(cov, fabs(OvD(r.sum - T(1.0))));
   Real s = 0.0;
-  for (int i = 0; i < r.n; ++i) {s += r.R[i].w[0];}
+  for (int i = r.row; i < r.row + r.n; ++i) {s += r.W(i,0);}
   if (!unit) {s = 1.0;}
-  for (int i = 0; i < r.n; ++i) {
-    const int x = r.R[i].t ? mc(r.R[i].u) : mu(r.R[i].u);
+  for (int i = r.row; i < r.row + r.n; ++i) {
+    const int t = r.U(i) % 2, x = t ? mc(r.U(i)/2) : mu(r.U(i)/2);
     if (x < 0) {return -3;}
-    uo(o + i) = (r.R[i].t*nx + x)*n + d;
-    for (int z = 0; z < 3; ++z) {wo(o + i,z) = r.R[i].w[z]/s;}
+    r.U(i) = (t*nx + x)*n + d;
+    for (int z = 0; z < 3; ++z) {r.W(i,z) /= s;}
   }
   return r.n;
 }
@@ -377,19 +386,19 @@ void ScOvShell::Finish() {
 
 //----------------------------------------------------------------------------------------
 //! \fn bool ScOvBuild::Rows
-//! \brief the rows x0 .. x0 + nw - 1 (table, reader), with room for ME entries each;
+//! \brief the rows x0 .. x0 + nw - 1 (table, reader), with room for me entries each;
 //! false if one needs more
 
-template <int ME>
 bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<int> &rd,
                      const int p, const int d, const int r0, const int x0, const int nw,
-                     const DvceArray1D<int> &mu, const DvceArray1D<int> &mc) {
+                     const DvceArray1D<int> &mu, const DvceArray1D<int> &mc,
+                     const int me) {
   const int nr = rd.extent_int(0), n_ = n, nx_ = nx, nc1_ = nc1;
   ScOvFit(ct, nw);
   ScOvFit(so, nw);
   ScOvFit(ls, nw);
-  ScOvFit(uo, nw*ME);
-  ScOvFit(wo, nw*ME, 3);
+  ScOvFit(uo, nw*me);
+  ScOvFit(wo, nw*me, 3);
   const auto ct_ = ct, so_ = so, ls_ = ls, uo_ = uo, ka_ = ka, st_ = st0, pos_ = pos;
   const auto wo_ = wo;
   const double rim_ = rim;
@@ -402,9 +411,9 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     const int x = x0 + y, c = rd(x % nr);
     ct_(y) = 0;
     if (c < 0 || gc.br(c) != p) {return;}
-    OvRow<double, ME> r;
+    OvRow<double> r{uo_, wo_, y*me, me};
     ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr), rim_) ?
-             OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, rim_ == 0.0, v) : -1;
+             OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v) : -1;
   }, Kokkos::Max<Real>(c1));
   int nf = 0;
   Kokkos::parallel_scan("vet_ov_fine", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
@@ -417,9 +426,9 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     Kokkos::parallel_reduce("vet_ov_row2", Kokkos::RangePolicy<>(DevExeSpace(), 0, nf),
     KOKKOS_LAMBDA(const int l, Real &v) {
       const int y = ls_(l), x = x0 + y;
-      OvRow<ScDd, ME> r;
+      OvRow<ScDd> r{uo_, wo_, y*me, me};
       r.Make(gc, gu, rd(x % nr), p, lm_(x/nr), rim_);
-      ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, y*ME, uo_, wo_, rim_ == 0.0, v);
+      ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v);
     }, Kokkos::Max<Real>(c2));
   }
   int low = 0, top = 0, nz = 0, sum = 0;
@@ -459,8 +468,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     st_(c) = ct_(y);
     pos_(c) = s;
     for (int e = 0; e < ct_(y); ++e) {
-      of_(s+e) = uo_(y*ME + e);
-      for (int z = 0; z < 3; ++z) {w_(s+e,z) = wo_(y*ME + e,z);}
+      of_(s+e) = uo_(y*me + e);
+      for (int z = 0; z < 3; ++z) {w_(s+e,z) = wo_(y*me + e,z);}
     }
   });
   ne += sum;
@@ -499,10 +508,14 @@ void ScOvBuild::Add(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<
   const int nt = nl*rd.extent_int(0), mx = 1 << 16;
   for (int x0 = 0; x0 < nt; x0 += mx) {
     const int nw = std::min(nt - x0, mx);
-    // (a cell at a pole can have hundreds of donors)
-    if (!Rows<64>(gc, gu, rd, p, d, r0, x0, nw, mu, mc) &&
-        !Rows<320>(gc, gu, rd, p, d, r0, x0, nw, mu, mc)) {
-      ScFatal("ray_foot: a cell has more than 320 donors");
+    if (Rows(gc, gu, rd, p, d, r0, x0, nw, mu, mc, 64)) {continue;}
+    // (a cell at a pole can have a ring of donors and more)
+    for (int y = 0; y < nw; y += mx/16) {
+      int me = 320;
+      while (!Rows(gc, gu, rd, p, d, r0, x0 + y, std::min(nw - y, mx/16), mu, mc, me)) {
+        me *= 4;
+        if (me > 20480) {ScFatal("ray_foot: a cell has more than 20480 donors");}
+      }
     }
   }
   DevExeSpace().fence();
