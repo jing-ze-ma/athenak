@@ -1,0 +1,10 @@
+import sys,glob,numpy as np; sys.path.insert(0,'/resnick/scratch/jingze/fv_1209/sc/tests/vet_clean'); import vett
+W='/resnick/scratch/jingze/cand4_1209/runs/'; f=lambda d:sorted(glob.glob(W+d+'/bin/*hydro_w.*.bin'))
+print([x.split('/')[-1] for x in f('seed0')],[x.split('/')[-1] for x in f('seed')]); a,b=vett.read_bin(f('seed0')[0]),vett.read_bin(f('seed')[0]); print('cycles',a['cycle'],b['cycle'],'dtype',b['eint'].dtype,b['eint'].shape); L=open(W+'seed/bsg3d.x1grid.txt').read().split('\n'); i0=int(L[0].split('is =')[1].split()[0]); X=np.array([float(l.split()[1]) for l in L if len(l.split())==4 and not l.startswith('#')]); n_=a['dens'].shape[2]; rf=X[i0:i0+n_+1]; r=.75*(rf[1:]**4-rf[:-1]**4)/(rf[1:]**3-rf[:-1]**3)/6.957e10; print('rows',[(q['i0'],q['dens'].shape,q['f']) for q in b.get('_rows',[])],'r',r[0],r[-1]); rlo,rhi=map(float,sys.argv[1:3])
+n1=len(r); fac=np.ones(n1,int)
+for q in b.get('_rows',[]): fac[q['i0']:q['i0']+q['dens'].shape[2]]=q['f']
+de=b['eint']/a['eint']-1; dd=b['dens']/a['dens']-1; lo,hi=r<=rlo,r>=rhi; m=~lo&~hi
+print('cells below/in/above',lo.sum(),m.sum(),hi.sum(),'band cells r %.3f-%.3f'%(r[m][0],r[m][-1])); g=lambda q:[float(np.abs(q[...,s]).max()) for s in(lo,m,hi)]
+print('max |de/e| below, band, above',g(de)); print('max |drho/rho|',g(dd)); print('max |v| seeded run',[max(float(np.abs(b[v][...,s]).max()) for v in('velx','vely','velz')) for s in(lo,m,hi)])
+rms=de.std((0,1)); i=rms.argmax(); print('largest shell rms of de/e %.4e at r %.3f Rsun (cell %d)'%(rms[i],r[i],i)); rr=(b['dens']/b['dens'].mean((0,1),keepdims=True)-1).std((0,1)); print('rms drho/rho below the band, max over shells',rr[lo].max(),'anywhere',rr.max()); nz=np.where(rms>0)[0]; print('cells with any seed',nz.min(),nz.max(),r[nz.min()],r[nz.max()],len(nz),'lateral factor there',set(fac[nz]))
+i0=i; F=np.abs(np.fft.fft2(de[::fac[i],::fac[i],i]))**2; n=F.shape[0]; k=np.hypot(*np.meshgrid(np.fft.fftfreq(n)*n,np.fft.fftfreq(n)*n)); K=np.round(k).astype(int); s=np.bincount(K.ravel(),F.ravel()); print('lateral power of the seed by mode',(s[:12]/s.sum()).round(3))

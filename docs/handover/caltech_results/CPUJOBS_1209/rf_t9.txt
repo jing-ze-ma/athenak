@@ -1,0 +1,23 @@
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+cycle 30600, shells 126-478, a T^4/E at the bottom 1.000000 (must be 1)
+radial force, plain against ln: worst rms 2.548 % at tau 27.2, worst mean 0.204 %; > 1 % in 29 of 293 shells, tau up to 27.8
+   2x coarse error, fine = ln    : ln rms 10.613 mean 0.0884 | plain rms 10.627 mean 0.0917
+   2x coarse error, fine = plain : ln rms 10.651 mean 0.0904 | plain rms 10.646 mean 0.0936
+   2x coarse error, fine = corner: ln rms 10.668 mean 0.1047 | plain rms 10.664 mean 0.1058
+   RULE: MATTERS, NOT better than ln
+radial force, corner against ln: worst rms 3.035 % at tau 27.2, worst mean 0.248 %; > 1 % in 32 of 293 shells, tau up to 27.8
+   2x coarse error, fine = ln    : ln rms 10.613 mean 0.0884 | corner rms 10.615 mean 0.0787
+   2x coarse error, fine = plain : ln rms 10.651 mean 0.0904 | corner rms 10.630 mean 0.0808
+   2x coarse error, fine = corner: ln rms 10.668 mean 0.1047 | corner rms 10.642 mean 0.0873
+   RULE: MATTERS, NOT better than ln
+lateral force, plain against ln: worst rms 5.923 % at tau 27.4, worst mean 0.061 %; > 1 % in 39 of 293 shells, tau up to 29.7
+   2x coarse error, fine = ln    : ln rms 22.405 mean 0.0640 | plain rms 22.396 mean 0.0629
+   2x coarse error, fine = plain : ln rms 22.444 mean 0.0687 | plain rms 22.416 mean 0.0659
+   2x coarse error, fine = corner: ln rms 22.474 mean 0.0716 | plain rms 22.446 mean 0.0684
+   RULE: MATTERS, BETTER
+lateral force, corner against ln: worst rms 6.895 % at tau 27.4, worst mean 0.070 %; > 1 % in 99 of 293 shells, tau up to 29.7
+   2x coarse error, fine = ln    : ln rms 22.405 mean 0.0640 | corner rms 22.435 mean 0.0671
+   2x coarse error, fine = plain : ln rms 22.444 mean 0.0687 | corner rms 22.453 mean 0.0689
+   2x coarse error, fine = corner: ln rms 22.474 mean 0.0716 | corner rms 22.472 mean 0.0683
+   RULE: MATTERS, NOT better than ln

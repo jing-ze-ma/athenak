@@ -1,0 +1,11 @@
+['bsg3d.hydro_w.00000.bin', 'bsg3d.hydro_w.00001.bin'] ['bsg3d.hydro_w.00000.bin', 'bsg3d.hydro_w.00001.bin']
+cycles 0 0 dtype float64 (256, 256, 256)
+rows [(0, (128, 128, 64), 2), (64, (256, 256, 64), 1), (128, (256, 256, 64), 1), (192, (128, 128, 64), 2)] r 20.157057477365637 79.84395384840278
+cells below/in/above 76 36 144 band cells r 39.453-44.922
+max |de/e| below, band, above [0.0, 0.001999090315152663, 0.0]
+max |drho/rho| [0.0, 0.0, 0.0]
+max |v| seeded run [0.0, 0.0, 0.0]
+largest shell rms of de/e 6.7655e-04 at r 42.266 Rsun (cell 94)
+rms drho/rho below the band, max over shells 0.0 anywhere 0.0
+cells with any seed 76 111 39.4532281351791 44.92196557961885 36 lateral factor there {1}
+lateral power of the seed by mode [0.    0.003 0.029 0.098 0.185 0.219 0.148 0.232 0.044 0.011 0.005 0.003]
