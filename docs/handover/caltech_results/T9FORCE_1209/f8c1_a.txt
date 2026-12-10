@@ -1,0 +1,9 @@
+t9l62.hydro_w.00282.bin cycle 32054 t 2.95114e+06 s  512 x 256 x 512  opacity form arithmetic, face_pressure_lat mean (not named)  a with D = the dump
+check: a T^4/E in cells of depth > 3 each, own depth 30 - 1e4: median 1.0000
+own depth           cells  missing%   share% | thin cell, median:       h    aT4/E       b      an
+30 - 1000    all    19923     +4.08    100.0 |                     0.118    1.000   0.000   0.109
+30 - 1000    H       2692     +7.09     16.9 |                     0.446    1.000   0.000   0.120
+30 - 1000    O      17231     +3.76     83.1 |                     0.104    1.000   0.000   0.108
+0.01 - 30    all    28363     +4.22    100.0 |                     0.216    1.000   0.000   0.094
+0.01 - 30    H      10331     +5.91     45.4 |                     0.551    1.000   0.000   0.101
+0.01 - 30    O      18032     +3.40     54.6 |                     0.151    1.000   0.000   0.090
