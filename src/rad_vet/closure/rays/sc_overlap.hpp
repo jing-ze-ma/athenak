@@ -14,12 +14,16 @@
 
 namespace radvet {
 //! the table of one pass as the sweep reads it: entries st(c) .. st(c+1) of the reader
-//! with the shell list's code c
+//! with the shell list's code c, for every ratio k of the two shells' radii that has a
+//! table (codes c + k nc); shell i of block m: the tables na(m,i,0..1) times cf(m,i,0..1)
 struct ScOvK {
   DvceArray1D<int> st, of;   // of: the entry's donor
   DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
+  DvceArray3D<int> na;
+  DvceArray3D<Real> cf;
+  int nc = 0;
   KOKKOS_INLINE_FUNCTION
-  Real Foot(const int c) const {
+  Real Sum(const int c) const {
     Real x = 0.0;
     const int e1 = st(c+1);
     for (int e = st(c); e < e1; ++e) {
@@ -27,6 +31,12 @@ struct ScOvK {
       x += w(e,0)*q(o,0);
       x += w(e,1)*q(o,1) + w(e,2)*q(o,2);
     }
+    return x;
+  }
+  KOKKOS_INLINE_FUNCTION
+  Real Foot(const int c0, const int m, const int i) const {
+    Real x = cf(m,i,0)*Sum(c0 + na(m,i,0)*nc);
+    if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1)*nc);}
     return fmax(x, 0.0);   // (a sum of terms >= 0 up to the last bit)
   }
 };
@@ -34,14 +44,23 @@ struct ScOvK {
 //! the table of this rank's readers, made once (ScOvTable); index p: the pass, 0 inward
 struct ScOverlap {
   bool check = false;                     // the light balance's line (verbose >= 2)
-  double lam = 1.0;                       // the shells' radius ratio
+  std::vector<double> lam;                // the tables' ratios, upper over lower radius
+  double lmx = 1.0;                       // the shells' largest ratio
+  bool lat = false;                       // the ratios: a lattice, not the shells' own
+  std::vector<char> use;                  // (level along x1, table): read by a shell
+  DvceArray3D<int> na[2];                 // ScOvK's
+  DvceArray3D<Real> cf[2];
+  int nc = 0;                             // codes per table
   DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
   int nd[2][2] = {{0, 0}, {0, 0}};        // donors of the shell before | turned light
+  std::vector<int> lv[2][2];              // (level along x1): its first donor
   DvceArray2D<Real> w[2], q;              // ScOvK's
   DvceArray1D<Real> ar, cv;               // facet area per code; check: the donors' cover
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
-  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q};}
+  void Ratios(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
+              const int is, const int n1t, const double dth);
+  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p], nc};}
 };
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_OVERLAP_HPP_

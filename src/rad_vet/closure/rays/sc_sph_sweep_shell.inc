@@ -651,7 +651,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
-      if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {
+      if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       if (xffs) {

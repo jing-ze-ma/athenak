@@ -515,7 +515,8 @@
               Real dvo = 0.0, rso = 1.0;
               auto mvo = [&](const Real v) {return (dvo < 0.0) ? v*rso : (v + dvo);};
               if (ovf) {
-                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, m,
+                                          i);
                 dvo = xn - fmax(ivu, 0.0);
                 if (dvo < 0.0) {rso = xn/ivu;}
 #if VET_VGD_SHELL_PREFETCH == 1
