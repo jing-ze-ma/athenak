@@ -3343,8 +3343,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--exe', required=True, help='the athena binary (CPU build)')
     p.add_argument('--star-exe', default='', help='a binary built with -D PROBLEM=star_vet '
-                   '(star_smoke, star_cs_ring, ray_cut_slab, wb_star; without it they are skipped)')
-    p.add_argument('--quick', action='store_true', help='the short subset (25 tests)')
+                   '(the star tests; without it they are skipped)')
+    p.add_argument('--quick', action='store_true', help='the short subset')
     p.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 4)//4),
                    help='tests run at the same time')
     p.add_argument('--threads', type=int, default=4, help='OpenMP threads per run')
@@ -3359,14 +3359,13 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('star_smoke', 'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                  'ray_cut_slab', 'wb_star', 'mlt_time'):
+        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'x1_blocks_star',
+                  'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring', 'ray_cut_slab',
+                  'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
-        sel = [t for t in sel if t[0] not in
-               ('star_smoke', 'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                'ray_cut_slab', 'wb_star', 'mlt_time')]
+                sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab', 'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)
