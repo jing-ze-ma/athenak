@@ -256,6 +256,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   OvTab &T = *ot;
   if (!T.made) {
     T.made = true;
+    Kokkos::Timer tbuild;
     T.order = ScOvOrder();
     T.check = (getenv("SCF_CHECK") != nullptr);
     if (vgd_sth || vgd_pol || vgd_thmir || vgd_thvac > 0 || vgd_nb1 > 1 || nx3 == 1) {
@@ -423,7 +424,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       std::cout << "SCF_TABLE order " << T.order << ", ratio - 1 " << T.lam - 1.0
                 << " (spread " << sprd << "), cover before scaling " << worst
                 << ", wide searches " << nwide << ", work arrays "
-                << 7.0*nmb*n*nkj*8.0/1048576.0 << " MiB" << std::endl;
+                << 7.0*nmb*n*nkj*8.0/1048576.0 << " MiB, built once in "
+                << tbuild.seconds() << " s (inside the first sweep)" << std::endl;
     }
   }
   const int p = inw ? 0 : 1;
