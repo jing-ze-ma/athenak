@@ -109,9 +109,16 @@ inline bool star_sp_rad_ = false, star_sp_law_ = false;
 inline bool star_bhse_face_ = true;
 inline Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
-// all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform)
+// all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
+// also of a seeded star_ic_profile (StarN2Compute)
 inline bool star_bal_ = false;
 inline DvceArray1D<Real> star_bd_, star_be_;
+inline void StarSetColumn(const std::vector<Real> &d, const std::vector<Real> &e) {
+  Kokkos::realloc(star_bd_, d.size());
+  Kokkos::realloc(star_be_, e.size());
+  Kokkos::deep_copy(star_bd_, HostArray1D<const Real>(d.data(), d.size()));
+  Kokkos::deep_copy(star_be_, HostArray1D<const Real>(e.data(), e.size()));
+}
 inline DvceArray1D<int> star_x1r_;   // each MeshBlock's row along x1 (x1rows::Of)
 // problem/star_ic_rad_atm_post (StarIcPost): the thin atmosphere's first
 // mesh cell above R_ph (x1 index incl. ghosts) and the column's floor density

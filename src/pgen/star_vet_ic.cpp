@@ -6,7 +6,7 @@
 //! \file star_vet_ic.cpp
 //! \brief star_vet (piece): the initial-state passes -- the seed field, StarIcPost
 //! (the thin atmosphere), StarIcEquil (the discrete equilibrium), the remap load and
-//! the N^2 band of the seed.  Moved verbatim from star_vet.cpp.
+//! the N^2 band of the seed.
 
 #include "pgen/star_vet.hpp"
 

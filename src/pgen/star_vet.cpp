@@ -1784,16 +1784,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       bd[ianc+1] = logint(hd, gx1v[ianc+1]);
       be[ianc+1] = logint(he, gx1v[ianc+1]);
     }
-    Kokkos::realloc(star_bd_, n1);
-    Kokkos::realloc(star_be_, n1);
-    auto h1 = Kokkos::create_mirror_view(star_bd_);
-    auto h2 = Kokkos::create_mirror_view(star_be_);
-    for (int i=0; i<n1; ++i) {
-      h1(i) = bd[i];
-      h2(i) = be[i];
-    }
-    Kokkos::deep_copy(star_bd_, h1);
-    Kokkos::deep_copy(star_be_, h2);
+    StarSetColumn(bd, be);
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: star_ic_balance: max |rho/rho_col - 1| = " << dmax
                 << " at r = " << gx1v[imax] << ", max face residual |PR/PL - 1| = "
@@ -2661,17 +2652,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     if (hlin && !star_bal_) {   // the band of the profile's own cells
       std::vector<Real> gf, gv;
       x1rows::Grid(pmbp, &gf, &gv);
-      Kokkos::realloc(star_bd_, gv.size());
-      Kokkos::realloc(star_be_, gv.size());
-      auto h1 = Kokkos::create_mirror_view(star_bd_);
-      auto h2 = Kokkos::create_mirror_view(star_be_);
+      std::vector<Real> bd(gv.size()), be(gv.size());
       for (std::size_t i = 0; i < gv.size(); ++i) {
         Real tem, flx, p, cr, ct, cv;
-        lprof(gv[i], h1(i), tem, flx);
-        eos.ThermoAt(h1(i), tem/star_tk, h2(i), p, cr, ct, cv);
+        lprof(gv[i], bd[i], tem, flx);
+        eos.ThermoAt(bd[i], tem/star_tk, be[i], p, cr, ct, cv);
       }
-      Kokkos::deep_copy(star_bd_, h1);
-      Kokkos::deep_copy(star_be_, h2);
+      StarSetColumn(bd, be);
       star_n2_ = StarN2Col();
     }
     if (!StarN2Band(pmbp, eos, ar, star_tk, hcs, n2fr, n2nm, n2gp, n2pw, 64, srlo, srhi,
