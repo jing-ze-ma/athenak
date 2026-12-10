@@ -758,7 +758,8 @@ class RadiationVet {
   void HoldOut();
   void HoldIn(const bool op);
   void HoldVar(const int id, const DvceArray5D<Real> &a, const int n);
-  bool hld_in = false, hld_done = false;
+  bool hld_in = false, hld_done = false, hld_c1in = false;
+  DvceArray4D<Real> hld_c1;
   int hld_c = 0;
   std::vector<int> hld_n;
   std::vector<DvceArray4D<Real>> hld_r;

@@ -33,7 +33,7 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 // STUDY, never merge: isolation switches. Letters: w the faces' blend weight, g their
 // half-range factors, m the branch's flux memory F_v, o opacities, d the diagonal of D
-// and k+-, x its off-diagonal, h the cells' h+-, J and ray face fluxes, c C1 (lines only).
+// and k+-, x its off-diagonal, h the cells' h+-, J and ray face fluxes, c C1 (as w reads it).
 // HOLD = letters: from HOLDN cycles (default 15) after the start on, what the solve reads
 // of them is its mean over those cycles; w, the rays and the stored moments stay live.
 // LINE1, LINE2 = letters (d x h c, or none): the stage's line for these alone
@@ -56,9 +56,13 @@ std::uint64_t StudySlots(const char *var, const int ns) {
 } // namespace
 
 void RadiationVet::HoldOut() {
+  auto AL = Kokkos::ALL;
+  if (hld_c1in) {
+    Kokkos::deep_copy(Kokkos::subview(cln_s, AL, CLN_C1, AL, AL, AL), hld_c1);
+    hld_c1in = false;
+  }
   if (!hld_in) return;
   hld_in = false;
-  auto AL = Kokkos::ALL;
   for (std::size_t q = 0; q < hld_n.size(); ++q) {
     Kokkos::deep_copy(Kokkos::subview(cln_s, AL, hld_n[q], AL, AL, AL),
                       Kokkos::subview(hld_t, AL, static_cast<int>(q), AL, AL, AL));
@@ -89,6 +93,9 @@ void RadiationVet::HoldVar(const int id, const DvceArray5D<Real> &a, const int n
 void RadiationVet::HoldIn(const bool op) {
   static const bool on = std::getenv("HOLD") != nullptr;
   if (!on || cln_insteady) return;
+  static const bool bad = std::string(std::getenv("HOLD")).empty() ||
+      std::string(std::getenv("HOLD")).find_first_not_of("wgmodxhc") != std::string::npos;
+  if (bad) RadVetFatal("STUDY HOLD: letters of wgmodxhc");
   static const int nc = std::getenv("HOLDN") ? std::atoi(std::getenv("HOLDN")) : 15;
   static const int n0 = pmy_pack->pmesh->ncycle;
   if (op) {   // (the opacities, before the faces take them)
@@ -102,9 +109,19 @@ void RadiationVet::HoldIn(const bool op) {
     for (int n = 0; n < opac.extent_int(1) && StudyHas("HOLD", 'o'); ++n) {
       HoldVar(n, opac, n);
     }
+    if (StudyHas("HOLD", 'c')) {   // (the live value back: HoldOut)
+      auto AL = Kokkos::ALL;
+      if (d && !hld_c1.is_allocated()) {
+        hld_c1 = DvceArray4D<Real>("hld_c1", cln_s.extent(0), cln_s.extent(2),
+                                   cln_s.extent(3), cln_s.extent(4));
+      }
+      if (d) Kokkos::deep_copy(hld_c1, Kokkos::subview(cln_s, AL, CLN_C1, AL, AL, AL));
+      HoldVar(opac.extent_int(1), cln_s, CLN_C1);
+      hld_c1in = d;
+    }
     return;
   }
-  int id = opac.extent_int(1);
+  int id = opac.extent_int(1) + 1;
   for (int d = 0; d < 3; ++d, id += 4) {
     if ((d > 0 && !pmy_pack->pmesh->multi_d) || (d > 1 && !pmy_pack->pmesh->three_d)) {
       continue;
@@ -116,7 +133,7 @@ void RadiationVet::HoldIn(const bool op) {
     if (StudyHas("HOLD", 'm')) HoldVar(id + 3, fc.s, CLF_N + 3);
   }
   const int ns = cln_s.extent_int(1);
-  static const std::uint64_t sl = StudySlots("HOLD", ns);
+  static const std::uint64_t sl = StudySlots("HOLD", ns) & ~(std::uint64_t(1) << CLN_C1);
   if (hld_n.empty()) {
     for (int n = 0; n < ns; ++n) if ((sl >> n) & 1) hld_n.push_back(n);
   }
@@ -407,6 +424,11 @@ void RadiationVet::ClosureExtrap() {
     std::printf("STUDY LINE%d = %s\n", l2 + 1, std::getenv(l2 ? "LINE2" : "LINE1"));
   }
   lsaid[l2] = lsaid[l2] || lsel;
+  static const bool lw = std::getenv("LINEW") != nullptr;
+  if (lw && line && global_variable::my_rank == 0) {
+    std::printf("STUDY LINEW cycle %d stage %d weight %.4f of %.4f\n",
+                pmy_pack->pmesh->ncycle, l2 + 1, wm, wx);
+  }
   const int kbs = KpSlot(x.cub);
   int nguard = 0;
   Kokkos::parallel_reduce("cln_extrap",
