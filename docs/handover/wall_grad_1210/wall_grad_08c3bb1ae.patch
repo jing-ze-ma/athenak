@@ -1,0 +1,64 @@
+From 08c3bb1aea88ebc989c75a1ed2342f36f6333394 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 09:24:50 +0100
+Subject: [PATCH] STUDY rad_vet: VET_WALL_NOJUMP = 2: the theta wall rows take
+ their neighbour's centred gradient of P_r,theta
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/solve/rad_vet_seam.cpp | 29 +++++++++++++++++++----------
+ 1 file changed, 19 insertions(+), 10 deletions(-)
+
+diff --git a/src/rad_vet/solve/rad_vet_seam.cpp b/src/rad_vet/solve/rad_vet_seam.cpp
+index c7acb5e76..a3e7e0958 100644
+--- a/src/rad_vet/solve/rad_vet_seam.cpp
++++ b/src/rad_vet/solve/rad_vet_seam.cpp
+@@ -98,17 +98,23 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
+ void RadiationVet::CsLateralStress(const int e) {
+   if (!pmy_pack->pmesh->multi_d) return;
+   SolveArgs x = MakeArgs();
+-  // STUDY: environment VET_WALL_NOJUMP = 1: no jump of P_r,theta across a spherical
+-  // wedge's periodic theta walls (the wall rows' x1 faces only)
+-  static const bool nojump = [] {
++  // STUDY: environment VET_WALL_NOJUMP, P_r,theta's difference across a spherical wedge's
++  // periodic theta walls (the wall rows' x1 faces only) = 1: zero; = 2: the one between
++  // the next two rows inward, so the wall row has its neighbour's centred gradient
++  static const int nojump = [this] {
+     const char *s = std::getenv("VET_WALL_NOJUMP");
+-    const bool on = (s != nullptr && std::atoi(s) == 1);
+-    if (on && global_variable::my_rank == 0) {
+-      std::cout << "<rad_vet> STUDY: VET_WALL_NOJUMP on" << std::endl;
++    const int v = (s != nullptr) ? std::atoi(s) : 0;
++    if (v < 0 || v > 2 || (v == 2 && pmy_pack->pmesh->mb_indcs.nx2 < 3)) {
++      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
++        << std::endl << "VET_WALL_NOJUMP is 0, 1 or 2 (2: MeshBlocks of >= 3 theta rows)" << std::endl;
++      std::exit(EXIT_FAILURE);
+     }
+-    return on;
++    if (v > 0 && global_variable::my_rank == 0) {
++      std::cout << "<rad_vet> STUDY: VET_WALL_NOJUMP on, " << v << std::endl;
++    }
++    return v;
+   }();
+-  const bool nj = nojump;
++  const int nj = nojump;
+   // the sums' array and first slot (off the cubed sphere cln_yl, x.yl)
+   const bool cub = pmy_pack->pmesh->use_cubed_sphere, wl = (CLW_L < cln_w.ns);
+   auto ya = !cub ? cln_yl : (wl ? cln_w.s : cln_w.o);
+@@ -140,8 +146,11 @@ void RadiationVet::CsLateralStress(const int e) {
+             dp[n] = x.cs(m,CLN_D11+n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
+                     p0[n];
+           }
+-          if (nj && x.sph && q == 1 && j == ((s > 0) ? x.je : x.js) &&
+-              x.mbc(m,2 + (s > 0)) == BoundaryFlag::periodic) {dp[3] = 0.0;}
++          if (nj > 0 && x.sph && q == 1 && j == ((s > 0) ? x.je : x.js) &&
++              x.mbc(m,2 + (s > 0)) == BoundaryFlag::periodic) {
++            dp[3] = (nj == 1) ? 0.0 : x.cs(m,CLN_D11+3,k,j-s,i)*x.w(m,e,k,j-s,i) -
++                                      x.cs(m,CLN_D11+3,k,j-2*s,i)*x.w(m,e,k,j-2*s,i);
++          }
+           for (int c = 0; c < 3; ++c) nf[c] = NumFaceDirs(x, c, q, m, kf, jf, iff);
+           for (int b = 0; b < 3; ++b) {
+             for (int c = 0; c < 3; ++c) y[b] += a*nf[c]*dp[(b == c) ? b : 2 + b + c];
+-- 
+2.51.0
+
