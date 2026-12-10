@@ -1,0 +1,9 @@
+2026-12-10 02:20:10 rfsd2 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP=1] rst t9l62.00015.rst nlim 32293
+2026-12-10 02:20:10 ctl start b80bda8a hpc-sm-02-09 SWEEPS1=2 [VET_SEG_RAMP unset] rst t9l62.00015.rst nlim 32255
+2026-12-10 02:21:58 ctl done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=9.410604e+01 cycle=32255 time=2.970275e+06 dt=9.514643e+01
+2026-12-10 02:22:08 CTL READ 
+2026-12-10 02:29:18 rfsd2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=5.336544e+02 cycle=32293 time=2.973890e+06 dt=9.514040e+01
+2026-12-10 02:34:32 READ rfsd2
+2026-12-10 02:34:33 fsd2 start b80bda8a hpc-sm-02-04 SWEEPS1=2 [VET_SEG_RAMP unset] rst t9l62.00015.rst nlim 32293
+2026-12-10 02:43:50 fsd2 done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=5.432098e+02 cycle=32293 time=2.973890e+06 dt=9.514040e+01
+2026-12-10 02:50:21 READ fsd2
