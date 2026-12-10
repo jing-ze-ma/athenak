@@ -1,0 +1,6 @@
+CONTROL PF_RW unset, cycle 1, bitwise: vet True hydro_w True
+frd7: |s| > 1e-3, 1e-2, 5e-2: [606175, 14918, 953] largest 0.314 0.345 0.13 0.0422 0.13 0.127 0.0487 0.068 | warnings 0 DT_RETRY 0 | solves/stage 3.833 it/stage 36.71 | stage wall 15.218078156 | env ['0 PF_RW=6 ', '1 PF_RW=6 ', '2 PF_RW=6 ', '3 PF_RW=6 ']
+fr7: |s| > 1e-3, 1e-2, 5e-2: [562184, 14736, 946] largest 0.316 0.355 0.136 0.0578 0.19 0.188 0.0612 0.0954 | warnings 0 DT_RETRY 0 | solves/stage 3.833 it/stage 38.00 | stage wall 15.281462994 | env ['0 PF_RW=4 ', '1 PF_RW=4 ', '2 PF_RW=4 ', '3 PF_RW=4 ']
+fr9: |s| > 1e-3, 1e-2, 5e-2: [83293, 13, 0] largest 0.0326 0.0181 0.0115 0.00691 0.00387 0.00385 0.00258 0.00193 | warnings 0 DT_RETRY 0 | solves/stage 5.500 it/stage 55.75 | stage wall 18.732952584 | env ['0 PF_RW=4 ', '1 PF_RW=4 ', '2 PF_RW=4 ', '3 PF_RW=4 ']
+frr: |s| > 1e-3, 1e-2, 5e-2: [83760, 13, 0] largest 0.0326 0.0181 0.0115 0.00691 0.00388 0.00386 0.00257 0.00193 | warnings 0 DT_RETRY 0 | solves/stage 4.000 it/stage 37.25 | stage wall 15.699799196 | env ['0 RMO=1 PF_RW=4 ', '1 RMO=1 PF_RW=4 ', '2 RMO=1 PF_RW=4 ', '3 RMO=1 PF_RW=4 ']
+olds4: |s| > 1e-3, 1e-2, 5e-2: [33597, 18, 0] largest 0.0327 0.0184 0.0118 0.0072 0.00412 0.00382 0.00254 0.00183 | warnings 0 DT_RETRY 0 | solves/stage 4.000 it/stage 37.38 | stage wall 15.209039727 | env ['0 RMO=1 ', '1 RMO=1 ', '2 RMO=1 ', '3 RMO=1 ']
