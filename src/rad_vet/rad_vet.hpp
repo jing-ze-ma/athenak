@@ -1508,6 +1508,8 @@ class RadiationVet {
   ScOverlap *vgd_ov = nullptr;
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
+  void ScOvGeo();   // (sc_overlap_sweep.cpp)
+  bool ScOvSweep(const bool inw, const int i, const int spe);
   void ScOvMark(const int p, const int t, const int ir, const int stamp, const int ws,
                 const int so);
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
