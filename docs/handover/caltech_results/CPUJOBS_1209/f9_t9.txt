@@ -1,0 +1,11 @@
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+cycle 30600 time 2.812430e+06; shells inside wb_rmax 218, with a_ref > g 0, sign changes of g - a_ref 0
+band | share of cells: fallback, key acts | max |net shell force|, key - today, over rho g | cells, rms error/g today, key, kept
+tau 1-100 | 1.062e-01 0.000e+00 | 0.0e+00
+    (a) fallback cells         223989  5.6614 5.6614 7.6838  OK
+    (b) key and today differ        0  0.0000 0.0000 0.0000  not judged
+tau 100-1e+99 | 7.849e-02 0.000e+00 | 0.0e+00
+    (a) fallback cells         153099  3.1053 3.1053 3.7944  OK
+    (b) key and today differ        0  0.0000 0.0000 0.0000  not judged
+RULE: MET in every judged band

@@ -1,0 +1,17 @@
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+a_ref, tau 100-1e+99: chi F - (-div P), over g: median 1.5e-04, max 4.3e-03
+a_ref, tau 1-100: chi F - (-div P), over g: median 4.1e-03, max 1.1e-02
+a_ref, tau 0.01-1: chi F - (-div P), over g: median 1.0e-02, max 1.3e-02
+cycle 157891 time 7.976150e+05; shells inside wb_rmax 336, with a_ref > g 55, sign changes of g - a_ref 1
+band | share of cells: fallback, key acts | max |net shell force|, key - today, over rho g | cells, rms error/g today, key, kept
+tau 0.01-1 | 4.359e-02 0.000e+00 | 0.0e+00
+    (a) fallback cells           4351  3.4384 3.4384 3.5010  OK
+    (b) key and today differ        0  0.0000 0.0000 0.0000  not judged
+tau 1-100 | 8.792e-02 0.000e+00 | 0.0e+00
+    (a) fallback cells           8402  1.4074 1.4074 1.4095  OK
+    (b) key and today differ        0  0.0000 0.0000 0.0000  not judged
+tau 100-1e+99 | 2.364e-02 0.000e+00 | 0.0e+00
+    (a) fallback cells          15019  0.4892 0.4892 0.4858  OK
+    (b) key and today differ        0  0.0000 0.0000 0.0000  not judged
+RULE: MET in every judged band
