@@ -10,7 +10,7 @@
 //! is AthenaK's rk2 (Heun), the implicit part Alexander's two-stage L-stable SDIRK2,
 //! g = 1 - 1/sqrt 2.  Each implicit stage is a backward-Euler solve with dt -> g dt on
 //! the old vector (stage start) + c1 K1 + c2 K2: stage 1 c1 = a21 dt = 0 (no K1);
-//! stage 2 starts from the Heun average w0 U^n + w1 Y2 with c2 = c32 dt, c32 =
+//! stage 2 starts from the Heun average w0 (U^n + Y2) with c2 = c32 dt, c32 =
 //! (1 - g) - g/2.  Its slope is K = (Y - old vector)/(g dt).  The gas of the stage-1
 //! solve is at t^n + g dt (Time2GasTime).
 
@@ -23,7 +23,7 @@ namespace imex_sdirk2 {
 struct Tableau {
   Real g;
   Real a21;          // stage-1 increment coefficient of K1
-  Real w0, w1;       // explicit stage-2 weights of U^n and Y2
+  Real w0;           // explicit stage-2 weight of U^n and of Y2
   Real c31, c32;     // stage-2 increment coefficients of K1, K2
 };
 
@@ -35,7 +35,6 @@ inline Tableau Make() {
   t.g = g;
   t.a21 = 0.0;
   t.w0 = 0.5;
-  t.w1 = 0.5;
   t.c31 = 0.0;
   t.c32 = (1.0 - g) - 0.5*g;
   return t;

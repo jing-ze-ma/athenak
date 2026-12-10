@@ -207,7 +207,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_vprev", t2_vprev);
   v.value("t2_a21", t2_a21);
   v.value("t2_w0", t2_w0);
-  v.value("t2_w1", t2_w1);
   v.value("t2_c31", t2_c31);
   v.value("t2_c32", t2_c32);
   v.view("t2k1", t2k1);
@@ -437,8 +436,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("cln_tg", cln_tg);
   v.view("cln_lidx", cln_lidx);
   v.value("cln_hpend", cln_hpend);
-  v.value("cln_nsolve", cln_nsolve);
-  v.value("cln_nit", cln_nit);
   v.value("cln_nfail", cln_nfail);
   v.value("cln_nneg", cln_nneg);
   v.value("vray_ready", vray_ready);
@@ -836,8 +833,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_es2_made : bool (vgd_es2 made, kept)
 //   vgd_est : DvceArray4D<int>[2] (stamps, kept)
 //   vgd_esid : int (stamp id, kept monotonic)
-//   pbval_gd : MeshBoundaryValuesCC *
-//   pbval_hr : MeshBoundaryValuesCC *
 //   vgd_csmw_h : std::vector<uint32_t> (mark exchange scratch, written before read)
 //   vgd_csmw_r : std::vector<uint32_t> (mark exchange scratch, written before read)
 //   vgd_csmb : Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace>[2] (read-mask cache, rebuilt on reuse)
