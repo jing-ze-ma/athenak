@@ -653,8 +653,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         if (gre) ftau();
         break;
       }
-      // hydrostatic balance at fixed T, outward from r_b (kappa_t at the previous rho):
-      // P(rho_{n+1}) + dr/2 rho_{n+1} g_{n+1} = P(rho_n) - dr/2 rho_n g_n
+      // hydrostatic balance at fixed T, outward from r_b (kappa_t at the previous rho)
       StarKtEval(otr, hd, tcur, kt);
       std::vector<Real> gm(nf, star_gm_);
       if (star_gmc_) {
@@ -669,50 +668,22 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
         for (int n=0; n<nf; ++n) gm[n] = star_gm_ + gcode*(cm[n] - cm0);
       }
       std::vector<Real> dn(hd);
-      bool flo = false;
-      nflo = -1;
       ncl = 0;
       ngcl = -1;
-      rmx = 0.0;
-      for (int n=nb; n<nf-1; ++n) {
-        if (flo) {
-          dn[n+1] = dfl;
-          continue;
+      auto gnet = [&](const int n) {   // (Gamma clamped, star_ic_rad_hse_gmax)
+        if (!(kt[n]*hF[n]/cl > hgmax*gm[n]/SQR(hr[n]))) {
+          return gm[n]/SQR(hr[n]) - kt[n]*hF[n]/cl;
         }
-        Real g0 = gm[n]/SQR(hr[n]) - kt[n]*hF[n]/cl;
-        Real g1 = gm[n+1]/SQR(hr[n+1]) - kt[n+1]*hF[n+1]/cl;
-        if (kt[n]*hF[n]/cl > hgmax*gm[n]/SQR(hr[n])) {
-          g0 = (1.0 - hgmax)*gm[n]/SQR(hr[n]);
-        }
-        if (kt[n+1]*hF[n+1]/cl > hgmax*gm[n+1]/SQR(hr[n+1])) {
-          g1 = (1.0 - hgmax)*gm[n+1]/SQR(hr[n+1]);
-          if (n + 1 > ngcl) ngcl = n + 1;
+        if (n > nb) {
+          ngcl = n;
           ++ncl;
         }
-        Real ee, p0, cr, ct, cv;
-        eos.ThermoAt(dn[n], tcur[n], ee, p0, cr, ct, cv);
-        const Real rhs = p0 - 0.5*star_dr_*dn[n]*g0;
-        auto res = [&](const Real lx) {
-          Real e1, p1, c1, c2, c3;
-          eos.ThermoAt(exp(lx), tcur[n+1], e1, p1, c1, c2, c3);
-          return (p1 + 0.5*star_dr_*exp(lx)*g1)/rhs - 1.0;
-        };
-        Real x0 = log(dn[n]) + log(hd[n+1]/hd[n]), x1 = x0 + 1.0e-6;
-        Real f0 = res(x0), f1 = res(x1);
-        for (int it=0; it<60 && fabs(f1) > 1.0e-14 && f1 != f0; ++it) {
-          const Real x2 = x1 - f1*(x1 - x0)/(f1 - f0);
-          x0 = x1; f0 = f1; x1 = x2;
-          f1 = res(x1);
-        }
-        rmx = std::max(rmx, fabs(f1));
-        if (!(rhs > 0.0) || !std::isfinite(x1) || !(exp(x1) > dfl)) {
-          flo = true;
-          nflo = n + 1;
-          dn[n+1] = dfl;
-        } else {
-          dn[n+1] = exp(x1);
-        }
-      }
+        return (1.0 - hgmax)*gm[n]/SQR(hr[n]);
+      };
+      const auto hm = StarHseMarch(eos, nb, dfl, tcur, gnet, [&](const int n) {
+        return log(dn[n]) + log(hd[n+1]/hd[n]);}, dn);
+      nflo = hm.first;
+      rmx = hm.second;
       dlr = 0.0;
       for (int n=nb; n<nf; ++n) dlr = std::max(dlr, std::fabs(log(dn[n]/hd[n])));
       // the outer loop oscillates (the first rise of the residual): damp from now on
@@ -864,43 +835,14 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
           // the outward march at fixed T from fine node n0 (as the HSE loop's, the
           // radiative acceleration times phi; the same Gamma clamp)
           StarKtEval(otr, hd, tcur, kt);
-          bool flo = false;
-          rmxa = 0.0;
-          for (int n=n0; n<nf-1; ++n) {
-            if (flo) {
-              hd[n+1] = dfl;
-              continue;
-            }
-            const Real gg0 = star_gm_/SQR(hr[n]), gg1 = star_gm_/SQR(hr[n+1]);
-            const Real ar0 = hatm_f[n]*kt[n]*hF[n]/cl;
-            const Real ar1 = hatm_f[n+1]*kt[n+1]*hF[n+1]/cl;
-            const Real g0 = (ar0 > hgmax*gg0) ? (1.0 - hgmax)*gg0 : (gg0 - ar0);
-            const Real g1 = (ar1 > hgmax*gg1) ? (1.0 - hgmax)*gg1 : (gg1 - ar1);
-            Real ee, p0, cr, ct, cv;
-            eos.ThermoAt(hd[n], tcur[n], ee, p0, cr, ct, cv);
-            const Real rhs = p0 - 0.5*star_dr_*hd[n]*g0;
-            auto res = [&](const Real lx) {
-              Real e1, p1, c1, c2, c3;
-              eos.ThermoAt(exp(lx), tcur[n+1], e1, p1, c1, c2, c3);
-              return (p1 + 0.5*star_dr_*exp(lx)*g1)/rhs - 1.0;
-            };
-            Real x0 = log(hd[n]);
-            if (arel == 1.0) x0 += log(std::max(hd[n+1], dfl)/hd[n]);
-            Real x1 = x0 + 1.0e-6;
-            Real f0 = res(x0), f1 = res(x1);
-            for (int k=0; k<60 && fabs(f1) > 1.0e-14 && f1 != f0; ++k) {
-              const Real x2 = x1 - f1*(x1 - x0)/(f1 - f0);
-              x0 = x1; f0 = f1; x1 = x2;
-              f1 = res(x1);
-            }
-            rmxa = std::max(rmxa, fabs(f1));
-            if (!(rhs > 0.0) || !std::isfinite(x1) || !(exp(x1) > dfl)) {
-              flo = true;
-              hd[n+1] = dfl;
-            } else {
-              hd[n+1] = exp(x1);
-            }
-          }
+          auto gnet = [&](const int n) {
+            const Real gg = star_gm_/SQR(hr[n]), ga = hatm_f[n]*kt[n]*hF[n]/cl;
+            return (ga > hgmax*gg) ? (1.0 - hgmax)*gg : (gg - ga);
+          };
+          rmxa = StarHseMarch(eos, n0, dfl, tcur, gnet, [&](const int n) {
+            const Real x0 = log(hd[n]);
+            return (arel == 1.0) ? x0 + log(std::max(hd[n+1], dfl)/hd[n]) : x0;
+          }, hd).second;
           // T as re_atm: the RE T (the blend weight is 1 this far out) above the floor,
           // the column's in it
           for (int n=n0+1; n<nf; ++n) {
@@ -1558,31 +1500,17 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
     const WBOption wbo = ph->wb_option;
     auto walk = [&](const int i, const Real di, Real &pimh, Real &piph) {
-      Real ei, p, cr, ct, cv;
-      eos.ThermoAt(di, tc[i], ei, p, cr, ct, cv);
-      WBState s0, s1, s2, s3, s4;
-      WBBackgroundStencil(eos, wbo, bd[i-1], di, bd[i+1], be[i-1], ei, be[i+1],
-                          cpc[i-1], cpf[i], cpc[i], cpf[i+1], cpc[i+1],
-                          s0, s1, s2, s3, s4, tc[i-1], tc[i], tc[i+1]);
-      pimh = s1.p;
-      piph = s3.p;
+      StarWalkFaceP(eos, wbo, bd, be, tc, cpc, cpf, i, di, pimh, piph);
     };
     Real rmax = 0.0;
     auto solve = [&](const int i, const Real target) {  // PR_i(d_i) = target
-      Real pl, pr;
-      Real x0 = log(bd[i]), x1 = x0 + 1.0e-6;
-      walk(i, exp(x0), pl, pr);
-      Real f0 = pr/target - 1.0;
-      walk(i, exp(x1), pl, pr);
-      Real f1 = pr/target - 1.0;
-      for (int it=0; it<60 && fabs(f1) > 1.0e-15 && f1 != f0; ++it) {
-        const Real x2 = x1 - f1*(x1 - x0)/(f1 - f0);
-        x0 = x1; f0 = f1; x1 = x2;
-        walk(i, exp(x1), pl, pr);
-        f1 = pr/target - 1.0;
-      }
-      rmax = std::max(rmax, fabs(f1));
-      bd[i] = exp(x1);
+      const auto r = StarSecant(log(bd[i]), [&](const Real lx) {
+        Real pl, pr;
+        walk(i, exp(lx), pl, pr);
+        return pr/target - 1.0;
+      });
+      rmax = std::max(rmax, fabs(r.second));
+      bd[i] = exp(r.first);
       Real p, cr, ct, cv;
       eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
     };
@@ -1784,16 +1712,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       bd[ianc+1] = logint(hd, gx1v[ianc+1]);
       be[ianc+1] = logint(he, gx1v[ianc+1]);
     }
-    Kokkos::realloc(star_bd_, n1);
-    Kokkos::realloc(star_be_, n1);
-    auto h1 = Kokkos::create_mirror_view(star_bd_);
-    auto h2 = Kokkos::create_mirror_view(star_be_);
-    for (int i=0; i<n1; ++i) {
-      h1(i) = bd[i];
-      h2(i) = be[i];
-    }
-    Kokkos::deep_copy(star_bd_, h1);
-    Kokkos::deep_copy(star_be_, h2);
+    StarSetColumn(bd, be);
     if (global_variable::my_rank == 0) {
       std::cout << "star_vet: star_ic_balance: max |rho/rho_col - 1| = " << dmax
                 << " at r = " << gx1v[imax] << ", max face residual |PR/PL - 1| = "
@@ -2023,15 +1942,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     Real st[2] = {-1.0, 0.0};
     bool have = false;
     if (restart || star_rmp) {   // strip the trailer (the last one) whatever the keys say
-      auto &blk = pgen_rststate;
-      const std::size_t nt = sizeof(kStarRmpTag) + 2*sizeof(Real);
-      if (blk.size() >= nt &&
-          std::memcmp(blk.data() + blk.size() - sizeof(kStarRmpTag), &(kStarRmpTag[0]),
-                      sizeof(kStarRmpTag)) == 0) {
-        std::memcpy(&(st[0]), blk.data() + blk.size() - nt, 2*sizeof(Real));
-        blk.resize(blk.size() - nt);
-        have = true;
-      }
+      have = StarStripTrailer(pgen_rststate, kStarRmpTag, 2, st);
     }
     const bool on = !(!sa && star_mrs_ < 0.0);   // an explicit negative start: no ramp
     if ((sa || ta) && on) {
@@ -2098,25 +2009,16 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   if (restart) {
     // the removed fixed-profile inner face's wall-luminosity trailer (the last one) is
     // dropped
-    auto &blk = pgen_rststate;
-    const std::size_t nt = sizeof(kStarLbcTag) + sizeof(Real);
-    if (blk.size() >= nt &&
-        std::memcmp(blk.data() + blk.size() - sizeof(kStarLbcTag), &(kStarLbcTag[0]),
-                    sizeof(kStarLbcTag)) == 0) {
-      blk.resize(blk.size() - nt);
-    }
+    Real lw;
+    StarStripTrailer(pgen_rststate, kStarLbcTag, 1, &lw);
   }
   // (also from a star_ic_remap_file's copy of the parent's block)
   if (restart || star_rmp) {
     auto &blk = pgen_rststate;
-    const std::size_t nt = sizeof(kStarDicTag) + sizeof(Real);
-    if (blk.size() >= nt &&
-        std::memcmp(blk.data() + blk.size() - sizeof(kStarDicTag), &(kStarDicTag[0]),
-                    sizeof(kStarDicTag)) == 0) {
-      Real rn;
-      std::memcpy(&rn, blk.data() + blk.size() - nt, sizeof(Real));
+    Real rn;
+    if (StarStripTrailer(blk, kStarDicTag, 1, &rn)) {
       const int na = static_cast<int>(rn);
-      const std::size_t nb = nt + static_cast<std::size_t>(na)*sizeof(Real);
+      const std::size_t nb = static_cast<std::size_t>(na)*sizeof(Real);
       if (na != pmy_mesh_->mesh_indcs.nx1 || blk.size() < nb) {
         StarFatal("the restart file's star_ic_equil trailer does not match this radial "
                   "grid", __FILE__, __LINE__);
@@ -2140,18 +2042,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   if (restart || star_rmp) {
     auto &blk = pgen_rststate;
-    const std::size_t nt = sizeof(kStarPicTag) + 2*sizeof(Real);
-    if (blk.size() >= nt &&
-        std::memcmp(blk.data() + blk.size() - nt, &(kStarPicTag[0]),
-                    sizeof(kStarPicTag)) == 0) {
-      Real w[2];
-      std::memcpy(&(w[0]), blk.data() + blk.size() - 2*sizeof(Real), 2*sizeof(Real));
-      // a remapped start opens a new window (the trailer is only stripped)
-      if (restart) {
-        star_pic_n0_ = -w[0];
-        star_pic_s0_ = -w[1];
-      }
-      blk.resize(blk.size() - nt);
+    Real w[2];
+    // (a remapped start opens a new window: the trailer is only stripped)
+    if (StarStripTrailer(blk, kStarPicTag, 2, w, true) && restart) {
+      star_pic_n0_ = -w[0];
+      star_pic_s0_ = -w[1];
     }
     // an adaptive-closure remap keeps the adaptive state at the block's
     // front (read below as a restart reads it); anything else left is refused
@@ -2661,17 +2556,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     if (hlin && !star_bal_) {   // the band of the profile's own cells
       std::vector<Real> gf, gv;
       x1rows::Grid(pmbp, &gf, &gv);
-      Kokkos::realloc(star_bd_, gv.size());
-      Kokkos::realloc(star_be_, gv.size());
-      auto h1 = Kokkos::create_mirror_view(star_bd_);
-      auto h2 = Kokkos::create_mirror_view(star_be_);
+      std::vector<Real> bd(gv.size()), be(gv.size());
       for (std::size_t i = 0; i < gv.size(); ++i) {
         Real tem, flx, p, cr, ct, cv;
-        lprof(gv[i], h1(i), tem, flx);
-        eos.ThermoAt(h1(i), tem/star_tk, h2(i), p, cr, ct, cv);
+        lprof(gv[i], bd[i], tem, flx);
+        eos.ThermoAt(bd[i], tem/star_tk, be[i], p, cr, ct, cv);
       }
-      Kokkos::deep_copy(star_bd_, h1);
-      Kokkos::deep_copy(star_be_, h2);
+      StarSetColumn(bd, be);
       star_n2_ = StarN2Col();
     }
     if (!StarN2Band(pmbp, eos, ar, star_tk, hcs, n2fr, n2nm, n2gp, n2pw, 64, srlo, srhi,
@@ -3285,22 +3176,36 @@ void StarGravity(Mesh *pm, const Real bdt) {
   p_ledger::Mark(pm, "usrc_grav");   // (gravity, the WB pressure form, fref's work)
   // the RK-exact boundary/sponge ledgers of this stage (star_drive.cpp)
   const bool hdrv = stardrive::On();
-  if (star_sp_rate_ <= 0.0) {
-    if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, 0.0);}
-    return;
+  Real de = 0.0;
+  if (star_sp_rate_ > 0.0) {
+    const Real e0 = hdrv ? htsum() : 0.0;
+    StarSponge(pm, bdt);
+    if (hdrv) de = htsum() - e0;
   }
-  const Real hdsp0 = hdrv ? htsum() : 0.0;
-  // top sponge: the velocity relaxes to zero at the rate star_sponge_rate*w,
-  // w = ((r - r0)/(r_top - r0))^2 above r0; the kinetic energy removed leaves the total
-  // energy (the heat is not kept, so that the sponge adds no buoyancy).
-  // star_sponge_mode = radial: only v_r (the transverse momenta are untouched)
+  if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, de);}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarSponge()
+//! \brief the top sponge: the velocity relaxes to zero at the rate star_sponge_rate*w,
+//! w = ((r - r0)/(r_top - r0))^2 above r0; the kinetic energy removed leaves the total
+//! energy (the heat is not kept, so that the sponge adds no buoyancy).
+//! star_sponge_mode = radial: only v_r (the transverse momenta are untouched)
+
+void StarSponge(Mesh *pm, const Real bdt) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto *pvet = pmbp->pradvet;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmbp->nmb_thispack - 1;
+  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
+  auto u0 = fl.u0, u1 = fl.u1;
   auto &x1v = pmbp->pcoord->x1v;
   const Real rate = star_sp_rate_, r0 = star_sp_r0_, rt = star_rtop_, spd = star_sp_dmax_;
   // star_sponge_form = lawson: this stage's abscissa c (c_s = gam0_s c_{s-1} + beta_s)
   // from the integrator's weights (found by beta_s dt = bdt): u0 = fa (u0 - g1 u^n) +
   // fb g1 u^n, fa = exp(-ca rate w), fb = exp(-cb rate w)
   const bool law = star_sp_law_;
-  auto u1 = ph->u1;
   Real ca = bdt, cb = bdt, g1 = 0.0;
   if (law) {
     Real c = 0.0, cp = 0.0;
@@ -3338,7 +3243,6 @@ void StarGravity(Mesh *pm, const Real bdt) {
     });
     p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
     }
-    if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, htsum() - hdsp0);}
     return;
   }
   const bool hcsg = pm->use_cubed_sphere;   // metric KE (StarKeCs)
@@ -3375,7 +3279,6 @@ void StarGravity(Mesh *pm, const Real bdt) {
   });
   p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
   }
-  if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, htsum() - hdsp0);}
 }
 
 //----------------------------------------------------------------------------------------
@@ -3409,41 +3312,20 @@ void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
       const Real src1 = 1.5*(rp*rp - rm*rm)/(rp*rp*rp - rm*rm*rm);
       u(m,IM1,k,j,i) -= bdt*w0(m,IDN,k,j,i)*gmp*src1/x1vg(m,i);
     });
-  } else if (star_wbwin_) {
-  // problem/star_wb_grav_window: outside the fluid's WB window (x1v > wb_rmax > 0 or
-  // phicc_wb > wb_phimax: exactly the cells whose x1
-  // reconstruction is plain, hydro_fluxes.cpp / mhd_fluxes.cpp) the cached hydrostatic
-  // walk describes no supported atmosphere (H << dr above a star): its face pressures
-  // fall by orders of magnitude across the cell and the pressure form over-pulls the gas.
-  // There the face pressures are walked at the CELL density, pl = p + d (Phi_c - Phi_l),
-  // pr = p - d (Phi_r - Phi_c): the source becomes -d [A_r (Phi_r - Phi_c) + A_l (Phi_c -
-  // Phi_l)]/V, the plain -rho dPhi_wb/dr in the same face form and on the same effective
-  // potential (so the a_ref split and the energy flux are untouched); so also wherever
-  // wb_guard flattened the walk (WBGuard: no background to balance).  The switch is per
-  // cell and coincides with the reconstruction's; the two forms differ by O(dr/H) of
-  // the force where H is resolved, so the transition at wb_rmax is continuous to that
-  // order.  Window absent (both at their defaults): bitwise the branch below.
+    return;
+  }
+  // outside the fluid's WB window (star_wb_grav_window: x1v > wb_rmax > 0 or phicc_wb >
+  // wb_phimax, the cells whose x1 reconstruction is plain) the cached hydrostatic walk
+  // describes no supported atmosphere (H << dr above a star): its face pressures fall by
+  // orders of magnitude across the cell and the pressure form over-pulls the gas.  There,
+  // and wherever wb_guard flattened the walk (WBFlat), the face pressures are walked at
+  // the CELL density, pl = p + d (Phi_c - Phi_l), pr = p - d (Phi_r - Phi_c): the plain
+  // -rho dPhi_wb/dr in the same face form and on the same effective potential (the a_ref
+  // split and the energy flux are untouched)
+  const bool win = star_wbwin_;
   const Real wrmax = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
   const Real wphmax = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
-  auto &x1vw = pmbp->pcoord->x1v;
-  auto pwcw = ph->phicc_wb, pwfw = ph->phi_wb_x1f;
-  par_for("star_grav_win", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = w0(m,IDN,k,j,i);
-    Real pl, pr, d1, d2, d3;
-    WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
-    const Real e_ = w0(m,IEN,k,j,i);
-    const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    const Real r = x1vw(m,i);
-    if ((wrmax > 0.0 && r > wrmax) || pwcw(m,k,j,i) > wphmax ||
-        WBFlat(d1, pl, d2, pr, d3)) {
-      pl = p + d*(pwcw(m,k,j,i) - pwfw(m,k,j,i));
-      pr = p - d*(pwfw(m,k,j,i+1) - pwcw(m,k,j,i));
-    }
-    u(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
-                       /volume(m,k,j,i);
-  });
-  } else {
+  auto &x1v = pmbp->pcoord->x1v;
   auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
   par_for("star_grav", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -3452,14 +3334,14 @@ void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
     WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    if (WBFlat(d1, pl, d2, pr, d3)) {   // (wb_guard flattened the walk: the plain form)
+    if ((win && ((wrmax > 0.0 && x1v(m,i) > wrmax) || pwc(m,k,j,i) > wphmax)) ||
+        WBFlat(d1, pl, d2, pr, d3)) {
       pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
       pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));
     }
     u(m,IM1,k,j,i) += bdt*(area1(m,k,j,i+1)*(pr - p) + area1(m,k,j,i)*(p - pl))
                        /volume(m,k,j,i);
   });
-  }
 }
 
 //----------------------------------------------------------------------------------------

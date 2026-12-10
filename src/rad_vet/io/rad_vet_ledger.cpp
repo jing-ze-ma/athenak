@@ -412,9 +412,7 @@ void RadiationVet::VetRayReport() {
   std::cout << "<rad_vet> vet_gd: rank 0 fenced seconds: source " << vgd_tsrc
             << ", sweeps " << vgd_tswp << " (of which per-shell halo+walls "
             << vgd_thalo << ", of which MPI wait " << vgd_tmpi
-            << "), tables (rotation) " << vgd_ttab
-            << "; in-solve rebuilds " << vgd_nrb << " ("
-            << vgd_trb << " s)" << std::endl;
+            << "), tables (rotation) " << vgd_ttab << std::endl;
   std::cout << "<rad_vet> vet_gd halo (rank 0): exchanges " << vgd_nexch
             << ", bytes sent "
             << vgd_nbyte << " (" << ((vgd_nexch > 0.0) ? vgd_nbyte/vgd_nexch : 0.0)
@@ -480,10 +478,7 @@ void RadiationVet::VetRayReport() {
     std::cout << "<rad_vet> (rank 0) vet_gd_halo_exact lists made "
               << vgd_hx_nmade << ", fallbacks " << vgd_hx_nfall
               << " (marked reads outside the masks' region " << vgd_hx_nout
-              << "), read ghosts with an unsent source " << vgd_hx_nun
-              << "; received values per list: exact/mask "
-              << ((vgd_hx_vmask > 0.0) ? vgd_hx_vexact/vgd_hx_vmask : 0.0)
-              << std::endl;
+              << ")" << std::endl;
   }
   std::cout << "<rad_vet> (rank 0) exact-list batches " << vgd_hxb_ngroup
             << " (group " << vgd_hxb_g << ", " << vgd_hxb_t << " s, list reallocs "

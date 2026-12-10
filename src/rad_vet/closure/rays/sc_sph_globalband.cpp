@@ -660,7 +660,6 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       vgd_csvsent += static_cast<double>(b1.v[p] - b0.v[p]);
       vgd_csvdense += static_cast<double>(vgd_gdsn[wq][p])*nv;
     }
-    vgd_ipc_n += 1.0;
     vgd_nexch += 1.0;
     ScIpcIdx c0{}, c1{}, ro{};
     for (int p = 0; p < np; ++p) {c0.v[p] = cb[4*p + 2]; c1.v[p] = cb[4*p + 3];}
@@ -910,7 +909,6 @@ bool RadiationVet::ScGbHaloX(const int i, const int ws) {
       vgd_csvsent += static_cast<double>(sm.v[p+1] - sm.v[p]);
       vgd_csvdense += 2.0*static_cast<double>(vgd_gdsn[wq][p])*nv;
     }
-    vgd_ipc_n += 1.0;
     vgd_nexch += 2.0;
     vgd_xff_nmsg += 1.0;
     // pack, flags, wait, unpack: one kernel (CUDA, as vet_vgd_ipc_xff: the last team

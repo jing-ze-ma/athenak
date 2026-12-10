@@ -5,7 +5,7 @@
 //========================================================================================
 //! \file rad_vet_limiter.cpp
 //! \brief vet_test = limiter: rhse's run, then the positivity limiters WbFct and
-//! Time2FaceFct on lim_n draws of random face energy fluxes.  Every cell starts with
+//! Time2FaceFct on 50 draws of random face energy fluxes.  Every cell starts with
 //! energy above its floor (0; t2_ffct_emin E^n) without the fluxes, so it must end
 //! there.  Printed per limiter: the cells that end below it and the limited ones, each
 //! at the fine and the coarse side of the 1:2 x1 interfaces and elsewhere, the energy
@@ -65,7 +65,7 @@ void RadVetLimiterTest(ParameterInput *pin, Mesh *pm) {
   for (int t = 0; t < 2; ++t) {   // WbFct, Time2FaceFct
     double n[6] = {0.0}, s[2] = {0.0}, dmax = 0.0;
     uint64_t bits = 0;
-    for (int q = 0; q < pin->GetOrAddInteger("problem", "lim_n", 50); ++q) {
+    for (int q = 0; q < 50; ++q) {
       for (int m = 0; m <= nmb1; ++m) {
         const LogicalLocation &l = pm->lloc_eachmb[pp->gids + m];
         const int f = pm->LayF(l.lx1), n2 = mi.nx2/f, n3 = mi.nx3/f;

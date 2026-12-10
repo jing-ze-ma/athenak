@@ -725,11 +725,10 @@ void RadiationVet::BindWorkVecs() {
 
 void RadiationVet::SolveBegin() {
   if (!cln_init) InitArrays();
-  // the vet_gd direction set first (a restart's first solve reads it before any build)
-  if (vgd_on && !vray_ready) VetRayInit();
-  // (Cartesian sc rays too, as TraceRays: a moving gas's beta needs their exchange)
-  if (vet_sc && !vgd_on && !vray_ready) {
-    if (vgd_slab < 0) ScSlabSelect();
+  // the direction set first (a restart's first solve reads it before any build; Cartesian
+  // sc rays, as TraceRays: a moving gas's beta needs their exchange)
+  if ((vgd_on || vet_sc) && !vray_ready) {
+    if (!vgd_on && vgd_slab < 0) ScSlabSelect();
     VetRayInit();
   }
   // sc rays' ring on the cubed sphere: the union's directions and weights too

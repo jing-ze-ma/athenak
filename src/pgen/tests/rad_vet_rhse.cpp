@@ -36,8 +36,8 @@
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
 //! rh_thick = true (read only when named; eos = ideal, kappa_p > 0): an opaque
 //! layer in exact hydrostatic and radiative equilibrium, p_rad = arad T^4/3, rho and T at
-//! x1min rh_rho0 and rh_temp, the flux F0 imposed at x1min, at x1max the bath that lets F0
-//! out of the last cell (E - 2 F0/c there), closed gas walls, no background; rh_seed
+//! x1min rh_rho0 and rh_temp, the flux F0 imposed at x1min, at x1max the bath that lets
+//! F0 out of the last cell (E - 2 F0/c there), closed gas walls, no background; rh_seed
 //! is then the amplitude of v1 = sin(pi (x1 - x1min)/L1) cos(2 pi (x2 - x2min)/L2), a
 //! standing gravity wave one x2 box long (along x3 with nx3 > nx2); on a sphere the
 //! lateral factor is n.(1, 1, 1)/sqrt(3).  rh_balance = true (read only when named;
@@ -87,7 +87,7 @@ bool rh_xa = false;   // the Coordinates x1 arrays (sp, cs or a stretched Cartes
 // rest, d rho/dt, dv1/dt, de/dt (the mass at constant entropy)
 DvceArray3D<Real> rh_col, rh_rest;
 DvceArray4D<Real> rh_v;     // (the seed, added in the third step)
-std::vector<Real> rh_sum;   // (RhseColumnRest: the shell sums after step 1, its time last)
+std::vector<Real> rh_sum;   // (RhseColumnRest: shell sums after step 1, its time last)
 int rh_rest_n = 0;          // (its last cycle)
 
 //! the fluid (<hydro> or <mhd>) and its well-balancing members
@@ -377,9 +377,8 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       });
     }
   }
-  const bool thk = pin->DoesParameterExist("problem","rh_thick") &&
-                   pin->GetBoolean("problem","rh_thick");
-  if (thk) {
+  if (pin->DoesParameterExist("problem","rh_thick") &&
+      pin->GetBoolean("problem","rh_thick")) {
     if (gen || !teq || fl.wbs || wbd ||
         pvet->ibc_x1min != radvet::VET_IBC_FLUX ||
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
@@ -960,7 +959,7 @@ void RhseWbGravity(Mesh *pm, const Real bdt) {
     Real wr = 0.0;
     for (int n = 0; n < 3; ++n) wr += bdt*d*ar[n]*w0(m,IVX+n,k,j,i);
     u0(m,IEN,k,j,i) += wr;
-    if (acc) wacc(m,k,j,i) = (g0 == 0.0 ? 0.0 : g0*wacc(m,k,j,i)) + wr;
+    if (acc) wacc(m,k,j,i) = OldPart(g0, wacc(m,k,j,i)) + wr;
   });
 }
 

@@ -339,7 +339,6 @@ void RadiationVet::RingMoments() {
     {
       cln_fvd = cln_fvdm[q];
       // set q swept alone (its tables, its own weights)
-      cln_rq = q;
       cln_rqm = static_cast<int>(cln_fvblk[q] & 1);
       ScXfTables(cln_fvkey[q]);
       ScCutSet();

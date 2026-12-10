@@ -1162,8 +1162,8 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (pin->DoesParameterExist("problem","rho_rad_h")) {
       rrh = pin->GetReal("problem","rho_rad_h");
     }
-    // (spherical polar, read only when named): rho_step_lat = R multiplies the gas density
-    // of every other cell along x2 or x3 (rho_step_dir) by R
+    // rho_step_lat = R (spherical polar, read only when named): the gas density of every
+    // other cell along x2 or x3 (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
                      pin->GetReal("problem","rho_step_lat") : 1.0;
     const int rsd = (rst != 1.0) ? pin->GetInteger("problem","rho_step_dir") : 3;

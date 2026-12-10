@@ -551,8 +551,6 @@ void RadiationVet::CheckGeometry(ParameterInput *pin) {
   impl_itmax = 0.0;
   trans_on = false;
   trans_x3 = false;
-  ew_fprev = 0.0;
-  ew_etaprev = 0.0;
   pred_ok = false;
   pred_dt = 0.0;
   t2_ok = false;

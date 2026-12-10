@@ -109,9 +109,16 @@ inline bool star_sp_rad_ = false, star_sp_law_ = false;
 inline bool star_bhse_face_ = true;
 inline Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
-// all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform)
+// all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
+// also of a seeded star_ic_profile (StarN2Compute)
 inline bool star_bal_ = false;
 inline DvceArray1D<Real> star_bd_, star_be_;
+inline void StarSetColumn(const std::vector<Real> &d, const std::vector<Real> &e) {
+  Kokkos::realloc(star_bd_, d.size());
+  Kokkos::realloc(star_be_, e.size());
+  Kokkos::deep_copy(star_bd_, HostArray1D<const Real>(d.data(), d.size()));
+  Kokkos::deep_copy(star_be_, HostArray1D<const Real>(e.data(), e.size()));
+}
 inline DvceArray1D<int> star_x1r_;   // each MeshBlock's row along x1 (x1rows::Of)
 // problem/star_ic_rad_atm_post (StarIcPost): the thin atmosphere's first
 // mesh cell above R_ph (x1 index incl. ghosts) and the column's floor density
@@ -228,6 +235,64 @@ inline Real StarMltC(const Mesh *pm, const Real bdt) {
   if (!star_mtc_) return 0.0;
   const auto *pvet = pm->pmb_pack->pradvet;
   return (bdt == pvet->fref_hbeta[0]*pm->dt) ? pvet->t2_a21 + imex_sdirk2::Gamma() : 1.0;
+}
+
+//! the trailer at the end of the pgen restart block blk: n Reals behind their tag (front)
+//! or in front of it. True where it is there: its Reals into v, the trailer cut off
+inline bool StarStripTrailer(std::vector<char> &blk, const char (&tag)[8], const int n,
+                             Real *v, const bool front = false) {
+  const std::size_t nv = n*sizeof(Real), nt = sizeof(tag) + nv;
+  if (blk.size() < nt) return false;
+  const char *t = blk.data() + blk.size() - nt;
+  if (std::memcmp(front ? t : t + nv, &(tag[0]), sizeof(tag)) != 0) return false;
+  std::memcpy(v, front ? t + sizeof(tag) : t, nv);
+  blk.resize(blk.size() - nt);
+  return true;
+}
+
+//! the secant iteration on x = log rho from x0 (second point x0 + 1e-6) to |res(x)| <=
+//! tol: the last x and its residual
+template <class F>
+std::pair<Real, Real> StarSecant(Real x0, const F &res, const Real tol = 1.0e-15) {
+  Real x1 = x0 + 1.0e-6;
+  Real fa = res(x0), fb = res(x1);
+  for (int it=0; it<60 && fabs(fb) > tol && fb != fa; ++it) {
+    const Real x2 = x1 - fb*(x1 - x0)/(fb - fa);
+    x0 = x1; fa = fb; x1 = x2;
+    fb = res(x1);
+  }
+  return std::make_pair(x1, fb);
+}
+
+//! hydrostatic balance at fixed T t on the fine grid, outward from node n0 (d[n0] kept):
+//! P(d_{n+1}) + dr/2 d_{n+1} g_{n+1} = P(d_n) - dr/2 d_n g_n, g(n) the net inward
+//! acceleration, x0(n) the first log d_{n+1}. From the first node without a root above
+//! the floor dfl on, d = dfl. That node (-1: none) and the largest residual
+template <class G, class X>
+std::pair<int, Real> StarHseMarch(const EOS_Data &eos, const int n0, const Real dfl,
+                                  const std::vector<Real> &t, const G &g, const X &x0,
+                                  std::vector<Real> &d) {
+  const int nf = static_cast<int>(d.size());
+  Real rmx = 0.0, g0 = g(n0);
+  for (int n=n0; n<nf-1; ++n) {
+    const Real g1 = g(n + 1);
+    Real e, p0, cr, ct, cv;
+    eos.ThermoAt(d[n], t[n], e, p0, cr, ct, cv);
+    const Real rhs = p0 - 0.5*star_dr_*d[n]*g0;
+    const auto r = StarSecant(x0(n), [&](const Real lx) {
+      Real p1;
+      eos.ThermoAt(exp(lx), t[n+1], e, p1, cr, ct, cv);
+      return (p1 + 0.5*star_dr_*exp(lx)*g1)/rhs - 1.0;
+    }, 1.0e-14);
+    rmx = std::max(rmx, fabs(r.second));
+    if (!(rhs > 0.0) || !std::isfinite(r.first) || !(exp(r.first) > dfl)) {
+      std::fill(d.begin() + n + 1, d.end(), dfl);
+      return std::make_pair(n + 1, rmx);
+    }
+    d[n+1] = exp(r.first);
+    g0 = g1;
+  }
+  return std::make_pair(-1, rmx);
 }
 
 //! the fine grid's (nf nodes from rlo, spacing dr) node n and weight w of r, clamped
@@ -499,6 +564,7 @@ Real StarKeCs(const Real m1, const Real m2, const Real m3, const Real d, const R
   return CsKeMom(m1, m2, m3, c)/d;
 }
 void StarGravity(Mesh *pm, const Real bdt);
+void StarSponge(Mesh *pm, const Real bdt);
 void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
                  const int il, const int iu, const int jl, const int ju, const int kl,
                  const int ku);
@@ -547,6 +613,10 @@ void StarAtmRadial(MeshBlockPack *pmbp, std::vector<Real> &pc0, std::vector<Real
                    std::vector<Real> &x1f, std::vector<Real> &ar0);
 void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
                   const std::vector<Real> &pc, const std::vector<Real> &pf);
+void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
+                   const std::vector<Real> &be, const std::vector<Real> &tc,
+                   const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,
+                   const Real di, Real &pimh, Real &piph);
 void StarN2Compute(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar);
 bool StarN2Band(MeshBlockPack *pmbp, const EOS_Data &eos, const Real ar, const Real tk,
                 const bool hcs, const Real frac, const int nmin, const int ngap,

@@ -674,14 +674,14 @@ void RadiationVet::ScInit() {
 //! \brief the set's half-range sum h = sum w mu over mu = n . e_1 > 0 of each column: the
 //! moment solve's incoming flux h c E of an x1 bath, as the rays' H+- (ClosureFromSc), so
 //! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. Any other
-//! rotating set keeps 1/4: its closure is a mean over many sets (RingMoments)
+//! rotating set keeps 1/4: its closure is a mean over many sets (RingMoments); known
+//! limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3
 
 void RadiationVet::ScHalfSum() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, is = indcs.is;
   Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3));
   Kokkos::deep_copy(vgd_hin, 0.25);
-  // (known limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3)
   if (cln_ring && (vgd_slab != 1 || vet_ring_n > 0)) {return;}
   DvceArray2D<Real> d_("vgd_base", n, 4);
   auto h = Kokkos::create_mirror_view(d_);

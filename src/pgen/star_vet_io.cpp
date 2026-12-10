@@ -5,7 +5,7 @@
 //========================================================================================
 //! \file star_vet_io.cpp
 //! \brief star_vet (piece): the history (StarHist), the restart payload
-//! (StarAdaptiveRstWrite) and StarFinal.  Moved verbatim from star_vet.cpp.
+//! (StarAdaptiveRstWrite) and StarFinal.
 
 #include "pgen/star_vet.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
@@ -121,9 +121,10 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       if (it) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
     }
     const Real gl = radvet::FaceMeanL(x1f, x1w, 0, m, i), gr = 1.0 - gl;
-    const Real cof = 4.0*(gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
-                          (hsl ? sl_(m,0,k,j,i) : 0.0))*(gl*ur(m,radvet::VET_E,k,j,i-1) +
-                     gr*ur(m,radvet::VET_E,k,j,i))*area1(m,k,j,i)/3.0;
+    const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
+                    (hsl ? sl_(m,0,k,j,i) : 0.0);
+    const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
+    const Real cof = 4.0*vf*ef*area1(m,k,j,i)/3.0;
     if (hpf && g == imid) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
     if (hpf && g == imid) h.the_array[26] = h.the_array[24] - cof;
     if (hpf && g == is + 1) h.the_array[0] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i) - cof;

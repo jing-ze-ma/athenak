@@ -391,9 +391,9 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       const int k = ks + t/nx2, j = js + t % nx2;
       const bool st = ib && ro(2*m,0) != 0 &&
           !ScInward(csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q));
-      t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t)
-                             : ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc))*
-          ScGam4(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1), dir_(q,2)));
+      t_(m,qq,k,j,isrc) = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
+                          exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc,
+                                                 dir_(q,0), dir_(q,1), dir_(q,2)));
     });
     pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
     par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
@@ -409,11 +409,14 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       if (sums && ro(2*m + side,0) == 1 && !on) {
         v = 0.5*(v + ((q < 4) ? t_(m,qq,k,j+1,idst) : t_(m,qq,k+1,j,idst)));
       }
+      if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
       // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
       // receiver takes the cell's S there, as the inward pass's own estimate)
-      if (col) {v *= (ro(2*m + side,0) == 1) ? (d3 ? 0.25 : 0.5) : (d3 ? 4.0 : 2.0);}
-      r_(m,q*nk + t) = (ib && v < 0.0) ? exp(cs_(m,1,k,j,idst))*ScGam4(bv_, dop_,
-          m, k, j, idst, dir_(q,0), dir_(q,1), dir_(q,2)) : v;
+      if (ib && v < 0.0) {
+        v = exp(cs_(m,1,k,j,idst))*ScGam4(bv_, dop_, m, k, j, idst, dir_(q,0), dir_(q,1),
+                                          dir_(q,2));
+      }
+      r_(m,q*nk + t) = v;
     });
     par_for("vet_vgd_x1lay_zero", vgd_cur, 0, nmb1, 0, nq - 1, 0, c3*n2g - 1, 0, 2*ng,
     KOKKOS_LAMBDA(const int m, const int q, const int t, const int a) {
