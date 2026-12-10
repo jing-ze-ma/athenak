@@ -1,0 +1,10 @@
+p5 switches ['STUDY HOLD = gmodxh: taking the mean', 'STUDY HOLD = gmodxh: held from this cycle on'] | control c0 | equal bit for bit up to cycle 15 | CW 0 RETRY 0
+   LINEW stage 1 weight: first 1.0 median 1.0 min 1.0 max 1.0 of 1.0000 | distinct [1.0] lines 40
+   LINEW stage 2 weight: first 0.7071 median 0.7071 min 0.7071 max 0.7071 of 0.7071 | distinct [0.7071] lines 40
+   seam p5 S (turn) per 8 cycles: 0.0575 (120) 0.1026 (120) 0.7185 (100) 0.9237 (94) 0.8932 (91) | last 16 cycles: turn 91.0, strongest (17, 255, 422) amplitude 4.79e-01
+   seam control S (turn) per 8 cycles: 0.0575 (120) 0.1086 (120) 0.0965 (120) 0.0691 (120) 0.0664 (120) | last 16 cycles: turn 120.5, strongest (17, 255, 423) amplitude 3.52e-02
+   => seam FLIPS S/control 13.4548 factor per cycle 0.9958 | mean E of the last 8 cycles against the control, 82 cells that flip by > 1 % there: median 3.72 %, largest 12.6 % | turn 91.0 against 120.5, strongest cells 1 apart
+   spot2 p5 S (turn) per 8 cycles: 0.2127 (143) 0.2116 (144) 0.2317 (136) 0.2440 (130) 0.2518 (130) | last 16 cycles: turn 130.5, strongest (29, 56, 418) amplitude 1.23e-01
+   spot2 control S (turn) per 8 cycles: 0.2127 (143) 0.2116 (144) 0.2169 (145) 0.2002 (144) 0.2113 (146) | last 16 cycles: turn 145.5, strongest (29, 56, 418) amplitude 1.08e-01
+   => spot2 FLIPS S/control 1.1918 factor per cycle 1.0040 | mean E of the last 8 cycles against the control, 701 cells that flip by > 1 % there: median 0.32 %, largest 2.7 % | turn 130.5 against 145.5, strongest cells 0 apart
+   L_mid, L_top against the control (%): end +0.5039 -0.0756 largest 0.5039 0.0829

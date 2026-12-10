@@ -1,0 +1,9 @@
+nwB switches ['STUDY NOLINE1: stage 1 without its line', '<rad_vet> STUDY: VET_WALL_NOJUMP on, 2'] | control cN | equal bit for bit up to cycle 0 | CW 0 RETRY 0
+   LINEW stage 2 weight: first 0.7071 median 0.7071 min 0.7071 max 0.7071 of 0.7071 | distinct [0.7071] lines 40
+   seam nwB S (turn) per 8 cycles: 0.3072 (120) 0.5107 (130) 0.3965 (133) 0.3973 (131) 0.4370 (132) | last 16 cycles: turn 131.5, strongest (19, 254, 420) amplitude 1.58e-01
+   seam control S (turn) per 8 cycles: 0.3644 (118) 0.6492 (130) 0.5067 (134) 0.4559 (132) 0.5132 (132) | last 16 cycles: turn 132.0, strongest (19, 254, 421) amplitude 1.78e-01
+   => seam FLIPS S/control 0.8515 factor per cycle 1.0120 | mean E of the last 8 cycles against the control, 2463 cells that flip by > 1 % there: median 3.08 %, largest 8.3 % | turn 131.5 against 132.0, strongest cells 1 apart
+   spot2 nwB S (turn) per 8 cycles: 0.1907 (180) 0.0310 (158) 0.0060 (156) 0.0013 (156) 0.0004 (156) | last 16 cycles: turn 155.5, strongest (29, 56, 418) amplitude 2.24e-04
+   spot2 control S (turn) per 8 cycles: 0.1906 (180) 0.0307 (158) 0.0059 (157) 0.0013 (156) 0.0004 (156) | last 16 cycles: turn 155.5, strongest (29, 56, 418) amplitude 2.27e-04
+   => spot2 FLIPS S/control 1.0631 factor per cycle 0.8540 | mean E of the last 8 cycles against the control, 0 cells that flip by > 1 % there: median 0.00 %, largest 0.0 % | turn 155.5 against 155.5, strongest cells 0 apart
+   L_mid, L_top against the control (%): end -0.0158 -0.0670 largest 0.1333 0.0670
