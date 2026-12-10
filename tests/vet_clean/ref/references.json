@@ -121,6 +121,12 @@
   "near": {"key_fofc": [0.01059, 0.05]},
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
+ "layer_face": {
+  "_about": "advect_face = hydro at a 2:1 layer interface: E moves with the velocity of the mass flux (two kinds of ghost velocity: dS 1.3e-2); ranks, restart, retry, conservation",
+  "max": {"dS": 1e-4, "dE": 1e-13, "dM": 1e-13, "dLz": 1e-13},
+  "min": {"fo_fofc": 1},
+  "equal": {"maxdiff_ranks": 0.0, "maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "warnings": 0}
+ },
  "x1_step": {
   "_about": "an opaque isentropic layer moved over 2:1 steps of dr stays isentropic (plain mean of E at the step faces: order 1.0, step 0.15)",
   "max": {"step": 0.02, "dK": 3.5e-4},
