@@ -573,6 +573,7 @@ void RadiationVet::ScTables(const Real alpha) {
   if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
   Kokkos::deep_copy(vgd_dir, H.dir);
   if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
+  if (vgd_csg && vgd_ov != nullptr) {ScCsOvBranch();}   // (ScInit may run again)
   ScMrUp(vgd_mrt, DevExeSpace());
   if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
   Kokkos::deep_copy(vgd_wall, H.w);

@@ -220,6 +220,7 @@ add_executable(
         rad_vet/closure/rays/sc_build.cpp
         rad_vet/closure/rays/sc_cart_setup.cpp
         rad_vet/closure/rays/sc_cs_halo.cpp
+        rad_vet/closure/rays/sc_cs_overlap.cpp
         rad_vet/closure/rays/sc_cs_setup.cpp
         rad_vet/closure/rays/sc_cs_sweep.cpp
         rad_vet/closure/rays/sc_directions.cpp

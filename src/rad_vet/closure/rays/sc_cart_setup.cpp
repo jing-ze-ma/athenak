@@ -532,7 +532,6 @@ void RadiationVet::ScSlabSelect() {
     VetFatal("<rad_vet>/closure = sc on a Cartesian mesh (the slab sweep) does not "
              "cover:" + lack);
   }
-  if (vgd_foot) {VetFatal("<rad_vet>/ray_foot = overlap: spherical polar only");}
   vgd_slab = 1;
   // the foot's PLM remap reads one cell beyond the 2x2 stencil (sc_foot.hpp)
   vgd_xr = 1;
@@ -842,6 +841,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
   const bool raw_ = vgd_raw;
   auto wl_ = vgd_wall;
   auto mp_ = vgd_map;
+  const bool pos_ = (vgd_foot > 0);   // (sc_foot.hpp)
   auto cs = cln_s;
   // (1) the rays' x2 / x3 scalars, slots 3 and 4 of vgd_rgs
   par_for("vet_vgd_slab_phi", vgd_cur, 0, nmb - 1, 0, n - 1, indcs.ks, indcs.ke,
@@ -907,10 +907,11 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
       // cells the shell kernel's foot read
       Real flp[2] = {0.0, 0.0};
       if (ScFootPlain([&](const int dk, const int dj) {
-            return wl_(m,k + o3 + dk,j + o2 + dj) == 0;
+            const int w = wl_(m,k + o3 + dk,j + o2 + dj);
+            return w == 0 || (pos_ && w >= 8);
           }, thr)) {
         ScPlmFoot([&](const int dk, const int dj) {return ipq(o3 + dk, o2 + dj);},
-                  a2, a3, thr, flp);
+                  a2, a3, thr, flp, pos_);
       }
       for (int c = 0; c < (thr ? 2 : 1); ++c) {
         const Real sh = (c == 0) ? sh2 : sh3, s = fabs(sh), fl = floor(s);

@@ -1404,13 +1404,13 @@ TABLE_EOS = {'mhd/eos': 'general', 'mhd/general_eos': 'table', 'mhd/eos_h2': 'fa
              'mhd/eos_logt_max': 6.8, 'mhd/eos_dlog': 0.02}
 
 
-def mhd_budgets(c, deck, g, over):
+def mhd_budgets(c, deck, g, over, nb3=8):
     """the closed <mhd> + <rad_vet> problems of mhd_vet / mhd_geneos, 8 cycles: a second
     MeshBlock layout, 2 MPI ranks, restart (4 + 4 cycles), a forced dt_retry with factor 1
     and div B; mass, energy (gas + magnetic + radiation) and L_z drifts"""
     def diff(x, y):
         return max(vett._bin_diff(p, q)[0] for p, q in zip(vett.bins(x), vett.bins(y)))
-    mb = dict(over, **{'meshblock/nx3': 8})
+    mb = dict(over, **{'meshblock/nx3': nb3})
     if g == 'cs':
         mb['meshblock/nx2'] = 8
     a = c.run(deck, g, over)
@@ -1815,6 +1815,54 @@ def t_ray_foot(c):
     except RuntimeError:
         log = open(os.path.join(c.dir, 'walls', 'run.log')).read()
         out['fatal_walls'] = int('FATAL' in log and 'ray_foot = overlap' in log)
+    return out
+
+
+def t_ray_foot_geo(c):
+    """ray_foot = overlap on the cubed sphere (closed logarithmic shell, 8 cycles: light and
+    neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks),
+    under <mhd> (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light,
+    neg) and on a Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8
+    cycles: box_E the HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
+    o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+         'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+    cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
+    four = dict(cs, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
+                       'meshblock/nx3': 8, 'mesh/layout_tile': 8, 'time/nlim': 8})
+    out = dict(restart=restart_pair(c, 'shell_cs.athinput', 8, 4, four)['maxdiff'])
+    a = os.path.join(c.dir, 'straight')
+    b = c.run('shell_cs.athinput', 'ranks4', four, ranks=4)
+    # many blocks per rank, with edge-on cells whose branch the table changes
+    many = dict(four, **{'mesh/nx2': 32, 'mesh/nx3': 32, 'time/nlim': 2})
+    m = [c.run('shell_cs.athinput', 'many%d' % q, many, ranks=q) for q in (1, 2, 5)]
+    out.update(ranks=max(vett.compare_dirs(*x)[1] for x in ((a, b), m[:2], m[::2])))
+    am = am_budget(a, 'cs')
+    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
+    sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0, 'problem/r0': 1.5,
+                    'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32,
+                    'meshblock/nx3': 32, 'mesh/x2min': 0.5*np.pi - 0.8,
+                    'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+                    'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
+    w = 0
+    for g, k, nb3 in (('cs', cs, 8), ('sp', sp, 16)):   # (sp: the halo is 12 cells)
+        out.update({'mhd_' + q if not q.startswith('mhd') else q: v for q, v in
+                    mhd_budgets(c, 'mhd_shell_%s.athinput' % g, g, k, nb3).items()})
+        w += out.pop('mhd_warnings')
+    light = np.array([m for d, _, f in os.walk(c.dir) if 'run.log' in f for m in re.findall(
+        r'CLEAN FOOT .*in \| out (\S+) \| ([^\s;]+).*guard \(all sweeps\) ([^\s;]+)',
+        open(os.path.join(d, 'run.log')).read())], dtype=float)
+    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()))
+    box = {'mesh/nghost': 3, 'mesh/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+           'mesh/x3max': 1.0, 'mesh/layout_tile': 8, 'meshblock/nx1': 16,
+           'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/tlim': 1e30, 'time/nlim': 8,
+           'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
+           'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
+           'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
+           'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 1}
+    p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
+    e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
+    out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
+               box_ranks=vett.compare_dirs(p, q)[1], warnings=w + warn(a, b, p, q, *m))
     return out
 
 
@@ -3650,6 +3698,7 @@ TESTS = [  # name, function, in --quick
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
     ('ray_foot', t_ray_foot, True),
+    ('ray_foot_geo', t_ray_foot_geo, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

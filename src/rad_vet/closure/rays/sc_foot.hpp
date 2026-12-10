@@ -19,6 +19,9 @@
 //! are the rays' own (closure consistency).  ip(dk, dj): I at (ka + dk, ja + dj) of the
 //! upwind plane, (ka, ja) the stencil base; pl(dk, dj): that cell is a plain cell (not
 //! beyond a vacuum face).  Where a read is not plain, the bilinear foot (0) stays.
+//! pos (ray_foot = overlap): a donor's two slopes scaled together to |s_2| + |s_3| <= 2 I
+//! so that I >= 0 in 3-D too, and the zeros beyond a vacuum face count as plain cells, so
+//! that the light is kept beside it.
 
 #include "athena.hpp"
 
@@ -45,8 +48,28 @@ bool ScFootPlain(const PL &pl, const bool thrd) {
 // fl[0] (x2), fl[1] (x3); fractions a2, a3 of the foot in the stencil
 template <class IP>
 KOKKOS_INLINE_FUNCTION
-Real ScPlmFoot(const IP &ip, const Real a2, const Real a3, const bool thrd, Real fl[2]) {
+Real ScPlmFoot(const IP &ip, const Real a2, const Real a3, const bool thrd, Real fl[2],
+               const bool pos) {
   const Real k2 = 0.5*a2*(1.0 - a2), k3 = 0.5*a3*(1.0 - a3);
+  if (pos) {
+    Real dv = 0.0;
+    fl[0] = fl[1] = 0.0;
+    for (int q = 0; q < (thrd ? 4 : 2); ++q) {
+      const int j = q % 2, k = q/2;
+      const Real u = ip(k,j);
+      Real s = ScVlSlope(u - ip(k,j-1), ip(k,j+1) - u);
+      Real t = thrd ? ScVlSlope(u - ip(k-1,j), ip(k+1,j) - u) : 0.0;
+      // (2^-50 below the bound: no round-off below zero)
+      const Real h = 0.5*(fabs(s) + fabs(t)), b = u*(1.0 - 8.9e-16);
+      const Real l = (h > b) ? b/h : 1.0;
+      s *= l*k2*(k ? a3 : (1.0 - a3));
+      t *= l*k3*(j ? a2 : (1.0 - a2));
+      dv += (j ? -s : s) + (k ? -t : t);
+      fl[0] += j ? 0.0 : s;
+      fl[1] += k ? 0.0 : t;
+    }
+    return dv;
+  }
   const Real c00 = ip(0,0), c01 = ip(0,1);
   const Real s0 = ScVlSlope(c00 - ip(0,-1), c01 - c00);
   Real dv = (1.0 - a3)*k2*(s0 - ScVlSlope(c01 - c00, ip(0,2) - c01));

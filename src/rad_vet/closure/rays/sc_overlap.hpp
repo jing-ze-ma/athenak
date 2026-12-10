@@ -131,6 +131,10 @@ struct ScOverlap {
   DvceArray1D<int> sh;                    // (block): from its codes to its column's
   DvceArray2D<int> mc;                    // (level along x1, column): block | -1
   DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
+  DvceArray2D<int> ad[2];                 // cubed sphere: (donor, 0..4) itself, the cells
+                                          // beside it (m, k, j in the band); 5: direction
+  DvceArray2D<char> br;                   // cubed sphere: (cell, d) branch, + 2: slopes
+  int nsw = 0;                            // its rays on another branch than n.r_hat's
   int nd[2][2] = {{0, 0}, {0, 0}};        // donors of the shell before | turned light
   DvceArray2D<Real> w[2], q;              // ScOvK's
   DvceArray1D<Real> ar, cv;               // check: facet area per code; donors in full
