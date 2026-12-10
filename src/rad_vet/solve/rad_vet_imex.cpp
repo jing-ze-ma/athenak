@@ -36,6 +36,7 @@
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/eint_from_cons.hpp"
 #include "utils/imex_sdirk2.hpp"
@@ -206,6 +207,8 @@ void RadiationVet::FaceSlip(const int stage) {
   auto s_ = cln_slip;
   auto r_ = ph->rhof;
   auto w_ = ph->w0;
+  auto x1f = pmy_pack->pcoord->xx1f;
+  const bool x1w = pmy_pack->pmesh->X1Uneven();
   const Real g = kT2G;
   const bool t2 = Time2Active();
   const Real c2 = (stage == 1) ? 1.0 : (t2 ? 0.5/g : 0.5);
@@ -218,8 +221,9 @@ void RadiationVet::FaceSlip(const int stage) {
             id.js, id.je + dj, id.is, id.ie + di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = r_(m,d,k,j,i);
-      const Real s = (r > 0.0) ? f_(m,IDN,k,j,i)/r - 0.5*(w_(m,IVX+d,k-dk,j-dj,i-di) +
-                                                          w_(m,IVX+d,k,j,i)) : 0.0;
+      const Real gl = FaceMeanL(x1f, x1w, d, m, i);
+      const Real s = (r > 0.0) ? f_(m,IDN,k,j,i)/r - (gl*w_(m,IVX+d,k-dk,j-dj,i-di) +
+                                                      (1.0 - gl)*w_(m,IVX+d,k,j,i)) : 0.0;
       // (stage 1 reads no old slip: one of a failed attempt may not be finite)
       s_(m,d,k,j,i) = (c1 == 0.0) ? c2*s : c2*s + c1*s_(m,d,k,j,i);
     });

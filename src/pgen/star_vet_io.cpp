@@ -8,6 +8,7 @@
 //! (StarAdaptiveRstWrite) and StarFinal.  Moved verbatim from star_vet.cpp.
 
 #include "pgen/star_vet.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
 
 namespace star {
 
@@ -81,6 +82,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   const Real icc = pvet->c_light/pvet->chat;
   const bool hsl = pvet->cln_slip.size() > 0;   // (advect_face = hydro: its velocity)
   auto sl_ = pvet->cln_slip;
+  const bool x1w = pm->X1Uneven();
   auto lacc = pvet->cln_lacc;
   const Real ildt = lac ? 1.0/pvet->cln_ldt : 0.0;
   // v1sq_wall: mean v_r^2 over the wall (first active) cells of the whole mesh (a
@@ -118,9 +120,10 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       }
       if (it) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
     }
-    const Real cof = (w0(m,IVX,k,j,i-1) + w0(m,IVX,k,j,i) +
-                      (hsl ? 2.0*sl_(m,0,k,j,i) : 0.0))*(ur(m,radvet::VET_E,k,j,i-1) +
-                     ur(m,radvet::VET_E,k,j,i))*area1(m,k,j,i)/3.0;
+    const Real gl = radvet::FaceMeanL(x1f, x1w, 0, m, i), gr = 1.0 - gl;
+    const Real cof = 4.0*(gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
+                          (hsl ? sl_(m,0,k,j,i) : 0.0))*(gl*ur(m,radvet::VET_E,k,j,i-1) +
+                     gr*ur(m,radvet::VET_E,k,j,i))*area1(m,k,j,i)/3.0;
     if (hpf && g == imid) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
     if (hpf && g == imid) h.the_array[26] = h.the_array[24] - cof;
     if (hpf && g == is + 1) h.the_array[0] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i) - cof;
