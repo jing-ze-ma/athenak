@@ -494,6 +494,15 @@ and the face flux includes the advective flux of radiation carried by the gas, s
 trapped in a moving gas moves with it and a uniform medium at the coupling's fixed point
 stays there.
 
+The velocity in the advective flux is the mean of the two cells (`advect_face = mean`, the
+default) or that of the gas's own mass flux (`hydro`). Trapped radiation and gas then see the
+same divergence, so a wave on the grid scale compresses both alike. Tests: `advect_face`,
+`star_wave`.
+
+The force on an opaque cell is $\chi F/c$ of the energy flux only if the opacity in the flux
+and the pressure at the face weigh the two cells alike: `face_average = depth` takes both by
+optical depth, `split` (the default) does not. Tests: `x1_force`, `lat_force`.
+
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by
 v t: L1 <= 3e-3, measured 8e-4), `advect_uniform` (a uniform medium at 0.01 c: T changes by
 <= 1e-5, measured 5e-10).
