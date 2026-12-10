@@ -49,6 +49,72 @@
 using deep_copy_across::DeepCopyAcross;
 //#include "outputs.hpp"
 
+namespace {
+// the cells of a channel's box (0: hi < lo)
+IOWrapperSizeT BoxCells(const radvet::RstBox &b) {
+  if (b.hi[0] < b.lo[0]) return 0;
+  return static_cast<IOWrapperSizeT>(b.hi[0] - b.lo[0] + 1)*(b.hi[1] - b.lo[1] + 1)*
+         (b.hi[2] - b.lo[2] + 1);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn std::vector<radvet::RstBox> Time2Boxes
+//! \brief the boxes of the nt2 sdirk2 slope channels over every MeshBlock (of all ranks:
+//! one shared file), from a host scan for the cells other than +0 and for those other
+//! than -1; the smaller box wins. a: the buffer of one MeshBlock, holding every channel
+//! of the only one, else filled here window by window
+
+std::vector<radvet::RstBox> Time2Boxes(Mesh *pm, const HostArray5D<Real> &a,
+                                       const int nt2, const bool all_ranks) {
+  constexpr std::uint64_t fill[2] = {0, 0xBFF0000000000000};   // (the bits of +0, -1)
+  const int nw = a.extent_int(1), n3 = a.extent_int(2), n2 = a.extent_int(3);
+  const int n1 = a.extent_int(4);
+  const bool streamed = a.extent_int(0) < pm->nmb_thisrank || nw < nt2;
+  std::vector<int> ext(12*nt2);   // (channel, fill): lo, -hi
+  for (int q = 0; q < 12*nt2; ++q) ext[q] = (q % 6 < 3) ? (1 << 30) : 1;
+  for (int m = 0; m < pm->nmb_thisrank; ++m) {
+    for (int w0 = 0; w0 < nt2; w0 += nw) {
+      if (streamed) {
+        DvceArray5D<Real> t(a.data(), 1, nw, n3, n2, n1);
+        Kokkos::deep_copy(DevExeSpace(), t, 0.0);
+        pm->pmb_pack->pradvet->Time2RstPack(t, 1, m, w0);
+        Kokkos::fence();
+      }
+      const std::uint64_t *u = reinterpret_cast<const std::uint64_t *>(a.data());
+      Kokkos::parallel_for("rst_t2box", Kokkos::MDRangePolicy<
+          Kokkos::DefaultHostExecutionSpace, Kokkos::Rank<3>>({0, 0, 0},
+          {std::min(nw, nt2 - w0), n3, n2}),
+      [&](const int c, const int k, const int j) {
+        const std::uint64_t *r = u + ((static_cast<IOWrapperSizeT>(c)*n3 + k)*n2 + j)*n1;
+        for (int f = 0; f < 2; ++f) {
+          int il = 0, iu = n1 - 1;
+          while (il <= iu && r[il] == fill[f]) ++il;
+          while (iu >= il && r[iu] == fill[f]) --iu;
+          if (il > iu) continue;
+          const int e[6] = {k, j, il, -k, -j, -iu};
+          for (int q = 0; q < 6; ++q) {
+            Kokkos::atomic_min(&ext[12*(w0 + c) + 6*f + q], e[q]);
+          }
+        }
+      });
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  if (all_ranks) {
+    MPI_Allreduce(MPI_IN_PLACE, ext.data(), 12*nt2, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
+  }
+#endif
+  std::vector<radvet::RstBox> box;
+  for (int c = 0; c < nt2; ++c) {
+    const int *q = &ext[12*c], *p = q + 6;
+    const radvet::RstBox b0{fill[0], {q[0], q[1], q[2]}, {-q[3], -q[4], -q[5]}};
+    const radvet::RstBox b1{fill[1], {p[0], p[1], p[2]}, {-p[3], -p[4], -p[5]}};
+    box.push_back((BoxCells(b1) < BoxCells(b0)) ? b1 : b0);
+  }
+  return box;
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 // constructor: also calls BaseTypeOutput base class constructor
 
@@ -500,73 +566,19 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // <rad_vet> time_scheme = sdirk2: the slope block, behind the predictor one --
   // int32 have, int32 nch, Real pred2_dt, Real dt_prev, Real vprev
   const int nt2 = (pradvet != nullptr) ? pradvet->Time2RstNch() : 0;
-  // with independent I/O its channels' boxes (radvet::RstBox): every window packed once
-  // more and scanned on the host for the cells other than +0 and other than -1 (the
-  // smaller box wins), over every MeshBlock; t2o: a channel's offset in the record
-  // (Reals), nt2s: the whole slabs the boxes fill
-  constexpr std::uint64_t kM1 = 0xBFF0000000000000;   // (the bits of -1.0)
+  // with independent I/O its channels' boxes alone (Time2Boxes); t2o: a channel's offset
+  // in the record (Reals), nt2s: the whole slabs the boxes fill
   const IOWrapperSizeT ncell = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
   std::vector<radvet::RstBox> t2bx;
   std::vector<IOWrapperSizeT> t2o;
   int nt2s = nt2;
   if (nt2 > 0 && !IOWrapper::collective) {
-    const int nw = outarray_vett.extent_int(1);
-    const bool st = outarray_vett.extent_int(0) < pm->nmb_thisrank || nw < nt2;
-    std::vector<int> bh(12*nt2);
-    for (int q = 0; q < 12*nt2; ++q) bh[q] = (q % 6 < 3) ? (1 << 30) : 1;   // lo, -hi
-    for (int m = 0; m < pm->nmb_thisrank; ++m) {
-      for (int w0 = 0; w0 < nt2; w0 += nw) {
-        if (st) {
-          DvceArray5D<Real> t(outarray_vett.data(), 1, nw, nout3, nout2, nout1);
-          Kokkos::deep_copy(DevExeSpace(), t, 0.0);
-          pradvet->Time2RstPack(t, 1, m, w0);
-          Kokkos::fence();
-        }
-        const std::uint64_t *u = reinterpret_cast<const std::uint64_t *>(
-            outarray_vett.data());
-        Kokkos::parallel_for("rst_t2box", Kokkos::MDRangePolicy<Kokkos::
-            DefaultHostExecutionSpace, Kokkos::Rank<3>>({0, 0, 0},
-            {std::min(nw, nt2 - w0), nout3, nout2}),
-        [&](const int c, const int k, const int j) {
-          const std::uint64_t *r = u + ((static_cast<IOWrapperSizeT>(c)*nout3 + k)*
-                                        nout2 + j)*nout1;
-          for (int f = 0; f < 2; ++f) {
-            const std::uint64_t v = f ? kM1 : 0;
-            int a = 0, b = nout1 - 1;
-            while (a <= b && r[a] == v) ++a;
-            while (b >= a && r[b] == v) --b;
-            if (a > b) continue;
-            int *q = &bh[12*(w0 + c) + 6*f];
-            Kokkos::atomic_min(q, k);
-            Kokkos::atomic_min(q + 1, j);
-            Kokkos::atomic_min(q + 2, a);
-            Kokkos::atomic_min(q + 3, -k);
-            Kokkos::atomic_min(q + 4, -j);
-            Kokkos::atomic_min(q + 5, -b);
-          }
-        });
-      }
-    }
-#if MPI_PARALLEL_ENABLED
-    if (!out_params.single_file_per_rank) {
-      MPI_Allreduce(MPI_IN_PLACE, bh.data(), 12*nt2, MPI_INT, MPI_MIN, MPI_COMM_WORLD);
-    }
-#endif
+    t2bx = Time2Boxes(pm, outarray_vett, nt2, !out_params.single_file_per_rank);
     IOWrapperSizeT nc = 0;
-    for (int c = 0; c < nt2; ++c) {
-      IOWrapperSizeT v[2];
-      for (int f = 0; f < 2; ++f) {
-        const int *q = &bh[12*c + 6*f];
-        v[f] = (q[3] > 0) ? 0 : static_cast<IOWrapperSizeT>(1 - q[0] - q[3])*
-                                (1 - q[1] - q[4])*(1 - q[2] - q[5]);
-      }
-      const int f = (v[1] < v[0]) ? 1 : 0;
-      const int *q = &bh[12*c + 6*f];
-      t2bx.push_back({f ? kM1 : 0, {q[0], q[1], q[2]}, {-q[3], -q[4], -q[5]}});
+    for (const auto &b : t2bx) {
       t2o.push_back(nc);
-      nc += v[f];
+      nc += BoxCells(b);
     }
-    t2o.push_back(nc);
     nt2s = std::max(static_cast<int>((nc + ncell - 1)/ncell), 1);
   }
   // the time2_auto_be back-off state, only while a skip run is active
@@ -1532,13 +1544,11 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       prog(what);
       return;
     }
-    const IOWrapperSizeT cnt = static_cast<IOWrapperSizeT>(n)*nout1*nout2*nout3;
-    // (streamed, the time2 record: packed MeshBlock by MeshBlock in windows of nw slabs)
+    // (streamed, the time2 record: packed MeshBlock by MeshBlock in windows of nw slabs;
+    // with a twin buffer the next window is packed, on the device stream, while this one
+    // is written; same bytes)
     const bool st = pk && (a.extent_int(0) < pm->nmb_thisrank || a.extent_int(1) < n);
     const int nw = st ? a.extent_int(1) : n;
-    const IOWrapperSizeT ns = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
-    // (streamed: with a twin buffer the next window is packed, on the device stream,
-    // while this one is written; same bytes)
     Real *bf[2] = {const_cast<Real *>(a.data()), vett_pin2_.data()};
     const int nbf = (st && vett_pin2_.size() == a.size()) ? 2 : 1;
     std::vector<std::array<int, 2>> wq;
@@ -1559,41 +1569,39 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         Kokkos::fence();
         if (nbf == 2 && iq + 1 < static_cast<int>(wq.size())) {pack(iq + 1);}
       }
-      {
-        const Real *p = st ? bf[iq % nbf]
-                        : Kokkos::subview(a, m, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
-                                          Kokkos::ALL).data();
-        IOWrapperSizeT cw = std::min(nw, n - w0)*ns, o = w0*ns;
-        if (bx) {
-          gb.clear();
-          for (int c = w0; c < std::min(w0 + nw, n); ++c) {
-            const auto &b = t2bx[c];
-            for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
-              for (int j = b.lo[1]; j <= b.hi[1]; ++j) {
-                const Real *r = p + ((static_cast<IOWrapperSizeT>(c - w0)*nout3 + k)*
-                                     nout2 + j)*nout1;
-                gb.insert(gb.end(), r + b.lo[2], r + b.hi[2] + 1);
-              }
+      const Real *p = st ? bf[iq % nbf]
+                      : Kokkos::subview(a, m, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                        Kokkos::ALL).data();
+      IOWrapperSizeT cw = std::min(nw, n - w0)*ncell, o = w0*ncell;
+      if (bx) {
+        gb.clear();
+        for (int c = w0; c < std::min(w0 + nw, n); ++c) {
+          const auto &b = t2bx[c];
+          for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
+            for (int j = b.lo[1]; j <= b.hi[1]; ++j) {
+              const Real *r = p + ((static_cast<IOWrapperSizeT>(c - w0)*nout3 + k)*
+                                   nout2 + j)*nout1;
+              gb.insert(gb.end(), r + b.lo[2], r + b.hi[2] + 1);
             }
           }
-          p = gb.data();
-          cw = gb.size();
-          o = t2o[w0];
         }
-        for (IOWrapperSizeT q=0; q<cw; q+=(IOWrapperSizeT{1} << 27)) {
-          const IOWrapperSizeT c = std::min(cw - q, IOWrapperSizeT{1} << 27);
-          if (resfile.Write_any_type_at(p + q, c, offset_myrank + m*data_size +
-                                        (o + q)*sizeof(Real), "Real",
-                                        single_file_per_rank) != c) {
-            std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                      << std::endl << what << " not written correctly to rst file, "
-                      << "restart file is broken." << std::endl;
-            exit(EXIT_FAILURE);
-          }
+        p = gb.data();
+        cw = gb.size();
+        o = t2o[w0];
+      }
+      for (IOWrapperSizeT q=0; q<cw; q+=(IOWrapperSizeT{1} << 27)) {
+        const IOWrapperSizeT c = std::min(cw - q, IOWrapperSizeT{1} << 27);
+        if (resfile.Write_any_type_at(p + q, c, offset_myrank + m*data_size +
+                                      (o + q)*sizeof(Real), "Real",
+                                      single_file_per_rank) != c) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << what << " not written correctly to rst file, "
+                    << "restart file is broken." << std::endl;
+          exit(EXIT_FAILURE);
         }
       }
     }
-    offset_myrank += (bx ? nt2s*ns : cnt)*sizeof(Real);
+    offset_myrank += (bx ? nt2s : n)*ncell*sizeof(Real);
     myoffset = offset_myrank;
     prog(what);
   };

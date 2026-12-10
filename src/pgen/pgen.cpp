@@ -2088,37 +2088,40 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
+      // a channel's box at the record's offset o (Reals); its other cells take the fill
       std::vector<Real> gb;
       IOWrapperSizeT o = 0;
+      auto read_box = [&](const radvet::RstBox &b) {
+        const int n1 = b.hi[2] - b.lo[2] + 1;
+        gb.resize((b.hi[0] < b.lo[0]) ? 0 : static_cast<IOWrapperSizeT>(n1)*
+                  (b.hi[0] - b.lo[0] + 1)*(b.hi[1] - b.lo[1] + 1));
+        Real fill;
+        std::memcpy(&fill, &b.f, sizeof(Real));
+        for (int m=0; m<nmb; ++m) {
+          const IOWrapperSizeT at = offset_myrank + m*data_size + o*sizeof(Real);
+          if (resfile.Read_Reals_at(gb.data(), gb.size(), at, single_file_per_rank)
+              != gb.size()) {
+            std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                      << std::endl << "rad_vet sdirk2 slope not read correctly from "
+                      << "rst file, restart file is broken." << std::endl;
+            exit(EXIT_FAILURE);
+          }
+          Kokkos::deep_copy(Kokkos::subview(wtin, m, Kokkos::ALL, Kokkos::ALL,
+                                            Kokkos::ALL), fill);
+          const Real *r = gb.data();
+          for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
+            for (int j = b.lo[1]; j <= b.hi[1]; ++j, r += n1) {
+              std::copy(r, r + n1, &wtin(m, k, j, b.lo[2]));
+            }
+          }
+        }
+        o += gb.size();
+      };
       for (int n=0; n<nt2_file; ++n) {
         if (t2bx.empty()) {
           read_slab("rad_vet sdirk2 slope");
-        } else {   // the channel's box, its other cells the fill
-          const auto &b = t2bx[n];
-          const int n1 = b.hi[2] - b.lo[2] + 1;
-          gb.resize((b.hi[0] < b.lo[0]) ? 0 : static_cast<IOWrapperSizeT>(n1)*
-                    (b.hi[0] - b.lo[0] + 1)*(b.hi[1] - b.lo[1] + 1));
-          Real fv;
-          std::memcpy(&fv, &b.f, sizeof(Real));
-          for (int m=0; m<nmb; ++m) {
-            const IOWrapperSizeT at = offset_myrank + m*data_size + o*sizeof(Real);
-            if (resfile.Read_Reals_at(gb.data(), gb.size(), at, single_file_per_rank)
-                != gb.size()) {
-              std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                        << std::endl << "rad_vet sdirk2 slope not read correctly from "
-                        << "rst file, restart file is broken." << std::endl;
-              exit(EXIT_FAILURE);
-            }
-            Kokkos::deep_copy(Kokkos::subview(wtin, m, Kokkos::ALL, Kokkos::ALL,
-                                              Kokkos::ALL), fv);
-            const Real *r = gb.data();
-            for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
-              for (int j = b.lo[1]; j <= b.hi[1]; ++j, r += n1) {
-                std::copy(r, r + n1, &wtin(m, k, j, b.lo[2]));
-              }
-            }
-          }
-          o += gb.size();
+        } else {
+          read_box(t2bx[n]);
         }
         pradvet->Time2RstSet(n, wtin, nmb);
       }
