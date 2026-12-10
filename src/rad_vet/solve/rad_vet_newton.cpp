@@ -818,8 +818,6 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   if (cnext) cln_ewr = -1.0;
   p.nit_sum += std::abs(p.nit);
   ++p.nsolve;
-  cln_nsolve += 1.0;
-  cln_nit += std::abs(p.nit);
   if (p.nit < 0) p.dnl = std::numeric_limits<Real>::infinity();
   // a linear solve that ends at its cap leaves its iterate to the
   // pass, which is then not the last one
