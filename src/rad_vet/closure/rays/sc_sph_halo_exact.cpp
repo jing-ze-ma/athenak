@@ -611,7 +611,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  mkf);
         });
         for (int t = 0; vgd_foot && t < 2; ++t) {   // (the shell before, turned light)
-          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {ScOvMark(pr, t, stamp, ws, s);}
+          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {ScOvMark(pr, t, ir, stamp, ws, s);}
         }
       };
       if (inw) {

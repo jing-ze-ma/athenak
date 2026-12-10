@@ -14,14 +14,13 @@
 
 namespace radvet {
 //! the table of one pass as the sweep reads it: entries st(c) .. st(c+1) of the reader
-//! with the shell list's code c, for every ratio k of the two shells' radii that has a
-//! table (codes c + k nc); shell i of block m: the tables na(m,i,0..1) times cf(m,i,0..1)
+//! with the code c, for every ratio of the two shells' radii that has a table; shell i of
+//! block m: the rows at the shell list's code + na(m,i,0..1), times cf(m,i,0..1)
 struct ScOvK {
   DvceArray1D<int> st, of;   // of: the entry's donor
   DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
   DvceArray3D<int> na;
   DvceArray3D<Real> cf;
-  int nc = 0;
   KOKKOS_INLINE_FUNCTION
   Real Sum(const int c) const {
     Real x = 0.0;
@@ -35,8 +34,8 @@ struct ScOvK {
   }
   KOKKOS_INLINE_FUNCTION
   Real Foot(const int c0, const int m, const int i) const {
-    Real x = cf(m,i,0)*Sum(c0 + na(m,i,0)*nc);
-    if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1)*nc);}
+    Real x = cf(m,i,0)*Sum(c0 + na(m,i,0));
+    if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1));}
     return fmax(x, 0.0);   // (a sum of terms >= 0 up to the last bit)
   }
 };
@@ -50,17 +49,18 @@ struct ScOverlap {
   std::vector<char> use;                  // (level along x1, table): read by a shell
   DvceArray3D<int> na[2];                 // ScOvK's
   DvceArray3D<Real> cf[2];
-  int nc = 0;                             // codes per table
+  DvceArray1D<int> sh;                    // (block): from its codes to its column's
+  DvceArray2D<int> mc;                    // (level along x1, column of blocks): block | -1
   DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
   int nd[2][2] = {{0, 0}, {0, 0}};        // donors of the shell before | turned light
-  std::vector<int> lv[2][2];              // (level along x1): its first donor
   DvceArray2D<Real> w[2], q;              // ScOvK's
   DvceArray1D<Real> ar, cv;               // facet area per code; check: the donors' cover
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
   void Ratios(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
-              const int is, const int n1t, const double dth);
-  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p], nc};}
+              const int is, const int n1t, const double dth, const std::vector<int> &sh,
+              const int nc);
+  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p]};}
 };
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_OVERLAP_HPP_
