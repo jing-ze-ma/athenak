@@ -1,0 +1,10 @@
+2026-12-09 23:02:04 OLD part 1 start md5 3a2c7dc0 deck f210fc2d 9650876 hpc-sm-02-11 hydro/dfloor=6.15245e-14 hydro/pfloor=8.9014e-3
+2026-12-09 23:02:04 NEW part 1 start md5 3a2c7dc0 deck f210fc2d 9587085 hpc-sm-02-04 hydro/dfloor=1e-16 hydro/pfloor=1e-12
+2026-12-09 23:16:10 NEW part 1 done rc=0 Terminating on time limit CW 0 RETRY 0 elapsed=7.972251e+02 cycle=1350 time=2.292253e+05 dt=1.697985e+02
+2026-12-09 23:16:10 NEW part 2 start rst/bsg3d.00001.rst (no -i)
+2026-12-09 23:16:23 OLD part 1 done rc=0 Terminating on time limit CW 0 RETRY 0 elapsed=8.101662e+02 cycle=1350 time=2.292253e+05 dt=1.697985e+02
+2026-12-09 23:16:23 OLD part 2 start rst/bsg3d.00001.rst (no -i)
+2026-12-09 23:19:21 NEW part 2 done rc=0 Terminating on time limit CW 0 RETRY 0 elapsed=1.484372e+02 cycle=1530 time=2.597155e+05 dt=1.698058e+02
+2026-12-09 23:19:21 NEW ALL DONE
+2026-12-09 23:19:44 OLD part 2 done rc=0 Terminating on time limit CW 0 RETRY 0 elapsed=1.545695e+02 cycle=1530 time=2.597155e+05 dt=1.698058e+02
+2026-12-09 23:19:44 OLD ALL DONE

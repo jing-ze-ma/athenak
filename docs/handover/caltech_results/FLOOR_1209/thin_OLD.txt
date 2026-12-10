@@ -1,0 +1,54 @@
+runs/OLD/bin/bsg3d.hydro_w.00005.bin cycle 1273 t 216151 dfloor 6.15245e-14 pfloor 0.0089014
+ cells < 2 dfloor: 0.2646 of all, 0.9517 above tau 1; their tau mean 0.0388; r(tau 1) mean 3.67e+12 cm
+ above tau 1: |v_r| max 33.5 km/s at r 3.701e+12 (rho 5.2e-12), rms 6.30, mean -0.39 | T max 1.854e+04 K at r 3.669e+12 (rho 1.3e-10), median 1.046e+04, min 8340
+ at the floor: |v_r| max 16.2 km/s at r 3.712e+12 (rho 1.2e-13), rms 1.91, mean -1.76 | T max 1.252e+04 K at r 3.712e+12 (rho 9.5e-14), median 1.039e+04, min 8340
+  r 3.4839e+12 rho mean 1.49e-09 median 1.49e-09 min 1.49e-09  v_r mean 1.52 rms 1.52 km/s  T median 5.099e+04  at floor 0.000
+  r 3.5709e+12 rho mean 7.07e-10 median 7.07e-10 min 6.97e-10  v_r mean 7.15 rms 7.15 km/s  T median 3.731e+04  at floor 0.000
+  r 3.6579e+12 rho mean 1.61e-10 median 1.61e-10 min 1.55e-10  v_r mean 19.56 rms 19.56 km/s  T median 2.049e+04  at floor 0.000
+  r 3.7448e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.22 rms 2.22 km/s  T median 1.223e+04  at floor 1.000
+  r 3.8372e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.16 rms 2.17 km/s  T median 1.189e+04  at floor 1.000
+  r 4.0111e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.15 rms 2.15 km/s  T median 1.143e+04  at floor 1.000
+  r 4.1851e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.04 rms 2.04 km/s  T median 1.106e+04  at floor 1.000
+  r 4.3590e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.05 rms 2.05 km/s  T median 1.076e+04  at floor 1.000
+  r 4.5329e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.99 rms 1.99 km/s  T median 1.047e+04  at floor 1.000
+  r 4.7068e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.98 rms 1.98 km/s  T median 1.021e+04  at floor 1.000
+  r 4.8808e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.91 rms 1.93 km/s  T median 9987  at floor 1.000
+  r 5.0547e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.68 rms 1.74 km/s  T median 9776  at floor 1.000
+  r 5.2286e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.45 rms 1.57 km/s  T median 9580  at floor 1.000
+  r 5.4025e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -0.83 rms 0.89 km/s  T median 9393  at floor 1.000
+runs/OLD/bin/bsg3d.hydro_w.00006.bin cycle 1355 t 230000 dfloor 6.15245e-14 pfloor 0.0089014
+ cells < 2 dfloor: 0.2250 of all, 0.9130 above tau 1; their tau mean 0.0373; r(tau 1) mean 3.701e+12 cm
+ above tau 1: |v_r| max 47.7 km/s at r 3.767e+12 (rho 2.4e-12), rms 10.40, mean 1.29 | T max 1.784e+04 K at r 3.701e+12 (rho 7.5e-11), median 1.059e+04, min 8563
+ at the floor: |v_r| max 5.2 km/s at r 3.788e+12 (rho 6.4e-14), rms 1.89, mean -1.77 | T max 1.254e+04 K at r 3.777e+12 (rho 1.2e-13), median 1.047e+04, min 8563
+  r 3.4839e+12 rho mean 1.36e-09 median 1.36e-09 min 1.35e-09  v_r mean -0.17 rms 0.17 km/s  T median 5.11e+04  at floor 0.000
+  r 3.5709e+12 rho mean 6.89e-10 median 6.88e-10 min 6.84e-10  v_r mean 6.66 rms 6.66 km/s  T median 3.884e+04  at floor 0.000
+  r 3.6579e+12 rho mean 2.03e-10 median 2.04e-10 min 1.96e-10  v_r mean 13.80 rms 13.81 km/s  T median 2.336e+04  at floor 0.000
+  r 3.7448e+12 rho mean 1.46e-11 median 1.46e-11 min 1.18e-11  v_r mean 41.26 rms 41.26 km/s  T median 1.33e+04  at floor 0.000
+  r 3.8372e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.17 rms 2.18 km/s  T median 1.217e+04  at floor 1.000
+  r 4.0111e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.17 rms 2.17 km/s  T median 1.166e+04  at floor 1.000
+  r 4.1851e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.00 rms 2.00 km/s  T median 1.126e+04  at floor 1.000
+  r 4.3590e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.08 rms 2.08 km/s  T median 1.094e+04  at floor 1.000
+  r 4.5329e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.98 rms 1.99 km/s  T median 1.066e+04  at floor 1.000
+  r 4.7068e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.99 rms 2.00 km/s  T median 1.039e+04  at floor 1.000
+  r 4.8808e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.90 rms 1.93 km/s  T median 1.016e+04  at floor 1.000
+  r 5.0547e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.64 rms 1.72 km/s  T median 9935  at floor 1.000
+  r 5.2286e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.42 rms 1.55 km/s  T median 9730  at floor 1.000
+  r 5.4025e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -0.76 rms 0.83 km/s  T median 9544  at floor 1.000
+runs/OLD/bin/bsg3d.hydro_w.00007.bin cycle 1532 t 260000 dfloor 6.15245e-14 pfloor 0.0089014
+ cells < 2 dfloor: 0.1750 of all, 0.8636 above tau 1; their tau mean 0.0346; r(tau 1) mean 3.745e+12 cm
+ above tau 1: |v_r| max 28.2 km/s at r 3.881e+12 (rho 2.4e-12), rms 6.54, mean 0.69 | T max 1.753e+04 K at r 3.745e+12 (rho 5.5e-11), median 1.069e+04, min 8826
+ at the floor: |v_r| max 8.6 km/s at r 3.924e+12 (rho 6.3e-14), rms 1.93, mean -1.75 | T max 1.233e+04 K at r 3.924e+12 (rho 6.2e-14), median 1.049e+04, min 8826
+  r 3.4839e+12 rho mean 1.05e-09 median 1.05e-09 min 1.05e-09  v_r mean -5.18 rms 5.18 km/s  T median 4.946e+04  at floor 0.000
+  r 3.5709e+12 rho mean 5.73e-10 median 5.73e-10 min 5.69e-10  v_r mean 1.39 rms 1.39 km/s  T median 4.001e+04  at floor 0.000
+  r 3.6579e+12 rho mean 3.03e-10 median 3.03e-10 min 2.99e-10  v_r mean 8.72 rms 8.72 km/s  T median 2.805e+04  at floor 0.000
+  r 3.7448e+12 rho mean 5.13e-11 median 5.15e-11 min 4.57e-11  v_r mean 11.01 rms 11.03 km/s  T median 1.731e+04  at floor 0.000
+  r 3.8372e+12 rho mean 6.52e-12 median 6.52e-12 min 5.75e-12  v_r mean 21.70 rms 21.70 km/s  T median 1.323e+04  at floor 0.000
+  r 4.0111e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.20 rms 2.20 km/s  T median 1.191e+04  at floor 1.000
+  r 4.1851e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.99 rms 2.00 km/s  T median 1.147e+04  at floor 1.000
+  r 4.3590e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -2.09 rms 2.09 km/s  T median 1.112e+04  at floor 1.000
+  r 4.5329e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.98 rms 1.99 km/s  T median 1.082e+04  at floor 1.000
+  r 4.7068e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.99 rms 2.00 km/s  T median 1.055e+04  at floor 1.000
+  r 4.8808e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.89 rms 1.92 km/s  T median 1.03e+04  at floor 1.000
+  r 5.0547e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.62 rms 1.71 km/s  T median 1.007e+04  at floor 1.000
+  r 5.2286e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -1.41 rms 1.55 km/s  T median 9866  at floor 1.000
+  r 5.4025e+12 rho mean 6.15e-14 median 6.15e-14 min 6.15e-14  v_r mean -0.78 rms 0.85 km/s  T median 9668  at floor 1.000
