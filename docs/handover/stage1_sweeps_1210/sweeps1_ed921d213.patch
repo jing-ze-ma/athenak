@@ -1,0 +1,93 @@
+From ed921d213547a0a99c722e780ed55e9566746152 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 09:10:58 +0100
+Subject: [PATCH] STUDY rad_vet: env SWEEPS1 = N ray sweeps in stage 1 (default
+ 1), never merge
+
+Passes 1 ... N of the stage-1 solve sweep the rays with the iterate of the pass before. As
+for the one sweep: a pass whose iterate gives the next closure is solved in the strict norm,
+no stop before pass N, the extrapolated stop only after it. After WAVELIN's FX_R1.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/params/rad_vet_defs.hpp  |  1 +
+ src/rad_vet/solve/rad_vet_newton.cpp | 18 ++++++++++++++----
+ 2 files changed, 15 insertions(+), 4 deletions(-)
+
+diff --git a/src/rad_vet/params/rad_vet_defs.hpp b/src/rad_vet/params/rad_vet_defs.hpp
+index 4fdf7fc14..459864921 100644
+--- a/src/rad_vet/params/rad_vet_defs.hpp
++++ b/src/rad_vet/params/rad_vet_defs.hpp
+@@ -301,6 +301,7 @@ struct SolvePass {
+   int n = 0, nmax = 1;         // pass, cap of the passes
+   bool iterate = false;        // passes (gas coupling, lagged closure), else one solve
+   bool clos1 = false;          // the stage-1 solve takes its own closure once (pass 1)
++  int nclos = 0;               // its ray sweeps, in passes 1 ... nclos (SWEEPS1)
+   bool t2stage = false;        // a stage solve (its failure: the backward-Euler redo)
+   bool converged = false;
+   bool clos = false, opr = false;   // this pass takes a new closure, new opacities
+diff --git a/src/rad_vet/solve/rad_vet_newton.cpp b/src/rad_vet/solve/rad_vet_newton.cpp
+index bd92e0b27..e39c3cde0 100644
+--- a/src/rad_vet/solve/rad_vet_newton.cpp
++++ b/src/rad_vet/solve/rad_vet_newton.cpp
+@@ -14,6 +14,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdlib>
+ #include <limits>
+ #include <utility>
+ 
+@@ -712,6 +713,15 @@ SolvePass RadiationVet::PassSetup() {
+   // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
+   // TD stage 1 (ClosureIterate).
+   p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
++  // STUDY, never merge: SWEEPS1 = N ray sweeps in stage 1, each with the iterate of the
++  // pass before (default 1)
++  static const int nsw = std::getenv("SWEEPS1") ? std::atoi(std::getenv("SWEEPS1")) : 1;
++  static bool said = false;
++  if (!said && nsw != 1 && global_variable::my_rank == 0) {
++    std::printf("STUDY SWEEPS1 = %d ray sweeps in stage 1\n", nsw);
++  }
++  said = true;
++  p.nclos = p.clos1 ? std::max(nsw, 1) : 0;
+   p.iterate = cln_feedback || p.clos1;
+   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+   p.converged = !p.iterate;
+@@ -759,7 +769,7 @@ void RadiationVet::FirstPass() {
+ 
+ void RadiationVet::PassClosure(SolvePass &p) {
+   const bool opu = cln_opt && cln_feedback;
+-  p.clos = p.clos1 && p.n == 1;
++  p.clos = p.n > 0 && p.n <= p.nclos;
+   // opacities of the iterate's T, in passes < gas_opac_passes
+   p.opr = opu && p.n > 0 && p.n < cln_optn;
+   if (p.clos) {
+@@ -803,7 +813,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
+   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
+   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
+   // which would leave their E unconverged)
+-  const bool cnext = p.n == 0;
++  const bool cnext = p.n == 0 || p.n < p.nclos;
+   if (cnext) cln_ewr = p.clos1 ? -3.0 : -2.0;
+   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
+   p.nit = SolveBiCGStab();
+@@ -898,13 +908,13 @@ bool RadiationVet::PassSettled(SolvePass &p) {
+   // (budget passes: also settled when the remaining correction the contraction
+   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
+   // third pass on: the second one's new closure and opacities make d/d0 no contraction)
+-  const bool ct = cln_bon && p.n > 1;
++  const bool ct = cln_bon && p.n > std::max(p.nclos, 1);
+   auto rem = [&](const Real d, const Real d0) {
+     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
+   };
+   if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
+       (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
+-      !(p.clos1 && p.n == 0)) {
++      p.n >= p.nclos) {
+     p.converged = true;
+     return true;
+   }
+-- 
+2.51.0
+
