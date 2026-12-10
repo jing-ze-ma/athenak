@@ -1,0 +1,746 @@
+From a4fb3aeda82301cf5fc09ac316c59633eef2413d Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 11:07:34 +0100
+Subject: [PATCH 1/5] rad_vet: face_one_state, one state per face for the thin
+ share's energy and momentum flux
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/grid/rad_vet_init.cpp        |  1 +
+ src/rad_vet/io/rad_vet_dtretry_visit.hpp |  1 +
+ src/rad_vet/matter/rad_vet_momentum.hpp  |  4 +-
+ src/rad_vet/params/rad_vet_params.cpp    |  6 +++
+ src/rad_vet/rad_vet.hpp                  |  1 +
+ src/rad_vet/solve/rad_vet_args.hpp       |  1 +
+ src/rad_vet/solve/rad_vet_faces.hpp      | 58 +++++++++++++++++++++---
+ src/rad_vet/solve/rad_vet_flux.hpp       | 23 ++++++----
+ 8 files changed, 79 insertions(+), 16 deletions(-)
+
+diff --git a/src/rad_vet/grid/rad_vet_init.cpp b/src/rad_vet/grid/rad_vet_init.cpp
+index c1dbd2f11..65d5e29c5 100644
+--- a/src/rad_vet/grid/rad_vet_init.cpp
++++ b/src/rad_vet/grid/rad_vet_init.cpp
+@@ -284,6 +284,7 @@ SolveArgs RadiationVet::MakeArgs() {
+   x.rld = cln_rld;
+   x.fsf = cln_fsf;
+   x.fdb = cln_fdb;
++  x.fos = cln_fos;
+   x.x1w = pmy_pack->pmesh->X1Uneven();
+   x.ys = !x.cub && cln_ysum;
+   x.lwb = x.cub && cln_latwb;
+diff --git a/src/rad_vet/io/rad_vet_dtretry_visit.hpp b/src/rad_vet/io/rad_vet_dtretry_visit.hpp
+index 1b35e202a..0e5e80561 100644
+--- a/src/rad_vet/io/rad_vet_dtretry_visit.hpp
++++ b/src/rad_vet/io/rad_vet_dtretry_visit.hpp
+@@ -303,6 +303,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
+   v.value("cln_rld", cln_rld);
+   v.value("cln_fsf", cln_fsf);
+   v.value("cln_fdb", cln_fdb);
++  v.value("cln_fos", cln_fos);
+   v.value("cln_raymin", cln_raymin);
+   v.value("cln_rcut_on", cln_rcut_on);
+   v.value("cln_rcut_wait", cln_rcut_wait);
+diff --git a/src/rad_vet/matter/rad_vet_momentum.hpp b/src/rad_vet/matter/rad_vet_momentum.hpp
+index d88abbbf2..9b8743759 100644
+--- a/src/rad_vet/matter/rad_vet_momentum.hpp
++++ b/src/rad_vet/matter/rad_vet_momentum.hpp
+@@ -600,7 +600,8 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
+ //----------------------------------------------------------------------------------------
+ //! \fn Real CellThinW
+ //! \brief the thin share w of a cell's F rows, its x1 faces' mean; face_surface: an
+-//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi)
++//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi);
++//! face_one_state: every face 1 - s of the cell's own half
+ 
+ KOKKOS_INLINE_FUNCTION
+ Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+@@ -613,6 +614,7 @@ Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const
+       Real tg[4];
+       const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
+       if (lt == s) b = bf;
++      if (x.fos) b = SQR(expm1(-tg[1-s]));
+     }
+     w += 0.5*(1.0 - b)*x.fc[0](m,CLF_W,k,j,i+s);
+   }
+diff --git a/src/rad_vet/params/rad_vet_params.cpp b/src/rad_vet/params/rad_vet_params.cpp
+index 0d88ffdf1..01a722cc7 100644
+--- a/src/rad_vet/params/rad_vet_params.cpp
++++ b/src/rad_vet/params/rad_vet_params.cpp
+@@ -549,6 +549,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
+     if (cln_fdb && !cln_fsf) {
+       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
+     }
++    // face_one_state (read only when named): the thin share's energy and momentum flux of a
++    // face from one state, the light that leaves each side (FaceSurf::Light)
++    if (named("face_one_state")) cln_fos = pin->GetBoolean("rad_vet","face_one_state");
++    if (cln_fos && !cln_fsf) {
++      RadVetFatal("<rad_vet>/face_one_state: only with face_surface = true");
++    }
+     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
+     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
+     // intensity array)
+diff --git a/src/rad_vet/rad_vet.hpp b/src/rad_vet/rad_vet.hpp
+index 126d19b53..952d726e2 100644
+--- a/src/rad_vet/rad_vet.hpp
++++ b/src/rad_vet/rad_vet.hpp
+@@ -684,6 +684,7 @@ class RadiationVet {
+   bool cln_rld = false;         // face_average = depth: the rays' flux there
+   bool cln_fsf = false;         // face_surface
+   bool cln_fdb = false;         // face_donor_both
++  bool cln_fos = false;         // face_one_state
+   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
+   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
+   // rises only after ray_cut_wait builds
+diff --git a/src/rad_vet/solve/rad_vet_args.hpp b/src/rad_vet/solve/rad_vet_args.hpp
+index 00f1f8302..176b8dcc2 100644
+--- a/src/rad_vet/solve/rad_vet_args.hpp
++++ b/src/rad_vet/solve/rad_vet_args.hpp
+@@ -331,6 +331,7 @@ struct SolveArgs {
+   bool rld;                    // the rays' flux by depth at sp's lateral faces too
+   bool fsf;                    // face_surface (SurfaceFace)
+   bool fdb;                    // face_donor_both (RayFaceDepth)
++  bool fos;                    // face_one_state (SurfaceFace)
+   bool fsl = true;             //   with its flux of E* (FaceSource)
+   DvceArray4D<Real> vol;       // cell volumes
+   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
+diff --git a/src/rad_vet/solve/rad_vet_faces.hpp b/src/rad_vet/solve/rad_vet_faces.hpp
+index 60874e564..7613c0ead 100644
+--- a/src/rad_vet/solve/rad_vet_faces.hpp
++++ b/src/rad_vet/solve/rad_vet_faces.hpp
+@@ -558,11 +558,23 @@ Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn
+ //! diffusion of 1 - w.  T's E is (1 - l) E + l E*, E* = CLW_ES its E of this pass without
+ //! transport: the bend of E inside T by its net flux, with l al E* <= v B V/(h A), v =
+ //! SurfaceCap.
+-//! Es: T's surface E for E_L, E_R = el, er
++//! Es: T's surface E for E_L, E_R = el, er.
++//! face_one_state: one state per face, the light a_L, a_R that leaves its two sides, for
++//! both fluxes, F = p a_L - q a_R and P = k+ a_L + k- a_R (k+- of the cells' half ranges,
++//! tilted as g+-: ru, rd).  The half cells as above, r with their own s = (1 - e^-tau)^2
++//! for b and D E_s = s P + (1 - s) D a, so a thin side's a is its E and an opaque side
++//! gives P; fl >= 0 >= fr and P's weights >= 0 term by term.
++//! Light: a_L, a_R for E_L, E_R = el, er
+ 
+ struct FaceSurf {
+   Real b, l, al, ar, fg, p, q, rl, rr, bl, br, cl, cr, gl, gr, d;   // (p, q: c |g+-|;
+   int lt;                                // bl, cl = B(P_L), B(-P_L); d: the denominator)
++  Real ru, rd, kp, km, dl, dr, ll, lr, al1, al2, ar1, ar2;   // (face_one_state)
++  KOKKOS_INLINE_FUNCTION void Light(const Real el, const Real er, Real &a, Real &b) const {
++    const Real yl = dl*cl*el + ll*gl, yr = dr*br*er - lr*gr;
++    a = (al1*yl + al2*yr)/d;
++    b = (ar1*yl + ar2*yr)/d;
++  }
+   KOKKOS_INLINE_FUNCTION Real Es(const Real el, const Real er) const {
+     return lt ? (cl*el*(cr + q*rr) + rl*(q*br*er + gl*(cr + q*rr) - q*rr*gr))/d
+               : (br*er*(bl + p*rl) + rr*(p*cl*el - gr*(bl + p*rl) + p*rl*gl))/d;
+@@ -588,8 +600,9 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
+   };
+   f.gl = beta(kl, jl, il);
+   f.gr = beta(k, j, i);
+-  f.rl = f.b*tg[0]/dl;
+-  f.rr = f.b*tg[1]/dr;
++  const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b, sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
++  f.rl = sl*tg[0]/dl;
++  f.rr = sr*tg[1]/dr;
+   f.bl = bern(f.rl*ul);
+   f.cl = bern(-f.rl*ul);
+   f.br = bern(f.rr*ur);
+@@ -598,12 +611,43 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
+   AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
+   f.p = pl;
+   f.q = -pr;
+-  f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
+   const Real w = FaceW(x, dir, m, k, j, i);
+   DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
+-  f.al += w*pl*f.cl*f.cr/f.d;
+-  f.ar += w*pr*f.bl*f.br/f.d;
+-  f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
++  if (x.fos) {
++    // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
++    f.p = fmax(f.p, 1.0e-30*x.c);
++    f.q = fmax(f.q, 1.0e-30*x.c);
++    const int kn = KpSlot(false) + 4*dir;
++    const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
++    const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
++    f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
++    f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
++    f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
++    f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
++                                  x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
++                      : f.q/(1.5*x.c);
++    f.dl = dl/x.c;
++    f.dr = dr/x.c;
++    f.ll = sl*tg[0]/x.c;
++    f.lr = sr*tg[1]/x.c;
++    const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
++    f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
++    f.al2 = f.ll*f.q - f.bl*sl*f.km;
++    f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
++    f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
++    // (al1 ar2 - al2 ar1 without its cancelling terms)
++    f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
++          f.cr*f.ll*(sr*z + f.p*ur1);
++    const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
++    f.al += w*fl*f.dl*f.cl;
++    f.ar -= w*fr*f.dr*f.br;
++    f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
++  } else {
++    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
++    f.al += w*pl*f.cl*f.cr/f.d;
++    f.ar += w*pr*f.bl*f.br/f.d;
++    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
++  }
+   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
+   const Real at = f.lt ? f.al : -f.ar;
+   const Real s = x.w(m,CLW_ED,kt,jt,it)/(x.h*DivW(x, dir, m, kt, jt, it, f.lt));
+diff --git a/src/rad_vet/solve/rad_vet_flux.hpp b/src/rad_vet/solve/rad_vet_flux.hpp
+index e9121032b..710c9fe97 100644
+--- a/src/rad_vet/solve/rad_vet_flux.hpp
++++ b/src/rad_vet/solve/rad_vet_flux.hpp
+@@ -119,14 +119,21 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
+       const FaceSurf f = SurfaceFace(x, dir, m, kf, jf, iff);
+       const int t = s - f.lt;
+       const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
+-      const Real es = f.lt ? f.Es(et, ec(s)) : f.Es(ec(s - 1), et);
+-      const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
+-                      f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
+-                                : kp(s - 1)*ec(s - 1) + km(s)*es);
+-      const Real pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
+-      return (1.0 - w)*(wl*dd(s - 1)*(f.lt ? et : ec(s - 1)) +
+-                        (1.0 - wl)*dd(s)*(f.lt ? ec(s) : et)) +
+-             w*((dir == c) ? fmax(pt + pb, 0.0) : pt + pb);
++      const Real el = f.lt ? et : ec(s - 1), er = f.lt ? ec(s) : et;
++      Real pt;
++      if (x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
++        Real a, b;
++        f.Light(el, er, a, b);
++        pt = (dir == c) ? f.kp*a + f.km*b : f.ru*kp(s - 1)*a + f.rd*km(s)*b;
++      } else {
++        const Real es = f.Es(el, er);
++        const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
++                        f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
++                                  : kp(s - 1)*ec(s - 1) + km(s)*es);
++        pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)) + pb;
++      }
++      return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er) +
++             w*((dir == c) ? fmax(pt, 0.0) : pt);
+     }
+     return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
+            w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
+-- 
+2.51.0
+
+
+From c4e57722e80aeabdf4edefc02313447fc162ca93 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 11:31:34 +0100
+Subject: [PATCH 2/5] rad_vet: face_one_state, the rays' face flux without the
+ blend to the centre's
+
+The light a_L, a_R of a face holds the drop from the cell's centre to its face already;
+with the blend it was counted twice (E up to 13 % low at cell depths 1-5).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/matter/rad_vet_momentum.hpp | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/rad_vet/matter/rad_vet_momentum.hpp b/src/rad_vet/matter/rad_vet_momentum.hpp
+index 9b8743759..d334be9e2 100644
+--- a/src/rad_vet/matter/rad_vet_momentum.hpp
++++ b/src/rad_vet/matter/rad_vet_momentum.hpp
+@@ -411,7 +411,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
+ //! share e = (1 - min/max of the cells' g H) e^-tau_d, so a jump in H (beam edge, shadow)
+ //! keeps the transport solution and smooth or opaque regions the interpolation; a convex
+ //! blend, single-valued per face.  face_donor_both: e^-tau_d and b are the means of the two
+-//! donors with the weights of their half ranges, q = g h+_L/(g h+_L - g h-_R) and 1 - q
++//! donors with the weights of their half ranges, q = g h+_L/(g h+_L - g h-_R) and 1 - q.
++//! face_one_state: without b, its a_L, a_R hold the drop from the centre to the face
+ 
+ KOKKOS_INLINE_FUNCTION
+ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
+@@ -434,10 +435,11 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
+     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
+     const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
+                    (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
+-    return fy + b*(hp + hm - fy);
++    return x.fos ? fy : fy + b*(hp + hm - fy);
+   }
+   const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
+   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
++  if (x.fos) return fy;
+   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
+   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
+   return fy + b*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
+-- 
+2.51.0
+
+
+From 5453b60fa41f1436d9ebb39ac80c6d85f17836f5 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 11:44:06 +0100
+Subject: [PATCH 3/5] rad_vet face_surface: each face's state once per cell in
+ the F rows, once for the two sources of the right-hand side, and not at all
+ where the thin share is 0; the sweeps' segment rule 3 | 4 known to the
+ compiler
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/closure/rays/sc_cs_shell.inc      |   1 +
+ src/rad_vet/closure/rays/sc_cs_sweep.cpp      |   2 +-
+ src/rad_vet/closure/rays/sc_segment.hpp       |   5 +-
+ .../closure/rays/sc_sph_sweep_body.inc        |   1 +
+ .../closure/rays/sc_sph_sweep_shell.inc       |   2 +-
+ src/rad_vet/matter/rad_vet_momentum.hpp       |   2 +-
+ src/rad_vet/solve/rad_vet_faces.hpp           | 116 +++++++++---------
+ src/rad_vet/solve/rad_vet_flux.cpp            |  18 +--
+ src/rad_vet/solve/rad_vet_flux.hpp            |  29 ++++-
+ src/rad_vet/solve/rad_vet_rhs.cpp             |   7 +-
+ 10 files changed, 108 insertions(+), 75 deletions(-)
+
+diff --git a/src/rad_vet/closure/rays/sc_cs_shell.inc b/src/rad_vet/closure/rays/sc_cs_shell.inc
+index 70fa209c2..b284b9c25 100644
+--- a/src/rad_vet/closure/rays/sc_cs_shell.inc
++++ b/src/rad_vet/closure/rays/sc_cs_shell.inc
+@@ -19,6 +19,7 @@
+         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
+         // its value. top: the top shell's inflow
+         const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
++        const int spe = rmp ? 4 : 3;
+         const bool top = (inw && l == n1 - 1 && (xf_(m) & 2));
+         int typ = 1;
+         int iu = i + 1;
+diff --git a/src/rad_vet/closure/rays/sc_cs_sweep.cpp b/src/rad_vet/closure/rays/sc_cs_sweep.cpp
+index dc4f18a71..e61a89907 100644
+--- a/src/rad_vet/closure/rays/sc_cs_sweep.cpp
++++ b/src/rad_vet/closure/rays/sc_cs_sweep.cpp
+@@ -84,7 +84,7 @@ void RadiationVet::ScCsSweep() {
+   const int nc = vgd_csn;
+   const bool bfc = vet_bc_face;
+   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
+-  const int spe = VetSegRule();
++  const bool rmp = VetSegRamp();
+   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
+   const bool emi = VetBcEmit() && (vray_icut == 0) &&
+                    (ibc_x1min != VET_IBC_REFLECT);
+diff --git a/src/rad_vet/closure/rays/sc_segment.hpp b/src/rad_vet/closure/rays/sc_segment.hpp
+index 22eb16012..f79c32ced 100644
+--- a/src/rad_vet/closure/rays/sc_segment.hpp
++++ b/src/rad_vet/closure/rays/sc_segment.hpp
+@@ -119,8 +119,9 @@ inline const F *ScClosureToDevice(const F &f, DvceArray1D<char> &buf) {
+   std::exit(EXIT_FAILURE);   // (main's FatalExit)
+ }
+ 
+-// the sweeps' segment rule: 3, or 4 with env VET_SEG_RAMP (study switch)
+-inline int VetSegRule() {return (std::getenv("VET_SEG_RAMP") != nullptr) ? 4 : 3;}
++// env VET_SEG_RAMP (study switch): the sweeps' segment rule 4, else 3 (the kernels form
++// the number, so the compiler drops the other rules)
++inline bool VetSegRamp() {return std::getenv("VET_SEG_RAMP") != nullptr;}
+ 
+ // face source S_f of the split segment; emit: 0 split, 1 emit, 2 jump, 3 jump with
+ // q = 1 (no S_uu given), 4 ramp: S linear in tau from u to 0, no other term
+diff --git a/src/rad_vet/closure/rays/sc_sph_sweep_body.inc b/src/rad_vet/closure/rays/sc_sph_sweep_body.inc
+index 1b9688544..8a41da86f 100644
+--- a/src/rad_vet/closure/rays/sc_sph_sweep_body.inc
++++ b/src/rad_vet/closure/rays/sc_sph_sweep_body.inc
+@@ -30,6 +30,7 @@
+ #endif
+         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
+         const int lcb = lcv_(m);
++        const int spe = rmp ? 4 : 3;
+         const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+ #if VET_VGD_SWEEP_SLAB
+         const Real mr = nx;   // slab: r_hat = x1_hat
+diff --git a/src/rad_vet/closure/rays/sc_sph_sweep_shell.inc b/src/rad_vet/closure/rays/sc_sph_sweep_shell.inc
+index f1aa8c9ad..a67811680 100644
+--- a/src/rad_vet/closure/rays/sc_sph_sweep_shell.inc
++++ b/src/rad_vet/closure/rays/sc_sph_sweep_shell.inc
+@@ -53,7 +53,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
+   const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
+                     !VET_VGD_SWEEP_SLAB;
+   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
+-  const int spe = VetSegRule();
++  const bool rmp = VetSegRamp();
+   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
+   // inner emission at the physical inner face (icut = 0): black sphere of flux F_in
+   // (VetBcEmit: at a Marshak face)
+diff --git a/src/rad_vet/matter/rad_vet_momentum.hpp b/src/rad_vet/matter/rad_vet_momentum.hpp
+index d334be9e2..edfc6a6b1 100644
+--- a/src/rad_vet/matter/rad_vet_momentum.hpp
++++ b/src/rad_vet/matter/rad_vet_momentum.hpp
+@@ -611,7 +611,7 @@ Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const
+   Real w = 0.0;
+   for (int s = 0; s < 2; ++s) {
+     Real b = 0.0;
+-    if (!IsBoundaryFace(x, 0, m, k, j, i+s)) {
++    if (x.fc[0](m,CLF_W,k,j,i+s) > 0.0 && !IsBoundaryFace(x, 0, m, k, j, i+s)) {
+       int lt;
+       Real tg[4];
+       const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
+diff --git a/src/rad_vet/solve/rad_vet_faces.hpp b/src/rad_vet/solve/rad_vet_faces.hpp
+index 7613c0ead..9aacda43d 100644
+--- a/src/rad_vet/solve/rad_vet_faces.hpp
++++ b/src/rad_vet/solve/rad_vet_faces.hpp
+@@ -591,62 +591,67 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
+   FaceSurf f;
+   Real tg[4], ul = 0.0, ur = 0.0, gl;
+   f.b = SurfaceShare(x, dir, m, k, j, i, f.lt, tg);
+-  if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+   const Real dl = x.c*fmax(FaceDnn(x, dir, m, k, j, i, kl, jl, il), 1.0e-10);
+   const Real dr = x.c*fmax(FaceDnn(x, dir, m, k, j, i, k, j, i), 1.0e-10);
+-  auto beta = [&](const int kk, const int jj, const int ii) {
+-    const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
+-    return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct : 0.0;
+-  };
+-  f.gl = beta(kl, jl, il);
+-  f.gr = beta(k, j, i);
+-  const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b, sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
+-  f.rl = sl*tg[0]/dl;
+-  f.rr = sr*tg[1]/dr;
+-  f.bl = bern(f.rl*ul);
+-  f.cl = bern(-f.rl*ul);
+-  f.br = bern(f.rr*ur);
+-  f.cr = bern(-f.rr*ur);
+-  Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
+-  AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
+-  f.p = pl;
+-  f.q = -pr;
+   const Real w = FaceW(x, dir, m, k, j, i);
+   DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
+-  if (x.fos) {
+-    // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
+-    f.p = fmax(f.p, 1.0e-30*x.c);
+-    f.q = fmax(f.q, 1.0e-30*x.c);
+-    const int kn = KpSlot(false) + 4*dir;
+-    const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
+-    const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
+-    f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
+-    f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
+-    f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
+-    f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
+-                                  x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
+-                      : f.q/(1.5*x.c);
+-    f.dl = dl/x.c;
+-    f.dr = dr/x.c;
+-    f.ll = sl*tg[0]/x.c;
+-    f.lr = sr*tg[1]/x.c;
+-    const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
+-    f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
+-    f.al2 = f.ll*f.q - f.bl*sl*f.km;
+-    f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
+-    f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
+-    // (al1 ar2 - al2 ar1 without its cancelling terms)
+-    f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
+-          f.cr*f.ll*(sr*z + f.p*ur1);
+-    const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
+-    f.al += w*fl*f.dl*f.cl;
+-    f.ar -= w*fr*f.dr*f.br;
+-    f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
+-  } else {
+-    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
+-    f.al += w*pl*f.cl*f.cr/f.d;
+-    f.ar += w*pr*f.bl*f.br/f.d;
+-    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
++  f.fg = 0.0;
++  if (w > 0.0) {   // (the rest is the streaming share's)
++    if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
++    auto beta = [&](const int kk, const int jj, const int ii) {
++      const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
++      return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct
++                                      : 0.0;
++    };
++    f.gl = beta(kl, jl, il);
++    f.gr = beta(k, j, i);
++    const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b;
++    const Real sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
++    f.rl = sl*tg[0]/dl;
++    f.rr = sr*tg[1]/dr;
++    f.bl = bern(f.rl*ul);
++    f.cl = bern(-f.rl*ul);
++    f.br = bern(f.rr*ur);
++    f.cr = bern(-f.rr*ur);
++    Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
++    AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
++    f.p = pl;
++    f.q = -pr;
++    if (x.fos) {
++      // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
++      f.p = fmax(f.p, 1.0e-30*x.c);
++      f.q = fmax(f.q, 1.0e-30*x.c);
++      const int kn = KpSlot(false) + 4*dir;
++      const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
++      const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
++      f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
++      f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
++      f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
++      f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
++                                    x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
++                        : f.q/(1.5*x.c);
++      f.dl = dl/x.c;
++      f.dr = dr/x.c;
++      f.ll = sl*tg[0]/x.c;
++      f.lr = sr*tg[1]/x.c;
++      const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
++      f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
++      f.al2 = f.ll*f.q - f.bl*sl*f.km;
++      f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
++      f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
++      // (al1 ar2 - al2 ar1 without its cancelling terms)
++      f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
++            f.cr*f.ll*(sr*z + f.p*ur1);
++      const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
++      f.al += w*fl*f.dl*f.cl;
++      f.ar -= w*fr*f.dr*f.br;
++      f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
++    } else {
++      f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
++      f.al += w*pl*f.cl*f.cr/f.d;
++      f.ar += w*pr*f.bl*f.br/f.d;
++      f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
++    }
+   }
+   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
+   const Real at = f.lt ? f.al : -f.ar;
+@@ -1055,13 +1060,14 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
+ //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
+ //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
+ //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
+-//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix
++//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
++//! FaceSource's
+ 
+ KOKKOS_INLINE_FUNCTION
+ void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
+-            const int k, const int j, const int i) {
++            const int k, const int j, const int i, const Real *phw) {
+   const auto &f = x.fc[dir];
+-  const Real sr = FaceSource(xr, dir, m, k, j, i);
++  const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
+   Real ql = 0.0, qr = 0.0, ex = 0.0;
+   if (IsBoundaryFace(x, dir, m, k, j, i)) {
+     ex = sr;
+diff --git a/src/rad_vet/solve/rad_vet_flux.cpp b/src/rad_vet/solve/rad_vet_flux.cpp
+index 3461286bc..9633d9129 100644
+--- a/src/rad_vet/solve/rad_vet_flux.cpp
++++ b/src/rad_vet/solve/rad_vet_flux.cpp
+@@ -248,7 +248,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
+     par_for("cln_hrpf", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
+             is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+       const int s = (i == is + n1) ? 1 : 0;   // (the last face from its own cell)
+-      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = HrPi(x, e, 0, c, m, k, j, i - s, s);
++      Real p[3];
++      HrPi3(x, e, 0, m, k, j, i - s, s, p);
++      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = p[c];
+       if (x.sph) pf(m,2,k,j,i) *= x.tg(m,2,j);
+       if (!x.cub) return;
+       Real sv[3], sa;
+@@ -289,13 +291,18 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
+       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
+                            HrBeta(x, e, c, m, k, j, i) : 0.0;
+     }
++    Real pi[3][2][3];   // (each face's momentum flux; layered x1 faces: pf)
++    for (int dir = lay; dir < x.nf; ++dir) {
++      for (int s = 0; s < 2; ++s) HrPi3(x, e, dir, m, k, j, i, s, pi[dir][s]);
++    }
++    const Real w = CellThinW(x, m, k, j, i);
+     for (int c = 0; c < 3; ++c) {
+       Real dv = 0.0;
+       for (int dir = 0; dir < x.nf; ++dir) {
+         const bool x1l = lay && dir == 0;
+         const Real sn = (x1l && x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
+-        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn : HrPi(x, e, dir, c, m, k, j, i, 1);
+-        const Real pl = x1l ? pf(m,c,k,j,i)/sn : HrPi(x, e, dir, c, m, k, j, i, 0);
++        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn : pi[dir][1][c];
++        const Real pl = x1l ? pf(m,c,k,j,i)/sn : pi[dir][0][c];
+         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
+                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
+                     : (ph - pl)*InvDx(x, dir, m);
+@@ -309,7 +316,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
+       // faces' mean w; its momentum is not exact (the thin-share exception);
+       // sph phi's L_z: ring, as cs)
+       if (!x.cub) {   // (sph and the slab)
+-        const Real w = CellThinW(x, m, k, j, i);
+         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
+         // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
+         // faces, the other face's energy flux; not c E g of a lagged g)
+@@ -360,15 +366,13 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
+                             : x.x1f(m,iff)*af*sv[1]/sa;
+         dl += (s ? 1.0 : -1.0)*((lay && dir == 0) ?
+               af*(pf(m,3,k,j,iff) - xc*pf(m,1,k,j,iff) + yc*pf(m,0,k,j,iff)) :
+-              (mx - af*xc)*HrPi(x, e, dir, 1, m, k, j, i, s) -
+-              (my - af*yc)*HrPi(x, e, dir, 0, m, k, j, i, s));
++              (mx - af*xc)*pi[dir][s][1] - (my - af*yc)*pi[dir][s][0]);
+       }
+     }
+     // (as a force density in the rows, before the thin share: the gas's absorption of it
+     // included)
+     const Real dq = dl/(v*rc*dd);
+     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
+-    const Real w = CellThinW(x, m, k, j, i);
+     for (int b = 0; b < 3; ++b) {
+       Real fb = 0.0, nb = 0.0;
+       for (int c = 0; c < 3; ++c) {
+diff --git a/src/rad_vet/solve/rad_vet_flux.hpp b/src/rad_vet/solve/rad_vet_flux.hpp
+index 710c9fe97..41ad46fd6 100644
+--- a/src/rad_vet/solve/rad_vet_flux.hpp
++++ b/src/rad_vet/solve/rad_vet_flux.hpp
+@@ -62,11 +62,13 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
+ //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
+ //! it alike).  A physical face: its outgoing half plus
+ //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
+-//! else D E of the cell (a flux face: extrapolated with its flux)
++//! else D E of the cell (a flux face: extrapolated with its flux).  fp: the face's
++//! SurfaceFace, if the caller has it
+ 
+ KOKKOS_INLINE_FUNCTION
+ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+-          const int k, const int j, const int i, const int s) {
++          const int k, const int j, const int i, const int s,
++          const FaceSurf *fp = nullptr) {
+   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
+   // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
+@@ -116,16 +118,16 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
+     if (x.fsf) {   // (face_surface: T's E_c, and E_s for the light that leaves it; the
+       // normal part from T's half cell, b P = D (E_s - (1 - b) E_c), so T's force is
+       // chi F'/c)
+-      const FaceSurf f = SurfaceFace(x, dir, m, kf, jf, iff);
++      const FaceSurf f = fp ? *fp : SurfaceFace(x, dir, m, kf, jf, iff);
+       const int t = s - f.lt;
+       const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
+       const Real el = f.lt ? et : ec(s - 1), er = f.lt ? ec(s) : et;
+-      Real pt;
+-      if (x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
++      Real pt = 0.0;
++      if (w > 0.0 && x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
+         Real a, b;
+         f.Light(el, er, a, b);
+         pt = (dir == c) ? f.kp*a + f.km*b : f.ru*kp(s - 1)*a + f.rd*km(s)*b;
+-      } else {
++      } else if (w > 0.0) {
+         const Real es = f.Es(el, er);
+         const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
+                         f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
+@@ -170,6 +172,21 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
+   return (s ? kp(0) : km(0))*ec(0) + pin;
+ }
+ 
++//----------------------------------------------------------------------------------------
++//! \fn void HrPi3
++//! \brief HrPi's three components, the face's state once
++
++KOKKOS_INLINE_FUNCTION
++void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const int k,
++           const int j, const int i, const int s, Real p[3]) {
++  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
++  FaceSurf f;
++  if (x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
++    f = SurfaceFace(x, dir, m, kf, jf, iff);
++  }
++  for (int c = 0; c < 3; ++c) p[c] = HrPi(x, e, dir, c, m, k, j, i, s, &f);
++}
++
+ //----------------------------------------------------------------------------------------
+ //! \fn Real HrLever, HrCurv
+ //! \brief spherical polar (orthonormal components c): HrLever, the lever of face s
+diff --git a/src/rad_vet/solve/rad_vet_rhs.cpp b/src/rad_vet/solve/rad_vet_rhs.cpp
+index 9d4f74b10..3ee67694b 100644
+--- a/src/rad_vet/solve/rad_vet_rhs.cpp
++++ b/src/rad_vet/solve/rad_vet_rhs.cpp
+@@ -367,8 +367,11 @@ void RadiationVet::RhsFaces() {
+       const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
+       DirCase(dir, [&](auto d) {
+         constexpr int n = decltype(d)::value;
+-        if (xsp) XSplit(x, *pxr, n, m, k, j, i);
+-        x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i);
++        Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
++        if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u);
++        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u);
++        x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
++                                             (xsp || x.fsf) ? u : nullptr);
+         if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,
+                                                      true);
+       });
+-- 
+2.51.0
+
+
+From 6ade7533250f641f3bf1da1c48ab6cae22b03c20 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 11:52:12 +0100
+Subject: [PATCH 4/5] study: env NOLINE1, stage 1's closure holds the last
+ stage-1 set
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/closure/rad_vet_closure.cpp | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/rad_vet/closure/rad_vet_closure.cpp b/src/rad_vet/closure/rad_vet_closure.cpp
+index 6e9cc9f6d..e4a5250c0 100644
+--- a/src/rad_vet/closure/rad_vet_closure.cpp
++++ b/src/rad_vet/closure/rad_vet_closure.cpp
+@@ -228,7 +228,15 @@ void RadiationVet::ClosureExtrap() {
+     ts = time + (tb.a21 + tb.g)*dt;
+   }
+   // stage 1: the line through the last two stage-1 sets (no hold of a step-old set)
+-  const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
++  // STUDY, never merge: NOLINE1 = 1: stage 1 holds the last stage-1 set
++  static const bool nol1 = std::getenv("NOLINE1") != nullptr;
++  static bool said = false;
++  if (nol1 && !said && global_variable::my_rank == 0) {
++    std::printf("STUDY NOLINE1: stage 1 without its line\n");
++  }
++  said = true;
++  const bool use1 = !nol1 && t2_solve == VET_T2S_STAGE1 && shifted && pok &&
++                    tprev < cln_tn &&
+                     ts - cln_tn <= kLineReach*(cln_tn - tprev);
+   const bool line = (stage && usec) || use1;
+   auto ma = use1 ? cln_mo : cln_mn;
+-- 
+2.51.0
+
+
+From 05c3172b0a3d2221748ccc51b495e40da22808a4 Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Thu, 10 Dec 2026 13:49:32 +0100
+Subject: [PATCH 5/5] study: env STEADYRAYS, the steps' ray sweeps without
+ their time term
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/closure/rad_vet_closure.cpp | 3 +++
+ src/rad_vet/rad_vet.hpp                 | 4 +++-
+ 2 files changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/src/rad_vet/closure/rad_vet_closure.cpp b/src/rad_vet/closure/rad_vet_closure.cpp
+index e4a5250c0..2406fb32a 100644
+--- a/src/rad_vet/closure/rad_vet_closure.cpp
++++ b/src/rad_vet/closure/rad_vet_closure.cpp
+@@ -234,6 +234,9 @@ void RadiationVet::ClosureExtrap() {
+   if (nol1 && !said && global_variable::my_rank == 0) {
+     std::printf("STUDY NOLINE1: stage 1 without its line\n");
+   }
++  if (!said && global_variable::my_rank == 0 && std::getenv("STEADYRAYS")) {
++    std::printf("STUDY STEADYRAYS: the rays without their time term\n");
++  }
+   said = true;
+   const bool use1 = !nol1 && t2_solve == VET_T2S_STAGE1 && shifted && pok &&
+                     tprev < cln_tn &&
+diff --git a/src/rad_vet/rad_vet.hpp b/src/rad_vet/rad_vet.hpp
+index 952d726e2..b36866c3a 100644
+--- a/src/rad_vet/rad_vet.hpp
++++ b/src/rad_vet/rad_vet.hpp
+@@ -1616,7 +1616,9 @@ class RadiationVet {
+   };
+   ScTdK ScTd() const {
+     ScTdK t;
+-    t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
++    // STUDY, never merge: STEADYRAYS = 1: the steps' sweeps (q > 0) without I^n
++    static const bool st = std::getenv("STEADYRAYS") != nullptr;
++    t.q = (vgd_alpha == vgd_tda && !(st && vgd_tdq > 0.0)) ? vgd_tdq : 0.0;
+     t.a = vgd_tds;
+     t.s = vgd_tdm;
+     t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
+-- 
+2.51.0
+
