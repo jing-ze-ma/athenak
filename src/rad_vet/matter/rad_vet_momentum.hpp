@@ -378,7 +378,8 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 //! \fn void HcTauW
 //! \brief weights of a cell value interpolated to the face linearly in optical depth,
 //! wl = tau_R/(tau_L + tau_R) (half-cell depths),
-//! times (r/r_f)^2 on radial faces; tg: tau_L, tau_R and the two (r/r_f)^2
+//! times the area ratio (AreaRatio): (r/r_f)^2 on radial faces, sin/sin_f on sp's theta
+//! faces; tg: tau_L, tau_R and the two ratios
 
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -391,13 +392,44 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   const Real tr = fmax(x.op(m,VET_OP_T,k,j,i), 0.0)*dr;
   wl = (tl + tr > 0.0) ? tr/(tl + tr) : 0.5;
   wr = 1.0 - wl;
-  const Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
-  const Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
+  Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
+  Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
+  if (x.sph && dir == 1) gl = x.tg(m,2,jl)/x.tg(m,3,j), gr = x.tg(m,2,j)/x.tg(m,3,j);
   wl *= gl;
   wr *= gr;
-  // (Cartesian: chi -> the half-cell depth)
-  const Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
+  // (other faces: chi -> the half-cell depth)
+  Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
+  if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
   if (tg) tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RayFaceDepth
+//! \brief the rays' face flux interpolated linearly in optical depth,
+//! H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths, H times the
+//! area ratio g (HcTauW).  fr, the rays' own face sum (times its donor's g), keeps the
+//! share e = (1 - min/max of the cells' g H) e^-tau_d, so a jump in H (beam edge, shadow)
+//! keeps the transport solution and smooth or opaque regions the interpolation; a convex
+//! blend, single-valued per face
+
+KOKKOS_INLINE_FUNCTION
+Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
+                  const int j, const int i, const Real fr) {
+  const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
+  const Real jrl = x.cs(m,CLN_JR,kl,jl,il), jrr = x.cs(m,CLN_JR,k,j,i);
+  Real wl, wr, tg[4];
+  HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+  const Real hl = (x.cs(m,CLN_HP+dir,kl,jl,il) + x.cs(m,CLN_HM+dir,kl,jl,il))*jrl;
+  const Real hr = (x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i))*jrr;
+  const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
+  const int u = (fr > 0.0) ? 0 : 1;   // the donor
+  const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
+  const Real ga = (tg[2+u] - 1.0)*fr;
+  const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
+  // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
+  const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
+  return fy + b*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
+                 tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr - fy);
 }
 
 //----------------------------------------------------------------------------------------
