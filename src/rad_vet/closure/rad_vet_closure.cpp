@@ -228,7 +228,15 @@ void RadiationVet::ClosureExtrap() {
     ts = time + (tb.a21 + tb.g)*dt;
   }
   // stage 1: the line through the last two stage-1 sets (no hold of a step-old set)
-  const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
+  // STUDY, never merge: NOLINE1 = 1: stage 1 holds the last stage-1 set
+  static const bool nol1 = std::getenv("NOLINE1") != nullptr;
+  static bool said = false;
+  if (nol1 && !said && global_variable::my_rank == 0) {
+    std::printf("STUDY NOLINE1: stage 1 without its line\n");
+  }
+  said = true;
+  const bool use1 = !nol1 && t2_solve == VET_T2S_STAGE1 && shifted && pok &&
+                    tprev < cln_tn &&
                     ts - cln_tn <= kLineReach*(cln_tn - tprev);
   const bool line = (stage && usec) || use1;
   auto ma = use1 ? cln_mo : cln_mn;
