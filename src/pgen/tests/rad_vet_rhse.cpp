@@ -53,6 +53,7 @@
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "coordinates/coordinates.hpp"
+#include "coordinates/grid_stretch.hpp"
 #include "coordinates/cell_locations.hpp"
 #include "mesh/mesh.hpp"
 #include "eos/eos.hpp"
@@ -366,12 +367,12 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   const bool thk = pin->DoesParameterExist("problem","rh_thick") &&
                    pin->GetBoolean("problem","rh_thick");
   if (thk) {
-    if (xa || gen || !teq || fl.wbs || wbd || fl.mhd ||
+    if (rh_sph || pmy_mesh_->LayX1() || gen || !teq || fl.wbs || wbd || fl.mhd ||
         pvet->ibc_x1min != radvet::VET_IBC_FLUX ||
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "rh_thick needs a uniform Cartesian x1, <hydro> with eos = "
-                << "ideal, no well balancing, kappa_p > 0, implicit_bc_x1min = flux and "
+                << std::endl << "rh_thick needs a Cartesian mesh without x1 layers, <hydro> "
+                << "with eos = ideal, no well balancing, kappa_p > 0, implicit_bc_x1min = flux and "
                 << "x1max = marshak" << std::endl;
       std::exit(EXIT_FAILURE);
     }
@@ -389,8 +390,15 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     };
     Real dt_, tt_;
     pvet->iflux_x1min = f0;
-    pvet->iebath_x1max = col(b - 0.5*(b - a)/pmy_mesh_->mesh_indcs.nx1, dt_, tt_) -
-                         2.0*f0/cl;
+    Real dxt = (b - a)/pmy_mesh_->mesh_indcs.nx1;   // (the last cell's width)
+    if (xa) {
+      Real xl = b - dxt;
+      ApplyRStretch(pmy_mesh_->use_grid_stretch_r, pmy_mesh_->fStretchR,
+                    pmy_mesh_->use_grid_stretch_r_poly, pmy_mesh_->fStretchRPoly, a, b,
+                    xl);
+      dxt = b - xl;
+    }
+    pvet->iebath_x1max = col(b - 0.5*dxt, dt_, tt_) - 2.0*f0/cl;
     if (restart) return;
     const auto ms = pmy_mesh_->mesh_size;
     const bool l3 = pmy_mesh_->mesh_indcs.nx3 > pmy_mesh_->mesh_indcs.nx2;
@@ -400,7 +408,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     par_for("rhse_thick", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const auto &z = size.d_view(m);
-      const Real x = CellCenterX(i-is, nx1, z.x1min, z.x1max);
+      const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, z.x1min, z.x1max);
       const Real y = l3 ? CellCenterX(k-ks, nx3, z.x3min, z.x3max)
                         : CellCenterX(j-js, nx2, z.x2min, z.x2max);
       Real d, t;
