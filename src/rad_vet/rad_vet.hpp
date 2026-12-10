@@ -36,6 +36,8 @@
 class Driver;
 
 namespace radvet {
+int ScOvOrder();   // STUDY (scfoot, sc_overlap.cpp)
+DvceArray4D<Real> &ScOvX();   // (scratch, rewritten per shell: the table's foot)
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -1508,6 +1510,7 @@ class RadiationVet {
   // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
   // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
+  void ScOvFoot(const bool inw, const int i, const int iu);   // STUDY (scfoot)
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
   std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read
   template <class V>

@@ -173,6 +173,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
+  const bool ovt_ = !VET_VGD_SWEEP_SLAB && (ScOvOrder() > 0);   // STUDY (scfoot)
+  if (ovt_ && ScOvX().extent_int(0) != nmb1 + 1) {
+    Kokkos::realloc(ScOvX(), nmb1 + 1, n, nx3b, nx2b);
+  }
+  auto ovx_ = ScOvX();
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
   if (vgd_ipc_on && vgd_ipc_state == 0 && vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0)) {
@@ -580,7 +585,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     // (several levels: each from its own cut, the levels below the cut not swept)
@@ -648,6 +653,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
+      if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));}
       if (xffs) {
         // both cross-fade sets, one launch
         run_xff(i, l);

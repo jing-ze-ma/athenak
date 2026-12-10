@@ -266,6 +266,7 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
+  if (ScOvOrder() > 0) {vgd_xr = 3;}   // STUDY (scfoot): donors and slopes beyond 2x2
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {

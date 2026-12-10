@@ -499,7 +499,17 @@
               };
 #endif
               // none (-1): start from the upwind source
-              const Real ivu = ScUpwindI(st4, fI4, ok, all);
+              Real ivu = ScUpwindI(st4, fI4, ok, all);
+#if !VET_VGD_SWEEP_SLAB && VET_VGD_SHELL_PREFETCH == 1
+              if (ovt_ && (inw || l > lcb)) {   // STUDY (scfoot): the overlap table's foot
+                const Real xn = ovx_(m,d,k-ks,j-js), dv = xn - fmax(ivu, 0.0);
+                iq0 = fmax(iq0 + dv, 0.0);
+                iq1 = fmax(iq1 + dv, 0.0);
+                iq2 = fmax(iq2 + dv, 0.0);
+                iq3 = fmax(iq3 + dv, 0.0);
+                ivu = xn;
+              }
+#endif
               auto lin = [&](const int c) {
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
