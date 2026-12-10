@@ -658,6 +658,12 @@ void DtRetry::Save(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
+void DtRetry::PutBack(const std::set<std::string> &names) {
+  for (auto &e : ent_) {if (names.count(e->name) > 0) {e->Restore();}}
+  Kokkos::fence();
+}
+
+//----------------------------------------------------------------------------------------
 bool DtRetry::Failed(Mesh *pm) {
   if (!on) return false;
   auto *vet = pm->pmb_pack->pradvet;
@@ -849,6 +855,21 @@ Real *EcReal(EventCounters &e, int q) {
                 &e.flr_dn, &e.drv_dm, &e.drv_de};
   return p[q];
 }
+// the printed totals a discarded attempt adds to (a NaN would stay to the end of the run)
+void Books(Mesh *pm, Real b[9], const bool save) {
+  auto sw = [&](Real &x, Real &y) {if (save) {y = x;} else {x = y;}};
+  auto dfl = [&](auto *f) {
+    if (f == nullptr) return;
+    sw(f->dfl_n, b[0]);
+    for (int q = 0; q < 3; ++q) {sw(f->dfl_dp[q], b[1+q]);}
+  };
+  dfl(pm->pmb_pack->phydro);
+  if (pm->pmb_pack->phydro == nullptr) {dfl(pm->pmb_pack->pmhd);}
+  auto *v = pm->pmb_pack->pradvet;
+  if (v == nullptr) return;
+  for (int q = 0; q < 4; ++q) {sw(v->cln_fcn[q], b[4+q]);}
+  sw(v->cln_wbk, b[8]);
+}
 // a device counter View into its slot clone (false = not allocated yet)
 bool SnapView(const DvceArray1D<Real> &v, DvceArray1D<Real> &c) {
   if (v.data() == nullptr || v.extent(0) == 0) return false;
@@ -893,6 +914,7 @@ void CounterKeep::Save(Mesh *pm, int slot) {
   for (int q = 0; q < 9; ++q) {s.ni[q] = *EcInt(pm->ecounter, q);}
   for (int q = 0; q < 8; ++q) {s.ec[q] = *EcReal(pm->ecounter, q);}
   FloorPaid(pm, s.pay);
+  Books(pm, s.bk, true);
   s.hwbg = SnapView(WbgCount(pm), s.wbg);
   auto *pvet = pm->pmb_pack->pradvet;
   if (pvet != nullptr) {
@@ -916,6 +938,7 @@ void CounterKeep::Restore(Mesh *pm, int slot, int why) {
   for (int q = 0; q < 9; ++q) {*EcInt(pm->ecounter, q) = s.ni[q];}
   for (int q = 0; q < 8; ++q) {*EcReal(pm->ecounter, q) = s.ec[q];}
   BackView(WbgCount(pm), s.wbg, s.hwbg);
+  Books(pm, s.bk, false);
   auto *pvet = pm->pmb_pack->pradvet;
   if (pvet != nullptr) {
     const Real un1 = HostAt(pvet->pos_cnt_d, radvet::VET_POS_FLR_UN);

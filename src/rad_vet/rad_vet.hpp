@@ -580,7 +580,7 @@ class RadiationVet {
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
   struct RayKeep {
-    DvceArray5D<Real> v[5];
+    DvceArray5D<Real> v[7];
     DvceArray2D<Real> fvd;
     std::vector<DvceArray2D<Real>> fvdm;
     std::vector<Real> fvkey;
@@ -588,7 +588,7 @@ class RadiationVet {
     int64_t rb = 0, rpb = 0, rbld = 0;
     Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
     int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
-    bool rok = false, rfix = false, rhist = false;
+    bool rok = false, rfix = false, rhist = false, k1ok = false;
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
