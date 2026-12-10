@@ -1,0 +1,25 @@
+shell comp | w=0: rms err/rms F | 0<w<1: n err | w=1: n err || uncut cells only (|F|<.999cE): err || after removing ring mean over phi: err || sensitivity: h
+246 |F|/cE max 0.466460, cells > .999: 0 es/e-1 rms 6.91e-06
+   F1 [(64475, 1.56e-09), (1061, 1.48e-09), (0, None)] | uncut (1061, 1.48e-09) | ring-mean off 1.02e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.09
+   F2 [(64475, 1.79e-09), (1061, 3.4e-09), (0, None)] | uncut (1061, 3.4e-09) | ring-mean off 3.24e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.427
+   F3 [(64475, 1.52e-09), (1061, 0.966), (0, None)] | uncut (1061, 0.966) | ring-mean off 0.875 | share of cells exact to 1e-6: 0.00471253534401508 | corr(e,w>0: tg-F) 0.967
+250 |F|/cE max 0.781191, cells > .999: 0 es/e-1 rms 2.83e-06
+   F1 [(55014, 2.94e-09), (10522, 3.58e-09), (0, None)] | uncut (10522, 3.58e-09) | ring-mean off 2.69e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.178
+   F2 [(55014, 3.04e-09), (10522, 3.88e-09), (0, None)] | uncut (10522, 3.88e-09) | ring-mean off 3.66e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.419
+   F3 [(55014, 2.5e-09), (10522, 1.06), (0, None)] | uncut (10522, 1.06) | ring-mean off 0.898 | share of cells exact to 1e-6: 0.00503706519673066 | corr(e,w>0: tg-F) 0.96
+254 |F|/cE max 0.585226, cells > .999: 0 es/e-1 rms 2.39e-06
+   F1 [(24608, 3.66e-09), (39629, 2.88e-09), (1299, 3.1e-17)] | uncut (40928, 2.83e-09) | ring-mean off 2.26e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.067
+   F2 [(24608, 5.99e-09), (39629, 4.12e-09), (1299, 3.59e-16)] | uncut (40928, 4.05e-09) | ring-mean off 3.96e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.53
+   F3 [(24608, 5.04e-09), (39629, 0.164), (1299, 0.499)] | uncut (40928, 0.184) | ring-mean off 0.116 | share of cells exact to 1e-6: 0.002174550430023456 | corr(e,w>0: tg-F) 0.644
+258 |F|/cE max 0.624349, cells > .999: 0 es/e-1 rms 2.12e-06
+   F1 [(6307, 3.5e-09), (37629, 1.87e-09), (21600, 1.51e-17)] | uncut (59229, 1.49e-09) | ring-mean off 1.36e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.029
+   F2 [(6307, 6.34e-09), (37629, 3.75e-09), (21600, 2.59e-16)] | uncut (59229, 2.99e-09) | ring-mean off 2.88e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.339
+   F3 [(6307, 4.7e-09), (37629, 0.194), (21600, 0.285)] | uncut (59229, 0.231) | ring-mean off 0.077 | share of cells exact to 1e-6: 0.0005571594995694677 | corr(e,w>0: tg-F) 0.924
+262 |F|/cE max 0.670141, cells > .999: 0 es/e-1 rms 2.41e-06
+   F1 [(928, 3.16e-09), (15193, 1.37e-09), (49415, 7.04e-18)] | uncut (64608, 6.66e-10) | ring-mean off 6.34e-10 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.036
+   F2 [(928, 5.37e-09), (15193, 2.57e-09), (49415, 2.61e-16)] | uncut (64608, 1.24e-09) | ring-mean off 1.21e-09 | share of cells exact to 1e-6: 1.0 | corr(e,w>0: tg-F) -0.345
+   F3 [(928, 6.56e-09), (15193, 0.222), (49415, 0.643)] | uncut (64608, 0.573) | ring-mean off 0.0507 | share of cells exact to 1e-6: 0.00020121347201584942 | corr(e,w>0: tg-F) 0.999
+266 |F|/cE max 1.000000, cells > .999: 167 es/e-1 rms 8.63e-07
+   F1 [(267, 3.07e-09), (3713, 8.81e-10), (61556, 0.00175)] | uncut (65102, 2.1e-10) | ring-mean off 0.00149 | share of cells exact to 1e-6: 0.9974566792811289 | corr(e,w>0: tg-F) 0.871
+   F2 [(267, 6.97e-09), (3713, 2.09e-09), (61556, 0.00184)] | uncut (65102, 4.99e-10) | ring-mean off 0.00171 | share of cells exact to 1e-6: 0.9974566792811289 | corr(e,w>0: tg-F) 0.126
+   F3 [(267, 2.64e-09), (3713, 0.159), (61556, 0.988)] | uncut (65102, 0.922) | ring-mean off 0.0275 | share of cells exact to 1e-6: 4.596362744947831e-05 | corr(e,w>0: tg-F) 1.0
