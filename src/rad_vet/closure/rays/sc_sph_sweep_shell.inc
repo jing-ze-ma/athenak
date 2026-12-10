@@ -200,6 +200,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
   // a list-only preparation of this set (shell lists, exact halo lists)
   if (vgd_xff_prep) {return;}
+  // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
+  const bool ovq = ovt_ && !(pol_ || sth_ || thm);
+  if (ovq) {ScOvGeo();}
   const bool xffs = vgd_xff_now;
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   // vet_gd_band_ring: shells are lent a wide slab while their band is needed (the
@@ -659,7 +662,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
-      if (xffs) {
+      if (ovq && qq > 0) {
+        if (ScOvSweep(inw, i, spe)) {
+          run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
+                    vgd_cur);
+        }
+      } else if (xffs) {
         // both cross-fade sets, one launch
         run_xff(i, l);
       } else if (ppl && q > 0) {

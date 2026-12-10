@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "athena.hpp"
+#include "rad_vet/rad_vet.hpp"
 
 namespace radvet {
 //! the table of one pass as the sweep reads it: entries st(c) .. st(c+1) of the reader
@@ -41,6 +42,57 @@ struct ScOvK {
   }
 };
 
+//! where a donor's cell or neighbour (kk, jj) of block m is read: at (b, k, j).  ScOvFoot
+//! reads and ScOvMark asks for the same cells because both take them from here
+
+struct ScOvAt {
+  int b, k, j;
+  bool sent;   // in m's band, from another rank
+  bool wall;   // through the wedge walls' map of directions
+};
+struct ScOvBand {
+  DvceArray4D<int> own;
+  DvceArray1D<int> hl;
+  DvceArray3D<int> wl;
+  bool raw;
+  int wb, nx2, nx3;
+  KOKKOS_INLINE_FUNCTION
+  ScOvAt operator()(const int m, const int kk, const int jj) const {
+    const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
+    const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
+    if (ek == 0 && ej == 0) {return {m, kk, jj, false, false};}
+    const int oo = 3*(ek + 1) + (ej + 1);
+    const int ow = raw ? own(m,kk,jj,0) : hl(8*m + ((oo < 4) ? oo : (oo - 1)));
+    if (ow < 0) {return {m, kk, jj, true, raw && wl(m,kk,jj) != 0};}
+    return {ow, raw ? own(m,kk,jj,1) : (kk - ek*nx3),
+            raw ? own(m,kk,jj,2) : (jj - ej*nx2), false, wl(m,kk,jj) != 0};
+  }
+};
+
+//! the intensity there in direction d, shell s, as the sweep's rd0 reads it (the band
+//! copy holds the wall map already, the raw one does not): the same on every layout
+struct ScOvRd {
+  ScOvBand bd;
+  bool wint;
+  decltype(RadiationVet::vgd_map) mp;
+  decltype(RadiationVet::vgd_m3) m3;
+  decltype(RadiationVet::vgd_w3) w3;
+  RadiationVet::ScIView vi;
+  KOKKOS_INLINE_FUNCTION
+  Real operator()(const int m, const int d, const int kk, const int jj,
+                  const int s) const {
+    const ScOvAt a = bd(m, kk, jj);
+    if (a.wall && wint) {
+      Real v = 0.0;
+      for (int z = 0; z < 3; ++z) {
+        v += w3(m,kk,jj,d,z)*vi(a.b,m3(m,kk,jj,d,z),a.k,a.j,s);
+      }
+      return v;
+    }
+    return vi(a.b,a.wall ? mp(m,kk,jj,d) : d,a.k,a.j,s);
+  }
+};
+
 //! are a table's donors read in full?  (The readers' cover can't show a lost donor:
 //! turned light fills its place.)  Add takes the donors in any portions, End prints and
 //! stops.  cell: the area of the largest cell of the donors' shell
@@ -52,6 +104,19 @@ struct ScOvFull {
   void Add(std::vector<double> &got, std::vector<double> &area,
            const std::vector<char> &in, std::vector<char> &ok);
   int64_t End(const std::string &what) const;
+};
+
+//! the sweep's plain shells (sc_overlap_sweep.cpp)
+struct ScOvRays {
+  static constexpr int kPl = 8;           // shells per plane launch
+  bool made = false;                      // sizes set, every ray's stencil in the band
+  // shell i at i % (2 kPl) times the plane's cells: (band cell, 0..1) ln chi, ln S;
+  // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2)
+  DvceArray2D<Real> p, o;
+  int held[2];                            // the halves' shells over kPl, with the level
+  DvceArray1D<int> mb;                    // the blocks by level along x1
+  std::vector<int> mbl;                   // (level): its first block in mb
+  HostArray2D<int> edge;                  // (block, i): the shell has a material edge
 };
 
 //! the table of this rank's readers, made once (ScOvTable); index p: the pass, 0 inward
@@ -71,9 +136,14 @@ struct ScOverlap {
   DvceArray1D<Real> ar, cv;               // check: facet area per code; donors in full
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
+  ScOvRays ry;
   void Ratios(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
               const int is, const int n1t, const double dth, const std::vector<int> &sh,
               const int nc);
+  static ScOvRd Rd(const RadiationVet *r, const int nx2, const int nx3) {
+    return {{r->vgd_own, r->vgd_hloc, r->vgd_wall, r->vgd_raw, r->vgd_w, nx2, nx3},
+            r->vgd_wint, r->vgd_map, r->vgd_m3, r->vgd_w3, r->vgd_i};
+  }
   ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p]};}
 };
 }  // namespace radvet

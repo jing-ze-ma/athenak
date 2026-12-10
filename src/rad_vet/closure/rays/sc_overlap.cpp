@@ -606,35 +606,6 @@ void RadiationVet::ScOvTable() {
 }
 
 //----------------------------------------------------------------------------------------
-//! where a donor's cell or neighbour (kk, jj) of block m is read: at (b, k, j).  ScOvFoot
-//! reads and ScOvMark asks for the same cells because both take them from here
-
-struct ScOvAt {
-  int b, k, j;
-  bool sent;   // in m's band, from another rank
-  bool wall;   // through the wedge walls' map of directions
-};
-
-struct ScOvBand {
-  DvceArray4D<int> own;
-  DvceArray1D<int> hl;
-  DvceArray3D<int> wl;
-  bool raw;
-  int wb, nx2, nx3;
-  KOKKOS_INLINE_FUNCTION
-  ScOvAt operator()(const int m, const int kk, const int jj) const {
-    const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
-    const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
-    if (ek == 0 && ej == 0) {return {m, kk, jj, false, false};}
-    const int oo = 3*(ek + 1) + (ej + 1);
-    const int ow = raw ? own(m,kk,jj,0) : hl(8*m + ((oo < 4) ? oo : (oo - 1)));
-    if (ow < 0) {return {m, kk, jj, true, raw && wl(m,kk,jj) != 0};}
-    return {ow, raw ? own(m,kk,jj,1) : (kk - ek*nx3),
-            raw ? own(m,kk,jj,2) : (jj - ej*nx2), false, wl(m,kk,jj) != 0};
-  }
-};
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvMark
 //! \brief the remote band cells that the readers of pass p on shell ir take from the
 //! tables (t 0: the shell before, 1: their own) in the exact halo lists' marks, none on a
@@ -713,12 +684,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
   const int nkj = nx2*nx3, nj = nx2, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
-  const bool wint = vgd_wint;
-  const ScOvBand bd{vgd_own, vgd_hloc, vgd_wall, vgd_raw, wb, nx2, nx3};
-  auto wl_ = vgd_wall;
-  auto mp_ = vgd_map;
-  auto m3_ = vgd_m3;
-  auto w3_ = vgd_w3;
+  const ScOvRd rd = ScOverlap::Rd(this, nx2, nx3);
   auto mr_ = vgd_mrt;
   auto vi_ = vgd_i;
   const int p = inw ? 0 : 1, n0 = T.nd[p][0];
@@ -726,9 +692,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto D_ = T.dl[p];
   auto mc_ = T.mc;
   const int lv = vgd_hlv;
-  // the donors' intensities and limited slopes; a band cell as the sweep's rd0 reads it
-  // (the band copy holds the wall map already, the raw one does not): the same values on
-  // every layout
+  // the donors' intensities and limited slopes
   Kokkos::parallel_for("vet_foot_slope",
   ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
@@ -737,17 +701,6 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     const int m = mc_(lv,l);   // (the column's block on this level)
     if (m < 0) {return;}
     const int s = (c < n0) ? iu : i;
-    auto rd = [&](const int kk, const int jj) -> Real {
-      const ScOvAt a = bd(m, kk, jj);
-      if (a.wall && wint) {
-        Real v = 0.0;
-        for (int z = 0; z < 3; ++z) {
-          v += w3_(m,kk,jj,d,z)*vi_(a.b,m3_(m,kk,jj,d,z),a.k,a.j,s);
-        }
-        return v;
-      }
-      return vi_(a.b,a.wall ? mp_(m,kk,jj,d) : d,a.k,a.j,s);
-    };
     Real v[5];   // the cell, k -+ 1, j -+ 1
     if (k > wb && k < wb + nx3 - 1 && j > wb && j < wb + nx2 - 1) {
       int c3s;
@@ -756,7 +709,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       v[0] = a[0]; v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];
     } else {
       for (int f = 0; f < 5; ++f) {
-        v[f] = rd(k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)));
+        v[f] = rd(m, d, k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)),
+                  s);
       }
     }
     const Real u = v[0];
@@ -781,6 +735,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     q_(c,2) = sk;
   });
   if (!T.check) {return;}
+  auto wl_ = vgd_wall;
   auto L_ = vgd_shl[p];
   auto st_ = T.st[p];
   auto of_ = T.of[p];
