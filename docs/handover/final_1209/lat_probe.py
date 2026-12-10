@@ -59,6 +59,25 @@ def ring(w, dl, p, c, q):   # the L_z the thin share takes off a phi ring, retur
     return -w*np.where(d > 0, n/np.where(d > 0, d, 1.), 0.)
 
 
+def split(w, dl, p, c, q, v):   # each term's ring sum over sum(w g): they add up to -ring/w
+    s, dv, tg, chi = p
+    g = q + chi/c
+    ws = np.where(w < 1, 1/np.where(w < 1, dl*c*(1 - w), 1.), 0.)
+    X = g + w*ws
+    cs = np.where(w < 1, -w*ws/g/X, -1/g)
+    cd = np.where(w < 1, w*(1 + ws/g)/X, 1/g)
+    T = {'stress': cd*dv, 'F^n + source': cs*s, 'rays': np.where(w < 1, w*(chi/c + ws)/X, 1.)*tg}
+    if 'dvr' in v:   # (dvt: r + theta)
+        T = {'r-phi': cd*v['dvr'], 'theta-phi': cd*(v['dvt'] - v['dvr']),
+             'phi-phi': cd*(dv - v['dvt']), 'levers*': cd*v['lev'], 'F^n': cs*v['qfn'],
+             'source': cs*(s - v['qfn']), 'rays': T['rays']}
+    # (g dF = f x: f uneven along the ring, the part that one f per ring would remove)
+    x = dv + np.where(w < 1, ((chi/c + ws)*g*tg - ws*s)/(g + ws), g*tg - s)
+    T['uneven f*'] = (cd - (g*cd).mean(0)/g)*x
+    d = (w*g).sum(0)
+    return {k: np.where(d > 0, (g*T[k]).sum(0)/np.where(d > 0, d, 1.), 0.) for k in T}
+
+
 def thin(u, wid):   # ThinG per direction from (J, J H' (3), J C1, chi, kappa_P rho)
     h = np.sqrt(sum(q*q for q in u[1:4]))/u[0]
     e = np.minimum(u[6]/u[5], 1)
@@ -89,7 +108,7 @@ def main():
     rd, dr = .5*(rf[1:] + rf[:-1]), np.diff(rf)
     cut = np.s_[:] if per else np.s_[:, 2:-2]
     tau = np.cumsum((x['vet_chi'].mean((0, 1))*dr)[::-1])[::-1]
-    win, ck, nc = {'b': [], 'c': []}, [0.]*5, 0
+    win, ck, nc, spl = {'b': [], 'c': []}, [0.]*5, 0, []
     c0, c1 = float(rv.get('closure_w_c0', .3)), float(rv.get('closure_w_c1', .6))
 
     def ramp(g, o):
@@ -198,6 +217,20 @@ def main():
             if s > .01:
                 win[key].append(best[0] if best else '-')
         z = lambda e, k: np.hypot(max(e[k, 1]), max(e[k, 2]))
+        if w1.max() > 0:   # the ring's terms
+            S = split(w1, dr[i], pt[3], c, q, v)
+            N = sum(S[k] for k in S if k[-1] != '*')
+            rn = []
+            for k in ('own', 'six'):
+                u = split(*W[k], pt[3], c, q, {})
+                rn.append(rms(sum(u[n] for n in u if n[-1] != '*')))
+            rn = [k/max(rms(N), 1e-300) for k in rn]
+            rn.append(c*q/chi.mean())
+            rn.append(rms(N[[0, 1, -2, -1]])/max(rms(N[2:-2]), 1e-300))
+            ck[4] = max(ck[4], rms(ring(w1, dr[i], pt[3], c, q) + w1*N)/f3)
+            spl.append((i, tau[i], w1.mean(), cone.mean(), rms(N), {k: (
+                (S[k]*N).mean()/max((N*N).mean(), 1e-300), rms(S[k])/max(rms(N), 1e-300))
+                for k in S}, rn))
         ck = [max(p) for p in zip(ck, (*er, wck, rk[0]))]
         nc += cone.sum()
         print('%4d tau %8.3g w %.2f cut %d | %.1e %.1e %.1e %.4f | %.1e | %.1e %.3f | %.4f | %.4f '
@@ -205,6 +238,12 @@ def main():
                         i, tau[i], w1.mean(), cone.sum(), *er, np.mean(bad[0] | bad[1]),
                         wck, *rk, *sz, z(eb, 'own'), z(eb, 'depth'),
                         z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
+    print('RING: what makes the L_z ring term: share of N (adds up to 1; *: part of the stresses) '
+          '/ rms over rms(N) | rms(N) with w of own, six faces over today\'s '
+          '| steps F_phi lasts, 1/(c chi h) | rms(N) in the 2 + 2 outer theta rows over the others')
+    for i, t, w, cn, n, S, rn in spl:
+        print('%4d tau %8.3g w %.2f cut %.2f rms N %.2e | %s | %.2f %.2f | %.2g | %.2f' % (i, t, w, cn, n, '  '.join(
+            '%s %.2f / %.2g' % (k, *S[k]) for k in S), *rn))
     good = max(ck[:3]) < 1e-6 and ck[4] < 1e-6 and ck[3] < 1e-3
     print('CHECKS %s: worst shell: F r, theta, phi %.1e %.1e %.1e, ring %.1e (all < 1e-6), w %.1e '
           '(< 1e-3); cells cut %d' % ('PASS' if good else 'FAIL, NO VERDICT', *ck[:3], ck[4], ck[3], nc))
