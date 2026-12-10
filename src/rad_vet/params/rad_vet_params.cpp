@@ -523,6 +523,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     };
     cln_foar = by_depth("face_opacity_x1", "harmonic", "arithmetic");
     cln_pld = by_depth("face_pressure_lat", "mean", "depth");
+    cln_rld = (fa == "depth");   // (the rays' flux at sp's lateral faces: no old name)
     if (cln_pld && pmy_pack->pmesh->use_cubed_sphere) {
       RadVetFatal("<rad_vet>/face_average = depth: not on the cubed sphere yet");
     }

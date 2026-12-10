@@ -682,6 +682,7 @@ class RadiationVet {
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_foar = false;        // face_average = depth: chi of the x1 faces
   bool cln_pld = false;         // face_average = depth: D E of the lateral faces
+  bool cln_rld = false;         // face_average = depth: the rays' flux there
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds

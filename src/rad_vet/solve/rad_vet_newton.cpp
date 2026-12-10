@@ -679,39 +679,17 @@ void RadiationVet::FaceBracket() {
       if (!thf) return;
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-      // the rays' face flux interpolated linearly in optical depth,
-      // H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths (H r^2 on
-      // sp / cs radial faces; sp's theta, phi faces with face_average = depth).  F_ray (x
-      // (r_d/r_f)^2 on sp / cs) keeps the share e = (1 - min/max of the cells' r^2 H)
-      // e^-tau_d, so a jump in H (beam edge, shadow) keeps the transport solution and
-      // smooth or opaque regions the interpolation; a convex blend, single-valued per
-      // face.  (gd rays, cubed sphere: the rays' own upwind r face sum, which the faces'
-      // upwind half ranges already carry; the cells' H interpolated is no face sum and
-      // moves the ring's static state)
+      // the rays' face flux by optical depth (RayFaceDepth): x1 faces, every face on
+      // Cartesian, sp's theta and phi faces with face_average = depth.  (gd rays, cubed
+      // sphere: the rays' own upwind r face sum, which the faces' upwind half ranges
+      // already carry; the cells' H interpolated is no face sum and moves the ring's
+      // static state)
       Real fy = fr0;
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if (!x.cub && (dir == 0 || x.pld)) {
-        const int il = i - di;
-        auto hc = [&](const int kk, const int jj, const int ii) {
-          return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*
-                 x.cs(m,CLN_JR,kk,jj,ii);
-        };
-        Real wl, wr, tg[4];
-        HcTauW(x, dir, m, k, j, i, wl, wr, tg);
-        const Real hl = hc(k-dk, j-dj, il), hr = hc(k, j, i);
-        const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
-        const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*
-                       exp(-tg[(fr0 > 0.0) ? 0 : 1]);
-        const Real ga = (tg[(fr0 > 0.0) ? 2 : 3] - 1.0)*fy;
-        fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fy + ga);
-        {   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
-          const int u = (fr0 > 0.0) ? 0 : 1;
-          const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
-          fy += b*(tg[2]*x.cs(m,CLN_HP+dir,k-dk,j-dj,il)*x.cs(m,CLN_JR,k-dk,j-dj,il) +
-                   tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*x.cs(m,CLN_JR,k,j,i) - fy);
-        }
+      if (!x.cub && (dir == 0 || !x.sph || x.rld)) {
+        fy = RayFaceDepth(x, dir, m, k, j, i, fr0);
       }
       // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
       // tilted into the face half ranges in proportion to their sizes (the shrinking one
