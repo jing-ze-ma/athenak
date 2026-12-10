@@ -1,0 +1,2 @@
+off iterations, sum over 15 cycles: 1956 solves 154 | s/cycle (4-14) 4.875 | smallest vet_e 2.1459e+00 | CW 0 RETRY 0 | E floor raises cell-solves=0 | e_floor sum 0
+grad iterations, sum over 15 cycles: 1984 solves 154 | s/cycle (4-14) 4.881 | smallest vet_e 2.1459e+00 | CW 0 RETRY 0 | E floor raises cell-solves=0 | e_floor sum 0
