@@ -418,7 +418,7 @@ class MHD : public WbRecon {
   DvceArray1D<int> dfl_sm;
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);
-  void DflMomentum();
+  void DflMomentum(const Real bdt);
   // <mhd>/wall_wb_onesided: as <hydro>/wall_wb_onesided (hydro.hpp,
   // reconstruct/wb_wall.hpp), the same helper; default true on a FRESH start with WB x1
   bool wall_wb_onesided = false;

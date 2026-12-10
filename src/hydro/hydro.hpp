@@ -475,12 +475,12 @@ class Hydro : public WbRecon {
   DvceArray5D<Real> dfl_th, dfl_thc;
   DvceFaceFld5D<Real> *pdfl_fs = nullptr;   // cubed sphere: the seam record
   DvceFaceFld4D<Real> *pdfl_f0 = nullptr;   // the mass fluxes before the limiter
-  DvceArray5D<Real> dfl_g[4];   // DflMomentum: the removed P per outflow; 3 donor rho
+  DvceArray5D<Real> dfl_g[4];   // DflMomentum: the P taken V/A; 3 donor rho
   DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;                  // cubed sphere: the seam faces of each block
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);
-  void DflMomentum();
+  void DflMomentum(const Real bdt);
   // <hydro>/vceil_phi: v_phi above vceil capped, its L_z back to the ring (VphiCap)
   bool use_vcap = false;
   void VphiCap();

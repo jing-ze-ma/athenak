@@ -377,7 +377,7 @@ TaskStatus MHD::MHDSrcTerms(Driver *pdrive, int stage) {
     (pmy_pack->pmesh->pgen->user_srcs_func)(pmy_pack->pmesh, beta_dt);
   }
   p_ledger::Mark(pmy_pack->pmesh, "usrc_rest");
-  if (use_dfl) DflMomentum();   // (after every momentum source of the stage)
+  if (use_dfl) DflMomentum(beta_dt);   // (after every momentum source of the stage)
 
   return TaskStatus::complete;
 }
