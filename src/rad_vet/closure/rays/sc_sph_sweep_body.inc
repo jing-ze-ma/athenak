@@ -514,34 +514,8 @@
               // same mean; a shift cut at zero would add light)
               Real dvo = 0.0, rso = 1.0;
               auto mvo = [&](const Real v) {return (dvo < 0.0) ? v*rso : (v + dvo);};
-              bool non = false;   // no corner of the wanted branch: all start from the foot
               if (ovf) {
-                // (donors in place: active ones straight from the slab)
-                const int ib = inw ? (i + 1) : (i - 1);
-                int oc3;
-                const int64_t ob = vix.Base(m, ib, oc3);
-                auto rdo = [&](const int kk, const int jj, const int t, const int nv,
-                               Real *v) {
-                  const int g = (nv > 1);
-                  if (kk >= wb + g && kk < wb + nx3b - g && jj >= wb + g &&
-                      jj < wb + nx2b - g) {
-                    int c3t = oc3;
-                    const int64_t b = t ? vix.Base(m, i, c3t) : ob;
-                    const int64_t sk = vix.n, sj = sk*c3t;
-                    const Real *a = &vix.d(b + d + sk*kk + sj*jj);
-                    v[0] = a[0];
-                    if (g) {v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];}
-                    return;
-                  }
-#pragma unroll 1
-                  for (int f = 0; f < nv; ++f) {
-                    v[f] = rd(kk + ((f == 1) ? -1 : (f == 2)),
-                              jj + ((f == 3) ? -1 : (f == 4)), t ? i : ib);
-                  }
-                };
-                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, rdo);
-                non = crn && (ivu < 0.0);
-                for (int q = 0; non && q < 4; ++q) {ok[q] = true;}
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
                 dvo = xn - fmax(ivu, 0.0);
                 if (dvo < 0.0) {rso = xn/ivu;}
 #if VET_VGD_SHELL_PREFETCH == 1
@@ -576,7 +550,7 @@
 #if VET_VGD_SHELL_PREFETCH == 2
               // (only the upwind intensity reads the prefetch)
               auto fIs = [&](const int kk, const int jj) -> Real {
-                return mvo(non ? 0.0 : fIu(kk, jj));
+                return mvo(fIu(kk, jj));
               };
 #else
               auto fIs = fI4;

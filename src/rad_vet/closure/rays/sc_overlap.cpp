@@ -206,7 +206,6 @@ struct OvTab {
   bool check = false;
   double lam = 1.0;
   DvceArray1D<int> st[2], of[2], dl[2];   // (pass): row starts; donor per entry; donors
-  DvceArray1D<int> cl[2];                 // (pass): ScOvK::cl
   int nd[2][2] = {{0, 0}, {0, 0}};        // donors of the shell before | turned light
   DvceArray2D<Real> w[2], q;              // (entry, 0..2): area, moments; (donor, 0..2): I,
                                           // slopes
@@ -226,7 +225,7 @@ int ScOvOrder() {
 }
 
 ScOvK ScOvGet(const int p) {
-  return {ot->st[p], ot->cl[p], ot->w[p]};
+  return {ot->st[p], ot->of[p], ot->w[p], ot->q, ot->order == 2};
 }
 
 //----------------------------------------------------------------------------------------
@@ -407,27 +406,8 @@ void RadiationVet::ScOvTable() {
       }
     }
     Kokkos::deep_copy(T.ar, arh);
-    // the donors as the sweep reads them: slopes where the 4 neighbours have its branch
-    auto mr_ = vgd_mrt;
-    const bool o2 = (T.order == 2);
-    for (int p = 0; p < 2; ++p) {
-      Kokkos::realloc(T.cl[p], T.of[p].extent(0));
-      auto cl_ = T.cl[p];
-      auto of_ = T.of[p];
-      auto D_ = T.dl[p];
-      const int n0 = T.nd[p][0];
-      par_for("scf_cell", DevExeSpace(), 0, cl_.extent_int(0) - 1,
-      KOKKOS_LAMBDA(const int e) {
-        int d, m, k, j;
-        ScShCode(D_(of_(e)), n, c3*c2, c2, 0, 0, d, m, k, j);
-        const int br = mr_.c(m,k,j,d);
-        const bool sl = o2 && mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br &&
-                        mr_.c(m,k,j-1,d) == br && mr_.c(m,k,j+1,d) == br;
-        cl_(e) = (k << 16) | (j << 2) | (sl ? 2 : 0) | (of_(e) >= n0);
-      });
-    }
     const int ndm = std::max(T.nd[0][0] + T.nd[0][1], T.nd[1][0] + T.nd[1][1]);
-    if (T.check) {Kokkos::realloc(T.q, ndm, (T.order == 2) ? 3 : 1);}
+    Kokkos::realloc(T.q, ndm, (T.order == 2) ? 3 : 1);
     if (global_variable::my_rank == 0) {
       std::cout << "SCF_TABLE order " << T.order << ", prefetch mode "
                 << VET_VGD_SHELL_PREFETCH << ", ratio - 1 " << T.lam - 1.0
@@ -528,12 +508,11 @@ void RadiationVet::ScOvMark(const int p, const int t, const int stamp, const int
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvFoot
 //! \brief the donors' intensities and slopes of this pass's readers on shell i from shell
-//! iu for SCF_CHECK (the sweep reads them in place, ScOvK::Foot)
+//! iu (summed in the sweep, ScOvK::Foot)
 
 void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   if (vgd_xff_now) {ScFatal("SCF_TABLE: no fused two-set sweep");}
   OvTab &T = *ot;
-  if (!T.check) {return;}
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
   const int nkj = nx2*nx3, nj = nx2, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
@@ -579,17 +558,39 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       q_(c,0) = rd(k, j);
       return;
     }
-    Real v[5], sj = 0.0, sk = 0.0;   // the cell, k -+ 1, j -+ 1
-    for (int f = 0; f < 5; ++f) {
-      v[f] = rd(k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)));
+    Real v[5];   // the cell, k -+ 1, j -+ 1
+    if (k > wb && k < wb + nx3 - 1 && j > wb && j < wb + nx2 - 1) {
+      int c3s;
+      const int64_t b = vi_.Base(m, s, c3s) + d, sk = n, sj = sk*c3s;
+      const Real *a = &vi_.d(b + sk*k + sj*j);
+      v[0] = a[0]; v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];
+    } else {
+      for (int f = 0; f < 5; ++f) {
+        v[f] = rd(k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)));
+      }
     }
-    q_(c,0) = v[0];
+    const Real u = v[0];
+    q_(c,0) = u;
     const int br = mr_.c(m,k,j,d);
+    Real sj = 0.0, sk = 0.0;
     if (mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br && mr_.c(m,k,j-1,d) == br &&
-        mr_.c(m,k,j+1,d) == br) {ScOvK::Slope(v, sj, sk);}
+        mr_.c(m,k,j+1,d) == br) {
+      sk = 0.5*(v[2] - v[1]);
+      sj = 0.5*(v[4] - v[3]);
+      const Real hi = fmax(u, fmax(fmax(v[1], v[2]), fmax(v[3], v[4]))) - u;
+      const Real lo = u - fmin(u, fmin(fmin(v[1], v[2]), fmin(v[3], v[4])));
+      // (2^-50 below the bound: no round-off below zero)
+      const Real h = 0.5*(fabs(sj) + fabs(sk)), b = fmin(hi, lo)*(1.0 - 8.9e-16);
+      if (h > b) {
+        const Real l = b/h;
+        sj *= l;
+        sk *= l;
+      }
+    }
     q_(c,1) = sj;
     q_(c,2) = sk;
   });
+  if (!T.check) {return;}
   auto L_ = vgd_shl[p];
   auto st_ = T.st[p];
   auto of_ = T.of[p];

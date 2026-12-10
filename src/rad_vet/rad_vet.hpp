@@ -40,42 +40,17 @@ int ScOvOrder();   // STUDY (scfoot, sc_overlap.cpp)
 //! the overlap table of one pass as the sweep reads it: entries st(c) .. st(c+1) of the
 //! reader with the shell list's code c
 struct ScOvK {
-  DvceArray1D<int> st, cl;   // cl: the donor's band cell k << 16 | j << 2, + 2 if it has
-                             // slopes, + 1 if its light turned (the reader's own shell)
-  DvceArray2D<Real> w;       // (entry, 0..2): area, moments
-  // the limited slopes of a donor from v: the cell, k -+ 1, j -+ 1
+  DvceArray1D<int> st, of;   // of: the entry's donor
+  DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
+  bool o2 = false;
   KOKKOS_INLINE_FUNCTION
-  static void Slope(const Real *v, Real &sj, Real &sk) {
-    const Real u = v[0];
-    sk = 0.5*(v[2] - v[1]);
-    sj = 0.5*(v[4] - v[3]);
-    const Real hi = fmax(u, fmax(fmax(v[1], v[2]), fmax(v[3], v[4]))) - u;
-    const Real lo = u - fmin(u, fmin(fmin(v[1], v[2]), fmin(v[3], v[4])));
-    // (2^-50 below the bound: no round-off below zero)
-    const Real h = 0.5*(fabs(sj) + fabs(sk)), b = fmin(hi, lo)*(1.0 - 8.9e-16);
-    if (h > b) {
-      const Real l = b/h;
-      sj *= l;
-      sk *= l;
-    }
-  }
-  // the foot of reader c; rd(k, j, t, nv, v): the first nv of a donor's v
-  template <typename F>
-  KOKKOS_INLINE_FUNCTION
-  Real Foot(const int c, const F &rd) const {
+  Real Foot(const int c) const {
     Real x = 0.0;
     const int e1 = st(c+1);
     for (int e = st(c); e < e1; ++e) {
-      const int o = cl(e);
-      const bool sl = (o & 2);
-      Real v[5];
-      rd(o >> 16, (o >> 2) & 0x3fff, o & 1, sl ? 5 : 1, v);
-      x += w(e,0)*v[0];
-      if (sl) {
-        Real sj, sk;
-        Slope(v, sj, sk);
-        x += w(e,1)*sj + w(e,2)*sk;
-      }
+      const int o = of(e);
+      x += w(e,0)*q(o,0);
+      if (o2) {x += w(e,1)*q(o,1) + w(e,2)*q(o,2);}
     }
     return fmax(x, 0.0);   // (a sum of terms >= 0 up to the last bit)
   }
