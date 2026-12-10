@@ -179,6 +179,7 @@ add_executable(
         pgen/tests/rad_vet_tests.cpp
         pgen/tests/rad_vet_tests2.cpp
         pgen/tests/rad_vet_rhse.cpp
+        pgen/tests/rad_vet_limiter.cpp
         pgen/tests/rad_linear_wave.cpp
         pgen/tests/z4c_boosted_puncture.cpp
         pgen/tests/z4c_linear_wave.cpp

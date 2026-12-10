@@ -215,6 +215,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt);
 void RadVetShockBC(Mesh *pm);
 void RadVetAtmGas(Mesh *pm, const Real bdt);
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm);
+void RadVetLimiterTest(ParameterInput *pin, Mesh *pm);
 // problem/am_hist_ebnd (read only when named): RadVetAmHistory adds column 15
 // Eb = the accumulated radiation energy the scheme put in through the physical x1 faces
 // (Ebnd, the sdirk2 stage weights); absent = the 14 columns as before
@@ -1491,12 +1492,15 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     }
   } else if (test.compare("rhse") == 0) {
     RadiationVetRhse(pin, restart);   // rad_vet_rhse.cpp
+  } else if (test.compare("limiter") == 0) {
+    RadiationVetRhse(pin, restart);
+    pgen_final_func = RadVetLimiterTest;   // rad_vet_limiter.cpp
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<problem>/vet_test = '" << test << "' not implemented "
       << "(beam | pulse1d | thick_pulse | tophat | equil | advect_pulse "
       << "| advect_uniform | marshak | shadow | radshock "
-      << "| atmosphere | radwave | sph_shell | sph_atm | rhse)" << std::endl;
+      << "| atmosphere | radwave | sph_shell | sph_atm | rhse | limiter)" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   return;
