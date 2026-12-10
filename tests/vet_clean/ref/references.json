@@ -555,6 +555,18 @@
    "warnings": 0
   }
  },
+ "wb_ext": {
+  "_about": "gas at rest where the effective gravity changes sign (wb_ext_ref = false: off)",
+  "max": {
+   "iso": 1e-11,
+   "poly": 1e-05,
+   "dE": 1e-12
+  },
+  "min": {
+   "off": 0.0001,
+   "order": 1.7
+  }
+ },
  "wb_sp": {
   "max": {
    "vmax_over_cs": 1e-08,
