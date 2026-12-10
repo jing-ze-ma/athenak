@@ -1,0 +1,94 @@
+<hydro> floor_audit cycle 157890 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157890 [refresh] cell-c2p 22020096 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157890 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+CLEAN STIFFWORK cycle 157890 bdt 1.199668e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157890 t2s 2 it 12 (sum 44) pos 0 mark 0 all 0 neg 0 r1 0 r2 21 first 0 21 guard 0 solves 5
+CLEAN XT cycle 157890 t2s 2 write-back closure 1.493e-04
+HRFLUX books cycle 157890 res_E -8.289e-18 res_p -7.819e-04 5.211e-04 5.100e-12
+CLEAN STIFFWORK cycle 157890 bdt 5.998341e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157890 t2s 3 eint<0 33354 (carried) E<0 0
+CLEAN cycle 157890 t2s 3 it 11 (sum 55) pos 0 mark 0 all 0 neg 0 r1 0 r2 22 first 0 22 guard 0 solves 5
+CLEAN XT cycle 157890 t2s 3 write-back closure 2.476e-04
+HRFLUX books cycle 157890 res_E -1.288e-17 res_p -1.039e-03 5.441e-04 6.774e-12
+CLEAN FALLBACK cycle 157890: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 202090 T 5108923 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 7.626e+23 floor_pay 7.626e+23 (unpaid 0.000e+00) wb_guard 1278 (floor 2)
+<hydro> floor_audit cycle 157891 [update] cell-c2p 44040192 e_c<=0 17 kedom 18 sub_tfloor 18 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 18 (kedom 17) floor_de 7.626404823e+23 <r> 1.029119539e+12 <r>_de 1.029825701e+12 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157891 [refresh] cell-c2p 88080384 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157891 pay: paid 7.626404823e+23 unpaid 0 given_to_rad 0 cells 18 | fofc_retest: retested 2828560 unflagged 0
+CLEAN STIFFWORK cycle 157891 bdt 1.199668e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157891 t2s 2 it 9 (sum 39) pos 0 mark 0 all 0 neg 0 r1 0 r2 23 first 0 23 guard 0 solves 5
+CLEAN XT cycle 157891 t2s 2 write-back closure 2.014e-04
+HRFLUX books cycle 157891 res_E 3.288e-17 res_p -8.957e-04 5.211e-04 -1.089e-12
+CLEAN STIFFWORK cycle 157891 bdt 5.998338e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157891 t2s 3 eint<0 31101 (carried) E<0 0
+CLEAN cycle 157891 t2s 3 it 4 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 23 first 0 23 guard 0 solves 4
+CLEAN XT cycle 157891 t2s 3 write-back closure 6.820e-04
+HRFLUX books cycle 157891 res_E -4.679e-17 res_p -8.913e-04 5.254e-04 2.873e-14
+CLEAN FALLBACK cycle 157891: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 183575 T 5117784 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 8.792e+23 floor_pay 8.792e+23 (unpaid 0.000e+00) wb_guard 1745 (floor 0)
+<hydro> floor_audit cycle 157892 [update] cell-c2p 88080384 e_c<=0 37 kedom 39 sub_tfloor 38 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 38 (kedom 37) floor_de 1.641827969e+24 <r> 1.029275898e+12 <r>_de 1.030959667e+12 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157892 [refresh] cell-c2p 154140672 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157892 pay: paid 1.641827969e+24 unpaid 0 given_to_rad 0 cells 38 | fofc_retest: retested 5655963 unflagged 0
+CLEAN STIFFWORK cycle 157892 bdt 1.199667e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157892 t2s 2 it 2 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 22 first 0 22 guard 0 solves 4
+CLEAN XT cycle 157892 t2s 2 write-back closure 1.551e-03
+HRFLUX books cycle 157892 res_E -3.610e-17 res_p -8.975e-04 5.393e-04 6.869e-12
+CLEAN STIFFWORK cycle 157892 bdt 5.998336e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157892 t2s 3 eint<0 30877 (carried) E<0 0
+CLEAN cycle 157892 t2s 3 it 6 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 24 first 0 24 guard 0 solves 3
+CLEAN XT cycle 157892 t2s 3 write-back closure 3.895e-03
+HRFLUX books cycle 157892 res_E -9.295e-17 res_p -8.923e-04 5.229e-04 6.239e-12
+CLEAN FLOORMOM cycle 157892: ekin 1 dp -6.908563773637531e+15 1.619010386574137e+16 0.000000000000000e+00 |dp| 6.908564e+15 1.619010e+16 0.000000e+00
+CLEAN FALLBACK cycle 157892: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 177678 T 5120705 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 6.430e+23 floor_pay 6.430e+23 (unpaid 0.000e+00) wb_guard 1712 (floor 0)
+<hydro> floor_audit cycle 157893 [update] cell-c2p 132120576 e_c<=0 49 kedom 54 sub_tfloor 54 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 54 (kedom 52) floor_de 2.284857237e+24 <r> 1.029144226e+12 <r>_de 1.029990042e+12 skip(dfloor/vceil) 1 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157893 [refresh] cell-c2p 220200960 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157893 pay: paid 2.284857237e+24 unpaid 0 given_to_rad 0 cells 54 | fofc_retest: retested 8490125 unflagged 0
+CLEAN STIFFWORK cycle 157893 bdt 1.199667e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157893 t2s 2 it 7 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 24 first 0 24 guard 0 solves 3
+CLEAN XT cycle 157893 t2s 2 write-back closure 6.211e-03
+HRFLUX books cycle 157893 res_E -6.310e-17 res_p -8.995e-04 5.362e-04 -4.703e-12
+CLEAN STIFFWORK cycle 157893 bdt 5.998333e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157893 t2s 3 eint<0 31250 (carried) E<0 0
+CLEAN cycle 157893 t2s 3 it 1 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 24 first 0 24 guard 0 solves 2
+CLEAN XT cycle 157893 t2s 3 write-back closure 4.616e-02
+HRFLUX books cycle 157893 res_E -3.442e-17 res_p -8.972e-04 5.373e-04 -3.422e-12
+CLEAN FALLBACK cycle 157893: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 174213 T 5118873 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.512e+24 floor_pay 1.512e+24 (unpaid 0.000e+00) wb_guard 1711 (floor 0)
+<hydro> floor_audit cycle 157894 [update] cell-c2p 176160768 e_c<=0 71 kedom 77 sub_tfloor 77 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 77 (kedom 75) floor_de 3.796814423e+24 <r> 1.029135227e+12 <r>_de 1.029764027e+12 skip(dfloor/vceil) 1 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157894 [refresh] cell-c2p 286261248 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157894 pay: paid 3.796814423e+24 unpaid 0 given_to_rad 0 cells 77 | fofc_retest: retested 11329954 unflagged 0
+CLEAN STIFFWORK cycle 157894 bdt 1.199666e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157894 t2s 2 it 3 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 25 first 0 25 guard 0 solves 4
+CLEAN XT cycle 157894 t2s 2 write-back closure 2.046e-03
+HRFLUX books cycle 157894 res_E 2.095e-17 res_p -9.008e-04 5.382e-04 -3.391e-13
+CLEAN STIFFWORK cycle 157894 bdt 5.998331e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157894 t2s 3 eint<0 31489 (carried) E<0 0
+CLEAN cycle 157894 t2s 3 it 1 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 24 first 0 24 guard 0 solves 2
+CLEAN XT cycle 157894 t2s 3 write-back closure 1.742e-01
+HRFLUX books cycle 157894 res_E 6.085e-17 res_p -9.004e-04 5.404e-04 -1.263e-12
+CLEAN FLOORMOM cycle 157894: ekin 1 dp 4.919724116485328e+15 4.461266625613609e+13 0.000000000000000e+00 |dp| 4.919724e+15 4.461267e+13 0.000000e+00
+CLEAN FALLBACK cycle 157894: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 171994 T 5116815 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 7.458e+23 floor_pay 7.458e+23 (unpaid 0.000e+00) wb_guard 1711 (floor 1)
+<hydro> floor_audit cycle 157895 [update] cell-c2p 220200960 e_c<=0 85 kedom 94 sub_tfloor 93 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 93 (kedom 91) floor_de 4.542598006e+24 <r> 1.029134624e+12 <r>_de 1.030266505e+12 skip(dfloor/vceil) 2 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157895 [refresh] cell-c2p 352321536 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157895 pay: paid 4.542598006e+24 unpaid 0 given_to_rad 0 cells 93 | fofc_retest: retested 14176969 unflagged 0
+CLEAN STIFFWORK cycle 157895 bdt 1.199666e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157895 t2s 2 it 2 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 24 first 0 24 guard 0 solves 4
+CLEAN XT cycle 157895 t2s 2 write-back closure 1.057e-02
+HRFLUX books cycle 157895 res_E -1.553e-17 res_p -9.022e-04 5.414e-04 1.326e-12
+CLEAN STIFFWORK cycle 157895 bdt 5.998328e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157895 t2s 3 eint<0 31451 (carried) E<0 0
+CLEAN cycle 157895 t2s 3 it 13 (sum 49) pos 0 mark 0 all 0 neg 0 r1 0 r2 23 first 0 23 guard 0 solves 5
+CLEAN XT cycle 157895 t2s 3 write-back closure 2.425e-04
+HRFLUX books cycle 157895 res_E -8.878e-17 res_p -9.024e-04 5.423e-04 1.275e-12
+CLEAN FLOORMOM cycle 157895: ekin 1 dp 1.070045906525825e+16 4.240177515345657e+14 0.000000000000000e+00 |dp| 1.070046e+16 4.240178e+14 0.000000e+00
+CLEAN FALLBACK cycle 157895: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 169961 T 5113019 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.154e+24 floor_pay 1.154e+24 (unpaid 0.000e+00) wb_guard 1747 (floor 1)
+<hydro> floor_audit cycle 157896 [update] cell-c2p 264241152 e_c<=0 104 kedom 119 sub_tfloor 116 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 116 (kedom 114) floor_de 5.696436073e+24 <r> 1.02879714e+12 <r>_de 1.030744161e+12 skip(dfloor/vceil) 3 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157896 [refresh] cell-c2p 418381824 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 157896 pay: paid 5.696436073e+24 unpaid 0 given_to_rad 0 cells 116 | fofc_retest: retested 17031270 unflagged 0
+CLEAN STIFFWORK cycle 157896 bdt 1.199665e+01 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN cycle 157896 t2s 2 it 9 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 23 first 0 23 guard 0 solves 5
+CLEAN XT cycle 157896 t2s 2 write-back closure 4.605e-04
+HRFLUX books cycle 157896 res_E -2.831e-18 res_p -9.038e-04 5.446e-04 4.144e-12
+CLEAN STIFFWORK cycle 157896 bdt 5.998325e+00 capped at eint/2 0 | work cells 22020096, sigma < 0.99 0
+CLEAN OLDVEC cycle 157896 t2s 3 eint<0 31161 (carried) E<0 0
+CLEAN cycle 157896 t2s 3 it 12 (sum 58) pos 0 mark 0 all 0 neg 0 r1 0 r2 25 first 0 25 guard 0 solves 5
+CLEAN XT cycle 157896 t2s 3 write-back closure 2.195e-04
+HRFLUX books cycle 157896 res_E -6.074e-18 res_p -9.040e-04 5.453e-04 4.523e-12
+CLEAN FALLBACK cycle 157896: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 168473 T 5109745 c2p_dfloor 0 (mass 0.000e+00) c2p_efloor 1.666e+24 floor_pay 1.666e+24 (unpaid 0.000e+00) wb_guard 1703 (floor 2)
