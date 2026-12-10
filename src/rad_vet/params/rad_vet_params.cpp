@@ -549,6 +549,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
+    // face_one_state (read only when named): the thin share's energy and momentum flux of a
+    // face from one state, the light that leaves each side (FaceSurf::Light)
+    if (named("face_one_state")) cln_fos = pin->GetBoolean("rad_vet","face_one_state");
+    if (cln_fos && !cln_fsf) {
+      RadVetFatal("<rad_vet>/face_one_state: only with face_surface = true");
+    }
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)

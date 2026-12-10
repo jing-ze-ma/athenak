@@ -119,14 +119,21 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       const FaceSurf f = SurfaceFace(x, dir, m, kf, jf, iff);
       const int t = s - f.lt;
       const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
-      const Real es = f.lt ? f.Es(et, ec(s)) : f.Es(ec(s - 1), et);
-      const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
-                      f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
-                                : kp(s - 1)*ec(s - 1) + km(s)*es);
-      const Real pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
-      return (1.0 - w)*(wl*dd(s - 1)*(f.lt ? et : ec(s - 1)) +
-                        (1.0 - wl)*dd(s)*(f.lt ? ec(s) : et)) +
-             w*((dir == c) ? fmax(pt + pb, 0.0) : pt + pb);
+      const Real el = f.lt ? et : ec(s - 1), er = f.lt ? ec(s) : et;
+      Real pt;
+      if (x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
+        Real a, b;
+        f.Light(el, er, a, b);
+        pt = (dir == c) ? f.kp*a + f.km*b : f.ru*kp(s - 1)*a + f.rd*km(s)*b;
+      } else {
+        const Real es = f.Es(el, er);
+        const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
+                        f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
+                                  : kp(s - 1)*ec(s - 1) + km(s)*es);
+        pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)) + pb;
+      }
+      return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er) +
+             w*((dir == c) ? fmax(pt, 0.0) : pt);
     }
     return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
            w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));

@@ -558,11 +558,23 @@ Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn
 //! diffusion of 1 - w.  T's E is (1 - l) E + l E*, E* = CLW_ES its E of this pass without
 //! transport: the bend of E inside T by its net flux, with l al E* <= v B V/(h A), v =
 //! SurfaceCap.
-//! Es: T's surface E for E_L, E_R = el, er
+//! Es: T's surface E for E_L, E_R = el, er.
+//! face_one_state: one state per face, the light a_L, a_R that leaves its two sides, for
+//! both fluxes, F = p a_L - q a_R and P = k+ a_L + k- a_R (k+- of the cells' half ranges,
+//! tilted as g+-: ru, rd).  The half cells as above, r with their own s = (1 - e^-tau)^2
+//! for b and D E_s = s P + (1 - s) D a, so a thin side's a is its E and an opaque side
+//! gives P; fl >= 0 >= fr and P's weights >= 0 term by term.
+//! Light: a_L, a_R for E_L, E_R = el, er
 
 struct FaceSurf {
   Real b, l, al, ar, fg, p, q, rl, rr, bl, br, cl, cr, gl, gr, d;   // (p, q: c |g+-|;
   int lt;                                // bl, cl = B(P_L), B(-P_L); d: the denominator)
+  Real ru, rd, kp, km, dl, dr, ll, lr, al1, al2, ar1, ar2;   // (face_one_state)
+  KOKKOS_INLINE_FUNCTION void Light(const Real el, const Real er, Real &a, Real &b) const {
+    const Real yl = dl*cl*el + ll*gl, yr = dr*br*er - lr*gr;
+    a = (al1*yl + al2*yr)/d;
+    b = (ar1*yl + ar2*yr)/d;
+  }
   KOKKOS_INLINE_FUNCTION Real Es(const Real el, const Real er) const {
     return lt ? (cl*el*(cr + q*rr) + rl*(q*br*er + gl*(cr + q*rr) - q*rr*gr))/d
               : (br*er*(bl + p*rl) + rr*(p*cl*el - gr*(bl + p*rl) + p*rl*gl))/d;
@@ -588,8 +600,9 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
   };
   f.gl = beta(kl, jl, il);
   f.gr = beta(k, j, i);
-  f.rl = f.b*tg[0]/dl;
-  f.rr = f.b*tg[1]/dr;
+  const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b, sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
+  f.rl = sl*tg[0]/dl;
+  f.rr = sr*tg[1]/dr;
   f.bl = bern(f.rl*ul);
   f.cl = bern(-f.rl*ul);
   f.br = bern(f.rr*ur);
@@ -598,12 +611,43 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
   AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
   f.p = pl;
   f.q = -pr;
-  f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
   const Real w = FaceW(x, dir, m, k, j, i);
   DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
-  f.al += w*pl*f.cl*f.cr/f.d;
-  f.ar += w*pr*f.bl*f.br/f.d;
-  f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
+  if (x.fos) {
+    // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
+    f.p = fmax(f.p, 1.0e-30*x.c);
+    f.q = fmax(f.q, 1.0e-30*x.c);
+    const int kn = KpSlot(false) + 4*dir;
+    const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
+    const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
+    f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
+    f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
+    f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
+    f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
+                                  x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
+                      : f.q/(1.5*x.c);
+    f.dl = dl/x.c;
+    f.dr = dr/x.c;
+    f.ll = sl*tg[0]/x.c;
+    f.lr = sr*tg[1]/x.c;
+    const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
+    f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
+    f.al2 = f.ll*f.q - f.bl*sl*f.km;
+    f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
+    f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
+    // (al1 ar2 - al2 ar1 without its cancelling terms)
+    f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
+          f.cr*f.ll*(sr*z + f.p*ur1);
+    const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
+    f.al += w*fl*f.dl*f.cl;
+    f.ar -= w*fr*f.dr*f.br;
+    f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
+  } else {
+    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
+    f.al += w*pl*f.cl*f.cr/f.d;
+    f.ar += w*pr*f.bl*f.br/f.d;
+    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
+  }
   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
   const Real at = f.lt ? f.al : -f.ar;
   const Real s = x.w(m,CLW_ED,kt,jt,it)/(x.h*DivW(x, dir, m, kt, jt, it, f.lt));

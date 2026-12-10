@@ -600,7 +600,8 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 //----------------------------------------------------------------------------------------
 //! \fn Real CellThinW
 //! \brief the thin share w of a cell's F rows, its x1 faces' mean; face_surface: an
-//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi)
+//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi);
+//! face_one_state: every face 1 - s of the cell's own half
 
 KOKKOS_INLINE_FUNCTION
 Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
@@ -613,6 +614,7 @@ Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const 
       Real tg[4];
       const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
       if (lt == s) b = bf;
+      if (x.fos) b = SQR(expm1(-tg[1-s]));
     }
     w += 0.5*(1.0 - b)*x.fc[0](m,CLF_W,k,j,i+s);
   }

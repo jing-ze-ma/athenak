@@ -331,6 +331,7 @@ struct SolveArgs {
   bool rld;                    // the rays' flux by depth at sp's lateral faces too
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
+  bool fos;                    // face_one_state (SurfaceFace)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
