@@ -120,12 +120,13 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       const int t = s - f.lt;
       const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
       const Real es = f.lt ? f.Es(et, ec(s)) : f.Es(ec(s - 1), et);
-      const Real pb = (dir == c) ? fmax(dd(t)*(es - (1.0 - f.b)*et), 0.0) :
+      const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
                       f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
                                 : kp(s - 1)*ec(s - 1) + km(s)*es);
+      const Real pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
       return (1.0 - w)*(wl*dd(s - 1)*(f.lt ? et : ec(s - 1)) +
                         (1.0 - wl)*dd(s)*(f.lt ? ec(s) : et)) +
-             w*((1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)) + pb);
+             w*((dir == c) ? fmax(pt + pb, 0.0) : pt + pb);
     }
     return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
            w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));

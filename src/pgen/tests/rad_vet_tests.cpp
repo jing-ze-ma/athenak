@@ -107,6 +107,8 @@ void VetSetUniformGas(MeshBlockPack *pmbp, Real d, Real e) {
 }
 } // namespace
 
+void RadVetNoHydro(Mesh *pm, const Real bdt);   // rad_vet_tests2.cpp
+
 //----------------------------------------------------------------------------------------
 //! \fn void ProblemGenerator::RadiationVetTests()
 
@@ -436,8 +438,19 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     if (restart) return;
     auto uh = flr.u0;
     const bool mhdu = flr.mhd;
+    // gas_rho_step (read only when named): the density of every other 4 cells along x1
+    // times it (T, v, E uniform: the same fixed point), no hydro (user_srcs = true)
+    const Real rst = pin->DoesParameterExist("problem","gas_rho_step") ?
+                     pin->GetReal("problem","gas_rho_step") : 1.0;
+    if (rst != 1.0) user_srcs_func = RadVetNoHydro;
+    const Real xa = pmy_mesh_->mesh_size.x1min;
+    const Real x4 = 4.0*(pmy_mesh_->mesh_size.x1max - xa)/pmy_mesh_->mesh_indcs.nx1;
+    const Real dd0 = d0;
     par_for("vet_advunif_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
+      const Real xc = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+      const bool st = (static_cast<int>(floor((xc - xa)/x4)) & 1) != 0;
+      const Real d0 = st ? rst*dd0 : dd0;
       uh(m,IDN,k,j,i) = d0;
       uh(m,IM1,k,j,i) = d0*vx;
       uh(m,IM2,k,j,i) = 0.0;

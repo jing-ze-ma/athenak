@@ -214,6 +214,7 @@ void RadVetShadowGas(Mesh *pm, const Real bdt);
 void RadVetCylGas(Mesh *pm, const Real bdt);
 void RadVetShockBC(Mesh *pm);
 void RadVetAtmGas(Mesh *pm, const Real bdt);
+void RadVetNoHydro(Mesh *pm, const Real bdt);
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm);
 void RadVetLimiterTest(ParameterInput *pin, Mesh *pm);
 // problem/am_hist_ebnd (read only when named): RadVetAmHistory adds column 15
@@ -500,7 +501,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       }
       ebot = fin/(cl*0.5*(flo + fhi));
     }
-    user_srcs_func = RadVetAtmGas;
+    // atm_file (read only when named): nx2 rows of nx1 pairs, the cells' optical depths
+    // along x1 and E; live gas at T = (E/arad)^(1/4), no hydro
+    const bool atf = pin->DoesParameterExist("problem","atm_file");
+    user_srcs_func = atf ? RadVetNoHydro : RadVetAtmGas;
     if (global_variable::my_rank == 0) {
       std::cout << "  vet_test = atmosphere: kappa=" << kap << " rho_top=" << rht
                 << " H=" << hh << " tau_bot=" << taub << " tau_topcell="
@@ -520,6 +524,21 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     const int aseedk = pin->GetOrAddInteger("problem","atm_seed_k",1);
     const Real ax2min = pmy_mesh_->mesh_size.x2min;
     const Real ax2len = pmy_mesh_->mesh_size.x2max - ax2min;
+    const int mx1 = pmy_mesh_->mesh_indcs.nx1, mx2 = pmy_mesh_->mesh_indcs.nx2;
+    const Real ax1min = pmy_mesh_->mesh_size.x1min, adx1 = (ztop - ax1min)/mx1;
+    DvceArray3D<Real> atab("atm_file", 2, atf ? mx2 : 1, atf ? mx1 : 1);
+    if (atf) {
+      auto h = Kokkos::create_mirror_view(atab);
+      std::ifstream in(pin->GetString("problem","atm_file"));
+      for (int j = 0; j < mx2; ++j) {
+        for (int i = 0; i < mx1; ++i) in >> h(0,j,i) >> h(1,j,i);
+      }
+      if (!in) {
+        std::cout << "### FATAL ERROR <problem>/atm_file: too short" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      Kokkos::deep_copy(atab, h);
+    }
     par_for("vet_atm_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real &x1min = size.d_view(m).x1min;
@@ -534,6 +553,17 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       uh(m,IEN,k,j,i) = d*egas;
       // the EDDINGTON guess, deliberately not the M1 answer
       u0(m,radvet::VET_E,k,j,i) = fmax(3.0*(fin/cl)*(tau + 2.0/3.0), efl);
+      if (atf) {
+        const Real xc2 = CellCenterX(j-js, nx2, size.d_view(m).x2min,
+                                     size.d_view(m).x2max);
+        const int it = static_cast<int>(floor((x1v - ax1min)/adx1));
+        const int jt = static_cast<int>(floor((xc2 - ax2min)/ax2len*mx2));
+        const int jw = (jt + mx2) % mx2, iw = (it < 0) ? 0 : ((it < mx1) ? it : mx1 - 1);
+        const Real e = atab(1,jw,iw);
+        uh(m,IDN,k,j,i) = atab(0,jw,iw)/(kap*adx1);
+        uh(m,IEN,k,j,i) = uh(m,IDN,k,j,i)*sqrt(sqrt(e/ar))/gm1;
+        u0(m,radvet::VET_E,k,j,i) = e;
+      }
       if (aseed != 0.0) {
         Real &x2min = size.d_view(m).x2min;
         Real &x2max = size.d_view(m).x2max;
@@ -1676,6 +1706,15 @@ void RadVetShockBC(Mesh *pm) {
   });
   (void) cl;
   return;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadVetNoHydro()
+//! \brief takes back the hydro update of every stage (u1: the step's start), so the gas
+//! changes by the radiation alone
+
+void RadVetNoHydro(Mesh *pm, const Real bdt) {
+  Kokkos::deep_copy(DevExeSpace(), pm->pmb_pack->phydro->u0, pm->pmb_pack->phydro->u1);
 }
 
 //----------------------------------------------------------------------------------------

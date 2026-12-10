@@ -270,7 +270,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
           int lt;
           const Real b = SurfaceShare(x, n, m, kf, jf, iff, lt, tg);
           const Real dn = fmax(FaceDnn(x, n, m, kf, jf, iff, k, j, i), 1.0e-10);
-          if (lt == sd) v += fmin(b*(1.0 + tg[1-lt]/dn), 1.0)/(3.0*x.nf);
+          if (lt == sd) v += SurfaceCap(x, b, tg[1-lt], dn);
         }
       }
       x.w(m,CLW_Y,k,j,i) = v;

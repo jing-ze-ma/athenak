@@ -493,46 +493,13 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
   return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn void HcTauW
-//! \brief weights of a cell value interpolated to the face linearly in optical depth,
-//! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):
-//! (r/r_f)^2 on radial faces, sin/sin_f on sp's theta faces; tg: tau_L, tau_R and the two
-//! ratios
-
+// (rad_vet_momentum.hpp)
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real tg[4]) {
-  const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
-  const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
-  const Real dl = rad ? x.x1f(m,i) - x.x1v(m,il) : 1.0;
-  const Real dr = rad ? x.x1v(m,i) - x.x1f(m,i) : 1.0;
-  const Real tl = fmax(x.op(m,VET_OP_T,kl,jl,il), 0.0)*dl;
-  const Real tr = fmax(x.op(m,VET_OP_T,k,j,i), 0.0)*dr;
-  wl = (tl + tr > 0.0) ? tr/(tl + tr) : 0.5;
-  wr = 1.0 - wl;
-  Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
-  Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
-  if (x.sph && dir == 1) gl = x.tg(m,2,jl)/x.tg(m,3,j), gr = x.tg(m,2,j)/x.tg(m,3,j);
-  wl *= gl;
-  wr *= gr;
-  // (other faces: chi -> the half-cell depth)
-  Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
-  if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
-  tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real HrBeta
-//! \brief the beta term of the cell F row of component d, beta_d (kP a T^4 - kE E), E of
-//! work vector e (Ma et al. 2025, eq. 57): a moving cell's emission less its absorption
-
+            const int i, Real &wl, Real &wr, Real tg[4]);
 KOKKOS_INLINE_FUNCTION
 Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
-            const int j, const int i) {
-  return x.w(m,CLW_BT+d,k,j,i)*(x.w(m,CLW_RE,k,j,i)/(x.h*x.c) -
-                                x.op(m,VET_OP_E,k,j,i)*x.w(m,e,k,j,i));
-}
+            const int j, const int i);
 
 //----------------------------------------------------------------------------------------
 //! \fn void DiffusionWeights
@@ -557,8 +524,9 @@ void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int 
 
 //----------------------------------------------------------------------------------------
 //! \fn Real SurfaceShare
-//! \brief face_surface: the share b = (1 - e^-tau_T)^2 e^-tau of a face between a thick
-//! cell T and a thin one, tg their half-cell depths (HcTauW); lt: 1 if T is the lower cell
+//! \brief face_surface: the share b of a face between a thick cell T and a thin one, with
+//! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
+//! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell
 
 KOKKOS_INLINE_FUNCTION
 Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
@@ -566,7 +534,16 @@ Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
   Real wl, wr;
   HcTauW(x, dir, m, k, j, i, wl, wr, tg);
   lt = (tg[0] > tg[1]) ? 1 : 0;
-  return SQR(expm1(-tg[1-lt]))*exp(-tg[lt]);
+  return (exp(-tg[lt]) - exp(-tg[1-lt]))*(1.0 - exp(-(tg[0] + tg[1])));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real SurfaceCap
+//! \brief face_surface: the most of the row's B that T's E* may take through one face
+
+KOKKOS_INLINE_FUNCTION
+Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn) {
+  return fmin(b*(1.0 + tau/dnn), 1.0)/(3.0*x.nf);
 }
 
 //----------------------------------------------------------------------------------------
@@ -579,7 +556,8 @@ Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
 //!   F = c (g+ E_sL + g- E_sR) = fl E_L + fr E_R + fg,
 //! so the signs hold at any P and a uniform E keeps F = a E.  al, ar: w fl, w fr and the
 //! diffusion of 1 - w.  T's E is (1 - l) E + l E*, E* = CLW_ES its E of this pass without
-//! transport: the bend of E inside T by its net flux, with l al E* <= B V/(3 nf h A).
+//! transport: the bend of E inside T by its net flux, with l al E* <= v B V/(h A), v =
+//! SurfaceCap.
 //! Es: T's surface E for E_L, E_R = el, er
 
 struct FaceSurf {
@@ -628,9 +606,11 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
   f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
   const Real at = f.lt ? f.al : -f.ar;
-  const Real s = x.w(m,CLW_ED,kt,jt,it)/(3.0*x.nf*x.h*DivW(x, dir, m, kt, jt, it, f.lt));
-  f.l = f.b*fmin(tg[1-f.lt]/(f.lt ? dl : dr)*s, 1.0);
-  if (f.l*at > s) f.l = s/at;
+  const Real s = x.w(m,CLW_ED,kt,jt,it)/(x.h*DivW(x, dir, m, kt, jt, it, f.lt));
+  const Real tt = tg[1-f.lt], dt = f.lt ? dl : dr;
+  const Real cap = s*SurfaceCap(x, f.b, tt, dt/x.c);
+  f.l = f.b*fmin(tt/dt*s/(3.0*x.nf), 1.0);
+  if (f.l*at > cap) f.l = cap/at;
   return f;
 }
 
@@ -984,12 +964,15 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
                        : 0.0;
     return -x.hin(m,k,j)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
-  Real sf = 0.0, sg = 0.0;   // (face_surface: the flux of E*, not split; the beta term's)
+  Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
   if (x.fsf && !x.hi && !x.wz) {
     Real al, ar, u[3] = {0.0, 0.0, 0.0};
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u);
-    sf = x.fsl ? (phw ? phw[1] : u[1]) : 0.0;
-    sg = phw ? phw[2] : u[2];
+    const Real *p = phw ? phw : u;
+    up[0] = p[0];
+    sf = x.fsl ? p[1] : 0.0;
+    sg = p[2];
+    phw = up;
   }
   // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
