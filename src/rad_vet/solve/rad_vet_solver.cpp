@@ -63,9 +63,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   auto hc = ScratchView<DvceArray5D<Real>>("cln_thinh", nmb1 + 1, 1, cs.extent_int(2),
                                            cs.extent_int(3), cs.extent_int(4));
   const int o2 = pmy_pack->pmesh->multi_d, o3 = pmy_pack->pmesh->three_d;
-  par_for("cln_thinh", DevExeSpace(), 0, nmb1, ks - o3, ke + o3, js - o2, je + o2, is - 1,
-          ie + 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+  auto thinh = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
     Real u[3] = {0.0, 0.0, 0.0}, e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
                                             {0.0, 0.0, 1.0}}, h2 = 0.0;
@@ -88,7 +86,9 @@ void RadiationVet::FaceCoefficients(const bool fop) {
       h2 += SQR(x.cs(m,CLN_HP+a,k,j,i) + x.cs(m,CLN_HM+a,k,j,i) - du);
     }
     hc(m,0,k,j,i) = sqrt(h2);
-  });
+  };
+  par_for("cln_thinh", DevExeSpace(), 0, nmb1, ks - o3, ke + o3, js - o2, je + o2, is - 1,
+          ie + 1, thinh);
   // (one exchange with the opacities; cubed sphere: always, seam ghost opacities from the
   // neighbour's cells: single-valued faces)
   GhostDefer(hc, 0, 1, 1, false);
@@ -96,6 +96,15 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     GhostFill(opac, 0, opac.extent_int(1), false);
   } else {
     GhostFlush();
+  }
+  // (a ghost across a 2:1 interface: the norm of the mean vectors, as a cell of that size
+  // has, not the mean of the finer cells' norms)
+  if (pmy_pack->pmesh->layered) {
+    auto rl = pmy_pack->pmesh->play->Roles();
+    par_for("cln_thinl", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (rl(2*m + s, 0) != 0) thinh(m, k, j, s ? ie + 1 : is - 1);
+    });
   }
 
   const bool foar = cln_foar;   // (face_average)
