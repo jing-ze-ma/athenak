@@ -45,6 +45,25 @@ def thick(fy, hp, hm, tl, tr, up):   # (thick donor, thin cell)
     return fy + np.expm1(-td)**2*np.exp(-to)*(hp + hm - fy)
 
 
+FORMS = ('own', 'depth', 'e', 'both', 'sym')
+
+
+def form(k, pl, ml, pr, mr, up, tl, tr):   # half ranges H+, H- of the left, right cell
+    hl, hr, sm = pl + ml, pr + mr, np.maximum(np.maximum(pl - ml, pr - mr), 1e-300)
+    if k == 'own':
+        return up
+    if k == 'depth':
+        return thick(depth(hl, hr, up, tl, tr), pl, mr, tl, tr, up)
+    e = np.minimum(abs(hl - hr)/sm, 1)
+    a = np.where(up > 0, 1., 0.) if k == 'e' else .5*(1 + np.clip(up/sm, -1, 1))
+    bl, br = np.expm1(-tl)**2*np.exp(-tr), np.expm1(-tr)**2*np.exp(-tl)
+    x, b = a*np.exp(-tl) + (1 - a)*np.exp(-tr), a*bl + (1 - a)*br
+    if k == 'sym':
+        x, b = 1 - np.expm1(-tl)*np.expm1(-tr), bl + br
+    f = (1 - e*x)*(tr*hl + tl*hr)/(tl + tr) + e*x*up
+    return f + b*(pl + mr - f)
+
+
 def row(w, dl, p, c, q):   # HrCellFlux's F, thin share w, relaxation length dl
     s, dv, tg, chi = p
     ws = w/np.where(w < 1, dl*c*(1 - w), 1.)
@@ -82,6 +101,9 @@ def thin(u, wid):   # ThinG per direction from (J, J H' (3), J C1, chi, kappa_P 
     h = np.sqrt(sum(q*q for q in u[1:4]))/u[0]
     e = np.minimum(u[6]/u[5], 1)
     return [np.maximum(h, (1 - (1 - e)*(1 - np.exp(-u[5]*q)))*u[4]/u[0]/1.5) for q in wid]
+
+
+CT = {}
 
 
 def main():
@@ -195,6 +217,9 @@ def main():
             sub = (lambda z: .5*(z[::2, ::2] + z[1::2, ::2])) if d == 1 else \
                   (lambda z: .5*(z[::2, ::2] + z[::2, 1::2]))
             wc = wb[d + 1]
+            fa = {k: form(k, hp, lo(v['hm' + n]*J), v['hp' + n]*J, hm, own, lo(t), t) for k in FORMS}
+            ca = {k: form(k, lo(C['p']), lo(C['m']), C['p'], C['m'], up, lo(tc), tc) for k in FORMS}
+            CT.setdefault(i, {})[d] = {k: [rms(wc*ca[k] - sub(v['w%sm' % n]*fa[g]), ocf[d-1]) for g in FORMS] for k in FORMS}
             for k in cf:
                 eb[k, d] = [rms(wc*cf[k] - sub(v['w%sm' % n]*f), ocf[d-1]) for f in (own, new)]
             pc = tuple(mean2(s) for s in p)
@@ -238,6 +263,13 @@ def main():
                         i, tau[i], w1.mean(), cone.sum(), *er, np.mean(bad[0] | bad[1]),
                         wck, *rk, *sz, z(eb, 'own'), z(eb, 'depth'),
                         z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
+    print('CONT: coarse form against the fine answers, worst fine answer of own, depth, e, both, sym '
+          '(theta, phi added), over depth\'s | against the fine answer of own alone | of depth alone')
+    for i in CT:
+        g = {k: [np.hypot(CT[i][1][k][m], CT[i][2][k][m]) for m in range(5)] for k in FORMS}
+        if max(g['depth']) > 0:
+            print('CONT %4d tau %8.3g' % (i, tau[i]), ' | '.join('  '.join('%s %.3f' % (k, f(g[k])/max(f(g['depth']), 1e-300))
+                  for k in FORMS) for f in (max, lambda z: z[0], lambda z: z[1])))
     print('RING: what makes the L_z ring term: share of N (adds up to 1; *: part of the stresses) '
           '/ rms over rms(N) | rms(N) with w of own, six faces over today\'s '
           '| steps F_phi lasts, 1/(c chi h) | rms(N) in the 2 + 2 outer theta rows over the others')
