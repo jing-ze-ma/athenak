@@ -1,0 +1,9 @@
+m35mms.hydro_w.00452.bin cycle 157902 t 7.97747e+05 s  336 x 256 x 256  opacity form arith | face file m35mms.vet_face.00032.bin cycle 157902
+check, deep cells: median fx1/(ex1 - adv) 0.9640946352963167 median fx1/ex1 1.0
+cliff cells 1321 (left out, flipping: 0); x > 2: 0; miss weight: sum 1.520e+27, |miss| 1.532e+27
+  energy flux ex1 less 4/3 v E at the face (comoving), radial: |q| median, 84, 99 %: all 0.0868 0.291 0.68 | x > 2 - | miss-weighted all 0.159 0.339 0.681 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
+  energy flux ex1 less 4/3 v E at the face (comoving), with lateral faces (fx2, fx3): |q| median, 84, 99 %: all 0.0012 0.00281 0.0104 | x > 2 - | miss-weighted all 0.000635 0.00166 0.00606 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
+  face momentum flux fx1 (comoving), radial: |q| median, 84, 99 %: all 0.0859 0.291 0.68 | x > 2 - | miss-weighted all 0.158 0.339 0.681 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
+  face momentum flux fx1 (comoving), with lateral faces (fx2, fx3): |q| median, 84, 99 %: all 0.00071 0.002 0.0096 | x > 2 - | miss-weighted all 0.000373 0.00116 0.00433 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
+  energy flux ex1 as dumped (lab), radial: |q| median, 84, 99 %: all 0.0859 0.291 0.68 | x > 2 - | miss-weighted all 0.158 0.339 0.681 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
+  energy flux ex1 as dumped (lab), with lateral faces (fx2, fx3): |q| median, 84, 99 %: all 0.00071 0.002 0.0096 | x > 2 - | miss-weighted all 0.000373 0.00116 0.00433 | x > 2 - | RULE number, weight |miss|: 0.0000, signed miss: 0.0000; share of cells with out < 0: 0.0000
