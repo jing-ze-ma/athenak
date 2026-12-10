@@ -6,6 +6,7 @@
 //  \brief implements BaseTypeOutput constructor, and LoadOutputData functions
 //
 
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>   // std::string, to_string()
@@ -736,12 +737,21 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     auto *pr = pm->pmb_pack->pradvet;
     if (variable.compare("vet") == 0 && pr != nullptr) {
       if (pr->cln_phic.extent_int(0) == 0) {   // (InitArrays keeps it: the same shape)
-        Kokkos::realloc(pr->cln_phic, pr->u0.extent_int(0), 3, pr->u0.extent_int(2),
+        Kokkos::realloc(pr->cln_phic, pr->u0.extent_int(0),
+                        std::getenv("PF_PROBE") ? 27 : 3, pr->u0.extent_int(2),
                         pr->u0.extent_int(3), pr->u0.extent_int(4));
       }
       for (int n = 0; n < 3; ++n) {
         outvars.emplace_back("vet_phi" + std::to_string(n + 1), n,
                              &(pm->pmb_pack->pradvet->cln_phic));
+      }
+      if (std::getenv("PF_PROBE")) {   // STUDY: WriteBack, HrCellFlux
+        const char *nm[24] = {"w1m", "w1p", "w2m", "w2p", "w3m", "w3p", "rf2", "rf3", "jr",
+                              "hp2", "hm2", "hp3", "hm3", "chi", "es", "g1", "g2", "g3",
+                              "dv1", "dv2", "dv3", "s1", "s2", "s3"};
+        for (int n = 0; n < 24; ++n) {
+          outvars.emplace_back(std::string("vet_") + nm[n], 3 + n, &(pr->cln_phic));
+        }
       }
     }
 
