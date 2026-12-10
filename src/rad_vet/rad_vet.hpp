@@ -557,7 +557,7 @@ class RadiationVet {
   int64_t RingBlk(const Real dt) const;
   void RingPreShift();   // dt_retry: shift before the checkpoint
   void ClosureFill();
-  void FaceCoefficients();
+  void FaceCoefficients(const bool fop = false);
   void AdvectiveCoefficients();
   void FirstIterate();
   // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
@@ -648,7 +648,7 @@ class RadiationVet {
   template <typename T>
   void GhostPhys(DvceArray5D<T> a, const int c0, const int nc);
   void GhostDefer(DvceArray5D<Real> a, const int c0, const int nc,
-                  const int dep = 0);
+                  const int dep = 0, const bool phys = true);
   void GhostFill(const WorkVec &a, const int c0, const int nc,   // in one array
                  const int part = 0, const int dep = 0,
                  const std::array<uint32_t, 4> fm = {~0u, ~0u, ~0u, ~0u});
@@ -892,7 +892,7 @@ class RadiationVet {
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
   DvceArray5D<Real> vray_cs;   // (m, 2, k, j, i): ln chi, ln S (ghosts exchanged)
-  DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian), ghosts
+  DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian)
   void VetRayBeta();           // vray_bf from the step's start state (SolveBegin)
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;

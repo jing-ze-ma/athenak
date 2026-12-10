@@ -241,11 +241,7 @@ void RadiationVet::StageOpacity() {
     op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     if (osc) op(m,VET_OP_S,k,j,i) = d*o[3];
   });
-  // (cubed sphere: FaceCoefficients' own exchange)
-  if (!pmy_pack->pmesh->use_cubed_sphere) {
-    GhostFill(opac, 0, opac.extent_int(1), false);
-  }
-  FaceCoefficients();
+  FaceCoefficients(true);
   FaceBracket();
 }
 
