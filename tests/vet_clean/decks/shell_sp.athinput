@@ -1,5 +1,6 @@
 # Closed rotating scattering shell on a 3-D spherical-polar wedge (reflecting radial walls,
-# reflecting theta walls, periodic phi). Used by: conservation_sp, restart_sp, dt_retry, layout_tile.
+# reflecting theta walls, periodic phi). Used by: conservation_sp, restart_sp, dt_retry, layout_tile,
+# lat_force.
 
 <job>
 basename = sp

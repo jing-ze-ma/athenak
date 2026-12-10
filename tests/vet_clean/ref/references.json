@@ -132,6 +132,11 @@
   "max": {"err": 1e-3},
   "equal": {"warnings": 0}
  },
+ "lat_force": {
+  "_about": "the force on opaque cells is chi F/c where the opacity changes sideways by 3 and 10 (face_pressure_lat = mean: err 1.0 and 4.5)",
+  "max": {"err": 0.01},
+  "equal": {"warnings": 0}
+ },
  "layer_rays": {
   "_about": "rays across layer_f 1:2:1 interfaces (rhse_cart, extrap1, 4 ranks): 40 cycles vs 20 + restart bitwise, no CLEAN WARNING",
   "equal": {"maxdiff": 0.0, "warnings": 0}

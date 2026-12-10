@@ -510,6 +510,34 @@ def t_x1_force(c):
                 warnings=warn(d))
 
 
+def t_lat_force(c):
+    """static opaque scattering gas on a spherical-polar wedge, E ~ 1 + 0.3 cos(x2 or x3),
+    every other cell along it 3 or 10 times as dense, one cycle, face_pressure_lat = depth:
+    each cell takes the momentum rho kappa F/c dt of its energy flux F.
+    err: max |v c/(kappa F dt) - 1| where F > 0.3 max F.
+    (mean: (1 + R)/(2 R) of the force in the dense cells, (1 + R)/2 in the others.)"""
+    err, w = 0.0, 0
+    for n in (2, 3):
+        for R in (3, 10):
+            d = c.run('shell_sp.athinput', 'x%d_%d' % (n, R), {
+                'mesh/x1min': 3, 'mesh/nx1': 8, 'meshblock/nx1': 8, 'mesh/nx2': 16,
+                'meshblock/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx3': 16, 'time/nlim': 1,
+                'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+                'problem/gas_rot': 0, 'problem/gas_rho': 1e4, 'problem/gas_temp': 1e-12,
+                'problem/e_amp': 0, 'problem/e_out': 1e-8, 'problem/lat_amp': 0.3,
+                'problem/lat_l2': 3 - n, 'problem/lat_l3': n - 2,
+                'problem/rho_step_lat': R, 'problem/rho_step_dir': n,
+                'problem/user_hist': 'false', 'problem/am_hist': 'false',
+                'rad_vet/kappa_s': 1, 'rad_vet/implicit_ebath_x1max': 1e-8,
+                'rad_vet/face_pressure_lat': 'depth', 'output2/variable': 'hydro_w'})
+            h, F = vett.last_bin(d, 'hydro_w'), vett.last_bin(d, 'vet')['vet_phi%d' % n]
+            v = h['vely' if n == 2 else 'velz']*10.0/h['time']   # (c = 10)
+            s = np.abs(F) > 0.3*np.abs(F).max()
+            err = max(err, float(np.abs(v[s]/F[s] - 1.0).max()))
+            w += warn(d)
+    return dict(err=err, warnings=w)
+
+
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
     NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
@@ -3054,6 +3082,7 @@ TESTS = [  # name, function, in --quick
     ('advect_face', t_advect_face, False),
     ('x1_step', t_x1_step, False),
     ('x1_force', t_x1_force, False),
+    ('lat_force', t_lat_force, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),

@@ -383,6 +383,7 @@ Scheme options (in brackets the templates' values):
 - `face_xdonor_freeze` (4): the pass from which the donor form of the off-diagonal stress is held.
 - `closure_w_c0` (0.3), `closure_w_c1` (0.6): thresholds of the weight of the kinetic share.
 - `face_opacity_x1` (`harmonic`): the opacity of an inner x1 face, the distance-weighted harmonic mean of its cells; `arithmetic`: the two half cells' depths in a row, as in the radiation force. With `harmonic` the gas force of an opaque cell is low by 4 R/(1 + R)^2, R the opacity ratio of neighbouring cells (1.5: 4 %, 3: 25 %).
+- `face_pressure_lat` (`mean`): D E at the theta and phi faces of spherical polar in the cells' momentum, the plain mean of the two cells; `depth`: linear in optical depth, as at every x1 and Cartesian face. With `mean` a cell R times as opaque as its lateral neighbours takes (1 + R)/(2 R) of its lateral force chi F/c, the neighbours (1 + R)/2. Not on the cubed sphere yet (FATAL). Test `lat_force`.
 - `closure_ray_min`, `ray_cut_wait`, `ring_fuse`, `vet_gd_band_exact` (true: the raw global band sends only the values the sweep reads; bitwise to false): ray-sweep details.
 - `ray_cut_r` (0.003): the ray cut's trigger, a column's lowest cell with |grad S|/(chi S) >= this (SCHEME.md, where the rays start; the closure error below the cut is of the order of its square). 0.01 before 2026-11-26: a restart file that holds 0.01 keeps it, with a NOTE (name `ray_cut_r=0.003` to switch); one without the key takes 0.003, with a NOTE.
 

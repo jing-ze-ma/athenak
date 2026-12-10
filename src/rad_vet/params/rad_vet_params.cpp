@@ -505,6 +505,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
     }
     cln_foar = (fox == "arithmetic");
+    // face_pressure_lat: D E at the lateral faces of sp / cs (HrPi)
+    const std::string fpl = pin->GetOrAddString("rad_vet","face_pressure_lat","mean");
+    if (fpl != "mean" && fpl != "depth") {
+      RadVetFatal("<rad_vet>/face_pressure_lat = mean | depth");
+    }
+    cln_pld = (fpl == "depth");
+    if (cln_pld && pmy_pack->pmesh->use_cubed_sphere) {
+      RadVetFatal("<rad_vet>/face_pressure_lat = depth: not on the cubed sphere yet");
+    }
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
