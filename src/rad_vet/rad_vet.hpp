@@ -42,6 +42,7 @@ int ScOvOrder();   // STUDY (scfoot, sc_overlap.cpp)
 struct ScOvK {
   DvceArray1D<int> st, of;   // of: the entry's donor
   DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
+  Kokkos::View<int8_t*, DevMemSpace> ed;   // (code): some donor has remote reads
   bool o2 = false;
   KOKKOS_INLINE_FUNCTION
   Real Foot(const int c) const {
@@ -1528,7 +1529,8 @@ class RadiationVet {
   // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
   // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
-  void ScOvFoot(const bool inw, const int i, const int iu);   // STUDY (scfoot)
+  void ScOvFoot(const bool inw, const int i, const int iu, const int part,
+                const DevExeSpace &ex);   // STUDY (scfoot)
   void ScOvTable();
   void ScOvMark(const int p, const int t, const int stamp, const int ws, const int so);
   std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)

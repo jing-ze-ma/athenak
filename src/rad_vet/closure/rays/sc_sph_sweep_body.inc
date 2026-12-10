@@ -259,7 +259,8 @@
             int j1 = j0 + 1, k1 = (VET_VGD_SWEEP_SLAB && nx3b == 1) ? k0 : (k0 + 1);
             // interior launch: an item whose stencil reaches the band waits for it
             if (dfr && (k0 - xr_ < wb || k1 + xr_ >= wb + nx3b || j0 - xr_ < wb ||
-                        j1 + xr_ >= wb + nx2b)) {
+                        j1 + xr_ >= wb + nx2b ||
+                        (ovt_ && ovk_.ed(((m*nx3b + k - ks)*nx2b + j - js)*n + d)))) {
               dfd = true;
               return 0.0;
             }

@@ -80,7 +80,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto hp_ = vgd_hpol;
   auto wsd_ = vgd_wsd;
   const int c2w_ = indcs.nx2 + 2*wb;
-  const int xr_ = vgd_xr;   // reads beyond the 2x2 stencil (rad_vet.hpp)
+  // reads beyond the 2x2 stencil (rad_vet.hpp); STUDY (scfoot): the table's own, ScOvK::ed
+  const int xr_ = (ScOvOrder() > 0) ? 0 : vgd_xr;
   // Cartesian slab (ScSlabSelect, VET_VGD_SWEEP_SLAB): x1 plays r, constant foot offsets
   // per direction
   const int slbc_ = VET_VGD_SWEEP_SLAB ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)
@@ -583,7 +584,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_ &&
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs &&
                      (getenv("SCF_NOSPLIT") == nullptr);   // STUDY: its share
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
@@ -652,7 +653,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
-      if (ovt_ && (inw ? (l < n1 - 1) : (l > lc))) {ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));}
+      // STUDY (scfoot): the table's donors (the first shell of a pass has none); behind an
+      // interior launch those with remote reads, the others went with it
+      if (ovt_ && q > 0) {ScOvFoot(inw, i, inw ? (i + 1) : (i - 1), ppl ? 1 : 2, vgd_cur);}
       if (xffs) {
         // both cross-fade sets, one launch
         run_xff(i, l);
@@ -690,6 +693,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // lend it its slab)
         const int ln = inw ? (l - 1) : (l + 1);
         vgd_mid = [&, ln, lv]() {
+          if (ovt_) {ScOvFoot(inw, is + ln, i, 0, vgd_cur);}
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], is + ln,
                     ln, false, vgd_cur);
         };
@@ -699,6 +703,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           ScRingFlush();
           ego.Record(vgd_cur);
           ego.StreamWait(vgd_es2);
+          if (ovt_) {ScOvFoot(inw, is + ln, i, 0, vgd_es2);}
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], is + ln,
                     ln, false, vgd_es2);
           eint.Record(vgd_es2);
