@@ -677,10 +677,12 @@
  },
  "thin_share_moving": {
   "max": {
-   "df_slab": 0.0002,
-   "df_cs": 0.04,
+   "df_slab": 1e-06,
+   "df_cs": 0.001,
    "warnings_slab": 0,
-   "warnings_cs": 0
+   "warnings_slab_1": 0,
+   "warnings_cs": 0,
+   "warnings_cs_1": 0
   }
  },
  "bath_uniform": {

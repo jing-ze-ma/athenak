@@ -1802,10 +1802,9 @@ def t_thin_share_moving(c):
     """uniform light at rest with opaque moving gas and a thin share of 1/2 everywhere
     (closure_w_c0 = -1, c1 = 1), slab (v = 0.01 c, cell depth 100, 20 cycles) and cubed
     sphere (solid-body rotation about x: no L_z, so the rings' L_z return takes no part;
-    one cycle): F = (4/3) v E stays.  df: max |F - F_0|/max |F_0| of the cells' F (slab:
-    beta^2 = 1e-4 of it is the start's).  (The thin share's part of the F row had the
-    gas's a E twice: F up to 1.5 times F_0.)"""
-    w = {'rad_vet/closure_w_c0': -1, 'rad_vet/closure_w_c1': 1}
+    one cycle): F is that of a thin share of 1 (c0 = -2, c1 = -1), whose row is F = c E g
+    of the rays.  df: max |F - F_1|/max |F_1| of the cells' F at the end.  (The thin
+    share's part of the F row had the gas's a E twice: F up to 1.5 times F_1.)"""
     sl = {'rad_vet/kappa_p': 100/1.2, 'time/nlim': 20}
     cs = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
           'problem/e_amp': 0, 'problem/rad_eq_boost': 'true', 'problem/gas_temp': 0.05,
@@ -1814,12 +1813,14 @@ def t_thin_share_moving(c):
     out = {}
     for tag, deck, o in (('slab', 'rad_advect_uniform.athinput', sl),
                          ('cs', 'shell_cs.athinput', cs)):
-        d = c.run(deck, tag, dict(o, **w))
-        fs = vett.bins(d, 'vet')
-        a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
-                          for n in (1, 2, 3)]) for g in (fs[0], fs[-1])]
-        out['df_' + tag] = float(np.abs(b - a).max()/np.abs(a).max())
-        out['warnings_' + tag] = warn(d)
+        f = []
+        for n, w in (('', (-1, 1)), ('_1', (-2, -1))):
+            d = c.run(deck, tag + n, dict(o, **{'rad_vet/closure_w_c0': w[0],
+                                               'rad_vet/closure_w_c1': w[1]}))
+            b = [x for _, x in vett.read_blocks(vett.bins(d, 'vet')[-1])]
+            f.append(np.array([[x['vet_f%d' % q] for x in b] for q in (1, 2, 3)]))
+            out['warnings_' + tag + n] = warn(d)
+        out['df_' + tag] = float(np.abs(f[0] - f[1]).max()/np.abs(f[1]).max())
     return out
 
 
