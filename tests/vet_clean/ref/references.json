@@ -713,6 +713,11 @@
   "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 161280, "pairs": 472,
             "warnings": 0}
  },
+ "ray_foot_cut": {
+  "_about": "a ray cut that moves inward and outward, both feet, one MeshBlock along x1 and layers: ranks bitwise",
+  "equal": {"ranks": 0.0, "warnings": 0, "cuts": ["14>11", "0>11", "14>11", "0>11",
+                                                  "30>27", "0>27", "30>27", "0>27"]}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,

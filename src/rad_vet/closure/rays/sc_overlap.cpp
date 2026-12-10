@@ -61,17 +61,14 @@ static void ScOvPlace(const int z, int &K, int &J) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void ScOverlap::Ratios
-//! \brief the tables' ratios and every shell pair's tables and factors, from the radii r
-//! of all the mesh's shells alone; lev: the blocks' levels along x1, of n1 shells each;
-//! is, n1t: a block's first shell, its size with ghosts; dth: the finest cells' width,
-//! lf: the levels' widths in it (layers); sh: the blocks' shifts from their codes to
-//! their rows', nc: codes per table
+//! \fn double ScOverlap::Lattice
+//! \brief the tables' ratios lam from the radii r of all the mesh's shells, n1 per level;
+//! dth: the finest cells' width, lf: the levels' widths in it (layers).  Returns the
+//! lattice's step in 1/lam, 0 without one: a shell reads tables up to a step (times its
+//! lf) beyond its own ratio
 
-void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev,
-                       const int n1, const int is, const int n1t, const double dth,
-                       const std::vector<int> &lf, const std::vector<int> &sh,
-                       const int nc) {
+double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const double dth,
+                          const std::vector<int> &lf) {
   // the tables' ratios s of two shells' radii, for any radii: the mesh's own ones if
   // it has few (logarithmic shells: one), else 1 - s = 0, h, 2h, .. with h = .15 lateral
   // cells, .25 if no step is below .45 cells (offline: the error with slopes <= 1.05x the
@@ -79,7 +76,7 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
   // two ratios takes the straight line in s^2 (areas at fixed upper radius): the readers'
   // and the donors' sums, the turned light's too, are linear in s^2, so both stay exact,
   // and the weights >= 0
-  const int nmb = static_cast<int>(lev.size()), ie = static_cast<int>(r.size()) - 1;
+  const int ie = static_cast<int>(r.size()) - 1;
   auto rt = [&](const int i) {return r[i+1]/r[i];};
   auto same = [](const double u, const double v) {return fabs(u/v - 1.0) <= 1.0e-13;};
   std::vector<double> own;
@@ -105,7 +102,22 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
   lat = (static_cast<int>(own.size()) > nl);
   for (int a = 0; lat && a < nl; ++a) {lam.push_back(1.0/(1.0 - a*hs));}
   if (!lat) {lam = own;}
-  const int nk = static_cast<int>(lam.size());
+  return lat ? hs : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOverlap::Ratios
+//! \brief Lattice's ratios and every shell pair's tables and factors; lev: the blocks'
+//! levels along x1; is, n1t: a block's first shell, its size with ghosts; sh: the blocks'
+//! shifts from their codes to their rows', nc: codes per table
+
+void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev,
+                       const int n1, const int is, const int n1t, const double dth,
+                       const std::vector<int> &lf, const std::vector<int> &sh,
+                       const int nc) {
+  const double hs = Lattice(r, n1, dth, lf);
+  const int nmb = static_cast<int>(lev.size()), ie = static_cast<int>(r.size()) - 1;
+  const int nk = static_cast<int>(lam.size()), nl = nk;
   use.assign((r.size()/n1)*nk, 0);
   for (int p = 0; p < 2; ++p) {
     Kokkos::realloc(na[p], nmb, n1t, 2);
@@ -116,10 +128,10 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
       const int lv = g/n1, i = is + g % n1, u = p ? (g - 1) : g;
       if (u < 0 || u >= ie) {continue;}   // (a pass's first shell)
       if (lf[u/n1] != lf[(u + 1)/n1]) {continue;}   // (an interface: Layers)
-      const double l = rt(u), s = 1.0/l;
+      const double l = r[u+1]/r[u], s = 1.0/l;
       const int f = lf[lv];
       int a = lat ? f*std::min(static_cast<int>((1.0 - s)/(f*hs)), (nl - 1)/f - 1) : 0;
-      while (!lat && a < nk && !same(lam[a], l)) {++a;}
+      while (!lat && a < nk && !(fabs(lam[a]/l - 1.0) <= 1.0e-13)) {++a;}
       if (a == nk) {ScFatal("ray_foot: a pair of shells without a table");}
       const double sa = 1.0/lam[a], sb = lat ? 1.0/lam[a+f] : 0.0;
       const double b = lat ? (sa*sa - s*s)/(sa*sa - sb*sb) : 0.0;

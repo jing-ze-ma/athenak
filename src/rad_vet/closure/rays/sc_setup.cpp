@@ -35,6 +35,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -485,6 +486,13 @@ void RadiationVet::ScInit() {
       }
     }
     if (rring) {VetRotSet(vsc_beta);}
+    // ray_foot = overlap: a shell also reads the table of the lattice's next ratio
+    double hs = 0.0;
+    if (vgd_foot && !slb && vgd_nb1 == 1) {   // (else every shell has the full band)
+      std::vector<double> r1;
+      for (int l = indcs.is; l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
+      hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
+    }
     // pass 1: the raw band, where pass 0's exact lists would clamp
     for (int pass = 0; pass < 2; ++pass) {
       int nmax = vgd_raw ? std::numeric_limits<int>::max()
@@ -507,14 +515,14 @@ void RadiationVet::ScInit() {
         const bool lo = (xf_h(m) & 1), hi = (xf_h(m) & 2);
         for (int l = indcs.is; l <= indcs.ie; ++l) {
           const double r = x1v_h(m,l);
-          const double rlo = (l > indcs.is || !lo) ? x1v_h(m,l-1) : x1f_h(m,l);
+          const double rlo = ((l > indcs.is || !lo) ? x1v_h(m,l-1) : x1f_h(m,l)) - hs*r;
           const bool up = (l < indcs.ie || !hi);
           // inward-pass halo of shell s serves (a) and (c), the outward-pass halo (b);
           // slab: the x1 chords to the shells below and above
           const double ain = slb ? (r - rlo)
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
-          const double aout = !up ? 0.0 : slb ? (x1v_h(m,l+1) - r)
-                                      : std::sqrt(x1v_h(m,l+1)*x1v_h(m,l+1) - r*r);
+          const double rup = up ? x1v_h(m,l+1) : r, rd = r - hs*rup;
+          const double aout = !up ? 0.0 : slb ? (rup - r) : std::sqrt(rup*rup - rd*rd);
           auto cells = [&](const double a) {
             return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
           };

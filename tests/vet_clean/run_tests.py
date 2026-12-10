@@ -1912,6 +1912,43 @@ def t_ray_foot_layers(c):
     return out
 
 
+def t_ray_foot_cut(c):
+    """a ray cut that moves inward | outward (stored cut above | below the wanted one,
+    ray_cut_wait = 0), 2 x 2 MeshBlocks on 1 | 4 ranks, ray_foot = overlap | corners:
+    thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
+    ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
+    shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
+    o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
+                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2})
+    half = 0.048
+    thin = dict(o, **{
+        'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+        'meshblock/nx2': 8, 'meshblock/nx3': 8, 'mesh/use_grid_stretch_r': 'false',
+        'mesh/x1max': 1.05, 'mesh/x2min': 0.5*np.pi - half,
+        'mesh/x2max': 0.5*np.pi + half, 'mesh/x3max': 2.0*half, 'problem/r0': 1.025,
+        'problem/width': 0.01, 'rad_vet/kappa_s': 6.4})
+    lay = dict(o, **{
+        'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
+        'meshblock/nx1': 8, 'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/x1max': 2.0,
+        'mesh/f_stretch_r': -np.log(2.0), 'problem/r0': 1.5, 'mesh/layer_x1': '1.25:1.75',
+        'rad_vet/kappa_s': 0.5})
+    out, runs = dict(ranks=0.0, cuts=[]), []
+    for tag, d, top in (('thin', thin, 14), ('lay', lay, 30)):
+        for foot in ('overlap', 'corners'):
+            for now in (top, 0):
+                a, b = (c.run('shell_sp.athinput', '%s_%s%d_np%d' % (tag, foot, now, n),
+                              dict(d, **{'rad_vet/ray_foot': foot,
+                                         'rad_vet/ray_cut_now': now}), ranks=n)
+                        for n in (1, 4))
+                out['ranks'] = max(out['ranks'], vett.compare_dirs(a, b)[1])
+                out['cuts'].append('%s>%s' % re.search(
+                    r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
+                    open(os.path.join(b, 'run.log')).read()).groups())
+                runs += [a, b]
+    out['warnings'] = warn(*runs)
+    return out
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -3746,6 +3783,7 @@ TESTS = [  # name, function, in --quick
     ('ray_foot', t_ray_foot, True),
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
+    ('ray_foot_cut', t_ray_foot_cut, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

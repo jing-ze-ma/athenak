@@ -188,6 +188,8 @@ struct ScOverlap {
   DvceArray2D<Real> v5;                   // (donor, 0..4): it and its neighbours
   void Layers(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
               const int is, const std::vector<int> &sh, const int nc);
+  double Lattice(const std::vector<double> &r, const int n1, const double dth,
+                 const std::vector<int> &lf);
   void Ratios(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
               const int is, const int n1t, const double dth, const std::vector<int> &lf,
               const std::vector<int> &sh, const int nc);
