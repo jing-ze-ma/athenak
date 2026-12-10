@@ -30,10 +30,13 @@ def force(E): # periodic in phi assumed; theta edges dropped
     fp=-(np.roll(E,-1,0)-np.roll(E,1,0))/(2*(ph[1]-ph[0])*r*np.sin(th)[:,None])/3/rho
     ft=np.zeros_like(E); ft[:,1:-1]=-(E[:,2:]-E[:,:-2])/(2*(th[1]-th[0])*r)/3/rho[:,1:-1]
     return np.array([ft,fp])[:,1:-1,2:-2]/g
-FA,FB=G(A,'vet_e'),G(B,'vet_e'); n=min(len(FA),len(FB)); V=0.; T0=None; S=[]; rms=lambda x:np.sqrt((x**2).mean())
+def side(E): # one-sided differences (sees noise that alternates from cell to cell): the larger of a cell's two faces, theta and phi
+    p=np.diff(E,axis=0)/((ph[1]-ph[0])*r*np.sin(th)[:,None]); t=np.diff(E,axis=1)/((th[1]-th[0])*r); R=3*rho[1:-1,2:-2]*g
+    return np.array([np.maximum(abs(t[1:-1,2:-1]),abs(t[1:-1,1:-2])),np.maximum(abs(p[1:]),abs(p[:-1]))[:,2:-2]])/R
+FA,FB=G(A,'vet_e'),G(B,'vet_e'); n=min(len(FA),len(FB)); V=0.; SD={}; T0=None; S=[]; rms=lambda x:np.sqrt((x**2).mean())
 def one(i):
     a,_,ta=rd(FA[i]); b,_,tb=rd(FB[i]); a=list(a.values())[0]; b=list(b.values())[0]; assert abs(ta-tb)<1e-4*max(tb,1)
-    return force(a-b),(a/b-1)[1:-1,2:-2],force(b),tb
+    o=side(a-b); SD[i]=[(rms(o[...,z]),o[...,z].max()) for *_,z in Bn]; return force(a-b),(a/b-1)[1:-1,2:-2],force(b),tb
 with TP(6) as ex:
     for q,(f,de,fr,t) in enumerate(ex.map(one,range(n))):
         dt=0 if T0 is None else t-T0; T0=t; V=V+f*g*dt; FR=fr
@@ -45,5 +48,8 @@ for m,(lo,hi,i) in enumerate(Bn):
     dv=np.array([c(wA,x)-c(wB,x) for x in ('vely','velz')])[...,i]; rv=np.array([c(wB,x)-c(w0,x) for x in ('vely','velz')])[...,i]; gi=g[i]
     print('tau %g-%g shells %d-%d: dE/E rms %.1e | false a/g rms(cyc>=12) %.2e largest %.2e (last cyc %.2e) | v/cycle rms %.2e cm/s | sum v: rms %.2e largest %.2e at end, slope %.2f (5-20) %.2f (20-) | real: E-force/g rms %.2e largest %.2e, gas dv/T/g rms %.2e | GAS dv A-B rms %.2e largest %.2e cm/s = /T/g rms %.2e largest %.2e; real dv rms %.2e'%(lo,hi,i[0],i[-1],rms(s[k,4]),rms(s[k,0]),s[k,1].max(),s[-1,1],rms(s[k,0])*gi.mean()*np.diff(t).mean(),s[-1,2],s[-1,3],sl[0],sl[1],rms(FR[...,i]),abs(FR[...,i]).max(),rms(rv/gi)/tB,rms(dv),abs(dv).max(),rms(dv/gi)/tB,abs(dv/gi).max()/tB,rms(rv)))
 fa=rd(G(A,'vet_face')[-1])[0]; fb=rd(G(B,'vet_face')[-1])[0]; e=list(rd(FB[-1])[0].values())[0]
+LF=force(list(rd(FA[-1])[0].values())[0]-e)
+for lo,hi,i in Bn:
+    u=np.array([.34*(fa[k]-fb[k])[1:-1,2:-2]/2.99792e10/g for k in ('vet_fx2','vet_fx3')])[...,i]; v=LF[...,i]; print('  LAST CYCLE tau %g-%g: false force rms/g from grad E %.2e, from the dumped lateral flux (kappa .34) %.2e, ratio %.2f %s'%(lo,hi,rms(v),rms(u),rms(v)/max(rms(u),1e-99),'' if .7<rms(v)/max(rms(u),1e-99)<1.3 else 'ESTIMATE ONLY'))
 print('face: fx1/E at i=330 %.3e'%(fb['vet_fx1'][...,330]/e[...,330]).mean())
 for lo,hi,i in Bn: print('  last-cycle face flux, tau %g-%g: |d fx2|,|d fx3| rms over |fx1| mean %.2e, real %.2e'%(lo,hi,np.sqrt(((fa['vet_fx2']-fb['vet_fx2'])[...,i]**2+(fa['vet_fx3']-fb['vet_fx3'])[...,i]**2).mean()/2)/abs(fb['vet_fx1'][...,i]).mean(),np.sqrt((fb['vet_fx2'][...,i]**2+fb['vet_fx3'][...,i]**2).mean()/2)/abs(fb['vet_fx1'][...,i]).mean()))

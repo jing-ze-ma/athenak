@@ -18,11 +18,13 @@ If only one pair fits, take 1 and 2. All on the same GPU type. Keep bin/ (about 
 Control: both must print `start dumps equal True`.
 
 **RULE, before the runs, for the pair, in each of the four ranges of tau (.01-.1, .1-1, 1-10, 10-30):**
-- force: largest false lateral force in ANY cycle (push2.py, `largest a/g ALL cycles`) < 1e-3 g;
-- averages out: slope of the summed velocity over cycles 20-61 (push.py, the `(20-)` slope) <= .5.
+- force: largest false lateral force in ANY cycle < 1e-3 g, the larger of central and one-sided differences (push2.py, `JUDGED`);
+- averages out: slope of the summed velocity over cycles 20-61 (push.py, the `(20-)` slope) <= .5. A pure random walk has .5, so a narrow miss is a miss by this rule but does not prove a steady push; push2.py's `rms v over a random walk of the same kicks` is shown beside it, not judged.
 
 The slope over cycles 5-20 is the start transient: shown, not judged. The old flux is shown beside it and not judged.
 
-**For orientation, today's flux with the new stop** (Raven, one pair): largest 9.1e-4 | 5.4e-4 | 1.4e-4 | 4.5e-7 g; slopes .13 | .76 | -.14 | .16, so missed at tau .1-1.
+The force is -grad E/(3 rho), an ESTIMATE; push.py compares it with the dumped lateral flux in the last cycle and marks ranges that differ by more than 30 %. The edge rows in theta and phi are left out.
+
+**For orientation, today's flux with the new stop** (Raven, one pair): largest, judged that way, 2.0e-3 | 9.1e-4 | 1.7e-4 | 1.2e-6 g, so missed at tau .01-.1; slopes .13 | .76 | -.14 | .16, so missed at tau .1-1 too.
 
 Please send the full output of the four commands.

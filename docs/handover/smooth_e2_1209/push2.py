@@ -30,10 +30,13 @@ def force(E): # periodic in phi assumed; theta edges dropped
     fp=-(np.roll(E,-1,0)-np.roll(E,1,0))/(2*(ph[1]-ph[0])*r*np.sin(th)[:,None])/3/rho
     ft=np.zeros_like(E); ft[:,1:-1]=-(E[:,2:]-E[:,:-2])/(2*(th[1]-th[0])*r)/3/rho[:,1:-1]
     return np.array([ft,fp])[:,1:-1,2:-2]/g
-FA,FB=G(A,'vet_e'),G(B,'vet_e'); n=min(len(FA),len(FB)); V=0.; LQ=[]; LC=[]; T0=None; S=[]; rms=lambda x:np.sqrt((x**2).mean())
+def side(E): # one-sided differences (sees noise that alternates from cell to cell): the larger of a cell's two faces, theta and phi
+    p=np.diff(E,axis=0)/((ph[1]-ph[0])*r*np.sin(th)[:,None]); t=np.diff(E,axis=1)/((th[1]-th[0])*r); R=3*rho[1:-1,2:-2]*g
+    return np.array([np.maximum(abs(t[1:-1,2:-1]),abs(t[1:-1,1:-2])),np.maximum(abs(p[1:]),abs(p[:-1]))[:,2:-2]])/R
+FA,FB=G(A,'vet_e'),G(B,'vet_e'); n=min(len(FA),len(FB)); V=0.; SD={}; LQ=[]; LC=[]; T0=None; S=[]; rms=lambda x:np.sqrt((x**2).mean())
 def one(i):
     a,_,ta=rd(FA[i]); b,_,tb=rd(FB[i]); a=list(a.values())[0]; b=list(b.values())[0]; assert abs(ta-tb)<1e-4*max(tb,1)
-    return force(a-b),(a/b-1)[1:-1,2:-2],force(b),tb
+    o=side(a-b); SD[i]=[(rms(o[...,z]),o[...,z].max()) for *_,z in Bn]; return force(a-b),(a/b-1)[1:-1,2:-2],force(b),tb
 with TP(6) as ex:
     for q,(f,de,fr,t) in enumerate(ex.map(one,range(n))):
         dt=0 if T0 is None else t-T0; T0=t; V=V+f*g*dt; FR=fr; Q=q and np.array([((f*g*dt)[...,i]**2).mean() for *_,i in Bn]); C1=[float((f[...,i]*P[...,i]).mean()/max(1e-99,np.sqrt((f[...,i]**2).mean()*(P[...,i]**2).mean()))) for *_,i in Bn] if q else None; P=f; LQ.append(Q); LC.append(C1)
@@ -42,4 +45,5 @@ with TP(6) as ex:
 for m,(lo,hi,i) in enumerate(Bn):
     s=np.array([x[m+1] for x in S]); q=np.array([0*LQ[1][m]]+[z[m] for z in LQ[1:]]); cq=np.sqrt(np.cumsum(q)); v=np.sort((V[...,i]**2).ravel())[::-1]; h=n//2
     print('tau %g-%g: largest a/g ALL cycles %.2e at cycle %d; cycles > 1e-3: %s | rms v over a random walk of the same kicks at cycle 10 20 30 40 50 last: %s | kick correlation with the cycle before, median (>=12) %.2f | share of v^2 in the top 10 | 100 of %d values %.2f %.2f'%(lo,hi,s[:,1].max(),s[:,1].argmax(),np.where(s[:,1]>1e-3)[0].tolist(),' '.join('%.2f'%(s[k,2]/max(cq[k],1e-99)) for k in (10,20,30,40,50,n-1)),np.median([z[m] for z in LC[12:]]),v.size,v[:10].sum()/v.sum(),v[:100].sum()/v.sum()))
+    z=np.array([SD[k][m] for k in range(n)]); print('   ONE-SIDED: largest a/g ALL cycles %.2e at cycle %d, rms (>=12) %.2e | JUDGED, larger of the two: %.2e'%(z[:,1].max(),z[:,1].argmax(),rms(z[12:,0]),max(z[:,1].max(),s[:,1].max())))
     print('   rms v:',' '.join('%.1e'%x for x in s[::4,2]),'\n   largest a/g:',' '.join('%.0e'%x for x in s[:,1]))
