@@ -55,9 +55,9 @@ void RadiationVet::ScSource() {
   int ws = vgd_w;
   if (vgd_nb1 > 1) {
     ScCutSet();
-    vgd_csgate.resize(pmy_pack->nmb_thispack);
-    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
-      vgd_csgate[m] = (vgd_lcl[vgd_x1lv[m]] < indcs.nx1) ? 1 : 0;
+    vgd_csgate.resize(vgd_nb1);
+    for (int lv = 0; lv < vgd_nb1; ++lv) {
+      vgd_csgate[lv] = (vgd_lcl[lv] < indcs.nx1) ? 1 : 0;
     }
     if (static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && vgd_thvac == 0) {
       ws = 0;

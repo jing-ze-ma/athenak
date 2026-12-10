@@ -1238,7 +1238,7 @@ class RadiationVet {
   void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
                 const int ws = -1);
   // several x1 levels and the ray cut: the source band of the swept levels' blocks only,
-  // vgd_csgate[m] (empty: every block); ScCsGate: the kept entries of ScCsHalo's lists
+  // vgd_csgate[x1 level] (empty: all); ScCsGate: the kept entries of ScCsHalo's lists
   struct ScCsGate {
     std::vector<char> need;
     int wq = -2;
