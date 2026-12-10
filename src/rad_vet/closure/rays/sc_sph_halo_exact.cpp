@@ -610,10 +610,10 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
                  mkf);
         });
-        // the overlap table's reads: the shell before, turned light (not on the first
-        // outward shell, which keeps the corners)
-        for (int t = 0; vgd_foot && (inwr || lr > lcut) && t < 2; ++t) {
-          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {ScOvMark(pr, t, stamp, ws, s);}
+        for (int t = 0; vgd_foot && t < 2; ++t) {   // (the shell before, turned light)
+          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {
+            ScOvMark(pr, t, ir, stamp, ws, s);
+          }
         }
       };
       if (inw) {

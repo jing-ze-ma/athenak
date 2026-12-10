@@ -1766,8 +1766,8 @@ def t_ray_foot(c):
     2 MeshBlocks on 1 | 4 ranks; restart: 8 cycles against 4 + 4; uniform: max |E - 1|
     between two baths of E = 1; full, far: the donors whose light is read in full, and
     those farther from the walls than the table's reach (a number of the geometry: a
-    donor that loses light lowers full); fatal: shells that are not logarithmic, and theta
-    walls, stop with an error."""
+    donor that loses light lowers full); any: radii at equal steps (a lattice of tables),
+    one MeshBlock against 2 along x1 on 2 ranks; fatal: theta walls stop with an error."""
     o = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
          'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
          'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
@@ -1783,26 +1783,29 @@ def t_ray_foot(c):
     a = os.path.join(c.dir, 'straight')
     b, q = (c.run('shell_sp.athinput', 'ranks%d' % n, four, ranks=n) for n in (1, 4))
     u = c.run('bath_uniform.athinput', 'bath', bath)
-    light = np.array([m for d in (a, b, q) for m in re.findall(
+    even = dict(shell, **{'mesh/use_grid_stretch_r': 'false', 'mesh/layout_tile_x1': 16})
+    e, f = (c.run('shell_sp.athinput', 'any%d' % n, dict(even, **{
+        'meshblock/nx1': 32//n}), ranks=n) for n in (1, 2))
+    light = np.array([m for d in (a, b, q, e, f) for m in re.findall(
         r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*guard \(all sweeps\) (\S+)',
         open(os.path.join(d, 'run.log')).read())], dtype=float)
     out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()),
-               ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u),
+               ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u, e, f),
+               any=vett.compare_dirs(e, f)[1],
                uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
                            for f in vett.bins(u, 'vet') for _, x in vett.read_blocks(f)))
     out['full'], out['far'] = (int(x) for x in re.search(
-        r'donors read in full (\d+) of .* walls (\d+),',
+        r'donors read in full (\d+) of .* mesh (\d+),',
         open(os.path.join(a, 'run.log')).read()).groups())
     am = am_budget(a, 'sp')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    for tag, w in (('shells', {'mesh/use_grid_stretch_r': 'false'}),
-                   ('walls', {'mesh/ix2_bc': 'reflect', 'mesh/ox2_bc': 'reflect'})):
-        try:
-            c.run('shell_sp.athinput', tag, dict(shell, **w))
-            out['fatal_' + tag] = 0
-        except RuntimeError:
-            log = open(os.path.join(c.dir, tag, 'run.log')).read()
-            out['fatal_' + tag] = int('FATAL' in log and 'ray_foot = overlap' in log)
+    try:
+        c.run('shell_sp.athinput', 'walls', dict(shell, **{'mesh/ix2_bc': 'reflect',
+                                                         'mesh/ox2_bc': 'reflect'}))
+        out['fatal_walls'] = 0
+    except RuntimeError:
+        log = open(os.path.join(c.dir, 'walls', 'run.log')).read()
+        out['fatal_walls'] = int('FATAL' in log and 'ray_foot = overlap' in log)
     return out
 
 

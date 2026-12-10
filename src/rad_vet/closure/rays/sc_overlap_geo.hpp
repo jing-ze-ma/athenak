@@ -121,8 +121,8 @@ struct Hit {int k, j; Poly p; Ldb a, x, y;};
 // the facets of branch s (1 out, 0 in) on radius r over polygon c about (ox, oy)
 inline void Over(const Facets &g, const Poly &c, const Ldb r, const int s, const Ldb ox,
                  const Ldb oy, const int wide, std::vector<Hit> &H) {
-  static std::vector<int> st, mark;
-  static int stamp = 0;
+  thread_local std::vector<int> st, mark;
+  thread_local int stamp = 0;
   const int c2 = g.n2 + 2*g.w;
   if (mark.size() != static_cast<size_t>(c2*(g.n3 + 2*g.w))) {
     mark.assign(c2*(g.n3 + 2*g.w), 0);
@@ -192,7 +192,7 @@ struct OvEnt {int t, k, j; double a, mj, mk;};
 // A the facet's area, nwide the searches that had to be widened
 inline Ldb Row(const Facets &gc, const Facets &gu, const int k, const int j, const int p,
                const Ldb rc, const Ldb ru, std::vector<OvEnt> &R, Ldb &A, int &nwide) {
-  static std::vector<Hit> H, U;
+  thread_local std::vector<Hit> H, U;
   Ldb ox, oy, ax, ay, sum = 0.0;
   gc.Cen(k, j, rc, ox, oy);
   const Poly f = gc.Tile(k, j, rc, ox, oy);
