@@ -1,0 +1,11 @@
+2026-12-10 10:39:06 t0 start 55d33b60 hpc-sm-02-11 [time/nlim=29660 job/final_restart=false]
+2026-12-10 10:39:44 t0 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 [Number of parallel ranks = 4] elapsed=2.366903e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+2026-12-10 10:39:45 t1 start 55d33b60 hpc-sm-02-11 [time/nlim=29660 job/final_restart=false rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 10:40:23 t1 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 [Number of parallel ranks = 4] elapsed=2.371160e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+2026-12-10 10:40:23 try COMPLETE
+2026-12-10 10:41:27 b0 start 55d33b60 hpc-sm-02-09 [job/final_restart=false]
+2026-12-10 10:47:28 b0 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 [Number of parallel ranks = 4] elapsed=3.504501e+02 cycle=29957 time=4.974145e+06 dt=1.667579e+02
+2026-12-10 10:47:29 b1 start 55d33b60 hpc-sm-02-09 [rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 10:55:13 b1 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 [Number of parallel ranks = 4] elapsed=4.542641e+02 cycle=29957 time=4.974145e+06 dt=1.667579e+02
+2026-12-10 10:55:13 arms COMPLETE
+2026-12-10 10:55:51 READ arms

@@ -1,0 +1,6 @@
+production cycle 0 faces >= 3 beside <= .1: r 549 theta 13 phi 7 | outward r faces in shells (148, 163) | >= 10 beside <= 1, r 367
+t0 cycle 3 faces >= 3 beside <= .1: r 214 theta 4 phi 2 | outward r faces in shells (148, 163) | >= 10 beside <= 1, r 59
+b0 cycle 120 faces >= 3 beside <= .1: r 11 theta 1 phi 2 | outward r faces in shells (151, 162) | >= 10 beside <= 1, r 7
+b0 cycle 300 faces >= 3 beside <= .1: r 23 theta 2 phi 2 | outward r faces in shells (152, 162) | >= 10 beside <= 1, r 25
+b1 cycle 120 faces >= 3 beside <= .1: r 6 theta 1 phi 1 | outward r faces in shells (151, 162) | >= 10 beside <= 1, r 6
+b1 cycle 300 faces >= 3 beside <= .1: r 17 theta 2 phi 2 | outward r faces in shells (152, 159) | >= 10 beside <= 1, r 24
