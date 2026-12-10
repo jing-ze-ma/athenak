@@ -1,0 +1,29 @@
+fsd1 cycles from | period-3 amplitude of ln E largest, rms | period-2 largest | where
+   161 6.13e-04 1.12e-05 2.50e-04 (19, 253, 421)
+   173 1.54e-03 2.43e-05 1.11e-03 (19, 252, 421)
+   185 5.78e-03 8.91e-05 3.22e-03 (19, 252, 421)
+   197 5.37e-03 1.81e-04 5.03e-03 (19, 253, 421)
+   209 7.03e-03 2.95e-04 3.33e-03 (18, 253, 421)
+   221 1.22e-02 4.62e-04 1.55e-03 (18, 254, 422)
+   233 2.53e-02 9.23e-04 1.67e-03 (18, 254, 422)
+   245 2.58e-02 1.01e-03 1.32e-03 (18, 254, 422)
+   257 2.54e-02 9.40e-04 1.60e-03 (18, 254, 422)
+   269 2.77e-02 1.06e-03 2.40e-03 (18, 254, 422)
+   281 3.05e-02 1.27e-03 3.01e-03 (17, 255, 423)
+   growth of the rms over cycles 161-215: factor 2.04 per 10 cycles
+   growth of the rms over cycles 215-300: factor 1.14 per 10 cycles
+now1 cycles from | period-3 amplitude of ln E largest, rms | period-2 largest | where
+   161 2.70e-05 2.94e-06 4.84e-05 (25, 249, 411)
+   173 3.06e-05 2.78e-06 1.41e-05 (28, 250, 406)
+   185 2.14e-05 1.43e-06 8.66e-06 (19, 253, 421)
+   197 5.50e-05 2.26e-06 4.58e-05 (19, 253, 421)
+   209 3.45e-04 8.69e-06 4.69e-05 (18, 254, 421)
+   221 1.93e-04 6.15e-06 6.00e-05 (18, 254, 422)
+   233 1.77e-04 5.84e-06 5.92e-05 (18, 254, 421)
+   245 2.04e-04 1.26e-05 1.17e-04 (17, 0, 422)
+   257 6.76e-04 3.56e-05 8.13e-05 (17, 0, 422)
+   269 5.40e-04 2.91e-05 1.30e-04 (17, 0, 422)
+   281 2.50e-04 1.10e-05 1.79e-04 (18, 253, 422)
+   growth of the rms over cycles 161-215: factor 1.18 per 10 cycles
+   growth of the rms over cycles 215-300: factor 1.23 per 10 cycles
+same pattern? correlation of the two amplitude maps, last window: 0.77; fsd1 cycles ~197 against now1 last: 0.80
