@@ -407,46 +407,33 @@ def t_layer_spin(c, add=None):
 
 
 def t_layer_limits(c):
-    """layer_spin's star with flux_cone's noise, 10 cycles, layer_f 2:1:2 and 1:2:1: the
-    positivity limiter time2_face_fct acts on both sides of the 2:1 interfaces, and every
-    cell it limits keeps E >= 0.1 E^n (emptied, left = 0; a slope in R's ghosts, a lost mark
-    or a coarse face's net outflow: 2 and 7 cells, min E/E^n -0.11).  4 ranks, a forced
-    dt_retry (factor 1) and 2 cycles + a restart bitwise; no CLEAN WARNING."""
-    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
-         'hydro/merge_lat_diag': None, 'problem/star_ic_profile_seed_group': 'false',
-         'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
-         'rad_vet/advect_face': 'hydro', 'rad_vet/face_opacity_x1': 'arithmetic',
-         'mesh/layer_rows': '1:2:1', 'mesh/layer_x1': '2.43495e12:4.52205e12',
-         'meshblock/nx1': 64, 'meshblock/nx2': 4, 'meshblock/nx3': 4,
-         'mesh/layout_tile': 4, 'mesh/layout_tile_x1': 64, 'time/nlim': 10,
-         'output2/dcycle': 1, 'output3/dcycle': 1}
-    out = dict(limited=1e30, left=0, emptied=0, maxdiff_ranks=0.0, maxdiff_retry=0.0,
-               maxdiff_restart=0.0, warnings=0)
+    """the positivity limiters WbFct (w_) and Time2FaceFct (t_) on 50 draws of random face
+    energy fluxes (vet_test = limiter; 3-D spherical, layer_f 2:1:2 and 1:2:1), every cell
+    above its floor without them: the cells that end below it (below), the limited cells at
+    the fine and the coarse side of the 1:2 interfaces (limited: the smaller number), the
+    energy made over that moved (made), 4 ranks vs 1 by the bits of every E (ranks).  A
+    slope in the fine ghosts of R, a coarse cell not looked at again after a fine
+    neighbour's R fell, or only the net outflow of a coarse face: below > 0 for each."""
+    o = {'problem/vet_test': 'limiter', 'time/nlim': 2, 'mesh/nx2': 16, 'mesh/nx3': 16,
+         'meshblock/nx1': 12, 'meshblock/nx2': 4, 'meshblock/nx3': 4,
+         'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/layout_tile_x1': 0,
+         'mesh/layer_x1': '1.25:1.75', 'hydro/dfloor_flux_limit': 'false',
+         'hydro/wellbalance_static': 'false', 'hydro/wellbalance_static_reconst': 'false'}
+    out = dict(ranks=0)
     for lf in ('2:1:2', '1:2:1'):
-        o['mesh/layer_f'], n = lf, 'f' + lf.replace(':', '')
-        a = star_run(c, n, o)
-        b = star_run(c, n + '_np4', o, ranks=4)
-        t = star_run(c, n + '_retry', dict(o, **{'time/dt_retry_force_cycle': 3,
-                                                  'time/dt_retry_force_fac': 1.0}))
-        r = star_run(c, n + '_rst', dict(o, **{'time/nlim': 2, 'output9/file_type': 'rst',
-                                                'output9/dcycle': 2}))
-        rst = sorted(vett.glob_rst(r))[-1]
-        for f in vett.bins(r) + vett.hsts(r):
-            os.remove(f)
-        star_run(c, n + '_rst', {'time/nlim': 10}, restart=os.path.relpath(rst, r))
-        for f in vett.glob_rst(r):
-            os.remove(f)
-        for k, d in (('ranks', b), ('retry', t), ('restart', r)):
-            out['maxdiff_' + k] = max(out['maxdiff_' + k],
-                                      vett.compare_dirs(a, d, last_only=(d == r))[1])
-        log = open(os.path.join(a, 'run.log')).read()
-        v = [float(q) for q in re.search(r'limited cells=(\S+) .*left \(Q<=0\)=(\S+) '
-                                         r'emptied \(.*?\) cells=(\S+)', log).groups()]
-        out['limited'] = min(out['limited'], v[0])
-        out['left'] += v[1]
-        out['emptied'] += v[2]
-        out['warnings'] += sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                               for d in (a, b, t, r))
+        v = []
+        for n in (1, 4):
+            d = c.run('rhse_sp.athinput', 'f%s_np%d' % (lf.replace(':', ''), n),
+                      dict(o, **{'mesh/layer_f': lf}), ranks=n)
+            v.append(re.findall(r'LIMITER (\w).* below (\S+) (\S+) (\S+) limited (\S+) '
+                                r'(\S+) .* made (\S+) bits (\S+)',
+                                open(os.path.join(d, 'run.log')).read()))
+        out['ranks'] += sum(a[7] != b[7] for a, b in zip(*v)) + (len(v[1]) != 2)
+        for q in v[0]:
+            k, x = q[0].lower() + '_', [float(y) for y in q[1:7]]
+            out[k + 'below'] = out.get(k + 'below', 0) + sum(x[:3])
+            out[k + 'limited'] = min(out.get(k + 'limited', 1e30), x[3], x[4])
+            out[k + 'made'] = max(out.get(k + 'made', 0.0), abs(x[5]))
     return out
 
 
@@ -3373,7 +3360,7 @@ def main():
         sel = [t for t in sel if t[0] not in
                ('star_smoke', 'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                 'ray_cut_slab', 'wb_star', 'mlt_time')]
-    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab'):
+    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab', 'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)
             sel = [t for t in sel if t[0] != n]
