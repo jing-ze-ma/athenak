@@ -2158,6 +2158,7 @@ def t_key_fatal(c):
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views'),
             ('lzstar_cart', 'wave_cart', {'rad_vet/lz_return': 'star'}, 'lz_return'),
+            ('lzstream_cs', 'shell_cs', {'rad_vet/lz_return': 'ring_stream'}, 'lz_return'),
             ('lzstar_nofb', 'shell_sp', {'rad_vet/lz_return': 'star',
                                          'rad_vet/gas_feedback': 'false'}, 'lz_return')):
         out[t] = 0
@@ -2999,7 +3000,8 @@ def t_lz_return(c):
     moved = 1 where the NOTE of cycle 10 has a rate other than 0.
     _cone: thinner gas and a narrower thin share, so that flux_cone cuts other cells of the
     same shells (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
-    drifts with both.
+    drifts with both.  st, st_lay: ring_stream on the sp shell and over 2:1 layers (these on
+    1 and 4 ranks and from a restart: st_maxdiff).
     The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
     cuts (ring: 3e4)."""
     k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
@@ -3024,6 +3026,16 @@ def t_lz_return(c):
         out[n + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
         if n.endswith('_cone'):
             out.update({n + '_cut': cone_cuts(logs[-1]), n + '_fmax': cone_max(d, 10.0)})
+    st = dict(k, **{'rad_vet/lz_return': 'ring_stream'})
+    ly = dict(st, **dict(lay, **{'meshblock/nx2': 8, 'meshblock/nx3': 8,
+                                 'output9/file_type': 'rst', 'output9/dcycle': 6}))
+    for n, o in (('st', st), ('st_lay', ly)):
+        d = c.run('shell_sp.athinput', n, o)
+        out.update({n + '_' + q: v for q, v in am_budget(d, 'sp').items() if q != 'dLz'})
+        logs.append(open(os.path.join(d, 'run.log')).read())
+    b = [c.run('shell_sp.athinput', 'st_r4', ly, ranks=4),
+         c.run('', 'st_rst', {'time/nlim': 12}, restart=vett.glob_rst(d)[1])]
+    out['st_maxdiff'] = max(vett.compare_dirs(d, q, last_only=True)[1] for q in b)
     d, out['fmax'] = star_clumpy(c, 'star', {'rad_vet/lz_return': 'star'})
     logs.append(open(os.path.join(d, 'run.log')).read())
     out['cut'] = cone_cuts(logs[-1])

@@ -830,7 +830,7 @@
   "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_average against its old names; reconstruct = plm named runs as not named, face_average = depth as its two old names in opaque gas, to round-off, and not in thin gas (the rays' lateral energy flux)",
   "equal": {"same": 0.0, "sp_ppm4": 1, "mhd_wenoz": 1, "polar": 1, "polar_cart": 1,
             "wb_all_ppm4": 1, "wb_rho": 1, "fofc_hlle": 1, "emf_diss": 1,
-            "views_cs": 1, "avg_differ": 1},
+            "views_cs": 1, "lzstar_cart": 1, "lzstar_nofb": 1, "lzstream_cs": 1, "avg_differ": 1},
   "max": {"avg_same": 1e-11},
   "min": {"avg_rays": 1e-4}
  },
@@ -915,7 +915,9 @@
           "cs_dLz_gr": 1e-11, "fmax": 1.000000000001, "cut": 100,
           "sp_cone_dE": 1e-13, "sp_cone_dM": 1e-13, "sp_cone_dLz_gr": 1e-13, "sp_cone_fmax": 1.000000000001,
           "lay_cone_dE": 1e-13, "lay_cone_dM": 1e-13, "lay_cone_dLz_gr": 1e-13, "lay_cone_fmax": 1.000000000001,
-          "cs_cone_dE": 1e-13, "cs_cone_dM": 1e-13, "cs_cone_dLz_gr": 1e-13, "cs_cone_fmax": 1.000000000001},
+          "cs_cone_dE": 1e-13, "cs_cone_dM": 1e-13, "cs_cone_dLz_gr": 1e-13, "cs_cone_fmax": 1.000000000001,
+          "st_dE": 1e-13, "st_dM": 1e-13, "st_dLz_gr": 1e-13, "st_lay_dE": 1e-13, "st_lay_dM": 1e-13,
+          "st_lay_dLz_gr": 1e-13, "st_maxdiff": 0.0},
   "min": {"sp_cone_cut": 1, "lay_cone_cut": 1, "cs_cone_cut": 1},
   "equal": {"sp_moved": 1, "cs_moved": 1, "sp_cone_moved": 1, "lay_cone_moved": 1,
             "cs_cone_moved": 1, "warnings": 0}
