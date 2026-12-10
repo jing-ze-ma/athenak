@@ -1,0 +1,12 @@
+39b3b4ed639ad952a86a2bb6f75c0283  /resnick/scratch/jingze/cand4_1209/dm/build_cpu/src/athena
+149fce16e
+AC: err_E [0.000708 0.000258 9.81e-05 4e-05] order_E [1.46 1.39 1.29] err_F [0.00162 0.000585 0.000221 8.92e-05] order_F [1.47 1.41 1.31] err_T [0.000135 4.79e-05 1.68e-05 6.43e-06] order_T [1.49 1.51 1.39] order_E [1.46 1.39 1.29] order_F [1.47 1.41 1.31] order_T [1.49 1.51 1.39] err_E [0.000708 0.000258 9.81e-05 4e-05] err_F [0.00162 0.000585 0.000221 8.92e-05] err_T [0.000135 4.79e-05 1.68e-05 6.43e-06] 
+BC: err_E [0.0007 0.000255 9.68e-05 3.95e-05] order_E [1.45 1.4 1.29] err_F [0.00161 0.000584 0.000219 8.82e-05] order_F [1.47 1.41 1.31] err_T [0.000134 4.75e-05 1.67e-05 6.35e-06] order_T [1.49 1.51 1.39] order_E [1.45 1.4 1.29] order_F [1.47 1.41 1.31] order_T [1.49 1.51 1.39] err_E [0.0007 0.000255 9.68e-05 3.95e-05] err_F [0.00161 0.000584 0.000219 8.82e-05] err_T [0.000134 4.75e-05 1.67e-05 6.35e-06] 
+/resnick/scratch/jingze/orderw_1210/out/A0/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/AC/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/AN/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/AW/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/AWN/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/BC/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/BN/ STUDY: 
+/resnick/scratch/jingze/orderw_1210/out/BW/ STUDY: 
