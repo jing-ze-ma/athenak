@@ -68,3 +68,8 @@ file_type = hst
 data_format = %24.16e
 dt = 0.1
 
+<output2>
+file_type = bin
+bin_double = true
+variable = hydro_w
+dt = 10.0

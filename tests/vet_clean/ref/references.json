@@ -577,11 +577,15 @@
   "max": {
    "iso": 1e-11,
    "poly": 1e-05,
+   "poly2": 1e-06,
    "dE": 1e-12
   },
   "min": {
    "off": 0.0001,
    "order": 1.7
+  },
+  "equal": {
+   "sense_maxdiff": 0
   }
  },
  "wb_sp": {
