@@ -1,0 +1,35 @@
+== ../runs/v_2 restart cycle 32349
+cycles  5-12: |s| > .05: 1520 cells (shell < 160: 1519, >= 160: 1), > .2: 331, > .01: 28710, largest 1.918; deepest-set flipping shell 130
+   depth chi dr 0 - 1: 738
+   depth chi dr 1 - 10: 130
+   depth chi dr 10 - 30: 97
+   depth chi dr 30 - 100: 343
+   depth chi dr 100 - 300: 194
+   depth chi dr 300 - 1e+99: 18
+cycles 17-24: |s| > .05: 1825 cells (shell < 160: 1824, >= 160: 1), > .2: 403, > .01: 32874, largest 1.938; deepest-set flipping shell 130
+   depth chi dr 0 - 1: 950
+   depth chi dr 1 - 10: 139
+   depth chi dr 10 - 30: 134
+   depth chi dr 30 - 100: 366
+   depth chi dr 100 - 300: 201
+   depth chi dr 300 - 1e+99: 35
+   every flipping cell of cycles 17-24: flipcells_v_2.txt
+   at the 1825 cells: force/g median 0.964, by the face flux Phi 0.959
+== ../runs/v_t restart cycle 32349
+cycles  5-12: |s| > .05: 32 cells (shell < 160: 29, >= 160: 3), > .2: 8, > .01: 286, largest 0.597; deepest-set flipping shell 138
+   depth chi dr 0 - 1: 4
+   depth chi dr 1 - 10: 4
+   depth chi dr 10 - 30: 6
+   depth chi dr 30 - 100: 14
+   depth chi dr 100 - 300: 4
+   depth chi dr 300 - 1e+99: 0
+cycles 17-24: |s| > .05: 76 cells (shell < 160: 76, >= 160: 0), > .2: 23, > .01: 685, largest 0.604; deepest-set flipping shell 134
+   depth chi dr 0 - 1: 6
+   depth chi dr 1 - 10: 2
+   depth chi dr 10 - 30: 5
+   depth chi dr 30 - 100: 45
+   depth chi dr 100 - 300: 18
+   depth chi dr 300 - 1e+99: 0
+   every flipping cell of cycles 17-24: flipcells_v_t.txt
+   at run 1's 1825 cells: E/E(run 1) 1.021 (0.945 - 1.122); force/g median 0.979 | run 1 0.964; by Phi 0.955 | 0.959
+   shell mean E against run 1: largest change 1.6e-02 (shell 174), median 4.8e-03

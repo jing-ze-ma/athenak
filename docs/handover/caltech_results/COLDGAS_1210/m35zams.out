@@ -1,0 +1,5 @@
+== /resnick/groups/carnegie_poc/jingze/prod_c1_1124/m35zams/bin/m35zams.hydro_w.00480.bin cycle 248240
+   check: a T^4/E in cells deeper than 10: median 1.0000 (must be 1)
+   outward    no opaque | thin faces: nothing said
+   all others no opaque | thin faces: nothing said
+   all cells thinner than 3: S/E 1 %, 50 %: 1.0000 1.0000

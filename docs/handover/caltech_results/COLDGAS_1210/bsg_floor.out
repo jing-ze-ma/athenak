@@ -1,0 +1,5 @@
+== /resnick/scratch/jingze/floor_1209/runs/OLD/bin/bsg3d.hydro_w.00007.bin cycle 1532
+   check: a T^4/E in cells deeper than 10: median 1.0000 (must be 1)
+   outward    no opaque | thin faces: nothing said
+   all others no opaque | thin faces: nothing said
+   all cells thinner than 3: S/E 1 %, 50 %: 1.0000 1.0000

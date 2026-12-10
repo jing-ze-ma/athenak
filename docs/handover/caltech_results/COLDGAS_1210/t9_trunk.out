@@ -1,0 +1,5 @@
+== /resnick/scratch/jingze/sch_1210/runs/v_t/bin/t9l62.hydro_w.00285.bin cycle 32373
+   check: a T^4/E in cells deeper than 10: median 1.0000 (must be 1)
+   outward      60453 faces | S/E lowest 1.000 median 1.000 | a T^4/E lowest 0.998 | share of the light into S/E < .5: 0.0e+00, .8: 0.0e+00, .91: 0.0e+00, .95: 0.0e+00
+   all others   25470 faces | S/E lowest 1.000 median 1.000 | a T^4/E lowest 1.000 | share of the light into S/E < .5: 0.0e+00, .8: 0.0e+00, .91: 0.0e+00, .95: 0.0e+00
+   all cells thinner than 3: S/E 1 %, 50 %: 1.0000 1.0000
