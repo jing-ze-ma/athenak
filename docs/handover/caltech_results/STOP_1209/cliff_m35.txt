@@ -1,0 +1,8 @@
+m35mms.hydro_w.00452.bin cycle 157902 t 7.97747e+05 s  336 x 256 x 256  opacity form arithmetic, fac | dt 11.9966
+== all: cells 1321 (0.006 % of all), missing +11.07 % | x > 2: 0.00 % of the cells, +0.0 % of the miss | > 1: 0.00 % of the cells, +0.0 % of the miss | > 0.2: 1.14 % of the cells, +10.0 % of the miss
+   x 0.0555 (0.0443 - 0.0879), largest 0.356 | t 3.9 (3.18 - 5.88), largest 21.8 | H 0.155 (0.118 - 0.23), largest 0.557 | nu 82.1 (81.7 - 82.4), largest 83.1
+   thin sides in theta, phi (0..4): 0: 90.4 % (miss +94.9 %) 1: 8.9 % (miss +4.1 %) 2: 0.7 % (miss +1.0 %) 3: 0.0 % (miss +0.0 %) 4: 0.0 % (miss +0.0 %)
+own depth 30 - 1000 0
+== own depth 0.01 - 30: cells 1321 (0.006 % of all), missing +11.07 % | x > 2: 0.00 % of the cells, +0.0 % of the miss | > 1: 0.00 % of the cells, +0.0 % of the miss | > 0.2: 1.14 % of the cells, +10.0 % of the miss
+   x 0.0555 (0.0443 - 0.0879), largest 0.356 | t 3.9 (3.18 - 5.88), largest 21.8 | H 0.155 (0.118 - 0.23), largest 0.557 | nu 82.1 (81.7 - 82.4), largest 83.1
+   thin sides in theta, phi (0..4): 0: 90.4 % (miss +94.9 %) 1: 8.9 % (miss +4.1 %) 2: 0.7 % (miss +1.0 %) 3: 0.0 % (miss +0.0 %) 4: 0.0 % (miss +0.0 %)

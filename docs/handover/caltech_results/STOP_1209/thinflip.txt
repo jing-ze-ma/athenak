@@ -1,0 +1,2 @@
+cells [(269, 161, 498), (345, 87, 503), (405, 168, 487), (511, 53, 496), (25, 217, 511), (511, 53, 494)] ... s [ 2.04 -1.93 -1.93 -1.93  1.9  -1.86] fields ['cells_kji', 'n', 's', 't9p_c1', 't9p_chi', 't9p_e', 't9p_jr', 't9p_kpc', 't9p_n', 't9p_u1', 'vet_e', 'w0_dens', 'w0_eint', 'w0_n', 'w0_velx', 'w0_vely', 'w0_velz', 'w0_vet_d11', 'w0_vet_d12', 'w0_vet_d13', 'w0_vet_d22', 'w0_vet_d23', 'w0_vet_d33', 'w0_vv_n']
+E of the first [1.0, 1.584, 4.23, 2.937, 0.16, 1.399, 3.271, 3.471, 0.003, 1.018, 3.082, 3.174] hydro_w cycles [12] tensor cycles [12]
