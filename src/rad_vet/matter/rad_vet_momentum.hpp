@@ -433,9 +433,14 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
     const Real pl = (x.rsw & 2) ? 0.5*(1.0 + q) : 1.0 - u, pr = 1.0 - pl;
     const Real e0 = (x.rsw & 1) ? ((sm > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/sm, 1.0) : 0.0)
                                 : ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0);
-    const Real e1 = e0*(pl*exp(-tg[0]) + pr*exp(-tg[1]));
+    const Real mx = fmax(fmax(al, ar), fabs(fr));   // (4: today's e, |fr| in its scale)
+    const Real e2 = (x.rsw & 4) ? ((mx > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/mx, 1.0) : 0.0) : e0;
+    const bool sy = (x.rsw & 8);   // (8: both sides, no donor)
+    const Real e1 = e2*(sy ? 1.0 - expm1(-tg[0])*expm1(-tg[1])
+                           : pl*exp(-tg[0]) + pr*exp(-tg[1]));
     const Real f1 = (1.0 - e1)*(wl*hl + wr*hr) + e1*(fr + ga);
-    const Real b1 = pl*SQR(expm1(-tg[0]))*exp(-tg[1]) + pr*SQR(expm1(-tg[1]))*exp(-tg[0]);
+    const Real b1 = (sy ? 1.0 : pl)*SQR(expm1(-tg[0]))*exp(-tg[1]) +
+                    (sy ? 1.0 : pr)*SQR(expm1(-tg[1]))*exp(-tg[0]);
     return f1 + b1*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
                     tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr - f1);
   }
