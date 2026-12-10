@@ -2591,7 +2591,7 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
           const Real w = vec ? bdt*w0(m,IDN,k,j,i)*av(m,k,j,i) :
                                bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
           u0(m,IEN,k,j,i) += w;
-          wacc(m,k,j,i) = g0*wacc(m,k,j,i) + w;
+          wacc(m,k,j,i) = (g0 == 0.0 ? 0.0 : g0*wacc(m,k,j,i)) + w;
         });
       } else {
         par_for("ryper_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,

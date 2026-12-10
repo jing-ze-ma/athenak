@@ -794,7 +794,7 @@ void RhseWbGravity(Mesh *pm, const Real bdt) {
     Real wr = 0.0;
     for (int n = 0; n < 3; ++n) wr += bdt*d*ar[n]*w0(m,IVX+n,k,j,i);
     u0(m,IEN,k,j,i) += wr;
-    if (acc) wacc(m,k,j,i) = g0*wacc(m,k,j,i) + wr;
+    if (acc) wacc(m,k,j,i) = (g0 == 0.0 ? 0.0 : g0*wacc(m,k,j,i)) + wr;
   });
 }
 

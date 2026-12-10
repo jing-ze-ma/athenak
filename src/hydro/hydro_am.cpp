@@ -653,7 +653,9 @@ void AmModule::AmBndFlux(Driver *pdrive, int stage, Real bdt, const AmFluid &fl)
     const Real o = (s ? 1.0 : -1.0)*bdt;
     const Real q[3] = {v.f1(m,IDN,k,j,ii)*v.a1(m,k,j,ii), v.f1(m,IEN,k,j,ii)*v.a1(m,k,j,ii),
                        HydroAmRadialTorque(v, m, k, j, ii)};
-    for (int n = 0; n < 3; ++n) bf(m,n,s,k,j) = g0*bf(m,n,s,k,j) + (phys ? o*q[n] : 0.0);
+    for (int n = 0; n < 3; ++n) {   // (stage 1 does not read the old sum)
+      bf(m,n,s,k,j) = (g0 == 0.0 ? 0.0 : g0*bf(m,n,s,k,j)) + (phys ? o*q[n] : 0.0);
+    }
   });
 }
 
