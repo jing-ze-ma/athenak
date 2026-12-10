@@ -1640,6 +1640,31 @@ def t_init_flux_cs(c):
     return out
 
 
+def t_thin_share_moving(c):
+    """uniform light at rest with opaque moving gas and a thin share of 1/2 everywhere
+    (closure_w_c0 = -1, c1 = 1), slab (v = 0.01 c, cell depth 100, 20 cycles) and cubed
+    sphere (solid-body rotation about x: no L_z, so the rings' L_z return takes no part;
+    one cycle): F = (4/3) v E stays.  df: max |F - F_0|/max |F_0| of the cells' F (slab:
+    beta^2 = 1e-4 of it is the start's).  (The thin share's part of the F row had the
+    gas's a E twice: F up to 1.5 times F_0.)"""
+    w = {'rad_vet/closure_w_c0': -1, 'rad_vet/closure_w_c1': 1}
+    sl = {'rad_vet/kappa_p': 100/1.2, 'time/nlim': 20}
+    cs = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
+          'problem/e_amp': 0, 'problem/rad_eq_boost': 'true', 'problem/gas_temp': 0.05,
+          'problem/gas_rot_axis': '1,0,0', 'rad_vet/kappa_p': 1000,
+          'rad_vet/kappa_f': 1000, 'rad_vet/kappa_s': 0, 'time/nlim': 1}
+    out = {}
+    for tag, deck, o in (('slab', 'rad_advect_uniform.athinput', sl),
+                         ('cs', 'shell_cs.athinput', cs)):
+        d = c.run(deck, tag, dict(o, **w))
+        fs = vett.bins(d, 'vet')
+        a, b = [np.array([[x['vet_f%d' % n] for _, x in vett.read_blocks(g)]
+                          for n in (1, 2, 3)]) for g in (fs[0], fs[-1])]
+        out['df_' + tag] = float(np.abs(b - a).max()/np.abs(a).max())
+        out['warnings_' + tag] = warn(d)
+    return out
+
+
 def t_ray_clamp(c):
     """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
     lateral band: it must stop (a clamped read is fatal), with the fixed
@@ -3367,6 +3392,7 @@ TESTS = [  # name, function, in --quick
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
     ('init_flux_cs', t_init_flux_cs, True),
+    ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),
     ('ray_cut_slab', t_ray_cut_slab, False),
     ('momentum_box', t_momentum_box, True),
