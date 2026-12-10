@@ -34,12 +34,13 @@
 //! on a sphere rh_b1 is the monopole B_r = rh_b1 (x1min/r)^2 (both force free), rh_b3 the
 //! azimuthal field B_phi = rh_b3 r sin(theta)/x1min (spherical polar: not force free).
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
-//! rh_thick = true (read only when named; Cartesian, eos = ideal, kappa_p > 0): an opaque
+//! rh_thick = true (read only when named; eos = ideal, kappa_p > 0): an opaque
 //! layer in exact hydrostatic and radiative equilibrium, p_rad = arad T^4/3, rho and T at
 //! x1min rh_rho0 and rh_temp, the flux F0 imposed at x1min, at x1max the bath that lets F0
 //! out of the last cell (E - 2 F0/c there), closed gas walls, no background; rh_seed
 //! is then the amplitude of v1 = sin(pi (x1 - x1min)/L1) cos(2 pi (x2 - x2min)/L2), a
-//! standing gravity wave one x2 box long (along x3 with nx3 > nx2).
+//! standing gravity wave one x2 box long (along x3 with nx3 > nx2); on a sphere the
+//! lateral factor is n.(1, 1, 1)/sqrt(3).
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
 //! the x1 walk of the steady radiation's force (wb_level).
@@ -367,13 +368,13 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
   const bool thk = pin->DoesParameterExist("problem","rh_thick") &&
                    pin->GetBoolean("problem","rh_thick");
   if (thk) {
-    if (rh_sph || pmy_mesh_->LayX1() || gen || !teq || fl.wbs || wbd || fl.mhd ||
+    if (gen || !teq || fl.wbs || wbd ||
         pvet->ibc_x1min != radvet::VET_IBC_FLUX ||
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "rh_thick needs a Cartesian mesh without x1 layers, "
-                << "<hydro> with eos = ideal, no well balancing, kappa_p > 0, "
-                << "implicit_bc_x1min = flux and x1max = marshak" << std::endl;
+                << std::endl << "rh_thick needs eos = ideal, no well balancing, "
+                << "kappa_p > 0, implicit_bc_x1min = flux and x1max = marshak"
+                << std::endl;
       std::exit(EXIT_FAILURE);
     }
     // the column: d p_rad/dx = -ef g rho, p - p_b = (1 - ef)/ef (p_rad - p_rad,b)
@@ -384,27 +385,36 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
         return (rho0*t0 + (1.0 - ef)/ef*(q - qb))/t;
       };
       Real q = qb;
-      for (int n = 0; n < 512; ++n) q -= dx*ef*g*rho(q - 0.5*dx*ef*g*rho(q));
+      for (int n = 0; n < 512; ++n) {
+        const Real g0 = RhGravity(sph, g, gm, a + n*dx);
+        const Real g1 = RhGravity(sph, g, gm, a + (n + 0.5)*dx);
+        q -= dx*ef*g1*rho(q - 0.5*dx*ef*g0*rho(q));
+      }
       d = rho(q);
       return 3.0*q;   // (E)
     };
     Real dt_, tt_;
     pvet->iflux_x1min = f0;
     Real dxt = (b - a)/pmy_mesh_->mesh_indcs.nx1;   // (the last cell's width)
-    if (xa) {
+    if (pmy_mesh_->LayX1()) {
+      dxt = (b - pmy_mesh_->lay_x1e[pmy_mesh_->lay_nrow-1])/nx1;
+    } else if (xa) {
       Real xl = b - dxt;
       ApplyRStretch(pmy_mesh_->use_grid_stretch_r, pmy_mesh_->fStretchR,
                     pmy_mesh_->use_grid_stretch_r_poly, pmy_mesh_->fStretchRPoly, a, b,
                     xl);
       dxt = b - xl;
     }
-    pvet->iebath_x1max = col(b - 0.5*dxt, dt_, tt_) - 2.0*f0/cl;
+    pvet->iebath_x1max = col(b - 0.5*dxt, dt_, tt_) - 2.0*f0*(sph ? SQR(a/b) : 1.0)/cl;
     if (restart) return;
     const auto ms = pmy_mesh_->mesh_size;
     const bool l3 = pmy_mesh_->mesh_indcs.nx3 > pmy_mesh_->mesh_indcs.nx2;
     const Real y0 = l3 ? ms.x3min : ms.x2min, ly = (l3 ? ms.x3max : ms.x2max) - y0;
     const Real sd = rh_seed;
     const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
+    const bool cs = pmy_mesh_->use_cubed_sphere;
+    auto x2v = pmbp->pcoord->x2v, x3v = pmbp->pcoord->x3v;
+    auto &pan = pmbp->pmb->mb_panel;
     par_for("rhse_thick", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const auto &z = size.d_view(m);
@@ -413,14 +423,25 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
                         : CellCenterX(j-js, nx2, z.x2min, z.x2max);
       Real d, t;
       const Real e = col(x, d, t);
-      const Real v = sd*sin(M_PI*(x - a)/(b - a))*cos(2.0*M_PI*(y - y0)/ly);
+      Real lat = cos(2.0*M_PI*(y - y0)/ly);
+      if (sph) {   // (n.(1, 1, 1)/sqrt(3): across the poles, a corner of the panels)
+        Real q[3] = {sin(x2v(m,j))*cos(x3v(m,k)), sin(x2v(m,j))*sin(x3v(m,k)),
+                     cos(x2v(m,j))};
+        if (cs) {
+          cubed_sphere::PanelToCart(pan.d_view(m),
+              0.25*M_PI*CellCenterX(j-js, nx2, z.x2min, z.x2max),
+              0.25*M_PI*CellCenterX(k-ks, nx3, z.x3min, z.x3max), q);
+        }
+        lat = (q[0] + q[1] + q[2])/sqrt(3.0);
+      }
+      const Real v = sd*sin(M_PI*(x - a)/(b - a))*lat;
       uh(m,IDN,k,j,i) = d;
       uh(m,IM1,k,j,i) = d*v;
       uh(m,IM2,k,j,i) = 0.0;
       uh(m,IM3,k,j,i) = 0.0;
       uh(m,IEN,k,j,i) = d*t/gm1 + 0.5*d*v*v;
       u0(m,radvet::VET_E,k,j,i) = e;
-      u0(m,radvet::VET_F1,k,j,i) = f0;
+      u0(m,radvet::VET_F1,k,j,i) = sph ? f0*SQR(a/x) : f0;
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
     });
