@@ -51,13 +51,14 @@ bool DflLighter(const Real d, const Real rd) {return d < rd - 8.0*DBL_EPSILON*(d
 
 //! the outflow limiter's face correction: the mass flux fd at a face whose donor has the
 //! factor t < 1 is scaled by t, and the momentum (mr: the donor's m/rho, covariant on the
-//! cubed sphere), energy (h: (e + p + m.v/2)/rho, + the face potential under etotgrav)
-//! and scalars (sr) that mass carries leave with it; the pressure part of the flux is
-//! left alone (well-balanced).  A face the limiter makes massless (t = 0) is CLOSED as
-//! StarWallFlux closes a wall: the rest of its flux but the normal momentum (dr: IM1/2/3
-//! of an x1/2/3 face), i.e. FOFC's LLF / HLLC dissipative part, is set to 0, and on the
-//! cubed sphere the normal covariant flux loses the cos (cc) x tangential part (IM3 / IM2
-//! of an x2 / x3 face) it holds.  Both sides of the face hold the same t: exact.
+//! cubed sphere) and energy (h: (e + p + m.v/2)/rho, + the face potential under etotgrav)
+//! that mass carries leave with it; the pressure part of the flux is left alone
+//! (well-balanced). A scalar's flux is all mass-carried: scaled by t. A face the limiter
+//! makes massless (t = 0) is CLOSED as StarWallFlux closes a wall: the rest of its flux
+//! but the normal momentum (dr: IM1/2/3 of an x1/2/3 face), i.e. FOFC's LLF / HLLC
+//! dissipative part, is set to 0, and on the cubed sphere the normal covariant flux
+//! loses the cos (cc) x tangential part (IM3 / IM2 of an x2 / x3 face) it holds. Both
+//! sides of the face hold the same t: exact.
 //! A hydro face (of: no field stresses) scales all its fluxes but the normal momentum by
 //! t, and the normal momentum loses (1 - t) F_rho u_f, u_f = F_rho/rho_d the face's
 //! normal speed (cubed sphere: s u_f + c IM_t/F_rho): continuous into the closed face (its
@@ -68,8 +69,7 @@ bool DflLighter(const Real d, const Real rd) {return d < rd - 8.0*DBL_EPSILON*(d
 KOKKOS_INLINE_FUNCTION
 void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
              const int i, const Real t, const Real m1, const Real m2, const Real m3,
-             const Real h, const DvceArray5D<Real> &w, const int nvar, const int kd,
-             const int jd, const int id, const int dr, const Real cc, const bool of) {
+             const Real h, const int nvar, const int dr, const Real cc, const bool of) {
   const Real df = (1.0 - t)*f(m,IDN,k,j,i);
   if (of) {   // (orthogonal face: every flux but the normal momentum scaled by t,
     // which loses the taken mass's F_rho u_f: at t = 0 its pressure, continuous in t)
@@ -84,7 +84,7 @@ void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
   f(m,IM2,k,j,i) -= df*m2;
   f(m,IM3,k,j,i) -= df*m3;
   f(m,IEN,k,j,i) -= df*h;
-  for (int n = IEN + 1; n < nvar; ++n) f(m,n,k,j,i) -= df*w(m,n,kd,jd,id);
+  for (int n = IEN + 1; n < nvar; ++n) f(m,n,k,j,i) *= t;
   if (t > 0.0) return;
   f(m,dr,k,j,i) -= cc*f(m,(dr == 2) ? IM3 : IM2,k,j,i);
   for (int n = 0; n < nvar; ++n) {
@@ -311,25 +311,22 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
       v[q] = srec ? r(m,q,k,j,i) : DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, kd, jd, id);
     }
     if (!(v[0] < 1.0)) return;
-    // the mass taken leaves at the face's own normal speed F_rho/rho_d (contravariant;
-    // the cubed sphere's covariant pair moves by cc), not the donor's cell velocity:
-    // a closed face keeps its pressure, not F_rho (u_f - v_d), which drove a floor cell's
-    // velocity extremum (BSG C v_phi collapse); a seam record keeps the cell velocity
+    // the mass taken leaves at the face's own normal speed F_rho/rho_d, not the donor's
+    // cell velocity: a closed face keeps its pressure, not F_rho (u_f - v_d), which drove
+    // a floor cell's velocity extremum (BSG C v_phi collapse).  The velocity along the
+    // face's tangent e_t is kept, so both panels of a seam take the same vector: with the
+    // normal (e_n - cc e_t)/s the covariant v_n is s F_rho/rho_d + cc v_t
     const int tp = (dr == 2) ? 3 : 2;
-    const Real du = srec ? 0.0 : f(m,IDN,k,j,i)/u0_(m,IDN,kd,jd,id) -
-                                 (v[dr] - cc*v[tp])/(1.0 - cc*cc);
-    v[dr] += du;
-    v[tp] += cc*du;
+    const Real rd = srec ? r(m,6,k,j,i) : u0_(m,IDN,kd,jd,id);
+    v[dr] += sqrt(1.0 - cc*cc)*f(m,IDN,k,j,i)/rd - (v[dr] - cc*v[tp]);
     // a cubed-sphere hydro face (or a seam record's): F_rho = rho_d s u^n (the sweep's
     // orthonormal normal), the covariant IM_t = F_rho b and IM_n = s (F_rho a + p) + c IM_t:
     // the mass leaves with the face's normal specific s F_rho/rho_d + c IM_t/F_rho
     const Real fd = f(m,IDN,k,j,i);
     if (hyd && (cc != 0.0 || srec) && fd != 0.0) {
-      v[dr] = sqrt(1.0 - cc*cc)*fd/(srec ? r(m,6,k,j,i) : u0_(m,IDN,kd,jd,id)) +
-              cc*f(m,tp,k,j,i)/fd;
+      v[dr] = sqrt(1.0 - cc*cc)*fd/rd + cc*f(m,tp,k,j,i)/fd;
     }
-    DflFace(f, m, k, j, i, v[0], v[1], v[2], v[3], v[4] + phif, w0_, nvar, kd, jd, id, dr,
-            cc, hyd);
+    DflFace(f, m, k, j, i, v[0], v[1], v[2], v[3], v[4] + phif, nvar, dr, cc, hyd);
   };
   par_for("dfl_f1", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie + 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

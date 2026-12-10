@@ -2170,6 +2170,42 @@ def phys_velocity(d, cs):
     return np.concatenate(out, 1)
 
 
+def t_dfl_cs_mhd(c):
+    """dfloor_flux_limit on the cubed sphere under <mhd> without a field against <hydro>
+    (first-order LLF in both, the same Riemann fluxes): a tilted rigid rotation of cold gas
+    1e-3 above the density floor, so the outflows are cut on all panels, edges and corners,
+    one cycle, 32^2 cells per panel.  dm: rms difference of the lateral momenta over the
+    largest one (a normal speed u^n for the face's s u^n: 3.0e-4, and it does not converge
+    away); dmB: the same for the limiter's part of the momenta (limited - unlimited, one
+    cycle of fixed dt) with an azimuthal field, v_A up to 2 sound speeds, against <hydro>;
+    cs_*: mhd_budgets of it with HLLD and 16^2 cells per panel (E, M, L_z: both panels of
+    a seam take the same momentum off; MeshBlocks, ranks, restart, retry)."""
+    o = {'rsolver': 'llf', 'fofc': 'false', 'dfloor': 0.999, 'reconstruct': 'dc'}
+    p = {'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32, 'meshblock/nx3': 32,
+         'problem/gas_vr': 0.0, 'problem/rho_lat_amp': 0.0, 'problem/gas_temp': 1e-3,
+         'problem/gas_rot_axis': '1.0,2.0,3.0'}
+    deck = os.path.join(c.dir, 'mhd.athinput')
+    with open(os.path.join(DECKS, 'shell_cs.athinput')) as f, open(deck, 'w') as g:
+        g.write(f.read().replace('<hydro>', '<mhd>').replace('hydro_u', 'mhd_u_bcc'))
+    u = []
+    for dk, b, w in (('shell_cs.athinput', 'hydro', 'hydro_u'), (deck, 'mhd', 'mhd_u_bcc')):
+        k = dict(p, **{b + '/' + q: v for q, v in o.items()})
+        u.append(vett.last_bin(c.run(dk, b, dict(k, **{'time/nlim': 1})), w))
+        kb = dict(k, **{'time/tlim': 0.014, b + '/dfloor_keep_velocity': 'false',
+                        'problem/b_azi': 0.03, 'problem/b_azi_axis': '2.0,-1.0,1.0'})
+        u += [vett.last_bin(c.run(dk, b + '_lim_' + v, dict(kb, **{
+            b + '/dfloor_flux_limit': v})), w) for v in ('true', 'false')]
+    q = ('mom2', 'mom3')
+    kb.update({'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
+               'time/nlim': 8, 'time/tlim': 1e30, 'mhd/rsolver': 'hlld',
+               'output4/file_type': 'bin', 'output4/variable': 'mhd_divb',
+               'output4/bin_double': 'true', 'output4/dt': 1e30})
+    x = np.array([[w[v] for v in q] for w in u])/np.abs(u[0]['mom2']).max()
+    return dict(dm=float(np.sqrt(((x[3] - x[0])**2).mean())),
+                dmB=float(np.sqrt(((x[4] - x[5] - x[1] + x[2])**2).mean())),
+                **mhd_budgets(c, deck, 'cs', kb))
+
+
 def t_ceiling_metric(c):
     """the rotating shells (gas_rot 0.3 about z, gas_vr 0.2) with hydro/eos = general,
     floor_from_ekin and vceil = 0.5, below |v| in most cells, against the same run without
@@ -3531,6 +3567,7 @@ TESTS = [  # name, function, in --quick
     ('floor_pay', t_floor_pay, True),
     ('floor_momentum', t_floor_momentum, True),
     ('ceiling_metric', t_ceiling_metric, True),
+    ('dfl_cs_mhd', t_dfl_cs_mhd, True),
     ('inf_reject', t_inf_reject, False),
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),

@@ -798,6 +798,11 @@
    "warnings": 0
   }
  },
+ "dfl_cs_mhd": {
+  "_about": "dfloor_flux_limit on the cubed sphere, <mhd> with B = 0 against <hydro>: 8.5e-5; with the missing 1/s of the face's normal speed 3.0e-4; dmB (a field, the limiter's part alone): without the 1/s 2.7e-4",
+  "equal": {"cs_ranks": 0.0, "cs_restart": 0.0, "cs_retry": 0.0, "warnings": 0},
+  "max": {"dm": 1.5e-4, "dmB": 1.5e-4, "cs_layout": 1e-12, "cs_divb": 1e-13, "cs_dM": 1e-13, "cs_dE": 1e-13, "cs_dLz": 1e-13}
+ },
  "ceiling_metric": {
   "_about": "floor_from_ekin + vceil 0.5 vs no ceiling at t = 0, cell by cell (cs: metric |v| of the contravariant v^a): v_phi kept, |V| = max(vceil, |v_phi|) where capped, theta part 0, the rest scaled in [0, 1]",
   "max": {
