@@ -77,8 +77,6 @@ bool RadiationVet::Time2Active() {
 //! the gas and the flux state have B* and the stage-2 CT takes its EMFs from the flux
 //! state (Heun weights).  b0 is not touched.
 
-//----------------------------------------------------------------------------------------
-
 void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   if (!coupling || !fl_on || (which > 1 && t2_gt != which - 1)) return;
   t2_gt = (which == 3) ? 0 : which;
@@ -113,23 +111,21 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
       const Real eg = u0_(m,IEN,k,j,i) - CsKeMom(u0_(m,IM1,k,j,i), u0_(m,IM2,k,j,i),
                       u0_(m,IM3,k,j,i), csk ? ccl(m,k,j) : 0.0)/dd -
                       (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-      {
-        const Real cc = csk ? ccl(m,k,j) : 0.0, r = u1_(m,IDN,k,j,i);
-        Real p[3], q[3], s[3];   // momenta of U^n, U^n + g dt K1 and S
-        for (int n = 0; n < 3; ++n) {
-          p[n] = u1_(m,IM1+n,k,j,i);
-          q[n] = p[n] + g*dt*k1_(m,VET_T2_M1+n,k,j,i);
-          s[n] = p[n] + g*(hs_(m,IM1+n,k,j,i) - p[n]);
-        }
-        // the eint changes g dt K1 and g dt K2 = d
-        const Real a = g*dt*k1_(m,VET_T2_EN,k,j,i) -
-                       (CsKeMom(q[0], q[1], q[2], cc) - CsKeMom(p[0], p[1], p[2], cc))/r;
-        const Real es = u1_(m,IEN,k,j,i) + g*(hs_(m,IEN,k,j,i) - u1_(m,IEN,k,j,i)) -
-                        CsKeMom(s[0], s[1], s[2], cc)/dd -
-                        (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-        const Real b = eg - es;
-        xs = (a*b > 0.0) ? (1.0/g - 1.0)*((fabs(a) < fabs(b)) ? a : b) : 0.0;
+      const Real cc = csk ? ccl(m,k,j) : 0.0, r = u1_(m,IDN,k,j,i);
+      Real p[3], q[3], s[3];   // momenta of U^n, U^n + g dt K1 and S
+      for (int n = 0; n < 3; ++n) {
+        p[n] = u1_(m,IM1+n,k,j,i);
+        q[n] = p[n] + g*dt*k1_(m,VET_T2_M1+n,k,j,i);
+        s[n] = p[n] + g*(hs_(m,IM1+n,k,j,i) - p[n]);
       }
+      // the eint changes g dt K1 and g dt K2 = d
+      const Real a = g*dt*k1_(m,VET_T2_EN,k,j,i) -
+                     (CsKeMom(q[0], q[1], q[2], cc) - CsKeMom(p[0], p[1], p[2], cc))/r;
+      const Real es = u1_(m,IEN,k,j,i) + g*(hs_(m,IEN,k,j,i) - u1_(m,IEN,k,j,i)) -
+                      CsKeMom(s[0], s[1], s[2], cc)/dd -
+                      (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
+      const Real b = eg - es;
+      xs = (a*b > 0.0) ? (1.0/g - 1.0)*((fabs(a) < fabs(b)) ? a : b) : 0.0;
     }
     if (which == 3) {
       const Real c = csk ? ccl(m,k,j) : 0.0, r = u0_(m,IDN,k,j,i);
@@ -187,19 +183,17 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   (void) pbu->RecvAndUnpackCC(hs_, cu0);
   par_for("vet_t2_gtime3", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int n = 0; n < nv; ++n) {
-      u0_(m,n,k,j,i) = hs_(m,n,k,j,i);
-    }
+    for (int n = 0; n < nv; ++n) {u0_(m,n,k,j,i) = hs_(m,n,k,j,i);}
   });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceSlip
 //! \brief advect_face = hydro, called by the hydro's update with the fluxes that move the
-//! mass: s = F_rho/rho_f - (v_L + v_R)/2 of hydro stage `stage` (its w0; rho_f the donor's
-//! face density, Hydro::rhof), into cln_slip for the next implicit solve.  sdirk2: s1 in
-//! stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and g then add up
-//! to the Heun step's (s1 + s2)/2; a backward-Euler step takes that mean itself
+//! mass: s = F_rho/rho_f - (v_L + v_R)/2 of hydro stage `stage` (its w0; rho_f the
+//! donor's face density, Hydro::rhof), into cln_slip for the next implicit solve.
+//! sdirk2: s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and
+//! g then add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes that mean
 
 void RadiationVet::FaceSlip(const int stage) {
   hydro::Hydro *ph = pmy_pack->phydro;
@@ -362,9 +356,8 @@ void RadiationVet::RayHistory(const bool save) {
   // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
   const bool fvs = !cln_scmem && !cln_cssc;
   for (int q = 0; q < 7; ++q) {
-    if ((fvs && a[q] == &cln_fvi) || (q > 4 && dtr_on)) {
-      k.v[q] = DvceArray5D<Real>();
-    } else if (fix && (a[q] == &cln_rr || a[q] == &cln_rpd)) {
+    if ((fvs && a[q] == &cln_fvi) || (q > 4 && dtr_on) ||
+        (fix && (a[q] == &cln_rr || a[q] == &cln_rpd))) {
       k.v[q] = DvceArray5D<Real>();
     } else {
       save ? cp(k.v[q], *a[q]) : cp(*a[q], k.v[q]);
@@ -378,8 +371,8 @@ void RadiationVet::RayHistory(const bool save) {
   auto sw = [&](auto &x, auto &y) {if (save) {y = x;} else {x = y;}};
   sw(cln_fvblk, k.fvblk); sw(cln_rb, k.rb); sw(cln_rpb, k.rpb); sw(cln_rbld, k.rbld);
   sw(cln_rpt, k.rpt); sw(cln_rs, k.rs); sw(cln_rguard_sum, k.rg); sw(cln_roff_sum, k.ro);
-  sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_fvn, k.fvn); sw(cln_fvkey, k.fvkey);
-  sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
+  sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_fvn, k.fvn);
+  sw(cln_fvkey, k.fvkey); sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
   sw(cln_rhist, k.rhist); sw(cln_k1ok, k.k1ok);
 }
 
@@ -433,9 +426,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
                 "with backward Euler (stage fallback %.0f)\n", pmy_pack->pmesh->ncycle,
                 t2_solve, t2_nfall);
     if (cln_flrun > 0.0 && cln_flrid == 4*pmy_pack->pmesh->ncycle + t2_solve) {
-      std::printf(
-          "CLEAN WARNING cycle %d t2s %d: the implicit_pos_floor creation %.6e of "
-                  "the failed attempt is discarded with it\n", pmy_pack->pmesh->ncycle,
+      std::printf("CLEAN WARNING cycle %d t2s %d: the implicit_pos_floor creation %.6e "
+                  "of the failed attempt is discarded with it\n", pmy_pack->pmesh->ncycle,
                   t2_solve, cln_flrun);
     }
   }

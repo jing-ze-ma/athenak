@@ -328,9 +328,6 @@ Real RadiationVet::NewtonUpdate() {
   auto eos = fl.eos;
   auto op = opac;
   auto w = cln_w;
-  // (the iterate unclipped: a clip re-opens a floor cell's whole row residual every
-  // pass, and Eisenstat-Walker's forcing stays at 0.1)
-  const bool poslim = true;
   const bool gfd = cln_feedback;
   const bool tfix = cln_tfix;
   // the budget: changes over the rows' gross terms, and the time error
@@ -356,32 +353,31 @@ Real RadiationVet::NewtonUpdate() {
     i += is;
     const Real e_old = w(m,CLW_EK,k,j,i);
     const Real t_old = w(m,CLW_T,k,j,i);
-    Real x = w(m,CLW_X,k,j,i);
-    const Real xr = poslim ? x : fmax(x, 0.0);   // the change: undamped
-    const Real ex = fmax(x, 0.0);
-    const Real e = poslim ? x : ex, g = w(m,CLW_GM,k,j,i);
+    // (the iterate unclipped: a clip re-opens a floor cell's whole row residual every
+    // pass, and Eisenstat-Walker's forcing stays at 0.1)
+    const Real e = w(m,CLW_X,k,j,i), ex = fmax(e, 0.0), g = w(m,CLW_GM,k,j,i);
     // the gas takes the Doppler part hc kE dop E of sb at X, as the E row in r
     // (lagged at E_k, T and E drifted apart pass by pass in moving opaque cells)
-    if (gfd) w(m,CLW_EP,k,j,i) -= w(m,CLW_JV+1,k,j,i)*(x - e_old);
+    if (gfd) w(m,CLW_EP,k,j,i) -= w(m,CLW_JV+1,k,j,i)*(e - e_old);
     const Real hcke = hc*op(m,VET_OP_E,k,j,i);
     const Real t = tfix ? t_old : ExchangeTemperature(eos, uh(m,IDN,k,j,i),
         hc*op(m,VET_OP_P,k,j,i)*g*arad_,
         w(m,CLW_EI,k,j,i) + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
-    const Real de = fabs(xr - e_old)/fmax(fmax(fabs(xr), fabs(e_old)), 1.0e-300);
+    const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), 1.0e-300);
     const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), 1.0e-300);
     if (bud) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
-      dmax = fmax(dmax, NanInf(fmax(fabs(xr - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
-                               xr, t));
+      dmax = fmax(dmax, NanInf(fmax(fabs(e - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
+                               e, t));
       if (kok) er_max = fmax(er_max, 0.5*fabs(e - w(m,CLW_EO,k,j,i) -
                                               h*k1(m,VET_T2_E,k,j,i))/se);
     } else {
-      dmax = fmax(dmax, NanInf(fmax(de, dt), xr, t));
+      dmax = fmax(dmax, NanInf(fmax(de, dt), e, t));
     }
     // round-off level of E (its terms over E)
     fe_max = fmax(fe_max, (fabs(e)*(1.0 + hc*op(m,VET_OP_E,k,j,i)) +
