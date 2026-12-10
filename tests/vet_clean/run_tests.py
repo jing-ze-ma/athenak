@@ -1758,6 +1758,49 @@ def t_bath_uniform(c):
     return out
 
 
+def t_ray_foot(c):
+    """ray_foot = overlap on a spherical-polar wedge (periodic theta and phi, logarithmic
+    shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
+    light per direction (CLEAN FOOT, in | out), neg: the largest -I before the guard (0:
+    none negative), over all sweeps; dE, dM, dLz of the closed shell, 8 cycles; ranks: 2 x
+    2 MeshBlocks on 1 | 4 ranks; restart: 8 cycles against 4 + 4; uniform: max |E - 1|
+    between two baths of E = 1; fatal: shells that are not logarithmic, and theta walls,
+    stop with an error."""
+    o = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
+         'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
+         'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+         'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
+         'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+         'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+    shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
+                       'problem/r0': 1.5, 'time/nlim': 8})
+    four = dict(shell, **{'meshblock/nx2': 16, 'meshblock/nx3': 16})
+    bath = dict(o, **{'mesh/f_stretch_r': -np.log(5.0/3.0),
+                      'mesh/use_polar_boundary': 'false'})
+    out = dict(restart=restart_pair(c, 'shell_sp.athinput', 8, 4, shell)['maxdiff'])
+    a = os.path.join(c.dir, 'straight')
+    b, q = (c.run('shell_sp.athinput', 'ranks%d' % n, four, ranks=n) for n in (1, 4))
+    u = c.run('bath_uniform.athinput', 'bath', bath)
+    light = np.array([m for d in (a, b, q) for m in re.findall(
+        r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*guard \(all sweeps\) (\S+)',
+        open(os.path.join(d, 'run.log')).read())], dtype=float)
+    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()),
+               ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u),
+               uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
+                           for f in vett.bins(u, 'vet') for _, x in vett.read_blocks(f)))
+    am = am_budget(a, 'sp')
+    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
+    for tag, w in (('shells', {'mesh/use_grid_stretch_r': 'false'}),
+                   ('walls', {'mesh/ix2_bc': 'reflect', 'mesh/ox2_bc': 'reflect'})):
+        try:
+            c.run('shell_sp.athinput', tag, dict(shell, **w))
+            out['fatal_' + tag] = 0
+        except RuntimeError:
+            log = open(os.path.join(c.dir, tag, 'run.log')).read()
+            out['fatal_' + tag] = int('FATAL' in log and 'ray_foot = overlap' in log)
+    return out
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -3589,6 +3632,7 @@ TESTS = [  # name, function, in --quick
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
+    ('ray_foot', t_ray_foot, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

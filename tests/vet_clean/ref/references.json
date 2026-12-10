@@ -695,6 +695,11 @@
    "dumps_cs": 5
   }
  },
+ "ray_foot": {
+  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, unsupported meshes stop",
+  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "fatal_shells": 1, "fatal_walls": 1, "warnings": 0}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,
