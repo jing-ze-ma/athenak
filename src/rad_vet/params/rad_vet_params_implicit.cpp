@@ -264,7 +264,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     t2_a21 = tb.a21;
     t2_w0 = tb.w0;
-    t2_w1 = tb.w1;
     t2_c31 = tb.c31;
     t2_c32 = tb.c32;
   }

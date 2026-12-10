@@ -329,9 +329,9 @@ class RadiationVet {
   Real t2_dtprev{};             // dt of the previous step (extrapolation)
   bool t2_vprev{};              // vet_prev holds the tensor of the previous step
   // the SDIRK2 tableau (utils/imex_sdirk2.hpp), g = 1 - 1/sqrt 2: stage 1 t2inc =
-  // t2_a21 dt K1; stage 2 start = t2_w0 Y2 + t2_w1 U^n,
+  // t2_a21 dt K1; stage 2 start = t2_w0 (U^n + Y2),
   // t2inc = dt (t2_c31 K1 + t2_c32 K2)
-  Real t2_a21 = 0.0, t2_w0 = 0.5, t2_w1 = 0.5, t2_c31 = 0.0, t2_c32 = 0.0;
+  Real t2_a21 = 0.0, t2_w0 = 0.5, t2_c31 = 0.0, t2_c32 = 0.0;
   DvceArray5D<Real> t2k1;       // (m,VET_T2_NK,k,j,i) the FSAL slope K1 (restart state)
   DvceArray5D<Real> t2k2;       // (m,VET_T2_NK,k,j,i) the stage-2 slope K2
   DvceArray5D<Real> t2inc;      // (m,VET_T2_NK,k,j,i) old vector - stage start state
@@ -881,7 +881,7 @@ class RadiationVet {
   template <typename T>
   std::array<uint32_t, 5> HaloKey(const std::vector<GSeg<T>> &sg);
   SolveHaloList::Mask &HaloMask(const std::array<uint32_t, 5> &key);
-  Real cln_nsolve = 0.0, cln_nit = 0.0, cln_nfail = 0.0, cln_nneg = 0.0;
+  Real cln_nfail = 0.0, cln_nneg = 0.0;
 
   bool vray_ready{};            // VetRayInit has run
   bool vscat = false;   // vet_scatter: the electron-scattering opacity split (VET_OP_S)
@@ -1188,7 +1188,6 @@ class RadiationVet {
   // vet_gd_theta_wall = vacuum (1): I = 0 entering | extrap (2): ghosts read the edge row
   int vgd_thvac = 0;
   void ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  MeshBoundaryValuesCC *pbval_gd = nullptr;
   // exact per-shell lateral halo: vgd_i and vgd_cs carry a ghost band of vgd_w cells,
   // filled shell by shell from the 8 lateral neighbours
   int vgd_w = 0;
@@ -1212,7 +1211,6 @@ class RadiationVet {
   // halo diagnostics (rank 0; clamps all ranks)
   Real vgd_tpost = 0.0, vgd_nexch = 0.0, vgd_nbyte = 0.0, vgd_nclamp_all = 0.0;
   Real vgd_nrb = 0.0, vgd_trb = 0.0;
-  MeshBoundaryValuesCC *pbval_hr = nullptr;
   void ScHaloInit();
   // cubed-sphere rays (rays/sc_cs_sweep.cpp): a block's band is its panel's index space
   // with the neighbour panels' strips unfolded at the edges, filled per shell by exact

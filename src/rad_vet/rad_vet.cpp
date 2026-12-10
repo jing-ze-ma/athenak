@@ -245,8 +245,6 @@ RadiationVet::~RadiationVet() {
   if (vet_sc) {ScCartReport();}
   delete pbval_u;
   if (pbval_vs != nullptr) {delete pbval_vs;}
-  if (pbval_hr != nullptr) {delete pbval_hr;}
-  if (pbval_gd != nullptr) {delete pbval_gd;}
 }
 
 //----------------------------------------------------------------------------------------
