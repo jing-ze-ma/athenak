@@ -1,0 +1,5 @@
+#!/bin/bash
+# CPU build of 5be9f818c (dm tree: 149fce16e + the wstep patch), cpugates_1124's recipe, then 09hx's order test
+W=/resnick/scratch/jingze/orderw_1210; D=/resnick/scratch/jingze/cand4_1209/dm; st() { echo "$(date '+%F %T') $*" >> $W/status; }
+srun --overlap --jobid=9739272 -w hpc-sm-02-09 -N1 -n1 -c14 --mem=60G --gres=none -t 120 bash -c "module purge >/dev/null 2>&1; module load gcc/13.2.0-gcc-11.3.1-limvwj2 hpcx/2.17.1/hpcx-ompi >/dev/null 2>&1; cd $D && cmake -S . -B build_cpu -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPILER=mpicxx -D Athena_ENABLE_MPI=ON -D Athena_ENABLE_OPENMP=ON -D CMAKE_CXX_FLAGS=-ffp-contract=off > $W/cmake.log 2>&1 && make -C build_cpu -j 14 > $W/make.log 2>&1"; rc=$?; st "CPU build rc=$rc $(md5sum < $D/build_cpu/src/athena 2>/dev/null | cut -c1-32)"; [ $rc = 0 ] || exit 1
+srun --overlap --jobid=9739272 -w hpc-sm-02-09 -N1 -n1 -c16 --mem=100G --gres=none -t 120 bash -c "module purge >/dev/null 2>&1; module load gcc/13.2.0-gcc-11.3.1-limvwj2 hpcx/2.17.1/hpcx-ompi >/dev/null 2>&1; cd $W; SETB=1 J=4 bash run.sh $D/build_cpu/src/athena $D $W/out > order.out 2>&1"; st "ORDER DONE rc=$?"
