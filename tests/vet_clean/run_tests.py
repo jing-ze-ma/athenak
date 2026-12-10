@@ -549,7 +549,8 @@ def t_x1_step(c):
     stays uniform.  dK: the x2 wave of ln K per xi rho g/(p + E/3), summed over dr around
     the steps; its order from 48 to 96 cells; step: its largest value in the cells at the
     steps.  (The plain mean of the cells' E at the step faces: order 1.0, step 0.15.)
-    kappa 533: the donor part of the faces must count against diffusion."""
+    kappa 533: the donor part of the faces must count against diffusion.
+    Blind to an error of the column at rest alone, the same at every x2 (rh_balance)."""
     out, dK, w = {}, [], 0
     for n in (48, 96):
         o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': n//6, 'meshblock/nx2': n//6,
