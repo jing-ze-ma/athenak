@@ -301,6 +301,7 @@ struct SolvePass {
   int n = 0, nmax = 1;         // pass, cap of the passes
   bool iterate = false;        // passes (gas coupling, lagged closure), else one solve
   bool clos1 = false;          // the stage-1 solve takes its own closure once (pass 1)
+  int nclos = 0;               // its ray sweeps, in passes 1 ... nclos (SWEEPS1)
   bool t2stage = false;        // a stage solve (its failure: the backward-Euler redo)
   bool converged = false;
   bool clos = false, opr = false;   // this pass takes a new closure, new opacities

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -712,6 +713,15 @@ SolvePass RadiationVet::PassSetup() {
   // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
   // TD stage 1 (ClosureIterate).
   p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
+  // STUDY, never merge: SWEEPS1 = N ray sweeps in stage 1, each with the iterate of the
+  // pass before (default 1)
+  static const int nsw = std::getenv("SWEEPS1") ? std::atoi(std::getenv("SWEEPS1")) : 1;
+  static bool said = false;
+  if (!said && nsw != 1 && global_variable::my_rank == 0) {
+    std::printf("STUDY SWEEPS1 = %d ray sweeps in stage 1\n", nsw);
+  }
+  said = true;
+  p.nclos = p.clos1 ? std::max(nsw, 1) : 0;
   p.iterate = cln_feedback || p.clos1;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -759,7 +769,7 @@ void RadiationVet::FirstPass() {
 
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = cln_opt && cln_feedback;
-  p.clos = p.clos1 && p.n == 1;
+  p.clos = p.n > 0 && p.n <= p.nclos;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -803,7 +813,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
-  const bool cnext = p.n == 0;
+  const bool cnext = p.n == 0 || p.n < p.nclos;
   if (cnext) cln_ewr = p.clos1 ? -3.0 : -2.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
@@ -898,13 +908,13 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   // (budget passes: also settled when the remaining correction the contraction
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
   // third pass on: the second one's new closure and opacities make d/d0 no contraction)
-  const bool ct = cln_bon && p.n > 1;
+  const bool ct = cln_bon && p.n > std::max(p.nclos, 1);
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };
   if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
       (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
-      !(p.clos1 && p.n == 0)) {
+      p.n >= p.nclos) {
     p.converged = true;
     return true;
   }
