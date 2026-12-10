@@ -454,10 +454,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     const int cyc = pmy_pack->pmesh->ncycle;
     if (str && (cyc == 10 || (cyc > 0 && cyc % 1000 == 0)) && cln_feedback &&
         !cln_vzero && t2_solve != VET_T2S_STAGE1 && global_variable::my_rank == 0) {
-      std::printf("### NOTE cycle %d: <rad_vet>/lz_return = star moves L_z to the whole "
-                  "gas at %.3e (with flux_cone's); the radiation's L_z leaves through "
-                  "the x1 faces at %.3e%s\n", cyc, cln_lzx/h, cln_lzrf,
-                  cln_lzro ? "" : " (not measured on this mesh)");
+      std::printf("### NOTE cycle %d: <rad_vet>/lz_return = star (for stars that do not "
+                  "rotate) moves L_z to the whole gas at %.3e (with flux_cone's); the "
+                  "radiation's L_z leaves through the x1 faces at %.3e%s\n", cyc,
+                  cln_lzx/h, cln_lzrf, cln_lzro ? "" : " (not measured on this mesh)");
     }
   }
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
@@ -494,10 +494,13 @@ Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
     cln_wbrej = 11;
     cln_wbres = er;
     if (global_variable::my_rank == 0) {
-      std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by flux_cone's L_z%s has "
-                  "%.3e of the gas's internal energy (at most %.0e): rejected\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, state ? " (stored state)" : "", er,
-                  emax);
+      std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by the L_z of flux_cone%s"
+                  "%s has %.3e of the gas's internal energy (at most %.0e): rejected%s\n",
+                  pmy_pack->pmesh->ncycle, t2_solve,
+                  cln_lzstar ? " and lz_return = star" : "",
+                  state ? " (stored state)" : "", er, emax,
+                  cln_lzstar ? " (at every dt: the gas rotates too fast for star, use "
+                               "lz_return = ring)" : "");
     }
   }
   return dom;
