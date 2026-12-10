@@ -8,7 +8,9 @@ H: the last 'HRFLUX thin share ... (h H)' of the log (stage length).  lat_chi.py
 (c) the thin share w of the cell's lateral F: x1 (the x1 faces', today) | six (one w of all
     six faces) | own (the component's own faces, its own width).
 size: rms change / rms lateral force chi F'/c of the shell ((b): chi dPhi/c, upper bound).
-right: the state 2x2 coarsened, each form on it against the fine answer of every form.
+right: the state 2x2 coarsened, each form on it against the fine answer of every form; w
+of the coarse faces rebuilt from the coarse cells (H'/J, C1 J-weighted), not averaged.
+w check: the fine w rebuilt the same way against the dumped w, must be < 1e-3 rms.
 """
 import argparse
 import sys
@@ -45,6 +47,12 @@ def row(w, dl, p, c, q):   # HrCellFlux's F, thin share w, relaxation length dl
     return np.where(w < 1, f, tg)
 
 
+def thin(u, wid):   # ThinG per direction from (J, J H' (3), J C1, chi, kappa_P rho)
+    h = np.sqrt(sum(q*q for q in u[1:4]))/u[0]
+    e = np.minimum(u[6]/u[5], 1)
+    return [np.maximum(h, (1 - (1 - e)*(1 - np.exp(-u[5]*q)))*u[4]/u[0]/1.5) for q in wid]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -70,7 +78,23 @@ def main():
     cut = np.s_[:] if per else np.s_[:, 2:-2]
     tau = np.cumsum((x['vet_chi'].mean((0, 1))*dr)[::-1])[::-1]
     win = {'b': [], 'c': []}
-    print('%s cycle %d: shells | rebuilt F: rms error, share of cells off by > 1e-6 | (b) '
+    c0, c1 = float(rv.get('closure_w_c0', .3)), float(rv.get('closure_w_c1', .6))
+
+    def ramp(g, o):
+        t = np.clip((np.maximum(g, o) - c0)/(c1 - c0), 0, 1)
+        return t*t*(3 - 2*t)
+
+    def cells(i, g):   # what w needs of shell i, on every g-th cell
+        p = {k: x['vet_' + k][::g, ::g, i].astype(float) for k in (
+            'jr', 'g1', 'g2', 'g3', 'u1', 'u2', 'u3', 'c1', 'chi', 'kpc')}
+        return [p['jr']] + [p['jr']*(p['g%d' % k] - p['u%d' % k]) for k in (1, 2, 3)] + [
+            p['jr']*p['c1'], p['chi'], p['chi']*p['kpc']]
+
+    def faces(u, wl):   # w of the x1 (low, high), theta and phi (low) faces; u: 3 shells
+        g = [thin(u[k], [dr[i + k - 1] + 0*u[k][0]] + wl) for k in range(3)]
+        return [ramp(g[1][0], g[0][0]), ramp(g[1][0], g[2][0]),
+                ramp(g[1][1], np.roll(g[1][1], 1, 1)), ramp(g[1][2], np.roll(g[1][2], 1, 0))]
+    print('%s cycle %d: shells | rebuilt F: rms error, share of cells off by > 1e-6, w check | (b) '
           'size | (c) size six, own | right: (b) own depth (worst fine answer), (c) x1 six '
           'own (worst)' % (a.vet, x['cycle']))
     for i in np.where((tau > .01) & (tau < 30))[0]:
@@ -84,6 +108,11 @@ def main():
         out, fl, db, dc, bad, er = {}, [], [], {'six': [], 'own': []}, [], []
         eb, ec = {}, {}
         w1 = .5*(v['w1m'] + v['w1p'])
+        u = [cells(i + k, g) for k in (-1, 0, 1)]
+        wr = faces(u, wd[1:])
+        wck = max(rms((p - v[k])[cut]) for p, k in zip(wr, ('w1m', 'w1p', 'w2m', 'w3m')))
+        wb = faces([[mean2(p) for p in k] for k in u], [2*mean2(p) for p in wd[1:]])
+        wc1 = .5*(wb[0] + wb[1])
         for d, ax in ((1, 1), (2, 0)):
             n = str(d + 1)
             lo = lambda z: np.roll(z, 1, ax)
@@ -115,12 +144,12 @@ def main():
                                             C['m'], lo(tc), tc, up)}
             sub = (lambda z: .5*(z[::2, ::2] + z[1::2, ::2])) if d == 1 else \
                   (lambda z: .5*(z[::2, ::2] + z[::2, 1::2]))
-            wc = sub(v['w%sm' % n])   # (the coarse face's two fine faces)
+            wc = wb[d + 1]
             for k in cf:
-                eb[k, d] = [rms((wc*(cf[k] - sub(f)))[cut]) for f in (own, new)]
+                eb[k, d] = [rms((wc*cf[k] - sub(v['w%sm' % n]*f))[cut]) for f in (own, new)]
             pc = tuple(mean2(s) for s in p)
             wo = .5*(wc + np.roll(wc, -1, ax))
-            V = {'x1': (mean2(w1), dr[i]), 'own': (wo, 2*mean2(wd[d]))}
+            V = {'x1': (wc1, dr[i]), 'own': (wo, 2*mean2(wd[d]))}
             out[d] = (pc, V, {k: mean2(chi*F[k]) for k in F}, wo)
         six = (2*out[1][1]['x1'][0] + 2*out[1][3] + 2*out[2][3])/6
         for d in (1, 2):
@@ -138,9 +167,9 @@ def main():
             if s > .01:
                 win[key].append(best[0] if best else '-')
         z = lambda e, k: np.hypot(max(e[k, 1]), max(e[k, 2]))
-        print('%4d tau %8.3g w %.2f | %.1e %.4f | %.4f | %.4f %.4f | %.2e %.2e | %.2e %.2e '
+        print('%4d tau %8.3g w %.2f | %.1e %.4f %.1e | %.4f | %.4f %.4f | %.2e %.2e | %.2e %.2e '
               '%.2e' % (i, tau[i], w1.mean(), np.hypot(rms(er[0]), rms(er[1])),
-                        np.mean(bad[0] | bad[1]), *sz, z(eb, 'own'), z(eb, 'depth'),
+                        np.mean(bad[0] | bad[1]), wck, *sz, z(eb, 'own'), z(eb, 'depth'),
                         z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
     for k in win:
         n = len(win[k])
