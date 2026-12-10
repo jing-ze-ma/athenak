@@ -417,8 +417,8 @@ def t_advect_face(c):
     poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
     the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
     with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
-    drifts, and its F_r against mean's
-    (key_fofc; with a slip on those faces 1.5e-2).  layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
+    drifts, and its F_r against mean's (key_fofc; with a slip on those faces 1.5e-2).
+    layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
     out = t_layer_spin(c, key)
     x3 = {'mesh/nx2': 4, 'meshblock/nx2': 4, 'mesh/x2max': 5.38e9, 'mesh/nx3': 8,
@@ -438,7 +438,8 @@ def t_advect_face(c):
                 (bx, 'poison', dict(sh, **dict(po, **key)), {}),
                 (sp, 'fofc1', dict(fo, **key), {}),
                 (sp, 'fofc2', dict(fo, **dict(key, **{'meshblock/nx3': 8})), {}),
-                (bx, 'box_x2', t5, {}), (sp, 'fofc_mean', fo, {})])
+                (bx, 'box_x2', t5, {}),
+                (sp, 'fofc_mean', dict(fo, **{'rad_vet/advect_face': 'mean'}), {})])
     v = vett.last_bin(d[0], 'hydro_w')['velx'][0]
     y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
     a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
