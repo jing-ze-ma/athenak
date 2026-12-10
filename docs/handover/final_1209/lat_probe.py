@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""PF_PROBE dumps: size and right form of two direction-dependent averages (PHOTFORCE).
+
+  python3 lat_probe.py RUN.hydro_w.N.bin RUN.vet.M.bin --h H --vett DIR
+
+H: the last 'HRFLUX thin share ... (h H)' of the log (stage length).  lat_chi.py beside it.
+(b) the rays' energy flux at a lateral face: own (the rays' sum, today) | depth (as x1).
+(c) the thin share w of the cell's lateral F: x1 (the x1 faces', today) | six (one w of all
+    six faces) | own (the component's own faces, its own width).
+size: rms change / rms lateral force chi F'/c of the shell ((b): chi dPhi/c, upper bound).
+right: the state 2x2 coarsened, each form on it against the fine answer of every form.
+"""
+import argparse
+import sys
+
+import numpy as np
+
+import lat_chi as lc
+
+
+def mean2(q):   # 2x2 cells -> 1
+    return .25*(q[::2, ::2] + q[1::2, ::2] + q[::2, 1::2] + q[1::2, 1::2])
+
+
+def rms(q):
+    return np.sqrt(np.mean(q*q))
+
+
+def depth(hl, hr, up, tl, tr):   # FaceBracket's x1 form, g = 1; up: the upwind sum
+    td, to = np.where(up > 0, tl, tr), np.where(up > 0, tr, tl)
+    mx = np.maximum(np.maximum(abs(hl), abs(hr)), 1e-300)
+    e = np.where(hl*hr > 0, 1 - np.minimum(abs(hl), abs(hr))/mx, 1.)*np.exp(-td)
+    return (1 - e)*(tr*hl + tl*hr)/(tl + tr) + e*up
+
+
+def thick(fy, hp, hm, tl, tr, up):   # (thick donor, thin cell)
+    td, to = np.where(up > 0, tl, tr), np.where(up > 0, tr, tl)
+    return fy + np.expm1(-td)**2*np.exp(-to)*(hp + hm - fy)
+
+
+def row(w, dl, p, c, q):   # HrCellFlux's F, thin share w, relaxation length dl
+    s, dv, tg, chi = p
+    ws = w/np.where(w < 1, dl*c*(1 - w), 1.)
+    f = (s - (1 - w)*dv + (w*chi/c + ws)*tg)/(q + chi/c + ws)
+    return np.where(w < 1, f, tg)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    for a in ('dump', 'vet', '--vett', '--h'):
+        ap.add_argument(a, **({'required': True} if a in ('--vett', '--h') else {}))
+    a = ap.parse_args()
+    sys.path.insert(0, a.vett)
+    import vett
+    deck, h, x = lc.header_deck(a.dump, vett), vett.read_bin(a.dump), vett.read_bin(a.vet)
+    rf = np.array(x['_x1f'], float)
+    fac = np.ones(len(rf) - 1, int)   # (a layered mesh: each shell on its own cells)
+    for p in x.get('_rows', []):
+        fac[p['i0']:p['i0'] + p['vet_e'].shape[2]] = p['f']
+    if x['cycle'] != h['cycle']:
+        sys.exit('FATAL: cycles %d and %d' % (h['cycle'], x['cycle']))
+    rv, me = deck['rad_vet'], deck['mesh']
+    c = float(rv['c_light'])
+    q = 1/(c*c*float(a.h))
+    t0, t1 = float(me['x2min']), float(me['x2max'])
+    n3, n2, n1 = h['dens'].shape
+    per = me.get('ix2_bc') == 'periodic'
+    rd, dr = .5*(rf[1:] + rf[:-1]), np.diff(rf)
+    cut = np.s_[:] if per else np.s_[:, 2:-2]
+    tau = np.cumsum((x['vet_chi'].mean((0, 1))*dr)[::-1])[::-1]
+    win = {'b': [], 'c': []}
+    print('%s cycle %d: shells | rebuilt F: rms error, share of cells off by > 1e-6 | (b) '
+          'size | (c) size six, own | right: (b) own depth (worst fine answer), (c) x1 six '
+          'own (worst)' % (a.vet, x['cycle']))
+    for i in np.where((tau > .01) & (tau < 30))[0]:
+        g = fac[i]
+        v = {k[4:]: x[k][::g, ::g, i].astype(float) for k in x if k.startswith('vet_')}
+        th = t0 + (np.arange(v['e'].shape[1]) + .5)*(t1 - t0)/v['e'].shape[1]
+        wd = [None, rd[i]*(t1 - t0)/len(th) + 0*v['e'], rd[i]*np.sin(th)[None, :]*(
+            float(me['x3max']) - float(me['x3min']))/v['e'].shape[0] + 0*v['e']]
+        vel = [h[s][::g, ::g, i].astype(float) for s in ('velx', 'vely', 'velz')]
+        chi, J = v['chi'], v['jr']
+        out, fl, db, dc, bad, er = {}, [], [], {'six': [], 'own': []}, [], []
+        eb, ec = {}, {}
+        w1 = .5*(v['w1m'] + v['w1p'])
+        for d, ax in ((1, 1), (2, 0)):
+            n = str(d + 1)
+            lo = lambda z: np.roll(z, 1, ax)
+            fl.append(chi/c*(v['f' + n] - 4/3*vel[d]*v['es']))
+            # (c)
+            p = (v['s' + n], v['dv' + n], c*v['es']*v['g' + n], chi)
+            W = {'x1': (w1, dr[i]), 'own': (.5*(v['w%sm' % n] + v['w%sp' % n]), wd[d]),
+                 'six': (sum(v['w%d%s' % (k, s)] for k in (1, 2, 3) for s in 'mp')/6, dr[i])}
+            F = {k: row(*W[k], p, c, q) for k in W}
+            e = F['x1'] - v['f' + n]
+            er.append(e/rms(v['f' + n]))
+            bad.append(abs(e) > 1e-6*rms(v['f' + n]))
+            for k in dc:
+                dc[k].append(chi/c*(F[k] - F['x1']))
+            # (b) faces: low side of the cell
+            H = (v['hp' + n] + v['hm' + n])*J
+            hp, hm = lo(v['hp' + n]*J), v['hm' + n]*J
+            t = chi*wd[d]/2
+            own = v['rf' + n]
+            new = thick(depth(lo(H), H, own, lo(t), t), hp, hm, lo(t), t, own)
+            z = v['w%sm' % n]*(new - own)*c
+            db.append(chi/c*.5*(z + np.roll(z, -1, ax)))
+            # right form, 2x2 coarsened
+            C = {k: mean2(s) for k, s in (('chi', chi), ('J', J), ('p', v['hp' + n]*J),
+                                          ('m', v['hm' + n]*J))}
+            tc, Hc = C['chi']*mean2(wd[d]), C['p'] + C['m']
+            up = lo(C['p']) + C['m']
+            cf = {'own': up, 'depth': thick(depth(lo(Hc), Hc, up, lo(tc), tc), lo(C['p']),
+                                            C['m'], lo(tc), tc, up)}
+            sub = (lambda z: .5*(z[::2, ::2] + z[1::2, ::2])) if d == 1 else \
+                  (lambda z: .5*(z[::2, ::2] + z[::2, 1::2]))
+            wc = sub(v['w%sm' % n])   # (the coarse face's two fine faces)
+            for k in cf:
+                eb[k, d] = [rms((wc*(cf[k] - sub(f)))[cut]) for f in (own, new)]
+            pc = tuple(mean2(s) for s in p)
+            wo = .5*(wc + np.roll(wc, -1, ax))
+            V = {'x1': (mean2(w1), dr[i]), 'own': (wo, 2*mean2(wd[d]))}
+            out[d] = (pc, V, {k: mean2(chi*F[k]) for k in F}, wo)
+        six = (2*out[1][1]['x1'][0] + 2*out[1][3] + 2*out[2][3])/6
+        for d in (1, 2):
+            pc, V, T, _ = out[d]
+            V['six'] = (six, dr[i])
+            for k in V:
+                f = pc[3]*row(*V[k], pc, c, q)
+                ec[k, d] = [rms((f - T[m])[cut]) for m in T]
+        fr = np.hypot(*[rms(s[cut]) for s in fl])
+        sz = [np.hypot(*[rms(s[cut]) for s in u])/fr for u in (db, dc['six'], dc['own'])]
+        for key, e, s in (('b', eb, sz[0]), ('c', ec, max(sz[1:]))):
+            ks = sorted({k for k, _ in e})
+            best = [k for k in ks if all(e[k, d][m] < e[o, d][m] for d in (1, 2)
+                    for o in ks if o != k for m in range(len(e[k, d])))]
+            if s > .01:
+                win[key].append(best[0] if best else '-')
+        z = lambda e, k: np.hypot(max(e[k, 1]), max(e[k, 2]))
+        print('%4d tau %8.3g w %.2f | %.1e %.4f | %.4f | %.4f %.4f | %.2e %.2e | %.2e %.2e '
+              '%.2e' % (i, tau[i], w1.mean(), np.hypot(rms(er[0]), rms(er[1])),
+                        np.mean(bad[0] | bad[1]), *sz, z(eb, 'own'), z(eb, 'depth'),
+                        z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
+    for k in win:
+        n = len(win[k])
+        print('(%s) size > 1 %% in %d shells; winners: %s' % (
+            k, n, ', '.join('%s %d' % (s, win[k].count(s)) for s in sorted(set(win[k])))))
+
+
+if __name__ == '__main__':
+    main()
