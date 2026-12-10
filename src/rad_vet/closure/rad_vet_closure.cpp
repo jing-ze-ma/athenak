@@ -234,6 +234,9 @@ void RadiationVet::ClosureExtrap() {
   if (nol1 && !said && global_variable::my_rank == 0) {
     std::printf("STUDY NOLINE1: stage 1 without its line\n");
   }
+  if (!said && global_variable::my_rank == 0 && std::getenv("STEADYRAYS")) {
+    std::printf("STUDY STEADYRAYS: the rays without their time term\n");
+  }
   said = true;
   const bool use1 = !nol1 && t2_solve == VET_T2S_STAGE1 && shifted && pok &&
                     tprev < cln_tn &&

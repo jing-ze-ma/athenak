@@ -1616,7 +1616,9 @@ class RadiationVet {
   };
   ScTdK ScTd() const {
     ScTdK t;
-    t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
+    // STUDY, never merge: STEADYRAYS = 1: the steps' sweeps (q > 0) without I^n
+    static const bool st = std::getenv("STEADYRAYS") != nullptr;
+    t.q = (vgd_alpha == vgd_tda && !(st && vgd_tdq > 0.0)) ? vgd_tdq : 0.0;
     t.a = vgd_tds;
     t.s = vgd_tdm;
     t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
