@@ -1,0 +1,3 @@
+shell < 160 (judged), cycle 32278: 92 cells flip in sw1 and are quiet in sw2; d median 1.0e-05, 84 % 4.0e-05, largest 4.18e-01; d < .05 in 89 = 96.7 %: SAME SOLUTION
+shell >= 160: no cell flips in sw1 and is quiet in sw2
+all cells: d > .05 in 11, largest 4.18e-01 at (k, j, i) (175, 34, 149)
