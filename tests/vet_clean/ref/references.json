@@ -116,8 +116,9 @@
  },
  "advect_face": {
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
-  "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-2, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
-  "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1},
+  "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
+  "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
+  "near": {"key_fofc": [0.01059, 0.05]},
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "layer_rays": {

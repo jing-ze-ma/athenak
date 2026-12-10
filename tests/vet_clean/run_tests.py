@@ -411,15 +411,18 @@ def t_advect_face(c):
     wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of the
     10 wall cells over it (wall); linear theory, exact: 1.29e3 cm/s and 0.17; mean gives
     0.96e3 and 0.002 (it stops the convection of the wall layer); x3: the wave along x3
-    against that along x2 at 5e3 s (largest difference over the largest v1).
+    against that along x2 at 5e3 s (largest difference over the largest v1; without the x3
+    slip 5e-5).  order_dt: order_stiff's last orders with the key (wrong stage-2 weights of
+    the slip: 1.8 and less).
     poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
     the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
     with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
-    drifts.  layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
+    drifts, and its F_r against mean's
+    (key_fofc; with a slip on those faces 1.5e-2).  layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
     out = t_layer_spin(c, key)
     x3 = {'mesh/nx2': 4, 'meshblock/nx2': 4, 'mesh/x2max': 5.38e9, 'mesh/nx3': 8,
-          'meshblock/nx3': 8, 'mesh/x3max': 1.076e10, 'time/tlim': 5e3}
+          'meshblock/nx3': 8, 'mesh/x3max': 1.076e10}
     sh = {'time/nlim': 8, 'time/dt_retry': 'true', 'output2/dt': 0, 'output2/dcycle': 8}
     po = {'time/dt_retry_views': 'all', 'time/dt_retry_force_cycle': 4,
           'time/dt_retry_force_fac': 1.0, 'time/dt_retry_poison': 2,
@@ -429,18 +432,24 @@ def t_advect_face(c):
           'hydro/dfloor_keep_velocity': 'false', 'output9/file_type': 'log',
           'output9/dcycle': 2}
     bx, sp = 'rh_thick.athinput', 'shell_sp.athinput'
-    d = c.runs([(bx, 'box', key, {}), (bx, 'box_x3', dict(x3, **key), {}),
+    t5 = dict(key, **{'time/tlim': 5e3})
+    d = c.runs([(bx, 'box', key, {}), (bx, 'box_x3', dict(x3, **t5), {}),
                 (bx, 'straight0', dict(sh, **key), {}),
                 (bx, 'poison', dict(sh, **dict(po, **key)), {}),
                 (sp, 'fofc1', dict(fo, **key), {}),
-                (sp, 'fofc2', dict(fo, **dict(key, **{'meshblock/nx3': 8})), {})])
+                (sp, 'fofc2', dict(fo, **dict(key, **{'meshblock/nx3': 8})), {}),
+                (bx, 'box_x2', t5, {}), (sp, 'fofc_mean', fo, {})])
     v = vett.last_bin(d[0], 'hydro_w')['velx'][0]
     y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
     a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
     rms = [float(np.sqrt((x**2).mean())) for x in (a[20:80], a[:10])]
     out.update(v_in=rms[0], wall=rms[1]/rms[0])
-    v2, v3 = [vett.read_bin(vett.bins(r)[1])['velx'] for r in d[:2]]
+    v2, v3 = [vett.last_bin(d[i], 'hydro_w')['velx'] for i in (6, 1)]
+    vh, vm = [vett.last_bin(d[i], 'vet')['vet_f1'] for i in (4, 7)]
     out['x3'] = float(np.abs(v3[:, 0] - v2[0]).max()/np.abs(v2).max())
+    out['key_fofc'] = float(np.abs(vh - vm).max()/np.abs(vm).max())
+    o = t_order_stiff(c, key)
+    out['order_dt'] = float(min(o['order_E'][-1], o['order_v'][-1]))
     out['maxdiff_retry'] = vett.compare_dirs(d[2], d[3], last_only=True)[1]
     out['maxdiff_fofc'] = vett.compare_dirs(d[4], d[5], last_only=True)[1]
     out.update({k + '_fofc': v for k, v in am_budget(d[5], 'sp').items() if k in
@@ -714,7 +723,7 @@ def coarsen(a):
     return 0.5*(a[..., 0::2] + a[..., 1::2])
 
 
-def t_order_stiff(c):
+def t_order_stiff(c, key=None):
     """linear radiation-acoustic wave in the trapped regime (P_rad/P_gas 1, x = 100; 32
     cells, one period, tight solves), time step T/64 ... T/512: the stiff exchange of sdirk2 converges at second order."""
     cl, n = 1.0e3, 32
@@ -726,7 +735,7 @@ def t_order_stiff(c):
          'hydro/rad_signal_speed': 'true', 'hydro/rad_signal_speed_diff': 'true',
          'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
          **TIGHT}
-    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
+    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'}, **(key or {}))
     o.update({'problem/' + k: v for k, v in eig.items()})
     S = {'E': [], 'v': []}
     for m in (64, 128, 256, 512):
