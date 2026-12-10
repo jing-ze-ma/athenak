@@ -552,11 +552,11 @@ void RadiationVet::ScOvTable() {
     auto of_ = T.of[p];
     auto w_ = T.w[p];
     auto D_ = T.dl[p];
+    DvceArray1D<int> b1("vet_foot_m1", ncl);
+    auto bh = Kokkos::create_mirror_view(b1);
+    for (int l = 0; l < ncl; ++l) {bh(l) = m1[l];}
+    Kokkos::deep_copy(b1, bh);
     if (pol) {
-      DvceArray1D<int> b1("vet_foot_m1", ncl);
-      auto bh = Kokkos::create_mirror_view(b1);
-      for (int l = 0; l < ncl; ++l) {bh(l) = m1[l];}
-      Kokkos::deep_copy(b1, bh);
       par_for("vet_foot_back", DevExeSpace(), 0, static_cast<int>(tab[p].ne) - 1,
       KOKKOS_LAMBDA(const int e) {
         int d, l, k, j;
@@ -570,6 +570,24 @@ void RadiationVet::ScOvTable() {
     Kokkos::parallel_reduce("vet_foot_nl", Kokkos::RangePolicy<>(DevExeSpace(), 0, n0),
     KOKKOS_LAMBDA(const int o, int &x) {x += (D_(o) >= nb*n);}, T.nl[p]);
     const int na = n0 - T.nl[p];
+    if (n > 1024 || std::max(c2, c3) > 16384 || ncl > 65536) {
+      ScFatal("ray_foot: directions, cells or columns beyond the donors' packed words");
+    }
+    Kokkos::realloc(T.dp[p], n0 + T.nd[p][1]);
+    auto dp_ = T.dp[p];
+    par_for("vet_foot_pack", DevExeSpace(), 0, n0 + T.nd[p][1] - 1,
+    KOKKOS_LAMBDA(const int c) {
+      if (c >= na && c < n0) {return;}
+      int d, l, k, j;
+      ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
+      const int m = b1(l), br = mr_(m,k,j,d);
+      const int64_t s = (mr_(m,k-1,j,d) == br && mr_(m,k+1,j,d) == br &&
+                         mr_(m,k,j-1,d) == br && mr_(m,k,j+1,d) == br);
+      const int64_t a = (k >= wb + s && k < wb + nx3 - s && j >= wb + s &&
+                         j < wb + nx2 - s);
+      dp_(c) = d | (static_cast<int64_t>(k) << 10) | (static_cast<int64_t>(j) << 24) |
+               (static_cast<int64_t>(l) << 38) | (s << 60) | (a << 61);
+    });
     Kokkos::realloc(T.lz[p], T.nl[p]);
     auto z_ = T.lz[p];
     auto di_ = vgd_dir;
@@ -843,11 +861,10 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   const int nkj = nx2*nx3, nj = nx2, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   const ScOvRd rd = ScOvReader();
   auto wl_ = vgd_wall;
-  auto mr_ = vgd_mrt;
   auto vi_ = vgd_i;
   const int p = inw ? 0 : 1, n0 = T.nd[p][0], na = n0 - T.nl[p];
   auto q_ = T.q;
-  auto D_ = T.dl[p];
+  auto dp_ = T.dp[p];
   auto mc_ = T.mc;
   const int lv = vgd_hlv;
   // the donors' level lu; xi: turned light at a 2:1 interface, no slopes across a wall
@@ -860,31 +877,33 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
     if (c >= na && c < n0) {return;}   // (across an interface: ScOvHand)
-    int d, l, k, j;
-    ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
-    const int m = mc_(lv,l);   // (the column's block on this level)
+    const int64_t x = dp_(c);
+    const int d = x & 0x3ff, k = (x >> 10) & 0x3fff, j = (x >> 24) & 0x3fff;
+    const int m = mc_(lv,(x >> 38) & 0xffff);   // (the column's block on this level)
     if (m < 0) {return;}
     const int s = (c < n0) ? iu : i;
+    const bool sl = ((x >> 60) & 1) &&
+                    !(xi && c >= n0 && (wl_(m,k-1,j) != 0 || wl_(m,k+1,j) != 0 ||
+                                        wl_(m,k,j-1) != 0 || wl_(m,k,j+1) != 0));
     Real v[5];   // the cell, k -+ 1, j -+ 1
-    if (k > wb && k < wb + nx3 - 1 && j > wb && j < wb + nx2 - 1) {
+    if ((x >> 61) & 1) {
       int c3s;
       const int64_t b = vi_.Base(m, s, c3s) + d, sk = n, sj = sk*c3s;
       const Real *a = &vi_.d(b + sk*k + sj*j);
-      v[0] = a[0]; v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];
+      v[0] = a[0];
+      if (sl) {v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];}
     } else {
-      for (int f = 0; f < 5; ++f) {
+      for (int f = 0; f < (sl ? 5 : 1); ++f) {
         v[f] = rd(m, d, k + ((f == 1) ? -1 : (f == 2)),
                   j + ((f == 3) ? -1 : (f == 4)), s);
       }
     }
     q_(c,0) = v[0];
-    const int br = mr_.c(m,k,j,d);
-    const bool w = (xi && c >= n0 && (wl_(m,k-1,j) != 0 || wl_(m,k+1,j) != 0 ||
-                                      wl_(m,k,j-1) != 0 || wl_(m,k,j+1) != 0));
-    ScOvSlope(v, !w && mr_.c(m,k-1,j,d) == br && mr_.c(m,k+1,j,d) == br &&
-                 mr_.c(m,k,j-1,d) == br && mr_.c(m,k,j+1,d) == br, q_(c,1), q_(c,2));
+    ScOvSlope(v, sl, q_(c,1), q_(c,2));
   });
   if (!T.check) {return;}
+  auto mr_ = vgd_mrt;
+  auto D_ = T.dl[p];
   auto L_ = vgd_shl[p];
   auto st_ = T.st[p];
   auto of_ = T.of[p];

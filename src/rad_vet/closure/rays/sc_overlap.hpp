@@ -167,6 +167,9 @@ struct ScOverlap {
   DvceArray1D<int> sh;                    // (block): from its codes to its column's
   DvceArray2D<int> mc;                    // (level along x1, column): block | -1
   DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
+  // (donor): d, k, j, column from bits 0, 10, 24, 38; 60 its neighbours have its branch
+  // (slopes), 61 what the slopes' pass reads is active; none across an interface
+  Kokkos::View<int64_t *, DevMemSpace> dp[2];
   DvceArray2D<int> ad[2];                 // cubed sphere: (donor, 0..4) itself, the cells
                                           // beside it (m, k, j in the band); 5: direction
   DvceArray2D<char> br;                   // cubed sphere: (cell, d) branch, + 2: slopes
