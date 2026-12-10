@@ -54,27 +54,30 @@ namespace radvet {
 void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev,
                        const int n1, const int is, const int n1t, const double dth,
                        const std::vector<int> &sh, const int nc) {
-  // the tables' ratios s of two shells' radii, for any increasing radii: the mesh's own
-  // if it has few (logarithmic shells: one), else 1 - s = 0, h, 2h, .. with h = OVH
-  // cells.  A pair of shells between two ratios takes the straight line in s^2 (areas at
-  // fixed upper radius): the readers' and the donors' sums, the turned light's too, are
-  // linear in s^2, so both stay exact, and the weights >= 0
-  constexpr double OVH = 0.15;
+  // the tables' ratios s of two shells' radii, for any increasing radii: the mesh's own if
+  // it has few (logarithmic shells: one), else 1 - s = 0, h, 2h, .. with h = .15 lateral
+  // cells, .25 if no step is below .45 cells (offline: the error with slopes <= 1.05x the
+  // one of a table per pair; .25 at steps of .05 cells: 1.09x).  A pair of shells between
+  // two ratios takes the straight line in s^2 (areas at fixed upper radius): the readers'
+  // and the donors' sums, the turned light's too, are linear in s^2, so both stay exact,
+  // and the weights >= 0
   const int nmb = static_cast<int>(lev.size()), ie = static_cast<int>(r.size()) - 1;
   auto rt = [&](const int i) {return r[i+1]/r[i];};
   auto same = [](const double u, const double v) {return fabs(u/v - 1.0) <= 1.0e-13;};
   std::vector<double> own;
   lmx = 1.0;
+  double lmn = 1.0e300;
   for (int i = 0, i1; i < ie; i = i1) {
     for (i1 = i; i1 < ie && same(rt(i1), rt(i)); ++i1) {}
     const double l = pow(r[i1]/r[i], 1.0/(i1 - i));   // (a run of equal ratios)
     if (!(l > 1.0)) {ScFatal("ray_foot: the shells' radii don't increase");}
     lmx = fmax(lmx, l);
+    lmn = fmin(lmn, l);
     bool old = false;
     for (const double v : own) {old = old || same(v, l);}
     if (!old) {own.push_back(l);}
   }
-  const double hs = OVH*dth;
+  const double hs = ((1.0 - 1.0/lmn >= 0.45*dth) ? 0.25 : 0.15)*dth;
   const int nl = 2 + static_cast<int>((1.0 - 1.0/lmx)/hs);
   if (nl*hs - hs >= 1.0) {ScFatal("ray_foot: the innermost shells are too far apart");}
   lat = (static_cast<int>(own.size()) > nl);
