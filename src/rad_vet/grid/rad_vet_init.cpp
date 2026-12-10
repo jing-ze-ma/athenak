@@ -280,7 +280,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.cub = pmy_pack->pmesh->use_cubed_sphere;
   x.str1 = pmy_pack->pmesh->cart_str1;
   x.geo = x.sph || x.cub || x.str1;
-  x.pld = cln_pld || !(x.sph || x.cub);   // (face_pressure_lat)
+  x.pld = cln_pld || !(x.sph || x.cub);   // (face_average)
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.ys = !x.cub && cln_ysum;
   x.lwb = x.cub && cln_latwb;

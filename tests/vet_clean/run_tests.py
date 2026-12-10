@@ -2049,11 +2049,17 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere.
-    The accepted value runs (same:
-    reconstruct = plm named vs not named, hst and dumps)."""
+    face_average = depth with face_opacity_x1 = harmonic.
+    The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
+    avg_same: face_average = depth vs its two old names)."""
     o = {'time/nlim': 2}
     out = dict(same=vett.compare_dirs(c.run('shell_sp.athinput', 'plain', o), c.run(
         'shell_sp.athinput', 'plm', dict(o, **{'hydro/reconstruct': 'plm'})))[1])
+    avg = {'rad_vet/face_average': 'depth'}
+    out['avg_same'] = vett.compare_dirs(
+        c.run('shell_sp.athinput', 'avg', dict(o, **avg)),
+        c.run('shell_sp.athinput', 'avg_old', dict(o, **{
+            'rad_vet/face_opacity_x1': 'arithmetic', 'rad_vet/face_pressure_lat': 'depth'})))[1]
     for t, deck, k, msg in (
             ('sp_ppm4', 'shell_sp', {'hydro/reconstruct': 'ppm4'}, 'spherical-polar'),
             ('mhd_wenoz', 'mhd_noise', dict(MHD_SP, **{'mhd/reconstruct': 'wenoz'}),
@@ -2069,6 +2075,8 @@ def t_key_fatal(c):
             ('wb_rho', 'shell_sp', {'hydro/wb_rho': 'true'}, 'wellbalance_dynamic'),
             ('fofc_hlle', 'mhd_noise', {'mhd/fofc': 'false', 'mhd/fofc_rsolver': 'hlle'},
              'fofc_rsolver'),
+            ('avg_differ', 'shell_sp', dict(avg, **{'rad_vet/face_opacity_x1': 'harmonic'}),
+             'face_average = depth'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views')):

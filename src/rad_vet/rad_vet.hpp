@@ -680,8 +680,8 @@ class RadiationVet {
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
-  bool cln_foar = false;        // face_opacity_x1 = arithmetic
-  bool cln_pld = false;         // face_pressure_lat = depth
+  bool cln_foar = false;        // face_average = depth: chi of the x1 faces
+  bool cln_pld = false;         // face_average = depth: D E of the lateral faces
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds

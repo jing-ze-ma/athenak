@@ -499,20 +499,32 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
-    // face_opacity_x1: chi of an inner x1 face (FaceChi)
-    const std::string fox = pin->GetOrAddString("rad_vet","face_opacity_x1","harmonic");
-    if (fox != "harmonic" && fox != "arithmetic") {
-      RadVetFatal("<rad_vet>/face_opacity_x1 = harmonic | arithmetic");
+    // face_average: chi of an inner x1 face (FaceChi) and D E at a lateral face of sp
+    // (HrPi); split: the harmonic and the plain mean, depth: both by optical depth.  The
+    // old names face_opacity_x1 and face_pressure_lat set one each, read only when named
+    auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
+    const bool fan = named("face_average");
+    std::string fa = "split";
+    if (fan || !(named("face_opacity_x1") || named("face_pressure_lat"))) {
+      fa = pin->GetOrAddString("rad_vet","face_average","split");
     }
-    cln_foar = (fox == "arithmetic");
-    // face_pressure_lat: D E at the lateral faces of sp / cs (HrPi)
-    const std::string fpl = pin->GetOrAddString("rad_vet","face_pressure_lat","mean");
-    if (fpl != "mean" && fpl != "depth") {
-      RadVetFatal("<rad_vet>/face_pressure_lat = mean | depth");
+    if (fa != "split" && fa != "depth") {
+      RadVetFatal("<rad_vet>/face_average = split | depth");
     }
-    cln_pld = (fpl == "depth");
+    auto by_depth = [&](const char *key, const std::string &split,
+                        const std::string &depth) {
+      const std::string own = (fa == "depth") ? depth : split;
+      const std::string v = named(key) ? pin->GetString("rad_vet",key) : own;
+      if ((v != split && v != depth) || (fan && v != own)) {
+        RadVetFatal(std::string("<rad_vet>/") + key + " (old name) = " + split + " | " +
+                    depth + ", with face_average = " + fa + " only " + own);
+      }
+      return v == depth;
+    };
+    cln_foar = by_depth("face_opacity_x1", "harmonic", "arithmetic");
+    cln_pld = by_depth("face_pressure_lat", "mean", "depth");
     if (cln_pld && pmy_pack->pmesh->use_cubed_sphere) {
-      RadVetFatal("<rad_vet>/face_pressure_lat = depth: not on the cubed sphere yet");
+      RadVetFatal("<rad_vet>/face_average = depth: not on the cubed sphere yet");
     }
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
