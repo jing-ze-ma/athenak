@@ -410,7 +410,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! area ratio g (HcTauW).  fr, the rays' own face sum (times its donor's g), keeps the
 //! share e = (1 - min/max of the cells' g H) e^-tau_d, so a jump in H (beam edge, shadow)
 //! keeps the transport solution and smooth or opaque regions the interpolation; a convex
-//! blend, single-valued per face
+//! blend, single-valued per face.  face_donor_both: e^-tau_d and b are the means of the
+//! two donors with the weights of their half ranges, q = g h+_L/(g h+_L - g h-_R), 1 - q
 
 KOKKOS_INLINE_FUNCTION
 Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
@@ -423,8 +424,19 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real hr = (x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i))*jrr;
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
-  const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
   const Real ga = (tg[2+u] - 1.0)*fr;
+  const Real ej = (hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0;
+  if (x.fdb) {
+    const Real hp = tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl;
+    const Real hm = tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr;
+    const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;
+    const Real e = ej*(q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
+    const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
+    const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
+                   (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
+    return fy + b*(hp + hm - fy);
+  }
+  const Real e = ej*exp(-tg[u]);
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
@@ -586,6 +598,28 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CellThinW
+//! \brief the thin share w of a cell's F rows, its x1 faces' mean; face_surface: an
+//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi)
+
+KOKKOS_INLINE_FUNCTION
+Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  if (!x.fsf) return 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  Real w = 0.0;
+  for (int s = 0; s < 2; ++s) {
+    Real b = 0.0;
+    if (x.fc[0](m,CLF_W,k,j,i+s) > 0.0 && !IsBoundaryFace(x, 0, m, k, j, i+s)) {
+      int lt;
+      Real tg[4];
+      const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
+      if (lt == s) b = bf;
+    }
+    w += 0.5*(1.0 - b)*x.fc[0](m,CLF_W,k,j,i+s);
+  }
+  return w;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
 //! B ct E A dv (ct = chi_T/c, B = (1 - w)/(q + ct + w sw) with its thin share w; w = 1:
@@ -597,7 +631,7 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
                const int i) {
   if (!x.feedback) return 0.0;
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
-  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  const Real w = CellThinW(x, m, k, j, i);
   const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
   const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + w*ct + ws)/(q + ct + ws) : 1.0);

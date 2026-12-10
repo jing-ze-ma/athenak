@@ -493,10 +493,135 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
   return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
 }
 
+// (rad_vet_momentum.hpp)
+KOKKOS_INLINE_FUNCTION
+void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+            const int i, Real &wl, Real &wr, Real tg[4]);
+KOKKOS_INLINE_FUNCTION
+Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
+            const int j, const int i);
+
+//----------------------------------------------------------------------------------------
+//! \fn void DiffusionWeights
+//! \brief al, ar of the (1 - w) share's diffusion: the face-normal momentum's stress
+//! a n.D.n E/v, curved: and its curvature terms
+
+KOKKOS_INLINE_FUNCTION
+void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int k,
+                      const int j, const int i, const Real w, Real &al, Real &ar) {
+  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+  const Real dl = FaceDnn(x, dir, m, k, j, i, k-(dir == 2), j-(dir == 1), i-(dir == 0));
+  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  const Real gs = (1.0 - w)*HrDiffusion(x, dir, m, k, j, i);
+  if (x.sph) {
+    al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
+    ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
+  } else {
+    al = gs*fm.a/fm.v*dl;
+    ar = -(gs*fm.a/fm.v)*dr;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real SurfaceShare
+//! \brief face_surface: the share b of a face between a thick cell T and a thin one, with
+//! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
+//! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell
+
+KOKKOS_INLINE_FUNCTION
+Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
+                  const int j, const int i, int &lt, Real tg[4]) {
+  Real wl, wr;
+  HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+  lt = (tg[0] > tg[1]) ? 1 : 0;
+  return (exp(-tg[lt]) - exp(-tg[1-lt]))*(1.0 - exp(-(tg[0] + tg[1])));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real SurfaceCap
+//! \brief face_surface: the most of the row's B that T's E* may take through one face
+
+KOKKOS_INLINE_FUNCTION
+Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn) {
+  return fmin(b*(1.0 + tau/dnn), 1.0)/(3.0*x.nf);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FaceSurf SurfaceFace
+//! \brief face_surface: an opaque cell beside a thin one shines from its surface, not
+//! from its centre.  Each half cell solved for a constant F with the gas's a E and the
+//! beta term g = c HrBeta/chi_T, r = b tau/(c D_nn), P = r a, B(y) = y/(e^y - 1):
+//!   r_L (F - g_L) = B(-P_L) E_L - B(P_L) E_sL,
+//!   r_R (F - g_R) = B(-P_R) E_sR - B(P_R) E_R,
+//!   F = c (g+ E_sL + g- E_sR) = fl E_L + fr E_R + fg,
+//! so the signs hold at any P and a uniform E keeps F = a E.  al, ar: w fl, w fr and the
+//! diffusion of 1 - w.  T's E is (1 - l) E + l E*, E* = CLW_ES its E of this pass without
+//! transport: the bend of E inside T by its net flux, with l al E* <= v B V/(h A), v =
+//! SurfaceCap.  Es: T's surface E for E_L, E_R = el, er
+
+struct FaceSurf {
+  Real b, l, al, ar, fg, p, q, rl, rr, bl, br, cl, cr, gl, gr, d;   // (p, q: c |g+-|;
+  int lt;                                // bl, cl = B(P_L), B(-P_L); d: the denominator)
+  KOKKOS_INLINE_FUNCTION Real Es(const Real el, const Real er) const {
+    return lt ? (cl*el*(cr + q*rr) + rl*(q*br*er + gl*(cr + q*rr) - q*rr*gr))/d
+              : (br*er*(bl + p*rl) + rr*(p*cl*el - gr*(bl + p*rl) + p*rl*gl))/d;
+  }
+};
+
+KOKKOS_INLINE_FUNCTION
+FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k,
+                     const int j, const int i) {
+  auto bern = [](const Real y) {
+    return (fabs(y) < 1.0e-8) ? 1.0 - 0.5*y : fmax(y/expm1(y), 1.0e-30);
+  };
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  FaceSurf f;
+  Real tg[4], ul = 0.0, ur = 0.0, gl;
+  f.b = SurfaceShare(x, dir, m, k, j, i, f.lt, tg);
+  const Real dl = x.c*fmax(FaceDnn(x, dir, m, k, j, i, kl, jl, il), 1.0e-10);
+  const Real dr = x.c*fmax(FaceDnn(x, dir, m, k, j, i, k, j, i), 1.0e-10);
+  const Real w = FaceW(x, dir, m, k, j, i);
+  DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
+  f.fg = 0.0;
+  if (w > 0.0) {   // (the rest is the streaming share's)
+    if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    auto beta = [&](const int kk, const int jj, const int ii) {
+      const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
+      return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct
+                                      : 0.0;
+    };
+    f.gl = beta(kl, jl, il);
+    f.gr = beta(k, j, i);
+    f.rl = f.b*tg[0]/dl;
+    f.rr = f.b*tg[1]/dr;
+    f.bl = bern(f.rl*ul);
+    f.cl = bern(-f.rl*ul);
+    f.br = bern(f.rr*ur);
+    f.cr = bern(-f.rr*ur);
+    Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
+    AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
+    f.p = pl;
+    f.q = -pr;
+    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
+    f.al += w*pl*f.cl*f.cr/f.d;
+    f.ar += w*pr*f.bl*f.br/f.d;
+    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
+  }
+  const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
+  const Real at = f.lt ? f.al : -f.ar;
+  const Real s = x.w(m,CLW_ED,kt,jt,it)/(x.h*DivW(x, dir, m, kt, jt, it, f.lt));
+  const Real tt = tg[1-f.lt], dt = f.lt ? dl : dr;
+  const Real cap = s*SurfaceCap(x, f.b, tt, dt/x.c);
+  f.l = f.b*fmin(tt/dt*s/(3.0*x.nf), 1.0);
+  if (f.l*at > cap) f.l = cap/at;
+  return f;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
-//! G); physical boundaries take their boundary form; up: the upwind share phi
+//! G); physical boundaries take their boundary form; up: the upwind share phi and
+//! (face_surface) the fluxes of E* and of the beta term
 
 KOKKOS_INLINE_FUNCTION
 bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
@@ -542,21 +667,22 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   }
   const Real w = FaceW(x, dir, m, k, j, i);
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
-  // (the face-normal momentum's stress a n.D.n E/v, curved: and its curvature terms)
-  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
-  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  const Real gs = (1.0 - w)*HrDiffusion(x, dir, m, k, j, i);
-  if (x.sph) {
-    al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
-    ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
+  if (x.fsf && !x.hi && !x.wz) {
+    const FaceSurf f = SurfaceFace(x, dir, m, k, j, i);
+    al = f.al;
+    ar = f.ar;
+    Real &at = f.lt ? al : ar;
+    if (up) {
+      up[1] = f.l*at*(f.lt ? x.w(m,CLW_ES,kl,jl,il) : x.w(m,CLW_ES,k,j,i));
+      up[2] = f.fg;
+    }
+    at *= 1.0 - f.l;
   } else {
-    al = gs*fm.a/fm.v*dl;
-    ar = -(gs*fm.a/fm.v)*dr;
+    DiffusionWeights(x, dir, m, k, j, i, w, al, ar);
+    al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
+    ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
+    AreaStream(x, dir, m, k, j, i, w, al, ar);
   }
-  al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
-  ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
-  AreaStream(x, dir, m, k, j, i, w, al, ar);
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
@@ -841,12 +967,22 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
                        : 0.0;
     return -x.hin(m,k,j)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
+  Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
+  if (x.fsf && !x.hi && !x.wz) {
+    Real al, ar, u[3] = {0.0, 0.0, 0.0};
+    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u);
+    const Real *p = phw ? phw : u;
+    up[0] = p[0];
+    sf = x.fsl ? p[1] : 0.0;
+    sg = p[2];
+    phw = up;
+  }
   // (explicit share of the lagged fluxes, XSplit)
-  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i);
+  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
-  Real s = 0.0;   // (the steady diffusion flux, no memory of F)
+  Real s = sf + sg;   // (the steady diffusion flux, no memory of F)
   if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*th*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                       FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*
@@ -863,11 +999,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   }
   // (the advective share 1 - theta_d of an upwind face, FaceWeights)
   if (x.feedback) {
-    Real al, ar, phi = 0.0;   // (phw: the caller's phi of these args, FaceFlux)
-    if (phw)
-      phi = *phw;
-    else
-      FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
+    Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (phw: the caller's of these args, FaceFlux)
+    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u);
+    const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
       s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
     }
@@ -880,13 +1014,14 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
 //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
-//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix
+//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
+//! FaceSource's
 
 KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
-            const int k, const int j, const int i) {
+            const int k, const int j, const int i, const Real *phw) {
   const auto &f = x.fc[dir];
-  const Real sr = FaceSource(xr, dir, m, k, j, i);
+  const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
   if (IsBoundaryFace(x, dir, m, k, j, i)) {
     ex = sr;
@@ -902,6 +1037,13 @@ void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
                                                    DivW(x, dir, m, k, j, i, 0)) :
                      ((dir == 0) ? x.ae0 : x.area[dir])(m,k,j,i)/
                      (up ? x.g(m,CLG_F+3,kl,jl,il) : x.g(m,CLG_F+3,k,j,i)));
+      if (x.fsf) {   // (E* takes up to the share v <= 2/3 of the row's B = E* d, CLW_Y)
+        const int ku = up ? kl : k, ju = up ? jl : j, iu = up ? il : i;
+        const Real v = x.w(m,CLW_Y,ku,ju,iu);
+        const Real bo = x.w(m,CLW_ES,ku,ju,iu)*x.w(m,CLW_ED,ku,ju,iu);
+        const Real em = CLN_MEMUP*(1.0 - v)*(eo + 1.5*v*(fmin(eo, bo) - eo));
+        return (out > em) ? em/out : 1.0;
+      }
       return (out > CLN_MEMUP*eo) ? CLN_MEMUP*eo/out : 1.0;
     };
     // (donor part li: q = |li|/E_donor <= c, E_k for the cross flux (exact at the fixed
@@ -953,12 +1095,12 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
               const int k, const int j, const int i, const bool with_source) {
   const int dir = (D < 0) ? dn : D;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  Real al, ar, phi = 0.0;   // (phi: the source's upwind share, weights once)
-  FaceWeights(x, dir, m, k, j, i, al, ar, &phi);
+  Real al, ar, phi[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
+  FaceWeights(x, dir, m, k, j, i, al, ar, phi);
   Real f = FaceCross(x, e, dir, m, k, j, i);
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
-  if (with_source) f += FaceSource(x, dir, m, k, j, i, &phi);
+  if (with_source) f += FaceSource(x, dir, m, k, j, i, phi);
   return f;
 }
 

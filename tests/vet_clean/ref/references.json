@@ -185,6 +185,12 @@
   "max": {"err_30": 0.22, "err_100": 0.22, "err_300": 0.28, "err_2000": 0.08},
   "equal": {"warnings": 0}
  },
+ "face_surface": {
+  "_about": "face_surface with face_donor_both on the closed rotating shell with dense rings, without and with 2:1 layers: books, ranks, restart",
+  "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz_gr": 1e-13, "lay_dE": 1e-13, "lay_dM": 1e-13, "lay_dLz_gr": 1e-13},
+  "min": {"sp_acts": 1e-4, "lay_acts": 1e-4},
+  "equal": {"sp_maxdiff": 0.0, "lay_maxdiff": 0.0, "warnings": 0}
+ },
  "ray_mirror": {
   "_about": "mirror images stay alike where a ray is tangent at a cell centre or its foot lies on a row next to a 10 times denser one",
   "max": {"d": 1e-11, "p": 1e-11},
@@ -857,7 +863,7 @@
   "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_average against its old names; reconstruct = plm named runs as not named, face_average = depth as its two old names in opaque gas, to round-off, and not in thin gas (the rays' lateral energy flux)",
   "equal": {"same": 0.0, "sp_ppm4": 1, "mhd_wenoz": 1, "polar": 1, "polar_cart": 1,
             "wb_all_ppm4": 1, "wb_rho": 1, "fofc_hlle": 1, "emf_diss": 1,
-            "views_cs": 1, "avg_differ": 1},
+            "views_cs": 1, "avg_differ": 1, "surf_split": 1, "surf_cs": 1, "donor_alone": 1},
   "max": {"avg_same": 1e-11},
   "min": {"avg_rays": 1e-4}
  },

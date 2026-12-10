@@ -808,6 +808,39 @@ def t_lat_dark(c):
     return out
 
 
+def t_face_surface(c):
+    """face_surface with face_donor_both: the closed rotating shell, every 4th theta ring
+    100 times as dense, thin share lowered as in layer_lz, without and with 2:1 layers, 12
+    cycles: the drifts of energy, mass and the L_z of gas + radiation; acts: the largest
+    relative change of a dump by the two keys; maxdiff: 4 ranks, and a restart on 4 ranks
+    from cycle 6, against 1 rank."""
+    o = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/ix2_bc': 'periodic',
+         'mesh/ox2_bc': 'periodic', 'mesh/layout_tile_x1': 16, 'meshblock/nx1': 16,
+         'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/nlim': 12,
+         'problem/rho_step_lat': 100, 'problem/rho_step_dir': 2, 'problem/rho_step_n': 4,
+         'rad_vet/face_average': 'depth', 'rad_vet/closure_w_c0': 1e-3,
+         'rad_vet/closure_w_c1': 0.02}
+    keys = {'rad_vet/face_surface': 'true', 'rad_vet/face_donor_both': 'true'}
+    out = dict(warnings=0)
+    for n, lay in (('sp', {}), ('lay', {'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0})):
+        p = dict(o, **dict(lay, **keys))
+        off, one, four, leg = c.runs([
+            ('shell_sp.athinput', n + '_off', dict(o, **lay), {}),
+            ('shell_sp.athinput', n, p, {}),
+            ('shell_sp.athinput', n + '_r4', p, {'ranks': 4}),
+            ('shell_sp.athinput', n + '_leg', dict(p, **{
+                'time/nlim': 6, 'output9/file_type': 'rst', 'output9/dcycle': 6}), {})])
+        go = c.run('shell_sp.athinput', n + '_rst', {
+            'time/nlim': 12, 'output9/dcycle': 1000}, restart=vett.glob_rst(leg)[-1], ranks=4)
+        a = am_budget(one, 'sp')
+        out.update({n + '_' + k: a[k] for k in ('dE', 'dM', 'dLz_gr')})
+        out[n + '_acts'] = vett.compare_dirs(off, one)[2]
+        out[n + '_maxdiff'] = max(vett.compare_dirs(one, four)[1],
+                                  vett.compare_dirs(one, go, last_only=True)[1])
+        out['warnings'] += warn(one, four, go)
+    return out
+
+
 def t_ray_mirror(c):
     """the shell at rest, its start symmetric about the middles of theta and phi, one cycle,
     uniform and with every other row along theta 10 times as dense: mirror images alike.
@@ -2318,8 +2351,9 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
-    face_average = depth with face_opacity_x1 = harmonic, lz_return = star on a Cartesian
-    mesh and without gas feedback.
+    face_average = depth with face_opacity_x1 = harmonic, face_surface without face_average
+    = depth and on the cubed sphere, face_donor_both without face_surface, lz_return = star
+    on a Cartesian mesh and without gas feedback.
     The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
     avg_same: face_average = depth vs its two old names in opaque gas, where the rays'
     energy flux, which the old names do not change, has no share; one of them missing:
@@ -2349,6 +2383,10 @@ def t_key_fatal(c):
              'fofc_rsolver'),
             ('avg_differ', 'shell_sp', dict(avg, **{'rad_vet/face_opacity_x1': 'harmonic'}),
              'face_average = depth'),
+            ('surf_split', 'shell_sp', {'rad_vet/face_surface': 'true'}, 'face_surface'),
+            ('surf_cs', 'shell_cs', {'rad_vet/face_surface': 'true'}, 'face_surface'),
+            ('donor_alone', 'shell_sp', dict(avg, **{'rad_vet/face_donor_both': 'true'}),
+             'face_donor_both'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views'),
@@ -3559,6 +3597,7 @@ TESTS = [  # name, function, in --quick
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
     ('lat_dark', t_lat_dark, False),
+    ('face_surface', t_face_surface, False),
     ('ray_mirror', t_ray_mirror, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),

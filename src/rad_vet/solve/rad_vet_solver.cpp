@@ -144,6 +144,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
       fc(m,CLF_HM,k,j,i) = (sr > 0.0) ? cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
     });
   }
+  if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
 }
 
 //----------------------------------------------------------------------------------------

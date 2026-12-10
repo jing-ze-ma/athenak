@@ -506,6 +506,17 @@ optical depth, `split` (the default) does not. With `depth` the rays' energy flu
 theta and phi faces of spherical polar is also interpolated by optical depth, as at every x1
 and Cartesian face. Tests: `x1_force`, `lat_force`, `lat_dark`.
 
+An opaque cell beside thin gas radiates from its surface, where E is lower than at its centre
+by the flux through the half cell. With `face_surface = true` the thin share of a face's
+energy flux takes this surface E, from each half cell's steady flux with the gas's advection,
+and the face pressure takes the same E, so that the cell's force stays $\chi F/c$. The change
+of E inside the cell over the step comes from its own row without transport, limited so that
+the right-hand side stays positive. The correction is weighted by how opaque one cell and how
+thin the other is and vanishes between equal cells. `face_donor_both = true` weighs the two
+cells of a face by their half ranges of rays instead of choosing the donor by the sign of the
+net flux. Both are off by default and not on the cubed sphere or with SMR yet. Test:
+`face_surface`.
+
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by
 v t: L1 <= 3e-3, measured 8e-4), `advect_uniform` (a uniform medium at 0.01 c: T changes by
 <= 1e-5, measured 5e-10).

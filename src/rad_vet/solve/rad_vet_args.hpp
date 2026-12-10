@@ -277,7 +277,9 @@ constexpr int CLW_SG = 50;   //   (their scales), the weighted B and a precondit
 constexpr int CLW_BW = 51;   //   input (SolveBiCGStab)
 constexpr int CLW_PW = 52;
 constexpr int CLW_N = 53;
-constexpr int CLW_PD = 55;   // the rows' diagonal of the work (53, 54 unused)
+constexpr int CLW_ES = 53;   // face_surface: E* = B/d without transport, and d, the
+constexpr int CLW_ED = 54;   //   row's diagonal without transport
+constexpr int CLW_PD = 55;   // the rows' diagonal of the work
 constexpr int CLW_XA = 56;   // B less the linearised exchange,
 constexpr int CLW_XW = 57;   //   the row's work W
 constexpr int CLW_NX = 58;
@@ -327,6 +329,9 @@ struct SolveArgs {
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool pld;                    // D E linear in depth at every face (HrPi)
   bool rld;                    // the rays' flux by depth at sp's lateral faces too
+  bool fsf;                    // face_surface (SurfaceFace)
+  bool fdb;                    // face_donor_both (RayFaceDepth)
+  bool fsl = true;             //   with its flux of E* (FaceSource)
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
   DvceArray4D<Real> dxf[3];    // distances between the cell centres across those faces
