@@ -375,35 +375,6 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void HcTauW
-//! \brief weights of a cell value interpolated to the face linearly in optical depth,
-//! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):
-//! (r/r_f)^2 on radial faces, sin/sin_f on sp's theta faces; tg: tau_L, tau_R and the two
-//! ratios
-
-KOKKOS_INLINE_FUNCTION
-void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real tg[4]) {
-  const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
-  const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
-  const Real dl = rad ? x.x1f(m,i) - x.x1v(m,il) : 1.0;
-  const Real dr = rad ? x.x1v(m,i) - x.x1f(m,i) : 1.0;
-  const Real tl = fmax(x.op(m,VET_OP_T,kl,jl,il), 0.0)*dl;
-  const Real tr = fmax(x.op(m,VET_OP_T,k,j,i), 0.0)*dr;
-  wl = (tl + tr > 0.0) ? tr/(tl + tr) : 0.5;
-  wr = 1.0 - wl;
-  Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
-  Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
-  if (x.sph && dir == 1) gl = x.tg(m,2,jl)/x.tg(m,3,j), gr = x.tg(m,2,j)/x.tg(m,3,j);
-  wl *= gl;
-  wr *= gr;
-  // (other faces: chi -> the half-cell depth)
-  Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
-  if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
-  tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn Real RayFaceDepth
 //! \brief the rays' face flux interpolated linearly in optical depth,
 //! H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths, H times the
@@ -543,18 +514,6 @@ static void RefForce(const SolveArgs &x, const int fref,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real HrBeta
-//! \brief the beta term of the cell F row of component d, beta_d (kP a T^4 - kE E), E of
-//! work vector e (Ma et al. 2025, eq. 57): a moving cell's emission less its absorption
-
-KOKKOS_INLINE_FUNCTION
-Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
-            const int j, const int i) {
-  return x.w(m,CLW_BT+d,k,j,i)*(x.w(m,CLW_RE,k,j,i)/(x.h*x.c) -
-                                x.op(m,VET_OP_E,k,j,i)*x.w(m,e,k,j,i));
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void CellMomentumChange
 //! \brief the radiation's momentum change of cell (k,j,i) over the stage in
 //! FaceFrameGasMomentum's components (mag: the terms' size): the cell F rows'
@@ -586,6 +545,28 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CellThinW
+//! \brief the thin share w of a cell's F rows, its x1 faces' mean; face_surface: an
+//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi)
+
+KOKKOS_INLINE_FUNCTION
+Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  if (!x.fsf) return 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  Real w = 0.0;
+  for (int s = 0; s < 2; ++s) {
+    Real b = 0.0;
+    if (!IsBoundaryFace(x, 0, m, k, j, i+s)) {
+      int lt;
+      Real tg[4];
+      const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
+      if (lt == s) b = bf;
+    }
+    w += 0.5*(1.0 - b)*x.fc[0](m,CLF_W,k,j,i+s);
+  }
+  return w;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real DragSlope
 //! \brief G of cell (k,j,i): HrCellFlux's F of E = work vector e moves with a = A v by
 //! B ct E A dv (ct = chi_T/c, B = (1 - w)/(q + ct + w sw) with its thin share w; w = 1:
@@ -597,7 +578,7 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
                const int i) {
   if (!x.feedback) return 0.0;
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
-  const Real w = 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
+  const Real w = CellThinW(x, m, k, j, i);
   const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
   const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + w*ct + ws)/(q + ct + ws) : 1.0);

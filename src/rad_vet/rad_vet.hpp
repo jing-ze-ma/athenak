@@ -682,6 +682,7 @@ class RadiationVet {
   bool cln_foar = false;        // face_average = depth: chi of the x1 faces
   bool cln_pld = false;         // face_average = depth: D E of the lateral faces
   bool cln_rld = false;         // face_average = depth: the rays' flux there
+  bool cln_fsf = false;         // face_surface
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds
@@ -809,6 +810,7 @@ class RadiationVet {
   void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
+  void RhsFaces();
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
   bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
   DvceArray5D<Real> cln_fref;   // force_reference: reference force channels (m,n,k,j,i)

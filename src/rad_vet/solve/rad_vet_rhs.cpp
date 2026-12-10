@@ -127,35 +127,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     if (lat) CsLateralStress(CLW_EK);
   }
   if (beta) return;
-  SolveArgs xh = x;   // face momentum state
-  xh.hi = true;
-  // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
-  const bool fh = x.feedback;
-  xh.fs = true;
-  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  const bool fsf = x.fsf;   // (face_surface: the faces take E* of the cells' rows)
+  if (!fsf) RhsFaces();
+  const SolveArgs *px = DevArgs(x, 0);
   const auto *peos = SolveDev(eos, 2);
-  SolveArgs xr = x;   // the face sources with the central cross flux
-  xr.xq = -1;
-  const SolveArgs *pxr = DevArgs(xr, 3);
-  // each face's source once, for its two cells (CLF_SR)
-  const int nf = x.nf;
-  const bool xsp = (x.xq >= 0) && !cln_xdh;
-  // one launch per direction, its face code for a compile-time direction (DirCase)
-  for (int dir = 0; dir < nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
-      DirCase(dir, [&](auto d) {
-        constexpr int n = decltype(d)::value;
-        if (xsp) XSplit(x, *pxr, n, m, k, j, i);
-        x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i);
-        if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,
-                                                     true);
-      });
-    });
-  }
-  LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
   const bool xte = x.feedback;   // CLW_XA, CLW_XW
   const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
   // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T
@@ -275,7 +250,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     // eqr: the exchange via the gas row of the root T, hckp a T^4 - r hcke E =
     // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
     // (round-off at h -> infinity exceeds E in opaque cells)
-    const Real sdv = SourceDivergence(x, m, k, j, i);
+    const Real sdv = fsf ? 0.0 : SourceDivergence(x, m, k, j, i);
     const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) - eg - work
@@ -283,6 +258,23 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
         - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes;
     x.w(m,CLW_PD,k,j,i) = wq;
+    if (fsf) {   // (E* = B/d of the row without transport; CLW_Y: what E* may take of B)
+      const Real d = 1.0 + hcke*(x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0) + wq;
+      x.w(m,CLW_ES,k,j,i) = fmax(x.w(m,CLW_B,k,j,i), 0.0)/d;
+      x.w(m,CLW_ED,k,j,i) = d;
+      Real v = 0.0, tg[4];
+      for (int n = 0; n < x.nf; ++n) {
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
+          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+          int lt;
+          const Real b = SurfaceShare(x, n, m, kf, jf, iff, lt, tg);
+          const Real dn = fmax(FaceDnn(x, n, m, kf, jf, iff, k, j, i), 1.0e-10);
+          if (lt == sd) v += fmin(b*(1.0 + tg[1-lt]/dn), 1.0)/(3.0*x.nf);
+        }
+      }
+      x.w(m,CLW_Y,k,j,i) = v;
+    }
     // the row's exchange as linearised (B less its rest) and its work
     if (xte) {
       x.w(m,CLW_XA,k,j,i) = eqr ? 0.0 : x.w(m,CLW_B,k,j,i) - (x.w(m,CLW_EO,k,j,i) - work
@@ -310,6 +302,15 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
+  if (fsf) {
+    GhostDefer(cln_w, CLW_Y, 1, 1);
+    GhostFill(cln_w, CLW_ES, 2, 0, 1);
+    RhsFaces();
+    SolveFor("cln_rhsdiv", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      px->w(m,CLW_B,k,j,i) -= SourceDivergence(*px, m, k, j, i);
+    });
+  }
   LayerSlopeRHS();   // (every pass: not only the budget passes)
   if (!bud) return;
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
@@ -334,6 +335,46 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RhsFaces
+//! \brief the right-hand side's face sources (CLF_SR) and F^H of the iterate (CLF_N)
+
+void RadiationVet::RhsFaces() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  SolveArgs xh = x;   // face momentum state
+  xh.hi = true;
+  // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
+  const bool fh = x.feedback;
+  xh.fs = true;
+  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  SolveArgs xr = x;   // the face sources with the central cross flux
+  xr.xq = -1;
+  xr.fsl = false;
+  const SolveArgs *pxr = DevArgs(xr, 3);
+  // each face's source once, for its two cells (CLF_SR)
+  const int nf = x.nf;
+  const bool xsp = (x.xq >= 0) && !cln_xdh;
+  // one launch per direction, its face code for a compile-time direction (DirCase)
+  for (int dir = 0; dir < nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
+      DirCase(dir, [&](auto d) {
+        constexpr int n = decltype(d)::value;
+        if (xsp) XSplit(x, *pxr, n, m, k, j, i);
+        x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i);
+        if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,
+                                                     true);
+      });
+    });
+  }
+  LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }
 
 //----------------------------------------------------------------------------------------

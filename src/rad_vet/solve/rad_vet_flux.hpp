@@ -113,6 +113,20 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }
+    if (x.fsf) {   // (face_surface: T's E_c, and E_s for the light that leaves it; the
+      // normal part from T's half cell, b P = D (E_s - (1 - b) E_c), so T's force is
+      // chi F'/c)
+      const FaceSurf f = SurfaceFace(x, dir, m, kf, jf, iff);
+      const int t = s - f.lt;
+      const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
+      const Real es = f.lt ? f.Es(et, ec(s)) : f.Es(ec(s - 1), et);
+      const Real pb = (dir == c) ? fmax(dd(t)*(es - (1.0 - f.b)*et), 0.0) :
+                      f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
+                                : kp(s - 1)*ec(s - 1) + km(s)*es);
+      return (1.0 - w)*(wl*dd(s - 1)*(f.lt ? et : ec(s - 1)) +
+                        (1.0 - wl)*dd(s)*(f.lt ? ec(s) : et)) +
+             w*((1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)) + pb);
+    }
     return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
            w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
   }
