@@ -5,7 +5,8 @@
 //========================================================================================
 //! \file star_vet.hpp
 //! \brief the star_vet problem generator's shared state and helpers (namespace star):
-//! star_vet.cpp (the setup, gravity, x1 boundaries, adaptive MLT), star_vet_ic.cpp (the
+//! star_vet.cpp (the setup, gravity, sponge), star_vet_column.cpp (the initial column),
+//! star_vet_bc.cpp (x1 boundaries), star_vet_mlt.cpp (the MLT flux), star_vet_ic.cpp (the
 //! initial-state passes, seed field, N^2 band), star_vet_io.cpp (history, restart
 //! payload, final)
 
@@ -595,6 +596,17 @@ struct StarEmagH {
 };
 StarEmagH StarEmagHost(MeshBlockPack *pmbp);
 void StarBC(Mesh *pm);
+void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &col);
+void StarReadColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
+                    const int ncols, StarColumn &col);
+void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
+                     const std::string &icr, StarColumn &col);
+void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfile &prof,
+                 StarColumn &col);
+void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col);
+void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
+                       const bool star_rmp, const std::vector<char> &pgen_rststate,
+                       StarColumn &col);
 void StarSeedField(ParameterInput *pin, Mesh *pm);
 void StarHist(HistoryData *pdata, Mesh *pm);
 void StarApplyMltW(Mesh *pm, const Real w, const Real h);
