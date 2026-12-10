@@ -45,7 +45,7 @@ def thick(fy, hp, hm, tl, tr, up):   # (thick donor, thin cell)
     return fy + np.expm1(-td)**2*np.exp(-to)*(hp + hm - fy)
 
 
-FORMS = ('own', 'depth', 'e', 'both', 'sym')
+FORMS = ('own', 'depth', 'e', 'both', 'sym', 'fr', 'frd', 'frs')
 
 
 def form(k, pl, ml, pr, mr, up, tl, tr):   # half ranges H+, H- of the left, right cell
@@ -55,10 +55,12 @@ def form(k, pl, ml, pr, mr, up, tl, tr):   # half ranges H+, H- of the left, rig
     if k == 'depth':
         return thick(depth(hl, hr, up, tl, tr), pl, mr, tl, tr, up)
     e = np.minimum(abs(hl - hr)/sm, 1)
-    a = np.where(up > 0, 1., 0.) if k == 'e' else .5*(1 + np.clip(up/sm, -1, 1))
+    if k[0] == 'f':   # (today's e, but over |up| too where the faces' sum is the largest)
+        e = np.minimum(abs(hl - hr)/np.maximum(np.maximum(abs(hl), abs(hr)), np.maximum(abs(up), 1e-300)), 1)
+    a = np.where(up > 0, 1., 0.) if k in ('e', 'fr') else .5*(1 + np.clip(up/sm, -1, 1))
     bl, br = np.expm1(-tl)**2*np.exp(-tr), np.expm1(-tr)**2*np.exp(-tl)
     x, b = a*np.exp(-tl) + (1 - a)*np.exp(-tr), a*bl + (1 - a)*br
-    if k == 'sym':
+    if k in ('sym', 'frs'):
         x, b = 1 - np.expm1(-tl)*np.expm1(-tr), bl + br
     f = (1 - e*x)*(tr*hl + tl*hr)/(tl + tr) + e*x*up
     return f + b*(pl + mr - f)
@@ -103,7 +105,7 @@ def thin(u, wid):   # ThinG per direction from (J, J H' (3), J C1, chi, kappa_P 
     return [np.maximum(h, (1 - (1 - e)*(1 - np.exp(-u[5]*q)))*u[4]/u[0]/1.5) for q in wid]
 
 
-CT = {}
+CT, SH = {}, {}
 
 
 def main():
@@ -220,6 +222,13 @@ def main():
             fa = {k: form(k, hp, lo(v['hm' + n]*J), v['hp' + n]*J, hm, own, lo(t), t) for k in FORMS}
             ca = {k: form(k, lo(C['p']), lo(C['m']), C['p'], C['m'], up, lo(tc), tc) for k in FORMS}
             CT.setdefault(i, {})[d] = {k: [rms(wc*ca[k] - sub(v['w%sm' % n]*fa[g]), ocf[d-1]) for g in FORMS] for k in FORMS}
+            if d == 1:
+                SH[i] = [], []
+            ff, e0 = abs(wc*ca['depth']), (wc*ca['depth'] - sub(v['w%sm' % n]*fa['depth']))**2
+            z = np.maximum(abs(Hc), abs(lo(Hc)))
+            for th, l in ((abs(up) > z, SH[i][0]), (z < .1*np.maximum(C['p'] - C['m'], lo(C['p'] - C['m'])), SH[i][1])):
+                l.append((th.mean(), ff[th].sum()/max(ff.sum(), 1e-300),
+                          ((wc*(ca['e'] - ca['depth']))**2)[th].sum()/max(((wc*(ca['e'] - ca['depth']))**2).sum(), 1e-300)))
             for k in cf:
                 eb[k, d] = [rms(wc*cf[k] - sub(v['w%sm' % n]*f), ocf[d-1]) for f in (own, new)]
             pc = tuple(mean2(s) for s in p)
@@ -263,13 +272,17 @@ def main():
                         i, tau[i], w1.mean(), cone.sum(), *er, np.mean(bad[0] | bad[1]),
                         wck, *rk, *sz, z(eb, 'own'), z(eb, 'depth'),
                         z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
-    print('CONT: coarse form against the fine answers, worst fine answer of own, depth, e, both, sym '
+    print('CONT: coarse form against the fine answers, worst fine answer of own, depth (c56) | of the first five '
           '(theta, phi added), over depth\'s | against the fine answer of own alone | of depth alone')
     for i in CT:
-        g = {k: [np.hypot(CT[i][1][k][m], CT[i][2][k][m]) for m in range(5)] for k in FORMS}
+        g = {k: [np.hypot(CT[i][1][k][m], CT[i][2][k][m]) for m in range(len(FORMS))] for k in FORMS}
         if max(g['depth']) > 0:
             print('CONT %4d tau %8.3g' % (i, tau[i]), ' | '.join('  '.join('%s %.3f' % (k, f(g[k])/max(f(g['depth']), 1e-300))
-                  for k in FORMS) for f in (max, lambda z: z[0], lambda z: z[1])))
+                  for k in FORMS) for f in (lambda z: max(z[:2]), lambda z: max(z[:5]), lambda z: z[0], lambda z: z[1])))
+    print('SHARE, coarse faces, theta then phi: of the faces, of |flux| (depth), of the squared difference e - depth, '
+          'where (A) |rays\' face sum| > max |H| | (B) max |H| < 0.1 of the half-range sum')
+    for i in SH:
+        print('SHARE %4d tau %8.3g' % (i, tau[i]), ' | '.join('  '.join('%.3f %.3f %.3f' % q for q in l) for l in SH[i]))
     print('RING: what makes the L_z ring term: share of N (adds up to 1; *: part of the stresses) '
           '/ rms over rms(N) | rms(N) with w of own, six faces over today\'s '
           '| steps F_phi lasts, 1/(c chi h) | rms(N) in the 2 + 2 outer theta rows over the others')
