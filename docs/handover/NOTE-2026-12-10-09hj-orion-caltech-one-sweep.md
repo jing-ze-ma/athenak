@@ -4,7 +4,7 @@
 
 Binary 74367cd33, SWEEPS1=1, VET_SEG_RAMP unset, 4 H200.
 
-## 1. fsd1 on t9l62 (running, 9650876). Rule, 03:37 PST, before any reading of it
+## 1. fsd1 on t9l62 (running, 9650876). Rule, 03:34 PST (first version said 03:37, a wrong clock time), before any reading of it
 Windows 105-112 | 113-120, counts as in c129:
 - (a) opaque cells below all six by > 5 % at cycle 120: at most 3; by > 2x: 0; (175, 32, 149) never below all six.
 - (b) flips at shells < 160: at most 13 in both windows; largest abs(s) <= .2.
