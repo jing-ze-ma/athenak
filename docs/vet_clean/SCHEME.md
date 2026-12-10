@@ -518,6 +518,15 @@ thin the other is and vanishes between equal cells. `face_donor_both = true` wei
 cells of a face by their half ranges of rays instead of choosing the donor by the sign of the
 net flux. Both are off by default and not on the cubed sphere or with SMR yet. Test:
 `face_surface`.
+lateral faces of spherical polar and the cubed sphere is also interpolated by optical depth,
+as at every Cartesian face. On the cubed sphere the cell centres are skewed about a lateral
+face: only the normal pressure's drop, the one in the face's energy flux, goes by depth, the
+rest of the stress is the plain mean; at a panel seam the stress is moved along the seam from
+the middle of the two centres to the face's centre. Known limit: where layers 3 or 10 times
+as dense cross a seam, the force on the dense cells next to it is still off by up to 6 to 10 %
+(`split`: 43 to 54 %) and on light ones by up to 34 %, no less on a finer mesh (16 and 32 cells
+a panel edge). Weighing the shift by the cells' optical depths along the seam does not help.
+Tests: `x1_force`, `lat_force`, `lat_force_cs`.
 
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by
 v t: L1 <= 3e-3, measured 8e-4), `advect_uniform` (a uniform medium at 0.01 c: T changes by

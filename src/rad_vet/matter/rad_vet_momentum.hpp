@@ -379,7 +379,8 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 //! \brief weights of a cell value interpolated to the face linearly in optical depth,
 //! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):
 //! (r/r_f)^2 on radial faces, sin/sin_f on sp's theta faces; tg: tau_L, tau_R and the two
-//! ratios
+//! ratios.  Cubed sphere, lateral: one half width for both cells, the mean of their
+//! V/(2 A) along the normal, A of their own families (a panel seam's two sides agree)
 
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -394,12 +395,19 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   wr = 1.0 - wl;
   Real gl = sq ? SQR(x.x1v(m,il)/x.x1f(m,i)) : 1.0;
   Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
-  if (x.sph && dir == 1) gl = x.tg(m,2,jl)/x.tg(m,3,j), gr = x.tg(m,2,j)/x.tg(m,3,j);
+  const bool cl = x.cub && dir > 0;
+  if (cl || (x.sph && dir == 1)) {
+    gl = AreaRatio(x, dir, m, k, j, i, kl, jl, il);
+    gr = AreaRatio(x, dir, m, k, j, i, k, j, i);
+  }
   wl *= gl;
   wr *= gr;
   // (other faces: chi -> the half-cell depth)
   Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
   if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
+  if (cl) {   // (AreaRatio x the face's area: the cell's own A)
+    hd = 0.25*(x.g(m,CLG_F+3,kl,jl,il)/gl + x.g(m,CLG_F+3,k,j,i)/gr)/x.area[dir](m,k,j,i);
+  }
   tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
 }
 
@@ -422,8 +430,10 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real jrl = x.cs(m,CLN_JR,kl,jl,il), jrr = x.cs(m,CLN_JR,k,j,i);
   Real wl, wr, tg[4];
   HcTauW(x, dir, m, k, j, i, wl, wr, tg);
-  const Real hl = (x.cs(m,CLN_HP+dir,kl,jl,il) + x.cs(m,CLN_HM+dir,kl,jl,il))*jrl;
-  const Real hr = (x.cs(m,CLN_HP+dir,k,j,i) + x.cs(m,CLN_HM+dir,k,j,i))*jrr;
+  const Real hpl = CellHalf(x, dir, m, k, j, i, kl, jl, il, true);
+  const Real hmr = CellHalf(x, dir, m, k, j, i, k, j, i, false);
+  const Real hl = (hpl + CellHalf(x, dir, m, k, j, i, kl, jl, il, false))*jrl;
+  const Real hr = (CellHalf(x, dir, m, k, j, i, k, j, i, true) + hmr)*jrr;
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
   const Real ga = (tg[2+u] - 1.0)*fr;
@@ -446,8 +456,7 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
-  return fy + b*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
-                 tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr - fy);
+  return fy + b*(tg[2]*hpl*jrl + tg[3]*hmr*jrr - fy);
 }
 
 //----------------------------------------------------------------------------------------

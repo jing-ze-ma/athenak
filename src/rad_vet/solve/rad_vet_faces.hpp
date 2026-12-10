@@ -317,6 +317,20 @@ int CsSlot(const SolveArgs &x, const int dir, const int m, const int kf,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CellHalf
+//! \brief the rays' half range h+ (pl) or h- of cell (kc,jc,ic) along the normal of face
+//! (k,j,i); cubed sphere: of its own family about the face, with the sign of its normal
+
+KOKKOS_INLINE_FUNCTION
+Real CellHalf(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+              const int i, const int kc, const int jc, const int ic, const bool pl) {
+  Real s = 1.0;
+  const int q = x.cub ? CsSlot(x, dir, m, k, j, i, kc, jc, ic, false, s)/2 : dir;
+  const Real h = x.cs(m,((pl == (s > 0.0)) ? CLN_HP : CLN_HM) + q,kc,jc,ic);
+  return (s > 0.0) ? h : -h;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real ThinG
 //! \brief the rays' thin measure of cell (kk,jj,ii) seen from face (k,j,i) normal to dir:
 //! g = max(hc, eps C1/1.5), hc = |H'|/J of the comoving ray flux (FaceCoefficients), eps =
@@ -429,8 +443,8 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 //! the donor's coefficient pl or pr (A_d the area at the donor's centre), so a free
 //! stream keeps A_d E_d; signs (M-matrix) kept.  AreaRatio: A_d/A_f.  Where FaceBracket's
 //! flux is the donor's point value: the rays' face sums (donor intensities) on the cubed
-//! sphere and on spherical-polar theta faces.  Not on spherical-polar r faces, nor on its
-//! theta faces with face_average = depth (x.rld): there it is already the face's
+//! sphere and on spherical-polar theta faces.  Not on spherical-polar r faces, nor on
+//! lateral faces with face_average = depth (x.rld): there it is already the face's
 //! (RayFaceDepth).  It acts only through w (0 in thick cells)
 
 KOKKOS_INLINE_FUNCTION
@@ -448,7 +462,7 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
 KOKKOS_INLINE_FUNCTION
 void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real w, Real &pl, Real &pr) {
-  if (x.hi || !(x.cub || (x.sph && dir == 1 && !x.rld))) return;
+  if (x.hi || (dir > 0 && x.rld) || !(x.cub || (x.sph && dir == 1))) return;
   const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
   const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
   const int kd = k - d*(dir == 2);

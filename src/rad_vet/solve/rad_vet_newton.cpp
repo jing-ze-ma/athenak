@@ -675,14 +675,15 @@ void RadiationVet::FaceBracket() {
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       // the rays' face flux by optical depth (RayFaceDepth): x1 faces, every face on
-      // Cartesian, sp's theta and phi faces with face_average = depth.  (gd rays, cubed
+      // Cartesian, sp's and cs' lateral faces with face_average = depth.  (gd rays, cubed
       // sphere: the rays' own upwind r face sum, which the faces' upwind half ranges
       // already carry; the cells' H interpolated is no face sum and moves the ring's
       // static state)
       Real fy = RayFace(x, dir, m, k, j, i);
       if (x.cub && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      } else if (!x.cub && (dir == 0 || !x.sph || x.rld)) {
+      }
+      if (dir ? (x.rld || !(x.sph || x.cub)) : !x.cub) {
         fy = RayFaceDepth(x, dir, m, k, j, i, fy);
       }
       // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,

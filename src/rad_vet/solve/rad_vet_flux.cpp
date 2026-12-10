@@ -326,15 +326,22 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
     const Real w = CellThinW(x, m, k, j, i);
+    Real pi[3][2][3];   // (each face's momentum flux once)
+    for (int dir = 0; dir < x.nf && !sf; ++dir) {
+      for (int s = 0; s < 2; ++s) {
+        if (lay && dir == 0) {
+          for (int c = 0; c < 3; ++c) {
+            pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
+          }
+        } else {
+          HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
+        }
+      }
+    }
     for (int c = 0; c < 3; ++c) {
       Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
       for (int dir = 0; dir < x.nf && !sf; ++dir) {
-        const bool x1l = lay && dir == 0;
-        const Real sn = (x1l && x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
-        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn :
-                        HrPi<false>(x, e, dir, c, m, k, j, i, 1);
-        const Real pl = x1l ? pf(m,c,k,j,i)/sn :
-                        HrPi<false>(x, e, dir, c, m, k, j, i, 0);
+        const Real ph = pi[dir][1][c], pl = pi[dir][0][c];
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -398,8 +405,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                             : x.x1f(m,iff)*af*sv[1]/sa;
         dl += (s ? 1.0 : -1.0)*((lay && dir == 0) ?
               af*(pf(m,3,k,j,iff) - xc*pf(m,1,k,j,iff) + yc*pf(m,0,k,j,iff)) :
-              (mx - af*xc)*HrPi<false>(x, e, dir, 1, m, k, j, i, s) -
-              (my - af*yc)*HrPi<false>(x, e, dir, 0, m, k, j, i, s));
+              (mx - af*xc)*pi[dir][s][1] - (my - af*yc)*pi[dir][s][0]);
       }
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it

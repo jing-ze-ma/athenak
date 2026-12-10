@@ -82,13 +82,15 @@ constexpr int CLG_A = 35;    // exchanged: mean area of the two faces of family
                              // x1, x2, x3 (+2), AreaStream
 constexpr int CLG_Q = 38;    // face family and orientation in the owner's axes
                              // (CsSlotQ), 4 bits per x2 (low) and x3 face
-constexpr int CLG_NV = 39;
-constexpr int CLG_NA = 25;   // components of CsGeoArrays::a
+constexpr int CLG_L = 39;    // shift of the lower x2, x3 (+1) face's stress along a panel
+                             // seam (CsSeamShift), > 0 towards +x3, +x2; 0 off a seam
+constexpr int CLG_NV = 41;
+constexpr int CLG_NA = 27;   // components of CsGeoArrays::a
 
 //! \struct CsGeoArrays
 //! \brief cln_gn (CLG_*) in two arrays: components constant along x1 (CLG_N, CLG_R,
-//! CLG_E, CLG_F, CLG_F + 4..6) once per (m,k,j) and x1 range (low ghosts, active, high
-//! ghosts) in a; the others (CLG_X, CLG_M, CLG_F + 3, CLG_F + 7, CLG_A) in r
+//! CLG_E, CLG_F, CLG_F + 4..6, CLG_Q, CLG_L) once per (m,k,j) and x1 range (low ghosts,
+//! active, high ghosts) in a; the others (CLG_X, CLG_M, CLG_F + 3, CLG_F + 7, CLG_A) in r
 
 struct CsGeoArrays {
   DvceArray5D<Real> r, a;
@@ -98,7 +100,7 @@ struct CsGeoArrays {
     // a table, not a branch chain: keeps the face kernels' registers on the GPU
     constexpr signed char t[CLG_NV] = {0, 1, 2, 3, 4, 5, 6, 7, 8, -1, -2, -3, 9, 10, 11,
       12, 13, 14, 15, 16, 17, -4, -5, -6, -7, -8, -9, 18, 19, 20, -10, 21, 22, 23, -11,
-      -12, -13, -14, CLG_NA - 1};
+      -12, -13, -14, 24, 25, 26};
     return t[n];
   }
   // component B + o with B a compile-time start of a contiguous run: no table lookup

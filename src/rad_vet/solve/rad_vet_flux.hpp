@@ -55,21 +55,43 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real HrDrop
+//! \brief cubed sphere, lateral faces, face_average = depth: what weights by optical depth
+//! add to the mean normal pressure at face s of cell (k,j,i).  Only the normal pressure's
+//! drop between the cells, v/a n.div (D E) as in the face's energy flux (FaceStress), goes
+//! by depth: D is Cartesian, the centres are skewed, so uneven weights on all of D.n would
+//! push along r where nothing varies sideways, and along the layers' own gradient
+
+KOKKOS_INLINE_FUNCTION
+Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+            const int j, const int i, const int s) {
+  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1);
+  if (!(x.cub && dir > 0 && x.pld) || IsBoundaryFace(x, dir, m, kf, jf, i)) return 0.0;
+  Real wl, wr, tg[4];
+  HcTauW(x, dir, m, kf, jf, i, wl, wr, tg);
+  wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
+  const FaceMet fm = FaceMetric(x, dir, m, kf, jf, i);
+  return (0.5 - wl)*fm.v/fm.a*FaceStress(x, e, dir, m, kf, jf, i, true);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real HrPi
 //! \brief the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:
 //!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R)
+//! (x1, every Cartesian face, face_average = depth: the two D E by optical depth)
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
 //! else D E of the cell (a flux face: extrapolated with its flux).  fp: the face's
-//! SurfaceFace, if the caller has it.  S = false: no face_surface (less code)
+//! SurfaceFace, if the caller has it; drop: HrDrop's.  S = false: no face_surface (less
+//! code)
 
 template <bool S = true>
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
           const int k, const int j, const int i, const int s,
-          const FaceSurf *fp = nullptr) {
+          const FaceSurf *fp = nullptr, const Real drop = 0.0) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
   // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
@@ -80,16 +102,17 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
   Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
   const Real af = x.cub ? CsFaceS(x, dir, m, k, j, i, s, sv, sa) : 1.0;
+  int tk = 0, tj = 0;   // (a seam face's cells next along the seam, CsSeamShift)
   auto hk = [&](const int o, const bool pl) {
     const int kc = k + o*dk, jc = j + o*dj, ic = i + o*di;
     Real sg = 1.0;
     const int q = dir ? CsSlot(x, dir, m, kf, jf, iff, kc, jc, ic, false, sg)/2 : 0;
-    return sg*x.cs(m,((pl == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc,jc,ic);
+    return sg*x.cs(m,((pl == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc+tk,jc+tj,ic);
   };
   auto dns = [&](const int o) {   // (cs: (D S)_c/A)
     Real t = 0.0;
     for (int b = 0; b < 3; ++b) {
-      t += x.cs(m,CLN_D11+((b == c) ? c : 2 + b + c),k+o*dk,j+o*dj,i+o*di)*sv[b];
+      t += x.cs(m,CLN_D11+((b == c) ? c : 2 + b + c),k+o*dk+tk,j+o*dj+tj,i+o*di)*sv[b];
     }
     return t/af;
   };
@@ -101,7 +124,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     return x.cub ? 0.5*dns(o) + odd(o) : x.cs(m,KpSlot(false)+3*dir+c,k+o*dk,j+o*dj,
                                                 i+o*di);
   };
-  auto ec = [&](const int o) {return x.w(m,e,k+o*dk,j+o*dj,i+o*di);};
+  auto ec = [&](const int o) {return x.w(m,e,k+o*dk+tk,j+o*dj+tj,i+o*di);};
   // (k- = D - k+; x1: the outflow's own, CLN_KMX)
   auto km = [&](const int o) {
     return x.cub ? 0.5*dns(o) - odd(o)
@@ -113,7 +136,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     // (D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
     // opacity jump keeps a diffusive cell F = -c grad P/chi)
     Real wl = 0.5, wr, tg[4];
-    if (dir == 0 || x.pld) {
+    if (dir == 0 || (x.pld && !x.cub)) {
       HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }
@@ -136,8 +159,20 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er) +
              w*((dir == c) ? fmax(pt, 0.0) : pt);
     }
-    return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s)) +
-           w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
+    const Real pn = sv[c]/af*drop;
+    // (a seam face: CsSeamShift)
+    Real lam = (x.cub && dir > 0 && x.pld) ? x.g.At<CLG_L>(m,dir-1,kf,jf,iff) : 0.0;
+    const int t = (lam > 0.0) ? 1 : -1;
+    lam = fabs(lam);
+    auto pf = [&]() {
+      return (1.0 - w)*(wl*dd(s - 1)*ec(s - 1) + (1.0 - wl)*dd(s)*ec(s) + pn) +
+             w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s));
+    };
+    const Real p = pf();
+    if (lam == 0.0) return p;
+    tk = (dir == 1)*t;   // (a seam face: every product at the face's centre)
+    tj = (dir == 2)*t;
+    return (1.0 - lam)*p + lam*pf();
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
   // diffusion limit's d(D E)/dl = -chi phi/c)
@@ -188,7 +223,8 @@ void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const in
   if (S && x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     f = SurfaceFace(x, dir, m, kf, jf, iff);
   }
-  for (int c = 0; c < 3; ++c) p[c] = HrPi<S>(x, e, dir, c, m, k, j, i, s, &f);
+  const Real dp = HrDrop(x, e, dir, m, k, j, i, s);
+  for (int c = 0; c < 3; ++c) p[c] = HrPi<S>(x, e, dir, c, m, k, j, i, s, &f, dp);
 }
 
 //----------------------------------------------------------------------------------------

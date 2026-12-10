@@ -866,6 +866,52 @@ def t_face_surface(c):
                                   vett.compare_dirs(one, go, last_only=True)[1])
         out['warnings'] += warn(one, four, go)
     return out
+# the cubed-sphere panels' axes (cubed_sphere::PanelFrame): a, b, n
+CS_PANELS = np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
+                      [[0, -1, 0], [0, 0, 1], [-1, 0, 0]], [[0, 1, 0], [-1, 0, 0], [0, 0, 1]],
+                      [[1, 0, 0], [0, 0, 1], [0, -1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]]],
+                     float)
+
+
+def t_lat_force_cs(c):
+    """lat_force on the cubed sphere, 16 x 16 cells a panel, E ~ 1 + 0.3 mu about a vertex,
+    every other cell along xi or eta of each panel 1, 3 or 10 times as dense, face_average =
+    depth: max |n.F/n.Phi - 1| of the cell's flux F (force) against its mean energy flux
+    Phi, n the stepped faces' normal, where n.Phi > 0.3 of its max.  in: the dense cells
+    inside the panels, seam: those at a panel's edge and corners."""
+    n, out, w = 16, {}, 0
+    x = 0.25*np.pi*(2.0*(np.arange(n) + 0.5)/n - 1.0)
+    et, xi = np.meshgrid(x, x, indexing='ij')
+    k, j = np.meshgrid(range(n), range(n), indexing='ij')
+    sm = ((k % (n - 1) == 0) | (j % (n - 1) == 0))[None, :, :, None]
+    a, b, m = [CS_PANELS[:, q, :, None, None] for q in range(3)]   # (panel, component, k, j)
+    r = a*np.tan(xi) + b*np.tan(et) + m
+    r = r/np.sqrt((r*r).sum(1, keepdims=True))
+    ph = np.stack([-r[:, 1], r[:, 0], 0*r[:, 0]], 1)/np.hypot(r[:, 0], r[:, 1])[:, None]
+    fr = (r, np.cross(ph, r, axis=1), ph)   # the dumps' frame: r, theta, phi
+    for R, q in ((1, 2), (3, 2), (3, 3), (10, 2), (10, 3)):
+        nf = (a*np.cos(xi) - m*np.sin(xi)) if q == 2 else (b*np.cos(et) - m*np.sin(et))
+        d = c.run('shell_cs.athinput', 'x%d_%d' % (q, R), {
+            'mesh/nx1': 8, 'meshblock/nx1': 8, 'mesh/nx2': n, 'mesh/nx3': n,
+            'meshblock/nx2': n, 'meshblock/nx3': n, 'time/nlim': 1,
+            'time/evolution': 'kinematic', 'hydro/rsolver': 'advect', 'problem/gas_rot': 0,
+            'problem/gas_vr': 0, 'problem/rho_lat_amp': 0, 'problem/gas_rho': 1e4,
+            'problem/gas_temp': 1e-12, 'problem/e_amp': 0, 'problem/e_out': 1e-8,
+            'problem/lat_amp': 0.3, 'problem/rho_step_lat': R, 'problem/rho_step_dir': q,
+            'problem/user_hist': 'false', 'problem/am_hist': 'false', 'rad_vet/kappa_s': 1,
+            'rad_vet/kappa_p': 0, 'rad_vet/face_average': 'depth'})
+        bl = [[y for _, y in vett.read_blocks(vett.bins(d, v)[-1])] for v in
+              ('vet', 'hydro_u')]
+        f, g = [sum(np.array([y[v + str(i + 1)] for y in bl[0]])*(e*nf).sum(1)[..., None]
+                    for i, e in enumerate(fr)) for v in ('vet_f', 'vet_phi')]
+        rho = np.array([y['dens'] for y in bl[1]])
+        s = (np.abs(g) > 0.3*np.abs(g).max()) & (rho > 0.5*rho.max())
+        e = np.abs(f/np.where(s, g, 1.0) - 1.0)
+        for t, z in (('in', s & ~sm), ('seam', s & sm)):
+            u = '%s_%d' % (t, R)
+            out[u] = max(out.get(u, 0.0), float(e[z].max()))
+        w += warn(d)
+    return dict(out, warnings=w)
 
 
 def t_ray_mirror(c):
@@ -3822,6 +3868,7 @@ TESTS = [  # name, function, in --quick
     ('lat_force', t_lat_force, False),
     ('lat_dark', t_lat_dark, False),
     ('face_surface', t_face_surface, False),
+    ('lat_force_cs', t_lat_force_cs, False),
     ('ray_mirror', t_ray_mirror, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),

@@ -530,7 +530,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
-    // face_average: chi of an inner x1 face (FaceChi) and D E at a lateral face of sp
+    // face_average: chi of an inner x1 face (FaceChi) and D E at a lateral face of sp, cs
     // (HrPi); split: the harmonic and the plain mean, depth: both by optical depth.  The
     // old names face_opacity_x1 and face_pressure_lat set one each, read only when named
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
@@ -554,10 +554,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     };
     cln_foar = by_depth("face_opacity_x1", "harmonic", "arithmetic");
     cln_pld = by_depth("face_pressure_lat", "mean", "depth");
-    cln_rld = (fa == "depth");   // (the rays' flux at sp's lateral faces: no old name)
-    if (cln_pld && pmy_pack->pmesh->use_cubed_sphere) {
-      RadVetFatal("<rad_vet>/face_average = depth: not on the cubed sphere yet");
-    }
+    cln_rld = (fa == "depth");   // (the rays' flux at lateral faces: no old name)
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");

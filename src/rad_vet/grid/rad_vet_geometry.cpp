@@ -35,6 +35,24 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CsSeamShift
+//! \brief cubed sphere: the centres of a seam face's two (mirror-image) cells lie off its
+//! centre along the seam, away from the seam's middle: the share of the way to the cells
+//! next along the seam, towards the middle, that leads back to it, with that step's sign.
+//! The face is at (o + 1/2)/np of the seam, s = 2 o + 1 - np.  From |s| and np alone, so
+//! both panels get the same bits
+
+KOKKOS_INLINE_FUNCTION
+Real CsSeamShift(const int s, const int np) {
+  const Real h = 0.25*M_PI/np, b = h*abs(s);   // (h: half a cell's angle)
+  // angles along the seam from its middle: the cells' centres, the face's
+  auto pc = [&](const Real a) {return atan(sqrt(2.0)*tan(a)/(1.0 + tan(0.25*M_PI - h)));};
+  const Real pf = 0.5*(atan(tan(b - h)/sqrt(2.0)) + atan(tan(b + h)/sqrt(2.0)));
+  const Real lam = (pc(b) - pf)/(pc(b) - pc(b - 2.0*h));
+  return (s == 0) ? 0.0 : ((s > 0) ? -lam : lam);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CsGeometry
 //! \brief cubed sphere: the cell geometry of the finite-volume divergence in Cartesian y.
 //! Lateral face: in the great-circle plane of its edge points P, P' on the cube surface,
@@ -141,6 +159,14 @@ void RadiationVet::CsGeometry() {
       gn(m,CLG_M+3+c,k,j,i) = (rr*rr*rr - rl*rl*rl)/3.0*bv[2][c];
       gn(m,CLG_F+c,k,j,i) = nv[0][c];
       gn(m,CLG_F+4+c,k,j,i) = nv[2][c];
+    }
+    for (int d = 0; d < 2; ++d) {   // (a seam face: cell o of np along the seam)
+      const Real t = tq(d, (d == 0) ? j : k);
+      const Real x0 = (d == 0) ? size(m).x3min : size(m).x2min;
+      const int o = ((d == 0) ? k - ks : j - js) +
+                    static_cast<int>(floor(0.5*(x0 + 1.0)*np + 0.5));
+      gn(m,CLG_L+d,k,j,i) = (fabs(t) == 1.0 && o >= 0 && o < np) ?
+                            CsSeamShift(2*o + 1 - np, np) : 0.0;
     }
     gn(m,CLG_F+3,k,j,i) = vol(m,k,j,i);
     gn(m,CLG_F+7,k,j,i) = gid(m);

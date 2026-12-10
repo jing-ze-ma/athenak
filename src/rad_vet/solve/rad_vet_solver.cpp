@@ -133,15 +133,9 @@ void RadiationVet::FaceCoefficients(const bool fop) {
       fc(m,CLF_G,k,j,i) = f0(m,k,j,i);
       fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
       // (the upwind cells' own half ranges, the rays' face sums; x2: the streaming is
-      // HrStream's; cs: each cell's family q about the face and the sign of its normal,
-      // CsSlot)
-      Real sl = 1.0, sr = 1.0;
-      const int ql = px->cub ? CsSlot(*px, dir, m, k, j, i, kl, jl, il, false, sl)/2
-                             : dir;
-      const int qr = px->cub ? CsSlot(*px, dir, m, k, j, i, k, j, i, false, sr)/2 : dir;
-      fc(m,CLF_HP,k,j,i) = (sl > 0.0) ? cs(m,CLN_HP+ql,kl,jl,il)
-                                      : -cs(m,CLN_HM+ql,kl,jl,il);
-      fc(m,CLF_HM,k,j,i) = (sr > 0.0) ? cs(m,CLN_HM+qr,k,j,i) : -cs(m,CLN_HP+qr,k,j,i);
+      // HrStream's)
+      fc(m,CLF_HP,k,j,i) = CellHalf(*px, dir, m, k, j, i, kl, jl, il, true);
+      fc(m,CLF_HM,k,j,i) = CellHalf(*px, dir, m, k, j, i, k, j, i, false);
     });
   }
   if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
