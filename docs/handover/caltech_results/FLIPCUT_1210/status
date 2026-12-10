@@ -1,0 +1,5 @@
+2026-12-10 02:48:18 cutA start b80bda8a hpc-sm-02-11 SWEEPS1=2 [VET_SEG_RAMP=1] rst t9l62.00015.rst nlim 32277
+2026-12-10 02:55:08 cutA done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=3.957530e+02 cycle=32277 time=2.972368e+06 dt=9.514614e+01
+2026-12-10 02:55:08 cutB start b80bda8a hpc-sm-02-11 SWEEPS1=2 [VET_SEG_RAMP=1] rst t9l62.00016.rst nlim 32293
+2026-12-10 03:00:32 cutB done rc=0 STUDY [STUDY SWEEPS1 = 2 ray sweeps in stage 1] CW 0 RETRY 0 elapsed=3.072336e+02 cycle=32293 time=2.973890e+06 dt=9.514040e+01
+2026-12-10 03:03:35 CUT READ
