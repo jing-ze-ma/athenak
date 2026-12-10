@@ -349,7 +349,8 @@
               const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
-                iv = fmax(VetSegSplit(0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe), 0.0);
+                iv = fmax(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe),
+                          0.0);
               } else {
                 Real ex, w0, wu;
                 VetSegW(0.5*(chx + ch0)*dsx, ex, w0, wu);
@@ -448,11 +449,19 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
+              auto lin = [&](const int c) {
+                return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
+                              ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
+              };
+              const Real chu = exp(lin(0))*gc;
+              const Real su = exp(lin(1))*gs;
 #if !VET_VGD_SWEEP_SLAB
-              // ray_foot = overlap: the table's foot; the corners then only for the
-              // corner rule at a material edge
+              // ray_foot = overlap: the table's foot; the corners only for the jump's
+              // slope (thicker, hotter upwind cell) and the corner rule at an edge
               const bool ovf = ovt_ && (inw || l > lcb);
-              const bool crn = !ovf || vim == 2 || ScEdgeShare(st4, fC, iu) > 0.0;
+              const bool crn = !ovf || vim == 2 ||
+                               (spe == 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
+                               ScEdgeShare(st4, fC, iu) > 0.0;
 #endif
 #if VET_VGD_SWEEP_SLAB
               // the slab's foot: the conservative PLM remap of the upwind plane on every
@@ -509,6 +518,7 @@
 #endif
               // none (-1): start from the upwind source
               Real ivu = ScUpwindI(st4, fI4, ok, all);
+              const Real ivg = ivu;
 #if !VET_VGD_SWEEP_SLAB
               // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and
               // the same mean; a shift cut at zero would add light); no corner on the
@@ -523,22 +533,10 @@
                                           i);
                 dvo = xn - fmax(ivu, 0.0);
                 if (dvo < 0.0) {rso = xn/ivu;}
-#if VET_VGD_SHELL_PREFETCH == 1
-                iq0 = mvo(iq0);
-                iq1 = mvo(iq1);
-                iq2 = mvo(iq2);
-                iq3 = mvo(iq3);
-#endif
                 for (int q = 0; q < 4; ++q) {ok[q] = ok[q] || noc;}
                 ivu = xn;
               }
 #endif
-              auto lin = [&](const int c) {
-                return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
-                              ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
-              };
-              const Real chu = exp(lin(0))*gc;
-              const Real su = exp(lin(1))*gs;
               const Real rfi = cx1f(m,i);
               // closing segment; jump plateau test: the shell one further upwind
               const int iu2 = 2*iu - i;
@@ -547,21 +545,19 @@
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScSegFinish(st4, fI4, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
+              iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, &fc, gc, gs);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
 #else
 #if VET_VGD_SHELL_PREFETCH == 2
-              // (only the upwind intensity reads the prefetch)
-              auto fIs = [&](const int kk, const int jj) -> Real {
-                return mvo(fIu(kk, jj));
-              };
+              auto &fIg = fIu;   // (only the upwind intensity reads the prefetch)
 #else
-              auto fIs = fI4;
+              auto &fIg = fI4;
 #endif
-              iv = ScSegFinish(st4, fIs, fC, ok, iu, k, j, i, ivu, chu, su, ch0,
+              auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
+              iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, nullptr, gc, gs);
 #endif

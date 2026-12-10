@@ -176,13 +176,15 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 //!  - the rest: split or plain linear-in-tau segment
 //! iuu / idd: shells one further upwind / downstream for the jump plateau tests;
 //! ifc: the intensity where the segment crosses the face to the upwind shell (not the
-//! turned-ray jump); gc, gs: as ScInnerFace's (chu, su, ch0, s0 hold them already)
-template <typename A, typename FI, typename FC>
+//! turned-ray jump); gc, gs: as ScInnerFace's (chu, su, ch0, s0 hold them already);
+//! fG, ivg: fI, ivu at the foot of S (VetSegSplit's ig)
+template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
-Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const bool *ok, const int iu,
-                 const int k, const int j, const int i, const Real ivu, const Real chu,
-                 const Real su, const Real ch0, const Real s0, const Real ds,
-                 const Real dso, const bool spl, const int spe, const int typ,
+Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
+                 const bool *ok, const int iu, const int k, const int j, const int i,
+                 const Real ivu, const Real ivg, const Real chu, const Real su,
+                 const Real ch0, const Real s0, const Real ds, const Real dso,
+                 const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
                  Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0) {
@@ -215,7 +217,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const bool *ok, const
       const Real iq = (ivu < 0.0) ? sq : fI(kk, jj);
       Real vq, fq = 0.0;
       if (spl) {
-        vq = VetSegSplit(iq, sq, s0, cq*(ds - dso), ch0*dso, spe,
+        vq = VetSegSplit(iq, (ivg < 0.0) ? sq : fG(kk, jj), sq, s0, cq*(ds - dso),
+                         ch0*dso, spe,
                          (ifc != nullptr) ? &fq : nullptr,
                          hu2 ? exp(fC(1,kk,jj,iuu))*gs : -1.0, sdd);
       } else {
@@ -240,8 +243,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const bool *ok, const
     const Real suu = hu2 ? exp(acc.Interp([&](const int kk, const int jj) {
       return fC(1, kk, jj, iuu);
     }))*gs : -1.0;
-    v = fmax(VetSegSplit((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, spe,
-                         ifc, suu, sdd), 0.0);
+    v = fmax(VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, s0,
+                         chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd), 0.0);
   } else {
     Real ex, w0, wu;
     VetSegW(0.5*(chu + ch0)*ds, ex, w0, wu);
