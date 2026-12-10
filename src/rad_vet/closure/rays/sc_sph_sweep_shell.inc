@@ -174,11 +174,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
   auto tg_ = vgd_trig;
   const bool ovt_ = !VET_VGD_SWEEP_SLAB && (ScOvOrder() > 0);   // STUDY (scfoot)
-  if (ovt_ && ScOvX().extent_int(3) != n) {
-    Kokkos::realloc(ScOvX(), nmb1 + 1, nx3b, nx2b, n);
-    ScOvTable();
-  }
-  auto ovx_ = ScOvX();
+  if (ovt_) {ScOvTable();}
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
   if (vgd_ipc_on && vgd_ipc_state == 0 && vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0)) {
@@ -214,6 +210,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
+    const ScOvK ovk_ = ovt_ ? ScOvGet(pass) : ScOvK{};   // STUDY (scfoot)
 #define VET_VGD_BODY_NAME body
 #define VET_VGD_BODY_MIR 0
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"

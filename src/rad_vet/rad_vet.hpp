@@ -37,7 +37,25 @@ class Driver;
 
 namespace radvet {
 int ScOvOrder();   // STUDY (scfoot, sc_overlap.cpp)
-DvceArray4D<Real> &ScOvX();   // (scratch, rewritten per shell: the table's foot)
+//! the overlap table of one pass as the sweep reads it: entries st(c) .. st(c+1) of the
+//! reader with the shell list's code c
+struct ScOvK {
+  DvceArray1D<int> st, of;   // of: the entry's donor
+  DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
+  bool o2 = false;
+  KOKKOS_INLINE_FUNCTION
+  Real Foot(const int c) const {
+    Real x = 0.0;
+    const int e1 = st(c+1);
+    for (int e = st(c); e < e1; ++e) {
+      const int o = of(e);
+      x += w(e,0)*q(o,0);
+      if (o2) {x += w(e,1)*q(o,1) + w(e,2)*q(o,2);}
+    }
+    return fmax(x, 0.0);   // (a sum of terms >= 0 up to the last bit)
+  }
+};
+ScOvK ScOvGet(const int p);
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module

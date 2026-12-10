@@ -448,6 +448,12 @@
                 ok[q] = want_in ? (mq == 0) : (mq != 0);
                 all = all && ok[q];
               }
+#if !VET_VGD_SWEEP_SLAB
+              // STUDY (scfoot): the overlap table's foot; the corners then only for the
+              // corner rule at a material edge
+              const bool ovf = ovt_ && (inw || l > lcb);
+              const bool crn = !ovf || ScEdgeShare(st4, fC, iu) > 0.0;
+#endif
 #if VET_VGD_SWEEP_SLAB
               // the slab's foot: the conservative PLM remap of the upwind plane on every
               // corner (sc_foot.hpp; its low-face flux is in ScSlabFaceSum, same reads)
@@ -475,6 +481,9 @@
               int qb = 0;   // (band corners still to read)
               auto pre = [&](const int q, Real &v) {
                 const int kk = st4.K(q), jj = st4.J(q);
+#if !VET_VGD_SWEEP_SLAB
+                if (!crn) {return;}
+#endif
                 if (!(all || (ok[q] && st4.W(q) > 0.0))) {return;}
                 if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                   v = vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
@@ -502,8 +511,11 @@
               Real ivu = ScUpwindI(st4, fI4, ok, all);
 #if !VET_VGD_SWEEP_SLAB
               Real dvo = 0.0;   // the corners' shift
-              if (ovt_ && (inw || l > lcb)) {   // STUDY (scfoot): the overlap table's foot
-                const Real xn = ovx_(m,k-ks,j-js,d);
+              bool non = false;   // no corner of the wanted branch: all start from the foot
+              if (ovf) {
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
+                non = crn && (ivu < 0.0);
+                for (int q = 0; non && q < 4; ++q) {ok[q] = true;}
                 dvo = xn - fmax(ivu, 0.0);
 #if VET_VGD_SHELL_PREFETCH == 1
                 iq0 = fmax(iq0 + dvo, 0.0);
@@ -537,7 +549,7 @@
 #if VET_VGD_SHELL_PREFETCH == 2
               // (only the upwind intensity reads the prefetch)
               auto fIs = [&](const int kk, const int jj) -> Real {
-                const Real v = fIu(kk, jj);
+                const Real v = non ? 0.0 : fIu(kk, jj);
                 return (dvo != 0.0) ? fmax(v + dvo, 0.0) : v;
               };
 #else
