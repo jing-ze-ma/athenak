@@ -1,0 +1,10 @@
+w9 switches ["STUDY WSTEP: one blend weight per step, of the last step's set"] | control c0 | equal bit for bit up to cycle 0 | CW 0 RETRY 0
+   LINEW stage 1 weight: first 1.0 median 1.0 min 1.0 max 1.0 of 1.0000 | distinct [1.0] lines 40
+   LINEW stage 2 weight: first 0.7071 median 0.7071 min 0.7071 max 0.7071 of 0.7071 | distinct [0.7071] lines 40
+   seam w9 S (turn) per 8 cycles: 0.1690 (146) 1.4574 (141) 6.9759 (142) 0.9994 (143) 1.0205 (143) | last 16 cycles: turn 143.0, strongest (23, 252, 417) amplitude 3.47e-01
+   seam control S (turn) per 8 cycles: 0.0575 (120) 0.1086 (120) 0.0965 (120) 0.0691 (120) 0.0664 (120) | last 16 cycles: turn 120.5, strongest (17, 255, 423) amplitude 3.52e-02
+   => seam FLIPS S/control 15.3727 factor per cycle 1.0026 | mean E of the last 8 cycles against the control, 82 cells that flip by > 1 % there: median 1.50 %, largest 6.1 % | turn 143.0 against 120.5, strongest cells 6 apart
+   spot2 w9 S (turn) per 8 cycles: 0.1074 (117) 0.0092 (115) 0.0011 (114) 0.0005 (130) 0.0003 (142) | last 16 cycles: turn 141.5, strongest (31, 46, 427) amplitude 9.50e-05
+   spot2 control S (turn) per 8 cycles: 0.2127 (143) 0.2116 (144) 0.2169 (145) 0.2002 (144) 0.2113 (146) | last 16 cycles: turn 145.5, strongest (29, 56, 418) amplitude 1.08e-01
+   => spot2 QUIET S/control 0.0015 factor per cycle 0.9496 | mean E of the last 8 cycles against the control, 701 cells that flip by > 1 % there: median 0.13 %, largest 1.1 % | turn 141.5 against 145.5, strongest cells 10 apart
+   L_mid, L_top against the control (%): end -0.0005 +0.0002 largest 0.0125 0.0002
