@@ -873,8 +873,9 @@
   }
  },
  "wb_star": {
-  "_about": "largest |v| / c_s of the unseeded BSG column after 20 cycles; in_vr r < 2.4e12, in_lat r < 3.2e12 (true radii of the stretched grid). Measured (823de9b26, 8 x 8): prof_in_vr 2.3e-3 (the supplied profile is 0.6 - 0.9 % of g out of balance: an initial state, not a scheme error; the same at 512 radial cells), prof_in_lat 4.6e-9, rigid_in_lat 2.1e-4, eq_in_vr 2.1e-5 with the default 10 equil rounds (9.4e-5 after 1 round; WBPITAU 12-07), eq_in_lat 2e-9. rigid_in_lat and prof_in_vr are bounded from below: the test must see the spurious lateral flow of the rigid merge and an unbalanced column",
+  "_about": "largest |v| / c_s of the unseeded BSG column after 20 cycles; in_vr r < 2.4e12, in_lat r < 3.2e12 (true radii of the stretched grid). Measured (823de9b26, 8 x 8): prof_in_vr 2.3e-3 (the supplied profile is 0.6 - 0.9 % of g out of balance: an initial state, not a scheme error; the same at 512 radial cells), prof_in_lat 4.6e-9, rigid_in_lat 2.1e-4, eq_in_vr 2.1e-5 with 6 equil rounds (9.4e-5 after 1), eq_in_lat 1.4e-9; after 10 rounds, with the march broken down at the surface, up to 1.6e-5. rigid_in_lat and prof_in_vr are bounded from below: the test must see the spurious lateral flow of the rigid merge and an unbalanced column",
   "max": {
+   "eq_res": 5e-2,
    "prof_in_lat": 1e-7,
    "eq_in_lat": 1e-7,
    "eq_in_vr": 3e-4
@@ -884,7 +885,7 @@
    "prof_in_vr": 1e-3
   },
   "equal": {
-   "warnings": 0
+   "warnings": 0, "eq_stopped": 0
   }
  },
  "idort_beams": {
