@@ -492,6 +492,10 @@ void RadiationVet::ScOvTable() {
     Kokkos::deep_copy(mi[x], ph);
   }
   if (2.0*nsb*c3*c2*n >= 2147483647.0) {ScFatal("ray_foot: too many donors on a rank");}
+  if (vgd_hmpi && 1.0*nmb*c3*c2*n >= 2147483647.0) {   // (the marks of what is read)
+    ScFatal("ray_foot: blocks x band x directions on a rank >= 2^31: use more ranks or "
+            "fewer, larger MeshBlocks");
+  }
   const int nx = nsb*c3*c2;
   ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
   for (int p = 0; p < 2; ++p) {   // (the tables that a column reads)
