@@ -11,6 +11,7 @@
 #define RAD_VET_CLOSURE_RAYS_SC_OVERLAP_GEO_HPP_
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <vector>
 
@@ -21,6 +22,13 @@
 namespace radvet {
 // (long double: the nearly edge-on cells' areas to round-off)
 using Ldb = long double;
+// (the corners' positions: long double rounds them differently on each radius, which is
+// 4e-12 of a nearly edge-on cell's area)
+#if LDBL_MANT_DIG >= 113
+using Qdb = long double;
+#else
+using Qdb = __float128;
+#endif
 struct Poly {int n = 0; Ldb x[24], y[24];};
 
 inline void Mom(const Poly &p, Ldb &a, Ldb &mx, Ldb &my) {
@@ -61,6 +69,7 @@ struct Facets {
   int w, n2, n3;
   Ldb th0, ph0, dt, dp, n[3], a[3], b[3];
   std::vector<Ldb> sf, cf, sp, cp, st, ct, sc, cc;
+  std::vector<Qdb> cx, cy;   // (the corners across the ray, unit shell)
   Facets(const int w_, const int n2_, const int n3_, const Ldb th, const Ldb ph,
          const Ldb dt_, const Ldb dp_, const int jg, const int kg)
       : w(w_), n2(n2_), n3(n3_), th0(th + jg*dt_), ph0(ph + kg*dp_), dt(dt_), dp(dp_) {
@@ -87,6 +96,14 @@ struct Facets {
     const Ldb s = 1.0/std::sqrt(u0*u0 + u1*u1 + u2*u2);
     a[0] = u0*s; a[1] = u1*s; a[2] = u2*s;
     b[0] = y*a[2] - z*a[1]; b[1] = z*a[0] - x*a[2]; b[2] = x*a[1] - y*a[0];
+    cx.clear(); cy.clear();
+    for (size_t k = 0; k < sp.size(); ++k) {
+      for (size_t j = 0; j < sf.size(); ++j) {
+        const Qdb f = sf[j], X = f*cp[k], Y = f*sp[k], Z = cf[j];
+        cx.push_back(a[0]*X + a[1]*Y + a[2]*Z);
+        cy.push_back(b[0]*X + b[1]*Y + b[2]*Z);
+      }
+    }
   }
   Ldb Mu(const int k, const int j) const {
     return n[0]*st[j]*cc[k] + n[1]*st[j]*sc[k] + n[2]*ct[j];
@@ -100,10 +117,9 @@ struct Facets {
     Poly p;
     p.n = 4;
     for (int e = 0; e < 4; ++e) {
-      const int kk = k + (e >= 2), jj = j + (e == 1 || e == 2);
-      const Ldb X = sf[jj]*cp[kk], Y = sf[jj]*sp[kk], Z = cf[jj];
-      p.x[e] = r*(a[0]*X + a[1]*Y + a[2]*Z) - ox;
-      p.y[e] = r*(b[0]*X + b[1]*Y + b[2]*Z) - oy;
+      const size_t c = (k + (e >= 2))*sf.size() + j + (e == 1 || e == 2);
+      p.x[e] = r*cx[c] - ox;
+      p.y[e] = r*cy[c] - oy;
     }
     Ldb A, mx, my;
     Mom(p, A, mx, my);
