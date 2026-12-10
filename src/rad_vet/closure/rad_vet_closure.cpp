@@ -273,6 +273,7 @@ void RadiationVet::ClosureExtrap() {
     hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
     wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
   }
+  const bool c1h = line && !cln_c1line;
   int nguard = 0;
   Kokkos::parallel_reduce("cln_extrap",
                           Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
@@ -298,6 +299,9 @@ void RadiationVet::ClosureExtrap() {
       }
     }
     StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
+    if (c1h && mb(m,CLN_J,kr,jr,ir) > 0.0) {   // (closure_c1_line = false)
+      cs(m,CLN_C1,k,j,i) = fmax(mb(m,CLN_C1,kr,jr,ir)*(1.0/mb(m,CLN_J,kr,jr,ir)), 0.0);
+    }
   }, Kokkos::Sum<int>(nguard));
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
 
