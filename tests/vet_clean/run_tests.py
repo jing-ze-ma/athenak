@@ -1453,7 +1453,7 @@ def t_ray_clamp(c):
     """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
     lateral band: it must stop (a clamped read is fatal), with the fixed
     set, and with the rotating one through ring (its sweeps made no such check)."""
-    o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2}
+    o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2, 'rad_vet/advect_face': 'mean'}
     ring = {'rad_vet/vet_gd_rotate_dt': 0.5}
     out = {}
     for tag, q in (('fixed', {}), ('ring', ring)):
@@ -1929,7 +1929,7 @@ def t_key_fatal(c):
             ('fofc_hlle', 'mhd_noise', {'mhd/fofc': 'false', 'mhd/fofc_rsolver': 'hlle'},
              'fofc_rsolver'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
-            ('views_cs', 'shell_cs', {'time/dt_retry': 'true',
+            ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views')):
         out[t] = 0
         try:
@@ -2766,10 +2766,13 @@ def t_wb_star(c):
     it is bounded from below; in_lat, r < 3.2e12 (merged and free cells): a symmetric star
     has no lateral velocity; rigid: merge_lat_mom = rigid, whose spurious lateral flow must
     show.  eq: the column of star_ic_file, gravity of its M(r), balanced on the code's own
-    operators (star_ic_balance + 10 star_ic_equil rounds): the interior stays at rest."""
+    operators (star_ic_balance + star_ic_equil): the interior stays at rest.  The rounds
+    converge from the wall outwards and never at the surface, where the march breaks down
+    from round 8 on: 6 rounds, no march stopped (eq_stopped), the last round's residual / g
+    at r < 2.4e12 (eq_res)."""
     eq = {'problem/star_ic_profile': 'false', 'problem/star_gm_column': 'true',
           'problem/star_ic_balance': 'true', 'problem/star_ic_balance_rmax': '3.6e12',
-          'problem/star_ic_equil': 'true',
+          'problem/star_ic_equil': 'true', 'problem/star_ic_equil_maxit': 6,
           'problem/star_ic_equil_last_march': 'true'}
     out = {'warnings': 0}
     for tag, o in (('prof', {}), ('rigid', {'hydro/merge_lat_mom': 'rigid'}), ('eq', eq)):
@@ -2779,7 +2782,11 @@ def t_wb_star(c):
         vt = np.sqrt(h['vely']**2 + h['velz']**2)/cs
         out[tag + '_in_vr'] = float((np.abs(h['velx'])/cs)[:, :, r < 2.4e12].max())
         out[tag + '_in_lat'] = float(vt[:, :, r < 3.2e12].max())
-        out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+        log = open(os.path.join(d, 'run.log')).read()
+        out['warnings'] += vett.warnings(log)
+    out['eq_stopped'] = log.count('the march stopped')
+    q = np.loadtxt(os.path.join(d, 'star_ic_equil.txt'))
+    out['eq_res'] = float(q[(q[:, 0] == q[-1, 0]) & (q[:, 2] < 2.4e12), 7:9].max())
     return out
 
 
