@@ -1,0 +1,9 @@
+t9l62.hydro_w.00287.bin cycle 32059 t 2.95161e+06 s  512 x 256 x 512  opacity form arithme
+opaque cells 18681479, with a thin face 58410; sum |F A| over thin faces 3.609e+38; |miss| of these cells 1.542e+30
+  share of cells (%): rows thin 1 | 2 | 3+, columns entering 0 | 1 | 2+: 83.361 6.071 0.000 || 6.086 3.172 0.443 || 0.406 0.361 0.099
+  share of |F A| (%): rows thin 1 | 2 | 3+, columns entering 0 | 1 | 2+: 84.132 0.452 0.000 || 9.203 4.291 0.037 || 0.775 0.861 0.249
+  share of |miss| (%): rows thin 1 | 2 | 3+, columns entering 0 | 1 | 2+: 95.598 0.666 0.000 || 2.323 1.022 0.060 || 0.151 0.134 0.046
+  numbers of cells: 48691 3546 0 || 3555 1853 259 || 237 211 58
+  any entering thin face: cells 5927 (10.15 %), |F A| of these cells 5.89 %, the entering faces alone 1.48 %, |miss| 1.93 %
+  entering, by face r- r+ th- th+ ph- ph+: [20, 0, 1451, 1832, 1192, 1749] thin faces: [20, 48399, 4534, 4450, 3789, 3899]
+  >= 2 thin faces: 6173; of these with an entering and a leaving thin face that share an edge: 1689, |F A| 5.272 %; lone cells (thin on 5 or 6 faces): 0
