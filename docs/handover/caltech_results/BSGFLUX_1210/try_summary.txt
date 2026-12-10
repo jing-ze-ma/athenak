@@ -1,0 +1,64 @@
+=== t0
+      1 CLEAN WARNING restart: time/dt_retry_grow = 1.1 from the restart file (code default 1.25; the deck does not name it)
+      1 CLEAN WARNING restart: time/dt_retry_ngood = 20 from the restart file (code default 10; the deck does not name it)
+      1 MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+      1 ### NOTE: <hydro>/fofc_flag_exchange = true (restart file without it: the fix applies; name fofc_flag_exchange=false to keep the old behaviour)
+      1 ### NOTE: old key names read by their new names (<problem>/he_*, hs_* as star_*; <rad_vet> without clean, docs/vet_clean/KEYS.md): problem/he_bc_inner problem/he_bc_linhao problem/he_bc_outer problem/he_bc_outer_r2 problem/he_esrc
+      1 ### NOTE: parameter 'final_restart' in block 'job' is absent from the restart's input: added from the command line (= false)
+      1 ### NOTE: <rad_vet/clean_retry_budget> = 0 is stored in the restart file (not named): the key was removed, the code runs true
+      1 ### NOTE: <rad_vet/clean_stag_fwb_ring> = 1 is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: <rad_vet/clean_stag_fwb> = true is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: <rad_vet/closure_consistency> = 1 is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: the restart file is of an older code and holds no value of these removed keys; where they apply the code runs time2_gtime_pos=true clean_cs_lz_bnd_free=true clean_stag_vimp_cs=true vet_tensor=full
+      1 <rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+      1 <rad_vet> NOTE: force_reference = wb_level from a file without its reference: the first step keeps the pgen's a_ref0
+      1 <rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays start from the restart state (hrflux_rays_td_init = static)
+      1 <rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+      1 ### WARNING: 28 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+      1 ### WARNING (scheme = clean): no effect: time/dt_retry_fac_t2 rad_vet/time2_enth_be rad_vet/vet_source rad_vet/time2_vet_col_source rad_vet/implicit_gas_src rad_vet/vet_gd_replace rad_vet/vet_col_lat_offdiag rad_vet/vet_gd_tangent
+<rad_vet> flux_cone: cell-solves cut=2777040 momentum cut (x volume, signed)=1.16542902421e+28 4.28066077932e+38 4.51404530079e+26
+<rad_vet> time_scheme=sdirk2: stage steps=3 backward-Euler steps=0 stage fallbacks=0 face_fct calls=6 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=61388863 max rounds=358 withheld E x vol=1.43777417932e+39 le
+elapsed=1.208088e+01 cycle=29657 time=4.924800e+06 dt=1.636277e+02
+elapsed=1.768742e+01 cycle=29658 time=4.924964e+06 dt=1.636524e+02
+elapsed=1.898330e+01 cycle=29659 time=4.925127e+06 dt=1.637078e+02
+elapsed=2.366903e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+CLEAN cycle 29657 t2s 2 it 28 (sum 140) pos 0 mark 0 all 0 neg 0 r1 0 r2 253148 first 0 253148 guard 0 solves 9
+CLEAN cycle 29657 t2s 3 it 3 (sum 253) pos 0 mark 0 all 0 neg 0 r1 0 r2 546421 first 0 546421 guard 0 solves 8
+CLEAN cycle 29658 t2s 2 it 2 (sum 42) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29658 t2s 3 it 2 (sum 51) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29659 t2s 2 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29659 t2s 3 it 2 (sum 43) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+=== t1
+      1 CLEAN WARNING restart: time/dt_retry_grow = 1.1 from the restart file (code default 1.25; the deck does not name it)
+      1 CLEAN WARNING restart: time/dt_retry_ngood = 20 from the restart file (code default 10; the deck does not name it)
+      1 MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+      1 ### NOTE: <hydro>/fofc_flag_exchange = true (restart file without it: the fix applies; name fofc_flag_exchange=false to keep the old behaviour)
+      1 ### NOTE: old key names read by their new names (<problem>/he_*, hs_* as star_*; <rad_vet> without clean, docs/vet_clean/KEYS.md): problem/he_bc_inner problem/he_bc_linhao problem/he_bc_outer problem/he_bc_outer_r2 problem/he_esrc
+      1 ### NOTE: parameter 'face_donor_both' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)
+      1 ### NOTE: parameter 'face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)
+      1 ### NOTE: parameter 'final_restart' in block 'job' is absent from the restart's input: added from the command line (= false)
+      1 ### NOTE: <rad_vet/clean_retry_budget> = 0 is stored in the restart file (not named): the key was removed, the code runs true
+      1 ### NOTE: <rad_vet/clean_stag_fwb_ring> = 1 is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: <rad_vet/clean_stag_fwb> = true is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: <rad_vet/closure_consistency> = 1 is stored in the restart file (not named): the key was removed, the code runs false
+      1 ### NOTE: the restart file is of an older code and holds no value of these removed keys; where they apply the code runs time2_gtime_pos=true clean_cs_lz_bnd_free=true clean_stag_vimp_cs=true vet_tensor=full
+      1 <rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+      1 <rad_vet> NOTE: force_reference = wb_level from a file without its reference: the first step keeps the pgen's a_ref0
+      1 <rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays start from the restart state (hrflux_rays_td_init = static)
+      1 <rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+      1 ### WARNING: 28 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+      1 ### WARNING (scheme = clean): no effect: time/dt_retry_fac_t2 rad_vet/time2_enth_be rad_vet/vet_source rad_vet/time2_vet_col_source rad_vet/implicit_gas_src rad_vet/vet_gd_replace rad_vet/vet_col_lat_offdiag rad_vet/vet_gd_tangent
+### NOTE: parameter 'face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)
+### NOTE: parameter 'face_donor_both' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)
+<rad_vet> flux_cone: cell-solves cut=2782372 momentum cut (x volume, signed)=1.16773302841e+28 4.10935211566e+38 4.50255535626e+26
+<rad_vet> time_scheme=sdirk2: stage steps=3 backward-Euler steps=0 stage fallbacks=0 face_fct calls=6 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=61447835 max rounds=359 withheld E x vol=1.45608831271e+39 le
+elapsed=1.171174e+01 cycle=29657 time=4.924800e+06 dt=1.636277e+02
+elapsed=1.737954e+01 cycle=29658 time=4.924964e+06 dt=1.636524e+02
+elapsed=1.893169e+01 cycle=29659 time=4.925127e+06 dt=1.637078e+02
+elapsed=2.371160e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+CLEAN cycle 29657 t2s 2 it 29 (sum 145) pos 0 mark 0 all 0 neg 0 r1 0 r2 250025 first 0 250025 guard 0 solves 9
+CLEAN cycle 29657 t2s 3 it 3 (sum 260) pos 0 mark 0 all 0 neg 0 r1 0 r2 546550 first 0 546550 guard 0 solves 8
+CLEAN cycle 29658 t2s 2 it 2 (sum 44) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29658 t2s 3 it 3 (sum 48) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29659 t2s 2 it 1 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN cycle 29659 t2s 3 it 5 (sum 47) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4

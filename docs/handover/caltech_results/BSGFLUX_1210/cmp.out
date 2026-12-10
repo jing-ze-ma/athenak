@@ -1,0 +1,7 @@
+cycle 1 finite True min E 4.980e+01 4.978e+01 | t1 against t0: cells that differ 16777212 largest 1.50e-01, > 1 % 31087, > 10 % 17 | t0 against the production at cycle 0: largest 4.75e+00, > 10 % 5933510, rms 3.5e-01
+cycle 2 finite True min E 3.411e+01 3.245e+01 | t1 against t0: cells that differ 16777214 largest 1.00e+00, > 1 % 199924, > 10 % 1369 | t0 against the production at cycle 0: largest 3.80e+00, > 10 % 1191508, rms 6.0e-02
+cycle 3 finite True min E 2.837e+01 2.837e+01 | t1 against t0: cells that differ 16777211 largest 8.64e-01, > 1 % 231216, > 10 % 915 | t0 against the production at cycle 0: largest 4.26e+00, > 10 % 84630, rms 2.9e-02
+t0 hydro_w cycle 29660 all finite True
+t0 vet cycle 29660 all finite True
+t1 hydro_w cycle 29660 all finite True
+t1 vet cycle 29660 all finite True
