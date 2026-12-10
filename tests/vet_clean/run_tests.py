@@ -1767,8 +1767,8 @@ def t_ray_foot(c):
     between two baths of E = 1; full: the donors read in full, with the readers beyond
     the walls: every cell and direction; any: radii at equal steps (a lattice of tables),
     one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
-    light, 8 MeshBlocks on 1 | 4 ranks, and (in uniform) between the two baths; fatal:
-    theta walls stop with an error."""
+    light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
+    (in uniform) between the two baths; fatal: theta walls stop with an error."""
     o = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
          'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
          'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
@@ -1791,8 +1791,9 @@ def t_ray_foot(c):
     v = c.run('bath_uniform.athinput', 'ball', ball)
     lump = dict(ball, **{'problem/vet_test': 'sph_shell', 'problem/e_amp': 1.0,
                          'problem/r0': 4.0, 'problem/width': 0.3, 'problem/lat_amp': 0.5,
-                         'problem/lat_l2': 1.0, 'problem/lat_l3': 1.0,
-                         'meshblock/nx2': 8, 'meshblock/nx3': 8})
+                         'problem/lat_l2': 3.0, 'problem/lat_l3': 5.0, 'mesh/nx2': 32,
+                         'mesh/nx3': 64, 'meshblock/nx2': 8, 'meshblock/nx3': 8,
+                         'time/nlim': 2})
     g, h = (c.run('bath_uniform.athinput', 'lump%d' % n, lump, ranks=n) for n in (1, 4))
     light = np.array([m for d in (a, b, q, e, f, g, h) for m in re.findall(
         r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*guard \(all sweeps\) (\S+)',

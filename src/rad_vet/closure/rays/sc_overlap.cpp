@@ -623,6 +623,8 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
   auto L_ = vgd_shl[p];
   auto D_ = T.dl[p];
   auto hl_ = vgd_hloc;
+  auto mc_ = T.mc;
+  const int lv = vgd_hlv;
   auto mk_ = vgd_hx_mk;
   auto oc_ = vgd_hxb_oc;
   auto own_ = vgd_own;
@@ -637,15 +639,16 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
                        rw ? vgd_shlv[p][vgd_hlv] : 0,
                        rw ? vgd_shlv[p][vgd_hlv+1] : vgd_shn[p]),
   KOKKOS_LAMBDA(const int c) {
-    const int m = L_(c)/(n*nkj);
-    if (p == 1 && lr <= lcv_(m)) {return;}
+    const int mr = L_(c)/(n*nkj);
+    if (p == 1 && lr <= lcv_(mr)) {return;}
     for (int z = 0; z < 2; ++z) {
-    if (ov_.cf(m,ir,z) == 0.0) {continue;}   // (also a pass's first shell)
-    const int r = L_(c) + ov_.na(m,ir,z);
+    if (ov_.cf(mr,ir,z) == 0.0) {continue;}   // (also a pass's first shell)
+    const int r = L_(c) + ov_.na(mr,ir,z);
     for (int e = ov_.st(r); e < ov_.st(r+1); ++e) {
     if ((ov_.of(e) >= n0) != (t == 1)) {continue;}
     int d, l, k, j;
     ScShCode(D_(ov_.of(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
+    const int m = rw ? mc_(lv,l) : mr;   // (the donor's block)
     for (int f = 0; f < 5; ++f) {
       const int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
       const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
