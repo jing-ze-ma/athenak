@@ -1,0 +1,5 @@
+J=/resnick/groups/carnegie_poc/jingze; S=/resnick/scratch/jingze; cd $S/cand4_1209/cpu; export PYTHONDONTWRITEBYTECODE=1; O="--table $J/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt --vett $S/fv_1209/sc/tests/vet_clean"; P=$J/prod_c4_1124/t9l62; h=$P/bin/t9l62.hydro_w
+python3 surf_pos.py --grid $P/t9l62.x1grid.txt $O $h.00000.bin $h.00001.bin $h.00003.bin $h.00009.bin $h.00015.bin $h.00024.bin $h.00039.bin > surf_t9a.txt 2>&1 &
+python3 surf_pos.py --grid $P/t9l62.x1grid.txt $O $h.00063.bin $h.00102.bin $h.00166.bin $h.00248.bin $(ls $S/cand2_1209/runs/t9_hydro/bin/*hydro_w*.bin | tail -2 | head -1) > surf_t9b.txt 2>&1 &
+(python3 surf_pos.py --grid $S/prodc_1207/m35mms/m35mms.x1grid.txt $O $S/prodc_1207/m35mms/bin/m35mms.hydro_w.00480.bin $S/cand4_1209/runs/P_m/bin/m35mms.hydro_w.00439.bin > surf_m35mms.txt 2>&1
+for s in m35zams:m35zams:00480 bsg:bsg3d:00114; do IFS=: read a b n <<< $s; Q=$J/prod_c1_1124/$a; python3 surf_pos.py --grid $Q/$b.x1grid.txt $O $Q/bin/$b.hydro_w.$n.bin > surf_$a.txt 2>&1; done) & wait

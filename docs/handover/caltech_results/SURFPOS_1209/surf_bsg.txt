@@ -1,0 +1,1 @@
+t 4.9248e+06 | mean column: depth .1, 1, 30 at 3.727e+12 3.661e+12 3.537e+12 | depth 1, columns: min 3.532e+12 median 3.641e+12 max 3.806e+12 | cells at depth .1-30: min 2 median 15 | own depth of the surface cell: 0.588 1.58 6.97 | cliff columns 0.0232 (3|.3) 0.0329 (1|.1)
