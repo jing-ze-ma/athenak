@@ -31,7 +31,7 @@ struct FluidRef {
   mhd::MHD *pm = nullptr;
   bool on = false;             // a fluid exists
   bool mhd = false;            // it is <mhd>
-  DvceArray5D<Real> u0, u1, w0;
+  DvceArray5D<Real> u0, u1, w0, rhof;
   DvceArray4D<Real> wtemp;
   DvceFaceFld5D<Real> *uflx = nullptr;   // face fields have no default ctor: pointers
   DvceArray4D<Real> phicc0;
@@ -64,6 +64,7 @@ struct FluidRef {
   void Fill(F *p) {
     on = true;
     u0 = p->u0; u1 = p->u1; w0 = p->w0; wtemp = p->wtemp; uflx = &(p->uflx);
+    rhof = p->rhof;
     phicc0 = p->phicc0; phi0 = &(p->phi0); phicc_wb = p->phicc_wb;
     phi_wb_x1f = p->phi_wb_x1f; wbq0 = p->wbq0;
     peos = p->peos; eos = p->peos->eos_data;

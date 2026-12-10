@@ -108,6 +108,7 @@ struct MHDPrim1D {
 };
 struct MHDCons1D {
   Real d, mx, my, mz, e, bx, by, bz;
+  Real v;   // HLLE flux: the velocity it gives a density without a jump
 };
 
 inline std::int64_t rotl(std::int64_t i, int s) {

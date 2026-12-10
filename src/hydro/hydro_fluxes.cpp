@@ -15,6 +15,7 @@
 #include "coordinates/coordinates.hpp"
 #include "hydro.hpp"
 #include "hydro_wball.hpp"
+#include "face_density.hpp"
 #include "reconstruct/wb_wall.hpp"
 #include "bvals/bvals.hpp"
 #include "hydro_mergelat.hpp"
@@ -40,22 +41,6 @@
 namespace hydro {
 // the x2 / x3 flux sweeps are chunked below this many (m, pencil) teams
 constexpr int kHFluxMinTeams = 432;
-
-//----------------------------------------------------------------------------------------
-//! \fn void DonorDensity
-//! \brief the density of the reconstructed state the mass flux flx comes from, at the
-//! faces i = il..iu of direction d (Hydro::rhof)
-
-KOKKOS_INLINE_FUNCTION
-void DonorDensity(TeamMember_t const &member, const int d, const int m, const int k,
-                  const int j, const int il, const int iu, const ScrArray2D<Real> &wl,
-                  const ScrArray2D<Real> &wr, const DvceArray5D<Real> &flx,
-                  const DvceArray5D<Real> &rhof) {
-  par_for_inner(member, il, iu, [&](const int i) {
-    rhof(m,d,k,j,i) = (flx(m,IDN,k,j,i) >= 0.0) ? wl(IDN,i) : wr(IDN,i);
-  });
-  member.team_barrier();   // (the next row's reconstruction rewrites wl, wr)
-}
 
 //----------------------------------------------------------------------------------------
 //! \fn void Hydro::CalculateFluxes

@@ -91,6 +91,7 @@ void SingleStateHLLEFluxes(const MHDPrim1D &wl, const MHDPrim1D &wr, const Real 
   Real tmp = 0.0;
   if (bp != bm) tmp = 0.5*(bp + bm)/(bp - bm);
 
+  flux.v  = 0.5*(vxl + vxr) + (vxl - vxr)*tmp;
   flux.d  = 0.5*(fl.d  + fr.d ) + (fl.d  - fr.d )*tmp;
   flux.mx = 0.5*(fl.mx + fr.mx) + (fl.mx - fr.mx)*tmp;
   flux.my = 0.5*(fl.my + fr.my) + (fl.my - fr.my)*tmp;

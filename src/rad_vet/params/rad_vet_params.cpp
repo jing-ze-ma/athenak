@@ -22,6 +22,7 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "hydro/hydro.hpp"
+#include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "utils/recipe.hpp"
@@ -472,21 +473,28 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (af == "hydro") {
         Mesh *pm = pmy_pack->pmesh;
         hydro::Hydro *ph = pmy_pack->phydro;
-        if (ph == nullptr || pm->use_cubed_sphere || pm->multilevel ||
-            pin->GetString("time","integrator") != "rk2" ||
-            (ph->rsolver_method != Hydro_RSolver::advect &&
-             ph->rsolver_method != Hydro_RSolver::hllc &&
-             ph->rsolver_method != Hydro_RSolver::lhllc)) {
-          RadVetFatal("<rad_vet>/advect_face = hydro needs <hydro> with rsolver = hllc, "
-                      "lhllc or advect, rk2, and a Cartesian or spherical-polar mesh "
-                      "without SMR");
+        const std::string it = pin->GetString("time","integrator");
+        mhd::MHD *pb = pmy_pack->pmhd;
+        const bool ok = (pb != nullptr) ?
+            (pb->rsolver_method == MHD_RSolver::advect ||
+             pb->rsolver_method == MHD_RSolver::llf ||
+             pb->rsolver_method == MHD_RSolver::hlle ||
+             pb->rsolver_method == MHD_RSolver::hlld ||
+             pb->rsolver_method == MHD_RSolver::lhlld) :
+            (ph != nullptr && (ph->rsolver_method == Hydro_RSolver::advect ||
+             ph->rsolver_method == Hydro_RSolver::hllc ||
+             ph->rsolver_method == Hydro_RSolver::lhllc));
+        if (!ok || pm->multilevel || (it != "rk1" && it != "rk2" && it != "rk3")) {
+          RadVetFatal("<rad_vet>/advect_face = hydro needs rk1, rk2 or rk3, no SMR, and "
+                      "<hydro> with rsolver = hllc, lhllc or advect or <mhd> with a "
+                      "non-relativistic one");
         }
         auto &id = pm->mb_indcs;
         const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;
         const int n2 = pm->multi_d ? id.nx2 + 2*id.ng : 1;
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
         Kokkos::realloc(cln_slip, nmb, 3, n3, n2, n1);
-        Kokkos::realloc(ph->rhof, nmb, 3, n3, n2, n1);
+        Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
     // lz_return (read only when named): where the L_z goes that the thin share takes off

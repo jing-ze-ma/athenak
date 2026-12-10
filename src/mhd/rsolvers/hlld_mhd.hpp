@@ -12,6 +12,7 @@
 //! - T. Miyoshi & K. Kusano, "A multi-state HLL approximate Riemann solver for ideal
 //!   MHD", JCP, 208, 315 (2005)
 
+#include "hydro/face_density.hpp"
 #include "hlle_mhd_singlestate.hpp"
 
 namespace mhd {
@@ -43,7 +44,8 @@ void HLLD(TeamMember_t const &member, const EOS_Data &eos,
      const ScrArray2D<Real> &bl, const ScrArray2D<Real> &br,
      const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr,
      const DvceArray4D<Real> &bx,
-     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez) {
+     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez,
+     const DvceArray5D<Real> &rhof) {
   int ivy = IVX + ((ivx-IVX)+1)%3;
   int ivz = IVX + ((ivx-IVX)+2)%3;
   int iby = ((ivx-IVX) + 1)%3;
@@ -389,6 +391,11 @@ void HLLD(TeamMember_t const &member, const EOS_Data &eos,
       flx(m,IEN,k,j,i) = flxi.e;
       ey(m,k,j,i) = -flxi.by;
       ez(m,k,j,i) =  flxi.bz;
+      if (rhof.size() > 0) {
+        rhof(m,ivx-IVX,k,j,i) = (star || spd[0] >= 0.0 || spd[4] <= 0.0) ?
+            ((flxi.d >= 0.0) ? wl_idn : wr_idn) : hydro::HllDensity(flxi.d,
+            (spd[4]*wl_ivx - spd[0]*wr_ivx)/(spd[4] - spd[0]), wl_idn, wr_idn);
+      }
     });
 
   //------------------------- ISOTHERMAL HLLD solver -------------------------------------

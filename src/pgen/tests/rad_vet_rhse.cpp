@@ -377,15 +377,36 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       });
     }
   }
-  if (pin->DoesParameterExist("problem","rh_thick") &&
-      pin->GetBoolean("problem","rh_thick")) {
-    if (gen || !teq || fl.wbs || wbd ||
+  const Real b1 = key("rh_b1"), b2 = key("rh_b2"), b3 = key("rh_b3");
+  if (fl.mhd && !restart) {
+    auto b0 = fl.pm->b0;
+    auto xf = pmbp->pcoord->xx1f, x2f = pmbp->pcoord->xx2f;
+    const bool sp = pmy_mesh_->use_spherical_polar;
+    Kokkos::deep_copy(b0.x1f, b1);
+    Kokkos::deep_copy(b0.x2f, sph ? 0.0 : b2);
+    Kokkos::deep_copy(b0.x3f, sph ? 0.0 : b3);
+    auto bx1 = b0.x1f, bx3 = b0.x3f;
+    if (sph) {
+      par_for("rhse_b", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        bx1(m,k,j,i) = b1*SQR(a/xf(m,i));
+        bx1(m,k,j,i+1) = b1*SQR(a/xf(m,i+1));
+        if (!sp) return;   // (axisymmetric: the mean of sin(theta) over the face)
+        bx3(m,k,j,i) = b3*x1v(m,i)/a*sin(0.5*(x2f(m,j) + x2f(m,j+1)));
+        if (n3 > 1) bx3(m,k+1,j,i) = bx3(m,k,j,i);
+      });
+    }
+  }
+  const bool thk = pin->DoesParameterExist("problem","rh_thick") &&
+                   pin->GetBoolean("problem","rh_thick");
+  if (thk) {
+    if (gen || !teq || fl.wbs || wbd || (sph && fl.mhd) ||
         pvet->ibc_x1min != radvet::VET_IBC_FLUX ||
         pvet->ibc_x1max != radvet::VET_IBC_MARSHAK) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "rh_thick needs eos = ideal, no well balancing, "
-                << "kappa_p > 0, implicit_bc_x1min = flux and x1max = marshak"
-                << std::endl;
+                << "kappa_p > 0, implicit_bc_x1min = flux and x1max = marshak, "
+                << "under <mhd> a Cartesian mesh" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     // the column: d p_rad/dx = -ef g rho, p - p_b = (1 - ef)/ef (p_rad - p_rad,b)
@@ -448,6 +469,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       };
     }
     if (restart) return;
+    const Real eb = fl.mhd ? 0.5*(b1*b1 + b2*b2 + b3*b3) : 0.0;
     const auto ms = pmy_mesh_->mesh_size;
     const bool l3 = pmy_mesh_->mesh_indcs.nx3 > pmy_mesh_->mesh_indcs.nx2;
     const Real y0 = l3 ? ms.x3min : ms.x2min, ly = (l3 ? ms.x3max : ms.x2max) - y0;
@@ -486,7 +508,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       uh(m,IM1,k,j,i) = d*v;
       uh(m,IM2,k,j,i) = 0.0;
       uh(m,IM3,k,j,i) = 0.0;
-      uh(m,IEN,k,j,i) = d*t/gm1 + 0.5*d*v*v;
+      uh(m,IEN,k,j,i) = d*t/gm1 + 0.5*d*v*v + eb;
       u0(m,radvet::VET_E,k,j,i) = e;
       u0(m,radvet::VET_F1,k,j,i) = sph ? f0*SQR(a/x) : f0;
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
@@ -495,26 +517,6 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     return;
   }
   if (restart) return;
-  if (fl.mhd) {
-    const Real b1 = key("rh_b1"), b2 = key("rh_b2"), b3 = key("rh_b3");
-    auto b0 = fl.pm->b0;
-    auto xf = pmbp->pcoord->xx1f, x2f = pmbp->pcoord->xx2f;
-    const bool sp = pmy_mesh_->use_spherical_polar;
-    Kokkos::deep_copy(b0.x1f, b1);
-    Kokkos::deep_copy(b0.x2f, sph ? 0.0 : b2);
-    Kokkos::deep_copy(b0.x3f, sph ? 0.0 : b3);
-    auto bx1 = b0.x1f, bx3 = b0.x3f;
-    if (sph) {
-      par_for("rhse_b", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        bx1(m,k,j,i) = b1*SQR(a/xf(m,i));
-        bx1(m,k,j,i+1) = b1*SQR(a/xf(m,i+1));
-        if (!sp) return;   // (axisymmetric: the mean of sin(theta) over the face)
-        bx3(m,k,j,i) = b3*x1v(m,i)/a*sin(0.5*(x2f(m,j) + x2f(m,j+1)));
-        if (n3 > 1) bx3(m,k+1,j,i) = bx3(m,k,j,i);
-      });
-    }
-  }
   auto pce = fl.phicc0;
   const bool eff_ = eff;
   par_for("rhse_ic", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,

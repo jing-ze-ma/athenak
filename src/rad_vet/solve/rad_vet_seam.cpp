@@ -30,14 +30,17 @@ namespace radvet {
 //! value on both sides.  Each cell puts its boundary faces' in cln_vf slot 3 n + q, which
 //! the ghosts take.  Off the cubed sphere (tie by gid): the same in
 //! CLW_L + 3 n + q; a periodic self-neighbour takes its low face's (the owner's).
+//! fa (nc = 1), in place of the slots: a face density (m, dir, k, j, i), whose two sides
+//! may differ by more than round-off: their mean, or 0 (a first-order face) if either is 0
+//! or (an HLL face under <mhd>, HllDensity) their signs differ
 
-void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
-                             const int c2) {
+void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int c2,
+                             const DvceArray5D<Real> &fa) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
-  const bool cub = x.cub;
+  const bool cub = x.cub, arr = fa.size() > 0;
   const int v0 = cub ? 0 : CLW_L, nf = x.nf;
   const WorkVec v = cub ? WorkVec(cln_vf) : cln_w;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
@@ -52,7 +55,8 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
     for (int q = 0; q < nf; ++q) {
       const int u = (q == 0) ? (i == ie) : ((q == 1) ? (j == je) : (k == ke));
       for (int n = 0; n < nc; ++n) {
-        v(m,v0+3*n+q,k,j,i) = x.fc[q](m,c[n],k+u*(q == 2),j+u*(q == 1),i+u*(q == 0));
+        const int kf = k + u*(q == 2), jf = j + u*(q == 1), iff = i + u*(q == 0);
+        v(m,v0+3*n+q,k,j,i) = arr ? fa(m,q,kf,jf,iff) : x.fc[q](m,c[n],kf,jf,iff);
       }
     }
   });
@@ -74,12 +78,20 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
       const int ko = lin ? k - dk : k, jo = lin ? j - dj : j, io = lin ? i - di : i;
       // sp, C: NeighborIndex of the face, 0/4 x1, 8/12 x2, 24/28 x3
       const int gn = cub ? 0 : nb(m,((dir == 2) ? 24 : 8*dir) + 4*lin).gid;
-      if (cub ? !(x.g(m,CLG_F+7,kg,jg,ig) < x.g(m,CLG_F+7,ko,jo,io))
-              : !(gn < gid(m) || (gn == gid(m) && lin))) return;
+      if (!arr && (cub ? !(x.g(m,CLG_F+7,kg,jg,ig) < x.g(m,CLG_F+7,ko,jo,io))
+                       : !(gn < gid(m) || (gn == gid(m) && lin)))) return;
       const int c[3] = {c0, c1, c2};
       Real s = 1.0;
       const int q = cub ? CsSlot(x, dir, m, k, j, i, kg, jg, ig, false, s)/2 : dir;
-      for (int n = 0; n < nc; ++n) fc(m,c[n],k,j,i) = s*v(m,v0+3*n+q,kg,jg,ig);
+      for (int n = 0; n < nc; ++n) {
+        const Real vn = v(m,v0+3*n+q,kg,jg,ig);
+        if (arr) {
+          Real &r = fa(m,dir,k,j,i);
+          r = ((r > 0.0 && vn > 0.0) || (r < 0.0 && vn < 0.0)) ? 0.5*r + 0.5*vn : 0.0;
+        } else {
+          fc(m,c[n],k,j,i) = s*vn;
+        }
+      }
     });
   }
 }

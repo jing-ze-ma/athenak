@@ -144,6 +144,12 @@
   "near": {"key_fofc": [0.01059, 0.05]},
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
+ "advect_face_cs": {
+  "_about": "advect_face = hydro on the cubed sphere: E and the mass see the same divergence at the seams of a turning shell (mean: seam 0.13); first-order faces, one slip at a seam face whatever the panel numbers (sym), block layout, energy and L_z",
+  "max": {"seam": 0.03, "inside": 0.03, "sym": 5e-3, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
+  "min": {"fo_fofc": 1},
+  "equal": {"maxdiff_fofc": 0.0, "warnings": 0}
+ },
  "layer_face": {
   "_about": "advect_face = hydro at a 2:1 layer interface: E moves with the velocity of the mass flux (two kinds of ghost velocity: dS 1.3e-2); ranks, restart, retry, conservation",
   "max": {"dS": 1e-4, "dS_up": 1e-4, "dE": 1e-13, "dM": 1e-13, "dLz": 1e-13},
@@ -155,6 +161,14 @@
   "max": {"step": 0.02, "dK": 3.5e-4},
   "min": {"order": 1.7},
   "equal": {"warnings": 0}
+ },
+ "advect_face_mhd": {
+  "_about": "advect_face = hydro under <mhd>: advect_face's unstable box with HLLD, B = 0 (HLLC 1178 cm/s, 0.120); the closed mhd_vet shell on 2:1:2 layers with HLLE; the cubed sphere: the closed shell, and advect_face_cs's turning gas (B = 0) and half turn (with a field), HLLD",
+  "max": {"v_in": 1400.0, "seam": 0.03, "inside": 0.03, "sym": 5e-3, "cs_layout": 1e-12, "cs_dE": 1e-12,
+          "cs_dM": 1e-13, "cs_dLz": 1e-13, "cs_divb": 1e-13, "sp_layout": 1e-12, "sp_dE": 1e-12, "sp_dM": 1e-13, "sp_dLz": 1e-13, "sp_divb": 1e-13},
+  "min": {"v_in": 1100.0, "wall": 0.08},
+  "equal": {"cs_ranks": 0.0, "cs_retry": 0.0, "cs_restart": 0.0,
+            "sp_ranks": 0.0, "sp_retry": 0.0, "sp_restart": 0.0, "warnings": 0}
  },
  "x1_force": {
   "_about": "the force on opaque cells is chi F/c where the opacity changes from cell to cell (face_opacity_x1 = harmonic: err 0.214)",

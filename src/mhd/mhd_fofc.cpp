@@ -15,6 +15,7 @@
 #include "coordinates/gnomonic_kernels.hpp"
 #include "coordinates/gnomonic_raisevel_mhd.hpp"
 #include "eos/eos.hpp"
+#include "hydro/face_density.hpp"
 #include "mhd/rsolvers/llf_mhd_singlestate.hpp"
 #include "mhd/rsolvers/hlle_mhd_singlestate.hpp"
 #include "bvals/bvals.hpp"
@@ -344,6 +345,13 @@ void MHD::FOFC(Driver *pdriver, int stage) {
   const bool wbpert_ = use_wellbalance_static_reconst_perturb;
   // <mhd>/fofc_rsolver: see the note in mhd.hpp.
   const bool fofc_hlle_ = fofc_hlle;
+  // advect_face = hydro: rhof of a first-order face (LLF: 0, its velocity is the two
+  // cells' mean)
+  const bool rfon_ = rhof.size() > 0;
+  auto rhof_ = rhof;
+  auto rhof1 = KOKKOS_LAMBDA(const MHDCons1D &f, const MHDPrim1D &l, const MHDPrim1D &r) {
+    return fofc_hlle_ ? hydro::HllDensity(f.d, f.v, l.d, r.d) : 0.0;
+  };
   const int nmhd_f = nmhd;
   const int nvar_f = nmhd + nscalars;
   auto &b0_ = b0;
@@ -518,6 +526,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes.
         flx1(m,IDN,k,j,i) = flux.d;
+        if (rfon_) {rhof_(m,0,k,j,i) = rhof1(flux, wim1, wi);}
         flx1(m,IM1,k,j,i) = flux.mx;
         flx1(m,IM2,k,j,i) = flux.my;
         flx1(m,IM3,k,j,i) = flux.mz;
@@ -582,6 +591,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices.
         flx2(m,IDN,k,j,i) = flux.d;
+        if (rfon_) {rhof_(m,1,k,j,i) = rhof1(flux, wjm1, wj);}
         flx2(m,IM2,k,j,i) = flux.mx;
         flx2(m,IM3,k,j,i) = flux.my;
         flx2(m,IM1,k,j,i) = flux.mz;
@@ -646,6 +656,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices.
         flx3(m,IDN,k,j,i) = flux.d;
+        if (rfon_) {rhof_(m,2,k,j,i) = rhof1(flux, wkm1, wk);}
         flx3(m,IM3,k,j,i) = flux.mx;
         flx3(m,IM1,k,j,i) = flux.my;
         flx3(m,IM2,k,j,i) = flux.mz;
@@ -828,6 +839,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes.
         flx1(m,IDN,k,j,i+1) = flux.d;
+        if (rfon_) {rhof_(m,0,k,j,i+1) = rhof1(flux, wi, wip1);}
         flx1(m,IM1,k,j,i+1) = flux.mx;
         flx1(m,IM2,k,j,i+1) = flux.my;
         flx1(m,IM3,k,j,i+1) = flux.mz;
@@ -892,6 +904,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices.
         flx2(m,IDN,k,j+1,i) = flux.d;
+        if (rfon_) {rhof_(m,1,k,j+1,i) = rhof1(flux, wj, wjp1);}
         flx2(m,IM2,k,j+1,i) = flux.mx;
         flx2(m,IM3,k,j+1,i) = flux.my;
         flx2(m,IM1,k,j+1,i) = flux.mz;
@@ -956,6 +969,7 @@ void MHD::FOFC(Driver *pdriver, int stage) {
 
         // store 1st-order fluxes, permutting indices.
         flx3(m,IDN,k+1,j,i) = flux.d;
+        if (rfon_) {rhof_(m,2,k+1,j,i) = rhof1(flux, wk, wkp1);}
         flx3(m,IM3,k+1,j,i) = flux.mx;
         flx3(m,IM1,k+1,j,i) = flux.my;
         flx3(m,IM2,k+1,j,i) = flux.mz;

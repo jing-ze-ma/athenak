@@ -16,6 +16,7 @@
 #include "mhd.hpp"
 #include "hydro/rk_update_shared.hpp"
 #include "dyn_grmhd/dyn_grmhd.hpp"
+#include "rad_vet/rad_vet.hpp"
 #include "utils/p_ledger.hpp"
 
 namespace mhd {
@@ -26,6 +27,7 @@ namespace mhd {
 
 TaskStatus MHD::RKUpdate(Driver *pdriver, int stage) {
   if (use_dfl) {DfloorFluxLimit(pdriver, stage);}   // (on the final fluxes)
+  if (rhof.size() > 0) {pmy_pack->pradvet->FaceSlip(pdriver, stage);}
   p_ledger::Stage(pmy_pack, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
   fluid::RKUpdateCore(pmy_pack, pdriver, stage, nmhd + nscalars, uflx, u0, u1);

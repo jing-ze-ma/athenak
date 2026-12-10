@@ -11,6 +11,7 @@
 //! <mhd>/cs_lowbeta_fallback. Suppresses the low-beta instability of near force-free
 //! fields on the cubed sphere.
 
+#include "hydro/face_density.hpp"
 #include "athena.hpp"
 #include "eos/eos.hpp"
 #include "hlle_mhd_singlestate.hpp"
@@ -49,7 +50,8 @@ void CSLowBetaFallback(TeamMember_t const &member, const EOS_Data &eos, const bo
      const ScrArray2D<Real> &bl, const ScrArray2D<Real> &br,
      const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr,
      const DvceArray4D<Real> &bx,
-     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez) {
+     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez,
+     const DvceArray5D<Real> &rhof) {
   const int ivy = IVX + ((ivx-IVX)+1)%3;
   const int ivz = IVX + ((ivx-IVX)+2)%3;
   const int iby = ((ivx-IVX) + 1)%3;
@@ -90,6 +92,9 @@ void CSLowBetaFallback(TeamMember_t const &member, const EOS_Data &eos, const bo
     if (eos.is_ideal) { flx(m,IEN,k,j,i) = flux.e; }
     ey(m,k,j,i) = flux.by;
     ez(m,k,j,i) = flux.bz;
+    if (rhof.size() > 0) {
+      rhof(m,ivx-IVX,k,j,i) = hydro::HllDensity(flux.d, flux.v, wli.d, wri.d);
+    }
   });
   return;
 }

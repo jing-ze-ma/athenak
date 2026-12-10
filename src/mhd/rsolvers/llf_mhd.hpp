@@ -8,6 +8,7 @@
 //! \file llf_mhd.hpp
 //! \brief Local Lax Friedrichs (LLF) Riemann solver for non-relativistic MHD.
 
+#include "hydro/face_density.hpp"
 #include "llf_mhd_singlestate.hpp"
 
 namespace mhd {
@@ -22,7 +23,8 @@ void LLF(TeamMember_t const &member, const EOS_Data &eos,
      const ScrArray2D<Real> &wl, const ScrArray2D<Real> &wr,
      const ScrArray2D<Real> &bl, const ScrArray2D<Real> &br,
      const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr, const DvceArray4D<Real> &bx,
-     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez) {
+     DvceArray5D<Real> flx, DvceArray4D<Real> ey, DvceArray4D<Real> ez,
+     const DvceArray5D<Real> &rhof) {
   int ivy = IVX + ((ivx-IVX) + 1)%3;
   int ivz = IVX + ((ivx-IVX) + 2)%3;
   int iby = ((ivx-IVX) + 1)%3;
@@ -71,6 +73,10 @@ void LLF(TeamMember_t const &member, const EOS_Data &eos,
     if (eos.is_ideal) {flx(m,IEN,k,j,i) = flux.e;}
     ey(m,k,j,i) = flux.by;
     ez(m,k,j,i) = flux.bz;
+    if (rhof.size() > 0) {
+      rhof(m,ivx-IVX,k,j,i) = hydro::HllDensity(flux.d, 0.5*(wli.vx + wri.vx),
+                                                wli.d, wri.d);
+    }
   });
 
   return;

@@ -189,56 +189,83 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceSlip
-//! \brief advect_face = hydro, called by the hydro's update with the fluxes that move the
-//! mass: s = F_rho/rho_f - (v_L + v_R)/2 of hydro stage `stage` (its w0; rho_f the
-//! donor's face density, Hydro::rhof), into cln_slip for the next implicit solve.
-//! sdirk2: s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and
-//! g then add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes that mean
+//! \brief advect_face = hydro, called by the gas's update with the fluxes that move the
+//! mass: s = F_rho/rho_f - n.(the cells' mean v) of hydro stage `stage` (its w0; rho_f the
+//! donor's face density, Hydro::rhof), into cln_slip for the next implicit solve.  sdirk2:
+//! s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and g then
+//! add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes the sum of the
+//! integrator's stages itself.  Cubed sphere: the cells' v is Cartesian and exchanged as
+//! the advective coefficients are (the hydro's seam ghosts are interpolated)
 
-void RadiationVet::FaceSlip(const int stage) {
-  hydro::Hydro *ph = pmy_pack->phydro;
+void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
+  const FluidRef fl = FluidRef::Get(pmy_pack);
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto s_ = cln_slip;
-  auto r_ = ph->rhof;
-  auto w_ = ph->w0;
+  auto r_ = fl.rhof;
+  auto w_ = fl.w0;
   auto x1f = pmy_pack->pcoord->xx1f;
   const bool x1w = pmy_pack->pmesh->X1Uneven();
   const Real g = kT2G;
   const bool t2 = Time2Active();
-  const Real c2 = (stage == 1) ? 1.0 : (t2 ? 0.5/g : 0.5);
-  const Real c1 = (stage == 1) ? 0.0 : (t2 ? 1.0 - 0.5/g : 0.5);
+  const Real c2 = (t2 && stage == 2) ? 0.5/g : pdrive->beta[stage-1];
+  const Real c1 = (t2 && stage == 2) ? 1.0 - 0.5/g : pdrive->gam0[stage-1];
   const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
-  // layered mesh: across an interface the v_1 of the solve's ghosts, FillCC of the
-  // velocity (GhostExchange); w0's there is that of m over that of rho
-  const bool lay = pmy_pack->pmesh->layered;
-  DvceArray5D<Real> vr;
-  if (lay) {
-    const int n3 = s_.extent_int(2), n2 = s_.extent_int(3), n1 = s_.extent_int(4);
-    vr = ScratchView<DvceArray5D<Real>>("cln_slipv", s_.extent_int(0), 1, n3, n2, n1);
-    par_for("vet_slipv", DevExeSpace(), 0, s_.extent_int(0)-1, 0, n3-1, 0, n2-1, 0, n1-1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      vr(m,0,k,j,i) = w_(m,IVX,k,j,i);
+  const bool cub = pmy_pack->pmesh->use_cubed_sphere;
+  if (cub && !fl.mhd && !fl.ph->cs_seam_shared) {   // (two solves, two face densities)
+    RadVetFatal("<rad_vet>/advect_face = hydro needs the cubed sphere's shared seam flux: "
+                "<hydro>/reconstruct = plm, no static x2/x3 well-balanced reconstruction");
+  }
+  if (cub && !cln_init) InitArrays();   // (its basis, before the first solve)
+  auto gn = cln_gn;
+  // the cells' v_1 across a layer interface, and on the cubed sphere all of v (Cartesian),
+  // from the ghosts the solve's velocities have: w0's there are those of m over rho
+  const bool lay = pmy_pack->pmesh->layered && !cub;
+  const int n3 = s_.extent_int(2), n2 = s_.extent_int(3), n1 = s_.extent_int(4);
+  DvceArray5D<Real> vc;
+  if (cub) {
+    CsFaceTie(1, 0, 0, 0, r_);   // (FOFC may mark a seam face on one panel only)
+    vc = ScratchView<DvceArray5D<Real>>("cln_slipv", s_.extent_int(0), 3, n3, n2, n1);
+    par_for("vet_slipv", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, 2, id.ks, id.ke,
+            id.js, id.je, id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int b, const int k, const int j, const int i) {
+      vc(m,b,k,j,i) = w_(m,IVX,k,j,i)*gn.At<CLG_R>(m,b,k,j,i) +
+                      w_(m,IVY,k,j,i)*gn.At<CLG_E>(m,b,k,j,i) +
+                      w_(m,IVZ,k,j,i)*gn.At<CLG_E>(m,3+b,k,j,i);
     });
-    pmy_pack->pmesh->play->FillCC(vr, nullptr, -1, nullptr, 0, 1, true, -1, true, -1, 1);
+    GhostFill(vc, 0, 3, true, 0, 1);
+  } else if (lay) {
+    vc = ScratchView<DvceArray5D<Real>>("cln_slipv", s_.extent_int(0), 1, n3, n2, n1);
+    par_for("vet_slipl", DevExeSpace(), 0, s_.extent_int(0)-1, 0, n3-1, 0, n2-1, 0, n1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      vc(m,0,k,j,i) = w_(m,IVX,k,j,i);
+    });
+    pmy_pack->pmesh->play->FillCC(vc, nullptr, -1, nullptr, 0, 1, true, -1, true, -1, 1);
   }
   for (int d = 0; d < nd; ++d) {
-    auto v_ = (lay && d == 0) ? vr : w_;
+    auto v_ = (lay && d == 0) ? vc : w_;
     const int iv = (lay && d == 0) ? 0 : IVX + d;
-    auto f_ = (d == 0) ? ph->uflx.x1f : ((d == 1) ? ph->uflx.x2f : ph->uflx.x3f);
+    auto f_ = (d == 0) ? fl.uflx->x1f : ((d == 1) ? fl.uflx->x2f : fl.uflx->x3f);
     const int dk = (d == 2), dj = (d == 1), di = (d == 0);
     par_for("vet_slip", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke + dk,
             id.js, id.je + dj, id.is, id.ie + di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = r_(m,d,k,j,i);
       const Real gl = FaceMeanL(x1f, x1w, d, m, i);
-      const Real s = (r > 0.0) ? f_(m,IDN,k,j,i)/r - (gl*v_(m,iv,k-dk,j-dj,i-di) +
-                                                      (1.0 - gl)*v_(m,iv,k,j,i)) : 0.0;
-      // (stage 1 reads no old slip: one of a failed attempt may not be finite)
-      s_(m,d,k,j,i) = (c1 == 0.0) ? c2*s : c2*s + c1*s_(m,d,k,j,i);
+      Real v = 0.0;   // n.(the two cells' mean v)
+      if (cub) {
+        for (int b = 0; b < 3; ++b) {
+          v += gn.At<CLG_N>(m,3*d+b,k,j,i)*(gl*vc(m,b,k-dk,j-dj,i-di) +
+                                            (1.0 - gl)*vc(m,b,k,j,i));
+        }
+      } else {
+        v = gl*v_(m,iv,k-dk,j-dj,i-di) + (1.0 - gl)*v_(m,iv,k,j,i);
+      }
+      const Real s = (r != 0.0) ? f_(m,IDN,k,j,i)/r - v : 0.0;
+      s_(m,d,k,j,i) = c2*s + OldPart(c1, s_(m,d,k,j,i));
     });
   }
   // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)
-  if (lay) pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
 }
 
 //----------------------------------------------------------------------------------------

@@ -617,7 +617,8 @@ class RadiationVet {
     return vgd_tdr;   // I^n
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
-  void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0);
+  void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0,
+                 const DvceArray5D<Real> &fa = DvceArray5D<Real>());
   void CsLateralStress(const int e);
   void WriteBack();
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
@@ -1681,7 +1682,7 @@ class RadiationVet {
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
-  void FaceSlip(const int stage);
+  void FaceSlip(Driver *pdrive, const int stage);
   bool cln_lzstar = false;   // lz_return = star
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();

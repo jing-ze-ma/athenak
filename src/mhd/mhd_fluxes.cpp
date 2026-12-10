@@ -20,6 +20,7 @@
 #include "mesh/mesh.hpp"
 #include "mhd.hpp"
 #include "hydro/hydro_wball.hpp"
+#include "hydro/face_density.hpp"
 #include "reconstruct/wb_wall.hpp"
 #include "eos/eos.hpp"
 #include "reconstruct/dc.hpp"
@@ -183,6 +184,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
   auto &size_ = pmy_pack->pmb->mb_size;
   auto &coord_ = pmy_pack->pcoord->coord_data;
   auto &w0_ = w0;
+  auto &rhof_ = rhof;   // (advect_face = hydro: written by the solvers)
   auto &b0_ = bcc0;
 
   // For a general EOS, pressure and Gamma_1 were evaluated once per cell in ConsToPrim
@@ -554,20 +556,27 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     const auto &coord = coord_;
     const auto &bx = bx_;
     const auto &flx1 = flx1_;
+    const auto &rhof = rhof_;
     const auto &e31 = e31_;
     const auto &e21 = e21_;
     if constexpr (rsolver_method_ == MHD_RSolver::advect) {
       Advect(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,bx,flx1,e31,e21);
+      if (rhof.size() > 0) {
+        member.team_barrier();
+        hydro::DonorDensity(member,0,m,k,j,il,iu,wl,wr,flx1,rhof);
+      }
     } else if constexpr (rsolver_method_ == MHD_RSolver::llf) {
-      LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,bx,flx1,e31,e21);
+      LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,
+          bx,flx1,e31,e21,rhof);
     } else if constexpr (rsolver_method_ == MHD_RSolver::hlle) {
-      HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,bx,flx1,e31,e21);
+      HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,
+           bx,flx1,e31,e21,rhof);
     } else if constexpr (rsolver_method_ == MHD_RSolver::hlld) {
       HLLD(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,
-           bx,flx1,e31,e21);
+           bx,flx1,e31,e21,rhof);
     } else if constexpr (rsolver_method_ == MHD_RSolver::lhlld) {
       LHLLD(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,dl,dr,
-            bx,flx1,e31,e21,w0_);
+            bx,flx1,e31,e21,w0_,rhof);
     } else if constexpr (rsolver_method_ == MHD_RSolver::llf_sr) {
       LLF_SR(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,bl,br,bx,flx1,e31,e21);
     } else if constexpr (rsolver_method_ == MHD_RSolver::hlle_sr) {
@@ -583,14 +592,14 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
     if (!use_cubed_sphere && cs_lb_beta > 0.0) {
       member.team_barrier();
       CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,il,iu,IVX,cs_lb_beta,
-                        wl,wr,bl,br,dl,dr,bx,flx1,e31,e21);
+                        wl,wr,bl,br,dl,dr,bx,flx1,e31,e21,rhof);
       member.team_barrier();
     }
     if (use_cubed_sphere) {
       // low-beta dissipation fallback, BEFORE the rotation into covariant slots
       if (cs_lb_beta > 0.0) {
         CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,il,iu,IVX,cs_lb_beta,
-                     wl,wr,bl,br,dl,dr,bx,flx1,e31,e21);
+                     wl,wr,bl,br,dl,dr,bx,flx1,e31,e21,rhof);
         member.team_barrier();
       }
       GnomonicEquiangleFluxX1(gtrig_cell,member,m,k,j,il,iu,flx1);
@@ -862,6 +871,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &coord = coord_;
           const auto &by = by_;
           const auto &flx2 = flx2_;
+          const auto &rhof = rhof_;
           const auto &e12 = e12_;
           const auto &e32 = e32_;
           if (cs_shr_ && k >= ks && k <= ke &&
@@ -894,28 +904,32 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if constexpr (rsolver_method_ == MHD_RSolver::advect) {
             Advect(member,eos,indcs,size,coord,
                     m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,by,flx2,e12,e32);
+            if (rhof.size() > 0) {
+              member.team_barrier();
+              hydro::DonorDensity(member,1,m,k,j,is-1,ie+1,wl,wr,flx2,rhof);
+            }
           } else if constexpr (rsolver_method_ == MHD_RSolver::llf) {
             LLF(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
           } else if constexpr (rsolver_method_ == MHD_RSolver::hlle) {
             HLLE(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
           } else if constexpr (rsolver_method_ == MHD_RSolver::hlld) {
             if (do_pole) {
               HLLE(member,eos,indcs,size,coord,
-                          m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                          m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
             } else {
             HLLD(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                    m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
             }
           } else if constexpr (rsolver_method_ == MHD_RSolver::lhlld) {
             if (do_pole) {
               HLLE(member,eos,indcs,size,coord,
-                          m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                          m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
             } else {
               LHLLD(member,eos,indcs,size,coord,
                     m,k,j,is-1,ie+1,IVY,wl,wr,bl,br,dl,dr,by,flx2,e12,e32,
-                    w0_);
+                    w0_,rhof);
             }
           } else if constexpr (rsolver_method_ == MHD_RSolver::llf_sr) {
             LLF_SR(member,eos,indcs,size,coord,
@@ -934,13 +948,13 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if (!use_cubed_sphere && cs_lb_beta > 0.0) {   // G8 (see x1)
             member.team_barrier();
             CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,is-1,ie+1,IVY,cs_lb_beta,
-                              wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                              wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
             member.team_barrier();
           }
           if (use_cubed_sphere) {
             if (cs_lb_beta > 0.0) {
               CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,is-1,ie+1,IVY,cs_lb_beta,
-                           wl,wr,bl,br,dl,dr,by,flx2,e12,e32);
+                           wl,wr,bl,br,dl,dr,by,flx2,e12,e32,rhof);
               member.team_barrier();
             }
             GnomonicEquiangleFluxX2(gtrig_xi,member,m,k,j,is-1,ie+1,flx2);
@@ -1172,6 +1186,7 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &coord = coord_;
           const auto &bz = bz_;
           const auto &flx3 = flx3_;
+          const auto &rhof = rhof_;
           const auto &e23 = e23_;
           const auto &e13 = e13_;
           if (cs_shr_ && use_cubed_sphere && j >= js && j <= je &&
@@ -1201,28 +1216,32 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if constexpr (rsolver_method_ == MHD_RSolver::advect) {
             Advect(member,eos,indcs,size,coord,
                     m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,bz,flx3,e23,e13);
+            if (rhof.size() > 0) {
+              member.team_barrier();
+              hydro::DonorDensity(member,2,m,k,j,is-1,ie+1,wl,wr,flx3,rhof);
+            }
           } else if constexpr (rsolver_method_ == MHD_RSolver::llf) {
             LLF(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
           } else if constexpr (rsolver_method_ == MHD_RSolver::hlle) {
             HLLE(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
           } else if constexpr (rsolver_method_ == MHD_RSolver::hlld) {
             if (do_pole) {
               HLLE(member,eos,indcs,size,coord,
-                        m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                        m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
             } else {
             HLLD(member,eos,indcs,size,coord,
-                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                    m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
             }
           } else if constexpr (rsolver_method_ == MHD_RSolver::lhlld) {
             if (do_pole) {
               HLLE(member,eos,indcs,size,coord,
-                        m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                        m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
             } else {
               LHLLD(member,eos,indcs,size,coord,
                     m,k,j,is-1,ie+1,IVZ,wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,
-                    w0_);
+                    w0_,rhof);
             }
           } else if constexpr (rsolver_method_ == MHD_RSolver::llf_sr) {
             LLF_SR(member,eos,indcs,size,coord,
@@ -1241,13 +1260,13 @@ void MHD::CalculateFluxes(Driver *pdriver, int stage) {
           if (!use_cubed_sphere && cs_lb_beta > 0.0) {   // G8 (see x1)
             member.team_barrier();
             CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,is-1,ie+1,IVZ,cs_lb_beta,
-                              wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                              wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
             member.team_barrier();
           }
           if (use_cubed_sphere) {
             if (cs_lb_beta > 0.0) {
               CSLowBetaFallback(member,eos,eos.IsGeneral(),m,k,j,is-1,ie+1,IVZ,cs_lb_beta,
-                           wl,wr,bl,br,dl,dr,bz,flx3,e23,e13);
+                           wl,wr,bl,br,dl,dr,bz,flx3,e23,e13,rhof);
               member.team_barrier();
             }
             GnomonicEquiangleFluxX3(gtrig_eta,member,m,k,j,is-1,ie+1,flx3);

@@ -510,11 +510,7 @@ def t_advect_face(c):
                 (sp, 'fofc2', dict(fo, **dict(key, **{'meshblock/nx3': 8})), {}),
                 (bx, 'box_x2', t5, {}),
                 (sp, 'fofc_mean', dict(fo, **{'rad_vet/advect_face': 'mean'}), {})])
-    v = vett.last_bin(d[0], 'hydro_w')['velx'][0]
-    y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
-    a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
-    rms = [float(np.sqrt((x**2).mean())) for x in (a[20:80], a[:10])]
-    out.update(v_in=rms[0], wall=rms[1]/rms[0])
+    out.update(box_wave(d[0], 'hydro_w'))
     v2, v3 = [vett.last_bin(d[i], 'hydro_w')['velx'] for i in (6, 1)]
     vh, vm = [vett.last_bin(d[i], 'vet')['vet_f1'] for i in (4, 7)]
     out['x3'] = float(np.abs(v3[:, 0] - v2[0]).max()/np.abs(v2).max())
@@ -526,6 +522,75 @@ def t_advect_face(c):
     out.update({k + '_fofc': v for k, v in am_budget(d[5], 'sp').items() if k in
                 ('dE', 'dLz')})
     out['fo_fofc'] = fofc_cells(d[5])
+    return out
+
+
+def cs_turn(c, deck, tag, over, b='hydro', w='hydro_u'):
+    """a uniform opaque gas (gamma 4/3, in equilibrium) turns rigidly about (1, 2, 3) on the
+    cubed sphere for one cycle: the largest change of ln E - 4/3 ln rho per angle turned,
+    middle half of the shell, in the cells at seams (seam) and in the others (inside)"""
+    d = c.run(deck, tag, dict({
+        'mesh/nx1': 32, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx1': 32,
+        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'time/nlim': 1, 'rad_vet/kappa_p': 1000.0,
+        b + '/gamma': 4.0/3.0, 'problem/gas_teq': 'true', 'problem/e_amp': 0.0,
+        'problem/lat_amp': 0.0, 'problem/rho_lat_amp': 0.0, 'problem/gas_vr': 0.0,
+        'problem/gas_rot': 1e-3, 'problem/gas_rot_axis': '1,2,3'}, **over))
+    s = [np.stack([np.log(v[1]['vet_e']) - 4.0/3.0*np.log(h[1]['dens']) for h, v in
+                   zip(*[vett.read_blocks(vett.bins(d, q)[i]) for q in
+                         (w, 'vet')])])[..., 8:24] for i in (0, -1)]
+    s = (s[1] - s[0])/(1e-3*vett.last_bin(d, 'vet')['time'])
+    s = np.abs(s - s.mean((0, 1, 2)))
+    i = s[:, 1:-1, 1:-1].max()
+    s[:, 1:-1, 1:-1] = 0.0
+    return d, float(s.max()), float(i)
+
+
+CS_SYM = {'time/nlim': 1, 'problem/gas_rot_axis': '1,1,0', 'problem/lat_axis': 'edge'}
+
+
+def half_turn(d):
+    """CS_SYM: the largest difference of E (16^2 cells per panel, 1 MeshBlock each) from
+    itself after half a turn about (1, 1, 0), which swaps panels"""
+    y, x = np.meshgrid(*[np.tan(np.pi/4.0*((np.arange(16) + 0.5)/8.0 - 1.0))]*2,
+                       indexing='ij')
+    n = np.stack([np.tensordot((x, y, np.ones_like(x)), np.array(CS_FRAME[p], float),
+                               (0, 0)) for p in range(6)])
+    n = (n/np.sqrt((n**2).sum(-1, keepdims=True))).reshape(-1, 3)
+    i = (n @ (n[:, [1, 0, 2]]*[1, 1, -1]).T).argmax(0)
+    e = np.stack([b[1]['vet_e'] for b in vett.read_blocks(vett.bins(d, 'vet')[-1])])
+    e = e.reshape(len(n), -1)
+    return float(np.abs(e/e[i] - 1.0).max())
+
+
+def t_advect_face_cs(c):
+    """advect_face = hydro across the cubed sphere's seams.  Uniform opaque gas (gamma 4/3,
+    in equilibrium) turns rigidly about (1, 2, 3) for one cycle: E and the mass see the same
+    divergence, so ln E - 4/3 ln rho stays uniform.  Its largest change per angle turned,
+    middle half of the shell, in the cells at seams (seam; mean: 0.13, its velocity at a
+    seam face is first order) and in the others (inside).  fofc: a shell with first-order
+    faces (fo_fofc > 0), 1 against 2 x 2 MeshBlocks per panel, its energy and L_z drifts.
+    sym: FOFC marks some seam faces on one panel only; one cycle of that shell, all of it
+    about (1, 1, 0), against itself after half a turn about that axis, which swaps panels:
+    the largest difference of E (mean 6e-4; two slips at such a face 2.9e-2, the lower
+    panel's on both sides 2.1e-2)."""
+    key, m = {'rad_vet/advect_face': 'hydro'}, {'mesh/nx2': 16, 'mesh/nx3': 16}
+    mb = {'meshblock/nx2': 16, 'meshblock/nx3': 16}
+    fo = {'time/nlim': 6, 'hydro/fofc': 'true', 'hydro/dfloor': 0.9,
+          'problem/gas_rot_axis': '1,2,3',
+          'hydro/dfloor_flux_limit': 'true', 'output9/file_type': 'log',
+          'output9/dcycle': 2}
+    cs = 'shell_cs.athinput'
+    t, seam, inside = cs_turn(c, cs, 'turn', key)
+    d = c.runs([(cs, 'fofc1', dict(fo, **dict(key, **m, **mb)), {}),
+                (cs, 'fofc4', dict(fo, **dict(key, **m)), {}),
+                (cs, 'sym', dict(fo, **dict(key, **m, **mb, **CS_SYM)), {})])
+    out = dict(seam=seam, inside=inside, sym=half_turn(d[2]),
+               maxdiff_fofc=vett.compare_dirs(d[0], d[1], last_only=True)[1])
+    out.update({k + '_fofc': v for k, v in am_budget(d[1], 'cs').items() if k in
+                ('dE', 'dLz')})
+    lg = [open(os.path.join(x, 'run.log')).read() for x in (t, *d)]
+    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)', lg[2])[-1])
+    out['warnings'] = sum(vett.warnings(x) for x in lg)
     return out
 
 
@@ -612,6 +677,48 @@ def t_x1_step(c):
         out['step'] = max(float(k[i-1:i+1].max()) for i in st)
         w += warn(d)
     return dict(out, dK=dK[1], order=float(np.log2(dK[0]/dK[1])), warnings=w)
+
+
+def box_wave(d, w):
+    """rh_thick: rms of the wave's v1 over the cells 20 .. 79 of 96, and that of the 10 wall
+    cells over it"""
+    v = vett.last_bin(d, w)['velx'][0]
+    y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
+    a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
+    rms = [float(np.sqrt((x**2).mean())) for x in (a[20:80], a[:10])]
+    return dict(v_in=rms[0], wall=rms[1]/rms[0])
+
+
+def t_advect_face_mhd(c):
+    """advect_face = hydro under <mhd>: advect_face's unstable box with HLLD and no field
+    (v_in, wall); the closed shell of mhd_vet on 2:1:2 layers with HLLE (mhd_budgets); the
+    cubed sphere: its closed shell (mhd_budgets) and, with HLLD, advect_face_cs's turning
+    gas (seam, inside; no field: its start is not in exact equilibrium with one) and its
+    half turn with an azimuthal field (sym)."""
+    key = {'rad_vet/advect_face': 'hydro'}
+    deck, cs = [os.path.join(c.dir, q + '.athinput') for q in ('mhd', 'mhd_cs')]
+    for q, z, w in (('rh_thick', deck, '_w'), ('shell_cs', cs, '_u')):
+        with open(os.path.join(DECKS, q + '.athinput')) as f, open(z, 'w') as g:
+            g.write(f.read().replace('<hydro>', '<mhd>').replace('hllc', 'hlld').replace(
+                'hydro' + w, 'mhd' + w + '_bcc'))
+    b = dict(key, **{'mhd/rsolver': 'hlld'})
+    d, seam, inside = cs_turn(c, cs, 'turn', b, 'mhd', 'mhd_u_bcc')
+    y = c.run(cs, 'sym', dict(b, **dict(CS_SYM, **{
+        'problem/b_azi': 0.03, 'problem/b_azi_axis': '1,1,0',
+        'mhd/fofc': 'true', 'mhd/dfloor': 0.9, 'mhd/dfloor_flux_limit': 'true',
+        'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16})))
+    out = dict(box_wave(c.run(deck, 'box', key), 'mhd_w_bcc'), seam=seam, inside=inside,
+               sym=half_turn(y))
+    out.update(mhd_budgets(c, 'mhd_shell_cs.athinput', 'cs', key))
+    w = out['warnings'] + warn(d) + warn(y)
+    out.update(mhd_budgets(
+        c, 'mhd_shell_sp.athinput', 'sp', dict(key, **{
+            'mhd/rsolver': 'hlle', 'mesh/layer_f': '2:1:2', 'mesh/layer_x1': '2.0:4.0',
+            'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/layout_tile': 4,
+            'mesh/layout_tile_x1': 8, 'meshblock/nx1': 8, 'meshblock/nx2': 4,
+            'meshblock/nx3': 4, 'problem/gas_rot': 0.02, 'problem/gas_vth': 0.02})))
+    out['warnings'] += w
+    return out
 
 
 def t_x1_force(c):
@@ -3377,7 +3484,9 @@ TESTS = [  # name, function, in --quick
     ('layer_face', t_layer_face, False),
     ('layer_limits', t_layer_limits, False),
     ('advect_face', t_advect_face, False),
+    ('advect_face_cs', t_advect_face_cs, False),
     ('x1_step', t_x1_step, False),
+    ('advect_face_mhd', t_advect_face_mhd, False),
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
     ('lat_dark', t_lat_dark, False),

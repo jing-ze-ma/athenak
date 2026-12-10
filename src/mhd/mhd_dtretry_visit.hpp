@@ -49,6 +49,7 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.view("uflx.x1f", uflx.x1f);
   v.view("uflx.x2f", uflx.x2f);
   v.view("uflx.x3f", uflx.x3f);
+  v.view("rhof", rhof);
   v.view("efld.x1e", efld.x1e);
   v.view("efld.x2e", efld.x2e);
   v.view("efld.x3e", efld.x3e);
