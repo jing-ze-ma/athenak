@@ -411,7 +411,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! share e = (1 - min/max of the cells' g H) e^-tau_d, so a jump in H (beam edge, shadow)
 //! keeps the transport solution and smooth or opaque regions the interpolation; a convex
 //! blend, single-valued per face.  face_donor_both: e^-tau_d and b are the means of the two
-//! donors with the weights of their half ranges, q = g h+_L/(g h+_L - g h-_R) and 1 - q
+//! donors with the weights of their half ranges, q = g h+_L/(g h+_L - g h-_R) and 1 - q.
+//! face_one_state: without b, its a_L, a_R hold the drop from the centre to the face
 
 KOKKOS_INLINE_FUNCTION
 Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
@@ -434,10 +435,11 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
     const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
                    (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
-    return fy + b*(hp + hm - fy);
+    return x.fos ? fy : fy + b*(hp + hm - fy);
   }
   const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
+  if (x.fos) return fy;
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
   return fy + b*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
