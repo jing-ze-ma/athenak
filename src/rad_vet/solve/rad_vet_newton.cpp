@@ -681,7 +681,7 @@ void RadiationVet::FaceBracket() {
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       // the rays' face flux interpolated linearly in optical depth,
       // H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths (H r^2 on
-      // sp / cs radial faces; x1 faces there, every face on Cartesian).  F_ray (x
+      // sp / cs radial faces; sp's theta, phi faces with face_average = depth).  F_ray (x
       // (r_d/r_f)^2 on sp / cs) keeps the share e = (1 - min/max of the cells' r^2 H)
       // e^-tau_d, so a jump in H (beam edge, shadow) keeps the transport solution and
       // smooth or opaque regions the interpolation; a convex blend, single-valued per
@@ -692,7 +692,7 @@ void RadiationVet::FaceBracket() {
       if (lat && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
       }
-      if (!x.cub && (dir == 0 || !x.sph)) {
+      if (!x.cub && (dir == 0 || x.pld)) {
         const int il = i - di;
         auto hc = [&](const int kk, const int jj, const int ii) {
           return (x.cs(m,CLN_HP+dir,kk,jj,ii) + x.cs(m,CLN_HM+dir,kk,jj,ii))*

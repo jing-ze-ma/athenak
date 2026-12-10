@@ -395,8 +395,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   const Real gr = sq ? SQR(x.x1v(m,i)/x.x1f(m,i)) : 1.0;
   wl *= gl;
   wr *= gr;
-  // (Cartesian: chi -> the half-cell depth)
-  const Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
+  // (other faces: chi -> the half-cell depth)
+  const Real hd = rad ? 1.0 : 0.5*CellFaceDistance(x, dir, m, k, j, i);
   if (tg) tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
 }
 

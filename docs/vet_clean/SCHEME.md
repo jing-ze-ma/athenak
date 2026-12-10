@@ -501,7 +501,9 @@ same divergence, so a wave on the grid scale compresses both alike. Tests: `adve
 
 The force on an opaque cell is $\chi F/c$ of the energy flux only if the opacity in the flux
 and the pressure at the face weigh the two cells alike: `face_average = depth` takes both by
-optical depth, `split` (the default) does not. Tests: `x1_force`, `lat_force`.
+optical depth, `split` (the default) does not. With `depth` the rays' energy flux at the
+theta and phi faces of spherical polar is also interpolated by optical depth, as at every x1
+and Cartesian face. Tests: `x1_force`, `lat_force`.
 
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by
 v t: L1 <= 3e-3, measured 8e-4), `advect_uniform` (a uniform medium at 0.01 c: T changes by
