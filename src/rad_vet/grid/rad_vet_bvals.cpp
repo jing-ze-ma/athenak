@@ -101,16 +101,16 @@ void RadiationVet::GhostFill(DvceArray5D<Real> a, const int c0, const int nc,
 }
 
 void RadiationVet::GhostDefer(DvceArray5D<Real> a, const int c0, const int nc,
-                              const int dep) {
+                              const int dep, const bool phys) {
   if (nc > cln_hmax) {   // (as GhostFillT: the exchange moves at most cln_hmax at once)
-    GhostDefer(a, c0, cln_hmax, dep);
-    GhostDefer(a, c0 + cln_hmax, nc - cln_hmax, dep);
+    GhostDefer(a, c0, cln_hmax, dep, phys);
+    GhostDefer(a, c0 + cln_hmax, nc - cln_hmax, dep, phys);
     return;
   }
   int np = nc;
   for (auto &s : cln_hpend) np += s.nc;
   if (np > cln_hmax) GhostFlush();
-  cln_hpend.push_back({a, c0, nc, true, dep});
+  cln_hpend.push_back({a, c0, nc, phys, dep});
 }
 
 // (a range lies in one of the two arrays: CLW_NS)

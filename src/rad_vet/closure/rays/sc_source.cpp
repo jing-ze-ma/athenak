@@ -111,13 +111,12 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   Kokkos::realloc(vray_cs, nmb, 2, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
-  Kokkos::realloc(vray_cs_c, nmb, fl_on ? 3 : 2, 1, 1, 1);
+  Kokkos::realloc(vray_cs_c, nmb, 2, 1, 1, 1);
   Kokkos::realloc(vray_cnt, 2);
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
-  pbval_vs->InitializeBuffers(fl_on ? 3 : 2);
+  pbval_vs->InitializeBuffers(2);
   pbval_vs->SetVectorPairs(2, {});
-  pbval_vs->SetVectorPairs(3, {});   // (beta: global Cartesian, scalars)
   // follow <mesh>/cs_seam_blockend as pbval_u does
   pbval_vs->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
   vray_ready = true;
@@ -142,18 +141,16 @@ void RadiationVet::VetRaySourceEnd() {
 //! \fn void RadiationVet::VetRayBeta
 //! \brief a moving gas: beta = v/c of the step's start state (global Cartesian, vray_bf)
 //! for the rays (VetRaySource, ScGam) and the thin measure (FaceCoefficients), from the
-//! active cells with the ghosts exchanged (single valued at MeshBlock and tile faces),
-//! once per step (SolveBegin of its first solve): the same in a straight run and after a
-//! restart, whatever builds, stages and passes follow; |beta| >= 1/2 stops the run
-//! (ScPost)
+//! active cells (ghosts: only across the x1 interfaces of a layered mesh), once per step
+//! (SolveBegin of its first solve): the same in a straight run and after a restart,
+//! whatever builds, stages and passes follow; |beta| >= 1/2 stops the run (ScPost)
 
 void RadiationVet::VetRayBeta() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb = pmy_pack->nmb_thispack;
-  // (remade every step: not in dt_retry; ghosts the exchange does not fill, e.g. at a
-  // physical boundary, keep the allocation's 0, the same in a straight run and a restart)
+  // (remade every step: not in dt_retry; the other ghosts keep the allocation's 0)
   if (vray_bf.extent_int(0) != nmb) {
     Kokkos::realloc(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
                     vray_cs.extent_int(4));
@@ -180,7 +177,6 @@ void RadiationVet::VetRayBeta() {
     // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run
     if (!(b2 < 0.25)) {Kokkos::atomic_max(&cnt(1), b2);}
   });
-  pbval_vs->ExchangeNow(vray_bf, vray_cs_c, 3);
   if (pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillCC(vray_bf, nullptr, -1, nullptr, 0, -1, false);
   }

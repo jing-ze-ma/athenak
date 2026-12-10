@@ -319,18 +319,13 @@ int CsSlot(const SolveArgs &x, const int dir, const int m, const int kf,
 //----------------------------------------------------------------------------------------
 //! \fn Real ThinG
 //! \brief the rays' thin measure of cell (kk,jj,ii) seen from face (k,j,i) normal to dir:
-//! g = max(|H'|/J, eps C1/1.5), eps = 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d =
-//! chi V/A_f; the blend weight is w = S((g - c0)/(c1 - c0)) (FaceCoefficients).  H' =
-//! H - (beta + D beta) J, the comoving flux (Ma et al. 2025, F' of the cell rows): du,
-//! that shift along the cell's half-range axes (0 for a gas at rest)
+//! g = max(hc, eps C1/1.5), hc = |H'|/J of the comoving ray flux (FaceCoefficients), eps =
+//! 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d = chi V/A_f; the blend weight is w =
+//! S((g - c0)/(c1 - c0))
 
 KOKKOS_INLINE_FUNCTION
 Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-           const int i, const int kk, const int jj, const int ii, const Real du[3]) {
-  Real h2 = 0.0;
-  for (int a = 0; a < 3; ++a) {
-    h2 += SQR(x.cs(m,CLN_HP+a,kk,jj,ii) + x.cs(m,CLN_HM+a,kk,jj,ii) - du[a]);
-  }
+           const int i, const int kk, const int jj, const int ii, const Real hc) {
   const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
   Real ep = (ct > 0.0) ? fmin(x.op(m,VET_OP_P,kk,jj,ii)/ct, 1.0) : 1.0;
   if (ep < 1.0) {   // (tau_d = chi V/A_f, the faces' mean)
@@ -342,7 +337,7 @@ Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const in
     }
     ep = 1.0 - (1.0 - ep)*(1.0 - exp(-td));
   }
-  return fmax(sqrt(h2), ep*x.cs(m,CLN_C1,kk,jj,ii)/1.5);
+  return fmax(hc, ep*x.cs(m,CLN_C1,kk,jj,ii)/1.5);
 }
 
 //----------------------------------------------------------------------------------------

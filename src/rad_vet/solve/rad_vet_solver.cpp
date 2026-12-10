@@ -35,9 +35,10 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceCoefficients
 //! \brief per face: blend weight w(C1), theta, old-vector flux G and the upwind cells'
-//! own half ranges h+_f, h-_f (cubed sphere: about the face normal)
+//! own half ranges h+_f, h-_f (cubed sphere: about the face normal); fop: new opacities,
+//! their ghosts filled first
 
-void RadiationVet::FaceCoefficients() {
+void RadiationVet::FaceCoefficients(const bool fop) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -47,45 +48,55 @@ void RadiationVet::FaceCoefficients() {
   const Real c1lo = cln_c0, c1hi = cln_c1;
   auto cs = cln_s;
   auto op = opac;
-  // (cubed sphere: seam ghost opacities from the neighbour's cells: single-valued faces)
-  if (pmy_pack->pmesh->use_cubed_sphere) {
-    GhostFill(opac, 0, opac.extent_int(1), false);
-  }
   auto x1f = pmy_pack->pcoord->xx1f;
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
-  // a moving gas: the thin measure reads the comoving ray flux (ThinG), shifted by
-  // u = beta + D beta of the cell's gas along its half-range axes (sp: (r, theta, phi);
-  // cs: the families). beta: the step's start state (VetRayBeta, global Cartesian)
+  // the thin measure's ray flux |H'|/J of each cell, H' = H - (beta + D beta) J the
+  // comoving flux (Ma et al. 2025, F' of the cell rows), along its half-range axes (sp:
+  // (r, theta, phi); cs: the families). beta: the step's start state (VetRayBeta, global
+  // Cartesian). The ghosts take this number, not its vectors, whose axes differ across a
+  // periodic wall of a wedge or a panel seam: one w in both copies of a face (L_z).  At a
+  // physical boundary: of the ghost's own closure, beta = 0
   const bool fb = cln_feedback && vray_bf.extent_int(0) > 0;
   auto bv = vray_bf;
   auto x3v = pmy_pack->pcoord->x3v;
-  auto shift = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
-                                    Real du[3]) {
-    for (int a = 0; a < 3; ++a) {du[a] = 0.0;}
-    if (!fb) {return;}
+  auto hc = ScratchView<DvceArray5D<Real>>("cln_thinh", nmb1 + 1, 1, cs.extent_int(2),
+                                           cs.extent_int(3), cs.extent_int(4));
+  const int o2 = pmy_pack->pmesh->multi_d, o3 = pmy_pack->pmesh->three_d;
+  par_for("cln_thinh", DevExeSpace(), 0, nmb1, ks - o3, ke + o3, js - o2, je + o2, is - 1,
+          ie + 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
-    Real b[3], u[3], e[3][3];
-    // (D's frame: sp the local (r, theta, phi) basis, cs and the slab Cartesian)
-    if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), e);}
-    for (int a = 0; a < 3; ++a) {
-      b[a] = x.sph ? e[a][0]*bv(m,0,k,j,i) + e[a][1]*bv(m,1,k,j,i) + e[a][2]*bv(m,2,k,j,i)
-                   : bv(m,a,k,j,i);
-    }
-    for (int a = 0; a < 3; ++a) {
-      u[a] = b[a];
-      for (int c2 = 0; c2 < 3; ++c2) {
-        u[a] += x.cs(m,CLN_D11+((a == c2) ? a : 2 + a + c2),k,j,i)*b[c2];
+    Real u[3] = {0.0, 0.0, 0.0}, e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+                                            {0.0, 0.0, 1.0}}, h2 = 0.0;
+    if (fb) {   // (D's frame: sp the local basis, cs and the slab Cartesian)
+      Real b[3];
+      if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), e);}
+      for (int a = 0; a < 3; ++a) {
+        b[a] = e[a][0]*bv(m,0,k,j,i) + e[a][1]*bv(m,1,k,j,i) + e[a][2]*bv(m,2,k,j,i);
       }
+      for (int a = 0; a < 3; ++a) {
+        u[a] = b[a];
+        for (int c2 = 0; c2 < 3; ++c2) {
+          u[a] += x.cs(m,CLN_D11+((a == c2) ? a : 2 + a + c2),k,j,i)*b[c2];
+        }
+      }
+      if (x.cub) {CsFamily(x, m, k, j, i, e);}
     }
-    if (!x.cub) {
-      for (int a = 0; a < 3; ++a) {du[a] = u[a];}
-      return;
+    for (int a = 0; a < 3; ++a) {
+      const Real du = x.cub ? e[a][0]*u[0] + e[a][1]*u[1] + e[a][2]*u[2] : u[a];
+      h2 += SQR(x.cs(m,CLN_HP+a,k,j,i) + x.cs(m,CLN_HM+a,k,j,i) - du);
     }
-    Real nd[3][3];
-    CsFamily(x, m, k, j, i, nd);
-    for (int a = 0; a < 3; ++a) {du[a] = nd[a][0]*u[0] + nd[a][1]*u[1] + nd[a][2]*u[2];}
-  };
+    hc(m,0,k,j,i) = sqrt(h2);
+  });
+  // (one exchange with the opacities; cubed sphere: always, seam ghost opacities from the
+  // neighbour's cells: single-valued faces)
+  GhostDefer(hc, 0, 1, 1, false);
+  if (fop || pmy_pack->pmesh->use_cubed_sphere) {
+    GhostFill(opac, 0, opac.extent_int(1), false);
+  } else {
+    GhostFlush();
+  }
 
   const bool foar = cln_foar;   // (face_average)
   for (int dir = 0; dir < 3; ++dir) {
@@ -105,11 +116,9 @@ void RadiationVet::FaceCoefficients() {
         HcTauW(*px, 0, m, k, j, i, wl, wr, tg);
         chi = (tg[0] + tg[1])/CellFaceDistance(*px, 0, m, k, j, i);
       }
-      Real ur[3], ul[3];
-      shift(m, k, j, i, ur);
-      shift(m, kl, jl, il, ul);
-      const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, ur),
-                           ThinG(*px, dir, m, k, j, i, kl, jl, il, ul));
+      const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
+                           ThinG(*px, dir, m, k, j, i, kl, jl, il,
+                                hc(m,0,kl,jl,il)));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
       // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
