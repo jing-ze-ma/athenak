@@ -221,10 +221,12 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
 //! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
-//! dF = -w R d (HrRingSums, exact and layout-invariant), or (lz_return = star) all gas
-//! as one rigid rotation (lz_spin), so L_z is exact with no ledger; F_phi is bounded by
-//! flux_cone.  diag = false (VelocityUpdate's per-pass rows): the same
-//! rows without the printed momentum sums (no reduction, no print)
+//! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger.
+//! lz_return = star: only the cells of chi_T dx1 > 1 (their L_z is the gas's drag) give
+//! to and take from their ring, the others' L_z is all gas's as one rigid rotation
+//! (lz_spin).  F_phi is bounded by flux_cone.
+//! diag = false (VelocityUpdate's per-pass rows): the same rows without the printed
+//! momentum sums (no reduction, no print)
 
 void RadiationVet::HrCellFlux(const int e, const bool diag) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -241,11 +243,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool str = cln_lzstar;   // (lz_return = star: the thin share's L_z to lz_spin)
-  const bool rng = (x.cub || x.sph) && !str;   // (the ring channels N, D, w R)
+  const bool str = cln_lzstar;   // (lz_return = star: a thin cell's L_z to lz_spin)
+  const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
-  const bool lzx = diag && (x.cub || x.sph);   // (lz_spin's L_z per cell)
+  const bool lzx = diag && rng;   // (lz_spin's L_z per cell)
   auto lx = lzx ? ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
                                                  u0.extent_int(3), u0.extent_int(4))
                 : DvceArray4D<Real>();
@@ -280,6 +282,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     // T = c E g: a static state's F at any dt (WB); w = 1: F = T)
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
+    const bool spin = str && ct <= sx;   // (chi_T dx1 <= 1)
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
@@ -328,10 +331,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                                   (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
         ps += a;
         pa += fabs(a);
-        if (c == 2 && str && lzx) {
-          lx(m,k,j,i) = -x.x1v(m,i)*x.tg(m,2,j)*CellVolume(x, m, k, j, i)*df*h*dd;
-        } else if (c == 2 && rng) {
-          HrRingPut(x, rg, q, m, k, j, i, w, x.x1v(m,i)*x.tg(m,2,j), df);
+        if (c == 2 && rng) {
+          const Real rc = x.x1v(m,i)*x.tg(m,2,j);
+          HrRingPut(x, rg, q, m, k, j, i, spin ? 0.0 : w, rc, spin ? 0.0 : df);
+          if (spin && lzx) lx(m,k,j,i) = -rc*CellVolume(x, m, k, j, i)*df*h*dd;
         }
       }
       if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
@@ -383,8 +386,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
       const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
       if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2 && str && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
-      if (b == 2 && rng) HrRingPut(x, rg, q, m, k, j, i, w, rc, df);
+      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, spin ? 0.0 : w, rc, spin ? 0.0 : df);
+      if (b == 2 && spin && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
     }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
@@ -473,8 +476,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 //! \fn Real RadiationVet::LzSpin
 //! \brief lz_spin: dOmega = X/I of the rigid rotation that gives the gas the L_z X = lz,
 //! I = sum rho V R^2 of the mesh (state: FluxConeState's, else the write-back's).  More
-//! than 1e-6 of the gas's internal energy (w0) in it, or a value that is not finite, is
-//! the L_z of cells without a solution: rejected (cln_wbrej)
+//! than 1e-6 (lz_return = star: 1e-8) of the gas's internal energy (w0) in it, or a value
+//! that is not finite, is the L_z of cells without a solution: rejected (cln_wbrej)
 
 Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
   FluidRef fl = FluidRef::Get(pmy_pack);
@@ -486,14 +489,15 @@ Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
     s1 += wh(m,IEN,k,j,i)*v;
   });
   const Real l = DbgReject(state ? 10 : 0) ? sqrt(4.0e-6*s[0]*s[1]) : lz;
-  const Real dom = l/s[0], er = 0.5*l*dom/s[1];
-  if (!(er >= 0.0 && er <= 1.0e-6)) {
+  const Real dom = l/s[0], er = 0.5*l*dom/s[1], emax = cln_lzstar ? 1.0e-8 : 1.0e-6;
+  if (!(er >= 0.0 && er <= emax)) {
     cln_wbrej = 11;
     cln_wbres = er;
     if (global_variable::my_rank == 0) {
       std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by flux_cone's L_z%s has "
-                  "%.3e of the gas's internal energy (at most 1e-6): rejected\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, state ? " (stored state)" : "", er);
+                  "%.3e of the gas's internal energy (at most %.0e): rejected\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, state ? " (stored state)" : "", er,
+                  emax);
     }
   }
   return dom;
