@@ -1,0 +1,32 @@
+start cycle 32253 opaque cells 18386623 theta periodic True
+now1 cycle 120: opaque cells below all six 248, by > 5 % 9, by > 2x 0
+now1 cycle 160: opaque cells below all six 287, by > 5 % 9, by > 2x 0
+now1 cycle 200: opaque cells below all six 314, by > 5 % 13, by > 2x 0
+now1 cycle 250: opaque cells below all six 341, by > 5 % 20, by > 2x 0
+now1 cycle 300: opaque cells below all six 309, by > 5 % 14, by > 2x 0
+   at the end, by > 5 %: (6, 75, 141):0.90(chi dr 125) (7, 77, 140):0.90(chi dr 26) (8, 79, 139):0.93(chi dr 28) (82, 139, 144):0.95(chi dr 11) (110, 119, 141):0.93(chi dr 113) (115, 143, 146):0.94(chi dr 13) (142, 28, 141):0.95(chi dr 14) (144, 29, 140):0.92(chi dr 29) (214, 59, 141):0.84(chi dr 13) (301, 135, 141):0.95(chi dr 11) (375, 176, 138):0.95(chi dr 100) (376, 175, 138):0.93(chi dr 83) (384, 84, 143):0.94(chi dr 28) (407, 166, 138):0.94(chi dr 48)
+   cell (175, 32, 149) below all six in 28 of cycles 41-300; E at 120 200 300: 2.76e+04 2.18e+04 1.33e+04
+now1 cycles 125-132: flips 144 (shell < 160: 142, >= 160: 2); largest |s| 1.005 | 0.053; largest step 1.083 | 0.147
+now1 cycles 133-140: flips 135 (shell < 160: 133, >= 160: 2); largest |s| 1.125 | 0.054; largest step 1.180 | 0.134
+now1 cycles 141-148: flips 130 (shell < 160: 128, >= 160: 2); largest |s| 1.037 | 0.054; largest step 1.058 | 0.136
+now1 cycles 149-156: flips 127 (shell < 160: 126, >= 160: 1); largest |s| 0.945 | 0.059; largest step 0.995 | 0.136
+now1 cycles 157-164: flips 101 (shell < 160: 101, >= 160: 0); largest |s| 0.916 | 0.048; largest step 0.991 | 0.147
+now1 cycles 165-172: flips 56 (shell < 160: 56, >= 160: 0); largest |s| 0.575 | 0.035; largest step 0.763 | 0.154
+now1 cycles 173-180: flips 11 (shell < 160: 11, >= 160: 0); largest |s| 0.163 | 0.039; largest step 0.432 | 0.171
+now1 cycles 181-188: flips 2 (shell < 160: 2, >= 160: 0); largest |s| 0.115 | 0.047; largest step 0.535 | 0.166
+now1 cycles 189-196: flips 4 (shell < 160: 4, >= 160: 0); largest |s| 0.062 | 0.027; largest step 0.337 | 0.172
+now1 cycles 197-204: flips 8 (shell < 160: 8, >= 160: 0); largest |s| 0.083 | 0.050; largest step 0.415 | 0.156
+now1 cycles 205-212: flips 11 (shell < 160: 10, >= 160: 1); largest |s| 0.106 | 0.056; largest step 0.371 | 0.161
+now1 cycles 213-220: flips 14 (shell < 160: 13, >= 160: 1); largest |s| 0.139 | 0.051; largest step 0.303 | 0.166
+now1 cycles 221-228: flips 16 (shell < 160: 16, >= 160: 0); largest |s| 0.162 | 0.027; largest step 0.388 | 0.156
+now1 cycles 229-236: flips 54 (shell < 160: 54, >= 160: 0); largest |s| 0.169 | 0.034; largest step 0.587 | 0.167
+now1 cycles 237-244: flips 418 (shell < 160: 418, >= 160: 0); largest |s| 0.459 | 0.039; largest step 0.567 | 0.206
+now1 cycles 245-252: flips 680 (shell < 160: 677, >= 160: 3); largest |s| 0.592 | 0.053; largest step 0.644 | 0.207
+now1 cycles 253-260: flips 777 (shell < 160: 777, >= 160: 0); largest |s| 0.633 | 0.044; largest step 0.658 | 0.177
+now1 cycles 261-268: flips 688 (shell < 160: 688, >= 160: 0); largest |s| 0.687 | 0.039; largest step 0.703 | 0.163
+now1 cycles 269-276: flips 381 (shell < 160: 381, >= 160: 0); largest |s| 0.558 | 0.028; largest step 0.658 | 0.146
+now1 cycles 277-284: flips 162 (shell < 160: 162, >= 160: 0); largest |s| 0.305 | 0.044; largest step 0.495 | 0.213
+now1 cycles 285-292: flips 64 (shell < 160: 62, >= 160: 2); largest |s| 0.162 | 0.057; largest step 0.399 | 0.214
+      (123, 141, 148):0.16 (124, 137, 148):0.15 (124, 136, 148):0.14 (125, 137, 148):0.14 (122, 141, 148):0.13 (156, 206, 132):0.13 (248, 49, 144):0.12 (123, 135, 148):0.12 (121, 142, 148):0.12 (124, 135, 148):0.12 (255, 48, 144):0.11 (125, 136, 148):0.11 (247, 50, 144):0.11 (256, 48, 144):0.10 (126, 137, 148):0.09 (247, 51, 144):0.09 (248, 48, 144):0.09 (125, 138, 148):0.08 (246, 50, 144):0.08 (247, 49, 144):0.08 (123, 134, 148):0.08 (126, 136, 148):0.08 (248, 50, 144):0.08 (122, 141, 149):0.08
+now1 cycles 293-300: flips 14 (shell < 160: 13, >= 160: 1); largest |s| 0.096 | 0.051; largest step 0.425 | 0.219
+      (123, 141, 148):0.10 (124, 136, 148):0.09 (94, 13, 137):0.09 (125, 136, 148):0.07 (121, 142, 148):0.07 (125, 137, 148):0.07 (124, 135, 148):0.07 (126, 137, 148):0.06 (124, 137, 148):0.06 (123, 135, 148):0.06 (125, 138, 148):0.06 (122, 142, 148):0.05 (31, 55, 421):0.05 (157, 206, 132):0.05
