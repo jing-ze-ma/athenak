@@ -404,8 +404,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     ScFatal("ray_foot: more than 2^31 entries on a rank");
   }
   if (ne + sum > of0.extent_int(0)) {   // (about 4.2 entries per row, half of the rows)
-    const int64_t m = std::max<int64_t>(ne + sum + (ne + sum)/4,
-                                        ne > 0 ? 0 : static_cast<int64_t>(2.3*nk*nc1));
+    const int64_t m = std::max(ne + sum + (ne + sum)/4,
+                               static_cast<int64_t>(ne > 0 ? 0.0 : 2.3*fill*nk*nc1));
     const int m1 = static_cast<int>(std::min<int64_t>(m, (int64_t{1} << 31) - 1));
     Kokkos::resize(Kokkos::WithoutInitializing, of0, m1);
     Kokkos::resize(Kokkos::WithoutInitializing, w0, m1, 3);
