@@ -91,20 +91,22 @@
             };
             // ray_foot = overlap: the table's foot; the stencil's intensities then only
             // for the corner rule at a material edge, moved to the foot's mean (shifted
-            // up, scaled down: >= 0)
+            // up, scaled down: >= 0); none on the ray's branch: the mean at all of them
             const bool ovf = ovt_ && (inw || l > lcb);
             const bool crn = !ovf || ScEdgeShare(acc, fC, iu) > 0.0;
             Real ivu = crn ? ScUpwindI(acc, rdi, ok, all) : 0.0;
             Real dvo = 0.0, rso = 1.0;
+            const bool noc = ovf && ivu < 0.0;
             if (ovf) {
               const int nk = ke - ks + 1, nj = je - js + 1;
               const Real xn = ovk_.Foot(((m*nk + k - ks)*nj + j - js)*n + d, m, i);
               dvo = xn - fmax(ivu, 0.0);
               if (dvo < 0.0) {rso = xn/ivu;}
+              for (int e = 0; e < st.n; ++e) {ok[e] = ok[e] || noc;}
               ivu = xn;
             }
             auto rdo = [&](const int kk, const int jj) -> Real {
-              return (dvo < 0.0) ? rso*rdi(kk, jj) : (rdi(kk, jj) + dvo);
+              return (dvo < 0.0) ? rso*rdi(kk, jj) : ((noc ? 0.0 : rdi(kk, jj)) + dvo);
             };
             auto lin = [&](const int c, const int ii) {
               Real s = 0.0;

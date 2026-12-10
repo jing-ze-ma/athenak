@@ -1820,10 +1820,11 @@ def t_ray_foot(c):
 
 def t_ray_foot_geo(c):
     """ray_foot = overlap on the cubed sphere (closed logarithmic shell, 8 cycles: light and
-    neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks),
-    under <mhd> (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light,
-    neg) and on a Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8
-    cycles: box_E the HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
+    neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks;
+    uniform: max |E - 1| between two baths, density x 100 in every other cell), under <mhd>
+    (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light, neg) and on a
+    Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E the
+    HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
     o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
          'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
     cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
@@ -1836,6 +1837,20 @@ def t_ray_foot_geo(c):
     many = dict(four, **{'mesh/nx2': 32, 'mesh/nx3': 32, 'time/nlim': 2})
     m = [c.run('shell_cs.athinput', 'many%d' % q, many, ranks=q) for q in (1, 2, 5)]
     out.update(ranks=max(vett.compare_dirs(*x)[1] for x in ((a, b), m[:2], m[::2])))
+    # at this ratio of the radii some rays have no stencil cell on their branch
+    q = 0.987621252863452
+    edge = dict(four, **{
+        'mesh/x1max': q**-16, 'mesh/f_stretch_r': 16*np.log(q), 'mesh/ix1_bc': 'outflow',
+        'mesh/ox1_bc': 'outflow', 'time/nlim': 2, 'output1/dt': 0, 'output1/dcycle': 1,
+        'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': 1.0, 'rad_vet/gas_feedback': 'false',
+        'rad_vet/implicit_bc_x1min': 'marshak', 'rad_vet/implicit_bc_x1max': 'marshak',
+        'rad_vet/implicit_ebath_x1min': 1.0, 'rad_vet/implicit_ebath_x1max': 1.0,
+        'problem/gas_temp': 1e-8, 'problem/e_amp': 0.0, 'problem/lat_amp': 0.0,
+        'problem/gas_rot': 0.0, 'problem/gas_vr': 0.0, 'problem/rho_lat_amp': 0.0,
+        'problem/rho_step_lat': 100.0, 'problem/rho_step_dir': 2})
+    u = c.run('shell_cs.athinput', 'edge', edge)
+    out.update(uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
+                           for f in vett.bins(u, 'vet') for _, x in vett.read_blocks(f)))
     am = am_budget(a, 'cs')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
     sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0, 'problem/r0': 1.5,
@@ -1862,7 +1877,7 @@ def t_ray_foot_geo(c):
     p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
     e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
     out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
-               box_ranks=vett.compare_dirs(p, q)[1], warnings=w + warn(a, b, p, q, *m))
+               box_ranks=vett.compare_dirs(p, q)[1], warnings=w + warn(a, b, u, p, q, *m))
     return out
 
 

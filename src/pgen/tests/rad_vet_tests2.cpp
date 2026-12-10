@@ -1162,7 +1162,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (pin->DoesParameterExist("problem","rho_rad_h")) {
       rrh = pin->GetReal("problem","rho_rad_h");
     }
-    // rho_step_lat = R (spherical polar, read only when named): the gas density of every
+    // rho_step_lat = R (both sphere grids, read only when named): the density of every
     // other cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
                      pin->GetReal("problem","rho_step_lat") : 1.0;
@@ -1231,9 +1231,12 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IDN,k,j,i) *= fr;
         uh(m,IEN,k,j,i) *= fr;
       }
-      if (rst != 1.0 && sp) {
-        const int q = static_cast<int>(floor(((rsd == 2) ? x2v(m,j) - x2a
-                                                         : x3v(m,k) - x3a)/rdx));
+      if (rst != 1.0 && (sp || csm)) {
+        const Real y2 = sp ? x2v(m,j) : CellCenterX(j-js, nx2, size.d_view(m).x2min,
+                                                    size.d_view(m).x2max);
+        const Real y3 = sp ? x3v(m,k) : CellCenterX(k-ks, nx3, size.d_view(m).x3min,
+                                                    size.d_view(m).x3max);
+        const int q = static_cast<int>(floor(((rsd == 2) ? y2 - x2a : y3 - x3a)/rdx));
         if (q % rsn == rsn - 1) {
           uh(m,IDN,k,j,i) *= rst;
           uh(m,IEN,k,j,i) *= rst;
