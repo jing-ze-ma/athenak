@@ -695,6 +695,12 @@
    "dumps_cs": 5
   }
  },
+ "ray_foot_geo": {
+  "_about": "ray_foot = overlap on the cubed sphere, under <mhd> and on a Cartesian box with open side walls (mhd_*: mhd_vet's limits)",
+  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "box_E": 1e-13, "mhd_cs_layout": 1e-12, "mhd_cs_dE": 1e-12, "mhd_cs_dM": 1e-13, "mhd_cs_divb": 1e-13, "mhd_sp_layout": 1e-12, "mhd_sp_dE": 1e-12, "mhd_sp_dM": 1e-13, "mhd_sp_divb": 1e-13, "mhd_cs_dLz": 1e-13, "mhd_sp_dLz": 1e-13},
+  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "box_ranks": 0.0, "warnings": 0, "mhd_cs_ranks": 0.0, "mhd_cs_restart": 0.0, "mhd_cs_retry": 0.0, "mhd_sp_ranks": 0.0, "mhd_sp_restart": 0.0, "mhd_sp_retry": 0.0},
+  "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
+ },
  "ray_foot": {
   "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, unsupported meshes stop",
   "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12},

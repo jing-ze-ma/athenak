@@ -39,6 +39,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -56,6 +57,8 @@ void RadiationVet::ScCsSweep() {
   // vet_gd_rotate_xfade_fuse: the next set (own intensities vgd_i_xb, tables, lists)
   // is swept in the same shell kernels
   const bool xffs = vgd_xff_now;
+  const bool ovt_ = vgd_foot;   // ray_foot = overlap
+  if (ovt_) {ScCsOvTable();}
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
@@ -300,6 +303,7 @@ void RadiationVet::ScCsSweep() {
   ScRingSweepBegin(xffs);   // the other set's array second
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
+    const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int s = 0; s < nst; ++s) {
@@ -319,6 +323,9 @@ void RadiationVet::ScCsSweep() {
         ScRingFlush();
         if (vgd_rg_state[i] < 0) {ScRingAcquire(i, -1, !inw, !inw);}
         ScRingFlush();
+      }
+      if (ovt_ && (inw ? (l < n1 - 1) : (l > lcut))) {
+        ScCsOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
       // geometry once and the values of both fields

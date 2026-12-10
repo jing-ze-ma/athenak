@@ -89,7 +89,23 @@
               }
               return va(ow_(m,kk,jj,0),d,ow_(m,kk,jj,1),ow_(m,kk,jj,2),iu);
             };
-            const Real ivu = ScUpwindI(acc, rdi, ok, all);
+            // ray_foot = overlap: the table's foot; the stencil's intensities then only
+            // for the corner rule at a material edge, moved to the foot's mean (shifted
+            // up, scaled down: >= 0)
+            const bool ovf = ovt_ && (inw || l > lcb);
+            const bool crn = !ovf || ScEdgeShare(acc, fC, iu) > 0.0;
+            Real ivu = crn ? ScUpwindI(acc, rdi, ok, all) : 0.0;
+            Real dvo = 0.0, rso = 1.0;
+            if (ovf) {
+              const int nk = ke - ks + 1, nj = je - js + 1;
+              const Real xn = ovk_.Foot(((m*nk + k - ks)*nj + j - js)*n + d, m, i);
+              dvo = xn - fmax(ivu, 0.0);
+              if (dvo < 0.0) {rso = xn/ivu;}
+              ivu = xn;
+            }
+            auto rdo = [&](const int kk, const int jj) -> Real {
+              return (dvo < 0.0) ? rso*rdi(kk, jj) : (rdi(kk, jj) + dvo);
+            };
             auto lin = [&](const int c, const int ii) {
               Real s = 0.0;
               for (int e = 0; e < st.n; ++e) {s += st.w[e]*cv(m,c,st.k[e],st.j[e],ii);}
@@ -103,7 +119,7 @@
             const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
-            iv = ScSegFinish(acc, rdi, fC, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
+            iv = ScSegFinish(acc, rdo, fC, ok, iu, k, j, i, ivu, chu, su, ch0, s0,
                              ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                              idd, nullptr, gc, gs);
           }
