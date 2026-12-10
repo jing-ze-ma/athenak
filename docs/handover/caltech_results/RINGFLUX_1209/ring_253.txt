@@ -1,0 +1,35 @@
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+table /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt md5 ok
+x1 faces: dump
+9 dumps of ../runs/lz9_star/bin
+ 250 f phi/theta: 0.042/0.055 0.072/0.060 0.068/0.063 0.073/0.059 0.049/0.045 0.057/0.053 0.048/0.050 0.033/0.033 0.028/0.032
+     opaque cells 0.267 | Q phi/theta: all 1.06  less one 1.03 (dump 3)  less 1 % 1.06  opaque 0.90  thin 1.03 | FEW EVENTS
+ 251 f phi/theta: 0.064/0.073 0.087/0.083 0.081/0.070 0.101/0.071 0.065/0.063 0.058/0.055 0.056/0.059 0.037/0.049 0.036/0.040
+     opaque cells 0.199 | Q phi/theta: all 1.07  less one 1.00 (dump 3)  less 1 % 1.04  opaque 1.08  thin 1.07 | FEW EVENTS
+ 252 f phi/theta: 0.080/0.068 0.105/0.117 0.094/0.073 0.311/0.119 0.087/0.083 0.062/0.071 0.053/0.069 0.051/0.063 0.079/0.046
+     opaque cells 0.148 | Q phi/theta: all 1.55  less one 1.03 (dump 3)  less 1 % 1.17  opaque 2.79  thin 1.01 | FEW EVENTS
+ 253 f phi/theta: 0.088/0.069 0.104/0.120 0.111/0.081 0.360/0.126 0.087/0.139 0.084/0.095 0.068/0.065 0.052/0.069 0.076/0.059
+     opaque cells 0.110 | Q phi/theta: all 1.51  less one 0.94 (dump 3)  less 1 % 1.25  opaque 3.02  thin 0.97 | FEW EVENTS
+ 254 f phi/theta: 0.105/0.079 0.129/0.136 0.113/0.092 0.436/0.144 0.088/0.194 0.093/0.108 0.088/0.087 0.066/0.108 0.077/0.063
+     opaque cells 0.081 | Q phi/theta: all 1.45  less one 0.84 (dump 3)  less 1 % 1.16  opaque 3.38  thin 0.91 | FEW EVENTS
+ 255 f phi/theta: 0.128/0.088 0.166/0.130 0.124/0.105 0.296/0.130 0.100/0.134 0.102/0.123 0.093/0.075 0.090/0.101 0.098/0.069
+     opaque cells 0.059 | Q phi/theta: all 1.35  less one 1.09 (dump 3)  less 1 % 1.16  opaque 2.47  thin 1.09 | FEW EVENTS
+ 256 f phi/theta: 0.142/0.107 0.159/0.137 0.090/0.096 0.186/0.140 0.105/0.134 0.112/0.117 0.109/0.094 0.081/0.159 0.076/0.082
+     opaque cells 0.043 | Q phi/theta: all 1.02  less one 0.95 (dump 3)  less 1 % 1.00  opaque 1.44  thin 0.96 | FEW EVENTS
+ 257 f phi/theta: 0.159/0.119 0.159/0.163 0.110/0.098 0.123/0.103 0.119/0.106 0.144/0.130 0.106/0.114 0.112/0.195 0.096/0.088
+     opaque cells 0.033 | Q phi/theta: all 0.99  less one 0.95 (dump 0)  less 1 % 0.97  opaque 0.90  thin 0.98 | FEW EVENTS
