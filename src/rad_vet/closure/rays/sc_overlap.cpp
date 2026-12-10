@@ -339,10 +339,10 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
-  if (pmy_pack->pmesh->use_grid_stretch_theta || vgd_pol || vgd_thmir ||
+  if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) || vgd_thmir ||
       vgd_thvac > 0 || vgd_x1lay || nx3 == 1 || ScRotOn() || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
-    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges without poles, fixed "
+    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, fixed "
             "directions, no x1 layers, layout_invariant, exact halo lists only");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
@@ -606,6 +606,35 @@ void RadiationVet::ScOvTable() {
 }
 
 //----------------------------------------------------------------------------------------
+//! where a donor's cell or neighbour (kk, jj) of block m is read: at (b, k, j).  ScOvFoot
+//! reads and ScOvMark asks for the same cells because both take them from here
+
+struct ScOvAt {
+  int b, k, j;
+  bool sent;   // in m's band, from another rank
+  bool wall;   // through the wedge walls' map of directions
+};
+
+struct ScOvBand {
+  DvceArray4D<int> own;
+  DvceArray1D<int> hl;
+  DvceArray3D<int> wl;
+  bool raw;
+  int wb, nx2, nx3;
+  KOKKOS_INLINE_FUNCTION
+  ScOvAt operator()(const int m, const int kk, const int jj) const {
+    const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
+    const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
+    if (ek == 0 && ej == 0) {return {m, kk, jj, false, false};}
+    const int oo = 3*(ek + 1) + (ej + 1);
+    const int ow = raw ? own(m,kk,jj,0) : hl(8*m + ((oo < 4) ? oo : (oo - 1)));
+    if (ow < 0) {return {m, kk, jj, true, raw && wl(m,kk,jj) != 0};}
+    return {ow, raw ? own(m,kk,jj,1) : (kk - ek*nx3),
+            raw ? own(m,kk,jj,2) : (jj - ej*nx2), false, wl(m,kk,jj) != 0};
+  }
+};
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvMark
 //! \brief the remote band cells that the readers of pass p on shell ir take from the
 //! tables (t 0: the shell before, 1: their own) in the exact halo lists' marks, none on a
@@ -622,53 +651,54 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
   const ScOvK ov_ = T.Get(p);
   auto L_ = vgd_shl[p];
   auto D_ = T.dl[p];
-  auto hl_ = vgd_hloc;
+  auto mc_ = T.mc;
   auto mk_ = vgd_hx_mk;
   auto oc_ = vgd_hxb_oc;
-  auto own_ = vgd_own;
-  auto wl_ = vgd_wall;
   auto mp_ = vgd_map;
   auto m3_ = vgd_m3;
   auto lcv_ = vgd_lcv;
   const bool rw = (so < 0), wint = vgd_wint;
-  const int lr = ir - indcs.is;
-  const int n0 = T.nd[p][0];
-  Kokkos::parallel_for("vet_foot_mark", Kokkos::RangePolicy<>(vgd_cur,
-                       rw ? vgd_shlv[p][vgd_hlv] : 0,
-                       rw ? vgd_shlv[p][vgd_hlv+1] : vgd_shn[p]),
-  KOKKOS_LAMBDA(const int c) {
-    const int m = L_(c)/(n*nkj);
-    if (p == 1 && lr <= lcv_(m)) {return;}
-    for (int z = 0; z < 2; ++z) {
-    if (ov_.cf(m,ir,z) == 0.0) {continue;}   // (also a pass's first shell)
-    const int r = L_(c) + ov_.na(m,ir,z);
-    for (int e = ov_.st(r); e < ov_.st(r+1); ++e) {
-    if ((ov_.of(e) >= n0) != (t == 1)) {continue;}
-    int d, l, k, j;
-    ScShCode(D_(ov_.of(e)), n, c3*c2, c2, 0, 0, d, l, k, j);
-    for (int f = 0; f < 5; ++f) {
-      const int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
-      const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
-      const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
-      const int oo = 3*(ek + 1) + (ej + 1);
-      if (rw) {
-        if (oo == 4 || own_(m,kk,jj,0) >= 0) {continue;}
-        const bool wf = (wl_(m,kk,jj) != 0);
-        for (int y = 0; y < ((wf && wint) ? 3 : 1); ++y) {
-          const int dq = !wf ? d : (wint ? m3_(m,kk,jj,d,y) : mp_(m,kk,jj,d));
+  const ScOvBand bd{vgd_own, vgd_hloc, vgd_wall, rw, wb, nx2, nx3};
+  const int lr = ir - indcs.is, d0 = t ? T.nd[p][0] : 0, nd = T.nd[p][t];
+  DvceArray1D<int> us("vet_foot_us", nd);   // (the donors that the shell's rows read)
+  for (int lv = rw ? vgd_hlv : 0; lv < (rw ? (vgd_hlv + 1) : vgd_nb1); ++lv) {
+    Kokkos::deep_copy(vgd_cur, us, 0);
+    Kokkos::parallel_for("vet_foot_used", Kokkos::RangePolicy<>(vgd_cur,
+                         vgd_shlv[p][lv], vgd_shlv[p][lv+1]),
+    KOKKOS_LAMBDA(const int c) {
+      const int m = L_(c)/(n*nkj);
+      if (p == 1 && lr <= lcv_(m)) {return;}
+      for (int z = 0; z < 2; ++z) {
+        if (ov_.cf(m,ir,z) == 0.0) {continue;}   // (also a pass's first shell)
+        const int r = L_(c) + ov_.na(m,ir,z);
+        for (int e = ov_.st(r); e < ov_.st(r+1); ++e) {
+          const int o = ov_.of(e) - d0;
+          if (o >= 0 && o < nd) {us(o) = 1;}
+        }
+      }
+    });
+    Kokkos::parallel_for("vet_foot_mark", Kokkos::RangePolicy<>(vgd_cur, 0, nd),
+    KOKKOS_LAMBDA(const int o) {
+      if (us(o) == 0) {return;}
+      int d, l, k, j;
+      ScShCode(D_(d0 + o), n, c3*c2, c2, 0, 0, d, l, k, j);
+      const int m = mc_(lv,l);
+      for (int f = 0; f < 5; ++f) {
+        const int kk = k + ((f == 1) ? -1 : (f == 2));
+        const int jj = j + ((f == 3) ? -1 : (f == 4));
+        const ScOvAt a = bd(m, kk, jj);
+        if (!a.sent) {continue;}
+        for (int y = 0; y < ((a.wall && wint) ? 3 : 1); ++y) {
+          const int dq = !a.wall ? d : (wint ? m3_(m,kk,jj,d,y) : mp_(m,kk,jj,d));
           mk_(((m*n + dq)*c3 + kk)*c2 + jj) = stamp;
         }
-        continue;
+        if (!rw && (jj < wb - ws || jj >= wb + nx2 + ws || kk < wb - ws ||
+                    kk >= wb + nx3 + ws)) {
+          Kokkos::atomic_add(&oc_(so), 1);
+        }
       }
-      if (oo == 4 || hl_(8*m + ((oo < 4) ? oo : (oo - 1))) >= 0) {continue;}
-      mk_(((m*n + d)*c3 + kk)*c2 + jj) = stamp;
-      if (jj < wb - ws || jj >= wb + nx2 + ws || kk < wb - ws || kk >= wb + nx3 + ws) {
-        Kokkos::atomic_add(&oc_(so), 1);
-      }
-    }
-    }
-    }
-  });
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -683,9 +713,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
   const int nkj = nx2*nx3, nj = nx2, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
-  const bool raw_ = vgd_raw, wint = vgd_wint;
-  auto own_ = vgd_own;
-  auto hl_ = vgd_hloc;
+  const bool wint = vgd_wint;
+  const ScOvBand bd{vgd_own, vgd_hloc, vgd_wall, vgd_raw, wb, nx2, nx3};
   auto wl_ = vgd_wall;
   auto mp_ = vgd_map;
   auto m3_ = vgd_m3;
@@ -709,24 +738,15 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     if (m < 0) {return;}
     const int s = (c < n0) ? iu : i;
     auto rd = [&](const int kk, const int jj) -> Real {
-      const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
-      const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2) ? 1 : 0);
-      if (ek == 0 && ej == 0) {return vi_(m,d,kk,jj,s);}
-      const int oo = 3*(ek + 1) + (ej + 1);
-      int ow = raw_ ? own_(m,kk,jj,0) : hl_(8*m + ((oo < 4) ? oo : (oo - 1)));
-      if (ow < 0 && !raw_) {return vi_(m,d,kk,jj,s);}
-      const bool rem = (ow < 0);
-      const int kn = rem ? kk : (raw_ ? own_(m,kk,jj,1) : (kk - ek*nx3));
-      const int jn = rem ? jj : (raw_ ? own_(m,kk,jj,2) : (jj - ej*nx2));
-      if (rem) {ow = m;}
-      if (wint && wl_(m,kk,jj) != 0) {
+      const ScOvAt a = bd(m, kk, jj);
+      if (a.wall && wint) {
         Real v = 0.0;
         for (int z = 0; z < 3; ++z) {
-          v += w3_(m,kk,jj,d,z)*vi_(ow,m3_(m,kk,jj,d,z),kn,jn,s);
+          v += w3_(m,kk,jj,d,z)*vi_(a.b,m3_(m,kk,jj,d,z),a.k,a.j,s);
         }
         return v;
       }
-      return vi_(ow,(wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,d) : d,kn,jn,s);
+      return vi_(a.b,a.wall ? mp_(m,kk,jj,d) : d,a.k,a.j,s);
     };
     Real v[5];   // the cell, k -+ 1, j -+ 1
     if (k > wb && k < wb + nx3 - 1 && j > wb && j < wb + nx2 - 1) {

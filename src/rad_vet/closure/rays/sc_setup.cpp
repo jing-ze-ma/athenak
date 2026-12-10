@@ -273,6 +273,7 @@ void RadiationVet::ScInit() {
               "with VET_VGD_SHELL_PREFETCH 1 or 2");
     }
     vgd_xr = 3;
+    vgd_raw = vgd_gband;   // (the poles: a donor is read at its owner)
   }
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
@@ -550,8 +551,9 @@ void RadiationVet::ScInit() {
         continue;
       }
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
-      // by the next pass): every shell at the full band, the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per)) {
+      // by the next pass), a table's reads near the poles: every shell at the full band,
+      // the x1 ghosts too
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || (vgd_gband && vgd_foot)) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;
