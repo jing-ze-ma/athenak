@@ -558,10 +558,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    if (cln_fsf && (pmy_pack->pmesh->use_cubed_sphere || pmy_pack->pmesh->multilevel ||
-                    !cln_rld)) {
-      RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not on the "
-                  "cubed sphere or with SMR yet");
+    if (cln_fsf && (pmy_pack->pmesh->multilevel || !cln_rld)) {
+      RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not with SMR "
+                  "yet");
     }
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign

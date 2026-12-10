@@ -331,6 +331,29 @@ Real CellHalf(const SolveArgs &x, const int dir, const int m, const int k, const
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CellHalfK
+//! \brief n.k+.n (pl) or n.k-.n, k- = D - k+, of cell (kc,jc,ic) about the normal n of
+//! face (k,j,i); x1: the outflow's own k- (CLN_KMX); cubed sphere: as HrPi, half of n.D.n
+//! and of its family's odd part
+
+KOKKOS_INLINE_FUNCTION
+Real CellHalfK(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, const int kc, const int jc, const int ic, const bool pl) {
+  if (!x.cub) {
+    const Real kp = x.cs(m,KpSlot(false)+4*dir,kc,jc,ic);
+    return pl ? kp : ((dir == 0) ? x.cs(m,CLN_KMX,kc,jc,ic) :
+                                   x.cs(m,CLN_D11+dir,kc,jc,ic) - kp);
+  }
+  Real s, o = 0.0;   // (s n: the family's normal; k+ - k- about it, times s twice)
+  const int q = CsSlot(x, dir, m, k, j, i, kc, jc, ic, false, s)/2;
+  for (int c = 0; c < 3; ++c) {
+    o += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*(x.cs(m,CLN_KP+3*q+c,kc,jc,ic) -
+                                         x.cs(m,CLN_KMC+3*q+c,kc,jc,ic));
+  }
+  return 0.5*(FaceDnn(x, dir, m, k, j, i, kc, jc, ic) + (pl ? o : -o));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real ThinG
 //! \brief the rays' thin measure of cell (kk,jj,ii) seen from face (k,j,i) normal to dir:
 //! g = max(hc, eps C1/1.5), hc = |H'|/J of the comoving ray flux (FaceCoefficients), eps =
@@ -537,6 +560,18 @@ void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int 
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real OwnerAV
+//! \brief A/V of face (kf,jf,iff), s = 1 the upper one of cell (k,j,i); cubed sphere: V
+//! the owner's, so the two panels of a seam face agree
+
+KOKKOS_INLINE_FUNCTION
+Real OwnerAV(const SolveArgs &x, const int dir, const int m, const int kf, const int jf,
+             const int iff, const int k, const int j, const int i, const int s) {
+  if (!x.cub) return DivW(x, dir, m, k, j, i, s);
+  return ((dir == 0) ? x.ae0 : x.area[dir])(m,kf,jf,iff)/x.g(m,CLG_F+3,k,j,i);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real SurfaceShare
 //! \brief face_surface: the share b of a face between a thick cell T and a thin one, with
 //! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
@@ -576,6 +611,7 @@ Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn
 struct FaceSurf {
   Real b, l, al, ar, fg, p, q, rl, rr, bl, br, cl, cr, gl, gr, d;   // (p, q: c |g+-|;
   int lt;                                // bl, cl = B(P_L), B(-P_L); d: the denominator)
+  Real pn = 0.0;   // (cs: HrPi's rest of the normal pressure, HrSurfN)
   KOKKOS_INLINE_FUNCTION Real Es(const Real el, const Real er) const {
     return lt ? (cl*el*(cr + q*rr) + rl*(q*br*er + gl*(cr + q*rr) - q*rr*gr))/d
               : (br*er*(bl + p*rl) + rr*(p*cl*el - gr*(bl + p*rl) + p*rl*gl))/d;
@@ -601,8 +637,13 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
     if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
     auto beta = [&](const int kk, const int jj, const int ii) {
       const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
-      return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct
-                                      : 0.0;
+      if (!(x.feedback && ct > 0.0)) return 0.0;
+      if (!x.cub) return x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct;
+      Real b = 0.0;   // (cs: the normal part)
+      for (int c = 0; c < 3; ++c) {
+        b += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*HrBeta(x, CLW_EK, c, m, kk, jj, ii);
+      }
+      return x.c*b/ct;
     };
     f.gl = beta(kl, jl, il);
     f.gr = beta(k, j, i);
@@ -623,7 +664,8 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
   }
   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
   const Real at = f.lt ? f.al : -f.ar;
-  const Real s = x.w(m,CLW_ED,kt,jt,it)/(x.h*DivW(x, dir, m, kt, jt, it, f.lt));
+  const Real s = x.w(m,CLW_ED,kt,jt,it)/
+                 (x.h*OwnerAV(x, dir, m, k, j, i, kt, jt, it, f.lt));
   const Real tt = tg[1-f.lt], dt = f.lt ? dl : dr;
   const Real cap = s*SurfaceCap(x, f.b, tt, dt/x.c);
   f.l = f.b*fmin(tt/dt*s/(3.0*x.nf), 1.0);
@@ -1048,11 +1090,8 @@ void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
       if (l == 0.0) return 1.0;
       const bool up = (l > 0.0);
       const Real eo = fmax(up ? x.w(m,CLW_EO,kl,jl,il) : x.w(m,CLW_EO,k,j,i), 0.0);
-      // (cubed sphere: A_f over the owner's V, so a seam face takes one share)
-      const Real out = x.h*fabs(l)*(!x.cub ? (up ? DivW(x, dir, m, kl, jl, il, 1) :
-                                                   DivW(x, dir, m, k, j, i, 0)) :
-                     ((dir == 0) ? x.ae0 : x.area[dir])(m,k,j,i)/
-                     (up ? x.g(m,CLG_F+3,kl,jl,il) : x.g(m,CLG_F+3,k,j,i)));
+      const Real out = x.h*fabs(l)*(up ? OwnerAV(x, dir, m, k, j, i, kl, jl, il, 1) :
+                                         OwnerAV(x, dir, m, k, j, i, k, j, i, 0));
       if (x.fsf) {   // (E* takes up to the share v <= 2/3 of the row's B = E* d, CLW_Y)
         const int ku = up ? kl : k, ju = up ? jl : j, iu = up ? il : i;
         const Real v = x.w(m,CLW_Y,ku,ju,iu);

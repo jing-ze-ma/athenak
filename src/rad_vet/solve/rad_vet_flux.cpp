@@ -243,7 +243,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   // rows' momentum telescopes across a 2:1 interface; L_z too: the torque is summed, with
   // the rows' own arms (sph: slot 2 times sin(x2v), cs: slot 3), not the hydro's)
   const bool lay = pmy_pack->pmesh->layered;
-  const bool sf = x.fsf;   // (face_surface (no cs): below, each face once, not per cell)
+  const bool sf = x.fsf;   // (face_surface: below, each face once, not per cell)
   auto pf = (lay || sf) ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
                               u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                         : DvceArray5D<Real>();
@@ -291,6 +291,17 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
             DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl :
             (ph - pl)*InvDx(x, dir, m));
       }
+      if (!x.cub) return;
+      Real qf[3][3], dl = 0.0;   // (cs: L_z's torque, as below)
+      const Real rc = CsFrame(x, m, k, j, i, qf), v = CellVolume(x, m, k, j, i);
+      const Real xc = x.x1v(m,i)*qf[0][0], yc = x.x1v(m,i)*qf[0][1];
+      for (int s = 0; s < 2; ++s) {
+        const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
+        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc,
+                                        pf(m,0,kf,jf,iff), pf(m,1,kf,jf,iff),
+                                        x1l ? &pf(m,3,kf,jf,iff) : nullptr);
+      }
+      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += dl/(v*rc)*qf[2][c];
     });
   }
   auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
@@ -387,25 +398,17 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     Real qf[3][3], rh[3];
     const Real rc = CsFrame(x, m, k, j, i, qf);
     for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
-    // (cs, L_z: each face's torque with its own lever (M_f x Pi_f)_z, single valued, in
-    // place of the rows' (A_f X_c x Pi_f)_z: the difference goes into F_phi, so L_z
-    // telescopes; radial momentum unchanged; M_f: CLG_M, an x1 face r_f A_f S/|S|)
+    // (cs, L_z: each face's torque with its own lever in place of the rows', CsTorque:
+    // the difference goes into F_phi, so L_z telescopes; radial momentum unchanged;
+    // face_surface: in div Pi already)
     Real dl = 0.0;
     const Real v = CellVolume(x, m, k, j, i);
     const Real xc = x.x1v(m,i)*rh[0], yc = x.x1v(m,i)*rh[1];
-    for (int dir = 0; dir < x.nf; ++dir) {
+    for (int dir = 0; dir < x.nf && !sf; ++dir) {
       for (int s = 0; s < 2; ++s) {
-        const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
-        const Real af = v*DivW(x, dir, m, k, j, i, s);
-        Real sv[3], sa;   // (x1: the lever r_f S/|S|, along S: no isotropic torque)
-        CsFaceS(x, dir, m, k, j, i, s, sv, sa);
-        const Real mx = dir ? x.g.At<CLG_M>(m,3*(dir-1),kf,jf,iff)
-                            : x.x1f(m,iff)*af*sv[0]/sa;
-        const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,kf,jf,iff)
-                            : x.x1f(m,iff)*af*sv[1]/sa;
-        dl += (s ? 1.0 : -1.0)*((lay && dir == 0) ?
-              af*(pf(m,3,k,j,iff) - xc*pf(m,1,k,j,iff) + yc*pf(m,0,k,j,iff)) :
-              (mx - af*xc)*pi[dir][s][1] - (my - af*yc)*pi[dir][s][0]);
+        const bool x1l = lay && dir == 0;
+        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc, pi[dir][s][0],
+                                        pi[dir][s][1], x1l ? &pf(m,3,k,j,i+s) : nullptr);
       }
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it

@@ -443,8 +443,7 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
     ej = (h > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/h, 1.0) : 0.0;
   }
   if (x.fdb) {
-    const Real hp = tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl;
-    const Real hm = tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr;
+    const Real hp = tg[2]*hpl*jrl, hm = tg[3]*hmr*jrr;
     const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;
     const Real e = ej*(q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
