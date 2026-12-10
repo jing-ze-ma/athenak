@@ -1,0 +1,20 @@
+## fl_m35_old9
+  state after cycle 3: XT stage1 3.34e-06 stage2 2.33e-06 | largest one-cycle outlier +4.421e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 16
+  state after cycle 4: XT stage1 2.88e-06 stage2 5.43e-06 | largest one-cycle outlier -2.229e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 9
+  state after cycle 5: XT stage1 3.13e-06 stage2 1.98e-06 | largest one-cycle outlier +1.495e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 1
+  state after cycle 6: XT stage1 2.08e-06 stage2 2.44e-04 | largest one-cycle outlier -8.969e-03 at (k,j,i) (241, 12, 252) | cells > 1e-2: 0
+  state after cycle 7: XT stage1 2.93e-06 stage2 2.06e-05 | largest one-cycle outlier +5.624e-03 at (k,j,i) (241, 12, 252) | cells > 1e-2: 0
+  state after cycle 8: XT stage1 2.97e-06 stage2 1.06e-06 | largest one-cycle outlier -6.910e-03 at (k,j,i) (12, 36, 251) | cells > 1e-2: 0
+  state after cycle 9: XT stage1 2.59e-06 stage2 1.94e-05 | largest one-cycle outlier -6.617e-03 at (k,j,i) (250, 41, 248) | cells > 1e-2: 0
+  state after cycle 10: XT stage1 2.87e-05 stage2 2.01e-06 | largest one-cycle outlier -8.302e-03 at (k,j,i) (249, 40, 248) | cells > 1e-2: 0
+  state after cycle 11: XT stage1 1.58e-06 stage2 1.02e-06 | largest one-cycle outlier -6.570e-03 at (k,j,i) (249, 40, 248) | cells > 1e-2: 0
+## fl_m35_new9
+  state after cycle 3: XT stage1 2.69e-06 stage2 1.15e-05 | largest one-cycle outlier +4.421e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 14
+  state after cycle 4: XT stage1 6.84e-06 stage2 8.00e-04 | largest one-cycle outlier -2.196e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 7
+  state after cycle 5: XT stage1 2.77e-06 stage2 1.95e-04 | largest one-cycle outlier +1.468e-02 at (k,j,i) (241, 12, 252) | cells > 1e-2: 1
+  state after cycle 6: XT stage1 2.71e-06 stage2 4.60e-06 | largest one-cycle outlier -8.692e-03 at (k,j,i) (241, 12, 252) | cells > 1e-2: 0
+  state after cycle 7: XT stage1 2.40e-06 stage2 2.03e-04 | largest one-cycle outlier +5.347e-03 at (k,j,i) (241, 12, 252) | cells > 1e-2: 0
+  state after cycle 8: XT stage1 2.99e-06 stage2 2.25e-04 | largest one-cycle outlier -6.886e-03 at (k,j,i) (12, 36, 251) | cells > 1e-2: 0
+  state after cycle 9: XT stage1 2.46e-06 stage2 1.99e-04 | largest one-cycle outlier -6.610e-03 at (k,j,i) (250, 41, 248) | cells > 1e-2: 0
+  state after cycle 10: XT stage1 1.13e-05 stage2 1.32e-06 | largest one-cycle outlier -8.303e-03 at (k,j,i) (249, 40, 248) | cells > 1e-2: 0
+  state after cycle 11: XT stage1 1.47e-06 stage2 1.19e-06 | largest one-cycle outlier -7.393e-03 at (k,j,i) (181, 11, 257) | cells > 1e-2: 0

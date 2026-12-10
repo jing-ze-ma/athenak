@@ -1,0 +1,97 @@
+## m35 old cycles after the restart [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] float64 (256, 256, 336)
+  n 5 shell 252 tau 3.14 a 3.275e-02 rms 2.20e-04 (j,k) (12,241) neither s +3.27e-02
+  n 5 shell 253 tau 2.37 a 1.802e-02 rms 1.36e-04 (j,k) (221,122) neither s +1.80e-02
+  n 5 shell 254 tau 1.78 a 1.653e-02 rms 1.26e-04 (j,k) (221,123) neither s +1.65e-02
+  n 5 shell 247 tau 10.5 a 1.638e-02 rms 9.90e-05 (j,k) (43,250) neither s +1.64e-02
+  n 5 shell 250 tau 5.34 a 1.620e-02 rms 9.21e-05 (j,k) (41,17) neither s +1.62e-02
+  n 6 shell 252 tau 3.14 a 1.839e-02 rms 1.17e-04 (j,k) (12,241) neither s -1.84e-02
+  n 6 shell 253 tau 2.37 a 1.081e-02 rms 7.77e-05 (j,k) (221,122) neither s -1.08e-02
+  n 6 shell 250 tau 5.34 a 1.001e-02 rms 5.43e-05 (j,k) (41,17) neither s -1.00e-02
+  n 6 shell 254 tau 1.78 a 9.250e-03 rms 6.73e-05 (j,k) (221,123) neither s -9.25e-03
+  n 6 shell 247 tau 10.5 a 8.934e-03 rms 5.64e-05 (j,k) (43,250) neither s -8.93e-03
+  n 7 shell 252 tau 3.14 a 1.175e-02 rms 6.93e-05 (j,k) (12,241) neither s +1.18e-02
+  n 7 shell 253 tau 2.37 a 6.853e-03 rms 4.78e-05 (j,k) (221,122) neither s +6.85e-03
+  n 7 shell 250 tau 5.34 a 6.359e-03 rms 3.82e-05 (j,k) (41,17) neither s +6.36e-03
+  n 7 shell 254 tau 1.78 a 5.650e-03 rms 4.48e-05 (j,k) (221,123) neither s +5.65e-03
+  n 7 shell 247 tau 10.5 a 4.924e-03 rms 3.62e-05 (j,k) (43,250) neither s +4.92e-03
+  n 8 shell 252 tau 3.14 a 7.186e-03 rms 4.32e-05 (j,k) (12,241) neither s -7.19e-03
+  n 8 shell 253 tau 2.37 a 4.263e-03 rms 3.37e-05 (j,k) (221,122) neither s -4.26e-03
+  n 8 shell 250 tau 5.34 a 4.025e-03 rms 2.91e-05 (j,k) (41,17) neither s -4.02e-03
+  n 8 shell 247 tau 10.5 a 3.766e-03 rms 2.73e-05 (j,k) (43,250) neither s -3.77e-03
+  n 8 shell 254 tau 1.78 a 3.481e-03 rms 3.27e-05 (j,k) (221,123) neither s -3.48e-03
+  n 9 shell 252 tau 3.14 a 4.109e-03 rms 3.03e-05 (j,k) (12,241) neither s +4.11e-03
+  n 9 shell 251 tau 4.13 a 2.708e-03 rms 3.00e-05 (j,k) (36,12) neither s +2.71e-03
+  n 9 shell 253 tau 2.37 a 2.356e-03 rms 2.63e-05 (j,k) (221,122) neither s +2.36e-03
+  n 9 shell 250 tau 5.34 a 2.273e-03 rms 2.61e-05 (j,k) (41,17) neither s +2.27e-03
+  n 9 shell 244 tau 19.5 a 1.981e-03 rms 1.26e-05 (j,k) (187,107) neither s +1.98e-03
+  n 10 shell 251 tau 4.13 a 3.812e-03 rms 3.02e-05 (j,k) (36,12) neither s -3.81e-03
+  n 10 shell 248 tau 8.49 a 3.269e-03 rms 2.62e-05 (j,k) (38,248) neither s +3.27e-03
+  n 10 shell 252 tau 3.14 a 2.290e-03 rms 2.55e-05 (j,k) (12,241) neither s -2.29e-03
+  n 10 shell 250 tau 5.34 a 1.956e-03 rms 2.62e-05 (j,k) (42,3) neither s -1.96e-03
+  n 10 shell 247 tau 10.5 a 1.407e-03 rms 1.86e-05 (j,k) (45,252) neither s -1.41e-03
+  n 11 shell 247 tau 10.5 a 2.539e-03 rms 1.98e-05 (j,k) (43,250) neither s +2.54e-03
+  n 11 shell 250 tau 5.34 a 2.502e-03 rms 2.47e-05 (j,k) (41,1) edge s -2.50e-03
+  n 11 shell 249 tau 6.78 a 1.520e-03 rms 2.35e-05 (j,k) (233,14) neither s +1.52e-03
+  n 11 shell 252 tau 3.14 a 1.281e-03 rms 2.36e-05 (j,k) (12,241) neither s +1.28e-03
+  n 11 shell 251 tau 4.13 a 1.056e-03 rms 2.42e-05 (j,k) (37,14) neither s -1.06e-03
+  n 12 shell 248 tau 8.49 a 1.833e-03 rms 2.25e-05 (j,k) (36,247) neither s +1.83e-03
+  n 12 shell 250 tau 5.34 a 1.522e-03 rms 2.41e-05 (j,k) (233,18) neither s +1.52e-03
+  n 12 shell 246 tau 13 a 1.276e-03 rms 1.56e-05 (j,k) (231,6) neither s +1.28e-03
+  n 12 shell 249 tau 6.78 a 1.049e-03 rms 2.39e-05 (j,k) (232,10) neither s -1.05e-03
+  n 12 shell 247 tau 10.5 a 1.004e-03 rms 1.70e-05 (j,k) (222,6) neither s -1.00e-03
+  largest a per cycle 3.27e-02 1.84e-02 1.18e-02 7.19e-03 4.11e-03 3.81e-03 2.54e-03 1.83e-03 | gamma 0.56 0.64 0.61 0.57 0.93 0.67 0.72
+  shells with a > 1e-4 at the last cycle 78 | of all shells: median growth last/first 0.87479398614947
+## m35 new cycles after the restart [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] float64 (256, 256, 336)
+  n 5 shell 252 tau 3.14 a 3.259e-02 rms 1.86e-04 (j,k) (12,241) neither s +3.26e-02
+  n 5 shell 253 tau 2.37 a 1.793e-02 rms 1.21e-04 (j,k) (221,122) neither s +1.79e-02
+  n 5 shell 247 tau 10.5 a 1.695e-02 rms 1.01e-04 (j,k) (43,250) neither s +1.70e-02
+  n 5 shell 254 tau 1.78 a 1.539e-02 rms 1.25e-04 (j,k) (221,123) neither s +1.54e-02
+  n 5 shell 250 tau 5.34 a 1.431e-02 rms 8.71e-05 (j,k) (41,17) neither s +1.43e-02
+  n 6 shell 252 tau 3.14 a 1.809e-02 rms 9.63e-05 (j,k) (12,241) neither s -1.81e-02
+  n 6 shell 253 tau 2.37 a 1.064e-02 rms 6.85e-05 (j,k) (221,122) neither s -1.06e-02
+  n 6 shell 247 tau 10.5 a 9.247e-03 rms 5.79e-05 (j,k) (43,250) neither s -9.25e-03
+  n 6 shell 254 tau 1.78 a 8.331e-03 rms 6.67e-05 (j,k) (221,123) neither s -8.33e-03
+  n 6 shell 250 tau 5.34 a 7.562e-03 rms 4.82e-05 (j,k) (41,17) neither s -7.56e-03
+  n 7 shell 252 tau 3.14 a 1.148e-02 rms 6.04e-05 (j,k) (12,241) neither s +1.15e-02
+  n 7 shell 253 tau 2.37 a 6.732e-03 rms 4.36e-05 (j,k) (221,122) neither s +6.73e-03
+  n 7 shell 254 tau 1.78 a 5.149e-03 rms 4.40e-05 (j,k) (221,123) neither s +5.15e-03
+  n 7 shell 247 tau 10.5 a 5.088e-03 rms 3.65e-05 (j,k) (43,250) neither s +5.09e-03
+  n 7 shell 250 tau 5.34 a 4.222e-03 rms 3.25e-05 (j,k) (41,17) neither s +4.22e-03
+  n 8 shell 252 tau 3.14 a 6.912e-03 rms 3.94e-05 (j,k) (12,241) neither s -6.91e-03
+  n 8 shell 253 tau 2.37 a 4.060e-03 rms 3.25e-05 (j,k) (221,122) neither s -4.06e-03
+  n 8 shell 247 tau 10.5 a 3.841e-03 rms 2.77e-05 (j,k) (43,250) neither s -3.84e-03
+  n 8 shell 256 tau 0.932 a 3.032e-03 rms 3.71e-05 (j,k) (37,4) neither s -3.03e-03
+  n 8 shell 254 tau 1.78 a 3.031e-03 rms 3.38e-05 (j,k) (221,123) neither s -3.03e-03
+  n 9 shell 252 tau 3.14 a 3.878e-03 rms 3.02e-05 (j,k) (12,241) neither s +3.88e-03
+  n 9 shell 255 tau 1.3 a 3.519e-03 rms 3.61e-05 (j,k) (67,200) neither s +3.52e-03
+  n 9 shell 251 tau 4.13 a 2.673e-03 rms 3.03e-05 (j,k) (36,12) neither s +2.67e-03
+  n 9 shell 286 tau 4.36e-06 a 2.294e-03 rms 2.54e-05 (j,k) (47,102) neither s +2.29e-03
+  n 9 shell 267 tau 0.017 a 2.127e-03 rms 2.43e-05 (j,k) (48,241) neither s -2.13e-03
+  n 10 shell 251 tau 4.13 a 3.851e-03 rms 3.12e-05 (j,k) (36,12) neither s -3.85e-03
+  n 10 shell 248 tau 8.49 a 3.214e-03 rms 2.61e-05 (j,k) (38,248) neither s +3.21e-03
+  n 10 shell 252 tau 3.14 a 2.129e-03 rms 2.63e-05 (j,k) (12,241) neither s -2.13e-03
+  n 10 shell 250 tau 5.34 a 1.946e-03 rms 2.62e-05 (j,k) (42,3) neither s -1.95e-03
+  n 10 shell 286 tau 4.36e-06 a 1.768e-03 rms 2.45e-05 (j,k) (47,102) neither s -1.77e-03
+  n 11 shell 257 tau 0.654 a 2.919e-03 rms 3.66e-05 (j,k) (41,211) neither s -2.92e-03
+  n 11 shell 250 tau 5.34 a 2.575e-03 rms 2.58e-05 (j,k) (41,1) edge s -2.57e-03
+  n 11 shell 247 tau 10.5 a 2.549e-03 rms 2.03e-05 (j,k) (43,250) neither s +2.55e-03
+  n 11 shell 266 tau 0.0234 a 2.143e-03 rms 2.88e-05 (j,k) (46,241) neither s +2.14e-03
+  n 11 shell 286 tau 4.36e-06 a 1.948e-03 rms 2.52e-05 (j,k) (48,103) neither s +1.95e-03
+  n 12 shell 257 tau 0.654 a 4.931e-03 rms 4.83e-05 (j,k) (11,181) neither s +4.93e-03
+  n 12 shell 256 tau 0.932 a 2.474e-03 rms 3.61e-05 (j,k) (10,187) neither s +2.47e-03
+  n 12 shell 266 tau 0.0234 a 2.209e-03 rms 3.08e-05 (j,k) (226,61) neither s -2.21e-03
+  n 12 shell 286 tau 4.36e-06 a 2.176e-03 rms 2.57e-05 (j,k) (48,103) neither s -2.18e-03
+  n 12 shell 307 tau 1.48e-07 a 2.095e-03 rms 2.02e-05 (j,k) (164,107) neither s +2.10e-03
+  largest a per cycle 3.26e-02 1.81e-02 1.15e-02 6.91e-03 3.88e-03 3.85e-03 2.92e-03 4.93e-03 | gamma 0.56 0.63 0.60 0.56 0.99 0.76 1.69
+  shells with a > 1e-4 at the last cycle 119 | of all shells: median growth last/first 0.8766414101029417
+## new against old
+  n 5: shells new a > 1e-4: 120; of these new > 2 old: 0 [] largest ratio 1.38
+  n 6: shells new a > 1e-4: 121; of these new > 2 old: 5 [(323, 6.5e-08, 0.00161, 0.000537), (263, 0.065, 0.00291, 0.00109), (256, 0.93, 0.00371, 0.0016), (319, 8.4e-08, 0.0014, 0.00063), (328, 4e-08, 0.0012, 0.000575)] largest ratio 3.00
+  n 7: shells new a > 1e-4: 119; of these new > 2 old: 36 [(321, 7.4e-08, 0.00101, 0.000246), (327, 4.5e-08, 0.000952, 0.000238), (320, 7.9e-08, 0.000977, 0.000248), (323, 6.5e-08, 0.000952, 0.000249), (333, 1.5e-08, 0.000897, 0.000247), (319, 8.4e-08, 0.000911, 0.000253)] largest ratio 4.12
+  n 8: shells new a > 1e-4: 117; of these new > 2 old: 74 [(331, 2.5e-08, 0.00111, 0.000108), (330, 3e-08, 0.00116, 0.000114), (319, 8.4e-08, 0.00124, 0.000133), (320, 7.9e-08, 0.0012, 0.000129), (321, 7.4e-08, 0.00105, 0.000129), (335, 5e-09, 0.000813, 0.000112)] largest ratio 10.25
+  n 9: shells new a > 1e-4: 116; of these new > 2 old: 79 [(330, 3e-08, 0.00138, 5.48e-05), (335, 5e-09, 0.00125, 5.51e-05), (332, 2e-08, 0.00105, 5.57e-05), (331, 2.5e-08, 0.000994, 5.51e-05), (319, 8.4e-08, 0.00153, 8.51e-05), (286, 4.4e-06, 0.00229, 0.000152)] largest ratio 25.19
+  n 10: shells new a > 1e-4: 117; of these new > 2 old: 76 [(332, 2e-08, 0.00115, 3.52e-05), (335, 5e-09, 0.000929, 3.31e-05), (331, 2.5e-08, 0.000974, 3.57e-05), (330, 3e-08, 0.000926, 3.64e-05), (333, 1.5e-08, 0.00074, 3.46e-05), (321, 7.4e-08, 0.00114, 5.33e-05)] largest ratio 32.69
+  n 11: shells new a > 1e-4: 119; of these new > 2 old: 78 [(330, 3e-08, 0.000986, 2.52e-05), (324, 6e-08, 0.000939, 2.54e-05), (331, 2.5e-08, 0.000891, 2.41e-05), (333, 1.5e-08, 0.000791, 2.25e-05), (335, 5e-09, 0.000677, 1.99e-05), (334, 1e-08, 0.000719, 2.13e-05)] largest ratio 39.12
+  n 12: shells new a > 1e-4: 119; of these new > 2 old: 79 [(307, 1.5e-07, 0.0021, 5.22e-05), (332, 2e-08, 0.00113, 3.19e-05), (328, 4e-08, 0.00123, 3.56e-05), (322, 6.9e-08, 0.00131, 3.87e-05), (319, 8.4e-08, 0.0014, 4.39e-05), (323, 6.5e-08, 0.00113, 3.83e-05)] largest ratio 40.16
+  growth over the cycles in shells with a > 1e-4, last/first: old [0.029 0.15  1.354 2.096]
+  growth over the cycles in shells with a > 1e-4, last/first: new [0.03  0.46  1.142 2.096]

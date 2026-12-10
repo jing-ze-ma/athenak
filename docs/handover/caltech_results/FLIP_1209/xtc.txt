@@ -1,0 +1,13 @@
+scratch/jingze/prodc_1207/m35mms/log3 stages 146386 XT > 1e-2: 13.5 %, > 0.1: 1.2 %, max 2.66e+00 at cycle 116192
+groups/carnegie_poc/jingze/prodc_1207/m35mms/log stages 124703 XT > 1e-2: 56.3 %, > 0.1: 6.4 %, max 2.29e+00 at cycle 25234
+groups/carnegie_poc/jingze/prodc_1207/m35mms/log2 stages 83438 XT > 1e-2: 12.5 %, > 0.1: 1.0 %, max 2.92e+00 at cycle 71866
+groups/carnegie_poc/jingze/prodc_1207/t9l62/log stages 44531 XT > 1e-2: 72.7 %, > 0.1: 53.4 %, max 1.08e+01 at cycle 14352
+scratch/jingze/cand_1209/runs/bsg400_mean/log stages 805 XT > 1e-2: 8.9 %, > 0.1: 0.0 %, max 7.90e-02 at cycle 1
+scratch/jingze/cand2_1209/runs/m35_hydro/log stages 3758 XT > 1e-2: 20.0 %, > 0.1: 6.9 %, max 2.05e+00 at cycle 156805
+scratch/jingze/cand4_1209/runs/P_m/log stages 3758 XT > 1e-2: 25.1 %, > 0.1: 8.8 %, max 2.87e+00 at cycle 157671
+scratch/jingze/cand4_1209/runs/f6_D/log stages 3398 XT > 1e-2: 32.1 %, > 0.1: 11.9 %, max 2.33e+00 at cycle 159335
+scratch/jingze/cand4_1209/runs/lz_ring/log stages 3398 XT > 1e-2: 32.1 %, > 0.1: 11.9 %, max 2.33e+00 at cycle 159335
+scratch/jingze/cand4_1209/runs/tq2_a/log stages 400 XT > 1e-2: 53.2 %, > 0.1: 0.2 %, max 1.17e-01 at cycle 31889
+scratch/jingze/cand4_1209/runs/tq2_h/log stages 400 XT > 1e-2: 74.2 %, > 0.1: 7.5 %, max 5.03e-01 at cycle 31900
+scratch/jingze/cand4_1209/runs/seed/log stages 15 XT > 1e-2: 6.7 %, > 0.1: 0.0 %, max 6.15e-02 at cycle 1
+scratch/jingze/cand4_1209/runs/fr_m35zams_arithmetic/log stages 8 XT > 1e-2: 0.0 %, > 0.1: 0.0 %, max 4.25e-04 at cycle 2
