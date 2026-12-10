@@ -53,7 +53,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
                     !VET_VGD_SWEEP_SLAB;
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
-  constexpr int spe = 3;
+  const int spe = VetSegRule();
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
   // inner emission at the physical inner face (icut = 0): black sphere of flux F_in
   // (VetBcEmit: at a Marshak face)

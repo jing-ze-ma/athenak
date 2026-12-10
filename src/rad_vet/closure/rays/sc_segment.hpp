@@ -119,8 +119,11 @@ inline const F *ScClosureToDevice(const F &f, DvceArray1D<char> &buf) {
   std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
+// the sweeps' segment rule: 3, or 4 with env VET_SEG_RAMP (study switch)
+inline int VetSegRule() {return (std::getenv("VET_SEG_RAMP") != nullptr) ? 4 : 3;}
+
 // face source S_f of the split segment; emit: 0 split, 1 emit, 2 jump, 3 jump with
-// q = 1 (no S_uu given)
+// q = 1 (no S_uu given), 4 ramp: S linear in tau from u to 0, no other term
 KOKKOS_INLINE_FUNCTION
 Real VetSegFace(const Real iu, const Real su, const Real s0, const Real hu,
                 const Real h0, const int emit, const Real suu = -1.0) {
@@ -128,7 +131,7 @@ Real VetSegFace(const Real iu, const Real su, const Real s0, const Real hu,
   if (!(ht > 0.0)) {return su;}
   const Real gf = (s0 - su)/ht;
   Real g = gf;
-  if (hu > h0 && (!emit || su > s0)) {
+  if (emit != 4 && hu > h0 && (!emit || su > s0)) {
     const Real gb = su - iu;
     const Real mm = (gb*gf > 0.0) ? ((fabs(gb) < fabs(gf)) ? gb : gf) : 0.0;
     if (emit >= 2) {
@@ -165,7 +168,7 @@ Real VetSegSplit(const Real iu, const Real su, const Real s0, const Real hu,
   VetSegW(h0, ex0, w00, wu0);
   const Real ia = iu*exu + wuu*su + w0u*sf;
   if (ifc != nullptr) *ifc = ia;
-  if (emit >= 2 && h0 > hu && s0 > su) {
+  if (emit >= 2 && emit != 4 && h0 > hu && s0 > su) {
     // jump, own cell thicker and hotter: its side of the face keeps S_0 as far as it
     // is a plateau (q0, S_dd one cell downstream; mirror of VetSegFace's q)
     const Real q0 = (sdd > s0) ? fmax(1.0 - (sdd - s0)/(s0 - su), 0.0) : 1.0;
