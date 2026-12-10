@@ -510,7 +510,10 @@
               // none (-1): start from the upwind source
               Real ivu = ScUpwindI(st4, fI4, ok, all);
 #if !VET_VGD_SWEEP_SLAB
-              Real dvo = 0.0;   // the corners' shift
+              // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and the
+              // same mean; a shift cut at zero would add light)
+              Real dvo = 0.0, rso = 1.0;
+              auto mvo = [&](const Real v) {return (dvo < 0.0) ? v*rso : (v + dvo);};
               bool non = false;   // no corner of the wanted branch: all start from the foot
               if (ovf) {
                 // (donors in place: active ones straight from the slab)
@@ -540,11 +543,12 @@
                 non = crn && (ivu < 0.0);
                 for (int q = 0; non && q < 4; ++q) {ok[q] = true;}
                 dvo = xn - fmax(ivu, 0.0);
+                if (dvo < 0.0) {rso = xn/ivu;}
 #if VET_VGD_SHELL_PREFETCH == 1
-                iq0 = fmax(iq0 + dvo, 0.0);
-                iq1 = fmax(iq1 + dvo, 0.0);
-                iq2 = fmax(iq2 + dvo, 0.0);
-                iq3 = fmax(iq3 + dvo, 0.0);
+                iq0 = mvo(iq0);
+                iq1 = mvo(iq1);
+                iq2 = mvo(iq2);
+                iq3 = mvo(iq3);
 #endif
                 ivu = xn;
               }
@@ -572,8 +576,7 @@
 #if VET_VGD_SHELL_PREFETCH == 2
               // (only the upwind intensity reads the prefetch)
               auto fIs = [&](const int kk, const int jj) -> Real {
-                const Real v = non ? 0.0 : fIu(kk, jj);
-                return (dvo != 0.0) ? fmax(v + dvo, 0.0) : v;
+                return mvo(non ? 0.0 : fIu(kk, jj));
               };
 #else
               auto fIs = fI4;
