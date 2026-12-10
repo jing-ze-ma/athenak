@@ -129,6 +129,8 @@ struct ScOvBuild {
            DvceArray1D<int> &dl, int nd[2]);
   int nk, nc1, n, nx;
   double fill = 1.0;          // share of the (table, code) that the caller adds
+  double rim = 0.0;           // > 0: donors may be missing; rows not scaled to the sum 1,
+                              // no turned light for readers within sqrt(rim) radii of gu
   double worst = 0.0;         // a reader's |cover - 1| before its scaling
   int longest = 0;            // entries of a row
   int64_t ne = 0, rows = 0, fine = 0;   // entries; rows; those made with ScDd
