@@ -1,0 +1,17 @@
+HOLDCHK lines 32
+   HOLDCHK cycle 32553 t2s 2 pass 0 w fdfd3ecc2e98ecd2 g dbd17dc48b6e5258 m b6d00bd165b43140 o f6cb97f4ecd42de0 d e62e297ba4de508a x 629d47f763dc8dfe h 93eef9e77511a77a c 376bc4423ab27259
+   HOLDCHK cycle 32553 t2s 2 pass 1 w fdfd3ecc2e98ecd2 g 316fe3c9145d442d m b6d00bd165b43140 o 06f7269f1ced2212 d 459cc24f35708dea x 69424f7511c6e378 h b57c1505cd6f916c c 5ac4a73892a2bc89
+   HOLDCHK cycle 32553 t2s 2 pass 2 w fdfd3ecc2e98ecd2 g b99066b9f9489db4 m b6d00bd165b43140 o df1621972f13c05e d 459cc24f35708dea x 69424f7511c6e378 h b57c1505cd6f916c c 5ac4a73892a2bc89
+   HOLDCHK cycle 32553 t2s 2 pass 3 w fdfd3ecc2e98ecd2 g b99066b9f9489db4 m b6d00bd165b43140 o df1621972f13c05e d 459cc24f35708dea x 69424f7511c6e378 h b57c1505cd6f916c c 5ac4a73892a2bc89
+   HOLDCHK cycle 32553 t2s 3 pass 0 w fdfd3ecc2e98ecd2 g 73a318520cc09cad m 0b0ac8feb7f7c5ec o 93beb49ea7a78cb5 d c1b70a6706176421 x 14367c2886c36b9e h da09cf05078f5efe c d696ae4cfa39a244
+   HOLDCHK cycle 32553 t2s 3 pass 1 w fdfd3ecc2e98ecd2 g 186e1a588b4fada2 m 0b0ac8feb7f7c5ec o 5323e14bb25daca0 d c1b70a6706176421 x 14367c2886c36b9e h da09cf05078f5efe c d696ae4cfa39a244
+   HOLDCHK cycle 32553 t2s 3 pass 2 w fdfd3ecc2e98ecd2 g 39b3ebeea49ff999 m 0b0ac8feb7f7c5ec o 66c0fbf088fba7e9 d c1b70a6706176421 x 14367c2886c36b9e h da09cf05078f5efe c d696ae4cfa39a244
+   HOLDCHK cycle 32553 t2s 3 pass 3 w fdfd3ecc2e98ecd2 g 39b3ebeea49ff999 m 0b0ac8feb7f7c5ec o 66c0fbf088fba7e9 d c1b70a6706176421 x 14367c2886c36b9e h da09cf05078f5efe c d696ae4cfa39a244
+   HOLDCHK cycle 32554 t2s 2 pass 0 w 015c12f61216f13c g 73a7062bd3d0b36e m 2aa1d66940096678 o 8f6e963f5b8d3dec d 81dba7d77882f38c x 9ca363bed81df548 h aed419a7287673f6 c 522f56168da43e77
+   HOLDCHK cycle 32554 t2s 2 pass 1 w 015c12f61216f13c g c424ce4bf086256f m 2aa1d66940096678 o fd5639ff815807be d 677f5f8606e02aca x a8fc52eead925958 h 1e3307a21adc66d4 c dbddae393caaf602
+   HOLDCHK cycle 32554 t2s 2 pass 2 w 015c12f61216f13c g af79cb00e7c3d40b m 2aa1d66940096678 o 2e10b9475ca13025 d 677f5f8606e02aca x a8fc52eead925958 h 1e3307a21adc66d4 c dbddae393caaf602
+   HOLDCHK cycle 32554 t2s 2 pass 3 w 015c12f61216f13c g af79cb00e7c3d40b m 2aa1d66940096678 o 2e10b9475ca13025 d 677f5f8606e02aca x a8fc52eead925958 h 1e3307a21adc66d4 c dbddae393caaf602
+   HOLDCHK cycle 32554 t2s 3 pass 0 w 015c12f61216f13c g a999371bbf007559 m a7d2260201c098b0 o d8b916d286c710e8 d 3260a7df6dcce52a x ed99eb0df50bd434 h 1edd37e76eee187b c 23364064feea49d2
+   HOLDCHK cycle 32554 t2s 3 pass 1 w 015c12f61216f13c g b8b42f4d83dec98b m a7d2260201c098b0 o fccdf7272c1970c6 d 3260a7df6dcce52a x ed99eb0df50bd434 h 1edd37e76eee187b c 23364064feea49d2
+w per cycle: distinct values {'32553': (8, 1, 'fdfd3ecc2e98ecd2'), '32554': (8, 1, '015c12f61216f13c'), '32555': (8, 1, 'e220964a2caf52b9'), '32556': (8, 1, '9fb3342eb704fc72')}
+WSTEP lines 1 CW 0 RETRY 0 W9C HOLDS
