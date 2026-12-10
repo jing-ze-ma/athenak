@@ -728,24 +728,24 @@ void RhseColumnRest(Mesh *pm) {
   auto c = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rh_col);
   auto a = Kokkos::create_mirror_view(rh_rest);
   const Real gam = pmbp->phydro->peos->eos_data.gamma;
-  std::vector<Real> q(3*nr, 0.0);   // (sums of V, V (rho - rho0), M1)
+  std::vector<Real> q(3*nr);   // (sums of V, V (rho - rho0), M1)
+  repro::ReproVec rv(3*nr);    // (exact: any order of cells, MeshBlocks and ranks)
   for (int m = 0; m < pmbp->nmb_thispack; ++m) {
     const int i0 = nx1*pm->lloc_eachmb[pmbp->gids + m].lx1 - is;
     for (int k = indcs.ks; k <= indcs.ke; ++k) {
       for (int j = indcs.js; j <= indcs.je; ++j) {
         for (int i = is; i <= indcs.ie; ++i) {
           const Real dv = rh_xa ? v(m,k,j,i) : 1.0;
-          Real *p = &q[3*(i+i0)];
-          p[0] += dv;
-          p[1] += dv*(w(m,IDN,k,j,i) - c(m,0,i));
-          p[2] += dv*w(m,IDN,k,j,i)*w(m,IVX,k,j,i);
+          const int n = 3*(i+i0);
+          rv.Add(n, dv);
+          rv.Add(n+1, dv*(w(m,IDN,k,j,i) - c(m,0,i)));
+          rv.Add(n+2, dv*w(m,IDN,k,j,i)*w(m,IVX,k,j,i));
         }
       }
     }
   }
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, q.data(), 3*nr, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
+  rv.Merge();
+  for (int n = 0; n < 3*nr; ++n) q[n] = rv.Value(n);
   if (pm->ncycle == 1) {
     rh_sum = q;
     rh_sum.push_back(pm->time);
