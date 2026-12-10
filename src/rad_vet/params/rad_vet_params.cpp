@@ -491,11 +491,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // lz_return (read only when named): where the L_z goes that the thin share takes off
     // the cells' F_phi rows: ring (default) back into F_phi of its ring; star to all gas
-    // as one rigid rotation (lz_spin), for a star that does not rotate
+    // as one rigid rotation (lz_spin), for a star that does not rotate; ring_stream:
+    // ring, as light that also streams outward
     if (pin->DoesParameterExist("rad_vet","lz_return")) {
       const std::string lr = pin->GetString("rad_vet","lz_return");
-      if (lr != "ring" && lr != "star") RadVetFatal("<rad_vet>/lz_return = ring | star");
       cln_lzstar = (lr == "star");
+      cln_lzstream = (lr == "ring_stream");
+      if (lr != "ring" && !cln_lzstar && !cln_lzstream) {
+        RadVetFatal("<rad_vet>/lz_return = ring | star | ring_stream");
+      }
+      if (cln_lzstream && !pmy_pack->pmesh->use_spherical_polar) {
+        RadVetFatal("<rad_vet>/lz_return = ring_stream needs a spherical-polar mesh (a "
+                    "cubed sphere has no rings of one theta)");
+      }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves

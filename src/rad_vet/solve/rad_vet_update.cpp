@@ -658,7 +658,8 @@ void RadiationVet::WriteBack() {
   }
   if (lzb) {   // (the L_z ledger: the stage's L_z as its slope, then booked)
     // (the radiation's torque through the physical x1 faces sr a flux: Lz_rflx)
-    const Real sr = lzr ? SumCells(lzq) : 0.0, s = SumCells(lzw) - sr;
+    const Real sr = lzr ? SumCells(lzq) + (x.vzero ? 0.0 : cln_lztop) : 0.0;
+    const Real s = SumCells(lzw) - sr;
     if (slopes) (t2_solve == VET_T2S_STAGE1 ? cln_lzs2 : cln_lzs1) = s/h;
     if (slopes) cln_lzr[(t2_solve == VET_T2S_STAGE1) ? 2 : 1] = sr/h;
     LzBook(s, t2_solve == VET_T2S_STAGE2, sr);
