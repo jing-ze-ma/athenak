@@ -572,7 +572,8 @@ def t_advect_face_cs(c):
     sym: FOFC marks some seam faces on one panel only; one cycle of that shell, all of it
     about (1, 1, 0), against itself after half a turn about that axis, which swaps panels:
     the largest difference of E (mean 6e-4; two slips at such a face 2.9e-2, the lower
-    panel's on both sides 2.1e-2)."""
+    panel's on both sides 2.1e-2).  scal: fofc1 with 10 scalars is the same gas (their
+    fluxes move the hydro's arrays in the scratch arena: no overlap with the solver's)."""
     key, m = {'rad_vet/advect_face': 'hydro'}, {'mesh/nx2': 16, 'mesh/nx3': 16}
     mb = {'meshblock/nx2': 16, 'meshblock/nx3': 16}
     fo = {'time/nlim': 6, 'hydro/fofc': 'true', 'hydro/dfloor': 0.9,
@@ -583,8 +584,14 @@ def t_advect_face_cs(c):
     t, seam, inside = cs_turn(c, cs, 'turn', key)
     d = c.runs([(cs, 'fofc1', dict(fo, **dict(key, **m, **mb)), {}),
                 (cs, 'fofc4', dict(fo, **dict(key, **m)), {}),
-                (cs, 'sym', dict(fo, **dict(key, **m, **mb, **CS_SYM)), {})])
+                (cs, 'sym', dict(fo, **dict(key, **m, **mb, **CS_SYM)), {}),
+                (cs, 'scal', dict(fo, **dict(key, **m, **mb, **{'hydro/nscalars': 10})),
+                 {})])
+    a, b = [[np.stack([q[1][v] for q in vett.read_blocks(vett.bins(x, w)[-1])])
+             for w, v in (('hydro_u', 'dens'), ('hydro_u', 'ener'), ('vet', 'vet_e'))]
+            for x in (d[0], d[3])]
     out = dict(seam=seam, inside=inside, sym=half_turn(d[2]),
+               maxdiff_scal=max(float(np.abs(p/q - 1.0).max()) for p, q in zip(a, b)),
                maxdiff_fofc=vett.compare_dirs(d[0], d[1], last_only=True)[1])
     out.update({k + '_fofc': v for k, v in am_budget(d[1], 'cs').items() if k in
                 ('dE', 'dLz')})

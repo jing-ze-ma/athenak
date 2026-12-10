@@ -20,6 +20,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "utils/scratch_view.hpp"
 
 namespace radvet {
 
@@ -42,7 +43,12 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
   SolveArgs x = MakeArgs();
   const bool cub = x.cub, arr = fa.size() > 0;
   const int v0 = cub ? 0 : CLW_L, nf = x.nf;
-  const WorkVec v = cub ? WorkVec(cln_vf) : cln_w;
+  auto vf = cln_vf;
+  if (arr) {   // (a hydro stage: its arrays, fa too, may lie over cln_vf in the arena)
+    vf = ScratchView<DvceArray5D<Real>>("cln_slipv", nmb1 + 1, 3, fa.extent_int(2),
+                                        fa.extent_int(3), fa.extent_int(4));
+  }
+  const WorkVec v = cub ? WorkVec(vf) : cln_w;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
   auto nb = pmy_pack->pmb->nghbr.d_view;
   // (layered mesh: an interface face is matched by LayerBV::FixFlux, not tied)
@@ -61,7 +67,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
     }
   });
   if (cub) {
-    GhostFill(cln_vf, 0, 3*nc, true, 0, 1);
+    GhostFill(vf, 0, 3*nc, true, 0, 1);
   } else {
     GhostFill(cln_w, CLW_L, 3*nc, 0, 1);
   }

@@ -148,7 +148,7 @@
   "_about": "advect_face = hydro on the cubed sphere: E and the mass see the same divergence at the seams of a turning shell (mean: seam 0.13); first-order faces, one slip at a seam face whatever the panel numbers (sym), block layout, energy and L_z",
   "max": {"seam": 0.03, "inside": 0.03, "sym": 5e-3, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
   "min": {"fo_fofc": 1},
-  "equal": {"maxdiff_fofc": 0.0, "warnings": 0}
+  "equal": {"maxdiff_scal": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "layer_face": {
   "_about": "advect_face = hydro at a 2:1 layer interface: E moves with the velocity of the mass flux (two kinds of ghost velocity: dS 1.3e-2); ranks, restart, retry, conservation",
