@@ -88,6 +88,8 @@ void RadiationVet::FaceCoefficients() {
   };
 
   const bool foar = cln_foar;   // (face_opacity_x1)
+  auto phq = cln_phic;
+  const bool prb = phq.extent_int(1) > 3;   // STUDY (PF_PROBE): the terms of ThinG
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -108,6 +110,11 @@ void RadiationVet::FaceCoefficients() {
       Real ur[3], ul[3];
       shift(m, k, j, i, ur);
       shift(m, kl, jl, il, ul);
+      if (prb && dir == 0 && i <= ie) {
+        for (int a = 0; a < 3; ++a) phq(m,27+a,k,j,i) = ur[a];
+        phq(m,30,k,j,i) = px->cs(m,CLN_C1,k,j,i);
+        phq(m,31,k,j,i) = px->op(m,VET_OP_P,k,j,i)/px->op(m,VET_OP_T,k,j,i);
+      }
       const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, ur),
                            ThinG(*px, dir, m, k, j, i, kl, jl, il, ul));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
