@@ -371,7 +371,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   const int w = vgd_w;
   auto mr_ = vgd_mrt.a;   // (sph; the cubed sphere keeps vgd_mr over its band)
   auto mc_ = vgd_mr;
-  const bool csg = vgd_csg;
+  const bool csg = vgd_csg, ovl = (vgd_ov != nullptr) && !csg;
   auto cs_ = vray_cs;
   auto bv_ = vray_bf;   // (the gas's beta: S Gamma^-4 of direction q, ScGam4)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
@@ -396,9 +396,22 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       const int k = ks + t/nx2, j = js + t % nx2;
       const bool st = ib && ro(2*m,0) != 0 &&
           !ScInward(csg ? mc_(m,w + t/nx2,w + t % nx2,q) : mr_(m,t/nx2,t % nx2,q));
-      t_(m,qq,ks + tc/nx2,js + tc % nx2,isrc) = !st ? f*b_(m,q*nk + t) :
-                          ((ro(2*m,0) == 2) ? -1.0 : exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc,
-                                                 dir_(q,0), dir_(q,1), dir_(q,2)));
+      Real &to = t_(m,qq,ks + tc/nx2,js + tc % nx2,isrc);
+      // (ray_foot = overlap: the nearest direction swept inward; a theta wall's mix,
+      // picked by the receiver's cells, can read it)
+      if (st && ovl) {
+        int qn = q;
+        Real best = -2.0;
+        for (int r = 0; r < nv; ++r) {
+          const Real c = dir_(q,0)*dir_(r,0) + dir_(q,1)*dir_(r,1) + dir_(q,2)*dir_(r,2);
+          if (c > best + 1.0e-12 && ScInward(mr_(m,t/nx2,t % nx2,r))) {best = c; qn = r;}
+        }
+        to = b_(m,qn*nk + t);
+        return;
+      }
+      to = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
+           exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1),
+                                         dir_(q,2)));
     });
     pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
     par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
