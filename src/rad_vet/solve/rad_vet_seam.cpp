@@ -98,17 +98,23 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1,
 void RadiationVet::CsLateralStress(const int e) {
   if (!pmy_pack->pmesh->multi_d) return;
   SolveArgs x = MakeArgs();
-  // STUDY: environment VET_WALL_NOJUMP = 1: no jump of P_r,theta across a spherical
-  // wedge's periodic theta walls (the wall rows' x1 faces only)
-  static const bool nojump = [] {
+  // STUDY: environment VET_WALL_NOJUMP, P_r,theta's difference across a spherical wedge's
+  // periodic theta walls (the wall rows' x1 faces only) = 1: zero; = 2: the one between
+  // the next two rows inward, so the wall row has its neighbour's centred gradient
+  static const int nojump = [this] {
     const char *s = std::getenv("VET_WALL_NOJUMP");
-    const bool on = (s != nullptr && std::atoi(s) == 1);
-    if (on && global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> STUDY: VET_WALL_NOJUMP on" << std::endl;
+    const int v = (s != nullptr) ? std::atoi(s) : 0;
+    if (v < 0 || v > 2 || (v == 2 && pmy_pack->pmesh->mb_indcs.nx2 < 3)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "VET_WALL_NOJUMP is 0, 1 or 2 (2: MeshBlocks of >= 3 theta rows)" << std::endl;
+      std::exit(EXIT_FAILURE);
     }
-    return on;
+    if (v > 0 && global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> STUDY: VET_WALL_NOJUMP on, " << v << std::endl;
+    }
+    return v;
   }();
-  const bool nj = nojump;
+  const int nj = nojump;
   // the sums' array and first slot (off the cubed sphere cln_yl, x.yl)
   const bool cub = pmy_pack->pmesh->use_cubed_sphere, wl = (CLW_L < cln_w.ns);
   auto ya = !cub ? cln_yl : (wl ? cln_w.s : cln_w.o);
@@ -140,8 +146,11 @@ void RadiationVet::CsLateralStress(const int e) {
             dp[n] = x.cs(m,CLN_D11+n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
                     p0[n];
           }
-          if (nj && x.sph && q == 1 && j == ((s > 0) ? x.je : x.js) &&
-              x.mbc(m,2 + (s > 0)) == BoundaryFlag::periodic) {dp[3] = 0.0;}
+          if (nj > 0 && x.sph && q == 1 && j == ((s > 0) ? x.je : x.js) &&
+              x.mbc(m,2 + (s > 0)) == BoundaryFlag::periodic) {
+            dp[3] = (nj == 1) ? 0.0 : x.cs(m,CLN_D11+3,k,j-s,i)*x.w(m,e,k,j-s,i) -
+                                      x.cs(m,CLN_D11+3,k,j-2*s,i)*x.w(m,e,k,j-2*s,i);
+          }
           for (int c = 0; c < 3; ++c) nf[c] = NumFaceDirs(x, c, q, m, kf, jf, iff);
           for (int b = 0; b < 3; ++b) {
             for (int c = 0; c < 3; ++c) y[b] += a*nf[c]*dp[(b == c) ? b : 2 + b + c];
