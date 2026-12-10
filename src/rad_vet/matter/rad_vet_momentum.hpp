@@ -425,6 +425,20 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
   const Real e = ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0)*exp(-tg[u]);
   const Real ga = (tg[2+u] - 1.0)*fr;
+  if (x.rsw > 0 && x.rld && !(dir == 0 && x.geo)) {
+    const Real sl = (x.cs(m,CLN_HP+dir,kl,jl,il) - x.cs(m,CLN_HM+dir,kl,jl,il))*jrl;
+    const Real sr = (x.cs(m,CLN_HP+dir,k,j,i) - x.cs(m,CLN_HM+dir,k,j,i))*jrr;
+    const Real sm = fmax(tg[2]*sl, tg[3]*sr);
+    const Real q = !(sm > 0.0) ? 0.0 : fmin(fmax(fr/sm, -1.0), 1.0);
+    const Real pl = (x.rsw & 2) ? 0.5*(1.0 + q) : 1.0 - u, pr = 1.0 - pl;
+    const Real e0 = (x.rsw & 1) ? ((sm > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/sm, 1.0) : 0.0)
+                                : ((hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0);
+    const Real e1 = e0*(pl*exp(-tg[0]) + pr*exp(-tg[1]));
+    const Real f1 = (1.0 - e1)*(wl*hl + wr*hr) + e1*(fr + ga);
+    const Real b1 = pl*SQR(expm1(-tg[0]))*exp(-tg[1]) + pr*SQR(expm1(-tg[1]))*exp(-tg[0]);
+    return f1 + b1*(tg[2]*x.cs(m,CLN_HP+dir,kl,jl,il)*jrl +
+                    tg[3]*x.cs(m,CLN_HM+dir,k,j,i)*jrr - f1);
+  }
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);

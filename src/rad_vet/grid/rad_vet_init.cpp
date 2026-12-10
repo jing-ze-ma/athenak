@@ -282,6 +282,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.geo = x.sph || x.cub || x.str1;
   x.pld = cln_pld || !(x.sph || x.cub);   // (face_average)
   x.rld = cln_rld;
+  static const int pfrw = std::getenv("PF_RW") ? atoi(std::getenv("PF_RW")) : 0;
+  x.rsw = pfrw;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.ys = !x.cub && cln_ysum;
   x.lwb = x.cub && cln_latwb;
