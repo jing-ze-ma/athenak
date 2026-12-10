@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <type_traits>
 #include <vector>
@@ -412,11 +413,12 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
     DvceArray4D<Real> rb;
     HrRingSums(pmy_pack, x.cub, rg, rb, tq, !diag);
+    const bool frg = std::getenv("FPHI_NORING") == nullptr;   // STUDY: no return
     par_for("cln_hrrc", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
     KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
       const int k = ks + kr, j = js + jr, i = is + ir, jb = x.cub ? 0 : jr;
       const Real s1 = rb(m,1,jb,ir);
-      const Real d = (s1 > 0.0) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
+      const Real d = (s1 > 0.0 && frg) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
       Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
       if (x.cub) CsFrame(x, m, k, j, i, qf);
       if (prb) phq(m,32,k,j,i) = -d;   // (what the ring adds to F_phi)
@@ -495,6 +497,10 @@ Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
   });
   const Real l = DbgReject(state ? 10 : 0) ? sqrt(4.0e-6*s[0]*s[1]) : lz;
   const Real dom = l/s[0], er = 0.5*l*dom/s[1], emax = cln_lzstar ? 1.0e-8 : 1.0e-6;
+  if (std::getenv("LZTURN") && global_variable::my_rank == 0) {   // STUDY
+    std::printf("LZTURN %s cyc %d t2s %d X %.6e vtop %.6e er %.6e\n", state ? "st" : "wb",
+                pmy_pack->pmesh->ncycle, t2_solve, l, dom*pmy_pack->pmesh->mesh_size.x1max, er);
+  }
   if (!(er >= 0.0 && er <= emax)) {
     cln_wbrej = 11;
     cln_wbres = er;
