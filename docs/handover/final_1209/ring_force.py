@@ -83,18 +83,24 @@ for i in range(n1):
     up = d > 2*df   # (gas above the floor: DflMomentum damps v_theta, not v_phi, at it)
     m = [rms((up*v[q]).sum(b)/np.maximum(up.sum(b), 1)) for q, b in ((2, 0), (1, 1))]
     gp, gt = u*rp, u*rt
+    b = np.zeros(d.shape[1], bool)   # (the two theta rows at each wall; est: the fit's)
+    b[[0, 1, -2, -1]] = True
+    n4 = len(b)//4
+    rows = [rms(q[:, j]) for q in (gp, u*fit(y[1], w, 0)) for j in (b, np.s_[n4:-n4])]
     out.append((w.mean(), rms(gp), rms(gt), np.percentile(abs(gp), 99), rms(u*fc[2]),
                 rms(u*fc[1]), (u*fc[0]).mean(), rms(rp)/rms(fc[2]), rms(rt)/rms(fc[1]),
                 rms(fc[2].mean(0)), rms(fc[1].mean(1)), rms(v[2].mean(0)),
                 rms(v[1].mean(1)), rms((d*v[2]).mean(0)/d.mean(0)),
                 rms((d*v[1]).mean(1)/d.mean(1)), rms(v[2]), rms(v[1]), d.min(), np.median(d),
-                (d <= 1.001*df).mean(), cut, est, z, m[0]/m[1], rms(gp[up]) if up.any() else 0.))
+                (d <= 1.001*df).mean(), cut, est, z, m[0]/m[1], rms(gp[up]) if up.any() else 0.,
+                *rows))
 tau = np.cumsum((cm*np.diff(rf))[::-1])[::-1]
 print('%s cycle %d time %.6e' % (a.dump, h['cycle'], h['time']))
 print('shell tau w | force % of g: ring phi, theta control, phi p99 | lateral phi, theta, radial '
       '| fit/F phi theta | meanF phi/theta | mean v phi, theta, ratio, mass-w ratio | rms v phi, theta | rho min, median, share at '
       'dfloor | cut | force phi by the fit | '
-      'misfit to w R d | above 2 dfloor: v ratio, force ring phi')
+      'misfit to w R d | above 2 dfloor: v ratio, force ring phi | '
+      'force ring phi by theta row: 2 + 2 wall rows, middle half; the same by the fit')
 print('ring term: %s' % ('EXACT (probe)' if a.h else 'ESTIMATE (fit)'))
 bad = [[], []]
 for i in np.where((tau > .01) & (tau < 100))[0]:
@@ -104,7 +110,7 @@ for i in np.where((tau > .01) & (tau < 100))[0]:
         if no:
             bad[k].append(i)
     print('%4d %8.3g %.3f | %7.3f %7.3f %7.3f | %7.3f %7.3f %7.2f | %.2f %.2f | %.2f | '
-          '%.2e %.2e %.2f %.2f | %.2e %.2e | %.1e %.1e %.3f | %d | %.3f | %.1e | %.2f %.3f' % ((i, tau[i]) + o[:9] + (
+          '%.2e %.2e %.2f %.2f | %.2e %.2e | %.1e %.1e %.3f | %d | %.3f | %.1e | %.2f %.3f | %.3f %.3f %.3f %.3f' % ((i, tau[i]) + o[:9] + (
               o[9]/o[10], o[11], o[12], o[11]/o[12], o[13]/o[14], o[15], o[16]) + o[17:]))
 for k in (0, 1):
     print('shells over the rule, %s: %d %s' % (('force', 'v')[k], len(bad[k]), bad[k]))
