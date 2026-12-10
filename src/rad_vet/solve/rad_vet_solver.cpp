@@ -39,6 +39,8 @@ namespace radvet {
 //! their ghosts filled first
 
 void RadiationVet::FaceCoefficients(const bool fop) {
+  HoldOut();   // (STUDY)
+  HoldIn(true);
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;

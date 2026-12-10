@@ -754,6 +754,15 @@ class RadiationVet {
   Real cln_tc = -1.0e300;       // time of the closure build
   Real cln_dtb = 0.0;           // dt of the closure build
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
+  // STUDY, never merge: HOLD (rad_vet_closure.cpp)
+  void HoldOut();
+  void HoldIn(const bool op);
+  void HoldVar(const int id, const DvceArray5D<Real> &a, const int n);
+  bool hld_in = false, hld_done = false;
+  int hld_c = 0;
+  std::vector<int> hld_n;
+  std::vector<DvceArray4D<Real>> hld_r;
+  DvceArray5D<Real> hld_t;
   bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
   DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
   DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)

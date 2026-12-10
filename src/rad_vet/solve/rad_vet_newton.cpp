@@ -699,6 +699,7 @@ void RadiationVet::FaceBracket() {
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
     });
   }
+  HoldIn(false);   // (STUDY)
 }
 
 //----------------------------------------------------------------------------------------
