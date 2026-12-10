@@ -925,6 +925,13 @@ void RadiationVet::SolveEnd(SolvePass &p) {
   if (!p.converged) {
     p.nit = -std::abs(p.nit) - 1;
   }
+  // its rays were not finite (RaysBad): as an unconverged solve; no dt_retry: the end
+  if (cln_raybad) {
+    if (!dtr_on && !p.t2stage && !cln_insteady) RadVetFatal("the rays are not finite");
+    if (p.nit >= 0) p.nit = -p.nit - 1;
+    p.dnl = std::numeric_limits<Real>::infinity();
+    cln_raybad = false;
+  }
 
   // positivity of the solution: E < 0 beyond 10 tol max|B|, CountUnrealizable's R1
   // (WriteBack raises those within it to zero, counted)

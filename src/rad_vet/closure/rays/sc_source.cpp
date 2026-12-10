@@ -112,7 +112,7 @@ void RadiationVet::VetRayInit() {
   Kokkos::realloc(vray_cs, nmb, 2, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
   Kokkos::realloc(vray_cs_c, nmb, 2, 1, 1, 1);
-  Kokkos::realloc(vray_cnt, 2);
+  Kokkos::realloc(vray_cnt, 3);
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
   pbval_vs->InitializeBuffers(2);
@@ -161,7 +161,6 @@ void RadiationVet::VetRayBeta() {
   auto uh = FluidRef::Get(pmy_pack).u0;
   auto cnt = vray_cnt;
   const Real ic = 1.0/c_light;
-  // (a NaN of a discarded attempt would hide every later |beta| >= 1/2)
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 1), 0.0);
   par_for("cln_thinbeta", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -174,8 +173,9 @@ void RadiationVet::VetRayBeta() {
       bv(m,c,k,j,i) = b*ic/uh(m,IDN,k,j,i);
       b2 += SQR(bv(m,c,k,j,i));
     }
-    // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run
-    if (!(b2 < 0.25)) {Kokkos::atomic_max(&cnt(1), b2);}
+    // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run (a
+    // NaN: VetRaySource)
+    if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(1), b2);}
   });
   if (pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillCC(vray_bf, nullptr, -1, nullptr, 0, -1, false);
@@ -185,7 +185,7 @@ void RadiationVet::VetRayBeta() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySource
 //! \brief source of a vet_gd build: ln chi, ln S of every active cell, their ghosts and
-//! the ray cut
+//! the ray cut; an input or S that is not finite is marked (ScPost), not floored
 
 void RadiationVet::VetRaySource() {
   Mesh *pm = pmy_pack->pmesh;
@@ -210,10 +210,14 @@ void RadiationVet::VetRaySource() {
   SolveArgs x = MakeArgs();
   const Real ic = 1.0/c_light;
   const bool opac_zero_ = opac_zero;
+  auto cnt = vray_cnt;
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
+  const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
+    Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {
       Real fx[3] = {0.0, 0.0, 0.0}, f[3][3];
       if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
@@ -231,6 +235,7 @@ void RadiationVet::VetRaySource() {
       }
       // E' = E - 2 beta.F/c with F realisable (|F| <= c E), as sb's clamp: E' > 0 (no
       // opacity: no emission, S stays E as the static rays')
+      z += bf;
       if (f2 > e*e) {bf *= e/sqrt(f2);}
       if (!opac_zero_) {e -= 2.0*bf;}
     }
@@ -238,6 +243,7 @@ void RadiationVet::VetRaySource() {
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
       Real t2 = tg*tg;
+      z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       Real eth = fmin(opac_(m,VET_OP_P,k,j,i)/chi, 1.0);
       // chi S = kP a T^4 + (chi_T - kE) E' (Ma et al. 2025): the absorbed share of E' is
       // kE's (the difference 0 where kE = kP, as for the tables)
@@ -251,6 +257,9 @@ void RadiationVet::VetRaySource() {
     }
     cs_(m,0,k,j,i) = log(chi);
     cs_(m,1,k,j,i) = log(fmax(s, 1.0e-300));
+    if (!Kokkos::isfinite(z + s)) {
+      Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
+    }
   });
   VetRaySourceEnd();
 }

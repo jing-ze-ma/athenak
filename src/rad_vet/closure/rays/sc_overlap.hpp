@@ -13,6 +13,7 @@
 
 #include "athena.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
 //! where a donor's cell or neighbour (kk, jj) of block m is read: at (b, k, j).  ScOvFoot
@@ -125,9 +126,14 @@ struct ScOvK {
   Real Foot(const int c0, const int m, const int i) const {
     Real x = cf(m,i,0)*Sum(c0 + na(m,i,0));
     if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1));}
-    return fmax(x, 0.0);   // (a sum of terms >= 0 up to the last bit)
+    return ScPos(x);   // (a sum of terms >= 0 up to the last bit)
   }
 };
+
+//! the checks' maximum: a NaN stays
+inline double ScOvMax(const double a, const double b) {
+  return (a != a || b <= a) ? a : b;
+}
 
 //! are a table's donors read in full?  (The readers' cover can't show a lost donor:
 //! turned light fills its place.)  Add takes the donors in any portions, End prints and

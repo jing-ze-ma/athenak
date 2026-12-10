@@ -147,7 +147,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     (void) StageTimers(pdrive, 1);
     if (cln_nfail + cln_nneg > nf) {
       copy(false);
-      dtr_fail = false;
+      dtr_fail = cln_raybad = false;
       cln_have_n = cln_have_c = false;
       if (global_variable::my_rank == 0) {
         std::printf("<rad_vet> clean_init steady pass %d: solve failed or E < 0 at %.0e "

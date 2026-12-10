@@ -171,12 +171,13 @@ void ScOvFull::Add(std::vector<double> &got, std::vector<double> &area,
   for (size_t g = 0; g < n; ++g) {
     const double e = fabs(got[g] - area[g]);
     double s = 0.0;
-    for (size_t q = n + g; q < got.size(); q += n) {s = fmax(s, fabs(got[q]));}
-    const bool all = (area[g] > 0.0 && e < 1.0e-12*area[g] && s <= 1.0e-13*cell);
-    nd += (area[g] > 0.0);
+    for (size_t q = n + g; q < got.size(); q += n) {s = ScOvMax(s, fabs(got[q]));}
+    const bool don = !(area[g] <= 0.0);   // (NaN: a donor, not in full)
+    const bool all = (don && e < 1.0e-12*area[g] && s <= 1.0e-13*cell);
+    nd += don;
     full += all;
     ok[g] = ok[g] && all;
-    if (!(area[g] > 0.0) || !(in.empty() || in[g])) {continue;}
+    if (!don || !(in.empty() || in[g])) {continue;}
     ++far;
     lost += !all;
     worst = fmax(worst, e/area[g]);
@@ -1033,22 +1034,22 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       for (int d = 0; d < n; ++d) {
         const double *b = &S[((cl*n1 + l)*4)*n + d];
         for (int a = 0; a < 4; ++a) {s[a] += dh(d,3)*b[a*n];}
-        if (!(b[0] > 0.0)) {continue;}
+        if (b[0] <= 0.0) {continue;}
         const double e = fabs(b[n]/b[0] - 1.0);
-        wd[cl] = fmax(wd[cl], e);
+        wd[cl] = ScOvMax(wd[cl], e);
         ++np;
         if (x) {
-          wi = fmax(wi, e);
+          wi = ScOvMax(wi, e);
           ++ni;
         }
       }
       for (int a = 0; a < (x ? 2 : 0); ++a) {si[a] += s[2*a];}
-      ws[cl] = fmax(ws[cl], fabs(s[3]/s[2] - 1.0));
+      ws[cl] = ScOvMax(ws[cl], fabs(s[3]/s[2] - 1.0));
       sh[cl] += s[0]/s[2]/(n1 - 2 - vray_icut);
       dl += (cl ? 1.0 : -1.0)*(s[3] - s[2]);
       lt += (cl ? 1.0 : -1.0)*s[2];
     }
-    wl = fmax(wl, fabs(dl/lt));
+    wl = ScOvMax(wl, fabs(dl/lt));
   }
   std::cout << "CLEAN FOOT light per (shell, direction) in | out " << wd[0] << " | "
             << wd[1] << " (" << np << " pairs, " << sh[0] << " | " << sh[1]

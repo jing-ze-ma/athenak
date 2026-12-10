@@ -129,7 +129,7 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   };
   Real ex, w0, wu;
   VetSegW(ch0*ds, ex, w0, wu);
-  const Real bv = fmax(acc.Interp(ib), 0.0) + bad;
+  const Real bv = ScPos(acc.Interp(ib)) + bad;
   if (ifc != nullptr) {*ifc = bv;}
   const Real qv = acc.Interp(sbt);
   return bv*ex + wu*qv + w0*s0;
@@ -203,7 +203,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     const Real e1 = exp(-chu*(zr - zf)), e2 = exp(-lind(0)*2.0*zf);
     const Real e3 = exp(-ch0*(zr - zf));
     const Real ia = ((ivu < 0.0) ? su : ivu)*e1 + su*(1.0 - e1);
-    return fmax((ia*e2 + lind(1)*(1.0 - e2))*e3 + s0*(1.0 - e3), 0.0);
+    return ScPos((ia*e2 + lind(1)*(1.0 - e2))*e3 + s0*(1.0 - e3));
   }
   const Real fe = (vim == 3) ? ScEdgeShare(acc, fC, iu) : ((vim == 2) ? 1.0 : 0.0);
   Real vc = 0.0, fcc = 0.0;
@@ -231,7 +231,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       vs += we*vq;
       fs += we*fq;
     }
-    vc = fmax(vs/ws, 0.0);
+    vc = ScPos(vs/ws);
     fcc = fs/ws;
     if (fe == 1.0) {
       if (ifc != nullptr) {*ifc = fcc;}
@@ -243,15 +243,15 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     const Real suu = hu2 ? exp(acc.Interp([&](const int kk, const int jj) {
       return fC(1, kk, jj, iuu);
     }))*gs : -1.0;
-    v = fmax(VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, s0,
-                         chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd), 0.0);
+    v = ScPos(VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, s0,
+                          chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd));
   } else {
     Real ex, w0, wu;
     VetSegW(0.5*(chu + ch0)*ds, ex, w0, wu);
     if (ifc != nullptr) {
       *ifc = VetSegFaceI((ivu < 0.0) ? su : ivu, su, s0, chu*(ds - dso), ch0*dso, 0);
     }
-    v = fmax(((ivu < 0.0) ? su : ivu)*ex + wu*su + w0*s0, 0.0);
+    v = ScPos(((ivu < 0.0) ? su : ivu)*ex + wu*su + w0*s0);
   }
   if (fe > 0.0) {
     if (ifc != nullptr) {*ifc = (1.0 - fe)*(*ifc) + fe*fcc;}

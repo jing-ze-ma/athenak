@@ -133,12 +133,15 @@ void RadiationVet::ScPost() {
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);
   // all ranks: the reads beyond the band, clamped and counted (sweep exactness), and the
-  // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta)
-  Real all[2] = {vray_nclamp, vgd_pin_cnt(1)};
+  // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta); inputs not finite
+  Real all[3] = {vray_nclamp, vgd_pin_cnt(1), vgd_pin_cnt(2)};
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, all, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, all, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   vgd_nclamp_all = all[0];
+  if (all[2] > 0.0) {
+    RaysBad(static_cast<int>(vgd_pin_cnt(2)), "chi, E, F, T, beta or S");
+  }
   if (all[1] > 0.0) {
     ScFatal("the gas moves at |v|/c >= 1/2 somewhere (the ranks' largest beta^2 "
             "summed: " + std::to_string(all[1]) + "): the rays' O(v/c) source (chi "

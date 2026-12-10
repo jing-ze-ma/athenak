@@ -902,7 +902,12 @@ class RadiationVet {
   void VetRayBeta();           // vray_bf from the step's start state (SolveBegin)
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;
-  DvceArray1D<Real> vray_cnt;  // lateral reads clamped; the step's max beta^2 >= 1/4
+  // lateral reads clamped; the step's max beta^2 >= 1/4; a cell (+ 1) of the build whose
+  // chi, E, S or beta is not finite
+  DvceArray1D<Real> vray_cnt;
+  bool cln_raybad = false;   // ray builds not finite since the last solve's end: it fails
+  void RaysBad(const int c, const char *what);
+  Real CellsWithoutRays();
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
   void VetRaySource();   // ln chi, ln S of a build
 
@@ -1630,7 +1635,7 @@ class RadiationVet {
       const int it = i - b, jt = j - wb, kt = k - wb;
       const int ms = s(m);
       Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
-      if (!(g >= 0.0)) g = s0;   // not swept at the last accept: S
+      if (g < 0.0) g = s0;   // not swept at the last accept: S
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
   };

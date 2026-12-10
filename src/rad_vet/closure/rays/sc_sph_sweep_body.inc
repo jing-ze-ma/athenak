@@ -349,12 +349,11 @@
               const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
-                iv = fmax(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe),
-                          0.0);
+                iv = ScPos(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe));
               } else {
                 Real ex, w0, wu;
                 VetSegW(0.5*(chx + ch0)*dsx, ex, w0, wu);
-                iv = fmax(wu*sx + w0*s0, 0.0);
+                iv = ScPos(wu*sx + w0*s0);
               }
               bdone = true;
             }
@@ -365,7 +364,7 @@
               // vet_gd_inner = emit: boundary emission at the inner-face point; x1
               // periodic first pass: the face S
 #if VET_VGD_SWEEP_SLAB
-              const Real ie0 = psrc ? fmax(1.5*s0 - 0.5*exp(csx(m,1,k,j,i+1))*gs, 0.0)
+              const Real ie0 = psrc ? ScPos(1.5*s0 - 0.5*exp(csx(m,1,k,j,i+1))*gs)
                                     : iemit;
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), bfc, cx1f(m,i), cx1v(m,i),
@@ -532,7 +531,7 @@
               if (ovf) {
                 const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, m,
                                           i);
-                dvo = xn - fmax(ivu, 0.0);
+                dvo = xn - ScPos(ivu);
                 if (dvo < 0.0) {rso = xn/ivu;}
                 for (int q = 0; q < 4; ++q) {ok[q] = ok[q] || noc;}
                 ivu = xn;
@@ -550,7 +549,7 @@
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, &fc, gc, gs);
               // x1: the intensity where the segment crosses the face
-              gq[1] = dir_(d,3)*nx*fmax(fc, 0.0);
+              gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else
 #if VET_VGD_SHELL_PREFETCH == 2
               auto &fIg = fIu;   // (only the upwind intensity reads the prefetch)

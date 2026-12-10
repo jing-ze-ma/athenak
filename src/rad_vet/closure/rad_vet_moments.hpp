@@ -21,7 +21,7 @@ namespace radvet {
 //! \fn void StoreMoments
 //! \brief a cell's closure from its ray moments q (CLN_*, not normalised): D = K/J,
 //! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..), C1 = <|I - S|>/J; J = 0: isotropic,
-//! marked for the fill
+//! marked for the fill; a moment that is not finite: J and the mark NaN (ClosureFill)
 
 KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
@@ -29,7 +29,10 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const int i, const int kb, const int nq = CLN_N) {
   // nq = CLN_NQ: q also holds the cs k- rows; a layout without k+ slots: see InitArrays
   const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
-  if (q[CLN_J] > 0.0) {
+  Real t = 0.0;   // (not the face sums: 0/0 at a pole's face of area 0)
+  for (int n = 0; n < nq; ++n) t += CellMoment(n, kb) ? q[n] : 0.0;
+  const bool fin = Kokkos::isfinite(t);
+  if (q[CLN_J] > 0.0 && fin) {
     const Real ij = 1.0/q[CLN_J];
     for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = q[CLN_D11+a]*ij;
     for (int a = 0; a < 3; ++a) {
@@ -51,8 +54,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,kb+a,k,j,i) = ((a%9)%4 == 0) ? 1.0/6.0 : 0.0;
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
-    cs(m,CLN_J,k,j,i) = 0.0;
-    valid(m,0,k,j,i) = 0.0;
+    cs(m,CLN_J,k,j,i) = valid(m,0,k,j,i) = fin ? 0.0 : NAN;
   }
   // fixed trip count: q indices known at compile time, q stays in registers
   for (int n = CLN_F2; n < CLN_KP; ++n) {
@@ -130,7 +132,8 @@ Real ThickI(const Real e[3][3], const Real f[3], const Real en, const Real ic,
             const Real n[3]) {
   Real nf = 0.0;
   for (int b = 0; b < 3; ++b) nf += (n[0]*e[b][0] + n[1]*e[b][1] + n[2]*e[b][2])*f[b];
-  return fmax(en + 3.0*ic*nf, 0.0);
+  const Real v = en + 3.0*ic*nf;
+  return (v <= 0.0) ? 0.0 : v;   // (a NaN stays)
 }
 
 //----------------------------------------------------------------------------------------

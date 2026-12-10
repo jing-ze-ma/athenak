@@ -24,6 +24,7 @@
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 #include "utils/imex_sdirk2.hpp"
 
 namespace radvet {
@@ -84,7 +85,7 @@ void RadiationVet::IterateState() {
   auto w = cln_w;
   par_for("cln_clositer", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_EN,k,j,i) = fmax(w(m,CLW_EK,k,j,i), 0.0);
+    iw_(m,VET_IW_EN,k,j,i) = ScPos(w(m,CLW_EK,k,j,i));
     iw_(m,VET_IW_TP,k,j,i) = w(m,CLW_T,k,j,i);
     iw_(m,VET_IW_F1,k,j,i) = u0_(m,VET_F1,k,j,i);
     iw_(m,VET_IW_F2,k,j,i) = u0_(m,VET_F1+1,k,j,i);
@@ -291,7 +292,9 @@ void RadiationVet::ClosureExtrap() {
     // the extrapolated moments must be those of a non-negative intensity
     const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                     Realizable(x, q, m, k, j, i, hk);
-    if (!ok) {
+    Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
+    for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
+    if (!ok && Kokkos::isfinite(z)) {
       if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
       // cubed sphere: face sums, held on both sides, stay extrapolated alike
       for (int n = 0; n < ns; ++n) {
@@ -372,7 +375,7 @@ void RadiationVet::PredictState() {
       Real pv[3];
       GasVector(x, m, k, j, i, mom, pv);
       const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
-      const Real eint_h = fmax(GasEint(x, uh, ekin, m, k, j, i), 0.0);
+      const Real eint_h = ScPos(GasEint(x, uh, ekin, m, k, j, i));
       t = eos.Temperature(d, eint_h);
     }
 
@@ -445,10 +448,53 @@ void RadiationVet::TraceRays() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RaysBad
+//! \brief a ray build with values that are not finite: the solve that uses it fails
+//! (SolveEnd: dt_retry, or the run stops); c: 1 + such a cell of this rank, 0 none
+
+void RadiationVet::RaysBad(const int c, const char *what) {
+  cln_raybad = true;
+  if (c <= 0) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int q = c - 1, nji = id.nx2*id.nx1, nkji = id.nx3*nji;
+  std::printf("CLEAN WARNING cycle %d t2s %d: rays: %s not finite, gid %d k %d j %d i "
+              "%d\n", pmy_pack->pmesh->ncycle, t2_solve, what,
+              pmy_pack->pmb->mb_gid.h_view(q/nkji), id.ks + (q%nkji)/nji,
+              id.js + (q%nji)/id.nx1, id.is + q%id.nx1);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::CellsWithoutRays
+//! \brief the number of cells marked for the fill, over all ranks; NaN if a cell's
+//! moments are not finite (StoreMoments): RaysBad
+
+Real RadiationVet::CellsWithoutRays() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, ni = id.nx1, nji = id.nx2*ni;
+  const int nkji = id.nx3*nji;
+  auto valid = cln_v;
+  const Kokkos::RangePolicy<> pol(DevExeSpace(), 0, pmy_pack->nmb_thispack*nkji);
+  Real n = 0.0;
+  Kokkos::parallel_reduce("cln_fill_n", pol, KOKKOS_LAMBDA(const int q, Real &a) {
+    a += 1.0 - valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
+  }, Kokkos::Sum<Real>(n));
+  n = GlobalReduce(n, false);
+  if (!std::isnan(n)) return n;
+  int c = 0;
+  Kokkos::parallel_reduce("cln_fill_bad", pol, KOKKOS_LAMBDA(const int q, int &a) {
+    const Real v = valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
+    if (v != v && q >= a) a = q + 1;
+  }, Kokkos::Max<int>(c));
+  RaysBad(c, "ray moments");
+  return n;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureFill
 //! \brief cells without ray radiation take the mean closure (D, h+-, k+) of their valid
 //! neighbours, one layer per pass. face_thin: the first layer weights by E, so that a
-//! barely lit neighbour does not count as much as a beam
+//! barely lit neighbour does not count as much as a beam.  Moments not finite (the mark
+//! NaN) are not filled: the solve fails (RaysBad)
 
 void RadiationVet::ClosureFill() {
   cln_sout = true;
@@ -468,15 +514,7 @@ void RadiationVet::ClosureFill() {
   auto iw_ = iw;
   const Real efl = fmax(e_floor, 1.0e-300);
   // no cell without rays: the passes would change nothing
-  const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
-  Real nbad = 0.0;
-  Kokkos::parallel_reduce("cln_fill_n", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          (nmb1 + 1)*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &a) {
-    const int m = idx/nkji, k = (idx - m*nkji)/nji, j = (idx - m*nkji - k*nji)/ni;
-    if (!(valid(m,0,ks+k,js+j,is+idx-m*nkji-k*nji-j*ni) > 0.0)) a += 1.0;
-  }, Kokkos::Sum<Real>(nbad));
-  if (GlobalReduce(nbad, false) == 0.0) return;
+  if (!(CellsWithoutRays() > 0.0)) return;
   // the first pass's weight: E
   par_for("cln_fill_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

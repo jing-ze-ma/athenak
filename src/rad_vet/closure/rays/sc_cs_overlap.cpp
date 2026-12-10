@@ -581,8 +581,8 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
     for (int l = vgd_scut + 1; l < n1 - 1 + (1 - cl); ++l) {
       for (int d = 0; d < n; ++d) {
         const double *b = &S[((cl*n1 + l)*2)*n + d];
-        if (b[0] > 0.0) {
-          wd[cl] = fmax(wd[cl], fabs(b[n]/b[0] - 1.0));
+        if (!(b[0] <= 0.0)) {
+          wd[cl] = ScOvMax(wd[cl], fabs(b[n]/b[0] - 1.0));
           ++np;
         }
       }

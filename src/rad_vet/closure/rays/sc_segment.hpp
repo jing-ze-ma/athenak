@@ -112,6 +112,10 @@ inline const F *ScClosureToDevice(const F &f, DvceArray1D<char> &buf) {
   return reinterpret_cast<const F *>(buf.data());
 }
 
+// v, or 0 where v < 0; a NaN stays (fmax(v, 0) makes it 0: a dark ray)
+KOKKOS_INLINE_FUNCTION
+Real ScPos(const Real v) {return (v <= 0.0) ? 0.0 : v;}
+
 // fatal-error exit of the vet_gd setup: file, tag, msg
 [[noreturn]] inline void ScFatalAt(const char *file, const char *tag,
                                    const std::string &msg) {

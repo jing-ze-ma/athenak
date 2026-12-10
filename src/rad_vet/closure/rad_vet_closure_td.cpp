@@ -185,7 +185,9 @@ void RadiationVet::HrTdAccept() {
     cln_havec = false;
   } else {
     ClosureAfterSolve();
+    CellsWithoutRays();
   }
+  if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
@@ -269,7 +271,7 @@ void RadiationVet::HrTdStage1Vec() {
     const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1), s = tm(m);
     if (s < 0) return;
     const Real in = ts(s,i,j,k,d);
-    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || !(in >= 0.0)) {
+    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || in < 0.0) {
       tp(s,i,j,k,d) = -1.0;
       return;
     }
