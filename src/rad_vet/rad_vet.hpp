@@ -1682,6 +1682,12 @@ class RadiationVet {
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
   void FaceSlip(const int stage);
+  // STUDY, never merge: env VET_BUDGET (rad_vet_budget.cpp)
+  bool BudgetOn();
+  void BudgetFaces(const SolveArgs *px);
+  void BudgetCells(const SolveArgs *px, const int ph);
+  void BudgetGas(const int tag, const int stage);
+  void BudgetFlux(const int stage, const Real g0, const Real g1, const Real bdt);
   bool cln_lzstar = false;   // lz_return = star
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();

@@ -711,6 +711,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
 
       // Execute TaskLists
       // Work before time integrator indicated by "0" in stage
+      if (pm1w != nullptr) {pm1w->BudgetGas(0, 0);}   // (STUDY VET_BUDGET)
       ExecuteTaskList(pmesh, "before_timeintegrator", 0);
 
       // RKG super-stepping of the resistive (Ohmic + ambipolar) EMF, operator-split from
@@ -776,6 +777,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
             {pmesh->pmb_pack->pgrav->pmgd->Solve(this, stage);}
         ExecuteTaskList(pmesh, "stagen", stage);
         ExecuteTaskList(pmesh, "after_stagen", stage);
+        if (pvet != nullptr) {pvet->BudgetGas(3, stage);}   // (STUDY VET_BUDGET)
       };
       // the pgen registers at the stage-loop start (the backward-Euler redo
       // below puts them back with U^n); taken only when a redo can happen
@@ -869,6 +871,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // dual selection created is taken from E_rad of the same cell, once, after every
       // radiation stage (hydro/dual_energy.hpp)
       if (!dpre) {DualPay(pmesh);}
+      if (pvet != nullptr) {pvet->BudgetGas(10, 0);}   // (STUDY VET_BUDGET)
       DualLedger(pmesh, "cycle " + std::to_string(pmesh->ncycle));
       if (pctr_ != nullptr) {pctr_->Cycle(pmesh);}   // (CLEAN FALLBACK)
       if (t2kind == 1) {
@@ -879,6 +882,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
 
       // Work after time integrator indicated by "1" in stage
       ExecuteTaskList(pmesh, "after_timeintegrator", 1);
+      if (pvet != nullptr) {pvet->BudgetGas(9, 0);}   // (STUDY VET_BUDGET)
 
       // tracer_strang: the second tracer half, after the second ck half
       if (trc_s) {pmesh->pmb_pack->pmhd->TracerSourceHalf(2);}

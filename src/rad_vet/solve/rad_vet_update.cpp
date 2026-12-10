@@ -196,6 +196,7 @@ void RadiationVet::WriteBack() {
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
   });
+  BudgetFaces(px);
   if (pfo) {
     if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}
   }
@@ -555,6 +556,7 @@ void RadiationVet::WriteBack() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     wbc(m, k, j, i, false);
   });
+  BudgetCells(px, 0);
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
     // (p_ledger: the reference force the gas does not take, h sum V rf; P components)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
@@ -741,6 +743,7 @@ void RadiationVet::WriteBack() {
     for (int i = is; i <= ie; ++i) column(i, pgd(m,k,j,i), true, gm);
     if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
   });
+  BudgetCells(px, 1);
   // (this write-back's own exact sums, pd; the created energy is pd's, not a difference
   // of the run total: a restart's total starts at 0, and the difference would round
   // differently)

@@ -307,7 +307,9 @@ void RadiationVet::Time2FormStage(int stage, Real dt) {
   cln_lzr[3] = c1*cln_lzr[1] + (two ? c2*cln_lzr[2] : 0.0);
   p_ledger::Inc(c1, two ? c2 : 0.0);
   FluxMemoryInc(two, c1, c2, 0.5, 0.5);
+  BudgetGas(4, stage);
   Time2FaceFct(stage, c1, c2);
+  BudgetGas(5, stage);
   BoundaryEnergyAcc(stage, c1, c2, (stage == 1) ? 0.0 : 0.5, dt);
   t2_solve = (stage == 1) ? VET_T2S_STAGE1 : VET_T2S_STAGE2;
   t2_fail = false;
@@ -512,11 +514,13 @@ bool RadiationVet::Time2Stage(Driver *pdrive, const int stage) {
   if (stage == 1) {Time2GasTime(pdrive, 1);}   // (sdirk2 only)
   Time2FormStage(stage, pmy_pack->pmesh->dt);
   RunStage(pdrive, 1);
+  BudgetGas(7, stage);
   if (t2_fail) return false;
   if (stage == 1) {
     Time2GasTime(pdrive, 3);
     EbndStage1();
   }
+  BudgetGas(8, stage);
   return true;
 }
 

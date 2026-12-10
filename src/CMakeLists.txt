@@ -202,6 +202,7 @@ add_executable(
         rad_vet/grid/rad_vet_geometry.cpp
         rad_vet/solve/rad_vet_imex.cpp
         rad_vet/grid/rad_vet_init.cpp
+        rad_vet/io/rad_vet_budget.cpp
         rad_vet/io/rad_vet_ledger.cpp
         rad_vet/rad_vet_newdt.cpp
         rad_vet/solve/rad_vet_newton.cpp

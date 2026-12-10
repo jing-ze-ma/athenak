@@ -138,7 +138,14 @@ TaskStatus Hydro::RKUpdate(Driver *pdriver, int stage) {
   if (rhof.size() > 0) {pmy_pack->pradvet->FaceSlip(stage);}
   p_ledger::Stage(pmy_pack, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
+  radvet::RadiationVet *pv = pmy_pack->pradvet;   // (STUDY VET_BUDGET)
+  if (pv != nullptr) {
+    pv->BudgetGas(1, stage);
+    pv->BudgetFlux(stage, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
+                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt);
+  }
   fluid::RKUpdateCore(pmy_pack, pdriver, stage, nhydro + nscalars, uflx, u0, u1);
+  if (pv != nullptr) {pv->BudgetGas(2, stage);}
   return TaskStatus::complete;
 }
 } // namespace hydro
