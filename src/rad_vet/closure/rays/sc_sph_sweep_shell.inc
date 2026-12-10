@@ -173,7 +173,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
-  const bool ovt_ = !VET_VGD_SWEEP_SLAB && (vgd_foot > 0);   // ray_foot = overlap*
+  const bool ovt_ = !VET_VGD_SWEEP_SLAB && vgd_foot;   // ray_foot = overlap
   if (ovt_) {ScOvTable();}
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)

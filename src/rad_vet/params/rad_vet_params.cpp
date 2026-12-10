@@ -508,9 +508,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // ray_foot (read only when named): the rays' upwind intensity
     if (pin->DoesParameterExist("rad_vet","ray_foot")) {
       const std::string rf = pin->GetString("rad_vet","ray_foot");
-      vgd_foot = (rf == "overlap2") ? 2 : ((rf == "overlap1") ? 1 : 0);
-      if (vgd_foot == 0 && rf != "corners") {
-        RadVetFatal("<rad_vet>/ray_foot = corners | overlap1 | overlap2");
+      vgd_foot = (rf == "overlap");
+      if (!vgd_foot && rf != "corners") {
+        RadVetFatal("<rad_vet>/ray_foot = corners | overlap");
       }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);

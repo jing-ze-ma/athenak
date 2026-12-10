@@ -449,7 +449,7 @@
                 all = all && ok[q];
               }
 #if !VET_VGD_SWEEP_SLAB
-              // ray_foot = overlap*: the table's foot; the corners then only for the
+              // ray_foot = overlap: the table's foot; the corners then only for the
               // corner rule at a material edge
               const bool ovf = ovt_ && (inw || l > lcb);
               const bool crn = !ovf || vim == 2 || ScEdgeShare(st4, fC, iu) > 0.0;

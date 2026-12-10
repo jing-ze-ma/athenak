@@ -1502,9 +1502,9 @@ class RadiationVet {
   // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
   // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
-  // ray_foot: the upwind intensity from 0 the 2x2 corners, 1 | 2 the overlap table (first
-  // order | slopes)
-  int vgd_foot = 0;
+  // ray_foot = overlap: the rays' upwind intensity from the table of exact cell overlaps
+  // with limited slopes (false: corners)
+  bool vgd_foot = false;
   ScOverlap *vgd_ov = nullptr;
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
