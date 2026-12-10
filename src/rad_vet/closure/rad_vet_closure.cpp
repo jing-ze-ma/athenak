@@ -281,13 +281,11 @@ void RadiationVet::ClosureExtrap() {
     const int j = js + (t/ni)%nj;
     const int k = ks + (t/(ni*nj))%nk;
     const int m = t/(ni*nj*nk);
-    // (the line at full weight: the moments follow the field's own light-travel changes)
-    const Real wc = wm;
     Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
     const int kr = k - ks, jr = j - js, ir = i - is;
     for (int n = 0; n < CLN_NQ; ++n) {
       q[n] = (n >= ns) ? 0.0 :
-             mb(m,n,kr,jr,ir) + wc*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+             mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
     }
     // the extrapolated moments must be those of a non-negative intensity
     const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&

@@ -176,16 +176,16 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 //!  - the rest: split or plain linear-in-tau segment
 //! iuu / idd: shells one further upwind / downstream for the jump plateau tests;
 //! ifc: the intensity where the segment crosses the face to the upwind shell (not the
-//! turned-ray jump).
+//! turned-ray jump); gc, gs: as ScInnerFace's (chu, su, ch0, s0 hold them already)
 template <typename A, typename FI, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FC &fC, const bool *ok, const int iu,
                  const int k, const int j, const int i, const Real ivu, const Real chu,
-                 const Real su, const Real ch0, const Real s0, const Real ds, const Real dso,
-                 const bool spl, const int spe, const int typ, const int l,
-                 const int lcut, const Real p2, const Real rfi, const Real zr,
-                 const int vim, const int iuu, const int idd, Real *ifc = nullptr,
-                 const Real gc = 1.0, const Real gs = 1.0) {
+                 const Real su, const Real ch0, const Real s0, const Real ds,
+                 const Real dso, const bool spl, const int spe, const int typ,
+                 const int l, const int lcut, const Real p2, const Real rfi,
+                 const Real zr, const int vim, const int iuu, const int idd,
+                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0) {
   // jump: S one shell further upwind (iuu) / downstream (idd); -1 where none
   const bool hu2 = (spl && spe == 2 && typ == 1 && iuu != iu);
   const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))*gs

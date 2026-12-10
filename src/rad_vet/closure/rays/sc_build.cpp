@@ -132,8 +132,8 @@ void RadiationVet::ScPost() {
   }
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);
-  // all ranks (sweep exactness: a read beyond the band is clamped and counted; a gas
-  // at |v|/c >= 1/2, the moving-gas source's largest beta^2, VetRaySource)
+  // all ranks: the reads beyond the band, clamped and counted (sweep exactness), and the
+  // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta)
   Real all[2] = {vray_nclamp, vgd_pin_cnt(1)};
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, all, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);

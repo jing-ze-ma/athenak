@@ -232,7 +232,7 @@ void RadiationVet::VetRaySource() {
       // E' = E - 2 beta.F/c with F realisable (|F| <= c E), as sb's clamp: E' > 0 (no
       // opacity: no emission, S stays E as the static rays')
       if (f2 > e*e) {bf *= e/sqrt(f2);}
-      if (!opac_zero_) {e = e - 2.0*bf;}
+      if (!opac_zero_) {e -= 2.0*bf;}
     }
     Real s = e;
     if (thermal) {

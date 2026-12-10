@@ -221,16 +221,12 @@ void RadiationVet::RayFaceSums() {
     const bool ost = six && cln_st.span() >= nch && !MemArenaIn(cln_st.data());
     Real *const oa = MemArenaBuild(nch);
     if (oa != nullptr) ScratchMap<DvceArray5D<Real>>().erase("cln_gd_ch");
-    auto ch = (orp || ost || oa != nullptr) ?
-              DvceArray5D<Real>(orp ? cln_rpd.data() : (ost ? cln_st.data() : oa),
-                                nmb1 + 1, nc, cs.extent_int(2), cs.extent_int(3),
-                                cs.extent_int(4))
+    Real *const at = orp ? cln_rpd.data() : (ost ? cln_st.data() : oa);
+    const int c3 = cs.extent_int(2), c2 = cs.extent_int(3), c1 = cs.extent_int(4);
+    auto ch = (at != nullptr) ? DvceArray5D<Real>(at, nmb1 + 1, nc, c3, c2, c1)
             : (six || cln_ring == 1) ?
-              DvceArray5D<Real>("cln_gd_ch", nmb1 + 1, nc, cs.extent_int(2),
-                                cs.extent_int(3), cs.extent_int(4))
-                  : ScratchView<DvceArray5D<Real>>("cln_gd_ch", nmb1 + 1, nc,
-                                                   cs.extent_int(2), cs.extent_int(3),
-                                                   cs.extent_int(4));
+              DvceArray5D<Real>("cln_gd_ch", nmb1 + 1, nc, c3, c2, c1)
+            : ScratchView<DvceArray5D<Real>>("cln_gd_ch", nmb1 + 1, nc, c3, c2, c1);
     auto gg = gi.gl;
     for (int d0 = 0; d0 < n; d0 += nc) {
       const int nd = std::min(nc, n - d0);

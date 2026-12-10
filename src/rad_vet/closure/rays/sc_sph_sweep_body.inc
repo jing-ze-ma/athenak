@@ -507,7 +507,7 @@
               const Real chu = exp(lin(0))*gc;
               const Real su = exp(lin(1))*gs;
               const Real rfi = cx1f(m,i);
-              // closing segment; jump plateau test: the shell one further upwind (in block)
+              // closing segment; jump plateau test: the shell one further upwind
               const int iu2 = 2*iu - i;
               const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
               const int id2 = 2*i - iu;
