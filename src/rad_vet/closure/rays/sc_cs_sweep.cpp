@@ -84,7 +84,7 @@ void RadiationVet::ScCsSweep() {
   const int nc = vgd_csn;
   const bool bfc = vet_bc_face;
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
-  const int spe = VetSegRule();
+  const bool rmp = VetSegRamp();
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
   const bool emi = VetBcEmit() && (vray_icut == 0) &&
                    (ibc_x1min != VET_IBC_REFLECT);

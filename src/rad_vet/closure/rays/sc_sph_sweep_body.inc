@@ -30,6 +30,7 @@
 #endif
         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
         const int lcb = lcv_(m);
+        const int spe = rmp ? 4 : 3;
         const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
 #if VET_VGD_SWEEP_SLAB
         const Real mr = nx;   // slab: r_hat = x1_hat

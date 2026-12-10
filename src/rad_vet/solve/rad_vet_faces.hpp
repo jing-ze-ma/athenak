@@ -591,62 +591,67 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
   FaceSurf f;
   Real tg[4], ul = 0.0, ur = 0.0, gl;
   f.b = SurfaceShare(x, dir, m, k, j, i, f.lt, tg);
-  if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
   const Real dl = x.c*fmax(FaceDnn(x, dir, m, k, j, i, kl, jl, il), 1.0e-10);
   const Real dr = x.c*fmax(FaceDnn(x, dir, m, k, j, i, k, j, i), 1.0e-10);
-  auto beta = [&](const int kk, const int jj, const int ii) {
-    const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
-    return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct : 0.0;
-  };
-  f.gl = beta(kl, jl, il);
-  f.gr = beta(k, j, i);
-  const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b, sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
-  f.rl = sl*tg[0]/dl;
-  f.rr = sr*tg[1]/dr;
-  f.bl = bern(f.rl*ul);
-  f.cl = bern(-f.rl*ul);
-  f.br = bern(f.rr*ur);
-  f.cr = bern(-f.rr*ur);
-  Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
-  AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
-  f.p = pl;
-  f.q = -pr;
   const Real w = FaceW(x, dir, m, k, j, i);
   DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
-  if (x.fos) {
-    // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
-    f.p = fmax(f.p, 1.0e-30*x.c);
-    f.q = fmax(f.q, 1.0e-30*x.c);
-    const int kn = KpSlot(false) + 4*dir;
-    const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
-    const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
-    f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
-    f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
-    f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
-    f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
-                                  x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
-                      : f.q/(1.5*x.c);
-    f.dl = dl/x.c;
-    f.dr = dr/x.c;
-    f.ll = sl*tg[0]/x.c;
-    f.lr = sr*tg[1]/x.c;
-    const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
-    f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
-    f.al2 = f.ll*f.q - f.bl*sl*f.km;
-    f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
-    f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
-    // (al1 ar2 - al2 ar1 without its cancelling terms)
-    f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
-          f.cr*f.ll*(sr*z + f.p*ur1);
-    const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
-    f.al += w*fl*f.dl*f.cl;
-    f.ar -= w*fr*f.dr*f.br;
-    f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
-  } else {
-    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
-    f.al += w*pl*f.cl*f.cr/f.d;
-    f.ar += w*pr*f.bl*f.br/f.d;
-    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
+  f.fg = 0.0;
+  if (w > 0.0) {   // (the rest is the streaming share's)
+    if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    auto beta = [&](const int kk, const int jj, const int ii) {
+      const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
+      return (x.feedback && ct > 0.0) ? x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct
+                                      : 0.0;
+    };
+    f.gl = beta(kl, jl, il);
+    f.gr = beta(k, j, i);
+    const Real sl = x.fos ? SQR(expm1(-tg[0])) : f.b;
+    const Real sr = x.fos ? SQR(expm1(-tg[1])) : f.b;
+    f.rl = sl*tg[0]/dl;
+    f.rr = sr*tg[1]/dr;
+    f.bl = bern(f.rl*ul);
+    f.cl = bern(-f.rl*ul);
+    f.br = bern(f.rr*ur);
+    f.cr = bern(-f.rr*ur);
+    Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
+    AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
+    f.p = pl;
+    f.q = -pr;
+    if (x.fos) {
+      // (p, q -> 0 at a fixed k/h has a limit; the cells' h+-, k+- of the normal)
+      f.p = fmax(f.p, 1.0e-30*x.c);
+      f.q = fmax(f.q, 1.0e-30*x.c);
+      const int kn = KpSlot(false) + 4*dir;
+      const Real hp = fmin(x.cs(m,CLN_HP+dir,kl,jl,il), 1.0);
+      const Real hm = fmin(-x.cs(m,CLN_HM+dir,k,j,i), 1.0);
+      f.ru = (hp > 0.0) ? f.p/(x.c*hp) : 0.0;
+      f.rd = (hm > 0.0) ? f.q/(x.c*hm) : 0.0;
+      f.kp = (hp > 0.0) ? f.ru*fmax(x.cs(m,kn,kl,jl,il), 0.0) : f.p/(1.5*x.c);
+      f.km = (hm > 0.0) ? f.rd*fmax((dir == 0) ? x.cs(m,CLN_KMX,k,j,i) :
+                                    x.cs(m,CLN_D11+dir,k,j,i) - x.cs(m,kn,k,j,i), 0.0)
+                        : f.q/(1.5*x.c);
+      f.dl = dl/x.c;
+      f.dr = dr/x.c;
+      f.ll = sl*tg[0]/x.c;
+      f.lr = sr*tg[1]/x.c;
+      const Real ul1 = (1.0 - sl)*f.dl, ur1 = (1.0 - sr)*f.dr, z = f.p*f.km + f.q*f.kp;
+      f.al1 = f.cr*(sr*f.km + ur1) + f.lr*f.q;
+      f.al2 = f.ll*f.q - f.bl*sl*f.km;
+      f.ar1 = f.lr*f.p - f.cr*sr*f.kp;
+      f.ar2 = f.bl*(sl*f.kp + ul1) + f.ll*f.p;
+      // (al1 ar2 - al2 ar1 without its cancelling terms)
+      f.d = f.bl*f.cr*(sl*f.kp*ur1 + ul1*(sr*f.km + ur1)) + f.bl*f.lr*(sl*z + f.q*ul1) +
+            f.cr*f.ll*(sr*z + f.p*ur1);
+      const Real fl = f.cr*(sr*z + f.p*ur1)/f.d, fr = f.bl*(sl*z + f.q*ul1)/f.d;
+      f.al += w*fl*f.dl*f.cl;
+      f.ar -= w*fr*f.dr*f.br;
+      f.fg = w*(fl*f.ll*f.gl + fr*f.lr*f.gr);
+    } else {
+      f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
+      f.al += w*pl*f.cl*f.cr/f.d;
+      f.ar += w*pr*f.bl*f.br/f.d;
+      f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
+    }
   }
   const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
   const Real at = f.lt ? f.al : -f.ar;
@@ -1055,13 +1060,14 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
 //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
-//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix
+//! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
+//! FaceSource's
 
 KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
-            const int k, const int j, const int i) {
+            const int k, const int j, const int i, const Real *phw) {
   const auto &f = x.fc[dir];
-  const Real sr = FaceSource(xr, dir, m, k, j, i);
+  const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
   if (IsBoundaryFace(x, dir, m, k, j, i)) {
     ex = sr;

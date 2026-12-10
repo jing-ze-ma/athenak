@@ -62,11 +62,13 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
-//! else D E of the cell (a flux face: extrapolated with its flux)
+//! else D E of the cell (a flux face: extrapolated with its flux).  fp: the face's
+//! SurfaceFace, if the caller has it
 
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
-          const int k, const int j, const int i, const int s) {
+          const int k, const int j, const int i, const int s,
+          const FaceSurf *fp = nullptr) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
   // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
@@ -116,16 +118,16 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     if (x.fsf) {   // (face_surface: T's E_c, and E_s for the light that leaves it; the
       // normal part from T's half cell, b P = D (E_s - (1 - b) E_c), so T's force is
       // chi F'/c)
-      const FaceSurf f = SurfaceFace(x, dir, m, kf, jf, iff);
+      const FaceSurf f = fp ? *fp : SurfaceFace(x, dir, m, kf, jf, iff);
       const int t = s - f.lt;
       const Real et = (1.0 - f.l)*ec(t) + f.l*x.w(m,CLW_ES,k+t*dk,j+t*dj,i+t*di);
       const Real el = f.lt ? et : ec(s - 1), er = f.lt ? ec(s) : et;
-      Real pt;
-      if (x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
+      Real pt = 0.0;
+      if (w > 0.0 && x.fos) {   // (face_one_state: the light a_L, a_R of the energy flux)
         Real a, b;
         f.Light(el, er, a, b);
         pt = (dir == c) ? f.kp*a + f.km*b : f.ru*kp(s - 1)*a + f.rd*km(s)*b;
-      } else {
+      } else if (w > 0.0) {
         const Real es = f.Es(el, er);
         const Real pb = (dir == c) ? dd(t)*(es - (1.0 - f.b)*et) :
                         f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
@@ -168,6 +170,21 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
                         nc*x.ebath[2*dir+s]/6.0;
   return (s ? kp(0) : km(0))*ec(0) + pin;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void HrPi3
+//! \brief HrPi's three components, the face's state once
+
+KOKKOS_INLINE_FUNCTION
+void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+           const int j, const int i, const int s, Real p[3]) {
+  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
+  FaceSurf f;
+  if (x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
+    f = SurfaceFace(x, dir, m, kf, jf, iff);
+  }
+  for (int c = 0; c < 3; ++c) p[c] = HrPi(x, e, dir, c, m, k, j, i, s, &f);
 }
 
 //----------------------------------------------------------------------------------------

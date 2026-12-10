@@ -119,8 +119,9 @@ inline const F *ScClosureToDevice(const F &f, DvceArray1D<char> &buf) {
   std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
-// the sweeps' segment rule: 3, or 4 with env VET_SEG_RAMP (study switch)
-inline int VetSegRule() {return (std::getenv("VET_SEG_RAMP") != nullptr) ? 4 : 3;}
+// env VET_SEG_RAMP (study switch): the sweeps' segment rule 4, else 3 (the kernels form
+// the number, so the compiler drops the other rules)
+inline bool VetSegRamp() {return std::getenv("VET_SEG_RAMP") != nullptr;}
 
 // face source S_f of the split segment; emit: 0 split, 1 emit, 2 jump, 3 jump with
 // q = 1 (no S_uu given), 4 ramp: S linear in tau from u to 0, no other term

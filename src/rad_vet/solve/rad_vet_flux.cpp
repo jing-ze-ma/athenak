@@ -248,7 +248,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     par_for("cln_hrpf", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
             is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int s = (i == is + n1) ? 1 : 0;   // (the last face from its own cell)
-      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = HrPi(x, e, 0, c, m, k, j, i - s, s);
+      Real p[3];
+      HrPi3(x, e, 0, m, k, j, i - s, s, p);
+      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = p[c];
       if (x.sph) pf(m,2,k,j,i) *= x.tg(m,2,j);
       if (!x.cub) return;
       Real sv[3], sa;
@@ -289,13 +291,18 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
+    Real pi[3][2][3];   // (each face's momentum flux; layered x1 faces: pf)
+    for (int dir = lay; dir < x.nf; ++dir) {
+      for (int s = 0; s < 2; ++s) HrPi3(x, e, dir, m, k, j, i, s, pi[dir][s]);
+    }
+    const Real w = CellThinW(x, m, k, j, i);
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
         const bool x1l = lay && dir == 0;
         const Real sn = (x1l && x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
-        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn : HrPi(x, e, dir, c, m, k, j, i, 1);
-        const Real pl = x1l ? pf(m,c,k,j,i)/sn : HrPi(x, e, dir, c, m, k, j, i, 0);
+        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn : pi[dir][1][c];
+        const Real pl = x1l ? pf(m,c,k,j,i)/sn : pi[dir][0][c];
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -309,7 +316,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // faces' mean w; its momentum is not exact (the thin-share exception);
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
-        const Real w = CellThinW(x, m, k, j, i);
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
         // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
         // faces, the other face's energy flux; not c E g of a lagged g)
@@ -360,15 +366,13 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                             : x.x1f(m,iff)*af*sv[1]/sa;
         dl += (s ? 1.0 : -1.0)*((lay && dir == 0) ?
               af*(pf(m,3,k,j,iff) - xc*pf(m,1,k,j,iff) + yc*pf(m,0,k,j,iff)) :
-              (mx - af*xc)*HrPi(x, e, dir, 1, m, k, j, i, s) -
-              (my - af*yc)*HrPi(x, e, dir, 0, m, k, j, i, s));
+              (mx - af*xc)*pi[dir][s][1] - (my - af*yc)*pi[dir][s][0]);
       }
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it
     // included)
     const Real dq = dl/(v*rc*dd);
     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
-    const Real w = CellThinW(x, m, k, j, i);
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {

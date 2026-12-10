@@ -19,6 +19,7 @@
         // geometry (branch, upwind shell, chord, stencil) of the cell and direction, then
         // its value. top: the top shell's inflow
         const int lcb = lcv_(m);   // (the block's first swept shell, ScCutSet)
+        const int spe = rmp ? 4 : 3;
         const bool top = (inw && l == n1 - 1 && (xf_(m) & 2));
         int typ = 1;
         int iu = i + 1;

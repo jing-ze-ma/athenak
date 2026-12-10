@@ -611,7 +611,7 @@ Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const 
   Real w = 0.0;
   for (int s = 0; s < 2; ++s) {
     Real b = 0.0;
-    if (!IsBoundaryFace(x, 0, m, k, j, i+s)) {
+    if (x.fc[0](m,CLF_W,k,j,i+s) > 0.0 && !IsBoundaryFace(x, 0, m, k, j, i+s)) {
       int lt;
       Real tg[4];
       const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
