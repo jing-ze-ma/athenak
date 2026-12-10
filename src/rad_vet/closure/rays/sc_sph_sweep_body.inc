@@ -452,7 +452,7 @@
               // STUDY (scfoot): the overlap table's foot; the corners then only for the
               // corner rule at a material edge
               const bool ovf = ovt_ && (inw || l > lcb);
-              const bool crn = !ovf || ScEdgeShare(st4, fC, iu) > 0.0;
+              const bool crn = !ovf || vim == 2 || ScEdgeShare(st4, fC, iu) > 0.0;
 #endif
 #if VET_VGD_SWEEP_SLAB
               // the slab's foot: the conservative PLM remap of the upwind plane on every
@@ -513,7 +513,30 @@
               Real dvo = 0.0;   // the corners' shift
               bool non = false;   // no corner of the wanted branch: all start from the foot
               if (ovf) {
-                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
+                // (donors in place: active ones straight from the slab)
+                const int ib = inw ? (i + 1) : (i - 1);
+                int oc3;
+                const int64_t ob = vix.Base(m, ib, oc3);
+                auto rdo = [&](const int kk, const int jj, const int t, const int nv,
+                               Real *v) {
+                  const int g = (nv > 1);
+                  if (kk >= wb + g && kk < wb + nx3b - g && jj >= wb + g &&
+                      jj < wb + nx2b - g) {
+                    int c3t = oc3;
+                    const int64_t b = t ? vix.Base(m, i, c3t) : ob;
+                    const int64_t sk = vix.n, sj = sk*c3t;
+                    const Real *a = &vix.d(b + d + sk*kk + sj*jj);
+                    v[0] = a[0];
+                    if (g) {v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];}
+                    return;
+                  }
+#pragma unroll 1
+                  for (int f = 0; f < nv; ++f) {
+                    v[f] = rd(kk + ((f == 1) ? -1 : (f == 2)),
+                              jj + ((f == 3) ? -1 : (f == 4)), t ? i : ib);
+                  }
+                };
+                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, rdo);
                 non = crn && (ivu < 0.0);
                 for (int q = 0; non && q < 4; ++q) {ok[q] = true;}
                 dvo = xn - fmax(ivu, 0.0);
