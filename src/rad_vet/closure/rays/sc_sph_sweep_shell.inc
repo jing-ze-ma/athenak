@@ -174,7 +174,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   }
   auto tg_ = vgd_trig;
   const bool ovt_ = !VET_VGD_SWEEP_SLAB && (ScOvOrder() > 0);   // STUDY (scfoot)
-  if (ovt_ && ScOvX().extent_int(0) != nmb1 + 1) {
+  if (ovt_ && ScOvX().extent_int(1) != n) {
     Kokkos::realloc(ScOvX(), nmb1 + 1, n, nx3b, nx2b);
   }
   auto ovx_ = ScOvX();
