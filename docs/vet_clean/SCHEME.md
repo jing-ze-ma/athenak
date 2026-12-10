@@ -293,7 +293,8 @@ with `dfloor_keep_velocity` and the velocity ceiling remove (the ceiling keeps $
 `floor_from_ekin`; what it takes without it is in the `CLEAN FLOORMOM` phi component).
 
 Test: `conservation_sp`, `conservation_cs` (drift of `Lz_tot` <= 1e-13, with `dLz_gr`
-printed).
+printed); `layer_lz` (2:1 layers: the coarse face takes its sub-faces' torque, with the
+radiation rows' own arms; `dLz_gr` <= 1e-13: the ledger would hide a loss there).
 
 ### Linear momentum: the radial budget on sp / cs, Cartesian P on a Cartesian mesh
 

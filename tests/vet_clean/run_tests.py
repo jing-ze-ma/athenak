@@ -130,6 +130,22 @@ def t_conservation_cs(c):
     return am_budget(d, 'cs')
 
 
+def t_layer_lz(c):
+    """the closed rotating shells with 2:1 layers (sp: periodic theta, also with the thin
+    share in every cell; cs), 12 cycles: dE and dLz_gr, the L_z of gas + radiation WITHOUT
+    the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot."""
+    lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
+    sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/layer_x1': 3.0,
+                      'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
+    cs = dict(lay, **{'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8, 'mesh/layer_x1': 2.0})
+    thin = {'rad_vet/closure_w_c0': 1e-3, 'rad_vet/closure_w_c1': 0.02}
+    out = {}
+    for g, n, o in (('sp', 'sp', sp), ('sp', 'sp_thin', dict(sp, **thin)), ('cs', 'cs', cs)):
+        a = am_budget(c.run('shell_%s.athinput' % g, n, o), g)
+        out.update({n + '_' + k: a[k] for k in ('dE', 'dLz_gr')})
+    return out
+
+
 # L_z-exact caps and cuts (read only when named)
 
 LZ_KEYS = {'hydro/eos': 'general',
@@ -3255,6 +3271,7 @@ def t_cart_stretch(c):
 TESTS = [  # name, function, in --quick
     ('conservation_sp', t_conservation_sp, True),
     ('conservation_cs', t_conservation_cs, True),
+    ('layer_lz', t_layer_lz, False),
     ('conservation_lz', t_conservation_lz, False),
     ('floorcap_spin', t_floorcap_spin, False),
     ('mpi_ranks', t_mpi_ranks, False),
