@@ -1,5 +1,5 @@
 # Two-level-atom non-LTE atmosphere, eps = 0.1 (Jiang 2021 ApJS 253 49, sec. 4.5):
-# J against the exact transport solution in ref/. Used by: nlte_eps1e-1.
+# J against the exact transport solution in ref/. Used by: nlte_eps1e-1, x1_force.
 
 <job>
 basename = nlte1

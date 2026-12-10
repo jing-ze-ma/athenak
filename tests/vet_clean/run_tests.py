@@ -493,6 +493,21 @@ def t_x1_step(c):
     return dict(out, dK=dK[1], order=float(np.log2(dK[0]/dK[1])), warnings=w)
 
 
+def t_x1_force(c):
+    """a static scattering column, rho ~ exp(-x1/H), dr = H, steady flux F, one cycle: an
+    opaque cell takes the momentum rho kappa F/c dt, so v = kappa F/c dt.
+    err: max |v c/(kappa F dt) - 1| over the opaque cells, face_opacity_x1 = arithmetic.
+    (harmonic: 4 R/(1 + R)^2 = 1/cosh(1/2)^2 = 0.786 of the force, err 0.214.)"""
+    d = c.run('nlte_eps1e-1.athinput', 'run', {
+        'mesh/nx1': 20, 'meshblock/nx1': 20, 'time/nlim': 1, 'rad_vet/kappa_p': 0,
+        'rad_vet/kappa_s': 1, 'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 1,
+        'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 1e-8,
+        'rad_vet/steady_init': 'steady', 'rad_vet/face_opacity_x1': 'arithmetic',
+        'problem/user_srcs': 'false', 'output1/variable': 'hydro_w'})
+    h = vett.last_bin(d, 'hydro_w')
+    return dict(err=float(np.abs(h['velx'][..., 1:12]/(1e-8*h['time']) - 1.0).max()))
+
+
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
     NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
@@ -2983,6 +2998,7 @@ TESTS = [  # name, function, in --quick
     ('layer_spin', t_layer_spin, False),
     ('advect_face', t_advect_face, False),
     ('x1_step', t_x1_step, False),
+    ('x1_force', t_x1_force, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
     ('x1_blocks_cs', t_x1_blocks_cs, False),
     ('x1_blocks_cart', t_x1_blocks_cart, False),

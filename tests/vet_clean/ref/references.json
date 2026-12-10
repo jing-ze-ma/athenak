@@ -127,6 +127,10 @@
   "min": {"order": 1.7},
   "equal": {"warnings": 0}
  },
+ "x1_force": {
+  "_about": "the force on opaque cells is chi F/c where the opacity changes from cell to cell (face_opacity_x1 = harmonic: err 0.214)",
+  "max": {"err": 1e-3}
+ },
  "layer_rays": {
   "_about": "rays across layer_f 1:2:1 interfaces (rhse_cart, extrap1, 4 ranks): 40 cycles vs 20 + restart bitwise, no CLEAN WARNING",
   "equal": {"maxdiff": 0.0, "warnings": 0}
