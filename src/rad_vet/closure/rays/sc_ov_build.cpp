@@ -103,6 +103,33 @@ void OvPiece(const ScOvShell &g, const int t, const double r, const OvPt<ScDd> &
   }
 }
 
+// piece s of g on radius r and piece t of h on radius q surely don't touch: one lies
+// outside an edge of the other by more than rounding (cheap; most candidates end here)
+KOKKOS_INLINE_FUNCTION
+bool OvApart(const ScOvShell &g, const int s, const double r, const ScOvShell &h,
+             const int t, const double q) {
+  const double ox = g.P(g.pc(s,0),0)*r, oy = g.P(g.pc(s,0),1)*r;
+  double x[2][4], y[2][4];
+  for (int e = 0; e < 4; ++e) {
+    x[0][e] = g.P(g.pc(s,e),0)*r - ox;
+    y[0][e] = g.P(g.pc(s,e),1)*r - oy;
+    x[1][e] = h.P(h.pc(t,e),0)*q - ox;
+    y[1][e] = h.P(h.pc(t,e),1)*q - oy;
+  }
+  for (int a = 0; a < 2; ++a) {
+    for (int e = 0; e < 4; ++e) {
+      const int f = (e + 1) % 4;
+      const double ex = x[a][f] - x[a][e], ey = y[a][f] - y[a][e];
+      bool out = true;
+      for (int v = 0; v < 4; ++v) {
+        out = out && ex*(y[1-a][v] - y[a][e]) - ey*(x[1-a][v] - x[a][e]) < -1.0e-15;
+      }
+      if (out) {return true;}
+    }
+  }
+  return false;
+}
+
 KOKKOS_INLINE_FUNCTION
 int OvBin(const ScOvShell &g, const double x) {
   const int i = static_cast<int>(floor((x/1.0001 + 1.0)*0.5*g.nb));
@@ -155,16 +182,17 @@ struct OvRow {
           if (look) {continue;}
           OvMom<T> s = {T(0.0), T(0.0), T(0.0)};
           for (int a = gc.ps(c); a < gc.ps(c+1); ++a) {
-            OvPoly<T> X;
-            OvPiece(gc, a, rc, o, X);
             for (int f = g.ps(u); f < g.ps(u+1); ++f) {
-              OvPoly<T> Y, Z = X;
+              if (OvApart(gc, a, rc, g, f, r)) {continue;}
+              OvPoly<T> Y, Z;
+              OvPiece(gc, a, rc, o, Z);
               OvPiece(g, f, r, o, Y);
               OvClip(Z, Y);
               if (Z.n == 0) {continue;}
               OvAdd(s, Z, 1.0);
               for (int e = 0; e < n0; ++e) {
                 for (int v = gu.ps(R[e].u); v < gu.ps(R[e].u+1); ++v) {
+                  if (OvApart(g, f, r, gu, v, ru)) {continue;}
                   OvPoly<T> W = Z;
                   OvPiece(gu, v, ru, o, Y);
                   OvClip(W, Y);
