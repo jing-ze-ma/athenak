@@ -11,6 +11,8 @@
 //! <problem>/phi      = uniform  : Phi = -(g . x), g = (gx, gy, gz)
 //!                    = pointtide: Phi = -GM/sqrt(|x - x0|^2 + soft^2)
 //!                                       - kt/2 (2 X^2 - Y^2 - Z^2),  X = x - x0 etc.
+//!                    = ripple   : Phi = GM sin((r - x0)/soft), r = |x|: at rest p has
+//!                                  extrema where Phi has them
 //! <problem>/strat    = isothermal : p = p0 exp(-Phi/T0), rho = p/T0       (T0 = p0/rho0)
 //!                    = polytropic : rho = rho0 (1 - Phi/h0)^n, p = K rho^(1+1/n),
 //!                                   K = p0/rho0^(1+1/n), h0 = (n+1) p0/rho0
@@ -22,10 +24,13 @@
 //!   equipotentials t = n x z-hat-ish (perpendicular to g in the g/x1 plane), a function
 //!   of s = n . x only (n = g/|g|), so the flow is an EXACT steady solution:
 //!   shear: v = U tanh((s - s0)/delta);  jet: v = U exp(-((s - s0)/delta)^2)
+//! <problem>/flow     = pulse: the start (not the ghosts) gets
+//!   v1 = U exp(-((r - s0)/delta)^2), no exact solution (spherical polar, cubed sphere)
 //! Gravity (user source): <hydro>/wb_dirs = all -> Hydro::AddWbGravity (x1 included);
 //! otherwise the plain central -rho grad Phi from the face potentials (x1: the dynamic
 //! x1 scheme's own source when wellbalance_dynamic + wb_x1).  Energy: v . (-rho grad
-//! Phi), central.  All ghost zones: the exact solution (user BCs on every face).
+//! Phi), central; none with <hydro|mhd>/etotgrav.  User BCs: the exact solution in the
+//! ghost zones.
 //! Finalize prints max |v|/c_s, the L1 and max relative density error and the L1 error
 //! of v against the exact solution: "WBALL_DIAG ...".
 
@@ -48,15 +53,16 @@
 
 namespace {
 struct WbAllV {
-  int phi = 0;              // 0 uniform, 1 pointtide
+  int phi = 0;              // 0 uniform, 1 pointtide, 2 ripple
   Real gx = 0.0, gy = -1.0, gz = 0.0;
   Real gm = 1.0, x0 = 0.0, y0 = -2.0, z0 = 0.0, soft = 0.0, kt = 0.0;
   int strat = 0;            // 0 isothermal, 1 polytropic, 2 expT
   Real p0 = 1.0, rho0 = 1.0, pn = 1.5, beta = 0.3, gm1 = 0.4;
   Real phiref = 0.0;        // Phi at the reference point (0, 0, 0)
-  int flow = 0;             // 0 none, 1 shear, 2 jet
+  int flow = 0;             // 0 none, 1 shear, 2 jet, 3 pulse
   Real U = 0.0, s0 = 0.0, delta = 0.1;
   Real om = 0.0;            // <problem>/omega: + the centrifugal -om^2 (x^2 + y^2)/2
+  bool eg = false;          // etotgrav: the energy holds rho*Phi
   bool sp = false;          // spherical polar: (x1, x2, x3) = (r, theta, phi)
 };
 WbAllV wv_;
@@ -101,6 +107,7 @@ Real WbAllPhiRaw(const WbAllV &v, const Real x1, const Real x2, const Real x3) {
   }
   const Real cf = -0.5*v.om*v.om*(x*x + y*y);
   if (v.phi == 0) return -(v.gx*x + v.gy*y + v.gz*z) + cf;
+  if (v.phi == 2) return v.gm*sin((sqrt(x*x + y*y + z*z) - v.x0)/v.soft);
   const Real X = x - v.x0, Y = y - v.y0, Z = z - v.z0;
   return -v.gm/sqrt(X*X + Y*Y + Z*Z + v.soft*v.soft) - 0.5*v.kt*(2.0*X*X - Y*Y - Z*Z)
       + cf;
@@ -130,7 +137,7 @@ KOKKOS_INLINE_FUNCTION
 void WbAllVel(const WbAllV &v, const Real x, const Real y, const Real z, Real &v1,
               Real &v2, Real &v3) {
   v1 = 0.0; v2 = 0.0; v3 = 0.0;
-  if (v.flow == 0 || v.phi != 0 || v.sp) return;
+  if (v.flow == 0 || v.flow == 3 || v.phi != 0 || v.sp) return;
   const Real gn = sqrt(v.gx*v.gx + v.gy*v.gy + v.gz*v.gz);
   const Real nx = v.gx/gn, ny = v.gy/gn, nz = v.gz/gn;
   const Real s = nx*x + ny*y + nz*z;
@@ -274,12 +281,16 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     Real p, d, v1, v2, v3;
     WbAllState(v, WbAllPhi(v, x, y, z), p, d);
     WbAllVel(v, x, y, z, v1, v2, v3);
+    if (v.flow == 3 && !only_ghosts) {
+      v1 = v.U*exp(-SQR(((gg.sp ? x : sqrt(x*x + y*y + z*z)) - v.s0)/v.delta));
+    }
     u0(m,IDN,k,j,i) = d;
     u0(m,IM1,k,j,i) = d*v1;
     u0(m,IM2,k,j,i) = d*v2;
     u0(m,IM3,k,j,i) = d*v3;
     const Real br = gg.sp ? bx/(x*x) : (gg.cs ? bx/(x*x + y*y + z*z) : bx);
-    u0(m,IEN,k,j,i) = p/v.gm1 + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + 0.5*br*br;
+    u0(m,IEN,k,j,i) = p/v.gm1 + 0.5*d*(v1*v1 + v2*v2 + v3*v3) + 0.5*br*br
+                      + (v.eg ? d*WbAllPhi(v, x, y, z) : 0.0);
   });
 }
 }  // namespace
@@ -293,13 +304,15 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
     std::exit(EXIT_FAILURE);
   }
   WbFl fl = WbFluid(pmbp);
-  if (!fl.eos.is_ideal || fl.eos.IsGeneral()) {
-    std::cout << "### FATAL ERROR in wb_all: ideal gas only" << std::endl;
+  if (fl.eos.IsGeneral() ? fl.eos.tbl.active : !fl.eos.is_ideal) {
+    std::cout << "### FATAL ERROR in wb_all: gamma law only" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   WbAllV v;
   const std::string ph_ = pin->GetOrAddString("problem", "phi", "uniform");
-  v.phi = (ph_.compare("pointtide") == 0) ? 1 : 0;
+  v.phi = (ph_.compare("pointtide") == 0) ? 1 : ((ph_.compare("ripple") == 0) ? 2 : 0);
+  v.eg = (pmbp->pmhd != nullptr) ? pmbp->pmhd->use_etotgrav
+                                 : pmbp->phydro->use_etotgrav;
   v.gx = pin->GetOrAddReal("problem", "gx", 0.0);
   v.gy = pin->GetOrAddReal("problem", "gy", -1.0);
   v.gz = pin->GetOrAddReal("problem", "gz", 0.0);
@@ -327,10 +340,13 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
                                    pin->GetOrAddReal("problem", "r_ref", 1.0), 0.0, 0.0)
                      : WbAllPhiRaw(v, 0.0, 0.0, 0.0));
   const std::string flw = pin->GetOrAddString("problem", "flow", "none");
-  v.flow = (flw.compare("shear") == 0) ? 1 : ((flw.compare("jet") == 0) ? 2 : 0);
-  if (v.flow != 0 && pmy_mesh_->use_cubed_sphere) {   // (its v is Cartesian, unlowered)
+  v.flow = (flw.compare("shear") == 0) ? 1 : ((flw.compare("jet") == 0) ? 2 :
+                                          ((flw.compare("pulse") == 0) ? 3 : 0));
+  // (the v of shear | jet is Cartesian, unlowered)
+  if (v.flow != 0 && (v.flow == 3) != (v.sp || pmy_mesh_->use_cubed_sphere)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "wb_all: problem/flow = shear | jet is Cartesian only" << std::endl;
+              << "wb_all: problem/flow: shear | jet Cartesian only, pulse not there"
+              << std::endl;
     std::exit(EXIT_FAILURE);
   }
   v.U = pin->GetOrAddReal("problem", "U", 0.0);
@@ -453,6 +469,7 @@ void WbAllSrc(Mesh *pm, const Real bdt) {
       u0(m,IM2,k,j,i) += bdt*d*g2;
       if (threed) u0(m,IM3,k,j,i) += bdt*d*g3;
     }
+    if (v.eg) return;
     u0(m,IEN,k,j,i) += bdt*d*(w0(m,IVX,k,j,i)*g1 + w0(m,IVY,k,j,i)*g2 +
                               w0(m,IVZ,k,j,i)*g3);
   });
@@ -490,7 +507,8 @@ void WbAllFinal(ParameterInput *pin, Mesh *pm) {
     const Real u1 = u0(m,IM1,k,j,i)/dn, u2 = u0(m,IM2,k,j,i)/dn, u3 = u0(m,IM3,k,j,i)/dn;
     const Real ek = 0.5*dn*(u1*u1 + u2*u2 + u3*u3);
     const Real br = gg.sp ? bx/(x*x) : (gg.cs ? bx/(x*x + y*y + z*z) : bx);
-    const Real pn = (gam - 1.0)*(u0(m,IEN,k,j,i) - ek - 0.5*br*br);
+    const Real pn = (gam - 1.0)*(u0(m,IEN,k,j,i) - ek - 0.5*br*br -
+                                (v.eg ? dn*WbAllPhi(v, x, y, z) : 0.0));
     const Real cs = sqrt(gam*fmax(pn, 1.0e-300)/dn);
     const Real dv = sqrt((u1-v1)*(u1-v1) + (u2-v2)*(u2-v2) + (u3-v3)*(u3-v3));
     a = fmax(a, dv/cs);
