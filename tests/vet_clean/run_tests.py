@@ -2780,10 +2780,11 @@ def t_star_smoke(c):
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
     CFL-step answer, whose time error is larger than the bound.  It guards advect_face =
-    mean with the harmonic face opacity; its start is cell noise, so it cannot tell which
-    form is right (star_wave can)."""
+    mean with the harmonic face opacity and the plain lateral pressure; its start is cell
+    noise, so it cannot tell which form is right (star_wave can)."""
     d = star_run(c, 'run', {'rad_vet/advect_face': 'mean',
-                            'rad_vet/face_opacity_x1': 'harmonic'})
+                            'rad_vet/face_opacity_x1': 'harmonic',
+                            'rad_vet/face_pressure_lat': 'mean'})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
     out['dev'], out['worst'] = star_dev(d, None)
     return out
