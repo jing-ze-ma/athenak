@@ -1161,6 +1161,16 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (pin->DoesParameterExist("problem","rho_rad_h")) {
       rrh = pin->GetReal("problem","rho_rad_h");
     }
+    // (spherical polar, read only when named): rho_step_lat = R multiplies the gas density
+    // of every other cell along x2 or x3 (rho_step_dir) by R
+    const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
+                     pin->GetReal("problem","rho_step_lat") : 1.0;
+    const int rsd = (rst != 1.0) ? pin->GetInteger("problem","rho_step_dir") : 3;
+    const Real rdx = (rsd == 2) ?
+                     (pmy_mesh_->mesh_size.x2max - pmy_mesh_->mesh_size.x2min)/
+                     pmy_mesh_->mesh_indcs.nx2 :
+                     (pmy_mesh_->mesh_size.x3max - pmy_mesh_->mesh_size.x3min)/
+                     pmy_mesh_->mesh_indcs.nx3;
     auto mbpan = pmbp->pmb->mb_panel;
     auto &msz = pmy_mesh_->mesh_size;
     const Real x1a = msz.x1min, x1l = msz.x1max - msz.x1min;
@@ -1217,6 +1227,14 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                         *cos(2.0*M_PI*(x3v(m,k) - x3a)/x3l);
         uh(m,IDN,k,j,i) *= fr;
         uh(m,IEN,k,j,i) *= fr;
+      }
+      if (rst != 1.0 && sp) {
+        const int q = static_cast<int>(floor(((rsd == 2) ? x2v(m,j) - x2a
+                                                         : x3v(m,k) - x3a)/rdx));
+        if (q % 2 != 0) {
+          uh(m,IDN,k,j,i) *= rst;
+          uh(m,IEN,k,j,i) *= rst;
+        }
       }
       if (rrh > 0.0) {
         const Real fr = exp(-(r - x1a)/rrh);
