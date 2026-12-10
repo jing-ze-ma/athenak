@@ -1,0 +1,35 @@
+t9l62.hydro_w.00282.bin cycle 32054 t 2.95114e+06 s  512 x 256 x 512  opacity form arithmetic, face_pressure_lat mean  a with D = the dump
+median (16 - 84 %)
+== own depth 30 - 1000
+all                    cells  1731  miss measured  +21.3 %  estimate  +17.6 %  | per cell: measured 0.0714 (0.00655 - 0.291)  estimate 0.0589 (0.0036 - 0.246)  correlation 0.98
+                       t 30.9 (10 - 62.1)  w 0.0149 (0.000978 - 0.0703)  s 0.442 (0.172 - 0.679)  eps 1 (1 - 1)  S_in/S 3.26 (2.57 - 4.8)  factor 0.0806 (0 - 0.52)  held at 0: 41.1 %, at 1: 0.0 %
+  t 3 - 10             cells   275  miss measured   +6.1 %  estimate   +3.7 %  | per cell: measured 0.0336 (0.00587 - 0.113)  estimate 0.0139 (0.000705 - 0.0654)  correlation 0.94
+                       t 5.94 (3.77 - 8.49)  w 0.0137 (0.000705 - 0.0646)  s 0.135 (0.0564 - 0.326)  eps 1 (1 - 1)  S_in/S 3.66 (2.56 - 5.36)  factor 0.655 (0.385 - 0.796)  held at 0: 0.0 %, at 1: 0.0 %
+  t 10 - 30            cells   568  miss measured   +9.1 %  estimate   +7.5 %  | per cell: measured 0.0341 (0.00269 - 0.161)  estimate 0.0318 (0.00231 - 0.13)  correlation 0.99
+                       t 19.8 (12.9 - 26.1)  w 0.00976 (0.000669 - 0.051)  s 0.373 (0.166 - 0.576)  eps 1 (1 - 1)  S_in/S 3.21 (2.63 - 4.59)  factor 0.165 (0 - 0.481)  held at 0: 19.7 %, at 1: 0.0 %
+  t 30 - 100           cells   792  miss measured  +21.6 %  estimate  +18.1 %  | per cell: measured 0.13 (0.0121 - 0.352)  estimate 0.122 (0.0109 - 0.294)  correlation 0.99
+                       t 46.4 (35.1 - 70.8)  w 0.0187 (0.00129 - 0.0741)  s 0.557 (0.308 - 0.727)  eps 1 (1 - 1)  S_in/S 3.14 (2.5 - 4.58)  factor 0 (0 - 0.163)  held at 0: 64.1 %, at 1: 0.0 %
+  t 100 - 1e+09        cells    96  miss measured  +38.7 %  estimate  +31.2 %  | per cell: measured 0.378 (0.0907 - 0.53)  estimate 0.32 (0.0977 - 0.423)  correlation 0.98
+                       t 123 (105 - 155)  w 0.039 (0.00546 - 0.106)  s 0.607 (0.423 - 0.754)  eps 1 (1 - 1)  S_in/S 3.87 (2.97 - 6.07)  factor 0 (0 - 0)  held at 0: 94.8 %, at 1: 0.0 %
+  w 0 - 0.05           cells  1315  miss measured  +10.6 %  estimate   +9.7 %  | per cell: measured 0.036 (0.00271 - 0.147)  estimate 0.0302 (0.00196 - 0.134)  correlation 0.98
+                       t 28.6 (10.2 - 57.9)  w 0.00737 (0.000476 - 0.0296)  s 0.439 (0.178 - 0.668)  eps 1 (1 - 1)  S_in/S 3.08 (2.5 - 4.18)  factor 0.116 (0 - 0.531)  held at 0: 32.7 %, at 1: 0.0 %
+  w 0.05 - 0.3         cells   405  miss measured  +41.2 %  estimate  +32.6 %  | per cell: measured 0.32 (0.169 - 0.477)  estimate 0.265 (0.115 - 0.375)  correlation 0.97
+                       t 38 (9.54 - 78.5)  w 0.0829 (0.0572 - 0.141)  s 0.459 (0.152 - 0.71)  eps 1 (1 - 1)  S_in/S 4.12 (3.05 - 6.3)  factor 0 (0 - 0.483)  held at 0: 66.7 %, at 1: 0.0 %
+  w 0.3 - 1.01         cells    11  miss measured  +63.5 %  estimate  +43.9 %  | per cell: measured 0.578 (0.519 - 0.701)  estimate 0.434 (0.391 - 0.461)  correlation 0.88
+                       t 41.4 (25 - 85.4)  w 0.389 (0.344 - 0.43)  s 0.254 (0.234 - 0.468)  eps 1 (1 - 1)  S_in/S 7.72 (6.62 - 9.87)  factor 0 (0 - 0)  held at 0: 100.0 %, at 1: 0.0 %
+== own depth 0.01 - 30
+all                    cells  4072  miss measured  +12.1 %  estimate   +9.3 %  | per cell: measured 0.047 (0.00947 - 0.193)  estimate 0.031 (0.00247 - 0.138)  correlation 0.98
+                       t 8.49 (4.08 - 19.8)  w 0.0209 (0.00162 - 0.107)  s 0.363 (0.162 - 0.576)  eps 1 (1 - 1)  S_in/S 2.94 (2.32 - 4.1)  factor 0.326 (0.0273 - 0.603)  held at 0: 13.8 %, at 1: 0.0 %
+  t 3 - 10             cells  2354  miss measured   +7.6 %  estimate   +4.7 %  | per cell: measured 0.038 (0.00899 - 0.143)  estimate 0.0193 (0.00141 - 0.09)  correlation 0.98
+                       t 5.27 (3.59 - 8.2)  w 0.021 (0.00144 - 0.107)  s 0.288 (0.126 - 0.492)  eps 1 (1 - 1)  S_in/S 2.86 (2.23 - 4.12)  factor 0.464 (0.268 - 0.675)  held at 0: 0.9 %, at 1: 0.0 %
+  t 10 - 30            cells  1514  miss measured  +13.5 %  estimate  +10.7 %  | per cell: measured 0.07 (0.00988 - 0.262)  estimate 0.0576 (0.00523 - 0.198)  correlation 0.99
+                       t 16 (11.6 - 23.4)  w 0.022 (0.00184 - 0.107)  s 0.454 (0.259 - 0.625)  eps 1 (1 - 1)  S_in/S 3.09 (2.46 - 4.09)  factor 0.115 (0 - 0.35)  held at 0: 28.9 %, at 1: 0.0 %
+  t 30 - 100           cells   204  miss measured  +16.9 %  estimate  +14.0 %  | per cell: measured 0.0969 (0.0122 - 0.346)  estimate 0.0866 (0.00888 - 0.273)  correlation 0.99
+                       t 34.4 (31.2 - 39.2)  w 0.0162 (0.00139 - 0.0967)  s 0.556 (0.378 - 0.708)  eps 1 (1 - 1)  S_in/S 2.91 (2.45 - 4.02)  factor 0 (0 - 0.121)  held at 0: 51.5 %, at 1: 0.0 %
+  t 100 - 1e+09        cells 0
+  w 0 - 0.05           cells  2758  miss measured   +4.6 %  estimate   +3.7 %  | per cell: measured 0.0241 (0.00532 - 0.0664)  estimate 0.0123 (0.00104 - 0.0478)  correlation 0.93
+                       t 8.4 (4.04 - 19.9)  w 0.00793 (0.000678 - 0.0289)  s 0.366 (0.161 - 0.581)  eps 1 (1 - 1)  S_in/S 2.81 (2.24 - 3.9)  factor 0.353 (0.0907 - 0.617)  held at 0: 7.9 %, at 1: 0.0 %
+  w 0.05 - 0.3         cells  1283  miss measured  +25.0 %  estimate  +19.0 %  | per cell: measured 0.185 (0.108 - 0.31)  estimate 0.128 (0.069 - 0.227)  correlation 0.96
+                       t 8.63 (4.21 - 19.6)  w 0.105 (0.0642 - 0.177)  s 0.361 (0.169 - 0.57)  eps 1 (1 - 1)  S_in/S 3.23 (2.56 - 4.44)  factor 0.252 (0 - 0.563)  held at 0: 25.9 %, at 1: 0.0 %
+  w 0.3 - 1.01         cells    31  miss measured  +47.4 %  estimate  +32.6 %  | per cell: measured 0.429 (0.27 - 0.531)  estimate 0.263 (0.16 - 0.365)  correlation 0.95
+                       t 8.6 (3.8 - 21)  w 0.325 (0.304 - 0.369)  s 0.272 (0.142 - 0.465)  eps 1 (1 - 1)  S_in/S 4.16 (3.59 - 5.89)  factor 0.28 (0 - 0.525)  held at 0: 45.2 %, at 1: 0.0 %
