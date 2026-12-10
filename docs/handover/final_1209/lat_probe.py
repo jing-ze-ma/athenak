@@ -11,6 +11,10 @@ size: rms change / rms lateral force chi F'/c of the shell ((b): chi dPhi/c, upp
 right: the state 2x2 coarsened, each form on it against the fine answer of every form; w
 of the coarse faces rebuilt from the coarse cells (H'/J, C1 J-weighted), not averaged.
 w check: the fine w rebuilt the same way against the dumped w, must be < 1e-3 rms.
+F_phi includes HrCellFlux's L_z ring return, rebuilt for every form of (c), fine and
+coarse, with that form's w; ring check: today's form against the dumped ring term (dumps of
+43fe2c1ed have none: 0 printed, the rebuilt F_phi is the check).
+Cells that flux_cone cut, and the coarse cells that hold one, are left out of every rms.
 """
 import argparse
 import sys
@@ -24,8 +28,9 @@ def mean2(q):   # 2x2 cells -> 1
     return .25*(q[::2, ::2] + q[1::2, ::2] + q[::2, 1::2] + q[1::2, 1::2])
 
 
-def rms(q):
-    return np.sqrt(np.mean(q*q))
+def rms(q, ok=None):   # (over the cells ok)
+    q = q if ok is None else q[ok]
+    return np.sqrt(np.mean(q*q)) if q.size else 0.
 
 
 def depth(hl, hr, up, tl, tr):   # FaceBracket's x1 form, g = 1; up: the upwind sum
@@ -45,6 +50,13 @@ def row(w, dl, p, c, q):   # HrCellFlux's F, thin share w, relaxation length dl
     ws = w/np.where(w < 1, dl*c*(1 - w), 1.)
     f = (s - (1 - w)*dv + (w*chi/c + ws)*tg)/(q + chi/c + ws)
     return np.where(w < 1, f, tg)
+
+
+def ring(w, dl, p, c, q):   # the L_z the thin share takes off a phi ring, returned as w
+    g = q + p[3]/c          # (V and R are the same along the ring)
+    n = (g*(row(w, dl, p, c, q) - row(0*w, dl, p, c, q))).sum(0)
+    d = (w*g).sum(0)
+    return -w*np.where(d > 0, n/np.where(d > 0, d, 1.), 0.)
 
 
 def thin(u, wid):   # ThinG per direction from (J, J H' (3), J C1, chi, kappa_P rho)
@@ -77,7 +89,7 @@ def main():
     rd, dr = .5*(rf[1:] + rf[:-1]), np.diff(rf)
     cut = np.s_[:] if per else np.s_[:, 2:-2]
     tau = np.cumsum((x['vet_chi'].mean((0, 1))*dr)[::-1])[::-1]
-    win = {'b': [], 'c': []}
+    win, ck, nc = {'b': [], 'c': []}, [0.]*5, 0
     c0, c1 = float(rv.get('closure_w_c0', .3)), float(rv.get('closure_w_c1', .6))
 
     def ramp(g, o):
@@ -94,9 +106,10 @@ def main():
         g = [thin(u[k], [dr[i + k - 1] + 0*u[k][0]] + wl) for k in range(3)]
         return [ramp(g[1][0], g[0][0]), ramp(g[1][0], g[2][0]),
                 ramp(g[1][1], np.roll(g[1][1], 1, 1)), ramp(g[1][2], np.roll(g[1][2], 1, 0))]
-    print('%s cycle %d: shells | rebuilt F: rms error, share of cells off by > 1e-6, w check | (b) '
-          'size | (c) size six, own | right: (b) own depth (worst fine answer), (c) x1 six '
-          'own (worst)' % (a.vet, x['cycle']))
+    print('%s cycle %d: shells, cells cut by flux_cone | rebuilt F: rms error r, theta, phi, share '
+          'of lateral cells off by > 1e-6 | w check | ring check, ring / F_phi | (b) size | (c) '
+          'size six, own | right: (b) own depth (worst fine answer), (c) x1 six own (worst)' % (
+              a.vet, x['cycle']))
     for i in np.where((tau > .01) & (tau < 30))[0]:
         g = fac[i]
         v = {k[4:]: x[k][::g, ::g, i].astype(float) for k in x if k.startswith('vet_')}
@@ -105,7 +118,7 @@ def main():
             float(me['x3max']) - float(me['x3min']))/v['e'].shape[0] + 0*v['e']]
         vel = [h[s][::g, ::g, i].astype(float) for s in ('velx', 'vely', 'velz')]
         chi, J = v['chi'], v['jr']
-        out, fl, db, dc, bad, er = {}, [], [], {'six': [], 'own': []}, [], []
+        out, fl, db, dc, bad = {}, [], [], {'six': [], 'own': []}, []
         eb, ec = {}, {}
         w1 = .5*(v['w1m'] + v['w1p'])
         u = [cells(i + k, g) for k in (-1, 0, 1)]
@@ -113,18 +126,36 @@ def main():
         wck = max(rms((p - v[k])[cut]) for p, k in zip(wr, ('w1m', 'w1p', 'w2m', 'w3m')))
         wb = faces([[mean2(p) for p in k] for k in u], [2*mean2(p) for p in wd[1:]])
         wc1 = .5*(wb[0] + wb[1])
+        # today's F before flux_cone, which cuts |F| to c E (the solve's, then the state's)
+        pt = {k: (v['s%d' % k], v['dv%d' % k], c*v['es']*v['g%d' % k], chi) for k in (1, 2, 3)}
+        f0 = [row(w1, dr[i], pt[k], c, q) for k in (1, 2, 3)]
+        f0[2] = f0[2] + ring(w1, dr[i], pt[3], c, q)
+        cone = np.sqrt(sum(k*k for k in f0)) > c*np.minimum(v['es'], v['e'])*(1 + 1e-13)
+        ok = ~cone
+        oc = mean2(ok.astype(float)) == 1
+        if not per:
+            for m in (ok, oc):
+                m[:, :2] = m[:, -2:] = False
+        # (low faces: both cells)
+        ocf = [oc & np.roll(oc, 1, 1), oc & np.roll(oc, 1, 0)]
+        er = [rms(f0[k] - v[n], ~cone)/max(rms(v[n], ~cone), 1e-300) for k, n in enumerate(
+              ('f1', 'f2', 'f3'))]
         for d, ax in ((1, 1), (2, 0)):
             n = str(d + 1)
             lo = lambda z: np.roll(z, 1, ax)
             fl.append(chi/c*(v['f' + n] - 4/3*vel[d]*v['es']))
             # (c)
-            p = (v['s' + n], v['dv' + n], c*v['es']*v['g' + n], chi)
+            p = pt[d + 1]
             W = {'x1': (w1, dr[i]), 'own': (.5*(v['w%sm' % n] + v['w%sp' % n]), wd[d]),
                  'six': (sum(v['w%d%s' % (k, s)] for k in (1, 2, 3) for s in 'mp')/6, dr[i])}
             F = {k: row(*W[k], p, c, q) for k in W}
+            if d == 2:
+                rg = {k: ring(*W[k], p, c, q) for k in W}
+                F = {k: F[k] + rg[k] for k in W}
+                f3 = max(rms(v['f3']), 1e-300)
+                rk = rms(rg['x1'] - v.get('ring', rg['x1']))/f3, rms(rg['x1'])/f3
             e = F['x1'] - v['f' + n]
-            er.append(e/rms(v['f' + n]))
-            bad.append(abs(e) > 1e-6*rms(v['f' + n]))
+            bad.append(~cone & (abs(e) > 1e-6*rms(v['f' + n], ~cone)))
             for k in dc:
                 dc[k].append(chi/c*(F[k] - F['x1']))
             # (b) faces: low side of the cell
@@ -146,7 +177,7 @@ def main():
                   (lambda z: .5*(z[::2, ::2] + z[::2, 1::2]))
             wc = wb[d + 1]
             for k in cf:
-                eb[k, d] = [rms((wc*cf[k] - sub(v['w%sm' % n]*f))[cut]) for f in (own, new)]
+                eb[k, d] = [rms(wc*cf[k] - sub(v['w%sm' % n]*f), ocf[d-1]) for f in (own, new)]
             pc = tuple(mean2(s) for s in p)
             wo = .5*(wc + np.roll(wc, -1, ax))
             V = {'x1': (wc1, dr[i]), 'own': (wo, 2*mean2(wd[d]))}
@@ -156,10 +187,10 @@ def main():
             pc, V, T, _ = out[d]
             V['six'] = (six, dr[i])
             for k in V:
-                f = pc[3]*row(*V[k], pc, c, q)
-                ec[k, d] = [rms((f - T[m])[cut]) for m in T]
-        fr = np.hypot(*[rms(s[cut]) for s in fl])
-        sz = [np.hypot(*[rms(s[cut]) for s in u])/fr for u in (db, dc['six'], dc['own'])]
+                f = row(*V[k], pc, c, q) + (ring(*V[k], pc, c, q) if d == 2 else 0)
+                ec[k, d] = [rms(pc[3]*f - T[m], oc) for m in T]
+        fr = np.hypot(*[rms(s, ok) for s in fl])
+        sz = [np.hypot(*[rms(s, ok) for s in u])/fr for u in (db, dc['six'], dc['own'])]
         for key, e, s in (('b', eb, sz[0]), ('c', ec, max(sz[1:]))):
             ks = sorted({k for k, _ in e})
             best = [k for k in ks if all(e[k, d][m] < e[o, d][m] for d in (1, 2)
@@ -167,11 +198,17 @@ def main():
             if s > .01:
                 win[key].append(best[0] if best else '-')
         z = lambda e, k: np.hypot(max(e[k, 1]), max(e[k, 2]))
-        print('%4d tau %8.3g w %.2f | %.1e %.4f %.1e | %.4f | %.4f %.4f | %.2e %.2e | %.2e %.2e '
-              '%.2e' % (i, tau[i], w1.mean(), np.hypot(rms(er[0]), rms(er[1])),
-                        np.mean(bad[0] | bad[1]), wck, *sz, z(eb, 'own'), z(eb, 'depth'),
+        ck = [max(p) for p in zip(ck, (*er, wck, rk[0]))]
+        nc += cone.sum()
+        print('%4d tau %8.3g w %.2f cut %d | %.1e %.1e %.1e %.4f | %.1e | %.1e %.3f | %.4f | %.4f '
+              '%.4f | %.2e %.2e | %.2e %.2e %.2e' % (
+                        i, tau[i], w1.mean(), cone.sum(), *er, np.mean(bad[0] | bad[1]),
+                        wck, *rk, *sz, z(eb, 'own'), z(eb, 'depth'),
                         z(ec, 'x1'), z(ec, 'six'), z(ec, 'own')))
-    for k in win:
+    good = max(ck[:3]) < 1e-6 and ck[4] < 1e-6 and ck[3] < 1e-3
+    print('CHECKS %s: worst shell: F r, theta, phi %.1e %.1e %.1e, ring %.1e (all < 1e-6), w %.1e '
+          '(< 1e-3); cells cut %d' % ('PASS' if good else 'FAIL, NO VERDICT', *ck[:3], ck[4], ck[3], nc))
+    for k in win if good else ():
         n = len(win[k])
         print('(%s) size > 1 %% in %d shells; winners: %s' % (
             k, n, ', '.join('%s %d' % (s, win[k].count(s)) for s in sorted(set(win[k])))))
