@@ -32,22 +32,6 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn void HrRingPut
-//! \brief HrCellFlux's ring channels of cell (k,j,i): N = R V kq dF, D = R V kq w R and
-//! w R (kq = 1/(c^2 h) + chi_T/c)
-
-KOKKOS_INLINE_FUNCTION
-static void HrRingPut(const SolveArgs &x, const DvceArray5D<Real> &rg, const Real q,
-                      const int m, const int k, const int j, const int i, const Real w,
-                      const Real r, const Real df) {
-  const Real a = r*CellVolume(x, m, k, j, i)*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
-  const int kr = k - x.ks, jr = j - x.js, ir = i - x.is;
-  rg(m,0,kr,jr,ir) = a*df;
-  rg(m,1,kr,jr,ir) = a*w*r;
-  rg(m,2,kr,jr,ir) = w*r;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void HrRingSums
 //! \brief per ring of the root grid (the cells of one global (x1, x2) index along
 //! x3; shell: of one global x1 index), the sums of a(m,c,k,j,i) (active cells from 0),
@@ -243,7 +227,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool str = cln_lzstar;   // (lz_return = star: a thin cell's L_z to lz_spin)
+  const bool str = cln_lzstar;   // (lz_return = star)
   const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
@@ -282,7 +266,17 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     // T = c E g: a static state's F at any dt (WB); w = 1: F = T)
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
-    const bool spin = str && ct <= sx;   // (chi_T dx1 <= 1)
+    // the L_z R V dF h dd that the thin share takes off a cell's F_phi goes to its ring
+    // (rg: N = R V dd dF, D = R V dd w R, w R) or, lz_return = star and chi_T dx1 <= 1,
+    // to all gas (lx); such a cell has w = dF = 0 in its ring
+    const bool spin = str && ct <= sx;
+    auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
+      const Real a = rc*v*dd, wr = spin ? 0.0 : w;
+      rg(m,0,k-ks,j-js,i-is) = a*(spin ? 0.0 : df);
+      rg(m,1,k-ks,j-js,i-is) = a*wr*rc;
+      rg(m,2,k-ks,j-js,i-is) = wr*rc;
+      if (spin && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
+    };
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
@@ -291,9 +285,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     for (int c = 0; c < 3; ++c) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
-        const bool lx = lay && dir == 0;
-        const Real ph = lx ? pf(m,c,k,j,i+1) : HrPi(x, e, dir, c, m, k, j, i, 1);
-        const Real pl = lx ? pf(m,c,k,j,i) : HrPi(x, e, dir, c, m, k, j, i, 0);
+        const bool x1l = lay && dir == 0;
+        const Real ph = x1l ? pf(m,c,k,j,i+1) : HrPi(x, e, dir, c, m, k, j, i, 1);
+        const Real pl = x1l ? pf(m,c,k,j,i) : HrPi(x, e, dir, c, m, k, j, i, 0);
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -327,15 +321,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
             w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
             tg - x.fcell(m,c,k,j,i);
         x.fcell(m,c,k,j,i) += df;
-        const Real a = (c == 0) ? CellVolume(x, m, k, j, i)*df*h*
-                                  (q + x.op(m,VET_OP_T,k,j,i)/x.c) : 0.0;
+        const Real v = CellVolume(x, m, k, j, i), a = (c == 0) ? v*df*h*dd : 0.0;
         ps += a;
         pa += fabs(a);
-        if (c == 2 && rng) {
-          const Real rc = x.x1v(m,i)*x.tg(m,2,j);
-          HrRingPut(x, rg, q, m, k, j, i, spin ? 0.0 : w, rc, spin ? 0.0 : df);
-          if (spin && lzx) lx(m,k,j,i) = -rc*CellVolume(x, m, k, j, i)*df*h*dd;
-        }
+        if (c == 2 && x.sph) lz_back(w, x.x1v(m,i)*x.tg(m,2,j), v, df);
       }
       if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
     }
@@ -361,10 +350,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                             : x.x1f(m,iff)*af*sv[0]/sa;
         const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,kf,jf,iff)
                             : x.x1f(m,iff)*af*sv[1]/sa;
-        const bool lx = lay && dir == 0;
-        dl += (s ? 1.0 : -1.0)*((mx - af*xc)*(lx ? pf(m,1,k,j,iff) :
+        const bool x1l = lay && dir == 0;
+        dl += (s ? 1.0 : -1.0)*((mx - af*xc)*(x1l ? pf(m,1,k,j,iff) :
                                                HrPi(x, e, dir, 1, m, k, j, i, s)) -
-                                (my - af*yc)*(lx ? pf(m,0,k,j,iff) :
+                                (my - af*yc)*(x1l ? pf(m,0,k,j,iff) :
                                                HrPi(x, e, dir, 0, m, k, j, i, s)));
       }
     }
@@ -384,10 +373,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
                                   tg - fb;
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
-      const Real a = CellVolume(x, m, k, j, i)*df*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
+      const Real a = v*df*h*dd;
       if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) HrRingPut(x, rg, q, m, k, j, i, spin ? 0.0 : w, rc, spin ? 0.0 : df);
-      if (b == 2 && spin && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
+      if (b == 2) lz_back(w, rc, v, df);
     }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
