@@ -1,0 +1,47 @@
+cycle 0 = 32253; opaque cells 18386623, cells < .3 deep 45800842
+== sw2, cycles 1-40
+   cycle  0: opaque cells below all six neighbours: 205; by > 5 %: 10; by > 2x: 1
+   cycle  1: opaque cells below all six neighbours: 213; by > 5 %: 11; by > 2x: 1
+   cycle 24: opaque cells below all six neighbours: 217; by > 5 %: 11; by > 2x: 4
+   cycle 24: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0866
+   cycle 40: opaque cells below all six neighbours: 226; by > 5 %: 12; by > 2x: 3
+   cycle 40: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0864
+   opaque cells ever below all six, cycles 1-40: 1101
+   E of cell (k, j, i) = (175, 32, 149), cycles 0-40, * = below all six: 4.73e+04 4.64e+04 4.53e+04 4.39e+04 4.21e+04 3.92e+04 3.68e+04 3.47e+04 3.2e+04 2.83e+04 2.46e+04 2.08e+04 1.71e+04 1.42e+04 1.18e+04 9.71e+03 7.79e+03 5.56e+03 2.67e+03 145* 53.5* 134 45.5* 157 41.7* 148* 42* 150* 41.7* 146* 42.9* 150* 42.3* 145* 44.9* 146* 45.5* 148* 47* 144* 51.8*
+   flips, cycles  1- 8: |s| > .05: 64 (shell < 160: 28, >= 160: 36; < .3 deep: 35), largest 0.236 at (174, 31, 149), deepest-set shell 141
+   flips, cycles  9-16: |s| > .05: 6 (shell < 160: 2, >= 160: 4; < .3 deep: 3), largest 0.061 at (212, 76, 422), deepest-set shell 141
+   flips, cycles 17-24: |s| > .05: 8 (shell < 160: 6, >= 160: 2; < .3 deep: 0), largest 0.380 at (175, 32, 149), deepest-set shell 136
+   flips, cycles 25-32: |s| > .05: 12 (shell < 160: 10, >= 160: 2; < .3 deep: 0), largest 1.260 at (175, 32, 149), deepest-set shell 136
+   flips, cycles 33-40: |s| > .05: 14 (shell < 160: 13, >= 160: 1; < .3 deep: 0), largest 1.152 at (175, 32, 149), deepest-set shell 135
+== bud1, cycles 1-40
+   cycle  0: opaque cells below all six neighbours: 205; by > 5 %: 10; by > 2x: 1
+   cycle  1: opaque cells below all six neighbours: 213; by > 5 %: 11; by > 2x: 1
+   cycle 24: opaque cells below all six neighbours: 217; by > 5 %: 12; by > 2x: 4
+   cycle 24: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0865
+             against the first run: shell mean E at most 1.5e-04 (shell 433); |ln E| median | largest, cells < .3 deep 1.9e-05 | 0.09, .3-10 2.1e-05 | 0.053, > 10 3.6e-10 | 0.31
+   cycle 40: opaque cells below all six neighbours: 226; by > 5 %: 11; by > 2x: 3
+   cycle 40: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0864
+             against the first run: shell mean E at most 1.8e-04 (shell 434); |ln E| median | largest, cells < .3 deep 2.4e-05 | 0.079, .3-10 2.9e-05 | 0.097, > 10 4.1e-10 | 0.69
+   opaque cells ever below all six, cycles 1-40: 1098
+   E of cell (k, j, i) = (175, 32, 149), cycles 0-40, * = below all six: 4.73e+04 4.61e+04 4.52e+04 4.32e+04 4.15e+04 3.87e+04 3.63e+04 3.4e+04 3.08e+04 2.67e+04 2.37e+04 2.02e+04 1.68e+04 1.42e+04 1.18e+04 9.63e+03 7.65e+03 5.47e+03 2.79e+03 223* 46.5* 155* 43.2* 280 39.5* 398 327 76.5* 76.7* 82.7* 88.4* 202 35.8* 211* 37.3* 244 34.8* 188* 42.3* 336* 54.4*
+   flips, cycles  1- 8: |s| > .05: 142 (shell < 160: 141, >= 160: 1; < .3 deep: 60), largest 0.588 at (423, 103, 141), deepest-set shell 135
+   flips, cycles  9-16: |s| > .05: 162 (shell < 160: 161, >= 160: 1; < .3 deep: 74), largest 0.512 at (423, 103, 141), deepest-set shell 136
+   flips, cycles 17-24: |s| > .05: 98 (shell < 160: 96, >= 160: 2; < .3 deep: 33), largest 0.710 at (175, 32, 149), deepest-set shell 139
+   flips, cycles 25-32: |s| > .05: 34 (shell < 160: 32, >= 160: 2; < .3 deep: 0), largest 0.452 at (175, 32, 149), deepest-set shell 135
+   flips, cycles 33-40: |s| > .05: 22 (shell < 160: 21, >= 160: 1; < .3 deep: 0), largest 1.799 at (175, 32, 149), deepest-set shell 135
+== rfsd2, cycles 1-40
+   cycle  0: opaque cells below all six neighbours: 205; by > 5 %: 10; by > 2x: 1
+   cycle  1: opaque cells below all six neighbours: 200; by > 5 %: 0; by > 2x: 0
+   cycle 24: opaque cells below all six neighbours: 196; by > 5 %: 0; by > 2x: 0
+   cycle 24: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0969 | 0.0870
+             against the first run: shell mean E at most 4.4e-02 (shell 152); |ln E| median | largest, cells < .3 deep 4.5e-03 | 0.87, .3-10 8.3e-03 | 1.5, > 10 3.1e-10 | 7
+   cycle 40: opaque cells below all six neighbours: 173; by > 5 %: 0; by > 2x: 0
+   cycle 40: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0966 | 0.0868
+             against the first run: shell mean E at most 4.6e-02 (shell 152); |ln E| median | largest, cells < .3 deep 5.6e-03 | 1.2, .3-10 7.8e-03 | 2.1, > 10 5.1e-10 | 6.8
+   opaque cells ever below all six, cycles 1-40: 991
+   E of cell (k, j, i) = (175, 32, 149), cycles 0-40, * = below all six: 4.73e+04 4.75e+04 4.78e+04 4.81e+04 4.84e+04 4.85e+04 4.86e+04 4.86e+04 4.85e+04 4.84e+04 4.83e+04 4.82e+04 4.81e+04 4.8e+04 4.79e+04 4.77e+04 4.76e+04 4.75e+04 4.74e+04 4.72e+04 4.71e+04 4.69e+04 4.68e+04 4.67e+04 4.65e+04 4.64e+04 4.63e+04 4.61e+04 4.6e+04 4.59e+04 4.57e+04 4.56e+04 4.54e+04 4.53e+04 4.52e+04 4.5e+04 4.49e+04 4.47e+04 4.45e+04 4.44e+04 4.42e+04
+   flips, cycles  1- 8: |s| > .05: 925 (shell < 160: 887, >= 160: 38; < .3 deep: 73), largest 0.253 at (175, 31, 150), deepest-set shell 130
+   flips, cycles  9-16: |s| > .05: 13 (shell < 160: 1, >= 160: 12; < .3 deep: 11), largest 0.075 at (104, 26, 190), deepest-set shell 136
+   flips, cycles 17-24: |s| > .05: 7 (shell < 160: 1, >= 160: 6; < .3 deep: 4), largest 0.068 at (211, 76, 421), deepest-set shell 137
+   flips, cycles 25-32: |s| > .05: 26 (shell < 160: 3, >= 160: 23; < .3 deep: 20), largest 0.158 at (19, 252, 421), deepest-set shell 136
+   flips, cycles 33-40: |s| > .05: 58 (shell < 160: 5, >= 160: 53; < .3 deep: 51), largest 0.209 at (23, 251, 416), deepest-set shell 135
