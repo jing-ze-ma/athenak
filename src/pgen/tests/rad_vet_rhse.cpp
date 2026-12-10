@@ -40,7 +40,12 @@
 //! out of the last cell (E - 2 F0/c there), closed gas walls, no background; rh_seed
 //! is then the amplitude of v1 = sin(pi (x1 - x1min)/L1) cos(2 pi (x2 - x2min)/L2), a
 //! standing gravity wave one x2 box long (along x3 with nx3 > nx2); on a sphere the
-//! lateral factor is n.(1, 1, 1)/sqrt(3).
+//! lateral factor is n.(1, 1, 1)/sqrt(3).  rh_balance = true (read only when named;
+//! <hydro>, not the cubed sphere, no restart): the column stays at rest on the grid.  The
+//! x1 ghosts hold the column's own rho and e plus the mirrored deviation (RhseColumnBC),
+//! and fixed sources of mass (with its enthalpy) and momentum per shell cancel what the
+//! scheme does to the column at rest, the change of the shell means in the second of two
+//! short first steps (RhseColumnRest); the seed enters in the third step.
 //! wellbalance_dynamic (isothermal column, kappa_p = 0): Phi and the walked background
 //! (AddWbGravity) in place of rho - rho_background; the gas of each column is relaxed to
 //! the x1 walk of the steady radiation's force (wb_level).
@@ -78,6 +83,12 @@ int rh_round = 0;
 Real rh_om = 0.0, rh_q = 0.0, rh_sep = 1.0, rh_rho0 = 1.0;
 bool rh_sph = false;
 bool rh_xa = false;   // the Coordinates x1 arrays (sp, cs or a stretched Cartesian x1)
+// rh_balance: the column's rho, e_int, E (m, 0..2, i) and the sources that keep it at
+// rest, d rho/dt, dv1/dt, de/dt (the mass at constant entropy)
+DvceArray3D<Real> rh_col, rh_rest;
+DvceArray4D<Real> rh_v;     // (the seed, added in the third step)
+std::vector<Real> rh_sum;   // (RhseColumnRest: the shell sums after step 1, its time last)
+int rh_rest_n = 0;          // (its last cycle)
 
 //! the fluid (<hydro> or <mhd>) and its well-balancing members
 struct RhFluid : public radvet::FluidRef {
@@ -187,6 +198,7 @@ Real RhseEdd(const bool sph, const Real x, const Real a, const Real b, const Rea
 }
 
 void RhseGravity(Mesh *pm, const Real bdt);
+void RhseColumnBC(Mesh *pm);
 void RhseWbGravity(Mesh *pm, const Real bdt);
 void RhseRelax(Mesh *pm);
 void RhseBackground(Mesh *pm);
@@ -406,11 +418,43 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
       dxt = b - xl;
     }
     pvet->iebath_x1max = col(b - 0.5*dxt, dt_, tt_) - 2.0*f0*(sph ? SQR(a/b) : 1.0)/cl;
+    if (pin->DoesParameterExist("problem","rh_balance") &&
+        pin->GetBoolean("problem","rh_balance")) {
+      if (restart || fl.mhd || pmy_mesh_->use_cubed_sphere) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "rh_balance needs <hydro>, no cubed sphere, no restart"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      rh_col = DvceArray3D<Real>("rh_col", nmb1 + 1, 3, n1);
+      rh_rest = DvceArray3D<Real>("rh_rest", nmb1 + 1, 3, n1);
+      rh_v = DvceArray4D<Real>("rh_v", nmb1 + 1, n3, n2, n1);
+      auto c = rh_col;
+      par_for("rhse_col", DevExeSpace(), 0, nmb1, 0, n1-1,
+      KOKKOS_LAMBDA(const int m, const int i) {
+        Real d, t;
+        c(m,2,i) = col(xa ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
+                                                   size.d_view(m).x1max), d, t);
+        c(m,0,i) = d;
+        c(m,1,i) = d*t/gm1;
+      });
+      // (the first dt: 1/100 of a cell's sound time, then at most doubled per step)
+      pmy_mesh_->dt = 0.005*(b - a)/(pmy_mesh_->mesh_indcs.nx1*
+                                     sqrt((gm1 + 1.0)*t0 + 4.0/9.0*ar*SQR(SQR(t0))/rho0));
+      user_bcs = true;   // (after the reflecting walls')
+      user_bcs_func = RhseColumnBC;
+      pgen_final_func = [](ParameterInput *, Mesh *) {
+        rh_col = rh_rest = {};
+        rh_v = {};
+      };
+    }
     if (restart) return;
     const auto ms = pmy_mesh_->mesh_size;
     const bool l3 = pmy_mesh_->mesh_indcs.nx3 > pmy_mesh_->mesh_indcs.nx2;
     const Real y0 = l3 ? ms.x3min : ms.x2min, ly = (l3 ? ms.x3max : ms.x2max) - y0;
     const Real sd = rh_seed;
+    const bool bal = rh_v.size() > 0;
+    auto rv = rh_v;
     const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
     const bool cs = pmy_mesh_->use_cubed_sphere;
     auto x2v = pmbp->pcoord->x2v, x3v = pmbp->pcoord->x3v;
@@ -434,7 +478,11 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
         }
         lat = (q[0] + q[1] + q[2])/sqrt(3.0);
       }
-      const Real v = sd*sin(M_PI*(x - a)/(b - a))*lat;
+      Real v = sd*sin(M_PI*(x - a)/(b - a))*lat;
+      if (bal) {
+        rv(m,k,j,i) = v;
+        v = 0.0;
+      }
       uh(m,IDN,k,j,i) = d;
       uh(m,IM1,k,j,i) = d*v;
       uh(m,IM2,k,j,i) = 0.0;
@@ -638,6 +686,85 @@ void RhseBgDerive(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RhseColumnBC
+//! \brief rh_balance: the x1 ghosts of the closed walls, column + mirrored deviation
+
+void RhseColumnBC(Mesh *pm) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, ng = indcs.ng;
+  auto u = pmbp->phydro->u0;
+  auto c = rh_col;
+  auto &bc = pmbp->pmb->mb_bcs;
+  par_for("rhse_colbc", DevExeSpace(), 0, pmbp->nmb_thispack-1, 0, u.extent_int(2)-1,
+          0, u.extent_int(3)-1, 0, ng-1, 0, 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int n, const int s) {
+    if (bc.d_view(m, s ? BoundaryFace::outer_x1 : BoundaryFace::inner_x1) !=
+        BoundaryFlag::reflect) return;
+    const int i = s ? ie - n : is + n, ig = s ? ie + 1 + n : is - 1 - n;
+    const Real d = u(m,IDN,k,j,i), dg = d + c(m,0,ig) - c(m,0,i);
+    const Real ke = 0.5*(SQR(u(m,IM1,k,j,i)) + SQR(u(m,IM2,k,j,i)) +
+                         SQR(u(m,IM3,k,j,i)))/d;
+    u(m,IDN,k,j,ig) = dg;
+    u(m,IM1,k,j,ig) = -u(m,IM1,k,j,i)*dg/d;
+    u(m,IM2,k,j,ig) = u(m,IM2,k,j,i)*dg/d;
+    u(m,IM3,k,j,ig) = u(m,IM3,k,j,i)*dg/d;
+    u(m,IEN,k,j,ig) = u(m,IEN,k,j,i) - ke + c(m,1,ig) - c(m,1,i) + ke*dg/d;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RhseColumnRest
+//! \brief rh_balance: the shell sums after step 1; after step 2 rh_rest = -(change of the
+//! shell means)/dt
+
+void RhseColumnRest(Mesh *pm) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, nx1 = indcs.nx1, nr = x1rows::Rows(pm)*nx1;
+  rh_rest_n = pm->ncycle;
+  auto w = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->phydro->w0);
+  auto v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->volume);
+  auto c = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rh_col);
+  auto a = Kokkos::create_mirror_view(rh_rest);
+  const Real gam = pmbp->phydro->peos->eos_data.gamma;
+  std::vector<Real> q(3*nr, 0.0);   // (sums of V, V (rho - rho0), M1)
+  for (int m = 0; m < pmbp->nmb_thispack; ++m) {
+    const int i0 = nx1*pm->lloc_eachmb[pmbp->gids + m].lx1 - is;
+    for (int k = indcs.ks; k <= indcs.ke; ++k) {
+      for (int j = indcs.js; j <= indcs.je; ++j) {
+        for (int i = is; i <= indcs.ie; ++i) {
+          const Real dv = rh_xa ? v(m,k,j,i) : 1.0;
+          Real *p = &q[3*(i+i0)];
+          p[0] += dv;
+          p[1] += dv*(w(m,IDN,k,j,i) - c(m,0,i));
+          p[2] += dv*w(m,IDN,k,j,i)*w(m,IVX,k,j,i);
+        }
+      }
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, q.data(), 3*nr, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  if (pm->ncycle == 1) {
+    rh_sum = q;
+    rh_sum.push_back(pm->time);
+    return;
+  }
+  for (int m = 0; m < pmbp->nmb_thispack; ++m) {
+    const int i0 = nx1*pm->lloc_eachmb[pmbp->gids + m].lx1 - is;
+    for (int i = is; i <= indcs.ie; ++i) {
+      const Real *p = &q[3*(i+i0)], *p0 = &rh_sum[3*(i+i0)];
+      const Real f = -1.0/(p[0]*(pm->time - rh_sum.back()));
+      a(m,0,i) = f*(p[1] - p0[1]);
+      a(m,1,i) = f*(p[2] - p0[2])/c(m,0,i);
+      a(m,2,i) = a(m,0,i)*(gam*c(m,1,i) + 4.0/3.0*c(m,2,i))/c(m,0,i);
+    }
+  }
+  Kokkos::deep_copy(rh_rest, a);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RhseGravity
 //! \brief gravity along -x1 and its work; on rho - rho_background with wellbalance_static
 
@@ -655,12 +782,22 @@ void RhseGravity(Mesh *pm, const Real bdt) {
   const bool wbs = fl.wbs, sph = rh_sph;
   const bool xa = rh_xa;
   const Real g = rh_g, gm = rh_gm;
+  const bool bal = rh_rest.size() > 0;
+  if (bal && pm->ncycle <= 2 && pm->ncycle > rh_rest_n) RhseColumnRest(pm);
+  auto q = rh_rest;
+  auto v0 = rh_v;
+  const Real fs = (bal && pm->ncycle == 2) ? 1.0/pm->dt : 0.0;
   par_for("rhse_grav", DevExeSpace(), 0, pmbp->nmb_thispack-1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real x = xa ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
                                                 size.d_view(m).x1max);
     const Real d = w0(m,IDN,k,j,i) - (wbs ? w0wb(m,IDN,k,j,i) : 0.0);
-    const Real s = -bdt*RhGravity(sph, g, gm, x)*d;
+    const Real s = bdt*((bal ? q(m,1,i) + fs*v0(m,k,j,i) : 0.0) -
+                        RhGravity(sph, g, gm, x))*d;
+    if (bal) {
+      u0(m,IDN,k,j,i) += bdt*q(m,0,i);
+      u0(m,IEN,k,j,i) += bdt*q(m,2,i);
+    }
     u0(m,IM1,k,j,i) += s;
     u0(m,IEN,k,j,i) += s*w0(m,IVX,k,j,i);
   });
