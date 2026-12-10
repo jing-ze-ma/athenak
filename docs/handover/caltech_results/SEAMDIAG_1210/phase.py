@@ -1,0 +1,4 @@
+import numpy as np
+for a in('c0','cN','cS'):
+    for q in('seam','spot2'):
+        E=np.log(np.load(f'{q}_{a}.npz')['vet_e_vet_e'].astype(float))[8:]; t=np.arange(len(E))-(len(E)-1)/2; T=t[:,None,None,None]; x=E-E.mean(0)-T*(T*E).sum(0)/(t**2).sum(); f=np.linspace(60,180,481); n=np.arange(len(E)); X=x.reshape(len(E),-1); w=np.hanning(len(E)+2)[1:-1]; P=np.array([(np.abs((X*(w*np.exp(-1j*np.deg2rad(g)*n))[:,None]).sum(0))**2).sum() for g in f]); g=f[P.argmax()]; c=np.abs((X*np.exp(-1j*np.deg2rad(g)*n)[:,None]).mean(0)).reshape(x.shape[1:])*2; i=np.unravel_index(c.argmax(),c.shape); o=(8,242,402) if q=='seam' else (18,44,407); print(a,q,'cycles 9-40: strongest turn %.1f degrees per cycle (period %.2f), amplitude of ln E largest %.2e at k j i'%(g,360/g,c.max()),(i[0]+o[0],(i[1]+o[1])%256,i[2]+o[2]),'cells > 1e-2:',int((c>1e-2).sum()))

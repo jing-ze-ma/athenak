@@ -1,0 +1,6 @@
+c0 seam cycles 9-40: strongest turn 120.5 degrees per cycle (period 2.99), amplitude of ln E largest 3.72e-02 at k j i (17, 255, 423) cells > 1e-2: 76
+c0 spot2 cycles 9-40: strongest turn 144.8 degrees per cycle (period 2.49), amplitude of ln E largest 1.08e-01 at k j i (29, 56, 418) cells > 1e-2: 708
+cN seam cycles 9-40: strongest turn 132.5 degrees per cycle (period 2.72), amplitude of ln E largest 1.62e-01 at k j i (18, 254, 423) cells > 1e-2: 3046
+cN spot2 cycles 9-40: strongest turn 156.5 degrees per cycle (period 2.30), amplitude of ln E largest 3.18e-03 at k j i (29, 56, 418) cells > 1e-2: 0
+cS seam cycles 9-40: strongest turn 120.0 degrees per cycle (period 3.00), amplitude of ln E largest 2.32e-02 at k j i (18, 254, 422) cells > 1e-2: 26
+cS spot2 cycles 9-40: strongest turn 144.2 degrees per cycle (period 2.50), amplitude of ln E largest 1.01e-01 at k j i (29, 56, 418) cells > 1e-2: 662

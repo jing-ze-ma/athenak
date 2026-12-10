@@ -1,0 +1,21 @@
+c0 seam S per window: 0.0575 0.1086 0.0965 0.0691 0.0664 | last 12 cycles 0.069 0.063 0.054 0.065 0.066 0.058 0.056 0.053 0.045 0.042 0.051 0.044
+c0 spot 2 S per window: 0.2127 0.2116 0.2169 0.2002 0.2113 | last 12 cycles 0.191 0.159 0.150 0.164 0.205 0.208 0.172 0.185 0.177 0.204 0.211 0.177
+cN seam S per window: 0.3644 0.6492 0.5067 0.4559 0.5132 | last 12 cycles 0.374 0.443 0.406 0.419 0.476 0.509 0.448 0.394 0.439 0.513 0.452 0.449
+cN spot 2 S per window: 0.1906 0.0307 0.0059 0.0013 0.0004 | last 12 cycles 0.001 0.001 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.000
+cS seam S per window: 0.0501 0.0496 0.0453 0.0387 0.0399 | last 12 cycles 0.038 0.034 0.031 0.037 0.033 0.040 0.036 0.030 0.034 0.039 0.029 0.034
+cS spot 2 S per window: 0.2063 0.2034 0.2113 0.2050 0.2078 | last 12 cycles 0.168 0.149 0.157 0.185 0.208 0.173 0.150 0.174 0.187 0.208 0.171 0.162
+c0 against a0 (c135), cycle 1 cells that differ 0 largest 0.0e+00
+c0 against a0 (c135), cycle 2 cells that differ 0 largest 0.0e+00
+c0 against a0 (c135), cycle 10 cells that differ 0 largest 0.0e+00
+c0 against a0 (c135), cycle 40 cells that differ 0 largest 0.0e+00
+cN seam control counts NOT CURED | S/S0 9.503 S/control 7.730 per cycle 1.0008 | mean E of the place against c0 +0.22 %
+cN spot 2 control counts CURED | S/S0 0.002 S/control 0.002 per cycle 0.8386 | mean E of the place against c0 +0.00 %
+cN => DOESN'T CURE
+cS seam control counts NOT CURED | S/S0 0.740 S/control 0.602 per cycle 0.9922 | mean E of the place against c0 -0.01 %
+cS spot 2 control counts NOT CURED | S/S0 0.989 S/control 0.983 per cycle 0.9989 | mean E of the place against c0 -0.02 %
+cS => DOESN'T CURE
+cN L_mid, L_top against c0 (%): end -0.0019 +0.0003 largest +0.0124 +0.0003
+cS L_mid, L_top against c0 (%): end +0.0007 +0.0005 largest -0.0225 +0.0076
+c0 CW 1 RETRY 0 median s/cycle 5.838 iterations per stage 52.7
+cN CW 1 RETRY 0 median s/cycle 6.291 iterations per stage 59.9
+cS CW 1 RETRY 0 median s/cycle 5.811 iterations per stage 53.0
