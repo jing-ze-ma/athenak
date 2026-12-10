@@ -910,8 +910,9 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     return false;
   }
   // (budget passes: also settled when the remaining correction the contraction
-  // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance)
-  const bool ct = cln_bon && p.n > 0;
+  // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
+  // third pass on: the second one's new closure and opacities make d/d0 no contraction)
+  const bool ct = cln_bon && p.n > 1;
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };
