@@ -1163,10 +1163,12 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       rrh = pin->GetReal("problem","rho_rad_h");
     }
     // rho_step_lat = R (spherical polar, read only when named): the gas density of every
-    // other cell along x2 or x3 (rho_step_dir) times R
+    // other cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
                      pin->GetReal("problem","rho_step_lat") : 1.0;
     const int rsd = (rst != 1.0) ? pin->GetInteger("problem","rho_step_dir") : 3;
+    const int rsn = pin->DoesParameterExist("problem","rho_step_n") ?
+                    pin->GetInteger("problem","rho_step_n") : 2;
     const Real rdx = (rsd == 2) ?
                      (pmy_mesh_->mesh_size.x2max - pmy_mesh_->mesh_size.x2min)/
                      pmy_mesh_->mesh_indcs.nx2 :
@@ -1232,7 +1234,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       if (rst != 1.0 && sp) {
         const int q = static_cast<int>(floor(((rsd == 2) ? x2v(m,j) - x2a
                                                          : x3v(m,k) - x3a)/rdx));
-        if (q % 2 != 0) {
+        if (q % rsn == rsn - 1) {
           uh(m,IDN,k,j,i) *= rst;
           uh(m,IEN,k,j,i) *= rst;
         }

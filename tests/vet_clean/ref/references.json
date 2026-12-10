@@ -166,6 +166,11 @@
   "max": {"err": 0.01},
   "equal": {"warnings": 0}
  },
+ "lat_dark": {
+  "_about": "light from an opaque cell into a dark thin one beside it: face_average = depth against the rays' own face sum",
+  "max": {"err_30": 0.22, "err_100": 0.22, "err_300": 0.28, "err_2000": 0.08},
+  "equal": {"warnings": 0}
+ },
  "ray_mirror": {
   "_about": "mirror images stay alike where a ray is tangent at a cell centre or its foot lies on a row next to a 10 times denser one",
   "max": {"d": 1e-11, "p": 1e-11},
