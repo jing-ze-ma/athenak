@@ -786,7 +786,8 @@ def t_order_stiff(c, key=None):
          'hydro/rad_signal_speed': 'true', 'hydro/rad_signal_speed_diff': 'true',
          'rad_vet/c_light': cl, 'rad_vet/arad': ar, 'rad_vet/implicit_cfl': -1.0,
          **TIGHT}
-    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'}, **(key or {}))
+    o.update({'rad_vet/kappa_' + s: kap for s in 'pef'},
+             **(key or {'rad_vet/advect_face': 'mean'}))
     o.update({'problem/' + k: v for k, v in eig.items()})
     S = {'E': [], 'v': []}
     for m in (64, 128, 256, 512):
@@ -2632,10 +2633,34 @@ def t_star_smoke(c):
     """the star_small deck (decks/star_small.athinput, 256 x 8 x 8; the decided production
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
-    CFL-step answer, whose time error is larger than the bound."""
-    d = star_run(c, 'run', {})
+    CFL-step answer, whose time error is larger than the bound.  It guards advect_face =
+    mean with the harmonic face opacity; its start is cell noise, so it cannot tell which
+    form is right (star_wave can)."""
+    d = star_run(c, 'run', {'rad_vet/advect_face': 'mean',
+                            'rad_vet/face_opacity_x1': 'harmonic'})
     out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
     out['dev'], out['worst'] = star_dev(d, None)
+    return out
+
+
+def t_star_wave(c):
+    """star_small started with one smooth wave of the temperature (the same on every grid)
+    instead of cell noise, advect_face = hydro, face_opacity_x1 = arithmetic, 40 steps of
+    164 s: the rms over time of L_bot, L_mid and L_intE less those of 1024 x 32 x 32 cells
+    with dt/4 (ref/star_wave.txt), over the rms of these."""
+    d = star_run(c, 'run', {
+        'problem/star_ic_profile': 'false', 'problem/star_ic_profile_seed_group': 'false',
+        'problem/star_seed': 1e-2, 'problem/star_seed_nk': 1, 'problem/star_seed_kmin': 1,
+        'problem/star_seed_kmax': 1, 'problem/star_seed_rad': 'true',
+        'time/dt_fixed': 164, 'time/nlim': 40, 'output2/dcycle': 40, 'output3/dcycle': 40,
+        'rad_vet/advect_face': 'hydro', 'rad_vet/face_opacity_x1': 'arithmetic'})
+    lab, a = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
+    r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt')), a[2::2]
+    out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read()),
+           'dt': float(np.abs(a[:, 0] - r[:, 0]).max())}
+    for n, q in enumerate(('L_bot', 'L_mid', 'L_intE'), 1):
+        x = a[:, lab.index(q)] - r[:, n]
+        out[q] = float(np.sqrt((x**2).mean()/(r[:, n]**2).mean()))
     return out
 
 
@@ -3073,6 +3098,7 @@ TESTS = [  # name, function, in --quick
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
+    ('star_wave', t_star_wave, False),
     ('flux_cone', t_flux_cone, False),
     ('profile_seed', t_profile_seed, False),
     ('state_reject', t_state_reject, False),
