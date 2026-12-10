@@ -1,0 +1,4 @@
+== old
+runs/old                   s/cycle 0.4038 | lin. iterations/cycle 40.10 solves 4.00 | fit: 0.5140 + -0.00275 s per iteration | retries 0 limited [('0', '0')]
+== pair
+runs/pair                  s/cycle 0.4037 | lin. iterations/cycle 39.54 solves 4.00 | fit: 0.3592 + 0.00113 s per iteration | retries 0 limited [('0', '0')]
