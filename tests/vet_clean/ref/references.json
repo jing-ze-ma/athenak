@@ -675,6 +675,14 @@
    "df_thick": 0.04
   }
  },
+ "thin_share_moving": {
+  "max": {
+   "df_slab": 0.0002,
+   "df_cs": 0.04,
+   "warnings_slab": 0,
+   "warnings_cs": 0
+  }
+ },
  "bath_uniform": {
   "max": {
    "de_sp": 1e-12,

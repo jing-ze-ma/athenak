@@ -268,8 +268,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     ToHydroFrame(x, m, k, j, i, fn, true);
     // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
     // sx = 1/(c dl), dl its x1 width, alongside chi_T/c:
-    //  F (q + chi_T/c + w sx) = q F^n - (1-w) div Pi + chi_T a E/c + w (chi_T/c + sx) T,
-    // T = c E g: a static state's F at any dt (WB); w = 1: F = T)
+    //  F (q + chi_T/c + w sx) = q F^n + (1-w) (ae - div Pi) + w (chi_T/c + sx) T,
+    // T = c E g: a static state's F at any dt (WB); w = 1: F = T.  ae: chi_T a E/c and
+    // the beta term, not in w's part: the rays' lab flux T holds them)
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
     // the L_z R V dF h dd that the thin share takes off a cell's F_phi goes to its ring
@@ -325,7 +326,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         // sdirk2 order where w reaches 1)
         const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
         const Real df = (w < 1.0) ?
-            w*(q*fo + ae[c] + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
+            w*(q*fo + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
             tg - x.fcell(m,c,k,j,i);
         x.fcell(m,c,k,j,i) += df;
         const Real v = CellVolume(x, m, k, j, i), a = (c == 0) ? v*df*h*dd : 0.0;
@@ -372,7 +373,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {
         fb += qf[b][c]*x.fcell(m,c,k,j,i);
-        nb += qf[b][c]*(q*fn[c] + ae[c]);
+        nb += qf[b][c]*q*fn[c];
       }
       const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
