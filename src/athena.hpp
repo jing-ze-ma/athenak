@@ -668,6 +668,13 @@ KOKKOS_INLINE_FUNCTION void par_for_inner(TeamMember_t tmember, const int il,con
   Kokkos::parallel_for(Kokkos::TeamVectorRange(tmember, il, iu+1), function);
 }
 
+//---------------------------------------------
+// the part g*old of a Runge-Kutta sum; not read at g = 0 (stage 1), where old may be a
+// failed attempt's NaN
+KOKKOS_INLINE_FUNCTION Real OldPart(const Real g, const Real &old) {
+  return (g == 0.0) ? 0.0 : g*old;
+}
+
 #define NREDUCTION_VARIABLES 64
 //----------------------------------------------------------------------------------------
 //! \struct summed_array_type

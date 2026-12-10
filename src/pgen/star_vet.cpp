@@ -3227,8 +3227,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
           }
         }
         u0(m,IEN,k,j,i) += (1.0 - sg)*w;
-        // (stage 1 reads no old sum: one of a failed attempt may not be finite)
-        wacc(m,k,j,i) = (g0 == 0.0 ? 0.0 : g0*wacc(m,k,j,i)) + (1.0 - sg)*w;
+        wacc(m,k,j,i) = OldPart(g0, wacc(m,k,j,i)) + (1.0 - sg)*w;
       });
       if (stw) {
         auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), scnt);

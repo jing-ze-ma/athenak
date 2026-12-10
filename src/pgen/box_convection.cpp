@@ -2584,7 +2584,7 @@ void BoxConvSrcs(Mesh *pm, Real bdt) {
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         const Real w = bdt*w0(m,IDN,k,j,i)*arefw(m,k,j,i)*w0(m,IVX,k,j,i);
         u0(m,IEN,k,j,i) += w;
-        wacc(m,k,j,i) = (g0 == 0.0 ? 0.0 : g0*wacc(m,k,j,i)) + w;
+        wacc(m,k,j,i) = OldPart(g0, wacc(m,k,j,i)) + w;
       });
     } else {
       par_for("boxconv_srcs_fws", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
