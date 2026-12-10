@@ -6,8 +6,9 @@
 //! \file sc_overlap.cpp
 //! \brief <rad_vet>/ray_foot = overlap: the spherical-polar ray foot as the exact overlap
 //! of two shells' cells in the plane perpendicular to the ray, with limited slopes, from
-//! ONE table for all shells of a logarithmic grid.  verbose >= 2 prints the light balance per
-//! (shell, direction) over the whole wedge.
+//! ONE table for all shells of a logarithmic grid.  verbose >= 2 prints the light balance
+//! per (shell, direction) over the whole wedge.  The first outward shell keeps the
+//! corners.
 //!
 //! A shell's cells are the facets of the polyhedron circumscribed to its sphere; along n
 //! their projections tile the silhouette, so I_c A_c = sum_u int_{c ^ u} I_u dA keeps
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 
@@ -72,7 +74,7 @@ void RadiationVet::ScOvTable() {
   Kokkos::realloc(T.ar, nmb*nkj*n);
   auto arh = Kokkos::create_mirror_view(T.ar);
   double worst = 0.0;
-  int nwide = 0;
+  int nwide = 0, reach[2] = {0, 0};   // (the largest along theta, phi)
   for (int p = 0; p < 2; ++p) {
     auto Lh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_shl[p]);
     const int nc = vgd_shn[p];
@@ -99,7 +101,7 @@ void RadiationVet::ScOvTable() {
           const Ldb sum = Row(g, g, k, j, p, rc, ru, E, A, nwide);
           arh(Lh(c)) = A/(rc*rc);
           worst = std::max(worst, static_cast<double>(std::fabs(sum - 1.0)));
-          if (!(std::fabs(sum - 1.0) < 1.0e-7)) {
+          if (!(std::fabs(sum - 1.0) < 1.0e-12)) {
             std::cout << "ray_foot: reader of pass " << p << " d " << d << " k " << k - wb
                       << " j " << j - wb << " mu " << g.Mu(k,j) << " cover " << sum
                       << std::endl;
@@ -109,6 +111,8 @@ void RadiationVet::ScOvTable() {
             if (e.k < 1 || e.k > c3 - 2 || e.j < 1 || e.j > c2 - 2) {
               ScFatal("ray_foot: a donor's neighbour is beyond the band");
             }
+            reach[0] = std::max(reach[0], std::abs(e.j - j));
+            reach[1] = std::max(reach[1], std::abs(e.k - k));
             row[c].push_back((((static_cast<double>(e.t)*nmb + m)*c3 + e.k)*c2 + e.j)*n
                              + d);
             row[c].insert(row[c].end(), {e.a, e.mj, e.mk});
@@ -168,19 +172,23 @@ void RadiationVet::ScOvTable() {
   Kokkos::deep_copy(T.ar, arh);
   const int ndm = std::max(T.nd[0][0] + T.nd[0][1], T.nd[1][0] + T.nd[1][1]);
   Kokkos::realloc(T.q, ndm, 3);
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &nwide, 1, MPI_INT, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, reach, 2, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> ray_foot = overlap: shell ratio - 1 " << T.lam - 1.0
               << " (spread " << sprd << "), cover before scaling " << worst
               << ", wide searches " << nwide << ", work arrays "
-              << (nmb*n*nkj + T.q.size())*8.0/1048576.0 << " MiB, built once in "
+              << T.q.size()*8.0/1048576.0 << " MiB, built once in "
               << tbuild.seconds() << " s (inside the first sweep)" << std::endl;
   }
-  if (!T.check) {return;}
-  // the check: how much of each donor (class 0 inward, 1 outward) the whole wedge's
-  // readers take, without the reads across the wedge's walls (other directions)
+  // how much of each donor (class 0 inward, 1 outward) the whole wedge's readers take,
+  // without the reads across the wedge's walls (other directions): all of it, or a wall
+  // is within the table's reach
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   Kokkos::realloc(T.cv, 2*N3*N2*n);
-  T.H.assign(2*indcs.nx1*4*n, 0.0);
   const ScLG lg_ = vgd_lg;
   auto cv_ = T.cv;
   auto ar_ = T.ar;
@@ -226,10 +234,30 @@ void RadiationVet::ScOvTable() {
   MPI_Allreduce(MPI_IN_PLACE, ch.data(), 2*N3*N2*n, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, ah.data(), 2*N3*N2*n, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
+  int nfull = 0, nfar = 0, nlost = 0;
   for (int g = 0; g < 2*N3*N2*n; ++g) {
-    ch(g) = (ah(g) > 0.0 && fabs(ch(g)/ah(g) - 1.0) < 1.0e-9) ? 1.0 : 0.0;
+    const int jg = (g/n) % N2, kg = (g/(n*N2)) % N3;
+    const bool far = (jg >= reach[0] && jg < N2 - reach[0] && kg >= reach[1] &&
+                      kg < N3 - reach[1] && ah(g) > 0.0);
+    ch(g) = (ah(g) > 0.0 && fabs(ch(g)/ah(g) - 1.0) < 1.0e-12) ? 1.0 : 0.0;
+    nfull += (ch(g) > 0.5);
+    nfar += far;
+    nlost += (far && ch(g) < 0.5);
   }
-  Kokkos::deep_copy(cv_, ch);
+  if (global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> ray_foot donors read in full " << nfull << " of " << 2*N3*N2*n
+              << "; reach " << reach[0] << " x " << reach[1]
+              << " cells, farther from the walls " << nfar << ", of them not in full "
+              << nlost << std::endl;
+  }
+  if (nlost > 0) {ScFatal("ray_foot: the table loses light of donors inside the wedge");}
+  if (T.check) {
+    Kokkos::deep_copy(cv_, ch);
+    T.H.assign(2*indcs.nx1*4*n, 0.0);
+  } else {
+    T.ar = DvceArray1D<Real>();
+    T.cv = DvceArray1D<Real>();
+  }
 }
 
 //----------------------------------------------------------------------------------------

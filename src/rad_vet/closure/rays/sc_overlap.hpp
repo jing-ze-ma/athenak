@@ -38,7 +38,7 @@ struct ScOverlap {
   DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
   int nd[2][2] = {{0, 0}, {0, 0}};        // donors of the shell before | turned light
   DvceArray2D<Real> w[2], q;              // ScOvK's
-  DvceArray1D<Real> ar, cv;               // facet area per code; check: the donors' cover
+  DvceArray1D<Real> ar, cv;               // check: facet area per code; donors in full
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
   ScOvK Get(const int p) const {return {st[p], of[p], w[p], q};}

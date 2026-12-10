@@ -241,10 +241,10 @@ inline Ldb Row(const Facets &gc, const Facets &gu, const int k, const int j, con
         if (h.a > 1.0e-14*A) {add(gc, h, 1, rc);}
       }
     }
-    if (std::fabs(sum - 1.0) < 1.0e-8) {break;}
+    if (std::fabs(sum - 1.0) < 1.0e-12) {break;}
     ++nwide;
   }
-  for (OvEnt &e : R) {e.a /= sum;}
+  for (OvEnt &e : R) {e.a /= sum; e.mj /= sum; e.mk /= sum;}
   return sum;
 }
 }  // namespace radvet

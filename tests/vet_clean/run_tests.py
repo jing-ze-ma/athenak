@@ -1764,8 +1764,10 @@ def t_ray_foot(c):
     light per direction (CLEAN FOOT, in | out), neg: the largest -I before the guard (0:
     none negative), over all sweeps; dE, dM, dLz of the closed shell, 8 cycles; ranks: 2 x
     2 MeshBlocks on 1 | 4 ranks; restart: 8 cycles against 4 + 4; uniform: max |E - 1|
-    between two baths of E = 1; fatal: shells that are not logarithmic, and theta walls,
-    stop with an error."""
+    between two baths of E = 1; full, far: the donors whose light is read in full, and
+    those farther from the walls than the table's reach (a number of the geometry: a
+    donor that loses light lowers full); fatal: shells that are not logarithmic, and theta
+    walls, stop with an error."""
     o = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
          'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
          'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
@@ -1788,6 +1790,9 @@ def t_ray_foot(c):
                ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u),
                uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
                            for f in vett.bins(u, 'vet') for _, x in vett.read_blocks(f)))
+    out['full'], out['far'] = (int(x) for x in re.search(
+        r'donors read in full (\d+) of .* walls (\d+),',
+        open(os.path.join(a, 'run.log')).read()).groups())
     am = am_budget(a, 'sp')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
     for tag, w in (('shells', {'mesh/use_grid_stretch_r': 'false'}),

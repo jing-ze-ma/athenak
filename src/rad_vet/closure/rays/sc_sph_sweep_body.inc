@@ -511,9 +511,13 @@
               Real ivu = ScUpwindI(st4, fI4, ok, all);
 #if !VET_VGD_SWEEP_SLAB
               // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and
-              // the same mean; a shift cut at zero would add light)
+              // the same mean; a shift cut at zero would add light); no corner on the
+              // ray's branch: the foot's mean at all four
               Real dvo = 0.0, rso = 1.0;
-              auto mvo = [&](const Real v) {return (dvo < 0.0) ? v*rso : (v + dvo);};
+              const bool noc = ovf && ivu < 0.0;
+              auto mvo = [&](const Real v) {
+                return (dvo < 0.0) ? v*rso : ((noc ? 0.0 : v) + dvo);
+              };
               if (ovf) {
                 const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d);
                 dvo = xn - fmax(ivu, 0.0);
@@ -524,6 +528,7 @@
                 iq2 = mvo(iq2);
                 iq3 = mvo(iq3);
 #endif
+                for (int q = 0; q < 4; ++q) {ok[q] = ok[q] || noc;}
                 ivu = xn;
               }
 #endif
