@@ -757,6 +757,8 @@ class RadiationVet {
   // STUDY, never merge: HOLD (rad_vet_closure.cpp)
   void HoldOut();
   void HoldIn(const bool op);
+  void HoldCheck(const int pass);
+  std::uint64_t HoldBits(const DvceArray5D<Real> &a, const int n);
   void HoldVar(const int id, const DvceArray5D<Real> &a, const int n);
   bool hld_in = false, hld_done = false, hld_c1in = false;
   DvceArray4D<Real> hld_c1;

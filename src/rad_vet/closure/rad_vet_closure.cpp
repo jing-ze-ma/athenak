@@ -154,6 +154,46 @@ void RadiationVet::HoldIn(const bool op) {
   hld_in = hld_done;
 }
 
+std::uint64_t RadiationVet::HoldBits(const DvceArray5D<Real> &a, const int n) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, ni = id.nx1, nj = id.nx2, nk = id.nx3;
+  std::uint64_t h = 0;
+  Kokkos::parallel_reduce("hld_chk", Kokkos::RangePolicy<DevExeSpace>(0,
+                          pmy_pack->nmb_thispack*nk*nj*ni),
+  KOKKOS_LAMBDA(const int t, std::uint64_t &b) {
+    const std::uint64_t v = Kokkos::bit_cast<std::uint64_t>(
+        a(t/(nk*nj*ni),n,ks + (t/(nj*ni))%nk,js + (t/ni)%nj,is + t%ni));
+    b += v*(2*static_cast<std::uint64_t>(t) + 1);
+  }, h);
+  return h*(2*n + 3);
+}
+
+// HOLDCHK: rank 0's bits of each group (active cells) as a pass's rows read them, and of
+// the live C1: a held group keeps one number, the others are the run's without HOLD
+void RadiationVet::HoldCheck(const int pass) {
+  static const bool on = std::getenv("HOLDCHK") != nullptr;
+  if (!on || cln_insteady || global_variable::my_rank != 0) return;
+  auto bits = [&](const DvceArray5D<Real> &a, const int n) {return HoldBits(a, n);};
+  std::uint64_t g[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+  for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
+    if (f->s.extent_int(0) == 0) continue;
+    g[0] = 3*g[0] + bits(f->o, CLF_W - CLF_NS);
+    g[1] = 3*g[1] + bits(f->o, CLF_HP - CLF_NS) + bits(f->o, CLF_HM - CLF_NS);
+    g[2] = 3*g[2] + bits(f->s, CLF_N + 3);
+  }
+  for (int n = 0; n < opac.extent_int(1); ++n) g[3] += bits(opac, n);
+  for (int n = 0; n < cln_s.extent_int(1); ++n) {
+    g[(n < CLN_D11 + 3 || n >= CLN_FH) ? 4 : ((n < CLN_HP) ? 5 :
+      ((n == CLN_C1) ? 7 : 6))] += bits(cln_s, n);
+  }
+  std::printf("HOLDCHK cycle %d t2s %d pass %d", pmy_pack->pmesh->ncycle,
+              static_cast<int>(t2_solve), pass);
+  for (int n = 0; n < 8; ++n) {
+    std::printf(" %c %016llx", "wgmodxhc"[n], static_cast<unsigned long long>(g[n]));
+  }
+  std::printf("\n");
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BuildClosure
 //! \brief builds the closure once per step and dt: a steady sweep of the current state

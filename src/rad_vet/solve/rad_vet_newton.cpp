@@ -795,6 +795,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
 //! \brief a pass's linear system: right-hand side, operator rows, preconditioner
 
 void RadiationVet::PassRows(const SolvePass &p) {
+  HoldCheck(p.n);   // (STUDY)
   // after FaceDonor the lateral sums of E_k are its
   RightHandSide(false, !(p.n > 0 && cln_xd_on));
   // the first iterate's T from the pass's gas row, then its RHS
