@@ -1,0 +1,8 @@
+t9l62.hydro_w.00285.bin cycle 32058 t 2.95152e+06 s  512 x 256 x 512  opacity form arithme
+own depth 30-1000: cliff cells 19934 missing +3.83 % ; of these period-2 cells 49, their share of the cliff miss 3.7 %, their own miss +20.3 %
+own depth 0.01-30: cliff cells 28453 missing +4.26 % ; of these period-2 cells 77, their share of the cliff miss 1.5 %, their own miss +10.0 %
+period-2 cells (> 5 %) 237 of them opaque cliff cells 126
+t9l62.hydro_w.00286.bin cycle 32059 t 2.95161e+06 s  512 x 256 x 512  opacity form arithme
+own depth 30-1000: cliff cells 19951 missing +3.98 % ; of these period-2 cells 49, their share of the cliff miss 6.6 %, their own miss +32.5 %
+own depth 0.01-30: cliff cells 28447 missing +4.38 % ; of these period-2 cells 77, their share of the cliff miss 3.9 %, their own miss +23.7 %
+period-2 cells (> 5 %) 237 of them opaque cliff cells 126

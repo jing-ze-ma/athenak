@@ -1,0 +1,2 @@
+new probe against e051223e2, vet_e bitwise per cycle [(157891, True), (157892, True), (157893, True), (157894, True), (157895, True), (157896, True), (157897, True), (157898, True), (157899, True), (157900, True), (157901, True), (157902, True), (157902, True)]
+old probe against e051223e2, vet_e bitwise per cycle [(157891, True), (157892, True), (157893, True), (157894, True), (157895, True), (157896, True), (157897, True), (157898, True), (157899, True), (157900, True), (157901, True), (157902, True), (157902, True)]
