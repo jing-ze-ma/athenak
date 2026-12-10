@@ -33,7 +33,7 @@ namespace {
 // for a ray of the other pass.  typ: 1 from shell iu, 3 turned (iu = i)
 struct ScOvGm {
   int typ, iu, j0, k0;
-  Real ds, dso, zr, p2, uj, uk;
+  Real mr, ds, dso, zr, p2, uj, uk;
 };
 struct ScOvRay {
   bool inw;
@@ -53,6 +53,7 @@ struct ScOvRay {
     const Real mr = nx*st*cp + ny*st*sp + nz*ct;
     if (inw != ScInward(mr)) {return false;}
     const Real r = x1v(m,i);
+    g.mr = mr;
     g.zr = r*fabs(mr);
     g.p2 = fmax(r*r - g.zr*g.zr, 0.0);
     ScRayChord(inw, 1, 0, m, i, g.zr, g.p2, x1v, x1f, true, g.typ, g.iu, g.ds, g.dso);
@@ -115,14 +116,29 @@ struct ScOvSolve {
     };
     const Real chu = lin(0)*gc, su = lin(1)*gs;
     // the corners' I only for the jump's slope (thicker, hotter upwind cell)
-    auto fI = [&](const int kk, const int jj) {return rd(m, d, kk, jj, g.iu);};
+    // an active stencil: straight from its slab; its branch is this cell's own far enough
+    // from the tangent (sure, as in sc_sph_sweep_body.inc)
+    const bool act = (st.k0 >= wb && st.k1 < wb + vi.nx3 && st.j0 >= wb &&
+                      st.j1 < wb + nx2);
+    int64_t b = 0;
+    int c3s = 0;
+    auto fI = [&](const int kk, const int jj) {
+      return act ? vi.d(b + static_cast<int64_t>(vi.n)*(kk +
+                             static_cast<int64_t>(c3s)*jj)) : rd(m, d, kk, jj, g.iu);
+    };
     Real ivg = 0.0;
     if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
+      const int dj = Kokkos::max(st.j1 - j, j - st.j0);
+      const int dk = Kokkos::max(st.k1 - k, k - st.k0);
+      const bool sure = act && fabs(g.mr) > 1.0e-12 + (1.0 + 1.0e-9)*
+                        (fabs(dj*ray.lg.Dx2(ray.sz, m)) + fabs(dk*ray.lg.Dx3(ray.sz, m)));
+      const bool in = (ray.inw || g.typ == 3);
       bool ok[4], all = true;
       for (int q = 0; q < 4; ++q) {
-        ok[q] = ((br(m,st.K(q),st.J(q),d) == 0) == (ray.inw || g.typ == 3));
+        ok[q] = ((sure ? ray.inw : (br(m,st.K(q),st.J(q),d) == 0)) == in);
         all = all && ok[q];
       }
+      if (act) {b = vi.Base(m, g.iu, c3s) + d;}
       ivg = ScUpwindI(st, fI, ok, all);
     }
     // (no corner rule here: vim = 0)
