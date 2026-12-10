@@ -2839,6 +2839,20 @@ def t_star_smoke(c):
     return out
 
 
+def t_star_stop(c):
+    """star_small, 10 cycles, newton_conv_max at its default against 1e-10: err_E, the
+    largest |E/E_tight - 1| of any cell in cycles 6-10 (in the start's first steps the
+    budget's scale allows more, 1e-2).  A solve that stops on the change ratio of its
+    first two passes (other closure, other opacities) leaves single cells unsettled."""
+    e = []
+    for sub, o in (('run', {}), ('tight', {'rad_vet/newton_conv_max': 1e-10})):
+        d = star_run(c, sub, dict(o, **{'time/nlim': 10, 'output3/dcycle': 1}))
+        v = [vett.read_bin(f) for f in vett.bins(d) if '.vet.' in f]
+        e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 6})
+    return dict(err_E=max(float(abs(e[0][n]/e[1][n] - 1.0).max()) for n in e[1]),
+                cycles=len(e[1]))
+
+
 def t_star_wave(c):
     """star_small started with one smooth wave of the temperature (the same on every grid)
     instead of cell noise, advect_face = hydro, face_opacity_x1 = arithmetic, 40 steps of
@@ -3368,6 +3382,7 @@ TESTS = [  # name, function, in --quick
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
+    ('star_stop', t_star_stop, False),
     ('star_wave', t_star_wave, False),
     ('flux_cone', t_flux_cone, False),
     ('profile_seed', t_profile_seed, False),
@@ -3475,7 +3490,8 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'x1_blocks_star',
+        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
+                  'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'lz_return', 'star_cs_ring',
                   'ray_cut_slab', 'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):

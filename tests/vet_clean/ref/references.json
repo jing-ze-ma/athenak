@@ -195,6 +195,15 @@
   "min": {"ray_cut_shell": 1},
   "max": {"warnings": 0}
  },
+ "star_stop": {
+  "_about": "star_vet (star_small), default newton_conv_max against 1e-10: the worst cell's E in cycles 6-10 (1.6e-4; 3.5e-3 where the extrapolated stop may act after the second pass)",
+  "max": {
+   "err_E": 0.0005
+  },
+  "equal": {
+   "cycles": 5
+  }
+ },
  "x1_blocks_star": {
   "_about": "star_vet (star_small, drive ledger + live gravity on), layout_tile_x1 64: 2 MeshBlocks along x1 vs 1 bitwise, 2 ranks bitwise, restart bitwise, drive log identical",
   "equal": {
@@ -911,7 +920,7 @@
    "fused": 1
   }
  },
- "star_smoke": {"_about": "this path's own stored history ref/star_smoke.user.hst / .hydro.hst (re-pinned for AreaStream off on spherical-polar r faces: the thin zone's E drops by ~dr/r, L_top dev 3.3e-3 against the closure-line history; before: re-pinned 12-09 for the closure line (stage 1 on the line of the last two sets, stage 2 undamped, one realisable weight for the mesh; PHYSTIME): it moves this history by 8.98e-05 (L_intE), Orion 254118; before: re-pinned 12-07 for the fresh start's closure redo and newton_conv_max 1e-7: the redone first step moves it by 1.67e-2 (L_intE), Orion 253250, LSTEP; before: vet-hrflux-c4 c64d362eb, CPU, hrflux + hrflux_rays_td = true; bitwise on 3 OpenMP threads and in the suite, Orion 252921 / 252925; re-pinned for c4's hrflux_pass_contract default: it moves this history by 8.6e-4 (L_intE) against C3's, less than the CFL-step time error, which C with and without the contract share: from row 7 against C's dt/8 run L_intE 1.28e-3 vs 1.29e-3, L_bot 5.46e-3 vs 5.40e-3, L_top 3.41e-5 vs 3.39e-5; INTEGC4); bound 2e-4 over 20 cycles against the stored history; dev_dt8: force_reference_work_stiff on vs off at a fixed dt/8 over the same span. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002}, "equal": {"warnings": 0}},
+ "star_smoke": {"_about": "this path's own stored history ref/star_smoke.user.hst / .hydro.hst (re-pinned for the extrapolated stop only from the third Newton pass on: against a solve at newton_conv_max 1e-11 the old history was off by 4.2e-4 (L_bot), this one by 1.7e-5, every compared column; before: re-pinned for AreaStream off on spherical-polar r faces: the thin zone's E drops by ~dr/r, L_top dev 3.3e-3 against the closure-line history; before: re-pinned 12-09 for the closure line (stage 1 on the line of the last two sets, stage 2 undamped, one realisable weight for the mesh; PHYSTIME): it moves this history by 8.98e-05 (L_intE), Orion 254118; before: re-pinned 12-07 for the fresh start's closure redo and newton_conv_max 1e-7: the redone first step moves it by 1.67e-2 (L_intE), Orion 253250, LSTEP; before: vet-hrflux-c4 c64d362eb, CPU, hrflux + hrflux_rays_td = true; bitwise on 3 OpenMP threads and in the suite, Orion 252921 / 252925; re-pinned for c4's hrflux_pass_contract default: it moves this history by 8.6e-4 (L_intE) against C3's, less than the CFL-step time error, which C with and without the contract share: from row 7 against C's dt/8 run L_intE 1.28e-3 vs 1.29e-3, L_bot 5.46e-3 vs 5.40e-3, L_top 3.41e-5 vs 3.39e-5; INTEGC4); bound 2e-4 over 20 cycles against the stored history; dev_dt8: force_reference_work_stiff on vs off at a fixed dt/8 over the same span. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002}, "equal": {"warnings": 0}},
 
  "star_wave": {
   "_about": "distance to the answer of 1024 x 32 x 32 cells (dt 41 s), both keys, A100, 12-09. Measured on 256 x 8 x 8: L_bot 2.2e-3, L_mid 4.4e-4, L_intE 4.9e-4; 512: 1.2e-3, 8.3e-5, 1.1e-4. advect_face = mean: L_bot 9e-2; harmonic face opacity: L_mid 1.4e-3, L_intE 2.3e-3. The two forms' difference falls 3.6 and 4.2 (L_bot), 4.0 and 4.0 (L_mid, L_intE) per doubling, so the answer does not depend on the form",
