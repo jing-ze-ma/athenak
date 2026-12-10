@@ -639,14 +639,11 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  const bool thf = true;   // (gd consistency: the face_thin tilt)
-  const bool lat = thf && pmy_pack->pmesh->use_cubed_sphere;
   const Real rmn = cln_raymin;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     x.w(m,CLW_Z,k,j,i) = x.cs(m,CLN_J,k,j,i);
-    if (!thf) return;
     Real r = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
     for (int n = 0; n < x.nf; ++n) {
       for (int sd = 0; sd < 2; ++sd) {
@@ -657,7 +654,7 @@ void RadiationVet::FaceBracket() {
     }
     x.w(m,CLW_Y,k,j,i) = r;
   });
-  GhostFill(cln_w, thf ? CLW_Y : CLW_Z, thf ? 2 : 1);
+  GhostFill(cln_w, CLW_Y, 2);
   CsLateralStress(CLW_Z);
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
   for (int dir = 0; dir < x.nf; ++dir) {
@@ -668,24 +665,19 @@ void RadiationVet::FaceBracket() {
       // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
       x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(x.fc[dir](m,CLF_HP,k,j,i), 0.0), 1.0);
       x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(x.fc[dir](m,CLF_HM,k,j,i), 0.0), -1.0);
-      const Real fr0 = RayFace(x, dir, m, k, j, i);
-      const bool bf = IsBoundaryFace(x, dir, m, k, j, i);
-      if (bf) return;
-      // (no bracket unless thf: the half ranges are the rays' face sums)
-      if (!thf) return;
-      // the rays' J also below closure_ray_min E (a diagonal beam's side cells);
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       // the rays' face flux by optical depth (RayFaceDepth): x1 faces, every face on
       // Cartesian, sp's theta and phi faces with face_average = depth.  (gd rays, cubed
       // sphere: the rays' own upwind r face sum, which the faces' upwind half ranges
       // already carry; the cells' H interpolated is no face sum and moves the ring's
       // static state)
-      Real fy = fr0;
-      if (lat && dir > 0) {
+      Real fy = RayFace(x, dir, m, k, j, i);
+      if (x.cub && dir > 0) {
         fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      }
-      if (!x.cub && (dir == 0 || !x.sph || x.rld)) {
-        fy = RayFaceDepth(x, dir, m, k, j, i, fr0);
+      } else if (!x.cub && (dir == 0 || !x.sph || x.rld)) {
+        fy = RayFaceDepth(x, dir, m, k, j, i, fy);
       }
       // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
       // tilted into the face half ranges in proportion to their sizes (the shrinking one

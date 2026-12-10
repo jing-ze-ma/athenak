@@ -429,10 +429,9 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 //! the donor's coefficient pl or pr (A_d the area at the donor's centre), so a free
 //! stream keeps A_d E_d; signs (M-matrix) kept.  AreaRatio: A_d/A_f.  Where FaceBracket's
 //! flux is the donor's point value: the rays' face sums (donor intensities) on the cubed
-//! sphere and on spherical-polar theta faces.  Not on spherical-polar r faces, nor on
-//! its theta faces with face_average = depth (x.rld): there it
-//! is already the face's, the cells' H interpolated with the (r/r_f)^2 weights (HcTauW)
-//! or the rays' flux times (r_d/r_f)^2.  It acts only through w (0 in thick cells)
+//! sphere and on spherical-polar theta faces.  Not on spherical-polar r faces, nor on its
+//! theta faces with face_average = depth (x.rld): there it is already the face's
+//! (RayFaceDepth).  It acts only through w (0 in thick cells)
 
 KOKKOS_INLINE_FUNCTION
 Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,

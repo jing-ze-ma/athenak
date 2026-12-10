@@ -377,13 +377,13 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 //----------------------------------------------------------------------------------------
 //! \fn void HcTauW
 //! \brief weights of a cell value interpolated to the face linearly in optical depth,
-//! wl = tau_R/(tau_L + tau_R) (half-cell depths),
-//! times the area ratio (AreaRatio): (r/r_f)^2 on radial faces, sin/sin_f on sp's theta
-//! faces; tg: tau_L, tau_R and the two ratios
+//! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):
+//! (r/r_f)^2 on radial faces, sin/sin_f on sp's theta faces; tg: tau_L, tau_R and the two
+//! ratios
 
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real *tg = nullptr) {
+            const int i, Real &wl, Real &wr, Real tg[4]) {
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
   const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
   const Real dl = rad ? x.x1f(m,i) - x.x1v(m,il) : 1.0;
@@ -400,7 +400,7 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   // (other faces: chi -> the half-cell depth)
   Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
   if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
-  if (tg) tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
+  tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
 }
 
 //----------------------------------------------------------------------------------------

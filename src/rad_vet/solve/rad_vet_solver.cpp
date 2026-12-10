@@ -117,8 +117,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
         chi = (tg[0] + tg[1])/CellFaceDistance(*px, 0, m, k, j, i);
       }
       const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
-                           ThinG(*px, dir, m, k, j, i, kl, jl, il,
-                                hc(m,0,kl,jl,il)));
+                           ThinG(*px, dir, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
       // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
