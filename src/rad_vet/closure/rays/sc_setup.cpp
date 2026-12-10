@@ -538,6 +538,7 @@ void RadiationVet::ScInit() {
         }
       }
   #endif
+      if (vgd_gband && vgd_foot) {wneed = nmax;}   // (a cell at a pole: donors all around)
       vgd_w = std::min(wneed, nmax);
       if (pass == 0 && raw_ok && wneed > nmax) {
         vgd_raw = true;
