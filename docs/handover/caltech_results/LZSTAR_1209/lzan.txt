@@ -1,0 +1,9 @@
+L_top max after 2e3 (8.124307077794768e-05, 13231.781300523086)
+5000 1-,2-,3-KE ring 1.5556e+39 4.2528e+38 4.5795e+38 star 1.5556e+39 4.2528e+38 4.5795e+38 L_z tot 1.5218e+40 1.5230e+40
+10000 1-,2-,3-KE ring 1.3976e+39 4.1483e+38 4.3381e+38 star 1.3976e+39 4.1483e+38 4.3381e+38 L_z tot 1.7044e+40 1.7038e+40
+15000 1-,2-,3-KE ring 1.2012e+39 3.9443e+38 4.0938e+38 star 1.2012e+39 3.9439e+38 4.0937e+38 L_z tot 1.8645e+40 1.8577e+40
+19900 1-,2-,3-KE ring 1.0591e+39 3.9476e+38 3.9888e+38 star 1.0589e+39 3.9475e+38 3.9898e+38 L_z tot 1.9440e+40 1.9357e+40
+ring cycles 1699 solves/stage 3.7390 it/stage 34.011 L_z book n 3398 median 1.965e-11 max 3.782e-10 CW 0 DT_RETRY 0 failed 0 dt median 11.9947 min 1.1670 s/cycle 1.191 cone [('2906620023', '9.3646469111e+27', '-6.59256943662e+37', '-1.37559143414e+26')] per cycle 1710782.8269570335 smi MiB 33953.0
+    []
+star cycles 1699 solves/stage 3.7469 it/stage 33.964 L_z book n 3398 median 3.364e-11 max 5.945e-10 CW 0 DT_RETRY 0 failed 0 dt median 11.9947 min 1.2191 s/cycle 1.187 cone [('1054', '9.96662833946e+22', '2.31615624096e+34', '-3.11686706428e+22')] per cycle 0.620364920541495 smi MiB 33953.0
+    ["### NOTE cycle 159000: <rad_vet>/lz_return = star (for stars that do not rotate) moves L_z to the whole gas at 1.546e+35 (with flux_cone's); the radiation's L_z leaves through the x1 faces at -4.165e+35"]
