@@ -1,0 +1,4 @@
+import sys,glob,numpy as np; sys.path.insert(0,'/resnick/scratch/jingze/fv_1209/sc/tests/vet_clean'); import vett
+d=sys.argv[1]
+for p,q in zip(sorted(glob.glob(d+'/*.hydro_w.*.bin')),sorted(glob.glob(d+'/*.vet.*.bin'))):
+    h,x=vett.read_bin(p),vett.read_bin(q); assert h['cycle']==x['cycle']; rf=np.asarray(x['_x1f'],float); tau=np.cumsum((x['vet_chi'].astype(float).mean((0,1))*np.diff(rf))[::-1])[::-1]; s=(tau>.3)&(tau<30); n2=h['dens'].shape[1]; D=h['dens'].astype(float); v=np.diff(rf**3)/3; k=.5*D*(h['vely'].astype(float)**2+h['velz'].astype(float)**2); print('KE cycle %d t %.6e: lateral KE per steradian-cell mean, tau .3-30 %.6e; theta part %.6e phi part %.6e'%(h['cycle'],h['time'],(k.mean((0,1))*v)[s].sum(),((.5*D*h['vely'].astype(float)**2).mean((0,1))*v)[s].sum(),((.5*D*h['velz'].astype(float)**2).mean((0,1))*v)[s].sum()))

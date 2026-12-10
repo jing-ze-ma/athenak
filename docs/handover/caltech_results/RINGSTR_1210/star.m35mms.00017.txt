@@ -1,0 +1,58 @@
+cycle 159001, all cells (left out 0.0e+00, 1 neighbour cycles): ring-mean max 0.0138 % of g (shell 249, tau 5.42), 0 of 28 shells > .1 | all/lateral max 0.0110 (shell 255, tau 1.32), 0 shells > .05
+cycle 159001, no jumps (left out 9.4e-03, 1 neighbour cycles): ring-mean max 0.0080 % of g (shell 247, tau 9.08), 0 of 21 shells > .1 | all/lateral max 0.0069 (shell 247, tau 9.08), 0 shells > .05
+cycle 159002, all cells (left out 0.0e+00, 2 neighbour cycles): ring-mean max 0.0136 % of g (shell 249, tau 5.42), 0 of 28 shells > .1 | all/lateral max 0.0103 (shell 255, tau 1.33), 0 shells > .05
+cycle 159002, no jumps (left out 9.9e-06, 2 neighbour cycles): ring-mean max 0.0136 % of g (shell 249, tau 5.42), 0 of 28 shells > .1 | all/lateral max 0.0103 (shell 255, tau 1.33), 0 shells > .05
+cycle 159003, all cells (left out 0.0e+00, 1 neighbour cycles): ring-mean max 0.0133 % of g (shell 249, tau 5.43), 0 of 27 shells > .1 | all/lateral max 0.0118 (shell 254, tau 1.64), 0 shells > .05
+   243 tau     22.2  ring-mean 0.0007  all 0.0083 % of g  all/lateral 0.0008
+   244 tau       18  ring-mean 0.0029  all 0.0265 % of g  all/lateral 0.0026
+   245 tau     14.5  ring-mean 0.0029  all 0.0256 % of g  all/lateral 0.0025
+   246 tau     11.5  ring-mean 0.0060  all 0.0464 % of g  all/lateral 0.0045
+   247 tau     9.09  ring-mean 0.0098  all 0.0742 % of g  all/lateral 0.0072
+   248 tau     7.05  ring-mean 0.0104  all 0.0770 % of g  all/lateral 0.0075
+   249 tau     5.43  ring-mean 0.0133  all 0.0871 % of g  all/lateral 0.0083
+   250 tau     4.17  ring-mean 0.0103  all 0.0726 % of g  all/lateral 0.0070
+   251 tau     3.23  ring-mean 0.0113  all 0.0900 % of g  all/lateral 0.0089
+   252 tau     2.54  ring-mean 0.0110  all 0.0982 % of g  all/lateral 0.0102
+   253 tau     2.03  ring-mean 0.0084  all 0.0880 % of g  all/lateral 0.0098
+   254 tau     1.64  ring-mean 0.0076  all 0.0988 % of g  all/lateral 0.0118
+   255 tau     1.33  ring-mean 0.0054  all 0.0749 % of g  all/lateral 0.0099
+   256 tau     1.08  ring-mean 0.0040  all 0.0581 % of g  all/lateral 0.0084
+   257 tau    0.872  ring-mean 0.0027  all 0.0309 % of g  all/lateral 0.0050
+   258 tau    0.703  ring-mean 0.0020  all 0.0198 % of g  all/lateral 0.0035
+   259 tau    0.566  ring-mean 0.0011  all 0.0120 % of g  all/lateral 0.0024
+   260 tau    0.458  ring-mean 0.0011  all 0.0089 % of g  all/lateral 0.0020
+   261 tau    0.374  ring-mean 0.0009  all 0.0120 % of g  all/lateral 0.0030
+   262 tau    0.306  ring-mean 0.0012  all 0.0192 % of g  all/lateral 0.0054
+   263 tau    0.251  ring-mean 0.0005  all 0.0054 % of g  all/lateral 0.0017
+   264 tau    0.206  ring-mean 0.0000  all 0.0001 % of g  all/lateral 0.0000
+   265 tau     0.17  ring-mean 0.0000  all 0.0001 % of g  all/lateral 0.0000
+   266 tau     0.14  ring-mean 0.0000  all 0.0001 % of g  all/lateral 0.0000
+   267 tau    0.115  ring-mean 0.0000  all 0.0005 % of g  all/lateral 0.0002
+   268 tau   0.0973  ring-mean 0.0002  all 0.0027 % of g  all/lateral 0.0014
+   269 tau   0.0849  ring-mean 0.0009  all 0.0068 % of g  all/lateral 0.0037
+cycle 159003, no jumps (left out 9.5e-03, 1 neighbour cycles): ring-mean max 0.0082 % of g (shell 247, tau 9.09), 0 of 21 shells > .1 | all/lateral max 0.0070 (shell 256, tau 1.08), 0 shells > .05
+   244 tau       18  ring-mean 0.0002  all 0.0029 % of g  all/lateral 0.0003
+   245 tau     14.5  ring-mean 0.0008  all 0.0067 % of g  all/lateral 0.0007
+   246 tau     11.5  ring-mean 0.0019  all 0.0125 % of g  all/lateral 0.0013
+   247 tau     9.09  ring-mean 0.0082  all 0.0667 % of g  all/lateral 0.0070
+   248 tau     7.05  ring-mean 0.0054  all 0.0334 % of g  all/lateral 0.0035
+   249 tau     5.43  ring-mean 0.0026  all 0.0181 % of g  all/lateral 0.0019
+   250 tau     4.17  ring-mean 0.0019  all 0.0176 % of g  all/lateral 0.0018
+   251 tau     3.23  ring-mean 0.0025  all 0.0294 % of g  all/lateral 0.0032
+   252 tau     2.54  ring-mean 0.0010  all 0.0122 % of g  all/lateral 0.0014
+   253 tau     2.03  ring-mean 0.0020  all 0.0234 % of g  all/lateral 0.0029
+   254 tau     1.64  ring-mean 0.0016  all 0.0162 % of g  all/lateral 0.0021
+   255 tau     1.33  ring-mean 0.0016  all 0.0245 % of g  all/lateral 0.0036
+   256 tau     1.08  ring-mean 0.0032  all 0.0437 % of g  all/lateral 0.0070
+   257 tau    0.872  ring-mean 0.0027  all 0.0286 % of g  all/lateral 0.0051
+   258 tau    0.703  ring-mean 0.0018  all 0.0166 % of g  all/lateral 0.0033
+   259 tau    0.566  ring-mean 0.0009  all 0.0097 % of g  all/lateral 0.0021
+   260 tau    0.458  ring-mean 0.0010  all 0.0076 % of g  all/lateral 0.0019
+   261 tau    0.374  ring-mean 0.0009  all 0.0117 % of g  all/lateral 0.0033
+   262 tau    0.306  ring-mean 0.0012  all 0.0194 % of g  all/lateral 0.0062
+   264 tau    0.206  ring-mean 0.0000  all 0.0000 % of g  all/lateral 0.0000
+   265 tau     0.17  ring-mean 0.0000  all 0.0000 % of g  all/lateral 0.0000
+KE cycle 159001 t 8.105730e+05: lateral KE per steradian-cell mean, tau .3-30 3.121124e+38; theta part 1.690646e+38 phi part 1.430478e+38
+KE cycle 159002 t 8.105840e+05: lateral KE per steradian-cell mean, tau .3-30 3.121499e+38; theta part 1.690830e+38 phi part 1.430668e+38
+KE cycle 159003 t 8.105950e+05: lateral KE per steradian-cell mean, tau .3-30 3.121875e+38; theta part 1.691012e+38 phi part 1.430864e+38
+KE cycle 159003 t 8.105950e+05: lateral KE per steradian-cell mean, tau .3-30 3.121875e+38; theta part 1.691012e+38 phi part 1.430864e+38

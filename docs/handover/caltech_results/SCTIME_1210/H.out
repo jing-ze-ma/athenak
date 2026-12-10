@@ -1,0 +1,35 @@
+== h_2 CW 0 RETRY 0
+     4- 13: s/cycle 4.704 | iterations per cycle 127.7 (stage 1 53.0, 2 74.7) | solves per stage 5.50 5.00 | dt 95.152
+    14- 23: s/cycle 4.775 | iterations per cycle 134.6 (stage 1 57.1, 2 77.5) | solves per stage 6.00 4.50 | dt 95.147
+    24- 33: s/cycle 4.855 | iterations per cycle 136.0 (stage 1 60.7, 2 75.3) | solves per stage 6.40 4.60 | dt 95.143
+    34- 43: s/cycle 4.617 | iterations per cycle 126.8 (stage 1 50.4, 2 76.4) | solves per stage 5.10 4.80 | dt 95.140
+    44- 53: s/cycle 4.927 | iterations per cycle 127.9 (stage 1 52.5, 2 75.4) | solves per stage 5.20 5.00 | dt 95.138
+    54- 63: s/cycle 4.832 | iterations per cycle 135.1 (stage 1 60.3, 2 74.8) | solves per stage 6.60 4.30 | dt 95.137
+    64- 73: s/cycle 4.782 | iterations per cycle 134.0 (stage 1 56.7, 2 77.3) | solves per stage 5.70 4.90 | dt 95.137
+    74- 83: s/cycle 4.753 | iterations per cycle 131.4 (stage 1 55.0, 2 76.4) | solves per stage 5.80 4.80 | dt 95.136
+    84- 93: s/cycle 4.815 | iterations per cycle 134.3 (stage 1 53.4, 2 80.9) | solves per stage 5.80 5.00 | dt 95.134
+    94-103: s/cycle 5.283 | iterations per cycle 142.5 (stage 1 58.4, 2 84.1) | solves per stage 6.00 5.70 | dt 95.130
+   104-113: s/cycle 4.830 | iterations per cycle 136.2 (stage 1 58.6, 2 77.6) | solves per stage 5.80 5.00 | dt 95.125
+   114-119: s/cycle 4.827 | iterations per cycle 138.0 (stage 1 58.8, 2 79.2) | solves per stage 5.83 4.83 | dt 95.122
+    64- 91: s/cycle 4.786 | iterations per cycle 133.3 (stage 1 55.5, 2 77.9) | solves per stage 5.82 4.86 | dt 95.135
+    92-119: s/cycle 4.985 | iterations per cycle 138.5 (stage 1 57.9, 2 80.6) | solves per stage 5.82 5.25 | dt 95.122
+    64-119: s/cycle 4.886 | iterations per cycle 135.9 (stage 1 56.7, 2 79.2) | solves per stage 5.82 5.05 | dt 95.122
+   iterations 92-119 over 64-91: 1.0391
+== h_t CW 0 RETRY 0
+     4- 13: s/cycle 4.882 | iterations per cycle 129.3 (stage 1 54.5, 2 74.8) | solves per stage 5.50 4.70 | dt 95.152
+    14- 23: s/cycle 4.888 | iterations per cycle 130.8 (stage 1 54.9, 2 75.9) | solves per stage 5.30 4.90 | dt 95.147
+    24- 33: s/cycle 4.943 | iterations per cycle 123.3 (stage 1 52.1, 2 71.2) | solves per stage 5.90 5.40 | dt 95.143
+    34- 43: s/cycle 4.663 | iterations per cycle 112.8 (stage 1 44.0, 2 68.8) | solves per stage 4.70 5.30 | dt 95.140
+    44- 53: s/cycle 4.800 | iterations per cycle 107.8 (stage 1 45.9, 2 61.9) | solves per stage 4.70 4.90 | dt 95.138
+    54- 63: s/cycle 4.387 | iterations per cycle 106.2 (stage 1 42.3, 2 63.9) | solves per stage 4.20 3.90 | dt 95.137
+    64- 73: s/cycle 4.443 | iterations per cycle 108.2 (stage 1 41.7, 2 66.5) | solves per stage 4.40 4.00 | dt 95.137
+    74- 83: s/cycle 4.417 | iterations per cycle 107.3 (stage 1 42.4, 2 64.9) | solves per stage 4.40 3.90 | dt 95.136
+    84- 93: s/cycle 4.341 | iterations per cycle 104.7 (stage 1 37.8, 2 66.9) | solves per stage 4.00 3.80 | dt 95.134
+    94-103: s/cycle 4.617 | iterations per cycle 108.9 (stage 1 43.8, 2 65.1) | solves per stage 4.40 3.70 | dt 95.130
+   104-113: s/cycle 4.363 | iterations per cycle 110.2 (stage 1 43.3, 2 66.9) | solves per stage 4.10 3.50 | dt 95.125
+   114-119: s/cycle 4.496 | iterations per cycle 116.0 (stage 1 44.0, 2 72.0) | solves per stage 4.33 3.83 | dt 95.122
+    64- 91: s/cycle 4.411 | iterations per cycle 107.2 (stage 1 40.9, 2 66.3) | solves per stage 4.29 3.93 | dt 95.135
+    92-119: s/cycle 4.474 | iterations per cycle 110.2 (stage 1 43.2, 2 67.1) | solves per stage 4.25 3.64 | dt 95.122
+    64-119: s/cycle 4.442 | iterations per cycle 108.7 (stage 1 42.0, 2 66.7) | solves per stage 4.27 3.79 | dt 95.122
+   iterations 92-119 over 64-91: 1.0283
+mean s/cycle over 64-119: h_2 / h_t = 1.0998

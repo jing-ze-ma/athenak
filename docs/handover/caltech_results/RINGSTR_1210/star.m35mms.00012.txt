@@ -1,0 +1,2 @@
+cycle 158000, all cells: no ring term at tau .01-30
+KE cycle 158000 t 7.989220e+05: lateral KE per steradian-cell mean, tau .3-30 0.000000e+00; theta part 0.000000e+00 phi part 0.000000e+00
