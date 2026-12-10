@@ -36,13 +36,13 @@ A miss of any point but (a) is reported as that.
 
 **What we know of arm 1, all on the CPU**
 - **20 small 2-D cases,** fixed directions, 1,200 cycles, limit 1e-3 per cycle in the last 600: **19 pass, K4 MISSES.** K4 has a cell 8 deep on a cliff 1,230 deep. With this code it flips by up to a factor of about 10 until cycle 620 and then rests; with an earlier form of the second sweep it still flips by 7 % at cycle 1,200. Today's flux with 2 sweeps: 5 miss.
-- **Errors in these cases** against a ray solution, today with 2 sweeps | arm 1: rms ln E .29-3.7 | .03-.15; force over all directions .13-.40 | .03-.16 (corrected for a fault of the test deck that takes 14.6 % off every force). **The vertical force alone is WORSE in two cases:** E10 .20 | .32, E30 .22 | .41.
+- **Errors in these cases** against a ray solution, today with 2 sweeps | arm 1: rms ln E .29-3.7 | .03-.15; force over all directions .13-.40 | .03-.16 (corrected for a fault of the test deck that takes 14.6 % off every force). CORRECTED 12-10 02:12 PST, with a better reference: vertical force, today | arm 1: E10 .228 | .165, E30 .250 | .275 (slightly worse). The other force numbers here are from the old reference.
 - **The corner of t9l62** cut out of your dump, on the star's wedge, no gas motion, 48 cycles, 224 opaque cells. Falsely cooled, ever | at the end: today with 2 sweeps 12 | 9, arm 1 0 | 0.
 - **Against the truth:** a Monte Carlo of the corner with the opacities of arm 1's settled state held gives a flux of 382; the code without the ramp has about 9 % less, and its E is 18-29 % too low in cells .03-3 deep, within 6 % elsewhere. "No false cooling" does not mean "the right E". Arm 2's settled state has not been compared yet.
 - **Not mended by arm 1:** the rays are too bright at these edges. In the corner they carry 1.9x the energy supplied, more than with today's flux (1.4x), and E in the thin gas stays far below the rays' J.
 
 **What we know of arm 2, CPU,** same cases and corner, this very binary:
-- **20 of 20 cases pass,** the first form that does; K4 rests after cycle 6. rms ln E .015-.13, force over all directions .02-.16. The vertical force is still worse than today's in E10 (.20 | .25) and E30 (.22 | .31).
+- **20 of 20 cases pass,** the first form that does; K4 rests after cycle 6. rms ln E .015-.13, force over all directions .02-.16. CORRECTED 12-10 02:12 PST: the vertical force is better than today's in E3, E10 and E30 (.185 .228 .250 | .050 .135 .216).
 - **Corner:** falsely cooled 0 | 0. Its end state differs from arm 1's by up to 36 % in E of single cells; which one is right is not known.
 - The ramp with today's flux still cools 4 | 3 cells falsely (ADVFACE). So it is not an arm here.
 
