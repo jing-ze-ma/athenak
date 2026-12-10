@@ -35,7 +35,8 @@
   "equal": {
    "maxdiff_sp": 0.0,
    "maxdiff_cs": 0.0,
-   "maxdiff_pay": 0.0
+   "maxdiff_pay": 0.0,
+   "maxdiff_blk": 0.0
   },
   "max": {
    "warnings": 0
