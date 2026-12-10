@@ -238,9 +238,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   if (lzx) Kokkos::deep_copy(DevExeSpace(), lx, 0.0);
   // (layered mesh: each x1 face's momentum flux once, a coarse interface face's the sum
   // of its fine sub-faces' (LayerBV::FixFlux, as LayerMatch the energy flux's), so the
-  // rows' momentum telescopes across a 2:1 interface)
+  // rows' momentum telescopes across a 2:1 interface; L_z too: the torque is summed, with
+  // the rows' own arms (sph: slot 2 times sin(x2v), cs: slot 3), not the hydro's)
   const bool lay = pmy_pack->pmesh->layered;
-  auto pf = lay ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3,
+  auto pf = lay ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
                      u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                 : DvceArray5D<Real>();
   if (lay) {
@@ -248,8 +249,13 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
             is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int s = (i == is + n1) ? 1 : 0;   // (the last face from its own cell)
       for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = HrPi(x, e, 0, c, m, k, j, i - s, s);
+      if (x.sph) pf(m,2,k,j,i) *= x.tg(m,2,j);
+      if (!x.cub) return;
+      Real sv[3], sa;
+      CsFaceS(x, 0, m, k, j, i - s, s, sv, sa);
+      pf(m,3,k,j,i) = x.x1f(m,i)*(sv[0]*pf(m,1,k,j,i) - sv[1]*pf(m,0,k,j,i))/sa;
     });
-    pmy_pack->pmesh->play->FixFlux(pf, 0, 3, x.cub ? -1 : 0);
+    pmy_pack->pmesh->play->FixFlux(pf);
   }
   auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
@@ -286,8 +292,9 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       Real dv = 0.0;
       for (int dir = 0; dir < x.nf; ++dir) {
         const bool x1l = lay && dir == 0;
-        const Real ph = x1l ? pf(m,c,k,j,i+1) : HrPi(x, e, dir, c, m, k, j, i, 1);
-        const Real pl = x1l ? pf(m,c,k,j,i) : HrPi(x, e, dir, c, m, k, j, i, 0);
+        const Real sn = (x1l && x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
+        const Real ph = x1l ? pf(m,c,k,j,i+1)/sn : HrPi(x, e, dir, c, m, k, j, i, 1);
+        const Real pl = x1l ? pf(m,c,k,j,i)/sn : HrPi(x, e, dir, c, m, k, j, i, 0);
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -350,11 +357,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                             : x.x1f(m,iff)*af*sv[0]/sa;
         const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,kf,jf,iff)
                             : x.x1f(m,iff)*af*sv[1]/sa;
-        const bool x1l = lay && dir == 0;
-        dl += (s ? 1.0 : -1.0)*((mx - af*xc)*(x1l ? pf(m,1,k,j,iff) :
-                                               HrPi(x, e, dir, 1, m, k, j, i, s)) -
-                                (my - af*yc)*(x1l ? pf(m,0,k,j,iff) :
-                                               HrPi(x, e, dir, 0, m, k, j, i, s)));
+        dl += (s ? 1.0 : -1.0)*((lay && dir == 0) ?
+              af*(pf(m,3,k,j,iff) - xc*pf(m,1,k,j,iff) + yc*pf(m,0,k,j,iff)) :
+              (mx - af*xc)*HrPi(x, e, dir, 1, m, k, j, i, s) -
+              (my - af*yc)*HrPi(x, e, dir, 0, m, k, j, i, s));
       }
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it

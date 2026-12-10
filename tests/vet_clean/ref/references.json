@@ -15,6 +15,16 @@
    "dLz": 1e-13
   }
  },
+ "layer_lz": {
+  "max": {
+   "sp_dE": 1e-13,
+   "sp_dLz_gr": 1e-13,
+   "sp_thin_dE": 1e-13,
+   "sp_thin_dLz_gr": 1e-13,
+   "cs_dE": 1e-13,
+   "cs_dLz_gr": 1e-13
+  }
+ },
  "mpi_ranks": {
   "equal": {
    "maxdiff_sp": 0.0,
