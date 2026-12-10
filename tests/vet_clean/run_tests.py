@@ -1461,6 +1461,26 @@ def t_wb_sp(c):
         'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}, 1.0)
 
 
+def t_wb_ext(c):
+    """gas at rest over a potential with a bottom and a top, where p has extrema: max v/c_s
+    at 96 (and 192) cells.  iso: T constant, the background is exact (closed walls; dE: the
+    relative drift of the total energy).  poly: a T gradient, exact ghosts (a closed wall has
+    its own first-order error), second order.  off: wb_ext_ref = false, whose faces drop the
+    background at the extrema, must move."""
+    def vmax(d):
+        log = open(os.path.join(d, 'run.log')).read()
+        return float(re.search(r'max.dv./cs (\S+)', log).group(1))
+    poly = {'problem/strat': 'polytropic', 'mesh/ix1_bc': 'user', 'mesh/ox1_bc': 'user'}
+    off = {'hydro/wb_ext_ref': 'false'}
+    fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
+    d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
+        ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)))])
+    v = [vmax(x) for x in d]
+    e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
+    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'order': float(np.log2(v[2]/v[3])),
+            'dE': float(np.abs(e/e[0] - 1.0).max())}
+
+
 def t_wb_cs(c):
     return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5)
 
@@ -3208,6 +3228,7 @@ TESTS = [  # name, function, in --quick
     ('mhd_rkg', t_mhd_rkg, False),
     ('wb_sp', t_wb_sp, True),
     ('wb_cs', t_wb_cs, False),
+    ('wb_ext', t_wb_ext, False),
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),

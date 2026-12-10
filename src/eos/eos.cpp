@@ -203,6 +203,16 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
         std::exit(EXIT_FAILURE);
       }
     }
+    // no fallback at an extremum of the background (EOS_Data::wb_ext_ref)
+    if (pin->DoesParameterExist(bk, "wb_ext_ref")) {
+      eos_data.wb_ext_ref = pin->GetBoolean(bk, "wb_ext_ref");
+      if (eos_data.wb_ext_ref && eos_data.wb_plm_smooth) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<" << bk << ">/wb_ext_ref acts on the default switch, "
+                  << "wb_plm_smooth = true replaces it" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
     // fresh-start default: lhlld_chi_normal = true with rsolver = lhlld (as cb_cont
     // above); LHLLC always uses the face-normal chi
     if (!is_hyd && !pin->DoesParameterExist(bk, "lhlld_chi_normal") &&

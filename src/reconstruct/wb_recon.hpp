@@ -91,6 +91,21 @@ struct WbRecon {
         return;
       }
 
+      //---------------------------------------------------------------------------------
+      //! \fn WbGasExtremum
+      //! \brief a local extremum along x1 (slopes sL, sR) that drops the well-balanced
+      //! faces.  eos.wb_ext_ref: not where the background q0 turns round the same way.
+      //! That is balance (the effective gravity changes sign), and the gravity source
+      //! keeps the background
+
+      KOKKOS_INLINE_FUNCTION
+      static bool WbGasExtremum(const EOS_Data &eos, const Real sL, const Real sR,
+                                const Real q0_im1, const Real q0_i, const Real q0_ip1) {
+        return sL*sR <= 0.0 &&
+               !(eos.wb_ext_ref && (q0_i - q0_im1)*sL > 0.0 &&
+                 (q0_i - q0_im1)*(q0_ip1 - q0_i) < 0.0);
+      }
+
       KOKKOS_INLINE_FUNCTION
       static void WbLocalPiecewiseLinearX1(TeamMember_t const &member,
            const EOS_Data &eos, const WBOption wb_option, const bool use_wb_rho,
@@ -124,7 +139,8 @@ struct WbRecon {
                 Real sL = q(m,n,k,j,i)   - q(m,n,k,j,i-1);
                 Real sR = q(m,n,k,j,i+1) - q(m,n,k,j,i);
 
-                if (ql(n,i+1) < 0.0 || qr(n,i) < 0.0 || sL * sR <= 0.0) {
+                if (ql(n,i+1) < 0.0 || qr(n,i) < 0.0 ||
+                    WbGasExtremum(eos, sL, sR, q0_im1, q0_i, q0_ip1)) {
                     PLM(q(m,n,k,j,i-1), q(m,n,k,j,i), q(m,n,k,j,i+1), ql(n,i+1), qr(n,i));
                 }
             });
@@ -313,7 +329,8 @@ struct WbRecon {
             // matching what the primitive channels do
             Real sL = qd(m,n,k,j,i)   - qd(m,n,k,j,i-1);
             Real sR = qd(m,n,k,j,i+1) - qd(m,n,k,j,i);
-            if (dl(n,i+1) < 0.0 || dr(n,i) < 0.0 || sL * sR <= 0.0) {
+            if (dl(n,i+1) < 0.0 || dr(n,i) < 0.0 ||
+                WbGasExtremum(eos, sL, sR, q0_im1, q0_i, q0_ip1)) {
               PLM(qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1), dl(n,i+1), dr(n,i));
             }
           });
@@ -412,7 +429,8 @@ struct WbRecon {
                   wbplm::WbPlmBlend(q(m,n,k,j,i), sL, sR, pl_, pr_,
                                     ql(n,i+1), qr(n,i));
                 } else if (ql(n,i+1) < 0.0 || qr(n,i) < 0.0 ||
-                           (sL * sR <= 0.0 && !wb_noext)) {
+                           (!wb_noext &&
+                            WbGasExtremum(eos, sL, sR, q0_im1, q0_i, q0_ip1))) {
                     PLM_nonuniform(q(m,n,k,j,i-1), q(m,n,k,j,i),
                                    q(m,n,k,j,i+1), dxL, dxR, dxLh, dxRh, ql(n,i+1),
                                    qr(n,i));
@@ -573,7 +591,7 @@ struct WbRecon {
               wbplm::WbPlmBlend(qd(m,n,k,j,i), sL, sR, pl_, pr_,
                                 dl(n,i+1), dr(n,i));
             } else if (dl(n,i+1) < 0.0 || dr(n,i) < 0.0
-                       || sL * sR <= 0.0) {
+                       || WbGasExtremum(eos, sL, sR, q0_im1, q0_i, q0_ip1)) {
               PLM_nonuniform(qd(m,n,k,j,i-1), qd(m,n,k,j,i), qd(m,n,k,j,i+1),
                              dxL, dxR, dxLh, dxRh, dl(n,i+1), dr(n,i));
             }
