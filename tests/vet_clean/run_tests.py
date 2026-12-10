@@ -93,6 +93,17 @@ def hst_col(path, name):
 # ---------------------------------------------------------------------------------------
 # conservation: closed boxes, energy / angular momentum / mass to round-off
 
+def warn(*dirs):
+    """the CLEAN WARNING lines in the logs of these run directories."""
+    return sum(vett.warnings(open(os.path.join(d, 'run.log')).read()) for d in dirs)
+
+
+def fofc_cells(d):
+    """the first-order cell-stages (FOFC) at the end of the log of run directory d."""
+    return float(re.findall(r'FOFC first-order cell-stages=(\S+)',
+                            open(os.path.join(d, 'run.log')).read())[-1])
+
+
 def am_budget(d, base):
     """energy, L_z and mass drifts of a closed sph_shell run (problem/am_hist history).
     dLz: the scheme's total L_z (gas + radiation + the L_z ledger of the clean solve,
@@ -153,8 +164,8 @@ def t_conservation_lz(c):
     b = c.run('shell_sp.athinput', 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
                                                           'time/dt_retry_force_fac': 1.0}))
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
-                          for t in ('sp', 'cs', 'r_straight', 'r_retry1'))
+    out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
+                             ('sp', 'cs', 'r_straight', 'r_retry1')])
     return out
 
 
@@ -224,8 +235,8 @@ def t_floor_dt(c):
     b = c.run('shell_sp.athinput', 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
                                                           'time/dt_retry_force_fac': 1.0}))
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
-                          for t in ('on', 'r_straight', 'r_retry1'))
+    out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
+                             ('on', 'r_straight', 'r_retry1')])
     return out
 
 
@@ -270,8 +281,8 @@ def t_floorcap_spin(c):
     a = c.run('shell_sp.athinput', 'mb1', o)
     b = c.run('shell_sp.athinput', 'mb1x2', dict(o, **{'meshblock/nx3': 8}))
     out['layout_maxdiff'] = vett.compare_dirs(a, b)[1]
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
-                          for t in ('sp', 'cs', 'r_straight', 'r_retry1', 'mb1', 'mb1x2'))
+    out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
+                             ('sp', 'cs', 'r_straight', 'r_retry1', 'mb1', 'mb1x2')])
     return out
 
 
@@ -371,8 +382,7 @@ def t_layer_rays(c):
          'rad_vet/closure_form': 'extrap1', 'mesh/layer_f': '1:2:1',
          'mesh/layer_x1': '1.25:1.75'}
     out = restart_pair(c, 'rhse_cart.athinput', 40, 20, o, ranks=4)
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, d, 'run.log')).read())
-                          for d in ('straight', 'restarted'))
+    out['warnings'] = warn(*[os.path.join(c.dir, d) for d in ('straight', 'restarted')])
     return out
 
 
@@ -401,8 +411,7 @@ def t_layer_spin(c, add=None):
     v = np.abs(vett.last_bin(a, 'hydro_w')['velz'])
     out = dict(v3_ratio=v[:, :, 192].max()/max(v[:, :, 190].max(), v[:, :, 194].max()),
                maxdiff_restart=vett.compare_dirs(a, r, last_only=True)[1],
-               warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                            for d in (a, r)))
+               warnings=warn(a, r))
     return out
 
 
@@ -486,8 +495,7 @@ def t_advect_face(c):
     out['maxdiff_fofc'] = vett.compare_dirs(d[4], d[5], last_only=True)[1]
     out.update({k + '_fofc': v for k, v in am_budget(d[5], 'sp').items() if k in
                 ('dE', 'dLz')})
-    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)',
-                                      open(os.path.join(d[5], 'run.log')).read())[-1])
+    out['fo_fofc'] = fofc_cells(d[5])
     return out
 
 
@@ -536,10 +544,7 @@ def t_layer_face(c):
                maxdiff_ranks=max(vett.compare_dirs(d[1], x)[1] for x in d[2:4]),
                maxdiff_retry=vett.compare_dirs(d[1], d[4], last_only=True)[1],
                maxdiff_restart=restart_pair(c, dk, 6, 3, rr)['maxdiff'])
-    lg = [open(os.path.join(x, 'run.log')).read() for x in d]
-    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)', lg[5])[-1])
-    out['warnings'] = sum(vett.warnings(x) for x in lg)
-    return out
+    return dict(out, fo_fofc=fofc_cells(d[5]), warnings=warn(*d))
 
 
 def t_x1_step(c):
@@ -757,8 +762,7 @@ def t_layout_tile(c):
     b = c.run('shell_sp.athinput', 'mb1x2_fofc', dict(o, **{'meshblock/nx3': 8}))
     out['maxdiff_fofc'] = vett.compare_dirs(a, b)[1]
     out.update({k + '_fofc': v for k, v in am_budget(b, 'sp').items() if k != 'dLz_gr'})
-    lg = open(os.path.join(b, 'run.log')).read()
-    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)', lg)[-1])
+    out['fo_fofc'] = fofc_cells(b)
     return out
 
 
@@ -792,8 +796,7 @@ def t_hst_ranks(c):
                                  open(os.path.join(d, f), 'rb').read()
                                  for d in ds[1:] for f in fs)
         out['maxdiff_' + tag] = max(vett.compare_dirs(ds[0], d)[1] for d in ds[1:])
-        out['warnings'] += sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                               for d in ds)
+        out['warnings'] += warn(*ds)
     out['df_tile16'] = sum('layout_tile = 16 (fresh default)' in open(os.path.join(
         c.dir, 'df_r%d_mb%d' % rn, 'run.log')).read() for rn in ((1, 64), (4, 16)))
     return out
@@ -817,7 +820,7 @@ def t_layout_cs(c):
         out['maxdiff' + tag] = max(vett._bin_diff(x, y)[0]
                                    for x, y in zip(vett.bins(a), vett.bins(b)))
         out.update({k + tag: v for k, v in am_budget(b, 'cs').items() if k != 'dLz_gr'})
-        out['warnings'] += vett.warnings(open(os.path.join(b, 'run.log')).read())
+        out['warnings'] += warn(b)
     return out
 
 
@@ -838,8 +841,7 @@ def t_fofc_layout_cs(c):
     b = c.run(deck, 'mb22', dict(mb, **{'output9/file_type': 'log', 'output9/dcycle': 2}))
     out = dict(maxdiff_mb22=diff(a, b), maxdiff_r2=diff(a, c.run(deck, 'r2', dict(r2))),
                maxdiff_r2mb22=diff(a, c.run(deck, 'r2mb22', dict(mb, **r2))))
-    lg = open(os.path.join(b, 'run.log')).read()
-    out['fo_fofc'] = float(re.findall(r'FOFC first-order cell-stages=(\S+)', lg)[-1])
+    out['fo_fofc'] = fofc_cells(b)
     out['maxdiff_restart'] = restart_pair(c, deck, 8, 4, mb)['maxdiff']
     o = dict(mb, **{'time/dt_retry': 'true'})
     g = c.run(deck, 'retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
@@ -1007,7 +1009,7 @@ def t_mhd_equil(c):
                          for q, b in ((1, 3.0), (2, 2.0), (3, 1.0))))
     out = dict(dEtot=float(dE), dB=float(dB), fatal=0,
                moved=float(abs(m['vet_e'].mean()/100.0 - 1.0)),
-               warnings=vett.warnings(open(os.path.join(d, 'run.log')).read()))
+               warnings=warn(d))
     try:
         c.run('mhd_equil.athinput', 'merge_lat_rc', {'mhd/merge_lat_rc': '0.5'})
     except RuntimeError:
@@ -1228,8 +1230,7 @@ def mhd_budgets(c, deck, g, over):
         lz = hst_col(u, 'Lz_tot')[1:]
         out[g + '_dLz'] = float(np.abs(lz - lz[0]).max()/np.abs(hst_col(u, 'Lgz')).max())
     out[g + '_dE'], out[g + '_moved'] = rel_drift(e), rel_drift(er)
-    out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                          for d in (a, b, r, t))
+    out['warnings'] = warn(a, b, r, t)
     return out
 
 
@@ -1343,7 +1344,7 @@ def mhd_wave(c, tag, mode, prat, x, di, n, eta=0.0, ead=0.0, over=None):
     wm = complex(-np.polyfit(ts, np.unwrap(np.angle(a)), 1)[0],
                  np.polyfit(ts, np.log(np.abs(a)), 1)[0])
     return (float(wm.real/w.real - 1.0), float((wm.imag - w.imag)/w.real),
-            float(-w.imag/w.real), vett.warnings(open(os.path.join(d, 'run.log')).read()))
+            float(-w.imag/w.real), warn(d))
 
 
 def t_order_mhd(c):
@@ -1439,8 +1440,8 @@ def t_wb(c, deck, rot, lvl, tlim):
     out['lvl_retry_maxdiff'] = vett.compare_dirs(a, c.run(deck, 'lvl_retry', dict(o, **{
         'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}), ranks=4))[1]
     out['lvl_restart_maxdiff'] = restart_pair(c, deck, 20, 10, o, ranks=4)['maxdiff']
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
-                          for t in ('lvl', 'lvl_r1', 'lvl_r4', 'lvl_retry', 'restarted'))
+    out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
+                             ('lvl', 'lvl_r1', 'lvl_r4', 'lvl_retry', 'restarted')])
     return out
 
 
@@ -1499,7 +1500,7 @@ def t_mhd_wb(c):
 
     def vmax(g, tag, o):
         d = c.run('mhd_rhse_%s.athinput' % g, g + tag, o)
-        out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+        out['warnings'] += warn(d)
         return float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
     for g, fld in (('sp', mono), ('cs', mono), ('ct', unif)):
         out['static'].append(vmax(g, '', {}))
@@ -1707,7 +1708,7 @@ def t_radwave(c):
         o.update({'rad_vet/kappa_' + s: kap for s in 'pef'})
         o.update({'problem/' + kk: v for kk, v in eig.items()})
         d = c.run('wave_cart.athinput', tag, o)
-        out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+        out['warnings'] += warn(d)
         h = vett.last_bin(d, 'hydro_w')
         dt[tag] = h['time']/h['cycle']
         if tag.endswith('_old'):
@@ -1754,12 +1755,12 @@ def t_wedge_sym(c):
         d = c.run('shell_sp.athinput', tag, dict(o, **{'mesh/x3max': w}))
         for k, v in zip(('fphi', 'fphi_ng'), fmax(d, 'vet_f3')):
             out[k].append(v)
-        out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+        out['warnings'] += warn(d)
     th = dict(o, **{'mesh/x3max': np.pi/9, 'mesh/ix2_bc': 'periodic',
                     'mesh/ox2_bc': 'periodic'})
     d = c.run('shell_sp.athinput', 'th20', th)
     out['fth'], out['fth_ng'] = fmax(d, 'vet_f2')
-    out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+    out['warnings'] += warn(d)
     r = dict(th, **{'mesh/x3max': np.pi/6, 'rad_vet/vet_gd_gl_nphi': 12,
                     'rad_vet/vet_gd_rotate_dt': 2.0,
                     # (tight solves: at the default tolerance the iterate is mirror-
@@ -1768,7 +1769,7 @@ def t_wedge_sym(c):
                     **TIGHT})
     d = c.run('shell_sp.athinput', 'th30rot', dict(r, **{'rad_vet/vet_gd_gl_nmu': 11}))
     out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
-    out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+    out['warnings'] += warn(d)
     try:
         c.run('shell_sp.athinput', 'th30rot_even', dict(r, **{'rad_vet/vet_gd_gl_nmu': 10}))
         out['rot_fatal'] = 0
@@ -1836,7 +1837,7 @@ def t_floor_pay(c):
     d = c.run('shell_sp.athinput', 'ekin', dict(g, **{
         'time/nlim': 16, 'hydro/floor_from_ekin': 'true', 'hydro/vceil': 1.2e-2}))
     out.update({'ekin_' + k: v for k, v in am_budget(d, 'sp').items() if k != 'dLz_gr'})
-    out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+    out['warnings'] += warn(d)
     return out
 
 
@@ -1930,8 +1931,7 @@ def t_floor_momentum(c):
     a, b = [{k: v[0] for k, v in floormom(c.run('shell_sp.athinput', t, r)).items()}
             for t, r in (('mb1', q), ('mb1x2', dict(q, **{'meshblock/nx3': 8})))]
     out['layout'] = same(a, b)
-    out['warnings'] = sum(vett.warnings(open(os.path.join(c.dir, t, 'run.log')).read())
-                          for t in os.listdir(c.dir))
+    out['warnings'] = warn(*[os.path.join(c.dir, t) for t in os.listdir(c.dir)])
     return out
 
 
@@ -2164,7 +2164,7 @@ def t_momentum_box(c):
     dp = [float(np.abs(p - P[0]).max()/s0) for p in P[1:]]
     if len(dp) != o['time/nlim'] or not np.all(np.isfinite(dp)):
         raise RuntimeError('momentum_box: %d cycles read, dP %s' % (len(dp), dp))
-    w = vett.warnings(open(os.path.join(d, 'run.log')).read())
+    w = warn(d)
     return dict(dP_max=max(dp), dP_cyc=dp, warnings=w)
 
 
@@ -2222,7 +2222,7 @@ def t_p_ledger(c):
         for k in ('ntel', 'src', 'rad', 'cut', 'fwb', 'flr', 'mrg', 'gap'):
             out['%s_%s' % (t, k)] = rel(L, k)
         out[t + '_ncyc'] = len(L)
-        w += vett.warnings(open(os.path.join(d, 'run.log')).read())
+        w += warn(d)
     b = c.run('shell_sp.athinput', 'sp_off', {'time/nlim': n})
     a = os.path.join(c.dir, 'sp')
     mx = 0.0
@@ -2375,8 +2375,7 @@ def t_x1_blocks_sp(c):
     cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
                       open(os.path.join(a, 'run.log')).read())
     out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
-    out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                          for d in (b, b2, b4))
+    out['warnings'] = warn(b, b2, b4)
     return out
 
 
@@ -2416,8 +2415,7 @@ def t_x1_blocks_cs(c):
     except RuntimeError:
         log = open(os.path.join(c.dir, 'ring', 'run.log')).read()
         out['fatal_ring'] = int('vet_gd_band_ring' in log and 'FATAL' in log)
-    out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                          for d in runs)
+    out['warnings'] = warn(*runs)
     return out
 
 
@@ -2449,8 +2447,7 @@ def t_x1_blocks_cart(c):
     except RuntimeError:
         log = open(os.path.join(c.dir, 'unset', 'run.log')).read()
         out['fatal_unset'] = int('layout_tile_x1' in log and 'FATAL' in log)
-    out['warnings'] = sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                          for d in runs)
+    out['warnings'] = warn(*runs)
     return out
 
 
@@ -2541,10 +2538,6 @@ def t_idort_thermal_eq2(c):
 
 # ---------------------------------------------------------------------------------------
 # classic radiation tests
-
-def warn(d):
-    return vett.warnings(open(os.path.join(d, 'run.log')).read())
-
 
 def x1prof(a, k):
     """x2-x3 mean profile of dump variable k."""
@@ -2744,8 +2737,7 @@ def t_x1_blocks_star(c):
                 maxdiff_ranks=vett.compare_dirs(b, b2)[1],
                 maxdiff_restart=vett.compare_dirs(b, r, last_only=True)[1],
                 drive_log_equal=int(logs[0] == logs[1] == logs[2]),
-                warnings=sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
-                             for d in (a, b, b2, r)))
+                warnings=warn(a, b, b2, r))
 
 
 def star_dev(d, ref):
@@ -2779,7 +2771,7 @@ def t_star_smoke(c):
     d = star_run(c, 'run', {'rad_vet/advect_face': 'mean',
                             'rad_vet/face_opacity_x1': 'harmonic',
                             'rad_vet/face_pressure_lat': 'mean'})
-    out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
+    out = {'warnings': warn(d)}
     out['dev'], out['worst'] = star_dev(d, None)
     return out
 
@@ -2797,7 +2789,7 @@ def t_star_wave(c):
         'rad_vet/advect_face': 'hydro', 'rad_vet/face_opacity_x1': 'arithmetic'})
     lab, a = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
     r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt')), a[2::2]
-    out = {'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read()),
+    out = {'warnings': warn(d),
            'dt': float(np.abs(a[:, 0] - r[:, 0]).max())}
     for n, q in enumerate(('L_bot', 'L_mid', 'L_intE'), 1):
         x = a[:, lab.index(q)] - r[:, n]
@@ -2818,7 +2810,7 @@ def t_flux_cone(c):
         f2 = v['vet_f1']**2 + v['vet_f2']**2 + v['vet_f3']**2
         fmax = max(fmax, float((np.sqrt(f2)/(2.99792458e10*v['vet_e'])).max()))
     return {'fmax': fmax,
-            'warnings': vett.warnings(open(os.path.join(d, 'run.log')).read())}
+            'warnings': warn(d)}
 
 
 def t_profile_seed(c):
@@ -2949,7 +2941,7 @@ def t_mlt_time(c):
             t = led[1]
             e = lum*(0.5*t + tend/np.pi*np.sin(0.5*np.pi*t/tend))
             err.append(abs(led[18]/e - 1.0))
-            out['warnings'] += vett.warnings(open(os.path.join(d, 'run.log')).read())
+            out['warnings'] += warn(d)
         out['err' if a == 'stage' else 'err_start'] = err
         out['order' if a == 'stage' else 'order_start'] = float(np.log2(err[1]/err[2]))
     return out
