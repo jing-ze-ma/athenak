@@ -163,8 +163,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("impl_pord", impl_pord);
   v.view("lay_part", lay_part);
   v.view("lay_part_h", lay_part_h);
-  v.value("ew_fprev", ew_fprev);
-  v.value("ew_etaprev", ew_etaprev);
   v.value("pred_ok", pred_ok);
   v.value("pred_dt", pred_dt);
   v.view("ipred", ipred);
@@ -407,8 +405,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_rjump", cln_rjump);
   v.value("cln_neint", cln_neint);
   v.value("cln_nguard", cln_nguard);
-  v.value("cln_nguard_sum", cln_nguard_sum);
-  v.value("cln_next_sum", cln_next_sum);
   v.view("cln_w.s", cln_w.s);
   v.view("cln_w.o", cln_w.o);
   v.value("cln_w.ns", cln_w.ns);
@@ -545,7 +541,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_thmir", vgd_thmir);
   v.value("cln_scmem", cln_scmem);
   v.view("cln_top", cln_top);
-  v.value("cln_rq", cln_rq);
   v.value("cln_rqm", cln_rqm);
   v.value("vgd_thvac", vgd_thvac);
   v.value("vgd_w", vgd_w);
@@ -574,8 +569,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_nexch", vgd_nexch);
   v.value("vgd_nbyte", vgd_nbyte);
   v.value("vgd_nclamp_all", vgd_nclamp_all);
-  v.value("vgd_nrb", vgd_nrb);
-  v.value("vgd_trb", vgd_trb);
   v.value("vgd_csg", vgd_csg);
   v.value("vgd_csn", vgd_csn);
   v.view("vgd_csr", vgd_csr);
@@ -710,9 +703,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_hx_nmade", vgd_hx_nmade);
   v.value("vgd_hx_nout", vgd_hx_nout);
   v.value("vgd_hx_nfall", vgd_hx_nfall);
-  v.value("vgd_hx_nun", vgd_hx_nun);
-  v.value("vgd_hx_vmask", vgd_hx_vmask);
-  v.value("vgd_hx_vexact", vgd_hx_vexact);
   v.value("vgd_hxe", vgd_hxe);
   v.value("vgd_hxe_alt", vgd_hxe_alt);
   v.view("vgd_hxb_tmp", vgd_hxb_tmp);
@@ -736,7 +726,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_hxb_ngroup", vgd_hxb_ngroup);
   v.value("vgd_hxb_nrealloc", vgd_hxb_nrealloc);
   v.value("vgd_ipc_on", vgd_ipc_on);
-  v.value("vgd_ipc_n", vgd_ipc_n);
   v.value("vgd_mid", vgd_mid);
   v.value("vgd_gbmk", vgd_gbmk);
   v.view("vgd_edl", vgd_edl);

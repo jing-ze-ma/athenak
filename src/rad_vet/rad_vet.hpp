@@ -278,7 +278,6 @@ class RadiationVet {
   int impl_pord = 2;            // implicit_predictor_order of an old restart file
   DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: VetLayReduce partials
   Kokkos::View<Real*, Kokkos::HostSpace> lay_part_h;   // their host copy
-  Real ew_fprev{}, ew_etaprev{}; // max|r0| and eta of the previous pass of this step
   bool pred_ok{};               // a previous-step increment is stored
   Real pred_dt{};               // dt of that step
   DvceArray5D<Real> ipred;      // (m,3,k,j,i): dE_prev, dT_prev, T^n of this step
@@ -803,7 +802,6 @@ class RadiationVet {
   static constexpr int kLineHalvings = 8;   // the closure line's mesh weight: then hold
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
-  Real cln_nguard_sum = 0.0, cln_next_sum = 0.0;   // guard falls, extrapolated closures
   WorkVec cln_w;                 // work vectors (CLW_*)
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
   void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
@@ -1182,8 +1180,7 @@ class RadiationVet {
   // the last top shell: slot s, direction d at (s*nt + d/n1, i = d%n1), nt = ceil(n/n1)
   DvceArray5D<Real> cln_top;
   void ScTopCopy();
-  int cln_rq = 0;               // ring: slot swept (RingSets)
-  int cln_rqm = 0;              // its sp top-mirror slot (blk mod 2)
+  int cln_rqm = 0;              // ring: the sp top-mirror slot (blk mod 2)
   void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
   // vet_gd_theta_wall = vacuum (1): I = 0 entering | extrap (2): ghosts read the edge row
   int vgd_thvac = 0;
@@ -1210,7 +1207,6 @@ class RadiationVet {
   Real vgd_thalo = 0.0, vgd_tmpi = 0.0, vgd_ttab = 0.0;
   // halo diagnostics (rank 0; clamps all ranks)
   Real vgd_tpost = 0.0, vgd_nexch = 0.0, vgd_nbyte = 0.0, vgd_nclamp_all = 0.0;
-  Real vgd_nrb = 0.0, vgd_trb = 0.0;
   void ScHaloInit();
   // cubed-sphere rays (rays/sc_cs_sweep.cpp): a block's band is its panel's index space
   // with the neighbour panels' strips unfolded at the edges, filled per shell by exact
@@ -1418,8 +1414,7 @@ class RadiationVet {
   DvceArray1D<int> vgd_hx_need, vgd_hx_nc, vgd_hx_ns;   // build scratch
   DvceArray1D<int> vgd_hx_t0, vgd_hx_t1;
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hx_hb;   // bounds, counts
-  Real vgd_hx_nmade = 0.0, vgd_hx_nout = 0.0, vgd_hx_nfall = 0.0, vgd_hx_nun = 0.0;
-  Real vgd_hx_vmask = 0.0, vgd_hx_vexact = 0.0;   // received values: mask lists, exact
+  Real vgd_hx_nmade = 0.0, vgd_hx_nout = 0.0, vgd_hx_nfall = 0.0;
   std::vector<ScHlEntry> vgd_hxe;         // (2 n1): exact lists per (pass, shell)
   std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
@@ -1448,7 +1443,6 @@ class RadiationVet {
   int *vgd_ipc_err = nullptr;
   size_t vgd_ipc_cs = 0, vgd_ipc_half = 0;
   long long vgd_ipc_seq = 0;
-  Real vgd_ipc_n = 0.0;
   DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;
   DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;
   DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
