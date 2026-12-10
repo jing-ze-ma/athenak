@@ -1,0 +1,257 @@
+# INTEGC4 C-trunk swap deck for m35mms from m35mms_C.athinput (prod deck untouched): dropped 36 REMOVE/DONE/USER keys, set newton_conv_max=1e-7
+# Production star deck template: 35 Msun main-sequence star envelope.
+# Only what differs from the code defaults is named (the scheme is the default), and the
+# values the start-up decides (a restart with -i then takes none from the file); tile
+# layout mode (layout_tile = the lateral MeshBlock size; change both together).
+# Before running: replace TABLES/ in the star_* table / profile / IC file keys by the
+# directory of your copies (the files are not in the repository), and set the run
+# length and outputs.
+# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md).
+# Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
+
+<job>
+basename = m35mms
+
+<mesh>
+nx1 = 336
+x1min = 6.7463500000e+11
+x1max = 1.0641150000e+12
+ix1_bc = user
+ox1_bc = user
+nx2 = 256
+x2min = 1.39626340159546358
+x2max = 1.74532925199432953
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 256
+x3min = 0.0
+x3max = 0.34906585039886590
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+use_grid_stretch_r = true
+f_stretch_r = -0.455726942889053
+layout_tile = 128
+# the values the start-up decides (a restart with -i takes them from the deck)
+nghost                = 3
+layout_invariant_mode = tile
+
+<meshblock>
+nx1 = 336
+nx2 = 128
+nx3 = 128
+
+<time>
+nlim = -1
+tlim = 8.64e5
+ndiag = 50
+# the values the start-up decides (a restart with -i takes them from the deck)
+dt_retry_grow  = 1.1
+dt_retry_ngood = 20
+
+<units>
+length_cgs = 1.0
+mass_cgs = 1.0
+time_cgs = 1.0
+mu = 0.6215
+
+<hydro>
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+eos                        = general                
+gamma                      = 1.6666666666666667     
+dfloor                     = 1.0e-17                
+pfloor                     = 1.0e-12                
+vceil                      = 3.0e8                  
+floor_audit                = 1                      
+tfloor                     = 133780565496.86447     
+wb_rmax                    = 1.097072e+12           
+wellbalance_dynamic        = true                   
+wb_x1                      = true                   
+sp_x2_periodic_image       = true                   
+etotgrav                   = true                   
+wb_option                  = polytropic             # default (named by PRODC)
+dfloor_keep_velocity       = true                   # default (named by PRODC)
+floor_from_ekin            = true                   # default (named by PRODC)
+rsolver                    = hllc                   # default (named by PRODC)
+efloor_from_ekin           = 0                      # default (named by PRODC)
+efloor_as_tfloor           = 0                      # default (named by PRODC)
+sfloor                     = 1.1754943508222875e-38 # default (named by PRODC)
+general_eos                = gamma                  # default (named by PRODC)
+nscalars                   = 0                      # default (named by PRODC)
+dt_floor_courant           = 0.6                    # default (named by PRODC)
+floor_pay                  = rad_column             # default (named by PRODC)
+floor_pay_skip             = 1                      # default (named by PRODC)
+fofc_retest                = 1                      # default (named by PRODC)
+split_c2p_once             = 1                      # default (named by PRODC)
+wb_guard_ideal             = 0                      # default (named by PRODC)
+wb_clamp_ideal             = 0                      # default (named by PRODC)
+wb_rho                     = 0                      # default (named by PRODC)
+wall_wb_onesided           = 1                      # default (named by PRODC)
+am_transport               = 1                      # default (named by PRODC)
+rad_signal_speed           = 1                      # default (named by PRODC)
+rad_signal_speed_diff      = 1                      # default (named by PRODC)
+rad_signal_speed_phase     = 1                      # default (named by PRODC)
+wellbalance_static         = 0                      # default (named by PRODC)
+wellbalance_static_reconst = 0                      # default (named by PRODC)
+fofc                       = 1                      # default (named by PRODC)
+fofc_flag_exchange         = 1                      # default (named by PRODC)
+dfloor_flux_limit          = 1                      # default (named by PRODC)
+dfloor_flux_pass           = 1                      # default (named by PRODC)
+reconstruct                = plm                    # default (named by PRODC)
+eos_radiation              = 0                      # default (named by PRODC)
+<rad_vet>
+advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+solver_mg_levels           = 4                                                                          
+floorcap_v                 = 3e7                                                                        
+floorcap_rho               = 1e-14                                                                      
+vet_gd_halo_ipc            = false                                                                      
+c_light                    = 2.99792458e10                                                              
+arad                       = 2.3619941258e-47                                                           
+temp_unit_kelvin           = 7.4749268633e-09                                                           
+e_floor                    = 1.0e-4                                                                     
+implicit_flux_x1min        = 1.8587122274e+14                                                           
+verbose                    = 1                                                                          # the per-solve CLEAN diagnostic lines (scorers, reports)
+force_reference            = wb_level                                                                   
+steady_init                = steady                                                                     
+implicit_bc_x1min          = flux                                                                       
+solver_maxit               = 200                                                                        
+opacity                    = table                                                                      
+vet_scatter                = true                                                                       
+closure                    = sc                                                                         
+vet_gd_gl_nphi             = 18                                                                         
+time_scheme                = sdirk2                                                                     
+vet_gd_rotate_dt           = 0                                                                          # added on the command line
+rst_version                = 1                                                                          # default (named by PRODC)
+solver_tol                 = 1e-10                                                                      # default (named by PRODC)
+newton_maxit               = 200                                                                        # default (named by PRODC)
+newton_conv_max = 1e-7   # INTEGC4 C-trunk swap (was: 1e-05)
+newton_tol                 = 1e-11                                                                      # default (named by PRODC)
+ring_fuse                  = 1                                                                          # default (named by PRODC)
+face_xdonor_freeze         = 4                                                                          # default (named by PRODC)
+newton_conv                = budget                                                                     # default (named by PRODC)
+newton_conv_kappa          = 1                                                                          # default (named by PRODC)
+steady_n                   = 50                                                                         # default (named by PRODC)
+steady_dtfac               = 1000000                                                                    # default (named by PRODC)
+steady_tol                 = 1e-08                                                                      # default (named by PRODC)
+rho_unit_cgs               = 1                                                                          # default (named by PRODC)
+kappa_unit                 = 1                                                                          # default (named by PRODC)
+kappa_p                    = 0                                                                          # default (named by PRODC)
+kappa_e                    = 0                                                                          # default (named by PRODC)
+kappa_f                    = 0                                                                          # default (named by PRODC)
+kappa_s                    = 0                                                                          # default (named by PRODC)
+rho_ref                    = 1                                                                          # default (named by PRODC)
+t_ref                      = 1                                                                          # default (named by PRODC)
+opac_a                     = 0                                                                          # default (named by PRODC)
+opac_b                     = 0                                                                          # default (named by PRODC)
+vet_scatter_kappa_e        = const                                                                      # default (named by PRODC)
+vet_kappa_es               = 0.34                                                                       # default (named by PRODC)
+vet_kappa_floor            = 1e-05                                                                      # default (named by PRODC)
+coupling                   = 1                                                                          # default (named by PRODC)
+gas_feedback               = 1                                                                          # default (named by PRODC)
+floorcap_lz                = 1                                                                          # default (named by PRODC)
+floorcap_lz_spin           = 1                                                                          # default (named by PRODC)
+wb_level_nbin              = 336                                                                        # default (named by PRODC)
+force_reference_work       = auto                                                                       # default (named by PRODC)
+vet_gd_gl_nmu              = 7                                                                          # default (named by PRODC)
+vet_gd_gl_stagger          = 1                                                                          # default (named by PRODC)
+vet_gd_band_exact          = 1                                                                          # default (named by PRODC)
+implicit_cfl               = -1                                                                         # default (named by PRODC)
+implicit_resid_fatal       = 0.01                                                                       # default (named by PRODC)
+marshak_q                  = 0.5                                                                        # default (named by PRODC)
+implicit_bc_x1max          = auto                                                                       # default (named by PRODC)
+implicit_flux_x1max        = 0                                                                          # default (named by PRODC)
+implicit_ebath_x1min       = 0                                                                          # default (named by PRODC)
+implicit_ebath_x1max       = 0                                                                          # default (named by PRODC)
+ray_cut_r                  = 0.003                                                                      # default (named by PRODC)
+<problem>
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+star_ic_rad          = file                                                                           
+star_ic_eint_from_t  = true                                                                           
+user_srcs            = true                                                                           
+user_hist            = true                                                                           
+star_gm              = 4.6449357021e+27                                                               
+star_ic_file         = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/m35mms/ic_m35mms.txt                          
+star_opac_table      = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt 
+star_planck_table    = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/planck_ext2_gs98_x0.70_z0.02.txt       
+star_nfine           = 262144                                                                         
+star_ic_cols         = 5                                                                              
+star_grid_dump       = true                                                                           
+star_bc_outer        = outflow                                                                        
+nan_report           = 0                                                                              # default (named by PRODC)
+hot_jupiter          = 0                                                                              # default (named by PRODC)
+star_gravity         = wb                                                                             # default (named by PRODC)
+star_tau_int         = 1                                                                              # default (named by PRODC)
+mlt_flux_frozen      = 0                                                                              # default (named by PRODC)
+star_wind_ic         = 0                                                                              # default (named by PRODC)
+star_ic_rad_thin     = 0                                                                              # default (named by PRODC)
+star_ic_balance      = 0                                                                              # default (named by PRODC)
+star_esrc_const      = 0                                                                              # default (named by PRODC)
+mlt_ramp_start       = auto                                                                           # default (named by PRODC)
+mlt_ramp_time        = auto                                                                           # default (named by PRODC)
+mlt_closure          = frozen                                                                         # default (named by PRODC)
+mlt_src_time         = stage                                                                          # default (named by PRODC)
+star_wall_zero_flux  = 1                                                                              # default (named by PRODC)
+star_bc_inner        = wall                                                                           # default (named by PRODC)
+star_bc_names        = 2                                                                              # default (named by PRODC)
+star_wall_closed     = 1                                                                              # default (named by PRODC)
+star_sponge_rate     = 0                                                                              # default (named by PRODC)
+star_sponge_r0       = 953976090667.4866                                                              # default (named by PRODC)
+star_sponge_form     = lawson                                                                         # default (named by PRODC)
+star_ic_rad_atm_post = 0                                                                              # default (named by PRODC)
+star_seed_band       = n2                                                                             # default (named by PRODC)
+star_seed            = 0.001                                                                          # default (named by PRODC)
+star_seed_k          = 4                                                                              # default (named by PRODC)
+star_seed_rlo        = 674635000000                                                                   # default (named by PRODC)
+star_seed_rhi        = 953976090667.4866                                                              # default (named by PRODC)
+star_seed_n2_frac    = 0.3                                                                            # default (named by PRODC)
+star_seed_n2_nmin    = 4                                                                              # default (named by PRODC)
+star_seed_n2_gap     = 2                                                                              # default (named by PRODC)
+star_seed_n2_ppw     = 8                                                                              # default (named by PRODC)
+star_seed_nk         = 0                                                                              # default (named by PRODC)
+star_seed_rad        = 0                                                                              # default (named by PRODC)
+star_seed_kmin       = 1                                                                              # default (named by PRODC)
+star_seed_kmax       = 2                                                                              # default (named by PRODC)
+star_seed_rng        = 1234                                                                           # default (named by PRODC)
+star_seed_signs      = positive                                                                       # default (named by PRODC)
+star_seed_kdist      = box                                                                            # default (named by PRODC)
+star_seed_lmin       = 16                                                                             # default (named by PRODC)
+star_seed_lmax       = 64                                                                             # default (named by PRODC)
+<output1>
+file_type = hst
+dcycle = 1
+data_format = %24.16e
+
+<output2>
+file_type = bin
+variable = hydro_w
+dt = 1800.0
+
+<output3>
+file_type = bin
+variable = vet
+dt = 1800.0
+
+<output4>
+file_type = log
+dt = 1.0e4
+
+<output5>
+file_type = rst
+dt = 8.64e4   # PRODC (was: 21600.0)
+
+<output6>
+file_type = bin
+variable = vet_vet
+dt = 43200
+
+<output7>
+file_type = bin
+variable = vet_face
+dt = 43200
+
+<output9>
+file_type = bin
+variable = vet_face
+dt = 1e30   # PRODC (was: 1500)
+bin_double = true   # PRODAUDIT 06j
