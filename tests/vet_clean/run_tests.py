@@ -406,6 +406,50 @@ def t_layer_spin(c, add=None):
     return out
 
 
+def t_layer_limits(c):
+    """layer_spin's star with flux_cone's noise, 10 cycles, layer_f 2:1:2 and 1:2:1: the
+    positivity limiter time2_face_fct acts on both sides of the 2:1 interfaces, and every
+    cell it limits keeps E >= 0.1 E^n (emptied, left = 0; a slope in R's ghosts, a lost mark
+    or a coarse face's net outflow: 2 and 7 cells, min E/E^n -0.11).  4 ranks, a forced
+    dt_retry (factor 1) and 2 cycles + a restart bitwise; no CLEAN WARNING."""
+    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
+         'hydro/merge_lat_diag': None, 'problem/star_ic_profile_seed_group': 'false',
+         'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
+         'rad_vet/advect_face': 'hydro', 'rad_vet/face_opacity_x1': 'arithmetic',
+         'mesh/layer_rows': '1:2:1', 'mesh/layer_x1': '2.43495e12:4.52205e12',
+         'meshblock/nx1': 64, 'meshblock/nx2': 4, 'meshblock/nx3': 4,
+         'mesh/layout_tile': 4, 'mesh/layout_tile_x1': 64, 'time/nlim': 10,
+         'output2/dcycle': 1, 'output3/dcycle': 1}
+    out = dict(limited=1e30, left=0, emptied=0, maxdiff_ranks=0.0, maxdiff_retry=0.0,
+               maxdiff_restart=0.0, warnings=0)
+    for lf in ('2:1:2', '1:2:1'):
+        o['mesh/layer_f'], n = lf, 'f' + lf.replace(':', '')
+        a = star_run(c, n, o)
+        b = star_run(c, n + '_np4', o, ranks=4)
+        t = star_run(c, n + '_retry', dict(o, **{'time/dt_retry_force_cycle': 3,
+                                                  'time/dt_retry_force_fac': 1.0}))
+        r = star_run(c, n + '_rst', dict(o, **{'time/nlim': 2, 'output9/file_type': 'rst',
+                                                'output9/dcycle': 2}))
+        rst = sorted(vett.glob_rst(r))[-1]
+        for f in vett.bins(r) + vett.hsts(r):
+            os.remove(f)
+        star_run(c, n + '_rst', {'time/nlim': 10}, restart=os.path.relpath(rst, r))
+        for f in vett.glob_rst(r):
+            os.remove(f)
+        for k, d in (('ranks', b), ('retry', t), ('restart', r)):
+            out['maxdiff_' + k] = max(out['maxdiff_' + k],
+                                      vett.compare_dirs(a, d, last_only=(d == r))[1])
+        log = open(os.path.join(a, 'run.log')).read()
+        v = [float(q) for q in re.search(r'limited cells=(\S+) .*left \(Q<=0\)=(\S+) '
+                                         r'emptied \(.*?\) cells=(\S+)', log).groups()]
+        out['limited'] = min(out['limited'], v[0])
+        out['left'] += v[1]
+        out['emptied'] += v[2]
+        out['warnings'] += sum(vett.warnings(open(os.path.join(d, 'run.log')).read())
+                               for d in (a, b, t, r))
+    return out
+
+
 def t_advect_face(c):
     """advect_face = hydro.  An opaque, convectively unstable layer (rh_thick, 8 cells per
     wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of the
@@ -3103,6 +3147,7 @@ TESTS = [  # name, function, in --quick
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
     ('layer_face', t_layer_face, False),
+    ('layer_limits', t_layer_limits, False),
     ('advect_face', t_advect_face, False),
     ('x1_step', t_x1_step, False),
     ('x1_force', t_x1_force, False),
