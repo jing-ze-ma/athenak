@@ -815,7 +815,8 @@
  },
  "state_reject": {
   "equal": {
-   "stage1": 2,
+   "redo": 4,
+   "redo_maxdiff": 0.0,
    "retry": 4,
    "maxdiff": 0.0
   }

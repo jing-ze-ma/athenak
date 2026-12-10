@@ -895,7 +895,7 @@ class RadiationVet {
   void VetRayBeta();           // vray_bf from the step's start state (SolveBegin)
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;
-  DvceArray1D<Real> vray_cnt;  // (1): gd: lateral reads clamped; Cartesian: I < 0 clipped
+  DvceArray1D<Real> vray_cnt;  // lateral reads clamped; the step's max beta^2 >= 1/4
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
   void VetRaySource();   // ln chi, ln S of a build
 
