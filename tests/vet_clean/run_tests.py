@@ -2053,15 +2053,15 @@ def t_key_fatal(c):
     The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
     avg_same: face_average = depth vs its two old names in opaque gas, where the rays'
     energy flux, which the old names do not change, has no share; one of them missing:
-    2e-6)."""
+    2e-6; avg_rays: the same in the deck's thin gas, where that flux must differ)."""
     o = {'time/nlim': 2}
     out = dict(same=vett.compare_dirs(c.run('shell_sp.athinput', 'plain', o), c.run(
         'shell_sp.athinput', 'plm', dict(o, **{'hydro/reconstruct': 'plm'})))[1])
-    avg, opq = {'rad_vet/face_average': 'depth'}, dict(o, **{'rad_vet/kappa_s': 100})
-    out['avg_same'] = vett.compare_dirs(
-        c.run('shell_sp.athinput', 'avg', dict(opq, **avg)),
-        c.run('shell_sp.athinput', 'avg_old', dict(opq, **{
-            'rad_vet/face_opacity_x1': 'arithmetic', 'rad_vet/face_pressure_lat': 'depth'})))[1]
+    avg = {'rad_vet/face_average': 'depth'}
+    old = {'rad_vet/face_opacity_x1': 'arithmetic', 'rad_vet/face_pressure_lat': 'depth'}
+    for t, k in (('avg_same', {'rad_vet/kappa_s': 100}), ('avg_rays', {})):
+        out[t] = vett.compare_dirs(*[c.run('shell_sp.athinput', t + n, dict(o, **k, **a))
+                                     for n, a in (('', avg), ('_old', old))])[1]
     for t, deck, k, msg in (
             ('sp_ppm4', 'shell_sp', {'hydro/reconstruct': 'ppm4'}, 'spherical-polar'),
             ('mhd_wenoz', 'mhd_noise', dict(MHD_SP, **{'mhd/reconstruct': 'wenoz'}),
