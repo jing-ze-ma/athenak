@@ -1,0 +1,85 @@
+cycle 0 = 32253; opaque cells 18386623, cells < .3 deep 45800842
+== t9K, cycles 1-120
+   cycle  0: opaque cells below all six neighbours: 205; by > 5 %: 10; by > 2x: 1
+   cycle  1: opaque cells below all six neighbours: 200; by > 5 %: 0; by > 2x: 0
+   cycle 24: opaque cells below all six neighbours: 200; by > 5 %: 2; by > 2x: 0
+   cycle 24: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0865
+   cycle 40: opaque cells below all six neighbours: 206; by > 5 %: 3; by > 2x: 0
+   cycle 40: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0968 | 0.0864
+   cycle 120: cells opaque AT THIS CYCLE below all six: 141; by > 5 %: 0; by > 2x: 0
+   cycle 120: opaque cells below all six neighbours: 238; by > 5 %: 2; by > 2x: 0
+   opaque cells ever below all six, cycles 1-120: 2670
+   E of cell (k, j, i) = (175, 32, 149), cycles 0-120, * = below all six: 4.73e+04 4.74e+04 4.78e+04 4.82e+04 4.85e+04 4.86e+04 4.86e+04 4.86e+04 4.84e+04 4.83e+04 4.81e+04 4.8e+04 4.78e+04 4.77e+04 4.76e+04 4.74e+04 4.73e+04 4.72e+04 4.7e+04 4.69e+04 4.68e+04 4.67e+04 4.66e+04 4.65e+04 4.64e+04 4.63e+04 4.62e+04 4.6e+04 4.59e+04 4.57e+04 4.56e+04 4.55e+04 4.53e+04 4.52e+04 4.51e+04 4.49e+04 4.48e+04 4.46e+04 4.45e+04 4.44e+04 4.43e+04 4.41e+04 4.4e+04 4.39e+04 4.37e+04 4.36e+04 4.34e+04 4.33e+04 4.31e+04 4.3e+04 4.28e+04 4.27e+04 4.25e+04 4.23e+04 4.22e+04 4.2e+04 4.18e+04 4.17e+04 4.15e+04 4.13e+04 4.11e+04 4.1e+04 4.08e+04 4.06e+04 4.04e+04 4.03e+04 4.01e+04 3.99e+04 3.97e+04 3.95e+04 3.94e+04 3.92e+04 3.9e+04 3.88e+04 3.87e+04 3.85e+04 3.83e+04 3.82e+04 3.8e+04 3.78e+04 3.77e+04 3.75e+04 3.73e+04 3.72e+04 3.7e+04 3.68e+04 3.67e+04 3.65e+04 3.63e+04 3.62e+04 3.6e+04 3.59e+04 3.57e+04 3.56e+04 3.54e+04 3.53e+04 3.51e+04 3.49e+04 3.48e+04 3.46e+04 3.45e+04 3.43e+04 3.42e+04 3.4e+04 3.39e+04 3.37e+04 3.35e+04 3.34e+04 3.32e+04 3.31e+04 3.29e+04 3.28e+04 3.26e+04 3.25e+04 3.23e+04 3.22e+04 3.2e+04 3.19e+04 3.18e+04 3.16e+04 3.15e+04
+   flips, cycles  1- 8: |s| > .05: 744 (shell < 160: 743, >= 160: 1; < .3 deep: 0), largest 0.238 at (175, 31, 150), deepest-set shell 131
+          largest step |ln E_n/E_n-1|: shell < 160: 1.971, >= 160: 0.165; SEAM PATCH 0.0005
+   flips, cycles  9-16: |s| > .05: 0 (shell < 160: 0, >= 160: 0; < .3 deep: 0), largest 0.047 at (509, 86, 169), deepest-set shell -
+          largest step |ln E_n/E_n-1|: shell < 160: 0.201, >= 160: 0.096; SEAM PATCH 0.0037
+   flips, cycles 17-24: |s| > .05: 0 (shell < 160: 0, >= 160: 0; < .3 deep: 0), largest 0.048 at (509, 86, 169), deepest-set shell -
+          largest step |ln E_n/E_n-1|: shell < 160: 0.196, >= 160: 0.113; SEAM PATCH 0.0007
+   flips, cycles 25-32: |s| > .05: 2 (shell < 160: 1, >= 160: 1; < .3 deep: 0), largest 0.073 at (106, 26, 204), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.276, >= 160: 0.105; SEAM PATCH 0.0005
+   flips, cycles 33-40: |s| > .05: 14 (shell < 160: 9, >= 160: 5; < .3 deep: 0), largest 0.097 at (358, 52, 136), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.324, >= 160: 0.111; SEAM PATCH 0.0004
+   flips, cycles 41-48: |s| > .05: 8 (shell < 160: 7, >= 160: 1; < .3 deep: 0), largest 0.101 at (359, 53, 136), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.387, >= 160: 0.120; SEAM PATCH 0.0005
+   flips, cycles 49-56: |s| > .05: 3 (shell < 160: 1, >= 160: 2; < .3 deep: 0), largest 0.064 at (349, 50, 135), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.299, >= 160: 0.084; SEAM PATCH 0.0005
+   flips, cycles 57-64: |s| > .05: 5 (shell < 160: 2, >= 160: 3; < .3 deep: 0), largest 0.067 at (103, 26, 190), deepest-set shell 140
+          largest step |ln E_n/E_n-1|: shell < 160: 0.212, >= 160: 0.104; SEAM PATCH 0.0005
+   flips, cycles 65-72: |s| > .05: 3 (shell < 160: 1, >= 160: 2; < .3 deep: 0), largest 0.085 at (345, 48, 134), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.224, >= 160: 0.102; SEAM PATCH 0.0005
+   flips, cycles 73-80: |s| > .05: 3 (shell < 160: 2, >= 160: 1; < .3 deep: 0), largest 0.097 at (367, 99, 138), deepest-set shell 136
+          largest step |ln E_n/E_n-1|: shell < 160: 0.397, >= 160: 0.099; SEAM PATCH 0.0005
+   flips, cycles 81-88: |s| > .05: 4 (shell < 160: 3, >= 160: 1; < .3 deep: 0), largest 0.076 at (367, 99, 138), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.317, >= 160: 0.094; SEAM PATCH 0.0006
+   flips, cycles 89-96: |s| > .05: 3 (shell < 160: 3, >= 160: 0; < .3 deep: 0), largest 0.059 at (344, 48, 134), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.298, >= 160: 0.099; SEAM PATCH 0.0005
+   flips, cycles 97-104: |s| > .05: 4 (shell < 160: 2, >= 160: 2; < .3 deep: 0), largest 0.100 at (366, 100, 138), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.405, >= 160: 0.075; SEAM PATCH 0.0006
+   flips, cycles 105-112: |s| > .05: 4 (shell < 160: 2, >= 160: 2; < .3 deep: 0), largest 0.125 at (366, 101, 138), deepest-set shell 138
+          largest step |ln E_n/E_n-1|: shell < 160: 0.295, >= 160: 0.087; SEAM PATCH 0.0004
+   flips, cycles 113-120: |s| > .05: 4 (shell < 160: 2, >= 160: 2; < .3 deep: 0), largest 0.068 at (103, 26, 190), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.223, >= 160: 0.086; SEAM PATCH 0.0005
+== t9O, cycles 1-120
+   cycle  0: opaque cells below all six neighbours: 205; by > 5 %: 10; by > 2x: 1
+   cycle  1: opaque cells below all six neighbours: 199; by > 5 %: 0; by > 2x: 0
+   cycle 24: opaque cells below all six neighbours: 197; by > 5 %: 2; by > 2x: 0
+   cycle 24: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0970 | 0.0859
+             against the first run: shell mean E at most 1.5e-02 (shell 421); |ln E| median | largest, cells < .3 deep 7.5e-03 | 0.23, .3-10 5.8e-03 | 0.065, > 10 2.3e-10 | 0.13
+   cycle 40: opaque cells below all six neighbours: 208; by > 5 %: 3; by > 2x: 0
+   cycle 40: E of the first | last theta row over the middle - 1, rms over tau .01-10: 0.0974 | 0.0860
+             against the first run: shell mean E at most 1.8e-02 (shell 422); |ln E| median | largest, cells < .3 deep 9.6e-03 | 0.23, .3-10 8.5e-03 | 0.062, > 10 2.7e-10 | 0.2
+   cycle 120: cells opaque AT THIS CYCLE below all six: 137; by > 5 %: 0; by > 2x: 0
+   cycle 120: opaque cells below all six neighbours: 238; by > 5 %: 4; by > 2x: 0
+   opaque cells ever below all six, cycles 1-120: 2689
+   E of cell (k, j, i) = (175, 32, 149), cycles 0-120, * = below all six: 4.73e+04 4.74e+04 4.78e+04 4.82e+04 4.85e+04 4.86e+04 4.86e+04 4.86e+04 4.84e+04 4.83e+04 4.81e+04 4.8e+04 4.78e+04 4.77e+04 4.76e+04 4.74e+04 4.73e+04 4.72e+04 4.71e+04 4.69e+04 4.68e+04 4.67e+04 4.66e+04 4.66e+04 4.64e+04 4.63e+04 4.62e+04 4.6e+04 4.59e+04 4.58e+04 4.56e+04 4.55e+04 4.54e+04 4.52e+04 4.51e+04 4.5e+04 4.48e+04 4.47e+04 4.46e+04 4.44e+04 4.43e+04 4.42e+04 4.4e+04 4.39e+04 4.38e+04 4.36e+04 4.35e+04 4.33e+04 4.32e+04 4.3e+04 4.29e+04 4.27e+04 4.26e+04 4.24e+04 4.22e+04 4.21e+04 4.19e+04 4.17e+04 4.15e+04 4.14e+04 4.12e+04 4.1e+04 4.08e+04 4.07e+04 4.05e+04 4.03e+04 4.01e+04 3.99e+04 3.98e+04 3.96e+04 3.94e+04 3.92e+04 3.91e+04 3.89e+04 3.87e+04 3.85e+04 3.84e+04 3.82e+04 3.8e+04 3.79e+04 3.77e+04 3.75e+04 3.74e+04 3.72e+04 3.7e+04 3.69e+04 3.67e+04 3.66e+04 3.64e+04 3.62e+04 3.61e+04 3.59e+04 3.58e+04 3.56e+04 3.55e+04 3.53e+04 3.51e+04 3.5e+04 3.48e+04 3.47e+04 3.45e+04 3.44e+04 3.42e+04 3.41e+04 3.39e+04 3.37e+04 3.36e+04 3.34e+04 3.33e+04 3.31e+04 3.3e+04 3.28e+04 3.27e+04 3.25e+04 3.24e+04 3.22e+04 3.21e+04 3.19e+04 3.18e+04 3.17e+04 3.15e+04
+   flips, cycles  1- 8: |s| > .05: 743 (shell < 160: 742, >= 160: 1; < .3 deep: 0), largest 0.239 at (175, 31, 150), deepest-set shell 131
+          largest step |ln E_n/E_n-1|: shell < 160: 1.971, >= 160: 0.214; SEAM PATCH 0.0092
+   flips, cycles  9-16: |s| > .05: 1 (shell < 160: 1, >= 160: 0; < .3 deep: 0), largest 0.051 at (367, 56, 136), deepest-set shell 136
+          largest step |ln E_n/E_n-1|: shell < 160: 0.227, >= 160: 0.208; SEAM PATCH 0.0085
+   flips, cycles 17-24: |s| > .05: 1 (shell < 160: 1, >= 160: 0; < .3 deep: 0), largest 0.059 at (357, 54, 136), deepest-set shell 136
+          largest step |ln E_n/E_n-1|: shell < 160: 0.255, >= 160: 0.211; SEAM PATCH 0.0019
+   flips, cycles 25-32: |s| > .05: 2 (shell < 160: 0, >= 160: 2; < .3 deep: 0), largest 0.083 at (104, 26, 187), deepest-set shell 187
+          largest step |ln E_n/E_n-1|: shell < 160: 0.309, >= 160: 0.206; SEAM PATCH 0.0011
+   flips, cycles 33-40: |s| > .05: 7 (shell < 160: 5, >= 160: 2; < .3 deep: 0), largest 0.133 at (360, 53, 136), deepest-set shell 136
+          largest step |ln E_n/E_n-1|: shell < 160: 0.324, >= 160: 0.208; SEAM PATCH 0.0007
+   flips, cycles 41-48: |s| > .05: 9 (shell < 160: 8, >= 160: 1; < .3 deep: 0), largest 0.093 at (349, 51, 135), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.410, >= 160: 0.223; SEAM PATCH 0.0005
+   flips, cycles 49-56: |s| > .05: 6 (shell < 160: 4, >= 160: 2; < .3 deep: 0), largest 0.088 at (350, 50, 135), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.316, >= 160: 0.209; SEAM PATCH 0.0005
+   flips, cycles 57-64: |s| > .05: 1 (shell < 160: 0, >= 160: 1; < .3 deep: 1), largest 0.051 at (32, 56, 423), deepest-set shell 423
+          largest step |ln E_n/E_n-1|: shell < 160: 0.162, >= 160: 0.222; SEAM PATCH 0.0006
+   flips, cycles 65-72: |s| > .05: 3 (shell < 160: 2, >= 160: 1; < .3 deep: 1), largest 0.120 at (345, 48, 134), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.484, >= 160: 0.225; SEAM PATCH 0.0005
+   flips, cycles 73-80: |s| > .05: 4 (shell < 160: 2, >= 160: 2; < .3 deep: 1), largest 0.082 at (367, 99, 138), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.332, >= 160: 0.204; SEAM PATCH 0.0005
+   flips, cycles 81-88: |s| > .05: 9 (shell < 160: 6, >= 160: 3; < .3 deep: 2), largest 0.083 at (344, 50, 134), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.346, >= 160: 0.212; SEAM PATCH 0.0005
+   flips, cycles 89-96: |s| > .05: 8 (shell < 160: 4, >= 160: 4; < .3 deep: 4), largest 0.066 at (342, 49, 134), deepest-set shell 134
+          largest step |ln E_n/E_n-1|: shell < 160: 0.344, >= 160: 0.209; SEAM PATCH 0.0005
+   flips, cycles 97-104: |s| > .05: 1 (shell < 160: 1, >= 160: 0; < .3 deep: 0), largest 0.099 at (366, 100, 138), deepest-set shell 138
+          largest step |ln E_n/E_n-1|: shell < 160: 0.398, >= 160: 0.202; SEAM PATCH 0.0006
+   flips, cycles 105-112: |s| > .05: 2 (shell < 160: 1, >= 160: 1; < .3 deep: 1), largest 0.075 at (366, 100, 138), deepest-set shell 138
+          largest step |ln E_n/E_n-1|: shell < 160: 0.309, >= 160: 0.207; SEAM PATCH 0.0005
+   flips, cycles 113-120: |s| > .05: 3 (shell < 160: 2, >= 160: 1; < .3 deep: 1), largest 0.073 at (366, 101, 138), deepest-set shell 135
+          largest step |ln E_n/E_n-1|: shell < 160: 0.298, >= 160: 0.214; SEAM PATCH 0.0005

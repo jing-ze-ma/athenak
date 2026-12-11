@@ -1,0 +1,6 @@
+2026-12-10 18:06:13 t9O start 19bf9780 hpc-sm-02-09 [rad_vet/closure_c1_line=true rad_vet/ray_foot=overlap]
+2026-12-10 18:18:59 t9O done rc=0 CW 0 RETRY 0 FATAL 0 keys [ray_foot = overlap ] elapsed=7.506682e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 18:35:26 t9K start 19bf9780 hpc-sm-02-11 [rad_vet/closure_c1_line=false rad_vet/ray_foot=corners]
+2026-12-10 18:48:27 t9K done rc=0 CW 0 RETRY 0 FATAL 0 keys [closure_c1_line = false ] elapsed=7.649167e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 18:48:27 RUNS COMPLETE
+2026-12-10 19:02:50 READ SEP
