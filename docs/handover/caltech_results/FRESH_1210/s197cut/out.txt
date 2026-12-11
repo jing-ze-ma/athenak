@@ -1,0 +1,73 @@
+# 09i19 cut: keys and shapes
+/resnick/scratch/jingze/wt_notes_scr/docs/handover/caltech_results/FRESH_1210/s197cut/t9T_100.npz {'cycle': 100, 'shells': (71,), 'angular_stride': 4, 'dens': (128, 64, 71), 'velx': (128, 64, 71), 'vely': (128, 64, 71), 'velz': (128, 64, 71), 'eint': (128, 64, 71), '_x1f': (513,), '_x1v': (512,), 'time': 9684.86, 'vet_e': (128, 64, 71), 'vet_f1': (128, 64, 71), 'vet_f2': (128, 64, 71), 'vet_f3': (128, 64, 71), 'vet_phi1': (128, 64, 71), 'vet_phi2': (128, 64, 71), 'vet_phi3': (128, 64, 71), 'vet_e_double': (128, 64, 71)} 32.3 MB
+/resnick/scratch/jingze/wt_notes_scr/docs/handover/caltech_results/FRESH_1210/s197cut/t9T_200.npz {'cycle': 200, 'shells': (71,), 'angular_stride': 4, 'dens': (128, 64, 71), 'velx': (128, 64, 71), 'vely': (128, 64, 71), 'velz': (128, 64, 71), 'eint': (128, 64, 71), '_x1f': (513,), '_x1v': (512,), 'time': 19369.1, 'vet_e': (128, 64, 71), 'vet_f1': (128, 64, 71), 'vet_f2': (128, 64, 71), 'vet_f3': (128, 64, 71), 'vet_phi1': (128, 64, 71), 'vet_phi2': (128, 64, 71), 'vet_phi3': (128, 64, 71), 'vet_e_double': (128, 64, 71)} 32.5 MB
+/resnick/scratch/jingze/wt_notes_scr/docs/handover/caltech_results/FRESH_1210/s197cut/t9F_100.npz {'cycle': 100, 'shells': (71,), 'angular_stride': 4, 'dens': (128, 64, 71), 'velx': (128, 64, 71), 'vely': (128, 64, 71), 'velz': (128, 64, 71), 'eint': (128, 64, 71), '_x1f': (513,), '_x1v': (512,), 'time': 9685.15, 'vet_e': (128, 64, 71), 'vet_f1': (128, 64, 71), 'vet_f2': (128, 64, 71), 'vet_f3': (128, 64, 71), 'vet_phi1': (128, 64, 71), 'vet_phi2': (128, 64, 71), 'vet_phi3': (128, 64, 71), 'vet_e_double': (128, 64, 71)} 32.3 MB
+/resnick/scratch/jingze/wt_notes_scr/docs/handover/caltech_results/FRESH_1210/s197cut/t9F_200.npz {'cycle': 200, 'shells': (71,), 'angular_stride': 4, 'dens': (128, 64, 71), 'velx': (128, 64, 71), 'vely': (128, 64, 71), 'velz': (128, 64, 71), 'eint': (128, 64, 71), '_x1f': (513,), '_x1v': (512,), 'time': 19370.0, 'vet_e': (128, 64, 71), 'vet_f1': (128, 64, 71), 'vet_f2': (128, 64, 71), 'vet_f3': (128, 64, 71), 'vet_phi1': (128, 64, 71), 'vet_phi2': (128, 64, 71), 'vet_phi3': (128, 64, 71), 'vet_e_double': (128, 64, 71)} 32.4 MB
+
+# Axes: arrays are (axis0, axis1, shell) = (k, j, i) of the dump with k and j taken every 4th from 0 (k 0,4,..,508; j 0,4,..,252), i = shells 170-240 (global, from 0). _x1v/_x1f are the full radial grids; x2v/x3v are not in the dumps: uniform cells from the <mesh> block below (k <-> x3, j <-> x2).
+# hydro_w: dens, velx-z, eint (code units, eint = internal energy per volume). vet (float32 dump): vet_e, f1-3, phi1-3. vet_e_double: vet_e in double from the every-cycle output. No opacities are dumped: recompute them from the tables below.
+
+# deck: final_1209/decks/t9l62_final.athinput, blocks <mesh>, <units>, <hydro> EOS keys, and every opacity / table / kappa / eos line
+<mesh>
+nx1 = 512
+x1min = 1.6850984345e+12
+x1max = 5.6321590000e+13
+ix1_bc = user
+ox1_bc = user
+nx2 = 256
+x2min = 0.78539816339744831
+x2max = 2.3561944901923448
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 512
+x3min = 0.0
+x3max = 3.1415926535897931
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+use_grid_stretch_r = true
+f_stretch_r = -3.509253962786431
+layout_tile = 128
+# the values the start-up decides (a restart with -i takes them from the deck)
+nghost                = 3
+layout_invariant_mode = tile
+
+<units>
+length_cgs = 1.0
+mass_cgs = 1.0
+time_cgs = 1.0
+mu = 0.674
+
+60:eos                        = general                
+61:gamma                      = 1.6666666666666667     
+101:eos_radiation              = 0                      # default (named by PRODC)
+6:# Before running: replace TABLES/ in the star_* table / profile / IC file keys by the
+56:mu = 0.674
+79:general_eos                = gamma                  # default (named by PRODC)
+118:opacity                    = table                                                                      
+133:newton_conv_kappa          = 1                                                                          # default (named by PRODC)
+138:kappa_unit                 = 1                                                                          # default (named by PRODC)
+139:kappa_p                    = 0                                                                          # default (named by PRODC)
+140:kappa_e                    = 0                                                                          # default (named by PRODC)
+141:kappa_f                    = 0                                                                          # default (named by PRODC)
+142:kappa_s                    = 0                                                                          # default (named by PRODC)
+145:opac_a                     = 0                                                                          # default (named by PRODC)
+146:opac_b                     = 0                                                                          # default (named by PRODC)
+147:vet_scatter_kappa_e        = const                                                                      # default (named by PRODC)
+148:vet_kappa_es               = 0.34                                                                       # default (named by PRODC)
+149:vet_kappa_floor            = 1e-05                                                                      # default (named by PRODC)
+156:vet_gd_gl_nmu              = 7                                                                          # default (named by PRODC)
+175:star_opac_table      = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt 
+176:star_planck_table    = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/planck_ext2_gs98_x0.70_z0.02.txt       
+
+# t9F adds on the command line: rad_vet/face_average=depth rad_vet/ray_foot=overlap rad_vet/closure_c1_line=false rad_vet/face_surface=true rad_vet/face_donor_both=true; t9T = trunk 481c7f1e3 defaults.
+
+# radiation constants and units in the deck
+108:c_light                    = 2.99792458e10                                                              
+109:arad                       = 3.2670356041e-47                                                           
+110:temp_unit_kelvin           = 8.1063567271e-09                                                           
+138:kappa_unit                 = 1                                                                          # default (n
+166:ray_cut_r                  = 0.003                                                                      # default (n
+173:star_gm              = 7.4033817458e+27                                                               
+<rad_vet>/arad = 3.26704e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.793633  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 8.10636e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.326  <-- WARNING: inconsistent with <units>
