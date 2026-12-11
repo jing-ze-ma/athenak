@@ -345,8 +345,9 @@
               auto linw = [&](const int c, const int ii) {
                 return ScLerp(csx(m,c,kx0,jw,ii), csx(m,c,kx0+1,jw,ii), ukx);
               };
-              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu));
-              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
+              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu))*gc;
+              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu))*gs;
+              dst = dsx;   // (from the dark wall: memory over dsx)
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
                 iv = ScPos(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe));
