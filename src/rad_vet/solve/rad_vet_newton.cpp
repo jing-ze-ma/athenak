@@ -743,7 +743,7 @@ void RadiationVet::FirstPass() {
   const bool opu = cln_opt && cln_feedback;
   FirstIterate();
   if (opu) StageOpacity();
-  if (cln_klim) NdaKlim(true);   // (nda_klim: theta of the first iterate)
+  if (cln_klim || cln_wcone) NdaKlim(true);   // (nda_klim: theta of the first iterate)
   if (cln_feedback) AdvectiveCoefficients();
   // the drag's face flux from the first iterate's beta and emission (a restart, failed
   // stage or discarded attempt does not carry the last solve's)
@@ -777,7 +777,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     FaceDrag(false);
     AdvectiveCoefficients();
   }
-  if (cln_klim && p.n > 0) NdaKlim(false);   // (nda_klim: theta of the pass's E_k)
+  if ((cln_klim || cln_wcone) && p.n > 0) NdaKlim(false);   // (nda_klim: theta of the pass's E_k)
   // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
   // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
   if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback,

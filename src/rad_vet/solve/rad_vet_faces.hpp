@@ -784,6 +784,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
       const Real s = x.nb[dir](m,NDA_S,k,j,i);
       d = copysign(fmin(fabs(d), (d*s > 0.0) ? fabs(s) : (1.0 - th)*x.c), d);
     }
+    if (x.wcone) d *= 1.0 - w;   // (nda_wcone: the blend's telegraph share)
     if (d > 0.0) al += d;
     if (d < 0.0) ar += d;
   }

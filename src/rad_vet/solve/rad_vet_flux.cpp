@@ -840,6 +840,7 @@ void RadiationVet::NdaFaces() {
   const bool osc = vscat;
   const Real rmn = cln_raymin;
   const bool fn = cln_ndafn;   // (a stage start: keep F_ray^n)
+  const bool wc = cln_wcone;
   GhostFill(cln_w, CLW_T, 1, 0, 1);   // (the thick cell's T across MeshBlock faces)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -858,6 +859,7 @@ void RadiationVet::NdaFaces() {
       const bool th = tl < 1.0 && tr < 1.0;   // (both thin: the kinetic half-range face)
       const Real wt = fc(m,CLF_W,k,j,i);   // (the trunk's blend weight w = S(C1))
       fc(m,CLF_W,k,j,i) = th ? wt : 0.0;
+      if (wc) nb(m,NDA_W,k,j,i) = fc(m,CLF_W,k,j,i);   // (nda_wcone: NdaKlim's base)
       fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
       fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
       const bool tk = tl >= 1.0 && tr >= 1.0;   // (both thick: F_ray only for F^n)
@@ -965,7 +967,11 @@ Real RadiationVet::NdaCone(const bool reset) {
 //! (the telegraph unchanged) wherever it fits; theta only shrinks (M-matrix kept).  The
 //! gas reads chi + klim through the same theta (FaceMomentumChange).  NDA_S: the slack
 //! c - theta_f (|r| c + h c^2 |G_f|/E_d) the drift may fill from E_d (sign of G_f,
-//! FaceWeights), so telegraph + drift stay in the cone too.  first, verbose: the
+//! FaceWeights), so telegraph + drift stay in the cone too.  nda_wcone (theta of chi_f
+//! alone without nda_klim): w_f = max(w, w_c), w_c the least blend weight towards the
+//! kinetic half range c (h+ E_L + h- E_R) (realisable) with (1 - w_c) a + w_c c |h| <= c
+//! on each side, a = (telegraph + drift)/E of that side's outflow (the drift in 1 - w,
+//! FaceWeights; the gas terms take 1 - w as the trunk's blend).  first, verbose: the
 //! faces of klim > 0 at the stage's first iterate
 
 void RadiationVet::NdaKlim(const bool first) {
@@ -976,7 +982,7 @@ void RadiationVet::NdaKlim(const bool first) {
   const SolveArgs x0 = MakeArgs();
   const SolveArgs *px = DevArgs(x0, 0);
   const Real hc = dt_sub*c_light;
-  const bool cnt = first && cln_verbose > 0;
+  const bool cnt = first && cln_verbose > 0, kl = cln_klim, wc = cln_wcone;
   Real na = 0.0;
   for (int dir = 0; dir < x0.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -995,18 +1001,34 @@ void RadiationVet::NdaKlim(const bool first) {
       const Real fv = fc(m,CLF_N+3,k,j,i);
       const Real r = (fv*g > 0.0) ? fmin(fabs(fv), x.c*e) : 0.0;   // (|r| c E_d)
       const Real d = e*(1.0 + y) + fmax(hc*fabs(g) - e*(1.0 + y) + r/x.c, 0.0);
-      if (d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
+      if (kl && d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
+      if (wc) {   // (each side's outflow per its E: memory, gradient, drift)
+        const Real t = fc(m,CLF_TH,k,j,i), z = nb(m,NDA_Z,k,j,i);
+        Real w = nb(m,NDA_W,k,j,i);
+        for (int s = 0; s < 2; ++s) {
+          const Real sg = s ? -1.0 : 1.0;
+          const Real es = s ? x.w(m,CLW_EK,k,j,i) : x.w(m,CLW_EK,k-dk,j-dj,i-di);
+          const Real hs = s ? -fc(m,CLF_HM,k,j,i) : fc(m,CLF_HP,k,j,i);
+          if (es <= 0.0) continue;
+          const Real a = t*(((sg*fv > 0.0) ? fmin(fabs(fv)/es, x.c) : 0.0) +
+                            ((sg*g > 0.0) ? hc*x.c*fabs(g)/es : 0.0)) +
+                         ((sg*z > 0.0) ? fabs(z) : 0.0);
+          if (a > x.c) w = fmax(w, (a - x.c)/(a - x.c*fmax(hs, 0.0)));
+        }
+        fc(m,CLF_W,k,j,i) = w;
+      }
       const Real sl = (e > 0.0) ? x.c - fc(m,CLF_TH,k,j,i)*(r + hc*x.c*fabs(g))/e : x.c;
       nb(m,NDA_S,k,j,i) = copysign(fmax(sl, 0.0), g);
     });
     if (cnt) na += GlobalSums(pmy_pack, "cln_ndakn", 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
       const Real y = nb(m,NDA_Y,k,j,i);
-      s0 += (fc(m,CLF_TH,k,j,i) < 1.0/(1.0 + y));
+      s0 += (fc(m,CLF_TH,k,j,i) < 1.0/(1.0 + y)) ||
+            (wc && fc(m,CLF_W,k,j,i) > nb(m,NDA_W,k,j,i));
     })[0];
   }
   if (cnt && global_variable::my_rank == 0) {
-    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > 0\n",
+    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > 0 or w > w_f\n",
                 pmy_pack->pmesh->ncycle, na);
   }
 }
