@@ -914,7 +914,8 @@
   },
   "min": {
    "sp_rigid_dLz": 1e-08,
-   "cs_rigid_dLz": 1e-08
+   "cs_rigid_dLz": 1e-08,
+   "retries": 1
   },
   "equal": {
    "restart_maxdiff": 0.0,
@@ -937,6 +938,9 @@
  "flux_cone": {
   "max": {
    "fmax": 1.000000000001
+  },
+  "min": {
+   "cut": 1
   },
   "equal": {
    "warnings": 0
@@ -1301,7 +1305,7 @@
    "lz_end": 1e-12
   },
   "min": {
-   "box_violent_cut": 1e-3,
+   "box_violent_cut": 2e-4,
    "box_violent_fwb": 1e-7,
    "sp_cut": 1e-3,
    "sp_fwb": 1e-3

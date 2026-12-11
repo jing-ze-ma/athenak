@@ -19,8 +19,6 @@ ox2_bc = reflect
 nx3 = 1
 x3min = 0.0
 x3max = 1.0471975511965976
-ix3_bc = periodic
-ox3_bc = periodic
 use_spherical_polar = true
 layout_invariant_mode = tile
 layout_tile = 4
@@ -28,7 +26,6 @@ layout_tile = 4
 <meshblock>
 nx1 = 48
 nx2 = 4
-nx3 = 1
 
 <time>
 nlim = -1

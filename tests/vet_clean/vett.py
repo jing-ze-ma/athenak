@@ -49,7 +49,7 @@ def read_bin(path):
         cub = deck['mesh'].get('use_cubed_sphere') == 'true'
         nbp = (nx[0]//mb[0])*(nx[1]//mb[1])*(nx[2]//mb[2])
         out = {n: np.zeros(((6 if cub else 1)*nx[2], nx[1], nx[0])) for n in names}
-        nb, blk = 0, []
+        nb, blk, ncell = 0, [], 0
         while fp.tell() < size:
             ind = np.frombuffer(fp.read(24), dtype=np.int32).astype(np.int64)
             lx = np.frombuffer(fp.read(16), dtype=np.int32)   # logical location, level
@@ -62,10 +62,14 @@ def read_bin(path):
             a = np.fromfile(fp, dtype=vdt, count=n1*n2*n3*len(names))
             a = a.reshape(len(names), n3, n2, n1)
             blk.append((lx, a))
+            ncell += n1*n2*n3
             o1, o2, o3 = lx[0]*mb[0], lx[1]*mb[1], lx[2]*mb[2] + (nb//nbp)*nx[2]
             nb += 1
             for v, n in enumerate(names * ('layer_f' not in deck['mesh'])):
                 out[n][o3:o3 + n3, o2:o2 + n2, o1:o1 + n1] = a[v]
+    if 'layer_f' not in deck['mesh'] and ncell != out[names[0]].size:
+        raise ValueError('%s: its MeshBlocks hold %d cells, the mesh %d' % (
+            path, ncell, out[names[0]].size))
     if 'layer_f' in deck['mesh']:   # (a row's factor from its MeshBlock count)
         lx1 = sorted({int(lx[0]) for lx, _ in blk})
         nbr = [sum(1 for lx, _ in blk if lx[0] == r) for r in lx1]
@@ -252,25 +256,53 @@ def strip_rst(src, dst, keys):
     open(dst, 'wb').write(''.join(out).encode('latin1') + b[i:])
 
 
-def _bin_diff(f, g):
-    """(max |x - y|, max over variables of max |x - y| / max |x|) of two dumps."""
+def absdiff(x, y):
+    """|x - y|, a non-finite difference (a NaN or inf in either) counted as infinite."""
+    d = np.abs(np.asarray(x, dtype=float) - y)
+    return np.where(np.isfinite(d), d, np.inf)
+
+
+def pairs(fa, fb):
+    """zip of two equally long, non-empty file lists (a missing or extra dump: an error)."""
+    if len(fa) != len(fb) or not fa:
+        raise RuntimeError('%d dumps against %d' % (len(fa), len(fb)))
+    return zip(fa, fb)
+
+
+def _bin_diff(f, g, dfloor=None):
+    """(max |x - y|, max over variables of max |x - y| / max |x|) of two dumps.  dfloor
+    (GPU|CPU pairs): the velocities and momenta of cells at the density floor in either
+    dump (dens <= dfloor (1 + 1e-12): round-off chaotic floor gas) are left out, unless
+    not finite."""
     x, y = read_bin(f), read_bin(g)
-    if x['_names'] != y['_names'] or x['cycle'] != y['cycle']:
+    if x['_names'] != y['_names'] or x['cycle'] != y['cycle'] or any(
+            x[k].shape != y[k].shape for k in x['_names']):
         return np.inf, np.inf
-    d = [(float(np.abs(x[k] - y[k]).max()), float(np.abs(x[k]).max())) for k in x['_names']]
-    return max(a for a, _ in d), max(a/b if b > 0 else a for a, b in d)
+    fl = (np.minimum(x['dens'], y['dens']) <= dfloor*(1.0 + 1e-12) if dfloor is not None
+          and 'dens' in x['_names'] else False)
+    dk = lambda k: absdiff(x[k], y[k])*np.where(fl & k.startswith(('vel', 'mom')), 0.0, 1.0)
+    d = [(float(np.nan_to_num(dk(k), nan=np.inf).max()), float(np.abs(x[k]).max()))
+         for k in x['_names']]
+    return max(a for a, _ in d), max(a/b if 0 < b < np.inf else a for a, b in d)
 
 
-def compare_dirs(a, b, last_only=False):
+def compare_dirs(a, b, last_only=False, dfloor=None):
     """(number of file pairs, largest |difference|, largest difference relative to the
     variable's (column's) largest |value|) of the .bin and .hst files of run
     directories a and b.  Default: every file of a against the same file of b.
     last_only (a restarted run b): the last dump of each output variable, and the history
     rows of b against the same number of final rows of a.  A missing partner, a different
-    cycle or a different shape counts as an infinite difference."""
+    cycle or a different shape, a file (output variable) of b that a has not, no file at
+    all, or a non-finite difference counts as an infinite difference.  dfloor: the dumps'
+    floor-gas mask of a GPU|CPU pair (_bin_diff)."""
     n, mx, mr = 0, 0.0, 0.0
+    names = lambda d, fs: [os.path.relpath(f, d) for f in fs]
+    vars_ = sorted({os.path.basename(f).split('.')[1] for f in bins(a)})
+    if (vars_ != sorted({os.path.basename(f).split('.')[1] for f in bins(b)}) if last_only
+            else names(a, bins(a)) != names(b, bins(b))) or names(a, hsts(a)) != names(
+                b, hsts(b)) or not bins(a) + hsts(a):
+        return n, np.inf, np.inf
     if last_only:
-        vars_ = sorted({os.path.basename(f).split('.')[1] for f in bins(a)})
         pairs = []
         for v in vars_:
             fa, fb = bins(a, v), bins(b, v)
@@ -279,7 +311,7 @@ def compare_dirs(a, b, last_only=False):
         pairs = [(f, os.path.join(b, os.path.relpath(f, a))) for f in bins(a)]
     for f, g in pairs:
         n += 1
-        a_, r_ = (np.inf, np.inf) if not g or not os.path.exists(g) else _bin_diff(f, g)
+        a_, r_ = (np.inf, np.inf) if not g or not os.path.exists(g) else _bin_diff(f, g, dfloor)
         mx, mr = max(mx, a_), max(mr, r_)
     for f in hsts(a):
         g = os.path.join(b, os.path.basename(f))
@@ -291,8 +323,9 @@ def compare_dirs(a, b, last_only=False):
             x = x[len(x) - len(y):]
         if x.shape != y.shape:
             return n, np.inf, np.inf
-        d = np.abs(x - y).max(axis=0)
+        d = absdiff(x, y).max(axis=0)
         s = np.abs(x).max(axis=0)
+        s = np.where(np.isfinite(s), s, 0.0)
         mx = max(mx, float(d.max()))
         mr = max(mr, float(np.max(np.where(s > 0, d/np.where(s > 0, s, 1.0), d))))
     return n, mx, mr
@@ -332,9 +365,14 @@ def relax_ode(T0, tot, rho, gm1, rate, t, arad=1.0, nstep=20000):
     return T
 
 
+UNREAD_OK = ()   # input keys ('block/key') a test leaves unread on purpose
+
+
 def warnings(txt):
-    """The number of CLEAN WARNING lines in a log."""
-    return txt.count('CLEAN WARNING')
+    """The number of CLEAN WARNING lines in a log and of the input keys it lists as never
+    read (the '### WARNING' of ReportUnreadParameters) other than UNREAD_OK."""
+    return txt.count('CLEAN WARNING') + sum(
+        k not in UNREAD_OK for k in re.findall(r'^###   (\w+/\w+) = ', txt, re.M))
 
 
 def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):

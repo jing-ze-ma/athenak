@@ -60,7 +60,29 @@ class Ctx:
         os.makedirs(d, exist_ok=True)
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
-        else:
+        else:   # (no deck keys the run would not read: a 2-D run's x3 boundaries and
+            # MeshBlock size, an output's dt beside a dcycle, the keys of a star_ic_profile
+            # or star_ic_equil turned off, f_stretch_r of an unstretched x1, the radwave
+            # eigenvector without radwave_eig; a polar x2 reads ix3_bc)
+            dk = vett.parse_deck_text(open(os.path.join(DECKS, deck)).read())
+            m = dk['mesh']
+            if int(over.get('mesh/nx3', m.get('nx3', 1))) == 1:
+                over = dict(over, **{'meshblock/nx3': None})
+                if over.get('mesh/ix2_bc', m.get('ix2_bc')) != 'polar':
+                    over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None}, **over)
+            over = dict(over, **{b + '/dt': None for b in set(dk) | {k.split('/')[0] for k
+                                 in over} if b.startswith('output') and over.get(
+                                     b + '/dcycle', dk.get(b, {}).get('dcycle')) is not None})
+            for f in ('star_ic_profile', 'star_ic_equil'):   # (their keys, off)
+                if over.get('problem/' + f) == 'false':
+                    over = dict(over, **{'problem/' + k: None for k in set(dk.get(
+                        'problem', {})) | {q[8:] for q in over if q.startswith('problem/')}
+                        if k.startswith(f + '_')})
+            if over.get('mesh/use_grid_stretch_r') == 'false':
+                over = dict({'mesh/f_stretch_r': None}, **over)
+            if over.get('problem/radwave_eig') == 'false':
+                over = dict({'problem/radwave_eig_%s_%s' % (q, p): None for q in 'eftv'
+                             for p in ('re', 'im')}, **over)
             vett.make_deck(os.path.join(DECKS, deck), os.path.join(d, 'in.athinput'), over)
             argv = ['-i', 'in.athinput']
         rc, wall, log = vett.run(self.exe, d, argv + list(args), ranks=ranks,
@@ -158,7 +180,7 @@ LZ_KEYS = {'hydro/eos': 'general',
            'units/mass_cgs': 1.0, 'units/time_cgs': 1.0}
 LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
          'rad_vet/floorcap_lz': 'true'}
-HR_NA = ('fcone_lz', 'box_violent_cut', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
+HR_NA = ('fcone_lz', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
@@ -340,8 +362,9 @@ def t_merge_lat(c):
     average (chk); the same with a milder noise whose floors do not act: E drift; a radial
     flow (spherical symmetry): largest lateral velocity.  rigid_*: the old operator on the
     noise (it drops the rotation of nfb groups, L_z drifts: the deck exercises it).
-    sp noise: restart 60 = 30 + 30, a forced dt_retry (factor 1) and 1 vs 2 x 2
-    MeshBlocks bitwise.  rad: the rotating radiating shell merged (am_budget), restart."""
+    sp noise: restart 60 = 30 + 30 and 1 vs 2 x 2 MeshBlocks bitwise.  rad: the rotating
+    radiating shell merged (am_budget), restart, a forced dt_retry (factor 1; retries, the
+    retries it took: dt_retry runs only with rad_vet) bitwise."""
     out = {}
     for g, n in (('sp', 200), ('cs', 100)):
         dk, o = 'merge_%s.athinput' % g, dict(MERGE_RAND, **{'time/nlim': n})
@@ -364,16 +387,19 @@ def t_merge_lat(c):
     out['restart_maxdiff'] = restart_pair(c, dk, 60, 30, MERGE_RAND)['maxdiff']
     o = dict(MERGE_RAND, **{'time/nlim': 30, 'time/dt_retry': 'true'})
     a = c.run(dk, 'r_straight', o)
-    b = c.run(dk, 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                         'time/dt_retry_force_fac': 1.0}))
-    out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     b = c.run(dk, 'mb2x2', dict(o, **{'meshblock/nx2': 8, 'meshblock/nx3': 8}))
     out['layout_maxdiff'] = max(vett._bin_diff(x, y)[0]
-                                for x, y in zip(vett.bins(a), vett.bins(b)))
+                                for x, y in vett.pairs(vett.bins(a), vett.bins(b)))
     o = {'mesh/nghost': 3, 'hydro/merge_lat_rc': '2.2,3.5', 'hydro/merge_lat_f': '4,2',
-         'hydro/merge_lat_mom': 'radial', 'time/nlim': 16, 'problem/gas_rot': 2e-2}
-    out.update({'rad_' + k: v for k, v in
-                am_budget(c.run('shell_sp.athinput', 'rad', o), 'sp').items()})
+         'hydro/merge_lat_mom': 'radial', 'time/nlim': 16, 'problem/gas_rot': 2e-2,
+         'time/dt_retry': 'true'}
+    a = c.run('shell_sp.athinput', 'rad', o)
+    out.update({'rad_' + k: v for k, v in am_budget(a, 'sp').items()})
+    b = c.run('shell_sp.athinput', 'rad_retry1', dict(o, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
+    out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]   # (dt_retry: wired with rad_vet)
+    out['retries'] = int(re.findall(r'dt_retry: \d+ checkpoints \(.*?\), (\d+) retries',
+                                    open(os.path.join(b, 'run.log')).read())[-1])
     c.dir = os.path.join(c.dir, 'rad_rst')
     out['rad_restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, o)['maxdiff']
     return out
@@ -614,7 +640,7 @@ def t_layer_face(c):
     key = {'rad_vet/advect_face': 'hydro'}
     o = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'meshblock/nx2': 4,
          'mesh/layer_f': '1:2', 'mesh/layer_x1': 0.5, 'mesh/layout_tile_x1': 16,
-         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
+         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow', 'rad_vet/vet_x1_npass': None,
          'rad_vet/implicit_bc_x1min': 'reflect', 'rad_vet/implicit_bc_x1max': 'reflect',
          'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/tlim': 100.0,
          'hydro/rsolver': 'hllc', 'hydro/gamma': 4.0/3.0, 'rad_vet/gas_feedback': 'true',
@@ -854,8 +880,8 @@ def t_ray_mirror(c):
         d = c.run('shell_sp.athinput', 'n%d_%d' % (n3, s), dict(TIGHT, **{
             'mesh/nx2': 15, 'meshblock/nx2': 15, 'mesh/nx3': n3, 'meshblock/nx3': n3,
             'mesh/layout_invariant_mode': 'block', 'time/nlim': 1, 'problem/gas_rot': 0,
-            'problem/lat_l2': 2, 'problem/lat_l3': 1, 'problem/rho_step_lat': s,
-            'problem/rho_step_dir': 2, 'rad_vet/kappa_s': 0.1}))
+            'problem/lat_l2': 2, 'problem/lat_l3': 1, 'rad_vet/kappa_s': 0.1},
+            **({'problem/rho_step_lat': s, 'problem/rho_step_dir': 2} if s > 1 else {})))
         out['warnings'] += warn(d)
         for k, v, f, q in (('d', 'vet_vet', 'vet_d', ('11', '22', '33', '12', '13', '23')),
                            ('p', 'hydro_u', 'mom', '123')):
@@ -1059,7 +1085,7 @@ def t_layout_cs(c):
         b = c.run('shell_cs.athinput', 'mb22' + tag, dict(o, **dict(q, **{
             'meshblock/nx2': 8, 'meshblock/nx3': 8})))
         out['maxdiff' + tag] = max(vett._bin_diff(x, y)[0]
-                                   for x, y in zip(vett.bins(a), vett.bins(b)))
+                                   for x, y in vett.pairs(vett.bins(a), vett.bins(b)))
         out.update({k + tag: v for k, v in am_budget(b, 'cs').items() if k != 'dLz_gr'})
         out['warnings'] += warn(b)
     return out
@@ -1077,7 +1103,8 @@ def t_fofc_layout_cs(c):
     deck = 'fofc_cs.athinput'
 
     def diff(x, y):
-        return max(vett._bin_diff(p, q)[0] for p, q in zip(vett.bins(x), vett.bins(y)))
+        return max(vett._bin_diff(p, q)[0]
+                   for p, q in vett.pairs(vett.bins(x), vett.bins(y)))
     a = c.run(deck, 'mb1', {})
     b = c.run(deck, 'mb22', dict(mb, **{'output9/file_type': 'log', 'output9/dcycle': 2}))
     out = dict(maxdiff_mb22=diff(a, b), maxdiff_r2=diff(a, c.run(deck, 'r2', dict(r2))),
@@ -1214,7 +1241,7 @@ def relax_errors(d):
     T0, E0 = float(p['problem']['gas_eint'])*gm1/rho, float(p['problem']['e_rad'])
     tot = rho*T0/gm1 + E0
     errT = errE = 0.0
-    for fm, fh in list(zip(vett.bins(d, 'vet'), vett.bins(d, 'hydro_w')))[1:]:
+    for fm, fh in list(vett.pairs(vett.bins(d, 'vet'), vett.bins(d, 'hydro_w')))[1:]:
         m, h = vett.read_bin(fm), vett.read_bin(fh)
         Tex = vett.relax_ode(T0, tot, rho, gm1, cl*ka*rho, m['time'], arad=arad)
         T = (h['eint']*gm1/h['dens']).mean()
@@ -1243,7 +1270,7 @@ def t_mhd_equil(c):
     d = c.run('mhd_equil.athinput', 'run')
     dE = dB = 0.0
     e0 = 101.5   # e_rad + gas_eint
-    for fm, fw in zip(vett.bins(d, 'vet'), vett.bins(d, 'mhd_w_bcc')):
+    for fm, fw in vett.pairs(vett.bins(d, 'vet'), vett.bins(d, 'mhd_w_bcc')):
         m, w = vett.read_bin(fm), vett.read_bin(fw)
         dE = max(dE, abs((m['vet_e'] + w['eint']).mean()/e0 - 1.0))
         dB = max(dB, max(np.abs(w['bcc%d' % q] - b).max()
@@ -1377,7 +1404,8 @@ def t_mhd_layout(c):
 
     def diff(x, y):
         return max(vett._bin_diff(p, q)[0]
-                   for p, q in zip(vett.bins(x, 'mhd_w_bcc'), vett.bins(y, 'mhd_w_bcc')))
+                   for p, q in vett.pairs(vett.bins(x, 'mhd_w_bcc'),
+                                          vett.bins(y, 'mhd_w_bcc')))
     for g, o in (('cs', {}), ('sp', MHD_SP), ('ct', MHD_CT)):
         a = c.run(deck, g, o)
         b = c.run(deck, g + '_mb22', dict(o, **mb))
@@ -1443,7 +1471,8 @@ def mhd_budgets(c, deck, g, over, nb3=8):
     MeshBlock layout, 2 MPI ranks, restart (4 + 4 cycles), a forced dt_retry with factor 1
     and div B; mass, energy (gas + magnetic + radiation) and L_z drifts"""
     def diff(x, y):
-        return max(vett._bin_diff(p, q)[0] for p, q in zip(vett.bins(x), vett.bins(y)))
+        return max(vett._bin_diff(p, q)[0]
+                   for p, q in vett.pairs(vett.bins(x), vett.bins(y)))
     mb = dict(over, **{'meshblock/nx3': nb3})
     if g == 'cs':
         mb['meshblock/nx2'] = 8
@@ -1567,7 +1596,7 @@ def mhd_wave(c, tag, mode, prat, x, di, n, eta=0.0, ead=0.0, over=None):
     xs = vett.cell_centres(d)
     ph = 2.0*np.pi*(kv[0]*xs[0][None, None, :] + kv[1]*xs[1][None, :, None] +
                     kv[2]*xs[2][:, None, None])
-    for f, g in zip(vett.bins(d, 'mhd_w_bcc'), vett.bins(d, 'vet')):
+    for f, g in vett.pairs(vett.bins(d, 'mhd_w_bcc'), vett.bins(d, 'vet')):
         u, r = vett.read_bin(f), vett.read_bin(g)
 
         def dot(names, q):
@@ -2354,12 +2383,13 @@ def t_floor_momentum(c):
     o = dict(g, **{'hydro/floor_from_ekin': 'true', 'output2/variable': 'hydro_u',
                    'time/nlim': 1, 'problem/gas_rho': 1.0, 'problem/gas_temp': 0.5,
                    'problem/e_out': 1.0, 'problem/r0': 2.0, 'problem/width': 0.3,
-                   'problem/gas_rot': 0.3, 'problem/gas_vr': 0.2, 'problem/rho_lat_amp': 0.0,
+                   'problem/gas_rot': 0.3, 'problem/gas_vr': 0.2,
                    'problem/lat_amp': 0.0, 'mesh/x1max': 3.0})
     for m, deck in (('sp', 'shell_sp.athinput'), ('cs', 'shell_cs.athinput')):
         p = []
         for v in (0.0, 0.5):
-            d = c.run(deck, '%s_%g' % (m, v), dict(o, **{'hydro/vceil': v}))
+            d = c.run(deck, '%s_%g' % (m, v), dict(o, **{'hydro/vceil': v}, **(
+                {'problem/rho_lat_amp': 0.0} if m == 'cs' else {})))   # (read on cs only)
             s = 0.0
             for e, a in vett.read_blocks(vett.bins(d, 'hydro_u')[0]):
                 q = [np.linspace(e[2*b], e[2*b+1], a['mom1'].shape[2-b] + 1) for b in range(3)]
@@ -2667,7 +2697,7 @@ def t_momentum_box(c):
     d = c.run('wave_cart.athinput', 'run', o)
     dv = 1.0/n**3
     P, s0 = {}, None   # by cycle (the final dump repeats the last cycle)
-    for fa, fh in zip(vett.bins(d, 'vet_face'), vett.bins(d, 'hydro_u')):
+    for fa, fh in vett.pairs(vett.bins(d, 'vet_face'), vett.bins(d, 'hydro_u')):
         A, H = vett.read_bin(fa), vett.read_bin(fh)
         pr = np.array([A['vet_fx%d' % k].sum() for k in (1, 2, 3)])*dv/cl**2
         pg = np.array([H['mom%d' % k].sum() for k in (1, 2, 3)])*dv
@@ -2689,7 +2719,7 @@ def pledger(d):
         w = t.split()
         r, k = {}, None
         for x in w:
-            if re.match(r'[a-zA-Z]', x):
+            if re.match(r'[a-zA-Z]', x) and x not in ('nan', 'inf'):
                 k = x
                 r[k] = []
             else:
@@ -2724,7 +2754,8 @@ def t_p_ledger(c):
            'hydro/p_ledger': 'true', 'output1/dcycle': 1000000,
            'output2/dcycle': 1000000}
     out, w = {}, 0
-    rel = lambda L, k: max(float(np.abs(r[k]*r['dt'][0]).max()/r['gross'][0]) for r in L)
+    rel = lambda L, k: max(float(vett.absdiff(r[k]*r['dt'][0]/r['gross'][0], 0.0).max())
+                           for r in L)
     runs = [(t, 'wave_cart.athinput', dict(box, **{'problem/radwave_amp': a}))
             for t, a in (('box_small', 1e-3), ('box_violent', 0.1))]
     runs += [(g, 'shell_%s.athinput' % g, {'time/nlim': n, 'hydro/p_ledger': 'true'})
@@ -2739,29 +2770,26 @@ def t_p_ledger(c):
         w += warn(d)
     b = c.run('shell_sp.athinput', 'sp_off', {'time/nlim': n})
     a = os.path.join(c.dir, 'sp')
-    mx = 0.0
-    for fa, fb in zip(vett.bins(a), vett.bins(b)):
-        A, B = vett.read_bin(fa), vett.read_bin(fb)
-        mx = max([mx] + [float(np.abs(A[k] - B[k]).max()) for k in A['_names']])
+    mx = max(vett._bin_diff(fa, fb)[0] for fa, fb in vett.pairs(vett.bins(a), vett.bins(b)))
     (la, ha), (lb, hb) = vett.read_hst(vett.hsts(a)[-1]), vett.read_hst(vett.hsts(b)[-1])
-    mx = max(mx, float(np.abs(ha[:, :len(lb)] - hb).max()) if la[:len(lb)] == lb else np.inf)
+    mx = max(mx, float(vett.absdiff(ha[:, :len(lb)], hb).max()) if la[:len(lb)] == lb
+             else np.inf)
     out['hst_cols'] = int('Pr_tot' in la and 'Pr_gap' in la)
     out['bitwise'] = mx
     lz = c.run('shell_sp.athinput', 'sp_lz', {'time/nlim': n,
                                               'hydro/p_ledger_lz': 'true'})
     lg = open(os.path.join(lz, 'run.log')).read()
-    zl = [[float(v) for v in re.findall(r' ([-+0-9.e]+)(?= |$)', ' ' + s)] for s in
-          re.findall(r'CLEAN LZLEDGER cycle \d+ dt (.*)', lg)]
+    zl = [[float(v) for v in re.findall(r' ([-+0-9.e]+|-?nan|-?inf)(?= |$)', ' ' + s)]
+          for s in re.findall(r'CLEAN LZLEDGER cycle \d+ dt (.*)', lg)]
     # (dt, the books, Lz, END: END over sum |books| + |Lz|/dt)
-    out['lz_end'] = max(abs(z[-1])/max(sum(abs(v) for v in z[1:-2]) + abs(z[-2])/z[0],
-                                       1e-300) for z in zl)
+    out['lz_end'] = max(float(vett.absdiff(abs(z[-1])/max(
+        sum(abs(v) for v in z[1:-2]) + abs(z[-2])/z[0], 1e-300), 0.0)) for z in zl)
     w += vett.warnings(lg)
     lzh, lzd = vett.read_hst(vett.hsts(lz)[-1])
     out['lz_cols'] = int('LzL_rbt' in lzh and 'Pr_tot' not in lzh)
-    mz = float(np.abs(lzd[:, :len(lb)] - hb).max()) if lzh[:len(lb)] == lb else np.inf
-    for fa, fb in zip(vett.bins(lz), vett.bins(b)):
-        A, B = vett.read_bin(fa), vett.read_bin(fb)
-        mz = max([mz] + [float(np.abs(A[k] - B[k]).max()) for k in A['_names']])
+    mz = float(vett.absdiff(lzd[:, :len(lb)], hb).max()) if lzh[:len(lb)] == lb else np.inf
+    mz = max([mz] + [vett._bin_diff(fa, fb)[0]
+                     for fa, fb in vett.pairs(vett.bins(lz), vett.bins(b))])
     out['lz_bitwise'] = mz
     os.makedirs(os.path.join(c.dir, 'rst'), exist_ok=True)   # (4 + 4 against 8: the lines)
     sub = copy.copy(c)
@@ -3137,7 +3165,7 @@ def t_advect_uniform(c):
     relative change of T_gas and E over the run (dumps every 2e-8 s)."""
     d = c.run('rad_advect_uniform.athinput', 'run')
     T0, dT, dE = None, 0.0, 0.0
-    for fm, fh in zip(vett.bins(d, 'vet'), vett.bins(d, 'hydro_w')):
+    for fm, fh in vett.pairs(vett.bins(d, 'vet'), vett.bins(d, 'hydro_w')):
         m, h = vett.read_bin(fm), vett.read_bin(fh)
         T = h['eint']/h['dens']
         if T0 is None:
@@ -3158,7 +3186,7 @@ def t_advect_pulse(c):
     x = vett.cell_centres(a)[0]
     L = float(p['mesh']['x1max']) - float(p['mesh']['x1min'])
     out = {'L1': [], 'warnings': warn(a) + warn(b)}
-    for fa, fb in list(zip(vett.bins(a, 'hydro_w'), vett.bins(b, 'hydro_w')))[1:]:
+    for fa, fb in list(vett.pairs(vett.bins(a, 'hydro_w'), vett.bins(b, 'hydro_w')))[1:]:
         ha, hb = vett.read_bin(fa), vett.read_bin(fb)
         Ta, Tb = [x1prof(h, 'eint')/x1prof(h, 'dens')*2.0/3.0 for h in (ha, hb)]
         Ts = np.interp(x + v*ha['time'], x, Ta, period=L)
@@ -3269,7 +3297,7 @@ def star_dev(d, ref):
                 kind, a.shape, r.shape))
         for q in cols:
             x, y = a[:, lab.index(q)], r[:, rl.index(q)]
-            v = float(np.abs(x - y).max()/np.abs(y).max())
+            v = float(vett.absdiff(vett.absdiff(x, y).max()/np.abs(y).max(), 0.0))
             if v > dev:
                 dev, worst = v, q
     return dev, worst
@@ -3332,7 +3360,7 @@ def cone_max(d, c_light):
         v = vett.read_bin(f)
         for r in v.get('_rows', [v]):   # (a layered mesh: its rows)
             f2 = r['vet_f1']**2 + r['vet_f2']**2 + r['vet_f3']**2
-            m = max(m, float((np.sqrt(f2)/(c_light*r['vet_e'])).max()))
+            m = max(m, float(vett.absdiff(np.sqrt(f2)/(c_light*r['vet_e']), 0.0).max()))
     return m
 
 
@@ -3353,9 +3381,10 @@ def star_clumpy(c, sub, over):
 
 def t_flux_cone(c):
     """the clumpy star: |F| <= c E in every cell of every dump (fmax, round-off), also where
-    a ring's mean F_phi has no other way out than lz_spin; no CLEAN WARNING."""
+    a ring's mean F_phi has no other way out than lz_spin, with the cone at work (cut, the
+    cell-solves it cut); no CLEAN WARNING."""
     d, fmax = star_clumpy(c, 'run', {})
-    return {'fmax': fmax,
+    return {'fmax': fmax, 'cut': cone_cuts(open(os.path.join(d, 'run.log')).read()),
             'warnings': warn(d)}
 
 
@@ -3438,7 +3467,7 @@ def t_lz_return(c):
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
            'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
            'mesh/ox2_bc': 'periodic'}
-    cthin = {'rad_vet/kappa_p': 5e-4, 'rad_vet/closure_w_c0': 0.2,
+    cthin = {'rad_vet/kappa_p': 1e-4, 'rad_vet/closure_w_c0': 0.2,
              'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
     for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy), ('sp', 'sp_cone', thin),
                     ('sp', 'lay_cone', dict(thin, **lay)),
