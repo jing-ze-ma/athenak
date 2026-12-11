@@ -300,15 +300,23 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 __FILE__, __LINE__);
     }
     pvet->SetOpacityTables(krt, kpt, mlT, mlD, mnT, mnD);
-    // the lookup's units against the EOS's own code temperature and <units> density
+    // the lookup's units and arad against the EOS's own code temperature and <units>
+    // (the expectations of the <rad_vet> unit audit)
     const Real tcgs = star_tk;
-    const Real dcgs = (pmbp->punit != nullptr) ? pmbp->punit->density_cgs() : 1.0;
+    const auto *pu = pmbp->punit;
+    const Real dcgs = (pu != nullptr) ? pu->density_cgs() : 1.0;
+    const Real kcgs = (pu != nullptr) ? pu->density_cgs()*pu->length_cgs() : 1.0;
+    const Real acgs = units::Units::rad_constant_cgs*SQR(SQR(tcgs))/
+                      ((pu != nullptr) ? pu->pressure_cgs() : 1.0);
     if (std::fabs(pvet->otab.tunit/tcgs - 1.0) > 1.0e-5 ||
-        std::fabs(pvet->otab.dunit/dcgs - 1.0) > 1.0e-5) {
+        std::fabs(pvet->otab.dunit/dcgs - 1.0) > 1.0e-5 ||
+        std::fabs(pvet->otab.kunit/kcgs - 1.0) > 1.0e-5 ||
+        (pvet->arad > 0.0 && std::fabs(pvet->arad/acgs - 1.0) > 1.0e-5)) {
       std::ostringstream os;
-      os << "<rad_vet>/temp_unit_kelvin = " << pvet->otab.tunit << ", rho_unit_cgs = "
-         << pvet->otab.dunit << " but this run's units are (" << tcgs << ", " << dcgs
-         << ")";
+      os << "<rad_vet>/temp_unit_kelvin, rho_unit_cgs, kappa_unit, arad = "
+         << pvet->otab.tunit << ", " << pvet->otab.dunit << ", " << pvet->otab.kunit
+         << ", " << pvet->arad << " but this run's units give (" << tcgs << ", " << dcgs
+         << ", " << kcgs << ", " << acgs << ")";
       StarFatal(os.str(), __FILE__, __LINE__);
     }
   }
