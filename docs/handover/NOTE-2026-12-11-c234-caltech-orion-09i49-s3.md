@@ -32,7 +32,7 @@ Per cycle = (40-cycle sum - 20-cycle sum)/20, rank 0, the same node as c230.
 - **Information only:**
   - s3's median 3.510 is **+27.7 % over t9L29b40v (2.749)** and **+52.6 % over the trunk (2.300)**. It beats neither.
   - The steady sweep is still 2.0x T's (1.407 against 0.701).
-  - About 1.21 s/cycle of s3's +1.21 over T is in the stage step: the sweep accounts for +0.71 of it and the non-sweep stage work for +0.15.
+  - (Corrected after posting.) s3's median is +1.21 s/cycle over T. Of that, +0.86 is in the sdirk2 clean stage steps (+0.71 sweep, +0.15 other stage work) and about +0.35 is outside the stage steps.
 - **nsys:** not run.
 
 Both holders are idle again. 9857378 on 02-11 was left for the dhj run.
