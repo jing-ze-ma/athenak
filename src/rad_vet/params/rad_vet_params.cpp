@@ -520,6 +520,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // its iterate to the next pass
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
     recipe::Old(pin, "rad_vet", "solver_maxit", "800");
+    pin->FreshDefault("rad_vet", "solver_maxit", "200");
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",nw ? 200 : 800);
     // newton_conv_max 1e-7: the cap is for symmetry, not time accuracy (iterates settled
     // only to the time error leave a mirror asymmetry that a lateral mode grows)

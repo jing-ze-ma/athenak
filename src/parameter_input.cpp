@@ -974,6 +974,17 @@ void ParameterInput::MarkAllAsRestart() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void ParameterInput::FreshDefault()
+//! \brief the default of a stored line (only if no GetOrAdd* set one yet): a fresh run's
+//! value of a key whose default depends on fresh vs restart (ReportUnreadParameters)
+
+void ParameterInput::FreshDefault(std::string blk, std::string name, std::string value) {
+  InputBlock *pb = GetPtrToBlock(blk);
+  InputLine *pl = (pb == nullptr) ? nullptr : pb->GetPtrToLine(name);
+  if (pl != nullptr && pl->def.empty()) pl->def = value;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool ParameterInput::SameValue
 //! \brief two values as text: numbers by value, true = 1, false = 0
 

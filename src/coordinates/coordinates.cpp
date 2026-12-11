@@ -47,10 +47,13 @@ Coordinates::Coordinates(ParameterInput *pin, MeshBlockPack *ppack) :
   // sp_x2_periodic_image defaults on for a fresh run on a theta-periodic spherical-polar
   // mesh (the only place it acts, see BuildX2vRecon); off on a restart whose input lacks
   // the key and on every other mesh
-  const bool img_def = !global_variable::restart_run &&
-      pmy_pack->pmesh->use_spherical_polar && pmy_pack->pmesh->multi_d &&
+  const bool img = pmy_pack->pmesh->use_spherical_polar && pmy_pack->pmesh->multi_d &&
       pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic &&
       !pmy_pack->pmesh->use_grid_stretch_theta;
+  const bool img_def = !global_variable::restart_run && img;
+  for (const char *b : {"mhd", "hydro"}) {
+    pin->FreshDefault(b, "sp_x2_periodic_image", img ? "true" : "false");
+  }
   // curvilinear options, from <mhd> or <hydro> (read only from an existing block, since
   // AddPhysics builds modules from the blocks present)
   if (pin->DoesBlockExist("mhd")) {

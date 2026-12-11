@@ -86,8 +86,17 @@ void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
 }
 
 void CleanDefaults(ParameterInput *pin) {
-  if (global_variable::restart_run || !pin->DoesBlockExist("rad_vet")) return;
+  if (!pin->DoesBlockExist("rad_vet")) return;
   auto named = [&](const char *b, const char *k) {return pin->DoesParameterExist(b, k);};
+  if (global_variable::restart_run) {   // the stored keys' defaults: a fresh run's values
+    if (named("rad_vet", "transport") &&
+        pin->GetString("rad_vet", "transport") != "implicit") return;
+    static const char *fresh[][3] = {{"time", "cfl_number", "0.3"},
+        {"time", "evolution", "dynamic"}, {"time", "integrator", "rk2"},
+        {"mesh", "nghost", "3"}, {"hydro", "rsolver", "hllc"}};
+    for (auto &k : fresh) pin->FreshDefault(k[0], k[1], k[2]);
+    return;
+  }
   if (!named("rad_vet", "transport")) {
     pin->SetString("rad_vet", "transport", "implicit");
     Log("<rad_vet>/transport = implicit (the default of a fresh run)");

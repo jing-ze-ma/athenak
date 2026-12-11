@@ -229,6 +229,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_gl_nmu = pin->GetInteger("rad_vet","vet_gd_gl_nmu");
     }
     if (vgd_on && vgd_gl_nmu > 0) {
+      if (ppack->pmesh->use_spherical_polar && ppack->pmesh->three_d) {   // (fresh: sp3)
+        pin->FreshDefault("rad_vet", "vet_gd_gl_nphi", "18");
+      }
       vgd_gl_nphi = pin->GetOrAddInteger("rad_vet","vet_gd_gl_nphi",vgd_gl_nphi);
       vgd_gl_stag = pin->GetOrAddBoolean("rad_vet","vet_gd_gl_stagger",vgd_gl_stag);
     }
