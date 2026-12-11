@@ -501,11 +501,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // lz_return (read only when named): where the L_z goes that the thin share takes off
     // the cells' F_phi rows: ring (default) back into F_phi of its ring; star to all gas
-    // as one rigid rotation (lz_spin), for a star that does not rotate
+    // as one rigid rotation (lz_spin), for a star that does not rotate; none:
+    // nowhere, the L_z ledger holds it (to measure the L_z non-conservation)
     if (pin->DoesParameterExist("rad_vet","lz_return")) {
       const std::string lr = pin->GetString("rad_vet","lz_return");
-      if (lr != "ring" && lr != "star") RadVetFatal("<rad_vet>/lz_return = ring | star");
+      if (lr != "ring" && lr != "star" && lr != "none") {
+        RadVetFatal("<rad_vet>/lz_return = ring | star | none");
+      }
       cln_lzstar = (lr == "star");
+      cln_lznone = (lr == "none");
     }
     // ray_foot (read only when named): the rays' upwind intensity
     if (pin->DoesParameterExist("rad_vet","ray_foot")) {

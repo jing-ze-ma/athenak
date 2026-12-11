@@ -208,7 +208,9 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger.
 //! lz_return = star: only the cells of chi_T dx1 > 1 (their L_z is the gas's drag) give
 //! to and take from their ring, the others' L_z is all gas's as one rigid rotation
-//! (lz_spin).  F_phi is bounded by flux_cone.
+//! (lz_spin).  lz_return = none: neither, nor flux_cone's L_z: the L_z ledger (LzBook)
+//! holds it, and HRFLUX's "L_z to the rings" (verbose) the thin share's sum (measured).
+//! F_phi is bounded by flux_cone.
 //! diag = false (VelocityUpdate's per-pass rows): the same rows without the printed
 //! momentum sums (no reduction, no print)
 
@@ -227,7 +229,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool str = cln_lzstar;   // (lz_return = star)
+  const bool str = cln_lzstar, non = cln_lznone;   // (lz_return = star, none)
   const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
@@ -442,7 +444,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
       const int k = ks + kr, j = js + jr, i = is + ir, jb = x.cub ? 0 : jr;
       const Real s1 = rb(m,1,jb,ir);
-      const Real d = (s1 > 0.0) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
+      const Real d = (s1 > 0.0 && !non) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
       Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
       if (x.cub) CsFrame(x, m, k, j, i, qf);
       for (int c = 0; c < 3; ++c) {
@@ -469,7 +471,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       if (cut) x.fcell(m,c,k,j,i) -= d[c];
     }
     if (!cut) return;
-    if (lzx) {
+    if (lzx && !non) {
       Real qf[3][3];
       lx(m,k,j,i) += !x.cub ? a*x.x1v(m,i)*x.tg(m,2,j)*d[2] :
           a*CsFrame(x, m, k, j, i, qf)*(qf[2][0]*d[0] + qf[2][1]*d[1] + qf[2][2]*d[2]);
