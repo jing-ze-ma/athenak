@@ -421,7 +421,8 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! blend, single-valued per face.  Across the radius (face_average = depth) the cells' H
 //! may pass 0, where min/max is 0/0: there e = |g H_L - g H_R|/max(|g H|, |g fr|) e^-tau_d.
 //! face_donor_both: e^-tau_d and b are the means of the two donors with the weights of
-//! their half ranges, q = g h+_L/(g h+_L - g h-_R), 1 - q
+//! their half ranges, q = g h+_L/(g h+_L - g h-_R), 1 - q.  The thick-donor term b takes
+//! both half ranges at the mean g: no face flux from an isotropic field
 
 KOKKOS_INLINE_FUNCTION
 Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
@@ -437,6 +438,7 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
   const Real ga = (tg[2+u] - 1.0)*fr;
+  const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
   Real ej = (hl*hr > 0.0) ? 1.0 - fmin(al, ar)/fmax(al, ar) : 1.0;
   if (x.rld && dir > 0 && (x.sph || x.cub)) {
     const Real h = fmax(fmax(al, ar), fabs(fr + ga));
@@ -449,13 +451,13 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
     const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
                    (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
-    return fy + b*(hp + hm - fy);
+    return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
   }
   const Real e = ej*exp(-tg[u]);
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
-  return fy + b*(tg[2]*hpl*jrl + tg[3]*hmr*jrr - fy);
+  return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
 }
 
 //----------------------------------------------------------------------------------------
