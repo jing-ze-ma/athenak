@@ -584,10 +584,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_nda && cln_fsf) {
       RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
     }
-    // nda_klim: the telegraph's lagged Levermore-Pomraning opacity (NdaKlim)
-    cln_klim = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_klim",false);
     // nda_wcone: the least blend weight towards the kinetic half range that keeps a face
-    // in the cone (NdaKlim)
+    // in the cone (NdaWcone)
     cln_wcone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_wcone",false);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second

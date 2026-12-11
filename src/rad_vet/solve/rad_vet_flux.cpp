@@ -858,8 +858,8 @@ void RadiationVet::NdaFaces() {
       const Real tl = xs.op(m,VET_OP_T,kl,jl,il)*d, tr = xs.op(m,VET_OP_T,k,j,i)*d;
       const bool th = tl < 1.0 && tr < 1.0;   // (both thin: the kinetic half-range face)
       const Real wt = fc(m,CLF_W,k,j,i);   // (the trunk's blend weight w = S(C1))
-      fc(m,CLF_W,k,j,i) = (th || (tl >= 1.0 && tr >= 1.0)) ? wt : 0.0;   // STUDY k1: both thick keep the trunk w
-      if (wc) nb(m,NDA_W,k,j,i) = fc(m,CLF_W,k,j,i);   // (nda_wcone: NdaKlim's base)
+      fc(m,CLF_W,k,j,i) = (th || (tl >= 1.0 && tr >= 1.0)) ? wt : 0.0;   // (both thick: w)
+      if (wc) nb(m,NDA_W,k,j,i) = fc(m,CLF_W,k,j,i);   // (nda_wcone: NdaWcone's base)
       fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
       fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
       const bool tk = tl >= 1.0 && tr >= 1.0;   // (both thick: F_ray only for F^n)
@@ -956,25 +956,15 @@ Real RadiationVet::NdaCone(const bool reset) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::NdaKlim
-//! \brief nda_klim: the telegraph's theta_f = 1/(1 + h c (chi_f + klim_f)) with a lagged
-//! limiter opacity (old prod's implicit_trans_limit = lp, of the pass's iterate E_k), the
-//! least that keeps the face in the cone: theta_f (|r| c E_d + h c^2 |G_f|) <= c E_d,
-//!   h c klim_f = max(0, h c |G_f|/E_d - h c chi_f - (1 - |r|)),
-//! G_f = -n.div(D E)_f the face's gradient (FaceStress), E_d its upwind cell's, r the
-//! memory's ratio F_v^n/(c E_d) where it leaves the same cell (MemoryUpwind; else 0, the
-//! two parts of opposite signs).  At convergence |F| <= c E_d without a cut; klim = 0
-//! (the telegraph unchanged) wherever it fits; theta only shrinks (M-matrix kept).  The
-//! gas reads chi + klim through the same theta (FaceMomentumChange).  NDA_S: the slack
-//! c - theta_f (|r| c + h c^2 |G_f|/E_d) the drift may fill from E_d (sign of G_f,
-//! FaceWeights), so telegraph + drift stay in the cone too.  nda_wcone (theta of chi_f
-//! alone without nda_klim): w_f = max(w, w_c), w_c the least blend weight towards the
-//! kinetic half range c (h+ E_L + h- E_R) (realisable) with (1 - w_c) a + w_c c |h| <= c
-//! on each side, a = (telegraph + drift)/E of that side's outflow (the drift in 1 - w,
-//! FaceWeights; the gas terms take 1 - w as the trunk's blend).  first, verbose: the
-//! faces of klim > 0 at the stage's first iterate
+//! \fn Real RadiationVet::NdaWcone
+//! \brief nda_wcone: w_f = max(w, w_c), w_c the least blend weight towards the kinetic
+//! half range c (h+ E_L + h- E_R) (realisable) with (1 - w_c) a + w_c c |h| <= c on each
+//! side, a = (telegraph + drift)/E of that side's outflow at the pass's iterate E_k: the
+//! memory F_v^n and the gradient G_f = -n.div(D E)_f (FaceStress) in theta_f, the drift
+//! (the drift in 1 - w, FaceWeights; the gas terms take 1 - w as the trunk's blend).
+//! first, verbose: the faces of w > w_f at the stage's first iterate
 
-void RadiationVet::NdaKlim(const bool first) {
+void RadiationVet::NdaWcone(const bool first) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
@@ -982,53 +972,40 @@ void RadiationVet::NdaKlim(const bool first) {
   const SolveArgs x0 = MakeArgs();
   const SolveArgs *px = DevArgs(x0, 0);
   const Real hc = dt_sub*c_light;
-  const bool cnt = first && cln_verbose > 0, kl = cln_klim, wc = cln_wcone;
+  const bool cnt = first && cln_verbose > 0;
   Real na = 0.0;
   for (int dir = 0; dir < x0.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     auto nb = cln_nda3[dir];
-    par_for("cln_ndakl", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    par_for("cln_ndawc", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
-      const Real y = nb(m,NDA_Y,k,j,i);   // (h c chi_f, FaceCoefficients)
-      fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + y);
-      nb(m,NDA_S,k,j,i) = 0.0;
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       const Real g = -FaceStress(x, CLW_EK, dir, m, k, j, i, true);
-      const Real e = fmax((g > 0.0) ? x.w(m,CLW_EK,k-dk,j-dj,i-di) : x.w(m,CLW_EK,k,j,i),
-                          0.0);
       const Real fv = fc(m,CLF_N+3,k,j,i);
-      const Real r = (fv*g > 0.0) ? fmin(fabs(fv), x.c*e) : 0.0;   // (|r| c E_d)
-      const Real d = e*(1.0 + y) + fmax(hc*fabs(g) - e*(1.0 + y) + r/x.c, 0.0);
-      if (kl && d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
-      if (wc) {   // (each side's outflow per its E: memory, gradient, drift)
-        const Real t = fc(m,CLF_TH,k,j,i), z = nb(m,NDA_Z,k,j,i);
-        Real w = nb(m,NDA_W,k,j,i);
-        for (int s = 0; s < 2; ++s) {
-          const Real sg = s ? -1.0 : 1.0;
-          const Real es = s ? x.w(m,CLW_EK,k,j,i) : x.w(m,CLW_EK,k-dk,j-dj,i-di);
-          const Real hs = s ? -fc(m,CLF_HM,k,j,i) : fc(m,CLF_HP,k,j,i);
-          if (es <= 0.0) continue;
-          const Real a = t*(((sg*fv > 0.0) ? fmin(fabs(fv)/es, x.c) : 0.0) +
-                            ((sg*g > 0.0) ? hc*x.c*fabs(g)/es : 0.0)) +
-                         ((sg*z > 0.0) ? fabs(z) : 0.0);
-          if (a > x.c) w = fmax(w, (a - x.c)/(a - x.c*fmax(hs, 0.0)));
-        }
-        fc(m,CLF_W,k,j,i) = w;
+      // (each side's outflow per its E: memory, gradient, drift)
+      const Real t = fc(m,CLF_TH,k,j,i), z = nb(m,NDA_Z,k,j,i);
+      Real w = nb(m,NDA_W,k,j,i);
+      for (int s = 0; s < 2; ++s) {
+        const Real sg = s ? -1.0 : 1.0;
+        const Real es = s ? x.w(m,CLW_EK,k,j,i) : x.w(m,CLW_EK,k-dk,j-dj,i-di);
+        const Real hs = s ? -fc(m,CLF_HM,k,j,i) : fc(m,CLF_HP,k,j,i);
+        if (es <= 0.0) continue;
+        const Real a = t*(((sg*fv > 0.0) ? fmin(fabs(fv)/es, x.c) : 0.0) +
+                          ((sg*g > 0.0) ? hc*x.c*fabs(g)/es : 0.0)) +
+                       ((sg*z > 0.0) ? fabs(z) : 0.0);
+        if (a > x.c) w = fmax(w, (a - x.c)/(a - x.c*fmax(hs, 0.0)));
       }
-      const Real sl = (e > 0.0) ? x.c - fc(m,CLF_TH,k,j,i)*(r + hc*x.c*fabs(g))/e : x.c;
-      nb(m,NDA_S,k,j,i) = copysign(fmax(sl, 0.0), g);
+      fc(m,CLF_W,k,j,i) = w;
     });
-    if (cnt) na += GlobalSums(pmy_pack, "cln_ndakn", 1,
+    if (cnt) na += GlobalSums(pmy_pack, "cln_ndawn", 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
-      const Real y = nb(m,NDA_Y,k,j,i);
-      s0 += (fc(m,CLF_TH,k,j,i) < 1.0/(1.0 + y)) ||
-            (wc && fc(m,CLF_W,k,j,i) > nb(m,NDA_W,k,j,i));
+      s0 += fc(m,CLF_W,k,j,i) > nb(m,NDA_W,k,j,i);
     })[0];
   }
   if (cnt && global_variable::my_rank == 0) {
-    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > 0 or w > w_f\n",
+    std::printf("CLEAN NDA wcone cycle %d: %.0f faces of w > w_f\n",
                 pmy_pack->pmesh->ncycle, na);
   }
 }
