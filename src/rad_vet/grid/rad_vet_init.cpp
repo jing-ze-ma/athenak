@@ -97,7 +97,7 @@ void RadiationVet::InitArrays() {
     Kokkos::deep_copy(f->o, 0.0);
   }
   for (int d = 0; d < 3 && cln_nda; ++d) {   // (face_closure = nda: zero, no cone)
-    Kokkos::realloc(cln_nda3[d], nmb, NDA_N + cln_klim, n3, n2, n1);
+    Kokkos::realloc(cln_nda3[d], nmb, NDA_N + 2*cln_klim, n3, n2, n1);
     Kokkos::deep_copy(cln_nda3[d], 0.0);
   }
   for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb; ++d) {
@@ -293,6 +293,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
   x.nda = cln_nda;
+  x.klim = cln_klim;
   for (int d = 0; d < 3; ++d) x.nb[d] = cln_nda3[d];
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.ys = !x.cub && cln_ysum;

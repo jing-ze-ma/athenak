@@ -963,7 +963,9 @@ Real RadiationVet::NdaCone(const bool reset) {
 //! memory's ratio F_v^n/(c E_d) where it leaves the same cell (MemoryUpwind; else 0, the
 //! two parts of opposite signs).  At convergence |F| <= c E_d without a cut; klim = 0
 //! (the telegraph unchanged) wherever it fits; theta only shrinks (M-matrix kept).  The
-//! gas reads chi + klim through the same theta (FaceMomentumChange).  first, verbose: the
+//! gas reads chi + klim through the same theta (FaceMomentumChange).  NDA_S: the slack
+//! c - theta_f (|r| c + h c^2 |G_f|/E_d) the drift may fill from E_d (sign of G_f,
+//! FaceWeights), so telegraph + drift stay in the cone too.  first, verbose: the
 //! faces of klim > 0 at the stage's first iterate
 
 void RadiationVet::NdaKlim(const bool first) {
@@ -985,6 +987,7 @@ void RadiationVet::NdaKlim(const bool first) {
       const SolveArgs &x = *px;
       const Real y = nb(m,NDA_Y,k,j,i);   // (h c chi_f, FaceCoefficients)
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + y);
+      nb(m,NDA_S,k,j,i) = 0.0;
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       const Real g = -FaceStress(x, CLW_EK, dir, m, k, j, i, true);
       const Real e = fmax((g > 0.0) ? x.w(m,CLW_EK,k-dk,j-dj,i-di) : x.w(m,CLW_EK,k,j,i),
@@ -993,6 +996,8 @@ void RadiationVet::NdaKlim(const bool first) {
       const Real r = (fv*g > 0.0) ? fmin(fabs(fv), x.c*e) : 0.0;   // (|r| c E_d)
       const Real d = e*(1.0 + y) + fmax(hc*fabs(g) - e*(1.0 + y) + r/x.c, 0.0);
       if (d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
+      const Real sl = (e > 0.0) ? x.c - fc(m,CLF_TH,k,j,i)*(r + hc*x.c*fabs(g))/e : x.c;
+      nb(m,NDA_S,k,j,i) = copysign(fmax(sl, 0.0), g);
     });
     if (cnt) na += GlobalSums(pmy_pack, "cln_ndakn", 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
