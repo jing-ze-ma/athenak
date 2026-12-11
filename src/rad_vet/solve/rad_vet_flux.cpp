@@ -955,15 +955,16 @@ Real RadiationVet::NdaCone(const bool reset) {
 
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::NdaKlim
-//! \brief nda_klim: the telegraph's theta_f = 1/(1 + h c (chi_f + klim_f)) with the lagged
-//! Levermore-Pomraning opacity klim_f = |G_f|/E_donor of the pass's iterate E_k (old
-//! prod's implicit_trans_limit = lp, phi = 1), G_f = -n.div(D E)_f the face's gradient
-//! (FaceStress), the donor the upwind cell of its sign.  At convergence theta_f (|r| c
-//! E_up + h c^2 G_f) <= c E_donor (the memory's |r| <= 1, MemoryUpwind): |F| <= c E by
-//! construction, no cut; theta only shrinks (M-matrix kept); steady F = c G/(chi + klim);
-//! thick faces (|G| << chi E) change by O(|G|/(chi E)).  The gas reads chi + klim through
-//! the same theta (the face equation's residual, FaceMomentumChange).  first, verbose:
-//! the faces of klim > chi_f at the stage's first iterate
+//! \brief nda_klim: the telegraph's theta_f = 1/(1 + h c (chi_f + klim_f)) with a lagged
+//! limiter opacity (old prod's implicit_trans_limit = lp, of the pass's iterate E_k), the
+//! least that keeps the face in the cone: theta_f (|r| c E_d + h c^2 |G_f|) <= c E_d,
+//!   h c klim_f = max(0, h c |G_f|/E_d - h c chi_f - (1 - |r|)),
+//! G_f = -n.div(D E)_f the face's gradient (FaceStress), E_d its upwind cell's, r the
+//! memory's ratio F_v^n/(c E_d) where it leaves the same cell (MemoryUpwind; else 0, the
+//! two parts of opposite signs).  At convergence |F| <= c E_d without a cut; klim = 0
+//! (the telegraph unchanged) wherever it fits; theta only shrinks (M-matrix kept).  The
+//! gas reads chi + klim through the same theta (FaceMomentumChange).  first, verbose: the
+//! faces of klim > 0 at the stage's first iterate
 
 void RadiationVet::NdaKlim(const bool first) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -988,17 +989,19 @@ void RadiationVet::NdaKlim(const bool first) {
       const Real g = -FaceStress(x, CLW_EK, dir, m, k, j, i, true);
       const Real e = fmax((g > 0.0) ? x.w(m,CLW_EK,k-dk,j-dj,i-di) : x.w(m,CLW_EK,k,j,i),
                           0.0);
-      const Real d = e*(1.0 + y) + hc*fabs(g);
+      const Real fv = fc(m,CLF_N+3,k,j,i);
+      const Real r = (fv*g > 0.0) ? fmin(fabs(fv), x.c*e) : 0.0;   // (|r| c E_d)
+      const Real d = e*(1.0 + y) + fmax(hc*fabs(g) - e*(1.0 + y) + r/x.c, 0.0);
       if (d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
     });
     if (cnt) na += GlobalSums(pmy_pack, "cln_ndakn", 1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
       const Real y = nb(m,NDA_Y,k,j,i);
-      s0 += (y > 0.0 && 1.0/fc(m,CLF_TH,k,j,i) - 1.0 > 2.0*y);
+      s0 += (fc(m,CLF_TH,k,j,i) < 1.0/(1.0 + y));
     })[0];
   }
   if (cnt && global_variable::my_rank == 0) {
-    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > chi\n",
+    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > 0\n",
                 pmy_pack->pmesh->ncycle, na);
   }
 }
