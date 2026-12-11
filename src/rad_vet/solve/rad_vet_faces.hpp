@@ -844,7 +844,9 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
     // (torque form: dual r faces i, i+1 and theta faces j, j+1)
     if (x.sph && dir == 2) {
       const Real vr = x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j);
+      // (no ray cut, icd: D = I/3 at a one-sided physical inner x1 face, as below a cut)
       auto pe = [&](const int jj, const int ii) {   // (D E)_{b,ph} at a dual face
+        if (x.icd && b == 0 && ii == x.is && !dn) return 0.0;
         const int jh = (jj > j && !up) ? j : jj, ih = (ii > i && !up) ? i : ii;
         const int jo = jj - (b == 1), io = ii - (b == 0);
         const int jw = (jo < j && !dn) ? j : jo, iw = (io < i && !dn) ? i : io;

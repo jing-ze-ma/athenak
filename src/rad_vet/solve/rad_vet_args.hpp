@@ -332,6 +332,7 @@ struct SolveArgs {
   int is, ie, js, je, ks, ke;
   bool multi_d, three_d;
   bool sph;                    // spherical polar (r, theta, phi), orthonormal basis
+  bool icd;                    // sph without a ray cut: D = I/3 at the inner x1 face
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool pld;                    // D E linear in depth at every face (HrPi)
