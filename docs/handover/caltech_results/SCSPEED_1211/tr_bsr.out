@@ -1,0 +1,12 @@
+c rc=0
+ks_cuda_gpu_kern_sum.csv
+b rc=0
+ks_cuda_gpu_kern_sum.csv
+n rc=124
+ls: cannot access 'ks*.csv': No such file or directory
+f rc=0
+ks_cuda_gpu_kern_sum.csv
+ncu c rc=0
+ncu b rc=0
+ncu f rc=0
+TRDONE

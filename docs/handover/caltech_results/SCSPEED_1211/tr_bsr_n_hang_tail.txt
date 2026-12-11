@@ -1,0 +1,5 @@
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-12-10T17:48:06.638] error: *** STEP 9739272.180 ON hpc-sm-02-09 CANCELLED AT 2026-12-10T17:48:06 DUE to SIGNAL Killed ***
+srun: error: hpc-sm-02-09: task 0: Killed
+elapsed=4.271437e+01 cycle=6 time=5.820295e+02 dt=9.700402e+01
+elapsed=4.317048e+01 cycle=7 time=6.790336e+02 dt=9.700364e+01

@@ -1,0 +1,9 @@
+c rc=0
+ks_cuda_gpu_kern_sum.csv
+b rc=0
+ks_cuda_gpu_kern_sum.csv
+n rc=0
+ks_cuda_gpu_kern_sum.csv
+f rc=0
+ks_cuda_gpu_kern_sum.csv
+TRDONE
