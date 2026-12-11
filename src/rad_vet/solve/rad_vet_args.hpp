@@ -240,6 +240,10 @@ constexpr int CLF_PT = CLF_QL;        // outside the solve: face momentum terms
                                       // (FaceDrag) and the RHS's a E (cln_rhsaf)
 constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSource)
 constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
+// face_closure = nda (cln_nda3, NdaFaces): the drift d (|d| <= c; a face in the cone's
+// set holds +-NDA_CAP c, the sign of its c E_donor), the rays' face flux at time n
+constexpr int NDA_Z = 0, NDA_FN = 1, NDA_N = 2;
+constexpr Real NDA_CAP = 4.0;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 
@@ -325,6 +329,7 @@ struct SolveArgs {
   bool fa;                     // the faces' momentum terms in CLF_PT (LayerShare)
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
+  bool nd = false;             // (NdaFaces: FaceFlux without the drift and cone)
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
   DvceArray5D<Real> fray;      // (the rays' flux factor h+ + h-, m, 3, k, j, i)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
@@ -339,6 +344,8 @@ struct SolveArgs {
   bool rld;                    // the rays' flux by depth at sp's, cs' lateral faces too
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
+  bool nda;                    // face_closure = nda: bracket and cone of nb (NDA_*)
+  DvceArray5D<Real> nb[3];
   bool fsl = true;             //   with its flux of E* (FaceSource)
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3

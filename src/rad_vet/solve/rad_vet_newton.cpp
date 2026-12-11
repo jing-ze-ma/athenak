@@ -658,6 +658,7 @@ void RadiationVet::FaceBracket() {
   });
   GhostFill(cln_w, CLW_Y, 2);
   CsLateralStress(CLW_Z);
+  if (cln_nda) {NdaFaces(); return;}   // (face_closure = nda: its faces, of this J)
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -674,18 +675,7 @@ void RadiationVet::FaceBracket() {
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-      // the rays' face flux by optical depth (RayFaceDepth): x1 faces, every face on
-      // Cartesian, sp's and cs' lateral faces with face_average = depth.  (gd rays, cubed
-      // sphere: the rays' own upwind r face sum, which the faces' upwind half ranges
-      // already carry; the cells' H interpolated is no face sum and moves the ring's
-      // static state)
-      Real fy = RayFace(x, dir, m, k, j, i);
-      if (x.cub && dir > 0) {
-        fy = x.fc[dir](m,CLF_HP,k,j,i)*jl + x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      }
-      if (dir ? (x.rld || !(x.sph || x.cub)) : !x.cub) {
-        fy = RayFaceDepth(x, dir, m, k, j, i, fy);
-      }
+      const Real fy = BracketFace(x, dir, m, k, j, i);   // (the rays' face flux)
       // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
       // tilted into the face half ranges in proportion to their sizes (the shrinking one
       // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
@@ -772,6 +762,7 @@ void RadiationVet::FirstPass() {
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = cln_opt && cln_feedback;
   p.clos = p.clos1 && p.n == 1;
+  p.nsw += p.clos;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -860,6 +851,11 @@ void RadiationVet::PassUpdate(SolvePass &p) {
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
   if (cln_feedback) p.dv = VelocityUpdate();
+  if (cln_nda) {   // (face_closure = nda: faces above c E_donor join the cone's set)
+    const Real n = NdaCone(false);
+    p.ncn = n > p.ncone;
+    p.ncone = n;
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -920,10 +916,16 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   auto rem = [&](const Real d, const Real d0) {
     return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
   };
-  if ((p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
-      (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
-      !(p.clos1 && p.n == 0)) {
+  const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
+                  (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
+                  !(p.clos1 && p.n == 0);
+  // (face_closure = nda: a settled pass with new cone faces goes on)
+  if (lo && !(cln_nda && p.ncn)) {
     p.converged = true;
+    if (cln_nda && cln_verbose > 0 && global_variable::my_rank == 0) {
+      std::printf("CLEAN NDA cycle %d t2s %d passes %d sweeps %d cone %.0f\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, p.n + 1, p.nsw, p.ncone);
+    }
     return true;
   }
   p.de0 = p.de;

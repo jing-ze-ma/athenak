@@ -79,9 +79,11 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   HrBooks(0);           // energy and momentum books             (_flux)
 
   // 1. what the stage starts from
-  StageClosure();                   // D, h+-, face sums from the rays       (_closure)
+  if (cln_nda) NdaCone(true);       // (face_closure = nda: empty cone set)
+  StageClosure();                 // D, h+-, face sums from the rays       (_closure)
   cln_xdh = false;                  // no donor hold before this solve's passes
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
+  cln_ndafn = cln_nda;   // (nda: the rays' F^n of the stage's closure, NdaFaces)
   const bool opu = cln_opt && cln_feedback;   // FirstPass: both, with its opacities
   if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
   GhostFill(cln_w, CLW_EO, 1);   // donors' E_old

@@ -264,10 +264,16 @@ Real FaceW(const SolveArgs &x, const int dir, const int m, const int k, const in
 }
 
 KOKKOS_INLINE_FUNCTION
+bool NdaCapped(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i) {   // (face_closure = nda: the face is in the cone's set)
+  return x.nda && !x.hi && !x.wz && !x.nd && fabs(x.nb[dir](m,NDA_Z,k,j,i)) > 2.0*x.c;
+}
+
+KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  if (!x.hi) {
+  if (!x.hi && !x.nd) {   // (nd: NdaFaces' Phi, no memory)
     // (the telegraph branch's memory theta F_v^n, always implicit upwind,
     // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
@@ -732,6 +738,12 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     }
     return;
   }
+  if (NdaCapped(x, dir, m, k, j, i)) {   // (face_closure = nda: the cone's c E_donor)
+    const Real s = x.nb[dir](m,NDA_Z,k,j,i);
+    al = (s > 0.0) ? x.c : 0.0;
+    ar = (s < 0.0) ? -x.c : 0.0;
+    return;
+  }
   const Real w = FaceW(x, dir, m, k, j, i);
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   if (x.fsf && !x.hi && !x.wz) {
@@ -753,6 +765,11 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
+  if (x.nda && !x.hi && !x.wz && !x.nd) {   // (face_closure = nda: the drift, NdaFaces)
+    const Real d = x.nb[dir](m,NDA_Z,k,j,i);
+    if (d > 0.0) al += d;
+    if (d < 0.0) ar += d;
+  }
   if (x.feedback) {
     const Real s = (1.0 - w)*(1.0 - th);
     Real ul, ur, gl;
@@ -956,7 +973,8 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
 KOKKOS_INLINE_FUNCTION
 Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
                const int k, const int j, const int i) {
-  if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
+  if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i) ||
+      NdaCapped(x, dir, m, k, j, i)) {
     return 0.0;
   }
   const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
@@ -1046,6 +1064,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     sg = p[2];
     phw = up;
   }
+  if (NdaCapped(x, dir, m, k, j, i)) return 0.0;
   // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
   const Real w = FaceW(x, dir, m, k, j, i);

@@ -568,6 +568,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
+    // face_closure (read only when named): trunk; nda: both-thin faces the trunk's blend,
+    // the telegraph (w = 0) elsewhere, a drift towards the rays' face flux by the thick
+    // cell's scattered share between thin and thick cells, and a face cone (NdaFaces)
+    if (named("face_closure")) {
+      const std::string fcl = pin->GetString("rad_vet","face_closure");
+      if (fcl != "trunk" && fcl != "nda") {
+        RadVetFatal("<rad_vet>/face_closure = trunk | nda");
+      }
+      cln_nda = (fcl == "nda");
+    }
+    if (cln_nda && cln_fsf) {
+      RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
+    }
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)

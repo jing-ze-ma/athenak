@@ -642,9 +642,12 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const bool b = IsBoundaryFace(x, dir, m, k, j, i);
       const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      // (tt: the memory G, the face flux of the (1 - w) branch)
-      const Real v = b ? 0.0 : (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
-                                   : HrBranch(x, CLW_X, dir, m, k, j, i));
+      // (tt: the memory G, the face flux of the (1 - w) branch; face_closure = nda: the
+      // face's F that moved E where w = 0)
+      const bool fv = b || (x.nda && !(FaceW(x, dir, m, k, j, i) > 0.0));
+      const Real v = fv ? (b ? 0.0 : f) :
+                     (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
+                         : HrBranch(x, CLW_X, dir, m, k, j, i));
       if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
       if (dok) fc(m,CLF_N+3,k,j,i) = v;
       if (ff) fc(m,CLF_N,k,j,i) = f;
@@ -807,6 +810,142 @@ void RadiationVet::HrBooks(const int phase) {
   }
   std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
               pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::NdaFaces
+//! \brief face_closure = nda (FaceBracket, the rays' J in CLW_Z): each inner face by its
+//! cells' depths tau = chi_T d_f (d_f the centroid distance), thin below 1.  Both thin:
+//! the trunk's blend w = S(C1) of the kinetic half-range face (realizable for any E), its
+//! half ranges tilted fully to the rays' face flux F_ray (as FaceBracket), and the
+//! trunk's telegraph (the HOLO accelerator of near-isotropic thin gas).  Else w = 0 (the
+//! telegraph: the stage's face F eliminated exactly) plus the drift (CMFD) d E_up,
+//! d = b (F_ray - theta F_ray^n - Phi(J))/J_up, Phi the face at w = 0 of the rays' J
+//! without its memory, up the upwind cell of the sign, J_up floored
+//! and |d| <= c as FaceBracket's: at E = J the face is F_ray + theta (F_v^n - F_ray^n),
+//! the TD6 dti target, where b = 1; both thick b = 0; thin|thick b = s = chi_s E/(chi_s E
+//! + kP a T^4) of the thick cell (E of the old vector, T of the iterate; 0/0: 1).  One
+//! sweep per stage (the trunk's closure of pass 1): d is degree 0 in the rays' amplitude
+
+void RadiationVet::NdaFaces() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  x.feedback = false;   // (as FaceBracket: the gas terms read the last iterate's)
+  x.xq = -1;
+  x.nd = true;          // (Phi: the face without its drift)
+  const SolveArgs *px = DevArgs(x, 0);
+  const Real ar = arad;
+  const bool osc = vscat;
+  const Real rmn = cln_raymin;
+  const bool fn = cln_ndafn;   // (a stage start: keep F_ray^n)
+  GhostFill(cln_w, CLW_T, 1, 0, 1);   // (the thick cell's T across MeshBlock faces)
+  for (int dir = 0; dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    auto fc = x.fc[dir];
+    auto nb = x.nb[dir];
+    par_for("cln_ndaf", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &xs = *px;
+      const bool cap = !fn && fabs(nb(m,NDA_Z,k,j,i)) > 2.0*xs.c;   // (the cone's set)
+      if (!cap) nb(m,NDA_Z,k,j,i) = 0.0;
+      if (IsBoundaryFace(xs, dir, m, k, j, i)) return;
+      const int kl = k - dk, jl = j - dj, il = i - di;
+      const Real d = CellFaceDistance(xs, dir, m, k, j, i);
+      const Real tl = xs.op(m,VET_OP_T,kl,jl,il)*d, tr = xs.op(m,VET_OP_T,k,j,i)*d;
+      const bool th = tl < 1.0 && tr < 1.0;   // (both thin: the kinetic half-range face)
+      const Real wt = fc(m,CLF_W,k,j,i);   // (the trunk's blend weight w = S(C1))
+      fc(m,CLF_W,k,j,i) = th ? wt : 0.0;
+      fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
+      fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
+      const Real fy = xs.c*BracketFace(xs, dir, m, k, j, i);   // (as FaceBracket)
+      if (fn) nb(m,NDA_FN,k,j,i) = fy;
+      if (tl >= 1.0 && tr >= 1.0) return;
+      Real b = 0.0;   // (the drift's share)
+      if (tl >= 1.0 || tr >= 1.0) {   // (thin|thick: the thick cell's scattered share)
+        const int kt = (tl < 1.0) ? k : kl, jt = (tl < 1.0) ? j : jl;
+        const int it = (tl < 1.0) ? i : il;
+        const Real ct = xs.op(m,VET_OP_T,kt,jt,it);
+        const Real cs = osc ? xs.op(m,VET_OP_S,kt,jt,it)
+                            : fmax(ct - xs.op(m,VET_OP_E,kt,jt,it), 0.0);
+        const Real se = cs*fmax(xs.w(m,CLW_EO,kt,jt,it), 0.0);
+        const Real sa = xs.op(m,VET_OP_P,kt,jt,it)*ar*SQR(SQR(xs.w(m,CLW_T,kt,jt,it)));
+        b = (se + sa > 0.0) ? se/(se + sa) : 1.0;
+      }
+      if (th) {   // (both thin: the drift as the trunk's tilt of the half ranges, FaceBracket)
+        const Real jlr = xs.cs(m,CLN_JR,kl,jl,il), jrr = xs.cs(m,CLN_JR,k,j,i);
+        const Real hl = fc(m,CLF_HP,k,j,i)*jlr, hr = fc(m,CLF_HM,k,j,i)*jrr;
+        const Real dd = fy/xs.c - hl - hr, fr = hl + hr + dd, s = hl - hr;
+        const Real tl2 = hl + dd*hl/s, tr2 = hr - dd*hr/s;
+        const bool cut = (tl2 < 0.0) || (tr2 > 0.0);
+        const Real hp = !(s > 0.0) ? hl : (cut ? ((tl2 < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl2);
+        const Real hm = !(s > 0.0) ? hr : (cut ? ((tl2 < 0.0) ? fmin(fr, 0.0) : 0.0) : tr2);
+        const Real dlr = fmax(jlr, fmin(rmn*fmax(xs.w(m,CLW_EO,kl,jl,il), 0.0),
+                                        xs.w(m,CLW_Y,kl,jl,il)));
+        const Real drr = fmax(jrr, fmin(rmn*fmax(xs.w(m,CLW_EO,k,j,i), 0.0),
+                                        xs.w(m,CLW_Y,k,j,i)));
+        if (jlr > 0.0) fc(m,CLF_HP,k,j,i) = fmin(hp/dlr, 1.0);
+        if (jrr > 0.0) fc(m,CLF_HM,k,j,i) = fmax(hm/drr, -1.0);
+        return;
+      }
+      // (the drift: the rays' face flux less the face of their J without drift (thin|thick:
+      // the rays' theta F_ray^n as its memory, TD6 dti), per J of its upwind cell: a
+      // coefficient of that cell's E, of the sign that keeps it positive)
+      const Real g = fy - fc(m,CLF_TH,k,j,i)*nb(m,NDA_FN,k,j,i) -
+                     FaceFlux(xs, CLW_Z, dir, m, k, j, i, true);
+      // (the denominator floored and the coefficient capped at c as the trunk's
+      // FaceBracket: a dark donor next to a beam takes no unbounded share)
+      const int ku = (g > 0.0) ? kl : k, jx = (g > 0.0) ? jl : j, ix = (g > 0.0) ? il : i;
+      const Real ju = fmax(xs.w(m,CLW_Z,ku,jx,ix), fmin(rmn*fmax(xs.w(m,CLW_EO,ku,jx,ix),
+                           0.0), xs.w(m,CLW_Y,ku,jx,ix)));
+      const Real z = (ju > 0.0) ? copysign(fmin(fabs(b*g)/ju, xs.c), g) : 0.0;
+      if (!cap) nb(m,NDA_Z,k,j,i) = z;
+    });
+  }
+  cln_ndafn = false;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::NdaCone
+//! \brief face_closure = nda: the flux cone as an active set, |F_f| <= c E_donor: a face
+//! of the pass's flux (E_k) above it joins the set (NDA_Z = +-NDA_CAP c, its sign:
+//! FaceWeights takes it as c E_donor, no source); returns the faces in the set.  reset:
+//! an empty set
+
+Real RadiationVet::NdaCone(const bool reset) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  if (!reset) GhostFill(cln_w, CLW_EK, 1, 0, 1);   // (the donors' E_k across MeshBlocks)
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  for (int dir = 0; dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    auto nb = x.nb[dir];
+    par_for("cln_ndacone", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj,
+            id.is, id.ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &xs = *px;
+      const bool in = fabs(nb(m,NDA_Z,k,j,i)) > 2.0*xs.c;
+      if (reset && in) nb(m,NDA_Z,k,j,i) = 0.0;
+      if (reset || in || IsBoundaryFace(xs, dir, m, k, j, i)) return;
+      const Real f = FaceFlux(xs, CLW_EK, dir, m, k, j, i, true);
+      const Real ed = fmax((f > 0.0) ? xs.w(m,CLW_EK,k-dk,j-dj,i-di) :
+                                       xs.w(m,CLW_EK,k,j,i), 0.0);
+      if (fabs(f) > xs.c*ed*(1.0 + 1.0e-12)) {
+        nb(m,NDA_Z,k,j,i) = copysign(NDA_CAP*xs.c, f);
+      }
+    });
+  }
+  if (reset) return 0.0;
+  auto n0 = cln_nda3[0], n1 = cln_nda3[1], n2 = cln_nda3[2];
+  const int nf = x.nf;
+  const Real cc = 2.0*x.c;
+  return GlobalSums(pmy_pack, "cln_ndan", 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
+    s0 += (fabs(n0(m,NDA_Z,k,j,i)) > cc) + ((nf > 1) && fabs(n1(m,NDA_Z,k,j,i)) > cc) +
+          ((nf > 2) && fabs(n2(m,NDA_Z,k,j,i)) > cc);
+  })[0];
 }
 
 }  // namespace radvet

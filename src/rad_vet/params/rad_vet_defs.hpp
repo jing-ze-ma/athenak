@@ -324,6 +324,9 @@ struct SolvePass {
   bool converged = false;
   bool clos = false, opr = false;   // this pass takes a new closure, new opacities
   bool lp = false;             // implicit_lin_maxit: the linear solve ended at its cap
+  Real ncone = 0.0;            // face_closure = nda: faces in the cone's set,
+  bool ncn = false;            //   new ones this pass (the next pass takes them),
+  int nsw = 0;                 //   sweeps of the solve
   int nit = 0, nit_sum = 0, nsolve = 0, nneg = 0;
   int ncap = 0;                // restarts of linear solves at their cap (PassSolve)
   std::array<int, 2> nfirst = {0, 0};
