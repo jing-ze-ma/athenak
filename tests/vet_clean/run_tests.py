@@ -61,16 +61,23 @@ class Ctx:
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
         else:   # (no deck keys the run would not read: a 2-D run's x3 boundaries and
-            # MeshBlock size, an output's dt beside a named dcycle, f_stretch_r of an
-            # unstretched x1, the radwave eigenvector without radwave_eig; a polar x2 reads
-            # ix3_bc)
-            m = vett.parse_deck_text(open(os.path.join(DECKS, deck)).read())['mesh']
+            # MeshBlock size, an output's dt beside a dcycle, the keys of a star_ic_profile
+            # or star_ic_equil turned off, f_stretch_r of an unstretched x1, the radwave
+            # eigenvector without radwave_eig; a polar x2 reads ix3_bc)
+            dk = vett.parse_deck_text(open(os.path.join(DECKS, deck)).read())
+            m = dk['mesh']
             if int(over.get('mesh/nx3', m.get('nx3', 1))) == 1:
                 over = dict(over, **{'meshblock/nx3': None})
                 if over.get('mesh/ix2_bc', m.get('ix2_bc')) != 'polar':
                     over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None}, **over)
-            over = dict({k.replace('dcycle', 'dt'): None for k in over
-                         if k.startswith('output') and k.endswith('/dcycle')}, **over)
+            over = dict(over, **{b + '/dt': None for b in set(dk) | {k.split('/')[0] for k
+                                 in over} if b.startswith('output') and over.get(
+                                     b + '/dcycle', dk.get(b, {}).get('dcycle')) is not None})
+            for f in ('star_ic_profile', 'star_ic_equil'):   # (their keys, off)
+                if over.get('problem/' + f) == 'false':
+                    over = dict(over, **{'problem/' + k: None for k in set(dk.get(
+                        'problem', {})) | {q[8:] for q in over if q.startswith('problem/')}
+                        if k.startswith(f + '_')})
             if over.get('mesh/use_grid_stretch_r') == 'false':
                 over = dict({'mesh/f_stretch_r': None}, **over)
             if over.get('problem/radwave_eig') == 'false':
@@ -2376,12 +2383,13 @@ def t_floor_momentum(c):
     o = dict(g, **{'hydro/floor_from_ekin': 'true', 'output2/variable': 'hydro_u',
                    'time/nlim': 1, 'problem/gas_rho': 1.0, 'problem/gas_temp': 0.5,
                    'problem/e_out': 1.0, 'problem/r0': 2.0, 'problem/width': 0.3,
-                   'problem/gas_rot': 0.3, 'problem/gas_vr': 0.2, 'problem/rho_lat_amp': 0.0,
+                   'problem/gas_rot': 0.3, 'problem/gas_vr': 0.2,
                    'problem/lat_amp': 0.0, 'mesh/x1max': 3.0})
     for m, deck in (('sp', 'shell_sp.athinput'), ('cs', 'shell_cs.athinput')):
         p = []
         for v in (0.0, 0.5):
-            d = c.run(deck, '%s_%g' % (m, v), dict(o, **{'hydro/vceil': v}))
+            d = c.run(deck, '%s_%g' % (m, v), dict(o, **{'hydro/vceil': v}, **(
+                {'problem/rho_lat_amp': 0.0} if m == 'cs' else {})))   # (read on cs only)
             s = 0.0
             for e, a in vett.read_blocks(vett.bins(d, 'hydro_u')[0]):
                 q = [np.linspace(e[2*b], e[2*b+1], a['mom1'].shape[2-b] + 1) for b in range(3)]
@@ -3330,9 +3338,7 @@ def t_star_wave(c):
     164 s: the rms over time of L_bot, L_mid and L_intE less those of 1024 x 32 x 32 cells
     with dt/4 (ref/star_wave.txt), over the rms of these."""
     d = star_run(c, 'run', {
-        'problem/star_ic_profile': 'false', 'problem/star_ic_profile_seed_group': None,
-        'problem/star_ic_profile_file': None, 'problem/star_ic_profile_gext': None,
-        'problem/star_ic_profile_rho_thr': None,
+        'problem/star_ic_profile': 'false', 'problem/star_ic_profile_seed_group': 'false',
         'problem/star_seed': 1e-2, 'problem/star_seed_nk': 1, 'problem/star_seed_kmin': 1,
         'problem/star_seed_kmax': 1, 'problem/star_seed_rad': 'true',
         'time/dt_fixed': 164, 'time/nlim': 40, 'output2/dcycle': 40, 'output3/dcycle': 40,
