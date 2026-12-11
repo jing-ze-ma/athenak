@@ -694,31 +694,43 @@ void RadiationVet::ScInit() {
 //! moment solve's incoming flux h c E of an x1 bath, as the rays' H+- (ClosureFromSc), so
 //! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. Any other
 //! rotating set keeps 1/4: its closure is a mean over many sets (RingMoments); known
-//! limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3
+//! limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3.
+//! Slots 1+c: the odd part o_c = sum w |mu| n_c/2 (HrPi's components c), so the bath's
+//! incoming pressure is the set's own half, D/2 + o (0 with exact opposites); a turning
+//! set keeps 0 (its pressure then the exact half, D/2)
 
 void RadiationVet::ScHalfSum() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, is = indcs.is;
-  Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3));
-  Kokkos::deep_copy(vgd_hin, 0.25);
+  Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 4);
+  Kokkos::deep_copy(vgd_hin, 0.0);
+  Kokkos::deep_copy(Kokkos::subview(vgd_hin, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL, 0),
+                    0.25);
   if (cln_ring && (vgd_slab != 1 || vet_ring_n > 0)) {return;}
   DvceArray2D<Real> d_("vgd_base", n, 4);
   auto h = Kokkos::create_mirror_view(d_);
   for (int q = 0; q < 4*n; ++q) {h(q/4,q%4) = vgd_base[q];}
   Kokkos::deep_copy(d_, h);
-  const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg;
+  const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg, rot = ScRotOn();
   auto hin = vgd_hin;
   auto gn = cln_gn;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   par_for("vgd_hin", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    Real e[3][3] = {{1.0, 0.0, 0.0}}, s = 0.0;
+    Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, s = 0.0, r[3];
+    Real o[3] = {0.0, 0.0, 0.0};
     if (sph) {LocalBasis(x2v(m,j), x3v(m,k), e);}
-    for (int c = 0; c < 3 && cub; ++c) {e[0][c] = gn.At<CLG_R>(m,c,k,j,is);}
+    for (int c = 0; c < 3; ++c) {r[c] = cub ? gn.At<CLG_R>(m,c,k,j,is) : e[0][c];}
     for (int d = 0; d < n; ++d) {
-      s += d_(d,3)*fmax(d_(d,0)*e[0][0] + d_(d,1)*e[0][1] + d_(d,2)*e[0][2], 0.0);
+      const Real mu = d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2];
+      s += d_(d,3)*fmax(mu, 0.0);
+      for (int c = 0; c < 3; ++c) {
+        o[c] += 0.5*d_(d,3)*fabs(mu)*
+                (d_(d,0)*e[c][0] + d_(d,1)*e[c][1] + d_(d,2)*e[c][2]);
+      }
     }
-    hin(m,k,j) = s;
+    hin(m,k,j,0) = s;
+    for (int c = 0; c < 3; ++c) {hin(m,k,j,1+c) = rot ? 0.0 : o[c];}
   });
 }
 

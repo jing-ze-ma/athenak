@@ -989,7 +989,8 @@ class RadiationVet {
   bool vgd_tbath = false;   // the top (x1max Marshak) bath enters the sweep
   std::vector<double> vgd_base;   // unrotated set (x, y, z, w)
   DvceArray2D<Real> vgd_dir;   // (d, 0..3): n_x, n_y, n_z, weight (sum 1)
-  DvceArray3D<Real> vgd_hin;   // (m,k,j): the set's sum w mu over mu = n . e_1 > 0
+  DvceArray4D<Real> vgd_hin;   // (m,k,j,0): the set's sum w mu over mu = n . e_1 > 0
+                               // (1+c: its odd part, ScHalfSum)
   // (m, d, k, j, i) intensities as a ragged per-shell band: shell i keeps only the
   // lateral band it needs (depth wi(i) <= vgd_w), only on off-rank sides; one slab per
   // (m, i), d fastest, then k, then j. Out-of-slab accesses hit a dummy (oos, must be 0)

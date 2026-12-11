@@ -166,8 +166,10 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
                 : FaceSource(x, dir, m, kf, jf, iff));
   }
   const bool bm = x.use_beam && dir == 0 && s == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
+  // (a bath: the set's own incoming half, nc/6 and the odd part, as the outgoing k+-)
   const Real pin = bm ? x.bstress(m,c,k-x.ks,j-x.js)/x.c :
-                        nc*x.ebath[2*dir+s]/6.0;
+      nc*x.ebath[2*dir+s]/6.0 + (s ? -1.0 : 1.0)*x.hin(m,k,j,1+c)*(x.cub ? sa/af : 1.0)*
+      x.ebath[2*dir+s];
   return (s ? kp(0) : km(0))*ec(0) + pin;
 }
 
