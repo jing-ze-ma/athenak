@@ -242,8 +242,8 @@ constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSourc
 constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
 // face_closure = nda (cln_nda3, NdaFaces): the drift d (|d| <= c; a face in the cone's
 // set holds +-NDA_CAP c, the sign of its c E_donor), the rays' face flux at time n, the
-// drift's share b (NdaGasW)
-constexpr int NDA_Z = 0, NDA_FN = 1, NDA_B = 2, NDA_N = 3;
+// drift's share b (NdaGasW); nda_klim: h c chi_f (NdaKlim)
+constexpr int NDA_Z = 0, NDA_FN = 1, NDA_B = 2, NDA_N = 3, NDA_Y = 3;
 constexpr Real NDA_CAP = 4.0;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind

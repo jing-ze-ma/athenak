@@ -579,6 +579,7 @@ class RadiationVet {
   void FaceBracket();
   void NdaFaces();
   Real NdaCone(const bool reset);
+  void NdaKlim(const bool first);
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -695,6 +696,7 @@ class RadiationVet {
   bool cln_fdb = false;         // face_donor_both
   bool cln_nda = false;         // face_closure = nda (NdaFaces)
   DvceArray5D<Real> cln_nda3[3];   // nda: the faces' drift, cone flag, F_ray^n
+  bool cln_klim = false;        // nda_klim: the LP opacity in the telegraph's theta
   bool cln_ndafn = false;       //   the next drift keeps the rays' face flux as F^n
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;

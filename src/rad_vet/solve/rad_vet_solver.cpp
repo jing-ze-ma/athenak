@@ -113,6 +113,8 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
+    auto nb = cln_nda3[dir];
+    const bool kl = cln_klim;
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
 
     SolveFor<0, ATHENA_LB_FACECOEF>("cln_facecoef", nmb1, ks, ke+dk, js, je+dj, is,
@@ -129,6 +131,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
                            ThinG(*px, dir, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));
       fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
+      if (kl) nb(m,NDA_Y,k,j,i) = h*c*chi;   // (nda_klim: theta of E_k, NdaKlim)
       // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
       fc(m,CLF_G,k,j,i) = f0(m,k,j,i);
       fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)

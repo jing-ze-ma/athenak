@@ -953,4 +953,54 @@ Real RadiationVet::NdaCone(const bool reset) {
   })[0];
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::NdaKlim
+//! \brief nda_klim: the telegraph's theta_f = 1/(1 + h c (chi_f + klim_f)) with the lagged
+//! Levermore-Pomraning opacity klim_f = |G_f|/E_donor of the pass's iterate E_k (old
+//! prod's implicit_trans_limit = lp, phi = 1), G_f = -n.div(D E)_f the face's gradient
+//! (FaceStress), the donor the upwind cell of its sign.  At convergence theta_f (|r| c
+//! E_up + h c^2 G_f) <= c E_donor (the memory's |r| <= 1, MemoryUpwind): |F| <= c E by
+//! construction, no cut; theta only shrinks (M-matrix kept); steady F = c G/(chi + klim);
+//! thick faces (|G| << chi E) change by O(|G|/(chi E)).  The gas reads chi + klim through
+//! the same theta (the face equation's residual, FaceMomentumChange).  first, verbose:
+//! the faces of klim > chi_f at the stage's first iterate
+
+void RadiationVet::NdaKlim(const bool first) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  GhostFill(cln_w, CLW_EK, 1, 0, 1);   // (the donors' E_k and the lateral stencil)
+  const SolveArgs x0 = MakeArgs();
+  const SolveArgs *px = DevArgs(x0, 0);
+  const Real hc = dt_sub*c_light;
+  const bool cnt = first && cln_verbose > 0;
+  Real na = 0.0;
+  for (int dir = 0; dir < x0.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    auto nb = cln_nda3[dir];
+    par_for("cln_ndakl", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      const Real y = nb(m,NDA_Y,k,j,i);   // (h c chi_f, FaceCoefficients)
+      fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + y);
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      const Real g = -FaceStress(x, CLW_EK, dir, m, k, j, i, true);
+      const Real e = fmax((g > 0.0) ? x.w(m,CLW_EK,k-dk,j-dj,i-di) : x.w(m,CLW_EK,k,j,i),
+                          0.0);
+      const Real d = e*(1.0 + y) + hc*fabs(g);
+      if (d > 0.0) fc(m,CLF_TH,k,j,i) = e/d;
+    });
+    if (cnt) na += GlobalSums(pmy_pack, "cln_ndakn", 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
+      const Real y = nb(m,NDA_Y,k,j,i);
+      s0 += (y > 0.0 && 1.0/fc(m,CLF_TH,k,j,i) - 1.0 > 2.0*y);
+    })[0];
+  }
+  if (cnt && global_variable::my_rank == 0) {
+    std::printf("CLEAN NDA klim cycle %d: %.0f faces of klim > chi\n",
+                pmy_pack->pmesh->ncycle, na);
+  }
+}
+
 }  // namespace radvet
