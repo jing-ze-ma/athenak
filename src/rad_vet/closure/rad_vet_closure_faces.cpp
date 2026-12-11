@@ -373,6 +373,8 @@ void RadiationVet::RayFaceSums() {
   };
   auto proj = [=] KOKKOS_FUNCTION (const Real e[3][3], const Real ar, const Real s[4],
                                    Real q[4]) {
+    // (a face of area 0, the pole's theta face: carries nothing, no 0/0)
+    if (!(ar > 0.0)) {for (int c = 0; c < 4; ++c) q[c] = 0.0; return;}
     q[0] = s[0]/ar;
     for (int b = 0; b < 3; ++b) q[1+b] = (e[b][0]*s[1] + e[b][1]*s[2] + e[b][2]*s[3])/ar;
   };
