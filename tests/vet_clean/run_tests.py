@@ -60,7 +60,11 @@ class Ctx:
         os.makedirs(d, exist_ok=True)
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
-        else:
+        else:   # (a 2-D run: no x3 boundaries and MeshBlock size, which it would not read)
+            if int(over.get('mesh/nx3', vett.parse_deck_text(open(os.path.join(
+                    DECKS, deck)).read())['mesh'].get('nx3', 1))) == 1:
+                over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None,
+                             'meshblock/nx3': None}, **over)
             vett.make_deck(os.path.join(DECKS, deck), os.path.join(d, 'in.athinput'), over)
             argv = ['-i', 'in.athinput']
         rc, wall, log = vett.run(self.exe, d, argv + list(args), ranks=ranks,
