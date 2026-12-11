@@ -80,7 +80,7 @@ for a in runs:
             print('   cycle %2d: opaque cells below all six neighbours: %d; by > 5 %%: %d; by > 2x: %d' % (
                   n, (q > 1).sum(), (q > 1.05).sum(), (q > 2).sum()))
             np.savetxt('cool_%s_%d.txt' % (name, n), [(*p, dep[tuple(p)], E0[tuple(p)], e[tuple(p)], q[tuple(p)])
-                       for p in np.argwhere(q > 1)], '%d %d %d %.3g %.4e %.4e %.3f',
+                       for p in np.argwhere(q > 1)] or np.zeros((0, 7)), '%d %d %d %.3g %.4e %.4e %.3f',
                        header='k j i  chi dr, E at cycle 0  E now  smallest neighbour/E')
         if n in (24, 40):   # E of the wall rows against the middle; shell means
             z = e.mean(0)

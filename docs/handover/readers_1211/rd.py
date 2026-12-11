@@ -6,7 +6,9 @@ SILENT-BUG CHECKLIST 7).  Each check exits with the reason instead of reading on
                          same columns in every file, time strictly increasing within and
                          across files; a run that ended at tlim repeats its last row, and
                          that row is dropped with a NOTE.  -> (labels, rows)
-  dumps(dirs, var, c0, cycles)   {cycle - c0: file}: every wanted cycle present, no cycle twice.
+  dumps(dirs, var, c0, cycles)   {cycle - c0: file}: every wanted cycle present; a cycle twice
+                         stops unless both files hold the same arrays (the end-of-run dump
+                         repeats the last cycle: the second is dropped with a NOTE).
   one_cell(d)            exits if a read_bin result comes from a layered mesh.  read_bin
                          repeats each coarse cell f times, so a cell would have an equal
                          theta / phi neighbour and neighbour tests (coolcount) would read 0.
@@ -66,15 +68,25 @@ def hst(dirs, name):
 def dumps(dirs, var, c0=0, cycles=None):
     f = {}
     for d in dirs:
-        for p in glob.glob(os.path.join(d, 'bin', '*.%s.*.bin' % var)):
+        for p in sorted(glob.glob(os.path.join(d, 'bin', '*.%s.*.bin' % var))):
             c = cycle(p) - c0
-            if c in f:
-                sys.exit('%s: cycle %d twice (%s, %s)' % (var, c, f[c], p))
+            if c in f and not same(f[c], p):
+                sys.exit('%s: cycle %d twice, different data (%s, %s)' % (var, c, f[c], p))
+            if c in f:   # (the end-of-run dump repeats the last cycle: the first file kept)
+                print('NOTE %s: cycle %d again in %s, the same data: dropped' % (var, c, p))
+                continue
             f[c] = p
     miss = [c for c in (cycles or []) if c not in f]
     if miss:
         sys.exit('%s %s: no dump at cycles %s (after c0 = %d)' % (dirs, var, miss[:20], c0))
     return f
+
+
+def same(p, q):
+    """two dumps of one cycle hold the same arrays (headers may differ)"""
+    import vett   # (the suite's reader: VETT_DIR is on the path of every reader here)
+    a, b = vett.read_bin(p), vett.read_bin(q)
+    return a['_names'] == b['_names'] and all(np.array_equal(a[k], b[k]) for k in a['_names'])
 
 
 def one_cell(d):
