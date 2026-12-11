@@ -43,6 +43,7 @@ struct InputLine {
   bool accessed = false;  // read or probed by the code (Get*, GetOrAdd*, Does*, Set*)
   int origin = 0;         // ParameterInput::kOrigin*: where the current value came from
   std::string def;        // default of the first GetOrAdd* (PrintNonDefault)
+  std::string rst;        // value the restart file stored (MarkAllAsRestart)
 };
 
 //----------------------------------------------------------------------------------------
@@ -92,6 +93,9 @@ class ParameterInput {
   static constexpr int kOriginRestart = 3;  // parameter header of a restart file (-r)
   static constexpr int kOriginCmdlineNew = 4;  // command line of a fresh start only
   void MarkAllAsRestart();
+  // a restart: the value a fresh run would give a stored key (a default that depends on
+  // fresh vs restart), set before its GetOrAdd* as the default the restart check compares
+  void FreshDefault(std::string block, std::string name, std::string value);
   void PrintNonDefault();
   static bool SameValue(std::string a, std::string b);
   void ReportUnreadParameters();

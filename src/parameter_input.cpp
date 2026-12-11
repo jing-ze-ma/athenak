@@ -969,8 +969,19 @@ void ParameterInput::ParameterDump(std::ostream& os) {
 
 void ParameterInput::MarkAllAsRestart() {
   for (auto &b : block) {
-    for (auto &l : b.line) {l.origin = kOriginRestart;}
+    for (auto &l : b.line) {l.origin = kOriginRestart; l.rst = l.param_value;}
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ParameterInput::FreshDefault()
+//! \brief the default of a stored line (only if no GetOrAdd* set one yet): a fresh run's
+//! value of a key whose default depends on fresh vs restart (ReportUnreadParameters)
+
+void ParameterInput::FreshDefault(std::string blk, std::string name, std::string value) {
+  InputBlock *pb = GetPtrToBlock(blk);
+  InputLine *pl = (pb == nullptr) ? nullptr : pb->GetPtrToLine(name);
+  if (pl != nullptr && pl->def.empty()) pl->def = value;
 }
 
 //----------------------------------------------------------------------------------------
@@ -1047,6 +1058,28 @@ void ParameterInput::ReportUnreadParameters() {
                 << " = " << l.param_value << " from the restart file (code default "
                 << l.def << "; the deck does not name it)" << std::endl;
     }
+  }
+  // a scheme key read only when named (or added with its default) that a restart's deck
+  // or command line sets to another value than the restart file's run had (the stored
+  // value, else the default): one CLEAN WARNING each, the scheme changes at the restart
+  static const char *scheme[][3] = {{"rad_vet", "advect_face", "mean"},
+      {"rad_vet", "lz_return", "ring"}, {"rad_vet", "ray_foot", "corners"},
+      {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
+      {"rad_vet", "closure_c1_line", "true"}, {"rad_vet", "face_average", "split"},
+      {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"}};
+  bool rst = false;
+  for (auto &b : block) {
+    for (auto &l : b.line) {rst = rst || !l.rst.empty();}
+  }
+  for (auto &k : scheme) {
+    InputBlock *pb = GetPtrToBlock(k[0]);
+    InputLine *pl = (pb == nullptr) ? nullptr : pb->GetPtrToLine(k[1]);
+    if (!rst || global_variable::my_rank != 0 || pl == nullptr) continue;
+    const std::string had = pl->rst.empty() ? k[2] : pl->rst;
+    if (SameValue(pl->param_value, had)) continue;
+    std::cout << "CLEAN WARNING restart: " << k[0] << "/" << k[1] << " = "
+              << pl->param_value << ", the restart file's run had " << had
+              << (pl->rst.empty() ? " (default)" : "") << std::endl;
   }
   std::vector<int> unread;
   std::vector<std::string> names;
