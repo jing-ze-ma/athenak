@@ -1,0 +1,11 @@
+columns ['time', 'dt', 'L_bot', 'L_mid', 'L_int', 'L_top', 'L_in', 'E_rad', 'e_gas', 'M_int', 'KE_int', 'KEr_int', 'Mr_int', 'PV_int', 'V_int', 'M_tot', 'Mdot_top', 'Mdot_bot', 'Etot', 'Min_top', 'v1sq_wall', 'Picard', 'P_esrc', 'P_sponge', 'M_hflx', 'E_hflx', 'Lz_hflx', 'Lz_rflx', 'Lz_tot', 'L_midE', 'L_intE', 'L_midC', 'L_intC']
+L_top b0 at +50 +120 +300: 4.6827e+37 4.6941e+37 4.7279e+37 | bC/b1 - 1 (%): mean of 200-300 +0.0000, at 300 -0.0000, largest -11.2854 at cycle 1
+L_mid b0 at +50 +120 +300: 4.6957e+37 4.6974e+37 4.7060e+37 | bC/b1 - 1 (%): mean of 200-300 -0.0000, at 300 +0.0000, largest -0.0000 at cycle 11
+KE_int b0 at +50 +120 +300: 1.2791e+42 1.2748e+42 1.2742e+42 | bC/b1 - 1 (%): mean of 200-300 -0.0000, at 300 -0.0000, largest -0.0000 at cycle 300
+b1 median s/cycle 64-119 1.152 mean 1.151 iterations per cycle 54.1 median dt 163.708 peak MiB 27947 CW 2 RETRY 0 stage fallbacks=0 | LZ ledger change 1.409e+31 (first -5.686701e+42 last -5.686701e+42) | res_E lines 600 largest 1.54e-16
+    flux_cone: cell-solves cut=2782179 limited cells=61443042 lines with res: ['HRFLUX books cycle 29657 res_E -4.043e-17 res_p -1.160e-01 -5.632e-04 -9.613e-13', 'HRFLUX books cycle 29657 res_E -1.184e-18 res_p 1.110e-01 -2.036e-04 2.394e-13']
+bC median s/cycle 64-119 1.239 mean 1.248 iterations per cycle 54.0 median dt 163.708 peak MiB 31885 CW 2 RETRY 0 stage fallbacks=0 | LZ ledger change -4.457e+31 (first -5.686701e+42 last -5.686701e+42) | res_E lines 600 largest 1.45e-16
+    flux_cone: cell-solves cut=17502 limited cells=63137372 lines with res: ['HRFLUX books cycle 29657 res_E -2.634e-17 res_p -1.158e-01 -5.630e-04 3.120e-13', 'HRFLUX books cycle 29657 res_E 6.852e-18 res_p 3.430e-02 1.384e-03 3.776e-13']
+b1 at 300: faces chi dr >= 3 beside <= .1: r 17 theta 2 phi 2
+bC at 300: faces chi dr >= 3 beside <= .1: r 17 theta 2 phi 2
+bC against b1 at 300, tau .01-30: shell mean E +0.034 % at shell 160 (tau 1.4); push/g +0.0003 (0.260) at shell 168 (tau 0.084)

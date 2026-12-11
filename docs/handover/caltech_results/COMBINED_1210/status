@@ -1,0 +1,18 @@
+2026-12-10 16:44:00 B 19bf97806a0df6ba5d9a990151656c3b
+2026-12-10 16:44:00 t9C start 19bf9780 hpc-sm-02-11
+2026-12-10 16:58:45 t9C done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=8.706188e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 16:58:46 t9CL start 19bf9780 hpc-sm-02-11
+2026-12-10 17:18:46 t9CL done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [] elapsed=1.185928e+03 cycle=32553 time=2.998619e+06 dt=9.503992e+01
+2026-12-10 17:18:46 T9C COMPLETE
+2026-12-10 17:18:47 t9v start 19bf9780 hpc-sm-02-11
+2026-12-10 17:20:57 t9v done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=1.155091e+02 cycle=32256 time=2.970370e+06 dt=9.514695e+01
+2026-12-10 17:20:57 bC start 19bf9780 hpc-sm-02-11
+2026-12-10 17:28:23 bC done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=4.295399e+02 cycle=29957 time=4.974145e+06 dt=1.667579e+02
+2026-12-10 17:28:23 BSG COMPLETE
+2026-12-10 17:28:24 zB start 19bf9780 hpc-sm-02-11
+2026-12-10 17:29:25 zB done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the input: added from the command line (= true)] elapsed=5.241857e+01 cycle=60 time=2.088304e+02 dt=3.480507e+00
+2026-12-10 17:29:26 zC start 19bf9780 hpc-sm-02-11
+2026-12-10 17:30:36 zC done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the input: added from the command line (= true)] elapsed=5.524917e+01 cycle=60 time=2.088304e+02 dt=3.480507e+00
+2026-12-10 17:30:36 ALL COMPLETE
+2026-12-10 17:45:37 READ ALL
+2026-12-10 17:48:44 READ t9C

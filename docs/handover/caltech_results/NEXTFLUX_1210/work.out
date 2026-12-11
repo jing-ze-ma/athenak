@@ -1,0 +1,4 @@
+== z0
+runs/z0                    s/cycle 0.4188 | lin. iterations/cycle 40.15 solves 4.03 | fit: 0.3278 + 0.00226 s per iteration | retries 0 limited [('0', '0')]
+== z1
+runs/z1                    s/cycle 0.4459 | lin. iterations/cycle 39.08 solves 4.00 | fit: 0.3901 + 0.00143 s per iteration | retries 0 limited [('0', '0')]
