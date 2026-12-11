@@ -148,11 +148,9 @@ void SourceTerms::ISMCooling(const DvceArray5D<Real> &w0, const EOS_Data &eos_da
   Real heating_rate = hrate;
   // General EOS: temperature was evaluated once per cell in ConsToPrim, from the same w0
   // this source term reads, so take it from there rather than repeating the T(d,e) root
-  // find. The code-to-Kelvin factor also differs: the EOS works to the convention
-  // mu_ref = 1, with composition carried inside it, so the conversion is
-  // eos_data.temp_cgs and not
-  // the unit system's temperature_cgs(), which folds in the fixed <units>/mu. The two
-  // agree when mu = 1, which a general-EOS run is required to set.
+  // find. The code-to-Kelvin factor is eos_data.temp_cgs: the table works to the
+  // convention mu_ref = 1, with composition carried inside it; general_eos = gamma keeps
+  // the unit system's temperature_cgs(), which folds in the fixed <units>/mu.
   const bool gen = eos_data.IsGeneral();
   auto &wtemp_ = (my_block.compare("mhd_srcterms") == 0) ? pmy_pack->pmhd->wtemp
                                                          : pmy_pack->phydro->wtemp;
@@ -163,15 +161,16 @@ void SourceTerms::ISMCooling(const DvceArray5D<Real> &w0, const EOS_Data &eos_da
   // <units>/mu, so n = rho*n_unit with n_unit a constant that can be folded into
   // cooling_unit/heating_unit once. A general EOS carries composition itself and mu
   // varies with the ionization state, so there n has to be formed per cell from
-  // eos.MeanMolecularWeight(). The two agree when <units>/mu = 1, which a general-EOS run
-  // is required to set anyway.
+  // eos.MeanMolecularWeight() (1 for general_eos = gamma, whose mu is <units>/mu, folded
+  // into amu_cgs below).
   Real n_unit = pmy_pack->punit->density_cgs()/pmy_pack->punit->mu()
                 /pmy_pack->punit->atomic_mass_unit_cgs;
   Real cooling_unit = pmy_pack->punit->pressure_cgs()/pmy_pack->punit->time_cgs()
                       /n_unit/n_unit;
   Real heating_unit = pmy_pack->punit->pressure_cgs()/pmy_pack->punit->time_cgs()/n_unit;
   Real dens_cgs = pmy_pack->punit->density_cgs();
-  Real amu_cgs = pmy_pack->punit->atomic_mass_unit_cgs;
+  Real amu_cgs = pmy_pack->punit->atomic_mass_unit_cgs*
+                 (eos_data.tbl.active ? 1.0 : pmy_pack->punit->mu());
   Real erate_unit = pmy_pack->punit->pressure_cgs()/pmy_pack->punit->time_cgs();
 
   par_for("cooling", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,

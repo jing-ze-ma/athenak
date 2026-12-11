@@ -303,9 +303,9 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
                              eos_data.efloor_from_ekin || eos_data.ekin_heat ||
                              eos_data.efloor_as_tfloor);
 
-  // <block>/tfloor_kelvin: tfloor in kelvin.  The code temperature of an ideal gas
-  // carries <units>/mu while the general EOS works at mu_ref = 1, so a kelvin value means
-  // the same in both; setting tfloor as well is an error
+  // <block>/tfloor_kelvin: tfloor in kelvin.  The code temperature of an ideal gas (and
+  // of general_eos = gamma) carries <units>/mu while the table works at mu_ref = 1, so a
+  // kelvin value means the same in all; setting tfloor as well is an error
   if (pin->DoesParameterExist(bk, "tfloor_kelvin")) {
     Real tk = pin->GetReal(bk, "tfloor_kelvin");
     if (tfloor_set) {
@@ -334,16 +334,18 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // kelvin per unit code temperature; the general EOS divides <units>/mu back out, as
-    // for EOS_Data::temp_cgs
+    // kelvin per unit code temperature; the table divides <units>/mu back out, as for
+    // EOS_Data::temp_cgs
+    const bool table = general &&
+        (pin->GetOrAddString(bk, "general_eos", "gamma").compare("table") == 0);
     Real k_per_code = pp->punit->temperature_cgs();
-    if (general) k_per_code /= pp->punit->mu();
+    if (table) k_per_code /= pp->punit->mu();
     eos_data.tfloor = tk/k_per_code;
     if (global_variable::my_rank == 0) {
       std::cout << "<" << bk << ">/tfloor_kelvin = " << tk << " K -> tfloor = "
                 << eos_data.tfloor << " in code temperature (" << k_per_code
                 << " K per unit, " << (general ? "general" : "ideal") << " EOS"
-                << (general ? "" : ", via <units>/mu") << ")" << std::endl;
+                << (table ? "" : ", via <units>/mu") << ")" << std::endl;
     }
   }
   // cubed sphere, ideal EOS: the deferred floors (GnomonicRaiseVel{,MHD}Floors) apply the
@@ -397,6 +399,8 @@ void EquationOfState::BuildGeneralEOS(std::string block, ParameterInput *pin) {
   std::string mode = pin->GetOrAddString(block, "general_eos", "gamma");
   if (mode.compare("gamma") == 0) {
     eos_data.tbl.active = false;
+    // the gamma law is the ideal gas: its code temperature p/d carries <units>/mu
+    eos_data.temp_cgs = pmy_pack->punit->temperature_cgs();
   } else if (mode.compare("table") == 0) {
     // the entropy floor p/d^gamma has no meaning for a table; refuse a set sfloor
     if (eos_data.sfloor > static_cast<Real>(FLT_MIN)) {
