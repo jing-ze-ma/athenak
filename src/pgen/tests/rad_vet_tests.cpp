@@ -413,6 +413,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real tg = pin->GetReal("problem","gas_temp");
     Real d0 = pin->GetReal("problem","gas_rho");
     Real vx = pin->GetOrAddReal("problem","pulse_v",0.0);
+    // (gas_rho_alt: odd x1 cells take gas_rho x this, every x1 face between two depths)
+    const Real ra = pin->GetOrAddReal("problem","gas_rho_alt",1.0);
     Real ar = pmbp->pradvet->arad;
     radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);   // m1-mhd2
     Real gm1 = flr.eos.gamma - 1.0;
@@ -438,11 +440,12 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     const bool mhdu = flr.mhd;
     par_for("vet_advunif_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      uh(m,IDN,k,j,i) = d0;
-      uh(m,IM1,k,j,i) = d0*vx;
+      const Real d1 = (i % 2) ? d0*ra : d0;
+      uh(m,IDN,k,j,i) = d1;
+      uh(m,IM1,k,j,i) = d1*vx;
       uh(m,IM2,k,j,i) = 0.0;
       uh(m,IM3,k,j,i) = 0.0;
-      uh(m,IEN,k,j,i) = d0*tg/gm1 + 0.5*d0*vx*vx;
+      uh(m,IEN,k,j,i) = d1*tg/gm1 + 0.5*d1*vx*vx;
       if (mhdu) uh(m,IEN,k,j,i) += eb;
       u0(m,radvet::VET_E,k,j,i) = erad;
       u0(m,radvet::VET_F1,k,j,i) = frad;
