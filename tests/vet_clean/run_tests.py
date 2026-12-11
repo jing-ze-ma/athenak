@@ -897,7 +897,8 @@ def t_lat_force_cs(c):
             'time/evolution': 'kinematic', 'hydro/rsolver': 'advect', 'problem/gas_rot': 0,
             'problem/gas_vr': 0, 'problem/rho_lat_amp': 0, 'problem/gas_rho': 1e4,
             'problem/gas_temp': 1e-12, 'problem/e_amp': 0, 'problem/e_out': 1e-8,
-            'problem/lat_amp': 0.3, 'problem/rho_step_lat': R, 'problem/rho_step_dir': q,
+            'problem/lat_amp': 0.3, 'problem/rho_step_lat': R,
+            'problem/rho_step_dir': q if R != 1 else None,   # (read only with a step)
             'problem/user_hist': 'false', 'problem/am_hist': 'false', 'rad_vet/kappa_s': 1,
             'rad_vet/kappa_p': 0, 'rad_vet/face_average': 'depth'})
         bl = [[y for _, y in vett.read_blocks(vett.bins(d, v)[-1])] for v in
