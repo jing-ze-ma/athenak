@@ -901,6 +901,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           // the next row's reconstruction rewrites wl/wr on other threads
           member.team_barrier();
         }
+        // the next row reconstructs into the scratch rows read above (other lanes)
+        member.team_barrier();
       } // end of loop over j
     });
     if (rec_) SeamFsExchange();
@@ -1192,6 +1194,8 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           // the next row's reconstruction rewrites wl/wr on other threads
           member.team_barrier();
         }
+        // the next row reconstructs into the scratch rows read above (other lanes)
+        member.team_barrier();
       } // end loop over k
     });
   }
