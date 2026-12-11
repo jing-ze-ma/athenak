@@ -242,6 +242,7 @@ struct VetOpacTab {
   Real kes = 0.0;    // constant kappa_e (vet_kappa_es)
   Real kfl = 0.0;    // floor: kappa_e <= kappa_R - kfl (vet_kappa_floor)
   Real kxe = 0.0;    // sigma_T/m_u: kappa_e = kxe n_e/(n_tot mu)
+  DvceArray1D<Real> cnt;   // clamp counts (cln_ccnt, VET_CC_*)
 };
 
 //----------------------------------------------------------------------------------------
@@ -270,6 +271,22 @@ constexpr int VET_CNT_ITMAX  = 2;   // largest iteration count of any one cell
 constexpr int VET_CNT_NFAIL  = 3;   // cells that hit maxit without reaching the tolerance
 constexpr int VET_CNT_NBRAK  = 4;   // cells for which no bracket [T_lo, T_hi] was found
 constexpr int VET_NCNT = 5;
+
+// clamps that change a value silently, counted per stage solve (cln_ccnt, CLEAN CLAMP)
+constexpr int VET_CC_Y = 0;      // Doppler term's |y| cut to E_k (rhs)
+constexpr int VET_CC_SB = 1;     // its comoving part cut to 2 |beta| hc kE E_k (rhs)
+constexpr int VET_CC_H = 2;      // face h+ outside [0, 1] or h- outside [-1, 0]
+constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)
+constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryUpwind)
+constexpr int VET_CC_TAB = 5;    // opacity table read outside its (T, rho) grid
+constexpr int VET_CC_NAN = 6;    // ... with T or rho not finite
+constexpr int VET_CC_EI = 7;     // opacity temperature of gas eint <= 0
+constexpr int VET_CC_KE = 8;     // kappa_e cut to kappa_R - floor (VetScatterGuard)
+constexpr int VET_CC_N = 9;
+KOKKOS_INLINE_FUNCTION
+void ClampCount(const DvceArray1D<Real> &c, const int n) {
+  if (c.extent_int(0) > n) Kokkos::atomic_add(&c(n), 1.0);
+}
 
 //----------------------------------------------------------------------------------------
 //! \struct RadiationVetTaskIDs

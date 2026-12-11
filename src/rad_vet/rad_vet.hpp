@@ -590,6 +590,7 @@ class RadiationVet {
     Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
     int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
     bool rok = false, rfix = false, rhist = false, k1ok = false;
+    bool frs = false;   // cln_fref_set at the stage-loop start (Time2Stash)
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
@@ -706,6 +707,7 @@ class RadiationVet {
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   bool cln_latwb = false;   // flux_balance_lat
   DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
+  DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_xdh = false;     // its hold in this pass
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's

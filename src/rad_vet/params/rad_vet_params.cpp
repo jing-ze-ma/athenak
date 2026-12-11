@@ -575,6 +575,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
     // (no donor/cap flip between passes)
     cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
+    if (cln_xdfz == 1) {   // (pass 1's ray build overwrites the held C: its slots lie
+                           // over the intensities, MemArenaBind)
+      RadVetFatal("<rad_vet>/face_xdonor_freeze = 1: use 0 (off) or >= 2");
+    }
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;

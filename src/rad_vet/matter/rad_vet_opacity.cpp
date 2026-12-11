@@ -127,6 +127,7 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
       Real eint = uh(m,IEN,k,j,i) - ke_dens;
       if (etg) eint -= d*phicc(m,k,j,i);
       if (mhd) eint -= emag_(m,k,j,i);
+      if (!(eint > 0.0)) ClampCount(ot.cnt, VET_CC_EI);
       t = eos.Temperature(d, fmax(eint, 0.0));
     }
     Real op, oe, of, os;

@@ -160,7 +160,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       }
       // y realisable, |y| <= E; the gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
-      if (y2 > SQR(ek)) by *= ek/std::sqrt(y2);
+      if (y2 > SQR(ek)) {
+        by *= ek/std::sqrt(y2);
+        ClampCount(x.ccnt, VET_CC_Y);
+      }
       gm = 1.0 - 0.5*b2;
       // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
       dop = 0.5*b2 + ba;
@@ -169,6 +172,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
       // of a hot neighbour through a cold opaque cell is no flux of its E); gas: same sb
       const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
+      if (fabs(sb - s0) > sl) ClampCount(x.ccnt, VET_CC_SB);
       sb = s0 + fmin(fmax(sb - s0, -sl), sl);
       x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb

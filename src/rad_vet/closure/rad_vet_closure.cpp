@@ -65,6 +65,7 @@ void RadiationVet::ClosureIterate() {
   vgd_tds1 = false;
   vgd_tdq = 0.0;
   ClosureFill();
+  HrShapes();   // (the filled cells' too, as StageClosure)
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_havec = false;
   cln_cip = true;
@@ -408,6 +409,7 @@ void RadiationVet::PredictState() {
 //! state's own source (no dt-dependent relaxation)
 
 void RadiationVet::TraceRays() {
+  vet_ncall += 1.0;   // (the steady start's count of formal solutions)
   // the closure's time; a step of at least one rotation block takes its start's sets
   const Real dt = pmy_pack->pmesh->dt, tc = pmy_pack->pmesh->time +
                   ((vgd_rot_dt > 0.0 && dt >= vgd_rot_dt) ? 0.0 : dt);

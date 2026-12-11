@@ -73,6 +73,19 @@ void RadiationVet::LayerShare(const SolveArgs &x) {
   auto &f = cln_fc1.s;
   auto r = ScratchView<DvceArray5D<Real>>("cln_lsh", nmb1 + 1, 1, f.extent_int(2),
                                           f.extent_int(3), f.extent_int(4));
+  // every face's T = (F - G)/c^2 + h (div(D E) - N1) of the solution over its Phi, which
+  // the write-back is done with (FaceMomentumChange's x.fa)
+  for (int d = 0; d < x.nf; ++d) {
+    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    auto ft = x.fc[d];
+    par_for("cln_lsht", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (IsBoundaryFace(x, d, m, k, j, i)) return;
+      ft(m,CLF_PT,k,j,i) = (ft(m,CLF_N,k,j,i) - ft(m,CLF_G,k,j,i))/(x.c*x.c) +
+                           x.h*FaceStressCall(x, CLW_X, d, m, k, j, i, true) -
+                           x.h*ft(m,CLF_N+1,k,j,i);
+    });
+  }
   auto fc = x.fc[0];
   for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' remainders, 2: the coarser)
     par_for("cln_lsh", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
@@ -216,8 +229,9 @@ void RadiationVet::WriteBack() {
   HrCellFlux(CLW_X);
   HrFaceF();
   xh.fs = true;
-  xh.fa = true;   // the tied T in CLF_PT (CsFaceTie)
-  if (pmy_pack->pmesh->layered) LayerShare(xh);
+  // (p_ledger on a layered mesh: the faces' momentum terms in CLF_PT, LayerShare)
+  xh.fa = pmy_pack->pmesh->layered && p_ledger::on;
+  if (xh.fa) LayerShare(xh);
 
   // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
   // its fine sub-faces, so energy telescopes)

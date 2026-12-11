@@ -33,6 +33,11 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
   // both tables share the grid: logarithms, bisections and weights are formed once
   const Real x = log10(tk), y = log10(dc);
   const int nT = tab.nT, nD = tab.nD;
+  if (!(x == x && y == y)) {
+    ClampCount(tab.cnt, VET_CC_NAN);
+  } else if (x < tab.lT(0) || x > tab.lT(nT-1) || y < tab.lD(0) || y > tab.lD(nD-1)) {
+    ClampCount(tab.cnt, VET_CC_TAB);
+  }
   int i = 0, j = 0;
   Real fx = 0.0, fy = 0.0;
   if (!(x > tab.lT(0))) {
@@ -81,6 +86,7 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
   if (tab.scat != 0) {
     const Real kt = of;
     os = VetScatterGuard(kt, tab.kes, tab.kfl);
+    if (tab.scat == 1 && os != tab.kes) ClampCount(tab.cnt, VET_CC_KE);
     of = kt - os;
   }
 }
@@ -97,7 +103,9 @@ void VetScatterEos(const VetOpacTab &tab, const EosT &eos, const Real d, const R
   const Real kt = of + os;
   const Real xe = eos.ElectronFraction(d, 0.0, t);
   const Real mu = eos.MeanMolecularWeight(d, 0.0, t);
-  os = VetScatterGuard(kt, tab.kxe*xe/fmax(mu, 1.0e-30), tab.kfl);
+  const Real ke = tab.kxe*xe/fmax(mu, 1.0e-30);
+  os = VetScatterGuard(kt, ke, tab.kfl);
+  if (os != ke) ClampCount(tab.cnt, VET_CC_KE);
   of = kt - os;
 }
 
