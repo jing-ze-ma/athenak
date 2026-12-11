@@ -119,7 +119,7 @@ fast-relaxation thermal equilibrium is `thermal_eq`). L1 is sum |q - q_exact| / 
 
 | test | deck | what | criterion |
 |---|---|---|---|
-| `idort_beams` | `idort_beams` | two beams, 4 cells wide, crossing in vacuum at +-45 deg (256 x 64, x2 periodic, ring of 4 rays): E vs the exact straight beams (cell averages); `lum_top` the energy of the row 3 cells below x1max vs exact; `flux_err` the x1 energy flux (`vet_phi1`) through every row vs the injected flux; `F_nocone` the largest face momentum \|F\|/(c E_max) without `flux_cone` | L1 and `lum_top` within 5 % of 0.1772 and 1.193 (regression references, see below); `flux_err` <= 1e-5, `F_nocone` <= 1 |
+| `idort_beams` | `idort_beams` | two beams, 4 cells wide, crossing in vacuum at +-45 deg (256 x 64, x2 periodic, ring of 4 in-plane rays + the 2 tilted rings, `vet_ring_groups = 2`): E vs the exact straight beams (cell averages); `lum_top` the energy of the row 3 cells below x1max vs exact; `flux_err` the x1 energy flux (`vet_phi1`) through every row vs the injected flux; `F_nocone` the largest face momentum \|F\|/(c E_max) without `flux_cone` | L1 and `lum_top` within 5 % of 0.1772 and 1.193 (regression references, see below); `flux_err` <= 1e-5, `F_nocone` <= 1 |
 | `idort_beams_mb` | `idort_beams` | the beams on 4 MeshBlocks vs 1: along x2 in tile mode (`layout_tile = 16`), along x1 in block mode with `layout_tile_x1 = 64` in both | identical (both) |
 | `idort_shadow`, `idort_shadow_gl`, `idort_shadow_gd` | `idort_shadow*` | two beams at +-15 deg past an opaque ellipse (128 x 64; ring of 12 rays, the general 8 x 32 set, or with `vet_sc_set = gd` the global geodesic set of 162 rays, the beams snapped to its rays): E vs the exact attenuated beams | L1 within 5 % of 0.0224, 0.0196 and 0.0205 (the plain foot of the shell sweep); gd: 162 rays |
 | `idort_cylinder` | `idort_cylinder` | homogeneous emitting cylinder (rho kappa = 10, a T^4 = 1) in vacuum, 128 x 128: E inside and outside, the energy flux Phi_x (`vet_phi1`, `F_out`) and the face momentum F_x (`vet_f1`, `FH_out`) outside along y = 0 vs the exact transport solution (`ref/idort_cylinder_exact.npz`) | each L1 within 5 % of 5.24e-4, 0.00967, 0.0120, 0.209 (the ring of rotating sets) |
@@ -135,8 +135,9 @@ Gauss polar angles x 4096 azimuths and the cylinder's periodic images. Notes:
   single-beam fields by more than 0.05 E_b only in 40 of the 256 rows, around the crossings
   (1.3 % of the energy; the largest E is 1.13 x the exact). The excess falls as the beam
   widens: 1.76, 1.38, 1.19, 1.09 x at 1, 2, 4, 8 cells (L1 0.71, 0.35, 0.18, 0.093).
-  Both are regression references. The energy flux through every row equals the injected flux
-  to 6e-8 (`flux_err`).
+  Both are regression references. The tilted rings (12 rays, I/3 exact; the beams stay on
+  in-plane rays) leave L1 and `lum_top` at the 4-ray values (0.17774, 1.1935). The energy
+  flux through every row equals the injected flux to 6e-8 (`flux_err`).
 - **Cylinder flux.** E outside the cylinder is within 1.1 % of exact transport and the
   energy flux Phi (`F_out`, `vet_phi1`, the flux the method paper measures) within 1.2 %
   (r F at x = 2-3.5 is 0.989 of exact). The face momentum F (`vet_f1`, `FH_out`) is 20 %

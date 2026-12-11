@@ -1,7 +1,8 @@
 # Crossing beams in vacuum (Ma et al. 2025 IDORT sec. 4.1.1; Jiang 2021 ApJS 253 49 sec. 4.2), rotated:
 # the beams, 4 cells wide, enter at x1min (the paper y) at +-45 deg; x2 (the paper x) is
-# periodic; ring of 4 rays per beam direction (vet_ring = 4). E against the exact straight
-# beams. Used by: idort_beams, idort_beams_mb.
+# periodic; ring of 4 in-plane rays per beam direction (vet_ring = 4) and the two tilted
+# rings (vet_ring_groups = 2: sum w nn = I/3, which every ray set must meet). E against
+# the exact straight beams. Used by: idort_beams, idort_beams_mb.
 
 <job>
 basename = cb
@@ -37,6 +38,7 @@ gamma = 1.000001
 
 <rad_vet>
 vet_ring = 4
+vet_ring_groups = 2
 vet_scatter = true
 c_light = 1.0e3
 arad = 1.0
