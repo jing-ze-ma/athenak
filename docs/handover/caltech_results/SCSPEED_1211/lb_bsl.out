@@ -1,0 +1,13 @@
+c1 0.5195 s/cycle rc=0 files 456d9e30 warn 0 apps 
+b1 0.5827 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+n1 0.5781 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+f1 0.5795 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+c2 0.5222 s/cycle rc=0 files 456d9e30 warn 0 apps 1
+b2 0.6127 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+n2 0.5826 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+f2 0.5793 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+c3 0.5258 s/cycle rc=0 files 456d9e30 warn 0 apps 1
+b3 0.5823 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+n3 0.5908 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+f3 0.5929 s/cycle rc=0 files 2cc7a38b warn 0 apps 1
+LBDONE
