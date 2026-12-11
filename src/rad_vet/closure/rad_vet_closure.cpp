@@ -509,9 +509,9 @@ void RadiationVet::ClosureFill() {
   const int dk = pmy_pack->pmesh->three_d ? 1 : 0;
   auto cs = cln_s;
   auto valid = cln_v;
-  // D, h+- and, where held, k+ (cs: and k-, CLN_KMC = CLN_KP + 9): the slots
-  // t < CLN_C1, then kb + t - CLN_C1
-  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  // D, h+- and, where held, k+ (cs: and k-, CLN_KMC = CLN_KP + 9; else k-^1 before
+  // it): the slots t < CLN_C1, then kb + t - CLN_C1
+  const int kb = KmSlot(KpSlot(pmy_pack->pmesh->use_cubed_sphere));
   const int nfl = CLN_C1 + std::max(std::min(cln_s.extent_int(1) - kb, 18), 0);
   auto iw_ = iw;
   const Real efl = fmax(e_floor, 1.0e-300);

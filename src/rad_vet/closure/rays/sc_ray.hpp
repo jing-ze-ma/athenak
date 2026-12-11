@@ -102,14 +102,16 @@ Real ScTopInflow(const Real ch0, const Real ds, const Real s0, const Real sbl,
 //! inner face rf (bfc: face S = 1.5 S_a - 0.5 S_b); ra, rb = first two shell radii;
 //! mus >= 0: the face cosine mu (Cartesian slab), else from the impact parameter p2;
 //! bad: a beam's intensity added to the diffusion intensity; ifc: the face intensity;
-//! gc, gs: a moving gas's Gamma, Gamma^-4 on every chi, S of fC (ScGam)
+//! gc, gs: a moving gas's Gamma, Gamma^-4 on every chi, S of fC (ScGam); ncl: counts a
+//! diffusion intensity clipped at 0
 template <typename A, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
                  const Real ie0, const bool bfc, const Real rf, const Real ra,
                  const Real rb, const Real p2, const Real ch0, const Real ds,
                  const Real s0, const Real mus = -1.0, const Real bad = 0.0,
-                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0) {
+                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0,
+                 Real *ncl = nullptr) {
   const int i1 = i + 1;
   auto sbt = [&](const int kk, const int jj) {
     return fmax((1.5*exp(fC(1,kk,jj,i)) - 0.5*exp(fC(1,kk,jj,i1)))*gs, 1.0e-300);
@@ -129,7 +131,9 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   };
   Real ex, w0, wu;
   VetSegW(ch0*ds, ex, w0, wu);
-  const Real bv = ScPos(acc.Interp(ib)) + bad;
+  const Real bi = acc.Interp(ib);
+  if (bi < 0.0 && ncl != nullptr) {Kokkos::atomic_add(ncl, 1.0);}
+  const Real bv = ScPos(bi) + bad;
   if (ifc != nullptr) {*ifc = bv;}
   const Real qv = acc.Interp(sbt);
   return bv*ex + wu*qv + w0*s0;
@@ -187,7 +191,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0) {
+                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0,
+                 Real *ncl = nullptr) {
   // jump: S one shell further upwind (iuu) / downstream (idd); -1 where none
   const bool hu2 = (spl && spe == 2 && typ == 1 && iuu != iu);
   const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))*gs

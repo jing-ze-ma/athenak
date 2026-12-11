@@ -518,9 +518,14 @@ void RadiationVet::ScOvTable() {
   }
   DvceArray1D<int> rd("vet_foot_rd", nkj);
   std::vector<ScOvShell> gs(gf.size());
+  double nfk[2] = {0.0, 0.0};   // (facets x directions: slopes dropped, narrowed)
   for (int d = 0; d < n; ++d) {
     const Real v[3] = {dh(d,0), dh(d,1), dh(d,2)};
-    for (size_t i = 0; i < gf.size(); ++i) {H[i].Along(v, gs[i]);}
+    for (size_t i = 0; i < gf.size(); ++i) {
+      H[i].Along(v, gs[i]);
+      nfk[0] += gs[i].nflat;
+      nfk[1] += gs[i].nkap;
+    }
     for (int l = 0; l < ncl; ++l) {
       const int m = m1[l], f = G.oh(m,2), i = gi(f), w = wf[i], C2 = H[i].c2;
       const int r0 = (G.oh(m,1) + w)*C2 + G.oh(m,0) + w;
@@ -650,12 +655,15 @@ void RadiationVet::ScOvTable() {
   Kokkos::realloc(T.v5, std::max(T.nl[0], T.nl[1]), 5);
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> ray_foot = overlap: " << nk
               << " tables (" << (T.lat ? "lattice of" : "the shells' own")
               << " ratios; largest ratio - 1 " << T.lmx - 1.0 << "), " << mib
               << " MiB; cover before scaling " << worst
+              << ", facet slopes dropped " << nfk[0] << " | narrowed " << nfk[1]
+              << " (ranks' shells x directions)"
               << ", work arrays "
               << T.q.size()*8.0/1048576.0 << " MiB, built once in "
               << tbuild.seconds() << " s (inside the first sweep)" << std::endl;

@@ -304,8 +304,9 @@ void ScOvShell::Finish() {
   ScOvFit(g.S, nc, 3);
   ScOvFit(g.bx, nc, 4);
   const int nc_ = nc;
-  Kokkos::parallel_for("vet_ov_cells", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc_),
-  KOKKOS_LAMBDA(const int c) {
+  int nfl = 0, nkp = 0;   // (slopes dropped: map of the wrong sign; narrowed by kap)
+  Kokkos::parallel_reduce("vet_ov_cells", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc_),
+  KOKKOS_LAMBDA(const int c, int &nf, int &nk) {
     OvMom<ScDd> m = {ScDd(0.0), ScDd(0.0), ScDd(0.0)};
     Real b[4] = {9.0, -9.0, 9.0, -9.0};
     const int t0 = g.ps(c), t1 = g.ps(c+1);
@@ -349,7 +350,9 @@ void ScOvShell::Finish() {
     g.fr(c,1) = ok ? -kx/(D*kap) : 0.0;
     g.fr(c,2) = ok ? -jy/(D*kap) : 0.0;
     g.fr(c,3) = ok ? jx/(D*kap) : 0.0;
-  });
+    nf += !ok;
+    nk += (kap > 1.01);
+  }, Kokkos::Sum<int>(nfl), Kokkos::Sum<int>(nkp));
   g.nb = std::min(1024, std::max(8, static_cast<int>(2.0/sqrt(g.cell))));
   const int nt = 2*g.nb*g.nb;
   ScOvFit(g.bs, nt + 1);
@@ -382,6 +385,8 @@ void ScOvShell::Finish() {
   });
   DevExeSpace().fence();
   *this = q;
+  nflat = nfl;
+  nkap = nkp;
 }
 
 //----------------------------------------------------------------------------------------

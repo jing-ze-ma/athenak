@@ -345,8 +345,9 @@
               auto linw = [&](const int c, const int ii) {
                 return ScLerp(csx(m,c,kx0,jw,ii), csx(m,c,kx0+1,jw,ii), ukx);
               };
-              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu));
-              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
+              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu))*gc;
+              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu))*gs;
+              dst = dsx;   // (from the dark wall: memory over dsx)
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
                 iv = ScPos(VetSegSplit(0.0, 0.0, sx, s0, chx*(dsx - dxo), ch0*dxo, spe));
@@ -409,12 +410,12 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
-                               &fc, gc, gs);
+                               &fc, gc, gs, &cnt_(3));
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr, gc, gs);
+                               nullptr, gc, gs, &cnt_(3));
 #endif
             } else {
               // one intensity per (cell, direction), of the pass n_d . r_hat selects;

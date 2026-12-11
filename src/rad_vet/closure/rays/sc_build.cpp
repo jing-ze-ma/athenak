@@ -133,12 +133,21 @@ void RadiationVet::ScPost() {
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);
   // all ranks: the reads beyond the band, clamped and counted (sweep exactness), and the
-  // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta); inputs not finite
-  Real all[3] = {vray_nclamp, vgd_pin_cnt(1), vgd_pin_cnt(2)};
+  // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta); inputs not finite; this
+  // build's diffusion intensities at the inner or cut face clipped at 0 (ScInnerFace)
+  Real all[4] = {vray_nclamp, vgd_pin_cnt(1), vgd_pin_cnt(2), vgd_pin_cnt(3)};
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, all, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, all, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   vgd_nclamp_all = all[0];
+  if (all[3] > 0.0) {
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> rays cycle " << pmy_pack->pmesh->ncycle << ": " << all[3]
+                << " diffusion intensities at the inner / cut face clipped at 0 (all "
+                << "ranks)" << std::endl;
+    }
+    Kokkos::deep_copy(Kokkos::subview(vray_cnt, 3), 0.0);
+  }
   if (all[2] > 0.0) {
     RaysBad(static_cast<int>(vgd_pin_cnt(2)), "chi, E, F, T, beta or S");
   }

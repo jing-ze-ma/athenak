@@ -80,6 +80,7 @@ struct ScOvShell {
   DvceArray1D<int> bs, bl; // bins of the plane: start, cells
   DvceArray1D<int> at;
   int nb = 0;              // bins per side
+  int nflat = 0, nkap = 0; // Finish: cells whose slopes it drops | narrows (kap > 1.01)
   void Finish();
 };
 

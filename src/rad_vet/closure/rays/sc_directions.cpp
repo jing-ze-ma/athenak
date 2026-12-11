@@ -472,7 +472,7 @@ int64_t RadiationVet::RotBlock(const int cyc) const {
 //! \fn Real RadiationVet::RotAlignDt
 //! \brief vet_gd_rotate_align (Mesh::NewTimeStep, after the global min): reach the next
 //! boundary k dt_rot in n = ceil(rem/dt) equal steps, dt' = rem/n >= dt/2.
-//! vet_gd_rotate_stretch = s > 0: n - 1 steps when dt' <= (1 + s) dt.
+//! n - 1 steps when dt' <= 1.02 dt and not above the mesh's dt_cap (dt_retry).
 
 Real RadiationVet::RotAlignDt(const Real time, const Real dt) {
   // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first global dt, recorded as a
@@ -498,7 +498,11 @@ Real RadiationVet::RotAlignDt(const Real time, const Real dt) {
   const double rem = k*vgd_rot_dt - time;
   double n = std::ceil(rem/dt*(1.0 - 1.0e-9));
   if (n > 1.0e6) {return dt;}
-  if (n > 1.0 && rem/(n - 1.0) <= 1.02*dt) n -= 1.0;   // (dt may grow by 2%)
+  // (dt may grow by 2%, not above a dt_retry cap)
+  const double cap = pmy_pack->pmesh->dt_cap;
+  if (n > 1.0 && rem/(n - 1.0) <= 1.02*dt && !(cap > 0.0 && rem/(n - 1.0) > cap)) {
+    n -= 1.0;
+  }
   const Real dtn = static_cast<Real>(rem/std::max(n, 1.0));
   if (dtn < dt) {vgd_rot_nalign += 1.0;}
   return dtn;

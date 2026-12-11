@@ -277,7 +277,9 @@ void RadiationVet::ClosureFromSc() {
         hp[b] += ab*nu[b];
         for (int c = 0; c < 3 && kp; ++c) q[kb+3*b+c] += ab*mu[c]*nu[b];
       }
-      for (int c = 0; c < 3 && !(nu[0] > 0.0); ++c) q[CLN_KMX+c] += ao*mu[c]*nu[0];
+      for (int c = 0; c < 3 && !x.cub && !(nu[0] > 0.0); ++c) {
+        q[CLN_KMX+c] += ao*mu[c]*nu[0];
+      }
       q[CLN_D11+3] += a*mu[0]*mu[1];
       q[CLN_D11+4] += a*mu[0]*mu[2];
       q[CLN_D11+5] += a*mu[1]*mu[2];
@@ -289,9 +291,6 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_HM+b] = hm[b];
     }
     q[CLN_JR] = q[CLN_J];
-    for (int c = 0; c < 3; ++c) {
-      q[CLN_KMX+c] = (q[CLN_J] > 0.0) ? q[CLN_KMX+c]/q[CLN_J] : 0.0;
-    }
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
     for (int c = 0; c < 4 && slb; ++c) {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
