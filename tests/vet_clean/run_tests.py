@@ -1777,14 +1777,15 @@ def t_shell_force_cs(c):
 def t_bath_uniform(c):
     """a uniform field in equilibrium with the baths of both x1 ends stays uniform, sp and
     cubed sphere with a fixed ray set: max |E - 1| over every cycle's dump (the moment
-    solve's incoming flux is the ray set's own half-range sum, ScHalfSum)."""
+    solve's incoming flux is the ray set's own half-range sum, ScHalfSum); sp: a band
+    without clamped reads near the poles (vet_gd_band_colat 5: a clamped read stops)."""
     cs = {'mesh/use_spherical_polar': 'false', 'mesh/use_polar_boundary': 'false',
           'mesh/use_cubed_sphere': 'true', 'mesh/nx3': 16}
     for x in ('x2', 'x3'):
         cs.update({'mesh/%smin' % x: -1.0, 'mesh/%smax' % x: 1.0,
                    'mesh/i%s_bc' % x: 'panel', 'mesh/o%s_bc' % x: 'panel'})
     out = {}
-    for g, o in (('sp', {}), ('cs', cs)):
+    for g, o in (('sp', {'rad_vet/vet_gd_band_colat': 5}), ('cs', cs)):
         fs = vett.bins(c.run('bath_uniform.athinput', g, o), 'vet')
         e = [max(float(np.abs(x['vet_e'] - 1.0).max()) for _, x in vett.read_blocks(f))
              for f in fs]
