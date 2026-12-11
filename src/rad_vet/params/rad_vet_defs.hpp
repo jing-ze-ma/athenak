@@ -325,6 +325,7 @@ struct SolvePass {
   bool clos = false, opr = false;   // this pass takes a new closure, new opacities
   bool lp = false;             // implicit_lin_maxit: the linear solve ended at its cap
   int nit = 0, nit_sum = 0, nsolve = 0, nneg = 0;
+  int ncap = 0;                // restarts of linear solves at their cap (PassSolve)
   std::array<int, 2> nfirst = {0, 0};
   Real tol_nl = 0.0, trel = 0.0;    // tolerance of the changes
   Real de = 0.0, dv = 0.0;     // the pass's changes of E and v, the ones before

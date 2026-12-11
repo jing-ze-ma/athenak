@@ -671,6 +671,7 @@ class RadiationVet {
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
+  std::array<Real, 2> cln_capr{};   // |r| and tol of the last solve at solver_maxit
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
   DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)

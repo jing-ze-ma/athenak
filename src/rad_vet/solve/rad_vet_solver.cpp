@@ -837,6 +837,7 @@ int RadiationVet::SolveBiCGStab() {
     if (conv(sr, rr, rmx, tol) && done(it)) return it;
     if (omega == 0.0 && !restart(it)) return -it;
   }
+  cln_capr = {std::sqrt(rr), tol};   // (for the cap warning of PassSolve)
   return -cln_maxit;
 }
 

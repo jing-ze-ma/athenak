@@ -823,6 +823,12 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
   // the cells light crosses in dt, the cap does not; at most newton_maxit restarts
   for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
+    if (p.ncap++ == 0 && global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
+                  "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d "
+                  "restarts)\n", pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit,
+                  cln_capr[0], cln_capr[1], cln_maxnl - 1);
+    }
     n = SolveBiCGStab();
     p.nit = (n < 0) ? n - r*cln_maxit : n + r*cln_maxit;
   }
@@ -987,9 +993,10 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
   }
   if (global_variable::my_rank == 0) {
     std::printf("CLEAN cycle %d t2s %d it %d (sum %d) pos 0 mark 0 all 0 neg %d "
-                "r1 %d r2 %d first %d %d guard %d solves %d\n",
+                "r1 %d r2 %d first %d %d guard %d solves %d caps %d\n",
                 pmy_pack->pmesh->ncycle, t2_solve, p.nit, p.nit_sum, p.nneg, cln_nr1,
-                cln_nr2, p.nfirst[0], p.nfirst[1], cln_nguard, p.nsolve);
+                cln_nr2, p.nfirst[0], p.nfirst[1], cln_nguard, p.nsolve,
+                p.ncap);
   }
   if (cln_mclc.extent_int(0) == 1) {   // last pass's face momentum terms at the cap
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_mclc);
