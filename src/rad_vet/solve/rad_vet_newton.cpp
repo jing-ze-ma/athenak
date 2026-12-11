@@ -13,8 +13,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string>
 #include <utility>
 
 #include "athena.hpp"
@@ -596,6 +598,10 @@ int RadiationVet::CountUnrealizable() {
       const Real ed = (f > 0.0) ? el : er;
       const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
       if (r2) q2 += 1.0;
+      // the memory's kappa at its cap c in the last pass (MemoryUpwind)
+      const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
+      const Real eu = x.w(m,CLW_EK,k-(fv > 0.0)*dk,j-(fv > 0.0)*dj,i-(fv > 0.0)*di);
+      if (fv != 0.0 && !(fabs(fv) <= x.c*eu)) ClampCount(x.ccnt, VET_CC_KM);
     }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
     n1 += r1;
     n2 += r2;
@@ -659,8 +665,12 @@ void RadiationVet::FaceBracket() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
       // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
-      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(x.fc[dir](m,CLF_HP,k,j,i), 0.0), 1.0);
-      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(x.fc[dir](m,CLF_HM,k,j,i), 0.0), -1.0);
+      const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
+      if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
+        ClampCount(x.ccnt, VET_CC_H);
+      }
+      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
+      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
@@ -694,6 +704,7 @@ void RadiationVet::FaceBracket() {
       const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
       const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
       const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
+      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
     });
@@ -987,6 +998,26 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
           "CLEAN MCAP cycle %d t2s %d: %.0f face momentum terms at the cap h chi_f "
           "E in the last pass\n", pmy_pack->pmesh->ncycle, t2_solve, n);
     }
+  }
+  // the silent clamps since the last report (VET_CC_*): rhs cells x passes, faces x
+  // brackets, the memory's faces at this solve's end, opacity evaluations (with ghosts)
+  if (cln_ccnt.extent_int(0) == VET_CC_N) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, h.data(), VET_CC_N, MPI_ATHENA_REAL, MPI_SUM,
+                  MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN CLAMP cycle %d t2s %d: y|E %.0f sb %.0f h+- %.0f g+- %.0f kmem "
+                  "%.0f opac table %.0f nan %.0f eint %.0f kappa_e %.0f\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, h(0), h(1), h(2), h(3), h(4), h(5),
+                  h(6), h(7), h(8));
+    }
+    if (h(VET_CC_NAN) > 0.0) {   // (no silent fallback: the table's corner opacity)
+      RadVetFatal("opacity table read with T or rho not finite in " +
+                  std::to_string(static_cast<int64_t>(h(VET_CC_NAN))) + " evaluations");
+    }
+    Kokkos::deep_copy(DevExeSpace(), cln_ccnt, 0.0);
   }
 }
 

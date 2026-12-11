@@ -234,6 +234,8 @@ SolveArgs RadiationVet::MakeArgs() {
     Kokkos::deep_copy(cln_lidx, h);
   }
   x.lidx = cln_lidx;
+  if (cln_ccnt.extent_int(0) != VET_CC_N) Kokkos::realloc(cln_ccnt, VET_CC_N);
+  x.ccnt = otab.cnt = cln_ccnt;
   const int bc[6] = {ibc_x1min, ibc_x1max, ibc_x2min, ibc_x2max, ibc_x3min, ibc_x3max};
   // an outflow face is the open one without an entering bath
   for (int s = 0; s < 6; ++s) {

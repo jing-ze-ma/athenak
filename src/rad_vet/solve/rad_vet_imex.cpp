@@ -351,6 +351,7 @@ void RadiationVet::Time2Stash() {
   marena_k2live = false;   // (a retried cycle)
   FluxMemoryKeep(true);
   RayHistory(true);
+  cln_rk.frs = cln_fref_set;
 }
 
 //----------------------------------------------------------------------------------------
@@ -441,6 +442,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
   }
   FluxMemoryKeep(false);
   RayHistory(false);
+  // force_reference = clean: a reference the discarded stage 1 set is taken again
+  if (force_ref == VET_FREF_CLEAN) cln_fref_set = cln_rk.frs;
   HrTdRedo();
   vray_bft = -1.0;   // (VetRayBeta again, of the redo's gas)
   cln_lzp = cln_lzr[4] = 0.0;   // (the L_z ledger: the failed stages' pending, LzBook)

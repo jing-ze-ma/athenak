@@ -590,6 +590,7 @@ class RadiationVet {
     Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
     int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
     bool rok = false, rfix = false, rhist = false, k1ok = false;
+    bool frs = false;   // cln_fref_set at the stage-loop start (Time2Stash)
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
@@ -681,6 +682,7 @@ class RadiationVet {
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
+  int cln_dbgnan = -1;          // dbg_nan (test): the cycle of the opacity's NaN T
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_foar = false;        // face_average = depth: chi of the x1 faces
@@ -706,6 +708,7 @@ class RadiationVet {
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   bool cln_latwb = false;   // flux_balance_lat
   DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
+  DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   int cln_xdfz = 0;         // face_xdonor_freeze
   bool cln_xdh = false;     // its hold in this pass
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's

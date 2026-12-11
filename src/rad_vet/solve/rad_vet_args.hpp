@@ -315,11 +315,12 @@ struct SolveArgs {
   bool mcl;                    // face momentum term capped at h chi_f E (realisable)
   DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
   DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
-  bool fa;                     // store the faces' momentum terms (CLF_PT, FaceDrag)
+  DvceArray1D<Real> ccnt;      // clamp counts (VET_CC_*, ClampReport)
+  bool fa;                     // the faces' momentum terms in CLF_PT (LayerShare)
   bool fwc;                    // al, ar and the cross factor from CLF_QL
   bool wz = false;             // (HrFaceF: FaceFlux at w = 0)
   DvceArray5D<Real> fcell;     // (the cell F of the iterate, m, 3, k, j, i)
-  DvceArray5D<Real> fray;      // (sph, cs: the rays' flux factor, m, 3, k, j, i)
+  DvceArray5D<Real> fray;      // (the rays' flux factor h+ + h-, m, 3, k, j, i)
   DvceArray5D<Real> op;        // opacities (VET_OP_*)
   int nf;                      // number of flux components (dimensions)
   int is, ie, js, je, ks, ke;

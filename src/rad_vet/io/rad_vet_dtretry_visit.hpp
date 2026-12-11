@@ -316,6 +316,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_lzbook", cln_lzbook);
   v.value("cln_latwb", cln_latwb);
   v.view("cln_mclc", cln_mclc);
+  v.view("cln_ccnt", cln_ccnt);
   v.value("cln_xdfz", cln_xdfz);
   v.value("cln_xdh", cln_xdh);
   v.value("cln_tfix", cln_tfix);
@@ -799,6 +800,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_gdx : const SolveArgs *
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter, kept monotonic)
 //   cln_dbginf : int (one-shot test injection, kept)
+//   cln_dbgnan : int (one-shot test injection, kept)
 //   cln_dbgrej : int (one-shot test injection, kept)
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *

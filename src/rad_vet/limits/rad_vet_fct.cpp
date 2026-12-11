@@ -360,10 +360,12 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   // split, NewTimeStep)
   const bool mw = !pmy_pack->pmesh->multilevel && !pmy_pack->pmesh->layered;
   const Real w1 = MeshBlock0Dx(0), w2 = MeshBlock0Dx(1), w3 = MeshBlock0Dx(2);
-  auto vol = pmy_pack->pcoord->volume;
-  auto ar1 = pmy_pack->pcoord->area.x1f;
-  auto ar2 = pmy_pack->pcoord->area.x2f;
-  auto ar3 = pmy_pack->pcoord->area.x3f;
+  // (the areas and volumes the write-back moved E with, DivW)
+  const SolveArgs xg = MakeArgs();
+  auto vol = xg.vol;
+  auto ar1 = xg.cub ? xg.ae0 : xg.area[0];
+  auto ar2 = xg.area[1];
+  auto ar3 = xg.area[2];
   const bool curv = (cs_geom || sph_geom || pmy_pack->pmesh->cart_str1) &&
                     vol.extent_int(0) > nmb1 &&
                     vol.extent_int(3) > 1 && ar1.extent_int(0) > nmb1;
