@@ -78,6 +78,8 @@ mass_cgs   = 1.0
 time_cgs   = 1.0
 mu                       = 0.6220                 # [IC] ic_m35zams_ideal.txt (build_ic_ideal.py, total-pressure HSE fit); NOT stated in S22
 <hydro>
+wb_ext_ref                  = true                   # COORD 12-11: true in every gated / 09i4 arm (was UNDECIDED 2: false)
+# dfloor_flux_phi           = true                   # UNDECIDED 3 (F16): uncomment only if the final sha has the key, else delete this line
 # block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
 dt_floor_courant           = 0.6                    # USER 11-24 (ZAMSFAST): floor gas does not set dt
 rad_signal_speed_phase     = true                   # USER 11-24 (T9HOT): in-phase trapping weight 1 - exp(-x^2)
@@ -123,13 +125,12 @@ dfloor_flux_pass           = 1                      # default (named by PRODC)
 eos_radiation              = 0                      # default (named by PRODC)
 <rad_vet>
 advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
-ray_foot                    = overlap                # star version 09i4 (COORD 12-11, AUDITF3)
-closure_c1_line             = false                  # star version 09i4 (COORD 12-11, AUDITF3)
-face_surface                = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_donor_both             = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-lz_return                   = ring                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_average                = depth                  # TBD: USER decides after WAVELIN; named because face_surface = true needs it (FATAL otherwise)
-face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
+face_average                = depth                  # FINAL 12-10: x1 opacity, lateral pressure and ray flux by depth (was face_opacity_x1 = arithmetic)
+ray_foot                    = overlap                # star version 09i4 (COORD 12-11)
+closure_c1_line             = false                  # star version 09i4 (COORD 12-11)
+face_surface                = true                   # star version 09i4 (COORD 12-11)
+face_donor_both             = true                   # star version 09i4 (COORD 12-11)
+lz_return                   = ring                   # USER 12-11: the local return (was PROVISIONAL star)
 verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
 # block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
 solver_mg_levels            = 2                                                                          # USER 11-24: mg 2 for all stars (reverses mg 4)
@@ -173,7 +174,7 @@ newton_conv_max = 1e-7   # INTEGC4 C-trunk swap (was: 1.0e-5)
 face_xdonor_freeze          = 4                                                                          # CALSMOKE IA9 key (NOTE 23c)
 newton_conv                 = budget                                                                     # UNISET IA9 (all three stars)
 newton_maxit                = 200                                                                        # UNISET IA9 (all three stars)
-ray_cut_r                   = 0.003                                                                      # default (USER rule 12-10: every deck 0.003; was 0.01, AUDITF3 12-11)
+ray_cut_r                   = 0.003                  # USER rule 12-10: the default in every deck (was 0.01, UNISET IA9)
 ring_fuse                   = true                                                                       # UNISET IA9 (all three stars)
 ring                        = off                                                                        # rotation OFF (USER): live FATALs without rotating rays (UNISET fix 08:15)
 clean_stag_fwb              = false                                                                      # UNISET IA9 (all three stars)
@@ -255,7 +256,6 @@ star_seed_lmin       = 16                                                       
 star_seed_lmax       = 64                                                                             # default (named by PRODC)
 <output1>
 file_type = hst
-dt = 0
 dcycle = 1
 data_format = %24.16e
 

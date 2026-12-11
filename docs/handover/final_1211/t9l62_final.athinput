@@ -56,6 +56,8 @@ time_cgs = 1.0
 mu = 0.674
 
 <hydro>
+wb_ext_ref                  = true                   # COORD 12-11: true in every gated / 09i4 arm (was UNDECIDED 2: false)
+# dfloor_flux_phi           = true                   # UNDECIDED 3 (F16): uncomment only if the final sha has the key, else delete this line
 # block written by PRODC mkdeck.py from t9l62.00002.rst: every key the run read, defaults named
 eos                        = general                
 gamma                      = 1.6666666666666667     
@@ -101,13 +103,12 @@ reconstruct                = plm                    # default (named by PRODC)
 eos_radiation              = 0                      # default (named by PRODC)
 <rad_vet>
 advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
-ray_foot                    = overlap                # star version 09i4 (COORD 12-11, AUDITF3)
-closure_c1_line             = false                  # star version 09i4 (COORD 12-11, AUDITF3)
-face_surface                = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_donor_both             = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-lz_return                   = ring                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_average                = depth                  # TBD: USER decides after WAVELIN; named because face_surface = true needs it (FATAL otherwise)
-face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
+face_average                = depth                  # FINAL 12-10: x1 opacity, lateral pressure and ray flux by depth (was face_opacity_x1 = arithmetic)
+ray_foot                    = overlap                # star version 09i4 (COORD 12-11)
+closure_c1_line             = false                  # star version 09i4 (COORD 12-11)
+face_surface                = true                   # star version 09i4 (COORD 12-11)
+face_donor_both             = true                   # star version 09i4 (COORD 12-11)
+lz_return                   = ring                   # USER 12-11: the local return (was PROVISIONAL star)
 # block written by PRODC mkdeck.py from t9l62.00002.rst: every key the run read, defaults named
 floorcap_v                 = 3e7                                                                        
 floorcap_rho               = 1e-14                                                                      

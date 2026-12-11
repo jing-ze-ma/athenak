@@ -1,60 +1,63 @@
-# final_1211: the final_1209 decks with the star version's keys named (AUDITF3 for COORD, 2026-12-11)
+# final_1211: the gated final decks with the star version's keys (AUDITF3 for COORD, 2026-12-11)
 
-These are copies of `final_1209/*.athinput` and `final_1209/f11/m35mms_f11.athinput`.
+## Base
 
-## Changes in every deck
+The base is the gated decks of 12-09: `stag2/advface/final/new/{bsg_n2,m35mms,m35zams,t9l62}_final.athinput` (ADVFACE mk.py, LZGATE e051223e2 gate).
 
-**ray_cut_r.** `m35zams_final.athinput:170` changed from 0.01 to 0.003 (USER rule 12-10: every deck uses the default). The other five decks already named 0.003. In the bsg decks it sits in `<rad_m1>`, an alias of `<rad_vet>`.
+This set replaces the first final_1211 (copies of final_1209). It has no bsg_final and no m35mms_f11, because the gated set has neither.
 
-**Lines added after `advect_face = hydro` in `<rad_vet>`** (the 09i4 star version, COORD 12-11):
+## Changes against the gated decks
 
-```
-ray_foot                    = overlap
-closure_c1_line             = false
-face_surface                = true
-face_donor_both             = true
-lz_return                   = ring      # the local return (default; USER 12-09 rule)
-face_average                = depth     # TBD: USER decides after WAVELIN
-```
+Every deck gets these changes; ray_cut_r applies only to m35zams.
 
-**face_average is TBD but has to be named.** On 7710ad170, `face_surface = true` is FATAL unless `face_average = depth` (rad_vet_params.cpp:559-562). So the placeholder cannot stay commented out while face_surface is on.
-- If the USER picks split, then face_surface and face_donor_both must go as well.
-- `face_opacity_x1 = arithmetic` stays. It equals depth's x1 form, and the code allows it beside `face_average = depth`.
+| key | gated | final_1211 | why |
+|---|---|---|---|
+| rad_vet/ray_foot | not named (corners) | overlap | 09i4 star version |
+| rad_vet/closure_c1_line | not named (true) | false | 09i4 |
+| rad_vet/face_surface | not named (false) | true | 09i4 |
+| rad_vet/face_donor_both | not named (false) | true | 09i4 |
+| rad_vet/face_average | depth | depth | unchanged; USER 12-11 confirmed |
+| rad_vet/lz_return | star (PROVISIONAL) | ring | USER 12-11: the local return |
+| hydro/wb_ext_ref | false (UNDECIDED 2) | true | COORD 12-11: true in every gated / 09i4 arm |
+| rad_vet/ray_cut_r (m35zams only) | 0.01 | 0.003 | USER rule 12-10 |
 
-## Against the decks Caltech ran with these keys (09i4 / 09i14)
+## Against the decks Caltech ran with the star keys
 
-**t9l62 vs 09i14 t9F** (`caltech_results/FRESH_1210/deck.athinput` plus 5 keys on the command line):
-- Two lines more: `face_opacity_x1 = arithmetic` and `lz_return = ring`.
-- Both are what t9F already ran: depth's x1 form, and the default.
-- Same physics.
+Keys are compared after normalising <rad_m1> to <rad_vet>. Outputs and comments are ignored.
 
-**m35zams vs 09i4 zC** (req_sse command Z: final_1209 deck without its advect_face and face_opacity_x1 lines, + `advect_face=hydro hydro/wb_ext_ref=true rad_vet/lz_return=star newton_conv_max=1e-7 face_average=depth` + FS, C8, OV, RC). Differs in:
-- `hydro/wb_ext_ref`: zC true, here not named (default false).
-- `lz_return`: zC star, here ring.
+**t9l62 vs 09i14 t9F** (`caltech_results/FRESH_1210/deck.athinput` + the 5 keys):
+- `hydro/wb_ext_ref`: t9F not named (false); here true.
+- `lz_return`: t9F not named (ring); here ring, the same.
 
-**bsg_final / bsg_n2_final vs 09i4 bC** (`bsg_evolved_1210/bsg_evolved.athinput`, a restart of the 11-24 prod rst). These are different set-ups, not one key:
+**m35zams vs 09i4 zC** (req_sse command Z + FS, C8, OV, RC):
+- `lz_return`: zC star; here ring.
+- Nothing else differs.
 
-| key | bsg_final | bC |
+**bsg_n2 vs 09i4 bC** (`bsg_evolved_1210/bsg_evolved.athinput`, a restart of the 11-24 prod rst): a different set-up, with about 80 key lines that differ. The main ones:
+
+| key | bsg_n2 here | bC |
 |---|---|---|
-| grid | layer_f 2:1:2 layers, 64^3 blocks | merge_lat_* groups |
-| hydro/fofc | false | true |
-| hydro/dt_floor_courant | 0 | 0.6 |
-| hydro/vceil | 1e8 | 3e8 |
-| hydro/wb_ext_ref | not named (false) | true |
-| rad_vet/lz_return | ring | star |
-| floorcap_lz, floorcap_lz_spin, floorcap_rho, floorcap_v | not named | named |
+| grid | layer_f 2:1:2 | merge_lat_* |
+| fofc | false | true |
+| dt_floor_courant | 0 | 0.6 |
+| vceil | 1e8 | 3e8 |
+| dfloor | 1e-16 | 6.15e-14 |
+| pfloor | 1e-12 | 8.9e-3 |
+| floorcap_lz* | not named | named |
 | implicit_enthalpy | not named | plm |
-| star_bc_outer | star_bc_names = 2 | outflow |
-| star_bc_outer_r2 | false | true |
-| IC keys | star_ic_linhao_* | star_ic_profile_* (+ seed_group true) |
+| lz_return | ring | star |
 | verbose | 1 | 2 |
 
-bsg_final's own IC and boundary keys are those of the fresh prod deck. No run with the 09i4 keys exists on bsg_final's layered set-up.
+bC also carries the old scheme-name keys and bsg_evolved's own IC and boundary keys. No 09i4-key run exists on the layered bsg_n2 set-up.
 
-**bsg_n2_final vs bsg_final:** only the seed (`star_ic_linhao_amp` 0, `star_seed` 0.001, `star_seed_band` n2).
+**m35mms:** no 09i4 run.
 
-**m35mms_final / m35mms_f11:** no 09i4 run.
+## Against final_1209
 
-## Decision for COORD / USER
+final_1209 is the older set.
+- t9l62, m35mms, m35zams: final_1209 named `face_opacity_x1 = arithmetic`, not `face_average = depth`, and had no lz_return or wb_ext_ref line. m35zams also had `ray_cut_r = 0.01`.
+- bsg_n2 also differs in hydro dfloor (6.15e-14 → 1e-16), pfloor (8.9e-3 → 1e-12) and wb_cache_every, in the cs_seam/cs_vertex mesh keys, and in star_ic_rad_gas/star_ic_rad_hse/user_bcs. Those keys belong to final_1209; the gated deck drops them.
 
-`hydro/wb_ext_ref` was true in every 09i4 arm that named the star version (bC, zC), but no final deck names it. If true is meant, it has to be added.
+## Start check
+
+All four decks: 2 cycles on bse CPU, with the lateral mesh reduced on the command line. Results are in AUDITF3's report: rc, CLEAN WARNING count, never-read count, and the PAR_DUMP lines of the scheme keys.

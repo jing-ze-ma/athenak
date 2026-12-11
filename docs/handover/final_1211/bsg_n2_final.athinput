@@ -73,9 +73,6 @@ f_stretch_r_p_xa = 0.1875                    # = face 48/256 = 35 Rsun (his refi
 f_stretch_r_p_xb = 0.6875                    # = face 176/256 = 55 Rsun
 f_stretch_r_p_w = 1.0e-12                    # sharp edges: every face equals his piecewise-uniform faces to < 1e-10 Rsun
 layout_invariant = true   # FRESHPREP
-cs_seam_blockend = extend   # FRESHPREP
-cs_vertex_3cell = true   # FRESHPREP
-cs_seam_rho_guard = 4   # FRESHPREP
 layer_f = 2:1:2   # PRODC
 layer_rows = 1:2:1   # PRODC
 layer_x1 = 2.43495e12:4.52205e12   # PRODC
@@ -101,6 +98,8 @@ mass_cgs   = 1.0
 time_cgs   = 1.0
 mu = 0.62   # FRESHPREP
 <hydro>
+wb_ext_ref                  = true                   # COORD 12-11: true in every gated / 09i4 arm (was UNDECIDED 2: false)
+# dfloor_flux_phi           = true                   # UNDECIDED 3 (F16): uncomment only if the final sha has the key, else delete this line
 # block written by PRODC mkdeck.py from bsg3d.00002.rst: every key the run read, defaults named
 floor_pay_skip             = true                   
 dfloor_flux_limit          = true                   
@@ -116,8 +115,8 @@ rsolver                    = hllc                   # paper: HLLC
 fofc                       = false                  # USER 11-06: as Linhao (no FOFC)
 etotgrav                   = true                   # FRESHPREP
 wellbalance_dynamic        = true                   # FRESHPREP
-dfloor                     = 6.15245e-14            # FRESHPREP
-pfloor                     = 8.9014e-3              # his: 1e-12 x rho_unit c_s,unit^2
+dfloor                     = 1.0e-16                 # USER 12-09: was 6.15245e-14 (his); floor test c94: loss at tau 1 5 % of g -> 1e-4 g
+pfloor                     = 1.0e-12                 # USER 12-09: was 8.9014e-3 (his)
 dfloor_keep_velocity       = true                   
 vceil                      = 1.0e8                  
 wall_wb_onesided           = true                   # FRESHPREP
@@ -126,7 +125,6 @@ general_eos                = gamma                  # FRESHPREP
 tfloor                     = 134104228155.32465     # FRESHPREP
 wb_x1                      = true                   # FRESHPREP
 wb_option                  = polytropic             # FRESHPREP
-wb_cache_every             = 0                      # FRESHPREP
 wb_rmax                    = 4.231839e+12           # FRESHPREP
 floor_from_ekin            = true                   # default (named by PRODC)
 efloor_from_ekin           = 0                      # default (named by PRODC)
@@ -221,13 +219,12 @@ implicit_ebath_x1max        = 0                                                 
 ray_cut_r                   = 0.003                                                                      # default (named by PRODC)
 <rad_vet>
 advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
-ray_foot                    = overlap                # star version 09i4 (COORD 12-11, AUDITF3)
-closure_c1_line             = false                  # star version 09i4 (COORD 12-11, AUDITF3)
-face_surface                = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_donor_both             = true                   # star version 09i4 (COORD 12-11, AUDITF3)
-lz_return                   = ring                   # star version 09i4 (COORD 12-11, AUDITF3)
-face_average                = depth                  # TBD: USER decides after WAVELIN; named because face_surface = true needs it (FATAL otherwise)
-face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
+face_average                = depth                  # FINAL 12-10: x1 opacity, lateral pressure and ray flux by depth (was face_opacity_x1 = arithmetic)
+ray_foot                    = overlap                # star version 09i4 (COORD 12-11)
+closure_c1_line             = false                  # star version 09i4 (COORD 12-11)
+face_surface                = true                   # star version 09i4 (COORD 12-11)
+face_donor_both             = true                   # star version 09i4 (COORD 12-11)
+lz_return                   = ring                   # USER 12-11: the local return (was PROVISIONAL star)
 verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
 
 <problem>
@@ -242,12 +239,9 @@ star_ic_linhao_rng         = 0                                                  
 star_ic_linhao_gconst      = 6.67408e-8                                                                   # Athena++ Constants::grav_const_cgs (his g(rmax) = G M_rmax / rmax^2)
 star_ic_linhao_gext        = invsq                                                                        # [USER 11-04] atmosphere above rmax hydrostatic in GM/r^2 (his cpp:429 r^+2 = r2)
 star_bc_linhao             = false                                                                        # FRESHPREP
-star_ic_rad_gas            = column                                                                       # ORIGINAL IC
-star_ic_rad_hse            = false                                                                        # ORIGINAL IC
 star_ic_rad                = file                                                                         # ORIGINAL IC (fresh default sph1d)
 star_ic_eint_from_t        = false                                                                        # ORIGINAL IC (PIN defaults-1009)
 user_srcs                  = true                                                                         
-user_bcs                   = true                                                                         
 user_hist                  = true                                                                         
 star_gm                    = 2.62502e27                                                                   # FRESHPREP
 star_gravity               = wb                                                                           # FRESHPREP
@@ -291,7 +285,6 @@ star_seed_signs            = positive                                           
 star_seed_kdist            = box                                                                          # default (named by PRODC)
 <output1>
 file_type   = hst
-dt = 0   # PRODC (was: 1000.0)
 data_format = %24.16e
 dcycle = 1   # FRESHPREP
 <output2>
