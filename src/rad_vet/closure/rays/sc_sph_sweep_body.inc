@@ -265,6 +265,7 @@
             }
             // stencil and field reads of the shared upwind core
             const ScSt4 st4{k0, k1, j0, j1, uj, uk};
+            ScLabMemo lab;   // (each stencil cell's ln Gamma once)
             auto fC = [&](const int c, int kk, int jj, const int ii) -> Real {
 #if VET_VGD_BODY_MIR
               // slab, beyond a vacuum x2 (x3) face (flag 8 + 1 (x2) + 2 (x3)): the edge
@@ -273,7 +274,7 @@
               if (wf >= 8 && (wf & 1)) {jj = (jj < wb) ? wb : (wb + nx2b - 1);}
               if (wf >= 8 && (wf & 2)) {kk = (kk < wb) ? wb : (wb + nx3b - 1);}
 #endif
-              return ScLab(csx, dop_, c, m, kk, jj, ii, nx, ny, nz);
+              return lab(csx, dop_, c, m, kk, jj, ii, nx, ny, nz);
             };
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;

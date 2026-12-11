@@ -65,8 +65,9 @@
         Real iv;
         // stencil and field reads of the shared upwind core
         const ScCsA acc{st};
+        ScLabMemo lab;   // (each stencil cell's ln Gamma once)
         auto fC = [&](const int c, const int kk, const int jj, const int ii) -> Real {
-          return ScLab(cv, dop_, c, m, kk, jj, ii, nx, ny, nz);
+          return lab(cv, dop_, c, m, kk, jj, ii, nx, ny, nz);
         };
         if (top) {
           // (a reflecting top: the mirrored inflow ScTopMirror put above the top shell)

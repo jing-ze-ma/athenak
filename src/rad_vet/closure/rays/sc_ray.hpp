@@ -114,6 +114,30 @@ Real ScLab(const V &cv, const bool on, const int c, const int m, const int k, co
   return cv(m,c,k,j,i) + ((c == 0) ? lg : -4.0*lg);
 }
 
+// ScLab for one reader-direction: the first 4 cells' ln Gamma kept (its stencil is read
+// for ln chi and ln S), each made once; the same expression as ScLab (bitwise)
+struct ScLabMemo {
+  int n = 0, q[4][3];
+  Real lg[4];
+  template <typename V>
+  KOKKOS_INLINE_FUNCTION
+  Real operator()(const V &cv, const bool on, const int c, const int m, const int k,
+                  const int j, const int i, const Real nx, const Real ny, const Real nz) {
+    if (!on) {return cv(m,c,k,j,i);}
+    int e = 0;
+    while (e < n && !(q[e][0] == k && q[e][1] == j && q[e][2] == i)) {++e;}
+    const Real g = (e < n) ? lg[e] : ScLnGam(nx, ny, nz, cv(m,2,k,j,i), cv(m,3,k,j,i),
+                                             cv(m,4,k,j,i));
+    if (e == n && n < 4) {
+      q[n][0] = k;
+      q[n][1] = j;
+      q[n][2] = i;
+      lg[n++] = g;
+    }
+    return cv(m,c,k,j,i) + ((c == 0) ? g : -4.0*g);
+  }
+};
+
 //----------------------------------------------------------------------------------------
 //! \fn ScTopInflow
 //! \brief inflow at the top face: extrapolated S (vacuum) or attenuated bath intensity;
