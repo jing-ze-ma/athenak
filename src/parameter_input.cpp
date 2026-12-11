@@ -559,6 +559,16 @@ bool ParameterInput::DoesParameterExist(std::string block, std::string name) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int ParameterInput::ParameterOrigin(std::string block, std::string name)
+//  \brief where the current value came from (kOrigin*), -1 if the parameter is absent
+
+int ParameterInput::ParameterOrigin(std::string block, std::string name) {
+  InputBlock *pb = GetPtrToBlock(block);
+  InputLine *pl = (pb == nullptr) ? nullptr : pb->GetPtrToLine(name);
+  return (pl == nullptr) ? -1 : pl->origin;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool ParameterInput::IsParameterDefaulted(std::string block, std::string name)
 //  \brief true when the parameter is present ONLY because a GetOrAdd* call added its
 //  default, rather than because the input file or the command line set it.

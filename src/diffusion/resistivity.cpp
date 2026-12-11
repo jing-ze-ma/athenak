@@ -260,6 +260,13 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
         if (pin->DoesParameterExist("mhd","ad_mion_amu")) {
           ad_mion_amu = pin->GetReal("mhd","ad_mion_amu");
         }
+        if (global_variable::my_rank == 0 && ad_mion_amu > 0.0 &&
+            pin->ParameterOrigin("mhd","ad_mion_amu") == ParameterInput::kOriginRestart) {
+          std::cout << "CLEAN WARNING restart: <mhd>/ad_mion_amu = " << ad_mion_amu
+                    << " comes from the restart file only (the former default), not from "
+                    << "the input file or the command line: the fixed ion mass stays on. "
+                    << "Name <mhd>/ad_mion_amu = 0 for the EOS ion mass" << std::endl;
+        }
         if (global_variable::my_rank == 0 && ad_mion_amu > 0.0) {
           std::cout << "<mhd>/ambipolar = eos: ion mass <mhd>/ad_mion_amu = "
                     << ad_mion_amu << " amu (override)" << std::endl;

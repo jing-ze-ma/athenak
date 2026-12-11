@@ -102,6 +102,7 @@ class ParameterInput {
   bool DoesBlockExist(std::string name);
   bool DoesParameterExist(std::string block, std::string name);
   bool IsParameterDefaulted(std::string block, std::string name);
+  int ParameterOrigin(std::string block, std::string name);   // kOrigin*, -1 if absent
   //! comment stamped on parameters that a GetOrAdd* call added; the marker that lets
   //! IsParameterDefaulted() tell an invented value from a chosen one across a restart.
   static constexpr const char *default_comment = "# Default value added at run time";
