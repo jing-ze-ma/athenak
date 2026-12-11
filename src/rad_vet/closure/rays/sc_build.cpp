@@ -149,15 +149,18 @@ void RadiationVet::ScPost() {
   }
   // the band is capped at the block size: a read beyond it is clamped (inexact).
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with
-  // margin, not an exact reach), and with the overlap foot
-  if ((vgd_capped || vgd_csg || vgd_foot) && vgd_nclamp_all > vgd_nclamp_seen) {
+  // margin, not an exact reach), with the overlap foot and on the full sphere (a depth
+  // set for vet_gd_band_colat)
+  if ((vgd_capped || vgd_csg || vgd_foot || vgd_pol) &&
+      vgd_nclamp_all > vgd_nclamp_seen) {
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd: " << (vgd_nclamp_all - vgd_nclamp_seen)
                 << " lateral reads were CLAMPED to the band (all ranks) at cycle "
                 << pmy_pack->pmesh->ncycle << ": the MeshBlocks are smaller than the "
                 << "near-tangent reach, the sweep is not exact" << std::endl;
     }
-    ScFatal("clamped lateral reads (MeshBlocks too small for the reach): use larger "
+    ScFatal(vgd_pol ? "clamped lateral reads near a pole: lower vet_gd_band_colat" :
+            "clamped lateral reads (MeshBlocks too small for the reach): use larger "
             "MeshBlocks");
   }
 }
