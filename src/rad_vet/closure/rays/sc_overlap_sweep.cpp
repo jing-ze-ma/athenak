@@ -98,7 +98,8 @@ struct ScOvSolve {
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
     auto lnG = [&](const int q) {
-      return ScLnGam(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3), p(q,4));
+      return ScLnGamS(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3), p(q,4),
+                      p(q,5));
     };
     Real lg4[4];
     for (int e = 0; dop && e < 4; ++e) {
@@ -244,7 +245,9 @@ void RadiationVet::ScOvGeo() {
   auto mh = Kokkos::create_mirror_view(T.mb);
   for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
   Kokkos::deep_copy(T.mb, mh);
-  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, vgd_cs.extent_int(1));
+  // (with the beta slots: + each cell's ScBetaS)
+  const int ncs = vgd_cs.extent_int(1);
+  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
   Kokkos::realloc(T.o, 2*T.kPl*nmb*nkj, 6);
 }
 
@@ -281,6 +284,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
       p_(c,0) = cs_(m,0,k,j,q);
       p_(c,1) = cs_(m,1,k,j,q);
       for (int v = 2; dop && v < 5; ++v) {p_(c,v) = cs_(m,v,k,j,q);}
+      if (dop) {p_(c,5) = ScBetaS(p_(c,2), p_(c,3), p_(c,4));}
       if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
       if (q < is || q > ie) {return;}
       const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
