@@ -79,7 +79,7 @@ class Ctx:
                         'problem', {})) | {q[8:] for q in over if q.startswith('problem/')}
                         if k.startswith(f + '_')})
             if over.get('mesh/use_grid_stretch_r') == 'false':
-                over = dict({'mesh/f_stretch_r': None}, **over)
+                over = dict(over, **{'mesh/f_stretch_r': None})
             if over.get('problem/radwave_eig') == 'false':
                 over = dict({'problem/radwave_eig_%s_%s' % (q, p): None for q in 'eftv'
                              for p in ('re', 'im')}, **over)
