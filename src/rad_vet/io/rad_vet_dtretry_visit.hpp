@@ -800,6 +800,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_gdx : const SolveArgs *
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter, kept monotonic)
 //   cln_dbginf : int (one-shot test injection, kept)
+//   cln_dbgnan : int (one-shot test injection, kept)
 //   cln_dbgrej : int (one-shot test injection, kept)
 //   pin_rcut_ : ParameterInput *
 //   cln_lzpin : ParameterInput *

@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 
 #include "athena.hpp"
 #include "tasklist/task_list.hpp"
@@ -105,6 +106,7 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
   // copy the tables (held by value) into the closure instead of capturing this
   VetOpacTab ot = otab;
   const bool osc = vscat;   // vet_scatter: rho kappa_e -> opac(VET_OP_S)
+  const bool dnan = (cln_dbgnan == pmy_pack->pmesh->ncycle);   // (dbg_nan)
   if (ot.scat == 2 && !eos.tbl.active) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/vet_scatter_kappa_e = eos needs a general (tabulated) "
@@ -129,6 +131,7 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
       if (mhd) eint -= emag_(m,k,j,i);
       if (!(eint > 0.0)) ClampCount(ot.cnt, VET_CC_EI);
       t = eos.Temperature(d, fmax(eint, 0.0));
+      if (dnan && k + j + i == 0) t = std::numeric_limits<Real>::quiet_NaN();
     }
     Real op, oe, of, os;
     VetCellOpacities(otype, ot, eos, d, t, kp, ke, kf, ks, rref, tref, aa, bb, op, oe, of,

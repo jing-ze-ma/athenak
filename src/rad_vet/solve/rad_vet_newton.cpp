@@ -13,8 +13,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string>
 #include <utility>
 
 #include "athena.hpp"
@@ -1010,6 +1012,10 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
                   "%.0f opac table %.0f nan %.0f eint %.0f kappa_e %.0f\n",
                   pmy_pack->pmesh->ncycle, t2_solve, h(0), h(1), h(2), h(3), h(4), h(5),
                   h(6), h(7), h(8));
+    }
+    if (h(VET_CC_NAN) > 0.0) {   // (no silent fallback: the table's corner opacity)
+      RadVetFatal("opacity table read with T or rho not finite in " +
+                  std::to_string(static_cast<int64_t>(h(VET_CC_NAN))) + " evaluations");
     }
     Kokkos::deep_copy(DevExeSpace(), cln_ccnt, 0.0);
   }

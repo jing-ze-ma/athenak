@@ -625,6 +625,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","update_floor_diag")) {
       cln_wbfdg = pin->GetInteger("rad_vet","update_floor_diag");
     }
+    // dbg_nan C (read when named): the opacity task of cycle C reads the table at a NaN T
+    // in each MeshBlock's first cell (tests the FATAL of a non-finite read)
+    if (pin->DoesParameterExist("rad_vet","dbg_nan")) {
+      cln_dbgnan = pin->GetInteger("rad_vet","dbg_nan");
+    }
     // dbg_inf C (read when named): the first stage-1 write-back of cycle C gives rank
     // 0's first active cell a non-finite E iterate (tests the non-finite rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {

@@ -682,6 +682,7 @@ class RadiationVet {
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
+  int cln_dbgnan = -1;          // dbg_nan (test): the cycle of the opacity's NaN T
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_foar = false;        // face_average = depth: chi of the x1 faces
