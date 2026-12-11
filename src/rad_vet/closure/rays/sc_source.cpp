@@ -131,7 +131,7 @@ void RadiationVet::VetRayInit() {
 //! \brief ghosts of vray_cs, then the ray cut (after VetRaySource's source kernel)
 
 void RadiationVet::VetRaySourceEnd() {
-  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, ScDop() ? vray_cs.extent_int(1) : 2);
+  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));   // (PackAndSendCC: all)
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
   // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
   if (pmy_pack->pmesh->layered) {
