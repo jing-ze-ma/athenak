@@ -196,6 +196,7 @@ void RadiationVet::ScTopMirror() {
   auto vi_ = vgd_i;
   auto iw_ = iw;
   auto xf_ = vgd_x1f;
+  auto mb_ = vgd_mr;   // (cs: the sweep's branch, as ScInnerMirror)
   // the last build's top shell from its copy cln_top (kept in restart files; ring:
   // the set's slot), else the top cell's E. cln_top holds either every direction per
   // cell (older files) or n1 per packed slot
@@ -217,7 +218,7 @@ void RadiationVet::ScTopMirror() {
     Real hp = 0.0, hm = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
-      if (!ScInward(mr)) {
+      if (cub ? !ScInward(mb_(m,k+w,j+w,d)) : !ScInward(mr)) {
         hp += dir_(d,3)*mr*top(d);
       } else {
         hm -= dir_(d,3)*mr*top(mp_(m,k,j,d));
