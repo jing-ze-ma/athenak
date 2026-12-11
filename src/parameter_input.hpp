@@ -43,6 +43,7 @@ struct InputLine {
   bool accessed = false;  // read or probed by the code (Get*, GetOrAdd*, Does*, Set*)
   int origin = 0;         // ParameterInput::kOrigin*: where the current value came from
   std::string def;        // default of the first GetOrAdd* (PrintNonDefault)
+  std::string rst;        // value the restart file stored (MarkAllAsRestart)
 };
 
 //----------------------------------------------------------------------------------------
