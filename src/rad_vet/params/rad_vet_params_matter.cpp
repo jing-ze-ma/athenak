@@ -256,9 +256,11 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   if (pmy_pack->punit != nullptr && global_variable::my_rank == 0) {
     const auto *pu = pmy_pack->punit;
     std::string eblk = pin->DoesBlockExist("mhd") ? "mhd" : "hydro";
-    const bool gen = pin->DoesParameterExist(eblk, "eos") &&
-                     (pin->GetString(eblk, "eos").compare("general") == 0);
-    const Real tu = pu->temperature_cgs()/(gen ? pu->mu() : 1.0);
+    // only the general EOS table works at mu_ref = 1 (EOS_Data::temp_cgs)
+    const bool tab = pin->DoesParameterExist(eblk, "eos") &&
+                     (pin->GetString(eblk, "eos").compare("general") == 0) &&
+                     (pin->GetOrAddString(eblk, "general_eos", "gamma") == "table");
+    const Real tu = pu->temperature_cgs()/(tab ? pu->mu() : 1.0);
     const Real cexp = units::Units::speed_of_light_cgs/pu->velocity_cgs();
     const Real aexp = units::Units::rad_constant_cgs*SQR(SQR(tu))/pu->pressure_cgs();
     const Real dexp = pu->density_cgs();

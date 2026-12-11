@@ -41,8 +41,9 @@ GeneralHydro::GeneralHydro(MeshBlockPack *pp, ParameterInput *pin) :
   }
   eos_data.dens_cgs = pp->punit->density_cgs();
   eos_data.pres_cgs = pp->punit->pressure_cgs();
-  // Units::temperature_cgs() includes <units>/mu; the general EOS carries its own mu,
-  // so the temperature scale uses mu_ref = 1 (T_cgs = v_code^2 m_u/k_B)
+  // Units::temperature_cgs() includes <units>/mu; the table carries its own mu, so its
+  // temperature scale uses mu_ref = 1 (T_cgs = v_code^2 m_u/k_B); BuildGeneralEOS puts
+  // <units>/mu back for general_eos = gamma
   eos_data.temp_cgs = pp->punit->temperature_cgs()/pp->punit->mu();
 
   // build the table unless general_eos = gamma (the default, which reproduces the ideal

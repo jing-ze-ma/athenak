@@ -686,7 +686,8 @@ void Conduction::BuildRadWeights(const DvceArray5D<Real> &w0, const EOS_Data &eo
                                                 : pmy_pack->phydro->wtemp;
   auto &wder_ = (my_block.compare("mhd") == 0) ? pmy_pack->pmhd->wder
                                                : pmy_pack->phydro->wder;
-  const Real temp_unit = pmy_pack->punit->temperature_cgs();
+  // K per code temperature: EOS_Data::temp_cgs under a general EOS (mu_ref = 1 table)
+  const Real temp_unit = gen ? eos.temp_cgs : pmy_pack->punit->temperature_cgs();
   const Real pres_unit = pmy_pack->punit->pressure_cgs();
   const Real dens_unit = pmy_pack->punit->density_cgs();
   const Real len_unit  = pmy_pack->punit->length_cgs();
@@ -900,7 +901,7 @@ void Conduction::BuildAngularCoeffs(const DvceArray5D<Real> &w0, const EOS_Data 
                                                 : pmy_pack->phydro->wtemp;
   auto &wder_ = (my_block.compare("mhd") == 0) ? pmy_pack->pmhd->wder
                                                : pmy_pack->phydro->wder;
-  const Real temp_unit = pmy_pack->punit->temperature_cgs();
+  const Real temp_unit = gen ? eos.temp_cgs : pmy_pack->punit->temperature_cgs();
   const Real pres_unit = pmy_pack->punit->pressure_cgs();
   const Real dens_unit = pmy_pack->punit->density_cgs();
   const Real len_unit  = pmy_pack->punit->length_cgs();
@@ -1314,7 +1315,7 @@ void Conduction::AddIsotropicHeatFluxRadiative(const DvceArray5D<Real> &w0,
                                                 : pmy_pack->phydro->wtemp;
   auto &wder_ = (my_block.compare("mhd") == 0) ? pmy_pack->pmhd->wder
                                                : pmy_pack->phydro->wder;
-  const Real temp_unit = pmy_pack->punit->temperature_cgs();
+  const Real temp_unit = gen ? eos.temp_cgs : pmy_pack->punit->temperature_cgs();
   const Real pres_unit = pmy_pack->punit->pressure_cgs();
   const Real dens_unit = pmy_pack->punit->density_cgs();
   const Real len_unit  = pmy_pack->punit->length_cgs();
@@ -1752,7 +1753,7 @@ void Conduction::ImplicitRadialUpdate(DvceArray5D<Real> &u0, const EOS_Data &eos
   // captured by the kernel and never read.
   DvceArray5D<Real> bcc_("imp_bcc_dummy", 1, 1, 1, 1, 1);
   if (ismhd) bcc_ = pmy_pack->pmhd->bcc0;
-  const Real temp_unit = pmy_pack->punit->temperature_cgs();
+  const Real temp_unit = gen ? eos.temp_cgs : pmy_pack->punit->temperature_cgs();
   const Real pres_unit = pmy_pack->punit->pressure_cgs();
   const Real dens_unit = pmy_pack->punit->density_cgs();
   const Real len_unit  = pmy_pack->punit->length_cgs();
@@ -2232,9 +2233,9 @@ void Conduction::AddIsotropicHeatFluxSpitzerCond(const DvceArray5D<Real> &w0,
   auto &wder_ = (my_block.compare("mhd") == 0) ? pmy_pack->pmhd->wder
                                                : pmy_pack->phydro->wder;
   Real kappaceil = kappa_ceiling;
-  Real temp_unit = pmy_pack->punit->temperature_cgs();
+  Real temp_unit = gen ? eos.temp_cgs : pmy_pack->punit->temperature_cgs();
   Real kappa_unit = pmy_pack->punit->pressure_cgs()*pmy_pack->punit->velocity_cgs()*
-                    pmy_pack->punit->length_cgs()/pmy_pack->punit->temperature_cgs();
+                    pmy_pack->punit->length_cgs()/temp_unit;
 
   // fluxes in x1-direction
   auto &flx1 = flx.x1f;
@@ -2429,9 +2430,10 @@ void Conduction::NewTimeStep(const DvceArray5D<Real> &w0, const EOS_Data &eos_da
   const int krnT = rad_kr_nT, krnP = rad_kr_nP;
 
   if (spitzer || radiative) {
-    temp_unit = pmy_pack->punit->temperature_cgs();
+    temp_unit = eos_data.IsGeneral() ? eos_data.temp_cgs
+                                     : pmy_pack->punit->temperature_cgs();
     kappa_unit = pmy_pack->punit->pressure_cgs()*pmy_pack->punit->velocity_cgs()*
-                 pmy_pack->punit->length_cgs()/pmy_pack->punit->temperature_cgs();
+                 pmy_pack->punit->length_cgs()/temp_unit;
     pres_unit = pmy_pack->punit->pressure_cgs();
     dens_unit = pmy_pack->punit->density_cgs();
     vel_unit = pmy_pack->punit->velocity_cgs();

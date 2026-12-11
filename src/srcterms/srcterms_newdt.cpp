@@ -55,7 +55,8 @@ void SourceTerms::NewTimeStep(const DvceArray5D<Real> &w0, const EOS_Data &eos_d
     // would be limited by a different rate than the one actually applied
     auto eos_ = eos_data;
     Real dens_cgs = pmy_pack->punit->density_cgs();
-    Real amu_cgs = pmy_pack->punit->atomic_mass_unit_cgs;
+    Real amu_cgs = pmy_pack->punit->atomic_mass_unit_cgs*
+                   (eos_data.tbl.active ? 1.0 : pmy_pack->punit->mu());
     Real erate_unit = pmy_pack->punit->pressure_cgs()/pmy_pack->punit->time_cgs();
 
     // find smallest (e/cooling_rate) in each cell

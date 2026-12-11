@@ -1354,8 +1354,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   if ((pmy_mesh_->nmb_rootx1 > 1 || pmy_mesh_->layered) &&
       two_stream_rt::rt_colmap == nullptr) {
     namespace ts = two_stream_rt;
+    const auto *pk = pmy_mesh_->pmb_pack;
+    const Conduction *pcd = (pk->pmhd != nullptr) ? pk->pmhd->pcond : pk->phydro->pcond;
     const std::pair<const char *, bool> nmr[] = {
       {"rt_ck = false (grey, picket-fence)", !rt_ck || !ts::rt_split},
+      {"rad_tau_hi > 0 in <hydro|mhd> (the conduction's tau blend, BuildRadWeights, "
+       "integrates tau from each MeshBlock's top)", pcd != nullptr && pcd->rad_tau_mode},
       {"ck_sph_face != 6", ts::ck_sph_face != 6},
       {"ck_sph_top != 1", ts::ck_sph_top != 1},
       {"ck_implicit, ck_impl_jac_lin or ck_beam_par = false",
