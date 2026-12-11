@@ -914,7 +914,8 @@
   },
   "min": {
    "sp_rigid_dLz": 1e-08,
-   "cs_rigid_dLz": 1e-08
+   "cs_rigid_dLz": 1e-08,
+   "retries": 1
   },
   "equal": {
    "restart_maxdiff": 0.0,

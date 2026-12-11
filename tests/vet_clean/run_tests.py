@@ -61,14 +61,18 @@ class Ctx:
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
         else:   # (no deck keys the run would not read: a 2-D run's x3 boundaries and
-            # MeshBlock size, an output's dt beside a named dcycle, the radwave eigenvector
-            # without radwave_eig)
-            if int(over.get('mesh/nx3', vett.parse_deck_text(open(os.path.join(
-                    DECKS, deck)).read())['mesh'].get('nx3', 1))) == 1:
-                over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None,
-                             'meshblock/nx3': None}, **over)
+            # MeshBlock size, an output's dt beside a named dcycle, f_stretch_r of an
+            # unstretched x1, the radwave eigenvector without radwave_eig; a polar x2 reads
+            # ix3_bc)
+            m = vett.parse_deck_text(open(os.path.join(DECKS, deck)).read())['mesh']
+            if int(over.get('mesh/nx3', m.get('nx3', 1))) == 1:
+                over = dict(over, **{'meshblock/nx3': None})
+                if over.get('mesh/ix2_bc', m.get('ix2_bc')) != 'polar':
+                    over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None}, **over)
             over = dict({k.replace('dcycle', 'dt'): None for k in over
                          if k.startswith('output') and k.endswith('/dcycle')}, **over)
+            if over.get('mesh/use_grid_stretch_r') == 'false':
+                over = dict({'mesh/f_stretch_r': None}, **over)
             if over.get('problem/radwave_eig') == 'false':
                 over = dict({'problem/radwave_eig_%s_%s' % (q, p): None for q in 'eftv'
                              for p in ('re', 'im')}, **over)
@@ -351,8 +355,9 @@ def t_merge_lat(c):
     average (chk); the same with a milder noise whose floors do not act: E drift; a radial
     flow (spherical symmetry): largest lateral velocity.  rigid_*: the old operator on the
     noise (it drops the rotation of nfb groups, L_z drifts: the deck exercises it).
-    sp noise: restart 60 = 30 + 30, a forced dt_retry (factor 1) and 1 vs 2 x 2
-    MeshBlocks bitwise.  rad: the rotating radiating shell merged (am_budget), restart."""
+    sp noise: restart 60 = 30 + 30 and 1 vs 2 x 2 MeshBlocks bitwise.  rad: the rotating
+    radiating shell merged (am_budget), restart, a forced dt_retry (factor 1; retries, the
+    retries it took: dt_retry runs only with rad_vet) bitwise."""
     out = {}
     for g, n in (('sp', 200), ('cs', 100)):
         dk, o = 'merge_%s.athinput' % g, dict(MERGE_RAND, **{'time/nlim': n})
@@ -375,16 +380,19 @@ def t_merge_lat(c):
     out['restart_maxdiff'] = restart_pair(c, dk, 60, 30, MERGE_RAND)['maxdiff']
     o = dict(MERGE_RAND, **{'time/nlim': 30, 'time/dt_retry': 'true'})
     a = c.run(dk, 'r_straight', o)
-    b = c.run(dk, 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                         'time/dt_retry_force_fac': 1.0}))
-    out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     b = c.run(dk, 'mb2x2', dict(o, **{'meshblock/nx2': 8, 'meshblock/nx3': 8}))
     out['layout_maxdiff'] = max(vett._bin_diff(x, y)[0]
                                 for x, y in vett.pairs(vett.bins(a), vett.bins(b)))
     o = {'mesh/nghost': 3, 'hydro/merge_lat_rc': '2.2,3.5', 'hydro/merge_lat_f': '4,2',
-         'hydro/merge_lat_mom': 'radial', 'time/nlim': 16, 'problem/gas_rot': 2e-2}
-    out.update({'rad_' + k: v for k, v in
-                am_budget(c.run('shell_sp.athinput', 'rad', o), 'sp').items()})
+         'hydro/merge_lat_mom': 'radial', 'time/nlim': 16, 'problem/gas_rot': 2e-2,
+         'time/dt_retry': 'true'}
+    a = c.run('shell_sp.athinput', 'rad', o)
+    out.update({'rad_' + k: v for k, v in am_budget(a, 'sp').items()})
+    b = c.run('shell_sp.athinput', 'rad_retry1', dict(o, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
+    out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]   # (dt_retry: wired with rad_vet)
+    out['retries'] = int(re.findall(r'dt_retry: \d+ checkpoints \(.*?\), (\d+) retries',
+                                    open(os.path.join(b, 'run.log')).read())[-1])
     c.dir = os.path.join(c.dir, 'rad_rst')
     out['rad_restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, o)['maxdiff']
     return out
@@ -3322,7 +3330,9 @@ def t_star_wave(c):
     164 s: the rms over time of L_bot, L_mid and L_intE less those of 1024 x 32 x 32 cells
     with dt/4 (ref/star_wave.txt), over the rms of these."""
     d = star_run(c, 'run', {
-        'problem/star_ic_profile': 'false', 'problem/star_ic_profile_seed_group': 'false',
+        'problem/star_ic_profile': 'false', 'problem/star_ic_profile_seed_group': None,
+        'problem/star_ic_profile_file': None, 'problem/star_ic_profile_gext': None,
+        'problem/star_ic_profile_rho_thr': None,
         'problem/star_seed': 1e-2, 'problem/star_seed_nk': 1, 'problem/star_seed_kmin': 1,
         'problem/star_seed_kmax': 1, 'problem/star_seed_rad': 'true',
         'time/dt_fixed': 164, 'time/nlim': 40, 'output2/dcycle': 40, 'output3/dcycle': 40,
