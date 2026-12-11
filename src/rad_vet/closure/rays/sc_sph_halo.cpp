@@ -197,7 +197,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
 void RadiationVet::ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1,
                             const int ws) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nv = a.extent_int(1);   // (ln chi, ln S; a moving gas + beta)
+  const int nv = ScDop() ? a.extent_int(1) : 2;   // (ln chi, ln S; a moving gas + beta)
   const int per = std::max(indcs.nx2, indcs.nx3)*vgd_w*nv;   // one shell, one slot
   const int nch = std::max(1, (per > 0) ? vgd_maxcnt/per : 1);
   for (int c0 = i0; c0 <= i1; c0 += nch) {

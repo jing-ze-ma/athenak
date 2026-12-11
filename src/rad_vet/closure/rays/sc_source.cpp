@@ -110,7 +110,8 @@ void RadiationVet::VetRayInit() {
   const int c2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
-  const int ncs = (gas_feedback && FluidRef::Get(pmy_pack).on) ? 5 : 2;
+  // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
+  const int ncs = FluidRef::Get(pmy_pack).on ? 5 : 2;
   Kokkos::realloc(vray_cs, nmb, ncs, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
   Kokkos::realloc(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -130,7 +131,7 @@ void RadiationVet::VetRayInit() {
 //! \brief ghosts of vray_cs, then the ray cut (after VetRaySource's source kernel)
 
 void RadiationVet::VetRaySourceEnd() {
-  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
+  pbval_vs->ExchangeNow(vray_cs, vray_cs_c, ScDop() ? vray_cs.extent_int(1) : 2);
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
   // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
   if (pmy_pack->pmesh->layered) {
@@ -152,8 +153,8 @@ void RadiationVet::VetRayBeta() {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb = pmy_pack->nmb_thispack;
-  if (vray_cs.extent_int(1) < 5) {   // (VetRayInit: beta slots with gas_feedback)
-    VrayFatal("a moving gas needs the beta slots of the ray source");
+  if (vray_cs.extent_int(1) < 5) {   // (VetRayInit: beta slots with a fluid)
+    VrayFatal("a moving gas needs the beta slots of the ray source (a fluid)");
   }
   // (remade every step: not in dt_retry; the other ghosts keep the allocation's 0)
   if (vray_bf.extent_int(0) != nmb) {

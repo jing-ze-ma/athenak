@@ -68,7 +68,8 @@ void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   const ScLG lg_ = vgd_lg;
   auto a_ = a;
   auto wl_ = vgd_wall;
-  par_for("vet_vgd_thvac_cs", vgd_cur, 0, nmb1, 0, a.extent_int(1) - 1, 0, c3 - 1, 0,
+  const int nv = ScDop() ? a.extent_int(1) : 2;   // (a moving gas: + beta)
+  par_for("vet_vgd_thvac_cs", vgd_cur, 0, nmb1, 0, nv - 1, 0, c3 - 1, 0,
           2*wb - 1, i0, i1,
   KOKKOS_LAMBDA(const int m, const int c, const int k, const int s, const int i) {
     const int g = (s < wb) ? s : (s - wb);
@@ -94,7 +95,8 @@ void RadiationVet::ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   const int wb = vgd_w, nx2 = indcs.nx2;
   const int c3 = indcs.nx3 + 2*vgd_w;
   auto a_ = a;
-  par_for("vet_vgd_thmir_cs", vgd_cur, 0, nmb1, 0, a.extent_int(1) - 1, 0, c3 - 1, 0,
+  const int nv = ScDop() ? a.extent_int(1) : 2;   // (a moving gas: + beta)
+  par_for("vet_vgd_thmir_cs", vgd_cur, 0, nmb1, 0, nv - 1, 0, c3 - 1, 0,
           2*wb - 1, i0, i1,
   KOKKOS_LAMBDA(const int m, const int c, const int k, const int s, const int i) {
     const int g = (s < wb) ? s : (s - wb);
