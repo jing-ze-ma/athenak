@@ -76,7 +76,7 @@ struct ScOvRay {
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
 // the list El instead (a flag, not two kernels: the same rounding on every layout)
 struct ScOvSolve {
-  bool edge;
+  bool edge, dop;
   int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
   DvceArray1D<int> L, El;
   Kokkos::View<int, DevMemSpace> En;
@@ -96,8 +96,13 @@ struct ScOvSolve {
     ScOvGm g;
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
-    auto fC = [&](const int v, const int kk, const int jj, const int s) {
-      return p(((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj, v);
+    // (a moving gas: each cell its own Gamma, ScLab)
+    auto fC = [&](const int v, const int kk, const int jj, const int s) -> Real {
+      const int q = ((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj;
+      if (!dop) {return p(q,v);}
+      const Real lg = ScLnGam(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3),
+                              p(q,4));
+      return p(q,v) + ((v == 0) ? lg : -4.0*lg);
     };
     const Real rf = ray.x1f(m,i);
     if (edge && !(g.typ == 3 && g.p2 < rf*rf) && ScEdgeShare(st, fC, g.iu) > 0.0) {
@@ -114,7 +119,7 @@ struct ScOvSolve {
         return fC(v, kk, jj, g.iu);
       }));
     };
-    const Real chu = lin(0)*gc, su = lin(1)*gs;
+    const Real chu = lin(0), su = lin(1);
     // the corners' I only for the jump's slope (thicker, hotter upwind cell)
     // an active stencil: straight from its slab; its branch is this cell's own far enough
     // from the tangent (sure, as in sc_sph_sweep_body.inc)
@@ -145,7 +150,7 @@ struct ScOvSolve {
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                 ovk.Foot(t, m, i), ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr, gc, gs);
+                                nullptr);
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
   }
 };
@@ -170,6 +175,7 @@ void RadiationVet::ScOvGeo() {
   const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (several levels: also the x1 ghost shells)
   T.held[0] = T.held[1] = -1;
   auto cs_ = vgd_cs;
+  const bool dop = ScDop();
   // (several levels: the band is filled to the levels' deepest read only, ScSource)
   int ws = wb;
   if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1) {
@@ -182,8 +188,15 @@ void RadiationVet::ScOvGeo() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
     const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
     const Real d = cs_(m,0,k+1,j+1,q);
+    // (a moving gas: ScLab's ln Gamma widens the spread by at most 2 atanh|beta|)
+    Real bm = 0.0;
+    for (int e = 0; dop && e < 4; ++e) {
+      const int kk = k + e/2, jj = j + e%2;
+      bm = fmax(bm, sqrt(SQR(cs_(m,2,kk,jj,q)) + SQR(cs_(m,3,kk,jj,q)) +
+                         SQR(cs_(m,4,kk,jj,q))));
+    }
     if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
-          (1.0 - 1.0e-9)*log(kVetCornerRatio))) {
+          (1.0 - 1.0e-9)*log(kVetCornerRatio) - 2.0*atanh(bm))) {
       ed(m,q) = 1;
     }
   });
@@ -223,7 +236,7 @@ void RadiationVet::ScOvGeo() {
   auto mh = Kokkos::create_mirror_view(T.mb);
   for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
   Kokkos::deep_copy(T.mb, mh);
-  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, 2);
+  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, vgd_cs.extent_int(1));
   Kokkos::realloc(T.o, 2*T.kPl*nmb*nkj, 6);
 }
 
@@ -250,7 +263,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     const int qa = std::max(h*kPl, is - x1g), qb = std::min(h*kPl + kPl - 1, ie + x1g);
     auto cs_ = vgd_cs;
     auto bv_ = vray_bf;
-    const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+    const bool dop = ScDop();
     auto p_ = T.p;
     auto o_ = T.o;
     auto mb_ = T.mb;
@@ -259,6 +272,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
       const int m = mb_(b), c = (q % (2*kPl))*np + (m*c3 + k)*c2 + j;
       p_(c,0) = cs_(m,0,k,j,q);
       p_(c,1) = cs_(m,1,k,j,q);
+      for (int v = 2; dop && v < 5; ++v) {p_(c,v) = cs_(m,v,k,j,q);}
       if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
       if (q < is || q > ie) {return;}
       const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
@@ -283,7 +297,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     }
     Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
   }
-  const ScOvSolve s{edge, spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
+  const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
                     ScOvReader(), vgd_mrt.c};

@@ -587,7 +587,7 @@ void RadiationVet::ScInit() {
   }
   const int c2w = indcs.nx2 + 2*vgd_w, c3w = indcs.nx3 + 2*vgd_w;
   if (vgd_sth) {ScThetaInit();}   // rays/sc_sph_globalband.cpp
-  Kokkos::realloc(vgd_cs, nmb, 2, c3w, c2w, c1);
+  Kokkos::realloc(vgd_cs, nmb, vray_cs.extent_int(1), c3w, c2w, c1);   // (+ beta)
   Kokkos::realloc(vgd_wall, nmb, c3w, c2w);
   if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
   Kokkos::realloc(vgd_map, nmb, c3w, c2w, n);

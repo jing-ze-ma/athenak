@@ -80,6 +80,29 @@ Real ScGam4(const V &bv, const bool on, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn ScLnGam, ScLab
+//! \brief ln Gamma of direction n in the gas at beta (bx, by, bz); ScLab: a cell's lab
+//! ln chi (c = 0) or ln S (c = 1) in shell data cv: the comoving value with the cell's
+//! OWN Gamma, from the beta in slots 2..4 (global Cartesian, ScSource), so a segment
+//! between cells of different beta carries the gradient term (radiative viscosity);
+//! on false: as stored.  beta = 0: bitwise the stored value
+
+KOKKOS_INLINE_FUNCTION
+Real ScLnGam(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
+             const Real bz) {
+  return log((1.0 - (nx*bx + ny*by + nz*bz))/sqrt(1.0 - (bx*bx + by*by + bz*bz)));
+}
+
+template <typename V>
+KOKKOS_INLINE_FUNCTION
+Real ScLab(const V &cv, const bool on, const int c, const int m, const int k, const int j,
+           const int i, const Real nx, const Real ny, const Real nz) {
+  if (!on) {return cv(m,c,k,j,i);}
+  const Real lg = ScLnGam(nx, ny, nz, cv(m,2,k,j,i), cv(m,3,k,j,i), cv(m,4,k,j,i));
+  return cv(m,c,k,j,i) + ((c == 0) ? lg : -4.0*lg);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn ScTopInflow
 //! \brief inflow at the top face: extrapolated S (vacuum) or attenuated bath intensity;
 //! sbl = S of the shell below
@@ -102,7 +125,7 @@ Real ScTopInflow(const Real ch0, const Real ds, const Real s0, const Real sbl,
 //! inner face rf (bfc: face S = 1.5 S_a - 0.5 S_b); ra, rb = first two shell radii;
 //! mus >= 0: the face cosine mu (Cartesian slab), else from the impact parameter p2;
 //! bad: a beam's intensity added to the diffusion intensity; ifc: the face intensity;
-//! gc, gs: a moving gas's Gamma, Gamma^-4 on every chi, S of fC (ScGam); ncl: counts a
+//! fC: lab ln chi, ln S of a cell, its own Gamma on them (ScLab); ncl: counts a
 //! diffusion intensity clipped at 0
 template <typename A, typename FC>
 KOKKOS_INLINE_FUNCTION
@@ -110,11 +133,10 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
                  const Real ie0, const bool bfc, const Real rf, const Real ra,
                  const Real rb, const Real p2, const Real ch0, const Real ds,
                  const Real s0, const Real mus = -1.0, const Real bad = 0.0,
-                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0,
-                 Real *ncl = nullptr) {
+                 Real *ifc = nullptr, Real *ncl = nullptr) {
   const int i1 = i + 1;
   auto sbt = [&](const int kk, const int jj) {
-    return fmax((1.5*exp(fC(1,kk,jj,i)) - 0.5*exp(fC(1,kk,jj,i1)))*gs, 1.0e-300);
+    return fmax(1.5*exp(fC(1,kk,jj,i)) - 0.5*exp(fC(1,kk,jj,i1)), 1.0e-300);
   };
   if (emi) {
     Real ex, w0, wu;
@@ -125,8 +147,8 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   }
   const Real muf = (mus >= 0.0) ? mus : sqrt(fmax(1.0 - p2/(rf*rf), 0.0));
   auto ib = [&](const int kk, const int jj) {
-    const Real sa = exp(fC(1,kk,jj,i))*gs, sb = exp(fC(1,kk,jj,i1))*gs;
-    const Real g0 = -(sb - sa)/(rb - ra)/(exp(fC(0,kk,jj,i))*gc);
+    const Real sa = exp(fC(1,kk,jj,i)), sb = exp(fC(1,kk,jj,i1));
+    const Real g0 = -(sb - sa)/(rb - ra)/exp(fC(0,kk,jj,i));
     return (bfc ? (1.5*sa - 0.5*sb) : sa) + g0*muf;
   };
   Real ex, w0, wu;
@@ -180,7 +202,7 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 //!  - the rest: split or plain linear-in-tau segment
 //! iuu / idd: shells one further upwind / downstream for the jump plateau tests;
 //! ifc: the intensity where the segment crosses the face to the upwind shell (not the
-//! turned-ray jump); gc, gs: as ScInnerFace's (chu, su, ch0, s0 hold them already);
+//! turned-ray jump); fC: as ScInnerFace's (lab, each cell its own Gamma);
 //! fG, ivg: fI, ivu at the foot of S (VetSegSplit's ig)
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
@@ -191,18 +213,17 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const Real gc = 1.0, const Real gs = 1.0,
-                 Real *ncl = nullptr) {
+                 Real *ifc = nullptr, Real *ncl = nullptr) {
   // jump: S one shell further upwind (iuu) / downstream (idd); -1 where none
   const bool hu2 = (spl && spe == 2 && typ == 1 && iuu != iu);
-  const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))*gs
+  const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))
                                                               : -1.0;
   if (spl && spe >= 2 && typ == 3 && l > lcut && p2 < rfi*rfi) {
     auto lind = [&](const int c) {
       const Real a = acc.Interp([&](const int kk, const int jj) {
         return fC(c, kk, jj, i - 1);
       });
-      return exp(0.5*(a + fC(c, k, j, i - 1)))*(c ? gs : gc);
+      return exp(0.5*(a + fC(c, k, j, i - 1)));
     };
     const Real zf = sqrt(fmax(rfi*rfi - p2, 0.0));
     const Real e1 = exp(-chu*(zr - zf)), e2 = exp(-lind(0)*2.0*zf);
@@ -218,14 +239,14 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const Real we = acc.W(e);
       if (!(we > 0.0) || !(ok[e] || ivu < 0.0)) {continue;}
       const int kk = acc.K(e), jj = acc.J(e);
-      const Real cq = exp(fC(0,kk,jj,iu))*gc, sq = exp(fC(1,kk,jj,iu))*gs;
+      const Real cq = exp(fC(0,kk,jj,iu)), sq = exp(fC(1,kk,jj,iu));
       const Real iq = (ivu < 0.0) ? sq : fI(kk, jj);
       Real vq, fq = 0.0;
       if (spl) {
         vq = VetSegSplit(iq, (ivg < 0.0) ? sq : fG(kk, jj), sq, s0, cq*(ds - dso),
                          ch0*dso, spe,
                          (ifc != nullptr) ? &fq : nullptr,
-                         hu2 ? exp(fC(1,kk,jj,iuu))*gs : -1.0, sdd);
+                         hu2 ? exp(fC(1,kk,jj,iuu)) : -1.0, sdd);
       } else {
         Real ex, w0, wu;
         VetSegW(0.5*(cq + ch0)*ds, ex, w0, wu);
@@ -247,7 +268,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   if (spl) {
     const Real suu = hu2 ? exp(acc.Interp([&](const int kk, const int jj) {
       return fC(1, kk, jj, iuu);
-    }))*gs : -1.0;
+    })) : -1.0;
     v = ScPos(VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, s0,
                           chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd));
   } else {

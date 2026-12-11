@@ -53,8 +53,8 @@ void ScColR(const bool cub, const DvceArray4D<Real> &tg, const DvceArray4D<Real>
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScThVacCs
-//! \brief vet_gd_theta_wall = vacuum / extrap: ln chi, ln S of the theta ghost rows
-//! beyond a physical wall (flags 3, 4) = the edge row's (zero gradient)
+//! \brief vet_gd_theta_wall = vacuum / extrap: ln chi, ln S (and beta) of the theta
+//! ghost rows beyond a physical wall (flags 3, 4) = the edge row's (zero gradient)
 
 void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -68,7 +68,8 @@ void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   const ScLG lg_ = vgd_lg;
   auto a_ = a;
   auto wl_ = vgd_wall;
-  par_for("vet_vgd_thvac_cs", vgd_cur, 0, nmb1, 0, 1, 0, c3 - 1, 0, 2*wb - 1, i0, i1,
+  par_for("vet_vgd_thvac_cs", vgd_cur, 0, nmb1, 0, a.extent_int(1) - 1, 0, c3 - 1, 0,
+          2*wb - 1, i0, i1,
   KOKKOS_LAMBDA(const int m, const int c, const int k, const int s, const int i) {
     const int g = (s < wb) ? s : (s - wb);
     const int j = (s < wb) ? (wb - 1 - g) : (wb + nx2 + g);
@@ -84,7 +85,8 @@ void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScThMirCs
 //! \brief vet_gd_theta_wall = mirror: ln chi, ln S of the theta ghost rows = their
-//! mirror rows (after the exchange filled the phi band)
+//! mirror rows (after the exchange filled the phi band); beta (ScSource's r, theta,
+//! phi) mirrored: -beta_theta
 
 void RadiationVet::ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -92,12 +94,13 @@ void RadiationVet::ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   const int wb = vgd_w, nx2 = indcs.nx2;
   const int c3 = indcs.nx3 + 2*vgd_w;
   auto a_ = a;
-  par_for("vet_vgd_thmir_cs", vgd_cur, 0, nmb1, 0, 1, 0, c3 - 1, 0, 2*wb - 1, i0, i1,
+  par_for("vet_vgd_thmir_cs", vgd_cur, 0, nmb1, 0, a.extent_int(1) - 1, 0, c3 - 1, 0,
+          2*wb - 1, i0, i1,
   KOKKOS_LAMBDA(const int m, const int c, const int k, const int s, const int i) {
     const int g = (s < wb) ? s : (s - wb);
     const int j = (s < wb) ? (wb - 1 - g) : (wb + nx2 + g);
     const int jm = ScMirRow(g, s >= wb, wb, nx2);
-    a_(m,c,k,j,i) = a_(m,c,k,jm,i);
+    a_(m,c,k,j,i) = (c == 3) ? -a_(m,c,k,jm,i) : a_(m,c,k,jm,i);   // (beta_theta)
   });
 }
 

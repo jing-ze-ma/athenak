@@ -900,9 +900,12 @@ class RadiationVet {
   std::string vray_rat_keys;   // <mesh>/x2rat, x3rat != 1 named: VetRayInit refuses them
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
-  DvceArray5D<Real> vray_cs;   // (m, 2, k, j, i): ln chi, ln S (ghosts exchanged)
+  // (m, 2 | 5, k, j, i): ln chi, ln S (ghosts exchanged); a moving gas: + beta
+  DvceArray5D<Real> vray_cs;
   DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian)
   void VetRayBeta();           // vray_bf from the step's start state (SolveBegin)
+  // a moving gas: the rays' Gamma (ScGam, ScLab; vray_cs, vgd_cs carry beta)
+  bool ScDop() const {return cln_feedback && vray_bf.extent_int(0) > 0;}
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;
   // lateral reads clamped; the step's max beta^2 >= 1/4; a cell (+ 1) of the build whose
@@ -1209,7 +1212,8 @@ class RadiationVet {
   bool vgd_raw = false;
   bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what is read
   DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's index (-1 remote), k, j
-  DvceArray5D<Real> vgd_cs;    // (m, 2, k, j, i): ln chi, ln S with the vgd_w band
+  // (m, 2 | 5, k, j, i): ln chi, ln S (+ beta, global Cartesian) with the vgd_w band
+  DvceArray5D<Real> vgd_cs;
   DvceArray1D<int> vgd_hloc;   // (8 nmb): local index of the slot's neighbour, -1 remote
   std::vector<int> vgd_hrank, vgd_hlid;   // (8 nmb): remote neighbour's rank, lid
   // flat message buffers, one piece per remote (block, slot), in the receiver's order;

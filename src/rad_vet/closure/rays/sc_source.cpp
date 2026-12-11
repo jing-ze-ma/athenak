@@ -109,14 +109,16 @@ void RadiationVet::VetRayInit() {
   const int c1 = indcs.nx1 + 2*indcs.ng;
   const int c2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
-  Kokkos::realloc(vray_cs, nmb, 2, c3, c2, c1);
+  // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
+  const int ncs = (gas_feedback && FluidRef::Get(pmy_pack).on) ? 5 : 2;
+  Kokkos::realloc(vray_cs, nmb, ncs, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
-  Kokkos::realloc(vray_cs_c, nmb, 2, 1, 1, 1);
+  Kokkos::realloc(vray_cs_c, nmb, ncs, 1, 1, 1);
   Kokkos::realloc(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
-  pbval_vs->InitializeBuffers(2);
-  pbval_vs->SetVectorPairs(2, {});
+  pbval_vs->InitializeBuffers(ncs);
+  pbval_vs->SetVectorPairs(ncs, {});   // (beta: global Cartesian, scalars)
   // follow <mesh>/cs_seam_blockend as pbval_u does
   pbval_vs->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
   vray_ready = true;
@@ -150,6 +152,9 @@ void RadiationVet::VetRayBeta() {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb = pmy_pack->nmb_thispack;
+  if (vray_cs.extent_int(1) < 5) {   // (VetRayInit: beta slots with gas_feedback)
+    VrayFatal("a moving gas needs the beta slots of the ray source");
+  }
   // (remade every step: not in dt_retry; the other ghosts keep the allocation's 0)
   if (vray_bf.extent_int(0) != nmb) {
     Kokkos::realloc(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
@@ -257,6 +262,7 @@ void RadiationVet::VetRaySource() {
     }
     cs_(m,0,k,j,i) = log(chi);
     cs_(m,1,k,j,i) = log(fmax(s, 1.0e-300));
+    for (int c = 0; dop && c < 3; ++c) {cs_(m,2+c,k,j,i) = bv_(m,c,k,j,i);}
     if (!Kokkos::isfinite(z + s)) {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }

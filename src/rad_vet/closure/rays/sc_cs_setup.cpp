@@ -480,7 +480,7 @@ void RadiationVet::ScCsInit() {
 void RadiationVet::ScCsSource() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (and the x1 ghost shells, ScSource)
-  ScCsHalo(vgd_cs, 2, indcs.is - x1g, indcs.ie + x1g, true);
+  ScCsHalo(vgd_cs, vgd_cs.extent_int(1), indcs.is - x1g, indcs.ie + x1g, true);
   Kokkos::fence();
 }
 

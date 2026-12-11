@@ -128,7 +128,7 @@
           const Real r = cx1v(m,i);
           const Real zr = r*fabs(mr);
           const Real p2 = fmax(r*r - zr*zr, 0.0);
-          // a moving gas: the cell's Gamma, Gamma^-4 on every chi, S of its segment
+          // a moving gas: the cell's own Gamma on its chi, S (every other cell's: ScLab)
           const Real gc = ScGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
           const Real gs = 1.0/SQR(SQR(gc));
           const Real ch0 = exp(csx(m,0,k,j,i))*gc;
@@ -162,7 +162,7 @@
             const Real ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
 #endif
             const bool rfl = (x1f_(m) & 4);
-            const Real sbl = exp(csx(m,1,k,j,i-1))*gs;
+            const Real sbl = exp(ScLab(csx, dop_, 1, m, k, j, i-1, nx, ny, nz));
             const Real tin = rfl ? vix(m,d,k,j,i+1)
                                  : (psrc ? fmax(1.5*s0 - 0.5*sbl, 1.0e-300) : itop);
             iv = ScTopInflow(ch0, ds, s0, sbl, tbh || rfl || psrc, tin);
@@ -273,7 +273,7 @@
               if (wf >= 8 && (wf & 1)) {jj = (jj < wb) ? wb : (wb + nx2b - 1);}
               if (wf >= 8 && (wf & 2)) {kk = (kk < wb) ? wb : (wb + nx3b - 1);}
 #endif
-              return csx(m,c,kk,jj,ii);
+              return ScLab(csx, dop_, c, m, kk, jj, ii, nx, ny, nz);
             };
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;
@@ -343,10 +343,10 @@
               const Real wr = (iu != i) ?
                               fmin(fmax((rx - r)/(cx1v(m,iu) - r), 0.0), 1.0) : 0.0;
               auto linw = [&](const int c, const int ii) {
-                return ScLerp(csx(m,c,kx0,jw,ii), csx(m,c,kx0+1,jw,ii), ukx);
+                return ScLerp(fC(c,kx0,jw,ii), fC(c,kx0+1,jw,ii), ukx);
               };
-              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu))*gc;
-              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu))*gs;
+              const Real chx = exp((1.0 - wr)*linw(0,i) + wr*linw(0,iu));
+              const Real sx = exp((1.0 - wr)*linw(1,i) + wr*linw(1,iu));
               dst = dsx;   // (from the dark wall: memory over dsx)
               if (spl) {
                 const Real dxo = fmin(dso, dsx);
@@ -365,17 +365,15 @@
               // vet_gd_inner = emit: boundary emission at the inner-face point; x1
               // periodic first pass: the face S
 #if VET_VGD_SWEEP_SLAB
-              const Real ie0 = psrc ? ScPos(1.5*s0 - 0.5*exp(csx(m,1,k,j,i+1))*gs)
+              const Real ie0 = psrc ? ScPos(1.5*s0 - 0.5*exp(fC(1,k,j,i+1)))
                                     : iemit;
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), bfc, cx1f(m,i), cx1v(m,i),
-                               cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               &fc, gc, gs);
+                               cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, &fc);
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, true, iemit, bfc, cx1f(m,i), cx1v(m,i),
-                               cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr, gc, gs);
+                               cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr);
 #endif
             } else if (typ == 2 && imir) {
               // reflecting inner face: first-shell inward intensity in the nearest
@@ -402,7 +400,7 @@
               }, ok, all);
               iv = ScInnerFace(st4, fC, i, true, (im < 0.0) ? s0 : isc_(m,k-ks,j-js)*im,
                                bfc, cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0,
-                               -1.0, 0.0, nullptr, gc, gs);
+                               -1.0, 0.0, nullptr);
             } else if (typ == 2) {
               // diffusion intensity S + mu (-dS/dtau_r) at the inner face; vet_bc_diff =
               // face: face S = 1.5 S_a - 0.5 S_b (cell S is O(dtau_cell) low)
@@ -410,12 +408,12 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
-                               &fc, gc, gs, &cnt_(3));
+                               &fc, &cnt_(3));
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr, gc, gs, &cnt_(3));
+                               nullptr, &cnt_(3));
 #endif
             } else {
               // one intensity per (cell, direction), of the pass n_d . r_hat selects;
@@ -453,8 +451,8 @@
                 return ScLerp(ScLerp(fC(c,k0,j0,iu), fC(c,k0,j1,iu), uj),
                               ScLerp(fC(c,k1,j0,iu), fC(c,k1,j1,iu), uj), uk);
               };
-              const Real chu = exp(lin(0))*gc;
-              const Real su = exp(lin(1))*gs;
+              const Real chu = exp(lin(0));
+              const Real su = exp(lin(1));
 #if !VET_VGD_SWEEP_SLAB
               // ray_foot = overlap: the table's foot; the corners only for the jump's
               // slope (thicker, hotter upwind cell) and the corner rule at an edge
@@ -548,7 +546,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc, gc, gs);
+                               idd, &fc);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else
@@ -560,7 +558,7 @@
               auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
               iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, nullptr, gc, gs);
+                               idd, nullptr);
 #endif
             }
           }

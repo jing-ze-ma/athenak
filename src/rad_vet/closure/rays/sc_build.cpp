@@ -41,11 +41,31 @@ void RadiationVet::ScSource() {
   const int ilo = indcs.is + cut - x1g, ie = indcs.ie + x1g;
   auto cs_ = vray_cs;
   auto cw_ = vgd_cs;
+  // a moving gas: beta too (ScLab); sp: as local r, theta, phi components for the band
+  // copies (periodic wedge, nx3 = 1 columns, mirror and extrap walls), back to global
+  // Cartesian below at each band cell's own (theta, phi)
+  const bool dop = ScDop(), sph = dop && pmy_pack->pmesh->use_spherical_polar;
+  auto tg_ = vgd_trig;
+  const int ks0 = indcs.ks, js0 = indcs.js;
   par_for("vet_vgd_csw", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks,
           indcs.ke, indcs.js, indcs.je, ilo, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     cw_(m,0,k+ok,j+og,i) = cs_(m,0,k,j,i);
     cw_(m,1,k+ok,j+og,i) = cs_(m,1,k,j,i);
+    if (!dop) {return;}
+    const Real bx = cs_(m,2,k,j,i), by = cs_(m,3,k,j,i), bz = cs_(m,4,k,j,i);
+    if (!sph) {
+      cw_(m,2,k+ok,j+og,i) = bx;
+      cw_(m,3,k+ok,j+og,i) = by;
+      cw_(m,4,k+ok,j+og,i) = bz;
+      return;
+    }
+    const int kt = k - ks0, jt = j - js0;
+    const Real st = tg_(m,kt,jt,0), ct = tg_(m,kt,jt,1);
+    const Real sp = tg_(m,kt,jt,2), cp = tg_(m,kt,jt,3);
+    cw_(m,2,k+ok,j+og,i) = st*(cp*bx + sp*by) + ct*bz;
+    cw_(m,3,k+ok,j+og,i) = ct*(cp*bx + sp*by) - st*bz;
+    cw_(m,4,k+ok,j+og,i) = cp*by - sp*bx;
   });
   vgd_cur = DevExeSpace();
   // several x1 levels: the band of the swept levels' blocks only (a level below the ray
@@ -73,6 +93,29 @@ void RadiationVet::ScSource() {
     ScHaloCs(vgd_cs, ilo, ie, ws);
   }
   vgd_csgate.clear();
+  if (!sph) {return;}
+  // sp: global Cartesian at the band cell's (theta, phi) of the extended chart; beyond
+  // a pole the copy is the partner's (r, theta, phi): its theta, phi unit vectors are
+  // minus the chart's
+  const int wb = vgd_w, c2 = indcs.nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;
+  const bool sth_ = vgd_sth, pol_ = vgd_pol, gph_ = vgd_gband;
+  auto thn_ = vgd_thn;
+  auto phc_ = vgd_phc;
+  const ScLG lg_ = vgd_lg;
+  auto &mbsize = pmy_pack->pmb->mb_size;
+  par_for("vet_vgd_csb", vgd_cur, 0, pmy_pack->nmb_thispack - 1, 0, c3 - 1, 0, c2 - 1,
+          ilo, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real th = sth_ ? thn_(m,j) : lg_.Th(mbsize, m, j, wb);
+    const Real ph = gph_ ? phc_(m,k) : lg_.Ph(mbsize, m, k, wb);
+    const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+    const Real s = (pol_ && st < 0.0) ? -1.0 : 1.0;
+    const Real br = cw_(m,2,k,j,i), bt = s*cw_(m,3,k,j,i), bp = s*cw_(m,4,k,j,i);
+    const Real bh = st*br + ct*bt;   // (cylindrical radial)
+    cw_(m,2,k,j,i) = cp*bh - sp*bp;
+    cw_(m,3,k,j,i) = sp*bh + cp*bp;
+    cw_(m,4,k,j,i) = ct*br - st*bt;
+  });
 }
 
 //----------------------------------------------------------------------------------------
