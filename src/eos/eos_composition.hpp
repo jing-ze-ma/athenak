@@ -101,6 +101,9 @@ constexpr MetalDonor metal_donor[kNumMetalDonor] = {
   // Mo12 = Morley et al. 2012; Wa17 = Wakeford et al. 2017; Vi10 = Visscher, Lodders &
   // Fegley 2010 (equations above)
 };
+// atomic weights of the donors above, in the same order (Na K Ca Al Mg Fe)
+constexpr double metal_donor_amu[kNumMetalDonor] = {
+  22.990, 39.098, 40.078, 26.982, 24.305, 55.845};
 
 }  // namespace eos_cgs
 
@@ -115,6 +118,7 @@ struct EOSCompositionState {
   double xh2;       // fraction of H nuclei locked in H2 (0 = fully atomic)
   double xhii;      // fraction of H nuclei ionized
   double xe;        // free electrons per particle, n_e/n_tot -- what resistivity needs
+  double mion;      // ion mass per free electron, rho_ion/(n_e m_u): rho_i = n_e mion m_u
 };
 
 //----------------------------------------------------------------------------------------
@@ -228,7 +232,8 @@ struct EOSCompositionModel {
                double &nh2, double &nh, double &nhii,
                double &nhe, double &nheii, double &nheiii,
                const double *kmet = nullptr, const double nmet_base = 0.0,
-               double *nmion = nullptr, const double *fcond = nullptr) const {
+               double *nmion = nullptr, const double *fcond = nullptr,
+               double *amion = nullptr) const {
     // hydrogen: n_Htot = 2 n_H2 + n_H + n_H+, with n_H+ = (K_H/n_e) n_H and
     // n_H2 = n_H^2/K_D. Solved as a quadratic in n_H, in the form that stays accurate
     // when the molecular term is negligible. H2 is then recovered from the nuclei budget
@@ -261,15 +266,18 @@ struct EOSCompositionModel {
     // term that decreases with n_e, so the charge residual stays monotonic and the
     // bisection bracket below is still valid
     if (nmion != nullptr) {
-      double sum = 0.0;
+      double sum = 0.0, asum = 0.0;   // n_ion and n_ion A_ion over the donors
       if (kmet != nullptr) {
         for (int s=0; s<eos_cgs::kNumMetalDonor; ++s) {
           double rm = kmet[s]/nel;
           double fc = (fcond != nullptr) ? fcond[s] : 1.0;
-          sum += eos_cgs::metal_donor[s].abun*nmet_base*fc*rm/(1.0 + rm);
+          const double ni = eos_cgs::metal_donor[s].abun*nmet_base*fc*rm/(1.0 + rm);
+          sum += ni;
+          asum += ni*eos_cgs::metal_donor_amu[s];
         }
       }
       *nmion = sum;
+      if (amion != nullptr) *amion = asum;
     }
   }
 
@@ -347,7 +355,7 @@ struct EOSCompositionModel {
     // and negative at n_max; the 40-decade floor is returned where electrons do not
     // matter
     double nmax = nh_tot + 2.0*nhe_tot;
-    double nh2, nh, nhii, nhe, nheii, nheiii, nmion = 0.0;
+    double nh2, nh, nhii, nhe, nheii, nheiii, nmion = 0.0, amion = 0.0;
     double nel = 0.0;
     bool any_ion = (kh > 0.0 || khe1 > 0.0);
     if (has_metal) {
@@ -374,7 +382,7 @@ struct EOSCompositionModel {
       nel = 1.0e-40*nmax;
     }
     Species(nel, nh_tot, nhe_tot, include_h2, kdis, kh, khe1, khe2,
-            nh2, nh, nhii, nhe, nheii, nheiii, kmet, nmet_base, &nmion, fcond);
+            nh2, nh, nhii, nhe, nheii, nheiii, kmet, nmet_base, &nmion, fcond, &amion);
     // the free electrons are whatever the ions supply, not the bisection iterate
     nel = nhii + nheii + 2.0*nheiii + nmion;
 
@@ -413,6 +421,10 @@ struct EOSCompositionModel {
     s.xh2 = (nh_tot > 0.0) ? 2.0*nh2/nh_tot : 0.0;
     s.xhii = (nh_tot > 0.0) ? nhii/nh_tot : 0.0;
     s.xe = (ntot > 0.0) ? nel/ntot : 0.0;
+    // H+, He+ and He++ (one ion, two electrons: its mass once), then the metal ions, all
+    // from the same Species() call as nel, so rho_ion = nel mion m_u exactly.  No free
+    // electrons at all (every Saha factor underflowed): any value, n_e = 0; H's mass
+    s.mion = (nel > 0.0) ? (nhii*a_hyd + (nheii + nheiii)*a_hel + amion)/nel : a_hyd;
     return s;
   }
 };

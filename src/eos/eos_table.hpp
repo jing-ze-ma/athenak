@@ -27,9 +27,11 @@
 //! \enum EOSTableVar
 //! \brief table slices: each surface occupies four consecutive slices (value, d/dx, d/dy,
 //! d2/dxdy), x = log10(rho[cgs]), y = log10(T[K]).  Surfaces: log10(e_gas/rho),
-//! log10(p_gas/rho), mu and log10(n_e/n_tot); ITXE is read only by ElectronFractionCgs.
+//! log10(p_gas/rho), mu, log10(n_e/n_tot) and log10 of the ion mass per free electron
+//! rho_ion/(n_e m_u) in amu; ITXE and ITMI are read only by ElectronFractionCgs and
+//! IonMassCgs (not by Eval).  Slices 20-23 are padding.
 
-enum EOSTableVar {ITE=0, ITP=4, ITMU=8, ITXE=12, ITNVAR=16};
+enum EOSTableVar {ITE=0, ITP=4, ITMU=8, ITXE=12, ITMI=16, ITNVAR=24};
 
 //----------------------------------------------------------------------------------------
 //! \struct EOSThermoState
@@ -75,6 +77,7 @@ struct EOSTable {
   Real efmax = 0.0;               // global bound on e(rho,pfloor), CODE units
 
   // table (ny, nx, ITNVAR), variable index fastest so that one Hermite node is contiguous
+  // (192 bytes, padded from 160 so that every node starts on a 64-byte line)
   DvceArray3D<Real> tbl;
   DvceArray1D<Real> efbnd;   // per-x-cell upper bound on e(rho, pfloor), CODE units
   // HostSpace mirrors of tbl and efbnd for host callers (problem generators)
@@ -544,6 +547,15 @@ struct EOSTable {
   bool XeOffTable(const Real rho, const Real t) const {
     const Real x = log10(rho), y = log10(t);
     return !(x >= xmin && x <= xmax && y >= ymin && y <= ymax);
+  }
+  //! \brief ion mass per free electron rho_ion/(n_e m_u) [amu] at CGS (rho, T); held at
+  //! the table edge off the table, as ElectronFractionCgs
+  KOKKOS_INLINE_FUNCTION
+  Real IonMassCgs(const Real rho, const Real t) const {
+    Real f, fx, fy;
+    Interpolate<false, false>(ITMI, fmin(fmax(log10(rho), xmin), xmax),
+                              fmin(fmax(log10(t), ymin), ymax), f, fx, fy);
+    return Pow10(f);
   }
 
   //--------------------------------------------------------------------------------------

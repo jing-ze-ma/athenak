@@ -483,6 +483,12 @@ struct EOS_Data {
   bool XeOffTable(const Real d, const Real t_kelvin) const {
     return (tbl.active || xe_from_table) && tbl.XeOffTable(d*tbl.dens_cgs, t_kelvin);
   }
+  //! \brief ion mass per free electron rho_ion/(n_e m_u) [amu] from a CODE density and a
+  //! temperature in KELVIN, as ElectronFractionKelvin (same table, same edge hold)
+  KOKKOS_INLINE_FUNCTION
+  Real IonMassKelvin(const Real d, const Real t_kelvin) const {
+    return (tbl.active || xe_from_table) ? tbl.IonMassCgs(d*tbl.dens_cgs, t_kelvin) : 0.0;
+  }
 
   //! \fn Real DensityFromPressureTemperature
   //! \brief density d(p, T) (a root find for a table; setup-time use, e.g. hydrostatic

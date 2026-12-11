@@ -30,10 +30,10 @@ namespace {
 
 //----------------------------------------------------------------------------------------
 //! \fn void SampleModel
-//! \brief the three tabulated surfaces at one (x,y) = (log10 rho, log10 T), in cgs
+//! \brief the tabulated surfaces at one (x,y) = (log10 rho, log10 T), in cgs
 
 void SampleModel(const EOSCompositionModel &m, const double x, const double y,
-                 double &fe, double &fp, double &fmu, double &fxe) {
+                 double &fe, double &fp, double &fmu, double &fxe, double &fmi) {
   EOSCompositionState s = m.Evaluate(pow(10.0, x), pow(10.0, y));
   fe = log10(s.e_spec);
   fp = log10(s.p_spec);
@@ -41,6 +41,9 @@ void SampleModel(const EOSCompositionModel &m, const double x, const double y,
   // log10 of the electron fraction: it spans ~20 decades, and the floor keeps the
   // logarithm finite where ionization is switched off entirely
   fxe = log10(s.xe > 1.0e-300 ? s.xe : 1.0e-300);
+  // log10 of the ion mass per free electron, in amu: positive by construction, and its
+  // 1..56 range is interpolated to the same relative accuracy everywhere
+  fmi = log10(s.mion);
 }
 
 //----------------------------------------------------------------------------------------
@@ -213,20 +216,21 @@ void BuildEOSTable(EOSTable &tbl, ParameterInput *pin, const std::string &block,
     double y = ylo + j*tbl.dy;
     for (int i=0; i<nx; ++i) {
       double x = xlo + i*tbl.dx;
-      double fe, fp, fmu, fxe;
+      double fe, fp, fmu, fxe, fmi;
       double exp_, exm, eyp, eym, pxp, pxm, pyp, pym, mxp, mxm, myp, mym;
       double epp, epm, emp, emm, ppp, ppm, pmp, pmm, mpp, mpm, mmp, mmm;
       double xxp, xxm, xyp, xym, xpp, xpm, xmp, xmm;
+      double qxp, qxm, qyp, qym, qpp, qpm, qmp, qmm;
 
-      SampleModel(model, x, y, fe, fp, fmu, fxe);
-      SampleModel(model, x+h1, y, exp_, pxp, mxp, xxp);
-      SampleModel(model, x-h1, y, exm, pxm, mxm, xxm);
-      SampleModel(model, x, y+h1, eyp, pyp, myp, xyp);
-      SampleModel(model, x, y-h1, eym, pym, mym, xym);
-      SampleModel(model, x+h2, y+h2, epp, ppp, mpp, xpp);
-      SampleModel(model, x+h2, y-h2, epm, ppm, mpm, xpm);
-      SampleModel(model, x-h2, y+h2, emp, pmp, mmp, xmp);
-      SampleModel(model, x-h2, y-h2, emm, pmm, mmm, xmm);
+      SampleModel(model, x, y, fe, fp, fmu, fxe, fmi);
+      SampleModel(model, x+h1, y, exp_, pxp, mxp, xxp, qxp);
+      SampleModel(model, x-h1, y, exm, pxm, mxm, xxm, qxm);
+      SampleModel(model, x, y+h1, eyp, pyp, myp, xyp, qyp);
+      SampleModel(model, x, y-h1, eym, pym, mym, xym, qym);
+      SampleModel(model, x+h2, y+h2, epp, ppp, mpp, xpp, qpp);
+      SampleModel(model, x+h2, y-h2, epm, ppm, mpm, xpm, qpm);
+      SampleModel(model, x-h2, y+h2, emp, pmp, mmp, xmp, qmp);
+      SampleModel(model, x-h2, y-h2, emm, pmm, mmm, xmm, qmm);
 
       const double i2h1 = 0.5/h1;
       const double i4h2 = 0.25/(h2*h2);
@@ -250,6 +254,11 @@ void BuildEOSTable(EOSTable &tbl, ParameterInput *pin, const std::string &block,
       h_tbl(j,i, ITXE+1) = (xxp - xxm)*i2h1;
       h_tbl(j,i, ITXE+2) = (xyp - xym)*i2h1;
       h_tbl(j,i, ITXE+3) = (xpp - xpm - xmp + xmm)*i4h2;
+
+      h_tbl(j,i, ITMI) = fmi;
+      h_tbl(j,i, ITMI+1) = (qxp - qxm)*i2h1;
+      h_tbl(j,i, ITMI+2) = (qyp - qym)*i2h1;
+      h_tbl(j,i, ITMI+3) = (qpp - qpm - qmp + qmm)*i4h2;
     }
   };
   // the rows are independent: split them over the ranks and the cores of each rank, then

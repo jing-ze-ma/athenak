@@ -134,14 +134,14 @@ class Resistivity {
   // ambipolar diffusion, <mhd>/ambipolar = none (default) | constant | eos. The edge EMF
   // gains eta_A (J - (J.B) B/B^2), eta_A = ad_coef |B|^2 per cell, capped at max_eta_ad:
   //   constant: ad_coef = <mhd>/eta_ad (Athena++ convention eta_A = eta_ad B^2)
-  //   eos:      ad_coef = pres_cgs/(gamma_in rho_i rho_n) (cgs), rho_i = x_e n m_ion,
-  //             gamma_in = <mhd>/ad_sigv_in/(m_ion + m_n); see SetAmbipolar()
+  //   eos:      ad_coef = pres_cgs/(gamma_in rho_i rho_n) (cgs), rho_i = n_e m_i,
+  //             gamma_in = <mhd>/ad_sigv_in/(m_i + m_n); see SetAmbipolar()
   int ad_type = 0;              // 0 none, 1 constant, 2 eos
   int xe_idx = -1;              // index of the advected x_e scalar in w, -1 = local Saha
   Real xe_nhfac = 0.0;          // n_H = xe_nhfac rho_cgs (the scalar holds n_e/n_H)
   Real eta_ad = 0.0;            // <mhd>/eta_ad (constant)
   Real ad_sigv_in = 1.9e-9;     // <mhd>/ad_sigv_in [cm^3/s], Langevin rate
-  Real ad_mion_amu = 30.0;      // <mhd>/ad_mion_amu, mean ion mass [amu]
+  Real ad_mion_amu = 0.0;       // <mhd>/ad_mion_amu [amu] override; <= 0: EOS table m_i
   Real max_eta_ad = 1.0e300;    // <mhd>/max_eta_ad, cap on eta_A alone
   DvceArray4D<Real> ad_coef;    // eta_A/|B|^2 per cell (code units)
   DvceArray4D<Real> ad_eta_c;   // min(ad_coef |B|^2, cap) per cell, scratch

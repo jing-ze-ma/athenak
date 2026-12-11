@@ -52,10 +52,14 @@
 //! returned in cm^2/s per code B^2, the same convention as the Ohmic eos path (eta in
 //! cm^2/s, i.e. code units for length_cgs = time_cgs = 1).
 //!   x_e    = n_e/n_tot from the same Saha table the Ohmic eos path reads
-//!   rho_i  = x_e n_tot m_ion,  m_ion = <mhd>/ad_mion_amu amu (default 30: a Na+/K+/Fe+
-//!            mix; Na 23, K 39, Fe 56, Mg 24, Ca 40, Al 27, H+ would be 1)
-//!   rho_n  = rho - rho_i,  m_n = mu m_u (mu of the whole gas; differs by O(x_e))
-//!   gamma_in = <sigma v>_in/(m_ion + m_n), <sigma v>_in = <mhd>/ad_sigv_in (Langevin,
+//!   rho_i  = n_e m_i,  m_i = the EOS table's ion mass per free electron, in amu
+//!            rho_ion/(n_e m_u) (H+ 1.008 where hydrogen supplies the electrons, Na 23,
+//!            K 39, Ca 40, Al 27, Mg 24, Fe 56 where the metals do), or <mhd>/ad_mion_amu
+//!            when that key is set > 0 (an override; the start-up log says which)
+//!   rho_n  = rho - rho_i,  m_n = rho_n/n_n the NEUTRAL mean mass, n_n = n_tot - 2 n_e
+//!            (one ion per electron: He++ is dropped, it exists only where the neutrals
+//!            are gone), held <= 4 amu (He) where n_n -> 0 at full ionisation
+//!   gamma_in = <sigma v>_in/(m_i + m_n), <sigma v>_in = <mhd>/ad_sigv_in (Langevin,
 //!            default 1.9e-9 cm^3/s, Draine, Roberge & Dalgarno 1983)
 
 void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
@@ -80,7 +84,7 @@ void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
   auto &wtemp_ = pmy_pack->pmhd->wtemp;
   auto coef_ = ad_coef;
   const Real amu = 1.66053906660e-24;
-  const Real mion = ad_mion_amu*amu;
+  const Real mfix = ad_mion_amu*amu;   // > 0: the <mhd>/ad_mion_amu override
   const Real sigv = ad_sigv_in;
   const int ixe = xe_idx;   // advected y = n_e/n_H when >= 0
   const Real nhfac = xe_nhfac;
@@ -110,10 +114,15 @@ void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
     const Real ne = (ixe >= 0) ? w(m,ixe,k,j,i)*nhfac*rhoc
                                : eos.ElectronFractionKelvin(rho, T)*ntot;
     if (eos.XeOffTable(rho, T)) Kokkos::atomic_add(&xclip(0), 1);
-    Real rhoi = ne*mion;
+    // with the tracer, n_e is off equilibrium but m_i is the EQUILIBRIUM ion mix at
+    // (rho,T): an approximation where the tracer lags
+    const Real mi = (mfix > 0.0) ? mfix : eos.IonMassKelvin(rho, T)*amu;
+    Real rhoi = ne*mi;
     rhoi = fmin(rhoi, 0.5*rhoc);
     const Real rhon = rhoc - rhoi;
-    const Real gin = sigv/(mion + mu*amu);
+    const Real nn = ntot - 2.0*ne;
+    const Real mn = (nn*4.0*amu > rhon) ? rhon/nn : 4.0*amu;
+    const Real gin = sigv/(mi + mn);
     const Real den = gin*rhoi*rhon;
     // x_e = 0 (fully neutral): eta_A -> infinity, left to max_eta_ad; 1e300 keeps the
     // product with B^2 = 0 at 0 rather than NaN

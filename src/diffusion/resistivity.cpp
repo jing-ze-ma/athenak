@@ -255,7 +255,18 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
         Kokkos::deep_copy(ad_coef, eta_ad);
       } else {
         ad_sigv_in = pin->GetOrAddReal("mhd","ad_sigv_in",1.9e-9);
-        ad_mion_amu = pin->GetOrAddReal("mhd","ad_mion_amu",30.0);
+        // ion mass: the EOS table's rho_ion/(n_e m_u) unless <mhd>/ad_mion_amu > 0 is
+        // set (an old restart file stores the former default 30: set 0 in the deck)
+        if (pin->DoesParameterExist("mhd","ad_mion_amu")) {
+          ad_mion_amu = pin->GetReal("mhd","ad_mion_amu");
+        }
+        if (global_variable::my_rank == 0 && ad_mion_amu > 0.0) {
+          std::cout << "<mhd>/ambipolar = eos: ion mass <mhd>/ad_mion_amu = "
+                    << ad_mion_amu << " amu (override)" << std::endl;
+        } else if (global_variable::my_rank == 0) {
+          std::cout << "<mhd>/ambipolar = eos: ion mass per free electron m_i(rho,T) "
+                    << "from the EOS table" << std::endl;
+        }
         Kokkos::deep_copy(ad_coef, 0.0);
       }
     }
