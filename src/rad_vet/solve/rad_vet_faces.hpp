@@ -269,6 +269,19 @@ bool NdaCapped(const SolveArgs &x, const int dir, const int m, const int k, cons
   return x.nda && !x.hi && !x.wz && !x.nd && fabs(x.nb[dir](m,NDA_Z,k,j,i)) > 2.0*x.c;
 }
 
+//! \fn Real NdaGasW
+//! \brief the face's weight of the rays in its gas terms (FaceWeights, FaceSource):
+//! w, and face_closure = nda's drift share b too, 1 - (1 - w)(1 - b): the drift's F_ray
+//! (Doppler rays) already holds the advective flux and the beta term of eq. 57, so only
+//! the telegraph's 1 - b takes them, as the trunk's 1 - w (no double count)
+
+KOKKOS_INLINE_FUNCTION
+Real NdaGasW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+             const int i, const Real w) {
+  if (!x.nda || x.hi || x.wz || x.nd) return w;
+  return 1.0 - (1.0 - w)*(1.0 - x.nb[dir](m,NDA_B,k,j,i));
+}
+
 KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
@@ -771,13 +784,14 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     if (d < 0.0) ar += d;
   }
   if (x.feedback) {
-    const Real s = (1.0 - w)*(1.0 - th);
+    const Real wg = NdaGasW(x, dir, m, k, j, i, w);
+    const Real s = (1.0 - wg)*(1.0 - th);
     Real ul, ur, gl;
     FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
     const Real gr = 1.0 - gl;
     const Real sl = gl*s*ul, sr = gr*s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
-    const Real b = -0.25*(1.0 - w)*th*x.c*
+    const Real b = -0.25*(1.0 - wg)*th*x.c*
                    (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                     FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c;
     // of (1 - r) kE E: emission follows E through the gas T (r = s/(d cv + s)); the full
@@ -1067,7 +1081,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   if (NdaCapped(x, dir, m, k, j, i)) return 0.0;
   // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
-  const Real w = FaceW(x, dir, m, k, j, i);
+  const Real w = NdaGasW(x, dir, m, k, j, i, FaceW(x, dir, m, k, j, i));   // (gas terms)
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   Real s = sf + sg;   // (the steady diffusion flux, no memory of F)

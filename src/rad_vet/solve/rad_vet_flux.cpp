@@ -850,6 +850,7 @@ void RadiationVet::NdaFaces() {
       const SolveArgs &xs = *px;
       const bool cap = !fn && fabs(nb(m,NDA_Z,k,j,i)) > 2.0*xs.c;   // (the cone's set)
       if (!cap) nb(m,NDA_Z,k,j,i) = 0.0;
+      nb(m,NDA_B,k,j,i) = 0.0;
       if (IsBoundaryFace(xs, dir, m, k, j, i)) return;
       const int kl = k - dk, jl = j - dj, il = i - di;
       const Real d = CellFaceDistance(xs, dir, m, k, j, i);
@@ -901,6 +902,7 @@ void RadiationVet::NdaFaces() {
                            0.0), xs.w(m,CLW_Y,ku,jx,ix)));
       const Real z = (ju > 0.0) ? copysign(fmin(fabs(b*g)/ju, xs.c), g) : 0.0;
       if (!cap) nb(m,NDA_Z,k,j,i) = z;
+      if (ju > 0.0) nb(m,NDA_B,k,j,i) = b;   // (the gas terms' 1 - b, NdaGasW)
     });
   }
   cln_ndafn = false;
