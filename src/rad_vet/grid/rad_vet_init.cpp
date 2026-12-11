@@ -276,7 +276,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.multi_d = pmy_pack->pmesh->multi_d;
   x.three_d = pmy_pack->pmesh->three_d;
   x.sph = pmy_pack->pmesh->use_spherical_polar;
-  x.icd = (x.sph || pmy_pack->pmesh->use_cubed_sphere) && vray_icut == 0;
+  // (no ray cut: the cut in force, also on a restart before its first RayCut)
+  x.icd = (x.sph || pmy_pack->pmesh->use_cubed_sphere) && !(cln_rcut_on && cln_rcut > 0);
   auto &ms = pmy_pack->pmesh->mesh_size;
   x.cseam = (pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic)
             ? 0.5/tan(ms.x2min) + 0.5/tan(ms.x2max) : 0.0;   // (read on that wrap only)
