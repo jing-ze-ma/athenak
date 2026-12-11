@@ -60,11 +60,18 @@ class Ctx:
         os.makedirs(d, exist_ok=True)
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
-        else:   # (a 2-D run: no x3 boundaries and MeshBlock size, which it would not read)
+        else:   # (no deck keys the run would not read: a 2-D run's x3 boundaries and
+            # MeshBlock size, an output's dt beside a named dcycle, the radwave eigenvector
+            # without radwave_eig)
             if int(over.get('mesh/nx3', vett.parse_deck_text(open(os.path.join(
                     DECKS, deck)).read())['mesh'].get('nx3', 1))) == 1:
                 over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None,
                              'meshblock/nx3': None}, **over)
+            over = dict({k.replace('dcycle', 'dt'): None for k in over
+                         if k.startswith('output') and k.endswith('/dcycle')}, **over)
+            if over.get('problem/radwave_eig') == 'false':
+                over = dict({'problem/radwave_eig_%s_%s' % (q, p): None for q in 'eftv'
+                             for p in ('re', 'im')}, **over)
             vett.make_deck(os.path.join(DECKS, deck), os.path.join(d, 'in.athinput'), over)
             argv = ['-i', 'in.athinput']
         rc, wall, log = vett.run(self.exe, d, argv + list(args), ranks=ranks,
@@ -3444,7 +3451,7 @@ def t_lz_return(c):
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
            'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
            'mesh/ox2_bc': 'periodic'}
-    cthin = {'rad_vet/kappa_p': 5e-4, 'rad_vet/closure_w_c0': 0.2,
+    cthin = {'rad_vet/kappa_p': 1e-4, 'rad_vet/closure_w_c0': 0.2,
              'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
     for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy), ('sp', 'sp_cone', thin),
                     ('sp', 'lay_cone', dict(thin, **lay)),
