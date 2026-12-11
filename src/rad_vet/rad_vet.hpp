@@ -1722,6 +1722,7 @@ class RadiationVet {
   void FaceSlip(Driver *pdrive, const int stage);
   bool cln_lzstar = false;   // lz_return = star
   bool cln_lznone = false;   // lz_return = none
+  bool cln_ccau = false;     // cone_residual: E rows near the cone below their margin
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

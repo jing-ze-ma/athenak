@@ -753,8 +753,13 @@ int RadiationVet::SolveBiCGStab() {
     if (!(std::sqrt(r2) <= t) && !(mn && std::sqrt(r2) <= sqn*t && vm <= t)) {
       return false;
     }
-    if (bud) return true;
-    GhostFill(w, sx, 1, 0, 1);   // (X's ghosts are those of the last apply of X)
+    // (cone_residual: with the budget, also the E row of a cell near the cone, |F|/c > X/2,
+    // below its margin X - |F|/c, so the write-back's residual keeps F in the cone)
+    const bool cau = bud && cln_ccau && cln_fcell.extent_int(0) > nmb1;
+    if (bud && !cau) return true;
+    if (!bud) GhostFill(w, sx, 1, 0, 1);   // (X's ghosts: those of the last apply of X)
+    auto fc = cln_fcell;
+    const Real cl = c_light;
     Real a = 0.0;
     const int dj = pmy_pack->pmesh->multi_d, dk = pmy_pack->pmesh->three_d;
     // (a flat range; a max is order-independent)
@@ -764,6 +769,13 @@ int RadiationVet::SolveBiCGStab() {
     KOKKOS_LAMBDA(const int idx, Real &mx) {
       const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
       const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
+      if (cau) {   // (the unscaled residual r S over the margin)
+        const Real xe = fabs(w(m,sx,k,j,i)), f = sqrt(SQR(fc(m,0,k,j,i)) +
+                       SQR(fc(m,1,k,j,i)) + SQR(fc(m,2,k,j,i)))/cl;
+        if (f > 0.5*xe) mx = fmax(mx, fabs(w(m,s,k,j,i))*w(m,CLW_SE,k,j,i)/
+                                      fmax(fmax(xe - f, cnt*xe), 1.0e-300));
+        return;
+      }
       Real e = fmax(w(m,CLW_EK,k,j,i), efl);
       for (int o = -1; o <= 1; o += 2) {
         e = fmax(e, fmax(fabs(w(m,sx,k,j,i+o)), fabs(w(m,sx,k,j+o*dj,i))));
