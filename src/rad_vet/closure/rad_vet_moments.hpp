@@ -20,7 +20,8 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void StoreMoments
 //! \brief a cell's closure from its ray moments q (CLN_*, not normalised): D = K/J,
-//! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..), C1 = <|I - S|>/J; J = 0: isotropic,
+//! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..; off the cubed sphere k-^1 before it),
+//! C1 = <|I - S|>/J; J = 0: isotropic,
 //! marked for the fill; a moment that is not finite: J and the mark NaN (ClosureFill)
 
 KOKKOS_INLINE_FUNCTION
@@ -39,7 +40,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = fmax(q[CLN_HP+a]*ij, 0.0);
       cs(m,CLN_HM+a,k,j,i) = fmin(q[CLN_HM+a]*ij, 0.0);
     }
-    for (int a = 0; a < nk && kb + a < ns; ++a) cs(m,kb+a,k,j,i) = q[kb+a]*ij;
+    for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) cs(m,n,k,j,i) = q[n]*ij;
     cs(m,CLN_C1,k,j,i) = fmax(q[CLN_C1]*ij, 0.0);
     cs(m,CLN_J,k,j,i) = q[CLN_J];
     valid(m,0,k,j,i) = 1.0;
@@ -50,15 +51,15 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
       cs(m,CLN_HP+a,k,j,i) = 0.25;
       cs(m,CLN_HM+a,k,j,i) = -0.25;
     }
-    for (int a = 0; a < nk && kb + a < ns; ++a) {
-      cs(m,kb+a,k,j,i) = ((a%9)%4 == 0) ? 1.0/6.0 : 0.0;
+    for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) {   // (k-^1_1 = 1/6)
+      cs(m,n,k,j,i) = ((n < kb) ? n == CLN_KMX : ((n - kb)%9)%4 == 0) ? 1.0/6.0 : 0.0;
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = valid(m,0,k,j,i) = fin ? 0.0 : NAN;
   }
   // fixed trip count: q indices known at compile time, q stays in registers
   for (int n = CLN_F2; n < CLN_KP; ++n) {
-    if (n < ns && n < kb) cs(m,n,k,j,i) = q[n];
+    if (n < ns && n < KmSlot(kb)) cs(m,n,k,j,i) = q[n];
   }
 }
 

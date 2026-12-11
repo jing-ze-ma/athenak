@@ -193,9 +193,15 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
 
-// cell moments (D, h+-, C1, J, k+ from kb = KpSlot); the others are face sums
+// the first normalised stress slot: off the cubed sphere k-^1 (CLN_KMX), then k+
 KOKKOS_INLINE_FUNCTION
-bool CellMoment(const int n, const int kb = CLN_KP) {return n <= CLN_J || n >= kb;}
+int KmSlot(const int kb) {return (kb == CLN_KMX + 3) ? CLN_KMX : kb;}
+
+// cell moments (D, h+-, C1, J, the stress from KmSlot); the others are face sums
+KOKKOS_INLINE_FUNCTION
+bool CellMoment(const int n, const int kb = CLN_KP) {
+  return n <= CLN_J || n >= KmSlot(kb);
+}
 
 // cln_s's slot of a restart file's slot s (RstSlot's, k+ at CLN_KP; -1: not held)
 inline int FileSlot(const int s, const int kb) {

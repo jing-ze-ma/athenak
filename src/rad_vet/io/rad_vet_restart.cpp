@@ -53,8 +53,10 @@ void RadiationVet::RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb,
   const int nf = RingFields(fm), nff = RingFields(ff, true);
   Kokkos::Array<int, CLN_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
   for (int n = 0; n < CLN_NQ; ++n) mp[n] = -1;
+  // (a file before version 9 holds k-^1_1 off the cubed sphere as a face sum: not read)
+  const bool k9 = t2_rstv < 9 && !pmy_pack->pmesh->use_cubed_sphere;
   for (int n = 0; n < CLN_NQ; ++n) {
-    if (ff[n] >= 0) mp[ff[n]] = fm[n];
+    if (ff[n] >= 0) mp[ff[n]] = (k9 && n == CLN_KMX) ? -1 : fm[n];
   }
   if (!pk) {   // (the writers of cln_rr bump vra_gen, DtRetry)
     vra_gen += 1;
@@ -253,7 +255,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   t2_rbe = false;   // (the writer: this run's layout)
   fref_lvl_nofile = false;
-  t2_rstv = 8;   // (the writer: version 8, after a restart from an older file too)
+  t2_rstv = 9;   // (the writer: version 9, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -492,10 +494,13 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
                           w.extent_int(3));
       DeepCopyAcross(t, w);
       auto mx_ = mx;
+      // (a file before version 9 holds k-^1 normalised, a raw moment since: times J)
+      const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+      const bool kj = t2_rstv < 9 && s >= KmSlot(kb) && s < kb;
       par_for("vet_t2_clnset", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
               id.nx1 - 1,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        mx_(m,s,k,j,i) = t(m,k+ks,j+js,i+is);
+        mx_(m,s,k,j,i) = t(m,k+ks,j+js,i+is)*(kj ? mx_(m,CLN_J,k,j,i) : 1.0);
       });
       return;
     }
