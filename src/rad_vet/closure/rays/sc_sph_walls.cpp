@@ -35,6 +35,22 @@
 
 namespace radvet {
 
+namespace {
+// the column's r_hat: spherical polar from vgd_trig, the cubed sphere its band cell's
+// vgd_csr (k, j + w)
+KOKKOS_INLINE_FUNCTION
+void ScColR(const bool cub, const DvceArray4D<Real> &tg, const DvceArray4D<Real> &cr,
+            const int m, const int k, const int j, const int w, Real r[3]) {
+  if (cub) {
+    for (int c = 0; c < 3; ++c) {r[c] = cr(m,k+w,j+w,c);}
+    return;
+  }
+  r[0] = tg(m,k,j,0)*tg(m,k,j,3);
+  r[1] = tg(m,k,j,0)*tg(m,k,j,2);
+  r[2] = tg(m,k,j,1);
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScThVacCs
 //! \brief vet_gd_theta_wall = vacuum / extrap: ln chi, ln S of the theta ghost rows
@@ -157,6 +173,8 @@ void RadiationVet::ScTopMirror() {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, ks = indcs.ks, js = indcs.js;
   auto dir_ = vgd_dir;
   auto tg_ = vgd_trig;
+  auto cr_ = vgd_csr;
+  const bool cub = vgd_csg;
   auto mp_ = vgd_rmap;
   if (mp_.extent_int(0) != nmb1 + 1) {
     Kokkos::realloc(vgd_rmap, nmb1 + 1, nx3, nx2, n);
@@ -165,8 +183,8 @@ void RadiationVet::ScTopMirror() {
   // every sweep: a rotating set changes the directions
   par_for("vet_vgd_rmap", DevExeSpace(), 0, nmb1, 0, nx3 - 1, 0, nx2 - 1, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
-    const Real r[3] = {tg_(m,k,j,0)*tg_(m,k,j,3), tg_(m,k,j,0)*tg_(m,k,j,2),
-                       tg_(m,k,j,1)};
+    Real r[3];
+    ScColR(cub, tg_, cr_, m, k, j, w, r);
     const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
     Real best = -2.0;
     for (int q = 0; q < n; ++q) {
@@ -194,8 +212,8 @@ void RadiationVet::ScTopMirror() {
       if (!cp) {return vi_(m,q,k+w,j+w,ie);}
       return all ? fi_(m,off+q,k+ks,j+js,ie) : fi_(m,off+q/n1,k+ks,j+js,q % n1);
     };
-    const Real r[3] = {tg_(m,k,j,0)*tg_(m,k,j,3), tg_(m,k,j,0)*tg_(m,k,j,2),
-                       tg_(m,k,j,1)};
+    Real r[3];
+    ScColR(cub, tg_, cr_, m, k, j, w, r);
     Real hp = 0.0, hm = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
@@ -249,19 +267,22 @@ void RadiationVet::ScInnerMirror() {
   if (vgd_isc.extent_int(0) != nmb1 + 1) {Kokkos::realloc(vgd_isc, nmb1 + 1, nx3, nx2);}
   auto dir_ = vgd_dir;
   auto tg_ = vgd_trig;
+  auto cr_ = vgd_csr;
+  const bool cub = vgd_csg;
   auto vi_ = vgd_i;
+  auto mb_ = vgd_mr;   // (cs: the sweep's branch, as ray_foot = overlap may set it)
   auto xf_ = vgd_x1f;
   auto sc_ = vgd_isc;
   par_for("vet_vgd_imirror", DevExeSpace(), 0, nmb1, 0, nx3 - 1, 0, nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     sc_(m,k,j) = 1.0;
     if (!(xf_(m) & 1)) {return;}
-    const Real r[3] = {tg_(m,k,j,0)*tg_(m,k,j,3), tg_(m,k,j,0)*tg_(m,k,j,2),
-                       tg_(m,k,j,1)};
+    Real r[3];
+    ScColR(cub, tg_, cr_, m, k, j, w, r);
     Real hi = 0.0, ho = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
-      if (ScInward(mr)) {
+      if (cub ? ScInward(mb_(m,k+w,j+w,d)) : ScInward(mr)) {
         hi -= dir_(d,3)*mr*vi_(m,d,k+w,j+w,is);
         continue;
       }
@@ -272,7 +293,8 @@ void RadiationVet::ScInnerMirror() {
         Real c = 0.0;
         for (int a = 0; a < 3; ++a) {c += dir_(q,a)*(dir_(d,a) - 2.0*mr*r[a]);}
         const Real mq = dir_(q,0)*r[0] + dir_(q,1)*r[1] + dir_(q,2)*r[2];
-        if (ScInward(mq) && c > best + 1.0e-12) {best = c; dm = q;}
+        const bool qi = cub ? ScInward(mb_(m,k+w,j+w,q)) : ScInward(mq);
+        if (qi && c > best + 1.0e-12) {best = c; dm = q;}
       }
       ho += dir_(d,3)*mr*vi_(m,dm,k+w,j+w,is);
     }

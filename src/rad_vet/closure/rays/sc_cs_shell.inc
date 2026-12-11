@@ -69,10 +69,27 @@
           return cv(m,c,kk,jj,ii);
         };
         if (top) {
-          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1))*gs, tbh, itop);
+          // (a reflecting top: the mirrored inflow ScTopMirror put above the top shell)
+          const bool rfl = (xf_(m) & 4);
+          iv = ScTopInflow(ch0, ds, s0, exp(cv(m,1,k,j,i-1))*gs, tbh || rfl,
+                           rfl ? va(m,d,k,j,ie+1) : itop);
         } else {
           if (typ == 2) {
-            iv = ScInnerFace(acc, fC, i, emi, iemit, bfc, cx1f(m,i), cx1v(m,i),
+            // (a reflecting inner face: the first shell's intensity of its own column in
+            // the nearest inward specular direction times the flux ratio, ScInnerMirror)
+            Real im = iemit;
+            if (imir) {
+              const Real mu = nx*rx + ny*ry + nz*rz;
+              int dm = 0;
+              Real best = -2.0;
+              for (int dq = 0; dq < n; ++dq) {
+                const Real c = dir_(dq,0)*(nx - 2.0*mu*rx) + dir_(dq,1)*(ny - 2.0*mu*ry) +
+                               dir_(dq,2)*(nz - 2.0*mu*rz);
+                if (ScInward(mr_(m,k,j,dq)) && c > best + 1.0e-12) {best = c; dm = dq;}
+              }
+              im = isc_(m,k-wb,j-wb)*va(m,dm,k,j,i);
+            }
+            iv = ScInnerFace(acc, fC, i, emi || imir, im, bfc, cx1f(m,i), cx1v(m,i),
                              cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr, gc, gs);
           } else {
             // stencil-cell intensity: owner's interior if on this rank (shell iu done;

@@ -91,6 +91,7 @@ void RadiationVet::ScCsSweep() {
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
   const bool emi = VetBcEmit() && (vray_icut == 0) &&
                    (ibc_x1min != VET_IBC_REFLECT);
+  const bool imir = (ibc_x1min == VET_IBC_REFLECT) && (vray_icut == 0);
   // several MeshBlocks along x1 (levels swept in turn, ScX1Hand): each block's first
   // swept shell (ScCutSet) and its top-face flag
   const int nst = vgd_nb1;
@@ -300,9 +301,13 @@ void RadiationVet::ScCsSweep() {
 #else
   constexpr unsigned kLb = 8;
 #endif
+  // reflecting x1 ends: the sp wedge's mirrors (ScTopMirror, ScInnerMirror)
+  if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   ScRingSweepBegin(xffs);   // the other set's array second
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
+    if (imir && !inw) {ScInnerMirror();}
+    auto isc_ = vgd_isc;
     const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
