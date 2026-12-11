@@ -858,7 +858,7 @@ void RadiationVet::NdaFaces() {
       const Real tl = xs.op(m,VET_OP_T,kl,jl,il)*d, tr = xs.op(m,VET_OP_T,k,j,i)*d;
       const bool th = tl < 1.0 && tr < 1.0;   // (both thin: the kinetic half-range face)
       const Real wt = fc(m,CLF_W,k,j,i);   // (the trunk's blend weight w = S(C1))
-      fc(m,CLF_W,k,j,i) = th ? wt : 0.0;
+      fc(m,CLF_W,k,j,i) = (th || (tl >= 1.0 && tr >= 1.0)) ? wt : 0.0;   // STUDY k1: both thick keep the trunk w
       if (wc) nb(m,NDA_W,k,j,i) = fc(m,CLF_W,k,j,i);   // (nda_wcone: NdaKlim's base)
       fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
       fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
