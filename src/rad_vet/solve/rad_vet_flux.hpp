@@ -156,12 +156,14 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
       }
       return nc*(x.cub ? dn : x.cs(m,CLN_D11+dir,k,j,i))*ec(0);
     }
+    // (no ray cut, icd: D = I/3 at the inner x1 face, as below a cut: no torque)
+    const Real d0 = (x.icd && dir == 0 && s == 0) ? nc/3.0 : dd(0);
     if (nc == 0.0 || (!opn && FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX)) {
-      return dd(0)*ec(0);
+      return d0*ec(0);
     }
     const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
                                         : 0.5/InvDx(x, dir, m);
-    return dd(0)*ec(0) + (s ? -1.0 : 1.0)*nc*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
+    return d0*ec(0) + (s ? -1.0 : 1.0)*nc*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
            (opn ? FaceFlux(x, e, dir, m, kf, jf, iff, true)
                 : FaceSource(x, dir, m, kf, jf, iff));
   }
