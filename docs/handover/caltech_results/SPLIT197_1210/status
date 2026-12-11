@@ -1,0 +1,10 @@
+2026-12-10 21:59:29 sF-c8 start hpc-sm-02-09 [rad_vet/face_average=depth rad_vet/ray_foot=overlap rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 21:59:29 sF-o start hpc-sm-02-11 [rad_vet/face_average=depth rad_vet/closure_c1_line=false rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 22:10:08 sF-o done rc=0 CW 0 RETRY 0 FATAL 0 elapsed=6.244493e+02 cycle=100 time=9.685149e+03 dt=9.684987e+01
+2026-12-10 22:10:08 sF-fs start hpc-sm-02-11 [rad_vet/face_average=depth rad_vet/ray_foot=overlap rad_vet/closure_c1_line=false]
+2026-12-10 22:11:09 sF-c8 done rc=0 CW 0 RETRY 0 FATAL 0 elapsed=6.856149e+02 cycle=100 time=9.685149e+03 dt=9.684987e+01
+2026-12-10 22:11:09 sF-fa start hpc-sm-02-09 [rad_vet/ray_foot=overlap rad_vet/closure_c1_line=false]
+2026-12-10 22:19:54 sF-fs done rc=0 CW 0 RETRY 0 FATAL 0 elapsed=5.712071e+02 cycle=100 time=9.685149e+03 dt=9.684987e+01
+2026-12-10 22:20:43 sF-fa done rc=0 CW 0 RETRY 0 FATAL 0 elapsed=5.592096e+02 cycle=100 time=9.685150e+03 dt=9.684990e+01
+2026-12-10 22:20:43 RUNS COMPLETE
+2026-12-10 22:21:18 READ SPLIT
