@@ -1,0 +1,13 @@
+c1 0.3955 s/cycle rc=0 files 074e974d warn 0 apps 1 table 
+b1 0.4411 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+l1 0.4350 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+h1 0.4413 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 2017.1
+c2 0.4093 s/cycle rc=0 files 074e974d warn 0 apps 1 table 
+b2 0.4354 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+l2 0.4439 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+h2 0.4272 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 2017.1
+c3 0.4076 s/cycle rc=0 files 074e974d warn 0 apps 1 table 
+b3 0.4227 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+l3 0.4427 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 
+h3 0.4336 s/cycle rc=0 files 8a6d53c5 warn 0 apps 1 table 2017.1
+LBDONE
