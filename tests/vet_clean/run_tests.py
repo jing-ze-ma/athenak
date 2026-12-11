@@ -614,7 +614,7 @@ def t_layer_face(c):
     key = {'rad_vet/advect_face': 'hydro'}
     o = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'meshblock/nx2': 4,
          'mesh/layer_f': '1:2', 'mesh/layer_x1': 0.5, 'mesh/layout_tile_x1': 16,
-         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
+         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow', 'rad_vet/vet_x1_npass': None,
          'rad_vet/implicit_bc_x1min': 'reflect', 'rad_vet/implicit_bc_x1max': 'reflect',
          'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/tlim': 100.0,
          'hydro/rsolver': 'hllc', 'hydro/gamma': 4.0/3.0, 'rad_vet/gas_feedback': 'true',
@@ -854,8 +854,8 @@ def t_ray_mirror(c):
         d = c.run('shell_sp.athinput', 'n%d_%d' % (n3, s), dict(TIGHT, **{
             'mesh/nx2': 15, 'meshblock/nx2': 15, 'mesh/nx3': n3, 'meshblock/nx3': n3,
             'mesh/layout_invariant_mode': 'block', 'time/nlim': 1, 'problem/gas_rot': 0,
-            'problem/lat_l2': 2, 'problem/lat_l3': 1, 'problem/rho_step_lat': s,
-            'problem/rho_step_dir': 2, 'rad_vet/kappa_s': 0.1}))
+            'problem/lat_l2': 2, 'problem/lat_l3': 1, 'rad_vet/kappa_s': 0.1},
+            **({'problem/rho_step_lat': s, 'problem/rho_step_dir': 2} if s > 1 else {})))
         out['warnings'] += warn(d)
         for k, v, f, q in (('d', 'vet_vet', 'vet_d', ('11', '22', '33', '12', '13', '23')),
                            ('p', 'hydro_u', 'mom', '123')):

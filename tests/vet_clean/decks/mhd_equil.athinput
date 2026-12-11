@@ -18,13 +18,10 @@ ox2_bc = periodic
 nx3 = 1
 x3min = -0.5
 x3max = 0.5
-ix3_bc = periodic
-ox3_bc = periodic
 
 <meshblock>
 nx1 = 8
 nx2 = 8
-nx3 = 1
 
 <time>
 nlim = 10

@@ -48,8 +48,8 @@ kappa_e = 0.533
 kappa_f = 0.533
 arad = 2.3619941258e-47
 vet_gd_rotate_dt = 0
-vet_gd_gl_nmu = 4
-vet_gd_gl_nphi = 8
+vet_nmu = 4
+vet_nphi = 8
 implicit_bc_x1min = flux
 implicit_bc_x1max = marshak
 

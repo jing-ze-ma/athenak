@@ -19,15 +19,12 @@ ox2_bc = periodic
 nx3 = 1
 x3min = 0.0
 x3max = 0.25
-ix3_bc = periodic
-ox3_bc = periodic
 layout_invariant_mode = tile
 layout_tile = 4
 
 <meshblock>
 nx1 = 48
 nx2 = 4
-nx3 = 1
 
 <time>
 nlim = -1
