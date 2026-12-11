@@ -653,10 +653,12 @@ void RadiationVet::ScInit() {
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
   // combinations the fused sweep never covers (ScXffOk) keep two sweeps and no
-  // second array (the ring, RingMoments, sweeps one set at a time)
+  // second array (the ring, RingMoments, sweeps one set at a time); a reflecting inner
+  // face: ScInnerMirror's flux ratio is one set's
   if (vgd_xff && ((cln_ring && !(cln_rfuse && cln_ring == 1 &&
                                           ibc_x1max != VET_IBC_REFLECT)) ||
-                  (vgd_gband && !vgd_raw) || vgd_nb1 > 1)) {
+                  (vgd_gband && !vgd_raw) || vgd_nb1 > 1 ||
+                  ibc_x1min == VET_IBC_REFLECT)) {
     vgd_xff = false;
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: not covered here ("
