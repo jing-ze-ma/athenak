@@ -1377,7 +1377,7 @@ class RadiationVet {
   // band-row theta from vgd_thn (beyond a pole: (-theta, phi + pi)); vgd_pol: halo
   // slots beyond a pole take the pole partner, rows reversed; clamps counted
   bool vgd_sth = false, vgd_pol = false;
-  static constexpr Real vgd_bcolat = 30.0;   // deg: full sphere's polar band zone
+  Real vgd_bcolat = 30.0;   // deg: full sphere's polar band zone (vet_gd_band_colat)
   DvceArray2D<Real> vgd_thn;              // (m, c2w) band-row theta (extended chart)
   std::vector<double> vgd_thn_h;          // host copy, m-major
   DvceArray1D<int> vgd_hpol;              // (8 nmb) pole slot flag

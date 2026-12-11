@@ -330,6 +330,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
     if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
+    // (full sphere: the band's depth is set for this colatitude; nearer the poles
+    // lateral reads are clamped and counted, read only when named)
+    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_band_colat")) {
+      vgd_bcolat = pin->GetReal("rad_vet","vet_gd_band_colat");
+    }
     // vet_col_lat_cut_thin (RayCut)
   }
   }
