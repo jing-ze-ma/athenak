@@ -575,13 +575,24 @@ Real OwnerAV(const SolveArgs &x, const int dir, const int m, const int kf, const
 //! \fn Real SurfaceShare
 //! \brief face_surface: the share b of a face between a thick cell T and a thin one, with
 //! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
-//! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell
+//! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell.  Cubed-sphere seam
+//! face: each depth from its cell's own distance to the face's centre along the normal
 
 KOKKOS_INLINE_FUNCTION
 Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, int &lt, Real tg[4]) {
   Real wl, wr;
   HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+  const bool sm = x.cub && dir > 0 && x.g.At<CLG_L>(m,dir-1,k,j,i) != 0.0;
+  for (int s = 0; s < 2 && sm; ++s) {
+    const int kc = k - (s == 0)*(dir == 2), jc = j - (s == 0)*(dir == 1);
+    Real d = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      d += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*(x.g.At<CLG_X>(m,c,kc,jc,i) -
+           x.g.At<CLG_M>(m,3*(dir-1)+c,k,j,i)/x.area[dir](m,k,j,i));
+    }
+    tg[s] = fmax(x.op(m,VET_OP_T,kc,jc,i), 0.0)*fabs(d);
+  }
   lt = (tg[0] > tg[1]) ? 1 : 0;
   return (exp(-tg[lt]) - exp(-tg[1-lt]))*(1.0 - exp(-(tg[0] + tg[1])));
 }
