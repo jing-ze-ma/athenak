@@ -1,0 +1,16 @@
+2026-12-10 20:31:42 t9T start 84521498eb254605510393271331b6b0 hpc-sm-02-11 []
+2026-12-10 20:31:55 t9T done rc=1 CW 0 RETRY 0 FATAL 4 keys [] 
+2026-12-10 20:58:31 t9F HELD (deck question c178)
+2026-12-10 21:01:15 t9T start 84521498eb254605510393271331b6b0 hpc-sm-02-11 []
+2026-12-10 21:01:15 t9F start 13606bd72cc687e025de534954aede7d hpc-sm-02-09 [rad_vet/face_average=depth rad_vet/ray_foot=overlap rad_vet/closure_c1_line=false rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 21:01:22 t9F done rc=1 CW 0 RETRY 0 FATAL 0 keys [] 
+2026-12-10 21:01:51 t9F start 13606bd72cc687e025de534954aede7d hpc-sm-02-09 [rad_vet/face_average=depth rad_vet/ray_foot=overlap rad_vet/closure_c1_line=false rad_vet/face_surface=true rad_vet/face_donor_both=true]
+2026-12-10 21:18:31 t9T STOPPED at 200 (09i16): rst t9l62.00000.rst t9l62.00001.rst t9l62.00002.rst 
+2026-12-10 21:18:33 t9T done rc=137 CW 0 RETRY 0 FATAL 0 keys [] elapsed=1.022825e+03 cycle=209 time=2.024065e+04 dt=9.683984e+01
+2026-12-10 21:18:33 RUNS COMPLETE
+2026-12-10 21:21:02 t9F STOPPED at 200 (09i16): rst t9l62.00000.rst t9l62.00001.rst t9l62.00002.rst 
+2026-12-10 21:21:02 STOP200 DONE
+2026-12-10 21:21:04 t9F done rc=137 CW 0 RETRY 0 FATAL 0 keys [closure_c1_line = false ray_foot = overlap ] elapsed=1.135782e+03 cycle=206 time=1.995111e+04 dt=9.684769e+01
+2026-12-10 21:21:04 RUNS COMPLETE
+2026-12-10 21:32:50 READ FRESH
+2026-12-10 21:44:36 COOL FRESH

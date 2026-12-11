@@ -1,0 +1,4 @@
+cycle 100 shells with |shell mean E ratio - 1| > 5 %: [(194, 5.6), (195, 11.2), (196, 24.2), (197, 55.0), (199, -5.9)]
+   shell 197: cell ratio t9F/t9T median 1.550, 1% 1.547, 99% 1.552, max 1.553; t9T shell mean E 6.747e+02 vs neighbours 195,199: 5.970e+03 2.839e+02
+cycle 200 shells with |shell mean E ratio - 1| > 5 %: [(195, 11.2), (196, 30.0), (197, 74.5), (199, -5.2)]
+   shell 197: cell ratio t9F/t9T median 1.745, 1% 1.738, 99% 1.750, max 1.751; t9T shell mean E 6.340e+02 vs neighbours 195,199: 6.051e+03 2.809e+02
