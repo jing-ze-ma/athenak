@@ -558,6 +558,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
+    // cone_residual (read only when named): the budget solve takes an E row near the cone
+    // below its margin E - |F|/c, so the write-back keeps E >= |F|/c (SolveBiCGStab)
+    if (named("cone_residual")) cln_ccau = pin->GetBoolean("rad_vet","cone_residual");
     if (cln_fsf && (pmy_pack->pmesh->multilevel || !cln_rld)) {
       RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not with SMR "
                   "yet");
