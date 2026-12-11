@@ -531,10 +531,19 @@ struct EOSTable {
   KOKKOS_INLINE_FUNCTION
   Real ElectronFractionCgs(const Real rho, const Real t) const {
     Real f, fx, fy;
-    Interpolate(ITXE, log10(rho), log10(t), f, fx, fy);
-    // off the table the linear log continuation can pass 1: clamp (counted by the
-    // resistivity, AUDITG 12-11; n_e/n_tot < 1 for any composition)
-    return Pow10(fmin(f, 0.0));
+    // x_e = n_e/n_tot with n_tot COUNTING the electrons (eos_composition.hpp), so it is
+    // below ~0.52 (full H+He ionisation) by construction.  Off the table it is HELD at the
+    // table edge, not continued linearly in the logs (which can pass any bound); the
+    // resistivity counts those cells (XeOffTable).  AUDITG 12-11.
+    const Real x = fmin(fmax(log10(rho), xmin), xmax);
+    const Real y = fmin(fmax(log10(t), ymin), ymax);
+    Interpolate(ITXE, x, y, f, fx, fy);
+    return Pow10(f);
+  }
+  KOKKOS_INLINE_FUNCTION
+  bool XeOffTable(const Real rho, const Real t) const {
+    const Real x = log10(rho), y = log10(t);
+    return !(x >= xmin && x <= xmax && y >= ymin && y <= ymax);
   }
 
   //--------------------------------------------------------------------------------------

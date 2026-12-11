@@ -64,7 +64,7 @@ class Resistivity {
   std::string iso_resist_type;  // "constant", "perna" or "eos"
   Real eta_ohm_const;
   DvceArray4D<Real> eta_b;      // total resistivity of non-ideal MHD
-  DvceArray1D<int> xe_clip{"xe_clip", 2};  // cell-updates with x_e clamped at 1 (O, A)
+  DvceArray1D<int> xe_clip{"xe_clip", 2};  // cell-updates off the x_e table (O, A)
   Real max_eta;
   bool use_rkg_sts;             // RKG super-time-stepping
   // <mhd>/rkg_dt_safety (0 = off): the dt_diff that sets the RKG stage count is safety x

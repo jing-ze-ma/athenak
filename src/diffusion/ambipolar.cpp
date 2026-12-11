@@ -109,7 +109,7 @@ void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
     // n_e = y n_H with the tracer, x_e n_tot with local Saha
     const Real ne = (ixe >= 0) ? w(m,ixe,k,j,i)*nhfac*rhoc
                                : eos.ElectronFractionKelvin(rho, T)*ntot;
-    if (ixe < 0 && !(ne < ntot)) Kokkos::atomic_add(&xclip(0), 1);
+    if (eos.XeOffTable(rho, T)) Kokkos::atomic_add(&xclip(0), 1);
     Real rhoi = ne*mion;
     rhoi = fmin(rhoi, 0.5*rhoc);
     const Real rhon = rhoc - rhoi;

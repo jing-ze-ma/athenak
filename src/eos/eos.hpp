@@ -478,6 +478,11 @@ struct EOS_Data {
     }
     return 0.0;
   }
+  //! \brief (d, t_kelvin) outside the x_e table: ElectronFractionKelvin holds the edge
+  KOKKOS_INLINE_FUNCTION
+  bool XeOffTable(const Real d, const Real t_kelvin) const {
+    return (tbl.active || xe_from_table) && tbl.XeOffTable(d*tbl.dens_cgs, t_kelvin);
+  }
 
   //! \fn Real DensityFromPressureTemperature
   //! \brief density d(p, T) (a root find for a table; setup-time use, e.g. hydrostatic

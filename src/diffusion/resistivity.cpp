@@ -308,8 +308,8 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
 Resistivity::~Resistivity() {
   auto hclip = Kokkos::create_mirror_view_and_copy(HostMemSpace(), xe_clip);
   if (hclip(0) + hclip(1) > 0) {
-    std::cout << "rank " << global_variable::my_rank << ": x_e clamped at 1 (EOS table "
-              << "extrapolation) in " << hclip(0) << " Ohmic and " << hclip(1)
+    std::cout << "rank " << global_variable::my_rank << ": x_e held at the EOS table "
+              << "edge (off the table) in " << hclip(0) << " Ohmic and " << hclip(1)
               << " ambipolar cell updates" << std::endl;
   }
 }
@@ -384,7 +384,7 @@ void Resistivity::SetResistivity(const DvceArray5D<Real> &w, const EOS_Data &eos
       const Real rhoc = gen ? rho*eos.dens_cgs : rho;
       const Real xe = (ixe >= 0) ? w(m,ixe,k,j,i)*nhfac*rhoc/nn
                                  : eos.ElectronFractionKelvin(rho, T);
-      if (!(xe < 1.0)) Kokkos::atomic_add(&xclip(0), 1);
+      if (eos.XeOffTable(rho, T)) Kokkos::atomic_add(&xclip(0), 1);
       ResistivityEOS(xe, T, max_eta_, eta_b(m,k,j,i));
     } else {
       ResistivityPerna(nn, T, max_eta_, eta_b(m,k,j,i));
