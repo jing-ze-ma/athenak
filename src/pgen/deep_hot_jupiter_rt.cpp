@@ -951,10 +951,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // 0, glob = none, aa = 0, reuse_jac = 0, colskip, no warm start, no rt_rad_force), each
   // of these keys that is not named takes the production value and is recorded
   // (GetOrAdd): ck_impl_once = true (C2: the ck RT once per cycle, operator split after
-  // the RK stages), ck_impl_jreuse = 0.2 (C2 adaptive chord), ck_impl_pred = true (C2
-  //   predictor), ck_impl_every = 4 (E4 cadence; only with ck_impl_once on).
-  // Otherwise (restart input without the key, another ck configuration) the
-  // old default (false / 0 / false / 1) is recorded as before.  An explicit key wins.
+  // the RK stages), ck_impl_jreuse = 0.2 (C2 adaptive chord), ck_impl_every = 4 (E4
+  // cadence; only with ck_impl_once on).  Otherwise (restart input without the key,
+  // another ck configuration) the old default (false / 0 / 1) is recorded as before.
+  // An explicit key wins.  ck_impl_pred is false unless named: its strict test on
+  // round-off residuals flips with fma, so no two machines agree (GCMGPU 12-11).
   // ck_impl_xstep is NOT defaulted (see below).
   {
     const bool nd = recipe::NewDefaults(pin);
@@ -979,9 +980,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                              (c2def ? "0.2" : "0") + why);
     }
     if (!pred_named) {
-      two_stream_rt::ck_impl_pred = pin->GetOrAddBoolean("problem","ck_impl_pred",c2def);
-      if (logit) recipe::Log(std::string("problem/ck_impl_pred = ") +
-                             (c2def ? "true" : "false") + why);
+      two_stream_rt::ck_impl_pred = pin->GetOrAddBoolean("problem","ck_impl_pred",false);
     }
     if (!every_named) {
       const bool e4 = c2def && two_stream_rt::ck_impl_once;

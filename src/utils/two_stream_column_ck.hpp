@@ -356,6 +356,7 @@ inline Real ck_impl_prev_res = -1.0;
 // (after the step of pass p) is predicted by the observed contraction to be below tol,
 // r_p^2 / r_{p-1} <= ck_impl_pred_fac tol, is marked converged right after the step, so
 // the call ends without a sweep whose only job is to verify it.  Needs ck_impl_fuse.
+// Off unless named: the strict test on round-off residuals flips with fma (GPU|CPU).
 inline bool ck_impl_pred = false;
 inline Real ck_impl_pred_fac = 0.5;
 inline DvceArray3D<Real> *ck_rprev_ptr = nullptr;
