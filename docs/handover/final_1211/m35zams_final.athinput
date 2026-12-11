@@ -1,0 +1,289 @@
+# INTEGC4 C-trunk swap deck for m35zams from m35zams_C.athinput (prod deck untouched): dropped 139 REMOVE/DONE/USER keys, set newton_conv_max=1e-7
+# IA12.3-rc3 M35ZAMS Caltech deck (HOLD for the USER), af836f5a3. = caltech_ia122/IA122_m35zams_wallsym.athinput in the release names + the IA12.3 best keys
+# IA12.2 2026-11-23 M35ZAMS Caltech deck (HOLD for the USER), clean-stag2-interim-f 465aff485. = m35z/decks/M35Z_caltech.athinput (IA12.1) with ONLY: clean_gas_secant -> max_stage2, <hydro> rad_signal_speed_diff = true,
+#   <rad_m1> vet_gd_wall_sym = true (WALLSYM 036054972: mirror-paired phi-wall maps on the 0.064 rad paper wedge, lifts the wedge FATAL), meshblock 64^2 -> 32^2 lateral + layout_tile 32 (16 blocks: up to 16 GPUs). vet_gd_theta_seam_sym NOT named (experimental).
+# M35Z 11-23 (USER: M35ZAMS paper 128^2, GL 7x18 staggered, rotation off) on IA12.1 = clean-stag2-interim-e 21e176c67.
+#   = GLWF P_gl_tile_ring (paper S22 T42L5.0 grid 384 x 128 x 128, GL 7x18 + vet_gd_reach=set + vet_gd_band_ring + tile 64)
+#   + IA12 keys + IA12.1 keys (MERGE121 final key table) + m35mms production outputs; site caltech
+# M35ZAMS (= T42L5.0, Schultz, Bildsten & Jiang 2022 ApJL 924 L11) fresh IA9 deck, made 11-23 by
+#   /viper/ptmp2/jinma/m35zams_1123/mkdeck_zams.py from Caltech's as-run IA9_m35mms.athinput (md5 52da1397) + the 4 IA11 keys (caltech-ia11-bd9553537):
+#   every scheme / numerics key identical; star + grid keys replaced (S22 T42L5.0 grid, lateral wedge doubled
+#   to 256 x 256 at the paper cell size, USER 11-23); ideal gas, IC fresh_prod_1120/m35zams/ic_m35zams_ideal.txt;
+#   rays vet_gd_ls = 10 (S10, 120 directions) instead of GL 7x18 (USER 11-23).
+# IA11 (USER 11-23): caltech-ia11-bd9553537 = Caltech as-run IA9_m35mms + the 4 IA11 keys of Orion ia11_m35mms.athinput
+# FRESHGO 11-20 PRODUCTION recipe WN-GL (USER): WB on, NO rebalance, GL 7x18 fixed, THINF + maxit 800 + conv_max 1e-5, general gamma-law + floor_pay, 128x128 blocks, paper tlim, m1_vet/face x4; binary B_v203
+# FRESHPREP 2026-11-20: fresh-production deck on v20.1 25ea76366, built by freshprep/build_decks.py
+#   base viper1120/m35mms/m35mms.athinput + common_scheme (fixed rays: no ring keys) + keys/m35mms.txt keys/fixed_lq10.txt keys/wb.txt keys/wb_m35mms.txt
+#   dropped: hydro/tfloor_kelvin problem/he_bc_linhao_diss problem/he_bc_linhao_fis problem/he_bc_linhao_mu1 problem/he_bc_linhao_rad problem/he_ic_linhao_file rad_m1/ic_rad rad_m1/implicit_blend rad_m1/implicit_blend_alpha rad_m1/implicit_blend_dtc rad_m1/implicit_blend_fhi rad_m1/implicit_blend_flo rad_m1/implicit_blend_tau0 rad_m1/implicit_blend_xthin rad_m1/implicit_closure_lag rad_m1/implicit_closure_thin_relax rad_m1/implicit_cs2_hll rad_m1/implicit_cs2_shift rad_m1/implicit_cs2_vimp_npass rad_m1/implicit_cs2_wbsolve rad_m1/implicit_f0_init rad_m1/implicit_face_mmat rad_m1/implicit_face_opac_n rad_m1/implicit_fb_local rad_m1/implicit_fb_local_rounds rad_m1/implicit_flux rad_m1/implicit_flux_beam rad_m1/implicit_flux_faces rad_m1/implicit_g0_exchange rad_m1/implicit_g0_limit rad_m1/implicit_gas_newton rad_m1/implicit_gas_newton_switch rad_m1/implicit_halo_direct rad_m1/implicit_halo_mpi rad_m1/implicit_halo_overlap rad_m1/implicit_hr_cmem rad_m1/implicit_hr_excess rad_m1/implicit_hr_face rad_m1/implicit_hr_face_gd rad_m1/implicit_krylov_fuse rad_m1/implicit_lin_cnorm rad_m1/implicit_lin_ew_max rad_m1/implicit_lin_tol rad_m1/implicit_lzx rad_m1/implicit_nofb_work rad_m1/implicit_od_cache rad_m1/implicit_offdiag rad_m1/implicit_one_pass rad_m1/implicit_op_stencil rad_m1/implicit_opac_lag_passes rad_m1/implicit_opac_newton rad_m1/implicit_opac_newton_guard_mode rad_m1/implicit_opac_update rad_m1/implicit_physflux rad_m1/implicit_precond rad_m1/implicit_predictor_frozen rad_m1/implicit_rad_inertia rad_m1/implicit_realisable_coupling rad_m1/implicit_solver rad_m1/implicit_thin_bq rad_m1/implicit_thin_bq_gd rad_m1/implicit_thin_corr rad_m1/implicit_thin_freeze rad_m1/implicit_thin_hcface rad_m1/implicit_thin_hcface_gd rad_m1/implicit_thin_hcsf rad_m1/implicit_thin_js_face rad_m1/implicit_thin_js_gd rad_m1/implicit_thin_recon rad_m1/implicit_thin_switch rad_m1/implicit_tol rad_m1/implicit_tsolve_opac rad_m1/implicit_tsolve_opac_mode rad_m1/implicit_vimp rad_m1/implicit_vimp_bc rad_m1/time2_adm_poslim rad_m1/time2_vet_col rad_m1/time2_vet_sc rad_m1/time2_vet_x2_fields rad_m1/vet_col_lat_posfix rad_m1/vet_gd_gl_nmu rad_m1/vet_gd_gl_nphi rad_m1/vet_gd_gl_stagger rad_m1/vet_gd_ls rad_m1/vet_gd_rotate_align rad_m1/vet_gd_rotate_dt rad_m1/vet_gd_rotate_slope rad_m1/vet_gd_rotate_stretch rad_m1/vet_gd_rotate_t0 rad_m1/vet_rotate_avg rad_m1/vet_source_noesrc rad_m1/zalesak_cap_rounds
+# M35MMS = T35L5.2 (Schultz, Bildsten & Jiang 2022 ApJL 924 L11; Schultz+2023 ApJL 951 L42 Table 1) reproduction deck
+# made by /viper/ptmp2/jinma/m35mms_1115/jobs/mkdeck.py from the T9L6.2 paper-BC deck t9l62_final.athinput; table in SETUP.md
+# tags: [PAPER] [IC] [SCRIPT] [NS]=not stated (our choice) [RT]=radiation by necessity [PROD] [CANNOT];
+# untagged keys = T9L6.2 paper-BC deck numerics (rk2, plm, hllc, no fofc, pointmass gravity, zero-contact inner ghosts +
+# he_bc_linhao fixed rho/T/F_r ghosts with the half-range face, marshak top, vet_gd fixed rays, prod-1118 R136 sp key set).
+<job>
+basename = m35zams   # M35ZAMS = T42L5.0 (Schultz+2022), paper 128^2
+<mesh>
+nghost    = 3
+nx1                      = 384                    # [PAPER] S22 sect 2.1 T42L5.0: 384 logarithmically spaced radial bins
+x1min                    = 4.7294000000e+11       # [PAPER] S22: 6.798 Rsun
+x1max                    = 5.7031000000e+11       # [PAPER] S22: 8.200 Rsun (1.0378 R_ph)
+ix1_bc    = user
+ox1_bc    = user
+nx2 = 128   # VETREACH paper S22 128^2
+x2min = 1.5387520817282807   # VETREACH paper S22
+x2max = 1.6028405718615124   # VETREACH paper S22
+ix2_bc                   = periodic               # [PAPER] S22: periodic angular boundaries
+ox2_bc                   = periodic               # [PAPER]
+nx3 = 128   # VETREACH paper S22 128^2
+x3min                    = 0.0                    # [PAPER] S22: phi 0
+x3max = 0.064   # VETREACH paper S22
+ix3_bc                   = periodic               # [PAPER]
+ox3_bc                   = periodic               # [PAPER]
+use_spherical_polar = true
+# (removed: BSG-only) use_grid_stretch_r_poly = true
+# (removed: BSG-only) f_stretch_r_p_amp = -0.66666666666666667   # [PAPER, his SMR reconstructed] dr 0.3125 Rsun on 20-35 and 55-80, 0.15625 on 35-55 (refinement level 1)
+# (removed: BSG-only) f_stretch_r_p_xa = 0.1875                    # = face 48/256 = 35 Rsun (his refined region starts at a base-block edge)
+# (removed: BSG-only) f_stretch_r_p_xb = 0.6875                    # = face 176/256 = 55 Rsun
+# (removed: BSG-only) f_stretch_r_p_w = 1.0e-12                    # sharp edges: every face equals his piecewise-uniform faces to < 1e-10 Rsun
+use_grid_stretch_r       = true                   # [PAPER-ish] logarithmic radial grid (Schultz+2022 wedges: log bins; T9L6.2 not stated)
+f_stretch_r              = -0.187211542088146     # [PAPER] log bins: = -ln(x1max/x1min) (dlnr = 4.875301e-04; dtheta = 5.006913e-04, dphi = 5.000000e-04)
+layout_invariant = true   # FRESHPREP
+layout_invariant_mode = tile   # GLWEDGE
+layout_tile = 64   # USER Z3 (NOTE 24zb, 11-24): 4 blocks of 384x64x64
+<meshblock>
+nx1                      = 384                    # vet_gd: one x1 block
+nx2 = 64   # USER Z3 layout (11-24)
+nx3 = 64   # USER Z3 layout (11-24)
+<time>
+dt_retry = true   # FRESHPREP
+evolution  = dynamic
+integrator = rk2
+cfl_number = 0.3   # CALSMOKE IA9 key (NOTE 23c; deck had: cfl_number = 0.3   # FRESHPREP)
+nlim = -1
+tlim = 8.64e5   # PROD 11-21 (orion ig/ih), replaced: 8.64e5
+ndiag = 10   # M35Z
+restart_refill_ghosts = false   # FRESHPREP
+# ---- UNISET IA9-validated <time> keys (all three stars; D8, D14: dt_retry_t2_be 0 named) ----
+dt_retry_fac             = 0.5        # UNISET IA9
+dt_retry_fac_t2          = 0.9        # UNISET IA9
+dt_retry_grow            = 1.1        # UNISET IA9
+dt_retry_host            = false      # UNISET IA9
+dt_retry_ngood           = 20         # UNISET IA9
+dt_retry_views           = minimal    # UNISET IA9
+dt_retry_t2_be           = 0          # UNISET IA9
+nan_check_cycles         = 100        # UNISET IA9
+<units>
+length_cgs = 1.0
+mass_cgs   = 1.0
+time_cgs   = 1.0
+mu                       = 0.6220                 # [IC] ic_m35zams_ideal.txt (build_ic_ideal.py, total-pressure HSE fit); NOT stated in S22
+<hydro>
+# block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
+dt_floor_courant           = 0.6                    # USER 11-24 (ZAMSFAST): floor gas does not set dt
+rad_signal_speed_phase     = true                   # USER 11-24 (T9HOT): in-phase trapping weight 1 - exp(-x^2)
+floor_from_ekin            = true                   # IA12.3 FLOORT/GEOMAUDIT/LZCUT: c2p keeps E; vceil KE -> heat; KE-dominated tfloor deficit paid from own r/theta KE (phi kept, L_z exact)
+rad_signal_speed_diff      = true                   # IA12.2 M35FAST 0f2087fbb (dt only)
+floor_pay_skip             = true                   # IA12.1 FLOORE
+dfloor_flux_limit          = true                   # IA12.1 FLOORE
+floor_audit                = 1                      # IA12.1 rule-1 scorer (eres2.py)
+split_c2p_once             = true                   # FRESHPREP
+am_transport               = true                   # [OURS] numerical default kept (user 11-04); Athena++ (his code) has none
+sp_x2_periodic_image       = true                   # theta-periodic wedge: seam mass/energy fix (mass_1009)
+eos                        = general                # FRESHPREP
+rad_signal_speed           = true                   
+gamma                      = 1.6666666666666667     
+reconstruct                = plm                    
+rsolver                    = hllc                   # paper: HLLC
+fofc                       = true                   # USER 11-24 ~02:10 PST: FOFC on for all stars (NOTE 24q / 24r)
+fofc_retest                = true                   # USER 11-24 (with fofc)
+etotgrav                   = true                   # FRESHPREP
+wellbalance_dynamic        = true                   # FRESHPREP
+dfloor                     = 1.0e-17                # [NS] = the IC density floor above the photosphere (r > 8.007 Rsun)
+pfloor                     = 1.0e-12                # [NS]
+dfloor_keep_velocity       = true                   
+vceil                      = 3.0e8                  # [NS] > escape speed at the base (1.4e+08)
+wall_wb_onesided           = true                   # FRESHPREP
+floor_pay                  = rad_column             # FRESHPREP
+general_eos                = gamma                  # FRESHPREP
+tfloor                     = 133673032492.78598     # 1000 K / temp_unit_kelvin (as M35MMS)
+wb_x1                      = true                   # FRESHPREP
+wb_option                  = polytropic             # FRESHPREP
+wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax (M35MMS / T19L6.4 FRESHPREP ratio); > x1max
+efloor_from_ekin           = 0                      # default (named by PRODC)
+efloor_as_tfloor           = 0                      # default (named by PRODC)
+sfloor                     = 1.1754943508222875e-38 # default (named by PRODC)
+nscalars                   = 0                      # default (named by PRODC)
+wb_guard_ideal             = 0                      # default (named by PRODC)
+wb_clamp_ideal             = 0                      # default (named by PRODC)
+wb_rho                     = 0                      # default (named by PRODC)
+wellbalance_static         = 0                      # default (named by PRODC)
+wellbalance_static_reconst = 0                      # default (named by PRODC)
+fofc_flag_exchange         = 1                      # default (named by PRODC)
+dfloor_flux_pass           = 1                      # default (named by PRODC)
+eos_radiation              = 0                      # default (named by PRODC)
+<rad_vet>
+advect_face                 = hydro                  # FINAL 12-09 (orion 09dj, vet-star-cand3)
+ray_foot                    = overlap                # star version 09i4 (COORD 12-11, AUDITF3)
+closure_c1_line             = false                  # star version 09i4 (COORD 12-11, AUDITF3)
+face_surface                = true                   # star version 09i4 (COORD 12-11, AUDITF3)
+face_donor_both             = true                   # star version 09i4 (COORD 12-11, AUDITF3)
+lz_return                   = ring                   # star version 09i4 (COORD 12-11, AUDITF3)
+face_average                = depth                  # TBD: USER decides after WAVELIN; named because face_surface = true needs it (FATAL otherwise)
+face_opacity_x1             = arithmetic             # FINAL 12-09 (orion 09dk, vet-star-cand4; pending arm P + USER)
+verbose                    = 1                                                                          # TASK 09ai: HRFLUX books print (verbose > 0 since fd94fea0a)
+# block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
+solver_mg_levels            = 2                                                                          # USER 11-24: mg 2 for all stars (reverses mg 4)
+floorcap_report             = 25                                                                         # PROD 11-21 (orion ig/ih)
+floorcap_v                  = 3e7                                                                        # PROD 11-21 (orion ig/ih)
+floorcap_lz                 = true                                                                       # IA12.3-rc4 (rule 1: the floor-gas cap keeps v_phi, L_z exact)
+floorcap_lz_spin            = true                                                                       # IA12.3-rc4 FCAPSPIN (Caltech FS1 clean, NOTE 138f84eff): the cap's L_z back to the dense gas as one rigid rotation
+floorcap_rho                = 1e-14                                                                      # PROD 11-21 (orion ig/ih)
+steady_dtfac                = 1.0e6                                                                      # PROD 11-21 (orion ig/ih)
+vet_gd_gl_nmu               = 7                                                                          # GLWEDGE
+vet_gd_gl_nphi              = 18                                                                         # GLWEDGE
+vet_gd_gl_stagger           = true                                                                       # GLWEDGE
+vet_gd_halo_ipc             = false                                                                      # multi-node run (Caltech IPC key off)
+vet_scatter_kappa_e         = const                                                                      # ideal gas, kappa_es const 0.34 (X 0.70)
+c_light                     = 2.99792458e10                                                              
+arad                        = 2.3696042497e-47                                                           # a_cgs (7.5657332e-15) T_unit^4, T_unit = mu m_u/k_B = 7.4809404811e-09 K
+vet_scatter                 = true                                                                       # Ma+2026 kappa_a/kappa_e split in the closure source (Jiang 2021 eq. 6, form ma; VET_SCATTER.md: <= 6e-6 effect)
+opacity                     = table                                                                      
+temp_unit_kelvin            = 7.4809404811e-09                                                           # mu 0.6220
+rho_unit_cgs                = 1.0                                                                        
+kappa_unit                  = 1.0                                                                        
+e_floor                     = 1.0e-4                                                                     
+coupling                    = true                                                                       
+gas_feedback                = true                                                                       
+force_reference             = wb_level   # CPROD C-trunk swap: USER wb_level only (WBLVL M35ZAMS: both forms identical; was wb_arad)
+transport                   = implicit                                                                   
+implicit_resid_fatal        = 1.0e-2                                                                     
+time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck)
+marshak_q                   = 0.5                                                                        
+implicit_bc_x1min           = flux                                                                       # FRESHPREP
+implicit_flux_x1min         = 2.3546330983e+14                                                           # [IC] L/(4 pi r_in^2), L = MESA L 6.618281e38
+implicit_bc_x1max           = marshak                                                                    
+implicit_flux_x1max         = 0.0                                                                        
+newton_conv_kappa           = 1.0                                                                        # FRESHPREP
+steady_init                 = steady                                                                     # FRESHPREP
+vet_rotate_avg_ema          = 0                                                                          # USER 11-23: rotation OFF for the Caltech stars (resolution choice), as J4
+vet_gd_rotate_dt            = 0                                                                          # USER 11-23: rotation OFF for the Caltech stars (resolution choice), as J4
+force_reference_work        = split                                                                      # FRESHPREP
+solver_maxit                = 200                                                                        # UNISET IA9: IA9 all three 200 (FLAG: deck had 800; fresh start may need more -> see FLAGS) (was 800)
+newton_conv_max = 1e-7   # INTEGC4 C-trunk swap (was: 1.0e-5)
+face_xdonor_freeze          = 4                                                                          # CALSMOKE IA9 key (NOTE 23c)
+newton_conv                 = budget                                                                     # UNISET IA9 (all three stars)
+newton_maxit                = 200                                                                        # UNISET IA9 (all three stars)
+ray_cut_r                   = 0.003                                                                      # default (USER rule 12-10: every deck 0.003; was 0.01, AUDITF3 12-11)
+ring_fuse                   = true                                                                       # UNISET IA9 (all three stars)
+ring                        = off                                                                        # rotation OFF (USER): live FATALs without rotating rays (UNISET fix 08:15)
+clean_stag_fwb              = false                                                                      # UNISET IA9 (all three stars)
+clean_stag_fwb_ring         = false                                                                      # IA12.1 LZFIX + USER (sp periodic x3)
+solver_tol                  = 1e-10                                                                      # UNISET IA9 (all three stars)
+newton_tol                  = 1e-11                                                                      # UNISET IA9 (all three stars)
+vet_gd_band_ring            = true                                                                       # GLWEDGE
+rst_version                 = 1                                                                          # default (named by PRODC)
+steady_n                    = 50                                                                         # default (named by PRODC)
+steady_tol                  = 1e-08                                                                      # default (named by PRODC)
+kappa_p                     = 0                                                                          # default (named by PRODC)
+kappa_e                     = 0                                                                          # default (named by PRODC)
+kappa_f                     = 0                                                                          # default (named by PRODC)
+kappa_s                     = 0                                                                          # default (named by PRODC)
+rho_ref                     = 1                                                                          # default (named by PRODC)
+t_ref                       = 1                                                                          # default (named by PRODC)
+opac_a                      = 0                                                                          # default (named by PRODC)
+opac_b                      = 0                                                                          # default (named by PRODC)
+vet_kappa_es                = 0.34                                                                       # default (named by PRODC)
+vet_kappa_floor             = 1e-05                                                                      # default (named by PRODC)
+vet_gd_band_exact           = 1                                                                          # default (named by PRODC)
+implicit_cfl                = -1                                                                         # default (named by PRODC)
+implicit_ebath_x1min        = 0                                                                          # default (named by PRODC)
+implicit_ebath_x1max        = 0                                                                          # default (named by PRODC)
+<problem>
+# block written by PRODC mkdeck.py from m35zams.00002.rst: every key the run read, defaults named
+star_ic_balance      = false                                                                          
+star_seed_band       = n2                                                                             # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
+star_ic_profile      = false                                                                          # IC from he_ic_file (no Ma+2026 IC/seed)
+star_bc_linhao       = false                                                                          # FRESHPREP
+star_ic_rad          = file                                                                           # ORIGINAL IC (fresh default sph1d)
+star_ic_eint_from_t  = true                                                                           # eint from the IC T with the code EOS
+user_srcs            = true                                                                           
+user_hist            = true                                                                           
+star_gm              = 4.6449357021e+27                                                               # [PAPER] 35 Msun point mass (G 6.6743e-8, Msun 1.98841e33)
+star_gravity         = wb                                                                             # FRESHPREP
+star_ic_file         = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/m35zams/ic_m35zams_ideal.txt                  # [IC] IDEAL radiative-only HSE+thermal-eq. envelope matched to the MESA ZAMS surface row (build_ic_ideal.py), F_r = L/(4 pi r^2)
+star_opac_table      = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt # [PAPER/IC] OPAL via MESA kap gs98 (r15140 defaults), X 0.70 Z 0.02 = the MESA envelope; table/MESA kappa 0.994-1.005
+star_planck_table    = /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/planck_ext2_gs98_x0.70_z0.02.txt       # [NS] Planck mean source not stated (TOPS/Ferguson X 0.70 Z 0.02)
+star_nfine           = 262144                                                                         # 
+star_tau_int         = 1.0                                                                            
+star_ic_cols         = 5                                                                              # 
+star_wall_zero_flux  = true                                                                           # FRESHPREP
+mlt_flux_frozen      = false                                                                          # radiative-only IC, no MLT deposit
+star_wall_closed     = true                                                                           # FRESHPREP
+mlt_closure          = frozen                                                                         
+star_grid_dump       = true                                                                           
+star_bc_outer_r2     = false                                                                          # plain copy (r^-2 ghost density was Ma+2026-specific)
+star_bc_inner        = wall                                                                           # FRESHPREP
+nan_report           = 0                                                                              # default (named by PRODC)
+hot_jupiter          = 0                                                                              # default (named by PRODC)
+star_wind_ic         = 0                                                                              # default (named by PRODC)
+star_ic_rad_thin     = 0                                                                              # default (named by PRODC)
+star_esrc_const      = 0                                                                              # default (named by PRODC)
+mlt_ramp_start       = auto                                                                           # default (named by PRODC)
+mlt_ramp_time        = auto                                                                           # default (named by PRODC)
+mlt_src_time         = stage                                                                          # default (named by PRODC)
+star_bc_names        = 2                                                                              # default (named by PRODC)
+star_sponge_rate     = 0                                                                              # default (named by PRODC)
+star_sponge_r0       = 549120819221.77563                                                             # default (named by PRODC)
+star_sponge_form     = lawson                                                                         # default (named by PRODC)
+star_ic_rad_atm_post = 0                                                                              # default (named by PRODC)
+star_seed            = 0.001                                                                          # default (named by PRODC)
+star_seed_k          = 4                                                                              # default (named by PRODC)
+star_seed_rlo        = 472940000000                                                                   # default (named by PRODC)
+star_seed_rhi        = 549120819221.77563                                                             # default (named by PRODC)
+star_seed_n2_frac    = 0.3                                                                            # default (named by PRODC)
+star_seed_n2_nmin    = 4                                                                              # default (named by PRODC)
+star_seed_n2_gap     = 2                                                                              # default (named by PRODC)
+star_seed_n2_ppw     = 8                                                                              # default (named by PRODC)
+star_seed_nk         = 0                                                                              # default (named by PRODC)
+star_seed_rad        = 0                                                                              # default (named by PRODC)
+star_seed_kmin       = 1                                                                              # default (named by PRODC)
+star_seed_kmax       = 2                                                                              # default (named by PRODC)
+star_seed_rng        = 1234                                                                           # default (named by PRODC)
+star_seed_signs      = positive                                                                       # default (named by PRODC)
+star_seed_kdist      = box                                                                            # default (named by PRODC)
+star_seed_lmin       = 16                                                                             # default (named by PRODC)
+star_seed_lmax       = 64                                                                             # default (named by PRODC)
+<output1>
+file_type = hst
+dt = 0
+dcycle = 1
+data_format = %24.16e
+
+<output2>
+file_type = bin
+variable  = hydro_w
+dt = 1800.0   # 30 min (as Caltech m35mms, USER 11-23)
+<output3>
+file_type = bin
+variable  = vet
+dt = 1800.0   # 30 min (as Caltech m35mms)
+<output4>
+file_type = log
+dt = 1.0e4
+<output5>
+file_type = rst
+dt = 8.64e4   # 1 d (USER 11-24: rst cadence; was 21600.0)
+<output6>
+file_type = bin
+variable  = vet_vet
+dt = 43200   # as m35mms (every 24th output2)
+<output7>
+file_type = bin
+variable  = vet_face
+dt = 43200   # as m35mms
+
+<output9>
+file_type = bin
+variable = vet_face
+dt = 1e30   # PRODC (was: 350)
+bin_double = true   # PRODAUDIT 06j
