@@ -920,7 +920,8 @@ void RadiationVet::NdaFaces() {
 Real RadiationVet::NdaCone(const bool reset) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  if (!reset) GhostFill(cln_w, CLW_EK, 1, 0, 1);   // (the donors' E_k across MeshBlocks)
+  // (the donors' E_k across MeshBlocks; with feedback NewtonUpdate filled them)
+  if (!reset && !cln_feedback) GhostFill(cln_w, CLW_EK, 1, 0, 1);
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);
   for (int dir = 0; dir < x.nf; ++dir) {
