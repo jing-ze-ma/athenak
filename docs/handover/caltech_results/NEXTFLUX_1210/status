@@ -1,0 +1,24 @@
+2026-12-10 15:16:34 B 87bd979ae96ac70a8c1f777325c53243
+2026-12-10 15:16:35 t9B start 87bd979a hpc-sm-02-11
+2026-12-10 15:30:56 t9B done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=8.472198e+02 cycle=32373 time=2.981501e+06 dt=9.512146e+01
+2026-12-10 15:30:57 t9BL start 87bd979a hpc-sm-02-11
+2026-12-10 15:50:16 t9BL done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [] elapsed=1.144758e+03 cycle=32553 time=2.998619e+06 dt=9.503992e+01
+2026-12-10 15:50:16 T9B COMPLETE
+2026-12-10 15:50:17 t0 start 87bd979a hpc-sm-02-11
+2026-12-10 15:50:58 t0 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 FS [] elapsed=2.259956e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+2026-12-10 15:50:59 t1 start 87bd979a hpc-sm-02-11
+2026-12-10 15:51:37 t1 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=2.271412e+01 cycle=29660 time=4.925291e+06 dt=1.636527e+02
+2026-12-10 15:51:37 b0 start 87bd979a hpc-sm-02-11
+2026-12-10 15:57:37 b0 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 FS [] elapsed=3.504336e+02 cycle=29957 time=4.974145e+06 dt=1.667579e+02
+2026-12-10 15:57:38 b1 start 87bd979a hpc-sm-02-11
+2026-12-10 16:04:35 b1 done rc=0 CW 2 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=3.985431e+02 cycle=29957 time=4.974145e+06 dt=1.667579e+02
+2026-12-10 16:04:35 BSG COMPLETE
+2026-12-10 16:04:36 z0 start 87bd979a hpc-sm-02-11
+2026-12-10 16:05:43 z0 done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [] elapsed=5.217929e+01 cycle=60 time=2.088304e+02 dt=3.480507e+00
+2026-12-10 16:05:44 z1 start 87bd979a hpc-sm-02-11
+2026-12-10 16:06:53 z1 done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the input: added from the command line (= true)] elapsed=5.558997e+01 cycle=60 time=2.088304e+02 dt=3.480507e+00
+2026-12-10 16:06:53 Z COMPLETE
+2026-12-10 16:06:54 q2 start a903aaf2 hpc-sm-02-11
+2026-12-10 16:09:33 q2 done rc=0 CW 0 RETRY 0 FATAL 0 STUDY 0 FS [face_surface' in block 'rad_vet' is absent from the restart's input: added from the command line (= true)] elapsed=1.438797e+02 cycle=32255 time=2.970275e+06 dt=9.514643e+01
+2026-12-10 16:09:33 ALL COMPLETE
+2026-12-10 16:36:48 READ t9B
