@@ -96,12 +96,20 @@ struct ScOvSolve {
     ScOvGm g;
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
-    // (a moving gas: each cell its own Gamma, ScLab)
+    // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
+    auto lnG = [&](const int q) {
+      return ScLnGam(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3), p(q,4));
+    };
+    Real lg4[4];
+    for (int e = 0; dop && e < 4; ++e) {
+      lg4[e] = lnG(((g.iu == i) ? pi : pu) + (m*c3 + st.K(e))*c2 + st.J(e));
+    }
     auto fC = [&](const int v, const int kk, const int jj, const int s) -> Real {
       const int q = ((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj;
       if (!dop) {return p(q,v);}
-      const Real lg = ScLnGam(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3),
-                              p(q,4));
+      const int dk = kk - st.k0, dj = jj - st.j0;
+      const Real lg = (s == g.iu && dk >= 0 && dk < 2 && dj >= 0 && dj < 2) ?
+                      lg4[2*dk + dj] : lnG(q);
       return p(q,v) + ((v == 0) ? lg : -4.0*lg);
     };
     const Real rf = ray.x1f(m,i);
