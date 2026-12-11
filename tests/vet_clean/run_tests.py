@@ -1041,7 +1041,9 @@ def t_hst_ranks(c):
     (1 rank), 16 x 32 (2), 16 x 8 (2 ranks x 4), 16 x 16 (4), 16 x 8 (8) along phi; cs: the am_wb FOFC shell (fofc_cs), 8 x 8
     tiles, one MeshBlock per panel (1 rank) vs 2 x 2 per panel (2, 4, 8 ranks); df: the
     sp shell with no layout_tile named (the fresh default 16, df_tile16: runs that logged
-    it), 16 x 64 (1 rank) vs 16 x 16 (4)."""
+    it), 16 x 64 (1 rank) vs 16 x 16 (4).  The runs one at a time: an sp run's first step
+    redoes its closure 6 times, each with a table build; all 17 ranks at once crawled
+    past the time limit beside other tests."""
     o = dict(LAYOUT_OFF, **{'time/nlim': 6, 'mesh/nghost': 3, 'mesh/nx2': 16,
                             'mesh/nx3': 64, 'mesh/layout_tile': 8, 'meshblock/nx2': 16,
                             'rad_vet/vet_gd_theta_wall': 'mirror'})
@@ -1055,7 +1057,7 @@ def t_hst_ranks(c):
              ((1, 64), (4, 16)))):
         ds = c.runs([(deck, '%s_r%d_mb%d' % (tag, r, n), dict(o, **{
             'meshblock/nx3': n, 'meshblock/nx2': o.get('meshblock/nx2', n)}),
-            dict(ranks=r, timeout=2700)) for r, n in runs])
+            dict(ranks=r, timeout=2700)) for r, n in runs], at_once=1)
         fs = [os.path.basename(f) for f in vett.hsts(ds[0])]
         out['files_' + tag] = len(fs)
         out['diff_' + tag] = sum(not os.path.exists(os.path.join(d, f)) or
