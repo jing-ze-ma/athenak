@@ -860,9 +860,11 @@ void RadiationVet::NdaFaces() {
       fc(m,CLF_W,k,j,i) = th ? wt : 0.0;
       fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
       fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
+      const bool tk = tl >= 1.0 && tr >= 1.0;   // (both thick: F_ray only for F^n)
+      if (tk && !fn) return;
       const Real fy = xs.c*BracketFace(xs, dir, m, k, j, i);   // (as FaceBracket)
       if (fn) nb(m,NDA_FN,k,j,i) = fy;
-      if (tl >= 1.0 && tr >= 1.0) return;
+      if (tk) return;
       Real b = 0.0;   // (the drift's share)
       if (tl >= 1.0 || tr >= 1.0) {   // (thin|thick: the thick cell's scattered share)
         const int kt = (tl < 1.0) ? k : kl, jt = (tl < 1.0) ? j : jl;
