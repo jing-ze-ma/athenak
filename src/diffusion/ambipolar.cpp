@@ -84,6 +84,7 @@ void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
   const Real sigv = ad_sigv_in;
   const int ixe = xe_idx;   // advected y = n_e/n_H when >= 0
   const Real nhfac = xe_nhfac;
+  auto xclip = Kokkos::subview(xe_clip, std::make_pair(1, 2));
   par_for("ad_coef", DevExeSpace(), 0, (nmb-1), kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     const Real rho = w(m,IDN,k,j,i);
@@ -108,6 +109,7 @@ void Resistivity::SetAmbipolar(const DvceArray5D<Real> &w, const EOS_Data &eos,
     // n_e = y n_H with the tracer, x_e n_tot with local Saha
     const Real ne = (ixe >= 0) ? w(m,ixe,k,j,i)*nhfac*rhoc
                                : eos.ElectronFractionKelvin(rho, T)*ntot;
+    if (ixe < 0 && !(ne < ntot)) Kokkos::atomic_add(&xclip(0), 1);
     Real rhoi = ne*mion;
     rhoi = fmin(rhoi, 0.5*rhoc);
     const Real rhon = rhoc - rhoi;

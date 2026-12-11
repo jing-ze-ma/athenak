@@ -20,6 +20,7 @@
 #include "resistivity.hpp"
 #include "current_density.hpp"
 #include "mhd/mhd.hpp"
+#include "units/units.hpp"
 #include "utils/recipe.hpp"
 
 //----------------------------------------------------------------------------------------
@@ -216,6 +217,17 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
     } else {
       max_eta = pin->GetReal("mhd","max_eta");
     }
+    // eos/perna eta_O, eos eta_A and max_eta are formed in cm^2/s and used as code units
+    // without conversion: only right for <units> length_cgs = time_cgs = 1 (AUDITG 12-11)
+    const bool eta_cgs = (iso_resist_type.compare("constant") != 0 &&
+                          iso_resist_type.compare("none") != 0) || ad_type == 2;
+    if (eta_cgs && pp->punit != nullptr && (pp->punit->length_cgs() != 1.0 ||
+                                            pp->punit->time_cgs() != 1.0)) {
+      std::cout << "### FATAL ERROR in "<< __FILE__ <<" at line " << __LINE__ << std::endl
+                << "<mhd>/ohmic_resistivity|ambipolar = eos|perna form eta in cm^2/s: "
+                << "<units> length_cgs and time_cgs must be 1" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     if (ad_type != 0 && pin->GetString("mhd","eos").compare("isothermal") == 0) {
       // the resistive EMF is formed in AddFluxGeneralResist, which MHD::Fluxes calls
       // only for an ideal (non-isothermal) EOS
@@ -294,6 +306,12 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
 // destructor
 
 Resistivity::~Resistivity() {
+  auto hclip = Kokkos::create_mirror_view_and_copy(HostMemSpace(), xe_clip);
+  if (hclip(0) + hclip(1) > 0) {
+    std::cout << "rank " << global_variable::my_rank << ": x_e clamped at 1 (EOS table "
+              << "extrapolation) in " << hclip(0) << " Ohmic and " << hclip(1)
+              << " ambipolar cell updates" << std::endl;
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -342,6 +360,7 @@ void Resistivity::SetResistivity(const DvceArray5D<Real> &w, const EOS_Data &eos
   // the advected x_e (MHD scalar xe_idx) replaces local Saha when >= 0
   const int ixe = xe_idx;
   const Real nhfac = xe_nhfac;
+  auto xclip = xe_clip;
   par_for("mhd_resistval", DevExeSpace(), 0, (nmb-1), kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real rho = w(m,IDN,k,j,i);
@@ -365,6 +384,7 @@ void Resistivity::SetResistivity(const DvceArray5D<Real> &w, const EOS_Data &eos
       const Real rhoc = gen ? rho*eos.dens_cgs : rho;
       const Real xe = (ixe >= 0) ? w(m,ixe,k,j,i)*nhfac*rhoc/nn
                                  : eos.ElectronFractionKelvin(rho, T);
+      if (!(xe < 1.0)) Kokkos::atomic_add(&xclip(0), 1);
       ResistivityEOS(xe, T, max_eta_, eta_b(m,k,j,i));
     } else {
       ResistivityPerna(nn, T, max_eta_, eta_b(m,k,j,i));

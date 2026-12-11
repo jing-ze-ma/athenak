@@ -532,7 +532,9 @@ struct EOSTable {
   Real ElectronFractionCgs(const Real rho, const Real t) const {
     Real f, fx, fy;
     Interpolate(ITXE, log10(rho), log10(t), f, fx, fy);
-    return Pow10(f);
+    // off the table the linear log continuation can pass 1: clamp (counted by the
+    // resistivity, AUDITG 12-11; n_e/n_tot < 1 for any composition)
+    return Pow10(fmin(f, 0.0));
   }
 
   //--------------------------------------------------------------------------------------

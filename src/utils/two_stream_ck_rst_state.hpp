@@ -218,7 +218,12 @@ inline int CkRstCollect(Mesh *pm, HostArray5D<Real> &out, CkRstHdr &h, int nmb,
     for (int s=kCkSlabFhFb; s<=kCkSlabFhCol; ++s) ids.push_back(s);
   }
   const int ns = static_cast<int>(ids.size());
-  if (ns > kCkRstMaxSlab) return 0;
+  if (ns > kCkRstMaxSlab) {   // was a silent 'return 0' (CK state dropped), AUDITG 12-11
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "the CK restart block needs " << ns << " slabs, more than kCkRstMaxSlab = "
+              << kCkRstMaxSlab << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
   Kokkos::realloc(out, ns, nmb, n3, n2, n1);
   auto nm = std::make_pair(0, nmb);
   using Kokkos::ALL;

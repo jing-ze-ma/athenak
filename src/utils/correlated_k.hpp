@@ -608,7 +608,9 @@ inline void read_ck_continuum(const std::string &dir, const std::string &swfile,
       }
     }
   }
-  // ---- Rayleigh: one species name, then CK_NB cross sections in cm^2/molecule.
+  // ---- Rayleigh: one species name, then CK_NB cross sections in cm^2/molecule,
+  // ASCENDING in wavelength like sw_flux (H2: 7.4e-27 first = lambda^-4 at 0.32 um), so
+  // reversed into wl order here (AUDITG 12-11: read unreversed before, band-reversed).
   {
     const char *rf[CK_NRAY] = {"H2", "He", "H", "e-"};
     ray_x_ptr = new DvceArray2D<Real>("ray_x", CK_NRAY, CK_NB);
@@ -623,12 +625,17 @@ inline void read_ck_continuum(const std::string &dir, const std::string &swfile,
       }
       std::string nm;
       std::getline(f, nm);
-      for (int b=0; b<CK_NB; ++b) { f >> hr(s,b); }
+      for (int b=0; b<CK_NB; ++b) { f >> hr(s,CK_NB-1-b); }
       if (!f) {
         std::cout << "### FATAL ERROR in deep_hot_jupiter_rt: '" << fn << "' ended early"
                   << std::endl;
         std::exit(EXIT_FAILURE);
       }
+    }
+    if (!(hr(0,CK_NB-1) > hr(0,0))) {   // H2 Rayleigh ~ lambda^-4: bluest band largest
+      std::cout << "### FATAL ERROR in correlated_k: Ray_H2_11.txt is not blue > red "
+                << "after the reversal" << std::endl;
+      std::exit(EXIT_FAILURE);
     }
     Kokkos::deep_copy(*ray_x_ptr, hr);
   }
@@ -899,7 +906,7 @@ void ck_continuum(const DvceArray3D<Real> &ce, const DvceArray1D<Real> &celT,
     const Real Fff1[6] = {-6.4285, 12.3600, -7.0571, 1.5097, 0.0, 0.0};
     const Real Aff2[6] = {0.0, 2483.3460, -3449.8890, 2200.0400, -696.2710, 88.2830};
     const Real Bff2[6] = {0.0, 285.8270, -1158.3820, 2427.7190, -1841.4000, 444.5170};
-    const Real Cff2[6] = {0.0, -2054.2910, 8746.5230, -13651.1050, 8642.9700, -1863.8640};
+    const Real Cff2[6] = {0.0, -2054.2910, 8746.5230, -13651.1050, 8624.9700, -1863.8640};
     const Real Dff2[6] = {0.0, 2827.7760, -11485.6320, 16755.5240, -10051.5300,
                           2095.2880};
     const Real Eff2[6] = {0.0, -1341.5370, 5303.6090, -7510.4940, 4400.0670, -901.7880};
