@@ -410,12 +410,12 @@
               Real fc = 0.0;
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
-                               &fc, gc, gs);
+                               &fc, gc, gs, &cnt_(3));
               gq[0] = dir_(d,3)*nx*fc;
 #else
               iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
-                               nullptr, gc, gs);
+                               nullptr, gc, gs, &cnt_(3));
 #endif
             } else {
               // one intensity per (cell, direction), of the pass n_d . r_hat selects;

@@ -112,7 +112,7 @@ void RadiationVet::VetRayInit() {
   Kokkos::realloc(vray_cs, nmb, 2, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
   Kokkos::realloc(vray_cs_c, nmb, 2, 1, 1, 1);
-  Kokkos::realloc(vray_cnt, 3);
+  Kokkos::realloc(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
   pbval_vs->InitializeBuffers(2);

@@ -390,8 +390,9 @@ void RadiationVet::ScInit() {
     }
     vgd_mirz = dev(img(1.0, 0.0, 1.0, -1.0), "vet_gd_theta_seam_sym");
   }
-  // the moments of the set, as built and after a fixed random 3-D rotation
-  if (global_variable::my_rank == 0) {
+  // the moments of the set, as built and after a fixed random 3-D rotation: Sum w = 1,
+  // Sum w n = 0, Sum w nn = I/3 to 1e-12 (USER rule; every rank alike, fatal)
+  {
     double e[4], er[4];
     ScMomentCheck(vgd_base, e);
     const double ax[3] = {0.3713906763541037, -0.5570860145311556, 0.7427813527082074};
@@ -407,12 +408,18 @@ void RadiationVet::ScInit() {
       rb[4*q+2] = x[2]*ca + kz*sa + ax[2]*kd*(1.0 - ca);
     }
     ScMomentCheck(rb, er);
-    std::cout << "<rad_vet> vet_gd direction set: " << vgd_base.size()/4
-              << " directions; moment errors |sum w - 1| " << e[0] << ", |sum w n| "
-              << e[1]
-              << ", |sum w nn - I/3| " << e[2] << " (rotated " << er[2]
-              << "), 4th-moment anisotropy " << e[3] << " (rotated " << er[3] << ")"
-              << std::endl;
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> vet_gd direction set: " << vgd_base.size()/4
+                << " directions; moment errors |sum w - 1| " << e[0] << ", |sum w n| "
+                << e[1]
+                << ", |sum w nn - I/3| " << e[2] << " (rotated " << er[2]
+                << "), 4th-moment anisotropy " << e[3] << " (rotated " << er[3] << ")"
+                << std::endl;
+    }
+    if (!(std::max({e[0], e[1], e[2], er[1], er[2]}) <= 1.0e-12)) {
+      ScFatal("the direction set's moments are not sum w = 1, sum w n = 0, sum w nn = "
+              "I/3 (to 1e-12): choose another set");
+    }
   }
   vgd_n = static_cast<int>(vgd_base.size()/4);
   // the set's z-rotation period: product 2 pi/nphi, geodesic pi, HEALPix / LQ_N pi/2
