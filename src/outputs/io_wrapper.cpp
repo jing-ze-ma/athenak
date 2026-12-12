@@ -291,6 +291,17 @@ std::size_t IOWrapper::Read_Reals_at_all(void *buf, IOWrapperSizeT cnt,
 #endif
 }
 
+// a failed write or close of an output file stops the run (rule 12: a run must not go
+// on without the restart files it believes it wrote, e.g. at a full quota)
+static void IoWriteFatal(const char *what) {
+  std::cout << "### FATAL ERROR in " << __FILE__ << ": " << what << " failed (disk full "
+            << "or quota?)" << std::endl;
+#if MPI_PARALLEL_ENABLED
+  MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
+#endif
+  std::exit(EXIT_FAILURE);
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn int IOWrapper::Write_any_type()
 //! \brief wrapper for {MPI_File_write} versus {std::fwrite} for writing any type of
@@ -322,6 +333,7 @@ std::size_t IOWrapper::Write_any_type(const void *buf, IOWrapperSizeT cnt,
     if (written != cnt) {
       std::cerr << "Error writing data. Expected to write " << cnt
                 << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
     }
     return written;
   } else {
@@ -351,7 +363,7 @@ std::size_t IOWrapper::Write_any_type(const void *buf, IOWrapperSizeT cnt,
       int resultlen;
       MPI_Error_string(errcode, msg, &resultlen);
       Kokkos::printf("%.*s\n", resultlen, msg);
-      return 0;
+      IoWriteFatal("MPI_File_write");
     }
     int nwrite;
     if (MPI_Get_count(&status, mpitype, &nwrite) == MPI_UNDEFINED) {return 0;}
@@ -380,6 +392,7 @@ std::size_t IOWrapper::Write_any_type(const void *buf, IOWrapperSizeT cnt,
   if (written != cnt) {
     std::cerr << "Error writing data. Expected to write " << cnt
               << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
   }
   return written;
 #endif
@@ -419,6 +432,7 @@ std::size_t IOWrapper::Write_any_type_at(const void *buf, IOWrapperSizeT cnt,
     if (written != cnt) {
       std::cerr << "Error writing data. Expected to write " << cnt
                 << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
     }
     return written;
   } else {
@@ -448,7 +462,7 @@ std::size_t IOWrapper::Write_any_type_at(const void *buf, IOWrapperSizeT cnt,
       int resultlen;
       MPI_Error_string(errcode, msg, &resultlen);
       Kokkos::printf("%.*s\n", resultlen, msg);
-      return 0;
+      IoWriteFatal("MPI_File_write");
     }
     int nwrite;
     if (MPI_Get_count(&status, mpitype, &nwrite) == MPI_UNDEFINED) {return 0;}
@@ -478,6 +492,7 @@ std::size_t IOWrapper::Write_any_type_at(const void *buf, IOWrapperSizeT cnt,
   if (written != cnt) {
     std::cerr << "Error writing data. Expected to write " << cnt
               << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
   }
   return written;
 #endif
@@ -517,6 +532,7 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
     if (written != cnt) {
       std::cerr << "Error writing data. Expected to write " << cnt
                 << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
     }
     return written;
   } else {
@@ -547,7 +563,7 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
       int resultlen;
       MPI_Error_string(errcode, msg, &resultlen);
       Kokkos::printf("%.*s\n", resultlen, msg);
-      return 0;
+      IoWriteFatal("MPI_File_write");
     }
     int nwrite;
     if (MPI_Get_count(&status,mpitype,&nwrite) == MPI_UNDEFINED) {return 0;}
@@ -577,6 +593,7 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
   if (written != cnt) {
     std::cerr << "Error writing data. Expected to write " << cnt
               << " elements, but wrote " << written << std::endl;
+      IoWriteFatal("a short write");
   }
   return written;
 #endif
@@ -588,14 +605,13 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
 
 int IOWrapper::Close(bool single_file_per_rank) {
 #if MPI_PARALLEL_ENABLED
-  if (!single_file_per_rank) {
-    return MPI_File_close(&fh_);
-  } else {
-    return std::fclose(reinterpret_cast<FILE*>(fh_));
-  }
+  const int rc = !single_file_per_rank ? MPI_File_close(&fh_)
+                 : std::fclose(reinterpret_cast<FILE*>(fh_));
 #else
-  return std::fclose(fh_);
+  const int rc = std::fclose(fh_);
 #endif
+  if (rc != 0) IoWriteFatal("closing a file");   // (MPI_SUCCESS = 0; fclose: EOF)
+  return rc;
 }
 
 //----------------------------------------------------------------------------------------

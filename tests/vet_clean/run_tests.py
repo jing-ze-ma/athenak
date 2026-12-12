@@ -234,6 +234,31 @@ def t_layer_sc6(c):
     return out
 
 
+def t_rst_fail(c):
+    """a restart file that cannot be written stops the run (rule 12; PRODLAND3 saw runs go
+    on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' every rst
+    a link to /dev/full (write / close: ENOSPC).  1 = the run ended with rc != 0 and a
+    FATAL; ok: the same run into a writable rst/ (rc 0, an rst written)."""
+    o = {'time/nlim': 2, 'output9/file_type': 'rst', 'output9/dcycle': 1}
+    out = {'ok': len(vett.glob_rst(c.run('shell_sp.athinput', 'rst_ok', o)))}
+    for t in ('ro', 'full'):
+        r = os.path.join(c.dir, 'rst_' + t, 'rst')
+        os.makedirs(r, exist_ok=True)
+        for n in range(4 if t == 'full' else 0):
+            q = os.path.join(r, 'sp.%05d.rst' % n)
+            if not os.path.lexists(q):
+                os.symlink('/dev/full', q)
+        if t == 'ro':
+            os.chmod(r, 0o555)
+        out[t] = 0
+        try:
+            c.run('shell_sp.athinput', 'rst_' + t, o)
+        except RuntimeError:
+            out[t] = int('FATAL' in open(os.path.join(c.dir, 'rst_' + t, 'run.log')).read())
+        os.chmod(r, 0o755)
+    return out
+
+
 def t_layer_phi(c):
     """the new SC foot and C6 keep the phi mirror across 2:1 layer interfaces on a wedge
     (periodic theta): light streams out from a bath of E = 1 at x1min to one of 1e-3 at
@@ -4008,6 +4033,7 @@ TESTS = [  # name, function, in --quick
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time, True),
     ('order_thick', t_order_thick, False),
+    ('rst_fail', t_rst_fail, True),
     ('order_stiff', t_order_stiff, False),
     ('order_space', t_order_space, False),
     ('order_mhd', t_order_mhd, False),
