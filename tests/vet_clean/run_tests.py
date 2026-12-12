@@ -672,7 +672,8 @@ def t_advect_face(c):
     poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
     the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
     with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
-    drifts, and its F_r against mean's (key_fofc; with a slip on those faces 1.5e-2).
+    drifts, and its F_r against mean's (key_fofc, stored on the overlap ray foot: corners gives 0.0106; with a slip on
+    those faces 1.5e-2).
     layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
     out = t_layer_spin(c, key)
@@ -3548,7 +3549,9 @@ def t_star_smoke(c):
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
     CFL-step answer, whose time error is larger than the bound.  It guards advect_face =
     mean with the harmonic face opacity and the plain lateral pressure; its start is cell
-    noise, so it cannot tell which form is right (star_wave can)."""
+    noise, so it cannot tell which form is right (star_wave can).  Stored on the overlap
+    ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's resolution
+    error, so the bound guards against change, not accuracy."""
     d = star_run(c, 'run', {'rad_vet/advect_face': 'mean',
                             'rad_vet/face_opacity_x1': 'harmonic',
                             'rad_vet/face_pressure_lat': 'mean'})
