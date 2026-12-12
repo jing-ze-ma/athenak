@@ -401,8 +401,9 @@ Real RadiationVet::NewtonUpdate() {
     cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, cln_tol_nl), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
-  // the ghosts of the new E_k, for the velocity update and the next RHS
-  if (cln_feedback) GhostFill(cln_w, CLW_EK, 1, 0, 1);
+  // the ghosts of the new E_k, for the velocity update, the next RHS and the write-back's
+  // cross flux (without feedback too: a stage's passes change E_k)
+  GhostFill(cln_w, CLW_EK, 1, 0, 1);
   return change;
 }
 
