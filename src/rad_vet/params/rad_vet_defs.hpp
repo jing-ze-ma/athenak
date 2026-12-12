@@ -425,6 +425,9 @@ constexpr int VET_POS_GAS_DE = 2;  // energy moved gas <- radiation
 constexpr int VET_POS_FLR    = 3;  // cell-solves where E was raised to e_floor
 constexpr int VET_POS_FLR_DE = 4;  // floor energy taken from the gas
 constexpr int VET_POS_FLR_UN = 5;  // floor energy not covered by the gas (created)
+constexpr int VET_POS_CONE   = 6;  // cell-solves where a floor raise or the closure
+                                   // would take E below |F|/c (paid by the column)
+constexpr int VET_POS_CONE_DE = 7;  // its energy, from the column (pfd)
 constexpr int VET_POS_FLRS   = 8;  // residual raise below 1e-6 e_floor
 constexpr int VET_POS_FLR_MV = 9;  // floor energy taken from the column's radiation
 constexpr int VET_POS_N      = 10;

@@ -479,6 +479,21 @@ void RadiationVet::WriteBack() {
         x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
             fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
         e += rd;
+        // the cone of the floors: the energy E gives up beyond the solve's exchange (rd <
+        // 0: a root at tfloor, the floor's raise of the gas) leaves E at |F|/c at least,
+        // the rest paid by the cell's radial column (pfd, implicit_pos_floor_cons): E
+        // keeps the beam it carries, F untouched, no momentum moved
+        const Real fcn = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
+                              SQR(x.fcell(m,2,k,j,i)))/x.c;
+        if (rd < 0.0 && e < fcn) {
+          const Real up = fmin(fcn - e, -rd);
+          e += up;
+          if (!prb) {
+            pfd(m,k,j,i) += up*CellVolume(x, m, k, j, i);
+            Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
+            SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, up*CellVolume(x, m, k, j, i));
+          }
+        }
         if (fdn > 0) {dg[0] = eg; dg[1] = wk; dg[2] = wp; dg[3] = dw; dg[4] = rd;}
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
           const Real q = x.w(m,CLW_Q,k,j,i);
@@ -498,7 +513,7 @@ void RadiationVet::WriteBack() {
         // from the gas's true eint, the stage start's deficit below 0 included
         const Real ei = x.w(m,CLW_EI,k,j,i), emin = fmax(ef, pgf*fmax(ei, 0.0));
         const Real need = emin - ei - (den - kg);
-        const Real take = fmin(need, e - efl);
+        const Real take = fmin(need, e - fmax(efl, fcn));   // (E's beam kept)
         const Real vol = CellVolume(x, m, k, j, i);
         const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
         if (tk) {
@@ -537,7 +552,7 @@ void RadiationVet::WriteBack() {
         x.w(m,CLW_JV,k,j,i) -= take;
         SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, take*vol);
       }
-      pfd(m,k,j,i) = (efl - e - take)*vol;
+      pfd(m,k,j,i) += (efl - e - take)*vol;
       if (fdn > 0 && Kokkos::atomic_fetch_add(&fdc(0), 1.0) < fdn) {
         printf("CLEAN WBFDIAG cycle %d t2s %d m %d kji %d %d %d rho %.4e T %.4e EO %.4e "
                "X %.4e E %.4e Q %.4e EI %.4e eg %.4e wk %.4e wp %.4e dw %.4e "
@@ -728,6 +743,11 @@ void RadiationVet::WriteBack() {
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     CLEAN_HIPX(const SolveArgs &x = *px;)
     auto vol = [&](const int q) {return CellVolume(x, m, k, j, q);};
+    // (what a column cell can give: E above e_floor and above its beam |F|/c)
+    auto eb = [&](const int q) {
+      return fmax(efl, sqrt(SQR(u0_(m,VET_F1,k,j,q)) + SQR(u0_(m,VET_F2,k,j,q)) +
+                            SQR(u0_(m,VET_F3,k,j,q)))/x.c);
+    };
     // the raise def of cell i from its column (gas: into the cell's gas), mv += the
     // energy moved; returns what the column cannot give
     auto column = [&](const int i, Real def, const bool gas, Real &mv) {
@@ -736,15 +756,15 @@ void RadiationVet::WriteBack() {
       for (int d = 1; d <= ie - is && def > 0.0; ++d) {
         const int q[2] = {i - d, i + d};
         const Real a[2] = {
-            (q[0] >= il) ? fmax(u0_(m,VET_E,k,j,q[0]) - efl, 0.0)*vol(q[0]) : 0.0,
-            (q[1] <= ih) ? fmax(u0_(m,VET_E,k,j,q[1]) - efl, 0.0)*vol(q[1]) : 0.0};
+            (q[0] >= il) ? fmax(u0_(m,VET_E,k,j,q[0]) - eb(q[0]), 0.0)*vol(q[0]) : 0.0,
+            (q[1] <= ih) ? fmax(u0_(m,VET_E,k,j,q[1]) - eb(q[1]), 0.0)*vol(q[1]) : 0.0};
         const Real at = a[0] + a[1];
         if (!(at > 0.0)) continue;
         const Real tk = fmin(def, at);
         for (int sd = 0; sd < 2; ++sd) {
           if (!(a[sd] > 0.0)) continue;
           const Real de = (tk*a[sd]/at)/vol(q[sd]);
-          u0_(m,VET_E,k,j,q[sd]) = fmax(u0_(m,VET_E,k,j,q[sd]) - de, efl);
+          u0_(m,VET_E,k,j,q[sd]) = fmax(u0_(m,VET_E,k,j,q[sd]) - de, eb(q[sd]));
           if (slopes) kk(m,VET_T2_E,k,j,q[sd]) -= de/h;
         }
         if (gas) {
