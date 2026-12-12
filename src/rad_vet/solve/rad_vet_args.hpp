@@ -181,6 +181,8 @@ constexpr int CLN_KMX = CLN_FH;   // Cartesian slab: k-^1_b of the x1 outflow (3
 constexpr int CLN_N = 50;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
+constexpr int CLN_HB = CLN_NQ;   // ring only: the set's x1 bath sums (ScHalfSumOf), 4
+constexpr int RING_NQ = CLN_HB + 4;
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
