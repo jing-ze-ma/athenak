@@ -3409,6 +3409,49 @@ def t_marshak(c):
                 x_front=float(xf), warnings=warn(d))
 
 
+def t_axis_exchange(c):
+    """the same moving gas with feedback on a periodic 12^3 box (a radiating wave of
+    amplitude 0.3, tau_cell ~ 1, 8 cycles) along x1, x2 and x3, and along the diagonal:
+    the largest difference of rho, v, T, E, F over the field's maximum after the axes are
+    exchanged, x2 against x3 (_23) and x1 against x2 (_12).  _12 is reported only until the
+    Cartesian rays' x1-only path (slab sweep along x1, donor lat(); SPACEORD | FLUXCPP's
+    ray face work) is fixed: then it becomes a gate at round-off as _23 (COORD 12-13)."""
+    n, out = 12, dict(warnings=0)
+    o = {'mesh/nghost': 3, 'mesh/nx1': n, 'mesh/nx2': n, 'mesh/nx3': n,
+         'meshblock/nx1': n, 'meshblock/nx2': n, 'meshblock/nx3': n,
+         'mesh/layout_tile': n, 'time/tlim': 1e30, 'time/nlim': 8,
+         'problem/radwave_eig': 'false', 'problem/radwave_amp': 0.3,
+         'rad_vet/kappa_p': 5, 'rad_vet/kappa_s': 7}
+    V = (('velx', 'vely', 'velz'), ('vet_f1', 'vet_f2', 'vet_f3'))
+
+    def state(d):
+        a = dict(vett.read_bin(vett.bins(d, 'vet')[-1]))
+        a.update(vett.read_bin(vett.bins(d, 'hydro_w')[-1]))
+        a['T'] = a['eint']/a['dens']
+        return a
+
+    def diff(a, b, p, q):   # a against b with axes p, q (0: x1) exchanged
+        m = 0.0
+        for k in ('dens', 'T', 'vet_e'):
+            m = max(m, np.abs(a[k] - b[k].swapaxes(2-p, 2-q)).max()/np.abs(a[k]).max())
+        e = {p: q, q: p}
+        for v in V:
+            s = max(np.abs(a[k]).max() for k in v)
+            m = max([m] + [np.abs(a[v[i]] - b[v[e.get(i, i)]].swapaxes(2-p, 2-q)).max()/s
+                           for i in range(3)])
+        return float(m)
+
+    r = {}
+    for w in ('x1', 'x2', 'x3', 'xyz'):
+        d = c.run('wave_cart.athinput', w, dict(o, **{'problem/radwave_dir': w}))
+        out['warnings'] += warn(d)
+        r[w] = state(d)
+    out['sc_23'] = max(diff(r['x2'], r['x3'], 1, 2), diff(r['xyz'], r['xyz'], 1, 2))
+    out['sc_12'] = max(diff(r['x1'], r['x2'], 0, 1), diff(r['xyz'], r['xyz'], 0, 1))
+    out['acts'] = float(np.ptp(r['xyz']['vet_e'])/r['xyz']['vet_e'].max())
+    return out
+
+
 def t_advect_uniform(c):
     """uniform thick medium moving at 0.01 c, at the coupling's fixed point: the largest
     relative change of T_gas and E over the run (dumps every 2e-8 s)."""
@@ -4172,6 +4215,7 @@ TESTS = [  # name, function, in --quick
     ('radshock_m5', t_radshock_m5, False),
     ('marshak', t_marshak, False),
     ('advect_uniform', t_advect_uniform, True),
+    ('axis_exchange', t_axis_exchange, True),
     ('cart_stretch', t_cart_stretch, False),
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),

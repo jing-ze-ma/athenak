@@ -1271,6 +1271,18 @@
    "warnings": 0
   }
  },
+ "axis_exchange": {
+  "_about": "the same moving gas with feedback along x1, x2, x3 and the diagonal: largest difference after the axes are exchanged, over the field's maximum; sc_23: x2 against x3; sc_12: x1 against x2, reported only (0.15 on c6-int and on this branch: the rays' set has its pole on x1 and is swept along x1, and the cell F rows' thin share comes from the x1 faces, AVGAUDIT B5)",
+  "max": {
+   "sc_23": 1e-12
+  },
+  "min": {
+   "acts": 0.1
+  },
+  "equal": {
+   "warnings": 0
+  }
+ },
  "advect_pulse": {
   "_about": "advecting radiation pulse (Krumholz, Klein, McKee & Bolstad 2007 ApJ 667 626; Jiang 2021 sec. 4.4): L1 of the moving pulse shifted back by v t against the pulse at rest, per dump (Galilean invariance of the comoving diffusion); near: the last dump",
   "max": {
