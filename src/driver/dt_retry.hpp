@@ -14,10 +14,13 @@
 //! module raises a failure (RadiationVet::dtr_fail: a Picard solve that ends DIVERGED, or
 //! NON-CONVERGED outside a sdirk2 stage, whose own redo is the backward-Euler step) is
 //! put back exactly (DtRetry::Restore) and taken again with dt x dt_retry_fac; the cut dt
-//! becomes a cap that, after dt_retry_ngood accepted cycles in a row, grows by
-//! dt_retry_grow per cycle and is dropped once the CFL dt is below it.  The cap and the
-//! good-cycle count are kept in <time>/dt_retry_cap, dt_retry_ngood_now (the parameter
-//! dump of a restart file), so a restart takes the step the straight run took.
+//! becomes a cap that, after dt_retry_regrow_hold accepted cycles (default 0), grows by
+//! dt_retry_regrow (2) per accepted cycle and is dropped once the CFL dt is below it; a
+//! cycle that fails again while the cap holds makes that episode grow by
+//! dt_retry_regrow_slow (1.25) instead (the guard against a retry loop).  Every capped
+//! cycle prints a CLEAN NOTE.  The cap, the good-cycle count and the slow flag are kept
+//! in <time>/dt_retry_cap, dt_retry_ngood_now, dt_retry_slow_now (the parameter dump of
+//! a restart file), so a restart takes the step the straight run took.
 //! A run that never triggers it is bitwise the run without it (the checkpoint only
 //! copies).
 //!
@@ -177,9 +180,10 @@ class DtRetry {
   bool host_ = false;      // <time>/dt_retry_host: clones in pinned host mem
   bool hvet_ = false;       // <time>/dt_retry_host = m1: the radiation's clones only
   int poison_ = 0;
-  Real fac_ = 0.5, grow_ = 1.25;
+  Real fac_ = 0.5, grow_ = 2.0, grow_slow_ = 1.25;
+  bool slow_ = false;    // this episode failed again under the cap: grow_slow_
   static constexpr int maxcut_ = 8;   // cuts of one cycle before the run stops
-  int ngood_req_ = 10;
+  int ngood_req_ = 0;
   int ngood_ = 0;        // accepted cycles since the last cut
   int ncut_ = 0;         // cuts of the current cycle
   int force_cycle_ = -1; // debug: raise a failure at this cycle (once)

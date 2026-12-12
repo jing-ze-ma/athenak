@@ -450,13 +450,17 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     return;
   }
   fac_ = pin->GetOrAddReal("time", "dt_retry_fac", 0.5);
-  const bool fresh = !global_variable::restart_run;
-  recipe::Old(pin, "time", "dt_retry_grow", "1.25");
-  recipe::Old(pin, "time", "dt_retry_ngood", "10");
-  pin->FreshDefault("time", "dt_retry_grow", "1.1");
-  pin->FreshDefault("time", "dt_retry_ngood", "20");
-  grow_ = pin->GetOrAddReal("time", "dt_retry_grow", fresh ? 1.1 : 1.25);
-  ngood_req_ = pin->GetOrAddInteger("time", "dt_retry_ngood", fresh ? 20 : 10);
+  // (the regrowth of USER 12-13, the same for fresh and restarted runs; the old keys
+  // dt_retry_grow / dt_retry_ngood, which restart files store, are not read)
+  for (const char *k : {"dt_retry_grow", "dt_retry_ngood"}) {
+    if (pin->DoesParameterExist("time", k) && global_variable::my_rank == 0) {
+      std::printf("CLEAN NOTE: <time>/%s is no longer read; the cap regrows by "
+                  "dt_retry_regrow, dt_retry_regrow_slow after dt_retry_regrow_hold\n", k);
+    }
+  }
+  grow_ = pin->GetOrAddReal("time", "dt_retry_regrow", 2.0);
+  grow_slow_ = pin->GetOrAddReal("time", "dt_retry_regrow_slow", 1.25);
+  ngood_req_ = pin->GetOrAddInteger("time", "dt_retry_regrow_hold", 0);
   // <time>/dt_fixed is the driver's dt cap (read only when named); the grow
   // step and the recovery return the cap to it, never above it
   if (pin->DoesParameterExist("time", "dt_fixed")) {
@@ -548,6 +552,9 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   }
   if (pin->DoesParameterExist("time", "dt_retry_count")) {
     g_nretry = pin->GetInteger("time", "dt_retry_count");
+  }
+  if (pin->DoesParameterExist("time", "dt_retry_slow_now")) {
+    slow_ = pin->GetInteger("time", "dt_retry_slow_now") != 0;
   }
   if (pin->DoesParameterExist("time", "dt_retry_ncap")) {
     g_ncap = pin->GetInteger("time", "dt_retry_ncap");
@@ -763,6 +770,16 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     std::cout << std::endl;
   }
   Real dtn = f*dto;
+  // a cycle that fails again while the cap of an earlier one holds: slow regrowth
+  const bool again = ncut_ == 1 && why != 10 && pm->dt_cap > 0.0 && pm->dt_cap != fix_ &&
+                     !slow_;
+  if (again) {
+    slow_ = true;
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d: dt_retry failed again under its cap (dt %.6e):"
+                  " the cap now regrows by %.3g per cycle\n", pm->ncycle, dto, grow_slow_);
+    }
+  }
   if ((why != 9 && why != 10) || f != 1.0) {
     pm->dt_cap = dtn;
     ngood_ = 0;
@@ -806,7 +823,7 @@ void DtRetry::Accept(Mesh *pm) {
   pm->pmb_pack->pradvet->dtr_redo = false;
   if (pm->dt_cap > 0.0 && pm->dt_cap != fix_) {
     ngood_ += 1;
-    if (ngood_ > ngood_req_) {pm->dt_cap *= grow_;}
+    if (ngood_ > ngood_req_) {pm->dt_cap *= slow_ ? grow_slow_ : grow_;}
     if (fix_ > 0.0) {pm->dt_cap = std::min(pm->dt_cap, fix_);}
   }
 }
@@ -822,19 +839,22 @@ void DtRetry::AfterNewDt(Mesh *pm, ParameterInput *pin) {
     }
     pm->dt_cap = (fix_ > 0.0) ? fix_ : -1.0;
     ngood_ = 0;
+    slow_ = false;
   }
   // a cycle under the cap: reported, never silent (the cap grows after ngood steps)
   if (pm->dt_cap > 0.0 && pm->dt_cap != fix_) {
     g_ncap += 1;
     if (global_variable::my_rank == 0) {
-      std::printf("CLEAN NOTE cycle %d: dt_retry cap %.6e CFL %.6e ngood %d/%d\n",
-                  pm->ncycle, pm->dt_cap, pm->dt_uncapped, ngood_, ngood_req_);
+      std::printf("CLEAN NOTE cycle %d: dt_retry cap %.6e CFL %.6e ngood %d/%d %s\n",
+                  pm->ncycle, pm->dt_cap, pm->dt_uncapped, ngood_, ngood_req_,
+                  slow_ ? "slow" : "fast");
     }
   }
   // recorded for a restart file (written after this) only while a cap is or was set
   if (pm->dt_cap > 0.0 || pin->DoesParameterExist("time", "dt_retry_cap")) {
     pin->SetReal("time", "dt_retry_cap", pm->dt_cap);
     pin->SetInteger("time", "dt_retry_ngood_now", ngood_);
+    pin->SetInteger("time", "dt_retry_slow_now", slow_ ? 1 : 0);
   }
   if (g_nretry > 0) pin->SetInteger("time", "dt_retry_count", static_cast<int>(g_nretry));
   if (g_ncap > 0) pin->SetInteger("time", "dt_retry_ncap", static_cast<int>(g_ncap));
