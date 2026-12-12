@@ -26,7 +26,8 @@ namespace star {
 //! fluxes); Lz_rflx: the radiation's torque through them over the step (its stress
 //! torque at the x3 faces, LzBook's rbt); Lz_tot: the L_z of gas + radiation (LzTotal,
 //! incl. the L_z ledger), so that d M_tot/dt = -M_hflx and d Lz_tot/dt = -(Lz_hflx +
-//! Lz_rflx) close in the history.
+//! Lz_rflx) close in the history.  M_hflx_in .. Lz_hflx_out: the same of the inner and
+//! the outer x1 face alone (their sum: M_hflx ..); dt_retry: the run's retried steps.
 
 void StarHist(HistoryData *pdata, Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -41,15 +42,17 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   // L_midC, L_intC: the comoving part Phi - (4/3) v E of the same flux (v, E the face
   // means; thick D = 1/3), what old's L_mid / L_int sum (old f0x1 = F - a E). L_bot is
   // that comoving flux too (old's L_bot, face is+1; the face F adds the wall's 4/3 v E)
-  pdata->nhist = nb + 12;
-  const char *lab[34] = {"L_bot", "L_mid", "L_int", "L_top", "L_in", "E_rad", "e_gas",
+  pdata->nhist = nb + 18;
+  const char *lab[40] = {"L_bot", "L_mid", "L_int", "L_top", "L_in", "E_rad", "e_gas",
                          "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
                          "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
                          "v1sq_wall", "Picard", "w_mlt", "L_MLT", "P_esrc", "P_sponge",
                          "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE",
-                         "L_intE", "L_midC", "L_intC", "dt_retry"};
+                         "L_intE", "L_midC", "L_intC", "dt_retry", "M_hflx_in",
+                         "E_hflx_in", "Lz_hflx_in", "M_hflx_out", "E_hflx_out",
+                         "Lz_hflx_out"};
   for (int n=0; n<nb; ++n) pdata->label[n] = lab[n];
-  for (int n=0; n<12; ++n) pdata->label[nb+n] = lab[22+n];
+  for (int n=0; n<18; ++n) pdata->label[nb+n] = lab[22+n];
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, nx1 = indcs.nx1;
   const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
@@ -187,6 +190,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   pdata->hdata[nb+9] = sum_this.the_array[26];
   pdata->hdata[nb+10] = sum_this.the_array[27];
   for (int n=0; n<3; ++n) pdata->hdata[nb+2+n] = 0.0;
+  for (int n=0; n<6; ++n) pdata->hdata[nb+12+n] = 0.0;
   hydro::AmModule *pam = hydro::AmModuleOf(pmbp);
   if (pam != nullptr && pam->am_bflx.extent_int(0) > 0 && pam->am_bdt > 0.0) {
     auto bf = pam->am_bflx;
@@ -198,9 +202,11 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       array_sum::GlobalSum h;
       for (int n=0; n<NREDUCTION_VARIABLES; ++n) h.the_array[n] = 0.0;
       for (int n=0; n<3; ++n) h.the_array[n] = bf(m,n,0,k,j) + bf(m,n,1,k,j);
+      for (int n=0; n<6; ++n) h.the_array[3+n] = bf(m,n%3,n/3,k,j);   // (in, out)
       msum += h;
     }, fsum);
     for (int n=0; n<3; ++n) pdata->hdata[nb+2+n] = fsum.the_array[n]/pam->am_bdt;
+    for (int n=0; n<6; ++n) pdata->hdata[nb+12+n] = fsum.the_array[3+n]/pam->am_bdt;
   }
   // (a global value: rank 0 contributes)
   const Real lzt = pvet->LzTotal();
