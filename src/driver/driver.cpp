@@ -74,7 +74,8 @@ Real DualPay(Mesh *pm) {
   fluid::DualEnergy *pde = DualPayer(pm);
   if (pvet == nullptr || pde == nullptr) return 0.0;
   return fluid::DualPayFromRad(pm->pmb_pack, *pde, pvet->u0, radvet::VET_E,
-                               pvet->chat/pvet->c_light, pvet->e_floor);
+                               pvet->chat/pvet->c_light, pvet->e_floor,
+                               pvet->c_light);
 }
 }  // namespace
 

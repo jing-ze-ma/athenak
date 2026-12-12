@@ -565,7 +565,7 @@ void DualEnergy::Report(MeshBlockPack *pp) {
 //! \fn void DualPayFromRad
 
 Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
-                    const int ie, const Real ch_cl, const Real efl) {
+                    const int ie, const Real ch_cl, const Real efl, const Real cl) {
   if (!de.pay || !de.init) return 0.0;
   auto &indcs = pp->pmesh->mb_indcs;
   const int is = indcs.is, ie_ = indcs.ie, js = indcs.js, je = indcs.je;
@@ -581,6 +581,12 @@ Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
   const int nji = nj*ni, nkji = nk*nji;
   const bool col = de.pcol;
   Real paid = 0.0, unpaid = 0.0, npay = 0.0, given = 0.0;
+  // (what a cell's E_rad can give: E above e_floor and above its beam |F|/c, urad's F at
+  // ie + 1 .. 3; the write-back's cone of the floors)
+  auto eb = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i) {
+    return fmax(efl, sqrt(SQR(urad(m,ie+1,k,j,i)) + SQR(urad(m,ie+2,k,j,i)) +
+                          SQR(urad(m,ie+3,k,j,i)))/cl);
+  };
   Kokkos::parallel_reduce("duale_pay", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
   KOKKOS_LAMBDA(const int &idx, Real &sp, Real &su, Real &sn, Real &sg) {
     const int m = idx/nkji;
@@ -598,7 +604,7 @@ Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
     if (act) sn += 1.0;
     if (need > 0.0) {
       const Real want = ch_cl*need;                   // radiation units
-      const Real take = fmin(want, fmax(er - efl, 0.0));
+      const Real take = fmin(want, fmax(er - eb(m,k,j,i), 0.0));
       urad(m,ie,k,j,i) = er - take;
       sp += fa*(take/ch_cl)*vol;
       if (col && act) {   // (rad_column: the rest from the column, below)
@@ -630,16 +636,20 @@ Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
         payv_(m,k,j,i) = 0.0;
         for (int d = 1; d <= ie_ - is && def > 0.0; ++d) {
           const int qa = i - d, qb = i + d;
-          const Real aa = (qa >= is) ? fmax(urad(m,ie,k,j,qa) - efl, 0.0)*vol(qa) : 0.0;
-          const Real ab = (qb <= ie_) ? fmax(urad(m,ie,k,j,qb) - efl, 0.0)*vol(qb) : 0.0;
+          const Real aa = (qa >= is) ? fmax(urad(m,ie,k,j,qa) - eb(m,k,j,qa), 0.0)*vol(qa)
+                                     : 0.0;
+          const Real ab = (qb <= ie_) ? fmax(urad(m,ie,k,j,qb) - eb(m,k,j,qb), 0.0)*vol(qb)
+                                      : 0.0;
           const Real at = aa + ab;
           if (!(at > 0.0)) continue;
           const Real tk = fmin(def, at);
           if (aa > 0.0) {
-            urad(m,ie,k,j,qa) = fmax(urad(m,ie,k,j,qa) - (tk*aa/at)/vol(qa), efl);
+            urad(m,ie,k,j,qa) = fmax(urad(m,ie,k,j,qa) - (tk*aa/at)/vol(qa),
+                                     eb(m,k,j,qa));
           }
           if (ab > 0.0) {
-            urad(m,ie,k,j,qb) = fmax(urad(m,ie,k,j,qb) - (tk*ab/at)/vol(qb), efl);
+            urad(m,ie,k,j,qb) = fmax(urad(m,ie,k,j,qb) - (tk*ab/at)/vol(qb),
+                                     eb(m,k,j,qb));
           }
           def -= tk;
           sp += tk/ch_cl;

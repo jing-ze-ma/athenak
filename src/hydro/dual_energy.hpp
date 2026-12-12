@@ -153,12 +153,14 @@ struct DualEnergy {
 };
 
 //! floor_pay = rad: pay `payv` of the fluid from E_rad (slot ie of urad) of the same
-//! cell (every cell, ghosts mirror their neighbour); ch_cl = chat/c; efl = e_floor.
+//! cell (every cell, ghosts mirror their neighbour); ch_cl = chat/c; efl = e_floor; cl =
+//! c: E_rad gives only down to max(e_floor, |F|/c), F at urad's ie + 1 .. 3 (the beam it
+//! carries stays: no flux_cone cut after the payment).
 //! Called ONCE PER STEP by the Driver after every radiation stage (so no RK / time2
 //! register of the radiation re-weights or drops the payment); resets payv.  Returns
 //! the energy left unpaid (all ranks; 0 unless rad_column or floor_pay_retry).
 Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
-                    const int ie, const Real ch_cl, const Real efl);
+                    const int ie, const Real ch_cl, const Real efl, const Real cl);
 
 }  // namespace fluid
 
