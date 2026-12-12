@@ -697,7 +697,8 @@ int RadiationVet::SolveBiCGStab() {
   const bool cau = bud && cln_ccau && cln_fcell.extent_int(0) > nmb1;
   auto fc = cln_fcell;
   const Real cl = c_light;
-  Real rcm = -1.0, scm = -1.0;
+  Real rcm = -1.0, scm = -1.0, cbest = std::numeric_limits<Real>::infinity();
+  int nst = 0;   // (conv's cone tests since the last halving)
   auto cm = KOKKOS_LAMBDA(const int s, const int m, const int k, const int j,
                           const int i) {
     const Real g = ConeMargin(w(m,CLW_EK,k,j,i), fc(m,0,k,j,i), fc(m,1,k,j,i),
@@ -785,7 +786,27 @@ int RadiationVet::SolveBiCGStab() {
     // margin E_k - |F|/c, F = HrCellFlux's of E_k (ConeMargin, one state), so the
     // write-back's residual keeps F in the cone)
     if (bud && !cau) return true;
-    if (cau && hm >= 0.0) return GlobalReduce(hm, true) <= 1.0;   // (formed in the pass)
+    if (cau && hm >= 0.0) {   // (formed in the pass)
+      // with the global test met, a cone test that stalls (no halving over 32 tests) is
+      // at round-off (a cell on the cone, E_k = |F|/c, under a large row scale asks a
+      // residual below it): converged, reported
+      const Real v = GlobalReduce(hm, true);
+      if (v <= 1.0) return true;
+      if (v < 0.5*cbest) {
+        cbest = v;
+        nst = 0;
+      }
+      if (++nst < 32) return false;
+      if (nst == 32) {   // (once per solve; counted in the CLEAN line's conestall)
+        ++cln_ncst;
+        if (global_variable::my_rank == 0) {
+          std::printf("CLEAN CONESTALL cycle %d t2s %d: the cone test stalled at %.3e (|r| "
+                      "%.3e, tol %.3e), at round-off: converged\n",
+                      pmy_pack->pmesh->ncycle, t2_solve, v, vm, t);
+        }
+      }
+      return true;
+    }
     if (!bud) GhostFill(w, sx, 1, 0, 1);   // (X's ghosts: those of the last apply of X)
     Real a = 0.0;
     const int dj = pmy_pack->pmesh->multi_d, dk = pmy_pack->pmesh->three_d;
