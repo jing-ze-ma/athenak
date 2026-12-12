@@ -56,7 +56,7 @@ void RadiationVet::BuildClosure() {
 //! (extrap1: pass 1 of the stage-1 solve)
 
 void RadiationVet::ClosureIterate() {
-  IterateState();
+  IterateState(cln_feedback);
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep)
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
@@ -74,9 +74,11 @@ void RadiationVet::ClosureIterate() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::IterateState
-//! \brief the rays' state in iw: the Newton iterate's E and T, u0's F
+//! \brief the rays' state in iw: the Newton iterate's E and T, u0's F or (fit, inside the
+//! gas-coupled passes) the iterate's, the cell F rows' of E_k: u0 still holds F^n there,
+//! which would lag the rays' E0 and the cut's I by O(dt) (as the beta of VetRayBeta)
 
-void RadiationVet::IterateState() {
+void RadiationVet::IterateState(const bool fit) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -85,13 +87,15 @@ void RadiationVet::IterateState() {
   auto iw_ = iw;
   auto u0_ = u0;
   auto w = cln_w;
+  SolveArgs x = MakeArgs();
   par_for("cln_clositer", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     iw_(m,VET_IW_EN,k,j,i) = ScPos(w(m,CLW_EK,k,j,i));
     iw_(m,VET_IW_TP,k,j,i) = w(m,CLW_T,k,j,i);
-    iw_(m,VET_IW_F1,k,j,i) = u0_(m,VET_F1,k,j,i);
-    iw_(m,VET_IW_F2,k,j,i) = u0_(m,VET_F1+1,k,j,i);
-    iw_(m,VET_IW_F3,k,j,i) = u0_(m,VET_F1+2,k,j,i);
+    Real f[3];
+    for (int c = 0; c < 3; ++c) f[c] = fit ? x.fcell(m,c,k,j,i) : u0_(m,VET_F1+c,k,j,i);
+    if (fit) ToHydroFrame(x, m, k, j, i, f);   // (cs: cln_fcell Cartesian)
+    for (int c = 0; c < 3; ++c) iw_(m,VET_IW_F1+c,k,j,i) = f[c];
   });
 }
 

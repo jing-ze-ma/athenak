@@ -545,7 +545,7 @@ class RadiationVet {
   void ClosureExtrap();
   void ClosureAfterSolve();
   void ClosureIterate();
-  void IterateState();
+  void IterateState(const bool fit = false);
   void RayBuild();
   void StageOpacity();
   void TraceRays();

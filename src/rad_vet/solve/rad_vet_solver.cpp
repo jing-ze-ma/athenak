@@ -52,8 +52,9 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   auto x1f = pmy_pack->pcoord->xx1f;
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
-  // the thin measure's ray flux |H'|/J of each cell, H' = H - (beta + D beta) J the
-  // comoving flux (Ma et al. 2025, F' of the cell rows), along its half-range axes (sp:
+  // the thin measure's ray flux |H'|/J0 of each cell, H' = H - (beta + D beta) J the
+  // comoving flux (Ma et al. 2025, F' of the cell rows), J0 = J (1 + beta.(beta + D
+  // beta)) - 2 beta.H the comoving J (VetRaySource's E0), along its half-range axes (sp:
   // (r, theta, phi); cs: the families). beta: the step's start state (VetRayBeta, global
   // Cartesian). The ghosts take this number, not its vectors, whose axes differ across a
   // periodic wall of a wedge or a panel seam: one w in both copies of a face (L_z).  At a
@@ -67,7 +68,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   auto thinh = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
     Real u[3] = {0.0, 0.0, 0.0}, e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
-                                            {0.0, 0.0, 1.0}}, h2 = 0.0;
+                                            {0.0, 0.0, 1.0}}, h2 = 0.0, j0 = 1.0;
     if (fb) {   // (D's frame: sp the local basis, cs and the slab Cartesian)
       Real b[3];
       if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), e);}
@@ -80,13 +81,19 @@ void RadiationVet::FaceCoefficients(const bool fop) {
           u[a] += x.cs(m,CLN_D11+((a == c2) ? a : 2 + a + c2),k,j,i)*b[c2];
         }
       }
+      Real s[3], hj[3];
+      for (int a = 0; a < 3; ++a) {
+        s[a] = x.cs(m,CLN_HP+a,k,j,i) + x.cs(m,CLN_HM+a,k,j,i);
+      }
+      RayFlux(x, m, k, j, i, s, hj);
+      for (int a = 0; a < 3; ++a) j0 += b[a]*(u[a] - 2.0*hj[a]);
       if (x.cub) {CsFamily(x, m, k, j, i, e);}
     }
     for (int a = 0; a < 3; ++a) {
       const Real du = x.cub ? e[a][0]*u[0] + e[a][1]*u[1] + e[a][2]*u[2] : u[a];
       h2 += SQR(x.cs(m,CLN_HP+a,k,j,i) + x.cs(m,CLN_HM+a,k,j,i) - du);
     }
-    hc(m,0,k,j,i) = sqrt(h2);
+    hc(m,0,k,j,i) = sqrt(h2)/j0;
   };
   par_for("cln_thinh", DevExeSpace(), 0, nmb1, ks - o3, ke + o3, js - o2, je + o2, is - 1,
           ie + 1, thinh);

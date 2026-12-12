@@ -155,12 +155,13 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.fcell(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
-        if (n < x.nf) by += bt*0.5*fs[n]/x.c;
+        by += bt*0.5*fs[n]/x.c;   // (all three: a 2-D flow may turn)
         y2 += SQR(0.5*fs[n]/x.c);
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
-      // y realisable, |y| <= E; the gas eint takes the same sb (CLW_EP): energy exact
+      // y realisable, |y| <= E: E0 = E (1 + beta.a/c) - 2 beta.y >= (1 - beta)^2 E; the
+      // gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       if (y2 > SQR(ek)) {
         by *= ek/std::sqrt(y2);
@@ -171,11 +172,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);
       sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
-      // the comoving part realisable, |E0 - E| <= 2 |beta| E (a face F'
-      // of a hot neighbour through a cold opaque cell is no flux of its E); gas: same sb
-      const Real s0 = hcke*dop*x.w(m,CLW_EK,k,j,i), sl = 2.0*hcke*std::sqrt(b2)*ek;
-      if (fabs(sb - s0) > sl) ClampCount(x.ccnt, VET_CC_SB);
-      sb = s0 + fmin(fmax(sb - s0, -sl), sl);
       x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = pdv || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
     }

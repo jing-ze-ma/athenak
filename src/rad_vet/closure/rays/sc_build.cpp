@@ -212,7 +212,7 @@ void RadiationVet::ScPost() {
   if (all[1] > 0.0) {
     ScFatal("the gas moves at |v|/c >= 1/2 somewhere (the ranks' largest beta^2 "
             "summed: " + std::to_string(all[1]) + "): the rays' O(v/c) source (chi "
-            "Gamma, S Gamma^-4, E' = E - 2 beta.F/c) needs a slow gas");
+            "Gamma, S Gamma^-4, comoving E0) needs a slow gas");
   }
   // the band is capped at the block size: a read beyond it is clamped (inexact).
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with

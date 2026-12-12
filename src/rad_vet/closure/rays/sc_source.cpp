@@ -182,8 +182,8 @@ void RadiationVet::VetRayBeta(const bool it) {
       bv(m,c,k,j,i) = b*ic/uh(m,IDN,k,j,i);
       b2 += SQR(bv(m,c,k,j,i));
     }
-    // |beta| < 1/2 keeps E' > 0 and Gamma^-4 bounded: else ScPost stops the run (a
-    // NaN: VetRaySource)
+    // |beta| < 1/2 keeps Gamma^-4 bounded: else ScPost stops the run (a NaN:
+    // VetRaySource)
     if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(1), b2);}
   });
   if (pmy_pack->pmesh->layered) {
@@ -212,8 +212,12 @@ void RadiationVet::VetRaySource() {
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
-  // the comoving E' = E - 2 beta.F/c
+  // the comoving E0 = E (1 + beta.(beta + D beta)) - 2 beta.F/c, as the E rows (sb): in
+  // opaque gas F ~ beta c E and both parts are O(beta^2).  D: the closure the solve took;
+  // a build from the state alone (q = 0: I^0, a ring reset) I/3, so a restart makes the
+  // same
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  const bool dcl = vgd_tdq > 0.0;
   auto bv_ = vray_bf;
   auto x3v = pmy_pack->pcoord->x3v;
   SolveArgs x = MakeArgs();
@@ -237,16 +241,25 @@ void RadiationVet::VetRaySource() {
                    iw_(m,VET_IW_F1+a,k,j,i);
         }
       }
-      Real bf = 0.0, f2 = 0.0;
+      Real bf = 0.0, f2 = 0.0, ba = 0.0, b[3] = {0.0, 0.0, 0.0};
       for (int c = 0; c < 3; ++c) {
         bf += bv_(m,c,k,j,i)*fx[c]*ic;
         f2 += fx[c]*fx[c]*ic*ic;
+        // (b: beta in D's frame, sp the local basis, else Cartesian)
+        for (int a = 0; a < 3; ++a) b[a] += (x.sph ? f[a][c] : (a == c))*bv_(m,c,k,j,i);
       }
-      // E' = E - 2 beta.F/c with F realisable (|F| <= c E), as sb's clamp: E' > 0 (no
-      // opacity: no emission, S stays E as the static rays')
-      z += bf;
-      if (f2 > e*e) {bf *= e/sqrt(f2);}
-      if (!opac_zero_) {e -= 2.0*bf;}
+      for (int c = 0; c < 3; ++c) {
+        ba += b[c]*b[c]*(dcl ? 1.0 : 4.0/3.0);
+        for (int a = 0; a < 3 && dcl; ++a) ba += b[a]*b[c]*DiagD(x, a, c, m, k, j, i);
+      }
+      // F realisable (|F| <= c E), as sb's: E0 >= (1 - beta)^2 E > 0 (no opacity: no
+      // emission, S stays E as the static rays')
+      z += bf + ba;
+      if (f2 > e*e) {
+        bf *= e/sqrt(f2);
+        ClampCount(x.ccnt, VET_CC_YR);
+      }
+      if (!opac_zero_) {e += ba*e - 2.0*bf;}
     }
     Real s = e;
     if (thermal) {
@@ -254,7 +267,7 @@ void RadiationVet::VetRaySource() {
       Real t2 = tg*tg;
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       Real eth = fmin(opac_(m,VET_OP_P,k,j,i)/chi, 1.0);
-      // chi S = kP a T^4 + (chi_T - kE) E' (Ma et al. 2025): the absorbed share of E' is
+      // chi S = kP a T^4 + (chi_T - kE) E0 (Ma et al. 2025): the absorbed share of E0 is
       // kE's (the difference 0 where kE = kP, as for the tables)
       const Real dke = eth - fmin(opac_(m,VET_OP_E,k,j,i)/chi, 1.0);
       if (vsf) {

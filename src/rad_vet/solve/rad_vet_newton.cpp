@@ -1033,8 +1033,8 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
                   MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
-      std::printf("CLEAN CLAMP cycle %d t2s %d: y|E %.0f sb %.0f h+- %.0f g+- %.0f kmem "
-                  "%.0f opac table %.0f nan %.0f eint %.0f kappa_e %.0f\n",
+      std::printf("CLEAN CLAMP cycle %d t2s %d: y|E %.0f rays %.0f h+- %.0f g+- %.0f "
+                  "kmem %.0f opac table %.0f nan %.0f eint %.0f kappa_e %.0f\n",
                   pmy_pack->pmesh->ncycle, t2_solve, h(0), h(1), h(2), h(3), h(4), h(5),
                   h(6), h(7), h(8));
     }

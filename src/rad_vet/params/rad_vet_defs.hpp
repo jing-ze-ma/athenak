@@ -277,7 +277,7 @@ constexpr int VET_NCNT = 5;
 
 // clamps that change a value silently, counted per stage solve (cln_ccnt, CLEAN CLAMP)
 constexpr int VET_CC_Y = 0;      // Doppler term's |y| cut to E_k (rhs)
-constexpr int VET_CC_SB = 1;     // its comoving part cut to 2 |beta| hc kE E_k (rhs)
+constexpr int VET_CC_YR = 1;     // the same in the rays' E0 (VetRaySource)
 constexpr int VET_CC_H = 2;      // face h+ outside [0, 1] or h- outside [-1, 0]
 constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)
 constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryUpwind)

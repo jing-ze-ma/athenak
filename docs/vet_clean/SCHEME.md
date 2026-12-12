@@ -77,8 +77,10 @@ split). In moving gas each ray sees the
 mixed-frame extinction $\chi\Gamma$ and source $S\,\Gamma^{-4}$, with
 $\Gamma = \gamma(1 - \hat n\cdot\boldsymbol\beta)$ of the cell's own
 $\boldsymbol\beta = \mathbf v/c$ along the segment, and the scattered part of $S$ takes
-the comoving $E' = E - 2\boldsymbol\beta\cdot\mathbf F/c$ (Ma et al. 2025). The rays' own
-energy and momentum sources are then those of the moment equations to $O(v/c)$.
+the comoving $E_0 = (1 + \beta^2 + \boldsymbol\beta\cdot\mathsf D\boldsymbol\beta)E -
+2\boldsymbol\beta\cdot\mathbf F/c$ (Ma et al. 2025). The rays' own energy and momentum
+sources are then those of the moment equations, to $O(v/c)$ and $O(\beta^2)$ (in opaque gas
+$F \sim \beta cE$, so both parts of $E_0 - E$ are of one order).
 Besides $\mathsf D$, the rays give the
 half-range fluxes (outgoing and incoming parts of the flux) and the rays' own flux through
 each face, which the face fluxes use in optically thin regions.
