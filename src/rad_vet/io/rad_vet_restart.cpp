@@ -174,7 +174,7 @@ int RadiationVet::Time2RstNchWant() {
          + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
   return nt + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference, set
          + (FrefLvlRst() ? 10 : 0)   // 9, set
-         + 2*RstNq() + 1 + (t2_rstv >= 8)   // extrap history
+         + 2*RstNq() + 1 + (t2_rstv >= 8) + (RstHb() ? 2 : 0)   // extrap history
          + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
                                 : 0)                          // ring
          + 6                     // the face memory d and its K1
@@ -255,7 +255,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   t2_rbe = false;   // (the writer: this run's layout)
   fref_lvl_nofile = false;
-  t2_rstv = 10;   // (the writer: version 10, after a restart from an older file too)
+  t2_rstv = 11;   // (the writer: version 11, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -341,7 +341,22 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
       });
     }
     if (t2_rstv >= 8) put(c + 2*nq + 1, 1, iw, VET_IW_EN);
-    c += 2*nq + 1 + (t2_rstv >= 8);
+    // (version >= 11, RingHb: t^n's and the step end's x1 bath sums at i = 0..7)
+    const int ch0 = c + 2*nq + 1 + (t2_rstv >= 8);
+    for (int b = 0; b < 2 && RstHb(); ++b) {
+      const int cc = ch0 + b - w0, s = (have && cln_hbx.is_allocated()) ?
+                     HbSlot(b ? cln_mc : cln_mn) : -1;
+      if (cc < 0 || cc >= nw) continue;
+      if (na1 < 8) RadVetFatal("restart: the ring's x1 bath sums need nx1 + 2 ng >= 8");
+      auto hx = cln_hbx;
+      par_for("vet_t2_hbrst", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
+              na1 - 1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const bool in = (s >= 0 && i < 8 && j >= js && j <= je && k >= ks && k <= ke);
+        a_(m,cc,k,j,i) = in ? hx(s,m+m0,k-ks,j-js,i) : 0.0;
+      });
+    }
+    c = ch0 + (RstHb() ? 2 : 0);
   }
   // ring: the offsets and the pending Delta of the fields the ring carries
   // (interior cells, dense: RingRstCopy), then the ring's flag, block, the pending
@@ -516,7 +531,26 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       DeepCopyAcross(Kokkos::subview(iw, mb, VET_IW_EN, AL, AL, AL), w);
       return;
     }
-    ch -= 2*nq + 1 + (t2_rstv >= 8);
+    const int ce = 2*nq + 1 + (t2_rstv >= 8);
+    if (RstHb() && ch < ce + 2) {   // the x1 bath sums of t^n, the step end
+      auto &id = pmy_pack->pmesh->mb_indcs;
+      if (cln_hbx.extent_int(1) != nmb) {
+        Kokkos::realloc(cln_hbx, 4, nmb, id.nx3, id.nx2, 8);
+      }
+      const int s = HbSlot((ch == ce) ? cln_mn : cln_mc), js = id.js, ks = id.ks;
+      DvceArray4D<Real> t("vet_t2_hbrd", nmb, w.extent_int(1), w.extent_int(2),
+                          w.extent_int(3));
+      DeepCopyAcross(t, w);
+      auto hx = cln_hbx;
+      par_for("vet_t2_hbset", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
+              7,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int c) {
+        hx(s,m,k,j,c) = t(m,k+ks,j+js,c);
+      });
+      cln_hbw[s] = true;
+      return;
+    }
+    ch -= ce + (RstHb() ? 2 : 0);
   }
   if (t2_rskip > 0) {  // the file's ring with the ring off: not read
     if (ch < t2_rskip) return;

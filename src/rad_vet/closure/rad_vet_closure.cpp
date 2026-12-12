@@ -131,7 +131,37 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
                                 cs(m,n,k,j,i);
     }
   });
+  if (cln_hbx.is_allocated()) {   // RingHb: the x1 bath sums times J, as the moments
+    const int s = HbSlot(dst);
+    auto hx = cln_hbx;
+    auto hin = vgd_hin;
+    par_for("cln_raymom_hb", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, 7,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int c) {
+      hx(s,m,k-ks,j-js,c) = cs(m,CLN_J,k,j,(c < 4) ? is : ie)*hin(m,k,j,c);
+    });
+    cln_hbw[s] = true;
+  }
   cln_havec = false;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::HbSlot
+//! \brief cln_hbx's slot of moment buffer b, by its data (the buffers' handles move
+//! between cln_mn, cln_mc, cln_mo, cln_redo_c): a new buffer takes a slot no live buffer
+//! holds, empty (cln_hbw) until RayMoments or a restart writes it
+
+int RadiationVet::HbSlot(const DvceArray5D<Real> &b) {
+  const Real *live[4] = {cln_mn.data(), cln_mc.data(), cln_mo.data(), cln_redo_c.data()};
+  int f = -1;
+  for (int n = 0; n < 4; ++n) {
+    if (cln_hbk[n] == b.data()) return n;
+    bool used = false;
+    for (const Real *p : live) used = used || (p != nullptr && p == cln_hbk[n]);
+    if (!used && f < 0) f = n;
+  }
+  cln_hbk[f] = b.data();
+  cln_hbw[f] = false;
+  return f;
 }
 
 //----------------------------------------------------------------------------------------
@@ -277,6 +307,17 @@ void RadiationVet::ClosureExtrap() {
     wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
   }
   const bool c1h = line && !cln_c1line;
+  // RingHb: the x1 bath sums on the line of the same buffers (a file before version 11
+  // holds none: the last build's stay, NOTE)
+  const bool hbx = cln_hbx.is_allocated();
+  const int sa = hbx ? HbSlot(ma) : 0, sb = hbx ? HbSlot(mb) : 0, sn = hbx ? HbSlot(mn) : 0;
+  const bool hbo = hbx && cln_hbw[sb] && cln_hbw[sn] && (!line || cln_hbw[sa]);
+  if (hbx && !hbo && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> NOTE: the ring's x1 bath sums of this stage are the last "
+              << "build's (a restart file before version 11 holds none)" << std::endl;
+  }
+  auto hx = cln_hbx;
+  auto hin = vgd_hin;
   int nguard = 0;
   Kokkos::parallel_reduce("cln_extrap",
                           Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
@@ -296,11 +337,20 @@ void RadiationVet::ClosureExtrap() {
                     Realizable(x, q, m, k, j, i, hk);
     Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
     for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
-    if (!ok && Kokkos::isfinite(z)) {
+    const bool rep = !ok && Kokkos::isfinite(z);
+    if (rep) {
       if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
       // cubed sphere: face sums, held on both sides, stay extrapolated alike
       for (int n = 0; n < ns; ++n) {
         if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+      }
+    }
+    for (int t = 0; t < 2 && hbo && q[CLN_J] > 0.0; ++t) {
+      if (i != (t ? ie : is)) continue;
+      for (int c = 4*t; c < 4*t + 4; ++c) {
+        const Real hb = rep ? hx(sn,m,kr,jr,c) : hx(sb,m,kr,jr,c) +
+                        (line ? wm*(hx(sb,m,kr,jr,c) - hx(sa,m,kr,jr,c)) : 0.0);
+        hin(m,k,j,c) = hb/q[CLN_J];
       }
     }
     StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
@@ -616,6 +666,14 @@ bool RadiationVet::ClosureRedo() {
   vgd_tds = DvceArray5D<Real>();
   vgd_tdp = DvceArray5D<Real>();
   Kokkos::deep_copy(cln_redo_c, cln_mc);
+  if (cln_hbx.is_allocated()) {   // (RingHb: and its x1 bath sums)
+    const int a = HbSlot(cln_redo_c), b = HbSlot(cln_mc);
+    Kokkos::deep_copy(Kokkos::subview(cln_hbx, a, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                      Kokkos::ALL),
+                      Kokkos::subview(cln_hbx, b, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
+                                      Kokkos::ALL));
+    cln_hbw[a] = cln_hbw[b];
+  }
   cln_redo_n += 1;
   return true;
 }

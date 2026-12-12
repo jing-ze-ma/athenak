@@ -139,6 +139,9 @@ void RadiationVet::InitArrays() {
     if (cln_mn.extent_int(0) != nmb) Kokkos::realloc(cln_mn, nmb, ns, c3, c2, c1);
     if (cln_mc.extent_int(0) != nmb) Kokkos::realloc(cln_mc, nmb, ns, c3, c2, c1);
     if (cln_mo.extent_int(0) != nmb) Kokkos::realloc(cln_mo, nmb, ns, c3, c2, c1);
+    if (RingHb() && cln_hbx.extent_int(1) != nmb) {
+      Kokkos::realloc(cln_hbx, 4, nmb, c3, c2, 8);
+    }
   }
   Mesh *pm = pmy_pack->pmesh;
   if (pm->multilevel) {

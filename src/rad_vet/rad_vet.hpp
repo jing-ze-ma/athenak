@@ -797,6 +797,13 @@ class RadiationVet {
   // the last stage-1 closure (cln_mc), with their times and validity
   DvceArray5D<Real> cln_mn, cln_mc;
   DvceArray5D<Real> cln_mo;   // the set before cln_mn (stage 1's line), then the spare
+  // RingHb: each moment buffer's x1 bath sums times J (slot HbSlot, m, k, j, inner 0-3,
+  // outer 4-7), so a stage's vgd_hin lies on the line of its closure's buffers
+  DvceArray5D<Real> cln_hbx;
+  std::array<const Real *, 4> cln_hbk = {};
+  std::array<bool, 4> cln_hbw = {};   // the slot holds its buffer's sums
+  int HbSlot(const DvceArray5D<Real> &b);
+  bool RstHb() const {return cln_extrap && RingHb() && t2_rstv >= 11;}   // (its channels)
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:

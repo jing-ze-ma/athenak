@@ -597,9 +597,9 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     // sphere's sc rays, Time2RstNchWant; version 7: the ring without the cubed sphere's
     // zero stress / CLN_G fields, RingFields; version 8: extrap1's E^n, Time2RstPack;
     // version 9: k-^1 off the cubed sphere a raw moment, and in the ring; version 10:
-    // the ring's x1 bath sums, RingHb)
+    // the ring's x1 bath sums, RingHb; version 11: extrap1's buffers' x1 bath sums, RstHb)
     const bool cl = (pradvet != nullptr);
-    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? 10 : 1) : 0,
+    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? 11 : 1) : 0,
                                  static_cast<std::int32_t>(nt2s)};
     Real hv[3] = {0.0, 0.0, 0.0};
     if (pradvet != nullptr) {
