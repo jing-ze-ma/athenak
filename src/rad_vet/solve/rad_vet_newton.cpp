@@ -482,6 +482,8 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   // cubed sphere: the lateral stress of the iterate (lat false: the caller's)
   if (lat) CsLateralStress(CLW_EK);
+  // no drag slots (CLF_DB, CLF_DQ: InitArrays) and no vel: the faces store nothing
+  if (cln_fc1.s.extent_int(1) <= CLF_DB && !vel) return;
   SolveArgs x = MakeArgs(), xh = x;
   xh.hi = true;
   auto uh = FluidRef::Get(pmy_pack).u0;
