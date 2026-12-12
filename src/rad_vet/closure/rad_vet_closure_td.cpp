@@ -174,6 +174,7 @@ void RadiationVet::HrTdAccept() {
   const bool sd = vgd_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
   const bool s2 = sd && vgd_tds2;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
+  if (cln_feedback && vray_ready) {VetRayBeta(); vray_bft = -1.0;}   // (the step end's)
   if (s2) std::swap(vgd_tds, vgd_tdp);
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array

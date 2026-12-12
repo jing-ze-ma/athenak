@@ -60,6 +60,7 @@ void RadiationVet::ClosureIterate() {
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep)
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = true;
   TraceRays();
   vgd_tds1 = false;

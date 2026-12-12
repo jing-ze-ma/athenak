@@ -142,13 +142,15 @@ void RadiationVet::VetRaySourceEnd() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRayBeta
-//! \brief a moving gas: beta = v/c of the step's start state (global Cartesian, vray_bf)
-//! for the rays (VetRaySource, ScGam) and the thin measure (FaceCoefficients), from the
-//! active cells (ghosts: only across the x1 interfaces of a layered mesh), once per step
-//! (SolveBegin of its first solve): the same in a straight run and after a restart,
-//! whatever builds, stages and passes follow; |beta| >= 1/2 stops the run (ScPost)
+//! \brief a moving gas: beta = v/c (global Cartesian, vray_bf) for the rays
+//! (VetRaySource, ScGam) and the thin measure (FaceCoefficients), from the active cells
+//! (ghosts: only across the x1 interfaces of a layered mesh), of the state each build
+//! traces: a solve's start gas (SolveBegin), the stage-1 iterate's (it: u0 + DM, as
+//! CLW_BT; ClosureIterate) and the step-end gas (HrTdAccept).  A beta frozen at t^n lags
+//! the stage and accept sets by O(dt): the step first order.  Each is of the stored
+//! state, so a restart makes the same; |beta| >= 1/2 stops the run (ScPost)
 
-void RadiationVet::VetRayBeta() {
+void RadiationVet::VetRayBeta(const bool it) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke;
@@ -172,6 +174,7 @@ void RadiationVet::VetRayBeta() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real p[3], f[3][3], b2 = 0.0;
     FaceFrameGasMomentum(x, uh, m, k, j, i, p);   // (cs: Cartesian)
+    if (it) {for (int n = 0; n < 3; ++n) p[n] += x.w(m,CLW_DM+n,k,j,i);}
     if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), f);}
     for (int c = 0; c < 3; ++c) {
       Real b = 0.0;
