@@ -287,7 +287,17 @@ constexpr int VET_CC_KE = 8;     // kappa_e cut to kappa_R - floor (VetScatterGu
 constexpr int VET_CC_N = 9;
 KOKKOS_INLINE_FUNCTION
 void ClampCount(const DvceArray1D<Real> &c, const int n) {
-  if (c.extent_int(0) > n) Kokkos::atomic_add(&c(n), 1.0);
+  if (c.extent_int(0) <= n) return;
+#if defined(__CUDA_ARCH__)
+  // one atomic per warp and counter, not per thread: a clamp that hits most cells
+  // serialises on one address (an integer count, exact in any order)
+  const unsigned g = __match_any_sync(__activemask(), n);
+  unsigned l;
+  asm("mov.u32 %0, %%laneid;" : "=r"(l));
+  if (l == __ffs(g) - 1) atomicAdd(&c(n), static_cast<Real>(__popc(g)));
+#else
+  Kokkos::atomic_add(&c(n), 1.0);
+#endif
 }
 
 //----------------------------------------------------------------------------------------

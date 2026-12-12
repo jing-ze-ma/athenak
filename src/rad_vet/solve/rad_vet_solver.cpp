@@ -258,7 +258,7 @@ void RadiationVet::PreconditionerSetup() {
   });
   par_for("cln_pcsetup", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    CLEAN_HIPX(const SolveArgs &x = *px;)   // (in device memory: no per-thread copy)
+    const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
     Real al_p, ar_p, al_m, ar_m;
     FaceWeights(x, 0, m, k, j, i+1, al_p, ar_p);
     FaceWeights(x, 0, m, k, j, i, al_m, ar_m);
