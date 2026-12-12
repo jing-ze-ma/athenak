@@ -28,6 +28,7 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
+#include "rad_vet/solve/rad_vet_flux.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -754,8 +755,9 @@ int RadiationVet::SolveBiCGStab() {
     if (!(std::sqrt(r2) <= t) && !(mn && std::sqrt(r2) <= sqn*t && vm <= t)) {
       return false;
     }
-    // (cone_residual: with the budget, the E row of a cell near the cone, |F|/c > X/2, to
-    // below its margin X - |F|/c, so the write-back's residual keeps F in the cone)
+    // (cone_residual: with the budget, the E row of a cell near the cone to below its
+    // margin E_k - |F|/c, F = HrCellFlux's of E_k (ConeMargin, one state), so the
+    // write-back's residual keeps F in the cone)
     const bool cau = bud && cln_ccau && cln_fcell.extent_int(0) > nmb1;
     if (bud && !cau) return true;
     if (!bud) GhostFill(w, sx, 1, 0, 1);   // (X's ghosts: those of the last apply of X)
@@ -771,10 +773,10 @@ int RadiationVet::SolveBiCGStab() {
       const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
       const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
       if (cau) {   // (the unscaled residual r S over the margin)
-        const Real xe = fabs(w(m,sx,k,j,i)), f = sqrt(SQR(fc(m,0,k,j,i)) +
-                       SQR(fc(m,1,k,j,i)) + SQR(fc(m,2,k,j,i)))/cl;
-        if (f > 0.5*xe) mx = fmax(mx, fabs(w(m,s,k,j,i))*w(m,CLW_SE,k,j,i)/
-                                      fmax(fmax(xe - f, cnt*xe), 1.0e-300));
+        const Real g = ConeMargin(w(m,CLW_EK,k,j,i), fc(m,0,k,j,i), fc(m,1,k,j,i),
+                                  fc(m,2,k,j,i), cl);
+        if (g >= 0.0) mx = fmax(mx, fabs(w(m,s,k,j,i))*w(m,CLW_SE,k,j,i)/
+                                    fmax(g, 1.0e-300));
         return;
       }
       Real e = fmax(w(m,CLW_EK,k,j,i), efl);

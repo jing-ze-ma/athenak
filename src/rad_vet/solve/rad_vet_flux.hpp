@@ -55,6 +55,18 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real ConeMargin
+//! \brief cone_residual / cone_newton: the cone margin e - |F|/c (at least 1e-10 e) of a
+//! cell near the cone (|F|/c > e/2), else -1 (no test); e and F of ONE state (E_k and
+//! HrCellFlux's F of E_k)
+
+KOKKOS_INLINE_FUNCTION
+Real ConeMargin(const Real e, const Real f1, const Real f2, const Real f3, const Real c) {
+  const Real f = sqrt(f1*f1 + f2*f2 + f3*f3)/c;
+  return (f > 0.5*e) ? fmax(e - f, 1.0e-10*e) : -1.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real HrDrop
 //! \brief cubed sphere, lateral faces, face_average = depth: what weights by optical depth
 //! add to the mean normal pressure at face s of cell (k,j,i).  Only the normal pressure's
