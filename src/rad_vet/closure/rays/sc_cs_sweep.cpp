@@ -320,6 +320,7 @@ void RadiationVet::ScCsSweep() {
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
+      vgd_hlv = lv;
       if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
       if (rga) {
@@ -329,7 +330,7 @@ void RadiationVet::ScCsSweep() {
         if (vgd_rg_state[i] < 0) {ScRingAcquire(i, -1, !inw, !inw);}
         ScRingFlush();
       }
-      if (ovt_ && (inw ? (l < n1 - 1) : (l > lcut))) {
+      if (ovt_ && ((inw ? (l < n1 - 1) : (l > lcut)) || (q == 0 && qq > 0))) {
         ScCsOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
