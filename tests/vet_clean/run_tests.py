@@ -241,7 +241,7 @@ def t_rot_bath_rst(c):
     (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
-    g4 = {'sp': {'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16},
+    g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx2': 4, 'mesh/layout_tile_x1': 16},
           'cs': {'meshblock/nx1': 8, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8}}
     out = {}
     for g in ('sp', 'cs'):
@@ -261,26 +261,32 @@ def t_rot_bath_rst(c):
 
 def t_rst_fail(c):
     """a restart file that cannot be written stops the run (rule 12; PRODLAND3 saw runs go
-    on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' every rst
-    a link to /dev/full (write / close: ENOSPC).  1 = the run ended with rc != 0 and a
-    FATAL; ok: the same run into a writable rst/ (rc 0, an rst written)."""
+    on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' a file size
+    limit of 2 MB (ulimit -f, SIGXFSZ ignored: the write gets EFBIG, as at a full disk;
+    the first rst fits, the next not).  1 = rc != 0 and the FATAL; ok: the same run with
+    nothing in the way (rc 0, the number of rst written)."""
     o = {'time/nlim': 2, 'output9/file_type': 'rst', 'output9/dcycle': 1}
     out = {'ok': len(vett.glob_rst(c.run('shell_sp.athinput', 'rst_ok', o)))}
-    for t in ('ro', 'full'):
+    exe = c.exe
+    for t, msg in (('ro', 'could not be opened'), ('full', 'failed (disk full')):
         r = os.path.join(c.dir, 'rst_' + t, 'rst')
         os.makedirs(r, exist_ok=True)
-        for n in range(4 if t == 'full' else 0):
-            q = os.path.join(r, 'sp.%05d.rst' % n)
-            if not os.path.lexists(q):
-                os.symlink('/dev/full', q)
         if t == 'ro':
             os.chmod(r, 0o555)
+        else:
+            w = os.path.join(c.dir, 'rst_' + t, 'lim.sh')
+            open(w, 'w').write('#!/bin/bash\ntrap "" XFSZ; ulimit -f 2048; exec %s "$@"\n'
+                               % exe[0])
+            os.chmod(w, 0o755)
+            c.exe = [w]
         out[t] = 0
         try:
             c.run('shell_sp.athinput', 'rst_' + t, o)
         except RuntimeError:
-            out[t] = int('FATAL' in open(os.path.join(c.dir, 'rst_' + t, 'run.log')).read())
+            log = open(os.path.join(c.dir, 'rst_' + t, 'run.log')).read()
+            out[t] = int('FATAL' in log and msg in log)
         os.chmod(r, 0o755)
+        c.exe = exe
     return out
 
 

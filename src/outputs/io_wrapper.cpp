@@ -64,10 +64,10 @@ int IOWrapper::Open(const char* fname, FileMode rw, bool single_file_per_rank) {
       int resultlen;
       MPI_Error_string(errcode, msg, &resultlen);
       Kokkos::printf("%.*s\n", resultlen, msg);
-      MPI_Abort(MPI_COMM_WORLD, 1);
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "File '" << fname << "' could not be opened"
-                << std::endl;
+                << std::endl;   // (before the abort, which ends the process)
+      MPI_Abort(MPI_COMM_WORLD, 1);
       std::exit(EXIT_FAILURE);
     }
   } else {
