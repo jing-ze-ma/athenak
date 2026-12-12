@@ -36,15 +36,24 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void ScTop3
-//! \brief keep the three largest dd (b3, descending) and their directions r3
+//! \brief keep the three largest dd (b3, descending) and their directions r3 of the set
+//! d.  Equal dd (to round-off: two set directions equally near) go by the larger n_x,
+//! then n_y, not by the index: the same choice at both theta walls of a wedge symmetric
+//! about the equator, whose mirror keeps n_x and n_y (the index order does not)
 
-static void ScTop3(const double dd, const int r, double b3[3], int r3[3]) {
-  if (dd > b3[0]) {
+static void ScTop3(const std::vector<double> &d, const double dd, const int r,
+                   double b3[3], int r3[3]) {
+  auto ahead = [&](const int t) {
+    if (std::fabs(dd - b3[t]) > 1.0e-14) {return dd > b3[t];}
+    const int q = r3[t];
+    return (d[4*r] != d[4*q]) ? (d[4*r] > d[4*q]) : (d[4*r+1] > d[4*q+1]);
+  };
+  if (ahead(0)) {
     b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = b3[0]; r3[1] = r3[0];
     b3[0] = dd; r3[0] = r;
-  } else if (dd > b3[1]) {
+  } else if (ahead(1)) {
     b3[2] = b3[1]; r3[2] = r3[1]; b3[1] = dd; r3[1] = r;
-  } else if (dd > b3[2]) {
+  } else if (ahead(2)) {
     b3[2] = dd; r3[2] = r;
   }
 }
@@ -101,7 +110,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     if (dd > bd) {bd = dd; best = r;}
     const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
     if (ScInward(br) != in) {continue;}
-    ScTop3(dd, r, b3, r3);
+    ScTop3(d, dd, r, b3, r3);
   }
   w3[0] = 1.0;
   w3[1] = w3[2] = 0.0;
@@ -295,7 +304,7 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
                 const double br = d[4*r]*sw*cpw + d[4*r+1]*sw*spw + d[4*r+2]*cw;
                 if (ScInward(br) != ScInward(mt)) {continue;}
                 const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
-                ScTop3(dd, r, b3, r3);
+                ScTop3(d, dd, r, b3, r3);
               }
               if (b3[2] > -2.0) {
                 ScBary3(d, mx, my, mz, r3, b3, w3);
