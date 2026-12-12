@@ -41,6 +41,7 @@
 #include "utils/eint_from_cons.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/p_ledger.hpp"
+#include "utils/scratch_view.hpp"
 
 namespace radvet {
 
@@ -260,6 +261,134 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   }
   // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)
   if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn DvceArray5D<Real> RadiationVet::PdvFaces
+//! \brief pdv_implicit: the gas pressure face flux P = p_f v_f of every inner face (m, dir,
+//! k, j, i), p_f and v_f the two cells' means (FaceMeanL), p in q's slot 0 (with ghosts);
+//! v: hyd, q's slots 1-3 (the face frame); else the iterate's c beta (CLW_BT).  0 on
+//! physical boundary faces (the hydro's flux keeps their P: its books unchanged); one
+//! value per face (the cubed sphere's tie, the layers' coarse faces)
+
+DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool hyd) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto pf = ScratchView<DvceArray5D<Real>>("cln_pdvf", nmb1 + 1, 3, q.extent_int(2),
+                                           q.extent_int(3), q.extent_int(4));
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  auto x1f = pmy_pack->pcoord->xx1f;
+  const bool x1w = pmy_pack->pmesh->X1Uneven();
+  for (int d = 0; d < x.nf; ++d) {
+    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    SolveFor("cln_pdvf", nmb1, id.ks, id.ke + dk, id.js, id.je + dj, id.is, id.ie + di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      Real v[2];   // n.v of the low and the high cell
+      for (int s = 0; s < 2; ++s) {
+        const int kc = k - (1 - s)*dk, jc = j - (1 - s)*dj, ic = i - (1 - s)*di;
+        v[s] = hyd ? 0.0 : x.c*FaceNormalPart(x, CLW_BT, d, m, k, j, i, kc, jc, ic);
+        for (int b = 0; b < 3 && hyd; ++b) {
+          v[s] += (x.cub ? x.g.At<CLG_N>(m,3*d+b,k,j,i) : (b == d))*q(m,1+b,kc,jc,ic);
+        }
+      }
+      const Real gl = FaceMeanL(x1f, x1w, d, m, i);
+      pf(m,d,k,j,i) = IsBoundaryFace(x, d, m, k, j, i) ? 0.0 :
+          (gl*q(m,0,k-dk,j-dj,i-di) + (1.0 - gl)*q(m,0,k,j,i))*(gl*v[0] + (1.0 - gl)*v[1]);
+    });
+  }
+  if (x.cub) CsFaceTie(1, 0, 0, 0, pf, true);
+  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(pf, 0, 1);
+  return pf;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PdvHydro
+//! \brief pdv_implicit, after the hydro's stage update: its energy gets back beta dt div P
+//! of its own flux state (w0), so the explicit stages leave the pressure work to the
+//! stage solves (uflx keeps the full flux, as the diagnostics read it)
+
+void RadiationVet::PdvHydro(Driver *pdrive, const int stage) {
+  if (!cln_pdv) return;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  if (pmy_pack->pmesh->use_cubed_sphere && !cln_init) InitArrays();   // (its basis)
+  auto w_ = fl.w0;
+  auto u_ = fl.u0;
+  auto eos = fl.eos;
+  auto wt = fl.wtemp;   // (the ConsToPrim's T, where the EOS keeps it)
+  const bool tw = wt.extent_int(0) > nmb1;
+  const int n3 = w_.extent_int(2), n2 = w_.extent_int(3), n1 = w_.extent_int(4);
+  auto q = ScratchView<DvceArray5D<Real>>("cln_pdvq", nmb1 + 1, 4, n3, n2, n1);
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  SolveFor("cln_pdvh", nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    const Real d = w_(m,IDN,k,j,i), e = w_(m,IEN,k,j,i);
+    q(m,0,k,j,i) = eos.Pressure(d, e, tw ? wt(m,k,j,i) : eos.Temperature(d, e));
+    for (int b = 0; b < 3; ++b) {   // (cubed sphere: Cartesian, as FaceSlip's)
+      q(m,1+b,k,j,i) = !x.cub ? w_(m,IVX+b,k,j,i) :
+          w_(m,IVX,k,j,i)*x.g.At<CLG_R>(m,b,k,j,i) +
+          w_(m,IVY,k,j,i)*x.g.At<CLG_E>(m,b,k,j,i) +
+          w_(m,IVZ,k,j,i)*x.g.At<CLG_E>(m,3+b,k,j,i);
+    }
+  });
+  GhostFill(q, 0, 4, true, 0, 1);
+  auto pf = PdvFaces(q, true);
+  const Real bdt = pdrive->beta[stage-1]*pmy_pack->pmesh->dt;
+  SolveFor("cln_pdvu", nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real dv = 0.0;
+    for (int d = 0; d < x.nf; ++d) {
+      dv += DivF(x, d, m, k, j, i, pf(m,d,k,j,i),
+                 pf(m,d,k+(d == 2),j+(d == 1),i+(d == 0)));
+    }
+    u_(m,IEN,k,j,i) += bdt*dv;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PdvStage
+//! \brief pdv_implicit, each right-hand side of a stage solve: the gas row's old eint
+//! (CLW_EI) takes -h div P of the iterate's T and v (Picard in the passes, as sb); the
+//! write-back gives the gas exactly that (cln_pdq).  first: the solve's first iterate
+
+void RadiationVet::PdvStage(const bool first) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  const int n3 = uh.extent_int(2), n2 = uh.extent_int(3), n1 = uh.extent_int(4);
+  auto q = ScratchView<DvceArray5D<Real>>("cln_pdvq", nmb1 + 1, 4, n3, n2, n1);
+  if (cln_pdq.extent_int(0) != nmb1 + 1) Kokkos::realloc(cln_pdq, nmb1 + 1, n3, n2, n1);
+  auto pq = cln_pdq;
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  SolveFor("cln_pdvp", nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    Real e, chi_rho, chi_t, cv;
+    eos.ThermoAt(uh(m,IDN,k,j,i), px->w(m,CLW_T,k,j,i), e, q(m,0,k,j,i), chi_rho, chi_t,
+                 cv);
+  });
+  GhostFill(q, 0, 1, true, 0, 1);
+  auto pf = PdvFaces(q, false);
+  SolveFor("cln_pdvs", nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real dv = 0.0;
+    for (int d = 0; d < x.nf; ++d) {
+      dv += DivF(x, d, m, k, j, i, pf(m,d,k,j,i),
+                 pf(m,d,k+(d == 2),j+(d == 1),i+(d == 0)));
+    }
+    const Real qp = -x.h*dv;
+    x.w(m,CLW_EI,k,j,i) += qp - (first ? 0.0 : pq(m,k,j,i));
+    pq(m,k,j,i) = qp;
+  });
 }
 
 //----------------------------------------------------------------------------------------

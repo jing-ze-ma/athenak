@@ -33,10 +33,11 @@ namespace radvet {
 //! CLW_L + 3 n + q; a periodic self-neighbour takes its low face's (the owner's).
 //! fa (nc = 1), in place of the slots: a face density (m, dir, k, j, i), whose two sides
 //! may differ by more than round-off: their mean, or 0 (a first-order face) if either is 0
-//! or (an HLL face under <mhd>, HllDensity) their signs differ
+//! or (an HLL face under <mhd>, HllDensity) their signs differ; flux: a normal flux, the
+//! mean of both sides in our axes
 
 void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int c2,
-                             const DvceArray5D<Real> &fa) {
+                             const DvceArray5D<Real> &fa, const bool flux) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
@@ -93,7 +94,8 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
         const Real vn = v(m,v0+3*n+q,kg,jg,ig);
         if (arr) {
           Real &r = fa(m,dir,k,j,i);
-          r = ((r > 0.0 && vn > 0.0) || (r < 0.0 && vn < 0.0)) ? 0.5*r + 0.5*vn : 0.0;
+          r = flux ? 0.5*r + 0.5*s*vn : (((r > 0.0 && vn > 0.0) || (r < 0.0 && vn < 0.0)) ?
+                                         0.5*r + 0.5*vn : 0.0);
         } else {
           fc(m,c[n],k,j,i) = s*vn;
         }

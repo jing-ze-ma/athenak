@@ -125,6 +125,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     GhostDefer(cln_w, CLW_BT, 4, 1);   // (depth 1: read by the faces' cells)
     GhostFill(cln_w, rx ? CLW_JV+2 : CLW_GX, rx ? 2 : 1, 0, 1);
     if (lat) CsLateralStress(CLW_EK);
+    if (cln_pdv && !x.vzero) PdvStage(beta);   // (pdv_implicit: CLW_EI of T, beta)
   }
   if (beta) return;
   const bool fsf = x.fsf;   // (face_surface: the faces take E* of the cells' rows)
@@ -137,6 +138,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
   // sdirk2's stage 2: the chord, CLW_RR holds the last pass's T
   const bool gsc = t2_solve == VET_T2S_STAGE2;
+  const bool pdv = cln_pdv && !x.vzero;   // (CLW_EI changed after T: PdvStage)
   const Real eps_ = std::numeric_limits<Real>::epsilon();
   ParForLb<ATHENA_LB_RHS>("cln_rhs", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -175,7 +177,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       if (fabs(sb - s0) > sl) ClampCount(x.ccnt, VET_CC_SB);
       sb = s0 + fmin(fmax(sb - s0, -sl), sl);
       x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
-      gr = sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb
+      gr = pdv || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
     }
     const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*gm;
     x.w(m,CLW_GM,k,j,i) = gm;

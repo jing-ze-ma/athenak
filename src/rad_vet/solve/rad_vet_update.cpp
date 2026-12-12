@@ -330,6 +330,10 @@ void RadiationVet::WriteBack() {
   if (dinf) cln_dbginf = -1;
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  // pdv_implicit: the gas also takes the pressure work of its row, -h div P (CLW_EI
+  // holds the old eint + it)
+  const bool pdv = cln_pdv && feedback && !x.vzero;
+  auto pdq = cln_pdq;
   // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
   // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E
   // pays its kinetic energy (wk): L_z and energy exact, no kick of thin gas
@@ -521,7 +525,7 @@ void RadiationVet::WriteBack() {
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
           return;
         }
-        den -= rdl + wp;
+        den -= rdl + wp - (pdv ? pdq(m,k,j,i) : 0.0);
         wsl = wp;
         // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
         // it with energy from the cell's E above e_floor (gas + E kept; counted)
@@ -530,7 +534,8 @@ void RadiationVet::WriteBack() {
           eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
         }
         // from the gas's true eint, the stage start's deficit below 0 included
-        const Real ei = x.w(m,CLW_EI,k,j,i), emin = fmax(ef, pgf*fmax(ei, 0.0));
+        const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+        const Real emin = fmax(ef, pgf*fmax(ei, 0.0));
         const Real need = emin - ei - (den - kg);
         const Real vol = CellVolume(x, m, k, j, i);
         // the chain (COORD / USER 12-13 (c)): the kinetic energy first under
@@ -585,7 +590,8 @@ void RadiationVet::WriteBack() {
         if (eos.tfloor > 0.0) {
           eos.ThermoAt(uh(m,IDN,k,j,i), eos.tfloor, ef, pr, chi_rho, chi_t, cv);
         }
-        const Real ei = x.w(m,CLW_EI,k,j,i), en = ei + x.w(m,CLW_JV,k,j,i);
+        const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+        const Real en = ei + x.w(m,CLW_JV,k,j,i);
         // (the gas keeps its eint: the raise is the column's)
         const Real emin = fmax(fmax(ef, pgf*fmax(ei, 0.0)), fmax(en, 0.0));
         take = fmin(efl - e, fmax(en - emin, 0.0));
@@ -882,8 +888,9 @@ void RadiationVet::WriteBack() {
     // (a raise the chain handed to the inversion: not the solve's failure, counted)
     const bool hd = low && hnd(m,k,j,i) > 0.0;
     if (hd) Kokkos::atomic_add(&pc_(VET_POS_EOS), 1.0);
-    if ((low && !hd && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && x.w(m,CLW_EI,k,j,i) > ef + tz) ||
-        (low && !hd && x.w(m,CLW_EI,k,j,i) < 0.0) ||
+    const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+    if ((low && !hd && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && ei > ef + tz) ||
+        (low && !hd && ei < 0.0) ||
         u0_(m,VET_E,k,j,i) < 0.0 || !fin) n += 1.0;
   }, Kokkos::Sum<Real>(nb));
   SumOverRanks(&nb, 1);
