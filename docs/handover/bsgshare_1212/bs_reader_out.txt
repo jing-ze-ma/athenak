@@ -1,0 +1,78 @@
+steady cycles 1-10 (nlim11 - nlim1)/10, rank 0 under nsys -t cuda,nvtx
+wall 1.1854 s/cycle | GPU busy (union kernel+memcpy+memset) 0.9872 = 83.3 % | idle 0.1982 | kernel sum 0.9517 | launches 14594/cycle
+
+kernel class      s/cycle  %%wall  %%kern  launches  top members
+hydro/MHD         0.0081    0.7    0.9       88  ConsToPrimFloors#1 0.002, RecvAndUnpackCC#1 0.001, PackAndSendCC#2 0.001, RKUpdateCore#1 0.001, NewTimeStep#1 0.001, FluxConeBook#1 0.001
+gravity           0.0091    0.8    1.0       25  StarGravity#1 0.008, StarGravMom#2 0.000, EtotGravCons#2 0.000, EtotGravCons#1 0.000, EtotGravFlux#1 0.000, EtotGravFlux#3 0.000
+rays              0.2375   20.0   25.0     2044  ScOvSolve 0.112, ScRingK 0.063, ScOvFoot#1 0.020, ClosureFromSc#1 0.013, ScOvSweep#1 0.008, RayFaceSums#6 0.007
+moment solve      0.5597   47.2   58.8     7205  HrCellFlux#1 0.074, LineSolve#1 0.068, RhsFaces#1 0.056, ApplyOperator#1 0.045, FaceDrag#1 0.045, VCycle#1 0.039
+copies/fills      0.0013    0.1    0.1       32  ViewCopy 0.001, ViewFill 0.000, ViewValueFunctor 0.000
+other             0.1359   11.5   14.3     5200  FillCC#1 0.014, ScX1Layer#1 0.013, bool#1 0.008, par_for#1 0.008, ScScan2#2 0.007, par_for#2 0.006
+
+CUDA API (rank 0, per cycle): cudaDeviceSynchronize 0.4514 s 1167 calls; cudaStreamSynchronize 0.1922 s 1850 calls; cudaEventSynchronize 0.1403 s 1937 calls; cudaMemcpyAsync 0.1259 s 772 calls; cudaLaunchKernel 0.0413 s 14594 calls; cuEventQuery 0.0231 s 38590 calls; cuStreamCreate 0.0134 s 0 calls; cuMemcpyDtoDAsync_v2 0.0131 s 5248 calls
+GPU memops per cycle: [CUDA memcpy Peer-to-Peer] 0.0515 s 5248; [CUDA memcpy Device-to-Host] 0.0062 s 629; [CUDA memcpy Host-to-Device] 0.0022 s 2162; [CUDA memset] 0.0015 s 576; [CUDA memcpy Device-to-Device] 0.0008 s 23
+code fenced timers per cycle: source 0.0109, sweeps 0.3401, halo 0.0696, mpi 0.0034, stage 0.9626, otherBE 0.0001, builds 2.0000
+per-cycle counts cycles 1-10: Newton passes stage-2 14.60, stage-3 11.50; Krylov (inner) sum 132.8/cycle; solves 2.0/cycle
+
+top 30 kernels (s/cycle, launches/cycle, avg us)
+ScOvSolve                                0.1120    460.2     243.4
+HrCellFlux#1                             0.0742     18.0    4123.8
+LineSolve#1                              0.0682   1575.6      43.3
+ScRingK                                  0.0632    480.2     131.5
+RhsFaces#1                               0.0559     27.0    2068.8
+ApplyOperator#1                          0.0450    553.2      81.4
+FaceDrag#1                               0.0447     13.0    3441.7
+VCycle#1                                 0.0394    525.2      75.1
+SolveBiCGStab#1                          0.0333    863.7      38.5
+GlobalDots#1                             0.0231    525.2      44.0
+SolveBiCGStab#2                          0.0208    259.6      79.9
+ScOvFoot#1                               0.0204    460.2      44.4
+PreconditionerSetup#3                    0.0159      7.0    2266.6
+FillCC#1                                 0.0137    726.7      18.9
+ClosureFromSc#1                          0.0132      2.0    6606.8
+ScX1Layer#1                              0.0132    408.0      32.4
+CsLateralStress#1                        0.0123     66.0     186.6
+Exchange#3                               0.0119   1071.8      11.1
+NdaFaces#1                               0.0098     18.0     542.6
+HrBooks#1                                0.0097     40.0     243.5
+StarGravity#1                            0.0084      2.0    4182.5
+ScOvSweep#1                              0.0083     62.6     132.7
+bool#1                                   0.0080    483.2      16.6
+VCycle#2                                 0.0080    525.2      15.2
+NdaCone#1                                0.0078     41.0     190.4
+par_for#1                                0.0078   1463.8       5.3
+Exchange#2                               0.0074    726.7      10.2
+ScScan2#2                                0.0073      7.0    1041.7
+RightHandSide#2                          0.0071      9.0     787.4
+RayFaceSums#6                            0.0066      1.0    6551.3
+
+"other" class, top 20 with the owning function from the full name
+  FillCC#1             0.0137  LayerBV::FillCC
+  ScX1Layer#1          0.0132  radvet::RadiationVet::ScX1Layer
+  bool#1               0.0080  :Impl::ParallelFor<bool radvet::RadiationVet::ScGbHaloC<radvet::RadiationVet::ScRag>(T1 &, int, int)
+  par_for#1            0.0078  :Impl::ParallelFor<void par_for<Kokkos::Cuda, void radvet::RadiationVet::HaloFinish<double>(const st
+  ScScan2#2            0.0073  radvet::ScScan2
+  par_for#2            0.0060  :Impl::ParallelFor<void par_for<Kokkos::Cuda, void radvet::RadiationVet::HaloPost<double>(const std:
+  VelocityUpdate#1     0.0054  radvet::RadiationVet::VelocityUpdate
+  FaceDonor#1          0.0048  radvet::RadiationVet::FaceDonor
+  bool#2               0.0048  :Impl::ParallelFor<bool radvet::RadiationVet::ScGbHaloC<radvet::RadiationVet::ScRag>(T1 &, int, int)
+  Time2FaceFct#2       0.0047  radvet::RadiationVet::Time2FaceFct
+  HrTdStage1Vec#1      0.0045  radvet::RadiationVet::HrTdStage1Vec
+  par_for#4            0.0039  :Impl::ParallelFor<void par_for<Kokkos::Cuda, bool radvet::RadiationVet::ScGbHaloC<radvet::Radiation
+  par_for_outer#2      0.0037  os::Impl::ParallelFor<void par_for_outer<void hydro::Hydro::CalculateFluxes<(Hydro_RSolver)3>(Driver
+  par_for_outer#3      0.0037  os::Impl::ParallelFor<void par_for_outer<void hydro::Hydro::CalculateFluxes<(Hydro_RSolver)3>(Driver
+  CombinedFunctorReducer#1 0.0031  :Impl::ParallelReduce<Kokkos::Impl::CombinedFunctorReducer<bool radvet::RadiationVet::ScGbHaloC<radv
+  par_for_outer#1      0.0029  os::Impl::ParallelFor<void par_for_outer<void hydro::Hydro::CalculateFluxes<(Hydro_RSolver)3>(Driver
+  HrTdCopy#1           0.0025  radvet::RadiationVet::HrTdCopy
+  LayerOperatorMatch#1 0.0023  radvet::RadiationVet::LayerOperatorMatch
+  par_for#5            0.0023  :Impl::ParallelFor<void par_for<Kokkos::Cuda, void radvet::RadiationVet::ScCsHalo<Kokkos::View<doubl
+  Post#1               0.0023  fluid::DualEnergy::Post
+
+RECLASSIFIED by owning namespace/function (full kernel name)
+hydro/MHD (+its halo)            0.0224 s    1.9 % wall    2.3 % kern     108 launches | par_for_outer#2 0.004, par_for_outer#3 0.004, par_for_outer#1 0.003, Post#1 0.002, ConsToPrimFloors#1 0.002
+gravity                          0.0087 s    0.7 % wall    0.9 % kern       9 launches | StarGravity#1 0.008, StarGravMom#2 0.000, GravEtotGhosts#1 0.000
+rays (+ray halos)                0.2986 s   25.2 % wall   31.4 % kern    5289 launches | ScOvSolve 0.112, ScRingK 0.063, ScOvFoot#1 0.020, ClosureFromSc#1 0.013, ScX1Layer#1 0.013
+moment solve (+rad coupling)     0.5821 s   49.1 % wall   61.2 % kern    6267 launches | HrCellFlux#1 0.074, LineSolve#1 0.068, RhsFaces#1 0.056, ApplyOperator#1 0.045, FaceDrag#1 0.045
+copies/fills                     0.0013 s    0.1 % wall    0.1 % kern      32 launches | ViewCopy 0.001, ViewFill 0.000, ViewValueFunctor 0.000
+other                            0.0385 s    3.2 % wall    4.0 % kern    2889 launches | FillCC#1 0.014, Exchange#3 0.012, Exchange#2 0.007, FixFlux#1 0.002, LoadHydroHistoryData#1 0.001
+GPU idle (no kernel/memcpy/memset)    0.1982 s   16.7 % wall
