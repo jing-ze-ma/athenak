@@ -1089,6 +1089,13 @@ void ParameterInput::ReportUnreadParameters() {
     InputLine *pl = (pb == nullptr) ? nullptr : pb->GetPtrToLine(k[1]);
     if (!rst || global_variable::my_rank != 0 || pl == nullptr) continue;
     const std::string had = pl->rst.empty() ? k[2] : pl->rst;
+    // (a stored value the restart keeps, unnamed: loud also without a deck)
+    if (!deck && pl->origin == kOriginRestart && !pl->def.empty() &&
+        !SameValue(pl->param_value, pl->def)) {
+      std::cout << "CLEAN WARNING restart: " << k[0] << "/" << k[1] << " = "
+                << pl->param_value << " from the restart file (code default " << pl->def
+                << "; not named)" << std::endl;
+    }
     if (SameValue(pl->param_value, had)) continue;
     std::cout << "CLEAN WARNING restart: " << k[0] << "/" << k[1] << " = "
               << pl->param_value << ", the restart file's run had " << had
