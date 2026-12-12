@@ -463,10 +463,9 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real BracketFace
 //! \brief the rays' face flux H that FaceBracket and NdaFaces take: by optical depth
-//! (RayFaceDepth) at x1 faces, every face on Cartesian, sp's and cs' lateral faces with
-//! face_average = depth.  Cubed sphere (gd rays): the rays' own upwind r face sum, at
-//! lateral faces h+ J_L + h- J_R, which the faces' upwind half ranges already carry (the
-//! cells' H interpolated is no face sum and moves the ring's static state); face_closure
+//! (RayFaceDepth) at every x1 face, every face on Cartesian, sp's and cs' lateral faces
+//! with face_average = depth.  Cubed sphere, lateral: the rays' face sum taken as
+//! h+ J_L + h- J_R, which the faces' upwind half ranges already carry; face_closure
 //! = nda: there the face's symmetric half range h = (h+ - h-)/2, h (J_L - J_R) (the two
 //! cells' family frames differ: zero for an isotropic field by construction)
 
@@ -480,7 +479,7 @@ Real BracketFace(const SolveArgs &x, const int dir, const int m, const int k,
     const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
     fy = x.nda ? 0.5*(hp - hm)*(rl - rr) : hp*rl + hm*rr;
   }
-  const bool dp = dir ? (x.rld || !(x.sph || x.cub)) : !x.cub;   // (by depth)
+  const bool dp = !dir || x.rld || !(x.sph || x.cub);   // (by depth)
   return dp ? RayFaceDepth(x, dir, m, k, j, i, fy) : fy;
 }
 
