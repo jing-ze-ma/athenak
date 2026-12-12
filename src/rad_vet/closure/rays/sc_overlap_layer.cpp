@@ -81,6 +81,9 @@ void RadiationVet::ScOvHand(const bool inw, const int ig) {
   auto v_ = T.v5;
   auto mc_ = T.mc;
   auto q_ = T.q;
+  const ScLG lg_ = vgd_lg;
+  const int wb = vgd_w, N2 = pm->mesh_indcs.nx2/f;
+  const bool pol = vgd_gband;
   for (int ch = (fu < f) ? 0 : 4; ch < 5; ++ch) {
     ScX1Hand(!inw, (ch < 4) ? ch : -1);
     Kokkos::parallel_for("vet_foot_child", Kokkos::RangePolicy<>(vgd_cur, 0, T.nl[p]),
@@ -91,9 +94,14 @@ void RadiationVet::ScOvHand(const bool inw, const int ig) {
       if (m < 0 || ((z_(o)/2 == 4) != (fu > f))) {return;}
       for (int e = 0; e < ((z_(o) & 1) ? 5 : 1); ++e) {
         int kk, jj;
+        int c = ScOvNb(z_(o)/2, k, j, e, kk, jj);
+        // (a ghost cell over a pole: the band's rows run back, its owner's child (ScX1Layer's)
+        // has the other j)
+        const int J = lg_.o(m,0) + jj - wb;
+        if (pol && c < 4 && (J < 0 || J >= N2)) {c ^= 1;}
         // (a coarser donor: the mean of its 2x2 finer ghost cells, each with its own wall
         // map as the corners read them; one of them alone takes its map at a wall)
-        if (ScOvNb(z_(o)/2, k, j, e, kk, jj) == ch) {
+        if (c == ch) {
           v_(o,e) = (ch < 4) ? rd(m, d, kk, jj, ig) :
                     0.25*((rd(m, d, kk, jj, ig) + rd(m, d, kk, jj + 1, ig)) +
                           (rd(m, d, kk + 1, jj, ig) + rd(m, d, kk + 1, jj + 1, ig)));
