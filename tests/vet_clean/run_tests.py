@@ -3617,8 +3617,9 @@ def star_clumpy(c, sub, over):
 def t_flux_cone(c):
     """the clumpy star: |F| <= c E in every cell of every dump (fmax, round-off), also where
     a ring's mean F_phi has no other way out than lz_spin, with the cone at work (cut, the
-    cell-solves it cut); no CLEAN WARNING."""
-    d, fmax = star_clumpy(c, 'run', {})
+    cell-solves it cut); no CLEAN WARNING.  lz_return = ring by name (none, the default,
+    has no ring and this star then needs no cut)"""
+    d, fmax = star_clumpy(c, 'run', {'rad_vet/lz_return': 'ring'})
     return {'fmax': fmax, 'cut': cone_cuts(open(os.path.join(d, 'run.log')).read()),
             'warnings': warn(d)}
 
@@ -3691,7 +3692,7 @@ def t_lz_return(c):
     (dLz_gr: the wrong sign of the moved L_z gives 1e-4, which the ledger in Lz_tot hides),
     moved = 1 where the NOTE of cycle 10 has a rate other than 0.
     _cone: thinner gas and a narrower thin share, so that flux_cone cuts other cells of the
-    same shells (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
+    same shells (sp, cs: kappa_p 1e-4; the C6 scheme keeps sp's F within 0.92 c E above it) (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
     drifts with both.
     The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
     cuts (ring: 3e4)."""
@@ -3707,7 +3708,8 @@ def t_lz_return(c):
            'mesh/ox2_bc': 'periodic'}
     cthin = {'rad_vet/kappa_p': 1e-4, 'rad_vet/closure_w_c0': 0.2,
              'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
-    for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy), ('sp', 'sp_cone', thin),
+    for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy),
+                    ('sp', 'sp_cone', dict(thin, **{'rad_vet/kappa_p': 1e-4})),
                     ('sp', 'lay_cone', dict(thin, **lay)),
                     ('cs', 'cs_cone', dict(heavy, **dict(thin, **cthin)))):
         d = c.run('shell_%s.athinput' % g, n, dict(k, **o))
