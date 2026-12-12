@@ -1,0 +1,18 @@
+== K0 (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38157905529, CLAMP kmem 3527372531, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 589897, CLAMP y|E 227916385, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 141584, FCONE cut 106528722, FCONE state 57154101, c2p_dfloor 0, floorcap T 18691855, floorcap v 6643
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}
+== K1 (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38173913012, CLAMP kmem 3390086876, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 779662, CLAMP y|E 266020746, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 130887, FCONE cut 129165966, FCONE state 69160052, c2p_dfloor 0, floorcap T 18702437, floorcap v 4435
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}
+== K4 (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38173911375, CLAMP kmem 3390081694, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 776667, CLAMP y|E 265685031, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 131112, FCONE cut 129167894, FCONE state 69214868, c2p_dfloor 0, floorcap T 18702035, floorcap v 4431
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}
+== K5 (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38173909530, CLAMP kmem 3390657432, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 807819, CLAMP y|E 273342627, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 130801, FCONE cut 129210197, FCONE state 69194617, c2p_dfloor 0, floorcap T 18702393, floorcap v 4409
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}
+== FS (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38173908280, CLAMP kmem 3390579218, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 672731, CLAMP y|E 236183028, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 130977, FCONE cut 129176478, FCONE state 62904277, c2p_dfloor 0, floorcap T 18700711, floorcap v 4434
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}
+== FSC1 (cycles 1-300)
+  sums: CLAMP eint 0, CLAMP g+- 0, CLAMP h+- 0, CLAMP kappa_e 38173902684, CLAMP kmem 3389913572, CLAMP nan 0, CLAMP opac table 0, CLAMP sb 675182, CLAMP y|E 236815482, FALLBACK auto_be 0, FALLBACK e_floor 0, FALLBACK ffct_left 0, FALLBACK pos_gas 0, FALLBACK wb_guard 130953, FCONE cut 129116334, FCONE state 62903934, c2p_dfloor 0, floorcap T 18699657, floorcap v 4409
+  line counts: {'CLEAN STIFFWORK': 600, 'CLEAN FLOORMOM': 300}

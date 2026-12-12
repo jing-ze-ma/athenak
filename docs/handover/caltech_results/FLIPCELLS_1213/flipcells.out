@@ -1,0 +1,20 @@
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/K0/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/K0L/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== K0 cycles 1-300: 162 flips (< 160: 91, >= 160: 71). Of the < 160: r1 < -.5: 40, -.5..-.2: 41, > -.2: 10; nalt >= 6: 10; |s1| > .05 without the largest step: 20
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/K1/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/K1L/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== K1 cycles 1-300: 142 flips (< 160: 93, >= 160: 49). Of the < 160: r1 < -.5: 43, -.5..-.2: 45, > -.2: 5; nalt >= 6: 7; |s1| > .05 without the largest step: 19
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/K4/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/K4L/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== K4 cycles 1-300: 146 flips (< 160: 100, >= 160: 46). Of the < 160: r1 < -.5: 42, -.5..-.2: 51, > -.2: 7; nalt >= 6: 6; |s1| > .05 without the largest step: 15
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/K5/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/K5L/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== K5 cycles 1-300: 108 flips (< 160: 84, >= 160: 24). Of the < 160: r1 < -.5: 31, -.5..-.2: 46, > -.2: 7; nalt >= 6: 2; |s1| > .05 without the largest step: 10
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/FS/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/FSL/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== FS cycles 1-300: 731 flips (< 160: 88, >= 160: 643). Of the < 160: r1 < -.5: 27, -.5..-.2: 53, > -.2: 8; nalt >= 6: 0; |s1| > .05 without the largest step: 15
+NOTE vet_e: cycle 32373 again in /resnick/scratch/jingze/flipbis_1212/runs/FSC1/bin/t9l62.vet_e.00392.bin, the same data: dropped
+NOTE vet_e: cycle 32553 again in /resnick/scratch/jingze/flipbis_1212/runs/FSC1L/bin/t9l62.vet_e.00572.bin, the same data: dropped
+== FSC1 cycles 1-300: 728 flips (< 160: 99, >= 160: 629). Of the < 160: r1 < -.5: 41, -.5..-.2: 52, > -.2: 6; nalt >= 6: 8; |s1| > .05 without the largest step: 20
+distinct cells, all runs: 577; in n runs: [268 216  32  27  10  24]
+fc.npz 56.7 MB, states: ['s_FSC1_120', 's_FSC1_300', 's_FS_120', 's_FS_300', 's_K0_120', 's_K0_300', 's_K1_120', 's_K1_300', 's_K4_120', 's_K4_300', 's_K5_120', 's_K5_300', 's_start']

@@ -1,0 +1,5 @@
+#!/bin/bash
+# orion 09i85 FLIP0: flipcells.py on 01-15 CPUs; arms K0 K1 K4 K5 FS FSC1 (all have every-cycle vet_e, 121 + 181 files)
+cd /resnick/scratch/jingze/flipcells_1212
+srun --overlap --jobid=9857379 -w hpc-sm-01-15 -N1 -n1 -c8 --mem=200G --gres=none -t 240 bash -c "export PYTHONDONTWRITEBYTECODE=1; python3 -u flipcells.py /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt /resnick/scratch/jingze/fv_1209/sc/tests/vet_clean /resnick/scratch/jingze/cand4_1209/runs/t9fin6 fc K0=/resnick/scratch/jingze/flipbis_1212/runs/K0,/resnick/scratch/jingze/flipbis_1212/runs/K0L K1=/resnick/scratch/jingze/flipbis_1212/runs/K1,/resnick/scratch/jingze/flipbis_1212/runs/K1L K4=/resnick/scratch/jingze/flipbis_1212/runs/K4,/resnick/scratch/jingze/flipbis_1212/runs/K4L K5=/resnick/scratch/jingze/flipbis_1212/runs/K5,/resnick/scratch/jingze/flipbis_1212/runs/K5L FS=/resnick/scratch/jingze/flipbis_1212/runs/FS,/resnick/scratch/jingze/flipbis_1212/runs/FSL FSC1=/resnick/scratch/jingze/flipbis_1212/runs/FSC1,/resnick/scratch/jingze/flipbis_1212/runs/FSC1L > flipcells.out 2>&1"
+echo "$(date '+%F %T') RUN39 COMPLETE rc=$?" >> status
