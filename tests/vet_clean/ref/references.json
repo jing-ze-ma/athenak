@@ -15,7 +15,7 @@
    "dLz": 1e-13
   }
  },
- "layer_lz": {
+ "layer_lz": {"_about": "EXPECTED FAIL on the recipe (lz_return = none, the code default since 351e90c16) until LZRAY's method-level L_z lands: dLz_gr sp ~1e-5, cs_thin/cs_flat ~9e-3 (C6CAP3 R7.3); the 1e-13 bound is the target, not loosened; ring passes at round-off", 
   "max": {
    "sp_dE": 1e-13,
    "sp_dLz_gr": 1e-13,
@@ -32,7 +32,7 @@
   }
  },
  "layer_sc6": {
-  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), sp 2:1 layers with the poles (SMRSC2-SP) (SMRSC 12-12)",
+  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), sp 2:1 layers with the poles (SMRSC2-SP) (SMRSC 12-12); dLz_gr rows EXPECTED FAIL on the recipe (lz_return = none) until LZRAY, bound kept at 1e-13",
   "max": {"sp_lat_dE": 1e-13, "sp_lat_dM": 1e-13, "sp_lat_dLz_gr": 1e-13, "sp_iso_dE": 1e-13, "sp_iso_dM": 1e-13, "sp_iso_dLz_gr": 1e-13, "sp_x1b_dE": 1e-13, "sp_x1b_dM": 1e-13, "sp_x1b_dLz_gr": 1e-13, "cs_x1b_dE": 1e-13, "cs_x1b_dM": 1e-13, "cs_x1b_dLz_gr": 1e-13, "cs_lay_dE": 1e-13, "cs_lay_dM": 1e-13, "cs_lay_dLz_gr": 1e-13, "sp_pol_dE": 1e-13, "sp_pol_dM": 1e-13, "sp_pol_dLz_gr": 1e-13, "light": 1e-13},
   "equal": {"cover": 0, "ranks": 0.0, "sp_lat_restart": 0.0, "cs_x1b_restart": 0.0,
             "cs_lay_restart": 0.0, "sp_pol_restart": 0.0, "warnings": 0}

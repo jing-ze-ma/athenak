@@ -156,7 +156,8 @@ def t_layer_lz(c):
     the thin share in every cell), 12 cycles: dE and dLz_gr, the L_z of gas + radiation
     WITHOUT the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot.
     flat: the thin share without layers (one w in both copies of a wall's and a panel
-    seam's face)."""
+    seam's face).  Runs the code's lz_return (none since the recipe default): dLz_gr is
+    expected to fail its 1e-13 target until the method-level L_z (LZRAY)."""
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
     sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/layer_x1': 3.0,
                       'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
