@@ -924,19 +924,22 @@ Real RadiationVet::NdaCone(const bool reset) {
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   // (the donors' E_k across MeshBlocks; with feedback NewtonUpdate filled them)
   if (!reset && !cln_feedback) GhostFill(cln_w, CLW_EK, 1, 0, 1);
-  SolveArgs x = MakeArgs();
-  const SolveArgs *px = DevArgs(x, 0);
+  // (the weights and cross factor the pass's solve used, CLF_QL; the explicit source)
+  SolveArgs x = MakeArgs(), xw = x;
+  xw.fwc = true;
+  const SolveArgs *px = DevArgs(x, 0), *pw = DevArgs(xw, 1);
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto nb = x.nb[dir];
     par_for("cln_ndacone", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj,
             id.is, id.ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &xs = *px;
+      const SolveArgs &xs = *px, &xu = *pw;
       const bool in = fabs(nb(m,NDA_Z,k,j,i)) > 2.0*xs.c;
       if (reset && in) nb(m,NDA_Z,k,j,i) = 0.0;
       if (reset || in || IsBoundaryFace(xs, dir, m, k, j, i)) return;
-      const Real f = FaceFlux(xs, CLW_EK, dir, m, k, j, i, true);
+      const Real f = FaceFlux(xu, CLW_EK, dir, m, k, j, i, false) +
+                     FaceSource(xs, dir, m, k, j, i);
       const Real ed = fmax((f > 0.0) ? xs.w(m,CLW_EK,k-dk,j-dj,i-di) :
                                        xs.w(m,CLW_EK,k,j,i), 0.0);
       if (fabs(f) > xs.c*ed*(1.0 + 1.0e-12)) {
