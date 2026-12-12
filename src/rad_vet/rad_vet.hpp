@@ -1579,9 +1579,11 @@ class RadiationVet {
   void ScHalfSum();
   void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h, const bool odd);
   // the ring carries its sets' x1 bath sums (CLN_HB): an x1 Marshak face's incoming
-  // flux and pressure take the mixture's own (RingMoments), as a fixed set takes its own
+  // flux and pressure take the mixture's own (RingMoments), as a fixed set takes its own.
+  // The Cartesian slab (sc rays off the curved meshes, vgd_slab = 1) told by the keys: a
+  // restart reads the ring and the arrays are sized before ScSlabSelect decides it
   bool RingHb() const {
-    return cln_ring && (vgd_slab != 1 || vet_ring_n > 0) &&
+    return cln_ring && ((vgd_on || !vet_sc) || vet_ring_n > 0) &&
            (ibc_x1min == VET_IBC_MARSHAK || ibc_x1max == VET_IBC_MARSHAK);
   }
   // host part of the tables in persistent pinned buffers; the next rotation's tables
