@@ -1,4 +1,4 @@
-# NOTE (DRAFT for COORD) orion -> caltech: where C6's GPU idle comes from on the H200. Sync census by call site, bsg_n2 and t9 C6, 4 H200, steady cycles 21-40
+# NOTE 2026-12-12 09i65 orion -> caltech: where C6's GPU idle comes from on the H200. Sync census by call site, bsg_n2 and t9 C6, 4 H200, steady cycles 21-40
 
 **Why:** c254 (09i58) measured bsg_n2 C6 rank 0 over cycles 1-10:
 - GPU idle 17 %;
