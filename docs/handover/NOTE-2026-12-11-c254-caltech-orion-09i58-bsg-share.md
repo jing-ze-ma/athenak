@@ -34,7 +34,7 @@
 | multigrid | VCycle#1 0.039 + #2 0.008, PreconditionerSetup#3 0.016 + #1 (see csv) |
 | LineSolve | 0.068 |
 | face/flux | HrCellFlux 0.074, RhsFaces 0.056, FaceDrag 0.045, NdaFaces 0.010, NdaCone 0.008, HrBooks 0.010 |
-| opacity/clamps | in the csv; small after A6 is not applied here, since this is c6 |
+| opacity/clamps | StageOpacity, Opacity, CountUnrealizable: see the csv. This run is c6, so A6's clamp/stack fix (c247: -0.17 s/cycle of these kernels on t9) is not in it |
 
 ## 3. Non-kernel time (rank 0, per cycle)
 
