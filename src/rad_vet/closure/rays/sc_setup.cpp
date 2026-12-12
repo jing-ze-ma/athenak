@@ -874,6 +874,16 @@ void RadiationVet::ScHaloInit() {
       }
     }
   }
+#if MPI_PARALLEL_ENABLED
+  // ray_foot = overlap with several levels: every rank takes the exchange (an empty plan
+  // where it has no remote partner), so the exact lists that carry the table's donor
+  // reads (ScOvMark) are on everywhere rather than off on all (ScInit's MPI_MIN)
+  if (vgd_foot && vgd_slab != 1 && vgd_nb1 > 1 && !vgd_raw && !vgd_gband) {
+    int any = vgd_hmpi ? 1 : 0;
+    MPI_Allreduce(MPI_IN_PLACE, &any, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    vgd_hmpi = (any == 1);
+  }
+#endif
   Kokkos::deep_copy(vgd_hloc, hl_h);
   Kokkos::deep_copy(vgd_hpol, hp_h);
   // the largest region (edge slot: nx x W) times the most variables per message
