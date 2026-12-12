@@ -227,7 +227,10 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
     return vgd_lg.PhH(mbs, m, k, ksg);
   };
   const double t0 = pm->mesh_size.x2min, t1 = pm->mesh_size.x2max;
-  const double p0 = pm->mesh_size.x3min, p1 = pm->mesh_size.x3max;
+  // (ray_foot = overlap, nx3 = 1: the cell's own column of the rays' phi lattice, ScInit)
+  const bool ax = vgd_foot && !pm->three_d && vgd_lg.on && vgd_slab != 1;
+  const double p0 = ax ? vgd_lg.x3a : pm->mesh_size.x3min;
+  const double p1 = ax ? (vgd_lg.x3a + vgd_lg.dx3) : pm->mesh_size.x3max;
   int nwall = 0, nexact = 0, nmap = 0, nphx = 0, nthx = 0;
   // the (m, k) columns are independent: host threads over them (bitwise identical to
   // the serial loop; each thread keeps its own counters)

@@ -7,6 +7,7 @@
 //! \brief the rays' sums and half ranges on faces.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 #include "athena.hpp"
@@ -178,6 +179,12 @@ void RadiationVet::RayFaceSums() {
   // nx3 = 1 (axisymmetric): no phi boundary; the low phi face's upwind cell is the cell
   // itself through the wall map, the high face carries the low one's sums in its basis
   const bool axi = !pmy_pack->pmesh->three_d && x.sph;
+  // (axi: the cell's phi width w; ray_foot = overlap folds 3-D columns of the rays' width
+  // dw (ScInit), the band's next column the cell turned by dw; else dw = w)
+  const auto &msz = pmy_pack->pmesh->mesh_size;
+  const bool fo = axi && vgd_foot && vgd_lg.on;
+  const Real w = msz.x3max - msz.x3min, dw = fo ? vgd_lg.dx3 : w;
+  const Real sw = std::sin(0.5*w)/(0.5*w), sdw = std::sin(0.5*dw)/(0.5*dw);
   auto bnd = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i) {
     const SolveArgs &x = *px;
@@ -277,9 +284,22 @@ void RadiationVet::RayFaceSums() {
                                    const int i, Real a[3], Real e[3][3]) {
     const SolveArgs &x = *px;
     FaceVector(x, x3f, dir, m, k, j, i, a);
+    Real pf = (dir == 2) ? x3f(m,k) : x3v(m,k);
+    if (axi && dir < 2) {
+      // nx3 = 1, the axisymmetric cell: overlap, w/dw 3-D cells of width dw (horizontal
+      // parts sinc(dw/2)/sinc(w/2)); corners, the local frame at the cell's phi (|A|
+      // e(phi_c), 1/sinc(w/2)); the phi faces alike (at phi_c -+ dw/2, w/dw; corners at
+      // the cell's edges, 1/sinc(w/2)), so the cell's vector areas still close
+      a[0] *= (fo ? sdw : 1.0)/sw;
+      a[1] *= (fo ? sdw : 1.0)/sw;
+    } else if (axi) {
+      const Real g = sqrt(a[0]*a[0] + a[1]*a[1])*(fo ? w/dw : 1.0/sw);
+      if (fo) pf = x3v(m,ks) + ((k > ks) ? 0.5 : -0.5)*dw;
+      a[0] = -g*sin(pf);
+      a[1] = g*cos(pf);
+    }
     if (x.sph) {
-      LocalBasis((dir == 1) ? x.x2f(m,j) : x.x2v(m,j),
-                 (dir == 2) ? x3f(m,k) : x3v(m,k), e);
+      LocalBasis((dir == 1) ? x.x2f(m,j) : x.x2v(m,j), pf, e);
       return;
     }
     for (int b = 0; b < 3; ++b) {

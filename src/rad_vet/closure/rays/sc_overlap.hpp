@@ -31,6 +31,16 @@ struct ScOvBand {
   DvceArray3D<int> wl;
   bool raw;
   int wb, nx2, nx3;
+  // axisymmetric (nx3 = 1): a phi band column is the own column with the direction
+  // rotated by its phi offset (as the corner sweep's rd0)
+  template <class MP>
+  KOKKOS_INLINE_FUNCTION
+  void Axi(const int m, int &kk, int &d, const MP &mp) const {
+    if (!raw && nx3 == 1 && kk != wb) {
+      d = mp(m,kk,wb,d);
+      kk = wb;
+    }
+  }
   KOKKOS_INLINE_FUNCTION
   ScOvAt operator()(const int m, const int kk, const int jj) const {
     const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3) ? 1 : 0);
@@ -58,7 +68,8 @@ struct ScOvRd {
   decltype(RadiationVet::ScMrTab::c) mr;
   //! f(at, direction, weight) for every band value that the read takes
   template <class F> KOKKOS_INLINE_FUNCTION
-  void Reads(const int m, const int d, const int kk, const int jj, const F &f) const {
+  void Reads(const int m, int d, int kk, const int jj, const F &f) const {
+    bd.Axi(m, kk, d, mp);
     const int w = bd.wl(m,kk,jj), wb = bd.wb, nx2 = bd.nx2;
     const bool hi = (jj >= wb + nx2), th = (jj < wb || hi) && w >= 2;
     if (th && w == 3) {return;}

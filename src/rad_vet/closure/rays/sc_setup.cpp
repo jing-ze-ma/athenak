@@ -361,6 +361,37 @@ void RadiationVet::ScInit() {
     }
     vgd_wsym = false;
   }
+  if (vgd_foot && !pm->three_d && vgd_lg.on && vgd_slab != 1) {
+    // ray_foot = overlap, nx3 = 1 (axisymmetric): the rays see a 3-D wedge of columns of
+    // q turns of the set's azimuthal symmetry 2 pi/nr (q: as wide as the narrowest row
+    // at least), centred on the cell; every band column is the cell turned (exact phi
+    // wall maps, ScTabCompute), so the table and the stencils are the 3-D wedge's
+    int nr = static_cast<int>(nb);
+    auto turn = [&](const int r) {
+      const std::vector<int> p = img(std::cos(2.0*M_PI/r), std::sin(2.0*M_PI/r), 1.0,
+                                     1.0);
+      return *std::min_element(p.begin(), p.end()) >= 0;
+    };
+    while (nr > 1 && !turn(nr)) {--nr;}
+    if (nr < 2 || (vgd_rot3 && ScRotOn())) {
+      ScFatal("ray_foot = overlap with nx3 = 1: the direction set needs an azimuthal "
+              "symmetry (turns about z that map it onto itself, also when it rotates)");
+    }
+    double dth = 1.0e300;
+    for (int j = 0; j < pm->mesh_indcs.nx2; ++j) {
+      dth = std::min(dth, ScThetaFace(pm, j + 1) - ScThetaFace(pm, j));
+    }
+    const double sm = std::min(std::sin(ScThetaFace(pm, 0)),
+                               std::sin(ScThetaFace(pm, pm->mesh_indcs.nx2)));
+    const int q = std::max(1, static_cast<int>(std::ceil(dth*nr/(2.0*M_PI*sm) - 1.0e-9)));
+    vgd_lg.dx3 = 2.0*M_PI*q/nr;
+    vgd_lg.x3a = 0.5*(pm->mesh_size.x3min + pm->mesh_size.x3max) - 0.5*vgd_lg.dx3;
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> ray_foot = overlap, nx3 = 1: the rays' phi columns "
+                << vgd_lg.dx3*180.0/M_PI << " deg (" << q << " of the set's " << nr
+                << " turns), centred on the cell" << std::endl;
+    }
+  }
   if (vgd_wsym) {
     // vet_gd_wall_sym: turn the set about z by the least angle that puts one of its
     // mirror planes (GL k pi/nphi, the octahedral sets k pi/4) on the wedge mid-plane

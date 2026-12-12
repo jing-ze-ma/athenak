@@ -440,10 +440,11 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
-  if ((vgd_pol && !pol) || nx3 == 1 || !vgd_lg.on ||
-      (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
-    ScFatal("ray_foot = overlap: 3-D wedges or the whole sphere, layout_invariant, "
-            "exact halo lists");
+  if ((vgd_pol && !pol) || !vgd_lg.on ||
+      (vgd_hmpi && pmy_pack->pmesh->three_d &&
+       (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
+    ScFatal("ray_foot = overlap: 3-D wedges or the whole sphere or 2-D axisymmetric, "
+            "layout_invariant, exact halo lists (3-D)");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
                                                  pmy_pack->pcoord->x1v);
