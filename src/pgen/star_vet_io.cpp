@@ -29,7 +29,8 @@ namespace star {
 //! Lz_rflx) close in the history.  M_hflx_in .. Lz_hflx_out: the same of the inner and
 //! the outer x1 face alone (their sum: M_hflx ..), Lz_rflx_in / _out the radiation's
 //! (its energy: L_in, L_top); Lz_ledger: the ledger's part of Lz_tot, so gas + radiation
-//! alone hold Lz_tot - Lz_ledger; dt_retry: the run's retried steps.
+//! alone hold Lz_tot - Lz_ledger; dt_retry: the run's retried steps; dt_capped: its
+//! cycles under the dt_retry cap.
 
 void StarHist(HistoryData *pdata, Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -44,17 +45,18 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   // L_midC, L_intC: the comoving part Phi - (4/3) v E of the same flux (v, E the face
   // means; thick D = 1/3), what old's L_mid / L_int sum (old f0x1 = F - a E). L_bot is
   // that comoving flux too (old's L_bot, face is+1; the face F adds the wall's 4/3 v E)
-  pdata->nhist = nb + 21;
-  const char *lab[43] = {"L_bot", "L_mid", "L_int", "L_top", "L_in", "E_rad", "e_gas",
+  pdata->nhist = nb + 22;
+  const char *lab[44] = {"L_bot", "L_mid", "L_int", "L_top", "L_in", "E_rad", "e_gas",
                          "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
                          "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
                          "v1sq_wall", "Picard", "w_mlt", "L_MLT", "P_esrc", "P_sponge",
                          "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE",
                          "L_intE", "L_midC", "L_intC", "dt_retry", "M_hflx_in",
                          "E_hflx_in", "Lz_hflx_in", "M_hflx_out", "E_hflx_out",
-                         "Lz_hflx_out", "Lz_ledger", "Lz_rflx_in", "Lz_rflx_out"};
+                         "Lz_hflx_out", "Lz_ledger", "Lz_rflx_in", "Lz_rflx_out",
+                         "dt_capped"};
   for (int n=0; n<nb; ++n) pdata->label[n] = lab[n];
-  for (int n=0; n<21; ++n) pdata->label[nb+n] = lab[22+n];
+  for (int n=0; n<22; ++n) pdata->label[nb+n] = lab[22+n];
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, nx1 = indcs.nx1;
   const int js = indcs.js, nx2 = indcs.nx2, ks = indcs.ks, nx3 = indcs.nx3;
@@ -236,6 +238,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   // dt_retry: the run's retried steps so far (a global count: rank 0 contributes)
   pdata->hdata[nb+11] = (global_variable::my_rank == 0) ?
                         static_cast<Real>(dtretry::g_nretry) : 0.0;
+  pdata->hdata[nb+21] = (global_variable::my_rank == 0) ?
+                        static_cast<Real>(dtretry::g_ncap) : 0.0;
   p_ledger::Hist(pdata, pm);   // <hydro>/p_ledger: the momentum ledger's columns
 }
 

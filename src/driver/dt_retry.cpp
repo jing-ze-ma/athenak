@@ -549,6 +549,9 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   if (pin->DoesParameterExist("time", "dt_retry_count")) {
     g_nretry = pin->GetInteger("time", "dt_retry_count");
   }
+  if (pin->DoesParameterExist("time", "dt_retry_ncap")) {
+    g_ncap = pin->GetInteger("time", "dt_retry_ncap");
+  }
   pk->pradvet->dtr_on = true;
   if (global_variable::my_rank == 0) {
     std::cout << "<time> dt_retry on: fac " << fac_ << " max " << maxcut_ << " ngood "
@@ -820,12 +823,21 @@ void DtRetry::AfterNewDt(Mesh *pm, ParameterInput *pin) {
     pm->dt_cap = (fix_ > 0.0) ? fix_ : -1.0;
     ngood_ = 0;
   }
+  // a cycle under the cap: reported, never silent (the cap grows after ngood steps)
+  if (pm->dt_cap > 0.0 && pm->dt_cap != fix_) {
+    g_ncap += 1;
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN NOTE cycle %d: dt_retry cap %.6e CFL %.6e ngood %d/%d\n",
+                  pm->ncycle, pm->dt_cap, pm->dt_uncapped, ngood_, ngood_req_);
+    }
+  }
   // recorded for a restart file (written after this) only while a cap is or was set
   if (pm->dt_cap > 0.0 || pin->DoesParameterExist("time", "dt_retry_cap")) {
     pin->SetReal("time", "dt_retry_cap", pm->dt_cap);
     pin->SetInteger("time", "dt_retry_ngood_now", ngood_);
   }
   if (g_nretry > 0) pin->SetInteger("time", "dt_retry_count", static_cast<int>(g_nretry));
+  if (g_ncap > 0) pin->SetInteger("time", "dt_retry_ncap", static_cast<int>(g_ncap));
 }
 
 //----------------------------------------------------------------------------------------

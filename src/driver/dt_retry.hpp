@@ -145,6 +145,8 @@ void RegisterView(const char *name, V *p) {
 
 // the run's retried steps (not the closure redos), with a restart's: user.hst dt_retry
 inline std::int64_t g_nretry = 0;
+// the run's cycles taken under a dt_retry cap below the CFL dt: user.hst dt_capped
+inline std::int64_t g_ncap = 0;
 
 class DtRetry {
  public:
