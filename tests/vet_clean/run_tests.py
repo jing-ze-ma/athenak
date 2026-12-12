@@ -241,7 +241,7 @@ def t_rot_bath_rst(c):
     (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
-    g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx2': 4, 'mesh/layout_tile': 4,
+    g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
                  'mesh/layout_tile_x1': 16},
           'cs': {'meshblock/nx1': 8, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8}}
     out = {}

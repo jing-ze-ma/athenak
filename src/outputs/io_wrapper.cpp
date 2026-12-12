@@ -367,6 +367,7 @@ std::size_t IOWrapper::Write_any_type(const void *buf, IOWrapperSizeT cnt,
     }
     int nwrite;
     if (MPI_Get_count(&status, mpitype, &nwrite) == MPI_UNDEFINED) {return 0;}
+    if (static_cast<IOWrapperSizeT>(nwrite) != cnt) IoWriteFatal("a short write");
     return nwrite;
   }
 #else
@@ -466,6 +467,7 @@ std::size_t IOWrapper::Write_any_type_at(const void *buf, IOWrapperSizeT cnt,
     }
     int nwrite;
     if (MPI_Get_count(&status, mpitype, &nwrite) == MPI_UNDEFINED) {return 0;}
+    if (static_cast<IOWrapperSizeT>(nwrite) != cnt) IoWriteFatal("a short write");
     return nwrite;
   }
 #else
@@ -567,6 +569,7 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
     }
     int nwrite;
     if (MPI_Get_count(&status,mpitype,&nwrite) == MPI_UNDEFINED) {return 0;}
+    if (static_cast<IOWrapperSizeT>(nwrite) != cnt) IoWriteFatal("a short write");
     return nwrite;
   }
 #else
