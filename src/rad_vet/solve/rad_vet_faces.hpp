@@ -1118,11 +1118,12 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
 //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
 //! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
-//! FaceSource's
+//! FaceSource's; al, ar: FaceWeights' coefficients without the split (nda)
 
 KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
-            const int k, const int j, const int i, const Real *phw) {
+            const int k, const int j, const int i, const Real *phw, const Real al,
+            const Real ar) {
   const auto &f = x.fc[dir];
   const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
@@ -1159,9 +1160,22 @@ void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
     };
     const Real cf = f(m,CLF_XC,k,j,i);
     const Real s = share(cf + sr);
-    ex += s*(cf + sr);
-    put((1.0 - s)*cf, false);
-    put((1.0 - s)*sr, true);
+    // (face_closure = nda: where the face's own coefficient a (FaceWeights' al or -ar of
+    // the lagged flux's donor) and the lagged flux pass c E_k,donor, the flux goes donor
+    // whole at q <= c - a: the face's E_k part stays in the cone by construction; a face
+    // whose own a >= c (a thin cell's gross coefficient) keeps the split, as the trunk)
+    const bool up = (cf + sr > 0.0);
+    const Real a = up ? al : -ar;
+    const Real ed = fmax(up ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i), 0.0);
+    if (x.nda && a < x.c && a*ed + fabs(cf + sr) > x.c*ed) {
+      const Real q = fmin(fabs(cf + sr)/fmax(ed, 1.0e-300), x.c - a);
+      if (up) ql = q;
+      if (!up) qr = -q;
+    } else {
+      ex += s*(cf + sr);
+      put((1.0 - s)*cf, false);
+      put((1.0 - s)*sr, true);
+    }
   }
   f(m,x.xq,k,j,i) = ql;
   f(m,x.xq+1,k,j,i) = qr;
