@@ -508,6 +508,7 @@ void RadiationVet::ScOvTable() {
   }
   // a donor across an interface, cells half or (cu) twice as wide: its ghost cell in the
   // band sb, for half as wide sb + ScOvNb's z; the bands follow the columns' own
+  // (cu: its first finer ghost cell, the 2x2 and the neighbours' in the band)
   const int nb = ncl*c3*c2;
   int nsb = ncl;
   std::vector<int> sb(2*ncl);
@@ -526,7 +527,7 @@ void RadiationVet::ScOvTable() {
       const int k = (cu ? (2*K - 4*wb) : (K/2 - wb)) - G.oh(m1[l],1) + wb;
       const int j = (cu ? (2*J - 4*wb) : (J/2 - wb)) - G.oh(m1[l],0) + wb;
       const int z = cu ? 0 : (2*(K % 2) + J % 2);
-      ph(c) = (k < s || k > c3 - 1 - s || j < s || j > c2 - 1 - s) ? -1 :
+      ph(c) = (k < s || k > c3 - 1 - s - cu || j < s || j > c2 - 1 - s - cu) ? -1 :
               (((sb[x] + z)*c3 + k)*c2 + j);
     }
     Kokkos::deep_copy(mi[x], ph);
@@ -871,15 +872,19 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
       const int m = mc_(lv,l);
       for (int f = 0; f < 5; ++f) {
         int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
-        if (o >= na && t == 0) {ScOvNb(lz_(o-na)/2, k, j, f, kk, jj);}
-        rd.Reads(m, d, kk, jj, [&](const ScOvAt &a, const int dq, const Real) {
-          if (!a.sent) {return;}
-          mk_(((m*n + dq)*c3 + a.k)*c2 + a.j) = stamp;
-          if (!rw && (a.j < wb - ws || a.j >= wb + nx2 + ws || a.k < wb - ws ||
-                      a.k >= wb + nx3 + ws)) {
-            Kokkos::atomic_add(&oc_(so), 1);
-          }
-        });
+        int nh = 1;
+        if (o >= na && t == 0) {nh = (ScOvNb(lz_(o-na)/2, k, j, f, kk, jj) == 4) ? 4 : 1;}
+        for (int h = 0; h < nh; ++h) {   // (a coarser donor: its 2x2 finer ghost cells)
+          rd.Reads(m, d, kk + h/2, jj + h % 2,
+                   [&](const ScOvAt &a, const int dq, const Real) {
+            if (!a.sent) {return;}
+            mk_(((m*n + dq)*c3 + a.k)*c2 + a.j) = stamp;
+            if (!rw && (a.j < wb - ws || a.j >= wb + nx2 + ws || a.k < wb - ws ||
+                        a.k >= wb + nx3 + ws)) {
+              Kokkos::atomic_add(&oc_(so), 1);
+            }
+          });
+        }
       }
     });
   }

@@ -7,8 +7,8 @@
 //! \brief <rad_vet>/ray_foot = overlap across the 2:1 interfaces of a layered mesh: one
 //! more table per interface (sc_overlap.cpp), the cells of either side overlapped with
 //! the other side's own ones.  Their light comes through the x1 ghost shell (ScX1Hand): a
-//! coarse donor is read at one of the finer ghost cells in it, the four fine donors in a
-//! coarser ghost cell one after the other.
+//! coarse donor is read as the mean of the finer ghost cells in it, the four fine donors
+//! in a coarser ghost cell one after the other.
 
 #include <algorithm>
 #include <cmath>
@@ -91,7 +91,13 @@ void RadiationVet::ScOvHand(const bool inw, const int ig) {
       if (m < 0 || ((z_(o)/2 == 4) != (fu > f))) {return;}
       for (int e = 0; e < ((z_(o) & 1) ? 5 : 1); ++e) {
         int kk, jj;
-        if (ScOvNb(z_(o)/2, k, j, e, kk, jj) == ch) {v_(o,e) = rd(m, d, kk, jj, ig);}
+        // (a coarser donor: the mean of its 2x2 finer ghost cells, each with its own wall
+        // map as the corners read them; one of them alone takes its map at a wall)
+        if (ScOvNb(z_(o)/2, k, j, e, kk, jj) == ch) {
+          v_(o,e) = (ch < 4) ? rd(m, d, kk, jj, ig) :
+                    0.25*((rd(m, d, kk, jj, ig) + rd(m, d, kk, jj + 1, ig)) +
+                          (rd(m, d, kk + 1, jj, ig) + rd(m, d, kk + 1, jj + 1, ig)));
+        }
       }
     });
   }
