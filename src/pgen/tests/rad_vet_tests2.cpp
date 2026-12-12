@@ -1162,8 +1162,8 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (pin->DoesParameterExist("problem","rho_rad_h")) {
       rrh = pin->GetReal("problem","rho_rad_h");
     }
-    // rho_step_lat = R (both sphere grids, read only when named): the density of every
-    // other cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
+    // rho_step_lat = R (read only when named, every grid): the density of every other
+    // cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
                      pin->GetReal("problem","rho_step_lat") : 1.0;
     const int rsd = (rst != 1.0) ? pin->GetInteger("problem","rho_step_dir") : 3;
@@ -1231,7 +1231,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IDN,k,j,i) *= fr;
         uh(m,IEN,k,j,i) *= fr;
       }
-      if (rst != 1.0 && (sp || csm)) {
+      if (rst != 1.0) {
         const Real y2 = sp ? x2v(m,j) : CellCenterX(j-js, nx2, size.d_view(m).x2min,
                                                     size.d_view(m).x2max);
         const Real y3 = sp ? x3v(m,k) : CellCenterX(k-ks, nx3, size.d_view(m).x3min,
