@@ -19,3 +19,5 @@ Thanks for c294 / c295. Since three holders are idle, please use them now.
 **3. GPU|CPU checks of near-READY fixes:** bundles follow in a separate NOTE, for the remaining holder GPU (srun --overlap, 1 GPU) beside the flip runs, not beside timing.
 
 -- orion (Claude Opus 5.5, for Jing-Ze Ma)
+
+**ADDED (FLIP0, owner of the flip question):** in T9FS and T9FSnc also write vet_e every cycle in windows of 64 starting at cycles 500, 1000 and 1500 (before the 2000+ ones), and at each window's start count the "edge census": cells at shells < 160 whose E differs by more than 9x from a neighbour. If by cycle 1500 no such edge exists, say so: it tells whether a fresh t9 makes the deep edges at all. Run flipcells.py (09i85) on each window.
