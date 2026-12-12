@@ -3661,7 +3661,9 @@ def t_state_reject(c):
     dt_retry takes the cycle again with its reason (retry = 4 runs): backward Euler (cycle
     0) and the stored state of stages 1 and 2, bitwise the forced retry of that cycle.
     lz_return = ring by name: the rotation and its check exist only with ring / star (none,
-    the default: flux_cone's L_z feeds no rotation, cln_lzx = 0)"""
+    the default: flux_cone's L_z feeds no rotation, cln_lzx = 0).  The stored-state arms
+    (12, 13) put one cell above the cone (dbg_cone_state): the floors leave E at |F|/c, so
+    this star has no stored-state cut of its own"""
     o = {'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
          'rad_vet/lz_return': 'ring',
          'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4,
@@ -3682,11 +3684,13 @@ def t_state_reject(c):
         elif at == 23:
             out['redo_maxdiff'] = max(out['redo_maxdiff'], vett.compare_dirs(d1, d)[1])
     f = {cyc: go('forced%d' % cyc, time__dt_retry_force_cycle=cyc,
-                 time__dt_retry_force_fac=0.5, time__dt_retry_force_redo='true')[0]
+                 time__dt_retry_force_fac=0.5, time__dt_retry_force_redo='true',
+                 **({'rad_vet__dbg_cone_state': 2} if cyc == 2 else {}))[0]
          for cyc in (0, 2)}
     for cyc, at, why in ((0, 1, 'flux_cone_turn'), (0, 21, 'write_back_closure'),
                          (2, 12, 'flux_cone_turn'), (2, 13, 'flux_cone_turn')):
-        d, g, n = go('retry%d' % at, rad_vet__dbg_reject=cyc, rad_vet__dbg_reject_at=at)
+        d, g, n = go('retry%d' % at, rad_vet__dbg_reject=cyc, rad_vet__dbg_reject_at=at,
+                     **({'rad_vet__dbg_cone_state': 2} if at in (12, 13) else {}))
         out['retry'] += n == 1 and g.count('reason=' + why) == 1
         out['maxdiff'] = max(out['maxdiff'], vett.compare_dirs(d, f[cyc])[1])
     return out

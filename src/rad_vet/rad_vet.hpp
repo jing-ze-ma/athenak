@@ -689,6 +689,7 @@ class RadiationVet {
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   int cln_dbgnan = -1;          // dbg_nan (test): the cycle of the opacity's NaN T
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
+  int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_foar = false;        // face_average = depth: chi of the x1 faces
   bool cln_pld = false;         // face_average = depth: D E of the lateral faces

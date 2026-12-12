@@ -677,6 +677,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       cln_dbgrej = pin->GetInteger("rad_vet","dbg_reject");
       cln_dbgrej_at = pin->GetOrAddInteger("rad_vet","dbg_reject_at", 2);
     }
+    // dbg_cone_state C (read when named): in cycle C (each stage, each attempt) the stored
+    // state's first active cell of rank 0 gets F_3 = 2 c E before FluxConeState, so its
+    // cut and the rotation's check are exercised where the floors leave no cut
+    if (pin->DoesParameterExist("rad_vet","dbg_cone_state")) {
+      cln_dbgcone = pin->GetInteger("rad_vet","dbg_cone_state");
+    }
     // preconditioner: mg (VCycle)
     {
     // layout_tile N: the mg acts on fixed N x N (x2, x3) tiles as on MeshBlocks, so the

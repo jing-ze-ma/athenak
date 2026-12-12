@@ -297,6 +297,11 @@ void RadiationVet::FluxConeState() {
   auto fx = ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, nx3, nx2, nx1);
   auto lx = ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
                                            u0.extent_int(3), u0.extent_int(4));
+  if (cln_dbgcone == pmy_pack->pmesh->ncycle && global_variable::my_rank == 0) {
+    par_for("cln_dbgcone", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+      u0_(0,VET_F3,ks,js,is) = 2.0*x.c*u0_(0,VET_E,ks,js,is);
+    });
+  }
   par_for("cln_fcones", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real d[3];
