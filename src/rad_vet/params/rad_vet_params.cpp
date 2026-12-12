@@ -572,26 +572,25 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
-    // face_closure: nda (default) or trunk; nda: both-thin faces the trunk's blend,
-    // the telegraph (w = 0) elsewhere, a drift towards the rays' face flux by the thick
-    // cell's scattered share between thin and thick cells, and a face cone (NdaFaces)
+    // face_closure: trunk (default, USER 12-12) or nda; nda: both-thin faces the trunk's
+    // blend, the telegraph (w = 0) elsewhere, a drift towards the rays' face flux by the
+    // thick cell's scattered share between thin and thick cells, a face cone (NdaFaces)
     {
-      const std::string fcl = pin->GetOrAddString("rad_vet","face_closure","nda");
+      const std::string fcl = pin->GetOrAddString("rad_vet","face_closure","trunk");
       if (fcl != "trunk" && fcl != "nda") {
         RadVetFatal("<rad_vet>/face_closure = trunk | nda");
       }
       cln_nda = (fcl == "nda");
     }
     if (cln_nda && cln_fsf) {
-      RadVetFatal("<rad_vet>/face_closure = nda (the default): not with face_surface (it "
-                  "replaces it); name face_closure = trunk for face_surface");
+      RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
     }
     // nda_wcone: the least blend weight towards the kinetic half range that keeps a face
-    // in the cone (NdaWcone)
-    cln_wcone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_wcone",true);
+    // in the cone (NdaWcone); read also under trunk (a deck naming it runs), used by nda
+    cln_wcone = pin->GetOrAddBoolean("rad_vet","nda_wcone",true) && cln_nda;
     // nda_one: one face form, no optical-depth classes: every inner face the trunk's w
     // with the half ranges tilted to the rays' face flux (NdaFaces' both-thin form)
-    cln_ndaone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_one",false);
+    cln_ndaone = pin->GetOrAddBoolean("rad_vet","nda_one",false) && cln_nda;
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
