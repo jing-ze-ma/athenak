@@ -339,7 +339,7 @@
    "dLz": 1e-13
   }
  },
- "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); on the recipe (closure_c1_line = false) EXPECTED FAIL until that O(dt) is fixed (FLUXCPP R6.1: 1.41/1.24/1.12/1.06); bounds not loosened",
+ "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); closure_c1_line = true (recipe since 12-13) removes that O(dt); false fails (1.5/1.4/1.3); bounds not loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.7, "order2_E": 1.9, "order2_F": 1.9},
   "near": {"err_E": [2.060e-05, 0.05], "err_F": [4.478e-05, 0.05], "err_T": [4.384e-06, 0.05]}},
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, corners/overlap, 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_corners": 0, "sp_overlap": 0, "cs_corners": 0, "cs_overlap": 0}},
