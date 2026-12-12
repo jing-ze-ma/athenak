@@ -480,8 +480,12 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
     // (a team no larger than this kernel launches with: sm_80 cannot take 1024 here,
     // its registers; each row's arithmetic is the same at any team size)
     static std::map<std::pair<size_t, int>, int> tcap;
+    // (light-weight launch: the body as a kernel argument, not in constant memory,
+    // whose reuse makes the host wait for the previous such kernel at every launch)
     for (;;) {
-      Kokkos::TeamPolicy<DevExeSpace> pol(DevExeSpace(), nt, ts);
+      auto pol = Kokkos::Experimental::require(
+          Kokkos::TeamPolicy<DevExeSpace>(DevExeSpace(), nt, ts),
+          Kokkos::Experimental::WorkItemProperty::HintLightWeight);
       const int lv0 = TeamScratchLevel(scr, 0, pol.team_size());
       pol.set_scratch_size(lv0, Kokkos::PerTeam(scr));
       auto body = KOKKOS_LAMBDA(TeamMember_t tm) {
