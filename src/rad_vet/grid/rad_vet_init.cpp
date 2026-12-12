@@ -299,6 +299,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.wcone = cln_wcone;
   for (int d = 0; d < 3; ++d) x.nb[d] = cln_nda3[d];
   x.x1w = pmy_pack->pmesh->X1Uneven();
+  x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
   x.lwb = x.cub && cln_latwb;
   x.yl = cln_yl;

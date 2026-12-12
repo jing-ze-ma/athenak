@@ -198,8 +198,6 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   auto s_ = cln_slip;
   auto r_ = fl.rhof;
   auto w_ = fl.w0;
-  auto x1f = pmy_pack->pcoord->xx1f;
-  const bool x1w = pmy_pack->pmesh->X1Uneven();
   const Real g = kT2G;
   const bool t2 = Time2Active();
   const Real c2 = (t2 && stage == 2) ? 0.5/g : pdrive->beta[stage-1];
@@ -241,11 +239,14 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
     const int iv = (lay && d == 0) ? 0 : IVX + d;
     auto f_ = (d == 0) ? fl.uflx->x1f : ((d == 1) ? fl.uflx->x2f : fl.uflx->x3f);
     const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    auto xf = dj ? pmy_pack->pcoord->xx2f : pmy_pack->pcoord->xx1f;
+    const bool un = di ? pmy_pack->pmesh->X1Uneven() :
+                         (dj && pmy_pack->pmesh->use_grid_stretch_theta);
     par_for("vet_slip", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke + dk,
             id.js, id.je + dj, id.is, id.ie + di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = r_(m,d,k,j,i);
-      const Real gl = FaceMeanL(x1f, x1w, d, m, i);
+      const Real gl = FaceMeanL(xf, un, m, dj ? j : i);
       Real v = 0.0;   // n.(the two cells' mean v)
       if (cub) {
         for (int b = 0; b < 3; ++b) {
@@ -278,8 +279,6 @@ DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool 
                                            q.extent_int(3), q.extent_int(4));
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);
-  auto x1f = pmy_pack->pcoord->xx1f;
-  const bool x1w = pmy_pack->pmesh->X1Uneven();
   for (int d = 0; d < x.nf; ++d) {
     const int dk = (d == 2), dj = (d == 1), di = (d == 0);
     SolveFor("cln_pdvf", nmb1, id.ks, id.ke + dk, id.js, id.je + dj, id.is, id.ie + di,
@@ -293,7 +292,8 @@ DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool 
           v[s] += (x.cub ? x.g.At<CLG_N>(m,3*d+b,k,j,i) : (b == d))*q(m,1+b,kc,jc,ic);
         }
       }
-      const Real gl = FaceMeanL(x1f, x1w, d, m, i);
+      const Real gl = (d == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
+                                 FaceMeanL(x.x1f, x.x1w && d == 0, m, i);
       pf(m,d,k,j,i) = IsBoundaryFace(x, d, m, k, j, i) ? 0.0 :
           (gl*q(m,0,k-dk,j-dj,i-di) + (1.0 - gl)*q(m,0,k,j,i))*(gl*v[0] + (1.0 - gl)*v[1]);
     });

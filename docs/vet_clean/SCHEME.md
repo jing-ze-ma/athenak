@@ -504,7 +504,8 @@ same divergence, so a wave on the grid scale compresses both alike. Tests: `adve
 
 The force on an opaque cell is $\chi F/c$ of the energy flux only if the opacity in the flux
 and the pressure at the face weigh the two cells alike: `face_average = depth` takes both by
-optical depth, `split` (the default) does not. With `depth` the rays' energy flux at the
+optical depth (the default; the opacity of every inner face, each cell's own distance to
+the face), `split` does not. With `depth` the rays' energy flux at the
 theta and phi faces of spherical polar is also interpolated by optical depth, as at every x1
 and Cartesian face. Known limit: out of a glowing cell 0.3 to 3 deep between thin ones the
 sideways light is then up to 33 to 41 % low (`split`: the rays' own sum). Tests: `x1_force`,

@@ -250,9 +250,9 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     if (nc == 0.0 || (!opn && FaceBc(x, m, 2*dir + s) != VET_IBC_FLUX)) {
       return d0*ec(0);
     }
-    const Real dl = (dir == 0 && x.geo) ? fabs(x.x1f(m,i+s) - x.x1v(m,i))
-                                        : 0.5/InvDx(x, dir, m);
-    return d0*ec(0) + (s ? -1.0 : 1.0)*nc*dl*x.op(m,VET_OP_T,k,j,i)/x.c*
+    Real wl, wr, tg[4], hw[2];
+    HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg, hw);
+    return d0*ec(0) + (s ? -1.0 : 1.0)*nc*hw[1-s]*x.op(m,VET_OP_T,k,j,i)/x.c*
            (opn ? FaceFlux(x, e, dir, m, kf, jf, iff, true)
                 : FaceSource(x, dir, m, kf, jf, iff));
   }

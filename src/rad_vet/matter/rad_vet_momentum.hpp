@@ -379,16 +379,22 @@ Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int 
 //! \brief weights of a cell value interpolated to the face linearly in optical depth,
 //! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):
 //! (r/r_f)^2 on radial faces, sin/sin_f on sp's theta faces; tg: tau_L, tau_R and the two
-//! ratios.  Cubed sphere, lateral: one half width for both cells, the mean of their
-//! V/(2 A) along the normal, A of their own families (a panel seam's two sides agree)
+//! ratios; hw: the half widths, each cell's own distance centre - face.  Cubed sphere,
+//! lateral: one half width for both cells, the mean of their V/(2 A) along the normal, A
+//! of their own families; at a panel seam (no common family) each cell's own distance to
+//! the face's centre along the face's normal
 
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real tg[4]) {
+            const int i, Real &wl, Real &wr, Real tg[4], Real *hw) {
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
   const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
-  const Real dl = rad ? x.x1f(m,i) - x.x1v(m,il) : 1.0;
-  const Real dr = rad ? x.x1v(m,i) - x.x1f(m,i) : 1.0;
+  const bool th = x.sph && x.pld && dir == 1;   // (the centroids' true distances)
+  Real dl = 1.0, dr = 1.0;
+  if (rad || th) {
+    dl = rad ? x.x1f(m,i) - x.x1v(m,il) : x.x2f(m,j) - x.x2v(m,jl);
+    dr = rad ? x.x1v(m,i) - x.x1f(m,i) : x.x2v(m,j) - x.x2f(m,j);
+  }
   const Real tl = fmax(x.op(m,VET_OP_T,kl,jl,il), 0.0)*dl;
   const Real tr = fmax(x.op(m,VET_OP_T,k,j,i), 0.0)*dr;
   wl = (tl + tr > 0.0) ? tr/(tl + tr) : 0.5;
@@ -403,12 +409,24 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   wl *= gl;
   wr *= gr;
   // (other faces: chi -> the half-cell depth)
-  Real hd = rad ? 1.0 : 0.5/InvDx(x, dir, m);
+  Real hd = (rad || th) ? 1.0 : 0.5/InvDx(x, dir, m);
   if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
   if (cl) {   // (AreaRatio x the face's area: the cell's own A)
     hd = 0.25*(x.g(m,CLG_F+3,kl,jl,il)/gl + x.g(m,CLG_F+3,k,j,i)/gr)/x.area[dir](m,k,j,i);
   }
   tg[0] = tl*hd, tg[1] = tr*hd, tg[2] = gl, tg[3] = gr;
+  dl *= hd, dr *= hd;
+  for (int s = 0; cl && x.g.At<CLG_L>(m,dir-1,k,j,i) != 0.0 && s < 2; ++s) {
+    const int kc = s ? k : kl, jc = s ? j : jl;
+    Real d = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      d += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*(x.g.At<CLG_X>(m,c,kc,jc,i) -
+           x.g.At<CLG_M>(m,3*(dir-1)+c,k,j,i)/x.area[dir](m,k,j,i));
+    }
+    (s ? dr : dl) = fabs(d);
+    tg[s] = fmax(x.op(m,VET_OP_T,kc,jc,i), 0.0)*fabs(d);
+  }
+  if (hw) hw[0] = dl, hw[1] = dr;
 }
 
 //----------------------------------------------------------------------------------------

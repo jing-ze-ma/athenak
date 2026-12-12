@@ -129,10 +129,11 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
       Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
-      if (foar && dir == 0 && !IsBoundaryFace(*px, 0, m, k, j, i)) {
-        Real wl, wr, tg[4];   // (the radiation force's half-cell depths, HrPi)
-        HcTauW(*px, 0, m, k, j, i, wl, wr, tg);
-        chi = (tg[0] + tg[1])/CellFaceDistance(*px, 0, m, k, j, i);
+      if (foar && (dir == 0 || px->pld) && !IsBoundaryFace(*px, dir, m, k, j, i)) {
+        // (by the radiation force's half-cell depths, HrPi)
+        Real wl, wr, tg[4], hw[2];
+        HcTauW(*px, dir, m, k, j, i, wl, wr, tg, hw);
+        chi = (tg[0] + tg[1])/(hw[0] + hw[1]);
       }
       const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
                            ThinG(*px, dir, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));

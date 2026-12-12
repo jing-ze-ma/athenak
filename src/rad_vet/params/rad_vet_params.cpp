@@ -542,8 +542,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
-    // face_average: chi of an inner x1 face (FaceChi) and D E at a lateral face of sp, cs
-    // (HrPi); split: the harmonic and the plain mean, depth: both by optical depth.  The
+    // face_average: chi of an inner face (FaceChi) and D E at a lateral face of sp, cs
+    // (HrPi); split: the harmonic (x1) and the plain mean, depth: both by optical depth.  The
     // old names face_opacity_x1 and face_pressure_lat set one each, read only when named
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     const bool fan = named("face_average");

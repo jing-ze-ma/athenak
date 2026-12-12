@@ -128,7 +128,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       }
       if (it) h.the_array[3] = ff0(m,k,j,i+1)*area1(m,k,j,i+1);
     }
-    const Real gl = radvet::FaceMeanL(x1f, x1w, 0, m, i), gr = 1.0 - gl;
+    const Real gl = radvet::FaceMeanL(x1f, x1w, m, i), gr = 1.0 - gl;
     const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
                     (hsl ? sl_(m,0,k,j,i) : 0.0);
     const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
