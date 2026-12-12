@@ -1069,7 +1069,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
             << "walls " << ws[0] << " | " << ws[1] << ", net L " << wl
             << "; at 2:1 interfaces " << wi << " (" << ni << " pairs, "
             << ((ni > 0) ? si[0]/si[1] : 0.0) << " of the light)"
-            << "; min I before the guard (all sweeps) " << T.mn << std::endl;
+            << "; min I before the guard (all sweeps) " << T.mn << " (of this set's table; "
+            << vgd_ov_n << " tables made)" << std::endl;
 }
 
 }  // namespace radvet

@@ -615,7 +615,8 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
   }
   std::cout << "CLEAN FOOT light per (shell, direction) in | out " << wd[0] << " | "
             << wd[1] << "; min I before the guard (all sweeps) " << T.mn
-            << " (" << np << " pairs)" << std::endl;
+            << " (" << np << " pairs; of this set's table, " << vgd_ov_n << " tables made)"
+            << std::endl;
 }
 
 }  // namespace radvet
