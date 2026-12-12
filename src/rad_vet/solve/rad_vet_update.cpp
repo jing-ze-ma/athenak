@@ -290,6 +290,11 @@ void RadiationVet::WriteBack() {
     Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
   }
   auto pfd = pfc_def, pgd = pgc_def;
+  // (the cone raise of E the column pays, pcd: what it cannot give is taken back from
+  // the cell's E, never created; the stored-state flux_cone then counts that cell)
+  auto pcd = ScratchView<DvceArray4D<Real>>("cln_pcd", nmb1 + 1, u0.extent_int(2),
+                                            u0.extent_int(3), u0.extent_int(4));
+  Kokkos::deep_copy(DevExeSpace(), pcd, 0.0);
   // the gas raise's funding chain (FloorPay below): E down to max(e_floor, |F|/c), the
   // cell's kinetic energy (floor_from_ekin: PDIVV (A)), the radial column where the
   // deck's floor_pay = rad_column; the rest goes to the inversion's tfloor raise
@@ -500,7 +505,7 @@ void RadiationVet::WriteBack() {
           const Real up = fmin(fcn - e, -rd);
           e += up;
           if (!prb) {
-            pfd(m,k,j,i) += up*CellVolume(x, m, k, j, i);
+            pcd(m,k,j,i) = up*CellVolume(x, m, k, j, i);
             Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
             SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, up*CellVolume(x, m, k, j, i));
           }
@@ -793,6 +798,15 @@ void RadiationVet::WriteBack() {
       return def;
     };
     Real mv = 0.0, un = 0.0, gm = 0.0;
+    Real mc = 0.0, uc = 0.0;
+    for (int i = is; i <= ie; ++i) {   // (the cone raise first: what is left, back)
+      const Real r = fmax(column(i, pcd(m,k,j,i), false, mc), 0.0);
+      if (!(r > 0.0)) continue;
+      u0_(m,VET_E,k,j,i) -= r/vol(i);
+      if (slopes) kk(m,VET_T2_E,k,j,i) -= r/(vol(i)*h);
+      uc += r;
+    }
+    if (uc > 0.0) SlotAdd(psl, VET_POS_CONE_DE, m, k, j, 0, -uc);
     for (int i = is; i <= ie; ++i) un += fmax(column(i, pfd(m,k,j,i), false, mv), 0.0);
     if (mv > 0.0) SlotAdd(psl, VET_POS_FLR_MV, m, k, j, 0, mv);
     if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
