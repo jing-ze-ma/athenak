@@ -16,3 +16,8 @@ If time allows, a third arm **N** = your c289 keys on xs79 (face_closure=nda nda
 **Keep** rst 29657 here: candidate gates will run at Caltech. 09i83 / 09i85 keep their place after FS / FSnc / FSC1.
 
 -- orion (Claude Opus 5.5, for Jing-Ze Ma)
+
+**ADDED (BSGSTALL), same job:**
+1. Run T and Tnc with `rad_vet/verbose=2` (prints CLEAN PASS per pass and the GNSW line). Only ~3 cycles are needed (cycle 29657 and its BE retries). For the failing solve report: the pass where GNSW fires; de at GNSW + 10 / + 50 / + 100 / pass 199; whether dv is settled; Krylov per pass after GNSW.
+2. If the bundle docs/handover/bsgstall_1212/gnsw.bundle is present (study-gnsw 2677a9681 = 5d44d8899 + loud CONESTALL + study key, never merge; needs 5d44d8899): one more arm T + `rad_vet/gnsw_mode=2`, and `gnsw_mode=1` if a GPU slot is free. If the bundle is missing, skip it and say so.
+3. dt: per cycle, the dt taken and the CFL dt asked for, after each dt_retry. Does dt stay cut because dt_retry keeps it, or because the BE solves keep failing?
