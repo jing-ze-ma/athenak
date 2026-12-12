@@ -388,9 +388,11 @@ void RadiationVet::WriteBack() {
       }
       // the force work at the stage velocity (the E row's W at convergence); wb_arad: wr,
       // the reference work at the velocity after the kick, which E pays
-      Real wk = 0.0, wr = 0.0;
+      // kg: the kinetic energy the gas gains, (v_old + dm/(2 rho)).dm; den - kg its eint
+      Real wk = 0.0, wr = 0.0, kg = 0.0;
       for (int n = 0; n < 3; ++n) {
         wk += (pg[n] + dm[n])*dm[n]/uh(m,IDN,k,j,i);
+        kg += (pg[n] + 0.5*dm[n])*dm[n]/uh(m,IDN,k,j,i);
         if (wsp && !x.vzero) wr += h*rf[n]*(pg[n] + dm[n])/uh(m,IDN,k,j,i);
         dh[n] = dm[n];
       }
@@ -495,7 +497,7 @@ void RadiationVet::WriteBack() {
         }
         // from the gas's true eint, the stage start's deficit below 0 included
         const Real ei = x.w(m,CLW_EI,k,j,i), emin = fmax(ef, pgf*fmax(ei, 0.0));
-        const Real need = emin - ei - (den - wk);
+        const Real need = emin - ei - (den - kg);
         const Real take = fmin(need, e - efl);
         const Real vol = CellVolume(x, m, k, j, i);
         const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
@@ -510,7 +512,7 @@ void RadiationVet::WriteBack() {
         if (un > 1.0e-12*emin) pgd(m,k,j,i) = un*vol;
       }
       uh(m,IEN,k,j,i) += den;
-      x.w(m,CLW_JV,k,j,i) = den - wk;   // its change of the gas eint (cln_neint)
+      x.w(m,CLW_JV,k,j,i) = den - kg;   // its change of the gas eint (cln_neint)
     }
     // implicit_pos_floor: an E at or below e_floor is raised to it with the energy of
     // the cell's gas above e_min; what the gas cannot cover is taken from the radiation
