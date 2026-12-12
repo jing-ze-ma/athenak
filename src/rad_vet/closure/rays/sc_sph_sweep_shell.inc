@@ -494,6 +494,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       Kokkos::deep_copy(vgd_cur, vgd_hx_oc, 0);
       auto oc_ = vgd_hx_oc;
       auto mk_ = vgd_hx_mk;
+      const ScOvRd rdw = ScOvReader();   // (raw band: a read's band values, walls too)
       auto mark = [&](const int pr, const int ir, const int lr) {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
@@ -513,14 +514,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 const int ek = (kk < wb) ? -1 : ((kk >= wb + nx3b) ? 1 : 0);
                 const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2b) ? 1 : 0);
                 if (ek == 0 && ej == 0) {continue;}
-                if (rw) {   // raw band: a remote-owned position, in the directions read
-                  if (own_(m,kk,jj,0) >= 0) {continue;}
-                  const int wf = wl_(m,kk,jj);
-                  for (int t = 0; t < ((wf != 0 && wint) ? 3 : 1); ++t) {
-                    const int dq = (wf == 0) ? dr : (wint ? m3_(m,kk,jj,dr,t)
-                                                         : mp_(m,kk,jj,dr));
-                    mk_(((m*n + dq)*c3b + kk)*c2b + jj) = stamp;
-                  }
+                if (rw) {   // raw band: the remote-owned values the read takes
+                  rdw.Reads(m, dr, kk, jj, [&](const ScOvAt &a, const int dq, const Real) {
+                    if (a.sent) {mk_(((m*n + dq)*c3b + a.k)*c2b + a.j) = stamp;}
+                  });
                   continue;
                 }
                 if (wl_(m,kk,jj) >= 8) {continue;}   // slab vacuum: I = 0, no read
@@ -578,9 +575,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       return true;
     };
     const bool hxm = vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0);
-    // vet_gd_band_exact: the raw band's lists from the same read marks (no mirror walls)
+    // vet_gd_band_exact: the raw band's lists from the same read marks (theta walls:
+    // the overlap foot's, whose reach the compact keep test does not hold)
     const bool gbx = vgd_gbx && vgd_raw && vgd_hmpi && (vgd_hcomp > 0) &&
-                     !vgd_thmir && vgd_thvac == 0 && !VET_VGD_SWEEP_SLAB;
+                     (ovt_ || (!vgd_thmir && vgd_thvac == 0)) && !VET_VGD_SWEEP_SLAB;
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;
