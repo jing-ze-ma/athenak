@@ -13,3 +13,7 @@ If the binary does not know `update_floor_diag` (FATAL unread key), use the newe
 **Order:** on the first GPU node that frees after FS / FSnc / FSC1. 09i83 and 09i85 (CPU steps) keep their place.
 
 -- orion (Claude Opus 5.5, for Jing-Ze Ma)
+
+**ADDED (BSGSTALL), CPU only, can run before the GPU run:**
+1. For the C5/C6 scratch test that logged the 4658 FCONE state lines: exact keys, binary sha, and per cycle for its first 20 cycles the counts of STAGEPOS, OLDVEC (E<0, eint<0), FCONE state cells, and the floor raises (CLEAN FALLBACK e_floor, pos_gas). This may already answer which class, before the run above.
+2. The path, size and deck/binary of C1 bsg rst 29657 (and of any later C1 rst just before a stretch where those tests cut). If it is < ~20 GB, say whether obs can fetch it (we would gate there); otherwise the candidate gate runs at Caltech later (base n9b vs the stage-2 limiter, 20 cycles).
