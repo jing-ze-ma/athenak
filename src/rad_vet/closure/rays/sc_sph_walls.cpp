@@ -428,13 +428,17 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       // (ray_foot = overlap: the nearest direction swept inward; a theta wall's mix,
       // picked by the receiver's cells, can read it)
       if (st && ovl) {
-        int qn = q;
-        Real best = -2.0;
+        // (equally near ones, a mirror pair of the set: their mean, so that the pick
+        // keeps the set's mirror)
+        Real best = -2.0, sum = 0.0;
+        int nb = 0;
         for (int r = 0; r < nv; ++r) {
+          if (!ScInward(mr_(m,t/nx2,t % nx2,r))) {continue;}
           const Real c = dir_(q,0)*dir_(r,0) + dir_(q,1)*dir_(r,1) + dir_(q,2)*dir_(r,2);
-          if (c > best + 1.0e-12 && ScInward(mr_(m,t/nx2,t % nx2,r))) {best = c; qn = r;}
+          if (c > best + 1.0e-12) {best = c; sum = 0.0; nb = 0;}
+          if (c > best - 1.0e-12) {sum += b_(m,r*nk + t); ++nb;}
         }
-        to = b_(m,qn*nk + t);
+        to = (nb > 0) ? sum/nb : b_(m,q*nk + t);
         return;
       }
       to = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
