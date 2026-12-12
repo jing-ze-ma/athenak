@@ -383,6 +383,9 @@ Real RadiationVet::RotAngleBlk(const int64_t blk) const {
     const int64_t z = (blk >= 0) ? 2*blk : (-2*blk - 1);
     return static_cast<Real>(z);
   }
+  // 2-D axisymmetric sp: the fold's column turned with the set is the unturned one (an
+  // exact symmetry), so every block's set is set 0: no phi flux factor from a turn
+  if (!pmy_pack->pmesh->three_d && pmy_pack->pmesh->use_spherical_polar) {return 0.0;}
   const double per = vgd_zper;
   const double b = static_cast<double>(blk);
   const double g = 0.5*(std::sqrt(5.0) - 1.0);
