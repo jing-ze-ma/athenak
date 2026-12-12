@@ -547,6 +547,7 @@ void RadiationVet::ScOvTable() {
   DvceArray1D<int> rd("vet_foot_rd", nkj);
   std::vector<ScOvShell> gs(gf.size());
   double nfk[2] = {0.0, 0.0};   // (facets x directions: slopes dropped, narrowed)
+  double wl[2] = {0.0, 0.0};    // (the readers' cover: all, at the 2:1 interfaces)
   for (int d = 0; d < n; ++d) {
     const Real v[3] = {dh(d,0), dh(d,1), dh(d,2)};
     for (size_t i = 0; i < gf.size(); ++i) {
@@ -581,11 +582,17 @@ void RadiationVet::ScOvTable() {
         const int q = x/2, p = x % 2, fu = lf[T.fl[q]+1-p];
         if (mch(T.fl[q]+p,l) < 0) {continue;}
         tab[p].Tables({nt + q}, {T.lam[nt+q]});
+        const double w0 = tab[p].worst;
+        tab[p].worst = 0.0;
         tab[p].Add(g, gs[gi(fu)], rd, p, d, l*nkj, mi[2*l + (fu > f)], mp[l]);
+        wl[1] = fmax(wl[1], tab[p].worst);
+        tab[p].worst = fmax(w0, tab[p].worst);
       }
     }
   }
-  double worst = fmax(tab[0].worst, tab[1].worst), mib = 0.0;
+  wl[0] = fmax(tab[0].worst, tab[1].worst);
+  const double &worst = wl[0];   // (reduced over the ranks below)
+  double mib = 0.0;
   for (int p = 0; p < 2; ++p) {
     try {
       tab[p].End(T.st[p], T.of[p], T.w[p], T.dl[p], T.nd[p]);
@@ -682,7 +689,7 @@ void RadiationVet::ScOvTable() {
   Kokkos::realloc(T.q, ndm, 3);
   Kokkos::realloc(T.v5, std::max(T.nl[0], T.nl[1]), 5);
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, wl, 2, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (say) {
@@ -695,6 +702,14 @@ void RadiationVet::ScOvTable() {
               << ", work arrays "
               << T.q.size()*8.0/1048576.0 << " MiB, built once in "
               << tbuild.seconds() << " s (inside the first sweep)" << std::endl;
+  }
+  // (the facets lie 1/(cos cos) of a half cell out at their corners: a coarser shell's
+  // reach beyond a finer one a smaller radial step above it, near its outline)
+  if (!(wl[1] < 1.0e-12)) {
+    ScFatal("ray_foot: a reader at a 2:1 layer interface is not covered: the coarser "
+            "shell's facets cross the finer shell next to it (their corners lie further "
+            "out than the radial step); the overlap needs the two shells nested: a "
+            "larger radial step there or finer lateral cells");
   }
   if (!(worst < 1.0e-12)) {ScFatal("ray_foot: a reader is not covered");}
   // how much of each donor (class 0 inward, 1 outward) the stored rows take, without the
