@@ -109,8 +109,10 @@ struct ScOvSolve {
       const int q = ((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj;
       if (!dop) {return p(q,v);}
       const int dk = kk - st.k0, dj = jj - st.j0;
+      // (selects, not an index: lg4 stays in registers)
       const Real lg = (s == g.iu && dk >= 0 && dk < 2 && dj >= 0 && dj < 2) ?
-                      lg4[2*dk + dj] : lnG(q);
+                      ((dk == 0) ? ((dj == 0) ? lg4[0] : lg4[1])
+                                 : ((dj == 0) ? lg4[2] : lg4[3])) : lnG(q);
       return p(q,v) + ((v == 0) ? lg : -4.0*lg);
     };
     const Real rf = ray.x1f(m,i);
