@@ -770,7 +770,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
           static_cast<int>(eqk("star_ic_equil_relax_n", heq ? 40.0 : 50.0)));
       cln_steady_dtfac = pin->GetOrAddReal("rad_vet","steady_dtfac",
                                            eqk("star_ic_equil_dtfac", 1.0e6));
-      cln_steady_tol = pin->GetOrAddReal("rad_vet","steady_tol",1.0e-8);
+      cln_steady_tol = pin->GetOrAddReal("rad_vet","steady_tol",1.0e-11);
     }
   }
 }
