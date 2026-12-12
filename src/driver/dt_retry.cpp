@@ -556,6 +556,10 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   if (pin->DoesParameterExist("time", "dt_retry_slow_now")) {
     slow_ = pin->GetInteger("time", "dt_retry_slow_now") != 0;
   }
+  if (pin->DoesParameterExist("time", "dt_retry_episode")) {
+    std::istringstream is(pin->GetString("time", "dt_retry_episode"));
+    is >> ep_dt_ >> ep_n_;
+  }
   if (pin->DoesParameterExist("time", "dt_retry_ncap")) {
     g_ncap = pin->GetInteger("time", "dt_retry_ncap");
   }
@@ -770,14 +774,15 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     std::cout << std::endl;
   }
   Real dtn = f*dto;
-  // a cycle that fails again while the cap of an earlier one holds: slow regrowth
-  const bool again = ncut_ == 1 && why != 10 && pm->dt_cap > 0.0 && pm->dt_cap != fix_ &&
-                     !slow_;
+  // a cycle that fails again within an episode (an earlier failure's regrowth): slow
+  const bool again = ncut_ == 1 && why != 10 && ep_dt_ > 0.0 && !slow_;
+  if (ncut_ == 1 && why != 10 && !(ep_dt_ > 0.0)) {ep_dt_ = dto; ep_n_ = 0;}
   if (again) {
     slow_ = true;
     if (global_variable::my_rank == 0) {
-      std::printf("CLEAN WARNING cycle %d: dt_retry failed again under its cap (dt %.6e):"
-                  " the cap now regrows by %.3g per cycle\n", pm->ncycle, dto, grow_slow_);
+      std::printf("CLEAN WARNING cycle %d: dt_retry failed again within its episode (dt "
+                  "%.6e, first %.6e): the cap now regrows by %.3g per cycle\n",
+                  pm->ncycle, dto, ep_dt_, grow_slow_);
     }
   }
   if ((why != 9 && why != 10) || f != 1.0) {
@@ -839,6 +844,12 @@ void DtRetry::AfterNewDt(Mesh *pm, ParameterInput *pin) {
     }
     pm->dt_cap = (fix_ > 0.0) ? fix_ : -1.0;
     ngood_ = 0;
+  }
+  // the episode ends once dt is back at its first failed dt, or 8 cycles after the cap
+  if (ep_dt_ > 0.0 && !(pm->dt_cap > 0.0 && pm->dt_cap != fix_) &&
+      (pm->dt >= ep_dt_ || ++ep_n_ > 8)) {
+    ep_dt_ = -1.0;
+    ep_n_ = 0;
     slow_ = false;
   }
   // a cycle under the cap: reported, never silent (the cap grows after ngood steps)
@@ -855,6 +866,11 @@ void DtRetry::AfterNewDt(Mesh *pm, ParameterInput *pin) {
     pin->SetReal("time", "dt_retry_cap", pm->dt_cap);
     pin->SetInteger("time", "dt_retry_ngood_now", ngood_);
     pin->SetInteger("time", "dt_retry_slow_now", slow_ ? 1 : 0);
+  }
+  if (ep_dt_ > 0.0 || pin->DoesParameterExist("time", "dt_retry_episode")) {
+    char t[64];
+    std::snprintf(t, sizeof(t), "%.17e %d", ep_dt_, ep_n_);
+    pin->SetString("time", "dt_retry_episode", t);
   }
   if (g_nretry > 0) pin->SetInteger("time", "dt_retry_count", static_cast<int>(g_nretry));
   if (g_ncap > 0) pin->SetInteger("time", "dt_retry_ncap", static_cast<int>(g_ncap));

@@ -110,7 +110,8 @@ key; those on Raven were not checked (maintenance).
 `time/dt_retry = true` (production) lets a step that fails its checks (no convergence, a
 negative energy) be repeated with a smaller dt (`time/dt_retry_fac*`). The cut dt is a cap
 that doubles per accepted step (`dt_retry_regrow`) until the CFL dt is reached; if a step
-fails again under the cap, that episode grows by 1.25 per step (`dt_retry_regrow_slow`).
+fails again within the episode (until dt is back at the first failed dt), that episode is
+capped at 1.25x per step (`dt_retry_regrow_slow`).
 The retry is bitwise: a retry with factor 1 repeats the same step exactly (the `dt_retry`
 test). Each retry prints a `DT_RETRY cycle=...` line and a CLEAN WARNING, each capped cycle
 a CLEAN NOTE.

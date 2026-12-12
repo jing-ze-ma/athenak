@@ -15,12 +15,13 @@
 //! NON-CONVERGED outside a sdirk2 stage, whose own redo is the backward-Euler step) is
 //! put back exactly (DtRetry::Restore) and taken again with dt x dt_retry_fac; the cut dt
 //! becomes a cap that, after dt_retry_regrow_hold accepted cycles (default 0), grows by
-//! dt_retry_regrow (2) per accepted cycle and is dropped once the CFL dt is below it; a
-//! cycle that fails again while the cap holds makes that episode grow by
-//! dt_retry_regrow_slow (1.25) instead (the guard against a retry loop).  Every capped
-//! cycle prints a CLEAN NOTE.  The cap, the good-cycle count and the slow flag are kept
-//! in <time>/dt_retry_cap, dt_retry_ngood_now, dt_retry_slow_now (the parameter dump of
-//! a restart file), so a restart takes the step the straight run took.
+//! dt_retry_regrow (2) per accepted cycle and is dropped once the CFL dt is below it.  A
+//! cycle that fails again within the episode (until dt is back at the first failed dt,
+//! or 8 cycles after the cap went off) caps that episode at dt_retry_regrow_slow (1.25)
+//! per cycle instead (the guard against a retry loop).  Every capped cycle prints a
+//! CLEAN NOTE.  The cap, the good-cycle count and the episode are kept in <time>/
+//! dt_retry_cap, dt_retry_ngood_now, dt_retry_slow_now, dt_retry_episode (the parameter
+//! dump of a restart file), so a restart takes the step the straight run took.
 //! A run that never triggers it is bitwise the run without it (the checkpoint only
 //! copies).
 //!
@@ -181,7 +182,9 @@ class DtRetry {
   bool hvet_ = false;       // <time>/dt_retry_host = m1: the radiation's clones only
   int poison_ = 0;
   Real fac_ = 0.5, grow_ = 2.0, grow_slow_ = 1.25;
-  bool slow_ = false;    // this episode failed again under the cap: grow_slow_
+  bool slow_ = false;    // this episode failed again: grow_slow_
+  Real ep_dt_ = -1.0;    // the episode's first failed dt (> 0 while the episode lasts)
+  int ep_n_ = 0;         // its accepted cycles since the cap went off
   static constexpr int maxcut_ = 8;   // cuts of one cycle before the run stops
   int ngood_req_ = 0;
   int ngood_ = 0;        // accepted cycles since the last cut
