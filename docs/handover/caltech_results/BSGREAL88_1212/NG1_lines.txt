@@ -1,0 +1,248 @@
+### NOTE: old key names read by their new names (<problem>/he_*, hs_* as star_*; <rad_vet> without clean, docs/vet_clean/KEYS.md): problem/he_bc_inner problem/he_bc_linhao problem/he_bc_outer problem/he_bc_outer_r2 problem/he_esrc_const problem/he_gm problem/he_gravity problem/he_grid_dump problem/he_ic_balance problem/he_ic_cols problem/he_ic_eint_from_t problem/he_ic_file problem/he_ic_profile problem/he_ic_profile_amp problem/he_ic_profile_file problem/he_ic_profile_gconst problem/he_ic_profile_gext problem/he_ic_profile_rho_thr problem/he_ic_profile_rng problem/he_ic_profile_seed_group problem/he_ic_rad problem/he_ic_rad_atm_post problem/he_ic_rad_thin problem/he_nfine problem/he_opac_table problem/he_planck_table problem/he_seed problem/he_seed_band problem/he_seed_k problem/he_seed_kdist problem/he_seed_kmax problem/he_seed_kmin problem/he_seed_nk problem/he_seed_rad problem/he_seed_rhi problem/he_seed_rlo problem/he_seed_rng problem/he_seed_signs problem/he_sponge_form problem/he_sponge_r0 problem/he_sponge_rate problem/he_tau_int problem/he_wall_closed problem/he_wall_zero_flux problem/he_wind_ic rad_vet/clean_bud_maxnorm rad_vet/clean_clos1_budget rad_vet/clean_closure rad_vet/clean_consistency rad_vet/clean_conv rad_vet/clean_conv_kappa rad_vet/clean_conv_max rad_vet/clean_cs_lz_tel rad_vet/clean_init rad_vet/clean_init_dtfac rad_vet/clean_init_n rad_vet/clean_init_tol rad_vet/clean_lz_ledger rad_vet/clean_lz_ledger_k1 rad_vet/clean_maxit rad_vet/clean_maxnl rad_vet/clean_pc_sweep rad_vet/clean_ray_cut_count rad_vet/clean_ray_cut_now rad_vet/clean_ray_cut_r rad_vet/clean_ray_cut_wait rad_vet/clean_ray_min rad_vet/clean_rot_fuse rad_vet/clean_rot_ring rad_vet/clean_stag_fcone rad_vet/clean_stag_fcone_gas rad_vet/clean_stag_mg_levels rad_vet/clean_stag_opac_passes rad_vet/clean_stag_thinf rad_vet/clean_stag_xdonor_freeze rad_vet/clean_tol rad_vet/clean_tol_nl rad_vet/clean_w_c0 rad_vet/clean_w_c1 rad_vet/clean_wb_exch_local
+### WARNING (scheme = clean): no effect: time/dt_retry_fac_t2 rad_vet/time2_enth_be rad_vet/vet_source rad_vet/time2_vet_col_source rad_vet/implicit_gas_src rad_vet/vet_gd_replace rad_vet/vet_col_lat_offdiag rad_vet/vet_gd_tangential rad_vet/cs_vertex_mono rad_vet/clean_stag_upwind_central rad_vet/vet_gd_twin_state rad_vet/vet_gd_twin_weight rad_vet/time2_vstage rad_vet/time2_pred_cap rad_vet/vet_gd_symref rad_vet/vet_gd_twin_fuse rad_vet/vet_gd_twin_lowmem rad_vet/vet_gd_twin_det rad_vet/report_newton_fb rad_vet/vet_col_lat_taucut rad_vet/time2_stage_local_be rad_vet/cs_cross_mono
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+  rad_vet/solver_maxit = 800 (default 200) file
+elapsed=1.228576e+01 cycle=29657 time=4.924800e+06 dt=1.636277e+02
+<time> dt_retry checkpoint: 925 members, 294 Views (11 copied, 1.317958e+03 MB on rank 0): hyd.u0 1.881789e+02 hyd.w0 1.881789e+02 hyd.wder 7.527155e+01 hyd.wtemp 3.763578e+01 vet.f0x1 3.777942e+01 vet.f0x2 3.791664e+01 vet.f0x3 3.791664e+01 vet.t2k1 3.010862e+02 vet.t2pf1 1.129073e+02 vet.u0 1.505431e+02 vet.opac 1.505431e+02
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.822e+08 (|r| 1.242e-05, tol 3.747e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.031e+02 (|r| 4.376e-11, tol 3.738e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.732e+04 (|r| 1.161e-09, tol 4.692e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.139e+04 (|r| 3.585e-10, tol 4.363e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.295e+00 (|r| 7.954e-14, tol 5.004e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.352e+04 (|r| 9.178e-10, tol 5.052e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.815e+05 (|r| 3.513e-08, tol 4.626e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.507e+06 (|r| 1.275e-07, tol 5.067e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.133e+05 (|r| 2.966e-09, tol 4.722e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.856e+04 (|r| 5.488e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.072e+05 (|r| 3.319e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.883e+03 (|r| 3.248e-10, tol 4.573e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.479e+05 (|r| 3.178e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.768e+05 (|r| 1.817e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.433e+01 (|r| 4.341e-13, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.166e+04 (|r| 6.646e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.632e+00 (|r| 7.747e-14, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.682e+00 (|r| 3.849e-13, tol 4.555e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.098e+04 (|r| 3.633e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.597e+04 (|r| 9.692e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.104e+03 (|r| 2.128e-11, tol 4.532e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 9.599e+01 (|r| 5.165e-12, tol 4.551e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.258e+06 (|r| 5.737e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.898e+05 (|r| 2.855e-09, tol 4.533e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.512e+06 (|r| 7.140e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.051e+03 (|r| 2.430e-10, tol 4.549e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.967e+06 (|r| 4.519e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.529e+05 (|r| 2.836e-09, tol 4.533e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.646e+00 (|r| 5.807e-14, tol 4.546e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.832e+06 (|r| 1.174e-07, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.621e+04 (|r| 5.286e-10, tol 4.533e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.914e+06 (|r| 1.067e-07, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.408e+02 (|r| 6.198e-12, tol 4.542e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.257e+07 (|r| 1.120e-06, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.440e+03 (|r| 5.693e-11, tol 4.537e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.863e+07 (|r| 4.505e-07, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.853e+00 (|r| 6.949e-14, tol 4.536e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.483e+02 (|r| 1.502e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.560e+04 (|r| 4.159e-10, tol 4.531e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.577e+06 (|r| 6.727e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.214e+05 (|r| 1.242e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.445e+06 (|r| 2.936e-08, tol 4.522e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.047e+06 (|r| 1.632e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.073e+02 (|r| 9.465e-11, tol 4.541e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.781e+05 (|r| 1.396e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.970e+06 (|r| 2.876e-08, tol 4.510e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.878e+06 (|r| 1.036e-07, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.774e+03 (|r| 2.554e-10, tol 4.545e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.750e+06 (|r| 4.395e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.156e+00 (|r| 1.369e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.948e+00 (|r| 1.554e-13, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.508e+04 (|r| 1.710e-09, tol 4.552e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.396e+03 (|r| 7.160e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.005e+03 (|r| 4.010e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.371e+05 (|r| 1.958e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.598e+04 (|r| 7.073e-10, tol 4.555e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.873e+03 (|r| 4.168e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.614e+05 (|r| 9.698e-09, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.244e+06 (|r| 2.158e-08, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.505e+00 (|r| 1.693e-13, tol 4.555e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.096e+05 (|r| 2.640e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.277e+04 (|r| 5.144e-10, tol 4.553e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.354e+03 (|r| 6.796e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.229e+00 (|r| 8.131e-14, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.985e+03 (|r| 8.709e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.284e+03 (|r| 8.105e-11, tol 4.553e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.700e+05 (|r| 2.743e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.011e+04 (|r| 1.615e-10, tol 4.553e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.427e+05 (|r| 2.212e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.289e+04 (|r| 1.371e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.041e+01 (|r| 3.328e-12, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.354e+03 (|r| 6.890e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.328e+01 (|r| 5.324e-12, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 9.949e+03 (|r| 1.067e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.854e+03 (|r| 7.517e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.581e+00 (|r| 6.757e-13, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.572e+03 (|r| 1.069e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.639e+03 (|r| 5.173e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.885e+03 (|r| 7.584e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.195e+03 (|r| 1.139e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.466e+03 (|r| 1.056e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.005e+04 (|r| 1.078e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.850e+03 (|r| 7.529e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.588e+03 (|r| 1.874e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.550e+00 (|r| 9.990e-14, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.190e+04 (|r| 1.272e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.958e+03 (|r| 7.684e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.387e+03 (|r| 1.236e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.419e+03 (|r| 1.051e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.095e+04 (|r| 1.174e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.167e+03 (|r| 7.977e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.581e+03 (|r| 1.216e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.228e+03 (|r| 1.032e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 9.043e+03 (|r| 9.785e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.386e+03 (|r| 8.282e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.198e+03 (|r| 1.013e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.984e+03 (|r| 1.006e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.704e+03 (|r| 8.392e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.536e+03 (|r| 8.484e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.195e+03 (|r| 7.245e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.846e+03 (|r| 9.895e-11, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.677e+03 (|r| 6.229e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.639e+03 (|r| 8.624e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.128e+05 (|r| 1.969e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.150e+03 (|r| 1.197e-10, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.359e+03 (|r| 5.889e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.637e+03 (|r| 8.619e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.740e+05 (|r| 4.124e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 3.022e+00 (|r| 7.822e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.651e+03 (|r| 6.198e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.591e+03 (|r| 8.551e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.250e+03 (|r| 1.691e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.618e+03 (|r| 9.592e-11, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.018e+03 (|r| 5.506e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.543e+03 (|r| 8.477e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.155e+03 (|r| 1.597e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.709e+03 (|r| 6.254e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.443e+03 (|r| 8.331e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.839e+04 (|r| 7.092e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.080e+00 (|r| 1.737e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.786e+03 (|r| 6.333e-11, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.343e+03 (|r| 8.191e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.280e+01 (|r| 4.320e-12, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.920e+00 (|r| 3.887e-13, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.521e+03 (|r| 8.434e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 2.521e+01 (|r| 9.145e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.493e+03 (|r| 8.399e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.678e+00 (|r| 9.384e-13, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.691e+01 (|r| 7.171e-12, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.473e+03 (|r| 8.373e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 7.760e+03 (|r| 2.592e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.516e+00 (|r| 2.218e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.454e+03 (|r| 8.351e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 8.977e+03 (|r| 2.226e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.273e+01 (|r| 1.984e-11, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.437e+03 (|r| 8.331e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 9.960e+03 (|r| 2.361e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 5.833e+01 (|r| 3.184e-12, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.420e+03 (|r| 8.312e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.101e+04 (|r| 2.589e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.402e+03 (|r| 8.288e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.059e+04 (|r| 2.495e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.684e+00 (|r| 1.118e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.386e+03 (|r| 8.269e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.092e+04 (|r| 5.133e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.055e+01 (|r| 3.312e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.370e+03 (|r| 8.249e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.093e+04 (|r| 1.141e-09, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.355e+03 (|r| 8.232e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.175e+04 (|r| 6.864e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.340e+03 (|r| 8.214e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.250e+04 (|r| 3.258e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.325e+03 (|r| 8.196e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.304e+04 (|r| 3.074e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.730e+00 (|r| 1.842e-13, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.311e+03 (|r| 8.179e-11, tol 4.554e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 1.352e+04 (|r| 3.188e-10, tol 5.069e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 6.769e+01 (|r| 2.614e-12, tol 4.505e-03), at round-off: converged
+CLEAN CONESTALL cycle 29657 t2s 2: the cone test stalled at 4.298e+03 (|r| 8.163e-11, tol 4.554e-03), at round-off: converged
+CLEAN cycle 29657 t2s 2 it -72 (sum 17190) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0 conestall 159
+CLEAN CLAMP cycle 29657 t2s 2: y|E 143125 sb 1 h+- 0 g+- 0 kmem 7208529 opac table 0 nan 0 eint 0 kappa_e 23920126
+CLEAN FCONE cycle 29657 t2s 2 cells 2044 momentum cut 9.415317e+24 -6.797079e+36 8.502601e+23
+CLEAN WBFCT cycle 29657 t2s 2 rounds 6 left 0 kept 4.746544e+34
+CLEAN WARNING cycle 29657 t2s 2: stage solve failed, the step is redone with backward Euler (stage fallback 1)
+CLEAN cycle 29657 t2s 1 it 4 (sum 66) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0 conestall 0
+CLEAN CLAMP cycle 29657 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 7966295 opac table 0 nan 0 eint 0 kappa_e 23983442
+CLEAN FALLBACK cycle 29657: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 310584 (mass 3.213e+07) c2p_efloor -9.500e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN WARNING restart: rad_vet/advect_face = hydro, the restart file's run had mean (default)
+CLEAN WARNING restart: rad_vet/lz_return = none, the restart file's run had ring (default)
+CLEAN WARNING restart: rad_vet/ray_foot = overlap, the restart file's run had corners (default)
+CLEAN WARNING restart: rad_vet/closure_c1_line = false, the restart file's run had true (default)
+CLEAN WARNING restart: rad_vet/face_average = depth, the restart file's run had split (default)
+CLEAN WARNING restart: rad_vet/face_closure = nda, the restart file's run had trunk (default)
+CLEAN WARNING restart: rad_vet/nda_wcone = true, the restart file's run had false (default)
+CLEAN WARNING restart: rad_vet/cone_residual = true, the restart file's run had false (default)
+CLEAN WARNING restart: hydro/wb_ext_ref = true, the restart file's run had false (default)
+elapsed=1.164743e+02 cycle=29658 time=4.924964e+06 dt=1.636471e+02
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.361e-05)
+CLEAN cycle 29658 t2s 1 it -6 (sum 1083) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0 conestall 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 2 sb 0 h+- 0 g+- 0 kmem 2230590 opac table 0 nan 0 eint 0 kappa_e 23900808
+CLEAN WBFCT cycle 29658 t2s 1 rounds 80 left 0 kept 1.180018e+36
+DT_RETRY cycle=29658 t=4.924964e+06 dt 1.636471e+02 -> 8.182354e+01 reason=NON-CONVERGED resid=-1.000000e+00 cut 1
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.384e-05)
+CLEAN cycle 29658 t2s 1 it -4 (sum 571) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0 conestall 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 2 sb 0 h+- 0 g+- 0 kmem 2816885 opac table 0 nan 0 eint 0 kappa_e 23903771
+CLEAN WBFCT cycle 29658 t2s 1 rounds 38 left 0 kept 1.467695e+35
+DT_RETRY cycle=29658 t=4.924964e+06 dt 8.182354e+01 -> 4.091177e+01 reason=NON-CONVERGED resid=-1.000000e+00 cut 2
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.290e-05)
+CLEAN cycle 29658 t2s 1 it -2 (sum 257) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0 conestall 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 3758365 opac table 0 nan 0 eint 0 kappa_e 23909504
+CLEAN WBFCT cycle 29658 t2s 1 rounds 5 left 0 kept 2.125627e+34
+DT_RETRY cycle=29658 t=4.924964e+06 dt 4.091177e+01 -> 2.045589e+01 reason=NON-CONVERGED resid=-1.000000e+00 cut 3
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.025e-06)
+CLEAN cycle 29658 t2s 1 it -2 (sum 240) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0 conestall 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 4721968 opac table 0 nan 0 eint 0 kappa_e 23919302
+DT_RETRY cycle=29658 t=4.924964e+06 dt 2.045589e+01 -> 1.022794e+01 reason=NON-CONVERGED resid=-1.000000e+00 cut 4
+CLEAN RETRY cycle 29658 t2s 1: the redone step's solve converged (last change 8.165e-08, tolerance 1.000e-07)
+CLEAN cycle 29658 t2s 1 it 1 (sum 42) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 12 caps 0 conestall 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 5313695 opac table 0 nan 0 eint 0 kappa_e 23932610
+CLEAN FALLBACK cycle 29658: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 1 floorcap v 0 T 0 c2p_dfloor 305956 (mass 3.188e+07) c2p_efloor -9.601e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.528403e+02 cycle=29659 time=4.924974e+06 dt=1.022794e+01
+CLEAN cycle 29659 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 6 caps 0 conestall 0
+CLEAN CLAMP cycle 29659 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 3040209 opac table 0 nan 0 eint 0 kappa_e 23853917
+CLEAN cycle 29659 t2s 3 it 3 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29659 t2s 3: y|E 10 sb 0 h+- 0 g+- 0 kmem 752841 opac table 0 nan 0 eint 0 kappa_e 23849460
+CLEAN FALLBACK cycle 29659: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 409544 (mass 4.479e+07) c2p_efloor -1.369e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.552337e+02 cycle=29660 time=4.924984e+06 dt=1.022794e+01
+CLEAN cycle 29660 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 6 caps 0 conestall 0
+CLEAN CLAMP cycle 29660 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 954487 opac table 0 nan 0 eint 0 kappa_e 23857121
+CLEAN cycle 29660 t2s 3 it 4 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29660 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1629264 opac table 0 nan 0 eint 0 kappa_e 23869892
+CLEAN FALLBACK cycle 29660: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410672 (mass 4.493e+07) c2p_efloor -1.377e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.576388e+02 cycle=29661 time=4.924994e+06 dt=1.022794e+01
+CLEAN cycle 29661 t2s 2 it 4 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29661 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1644323 opac table 0 nan 0 eint 0 kappa_e 23884082
+CLEAN cycle 29661 t2s 3 it 3 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29661 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1600175 opac table 0 nan 0 eint 0 kappa_e 23895042
+CLEAN FALLBACK cycle 29661: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 411248 (mass 4.494e+07) c2p_efloor -1.375e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.599896e+02 cycle=29662 time=4.925005e+06 dt=1.022794e+01
+CLEAN cycle 29662 t2s 2 it 4 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29662 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1585730 opac table 0 nan 0 eint 0 kappa_e 23903251
+CLEAN cycle 29662 t2s 3 it 3 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0 conestall 0
+CLEAN CLAMP cycle 29662 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1487824 opac table 0 nan 0 eint 0 kappa_e 23913848
+CLEAN FALLBACK cycle 29662: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410684 (mass 4.486e+07) c2p_efloor -1.370e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.622808e+02 cycle=29663 time=4.925015e+06 dt=1.022794e+01
+CLEAN cycle 29663 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29663 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1532987 opac table 0 nan 0 eint 0 kappa_e 23923609
+CLEAN cycle 29663 t2s 3 it 3 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29663 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1533493 opac table 0 nan 0 eint 0 kappa_e 23933812
+CLEAN FALLBACK cycle 29663: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410132 (mass 4.479e+07) c2p_efloor -1.358e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.646169e+02 cycle=29664 time=4.925025e+06 dt=1.022794e+01
+CLEAN cycle 29664 t2s 2 it 4 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29664 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1615169 opac table 0 nan 0 eint 0 kappa_e 23942119
+CLEAN cycle 29664 t2s 3 it 3 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0 conestall 0
+CLEAN CLAMP cycle 29664 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1736936 opac table 0 nan 0 eint 0 kappa_e 23950609
+CLEAN FALLBACK cycle 29664: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 409140 (mass 4.468e+07) c2p_efloor -1.341e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+<time> dt_retry: 8 checkpoints (2.157511e-02 s, 1.317958e+03 MB on rank 0), 4 retries, cap 1.022794e+01
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 4, backward-Euler redo 1, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+elapsed=1.711399e+02 cycle=29665 time=4.925035e+06 dt=1.022794e+01
+<rad_vet> time_scheme=sdirk2: stage steps=6 backward-Euler steps=2 stage fallbacks=1 face_fct calls=13 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=0 max rounds=0 withheld E x vol=0 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=1e+300 stage start E raised from the gas=0 (gas at its floor=0) (rank 0: rounds=0 R exchanges=0) clean_wb_fct fired=1 rounds=6 kept=0
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 9.467266571 | failed stage attempts 102.642458439 | their BE redo 0.561961373 | auto_be steps 0.727999107 | other BE steps 0 | discarded dt_retry attempts 0
