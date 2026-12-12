@@ -1,0 +1,114 @@
+/resnick/scratch/jingze/adv_1209	95.0 GB	3676 files	2026-12-09	otherbin 24	rst 70
+/resnick/scratch/jingze/basegrow_1209	3.0 GB	2185 files	2026-12-09	other 3
+/resnick/scratch/jingze/bench_0928	0.0 GB	0 files	-
+/resnick/scratch/jingze/bench_hebox_0929	0.0 GB	0 files	-
+/resnick/scratch/jingze/bsgcut_1212	0.0 GB	18 files	2026-12-11
+/resnick/scratch/jingze/bsgflux_1210	50.4 GB	133 files	2026-12-10	otherbin 16	rst 28	vet_e 7
+/resnick/scratch/jingze/c5l_1211	217.6 GB	164 files	2026-12-11	otherbin 86	hydro_u 38	rst 86	vet_e 8
+/resnick/scratch/jingze/c5sp4_1212	0.0 GB	3 files	2026-12-11
+/resnick/scratch/jingze/c5sp5_1212	0.0 GB	4 files	2026-12-11
+/resnick/scratch/jingze/c6_1212	910.6 GB	231 files	2026-12-11	otherbin 70	hydro_u 30	rst 811
+/resnick/scratch/jingze/cand_1209	154.5 GB	3879 files	2026-12-09	otherbin 153
+/resnick/scratch/jingze/cand2_1209	244.6 GB	3626 files	2026-12-09	otherbin 80	rst 163
+/resnick/scratch/jingze/cand4_1209	2281.1 GB	223205 files	2026-12-11	other 2	build 40	otherbin 1209	rst 1012	binary 17
+/resnick/scratch/jingze/ckh200	0.0 GB	0 files	-
+/resnick/scratch/jingze/ckjl	0.0 GB	0 files	-
+/resnick/scratch/jingze/ckjlin	0.0 GB	0 files	-
+/resnick/scratch/jingze/cklb	0.0 GB	0 files	-
+/resnick/scratch/jingze/cklin2	0.0 GB	0 files	-
+/resnick/scratch/jingze/cknext	0.0 GB	0 files	-
+/resnick/scratch/jingze/ckprof	0.0 GB	0 files	-
+/resnick/scratch/jingze/ckstore	0.0 GB	0 files	-
+/resnick/scratch/jingze/cleanup_1208	0.0 GB	2629 files	2026-12-08
+/resnick/scratch/jingze/coldgas_1210	0.0 GB	9 files	2026-12-10
+/resnick/scratch/jingze/cone_1209	20.9 GB	10650 files	2026-12-09	build 2	otherbin 16	rst 2
+/resnick/scratch/jingze/cpu1rank_p3	0.0 GB	0 files	-
+/resnick/scratch/jingze/cq_1209	0.0 GB	55 files	2026-12-09
+/resnick/scratch/jingze/cr_1212	1264.2 GB	315 files	2026-12-11	otherbin 97	hydro_u 42	rst 1125
+/resnick/scratch/jingze/ct_1209	0.0 GB	191 files	2026-12-09
+/resnick/scratch/jingze/cutrst_1210	0.7 GB	19 files	2026-12-10
+/resnick/scratch/jingze/ddump_1210	309.8 GB	123 files	2026-12-10	otherbin 310
+/resnick/scratch/jingze/dev_1209	0.0 GB	34 files	2026-12-09
+/resnick/scratch/jingze/facesurf_1210	311.7 GB	159 files	2026-12-10	otherbin 6	rst 260	vet_e 46
+/resnick/scratch/jingze/fexcess_1209	0.0 GB	1 files	2026-12-09
+/resnick/scratch/jingze/final_1209	1.7 GB	3540 files	2026-12-09
+/resnick/scratch/jingze/flipcut_1210	138.2 GB	40 files	2026-12-10	otherbin 8	rst 130
+/resnick/scratch/jingze/flips	0.0 GB	0 files	-
+/resnick/scratch/jingze/floor_1209	23.5 GB	75 files	2026-12-09	otherbin 23
+/resnick/scratch/jingze/fresh_1210	895.7 GB	490 files	2026-12-10	otherbin 25	rst 647	vet_e 224
+/resnick/scratch/jingze/fresh_c5_1211	910.6 GB	236 files	2026-12-11	otherbin 70	hydro_u 30	rst 811
+/resnick/scratch/jingze/fsd2long_1210	527.7 GB	1272 files	2026-12-10	otherbin 35	vet_e 492
+/resnick/scratch/jingze/fv_1209	42.1 GB	51222 files	2026-12-09	other 1	build 9	rst 25	prof 2	binary 4
+/resnick/scratch/jingze/fvbfast_1209	0.0 GB	6 files	2026-12-09
+/resnick/scratch/jingze/fvbuilds_1209	0.0 GB	31 files	2026-12-09
+/resnick/scratch/jingze/fvphys_1209	0.0 GB	17 files	2026-12-09
+/resnick/scratch/jingze/fvtime_1209	0.0 GB	13 files	2026-12-09
+/resnick/scratch/jingze/gate_c0926_p1	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_c0926_p2	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_c0926_p3	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_c0926_p4	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_v3f_m2	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_v713_mg	0.0 GB	0 files	-
+/resnick/scratch/jingze/gate_v86_m1	0.0 GB	0 files	-
+/resnick/scratch/jingze/gpuprof_1209	3.2 GB	315 files	2026-12-08	rst 2
+/resnick/scratch/jingze/ic2_1209	5.3 GB	7223 files	2026-12-08	build 1	rst 3
+/resnick/scratch/jingze/idlecut_1209	3.0 GB	362 files	2026-12-08	prof 1	rst 2
+/resnick/scratch/jingze/inv_1212	0.0 GB	4 files	2026-12-11
+/resnick/scratch/jingze/isolate_1210	561.3 GB	1133 files	2026-12-10	otherbin 72	vet_e 489
+/resnick/scratch/jingze/k46	0.0 GB	0 files	-
+/resnick/scratch/jingze/k5check	0.0 GB	0 files	-
+/resnick/scratch/jingze/kokkos5	0.0 GB	0 files	-
+/resnick/scratch/jingze/levers	0.0 GB	0 files	-
+/resnick/scratch/jingze/m1port	0.0 GB	0 files	-
+/resnick/scratch/jingze/mbtest_0928	0.0 GB	0 files	-
+/resnick/scratch/jingze/mt_1208	2.0 GB	180 files	2026-12-08	rst 2
+/resnick/scratch/jingze/nda_1211	127.3 GB	224 files	2026-12-11	otherbin 19	vet_e 108
+/resnick/scratch/jingze/nda2_1211	94.2 GB	739 files	2026-12-11	otherbin 10	vet_e 84
+/resnick/scratch/jingze/nda3_1211	1153.0 GB	3319 files	2026-12-11	otherbin 369	vet_e 784
+/resnick/scratch/jingze/nda4_1211	128.9 GB	563 files	2026-12-11	otherbin 87	vet_e 42
+/resnick/scratch/jingze/nf_1210	278.8 GB	1200 files	2026-12-10	otherbin 27	vet_e 252
+/resnick/scratch/jingze/nf2_1210	486.2 GB	836 files	2026-12-10	otherbin 17	rst 258	vet_e 211
+/resnick/scratch/jingze/nfsuite_1210	0.0 GB	3 files	2026-12-10
+/resnick/scratch/jingze/nsys_1211	53.4 GB	78 files	2026-12-11	otherbin 43	hydro_u 8	vet_e 2
+/resnick/scratch/jingze/onepass	0.0 GB	0 files	-
+/resnick/scratch/jingze/onepass_auto	0.0 GB	0 files	-
+/resnick/scratch/jingze/onestate_1210	417.3 GB	848 files	2026-12-10	otherbin 26	vet_e 391
+/resnick/scratch/jingze/orderw_1210	0.0 GB	331 files	2026-12-10
+/resnick/scratch/jingze/prodc_1207	324.7 GB	417 files	2026-12-09	otherbin 212	rst 113
+/resnick/scratch/jingze/prof_1211	0.0 GB	5 files	2026-12-11
+/resnick/scratch/jingze/rb_1208	2.0 GB	183 files	2026-12-08	rst 2
+/resnick/scratch/jingze/rd_1208	4.3 GB	7509 files	2026-12-11	other 1	build 1	rst 2
+/resnick/scratch/jingze/rd2_1208	2.0 GB	201 files	2026-12-08	rst 2
+/resnick/scratch/jingze/ringstr_1210	80.4 GB	157 files	2026-12-10	otherbin 11	rst 69
+/resnick/scratch/jingze/rstsize_1209	1.7 GB	3594 files	2026-12-09
+/resnick/scratch/jingze/s197cut_1210	0.0 GB	2 files	2026-12-10
+/resnick/scratch/jingze/s3_1211	40.8 GB	44 files	2026-12-11	otherbin 25	hydro_u 13	vet_e 3
+/resnick/scratch/jingze/scatter_1210	337.2 GB	666 files	2026-12-10	otherbin 13	vet_e 324
+/resnick/scratch/jingze/scf_1209	32.2 GB	111 files	2026-12-10	otherbin 32
+/resnick/scratch/jingze/scgeo_1210	0.0 GB	208 files	2026-12-10
+/resnick/scratch/jingze/sch_1210	79.7 GB	193 files	2026-12-10	otherbin 66	vet_e 14
+/resnick/scratch/jingze/scspeed_1211	0.8 GB	373 files	2026-12-10
+/resnick/scratch/jingze/scspeed_1211b	2.8 GB	298 files	2026-12-10	rst 2
+/resnick/scratch/jingze/sep_1210	136.4 GB	280 files	2026-12-10	otherbin 6	vet_e 130
+/resnick/scratch/jingze/smoke_c0926	0.0 GB	0 files	-
+/resnick/scratch/jingze/smoke_mg	0.0 GB	0 files	-
+/resnick/scratch/jingze/smoke_p1	0.0 GB	0 files	-
+/resnick/scratch/jingze/smoke_p2	0.0 GB	0 files	-
+/resnick/scratch/jingze/smoke_p3	0.0 GB	0 files	-
+/resnick/scratch/jingze/smoke_p4	0.0 GB	0 files	-
+/resnick/scratch/jingze/smooth_1209	0.0 GB	20 files	2026-12-09
+/resnick/scratch/jingze/smooth2_1209	0.0 GB	30 files	2026-12-09
+/resnick/scratch/jingze/split197_1210	62.3 GB	106 files	2026-12-10	otherbin 52	vet_e 11
+/resnick/scratch/jingze/sweeps_1210	203.7 GB	216 files	2026-12-10	otherbin 14	rst 130	vet_e 60
+/resnick/scratch/jingze/sym2_1209	2.9 GB	3587 files	2026-12-09	rst 2
+/resnick/scratch/jingze/t9T40v_1211	30.9 GB	39 files	2026-12-11	otherbin 31
+/resnick/scratch/jingze/val_m2	0.0 GB	0 files	-
+/resnick/scratch/jingze/val_p4	0.0 GB	0 files	-
+/resnick/scratch/jingze/w121_3x_ckab_0929	0.0 GB	0 files	-
+/resnick/scratch/jingze/w121_c256_0929	0.0 GB	0 files	-
+/resnick/scratch/jingze/wallgrad_1210	0.0 GB	21 files	2026-12-10
+/resnick/scratch/jingze/wallnj_1210	0.0 GB	19 files	2026-12-10
+/resnick/scratch/jingze/wallrays_1210	0.0 GB	6 files	2026-12-10
+/resnick/scratch/jingze/wt_benchres	0.0 GB	0 files	-
+/resnick/scratch/jingze/wt_notes_scr	6.1 GB	25356 files	2026-12-11	other 5
+/resnick/scratch/jingze(top files)	0.0 GB	2 files	2026-12-11
