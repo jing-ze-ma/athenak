@@ -237,7 +237,8 @@
   "min": {"ray_cut_shell": 1},
   "max": {"warnings": 0}
  },
- "star_stop": {
+ "star_noscat": {"_about": "star_small with vet_scatter = false and face_closure = nda (the table path without the kappa_e split; NdaFaces b takes no scattering): rc 0, 4 cycles, 0 CLEAN WARNING (FLUXCPP 12-13)", "equal": {"warnings": 0}, "min": {"cycles": 4}},
+  "star_stop": {
   "_about": "star_vet (star_small), default newton_conv_max against 1e-10: the worst cell's E in cycles 6-10 (1.6e-4; 3.5e-3 where the extrapolated stop may act after the second pass)",
   "max": {
    "err_E": 0.0005

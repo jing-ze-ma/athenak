@@ -3574,6 +3574,17 @@ def t_star_stop(c):
                 cycles=len(e[1]))
 
 
+def t_star_noscat(c):
+    """star_small (opacity table) with vet_scatter = false and face_closure = nda, 4
+    cycles: the table path without the kappa_e split runs (NdaFaces' thin|thick drift
+    share takes no scattering there), rc 0 and no CLEAN WARNING."""
+    d = star_run(c, 'run', {'rad_vet/vet_scatter': 'false', 'rad_vet/face_closure': 'nda',
+                            'time/nlim': 4})
+    log = open(os.path.join(d, 'run.log')).read()
+    return dict(warnings=vett.warnings(log),
+                cycles=max([int(n) for n in re.findall(r'cycle=([0-9]+)', log)] + [0]))
+
+
 def t_star_wave(c):
     """star_small started with one smooth wave of the temperature (the same on every grid)
     instead of cell noise, advect_face = hydro, face_opacity_x1 = arithmetic, 40 steps of
@@ -4132,6 +4143,7 @@ TESTS = [  # name, function, in --quick
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
     ('star_stop', t_star_stop, False),
+    ('star_noscat', t_star_noscat, False),
     ('star_wave', t_star_wave, False),
     ('flux_cone', t_flux_cone, False),
     ('profile_seed', t_profile_seed, False),

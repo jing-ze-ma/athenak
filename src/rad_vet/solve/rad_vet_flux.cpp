@@ -886,9 +886,9 @@ void RadiationVet::NdaFaces() {
       if (tl >= 1.0 || tr >= 1.0) {   // (thin|thick: the thick cell's scattered share)
         const int kt = (tl < 1.0) ? k : kl, jt = (tl < 1.0) ? j : jl;
         const int it = (tl < 1.0) ? i : il;
-        const Real ct = xs.op(m,VET_OP_T,kt,jt,it);
-        const Real cs = osc ? xs.op(m,VET_OP_S,kt,jt,it)
-                            : fmax(ct - xs.op(m,VET_OP_E,kt,jt,it), 0.0);
+        // (scattering only through vet_scatter's kappa_e; without it all is absorption,
+        // as the closure's source takes it: kF + ks - kE is no scattering, kF != kE)
+        const Real cs = osc ? xs.op(m,VET_OP_S,kt,jt,it) : 0.0;
         const Real se = cs*fmax(xs.w(m,CLW_EO,kt,jt,it), 0.0);
         const Real sa = xs.op(m,VET_OP_P,kt,jt,it)*ar*SQR(SQR(xs.w(m,CLW_T,kt,jt,it)));
         b = (se + sa > 0.0) ? se/(se + sa) : 1.0;
