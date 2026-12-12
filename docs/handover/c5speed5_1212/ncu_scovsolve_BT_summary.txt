@@ -1,0 +1,56 @@
+===== B (4 ScOvSolve launches, rank 0, launch-skip 300)
+ dram__bytes.sum.per_second                                     Gbyte/s    782.921520 881.538542 781.112862 875.329520
+ gpu__compute_memory_throughput.avg.pct_of_peak_sustained_elapsed %          46.152475 50.344800 45.618923 50.674064
+ gpu__time_duration.sum                                         us         436.288000 366.560000 430.400000 369.216000
+ l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum                        0 0 0 0
+ l1tex__data_pipe_lsu_wavefronts_mem_shared.sum                            1,366,531 967,680 1,358,008 967,680
+ l1tex__t_requests_pipe_lsu_mem_global_op_ld.sum                           7,025,415 6,163,486 6,964,019 6,163,486
+ l1tex__t_sector_hit_rate.pct                                   %          77.028757 78.093331 77.463648 78.083845
+ l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum                 sector     82025421.000000 78460398.000000 80684110.000000 78460398.000000
+ launch__block_size                                                        128 128 128 128
+ launch__grid_size                                                         16,128 16,128 16,128 16,128
+ launch__occupancy_limit_registers                              block      4.000000 4.000000 4.000000 4.000000
+ launch__occupancy_limit_shared_mem                             block      32.000000 32.000000 32.000000 32.000000
+ launch__registers_per_thread                                   register/thread 119 119 119 119
+ launch__shared_mem_per_block_dynamic                           byte/block 0 0 0 0
+ launch__shared_mem_per_block_static                            byte/block 0 0 0 0
+ lts__t_sector_hit_rate.pct                                     %          54.991567 53.821398 54.359134 53.791381
+ sm__maximum_warps_per_active_cycle_pct                         %          25.000000 25.000000 25.000000 25.000000
+ sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active   %          18.002923 19.307185 18.127392 19.352863
+ sm__throughput.avg.pct_of_peak_sustained_elapsed               %          38.165334 37.057222 38.314664 37.287268
+ sm__warps_active.avg.pct_of_peak_sustained_active              %          23.687945 23.576682 23.640476 23.564012
+ smsp__inst_executed.sum                                        inst       130753282.000000 107276696.000000 129797764.000000 107212184.000000
+ stall split (warp-state sampling, launch 1, all samples 81968): long_sb 44.9%, wait 25.5%, selected 10.7%, no_inst 5.2%, branch_resolving 3.7%, not_selected 3.5%, short_sb 3.3%, math 1.2%
+  top: 218580 DMUL R104, R106, R104                          samples 1898 (2.3%), mostly long_sb
+  top: 2181a0 SHF.R.S32.HI R64, RZ, 0x1f, R72                samples 1414 (1.7%), mostly long_sb
+  top: 217780 DADD R18, R18, -R16                            samples 1285 (1.6%), mostly long_sb
+  top: 2179e0 ISETP.GT.AND P0, PT, R67, R70, PT              samples 1259 (1.5%), mostly long_sb
+  top: 217c30 DMUL R78, R78, R80                             samples 1136 (1.4%), mostly long_sb
+===== T (4 ScOvSolve launches, rank 0, launch-skip 300)
+ dram__bytes.sum.per_second                                     Gbyte/s    703.924992 752.829028 700.677885 757.873159
+ gpu__compute_memory_throughput.avg.pct_of_peak_sustained_elapsed %          43.059185 44.895943 42.402252 45.162698
+ gpu__time_duration.sum                                         us         484.640000 428.608000 479.232000 425.856000
+ l1tex__data_bank_conflicts_pipe_lsu_mem_shared.sum                        3,740,333 3,741,297 3,740,810 3,740,835
+ l1tex__data_pipe_lsu_wavefronts_mem_shared.sum                            9,005,316 8,607,326 8,997,277 8,606,883
+ l1tex__t_requests_pipe_lsu_mem_global_op_ld.sum                           6,872,047 6,010,118 6,810,651 6,010,118
+ l1tex__t_sector_hit_rate.pct                                   %          73.967956 75.102830 74.438091 75.087170
+ l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum                 sector     73482644.000000 69917621.000000 72141333.000000 69917621.000000
+ launch__block_size                                                        128 128 128 128
+ launch__grid_size                                                         16,128 16,128 16,128 16,128
+ launch__occupancy_limit_registers                              block      4.000000 4.000000 4.000000 4.000000
+ launch__occupancy_limit_shared_mem                             block      5.000000 5.000000 5.000000 5.000000
+ launch__registers_per_thread                                   register/thread 128 128 128 128
+ launch__shared_mem_per_block_dynamic                           Kbyte/block 22.560000 22.560000 22.560000 22.560000
+ launch__shared_mem_per_block_static                            byte/block 16 16 16 16
+ lts__t_sector_hit_rate.pct                                     %          45.394956 43.159043 44.320110 43.143199
+ sm__maximum_warps_per_active_cycle_pct                         %          25.000000 25.000000 25.000000 25.000000
+ sm__pipe_fp64_cycles_active.avg.pct_of_peak_sustained_active   %          16.193696 16.746727 16.261686 16.758728
+ sm__throughput.avg.pct_of_peak_sustained_elapsed               %          37.316942 35.313148 37.311880 35.484694
+ sm__warps_active.avg.pct_of_peak_sustained_active              %          24.207523 24.286028 24.180224 24.283651
+ smsp__inst_executed.sum                                        inst       142325760.000000 118998878.000000 141379549.000000 118934366.000000
+ stall split (warp-state sampling, launch 1, all samples 91178): long_sb 44.9%, wait 23.7%, selected 9.9%, barrier 4.8%, no_inst 3.6%, short_sb 3.5%, not_selected 3.3%, branch_resolving 3.1%
+  top: 201d00 BSSY B0, 0x7fec292293e0                        samples 2167 (2.4%), mostly barrier
+  top: 21c1a0 DMUL R84, R84, R102                            samples 1496 (1.6%), mostly long_sb
+  top: 201b70 STS [R63], R62                                 samples 1273 (1.4%), mostly long_sb
+  top: 21bf30 SHF.R.S32.HI R29, RZ, 0x1f, R79                samples 1272 (1.4%), mostly long_sb
+  top: 2197d0 IADD3 R94, -R30, R79, RZ                       samples 1248 (1.4%), mostly long_sb
