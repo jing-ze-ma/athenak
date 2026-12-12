@@ -1,0 +1,67 @@
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+CLEAN cycle 29657 t2s 2 it -69 (sum 14114) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0
+CLEAN CLAMP cycle 29657 t2s 2: y|E 142483 sb 1 h+- 0 g+- 0 kmem 7208626 opac table 0 nan 0 eint 0 kappa_e 23920126
+CLEAN FCONE cycle 29657 t2s 2 cells 2036 momentum cut 9.204028e+24 -6.783879e+36 9.589889e+23
+CLEAN WBFCT cycle 29657 t2s 2 rounds 46 left 0 kept 7.393198e+35
+CLEAN WARNING cycle 29657 t2s 2: stage solve failed, the step is redone with backward Euler (stage fallback 1)
+CLEAN cycle 29657 t2s 1 it 4 (sum 66) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 29657 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 7966295 opac table 0 nan 0 eint 0 kappa_e 23983442
+CLEAN FALLBACK cycle 29657: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 310584 (mass 3.213e+07) c2p_efloor -9.500e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN WARNING restart: rad_vet/advect_face = hydro, the restart file's run had mean (default)
+CLEAN WARNING restart: rad_vet/lz_return = none, the restart file's run had ring (default)
+CLEAN WARNING restart: rad_vet/ray_foot = overlap, the restart file's run had corners (default)
+CLEAN WARNING restart: rad_vet/closure_c1_line = false, the restart file's run had true (default)
+CLEAN WARNING restart: rad_vet/face_average = depth, the restart file's run had split (default)
+CLEAN WARNING restart: rad_vet/face_closure = nda, the restart file's run had trunk (default)
+CLEAN WARNING restart: rad_vet/nda_wcone = true, the restart file's run had false (default)
+CLEAN WARNING restart: rad_vet/cone_residual = true, the restart file's run had false (default)
+CLEAN WARNING restart: hydro/wb_ext_ref = true, the restart file's run had false (default)
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.289e-05)
+CLEAN cycle 29658 t2s 1 it -6 (sum 1088) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 2 sb 0 h+- 0 g+- 0 kmem 2230347 opac table 0 nan 0 eint 0 kappa_e 23900808
+CLEAN WBFCT cycle 29658 t2s 1 rounds 134 left 0 kept 9.427500e+36
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.364e-05)
+CLEAN cycle 29658 t2s 1 it -4 (sum 571) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 2 sb 0 h+- 0 g+- 0 kmem 2817464 opac table 0 nan 0 eint 0 kappa_e 23903771
+CLEAN WBFCT cycle 29658 t2s 1 rounds 68 left 0 kept 7.271324e+35
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 1.259e-05)
+CLEAN cycle 29658 t2s 1 it -2 (sum 257) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 3760114 opac table 0 nan 0 eint 0 kappa_e 23909504
+CLEAN WBFCT cycle 29658 t2s 1 rounds 17 left 0 kept 3.634092e+34
+CLEAN WARNING cycle 29658: backward-Euler solve not converged (dt_retry, 2 so far; last change 5.842e-07)
+CLEAN cycle 29658 t2s 1 it -2 (sum 240) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 200 caps 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 4722297 opac table 0 nan 0 eint 0 kappa_e 23919302
+CLEAN cycle 29658 t2s 1 it 1 (sum 42) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 12 caps 0
+CLEAN CLAMP cycle 29658 t2s 1: y|E 0 sb 0 h+- 0 g+- 0 kmem 5313695 opac table 0 nan 0 eint 0 kappa_e 23932610
+CLEAN FALLBACK cycle 29658: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 1 floorcap v 0 T 0 c2p_dfloor 305956 (mass 3.188e+07) c2p_efloor -9.601e+18 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29659 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 6 caps 0
+CLEAN CLAMP cycle 29659 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 3040209 opac table 0 nan 0 eint 0 kappa_e 23853917
+CLEAN cycle 29659 t2s 3 it 3 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29659 t2s 3: y|E 10 sb 0 h+- 0 g+- 0 kmem 752841 opac table 0 nan 0 eint 0 kappa_e 23849460
+CLEAN FALLBACK cycle 29659: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 409544 (mass 4.479e+07) c2p_efloor -1.369e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29660 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 6 caps 0
+CLEAN CLAMP cycle 29660 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 954487 opac table 0 nan 0 eint 0 kappa_e 23857121
+CLEAN cycle 29660 t2s 3 it 4 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29660 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1629264 opac table 0 nan 0 eint 0 kappa_e 23869892
+CLEAN FALLBACK cycle 29660: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410672 (mass 4.493e+07) c2p_efloor -1.377e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29661 t2s 2 it 4 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29661 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1644323 opac table 0 nan 0 eint 0 kappa_e 23884082
+CLEAN cycle 29661 t2s 3 it 3 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29661 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1600175 opac table 0 nan 0 eint 0 kappa_e 23895042
+CLEAN FALLBACK cycle 29661: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 411248 (mass 4.494e+07) c2p_efloor -1.375e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29662 t2s 2 it 4 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29662 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1585730 opac table 0 nan 0 eint 0 kappa_e 23903251
+CLEAN cycle 29662 t2s 3 it 3 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 29662 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1487824 opac table 0 nan 0 eint 0 kappa_e 23913848
+CLEAN FALLBACK cycle 29662: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410684 (mass 4.486e+07) c2p_efloor -1.370e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29663 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29663 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1532987 opac table 0 nan 0 eint 0 kappa_e 23923609
+CLEAN cycle 29663 t2s 3 it 3 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29663 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1533493 opac table 0 nan 0 eint 0 kappa_e 23933812
+CLEAN FALLBACK cycle 29663: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 410132 (mass 4.479e+07) c2p_efloor -1.358e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+CLEAN cycle 29664 t2s 2 it 4 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29664 t2s 2: y|E 0 sb 0 h+- 0 g+- 0 kmem 1615169 opac table 0 nan 0 eint 0 kappa_e 23942119
+CLEAN cycle 29664 t2s 3 it 3 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 0
+CLEAN CLAMP cycle 29664 t2s 3: y|E 0 sb 0 h+- 0 g+- 0 kmem 1736936 opac table 0 nan 0 eint 0 kappa_e 23950609
+CLEAN FALLBACK cycle 29664: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 409140 (mass 4.468e+07) c2p_efloor -1.341e+19 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+<rad_vet> time_scheme=sdirk2: stage steps=6 backward-Euler steps=2 stage fallbacks=1 face_fct calls=13 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=0 max rounds=0 withheld E x vol=0 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=1e+300 stage start E raised from the gas=0 (gas at its floor=0) (rank 0: rounds=0 R exchanges=0) clean_wb_fct fired=1 rounds=46 kept=0
