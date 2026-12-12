@@ -1071,11 +1071,14 @@ void ParameterInput::ReportUnreadParameters() {
   }
   // a scheme key read only when named (or added with its default) that a restart's deck
   // or command line sets to another value than the restart file's run had (the stored
-  // value, else the default): one CLEAN WARNING each, the scheme changes at the restart
+  // value, else the default before the C6 recipe defaults): one CLEAN WARNING each, the
+  // scheme changes at the restart
   static const char *scheme[][3] = {{"rad_vet", "advect_face", "mean"},
       {"rad_vet", "lz_return", "ring"}, {"rad_vet", "ray_foot", "corners"},
       {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
       {"rad_vet", "closure_c1_line", "true"}, {"rad_vet", "face_average", "split"},
+      {"rad_vet", "face_closure", "trunk"}, {"rad_vet", "nda_wcone", "false"},
+      {"rad_vet", "cone_residual", "false"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"}};
   bool rst = false;
   for (auto &b : block) {

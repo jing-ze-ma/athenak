@@ -463,8 +463,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
-    // closure_c1_line = false: C1 of both stages from the newest set, not on the line
-    cln_c1line = pin->GetOrAddBoolean("rad_vet","closure_c1_line",true);
+    // closure_c1_line = false (default): C1 of both stages from the newest set, not on
+    // the line
+    cln_c1line = pin->GetOrAddBoolean("rad_vet","closure_c1_line",false);
     // advect_face (read only when named): the normal velocity that carries E through a
     // face: mean (default) of the two cells; hydro: the mass flux's (FaceSlip)
     if (pin->DoesParameterExist("rad_vet","advect_face")) {
@@ -499,21 +500,21 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
-    // lz_return (read only when named): where the L_z goes that the thin share takes off
-    // the cells' F_phi rows: ring (default) back into F_phi of its ring; star to all gas
-    // as one rigid rotation (lz_spin), for a star that does not rotate; none:
-    // nowhere, the L_z ledger holds it (to measure the L_z non-conservation)
-    if (pin->DoesParameterExist("rad_vet","lz_return")) {
-      const std::string lr = pin->GetString("rad_vet","lz_return");
+    // lz_return: where the L_z goes that the thin share takes off the cells' F_phi rows:
+    // none (default): nowhere, the L_z ledger holds it (no return, USER 12-12); ring back
+    // into F_phi of its ring; star to all gas as one rigid rotation (lz_spin)
+    {
+      const std::string lr = pin->GetOrAddString("rad_vet","lz_return","none");
       if (lr != "ring" && lr != "star" && lr != "none") {
         RadVetFatal("<rad_vet>/lz_return = ring | star | none");
       }
       cln_lzstar = (lr == "star");
       cln_lznone = (lr == "none");
     }
-    // ray_foot (read only when named): the rays' upwind intensity
-    if (pin->DoesParameterExist("rad_vet","ray_foot")) {
-      const std::string rf = pin->GetString("rad_vet","ray_foot");
+    // ray_foot: the rays' upwind intensity, overlap (the conservative SC foot) by default;
+    // corners by name (a restart of a run without the key: CLEAN WARNING, it ran corners)
+    {
+      const std::string rf = pin->GetOrAddString("rad_vet","ray_foot","overlap");
       vgd_foot = (rf == "overlap");
       if (!vgd_foot && rf != "corners") {
         RadVetFatal("<rad_vet>/ray_foot = corners | overlap");
@@ -537,7 +538,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     const bool fan = named("face_average");
     std::string fa = "split";
     if (fan || !(named("face_opacity_x1") || named("face_pressure_lat"))) {
-      fa = pin->GetOrAddString("rad_vet","face_average","split");
+      fa = pin->GetOrAddString("rad_vet","face_average","depth");
     }
     if (fa != "split" && fa != "depth") {
       RadVetFatal("<rad_vet>/face_average = split | depth");
@@ -558,9 +559,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // cone_residual (read only when named): the budget solve takes an E row near the cone
-    // below its margin E - |F|/c, so the write-back keeps E >= |F|/c (SolveBiCGStab)
-    if (named("cone_residual")) cln_ccau = pin->GetBoolean("rad_vet","cone_residual");
+    // cone_residual (default true): the budget solve takes an E row near the cone below
+    // its margin E - |F|/c, so the write-back keeps E >= |F|/c (SolveBiCGStab)
+    cln_ccau = pin->GetOrAddBoolean("rad_vet","cone_residual",true);
     if (cln_fsf && (pmy_pack->pmesh->multilevel || !cln_rld)) {
       RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not with SMR "
                   "yet");
@@ -571,22 +572,23 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
-    // face_closure (read only when named): trunk; nda: both-thin faces the trunk's blend,
+    // face_closure: nda (default) or trunk; nda: both-thin faces the trunk's blend,
     // the telegraph (w = 0) elsewhere, a drift towards the rays' face flux by the thick
     // cell's scattered share between thin and thick cells, and a face cone (NdaFaces)
-    if (named("face_closure")) {
-      const std::string fcl = pin->GetString("rad_vet","face_closure");
+    {
+      const std::string fcl = pin->GetOrAddString("rad_vet","face_closure","nda");
       if (fcl != "trunk" && fcl != "nda") {
         RadVetFatal("<rad_vet>/face_closure = trunk | nda");
       }
       cln_nda = (fcl == "nda");
     }
     if (cln_nda && cln_fsf) {
-      RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
+      RadVetFatal("<rad_vet>/face_closure = nda (the default): not with face_surface (it "
+                  "replaces it); name face_closure = trunk for face_surface");
     }
     // nda_wcone: the least blend weight towards the kinetic half range that keeps a face
     // in the cone (NdaWcone)
-    cln_wcone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_wcone",false);
+    cln_wcone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_wcone",true);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
