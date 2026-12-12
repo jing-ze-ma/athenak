@@ -93,6 +93,9 @@ struct ScOvSolve {
     const int t = L(c);
     int d, m, k, j;
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+    // the table's foot first: its dependent loads (row, donors, their I) overlap the
+    // geometry below (the same sum, bitwise)
+    const Real fo = ovk.Foot(t, m, i);
     ScOvGm g;
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
@@ -159,7 +162,7 @@ struct ScOvSolve {
     }
     // (no corner rule here: vim = 0)
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
-                                ovk.Foot(t, m, i), ivg, chu, su, ch0, s0, g.ds, g.dso,
+                                fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
                                 nullptr);
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
