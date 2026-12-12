@@ -438,11 +438,16 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
   };
   const int nt = (nmb1 + 1)*n3*n2*n1;
+#if defined(ATHENA_LB_HRCF)   // (build-time register cap of the rows, as ATHENA_LB_DRAG)
+  using HrPol = Kokkos::RangePolicy<DevExeSpace,
+                                    Kokkos::LaunchBounds<256, ATHENA_LB_HRCF>>;
+#else
+  using HrPol = Kokkos::RangePolicy<>;
+#endif
   if (diag) {
-    Kokkos::parallel_reduce("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt), row,
-                            dp[0], dp[1]);
+    Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1]);
   } else {
-    Kokkos::parallel_for("cln_hrcf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt),
     KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
   }
   Real tq = 0.0;
