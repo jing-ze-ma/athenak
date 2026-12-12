@@ -904,7 +904,7 @@ class RadiationVet {
   // (m, 2 | 5, k, j, i): ln chi, ln S (ghosts exchanged); a moving gas: + beta
   DvceArray5D<Real> vray_cs;
   DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian)
-  void VetRayBeta();           // vray_bf from the step's start state (SolveBegin)
+  void VetRayBeta(const bool it = false);   // vray_bf of the state a build traces
   // a moving gas: the rays' Gamma (ScGam, ScLab; vray_cs, vgd_cs carry beta)
   bool ScDop() const {return cln_feedback && vray_bf.extent_int(0) > 0;}
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)

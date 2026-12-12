@@ -757,7 +757,7 @@ void RadiationVet::SolveBegin() {
   }
   FluidRef fl = FluidRef::Get(pmy_pack);
   cln_feedback = gas_feedback && fl.on;
-  // (a moving gas: the rays' and ThinG's beta, of the step's start state)
+  // (a moving gas: the rays' and ThinG's beta, of this solve's start gas; VetRayBeta)
   if (cln_feedback && vray_ready && pmy_pack->pmesh->time != vray_bft) {
     VetRayBeta();
     vray_bft = pmy_pack->pmesh->time;

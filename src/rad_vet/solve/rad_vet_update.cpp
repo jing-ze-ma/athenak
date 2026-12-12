@@ -386,11 +386,11 @@ void RadiationVet::WriteBack() {
         }
         lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
       }
-      // the kinetic energy the gas gains (the E row's W at convergence); with wb_arad wr,
+      // the force work at the stage velocity (the E row's W at convergence); wb_arad: wr,
       // the reference work at the velocity after the kick, which E pays
       Real wk = 0.0, wr = 0.0;
       for (int n = 0; n < 3; ++n) {
-        wk += (pg[n] + 0.5*dm[n])*dm[n]/uh(m,IDN,k,j,i);
+        wk += (pg[n] + dm[n])*dm[n]/uh(m,IDN,k,j,i);
         if (wsp && !x.vzero) wr += h*rf[n]*(pg[n] + dm[n])/uh(m,IDN,k,j,i);
         dh[n] = dm[n];
       }

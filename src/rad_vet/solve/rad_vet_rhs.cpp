@@ -233,15 +233,16 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       const Real dc = fmin(fmax(dop, 0.0), 1.0);
       rr += dc*(1.0 - rr);
       x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
-      // work of the radiation force on the gas, (v_old + dm/(2 rho)).dm: exactly the
-      // kinetic energy the gas gains; with wb_arad also the reference force's work
+      // work of the radiation force on the gas at the stage velocity, (v_old + dm/rho).dm
+      // (the stage value an SDIRK2 slope needs; the midpoint form left the step first
+      // order in T); with wb_arad also the reference force's work
       // h rho arad_ref.v at the iterate's velocity
       Real pg[3], rf[3] = {0.0, 0.0, 0.0};
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       if (wsp) RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
       for (int n = 0; n < 3; ++n) {
         const Real dm = x.w(m,CLW_DM+n,k,j,i);
-        work += (pg[n] + 0.5*dm)*dm/d;
+        work += (pg[n] + dm)*dm/d;
         if (wsp && !wpa) work += x.h*rf[n]*(pg[n] + dm)/d;
       }
       if (wpa) work += fra*wc(m,k,j,i);
