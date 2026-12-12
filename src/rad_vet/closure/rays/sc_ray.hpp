@@ -88,9 +88,21 @@ Real ScGam4(const V &bv, const bool on, const int m, const int k, const int j,
 //! on false: as stored.  beta = 0: bitwise the stored value
 
 KOKKOS_INLINE_FUNCTION
+Real ScBetaS(const Real bx, const Real by, const Real bz) {
+  return sqrt(1.0 - (bx*bx + by*by + bz*bz));
+}
+
+// (sb: the cell's ScBetaS, made once per cell)
+KOKKOS_INLINE_FUNCTION
+Real ScLnGamS(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
+              const Real bz, const Real sb) {
+  return log((1.0 - (nx*bx + ny*by + nz*bz))/sb);
+}
+
+KOKKOS_INLINE_FUNCTION
 Real ScLnGam(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
              const Real bz) {
-  return log((1.0 - (nx*bx + ny*by + nz*bz))/sqrt(1.0 - (bx*bx + by*by + bz*bz)));
+  return ScLnGamS(nx, ny, nz, bx, by, bz, ScBetaS(bx, by, bz));
 }
 
 template <typename V>

@@ -153,7 +153,7 @@ struct ScOvRays {
   static constexpr int kPl = 8;           // shells per plane launch
   bool made = false;                      // sizes set, every ray's stencil in the band
   // shell i at i % (2 kPl) times the plane's cells: (band cell, 0..1) ln chi, ln S
-  // (2..4: beta, a moving gas, ScLab);
+  // (2..4: beta, a moving gas, ScLab; 5: its ScBetaS);
   // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2)
   DvceArray2D<Real> p, o;
   int held[2];                            // the halves' shells over kPl, with the level
