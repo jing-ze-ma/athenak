@@ -420,6 +420,8 @@ constexpr int VET_IBC_OUTFLOW  = 5;  // x2: F_f = max(+-F2_cell, 0), lagged
 constexpr int VET_IBC_X2FLUX   = 6;  // x2: F_f = ifx2_lo/hi from the pgen (SetX2FaceFlux)
 
 // vet-positivity counters (pos_cnt_d / pos_cnt); energies volume-weighted
+constexpr int VET_POS_EOS    = 0;  // cells whose gas raise the chain handed to the
+                                   // inversion's tfloor raise (floor_pay, EOS ledger)
 constexpr int VET_POS_GAS    = 1;  // cell-solves where the gas eint limiter fired
 constexpr int VET_POS_GAS_DE = 2;  // energy moved gas <- radiation
 constexpr int VET_POS_FLR    = 3;  // cell-solves where E was raised to e_floor

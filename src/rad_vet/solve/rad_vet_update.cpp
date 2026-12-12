@@ -290,6 +290,17 @@ void RadiationVet::WriteBack() {
     Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
   }
   auto pfd = pfc_def, pgd = pgc_def;
+  // the gas raise's funding chain (FloorPay below): E down to max(e_floor, |F|/c), the
+  // cell's kinetic energy (floor_from_ekin: PDIVV (A)), the radial column where the
+  // deck's floor_pay = rad_column; the rest goes to the inversion's tfloor raise
+  // (created, the EOS floor ledger, as the hydro does for the same cell) and is not a
+  // failed solve, unless floor_pay_retry (hnd: the cells handed on)
+  const fluid::DualEnergy *du = (pmy_pack->phydro != nullptr) ? &pmy_pack->phydro->dual :
+      ((pmy_pack->pmhd != nullptr) ? &pmy_pack->pmhd->dual : nullptr);
+  const bool gcol = (du == nullptr) || du->pcol, hret = (du != nullptr) && du->pretry;
+  auto hnd = ScratchView<DvceArray4D<Real>>("cln_hnd", nmb1 + 1, u0.extent_int(2),
+                                            u0.extent_int(3), u0.extent_int(4));
+  Kokkos::deep_copy(DevExeSpace(), hnd, 0.0);
   px = DevArgs(x, 0);   // (HrCellFlux and HrFaceF took the slots; xh changed)
   pxh = DevArgs(xh, 1);
   const bool lzb = cln_lzbook && feedback;
@@ -522,9 +533,12 @@ void RadiationVet::WriteBack() {
           Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
           SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
         }
-        // implicit_pos_gas_cons: what E could not cover, from the column, below
+        // (PDIVV (A): the kinetic energy pays here, floor_from_ekin)
+        // implicit_pos_gas_cons: what E could not cover, from the column (floor_pay =
+        // rad_column), below; else handed to the inversion's tfloor raise
         const Real un = need - (tk ? take : 0.0);
-        if (un > 1.0e-12*emin) pgd(m,k,j,i) = un*vol;
+        if (un > 1.0e-12*emin && gcol) pgd(m,k,j,i) = un*vol;
+        if (un > 1.0e-12*emin && !gcol && !hret) hnd(m,k,j,i) = 1.0;
       }
       uh(m,IEN,k,j,i) += den;
       x.w(m,CLW_JV,k,j,i) = den - kg;   // its change of the gas eint (cln_neint)
@@ -784,7 +798,9 @@ void RadiationVet::WriteBack() {
     if (un > 0.0) SlotAdd(psl, VET_POS_FLR_UN, m, k, j, 0, un);
     // implicit_pos_gas_cons: the gas raise E could not cover; what the column cannot give
     // stays below e_min (the EOS floor ledger)
-    for (int i = is; i <= ie; ++i) column(i, pgd(m,k,j,i), true, gm);
+    for (int i = is; i <= ie; ++i) {
+      if (column(i, pgd(m,k,j,i), true, gm) > 0.0 && !hret) hnd(m,k,j,i) = 1.0;
+    }
     if (gm > 0.0) SlotAdd(psl, VET_POS_GAS_DE, m, k, j, 0, gm);
   });
   // (this write-back's own exact sums, pd; the created energy is pd's, not a difference
@@ -834,8 +850,11 @@ void RadiationVet::WriteBack() {
                                       u0_(m,VET_F1+1,k,j,i) + u0_(m,VET_F1+2,k,j,i) +
                                       uh(m,IDN,k,j,i) + uh(m,IEN,k,j,i) + ke);
     const bool low = !(GasEint(x, uh, ke, m, k, j, i) > ef - tz);
-    if ((low && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && x.w(m,CLW_EI,k,j,i) > ef + tz) ||
-        (low && x.w(m,CLW_EI,k,j,i) < 0.0) ||
+    // (a raise the chain handed to the inversion: not the solve's failure, counted)
+    const bool hd = low && hnd(m,k,j,i) > 0.0;
+    if (hd) Kokkos::atomic_add(&pc_(VET_POS_EOS), 1.0);
+    if ((low && !hd && !(x.w(m,CLW_JV,k,j,i) >= 0.0) && x.w(m,CLW_EI,k,j,i) > ef + tz) ||
+        (low && !hd && x.w(m,CLW_EI,k,j,i) < 0.0) ||
         u0_(m,VET_E,k,j,i) < 0.0 || !fin) n += 1.0;
   }, Kokkos::Sum<Real>(nb));
   SumOverRanks(&nb, 1);
