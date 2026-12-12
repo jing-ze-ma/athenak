@@ -691,13 +691,33 @@ int RadiationVet::SolveBiCGStab() {
   auto gs = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     return fabs(w(m,ss,k,j,i));
   };
-  // (g: device lambdas made above; none may be defined inside this generic lambda)
-  auto sums = [&](const char *nm, const int n, const auto &f, const auto &g) {
+  // (cone_residual: conv's cone-margin test of r or s, max_i |w_i| S_i / (E_k - |F|/c)
+  // over the cells inside the cone, formed in the pass that made the vector: no pass,
+  // readback and sync of its own; rcm / scm rank-local, -1 not formed)
+  const bool cau = bud && cln_ccau && cln_fcell.extent_int(0) > nmb1;
+  auto fc = cln_fcell;
+  const Real cl = c_light;
+  Real rcm = -1.0, scm = -1.0;
+  auto cm = KOKKOS_LAMBDA(const int s, const int m, const int k, const int j,
+                          const int i) {
+    const Real g = ConeMargin(w(m,CLW_EK,k,j,i), fc(m,0,k,j,i), fc(m,1,k,j,i),
+                              fc(m,2,k,j,i), cl);
+    return (g >= 0.0) ? fabs(w(m,s,k,j,i))*w(m,CLW_SE,k,j,i)/fmax(g, 1.0e-300) : 0.0;
+  };
+  auto hr = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    return cm(sr, m, k, j, i);
+  };
+  auto hs = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    return cm(ss, m, k, j, i);
+  };
+  // (g, h: device lambdas made above; none may be defined inside this generic lambda)
+  auto sums = [&](const char *nm, const int n, const auto &f, const auto &g,
+                  const auto &h) {
     if (!mn) {
       const auto d = GlobalSums(pmy_pack, nm, n, f);
-      return std::array<Real, 3>{d[0], d[1], 0.0};
+      return std::array<Real, 4>{d[0], d[1], 0.0, -1.0};
     }
-    return GlobalSumsMax(pmy_pack, nm, n, f, g);
+    return GlobalSumsMax(pmy_pack, nm, n, f, g, h, cau);
   };
   auto restart = [&](const int it, const bool force = false) {
     if (it == it0 + 1 && !force) return false;
@@ -714,8 +734,9 @@ int RadiationVet::SolveBiCGStab() {
         s0 += w(m,sr+c,k,j,i)*w(m,sr+c,k,j,i);
         if (n > 1) s1 += w(m,sb+c,k,j,i)*w(m,sb+c,k,j,i);
       }
-    }, gr);
+    }, gr, hr);
     rmx = d[2];
+    rcm = d[3];
     rho = alpha = omega = 1.0;
     rr = r0r0 = rho_new = d[0];
     if (it < 0) bb = d[1];
@@ -755,18 +776,17 @@ int RadiationVet::SolveBiCGStab() {
   // met, it is at round-off: converged
   constexpr Real cnt = 1.0e-10;
   const Real efl = e_floor;
-  auto conv = [&](const int s, const Real r2, const Real vm, const Real t) {
+  auto conv = [&](const int s, const Real r2, const Real vm, const Real t,
+                  const Real hm) {
     if (!(std::sqrt(r2) <= t) && !(mn && std::sqrt(r2) <= sqn*t && vm <= t)) {
       return false;
     }
     // (cone_residual: with the budget, the E row of a cell near the cone to below its
     // margin E_k - |F|/c, F = HrCellFlux's of E_k (ConeMargin, one state), so the
     // write-back's residual keeps F in the cone)
-    const bool cau = bud && cln_ccau && cln_fcell.extent_int(0) > nmb1;
     if (bud && !cau) return true;
+    if (cau && hm >= 0.0) return GlobalReduce(hm, true) <= 1.0;   // (formed in the pass)
     if (!bud) GhostFill(w, sx, 1, 0, 1);   // (X's ghosts: those of the last apply of X)
-    auto fc = cln_fcell;
-    const Real cl = c_light;
     Real a = 0.0;
     const int dj = pmy_pack->pmesh->multi_d, dk = pmy_pack->pmesh->three_d;
     // (a flat range; a max is order-independent)
@@ -792,9 +812,9 @@ int RadiationVet::SolveBiCGStab() {
     }, Kokkos::Max<Real>(a));
     return GlobalReduce(a, true) <= 1.0;
   };
-  if (conv(sr, rr, rmx, tol)) return 0;
+  if (conv(sr, rr, rmx, tol, rcm)) return 0;
   auto done = [&](const int it) {
-    return restart(it, true) && conv(sr, rr, rmx, 10.0*tol);
+    return restart(it, true) && conv(sr, rr, rmx, 10.0*tol, rcm);
   };
 
   const Real eps = std::numeric_limits<Real>::epsilon();
@@ -827,10 +847,11 @@ int RadiationVet::SolveBiCGStab() {
         w(m,ss+c,k,j,i) = 1.0*w(m,sr+c,k,j,i) + ma*w(m,sv+c,k,j,i);
         s0 += w(m,ss+c,k,j,i)*w(m,ss+c,k,j,i);
       }
-    }, gs);
+    }, gs, hs);
     const Real s2 = ds[0];
     smx = ds[2];
-    if (conv(ss, s2, smx, tol)) {
+    scm = ds[3];
+    if (conv(ss, s2, smx, tol, scm)) {
       axpby(sx, sx, 1.0, sy, alpha);
       if (done(it)) return it;
       continue;
@@ -849,11 +870,12 @@ int RadiationVet::SolveBiCGStab() {
         s0 += w(m,sr+c,k,j,i)*w(m,sr+c,k,j,i);
         s1 += w(m,sr0+c,k,j,i)*w(m,sr+c,k,j,i);
       }
-    }, gr);
+    }, gr, hr);
     rr = e[0];
     rho_new = e[1];
     rmx = e[2];
-    if (conv(sr, rr, rmx, tol) && done(it)) return it;
+    rcm = e[3];
+    if (conv(sr, rr, rmx, tol, rcm) && done(it)) return it;
     if (omega == 0.0 && !restart(it)) return -it;
   }
   cln_capr = {std::sqrt(rr), tol};   // (for the cap warning of PassSolve)
