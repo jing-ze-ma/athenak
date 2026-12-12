@@ -74,16 +74,18 @@ def read_bin(path):
         lx1 = sorted({int(lx[0]) for lx, _ in blk})
         nbr = [sum(1 for lx, _ in blk if lx[0] == r) for r in lx1]
         d3 = nx[2] > 1
-        out = {n: np.zeros((nx[2], nx[1], mb[0]*len(lx1))) for n in names}
+        # (the cubed sphere: a row's panels one after the other in the file, stacked
+        # along x3 as above)
+        npn = 6 if cub else 1
+        out = {n: np.zeros((npn*nx[2], nx[1], mb[0]*len(lx1))) for n in names}
         out['_rows'] = []
         for q, r in enumerate(lx1):
-            f = int(round((nbp*mb[0]//nx[0]//nbr[q])**(0.5 if d3 else 1.0)))
+            f = int(round((npn*nbp*mb[0]//nx[0]//nbr[q])**(0.5 if d3 else 1.0)))
             row = {'f': f, 'i0': q*mb[0]}
-            row.update({n: np.zeros((max(nx[2]//f, 1), nx[1]//f, mb[0])) for n in names})
-            for lx, a in blk:
-                if lx[0] != r:
-                    continue
-                o2, o3 = lx[1]*mb[1], lx[2]*mb[2]
+            row.update({n: np.zeros((npn*max(nx[2]//f, 1), nx[1]//f, mb[0]))
+                        for n in names})
+            for b, (lx, a) in enumerate([x for x in blk if x[0][0] == r]):
+                o2, o3 = lx[1]*mb[1], lx[2]*mb[2] + (b*npn//nbr[q])*max(nx[2]//f, 1)
                 for v, n in enumerate(names):
                     row[n][o3:o3 + mb[2], o2:o2 + mb[1]] = a[v]
             for n in names:
