@@ -532,16 +532,11 @@ void RadiationVet::WriteBack() {
         // from the gas's true eint, the stage start's deficit below 0 included
         const Real ei = x.w(m,CLW_EI,k,j,i), emin = fmax(ef, pgf*fmax(ei, 0.0));
         const Real need = emin - ei - (den - kg);
-        const Real take = fmin(need, e - fmax(efl, fcn));   // (E's beam kept)
         const Real vol = CellVolume(x, m, k, j, i);
-        const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
-        if (tk) {
-          den += take;
-          e -= take;
-          Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
-          SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
-        }
-        Real un = need - (tk ? take : 0.0);
+        // the chain (COORD / USER 12-13 (c)): the kinetic energy first under
+        // floor_from_ekin, as the inversion pays its tfloor raise; then E down to
+        // max(e_floor, |F|/c); then the column / the hand-on, below
+        Real un = need;
         if (ekp && un > 1.0e-12*emin) {   // (PDIVV (A): the kinetic energy, E fixed)
           Real q[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)}, dq[3];
           const Real pay = EkinFloorPay(esph, ecub, epnl(m), embs.d_view(m),
@@ -557,6 +552,15 @@ void RadiationVet::WriteBack() {
             Kokkos::atomic_add(&pc_(VET_POS_EKIN), 1.0);
             SlotAdd(psl, VET_POS_EKIN_DE, m, k, j, i, pay*vol);
           }
+        }
+        const Real take = fmin(un, e - fmax(efl, fcn));   // (E's beam kept)
+        const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
+        if (tk) {
+          den += take;
+          e -= take;
+          un -= take;
+          Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
+          SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
         }
         // implicit_pos_gas_cons: what E (and floor_from_ekin's kinetic energy) could not
         // cover, from the column (floor_pay = rad_column), below; else handed to the
