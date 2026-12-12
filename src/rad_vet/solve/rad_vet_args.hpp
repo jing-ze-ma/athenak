@@ -111,16 +111,17 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 }
 
 // CUDA blocks of 256 per SM per pass (register cap 65536/(256 mb): mb 3 = 80, 2 = 128,
-// 1 = 255 registers); 2 for the passes that spill at the default.  Build-time
-// overrides; a cap changes only register allocation and occupancy: bitwise
+// 1 = 255 registers); 2 for the passes that spill at the default; drag and the face
+// RHS 4 (64, faster on H200, c247).  Build-time overrides; a cap changes only
+// register allocation and occupancy: bitwise
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
 #endif
 #ifndef ATHENA_LB_DRAG
-#define ATHENA_LB_DRAG kSolveForMb
+#define ATHENA_LB_DRAG 4
 #endif
 #ifndef ATHENA_LB_RHSAF
-#define ATHENA_LB_RHSAF kSolveForMb
+#define ATHENA_LB_RHSAF 4
 #endif
 #ifndef ATHENA_LB_FS0
 #define ATHENA_LB_FS0 kSolveForMb
