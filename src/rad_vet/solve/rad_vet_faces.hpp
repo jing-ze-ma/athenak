@@ -1067,7 +1067,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)
                        : 0.0;
-    return -x.hin(m,k,j,0)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
+    return -x.hin(m,k,j,4)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
   }
   Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
   if (x.fsf && !x.hi && !x.wz) {

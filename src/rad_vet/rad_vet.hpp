@@ -792,6 +792,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   DvceArray5D<Real> cln_rl;     // the slots' moments g = M/J (CLN_J: J); build scratch
+  DvceArray4D<Real> cln_rhb;    // the swept set's x1 bath sums (m,k,j,c); build scratch
   DvceArray5D<Real> cln_rr;     // offsets g_{b-j} - g_b, J_{b-j}/J_b (< 0: none), K-1
   DvceArray5D<Real> cln_rpd;    // the pending Delta g_{b+1} - g_b, J_{b+1}/J_b
   bool cln_rpfree = false;      // its memory is scratch of the build (RayFaceSums)
@@ -1568,6 +1569,13 @@ class RadiationVet {
   Real RotAlignDt(const Real time, const Real dt);
   void ScTables(const Real alpha);
   void ScHalfSum();
+  void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h, const bool odd);
+  // the ring carries its sets' x1 bath sums (CLN_HB): an x1 Marshak face's incoming
+  // flux and pressure take the mixture's own (RingMoments), as a fixed set takes its own
+  bool RingHb() const {
+    return cln_ring && (vgd_slab != 1 || vet_ring_n > 0) &&
+           (ibc_x1min == VET_IBC_MARSHAK || ibc_x1max == VET_IBC_MARSHAK);
+  }
   // host part of the tables in persistent pinned buffers; the next rotation's tables
   // prefetched (host thread + upload into a second device set on vgd_tex)
   struct ScTabHost {
