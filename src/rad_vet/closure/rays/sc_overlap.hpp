@@ -111,14 +111,25 @@ struct ScOvK {
   DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
   DvceArray3D<int> na;
   DvceArray3D<Real> cf;
+  // (CUDA: the table is read once per sweep and is larger than L2, so its loads are
+  // streaming, evict-first: they leave the band, donors and planes in L2; same values)
+  template <typename T>
+  KOKKOS_INLINE_FUNCTION
+  static T Ld(const T &v) {
+#if defined(__CUDA_ARCH__)
+    return __ldcs(&v);
+#else
+    return v;
+#endif
+  }
   KOKKOS_INLINE_FUNCTION
   Real Sum(const int c) const {
     Real x = 0.0;
-    const int e1 = st(c+1);
-    for (int e = st(c); e < e1; ++e) {
-      const int o = of(e);
-      x += w(e,0)*q(o,0);
-      x += w(e,1)*q(o,1) + w(e,2)*q(o,2);
+    const int e1 = Ld(st(c+1));
+    for (int e = Ld(st(c)); e < e1; ++e) {
+      const int o = Ld(of(e));
+      x += Ld(w(e,0))*q(o,0);
+      x += Ld(w(e,1))*q(o,1) + Ld(w(e,2))*q(o,2);
     }
     return x;
   }
