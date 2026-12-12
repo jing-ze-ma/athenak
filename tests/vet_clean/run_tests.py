@@ -183,11 +183,10 @@ def t_layer_sc6(c):
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
-    cubed sphere (overlap foot); sp_pol 2:1 layers with the poles (corners foot).
-    light, cover: CLEAN FOOT's worst light per (shell, direction) and the donors not read
-    in full (overlap cases); ranks: sp_lat, cs_x1b, cs_lay 1 | 4 ranks bitwise; restart:
-    the same 8 against 4 + 4; fatal: overlap on sp poles with 2:1 layers stops the run
-    naming it."""
+    cubed sphere, sp_pol 2:1 layers with the poles (overlap foot).  light, cover: CLEAN
+    FOOT's worst light per (shell, direction) and the donors not read in full; ranks:
+    sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same 8 against
+    4 + 4."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
     ov = dict(v, **{'rad_vet/ray_foot': 'overlap', 'rad_vet/vet_gd_rotate_dt': 0})
     lat = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
@@ -206,7 +205,7 @@ def t_layer_sc6(c):
                        'mesh/nx3': 32, 'meshblock/nx2': 8, 'meshblock/nx3': 8})
     cases = (('sp', 'sp_lat', dict(ov, **lat)), ('sp', 'sp_iso', dict(ov, **iso)),
              ('sp', 'sp_x1b', dict(ov, **x1b)), ('cs', 'cs_x1b', dict(ov, **cx1b)),
-             ('cs', 'cs_lay', dict(ov, **clay)), ('sp', 'sp_pol', dict(v, **pol)))
+             ('cs', 'cs_lay', dict(ov, **clay)), ('sp', 'sp_pol', dict(ov, **pol)))
     out, logs = {}, []
     for g, n, o in cases:
         d = c.run('shell_%s.athinput' % g, n, o)
@@ -217,7 +216,7 @@ def t_layer_sc6(c):
     out['light'] = max(float(a) for q in x for a in q) if x else 1.0
     out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
     rk = []
-    for g, n, o in cases[0], cases[3], cases[4]:
+    for g, n, o in cases[0], cases[3], cases[4], cases[5]:
         a = os.path.join(c.dir, n)
         rk.append(vett.compare_dirs(a, c.run('shell_%s.athinput' % g, n + '_np4', o,
                                               ranks=4))[1])
@@ -230,15 +229,47 @@ def t_layer_sc6(c):
               restart=os.path.relpath(rst, b))
         out[n + '_restart'] = vett.compare_dirs(a, b, last_only=True)[1]
     out['ranks'] = max(rk)
-    fat = 0
-    for g, n, o, key in (('sp', 'f_pol', dict(ov, **pol), 'x1 layers on wedges only'),):
-        try:
-            c.run('shell_%s.athinput' % g, n, dict(o, **{'time/nlim': 1}))
-        except RuntimeError:
-            log = open(os.path.join(c.dir, n, 'run.log')).read()
-            fat += int('FATAL' in log and key in log)
-    out['fatal'] = fat
     out['warnings'] = sum(vett.warnings(q) for q in logs)
+    return out
+
+
+def t_layer_phi(c):
+    """the new SC foot and C6 keep the phi mirror across 2:1 layer interfaces on a wedge
+    (periodic theta): light streams out from a bath of E = 1 at x1min to one of 1e-3 at
+    x1max, 2 cycles; per shell L3 = sum F3 r sin(theta) dV / sum E r dV is 0 by symmetry.
+    l3_212: layer_f 2:1:2 (coarse -> fine and fine -> coarse interfaces), l3_bsg: the bsg
+    layout (2:1:2, layer_rows 1:2:1, column order); ranks: bsg 1 | 4 ranks bitwise."""
+    o = dict(C6, **{'rad_vet/ray_foot': 'overlap', 'rad_vet/vet_gd_rotate_dt': 0,
+                    'rad_vet/implicit_ebath_x1max': 1e-3, 'mesh/use_polar_boundary': 'false',
+                    'mesh/x1min': 1.0, 'mesh/x1max': 4.0, 'mesh/nx1': 48,
+                    'mesh/x2min': 0.5*np.pi - 0.4, 'mesh/x2max': 0.5*np.pi + 0.4,
+                    'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/nx2': 32,
+                    'mesh/nx3': 32, 'mesh/x3max': np.pi/3.0, 'meshblock/nx1': 16,
+                    'meshblock/nx2': 8, 'meshblock/nx3': 8, 'mesh/layout_tile_x1': 16,
+                    'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
+                    'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
+                    'rad_vet/vet_gd_gl_stagger': 'true', 'mesh/layer_f': '2:1:2',
+                    'mesh/layer_x1': '2.0:3.0', 'time/nlim': 2})
+    bsg = dict(o, **{'mesh/x1max': 5.0, 'mesh/nx1': 64, 'mesh/layer_rows': '1:2:1',
+                     'mesh/layer_x1': '2.3:3.9', 'mesh/layer_order': 'column'})
+    out, ds = {}, []
+    for n, q in (('212', o), ('bsg', bsg)):
+        d = c.run('bath_uniform.athinput', n, q)
+        a = {}
+        for ext, x in vett.read_blocks(vett.bins(d, 'vet')[-1]):
+            n2, n1 = x['vet_e'].shape[1:]
+            r1, t1 = np.linspace(ext[0], ext[1], n1 + 1), np.linspace(ext[2], ext[3], n2 + 1)
+            r, s = 0.5*(r1[1:] + r1[:-1]), np.sin(0.5*(t1[1:] + t1[:-1]))[None, :, None]
+            dv = ((r1[1:]**3 - r1[:-1]**3)*r)[None, None, :]*(np.cos(t1[:-1]) -
+                                                              np.cos(t1[1:]))[None, :, None]
+            for i in range(n1):
+                b = a.setdefault(round(r[i], 9), np.zeros(2))
+                b += [(x['vet_f3']*s*dv)[:, :, i].sum(), (x['vet_e']*dv)[:, :, i].sum()]
+        out['l3_' + n] = max(abs(b[0])/b[1] for b in a.values())
+        ds.append(d)
+    out['ranks'] = vett.compare_dirs(ds[1], c.run('bath_uniform.athinput', 'bsg_np4', bsg,
+                                                  ranks=4))[1]
+    out['warnings'] = warn(*ds)
     return out
 
 
@@ -1959,7 +1990,8 @@ def t_ray_foot(c):
     the walls: every cell and direction; any: radii at equal steps (a lattice of tables),
     one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
     light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
-    (in uniform) between the two baths; fatal: theta walls stop with an error."""
+    (in uniform) between the two baths; walls_mirror, _vacuum, _extrap: theta walls of each
+    kind, the worst light per (shell, direction); walls_dE, _dM: the mirror's books."""
     o = FOOT
     shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
                        'problem/r0': 1.5, 'time/nlim': 8})
@@ -1994,13 +2026,16 @@ def t_ray_foot(c):
                                 open(os.path.join(a, 'run.log')).read()).group(1))
     am = am_budget(a, 'sp')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    try:
-        c.run('shell_sp.athinput', 'walls', dict(shell, **{'mesh/ix2_bc': 'reflect',
-                                                         'mesh/ox2_bc': 'reflect'}))
-        out['fatal_walls'] = 0
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'walls', 'run.log')).read()
-        out['fatal_walls'] = int('FATAL' in log and 'ray_foot = overlap' in log)
+    for w in ('mirror', 'vacuum', 'extrap'):
+        d = c.run('shell_sp.athinput', 'walls_' + w, dict(shell, **{
+            'mesh/ix2_bc': 'reflect', 'mesh/ox2_bc': 'reflect',
+            'rad_vet/vet_gd_theta_wall': w}))
+        x = re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+)',
+                       open(os.path.join(d, 'run.log')).read())
+        out['walls_' + w] = max(float(a) for q in x for a in q) if x else 1.0
+        out['warnings'] += warn(d)
+    am = am_budget(os.path.join(c.dir, 'walls_mirror'), 'sp')
+    out.update(walls_dE=am['dE'], walls_dM=am['dM'])
     return out
 
 
@@ -3930,6 +3965,7 @@ TESTS = [  # name, function, in --quick
     ('conservation_cs', t_conservation_cs, True),
     ('layer_lz', t_layer_lz, False),
     ('layer_sc6', t_layer_sc6, False),
+    ('layer_phi', t_layer_phi, False),
     ('conservation_lz', t_conservation_lz, False),
     ('floorcap_spin', t_floorcap_spin, False),
     ('mpi_ranks', t_mpi_ranks, False),

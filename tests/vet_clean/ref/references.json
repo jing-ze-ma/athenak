@@ -32,10 +32,15 @@
   }
  },
  "layer_sc6": {
-  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), the unsupported overlap cases FATAL (SMRSC 12-12)",
+  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), sp 2:1 layers with the poles (SMRSC2-SP) (SMRSC 12-12)",
   "max": {"sp_lat_dE": 1e-13, "sp_lat_dM": 1e-13, "sp_lat_dLz_gr": 1e-13, "sp_iso_dE": 1e-13, "sp_iso_dM": 1e-13, "sp_iso_dLz_gr": 1e-13, "sp_x1b_dE": 1e-13, "sp_x1b_dM": 1e-13, "sp_x1b_dLz_gr": 1e-13, "cs_x1b_dE": 1e-13, "cs_x1b_dM": 1e-13, "cs_x1b_dLz_gr": 1e-13, "cs_lay_dE": 1e-13, "cs_lay_dM": 1e-13, "cs_lay_dLz_gr": 1e-13, "sp_pol_dE": 1e-13, "sp_pol_dM": 1e-13, "sp_pol_dLz_gr": 1e-13, "light": 1e-13},
   "equal": {"cover": 0, "ranks": 0.0, "sp_lat_restart": 0.0, "cs_x1b_restart": 0.0,
-            "cs_lay_restart": 0.0, "fatal": 1, "warnings": 0}
+            "cs_lay_restart": 0.0, "sp_pol_restart": 0.0, "warnings": 0}
+ },
+ "layer_phi": {
+  "_about": "new SC foot (overlap) + C6 keep the phi mirror across 2:1 layer interfaces on a wedge: streaming bath, per shell L3 = 0 by symmetry, 2:1:2 and the bsg layout, 1 | 4 ranks bitwise (SMRSC2-SP 12-12)",
+  "max": {"l3_212": 1e-14, "l3_bsg": 1e-14},
+  "equal": {"ranks": 0.0, "warnings": 0}
  },
  "mpi_ranks": {
   "equal": {
@@ -719,10 +724,12 @@
   "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
  },
  "ray_foot": {
-  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, unsupported meshes stop",
-  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12},
+  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum, extrap)",
+  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12,
+          "walls_mirror": 1e-13, "walls_vacuum": 1e-13, "walls_extrap": 1e-13,
+          "walls_dE": 1e-12, "walls_dM": 1e-12},
   "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
-            "any": 0.0, "poles": 0.0, "fatal_walls": 1, "warnings": 0}
+            "any": 0.0, "poles": 0.0, "warnings": 0}
  },
  "ray_foot_layers": {
   "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
