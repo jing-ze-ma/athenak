@@ -1103,7 +1103,7 @@ void CounterKeep::Cycle(Mesh *pm) {
   std::printf("CLEAN FALLBACK cycle %d: pos_gas %.0f (from E %.3e) e_floor %.0f (from "
               "gas %.3e, column %.3e) ffct_left %.0f auto_be %d floorcap v %.0f T %.0f "
               "c2p_dfloor %.0f (mass %.3e) c2p_efloor %.3e floor_pay %.3e (unpaid %.3e) "
-              "wb_guard %.0f (floor %.0f) cone_pay %.0f (from the column %.3e) "
+              "wb_guard %.0f (floor %.0f) cone_pay %.0f (E kept %.3e) "
               "eos_raise %.0f\n", pm->ncycle, d[0], d[1], d[2], d[3], d[4], fl, abe,
               d[5], d[6], d[7], d[8], d[11], d[9], d[10], d[12], d[13], d[14], d[15],
               d[16]);
