@@ -116,14 +116,15 @@ int ScOvNb(const int z, const int k, const int j, const int e, int &kk, int &jj)
   return 2*(K % 2) + J % 2;
 }
 
-//! limited slopes along j, k of v: the cell, k -+ 1, j -+ 1 (on: all on its branch)
+//! limited slopes along j, k of v: the cell, k -+ 1, j -+ 1 (on: all on its branch); gj:
+//! the row's width over its neighbours' centres' distance (stretched theta; else 1/2)
 KOKKOS_INLINE_FUNCTION
-void ScOvSlope(const Real v[5], const bool on, Real &sj, Real &sk) {
+void ScOvSlope(const Real v[5], const bool on, Real &sj, Real &sk, const Real gj = 0.5) {
   sj = sk = 0.0;
   if (!on) {return;}
   const Real u = v[0];
   sk = 0.5*(v[2] - v[1]);
-  sj = 0.5*(v[4] - v[3]);
+  sj = gj*(v[4] - v[3]);
   const Real hi = fmax(u, fmax(fmax(v[1], v[2]), fmax(v[3], v[4]))) - u;
   const Real lo = u - fmin(u, fmin(fmin(v[1], v[2]), fmin(v[3], v[4])));
   // (2^-50 below the bound: no round-off below zero)
@@ -239,6 +240,9 @@ struct ScOverlap {
   std::vector<int> fl;                    // (interface): the level below it
   DvceArray1D<int> lz[2];                 // (donor): 2 ScOvNb's z + (has slopes)
   DvceArray2D<Real> v5;                   // (donor, 0..4): it and its neighbours
+  DvceArray1D<Real> gj;                   // stretched theta: ScOvSlope's gj by global
+                                          // row + gj0 (empty: uniform)
+  int gj0 = 0;
   void Layers(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
               const int is, const std::vector<int> &sh, const int nc);
   double Lattice(const std::vector<double> &r, const int n1, const double dth,

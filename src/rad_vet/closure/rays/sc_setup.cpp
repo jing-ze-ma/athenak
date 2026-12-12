@@ -165,9 +165,10 @@ void RadiationVet::ScInit() {
       ScFatal("not available on a stretched theta / the full sphere:" +
               bad);
     }
-    // with vet_gd_band_global the compact halo is the keep-tested global-band exchange
-    // (ScGbHaloC); otherwise the dense halo (the slot keep test assumes uniform theta)
-    if (vgd_hcomp > 0 && !vgd_gband) {
+    // with vet_gd_band_global or the overlap foot on a stretched wedge (the raw band,
+    // below) the compact halo is the keep-tested global-band exchange (ScGbHaloC, the
+    // true rows); otherwise the dense halo (the slot keep test assumes uniform theta)
+    if (vgd_hcomp > 0 && !vgd_gband && !(vgd_foot && !vgd_pol && pm->three_d)) {
       if (global_variable::my_rank == 0) {
         std::cout << "<rad_vet> vet_gd: vet_gd_halo_compact = " << vgd_hcomp
                   << " -> 0 (the dense per-shell slot halo; the compact keep test is "
@@ -275,7 +276,8 @@ void RadiationVet::ScInit() {
               "VET_VGD_SHELL_PREFETCH 1 or 2");
     }
     if (vgd_slab != 1) {vgd_xr = 3;}
-    vgd_raw = vgd_gband;   // (the poles: a donor is read at its owner)
+    // (the poles: a donor is read at its owner; a 3-D stretched wedge: the true rows)
+    vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d);
   }
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}

@@ -205,7 +205,10 @@ int64_t ScOvFull::End(const std::string &what) const {
 
 //----------------------------------------------------------------------------------------
 //! the lateral mesh by global index, on a wedge with w cells more on every side: sines
-//! and cosines of the corners (scaled to the facets') and of the centres
+//! and cosines of the corners (scaled to the facets') and of the centres.  fc: the theta
+//! faces of rows 0 .. c2 (stretched theta; empty: uniform from x2, dt), dt then the
+//! widest row: every corner on the face's direction, all on the one ellipsoid of the
+//! uniform grid's (a convex polyhedron, each facet outside the sphere)
 
 struct ScOvSph {
   int c2, c3, kc;        // cells along theta, phi; corners along phi (a sphere closes)
@@ -213,7 +216,8 @@ struct ScOvSph {
   DvceArray2D<Real> t, p;   // (row, 0..3): two corner factors, what doubles leave out;
                             // 4, 5 the centre's; 6: 1, or 0 for no cell of the sphere's
   ScOvSph(const double x2, const double x3, const double dt, const double dp,
-          const int n2, const int n3, const int w, const bool pol)
+          const int n2, const int n3, const int w, const bool pol,
+          const std::vector<double> &fc = {})
       : c2(n2 + 2*w), c3(n3 + 2*w), kc(c3 + (pol ? 0 : 1)), cell(dt*dp),
         t("vet_foot_th", c2 + 1, 7), p("vet_foot_ph", c3 + 1, 7) {
     using Ldb = long double;
@@ -230,12 +234,15 @@ struct ScOvSph {
     };
     auto th = Kokkos::create_mirror_view(t);
     auto ph = Kokkos::create_mirror_view(p);
+    const bool st = !fc.empty();
     for (int j = 0; j <= c2; ++j) {
-      const Ldb y = x2 + (j - w)*static_cast<Ldb>(dt);
+      const Ldb y = st ? fc[j] : (x2 + (j - w)*static_cast<Ldb>(dt));
+      const Ldb y1 = st ? fc[std::min(j + 1, c2)] : (y + dt), yc = st ? (0.5L*(y + y1))
+                                                                      : (y + ht);
       const Ldb sn = std::sin(y);   // (at a pole: one point)
       put(th, j, ((std::fabs(sn) < 1.0e-15L) ? 0.0L : sn)/(std::cos(ht)*std::cos(hp)),
-          std::cos(y)/std::cos(ht), std::sin(y + ht), std::cos(y + ht),
-          y > -1.0e-12L && y + dt < pi + 1.0e-12L);
+          std::cos(y)/std::cos(ht), std::sin(yc), std::cos(yc),
+          y > -1.0e-12L && y1 < pi + 1.0e-12L);
     }
     for (int k = 0; k <= c3; ++k) {
       const Ldb y = x3 + (k - w)*static_cast<Ldb>(dp);
@@ -298,6 +305,35 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
   g.Finish();
 }
 
+//! stretched theta: face q of the grid of lateral factor f (ScThetaFace), beyond the
+//! mesh's edges their periodic or mirror images (the rows a theta-periodic | walled
+//! wedge's band holds; over a pole the mirror rows)
+static double ScOvFace(const Mesh *pm, const int f, const int q) {
+  const int nr = pm->mesh_indcs.nx2/f;
+  if (q >= 0 && q <= nr) {return ScThetaFace(pm, f*q);}
+  if (pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic) {
+    const double p = ScOvFace(pm, f, nr) - ScOvFace(pm, f, 0);
+    return (q < 0) ? (ScOvFace(pm, f, q + nr) - p) : (ScOvFace(pm, f, q - nr) + p);
+  }
+  return (q < 0) ? (2.0*ScOvFace(pm, f, 0) - ScOvFace(pm, f, -q))
+                 : (2.0*ScOvFace(pm, f, nr) - ScOvFace(pm, f, 2*nr - q));
+}
+
+//! the lateral grid of factor f (n2 x n3 cells) with w cells more on every side
+static ScOvSph ScOvGrid(const Mesh *pm, const ScLG &G, const int f, const int n2,
+                        const int n3, const int w, const bool pol) {
+  if (!pm->use_grid_stretch_theta) {
+    return ScOvSph(G.x2a, G.x3a, G.dx2*f, G.dx3*f, n2, n3, w, pol);
+  }
+  std::vector<double> fc(n2 + 2*w + 1);
+  double dt = 0.0;
+  for (int j = 0; j <= n2 + 2*w; ++j) {
+    fc[j] = ScOvFace(pm, f, j - w);
+    if (j > 0) {dt = std::max(dt, fc[j] - fc[j-1]);}
+  }
+  return ScOvSph(G.x2a, G.x3a, dt, G.dx3*f, n2, n3, w, pol, fc);
+}
+
 //! \fn void ScOvBeyond
 //! \brief for the check alone: what pass p's readers up to x2, x3 cells beyond a wedge of
 //! N2 x N3 cells (f finest cells wide) would take from its donors, as if the mesh went
@@ -305,14 +341,14 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
 //! moments nx, nt apart; a rank's share of the n directions dh
 
 template <class V>
-void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int wb, const int N2,
-                const int N3, const int f, const int fu, const int p, const int x2,
-                const int x3, const double lam, double *gx, const int64_t nx, double *gt,
-                const int64_t nt) {
+void ScOvBeyond(const Mesh *pm, const ScLG &G, const double dtx, const V &dh, const int n,
+                const int wb, const int N2, const int N3, const int f, const int fu,
+                const int p, const int x2, const int x3, const double lam, double *gx,
+                const int64_t nx, double *gt, const int64_t nt) {
   const int w = (wb + std::max(x2, x3) + 1)/2*2, wu = w*f/fu;   // (bands of equal width)
   const int M2 = N2*f/fu, M3 = N3*f/fu, C2 = N2 + 2*w, U2 = M2 + 2*wu;
-  const ScOvSph H(G.x2a, G.x3a, G.dx2*f, G.dx3*f, N2, N3, w, false);
-  const ScOvSph U(G.x2a, G.x3a, G.dx2*fu, G.dx3*fu, M2, M3, wu, false);
+  const ScOvSph H = ScOvGrid(pm, G, f, N2, N3, w, false);
+  const ScOvSph U = ScOvGrid(pm, G, fu, M2, M3, wu, false);
   const int nc = C2*(N3 + 2*w), na = std::max(nc, U2*(M3 + 2*wu)), mu = M3*M2;
   DvceArray1D<int> rd("vet_foot_rd", nc), mp("vet_foot_mp", na);
   par_for("vet_foot_ring", DevExeSpace(), 0, na - 1, KOKKOS_LAMBDA(const int c) {
@@ -327,7 +363,7 @@ void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int wb, const int
   ScOvBuild b(1, nc, 1, na);
   // (donors over a pole or past the band's end are missing.  The outline of the shell
   // before: facets with their centre at the edge, so corners and chords this far inside)
-  b.rim = 1.0 - 0.5*fu*fu*(G.dx2*G.dx2 + G.dx3*G.dx3);
+  b.rim = 1.0 - 0.5*fu*fu*(dtx*dtx + G.dx3*G.dx3);
   b.Tables({0}, {lam});
   const Real l2 = p ? lam*lam : 1.0/(lam*lam);
   for (int d = global_variable::my_rank; d < n; d += global_variable::nranks) {
@@ -404,11 +440,10 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
-  if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) ||
-      nx3 == 1 || !vgd_lg.on ||
+  if ((vgd_pol && !pol) || nx3 == 1 || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
-    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, "
-            "layout_invariant, exact halo lists");
+    ScFatal("ray_foot = overlap: 3-D wedges or the whole sphere, layout_invariant, "
+            "exact halo lists");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
                                                  pmy_pack->pcoord->x1v);
@@ -444,7 +479,32 @@ void RadiationVet::ScOvTable() {
   Mesh *pm = pmy_pack->pmesh;
   std::vector<int> lf(vgd_nb1);
   for (int lv = 0; lv < vgd_nb1; ++lv) {lf[lv] = pm->LayF(lv);}
-  T.Ratios(r, lev, n1, is, x1h.extent_int(1), vgd_lg.dx2, lf, sh, nc1);
+  // the rows' narrowest, widest width and the mesh's theta edges (stretched: the faces)
+  double dtn = G.dx2, dtx = G.dx2, te[2] = {G.x2a, G.x2a + N2*G.dx2};
+  if (pm->use_grid_stretch_theta) {
+    dtn = 1.0e300;
+    dtx = 0.0;
+    for (int j = 0; j < N2; ++j) {
+      const double d = ScThetaFace(pm, j + 1) - ScThetaFace(pm, j);
+      dtn = std::min(dtn, d);
+      dtx = std::max(dtx, d);
+    }
+    te[0] = ScThetaFace(pm, 0);
+    te[1] = ScThetaFace(pm, N2);
+    // the slopes' row factors (ScOvSlope) over the band's rows and their neighbours
+    T.gj0 = wb + 1;
+    Kokkos::realloc(T.gj, N2 + 2*T.gj0);
+    auto gh = Kokkos::create_mirror_view(T.gj);
+    auto cn = [&](const int J) {
+      return 0.5*(ScOvFace(pm, 1, J) + ScOvFace(pm, 1, J + 1));
+    };
+    for (int J = 1 - T.gj0; J < N2 + T.gj0 - 1; ++J) {
+      gh(J + T.gj0) = (ScOvFace(pm, 1, J + 1) - ScOvFace(pm, 1, J))/
+                      (cn(J + 1) - cn(J - 1));
+    }
+    Kokkos::deep_copy(T.gj, gh);
+  }
+  T.Ratios(r, lev, n1, is, x1h.extent_int(1), dtn, lf, sh, nc1);
   const int nt = T.nt = static_cast<int>(T.lam.size());
   for (int lv = 0; lv < vgd_nb1 - 1; ++lv) {
     if (lf[lv] != lf[lv+1]) {T.fl.push_back(lv);}
@@ -480,7 +540,7 @@ void RadiationVet::ScOvTable() {
   std::vector<int> wf;
   for (const int f : gf) {
     wf.push_back(pol ? 0 : wb*gf.back()/f);
-    H.emplace_back(G.x2a, G.x3a, G.dx2*f, G.dx3*f, N2/f, N3/f, wf.back(), pol);
+    H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol));
   }
   std::vector<DvceArray1D<int>> mp;
   for (int l = 0; l < ncl; ++l) {
@@ -739,7 +799,7 @@ void RadiationVet::ScOvTable() {
   // reads across the wedge's walls (other directions); ok: all of it.  With the readers
   // beyond the walls, which the mesh doesn't have, every donor must be taken in full
   const int nh = N3*N2*n, ng = 2*nh;
-  const double smin = std::min(std::sin(G.x2a), std::sin(G.x2a + N2*G.dx2));
+  const double smin = std::min(std::sin(te[0]), std::sin(te[1]));
   Kokkos::realloc(T.cv, ng);
   auto cv_ = T.cv;
   auto wl_ = vgd_wall;
@@ -818,7 +878,7 @@ void RadiationVet::ScOvTable() {
     }
     auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ag);
     std::vector<double> area(ah.data(), ah.data() + ng);
-    const double cell = G.dx2*G.dx3*SQR(std::min(lf[lr[0]], lf[lr[1]]));
+    const double cell = dtx*G.dx3*SQR(std::min(lf[lr[0]], lf[lr[1]]));
     ScOvFull(cell).Add(got, area, none, ok[(q < 0) ? low(lu) : (vgd_nb1 + q)]);
     if (global_variable::my_rank != 0) {std::fill(got.begin(), got.end(), 0.0);}
     for (int p = 0; p < 2 && T.lam[a] > 1.0 && !pol; ++p) {
@@ -826,11 +886,11 @@ void RadiationVet::ScOvTable() {
       // phi: at the donors' latitudes; + 2: half a reader, half a donor (2 readers wide);
       // fl: how far the flat cells' corners, a reader's and a donor's, lie in the sphere
       const int f = lf[lr[p]], fm = std::max(f, lf[ld[p]]);
-      const double fl = 0.25*fm*fm*(G.dx2*G.dx2 + G.dx3*G.dx3);
+      const double fl = 0.25*fm*fm*(dtx*dtx + G.dx3*G.dx3);
       const double an = (1 + p)*std::acos((1.0 - fl)/T.lam[a]), sa = std::sin(an)/smin;
       const double a3 = (an < 0.5*M_PI && sa < 1.0) ? std::asin(sa) : M_PI;
-      ScOvBeyond(G, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p,
-                 static_cast<int>(std::ceil(an/(f*G.dx2))) + 2,
+      ScOvBeyond(pm, G, dtx, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p,
+                 static_cast<int>(std::ceil(an/(f*dtn))) + 2,
                  static_cast<int>(std::ceil(a3/(f*G.dx3))) + 2, T.lam[a],
                  got.data() + p*nh, ng, got.data(), ng);
     }
@@ -964,6 +1024,10 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   const int lu = gh ? (inw ? (lv + 1) : (lv - 1)) : lv;
   const bool xi = (!inw && pmy_pack->pmesh->LayF(lu) != pmy_pack->pmesh->LayF(lv));
   // the donors' intensities and limited slopes: the same values on every layout
+  auto gj_ = T.gj;
+  const int gj0 = T.gj0;
+  const bool sth = (gj_.size() > 0);
+  const ScLG lgs = vgd_lg;
   Kokkos::parallel_for("vet_foot_slope",
   ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
@@ -990,7 +1054,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       }
     }
     q_(c,0) = v[0];
-    ScOvSlope(v, sl, q_(c,1), q_(c,2));
+    ScOvSlope(v, sl, q_(c,1), q_(c,2), sth ? gj_(lgs.o(m,0) + j - wb + gj0) : 0.5);
   });
   if (!T.check) {return;}
   auto mr_ = vgd_mrt;
