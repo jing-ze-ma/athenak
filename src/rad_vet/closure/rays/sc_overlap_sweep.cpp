@@ -319,7 +319,15 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
                     ScOvReader(), vgd_mrt.c};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
+#if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)
+  // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
+  // same arithmetic, only occupancy and spills change: bitwise)
+  Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
+      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
+          vgd_cur, c0, c1), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
+#else
   Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, c0, c1), s);
+#endif
   return edge;
 }
 
