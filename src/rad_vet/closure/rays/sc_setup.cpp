@@ -116,9 +116,10 @@ void RadiationVet::ScInit() {
   // is filled by its own exact copies (compact lists, see ScCsSweep); no walls
   vgd_csg = pm->use_cubed_sphere;
   // <mesh>/layout_invariant: the sweep's (theta, phi) from the global index
-  // (rays/sc_band.hpp); a uniform single-level sp mesh
+  // (rays/sc_band.hpp); a uniform single-level sp mesh. ray_foot = overlap on sp: always
+  // (its table places every block by its global origin)
   vgd_lg.on = false;
-  if (!vgd_csg && pm->layout_invariant) {
+  if (!vgd_csg && (pm->layout_invariant || (vgd_foot && vgd_slab != 1))) {
     vgd_lg.on = true;
     vgd_lg.x2a = pm->mesh_size.x2min;
     vgd_lg.dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/pm->mesh_indcs.nx2;
@@ -129,8 +130,8 @@ void RadiationVet::ScInit() {
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const auto &ll = pm->lloc_eachmb[pmy_pack->gids + m];
       if (ll.level != pm->root_level) {
-        ScFatal("layout_invariant: the global vet_gd geometry needs a single-level "
-                "mesh");
+        ScFatal("layout_invariant / ray_foot = overlap: the global vet_gd geometry "
+                "needs a single-level mesh");
       }
       vgd_lg.oh(m,0) = static_cast<int>(ll.lx2)*pm->mb_indcs.nx2;
       vgd_lg.oh(m,1) = static_cast<int>(ll.lx3)*pm->mb_indcs.nx3;
