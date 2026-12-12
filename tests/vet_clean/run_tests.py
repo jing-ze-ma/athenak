@@ -234,6 +234,31 @@ def t_layer_sc6(c):
     return out
 
 
+def t_rot_bath_rst(c):
+    """the rotating set (EMA ring) with an x1 Marshak end (RingHb's bath sums live: on
+    reflect ends they are off, and fbf590347's restart check passed vacuously): sp, cs,
+    feet corners and overlap, 4 ranks, 8 cycles straight against 4 + 4 through a restart
+    (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
+    o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
+         'time/nlim': 8}
+    g4 = {'sp': {'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16},
+          'cs': {'meshblock/nx1': 8, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8}}
+    out = {}
+    for g in ('sp', 'cs'):
+        for f in ('corners', 'overlap'):
+            n, q = '%s_%s' % (g, f), dict(o, **g4[g], **{'rad_vet/ray_foot': f})
+            a = c.run('shell_%s.athinput' % g, n, q, ranks=4)
+            b = c.run('shell_%s.athinput' % g, n + '_r', dict(q, **{
+                'time/nlim': 4, 'output9/file_type': 'rst', 'output9/dcycle': 4}), ranks=4)
+            rst = sorted(vett.glob_rst(b))[-1]
+            for x in vett.bins(b) + vett.hsts(b):
+                os.remove(x)
+            c.run('shell_%s.athinput' % g, n + '_r', {'time/nlim': 8},
+                  restart=os.path.relpath(rst, b), ranks=4)
+            out[n] = vett.compare_dirs(a, b, last_only=True)[1]
+    return out
+
+
 def t_rst_fail(c):
     """a restart file that cannot be written stops the run (rule 12; PRODLAND3 saw runs go
     on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' every rst
@@ -4034,6 +4059,7 @@ TESTS = [  # name, function, in --quick
     ('order_time', t_order_time, True),
     ('order_thick', t_order_thick, False),
     ('rst_fail', t_rst_fail, True),
+    ('rot_bath_rst', t_rot_bath_rst, False),
     ('order_stiff', t_order_stiff, False),
     ('order_space', t_order_space, False),
     ('order_mhd', t_order_mhd, False),

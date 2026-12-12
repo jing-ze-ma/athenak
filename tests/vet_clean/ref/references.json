@@ -342,6 +342,7 @@
  "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); on the recipe (closure_c1_line = false) EXPECTED FAIL until that O(dt) is fixed (FLUXCPP R6.1: 1.41/1.24/1.12/1.06); bounds not loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.7, "order2_E": 1.9, "order2_F": 1.9},
   "near": {"err_E": [2.060e-05, 0.05], "err_F": [4.478e-05, 0.05], "err_T": [4.384e-06, 0.05]}},
+ "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, corners/overlap, 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_corners": 0, "sp_overlap": 0, "cs_corners": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, /dev/full) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_thick": {"_about": "deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays): EXPECTED FAIL today, thick order 1 (1.02/0.91/0.94/0.98; owners FLUXCPP/OVLAYOUT, R9.2); bounds as order_time, never loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order2_E": 1.9, "order2_F": 1.9}},
