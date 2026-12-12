@@ -829,7 +829,8 @@ void RadiationVet::HrBooks(const int phase) {
 //! and |d| <= c as FaceBracket's: at E = J the face is F_ray + theta (F_v^n - F_ray^n),
 //! the TD6 dti target, where b = 1; both thick b = 0; thin|thick b = s = chi_s E/(chi_s E
 //! + kP a T^4) of the thick cell (E of the old vector, T of the iterate; 0/0: 1).  One
-//! sweep per stage (the trunk's closure of pass 1): d is degree 0 in the rays' amplitude
+//! sweep per stage (the trunk's closure of pass 1): d is degree 0 in the rays' amplitude.
+//! nda_one: no optical-depth classes, every face the both-thin form (w_t, tilted ranges)
 
 void RadiationVet::NdaFaces() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -844,7 +845,7 @@ void RadiationVet::NdaFaces() {
   const bool osc = vscat;
   const Real rmn = cln_raymin;
   const bool fn = cln_ndafn;   // (a stage start: keep F_ray^n)
-  const bool wc = cln_wcone;
+  const bool wc = cln_wcone, one = cln_ndaone;
   GhostFill(cln_w, CLW_T, 1, 0, 1);   // (the thick cell's T across MeshBlock faces)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -860,13 +861,14 @@ void RadiationVet::NdaFaces() {
       const int kl = k - dk, jl = j - dj, il = i - di;
       const Real d = CellFaceDistance(xs, dir, m, k, j, i);
       const Real tl = xs.op(m,VET_OP_T,kl,jl,il)*d, tr = xs.op(m,VET_OP_T,k,j,i)*d;
-      const bool th = tl < 1.0 && tr < 1.0;   // (both thin: the kinetic half-range face)
+      // (both thin, or nda_one: every face, the kinetic half-range face tilted to F_ray)
+      const bool th = one || (tl < 1.0 && tr < 1.0);
       const Real wt = fc(m,CLF_W,k,j,i);   // (the trunk's blend weight w = S(C1))
       fc(m,CLF_W,k,j,i) = (th || (tl >= 1.0 && tr >= 1.0)) ? wt : 0.0;   // (both thick: w)
       if (wc) nb(m,NDA_W,k,j,i) = fc(m,CLF_W,k,j,i);   // (nda_wcone: NdaWcone's base)
       fc(m,CLF_HP,k,j,i) = fmin(fmax(fc(m,CLF_HP,k,j,i), 0.0), 1.0);
       fc(m,CLF_HM,k,j,i) = fmax(fmin(fc(m,CLF_HM,k,j,i), 0.0), -1.0);
-      const bool tk = tl >= 1.0 && tr >= 1.0;   // (both thick: F_ray only for F^n)
+      const bool tk = !one && tl >= 1.0 && tr >= 1.0;   // (both thick: F_ray for F^n)
       if (tk && !fn) return;
       const Real fy = xs.c*BracketFace(xs, dir, m, k, j, i);   // (as FaceBracket)
       if (fn) nb(m,NDA_FN,k,j,i) = fy;

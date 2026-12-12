@@ -697,6 +697,7 @@ class RadiationVet {
   bool cln_nda = false;         // face_closure = nda (NdaFaces)
   DvceArray5D<Real> cln_nda3[3];   // nda: the faces' drift, cone flag, F_ray^n
   bool cln_wcone = false;       // nda_wcone: the cone's least kinetic blend weight
+  bool cln_ndaone = false;      // nda_one: every face in the both-thin form (NdaFaces)
   bool cln_ndafn = false;       //   the next drift keeps the rays' face flux as F^n
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;

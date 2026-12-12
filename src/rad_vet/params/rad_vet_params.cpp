@@ -589,6 +589,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // nda_wcone: the least blend weight towards the kinetic half range that keeps a face
     // in the cone (NdaWcone)
     cln_wcone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_wcone",true);
+    // nda_one: one face form, no optical-depth classes: every inner face the trunk's w
+    // with the half ranges tilted to the rays' face flux (NdaFaces' both-thin form)
+    cln_ndaone = cln_nda && pin->GetOrAddBoolean("rad_vet","nda_one",false);
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
