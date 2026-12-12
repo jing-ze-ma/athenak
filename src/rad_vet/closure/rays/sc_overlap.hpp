@@ -14,6 +14,7 @@
 #include "athena.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
 
 namespace radvet {
 //! where a donor's cell or neighbour (kk, jj) of block m is read: at (b, k, j).  ScOvFoot
@@ -44,7 +45,9 @@ struct ScOvBand {
 };
 
 //! the intensity of direction d at band cell (kk, jj) of block m's shell s as the sweep's
-//! rd0 reads it (the band copy holds the wall map already, the raw one does not)
+//! rd0 reads it (the band copy holds the wall map already, the raw one does not); a
+//! theta ghost beyond a physical theta wall as the corners' rdq: vacuum (flag 3) none,
+//! extrap (4) the edge row on the ghost's branch, mirror (2) the mirror row (ScMirRow)
 struct ScOvRd {
   ScOvBand bd;
   RadiationVet::ScIView vi;
@@ -52,18 +55,47 @@ struct ScOvRd {
   decltype(RadiationVet::vgd_m3) m3;
   decltype(RadiationVet::vgd_w3) w3;
   bool wint;
+  decltype(RadiationVet::ScMrTab::c) mr;
+  //! f(at, direction, weight) for every band value that the read takes
+  template <class F> KOKKOS_INLINE_FUNCTION
+  void Reads(const int m, const int d, const int kk, const int jj, const F &f) const {
+    const int w = bd.wl(m,kk,jj), wb = bd.wb, nx2 = bd.nx2;
+    const bool hi = (jj >= wb + nx2), th = (jj < wb || hi) && w >= 2;
+    if (th && w == 3) {return;}
+    if (th && w == 4) {
+      const int je = hi ? (wb + nx2 - 1) : wb;
+      if ((mr(m,kk,je,d) == 0) == (mr(m,kk,jj,d) == 0)) {
+        One(m, d, kk, je, 1.0, f);
+        return;
+      }
+    }
+    if (th && w == 2) {
+      const int jm = ScMirRow(hi ? (jj - wb - nx2) : (wb - 1 - jj), hi, wb, nx2);
+      for (int t = 0; t < (wint ? 3 : 1); ++t) {   // (the ghost's specular map)
+        One(m, wint ? m3(m,kk,jj,d,t) : mp(m,kk,jj,d), kk, jm,
+            wint ? w3(m,kk,jj,d,t) : 1.0, f);
+      }
+      return;
+    }
+    One(m, d, kk, jj, 1.0, f);
+  }
+  template <class F> KOKKOS_INLINE_FUNCTION
+  void One(const int m, const int d, const int kk, const int jj, const Real x,
+           const F &f) const {
+    const ScOvAt a = bd(m, kk, jj);
+    for (int z = 0; z < ((a.wall && wint) ? 3 : 1); ++z) {
+      f(a, !a.wall ? d : (wint ? m3(m,kk,jj,d,z) : mp(m,kk,jj,d)),
+        (a.wall && wint) ? x*w3(m,kk,jj,d,z) : x);
+    }
+  }
   KOKKOS_INLINE_FUNCTION
   Real operator()(const int m, const int d, const int kk, const int jj,
                   const int s) const {
-    const ScOvAt a = bd(m, kk, jj);
-    if (a.wall && wint) {
-      Real v = 0.0;
-      for (int z = 0; z < 3; ++z) {
-        v += w3(m,kk,jj,d,z)*vi(a.b,m3(m,kk,jj,d,z),a.k,a.j,s);
-      }
-      return v;
-    }
-    return vi(a.b,a.wall ? mp(m,kk,jj,d) : d,a.k,a.j,s);
+    Real v = 0.0;
+    Reads(m, d, kk, jj, [&](const ScOvAt &a, const int q, const Real x) {
+      v += x*vi(a.b,q,a.k,a.j,s);
+    });
+    return v;
   }
 };
 

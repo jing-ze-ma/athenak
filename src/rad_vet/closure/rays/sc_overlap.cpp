@@ -403,8 +403,8 @@ void RadiationVet::ScOvTable() {
   T.check = (cln_verbose > 1);
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
-  if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) || vgd_thmir ||
-      vgd_thvac > 0 || (vgd_x1lay && pol) || nx3 == 1 || !vgd_lg.on ||
+  if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) ||
+      (vgd_x1lay && pol) || nx3 == 1 || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
     ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, x1 "
             "layers on wedges only, layout_invariant, exact halo lists");
@@ -839,12 +839,11 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
   auto mc_ = T.mc;
   auto mk_ = vgd_hx_mk;
   auto oc_ = vgd_hxb_oc;
-  auto mp_ = vgd_map;
-  auto m3_ = vgd_m3;
   auto lcv_ = vgd_lcv;
   auto lz_ = T.lz[p];
-  const bool rw = (so < 0), wint = vgd_wint;
-  const ScOvBand bd{vgd_own, vgd_hloc, vgd_wall, rw, wb, nx2, nx3};
+  const bool rw = (so < 0);
+  ScOvRd rd = ScOvReader();
+  rd.bd.raw = rw;
   const int lr = ir - indcs.is, d0 = t ? T.nd[p][0] : 0, nd = T.nd[p][t];
   const int na = T.nd[p][0] - T.nl[p];
   DvceArray1D<int> us("vet_foot_us", nd);   // (the donors that the shell's rows read)
@@ -873,16 +872,14 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
       for (int f = 0; f < 5; ++f) {
         int kk = k + ((f == 1) ? -1 : (f == 2)), jj = j + ((f == 3) ? -1 : (f == 4));
         if (o >= na && t == 0) {ScOvNb(lz_(o-na)/2, k, j, f, kk, jj);}
-        const ScOvAt a = bd(m, kk, jj);
-        if (!a.sent) {continue;}
-        for (int y = 0; y < ((a.wall && wint) ? 3 : 1); ++y) {
-          const int dq = !a.wall ? d : (wint ? m3_(m,kk,jj,d,y) : mp_(m,kk,jj,d));
-          mk_(((m*n + dq)*c3 + kk)*c2 + jj) = stamp;
-        }
-        if (!rw && (jj < wb - ws || jj >= wb + nx2 + ws || kk < wb - ws ||
-                    kk >= wb + nx3 + ws)) {
-          Kokkos::atomic_add(&oc_(so), 1);
-        }
+        rd.Reads(m, d, kk, jj, [&](const ScOvAt &a, const int dq, const Real) {
+          if (!a.sent) {return;}
+          mk_(((m*n + dq)*c3 + a.k)*c2 + a.j) = stamp;
+          if (!rw && (a.j < wb - ws || a.j >= wb + nx2 + ws || a.k < wb - ws ||
+                      a.k >= wb + nx3 + ws)) {
+            Kokkos::atomic_add(&oc_(so), 1);
+          }
+        });
       }
     });
   }
@@ -895,7 +892,7 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
 ScOvRd RadiationVet::ScOvReader() const {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   return {{vgd_own, vgd_hloc, vgd_wall, vgd_raw, vgd_w, indcs.nx2, indcs.nx3}, vgd_i,
-          vgd_map, vgd_m3, vgd_w3, vgd_wint};
+          vgd_map, vgd_m3, vgd_w3, vgd_wint, vgd_mrt.c};
 }
 
 //----------------------------------------------------------------------------------------
