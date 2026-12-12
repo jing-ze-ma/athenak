@@ -361,13 +361,36 @@ void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int wb, const int
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::ScOvKept
+//! \brief is the table of the set in vgd_dir (its angle) at hand: current or kept? The
+//! ring sweeps up to three sets per build (the build's own, the live b, b + 1), so the
+//! last three angles' tables are kept; false: vgd_ov is free for a new one
+
+bool RadiationVet::ScOvKept() {
+  if (vgd_ov != nullptr && vgd_ov->alpha == g_vgd_tab_alpha) {return true;}
+  if (vgd_ov != nullptr) {vgd_ovc.push_back(vgd_ov);}
+  vgd_ov = nullptr;
+  for (auto t = vgd_ovc.begin(); t != vgd_ovc.end(); ++t) {
+    if ((*t)->alpha == g_vgd_tab_alpha) {
+      vgd_ov = *t;
+      vgd_ovc.erase(t);
+      return true;
+    }
+  }
+  if (vgd_ovc.size() >= 3) {   // (the oldest goes: two kept + the new one)
+    delete vgd_ovc.front();
+    vgd_ovc.erase(vgd_ovc.begin());
+  }
+  return false;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvTable
 //! \brief the table of this rank's readers, once per set (before the exact halo lists):
-//! a rotating set's new angle makes its own (the ring's other set keeps its, ScXfTables)
+//! a rotating set's new angle makes its own (the last angles' tables kept, ScOvKept)
 
 void RadiationVet::ScOvTable() {
-  if (vgd_ov != nullptr && vgd_ov->alpha == g_vgd_tab_alpha) {return;}
-  delete vgd_ov;
+  if (ScOvKept()) {return;}
   vgd_ov = new ScOverlap;
   ScOverlap &T = *vgd_ov;
   T.alpha = g_vgd_tab_alpha;

@@ -1533,9 +1533,12 @@ class RadiationVet {
   // ray_foot = overlap: the rays' upwind intensity from the table of exact cell overlaps
   // with limited slopes (false: corners)
   bool vgd_foot = false;
-  // (a rotating set: the table of the set's angle; the ring's other set keeps its own)
-  ScOverlap *vgd_ov = nullptr, *vgd_ov_xb = nullptr;
+  // (a rotating set: the table of the set's angle; the last angles' tables are kept,
+  // ScOvKept)
+  ScOverlap *vgd_ov = nullptr;
+  std::vector<ScOverlap *> vgd_ovc;
   int vgd_ov_n = 0;   // tables made (the first one's report lines)
+  bool ScOvKept();
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)

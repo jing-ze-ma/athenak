@@ -308,6 +308,10 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
 
 void RadiationVet::ScCsOvTable() {
   if (vgd_ov != nullptr && vgd_ov->alpha == g_vgd_tab_alpha) {return;}
+  if (ScOvKept()) {   // (a kept table: vgd_mr may be the set's fresh ScTables one)
+    ScCsOvBranch();
+    return;
+  }
   Kokkos::Timer tbuild;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w, N = vgd_csn;
@@ -317,7 +321,6 @@ void RadiationVet::ScCsOvTable() {
     ScCsFatal("ray_foot = overlap: no 2:1 x1 layer interface (several MeshBlocks along "
               "x1 of one lateral grid are fine)");
   }
-  delete vgd_ov;
   vgd_ov = new ScOverlap;
   ScOverlap &T = *vgd_ov;
   T.alpha = g_vgd_tab_alpha;

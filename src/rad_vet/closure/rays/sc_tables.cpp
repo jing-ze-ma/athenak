@@ -656,7 +656,6 @@ void RadiationVet::ScXfTables(const Real alpha) {
     // (own per-set slots)
     if (!vgd_csg) {std::swap(vgd_hxe, vgd_hxe_alt);}
     ScGbSwap();
-    std::swap(vgd_ov, vgd_ov_xb);   // (ray_foot = overlap: each set its table)
     // the set's intensities and shell lists go with it (keyed caches)
     if (vgd_xff) {
       std::swap(vgd_i, vgd_i_xb);

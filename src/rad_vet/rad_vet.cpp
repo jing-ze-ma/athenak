@@ -222,7 +222,7 @@ void RadiationVet::SetX2FaceFlux(const DvceArray3D<Real> &flo,
 RadiationVet::~RadiationVet() {
   if (marena_bound) {ScratchHook() = nullptr;}   // ScratchCarve's provider
   delete vgd_ov;
-  delete vgd_ov_xb;
+  for (auto *t : vgd_ovc) {delete t;}
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
     (void)cudaDeviceSynchronize();
