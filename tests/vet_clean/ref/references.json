@@ -31,6 +31,12 @@
    "cs_flat_dLz_gr": 1e-13
   }
  },
+ "layer_sc6": {
+  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, the unsupported overlap cases FATAL (SMRSC 12-12)",
+  "max": {"sp_lat_dE": 1e-13, "sp_lat_dM": 1e-13, "sp_lat_dLz_gr": 1e-13, "sp_iso_dE": 1e-13, "sp_iso_dM": 1e-13, "sp_iso_dLz_gr": 1e-13, "sp_x1b_dE": 1e-13, "sp_x1b_dM": 1e-13, "sp_x1b_dLz_gr": 1e-13, "cs_x1b_dE": 1e-13, "cs_x1b_dM": 1e-13, "cs_x1b_dLz_gr": 1e-13, "cs_lay_dE": 1e-13, "cs_lay_dM": 1e-13, "cs_lay_dLz_gr": 1e-13, "sp_pol_dE": 1e-13, "sp_pol_dM": 1e-13, "sp_pol_dLz_gr": 1e-13, "light": 1e-13},
+  "equal": {"cover": 0, "ranks": 0.0, "sp_lat_restart": 0.0, "cs_x1b_restart": 0.0,
+            "fatal": 2, "warnings": 0}
+ },
  "mpi_ranks": {
   "equal": {
    "maxdiff_sp": 0.0,
