@@ -314,14 +314,15 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     }
     ToHydroFrame(x, m, k, j, i, fn, true);
     // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
-    // sx = 1/(c dl), dl its x1 width, alongside chi_T/c:
+    // sx = 1/(c dl) of all its faces (CellThinW), alongside chi_T/c:
     //  F (q + chi_T/c + w sx) = q F^n + (1-w) (ae - div Pi) + w (chi_T/c + sx) T,
     // T = c E g: a static state's F at any dt (WB); w = 1: F = T.  ae: chi_T a E/c and
     // the beta term, not in w's part: the rays' lab flux T holds them)
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
-    const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
+    Real sx;
+    const Real w = CellThinW(x, m, k, j, i, sx);
     // the L_z R V dF h dd that the thin share takes off a cell's F_phi goes to its ring
-    // (rg: N = R V dd dF, D = R V dd w R, w R) or, lz_return = star and chi_T dx1 <= 1,
+    // (rg: N = R V dd dF, D = R V dd w R, w R) or, lz_return = star and chi_T dl <= 1,
     // to all gas (lx); such a cell has w = dF = 0 in its ring
     const bool spin = str && ct <= sx;
     auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
@@ -336,7 +337,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
-    const Real w = CellThinW(x, m, k, j, i);
     Real pi[3][2][3];   // (each face's momentum flux once)
     for (int dir = 0; dir < x.nf && !sf; ++dir) {
       for (int s = 0; s < 2; ++s) {
@@ -362,8 +362,8 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
       x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
-      // (sph, slab: the thin share w of the rays' own flux factor times c E, the x1
-      // faces' mean w; its momentum is not exact (the thin-share exception);
+      // (sph, slab: the thin share w of the rays' own flux factor times c E, all
+      // faces' w (CellThinW); its momentum is not exact (the thin-share exception);
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);

@@ -639,23 +639,33 @@ static void CellMomentumChange(const SolveArgs &x, const int e, const int m, con
 
 //----------------------------------------------------------------------------------------
 //! \fn Real CellThinW
-//! \brief the thin share w of a cell's F rows, its x1 faces' mean; face_surface: an
-//! opaque cell's face to thin gas counts 1 - b (its force is the face pressures', HrPi)
+//! \brief the thin share w of a cell's F rows and its rate sx: every face f by its share
+//! d_f/D of the cell's divergence (DivW, D = sum d_f), w = sum d_f/D w_f, sx = D/(2 nf c)
+//! (1/(c dx) on a cube); face_surface: an opaque cell's face to thin gas counts 1 - b
+//! (its force is the face pressures', HrPi)
 
 KOKKOS_INLINE_FUNCTION
-Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i) {
-  if (!x.fsf) return 0.5*(x.fc[0](m,CLF_W,k,j,i) + x.fc[0](m,CLF_W,k,j,i+1));
-  Real w = 0.0;
-  for (int s = 0; s < 2; ++s) {
-    Real b = 0.0;
-    if (x.fc[0](m,CLF_W,k,j,i+s) > 0.0 && !IsBoundaryFace(x, 0, m, k, j, i+s)) {
-      int lt;
-      Real tg[4];
-      const Real bf = SurfaceShare(x, 0, m, k, j, i+s, lt, tg);
-      if (lt == s) b = bf;
-    }
-    w += 0.5*(1.0 - b)*x.fc[0](m,CLF_W,k,j,i+s);
+Real CellThinW(const SolveArgs &x, const int m, const int k, const int j, const int i,
+               Real &sx) {
+  Real d[3][2], dt = 0.0, w = 0.0;
+  for (int dir = 0; dir < x.nf; ++dir) {
+    for (int s = 0; s < 2; ++s) dt += (d[dir][s] = DivW(x, dir, m, k, j, i, s));
   }
+  for (int dir = 0; dir < x.nf; ++dir) {
+    for (int s = 0; s < 2; ++s) {
+      const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
+      const Real wf = x.fc[dir](m,CLF_W,kf,jf,iff);
+      Real b = 0.0;
+      if (x.fsf && wf > 0.0 && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
+        int lt;
+        Real tg[4];
+        const Real bf = SurfaceShare(x, dir, m, kf, jf, iff, lt, tg);
+        if (lt == s) b = bf;
+      }
+      w += d[dir][s]/dt*((1.0 - b)*wf);
+    }
+  }
+  sx = dt/(2.0*x.nf*x.c);
   return w;
 }
 
@@ -671,8 +681,8 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
                const int i) {
   if (!x.feedback) return 0.0;
   const Real q = 1.0/(x.c*x.c*x.h), ct = x.op(m,VET_OP_T,k,j,i)/x.c;
-  const Real w = CellThinW(x, m, k, j, i);
-  const Real sx = 1.0/(x.c*(x.geo ? x.x1f(m,i+1) - x.x1f(m,i) : 1.0/InvDx(x, 0, m)));
+  Real sx;
+  const Real w = CellThinW(x, m, k, j, i, sx);
   const Real ws = (w < 1.0) ? w*sx/(1.0 - w) : 0.0;
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + w*ct + ws)/(q + ct + ws) : 1.0);
 }
