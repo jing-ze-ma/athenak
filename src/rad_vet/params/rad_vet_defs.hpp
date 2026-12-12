@@ -276,7 +276,7 @@ constexpr int VET_CNT_NBRAK  = 4;   // cells for which no bracket [T_lo, T_hi] w
 constexpr int VET_NCNT = 5;
 
 // clamps that change a value silently, counted per stage solve (cln_ccnt, CLEAN CLAMP)
-constexpr int VET_CC_Y = 0;      // Doppler term's |y| cut to E_k (rhs)
+constexpr int VET_CC_Y = 0;      // sb's cut where the comoving E0 would go < 0 (rhs)
 constexpr int VET_CC_YR = 1;     // the same in the rays' E0 (VetRaySource)
 constexpr int VET_CC_H = 2;      // face h+ outside [0, 1] or h- outside [-1, 0]
 constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)

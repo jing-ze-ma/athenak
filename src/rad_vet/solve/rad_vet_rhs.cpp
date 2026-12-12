@@ -150,24 +150,24 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     Real eg = 0.0, wq = 0.0;
     bool gr = false;
     if (x.feedback) {
-      Real b2 = 0.0, ba = 0.0, by = 0.0, y2 = 0.0, fs[3];
+      Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
       // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
       for (int d = 0; d < 3; ++d) fs[d] = 2.0*x.fcell(m,d,k,j,i);
       for (int n = 0; n < 3; ++n) {
         const Real bt = x.w(m,CLW_BT+n,k,j,i);
         by += bt*0.5*fs[n]/x.c;   // (all three: a 2-D flow may turn)
-        y2 += SQR(0.5*fs[n]/x.c);
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
-      // y realisable, |y| <= E: E0 = E (1 + beta.a/c) - 2 beta.y >= (1 - beta)^2 E; the
-      // gas eint takes the same sb (CLW_EP): energy exact
+      // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >= 0:
+      // a cut only past that bound, |y| > E/(2 |beta|) (none at |y| ~ E, a free stream);
+      // the gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
-      if (y2 > SQR(ek)) {
-        by *= ek/std::sqrt(y2);
+      gm = 1.0 - 0.5*b2;
+      if (2.0*by > (gm + ba)*ek) {
+        by = 0.5*(gm + ba)*ek;
         ClampCount(x.ccnt, VET_CC_Y);
       }
-      gm = 1.0 - 0.5*b2;
       // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);

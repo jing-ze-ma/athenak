@@ -241,10 +241,9 @@ void RadiationVet::VetRaySource() {
                    iw_(m,VET_IW_F1+a,k,j,i);
         }
       }
-      Real bf = 0.0, f2 = 0.0, ba = 0.0, b[3] = {0.0, 0.0, 0.0};
+      Real bf = 0.0, ba = 0.0, b[3] = {0.0, 0.0, 0.0};
       for (int c = 0; c < 3; ++c) {
         bf += bv_(m,c,k,j,i)*fx[c]*ic;
-        f2 += fx[c]*fx[c]*ic*ic;
         // (b: beta in D's frame, sp the local basis, else Cartesian)
         for (int a = 0; a < 3; ++a) b[a] += (x.sph ? f[a][c] : (a == c))*bv_(m,c,k,j,i);
       }
@@ -252,11 +251,11 @@ void RadiationVet::VetRaySource() {
         ba += b[c]*b[c]*(dcl ? 1.0 : 4.0/3.0);
         for (int a = 0; a < 3 && dcl; ++a) ba += b[a]*b[c]*DiagD(x, a, c, m, k, j, i);
       }
-      // F realisable (|F| <= c E), as sb's: E0 >= (1 - beta)^2 E > 0 (no opacity: no
-      // emission, S stays E as the static rays')
+      // E0 >= 0, as sb's: a cut only past 2 beta.F/c > E (1 + beta.a/c) (none at |F| ~
+      // c E; no opacity: no emission, S stays E as the static rays')
       z += bf + ba;
-      if (f2 > e*e) {
-        bf *= e/sqrt(f2);
+      if (2.0*bf > (1.0 + ba)*e) {
+        bf = 0.5*(1.0 + ba)*e;
         ClampCount(x.ccnt, VET_CC_YR);
       }
       if (!opac_zero_) {e += ba*e - 2.0*bf;}
