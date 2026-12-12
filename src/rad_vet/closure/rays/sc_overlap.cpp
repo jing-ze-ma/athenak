@@ -157,7 +157,8 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
 //! rank's readers take, then, if given, the two moments of its slopes, which must cancel;
 //! area: the donor's own, 0 on a rank that doesn't know it and where there is no donor;
 //! in: the donors whose readers are all in got (empty: every one).  In full: to
-//! 1e-12 of the donor's own area, the moments to 1e-13 of cell; ok is cleared for the
+//! 1e-12 of the donor's own area or 1e-14 of cell (a grazing donor, area at round-off of
+//! the cell: no light to lose), the moments to 1e-13 of cell; ok is cleared for the
 //! others
 
 void ScOvFull::Add(std::vector<double> &got, std::vector<double> &area,
@@ -174,7 +175,8 @@ void ScOvFull::Add(std::vector<double> &got, std::vector<double> &area,
     double s = 0.0;
     for (size_t q = n + g; q < got.size(); q += n) {s = ScOvMax(s, fabs(got[q]));}
     const bool don = !(area[g] <= 0.0);   // (NaN: a donor, not in full)
-    const bool all = (don && e < 1.0e-12*area[g] && s <= 1.0e-13*cell);
+    const bool all = (don && (e < 1.0e-12*area[g] || e <= 1.0e-14*cell) &&
+                      s <= 1.0e-13*cell);
     nd += don;
     full += all;
     ok[g] = ok[g] && all;
