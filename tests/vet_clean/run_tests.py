@@ -2314,7 +2314,8 @@ def t_thin_share_moving(c):
 
 def t_ray_clamp(c):
     """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
-    lateral band: it must stop (a clamped read is fatal), with the fixed
+    lateral band: it must stop (a clamped read, or under ray_foot = overlap a donor
+    beyond the band, is fatal), with the fixed
     set, and with the rotating one through ring (its sweeps made no such check)."""
     o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2, 'rad_vet/advect_face': 'mean'}
     ring = {'rad_vet/vet_gd_rotate_dt': 0.5}
@@ -2325,7 +2326,8 @@ def t_ray_clamp(c):
             out['fatal_' + tag] = 0
         except RuntimeError:
             log = open(os.path.join(c.dir, tag, 'run.log')).read()
-            out['fatal_' + tag] = int('FATAL' in log and 'clamped lateral reads' in log)
+            out['fatal_' + tag] = int('FATAL' in log and (
+                'clamped lateral reads' in log or 'is beyond the band' in log))
     return out
 
 
@@ -2335,8 +2337,10 @@ def t_ray_cut_slab(c):
     (ring_fuse = false, nothing shared), against one whose stored cut is far above the
     wanted one (ray_cut_now: every build falls back to two sweeps, said once), and
     with a forced dt_retry at factor 1; ray_cut_wait = 0: the cut is the wanted one
-    at every build in all arms, and moves.  Dumps bitwise (maxdiff)."""
-    o = {'mesh/nx3': 16, 'meshblock/nx3': 8, 'rad_vet/vet_gd_rotate_dt': 1.0e4,
+    at every build in all arms, and moves.  Dumps bitwise (maxdiff).  ray_foot = corners:
+    the overlap foot has no fused sweep (it says so and sweeps twice)."""
+    o = {'rad_vet/ray_foot': 'corners', 'mesh/nx3': 16, 'meshblock/nx3': 8,
+         'rad_vet/vet_gd_rotate_dt': 1.0e4,
          'rad_vet/ring_fuse': 'true', 'rad_vet/ray_cut_wait': 0,
          'rad_vet/verbose': 1, 'time/dt_retry': 'true', 'time/nlim': 3,
          'output9/file_type': 'rst', 'output9/dcycle': 3}
@@ -2350,7 +2354,7 @@ def t_ray_cut_slab(c):
             os.symlink(STAR_DATA, os.path.join(c.dir, tag, 'star3d_data'))
         d = c.run('star_small.athinput', 'first', o, ranks=2)
         rst = os.path.abspath(sorted(vett.glob_rst(d))[-1])
-        go, r = {'time/nlim': 8, 'output9/dcycle': 5}, {}
+        go, r = {'time/nlim': 8, 'output9/dcycle': 5, 'rad_vet/ray_foot': 'corners'}, {}
         for tag, q in arms:
             r[tag] = c.run('', tag, dict(go, **q), restart=rst, ranks=2)
     finally:
@@ -3761,7 +3765,9 @@ def t_star_cs_ring(c):
     return dict(maxdiff_r3=vett.compare_dirs(r[6], r[3], last_only=True)[1],
                 warnings=sum(vett.warnings(x) for x in log),
                 arena=min(x.count('of solver and hydro scratch over') for x in log),
-                fused=int(all(float(re.search(r'fused builds (\S+),', x).group(1)) > 0
+                # (the overlap foot has no fused sweep: it must say so)
+                fused=int(all('ring_fuse: not taken' in x or
+                              float(re.search(r'fused builds (\S+),', x).group(1)) > 0
                               for x in log)))
 
 
