@@ -106,12 +106,12 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FloorGasCap
-//! \brief caps |v| and T_gas of near-floor gas (rho < fcap_rho) after the implicit
-//! solve, on the conserved state of the active cells (FluidRefresh follows).
-//! The cap acts where the gas holds a negligible share of the energy, which would else
-//! set the CFL dt (hot, fast floor pockets). T <= T_rad mimics Compton equilibration.
-//! The clipped kinetic and excess internal energy go to E_rad (energy conserved per
-//! cell); momentum is removed. floorcap_lz_spin: the whole velocity is capped and the
+//! \brief caps |v| of near-floor gas (rho < fcap_rho) after the implicit solve, on the
+//! conserved state of the active cells (FluidRefresh follows): fast floor pockets would
+//! else set the CFL dt.  No T cap: the implicit exchange holds T_gas at its own
+//! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell (n_t
+//! stays 0).  The clipped kinetic energy goes to E_rad (energy conserved per cell);
+//! momentum is removed. floorcap_lz_spin: the whole velocity is capped and the
 //! L_z X it removes goes to the gas at or above floorcap_rho as one rigid rotation
 //! dOmega = X/I, I = sum rho V R^2 (SumCells), its KE paid from E_rad: L_z and E exact.
 
@@ -125,13 +125,8 @@ void RadiationVet::FloorGasCap() {
   auto u0_ = u0;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
-  auto eos = fl.eos;
-  const bool etg = fl.use_etotgrav, mh = fl.mhd;
-  auto phicc = fl.phicc0;
-  auto em_ = emag0;   // (<mhd>: |B|^2/2 of the field of this gas, EmagBuild)
   auto cnt_ = fcap_cnt;
   const Real rc = fcap_rho, vc = fcap_v;
-  const Real ar = arad;
   const bool flz = fcap_lz, sph = pmy_pack->pmesh->use_spherical_polar;
   auto mbs = pmy_pack->pmb->mb_size;
   const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
@@ -196,8 +191,7 @@ void RadiationVet::FloorGasCap() {
       SlotAdd(sl, 5, m, k, j, i, -w*r*wv);
       return;
     }
-    Real ekin = 0.5*msq/dd;
-    const Real egrv = etg ? (dd*phicc(m,k,j,i)) : 0.0;
+    const Real ekin = 0.5*msq/dd;
     Real etot = uh(m,IEN,k,j,i);
     Real erad = u0_(m,VET_E,k,j,i);
     if (vc > 0.0 && msq > SQR(vc*dd) && flz && !spn) {
@@ -210,7 +204,6 @@ void RadiationVet::FloorGasCap() {
       m2 = fs*(m2 - pf*f[1]) + pf*f[1];
       m3 = fs*(m3 - pf*f[2]) + pf*f[2];
       uh(m,IM1,k,j,i) = m1; uh(m,IM2,k,j,i) = m2; uh(m,IM3,k,j,i) = m3;
-      ekin = ek;
       etot -= dke;
       erad += dke;
       SlotAdd(sl, 0, m, k, j, i, 1.0);
@@ -225,28 +218,10 @@ void RadiationVet::FloorGasCap() {
       SlotAdd(sl, 5, m, k, j, i, (1.0 - fs)*LzArm(x, m, k, j, i)*p[2]*wv);
       m1 *= fs; m2 *= fs; m3 *= fs;
       uh(m,IM1,k,j,i) = m1; uh(m,IM2,k,j,i) = m2; uh(m,IM3,k,j,i) = m3;
-      ekin -= dke;
       etot -= dke;
       erad += dke;
       SlotAdd(sl, 0, m, k, j, i, 1.0);
       SlotAdd(sl, 2, m, k, j, i, dke*wv);
-    }
-    const Real eg = etot - ekin - egrv - (mh ? em_(m,k,j,i) : 0.0);
-    if (eg > 0.0) {
-      const Real tg = eos.Temperature(dd, eg);
-      const Real trad = sqrt(sqrt(fmax(erad, 0.0)/ar));
-      // not below the EOS floor: the C2P would raise e_int back and create energy
-      const Real tcap = fmax(trad, eos.tfloor);
-      if (tg > tcap) {
-        const Real enew = eos.EnergyFromTemperature(dd, tcap);
-        const Real de = eg - enew;
-        if (de > 0.0) {
-          etot -= de;
-          erad += de;
-          SlotAdd(sl, 1, m, k, j, i, 1.0);
-          SlotAdd(sl, 3, m, k, j, i, de*wv);
-        }
-      }
     }
     uh(m,IEN,k,j,i) = etot;
     u0_(m,VET_E,k,j,i) = erad;
