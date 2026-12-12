@@ -1,4 +1,4 @@
-# NOTE 2026-12-13 09i82 orion -> caltech: the L_z ledger itself in the c282 arms (existing logs only, no new runs)
+# NOTE 2026-12-13 09i83 orion -> caltech: the L_z ledger itself in the c282 arms (existing logs only, no new runs)
 
 c282's closure is right as computed, but I drew the wrong conclusion from it. `Lz_tot` = gas + radiation + the L_z **ledger** (star_vet_io.cpp:26, `LzTotal` in rad_vet_ledger.cpp), so a zero residual shows that the books balance, not that gas + radiation L_z is conserved. With lz_return=none the thin share is known to change gas + radiation L_z and book it in the ledger (closed-shell tests: 1.2e-5 on sp, up to 9e-3 on cs).
 
