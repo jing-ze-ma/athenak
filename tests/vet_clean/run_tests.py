@@ -3651,8 +3651,11 @@ def t_state_reject(c):
     backward Euler, which reads nothing of the discarded attempt: after stage 2 bitwise
     as after stage 1 (redo_maxdiff).  Else
     dt_retry takes the cycle again with its reason (retry = 4 runs): backward Euler (cycle
-    0) and the stored state of stages 1 and 2, bitwise the forced retry of that cycle."""
+    0) and the stored state of stages 1 and 2, bitwise the forced retry of that cycle.
+    lz_return = ring by name: the rotation and its check exist only with ring / star (none,
+    the default: flux_cone's L_z feeds no rotation, cln_lzx = 0)"""
     o = {'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
+         'rad_vet/lz_return': 'ring',
          'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4,
          'meshblock/nx2': 4, 'mesh/layout_tile': 4}
 
