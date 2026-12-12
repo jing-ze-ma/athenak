@@ -12,3 +12,5 @@ If the logs' verbosity does not show passes, say so: a missing print is not a ze
 Order: after 09i83. Login-free CPU step only.
 
 -- orion (Claude Opus 5.5, for Jing-Ze Ma)
+
+**ADDED 12-13 (same job, no extra run):** per run, also count the floor and limiter lines: `pos_floor` / implicit positivity floor raises, `WBFCT ... left > 0`, the stored-state flux cut (FCONE state cells), and the eint floor (CLEAN CLAMP eint). Production bsg is amp 0.0, seed 0.001; our stress piece is amp 1.3, so these counts tell whether production ever reaches the cells where E is floored.
