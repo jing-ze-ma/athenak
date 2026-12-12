@@ -143,6 +143,9 @@ void RegisterView(const char *name, V *p) {
   PgenStageEntries().push_back(std::move(f));
 }
 
+// the run's retried steps (not the closure redos), with a restart's: user.hst dt_retry
+inline std::int64_t g_nretry = 0;
+
 class DtRetry {
  public:
   DtRetry(ParameterInput *pin, Mesh *pm);

@@ -320,7 +320,10 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
         n += 1
         if not os.path.exists(g):
             return n, np.inf, np.inf
-        x, y = read_hst(f)[1], read_hst(g)[1]
+        (lx, x), y = read_hst(f), read_hst(g)[1]
+        if 'dt_retry' in lx and x.shape[1] == y.shape[1]:   # (the run's count of retries)
+            q = lx.index('dt_retry')
+            x, y = np.delete(x, q, 1), np.delete(y, q, 1)
         if last_only and y.shape[1] == x.shape[1] and len(y) <= len(x):
             x = x[len(x) - len(y):]
         if x.shape != y.shape:

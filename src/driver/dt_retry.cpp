@@ -546,6 +546,9 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   if (pin->DoesParameterExist("time", "dt_retry_ngood_now")) {
     ngood_ = pin->GetInteger("time", "dt_retry_ngood_now");
   }
+  if (pin->DoesParameterExist("time", "dt_retry_count")) {
+    g_nretry = pin->GetInteger("time", "dt_retry_count");
+  }
   pk->pradvet->dtr_on = true;
   if (global_variable::my_rank == 0) {
     std::cout << "<time> dt_retry on: fac " << fac_ << " max " << maxcut_ << " ngood "
@@ -780,7 +783,14 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
               << " resid=";
     if (std::isfinite(res)) {std::cout << res;} else {std::cout << "nonfinite";}
     std::cout << " cut " << ncut_ << std::endl;
+    // (a step that failed; forced (9) is the test key's own, printed above)
+    if (why != 9) {
+      std::printf("CLEAN WARNING cycle %d: dt_retry takes the step again at dt %.6e (was "
+                  "%.6e) for %s\n", pm->ncycle, dtn, dto,
+                  whys[std::min(std::max(why, 0), 12)]);
+    }
   }
+  g_nretry += (why != 10);
   (void) pd;
   return true;
 }
@@ -815,6 +825,7 @@ void DtRetry::AfterNewDt(Mesh *pm, ParameterInput *pin) {
     pin->SetReal("time", "dt_retry_cap", pm->dt_cap);
     pin->SetInteger("time", "dt_retry_ngood_now", ngood_);
   }
+  if (g_nretry > 0) pin->SetInteger("time", "dt_retry_count", static_cast<int>(g_nretry));
 }
 
 //----------------------------------------------------------------------------------------
