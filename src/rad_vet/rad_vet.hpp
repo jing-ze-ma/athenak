@@ -1546,6 +1546,7 @@ class RadiationVet {
   void ScCsOvTable();
   void ScCsOvBranch();
   void ScCsOvFoot(const bool inw, const int i, const int iu);
+  void ScCsOvHand(const bool inw, const int ig);
   void ScOvHand(const bool inw, const int ig);
   ScOvRd ScOvReader() const;
   void ScOvMark(const int p, const int t, const int ir, const int stamp, const int ws,

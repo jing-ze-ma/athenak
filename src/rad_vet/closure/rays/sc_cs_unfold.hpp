@@ -43,11 +43,12 @@ bool ScCsUnfold(const CM &cm, const int pp, const int p, const int q, const int 
 }
 
 // the inverse: position (A, T) of panel p's unfolded lattice (one coordinate beyond its
-// edge at most) -> the global cell (panel q, xi index a, eta index t)
+// edge at most) -> the global cell (panel q, xi index a, eta index t) (cm rows po + p:
+// a layered row's)
 template <class CM, class NB>
 static KOKKOS_INLINE_FUNCTION
 void ScCsFold(const CM &cm, const NB &nb, const int p, const int A, const int T,
-              const int n, int &q, int &a, int &t) {
+              const int n, int &q, int &a, int &t, const int po = 0) {
   const int s = (A < 0) ? 0 : ((A >= n) ? 1 : ((T < 0) ? 2 : ((T >= n) ? 3 : -1)));
   if (s < 0) {
     q = p;
@@ -56,10 +57,10 @@ void ScCsFold(const CM &cm, const NB &nb, const int p, const int A, const int T,
     return;
   }
   q = nb(p, s);
-  const int x = A - cm(p,q,3), y = T - cm(p,q,6);
-  const int det = cm(p,q,1)*cm(p,q,5) - cm(p,q,2)*cm(p,q,4);
-  a = (cm(p,q,5)*x - cm(p,q,2)*y)/det;
-  t = (cm(p,q,1)*y - cm(p,q,4)*x)/det;
+  const int r = po + p, x = A - cm(r,q,3), y = T - cm(r,q,6);
+  const int det = cm(r,q,1)*cm(r,q,5) - cm(r,q,2)*cm(r,q,4);
+  a = (cm(r,q,5)*x - cm(r,q,2)*y)/det;
+  t = (cm(r,q,1)*y - cm(r,q,4)*x)/det;
 }
 
 // the global cells around unit vector x on a mesh of nc x nc cells per panel (h = the

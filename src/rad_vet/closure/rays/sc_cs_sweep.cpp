@@ -321,7 +321,13 @@ void RadiationVet::ScCsSweep() {
       const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
       vgd_hlv = lv;
-      if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
+      if (nst > 1 && q == 0 && qq > 0) {
+        if (ovt_) {
+          ScCsOvHand(inw, inw ? (ie + 1) : (is - 1));
+        } else {
+          ScX1Hand(!inw);
+        }
+      }
       const int i = is + l;
       if (rga) {
         // this shell's wide slab: inward from scratch, outward with its interior and
