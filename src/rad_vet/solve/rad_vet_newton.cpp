@@ -814,14 +814,16 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   p.nit = SolveBiCGStab();
   // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
   // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
-  // the cells light crosses in dt, the cap does not; at most newton_maxit restarts
+  // the cells light crosses in dt, the cap does not; at most newton_maxit restarts.
+  // Either way the cap is reported (once per solve), never silent
+  if (p.nit == -cln_maxit && p.ncap++ == 0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
+                "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d %s)\n",
+                pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit, cln_capr[0],
+                cln_capr[1], cln_maxnl - 1, p.iterate ? "passes" : "restarts");
+  }
   for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
-    if (p.ncap++ == 0 && global_variable::my_rank == 0) {
-      std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
-                  "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d "
-                  "restarts)\n", pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit,
-                  cln_capr[0], cln_capr[1], cln_maxnl - 1);
-    }
+    p.ncap += (r > 1);   // (the first: above)
     n = SolveBiCGStab();
     p.nit = (n < 0) ? n - r*cln_maxit : n + r*cln_maxit;
   }
