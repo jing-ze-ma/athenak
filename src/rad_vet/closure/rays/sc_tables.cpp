@@ -30,6 +30,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 
 namespace radvet {
 
@@ -573,7 +574,8 @@ void RadiationVet::ScTables(const Real alpha) {
   if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
   Kokkos::deep_copy(vgd_dir, H.dir);
   if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
-  if (vgd_csg && vgd_ov != nullptr) {ScCsOvBranch();}   // (ScInit may run again)
+  // (ScInit may run again; another set's table: its own at the sweep, ScCsOvTable)
+  if (vgd_csg && vgd_ov != nullptr && vgd_ov->alpha == alpha) {ScCsOvBranch();}
   ScMrUp(vgd_mrt, DevExeSpace());
   if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
   Kokkos::deep_copy(vgd_wall, H.w);
@@ -654,6 +656,7 @@ void RadiationVet::ScXfTables(const Real alpha) {
     // (own per-set slots)
     if (!vgd_csg) {std::swap(vgd_hxe, vgd_hxe_alt);}
     ScGbSwap();
+    std::swap(vgd_ov, vgd_ov_xb);   // (ray_foot = overlap: each set its table)
     // the set's intensities and shell lists go with it (keyed caches)
     if (vgd_xff) {
       std::swap(vgd_i, vgd_i_xb);

@@ -303,22 +303,25 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScCsOvTable
-//! \brief the table of this rank's readers, once (before the compact lists); vgd_mr takes
-//! the branch of the projected areas
+//! \brief the table of this rank's readers, once per set (before the compact lists, as
+//! ScOvTable); vgd_mr takes the branch of the projected areas
 
 void RadiationVet::ScCsOvTable() {
-  if (vgd_ov != nullptr) {return;}
+  if (vgd_ov != nullptr && vgd_ov->alpha == g_vgd_tab_alpha) {return;}
   Kokkos::Timer tbuild;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w, N = vgd_csn;
   const int nmb = pmy_pack->nmb_thispack, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   const int nkj = nx3*nx2, nc1 = nmb*nkj*n, ng = 6*N*N;
-  if (vgd_x1lay || ScRotOn()) {
-    ScCsFatal("ray_foot = overlap: fixed directions (vet_gd_rotate_dt = 0), no 2:1 x1 "
-              "layer interface (several MeshBlocks along x1 of one lateral grid are fine)");
+  if (vgd_x1lay) {
+    ScCsFatal("ray_foot = overlap: no 2:1 x1 layer interface (several MeshBlocks along "
+              "x1 of one lateral grid are fine)");
   }
+  delete vgd_ov;
   vgd_ov = new ScOverlap;
   ScOverlap &T = *vgd_ov;
+  T.alpha = g_vgd_tab_alpha;
+  const bool say = (global_variable::my_rank == 0) && (vgd_ov_n++ == 0);
   T.check = (cln_verbose > 1);
   // (several MeshBlocks along x1: the radii of every level, each block's rows its own,
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable)
@@ -452,7 +455,7 @@ void RadiationVet::ScCsOvTable() {
     }
   }
   T.H.assign(2*nl*n1*2*n, 0.0);
-  if (global_variable::my_rank == 0) {
+  if (say) {
     const double nr = tab[0].rows + tab[1].rows;
     std::cout << "<rad_vet> ray_foot = overlap (cubed sphere): " << nk << " tables, "
               << (tab[0].ne + tab[1].ne)/nr << " donors per ray (at most "
@@ -516,6 +519,7 @@ void RadiationVet::ScCsOvBranch() {
 //! shell iu (summed in the sweep, ScOvK::Foot)
 
 void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
+  if (vgd_xff_now) {ScCsFatal("ray_foot = overlap: no fused two-set sweep");}
   ScOverlap &T = *vgd_ov;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int p = inw ? 0 : 1, n0 = T.nd[p][0], nt = n0 + T.nd[p][1], n = vgd_n;

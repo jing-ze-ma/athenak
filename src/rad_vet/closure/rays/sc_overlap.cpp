@@ -362,12 +362,16 @@ void ScOvBeyond(const ScLG &G, const V &dh, const int n, const int wb, const int
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvTable
-//! \brief the table of this rank's readers, once (before the exact halo lists)
+//! \brief the table of this rank's readers, once per set (before the exact halo lists):
+//! a rotating set's new angle makes its own (the ring's other set keeps its, ScXfTables)
 
 void RadiationVet::ScOvTable() {
-  if (vgd_ov != nullptr) {return;}
+  if (vgd_ov != nullptr && vgd_ov->alpha == g_vgd_tab_alpha) {return;}
+  delete vgd_ov;
   vgd_ov = new ScOverlap;
   ScOverlap &T = *vgd_ov;
+  T.alpha = g_vgd_tab_alpha;
+  const bool say = (global_variable::my_rank == 0) && (vgd_ov_n++ == 0);
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;
   const int nmb = pmy_pack->nmb_thispack, nkj = nx2*nx3, nj = nx2;
@@ -377,10 +381,10 @@ void RadiationVet::ScOvTable() {
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
   if (pmy_pack->pmesh->use_grid_stretch_theta || (vgd_pol && !pol) || vgd_thmir ||
-      vgd_thvac > 0 || (vgd_x1lay && pol) || nx3 == 1 || ScRotOn() || !vgd_lg.on ||
+      vgd_thvac > 0 || (vgd_x1lay && pol) || nx3 == 1 || !vgd_lg.on ||
       (vgd_hmpi && (vgd_hcomp <= 0 || !(vgd_raw ? vgd_gbx : vgd_hx_on)))) {
-    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, fixed "
-            "directions, x1 layers on wedges only, layout_invariant, exact halo lists");
+    ScFatal("ray_foot = overlap: uniform theta, 3-D wedges or the whole sphere, x1 "
+            "layers on wedges only, layout_invariant, exact halo lists");
   }
   auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
                                                  pmy_pack->pcoord->x1v);
@@ -640,7 +644,7 @@ void RadiationVet::ScOvTable() {
     DevExeSpace().fence();
     const double mb = (tab[p].ne*28.0 + T.st[p].size()*4.0)/1048576.0;
     mib += mb;
-    if (global_variable::my_rank == 0) {
+    if (say) {
       std::cout << "<rad_vet> ray_foot pass " << p << ": rows " << tab[p].rows << " in "
                 << ncl << " columns of blocks, donors "
                 << static_cast<double>(tab[p].ne)/tab[p].rows << " per row (at most "
@@ -657,7 +661,7 @@ void RadiationVet::ScOvTable() {
   MPI_Allreduce(MPI_IN_PLACE, &worst, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  if (global_variable::my_rank == 0) {
+  if (say) {
     std::cout << "<rad_vet> ray_foot = overlap: " << nk
               << " tables (" << (T.lat ? "lattice of" : "the shells' own")
               << " ratios; largest ratio - 1 " << T.lmx - 1.0 << "), " << mib

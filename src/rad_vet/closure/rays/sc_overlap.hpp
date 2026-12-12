@@ -162,9 +162,12 @@ struct ScOvRays {
   HostArray2D<int> edge;                  // (block, i): the shell has a material edge
 };
 
-//! the table of this rank's readers, made once (ScOvTable); index p: the pass, 0 inward
+extern Real g_vgd_tab_alpha;   // the angle of the set in vgd_dir (rays/sc_tables.cpp)
+
+//! the table of this rank's readers, made once per set (ScOvTable); index p: the pass, 0 inward
 struct ScOverlap {
   bool check = false;                     // the light balance's line (verbose >= 2)
+  double alpha = -9.0;                    // the set's angle (g_vgd_tab_alpha)
   std::vector<double> lam;                // the tables' ratios, upper over lower radius
   double lmx = 1.0;                       // the shells' largest ratio
   bool lat = false;                       // the ratios: a lattice, not the shells' own
