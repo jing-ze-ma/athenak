@@ -642,7 +642,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_lzro = cln_lzbook && pmy_pack->pmesh->use_spherical_polar;
     if (cln_lzro && pin->DoesParameterExist("rad_vet", "lz_ledger_rbt")) {
       std::istringstream is(pin->GetString("rad_vet", "lz_ledger_rbt"));
-      is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf;
+      is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf >> cln_lzi[0] >> cln_lzi[1] >> cln_lzif;
     }
     // update_floor_diag N (read when named): prints the terms of the first N cells of
     // each write-back whose E the floor raises (CLEAN WBFDIAG)

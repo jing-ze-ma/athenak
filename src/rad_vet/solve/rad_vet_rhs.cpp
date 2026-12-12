@@ -533,7 +533,9 @@ void RadiationVet::OldVector() {
                 pmy_pack->pmesh->ncycle, t2_solve, nn[4], eth);
   }
   // the increment's L_z, of the slopes' sums (Time2FormStage)
-  if (cln_lzbook && fluid && feedback && stage) LzBook(cln_lzc, true, cln_lzr[3]);
+  if (cln_lzbook && fluid && feedback && stage) {
+    LzBook(cln_lzc, true, cln_lzr[3], cln_lzi[3]);
+  }
   // p_ledger: the increment's gas momentum withheld (cone cut, fwb, reference force)
   if (fluid && feedback && stage && !cln_vzero) p_ledger::Start();
   if (global_variable::my_rank == 0 && nn[2] > 0.0) {

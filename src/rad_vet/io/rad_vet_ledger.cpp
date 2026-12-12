@@ -61,36 +61,44 @@ void RadiationVet::ReportCounters() {
 //! \brief books the cells' sum s of the L_z the gas did not take (a write-back, or with
 //! start the stage start's increment) in the L_z ledger; total and K1's sum in <rad_vet>.
 //! Stage-1 part weighted 1/2 (Heun), stage-2 parts pending until stage 2 is accepted (a
-//! backward-Euler redo drops them, Time2Restore). 3-D spherical polar: s is the L_z that
-//! crossed the boundaries (dlz); sr the radiation's torque through the physical x1 faces,
-//! booked alike outside the ledger (cln_lzr, Lz_rflx; <rad_vet>/lz_ledger_rbt).
+//! backward-Euler redo drops them, Time2Restore). 3-D spherical polar: sr (si: the inner
+//! one's) the radiation's torque through the physical x1 faces, not in s, booked alike
+//! outside the ledger (cln_lzr, cln_lzi; Lz_rflx; <rad_vet>/lz_ledger_rbt).
 
-void RadiationVet::LzBook(const Real s, const bool start, const Real sr) {
+void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const Real si) {
   const Real w = 0.5;
   if (t2_solve == VET_T2S_STAGE1) {
     cln_lzp = (start ? 0.0 : cln_lzp) + w*s;
     cln_lzr[4] = (start ? 0.0 : cln_lzr[4]) + w*sr;
+    cln_lzi[4] = (start ? 0.0 : cln_lzi[4]) + w*si;
     return;
   }
   if (t2_solve == VET_T2S_STAGE2 && start) {
     cln_lzp += s;
     cln_lzr[4] += sr;
+    cln_lzi[4] += si;
     return;
   }
   const bool s2 = (t2_solve == VET_T2S_STAGE2);
   cln_lzl += s2 ? cln_lzp : cln_lzp + s;
   const Real d = s2 ? cln_lzr[4] : cln_lzr[4] + sr;
+  const Real di = s2 ? cln_lzi[4] : cln_lzi[4] + si;
+  const bool add = (pmy_pack->pmesh->ncycle == cln_lzrc);
   cln_lzr[0] += d;
-  cln_lzra = ((pmy_pack->pmesh->ncycle == cln_lzrc) ? cln_lzra : 0.0) + d;
+  cln_lzi[0] += di;
+  cln_lzra = (add ? cln_lzra : 0.0) + d;
+  cln_lzia = (add ? cln_lzia : 0.0) + di;
   cln_lzrc = pmy_pack->pmesh->ncycle;
   cln_lzrf = cln_lzra/pmy_pack->pmesh->dt;
-  cln_lzp = cln_lzr[4] = 0.0;
+  cln_lzif = cln_lzia/pmy_pack->pmesh->dt;
+  cln_lzp = cln_lzr[4] = cln_lzi[4] = 0.0;
   const bool cs = (cln_lza == 2);
   cln_lzpin->SetReal("rad_vet", VetLzKey(cln_lzpin, cs, false), cln_lzl);
   cln_lzpin->SetReal("rad_vet", VetLzKey(cln_lzpin, cs, true), cln_lzs1);
   if (cln_lzro) {
-    char t[96];
-    std::snprintf(t, sizeof(t), "%.17e %.17e %.17e", cln_lzr[0], cln_lzr[1], cln_lzrf);
+    char t[192];
+    std::snprintf(t, sizeof(t), "%.17e %.17e %.17e %.17e %.17e %.17e", cln_lzr[0],
+                  cln_lzr[1], cln_lzrf, cln_lzi[0], cln_lzi[1], cln_lzif);
     cln_lzpin->SetString("rad_vet", "lz_ledger_rbt", t);
   }
   if (global_variable::my_rank == 0 && cln_verbose > 0 && !cln_insteady) {

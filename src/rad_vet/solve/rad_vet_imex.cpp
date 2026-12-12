@@ -332,6 +332,7 @@ void RadiationVet::Time2FormStage(int stage, Real dt) {
   });
   cln_lzc = c1*cln_lzs1 + (two ? c2*cln_lzs2 : 0.0);
   cln_lzr[3] = c1*cln_lzr[1] + (two ? c2*cln_lzr[2] : 0.0);
+  cln_lzi[3] = c1*cln_lzi[1] + (two ? c2*cln_lzi[2] : 0.0);
   p_ledger::Inc(c1, two ? c2 : 0.0);
   FluxMemoryInc(two, c1, c2, 0.5, 0.5);
   Time2FaceFct(stage, c1, c2);
@@ -446,7 +447,7 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
   if (force_ref == VET_FREF_CLEAN) cln_fref_set = cln_rk.frs;
   HrTdRedo();
   vray_bft = -1.0;   // (VetRayBeta again, of the redo's gas)
-  cln_lzp = cln_lzr[4] = 0.0;   // (the L_z ledger: the failed stages' pending, LzBook)
+  cln_lzp = cln_lzr[4] = cln_lzi[4] = 0.0;   // (the failed stages' pending, LzBook)
   t2_fail = false;
   t2_ok = false;
   t2_nfall += 1.0;

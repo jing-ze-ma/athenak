@@ -724,16 +724,18 @@ class RadiationVet {
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
   // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
   // booked as the radiation's, with its slopes K1, K2, stage-start increment and
-  // pending stage-1 part; 3-D sp: also the L_z that crossed the radial boundaries
+  // pending stage-1 part; cs: with the L_z that crossed the radial boundaries
   Real cln_lzl = 0.0, cln_lzs1 = 0.0, cln_lzs2 = 0.0, cln_lzc = 0.0, cln_lzp = 0.0;
   // 3-D sp: the radiation's torque through the physical x1 faces, a boundary flux booked
-  // alike (l, K1, K2, increment, pending); Lz_rflx the last step's over its dt
+  // alike (l, K1, K2, increment, pending); Lz_rflx the last step's over its dt; cln_lzi,
+  // cln_lzif, cln_lzia: the inner x1 face's part
   bool cln_lzro = false;
   Real cln_lzr[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   Real cln_lzrf = 0.0, cln_lzra = 0.0;
+  Real cln_lzi[5] = {0.0, 0.0, 0.0, 0.0, 0.0}, cln_lzif = 0.0, cln_lzia = 0.0;
   int cln_lzrc = -1;
   ParameterInput *cln_lzpin = nullptr;
-  void LzBook(const Real s, const bool start, const Real sr = 0.0);
+  void LzBook(const Real s, const bool start, const Real sr = 0.0, const Real si = 0.0);
   // gas + radiation + ledger L_z (part 1: gas of ug or u0 alone, 2: radiation alone)
   Real LzTotal(const int part = 0, const DvceArray5D<Real> *ug = nullptr);
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope

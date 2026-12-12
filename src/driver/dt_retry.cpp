@@ -939,6 +939,8 @@ void CounterKeep::Save(Mesh *pm, int slot) {
     s.lz[1] = pvet->cln_lzp;
     s.lz[2] = pvet->cln_lzr[0];
     s.lz[3] = pvet->cln_lzr[4];
+    s.lz[4] = pvet->cln_lzi[0];
+    s.lz[5] = pvet->cln_lzi[4];
     s.ffl = pvet->t2_ffct_left;
   }
   s.have = true;
@@ -966,6 +968,8 @@ void CounterKeep::Restore(Mesh *pm, int slot, int why) {
     pvet->cln_lzp = s.lz[1];
     pvet->cln_lzr[0] = s.lz[2];
     pvet->cln_lzr[4] = s.lz[3];
+    pvet->cln_lzi[0] = s.lz[4];
+    pvet->cln_lzi[4] = s.lz[5];
   }
   nrb_[why] += 1;
 }

@@ -674,10 +674,20 @@ void RadiationVet::WriteBack() {
   }
   if (lzb) {   // (the L_z ledger: the stage's L_z as its slope, then booked)
     // (the radiation's torque through the physical x1 faces sr a flux: Lz_rflx)
-    const Real sr = lzr ? SumCells(lzq) : 0.0, s = SumCells(lzw) - sr;
+    std::array<Real, 2> sq = {0.0, 0.0};   // (both x1 ends', the inner's)
+    if (lzr) {
+      sq = GlobalSums(pmy_pack, "cln_sumq", 2,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0,
+                    Real &s1) {
+        s0 += lzq(m,k,j,i);
+        if (i == is) s1 += lzq(m,k,j,i);
+      });
+    }
+    const Real sr = sq[0], s = SumCells(lzw) - sr;
     if (slopes) (t2_solve == VET_T2S_STAGE1 ? cln_lzs2 : cln_lzs1) = s/h;
     if (slopes) cln_lzr[(t2_solve == VET_T2S_STAGE1) ? 2 : 1] = sr/h;
-    LzBook(s, t2_solve == VET_T2S_STAGE2, sr);
+    if (slopes) cln_lzi[(t2_solve == VET_T2S_STAGE1) ? 2 : 1] = sq[1]/h;
+    LzBook(s, t2_solve == VET_T2S_STAGE2, sr, sq[1]);
   }
   // xt_exact: the stage's closure |dE + de + dK + h div Phi| over E + E_old + eint, max
   // over the cells
