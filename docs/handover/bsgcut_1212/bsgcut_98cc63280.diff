@@ -1,0 +1,135 @@
+diff --git a/src/rad_vet/matter/rad_vet_gas.cpp b/src/rad_vet/matter/rad_vet_gas.cpp
+index e3428d0b5..d1c9204f3 100644
+--- a/src/rad_vet/matter/rad_vet_gas.cpp
++++ b/src/rad_vet/matter/rad_vet_gas.cpp
+@@ -297,11 +297,45 @@ void RadiationVet::FluxConeState() {
+   auto fx = ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, nx3, nx2, nx1);
+   auto lx = ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
+                                            u0.extent_int(3), u0.extent_int(4));
++  // BSGCUT DBG (env BSGCUT_DBG = the most cells printed per call)
++  const char *dge = std::getenv("BSGCUT_DBG");
++  const bool dbc = dge != nullptr, dwb = dbc && cln_dbgc.extent_int(0) > nmb1;
++  const int dlim = dbc ? std::atoi(dge) : 0, cyc = pmy_pack->pmesh->ncycle;
++  const int t2s = t2_solve, rdo = cln_redo_n, rtr = dtr_redo;
++  const Real h = dt_sub;
++  auto dg_ = cln_dbgc;
++  auto gid_ = pmy_pack->pmb->mb_gid;
++  auto sz_ = pmy_pack->pmb->mb_size;
++  DvceArray1D<int> dcn("cln_dbgn", 1);
+   par_for("cln_fcones", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
+   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+     Real d[3];
+     const bool cut = FluxConeCut(x.c*u0_(m,VET_E,k,j,i), u0_(m,VET_F1,k,j,i),
+                                  u0_(m,VET_F2,k,j,i), u0_(m,VET_F3,k,j,i), d);
++    if (cut && dbc && Kokkos::atomic_fetch_add(&dcn(0), 1) < dlim) {   // BSGCUT DBG
++      const Real e = u0_(m,VET_E,k,j,i), ff = sqrt(SQR(u0_(m,VET_F1,k,j,i)) +
++                     SQR(u0_(m,VET_F2,k,j,i)) + SQR(u0_(m,VET_F3,k,j,i)))/x.c;
++      Real db[12], fp[6];
++      for (int n = 0; n < 12; ++n) db[n] = dwb ? dg_(m,n,k,j,i) : 0.0;
++      for (int n = 0; n < 3; ++n) {
++        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
++        fp[2*n] = (n < x.nf) ? x.fc[n](m,CLF_PT,k,j,i) : 0.0;
++        fp[2*n+1] = (n < x.nf) ? x.fc[n](m,CLF_PT,k+dk,j+dj,i+di) : 0.0;
++      }
++      const Real rn = db[1] - db[2] - db[4], mg = db[0] - db[9];
++      printf("DBG BSGCUT cyc %d t2s %d redo %d retry %d gid %d kji %d %d %d r %.6e th "
++             "%.6e ph %.6e dr %.4e E %.6e F/cE %.8f | wb X %.6e F/cX %.6f near %d "
++             "margin %.4e rdN %.4e rdL %.4e rdN/mg %.3e rdL/mg %.3e take %.4e flo %.0f "
++             "e_wb %.6e dE_post %.4e Q %.4e SE %.4e | chi %.4e chi_dr %.4e hc_chi %.4e "
++             "| PT %.4e %.4e %.4e %.4e %.4e %.4e\n", cyc, t2s, rdo, rtr,
++             gid_.d_view(m), k, j, i, x.x1v(m,i), x.x2v(m,j), sz_.d_view(m).x3min + (k - ks + 0.5)*sz_.d_view(m).dx3,
++             x.x1f(m,i+1) - x.x1f(m,i), e, ff/fmax(e, 1.0e-300), db[0],
++             db[9]/fmax(db[0], 1.0e-300), db[9] > 0.5*db[0], mg, rn, db[5],
++             rn/fmax(fabs(mg), 1.0e-300), db[5]/fmax(fabs(mg), 1.0e-300), db[6], db[8],
++             db[7], e - db[7], db[10], db[11], x.op(m,VET_OP_T,k,j,i),
++             x.op(m,VET_OP_T,k,j,i)*(x.x1f(m,i+1) - x.x1f(m,i)),
++             h*x.c*x.op(m,VET_OP_T,k,j,i), fp[0], fp[1], fp[2], fp[3], fp[4], fp[5]);
++    }
+     const Real a = CellVolume(x, m, k, j, i)/(x.c*x.c);
+     for (int c = 0; c < 3 && cut; ++c) u0_(m,VET_F1+c,k,j,i) -= d[c];
+     lx(m,k,j,i) = a*d[2]*LzArm(x, m, k, j, i);   // (frame of y: F_phi)
+diff --git a/src/rad_vet/rad_vet.hpp b/src/rad_vet/rad_vet.hpp
+index 831e4c61f..0bd609425 100644
+--- a/src/rad_vet/rad_vet.hpp
++++ b/src/rad_vet/rad_vet.hpp
+@@ -802,6 +802,7 @@ class RadiationVet {
+   // accepted, its HrTdAccept done)
+   DvceArray5D<Real> cln_redo_c;
+   int cln_redo_n = 0;
++  DvceArray5D<Real> cln_dbgc;   // BSGCUT DBG (env BSGCUT_DBG): the write-back's E parts
+   bool ClosureRedo();
+   void ClosureRedoSet();
+   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
+diff --git a/src/rad_vet/solve/rad_vet_update.cpp b/src/rad_vet/solve/rad_vet_update.cpp
+index dcec5489e..8d7e5b869 100644
+--- a/src/rad_vet/solve/rad_vet_update.cpp
++++ b/src/rad_vet/solve/rad_vet_update.cpp
+@@ -313,6 +313,13 @@ void RadiationVet::WriteBack() {
+   Real dom = 0.0;
+   cln_wbrej = 0;
+   if (feedback && !x.vzero && cln_lzx != 0.0) dom = LzSpin(x, cln_lzx, false);
++  // BSGCUT DBG: X, den0, eg (Newton), eg (local), wk + wp, rd, take, e, flo, |F|/c, Q, SE
++  const bool dbc = std::getenv("BSGCUT_DBG") != nullptr;
++  if (dbc && cln_dbgc.extent_int(0) != nmb1 + 1) {
++    cln_dbgc = DvceArray5D<Real>("cln_dbgc", nmb1 + 1, 12, u0.extent_int(2),
++                                 u0.extent_int(3), u0.extent_int(4));
++  }
++  auto dbg_ = cln_dbgc;
+   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
+                            const bool prb) CLEAN_HIP_INLINE {
+     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
+@@ -334,6 +341,7 @@ void RadiationVet::WriteBack() {
+     Real dm[3] = {0.0, 0.0, 0.0}, dh[3] = {0.0, 0.0, 0.0};
+     Real den = 0.0, wsl = 0.0;
+     Real dg[5] = {0.0, 0.0, 0.0, 0.0, 0.0};   // update_floor_diag: eg wk wp dw rd
++    Real db[12] = {e, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+     if (feedback) {
+       Real mg[3], pg[3], rf[3], dlz = 0.0;
+       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
+@@ -427,6 +435,7 @@ void RadiationVet::WriteBack() {
+         // the Newton passes it caused 2-cycles); a root below it raises the gas to
+         // e(rho, tfloor) with E's energy, counted as implicit_pos_gas
+         Real eg = x.w(m,CLW_EP,k,j,i) - ex;
++        db[1] = den; db[2] = eg;
+         // update_exchange_local: the cell's exchange solved exactly from the transported
+         // E* = X + den - wk - wp at the solve's opacities, G and s = EP: the root
+         // T >= tfloor of (1 + b)(e(rho, T) - eint) + c4 T^4 - b E* - s (b = h c kE,
+@@ -463,6 +472,7 @@ void RadiationVet::WriteBack() {
+           Real ei, p, chi_rho, chi_t, cv;
+           eos.ThermoAt(d, tr, ei, p, chi_rho, chi_t, cv);
+           eg = flo ? (lb*es + sp - c4*SQR(SQR(tgf)))/(1.0 + lb) : ei - e0;
++          db[8] = flo;
+         } else {
+           Real ei, p, chi_rho, chi_t, cv;
+           eos.ThermoAt(uh(m,IDN,k,j,i), fmax(t, tgf), ei, p, chi_rho, chi_t, cv);
+@@ -473,6 +483,7 @@ void RadiationVet::WriteBack() {
+         const Real dw = x.w(m,CLW_XW,k,j,i) - wk - wp +
+                         x.w(m,CLW_PD,k,j,i)*x.w(m,CLW_X,k,j,i);
+         const Real rd = den - eg - wk - wp - dw + dw;
++        db[3] = eg; db[4] = wk + wp; db[5] = rd;
+         // (the closure, reduced below)
+         x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
+             fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
+@@ -499,6 +510,7 @@ void RadiationVet::WriteBack() {
+         const Real take = fmin(need, e - efl);
+         const Real vol = CellVolume(x, m, k, j, i);
+         const bool tk = take > 1.0e-12*emin;   // beyond eint's round-off at e_min
++        if (tk) db[6] = take;
+         if (tk) {
+           den += take;
+           e -= take;
+@@ -552,6 +564,14 @@ void RadiationVet::WriteBack() {
+       for (int n = 0; n < 3; ++n) kk(m,VET_T2_M1+n,k,j,i) = dh[n]/h;
+       kk(m,VET_T2_EN,k,j,i) = den/h;
+     }
++    if (dbc) {
++      db[7] = e;
++      db[9] = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
++                   SQR(x.fcell(m,2,k,j,i)))/x.c;
++      db[10] = x.w(m,CLW_Q,k,j,i);
++      db[11] = x.w(m,CLW_SE,k,j,i);
++      for (int n = 0; n < 12; ++n) dbg_(m,n,k,j,i) = db[n];
++    }
+     u0_(m,VET_E,k,j,i) = e;
+     Real hv[3];   // the cell flux: the cell F rows' (frame of y on the cubed sphere)
+     for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
