@@ -2037,7 +2037,8 @@ def t_ray_foot_geo(c):
         'problem/rho_step_lat': 100.0, 'problem/rho_step_dir': 2})
     u = c.run('shell_cs.athinput', 'edge', edge)
     # the same bath on a spherical-polar wedge, density steps along theta | phi
-    bath = {k: v for k, v in edge.items() if k.split('/')[0] in ('rad_vet', 'problem')}
+    bath = {k: v for k, v in edge.items() if k.split('/')[0] in ('rad_vet', 'problem')
+            and k != 'problem/rho_lat_amp'}   # (shell_sp does not read it)
     sb = dict(FOOT, **bath, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
                               'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
                               'rad_vet/implicit_cfl': 4.0, 'problem/e_out': 1.0,
