@@ -101,6 +101,7 @@ class RadiationVet {
   bool fcap_spin = false;   // floorcap_lz_spin: its L_z X the dense gas's dOmega = X/I
   DualArray1D<Real> fcap_cnt;   // removed: 0 n_v, 1 n_t, 2 dKE, 3 dEint, 4 |dp|V, 5 dL_zV
   void FloorGasCap();
+  void FloorEkinBook(const DvceArray5D<Real> &ekd);   // (floor_from_ekin, write-back)
 
   // matter coupling
   bool coupling{};     // run the implicit local solve at all
@@ -162,7 +163,7 @@ class RadiationVet {
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
   DvceArray1D<Real> pos_cnt_d;   // positivity counters (VET_POS_*), device
-  Real pos_cnt[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};   // all ranks
+  Real pos_cnt[12] = {};   // all ranks
   Real pos_un_drop = 0.0;   // E-floor energy of discarded attempts (rank-local)
   int dtr_ncut = 0, dtr_maxcut = 8;   // DtRetry cuts of this cycle, limit
   bool dtr_redo = false;   // this cycle's failed step is redone (CLEAN RETRY)

@@ -133,7 +133,10 @@ struct DualEnergy {
             DvceArray5D<Real> &wder, DvceArray4D<Real> &wtemp, const EOS_Data &eos);
   void Report(MeshBlockPack *pp);
   void Worst(MeshBlockPack *pp, const DvceArray5D<Real> &u0, const DvceArray5D<Real> &w0);
-  void Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0, const EOS_Data &eos);
+  // dpx (nmb, 3, k, j, i): a change made outside the inversion (the radiation write-back's
+  // floor_from_ekin payment), booked as cause ekin where nonzero
+  void Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0, const EOS_Data &eos,
+            const DvceArray5D<Real> &dpx = DvceArray5D<Real>());
   // the step's line (and zero) / the job's totals
   void LedgerLine(const std::string &when);
   void LedgerTotal();

@@ -30,6 +30,7 @@
 #include "pgen/pgen.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
+#include "rad_vet/matter/rad_vet_ekinpay.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
@@ -78,39 +79,29 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void FloorCapMomentum
-//! \brief the floor-gas cap's msq = |m|^2 of a cell momentum p and, with lz, phi_hat f,
-//! the part pf = m.phi_hat that carries L_z and the Cartesian arm R (else 0).
-//! Cubed sphere: m2, m3 covariant on the unit tangents (cos_cell c), msq = m1^2 + (m2^2 -
-//! 2 c m2 m3 + m3^2)/(1 - c^2), f covariant (0, f2, f3) (GnomonicPhiHat), pf = m_a phi^a;
-//! spherical polar f = e3; Cartesian f = (-y, x)/R
+//! \fn void RadiationVet::FloorEkinBook
+//! \brief floor_from_ekin (PDIVV (A)): the write-back's payments of gas raises from the
+//! kinetic energy (EkinFloorPay, momentum change ekd): printed per solve and booked in the
+//! hydro's FLOORMOM ledger (cause ekin)
 
-KOKKOS_INLINE_FUNCTION
-void FloorCapMomentum(const bool sph, const bool cub, const bool lz, const int pnl,
-                      const RegionSize &sz, const Real c, const int ii, const int jj,
-                      const int kk, const int nx1, const int nx2, const int nx3,
-                      const Real p[3], Real f[3], Real &msq, Real &pf, Real &r) {
-  const Real det = 1.0 - c*c;
-  msq = cub ? p[0]*p[0] + (p[1]*p[1] - 2.0*c*p[1]*p[2] + p[2]*p[2])/det
-            : p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
-  f[0] = f[1] = 0.0;
-  f[2] = sph ? 1.0 : 0.0;
-  pf = r = 0.0;
-  if (!lz) return;
-  if (cub) {
-    GnomonicPhiHat(pnl, 0.25*M_PI*CellCenterX(jj, nx2, sz.x2min, sz.x2max),
-                   0.25*M_PI*CellCenterX(kk, nx3, sz.x3min, sz.x3max), f[1], f[2]);
-  } else if (!sph) {
-    const Real cx = CellCenterX(ii, nx1, sz.x1min, sz.x1max);
-    const Real cy = CellCenterX(jj, nx2, sz.x2min, sz.x2max);
-    r = sqrt(cx*cx + cy*cy);
-    if (r > 0.0) {
-      f[0] = -cy/r;
-      f[1] = cx/r;
-    }
+void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  Real n = 0.0;
+  Kokkos::parallel_reduce("cln_ekpn", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(DevExeSpace(),
+      {0, id.ks, id.js, id.is}, {nmb1 + 1, id.ke + 1, id.je + 1, id.ie + 1}),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &nn) {
+    if (ekd(m,0,k,j,i) != 0.0 || ekd(m,1,k,j,i) != 0.0 || ekd(m,2,k,j,i) != 0.0) nn += 1.0;
+  }, Kokkos::Sum<Real>(n));
+  const Real ng = GlobalReduce(n, false);
+  if (ng > 0.0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN FLOOREKIN cycle %d t2s %d: %.0f cells raised toward e(rho, tfloor) "
+                "by their kinetic energy (floor_from_ekin)\n", pmy_pack->pmesh->ncycle,
+                t2_solve, ng);
   }
-  pf = cub ? (p[1]*(f[1] - c*f[2]) + p[2]*(f[2] - c*f[1]))/det
-           : p[0]*f[0] + p[1]*f[1] + p[2]*f[2];
+  auto &du = pmy_pack->phydro->dual;
+  if (du.led && n > 0.0) du.Book(pmy_pack, pmy_pack->phydro->u0,
+                                 pmy_pack->phydro->peos->eos_data, ekd);
 }
 
 //----------------------------------------------------------------------------------------

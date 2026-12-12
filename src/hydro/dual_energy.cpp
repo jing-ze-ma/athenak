@@ -359,7 +359,7 @@ struct MomCause {   // 0 floor_from_ekin, 1 ceiling, 2 other, -1 momentum unchan
 }  // namespace
 
 void DualEnergy::Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0,
-                      const EOS_Data &eos) {
+                      const EOS_Data &eos, const DvceArray5D<Real> &dpx) {
   auto &indcs = pp->pmesh->mb_indcs;
   const int is = indcs.is, js = indcs.js, ks = indcs.ks;
   const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
@@ -372,12 +372,19 @@ void DualEnergy::Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0,
   auto pre_ = pre;
   const Real wst_ = wst;
   const MomCause cause{u0, pre_, pp->pcoord->cos_cell, eos.vceil, cs};
+  const bool ext = dpx.extent_int(0) > 0;
+  auto dpx_ = dpx;
+  auto cz = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i) {
+    if (!ext) return cause(m, k, j, i);
+    return (dpx_(m,0,k,j,i) != 0.0 || dpx_(m,1,k,j,i) != 0.0 || dpx_(m,2,k,j,i) != 0.0) ?
+           0 : -1;
+  };
   Real n[3] = {};
   Kokkos::parallel_reduce("duale_ledn", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
   KOKKOS_LAMBDA(const int &idx, Real &n0, Real &n1, Real &n2) {
     const int m = idx/nkji, k = (idx - m*nkji)/nji + ks;
     const int j = (idx - m*nkji - (k - ks)*nji)/nx1 + js, i = idx%nx1 + is;
-    const int c = cause(m, k, j, i);
+    const int c = cz(m, k, j, i);
     if (c == 0) n0 += 1.0;
     if (c == 1) n1 += 1.0;
     if (c == 2) n2 += 1.0;
@@ -389,11 +396,13 @@ void DualEnergy::Book(MeshBlockPack *pp, const DvceArray5D<Real> &u0,
     KOKKOS_LAMBDA(const int &idx, repro::ReproVal<6> &a) {
       const int m = idx/nkji, k = (idx - m*nkji)/nji + ks;
       const int j = (idx - m*nkji - (k - ks)*nji)/nx1 + js, i = idx%nx1 + is;
-      if (cause(m, k, j, i) != q) return;
+      if (cz(m, k, j, i) != q) return;
       const Real v = wst_*(curv ? vol_(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
                                                   size.d_view(m).dx3);
       Real dp[3];
-      for (int b = 0; b < 3; ++b) dp[b] = u0(m,IM1+b,k,j,i) - pre_(m,2+b,k,j,i);
+      for (int b = 0; b < 3; ++b) {
+        dp[b] = ext ? dpx_(m,b,k,j,i) : u0(m,IM1+b,k,j,i) - pre_(m,2+b,k,j,i);
+      }
       if (cs) {   // the covariant (2, 3) on theta_hat = phi_hat x r_hat and phi_hat
         const auto &sz = size.d_view(m);
         Real f2, f3;

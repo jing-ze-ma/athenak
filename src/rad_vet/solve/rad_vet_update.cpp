@@ -20,6 +20,7 @@
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/matter/rad_vet_ekinpay.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
@@ -301,6 +302,17 @@ void RadiationVet::WriteBack() {
   auto hnd = ScratchView<DvceArray4D<Real>>("cln_hnd", nmb1 + 1, u0.extent_int(2),
                                             u0.extent_int(3), u0.extent_int(4));
   Kokkos::deep_copy(DevExeSpace(), hnd, 0.0);
+  // PDIVV (A), floor_from_ekin: the kinetic energy pays the gas raise after E
+  // (EkinFloorPay, as the inversion); its momentum change ekd to the FLOORMOM ledger
+  const bool ekp = eos.ekin_heat && feedback && !x.vzero;
+  auto ekd = ekp ? ScratchView<DvceArray5D<Real>>("cln_ekdp", nmb1 + 1, 3, u0.extent_int(2),
+                   u0.extent_int(3), u0.extent_int(4)) : DvceArray5D<Real>();
+  if (ekp) Kokkos::deep_copy(DevExeSpace(), ekd, 0.0);
+  const bool esph = pmy_pack->pmesh->use_spherical_polar, ecub = x.cub;
+  const int en1 = indcs.nx1, en2 = indcs.nx2, en3 = indcs.nx3;
+  auto epnl = pmy_pack->pmb->mb_panel.d_view;
+  auto embs = pmy_pack->pmb->mb_size;
+  auto ecos = ecub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>();
   px = DevArgs(x, 0);   // (HrCellFlux and HrFaceF took the slots; xh changed)
   pxh = DevArgs(xh, 1);
   const bool lzb = cln_lzbook && feedback;
@@ -529,10 +541,26 @@ void RadiationVet::WriteBack() {
           Kokkos::atomic_add(&pc_(VET_POS_GAS), 1.0);
           SlotAdd(psl, VET_POS_GAS_DE, m, k, j, i, take*vol);
         }
-        // (PDIVV (A): the kinetic energy pays here, floor_from_ekin)
-        // implicit_pos_gas_cons: what E could not cover, from the column (floor_pay =
-        // rad_column), below; else handed to the inversion's tfloor raise
-        const Real un = need - (tk ? take : 0.0);
+        Real un = need - (tk ? take : 0.0);
+        if (ekp && un > 1.0e-12*emin) {   // (PDIVV (A): the kinetic energy, E fixed)
+          Real q[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)}, dq[3];
+          const Real pay = EkinFloorPay(esph, ecub, epnl(m), embs.d_view(m),
+                                        ecub ? ecos(m,k,j) : 0.0, i - is, j - js, k - ks,
+                                        en1, en2, en3, uh(m,IDN,k,j,i), un, q, dq);
+          if (pay > 0.0) {
+            for (int b = 0; b < 3; ++b) {   // (a state change, as the inversion's: not
+              uh(m,IM1+b,k,j,i) = q[b];     // in the slopes; FLOORMOM's stage weight)
+              ekd(m,b,k,j,i) = dq[b];
+            }
+            kg -= pay;
+            un -= pay;
+            Kokkos::atomic_add(&pc_(VET_POS_EKIN), 1.0);
+            SlotAdd(psl, VET_POS_EKIN_DE, m, k, j, i, pay*vol);
+          }
+        }
+        // implicit_pos_gas_cons: what E (and floor_from_ekin's kinetic energy) could not
+        // cover, from the column (floor_pay = rad_column), below; else handed to the
+        // inversion's tfloor raise
         if (un > 1.0e-12*emin && gcol) pgd(m,k,j,i) = un*vol;
         if (un > 1.0e-12*emin && !gcol && !hret) hnd(m,k,j,i) = 1.0;
       }
@@ -596,6 +624,7 @@ void RadiationVet::WriteBack() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     wbc(m, k, j, i, false);
   });
+  if (ekp) FloorEkinBook(ekd);
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
     // (p_ledger: the reference force the gas does not take, h sum V rf; P components)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;

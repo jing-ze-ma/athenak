@@ -432,7 +432,9 @@ constexpr int VET_POS_CONE   = 6;  // cell-solves where the closure's rd < 0 wou
 constexpr int VET_POS_CONE_DE = 7;  // the energy E kept (the chain funds it)
 constexpr int VET_POS_FLRS   = 8;  // residual raise below 1e-6 e_floor
 constexpr int VET_POS_FLR_MV = 9;  // floor energy taken from the column's radiation
-constexpr int VET_POS_N      = 10;
+constexpr int VET_POS_EKIN   = 10; // cell-solves whose gas raise the kinetic energy paid
+constexpr int VET_POS_EKIN_DE = 11; // that energy, kinetic -> internal (floor_from_ekin)
+constexpr int VET_POS_N      = 12;
 
 // implicit work array iw (m,n,k,j,i): per solve, except the start-of-step EN / EGN
 constexpr int VET_IW_EN   = 0;   // E^n

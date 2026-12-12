@@ -222,6 +222,8 @@ void RadiationVet::ImplicitReport() {
             << " [in discarded attempts, rolled back: " << pos_un_drop << "]"
             << " taken from the column's radiation (implicit_pos_floor_cons)="
             << pos_cnt[VET_POS_FLR_MV]
+            << " | gas raises paid by the kinetic energy (floor_from_ekin) cell-solves="
+            << pos_cnt[VET_POS_EKIN] << " energy=" << pos_cnt[VET_POS_EKIN_DE]
             << " | hydro EOS floors energy created=" << hfl << std::endl;
 }
 
