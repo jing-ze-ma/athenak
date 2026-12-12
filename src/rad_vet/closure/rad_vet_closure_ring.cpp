@@ -56,14 +56,12 @@ void RadiationVet::RingUnion() {
 
 struct RingL {
   DvceArray5D<Real> rl, cs;
-  Kokkos::Array<int, RING_NQ> fm;
+  Kokkos::Array<int, CLN_NQ> fm;
   int nf, ol, ks, js, is, kb;
-  DvceArray4D<Real> hb;   // slot ol's x1 bath sums (CLN_HB)
   // slot o's normalised moment n at interior cell (k,j,i); slot ol is read from cln_s
   KOKKOS_INLINE_FUNCTION
   Real operator()(const int m, const int o, const int n, const int k, const int j,
                   const int i) const {
-    if (o == ol && n >= CLN_HB) return hb(m,k+ks,j+js,n-CLN_HB);
     if (o == ol) {
       const Real jr = cs(m,CLN_J,k+ks,j+js,i+is), ij = (jr > 0.0) ? 1.0/jr : 0.0;
       return (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k+ks,j+js,i+is);
@@ -84,7 +82,7 @@ struct RingL {
 
 KOKKOS_INLINE_FUNCTION
 bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
-             const DvceArray5D<Real> &pd, const Kokkos::Array<int, RING_NQ> &fr,
+             const DvceArray5D<Real> &pd, const Kokkos::Array<int, CLN_NQ> &fr,
              const int nfr, const int qn, const Real s, const Real a0, const int m,
              const int k, const int j, const int i, Real *q) {
   const Real jb = rl(m,0,CLN_J,k,j,i), jn = rl(m,qn,CLN_J,k,j,i);
@@ -100,7 +98,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
     jt = jn*r1;
   }
   q[CLN_J] = (1.0 - s)*jb*(hist ? r : 1.0) + s*jt;
-  for (int n = 0; n < RING_NQ; ++n) {
+  for (int n = 0; n < CLN_NQ; ++n) {
     if (n == CLN_J) continue;
     if (rl.fm[n] < 0) {q[n] = 0.0; continue;}
     const Real gb = rl(m,0,n,k,j,i), gn = rl(m,qn,n,k,j,i);
@@ -122,15 +120,14 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 //! Left out: fields cln_s lacks, the stress parts of the face sums and (cubed sphere)
 //! CLN_G (mixed as 0). file: the restart layout, in the file's slot order (k+ at CLN_KP,
 //! FileSlot); files before version 7 keep the stress parts (and CLN_G on the cubed
-//! sphere), files before version 9 lack k-^1_2,3 off it, files before version 10 the x1
-//! bath sums (RingHb: CLN_HB, last)
+//! sphere), files before version 9 lack k-^1_2,3 off it
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int ns = NumClosureSlots(cub, true);   // the slots of cln_s
   const int kb = KpSlot(cub), nl = (ns > kb) ? ns - kb + CLN_KP : ns;   // the file's
   int nf = 0;
-  for (int n = 0; n < RING_NQ; ++n) fm[n] = -1;
+  for (int n = 0; n < CLN_NQ; ++n) fm[n] = -1;
   for (int n = 0; n < CLN_NQ; ++n) {
     // (off the cubed sphere CLN_FH .. + 2 are k-^1, carried since version 9)
     const bool kx = !cub && n < CLN_KMX + 3 && !(file && t2_rstv < 9);
@@ -144,7 +141,6 @@ int RadiationVet::RingFields(int *fm, const bool file) const {
       if (t >= 0) fm[t] = f;
     }
   }
-  for (int c = 0; c < 4 && RingHb() && !(file && t2_rstv < 10); ++c) fm[CLN_HB+c] = nf++;
   return nf;
 }
 
@@ -155,7 +151,7 @@ int RadiationVet::RingFields(int *fm, const bool file) const {
 
 void RadiationVet::RingShift(const int64_t b) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  Kokkos::Array<int, RING_NQ> fm;
+  Kokkos::Array<int, CLN_NQ> fm;
   const int nf = RingFields(fm.data());
   const Real tk = static_cast<Real>(b)*vgd_rot_dt;
   if (std::abs(cln_rpt - tk) > 1.0e-9*vgd_rot_dt) cln_roff_sum += 1.0;
@@ -234,7 +230,7 @@ void RadiationVet::RingMoments() {
   const int c3 = ke - ks + 1, c2 = je - js + 1, c1 = ie - is + 1;
   // swept moments on interior cells: current set in cln_rl slot 0, next in slot 1; a
   // fill's older sets straight into cln_rr. fr: fields of offsets and Delta
-  Kokkos::Array<int, RING_NQ> fm, fr;
+  Kokkos::Array<int, CLN_NQ> fm, fr;
   const int nf = RingFields(fm.data()), nfr = RingFields(fr.data());
   // sweep order: cubed-sphere sc rays the older sets by block, then b, b+1 by slot
   // blk mod 2, as FaceHalf folds them; elsewhere slot order (keeps the restart
@@ -293,10 +289,7 @@ void RadiationVet::RingMoments() {
   auto iwr = iw;
   auto cs = cln_s;
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  const bool hbo = RingHb();
-  if (hbo) Kokkos::realloc(cln_rhb, nmb, u0.extent_int(2), u0.extent_int(3), 4);
-  const RingL rl{cln_rl, cln_s, fm, nf, ol, ks, js, is, kb, cln_rhb};
-  auto hb = cln_rhb;
+  const RingL rl{cln_rl, cln_s, fm, nf, ol, ks, js, is, kb};
   auto rr = cln_rr;
   // ring_fuse: sweep the live sets b, b+1 in one fused ScSweep (vgd_xff_now; own tables
   // and intensities each); the loop below then takes each set's moments
@@ -358,7 +351,6 @@ void RadiationVet::RingMoments() {
       ClosureFromSc();
       // Cartesian slab: the face sums are made in the sweep
       if (vgd_slab != 1 || cln_cssc) RayFaceSums();
-      if (hbo) ScHalfSumOf(cln_fvdm[q], hb, true);   // the set's own x1 bath sums
       if (cln_cssc && (p == nr || p == nk)) {
         FaceHalf(dfull, cln_rqm*vgd_n, fh0, 0);
         fh0 = false;
@@ -372,10 +364,9 @@ void RadiationVet::RingMoments() {
     par_for("cln_ring_raw", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real jr = cs(m,CLN_J,k,j,i), ij = (jr > 0.0) ? 1.0/jr : 0.0;
-      for (int n = 0; n < RING_NQ; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (fa[n] < 0) continue;
-        ra(m,o+fa[n],k-ks,j-js,i-is) = (n >= CLN_HB) ? hb(m,k,j,n-CLN_HB) :
-                                       (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k,j,i);
+        ra(m,o+fa[n],k-ks,j-js,i-is) = (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k,j,i);
       }
     });
   }
@@ -403,7 +394,7 @@ void RadiationVet::RingMoments() {
         const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
         const bool v = !f0 && jb > 0.0 && jb >= jm && jp > 0.0 && jp >= jm;
         const Real ws = v ? jp/jb : 1.0;
-        for (int n = 0; n < RING_NQ; ++n) {
+        for (int n = 0; n < CLN_NQ; ++n) {
           const int f = fr[n];
           if (f < 0) continue;
           rr(m,f,k,j,i) = (n == CLN_J) ? (v ? 0.5*(1.0 + ws) : 1.0) :
@@ -431,7 +422,7 @@ void RadiationVet::RingMoments() {
       const int k = k0 - ks, j = j0 - js, i = i0 - is;
       const Real jb = rl(m,qb,CLN_J,k,j,i), jn = rl(m,qn,CLN_J,k,j,i);
       const Real jm = jmin*iwr(m,VET_IW_EN,k0,j0,i0);
-      for (int n = 0; n < RING_NQ; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (fr[n] < 0) continue;
         pd(m,fr[n],k,j,i) = (n != CLN_J) ? rl(m,qn,n,k,j,i) - rl(m,qb,n,k,j,i) :
                                 ((jb > 0.0 && jb >= jm && jn >= jm) ? jn/jb : -1.0);
@@ -458,7 +449,6 @@ void RadiationVet::RingMoments() {
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   const bool hk = cs.extent_int(1) > CLN_KMC;   // cs: k+- checked too
-  auto hin = vgd_hin;
   int nguard = 0;
   const int ni = ie - is + 1, nj = je - js + 1, nkk = ke - ks + 1;
   Kokkos::parallel_reduce("cln_ring_mix",
@@ -474,23 +464,15 @@ void RadiationVet::RingMoments() {
       const Real jo = rl(m,o,CLN_J,kr,jr,ir);
       return (n == CLN_J) ? jo : ((fm[n] < 0) ? 0.0 : rl(m,o,n,kr,jr,ir)*jo);
     };
-    Real q[RING_NQ];
+    Real q[CLN_NQ];
     const bool mix = ring && RingEma(rl, rr, pd, fr, nfr, qn, s, a0, m, kr, jr, ir, q);
     if (!mix) {
-      for (int n = 0; n < RING_NQ; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
+      for (int n = 0; n < CLN_NQ; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
     }
     if (mix && !(q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk))) {
       if ((1.0 - s)*raw(0, CLN_J) + s*raw(qn, CLN_J) > 0.0) ++ng;
-      for (int n = 0; n < RING_NQ; ++n) {
+      for (int n = 0; n < CLN_NQ; ++n) {
         if (!x.cub || CellMoment(n)) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
-      }
-    }
-    // an x1 end's bath sums: the mixture's own (no rays: the current set's)
-    for (int t = 0; t < 2 && hbo; ++t) {
-      if (i != (t ? ie : is)) continue;
-      for (int c = 0; c < 4; ++c) {
-        hin(m,k,j,4*t+c) = (q[CLN_J] > 0.0) ? q[CLN_HB+c]/q[CLN_J] :
-                                                rl(m,0,CLN_HB+c,kr,jr,ir);
       }
     }
     if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
@@ -498,7 +480,6 @@ void RadiationVet::RingMoments() {
   }, Kokkos::Sum<int>(nguard));
   cln_rguard_sum += GlobalReduce(nguard, false);
   cln_rl = DvceArray5D<Real>();   // build scratch: freed, every build writes it first
-  cln_rhb = DvceArray4D<Real>();
   if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // and so cln_fvi
 }
 

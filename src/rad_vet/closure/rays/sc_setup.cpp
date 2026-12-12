@@ -704,38 +704,27 @@ void RadiationVet::ScInit() {
 //! \fn void RadiationVet::ScHalfSum
 //! \brief the set's half-range sum h = sum w mu over mu = n . e_1 > 0 of each column: the
 //! moment solve's incoming flux h c E of an x1 bath, as the rays' H+- (ClosureFromSc), so
-//! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. The ring
-//! (RingHb) carries its sets' sums and gives each side the mixture's own (RingMoments);
-//! slots 4 + c: the outer x1 face's.
+//! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. Any other
+//! rotating set keeps 1/4: its closure is a mean over many sets (RingMoments); known
+//! limit: there a uniform field in equilibrium with a bath still drifts, ~2e-3.
 //! Slots 1+c: the odd part o_c = sum w |mu| n_c/2 (HrPi's components c), so the bath's
 //! incoming pressure is the set's own half, D/2 + o (0 with exact opposites); a turning
 //! set keeps 0 (its pressure then the exact half, D/2)
 
 void RadiationVet::ScHalfSum() {
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 8);   // inner, outer
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, is = indcs.is;
+  Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 4);
   Kokkos::deep_copy(vgd_hin, 0.0);
-  for (int s = 0; s < 2; ++s) {
-    Kokkos::deep_copy(Kokkos::subview(vgd_hin, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
-                                      4*s), 0.25);
-  }
+  Kokkos::deep_copy(Kokkos::subview(vgd_hin, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL, 0),
+                    0.25);
   if (cln_ring && (vgd_slab != 1 || vet_ring_n > 0)) {return;}
   DvceArray2D<Real> d_("vgd_base", n, 4);
   auto h = Kokkos::create_mirror_view(d_);
   for (int q = 0; q < 4*n; ++q) {h(q/4,q%4) = vgd_base[q];}
   Kokkos::deep_copy(d_, h);
-  ScHalfSumOf(d_, vgd_hin, !ScRotOn());
-}
-
-//! ScHalfSumOf: the sums of the directions d (weights d(.,3)) into h(m,k,j,c), and
-//! h(m,k,j,4 + c) when h holds two sides; odd = false: no odd part
-void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Real> &h,
-                               const bool odd) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = d_.extent_int(0), is = indcs.is;
-  const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg;
-  const bool two = h.extent_int(3) == 8;
-  auto hin = h;
+  const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg, rot = ScRotOn();
+  auto hin = vgd_hin;
   auto gn = cln_gn;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   par_for("vgd_hin", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js, indcs.je,
@@ -752,10 +741,8 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
                 (d_(d,0)*e[c][0] + d_(d,1)*e[c][1] + d_(d,2)*e[c][2]);
       }
     }
-    for (int t = 0; t < (two ? 2 : 1); ++t) {
-      hin(m,k,j,4*t) = s;
-      for (int c = 0; c < 3; ++c) {hin(m,k,j,4*t+1+c) = odd ? o[c] : 0.0;}
-    }
+    hin(m,k,j,0) = s;
+    for (int c = 0; c < 3; ++c) {hin(m,k,j,1+c) = rot ? 0.0 : o[c];}
   });
 }
 
