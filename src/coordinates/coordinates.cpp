@@ -1629,33 +1629,39 @@ void Coordinates::CoordSphericalPolar() {
   // dual-mesh lengths and areas between the cell centres
   auto dxface_ = dxface;
   auto areaedge_ = areaedge;
+  // 1-D / 2-D under <mhd>: a dimension of one cell has no neighbouring centroid; its
+  // dual lengths and areas take the cell's own width (before: 0, so J = 0/0, NaN)
+  const bool one2 = edges && (n2m1 == 0), one3 = edges && (n3m1 == 0);
   par_for("spcoord_add", DevExeSpace(), 0,nmb1,0,n3m1,0,n2m1,0,n1m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const bool j2 = (j > 0 || one2), k3 = (k > 0 || one3);
+    const Real dth = (j > 0) ? x2v_(m,j)-x2v_(m,j-1) : xx2f_(m,j+1)-xx2f_(m,j);
+    const Real dph = (k > 0) ? x3v_(m,k)-x3v_(m,k-1) : xx3f_(m,k+1)-xx3f_(m,k);
     if (i > 0) dxface_.x1f(m,k,j,i) = x1v_(m,i) - x1v_(m,i-1);
-    if (j > 0) dxface_.x2f(m,k,j,i) = x1v_(m,i)*(x2v_(m,j)-x2v_(m,j-1));
-    if (k > 0) {
-      dxface_.x3f(m,k,j,i) = x1v_(m,i)*fabs(sin(x2v_(m,j)))*(x3v_(m,k)-x3v_(m,k-1));
+    if (j2) dxface_.x2f(m,k,j,i) = x1v_(m,i)*dth;
+    if (k3) {
+      dxface_.x3f(m,k,j,i) = x1v_(m,i)*fabs(sin(x2v_(m,j)))*dph;
     }
-    if (edges && j > 0 && k > 0) {
+    if (edges && j2 && k3) {
       // The dual face around an r-edge spans theta from the centroid of cell j-1 to
       // that of cell j.  At a pole the two centroids are mirror images through the
       // axis, so |cos a - cos b| vanishes there (and J_r = circulation/area with it);
       // the dual face straddling the pole is two cap slices,
       // r^2 [(1-|cos a|)+(1-|cos b|)] dphi.
-      const Real ca = cos(x2v_(m,j)), cb = cos(x2v_(m,j-1));
+      const Real ca = cos((j > 0) ? x2v_(m,j) : xx2f_(m,j+1));
+      const Real cb = cos((j > 0) ? x2v_(m,j-1) : xx2f_(m,j));
       const bool pole =
           (mb_bcs.d_view(m,BoundaryFace::inner_x2) == BoundaryFlag::polar && j == js) ||
           (mb_bcs.d_view(m,BoundaryFace::outer_x2) == BoundaryFlag::polar && j == je+1);
       const Real dcos = pole ? (2.0 - fabs(ca) - fabs(cb)) : fabs(ca - cb);
-      areaedge_.x1e(m,k,j,i) = SQR(x1v_(m,i)) * dcos * (x3v_(m,k)-x3v_(m,k-1));
+      areaedge_.x1e(m,k,j,i) = SQR(x1v_(m,i)) * dcos * dph;
     }
-    if (edges && k > 0 && i > 0) {
+    if (edges && k3 && i > 0) {
       areaedge_.x2e(m,k,j,i) = 0.5 * (SQR(x1v_(m,i))-SQR(x1v_(m,i-1)))
-                               * fabs(sin(x2v_(m,j))) * (x3v_(m,k)-x3v_(m,k-1));
+                               * fabs(sin(x2v_(m,j))) * dph;
     }
-    if (edges && i > 0 && j > 0) {
-      areaedge_.x3e(m,k,j,i) = 0.5 * (SQR(x1v_(m,i))-SQR(x1v_(m,i-1)))
-                               * (x2v_(m,j)-x2v_(m,j-1));
+    if (edges && i > 0 && j2) {
+      areaedge_.x3e(m,k,j,i) = 0.5 * (SQR(x1v_(m,i))-SQR(x1v_(m,i-1))) * dth;
     }
   });
   BuildX2vRecon();
