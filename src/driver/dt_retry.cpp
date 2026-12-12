@@ -504,6 +504,11 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   if (pin->DoesParameterExist("time", "dt_retry_force_cycle")) {
     force_cycle_ = pin->GetInteger("time", "dt_retry_force_cycle");
     force_fac_ = pin->GetOrAddReal("time", "dt_retry_force_fac", 0.5);
+    // dt_retry_force_cycle2 (read only when named): a second forced cycle (the episode's
+    // slow regrowth, dt_retry_regrow_slow)
+    if (pin->DoesParameterExist("time", "dt_retry_force_cycle2")) {
+      force_cycle2_ = pin->GetInteger("time", "dt_retry_force_cycle2");
+    }
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
     if (pin->DoesParameterExist("time", "dt_retry_force_redo")) {
@@ -686,8 +691,9 @@ void DtRetry::PutBack(const std::set<std::string> &names) {
 bool DtRetry::Failed(Mesh *pm) {
   if (!on) return false;
   auto *vet = pm->pmb_pack->pradvet;
-  if (force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) {
-    forced_done_ = true;
+  const bool f2 = force_cycle2_ >= 0 && pm->ncycle == force_cycle2_ && ncut_ == 0;
+  if ((force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) || f2) {
+    forced_done_ = forced_done_ || !f2;
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }

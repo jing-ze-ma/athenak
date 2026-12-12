@@ -190,6 +190,7 @@ class DtRetry {
   int ngood_ = 0;        // accepted cycles since the last cut
   int ncut_ = 0;         // cuts of the current cycle
   int force_cycle_ = -1; // debug: raise a failure at this cycle (once)
+  int force_cycle2_ = -1;   // debug: and at this one (its first attempt)
   Real force_fac_ = 0.5;
   bool force_redo_ = false;   // debug: the forced retry is redone as a failed step
   Real fix_ = -1.0;        // <time>/dt_fixed (> 0): the cap never grows above it
