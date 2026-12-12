@@ -116,6 +116,18 @@ Real CsCross(const DvceArray2D<Real> &P, const int i, const int j, const int k) 
   return (P(j,0) - P(i,0))*(P(k,1) - P(i,1)) - (P(j,1) - P(i,1))*(P(k,0) - P(i,0));
 }
 
+// the mean of nv corners in the plane
+KOKKOS_INLINE_FUNCTION
+void CsMid(const DvceArray2D<Real> &P, const int *v, const int nv, Real &x, Real &y) {
+  x = y = 0.0;
+  for (int e = 0; e < nv; ++e) {
+    x += P(v[e],0);
+    y += P(v[e],1);
+  }
+  x /= nv;
+  y /= nv;
+}
+
 // band positions and global cells of this rank's blocks.  A layered mesh: block m's row
 // has N 2^-lf cells per panel edge, lf = bl(m,3); the cells of all rows are numbered
 // one after the other, row lf's from Off(lf)
@@ -246,7 +258,9 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
     }
     g.br(c) = (x[0] + x[1] < 0.0) ? 0 : 1;
   });
-  // a triangle's cell: its own, or the next one of its kind over triangles of its kind
+  // a triangle's cell: its own, or of the cells of its kind next to triangles of its
+  // kind the one whose centre lies nearest its centroid in the plane (not the first
+  // found: the search's order has a handedness, the nearest cell none)
   const int nc_ = nc;
   int bad = 0;
   Kokkos::parallel_reduce("vet_cs_own", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*nc),
@@ -254,12 +268,22 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
     int o = t/2, Q[24], m = 1;
     Q[0] = t;
     const int w = h.tw(t);
-    for (int i = 0; g.br(o) == w && i < m; ++i) {
+    const int vt[3] = {h.tri(t,0), h.tri(t,1), h.tri(t,2)};
+    Real tx, ty, dm = 0.0;
+    CsMid(g.P, vt, 3, tx, ty);
+    for (int i = 0; g.br(t/2) == w && i < m; ++i) {
       for (int e = 0; e < 3; ++e) {
-        const int x = h.tnb(Q[i],e);
-        if (h.tw(x) != w || g.br(o) != w) {continue;}
-        if (g.br(x/2) != w) {
-          o = x/2;
+        const int x = h.tnb(Q[i],e), c = x/2;
+        if (h.tw(x) != w) {continue;}
+        if (g.br(c) != w) {
+          const int vc[4] = {h.tri(2*c,0), h.tri(2*c,1), h.tri(2*c,2), h.tri(2*c+1,2)};
+          Real cx, cy;
+          CsMid(g.P, vc, 4, cx, cy);
+          const Real dd = SQR(cx - tx) + SQR(cy - ty);
+          if (g.br(o) == w || dd < dm || (dd == dm && c < o)) {
+            o = c;
+            dm = dd;
+          }
           continue;
         }
         bool old = false;
