@@ -723,15 +723,18 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
   auto ar_ = T.ar;
   auto mr_ = vgd_mr;
   auto x1v = pmy_pack->pcoord->x1v;
-  DvceArray2D<Real> B("vet_foot_b", 3, n);
+  // (per cell, each written by one thread, added up on the host in a fixed order: the
+  // same bits on every run, no atomics)
+  const int nca = T.ar.extent_int(0);
+  DvceArray2D<Real> B("vet_foot_b", 3, nca);
   Real mn = 0.0;
-  Kokkos::parallel_reduce("vet_vgdcs_footck", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                              T.ar.extent_int(0)),
+  Kokkos::parallel_reduce("vet_vgdcs_footck",
+                          Kokkos::RangePolicy<>(DevExeSpace(), 0, nca),
   KOKKOS_LAMBDA(const int c, Real &v) {
     const int d = c % n, j = (c/n) % nx2, k = (c/(n*nx2)) % nx3, m = c/(n*nx2*nx3);
     if (ScInward(mr_(m,ks + k,ks + j,d)) != inw) {return;}
     if ((xf_(m) >> 3) == lb) {
-      Kokkos::atomic_add(&B(0,d), SQR(x1v(m,sb))*ar_(c)*vi_(m,d,ks + k,ks + j,sb));
+      B(0,c) = SQR(x1v(m,sb))*ar_(c)*vi_(m,d,ks + k,ks + j,sb);
     }
     if ((xf_(m) >> 3) != lv) {return;}
     Real x = 0.0;
@@ -742,13 +745,15 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
         const Real y = ov_.cf(m,i,z)*(ov_.w(e,0)*q_(o,0) +
                                       (ov_.w(e,1)*q_(o,1) + ov_.w(e,2)*q_(o,2)));
         x += y;
-        Kokkos::atomic_add(&B((o < n0) ? 1 : 2,d), SQR(x1v(m,i))*ar_(c)*y);
+        B((o < n0) ? 1 : 2,c) += SQR(x1v(m,i))*ar_(c)*y;
       }
     }
     v = fmin(v, x);
   }, Kokkos::Min<Real>(mn));
   T.mn = fmin(T.mn, mn);
-  auto Bh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), B);
+  auto Bc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), B);
+  HostArray2D<Real> Bh("vet_foot_bh", 3, n);
+  for (int c = 0; c < 3*nca; ++c) {Bh(c/nca,(c % nca) % n) += Bc(c/nca,c % nca);}
   for (int d = 0; d < n; ++d) {
     T.H[((p*ng1 + g0 + iu)*2)*n + d] = Bh(0,d);
     T.H[((p*ng1 + g0 + iu)*2 + 1)*n + d] = Bh(1,d);

@@ -358,7 +358,6 @@ void ScOvBeyond(const Mesh *pm, const ScLG &G, const double dtx, const V &dh, co
     const bool on = (k >= 0 && k < N3 && j >= 0 && j < N2);
     rd(c) = (on || k < -x3 || k >= N3 + x3 || j < -x2 || j >= N2 + x2) ? -1 : c;
   });
-  DvceArray2D<Real> s("vet_foot_bey", 3, mu + N3*N2);   // (the shell before's, turned)
   ScOvShell gs, us;
   ScOvBuild b(1, nc, 1, na);
   // (donors over a pole or past the band's end are missing.  The outline of the shell
@@ -371,28 +370,30 @@ void ScOvBeyond(const Mesh *pm, const ScLG &G, const double dtx, const V &dh, co
     H.Along(v, gs);
     if (fu != f) {U.Along(v, us);}
     const ScOvShell g = gs;
-    Kokkos::deep_copy(s, 0.0);
     b.Clear();
     b.Add(g, (fu != f) ? us : g, rd, p, 0, 0, mp, mp);
-    const auto st_ = b.st0, ps_ = b.pos, of_ = b.of0;
-    const auto w_ = b.w0;
-    par_for("vet_foot_beyond", DevExeSpace(), 0, nc - 1, KOKKOS_LAMBDA(const int c) {
+    // (added up on the host in the readers' order: the same sums on every run)
+    const auto st_ = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b.st0);
+    const auto ps_ = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b.pos);
+    const auto of_ = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b.of0);
+    const auto w_ = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b.w0);
+    const auto S_ = Kokkos::create_mirror_view_and_copy(HostMemSpace(), g.S);
+    const int64_t hn = mu + N3*N2;
+    std::vector<double> h(3*hn, 0.0);   // (the shell before's, turned)
+    for (int c = 0; c < nc; ++c) {
       for (int e = ps_(c); e < ps_(c) + st_(c); ++e) {
         const bool t = (of_(e) >= na);
         const int q = of_(e) % na, c2 = t ? C2 : U2, k = q/c2 - (t ? w : wu);
         const int j = q % c2 - (t ? w : wu), m2 = t ? N2 : M2;
         if (k < 0 || k >= (t ? N3 : M3) || j < 0 || j >= m2) {continue;}
         for (int z = 0; z < 3; ++z) {
-          Kokkos::atomic_add(&s(z,(t ? mu : 0) + k*m2 + j),
-                             w_(e,z)*g.S(c,0)*(t ? 1.0 : l2));
+          h[z*hn + (t ? mu : 0) + k*m2 + j] += w_(e,z)*S_(c,0)*(t ? 1.0 : l2);
         }
       }
-    });
-    DevExeSpace().fence();
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), s);
+    }
     for (int z = 0; z < 3; ++z) {
-      for (int64_t c = 0; c < mu; ++c) {gx[z*nx + c*n + d] += h(z,c);}
-      for (int64_t c = 0; c < N3*N2; ++c) {gt[z*nt + c*n + d] += h(z,mu + c);}
+      for (int64_t c = 0; c < mu; ++c) {gx[z*nx + c*n + d] += h[z*hn + c];}
+      for (int64_t c = 0; c < N3*N2; ++c) {gt[z*nt + c*n + d] += h[z*hn + mu + c];}
     }
   }
 }
@@ -1084,8 +1085,9 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   auto cv_ = T.cv;
   auto ar_ = T.ar;
   auto sh_ = T.sh;
-  // (per row of cells, added up on the host: less round-off)
-  DvceArray3D<Real> B("vet_foot_b", 6, n, N3);
+  // (per cell, each written by one thread, added up on the host in a fixed order: the
+  // same bits on every run, no atomics)
+  DvceArray4D<Real> B("vet_foot_b", 6, n, N3, N2);
   auto x1v = pmy_pack->pcoord->x1v;
   Real mn = 0.0;
   const ScOvK ov_ = T.Get(p);
@@ -1097,9 +1099,10 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     if (ScInward(mr_.a(m,k-wb,j-wb,d)) != inw) {return;}
     const Real ru = x1v(m,id);
     const Real g = ru*ru*ar_(L_(c) + sh_(m))*vi_(m,d,k,j,id);
-    Kokkos::atomic_add(&B(2,d,lg_.o(m,1)+k-wb), g);
+    const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
+    B(2,d,K,J) = g;
     if (cv_(io + p*ng + ((lg_.o(m,1) + k - wb)*Nu + lg_.o(m,0) + j - wb)*n + d) > 0.5) {
-      Kokkos::atomic_add(&B(0,d,lg_.o(m,1)+k-wb), g);
+      B(0,d,K,J) = g;
     }
   });
   Kokkos::parallel_reduce("vet_foot_ck", Kokkos::RangePolicy<>(vgd_cur,
@@ -1110,6 +1113,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     const int r0 = L_(c) + ov_.na(m,i,0);
     if (st_(r0+1) == st_(r0)) {return;}
     const Real r = x1v(m,i), A = ar_(L_(c) + sh_(m));
+    const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
     Real x = 0.0;
     for (int z = 0; z < ((ov_.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
     const int rz = L_(c) + ov_.na(m,i,z);
@@ -1122,7 +1126,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       y *= r*r*A;
       int dd, l, kk, jj;
       ScShCode(D_(o), n, c3*c2, c2, 0, 0, dd, l, kk, jj);
-      Kokkos::atomic_add(&B(3+2*t,d,lg_.o(m,1)+k-wb), y);
+      B(3+2*t,d,K,J) += y;
       const int mm = mc_(lv,l), f = t ? fr : fu;
       if (wl_(mm,kk,jj) != 0) {continue;}
       kk += lg_.o(mm,1) - wb;
@@ -1130,7 +1134,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       ScOvPlace((o >= na && !t) ? (z_(o-na)/2) : -1, kk, jj);
       const int gc = ScOvCell(kk, jj, N2/f, N3/f)*n + d;
       if (cv_(io + ((p == 1 && !t) ? ng : 0) + gc) > 0.5) {
-        Kokkos::atomic_add(&B(1+3*t,d,lg_.o(m,1)+k-wb), y);
+        B(1+3*t,d,K,J) += y;
       }
     }
     }
@@ -1138,9 +1142,9 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   }, Kokkos::Min<Real>(mn));
   auto Br = Kokkos::create_mirror_view_and_copy(HostMemSpace(), B);
   HostArray2D<Real> Bh("vet_foot_bh", 6, n);
-  for (int c = 0; c < 6*n*N3; ++c) {
-    const int a = c/(n*N3), d = (c/N3) % n;
-    Bh(a,d) += Br(a,d,c % N3);
+  for (int c = 0; c < 6*n*N3*N2; ++c) {
+    const int a = c/(n*N3*N2), d = (c/(N3*N2)) % n;
+    Bh(a,d) += Br(a,d,(c/N2) % N3,c % N2);
   }
   auto at = [&](const int cl, const int sh, const int a, const int d) -> double & {
     return T.H[((cl*n1 + sh - is)*4 + a)*n + d];
