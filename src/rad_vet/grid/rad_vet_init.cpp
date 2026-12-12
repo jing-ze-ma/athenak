@@ -610,9 +610,9 @@ void RadiationVet::MemArenaBind(const bool keep) {
       off = std::max(off, os);
       bind(ph->dual.pre, "dual.pre");
     }
-    // K2 and its face fluxes: from the write-back of stage 1 to the end of the step; with
-    // extrap1 no closure is built between them (sdirk2: the stage-2 solve writes K1)
-    if (cln_extrap) {
+    // K2 and its face fluxes: from the write-back of stage 1 to the end of the step; not
+    // over the intensities when stage 2 sweeps the rays (SDIRK2 rays, ClosureIterate)
+    if (cln_extrap && !vgd_tds2) {
       bind(t2k2, "t2k2");
       bind(t2pf2, "t2pf2");
       marena_k2 = !dry;

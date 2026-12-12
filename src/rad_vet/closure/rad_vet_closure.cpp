@@ -58,11 +58,19 @@ void RadiationVet::BuildClosure() {
 void RadiationVet::ClosureIterate() {
   IterateState(cln_feedback);
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
-  // (HrTdKeep)
+  // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
+  // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
+  const bool s2 = (t2_solve == VET_T2S_STAGE2);
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
-  vgd_tds1 = true;
+  vgd_tds1 = !s2;
+  if (s2) std::swap(vgd_tds, vgd_tdp);
   TraceRays();
+  if (s2) {
+    std::swap(vgd_tds, vgd_tdp);
+    vgd_td2st[0] = pmy_pack->pmesh->time;
+    vgd_td2st[1] = pmy_pack->pmesh->dt;
+  }
   vgd_tds1 = false;
   vgd_tdq = 0.0;
   ClosureFill();

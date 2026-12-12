@@ -170,13 +170,18 @@ void RadiationVet::HrTdAccept() {
   // advance; a backward-Euler step's build is the t^{n+1} set
   const bool sd = vgd_tds2ok && vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt;
   const bool s2 = sd && vgd_tds2;
+  // stage 2 swept the rays (HrTdStage2Ok): its I^{n+1}, in vgd_tdp, is the step's
+  const bool done = s2 && vgd_td2st[0] == pm->time && vgd_td2st[1] == pm->dt;
+  vgd_td2st[0] = vgd_td2st[1] = -1.0;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
-  if (cln_feedback && vray_ready) {VetRayBeta(); vray_bft = -1.0;}   // (the step end's)
+  if (cln_feedback && vray_ready && !done) {VetRayBeta(); vray_bft = -1.0;}   // (step end)
   if (s2) std::swap(vgd_tds, vgd_tdp);
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
   vgd_tdp = DvceArray5D<Real>();
-  if (sd) {
+  if (done) {
+    cln_havec = false;
+  } else if (sd) {
     vgd_tdnm = !cln_ring;   // the next stage closure rewrites cln_s (ClosureExtrap)
     RayBuild();
     vgd_tdnm = false;
@@ -207,6 +212,17 @@ void RadiationVet::HrTdAccept() {
     }
     Kokkos::deep_copy(vgd_tdl, 0.0);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::HrTdStage2Ok
+//! \brief stage 2 sweeps the rays for its closure: this step's stage-1 vector is made
+//! (SDIRK2 rays, the stage-1 stamp)
+
+bool RadiationVet::HrTdStage2Ok() const {
+  const Mesh *pm = pmy_pack->pmesh;
+  return vgd_tds2 && vgd_tdp.is_allocated() && vgd_tdst[0] == pm->time &&
+         vgd_tdst[1] == pm->dt;
 }
 
 //----------------------------------------------------------------------------------------

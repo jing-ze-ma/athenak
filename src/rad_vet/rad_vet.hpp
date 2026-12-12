@@ -1637,6 +1637,11 @@ class RadiationVet {
   // ok: stage 2 solved
   bool vgd_tds2 = false, vgd_tds2ok = false;
   Real vgd_tdst[2] = {-1.0, -1.0};
+  // stage 2's closure sweep (HrTdStage2): the stage-2 sweep of the rays from vgd_tdp,
+  // made in stage 2's pass 1 from its first iterate (the stage's own closure, second
+  // order); its I^{n+1} kept in vgd_tdp until HrTdAccept takes it; vgd_td2st: its (t, dt)
+  Real vgd_td2st[2] = {-1.0, -1.0};
+  bool HrTdStage2Ok() const;
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
   // set other than I^n's (vgd_tda); q < 0: I^n itself
   struct ScTdK {
