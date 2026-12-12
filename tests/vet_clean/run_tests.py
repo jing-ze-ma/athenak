@@ -182,12 +182,12 @@ def t_layer_sc6(c):
     cone_residual) on layered meshes and several MeshBlocks along x1: the closed rotating
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
-    MeshBlocks along x1, cs_x1b the same on the cubed sphere (overlap foot); cs_lay 2:1
-    layers on the cubed sphere and sp_pol 2:1 layers with the poles (corners foot).
+    MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
+    cubed sphere (overlap foot); sp_pol 2:1 layers with the poles (corners foot).
     light, cover: CLEAN FOOT's worst light per (shell, direction) and the donors not read
-    in full (overlap cases); ranks: sp_lat, cs_x1b 1 | 4 ranks bitwise; restart: the same
-    8 against 4 + 4; fatal: overlap with cs 2:1 layers | sp poles with 2:1 layers stops
-    the run naming it (1 each)."""
+    in full (overlap cases); ranks: sp_lat, cs_x1b, cs_lay 1 | 4 ranks bitwise; restart:
+    the same 8 against 4 + 4; fatal: overlap on sp poles with 2:1 layers stops the run
+    naming it."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
     ov = dict(v, **{'rad_vet/ray_foot': 'overlap', 'rad_vet/vet_gd_rotate_dt': 0})
     lat = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
@@ -206,18 +206,18 @@ def t_layer_sc6(c):
                        'mesh/nx3': 32, 'meshblock/nx2': 8, 'meshblock/nx3': 8})
     cases = (('sp', 'sp_lat', dict(ov, **lat)), ('sp', 'sp_iso', dict(ov, **iso)),
              ('sp', 'sp_x1b', dict(ov, **x1b)), ('cs', 'cs_x1b', dict(ov, **cx1b)),
-             ('cs', 'cs_lay', dict(v, **clay)), ('sp', 'sp_pol', dict(v, **pol)))
+             ('cs', 'cs_lay', dict(ov, **clay)), ('sp', 'sp_pol', dict(v, **pol)))
     out, logs = {}, []
     for g, n, o in cases:
         d = c.run('shell_%s.athinput' % g, n, o)
         out.update({n + '_' + k: a for k, a in am_budget(d, g).items() if k != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
-    lt = ''.join(logs[:4])
+    lt = ''.join(q for (g, n, o), q in zip(cases, logs) if 'rad_vet/ray_foot' in o)
     x = re.findall(r'CLEAN FOOT light per \(shell, direction\) in \| out ([-+.0-9eE]+) \| ([-+.0-9eE]+)', lt)
     out['light'] = max(float(a) for q in x for a in q) if x else 1.0
     out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
     rk = []
-    for g, n, o in cases[0], cases[3]:
+    for g, n, o in cases[0], cases[3], cases[4]:
         a = os.path.join(c.dir, n)
         rk.append(vett.compare_dirs(a, c.run('shell_%s.athinput' % g, n + '_np4', o,
                                               ranks=4))[1])
@@ -231,8 +231,7 @@ def t_layer_sc6(c):
         out[n + '_restart'] = vett.compare_dirs(a, b, last_only=True)[1]
     out['ranks'] = max(rk)
     fat = 0
-    for g, n, o, key in (('cs', 'f_cs', dict(ov, **clay), 'layer interface'),
-                         ('sp', 'f_pol', dict(ov, **pol), 'x1 layers on wedges only')):
+    for g, n, o, key in (('sp', 'f_pol', dict(ov, **pol), 'x1 layers on wedges only'),):
         try:
             c.run('shell_%s.athinput' % g, n, dict(o, **{'time/nlim': 1}))
         except RuntimeError:
