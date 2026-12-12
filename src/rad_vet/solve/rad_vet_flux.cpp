@@ -894,6 +894,9 @@ void RadiationVet::NdaFaces() {
                                         xs.w(m,CLW_Y,kl,jl,il)));
         const Real drr = fmax(jrr, fmin(rmn*fmax(xs.w(m,CLW_EO,k,j,i), 0.0),
                                         xs.w(m,CLW_Y,k,j,i)));
+        if ((jlr > 0.0 && hp > dlr) || (jrr > 0.0 && hm < -drr)) {
+          ClampCount(xs.ccnt, VET_CC_G);   // (the cut at 1 counted, as FaceBracket)
+        }
         if (jlr > 0.0) fc(m,CLF_HP,k,j,i) = fmin(hp/dlr, 1.0);
         if (jrr > 0.0) fc(m,CLF_HM,k,j,i) = fmax(hm/drr, -1.0);
         return;
