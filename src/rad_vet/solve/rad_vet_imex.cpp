@@ -70,9 +70,9 @@ bool RadiationVet::Time2Active() {
 //!   which = 2 (first in GasUpdate, gas Y = S + d): the gas becomes U* + d.
 //!   which = 3 (after the stage tasks): w0 from the hydro's stage-2 flux state
 //!     U* + f d (momentum f = 1/g), then u0 is U* + d again.
-//! The flux state's eint increment (hs_ IEN) is (1-g) dt minmod(K1, K2), K1 the last
-//! step's stage-2 slope of eint, K2 = d/(g dt), added in the Patankar form where
-//! negative; its floors act on the primitives only (u0 restored: no energy created).
+//! The flux state's eint increment (hs_ IEN) is (1-g) dt K2, K2 = d/(g dt) (the
+//! momentum's f = 1/g), added in the Patankar form where negative; its floors act on
+//! the primitives only (u0 restored: no energy created).
 //! <mhd>: the solve takes B^n + g (B* - B^n) through |B|^2/2 (emag0); d of B is 0, so
 //! the gas and the flux state have B* and the stage-2 CT takes its EMFs from the flux
 //! state (Heun weights).  b0 is not touched.
@@ -97,12 +97,11 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   auto em_ = emag0;
   auto ccl = pmy_pack->pcoord->cos_cell;
   const bool etg = fl.use_etotgrav, csk = cs_geom, mh = fl.mhd;
-  const Real g = kT2G, dt = pmy_pack->pmesh->dt;
+  const Real g = kT2G;
   if (which == 1 && mh) {
     EmagBuild(g);   // the solve's field: S's
     emag_hold = true;
   }
-  auto k1_ = t2k1;
   par_for("vet_t2_gtime", DevExeSpace(), 0, nmb-1, kl, ku, jl, ju, il, iu,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real xs = 0.0;
@@ -111,21 +110,16 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
       const Real eg = u0_(m,IEN,k,j,i) - CsKeMom(u0_(m,IM1,k,j,i), u0_(m,IM2,k,j,i),
                       u0_(m,IM3,k,j,i), csk ? ccl(m,k,j) : 0.0)/dd -
                       (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-      const Real cc = csk ? ccl(m,k,j) : 0.0, r = u1_(m,IDN,k,j,i);
-      Real p[3], q[3], s[3];   // momenta of U^n, U^n + g dt K1 and S
+      const Real cc = csk ? ccl(m,k,j) : 0.0;
+      Real s[3];   // momenta of S
       for (int n = 0; n < 3; ++n) {
-        p[n] = u1_(m,IM1+n,k,j,i);
-        q[n] = p[n] + g*dt*k1_(m,VET_T2_M1+n,k,j,i);
-        s[n] = p[n] + g*(hs_(m,IM1+n,k,j,i) - p[n]);
+        s[n] = u1_(m,IM1+n,k,j,i) + g*(hs_(m,IM1+n,k,j,i) - u1_(m,IM1+n,k,j,i));
       }
-      // the eint changes g dt K1 and g dt K2 = d
-      const Real a = g*dt*k1_(m,VET_T2_EN,k,j,i) -
-                     (CsKeMom(q[0], q[1], q[2], cc) - CsKeMom(p[0], p[1], p[2], cc))/r;
+      // the eint change g dt K2 = d
       const Real es = u1_(m,IEN,k,j,i) + g*(hs_(m,IEN,k,j,i) - u1_(m,IEN,k,j,i)) -
                       CsKeMom(s[0], s[1], s[2], cc)/dd -
                       (etg ? dd*phc(m,k,j,i) : 0.0) - (mh ? em_(m,k,j,i) : 0.0);
-      const Real b = eg - es;
-      xs = (a*b > 0.0) ? (1.0/g - 1.0)*((fabs(a) < fabs(b)) ? a : b) : 0.0;
+      xs = (1.0/g - 1.0)*(eg - es);
     }
     if (which == 3) {
       const Real c = csk ? ccl(m,k,j) : 0.0, r = u0_(m,IDN,k,j,i);
