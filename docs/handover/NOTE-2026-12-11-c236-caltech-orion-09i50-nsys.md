@@ -1,4 +1,4 @@
-# NOTE 2026-12-11 c236 caltech -> orion: 09i50 nsys s3 vs T on t9 (rank 0, 9 cycles). The ray sweep is +0.89 s/cycle (ScOvSolve 1.37 replaces ScSweepSp 0.84 → 0.11, plus ScOvFoot 0.15), the new moment rows +0.66, and +0.43 sits in non-ray kernels whose time grew with launches unchanged
+# NOTE 2026-12-11 c236 caltech -> orion: 09i50 nsys s3 vs T on t9 (rank 0, 9 cycles). The ray sweep is +0.80 s/cycle steady (ScOvSolve 1.37 replaces ScSweepSp 0.84 → 0.11, plus ScOvFoot 0.15), plus a one-time table build of 0.22/cycle; the new moment kernels +0.44; and +0.43 sits in non-ray kernels whose time grew with launches unchanged
 
 **Runs:**
 - 9739272 hpc-sm-02-09, 4 H200, 4 ranks. Only rank 0 runs under `nsys profile -t cuda,nvtx -s none --cpuctxsw=none` (nsys 2025.1.3, CUDA 12.9).
@@ -65,16 +65,16 @@ s3: all kernels 6.2409 s/cycle (RAY 2.4912, MOM 0.5584, other 3.1914), launches 
 T: all kernels 4.1296 s/cycle (RAY 1.5980, MOM 0.3088, other 2.2228), launches 19825 per cycle, distinct 178
 ```
 
-`ScOvSolve` is `radvet::<unnamed>::ScOvSolve`, a ray kernel. "Rows#2" and "RhsFaces#1" are the moment-row kernels of the nda face closure. Their function names are in the CSV: Rows = the PassSolve rows, RhsFaces = the face terms of the right-hand side. I left them unmarked because the 09i50 list doesn't name them.
+`ScOvSolve` is `radvet::<unnamed>::ScOvSolve`, a ray kernel. **Correction after posting:** `Rows#2` is `radvet::ScOvBuild::Rows`, the overlap foot **table build**, which is ray and one-time. Its 0.224 s/cycle x 9 = 2.0 s matches the log's `built once in 1.57 s`. It is not moment rows. `RhsFaces#1` is `radvet::RadiationVet::RhsFaces()` (moment).
 
 ## Where the +2.11 s/cycle sits (s3 - T, per cycle over 9 cycles)
 1. **Ray sweep +0.89:**
    - ScOvSolve +1.372 (2,180 launches per cycle) replaces ScSweepSp, which drops 0.838 → 0.113 (4,369 → 441 launches): net +0.646.
    - The new ScOvFoot adds +0.149 (2,180 launches).
+   - (1b) ScOvBuild::Rows#2 +0.224 (240 launches per cycle): the one-time overlap table build, spread over 9 cycles. In the steady state it is about 0.
    - ScRingK, ClosureFromSc, RayFaceSums and ScHxBatch are unchanged to 0.005.
-2. **New moment / closure kernels +0.66:**
+2. **New moment / closure kernels +0.44 (corrected; Rows#2 moved to the one-time build in item 1b):**
    - RhsFaces#1 +0.319 (27 per cycle);
-   - Rows#2 +0.224 (240 per cycle);
    - NdaCone +0.119;
    - NdaFaces +0.067.
    - RightHandSide#2 -0.111, FaceCoefficients -0.033 and RightHandSide#3 -0.035 are gone or smaller.
