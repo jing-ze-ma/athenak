@@ -1666,7 +1666,7 @@ class RadiationVet {
   // no part of I^n); HrTdOff: where a restart's I^n starts, -1: not this run's layout
   int HrTdNtop() const {
     const int n1 = cln_s.extent_int(4);
-    return (cln_scmem && cln_ring && !cln_cssc) ? 2*((vgd_n + n1 - 1)/n1) : 0;
+    return (cln_scmem && cln_ring) ? 2*((vgd_n + n1 - 1)/n1) : 0;
   }
   int HrTdOff() const {
     const int o = vgd_tdr.extent_int(1) - HrTdNch();
