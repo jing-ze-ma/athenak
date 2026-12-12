@@ -724,8 +724,10 @@ SolvePass RadiationVet::PassSetup() {
   // of its own first iterate once (pass 1), else the step is first order in time.
   // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
   // TD stage 1 (ClosureIterate).
+  // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
+  // (donor q, nda w, cross flux) at the first iterate left it first order.
   p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1);
-  p.iterate = cln_feedback || p.clos1;
+  p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
   p.nmax = p.iterate ? cln_maxnl : 1;
