@@ -519,6 +519,17 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (!vgd_foot && rf != "corners") {
         RadVetFatal("<rad_vet>/ray_foot = corners | overlap");
       }
+      // ray_foot_layers: the shells of a layered mesh. finest (the default): every
+      // layer's shell on the finest lateral lattice, a coarse cell f x f of its flat
+      // facets, so that shells nest at any radial step; own: each layer's own facets (a
+      // 2:1 interface then needs (half a coarse cell)^2 below the radial step)
+      const bool fx = recipe::Fix(pin, "rad_vet", "ray_foot_layers", "finest", "own");
+      const std::string rl = pin->GetOrAddString("rad_vet", "ray_foot_layers",
+                                                 fx ? "finest" : "own");
+      vgd_ovfine = (rl == "finest");
+      if (!vgd_ovfine && rl != "own") {
+        RadVetFatal("<rad_vet>/ray_foot_layers = finest | own");
+      }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves

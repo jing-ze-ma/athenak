@@ -210,60 +210,103 @@ int64_t ScOvFull::End(const std::string &what) const {
 //! and cosines of the corners (scaled to the facets') and of the centres.  fc: the theta
 //! faces of rows 0 .. c2 (stretched theta; empty: uniform from x2, dt), dt then the
 //! widest row: every corner on the face's direction, all on the one ellipsoid of the
-//! uniform grid's (a convex polyhedron, each facet outside the sphere)
+//! uniform grid's (a convex polyhedron, each facet outside the sphere).  s > 1: the
+//! corners on the lattice s times finer (ff its faces, dtf its widest row), a cell s x s
+//! of its facets: the shell of the finest layer's polyhedron, so that the shells of
+//! every layer nest (ray_foot_layers = finest)
 
 struct ScOvSph {
   int c2, c3, kc;        // cells along theta, phi; corners along phi (a sphere closes)
+  int s, f2, fk;         // facets per cell side; corner rows - 1, corner columns
   Real cell;
-  DvceArray2D<Real> t, p;   // (row, 0..3): two corner factors, what doubles leave out;
-                            // 4, 5 the centre's; 6: 1, or 0 for no cell of the sphere's
+  DvceArray2D<Real> t, p;   // (corner row | column, 0..3): two corner factors, what
+                            // doubles leave out
+  DvceArray2D<Real> tc, pc; // (row | column, 0..2): the centre's; 2: 1, or 0 for no cell
+                            // of the sphere's
+  Real far;                 // (s > 1: the cosine of two cell diagonals)
+  DvceArray1D<int> own, np; // (s > 1: a facet's cell, -1 none; a cell's facets)
   ScOvSph(const double x2, const double x3, const double dt, const double dp,
           const int n2, const int n3, const int w, const bool pol,
-          const std::vector<double> &fc = {})
-      : c2(n2 + 2*w), c3(n3 + 2*w), kc(c3 + (pol ? 0 : 1)), cell(dt*dp),
-        t("vet_foot_th", c2 + 1, 7), p("vet_foot_ph", c3 + 1, 7) {
+          const std::vector<double> &fc = {}, const int s_ = 1,
+          const std::vector<double> &ff = {}, const double dtf = 0.0)
+      : c2(n2 + 2*w), c3(n3 + 2*w), kc(c3 + (pol ? 0 : 1)), s(s_), f2(s_*c2),
+        fk(s_*c3 + (pol ? 0 : 1)), cell(dt*dp), t("vet_foot_th", s_*c2 + 1, 4),
+        p("vet_foot_ph", s_*c3 + 1, 4), tc("vet_foot_tc", c2 + 1, 3),
+        pc("vet_foot_pc", c3 + 1, 3), far(1.0 - 2.0*(dt*dt + dp*dp)) {
+    if (s > 1) {
+      own = DvceArray1D<int>("vet_foot_own", c3*c2*s*s);
+      np = DvceArray1D<int>("vet_foot_np", c3*c2);
+    }
     using Ldb = long double;
-    const Ldb pi = std::acos(-1.0L), ht = 0.5L*dt, hp = 0.5L*dp;
+    const Ldb pi = std::acos(-1.0L), ht = 0.5L*((s > 1) ? dtf : dt), hp = 0.5L*dp/s;
     auto put = [](const DvceArray2D<Real>::HostMirror &h, const int i, const Ldb a,
-                  const Ldb b, const Ldb c, const Ldb d, const bool on) {
+                  const Ldb b) {
       h(i,0) = a;
       h(i,1) = b;
       h(i,2) = a - static_cast<Ldb>(h(i,0));
       h(i,3) = b - static_cast<Ldb>(h(i,1));
-      h(i,4) = c;
-      h(i,5) = d;
-      h(i,6) = on;
     };
     auto th = Kokkos::create_mirror_view(t);
     auto ph = Kokkos::create_mirror_view(p);
+    auto tch = Kokkos::create_mirror_view(tc);
+    auto pch = Kokkos::create_mirror_view(pc);
     const bool st = !fc.empty();
+    const std::vector<double> &fq = (s > 1) ? ff : fc;
+    for (int j = 0; j <= f2; ++j) {
+      const Ldb y = st ? fq[j] : (x2 + (j - s*w)*(static_cast<Ldb>(dt)/s));
+      const Ldb sn = std::sin(y);   // (at a pole: one point)
+      put(th, j, ((std::fabs(sn) < 1.0e-15L) ? 0.0L : sn)/(std::cos(ht)*std::cos(hp)),
+          std::cos(y)/std::cos(ht));
+    }
     for (int j = 0; j <= c2; ++j) {
       const Ldb y = st ? fc[j] : (x2 + (j - w)*static_cast<Ldb>(dt));
       const Ldb y1 = st ? fc[std::min(j + 1, c2)] : (y + dt), yc = st ? (0.5L*(y + y1))
-                                                                      : (y + ht);
-      const Ldb sn = std::sin(y);   // (at a pole: one point)
-      put(th, j, ((std::fabs(sn) < 1.0e-15L) ? 0.0L : sn)/(std::cos(ht)*std::cos(hp)),
-          std::cos(y)/std::cos(ht), std::sin(yc), std::cos(yc),
-          y > -1.0e-12L && y1 < pi + 1.0e-12L);
+                                                                      : (y + 0.5L*dt);
+      tch(j,0) = std::sin(yc);
+      tch(j,1) = std::cos(yc);
+      tch(j,2) = y > -1.0e-12L && y1 < pi + 1.0e-12L;
+    }
+    for (int k = 0; k <= s*c3; ++k) {
+      const Ldb y = x3 + (k - s*w)*(static_cast<Ldb>(dp)/s);
+      put(ph, k, std::cos(y), std::sin(y));
     }
     for (int k = 0; k <= c3; ++k) {
       const Ldb y = x3 + (k - w)*static_cast<Ldb>(dp);
-      put(ph, k, std::cos(y), std::sin(y), std::cos(y + hp), std::sin(y + hp),
-          std::fabs((k + 0.5L - 0.5L*c3)*dp) < pi);   // (once around at most)
+      pch(k,0) = std::cos(y + 0.5L*dp);
+      pch(k,1) = std::sin(y + 0.5L*dp);
+      pch(k,2) = std::fabs((k + 0.5L - 0.5L*c3)*dp) < pi;   // (once around at most)
     }
     Kokkos::deep_copy(t, th);
     Kokkos::deep_copy(p, ph);
+    Kokkos::deep_copy(tc, tch);
+    Kokkos::deep_copy(pc, pch);
   }
   void Along(const Real *n, ScOvShell &g) const;
+  void Share(const ScOvShell &g) const;
+  // facet u (s*s per cell): its corners i, around it; its area seen, < 0 facing in
+  KOKKOS_INLINE_FUNCTION
+  Real Facet(const ScOvShell &q, const int u, int *i) const {
+    const int c = u/(s*s), kk = (c/c2)*s + (u % (s*s))/s, jj = (c % c2)*s + u % s;
+    i[0] = kk*(f2 + 1) + jj;
+    i[3] = ((kk + 1) % fk)*(f2 + 1) + jj;
+    i[1] = i[0] + 1;
+    i[2] = i[3] + 1;
+    ScDd x[4], y[4];
+    for (int e = 0; e < 4; ++e) {
+      x[e] = ScDd(q.P(i[e],0), q.P(i[e],2));
+      y[e] = ScDd(q.P(i[e],1), q.P(i[e],3));
+    }
+    return ((x[2] - x[0])*(y[3] - y[1]) - (x[3] - x[1])*(y[2] - y[0])).h;
+  }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const int k, const int j, const Real x, const Real y, const Real z) const {
-    return t(j,4)*(x*p(k,4) + y*p(k,5)) + z*t(j,5);
+    return tc(j,0)*(x*pc(k,0) + y*pc(k,1)) + z*tc(j,1);
   }
 };
 
 //----------------------------------------------------------------------------------------
 //! \fn void ScOvSph::Along
-//! \brief the facets seen along n, in g; cell k c2 + j
+//! \brief the facets seen along n, in g; cell k c2 + j, its s x s facets its pieces
 
 void ScOvSph::Along(const Real *n, ScOvShell &g) const {
   const ScOvSph h = *this;
@@ -271,40 +314,120 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
   g.cell = cell;
   const Kokkos::Array<Real, 6> a = ScOvAxes(n);
   const Kokkos::Array<Real, 3> v = {n[0], n[1], n[2]};
-  ScOvFit(g.P, kc*(c2 + 1), 4);
+  ScOvFit(g.P, fk*(f2 + 1), 4);
   ScOvFit(g.ps, g.nc + 1);
-  ScOvFit(g.pc, g.nc, 4);
+  ScOvFit(g.pc, g.nc*s*s, 4);
   ScOvFit(g.br, g.nc);
   ScOvFit(g.fr, g.nc, 4);
   const ScOvShell q = g;
-  par_for("vet_foot_corner", DevExeSpace(), 0, kc - 1, 0, c2,
+  par_for("vet_foot_corner", DevExeSpace(), 0, fk - 1, 0, f2,
   KOKKOS_LAMBDA(const int k, const int j) {
     const ScDd sn(h.t(j,0), h.t(j,2));
     const ScDd X[3] = {sn*ScDd(h.p(k,0), h.p(k,2)), sn*ScDd(h.p(k,1), h.p(k,3)),
                        ScDd(h.t(j,1), h.t(j,3))};
-    ScOvAcross(q, k*(h.c2 + 1) + j, a, X);
+    ScOvAcross(q, k*(h.f2 + 1) + j, a, X);
   });
   par_for("vet_foot_facet", DevExeSpace(), 0, c3 - 1, 0, c2 - 1,
   KOKKOS_LAMBDA(const int k, const int j) {
-    const int c = k*h.c2 + j, k1 = ((k + 1) % h.kc)*(h.c2 + 1), k0 = k*(h.c2 + 1);
-    const int i[4] = {k0 + j, k0 + j + 1, k1 + j + 1, k1 + j};
+    const int c = k*h.c2 + j, s = h.s;
+    auto at = [&](const int kk, const int jj, ScDd &x, ScDd &y) {   // (a corner)
+      const int i = (kk % h.fk)*(h.f2 + 1) + jj;
+      x = ScDd(q.P(i,0), q.P(i,2));
+      y = ScDd(q.P(i,1), q.P(i,3));
+    };
     const Real mu = h.Mu(k, j, v[0], v[1], v[2]);
-    q.ps(c) = c;
-    if (c == q.nc - 1) {q.ps(q.nc) = q.nc;}
-    q.br(c) = (h.t(j,6)*h.p(k,6) == 0.0) ? -1 : (ScInward(mu) ? 0 : 1);
-    ScDd x[4], y[4];
-    for (int e = 0; e < 4; ++e) {
-      x[e] = ScDd(q.P(i[e],0), q.P(i[e],2));
-      y[e] = ScDd(q.P(i[e],1), q.P(i[e],3));
+    q.ps(c) = c*s*s;
+    if (c == q.nc - 1) {q.ps(q.nc) = q.nc*s*s;}
+    q.br(c) = (h.tc(j,2)*h.pc(k,2) == 0.0) ? -1 : (ScInward(mu) ? 0 : 1);
+    for (int u = c*s*s; u < (c + 1)*s*s; ++u) {
+      int i[4];
+      const Real A = h.Facet(q, u, i);
+      for (int e = 0; e < 4; ++e) {q.pc(u,e) = i[(A < 0.0) ? (3 - e) : e];}
     }
-    const ScDd A = (x[2] - x[0])*(y[3] - y[1]) - (x[3] - x[1])*(y[2] - y[0]);
-    for (int e = 0; e < 4; ++e) {q.pc(c,e) = i[(A.h < 0.0) ? (3 - e) : e];}
+    ScDd x[4], y[4];
+    // (the cell's own corners)
+    at(k*s, j*s, x[0], y[0]);
+    at(k*s, (j + 1)*s, x[1], y[1]);
+    at((k + 1)*s, (j + 1)*s, x[2], y[2]);
+    at((k + 1)*s, j*s, x[3], y[3]);
     q.fr(c,0) = 0.5*((x[1] - x[0]) + (x[2] - x[3])).h;   // (along theta, phi)
     q.fr(c,1) = 0.5*((y[1] - y[0]) + (y[2] - y[3])).h;
     q.fr(c,2) = 0.5*((x[3] - x[0]) + (x[2] - x[1])).h;
     q.fr(c,3) = 0.5*((y[3] - y[0]) + (y[2] - y[1])).h;
   });
+  if (s > 1) {Share(g);}
   g.Finish();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void ScOvSph::Share
+//! \brief s > 1: the silhouette runs between a cell's facets.  Those that face the other
+//! way go to the nearest cell of their kind (as the cubed sphere's triangles), so the
+//! facets of either kind still tile the shell's outline and each cell's light goes on
+//! whole; by facet: the same order on every layout
+
+void ScOvSph::Share(const ScOvShell &g) const {
+  const ScOvSph h = *this;
+  const ScOvShell q = g;
+  const int ss = s*s, nf = g.nc*ss;
+  Kokkos::deep_copy(np, 0);
+  par_for("vet_foot_own", DevExeSpace(), 0, nf - 1, KOKKOS_LAMBDA(const int u) {
+    const int c = u/ss, k = c/h.c2, j = c % h.c2;
+    int i[4];
+    const Real A = h.Facet(q, u, i);
+    const int w = (A < 0.0) ? 0 : 1;
+    int o = c;
+    if (q.br(c) >= 0 && q.br(c) != w && fabs(A) > 1.0e-14*q.cell) {
+      const int kk = k*h.s + (u % ss)/h.s, jj = j*h.s + u % h.s, k1 = (kk + 1) % h.fk;
+      const Real t0 = h.t(jj,0) + h.t(jj+1,0), x = t0*(h.p(kk,0) + h.p(k1,0));
+      const Real y = t0*(h.p(kk,1) + h.p(k1,1)), z = 2.0*(h.t(jj,1) + h.t(jj+1,1));
+      const Real r = sqrt(x*x + y*y + z*z);
+      Real best = h.far;
+      o = -1;
+      // (next to it; at a pole all around it.  Ties, to round-off: along phi first)
+      for (int a = 0; a < 2 && o < 0; ++a) {
+        const int R = a ? (h.c3/2) : 1;
+        for (int e = 0; e < 3; ++e) {
+          const int l = j + ((e == 2) ? -1 : e);
+          for (int b = k - R; l >= 0 && l < h.c2 && b <= k + R; ++b) {
+            const int v = (h.kc == h.c3) ? ((b + h.c3) % h.c3) : b;
+            if (v < 0 || v >= h.c3 || q.br(v*h.c2 + l) != w) {continue;}
+            const Real m = h.Mu(v, l, x, y, z)/r;
+            if (m > best + 1.0e-13) {
+              best = m;
+              o = v*h.c2 + l;
+            }
+          }
+        }
+      }
+    }
+    h.own(u) = o;
+    if (o >= 0) {Kokkos::atomic_inc(&h.np(o));}
+  });
+  const int nc = g.nc;
+  Kokkos::parallel_scan("vet_foot_cells", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc + 1),
+  KOKKOS_LAMBDA(const int c, int &v, const bool fin) {
+    if (fin) {q.ps(c) = v;}
+    v += (c < nc) ? h.np(c) : 0;
+  });
+  Kokkos::deep_copy(np, 0);
+  par_for("vet_foot_give", DevExeSpace(), 0, nf - 1, KOKKOS_LAMBDA(const int u) {
+    const int o = h.own(u);
+    if (o >= 0) {q.pc(q.ps(o) + Kokkos::atomic_fetch_add(&h.np(o), 1),0) = u;}
+  });
+  par_for("vet_foot_order", DevExeSpace(), 0, nc - 1, KOKKOS_LAMBDA(const int c) {
+    for (int a = q.ps(c) + 1; a < q.ps(c+1); ++a) {
+      const int u = q.pc(a,0);
+      int b = a;
+      for (; b > q.ps(c) && q.pc(b-1,0) > u; --b) {q.pc(b,0) = q.pc(b-1,0);}
+      q.pc(b,0) = u;
+    }
+    for (int a = q.ps(c); a < q.ps(c+1); ++a) {
+      int i[4];
+      const Real A = h.Facet(q, q.pc(a,0), i);
+      for (int e = 0; e < 4; ++e) {q.pc(a,e) = i[(A < 0.0) ? (3 - e) : e];}
+    }
+  });
 }
 
 //! stretched theta: face q of the grid of lateral factor f (ScThetaFace), beyond the
@@ -321,19 +444,26 @@ static double ScOvFace(const Mesh *pm, const int f, const int q) {
                  : (2.0*ScOvFace(pm, f, nr) - ScOvFace(pm, f, 2*nr - q));
 }
 
-//! the lateral grid of factor f (n2 x n3 cells) with w cells more on every side
+//! the lateral grid of factor f (n2 x n3 cells) with w cells more on every side, its
+//! cells of facets of factor fm (the finest layer's, ray_foot_layers = finest; else f)
 static ScOvSph ScOvGrid(const Mesh *pm, const ScLG &G, const int f, const int n2,
-                        const int n3, const int w, const bool pol) {
+                        const int n3, const int w, const bool pol, const int fm) {
+  const int s = f/fm;
   if (!pm->use_grid_stretch_theta) {
-    return ScOvSph(G.x2a, G.x3a, G.dx2*f, G.dx3*f, n2, n3, w, pol);
+    return ScOvSph(G.x2a, G.x3a, G.dx2*f, G.dx3*f, n2, n3, w, pol, {}, s, {},
+                   G.dx2*fm);
   }
-  std::vector<double> fc(n2 + 2*w + 1);
-  double dt = 0.0;
+  std::vector<double> fc(n2 + 2*w + 1), ff(s*(n2 + 2*w) + 1);
+  double dt = 0.0, dtf = 0.0;
   for (int j = 0; j <= n2 + 2*w; ++j) {
     fc[j] = ScOvFace(pm, f, j - w);
     if (j > 0) {dt = std::max(dt, fc[j] - fc[j-1]);}
   }
-  return ScOvSph(G.x2a, G.x3a, dt, G.dx3*f, n2, n3, w, pol, fc);
+  for (int j = 0; s > 1 && j <= s*(n2 + 2*w); ++j) {
+    ff[j] = ScOvFace(pm, fm, j - s*w);
+    if (j > 0) {dtf = std::max(dtf, ff[j] - ff[j-1]);}
+  }
+  return ScOvSph(G.x2a, G.x3a, dt, G.dx3*f, n2, n3, w, pol, fc, s, ff, dtf);
 }
 
 //! \fn void ScOvBeyond
@@ -346,11 +476,11 @@ template <class V>
 void ScOvBeyond(const Mesh *pm, const ScLG &G, const double dtx, const V &dh, const int n,
                 const int wb, const int N2, const int N3, const int f, const int fu,
                 const int p, const int x2, const int x3, const double lam, double *gx,
-                const int64_t nx, double *gt, const int64_t nt) {
+                const int64_t nx, double *gt, const int64_t nt, const int fm) {
   const int w = (wb + std::max(x2, x3) + 1)/2*2, wu = w*f/fu;   // (bands of equal width)
   const int M2 = N2*f/fu, M3 = N3*f/fu, C2 = N2 + 2*w, U2 = M2 + 2*wu;
-  const ScOvSph H = ScOvGrid(pm, G, f, N2, N3, w, false);
-  const ScOvSph U = ScOvGrid(pm, G, fu, M2, M3, wu, false);
+  const ScOvSph H = ScOvGrid(pm, G, f, N2, N3, w, false, (fm > 0) ? fm : f);
+  const ScOvSph U = ScOvGrid(pm, G, fu, M2, M3, wu, false, (fm > 0) ? fm : fu);
   const int nc = C2*(N3 + 2*w), na = std::max(nc, U2*(M3 + 2*wu)), mu = M3*M2;
   DvceArray1D<int> rd("vet_foot_rd", nc), mp("vet_foot_mp", na);
   par_for("vet_foot_ring", DevExeSpace(), 0, na - 1, KOKKOS_LAMBDA(const int c) {
@@ -544,7 +674,8 @@ void RadiationVet::ScOvTable() {
   std::vector<int> wf;
   for (const int f : gf) {
     wf.push_back(pol ? 0 : wb*gf.back()/f);
-    H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol));
+    H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol,
+                         vgd_ovfine ? gf.front() : f));
   }
   std::vector<DvceArray1D<int>> mp;
   for (int l = 0; l < ncl; ++l) {
@@ -896,7 +1027,8 @@ void RadiationVet::ScOvTable() {
       ScOvBeyond(pm, G, dtx, dh, n, wb, N2/f, N3/f, f, lf[ld[p]], p,
                  static_cast<int>(std::ceil(an/(f*dtn))) + 2,
                  static_cast<int>(std::ceil(a3/(f*G.dx3))) + 2, T.lam[a],
-                 got.data() + p*nh, ng, got.data(), ng);
+                 got.data() + p*nh, ng, got.data(), ng,
+                 vgd_ovfine ? *std::min_element(lf.begin(), lf.end()) : 0);
     }
     ScOvFull full(cell);
     full.Add(got, area, {}, any);

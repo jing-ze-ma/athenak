@@ -50,8 +50,10 @@ struct CsHull {
   int N, nc;
   std::vector<std::array<Ldb, 3>> cor, cen;
   std::vector<std::array<int, 4>> ngb;        // the cells across -xi, xi, -eta, eta
+  std::vector<std::array<int, 4>> qd;         // a cell's corners, as pt's e
   std::vector<std::array<int, 3>> tri, tnb;   // (2 c + h): corners, neighbours
-  explicit CsHull(const int n) : N(n), nc(6*n*n), cen(nc), ngb(nc), tri(2*nc), tnb(2*nc) {
+  explicit CsHull(const int n) : N(n), nc(6*n*n), cen(nc), ngb(nc), qd(nc), tri(2*nc),
+                                tnb(2*nc) {
     const Ldb q4 = 0.25L*std::acos(-1.0L);
     std::map<std::array<int64_t, 3>, int> id;
     std::map<std::pair<int, int>, int> es, et;   // directed edge -> cell side, triangle
@@ -90,6 +92,7 @@ struct CsHull {
         const auto f = id.emplace(key, static_cast<int>(cor.size()));
         if (f.second) {cor.push_back(v);}
         q[e] = f.first->second;
+        qd[c][e] = q[e];
       }
       const int side[4] = {2, 1, 3, 0};   // of edge e = (q[e], q[e+1])
       for (int e = 0; e < 4; ++e) {es[{q[e], q[(e + 1) % 4]}] = 4*c + side[e];}
@@ -188,37 +191,63 @@ struct CsBand {
   }
 };
 
-// the hull on the device, and the shell that it is along a direction
+// the hull on the device, and the shell that it is along a direction.  F: the hull of the
+// facets, s = F.N/N times finer (ray_foot_layers = finest: the finest layer's, so that
+// the shells of all layers are one polyhedron scaled and nest); a cell's 2 s^2 own
+// triangles in co
 struct CsShell {
-  int N, nc, nco;
+  int N, nc, nco, s, mt;
   DvceArray2D<Real> cor, cen;   // (corner, 0..5): x, y, z and what doubles leave out
   DvceArray2D<int> tri, tnb, ngb;
   DvceArray1D<int> tw, tc;      // (triangle): faces in; (cell): its triangles,
   DvceArray2D<int> tl;          // listed in tl
-  explicit CsShell(const CsHull &H)
-      : N(H.N), nc(H.nc), nco(static_cast<int>(H.cor.size())), cor("vet_cs_cor", nco, 6),
-        cen("vet_cs_cen", nc, 3), tri("vet_cs_tri", 2*nc, 3), tnb("vet_cs_tnb", 2*nc, 3),
-        ngb("vet_cs_ngb", nc, 4), tw("vet_cs_tw", 2*nc), tc("vet_cs_tc", nc),
-        tl("vet_cs_tl", nc, MT) {
+  DvceArray1D<int> tcl;         // (triangle): its own cell
+  DvceArray2D<int> co, cq;      // (cell): its own triangles; its four corners
+  CsShell(const CsHull &H, const CsHull &F)
+      : N(H.N), nc(H.nc), nco(static_cast<int>(F.cor.size())), s(F.N/H.N),
+        mt((s > 1) ? (2*s*s + 10) : 12), cor("vet_cs_cor", nco, 6),
+        cen("vet_cs_cen", nc, 3), tri("vet_cs_tri", 2*F.nc, 3),
+        tnb("vet_cs_tnb", 2*F.nc, 3), ngb("vet_cs_ngb", nc, 4),
+        tw("vet_cs_tw", 2*F.nc), tc("vet_cs_tc", nc), tl("vet_cs_tl", nc, mt),
+        tcl("vet_cs_tcl", 2*F.nc), co("vet_cs_co", nc, 2*s*s), cq("vet_cs_cq", nc, 4) {
     auto ch = Kokkos::create_mirror_view(cor);
     auto eh = Kokkos::create_mirror_view(cen);
     auto th = Kokkos::create_mirror_view(tri);
     auto nh = Kokkos::create_mirror_view(tnb);
     auto gh = Kokkos::create_mirror_view(ngb);
+    auto lh = Kokkos::create_mirror_view(tcl);
+    auto oh = Kokkos::create_mirror_view(co);
+    auto qh = Kokkos::create_mirror_view(cq);
     for (int c = 0; c < nco; ++c) {
       for (int e = 0; e < 3; ++e) {
-        ch(c,e) = static_cast<double>(H.cor[c][e]);
-        ch(c,3+e) = static_cast<double>(H.cor[c][e] - static_cast<Ldb>(ch(c,e)));
+        ch(c,e) = static_cast<double>(F.cor[c][e]);
+        ch(c,3+e) = static_cast<double>(F.cor[c][e] - static_cast<Ldb>(ch(c,e)));
       }
     }
     for (int c = 0; c < nc; ++c) {
       for (int e = 0; e < 3; ++e) {eh(c,e) = static_cast<double>(H.cen[c][e]);}
       for (int e = 0; e < 4; ++e) {gh(c,e) = H.ngb[c][e];}
+      // (fine cell (panel, eta, xi) = (p, s t + u/s, s a + u % s))
+      const int p = c/(N*N), t = (c/N) % N, a = c % N, M = F.N;
+      auto fc = [&](const int u, const int v) {return (p*M + s*t + u)*M + s*a + v;};
+      for (int u = 0; u < s*s; ++u) {
+        const int f = fc(u/s, u % s);
+        oh(c,2*u) = 2*f;
+        oh(c,2*u+1) = 2*f + 1;
+        lh(2*f) = lh(2*f+1) = c;
+      }
+      // (s = 1: the triangles' order, as the corners were always summed)
+      const int f0 = fc(0, 0);
+      const int q1[4] = {F.tri[2*f0][0], F.tri[2*f0][1], F.tri[2*f0][2],
+                         F.tri[2*f0+1][2]};
+      const int qs[4] = {F.qd[f0][0], F.qd[fc(0, s - 1)][1], F.qd[fc(s - 1, s - 1)][2],
+                         F.qd[fc(s - 1, 0)][3]};
+      for (int e = 0; e < 4; ++e) {qh(c,e) = (s > 1) ? qs[e] : q1[e];}
     }
-    for (int t = 0; t < 2*nc; ++t) {
+    for (int t = 0; t < 2*F.nc; ++t) {
       for (int e = 0; e < 3; ++e) {
-        th(t,e) = H.tri[t][e];
-        nh(t,e) = H.tnb[t][e];
+        th(t,e) = F.tri[t][e];
+        nh(t,e) = F.tnb[t][e];
       }
     }
     Kokkos::deep_copy(cor, ch);
@@ -226,8 +255,10 @@ struct CsShell {
     Kokkos::deep_copy(tri, th);
     Kokkos::deep_copy(tnb, nh);
     Kokkos::deep_copy(ngb, gh);
+    Kokkos::deep_copy(tcl, lh);
+    Kokkos::deep_copy(co, oh);
+    Kokkos::deep_copy(cq, qh);
   }
-  static constexpr int MT = 12;
   void Along(const Real *n, ScOvShell &r) const;
 };
 
@@ -240,7 +271,7 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
   ScOvFit(g.P, nco, 4);
   ScOvFit(g.br, nc);
   ScOvFit(g.ps, nc + 1);
-  ScOvFit(g.pc, 2*nc, 4);
+  ScOvFit(g.pc, tri.extent_int(0), 4);
   ScOvFit(g.fr, nc, 4);
   Kokkos::deep_copy(h.tc, 0);
   Kokkos::parallel_for("vet_cs_corner", Kokkos::RangePolicy<>(DevExeSpace(), 0, nco),
@@ -251,32 +282,35 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
   });
   Kokkos::parallel_for("vet_cs_side", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
   KOKKOS_LAMBDA(const int c) {
-    Real x[2];
-    for (int t = 0; t < 2; ++t) {
-      x[t] = CsCross(g.P, h.tri(2*c+t,0), h.tri(2*c+t,1), h.tri(2*c+t,2));
-      h.tw(2*c+t) = (x[t] < 0.0);
+    Real x = 0.0;
+    for (int i = 0; i < 2*h.s*h.s; ++i) {
+      const int t = h.co(c,i);
+      const Real y = CsCross(g.P, h.tri(t,0), h.tri(t,1), h.tri(t,2));
+      h.tw(t) = (y < 0.0);
+      x += y;
     }
-    g.br(c) = (x[0] + x[1] < 0.0) ? 0 : 1;
+    g.br(c) = (x < 0.0) ? 0 : 1;
   });
   // a triangle's cell: its own, or of the cells of its kind next to triangles of its
   // kind the one whose centre lies nearest its centroid in the plane (not the first
   // found: the search's order has a handedness, the nearest cell none)
   const int nc_ = nc;
   int bad = 0;
-  Kokkos::parallel_reduce("vet_cs_own", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*nc),
+  const int nt = tri.extent_int(0);
+  Kokkos::parallel_reduce("vet_cs_own", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
   KOKKOS_LAMBDA(const int t, int &nb) {
-    int o = t/2, Q[24], m = 1;
+    int o = h.tcl(t), Q[24], m = 1;
     Q[0] = t;
     const int w = h.tw(t);
     const int vt[3] = {h.tri(t,0), h.tri(t,1), h.tri(t,2)};
     Real tx, ty, dm = 0.0;
     CsMid(g.P, vt, 3, tx, ty);
-    for (int i = 0; g.br(t/2) == w && i < m; ++i) {
+    for (int i = 0; g.br(h.tcl(t)) == w && i < m; ++i) {
       for (int e = 0; e < 3; ++e) {
-        const int x = h.tnb(Q[i],e), c = x/2;
+        const int x = h.tnb(Q[i],e), c = h.tcl(x);
         if (h.tw(x) != w) {continue;}
         if (g.br(c) != w) {
-          const int vc[4] = {h.tri(2*c,0), h.tri(2*c,1), h.tri(2*c,2), h.tri(2*c+1,2)};
+          const int vc[4] = {h.cq(c,0), h.cq(c,1), h.cq(c,2), h.cq(c,3)};
           Real cx, cy;
           CsMid(g.P, vc, 4, cx, cy);
           const Real dd = SQR(cx - tx) + SQR(cy - ty);
@@ -292,7 +326,7 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
       }
     }
     const int p = Kokkos::atomic_fetch_add(&h.tc(o), 1);
-    if (g.br(o) == w || p >= MT) {
+    if (g.br(o) == w || p >= h.mt) {
       ++nb;
       return;
     }
@@ -304,8 +338,8 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
     if (fin) {g.ps(c) = v;}
     if (c == nc_) {return;}
     // (its own two triangles in one piece if that is convex)
-    bool one = (h.tc(c) == 2 && h.tl(c,0)/2 == c && h.tl(c,1)/2 == c);
-    const int q[4] = {h.tri(2*c,0), h.tri(2*c,1), h.tri(2*c,2), h.tri(2*c+1,2)};
+    bool one = (h.s == 1 && h.tc(c) == 2 && h.tl(c,0)/2 == c && h.tl(c,1)/2 == c);
+    const int q[4] = {h.cq(c,0), h.cq(c,1), h.cq(c,2), h.cq(c,3)};
     const Real sg = (g.br(c) == 0) ? -1.0 : 1.0;
     Real x[4], y = 0.0;
     for (int e = 0; e < 4; ++e) {
@@ -326,7 +360,7 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
       h.tl(c,j) = t;
     }
     if (q.ps(c+1) - p0 < k) {
-      const int v[4] = {h.tri(2*c,0), h.tri(2*c,1), h.tri(2*c,2), h.tri(2*c+1,2)};
+      const int v[4] = {h.cq(c,0), h.cq(c,1), h.cq(c,2), h.cq(c,3)};
       for (int e = 0; e < 4; ++e) {q.pc(p0,e) = v[in ? (3 - e) : e];}
     } else {
       for (int i = 0; i < k; ++i) {
@@ -338,8 +372,9 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
       }
     }
     // the slopes' steps from the neighbours' centres, if all are of its branch and it has
-    // its own two triangles
-    bool ok = (k == 2 && h.tl(c,0)/2 == c && h.tl(c,1)/2 == c);
+    // its own triangles only
+    bool ok = (k == 2*h.s*h.s);
+    for (int i = 0; ok && i < k; ++i) {ok = (h.tcl(h.tl(c,i)) == c);}
     for (int e = 0; e < 4; ++e) {ok = ok && q.br(h.ngb(c,e)) == q.br(c);}
     Real v[4] = {0.0, 0.0, 0.0, 0.0};
     for (int e = 0; ok && e < 3; ++e) {
@@ -416,7 +451,13 @@ void RadiationVet::ScCsOvTable() {
   const CsBand B = {N, wb, c2, c3, vgd_csblk, vgd_csnb, vgd_cscm, vgd_csown};
   auto blh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_csblk);
   std::vector<CsShell> H;
-  for (int e = 0; e < nlf; ++e) {H.emplace_back(CsHull(N >> e));}
+  // ray_foot_layers = finest: every row's cells of the finest row's facets
+  const int emin = *std::min_element(ex.begin(), ex.end());
+  const CsHull hf(N >> emin);
+  for (int e = 0; e < nlf; ++e) {
+    const CsHull hc(N >> e);
+    H.emplace_back(hc, (vgd_ovfine && e > emin) ? hf : hc);
+  }
   const int ng = H[0].nc, NG = B.Off(nlf);
   DvceArray2D<int> ngb_("vet_cs_ngb", NG, 4);   // (the rows' cells one after the other)
   for (int e = 0; e < nlf; ++e) {
