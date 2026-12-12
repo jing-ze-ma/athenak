@@ -36,7 +36,7 @@ extern int64_t g_vgd_csgen_save[16];
 
 int RadiationVet::RingRstN() const {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  int fm[CLN_NQ];
+  int fm[RING_NQ];
   const int nff = RingFields(fm, true);
   const int64_t nv = static_cast<int64_t>(RingNr(nff) + RingNd(nff))*id.nx1*
                      id.nx2*id.nx3;
@@ -49,13 +49,13 @@ int RadiationVet::RingRstN() const {
 void RadiationVet::RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb,
                                const int m0, const bool pk, const bool have) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  int fm[CLN_NQ], ff[CLN_NQ];
+  int fm[RING_NQ], ff[RING_NQ];
   const int nf = RingFields(fm), nff = RingFields(ff, true);
-  Kokkos::Array<int, CLN_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
-  for (int n = 0; n < CLN_NQ; ++n) mp[n] = -1;
+  Kokkos::Array<int, RING_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
+  for (int n = 0; n < RING_NQ; ++n) mp[n] = -1;
   // (a file before version 9 holds k-^1_1 off the cubed sphere as a face sum: not read)
   const bool k9 = t2_rstv < 9 && !pmy_pack->pmesh->use_cubed_sphere;
-  for (int n = 0; n < CLN_NQ; ++n) {
+  for (int n = 0; n < RING_NQ; ++n) {
     if (ff[n] >= 0) mp[ff[n]] = (k9 && n == CLN_KMX) ? -1 : fm[n];
   }
   if (!pk) {   // (the writers of cln_rr bump vra_gen, DtRetry)
@@ -255,7 +255,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   t2_rbe = false;   // (the writer: this run's layout)
   fref_lvl_nofile = false;
-  t2_rstv = 9;   // (the writer: version 9, after a restart from an older file too)
+  t2_rstv = 10;   // (the writer: version 10, after a restart from an older file too)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
