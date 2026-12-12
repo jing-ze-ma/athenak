@@ -281,31 +281,7 @@ void RadiationVet::ClosureExtrap() {
   const bool hk = ns > CLN_KMC;   // cs: k- held
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
-  // the mesh's weight: wx 2^-h, h the fewest halvings (kLineHalvings: hold) at which
-  // every cell with rays in both sets has a realisable extrapolate
   Real wm = wx;
-  if (line) {
-    int hmax = 0;
-    Kokkos::parallel_reduce("cln_extrap_w",
-                            Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-    KOKKOS_LAMBDA(const int t, int &hm) {
-      const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
-      const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
-      if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
-      int h = 0;
-      for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
-        Real q[CLN_NQ];
-        for (int n = 0; n < CLN_NQ; ++n) {
-          q[n] = (n >= ns) ? 0.0 :
-                 mb(m,n,kr,jr,ir) + w*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
-        }
-        if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
-      }
-      hm = (h > hm) ? h : hm;
-    }, Kokkos::Max<int>(hmax));
-    hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
-    wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
-  }
   const bool c1h = line && !cln_c1line;
   // RingHb: the x1 bath sums on the line of the same buffers (a file before version 11
   // holds none: the last build's stay, NOTE)
@@ -318,46 +294,77 @@ void RadiationVet::ClosureExtrap() {
   }
   auto hx = cln_hbx;
   auto hin = vgd_hin;
-  int nguard = 0;
-  Kokkos::parallel_reduce("cln_extrap",
-                          Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-  KOKKOS_LAMBDA(const int t, int &ng) {
-    const int i = is + t%ni;
-    const int j = js + (t/ni)%nj;
-    const int k = ks + (t/(ni*nj))%nk;
-    const int m = t/(ni*nj*nk);
-    Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
-    const int kr = k - ks, jr = j - js, ir = i - is;
-    for (int n = 0; n < CLN_NQ; ++n) {
-      q[n] = (n >= ns) ? 0.0 :
-             mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+  int nguard = 0, nbad = 0;
+  // first the line at wx itself (one pass, the common case); only if a cell fails there
+  // the halvings and a second pass
+  for (int tr = 0; tr < 2; ++tr) {
+    // the mesh's weight: wx 2^-h, h the fewest halvings (kLineHalvings: hold) at which
+    // every cell with rays in both sets has a realisable extrapolate
+    if (tr == 1) {
+      int hmax = 0;
+      Kokkos::parallel_reduce("cln_extrap_w",
+                              Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+      KOKKOS_LAMBDA(const int t, int &hm) {
+        const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
+        const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
+        if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
+        int h = 0;
+        for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
+          Real q[CLN_NQ];
+          for (int n = 0; n < CLN_NQ; ++n) {
+            q[n] = (n >= ns) ? 0.0 :
+                   mb(m,n,kr,jr,ir) + w*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+          }
+          if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
+        }
+        hm = (h > hm) ? h : hm;
+      }, Kokkos::Max<int>(hmax));
+      hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
+      wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
     }
-    // the extrapolated moments must be those of a non-negative intensity
-    const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
-                    Realizable(x, q, m, k, j, i, hk);
-    Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
-    for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
-    const bool rep = !ok && Kokkos::isfinite(z);
-    if (rep) {
-      if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
-      // cubed sphere: face sums, held on both sides, stay extrapolated alike
-      for (int n = 0; n < ns; ++n) {
-        if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+    Kokkos::parallel_reduce("cln_extrap",
+                            Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+    KOKKOS_LAMBDA(const int t, int &ng, int &nb) {
+      const int i = is + t%ni;
+      const int j = js + (t/ni)%nj;
+      const int k = ks + (t/(ni*nj))%nk;
+      const int m = t/(ni*nj*nk);
+      Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
+      const int kr = k - ks, jr = j - js, ir = i - is;
+      for (int n = 0; n < CLN_NQ; ++n) {
+        q[n] = (n >= ns) ? 0.0 :
+               mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
       }
-    }
-    for (int t = 0; t < 2 && hbo && q[CLN_J] > 0.0; ++t) {
-      if (i != (t ? ie : is)) continue;
-      for (int c = 4*t; c < 4*t + 4; ++c) {
-        const Real hb = rep ? hx(sn,m,kr,jr,c) : hx(sb,m,kr,jr,c) +
-                        (line ? wm*(hx(sb,m,kr,jr,c) - hx(sa,m,kr,jr,c)) : 0.0);
-        hin(m,k,j,c) = hb/q[CLN_J];
+      // the extrapolated moments must be those of a non-negative intensity
+      const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
+                      Realizable(x, q, m, k, j, i, hk);
+      // (a cell the halvings are for: rays in both sets, not realisable at wm)
+      if (line && !ok && ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0) ++nb;
+      Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
+      for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
+      const bool rep = !ok && Kokkos::isfinite(z);
+      if (rep) {
+        if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
+        // cubed sphere: face sums, held on both sides, stay extrapolated alike
+        for (int n = 0; n < ns; ++n) {
+          if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+        }
       }
-    }
-    StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
-    if (c1h && mb(m,CLN_J,kr,jr,ir) > 0.0) {   // (closure_c1_line = false)
-      cs(m,CLN_C1,k,j,i) = fmax(mb(m,CLN_C1,kr,jr,ir)*(1.0/mb(m,CLN_J,kr,jr,ir)), 0.0);
-    }
-  }, Kokkos::Sum<int>(nguard));
+      for (int t = 0; t < 2 && hbo && q[CLN_J] > 0.0; ++t) {
+        if (i != (t ? ie : is)) continue;
+        for (int c = 4*t; c < 4*t + 4; ++c) {
+          const Real hb = rep ? hx(sn,m,kr,jr,c) : hx(sb,m,kr,jr,c) +
+                          (line ? wm*(hx(sb,m,kr,jr,c) - hx(sa,m,kr,jr,c)) : 0.0);
+          hin(m,k,j,c) = hb/q[CLN_J];
+        }
+      }
+      StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
+      if (c1h && mb(m,CLN_J,kr,jr,ir) > 0.0) {   // (closure_c1_line = false)
+        cs(m,CLN_C1,k,j,i) = fmax(mb(m,CLN_C1,kr,jr,ir)*(1.0/mb(m,CLN_J,kr,jr,ir)), 0.0);
+      }
+    }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad));
+    if (!line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
+  }
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
 
   // a restart before its first ray build: iw's E^n is the file's (HrTdRst)
