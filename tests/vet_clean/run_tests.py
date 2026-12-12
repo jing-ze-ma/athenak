@@ -241,7 +241,8 @@ def t_rot_bath_rst(c):
     (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
-    g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx2': 4, 'mesh/layout_tile_x1': 16},
+    g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx2': 4, 'mesh/layout_tile': 4,
+                 'mesh/layout_tile_x1': 16},
           'cs': {'meshblock/nx1': 8, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8}}
     out = {}
     for g in ('sp', 'cs'):
@@ -263,7 +264,7 @@ def t_rst_fail(c):
     """a restart file that cannot be written stops the run (rule 12; PRODLAND3 saw runs go
     on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' a file size
     limit of 2 MB (ulimit -f, SIGXFSZ ignored: the write gets EFBIG, as at a full disk;
-    the first rst fits, the next not).  1 = rc != 0 and the FATAL; ok: the same run with
+    the first rst fits, the next not; PMIx's shared-memory store off, it would hit the limit).  1 = rc != 0 and the FATAL; ok: the same run with
     nothing in the way (rc 0, the number of rst written)."""
     o = {'time/nlim': 2, 'output9/file_type': 'rst', 'output9/dcycle': 1}
     out = {'ok': len(vett.glob_rst(c.run('shell_sp.athinput', 'rst_ok', o)))}
@@ -275,7 +276,8 @@ def t_rst_fail(c):
             os.chmod(r, 0o555)
         else:
             w = os.path.join(c.dir, 'rst_' + t, 'lim.sh')
-            open(w, 'w').write('#!/bin/bash\ntrap "" XFSZ; ulimit -f 2048; exec %s "$@"\n'
+            open(w, 'w').write('#!/bin/bash\nexport PMIX_MCA_gds=hash\ntrap "" XFSZ; ulimit -f 2048; '
+                               'exec %s "$@"\n'
                                % exe[0])
             os.chmod(w, 0o755)
             c.exe = [w]
