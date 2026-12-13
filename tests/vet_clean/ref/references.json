@@ -96,22 +96,6 @@
    "warnings": 0
   }
  },
- "restart_fixes": {
-  "_about": "a restart file without a scheme-correcting key takes the new default (NOTE 'the fix applies'); the old value named is bitwise the old run; maxdiff: named vs the run with the key stored; moved: the nameless restart differs from it; notes: keys with their NOTE; stored: NOTES on stored old values (the lat_wb case removed with the flux_balance_lat key, CLEAN6 12-13: 4 -> 3)",
-  "equal": {
-   "maxdiff_fofc": 0.0,
-   "maxdiff_merge": 0.0,
-   "maxdiff_blockend": 0.0,
-   "notes": 3,
-   "stored": 3,
-   "warnings": 0
-  },
-  "min": {
-   "moved_fofc": 1e-30,
-   "moved_merge": 1e-30,
-   "moved_blockend": 1e-30
-  }
- },
  "restart_sp": {
   "equal": {
    "maxdiff": 0.0
@@ -896,9 +880,8 @@
             "rm_average": 1}
  },
  "restart_keys": {
-  "_about": "a restart whose -i deck omits a key the file stores with a non-default value prints one CLEAN WARNING line (key, stored value, default); none when the deck names it; results as the restart without a deck; a removed key's old value stored in the file only: one NOTE, the run as the key named with its fixed value; named by a deck: FATAL",
-  "equal": {"line": 1, "named": 0, "same": 0.0, "rm_note": 1, "rm_same": 0.0,
-            "rm_fatal": 1}
+  "_about": "a restart whose -i deck omits a key the file stores with a non-default value prints one CLEAN WARNING line (key, stored value, default); none when the deck names it; results as the restart without a deck; a removed key stored in the file: FATAL (rm_stored), also named by a deck (rm_fatal): restart files of older codes are not supported (U4, CLEAN6-RV3 12-13)",
+  "equal": {"line": 1, "named": 0, "same": 0.0, "rm_stored": 1, "rm_fatal": 1}
  },
  "merge_lat": {
   "_about": "merged lateral cells, merge_lat_mom = radial: drifts of the closed noisy shells, change of each group's M, E, sum V m_r, L per average, radial flow without lateral velocity, restart / dt_retry / layout bitwise; rigid_dLz: the old operator on the same decks must drift (dropped group rotations)",
@@ -1349,7 +1332,6 @@
    "vmax_u": 3e-04,
    "vmax_u_rows": 3e-04,
    "vmax_s": 1.6e-03,
-   "vmax_s_rays": 1.6e-03,
    "mvmax_u": 3e-04,
    "mvmax_s": 1.6e-03,
    "mvmax_u_field": 3e-04,

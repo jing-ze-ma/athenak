@@ -604,7 +604,7 @@ def t_layer_rays(c):
          'mesh/use_grid_stretch_r': 'false', 'mesh/nx2': 8, 'mesh/x2max': 0.5,
          'meshblock/nx2': 4, 'meshblock/nx1': 12, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 0, 'hydro/dfloor_flux_limit': 'false',
-         'rad_vet/closure_form': 'extrap1', 'mesh/layer_f': '1:2:1',
+         'mesh/layer_f': '1:2:1',
          'mesh/layer_x1': '1.25:1.75'}
     out = restart_pair(c, 'rhse_cart.athinput', 40, 20, o, ranks=4)
     out['warnings'] = warn(*[os.path.join(c.dir, d) for d in ('straight', 'restarted')])
@@ -1194,43 +1194,6 @@ def t_ray_mirror(c):
                 if n3 == 16:
                     e.append(np.abs(a - (-1)**x.count('3')*a[::-1]).max())
                 out[k] = max(out[k], float(max(e)/m))
-    return out
-
-
-def t_restart_fixes(c):
-    """a restart file without a key that corrects the scheme takes the new default, with a
-    NOTE (recipe::Fix), and the old one when it is named; per key (cs
-    fofc_flag_exchange, merge_lat_mom / _blockend): a run with the old value,
-    its restart file, the key's line removed from it.  named: that file restarted with the
-    old value against the file as written: bitwise (maxdiff); fixed: without naming it: the
-    NOTE, no CLEAN WARNING, a different run; stored: the file as written prints the NOTE on
-    the stored old value."""
-    # (fofc: the density floor fires in most cells, block edges included)
-    fo = {'meshblock/nx2': 8, 'meshblock/nx3': 8, 'hydro/dfloor': 0.9,
-          'problem/cs2': 0.03, 'problem/rot': 4.0}
-    cases = (('fofc', 'fofc_cs.athinput', fo, {'hydro/fofc_flag_exchange': 'false'}, 1),
-             ('merge', 'merge_sp.athinput', {}, {'hydro/merge_lat_mom': 'rigid'}, 4),
-             ('blockend', 'merge_sp.athinput', {'meshblock/nx2': 8, 'meshblock/nx3': 8},
-              {'hydro/merge_lat_blockend': 'flat'}, 4))
-    out = {'warnings': 0, 'notes': 0, 'stored': 0}
-    for tag, deck, o, old, n in cases:
-        w = dict(o, **dict(old, **{'output9/file_type': 'rst', 'output9/dcycle': n,
-                                   'time/nlim': n}))
-        d = c.run(deck, tag, w)
-        rst = os.path.abspath(sorted(vett.glob_rst(d))[-1])
-        new = rst[:-4] + '_nokey.rst'
-        vett.strip_rst(rst, new, set(old))
-        go = {'time/nlim': 8, 'output9/dcycle': 100000}
-        a = c.run(deck, tag + '_old', go, restart=rst)
-        b = c.run(deck, tag + '_named', dict(go, **old), restart=new)
-        f = c.run(deck, tag + '_fixed', go, restart=new)
-        out['maxdiff_' + tag] = vett.compare_dirs(a, b, last_only=True)[1]
-        out['moved_' + tag] = vett.compare_dirs(a, f, last_only=True)[1]
-        la, lf = (open(os.path.join(x, 'run.log')).read() for x in (a, f))
-        out['warnings'] += vett.warnings(lf)
-        out['notes'] += sum('/%s = ' % k.split('/')[1] in lf and 'the fix applies' in lf
-                            for k in old)
-        out['stored'] += la.count('is the old behaviour')
     return out
 
 
@@ -1968,8 +1931,8 @@ def t_mhd_radwave_sc(c):
     Eddington moment system (vett.radmhd_root): phase speed and damping errors."""
     out = {'err_cph': [], 'err_damp': [], 'warnings': 0}
     for i, (mode, p, x) in enumerate(MHDWAVE_SC):
-        r = [mhd_wave(c, 'sc%d_%s_%d' % (i, mode, n), mode, p, x, 'x1', n,
-                      over={'rad_vet/closure_form': 'extrap1'}) for n in (32, 64)]
+        r = [mhd_wave(c, 'sc%d_%s_%d' % (i, mode, n), mode, p, x, 'x1', n)
+             for n in (32, 64)]
         out['err_cph'].append(abs(r[1][0]))
         out['err_damp'].append(abs(r[1][1]))
         out['warnings'] += r[0][3] + r[1][3]
@@ -2825,13 +2788,12 @@ def t_ceiling_metric(c):
 
 def t_inf_reject(c):
     """the closed shell with rad_vet/dbg_inf = 4: the first stage-1 write-back of
-    cycle 4 gives one cell a non-finite E iterate.  implicit_pos_floor must not raise it
+    cycle 4 gives one cell a non-finite E iterate.  The E floor must not raise it
     (no booking of a non-finite raise: nonfinite = implicit_pos_floor creation warnings
     that print inf or nan); the write-back's check rejects the stage, which is redone
     (rejected >= 1), and the run stays energy-exact (dE as conservation_sp)."""
     d = c.run('shell_sp.athinput', 'run', {
-        'time/nlim': 8, 'rad_vet/implicit_pos_floor': 'true',
-        'rad_vet/implicit_pos_floor_cons': 'true', 'rad_vet/dbg_inf': 4})
+        'time/nlim': 8, 'rad_vet/dbg_inf': 4})
     log = open(os.path.join(d, 'run.log')).read()
     cw = [ln for ln in log.splitlines() if 'CLEAN WARNING' in ln]
     out = am_budget(d, 'sp')
@@ -2851,7 +2813,7 @@ def t_cmdline_keys(c):
     b = c.run('shell_sp.athinput', 'cmd', o, args=['rad_vet/newton_maxit=150'])
     out = dict(same=vett.compare_dirs(a, b)[1],
                note=open(os.path.join(b, 'run.log')).read().count('added from the command'))
-    for t, k in (('typo', 'rad_vet/clean_stag_opac_pases=1'), ('block', 'rad_vett/x=1')):
+    for t, k in (('typo', 'rad_vet/solver_mg_level=1'), ('block', 'rad_vett/x=1')):
         d = os.path.join(c.dir, t)
         os.makedirs(d, exist_ok=True)
         vett.make_deck(os.path.join(DECKS, 'shell_sp.athinput'),
@@ -2914,9 +2876,9 @@ def t_restart_keys(c):
     other than the code default (rad_vet/solver_tol = 5e-11, default 1e-10): one CLEAN
     WARNING line with key, stored value and default (line); the deck naming it: no line
     (named); the run is that of the restart without a deck (same: dumps and hst).  A
-    removed key's old value stored in the file only (clean_retry_budget = 0): one NOTE
-    (rm_note), the run of the file without it and of the key named true (rm_same); a deck
-    naming false stops the run (rm_fatal)."""
+    removed key stored in the file (clean_retry_budget = 0, as files of older codes store
+    it) stops the run (rm_stored), also with a deck naming it (rm_fatal): restart files of
+    older codes are not supported."""
     o = {'time/nlim': 4, 'rad_vet/solver_tol': 5e-11, 'output9/file_type': 'rst',
          'output9/dcycle': 4}
     rst = os.path.abspath(sorted(vett.glob_rst(c.run('shell_sp.athinput', 'w', o)))[-1])
@@ -2932,21 +2894,20 @@ def t_restart_keys(c):
     out['line'] = out.pop('plain')
     nd = c.run('shell_sp.athinput', 'nodeck', go, restart=rst)
     out['same'] = vett.compare_dirs(nd, os.path.join(c.dir, 'plain'), last_only=True)[1]
-    # a removed key's old value only the file holds (as production files of older codes
-    # store clean_retry_budget = 0): NOTE, the run as named with the fixed value; a deck
-    # naming the old value: FATAL
+    # a removed key stored in the file (as files of older codes store clean_retry_budget):
+    # FATAL, also with a deck naming it
     old = rst[:-4] + '_rmkey.rst'
     b = open(rst, 'rb').read()
     i = b.index(b'<rad_vet>')
     i = b.index(b'\n', i) + 1
     open(old, 'wb').write(b[:i] + b'clean_retry_budget = 0  # Default value added at run '
                           b'time\n' + b[i:])
-    a = c.run('shell_sp.athinput', 'rm_stored', go, restart=old)
-    out['rm_note'] = open(os.path.join(a, 'run.log')).read().count(
-        '<rad_vet/clean_retry_budget> = 0 is stored in the restart file')
-    out['rm_same'] = max(vett.compare_dirs(a, c.run(
-        'shell_sp.athinput', 'rm_named', dict(go, **{'rad_vet/clean_retry_budget': 'true'}),
-        restart=old), last_only=True)[1], vett.compare_dirs(a, nd, last_only=True)[1])
+    try:
+        c.run('shell_sp.athinput', 'rm_stored', go, restart=old)
+        out['rm_stored'] = 0
+    except RuntimeError:
+        out['rm_stored'] = int('the key was removed' in open(os.path.join(
+            c.dir, 'rm_stored', 'run.log')).read())
     p = os.path.join(c.dir, 'rm_false.athinput')
     vett.make_deck(os.path.join(DECKS, 'shell_sp.athinput'), p,
                    {'rad_vet/clean_retry_budget': 'false'})
@@ -3188,7 +3149,7 @@ def t_x1_blocks_sp(c):
     # (tau 1.2 per cell, the gradient test off: the cut 9 cells below the top, across a
     # level boundary on 4 MeshBlocks)
     p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/kappa_s': 0.096,
-                   'rad_vet/ray_cut_r': 1000.0, 'rad_vet/clean_verbose': 1})
+                   'rad_vet/ray_cut_r': 1000.0, 'rad_vet/verbose': 1})
     a = c.run('shell_sp.athinput', 'o1', dict(p, **{'meshblock/nx1': 32}))
     out['maxdiff_x1_open'] = max(
         vett.compare_dirs(a, c.run('shell_sp.athinput', 'o2', p))[1],
@@ -3226,7 +3187,7 @@ def t_x1_blocks_cs(c):
     out['maxdiff_restart'] = restart_pair(c, 'shell_cs.athinput', 4, 2, o)['maxdiff']
     # (tau >= 1.6 per cell, the gradient test off: the cut 10 optical depths below the top)
     p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
-                   'rad_vet/clean_verbose': 1})
+                   'rad_vet/verbose': 1})
     a = c.run('shell_cs.athinput', 'o1', dict(p, **{'meshblock/nx1': 16}))
     out['maxdiff_x1_open'] = max(
         vett.compare_dirs(a, c.run('shell_cs.athinput', 'o2', p))[1],
@@ -3964,7 +3925,7 @@ def t_cart_stretch(c):
     than the top; else 1, 2.7x).
     wb: max v / c_s of the radiative envelope at rest, dynamic WB (wb_dirs = all, the flux
     F0 imposed at x1min), uniform (_u; _u_rows 4 MeshBlocks along x1), stretched (_s) and
-    stretched with the ray closure (_s_rays); the static WB with eddington is off balance on the uniform grid too.
+    the static WB with eddington is off balance on the uniform grid too.
     mwb: the same under <mhd> (the curvilinear CT form, edge lengths and face areas), no
     field and an oblique 0.02 one (_field); mdivb: max |div B| of its dumps.
     wave / mwave: the radiating sound wave (wave_cart, 32 ... 256 cells) and the fast
@@ -3992,8 +3953,7 @@ def t_cart_stretch(c):
     # as the one-block run's); the ray closure
     wbs = (('u', dict(CSTR_DYN, **uni)), ('s', dict(CSTR_DYN)),
            ('u_rows', dict(CSTR_DYN, **uni, **{'meshblock/nx1': 12,
-                                               'mesh/layout_tile_x1': 0})),
-           ('s_rays', dict(CSTR_DYN, **{'rad_vet/closure_form': 'extrap1'})))
+                                               'mesh/layout_tile_x1': 0})))
     S += [('rhse_cart.athinput', 'wb_' + g, o, {}) for g, o in wbs]
     # <mhd>: the envelope (dynamic WB) without and with an oblique field; div B
     mdyn = dict({k.replace('hydro/', 'mhd/'): v for k, v in CSTR_DYN.items()}, **{
@@ -4152,7 +4112,6 @@ TESTS = [  # name, function, in --quick
     ('mpi_ranks', t_mpi_ranks, False),
     ('floor_dt', t_floor_dt, False),
     ('merge_lat', t_merge_lat, False),
-    ('restart_fixes', t_restart_fixes, False),
     ('restart_sp', t_restart_sp, True),
     ('restart_cs', t_restart_cs, False),
     ('dt_retry', t_dt_retry, True),
