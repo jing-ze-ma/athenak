@@ -1,0 +1,161 @@
+# rep_r3.sqlite window marks 21..32 = 11 cycles, 0.8034 s/cycle
+
+== API calls per cycle (count, host s)
+  27232.1   0.0152  cuEventQuery
+   8355.3   0.0240  cudaLaunchKernel_v7000
+   3711.2   0.0095  cuMemcpyDtoDAsync_v2
+   3711.2   0.0009  cuEventRecord
+   1199.9   0.0023  cudaMalloc_v3020
+    796.4   0.4314  cudaDeviceSynchronize_v3020
+    670.1   0.1397  cudaStreamSynchronize_v3020
+    540.0   0.0011  cudaMemsetAsync_v3020
+    380.5   0.0007  cudaEventRecord_v3020
+    380.4   0.0479  cudaEventSynchronize_v3020
+    380.4   0.0014  cudaMemcpyToSymbolAsync_v3020
+    282.6   0.0396  cudaMemcpyAsync_v3020
+     71.0   0.0025  cudaMemcpy_v3020
+     19.0   0.0030  cudaFree_v3020
+
+== GPU idle 0.0935 s/cycle of 0.8034; by the sync that returned in the gap (s/cycle, gaps/cycle, kind | after > before)
+  0.0321 10661.8  host | - > -
+  0.0163     5.6  cudaMemcpy_v3020 | HrRingSums > HrRingSums
+  0.0081     1.9  cudaMemcpy_v3020 | HrRingSums > HrCellFlux
+  0.0064   475.4  cudaDeviceSynchronize_v3020 | Exchange > Exchange
+  0.0042     1.0  cudaMemcpyAsync_v3020 | LzTotal@C > FrefLevel
+  0.0026    77.4  cudaEventSynchronize_v3020 | GlobalDots > SolveBiCGStab@C
+  0.0025     1.0  cudaEventSynchronize_v3020 | NewTimeStep@C > DualPayFromRad@C
+  0.0020   206.4  cudaStreamSynchronize_v3020 | void > void
+  0.0019     4.1  cudaDeviceSynchronize_v3020 | HrRingSums > HrCellFlux
+  0.0019     1.0  cudaMemcpyAsync_v3020 | ScRingK > HrTdStage1Vec@C
+  0.0019    80.7  cudaStreamSynchronize_v3020 | SolveBiCGStab > SolveBiCGStab
+  0.0017    16.0  cudaDeviceSynchronize_v3020 | PackAndSendCC > RecvAndUnpackCC
+  0.0014    12.4  cudaDeviceSynchronize_v3020 | HrRingSums > HrRingSums
+  0.0006    48.0  cudaDeviceSynchronize_v3020 | void > void
+  0.0006    24.0  cudaEventSynchronize_v3020 | void > CsLateralStress@C
+  0.0006     6.0  cudaDeviceSynchronize_v3020 | DualPayFromRad@C > LoadHydroHistoryData@C
+  0.0005    16.0  cudaMalloc_v3020 | PackAndSendCC > RecvAndUnpackCC
+  0.0003     6.0  cudaEventSynchronize_v3020 | VelocityUpdate@C > AdvectiveCoefficients@C
+  0.0003    10.5  cudaMemcpy_v3020 | ViewCopy > ViewCopy
+  0.0002     3.5  cudaDeviceSynchronize_v3020 | ScRingK > ScRingK
+  0.0002     6.0  cudaEventSynchronize_v3020 | SolveBiCGStab > NewtonUpdate@C
+  0.0002     8.0  cudaStreamSynchronize_v3020 | NewtonUpdate@C > void
+  0.0002     8.0  cudaDeviceSynchronize_v3020 | CountUnrealizable@C > void
+  0.0002     2.0  cudaFree_v3020 | RayCut > ScSource
+  0.0002    13.5  cudaDeviceSynchronize_v3020 | ViewCopy > ViewCopy
+  0.0002     8.0  cudaStreamSynchronize_v3020 | RightHandSide > RightHandSide
+  0.0002     4.2  cudaEventSynchronize_v3020 | WriteBack > WriteBack@C
+  0.0002     8.0  cudaMemcpyAsync_v3020 | FillCC > ViewFill
+  0.0001     4.0  cudaDeviceSynchronize_v3020 | CellsWithoutRays > HrShapes
+  0.0001     8.0  cudaEventSynchronize_v3020 | HrFaceF@C > HrFaceF@C
+  0.0001    12.0  cudaEventSynchronize_v3020 | PreconditionerSetup@C > PreconditionerSetup@C
+  0.0001    12.0  cudaEventSynchronize_v3020 | FaceDonor@C > FaceDonor@C
+  0.0001    12.0  cudaEventSynchronize_v3020 | FaceBracket@C > FaceBracket@C
+  0.0001     6.0  cudaEventSynchronize_v3020 | CountUnrealizable@C > CountUnrealizable@C
+  0.0001     5.0  cudaEventSynchronize_v3020 | ConsToPrimFloors@C > Post@C
+  0.0001     4.0  cudaMemcpy_v3020 | ScOvGeo > ScRingK
+  0.0001    10.0  cudaEventSynchronize_v3020 | RayFaceSums@C > RayFaceSums@C
+  0.0001     2.0  cudaMalloc_v3020 | FluxConeBook > PackAndSendCC
+  0.0001     4.0  cudaDeviceSynchronize_v3020 | PackAndSendFluxSeamCC > RecvAndUnpackFluxSeamCC
+  0.0001     0.5  cudaMalloc_v3020 | ScX1Hand > bool
+  0.0001     2.0  cudaStreamSynchronize_v3020 | Time2FaceFct@C > Time2FaceFct
+  0.0001     1.0  cudaMemcpyAsync_v3020 | FrefLevel > FrefLevel
+  0.0001     5.0  cudaStreamSynchronize_v3020 | Post@C > EtotGravCons
+  0.0001     3.0  cudaDeviceSynchronize_v3020 | ScRingK > HrTdCopy
+  0.0001     2.0  cudaMalloc_v3020 | VetRaySource@C > PackAndSendCC
+  0.0001     2.0  cudaMemcpyAsync_v3020 | StarGravity > CombinedReductionFunctorWrapper@C
+  0.0001     2.0  cudaEventSynchronize_v3020 | WriteBack@C > HrBooks@C
+  0.0001     2.0  cudaMalloc_v3020 | void@C > PackAndSendCC
+  0.0001     2.0  cudaMalloc_v3020 | CombinedReductionFunctorWrapper@C > PackAndSendCC
+  0.0001     8.0  cudaEventSynchronize_v3020 | CsFaceTie@C > CsFaceTie@C
+  0.0001     4.0  cudaDeviceSynchronize_v3020 | void > WriteBack
+  0.0001     2.0  cudaMemcpyAsync_v3020 | ScSource > ScOvGeo
+  0.0001     2.0  cudaEventSynchronize_v3020 | BoundaryEnergyAcc > Opacity@C
+  0.0001     8.0  cudaStreamSynchronize_v3020 | FillCC > ViewFill
+  0.0001     2.6  cudaStreamSynchronize_v3020 | SolveBiCGStab > void
+  0.0001     2.0  cudaStreamSynchronize_v3020 | ClosureExtrap@C > CellsWithoutRays
+  0.0001     2.0  cudaStreamSynchronize_v3020 | WriteBack > SumCells
+  0.0001     2.0  cudaFree_v3020 | void@C > VphiCap
+  0.0001     2.0  cudaDeviceSynchronize_v3020 | HrBooks@C > ViewCopy
+  0.0001     6.0  cudaEventSynchronize_v3020 | FaceDonor@C > RightHandSide@C
+
+== sync call sites per cycle (count, host s | after > before)
+   477.4   0.2305  cudaDeviceSynchronize_v3020 | Exchange > Exchange
+   476.0   0.0000  cudaMalloc_v3020 | ScRingK > bool
+   232.1   0.0000  cudaMalloc_v3020 | LineSolve > LineSolve
+   206.4   0.0640  cudaStreamSynchronize_v3020 | void > void
+   154.7   0.0000  cudaMalloc_v3020 | VCycle > LineSolve
+    89.4   0.0000  cudaMalloc_v3020 | SolveBiCGStab@C > SolveBiCGStab
+    80.7   0.0175  cudaMemcpyAsync_v3020 | SolveBiCGStab > SolveBiCGStab
+    80.7   0.0002  cudaStreamSynchronize_v3020 | SolveBiCGStab > SolveBiCGStab
+    77.4   0.0000  cudaMalloc_v3020 | SolveBiCGStab > LineSolve
+    77.4   0.0000  cudaMalloc_v3020 | GlobalDots > GlobalDots
+    77.4   0.0160  cudaMemcpyAsync_v3020 | GlobalDots > SolveBiCGStab@C
+    77.4   0.0002  cudaStreamSynchronize_v3020 | GlobalDots > SolveBiCGStab@C
+    77.4   0.0002  cudaEventSynchronize_v3020 | GlobalDots > SolveBiCGStab@C
+    50.0   0.0010  cudaDeviceSynchronize_v3020 | ViewCopy > ViewCopy
+    48.0   0.0032  cudaDeviceSynchronize_v3020 | void > void
+    36.0   0.0490  cudaDeviceSynchronize_v3020 | HrRingSums > HrRingSums
+    28.0   0.0001  cudaEventSynchronize_v3020 | void > CsLateralStress@C
+    24.0   0.0008  cudaStreamSynchronize_v3020 | RightHandSide > RightHandSide
+    24.0   0.0028  cudaStreamSynchronize_v3020 | NewtonUpdate@C > void
+    18.9   0.0001  cudaMemcpyAsync_v3020 | void > RhsFaces
+    18.0   0.0001  cudaMemcpyAsync_v3020 | ApplyOperator > LayerOperatorMatch
+    18.0   0.0074  cudaStreamSynchronize_v3020 | VelocityUpdate@C > AdvectiveCoefficients@C
+    18.0   0.0000  cudaDeviceSynchronize_v3020 | DualPayFromRad@C > LoadHydroHistoryData@C
+    16.0   0.0014  cudaDeviceSynchronize_v3020 | PackAndSendCC > RecvAndUnpackCC
+    16.0   0.0000  cudaMalloc_v3020 | PackAndSendCC > RecvAndUnpackCC
+    16.0   0.0001  cudaStreamSynchronize_v3020 | FillCC > ViewFill
+    16.0   0.0026  cudaStreamSynchronize_v3020 | CountUnrealizable@C > CountUnrealizable@C
+    15.0   0.0001  cudaMemcpy_v3020 | ViewCopy > ViewCopy
+    15.0   0.0024  cudaStreamSynchronize_v3020 | ConsToPrimFloors@C > Post@C
+    15.0   0.0023  cudaStreamSynchronize_v3020 | Post@C > EtotGravCons
+    14.0   0.0000  cudaMemcpyAsync_v3020 | FixFlux > RightHandSide
+    12.0   0.0027  cudaEventSynchronize_v3020 | FaceBracket@C > FaceBracket@C
+    12.0   0.0025  cudaEventSynchronize_v3020 | FaceDonor@C > FaceDonor@C
+    12.0   0.0036  cudaEventSynchronize_v3020 | PreconditionerSetup@C > PreconditionerSetup@C
+    12.0   0.0000  cudaEventSynchronize_v3020 | SolveBiCGStab > SolveBiCGStab@C
+    12.0   0.0012  cudaMemcpy_v3020 | HrRingSums > HrRingSums
+    12.0   0.0000  cudaEventSynchronize_v3020 | ScX1Pass > RayCut@C
+    12.0   0.0000  cudaMalloc_v3020 | ScX1Hand > bool
+    12.0   0.0000  cudaEventSynchronize_v3020 | bool > ScOvHand@C
+    12.0   0.0000  cudaDeviceSynchronize_v3020 | CountUnrealizable@C > void
+    12.0   0.0003  cudaDeviceSynchronize_v3020 | HrRingSums > HrCellFlux
+    10.0   0.0140  cudaEventSynchronize_v3020 | RayFaceSums@C > RayFaceSums@C
+     8.0   0.0000  cudaMemcpyAsync_v3020 | FillCC > LayerSlopeRHS
+     8.0   0.0000  cudaEventSynchronize_v3020 | FixFlux > HrCellFlux@C
+     8.0   0.0002  cudaMalloc_v3020 | FillCC > ViewFill
+     8.0   0.0000  cudaMemcpyAsync_v3020 | FillCC > ViewFill
+     8.0   0.0001  cudaFree_v3020 | RayCut > ScSource
+     8.0   0.0017  cudaDeviceSynchronize_v3020 | ScSource > ScOvGeo
+     8.0   0.0000  cudaDeviceSynchronize_v3020 | ScOvGeo > ScRingK
+     8.0   0.0575  cudaDeviceSynchronize_v3020 | ScRingK > ScRingK
+     8.0   0.0003  cudaEventSynchronize_v3020 | CsFaceTie@C > CsFaceTie@C
+     8.0   0.0047  cudaEventSynchronize_v3020 | HrFaceF@C > HrFaceF@C
+     8.0   0.0002  cudaStreamSynchronize_v3020 | HrFaceF@C > HrFaceF@C
+     6.0   0.0001  cudaStreamSynchronize_v3020 | DualPayFromRad@C > DualPayFromRad@C
+     6.0   0.0084  cudaDeviceSynchronize_v3020 | StarGravity > CombinedReductionFunctorWrapper@C
+     6.0   0.0003  cudaStreamSynchronize_v3020 | CombinedReductionFunctorWrapper@C > PackAndSendCC
+     6.0   0.0001  cudaStreamSynchronize_v3020 | VphiCap > PackAndSendCC
+     6.0   0.0014  cudaStreamSynchronize_v3020 | Time2FaceFct@C > Time2FaceFct
+     6.0   0.0013  cudaStreamSynchronize_v3020 | HrBooks@C > ViewCopy
+     6.0   0.0053  cudaStreamSynchronize_v3020 | ClosureExtrap@C > CellsWithoutRays
+     6.0   0.0009  cudaStreamSynchronize_v3020 | OldVector@C > void
+     6.0   0.0000  cudaMemcpyAsync_v3020 | StageOpacity > FaceCoefficients
+     6.0   0.0000  cudaEventSynchronize_v3020 | FaceCoefficients > FaceBracket@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | void > FaceBracket@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | void > FaceDonor@C
+     6.0   0.0017  cudaEventSynchronize_v3020 | FaceDonor@C > RightHandSide@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | RightHandSide > PreconditionerSetup@C
+     6.0   0.0000  cudaMemcpyAsync_v3020 | PreconditionerSetup@C > PreconditionerSetup
+     6.0   0.0017  cudaMemcpyAsync_v3020 | SolveBiCGStab > NewtonUpdate@C
+     6.0   0.0000  cudaStreamSynchronize_v3020 | SolveBiCGStab > NewtonUpdate@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | SolveBiCGStab > NewtonUpdate@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | HrCellFlux > VelocityUpdate@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | VelocityUpdate@C > AdvectiveCoefficients@C
+     6.0   0.0002  cudaDeviceSynchronize_v3020 | ScSource > void
+     6.0   0.0000  cudaEventSynchronize_v3020 | void > AdvectiveCoefficients@C
+     6.0   0.0000  cudaEventSynchronize_v3020 | CountUnrealizable@C > CountUnrealizable@C
+     6.0   0.0011  cudaStreamSynchronize_v3020 | CountUnrealizable@C > void
+     6.0   0.0000  cudaEventSynchronize_v3020 | void > CsFaceTie@C
+     6.0   0.0000  cudaMemcpyAsync_v3020 | FixFlux > WriteBack
+     6.0   0.0219  cudaStreamSynchronize_v3020 | HrCellFlux@C > HrRingSums

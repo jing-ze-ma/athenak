@@ -1,0 +1,45 @@
+window: C6 12 cycles 3.3930 s/cycle; ot510 12 cycles 2.4676 s/cycle
+kernel                              C6       n     ot510       n  C6-ot510
+                                0.9426  1308.0    0.0000     0.0   +0.9426  C6-only
+ScSweepSpFs                     0.0000     0.0    0.8052  1310.0   -0.8052  ot510-only
+RhsFaces                        0.2101    18.5    0.0000     0.0   +0.2101  C6-only
+HrCellFlux                      0.1972    18.5    0.0000     0.0   +0.1972  C6-only
+RightHandSide                   0.0374    26.7    0.2292    44.0   -0.1917
+ScSweepSp                       0.1510   429.5    0.0000     0.0   +0.1510  C6-only
+FluxSolve                       0.0000     0.0    0.1459   120.0   -0.1459  ot510-only
+ClosureFromSc                   0.1550     4.0    0.0306     2.0   +0.1244
+ScOvFoot                        0.1082  1308.0    0.0000     0.0   +0.1082  C6-only
+FaceDrag                        0.0000     0.0    0.0840     8.0   -0.0840  ot510-only
+LineSolve                       0.1331   368.5    0.0527   146.5   +0.0803
+SolveBiCGStab                   0.0928   307.4    0.0270   141.0   +0.0658
+ScRingK                         0.1258  1320.0    0.0625   660.0   +0.0633
+RayFaceSums                     0.0989    42.0    0.0407    21.0   +0.0582
+ScSpFaceSum                     0.0000     0.0    0.0504   656.0   -0.0504  ot510-only
+HrFaceF                         0.0476    12.0    0.0000     0.0   +0.0476  C6-only
+HrBooks                         0.0450     4.0    0.0000     0.0   +0.0450  C6-only
+WbFct                           0.0030     2.0    0.0444   100.0   -0.0414
+VCycle                          0.0616   245.7    0.0245    97.7   +0.0371
+PreconditionerSetup             0.0519    20.8    0.0838    20.0   -0.0319
+CsLateralStress                 0.0510    49.3    0.0828    48.0   -0.0319
+WriteBack                       0.0674    32.0    0.0982    32.0   -0.0308
+ApplyOperator                   0.0568   139.5    0.0304    64.8   +0.0264
+FluxCone                        0.0000     0.0    0.0259    42.0   -0.0259  ot510-only
+FluxSchur                       0.0000     0.0    0.0246    30.0   -0.0246  ot510-only
+HrTdStage1Vec                   0.0211     2.0    0.0000     0.0   +0.0211  C6-only
+ScOvSweep                       0.0202   164.0    0.0000     0.0   +0.0202  C6-only
+ClosureExtrap                   0.0320     2.0    0.0161     2.0   +0.0158
+HrTdCopy                        0.0123     1.0    0.0000     0.0   +0.0123  C6-only
+GlobalDots                      0.0193   122.8    0.0072    48.8   +0.0121
+FloorEkinBook                   0.0107     2.0    0.0000     0.0   +0.0107  C6-only
+ViewCopy                        0.0050    20.0    0.0128    72.0   -0.0079
+FluxTie                         0.0000     0.0    0.0075     6.0   -0.0075  ot510-only
+void                            0.0996   884.2    0.0924  1143.7   +0.0072
+CountUnrealizable               0.0214     8.0    0.0159     8.0   +0.0054
+ScHlEnd                         0.0089  1310.0    0.0038   655.0   +0.0051
+FaceCoefficients                0.0145    16.7    0.0195    12.0   -0.0050
+CsFaceTie                       0.0026    16.0    0.0069    32.0   -0.0043
+FaceBracket                     0.0160    16.7    0.0117    16.0   +0.0043
+StarGravMom                     0.0036     4.0    0.0000     0.0   +0.0036  C6-only
+C6 all kernels 3.2142 s/cycle, 9858 launches/cycle
+ot510 all kernels 2.4001 s/cycle, 6496 launches/cycle
+C6-only kernels total 1.7816; ot510-only total 1.1465

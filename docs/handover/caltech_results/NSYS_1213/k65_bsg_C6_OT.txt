@@ -1,0 +1,45 @@
+window: C6 12 cycles 0.8039 s/cycle; ot510 12 cycles 0.8419 s/cycle
+kernel                              C6       n     ot510       n  C6-ot510
+ScSweepSpFs                     0.0000     0.0    0.1316   430.0   -0.1316  ot510-only
+                                0.1245   472.0    0.0000     0.0   +0.1245  C6-only
+RightHandSide                   0.0079    34.0    0.0841    72.0   -0.0762
+HrCellFlux                      0.0665    32.0    0.0000     0.0   +0.0665  C6-only
+FluxSolve                       0.0000     0.0    0.0629   200.0   -0.0629  ot510-only
+ScRingK                         0.0649   492.0    0.0108   220.0   +0.0541
+RhsFaces                        0.0450    24.0    0.0000     0.0   +0.0450  C6-only
+FaceDrag                        0.0000     0.0    0.0340    14.0   -0.0340  ot510-only
+PreconditionerSetup             0.0119    30.0    0.0429    40.0   -0.0310
+ScOvFoot                        0.0230   472.0    0.0000     0.0   +0.0230  C6-only
+LineSolve                       0.0205   467.0    0.0429   542.5   -0.0224
+ClosureFromSc                   0.0269     4.0    0.0085     2.0   +0.0184
+Exchange                        0.0171  1079.5    0.0001     4.0   +0.0170
+CsLateralStress                 0.0119    64.0    0.0289    68.0   -0.0169
+ScSpFaceSum                     0.0000     0.0    0.0165   216.0   -0.0165  ot510-only
+WriteBack                       0.0105    32.0    0.0266    32.0   -0.0161
+ScX1Layer                       0.0151   612.0    0.0000     0.0   +0.0151  C6-only
+SolveBiCGStab                   0.0237   397.5    0.0367   469.5   -0.0130
+FluxSchur                       0.0000     0.0    0.0128    40.0   -0.0128  ot510-only
+FillCC                          0.0125   473.8    0.0000     0.0   +0.0125  C6-only
+ApplyOperator                   0.0147   179.7    0.0265   212.7   -0.0118
+VCycle                          0.0140   311.3    0.0247   361.7   -0.0107
+FluxCone                        0.0000     0.0    0.0098    70.0   -0.0098  ot510-only
+ScOvSweep                       0.0089    64.0    0.0000     0.0   +0.0089  C6-only
+VelocityUpdate                  0.0065     6.0    0.0150     8.0   -0.0086
+ViewCopy                        0.0011    20.0    0.0095   108.0   -0.0085
+RayFaceSums                     0.0180    64.0    0.0103    21.0   +0.0077
+HrFaceF                         0.0075    12.0    0.0000     0.0   +0.0075  C6-only
+void                            0.0265  1085.3    0.0337  1094.0   -0.0072
+HrBooks                         0.0063     4.0    0.0000     0.0   +0.0063  C6-only
+GlobalDots                      0.0092   155.7    0.0151   180.8   -0.0059
+ScSweepSp                       0.0052   476.0    0.0000     0.0   +0.0052  C6-only
+HrTdStage1Vec                   0.0046     1.0    0.0000     0.0   +0.0046  C6-only
+FOFC                            0.0000     0.0    0.0037     8.0   -0.0037  ot510-only
+FaceCoefficients                0.0039    30.0    0.0074    18.0   -0.0035
+bool                            0.0107   488.0    0.0074   216.0   +0.0033
+Average                         0.0000     0.0    0.0031     4.0   -0.0031  ot510-only
+NewtonUpdate                    0.0026     8.0    0.0054    20.0   -0.0028
+Book                            0.0000     0.0    0.0026     8.0   -0.0026  ot510-only
+ScOvGeo                         0.0025     2.0    0.0000     0.0   +0.0025  C6-only
+C6 all kernels 0.6904 s/cycle, 8369 launches/cycle
+ot510 all kernels 0.7872 s/cycle, 5084 launches/cycle
+C6-only kernels total 0.3352; ot510-only total 0.2823
