@@ -1,0 +1,6 @@
+onset flip cells (deep, windows 30001-30016): 37 cells over 18 steps
+  T step-to-step sign changes of dlnT: median 11 of 17 (p90 13); |dlnT| median 3.71e-03; |dlnE| median 1.48e-02; corr(dlnT,dlnE) median 1.00 (in phase > 0)
+  T median 1.458e+04 K; kappa_R 0.346, kappa_P 183 (cm2/g, table); dln kappa_R/dlnT median 0.04 (p10 -0.01 p90 0.07); dln kappa_P/dlnT median 4.13; kappa_P/kappa_R median 515
+non-flipping same-shell neighbours: 611 cells over 18 steps
+  T step-to-step sign changes of dlnT: median 8 of 17 (p90 12); |dlnT| median 6.95e-04; |dlnE| median 2.78e-03; corr(dlnT,dlnE) median 1.00 (in phase > 0)
+  T median 1.433e+04 K; kappa_R 0.395, kappa_P 201 (cm2/g, table); dln kappa_R/dlnT median -0.14 (p10 -1.08 p90 0.14); dln kappa_P/dlnT median 3.68; kappa_P/kappa_R median 486
