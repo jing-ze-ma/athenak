@@ -917,14 +917,14 @@ def t_advect_face_mhd(c):
 def t_x1_force(c):
     """a static scattering column, rho ~ exp(-x1/H), dr = H, steady flux F, one cycle: an
     opaque cell takes the momentum rho kappa F/c dt, so v = kappa F/c dt.
-    err: max |v c/(kappa F dt) - 1| over the opaque cells, face_opacity_x1 = arithmetic.
-    (harmonic: 4 R/(1 + R)^2 = 1/cosh(1/2)^2 = 0.786 of the force, err 0.214.)"""
+    err: max |v c/(kappa F dt) - 1| over the opaque cells (face_average = depth: the x1
+    face's opacity by optical depth; the harmonic mean gave 4 R/(1 + R)^2 = 1/cosh(1/2)^2 =
+    0.786 of the force, err 0.214)."""
     d = c.run('nlte_eps1e-1.athinput', 'run', {
         'mesh/nx1': 20, 'meshblock/nx1': 20, 'time/nlim': 1, 'rad_vet/kappa_p': 0,
         'rad_vet/kappa_s': 1, 'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 1,
         'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 1e-8,
         'rad_vet/steady_init': 'steady', 'rad_vet/steady_n': 100,
-        'rad_vet/face_opacity_x1': 'arithmetic',
         'problem/user_srcs': 'false', 'output1/variable': 'hydro_w'})
     h = vett.last_bin(d, 'hydro_w')
     return dict(err=float(np.abs(h['velx'][..., 1:12]/(1e-8*h['time']) - 1.0).max()),
@@ -933,7 +933,7 @@ def t_x1_force(c):
 
 def t_lat_force(c):
     """static opaque scattering gas on a spherical-polar wedge, E ~ 1 + 0.3 cos(x2 or x3),
-    every other cell along it 3 or 10 times as dense, one cycle, face_pressure_lat = depth:
+    every other cell along it 3 or 10 times as dense, one cycle, face_average = depth:
     each cell takes the momentum rho kappa F/c dt of its energy flux F.
     err: max |v c/(kappa F dt) - 1| where F > 0.3 max F.
     (mean: (1 + R)/(2 R) of the force in the dense cells, (1 + R)/2 in the others.)"""
@@ -950,7 +950,7 @@ def t_lat_force(c):
                 'problem/rho_step_lat': R, 'problem/rho_step_dir': n,
                 'problem/user_hist': 'false', 'problem/am_hist': 'false',
                 'rad_vet/kappa_s': 1, 'rad_vet/implicit_ebath_x1max': 1e-8,
-                'rad_vet/face_pressure_lat': 'depth', 'output2/variable': 'hydro_w'})
+                'output2/variable': 'hydro_w'})
             h, F = vett.last_bin(d, 'hydro_w'), vett.last_bin(d, 'vet')['vet_phi%d' % n]
             v = h['vely' if n == 2 else 'velz']*10.0/h['time']   # (c = 10)
             s = np.abs(F) > 0.3*np.abs(F).max()
@@ -3552,14 +3552,12 @@ def t_star_smoke(c):
     """the star_small deck (decks/star_small.athinput, 256 x 8 x 8; the decided production
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
-    CFL-step answer, whose time error is larger than the bound.  It guards advect_face =
-    mean with the harmonic face opacity and the plain lateral pressure; its start is cell
+    CFL-step answer, whose time error is larger than the bound.  It guards the stars'
+    recipe (advect_face = hydro, face_average = depth, the code defaults); its start is cell
     noise, so it cannot tell which form is right (star_wave can).  Stored on the overlap
     ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's resolution
     error, so the bound guards against change, not accuracy."""
-    d = star_run(c, 'run', {'rad_vet/advect_face': 'mean',
-                            'rad_vet/face_opacity_x1': 'harmonic',
-                            'rad_vet/face_pressure_lat': 'mean'})
+    d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
     out = {'warnings': warn(d)}
     out['dev'], out['worst'] = star_dev(d, None)
     return out
@@ -3592,7 +3590,7 @@ def t_star_noscat(c):
 
 def t_star_wave(c):
     """star_small started with one smooth wave of the temperature (the same on every grid)
-    instead of cell noise, advect_face = hydro, face_opacity_x1 = arithmetic, 40 steps of
+    instead of cell noise, advect_face = hydro, face_average = depth, 40 steps of
     164 s: the rms over time of L_bot, L_mid and L_intE less those of 1024 x 32 x 32 cells
     with dt/4 (ref/star_wave.txt), over the rms of these."""
     d = star_run(c, 'run', {
@@ -3600,7 +3598,7 @@ def t_star_wave(c):
         'problem/star_seed': 1e-2, 'problem/star_seed_nk': 1, 'problem/star_seed_kmin': 1,
         'problem/star_seed_kmax': 1, 'problem/star_seed_rad': 'true',
         'time/dt_fixed': 164, 'time/nlim': 40, 'output2/dcycle': 40, 'output3/dcycle': 40,
-        'rad_vet/advect_face': 'hydro', 'rad_vet/face_opacity_x1': 'arithmetic'})
+        'rad_vet/advect_face': 'hydro'})
     lab, a = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
     r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt')), a[2::2]
     out = {'warnings': warn(d),
