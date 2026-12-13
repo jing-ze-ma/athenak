@@ -685,18 +685,20 @@ void RadiationVet::StageClosure() {
 //! \brief a fresh start's backward-Euler step took the closure of its start state; at
 //! c dt/dx >> 1 its end state has other rays (large_step).  The end state's moments are
 //! the accepted step's own sweep (HrTdAccept, not repeated); while its D, H+- or J differ
-//! from those the step took by > 1e-3 (each over its max), at most 20 times, the step is
-//! redone (dt_retry, same dt) with them: backward Euler's closure at t^n+1.  A redo
-//! starts the rays from I^0 again (the ray state is not in the dt_retry checkpoint)
+//! from those the step took by > 1e-3 (each over its max, at least 1e-8 of its tensor's
+//! max: a component zero by symmetry was round-off over round-off), at most 20 times (a
+//! cap reached is a CLEAN WARNING), the step is redone (dt_retry, same dt) with them:
+//! backward Euler's closure at t^n+1.  A redo starts the rays from I^0 again (the ray
+//! state is not in the dt_retry checkpoint)
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
-  Real d = 0.0;
+  Real d = 0.0, rn[CLN_J + 1][2] = {};
   for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
-    if (n == CLN_J - 1) continue;
-    Real r[2] = {0.0, 0.0};
+    if (n == CLN_C1) continue;
+    Real *r = rn[n];
     Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
     KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
@@ -707,12 +709,21 @@ bool RadiationVet::ClosureRedo() {
     }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
     r[0] = GlobalReduce(r[0], true);
     r[1] = GlobalReduce(r[1], true);
-    if (r[1] > 0.0) d = fmax(d, r[0]/r[1]);
+  }
+  for (int n = CLN_D11; n <= CLN_J; ++n) {
+    if (n == CLN_C1) continue;
+    const int n0 = (n < CLN_HP) ? CLN_D11 : ((n < CLN_C1) ? CLN_HP : CLN_J);
+    const int n1 = (n < CLN_HP) ? CLN_HP : ((n < CLN_C1) ? CLN_C1 : CLN_J + 1);
+    Real s = 0.0;
+    for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
+    s = fmax(rn[n][1], 1.0e-8*s);
+    if (s > 0.0) d = fmax(d, rn[n][0]/s);
   }
   const bool redo = d > 1.0e-3 && cln_redo_n < 20;
   if (global_variable::my_rank == 0) {
-    std::printf("HRFLUX first-step closure %d: end state's moments change %.3e%s\n",
-                cln_redo_n, d, redo ? ", redone with them" :
+    std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s\n",
+                (!redo && d > 1.0e-3) ? "CLEAN WARNING " : "", cln_redo_n, d,
+                redo ? ", redone with them" :
                 ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
   }
   if (!redo) {
