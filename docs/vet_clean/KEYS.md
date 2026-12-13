@@ -12,9 +12,8 @@ Columns: **default** is the value the code uses when the key is absent; **produc
 the value in the templates (`all:` when the three agree); **read in** is the file and
 function that read the key (paths relative to `src/`).
 
-Many defaults differ between a **fresh start** and a **restart** whose file does not hold
-the key (the restart default keeps an old run unchanged). The start-up log prints every default
-it applied together with the reason, e.g. `(default with vet_gd on a fresh start)`. A fresh
+The start-up log prints every default it applied together with the reason, e.g.
+`(default on spherical polar)`. A fresh
 `star_vet` start on spherical polar or the cubed sphere also sets `<hydro>` (or `<mhd>`)
 `wellbalance_dynamic = wb_x1 = true`, `wb_option = polytropic`, `dfloor_keep_velocity = true`
 (hydro) and `<rad_vet>` `force_reference = wb_level`, `steady_init = steady`
@@ -35,20 +34,15 @@ parameters are put together in this order (`main.cpp`):
    (`std::_Exit` without MPI; `FatalExit` in `main.cpp`).
 
 **On a restart, a key that is not given in the deck or on the command line takes the value
-stored in the restart file, not the code default.** When a `-i` deck is given, each such key whose stored value differs from the code default prints one `CLEAN WARNING restart: block/key = value from the restart file (code default d; the deck does not name it)` after the first cycle; the value is still used (name the key in the deck to choose; a restart without `-i` prints none). If the file does not hold the key either,
-a key that corrects the scheme takes the fresh default, with a `### NOTE: ... the fix applies`
-(name the old value to keep the old behaviour), and a stored old value of `merge_lat_mom`,
-`merge_lat_blockend`, `fofc_flag_exchange` or `mlt_src_time` prints a `### NOTE` with the name to switch; the other keys take their restart default. For a
-file of an older scheme use `restart_old_files.txt` (below).
+stored in the restart file, not the code default.** When a `-i` deck is given, each such key whose stored value differs from the code default prints one `CLEAN WARNING restart: block/key = value from the restart file (code default d; the deck does not name it)` after the first cycle; the value is still used (name the key in the deck to choose; a restart without `-i` prints none). Restart files of older codes are not supported ([Removed keys](#removed-keys)).
 
-Example: a restart file had stored `solver_maxit = 800` from an earlier deck. The fresh default
-is 200, but the restart runs with 800 when the new deck does not name the key.
+Example: a restart file had stored `solver_maxit = 400` from an earlier deck. The default
+is 200, but the restart runs with 400 when the new deck does not name the key.
 
 Rules:
 
 - The decks name only what differs from the default, so `-i <deck>` does not replace the
-  other stored values: name on the command line each key a file stores differently. For a
-  file of older code see below. The grid keys
+  other stored values: name on the command line each key a file stores differently. The grid keys
   (`<mesh>` x1min..x3max, nx1..nx3, nghost, the stretch keys and `<meshblock>` nx1..nx3)
   must stay as the file was written: a change is FATAL.
 - `athena -r <file>.rst -i <deck> -n` prints the merged parameter list and quits (keys the
@@ -56,71 +50,10 @@ Rules:
 - After the first cycle the code prints `### WARNING: N input parameter(s) were never read by
   the code`: a key there is a typo or a key this build does not have.
 
-- The `<rad_vet>` keys `clean_*` lost "clean" (one method is left): the old names in a deck,
-  on the command line or in a restart file are read as the new ones with one `### NOTE`; a
-  source that names both spellings of a key with different values is FATAL. A restart file of
-  this code stores the new names. Removed keys keep their old names (below). Log tags
-  (`CLEAN cycle`, `CLEAN WARNING`, `clean_init steady pass`) are unchanged.
-
-| old | new | old | new | old | new |
-|---|---|---|---|---|---|
-| `clean_bud_maxnorm` | `newton_maxnorm` | `clean_clos1_budget` | `newton_closure_budget` | `clean_closure` | `closure_form` |
-| `clean_consistency` | `closure_consistency` | `clean_conv` | `newton_conv` | `clean_conv_kappa` | `newton_conv_kappa` |
-| `clean_conv_max` | `newton_conv_max` | `clean_cs_lat_wb` | `flux_balance_lat` | `clean_cs_lz_k1` | `lz_cs_k1` |
-| `clean_cs_lz_ledger` | `lz_cs_ledger` | `clean_cs_lz_tel` | `lz_telescope` | `clean_dbg_inf` | `dbg_inf` |
-| `clean_init` | `steady_init` | `clean_init_dtfac` | `steady_dtfac` | `clean_init_n` | `steady_n` |
-| `clean_init_tol` | `steady_tol` | `clean_lz_ledger` | `lz_ledger` | `clean_lz_ledger_k1` | `lz_ledger_k1` |
-| `clean_lz_spin` | `lz_spin` | `clean_maxit` | `solver_maxit` | `clean_maxnl` | `newton_maxit` |
-| `clean_pc_sweep` | `solver_sweep` | `clean_ray_cut_count` | `ray_cut_count` | `clean_ray_cut_now` | `ray_cut_now` |
-| `clean_ray_cut_r` | `ray_cut_r` | `clean_ray_cut_wait` | `ray_cut_wait` | `clean_ray_min` | `closure_ray_min` |
-| `clean_rot_fuse` | `ring_fuse` | `clean_rot_ring` | `ring` | `clean_sp_lz_bnd` | `lz_sp_bnd` |
-| `clean_sp_lz_bnd_k1` | `lz_sp_bnd_k1` | `clean_sphere_radius` | `closure_sphere_radius` | `clean_stag_fcone` | `flux_cone` |
-| `clean_stag_fcone_emax` | `flux_cone_emax` | `clean_stag_fcone_lz` | `flux_cone_lz` | `clean_stag_mg_levels` | `solver_mg_levels` |
-| `clean_stag_opac_passes` | `gas_opac_passes` | `clean_stag_thinf` | `face_thin` | `clean_stag_xdonor_freeze` | `face_xdonor_freeze` |
-| `clean_tol` | `solver_tol` | `clean_tol_nl` | `newton_tol` | `clean_verbose` | `verbose` |
-| `clean_w_c0` | `closure_w_c0` | `clean_w_c1` | `closure_w_c1` | `clean_wb_exch_local` | `update_exchange_local` |
-| `clean_wb_floor_diag` | `update_floor_diag` | `clean_wb_mcap` | `update_mcap` | `clean_stag_fcone_gas` | `flux_cone_gas` |
-| `clean_stag_fwb_line` | `fwb_line` |  |  |  |  |
-
-- The star keys `<problem>/star_*` were named `he_*` (one: `hs_*`) in earlier versions. Old
-  names in a deck, on the command line or in a restart file are read as `star_*` with one `### NOTE`; a deck
-  that names both spellings of a key with different values is FATAL.
-  `tools/rename_star_keys.sh FILE ...` renames the keys in decks and scripts. The problem
-  generator `-D PROBLEM=star_vet` was `he_star_vet`; CMake accepts the old name.
-
-### Restart files of older code
-
-Files of the old implicit solver, or of early versions of this scheme, store other values of
-some keys, or lack keys whose restart default is not the production value.
-`inputs/stars/restart_old_files.txt` names them, with the reason (commented out: what depends
-on the star); use it as the `-i` file:
-
-```bash
-athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_tile=64 ...
-```
-
-| key | value | why |
-|---|---|---|
-| `<rad_vet>/scheme`, `clean_layout`, `clean_rays` | `clean`, `staggered`, `sc` | the old solver and its forms were removed: FATAL without them |
-| `<rad_vet>/time2_tableau` | `sdirk2` | the tableaux `hesdirk2` and `trbdf2` were retired (one time integrator for hydro and MHD); files of older trunks with `<mhd>` store `hesdirk2` (NOTE) |
-| `<rad_vet>/time_scheme` = `hesdirk2` | `sdirk2` | the old name of `sdirk2` (the value `be` stays); files of older codes store `hesdirk2` (NOTE) |
-| `<rad_vet>/time2_k1_stiff`, `time2_k1_redist` | `0` | removed keys; older files store 1.0, 0.1 (FATAL) |
-| `<rad_vet>/clean_stag_fwb_stage`, `clean_stag_fwb_t2` | `false` | removed keys; early files of this scheme store true (FATAL) |
-| `<rad_vet>/clean_w_fse_tau`, `time2_gtime_mom` | `true` | removed keys; early files may store false (FATAL) |
-| `<rad_vet>/time2_gtime_slope`, `time2_gtime_pos` | `true` | removed keys; older files may store false (NOTE, the code runs true) |
-| `<rad_vet>/t2_stage_pos` | `true` | removed key: the sdirk2 stage-2 start is always kept positive in E and eint (Time2StagePos); a named key is FATAL, a stored one a NOTE |
-| `<rad_vet>/solver_mg_levels` | `2` | early files may store 4 |
-| `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
-| `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |
-| `<problem>/star_bc_outer` | `outflow` | a file without `star_bc_names` holds the old boundary names (its `outflow` was the removed wind form, rho ~ r^-2 ghosts): FATAL until `star_bc_outer` and `star_bc_names = 2` are named. `copy`, `wind`: FATAL (removed). |
-| `<hydro>/merge_lat_mom`, `merge_lat_blockend` | `radial`, `exchange` | commented out, a choice of physics: a stored `rigid` (RSG) or `flat` stays (NOTE) |
-| `<rad_vet>/vet_rotate_avg_ema`, `_change_form`, `ring` | not named | stars with rotating rays (HG, RSG, R136 continuations) run the one rotating form, the live ring with the EMA (128, `linear`); a file that stores another form prints a NOTE |
-| `<problem>/mlt_src_time` | `stage` | files of the release ccab558ee store `start` (MLT stars) |
-| `<mesh>/layout_tile` | the lateral size of the file's MeshBlocks | not stored (block files): the MeshBlock is the tile; name it to keep the answer on a new layout (commented out) |
-| `<time>/restart_refill_ghosts` | `false` | some files store true |
-
-A file this code wrote stores every key it read: nothing needs naming (a file of the release
-ccab558ee: `mlt_src_time` only).
+- The `<rad_vet>` keys `clean_*` lost "clean" (one method is left); the old names are
+  removed keys. Log tags (`CLEAN cycle`, `CLEAN WARNING`, `clean_init steady pass`) are
+  unchanged. The block `<rad_m1>` and the output variables `m1`, `m1_*` are still read as
+  `<rad_vet>`, `vet`, `vet_*` (production decks name them).
 
 Rows marked "hydro only" have no `<mhd>` form: the key named under `<mhd>` stops the run
 (`merge_lat_rc`; `fofc_retest` is hydro only too). Rows marked "also `<mhd>`" take the same
@@ -135,9 +68,6 @@ the moments (backward Euler under `time_scheme = be`) from a static start ([SCHE
 
 | key | meaning | default | production | read in |
 |---|---|---|---|---|
-| `rad_vet/transport` | Radiation transport; the scheme needs `implicit`. | `implicit` on a fresh run with a `<rad_vet>` block | all: `implicit` | `rad_vet/rad_vet.cpp` (constructor) |
-| `rad_vet/closure` | Only `sc`: the Eddington tensor from the short-characteristics rays, on Cartesian meshes and by the global sweep on spherical polar and the cubed sphere. An older name is read as `sc` (NOTE) only where it ran the same closure: `vet_sc` on a Cartesian mesh, `vet_col` with `vet_gd = true` on a curved one; every other value stops the run. | `sc` | - | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
-| `rad_vet/closure_form` | How the closure follows the solution in time: only `extrap1` (the time-dependent rays, the moments taken along a line in time between sweeps). A restart file's stored `extrap` or `extrap2` runs `extrap1` (NOTE; named, they stop the run); any other value stops the run (`predict`, `iterate`, `eddington`, `sphere` were removed). | `extrap1` | all: `extrap1` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 | `hydro/reconstruct`, `mhd/reconstruct` | Reconstruction of the fluid sweeps (`dc`, `plm`, `ppm4`, `ppmx`, `wenoz`) on Cartesian meshes and in the cubed sphere's lateral sweeps (its radial sweep is the grid PLM). On spherical polar every sweep is the grid PLM, and with `wb_dirs = all` the well-balanced PLM: there a value other than `plm` stops the run (FATAL). `wb_x1`, `wb_rho`, `wall_wb_onesided` set without `wellbalance_dynamic = true`, `wb_guard_ideal` / `wb_clamp_ideal` with a general EOS, `mhd/fofc_rsolver = hlle` without `fofc`, `mhd/polar_emf_diss` without `use_polar_boundary` stop the run too (they would not act). `time/dt_retry_views = all` stops the run on the cubed sphere (its retried step differs at a ray-set change). | `plm` | not named | `hydro/hydro.cpp`, `mhd/mhd.cpp` |
 | `hydro/wb_ext_ref`, `mhd/wb_ext_ref` | Well-balanced x1 PLM at a local extremum of p or e: `true` keeps the background where the background turns round the same way (gas at rest where the radiation force crosses gravity); `false` falls back to plain PLM at every extremum. Not with `wb_plm_smooth` (FATAL). | `false` | not named | `eos/eos.cpp` |
 
@@ -150,7 +80,7 @@ the moments (backward Euler under `time_scheme = be`) from a static start ([SCHE
 | `rad_vet/vet_gd_geo` | Geodesic set, 10 n^2 + 2 directions. | 3 when no set is named | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_sc_set` | Cartesian meshes: `gd` sweeps the global direction set of the curved meshes (`vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger`, `vet_gd_ls` or `vet_gd_geo`; with none named the geodesic set 4, 162 directions) with its pole on x1, instead of the double-Gauss set about x1. Replaces `vet_ring` (FATAL with it); a mirrored x1 end needs a set with x1 mirror pairs (FATAL otherwise). Read only when named. | double-Gauss set about x1 | not named | `rad_vet/closure/rays/sc_cart_setup.cpp` (constructor) |
 | `rad_vet/vet_gd_rotate_dt` | Rotate the direction set every dt_rot of physical time (`auto` = 20 x the first dt; 0 = fixed set). | `0` on spherical polar, else `auto` (fresh runs that name no rotation key) | all: `0` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
-| `rad_vet/vet_scatter` | Split the opacity into absorption and electron scattering in the ray source (Ma et al. 2026, eq. 7). Changes only the rays' source function. | true on a fresh run with table opacity and the rays | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
+| `rad_vet/vet_scatter` | Split the opacity into absorption and electron scattering in the ray source (Ma et al. 2026, eq. 7). Changes only the rays' source function. | true with table opacity and the rays | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/vet_scatter_kappa_e` | Electron-scattering opacity: `const` or `eos` (from the EOS ionisation). | `eos` with a tabulated EOS; `const` otherwise | all: `const` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/hrflux_rays_td_init` | Start of the time-dependent rays' state I^0 on a fresh run. `static`: the first build's steady sweep of the start state (a radiation field already in equilibrium with the gas: stars, production; IDORT's `IdortInitMode 2`). `local`: I^0 = the cell's E, isotropic (max(E, 0)), so a switched-on source or a set-up pulse starts from the given field (time-evolving tests: bubbles, beam switch-on, breakout, radiation pulses; IDORT's `IdortInitMode 0/1`); its first steps carry a one-off start error, so a fixed-dt ladder from t = 0 measures order ~1 (deck D: 0.8-0.96, `order_time` keeps `static`). A restart file holding I^n starts from it either way; one without I^n (an older code's) starts the rays from its state by the named form (NOTE). Any other value: FATAL. | `static` | all: `static` (not named) | `rad_vet/params/rad_vet_params_closure.cpp` (`ReadClosureKeys`) |
 
@@ -266,88 +196,23 @@ round-off change at the restart.
 
 ## Removed keys
 
-These keys were removed: the code runs the value given here (the production value, one code path).
-**Naming a removed key with that value is accepted; naming another value (deck or command line)
-stops the run (FATAL), with the name of the value the code runs.** A value only the restart file
-holds (no deck or command line names the key; also a default an older code recorded) prints a
-NOTE with the stored value and the value the code runs, and the run continues with the latter.
-This is also the only protection
-of decks this list was not checked against: the proof that nothing used another value covers the
-test suite, the star templates, the RSG / HG / HG262 / R136 continuations and the IA123 decks,
-not every deck of a user. A restart file of an older code that does not hold such a key
-prints one NOTE with the keys and values the code runs.
+The removed `<rad_vet>` and `<time>` keys are one table, `CheckKeys` in
+`rad_vet/params/rad_vet_params.cpp` (exact names and `name*` prefixes, e.g. `clean_*`,
+`time2_*`, `hrflux*`, `csc*`, `vet_col_*`, the `implicit_*` keys the code does not read).
+**A removed key named in a deck, on the command line or stored in a restart file stops the
+run (FATAL).** Restart files of older codes are not supported (USER 12-13, U4: the final
+runs start fresh); a file without the `<rad_vet>` clean block, or with another layout
+version than `kVetRstVersion` (11), stops the run too. Until the production decks are fixed,
+the table accepts the one value they name, with no effect: `transport = implicit`,
+`closure = sc`, `rst_version = 1`, `lz_return = none`, `newton_conv = budget`,
+`clean_stag_kpat`, `clean_stag_fwb`, `clean_stag_fwb_ring = false`, `cs_cross_mono = true`,
+`report_newton_fb = false`, `time2_pred_cap = 0.5`, `time2_stage_local_be = false`,
+`time2_start = be`, `time2_vstage = true`, `vet_col_lat_taucut = 30`,
+`vet_gd_symref = none`, `vet_gd_twin = false` (and its `_det`, `_fuse`, `_lowmem`, `_state`,
+`_weight` at the decks' values), `<time>/dt_retry_fac_t2 = 0.9`, `dt_retry_t2_be = 0`.
 
-| removed key = value | | |
-|---|---|---|
-| `be_legacy` = `false` | `chat_over_c` = `1` | `clean_bc` = `halfrange` |
-| `clean_bc_area` = `true` | `clean_bicg_stall_fac` = `0.99` | `clean_bicg_stall_its` = `0` |
-| `clean_conv_est_f` = `false` | `clean_cs_lz_abs` = `2` | `clean_cs_lz_bnd_free` = `true` |
-| `clean_face_area` = `false` | `clean_face_hctau` = `true` | `clean_face_jse` = `true` |
-| `clean_face_jse_cell` = `false` | `clean_face_opac` = `harmonic` | `clean_fill_cs_remap` = `false` |
-| `clean_fill_passes` = `8` | `clean_gas_newton_switch` = `4` | `clean_gas_newton_switch_min` = `6` |
-| `clean_gas_secant` = `max_stage2` | `clean_gas_tfloor` = `true` | `clean_halo_direct` = `true` |
-| `clean_init_cnorm` = `1e-10` | `clean_layout` = `staggered` | `clean_lin_cnorm` = `1e-10` |
-| `clean_lin_pass` = `true` | `clean_maxpic` = `12` | `clean_nl_norm` = `global` |
-| `clean_pass_damp` = `0` | `clean_pred_stage` = `false` | `clean_pred_xch` = `true` |
-| `clean_predict` = `true` | `clean_ray_cut_margin` = `10` | `clean_ray_cut_taumin` = `0` |
-| `clean_rays` = `sc` | `clean_retry_budget` = `true` | `clean_ring_jmin` = `true` |
-| `clean_rot_ring_fill_rst` = `true` | `clean_rst_mshare` = `true` | `clean_source_convex` = `true` |
-| `clean_stag_central` = `true` | `clean_stag_colflux` = `false` | `clean_stag_csvec_radial` = `true` |
-| `clean_stag_eicarry` = `true` | `clean_stag_flim` = `false` | `clean_stag_fs_line` = `pcr` |
-| `clean_stag_fs_pcr` = `true` | `clean_stag_fs_pcr_cs` = `true` | `clean_stag_fwb_cart` = `false` |
-| `clean_stag_fwb_stage` = `false` | `clean_stag_fwb_t2` = `false` | `clean_stag_lat_sums` = `true` |
-| `clean_stag_mg_color` = `mirror` | `clean_stag_opac_drag` = `true` | `clean_stag_opac_update` = `true` |
-| `clean_stag_pcr` = `true` | `clean_stag_rayratio` = `false` | `clean_stag_tie_gid` = `true` |
-| `clean_stag_vimp` = `true` | `clean_stag_vimp_cs` = `true` | `clean_stag_xdonor` = `lag` |
-| `clean_stag_xsrc` = `true` | `clean_stall_fac` = `0.5` | `clean_troot_rtol` = `1e-13` |
-| `clean_vel_settled` = `false` | `clean_w_face_min` = `false` | `clean_w_fse` = `true` |
-| `clean_w_fse_tau` = `true` | `clean_wb_fct` = `true` | `clean_wb_floor_fail` = `false` |
-| `clean_xt_cons` = `false` | `clean_xt_exact` = `cons` | `clean_xt_norm` = `false` |
-| `dbg_energy_tally` = `false` | `doppler_face` = `donor` | `floorcap_mesh_vol` = `true` |
-| `flux_cone_gas` = `false` | `flux_cone_line` = `false` | `fwb_line` = `false` |
-| `implicit_am_cs` = `true` | `implicit_enthalpy` = `plm` | `implicit_pos_floor_cons` = `true` |
-| `implicit_pos_floor_gas_keep` = `1` | `implicit_pos_gas` = `true` | `implicit_pos_gas_cons` = `true` |
-| `implicit_pos_gas_frac` = `1e-3` | `implicit_predictor` = `step` | `implicit_predictor_tcap` = `1.1` |
-| `polar_ring_avg` = `false` | `restart_pack_per_mb` = `true` | `rsla_force` = `false` |
-| `rsla_vmax` = `-1` | `rsla_warn` = `0.1` | `scaled_prefactor` = `20` |
-| `scheme` = `clean` | `time2_be_only` = `false` | `time2_cfl_post` = `true` |
-| `time2_face_fct` = `true` | `time2_fref_wacc` = `true` | `time2_gtime_mom` = `true` |
-| `time2_k1_redist` = `0` | `time2_k1_stiff` = `0` | `vet_axis` = `flux` |
-| `vet_col_lat_cut_thin` = `1` | `vet_gd_halo_compact` = `2` | `vet_gd_rotate_align` = `true` |
-| `vet_gd_rotate_stretch` = `0.02` | `vet_gd_rotate_t0` = `0` | `vet_gd_rotate_xfade_m` = `0` |
-| `vet_gd_twin` = `false` | `vet_interp` = `auto` | `vet_rotate_avg_ema_change` = `0.05` |
-| `vet_rotate_avg_ema_change_j` = `true` | `vet_rotate_avg_ema_dema` = `false` | `vet_rotate_avg_ema_diag` = `0` |
-| `vet_rotate_avg_ema_lc` = `0` | `vet_rotate_avg_ema_tau` = `0` | `vet_rotate_avg_weight` = `j` |
-| `vet_scatter_form` = `ma` | `vet_scatter_j` = `relaxed` | `vet_seg` = `jump` |
-| `vet_seg_plateau` = `false` | `vet_source_noesrc_h2be` = `true` | `vet_tensor` = `full` |
-| `zalesak_active` = `true` | `zalesak_halo_skip` = `true` |  |
-
-The keys of the other schemes and closures, the face-flux solve and its bounds, and the
-choices the one scheme fixes are removed the same way:
-
-| removed key = value | | |
-|---|---|---|
-| `clean_stag_freal` = `false` | `clean_stag_fwb` = `false` | `clean_stag_fwb_ring` = `false` |
-| `closure_consistency` = `false` | `csc` = `false` | `csc_zones` = `false` |
-| `face_ray_tau` = `half` | `face_thin` = `true` | |
-| `flux_cone` = `true` | `flux_cone_emax` = `false` | `flux_cone_lz` (no effect) |
-| `force_reference_work_stiff` = `true` | `gas_opac_passes` = `3` | `hrflux` = `true` |
-| `hrflux_budget` = `true` | `hrflux_expo` = `false` | `hrflux_face_f` = `true` |
-| `hrflux_gd_consistency` = `true` | `hrflux_gd_extrap` = `true` | `hrflux_pass0_budget` = `false` |
-| `hrflux_pass_contract` = `true` | `hrflux_pi_tau` = `true` | `hrflux_rays` = `gd` |
-| `hrflux_rays_td` = `true` | `hrflux_rays_td_bdf2` = `false` | (`hrflux_rays_td_init`: a key, above) |
-| `hrflux_rays_td_sdirk2` = `true` | `hrflux_sweeps` = `1` | `hrflux_telegraph` = `true` |
-| `hrflux_trunk_telegraph` = `true` | `implicit_hold` = `true` | `implicit_pos_floor` = `true` |
-| `lz_spin` (no effect) | `lz_telescope` = `false` | `newton_closure_budget` = `true` |
-| `newton_conv` = `budget` | `newton_maxnorm` = `true` | `ray_cut` = `true` |
-| `solver_sweep` = `rb` | `time2_auto_be` = `16` | `update_exchange_local` = `true` |
-| `update_mcap` = `false` | | |
-| `vet_bc_inner` = `auto` | `vet_bc_reflect` = `auto` | `vet_gd` = `true` |
-| `vet_gd_allow_clamp` = `false` | `vet_gd_inner` = `auto` | `vet_gd_rotate_every` = `0` |
-| `vet_gd_theta_seam_sym` = `true` | `vet_gd_wall_interp` = `true` | `vet_gd_wall_sym` = `true` |
-| `vet_rotate_avg` = `0` | `vet_source_noesrc` = `false` | `wb_level_bins` = `auto` |
-
-Removed keys whose value follows from the run (FATAL when named otherwise):
+Removed keys whose value follows from the run (`recipe::Rule`; FATAL when named or stored
+otherwise):
 
 | key | the rule |
 |---|---|
@@ -359,19 +224,8 @@ Removed keys whose value follows from the run (FATAL when named otherwise):
 | `vet_rotate_advance` | true with a rotating set |
 | `vet_rotate_avg_ema_wb` | with a rotating set: true on the curved meshes, else false |
 | `vet_gd_band_global` | true on a full sphere |
-| `vet_gd_rotate_slope`, `vet_gd_rotate_slope_frac` | none: the slope correction of a Cartesian rotating set without the ring was removed (a rotating Cartesian set runs on the ring) |
-| `implicit_predictor_order` | 2; an older restart file's value is read as the layout of its records |
-
-Removed keys that stop the run when named (a value only the restart file holds: a NOTE):
-`clean_stag_fschur`, `clean_stag_fsweeps`, `closure_sphere_radius`, `csc_*`,
-`hrflux_kappa_max`, `hrflux_pc_columns`, `hrflux_ray_drag`, `hrflux_rays_td_bdf2_ratio`,
-`hrflux_table_mb`, `opac_abs_*`, `time2_dbg_fail`.
-
-Removed without effect (named: listed at the start, any value): `advect_split`, `implicit_gas_src`,
-`implicit_cs2_vimp_npass`, `implicit_vimp*`, `implicit_recon`, `implicit_solver`, `implicit_offdiag`,
-`implicit_trans_limit`, `clean_stag_upwind_central`, `time2_enth_be`, `time2_accept_fallback`, `time2_adm_poslim`,
-`time2_one_pass_safety`, `time2_pred_cap`, `time2_vet*`, `cs_seam_avg`, and `vet_gd_twin_*`.
-Removed choices: `vet_sc_kernel` (FATAL when named).
+| `time_scheme` | `sdirk2`; `be` with a polar boundary or an integrator other than rk2 |
+| `vet_x1_periodic`, `vet_x1_periodic_inflow` | the mesh's x1 boundary; `source` |
 
 The star_vet options no deck or test used were removed (12-13, CLEAN6; Claude Opus 5.5 for
 Jing-Ze Ma) the same way: one table in `pgen/star_vet.cpp` (`kRemoved`). `(none)`: any
@@ -429,13 +283,9 @@ multigrid preconditioner),
 (false: restarts are bitwise).
 
 Tests and diagnostics: `dbg_inf`, `dbg_reject`, `dbg_reject_at`,
-`implicit_timers`. State kept in restart files: `rst_version`, `ray_cut_now`,
+`implicit_timers`. State kept in restart files: `ray_cut_now`,
 `ray_cut_count`.
 
-Removed study and debug keys stop the run with a message when named with another value than
-their old default (`CheckKeys` in `rad_vet/params/rad_vet_params.cpp` lists them); keys of the
-removed solvers that old decks and restart files carry are accepted without effect (listed at
-the start): also `vet_col_*` (`vet_col_axis` only `radial`, `vet_col_every` only 1), `vet_every` (only 1), `vet_source`, `vet_gd_replace`,
-`vet_gd_tangential`, `vet_gd_rotate_slope_reuse`, `time2_vet_source*` and `cs_vertex_mono*`.
+Removed keys stop the run ([Removed keys](#removed-keys)).
 
 Keys that are never read are listed by the `never read` warning after the first cycle.

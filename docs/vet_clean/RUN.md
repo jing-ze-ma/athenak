@@ -68,36 +68,15 @@ A restart (`-r file.rst`) reads the whole input deck that is stored in the resta
 > **Rule: any key you do not give on the command line of a restart takes the value stored
 > in the restart file, not the code default.**
 
-This bites when a deck or the code default changed since the restart file was written. For
-example, an old restart file stored `time2_k1_stiff = 1.0`, and a restart that relied on the
-new default 0 silently ran with 1.0, which changed the photospheric luminosity by about
-50 %. So, when you restart from a file written with other keys (another code version,
-another run), name every key that matters. The keys of older code are in one file:
-
-```bash
-./athena -r run/hegiant.00205.rst -i ../inputs/stars/restart_old_files.txt mesh/layout_tile=64
-```
-
-and check the start of the log: it lists the `<rad_vet>`, `<hydro>`, `<mhd>`,
-`<time>` and `<mesh>` keys that differ from their default, with where each value came from. A restart of your own run with an unchanged deck needs no extra keys.
+This bites when a deck or the code default changed since the restart file was written. Check
+the start of the log: it lists the `<rad_vet>`, `<hydro>`, `<mhd>`, `<time>` and `<mesh>` keys
+that differ from their default, with where each value came from. A restart of your own run
+with an unchanged deck needs no extra keys. Restart files of older codes are not supported
+(the run stops: start fresh; [KEYS.md](KEYS.md), "Removed keys").
 
 Restarts are bitwise: N cycles straight and N/2 + restart + N/2 give identical output (the
 `restart_*` tests check this). The restart file holds every piece of solver state that
 carries from step to step (the stage slopes, the ray-closure history, the ledgers).
-
-A key the restart file does not hold takes the fresh default when it corrects the scheme
-(the scheme's keys, `time2_*`, `merge_lat_mom`, `fofc_flag_exchange`
-...), with a `### NOTE: ... the fix applies`; naming the old value keeps the old behaviour. A
-few keys (the angular set and its rotation and averaging, the closure history, the problem
-set-up) keep the restart default; the start-up log echoes it with the reason.
-
-**Restarting a file of an older scheme.** Files written before a key existed store neither it
-nor the keys it goes with, so the run changes at the restart: the NOTEs list what applies and
-how to keep the old value. A stored value always wins, also an old one that a newer key needs
-differently; the run then stops with a FATAL that names both keys and what to name. Do not
-restart such a file with nothing named: use `-i inputs/stars/restart_old_files.txt`
-([KEYS.md](KEYS.md), "Restart files of older code"), read the NOTEs and check the start of
-the log before you let it run on.
 
 **`<job>/recipe` is removed.** A deck, command line or restart file that names it stops with a
 FATAL; the fresh defaults are the only default set. A deck cannot remove a key that a restart
@@ -119,7 +98,7 @@ a CLEAN NOTE.
 ## 3. Keys
 
 [KEYS.md](KEYS.md) lists the keys a user sets, with meaning, default and production value,
-the restart rule, and the keys to name for a restart file of older code.
+the restart rule and the removed keys.
 
 ## 4. Checking a run
 
