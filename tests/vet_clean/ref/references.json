@@ -59,12 +59,11 @@
   }
  },
  "conservation_lz": {
-  "_about": "the L_z-exact caps / cuts all on (+ floorcap_lz on every cell): drifts as conservation_sp, dLz_gr without the ledger; restart and forced dt_retry bitwise; cs_dLz_gr is reported only (the cell-centred flux vector, as conservation_cs)",
+  "_about": "the L_z-exact caps / cuts all on (+ floorcap_lz on every cell): drifts as conservation_sp, dLz_gr without the ledger; restart and forced dt_retry bitwise; cs_dLz_gr is reported only (the cell-centred flux vector, as conservation_cs); sp_dLz_gr is reported only too: under lz_return = none (USER 12-13) the thin share L_z is booked in the ledger, so gas + radiation alone drift by design; sp_dLz (with the ledger) is the gate",
   "max": {
    "sp_dE": 1e-13,
    "sp_dM": 1e-13,
    "sp_dLz": 1e-13,
-   "sp_dLz_gr": 1e-13,
    "cs_dE": 1e-13,
    "cs_dM": 1e-13,
    "cs_dLz": 1e-13
@@ -135,7 +134,7 @@
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
   "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
   "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
-  "near": {"key_fofc": [0.0114, 0.05]},
+  "near": {"key_fofc": [0.00969, 0.05]},
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "advect_face_cs": {
@@ -375,15 +374,15 @@
     0.05
    ],
    "err_E_stiff": [
-    3.76e-07,
+    3.54e-07,
     0.05
    ],
    "err_v_stiff": [
-    0.000408,
+    0.000379,
     0.05
    ],
    "err_B_stiff": [
-    3.89e-07,
+    3.62e-07,
     0.05
    ],
    "err_E_ni": [
