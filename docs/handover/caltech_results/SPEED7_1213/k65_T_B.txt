@@ -1,0 +1,45 @@
+window: C6 12 cycles 3.5751 s/cycle; ot510 12 cycles 3.4445 s/cycle
+kernel                              C6       n     ot510       n  C6-ot510
+ClosureFromSc                   0.1883     2.0    0.0775     2.0   +0.1109
+HrCellFlux                      0.2348    22.2    0.2374    22.5   -0.0026
+RhsFaces                        0.2546    22.2    0.2557    22.5   -0.0011
+VelocityUpdate                  0.0373     5.4    0.0380     5.5   -0.0006
+RightHandSide                   0.0439    31.7    0.0444    32.0   -0.0005
+PreconditionerSetup             0.0680    27.1    0.0684    27.5   -0.0004
+HrBooks                         0.0449     4.0    0.0453     4.0   -0.0003
+FaceDonor                       0.0194    16.2    0.0197    16.5   -0.0003
+CsLateralStress                 0.0602    58.3    0.0604    58.5   -0.0002
+NewtonUpdate                    0.0146     7.4    0.0147     7.5   -0.0002
+SolveBiCGStab                   0.0833   291.0    0.0835   291.3   -0.0001
+WriteBack                       0.0691    32.0    0.0690    32.0   +0.0001
+                                0.9435  1308.0    0.9436  1308.0   -0.0001
+HrFaceF                         0.0477    12.0    0.0476    12.0   +0.0001
+CountUnrealizable               0.0215     8.0    0.0214     8.0   +0.0001
+ScSweepSp                       0.1499   429.2    0.1498   429.2   +0.0001
+PdvFaces                        0.0138    34.2    0.0139    34.5   -0.0001
+ApplyOperator                   0.0590   145.2    0.0591   145.3   -0.0001
+PdvStage                        0.0084    18.8    0.0084    19.0   -0.0001
+RayFaceSums                     0.0494    21.0    0.0495    21.0   -0.0001
+LineSolve                       0.1341   371.5    0.1341   371.5   -0.0001
+AdvectiveCoefficients           0.0076    11.7    0.0077    11.8   -0.0001
+CoarseSetup                     0.0027    10.8    0.0028    11.0   -0.0000
+ScRingK                         0.1259  1320.0    0.1259  1320.0   +0.0000
+ScOvFoot                        0.1082  1308.0    0.1082  1308.0   -0.0000
+FloorEkinBook                   0.0106     2.0    0.0106     2.0   +0.0000
+StageOpacity                    0.0050     5.2    0.0051     5.2   -0.0000
+VCycle                          0.0621   247.7    0.0621   247.7   -0.0000
+void                            0.0986  1055.8    0.0986  1058.8   +0.0000
+ClosureExtrap                   0.0320     2.0    0.0320     2.0   +0.0000
+FaceBracket                     0.0201    21.0    0.0201    21.0   -0.0000
+ScOvGeo                         0.0026     2.0    0.0026     2.0   +0.0000
+FirstIterate                    0.0027     2.0    0.0027     2.0   +0.0000
+bool                            0.0062  1310.0    0.0062  1310.0   -0.0000
+ScHlEnd                         0.0090  1310.0    0.0090  1310.0   -0.0000
+HrRingSums                      0.0017    12.8    0.0017    13.0   -0.0000
+LoadHydroHistoryData            0.0061     2.0    0.0061     2.0   +0.0000
+Opacity                         0.0032     2.0    0.0032     2.0   -0.0000
+StarGravity                     0.0619     2.0    0.0619     2.0   -0.0000
+RayCut                          0.0014     2.0    0.0014     2.0   +0.0000
+C6 all kernels 3.3552 s/cycle, 10106 launches/cycle
+ot510 all kernels 3.2508 s/cycle, 10112 launches/cycle
+C6-only kernels total 0.0000; ot510-only total 0.0000
