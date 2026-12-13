@@ -200,6 +200,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
+    // closure_ray_min: the centre of the rays' smooth share of the closure (StoreMoments:
+    // C1 in log10(J/(ray_min E)) over [-1, 1]); was a hard switch at J = ray_min E, where
+    // cells flipped pass to pass (the t9 steady-start floor, USER 12-13 option b); 0: the
+    // rays' closure wherever J > 0 (idort_beams FAILs, flux_err .085)
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)

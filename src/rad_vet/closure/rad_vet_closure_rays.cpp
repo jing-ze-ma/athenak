@@ -301,12 +301,11 @@ void RadiationVet::ClosureFromSc() {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }
-    // cells the rays leave dark take the fill's closure
-    if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
-    StoreMoments(cs, valid, q, m, k, j, i, kb);
+    // cells the rays leave dark take the fill's closure (a smooth share, StoreMoments)
+    StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, iw_(m,VET_IW_EN,k,j,i), ray_min);
     for (int a = 0; a < 9 && x.cub; ++a) {   // k-, as StoreMoments' k+
-      cs(m,CLN_KMC+a,k,j,i) = (q[CLN_J] > 0.0) ? qm[a]/q[CLN_J] : ((a%4 == 0) ? 1.0/6.0
-                                                                            : 0.0);
+      cs(m,CLN_KMC+a,k,j,i) = (cs(m,CLN_J,k,j,i) > 0.0) ? qm[a]/q[CLN_J] :
+                              ((a%4 == 0) ? 1.0/6.0 : 0.0);
     }
   });
   HrShapes();

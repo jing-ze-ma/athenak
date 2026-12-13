@@ -679,7 +679,7 @@ class RadiationVet {
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
-  Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
+  Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds
   bool cln_rcut_on = false;
@@ -779,6 +779,7 @@ class RadiationVet {
   bool cln_rpfree = false;      // its memory is scratch of the build (RayFaceSums)
   Real cln_rguard_sum = 0.0, cln_roff_sum = 0.0;   // guard falls, off-boundary shifts
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
+  DvceArray5D<Real> cln_fsc;    // ClosureFill: the blended closure of partly lit cells
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of

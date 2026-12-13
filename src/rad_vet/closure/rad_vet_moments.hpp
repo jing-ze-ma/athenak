@@ -22,18 +22,30 @@ namespace radvet {
 //! \brief a cell's closure from its ray moments q (CLN_*, not normalised): D = K/J,
 //! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..; off the cubed sphere k-^1 before it),
 //! C1 = <|I - S|>/J; J = 0: isotropic,
-//! marked for the fill; a moment that is not finite: J and the mark NaN (ClosureFill)
+//! marked for the fill; a moment that is not finite: J and the mark NaN (ClosureFill).
+//! rmin > 0 (closure_ray_min, USER 12-13 option b): the rays' share s of the closure is a
+//! C1 smoothstep in log10(J/(rmin E)) over [-1, 1]: s = 0 (fill only) at J <= 0.1 rmin E,
+//! 1 at J >= 10 rmin E; the mark holds s, J is stored as s J, and ClosureFill blends
+//! s (rays) + (1 - s) (fill).  (A hard switch at J = rmin E flipped cells near it pass to
+//! pass: the t9 steady-start floor.)
 
 KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const Real *q, const int m, const int k, const int j,
-                  const int i, const int kb, const int nq = CLN_N) {
+                  const int i, const int kb, const int nq = CLN_N,
+                  const Real e = 0.0, const Real rmin = 0.0) {
   // nq = CLN_NQ: q also holds the cs k- rows; a layout without k+ slots: see InitArrays
   const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
   Real t = 0.0;   // (not the face sums: 0/0 at a pole's face of area 0)
   for (int n = 0; n < nq; ++n) t += CellMoment(n, kb) ? q[n] : 0.0;
   const bool fin = Kokkos::isfinite(t);
-  if (q[CLN_J] > 0.0 && fin) {
+  Real sh = 1.0;
+  if (rmin > 0.0 && q[CLN_J] > 0.0) {
+    const Real u = fmin(fmax(0.5*(log10(q[CLN_J]/(rmin*fmax(e, 1.0e-300))) + 1.0), 0.0),
+                        1.0);
+    sh = u*u*(3.0 - 2.0*u);
+  }
+  if (q[CLN_J] > 0.0 && fin && sh > 0.0) {
     const Real ij = 1.0/q[CLN_J];
     for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = q[CLN_D11+a]*ij;
     for (int a = 0; a < 3; ++a) {
@@ -42,8 +54,8 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
     }
     for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) cs(m,n,k,j,i) = q[n]*ij;
     cs(m,CLN_C1,k,j,i) = fmax(q[CLN_C1]*ij, 0.0);
-    cs(m,CLN_J,k,j,i) = q[CLN_J];
-    valid(m,0,k,j,i) = 1.0;
+    cs(m,CLN_J,k,j,i) = sh*q[CLN_J];
+    valid(m,0,k,j,i) = sh;
   } else {
     for (int a = 0; a < 3; ++a) {
       cs(m,CLN_D11+a,k,j,i) = 1.0/3.0;

@@ -653,7 +653,10 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  const Real rmn = cln_raymin;
+  // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
+  // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
+  // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
+  const Real rmn = 1.0e-3;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

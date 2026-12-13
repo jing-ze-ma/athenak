@@ -567,7 +567,10 @@ Real RadiationVet::CellsWithoutRays() {
 //! \brief cells without ray radiation take the mean closure (D, h+-, k+) of their valid
 //! neighbours, one layer per pass. face_thin: the first layer weights by E, so that a
 //! barely lit neighbour does not count as much as a beam.  Moments not finite (the mark
-//! NaN) are not filled: the solve fails (RaysBad)
+//! NaN) are not filled: the solve fails (RaysBad).  A partly lit cell (mark 0 < s < 1,
+//! closure_ray_min's smooth share, StoreMoments) takes s (its rays' closure) + (1 - s)
+//! (the fill's mean); every neighbour counts with its mark s as a weight, so the closure
+//! is C1 in each cell's J
 
 void RadiationVet::ClosureFill() {
   cln_sout = true;
@@ -595,6 +598,11 @@ void RadiationVet::ClosureFill() {
   });
   GhostFill(cln_v, 2, 1);
 
+  if (cln_fsc.extent_int(1) != nfl || cln_fsc.extent_int(0) != cln_s.extent_int(0)) {
+    Kokkos::realloc(cln_fsc, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+                    cln_s.extent_int(3), cln_s.extent_int(4));
+  }
+  auto fsc = cln_fsc;
   constexpr int npass = 8;   // fill layers
   for (int pass = 0; pass < npass; ++pass) {
     // only what cln_fill reads: D, h+- (and the held k+), valid(0), at depth 1; callers
@@ -605,14 +613,16 @@ void RadiationVet::ClosureFill() {
     // valid(1) marks the cells filled in this pass; only cells valid before it are read
     par_for("cln_fill", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      valid(m,1,k,j,i) = valid(m,0,k,j,i);
-      if (valid(m,0,k,j,i) > 0.0) return;
+      const Real v0 = valid(m,0,k,j,i);
+      valid(m,1,k,j,i) = v0;
+      if (!(v0 < 1.0)) return;   // (lit, or NaN)
       Real sum[CLN_C1 + 18] = {0.0}, nv = 0.0;
       for (int kk = k-dk; kk <= k+dk; ++kk) {
         for (int jj = j-dj; jj <= j+dj; ++jj) {
           for (int ii = i-1; ii <= i+1; ++ii) {
-            if (valid(m,0,kk,jj,ii) <= 0.0) continue;
-            const Real wt = (pass == 0) ? valid(m,2,kk,jj,ii) : 1.0;
+            const Real vn = valid(m,0,kk,jj,ii);
+            if (!(vn > 0.0) || (kk == k && jj == j && ii == i)) continue;
+            const Real wt = ((pass == 0) ? valid(m,2,kk,jj,ii) : 1.0)*fmin(vn, 1.0);
             nv += wt;
             for (int t = 0; t < nfl; ++t) {
               sum[t] += wt*cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,kk,jj,ii);
@@ -622,12 +632,22 @@ void RadiationVet::ClosureFill() {
       }
       if (nv == 0.0) return;
       valid(m,1,k,j,i) = 1.0;
+      // (a partly lit cell is read by its neighbours in this kernel: into fsc first)
       for (int t = 0; t < nfl; ++t) {
-        cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,k,j,i) = sum[t]/nv;
+        const int n = (t < CLN_C1) ? t : kb + t - CLN_C1;
+        const Real f = sum[t]/nv;
+        if (v0 > 0.0) fsc(m,t,k,j,i) = v0*cs(m,n,k,j,i) + (1.0 - v0)*f;
+        else cs(m,n,k,j,i) = f;
       }
     });
     par_for("cln_fill_mark", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real v0 = valid(m,0,k,j,i);
+      if (v0 > 0.0 && v0 < 1.0 && valid(m,1,k,j,i) == 1.0) {
+        for (int t = 0; t < nfl; ++t) {
+          cs(m,(t < CLN_C1) ? t : kb + t - CLN_C1,k,j,i) = fsc(m,t,k,j,i);
+        }
+      }
       valid(m,0,k,j,i) = valid(m,1,k,j,i);
     });
   }

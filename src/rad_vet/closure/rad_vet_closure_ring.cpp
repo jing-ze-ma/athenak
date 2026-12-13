@@ -284,9 +284,10 @@ void RadiationVet::RingMoments() {
   bool fh0 = true;
   const Real ray_min = cln_raymin;
   cln_raymin = 0.0;
-  // J ratios only where both sets' J >= closure_ray_min E, so a source hole's
-  // J ~ 1e-200 gives no huge ratio
-  const Real jmin = ray_min;
+  // J ratios only where both sets' J >= 1e-3 E, so a source hole's J ~ 1e-200 gives no
+  // huge ratio (a guard of the ratio, not the closure's switch: fixed, also with
+  // closure_ray_min = 0)
+  const Real jmin = 1.0e-3;
   auto iwr = iw;
   auto cs = cln_s;
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
@@ -490,8 +491,7 @@ void RadiationVet::RingMoments() {
                                                 rl(m,0,CLN_HB+c,kr,jr,ir);
       }
     }
-    if (q[CLN_J] < ray_min*iw_(m,VET_IW_EN,k,j,i)) q[CLN_J] = 0.0;
-    StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
+    StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ, iw_(m,VET_IW_EN,k,j,i), ray_min);
   }, Kokkos::Sum<int>(nguard));
   cln_rguard_sum += GlobalReduce(nguard, false);
   cln_rl = DvceArray5D<Real>();   // build scratch: freed, every build writes it first
