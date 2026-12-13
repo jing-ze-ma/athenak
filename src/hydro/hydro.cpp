@@ -111,8 +111,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
         pin->DoesParameterExist("hydro","dt_floor_courant")) {
       // (default with floorcap_rho: 0.6)
       const bool fcap = pin->DoesParameterExist("rad_vet","floorcap_rho") &&
-          pin->GetReal("rad_vet","floorcap_rho") > 0.0 &&
-          recipe::Fix(pin, "hydro", "dt_floor_courant", "0.6", "0");
+          pin->GetReal("rad_vet","floorcap_rho") > 0.0;
       dt_floor_courant_key = pin->GetOrAddReal("hydro","dt_floor_courant",
                                                fcap ? 0.6 : 0.0);
     }
@@ -371,14 +370,9 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
   // <hydro>/merge_lat_blockend = flat (the old rule: a 'narrow' merged
   // group at EVERY MeshBlock edge takes a zero slope, so the result depends on the
   // MeshBlock layout) | exchange (internal block faces exchange the one cell the group
-  // PLM needs; layout-independent). Default exchange (recorded), also on a restart
-  // without the key
+  // PLM needs; layout-independent). Default exchange (recorded)
   if (pmlat != nullptr && pmlat->on) {
-    const bool ex = (global_variable::restart_run || recipe::NewDefaults(pin)) &&
-                    recipe::Fix(pin, "hydro", "merge_lat_blockend", "exchange", "flat");
-    const std::string mb = pin->GetOrAddString("hydro", "merge_lat_blockend",
-                                               ex ? "exchange" : "flat");
-    recipe::OldStored(pin, "hydro", "merge_lat_blockend", "flat", "exchange");
+    const std::string mb = pin->GetOrAddString("hydro", "merge_lat_blockend", "exchange");
     if (mb == "exchange") {
       mlat_exch = true;
     } else if (mb != "flat") {
@@ -445,16 +439,9 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     }
     pravg = new hydro::RingAvg(ppack, pin);
   }
-  // radiation-modified CFL signal speed (hydro_newdt.cpp). DEFAULT: on with an
-  // IMPLICIT VET transport (<rad_vet>/transport = implicit | implicit_x1, any closure),
-  // whose time step has no light-speed limit; off without <rad_vet> and with the explicit
-  // transport (dt already set by the light speed). Read only when named, so the
-  // parameter dump of a run without the key is unchanged.
-  if (pin->DoesBlockExist("rad_vet") &&
-      pin->DoesParameterExist("rad_vet","transport")) {
-    std::string tr = pin->GetString("rad_vet","transport");
-    rad_signal_speed = (tr.compare("implicit") == 0 || tr.compare("implicit_x1") == 0);
-  }
+  // radiation-modified CFL signal speed (hydro_newdt.cpp). DEFAULT: on with <rad_vet>
+  // (implicit transport: its time step has no light-speed limit), off without
+  rad_signal_speed = pin->DoesBlockExist("rad_vet");
   // (recorded in a run with <rad_vet>)
   auto rec = [&](const char *k, bool &v) {
     if (pin->DoesBlockExist("rad_vet") || pin->DoesParameterExist("hydro", k)) {
@@ -466,11 +453,9 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     rss_inertia = pin->GetBoolean("hydro","rad_signal_speed_inertia");
   }
   // (defaults with rad_signal_speed and <rad_vet>)
-  rss_diff = rad_signal_speed && pin->DoesBlockExist("rad_vet") &&
-             recipe::Fix(pin, "hydro", "rad_signal_speed_diff", "true", "false");
+  rss_diff = rad_signal_speed && pin->DoesBlockExist("rad_vet");
   rec("rad_signal_speed_diff", rss_diff);
-  rss_phase = rss_diff &&
-              recipe::Fix(pin, "hydro", "rad_signal_speed_phase", "true", "false");
+  rss_phase = rss_diff;
   rec("rad_signal_speed_phase", rss_phase);
   if (rss_phase && !(rad_signal_speed && rss_diff)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -627,7 +612,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     // fofc_pgen_default (hydro.hpp; not on a restart whose file lacks the key)
     const bool rad_fofc = pin->DoesBlockExist("rad_vet") &&
                           pmy_pack->pmesh->mb_indcs.ng >= 3 && !pmy_pack->pmesh->multilevel;
-    bool fofc_dflt = rad_fofc && recipe::Fix(pin, "hydro", "fofc", "true", "false");
+    bool fofc_dflt = rad_fofc;
     if (!rad_fofc && fofc_pgen_default && !pin->DoesParameterExist("hydro","fofc")) {
       if (global_variable::restart_run) {
         if (global_variable::my_rank == 0) {
@@ -643,8 +628,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_fofc) {pbval_fofc = fofc_flags::Init(ppack, pin, "hydro");}
     // (default with <rad_vet>: adiabatic hydro on a uniform mesh)
     use_dfl = pin->DoesBlockExist("rad_vet") && nhydro == 5 &&
-              !pmy_pack->pmesh->multilevel &&
-              recipe::Fix(pin, "hydro", "dfloor_flux_limit", "true", "false");
+              !pmy_pack->pmesh->multilevel;
     rec("dfloor_flux_limit", use_dfl);
     // <hydro>/dfloor_flux_pass (default true): the momentum DflMomentum takes leaves by a
     // face floor flux (false: it vanishes, the old sink; p_ledger flr)

@@ -157,7 +157,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
     // vet_x1_ptol: adaptive passes.  d_p = max|I_p - I_{p-1}|/max I_p of the exit plane,
     // q = d_p/d_{p-1}; stop when d_p/(1 - q) < vet_x1_ptol (at most vet_x1_npass).
     // 0 = exactly vet_x1_npass passes.  Later builds start from the last exit plane.
-    const bool fixed = np_named || global_variable::restart_run || mbpath;
+    const bool fixed = np_named || mbpath;
     vet_x1ptol = pin->GetOrAddReal("rad_vet", "vet_x1_ptol", fixed ? 0.0 : 1.0e-6);
     if (vet_x1ptol < 0.0) {VetFatal("<rad_vet>/vet_x1_ptol must be >= 0");}
     if (global_variable::my_rank == 0) {

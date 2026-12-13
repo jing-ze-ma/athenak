@@ -23,7 +23,6 @@
 #include "eos/eos.hpp"
 #include "eos/general_c2p_hyd.hpp"
 #include "hydro/dual_energy.hpp"
-#include "utils/recipe.hpp"
 #include "utils/repro_sum.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -50,8 +49,7 @@ void DualEnergy::Read(ParameterInput *pin, const std::string &block, const EOS_D
   blk = block;
   on = Named(pin, blk, "dual_energy") && pin->GetBoolean(blk, "dual_energy");
   // floor_pay: default rad_column with eos = general and <rad_vet> (recorded), else none
-  const bool rad = eos.IsGeneral() && pin->DoesBlockExist("rad_vet") &&
-                   recipe::Fix(pin, blk, "floor_pay", "rad_column", "none");
+  const bool rad = eos.IsGeneral() && pin->DoesBlockExist("rad_vet");
   if (rad || Named(pin, blk, "floor_pay")) {
     const std::string s = pin->GetOrAddString(blk, "floor_pay", "rad_column");
     if (s == "rad" || s == "rad_column") {
@@ -70,13 +68,11 @@ void DualEnergy::Read(ParameterInput *pin, const std::string &block, const EOS_D
   // floor_pay_skip (recorded with floor_pay; default with a general EOS and <rad_vet>):
   // the dfloor / vceil cells too
   if (pay || Named(pin, blk, "floor_pay_skip")) {
-    pskip = pin->GetOrAddBoolean(blk, "floor_pay_skip", rad && eos.IsGeneral() &&
-        recipe::Fix(pin, blk, "floor_pay_skip", "true", "false"));
+    pskip = pin->GetOrAddBoolean(blk, "floor_pay_skip", rad);
     if (pskip && !pay) Fatal("<" + blk + ">/floor_pay_skip needs floor_pay = rad*");
   }
   if (pay || Named(pin, blk, "fofc_retest")) {
-    retest = pin->GetOrAddBoolean(blk, "fofc_retest", rad && blk == "hydro" &&
-                                  recipe::Fix(pin, blk, "fofc_retest", "true", "false"));
+    retest = pin->GetOrAddBoolean(blk, "fofc_retest", rad && blk == "hydro");
   }
   if (Named(pin, blk, "floor_audit")) report = pin->GetInteger(blk, "floor_audit");
   worst = Named(pin, blk, "floor_audit_worst") &&

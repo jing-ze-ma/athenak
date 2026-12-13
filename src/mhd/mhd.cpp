@@ -556,14 +556,8 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     // to compare against. Mirror of <hydro>/wb_rmax.
     wb_rmax = pin->GetOrAddReal("mhd","wb_rmax",0.0);
     // radiation-modified CFL signal speed (mhd_newdt.cpp), the MHD form of
-    // <hydro>/rad_signal_speed with the same default: on with an IMPLICIT VET transport
-    // (<rad_vet>/transport = implicit | implicit_x1), off otherwise. Read only when
-    // named, so the parameter dump of a run without the key is unchanged.
-    if (pin->DoesBlockExist("rad_vet") &&
-        pin->DoesParameterExist("rad_vet","transport")) {
-      std::string tr = pin->GetString("rad_vet","transport");
-      rad_signal_speed = (tr.compare("implicit") == 0 || tr.compare("implicit_x1") == 0);
-    }
+    // <hydro>/rad_signal_speed with the same default: on with <rad_vet>
+    rad_signal_speed = pin->DoesBlockExist("rad_vet");
     if (pin->DoesParameterExist("mhd","rad_signal_speed")) {
       rad_signal_speed = pin->GetBoolean("mhd","rad_signal_speed");
     }
@@ -572,18 +566,15 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     if (pin->DoesBlockExist("rad_vet") ||
         pin->DoesParameterExist("mhd","dt_floor_courant")) {
       const bool fcap = pin->DoesParameterExist("rad_vet","floorcap_rho") &&
-          pin->GetReal("rad_vet","floorcap_rho") > 0.0 &&
-          recipe::Fix(pin, "mhd", "dt_floor_courant", "0.6", "0");
+          pin->GetReal("rad_vet","floorcap_rho") > 0.0;
       dfc_key = pin->GetOrAddReal("mhd","dt_floor_courant", fcap ? 0.6 : 0.0);
     }
     if (pin->DoesParameterExist("mhd","rad_signal_speed_inertia")) {
       rss_inertia = pin->GetBoolean("mhd","rad_signal_speed_inertia");
     }
     if (rad_signal_speed && pin->DoesBlockExist("rad_vet")) {
-      rss_diff = pin->GetOrAddBoolean("mhd", "rad_signal_speed_diff",
-          recipe::Fix(pin, "mhd", "rad_signal_speed_diff", "true", "false"));
-      rss_phase = rss_diff && pin->GetOrAddBoolean("mhd", "rad_signal_speed_phase",
-          recipe::Fix(pin, "mhd", "rad_signal_speed_phase", "true", "false"));
+      rss_diff = pin->GetOrAddBoolean("mhd", "rad_signal_speed_diff", true);
+      rss_phase = rss_diff && pin->GetOrAddBoolean("mhd", "rad_signal_speed_phase", true);
     }
     // <mhd>/dt_report (mhd_dtreport.cpp); read only when named
     DtReportInit(pin, ppack, rad_signal_speed);
@@ -741,7 +732,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     // lacks the key (old default kept)
     const bool rad_fofc = pin->DoesBlockExist("rad_vet") &&
         pmy_pack->pmesh->mb_indcs.ng >= 3 && !pmy_pack->pmesh->multilevel;
-    bool fofc_dflt = rad_fofc && recipe::Fix(pin, "mhd", "fofc", "true", "false");
+    bool fofc_dflt = rad_fofc;
     if (!rad_fofc && fofc_pgen_default && !pin->DoesParameterExist("mhd","fofc")) {
       if (global_variable::restart_run) {
         if (global_variable::my_rank == 0) {
@@ -757,8 +748,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     if (use_fofc) {pbval_fofc = fofc_flags::Init(ppack, pin, "mhd");}
     // <mhd>/dfloor_flux_limit, dfloor_flux_pass: as <hydro>'s (hydro/dfloor_flux.cpp)
     use_dfl = pin->DoesBlockExist("rad_vet") && nmhd == 5 &&
-              !pmy_pack->pmesh->multilevel &&
-              recipe::Fix(pin, "mhd", "dfloor_flux_limit", "true", "false");
+              !pmy_pack->pmesh->multilevel;
     if (pin->DoesBlockExist("rad_vet")) {   // (recorded, as <hydro>'s)
       use_dfl = pin->GetOrAddBoolean("mhd", "dfloor_flux_limit", use_dfl);
     }

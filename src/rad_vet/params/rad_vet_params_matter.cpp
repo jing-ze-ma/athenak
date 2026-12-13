@@ -19,7 +19,6 @@
 #include "mesh/mesh.hpp"
 #include "units/units.hpp"
 #include "rad_vet/rad_vet.hpp"
-#include "utils/recipe.hpp"
 
 namespace radvet {
 
@@ -29,13 +28,9 @@ namespace radvet {
 
 void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   const bool nw = !global_variable::restart_run;
-  // the fresh default of a scheme key, on a restart without it too (fix)
-  auto fix = [&](const char *k, const char *v, const char *o) {
-    return nw || recipe::Fix(pin, "rad_vet", k, v, o);
-  };
   // opacities per unit mass (code units); kappa_e and kappa_f default to kappa_p
   {std::string op = pin->GetOrAddString("rad_vet","opacity",
-      (nw && pin->DoesParameterExist("problem","star_opac_table")) ? "table" : "const");
+      pin->DoesParameterExist("problem","star_opac_table") ? "table" : "const");
   if (op.compare("const") == 0) {
     opacity_type = VET_OPAC_CONST;
   } else if (op.compare("powerlaw") == 0) {
@@ -81,12 +76,11 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
   opac_zero = (kappa_p == 0.0 && kappa_e == 0.0 && kappa_f == 0.0 && kappa_s == 0.0 &&
                opacity_type != VET_OPAC_USER && opacity_type != VET_OPAC_TABLE);
-  // vet_scatter: electron scattering (on for a fresh run with rays and opacity = table).
+  // vet_scatter: electron scattering (on with rays and opacity = table).
   // Table split kappa_a = kappa_R - kappa_e >= vet_kappa_floor, kappa_e = vet_kappa_es
   // (const) or sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. The extinction
   // VET_OP_T holds both; scattering exchanges no energy.
   // Closure source: VetScatterMix
-  const bool fresh = !global_variable::restart_run;
   bool gen_eos_tab = false;   // <hydro|mhd>/eos = general with general_eos = table
   for (const char *bk : {"hydro", "mhd"}) {
     if (pin->DoesBlockExist(bk) && pin->DoesParameterExist(bk,"eos") &&
@@ -97,15 +91,14 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     }
   }
   const bool vet_rays = !sph_geom || VetCurvedRays(pin);
-  recipe::Old(pin, "rad_vet", "vet_scatter", "false");
-  vscat = pin->GetOrAddBoolean("rad_vet","vet_scatter", fresh && vet_rays &&
+  vscat = pin->GetOrAddBoolean("rad_vet","vet_scatter", vet_rays &&
                                opacity_type == VET_OPAC_TABLE);
   if (vscat) {
     std::string km = "const";
     if (opacity_type == VET_OPAC_TABLE) {
       // eos where a tabulated general EOS supplies x_e
       km = pin->GetOrAddString("rad_vet","vet_scatter_kappa_e",
-          (gen_eos_tab && fix("vet_scatter_kappa_e", "eos", "const")) ? "eos" : "const");
+          gen_eos_tab ? "eos" : "const");
       if (km.compare("const") == 0) {
         otab.scat = 1;
       } else if (km.compare("eos") == 0) {
@@ -217,9 +210,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","floorcap_v")) {
       fcap_v = pin->GetReal("rad_vet","floorcap_v");
     }
-    // floorcap_lz*: on; a restart file without the key keeps false
+    // floorcap_lz*: on (a restart file holds the key)
     auto lzd = [&](const char *k) {
-      recipe::Old(pin, "rad_vet", k, "false");
       return nw || pin->DoesParameterExist("rad_vet", k);
     };
     // floorcap_lz: the velocity cap scales only the momentum off phi_hat (sp e3,

@@ -30,7 +30,6 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
-#include "utils/recipe.hpp"
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cubed_sphere.hpp"
@@ -405,9 +404,7 @@ void MHD::CsSeamEmfXInit(ParameterInput *pin) {
   auto *pp = pmy_pack;
   if (!pp->pmesh->use_cubed_sphere || !pp->pmesh->three_d || pp->pmesh->multilevel ||
       emf_uct || emf_uct_hlld || use_bs_emf || pp->pmesh->nmb_total == 6) return;
-  recipe::OldStored(pin, "mhd", "cs_seam_emf_exchange", "false", "true");
-  cs_seam_emf_x = pin->GetOrAddBoolean("mhd", "cs_seam_emf_exchange",
-      recipe::Fix(pin, "mhd", "cs_seam_emf_exchange", "true", "false"));
+  cs_seam_emf_x = pin->GetOrAddBoolean("mhd", "cs_seam_emf_exchange", true);
   if (!cs_seam_emf_x) return;
   auto &ind = pp->pmesh->mb_indcs;
   Kokkos::realloc(xrec_, pp->nmb_thispack, 2, ind.nx3 + 2*ind.ng, ind.nx2 + 2*ind.ng,

@@ -60,11 +60,6 @@ bool RadiationVet::VetBcEmit() const {
 
 void RadiationVet::RotAvgParse(ParameterInput *pin) {
   const bool rot = (vgd_on || vet_sc) && ScRotOn();
-  if (rot && global_variable::restart_run && global_variable::my_rank == 0 &&
-      !pin->DoesParameterExist("rad_vet","vet_rotate_avg_ema")) {
-    std::cout << "### NOTE: <rad_vet>/vet_rotate_avg_ema is not in the restart file: the "
-              << "rotating set runs the EMA ring (N = 128)" << std::endl;
-  }
   recipe::Rule(pin, "rad_vet", "ring", rot ? "live" : "off");
   recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema", rot ? "128" : "0");
   recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_change_form", "linear");
@@ -90,39 +85,15 @@ void RadiationVet::RotAvgParse(ParameterInput *pin) {
 
 void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   MeshBlockPack *ppack = pmy_pack;
-  const bool fresh = !global_variable::restart_run;
   // closure
   vet_sc = false;
   vet_full = false;
   vet_ncall = 0.0;
   vray_ready = false;
-  // sc: short characteristics, on a Cartesian mesh and (vgd_on) on spherical polar and
-  // the cubed sphere.  An older name is read as sc only where it ran the same closure:
-  // vet_sc on a Cartesian mesh, vet_col with vet_gd = true on a curved one
-  {std::string cl = pin->GetOrAddString("rad_vet","closure","sc");
-  if (cl.compare("sc") != 0) {
-    const bool gd = sph_geom && pin->DoesParameterExist("rad_vet","vet_gd") &&
-                    pin->GetBoolean("rad_vet","vet_gd");
-    if (!((cl.compare("vet_sc") == 0 && !sph_geom) ||
-          (cl.compare("vet_col") == 0 && gd))) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure = '" << cl << "' was removed (only sc: the "
-        << "rays, on every mesh; vet_sc is read as sc on a Cartesian mesh, vet_col with "
-        << "vet_gd = true on spherical polar and the cubed sphere).  Name closure = sc"
-        << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    if (global_variable::my_rank == 0) {
-      std::cout << "### NOTE: <rad_vet>/closure = " << cl << " is read as sc (the same "
-                << "closure under its new name)" << std::endl;
-    }
-    pin->SetString("rad_vet","closure","sc");
-  }
   // C, the only scheme (CheckKeys accepts its keys only at these values): the moments
   // stay the state (E, cell F); their face fluxes take the half ranges of the gd rays,
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
-  vgd_tds2n = pin->DoesParameterExist("rad_vet","hrflux_rays_td_sdirk2");
   vgd_tds2 = true;
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
@@ -154,17 +125,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vray_rat_keys += std::string(" mesh/") + rk + " = " + pin->GetString("mesh", rk);
       }
     }
-    // default of a fresh start on spherical polar: a fixed set (vet_gd_rotate_dt = 0)
-    if (vgd_on && ppack->pmesh->use_spherical_polar && !global_variable::restart_run &&
-        recipe::NewDefaults(pin) && !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
+    // default on spherical polar: a fixed set (vet_gd_rotate_dt = 0)
+    if (vgd_on && ppack->pmesh->use_spherical_polar &&
+        !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
       pin->GetOrAddString("rad_vet","vet_gd_rotate_dt","0");
       recipe::Log("<rad_vet>/vet_gd_rotate_dt = 0 (default on spherical polar)");
     }
-    // default set of a fresh start that names no set key: 3-D spherical polar the
-    // staggered GL 7 x 18 (126 directions); 2-D axisymmetric with a phi extent below 2 pi
-    // the staggered GL 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent
-    // (fatal if none); else the geodesic vet_gd_geo = 3 (92). A restart naming none
-    // keeps HEALPix nside 3.
+    // default set when no set key is named: 3-D spherical polar the staggered GL 7 x 18
+    // (126 directions); 2-D axisymmetric with a phi extent below 2 pi the staggered GL
+    // 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent (fatal if none); else
+    // the geodesic vet_gd_geo = 3 (92)
     if (vgd_on && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
         !pin->DoesParameterExist("rad_vet","vet_gd_ls") &&
         !pin->DoesParameterExist("rad_vet","vet_gd_geo")) {
@@ -172,36 +142,33 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       const double per = ms.x3max - ms.x3min;
       const bool ax2 = ppack->pmesh->use_spherical_polar && !ppack->pmesh->three_d &&
           std::abs(per - 2.0*M_PI) >= 1.0e-8;
-      const bool fresh = recipe::NewDefaults(pin) && !global_variable::restart_run;
-      const bool sp3 = fresh && ppack->pmesh->use_spherical_polar && !ax2;
+      const bool sp3 = ppack->pmesh->use_spherical_polar && !ax2;
       int np = sp3 ? 18 : 0;
-      for (int q = 4; q <= 64 && fresh && ax2; ++q) {
+      for (int q = 4; q <= 64 && ax2; ++q) {
         const double m = per*q/(2.0*M_PI);
         if (std::round(m) >= 1.0 && std::fabs(m - std::round(m)) < 1.0e-9 &&
             (np == 0 || std::abs(q - 12) < std::abs(np - 12))) {np = q;}
       }
-      if (fresh && ax2 && np == 0) {
+      if (ax2 && np == 0) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
           << std::endl << "<rad_vet>/vet_gd: 2-D axisymmetric, no 2 pi/nphi (nphi 4..64) "
           << "divides the phi extent " << per << ": name the set (vet_gd_gl_nmu and "
           << "vet_gd_gl_nphi)" << std::endl;
         std::exit(EXIT_FAILURE);
       }
-      if (fresh && !ax2 && !sp3) {
+      if (!ax2 && !sp3) {
         pin->GetOrAddInteger("rad_vet","vet_gd_geo",3);
-      }
-      if (fresh && (ax2 || sp3)) {
+      } else {
         pin->GetOrAddInteger("rad_vet","vet_gd_gl_nmu",sp3 ? 7 : 9);
         pin->GetOrAddInteger("rad_vet","vet_gd_gl_nphi",np);
         pin->GetOrAddBoolean("rad_vet","vet_gd_gl_stagger",true);
       }
-      recipe::Log(!fresh ? std::string("<rad_vet>/vet_gd: HEALPix nside 3 (restart input "
-                                       "has no key)")
-          : (ax2 ? "<rad_vet>/vet_gd_gl_nmu = 9, vet_gd_gl_nphi = " + std::to_string(np) +
-                   ", stagger (default on 2-D axisymmetric sp: exact phi walls)"
-           : sp3 ? std::string("<rad_vet>/vet_gd_gl_nmu = 7, vet_gd_gl_nphi = 18, "
-                               "stagger (default on 3-D spherical polar)")
-                 : std::string("<rad_vet>/vet_gd_geo = 3 (default)")));
+      recipe::Log(ax2 ? "<rad_vet>/vet_gd_gl_nmu = 9, vet_gd_gl_nphi = " +
+                        std::to_string(np) + ", stagger (default on 2-D axisymmetric sp: "
+                        "exact phi walls)"
+          : sp3 ? std::string("<rad_vet>/vet_gd_gl_nmu = 7, vet_gd_gl_nphi = 18, "
+                              "stagger (default on 3-D spherical polar)")
+                : std::string("<rad_vet>/vet_gd_geo = 3 (default)"));
     }
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu")) {
       vgd_gl_nmu = pin->GetInteger("rad_vet","vet_gd_gl_nmu");
@@ -232,7 +199,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
     // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (20 x the first
-    // step's dt, recorded) on a physical-time clock; default auto on a fresh vet_gd run
+    // step's dt, recorded) on a physical-time clock; default auto on a vet_gd run
     // naming no vet_gd_rotate_dt. A rotating set: the ring, live with the cross-fade
     // (each build sweeps the current and the next set, fused where ScXffOk allows), and
     // the EMA closure (RotAvgParse)
@@ -309,7 +276,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_bcolat = pin->GetReal("rad_vet","vet_gd_band_colat");
     }
     // vet_col_lat_cut_thin (RayCut)
-  }
   }
 }
 

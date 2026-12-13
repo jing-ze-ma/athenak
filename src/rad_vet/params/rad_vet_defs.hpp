@@ -137,35 +137,9 @@ constexpr int VET_NSTAGE = 2;
 inline bool VetCurvedRays(ParameterInput *pin) {
   return true;
 }
-
-//! \fn VetKeyName
-//! \brief the <rad_vet> name to read for a key with aliases: canon if present, else the
-//! first alias present, else canon. The canonical key wins over a differing alias.
-inline std::string VetKeyName(ParameterInput *pin, const std::string &canon,
-                             const std::vector<std::string> &alias) {
-  const bool hc = pin->DoesParameterExist("rad_vet", canon);
-  for (const auto &a : alias) {
-    if (!pin->DoesParameterExist("rad_vet", a)) {continue;}
-    if (!hc) {return a;}
-    if (pin->GetString("rad_vet", a).compare(pin->GetString("rad_vet", canon)) != 0 &&
-        global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> NOTE: " << canon << " = "
-                << pin->GetString("rad_vet", canon)
-                << " overrides its old spelling " << a << " = "
-                << pin->GetString("rad_vet", a) << std::endl;
-    }
-  }
-  return canon;
-}
-
 //! \fn VetLzKey
-//! \brief key of the clean L_z ledger (and K1's sum) on every mesh; old files' cs / sp
-//! spellings are read as aliases
-inline std::string VetLzKey(ParameterInput *pin, const bool cs, const bool k1) {
-  return VetKeyName(pin, k1 ? "lz_ledger_k1" : "lz_ledger",
-                   {cs ? (k1 ? "lz_cs_k1" : "lz_cs_ledger")
-                       : (k1 ? "lz_sp_bnd_k1" : "lz_sp_bnd")});
-}
+//! \brief key of the clean L_z ledger (k1: and K1's sum) on every mesh
+inline const char *VetLzKey(const bool k1) {return k1 ? "lz_ledger_k1" : "lz_ledger";}
 
 // components of RadiationVet::vet_cell (closure = sc)
 constexpr int VETRAY_CHX = 0;   // extinction rho (kappa_F + kappa_s) [1/length]
@@ -371,6 +345,8 @@ constexpr int VET_T2_NVET = 10;
 // sdirk2 slope: int32 have, int32 nch, Real pred2_dt, dt_prev, vprev; nch slabs
 // (K1, ipred2, vet_prev) behind the predictor slabs
 constexpr char kVetTime2RstMagic[8] = {'M', '1', 'T', 'I', 'M', 'E', '2', 'A'};
+// the layout version of that block (Time2RstNchWant); a file of another one is refused
+constexpr int kVetRstVersion = 11;
 // (independent I/O: then one RstBox per channel, its fill bits and the box (k, j, i) of
 // its other cells on every MeshBlock; the record holds the boxes alone, nch counting its
 // whole slabs, and the reader refills the rest: the same channels, fewer bytes)

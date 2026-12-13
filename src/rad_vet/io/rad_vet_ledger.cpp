@@ -92,9 +92,8 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const R
   cln_lzrf = cln_lzra/pmy_pack->pmesh->dt;
   cln_lzif = cln_lzia/pmy_pack->pmesh->dt;
   cln_lzp = cln_lzr[4] = cln_lzi[4] = 0.0;
-  const bool cs = (cln_lza == 2);
-  cln_lzpin->SetReal("rad_vet", VetLzKey(cln_lzpin, cs, false), cln_lzl);
-  cln_lzpin->SetReal("rad_vet", VetLzKey(cln_lzpin, cs, true), cln_lzs1);
+  cln_lzpin->SetReal("rad_vet", VetLzKey(false), cln_lzl);
+  cln_lzpin->SetReal("rad_vet", VetLzKey(true), cln_lzs1);
   if (cln_lzro) {
     char t[192];
     std::snprintf(t, sizeof(t), "%.17e %.17e %.17e %.17e %.17e %.17e", cln_lzr[0],
@@ -102,7 +101,7 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const R
     cln_lzpin->SetString("rad_vet", "lz_ledger_rbt", t);
   }
   if (global_variable::my_rank == 0 && cln_verbose > 0 && !cln_insteady) {
-    std::printf("CLEAN LZ%s cycle %d t2s %d ledger %.16e\n", cs ? "" : "B",
+    std::printf("CLEAN LZ%s cycle %d t2s %d ledger %.16e\n", (cln_lza == 2) ? "" : "B",
                 pmy_pack->pmesh->ncycle, t2_solve, cln_lzl);
   }
 }

@@ -27,7 +27,6 @@
 #include "coordinates/coordinates.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_mergelat.hpp"
-#include "utils/recipe.hpp"
 
 namespace hydro {
 namespace {
@@ -269,14 +268,7 @@ MergeLat::MergeLat(MeshBlockPack *ppack, ParameterInput *pin) : pmy_pack(ppack) 
   if (pin->DoesParameterExist("hydro", "merge_lat_check")) {
     check = pin->GetBoolean("hydro", "merge_lat_check");
   }
-  if (!pin->DoesParameterExist("hydro", "merge_lat_mom") && recipe::NewDefaults(pin)) {
-    recipe::Log("<hydro>/merge_lat_mom = radial (default on a fresh start)");
-  }
-  const bool rd = (global_variable::restart_run || recipe::NewDefaults(pin)) &&
-                  recipe::Fix(pin, "hydro", "merge_lat_mom", "radial", "rigid");
-  const std::string mom = pin->GetOrAddString("hydro", "merge_lat_mom",
-                                              rd ? "radial" : "rigid");
-  recipe::OldStored(pin, "hydro", "merge_lat_mom", "rigid", "radial");
+  const std::string mom = pin->GetOrAddString("hydro", "merge_lat_mom", "radial");
   radial = (mom == "radial");
   if (!radial && mom != "rigid") MlatFatal("merge_lat_mom = radial | rigid");
   if (radial) {

@@ -23,7 +23,6 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "bvals/bvals.hpp"
-#include "utils/recipe.hpp"
 #include "utils/fofc_report.hpp"
 
 #include "mesh/mesh_layers.hpp"
@@ -49,9 +48,7 @@ inline bool Needed(Mesh *pm) {
 inline MeshBoundaryValuesCC *Init(MeshBlockPack *pack, ParameterInput *pin,
                                   const std::string &blk) {
   if (!Needed(pack->pmesh) || pack->pcoord->is_dynamical_relativistic) return nullptr;
-  recipe::OldStored(pin, blk, "fofc_flag_exchange", "false", "true");
-  if (!pin->GetOrAddBoolean(blk, "fofc_flag_exchange",
-          recipe::Fix(pin, blk, "fofc_flag_exchange", "true", "false"))) return nullptr;
+  if (!pin->GetOrAddBoolean(blk, "fofc_flag_exchange", true)) return nullptr;
   auto *pbv = new MeshBoundaryValuesCC(pack, pin, false);
   pbv->SetVectorPairs(1, {});   // (the flag is a scalar)
   pbv->InitializeBuffers(1);

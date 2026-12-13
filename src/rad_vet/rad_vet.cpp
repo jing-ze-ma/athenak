@@ -30,7 +30,6 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
-#include "utils/recipe.hpp"
 #include "utils/x1_rows.hpp"
 
 namespace radvet {
@@ -38,7 +37,6 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::RadiationVet
 //! \brief reads <rad_vet>, checks the configuration and allocates the arrays.
-//! A scheme key a restart file lacks takes the fresh default, with a NOTE (recipe::Fix).
 
 RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     u0("vet_u0",1,1,1,1,1),
@@ -53,15 +51,6 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     std::exit(EXIT_FAILURE);
   }
   chat = c_light;   // no reduced speed of light
-  // transport: implicit only
-  {std::string tr = pin->GetOrAddString("rad_vet","transport","implicit");
-  if (tr.compare("implicit") != 0) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-      << std::endl << "<rad_vet>/transport = '" << tr << "': only transport = implicit "
-      << "(the clean scheme)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  }
   // keys and checks, in this order (the order of the parameter dump)
   ReadSchemeKeys(pin);    // rad_vet_params.cpp
   CheckGeometry(pin);     // rad_vet_geometry.cpp
@@ -125,8 +114,6 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   }
   if (cln_rcut_on) {
     cln_rcut_wait = pin->GetOrAddInteger("rad_vet","ray_cut_wait",10);
-    recipe::Fix(pin, "rad_vet", "ray_cut_r", "0.003", "0.01");
-    recipe::OldStored(pin, "rad_vet", "ray_cut_r", "0.01", "0.003");
     cln_rcut_r = pin->GetOrAddReal("rad_vet","ray_cut_r",0.003);
     // the cut and its count in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);

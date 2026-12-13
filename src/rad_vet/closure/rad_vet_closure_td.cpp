@@ -65,10 +65,7 @@ void RadiationVet::HrTdInit() {
               << (vgd_tdloc ? "local" : "static") << ")"
               << std::endl;
   }
-  if (vgd_tds2 && t2_beonly) {   // SDIRK2 rays follow the moments' stages
-    if (vgd_tds2n) fatal("hrflux_rays_td_sdirk2 needs time_scheme = sdirk2");
-    vgd_tds2 = false;
-  }
+  if (t2_beonly) vgd_tds2 = false;   // SDIRK2 rays follow the moments' stages
   if (!vgd_i.d.is_allocated()) fatal("no ray layout (ScInit) before the first build");
   HrTdBase();
   vgd_tdf = !rf && !vgd_tdloc;   // static start: I^0 the first build's sweep (TraceRays)

@@ -48,13 +48,6 @@ bool Fix(ParameterInput *pin, const std::string &block, const std::string &key,
   return true;
 }
 
-void Old(ParameterInput *pin, const std::string &block, const std::string &key,
-         const std::string &old) {
-  if (!global_variable::restart_run || pin->DoesParameterExist(block, key)) return;
-  Log("<" + block + ">/" + key + " = " + old + " (restart file without it: the old "
-      "default kept)");
-}
-
 void OldStored(ParameterInput *pin, const std::string &block, const std::string &key,
                const std::string &old, const std::string &value) {
   if (!global_variable::restart_run || global_variable::my_rank != 0 ||
@@ -68,20 +61,10 @@ void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
           const std::string &value) {
   if (!pin->DoesParameterExist(block, key) ||
       ParameterInput::SameValue(pin->GetString(block, key), value)) return;
-  for (auto &b : pin->block) {   // only the restart file holds it (not named): NOTE
-    if (b.block_name != block || b.GetPtrToLine(key)->origin !=
-        ParameterInput::kOriginRestart) continue;
-    if (global_variable::my_rank == 0) {
-      std::cout << "### NOTE: <" << block << "/" << key << "> = " << pin->GetString(block,
-                key) << " is stored in the restart file (not named): the key was removed, "
-                << "the code runs " << value << std::endl;
-    }
-    return;
-  }
   std::cout << "### FATAL ERROR <" << block << "/" << key << "> = "
             << pin->GetString(block, key) << ": the key was removed, the code runs "
-            << value << " here (name " << key << "=" << value << " to continue so)"
-            << std::endl;
+            << value << " here (remove it from the input; restart files of older codes "
+            << "are not supported)" << std::endl;
   std::exit(EXIT_FAILURE);
 }
 
@@ -89,19 +72,12 @@ void CleanDefaults(ParameterInput *pin) {
   if (!pin->DoesBlockExist("rad_vet")) return;
   auto named = [&](const char *b, const char *k) {return pin->DoesParameterExist(b, k);};
   if (global_variable::restart_run) {   // the stored keys' defaults: a fresh run's values
-    if (named("rad_vet", "transport") &&
-        pin->GetString("rad_vet", "transport") != "implicit") return;
     static const char *fresh[][3] = {{"time", "cfl_number", "0.3"},
         {"time", "evolution", "dynamic"}, {"time", "integrator", "rk2"},
         {"mesh", "nghost", "3"}, {"hydro", "rsolver", "hllc"}};
     for (auto &k : fresh) pin->FreshDefault(k[0], k[1], k[2]);
     return;
   }
-  if (!named("rad_vet", "transport")) {
-    pin->SetString("rad_vet", "transport", "implicit");
-    Log("<rad_vet>/transport = implicit (the default of a fresh run)");
-  }
-  if (pin->GetString("rad_vet", "transport") != "implicit") return;
   if (!named("time", "cfl_number")) {
     pin->GetOrAddReal("time", "cfl_number", 0.3);
     Log("<time>/cfl_number = 0.3 (the default of a fresh clean VET run)");

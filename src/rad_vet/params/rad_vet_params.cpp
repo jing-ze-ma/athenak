@@ -7,14 +7,11 @@
 //! \brief keys of the scheme (called by the constructor in rad_vet.cpp), and the checks
 //! of the keys an input names.
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <tuple>
-#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -25,413 +22,110 @@
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
-#include "utils/recipe.hpp"
 #include "utils/repro_sum.hpp"
 
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CheckKeys
-//! \brief checks the <rad_vet> / <time> keys an input names: a replaced key names its
-//! counterpart, unread keys are listed once, a key that would change the physics stops.
+//! \brief the removed <rad_vet> / <time> keys: FATAL where an input, the command line or
+//! a restart file names one (restart files of older codes are not supported)
 
 void RadiationVet::CheckKeys(ParameterInput *pin) {
-  // block/key (* ends a prefix): nullptr read, "" no effect, "!" fatal unless off, "x"
-  // removed (fatal when named), "=v" fatal unless v (old restart value), "+v" too, with a
-  // NOTE where a restart file of an older code has no such key, "-v" removed, the one
-  // scheme runs as its default v did (fatal when named; a restart file's default echo of
-  // v passes); else clean key
+  // block/key (* ends a prefix), first match: nullptr read, "=v" the one value decks of
+  // this code still name (accepted, no effect), "" removed
   static const char *tab[][2] = {
-    {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_bc_*", nullptr},
-    // Time2GasTime: the slope-limited exchange and the positive flux state (removed)
-    {"rad_vet/time2_gtime_slope", "+true"}, {"rad_vet/time2_gtime_pos", "+true"},
-    // inner-flux time hooks: removed
-    {"rad_vet/implicit_flux_x1min_mod_*", "x"},
-    {"rad_vet/implicit_flux_x1min_ramp_*", "x"},
-    {"rad_vet/implicit_flux_x1min_table*", "x"},
-    {"rad_vet/implicit_flux_x1m*", nullptr},
-    {"rad_vet/implicit_ebath_*", nullptr}, {"rad_vet/implicit_beam*", nullptr},
-    {"rad_vet/implicit_cfl", nullptr},
-    {"rad_vet/implicit_mr_*", nullptr}, {"rad_vet/implicit_det_trace", nullptr},
-    {"rad_vet/implicit_tol", "newton_tol"}, {"rad_vet/implicit_lin_tol", "solver_tol"},
-    // read by ImplicitInit; a value other than the clean key's prints a NOTE
-    {"rad_vet/implicit_maxit", nullptr},
-    {"rad_vet/implicit_tol_rel_max", nullptr},
-    {"rad_vet/implicit_lin_maxit", nullptr},
-    {"rad_vet/implicit_closure_lag", "closure_form"},
-    {"rad_vet/time2_vet", "closure_form"}, {"rad_vet/time2_vet_col", "closure_form"},
-    {"rad_vet/time2_vet_sc", "closure_form"},
-    {"rad_vet/time2_vet_extrap", "closure_form"},
-    {"rad_vet/advect_split", ""}, {"rad_vet/time2_one_pass_safety", ""},
-    {"rad_vet/time2_lin_tol*", "solver_tol"},
-    {"rad_vet/implicit_ghost_x1min", "!"}, {"rad_vet/ic_rad*", "steady_init"},
-    {"rad_vet/implicit_predictor", "=step"}, {"rad_vet/implicit_predictor_tcap", "=1.1"},
-    {"rad_vet/implicit_resid_fatal", nullptr},
-    // the old scheme's predictor order: the layout of its restart files (Time2RstNchWant)
-    {"rad_vet/implicit_predictor_order", nullptr},
-    {"rad_vet/implicit_hold", nullptr}, {"rad_vet/implicit_pos_floor", nullptr},
-    {"rad_vet/implicit_enthalpy", "=plm"}, {"rad_vet/implicit_pos_gas", "+true"},
-    {"rad_vet/implicit_pos_gas_frac", "=1e-3"},
-    {"rad_vet/implicit_pos_gas_cons", "+true"},
-    {"rad_vet/implicit_pos_floor_cons", "=true"},
-    {"rad_vet/implicit_pos_floor_gas_keep", "+1"},
-    {"rad_vet/implicit_am_cs", "=true"}, {"rad_vet/be_legacy", "=false"},
-    {"rad_vet/implicit_*", ""},
-    // sdirk2 stage formation (Time2FormStage / Time2Stash) and dt_retry: read;
-    // ImplicitSolve's acceptance, posfix and KE cap: none
-    {"rad_vet/time2_k1_reset", "!"},   // K1 reset of held cells: removed
-    {"rad_vet/time2_k1_redist", "=0"}, {"rad_vet/time2_k1_stiff", "=0"},
-    {"rad_vet/time2_face_fct", "+true"},
-    {"time/dt_retry_max", ""},
-    // a rejected stage: always the backward-Euler redo of the cycle at its dt
-    {"rad_vet/time2_reject", ""}, {"time/dt_retry_t2_be", "=0"},
-    {"time/dt_retry_fac_t2", ""}, {"time/dt_retry_t2be_now", ""},
-    {"rad_vet/time2_accept_fallback", ""}, {"rad_vet/time2_posfix*", ""},
-    {"rad_vet/time2_inc_kecap", ""}, {"rad_vet/time2_pred_cap", ""},
-    // implicit solve's position limiters, Zalesak round cap and x2 vet fields: none
-    {"rad_vet/time2_adm_poslim", ""}, {"rad_vet/time2_dtr_poslim", ""},
-    {"rad_vet/zalesak_cap_rounds", ""},
-    // the cone-margin test of the E rows in the budget solve: removed (the stored state
-    // keeps |F| <= cE by the write-back; measured: no cell near the cone, XTALK 12-13)
-    {"rad_vet/cone_residual", "x"},
-    // the sdirk2 stage-2 start's positivity (Time2StagePos): always on
-    {"rad_vet/t2_stage_pos", "x"},
-    {"rad_vet/time2_vet_x2_fields", ""},
-    // cell-layout keys: removed
-    {"rad_vet/clean_alpha", "x"}, {"rad_vet/clean_recon", "x"},
-    {"rad_vet/clean_face_model", "x"}, {"rad_vet/clean_consistency_weight", "x"},
-    {"rad_vet/clean_psi_eps", "x"}, {"rad_vet/clean_pos_*", "x"},
-    {"rad_vet/clean_diag_cells", "x"}, {"rad_vet/clean_maxpos", "x"},
-    {"rad_vet/clean_vfreeze", "x"}, {"rad_vet/clean_gas_exact", "x"},
-    {"rad_vet/clean_yres", "x"}, {"rad_vet/clean_nl_efloor", "x"},
-    {"rad_vet/clean_pc", "x"}, {"rad_vet/clean_pc_sweeps", "x"},
-    {"rad_vet/clean_pc_factor*", "x"}, {"rad_vet/clean_pc_reuse", "x"},
-    {"rad_vet/clean_dissip_power", "x"},
-    {"rad_vet/clean_line_teams", "x"}, {"rad_vet/clean_line_solver", "x"},
-    {"rad_vet/clean_line_chunk", "x"},
-    {"rad_vet/clean_fv_*", "x"},   // FV rays: removed
-    // explicit transport's face-flux and source options: only their old defaults
-    {"rad_vet/thick_flux", "=none"}, {"rad_vet/ap_form", "=alpha2"},
-    {"rad_vet/reconstruct", "=plm"}, {"rad_vet/split_vel", "=recon"},
-    {"rad_vet/source_form", "=full"}, {"rad_vet/f_source", "=cell"},
-    {"rad_vet/dbg_tensor", "=none"}, {"rad_vet/dbg_tensor_tilt", ""},
-    // the one value left
-    {"rad_vet/scheme", "=clean"}, {"rad_vet/clean_layout", "=staggered"},
-    {"rad_vet/clean_rays", "=sc"}, {"rad_vet/clean_halo_direct", "=true"},
-    {"rad_vet/clean_cs_lz_abs", "=2"}, {"rad_vet/clean_stag_csvec_radial", "=true"},
-    {"rad_vet/clean_stag_flim", "=false"}, {"rad_vet/clean_pass_damp", "=0"},
-    {"rad_vet/clean_conv_est_f", "=false"}, {"rad_vet/clean_retry_budget", "=true"},
-    {"rad_vet/vet_gd_twin", "=false"},
-    // study keys: removed
-    {"rad_vet/clean_stag_colflux", "=false"}, {"rad_vet/clean_stag_fwb_cart", "=false"},
-    {"rad_vet/flux_cone_gas", "=false"}, {"rad_vet/flux_cone_line", "=false"},
-    {"rad_vet/fwb_line", "=false"},
-    {"rad_vet/clean_stag_fwb_stage", "=false"}, {"rad_vet/clean_stag_fwb_t2", "=false"},
-    {"rad_vet/clean_stag_rayratio", "=false"}, {"rad_vet/clean_vel_settled", "=false"},
-    {"rad_vet/clean_xt_cons", "=false"}, {"rad_vet/clean_xt_norm", "=false"},
-    {"rad_vet/dbg_energy_tally", "=false"},
-    {"rad_vet/doppler_face", "=donor"}, {"rad_vet/vet_gd_rotate_stretch", "=0.02"},
-    {"rad_vet/vet_rotate_avg_ema_dema", "=false"},
-    {"rad_vet/vet_rotate_avg_ema_diag", "=0"}, {"rad_vet/vet_rotate_avg_ema_lc", "=0"},
-    {"rad_vet/vet_rotate_avg_ema_tau", "=0"},
-    // linear solve and passes: constants
-    {"rad_vet/clean_bicg_stall_its", "=0"}, {"rad_vet/clean_bicg_stall_fac", "=0.99"},
-    {"rad_vet/clean_init_cnorm", "=1e-10"}, {"rad_vet/clean_lin_cnorm", "=1e-10"},
-    {"rad_vet/clean_lin_pass", "+true"}, {"rad_vet/clean_maxpic", "=12"},
-    {"rad_vet/clean_nl_norm", "=global"}, {"rad_vet/clean_troot_rtol", "=1e-13"},
-    {"rad_vet/clean_gas_newton_switch", "+4"},
-    {"rad_vet/clean_gas_newton_switch_min", "+6"}, {"rad_vet/clean_stall_fac", "=0.5"},
-    {"rad_vet/clean_gas_secant", "+max_stage2"}, {"rad_vet/clean_pred_stage", "=false"},
-    {"rad_vet/clean_pred_xch", "+true"}, {"rad_vet/clean_predict", "=true"},
-    // closure: constants
-    {"rad_vet/clean_fill_passes", "=8"}, {"rad_vet/clean_fill_cs_remap", "=false"},
-    {"rad_vet/clean_ring_jmin", "=true"},
-    {"rad_vet/clean_ray_cut_margin", "=10"}, {"rad_vet/clean_ray_cut_taumin", "=0"},
-    {"rad_vet/polar_ring_avg", "=false"}, {"rad_vet/clean_w_face_min", "=false"},
-    // face coefficients and bracket: constants
-    {"rad_vet/clean_bc", "=halfrange"}, {"rad_vet/clean_bc_area", "=true"},
-    {"rad_vet/clean_face_area", "=false"}, {"rad_vet/clean_face_hctau", "+true"},
-    {"rad_vet/clean_face_jse", "=true"}, {"rad_vet/clean_face_jse_cell", "=false"},
-    {"rad_vet/clean_face_opac", "+harmonic"}, {"rad_vet/clean_w_fse", "=true"},
-    {"rad_vet/clean_w_fse_tau", "=true"}, {"rad_vet/clean_source_convex", "=true"},
-    {"rad_vet/clean_cs_lz_bnd_free", "+true"}, {"rad_vet/clean_stag_eicarry", "+true"},
-    {"rad_vet/clean_wb_floor_fail", "=false"}, {"rad_vet/clean_rst_mshare", "=true"},
-    {"rad_vet/clean_rot_ring_fill_rst", "=true"},
-    {"rad_vet/clean_gas_tfloor", "=true"}, {"rad_vet/clean_wb_fct", "+true"},
-    {"rad_vet/clean_xt_exact", "+cons"}, {"rad_vet/clean_stag_central", "+true"},
-    {"rad_vet/clean_stag_upwind_central", ""},
-    {"rad_vet/clean_stag_fs_line", "+pcr"},
-    {"rad_vet/clean_stag_pcr", "=true"}, {"rad_vet/clean_stag_opac_update", "+true"},
-    {"rad_vet/clean_stag_opac_drag", "+true"}, {"rad_vet/clean_stag_lat_sums", "+true"},
-    {"rad_vet/clean_stag_mg_color", "+mirror"}, {"rad_vet/clean_stag_tie_gid", "+true"},
-    {"rad_vet/clean_stag_xdonor", "+lag"}, {"rad_vet/clean_stag_xsrc", "+true"},
-    {"rad_vet/clean_stag_vimp", "=true"}, {"rad_vet/clean_stag_vimp_cs", "+true"},
-    // write-back, time scheme and restart writer: constants
-    {"rad_vet/time2_cfl_post", "=true"}, {"rad_vet/time2_enth_be", ""},
-    {"rad_vet/time2_fref_wacc", "=true"}, {"rad_vet/time2_gtime_mom", "=true"},
-    {"rad_vet/zalesak_active", "+true"}, {"rad_vet/zalesak_halo_skip", "=true"},
-    {"rad_vet/restart_pack_per_mb", "=true"}, {"rad_vet/cs_seam_avg", ""},
-    // rays and rotation: constants; rules (recipe::Rule): the rotation axis (3d on the
-    // cubed sphere), the cross-fade and the advancing window (the ring), ema_wb (curved
-    // meshes), the global band (full sphere), the slope at a set change (a Cartesian set)
-    {"rad_vet/vet_gd_rotate_axis", nullptr}, {"rad_vet/vet_gd_rotate_xfade", nullptr},
-    {"rad_vet/vet_rotate_advance", nullptr}, {"rad_vet/vet_rotate_avg_ema_wb", nullptr},
-    {"rad_vet/vet_gd_band_global", nullptr}, {"rad_vet/vet_gd_rotate_slope", nullptr},
-    {"rad_vet/vet_gd_rotate_slope_frac", nullptr},
-    {"rad_vet/vet_gd_rotate_align", "=true"}, {"rad_vet/vet_gd_rotate_t0", "=0"},
-    {"rad_vet/vet_gd_rotate_xfade_m", "=0"}, {"rad_vet/vet_rotate_avg_weight", "=j"},
-    {"rad_vet/vet_rotate_avg_ema_change", "=0.05"},
-    {"rad_vet/vet_rotate_avg_ema_change_j", "=true"},
-    {"rad_vet/vet_gd_halo_compact", "+2"}, {"rad_vet/vet_interp", "+auto"},
-    {"rad_vet/vet_seg", "+jump"}, {"rad_vet/vet_seg_plateau", "=false"},
-    {"rad_vet/vet_scatter_form", "=ma"}, {"rad_vet/vet_scatter_j", "=relaxed"},
-    {"rad_vet/vet_source_noesrc_h2be", "=true"}, {"rad_vet/vet_tensor", "+full"},
-    {"rad_vet/vet_sc_kernel", "!"},
-    {"rad_vet/vet_col_lat_cut_thin", "+1"},
-    // early files' names of clean_stag_fs_line
-    {"rad_vet/clean_stag_fs_pcr", "=true"}, {"rad_vet/clean_stag_fs_pcr_cs", "=true"},
-    // old solver's diagnostics, multi-rate, coupling split, K1 FCT: removed
-    {"rad_vet/dbg_energy_audit", "!"}, {"rad_vet/dbg_cs_metric_selftest", "!"},
-    {"rad_vet/implicit_det_trace", "!"}, {"rad_vet/dbg_hydro_off", "!"},
-    {"rad_vet/time2_k1_fct", "!"}, {"rad_vet/implicit_mr_every", "!"},
-    {"rad_vet/coupling_split", "!"},
-    // Zalesak fixed-point and local-round variants: only off
-    {"rad_vet/zalesak_converge", "!"}, {"rad_vet/zalesak_local_rounds", "!"},
-    {"rad_vet/zalesak_colsweep", "!"},
-    // old step history: never kept, its restart channels are skipped
-    {"rad_vet/clean_skip_time2_hist", "=true"},
-    // sdirk2 start probe: only be
-    {"rad_vet/time2_start", "=be"},
-    // extrapolated vet_sc builds: only 1
-    {"rad_vet/vet_sc_every", "=1"},
-    // restart fingerprints (debug hook): removed
-    {"rad_vet/dbg_rst_fp*", "x"},
-    // explicit transport's sub-cycling: removed
-    {"rad_vet/cfl_rad", ""}, {"rad_vet/subcycle", ""},
-    // vet_gd twin and symmetric reference: inert here (with vet_gd, a twin named true
-    // stops in rad_vet.cpp)
-    {"rad_vet/vet_gd_twin*", ""},
-    {"rad_vet/vet_gd_symref*", ""},
-    {"rad_vet/vet_gd_async", "!"}, {"rad_vet/time2_stage_theta", "!"},
-    {"rad_vet/time2_stage_local_be", "!"},
-    // study keys: removed
-    {"rad_vet/vet_gd_smooth", "!"}, {"rad_vet/vet_dump", "=none"},
-    {"rad_vet/vet_dump_every", ""}, {"rad_vet/vet_gd_halo_cache_mb", "!"},
-    {"rad_vet/vet_gd_beam", "!"}, {"rad_vet/vet_gd_beam_*", "x"},
-    {"rad_vet/vet_gd_beam2_*", "x"}, {"rad_vet/vet_gd_mms", "!"},
-    {"rad_vet/vet_gd_hr_split", "=none"}, {"rad_vet/vet_gd_hr_split_*", ""},
-    {"rad_vet/vet_gd_hr_latfit", "=-1"}, {"rad_vet/vet_gd_hr_latfit_*", ""},
-    {"rad_vet/sp_face_sync", "!"}, {"rad_vet/sp_face_sync_relax", ""},
-    // column formal solution, its lateral correction, relaxed lagged source: no effect
-    {"rad_vet/vet_col_ncore", ""}, {"rad_vet/vet_col_nsub", ""},
-    {"rad_vet/vet_col_nmu", ""}, {"rad_vet/vet_col_fk_min", ""},
-    {"rad_vet/vet_col_reflect_top", ""}, {"rad_vet/vet_col_axis", "=radial"},
-    {"rad_vet/vet_col_surface_*", ""},
-    {"rad_vet/vet_col_lat", ""}, {"rad_vet/vet_col_lat_offdiag", ""},
-    {"rad_vet/vet_col_lat_posfix", ""}, {"rad_vet/vet_every", "=1"},
-    {"rad_vet/vet_col_every", "=1"}, {"rad_vet/vet_source", ""},
-    {"rad_vet/vet_col_source", ""}, {"rad_vet/vet_gd_replace", ""},
-    {"rad_vet/vet_gd_tangential", ""}, {"rad_vet/vet_gd_rotate_slope_reuse", ""},
-    {"rad_vet/time2_vet_source*", ""}, {"rad_vet/time2_vet_col_source*", ""},
-    {"rad_vet/cs_vertex_mono*", ""},
-    // old solver's diagnostics and vet_col build keys: no effect
-    {"rad_vet/report_newton_fb", ""}, {"rad_vet/dbg_t2_admiss", ""},
-    {"rad_vet/dbg_opac_part", ""}, {"rad_vet/doppler_vel_dbg", ""},
-    {"rad_vet/dbg_trans_memory", ""}, {"rad_vet/dbg_cell_lo", ""},
-    {"rad_vet/dbg_cell_hi", ""}, {"rad_vet/vet_col_lat_posfix_force", ""},
-    {"rad_vet/vet_col_lat_dump", ""}, {"rad_vet/vet_col_lat_dump_every", ""},
-    {"rad_vet/polar_ring_avg_lump", "!"}, {"rad_vet/polar_ring_avg_gz", "!"},
-    {"rad_vet/time2_vstage", ""}, {"rad_vet/vet_col_order2", ""},
-    {"rad_vet/vet_col_team", ""}, {"rad_vet/vet_col_team_size", ""},
-    {"rad_vet/vet_col_chunk", ""}, {"rad_vet/vet_col_spread", ""},
-    // vet_sc on several MeshBlocks: ray kernel, angle sweep and lag removed
-    {"rad_vet/vet_mb_kernel", "x"}, {"rad_vet/vet_mb_tblock*", "x"},
-    {"rad_vet/vet_mb_mom_fuse", "x"}, {"rad_vet/vet_mb_mom_batch", "x"},
-    {"rad_vet/vet_mb_halo", "x"}, {"rad_vet/vet_mb_overlap", "x"},
-    {"rad_vet/vet_mb_angles", "x"}, {"rad_vet/vet_mb_lag", "x"},
-    {"rad_vet/vet_mb_agroup", "=1"}, {"rad_vet/vet_mb_agg", "=true"},
-    // vet_sc Milne diagnostic: removed
-    {"rad_vet/vet_milne", "!"},
-    // vet_path = cells: removed (decks and restart files store none)
-    {"rad_vet/vet_path", "=none"},
-    // vet_seg_cross: removed
-    {"rad_vet/vet_seg_cross", "!"},
-    // vet_col_lat depth cut: the clean rays always start at the first shell
-    {"rad_vet/vet_col_lat_taucut", ""},
-    // vet_gd upwind profile shift and dense shell launch: removed
-    {"rad_vet/vet_gd_upwind", "=bilinear"}, {"rad_vet/vet_gd_upwind_*", ""},
-    {"rad_vet/vet_gd_shell_list", "=true"},
-    // cs sweep's pipelined direction groups: removed
-    {"rad_vet/vet_gd_cs_xgroups", "=1"},
-    // inward-only band ring slabs: removed
-    {"rad_vet/vet_gd_band_ring_inward", "!"},
-    // staggered increment and cross-flux study forms: removed
-    {"rad_vet/clean_stag_kpos", "!"}, {"rad_vet/clean_stag_kpat", "=false"},
-    {"rad_vet/clean_stag_kreal", "!"}, {"rad_vet/clean_stag_xsweep", "!"},
-    {"rad_vet/clean_stag_xpat", "!"}, {"rad_vet/clean_thin_donor", "!"},
-    {"rad_vet/clean_stag_stencil", "=true"}, {"rad_vet/clean_stag_sbimp", "!"},
-    {"rad_vet/clean_lz_bnd_free", "!"}, {"rad_vet/clean_stag_thinf_held", "!"},
-    {"rad_vet/clean_face_hclat", "!"},
-    {"rad_vet/clean_ray_source_relaxed", "!"},
-    // removed, named by decks or restart files: seam clamp, pass print, fixed set's band
-    // reach (covered by the bound's band); halo depth cap and ray cut only at kept values
-    {"rad_vet/cs_cross_mono", ""}, {"rad_vet/clean_nl_print", ""},
-    {"rad_vet/vet_gd_reach", ""}, {"rad_vet/clean_halo_depth", "=0"},
-    {"rad_vet/clean_ray_cut", "=true"},
-    // one value in use: no reduced speed of light (so no RSLA check), the explicit
-    // face-flux prefactor, the SC flux axis, the backward-Euler path by time_scheme,
-    // the floor-cap counters by the mesh cell volume
-    {"rad_vet/chat_over_c", "=1"}, {"rad_vet/rsla_force", "=false"},
-    {"rad_vet/rsla_vmax", "=-1"}, {"rad_vet/rsla_warn", "=0.1"},
-    {"rad_vet/scaled_prefactor", "=20"}, {"rad_vet/vet_axis", "=flux"},
-    {"rad_vet/time2_be_only", "=false"}, {"rad_vet/floorcap_mesh_vol", "=true"},
-    // half-range face fluxes of time-dependent gd rays (SDIRK2, static start): fixed;
-    // the other closures and csc: removed
-    {"rad_vet/hrflux", "=true"}, {"rad_vet/hrflux_rays", "=gd"},
-    {"rad_vet/hrflux_gd_extrap", "=true"}, {"rad_vet/hrflux_gd_consistency", "=true"},
-    {"rad_vet/hrflux_rays_td", "=true"}, {"rad_vet/hrflux_rays_td_sdirk2", "=true"},
-    {"rad_vet/hrflux_rays_td_bdf2", "=false"}, {"rad_vet/hrflux_rays_td_bdf2_ratio", "x"},
-    {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/hrflux_face_f", "=true"},
-    {"rad_vet/hrflux_telegraph", "=true"}, {"rad_vet/hrflux_trunk_telegraph", "=true"},
-    {"rad_vet/hrflux_pi_tau", "=true"}, {"rad_vet/hrflux_budget", "=true"},
-    {"rad_vet/hrflux_pass_contract", "=true"}, {"rad_vet/hrflux_expo", "=false"},
-    {"rad_vet/hrflux_pass0_budget", "=false"}, {"rad_vet/hrflux_sweeps", "=1"},
-    {"rad_vet/hrflux_kappa_max", "x"}, {"rad_vet/hrflux_pc_columns", "x"},
-    {"rad_vet/hrflux_ray_drag", "x"}, {"rad_vet/hrflux_table_mb", "x"},
-    // the Newton passes: the budget norm (max norm, closure pass held to 0.1
-    // newton_conv_max); the gd wall ghosts from the 3 nearest directions
-    {"rad_vet/newton_conv", "=budget"}, {"rad_vet/newton_closure_budget", "=true"},
-    {"rad_vet/newton_maxnorm", "=true"}, {"rad_vet/vet_gd_wall_interp", "=true"},
-    {"rad_vet/vet_gd_wall_sym", "=true"}, {"rad_vet/vet_gd_theta_seam_sym", "=true"},
-    {"rad_vet/csc", "=false"},
-    {"rad_vet/csc_zones", "=false"}, {"rad_vet/csc_*", "x"},
-    // face F solve and its bounds: removed (the face fluxes are the half ranges')
-    {"rad_vet/closure_consistency", "=false"}, {"rad_vet/flux_cone_emax", "=false"},
-    {"rad_vet/lz_telescope", "=false"},
-    // |F| <= c E (HrCellFlux, FluxConeState), its L_z the gas's: always
-    {"rad_vet/flux_cone", "=true"}, {"rad_vet/flux_cone_lz", ""},
-    {"rad_vet/lz_spin", ""},
+    {"rad_vet/t2_stage_pos", ""},
+    {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_flux_x1min_mod_*", ""},
+    {"rad_vet/implicit_flux_x1min_ramp_*", ""},
+    {"rad_vet/implicit_flux_x1min_table*", ""}, {"rad_vet/implicit_bc_*", nullptr},
+    {"rad_vet/implicit_flux_x1m*", nullptr}, {"rad_vet/implicit_ebath_x1m*", nullptr},
+    {"rad_vet/implicit_beam*", nullptr}, {"rad_vet/implicit_cfl", nullptr},
+    {"rad_vet/implicit_resid_fatal", nullptr}, {"rad_vet/implicit_timers", nullptr},
+    {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/dbg_inf", nullptr},
+    {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
+    {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
+    {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
+    {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
+    {"rad_vet/newton_conv", "=budget"}, {"rad_vet/clean_stag_kpat", "=false"},
     {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
-    {"rad_vet/clean_stag_freal", "=false"}, {"rad_vet/clean_stag_fschur", "x"},
-    {"rad_vet/clean_stag_fsweeps", "x"},
-    // study and debug keys, removed
-    {"rad_vet/time2_dbg_fail", "x"}, {"rad_vet/opac_abs_*", "x"},
-    {"rad_vet/closure_sphere_radius", "x"}, {"rad_vet/update_mcap", "=false"},
-    // C's face forms: the thick donor's half range into a thin cell, the face_thin tilt
-    {"rad_vet/face_ray_tau", "=half"}, {"rad_vet/face_thin", "=true"},
-    // C's iteration and solver forms: the ray cut on, the mg's red-black sweep, the
-    // write-back's local exchange, the E floor's gas energy, held Dirichlet cells, 16
-    // BE steps after a stage fallback, the full ray source in BE solves, wb_level's
-    // automatic bins; the old implicit_* caps (newton_maxit, solver_maxit,
-    // newton_conv_max are read)
-    {"rad_vet/ray_cut", "=true"}, {"rad_vet/solver_sweep", "=rb"},
-    {"rad_vet/update_exchange_local", "=true"}, {"rad_vet/implicit_pos_floor", "=true"},
-    {"rad_vet/implicit_hold", "=true"}, {"rad_vet/time2_auto_be", "=16"},
-    {"rad_vet/vet_source_noesrc", "=false"}, {"rad_vet/wb_level_bins", "=auto"},
-    {"rad_vet/implicit_maxit", ""}, {"rad_vet/implicit_lin_maxit", ""},
-    {"rad_vet/implicit_tol_rel_max", ""},
-    // C's ray boundary forms (VetBcInit) and the curved meshes' gd rays
-    {"rad_vet/vet_bc_inner", "=auto"}, {"rad_vet/vet_gd_inner", "=auto"},
-    {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "-true"},
-    {"rad_vet/vet_bc_diff", "-face"}, {"rad_vet/vet_gd", "=true"},
-    // opacities of the Newton passes 0, 1, 2, then frozen; the split work's stiff form
-    {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"},
-    // a rotating set's one form (RotAvgParse): the time clock, no window average; a
-    // clamped (inexact) lateral read of the gd sweep is fatal
-    {"rad_vet/vet_gd_rotate_every", "=0"}, {"rad_vet/vet_rotate_avg", "=0"},
-    {"rad_vet/vet_gd_allow_clamp", "=false"},
-    // the one scheme (CLEAN6 12-13): options removed
-    {"rad_vet/face_closure", "-trunk"}, {"rad_vet/nda_wcone", "-true"},
-    {"rad_vet/nda_one", "-false"}, {"rad_vet/face_average", "-depth"},
-    {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"},
-    {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"},
-    {"rad_vet/flux_balance_lat", "-true"}, {"rad_vet/closure_c1_line", "-true"},
-    {"rad_vet/update_floor_diag", "x"}, {"rad_vet/dbg_nan", "x"},
-    {"rad_vet/face_xdonor_freeze", "-0"}};
-  const bool say = (global_variable::my_rank == 0);
-  std::string none;
-  std::vector<std::string> drop;
+    {"rad_vet/cs_cross_mono", "=true"}, {"rad_vet/report_newton_fb", "=false"},
+    {"rad_vet/time2_pred_cap", "=0.5"}, {"rad_vet/time2_stage_local_be", "=false"},
+    {"rad_vet/time2_start", "=be"}, {"rad_vet/time2_vstage", "=true"},
+    {"rad_vet/vet_col_lat_taucut", "=30"}, {"rad_vet/vet_gd_symref", "=none"},
+    {"rad_vet/vet_gd_twin", "=false"}, {"rad_vet/vet_gd_twin_det", "=true"},
+    {"rad_vet/vet_gd_twin_fuse", "=false"}, {"rad_vet/vet_gd_twin_lowmem", "=true"},
+    {"rad_vet/vet_gd_twin_state", "=mean"}, {"rad_vet/vet_gd_twin_weight", "=none"},
+    {"time/dt_retry_fac_t2", "=0.9"}, {"time/dt_retry_t2_be", "=0"},
+    {"rad_vet/implicit_*", ""}, {"rad_vet/time2_*", ""}, {"rad_vet/clean_*", ""},
+    {"rad_vet/hrflux*", ""}, {"rad_vet/csc*", ""}, {"rad_vet/vet_col_*", ""},
+    {"rad_vet/vet_mb_*", ""}, {"rad_vet/zalesak_*", ""}, {"rad_vet/dbg_*", ""},
+    {"rad_vet/rsla_*", ""}, {"rad_vet/nda_*", ""}, {"rad_vet/flux_cone*", ""},
+    {"rad_vet/lz_*", ""}, {"rad_vet/vet_gd_twin*", ""}, {"rad_vet/vet_gd_symref*", ""},
+    {"rad_vet/vet_gd_beam*", ""}, {"rad_vet/vet_gd_hr_*", ""},
+    {"rad_vet/vet_gd_upwind*", ""}, {"rad_vet/vet_gd_rotate_slope*", ""},
+    {"rad_vet/vet_rotate_avg_ema_d*", ""}, {"rad_vet/vet_rotate_avg_ema_l*", ""},
+    {"rad_vet/vet_rotate_avg_ema_t*", ""}, {"rad_vet/vet_dump*", ""},
+    {"rad_vet/polar_ring_avg*", ""}, {"rad_vet/sp_face_sync*", ""},
+    {"rad_vet/cs_vertex_mono*", ""}, {"rad_vet/ic_rad*", ""}, {"rad_vet/opac_abs_*", ""},
+    {"time/dt_retry_max", ""}, {"time/dt_retry_t2be_now", ""},
+    {"rad_vet/advect_split", ""}, {"rad_vet/be_legacy", ""},
+    {"rad_vet/cone_residual", ""}, {"rad_vet/thick_flux", ""}, {"rad_vet/ap_form", ""},
+    {"rad_vet/reconstruct", ""}, {"rad_vet/split_vel", ""}, {"rad_vet/source_form", ""},
+    {"rad_vet/f_source", ""}, {"rad_vet/scheme", ""}, {"rad_vet/fwb_line", ""},
+    {"rad_vet/doppler_face", ""}, {"rad_vet/vet_gd_rotate_stretch", ""},
+    {"rad_vet/vet_gd_rotate_align", ""}, {"rad_vet/vet_gd_rotate_t0", ""},
+    {"rad_vet/vet_gd_rotate_xfade_m", ""}, {"rad_vet/vet_gd_rotate_every", ""},
+    {"rad_vet/vet_rotate_avg", ""}, {"rad_vet/vet_rotate_avg_weight", ""},
+    {"rad_vet/vet_rotate_avg_ema_change", ""},
+    {"rad_vet/vet_rotate_avg_ema_change_j", ""}, {"rad_vet/vet_gd_halo_compact", ""},
+    {"rad_vet/vet_interp", ""}, {"rad_vet/vet_seg*", ""},
+    {"rad_vet/vet_scatter_form", ""}, {"rad_vet/vet_scatter_j", ""},
+    {"rad_vet/vet_source*", ""}, {"rad_vet/vet_tensor", ""},
+    {"rad_vet/vet_sc_kernel", ""}, {"rad_vet/vet_sc_every", ""},
+    {"rad_vet/restart_pack_per_mb", ""}, {"rad_vet/cs_seam_avg", ""},
+    {"rad_vet/coupling_split", ""}, {"rad_vet/cfl_rad", ""}, {"rad_vet/subcycle", ""},
+    {"rad_vet/vet_gd_async", ""}, {"rad_vet/vet_gd_smooth", ""},
+    {"rad_vet/vet_gd_halo_cache_mb", ""}, {"rad_vet/vet_gd_mms", ""},
+    {"rad_vet/vet_every", ""}, {"rad_vet/vet_gd_replace", ""},
+    {"rad_vet/vet_gd_tangential", ""}, {"rad_vet/doppler_vel_dbg", ""},
+    {"rad_vet/vet_milne", ""}, {"rad_vet/vet_path", ""},
+    {"rad_vet/vet_gd_shell_list", ""}, {"rad_vet/vet_gd_cs_xgroups", ""},
+    {"rad_vet/vet_gd_band_ring_inward", ""}, {"rad_vet/vet_gd_reach", ""},
+    {"rad_vet/chat_over_c", ""}, {"rad_vet/scaled_prefactor", ""},
+    {"rad_vet/vet_axis", ""}, {"rad_vet/floorcap_mesh_vol", ""},
+    {"rad_vet/newton_closure_budget", ""}, {"rad_vet/newton_maxnorm", ""},
+    {"rad_vet/vet_gd_wall_interp", ""}, {"rad_vet/vet_gd_wall_sym", ""},
+    {"rad_vet/vet_gd_theta_seam_sym", ""}, {"rad_vet/closure_consistency", ""},
+    {"rad_vet/closure_sphere_radius", ""}, {"rad_vet/update_mcap", ""},
+    {"rad_vet/update_exchange_local", ""}, {"rad_vet/update_floor_diag", ""},
+    {"rad_vet/face_ray_tau", ""}, {"rad_vet/face_thin", ""}, {"rad_vet/ray_cut", ""},
+    {"rad_vet/solver_sweep", ""}, {"rad_vet/wb_level_bins", ""}, {"rad_vet/vet_bc_*", ""},
+    {"rad_vet/vet_gd_inner", ""}, {"rad_vet/vet_gd", ""}, {"rad_vet/gas_opac_passes", ""},
+    {"rad_vet/force_reference_work_stiff", ""}, {"rad_vet/vet_gd_allow_clamp", ""},
+    {"rad_vet/face_closure", ""}, {"rad_vet/face_average", ""},
+    {"rad_vet/face_opacity_x1", ""}, {"rad_vet/face_pressure_lat", ""},
+    {"rad_vet/ray_foot*", ""}, {"rad_vet/flux_balance_lat", ""},
+    {"rad_vet/closure_c1_line", ""}, {"rad_vet/closure_form", ""},
+    {"rad_vet/face_xdonor_freeze", ""}};
   for (InputBlock &ib : pin->block) {
     if (ib.block_name != "rad_vet" && ib.block_name != "time") continue;
     for (InputLine &ln : ib.line) {
-      const std::string k = ib.block_name + "/" + ln.param_name, &v = ln.param_value;
+      const std::string k = ib.block_name + "/" + ln.param_name;
       for (const auto &t : tab) {
         const std::string p(t[0]);
         const size_t n = p.size() - (p.back() == '*');
         if (k.compare(0, n, p, 0, n) != 0 || (n == p.size() && k.size() != n)) continue;
         if (t[1] == nullptr) break;
-        // handled here: never reported as unread (a default-echo line: no message)
+        if (t[1][0] != '=' || !ParameterInput::SameValue(ln.param_value, t[1] + 1)) {
+          RadVetFatal("<" + k + "> = " + ln.param_value + ": the key was removed; remove "
+                      "it from the input (restart files of older codes are not "
+                      "supported: start fresh)");
+        }
         ln.accessed = true;
-        std::string c(t[1]);
-        if (c[0] == '+') c[0] = '=';
-        // (a removed key's value counts also where an older code recorded its default)
-        if (ln.param_comment == ParameterInput::default_comment &&
-            !((c[0] == '=' || c[0] == '-') && global_variable::restart_run)) break;
-        if (c[0] == '-') {
-          if (ln.param_comment != ParameterInput::default_comment ||
-              !ParameterInput::SameValue(v, c.substr(1))) {
-            RadVetFatal("<" + k + "> = " + v + ": the key was removed, the one scheme "
-                        "runs as its default " + c.substr(1) + " did; remove it from the "
-                        "input (restart files of older codes are not supported)");
-          }
-          break;
-        }
-        // a value only the restart file holds (no deck or command line names it): NOTE,
-        // the code runs its fixed value; a named one: FATAL
-        auto stop = [&](const std::string &msg, const std::string &runs) {
-          if (ln.origin != ParameterInput::kOriginRestart) RadVetFatal(msg);
-          if (say) std::cout << "### NOTE: <" << k << "> = " << v << " is stored in the "
-                             << "restart file (not named): the key was removed, the code "
-                             << "runs " << runs << std::endl;
-        };
-        if (c == "x") {
-          stop("<" + k + "> belonged to a removed path (the cell layout, the FV rays, a "
-               "debug hook removed or a retired study key); remove it from the input",
-               "without it");
-        } else if (c[0] == '=' && !ParameterInput::SameValue(v, c.substr(1))) {
-          stop("<" + k + "> = " + v + ": the key was removed, the code runs " +
-               c.substr(1) + " (name " + ln.param_name + "=" + c.substr(1) +
-               " to continue so)", c.substr(1));
-        } else if (c == "!" && v != "false" && v != "0" && v != "off") {
-          stop("<" + k + "> = " + v + " has no counterpart in scheme = clean", "it off");
-        }
-        if (c.empty() || c == "!") none += " " + k;   // (accepted value)
-        if (c != "!" && c[0] != '=' && k.compare(0, 17, "rad_vet/implicit_") == 0) {
-          drop.push_back(ln.param_name);
-        }
-        if (say && !c.empty() && c != "!" && c[0] != '=') {
-          std::cout << "### WARNING (scheme = clean): <" << k << "> has no effect, the "
-                    << "clean solve reads <rad_vet>/" << c << std::endl;
-        }
         break;
       }
     }
-  }
-  if (say && !none.empty()) {
-    std::cout << "### WARNING (scheme = clean): no effect:" << none << std::endl;
-  }
-  if (say && global_variable::restart_run &&
-      !pin->DoesParameterExist("rad_vet", "rst_version")) {
-    std::string mv;
-    for (const auto &t : tab) {
-      const std::string k = t[0], b = k.substr(0, k.find('/'));
-      if (t[1] == nullptr || t[1][0] != '+' ||
-          pin->DoesParameterExist(b, k.substr(b.size() + 1))) continue;
-      mv += " " + k.substr(b.size() + 1) + "=" + (t[1] + 1);
-    }
-    if (!mv.empty()) {
-      std::cout << "### NOTE: the restart file is of an older code and holds no value of "
-                << "these removed keys; where they apply the code runs" << mv
-                << std::endl;
-    }
-  }
-  // implicit_* keys the clean solve does not read leave a fresh run's input, so
-  // ImplicitInit parses its defaults; a restart keeps its file's keys (its layout)
-  for (InputBlock &ib : pin->block) {
-    if (ib.block_name != "rad_vet" || global_variable::restart_run) continue;
-    ib.line.remove_if([&](const InputLine &ln) {
-      return std::find(drop.begin(), drop.end(), ln.param_name) != drop.end();
-    });
   }
 }
 
@@ -441,47 +135,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 
 void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
   // keys of the clean solve (rad_vet_tasks.cpp)
-  const bool nw = !global_variable::restart_run;
-  // the fresh default of a scheme key, on a restart without it too (fix)
-  auto fix = [&](const char *k, const char *v, const char *o) {
-    return nw || recipe::Fix(pin, "rad_vet", k, v, o);
-  };
   {
     CheckKeys(pin);
-    // rst_version: a restart file without it is of an older code; a key it does not hold
-    // whose old value differs from the code's must be named
-    if (!nw && !pin->DoesParameterExist("rad_vet","rst_version")) {
-      auto has = [&](const char *k) {return pin->DoesParameterExist("rad_vet", k);};
-      const bool curved = pmy_pack->pmesh->use_spherical_polar ||
-                          pmy_pack->pmesh->use_cubed_sphere;
-      const bool crv = curved && VetCurvedRays(pin);
-      const bool rot = has("vet_gd_rotate_dt") &&
-                       (pin->GetString("rad_vet","vet_gd_rotate_dt") == "auto" ||
-                        pin->GetReal("rad_vet","vet_gd_rotate_dt") > 0.0);
-      const bool be = !has("time_scheme") ||
-                      pin->GetString("rad_vet","time_scheme") == "be";
-      const std::vector<std::tuple<const char*, const char*, bool>> old = {
-          {"scheme", "clean", true}, {"clean_layout", "staggered", true},
-          {"clean_rays", "sc", crv}, {"be_legacy", "false", be},
-          {"implicit_enthalpy", "plm", true},
-          {"vet_gd_rotate_stretch", "0.02", rot},
-          {"vet_gd_rotate_slope", "correct", !curved && rot},
-          {"vet_rotate_advance", "true", crv && has("vet_rotate_avg") &&
-           pin->GetInteger("rad_vet","vet_rotate_avg") > 1},
-          {"vet_rotate_avg_ema_wb", "true", crv && has("vet_rotate_avg_ema") &&
-           pin->GetReal("rad_vet","vet_rotate_avg_ema") >= 1.0}};
-      for (const auto &[k, v, need] : old) {
-        if (!need || has(k)) continue;
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-          << std::endl << "<rad_vet>: the restart file does not hold " << k
-          << " and is of "
-          << "an older code, which ran another value; the code runs " << v << " (name "
-          << k << "=" << v << " to continue so; inputs/stars/restart_old_files.txt)"
-          << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
-    pin->GetOrAddInteger("rad_vet","rst_version",1);
     // closure_w_c0/c1: thin share w = smoothstep((g - c0)/(c1 - c0)), g = max(|H|/J,
     // eps C1/1.5), eps = 1 - (1 - min(kappa_P/chi, 1))(1 - exp(-chi V/A_f)): upwind
     // streaming where the field is anisotropic, not merely non-local
@@ -526,9 +181,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
-    recipe::Old(pin, "rad_vet", "solver_maxit", "800");
-    pin->FreshDefault("rad_vet", "solver_maxit", "200");
-    cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",nw ? 200 : 800);
+    cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",200);
     // newton_conv_max 1e-7: the cap is for symmetry, not time accuracy (iterates settled
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
@@ -546,18 +199,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)
-    cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",
-                                     fix("ring_fuse", "true", "false"));
+    cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",true);
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
     cln_lzbook = (cln_lza == 2) || (pmy_pack->pmesh->use_spherical_polar &&
                                     pmy_pack->pmesh->three_d);
     if (cln_lzbook) {
-      const bool cs = (cln_lza == 2);
       cln_lzpin = pin;
       for (int k1 = 0; k1 < 2; ++k1) {   // a restart file's non-finite value: NOTE, 0
-        const std::string key = VetLzKey(pin, cs, k1 == 1);
+        const std::string key = VetLzKey(k1 == 1);
         Real &v = (k1 == 1) ? cln_lzs1 : cln_lzl;
         v = pin->GetOrAddReal("rad_vet", key, 0.0);
         if (std::isfinite(v)) continue;
@@ -636,20 +287,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form
     cln_ysum = pmy_pack->pmesh->multi_d && !pmy_pack->pmesh->use_cubed_sphere;
-    // closure_form = extrap1; extrap, extrap2 run as extrap1 (same restart channels);
-    // predict, iterate (other channels), eddington, sphere: FATAL
-    {std::string cl = pin->GetOrAddString("rad_vet","closure_form","extrap1");
-    if (cl == "extrap" || cl == "extrap2") {
-      recipe::Rule(pin, "rad_vet", "closure_form", "extrap1");
-      pin->SetString("rad_vet", "closure_form", "extrap1");
-      cl = "extrap1";
-    }
-    if (cl.compare("extrap1") != 0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_form = " << cl << ": extrap1 (the rays; "
-        << "predict, iterate, extrap2, eddington and sphere were removed)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }}
     // verbose (read when named): 0 the CLEAN cycle lines, warnings and events; 1 also
     // the per-solve diagnostics; 2 also the CLEAN PASS line of every pass
     if (pin->DoesParameterExist("rad_vet","verbose")) {

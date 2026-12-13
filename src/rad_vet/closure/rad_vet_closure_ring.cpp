@@ -121,9 +121,7 @@ bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
 //! \brief ring: the fields the ring carries, fm[n] = slot or -1; returns their number.
 //! Left out: fields cln_s lacks, the stress parts of the face sums and (cubed sphere)
 //! CLN_G (mixed as 0). file: the restart layout, in the file's slot order (k+ at CLN_KP,
-//! FileSlot); files before version 7 keep the stress parts (and CLN_G on the cubed
-//! sphere), files before version 9 lack k-^1_2,3 off it, files before version 10 the x1
-//! bath sums (RingHb: CLN_HB, last)
+//! FileSlot); the x1 bath sums (RingHb: CLN_HB) last
 
 int RadiationVet::RingFields(int *fm, const bool file) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
@@ -132,19 +130,18 @@ int RadiationVet::RingFields(int *fm, const bool file) const {
   int nf = 0;
   for (int n = 0; n < RING_NQ; ++n) fm[n] = -1;
   for (int n = 0; n < CLN_NQ; ++n) {
-    // (off the cubed sphere CLN_FH .. + 2 are k-^1, carried since version 9)
-    const bool kx = !cub && n < CLN_KMX + 3 && !(file && t2_rstv < 9);
+    // (off the cubed sphere CLN_FH .. + 2 are k-^1, carried)
+    const bool kx = !cub && n < CLN_KMX + 3;
     const bool fs = (n >= CLN_F2 && n < CLN_G && (n - CLN_F2)%4 != 0) ||   // stress
                     (n >= CLN_FH && n < CLN_F1 && (n - CLN_FH)%4 != 0 && !kx);  // parts
     const bool un = fs || (cub && (n == CLN_G || n == CLN_G + 1));
-    const bool f6 = file && t2_rstv < 7;
     const int t = FileSlot(n, kb);
-    if (n < nl && !(f6 ? fs && !cub : un) && (file || t >= 0)) {
+    if (n < nl && !un && (file || t >= 0)) {
       const int f = nf++;
       if (t >= 0) fm[t] = f;
     }
   }
-  for (int c = 0; c < 4 && RingHb() && !(file && t2_rstv < 10); ++c) fm[CLN_HB+c] = nf++;
+  for (int c = 0; c < 4 && RingHb(); ++c) fm[CLN_HB+c] = nf++;
   return nf;
 }
 

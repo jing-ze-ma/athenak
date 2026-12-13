@@ -70,16 +70,11 @@ void ImplFatal(const std::string &msg) {
 void RadiationVet::ImplicitInit(ParameterInput *pin) {
   // time_scheme follows the mesh and the integrator: sdirk2 (no polar boundary,
   // integrator rk2), else be (every step the sdirk2 path's backward-Euler solve). Named
-  // with the other value: FATAL; stored with it: NOTE (recipe::Rule); hesdirk2 = sdirk2
+  // with the other value: FATAL (recipe::Rule)
   {auto *pmh = pmy_pack->pmesh;
   const std::string integ = pin->DoesParameterExist("time","integrator") ?
                             pin->GetString("time","integrator") : "rk2";
   const bool h2ok = !pmh->use_polar_boundary && (integ.compare("rk2") == 0);
-  if (pin->DoesParameterExist("rad_vet","time_scheme") &&
-      pin->GetString("rad_vet","time_scheme").compare("hesdirk2") == 0) {
-    recipe::Rule(pin, "rad_vet", "time_scheme", "sdirk2");
-    pin->SetString("rad_vet", "time_scheme", "sdirk2");
-  }
   recipe::Rule(pin, "rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
   pin->SetString("rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
   t2_beonly = !h2ok;}
@@ -89,17 +84,9 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   tmr_c0 = pin->DoesParameterExist("rad_vet","implicit_timers") ?
            pin->GetInteger("rad_vet","implicit_timers") : 0;   // read only when named
   // implicit_resid_fatal: stage residual that stops the run (0 = off)
-  if (pin->DoesParameterExist("rad_vet","implicit_resid_fatal")) {
-    impl_res_fatal = pin->GetReal("rad_vet","implicit_resid_fatal");
-    if (!(impl_res_fatal >= 0.0)) {
-      ImplFatal("<rad_vet>/implicit_resid_fatal must be >= 0");
-    }
-  } else if (recipe::NewDefaults(pin)) {
-    impl_res_fatal = pin->GetOrAddReal("rad_vet","implicit_resid_fatal",1.0e-2);
-    recipe::Log("<rad_vet>/implicit_resid_fatal = 1e-2 (default)");
-  } else if (global_variable::restart_run) {
-    recipe::Log("<rad_vet>/implicit_resid_fatal = 0 (off: restart input has no key, the "
-                "old default kept; set it to switch)");
+  impl_res_fatal = pin->GetOrAddReal("rad_vet","implicit_resid_fatal",1.0e-2);
+  if (!(impl_res_fatal >= 0.0)) {
+    ImplFatal("<rad_vet>/implicit_resid_fatal must be >= 0");
   }
   Kokkos::realloc(pos_cnt_d, VET_POS_N);
   Kokkos::deep_copy(pos_cnt_d, 0.0);
@@ -114,13 +101,6 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
       Kokkos::realloc(hold_m, nmh, nh3, nh2, nh1);
       Kokkos::deep_copy(hold_m, 0.0);
     }
-  }
-  // implicit_predictor_order: the channel layout of old restart files
-  if (global_variable::restart_run) {
-    impl_pord = pin->DoesParameterExist("rad_vet","implicit_predictor_order") ?
-                pin->GetInteger("rad_vet","implicit_predictor_order") : 1;
-  } else {
-    recipe::Rule(pin, "rad_vet", "implicit_predictor_order", "2");
   }
 
   auto &mbcs = pmy_pack->pmesh->mesh_bcs;
@@ -257,9 +237,7 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
               << "= rk2 (its explicit part IS the Heun hydro)" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // stage coefficients (utils/imex_sdirk2.hpp): SDIRK2, no explicit K1 (Time2GasTime);
-  // time2_tableau: a stored other value runs sdirk2 with a NOTE, a named one is FATAL
-  recipe::Rule(pin, "rad_vet", "time2_tableau", "sdirk2");
+  // stage coefficients (utils/imex_sdirk2.hpp): SDIRK2, no explicit K1 (Time2GasTime)
   {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     t2_a21 = tb.a21;
@@ -267,14 +245,6 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
     t2_c31 = tb.c31;
     t2_c32 = tb.c32;
   }
-  // a restart's time2_vet (alias time2_vet_col) = extrap2: the extrap2 channels of a file
-  // of version < 4 (Time2RstNchWant)
-  if (sph_geom && global_variable::restart_run) {
-    const std::string kvc = VetKeyName(pin, "time2_vet", {"time2_vet_col"});
-    t2_x2old = pin->DoesParameterExist("rad_vet", kvc) &&
-               pin->GetString("rad_vet", kvc).compare("extrap2") == 0;
-  }
-
   if (global_variable::my_rank == 0 && t2_abe > 0) {
     std::cout << "<rad_vet> time2_auto_be=" << t2_abe << ": after a stage fallback the "
               << "next 1, 2, 4, ... " << t2_abe << " steps take the backward-Euler redo "

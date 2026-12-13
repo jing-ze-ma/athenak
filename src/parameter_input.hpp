@@ -123,9 +123,6 @@ class ParameterInput {
 
  private:
   std::string last_filename;  // last input file opened, to prevent duplicate reads
-  std::set<std::string> key_renamed;  // old names read as new ones (VetAlias)
-
-  void CheckKeyAlias(const std::map<std::string, std::string> &spelled);
 
   InputBlock* FindOrAddBlock(std::string name);
   InputBlock* GetPtrToBlock(std::string name);

@@ -312,7 +312,6 @@ void RadiationVet::ScBuildSet(std::vector<double> &d) const {
 //! key set); called from the closure parse, curved and Cartesian
 
 void RadiationVet::VetRotInit(ParameterInput *pin) {
-  const bool fresh = !global_variable::restart_run;
   {
     const bool rdt_named = pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt");
     // vet_sc rotates on the same clock with the same keys, unless its set is pinned
@@ -332,10 +331,7 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
         vgd_rot_dt = pin->GetReal("rad_vet","vet_gd_rotate_dt");
       }
       rot_phys = vgd_rot_auto || (vgd_rot_dt > 0.0);
-    } else if (vgd_on && fresh) {
-      vgd_rot_auto = vgd_rot_unc = true;
-      rot_phys = true;
-    } else if (vet_sc && !sc_pin && fresh) {
+    } else if (vgd_on || (vet_sc && !sc_pin)) {
       vgd_rot_auto = vgd_rot_unc = true;
       rot_phys = true;
     }

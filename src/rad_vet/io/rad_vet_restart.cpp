@@ -29,7 +29,7 @@ extern int64_t g_vgd_csgen_save[16];
 
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::RingRst*
-//! \brief ring in restart files (version >= 4): offsets cln_rr then Delta cln_rpd on
+//! \brief ring in restart files: offsets cln_rr then Delta cln_rpd on
 //! interior cells in the file layout (RingFields; 0 where cln_rr holds none; ema: 3 extra
 //! entries), flat per MeshBlock in RingRstN() ghosted slabs. RingRstCopy packs (pk;
 //! zeros without have) or unpacks slabs c .. of a (c < 0: channel 0 is slab -c)
@@ -53,10 +53,8 @@ void RadiationVet::RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb,
   const int nf = RingFields(fm), nff = RingFields(ff, true);
   Kokkos::Array<int, RING_NQ> mp;   // (the file's field slot -> cln_rr's, -1: not held)
   for (int n = 0; n < RING_NQ; ++n) mp[n] = -1;
-  // (a file before version 9 holds k-^1_1 off the cubed sphere as a face sum: not read)
-  const bool k9 = t2_rstv < 9 && !pmy_pack->pmesh->use_cubed_sphere;
   for (int n = 0; n < RING_NQ; ++n) {
-    if (ff[n] >= 0) mp[ff[n]] = (k9 && n == CLN_KMX) ? -1 : fm[n];
+    if (ff[n] >= 0) mp[ff[n]] = fm[n];
   }
   if (!pk) {   // (the writers of cln_rr bump vra_gen, DtRetry)
     vra_gen += 1;
@@ -149,49 +147,34 @@ int RadiationVet::RstNq() const {
 }
 
 int RadiationVet::RstNfv() const {
-  // cubed sphere sc rays: their cln_fvi slots (before the first sweep: the file's);
-  // version >= 6: the face half ranges cln_fh instead; the time-dependent rays' channels
-  // after them (HrTdNch; the file's t2_ntd before a build)
+  // the cubed sphere's sc rays: the face half ranges cln_fh, then (and elsewhere only)
+  // the time-dependent rays' channels (HrTdNch; the file's t2_ntd before a build)
   const int td = vgd_tds.is_allocated() ? HrTdNtop() + HrTdNch() :
                  (RstCssc() ? t2_ntd : t2_nfv);
-  if (RstCssc() && t2_rstv >= 6) return 12 + td;
-  if (RstCssc() && cln_fvi.extent_int(0) > 0) return cln_fvi.extent_int(1);
-  if (RstCssc()) return (cln_fvn > 0) ? cln_fvn : t2_nfv;
-  return td;
+  return RstCssc() ? 12 + td : td;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::Time2Rst*
-//! \brief the restart channels: K1 (VET_T2_NK), vet_prev (VET_T2_NVET, vet_sc), then the
-//! solve's state; files of version < 4 also hold ipred2 and extrap2 channels (skipped)
+//! \brief the restart channels (version kVetRstVersion): K1 (VET_T2_NK), vet_prev
+//! (VET_T2_NVET, vet_sc), then the solve's state
 
 int RadiationVet::Time2RstNchWant() {
-  // version >= 4: no ipred2 / extrap2 channels, ring offsets dense (RingRstCopy)
-  const bool sk = t2_rstv >= 4;
-  const int np = (impl_pord == 2) ? 5 : 3;
-  const int nt = t2_rbe ? 0 :
-         VET_T2_NK + (sk ? 0 : np) + (vet_sc ? VET_T2_NVET : 0)
-         + ((t2_x2old && !sk) ? VET_X2_NCH : 0);   // extrap2
-  return nt + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference, set
-         + (FrefLvlRst() ? 10 : 0)   // 9, set
-         + 2*RstNq() + 1 + (t2_rstv >= 8) + (RstHb() ? 2 : 0)   // extrap history
-         + (cln_ring ? (t2_rstv < 4 ? vra_k*RstNq() : RingRstN()) + 1
-                                : 0)                          // ring
+  return VET_T2_NK + (vet_sc ? VET_T2_NVET : 0)
+         + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference (clean: 3), set
+         + (FrefLvlRst() ? 10 : 0)   // the reference (wb_level: 9), set
+         + 2*RstNq() + 2 + (RstHb() ? 2 : 0)   // extrap history
+         + (cln_ring ? RingRstN() + 1 : 0)   // ring
          + 6                     // the face memory d and its K1
          + RstNfv();                                    // the rays' intensities
 }
 
 bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
-  // version 5 on the cubed sphere (sc ray intensities) is refused
-  if (RstCssc() && ver == 5) {
-    std::cout << "### FATAL ERROR <rad_vet> restart: a version-5 clean file on the cubed "
-              << "sphere (the sc rays' intensities) is no longer read" << std::endl;
-    std::exit(EXIT_FAILURE);
+  if (ver != kVetRstVersion) {
+    RadVetFatal("restart: the file's clean block is of version " + std::to_string(ver) +
+                ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
+                "files of older codes are not supported: start fresh)");
   }
-  t2_rstv = ver;
-  // a file of the pure backward-Euler path (old time_scheme = be on a polar or non-rk2
-  // run): no slope channels, read as written
-  t2_rbe = false;
   int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
@@ -203,38 +186,16 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 << "reference: the first step keeps the pgen's a_ref0" << std::endl;
     }
   }
-  if (t2_beonly && !(RstCssc() || cln_scmem) && nfile != nb) {
-    t2_rbe = true;
-    const int nr = Time2RstNchWant() - RstNfv();
-    if (nfile == nr) {
-      nb = nr;
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> NOTE: restart from a file of the old pure backward-Euler "
-                  << "path (no slope channels)" << std::endl;
-      }
-    } else {
-      t2_rbe = false;
-    }
-  }
   t2_nfv = nfile - nb;
   t2_ntd = 0;
-  if (RstCssc() && ver >= 6) {   // the rays' I^n: after the face half ranges
+  if (RstCssc()) {   // the rays' I^n: after the face half ranges
     t2_ntd = std::max(t2_nfv - 12, 0);
     t2_nfv -= t2_ntd;
   }
-  // (a file of a run with the ring's half ranges, without cln_fh channels, is refused:
-  // 1 .. 11 channels over)
-  const bool fho = t2_nfv > 0 && t2_nfv < 12;
-  if (RstCssc() && ver >= 6 && fho) {
-    std::cout << "### FATAL ERROR <rad_vet> restart: a file "
-              << "written with the ring's half ranges (vet_rotate_avg_ema_wb on the "
-              << "cubed sphere; " << t2_nfv << " channels over)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
-  // cubed sphere, version >= 6: the face half ranges are the last 0 or 12 channels; a
-  // surplus is a ring file: with the ring off its channels are skipped, else refused
+  // cubed sphere: the face half ranges are the last 0 or 12 channels; a surplus is a
+  // ring file: with the ring off its channels are skipped, else refused
   t2_rskip = 0;
-  if (RstCssc() && ver >= 6 && t2_nfv > 12) {
+  if (RstCssc() && t2_nfv > 12) {
     t2_rskip = cln_ring ? -1 : RingRstN() + 1;
     const int nh = t2_nfv - t2_rskip;
     if (t2_rskip < 0 || (nh != 0 && nh != 12)) {
@@ -253,9 +214,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 }
 
 int RadiationVet::Time2RstNch() {
-  t2_rbe = false;   // (the writer: this run's layout)
-  fref_lvl_nofile = false;
-  t2_rstv = 11;   // (the writer: version 11, after a restart from an older file too)
+  fref_lvl_nofile = false;   // (the writer: this run's layout)
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -291,7 +250,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   int c = 0;
   put(c, VET_T2_NK, t2k1, 0);
   c += VET_T2_NK;
-  // version >= 4 layout: no predictor / extrap2 channels
   if (vet_sc) {
     put(c, VET_T2_NVET, vet_prev, 0);
     c += VET_T2_NVET;
@@ -306,7 +264,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     c += nr + 1;
   }
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
-  // t^n, that end time and the flags at i = 0..4, then (version >= 8) iw's E^n, the E
+  // t^n, that end time and the flags at i = 0..4, then iw's E^n, the E
   // of the last build that ClosureFill weights the extrapolate's fill by
   const int nq = RstNq(), kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   if (cln_extrap) {
@@ -340,9 +298,9 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
                          ((i == 3) ? v3 : ((i == 4) ? v4 : 0.0))));
       });
     }
-    if (t2_rstv >= 8) put(c + 2*nq + 1, 1, iw, VET_IW_EN);
-    // (version >= 11, RingHb: t^n's and the step end's x1 bath sums at i = 0..7)
-    const int ch0 = c + 2*nq + 1 + (t2_rstv >= 8);
+    put(c + 2*nq + 1, 1, iw, VET_IW_EN);
+    // (RingHb: t^n's and the step end's x1 bath sums at i = 0..7)
+    const int ch0 = c + 2*nq + 2;
     for (int b = 0; b < 2 && RstHb(); ++b) {
       const int cc = ch0 + b - w0, s = (have && cln_hbx.is_allocated()) ?
                      HbSlot(b ? cln_mc : cln_mn) : -1;
@@ -420,21 +378,10 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
 void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   auto mb = std::make_pair(0, nmb);
   auto AL = Kokkos::ALL;
-  const bool h2 = !t2_rbe;   // (an old pure backward-Euler file: no slope channels)
-  // a file's predictor / extrap2 channels are skipped (a NOTE once if nonzero)
-  auto skip = [&w]() {
-    static bool said = false;
-    for (size_t q = 0; q < w.span() && !said && global_variable::my_rank == 0; ++q) {
-      if (w.data()[q] == 0.0) continue;
-      std::cout << "<rad_vet> NOTE: the restart file's implicit predictor / extrap2 "
-                << "channels are skipped" << std::endl;
-      said = true;
-    }
-  };
   // the last t2_nfv channels: the sc rays' intensities (their number is not
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv() + t2_rskip;
-  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0 + t2_nfv) {   // the rays' I^n
+  if (RstCssc() && ch >= nfv0 + t2_nfv) {   // the rays' I^n
     if (vgd_tdr.extent_int(0) != nmb || vgd_tdr.extent_int(1) != t2_ntd) {
       Kokkos::realloc(vgd_tdr, nmb, t2_ntd, w.extent_int(1), w.extent_int(2),
                       w.extent_int(3));
@@ -442,7 +389,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(vgd_tdr, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
     return;
   }
-  if (RstCssc() && t2_rstv >= 6 && ch >= nfv0) {   // (cln_fh)
+  if (RstCssc() && ch >= nfv0) {   // (cln_fh)
     if (cln_fh.extent_int(0) != nmb) {
       Kokkos::realloc(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     }
@@ -457,20 +404,12 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(fv, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if (h2 && ch < VET_T2_NK) {
+  if (ch < VET_T2_NK) {
     DeepCopyAcross(Kokkos::subview(t2k1, mb, ch, AL, AL, AL), w);
     return;
   }
-  if (h2) ch -= VET_T2_NK;
-  if (h2 && t2_rstv < 4) {
-    const int np = (impl_pord == 2) ? 5 : 3;
-    if (ch < np) {
-      skip();
-      return;
-    }
-    ch -= np;
-  }
-  if (h2 && vet_sc) {
+  ch -= VET_T2_NK;
+  if (vet_sc) {
     if (ch < VET_T2_NVET) {
       DeepCopyAcross(Kokkos::subview(vet_prev, mb, ch, AL, AL, AL), w);
       return;
@@ -509,13 +448,10 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
                           w.extent_int(3));
       DeepCopyAcross(t, w);
       auto mx_ = mx;
-      // (a file before version 9 holds k-^1 normalised, a raw moment since: times J)
-      const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-      const bool kj = t2_rstv < 9 && s >= KmSlot(kb) && s < kb;
       par_for("vet_t2_clnset", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
               id.nx1 - 1,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        mx_(m,s,k,j,i) = t(m,k+ks,j+js,i+is)*(kj ? mx_(m,CLN_J,k,j,i) : 1.0);
+        mx_(m,s,k,j,i) = t(m,k+ks,j+js,i+is);
       });
       return;
     }
@@ -527,11 +463,11 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       cln_cand_be = (w(0,0,0,4) > 0.5);
       return;
     }
-    if (ch == 2*nq + 1 && t2_rstv >= 8) {   // version < 8 file: E^n stays 0
+    if (ch == 2*nq + 1) {
       DeepCopyAcross(Kokkos::subview(iw, mb, VET_IW_EN, AL, AL, AL), w);
       return;
     }
-    const int ce = 2*nq + 1 + (t2_rstv >= 8);
+    const int ce = 2*nq + 2;
     if (RstHb() && ch < ce + 2) {   // the x1 bath sums of t^n, the step end
       auto &id = pmy_pack->pmesh->mb_indcs;
       if (cln_hbx.extent_int(1) != nmb) {
@@ -556,7 +492,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < t2_rskip) return;
     ch -= t2_rskip;
   }
-  if (cln_ring && t2_rstv >= 4) {   // version >= 4: dense (RingRstCopy)
+  if (cln_ring) {   // dense (RingRstCopy), then the ring's flag slab
     if (ch < RingRstN()) {
       DvceArray5D<Real> t("vet_t2_ringrd", nmb, 1, w.extent_int(1), w.extent_int(2),
                           w.extent_int(3));
@@ -564,60 +500,22 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       RingRstCopy(t, -ch, nmb, 0, false, true);
       return;
     }
-    ch -= RingRstN() - vra_k*nq;  // the flag slab
-  }
-  if (cln_ring) {
-    const int nr = (vra_k - 1)*nq;
-    if (ch < nr + nq) {
-      // (the interior cells of the carried fields, RingMoments)
-      auto &rx = (ch < nr) ? cln_rr : cln_rpd;
-      vra_gen += 1;
-      auto &id = pmy_pack->pmesh->mb_indcs;
-      const int is = id.is, js = id.js, ks = id.ks;
-      Kokkos::Array<int, CLN_NQ> fm;
-      const int nf = RingFields(fm.data());
-      const int s = FileSlot(RstSlot((ch < nr) ? ch%nq : ch - nr),
-                             KpSlot(pmy_pack->pmesh->use_cubed_sphere));
-      const int f = (s < 0) ? -1 : fm[s];
-      const int nx = (ch < nr) ? (vra_k - 1)*nf : nf;
-      if (rx.extent_int(0) != nmb) {
-        Kokkos::realloc(rx, nmb, nx, id.nx3, id.nx2, id.nx1);
-      }
-      if (f < 0) return;
-      const int q = (ch < nr) ? (ch/nq)*nf + f : f;
-      DvceArray4D<Real> t("vet_t2_ringrd", nmb, w.extent_int(1), w.extent_int(2),
-                          w.extent_int(3));
-      DeepCopyAcross(t, w);
-      auto rx_ = rx;
-      par_for("vet_t2_ringset", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
-              0, id.nx1 - 1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        rx_(m,q,k,j,i) = t(m,k+ks,j+js,i+is);
-      });
-      return;
-    }
-    if (ch == nr + nq) {
+    if (ch == RingRstN()) {
       cln_rok = (w(0,0,0,0) > 0.5);
       cln_rb = static_cast<int64_t>(std::llround(w(0,0,0,1)));
       cln_rpb = static_cast<int64_t>(std::llround(w(0,0,0,2)));
       cln_rpt = w(0,0,0,3);
       return;
     }
-    ch -= nr + nq + 1;
+    ch -= RingRstN() + 1;
   }
-  {   // (InitArrays copies it to the face arrays)
-    if (ch < 6) {
-      if (cln_rstd.extent_int(0) != nmb) {
-        Kokkos::realloc(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),
-                        w.extent_int(3));
-      }
-      DeepCopyAcross(Kokkos::subview(cln_rstd, mb, ch, AL, AL, AL), w);
-      return;
+  if (ch < 6) {   // (InitArrays copies it to the face arrays)
+    if (cln_rstd.extent_int(0) != nmb) {
+      Kokkos::realloc(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),
+                      w.extent_int(3));
     }
-    ch -= 6;
+    DeepCopyAcross(Kokkos::subview(cln_rstd, mb, ch, AL, AL, AL), w);
   }
-  // extrap2 (version < 4): skipped
-  if (h2 && t2_x2old) skip();
 }
 
 //----------------------------------------------------------------------------------------

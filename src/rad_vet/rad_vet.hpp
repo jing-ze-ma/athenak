@@ -276,7 +276,6 @@ class RadiationVet {
 
   // ---- the linear solve (Krylov cost options: off, nothing allocated)
   DvceArray5D<Real> ost;        // (m,19,k,j,i) stencil
-  int impl_pord = 2;            // implicit_predictor_order of an old restart file
   DvceArray1D<Real> lay_part;   // layout_invariant_mode = block: VetLayReduce partials
   Kokkos::View<Real*, Kokkos::HostSpace> lay_part_h;   // their host copy
   bool pred_ok{};               // a previous-step increment is stored
@@ -316,7 +315,6 @@ class RadiationVet {
   int t2_abe_left = 0;          // skipped steps left in the current run
   bool t2_abe_now = false;      // this cycle skips the stages
   bool t2_beonly = false;   // time_scheme = be: sdirk2 with every step a skip step
-  bool t2_rbe = false;          // the restart file read has no slope channels (old be)
   Real t2_abe_n = 0.0;          // steps taken by time2_auto_be (counter)
   Real t2_abe_ntry = 0.0;       // stage retries after a skip run
   Real t2_abe_nok = 0.0;        // of which succeeded
@@ -349,15 +347,12 @@ class RadiationVet {
   int t2_gt = 0;   // last Time2GasTime step of this stage loop
   void Time2Restore(Driver *pdrive);
 
-  bool t2_x2old = false;        // a restart's time2_vet (time2_vet_col) = extrap2
   static constexpr Real kPredTcap = 1.1;   // first iterate: T within this factor of T^n
   // implicit_pos_floor: the E floor creates no energy; the raise is paid by the cell's
   // gas above its floor, then by the radiation of its radial column (one MeshBlock:
   // local, exact, layout invariant), nearest cells first
   DvceArray4D<Real> pgc_def;      // (m,k,j,i) uncovered gas raise x volume
   DvceArray4D<Real> pfc_def;      // (m,k,j,i) uncovered floor energy of the cell
-  // old files (version < 4) carry time2_vet_col = extrap2 channels: read past
-  static constexpr int VET_X2_NCH = 24;
   void Time2Report();
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
@@ -365,9 +360,6 @@ class RadiationVet {
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
   int t2_rskip = 0;             // a file's ring channels read with the ring off
-  // file version: <= 3 zero predictor / extrap2 channels and the ring in CLN_N ghosted
-  // slabs per record, 4 the cubed sphere's cln_fvi ghosted
-  int t2_rstv = 5;
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
 
@@ -799,7 +791,7 @@ class RadiationVet {
   std::array<const Real *, 4> cln_hbk = {};
   std::array<bool, 4> cln_hbw = {};   // the slot holds its buffer's sums
   int HbSlot(const DvceArray5D<Real> &b);
-  bool RstHb() const {return cln_extrap && RingHb() && t2_rstv >= 11;}   // (its channels)
+  bool RstHb() const {return cln_extrap && RingHb();}   // (its channels)
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
@@ -1643,8 +1635,8 @@ class RadiationVet {
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
   bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
-  // ok: stage 2 solved; n: named in the input
-  bool vgd_tds2 = false, vgd_tds2ok = false, vgd_tds2n = false;
+  // ok: stage 2 solved
+  bool vgd_tds2 = false, vgd_tds2ok = false;
   Real vgd_tdst[2] = {-1.0, -1.0};
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
   // set other than I^n's (vgd_tda); q < 0: I^n itself

@@ -158,7 +158,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("f0x2", f0x2);
   v.view("f0x3", f0x3);
   v.view("ost", ost);
-  v.value("impl_pord", impl_pord);
   v.view("lay_part", lay_part);
   v.view("lay_part_h", lay_part_h);
   v.value("pred_ok", pred_ok);
@@ -189,7 +188,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2_abe_left", t2_abe_left);
   v.value("t2_abe_now", t2_abe_now);
   v.value("t2_beonly", t2_beonly);
-  v.value("t2_rbe", t2_rbe);
   v.value("t2_abe_n", t2_abe_n);
   v.value("t2_abe_ntry", t2_abe_ntry);
   v.value("t2_abe_nok", t2_abe_nok);
@@ -216,13 +214,11 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vet_prev", vet_prev);
   v.view("t2hs", t2hs);
   v.value("t2_gt", t2_gt);
-  v.value("t2_x2old", t2_x2old);
   v.view("pgc_def", pgc_def);
   v.view("pfc_def", pfc_def);
   v.value("t2_nfv", t2_nfv);
   v.value("t2_ntd", t2_ntd);
   v.value("t2_rskip", t2_rskip);
-  v.value("t2_rstv", t2_rstv);
   v.view("rss_stage", rss_stage);
   v.value("rss_stage_mode", rss_stage_mode);
   v.view("t2pf1", t2pf1);
@@ -767,7 +763,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tdnm", vgd_tdnm);
   v.value("vgd_tds2", vgd_tds2);
   v.value("vgd_tds2ok", vgd_tds2ok);
-  v.value("vgd_tds2n", vgd_tds2n);
   v.value("vgd_tdst", vgd_tdst);
   v.value("vgd_tda", vgd_tda);
   v.value("vgd_tds1", vgd_tds1);

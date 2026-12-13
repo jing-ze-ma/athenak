@@ -32,8 +32,7 @@ EquationOfState::EquationOfState(std::string bk, MeshBlockPack* pp, ParameterInp
   eos_data.dfloor = pin->GetOrAddReal(bk,"dfloor",(FLT_MIN));
   // (default with <rad_vet>: true)
   eos_data.dfloor_keep_velocity = pin->GetOrAddBoolean(bk,"dfloor_keep_velocity",
-      bk.compare("hydro") == 0 && pin->DoesBlockExist("rad_vet") &&
-      recipe::Fix(pin, bk, "dfloor_keep_velocity", "true", "false"));
+      bk.compare("hydro") == 0 && pin->DoesBlockExist("rad_vet"));
   // dfloor_keep_velocity is implemented in the hydro inversions only
   if (eos_data.dfloor_keep_velocity && bk.compare("hydro") != 0) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
