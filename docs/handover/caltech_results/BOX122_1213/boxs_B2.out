@@ -1,0 +1,7 @@
+window 30002-30009: box cells |s|>.05: 1 (max 0.055); whole domain < 160: 3
+window 30010-30017: box cells |s|>.05: 23 (max 0.192); whole domain < 160: 37
+window 30018-30025: box cells |s|>.05: 10 (max 0.171); whole domain < 160: 39
+window 30026-30033: box cells |s|>.05: 19 (max 0.166); whole domain < 160: 56
+window 30034-30041: box cells |s|>.05: 1 (max 0.055); whole domain < 160: 111
+window 30042-30049: box cells |s|>.05: 4 (max 0.083); whole domain < 160: 232
+window 30050-30057: box cells |s|>.05: 0 (max 0.007); whole domain < 160: 159
