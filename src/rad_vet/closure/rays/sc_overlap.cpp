@@ -96,7 +96,7 @@ double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const doub
     if (!old) {own.push_back(l);}
   }
   // (a coarser layer takes every lf-th ratio: its own cells' h)
-  const double hs = ((smn >= 0.45) ? 0.25 : 0.15)*dth;
+  const double hs = ((smn >= 0.45) ? 0.25 : 0.15)*dth*hsf;
   const int fm = *std::max_element(lf.begin(), lf.end());
   const int nl = 1 + fm*(1 + static_cast<int>((1.0 - 1.0/lmx)/(fm*hs)));
   if (nl*hs - hs >= 1.0) {ScFatal("ray_foot: the innermost shells are too far apart");}
@@ -571,6 +571,9 @@ void RadiationVet::ScOvTable() {
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   Kokkos::Timer tbuild;
   T.check = (cln_verbose > 1);
+  // mixed_foot_surface: as on the cubed sphere (ScCsOvTable)
+  T.sw = cln_foot_surf;
+  T.hsf = T.sw ? 0.25 : 1.0;
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
   if ((vgd_pol && !pol) || !vgd_lg.on ||
@@ -755,6 +758,7 @@ void RadiationVet::ScOvTable() {
   }
   const int nx = nsb*c3*c2;
   ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
+  for (int p = 0; p < 2; ++p) {tab[p].sw = T.sw;}
   for (int p = 0; p < 2; ++p) {   // (the tables that a column reads)
     auto k = std::count(use.begin(), use.end(), 1);
     for (int x = 0; x < nq*ncl; ++x) {k += (mch(T.fl[x/ncl]+p,x % ncl) >= 0);}

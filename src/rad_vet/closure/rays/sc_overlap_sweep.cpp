@@ -87,6 +87,7 @@ struct ScOvSolve {
   ScOvK ovk;
   ScOvRd rd;
   decltype(RadiationVet::ScMrTab::c) br;
+  bool fsw;   // mixed_foot_surface: the mixed rows' FootSurf (outward)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -95,7 +96,7 @@ struct ScOvSolve {
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
     // the table's foot first: its dependent loads (row, donors, their I) overlap the
     // geometry below (the same sum, bitwise)
-    const Real fo = ovk.Foot(t, m, i);
+    Real fo = ovk.Foot(t, m, i);
     ScOvGm g;
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
@@ -128,6 +129,7 @@ struct ScOvSolve {
                             ray.dir(d,2)*o(a,4)))/o(a,5);
     const Real gs = 1.0/SQR(SQR(gc));
     const Real ch0 = o(a,0)*gc, s0 = o(a,1)*gs;
+    if (fsw && !ray.inw) {fo = ovk.FootSurf(t, m, i, ch0, s0, ray.x1v(m,i-1), g.ds);}
     auto lin = [&](const int v) {
       return exp(st.Interp([&](const int kk, const int jj) {
         return fC(v, kk, jj, g.iu);
@@ -317,7 +319,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOvReader(), vgd_mrt.c};
+                    ScOvReader(), vgd_mrt.c, vgd_ov->sw};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)

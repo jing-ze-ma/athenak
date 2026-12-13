@@ -54,6 +54,101 @@ void OvAdd(OvMom<T> &m, const OvPoly<T> &q, const double s) {
   }
 }
 
+// the sphere chord at the perp point (px, py), units of the lower radius: direct (t 0)
+// from the reader sphere rc down to the donor sphere ru, turned (t 1) across rc
+KOKKOS_INLINE_FUNCTION
+double OvChord(const double px, const double py, const double rc, const double ru,
+               const int t) {
+  const double p2 = px*px + py*py;
+  const double zr = sqrt(fmax(rc*rc - p2, 0.0));
+  return t ? 2.0*zr : zr - sqrt(fmax(ru*ru - p2, 0.0));
+}
+
+// the chord's integral over q (corners about (ox, oy)): q's fan triangles, each split
+// 4 x 4, the edge-midpoint rule on each (the chord is smooth away from the limb)
+template <class T>
+KOKKOS_INLINE_FUNCTION
+double OvChordInt(const OvPoly<T> &q, const double ox, const double oy, const double rc,
+                  const double ru, const int t) {
+  double sum = 0.0;
+  constexpr int NS = 4;
+  for (int e = 2; e < q.n; ++e) {
+    const double ax = OvD(q.p[0].x), ay = OvD(q.p[0].y);
+    const double ux = (OvD(q.p[e-1].x) - ax)/NS, uy = (OvD(q.p[e-1].y) - ay)/NS;
+    const double vx = (OvD(q.p[e].x) - ax)/NS, vy = (OvD(q.p[e].y) - ay)/NS;
+    const double ar = 0.5*(ux*vy - uy*vx);   // (one sub-triangle, signed)
+    auto L = [&](const double a, const double b) {
+      return OvChord(ox + ax + a*ux + b*vx, oy + ay + a*uy + b*vy, rc, ru, t);
+    };
+    for (int i = 0; i < NS; ++i) {
+      for (int j = 0; i + j < NS; ++j) {   // (up (i, j), (i+1, j), (i, j+1))
+        sum += ar*(L(i + 0.5, j) + L(i + 0.5, j + 0.5) + L(i, j + 0.5))/3.0;
+        if (i + j + 1 < NS) {   // (down (i+1, j), (i+1, j+1), (i, j+1))
+          sum += ar*(L(i + 1.0, j + 0.5) + L(i + 0.5, j + 1.0) + L(i + 0.5, j + 0.5))/3.0;
+        }
+      }
+    }
+  }
+  return sum;
+}
+
+// piece f of cell u of g: the affine map from the plane (unit radius) to the cell's index
+// offsets from its node (corners at +-1/2, labelled by the signs of the cell's map g.fr);
+// false if the cell has no map or the piece is degenerate
+KOKKOS_INLINE_FUNCTION
+bool OvIndexMap(const ScOvShell &g, const int u, const int f, double M[6]) {
+  if (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0) {return false;}
+  const int c0 = g.pc(g.ps(u),0);
+  const double cx = g.P(c0,0) + g.S(u,1), cy = g.P(c0,1) + g.S(u,2);
+  double X[3], Y[3], I[3], J[3];
+  int n = 0;
+  for (int e = 0; e < 4 && n < 3; ++e) {
+    const int c = g.pc(f,e);
+    bool dup = false;
+    for (int d = 0; d < e; ++d) {dup = dup || (g.pc(f,d) == c);}
+    if (dup) {continue;}
+    X[n] = g.P(c,0);
+    Y[n] = g.P(c,1);
+    const double dx = X[n] - cx, dy = Y[n] - cy;
+    I[n] = (g.fr(u,0)*dx + g.fr(u,1)*dy >= 0.0) ? 0.5 : -0.5;
+    J[n] = (g.fr(u,2)*dx + g.fr(u,3)*dy >= 0.0) ? 0.5 : -0.5;
+    ++n;
+  }
+  if (n < 3) {return false;}
+  const double a1 = X[1] - X[0], b1 = Y[1] - Y[0], a2 = X[2] - X[0], b2 = Y[2] - Y[0];
+  const double D = a1*b2 - a2*b1;
+  if (!(fabs(D) > 1.0e-14*(a1*a1 + b1*b1 + a2*a2 + b2*b2))) {return false;}
+  // (index = M0 + M1 x + M2 y, M3 + M4 x + M5 y)
+  const double i1 = I[1] - I[0], i2 = I[2] - I[0], j1 = J[1] - J[0], j2 = J[2] - J[0];
+  M[1] = (i1*b2 - i2*b1)/D;
+  M[2] = (a1*i2 - a2*i1)/D;
+  M[0] = I[0] - M[1]*X[0] - M[2]*Y[0];
+  M[4] = (j1*b2 - j2*b1)/D;
+  M[5] = (a1*j2 - a2*j1)/D;
+  M[3] = J[0] - M[4]*X[0] - M[5]*Y[0];
+  return true;
+}
+
+// piece a of the reader gc on its sphere rc: its surface per perp area (its plane through
+// three corners lifted onto the sphere's near side)
+KOKKOS_INLINE_FUNCTION
+double OvSurf(const ScOvShell &g, const int a, const double rc) {
+  double x[3], y[3], z[3];
+  int n = 0;
+  for (int e = 0; e < 4 && n < 3; ++e) {
+    const int c = g.pc(a,e);
+    if (e > 0 && c == g.pc(a,e-1)) {continue;}
+    x[n] = (g.P(c,0) + g.P(c,2))*rc;
+    y[n] = (g.P(c,1) + g.P(c,3))*rc;
+    z[n] = sqrt(fmax(rc*rc - x[n]*x[n] - y[n]*y[n], 0.0));
+    ++n;
+  }
+  const double ax = x[1] - x[0], ay = y[1] - y[0], az = z[1] - z[0];
+  const double bx = x[2] - x[0], by = y[2] - y[0], bz = z[2] - z[0];
+  const double cx = ay*bz - az*by, cy = az*bx - ax*bz, cz = ax*by - ay*bx;
+  return (fabs(cz) > 0.0) ? sqrt(cx*cx + cy*cy + cz*cz)/fabs(cz) : 1.0;
+}
+
 // q cut by the piece c
 template <class T>
 KOKKOS_INLINE_FUNCTION
@@ -156,13 +251,16 @@ struct OvRow {
   int n = 0;
   bool full = false, edge = false;   // too many entries; a cell for ScDd
   T sum = T(0.0);
+  bool sw = false;   // + the entries' reader-surface moments, W(k,3..6)
 
   KOKKOS_INLINE_FUNCTION
-  void Put(const int k, const int u, const Real a, const Real x, const Real y) const {
+  void Put(const int k, const int u, const Real a, const Real x, const Real y,
+           const Real *m = nullptr) const {
     U(k) = u;
     W(k,0) = a;
     W(k,1) = x;
     W(k,2) = y;
+    for (int e = 0; sw && e < 4; ++e) {W(k,3+e) = m ? m[e] : 0.0;}
   }
 
   // cell c of gc on radius rc over g's cells of branch b on radius r, entries t; the
@@ -190,7 +288,13 @@ struct OvRow {
           }
           if (look) {continue;}
           OvMom<T> s = {T(0.0), T(0.0), T(0.0)};
+          // sw: the entry over the reader's surface (perp area times om): its area, index
+          // offsets (by its donor facets' exact maps) and sphere chord
+          const double ox = OvD(o.x), oy = OvD(o.y);
+          double eA = 0.0, eI = 0.0, eJ = 0.0, eL = 0.0;
+          bool eok = true;
           for (int a = gc.ps(c); a < gc.ps(c+1); ++a) {
+            const double om = sw ? OvSurf(gc, a, rc) : 1.0;
             for (int f = g.ps(u); f < g.ps(u+1); ++f) {
               if (OvApart(gc, a, rc, g, f, r)) {continue;}
               OvPoly<T> Y, Z;
@@ -199,6 +303,20 @@ struct OvRow {
               OvClip(Z, Y);
               if (Z.n == 0) {continue;}
               OvAdd(s, Z, 1.0);
+              double M[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+              if (sw) {eok = OvIndexMap(g, u, f, M) && eok;}
+              auto addS = [&](const OvPoly<T> &P, const double sg) {
+                OvMom<T> d = {T(0.0), T(0.0), T(0.0)};
+                OvAdd(d, P, 1.0);
+                const double ad = OvD(d.a);
+                if (ad == 0.0) {return;}
+                const double cx = (ox + OvD(d.x)/ad)/r, cy = (oy + OvD(d.y)/ad)/r;
+                eA += sg*om*ad;
+                eI += sg*om*ad*(M[0] + M[1]*cx + M[2]*cy);
+                eJ += sg*om*ad*(M[3] + M[4]*cx + M[5]*cy);
+                eL += sg*om*OvChordInt(P, ox, oy, rc, ru, t);
+              };
+              if (sw) {addS(Z, 1.0);}
               for (int e = 0; e < n0; ++e) {
                 const int q0 = U(row+e)/2;
                 for (int v = gu.ps(q0); v < gu.ps(q0+1); ++v) {
@@ -207,6 +325,7 @@ struct OvRow {
                   OvPiece(gu, v, ru, o, Y);
                   OvClip(W, Y);
                   OvAdd(s, W, -1.0);
+                  if (sw) {addS(W, -1.0);}
                 }
               }
             }
@@ -231,9 +350,16 @@ struct OvRow {
           int k = row + n++;
           for (; k > row + n0 && U(k-1)/2 > u; --k) {   // (sums by cell)
             U(k) = U(k-1);
-            for (int e = 0; e < 3; ++e) {W(k,e) = W(k-1,e);}
+            for (int e = 0; e < (sw ? 7 : 3); ++e) {W(k,e) = W(k-1,e);}
           }
-          Put(k, 2*u + t, OvD(f), g.fr(u,0)*X + g.fr(u,1)*Y, g.fr(u,2)*X + g.fr(u,3)*Y);
+          // (sw, a cell without a map: the offsets of its linear map at the centroid)
+          const Real fx = g.fr(u,0)*X + g.fr(u,1)*Y, fy = g.fr(u,2)*X + g.fr(u,3)*Y;
+          const bool hs = eA > 0.0, mp = hs && eok;
+          const Real mo[4] = {hs ? eA/OvD(A) : OvD(f),
+                              mp ? eI/eA : ((OvD(f) > 0.0) ? fx/OvD(f) : 0.0),
+                              mp ? eJ/eA : ((OvD(f) > 0.0) ? fy/OvD(f) : 0.0),
+                              hs ? eL/eA : 0.0};
+          Put(k, 2*u + t, OvD(f), fx, fy, mo);
         }
       }
     }
@@ -403,11 +529,13 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
   ScOvFit(so, nw);
   ScOvFit(ls, nw);
   ScOvFit(uo, nw*me);
-  ScOvFit(wo, nw*me, 3);
+  const int wc_ = wc = sw ? 7 : 3;
+  ScOvFit(wo, nw*me, wc_);
   const auto ct_ = ct, so_ = so, ls_ = ls, ka_ = ka, st_ = st0, pos_ = pos;
   const auto uo_ = uo;
   const auto wo_ = wo;
   const double rim_ = rim;
+  const bool sw_ = sw;
   const auto lm_ = lm;
   // ct: a row's entries, or -1: to be made with ScDd, -2: too long, -3: a donor is not at
   // hand
@@ -418,6 +546,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     ct_(y) = 0;
     if (c < 0 || gc.br(c) != p) {return;}
     OvRow<double> r{uo_, wo_, y*me, me};
+    r.sw = sw_;
     ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr), rim_) ?
              OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v) : -1;
   }, Kokkos::Max<Real>(c1));
@@ -433,6 +562,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     KOKKOS_LAMBDA(const int l, Real &v) {
       const int y = ls_(l), x = x0 + y;
       OvRow<ScDd> r{uo_, wo_, y*me, me};
+      r.sw = sw_;
       r.Make(gc, gu, rd(x % nr), p, lm_(x/nr), rim_);
       ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v);
     }, Kokkos::Max<Real>(c2));
@@ -461,7 +591,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
                                static_cast<int64_t>(ne > 0 ? 0.0 : 2.3*fill*nk*nc1));
     const int m1 = static_cast<int>(std::min<int64_t>(m, (int64_t{1} << 31) - 1));
     Kokkos::resize(Kokkos::WithoutInitializing, of0, m1);
-    Kokkos::resize(Kokkos::WithoutInitializing, w0, m1, 3);
+    Kokkos::resize(Kokkos::WithoutInitializing, w0, m1, wc_);
   }
   const int e0 = static_cast<int>(ne);
   const auto of_ = of0;
@@ -475,7 +605,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     pos_(c) = s;
     for (int e = 0; e < ct_(y); ++e) {
       of_(s+e) = uo_(y*me + e);
-      for (int z = 0; z < 3; ++z) {w_(s+e,z) = wo_(y*me + e,z);}
+      for (int z = 0; z < wc_; ++z) {w_(s+e,z) = wo_(y*me + e,z);}
     }
   });
   ne += sum;
@@ -565,12 +695,13 @@ void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real
   KOKKOS_LAMBDA(const int c) {
     for (int e = st_(c); e < st_(c+1); ++e) {ofn(e) = id(of_(pos_(c) + e - st_(c)));}
   });
-  w = DvceArray2D<Real>("vet_ov_w", std::max(ne_, 1), 3);
+  const int wc_ = wc;
+  w = DvceArray2D<Real>("vet_ov_w", std::max(ne_, 1), wc_);
   auto wn = w;
   Kokkos::parallel_for("vet_ov_order_w", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
   KOKKOS_LAMBDA(const int c) {
     for (int e = st_(c); e < st_(c+1); ++e) {
-      for (int z = 0; z < 3; ++z) {wn(e,z) = w_(pos_(c) + e - st_(c),z);}
+      for (int z = 0; z < wc_; ++z) {wn(e,z) = w_(pos_(c) + e - st_(c),z);}
     }
   });
   dl = DvceArray1D<int64_t>("vet_ov_dl", std::max(tot, 1));

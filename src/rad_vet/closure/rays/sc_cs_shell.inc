@@ -127,7 +127,10 @@
             const bool noc = ovf && ivu < 0.0;
             if (ovf) {
               const int nk = ke - ks + 1, nj = je - js + 1;
-              const Real xn = ovk_.Foot(((m*nk + k - ks)*nj + j - js)*n + d, m, i);
+              const int cc0 = ((m*nk + k - ks)*nj + j - js)*n + d;
+              const Real xn = (fsw_ && !inw) ?
+                              ovk_.FootSurf(cc0, m, i, ch0, s0, cx1v(m,i-1), ds) :
+                              ovk_.Foot(cc0, m, i);
               dvo = xn - ScPos(ivu);
               if (dvo < 0.0) {rso = xn/ivu;}
               for (int e = 0; e < st.n; ++e) {ok[e] = ok[e] || noc;}

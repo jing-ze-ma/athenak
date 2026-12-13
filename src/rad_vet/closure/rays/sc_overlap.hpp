@@ -144,9 +144,11 @@ void ScOvSlope(const Real v[5], const bool on, Real &sj, Real &sk, const Real gj
 //! block m: the rows at the shell list's code + na(m,i,0..1), times cf(m,i,0..1)
 struct ScOvK {
   DvceArray1D<int> st, of;   // of: the entry's donor
-  DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments; (donor, 0..2): I, slopes
+  DvceArray2D<Real> w, q;    // (entry, 0..2): area, moments (3..6: FootSurf); (donor,
+                             // 0..2): I, slopes
   DvceArray3D<int> na;
   DvceArray3D<Real> cf;
+  int n0 = 0;                // donors below n0: the shell before's; the rest turned light
   // (CUDA: the table is read once per sweep and is larger than L2, so its loads are
   // streaming, evict-first: they leave the band, donors and planes in L2; same values)
   template <typename T>
@@ -174,6 +176,45 @@ struct ScOvK {
     Real x = cf(m,i,0)*Sum(c0 + na(m,i,0));
     if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1));}
     return ScPos(x);   // (a sum of terms >= 0 up to the last bit)
+  }
+  // the row's turned light share
+  KOKKOS_INLINE_FUNCTION
+  Real TurnedW(const int c0, const int m, const int i) const {
+    Real x = 0.0;
+    for (int t = 0; t < 2; ++t) {
+      if (t == 1 && cf(m,i,1) == 0.0) {break;}
+      const int c = c0 + na(m,i,t);
+      for (int e = st(c); e < st(c+1); ++e) {
+        if (of(e) >= n0) {x += cf(m,i,t)*w(e,0);}
+      }
+    }
+    return x;
+  }
+  // a mixed row (direct and turned donors: the grazing readers, mu ~ sqrt(h)): any mean
+  // over the reader's perp area puts it at the perp centroid, h^2/mu ~ h^1.5 off its node
+  // (order <= 1.5).  Each entry instead with its reader-surface moments (w(e,3) share,
+  // w(e,4..5) mean index offsets by its donor facets' exact maps, w(e,6) mean sphere
+  // chord in units of the lower radius rl): its donor's value carried over its own chord
+  // less the node's ds, in the reader cell's chi and S; the row by its surface.  Others:
+  // Foot
+  KOKKOS_INLINE_FUNCTION
+  Real FootSurf(const int c0, const int m, const int i, const Real chs, const Real ss,
+                const Real rl, const Real dsn) const {
+    const Real wt = TurnedW(c0, m, i);
+    if (!(wt > 1.0e-9 && wt < 1.0 - 1.0e-9)) {return Foot(c0, m, i);}
+    Real x = 0.0, sw = 0.0;
+    for (int t = 0; t < 2; ++t) {
+      if (t == 1 && cf(m,i,1) == 0.0) {break;}
+      const int c = c0 + na(m,i,t);
+      for (int e = st(c); e < st(c+1); ++e) {
+        const int o = of(e);
+        const Real a = w(e,3), v = q(o,0) + w(e,4)*q(o,1) + w(e,5)*q(o,2);
+        const Real f = 1.0 - exp(-fmax(chs*(rl*w(e,6) - dsn), -1.0));
+        x += cf(m,i,t)*a*fmax(v + f*(ss - v), 0.0);
+        sw += cf(m,i,t)*a;
+      }
+    }
+    return ScPos((sw > 0.0) ? x/sw : 0.0);
   }
 };
 
@@ -218,6 +259,8 @@ struct ScOverlap {
   std::vector<double> lam;                // the tables' ratios, upper over lower radius
   double lmx = 1.0;                       // the shells' largest ratio
   bool lat = false;                       // the ratios: a lattice, not the shells' own
+  double hsf = 1.0;                       // the lattice's step times this
+  bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   std::vector<char> use;                  // (level along x1, table): read by a shell
   DvceArray3D<int> na[2];                 // ScOvK's
   DvceArray3D<Real> cf[2];
@@ -254,7 +297,7 @@ struct ScOverlap {
   void Ratios(const std::vector<double> &r, const std::vector<int> &lev, const int n1,
               const int is, const int n1t, const double dth, const std::vector<int> &lf,
               const std::vector<int> &sh, const int nc);
-  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p]};}
+  ScOvK Get(const int p) const {return {st[p], of[p], w[p], q, na[p], cf[p], nd[p][0]};}
 };
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_OVERLAP_HPP_

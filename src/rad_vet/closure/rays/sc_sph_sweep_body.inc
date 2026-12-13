@@ -520,8 +520,10 @@
                 return (dvo < 0.0) ? v*rso : ((noc ? 0.0 : v) + dvo);
               };
               if (ovf) {
-                const Real xn = ovk_.Foot(((m*nx3b + k - ks)*nx2b + j - js)*n + d, m,
-                                          i);
+                const int cq0 = ((m*nx3b + k - ks)*nx2b + j - js)*n + d;
+                const Real xn = (fsw_ && !inw) ?
+                                ovk_.FootSurf(cq0, m, i, ch0, s0, cx1v(m,i-1), ds) :
+                                ovk_.Foot(cq0, m, i);
                 dvo = xn - ScPos(ivu);
                 if (dvo < 0.0) {rso = xn/ivu;}
                 for (int q = 0; q < 4; ++q) {ok[q] = ok[q] || noc;}

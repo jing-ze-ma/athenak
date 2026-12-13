@@ -679,6 +679,9 @@ class RadiationVet {
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
   Real cln_rcut_r = 0.003;
+  // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
+  // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
+  bool cln_foot_surf = true;
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true);

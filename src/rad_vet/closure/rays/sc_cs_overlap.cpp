@@ -413,6 +413,10 @@ void RadiationVet::ScCsOvTable() {
   T.alpha = g_vgd_tab_alpha;
   const bool say = (global_variable::my_rank == 0) && (vgd_ov_n++ == 0);
   T.check = (cln_verbose > 1);
+  // mixed_foot_surface: the mixed rows' surface moments (ScOvK::FootSurf), the ratio
+  // lattice 4x finer (a blend of two tables costs the moments' order ~.3)
+  T.sw = cln_foot_surf;
+  T.hsf = T.sw ? 0.25 : 1.0;
   // (several MeshBlocks along x1: the radii of every level, each block's rows its own,
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable;
   // a layered mesh: one shell per row lf, a table per 2:1 interface, Layers, whose
@@ -477,7 +481,10 @@ void RadiationVet::ScCsOvTable() {
   const int nx = (nq > 0) ? 6*nb : nb;   // (across an interface: nb + 5 position + child)
   ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
   DvceArray1D<int> rd("vet_cs_rd", nkj), mp("vet_cs_mp", ng), mi("vet_cs_mi", ng);
-  for (int p = 0; p < 2; ++p) {tab[p].Tables(ka, la);}
+  for (int p = 0; p < 2; ++p) {
+    tab[p].Tables(ka, la);
+    tab[p].sw = T.sw;
+  }
   std::vector<ScOvShell> gs(nlf);
   for (int d = 0; d < n; ++d) {
     const Real v[3] = {dh(d,0), dh(d,1), dh(d,2)};
