@@ -391,7 +391,7 @@ def t_mpi_ranks(c):
     A collective that only one rank calls hangs (the run is stopped)."""
     fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'rad_vet/floorcap_lz_spin': 'true',
                         'rad_vet/floorcap_report': 1, 'rad_vet/verbose': 2,
-                        'rad_vet/update_floor_diag': 8, 'hydro/floor_audit': 1,
+                        'hydro/floor_audit': 1,
                         'time/nlim': 6})
     sp = {'mesh/nx3': 16, 'meshblock/nx3': 8, 'mesh/nghost': 3}
     pay = {'hydro/eos': 'general', 'units/length_cgs': 1.0, 'units/mass_cgs': 1.0,

@@ -250,7 +250,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    Kokkos::realloc(fcap_cnt, 6);
+    Kokkos::realloc(fcap_cnt, 4);
     if (global_variable::my_rank == 0 && fcap_rho > 0.0) {
       std::cout << "<rad_vet> floorcap: rho < " << fcap_rho << ": |v| <= " << fcap_v
                 << " (0 = no cap), T <= T_rad, clipped KE -> E_rad" << std::endl;

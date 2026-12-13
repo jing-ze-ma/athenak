@@ -275,11 +275,6 @@ void RadiationVet::WriteBack() {
     RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > 0");
   }
   const Real pgf = 1.0e-3, efl = e_floor;
-  // update_floor_diag N: the first N floored cells of each write-back, their terms
-  const int fdn = cln_wbfdg;
-  DvceArray1D<Real> fdc;
-  if (fdn > 0) fdc = DvceArray1D<Real>("cln_wbfdc", 1);
-  const int fcy = pmy_pack->pmesh->ncycle, fts = t2_solve;
   auto pc_ = pos_cnt_d;
   auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
   // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
@@ -325,8 +320,8 @@ void RadiationVet::WriteBack() {
   // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
   // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
   // (dbg_inf: once, in the first stage-1 write-back of that cycle)
-  const bool dinf = (cln_dbginf == fcy) && t2_solve == VET_T2S_STAGE1 &&
-                    global_variable::my_rank == 0;
+  const bool dinf = (cln_dbginf == pmy_pack->pmesh->ncycle) &&
+                    t2_solve == VET_T2S_STAGE1 && global_variable::my_rank == 0;
   if (dinf) cln_dbginf = -1;
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
@@ -360,7 +355,6 @@ void RadiationVet::WriteBack() {
     }
     Real dm[3] = {0.0, 0.0, 0.0}, dh[3] = {0.0, 0.0, 0.0};
     Real den = 0.0, wsl = 0.0;
-    Real dg[5] = {0.0, 0.0, 0.0, 0.0, 0.0};   // update_floor_diag: eg wk wp dw rd
     if (feedback) {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
@@ -519,7 +513,6 @@ void RadiationVet::WriteBack() {
           Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
           SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, (rdl - rd)*CellVolume(x, m, k, j, i));
         }
-        if (fdn > 0) {dg[0] = eg; dg[1] = wk; dg[2] = wp; dg[3] = dw; dg[4] = rd;}
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
           const Real q = x.w(m,CLW_Q,k,j,i);
           wfp(m,3,k,j,i) = e + q - efl -
@@ -603,14 +596,6 @@ void RadiationVet::WriteBack() {
         SlotAdd(psl, VET_POS_FLR_DE, m, k, j, i, take*vol);
       }
       pfd(m,k,j,i) += (efl - e - take)*vol;
-      if (fdn > 0 && Kokkos::atomic_fetch_add(&fdc(0), 1.0) < fdn) {
-        printf("CLEAN WBFDIAG cycle %d t2s %d m %d kji %d %d %d rho %.4e T %.4e EO %.4e "
-               "X %.4e E %.4e Q %.4e EI %.4e eg %.4e wk %.4e wp %.4e dw %.4e "
-               "rd %.4e den %.4e take %.4e dm %.4e %.4e %.4e vol %.4e\n", fcy, fts, m, k,
-               j, i, uh(m,IDN,k,j,i), x.w(m,CLW_T,k,j,i), x.w(m,CLW_EO,k,j,i),
-               x.w(m,CLW_X,k,j,i), e, x.w(m,CLW_Q,k,j,i), x.w(m,CLW_EI,k,j,i), dg[0],
-               dg[1], dg[2], dg[3], dg[4], den, take, dm[0], dm[1], dm[2], vol);
-      }
       e = efl;
       Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
     }

@@ -99,7 +99,7 @@ class RadiationVet {
   int fcap_report = 0;
   bool fcap_lz = false;     // floorcap_lz: the velocity cap keeps the L_z momentum
   bool fcap_spin = false;   // floorcap_lz_spin: its L_z X the dense gas's dOmega = X/I
-  DualArray1D<Real> fcap_cnt;   // removed: 0 n_v, 1 n_t, 2 dKE, 3 dEint, 4 |dp|V, 5 dL_zV
+  DualArray1D<Real> fcap_cnt;   // removed: 0 n_v, 1 dKE, 2 |dp|V, 3 dL_zV
   void FloorGasCap();
   void FloorEkinBook(const DvceArray5D<Real> &ekd);   // (floor_from_ekin, write-back)
 
@@ -682,9 +682,7 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
-  int cln_wbfdg = 0;            // update_floor_diag (diagnostic)
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
-  int cln_dbgnan = -1;          // dbg_nan (test): the cycle of the opacity's NaN T
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)

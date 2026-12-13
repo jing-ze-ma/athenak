@@ -345,7 +345,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/nda_one", "-false"}, {"rad_vet/face_average", "-depth"},
     {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"},
     {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"},
-    {"rad_vet/flux_balance_lat", "-true"}, {"rad_vet/closure_c1_line", "-true"}};
+    {"rad_vet/flux_balance_lat", "-true"}, {"rad_vet/closure_c1_line", "-true"},
+    {"rad_vet/update_floor_diag", "x"}, {"rad_vet/dbg_nan", "x"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -583,16 +584,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_lzro && pin->DoesParameterExist("rad_vet", "lz_ledger_rbt")) {
       std::istringstream is(pin->GetString("rad_vet", "lz_ledger_rbt"));
       is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf >> cln_lzi[0] >> cln_lzi[1] >> cln_lzif;
-    }
-    // update_floor_diag N (read when named): prints the terms of the first N cells of
-    // each write-back whose E the floor raises (CLEAN WBFDIAG)
-    if (pin->DoesParameterExist("rad_vet","update_floor_diag")) {
-      cln_wbfdg = pin->GetInteger("rad_vet","update_floor_diag");
-    }
-    // dbg_nan C (read when named): the opacity task of cycle C reads the table at a NaN T
-    // in each MeshBlock's first cell (tests the FATAL of a non-finite read)
-    if (pin->DoesParameterExist("rad_vet","dbg_nan")) {
-      cln_dbgnan = pin->GetInteger("rad_vet","dbg_nan");
     }
     // dbg_inf C (read when named): the first stage-1 write-back of cycle C gives rank
     // 0's first active cell a non-finite E iterate (tests the non-finite rejection)

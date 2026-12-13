@@ -109,11 +109,11 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
 //! \brief caps |v| of near-floor gas (rho < fcap_rho) after the implicit solve, on the
 //! conserved state of the active cells (FluidRefresh follows): fast floor pockets would
 //! else set the CFL dt.  No T cap: the implicit exchange holds T_gas at its own
-//! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell (n_t
-//! stays 0).  The clipped kinetic energy goes to E_rad (energy conserved per cell);
-//! momentum is removed. floorcap_lz_spin: the whole velocity is capped and the
-//! L_z X it removes goes to the gas at or above floorcap_rho as one rigid rotation
-//! dOmega = X/I, I = sum rho V R^2 (SumCells), its KE paid from E_rad: L_z and E exact.
+//! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell.  The
+//! clipped kinetic energy goes to E_rad (energy conserved per cell); momentum is removed.
+//! floorcap_lz_spin: the whole velocity is capped and the L_z X it removes goes to the gas
+//! at or above floorcap_rho as one rigid rotation dOmega = X/I, I = sum rho V R^2
+//! (SumCells), its KE paid from E_rad: L_z and E exact.
 
 void RadiationVet::FloorGasCap() {
   if (!fl_on) return;
@@ -166,7 +166,7 @@ void RadiationVet::FloorGasCap() {
     }
     if (lx != 0.0) dom = lx/li;
   }
-  auto sl = SlotScratch("cln_csl", 6);
+  auto sl = SlotScratch("cln_csl", 4);
   par_for("vet_floorcap", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real dd = uh(m,IDN,k,j,i);
@@ -188,7 +188,7 @@ void RadiationVet::FloorGasCap() {
       uh(m,IM1,k,j,i) = q[0]; uh(m,IM2,k,j,i) = q[1]; uh(m,IM3,k,j,i) = q[2];
       uh(m,IEN,k,j,i) += dk;
       u0_(m,VET_E,k,j,i) -= dk;
-      SlotAdd(sl, 5, m, k, j, i, -w*r*wv);
+      SlotAdd(sl, 3, m, k, j, i, -w*r*wv);
       return;
     }
     const Real ekin = 0.5*msq/dd;
@@ -199,7 +199,7 @@ void RadiationVet::FloorGasCap() {
       Real fs;
       const Real ek = EkinScale(ekin, 0.5*pf*pf/dd, 0.5*vc*vc*dd, fs);
       const Real dke = ekin - ek;
-      SlotAdd(sl, 4, m, k, j, i, (1.0 - fs)*sqrt(fmax(msq - pf*pf, 0.0))*wv);
+      SlotAdd(sl, 2, m, k, j, i, (1.0 - fs)*sqrt(fmax(msq - pf*pf, 0.0))*wv);
       m1 = fs*(m1 - pf*f[0]) + pf*f[0];
       m2 = fs*(m2 - pf*f[1]) + pf*f[1];
       m3 = fs*(m3 - pf*f[2]) + pf*f[2];
@@ -207,41 +207,40 @@ void RadiationVet::FloorGasCap() {
       etot -= dke;
       erad += dke;
       SlotAdd(sl, 0, m, k, j, i, 1.0);
-      SlotAdd(sl, 2, m, k, j, i, dke*wv);
+      SlotAdd(sl, 1, m, k, j, i, dke*wv);
     } else if (vc > 0.0 && msq > SQR(vc*dd)) {
       const Real fs = vc*dd/sqrt(msq);
       const Real dke = (1.0 - fs*fs)*ekin;
       // book the removed momentum |dp| V and its L_z
       Real p[3] = {m1, m2, m3};
       GasMomentum(x, uh, m, k, j, i, p);
-      SlotAdd(sl, 4, m, k, j, i, (1.0 - fs)*sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2])*wv);
-      SlotAdd(sl, 5, m, k, j, i, (1.0 - fs)*LzArm(x, m, k, j, i)*p[2]*wv);
+      SlotAdd(sl, 2, m, k, j, i, (1.0 - fs)*sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2])*wv);
+      SlotAdd(sl, 3, m, k, j, i, (1.0 - fs)*LzArm(x, m, k, j, i)*p[2]*wv);
       m1 *= fs; m2 *= fs; m3 *= fs;
       uh(m,IM1,k,j,i) = m1; uh(m,IM2,k,j,i) = m2; uh(m,IM3,k,j,i) = m3;
       etot -= dke;
       erad += dke;
       SlotAdd(sl, 0, m, k, j, i, 1.0);
-      SlotAdd(sl, 2, m, k, j, i, dke*wv);
+      SlotAdd(sl, 1, m, k, j, i, dke*wv);
     }
     uh(m,IEN,k,j,i) = etot;
     u0_(m,VET_E,k,j,i) = erad;
   });
-  SlotSum(sl, cnt_.d_view, 6);
+  SlotSum(sl, cnt_.d_view, 4);
   const int rep = fcap_report;
   const int cyc = pmy_pack->pmesh->ncycle;
   if (rep > 0 && (cyc % rep) == 0) {
     fcap_cnt.modify_device();
     fcap_cnt.sync_host();
-    Real c[6];
-    for (int n = 0; n < 6; ++n) c[n] = fcap_cnt.h_view(n);
+    Real c[4];
+    for (int n = 0; n < 4; ++n) c[n] = fcap_cnt.h_view(n);
 #if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, c, 6, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, c, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> floorcap cycle " << cyc << " (cumulative, all calls): n_v "
-                << c[0] << " n_t " << c[1] << " dKE " << c[2] << " dEint " << c[3]
-                << " (erg, to E_rad)"
-                << " momentum removed |dp| " << c[4] << " dL_z " << c[5] << std::endl;
+                << c[0] << " dKE " << c[1] << " (erg, to E_rad)"
+                << " momentum removed |dp| " << c[2] << " dL_z " << c[3] << std::endl;
     }
   }
 }
