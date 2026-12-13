@@ -35,7 +35,8 @@ namespace radvet {
 //! \brief <rad_vet>/steady_init = steady (fresh start, at the first dt): relaxes the
 //! initial radiation to the initial matter and sources.
 //! The gas is frozen (no hydro, no feedback) and backward-Euler radiation steps of
-//! steady_dtfac x dt are taken until max(|dE|, |dF|/c) < steady_tol max E; as
+//! steady_dtfac x dt (10x more after each pass that halves the change less) are taken
+//! until max(|dE|, |dF|/c) < steady_tol max E; as
 //! dt -> infinity the fixed point is the scheme's own steady solution (closure included).
 //! A failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.  The
 //! passes then go on at the run's dt, to the tolerance or until the change contracts by
@@ -181,6 +182,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
     if (cv && (!lad || fac >= cln_steady_dtfac)) big = false;
     if (lad) fac = fmin(10.0*fac, cln_steady_dtfac);
+    // a pass that halves the change less: the pseudo step is short of the slowest
+    // relaxation (opaque columns), so it grows 10x (dt -> infinity: the fixed point)
+    if (!lad && big && n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
     ok = ok || !big;
     dp = d;
   }
