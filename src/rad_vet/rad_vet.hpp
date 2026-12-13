@@ -929,7 +929,6 @@ class RadiationVet {
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
   bool vgd_rot_auto = false;   // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first dt
-  bool vgd_rot_unc = false;    // unnamed default: from the uncapped first CFL dt
   Real vgd_rot_auto_fac = 20.0;
   ParameterInput *pin_rot_ = nullptr;
   double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)

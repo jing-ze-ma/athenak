@@ -125,12 +125,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vray_rat_keys += std::string(" mesh/") + rk + " = " + pin->GetString("mesh", rk);
       }
     }
-    // default on spherical polar: a fixed set (vet_gd_rotate_dt = 0)
-    if (vgd_on && ppack->pmesh->use_spherical_polar &&
-        !pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt")) {
-      pin->GetOrAddString("rad_vet","vet_gd_rotate_dt","0");
-      recipe::Log("<rad_vet>/vet_gd_rotate_dt = 0 (default on spherical polar)");
-    }
     // default set when no set key is named: 3-D spherical polar the staggered GL 7 x 18
     // (126 directions); 2-D axisymmetric with a phi extent below 2 pi the staggered GL
     // 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent (fatal if none); else
@@ -199,10 +193,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
     // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (20 x the first
-    // step's dt, recorded) on a physical-time clock; default auto on a vet_gd run
-    // naming no vet_gd_rotate_dt. A rotating set: the ring, live with the cross-fade
-    // (each build sweeps the current and the next set, fused where ScXffOk allows), and
-    // the EMA closure (RotAvgParse)
+    // step's dt, recorded) on a physical-time clock; default 0, a fixed set. A rotating
+    // set: the ring, live with the cross-fade (each build sweeps the current and the
+    // next set, fused where ScXffOk allows), and the EMA closure (RotAvgParse)
     VetRotInit(pin);   // shared with vet_sc (rays/sc_directions.cpp)
     RotAvgParse(pin);
     // the cubed sphere with clean_rays = sc: vet_gd's own sweep (intensities to cln_fvi)

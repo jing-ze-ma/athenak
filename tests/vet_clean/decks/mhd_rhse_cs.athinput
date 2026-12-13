@@ -46,7 +46,6 @@ fofc = true
 
 <rad_vet>
 c_light = 40.0
-vet_gd_rotate_dt = 0
 vet_gd_gl_nmu = 10
 e_floor = 1.0e-30
 kappa_s = 500.0

@@ -44,7 +44,6 @@ e_floor = 1.0e-30
 kappa_p = 0.10000000000000001
 arad = 0.99999899999999997
 implicit_cfl = 3.9270160713661184
-vet_gd_rotate_dt = 0
 vet_x1_ptol = 1e-14
 vet_x1_npass = 134
 

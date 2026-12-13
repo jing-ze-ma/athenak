@@ -131,12 +131,13 @@ repeats rays and moments to convergence; in a run the rays take one time step pe
 
 **Rotating rays.** A fixed set of directions leaves ray effects: light from a hot spot or a
 compact source travels only along the directions of the set, and the closure carries that
-pattern. On the cubed sphere the set is rotated every `vet_gd_rotate_dt` of physical time
+pattern. A run may rotate the set every `vet_gd_rotate_dt` of physical time
 (`auto` = 20 times the first time step), and the closure is an exponential moving average over
 the rotated sets (N = 128, on the live ray ring), so the pattern averages out instead of being frozen
 into the solution. On the curved meshes a static envelope keeps its closure and its
-equilibrium across a turn (section 2, well balance). Spherical-polar wedges use a fixed set
-(`vet_gd_rotate_dt = 0`, the default there); the RSG and HG runs rotate.
+equilibrium across a turn (section 2, well balance). The default is a fixed set
+(`vet_gd_rotate_dt = 0`) on every mesh; the RSG and HG runs on the cubed sphere name a
+rotation.
 
 **Layout: cell moments, half-range face fluxes.** $E$ and the flux vector $\mathbf F$ live
 at cell centres. Each face carries one energy flux, written in $E$; with the weight $w$ of

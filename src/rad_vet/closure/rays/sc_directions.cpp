@@ -313,27 +313,23 @@ void RadiationVet::ScBuildSet(std::vector<double> &d) const {
 
 void RadiationVet::VetRotInit(ParameterInput *pin) {
   {
-    const bool rdt_named = pin->DoesParameterExist("rad_vet","vet_gd_rotate_dt");
     // vet_sc rotates on the same clock with the same keys, unless its set is pinned
     // by boundary beams (implicit_beam_n)
     const bool sc_pin = vet_sc &&
         (pin->DoesParameterExist("rad_vet","implicit_beam_n") &&
          pin->GetInteger("rad_vet","implicit_beam_n") > 0);
-    // a pinned vet_sc set gets no default rotation and a named one is fatal (the beams
-    // are injected along fixed rays of the set)
+    // a rotating pinned vet_sc set is fatal (the beams are injected along fixed rays of
+    // the set); default on every mesh: a fixed set (0; USER 12-13)
     const bool rot_cl = vgd_on || vet_sc;
     bool rot_phys = false;
-    if (rot_cl && rdt_named) {
-      const std::string rv = pin->GetString("rad_vet","vet_gd_rotate_dt");
+    if (rot_cl) {
+      const std::string rv = pin->GetOrAddString("rad_vet","vet_gd_rotate_dt","0");
       if (rv.compare("auto") == 0) {
         vgd_rot_auto = true;
       } else {
         vgd_rot_dt = pin->GetReal("rad_vet","vet_gd_rotate_dt");
       }
       rot_phys = vgd_rot_auto || (vgd_rot_dt > 0.0);
-    } else if (vgd_on || (vet_sc && !sc_pin)) {
-      vgd_rot_auto = vgd_rot_unc = true;
-      rot_phys = true;
     }
     if (rot_phys && vet_sc && sc_pin) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -477,14 +473,12 @@ Real RadiationVet::RotAlignDt(const Real time, const Real dt) {
   // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first global dt, recorded as a
   // number (restarts keep it)
   if (vgd_rot_auto && !(vgd_rot_dt > 0.0) && dt > 0.0) {
-    vgd_rot_dt = vgd_rot_auto_fac*(vgd_rot_unc ? pmy_pack->pmesh->dt_uncapped : dt);
+    vgd_rot_dt = vgd_rot_auto_fac*dt;
     vgd_rot_auto = false;
     if (pin_rot_ != nullptr) {pin_rot_->SetReal("rad_vet","vet_gd_rotate_dt",vgd_rot_dt);}
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd_rotate_dt = auto: " << vgd_rot_auto_fac
-                << " x the first "
-                << (vgd_rot_unc ? "CFL dt (no dt_fixed / dt_retry cap) " : "dt ")
-                << (vgd_rot_unc ? pmy_pack->pmesh->dt_uncapped : dt) << " = "
+                << " x the first dt " << dt << " = "
                 << ParameterInput::RealToString(vgd_rot_dt)
                 << " (recorded)" << std::endl;
     }

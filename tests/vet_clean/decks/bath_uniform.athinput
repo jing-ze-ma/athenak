@@ -44,7 +44,6 @@ kappa_s = 0.01
 arad = 1.0
 implicit_cfl = 20.0
 gas_feedback = false
-vet_gd_rotate_dt = 0
 implicit_bc_x1min = marshak
 implicit_bc_x1max = marshak
 implicit_ebath_x1min = 1.0

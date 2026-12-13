@@ -62,7 +62,6 @@ implicit_cfl = 226.875
 implicit_bc_x1min = reflect
 implicit_bc_x1max = reflect
 implicit_ebath_x1max = 4.5399929762484854e-05
-vet_gd_rotate_dt = 0
 
 <problem>
 pgen_name = rad_vet_beam
