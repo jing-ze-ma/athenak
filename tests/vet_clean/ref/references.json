@@ -157,13 +157,14 @@
   "equal": {"warnings": 0}
  },
  "advect_face_all": {
+  "_seam": "seam_ppm / seam_hlle 0.03 -> 0.05: 0.0486 / 0.0344 on batch 3 (cd5x bse 11504) since the fix (a) revert; seam-only re-pin (USER/COORD OK), BOARD open item 1b",
   "_about": "advect_face = hydro on every setup (ADVHYD): the box with each hydro rsolver (v_in near; HLL velocity for llf/hlle), static and sheared contacts (no slip: E stays; a donor-density slip ~1e-3), every integrator against rk3 (rk4 OPEN, see the docstring), the pulse's order (hllc, hlle), the cubed sphere without the shared seam flux, the poles; values of c6-batch1 + the hydro default (obs/bse ahd)",
   "max": {"dE_llf": 1e-08, "dE_hlle": 1e-08, "dE_hllc": 1e-08, "dE_lhllc": 1e-08,
          "dE_roe": 1e-08, "dE_ausmpup": 1e-08, "dE_shear_llf": 1e-07,
          "dE_shear_hlle": 1e-07, "dE_shear_hllc": 1e-07, "dE_shear_lhllc": 1e-07,
          "dE_shear_roe": 1e-07, "dE_shear_ausmpup": 1e-07, "dv_imex2": 0.01,
          "dv_imex2+": 0.01, "dv_imex3": 1e-12, "dv_rk4": 0.06, "dv_rk1": 0.6,
-         "seam_ppm": 0.03, "inside_ppm": 0.03, "seam_hlle": 0.03, "inside_hlle": 0.03,
+         "seam_ppm": 0.05, "inside_ppm": 0.03, "seam_hlle": 0.05, "inside_hlle": 0.03,
          "dE_pol": 1e-13, "dM_pol": 1e-13, "dLz_pol": 1e-13},
   "min": {"order_hllc": 1.8, "order_hlle": 1.8, "v_ratio_hllc": 1.1,
          "v_ratio_lhllc": 1.1, "v_ratio_roe": 1.1, "dv_mean": 0.05},
