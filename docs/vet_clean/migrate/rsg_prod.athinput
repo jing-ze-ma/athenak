@@ -1,0 +1,427 @@
+# migrated from cprod/rows/decks (rsg.in) for code e40626b7c (branch c6-int2)
+# by Claude Opus 5.5 for Jing-Ze Ma; see MIGRATION.md (removed keys dropped)
+# PRODC dumpdeck.py from rsg.02065.rst: every key named; run-state lines dropped
+
+<comment>
+rsgg25-1019 (worker RSGG25, USER 2026-10-19 "rsg g25 ... our own ic with our eos and our mesa opacity table ... resolution higher                                        = rsgg25-1019 (worker RSGG25, USER 2026-10-19 "rsg g25 ... our own ic with our eos and our mesa opacity table ... resolution higher     
+than arepo"; USER N                                                                                                                                                      = 128 go): RSG g25 = MESA r15140 golden25 profile438 (Orion m22_p438.data; M 20.54 Msun, L 1.79e5 Lsun,                                 
+R_ph 843.8 Rsun, Teff 4088 K, X 0.6538 Z 0.0198) on the He giant 14p5M PRODUCTION method (/raven/ptmp/jinma/hg145_prod_1018/decks/hg145_prod.athinput), cs full sphere N = 128,                                                                                                                                  
+r 0.03-3 R_ph (x1min in the radiative zone below the CZ base 0.0494 R_ph), 591 radial cells. IC tools/ic_star mode mesa +                                                = r 0.03-3 R_ph (x1min in the radiative zone below the CZ base 0.0494 R_ph), 591 radial cells. IC tools/ic_star mode mesa +             
+mesa_kap (gs98/lowT_fa05_gs98 X 0.654 Zbase 0.02 everywhere in the domain) + anchor mass. See /raven/ptmp/jinma/rsg_g25_1019/NOTE.md.                                    = mesa_kap (gs98/lowT_fa05_gs98 X 0.654 Zbase 0.02 everywhere in the domain) + anchor mass. See /raven/ptmp/jinma/rsg_g25_1019/NOTE.md. 
+The He giant <comment> text below is HISTORY of the template.                                                                                                            = The He giant <comment> text below is HISTORY of the template.                                                                         
+hegiant-1013 FIN3 PRODUCTION (HG, user 2026-10-13): this He giant (MESA r15140 M2pt754_Porb100 profile29 from S. Wu,                                                     = hegiant-1013 FIN3 PRODUCTION (HG, user 2026-10-13): this He giant (MESA r15140 M2pt754_Porb100 profile29 from S. Wu,                  
+IC column ic_giant_own.txt md5 ddc72692) on the FIN3 production method                                                                                                   = the AG Car E1 FINAL <rad_m1> block                                                                                                    
+(dic-prod-1013 dad00933) and the E1 IC/BC/floor recipe; every changed line is tagged hegiant-1013.                                                                       = (dic-prod-1013 dad00933) and the E1 IC/BC/floor recipe; every changed line is tagged hegiant-1013.                                    
+Old method text below is HISTORY (10-09 deck).                                                                                                                           = Old method text below is HISTORY (10-09 deck).                                                                                        
+problem                                                                                                                                                                  = He GIANT envelope before core collapse (MESA r15140 M2pt754_Porb100 profile29, Wu grid: M 2.556 Msun,                                 
+L_ph 1.62e4 Lsun, R_ph 61.78 Rsun, Teff 8.28 kK), FOLLOW THE EXPANSION. he_star_m1 on branch hegiant-1006:                                                               = L_ph 1.62e4 Lsun, R_ph 61.78 Rsun, Teff 8.28 kK), FOLLOW THE EXPANSION. he_star_m1 on branch hegiant-1006:                            
+he_gm_column (enclosed-mass gravity of the IC column, static), he_base_heat (wall in the CZ: the                                                                         = he_gm_column (enclosed-mass gravity of the IC column, static), he_base_heat (wall in the CZ: the                                      
+scaffold's wall luminosity L_MLT(3 Rsun) 6.72e6 Lsun stays as a 0.5 Rsun base heating layer). IC : MESA T(r) + HSE with our EOS and                                      = scaffold's wall luminosity L_MLT(3 Rsun) 6.72e6 Lsun stays as a 0.5 Rsun base heating layer). IC : MESA T(r) + HSE with our EOS and   
+our m(r) (ic/make_ic_giant_mesa.py --hse own), frozen MLT scaffold F - F_diff, RE atmosphere, floor 1e-20.                                                               = our m(r) (ic/make_ic_giant_mesa.py --hse own), frozen MLT scaffold F - F_diff, RE atmosphere, floor 1e-20.                            
+General EOS X 0 Y 0.9265 (Z 0.0735 inert, a_metal 1.77 : fully ionized metals); TOPS tables of the                                                                       = General EOS X 0 Y 0.9265 (Z 0.0735 inert, a_metal 1.77 : fully ionized metals); TOPS tables of the                                    
+envelope/surface mixtures blended in log T (tables/blend_tables.py). r 3-200 Rsun N445 (grid/fit_445:                                                                    = envelope/surface mixtures blended in log T (tables/blend_tables.py). r 3-200 Rsun N445 (grid/fit_445:                                 
+dr : max(0.015 r, 0.15 Rsun) deep, plateau ~0.039 Rsun : H_atm/3 over 60.3-64.2 Rsun, dr/r <: 0.01 to                                                                    = dr : max(0.015 r, 0.15 Rsun) deep, plateau ~0.039 Rsun : H_atm/3 over 60.3-64.2 Rsun, dr/r <: 0.01 to                                 
+130 Rsun). pi/3 x pi/3 wedge, 128 x 128 SCOUT layout (16 blocks 445 x 32 x 32). See SETUP.md.                                                                            = 130 Rsun). pi/3 x pi/3 wedge, 128 x 128 SCOUT layout (16 blocks 445 x 32 x 32). See SETUP.md.                                         
+FRESH N897 (10-09, user: start the He giant from fresh before the remap): t                                                                                              = 0 from the same IC                                                                                                                    
+column (rebuilt bitwise, md5 ddc72692) directly on the N897 grid (fine band 60-95 Rsun,                                                                                  = column (rebuilt bitwise, md5 ddc72692) directly on the N897 grid (fine band 60-95 Rsun,                                               
+grid/fit2_897.out), 4 blocks 897 x 64 x 64, with the 10-09 production radiation (half-range VET,                                                                         = grid/fit2_897.out), 4 blocks 897 x 64 x 64, with the 10-09 production radiation (half-range VET,                                      
+BLENDALL.md idort_f36 x30; vet_gd_twin + noesrc + fuse/det; vet_scatter ma, kappa_e eos; F2/F3)                                                                          = BLENDALL.md idort_f36 x30; vet_gd_twin + noesrc + fuse/det; vet_scatter ma, kappa_e eos; F2/F3)                                       
+and the N897 keys (implicit_opac_newton false: He cliff, HEGIANT_PICARD.md; sp_x2_periodic_image).                                                                       = and the N897 keys (implicit_opac_newton false: He cliff, HEGIANT_PICARD.md; sp_x2_periodic_image).                                    
+See fresh_1009/FRESH_1009.md.                                                                                                                                            = See fresh_1009/FRESH_1009.md.                                                                                                         
+hg145-1015 (worker HG145, USER 10-15 "14p5M first with a production setting"): MESA r15140 14p5M_widebinary_profile14                                                    = hg145-1015 (worker HG145, USER 10-15 "14p5M first with a production setting"): MESA r15140 14p5M_widebinary_profile14                 
+(S. Wu; f4cb70aa; He star 2.754 Msun, R_ph 109.85 Rsun, L 3.71e4 Lsun, Teff 7.64 kK, thermal equilibrium above ~3 Rsun)                                                  = (S. Wu; f4cb70aa; He star 2.754 Msun, R_ph 109.85 Rsun, L 3.71e4 Lsun, Teff 7.64 kK, thermal equilibrium above ~3 Rsun)               
+on the hgF4w production recipe (FIN4 deck 1b4d0592 + tlim 1e9 + dt_retry + ROL2U, binary fin51-r-fix b16b66db).                                                          = on the hgF4w production recipe (FIN4 deck 1b4d0592 + tlim 1e9 + dt_retry + ROL2U, binary fin51-r-fix b16b66db).                       
+r 8-355.6 Rsun, nx1 704; IC make_ic_hg145.py (--hse own, F_MLT                                                                                                           = max(0, F - F_r)); every change tagged hg145-1015.                                                                                     
+The text below about profile29 / 3-200 Rsun is HISTORY of the template.                                                                                                  = The text below about profile29 / 3-200 Rsun is HISTORY of the template.                                                               
+hg145-1015-e1 (v2, USER 10-15): IC                                                                                                                                       = MESA T(P) re-integrated in HSE with our EOS + code gravity (ic3), ext2 tables,                                                        
+E1 in-code IC chain (sph1d, re_atm, atm_force module, he_ic_equil) + E1 ramp rule; see NOTE.md sec. 6.                                                                   = E1 in-code IC chain (sph1d, re_atm, atm_force module, he_ic_equil) + E1 ramp rule; see NOTE.md sec. 6.                                
+hgprod-1018 (worker HGPROD, USER 2026-10-18 "I want the he giant prod soon"; USER: 704 grid, old He giant production layout,                                             = hgprod-1018 (worker HGPROD, USER 2026-10-18 "I want the he giant prod soon"; USER: 704 grid, old He giant production layout,          
+production check                                                                                                                                                         = the 1-2 d screen + background smoke): 14p5M PRODUCTION deck = decks/hg145_mk_nobh.athinput                                            
+(hg145_mscaf_1017, md5 see NOTE) + problem/mlt_closure                                                                                                                   = adaptive (the screened candidate, mltp-1017 machinery,                                                                                
+binary prodmerge-1018-hg) + <rad_m1>/vet_gd_twin_lowmem                                                                                                                  = true (layout/memory key of hegiant_fin4_raven).                                                                                       
+MESA-kap opacity (ic-mesascaf-1017 opacity.mesa_kap, table opac_mk_afe2dd8da2bd), MESA-anchored IC (re_zone hopf).                                                       = MESA-kap opacity (ic-mesascaf-1017 opacity.mesa_kap, table opac_mk_afe2dd8da2bd), MESA-anchored IC (re_zone hopf).                    
+No he_base_heat (adaptive refuses it; wall F_MLT 4.5e11                                                                                                                  = 1.2 % of F at r_in, see NOTE). Every change tagged hgprod-1018.                                                                       
+
+<job>
+basename          = rsg   # rsgg25-1019
+mpiio_collective  = false # added on the command line of a restart
+restart_window_mb = 1024  # added on the command line of a restart
+restart_warn_s    = 600   # default (named by PRODC)
+
+<mesh>
+cs_seam_flux              = shared              # csedge-1019 (USER 10-19 seam fix): ONE Riemann problem per seam face (= the new cs default; 09-26 positive drove the cube-edge instability)
+nghost                    = 3                   
+nx1                       = 548                 # mrglat-rsg-1019: 591 -> 548 (geometric head below old face 110)
+x1min                     = 1.7610000000e+12    # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+x1max                     = 1.7610893676e+14    # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+ix1_bc                    = user                # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+ox1_bc                    = user                # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+nx2 = 16
+x2min                     = -1.0                # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+x2max                     = 1.0                 # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+ix2_bc                    = panel               # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+ox2_bc                    = panel               # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+nx3 = 16
+x3min                     = -1.0                # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+x3max                     = 1.0                 # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+ix3_bc                    = panel               # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+ox3_bc                    = panel               # rsgg25-1019: cubed sphere N=128 per face (0.70 deg), full sphere
+use_grid_stretch_r_poly   = true                
+use_cubed_sphere          = true                # rsgg25-1019: cs full sphere (USER 10-19 N=128)
+f_stretch_r_c1            = -2.379490646660e+00 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c2            = -2.403770168268e+00 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c3            = 1.415809802100e+01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c4            = -1.665097461225e+02 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c5            = 7.761436787675e+02  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c6            = -1.408755411672e+03 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c7            = 1.104383252310e+03  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_c8            = -3.198432990306e+02 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b1_amp        = -8.280819766661e-01 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b1_x          = 3.341904986084e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b1_w          = 8.434333965941e-02  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b2_amp        = -2.863911494909e+00 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b2_x          = 5.304082849728e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_b2_w          = 1.571731948484e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p_amp         = -9.989999521912e-01 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p_xa          = 4.731830055582e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p_xb          = 8.875035394912e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p_w           = 9.865863707866e-03  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p2_amp        = -9.197856064985e-01 # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p2_xa         = 9.762679326491e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p2_xb         = 9.999727563837e-01  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_p2_w          = 1.970196534328e-02  # rsgg25-1019: grid/fit_rsg.py
+f_stretch_r_head_nin      = 591                 # mrglat-rsg-1019: geometric radial HEAD: the 591-cell grid above its face J kept face for face
+f_stretch_r_head_ij       = 110                 # mrglat-rsg-1019: junction face J (r_J = see run log)
+cs_vertex_fill            = 1                   # default (named by PRODC)
+cs_vertex_fill_cc         = 0                   # default (named by PRODC)
+cs_seam_rho_guard         = 4                   # default (named by PRODC)
+cs_seam_resample          = linear              # default (named by PRODC)
+use_spherical_polar       = 0                   # default (named by PRODC)
+use_grid_stretch_r        = 0                   # default (named by PRODC)
+use_grid_stretch_theta    = 0                   # default (named by PRODC)
+use_polar_boundary        = 0                   # default (named by PRODC)
+polar_quadratic_recon     = 0                   # default (named by PRODC)
+polar_x3_shift            = rotate              # default (named by PRODC)
+use_polar_average_eresist = 1                   # default (named by PRODC)
+theta_plateau             = 0                   # default (named by PRODC)
+polar_ring_avg            = 0                   # default (named by PRODC)
+cs_seam_blockend          = extend              # added on the command line of a restart
+cs_vertex_3cell           = true                # added on the command line of a restart
+layout_invariant          = true                # added on the command line of a restart
+cs_seam_pos_global        = 1                   # default (named by PRODC)
+layout_invariant_mode     = tile                
+
+<meshblock>
+nx1 = 548 # mrglat-rsg-1019: 591 -> 548 (geometric head below old face 110)
+nx2 = 16
+nx3 = 16
+
+<time>
+evolution             = dynamic 
+integrator            = rk2     
+cfl_number            = 0.3     # radiation-dominated (user rule)
+nlim = -1   # PRODC
+tlim = 1e30
+ndiag = 1
+dt_retry              = true    # hg145-1015: hgF4w run.cfg XKEYS (production decks name it, NOTE-2026-10-15-raven-hegiant-large-fin51)
+dt_retry_grow         = 1.1     # USER 10-20 option (c): cap regrowth per good step (default 1.25)
+dt_retry_ngood        = 20      # USER 10-20 option (c): good steps before the cap regrows (default 10)
+start_time            = 0       # default (named by PRODC)
+nan_check_cycles      = 100     # default (named by PRODC)
+dt_min                = 0       # default (named by PRODC)
+dt_retry_fac          = 0.5     # default (named by PRODC)
+dt_retry_views        = minimal # default (named by PRODC)
+restart_refill_ghosts = false   
+dt_retry_host         = false   # added on the command line of a restart
+
+<units>
+length_cgs = 1.0 
+mass_cgs   = 1.0 
+time_cgs   = 1.0 
+mu         = 1.0 # general EOS: T_unit : m_u/k_B
+
+<hydro>
+am_transport               = true                          # USER 10-19: fresh RSG with am_transport on
+merge_lat_rc               = 2.0629e12:3.4307e12:5.7211e12 # mrglat-rsg-1019: merged lateral shells (outer radii, cm)
+merge_lat_f                = 8:4:2                         # mrglat-rsg-1019: lateral merge factor per shell
+merge_lat_mom              = rigid                         # mrglat-rsg-1019: group P and L kept exactly
+merge_lat_rad              = false                         # mrglat-rsg-1019: radiation fine
+merge_lat_diag             = 1000                          # mrglat-rsg-1019: MLATDIAG every 1000 cycles
+eos                        = general                       # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+general_eos                = table                         # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+gamma                      = 1.6666666667                  
+eos_h2                     = false                         # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_ionization             = true                          # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_metal_ionization       = false                         # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_radiation              = false                         # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_xh                     = 0.653848                      # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_yhe                    = 0.326395                      # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_a_metal                = 16.0                          # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_logd_min               = -21.0                         # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_logd_max               = -1.0                          # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_logt_min               = 3.3                           # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_logt_max               = 6.8                           # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+eos_dlog                   = 0.02                          # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+rad_signal_speed           = true                          
+reconstruct                = plm                           
+rsolver                    = hllc                          # near-sonic convection (He presn rule)
+fofc                       = true                          
+etotgrav                   = true                          
+wellbalance_dynamic        = true                          
+wb_x1                      = true                          
+wb_option                  = polytropic                    
+wb_cache_every             = 0                             
+dfloor                     = 1.0e-20                       # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+tfloor_kelvin              = 2000.0                        # rsgg25-1019: RSG: above grain condensation (grains not modelled; Arepo kappa floor 3200 K)
+pfloor                     = 1.0e-13                       # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+dfloor_keep_velocity       = true                          # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+vceil                      = 3.0e8                         # rsgg25-1019: safety cap only (rule 1e7 = 1.4 v_esc would bind floor-gas infall)
+fofc_report                = 512                           # hegiant-1013: diagnostic only (as E1; bg check counts)
+fofc_report_dt             = 3.6e3                         # hegiant-1013: diagnostic only (as E1)
+wb_rmax                    = 6.3933004762e+13              # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+cs_wellbalanced_src        = 0                             # default (named by PRODC)
+sp_wellbalanced_src        = 0                             # default (named by PRODC)
+sp_cart_polar_momentum     = 0                             # default (named by PRODC)
+sp_cart_all_momentum       = 0                             # default (named by PRODC)
+sp_face_avg                = 0                             # default (named by PRODC)
+sp_face_avg_terms          = 3                             # default (named by PRODC)
+sp_x2_periodic_image       = 0                             # default (named by PRODC)
+dfloor_keep_temperature    = 0                             # default (named by PRODC)
+vceil_thermalise           = 0                             # default (named by PRODC)
+eos_floor_consistent       = 0                             # default (named by PRODC)
+efloor_from_ekin           = 0                             # default (named by PRODC)
+efloor_as_tfloor           = 0                             # default (named by PRODC)
+sfloor                     = 1.1754943508222875e-38        # default (named by PRODC)
+eos_metal_mh               = 0                             # default (named by PRODC)
+eos_metal_condensation     = 0                             # default (named by PRODC)
+eos_metal_tcond            = 0                             # default (named by PRODC)
+eos_rad_rho_hi             = 0                             # default (named by PRODC)
+eos_rad_rho_lo             = 0                             # default (named by PRODC)
+eos_rad_t_hi               = 0                             # default (named by PRODC)
+eos_rad_t_lo               = 0                             # default (named by PRODC)
+eos_dlogd                  = 0.02                          # default (named by PRODC)
+eos_dlogt                  = 0.004                         # default (named by PRODC)
+eos_table_dump             =                               # default (named by PRODC)
+nscalars                   = 0                             # default (named by PRODC)
+cs_seam_rsolver            = same                          # default (named by PRODC)
+wb_guard_ideal             = 0                             # default (named by PRODC)
+wb_clamp_ideal             = 0                             # default (named by PRODC)
+scratch_level              = 0                             # default (named by PRODC)
+wb_x2                      = 0                             # default (named by PRODC)
+wb_rho                     = 0                             # default (named by PRODC)
+wb_rmin                    = 0                             # default (named by PRODC)
+wellbalance_static         = 0                             # default (named by PRODC)
+wellbalance_static_reconst = 0                             # default (named by PRODC)
+reconstruct_x1             = plm                           # default (named by PRODC)
+merge_lat_blockend         = exchange                      # added on the command line of a restart
+wall_wb_onesided           = true                          # added on the command line of a restart
+split_c2p_once             = true                          # added on the command line of a restart
+floor_from_ekin            = true                          # added on the command line of a restart
+dt_floor_courant           = 0                             # default (named by PRODC)
+floor_pay                  = rad_column                    # default (named by PRODC)
+floor_pay_skip             = 1                             # default (named by PRODC)
+fofc_retest                = 1                             # default (named by PRODC)
+rad_signal_speed_diff      = 1                             # default (named by PRODC)
+rad_signal_speed_phase     = 1                             # default (named by PRODC)
+fofc_flag_exchange         = 1                             # default (named by PRODC)
+dfloor_flux_limit          = 1                             # default (named by PRODC)
+dfloor_flux_pass           = 1                             # default (named by PRODC)
+
+<rad_vet>
+vet_gd_rotate_dt = 1100
+vet_scatter                     = true                    # Ma+2026 split, kappa_es from the EOS (user 10-09)
+vet_scatter_kappa_e             = eos                     
+c_light                         = 2.99792458e10           
+arad                            = 1.583122e-46            # a_cgs*T_unit^4, T_unit = m_u/k_B = 1.202724e-8 K
+vet_gd_gl_nmu                   = 10                      
+vet_gd_gl_nphi                  = 12                      # 2 pi/12 divides the phi period pi/3
+vet_gd_gl_stagger               = true                    
+opacity                         = table                   
+temp_unit_kelvin                = 1.202724e-8             
+rho_unit_cgs                    = 1.0                     
+kappa_unit                      = 1.0                     
+e_floor                         = 1.0e-4                  
+coupling                        = true                    
+gas_feedback                    = true                    
+force_reference                 = wb_level                
+force_reference_work            = split                   
+implicit_resid_fatal            = 1.0e-2                  
+marshak_q                       = 0.5                     
+implicit_bc_x1min               = flux                    # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+implicit_flux_x1min             = 1.754459175000e+13      # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+implicit_bc_x1max               = marshak                 # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+implicit_flux_x1max             = 0.0                     # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+kappa_p                         = 0                       
+kappa_e                         = 0                       
+kappa_f                         = 0                       
+kappa_s                         = 0                       
+rho_ref                         = 1                       
+t_ref                           = 1                       
+opac_a                          = 0                       
+opac_b                          = 0                       
+vet_kappa_es                    = 0.34                    
+vet_kappa_floor                 = 1e-05                   
+opac_freeze                     = 0                       
+dbg_gas_force                   = 1                       
+dbg_gas_heat                    = 1                       
+dbg_gas_force_trans             = 1                       
+implicit_cfl                    = -1                      
+implicit_ebath_x1min            = 0                       
+implicit_ebath_x1max            = 0                       
+solver_mg_levels                = 2                       
+solver_maxit                    = 200                     
+hrflux_rays_td_init             = static                  # added on the command line of a restart
+closure_w_c0                    = 0.3                     # default (named by PRODC)
+closure_w_c1                    = 0.6                     # default (named by PRODC)
+solver_tol                      = 1e-10                   # default (named by PRODC)
+newton_maxit                    = 200                     # default (named by PRODC)
+newton_conv_max                 = 1e-05                   # default (named by PRODC)
+newton_tol                      = 1e-11                   # default (named by PRODC)
+closure_ray_min                 = 0.001                   # default (named by PRODC)
+ring_fuse                       = 1                       # default (named by PRODC)
+newton_conv_kappa               = 1                       # default (named by PRODC)
+steady_init                     = given                   # default (named by PRODC)
+vet_gd_band_exact               = 1                       # default (named by PRODC)
+ray_cut_wait                    = 10                      # default (named by PRODC)
+ray_cut_r                       = 0.003                   # default (named by PRODC)
+
+<problem>
+star_ic_eint_from_t      = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_seed                = 1.0e-3                                                                                                             # hg145-1015-e1: E1 / new-BSG seed amplitude (USER-confirmed 1e-3 for the new setup); hgF4w 1e-2
+star_seed_nk             = 16                                                                                                                 
+star_seed_kmin           = 1                                                                                                                  # hg145-1015-e1: k by CZ depth in the pi/3 wedge (hgF4w 1-2; E1 2-4 by its H_p)
+star_seed_kmax           = 2                                                                                                                  
+star_seed_signs          = random                                                                                                             
+star_seed_rad            = true                                                                                                               
+star_seed_rlo            = 5.6261843000e+13                                                                                                   # n2seed-1022 (USER 10-22): seed where the IC N^2 growth is fastest (surface band), not the whole CZ
+star_seed_rhi            = 5.7943898100e+13                                                                                                   # n2seed-1022 (USER 10-22): band 0.97-0.999 R_ph (N^2 peak 0.993-0.996, 1/sigma 7.4 d, H recombination)
+user_srcs                = true                                                                                                               
+user_bcs                 = true                                                                                                               
+user_hist                = true                                                                                                               
+star_gm                  = 1.4842265008e+27                                                                                                   # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_gm_column           = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_file             = @CS@/ic_rsg_g25_deep.txt                                # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_opac_table          = @CS@/rosseland_mesakap_4c0e8b64d26a.txt               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_planck_table        = @CS@/planck_ext2_x0.653848_z0.019757_d38e5526afef.txt # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_opac_logd_min       = -21.0                                                                                                              # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_nfine               = 262144                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_tau_int             = 1.0                                                                                                                # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_cols             = 5                                                                                                                  # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_balance          = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_balance_rmax     = 5.1192900541e+13                                                                                                   # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+mlt_flux_frozen          = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_bc_outer            = outflow                                                                                                            # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_sponge_rate         = 1.0e-04                                                                                                            # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_sponge_r0           = 1.5849804309e+14                                                                                                   # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_sponge_mode         = radial                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_sponge_dmax         = 2.0e-17                                                                                                            # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_grid_dump           = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad              = sph1d                                                                                                              # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_atm_post     = false                                                                                                              # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil = false
+star_ic_equil_dtfac      = 1.0                                                                                                                # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil_relax_n    = 40                                                                                                                 # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil_relax_tol  = 1.0e-4                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil_maxit      = 1                                                                                                                  # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil_tol        = 1.0e-9                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_equil_last_march = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+mlt_closure              = adaptive                                                                                                           # rsgg25-1019: He giant production closure (USER 10-19: adaptive, no ramp)
+nan_report               = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+hot_jupiter              = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+star_wind_ic             = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+mlt_closure_taper        = 0.01                                                                                                               # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+star_seed_rng            = 1234                                                                                                               # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+star_seed_lmin           = 16                                                                                                                 # n2seed-1022 (USER 10-22): small scales (fastest modes l~200-460 are below the grid; the grid picks them)
+star_seed_lmax           = 32                                                                                                                 # n2seed-1022 (USER 10-22): code cap 32
+star_ic_rad_hse          = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_gas          = re_atm                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_atm_force    = module                                                                                                             # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_taua         = 1                                                                                                                  # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_taub         = 3                                                                                                                  # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
+star_ic_rad_dtau         = 0.05                                                                                                               # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_dlnr         = 0.002                                                                                                              # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_ncore        = 64                                                                                                                 # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_maxit        = 60                                                                                                                 # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_tol          = 1e-08                                                                                                              # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_hse_tol      = 1e-06                                                                                                              # hg145-1015-e1: E1 deck value (binary default, named)
+mlt_relax_time           = 1.5e4                                                                                                              # rsgg25-1019: ~65 dt (He giant default 1500 s = 75 dt at its dt 20 s)
+star_ic_rad_hse_gmax     = 0.9                                                                                                                # default (named by PRODC)
+star_ic_rad_hse_damp     = 0.5                                                                                                                # default (named by PRODC)
+star_ic_rad_hse_maxit    = 400                                                                                                                # default (named by PRODC)
+star_ic_rad_atm_maxit    = 200                                                                                                                # default (named by PRODC)
+star_ic_rad_atm_tol      = 1e-12                                                                                                              # default (named by PRODC)
+mlt_ramp_start           = auto                                                                                                               # default (named by PRODC)
+mlt_ramp_time            = auto                                                                                                               # default (named by PRODC)
+mlt_ramp_nefold          = 10.5                                                                                                               # default (named by PRODC)
+mlt_ramp_sigma_frac      = 0.61                                                                                                               # default (named by PRODC)
+mlt_closure_every        = 1                                                                                                                  # default (named by PRODC)
+star_seed_band           = n2                                                                                                                 # default (named by PRODC)
+star_seed_n2_frac        = 0.3                                                                                                                # default (named by PRODC)
+star_seed_n2_nmin        = 4                                                                                                                  # default (named by PRODC)
+star_seed_n2_gap         = 2                                                                                                                  # default (named by PRODC)
+star_seed_n2_ppw         = 8                                                                                                                  # default (named by PRODC)
+mlt_src_time             = stage                                                                                                              
+star_ic_rad_atm_relax    = 1                                                                                                                  # default (named by PRODC)
+star_bc_names            = 2                                                                                                                  # default (named by PRODC)
+
+<output1>
+file_type      = hst       
+dt             = 250.0     # rsgg25-1019: ~1 per cycle
+data_format    = %24.16e   
+file_number    = 0         # default (named by PRODC)
+ghost_zones    = 0         # default (named by PRODC)
+gid            = -1        # default (named by PRODC)
+user_hist_only = 0         # default (named by PRODC)
+
+<output2>
+file_type            = bin       
+variable             = hydro_w   
+dt = 1e30
+id                   = hydro_w   # default (named by PRODC)
+ghost_zones          = 0         # default (named by PRODC)
+gid                  = -1        # default (named by PRODC)
+data_format          = %12.5e    # default (named by PRODC)
+single_file_per_rank = 0         # default (named by PRODC)
+
+<output3>
+file_type            = bin       
+variable             = vet       
+dt = 1e30
+id                   = m1        # default (named by PRODC)
+ghost_zones          = 0         # default (named by PRODC)
+gid                  = -1        # default (named by PRODC)
+data_format          = %12.5e    # default (named by PRODC)
+single_file_per_rank = 0         # default (named by PRODC)
+
+<output4>
+file_type   = log       
+dt          = 1.0e5     # rsgg25-1019
+ghost_zones = 0         # default (named by PRODC)
+gid         = -1        # default (named by PRODC)
+data_format = %12.5e    # default (named by PRODC)
+
+<output5>
+file_type            = rst       
+dt = 0
+ghost_zones          = 0         # default (named by PRODC)
+gid                  = -1        # default (named by PRODC)
+data_format          = %12.5e    # default (named by PRODC)
+single_file_per_rank = 0         # default (named by PRODC)
+
+dcycle = 12
+<output6>
+file_type            = bin       
+variable             = vet_vet   
+dt = 1e30
+id                   = m1_vet    # default (named by PRODC)
+ghost_zones          = 0         # default (named by PRODC)
+gid                  = -1        # default (named by PRODC)
+data_format          = %12.5e    # default (named by PRODC)
+single_file_per_rank = 0         # default (named by PRODC)
+
+<mesh_refinement>
+refinement = none # default (named by PRODC)
+
+<coord>
+special_rel = 0 # default (named by PRODC)
+general_rel = 0 # default (named by PRODC)

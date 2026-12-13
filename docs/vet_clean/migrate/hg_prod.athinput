@@ -1,0 +1,415 @@
+# migrated from cprod/rows/decks (hg.in) for code e40626b7c (branch c6-int2)
+# by Claude Opus 5.5 for Jing-Ze Ma; see MIGRATION.md (removed keys dropped)
+# PRODC dumpdeck.py from hegiant.00319.rst: every key named; run-state lines dropped
+
+<comment>
+hgglob-1019 (worker HGGLOB, USER 2026-10-19 "global cs N                                                                            = 128 He giant"): the 14p5M He giant PRODUCTION deck                                                                                  
+(/raven/ptmp/jinma/hg145_prod_1018/prod/R/hg145_prod.athinput, md5 331f76a4) on the cubed-sphere FULL SPHERE N                      = 128 (24 MeshBlocks 704x64x64);                                                                                                      
+same physics / radial grid fit145b_704 / IC column / tables / floors / sponge / BCs / <rad_m1> / MLT closure + ramp.                = same physics / radial grid fit145b_704 / IC column / tables / floors / sponge / BCs / <rad_m1> / MLT closure + ramp.                
+See /raven/ptmp/jinma/hgglob_1019/NOTE.md. The text below is HISTORY of the template.                                               = See /raven/ptmp/jinma/hgglob_1019/NOTE.md. The text below is HISTORY of the template.                                               
+hegiant-1013 FIN3 PRODUCTION (HG, user 2026-10-13): this He giant (MESA r15140 M2pt754_Porb100 profile29 from S. Wu,                = hegiant-1013 FIN3 PRODUCTION (HG, user 2026-10-13): this He giant (MESA r15140 M2pt754_Porb100 profile29 from S. Wu,                
+IC column ic_giant_own.txt md5 ddc72692) on the FIN3 production method                                                              = the AG Car E1 FINAL <rad_m1> block                                                                                                  
+(dic-prod-1013 dad00933) and the E1 IC/BC/floor recipe; every changed line is tagged hegiant-1013.                                  = (dic-prod-1013 dad00933) and the E1 IC/BC/floor recipe; every changed line is tagged hegiant-1013.                                  
+Old method text below is HISTORY (10-09 deck).                                                                                      = Old method text below is HISTORY (10-09 deck).                                                                                      
+problem                                                                                                                             = He GIANT envelope before core collapse (MESA r15140 M2pt754_Porb100 profile29, Wu grid: M 2.556 Msun,                               
+L_ph 1.62e4 Lsun, R_ph 61.78 Rsun, Teff 8.28 kK), FOLLOW THE EXPANSION. he_star_m1 on branch hegiant-1006:                          = L_ph 1.62e4 Lsun, R_ph 61.78 Rsun, Teff 8.28 kK), FOLLOW THE EXPANSION. he_star_m1 on branch hegiant-1006:                          
+he_gm_column (enclosed-mass gravity of the IC column, static), he_base_heat (wall in the CZ: the                                    = he_gm_column (enclosed-mass gravity of the IC column, static), he_base_heat (wall in the CZ: the                                    
+scaffold's wall luminosity L_MLT(3 Rsun) 6.72e6 Lsun stays as a 0.5 Rsun base heating layer). IC : MESA T(r) + HSE with our EOS and = scaffold's wall luminosity L_MLT(3 Rsun) 6.72e6 Lsun stays as a 0.5 Rsun base heating layer). IC : MESA T(r) + HSE with our EOS and 
+our m(r) (ic/make_ic_giant_mesa.py --hse own), frozen MLT scaffold F - F_diff, RE atmosphere, floor 1e-20.                          = our m(r) (ic/make_ic_giant_mesa.py --hse own), frozen MLT scaffold F - F_diff, RE atmosphere, floor 1e-20.                          
+General EOS X 0 Y 0.9265 (Z 0.0735 inert, a_metal 1.77 : fully ionized metals); TOPS tables of the                                  = General EOS X 0 Y 0.9265 (Z 0.0735 inert, a_metal 1.77 : fully ionized metals); TOPS tables of the                                  
+envelope/surface mixtures blended in log T (tables/blend_tables.py). r 3-200 Rsun N445 (grid/fit_445:                               = envelope/surface mixtures blended in log T (tables/blend_tables.py). r 3-200 Rsun N445 (grid/fit_445:                               
+dr : max(0.015 r, 0.15 Rsun) deep, plateau ~0.039 Rsun : H_atm/3 over 60.3-64.2 Rsun, dr/r <: 0.01 to                               = dr : max(0.015 r, 0.15 Rsun) deep, plateau ~0.039 Rsun : H_atm/3 over 60.3-64.2 Rsun, dr/r <: 0.01 to                               
+130 Rsun). pi/3 x pi/3 wedge, 128 x 128 SCOUT layout (16 blocks 445 x 32 x 32). See SETUP.md.                                       = 130 Rsun). pi/3 x pi/3 wedge, 128 x 128 SCOUT layout (16 blocks 445 x 32 x 32). See SETUP.md.                                       
+FRESH N897 (10-09, user: start the He giant from fresh before the remap): t                                                         = 0 from the same IC                                                                                                                  
+column (rebuilt bitwise, md5 ddc72692) directly on the N897 grid (fine band 60-95 Rsun,                                             = column (rebuilt bitwise, md5 ddc72692) directly on the N897 grid (fine band 60-95 Rsun,                                             
+grid/fit2_897.out), 4 blocks 897 x 64 x 64, with the 10-09 production radiation (half-range VET,                                    = grid/fit2_897.out), 4 blocks 897 x 64 x 64, with the 10-09 production radiation (half-range VET,                                    
+BLENDALL.md idort_f36 x30; vet_gd_twin + noesrc + fuse/det; vet_scatter ma, kappa_e eos; F2/F3)                                     = BLENDALL.md idort_f36 x30; vet_gd_twin + noesrc + fuse/det; vet_scatter ma, kappa_e eos; F2/F3)                                     
+and the N897 keys (implicit_opac_newton false: He cliff, HEGIANT_PICARD.md; sp_x2_periodic_image).                                  = and the N897 keys (implicit_opac_newton false: He cliff, HEGIANT_PICARD.md; sp_x2_periodic_image).                                  
+See fresh_1009/FRESH_1009.md.                                                                                                       = See fresh_1009/FRESH_1009.md.                                                                                                       
+hg145-1015 (worker HG145, USER 10-15 "14p5M first with a production setting"): MESA r15140 14p5M_widebinary_profile14               = hg145-1015 (worker HG145, USER 10-15 "14p5M first with a production setting"): MESA r15140 14p5M_widebinary_profile14               
+(S. Wu; f4cb70aa; He star 2.754 Msun, R_ph 109.85 Rsun, L 3.71e4 Lsun, Teff 7.64 kK, thermal equilibrium above ~3 Rsun)             = (S. Wu; f4cb70aa; He star 2.754 Msun, R_ph 109.85 Rsun, L 3.71e4 Lsun, Teff 7.64 kK, thermal equilibrium above ~3 Rsun)             
+on the hgF4w production recipe (FIN4 deck 1b4d0592 + tlim 1e9 + dt_retry + ROL2U, binary fin51-r-fix b16b66db).                     = on the hgF4w production recipe (FIN4 deck 1b4d0592 + tlim 1e9 + dt_retry + ROL2U, binary fin51-r-fix b16b66db).                     
+r 8-355.6 Rsun, nx1 704; IC make_ic_hg145.py (--hse own, F_MLT                                                                      = max(0, F - F_r)); every change tagged hg145-1015.                                                                                   
+The text below about profile29 / 3-200 Rsun is HISTORY of the template.                                                             = The text below about profile29 / 3-200 Rsun is HISTORY of the template.                                                             
+hg145-1015-e1 (v2, USER 10-15): IC                                                                                                  = MESA T(P) re-integrated in HSE with our EOS + code gravity (ic3), ext2 tables,                                                      
+E1 in-code IC chain (sph1d, re_atm, atm_force module, he_ic_equil) + E1 ramp rule; see NOTE.md sec. 6.                              = E1 in-code IC chain (sph1d, re_atm, atm_force module, he_ic_equil) + E1 ramp rule; see NOTE.md sec. 6.                              
+hgprod-1018 (worker HGPROD, USER 2026-10-18 "I want the he giant prod soon"; USER: 704 grid, old He giant production layout,        = hgprod-1018 (worker HGPROD, USER 2026-10-18 "I want the he giant prod soon"; USER: 704 grid, old He giant production layout,        
+production check                                                                                                                    = the 1-2 d screen + background smoke): 14p5M PRODUCTION deck = decks/hg145_mk_nobh.athinput                                          
+(hg145_mscaf_1017, md5 see NOTE) + problem/mlt_closure                                                                              = adaptive (the screened candidate, mltp-1017 machinery,                                                                              
+binary prodmerge-1018-hg) + <rad_m1>/vet_gd_twin_lowmem                                                                             = true (layout/memory key of hegiant_fin4_raven).                                                                                     
+MESA-kap opacity (ic-mesascaf-1017 opacity.mesa_kap, table opac_mk_afe2dd8da2bd), MESA-anchored IC (re_zone hopf).                  = MESA-kap opacity (ic-mesascaf-1017 opacity.mesa_kap, table opac_mk_afe2dd8da2bd), MESA-anchored IC (re_zone hopf).                  
+No he_base_heat (adaptive refuses it; wall F_MLT 4.5e11                                                                             = 1.2 % of F at r_in, see NOTE). Every change tagged hgprod-1018.                                                                     
+
+<job>
+basename          = hegiant 
+mpiio_collective  = false   # added on the command line of a restart
+restart_window_mb = 1024    # added on the command line of a restart
+restart_warn_s    = 600     # default (named by PRODC)
+
+<mesh>
+cs_seam_flux              = shared              # csedge-1019 (USER 10-19 seam fix): ONE Riemann problem per seam face (= the new cs default; 09-26 positive drove the cube-edge instability)
+nghost                    = 3                   
+nx1                       = 704                 # hg145-1015: grid/fit145b.py: hgF4w cells per scale height (fit2_897 law in units of R_ph and the IC H_p/H_atm); was 897
+x1min                     = 5.5656000000e+11    
+x1max                     = 2.4739090000e+13    
+ix1_bc                    = user                
+ox1_bc                    = user                
+nx2 = 16
+x2min                     = -1.0                # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+x2max                     = 1.0                 # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+ix2_bc                    = panel               # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+ox2_bc                    = panel               # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+nx3 = 16
+x3min                     = -1.0                # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+x3max                     = 1.0                 # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+ix3_bc                    = panel               # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+ox3_bc                    = panel               # hgglob-1019: cubed sphere N=128 per face (0.70 deg), full sphere (USER 10-19)
+use_grid_stretch_r_poly   = true                
+f_stretch_r_c1            = -1.898262150952e+00 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c2            = -1.585589915118e+01 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c3            = 2.401937993206e+02  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c4            = -1.324926746804e+03 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c5            = 3.863672723620e+03  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c6            = -6.129089883369e+03 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c7            = 4.974449688857e+03  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_c8            = -1.622607427358e+03 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b1_amp        = -2.196770012299e+00 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b1_x          = 4.143317910765e-01  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b1_w          = 2.147012892408e-01  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b2_amp        = -2.997410468318e+00 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b2_x          = 9.826271207362e-01  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_b2_w          = 1.985006686791e-02  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_p_amp         = -9.984723922951e-01 # hg145-1015 grid/fit145b_704.out
+f_stretch_r_p_xa          = 2.696751177923e-01  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_p_xb          = 8.273598421892e-01  # hg145-1015 grid/fit145b_704.out
+f_stretch_r_p_w           = 2.228604030341e-02  # hg145-1015 grid/fit145b_704.out
+use_cubed_sphere          = true                # hgglob-1019: cs full sphere (was use_spherical_polar pi/3 x pi/3 wedge)
+cs_vertex_fill            = 1                   # default (named by PRODC)
+cs_vertex_fill_cc         = 0                   # default (named by PRODC)
+cs_seam_rho_guard         = 4                   # default (named by PRODC)
+cs_seam_resample          = linear              # default (named by PRODC)
+use_spherical_polar       = 0                   # default (named by PRODC)
+use_grid_stretch_r        = 0                   # default (named by PRODC)
+use_grid_stretch_theta    = 0                   # default (named by PRODC)
+use_polar_boundary        = 0                   # default (named by PRODC)
+polar_quadratic_recon     = 0                   # default (named by PRODC)
+polar_x3_shift            = rotate              # default (named by PRODC)
+use_polar_average_eresist = 1                   # default (named by PRODC)
+theta_plateau             = 0                   # default (named by PRODC)
+polar_ring_avg            = 0                   # default (named by PRODC)
+cs_seam_blockend          = extend              # added on the command line of a restart
+cs_vertex_3cell           = true                # added on the command line of a restart
+layout_invariant          = true                # added on the command line of a restart
+layout_invariant_mode     = tile                
+cs_seam_pos_global        = 1                   # default (named by PRODC)
+
+<meshblock>
+nx1 = 704 # hg145-1015: 1 block in r, 4 blocks 704 x 64 x 64 (1 per GPU)
+nx2 = 16
+nx3 = 16
+
+<time>
+dt_retry_host         = false   # gpumem-1022 (USER 10-22, viper 9488ff21): dtr checkpoint in pinned host memory (H100 fit)
+evolution             = dynamic 
+integrator            = rk2     
+cfl_number            = 0.3     # radiation-dominated (user rule)
+nlim = -1   # PRODC
+tlim = 1e30
+ndiag = 1
+dt_retry              = true    # hg145-1015: hgF4w run.cfg XKEYS (production decks name it, NOTE-2026-10-15-raven-hegiant-large-fin51)
+dt_retry_grow         = 1.1     # USER 10-20 option (c): cap regrowth per good step (default 1.25)
+dt_retry_ngood        = 20      # USER 10-20 option (c): good steps before the cap regrows (default 10)
+start_time            = 0       # default (named by PRODC)
+nan_check_cycles      = 100     # default (named by PRODC)
+dt_min                = 0       # default (named by PRODC)
+dt_retry_fac          = 0.5     # default (named by PRODC)
+dt_retry_views        = minimal # default (named by PRODC)
+restart_refill_ghosts = false   
+
+<units>
+length_cgs = 1.0 
+mass_cgs   = 1.0 
+time_cgs   = 1.0 
+mu         = 1.0 # general EOS: T_unit : m_u/k_B
+
+<hydro>
+am_transport               = true                   # USER 10-19: fresh global HG with am_transport on
+eos                        = general                
+general_eos                = table                  
+gamma                      = 1.6666666667           
+eos_h2                     = false                  
+eos_ionization             = true                   
+eos_metal_ionization       = false                  
+eos_radiation              = false                  
+eos_xh                     = 0.0009496              
+eos_yhe                    = 0.97752                
+eos_a_metal                = 1.8047                 
+eos_logd_min               = -21.0                  
+eos_logd_max               = -1.0                   
+eos_logt_min               = 3.3                    
+eos_logt_max               = 8.0                    
+eos_dlog                   = 0.02                   
+rad_signal_speed           = true                   
+reconstruct                = plm                    
+rsolver                    = hllc                   # near-sonic convection (He presn rule)
+fofc                       = true                   
+etotgrav                   = true                   
+wellbalance_dynamic        = true                   
+wb_x1                      = true                   
+wb_option                  = polytropic             
+wb_cache_every             = 0                      
+dfloor                     = 1.0e-18                
+tfloor_kelvin              = 2400.0                 
+pfloor                     = 1.0e-11                
+dfloor_keep_velocity       = true                   
+vceil                      = 3.0e8                  
+fofc_report                = 512                    # hegiant-1013: diagnostic only (as E1; bg check counts)
+fofc_report_dt             = 3.6e3                  # hegiant-1013: diagnostic only (as E1)
+wb_rmax                    = 8.7680910161e+12       
+cs_wellbalanced_src        = 0                      # default (named by PRODC)
+sp_wellbalanced_src        = 0                      # default (named by PRODC)
+sp_cart_polar_momentum     = 0                      # default (named by PRODC)
+sp_cart_all_momentum       = 0                      # default (named by PRODC)
+sp_face_avg                = 0                      # default (named by PRODC)
+sp_face_avg_terms          = 3                      # default (named by PRODC)
+sp_x2_periodic_image       = 0                      # default (named by PRODC)
+dfloor_keep_temperature    = 0                      # default (named by PRODC)
+vceil_thermalise           = 0                      # default (named by PRODC)
+eos_floor_consistent       = 0                      # default (named by PRODC)
+efloor_from_ekin           = 0                      # default (named by PRODC)
+efloor_as_tfloor           = 0                      # default (named by PRODC)
+sfloor                     = 1.1754943508222875e-38 # default (named by PRODC)
+eos_metal_mh               = 0                      # default (named by PRODC)
+eos_metal_condensation     = 0                      # default (named by PRODC)
+eos_metal_tcond            = 0                      # default (named by PRODC)
+eos_rad_rho_hi             = 0                      # default (named by PRODC)
+eos_rad_rho_lo             = 0                      # default (named by PRODC)
+eos_rad_t_hi               = 0                      # default (named by PRODC)
+eos_rad_t_lo               = 0                      # default (named by PRODC)
+eos_dlogd                  = 0.02                   # default (named by PRODC)
+eos_dlogt                  = 0.004                  # default (named by PRODC)
+eos_table_dump             =                        # default (named by PRODC)
+nscalars                   = 0                      # default (named by PRODC)
+cs_seam_rsolver            = same                   # default (named by PRODC)
+wb_guard_ideal             = 0                      # default (named by PRODC)
+wb_clamp_ideal             = 0                      # default (named by PRODC)
+scratch_level              = 0                      # default (named by PRODC)
+wb_x2                      = 0                      # default (named by PRODC)
+wb_rho                     = 0                      # default (named by PRODC)
+wb_rmin                    = 0                      # default (named by PRODC)
+wellbalance_static         = 0                      # default (named by PRODC)
+wellbalance_static_reconst = 0                      # default (named by PRODC)
+reconstruct_x1             = plm                    # default (named by PRODC)
+wall_wb_onesided           = true                   # added on the command line of a restart
+split_c2p_once             = true                   # added on the command line of a restart
+floor_from_ekin            = true                   # added on the command line of a restart
+dt_floor_courant           = 0                      # default (named by PRODC)
+floor_pay                  = rad_column             # default (named by PRODC)
+floor_pay_skip             = 1                      # default (named by PRODC)
+fofc_retest                = 1                      # default (named by PRODC)
+rad_signal_speed_diff      = 1                      # default (named by PRODC)
+rad_signal_speed_phase     = 1                      # default (named by PRODC)
+fofc_flag_exchange         = 1                      # default (named by PRODC)
+dfloor_flux_limit          = 1                      # default (named by PRODC)
+dfloor_flux_pass           = 1                      # default (named by PRODC)
+
+<rad_vet>
+vet_gd_rotate_dt = 60
+vet_gd_halo_ipc                 = false                  # hegiant-1013: layout key: CUDA IPC halo is single-node CUDA only (Raven runs 2 nodes; HIP no)
+vet_scatter                     = true                   # Ma+2026 split, kappa_es from the EOS (user 10-09)
+vet_scatter_kappa_e             = eos                    
+c_light                         = 2.99792458e10          
+arad                            = 1.583122e-46           # a_cgs*T_unit^4, T_unit = m_u/k_B = 1.202724e-8 K
+vet_gd_gl_nmu                   = 0                      
+vet_gd_gl_nphi                  = 12                     # 2 pi/12 divides the phi period pi/3
+vet_gd_gl_stagger               = true                   
+opacity                         = table                  
+temp_unit_kelvin                = 1.202724e-8            
+rho_unit_cgs                    = 1.0                    
+kappa_unit                      = 1.0                    
+e_floor                         = 1.0e-4                 
+coupling                        = true                   
+gas_feedback                    = true                   
+force_reference                 = wb_level               
+force_reference_work            = split                  
+implicit_resid_fatal            = 1.0e-2                 
+marshak_q                       = 0.5                    
+implicit_bc_x1min               = flux                   
+implicit_flux_x1min             = 3.606021442400e+13     
+implicit_bc_x1max               = marshak                
+implicit_flux_x1max             = 0.0                    
+kappa_p                         = 0                      
+kappa_e                         = 0                      
+kappa_f                         = 0                      
+kappa_s                         = 0                      
+rho_ref                         = 1                      
+t_ref                           = 1                      
+opac_a                          = 0                      
+opac_b                          = 0                      
+vet_kappa_es                    = 0.34                   
+vet_kappa_floor                 = 1e-05                  
+opac_freeze                     = 0                      
+dbg_gas_force                   = 1                      
+dbg_gas_heat                    = 1                      
+dbg_gas_force_trans             = 1                      
+implicit_cfl                    = -1                     
+implicit_ebath_x1min            = 0                      
+implicit_ebath_x1max            = 0                      
+vet_gd_geo                      = 2                      # added on the command line of a restart
+solver_mg_levels                = 2                      
+solver_maxit                    = 200                    
+hrflux_rays_td_init             = static                 # added on the command line of a restart
+closure_w_c0                    = 0.3                    # default (named by PRODC)
+closure_w_c1                    = 0.6                    # default (named by PRODC)
+solver_tol                      = 1e-10                  # default (named by PRODC)
+newton_maxit                    = 200                    # default (named by PRODC)
+newton_conv_max                 = 1e-05                  # default (named by PRODC)
+newton_tol                      = 1e-11                  # default (named by PRODC)
+closure_ray_min                 = 0.001                  # default (named by PRODC)
+ring_fuse                       = 1                      # default (named by PRODC)
+newton_conv_kappa               = 1                      # default (named by PRODC)
+steady_init                     = given                  # default (named by PRODC)
+vet_gd_band_exact               = 1                      # default (named by PRODC)
+ray_cut_wait                    = 10                     # default (named by PRODC)
+ray_cut_r                       = 0.003                  # default (named by PRODC)
+
+<problem>
+star_ic_eint_from_t      = true                                                                                                                     
+star_seed                = 1.0e-3                                                                                                                   # hg145-1015-e1: E1 / new-BSG seed amplitude (USER-confirmed 1e-3 for the new setup); hgF4w 1e-2
+star_seed_nk             = 16                                                                                                                       
+star_seed_kmin           = 1                                                                                                                        # hg145-1015-e1: k by CZ depth in the pi/3 wedge (hgF4w 1-2; E1 2-4 by its H_p)
+star_seed_kmax           = 2                                                                                                                        
+star_seed_signs          = random                                                                                                                   
+star_seed_rad            = true                                                                                                                     
+star_seed_rlo            = 7.7875994000e+12                                                                                                         # n2seed-1022 (USER 10-22): seed where the IC N^2 growth is fastest (surface band), not the whole CZ
+star_seed_rhi            = 7.9385834700e+12                                                                                                         # n2seed-1022 (USER 10-22): band 0.98-0.999 R_ph (N^2 peaks 0.987-0.989 and 0.992-0.996, 1/sigma 0.6-1.1 d)
+user_srcs                = true                                                                                                                     
+user_bcs                 = true                                                                                                                     
+user_hist                = true                                                                                                                     
+star_gm                  = 3.6109195512e+26                                                                                                         
+star_gm_column           = true                                                                                                                     
+star_ic_file             = @CS@/ic_hegiant_14p5M_mk.txt                            
+star_opac_table          = @CS@/rosseland_mesakap_afe2dd8da2bd.txt                 
+star_planck_table        = @CS@/planck_ext2_x0.0009496_z0.0215304_416a61196c64.txt 
+star_opac_logd_min       = -21.0                                                                                                                    
+star_nfine               = 262144                                                                                                                   
+star_tau_int             = 1.0                                                                                                                      
+star_ic_cols             = 5                                                                                                                        
+star_ic_balance          = true                                                                                                                     
+star_ic_balance_rmax     = 7.0208496063e+12                                                                                                         
+mlt_flux_frozen          = true                                                                                                                     
+star_bc_outer            = outflow                                                                                                                  
+star_sponge_rate         = 1.0e-03                                                                                                                  
+star_sponge_r0           = 2.2265181000e+13                                                                                                         
+star_sponge_mode         = radial                                                                                                                   
+star_sponge_dmax         = 2.0e-14                                                                                                                  
+star_grid_dump           = true                                                                                                                     
+star_ic_rad              = sph1d                                                                                                                    
+star_ic_rad_atm_post     = false                                                                                                                    
+star_ic_equil = false
+star_ic_equil_dtfac      = 1.0                                                                                                                      
+star_ic_equil_relax_n    = 40                                                                                                                       
+star_ic_equil_relax_tol  = 1.0e-4                                                                                                                   
+star_ic_equil_maxit      = 1                                                                                                                        
+star_ic_equil_tol        = 1.0e-9                                                                                                                   
+star_ic_equil_last_march = true                                                                                                                     
+mlt_closure              = adaptive                                                                                                                 # hgprod-1018: the screened candidate (mk + adaptive, 704 2-d screen CLEAN); frozen fails (L_top 0.39-0.58 by 1 d)
+nan_report               = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+hot_jupiter              = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+star_wind_ic             = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+mlt_closure_taper        = 0.01                                                                                                                     # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
+star_seed_rng            = 22102                                                                                                                    # n2seed-1022 (USER 10-22): own seed pattern for HG (RSG E fresh keeps 1234)
+star_ic_rad_hse          = true                                                                                                                     
+star_ic_rad_gas          = re_atm                                                                                                                   
+star_ic_rad_atm_force    = module                                                                                                                   
+star_ic_rad_taua         = 1                                                                                                                        
+star_ic_rad_taub         = 3                                                                                                                        
+star_ic_rad_dtau         = 0.05                                                                                                                     # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_dlnr         = 0.002                                                                                                                    # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_ncore        = 64                                                                                                                       # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_maxit        = 60                                                                                                                       # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_tol          = 1e-08                                                                                                                    # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_hse_tol      = 1e-06                                                                                                                    # hg145-1015-e1: E1 deck value (binary default, named)
+star_ic_rad_hse_gmax     = 0.9                                                                                                                      # default (named by PRODC)
+star_ic_rad_hse_damp     = 0.5                                                                                                                      # default (named by PRODC)
+star_ic_rad_hse_maxit    = 400                                                                                                                      # default (named by PRODC)
+star_ic_rad_atm_maxit    = 200                                                                                                                      # default (named by PRODC)
+star_ic_rad_atm_tol      = 1e-12                                                                                                                    # default (named by PRODC)
+mlt_ramp_start           = auto                                                                                                                     # default (named by PRODC)
+mlt_ramp_time            = auto                                                                                                                     # default (named by PRODC)
+mlt_ramp_nefold          = 10.5                                                                                                                     # default (named by PRODC)
+mlt_ramp_sigma_frac      = 0.61                                                                                                                     # default (named by PRODC)
+mlt_relax_time           = 1500                                                                                                                     # default (named by PRODC)
+mlt_closure_every        = 1                                                                                                                        # default (named by PRODC)
+star_seed_band           = n2                                                                                                                       # default (named by PRODC)
+star_seed_n2_frac        = 0.3                                                                                                                      # default (named by PRODC)
+star_seed_n2_nmin        = 4                                                                                                                        # default (named by PRODC)
+star_seed_n2_gap         = 2                                                                                                                        # default (named by PRODC)
+star_seed_n2_ppw         = 8                                                                                                                        # default (named by PRODC)
+star_seed_lmin           = 16                                                                                                                       # default (named by PRODC)
+star_seed_lmax           = 64                                                                                                                       # default (named by PRODC)
+mlt_src_time             = stage                                                                                                                    
+star_ic_rad_atm_relax    = 1                                                                                                                        # default (named by PRODC)
+star_bc_names            = 2                                                                                                                        # default (named by PRODC)
+
+<output1>
+file_type      = hst      
+dt             = 25.0     # as the He presn runs (~1 per step at dt ~20 s)
+data_format    = %24.16e  
+file_number    = 0        # default (named by PRODC)
+ghost_zones    = 0        # default (named by PRODC)
+gid            = -1       # default (named by PRODC)
+user_hist_only = 0        # default (named by PRODC)
+
+<output2>
+file_type            = bin      
+variable             = hydro_w  
+dt = 1e30
+id                   = hydro_w  # default (named by PRODC)
+ghost_zones          = 0        # default (named by PRODC)
+gid                  = -1       # default (named by PRODC)
+data_format          = %12.5e   # default (named by PRODC)
+single_file_per_rank = 0        # default (named by PRODC)
+
+<output3>
+file_type            = bin      
+variable             = vet      
+dt = 1e30
+id                   = m1       # default (named by PRODC)
+ghost_zones          = 0        # default (named by PRODC)
+gid                  = -1       # default (named by PRODC)
+data_format          = %12.5e   # default (named by PRODC)
+single_file_per_rank = 0        # default (named by PRODC)
+
+<output4>
+file_type   = log      
+dt          = 1.0e4    
+ghost_zones = 0        # default (named by PRODC)
+gid         = -1       # default (named by PRODC)
+data_format = %12.5e   # default (named by PRODC)
+
+<output5>
+file_type            = rst      
+dt = 0
+ghost_zones          = 0        # default (named by PRODC)
+gid                  = -1       # default (named by PRODC)
+data_format          = %12.5e   # default (named by PRODC)
+single_file_per_rank = 0        # default (named by PRODC)
+
+dcycle = 12
+<output6>
+file_type            = bin      
+variable             = vet_vet  
+dt = 1e30
+id                   = m1_vet   # default (named by PRODC)
+ghost_zones          = 0        # default (named by PRODC)
+gid                  = -1       # default (named by PRODC)
+data_format          = %12.5e   # default (named by PRODC)
+single_file_per_rank = 0        # default (named by PRODC)
+
+<mesh_refinement>
+refinement = none # default (named by PRODC)
+
+<coord>
+special_rel = 0 # default (named by PRODC)
+general_rel = 0 # default (named by PRODC)
