@@ -434,7 +434,13 @@ void RadiationVet::PredictState() {
       Real pv[3];
       GasVector(x, m, k, j, i, mom, pv);
       const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
-      const Real eint_h = ScPos(GasEint(x, uh, ekin, m, k, j, i));
+      // (the gas at its tfloor where its eint is below that, counted: CLEAN CLAMP eint)
+      const Real ef = eos.EnergyFromTemperature(d, eos.tfloor);
+      Real eint_h = GasEint(x, uh, ekin, m, k, j, i);
+      if (!(eint_h >= ef)) {   // (counted once per cell: the active ones)
+        if (active) ClampCount(x.ccnt, VET_CC_EI);
+        eint_h = ef;
+      }
       t = eos.Temperature(d, eint_h);
     }
 

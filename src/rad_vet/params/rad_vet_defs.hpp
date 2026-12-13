@@ -283,7 +283,7 @@ constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)
 constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryUpwind)
 constexpr int VET_CC_TAB = 5;    // opacity table read outside its (T, rho) grid
 constexpr int VET_CC_NAN = 6;    // ... with T or rho not finite
-constexpr int VET_CC_EI = 7;     // opacity temperature of gas eint <= 0
+constexpr int VET_CC_EI = 7;     // opacity / rays' T: eint <= 0 (rays: < tfloor)
 constexpr int VET_CC_KE = 8;     // kappa_e cut to kappa_R - floor (VetScatterGuard)
 constexpr int VET_CC_N = 9;
 KOKKOS_INLINE_FUNCTION
