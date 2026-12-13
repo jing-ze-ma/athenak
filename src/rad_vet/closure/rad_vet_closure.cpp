@@ -60,7 +60,8 @@ void RadiationVet::ClosureIterate() {
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
   // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
-  const bool s2 = (t2_solve == VET_T2S_STAGE2);
+  // (only with this step's stage-1 vector: else the stage-1 path, I^n untouched)
+  const bool s2 = (t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok();
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = !s2;

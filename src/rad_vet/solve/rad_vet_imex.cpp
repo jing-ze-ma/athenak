@@ -584,6 +584,8 @@ void RadiationVet::Time2Restore(Driver *pdrive) {
   // force_reference = clean: a reference the discarded stage 1 set is taken again
   if (force_ref == VET_FREF_CLEAN) cln_fref_set = cln_rk.frs;
   HrTdRedo();
+  vgd_tds2ok = false;   // (the discarded stage 2 and its sweep's I^{n+1})
+  vgd_td2st[0] = vgd_td2st[1] = -1.0;
   vray_bft = -1.0;   // (VetRayBeta again, of the redo's gas)
   cln_lzp = cln_lzr[4] = cln_lzi[4] = 0.0;   // (the failed stages' pending, LzBook)
   t2_fail = false;
