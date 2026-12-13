@@ -39,9 +39,13 @@ namespace {
 // ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
 // reads within one call, with no closure build inside it: the write-back's layer and L_z
 // sums (LayerShare, WriteBack); the layer interface's matched fluxes (LayerOperatorMatch,
-// LayerSlopeRHS); the ring channels of the cell F rows (HrCellFlux)
+// LayerSlopeRHS); the ring channels of the cell F rows (HrCellFlux); pdv_implicit's p v
+// faces (PdvHydro, PdvStage); the write-back's (WriteBack); the cell F, L_z and flux cap
+// rows (HrCellFlux, FluxConeState, FloorGasCap); the thin h (FaceCoefficients).  A
+// build's scratch above the intensities shares their memory (MemArenaBind)
 const char *const kCarve[] = {"cln_lsh", "cln_lzw", "cln_lzq", "cln_lay", "cln_lays",
-                              "cln_hrrg"};
+                              "cln_hrrg", "cln_pdvq", "cln_pdvf", "cln_ekdp", "cln_fcx",
+                              "cln_thinh", "cln_lxx", "fcap_lxi", "fcap_lxx", "cln_hnd"};
 }  // namespace
 
 
@@ -536,8 +540,11 @@ void RadiationVet::MemArenaBind(const bool keep) {
   std::string skip;   // (printed: no silent fallback)
   for (const bool dry : {true, false}) {
     const Real *a0 = marena.data();
-    if (!dry && top > static_cast<int64_t>(marena.extent(0))) {
-      MemArenaGrow(top, keep);
+    // room for the build scratch above the intensities and the carves above the binds,
+    // one region: a build's scratch and the carves are never live together
+    const int64_t room = std::max(top, marena_sw) + MemArenaBuildNeed();
+    if (!dry && room > static_cast<int64_t>(marena.extent(0))) {
+      MemArenaGrow(room, keep);
       a0 = marena.data();
     }
     const int64_t have = static_cast<int64_t>(marena.extent(0));
@@ -638,6 +645,23 @@ void RadiationVet::MemArenaBind(const bool keep) {
     }
   }
   MemArenaOwn();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int64_t RadiationVet::MemArenaBuildNeed
+//! \brief the most build scratch RayFaceSums asks MemArenaBuild for: the gl rays' direction
+//! chunks (cln_gd_ch) or the r face fluxes (cln_gd_rf)
+
+int64_t RadiationVet::MemArenaBuildNeed() const {
+  const Mesh *pm = pmy_pack->pmesh;
+  const auto &id = pm->mb_indcs;
+  const int64_t nmb = pmy_pack->nmb_thispack;
+  const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
+  const bool gl = (pm->use_spherical_polar && pm->three_d && !cln_scmem) || six;
+  const int64_t nc = std::min(vgd_n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
+  const int64_t ch = gl ? nmb*nc*cln_s.extent_int(2)*cln_s.extent_int(3)*
+                          cln_s.extent_int(4) : 0;
+  return std::max(ch, nmb*4*id.nx3*id.nx2*(id.nx1 + 1));
 }
 
 //----------------------------------------------------------------------------------------

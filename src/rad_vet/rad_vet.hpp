@@ -1101,6 +1101,7 @@ class RadiationVet {
   }
   // build scratch of n Reals above the intensities (the binds and carves there are dead
   // across a build), nullptr where the arena has no room for it
+  int64_t MemArenaBuildNeed() const;   // the build scratch's Reals (RayFaceSums)
   Real *MemArenaBuild(const std::size_t n) const {
     return (marena_sw + static_cast<int64_t>(n) <= static_cast<int64_t>(marena.extent(0)))
            ? marena.data() + marena_sw : nullptr;
