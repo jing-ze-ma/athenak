@@ -3394,8 +3394,10 @@ def t_idort_shadow_gd(c):
 def t_idort_cylinder(c):
     """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x (vet_phi1)
     and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the exact
-    transport solution (ref/idort_cylinder_exact.npz, x > 0)."""
-    d = c.run('idort_cylinder.athinput', 'run')
+    transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as production
+    (vet_gd_rotate_dt auto, USER 12-14); the fixed set is ~20 % off (E_out 0.0122 vs
+    0.0102, FLOORS 12-14, epl 36093 vs 36105)."""
+    d = c.run('idort_cylinder.athinput', 'run', {'rad_vet/vet_gd_rotate_dt': 'auto'})
     m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
     cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
                ['rad_vet']['c_light'])
