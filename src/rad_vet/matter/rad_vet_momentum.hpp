@@ -416,10 +416,10 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! \brief the rays' face flux interpolated linearly in optical depth,
 //! H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths, H times the
 //! area ratio g (HcTauW).  fr, the rays' own face sum (times its donor's g), keeps the
-//! share e = |g H_L - g H_R|/max(|g H_L|, |g H_R|, |g fr|) e^-tau_d (at most e^-tau_d; 1 -
-//! min/max where the cells' H have one sign and |g fr| is not larger; the same form in
-//! every direction), so a jump in H (beam edge, shadow) keeps the transport solution and
-//! smooth or opaque regions the interpolation; a convex blend, single-valued per face.
+//! share e = min(|g H_L - g H_R|/max(|g H_L|, |g H_R|), 1) e^-tau_d (= 1 - min/max where
+//! the cells' H have one sign, 1 where H changes sign or vanishes in both; the same form
+//! in every direction), so a jump in H (beam edge, shadow) keeps the transport solution
+//! and smooth or opaque regions the interpolation; a convex blend, one value per face.
 //! face_donor_both: e^-tau_d and b are the means of the two donors with the weights of
 //! their half ranges, q = g h+_L/(g h+_L - g h-_R), 1 - q.  The thick-donor term b takes
 //! both half ranges at the mean g: no face flux from an isotropic field
@@ -439,8 +439,9 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
   const Real ga = (tg[2+u] - 1.0)*fr;
   const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
-  const Real hx = fmax(fmax(al, ar), fabs(fr + ga));
-  const Real ej = (hx > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/hx, 1.0) : 0.0;
+  const Real hx = fmax(al, ar);   // (x1's form everywhere: 1 - min/max, 1 at a sign
+  // change or where both H vanish, the transport solution's share)
+  const Real ej = (hx > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/hx, 1.0) : 1.0;
   if (x.fdb) {
     const Real hp = tg[2]*hpl*jrl, hm = tg[3]*hmr*jrr;
     const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;
