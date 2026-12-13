@@ -98,7 +98,6 @@ class RadiationVet {
   Real fcap_rho = 0.0, fcap_v = 0.0;
   int fcap_report = 0;
   bool fcap_lz = false;     // floorcap_lz: the velocity cap keeps the L_z momentum
-  bool fcap_spin = false;   // floorcap_lz_spin: its L_z X the dense gas's dOmega = X/I
   DualArray1D<Real> fcap_cnt;   // removed: 0 n_v, 1 dKE, 2 |dp|V, 3 dL_zV
   void FloorGasCap();
   void FloorEkinBook(const DvceArray5D<Real> &ekd);   // (floor_from_ekin, write-back)

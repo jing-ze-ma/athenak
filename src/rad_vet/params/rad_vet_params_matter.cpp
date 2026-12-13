@@ -228,19 +228,9 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
                 << "name floorcap_lz = false" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // floorcap_lz_spin (default with floorcap_lz, needs it): the cap scales the whole
-    // velocity, so |v| <= floorcap_v, and gives the L_z it removes to the gas at or
-    // above floorcap_rho as one rigid rotation (FloorGasCap)
-    fcap_spin = pin->GetOrAddBoolean("rad_vet","floorcap_lz_spin",
-                                     lzd("floorcap_lz_spin") && fcap_lz);
     // floorcap_report N (read when named): the counters every N cycles
     fcap_report = pin->DoesParameterExist("rad_vet","floorcap_report") ?
                   pin->GetInteger("rad_vet","floorcap_report") : 25;
-    if (fcap_spin && !fcap_lz) {
-      std::cout << "### FATAL ERROR: <rad_vet>/floorcap_lz_spin needs floorcap_lz"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     if (fcap_rho > 0.0 && (!coupling || !(arad > 0.0))) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "<rad_vet>/floorcap_rho needs coupling and arad > 0"

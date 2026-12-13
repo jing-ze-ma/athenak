@@ -111,9 +111,8 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
 //! else set the CFL dt.  No T cap: the implicit exchange holds T_gas at its own
 //! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell.  The
 //! clipped kinetic energy goes to E_rad (energy conserved per cell); momentum is removed.
-//! floorcap_lz_spin: the whole velocity is capped and the L_z X it removes goes to the gas
-//! at or above floorcap_rho as one rigid rotation dOmega = X/I, I = sum rho V R^2
-//! (SumCells), its KE paid from E_rad: L_z and E exact.
+//! floorcap_lz (default): the part that carries L_z is kept; floorcap_lz = false: the L_z
+//! the cap removes is booked in the L_z ledger (LzBook), none returned to other gas
 
 void RadiationVet::FloorGasCap() {
   if (!fl_on) return;
@@ -136,41 +135,17 @@ void RadiationVet::FloorGasCap() {
   auto pnl = pmy_pack->pmb->mb_panel.d_view;
   // counters by the mesh cell volume, |dp| and L_z in the frame of y (CellVolume, LzArm)
   SolveArgs x = MakeArgs();
-  // (floorcap_lz_spin: dOmega = X/I, from the state before the cap)
-  const bool spn = fcap_spin;
-  Real dom = 0.0;
-  if (spn) {
-    auto lxx = ScratchView<DvceArray4D<Real>>("fcap_lxx", nmb1 + 1, u0.extent_int(2),
-                                              u0.extent_int(3), u0.extent_int(4));
-    auto lxi = ScratchView<DvceArray4D<Real>>("fcap_lxi", nmb1 + 1, u0.extent_int(2),
-                                              u0.extent_int(3), u0.extent_int(4));
-    par_for("vet_floorcap_lz", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real dd = uh(m,IDN,k,j,i);
-      const Real p[3] = {uh(m,IM1,k,j,i), uh(m,IM2,k,j,i), uh(m,IM3,k,j,i)};
-      Real f[3], msq, pf, r;
-      FloorCapMomentum(sph, cub, true, pnl(m), mbs.d_view(m), cub ? cosc(m,k,j) : 0.0,
-                       i - is, j - js, k - ks, nx1, nx2, nx3, p, f, msq, pf, r);
-      if (sph || cub) r = LzArm(x, m, k, j, i);
-      const Real wv = CellVolume(x, m, k, j, i);
-      const bool cap = (dd < rc) && (dd > 0.0) && (vc > 0.0) && (msq > SQR(vc*dd));
-      lxx(m,k,j,i) = cap ? (1.0 - vc*dd/sqrt(msq))*pf*r*wv : 0.0;
-      lxi(m,k,j,i) = (dd >= rc) ? dd*wv*r*r : 0.0;
-    });
-    const Real lx = SumCells(lxx), li = SumCells(lxi);
-    if (lx != 0.0 && !(li > 0.0)) {
-      std::cout << "### FATAL ERROR: <rad_vet>/floorcap_lz_spin: the cap removed L_z "
-                << lx << " but no gas is at or above floorcap_rho to take it (name "
-                << "floorcap_lz_spin = false)" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    if (lx != 0.0) dom = lx/li;
-  }
+  // (floorcap_lz = false: the L_z the cap removes, booked in the L_z ledger, LzBook)
+  const bool bk = !flz && cln_lzbook && cln_feedback;
+  auto lzc = bk ? ScratchView<DvceArray4D<Real>>("fcap_lzc", nmb1 + 1, u0.extent_int(2),
+                                                 u0.extent_int(3), u0.extent_int(4))
+                : DvceArray4D<Real>();
+  if (bk) Kokkos::deep_copy(DevExeSpace(), lzc, 0.0);
   auto sl = SlotScratch("cln_csl", 4);
   par_for("vet_floorcap", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real dd = uh(m,IDN,k,j,i);
-    if (!(dd > 0.0) || (!(dd < rc) && dom == 0.0)) return;
+    if (!(dd > 0.0 && dd < rc)) return;
     const Real wv = CellVolume(x, m, k, j, i);
     Real m1 = uh(m,IM1,k,j,i), m2 = uh(m,IM2,k,j,i), m3 = uh(m,IM3,k,j,i);
     const Real c = cub ? cosc(m,k,j) : 0.0;
@@ -178,23 +153,10 @@ void RadiationVet::FloorGasCap() {
     Real f[3], msq, pf, rf;
     FloorCapMomentum(sph, cub, flz, pnl(m), mbs.d_view(m), c, i - is, j - js, k - ks, nx1,
                      nx2, nx3, pm, f, msq, pf, rf);
-    if (!(dd < rc)) {   // (floorcap_lz_spin: dOmega rho R phi_hat, E_rad pays its KE)
-      const Real r = (sph || cub) ? LzArm(x, m, k, j, i) : rf, w = dom*dd*r;
-      const Real q[3] = {m1 + w*f[0], m2 + w*f[1], m3 + w*f[2]};
-      Real g[3], qsq, qf, qr;
-      FloorCapMomentum(sph, cub, false, 0, mbs.d_view(m), c, 0, 0, 0, 1, 1, 1, q, g, qsq,
-                       qf, qr);
-      const Real dk = 0.5*(qsq - msq)/dd;
-      uh(m,IM1,k,j,i) = q[0]; uh(m,IM2,k,j,i) = q[1]; uh(m,IM3,k,j,i) = q[2];
-      uh(m,IEN,k,j,i) += dk;
-      u0_(m,VET_E,k,j,i) -= dk;
-      SlotAdd(sl, 3, m, k, j, i, -w*r*wv);
-      return;
-    }
     const Real ekin = 0.5*msq/dd;
     Real etot = uh(m,IEN,k,j,i);
     Real erad = u0_(m,VET_E,k,j,i);
-    if (vc > 0.0 && msq > SQR(vc*dd) && flz && !spn) {
+    if (vc > 0.0 && msq > SQR(vc*dd) && flz) {
       // (floorcap_lz: the part pf = m.phi_hat that carries L_z never scaled, EkinScale)
       Real fs;
       const Real ek = EkinScale(ekin, 0.5*pf*pf/dd, 0.5*vc*vc*dd, fs);
@@ -216,6 +178,7 @@ void RadiationVet::FloorGasCap() {
       GasMomentum(x, uh, m, k, j, i, p);
       SlotAdd(sl, 2, m, k, j, i, (1.0 - fs)*sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2])*wv);
       SlotAdd(sl, 3, m, k, j, i, (1.0 - fs)*LzArm(x, m, k, j, i)*p[2]*wv);
+      if (bk) lzc(m,k,j,i) = (1.0 - fs)*LzArm(x, m, k, j, i)*p[2]*wv;
       m1 *= fs; m2 *= fs; m3 *= fs;
       uh(m,IM1,k,j,i) = m1; uh(m,IM2,k,j,i) = m2; uh(m,IM3,k,j,i) = m3;
       etot -= dke;
@@ -227,6 +190,12 @@ void RadiationVet::FloorGasCap() {
     u0_(m,VET_E,k,j,i) = erad;
   });
   SlotSum(sl, cnt_.d_view, 4);
+  if (bk) {
+    LzBook(GlobalSums(pmy_pack, "cln_lzsx", 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
+      s += lzc(m,k,j,i);
+    })[0], false);
+  }
   const int rep = fcap_report;
   const int cyc = pmy_pack->pmesh->ncycle;
   if (rep > 0 && (cyc % rep) == 0) {

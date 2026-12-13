@@ -359,9 +359,8 @@ def t_conservation_lz(c):
     on both meshes):
     energy, mass and L_z drifts as conservation_sp, plus dLz_gr (gas + radiation, no
     ledger); restart (8 + 8 = 16 cycles) and a forced dt_retry
-    with factor 1 at cycle 4 with the same keys: bitwise.  floorcap_rho = 1e30 leaves no gas
-    to take a spin, so floorcap_lz_spin is named false."""
-    ns = {'rad_vet/floorcap_lz_spin': 'false'}
+    with factor 1 at cycle 4 with the same keys: bitwise."""
+    ns = {}
     sp = dict(LZ_KEYS, **dict(LZ_FC, **ns))
     out = {'sp_' + k: v for k, v in
            am_budget(c.run('shell_sp.athinput', 'sp', dict(sp, **{'time/nlim': 40})),
@@ -384,12 +383,12 @@ def t_conservation_lz(c):
 
 def t_mpi_ranks(c):
     """2 MPI ranks against 1 on the same MeshBlocks, every reduced print and the keys that
-    have one on: the conservation_lz keys with floorcap_lz_spin on spherical polar (2
+    have one on: the conservation_lz keys with the floor-gas cap on spherical polar (2
     blocks along phi) and the cubed sphere, and floor_pay with floor_audit_worst: the dumps
     and histories (hydro, user) bitwise (maxdiff), no CLEAN WARNING; fcone_lz: its lines
     in the 2-rank logs.  blk: the star keys, 4 MeshBlocks on 2 ranks against 1 block on 1.
     A collective that only one rank calls hangs (the run is stopped)."""
-    fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'rad_vet/floorcap_lz_spin': 'true',
+    fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0,
                         'rad_vet/floorcap_report': 1, 'rad_vet/verbose': 2,
                         'hydro/floor_audit': 1,
                         'time/nlim': 6})
@@ -462,16 +461,15 @@ def t_floor_dt(c):
 
 
 def t_floorcap_spin(c):
-    """floorcap_lz_spin with the conservation_lz keys: the floor-gas cap scales the whole
-    velocity and gives the L_z it removes to the gas at or above floorcap_rho as one rigid
-    rotation.  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin below the IC
-    density are floor gas, capped below the shells' speeds (sp 5e-3, cs 0.05: a cap of the
-    cs shell's 0.3 at 5e-3 puts so much kinetic energy into E that the first stage solve
-    fails), and the rest take the rotation.  Drifts as conservation_lz on both meshes
-    (dLz_gr without the ledger), n_v > 0 capped cells; restart (8 + 8) and a forced
-    dt_retry bitwise; 1 vs 1 x 2 MeshBlocks in tile mode bitwise.  nospin_sp_dLz_gr: the
-    same with floorcap_lz off, for information."""
-    fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'rad_vet/floorcap_lz_spin': 'true',
+    """the floor-gas cap with floorcap_lz = false and the conservation_lz keys: the cap
+    scales the whole velocity and books the L_z it removes in the L_z ledger (no L_z to
+    other gas, USER 12-13).  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin
+    below the IC density are floor gas, capped below the shells' speeds (sp 5e-3, cs 0.05:
+    a cap of the cs shell's 0.3 at 5e-3 puts so much kinetic energy into E that the first
+    stage solve fails).  dE, dM and dLz (with the ledger) at round-off on both meshes;
+    dLz_gr (without the ledger) reported only; n_v > 0 capped cells; restart (8 + 8) and
+    a forced dt_retry bitwise; 1 vs 1 x 2 MeshBlocks in tile mode bitwise."""
+    fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'rad_vet/floorcap_lz': 'false',
                         'rad_vet/floorcap_report': 1})
     sp = dict(LZ_KEYS, **fc)
     d = c.run('shell_sp.athinput', 'sp', dict(sp, **{'time/nlim': 40}))
@@ -485,10 +483,6 @@ def t_floorcap_spin(c):
                                                           'rad_vet/floorcap_rho': 1.0,
                                                           'rad_vet/floorcap_v': 0.05}))),
                           'cs').items()})
-    o = dict(sp, **{'rad_vet/floorcap_lz': 'false', 'rad_vet/floorcap_lz_spin': 'false',
-                    'time/nlim': 40})
-    out['nospin_sp_dLz_gr'] = am_budget(c.run('shell_sp.athinput', 'nospin', o),
-                                        'sp')['dLz_gr']
     out['restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, sp)['maxdiff']
     o = dict(sp, **{'time/nlim': 16, 'time/dt_retry': 'true'})
     a = c.run('shell_sp.athinput', 'r_straight', o)

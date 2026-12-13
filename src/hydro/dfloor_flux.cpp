@@ -547,7 +547,7 @@ void Hydro::DflMomentum(const Real bdt) {DflMomentumT(*this, pmy_pack, bdt);}
 //! mesh with vceil and <rad_vet>): the inversion's ceiling keeps v_phi (EkinScaleTo, L_z
 //! exact), so floor gas could spin up without bound.  Here v_phi above vceil is capped
 //! (E fixed: the kinetic energy taken is heat) and the L_z X the capped cells lose goes,
-//! as rad_vet's floorcap_lz_spin does, to the gas above the floor (rho > dfloor) as
+//! as rad_vet's removed floorcap_lz_spin did, to the gas above the floor (rho > dfloor) as
 //! one rigid rotation dOmega = X/I, I = sum rho V R^2 (exact sums, GlobalSums), each
 //! receiver's kinetic energy paid from its own internal energy (E fixed): L_z and E
 //! exact, no floor cell takes any.  Nothing changes where no cell is above the cap.
