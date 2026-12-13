@@ -1,0 +1,1 @@
+cut_T9NF_half.npz 3.2 MB ['_x1f', '_x1v', 'cells', 'hydro_w_dens', 'hydro_w_eint', 'hydro_w_velx', 'hydro_w_vely', 'hydro_w_velz', 'vet_vet_e', 'vet_vet_f1', 'vet_vet_f2', 'vet_vet_f3', 'vet_vet_phi1', 'vet_vet_phi2', 'vet_vet_phi3']

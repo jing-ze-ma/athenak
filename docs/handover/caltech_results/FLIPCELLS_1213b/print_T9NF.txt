@@ -1,0 +1,4 @@
+NOTE vet_e: cycle 5064 again in /resnick/scratch/jingze/long_1212/runs/T9NF/bin/t9l62.vet_e.00757.bin, the same data: dropped
+== T9NF cycles 1-64: 7121 flips (< 160: 0, >= 160: 7121). Of the < 160: r1 < -.5: 0, -.5..-.2: 0, > -.2: 0; nalt >= 6: 0; |s1| > .05 without the largest step: 0
+distinct cells, all runs: 4095; in n runs: [4095]
+fc_T9NF.npz 13.0 MB, states: ['s_T9NF_-5000', 's_T9NF_64', 's_start']
