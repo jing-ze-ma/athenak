@@ -1022,12 +1022,11 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
   }
   if (global_variable::my_rank == 0) {
     std::printf("CLEAN cycle %d t2s %d it %d (sum %d) pos 0 mark 0 all 0 neg %d "
-                "r1 %d r2 %d first %d %d guard %d solves %d caps %d conestall %d\n",
+                "r1 %d r2 %d first %d %d guard %d solves %d caps %d\n",
                 pmy_pack->pmesh->ncycle, t2_solve, p.nit, p.nit_sum, p.nneg, cln_nr1,
                 cln_nr2, p.nfirst[0], p.nfirst[1], cln_nguard, p.nsolve,
-                p.ncap, cln_ncst);
+                p.ncap);
   }
-  cln_ncst = 0;
   if (cln_mclc.extent_int(0) == 1) {   // last pass's face momentum terms at the cap
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_mclc);
     const Real n = GlobalReduce(h(0), false);

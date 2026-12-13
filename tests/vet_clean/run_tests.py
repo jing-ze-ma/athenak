@@ -174,13 +174,12 @@ def t_layer_lz(c):
     return out
 
 
-C6 = {'rad_vet/face_closure': 'nda', 'rad_vet/nda_wcone': 'true',
-      'rad_vet/cone_residual': 'true'}
+C6 = {'rad_vet/face_closure': 'nda', 'rad_vet/nda_wcone': 'true'}
 
 
 def t_layer_sc6(c):
-    """the new SC foot (ray_foot = overlap) and C6 (face_closure = nda, nda_wcone,
-    cone_residual) on layered meshes and several MeshBlocks along x1: the closed rotating
+    """the new SC foot (ray_foot = overlap) and C6 (face_closure = nda, nda_wcone)
+    on layered meshes and several MeshBlocks along x1: the closed rotating
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the

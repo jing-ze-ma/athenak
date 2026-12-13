@@ -680,7 +680,6 @@ class RadiationVet {
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
   std::array<Real, 2> cln_capr{};   // |r| and tol of the last solve at solver_maxit
-  int cln_ncst = 0;   // solves the cone test's stall rule ended (since the CLEAN line)
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
   DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)
@@ -1773,7 +1772,6 @@ class RadiationVet {
   void PdvStage(const bool first);
   bool cln_lzstar = false;   // lz_return = star
   bool cln_lznone = false;   // lz_return = none
-  bool cln_ccau = false;     // cone_residual: E rows near the cone below their margin
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

@@ -89,6 +89,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // implicit solve's position limiters, Zalesak round cap and x2 vet fields: none
     {"rad_vet/time2_adm_poslim", ""}, {"rad_vet/time2_dtr_poslim", ""},
     {"rad_vet/zalesak_cap_rounds", ""},
+    // the cone-margin test of the E rows in the budget solve: removed (the stored state
+    // keeps |F| <= cE by the write-back; measured: no cell near the cone, XTALK 12-13)
+    {"rad_vet/cone_residual", "x"},
     {"rad_vet/time2_vet_x2_fields", ""},
     // cell-layout keys: removed
     {"rad_vet/clean_alpha", "x"}, {"rad_vet/clean_recon", "x"},
@@ -571,9 +574,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // cone_residual (default true): the budget solve takes an E row near the cone below
-    // its margin E - |F|/c, so the write-back keeps E >= |F|/c (SolveBiCGStab)
-    cln_ccau = pin->GetOrAddBoolean("rad_vet","cone_residual",true);
     if (cln_fsf && (pmy_pack->pmesh->multilevel || !cln_rld)) {
       RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not with SMR "
                   "yet");
