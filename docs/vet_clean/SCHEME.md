@@ -392,7 +392,7 @@ also carries the cells' face half ranges.
 Test: `wb_sp`, `wb_cs` (max |v|/c_s <= 1e-8 over the run; measured 6e-9 and 5e-10; with
 the rotating sets `_rot` 6e-9 and 7e-9).
 `wb_cs` withholds the static radiation force and cannot see a spurious one on the cubed
-sphere; `shell_force_cs` (`flux_balance_lat`) does.
+sphere; `shell_force_cs` (the lateral flux balance) does.
 
 ### Order of accuracy in space and time
 
@@ -503,13 +503,12 @@ same divergence, so a wave on the grid scale compresses both alike. Tests: `adve
 `star_wave`.
 
 The force on an opaque cell is $\chi F/c$ of the energy flux only if the opacity in the flux
-and the pressure at the face weigh the two cells alike: `face_average = depth` takes both by
-optical depth (the default; the opacity of every inner face, each cell's own distance to
-the face), `split` does not. With `depth` the rays' energy flux at the
-theta and phi faces of spherical polar is also interpolated by optical depth, as at every x1
-and Cartesian face. Known limit: out of a glowing cell 0.3 to 3 deep between thin ones the
-sideways light is then up to 33 to 41 % low (`split`: the rays' own sum). Tests: `x1_force`,
-`lat_force`, `lat_dark`.
+and the pressure at the face weigh the two cells alike: both are taken by optical depth (the
+opacity of every inner face, each cell's own distance to the face), and the rays' energy
+flux at the theta and phi faces of spherical polar is also interpolated by optical depth, as
+at every x1 and Cartesian face. Known limit: out of a glowing cell 0.3 to 3 deep between
+thin ones the sideways light is up to 33 to 41 % low (against the rays' own sum). Tests:
+`x1_force`, `lat_force`, `lat_dark`.
 
 An opaque cell beside thin gas radiates from its surface, where E is lower than at its centre
 by the flux through the half cell. With `face_surface = true` the thin share of a face's
@@ -519,7 +518,7 @@ of E inside the cell over the step comes from its own row without transport, lim
 the right-hand side stays positive. The correction is weighted by how opaque one cell and how
 thin the other is and vanishes between equal cells. `face_donor_both = true` weighs the two
 cells of a face by their half ranges of rays instead of choosing the donor by the sign of the
-net flux. Both are off by default and not on the cubed sphere or with SMR yet. Test:
+net flux. Both are off by default. Test:
 `face_surface`.
 lateral faces of spherical polar and the cubed sphere is also interpolated by optical depth,
 as at every Cartesian face. On the cubed sphere the cell centres are skewed about a lateral
