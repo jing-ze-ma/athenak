@@ -1,0 +1,38 @@
+CLEAN NOTE: <time>/dt_retry_grow is no longer read; the cap regrows by dt_retry_regrow, dt_retry_regrow_slow after dt_retry_regrow_hold
+CLEAN NOTE: <time>/dt_retry_ngood is no longer read; the cap regrows by dt_retry_regrow, dt_retry_regrow_slow after dt_retry_regrow_hold
+CLEAN cycle 0 t2s 0 it 32 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1 caps 0 conestall 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 sb 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 0 kappa_e 0
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 1.056e-06
+AVG_SSTD pass 0: max change comp 0 at m 0 k 63 j 117 i 159: E/Emax 1.084e-04 |dX|/E_cell 7.058e-03 E 4810824.5958591588 -> 4845020.1977297971 F1 8.129533e+12 -> 8.193656e+12
+CLEAN cycle 0 t2s 0 it 24 (sum 24) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1 caps 0 conestall 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 sb 0 h+- 0 g+- 0 kmem 121931176 opac table 0 nan 0 eint 0 kappa_e 0
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 3.472e-10
+AVG_SSTD pass 1: max change comp 0 at m 1 k 116 j 101 i 514: E/Emax 2.751e-10 |dX|/E_cell 1.227e+00 E 27.384590384334782 -> 12.296647746154949 F1 6.400000e+01 -> 2.245693e+11
+CLEAN cycle 0 t2s 0 it 16 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1 caps 0 conestall 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 sb 0 h+- 0 g+- 0 kmem 121937464 opac table 0 nan 0 eint 0 kappa_e 0
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 2.462e-10
+AVG_SSTD pass 2: max change comp 0 at m 0 k 116 j 27 i 514: E/Emax 4.961e-10 |dX|/E_cell 4.256e-01 E 12.739438273906295 -> 22.177252772467821 F1 2.230023e+11 -> 0.000000e+00
+CLEAN cycle 0 t2s 0 it 13 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1 caps 0 conestall 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 sb 0 h+- 0 g+- 0 kmem 121939580 opac table 0 nan 0 eint 0 kappa_e 0
+<rad_vet> clean_init steady pass 3: max(|dE|, |dF|/c)/max E = 2.164e-10
+AVG_SSTD pass 3: max change comp 0 at m 1 k 86 j 39 i 514: E/Emax 5.271e-10 |dX|/E_cell 4.018e-01 E 14.096354816833978 -> 23.565363172843409 F1 2.223719e+11 -> 0.000000e+00
+CLEAN cycle 0 t2s 0 it 14 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1 caps 0 conestall 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 sb 0 h+- 0 g+- 0 kmem 121940560 opac table 0 nan 0 eint 0 kappa_e 0
+<rad_vet> clean_init steady pass 4: max(|dE|, |dF|/c)/max E = 2.093e-10
+AVG_SSTD pass 4: max change comp 1 at m 1 k 85 j 40 i 514: E/Emax 3.667e-10 |dX|/E_cell 5.411e-01 E 21.218174801873396 -> 16.393406847223233 F1 -2.560000e+02 -> 2.659209e+11
+CLEAN WARNING clean_init steady: not converged (residual 2.093e-10, tol 1.0e-11)
+AVG_SSTD pass 0: max change comp 0 at m 0 k 91 j 16 i 159: E/Emax 1.066e-04 |dX|/E_cell 9.907e-03 E 4810824.5958591588 -> 4763631.2002879363 F1 8.129533e+12 -> 8.178243e+12
+AVG_SSTD pass 1: max change comp 0 at m 0 k 102 j 30 i 514: E/Emax 2.707e-10 |dX|/E_cell 1.283e+00 E 27.626727907994262 -> 12.103497301119685 F1 0.000000e+00 -> 2.185905e+11
+AVG_SSTD pass 2: max change comp 0 at m 0 k 45 j 27 i 514: E/Emax 5.309e-10 |dX|/E_cell 4.638e-01 E 12.725103743613502 -> 23.732123050122883 F1 2.209740e+11 -> 0.000000e+00
+AVG_SSTD pass 3: max change comp 1 at m 0 k 44 j 29 i 514: E/Emax 4.756e-10 |dX|/E_cell 4.550e-01 E 15.138713174548039 -> 21.26185413408151 F1 2.900341e+11 -> 0.000000e+00
+AVG_SSTD pass 4: max change comp 1 at m 1 k 100 j 105 i 514: E/Emax 3.536e-10 |dX|/E_cell 5.921e-01 E 20.170108604311963 -> 15.806267026494851 F1 0.000000e+00 -> 2.805568e+11
+AVG_SSTD pass 0: max change comp 0 at m 0 k 97 j 60 i 159: E/Emax 1.066e-04 |dX|/E_cell 9.349e-03 E 4810824.5958591588 -> 4766265.3620739495 F1 8.129533e+12 -> 8.178384e+12
+AVG_SSTD pass 1: max change comp 0 at m 0 k 17 j 32 i 514: E/Emax 2.751e-10 |dX|/E_cell 1.227e+00 E 27.384590384334004 -> 12.296647746154886 F1 0.000000e+00 -> 2.245693e+11
+AVG_SSTD pass 2: max change comp 0 at m 0 k 17 j 27 i 514: E/Emax 4.961e-10 |dX|/E_cell 4.256e-01 E 12.739438273906293 -> 22.177252772467739 F1 2.230023e+11 -> 0.000000e+00
+AVG_SSTD pass 3: max change comp 0 at m 1 k 47 j 39 i 514: E/Emax 5.271e-10 |dX|/E_cell 4.018e-01 E 14.096354816833937 -> 23.565363172843483 F1 2.223719e+11 -> 0.000000e+00
+AVG_SSTD pass 4: max change comp 1 at m 0 k 48 j 93 i 514: E/Emax 3.667e-10 |dX|/E_cell 5.411e-01 E 21.218174801873602 -> 16.393406847223389 F1 0.000000e+00 -> 2.659209e+11
+AVG_SSTD pass 0: max change comp 0 at m 1 k 50 j 18 i 159: E/Emax 1.084e-04 |dX|/E_cell 6.893e-03 E 4810824.5958591588 -> 4844217.0493719652 F1 8.129533e+12 -> 8.193495e+12
+AVG_SSTD pass 1: max change comp 0 at m 1 k 31 j 103 i 514: E/Emax 2.707e-10 |dX|/E_cell 1.283e+00 E 27.626727907993601 -> 12.103497301119665 F1 0.000000e+00 -> 2.185905e+11
+AVG_SSTD pass 2: max change comp 0 at m 0 k 88 j 27 i 514: E/Emax 5.309e-10 |dX|/E_cell 4.638e-01 E 12.725103743613531 -> 23.732123050122997 F1 2.209740e+11 -> 0.000000e+00
+AVG_SSTD pass 3: max change comp 1 at m 0 k 89 j 29 i 514: E/Emax 4.756e-10 |dX|/E_cell 4.550e-01 E 15.138713174547954 -> 21.261854134081474 F1 2.900341e+11 -> 0.000000e+00
+AVG_SSTD pass 4: max change comp 1 at m 0 k 33 j 28 i 514: E/Emax 3.536e-10 |dX|/E_cell 5.921e-01 E 20.170108604312492 -> 15.806267026495346 F1 0.000000e+00 -> 2.805568e+11
