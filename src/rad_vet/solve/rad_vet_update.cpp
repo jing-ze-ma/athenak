@@ -497,7 +497,7 @@ void RadiationVet::WriteBack() {
         } else {
           Real ei, p, chi_rho, chi_t, cv;
           eos.ThermoAt(uh(m,IDN,k,j,i), fmax(t, tgf), ei, p, chi_rho, chi_t, cv);
-          eg = ei - x.w(m,CLW_EI,k,j,i);
+          eg = ei - x.w(m,CLW_EI,k,j,i) - (wk - kg);   // (the probe as the root: heat kept)
         }
         // the work the row took (and q X) but the gas's kinetic energy did not receive
         // goes to E whole, eint the heating only
