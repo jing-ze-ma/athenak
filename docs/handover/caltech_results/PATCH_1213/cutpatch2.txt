@@ -1,0 +1,2 @@
+blocks ['PGENST01', 'M1TIME2A', 'EINTRST1', 'M1RSSIG1', 'M1FAXRS1'] nh 5; cut rho 3.600e-19..1.199e-04, E 1.000e-04..4.473e+10 (must be > 0)
+parent t 469104.60106487339 cycle 5000 mesh (512, 256, 512) ng 3; patch theta cells 40..71 phi 120..151; /resnick/scratch/jingze/patch114_1212/patch2/t9nf_p32.remap 59851040 bytes md5 b346b5f48801c5ee62872453af993f05; pgen block 24 bytes
