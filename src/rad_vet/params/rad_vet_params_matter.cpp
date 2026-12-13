@@ -142,11 +142,9 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // <mhd> on the cubed sphere too (EmagBuild takes the C2P's orthonormal |B|^2)
   const std::string fblk = have_mhd ? "mhd" : "hydro";
   fl_on = have_hydro;
-  // rt:I's floor gas (VetTableOpacities): kP = kE -> kR + s (kP - kR), s from 0 at the
-  // EOS dfloor to 1 at opac_floor_taper_x dfloor (VetFloorShare)
+  // rt:I's floor gas (VetTableOpacities): kP = kE -> kR + (1 - dfloor/rho) (kP - kR)
   if (opacity_type == VET_OPAC_TABLE && have_hydro) {
     otab.dfl = pin->GetOrAddReal(fblk,"dfloor",(FLT_MIN));
-    otab.lxs = log(pin->GetOrAddReal("rad_vet","opac_floor_taper_x",100.0));
   }
   fl_mhd = have_mhd;
   coupling = pin->GetOrAddBoolean("rad_vet","coupling",!opac_zero);

@@ -270,7 +270,7 @@ void RadiationVet::VetRaySource() {
       // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
-      // the table's Planck mean is (floor gas: kP -> kR, VetFloorShare, so S = B there)
+      // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
       s = rea ? e
               : e + (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)

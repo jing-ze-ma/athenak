@@ -215,9 +215,9 @@ struct VetOpacTab {
   Real kes = 0.0;    // constant kappa_e (vet_kappa_es)
   Real kfl = 0.0;    // floor: kappa_e <= kappa_R - kfl (vet_kappa_floor)
   Real kxe = 0.0;    // sigma_T/m_u: kappa_e = kxe n_e/(n_tot mu)
-  // rt:I's floor gas: kP = kE -> kR + s (kP - kR), s = VetFloorShare(rho/dfl, lxs); lxs
-  // = ln x, 0 = off; dfl = the EOS dfloor (code units)
-  Real dfl = 0.0, lxs = 0.0;
+  // rt:I's floor gas: kP = kE -> kR + (1 - dfl/rho) (kP - kR); dfl = the EOS dfloor
+  // (code units), 0 = off (no hydro)
+  Real dfl = 0.0;
   DvceArray1D<Real> cnt;   // clamp counts (cln_ccnt, VET_CC_*)
 };
 

@@ -17,22 +17,10 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn VetFloorShare
-//! \brief the gas share s of a cell at density d: a C1 smoothstep in u = ln(d/dfl)/lx
-//! clipped to [0, 1], s = 0 at d <= dfl, 1 at d >= e^lx dfl (no switch).  rt:I's Planck
-//! mean in floor gas (VetTableOpacities) and opac_floor_taper share it
-
-KOKKOS_INLINE_FUNCTION
-Real VetFloorShare(const Real d, const Real dfl, const Real lx) {
-  const Real u = fmin(fmax(log(d/dfl)/lx, 0.0), 1.0);
-  return u*u*(3.0 - 2.0*u);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn VetTableOpacities
 //! \brief opacity = table: Rosseland and Planck means, bilinear in (log10 T, log10 rho)
 //! (K, g/cm^3). kappa_F = kappa_R (includes e-scattering), kappa_P = kappa_E (floor gas:
-//! VetFloorShare); with
+//! the share of the mass above dfloor); with
 //! vet_scatter (tab.scat != 0): of = kappa_R - kappa_e, os = kappa_e (Ma+2026 eq. 7).
 //! \param[in]  tab   the two tables and their unit conversions
 //! \param[in]  d, t  density and temperature of the cell, code units
@@ -91,10 +79,10 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
                 +      fx *((1.0-fy)*tab.kp(i+1,j) + fy*tab.kp(i+1,j+1));
   const Real kr = pow(10.0, lr);
   const Real kp = pow(10.0, lp);
-  // rt:I (Ma et al. 2025): kE = kP; floor gas (lxs > 0) kP -> kR + s (kP - kR), s =
-  // VetFloorShare: eps = kP/chi -> 1 there, so the rays' source S = B >= 0
-  const Real kpe = (tab.lxs > 0.0) ? kr + VetFloorShare(d, tab.dfl, tab.lxs)*(kp - kr)
-                                   : kp;
+  // rt:I (Ma et al. 2025): kE = kP, carried by the mass above the EOS dfloor (tab.dfl;
+  // 0 = no hydro): kP -> kR + (1 - dfl/d) (kP - kR), so floor gas has eps = kP/chi = 1
+  // and the rays' source S = B >= 0 there (no width, no key)
+  const Real kpe = (tab.dfl > 0.0) ? kr + fmax(1.0 - tab.dfl/d, 0.0)*(kp - kr) : kp;
   op = kpe*tab.kunit;
   oe = op;
   of = kr*tab.kunit;
