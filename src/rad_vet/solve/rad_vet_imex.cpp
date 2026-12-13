@@ -459,6 +459,7 @@ void RadiationVet::Time2FormStage(int stage, Real dt) {
   p_ledger::Inc(c1, two ? c2 : 0.0);
   FluxMemoryInc(two, c1, c2, 0.5, 0.5);
   Time2FaceFct(stage, c1, c2);
+  if (stage != 1 && t2_spl) Time2StagePos();
   BoundaryEnergyAcc(stage, c1, c2, (stage == 1) ? 0.0 : 0.5, dt);
   t2_solve = (stage == 1) ? VET_T2S_STAGE1 : VET_T2S_STAGE2;
   t2_fail = false;

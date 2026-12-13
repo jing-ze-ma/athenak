@@ -24,6 +24,8 @@
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/par_for_lb.hpp"
+#include "eos/eos.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -625,6 +627,117 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_nemp += lv[2];
   t2_ffct_left += lv[0];
   t2_ffct_de += lv[1];
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::Time2StagePos
+//! \brief <rad_vet>/t2_stage_pos: the sdirk2 stage-2 start U + t2inc
+//! extrapolates stage 1's change by (1-g)/g = 2.41; a radiation-force kick then takes
+//! E (its work) and eint (the kick's kinetic energy) below 0.  Per cell, the local pairs
+//! of the increment (gas momentum <-> F/c^2, gas energy <-> E) take theta in [0, 1]: the
+//! gas keeps te of its energy increment and tm of its momentum kick, radiation the rest
+//! (the kick's kinetic energy withheld stays in the gas's EN as eint), so energy,
+//! momentum and L_z are exact; te, tm the largest values with
+//!   E_s + inc_E + (1 - te) inc_EN >= th E^n,  eint(te, tm) >= th eint_s  (eint_s > 0)
+//! (eint quadratic in theta through the kinetic energy: closed form, rad_m1's
+//! Time2StageTheta, f84c8768b); an E still below th E^n then takes the rest from the
+//! same cell's gas down to th eint_s (STAGEPOS's move).  Bitwise sdirk2 where no bound
+//! binds.  Counted and printed: cells changed, cells still below a bound.
+
+void RadiationVet::Time2StagePos() {
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  if (!fl.on || !cln_feedback) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
+  const int nmb = pmy_pack->nmb_thispack, nkji = n3*n2*n1, nji = n2*n1;
+  auto uh = fl.u0;
+  auto in_ = t2inc;
+  auto u0_ = u0;
+  auto un_ = u1;
+  const Real th = t2_ffct_emin, c2 = c_light*c_light;
+  const SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  Real nn[3] = {0.0, 0.0, 1.0};
+  Kokkos::parallel_reduce("vet_t2spl", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int q, Real &sn, Real &sl, Real &tmin) {
+    const SolveArgs &x = *px;
+    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/n1, i = is + q%n1;
+    const Real d = uh(m,IDN,k,j,i);
+    if (!(d > 0.0)) return;
+    const Real es = u0_(m,VET_E,k,j,i), de = in_(m,VET_T2_E,k,j,i);
+    const Real dn = in_(m,VET_T2_EN,k,j,i), eb = th*fmax(un_(m,VET_E,k,j,i), 0.0);
+    Real p0[3], dp[3];
+    const Real du[3] = {in_(m,VET_T2_M1,k,j,i), in_(m,VET_T2_M1+1,k,j,i),
+                        in_(m,VET_T2_M1+2,k,j,i)};
+    GasMomentum(x, uh, m, k, j, i, p0);
+    GasVector(x, m, k, j, i, du, dp);
+    Real ke0 = 0.0, aa = 0.0, ab = 0.0;   // KE(theta) = ke0 + theta ab + theta^2 aa
+    for (int n = 0; n < 3; ++n) {
+      ke0 += 0.5*p0[n]*p0[n]/d;
+      ab += p0[n]*dp[n]/d;
+      aa += 0.5*dp[n]*dp[n]/d;
+    }
+    const Real eh = GasEint(x, uh, ke0, m, k, j, i);
+    // two pairs, each its own theta: te the energy pair (the gas keeps te dn, E gets
+    // (1 - te) dn), tm the momentum pair (the gas keeps tm of its kick, F the rest; the
+    // kick's kinetic energy stays in EN as eint: energy exact).  te only where E needs
+    // the gas's gain back (dn > 0); then tm for eint(te, tm) = eh + te dn - tm ab -
+    // tm^2 aa.  (The roots aim a round-off inside the bounds: their terms' 1e-12.)
+    Real te = 1.0, tm = 1.0;
+    const Real ebi = eb + 1.0e-12*(fabs(es) + fabs(de) + fabs(dn));
+    if (!(es + de >= eb) && dn > 0.0) te = fmax((es + de + dn - ebi)/dn, 0.0);
+    const Real en = eh + te*dn;   // eint at tm = 0
+    if (eh > 0.0 && !(en - ab - aa >= th*eh)) {
+      const Real bb = ab;   // tm^2 aa + tm bb <= cc
+      const Real cc = en - th*eh - 1.0e-12*(eh + fabs(dn) + fabs(ab) + aa);
+      Real r = 1.0e300;
+      if (cc <= 0.0) {
+        r = 0.0;
+      } else if (aa > 0.0) {
+        const Real sq = sqrt(bb*bb + 4.0*aa*cc);
+        r = (bb >= 0.0) ? 2.0*cc/(bb + sq) : (-bb + sq)/(2.0*aa);
+      } else if (bb > 0.0) {
+        r = cc/bb;
+      }
+      tm = fmin(1.0, fmax(r, 0.0));
+    }
+    Real ei = en - tm*ab - tm*tm*aa, ef = es + de + (1.0 - te)*dn;
+    // E still below its bound (no gas gain to give back: a face drain, or the gas row's
+    // own loss): the same cell's gas pays the rest down to th eint_s, as STAGEPOS (energy
+    // exact; the gas then holds eint >= th eint_s)
+    Real dq = 0.0;
+    if (!(ef >= eb) && eh > 0.0) {
+      dq = fmax(fmin(ebi - ef, ei - th*eh - 1.0e-12*(eh + fabs(dn))), 0.0);
+      ef += dq;
+      ei -= dq;
+    }
+    const bool fe = !(ef >= eb), fg = (eh > 0.0 && !(ei >= th*eh)) || !(ei > 0.0);
+    if (fe || fg) sl += 1.0;
+    if (!(te < 1.0) && !(tm < 1.0) && !(dq > 0.0)) return;   // (NaN: untouched)
+    if (tm < 1.0) {
+      for (int n = 0; n < 3; ++n) {
+        in_(m,VET_T2_M1+n,k,j,i) = tm*du[n];
+        in_(m,VET_T2_F1+n,k,j,i) += (1.0 - tm)*c2*dp[n];   // (frame of y, as u0's F)
+      }
+    }
+    if (te < 1.0 || dq > 0.0) {
+      in_(m,VET_T2_EN,k,j,i) = te*dn - dq;
+      in_(m,VET_T2_E,k,j,i) = de + (1.0 - te)*dn + dq;
+    }
+    sn += 1.0;
+    tmin = fmin(tmin, fmin(te, tm));
+  }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Min<Real>(nn[2]));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, nn, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, &nn[2], 1, MPI_ATHENA_REAL, MPI_MIN, MPI_COMM_WORLD);
+#endif
+  t2_spl_n += nn[0];
+  t2_spl_left += nn[1];
+  if ((nn[0] > 0.0 || nn[1] > 0.0) && global_variable::my_rank == 0) {
+    std::printf("CLEAN T2POS cycle %d: stage-2 start's local pairs scaled in %.0f cells "
+                "(min theta %.3e), %.0f still below a bound\n", pmy_pack->pmesh->ncycle,
+                nn[0], nn[2], nn[1]);
+  }
 }
 
 //----------------------------------------------------------------------------------------
