@@ -1,0 +1,3 @@
+CLEAN WARNING cycle 30000 t2s 2 pass 3: linear solve at solver_maxit 200 (|r| 1.373e-11, tol 8.860e-05) goes on from its iterate (at most 199 passes)
+CLEAN WARNING restart: problem/star_sponge_form = lawson from the restart file (code default exp; the deck does not name it)
+CLEAN WARNING cycle 30002 t2s 2 pass 0: linear solve at solver_maxit 200 (|r| 5.849e-13, tol 1.000e-06) goes on from its iterate (at most 199 passes)

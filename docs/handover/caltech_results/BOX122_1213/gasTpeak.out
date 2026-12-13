@@ -1,0 +1,6 @@
+peak flip cells (30042-30057): 169 cells over 16 steps (30041-30057)
+  sign changes of dlnT: median 11 of 15 (p90 13); |dlnT| median 1.26e-02; |dlnE| median 5.02e-02; corr(dlnT,dlnE) median 1.00
+  T median 1.332e+04 K; kappa_R 0.352, kappa_P 137 cm2/g; kappa_P/kappa_R 372; dln kR/dlnT 0.14; dln kP/dlnT 3.97
+non-flipping same-shell box cells: 325 cells over 16 steps (30041-30057)
+  sign changes of dlnT: median 8 of 15 (p90 12); |dlnT| median 4.10e-03; |dlnE| median 1.64e-02; corr(dlnT,dlnE) median 1.00
+  T median 1.341e+04 K; kappa_R 0.407, kappa_P 177 cm2/g; kappa_P/kappa_R 363; dln kR/dlnT -0.21; dln kP/dlnT 3.32
