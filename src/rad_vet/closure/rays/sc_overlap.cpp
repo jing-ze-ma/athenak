@@ -746,7 +746,9 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::deep_copy(mi[x], ph);
   }
-  if (2.0*nsb*c3*c2*n >= 2147483647.0) {ScFatal("ray_foot: too many donors on a rank");}
+  if (1.0*nsb*c3*c2*n >= 2147483647.0 || 1.0*nk*nc1 >= 2147483647.0) {
+    ScFatal("ray_foot: too many donors on a rank");
+  }
   if (vgd_hmpi && 1.0*nmb*c3*c2*n >= 2147483647.0) {   // (the marks of what is read)
     ScFatal("ray_foot: blocks x band x directions on a rank >= 2^31: use more ranks or "
             "fewer, larger MeshBlocks");

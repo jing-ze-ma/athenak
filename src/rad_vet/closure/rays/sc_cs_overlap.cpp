@@ -471,7 +471,9 @@ void RadiationVet::ScCsOvTable() {
   auto ar_ = T.ar;
   T.br = DvceArray2D<char>("vet_cs_br", NG, n);
   auto br = T.br;
-  if (nq > 0 && 12.0*nb*n >= 2147483647.0) {ScCsFatal("ray_foot: too many donors on a rank");}
+  if ((nq > 0 ? 6.0 : 1.0)*nb*n >= 2147483647.0 || 1.0*nk*nc1 >= 2147483647.0) {
+    ScCsFatal("ray_foot: too many donors on a rank");
+  }
   const int nx = (nq > 0) ? 6*nb : nb;   // (across an interface: nb + 5 position + child)
   ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
   DvceArray1D<int> rd("vet_cs_rd", nkj), mp("vet_cs_mp", ng), mi("vet_cs_mi", ng);

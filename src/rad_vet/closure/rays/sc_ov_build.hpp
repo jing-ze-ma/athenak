@@ -140,9 +140,10 @@ struct ScOvBuild {
   DvceArray1D<int> ka;        // the tables at work, their ratios
   DvceArray1D<Real> lm;
   DvceArray1D<int> st0, pos;  // (table, code): entries, where they are in of0, w0
-  DvceArray1D<int> of0;       // (the donors by position)
+  DvceArray1D<int64_t> of0;   // (the donors by position: codes up to 2 nx n, int64)
   DvceArray2D<Real> w0;
-  DvceArray1D<int> ct, ls, uo, so;   // scratch of a portion of rows
+  DvceArray1D<int> ct, ls, so;   // scratch of a portion of rows
+  DvceArray1D<int64_t> uo;
   DvceArray2D<Real> wo;
   bool Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<int> &rd,
             const int p, const int d, const int r0, const int x0, const int nw,

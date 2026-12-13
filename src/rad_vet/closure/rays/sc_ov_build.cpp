@@ -150,7 +150,7 @@ void OvPut(const ScOvShell &g, const DvceArray1D<int> &at, const int c, const bo
 // one reader's row: entries from row on, at most me, of U (2 x donor + 1 if turned) and W
 template <class T>
 struct OvRow {
-  const DvceArray1D<int> &U;
+  const DvceArray1D<int64_t> &U;
   const DvceArray2D<Real> &W;
   int row, me;
   int n = 0;
@@ -288,7 +288,7 @@ int OvKeep(const OvRow<T> &r, const DvceArray1D<int> &mu, const DvceArray1D<int>
   for (int i = r.row; i < r.row + r.n; ++i) {
     const int t = r.U(i) % 2, x = t ? mc(r.U(i)/2) : mu(r.U(i)/2);
     if (x < 0) {return -3;}
-    r.U(i) = (t*nx + x)*n + d;
+    r.U(i) = (static_cast<int64_t>(t)*nx + x)*n + d;
     for (int z = 0; z < 3; ++z) {r.W(i,z) /= s;}
   }
   return r.n;
@@ -404,7 +404,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
   ScOvFit(ls, nw);
   ScOvFit(uo, nw*me);
   ScOvFit(wo, nw*me, 3);
-  const auto ct_ = ct, so_ = so, ls_ = ls, uo_ = uo, ka_ = ka, st_ = st0, pos_ = pos;
+  const auto ct_ = ct, so_ = so, ls_ = ls, ka_ = ka, st_ = st0, pos_ = pos;
+  const auto uo_ = uo;
   const auto wo_ = wo;
   const double rim_ = rim;
   const auto lm_ = lm;
@@ -532,17 +533,21 @@ void ScOvBuild::Add(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<
 
 void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real> &w,
                     DvceArray1D<int> &dl, int nd[2]) {
-  const int nt = nk*nc1, half = nx*n, ne_ = static_cast<int>(ne);
-  ct = ls = uo = so = DvceArray1D<int>();
+  const int nt = nk*nc1, ne_ = static_cast<int>(ne);
+  const int64_t half = static_cast<int64_t>(nx)*n;   // (< 2^31, the callers' check)
+  ct = ls = so = DvceArray1D<int>();
+  uo = DvceArray1D<int64_t>();
   wo = DvceArray2D<Real>();
-  const auto of_ = of0, pos_ = pos, st_ = st0;
+  const auto pos_ = pos, st_ = st0;
+  const auto of_ = of0;
   const auto w_ = w0;
   DvceArray1D<int> id("vet_ov_id", 2*half + 1);
   Kokkos::parallel_for("vet_ov_read", Kokkos::RangePolicy<>(DevExeSpace(), 0, ne_),
   KOKKOS_LAMBDA(const int e) {Kokkos::atomic_store(&id(of_(e)), 1);});
   int tot = 0;
-  Kokkos::parallel_scan("vet_ov_ids", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*half + 1),
-  KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
+  Kokkos::parallel_scan("vet_ov_ids", Kokkos::RangePolicy<Kokkos::IndexType<int64_t>>(
+                        DevExeSpace(), 0, 2*half + 1),
+  KOKKOS_LAMBDA(const int64_t c, int &s, const bool fin) {
     const int k = id(c);
     if (fin) {id(c) = s;}
     s += k;
@@ -570,15 +575,17 @@ void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real
   });
   dl = DvceArray1D<int>("vet_ov_dl", std::max(tot, 1));
   auto dl_ = dl;
-  Kokkos::parallel_for("vet_ov_donors", Kokkos::RangePolicy<>(DevExeSpace(), 0, 2*half),
-  KOKKOS_LAMBDA(const int c) {
-    if (id(c+1) > id(c)) {dl_(id(c)) = c % half;}
+  Kokkos::parallel_for("vet_ov_donors", Kokkos::RangePolicy<Kokkos::IndexType<int64_t>>(
+                       DevExeSpace(), 0, 2*half),
+  KOKKOS_LAMBDA(const int64_t c) {
+    if (id(c+1) > id(c)) {dl_(id(c)) = static_cast<int>(c % half);}
   });
   DevExeSpace().fence();
   st = st0;
   Kokkos::deep_copy(nd[0], Kokkos::subview(id, half));
   nd[1] = tot - nd[0];
-  st0 = pos = of0 = DvceArray1D<int>();
+  st0 = pos = DvceArray1D<int>();
+  of0 = DvceArray1D<int64_t>();
   w0 = DvceArray2D<Real>();
 }
 }  // namespace radvet
