@@ -273,12 +273,40 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
   ScOvFit(g.ps, nc + 1);
   ScOvFit(g.pc, tri.extent_int(0), 4);
   ScOvFit(g.fr, nc, 4);
+  ScOvFit(g.qd, nc, 4);
+  ScOvFit(g.zq, nco);
+  const Real dn0 = n[0], dn1 = n[1], dn2 = n[2];
   Kokkos::deep_copy(h.tc, 0);
   Kokkos::parallel_for("vet_cs_corner", Kokkos::RangePolicy<>(DevExeSpace(), 0, nco),
   KOKKOS_LAMBDA(const int c) {
     const ScDd x[3] = {ScDd(h.cor(c,0), h.cor(c,3)), ScDd(h.cor(c,1), h.cor(c,4)),
                        ScDd(h.cor(c,2), h.cor(c,5))};
     ScOvAcross(g, c, a, x);
+    g.zq(c) = dn0*(h.cor(c,0) + h.cor(c,3)) + dn1*(h.cor(c,1) + h.cor(c,4)) +
+              dn2*(h.cor(c,2) + h.cor(c,5));
+  });
+  // mixed_foot_sphere: each cell's grid corners labelled by the index steps of its
+  // slopes (the neighbours' centres, as the slopes' maps below), on every cell
+  Kokkos::parallel_for("vet_cs_label", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
+  KOKKOS_LAMBDA(const int c) {
+    Real j[3], l[3];
+    for (int e = 0; e < 3; ++e) {
+      j[e] = h.cen(h.ngb(c,1),e) - h.cen(h.ngb(c,0),e);
+      l[e] = h.cen(h.ngb(c,3),e) - h.cen(h.ngb(c,2),e);
+    }
+    int lb[4] = {-1, -1, -1, -1};
+    for (int e = 0; e < 4; ++e) {
+      const int q = h.cq(c,e);
+      Real dj = 0.0, dl = 0.0;
+      for (int f = 0; f < 3; ++f) {
+        dj += (h.cor(q,f) - h.cen(c,f))*j[f];
+        dl += (h.cor(q,f) - h.cen(c,f))*l[f];
+      }
+      const int x = 2*(dj >= 0.0) + (dl >= 0.0);
+      lb[x] = (lb[x] < 0) ? q : -2;
+    }
+    const bool ok = (lb[0] >= 0 && lb[1] >= 0 && lb[2] >= 0 && lb[3] >= 0);
+    for (int e = 0; e < 4; ++e) {g.qd(c,e) = ok ? lb[e] : -1;}
   });
   Kokkos::parallel_for("vet_cs_side", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
   KOKKOS_LAMBDA(const int c) {
@@ -551,6 +579,7 @@ void RadiationVet::ScCsOvTable() {
     auto ad_ = T.ad[p];
     auto z_ = T.lz[p];
     int b = 0;
+    const bool sph = (T.sq > 0);
     Kokkos::parallel_reduce("vet_cs_donors", Kokkos::RangePolicy<>(DevExeSpace(), 0, nd),
     KOKKOS_LAMBDA(const int o, int &s) {
       const int x = static_cast<int>(dl(o)/n), d = static_cast<int>(dl(o) % n);
@@ -558,8 +587,12 @@ void RadiationVet::ScCsOvTable() {
       if (x < nb) {
         const int c = B.Cell(x);
         ad_(o,0) = x;
+        // (mixed_foot_sphere: every donor's central slopes, limb cells too, if its
+        // neighbours are in the band)
+        bool on = (br(c,d) > 1) || sph;
+        for (int f = 0; on && f < 4; ++f) {on = (B.At(x/(c3*c2), ngb_(c,f)) >= 0);}
         for (int f = 0; f < 4; ++f) {
-          ad_(o,1+f) = (br(c,d) > 1) ? B.At(x/(c3*c2), ngb_(c,f)) : x;
+          ad_(o,1+f) = on ? B.At(x/(c3*c2), ngb_(c,f)) : x;
         }
         return;
       }

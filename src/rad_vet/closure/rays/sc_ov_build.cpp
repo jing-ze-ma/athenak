@@ -193,13 +193,28 @@ KOKKOS_INLINE_FUNCTION
 bool OvSphIndex(const ScOvShell &g, const int u, const double s, const double Q[3],
                 double &oi, double &oj) {
   oi = oj = 0.0;
-  if (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0) {return false;}
-  const int c0 = g.pc(g.ps(u),0);
-  const double cx = g.P(c0,0) + g.S(u,1), cy = g.P(c0,1) + g.S(u,2);
   int id[4] = {-1, -1, -1, -1}, nd = 0;   // (distinct corners by label (I, J) -> 2 I + J)
   double C[4][3], I[4], J[4];
   int nc = 0;
-  for (int f = g.ps(u); f < g.ps(u+1) && nc < 4; ++f) {
+  // (cs: the cell's own grid corners, labelled by the grid, on their true sides; every
+  // cell, limb cells too)
+  const bool grid = (g.qd.extent_int(0) > u && g.qd(u,0) >= 0);
+  if (grid) {
+    for (int l = 0; l < 4; ++l) {
+      const int c = g.qd(u,l);
+      C[l][0] = g.P(c,0) + g.P(c,2);
+      C[l][1] = g.P(c,1) + g.P(c,3);
+      C[l][2] = g.zq(c);
+      I[l] = (l/2) ? 0.5 : -0.5;
+      J[l] = (l % 2) ? 0.5 : -0.5;
+    }
+    nc = 4;
+  } else if (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0) {
+    return false;
+  }
+  const int c0 = g.pc(g.ps(u),0);
+  const double cx = g.P(c0,0) + g.S(u,1), cy = g.P(c0,1) + g.S(u,2);
+  for (int f = g.ps(u); !grid && f < g.ps(u+1) && nc < 4; ++f) {
     for (int e = 0; e < 4 && nc < 4; ++e) {
       const int c = g.pc(f,e);
       bool dup = false;
