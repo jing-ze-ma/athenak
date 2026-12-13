@@ -661,7 +661,8 @@ int64_t RadiationVet::MemArenaBuildNeed() const {
   const int64_t nc = std::min(vgd_n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
   const int64_t ch = gl ? nmb*nc*cln_s.extent_int(2)*cln_s.extent_int(3)*
                           cln_s.extent_int(4) : 0;
-  return std::max(ch, nmb*4*id.nx3*id.nx2*(id.nx1 + 1));
+  const bool rf = pm->use_spherical_polar || vgd_slab == 1 || pm->use_cubed_sphere;
+  return std::max(ch, rf ? nmb*4*id.nx3*id.nx2*(id.nx1 + 1) : 0);
 }
 
 //----------------------------------------------------------------------------------------
