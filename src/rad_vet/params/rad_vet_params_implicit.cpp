@@ -68,13 +68,12 @@ void ImplFatal(const std::string &msg) {
 //! arrays.  Called at the end of the constructor.
 
 void RadiationVet::ImplicitInit(ParameterInput *pin) {
-  // time_scheme follows the mesh and the integrator: sdirk2 (no polar boundary,
-  // integrator rk2), else be (every step the sdirk2 path's backward-Euler solve). Named
-  // with the other value: FATAL (recipe::Rule)
-  {auto *pmh = pmy_pack->pmesh;
-  const std::string integ = pin->DoesParameterExist("time","integrator") ?
-                            pin->GetString("time","integrator") : "rk2";
-  const bool h2ok = !pmh->use_polar_boundary && (integ.compare("rk2") == 0);
+  // time_scheme follows the integrator: sdirk2 (rk2, every mesh, poles too), else be
+  // (every step the sdirk2 path's backward-Euler solve). Named with the other value:
+  // FATAL (recipe::Rule)
+  {const std::string integ = pin->DoesParameterExist("time","integrator") ?
+                             pin->GetString("time","integrator") : "rk2";
+  const bool h2ok = (integ.compare("rk2") == 0);
   recipe::Rule(pin, "rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
   pin->SetString("rad_vet", "time_scheme", h2ok ? "sdirk2" : "be");
   t2_beonly = !h2ok;}
