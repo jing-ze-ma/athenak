@@ -169,7 +169,8 @@
   "near": {"v_in_llf": [0.00362, 0.15], "v_in_hlle": [0.00361, 0.15],
           "v_in_hllc": [1180.0, 0.05], "v_in_lhllc": [1270.0, 0.05],
           "v_in_roe": [1180.0, 0.05], "v_in_ausmpup": [1300.0, 0.05]},
-  "equal": {"dv_rk3": 0.0, "maxdiff_ranks": 0.0, "maxdiff_restart": 0.0, "warnings": 0}
+  "equal": {"dv_rk3": 0.0, "maxdiff_ranks": 0.0, "maxdiff_restart": 0.0, "warnings": 0,
+            "maxdiff_nogas": 0.0, "nogas_fatal": 1}
  },
  "advect_face_mhd": {
   "_about": "advect_face = hydro under <mhd>: advect_face's unstable box with HLLD, B = 0 (HLLC 1178 cm/s, 0.120); the closed mhd_vet shell on 2:1:2 layers with HLLE; the cubed sphere: the closed shell, and advect_face_cs's turning gas (B = 0) and half turn (with a field), HLLD",

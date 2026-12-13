@@ -1,0 +1,63 @@
+# rad_nogas: rad_vet without <hydro> or <mhd> (advect_face_all's no-gas arm, ADVHYD):
+# rad_diffusion's pulse as a pure transport problem, no coupling
+
+<job>
+basename = dp
+
+<mesh>
+nx1 = 128
+x1min = 0.0
+x1max = 1.0
+ix1_bc = periodic
+ox1_bc = periodic
+nx2 = 4
+x2min = -0.5
+x2max = 0.5
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 1
+x3min = -0.5
+x3max = 0.5
+ix3_bc = periodic
+ox3_bc = periodic
+layout_invariant_mode = tile
+layout_tile = 4
+
+<meshblock>
+nx1 = 128
+nx2 = 4
+nx3 = 1
+
+<time>
+evolution = dynamic
+nlim = 3
+tlim = 1.0
+ndiag = 1000000
+dt_fixed = 0.01
+
+<rad_vet>
+vet_scatter = true
+vet_gd_rotate_dt = 0
+c_light = 1.0
+arad = 1.0
+e_floor = 1.0e-30
+kappa_s = 1280.0
+gas_feedback = false
+coupling = false
+implicit_bc_x1min = periodic
+implicit_bc_x1max = periodic
+vet_x1_npass = 2
+
+<problem>
+pgen_name = rad_vet_beam
+vet_test = pulse1d
+pulse_amp = 1.0
+pulse_width = 0.05
+pulse_x0 = 0.5
+pulse_bg = 1.0e-3
+
+<output1>
+file_type = bin
+bin_double = true
+variable = vet
+dt = 1.0e30

@@ -940,7 +940,9 @@ def t_advect_face_all(c):
     cs: advect_face_cs's turning gas without the shared seam flux (reconstruct ppm4: the
     seam flux is the panels' mean) and with HLLE: seam, inside.
     pol: the full spherical-polar shell (poles) with HLLE: energy, mass and L_z drifts; 4
-    ranks and restart (4 + 4) bitwise to 1 rank; no CLEAN WARNING."""
+    ranks and restart (4 + 4) bitwise to 1 rank; no CLEAN WARNING.
+    nogas: rad_vet without <hydro> or <mhd> (rad_nogas): the default runs, as mean
+    (maxdiff_nogas), and only a named hydro stops (nogas_fatal 1)."""
     key, mean = {'rad_vet/advect_face': 'hydro'}, {'rad_vet/advect_face': 'mean'}
     bx = 'rh_thick.athinput'
     ct = {'mesh/nx1': 32, 'meshblock/nx1': 32, 'mesh/nx2': 16, 'meshblock/nx2': 16,
@@ -1003,7 +1005,16 @@ def t_advect_face_all(c):
     sub.dir = os.path.join(c.dir, 'pol_rst')
     os.makedirs(sub.dir, exist_ok=True)
     out['maxdiff_restart'] = restart_pair(sub, 'shell_sp.athinput', 8, 4, pol)['maxdiff']
-    out['warnings'] = warn(*d.values(), *p)
+    g = c.runs([('rad_nogas.athinput', 'nogas', {}, {}),
+                ('rad_nogas.athinput', 'nogas_mean', mean, {})])
+    out['maxdiff_nogas'] = vett.compare_dirs(*g)[1]
+    out['nogas_fatal'] = 0
+    try:
+        c.run('rad_nogas.athinput', 'nogas_hydro', key)
+    except RuntimeError:
+        lg = open(os.path.join(c.dir, 'nogas_hydro', 'run.log')).read()
+        out['nogas_fatal'] = int('FATAL' in lg and 'needs <hydro> or <mhd>' in lg)
+    out['warnings'] = warn(*d.values(), *p, *g)
     return out
 
 def t_x1_force(c):
