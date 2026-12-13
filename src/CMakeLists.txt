@@ -355,13 +355,11 @@ endif()
 if (DEFINED Athena_EXTRA_DEFS AND NOT "${Athena_EXTRA_DEFS}" STREQUAL "")
   target_compile_definitions(athena PRIVATE ${Athena_EXTRA_DEFS})
 endif()
-# The star_vet one-shot restart-time background strip (own file)
 if (${PROBLEM} STREQUAL "star_vet")
   # the pieces of star_vet (shared state in pgen/star_vet.hpp)
   target_sources(athena PRIVATE pgen/star_vet_bc.cpp pgen/star_vet_column.cpp
                  pgen/star_vet_ic.cpp pgen/star_vet_io.cpp pgen/star_vet_mlt.cpp)
-  target_sources(athena PRIVATE pgen/star_strip_bg.cpp)
-  # The driven inner boundary (inflow table, live gravity, ledgers)
+  # the live monopole gravity and the boundary ledgers
   target_sources(athena PRIVATE pgen/star_drive.cpp)
   # (ATHENA_CUDA_BODY_GLOBAL is not set by default: on H200 it costs 2 % per RSG cycle;
   # set it per arch with -D Athena_EXTRA_DEFS="ATHENA_CUDA_BODY_GLOBAL=512" where measured)
