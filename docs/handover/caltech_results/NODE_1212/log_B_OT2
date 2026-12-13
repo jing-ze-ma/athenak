@@ -1,0 +1,841 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+### NOTE: parameter 'dcycle' in block 'output2' is absent from the input: added from the command line (= 0)
+### NOTE: parameter 'dcycle' in block 'output3' is absent from the input: added from the command line (= 0)
+### NOTE: parameter 'dcycle' in block 'output5' is absent from the input: added from the command line (= 0)
+### NOTE: parameter 'dcycle' in block 'output6' is absent from the input: added from the command line (= 0)
+### NOTE: parameter 'dcycle' in block 'output7' is absent from the input: added from the command line (= 0)
+### NOTE: parameter 'verbose' in block 'rad_vet' is absent from the input: added from the command line (= 1)
+### NOTE: old key names read by their new names (<problem>/he_*, hs_* as star_*; <rad_vet> without clean, docs/vet_clean/KEYS.md): problem/he_bc_inner problem/he_bc_linhao problem/he_bc_outer problem/he_bc_outer_r2 problem/he_gm problem/he_gravity problem/he_grid_dump problem/he_ic_balance problem/he_ic_cols problem/he_ic_eint_from_t problem/he_ic_file problem/he_ic_profile problem/he_ic_profile_amp problem/he_ic_profile_file problem/he_ic_profile_gconst problem/he_ic_profile_gext problem/he_ic_profile_rho_thr problem/he_ic_profile_rng problem/he_ic_profile_seed_group problem/he_ic_rad problem/he_nfine problem/he_opac_table problem/he_planck_table problem/he_seed problem/he_seed_band problem/he_tau_int problem/he_wall_closed problem/he_wall_zero_flux rad_vet/clean_bud_maxnorm rad_vet/clean_clos1_budget rad_vet/clean_closure rad_vet/clean_consistency rad_vet/clean_conv rad_vet/clean_conv_kappa rad_vet/clean_conv_max rad_vet/clean_cs_lz_tel rad_vet/clean_init rad_vet/clean_init_dtfac rad_vet/clean_maxit rad_vet/clean_maxnl rad_vet/clean_pc_sweep rad_vet/clean_ray_cut_r rad_vet/clean_ray_cut_wait rad_vet/clean_ray_min rad_vet/clean_rot_fuse rad_vet/clean_rot_ring rad_vet/clean_stag_fcone rad_vet/clean_stag_fcone_gas rad_vet/clean_stag_mg_levels rad_vet/clean_stag_opac_passes rad_vet/clean_stag_thinf rad_vet/clean_stag_xdonor_freeze rad_vet/clean_tol rad_vet/clean_tol_nl rad_vet/clean_w_c0 rad_vet/clean_w_c1 rad_vet/clean_wb_exch_local
+
+Root grid = 1 x 2 x 2 MeshBlocks
+Total number of MeshBlocks = 4
+Number of logical  levels of refinement = 1 (2 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 1 MeshBlocks, cost = 1
+  Rank = 1: 1 MeshBlocks, cost = 1
+  Rank = 2: 1 MeshBlocks, cost = 1
+  Rank = 3: 1 MeshBlocks, cost = 1
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+MLAT merged lateral cells: 3 shell(s): x1v < 2.43495e+12 f 2; x1v < 3.82635e+12 f 1; x1v < 5.5656e+12 f 2; mom radial, rad fine
+### WARNING (scheme = clean): no effect: time/dt_retry_fac_t2 rad_vet/time2_enth_be rad_vet/vet_source rad_vet/time2_vet_col_source rad_vet/implicit_gas_src rad_vet/vet_gd_replace rad_vet/vet_col_lat_offdiag rad_vet/vet_gd_tangential rad_vet/cs_vertex_mono rad_vet/clean_stag_upwind_central
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 2.33927e-47 [code] ; <units> implies 1.58312e-46 (a_rad T_unit^4 / p_unit), rel. diff 0.852237  <-- WARNING: inconsistent with <units>
+<rad_vet>/temp_unit_kelvin = 7.45689e-09 [code] ; <units> implies 1.20272e-08 (K per code temperature), rel. diff 0.38  <-- WARNING: inconsistent with <units>
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+### NOTE: <rad_vet>/closure = vet_col is read as sc (the same closure under its new name)
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=2.29421e+13 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=2.33927e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=7.45689e-09 rho_unit_cgs=1
+star_vet: column inside the tables: log10 rho -20 .. -3.97273, log10 T 4.19001 .. 6.10965
+star_vet: mlt_ramp auto (start auto, time auto) from mlt_flux_frozen = false: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+### NOTE: <problem>/star_bc_outer = copy is the old name of outflow: runs outflow
+star_vet: GM = 2.62502e+27, F_in = 2.29421e+13, tau(r_in) = 5.53012e+06, r_int (tau = 1) = 3.67803e+12, r_top = 5.5656e+12, sponge rate = 0 above r = 3.67803e+12
+star_vet: star_ic_profile: /resnick/groups/carnegie_poc/jingze/fresh_prod_1120/bsg/linhao_profile_full.txt (327682 rows, r 1.14819e+12 .. rmax 3.65147e+12), T(rmax) 63364.2 K, rho(rmax) 2.64193e-11, g(rmax) 199.054 (gext invsq: hydrostatic in GM/r^2 above, GM = star_gm); perturbation amp 0.05 where rho > 6.15245e-07 (last profile row above: r 2.1858e+12), rng 0; star_seed off
+<time> dt_retry on: fac 0.5 max 8 ngood 20 grow 1.1 views minimal cap -1
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/vet_gd_gl_nphi = 18 (default 12) file
+  rad_vet/temp_unit_kelvin = 7.4568864364e-9 (default 1) file
+  rad_vet/e_floor = 1.0e-4 (default 1.1754943508222875e-38) file
+  rad_vet/force_reference = wb_arad (default none) file
+  rad_vet/transport = implicit (default explicit) file
+  rad_vet/implicit_bc_x1min = flux (default auto) file
+  rad_vet/implicit_flux_x1min = 2.2942145641e+13 (default 0) file
+  rad_vet/implicit_bc_x1max = marshak (default auto) file
+  rad_vet/steady_init = steady (default given) file
+  rad_vet/vet_rotate_avg_ema = 0 (default 128) file
+  rad_vet/lz_telescope = false (default true) file
+  rad_vet/force_reference_work = split (default auto) file
+  rad_vet/ray_cut_r = 0.01 (default 0.003) file
+  hydro/floor_from_ekin = true (default false) file
+  hydro/eos = general (default ideal) file
+  hydro/etotgrav = true (default false) file
+  hydro/wellbalance_dynamic = true (default false) file
+  hydro/dfloor = 6.15245e-14 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 8.9014e-3 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 134104228155.32465 (default 1.1754943508222875e-38) file
+  hydro/wb_x1 = true (default false) file
+  hydro/wb_rmax = 4.231839e+12 (default 0) file
+  time/nlim = 40 (default -1) cmdline
+  mesh/nghost = 3 (default 2) file
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r_poly = true (default false) file
+--- end (27 keys) ---
+MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 3.402823e+38 M 2.9012449294006442e+31 E 1.1467990473451611e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.66134e-16, |sum w n| 1.99493e-17, |sum w nn - I/3| 2.77556e-16 (rotated 1.11022e-16), 4th-moment anisotropy 2.498e-16 (rotated 1.11022e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 102 cells (needed 102), per-shell depth mean 59.5078
+<rad_vet> vet_gd_band_ring: compact intensities 4.32695 GB + 3 band slots 0.333317 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 4.66027 GB on rank 0 (dense band 29.1097 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0 cycle(s) (0 = fixed), first angle 0; rank 0 wall ghost columns 57324, direction maps exact 2955960 of 7222824 (the rest: nearest direction)
+<rad_vet> mem_arena: 5.22695 GB of solver and hydro scratch over the intensities
+CLEAN ray cut cycle 0 shell -1 -> 154 (want 154)
+<rad_vet> vet_gd_halo_ipc: ON (node-local GPU IPC, GPU-driven per-shell halo of the exact lists, no host wait); receive buffer 0.378363 GB on rank 0
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 225.522 MB per rank)
+<rad_vet> clean_halo_direct: ON, rank 0 copies 0 ghosts, sends 402432 cells, receives 402432 in 3 messages; on-rank ghosts by depth 0 0 0
+### NOTE: mem_arena: no room for cln_fwry 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwys 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwry 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwys 0.112907 GB over the intensities (own allocation)
+CLEAN cycle 0 t2s 0 it 17 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+### NOTE: mem_arena: no room for cln_fwry 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwry 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwys 0.112907 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_fwys 0.112907 GB over the intensities (own allocation)
+CLEAN FWB cycle 0 t2s 0 faces 29277696 radiation momentum sum |dp| 2.378835e+33 x1 faces sum dp 2.050780e+33
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 9.631e-02
+CLEAN cycle 0 t2s 0 it 7 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+CLEAN FWB cycle 0 t2s 0 faces 29277696 radiation momentum sum |dp| 2.378835e+33 x1 faces sum dp 2.050779e+33
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 4.765e-10
+CLEAN cycle 0 t2s 0 it 3 (sum 3) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 1
+CLEAN FWB cycle 0 t2s 0 faces 29277696 radiation momentum sum |dp| 2.482201e+32 x1 faces sum dp 2.149497e+32
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 1.943e-12
+<rad_vet> clean_init steady: converged after 3 passes, residual 1.943e-12 (tol 1.0e-08; 0 formal solutions); radiation E 4.1527620104e+45 -> 4.1602288366e+45, F/c 3.5094e+39 0.0000e+00 0.0000e+00 -> 2.8906e+42 2.7487e+32 2.4415e+33 (volume sums)
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 1.675055e+02 M 2.9012449294006442e+31 E 1.1467990473451611e+46 P 0.0000000000e+00 0.0000000000e+00 0.0000000000e+00 L 0.0000000000000000e+00 0.0000000000000000e+00 0.0000000000000000e+00 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 0.0000000000e+00 Labs 0.0000000000e+00 dLzm 0.000000e+00
+
+Setup complete, executing task list(s)...
+
+elapsed=4.278144e+00 cycle=0 time=0.000000e+00 dt=1.654553e+02
+<hydro> floor_audit cycle 0 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 0 [refresh] cell-c2p 33554432 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 0 pay: paid 0 unpaid 0 given_to_rad 0 cells 0 | fofc_retest: retested 0 unflagged 0
+<rad_vet> mem_arena: intensities 4.660266e+00 GB in one allocation; solve scratch moved over them (1.279617e+00 GB on rank 0):
+<time> dt_retry checkpoint: 1036 members, 332 Views (11 copied, 1.317958e+03 MB on rank 0): hyd.u0 1.881789e+02 hyd.w0 1.881789e+02 hyd.wder 7.527155e+01 hyd.wtemp 3.763578e+01 vet.f0x1 3.777942e+01 vet.f0x2 3.791664e+01 vet.f0x3 3.791664e+01 vet.t2k1 3.010862e+02 vet.t2pf1 1.129073e+02 vet.u0 1.505431e+02 vet.opac 1.505431e+02
+CLEAN STIFFWORK cycle 0 bdt 1.654553e+02 capped at eint/2 0 | work cells 0, sigma < 0.99 0
+CLEAN STIFFWORK cycle 0 bdt 8.272763e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 1.654553e+02 M 2.9012449294006442e+31 E 1.1467990473451614e+46 P -9.9994406707e+33 -5.7618737560e+33 2.7568894006e+31 L 4.3457742006632846e+38 -7.8168071181332395e+38 2.3888374195585072e+27 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 4.2767342916e+34 Labs 6.6786740839e+46 dLzm 0.000000e+00
+CLEAN cycle 0 t2s 1 it 27 (sum 177) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN MCAP cycle 0 t2s 1: 53928 face momentum terms at the cap h chi_f E in the last pass
+CLEAN FCONE cycle 0 t2s 1 faces 8063555 momentum cut sum |dF| V/c^2 5.083796e+30
+CLEAN FCONE_LZ cycle 0 t2s 1 momentum removed (signed, V/c^2) x1 4.893468e+30 x2 -1.125276e+18 x3 0.000000e+00
+CLEAN FWB cycle 0 t2s 1 faces 29277696 radiation momentum sum |dp| 6.993845e+31 x1 faces sum dp 6.605064e+31
+### NOTE: mem_arena: no room for cln_lxx 3.763578e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxx 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxx 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxx 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxi 3.763578e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxi 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxi 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lxi 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 3.763578e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzw 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 3.763578e-02 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0376358 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lzq 0.0376358 GB over the intensities (own allocation)
+CLEAN LZB cycle 0 t2s 1 ledger 4.2235032434056685e+31
+CLEAN XT cycle 0 t2s 1 write-back closure 2.112e-06
+CLEAN ray cut cycle 0 shell 154 -> 149 (want 149)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+MLATDIAG h cyc 0 t 0.0000000000e+00 dt 1.654553e+02 M 2.9012449294006442e+31 E 1.1468168390926106e+46 P -1.3537218377e+33 -8.9928263606e+32 5.2439389510e+30 L -8.2448917878793383e+41 1.3882296586455851e+42 7.4926441700695475e+35 nfb 0 chk 0.00e+00 0.00e+00 0.00e+00 0.00e+00 0.00e+00 amin 1.00e+00 Pabs 9.8868019657e+35 Labs 1.5484441787e+48 dLzm 0.000000e+00
+CLEAN FLOORMOM cycle 0: other 2228532 dp -1.166364313894124e+14 -3.188932065708998e+10 -1.046590053761005e+10 |dp| 1.210470e+14 3.951345e+12 4.374835e+12
+CLEAN FALLBACK cycle 0: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2228532 (mass 1.871e+08) c2p_efloor -1.338e+20 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+### WARNING: 21 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   rad_vet/vet_gd_rotate_xfade = true
+###   rad_vet/vet_rotate_advance = true
+###   output1/dt = 0
+###   output2/bin_double = true
+###   output2/file_type = bin
+###   output2/variable = hydro_w
+###   output2/dt = 4.32e4
+###   output3/bin_double = true
+###   output3/file_type = bin
+###   output3/variable = vet
+###   output3/dt = 4.32e4
+###   output5/file_type = rst
+###   output5/dt = 6.048e5
+###   output6/bin_double = true
+###   output6/file_type = bin
+###   output6/variable = vet_vet
+###   output6/dt = 172800
+###   output7/bin_double = true
+###   output7/file_type = bin
+###   output7/variable = vet_face
+###   output7/dt = 172800
+elapsed=5.625210e+00 cycle=1 time=1.654553e+02 dt=1.650378e+02
+<hydro> floor_audit cycle 1 [update] cell-c2p 33554432 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 1485688 skip_de 1.504551794e+23 skip_dm 112251478.7 above_table_top 0
+<hydro> floor_audit cycle 1 [refresh] cell-c2p 50331648 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 742844 skip_de 1.001696373e+23 skip_dm 74834319.11 above_table_top 0
+<hydro> floor_audit cycle 1 pay: paid 0 unpaid 0 given_to_rad 1.338156529e+20 cells 119330 | fofc_retest: retested 3109600 unflagged 0
+CLEAN STIFFWORK cycle 1 bdt 1.650378e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 1 t2s 2 it 8 (sum 53) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN MCAP cycle 1 t2s 2: 20326 face momentum terms at the cap h chi_f E in the last pass
+CLEAN FCONE cycle 1 t2s 2 faces 9150244 momentum cut sum |dF| V/c^2 4.646675e+30
+CLEAN FCONE_LZ cycle 1 t2s 2 momentum removed (signed, V/c^2) x1 4.407825e+30 x2 2.052340e+21 x3 0.000000e+00
+CLEAN FWB cycle 1 t2s 2 faces 29409280 radiation momentum sum |dp| 1.229920e+31 x1 faces sum dp 1.130708e+31
+CLEAN XT cycle 1 t2s 2 write-back closure 5.003e-04
+CLEAN STIFFWORK cycle 1 bdt 8.251892e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 1 t2s 3 it 1 (sum 32) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN MCAP cycle 1 t2s 3: 68314 face momentum terms at the cap h chi_f E in the last pass
+CLEAN FCONE cycle 1 t2s 3 faces 10629812 momentum cut sum |dF| V/c^2 2.658937e+30
+CLEAN FCONE_LZ cycle 1 t2s 3 momentum removed (signed, V/c^2) x1 -2.326864e+30 x2 7.855136e+20 x3 -4.582558e+21
+CLEAN FWB cycle 1 t2s 3 faces 29409280 radiation momentum sum |dp| 9.347381e+29 x1 faces sum dp 8.367738e+29
+CLEAN LZSPIN cycle 1 t2s 3: L_z of the cut and capped momentum X -2.432069e+34, the gas's as dOmega -3.431752e-22 (I 7.086962e+55)
+CLEAN XT cycle 1 t2s 3 write-back closure 1.151e-02
+CLEAN LZB cycle 1 t2s 3 ledger 8.3139697994575938e+31
+CLEAN FLOORMOM cycle 1: other 2904488 dp -1.075915189396295e+14 -1.104962878225100e+10 -3.458600208434237e+10 |dp| 1.075915e+14 2.192721e+12 1.747076e+13
+CLEAN FALLBACK cycle 1: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2904488 (mass 2.576e+08) c2p_efloor -5.929e+17 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=6.641908e+00 cycle=2 time=3.304931e+02 dt=1.647093e+02
+<hydro> floor_audit cycle 2 [update] cell-c2p 67108864 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 2937932 skip_de 2.984471398e+23 skip_dm 222495019.6 above_table_top 0
+<hydro> floor_audit cycle 2 [refresh] cell-c2p 100663296 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 2195088 skip_de 2.481610048e+23 skip_dm 185077860.1 above_table_top 0
+<hydro> floor_audit cycle 2 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 11561174 unflagged 0
+CLEAN STIFFWORK cycle 2 bdt 1.647093e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN ray cut cycle 2 shell 149 -> 148 (want 148)
+CLEAN cycle 2 t2s 2 it 3 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN MCAP cycle 2 t2s 2: 109526 face momentum terms at the cap h chi_f E in the last pass
+CLEAN FCONE cycle 2 t2s 2 faces 5075810 momentum cut sum |dF| V/c^2 2.203382e+29
+CLEAN FCONE_LZ cycle 2 t2s 2 momentum removed (signed, V/c^2) x1 1.308620e+27 x2 -1.603847e+21 x3 -3.069449e+21
+CLEAN FWB cycle 2 t2s 2 faces 29540864 radiation momentum sum |dp| 6.650735e+29 x1 faces sum dp 6.249840e+29
+CLEAN LZSPIN cycle 2 t2s 2: L_z of the cut and capped momentum X -1.640914e+34, the gas's as dOmega -2.315399e-22 (I 7.086962e+55)
+CLEAN XT cycle 2 t2s 2 write-back closure 3.470e-03
+CLEAN STIFFWORK cycle 2 bdt 8.235463e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 2 t2s 3 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN MCAP cycle 2 t2s 3: 209352 face momentum terms at the cap h chi_f E in the last pass
+CLEAN FCONE cycle 2 t2s 3 faces 11529487 momentum cut sum |dF| V/c^2 7.980840e+29
+CLEAN FCONE_LZ cycle 2 t2s 3 momentum removed (signed, V/c^2) x1 6.399474e+29 x2 -9.775588e+20 x3 -6.295521e+20
+CLEAN FWB cycle 2 t2s 3 faces 29540864 radiation momentum sum |dp| 1.295446e+29 x1 faces sum dp -1.123534e+29
+CLEAN LZSPIN cycle 2 t2s 3: L_z of the cut and capped momentum X -3.263976e+33, the gas's as dOmega -4.605607e-23 (I 7.086962e+55)
+CLEAN XT cycle 2 t2s 3 write-back closure 4.384e-03
+CLEAN LZB cycle 2 t2s 3 ledger 1.2158192579803263e+32
+CLEAN FLOORMOM cycle 2: other 2804448 dp -5.072873471050545e+13 3.221324130932096e+07 -4.984980115687720e+10 |dp| 5.072919e+13 3.238005e+11 2.443518e+13
+CLEAN FALLBACK cycle 2: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2804448 (mass 2.513e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=7.542055e+00 cycle=3 time=4.952024e+02 dt=1.646437e+02
+<hydro> floor_audit cycle 3 [update] cell-c2p 100663296 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 4340156 skip_de 4.431820994e+23 skip_dm 330096145.9 above_table_top 0
+<hydro> floor_audit cycle 3 [refresh] cell-c2p 150994944 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 3597312 skip_de 3.928959643e+23 skip_dm 292678986.3 above_table_top 0
+<hydro> floor_audit cycle 3 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 17500082 unflagged 0
+CLEAN STIFFWORK cycle 3 bdt 1.646437e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 3 t2s 2 it 7 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 3 t2s 2 faces 745033 momentum cut sum |dF| V/c^2 2.604614e+27
+CLEAN FCONE_LZ cycle 3 t2s 2 momentum removed (signed, V/c^2) x1 2.404298e+27 x2 -6.591172e+19 x3 0.000000e+00
+CLEAN FWB cycle 3 t2s 2 faces 29409280 radiation momentum sum |dp| 6.049937e+28 x1 faces sum dp -3.596367e+28
+CLEAN XT cycle 3 t2s 2 write-back closure 5.636e-03
+CLEAN STIFFWORK cycle 3 bdt 8.232185e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 3 t2s 3 it 2 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FCONE cycle 3 t2s 3 faces 3768258 momentum cut sum |dF| V/c^2 1.282956e+28
+CLEAN FCONE_LZ cycle 3 t2s 3 momentum removed (signed, V/c^2) x1 1.245189e+28 x2 9.786203e+19 x3 0.000000e+00
+CLEAN FWB cycle 3 t2s 3 faces 29409280 radiation momentum sum |dp| 6.052536e+28 x1 faces sum dp 4.366607e+28
+CLEAN XT cycle 3 t2s 3 write-back closure 1.016e-02
+CLEAN LZB cycle 3 t2s 3 ledger 1.5747262282054343e+32
+CLEAN FLOORMOM cycle 3: other 2701248 dp -3.945657921266534e+13 1.024766343480063e+09 -3.308301590830149e+10 |dp| 3.945904e+13 8.781996e+10 2.642300e+13
+CLEAN FALLBACK cycle 3: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2701248 (mass 2.447e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=8.354373e+00 cycle=4 time=6.598461e+02 dt=1.647795e+02
+<hydro> floor_audit cycle 4 [update] cell-c2p 134217728 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 5690664 skip_de 5.843110145e+23 skip_dm 434798621.5 above_table_top 0
+<hydro> floor_audit cycle 4 [refresh] cell-c2p 201326592 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 4948052 skip_de 5.340566268e+23 skip_dm 397404232.6 above_table_top 0
+<hydro> floor_audit cycle 4 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 22785071 unflagged 0
+CLEAN STIFFWORK cycle 4 bdt 1.647795e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN ray cut cycle 4 shell 148 -> 147 (want 147)
+CLEAN cycle 4 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 4 t2s 2 faces 2379790 momentum cut sum |dF| V/c^2 5.843209e+27
+CLEAN FCONE_LZ cycle 4 t2s 2 momentum removed (signed, V/c^2) x1 5.593259e+27 x2 2.690575e+19 x3 0.000000e+00
+CLEAN FWB cycle 4 t2s 2 faces 29409280 radiation momentum sum |dp| 4.447096e+28 x1 faces sum dp 3.520653e+28
+CLEAN XT cycle 4 t2s 2 write-back closure 5.875e-03
+CLEAN STIFFWORK cycle 4 bdt 8.238976e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 4 t2s 3 it 5 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 4 t2s 3 faces 547188 momentum cut sum |dF| V/c^2 1.282871e+27
+CLEAN FCONE_LZ cycle 4 t2s 3 momentum removed (signed, V/c^2) x1 1.126292e+27 x2 1.304515e+19 x3 0.000000e+00
+CLEAN FWB cycle 4 t2s 3 faces 29409280 radiation momentum sum |dp| 2.161777e+28 x1 faces sum dp -3.767094e+27
+CLEAN XT cycle 4 t2s 3 write-back closure 3.279e-03
+CLEAN LZB cycle 4 t2s 3 ledger 1.9197447385048680e+32
+CLEAN FLOORMOM cycle 4: other 2609856 dp -2.898700895228064e+13 7.397686849322022e+08 -2.189990183786890e+10 |dp| 2.899613e+13 5.899546e+10 2.674054e+13
+CLEAN FALLBACK cycle 4: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2609856 (mass 2.383e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=9.100122e+00 cycle=5 time=8.246256e+02 dt=1.649049e+02
+<hydro> floor_audit cycle 5 [update] cell-c2p 167772160 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 6993432 skip_de 7.21756086e+23 skip_dm 536630514.2 above_table_top 0
+<hydro> floor_audit cycle 5 [refresh] cell-c2p 251658240 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 6255140 skip_de 6.720642668e+23 skip_dm 499641189.1 above_table_top 0
+<hydro> floor_audit cycle 5 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 28269376 unflagged 0
+CLEAN STIFFWORK cycle 5 bdt 1.649049e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 5 t2s 2 it 4 (sum 24) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 5 t2s 2 faces 450486 momentum cut sum |dF| V/c^2 8.935001e+26
+CLEAN FCONE_LZ cycle 5 t2s 2 momentum removed (signed, V/c^2) x1 7.763056e+26 x2 2.289096e+19 x3 0.000000e+00
+CLEAN FWB cycle 5 t2s 2 faces 29409280 radiation momentum sum |dp| 1.600680e+28 x1 faces sum dp 6.904155e+27
+CLEAN XT cycle 5 t2s 2 write-back closure 1.263e-03
+CLEAN STIFFWORK cycle 5 bdt 8.245246e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 5 t2s 3 it 6 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 5 t2s 3 faces 458960 momentum cut sum |dF| V/c^2 6.967650e+26
+CLEAN FCONE_LZ cycle 5 t2s 3 momentum removed (signed, V/c^2) x1 6.187655e+26 x2 3.225112e+19 x3 0.000000e+00
+CLEAN FWB cycle 5 t2s 3 faces 29409280 radiation momentum sum |dp| 1.863457e+28 x1 faces sum dp 7.962379e+27
+CLEAN XT cycle 5 t2s 3 write-back closure 1.536e-03
+CLEAN LZB cycle 5 t2s 3 ledger 2.2496843412551184e+32
+CLEAN FLOORMOM cycle 5: other 2533740 dp -2.166369586253495e+13 2.229872384297152e+08 -1.081059712628614e+10 |dp| 2.172349e+13 4.300179e+10 2.677404e+13
+CLEAN FALLBACK cycle 5: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2533740 (mass 2.333e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=9.853375e+00 cycle=6 time=9.895305e+02 dt=1.648910e+02
+<hydro> floor_audit cycle 6 [update] cell-c2p 201326592 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 8258296 skip_de 8.564281815e+23 skip_dm 636249834.4 above_table_top 0
+<hydro> floor_audit cycle 6 [refresh] cell-c2p 301989888 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 7524016 skip_de 8.072667719e+23 skip_dm 599642233.1 above_table_top 0
+<hydro> floor_audit cycle 6 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 33994001 unflagged 0
+CLEAN STIFFWORK cycle 6 bdt 1.648910e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 6 t2s 2 it 8 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 6 t2s 2 faces 341540 momentum cut sum |dF| V/c^2 4.802839e+26
+CLEAN FCONE_LZ cycle 6 t2s 2 momentum removed (signed, V/c^2) x1 4.150467e+26 x2 3.198571e+19 x3 0.000000e+00
+CLEAN FWB cycle 6 t2s 2 faces 29409280 radiation momentum sum |dp| 1.780384e+28 x1 faces sum dp 1.016905e+28
+CLEAN XT cycle 6 t2s 2 write-back closure 1.418e-04
+CLEAN STIFFWORK cycle 6 bdt 8.244552e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 6 t2s 3 it 5 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 6 t2s 3 faces 133458 momentum cut sum |dF| V/c^2 1.564391e+26
+CLEAN FCONE_LZ cycle 6 t2s 3 momentum removed (signed, V/c^2) x1 1.210561e+26 x2 2.319729e+19 x3 0.000000e+00
+CLEAN FWB cycle 6 t2s 3 faces 29409280 radiation momentum sum |dp| 1.195572e+28 x1 faces sum dp 2.237694e+27
+CLEAN XT cycle 6 t2s 3 write-back closure 9.382e-04
+CLEAN LZB cycle 6 t2s 3 ledger 2.5723173976215868e+32
+CLEAN FLOORMOM cycle 6: other 2443540 dp -1.617462049035788e+13 2.407964270541325e+08 -2.560731701603860e+10 |dp| 1.640534e+13 3.268906e+10 2.646649e+13
+CLEAN FALLBACK cycle 6: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2443540 (mass 2.272e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.061960e+01 cycle=7 time=1.154422e+03 dt=1.649106e+02
+<hydro> floor_audit cycle 7 [update] cell-c2p 234881024 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 9478136 skip_de 9.879042646e+23 skip_dm 733331923.8 above_table_top 0
+<hydro> floor_audit cycle 7 [refresh] cell-c2p 352321536 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 8747716 skip_de 9.392414793e+23 skip_dm 697082970.1 above_table_top 0
+<hydro> floor_audit cycle 7 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 39876174 unflagged 0
+CLEAN STIFFWORK cycle 7 bdt 1.649106e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 7 t2s 2 it 6 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 7 t2s 2 faces 105132 momentum cut sum |dF| V/c^2 1.130393e+26
+CLEAN FCONE_LZ cycle 7 t2s 2 momentum removed (signed, V/c^2) x1 8.519937e+25 x2 2.287653e+19 x3 0.000000e+00
+CLEAN FWB cycle 7 t2s 2 faces 29409280 radiation momentum sum |dp| 1.372207e+28 x1 faces sum dp 6.511770e+27
+CLEAN XT cycle 7 t2s 2 write-back closure 2.391e-04
+CLEAN STIFFWORK cycle 7 bdt 8.245531e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 7 t2s 3 it 6 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 7 t2s 3 faces 55128 momentum cut sum |dF| V/c^2 5.127384e+25
+CLEAN FCONE_LZ cycle 7 t2s 3 momentum removed (signed, V/c^2) x1 3.666377e+25 x2 1.548157e+19 x3 0.000000e+00
+CLEAN FWB cycle 7 t2s 3 faces 29409280 radiation momentum sum |dp| 1.156708e+28 x1 faces sum dp 3.205044e+27
+CLEAN XT cycle 7 t2s 3 write-back closure 3.821e-04
+CLEAN LZB cycle 7 t2s 3 ledger 2.8825598549456939e+32
+CLEAN FLOORMOM cycle 7: other 2368308 dp -1.185588852202472e+13 2.075550811251140e+08 -4.247993866743674e+10 |dp| 1.244680e+13 2.589367e+10 2.599373e+13
+CLEAN FALLBACK cycle 7: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2368308 (mass 2.220e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.138898e+01 cycle=8 time=1.319332e+03 dt=1.649806e+02
+<hydro> floor_audit cycle 8 [update] cell-c2p 268435456 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 10660560 skip_de 1.116575089e+24 skip_dm 828198737.6 above_table_top 0
+<hydro> floor_audit cycle 8 [refresh] cell-c2p 402653184 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 9933600 skip_de 1.068357269e+24 skip_dm 792270592.5 above_table_top 0
+<hydro> floor_audit cycle 8 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 45789789 unflagged 0
+CLEAN STIFFWORK cycle 8 bdt 1.649806e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 8 t2s 2 it 7 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 8 t2s 2 faces 37897 momentum cut sum |dF| V/c^2 3.423999e+25
+CLEAN FCONE_LZ cycle 8 t2s 2 momentum removed (signed, V/c^2) x1 2.371601e+25 x2 1.309162e+19 x3 0.000000e+00
+CLEAN FWB cycle 8 t2s 2 faces 29409280 radiation momentum sum |dp| 1.241197e+28 x1 faces sum dp 5.650845e+27
+CLEAN XT cycle 8 t2s 2 write-back closure 6.014e-05
+CLEAN STIFFWORK cycle 8 bdt 8.249028e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 8 t2s 3 it 6 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3
+CLEAN FCONE cycle 8 t2s 3 faces 16220 momentum cut sum |dF| V/c^2 1.135944e+25
+CLEAN FCONE_LZ cycle 8 t2s 3 momentum removed (signed, V/c^2) x1 7.458722e+24 x2 7.666589e+16 x3 0.000000e+00
+CLEAN FWB cycle 8 t2s 3 faces 29409280 radiation momentum sum |dp| 1.007359e+28 x1 faces sum dp 2.412466e+27
+CLEAN XT cycle 8 t2s 3 write-back closure 1.685e-04
+CLEAN LZB cycle 8 t2s 3 ledger 3.1846898112551367e+32
+CLEAN FLOORMOM cycle 8: other 2298532 dp -8.284415311002133e+12 6.532090162598597e+07 -3.945679093454416e+10 |dp| 9.498459e+12 2.103004e+10 2.553441e+13
+CLEAN FALLBACK cycle 8: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2298532 (mass 2.171e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.216112e+01 cycle=9 time=1.484313e+03 dt=1.650892e+02
+<hydro> floor_audit cycle 9 [update] cell-c2p 301989888 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 11808000 skip_de 1.242596441e+24 skip_dm 920984063.3 above_table_top 0
+<hydro> floor_audit cycle 9 [refresh] cell-c2p 452984832 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 11084692 skip_de 1.194816764e+24 skip_dm 885374828.7 above_table_top 0
+<hydro> floor_audit cycle 9 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 51682414 unflagged 0
+CLEAN STIFFWORK cycle 9 bdt 1.650892e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 9 t2s 2 it 2 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FCONE cycle 9 t2s 2 faces 11584 momentum cut sum |dF| V/c^2 6.954004e+24
+CLEAN FCONE_LZ cycle 9 t2s 2 momentum removed (signed, V/c^2) x1 4.477124e+24 x2 4.293520e+16 x3 0.000000e+00
+CLEAN FWB cycle 9 t2s 2 faces 29409280 radiation momentum sum |dp| 1.104195e+28 x1 faces sum dp 4.580451e+27
+CLEAN XT cycle 9 t2s 2 write-back closure 3.379e-05
+CLEAN STIFFWORK cycle 9 bdt 8.254461e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 9 t2s 3 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FCONE cycle 9 t2s 3 faces 4384 momentum cut sum |dF| V/c^2 1.137699e+24
+CLEAN FCONE_LZ cycle 9 t2s 3 momentum removed (signed, V/c^2) x1 6.688952e+23 x2 2.566453e+16 x3 0.000000e+00
+CLEAN FWB cycle 9 t2s 3 faces 29409280 radiation momentum sum |dp| 9.390650e+27 x1 faces sum dp 2.282932e+27
+CLEAN XT cycle 9 t2s 3 write-back closure 6.441e-05
+CLEAN LZB cycle 9 t2s 3 ledger 3.4796315150276329e+32
+CLEAN FLOORMOM cycle 9: other 2254900 dp -5.281655259336679e+12 3.293893539500546e+07 -3.039082631394226e+10 |dp| 7.463475e+12 1.784222e+10 2.533964e+13
+CLEAN FALLBACK cycle 9: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2254900 (mass 2.140e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.299937e+01 cycle=10 time=1.649402e+03 dt=1.652385e+02
+<hydro> floor_audit cycle 10 [update] cell-c2p 335544320 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 12933584 skip_de 1.366955827e+24 skip_dm 1012471353 above_table_top 0
+<hydro> floor_audit cycle 10 [refresh] cell-c2p 503316480 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 12214008 skip_de 1.319614818e+24 skip_dm 977183210.6 above_table_top 0
+<hydro> floor_audit cycle 10 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 57550585 unflagged 0
+CLEAN STIFFWORK cycle 10 bdt 1.652385e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 10 t2s 2 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FCONE cycle 10 t2s 2 faces 1931 momentum cut sum |dF| V/c^2 2.329195e+23
+CLEAN FCONE_LZ cycle 10 t2s 2 momentum removed (signed, V/c^2) x1 1.220623e+23 x2 2.763783e+15 x3 0.000000e+00
+CLEAN FWB cycle 10 t2s 2 faces 29409280 radiation momentum sum |dp| 1.017145e+28 x1 faces sum dp 3.977799e+27
+CLEAN XT cycle 10 t2s 2 write-back closure 3.135e-05
+CLEAN STIFFWORK cycle 10 bdt 8.261926e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 10 t2s 3 it 0 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 10 t2s 3 faces 29409280 radiation momentum sum |dp| 8.768512e+27 x1 faces sum dp 2.045250e+27
+CLEAN XT cycle 10 t2s 3 write-back closure 1.915e-05
+CLEAN LZB cycle 10 t2s 3 ledger 3.7707798569755962e+32
+CLEAN FLOORMOM cycle 10: other 2231016 dp -2.675171268683504e+12 4.733855352276701e+06 -3.193671692681124e+10 |dp| 6.212365e+12 1.549938e+10 2.527508e+13
+CLEAN FALLBACK cycle 10: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2231016 (mass 2.122e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.385110e+01 cycle=11 time=1.814640e+03 dt=1.654224e+02
+<hydro> floor_audit cycle 11 [update] cell-c2p 369098752 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 14047284 skip_de 1.490373521e+24 skip_dm 1103228264 above_table_top 0
+<hydro> floor_audit cycle 11 [refresh] cell-c2p 553648128 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 13331324 skip_de 1.443464346e+24 skip_dm 1068255630 above_table_top 0
+<hydro> floor_audit cycle 11 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 63381422 unflagged 0
+CLEAN STIFFWORK cycle 11 bdt 1.654224e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 11 t2s 2 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 11 t2s 2 faces 29409280 radiation momentum sum |dp| 9.411865e+27 x1 faces sum dp 3.412662e+27
+CLEAN XT cycle 11 t2s 2 write-back closure 2.403e-05
+CLEAN STIFFWORK cycle 11 bdt 8.271122e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 11 t2s 3 it 0 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 11 t2s 3 faces 29409280 radiation momentum sum |dp| 8.312647e+27 x1 faces sum dp 1.876943e+27
+CLEAN XT cycle 11 t2s 3 write-back closure 3.577e-05
+CLEAN LZB cycle 11 t2s 3 ledger 4.0565745037294953e+32
+CLEAN FLOORMOM cycle 11: other 2217444 dp -3.785775601292102e+11 -2.478689454839931e+06 -3.346121976662011e+10 |dp| 5.627591e+12 1.366248e+10 2.525639e+13
+CLEAN FALLBACK cycle 11: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2217444 (mass 2.112e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.469404e+01 cycle=12 time=1.980063e+03 dt=1.656332e+02
+<hydro> floor_audit cycle 12 [update] cell-c2p 402653184 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 15154300 skip_de 1.613250603e+24 skip_dm 1193566038 above_table_top 0
+<hydro> floor_audit cycle 12 [refresh] cell-c2p 603979776 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 14441752 skip_de 1.566747479e+24 skip_dm 1158890244 above_table_top 0
+<hydro> floor_audit cycle 12 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 69155347 unflagged 0
+CLEAN STIFFWORK cycle 12 bdt 1.656332e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 12 t2s 2 it 1 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 12 t2s 2 faces 29409280 radiation momentum sum |dp| 8.855757e+27 x1 faces sum dp 3.022589e+27
+CLEAN XT cycle 12 t2s 2 write-back closure 1.421e-05
+CLEAN STIFFWORK cycle 12 bdt 8.281661e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 12 t2s 3 it 1 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 12 t2s 3 faces 29409280 radiation momentum sum |dp| 7.964177e+27 x1 faces sum dp 1.758081e+27
+CLEAN XT cycle 12 t2s 3 write-back closure 2.545e-05
+CLEAN LZB cycle 12 t2s 3 ledger 4.3364785837891739e+32
+CLEAN FLOORMOM cycle 12: other 2207076 dp 1.653460325792167e+12 -3.007413327435248e+07 -2.782124968558610e+10 |dp| 5.591994e+12 1.209063e+10 2.522140e+13
+CLEAN FALLBACK cycle 12: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2207076 (mass 2.104e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.552765e+01 cycle=13 time=2.145696e+03 dt=1.658661e+02
+<hydro> floor_audit cycle 13 [update] cell-c2p 436207616 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 16256276 skip_de 1.735699769e+24 skip_dm 1283573704 above_table_top 0
+<hydro> floor_audit cycle 13 [refresh] cell-c2p 654311424 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 15546852 skip_de 1.689577881e+24 skip_dm 1249175827 above_table_top 0
+<hydro> floor_audit cycle 13 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 74864344 unflagged 0
+CLEAN STIFFWORK cycle 13 bdt 1.658661e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 13 t2s 2 it 1 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 13 t2s 2 faces 29409280 radiation momentum sum |dp| 8.405296e+27 x1 faces sum dp 2.706980e+27
+CLEAN XT cycle 13 t2s 2 write-back closure 3.589e-05
+CLEAN STIFFWORK cycle 13 bdt 8.293304e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 13 t2s 3 it 0 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 13 t2s 3 faces 29409280 radiation momentum sum |dp| 7.659806e+27 x1 faces sum dp 1.634347e+27
+CLEAN XT cycle 13 t2s 3 write-back closure 2.156e-05
+CLEAN LZB cycle 13 t2s 3 ledger 4.6073298459883714e+32
+CLEAN FLOORMOM cycle 13: other 2197652 dp 3.462517746692257e+12 -3.459991041903742e+07 -2.310829823230457e+10 |dp| 5.957733e+12 1.081555e+10 2.517037e+13
+CLEAN FALLBACK cycle 13: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2197652 (mass 2.097e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.637567e+01 cycle=14 time=2.311562e+03 dt=1.661094e+02
+<hydro> floor_audit cycle 14 [update] cell-c2p 469762048 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 17353640 skip_de 1.857737428e+24 skip_dm 1373265659 above_table_top 0
+<hydro> floor_audit cycle 14 [refresh] cell-c2p 704643072 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 16647140 skip_de 1.811980435e+24 skip_dm 1339133317 above_table_top 0
+<hydro> floor_audit cycle 14 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 80521829 unflagged 0
+CLEAN STIFFWORK cycle 14 bdt 1.661094e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN ray cut cycle 14 shell 147 -> 148 (want 148)
+CLEAN cycle 14 t2s 2 it 1 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 14 t2s 2 faces 29409280 radiation momentum sum |dp| 8.027316e+27 x1 faces sum dp 2.434641e+27
+CLEAN XT cycle 14 t2s 2 write-back closure 1.932e-05
+CLEAN STIFFWORK cycle 14 bdt 8.305470e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 14 t2s 3 it 0 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 14 t2s 3 faces 29409280 radiation momentum sum |dp| 7.426871e+27 x1 faces sum dp 1.554022e+27
+CLEAN XT cycle 14 t2s 3 write-back closure 1.688e-05
+CLEAN LZB cycle 14 t2s 3 ledger 4.8718957718423740e+32
+CLEAN FLOORMOM cycle 14: other 2189300 dp 5.066909825540478e+12 -2.534479564792363e+07 -2.188729788216801e+10 |dp| 6.587822e+12 9.749054e+09 2.511282e+13
+CLEAN FALLBACK cycle 14: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2189300 (mass 2.090e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.719859e+01 cycle=15 time=2.477672e+03 dt=1.663462e+02
+<hydro> floor_audit cycle 15 [update] cell-c2p 503316480 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 18446844 skip_de 1.979399026e+24 skip_dm 1462671263 above_table_top 0
+<hydro> floor_audit cycle 15 [refresh] cell-c2p 754974720 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 17743236 skip_de 1.934009002e+24 skip_dm 1428805358 above_table_top 0
+<hydro> floor_audit cycle 15 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 86148087 unflagged 0
+CLEAN STIFFWORK cycle 15 bdt 1.663462e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 15 t2s 2 it 1 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 15 t2s 2 faces 29409280 radiation momentum sum |dp| 7.742194e+27 x1 faces sum dp 2.248058e+27
+CLEAN XT cycle 15 t2s 2 write-back closure 1.118e-05
+CLEAN STIFFWORK cycle 15 bdt 8.317311e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 15 t2s 3 it 1 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 15 t2s 3 faces 29409280 radiation momentum sum |dp| 7.223867e+27 x1 faces sum dp 1.479071e+27
+CLEAN XT cycle 15 t2s 3 write-back closure 2.438e-05
+CLEAN LZB cycle 15 t2s 3 ledger 5.1298259613665290e+32
+CLEAN FLOORMOM cycle 15: other 2181872 dp 6.469280596936212e+12 -2.022106811350780e+07 -1.856591406922758e+10 |dp| 7.350710e+12 8.853073e+09 2.505300e+13
+CLEAN FALLBACK cycle 15: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2181872 (mass 2.084e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.803889e+01 cycle=16 time=2.644018e+03 dt=1.665649e+02
+<hydro> floor_audit cycle 16 [update] cell-c2p 536870912 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 19536180 skip_de 2.100684081e+24 skip_dm 1551793239 above_table_top 0
+<hydro> floor_audit cycle 16 [refresh] cell-c2p 805306368 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 18835772 skip_de 2.055702387e+24 skip_dm 1518223673 above_table_top 0
+<hydro> floor_audit cycle 16 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 91770834 unflagged 0
+CLEAN STIFFWORK cycle 16 bdt 1.665649e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 16 t2s 2 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 16 t2s 2 faces 29409280 radiation momentum sum |dp| 7.489025e+27 x1 faces sum dp 2.074530e+27
+CLEAN XT cycle 16 t2s 2 write-back closure 1.236e-05
+CLEAN STIFFWORK cycle 16 bdt 8.328245e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 16 t2s 3 it 0 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 16 t2s 3 faces 29409280 radiation momentum sum |dp| 7.048880e+27 x1 faces sum dp 1.410983e+27
+CLEAN XT cycle 16 t2s 3 write-back closure 1.288e-05
+CLEAN LZB cycle 16 t2s 3 ledger 5.3777432688576819e+32
+CLEAN FLOORMOM cycle 16: other 2174728 dp 7.688477936496897e+12 -2.008900440404943e+07 -1.489841629078027e+10 |dp| 8.183433e+12 8.085862e+09 2.498666e+13
+CLEAN FALLBACK cycle 16: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2174728 (mass 2.078e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.887404e+01 cycle=17 time=2.810583e+03 dt=1.667551e+02
+<hydro> floor_audit cycle 17 [update] cell-c2p 570425344 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 20621876 skip_de 2.221604824e+24 skip_dm 1640641721 above_table_top 0
+<hydro> floor_audit cycle 17 [refresh] cell-c2p 855638016 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 19924804 skip_de 2.177060926e+24 skip_dm 1607389382 above_table_top 0
+<hydro> floor_audit cycle 17 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 97415128 unflagged 0
+CLEAN STIFFWORK cycle 17 bdt 1.667551e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 17 t2s 2 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 17 t2s 2 faces 29409280 radiation momentum sum |dp| 7.276413e+27 x1 faces sum dp 1.931321e+27
+CLEAN XT cycle 17 t2s 2 write-back closure 7.960e-06
+CLEAN STIFFWORK cycle 17 bdt 8.337757e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 17 t2s 3 it 0 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 17 t2s 3 faces 29409280 radiation momentum sum |dp| 6.898577e+27 x1 faces sum dp 1.353981e+27
+CLEAN XT cycle 17 t2s 3 write-back closure 1.979e-05
+CLEAN LZB cycle 17 t2s 3 ledger 5.6219539137111870e+32
+CLEAN FLOORMOM cycle 17: other 2168648 dp 8.785285407840857e+12 -2.799764661806415e+07 -1.105767938129170e+10 |dp| 9.046834e+12 7.423337e+09 2.492272e+13
+CLEAN FALLBACK cycle 17: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2168648 (mass 2.072e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=1.970508e+01 cycle=18 time=2.977338e+03 dt=1.668393e+02
+<hydro> floor_audit cycle 18 [update] cell-c2p 603979776 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 21704440 skip_de 2.342214588e+24 skip_dm 1729257122 above_table_top 0
+<hydro> floor_audit cycle 18 [refresh] cell-c2p 905969664 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 21010888 skip_de 2.298133596e+24 skip_dm 1696339973 above_table_top 0
+<hydro> floor_audit cycle 18 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 103096591 unflagged 0
+CLEAN STIFFWORK cycle 18 bdt 1.668393e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 18 t2s 2 it 1 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 18 t2s 2 faces 29409280 radiation momentum sum |dp| 7.090368e+27 x1 faces sum dp 1.808016e+27
+CLEAN XT cycle 18 t2s 2 write-back closure 1.161e-05
+CLEAN STIFFWORK cycle 18 bdt 8.341964e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 18 t2s 3 it 0 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 18 t2s 3 faces 29409280 radiation momentum sum |dp| 6.764032e+27 x1 faces sum dp 1.302667e+27
+CLEAN XT cycle 18 t2s 3 write-back closure 1.544e-05
+CLEAN LZB cycle 18 t2s 3 ledger 5.8599084809435960e+32
+CLEAN FLOORMOM cycle 18: other 2162676 dp 9.744845250295803e+12 -3.584266702168568e+07 -1.106013733665564e+10 |dp| 9.879988e+12 6.859296e+09 2.485778e+13
+CLEAN FALLBACK cycle 18: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2162676 (mass 2.067e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.052461e+01 cycle=19 time=3.144177e+03 dt=1.668565e+02
+<hydro> floor_audit cycle 19 [update] cell-c2p 637534208 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 22783932 skip_de 2.462524995e+24 skip_dm 1817649123 above_table_top 0
+<hydro> floor_audit cycle 19 [refresh] cell-c2p 956301312 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 22094072 skip_de 2.418930952e+24 skip_dm 1785083937 above_table_top 0
+<hydro> floor_audit cycle 19 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 108827368 unflagged 0
+CLEAN STIFFWORK cycle 19 bdt 1.668565e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 19 t2s 2 it 1 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 19 t2s 2 faces 29409280 radiation momentum sum |dp| 6.927041e+27 x1 faces sum dp 1.700623e+27
+CLEAN XT cycle 19 t2s 2 write-back closure 8.421e-06
+CLEAN STIFFWORK cycle 19 bdt 8.342823e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 19 t2s 3 it 0 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 19 t2s 3 faces 29409280 radiation momentum sum |dp| 6.644324e+27 x1 faces sum dp 1.256964e+27
+CLEAN XT cycle 19 t2s 3 write-back closure 4.154e-06
+CLEAN LZB cycle 19 t2s 3 ledger 6.0877818637303859e+32
+CLEAN FLOORMOM cycle 19: other 2157564 dp 1.059796502984982e+13 -3.365939214518506e+07 -7.452045377976142e+09 |dp| 1.066399e+13 6.357409e+09 2.480686e+13
+CLEAN FALLBACK cycle 19: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2157564 (mass 2.063e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.135320e+01 cycle=20 time=3.311034e+03 dt=1.668757e+02
+<hydro> floor_audit cycle 20 [update] cell-c2p 671088640 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 23860824 skip_de 2.582571644e+24 skip_dm 1905843125 above_table_top 0
+<hydro> floor_audit cycle 20 [refresh] cell-c2p 1006632960 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 23174744 skip_de 2.539478947e+24 skip_dm 1873640446 above_table_top 0
+<hydro> floor_audit cycle 20 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 114612381 unflagged 0
+CLEAN STIFFWORK cycle 20 bdt 1.668757e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 20 t2s 2 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 20 t2s 2 faces 29409280 radiation momentum sum |dp| 6.786044e+27 x1 faces sum dp 1.608900e+27
+CLEAN XT cycle 20 t2s 2 write-back closure 3.821e-06
+CLEAN STIFFWORK cycle 20 bdt 8.343787e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 20 t2s 3 it 0 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 20 t2s 3 faces 29409280 radiation momentum sum |dp| 6.538664e+27 x1 faces sum dp 1.216316e+27
+CLEAN XT cycle 20 t2s 3 write-back closure 7.357e-06
+CLEAN LZB cycle 20 t2s 3 ledger 6.3091809625639598e+32
+CLEAN FLOORMOM cycle 20: other 2152380 dp 1.132652464053109e+13 -2.968674525562108e+07 -7.950247757902808e+09 |dp| 1.135980e+13 5.927383e+09 2.475358e+13
+CLEAN FALLBACK cycle 20: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2152380 (mass 2.058e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.217309e+01 cycle=21 time=3.477909e+03 dt=1.668984e+02
+<hydro> floor_audit cycle 21 [update] cell-c2p 704643072 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 24935008 skip_de 2.702335171e+24 skip_dm 1993826349 above_table_top 0
+<hydro> floor_audit cycle 21 [refresh] cell-c2p 1056964608 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 24252940 skip_de 2.659776061e+24 skip_dm 1962009425 above_table_top 0
+<hydro> floor_audit cycle 21 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 120444830 unflagged 0
+CLEAN STIFFWORK cycle 21 bdt 1.668984e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 21 t2s 2 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 21 t2s 2 faces 29409280 radiation momentum sum |dp| 6.662125e+27 x1 faces sum dp 1.527989e+27
+CLEAN XT cycle 21 t2s 2 write-back closure 6.215e-06
+CLEAN STIFFWORK cycle 21 bdt 8.344919e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 21 t2s 3 it 1 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 21 t2s 3 faces 29409280 radiation momentum sum |dp| 6.444987e+27 x1 faces sum dp 1.179259e+27
+CLEAN XT cycle 21 t2s 3 write-back closure 7.019e-06
+CLEAN LZB cycle 21 t2s 3 ledger 6.5204719407028989e+32
+CLEAN FLOORMOM cycle 21: other 2147304 dp 1.194001031874377e+13 -2.410095315456600e+07 -1.169947742876411e+10 |dp| 1.195599e+13 5.535554e+09 2.470372e+13
+CLEAN FALLBACK cycle 21: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2147304 (mass 2.054e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.299604e+01 cycle=22 time=3.644808e+03 dt=1.669273e+02
+<hydro> floor_audit cycle 22 [update] cell-c2p 738197504 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 26006560 skip_de 2.821827299e+24 skip_dm 2081607348 above_table_top 0
+<hydro> floor_audit cycle 22 [refresh] cell-c2p 1107296256 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 25328692 skip_de 2.779823173e+24 skip_dm 2050192132 above_table_top 0
+<hydro> floor_audit cycle 22 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 126317088 unflagged 0
+CLEAN STIFFWORK cycle 22 bdt 1.669273e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 22 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 22 t2s 2 faces 29409280 radiation momentum sum |dp| 6.553651e+27 x1 faces sum dp 1.457546e+27
+CLEAN XT cycle 22 t2s 2 write-back closure 4.578e-06
+CLEAN STIFFWORK cycle 22 bdt 8.346364e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 22 t2s 3 it 1 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 22 t2s 3 faces 29409280 radiation momentum sum |dp| 6.361717e+27 x1 faces sum dp 1.146032e+27
+CLEAN XT cycle 22 t2s 3 write-back closure 7.015e-06
+CLEAN LZB cycle 22 t2s 3 ledger 6.7260411953211118e+32
+CLEAN FLOORMOM cycle 22: other 2143320 dp 1.248114028202443e+13 -2.838064601718099e+07 -1.005372704192757e+10 |dp| 1.248914e+13 5.204355e+09 2.466803e+13
+CLEAN FALLBACK cycle 22: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2143320 (mass 2.050e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.381521e+01 cycle=23 time=3.811735e+03 dt=1.669674e+02
+<hydro> floor_audit cycle 23 [update] cell-c2p 771751936 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 27076124 skip_de 2.941126471e+24 skip_dm 2169244305 above_table_top 0
+<hydro> floor_audit cycle 23 [refresh] cell-c2p 1157627904 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 26402448 skip_de 2.899664591e+24 skip_dm 2138221955 above_table_top 0
+<hydro> floor_audit cycle 23 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 132225389 unflagged 0
+CLEAN STIFFWORK cycle 23 bdt 1.669674e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 23 t2s 2 it 3 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 23 t2s 2 faces 29409280 radiation momentum sum |dp| 6.459346e+27 x1 faces sum dp 1.398647e+27
+CLEAN XT cycle 23 t2s 2 write-back closure 3.244e-06
+CLEAN STIFFWORK cycle 23 bdt 8.348370e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 23 t2s 3 it 1 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 23 t2s 3 faces 29409280 radiation momentum sum |dp| 6.288648e+27 x1 faces sum dp 1.118844e+27
+CLEAN XT cycle 23 t2s 3 write-back closure 7.778e-06
+CLEAN LZB cycle 23 t2s 3 ledger 6.9268550140661231e+32
+CLEAN FLOORMOM cycle 23: other 2139788 dp 1.294088094697948e+13 -3.077784225400453e+07 -1.032008729807895e+10 |dp| 1.294628e+13 4.912834e+09 2.463860e+13
+CLEAN FALLBACK cycle 23: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2139788 (mass 2.047e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.463539e+01 cycle=24 time=3.978702e+03 dt=1.669408e+02
+<hydro> floor_audit cycle 24 [update] cell-c2p 805306368 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 28143888 skip_de 3.060232455e+24 skip_dm 2256738119 above_table_top 0
+<hydro> floor_audit cycle 24 [refresh] cell-c2p 1207959552 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 27474472 skip_de 3.019321612e+24 skip_dm 2226115061 above_table_top 0
+<hydro> floor_audit cycle 24 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 138163488 unflagged 0
+CLEAN STIFFWORK cycle 24 bdt 1.669408e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 24 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 24 t2s 2 faces 29409280 radiation momentum sum |dp| 6.370631e+27 x1 faces sum dp 1.340426e+27
+CLEAN XT cycle 24 t2s 2 write-back closure 2.892e-06
+CLEAN STIFFWORK cycle 24 bdt 8.347040e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 24 t2s 3 it 1 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 24 t2s 3 faces 29409280 radiation momentum sum |dp| 6.218638e+27 x1 faces sum dp 1.088903e+27
+CLEAN XT cycle 24 t2s 3 write-back closure 5.126e-06
+CLEAN LZB cycle 24 t2s 3 ledger 7.1197057535764358e+32
+CLEAN FLOORMOM cycle 24: other 2136456 dp 1.334649403535462e+13 -3.414026674701583e+07 -4.134766973122196e+09 |dp| 1.335048e+13 4.654244e+09 2.460900e+13
+CLEAN FALLBACK cycle 24: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2136456 (mass 2.044e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.546521e+01 cycle=25 time=4.145643e+03 dt=1.668807e+02
+<hydro> floor_audit cycle 25 [update] cell-c2p 838860800 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 29209924 skip_de 3.179149948e+24 skip_dm 2344093174 above_table_top 0
+<hydro> floor_audit cycle 25 [refresh] cell-c2p 1258291200 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 28544892 skip_de 3.138808512e+24 skip_dm 2313882358 above_table_top 0
+<hydro> floor_audit cycle 25 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 144130418 unflagged 0
+CLEAN STIFFWORK cycle 25 bdt 1.668807e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 25 t2s 2 it 3 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 25 t2s 2 faces 29409280 radiation momentum sum |dp| 6.289894e+27 x1 faces sum dp 1.287191e+27
+CLEAN XT cycle 25 t2s 2 write-back closure 3.564e-06
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+CLEAN STIFFWORK cycle 25 bdt 8.344036e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 25 t2s 3 it 1 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 25 t2s 3 faces 29409280 radiation momentum sum |dp| 6.155763e+27 x1 faces sum dp 1.063086e+27
+CLEAN XT cycle 25 t2s 3 write-back closure 6.745e-06
+CLEAN LZB cycle 25 t2s 3 ledger 7.3067084740491192e+32
+<rad_vet> floorcap cycle 25 (cumulative, all calls): n_v 0.000000e+00 n_t 0.000000e+00 dKE 0.000000e+00 dEint 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+CLEAN FLOORMOM cycle 25: other 2133476 dp 1.368165617324862e+13 -3.410977158197303e+07 -2.331564020192414e+09 |dp| 1.368478e+13 4.424946e+09 2.458720e+13
+CLEAN FALLBACK cycle 25: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2133476 (mass 2.041e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.627914e+01 cycle=26 time=4.312524e+03 dt=1.668216e+02
+<hydro> floor_audit cycle 26 [update] cell-c2p 872415232 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 30274436 skip_de 3.2979074e+24 skip_dm 2431329950 above_table_top 0
+<hydro> floor_audit cycle 26 [refresh] cell-c2p 1308622848 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 29613856 skip_de 3.25813907e+24 skip_dm 2401534370 above_table_top 0
+<hydro> floor_audit cycle 26 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 150123816 unflagged 0
+CLEAN STIFFWORK cycle 26 bdt 1.668216e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 26 t2s 2 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 26 t2s 2 faces 29409280 radiation momentum sum |dp| 6.218754e+27 x1 faces sum dp 1.242200e+27
+CLEAN XT cycle 26 t2s 2 write-back closure 4.206e-06
+CLEAN STIFFWORK cycle 26 bdt 8.341079e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 26 t2s 3 it 2 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 26 t2s 3 faces 29409280 radiation momentum sum |dp| 6.097343e+27 x1 faces sum dp 1.037694e+27
+CLEAN XT cycle 26 t2s 3 write-back closure 2.983e-06
+CLEAN LZB cycle 26 t2s 3 ledger 7.4890538616147101e+32
+CLEAN FLOORMOM cycle 26: other 2131068 dp 1.395213446664888e+13 -3.407499181793352e+07 -1.317439909302301e+09 |dp| 1.395488e+13 4.229124e+09 2.456863e+13
+CLEAN FALLBACK cycle 26: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2131068 (mass 2.039e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.711681e+01 cycle=27 time=4.479345e+03 dt=1.667683e+02
+<hydro> floor_audit cycle 27 [update] cell-c2p 905969664 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 31337676 skip_de 3.416514673e+24 skip_dm 2518456789 above_table_top 0
+<hydro> floor_audit cycle 27 [refresh] cell-c2p 1358954496 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 30681684 skip_de 3.377337038e+24 skip_dm 2489089140 above_table_top 0
+<hydro> floor_audit cycle 27 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 156142903 unflagged 0
+CLEAN STIFFWORK cycle 27 bdt 1.667683e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 27 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 27 t2s 2 faces 29409280 radiation momentum sum |dp| 6.153405e+27 x1 faces sum dp 1.199654e+27
+CLEAN XT cycle 27 t2s 2 write-back closure 5.479e-06
+CLEAN STIFFWORK cycle 27 bdt 8.338414e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 27 t2s 3 it 4 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 27 t2s 3 faces 29409280 radiation momentum sum |dp| 6.043930e+27 x1 faces sum dp 1.013612e+27
+CLEAN XT cycle 27 t2s 3 write-back closure 9.973e-07
+CLEAN LZB cycle 27 t2s 3 ledger 7.6642751650374862e+32
+CLEAN FLOORMOM cycle 27: other 2128924 dp 1.416105141279051e+13 -2.831115945070370e+07 -3.812518348323649e+09 |dp| 1.416373e+13 4.056301e+09 2.455238e+13
+CLEAN FALLBACK cycle 27: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2128924 (mass 2.037e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.795417e+01 cycle=28 time=4.646114e+03 dt=1.667262e+02
+<hydro> floor_audit cycle 28 [update] cell-c2p 939524096 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 32399836 skip_de 3.53498903e+24 skip_dm 2605486783 above_table_top 0
+<hydro> floor_audit cycle 28 [refresh] cell-c2p 1409286144 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 31748448 skip_de 3.496410549e+24 skip_dm 2576553307 above_table_top 0
+<hydro> floor_audit cycle 28 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 162176542 unflagged 0
+CLEAN STIFFWORK cycle 28 bdt 1.667262e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 28 t2s 2 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 28 t2s 2 faces 29409280 radiation momentum sum |dp| 6.094538e+27 x1 faces sum dp 1.161391e+27
+CLEAN XT cycle 28 t2s 2 write-back closure 5.272e-06
+CLEAN STIFFWORK cycle 28 bdt 8.336312e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 28 t2s 3 it 2 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 28 t2s 3 faces 29409280 radiation momentum sum |dp| 5.995196e+27 x1 faces sum dp 9.912622e+26
+CLEAN XT cycle 28 t2s 3 write-back closure 2.659e-06
+CLEAN LZB cycle 28 t2s 3 ledger 7.8345311708355200e+32
+CLEAN FLOORMOM cycle 28: other 2126864 dp 1.432872145934234e+13 -2.588955792763364e+07 -1.423882591842530e+09 |dp| 1.433139e+13 3.900219e+09 2.453900e+13
+CLEAN FALLBACK cycle 28: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2126864 (mass 2.035e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.879359e+01 cycle=29 time=4.812840e+03 dt=1.666974e+02
+<hydro> floor_audit cycle 29 [update] cell-c2p 973078528 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 33460984 skip_de 3.65334548e+24 skip_dm 2692430683 above_table_top 0
+<hydro> floor_audit cycle 29 [refresh] cell-c2p 1459617792 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 32814164 skip_de 3.615359081e+24 skip_dm 2663926613 above_table_top 0
+<hydro> floor_audit cycle 29 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 168221608 unflagged 0
+CLEAN STIFFWORK cycle 29 bdt 1.666974e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 29 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 29 t2s 2 faces 29409280 radiation momentum sum |dp| 6.041029e+27 x1 faces sum dp 1.126159e+27
+CLEAN XT cycle 29 t2s 2 write-back closure 4.383e-06
+CLEAN STIFFWORK cycle 29 bdt 8.334872e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 29 t2s 3 it 2 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 29 t2s 3 faces 29409280 radiation momentum sum |dp| 5.950928e+27 x1 faces sum dp 9.706015e+26
+CLEAN XT cycle 29 t2s 3 write-back closure 2.171e-06
+CLEAN LZB cycle 29 t2s 3 ledger 7.9982404882771688e+32
+CLEAN FLOORMOM cycle 29: other 2124920 dp 1.446946094620046e+13 -2.818186628936322e+07 -1.734853788787340e+09 |dp| 1.447206e+13 3.760351e+09 2.452587e+13
+CLEAN FALLBACK cycle 29: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2124920 (mass 2.032e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=2.962115e+01 cycle=30 time=4.979537e+03 dt=1.666838e+02
+<hydro> floor_audit cycle 30 [update] cell-c2p 1006632960 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 34521172 skip_de 3.77158501e+24 skip_dm 2779289605 above_table_top 0
+<hydro> floor_audit cycle 30 [refresh] cell-c2p 1509949440 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 33878896 skip_de 3.73418802e+24 skip_dm 2751213108 above_table_top 0
+<hydro> floor_audit cycle 30 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 174273581 unflagged 0
+CLEAN STIFFWORK cycle 30 bdt 1.666838e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 30 t2s 2 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 30 t2s 2 faces 29409280 radiation momentum sum |dp| 5.992615e+27 x1 faces sum dp 1.093945e+27
+CLEAN XT cycle 30 t2s 2 write-back closure 6.507e-06
+CLEAN STIFFWORK cycle 30 bdt 8.334188e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 30 t2s 3 it 2 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 30 t2s 3 faces 29409280 radiation momentum sum |dp| 5.910430e+27 x1 faces sum dp 9.510724e+26
+CLEAN XT cycle 30 t2s 3 write-back closure 5.708e-06
+CLEAN LZB cycle 30 t2s 3 ledger 8.1588060113199586e+32
+CLEAN FLOORMOM cycle 30: other 2123392 dp 1.459281044491970e+13 -2.780309756824187e+07 -3.235401456082998e+09 |dp| 1.459545e+13 3.632493e+09 2.451654e+13
+CLEAN FALLBACK cycle 30: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2123392 (mass 2.031e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.044455e+01 cycle=31 time=5.146221e+03 dt=1.666920e+02
+<hydro> floor_audit cycle 31 [update] cell-c2p 1040187392 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 35580512 skip_de 3.889722355e+24 skip_dm 2866074311 above_table_top 0
+<hydro> floor_audit cycle 31 [refresh] cell-c2p 1560281088 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 34942948 skip_de 3.852932105e+24 skip_dm 2838438110 above_table_top 0
+<hydro> floor_audit cycle 31 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 180330297 unflagged 0
+CLEAN STIFFWORK cycle 31 bdt 1.666920e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 31 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 31 t2s 2 faces 29409280 radiation momentum sum |dp| 5.948360e+27 x1 faces sum dp 1.063280e+27
+CLEAN XT cycle 31 t2s 2 write-back closure 8.777e-06
+CLEAN STIFFWORK cycle 31 bdt 8.334600e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 31 t2s 3 it 2 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 31 t2s 3 faces 29409280 radiation momentum sum |dp| 5.873320e+27 x1 faces sum dp 9.317288e+26
+CLEAN XT cycle 31 t2s 3 write-back closure 3.796e-06
+CLEAN LZB cycle 31 t2s 3 ledger 8.3151710085172635e+32
+CLEAN FLOORMOM cycle 31: other 2122064 dp 1.468948406795259e+13 -2.730319638275668e+07 -4.411176420161261e+09 |dp| 1.469210e+13 3.523159e+09 2.450959e+13
+CLEAN FALLBACK cycle 31: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2122064 (mass 2.030e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.126988e+01 cycle=32 time=5.312913e+03 dt=1.667295e+02
+<hydro> floor_audit cycle 32 [update] cell-c2p 1073741824 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 36639200 skip_de 4.007778825e+24 skip_dm 2952800670 above_table_top 0
+<hydro> floor_audit cycle 32 [refresh] cell-c2p 1610612736 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 36006324 skip_de 3.971594784e+24 skip_dm 2925604199 above_table_top 0
+<hydro> floor_audit cycle 32 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 186391084 unflagged 0
+CLEAN STIFFWORK cycle 32 bdt 1.667295e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 32 t2s 2 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 32 t2s 2 faces 29409280 radiation momentum sum |dp| 5.908756e+27 x1 faces sum dp 1.035165e+27
+CLEAN XT cycle 32 t2s 2 write-back closure 1.039e-05
+CLEAN STIFFWORK cycle 32 bdt 8.336473e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 32 t2s 3 it 1 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 32 t2s 3 faces 29409280 radiation momentum sum |dp| 5.840039e+27 x1 faces sum dp 9.138812e+26
+CLEAN XT cycle 32 t2s 3 write-back closure 2.642e-06
+CLEAN LZB cycle 32 t2s 3 ledger 8.4669645554861195e+32
+CLEAN FLOORMOM cycle 32: other 2120836 dp 1.476247206502829e+13 -2.750387217397500e+07 -4.420368673429416e+09 |dp| 1.476502e+13 3.422443e+09 2.450234e+13
+CLEAN FALLBACK cycle 32: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2120836 (mass 2.028e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.209064e+01 cycle=33 time=5.479643e+03 dt=1.667986e+02
+<hydro> floor_audit cycle 33 [update] cell-c2p 1107296256 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 37697280 skip_de 4.12576167e+24 skip_dm 3039473813 above_table_top 0
+<hydro> floor_audit cycle 33 [refresh] cell-c2p 1660944384 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 37069080 skip_de 4.090179269e+24 skip_dm 3012713983 above_table_top 0
+<hydro> floor_audit cycle 33 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 192453374 unflagged 0
+CLEAN STIFFWORK cycle 33 bdt 1.667986e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 33 t2s 2 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 33 t2s 2 faces 29409280 radiation momentum sum |dp| 5.873508e+27 x1 faces sum dp 1.009513e+27
+CLEAN XT cycle 33 t2s 2 write-back closure 8.169e-06
+CLEAN STIFFWORK cycle 33 bdt 8.339931e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 33 t2s 3 it 2 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 33 t2s 3 faces 29409280 radiation momentum sum |dp| 5.810358e+27 x1 faces sum dp 8.974711e+26
+CLEAN XT cycle 33 t2s 3 write-back closure 3.413e-06
+CLEAN LZB cycle 33 t2s 3 ledger 8.6130209006588068e+32
+CLEAN FLOORMOM cycle 33: other 2119648 dp 1.481841119488400e+13 -2.520774901267099e+07 -7.232456940155905e+09 |dp| 1.482098e+13 3.334976e+09 2.449494e+13
+CLEAN FALLBACK cycle 33: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2119648 (mass 2.027e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.292499e+01 cycle=34 time=5.646441e+03 dt=1.668923e+02
+<hydro> floor_audit cycle 34 [update] cell-c2p 1140850688 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 38754704 skip_de 4.24365918e+24 skip_dm 3126085242 above_table_top 0
+<hydro> floor_audit cycle 34 [refresh] cell-c2p 1711276032 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 38131304 skip_de 4.208693517e+24 skip_dm 3099773112 above_table_top 0
+<hydro> floor_audit cycle 34 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 198515090 unflagged 0
+CLEAN STIFFWORK cycle 34 bdt 1.668923e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 34 t2s 2 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 34 t2s 2 faces 29409280 radiation momentum sum |dp| 5.841707e+27 x1 faces sum dp 9.854061e+26
+CLEAN XT cycle 34 t2s 2 write-back closure 9.258e-06
+CLEAN STIFFWORK cycle 34 bdt 8.344616e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 34 t2s 3 it 1 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 34 t2s 3 faces 29409280 radiation momentum sum |dp| 5.783464e+27 x1 faces sum dp 8.813693e+26
+CLEAN XT cycle 34 t2s 3 write-back closure 3.362e-06
+CLEAN LZB cycle 34 t2s 3 ledger 8.7555095636558436e+32
+CLEAN FLOORMOM cycle 34: other 2118284 dp 1.486272995614702e+13 -2.487653604354803e+07 -1.173991147371209e+10 |dp| 1.486531e+13 3.258936e+09 2.448572e+13
+CLEAN FALLBACK cycle 34: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2118284 (mass 2.026e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.374378e+01 cycle=35 time=5.813334e+03 dt=1.669999e+02
+<hydro> floor_audit cycle 35 [update] cell-c2p 1174405120 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 39811424 skip_de 4.361474117e+24 skip_dm 3212636772 above_table_top 0
+<hydro> floor_audit cycle 35 [refresh] cell-c2p 1761607680 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 39192868 skip_de 4.327127925e+24 skip_dm 3186774388 above_table_top 0
+<hydro> floor_audit cycle 35 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 204574240 unflagged 0
+CLEAN STIFFWORK cycle 35 bdt 1.669999e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 35 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 35 t2s 2 faces 29409280 radiation momentum sum |dp| 5.812995e+27 x1 faces sum dp 9.632369e+26
+CLEAN XT cycle 35 t2s 2 write-back closure 6.068e-06
+CLEAN STIFFWORK cycle 35 bdt 8.349994e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 35 t2s 3 it 2 (sum 30) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 35 t2s 3 faces 29409280 radiation momentum sum |dp| 5.759254e+27 x1 faces sum dp 8.668698e+26
+CLEAN XT cycle 35 t2s 3 write-back closure 5.119e-06
+CLEAN LZB cycle 35 t2s 3 ledger 8.8917795992328023e+32
+CLEAN FLOORMOM cycle 35: other 2116880 dp 1.489527501647802e+13 -2.282073719522591e+07 -1.558105064403302e+10 |dp| 1.489783e+13 3.194792e+09 2.447441e+13
+CLEAN FALLBACK cycle 35: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2116880 (mass 2.024e+08) c2p_efloor 0.000e+00 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.457516e+01 cycle=36 time=5.980333e+03 dt=1.671131e+02
+<hydro> floor_audit cycle 36 [update] cell-c2p 1207959552 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 40867400 skip_de 4.479191197e+24 skip_dm 3299117560 above_table_top 0
+<hydro> floor_audit cycle 36 [refresh] cell-c2p 1811939328 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 40253772 skip_de 4.445477315e+24 skip_dm 3273714324 above_table_top 0
+<hydro> floor_audit cycle 36 pay: paid 0 unpaid 0 given_to_rad 1.344085499e+20 cells 120451 | fofc_retest: retested 210632279 unflagged 0
+CLEAN STIFFWORK cycle 36 bdt 1.671131e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 36 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 36 t2s 2 faces 29409280 radiation momentum sum |dp| 5.786823e+27 x1 faces sum dp 9.425758e+26
+CLEAN XT cycle 36 t2s 2 write-back closure 5.799e-06
+CLEAN STIFFWORK cycle 36 bdt 8.355657e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 36 t2s 3 it 2 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 36 t2s 3 faces 29409280 radiation momentum sum |dp| 5.736609e+27 x1 faces sum dp 8.521204e+26
+CLEAN XT cycle 36 t2s 3 write-back closure 2.096e-06
+CLEAN LZB cycle 36 t2s 3 ledger 9.0240480388542839e+32
+CLEAN FLOORMOM cycle 36: other 2115696 dp 1.492180173031350e+13 -2.272809155961056e+07 -1.680892175260798e+10 |dp| 1.492439e+13 3.139261e+09 2.446686e+13
+CLEAN FALLBACK cycle 36: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2115696 (mass 2.023e+08) c2p_efloor -2.815e+14 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.541388e+01 cycle=37 time=6.147447e+03 dt=1.672258e+02
+<hydro> floor_audit cycle 37 [update] cell-c2p 1241513984 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 41922760 skip_de 4.596834638e+24 skip_dm 3385545162 above_table_top 0
+<hydro> floor_audit cycle 37 [refresh] cell-c2p 1862270976 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 41314108 skip_de 4.563755625e+24 skip_dm 3360603079 above_table_top 0
+<hydro> floor_audit cycle 37 pay: paid 0 unpaid 0 given_to_rad 1.344088314e+20 cells 120453 | fofc_retest: retested 216690783 unflagged 0
+CLEAN STIFFWORK cycle 37 bdt 1.672258e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 37 t2s 2 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 37 t2s 2 faces 29409280 radiation momentum sum |dp| 5.762821e+27 x1 faces sum dp 9.233707e+26
+CLEAN XT cycle 37 t2s 2 write-back closure 7.369e-06
+CLEAN STIFFWORK cycle 37 bdt 8.361292e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 37 t2s 3 it 2 (sum 27) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 37 t2s 3 faces 29409280 radiation momentum sum |dp| 5.716654e+27 x1 faces sum dp 8.401385e+26
+CLEAN XT cycle 37 t2s 3 write-back closure 1.585e-06
+CLEAN LZB cycle 37 t2s 3 ledger 9.1508803682246951e+32
+CLEAN FLOORMOM cycle 37: other 2114404 dp 1.494424128296056e+13 -2.284357130760908e+07 -1.369814281776237e+10 |dp| 1.494684e+13 3.087328e+09 2.446163e+13
+CLEAN FALLBACK cycle 37: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2114404 (mass 2.022e+08) c2p_efloor -2.113e+15 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.624145e+01 cycle=38 time=6.314672e+03 dt=1.673345e+02
+<hydro> floor_audit cycle 38 [update] cell-c2p 1275068416 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 42977396 skip_de 4.714390746e+24 skip_dm 3471909242 above_table_top 0
+<hydro> floor_audit cycle 38 [refresh] cell-c2p 1912602624 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 42373876 skip_de 4.681965788e+24 skip_dm 3447442334 above_table_top 0
+<hydro> floor_audit cycle 38 pay: paid 0 unpaid 0 given_to_rad 1.344105219e+20 cells 120463 | fofc_retest: retested 222750575 unflagged 0
+CLEAN STIFFWORK cycle 38 bdt 1.673345e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 38 t2s 2 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 38 t2s 2 faces 29409280 radiation momentum sum |dp| 5.740926e+27 x1 faces sum dp 9.059980e+26
+CLEAN XT cycle 38 t2s 2 write-back closure 1.085e-05
+CLEAN STIFFWORK cycle 38 bdt 8.366725e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 38 t2s 3 it 2 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 38 t2s 3 faces 29409280 radiation momentum sum |dp| 5.697810e+27 x1 faces sum dp 8.279706e+26
+CLEAN XT cycle 38 t2s 3 write-back closure 2.224e-06
+CLEAN LZB cycle 38 t2s 3 ledger 9.2717902334354699e+32
+CLEAN FLOORMOM cycle 38: other 2113000 dp 1.496064698752622e+13 -2.245171526789333e+07 -1.382891356013377e+10 |dp| 1.496320e+13 3.042812e+09 2.445520e+13
+CLEAN FALLBACK cycle 38: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2113000 (mass 2.020e+08) c2p_efloor -2.958e+15 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+elapsed=3.707361e+01 cycle=39 time=6.482007e+03 dt=1.674370e+02
+<hydro> floor_audit cycle 39 [update] cell-c2p 1308622848 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 44031304 skip_de 4.831861916e+24 skip_dm 3558211674 above_table_top 0
+<hydro> floor_audit cycle 39 [refresh] cell-c2p 1962934272 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 43432968 skip_de 4.800093066e+24 skip_dm 3534221457 above_table_top 0
+<hydro> floor_audit cycle 39 pay: paid 0 unpaid 0 given_to_rad 1.344127757e+20 cells 120473 | fofc_retest: retested 228814670 unflagged 0
+CLEAN STIFFWORK cycle 39 bdt 1.674370e+02 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 39 t2s 2 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 39 t2s 2 faces 29409280 radiation momentum sum |dp| 5.720606e+27 x1 faces sum dp 8.896122e+26
+CLEAN XT cycle 39 t2s 2 write-back closure 1.414e-05
+CLEAN STIFFWORK cycle 39 bdt 8.371848e+01 capped at eint/2 0 | work cells 10747904, sigma < 0.99 0
+CLEAN cycle 39 t2s 3 it 2 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4
+CLEAN FWB cycle 39 t2s 3 faces 29409280 radiation momentum sum |dp| 5.680388e+27 x1 faces sum dp 8.168165e+26
+CLEAN XT cycle 39 t2s 3 write-back closure 1.744e-06
+CLEAN LZB cycle 39 t2s 3 ledger 9.3853296373275896e+32
+CLEAN FLOORMOM cycle 39: other 2111788 dp 1.497048279421582e+13 -2.136258169220002e+07 -1.192398692986254e+10 |dp| 1.497306e+13 3.002044e+09 2.444895e+13
+CLEAN FALLBACK cycle 39: pos_gas 0 (from E 0.000e+00) e_floor 0 (from gas 0.000e+00, column 0.000e+00) ffct_left 0 auto_be 0 floorcap v 0 T 0 c2p_dfloor 2111788 (mass 2.019e+08) c2p_efloor -6.057e+15 floor_pay 0.000e+00 (unpaid 0.000e+00) wb_guard 0 (floor 0)
+<time> dt_retry: 40 checkpoints (6.940455e-02 s, 1.317958e+03 MB on rank 0), 0 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 0, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=8.450091e+09 energy created x vol=-1.344200e+20 | FOFC first-order cell-stages=2.348860e+08
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (all attempts)=3.843108e+08, their x1 momentum x vol removed=4.468137e+29, kinetic energy x vol made heat=5.174037e+36, momentum a lighter cell did not take (not moved) |dp| x vol=6.937447e+30
+<hydro> floor momentum ledger, accepted steps, RK-weighted: other 89576060 dp -7.519912513682794e+13 -4.114073098643555e+10 -6.575379623588546e+11 |dp| 7.716156e+14 6.933778e+12 9.711779e+14
+<hydro> floor_pay skip cells (dfloor/vceil, all attempts, RK-weighted): energy change x vol=9.867401e+24 mass change x vol=7.265404e+09
+elapsed=3.789936e+01 cycle=40 time=6.649444e+03 dt=1.675310e+02
+
+Terminating on cycle limit
+time=6649.44391469 cycle=40
+tlim=4924800 nlim=40
+
+MeshBlock-cycles = 160
+cpu time used  = 33.6212005615
+main loop time (before the final outputs) = 33.6172981262
+zone-cycles/cpu_second = 19960282
+particle-updates/cpu_second = 0
+<hydro>/split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> vet_gd: 47 builds checked; lateral reads clamped to the ghost band (rank 0, all sweeps): 0
+<rad_vet> vet_gd: rank 0 fenced seconds: source 0.265920951, sweeps 7.674152506 (of which per-shell halo+walls 0.040279526, of which MPI wait 0.092194169), tables (rotation) 0; in-solve rebuilds 0 (0 s)
+<rad_vet> vet_gd halo (rank 0): exchanges 10319, bytes sent 22760339192 (2205672.95203 per exchange), post 0.017487731 s, partners 3; band-clamped lateral reads (ALL ranks, all sweeps) 0
+<rad_vet> vet_gd_halo_ipc (rank 0): largest kept receive 0 of its partner's region; pair exchanges over MPI (no room yet) 0
+<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses 0
+<rad_vet> vet_gd_band_ring (rank 0): sweeps 47, dense band saves 0, save store 0.053311568 GB
+<rad_vet> (rank 0) vet_gd halo lists 0 made, 214.835277557 MB of 4096 (key 4096, GPU: <= free/2); exchanges by list 10084, dense 0
+<rad_vet> (rank 0) vet_gd_halo_exact lists made 226, fallbacks 0 (marked reads outside the masks' region 0), read ghosts with an unsent source 0; received values per list: exact/mask 0
+<rad_vet> (rank 0) exact-list batches 226 (group 1, 0.158156429 s, list reallocs 1105); table prefetch 1 swapped in 0 of the rotations
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | hydro EOS floors energy created=-1.34419959425e+20
+<rad_vet> time_scheme=sdirk2: stage steps=39 backward-Euler steps=1 stage fallbacks=0 face_fct calls=78 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=566348080 max rounds=125 withheld E x vol=1.45907182285e+43 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 (rank 0: rounds=208 R exchanges=208)
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 31.790000655 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 1.327231796 | discarded dt_retry attempts 0
