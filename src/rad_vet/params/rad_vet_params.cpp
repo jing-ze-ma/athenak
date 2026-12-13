@@ -92,6 +92,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // the cone-margin test of the E rows in the budget solve: removed (the stored state
     // keeps |F| <= cE by the write-back; measured: no cell near the cone, XTALK 12-13)
     {"rad_vet/cone_residual", "x"},
+    // the sdirk2 stage-2 start's positivity (Time2StagePos): always on
+    {"rad_vet/t2_stage_pos", "x"},
     {"rad_vet/time2_vet_x2_fields", ""},
     // cell-layout keys: removed
     {"rad_vet/clean_alpha", "x"}, {"rad_vet/clean_recon", "x"},
@@ -528,7 +530,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
-    t2_spl = pin->GetOrAddBoolean("rad_vet","t2_stage_pos",false);   // (Time2StagePos)
     recipe::Old(pin, "rad_vet", "solver_maxit", "800");
     pin->FreshDefault("rad_vet", "solver_maxit", "200");
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",nw ? 200 : 800);

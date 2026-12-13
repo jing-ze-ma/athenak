@@ -631,7 +631,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2StagePos
-//! \brief <rad_vet>/t2_stage_pos: the sdirk2 stage-2 start U + t2inc
+//! \brief the sdirk2 stage-2 start U + t2inc
 //! extrapolates stage 1's change by (1-g)/g = 2.41; a radiation-force kick then takes
 //! E (its work) and eint (the kick's kinetic energy) below 0.  Per cell, the local pairs
 //! of the increment (gas momentum <-> F/c^2, gas energy <-> E) take theta in [0, 1]: the

@@ -108,6 +108,7 @@ athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_til
 | `<rad_vet>/clean_stag_fwb_stage`, `clean_stag_fwb_t2` | `false` | removed keys; early files of this scheme store true (FATAL) |
 | `<rad_vet>/clean_w_fse_tau`, `time2_gtime_mom` | `true` | removed keys; early files may store false (FATAL) |
 | `<rad_vet>/time2_gtime_slope`, `time2_gtime_pos` | `true` | removed keys; older files may store false (NOTE, the code runs true) |
+| `<rad_vet>/t2_stage_pos` | `true` | removed key: the sdirk2 stage-2 start is always kept positive in E and eint (Time2StagePos); a named key is FATAL, a stored one a NOTE |
 | `<rad_vet>/solver_mg_levels` | `2` | early files may store 4 |
 | `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
 | `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |

@@ -410,8 +410,7 @@ class RadiationVet {
   // stage-start E raised to th E^n from the gas (OldVector); cells the gas did not cover
   Real t2_spos_n = 0.0, t2_spos_un = 0.0;
   void Time2FaceFct(int stage, Real c1, Real c2);
-  void Time2StagePos();   // t2_stage_pos: the stage-2 start's local pairs (theta)
-  bool t2_spl = false;    // <rad_vet>/t2_stage_pos
+  void Time2StagePos();   // the stage-2 start's local pairs (theta): positive by construction
   Real t2_spl_n = 0.0, t2_spl_left = 0.0;   // cells with theta < 1, cells still below
   bool am_vec = false;             // <hydro>/am_vector: the vector form
   DvceArray4D<Real> amk1;         // spin slope (FSAL)
