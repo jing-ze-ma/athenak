@@ -170,6 +170,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
+    // advect_pressure (default mean): the P v part of the advective face flux.  mean: (D
+    // E v) of the two cells, so a cell pays half its neighbour's P times their velocity
+    // jump; cross: wl n.D_L.v_R E_L + wr n.D_R.v_L E_R with the face stress's weights
+    // (HrPi), so that with the gas's force sum v.grad P = div(P v) - P div v closes per
+    // cell on the cell's own P (an opaque cold clump beside 500x E does not pay its
+    // neighbours' P dV work out of its eint)
+    {
+      const std::string ap = pin->GetOrAddString("rad_vet","advect_pressure","mean");
+      if (ap != "mean" && ap != "cross") {
+        RadVetFatal("<rad_vet>/advect_pressure = mean | cross");
+      }
+      cln_apx = (ap == "cross");
+    }
     // lz_return: where the L_z goes that the thin share takes off the cells' F_phi rows:
     // none (default): nowhere, the L_z ledger holds it (no return, USER 12-12); ring back
     // into F_phi of its ring; star to all gas as one rigid rotation (lz_spin)

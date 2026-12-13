@@ -438,6 +438,32 @@ Real FaceMeanL(const DvceArray2D<Real> &xf, const bool un, const int m, const in
   return un ? (xf(m,p+1) - xf(m,p))/(xf(m,p+1) - xf(m,p-1)) : 0.5;
 }
 
+// (rad_vet_momentum.hpp)
+KOKKOS_INLINE_FUNCTION
+void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+            const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
+
+//----------------------------------------------------------------------------------------
+//! \fn Real FaceDv
+//! \brief n.D.v at face (kf,jf,iff): D of cell (kd,jd,id), v = c beta of cell (kv,jv,iv)
+//! (advect_pressure = cross)
+
+KOKKOS_INLINE_FUNCTION
+Real FaceDv(const SolveArgs &x, const int dir, const int m, const int kf, const int jf,
+            const int iff, const int kd, const int jd, const int id, const int kv,
+            const int jv, const int iv) {
+  Real d = 0.0;
+  for (int a = 0; a < 3; ++a) {
+    const Real na = x.cub ? x.g.At<CLG_N>(m,3*dir+a,kf,jf,iff) : (a == dir);
+    if (na == 0.0) continue;
+    for (int b = 0; b < 3; ++b) {
+      d += na*x.cs(m,CLN_D11+((a == b) ? a : 2 + a + b),kd,jd,id)*
+           x.w(m,CLW_BT+b,kv,jv,iv);
+    }
+  }
+  return x.c*d;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
 //! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
@@ -458,6 +484,26 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
     ul += s*(1.0 + FaceDnn(x, dir, m, k, j, i, kl, jl, il));
     ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
     ul = ur = gl*ul + (1.0 - gl)*ur;
+  }
+  // advect_pressure = cross: the pressure part of the flux
+  // wl n.D_L.v_R E_L + wr n.D_R.v_L E_R, wl HrPi's face weight of D E (linear in
+  // optical depth), so that with the gas's force from those face stresses a cell's E
+  // pays only its own P div v; the E part as above (the cells' n.v, advect_face =
+  // hydro: plus the slip, one value)
+  if (x.apx) {
+    Real wl = 0.5, wr, tg[4];
+    if (dir == 0 || !x.cub) {
+      HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+      wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
+    }
+    Real el = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
+    Real er = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
+    if (x.slp) {
+      const Real s = x.slip(m,dir,k,j,i);
+      el = er = gl*(el + s) + (1.0 - gl)*(er + s);
+    }
+    ul = el + wl/gl*FaceDv(x, dir, m, k, j, i, kl, jl, il, k, j, i);
+    ur = er + (1.0 - wl)/(1.0 - gl)*FaceDv(x, dir, m, k, j, i, k, j, i, kl, jl, il);
   }
 }
 
@@ -530,10 +576,7 @@ Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, co
   return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
 }
 
-// (rad_vet_momentum.hpp)
-KOKKOS_INLINE_FUNCTION
-void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
+// (rad_vet_momentum.hpp; HcTauW declared above FaceAdvect)
 KOKKOS_INLINE_FUNCTION
 Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
             const int j, const int i);
