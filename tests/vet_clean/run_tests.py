@@ -14,12 +14,21 @@ import concurrent.futures as cf
 import copy
 import json
 import os
+import platform
 import re
 import shutil
 import sys
 import time
 
-import numpy as np
+# the same analysis bits on every x86 node: numpy's AVX-512 loops (tan, exp, ...) and
+# OpenBLAS's per-CPU kernels (radwave's eigenvectors, written into the decks) differ from
+# the AVX2 ones in the last bits (idort_beams' sub-samples sit on the beam edges)
+if platform.machine() == 'x86_64':
+    os.environ.setdefault('NPY_DISABLE_CPU_FEATURES', 'AVX512F AVX512CD AVX512_KNL AVX512_KNM '
+                          'AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR')
+    os.environ.setdefault('OPENBLAS_CORETYPE', 'Haswell')
+
+import numpy as np  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
