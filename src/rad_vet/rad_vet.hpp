@@ -889,6 +889,10 @@ class RadiationVet {
 
   bool vray_ready{};            // VetRayInit has run
   bool vscat = false;   // vet_scatter: the electron-scattering opacity split
+  // ray_src_relax (study, BOARD 1b): the rays' rt:I exchange kP B - kE E0 of a predicted
+  // state, relaxed as one backward-Euler step of the cell's own exchange (VetRaySource)
+  bool ray_src_relax = false;
+  bool cln_iwiter = false;   // iw holds the Newton iterate (IterateState), not u0's
   void VetRayInit();           // checks, buffers, the direction set (first call)
   void VetRayReport();
 

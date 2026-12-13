@@ -229,6 +229,16 @@ void RadiationVet::VetRaySource() {
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
+  // ray_src_relax: a predicted state's exchange X = kP B - kE E0 is the one the stage solve
+  // has not relaxed yet; S takes X/(1 + h c (kE + kP 4 a T^3/(rho c_v))), one backward-
+  // Euler step of the cell's exchange (h the stage's, else the mesh dt; c_v term only with
+  // gas feedback); the Newton iterate's state (IterateState) is taken as it is
+  const bool rlx = ray_src_relax && thermal && !cln_iwiter;
+  const Real hc = ((dt_sub > 0.0) ? dt_sub : pm->dt)*c_light;
+  const bool gfb = cln_feedback;
+  FluidRef flr = FluidRef::Get(pmy_pack);
+  auto uhr = flr.u0;
+  auto eosr = flr.eos;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
@@ -272,8 +282,19 @@ void RadiationVet::VetRaySource() {
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
       // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
-      s = rea ? e
-              : e + (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e)/chi;
+      Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
+      if (rlx) {
+        Real dn = 1.0 + hc*opac_(m,VET_OP_E,k,j,i);
+        if (gfb) {
+          const Real d = uhr(m,IDN,k,j,i);
+          Real eg, pg, chr, cht, cv;
+          eosr.ThermoAt(d, tg, eg, pg, chr, cht, cv);
+          const Real q = 4.0*hc*opac_(m,VET_OP_P,k,j,i)*ar*t2*tg;
+          if (d*cv > 0.0) dn += q/(d*cv);
+        }
+        xex /= dn;
+      }
+      s = rea ? e : e + xex/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);

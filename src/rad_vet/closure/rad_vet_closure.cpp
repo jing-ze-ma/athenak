@@ -88,6 +88,7 @@ void RadiationVet::ClosureIterate() {
 //! which would lag the rays' E0 and the cut's I by O(dt) (as the beta of VetRayBeta)
 
 void RadiationVet::IterateState(const bool fit) {
+  cln_iwiter = true;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -397,6 +398,7 @@ void RadiationVet::ClosureExtrap() {
 //! T-dependent)
 
 void RadiationVet::PredictState() {
+  cln_iwiter = false;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
