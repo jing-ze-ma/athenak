@@ -207,10 +207,11 @@ void RadiationVet::VetRaySource() {
   auto cs_ = vray_cs;
 
   const bool thermal = fl_on && coupling && !opac_zero;
-  // (the steady start, steady_init = steady, and the first step after it (cycle 0): the
-  // gas was frozen, so the rays keep the radiative-equilibrium source kP B' = kE J', S =
-  // J' >= 0; rt:I from cycle 1, USER 12-13; no steady start: rt:I from cycle 0)
-  const bool rea = cln_insteady || (cln_steady && pmy_pack->pmesh->ncycle == 0);
+  // (the steady start, steady_init = steady: the gas is frozen, so the rays take the
+  // radiative-equilibrium source kP B' = kE J', S = J' >= 0; rt:I from cycle 0, also
+  // after a steady start, USER 12-13 decision 4: a cycle-0 S = J' gave the gas, not in
+  // radiative equilibrium with the steady field, one step of rays with the wrong source)
+  const bool rea = cln_insteady;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
