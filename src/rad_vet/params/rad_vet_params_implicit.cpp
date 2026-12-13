@@ -80,8 +80,6 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   trans_on = false;
   trans_x3 = false;
   impl_cfl = pin->GetOrAddReal("rad_vet","implicit_cfl",-1.0);
-  tmr_c0 = pin->DoesParameterExist("rad_vet","implicit_timers") ?
-           pin->GetInteger("rad_vet","implicit_timers") : 0;   // read only when named
   // implicit_resid_fatal: stage residual that stops the run (0 = off)
   impl_res_fatal = pin->GetOrAddReal("rad_vet","implicit_resid_fatal",1.0e-2);
   if (!(impl_res_fatal >= 0.0)) {

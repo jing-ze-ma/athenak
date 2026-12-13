@@ -191,12 +191,6 @@ class RadiationVet {
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
   Real impl_res_fatal = 0.0;   // implicit_resid_fatal: stop above this resid (0 off)
-  // implicit_timers = N: fenced stage timers over cycles >= N (ImplicitReport)
-  int tmr_c0 = 0;
-  bool tmr_on = false;
-  double tmr_acc[12] = {}, tmr_cnt[8] = {}, tmr_last = 0.0;
-  Kokkos::Timer tmr_t;
-  void TmrMark(int c);
   // force_reference_work: full = the solve gives the gas the full force's work; split =
   // the WB source gives rho arad_ref's work, the solve the residual's
   bool fref_wsplit = false;

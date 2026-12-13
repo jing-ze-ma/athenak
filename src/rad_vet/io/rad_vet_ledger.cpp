@@ -146,19 +146,6 @@ Real RadiationVet::LzTotal(const int part, const DvceArray5D<Real> *ug) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TmrMark
-//! \brief implicit_timers: fence, charge the time since the last mark to category c
-//! (c < 0: only set the mark)
-
-void RadiationVet::TmrMark(int c) {
-  if (!tmr_on) return;
-  Kokkos::fence();
-  const double t = tmr_t.seconds();
-  if (c >= 0) {tmr_acc[c] += t - tmr_last;}
-  tmr_last = t;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::EventTotals
 //! \brief limiter totals for the event log, summed over ranks (collective).
 //! Slots: 0..6 unused (0); 7 opac-Newton face terms dropped; 8 E floor raises;
@@ -209,17 +196,6 @@ void RadiationVet::ImplicitReport() {
 #endif
   }
   if (global_variable::my_rank != 0) return;
-  if (tmr_c0 > 0) {
-    // seconds per category (see TmrMark)
-    std::cout << "<rad_vet> timers from cycle " << tmr_c0 << ": stages=" << tmr_cnt[7]
-              << std::endl;
-    const char *nm[11] = {"closure", "opacity", "solve_pre", "tensor", "pred",
-                          "pass_setup", "krylov", "pass_post", "solve_end", "hyd_c2p",
-                          "vet_bvals"};
-    std::cout << "<rad_vet> timers(s):";
-    for (int q = 0; q < 11; ++q) {std::cout << " " << nm[q] << "=" << tmr_acc[q];}
-    std::cout << std::endl;
-  }
   std::cout << "<rad_vet> flux_cone: cell-solves cut=" << cln_fcn[0] << " momentum cut"
             << " (x volume, signed)=" << cln_fcn[1] << " " << cln_fcn[2] << " "
             << cln_fcn[3] << std::endl;

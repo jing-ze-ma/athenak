@@ -74,7 +74,6 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
   eint_ledger::Mark(pmy_pack->pmesh, "floorcap");
   FluidRefresh(pdrive);
   eint_ledger::Mark(pmy_pack->pmesh, "vet_c2p");
-  TmrMark(9);
   return TaskStatus::complete;
 }
 

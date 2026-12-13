@@ -283,8 +283,8 @@ multigrid preconditioner),
 `implicit_resid_fatal`, `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 
-Tests and diagnostics: `dbg_inf`, `dbg_reject`, `dbg_reject_at`,
-`implicit_timers`. State kept in restart files: `ray_cut_now`,
+Tests and diagnostics: `dbg_inf`, `dbg_reject`, `dbg_reject_at`.
+State kept in restart files: `ray_cut_now`,
 `ray_cut_count`.
 
 Removed keys stop the run ([Removed keys](#removed-keys)).

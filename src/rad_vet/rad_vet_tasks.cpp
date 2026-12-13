@@ -163,7 +163,6 @@ TaskStatus RadiationVet::ApplyPhysicalBCs(Driver *pdrive, int stage) {
 //! \fn TaskStatus RadiationVet::Prolongate
 
 TaskStatus RadiationVet::Prolongate(Driver *pdrive, int stage) {
-  TmrMark(10);
   return TaskStatus::complete;
 }
 
@@ -183,14 +182,10 @@ TaskStatus RadiationVet::ClearRecv(Driver *pdrive, int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn TaskStatus RadiationVet::StageTimers
-//! \brief first task of the stage chain: starts the implicit_timers; applies no clip
+//! \brief first task of the stage chain: applies no clip
 
 TaskStatus RadiationVet::StageTimers(Driver *pdrive, int stage) {
-  tmr_on = (tmr_c0 > 0) && (pmy_pack->pmesh->ncycle >= tmr_c0);
-  if (tmr_on) {tmr_cnt[7] += 1.0;}
-  TmrMark(-1);
   // no clip: it would break energy and momentum conservation
-  TmrMark(0);
   return TaskStatus::complete;
 }
 

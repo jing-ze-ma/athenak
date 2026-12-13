@@ -122,11 +122,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("impl_itsum", impl_itsum);
   v.value("impl_itmax", impl_itmax);
   v.value("impl_res_fatal", impl_res_fatal);
-  v.value("tmr_c0", tmr_c0);
-  v.value("tmr_on", tmr_on);
-  v.value("tmr_acc", tmr_acc);
-  v.value("tmr_cnt", tmr_cnt);
-  v.value("tmr_last", tmr_last);
   v.value("fref_wsplit", fref_wsplit);
   v.value("fref_wstiff", fref_wstiff);
   v.value("fref_wsplit_ok", fref_wsplit_ok);
@@ -781,7 +776,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 
 // not visited (pointers, const, threads, timers, MPI, ...):
 //   pos_un_drop : Real (protocol counter, kept monotonic)
-//   tmr_t : Kokkos::Timer
 //   pbval_u : MeshBoundaryValuesCC *
 //   id : RadiationVetTaskIDs
 //   cln_gdx : const SolveArgs *
