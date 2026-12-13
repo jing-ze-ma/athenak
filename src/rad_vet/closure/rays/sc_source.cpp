@@ -229,10 +229,10 @@ void RadiationVet::VetRaySource() {
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
-  // ray_src_relax: a predicted state's exchange X = kP B - kE E0 is the one the stage solve
-  // has not relaxed yet; S takes X/(1 + h c (kE + kP 4 a T^3/(rho c_v))), one backward-
-  // Euler step of the cell's exchange (h the stage's, else the mesh dt; c_v term only with
-  // gas feedback); the Newton iterate's state (IterateState) is taken as it is
+  // ray_src_relax: a predicted state's exchange X = kP B - kE E0 is the one the stage
+  // solve has not relaxed yet; S takes X/(1 + h c (kE + kP 4 a T^3/(rho c_v))), one
+  // backward-Euler step of the cell's exchange (h the stage's, else the mesh dt; c_v
+  // term only with gas feedback); the Newton iterate's state (IterateState) as it is
   const bool rlx = ray_src_relax && thermal && !cln_iwiter;
   const Real hc = ((dt_sub > 0.0) ? dt_sub : pm->dt)*c_light;
   const bool gfb = cln_feedback;
