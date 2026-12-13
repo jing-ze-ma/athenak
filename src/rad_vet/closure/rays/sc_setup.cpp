@@ -116,10 +116,10 @@ void RadiationVet::ScInit() {
   // is filled by its own exact copies (compact lists, see ScCsSweep); no walls
   vgd_csg = pm->use_cubed_sphere;
   // <mesh>/layout_invariant: the sweep's (theta, phi) from the global index
-  // (rays/sc_band.hpp); a uniform single-level sp mesh. ray_foot = overlap on sp: always
+  // (rays/sc_band.hpp); a uniform single-level sp mesh. The overlap foot on sp: always
   // (its table places every block by its global origin)
   vgd_lg.on = false;
-  if (!vgd_csg && (pm->layout_invariant || (vgd_foot && vgd_slab != 1))) {
+  if (!vgd_csg && (pm->layout_invariant || vgd_slab != 1)) {
     vgd_lg.on = true;
     vgd_lg.x2a = pm->mesh_size.x2min;
     vgd_lg.dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/pm->mesh_indcs.nx2;
@@ -168,7 +168,7 @@ void RadiationVet::ScInit() {
     // with vet_gd_band_global or the overlap foot on a stretched wedge (the raw band,
     // below) the compact halo is the keep-tested global-band exchange (ScGbHaloC, the
     // true rows); otherwise the dense halo (the slot keep test assumes uniform theta)
-    if (vgd_hcomp > 0 && !vgd_gband && !(vgd_foot && !vgd_pol && pm->three_d)) {
+    if (vgd_hcomp > 0 && !vgd_gband && !(!vgd_pol && pm->three_d)) {
       if (global_variable::my_rank == 0) {
         std::cout << "<rad_vet> vet_gd: vet_gd_halo_compact = " << vgd_hcomp
                   << " -> 0 (the dense per-shell slot halo; the compact keep test is "
@@ -269,7 +269,7 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
-  if (vgd_foot) {   // (the overlap table: donors and slopes beyond the 2x2 corners)
+  {   // (the overlap table: donors and slopes beyond the 2x2 corners)
     if (!vgd_csg && vgd_slab != 1 && VET_VGD_SHELL_PREFETCH != 1 &&
         VET_VGD_SHELL_PREFETCH != 2) {
       ScFatal("ray_foot = overlap: spherical polar only in builds with "
@@ -361,8 +361,8 @@ void RadiationVet::ScInit() {
     }
     vgd_wsym = false;
   }
-  if (vgd_foot && !pm->three_d && vgd_lg.on && vgd_slab != 1) {
-    // ray_foot = overlap, nx3 = 1 (axisymmetric): the rays see a 3-D wedge of columns of
+  if (!pm->three_d && vgd_lg.on && vgd_slab != 1) {
+    // the overlap foot, nx3 = 1 (axisymmetric): the rays see a 3-D wedge of columns of
     // q turns of the set's azimuthal symmetry 2 pi/nr (q: as wide as the narrowest row
     // at least), centred on the cell; every band column is the cell turned (exact phi
     // wall maps, ScTabCompute), so the table and the stencils are the 3-D wedge's
@@ -527,9 +527,9 @@ void RadiationVet::ScInit() {
       }
     }
     if (rring) {VetRotSet(vsc_beta);}
-    // ray_foot = overlap: a shell also reads the table of the lattice's next ratio
+    // the overlap foot: a shell also reads the table of the lattice's next ratio
     double hs = 0.0;
-    if (vgd_foot && !slb && vgd_nb1 == 1) {   // (else every shell has the full band)
+    if (!slb && vgd_nb1 == 1) {   // (else every shell has the full band)
       std::vector<double> r1;
       for (int l = indcs.is; l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
       hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
@@ -587,7 +587,7 @@ void RadiationVet::ScInit() {
         }
       }
   #endif
-      if (vgd_gband && vgd_foot) {wneed = nmax;}   // (at a pole: donors all around)
+      if (vgd_gband) {wneed = nmax;}   // (at a pole: donors all around)
       vgd_w = std::min(wneed, nmax);
       if (pass == 0 && raw_ok && wneed > nmax) {
         vgd_raw = true;
@@ -603,7 +603,7 @@ void RadiationVet::ScInit() {
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
       // by the next pass), a table's reads near the poles: every shell at the full band,
       // the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per) || (vgd_gband && vgd_foot)) {
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;
@@ -693,13 +693,9 @@ void RadiationVet::ScInit() {
     // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
     // records both sets' compact lists (ScCsSweep's ringrec)
   }
-  // combinations the fused sweep never covers (ScXffOk) keep two sweeps and no
-  // second array (the ring, RingMoments, sweeps one set at a time); a reflecting inner
-  // face: ScInnerMirror's flux ratio is one set's; ray_foot = overlap: one set's table
-  if (vgd_xff && ((cln_ring && !(cln_rfuse && cln_ring == 1 &&
-                                          ibc_x1max != VET_IBC_REFLECT)) ||
-                  (vgd_gband && !vgd_raw) || vgd_nb1 > 1 ||
-                  ibc_x1min == VET_IBC_REFLECT || vgd_foot)) {
+  // the fused sweep keeps two sweeps and no second array: the overlap foot's table is
+  // one set's
+  if (vgd_xff) {
     vgd_xff = false;
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: not covered here ("
@@ -908,10 +904,10 @@ void RadiationVet::ScHaloInit() {
     }
   }
 #if MPI_PARALLEL_ENABLED
-  // ray_foot = overlap with several levels: every rank takes the exchange (an empty plan
+  // the overlap foot with several levels: every rank takes the exchange (an empty plan
   // where it has no remote partner), so the exact lists that carry the table's donor
   // reads (ScOvMark) are on everywhere rather than off on all (ScInit's MPI_MIN)
-  if (vgd_foot && vgd_slab != 1 && vgd_nb1 > 1 && !vgd_raw && !vgd_gband) {
+  if (vgd_slab != 1 && vgd_nb1 > 1 && !vgd_raw && !vgd_gband) {
     int any = vgd_hmpi ? 1 : 0;
     MPI_Allreduce(MPI_IN_PLACE, &any, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
     vgd_hmpi = (any == 1);

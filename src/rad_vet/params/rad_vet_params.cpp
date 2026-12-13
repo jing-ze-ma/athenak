@@ -343,7 +343,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // the one scheme (CLEAN6 12-13): options removed
     {"rad_vet/face_closure", "-trunk"}, {"rad_vet/nda_wcone", "-true"},
     {"rad_vet/nda_one", "-false"}, {"rad_vet/face_average", "-depth"},
-    {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"}};
+    {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"},
+    {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -520,26 +521,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_lzstar = (lr == "star");
       cln_lznone = (lr == "none");
-    }
-    // ray_foot: the rays' upwind intensity, overlap (the conservative SC foot) by default;
-    // corners by name (a restart of a run without the key: CLEAN WARNING, it ran corners)
-    {
-      const std::string rf = pin->GetOrAddString("rad_vet","ray_foot","overlap");
-      vgd_foot = (rf == "overlap");
-      if (!vgd_foot && rf != "corners") {
-        RadVetFatal("<rad_vet>/ray_foot = corners | overlap");
-      }
-      // ray_foot_layers: the shells of a layered mesh. finest (the default): every
-      // layer's shell on the finest lateral lattice, a coarse cell f x f of its flat
-      // facets, so that shells nest at any radial step; own: each layer's own facets (a
-      // 2:1 interface then needs (half a coarse cell)^2 below the radial step)
-      const bool fx = recipe::Fix(pin, "rad_vet", "ray_foot_layers", "finest", "own");
-      const std::string rl = pin->GetOrAddString("rad_vet", "ray_foot_layers",
-                                                 fx ? "finest" : "own");
-      vgd_ovfine = (rl == "finest");
-      if (!vgd_ovfine && rl != "own") {
-        RadVetFatal("<rad_vet>/ray_foot_layers = finest | own");
-      }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves

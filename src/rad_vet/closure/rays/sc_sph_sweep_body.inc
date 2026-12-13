@@ -469,12 +469,12 @@
               if (all && !clp && typ == 1 &&
                   ScFootPlain([&](const int dk, const int dj) {
                     const int w = wl_(m,k0 + dk,j0 + dj);
-                    return w == 0 || (pos_ && w >= 8);
+                    return w == 0 || w >= 8;
                   }, nx3b > 1)) {
                 Real flp[2];
                 dvp = ScPlmFoot([&](const int dk, const int dj) {
                   return fIu(k0 + dk, j0 + dj);
-                }, uj, uk, nx3b > 1, flp, pos_);
+                }, uj, uk, nx3b > 1, flp);
               }
               auto fI4 = [&](const int kk, const int jj) -> Real {
                 return fIu(kk, jj) + dvp;

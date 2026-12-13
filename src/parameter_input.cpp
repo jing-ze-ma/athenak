@@ -1074,7 +1074,7 @@ void ParameterInput::ReportUnreadParameters() {
   // value, else the default before the C6 recipe defaults): one CLEAN WARNING each, the
   // scheme changes at the restart
   static const char *scheme[][3] = {{"rad_vet", "advect_face", "mean"},
-      {"rad_vet", "lz_return", "ring"}, {"rad_vet", "ray_foot", "corners"},
+      {"rad_vet", "lz_return", "ring"},
       {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
       {"rad_vet", "closure_c1_line", "true"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"}};

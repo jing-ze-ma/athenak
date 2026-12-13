@@ -778,7 +778,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         after += tgt[s][q];
       }
       ok[s] = (nout[s] == 0) ? 1 : 0;
-      if (vgd_foot && nout[s] > 0) {
+      if (nout[s] > 0) {
         ScFatal("ray_foot = overlap: the table reads beyond the exchanged band depth");
       }
       if (after > have) {

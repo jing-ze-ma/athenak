@@ -456,7 +456,7 @@ void RadiationVet::ScCsOvTable() {
   const CsHull hf(N >> emin);
   for (int e = 0; e < nlf; ++e) {
     const CsHull hc(N >> e);
-    H.emplace_back(hc, (vgd_ovfine && e > emin) ? hf : hc);
+    H.emplace_back(hc, (e > emin) ? hf : hc);
   }
   const int ng = H[0].nc, NG = B.Off(nlf);
   DvceArray2D<int> ngb_("vet_cs_ngb", NG, 4);   // (the rows' cells one after the other)

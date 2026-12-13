@@ -57,8 +57,7 @@ void RadiationVet::ScCsSweep() {
   // vet_gd_rotate_xfade_fuse: the next set (own intensities vgd_i_xb, tables, lists)
   // is swept in the same shell kernels
   const bool xffs = vgd_xff_now;
-  const bool ovt_ = vgd_foot;   // ray_foot = overlap
-  if (ovt_) {ScCsOvTable();}
+  ScCsOvTable();   // the overlap foot
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
@@ -308,7 +307,7 @@ void RadiationVet::ScCsSweep() {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
-    const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
+    const ScOvK ovk_ = vgd_ov->Get(pass);
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int s = 0; s < nst; ++s) {
@@ -322,11 +321,7 @@ void RadiationVet::ScCsSweep() {
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
       vgd_hlv = lv;
       if (nst > 1 && q == 0 && qq > 0) {
-        if (ovt_) {
-          ScCsOvHand(inw, inw ? (ie + 1) : (is - 1));
-        } else {
-          ScX1Hand(!inw);
-        }
+        ScCsOvHand(inw, inw ? (ie + 1) : (is - 1));
       }
       const int i = is + l;
       if (rga) {
@@ -336,7 +331,7 @@ void RadiationVet::ScCsSweep() {
         if (vgd_rg_state[i] < 0) {ScRingAcquire(i, -1, !inw, !inw);}
         ScRingFlush();
       }
-      if (ovt_ && ((inw ? (l < n1 - 1) : (l > lcut)) || (q == 0 && qq > 0))) {
+      if ((inw ? (l < n1 - 1) : (l > lcut)) || (q == 0 && qq > 0)) {
         ScCsOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the

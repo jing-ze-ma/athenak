@@ -1537,11 +1537,6 @@ class RadiationVet {
   // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
   // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
-  // ray_foot = overlap: the rays' upwind intensity from the table of exact cell overlaps
-  // with limited slopes (false: corners)
-  bool vgd_foot = false;
-  // ray_foot_layers = finest: every layer's shell on the finest lateral lattice
-  bool vgd_ovfine = true;
   // (a rotating set: the table of the set's angle; the last angles' tables are kept,
   // ScOvKept)
   ScOverlap *vgd_ov = nullptr;

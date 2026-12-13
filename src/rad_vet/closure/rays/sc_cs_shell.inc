@@ -118,7 +118,7 @@
             // for the jump's slope (thicker, hotter upwind cell: ivg, rdi) and the corner
             // rule at a material edge, there moved to the foot's mean (shifted up, scaled
             // down: >= 0); none on the ray's branch: the mean at all of them
-            const bool ovf = ovt_ && (inw || l > lcb);
+            const bool ovf = inw || l > lcb;
             const bool crn = !ovf || (spe == 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
                              ScEdgeShare(acc, fC, iu) > 0.0;
             Real ivu = crn ? ScUpwindI(acc, rdi, ok, all) : 0.0;

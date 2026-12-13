@@ -675,7 +675,7 @@ void RadiationVet::ScOvTable() {
   for (const int f : gf) {
     wf.push_back(pol ? 0 : wb*gf.back()/f);
     H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol,
-                         vgd_ovfine ? gf.front() : f));
+                         gf.front()));
   }
   std::vector<DvceArray1D<int>> mp;
   for (int l = 0; l < ncl; ++l) {
@@ -1030,7 +1030,7 @@ void RadiationVet::ScOvTable() {
                  static_cast<int>(std::ceil(an/(f*dtn))) + 2,
                  static_cast<int>(std::ceil(a3/(f*G.dx3))) + 2, T.lam[a],
                  got.data() + p*nh, ng, got.data(), ng,
-                 vgd_ovfine ? *std::min_element(lf.begin(), lf.end()) : 0);
+                 *std::min_element(lf.begin(), lf.end()));
     }
     ScOvFull full(cell);
     full.Add(got, area, {}, any);

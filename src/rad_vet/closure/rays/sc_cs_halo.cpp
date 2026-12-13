@@ -164,8 +164,8 @@ void RadiationVet::ScCsCompact() {
       if (!(p2 <= rf*rf)) {mark(r, 2.0*zr, i, true);}
     }
   });
-  // ray_foot = overlap: the table's donors and the cells beside them, every shell
-  for (int p = 0; vgd_foot && p < 2; ++p) {
+  // the overlap table's donors and the cells beside them, every shell
+  for (int p = 0; p < 2; ++p) {
     auto A_ = vgd_ov->ad[p];
     const int n0 = vgd_ov->nd[p][0], nd = n0 + vgd_ov->nd[p][1];
     par_for("vet_vgdcs_rmask_ov", DevExeSpace(), 0, nd - 1, 0, 4,

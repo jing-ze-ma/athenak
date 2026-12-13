@@ -187,8 +187,8 @@ C6 = {}   # (the C6 recipe = the code defaults)
 
 
 def t_layer_sc6(c):
-    """the new SC foot (ray_foot = overlap) and C6 (the code defaults) on layered meshes
-    and several MeshBlocks along x1: the closed rotating
+    """the overlap SC foot and C6 (the code defaults) on layered meshes and several
+    MeshBlocks along x1: the closed rotating
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
@@ -198,7 +198,7 @@ def t_layer_sc6(c):
     sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same 8 against
     4 + 4."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
-    ov = dict(v, **{'rad_vet/ray_foot': 'overlap', 'rad_vet/vet_gd_rotate_dt': 0})
+    ov = dict(v, **{'rad_vet/vet_gd_rotate_dt': 0})
     lat = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
            'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
            'mesh/ox2_bc': 'periodic'}
@@ -224,7 +224,7 @@ def t_layer_sc6(c):
         d = c.run('shell_%s.athinput' % g, n, o)
         out.update({n + '_' + k: a for k, a in am_budget(d, g).items() if k != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
-    lt = ''.join(q for (g, n, o), q in zip(cases, logs) if 'rad_vet/ray_foot' in o)
+    lt = ''.join(logs)
     x = re.findall(r'CLEAN FOOT light per \(shell, direction\) in \| out ([-+.0-9eE]+) \| ([-+.0-9eE]+)', lt)
     out['light'] = max(float(a) for q in x for a in q) if x else 1.0
     out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
@@ -249,7 +249,7 @@ def t_layer_sc6(c):
 def t_rot_bath_rst(c):
     """the rotating set (EMA ring) with an x1 Marshak end (RingHb's bath sums live: on
     reflect ends they are off, and fbf590347's restart check passed vacuously): sp, cs,
-    feet corners and overlap, 4 ranks, 8 cycles straight against 4 + 4 through a restart
+    the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart
     (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
@@ -258,17 +258,16 @@ def t_rot_bath_rst(c):
           'cs': {'meshblock/nx1': 8, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8}}
     out = {}
     for g in ('sp', 'cs'):
-        for f in ('corners', 'overlap'):
-            n, q = '%s_%s' % (g, f), dict(o, **g4[g], **{'rad_vet/ray_foot': f})
-            a = c.run('shell_%s.athinput' % g, n, q, ranks=4)
-            b = c.run('shell_%s.athinput' % g, n + '_r', dict(q, **{
-                'time/nlim': 4, 'output9/file_type': 'rst', 'output9/dcycle': 4}), ranks=4)
-            rst = sorted(vett.glob_rst(b))[-1]
-            for x in vett.bins(b) + vett.hsts(b):
-                os.remove(x)
-            c.run('shell_%s.athinput' % g, n + '_r', {'time/nlim': 8},
-                  restart=os.path.relpath(rst, b), ranks=4)
-            out[n] = vett.compare_dirs(a, b, last_only=True)[1]
+        n, q = g + '_overlap', dict(o, **g4[g])
+        a = c.run('shell_%s.athinput' % g, n, q, ranks=4)
+        b = c.run('shell_%s.athinput' % g, n + '_r', dict(q, **{
+            'time/nlim': 4, 'output9/file_type': 'rst', 'output9/dcycle': 4}), ranks=4)
+        rst = sorted(vett.glob_rst(b))[-1]
+        for x in vett.bins(b) + vett.hsts(b):
+            os.remove(x)
+        c.run('shell_%s.athinput' % g, n + '_r', {'time/nlim': 8},
+              restart=os.path.relpath(rst, b), ranks=4)
+        out[n] = vett.compare_dirs(a, b, last_only=True)[1]
     return out
 
 
@@ -310,7 +309,7 @@ def t_layer_phi(c):
     x1max, 2 cycles; per shell L3 = sum F3 r sin(theta) dV / sum E r dV is 0 by symmetry.
     l3_212: layer_f 2:1:2 (coarse -> fine and fine -> coarse interfaces), l3_bsg: the bsg
     layout (2:1:2, layer_rows 1:2:1, column order); ranks: bsg 1 | 4 ranks bitwise."""
-    o = dict(C6, **{'rad_vet/ray_foot': 'overlap', 'rad_vet/vet_gd_rotate_dt': 0,
+    o = dict(C6, **{'rad_vet/vet_gd_rotate_dt': 0,
                     'rad_vet/implicit_ebath_x1max': 1e-3, 'mesh/use_polar_boundary': 'false',
                     'mesh/x1min': 1.0, 'mesh/x1max': 4.0, 'mesh/nx1': 48,
                     'mesh/x2min': 0.5*np.pi - 0.4, 'mesh/x2max': 0.5*np.pi + 0.4,
@@ -2102,17 +2101,17 @@ def t_bath_uniform(c):
     return out
 
 
-# ray_foot = overlap on a wedge
+# the overlap foot on a wedge
 FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
         'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
         'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
         'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
         'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
-        'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+        'rad_vet/verbose': 2}
 
 
 def t_ray_foot(c):
-    """ray_foot = overlap on a spherical-polar wedge (periodic theta and phi, logarithmic
+    """the overlap foot on a spherical-polar wedge (periodic theta and phi, logarithmic
     shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
     light per direction (CLEAN FOOT, in | out), neg: the largest -I before the guard (0:
     none negative), over all sweeps; dE, dM, dLz of the closed shell, 8 cycles; ranks: 2 x
@@ -2171,7 +2170,7 @@ def t_ray_foot(c):
 
 
 def t_ray_foot_geo(c):
-    """ray_foot = overlap on the cubed sphere (closed logarithmic shell, 8 cycles: light and
+    """the overlap foot on the cubed sphere (closed logarithmic shell, 8 cycles: light and
     neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks;
     uniform: max |E - 1| between two baths, density x 100 in every other cell; uniform_sp:
     the same on a spherical-polar wedge, steps along theta | phi), under <mhd>
@@ -2179,7 +2178,7 @@ def t_ray_foot_geo(c):
     Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E the
     HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
     o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
-         'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 2}
+         'rad_vet/verbose': 2}
     cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
     four = dict(cs, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
                        'meshblock/nx3': 8, 'mesh/layout_tile': 8, 'time/nlim': 8})
@@ -2237,7 +2236,7 @@ def t_ray_foot_geo(c):
            'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
            'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
            'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
-           'rad_vet/ray_foot': 'overlap', 'rad_vet/verbose': 1}
+           'rad_vet/verbose': 1}
     p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
     e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
     out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
@@ -2247,7 +2246,7 @@ def t_ray_foot_geo(c):
 
 
 def t_ray_foot_layers(c):
-    """ray_foot = overlap on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
+    """the overlap foot on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
     neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the fewest
     (shell, direction) pairs of a sweep; full: the interfaces' donors read in full; ranks:
     the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4 ranks;
@@ -2275,7 +2274,7 @@ def t_ray_foot_layers(c):
 
 def t_ray_foot_cut(c):
     """a ray cut that moves inward | outward (stored cut above | below the wanted one,
-    ray_cut_wait = 0), 2 x 2 MeshBlocks on 1 | 4 ranks, ray_foot = overlap | corners:
+    ray_cut_wait = 0), 2 x 2 MeshBlocks on 1 | 4 ranks, the overlap foot:
     thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
     ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
     shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
@@ -2295,17 +2294,15 @@ def t_ray_foot_cut(c):
         'rad_vet/kappa_s': 0.5})
     out, runs = dict(ranks=0.0, cuts=[]), []
     for tag, d, top in (('thin', thin, 14), ('lay', lay, 30)):
-        for foot in ('overlap', 'corners'):
-            for now in (top, 0):
-                a, b = (c.run('shell_sp.athinput', '%s_%s%d_np%d' % (tag, foot, now, n),
-                              dict(d, **{'rad_vet/ray_foot': foot,
-                                         'rad_vet/ray_cut_now': now}), ranks=n)
-                        for n in (1, 4))
-                out['ranks'] = max(out['ranks'], vett.compare_dirs(a, b)[1])
-                out['cuts'].append('%s>%s' % re.search(
-                    r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
-                    open(os.path.join(b, 'run.log')).read()).groups())
-                runs += [a, b]
+        for now in (top, 0):
+            a, b = (c.run('shell_sp.athinput', '%s_overlap%d_np%d' % (tag, now, n),
+                          dict(d, **{'rad_vet/ray_cut_now': now}), ranks=n)
+                    for n in (1, 4))
+            out['ranks'] = max(out['ranks'], vett.compare_dirs(a, b)[1])
+            out['cuts'].append('%s>%s' % re.search(
+                r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
+                open(os.path.join(b, 'run.log')).read()).groups())
+            runs += [a, b]
     out['warnings'] = warn(*runs)
     return out
 
@@ -2378,7 +2375,7 @@ def t_thin_share_moving(c):
 
 def t_ray_clamp(c):
     """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
-    lateral band: it must stop (a clamped read, or under ray_foot = overlap a donor
+    lateral band: it must stop (a clamped read, or under the overlap foot a donor
     beyond the band, is fatal), with the fixed
     set, and with the rotating one through ring (its sweeps made no such check)."""
     o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2, 'rad_vet/advect_face': 'mean'}
@@ -2392,48 +2389,6 @@ def t_ray_clamp(c):
             log = open(os.path.join(c.dir, tag, 'run.log')).read()
             out['fatal_' + tag] = int('FATAL' in log and (
                 'clamped lateral reads' in log or 'is beyond the band' in log))
-    return out
-
-
-def t_ray_cut_slab(c):
-    """the fused two-set sweep's shared slabs below the ray cut (star_small, live ring,
-    2 ranks): a restart that shares them against one that sweeps the sets one by one
-    (ring_fuse = false, nothing shared), against one whose stored cut is far above the
-    wanted one (ray_cut_now: every build falls back to two sweeps, said once), and
-    with a forced dt_retry at factor 1; ray_cut_wait = 0: the cut is the wanted one
-    at every build in all arms, and moves.  Dumps bitwise (maxdiff).  ray_foot = corners:
-    the overlap foot has no fused sweep (it says so and sweeps twice)."""
-    o = {'rad_vet/ray_foot': 'corners', 'mesh/nx3': 16, 'meshblock/nx3': 8,
-         'rad_vet/vet_gd_rotate_dt': 1.0e4,
-         'rad_vet/ring_fuse': 'true', 'rad_vet/ray_cut_wait': 0,
-         'rad_vet/verbose': 1, 'time/dt_retry': 'true', 'time/nlim': 3,
-         'output9/file_type': 'rst', 'output9/dcycle': 3}
-    exe, c.exe = c.exe, c.star
-    arms = (('shared', {}), ('nofuse', {'rad_vet/ring_fuse': 'false'}),
-            ('low', {'rad_vet/ray_cut_now': 230}),
-            ('retry', {'time/dt_retry_force_cycle': 5, 'time/dt_retry_force_fac': 1.0}))
-    try:
-        for tag in ('first',) + tuple(a[0] for a in arms):
-            os.makedirs(os.path.join(c.dir, tag), exist_ok=True)
-            os.symlink(STAR_DATA, os.path.join(c.dir, tag, 'star3d_data'))
-        d = c.run('star_small.athinput', 'first', o, ranks=2)
-        rst = os.path.abspath(sorted(vett.glob_rst(d))[-1])
-        go, r = {'time/nlim': 8, 'output9/dcycle': 5, 'rad_vet/ray_foot': 'corners'}, {}
-        for tag, q in arms:
-            r[tag] = c.run('', tag, dict(go, **q), restart=rst, ranks=2)
-    finally:
-        c.exe = exe
-    log = {t: open(os.path.join(r[t], 'run.log')).read() for t in r}
-    out = {'warnings': sum(vett.warnings(x) for x in log.values())}
-    for t in ('nofuse', 'low', 'retry'):
-        out['maxdiff_' + t] = vett.compare_dirs(r['shared'], r[t], last_only=True)[1]
-    out['shared'] = [t for t in sorted(log) if 'share one slab' in log[t]]
-    out['said_low'] = log['low'].count('is below the shells whose slabs')
-    out['said_shared'] = log['shared'].count('is below the shells whose slabs')
-    fb = [float(re.search(r'two-sweep fallbacks (\S+),', log[t]).group(1))
-          for t in ('shared', 'low')]
-    out['fallbacks'] = [int(fb[0] > 0), int(fb[1] > 0)]
-    out['moves'] = log['shared'].count('CLEAN ray cut')
     return out
 
 
@@ -4219,7 +4174,6 @@ TESTS = [  # name, function, in --quick
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),
-    ('ray_cut_slab', t_ray_cut_slab, False),
     ('momentum_box', t_momentum_box, True),
     ('p_ledger', t_p_ledger, True),
     ('radwave', t_radwave, False),
@@ -4347,12 +4301,12 @@ def main():
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'lz_return', 'star_cs_ring',
-                  'ray_cut_slab', 'wb_star', 'mlt_time'):
+                  'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
-    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'ray_cut_slab', 'layer_limits'):
+    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)
             sel = [t for t in sel if t[0] != n]
