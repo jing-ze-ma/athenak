@@ -207,6 +207,9 @@ void RadiationVet::VetRaySource() {
   auto cs_ = vray_cs;
 
   const bool thermal = fl_on && coupling && !opac_zero;
+  // (the steady start, steady_init = steady: the gas is frozen, so its steady radiation
+  // takes the radiative-equilibrium source kP B' = kE J', S = J' >= 0; rt:I from step 1)
+  const bool rea = cln_insteady;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -267,7 +270,8 @@ void RadiationVet::VetRaySource() {
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
       // the table's Planck mean is (floor gas: kP -> kR, VetFloorShare, so S = B there)
-      s = e + (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e)/chi;
+      s = rea ? e
+              : e + (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);
