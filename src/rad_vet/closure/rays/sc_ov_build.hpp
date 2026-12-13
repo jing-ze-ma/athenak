@@ -127,7 +127,7 @@ struct ScOvBuild {
   //! the table: row starts by code, donors dl = position*n + d, first the shell before's
   //! (nd[0]), then the turned light's (nd[1]), and per entry its donor and weights
   void End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real> &w,
-           DvceArray1D<int> &dl, int nd[2]);
+           DvceArray1D<int64_t> &dl, int nd[2]);
   int nk, nc1, n, nx;
   double fill = 1.0;          // share of the (table, code) that the caller adds
   double rim = 0.0;           // > 0: donors may be missing; rows not scaled to the sum 1,

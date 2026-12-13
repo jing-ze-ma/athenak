@@ -471,7 +471,7 @@ void RadiationVet::ScCsOvTable() {
   auto ar_ = T.ar;
   T.br = DvceArray2D<char>("vet_cs_br", NG, n);
   auto br = T.br;
-  if ((nq > 0 ? 6.0 : 1.0)*nb*n >= 2147483647.0 || 1.0*nk*nc1 >= 2147483647.0) {
+  if (1.0*nk*nc1 >= 2147483647.0 || 6.0*nb >= 2147483647.0) {
     ScCsFatal("ray_foot: too many donors on a rank");
   }
   const int nx = (nq > 0) ? 6*nb : nb;   // (across an interface: nb + 5 position + child)
@@ -531,11 +531,11 @@ void RadiationVet::ScCsOvTable() {
   int ndm = 1, bad = 0;
   double mib = 0.0;
   for (int p = 0; p < 2; ++p) {
-    DvceArray1D<int> dl("vet_cs_dl", 1);
+    DvceArray1D<int64_t> dl("vet_cs_dl", 1);
     tab[p].End(T.st[p], T.of[p], T.w[p], dl, T.nd[p]);
     const int n0 = T.nd[p][0], nd = n0 + T.nd[p][1];
     Kokkos::parallel_reduce("vet_cs_nl", Kokkos::RangePolicy<>(DevExeSpace(), 0, n0),
-    KOKKOS_LAMBDA(const int o, int &x) {x += (dl(o) >= nb*n);}, T.nl[p]);
+    KOKKOS_LAMBDA(const int o, int &x) {x += (dl(o) >= int64_t{nb}*n);}, T.nl[p]);
     const int na = n0 - T.nl[p];
     Kokkos::realloc(T.ad[p], std::max(nd, 1), 6);
     Kokkos::realloc(T.lz[p], std::max(T.nl[p], 1));
@@ -544,7 +544,7 @@ void RadiationVet::ScCsOvTable() {
     int b = 0;
     Kokkos::parallel_reduce("vet_cs_donors", Kokkos::RangePolicy<>(DevExeSpace(), 0, nd),
     KOKKOS_LAMBDA(const int o, int &s) {
-      const int x = dl(o)/n, d = dl(o) % n;
+      const int x = static_cast<int>(dl(o)/n), d = static_cast<int>(dl(o) % n);
       ad_(o,5) = d;
       if (x < nb) {
         const int c = B.Cell(x);

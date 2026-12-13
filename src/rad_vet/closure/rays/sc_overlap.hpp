@@ -231,7 +231,8 @@ struct ScOverlap {
   DvceArray3D<Real> cf[2];
   DvceArray1D<int> sh;                    // (block): from its codes to its column's
   DvceArray2D<int> mc;                    // (level along x1, column): block | -1
-  DvceArray1D<int> st[2], of[2], dl[2];   // row starts; donor per entry; donors
+  DvceArray1D<int> st[2], of[2];   // row starts; donor per entry
+  DvceArray1D<int64_t> dl[2];      // donors (codes below nx n)
   // (donor): d, k, j, column from bits 0, 10, 24, 38; 60 its neighbours have its branch
   // (slopes), 61 what the slopes' pass reads is active; none across an interface
   Kokkos::View<int64_t *, DevMemSpace> dp[2];

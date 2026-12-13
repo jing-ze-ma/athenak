@@ -532,9 +532,9 @@ void ScOvBuild::Add(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D<
 //! \brief the rows in the order of their codes; the builder's arrays are given up
 
 void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real> &w,
-                    DvceArray1D<int> &dl, int nd[2]) {
+                    DvceArray1D<int64_t> &dl, int nd[2]) {
   const int nt = nk*nc1, ne_ = static_cast<int>(ne);
-  const int64_t half = static_cast<int64_t>(nx)*n;   // (< 2^31, the callers' check)
+  const int64_t half = static_cast<int64_t>(nx)*n;
   ct = ls = so = DvceArray1D<int>();
   uo = DvceArray1D<int64_t>();
   wo = DvceArray2D<Real>();
@@ -573,12 +573,12 @@ void ScOvBuild::End(DvceArray1D<int> &st, DvceArray1D<int> &of, DvceArray2D<Real
       for (int z = 0; z < 3; ++z) {wn(e,z) = w_(pos_(c) + e - st_(c),z);}
     }
   });
-  dl = DvceArray1D<int>("vet_ov_dl", std::max(tot, 1));
+  dl = DvceArray1D<int64_t>("vet_ov_dl", std::max(tot, 1));
   auto dl_ = dl;
   Kokkos::parallel_for("vet_ov_donors", Kokkos::RangePolicy<Kokkos::IndexType<int64_t>>(
                        DevExeSpace(), 0, 2*half),
   KOKKOS_LAMBDA(const int64_t c) {
-    if (id(c+1) > id(c)) {dl_(id(c)) = static_cast<int>(c % half);}
+    if (id(c+1) > id(c)) {dl_(id(c)) = c % half;}
   });
   DevExeSpace().fence();
   st = st0;
