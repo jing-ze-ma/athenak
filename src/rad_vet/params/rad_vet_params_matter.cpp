@@ -7,6 +7,7 @@
 //! \brief keys of the matter side: opacities, scattering, coupling, floor caps, force
 //! reference.
 
+#include <cfloat>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -80,7 +81,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // Table split kappa_a = kappa_R - kappa_e >= vet_kappa_floor, kappa_e = vet_kappa_es
   // (const) or sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. The extinction
   // VET_OP_T holds both; scattering exchanges no energy.
-  // Closure source: VetScatterMix
+  // Closure source: rt:I (VetRaySource)
   bool gen_eos_tab = false;   // <hydro|mhd>/eos = general with general_eos = table
   for (const char *bk : {"hydro", "mhd"}) {
     if (pin->DoesBlockExist(bk) && pin->DoesParameterExist(bk,"eos") &&
@@ -141,6 +142,12 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   // <mhd> on the cubed sphere too (EmagBuild takes the C2P's orthonormal |B|^2)
   const std::string fblk = have_mhd ? "mhd" : "hydro";
   fl_on = have_hydro;
+  // rt:I's floor gas (VetTableOpacities): kP = kE -> kR + s (kP - kR), s from 0 at the
+  // EOS dfloor to 1 at opac_floor_taper_x dfloor (VetFloorShare)
+  if (opacity_type == VET_OPAC_TABLE && have_hydro) {
+    otab.dfl = pin->GetOrAddReal(fblk,"dfloor",(FLT_MIN));
+    otab.lxs = log(pin->GetOrAddReal("rad_vet","opac_floor_taper_x",100.0));
+  }
   fl_mhd = have_mhd;
   coupling = pin->GetOrAddBoolean("rad_vet","coupling",!opac_zero);
   gas_feedback = pin->GetOrAddBoolean("rad_vet","gas_feedback",true);

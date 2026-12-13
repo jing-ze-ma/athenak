@@ -1034,9 +1034,9 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
 #endif
     if (global_variable::my_rank == 0) {
       std::printf("CLEAN CLAMP cycle %d t2s %d: y|E %.0f rays %.0f h+- %.0f g+- %.0f "
-                  "kmem %.0f opac table %.0f nan %.0f eint %.0f\n",
+                  "kmem %.0f opac table %.0f nan %.0f eint %.0f ray S %.0f\n",
                   pmy_pack->pmesh->ncycle, t2_solve, h(0), h(1), h(2), h(3), h(4), h(5),
-                  h(6), h(7));
+                  h(6), h(7), h(8));
     }
     if (h(VET_CC_NAN) > 0.0) {   // (no silent fallback: the table's corner opacity)
       RadVetFatal("opacity table read with T or rho not finite in " +

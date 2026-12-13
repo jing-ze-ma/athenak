@@ -215,21 +215,13 @@ struct VetOpacTab {
   Real kes = 0.0;    // constant kappa_e (vet_kappa_es)
   Real kfl = 0.0;    // floor: kappa_e <= kappa_R - kfl (vet_kappa_floor)
   Real kxe = 0.0;    // sigma_T/m_u: kappa_e = kxe n_e/(n_tot mu)
+  // rt:I's floor gas: kP = kE -> kR + s (kP - kR), s = VetFloorShare(rho/dfl, lxs); lxs
+  // = ln x, 0 = off; dfl = the EOS dfloor (code units)
+  Real dfl = 0.0, lxs = 0.0;
   DvceArray1D<Real> cnt;   // clamp counts (cln_ccnt, VET_CC_*)
 };
 
 //----------------------------------------------------------------------------------------
-//! \fn VetScatterMix
-//! \brief vet_scatter: grey source S (E units) of the VET formal solutions for total
-//! extinction chi = rho kappa_R, rkp = rho kappa_P, rkes = rho kappa_e, thermal source b
-//! and mean intensity e.
-//!   the ma form (Jiang 2021 eq. 6): S = max(J + (rho k_P/chi)(B - J), 0)
-KOKKOS_INLINE_FUNCTION
-Real VetScatterMix(const Real rkp, const Real chi, const Real b, const Real e) {
-  const Real ep = rkp/chi;
-  return fmax(e + ep*(b - e), 0.0);
-}
-
 //! \fn VetScatterGuard
 //! \brief guarded kappa_e (per mass) for total kt: kappa_a = kt - kappa_e >= kfl
 KOKKOS_INLINE_FUNCTION
@@ -254,7 +246,8 @@ constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryU
 constexpr int VET_CC_TAB = 5;    // opacity table read outside its (T, rho) grid
 constexpr int VET_CC_NAN = 6;    // ... with T or rho not finite
 constexpr int VET_CC_EI = 7;     // opacity / rays' T: eint <= 0 (rays: < tfloor)
-constexpr int VET_CC_N = 8;
+constexpr int VET_CC_RS = 8;     // the rays' rt:I source S <= 0 (VetRaySource: the start)
+constexpr int VET_CC_N = 9;
 KOKKOS_INLINE_FUNCTION
 void ClampCount(const DvceArray1D<Real> &c, const int n) {
   if (c.extent_int(0) <= n) return;

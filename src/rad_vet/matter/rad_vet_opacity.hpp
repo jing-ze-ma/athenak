@@ -17,9 +17,22 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn VetFloorShare
+//! \brief the gas share s of a cell at density d: a C1 smoothstep in u = ln(d/dfl)/lx
+//! clipped to [0, 1], s = 0 at d <= dfl, 1 at d >= e^lx dfl (no switch).  rt:I's Planck
+//! mean in floor gas (VetTableOpacities) and opac_floor_taper share it
+
+KOKKOS_INLINE_FUNCTION
+Real VetFloorShare(const Real d, const Real dfl, const Real lx) {
+  const Real u = fmin(fmax(log(d/dfl)/lx, 0.0), 1.0);
+  return u*u*(3.0 - 2.0*u);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn VetTableOpacities
 //! \brief opacity = table: Rosseland and Planck means, bilinear in (log10 T, log10 rho)
-//! (K, g/cm^3). kappa_F = kappa_R (includes e-scattering), kappa_P = kappa_E; with
+//! (K, g/cm^3). kappa_F = kappa_R (includes e-scattering), kappa_P = kappa_E (floor gas:
+//! VetFloorShare); with
 //! vet_scatter (tab.scat != 0): of = kappa_R - kappa_e, os = kappa_e (Ma+2026 eq. 7).
 //! \param[in]  tab   the two tables and their unit conversions
 //! \param[in]  d, t  density and temperature of the cell, code units
@@ -78,7 +91,11 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
                 +      fx *((1.0-fy)*tab.kp(i+1,j) + fy*tab.kp(i+1,j+1));
   const Real kr = pow(10.0, lr);
   const Real kp = pow(10.0, lp);
-  op = kp*tab.kunit;
+  // rt:I (Ma et al. 2025): kE = kP; floor gas (lxs > 0) kP -> kR + s (kP - kR), s =
+  // VetFloorShare: eps = kP/chi -> 1 there, so the rays' source S = B >= 0
+  const Real kpe = (tab.lxs > 0.0) ? kr + VetFloorShare(d, tab.dfl, tab.lxs)*(kp - kr)
+                                   : kp;
+  op = kpe*tab.kunit;
   oe = op;
   of = kr*tab.kunit;
   os = 0.0;
