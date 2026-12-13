@@ -111,8 +111,11 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
 //! else set the CFL dt.  No T cap: the implicit exchange holds T_gas at its own
 //! (mixed-frame) equilibrium, and a cap to (E/a)^(1/4) cut it in every thin cell.  The
 //! clipped kinetic energy goes to E_rad (energy conserved per cell); momentum is removed.
-//! floorcap_lz (default): the part that carries L_z is kept; floorcap_lz = false: the L_z
-//! the cap removes is booked in the L_z ledger (LzBook), none returned to other gas
+//! The cap acts in the cell's floor share s = dfloor/rho (the scale fs becomes
+//! 1 - s (1 - fs)): pure floor gas all of it, dense gas none, continuous (no density
+//! switch, as hydro vceil_phi).  floorcap_lz (default): the part that carries L_z is
+//! kept; floorcap_lz = false: the L_z the cap removes is booked in the L_z ledger
+//! (LzBook), none returned to other gas
 
 void RadiationVet::FloorGasCap() {
   if (!fl_on) return;
@@ -125,7 +128,7 @@ void RadiationVet::FloorGasCap() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto cnt_ = fcap_cnt;
-  const Real rc = fcap_rho, vc = fcap_v;
+  const Real rc = fcap_rho, vc = fcap_v, df = fl.eos.dfloor;
   const bool flz = fcap_lz, sph = pmy_pack->pmesh->use_spherical_polar;
   auto mbs = pmy_pack->pmb->mb_size;
   const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
@@ -159,8 +162,9 @@ void RadiationVet::FloorGasCap() {
     if (vc > 0.0 && msq > SQR(vc*dd) && flz) {
       // (floorcap_lz: the part pf = m.phi_hat that carries L_z never scaled, EkinScale)
       Real fs;
-      const Real ek = EkinScale(ekin, 0.5*pf*pf/dd, 0.5*vc*vc*dd, fs);
-      const Real dke = ekin - ek;
+      EkinScale(ekin, 0.5*pf*pf/dd, 0.5*vc*vc*dd, fs);
+      fs = 1.0 - fmin(df/dd, 1.0)*(1.0 - fs);
+      const Real dke = (1.0 - fs*fs)*(ekin - 0.5*pf*pf/dd);
       SlotAdd(sl, 2, m, k, j, i, (1.0 - fs)*sqrt(fmax(msq - pf*pf, 0.0))*wv);
       m1 = fs*(m1 - pf*f[0]) + pf*f[0];
       m2 = fs*(m2 - pf*f[1]) + pf*f[1];
@@ -171,7 +175,7 @@ void RadiationVet::FloorGasCap() {
       SlotAdd(sl, 0, m, k, j, i, 1.0);
       SlotAdd(sl, 1, m, k, j, i, dke*wv);
     } else if (vc > 0.0 && msq > SQR(vc*dd)) {
-      const Real fs = vc*dd/sqrt(msq);
+      const Real fs = 1.0 - fmin(df/dd, 1.0)*(1.0 - vc*dd/sqrt(msq));
       const Real dke = (1.0 - fs*fs)*ekin;
       // book the removed momentum |dp| V and its L_z
       Real p[3] = {m1, m2, m3};
