@@ -196,7 +196,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
     vgd_gl_nmu = pin->GetOrAddInteger("rad_vet", "vet_gd_gl_nmu", 0);
     vgd_gl_nphi = pin->GetOrAddInteger("rad_vet", "vet_gd_gl_nphi", vgd_gl_nphi);
     vgd_gl_stag = pin->GetOrAddBoolean("rad_vet", "vet_gd_gl_stagger", vgd_gl_stag);
-    vgd_ls = pin->GetOrAddInteger("rad_vet", "vet_gd_ls", 0);
+    vgd_ls = 0;
     // default: geodesic vet_gd_geo = 4 (162 directions; HEALPix's equator ring would lie
     // in the layers)
     const int geo = pin->GetOrAddInteger("rad_vet", "vet_gd_geo",

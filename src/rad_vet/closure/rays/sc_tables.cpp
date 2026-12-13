@@ -630,8 +630,7 @@ void RadiationVet::ScTables(const Real alpha) {
               << ((vgd_gl_nmu > 0) ? ("product GL" + std::to_string(vgd_gl_nmu) + "x"
                                       + std::to_string(vgd_gl_nphi)
                                       + (vgd_gl_stag ? " staggered" : ""))
-                  : ((vgd_ls > 0) ? ("level-symmetric LQ" + std::to_string(vgd_ls))
-                  : (vgd_ls < 0) ? ("geodesic level " + std::to_string(-vgd_ls))
+                  : ((vgd_ls < 0) ? ("geodesic level " + std::to_string(-vgd_ls))
                                   : ("HEALPix nside " + std::to_string(vgd_nside))))
               << " (" << n << " directions); "
               << (vgd_rot3 ? "3-D rotation (quasi-random axis; angle = block key)"

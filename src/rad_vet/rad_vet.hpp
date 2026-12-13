@@ -915,7 +915,7 @@ class RadiationVet {
   bool vgd_on = false;         // closure = sc on spherical polar, cubed sphere
   static constexpr int vgd_nside = 3;   // default HEALPix nside (12 nside^2 directions)
   int vgd_n = 0;
-  int vgd_ls = 0;              // vet_gd_ls = 6/8/10/12: level-symmetric LQ_N set instead
+  int vgd_ls = 0;              // -n: the geodesic set vet_gd_geo = n (0: none)
   double vgd_zper = 0.5*M_PI;  // z-rotation period of the set (ScInit)
   int vgd_gl_nmu = 0;          // vet_gd_gl_nmu > 0: product set GL(nmu in n_z) x nphi
   int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)

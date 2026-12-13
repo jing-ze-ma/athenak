@@ -41,7 +41,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_flux_x1min_table*", ""}, {"rad_vet/implicit_bc_*", nullptr},
     {"rad_vet/implicit_flux_x1m*", nullptr}, {"rad_vet/implicit_ebath_x1m*", nullptr},
     {"rad_vet/implicit_beam*", nullptr}, {"rad_vet/implicit_cfl", nullptr},
-    {"rad_vet/implicit_resid_fatal", nullptr},
+    {"rad_vet/implicit_resid_fatal", nullptr}, {"rad_vet/vet_gd_ls", ""},
     {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},

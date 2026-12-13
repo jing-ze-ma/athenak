@@ -214,91 +214,16 @@ bool ScGeodesic(const int nl, std::vector<double> &d) {
   return true;
 }
 
-// vet_gd_ls: level-symmetric LQ_N (Carlson; mu_1 of Lewis & Miller), positive weights
-// per permutation class from the even moments (sum w nn = I/3 by octahedral symmetry)
-bool ScLevelSym(const int nl, std::vector<double> &d) {
-  double m1;
-  switch (nl) {
-    case 6: m1 = 0.2666355; break;
-    case 8: m1 = 0.2182179; break;
-    case 10: m1 = 0.1893213; break;
-    case 12: m1 = 0.1672126; break;
-    default: return false;
-  }
-  const int h = nl/2;
-  const double dl = 2.0*(1.0 - 3.0*m1*m1)/(nl - 2);
-  std::vector<double> mu(h);
-  for (int q = 0; q < h; ++q) {mu[q] = std::sqrt(m1*m1 + dl*q);}
-  std::vector<std::vector<int>> cls;     // sorted index triples
-  std::vector<int> pc;                   // class of each (unsigned) point
-  std::vector<double> pt;
-  for (int a = 0; a < h; ++a) {
-    for (int b = 0; b < h; ++b) {
-      const int c = h - 1 - a - b;
-      if (c < 0) {continue;}
-      std::vector<int> t = {a, b, c};
-      std::sort(t.begin(), t.end());
-      int id = -1;
-      for (int q = 0; q < static_cast<int>(cls.size()); ++q) {
-        if (cls[q] == t) {id = q;}
-      }
-      if (id < 0) {cls.push_back(t); id = static_cast<int>(cls.size()) - 1;}
-      pc.push_back(id);
-      pt.push_back(mu[a]); pt.push_back(mu[b]); pt.push_back(mu[c]);
-    }
-  }
-  const int nc = static_cast<int>(cls.size());
-  const int np = static_cast<int>(pc.size());
-  // A w = rhs over one octant (weights per point sum to 1/8 there)
-  std::vector<double> A(nc*nc, 0.0), r(nc);
-  for (int row = 0; row < nc; ++row) {
-    const int p2 = (row == 0) ? 0 : (2*(row + 1));
-    for (int q = 0; q < np; ++q) {A[row*nc + pc[q]] += std::pow(pt[3*q], p2)*8.0;}
-    r[row] = 1.0/(p2 + 1.0);
-  }
-  for (int c = 0; c < nc; ++c) {       // Gauss elimination with partial pivoting
-    int pv = c;
-    for (int q = c + 1; q < nc; ++q) {
-      if (std::fabs(A[q*nc + c]) > std::fabs(A[pv*nc + c])) {pv = q;}
-    }
-    for (int q = 0; q < nc; ++q) {std::swap(A[c*nc + q], A[pv*nc + q]);}
-    std::swap(r[c], r[pv]);
-    for (int q = c + 1; q < nc; ++q) {
-      const double f = A[q*nc + c]/A[c*nc + c];
-      for (int t = c; t < nc; ++t) {A[q*nc + t] -= f*A[c*nc + t];}
-      r[q] -= f*r[c];
-    }
-  }
-  std::vector<double> w(nc);
-  for (int c = nc - 1; c >= 0; --c) {
-    double v = r[c];
-    for (int t = c + 1; t < nc; ++t) {v -= A[c*nc + t]*w[t];}
-    w[c] = v/A[c*nc + c];
-  }
-  d.clear();
-  for (int q = 0; q < np; ++q) {
-    for (int sg = 0; sg < 8; ++sg) {
-      d.push_back(((sg & 1) ? -1.0 : 1.0)*pt[3*q]);
-      d.push_back(((sg & 2) ? -1.0 : 1.0)*pt[3*q+1]);
-      d.push_back(((sg & 4) ? -1.0 : 1.0)*pt[3*q+2]);
-      d.push_back(w[pc[q]]);
-    }
-  }
-  return true;
-}
-
 }  // namespace
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBuildSet
-//! \brief the vet_gd direction set of the keys: product set, vet_gd_ls, vet_gd_geo or
+//! \brief the vet_gd direction set of the keys: product set, vet_gd_geo or
 //! HEALPix (vet_gd_nside); shared by vet_gd and vet_sc_set = gd
 
 void RadiationVet::ScBuildSet(std::vector<double> &d) const {
   if (vgd_gl_nmu > 0) {
     ScProduct(vgd_gl_nmu, vgd_gl_nphi, vgd_gl_stag, d);
-  } else if (vgd_ls > 0) {
-    if (!ScLevelSym(vgd_ls, d)) {ScFatal("vet_gd_ls must be 6, 8, 10 or 12");}
   } else if (vgd_ls < 0) {   // vet_gd_geo
     if (!ScGeodesic(-vgd_ls, d)) {ScFatal("vet_gd_geo must be 1 .. 12");}
   } else {

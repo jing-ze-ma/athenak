@@ -130,7 +130,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent (fatal if none); else
     // the geodesic vet_gd_geo = 3 (92)
     if (vgd_on && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
-        !pin->DoesParameterExist("rad_vet","vet_gd_ls") &&
         !pin->DoesParameterExist("rad_vet","vet_gd_geo")) {
       const auto &ms = ppack->pmesh->mesh_size;
       const double per = ms.x3max - ms.x3min;
@@ -174,22 +173,19 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_gl_nphi = pin->GetOrAddInteger("rad_vet","vet_gd_gl_nphi",vgd_gl_nphi);
       vgd_gl_stag = pin->GetOrAddBoolean("rad_vet","vet_gd_gl_stagger",vgd_gl_stag);
     }
-    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_ls")) {
-      vgd_ls = pin->GetInteger("rad_vet","vet_gd_ls");
-    }
     // vet_gd_geo = n: geodesic set (vgd_ls = -n)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_geo")) {
       const int ng_ = pin->GetInteger("rad_vet","vet_gd_geo");
       if (ng_ > 0) {vgd_ls = -ng_;}
     }
-    // one direction set: the product set takes precedence over vet_gd_ls / vet_gd_geo, so
+    // one direction set: the product set takes precedence over vet_gd_geo, so
     // naming both would silently ignore the latter (rule 12: FATAL, name one; 0 = off)
     if (vgd_on && vgd_gl_nmu > 0 && vgd_ls != 0) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
                 << "<rad_vet>: both a product set (vet_gd_gl_nmu = " << vgd_gl_nmu
-                << ") and " << ((vgd_ls > 0) ? "vet_gd_ls" : "vet_gd_geo") << " are named; "
+                << ") and vet_gd_geo are named; "
                 << "the product set would be used and the other ignored. Name one set "
-                << "(vet_gd_ls = 0 / vet_gd_geo = 0 for the product set)" << std::endl;
+                << "(vet_gd_geo = 0 for the product set)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
     // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (20 x the first
