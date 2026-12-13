@@ -3980,9 +3980,12 @@ def t_cart_stretch(c):
         S += [('rad_shadow.athinput', 'sh_' + g, gs, {}),
               ('rad_shadow.athinput', 'shn_' + g, dict(gs, **{'problem/shadow_ratio': 1.0}),
                {})]
-    lay = dict(CSTR, **{'time/nlim': 20, 'time/tlim': 1e30, 'output2/dcycle': 20,
-                        'output1/dcycle': 20, 'mesh/nx2': 8, 'meshblock/nx2': 8,
-                        'rad_vet/vet_x1_ptol': 0.0, 'mesh/layout_tile_x1': 64})
+    # (6 cycles of 8 fixed x1 passes: a layout difference shows at once; 20 x 64 passes
+    # took over an hour on a loaded node)
+    lay = dict(CSTR, **{'time/nlim': 6, 'time/tlim': 1e30, 'output2/dcycle': 6,
+                        'output1/dcycle': 6, 'mesh/nx2': 8, 'meshblock/nx2': 8,
+                        'rad_vet/vet_x1_ptol': 0.0, 'rad_vet/vet_x1_npass': 8,
+                        'mesh/layout_tile_x1': 64})
     lays = (('x2', {'meshblock/nx2': 4}), ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4}))
     for g, gs in (('', {}), ('_u', uni)):
         S.append(('wave_cart.athinput', 'lay1' + g, dict(lay, **gs), {}))
