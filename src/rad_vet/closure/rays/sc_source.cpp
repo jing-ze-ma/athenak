@@ -34,6 +34,10 @@
 
 namespace radvet {
 
+// the rays' least optical depth per cell (VetRaySource's chi floor; was chi >= 1e-300,
+// whose S = E0 + X/chi overflowed in a void, BOARD 1c)
+constexpr Real kVetRayTauMin = 1.0e-10;
+
 namespace {
 
 void VrayFatal(const std::string &msg) {
@@ -241,7 +245,12 @@ void RadiationVet::VetRaySource() {
   auto eosr = flr.eos;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
+    // chi_r: the rays' chi floored at an optical depth kVetRayTauMin per cell (radial
+    // width): a void (kF = ks = 0, pure streaming) keeps S = E0 + X/chi_r finite and
+    // chi_r S = chi_r E0 + X carries the emissivity X exactly (the segment weights' dtau
+    // -> 0 limit gives X ds); the void's extinction error is <= kVetRayTauMin per cell
+    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i),
+                          kVetRayTauMin/(x.x1f(m,i+1) - x.x1f(m,i)));
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {

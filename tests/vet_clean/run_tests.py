@@ -2436,11 +2436,12 @@ def t_rot_equil_cs(c):
     polar the rotation leaves E unchanged (0); on the cubed sphere it may change E by the
     mesh's discretisation only.  de: max |E_rot - E_static|/E0.  (PredictState took
     the Cartesian |m|^2 of the covariant momenta: the rays' source T off by O(c KE).)
-    kappa_f = kappa_p: the deck's kappa_f = 0 with kappa_s = 0 gives the rays chi = 0
-    (non-finite moments at cycle 0 since fix (a) was reverted, c183f5b38)."""
+    kappa_f = kappa_s = 0: the rays' chi = 0 (a void for the rays, kappa_P = 1000 for the
+    gas); their S = E0 + X/chi was not finite at cycle 0 (BOARD 1c) before the rays' chi
+    floor of 1e-10 optical depths per cell."""
     o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
          'problem/e_amp': 0, 'problem/gas_teq': 'true', 'problem/e_out': 6.25e-6,
-         'rad_vet/kappa_p': 1000, 'rad_vet/kappa_f': 1000, 'rad_vet/kappa_s': 0,
+         'rad_vet/kappa_p': 1000, 'rad_vet/kappa_f': 0, 'rad_vet/kappa_s': 0,
          'time/nlim': 1,
          'output2/variable': 'hydro_w'}
     e = [np.array([x['vet_e'] for _, x in vett.read_blocks(vett.bins(
