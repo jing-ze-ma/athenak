@@ -111,7 +111,7 @@ athena -r old.rst -i $ATHENAK/inputs/stars/restart_old_files.txt mesh/layout_til
 | `<rad_vet>/solver_mg_levels` | `2` | early files may store 4 |
 | `<rad_vet>/solver_maxit` | `200` | not stored; a restart keeps 800 |
 | `<hydro>/fofc` | `true` | older star files may store false (HG, RSG, R136 store true) |
-| `<problem>/star_bc_outer` | `outflow` | `copy` (named, through `he_bc_outer`, or stored) is the old name of `outflow`: runs `outflow` with a NOTE (bitwise). In a file without `star_bc_names`, a stored `outflow` was the removed wind form (rho ~ r^-2 ghosts): FATAL until `star_bc_outer = outflow` is named. `wind`: FATAL (removed). |
+| `<problem>/star_bc_outer` | `outflow` | a file without `star_bc_names` holds the old boundary names (its `outflow` was the removed wind form, rho ~ r^-2 ghosts): FATAL until `star_bc_outer` and `star_bc_names = 2` are named. `copy`, `wind`: FATAL (removed). |
 | `<hydro>/merge_lat_mom`, `merge_lat_blockend` | `radial`, `exchange` | commented out, a choice of physics: a stored `rigid` (RSG) or `flat` stays (NOTE) |
 | `<rad_vet>/vet_rotate_avg_ema`, `_change_form`, `ring` | not named | stars with rotating rays (HG, RSG, R136 continuations) run the one rotating form, the live ring with the EMA (128, `linear`); a file that stores another form prints a NOTE |
 | `<problem>/mlt_src_time` | `stage` | files of the release ccab558ee store `start` (MLT stars) |
@@ -177,7 +177,7 @@ nphi; FATAL otherwise).
 | `hydro/dt_floor_courant` | (also `<mhd>`.) Floor gas (rho < `rad_vet/floorcap_rho`) takes dt <= C / sum_d (abs(v_d) + c_d)/h_d (one Courant bound on the sum of the directions) instead of `cfl_number` per direction, so a floor atmosphere does not set dt; FATAL without `floorcap_rho`. `DTREP` prints `floor=1` for such a binder. Time step only. | 0.6 with `floorcap_rho`, else 0 (off) | all: `0.6` | `hydro/hydro.cpp` |
 | `hydro/rad_signal_speed_diff` | (also `<mhd>`.) With `rad_signal_speed = true`: the radiation term of the signal speed weighted by 1 - exp(-x), x = tau_d c_eq / c the grid-scale trapping parameter; untrapped radiation (x << 1) does not limit dt. Time step only (accuracy; at cfl 0.3 stability does not need the radiation term). | true with `<rad_vet>` and `rad_signal_speed` | all: `true` | `hydro/hydro.cpp` |
 | `hydro/rad_signal_speed_phase` | (also `<mhd>`.) With `rad_signal_speed_diff = true`: that weight is 1 - exp(-x^2), the in-phase (restoring) part of the radiation-pressure perturbation; the linear weight also counts its damping part, which grows as rho^-1/2 in thin gas. Same weight at x = 1, larger for x > 1. Time step only. Needs `rad_signal_speed` and `rad_signal_speed_diff` (FATAL otherwise). | true with `rad_signal_speed_diff` | all: `true` | `hydro/hydro.cpp` |
-| `problem/mlt_src_time` | Time of the MLT source (`mlt_flux_frozen`: the ramp w(t), the `adaptive` / `pressure` closure's F_sub): `stage` takes it at the time of each implicit stage (second order), `start` at t^n for the whole step (first order; under `sdirk2` dt/2 late). A frozen flux without a ramp is the same either way. A restart file that stores `start` keeps it unless `stage` is named; the first step after the switch of an `adaptive` or `pressure` run takes the target of t^n for both ends (NOTE). | `stage` (a restart file without the key too, NOTE) | none of the templates has an MLT flux | `pgen/star_vet.cpp` |
+| `problem/mlt_src_time` | Time of the MLT source (`mlt_flux_frozen`: the ramp w(t), the `adaptive` closure's F_sub): `stage` takes it at the time of each implicit stage (second order), `start` at t^n for the whole step (first order; under `sdirk2` dt/2 late). A frozen flux without a ramp is the same either way. A restart file that stores `start` keeps it unless `stage` is named; the first step after the switch of an `adaptive` or `pressure` run takes the target of t^n for both ends (NOTE). | `stage` (a restart file without the key too, NOTE) | none of the templates has an MLT flux | `pgen/star_vet.cpp` |
 | `rad_vet/time_scheme` | `sdirk2`: two implicit stages per step (Alexander's SDIRK2) with the Heun hydro, second order (the slope-limited exchange where the gas-radiation exchange is stiff); `be`: one backward-Euler solve per step after the hydro stages (first order; the sdirk2 path's backward-Euler step, on every mesh and integrator). | fixed by the mesh, not a choice: `sdirk2` without a polar boundary and with integrator rk2, `be` otherwise; named with the other value: FATAL, stored with it: NOTE | all: `sdirk2` (the templates no longer name it) | `rad_vet/params/rad_vet_params_implicit.cpp` (`ImplicitInit`) |
 | `rad_vet/steady_init` | `steady`: before step 1 the radiation is relaxed to the scheme's steady solution in the given gas; `given`: start from the given field. | `given` (star_vet: `steady`) | all: `steady` | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 | `rad_vet/steady_dtfac`, `steady_tol`, `steady_n` | Pseudo time step (in units of the first dt), tolerance and pass limit of the steady start. | 1e6, 1e-11, 40 or 50 (problem dependent) | all: `1.0e6`, not named, not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
@@ -197,7 +197,6 @@ nphi; FATAL otherwise).
 | `rad_vet/implicit_flux_x1max` | Incoming bath at the outer Marshak face (0 = vacuum). | 0 | all: `0.0` | `rad_vet/params/rad_vet_params_implicit.cpp` (`ImplicitInit`) |
 | `mesh/ix1_bc` ... `ox3_bc` | Hydro boundaries (the templates: `user` in x1, `periodic` in theta and phi). `ix2_bc` = `ox2_bc` = `polar` needs `use_polar_boundary = true`, which needs both on spherical polar (FATAL otherwise). | required | see the decks | `mesh/mesh.cpp` |
 | `problem/star_bc_outer` | star_vet top x1 ghosts: `outflow` (the edge cell's rho, eint, v_t copied, v_r copied where it points out, 0 where it points in; `star_bc_outer_r2 = true`: rho ~ r^-2 where it points out), `noinflow` (the scaled initial profile, v_r copied where it points out, mirrored where in), `hse` (the edge cell walked out in hydrostatic balance). `problem/star_bc_names = 2` is recorded on every start (the names of older files: restart table above). | `noinflow`; star_vet with `<rad_vet>` on a fresh start: `outflow` | all: `outflow` | `pgen/star_vet.cpp` (`StarBC`), `pgen/star_wb_defaults.cpp` |
-| `problem/star_wall_zero_flux` | star_vet (hydro): the inner x1 wall's mass, transverse-momentum, energy and scalar fluxes are 0 before the update (not with `star_bc_inner = inflow`); so are the top's where the mass flux is inflow or exactly 0 at that point. `dfloor_flux_limit` acts later and closes a top face that it makes massless by the same rule. | true | all: `true` | `pgen/star_vet.cpp` (`StarWallFlux`) |
 
 Transverse Marshak faces are not supported by the ray sweep (FATAL).
 
@@ -372,6 +371,26 @@ Removed without effect (named: listed at the start, any value): `advect_split`, 
 `implicit_trans_limit`, `clean_stag_upwind_central`, `time2_enth_be`, `time2_accept_fallback`, `time2_adm_poslim`,
 `time2_one_pass_safety`, `time2_pred_cap`, `time2_vet*`, `cs_seam_avg`, and `vet_gd_twin_*`.
 Removed choices: `vet_sc_kernel` (FATAL when named).
+
+The star_vet options no deck or test used were removed (12-13, CLEAN6; Claude Opus 5.5 for
+Jing-Ze Ma) the same way: one table in `pgen/star_vet.cpp` (`kRemoved`). `(none)`: any
+named value is FATAL. The closed inner wall, its zero face fluxes (`StarWallFlux`) and the
+WB window of the gravity source are always on; the sponge runs the Lawson form (a restart
+file with a sponge and without `star_sponge_form`: FATAL).
+
+| removed `<problem>` key = value | | |
+|---|---|---|
+| `star_gravity` = `wb` | `star_bc_inner` = `wall` | `star_bc_inner_table` = (none) |
+| `star_wall_closed` = `true` | `star_wall_zero_flux` = `true` | `star_wb_grav_window` = `true` |
+| `star_bc_linhao` = `false` | `star_gm_table` = (none) | `star_drive_t0` = `0` |
+| `star_drive_closure_lin` = `const` | `star_ic_remap_file` = (none) | `star_ic_rad_thin` = `false` |
+| `star_esrc_const` = `0` | `star_esrc_rmax` = (none) | `mlt_closure_dout` = `0` |
+| `star_sponge_form` = `lawson` | `star_seed_k` = `4` | `star_seed_kdist` = `box` |
+| `star_seed_ylm` = `false` | `strip_bg_on_restart` = `false` | `strip_bg_time`, `_tau`, `_rho_fac`, `_rho_max` = (none) |
+| `eos_reinit_from_t` = `false` | `eos_reinit_done`, `_done_cycle` = (none) | |
+
+Removed values: `mlt_closure = pressure` (`frozen` | `adaptive`); with `star_seed_band = old`
+a seed needs `star_seed_nk > 0` (the single-mode seed was removed).
 
 ## Appendix: advanced and internal keys
 
