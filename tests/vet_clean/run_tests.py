@@ -208,7 +208,7 @@ def t_layer_sc6(c):
     mix = {'mesh/layer_f1': '1:2', 'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8}
     cases = (('sp', 'sp_lat', dict(ov, **lat)), ('sp', 'sp_iso', dict(ov, **iso)),
              ('sp', 'sp_mix', dict(dict(ov, **lat), **mix)),
-             ('cs', 'cs_mix', dict(dict(ov, **clay), **mix)),
+             ('cs', 'cs_mix', dict(dict(ov, **clay), **mix, **{'mesh/nx1': 32})),
              ('sp', 'sp_x1b', dict(ov, **x1b)), ('cs', 'cs_x1b', dict(ov, **cx1b)),
              ('cs', 'cs_lay', dict(ov, **clay)), ('sp', 'sp_pol', dict(ov, **pol)))
     out, logs = {}, []
