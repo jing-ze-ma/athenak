@@ -184,7 +184,8 @@ def t_layer_sc6(c):
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
-    cubed sphere, sp_pol 2:1 layers with the poles (overlap foot).  light, cover: CLEAN
+    cubed sphere, sp_pol 2:1 layers with the poles (overlap foot), sp_mix / cs_mix a layer
+    coarser laterally and finer in x1 than its neighbour (layer_f 2:1, layer_f1 1:2).  light, cover: CLEAN
     FOOT's worst light per (shell, direction) and the donors not read in full; ranks:
     sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same 8 against
     4 + 4."""
@@ -204,7 +205,10 @@ def t_layer_sc6(c):
                        'mesh/ox2_bc': 'polar', 'mesh/use_polar_boundary': 'true',
                        'mesh/x3max': 2.0*np.pi, 'mesh/nx2': 16,
                        'mesh/nx3': 32, 'meshblock/nx2': 8, 'meshblock/nx3': 8})
+    mix = {'mesh/layer_f1': '1:2', 'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8}
     cases = (('sp', 'sp_lat', dict(ov, **lat)), ('sp', 'sp_iso', dict(ov, **iso)),
+             ('sp', 'sp_mix', dict(dict(ov, **lat), **mix)),
+             ('cs', 'cs_mix', dict(dict(ov, **clay), **mix)),
              ('sp', 'sp_x1b', dict(ov, **x1b)), ('cs', 'cs_x1b', dict(ov, **cx1b)),
              ('cs', 'cs_lay', dict(ov, **clay)), ('sp', 'sp_pol', dict(ov, **pol)))
     out, logs = {}, []
@@ -217,7 +221,7 @@ def t_layer_sc6(c):
     out['light'] = max(float(a) for q in x for a in q) if x else 1.0
     out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
     rk = []
-    for g, n, o in cases[0], cases[3], cases[4], cases[5]:
+    for g, n, o in cases[0], cases[2], cases[3], cases[5], cases[6], cases[7]:
         a = os.path.join(c.dir, n)
         rk.append(vett.compare_dirs(a, c.run('shell_%s.athinput' % g, n + '_np4', o,
                                               ranks=4))[1])

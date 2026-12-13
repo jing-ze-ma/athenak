@@ -237,10 +237,6 @@ void Mesh::LayerSetup(ParameterInput *pin) {
     if (l > 0 && f[l] == f[l-1] && f1[l] == f1[l-1] && !lay_rows) {
       LayFatal("neighbouring layers with the same factors are one layer");
     }
-    // one side is coarser in every direction it changes
-    if (l > 0 && (f[l] - f[l-1])*(f1[l] - f1[l-1]) < 0) {
-      LayFatal("a layer cannot be coarser laterally and finer in x1 than its neighbour");
-    }
   }
   // the layer of each root row (the mesh's nx1 / meshblock nx1 rows), then the
   // MeshBlock rows: a layer with x1 factor q joins q root rows into one
