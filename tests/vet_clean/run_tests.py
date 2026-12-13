@@ -1470,14 +1470,68 @@ def t_order_time_mixed(c):
     return t_order_time(c, {'rad_vet/kappa_s': 0.2})
 
 
-def t_order_thick(c):
-    """order_time on deck D made optically thick (kappa_s 0.8: FLUXCPP's k08, sp + GD
-    rays): the same orders and bounds.  Dynamic gas (hllc, the production path): the
+def t_order_time_mid(c):
+    """order_time on deck D at kappa_s 0.8 (FLUXCPP's k08, sp + GD rays): the same orders
+    and bounds (time is second order everywhere).  INTERMEDIATE regime, not thick: chi =
+    rho kappa_s = 8, a radial cell is 1.0 / 0.5 / 0.25 optical depths at nx1 32 / 64 / 128
+    (THICKSP 12-14; was order_thick).  Dynamic gas (hllc, the production path): the
     radiation pushes deck D's gas to |v| ~ 0.05, and kinematic advect carries density and
     momentum but no IEN flux, which leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic,
     2.01/2.01/2.01 dynamic; POLESD 12-13)."""
     return t_order_time(c, {'rad_vet/kappa_s': 0.8, 'time/evolution': 'dynamic',
                             'hydro/rsolver': 'hllc'})
+
+
+def t_order_space_d(c, ks):
+    """SPACE ladder on deck D (sp shell, Marshak walls, 3-D): nx1 32, 64, 128 with nx2 =
+    nx3 = nx1/4 (one MeshBlock), periodic theta, lat_amp 0, dynamic gas (hllc), dt fixed
+    1/128 on every level (its time error cancels in the differences), kappa_s = ks; each
+    level against the next finer one restricted 2:1 in r, theta and phi (SPACEORD so.py);
+    successive orders of E, F_r, T, and F_theta (reported only: its exact value is 0
+    here, so it is noise around zero)."""
+    o = {'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
+         'rad_vet/vet_gd_theta_wall': 'periodic', 'rad_vet/vet_gd_gl_nmu': 3,
+         'problem/lat_amp': 0.0, 'rad_vet/kappa_s': ks, 'time/evolution': 'dynamic',
+         'hydro/rsolver': 'hllc', 'rad_vet/gas_feedback': 'true',
+         'rad_vet/newton_conv_max': 1.0e-13, 'time/dt_fixed': 0.0078125}
+    S = {'E': [], 'F': [], 'T': [], 'Fth': []}
+    for n in (32, 64, 128):
+        m = n//4
+        d = c.run('deckD.athinput', 'n%d' % n, dict(o, **{
+            'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': m, 'mesh/nx3': m,
+            'meshblock/nx2': m, 'meshblock/nx3': m, 'mesh/layout_tile': m}))
+        v, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+        S['E'].append(v['vet_e'])
+        S['F'].append(v['vet_f1'])
+        S['Fth'].append(v['vet_f2'])
+        S['T'].append(h['eint']/h['dens'])
+
+    def restrict(f):
+        f = 0.5*(f[..., 0::2] + f[..., 1::2])
+        f = 0.5*(f[:, 0::2, :] + f[:, 1::2, :])
+        return 0.5*(f[0::2] + f[1::2])
+    out = {}
+    for k, v in S.items():
+        f = [restrict(x) for x in v[1:]]
+        e = [float(np.abs(v[i] - f[i]).sum()/np.abs(f[i]).sum()) for i in range(len(f))]
+        out['err_' + k] = e
+        out['order_' + k] = [float(np.log2(e[i]/e[i + 1])) for i in range(len(e) - 1)]
+    return out
+
+
+def t_order_thick(c):
+    """space order in the optically THICK regime (USER 12-14: second order in space where
+    thick): deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at
+    nx1 32 / 64 / 128 (t_order_space_d).  THICKSP 12-14 (epl 36100): E 2.26, F 2.08, T
+    2.20."""
+    return t_order_space_d(c, 8.0)
+
+
+def t_order_space_mid(c):
+    """space order in the INTERMEDIATE regime: deck D at kappa_s 0.8, a radial cell 1.0 /
+    0.5 / 0.25 optical depths (t_order_space_d); the rays' footprint sets the order here
+    (SPACEORD), first order is acceptable outside thick gas (USER 12-14)."""
+    return t_order_space_d(c, 0.8)
 
 
 def coarsen(a):
@@ -4202,7 +4256,9 @@ TESTS = [  # name, function, in --quick
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time, True),
     ('order_time_mixed', t_order_time_mixed, False),
+    ('order_time_mid', t_order_time_mid, False),
     ('order_thick', t_order_thick, False),
+    ('order_space_mid', t_order_space_mid, False),
     ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
