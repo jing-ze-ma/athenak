@@ -86,7 +86,6 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
   if (tab.scat != 0) {
     const Real kt = of;
     os = VetScatterGuard(kt, tab.kes, tab.kfl);
-    if (tab.scat == 1 && os != tab.kes && tab.kcnt) ClampCount(tab.cnt, VET_CC_KE);
     of = kt - os;
   }
 }
@@ -105,7 +104,6 @@ void VetScatterEos(const VetOpacTab &tab, const EosT &eos, const Real d, const R
   const Real mu = eos.MeanMolecularWeight(d, 0.0, t);
   const Real ke = tab.kxe*xe/fmax(mu, 1.0e-30);
   os = VetScatterGuard(kt, ke, tab.kfl);
-  if (os != ke && tab.kcnt) ClampCount(tab.cnt, VET_CC_KE);
   of = kt - os;
 }
 

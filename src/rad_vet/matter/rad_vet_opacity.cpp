@@ -105,7 +105,6 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
   bool need_t = (otype != VET_OPAC_CONST);
   // copy the tables (held by value) into the closure instead of capturing this
   VetOpacTab ot = otab;
-  const bool osc = vscat;   // vet_scatter: rho kappa_e -> opac(VET_OP_S)
   const bool dnan = (cln_dbgnan == pmy_pack->pmesh->ncycle);   // (dbg_nan)
   if (ot.scat == 2 && !eos.tbl.active) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -139,7 +138,6 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
     opac_(m,VET_OP_P,k,j,i) = d*op;
     opac_(m,VET_OP_E,k,j,i) = d*oe;
     opac_(m,VET_OP_T,k,j,i) = d*(of + os);
-    if (osc) opac_(m,VET_OP_S,k,j,i) = d*os;
   });
 
   return TaskStatus::complete;

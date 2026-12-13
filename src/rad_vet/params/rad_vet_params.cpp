@@ -38,7 +38,9 @@ namespace radvet {
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix): nullptr read, "" no effect, "!" fatal unless off, "x"
   // removed (fatal when named), "=v" fatal unless v (old restart value), "+v" too, with a
-  // NOTE where a restart file of an older code has no such key; else clean key
+  // NOTE where a restart file of an older code has no such key, "-v" removed, the one
+  // scheme runs as its default v did (fatal when named; a restart file's default echo of
+  // v passes); else clean key
   static const char *tab[][2] = {
     {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_bc_*", nullptr},
     // Time2GasTime: the slope-limited exchange and the positive flux state (removed)
@@ -337,7 +339,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     // a rotating set's one form (RotAvgParse): the time clock, no window average; a
     // clamped (inexact) lateral read of the gd sweep is fatal
     {"rad_vet/vet_gd_rotate_every", "=0"}, {"rad_vet/vet_rotate_avg", "=0"},
-    {"rad_vet/vet_gd_allow_clamp", "=false"}};
+    {"rad_vet/vet_gd_allow_clamp", "=false"},
+    // the one scheme (CLEAN6 12-13): options removed
+    {"rad_vet/face_closure", "-trunk"}, {"rad_vet/nda_wcone", "-true"},
+    {"rad_vet/nda_one", "-false"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -356,7 +361,16 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
         if (c[0] == '+') c[0] = '=';
         // (a removed key's value counts also where an older code recorded its default)
         if (ln.param_comment == ParameterInput::default_comment &&
-            !(c[0] == '=' && global_variable::restart_run)) break;
+            !((c[0] == '=' || c[0] == '-') && global_variable::restart_run)) break;
+        if (c[0] == '-') {
+          if (ln.param_comment != ParameterInput::default_comment ||
+              !ParameterInput::SameValue(v, c.substr(1))) {
+            RadVetFatal("<" + k + "> = " + v + ": the key was removed, the one scheme "
+                        "runs as its default " + c.substr(1) + " did; remove it from the "
+                        "input (restart files of older codes are not supported)");
+          }
+          break;
+        }
         // a value only the restart file holds (no deck or command line names it): NOTE,
         // the code runs its fixed value; a named one: FATAL
         auto stop = [&](const std::string &msg, const std::string &runs) {
@@ -575,26 +589,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
-    // face_closure: trunk (default, USER 12-12) or nda; nda: both-thin faces the trunk's
-    // blend, the telegraph (w = 0) elsewhere, a drift towards the rays' face flux by the
-    // thick cell's scattered share between thin and thick cells, a face cone (NdaFaces)
-    {
-      const std::string fcl = pin->GetOrAddString("rad_vet","face_closure","trunk");
-      if (fcl != "trunk" && fcl != "nda") {
-        RadVetFatal("<rad_vet>/face_closure = trunk | nda");
-      }
-      cln_nda = (fcl == "nda");
-      otab.kcnt = cln_nda;   // the kappa_e guard's split is read only by NdaFaces
-    }
-    if (cln_nda && cln_fsf) {
-      RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
-    }
-    // nda_wcone: the least blend weight towards the kinetic half range that keeps a face
-    // in the cone (NdaWcone); read also under trunk (a deck naming it runs), used by nda
-    cln_wcone = pin->GetOrAddBoolean("rad_vet","nda_wcone",true) && cln_nda;
-    // nda_one: one face form, no optical-depth classes: every inner face the trunk's w
-    // with the half ranges tilted to the rays' face flux (NdaFaces' both-thin form)
-    cln_ndaone = pin->GetOrAddBoolean("rad_vet","nda_one",false) && cln_nda;
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
     // intensity array)

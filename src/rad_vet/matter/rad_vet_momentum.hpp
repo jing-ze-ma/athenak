@@ -478,12 +478,10 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real BracketFace
-//! \brief the rays' face flux H that FaceBracket and NdaFaces take: by optical depth
+//! \brief the rays' face flux H that FaceBracket takes: by optical depth
 //! (RayFaceDepth) at every x1 face, every face on Cartesian, sp's and cs' lateral faces
 //! with face_average = depth.  Cubed sphere, lateral: the rays' face sum taken as
-//! h+ J_L + h- J_R, which the faces' upwind half ranges already carry; face_closure
-//! = nda: there the face's symmetric half range h = (h+ - h-)/2, h (J_L - J_R) (the two
-//! cells' family frames differ: zero for an isotropic field by construction)
+//! h+ J_L + h- J_R, which the faces' upwind half ranges already carry
 
 KOKKOS_INLINE_FUNCTION
 Real BracketFace(const SolveArgs &x, const int dir, const int m, const int k,
@@ -493,7 +491,7 @@ Real BracketFace(const SolveArgs &x, const int dir, const int m, const int k,
   if (x.cub && dir > 0) {
     const Real hp = x.fc[dir](m,CLF_HP,k,j,i), hm = x.fc[dir](m,CLF_HM,k,j,i);
     const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
-    fy = x.nda ? 0.5*(hp - hm)*(rl - rr) : hp*rl + hm*rr;
+    fy = hp*rl + hm*rr;
   }
   const bool dp = !dir || x.rld || !(x.sph || x.cub);   // (by depth)
   return dp ? RayFaceDepth(x, dir, m, k, j, i, fy) : fy;

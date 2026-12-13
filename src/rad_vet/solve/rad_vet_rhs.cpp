@@ -389,7 +389,7 @@ void RadiationVet::RhsFaces() {
         constexpr int n = decltype(d)::value;
         Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
         if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u);
-        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, al, ar);
+        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u);
         x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                              (xsp || x.fsf) ? u : nullptr);
         if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,

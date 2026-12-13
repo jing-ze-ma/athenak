@@ -183,12 +183,12 @@ def t_layer_lz(c):
     return out
 
 
-C6 = {'rad_vet/face_closure': 'nda', 'rad_vet/nda_wcone': 'true'}
+C6 = {}   # (the C6 recipe = the code defaults)
 
 
 def t_layer_sc6(c):
-    """the new SC foot (ray_foot = overlap) and C6 (face_closure = nda, nda_wcone)
-    on layered meshes and several MeshBlocks along x1: the closed rotating
+    """the new SC foot (ray_foot = overlap) and C6 (the code defaults) on layered meshes
+    and several MeshBlocks along x1: the closed rotating
     shells of layer_lz, 8 cycles, verbose 2.  Per case dE, dM, dLz_gr (gas + radiation,
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
@@ -2914,8 +2914,9 @@ def t_key_fatal(c):
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
     face_average = depth with face_opacity_x1 = harmonic, face_surface without face_average
-    = depth (named split) and with face_closure = nda, face_donor_both without face_surface, lz_return = star
-    on a Cartesian mesh and without gas feedback.
+    = depth (named split), face_donor_both without face_surface, lz_return = star
+    on a Cartesian mesh and without gas feedback; a removed key named, even at the value
+    the one scheme runs (rm_closure: face_closure = trunk).
     The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
     avg_same: face_average = depth vs its two old names in opaque gas, where the rays'
     energy flux, which the old names do not change, has no share; one of them missing:
@@ -2947,8 +2948,8 @@ def t_key_fatal(c):
              'face_average = depth'),
             ('surf_split', 'shell_sp', {'rad_vet/face_surface': 'true',
                                         'rad_vet/face_average': 'split'}, 'face_surface'),
-            ('surf_nda', 'shell_cs', {'rad_vet/face_surface': 'true',
-                                      'rad_vet/face_closure': 'nda'}, 'face_surface'),
+            ('rm_closure', 'shell_cs', {'rad_vet/face_closure': 'trunk'},
+             'the key was removed'),
             ('donor_alone', 'shell_sp', dict(avg, **{'rad_vet/face_donor_both': 'true'}),
              'face_donor_both'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
@@ -3717,11 +3718,9 @@ def t_star_stop(c):
 
 
 def t_star_noscat(c):
-    """star_small (opacity table) with vet_scatter = false and face_closure = nda, 4
-    cycles: the table path without the kappa_e split runs (NdaFaces' thin|thick drift
-    share takes no scattering there), rc 0 and no CLEAN WARNING."""
-    d = star_run(c, 'run', {'rad_vet/vet_scatter': 'false', 'rad_vet/face_closure': 'nda',
-                            'time/nlim': 4})
+    """star_small (opacity table) with vet_scatter = false, 4 cycles: the table path
+    without the kappa_e split runs, rc 0 and no CLEAN WARNING."""
+    d = star_run(c, 'run', {'rad_vet/vet_scatter': 'false', 'time/nlim': 4})
     log = open(os.path.join(d, 'run.log')).read()
     return dict(warnings=vett.warnings(log),
                 cycles=max([int(n) for n in re.findall(r'cycle=([0-9]+)', log)] + [0]))

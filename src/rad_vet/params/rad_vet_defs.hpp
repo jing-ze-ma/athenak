@@ -205,9 +205,6 @@ constexpr int VET_OP_E = 1;   // rho kappa_E, energy (absorption) mean
 constexpr int VET_OP_T = 2;   // rho (kappa_F + kappa_s): transport opacity (flux source,
                              // tau_face)
 constexpr int VET_NOPAC = 3;
-// vet_scatter only: rho kappa_e, the electron-scattering part of VET_OP_T (which stays
-// the total rho kappa_R)
-constexpr int VET_OP_S = 3;
 
 // <rad_vet>/opacity
 constexpr int VET_OPAC_CONST    = 0;
@@ -244,7 +241,6 @@ struct VetOpacTab {
   Real kes = 0.0;    // constant kappa_e (vet_kappa_es)
   Real kfl = 0.0;    // floor: kappa_e <= kappa_R - kfl (vet_kappa_floor)
   Real kxe = 0.0;    // sigma_T/m_u: kappa_e = kxe n_e/(n_tot mu)
-  bool kcnt = true;  // count VET_CC_KE (only where VET_OP_S is read: face_closure = nda)
   DvceArray1D<Real> cnt;   // clamp counts (cln_ccnt, VET_CC_*)
 };
 
@@ -284,8 +280,7 @@ constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryU
 constexpr int VET_CC_TAB = 5;    // opacity table read outside its (T, rho) grid
 constexpr int VET_CC_NAN = 6;    // ... with T or rho not finite
 constexpr int VET_CC_EI = 7;     // opacity / rays' T: eint <= 0 (rays: < tfloor)
-constexpr int VET_CC_KE = 8;     // kappa_e cut to kappa_R - floor (VetScatterGuard)
-constexpr int VET_CC_N = 9;
+constexpr int VET_CC_N = 8;
 KOKKOS_INLINE_FUNCTION
 void ClampCount(const DvceArray1D<Real> &c, const int n) {
   if (c.extent_int(0) <= n) return;
@@ -335,9 +330,7 @@ struct SolvePass {
   bool converged = false;
   bool clos = false, opr = false;   // this pass takes a new closure, new opacities
   bool lp = false;             // implicit_lin_maxit: the linear solve ended at its cap
-  Real ncone = 0.0;            // face_closure = nda: faces in the cone's set,
-  bool ncn = false;            //   new ones this pass (the next pass takes them),
-  int nsw = 0;                 //   sweeps of the solve
+  int nsw = 0;                 // sweeps of the solve
   int nit = 0, nit_sum = 0, nsolve = 0, nneg = 0;
   int ncap = 0;                // restarts of linear solves at their cap (PassSolve)
   std::array<int, 2> nfirst = {0, 0};

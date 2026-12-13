@@ -92,9 +92,8 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   Kokkos::realloc(uflx.x1f, nmb, VET_NVAR, 1, 1, 1);
   Kokkos::realloc(uflx.x2f, nmb, VET_NVAR, 1, 1, 1);
   Kokkos::realloc(uflx.x3f, nmb, VET_NVAR, 1, 1, 1);
-  // rho*kappa in the ghost cells too; vet_scatter: a 4th component, rho kappa_e
-  Kokkos::realloc(opac, nmb, vscat ? (VET_NOPAC + 1) : VET_NOPAC, ncells3, ncells2,
-                  ncells1);
+  // rho*kappa in the ghost cells too
+  Kokkos::realloc(opac, nmb, VET_NOPAC, ncells3, ncells2, ncells1);
   Kokkos::deep_copy(opac, 0.0);
   // force_reference: a valid View to capture; the pgen replaces it (SetForceReference)
   if (force_ref != VET_FREF_NONE) {

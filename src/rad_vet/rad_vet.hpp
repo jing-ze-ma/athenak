@@ -580,9 +580,6 @@ class RadiationVet {
   void CopyIterate();
   int CountUnrealizable();
   void FaceBracket();
-  void NdaFaces();
-  Real NdaCone(const bool reset);
-  void NdaWcone(const bool first);
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -699,11 +696,6 @@ class RadiationVet {
   bool cln_rld = false;         // face_average = depth: the rays' flux there
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
-  bool cln_nda = false;         // face_closure = nda (NdaFaces)
-  DvceArray5D<Real> cln_nda3[3];   // nda: the faces' drift, cone flag, F_ray^n
-  bool cln_wcone = false;       // nda_wcone: the cone's least kinetic blend weight
-  bool cln_ndaone = false;      // nda_one: every face in the both-thin form (NdaFaces)
-  bool cln_ndafn = false;       //   the next drift keeps the rays' face flux as F^n
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds
@@ -917,7 +909,7 @@ class RadiationVet {
   Real cln_nnfin = 0.0;   // solves ended at a non-finite pass change
 
   bool vray_ready{};            // VetRayInit has run
-  bool vscat = false;   // vet_scatter: the electron-scattering opacity split (VET_OP_S)
+  bool vscat = false;   // vet_scatter: the electron-scattering opacity split
   void VetRayInit();           // checks, buffers, the direction set (first call)
   void VetRayReport();
 

@@ -230,7 +230,6 @@ void RadiationVet::StageOpacity() {
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
-  const bool osc = vscat;
   par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i);
@@ -241,7 +240,6 @@ void RadiationVet::StageOpacity() {
     op(m,VET_OP_P,k,j,i) = d*o[0];
     op(m,VET_OP_E,k,j,i) = d*o[1];
     op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
-    if (osc) op(m,VET_OP_S,k,j,i) = d*o[3];
   });
   FaceCoefficients(true);
   FaceBracket();
@@ -672,7 +670,6 @@ void RadiationVet::FaceBracket() {
   });
   GhostFill(cln_w, CLW_Y, 2);
   CsLateralStress(CLW_Z);
-  if (cln_nda) {NdaFaces(); return;}   // (face_closure = nda: its faces, of this J)
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -757,7 +754,6 @@ void RadiationVet::FirstPass() {
   const bool opu = cln_opt && cln_feedback;
   FirstIterate();
   if (opu) StageOpacity();
-  if (cln_wcone) NdaWcone(true);   // (nda_wcone: w of the first iterate)
   if (cln_feedback) AdvectiveCoefficients();
   // the drag's face flux from the first iterate's beta and emission (a restart, failed
   // stage or discarded attempt does not carry the last solve's)
@@ -777,7 +773,6 @@ void RadiationVet::FirstPass() {
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = cln_opt && cln_feedback;
   p.clos = p.clos1 && p.n == 1;
-  p.nsw += p.clos;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -791,7 +786,6 @@ void RadiationVet::PassClosure(SolvePass &p) {
     FaceDrag(false);
     AdvectiveCoefficients();
   }
-  if (cln_wcone && p.n > 0) NdaWcone(false);   // (nda_wcone: w of the pass's E_k)
   // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
   // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
   if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback,
@@ -869,11 +863,6 @@ void RadiationVet::PassUpdate(SolvePass &p) {
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
   if (cln_feedback) p.dv = VelocityUpdate();
-  if (cln_nda) {   // (face_closure = nda: faces above c E_donor join the cone's set)
-    const Real n = NdaCone(false);
-    p.ncn = n > p.ncone;
-    p.ncone = n;
-  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -949,13 +938,8 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
                   !(p.clos1 && p.n == 0);
-  // (face_closure = nda: a settled pass with new cone faces goes on)
-  if (lo && !(cln_nda && p.ncn)) {
+  if (lo) {
     p.converged = true;
-    if (cln_nda && cln_verbose > 0 && global_variable::my_rank == 0) {
-      std::printf("CLEAN NDA cycle %d t2s %d passes %d sweeps %d cone %.0f\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, p.n + 1, p.nsw, p.ncone);
-    }
     return true;
   }
   p.de0 = p.de;
@@ -1049,9 +1033,9 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
 #endif
     if (global_variable::my_rank == 0) {
       std::printf("CLEAN CLAMP cycle %d t2s %d: y|E %.0f rays %.0f h+- %.0f g+- %.0f "
-                  "kmem %.0f opac table %.0f nan %.0f eint %.0f kappa_e %.0f\n",
+                  "kmem %.0f opac table %.0f nan %.0f eint %.0f\n",
                   pmy_pack->pmesh->ncycle, t2_solve, h(0), h(1), h(2), h(3), h(4), h(5),
-                  h(6), h(7), h(8));
+                  h(6), h(7));
     }
     if (h(VET_CC_NAN) > 0.0) {   // (no silent fallback: the table's corner opacity)
       RadVetFatal("opacity table read with T or rho not finite in " +

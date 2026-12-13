@@ -83,8 +83,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
                opacity_type != VET_OPAC_USER && opacity_type != VET_OPAC_TABLE);
   // vet_scatter: electron scattering (on for a fresh run with rays and opacity = table).
   // Table split kappa_a = kappa_R - kappa_e >= vet_kappa_floor, kappa_e = vet_kappa_es
-  // (const) or sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. rho kappa_e goes
-  // to opac(VET_OP_S), the extinction stays VET_OP_T; scattering exchanges no energy.
+  // (const) or sigma_T x_e/(mu m_u) (eos); other laws: kappa_f, kappa_s. The extinction
+  // VET_OP_T holds both; scattering exchanges no energy.
   // Closure source: VetScatterMix
   const bool fresh = !global_variable::restart_run;
   bool gen_eos_tab = false;   // <hydro|mhd>/eos = general with general_eos = table

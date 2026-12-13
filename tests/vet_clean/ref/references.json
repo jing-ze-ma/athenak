@@ -32,14 +32,14 @@
   }
  },
  "layer_sc6": {
-  "_about": "new SC foot (overlap) + C6 on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), sp 2:1 layers with the poles (SMRSC2-SP) (SMRSC 12-12), sp_mix / cs_mix a layer coarser laterally and finer in x1 (REJECT 12-13); dLz_gr rows EXPECTED FAIL on the recipe (lz_return = none) until LZRAY, bound kept at 1e-13",
+  "_about": "new SC foot (overlap) + C6 (the code defaults; nda removed CLEAN6 12-13) on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles): books at round-off, light per (shell, direction), donors in full, ranks and restart bitwise, cs 2:1 layers with overlap (SMRSC2), sp 2:1 layers with the poles (SMRSC2-SP) (SMRSC 12-12), sp_mix / cs_mix a layer coarser laterally and finer in x1 (REJECT 12-13); dLz_gr rows EXPECTED FAIL on the recipe (lz_return = none) until LZRAY, bound kept at 1e-13",
   "max": {"sp_lat_dE": 1e-13, "sp_lat_dM": 1e-13, "sp_lat_dLz_gr": 1e-13, "sp_iso_dE": 1e-13, "sp_iso_dM": 1e-13, "sp_iso_dLz_gr": 1e-13, "sp_x1b_dE": 1e-13, "sp_x1b_dM": 1e-13, "sp_x1b_dLz_gr": 1e-13, "cs_x1b_dE": 1e-13, "cs_x1b_dM": 1e-13, "cs_x1b_dLz_gr": 1e-13, "cs_lay_dE": 1e-13, "cs_lay_dM": 1e-13, "cs_lay_dLz_gr": 1e-13, "sp_pol_dE": 1e-13, "sp_pol_dM": 1e-13, "sp_pol_dLz_gr": 1e-13, "sp_mix_dE": 1e-13, "sp_mix_dM": 1e-13, "sp_mix_dLz_gr": 1e-13, "cs_mix_dE": 1e-13, "cs_mix_dM": 1e-13, "cs_mix_dLz_gr": 1e-13, "light": 1e-13},
   "equal": {"cover": 0, "ranks": 0.0, "sp_lat_restart": 0.0, "cs_x1b_restart": 0.0,
             "cs_lay_restart": 0.0, "sp_pol_restart": 0.0, "sp_mix_restart": 0.0,
             "cs_mix_restart": 0.0, "warnings": 0}
  },
  "layer_phi": {
-  "_about": "new SC foot (overlap) + C6 keep the phi mirror across 2:1 layer interfaces on a wedge: streaming bath, per shell L3 = 0 by symmetry, 2:1:2 and the bsg layout, 1 | 4 ranks bitwise (SMRSC2-SP 12-12)",
+  "_about": "new SC foot (overlap) + C6 (cone_residual; nda removed CLEAN6 12-13) keep the phi mirror across 2:1 layer interfaces on a wedge: streaming bath, per shell L3 = 0 by symmetry, 2:1:2 and the bsg layout, 1 | 4 ranks bitwise (SMRSC2-SP 12-12)",
   "max": {"l3_212": 1e-14, "l3_bsg": 1e-14},
   "equal": {"ranks": 0.0, "warnings": 0}
  },
@@ -238,7 +238,7 @@
   "min": {"ray_cut_shell": 1},
   "max": {"warnings": 0}
  },
- "star_noscat": {"_about": "star_small with vet_scatter = false and face_closure = nda (the table path without the kappa_e split; NdaFaces b takes no scattering): rc 0, 4 cycles, 0 CLEAN WARNING (FLUXCPP 12-13)", "equal": {"warnings": 0}, "min": {"cycles": 4}},
+ "star_noscat": {"_about": "star_small with vet_scatter = false (the table path without the kappa_e split): rc 0, 4 cycles, 0 CLEAN WARNING (FLUXCPP 12-13; face_closure = nda removed, CLEAN6 12-13, Claude Opus 5.5 for Jing-Ze Ma)", "equal": {"warnings": 0}, "min": {"cycles": 4}},
   "star_stop": {
   "_about": "star_vet (star_small), default newton_conv_max against 1e-10: the worst cell's E in cycles 6-10 (1.6e-4; 3.5e-3 where the extrapolated stop may act after the second pass)",
   "max": {
@@ -910,10 +910,10 @@
   }
  },
  "key_fatal": {
-  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_average against its old names; reconstruct = plm named runs as not named, face_average = depth as its two old names in opaque gas, to round-off, and not in thin gas (the rays' lateral energy flux)",
+  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_average against its old names, a removed key named (rm_closure: face_closure = trunk, CLEAN6 12-13); reconstruct = plm named runs as not named, face_average = depth as its two old names in opaque gas, to round-off, and not in thin gas (the rays' lateral energy flux)",
   "equal": {"same": 0.0, "sp_ppm4": 1, "mhd_wenoz": 1, "polar": 1, "polar_cart": 1,
             "wb_all_ppm4": 1, "wb_rho": 1, "fofc_hlle": 1, "emf_diss": 1,
-            "views_cs": 1, "avg_differ": 1, "surf_split": 1, "surf_nda": 1, "donor_alone": 1},
+            "views_cs": 1, "avg_differ": 1, "surf_split": 1, "rm_closure": 1, "donor_alone": 1},
   "max": {"avg_same": 1e-11},
   "min": {"avg_rays": 1e-4}
  },

@@ -264,29 +264,10 @@ Real FaceW(const SolveArgs &x, const int dir, const int m, const int k, const in
 }
 
 KOKKOS_INLINE_FUNCTION
-bool NdaCapped(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-               const int i) {   // (face_closure = nda: the face is in the cone's set)
-  return x.nda && !x.hi && !x.wz && !x.nd && fabs(x.nb[dir](m,NDA_Z,k,j,i)) > 2.0*x.c;
-}
-
-//! \fn Real NdaGasW
-//! \brief the face's weight of the rays in its gas terms (FaceWeights, FaceSource):
-//! w, and face_closure = nda's drift share b too, 1 - (1 - w)(1 - b): the drift's F_ray
-//! (Doppler rays) already holds the advective flux and the beta term of eq. 57, so only
-//! the telegraph's 1 - b takes them, as the trunk's 1 - w (no double count)
-
-KOKKOS_INLINE_FUNCTION
-Real NdaGasW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-             const int i, const Real w) {
-  if (!x.nda || x.hi || x.wz || x.nd) return w;
-  return 1.0 - (1.0 - w)*(1.0 - x.nb[dir](m,NDA_B,k,j,i));
-}
-
-KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  if (!x.hi && !x.nd) {   // (nd: NdaFaces' Phi, no memory)
+  if (!x.hi) {
     // (the telegraph branch's memory theta F_v^n, always implicit upwind,
     // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
@@ -741,12 +722,6 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     }
     return;
   }
-  if (NdaCapped(x, dir, m, k, j, i)) {   // (face_closure = nda: the cone's c E_donor)
-    const Real s = x.nb[dir](m,NDA_Z,k,j,i);
-    al = (s > 0.0) ? x.c : 0.0;
-    ar = (s < 0.0) ? -x.c : 0.0;
-    return;
-  }
   const Real w = FaceW(x, dir, m, k, j, i);
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   if (x.fsf && !x.hi && !x.wz) {
@@ -768,21 +743,14 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
-  if (x.nda && !x.hi && !x.wz && !x.nd) {   // (face_closure = nda: the drift, NdaFaces)
-    Real d = x.nb[dir](m,NDA_Z,k,j,i);
-    if (x.wcone) d *= 1.0 - w;   // (nda_wcone: the blend's telegraph share)
-    if (d > 0.0) al += d;
-    if (d < 0.0) ar += d;
-  }
   if (x.feedback) {
-    const Real wg = NdaGasW(x, dir, m, k, j, i, w);
-    const Real s = (1.0 - wg)*(1.0 - th);
+    const Real s = (1.0 - w)*(1.0 - th);
     Real ul, ur, gl;
     FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
     const Real gr = 1.0 - gl;
     const Real sl = gl*s*ul, sr = gr*s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
-    const Real b = -0.25*(1.0 - wg)*th*x.c*
+    const Real b = -0.25*(1.0 - w)*th*x.c*
                    (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                     FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c;
     // of (1 - r) kE E: emission follows E through the gas T (r = s/(d cv + s)); the full
@@ -978,8 +946,7 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
 KOKKOS_INLINE_FUNCTION
 Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
                const int k, const int j, const int i) {
-  if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i) ||
-      NdaCapped(x, dir, m, k, j, i)) {
+  if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
   }
   const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
@@ -1069,10 +1036,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     sg = p[2];
     phw = up;
   }
-  if (NdaCapped(x, dir, m, k, j, i)) return 0.0;
   // (explicit share of the lagged fluxes, XSplit)
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
-  const Real w = NdaGasW(x, dir, m, k, j, i, FaceW(x, dir, m, k, j, i));   // (gas terms)
+  const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   Real s = sf + sg;   // (the steady diffusion flux, no memory of F)
@@ -1108,12 +1074,11 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
 //! explicit part (xq + 2).  The explicit share s keeps the outflow h (A/V) |s L| <=
 //! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
-//! FaceSource's; al, ar: FaceWeights' coefficients without the split (nda)
+//! FaceSource's
 
 KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
-            const int k, const int j, const int i, const Real *phw, const Real al,
-            const Real ar) {
+            const int k, const int j, const int i, const Real *phw) {
   const auto &f = x.fc[dir];
   const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
@@ -1150,22 +1115,9 @@ void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
     };
     const Real cf = f(m,CLF_XC,k,j,i);
     const Real s = share(cf + sr);
-    // (face_closure = nda: where the face's own coefficient a (FaceWeights' al or -ar of
-    // the lagged flux's donor) and the lagged flux pass c E_k,donor, the flux goes donor
-    // whole at q <= c - a: the face's E_k part stays in the cone by construction; a face
-    // whose own a >= c (a thin cell's gross coefficient) keeps the split, as the trunk)
-    const bool up = (cf + sr > 0.0);
-    const Real a = up ? al : -ar;
-    const Real ed = fmax(up ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i), 0.0);
-    if (x.nda && a < x.c && a*ed + fabs(cf + sr) > x.c*ed) {
-      const Real q = fmin(fabs(cf + sr)/fmax(ed, 1.0e-300), x.c - a);
-      if (up) ql = q;
-      if (!up) qr = -q;
-    } else {
-      ex += s*(cf + sr);
-      put((1.0 - s)*cf, false);
-      put((1.0 - s)*sr, true);
-    }
+    ex += s*(cf + sr);
+    put((1.0 - s)*cf, false);
+    put((1.0 - s)*sr, true);
   }
   f(m,x.xq,k,j,i) = ql;
   f(m,x.xq+1,k,j,i) = qr;

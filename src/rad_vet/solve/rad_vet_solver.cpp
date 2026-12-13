@@ -121,7 +121,6 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
-    auto nb = cln_nda3[dir];
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
 
     SolveFor<0, ATHENA_LB_FACECOEF>("cln_facecoef", nmb1, ks, ke+dk, js, je+dj, is,

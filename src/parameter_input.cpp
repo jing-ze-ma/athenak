@@ -1077,7 +1077,6 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "lz_return", "ring"}, {"rad_vet", "ray_foot", "corners"},
       {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
       {"rad_vet", "closure_c1_line", "true"}, {"rad_vet", "face_average", "split"},
-      {"rad_vet", "face_closure", "trunk"}, {"rad_vet", "nda_wcone", "false"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"}};
   bool rst = false;
   for (auto &b : block) {

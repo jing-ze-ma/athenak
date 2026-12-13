@@ -424,7 +424,6 @@ void RadiationVet::PredictState() {
   Real kp = kappa_p, ke_ = kappa_e, kf = kappa_f, ksc = kappa_s;
   Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
   VetOpacTab otab_ = otab;
-  bool scat = vscat;
   SolveArgs x = MakeArgs();
 
   SolveFor("cln_predict", nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
@@ -466,7 +465,6 @@ void RadiationVet::PredictState() {
       opac_(m,VET_OP_P,k,j,i) = d*op;
       opac_(m,VET_OP_E,k,j,i) = d*oe;
       opac_(m,VET_OP_T,k,j,i) = d*(of + os);
-      if (scat) opac_(m,VET_OP_S,k,j,i) = d*os;
     }
   });
 }
