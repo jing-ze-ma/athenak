@@ -1052,6 +1052,43 @@ def t_lat_force(c):
     return dict(err=err, warnings=w)
 
 
+def t_lat_dark(c):
+    """gas at T = 1 on a spherical-polar wedge, every 16th of 32 cells along theta or phi R
+    times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between thin
+    (about 0.01 a cell) and darker: the sheets' light crosses into it with face_average =
+    depth as with split, whose flux there is the rays' own face sum (F_split: the split
+    arm's, measured on 7220a1fbb before split was removed, ref/lat_dark_split.json).
+    err_R: max over theta, phi of |F/F_split - 1|, F the flux out of a sheet on both sides
+    (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a known limit of depth: H is
+    small on both sides of a glowing cell, and so is the face sum's share e.
+    (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes 0; the opaque
+    cell's donor share 3/4: err_2000 0.2.)"""
+    out = dict(warnings=0)
+    ref = json.load(open(os.path.join(HERE, 'ref', 'lat_dark_split.json')))
+    for R in (30, 100, 300, 2000):
+        err = 0.0
+        for n in (2, 3):
+            nx = {2: 8, 3: 8, n: 32}
+            d = c.run('shell_sp.athinput', 'x%d_%d' % (n, R), {
+                'mesh/x1min': 3, 'mesh/ox1_bc': 'outflow', 'mesh/nx1': 8,
+                'meshblock/nx1': 8, 'mesh/nx2': nx[2], 'meshblock/nx2': nx[2],
+                'mesh/nx3': nx[3], 'meshblock/nx3': nx[3], 'time/nlim': 6,
+                'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+                'problem/gas_rot': 0, 'problem/gas_rho': 1e4, 'problem/gas_temp': 1,
+                'problem/e_amp': 0, 'problem/e_out': 1e-3, 'problem/lat_amp': 0,
+                'problem/rho_step_lat': R, 'problem/rho_step_dir': n,
+                'problem/rho_step_n': 16, 'problem/user_hist': 'false',
+                'problem/am_hist': 'false', 'rad_vet/kappa_s': 0,
+                'rad_vet/kappa_p': 5e-6, 'rad_vet/implicit_bc_x1max': 'marshak',
+                'rad_vet/implicit_ebath_x1max': 1e-12})
+            f = np.moveaxis(vett.last_bin(d, 'vet')['vet_phi%d' % n], 3 - n, 0)
+            out['warnings'] += warn(d)
+            F = f[16].sum() - f[14].sum()
+            err = max(err, abs(float(F/ref['%d_%d' % (R, n)]) - 1.0))
+        out['err_%d' % R] = err
+    return out
+
+
 def t_face_surface(c):
     """face_surface with face_donor_both: the closed rotating shell, every 4th theta ring
     100 times as dense, thin share lowered as in layer_lz, without and with 2:1 layers, 12
@@ -4131,6 +4168,7 @@ TESTS = [  # name, function, in --quick
     ('advect_face_all', t_advect_face_all, False),
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
+    ('lat_dark', t_lat_dark, False),
     ('face_surface', t_face_surface, False),
     ('lat_force_cs', t_lat_force_cs, False),
     ('ray_mirror', t_ray_mirror, False),

@@ -1,0 +1,11 @@
+{
+ "_about": "lat_dark's reference: the sheet fluxes F_split (R_n) of face_average = split on base 7220a1fbb (athena_CL6b, obs clean6/r0/run/lat_dark), stored when split was removed (CLEAN6 12-13, Claude Opus 5.5 for Jing-Ze Ma)",
+ "30_2": 37.31291519018185,
+ "30_3": 50.597935026453015,
+ "100_2": 72.04532715281111,
+ "100_3": 91.23317262792551,
+ "300_2": 95.31802979515011,
+ "300_3": 115.05612272608978,
+ "2000_2": 109.57479676888792,
+ "2000_3": 114.03454519214515
+}

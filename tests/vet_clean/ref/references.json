@@ -190,6 +190,11 @@
   "max": {"err": 0.01},
   "equal": {"warnings": 0}
  },
+ "lat_dark": {
+  "_about": "light from an opaque cell into a dark thin one beside it: the depth flux against the split arm's stored sheet fluxes (ref/lat_dark_split.json, base 7220a1fbb; split removed CLEAN6 12-13); 30 - 300 (0.3 - 3 deep): KNOWN LIMIT, measured 0.33 0.41 0.38",
+  "max": {"err_30": 0.38, "err_100": 0.46, "err_300": 0.44, "err_2000": 0.08},
+  "equal": {"warnings": 0}
+ },
  "face_surface": {
   "_about": "face_surface with face_donor_both on the closed rotating shell with dense rings, without and with 2:1 layers: books, ranks, restart",
   "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz_gr": 1e-13, "lay_dE": 1e-13, "lay_dM": 1e-13, "lay_dLz_gr": 1e-13},
