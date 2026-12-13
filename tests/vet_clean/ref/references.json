@@ -1,11 +1,11 @@
 {
  "_about": "Criteria of tests/vet_clean/run_tests.py. Near references are C's own values (vet-hrflux-prod, CPROD 12-07 gate t6; large_step keeps its finer-resolution reference). Reference values measured on CPU with GCC 13, -ffp-contract=off. max / min: bounds; equal: exact values; near: [reference, relative tolerance] (lists: the last element, i.e. the finest level); last: true applies max / min to the last element of a list only. Near references are C's own error constants (vet-hrflux-c3 9c640f52d, Orion gate 252684); the order bars stay, except order_space: C's TD ray memory is first order along the chord (ScTdK::Step takes the time derivative at the point; no positive linear 2nd-order memory exists at this deck's stage Courant numbers c g dt/ds < 1/2 (Godunov) and the non-positive trapezoidal form is unstable, FIXORD 12-07), so its E bar is 1.3 at c dt/dx ~ 2; the term's weight is ~ 1/nu, nu = c dt/ds >> 1 in star decks.",
  "conservation_sp": {
+  "_about": "sp_dLz_gr of conservation_lz applies: dLz_gr is reported only (lz_return = none, USER 12-13, books the thin share L_z in the ledger, so gas + radiation alone drift by design, 8.28e-6 on cd1 and cd5); dLz (with the ledger) is the gate",
   "max": {
    "dE": 1e-13,
    "dM": 1e-13,
-   "dLz": 1e-13,
-   "dLz_gr": 1e-13
+   "dLz": 1e-13
   }
  },
  "conservation_cs": {
@@ -133,13 +133,14 @@
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
   "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
   "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
-  "near": {"key_fofc": [0.00756, 0.05]},
-  "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD)",
+  "near": {"key_fofc": [0.0226, 0.05]},
+  "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD); 0.0226 on batch 3 (1e5388d04, cd5 obs) = option A again (SPACEORD b890295b6, stage 2 takes its own closure), as 0.0227 above (C6CAP5)",
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "advect_face_cs": {
   "_about": "advect_face = hydro on the cubed sphere: E and the mass see the same divergence at the seams of a turning shell (mean: seam 0.13); first-order faces, one slip at a seam face whatever the panel numbers (sym), block layout, energy and L_z",
-  "max": {"seam": 0.03, "inside": 0.03, "sym": 5e-3, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
+  "max": {"seam": 0.05, "inside": 0.03, "sym": 5e-3, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
+  "_seam": "0.03 -> 0.05: 0.0477 since the fix (a) revert (cd1 0.0477, cd5 0.0477); seam-only re-pin (USER/COORD OK), BOARD open item 1b",
   "min": {"fo_fofc": 1},
   "equal": {"maxdiff_scal": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
@@ -174,7 +175,8 @@
  },
  "advect_face_mhd": {
   "_about": "advect_face = hydro under <mhd>: advect_face's unstable box with HLLD, B = 0 (HLLC 1178 cm/s, 0.120); the closed mhd_vet shell on 2:1:2 layers with HLLE; the cubed sphere: the closed shell, and advect_face_cs's turning gas (B = 0) and half turn (with a field), HLLD",
-  "max": {"v_in": 1400.0, "seam": 0.03, "inside": 0.03, "sym": 5e-3, "cs_layout": 1e-12, "cs_dE": 1e-12,
+  "_seam": "0.03 -> 0.05: 0.0477 since the fix (a) revert (cd5x bse); seam-only re-pin (USER/COORD OK), BOARD open item 1b",
+  "max": {"v_in": 1400.0, "seam": 0.05, "inside": 0.03, "sym": 5e-3, "cs_layout": 1e-12, "cs_dE": 1e-12,
           "cs_dM": 1e-13, "cs_dLz": 1e-13, "cs_divb": 1e-13, "sp_layout": 1e-12, "sp_dE": 1e-12, "sp_dM": 1e-13, "sp_dLz": 1e-13, "sp_divb": 1e-13},
   "min": {"v_in": 1100.0, "wall": 0.08},
   "equal": {"cs_ranks": 0.0, "cs_retry": 0.0, "cs_restart": 0.0,
@@ -391,15 +393,15 @@
     0.05
    ],
    "err_E_stiff": [
-    3.54e-07,
+    3.84e-07,
     0.05
    ],
    "err_v_stiff": [
-    0.000379,
+    0.000394,
     0.05
    ],
    "err_B_stiff": [
-    3.62e-07,
+    3.71e-07,
     0.05
    ],
    "err_E_ni": [

@@ -2324,10 +2324,13 @@ def t_rot_equil_cs(c):
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
     polar the rotation leaves E unchanged (0); on the cubed sphere it may change E by the
     mesh's discretisation only.  de: max |E_rot - E_static|/E0.  (PredictState took
-    the Cartesian |m|^2 of the covariant momenta: the rays' source T off by O(c KE).)"""
+    the Cartesian |m|^2 of the covariant momenta: the rays' source T off by O(c KE).)
+    kappa_f = kappa_p: the deck's kappa_f = 0 with kappa_s = 0 gives the rays chi = 0
+    (non-finite moments at cycle 0 since fix (a) was reverted, c183f5b38)."""
     o = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
          'problem/e_amp': 0, 'problem/gas_teq': 'true', 'problem/e_out': 6.25e-6,
-         'rad_vet/kappa_p': 1000, 'rad_vet/kappa_s': 0, 'time/nlim': 1,
+         'rad_vet/kappa_p': 1000, 'rad_vet/kappa_f': 1000, 'rad_vet/kappa_s': 0,
+         'time/nlim': 1,
          'output2/variable': 'hydro_w'}
     e = [np.array([x['vet_e'] for _, x in vett.read_blocks(vett.bins(
          c.run('shell_cs.athinput', 'r%d' % n, dict(o, **{'problem/gas_rot': g})),
@@ -3772,7 +3775,8 @@ def t_lz_return(c):
     moved = 1 where the NOTE of cycle 10 has a rate other than 0.
     _cone: thinner gas and a narrower thin share, so that flux_cone cuts other cells of the
     same shells (sp, cs: kappa_p 1e-4; the C6 scheme keeps sp's F within 0.92 c E above it) (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
-    drifts with both.
+    drifts with both.  sp_cone and lay_cone take cs_cone's thin keys (cthin): with
+    kappa_p 1e-4 alone (or 1e-6, kappa_s 1e-5) batch 3 keeps F within 0.918 c E, cut 0.
     The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
     cuts (ring: 3e4)."""
     k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
@@ -3788,8 +3792,8 @@ def t_lz_return(c):
     cthin = {'rad_vet/kappa_p': 1e-4, 'rad_vet/closure_w_c0': 0.2,
              'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
     for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy),
-                    ('sp', 'sp_cone', dict(thin, **{'rad_vet/kappa_p': 1e-4})),
-                    ('sp', 'lay_cone', dict(thin, **lay)),
+                    ('sp', 'sp_cone', dict(thin, **cthin)),
+                    ('sp', 'lay_cone', dict(thin, **dict(lay, **cthin))),
                     ('cs', 'cs_cone', dict(heavy, **dict(thin, **cthin)))):
         d = c.run('shell_%s.athinput' % g, n, dict(k, **o))
         out.update({n + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
