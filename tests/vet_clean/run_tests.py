@@ -917,6 +917,90 @@ def t_advect_face_mhd(c):
     return out
 
 
+HYD_RS = ('llf', 'hlle', 'hllc', 'lhllc', 'roe', 'ausmpup')
+
+
+def t_advect_face_all(c):
+    """advect_face = hydro on every setup (Claude Opus 5.5 for Jing-Ze Ma).
+    rs: advect_face's unstable box with each non-relativistic hydro Riemann solver, the
+    key against mean: v_in_<rs> (linear theory 1.29e3 cm/s; HLLC 1.29e3, mean 0.96e3).
+    contact: layer_face's gas without layers, rho = 1 + sin(x2)/2 at uniform p and E,
+    v_1 = 0 (static) or 1e-4 (1 + sin(x2)/2) (shear), 6 cycles: max |E/E_0 - 1| (dE_<rs>,
+    dE_shear_<rs>): no velocity across the x2 faces, so none for E (an HLL flux's density
+    diffusion over the donor's density: a slip ~ c_s drho/rho, 1e-6 and more).
+    integ: the box with each other integrator against rk3 (dv_<int>: |v_in/v_in(rk3) - 1|;
+    wrong stage weights of the slip move it by up to 30 %, the key's own size).
+    order: advect_pulse's moving pulse against the one at rest (L1) at 128, 256 and 512
+    cells, hllc and hlle: its order.
+    cs: advect_face_cs's turning gas without the shared seam flux (reconstruct ppm4: the
+    seam flux is the panels' mean) and with HLLE: seam, inside.
+    pol: the full spherical-polar shell (poles) with HLLE: energy, mass and L_z drifts; 4
+    ranks and restart (4 + 4) bitwise to 1 rank; no CLEAN WARNING."""
+    key, mean = {'rad_vet/advect_face': 'hydro'}, {'rad_vet/advect_face': 'mean'}
+    bx = 'rh_thick.athinput'
+    ct = {'mesh/nx1': 32, 'meshblock/nx1': 32, 'mesh/nx2': 16, 'meshblock/nx2': 16,
+          'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/nlim': 6,
+          'time/tlim': 100.0,
+          'hydro/gamma': 4.0/3.0, 'hydro/reconstruct': 'plm',
+          'rad_vet/gas_feedback': 'true', 'rad_vet/kappa_s': 1e10,
+          'rad_vet/e_floor': 1e-40, 'rad_vet/newton_tol': 1e-13,
+          'rad_vet/solver_tol': 1e-13,
+          'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14, 'problem/gas_lat': 0.5,
+          'problem/gas_eint': 1e-8, **key}
+    integ = ('rk1', 'rk3', 'rk4', 'imex2', 'imex2+', 'imex3')
+    sp = [(bx, 'box_' + r, dict(key, **{'hydro/rsolver': r}), {}) for r in HYD_RS]
+    sp += [(bx, 'box_mean_' + r, dict(mean, **{'hydro/rsolver': r}), {}) for r in HYD_RS]
+    sp += [('rad_diffusion.athinput', 'ct%s_%s' % (t, r), dict(ct, **{
+        'hydro/rsolver': r, 'problem/gas_vx': v}), {}) for r in HYD_RS
+        for t, v in (('', 0.0), ('_shear', 1e-4))]
+    sp += [(bx, 'int_' + i, dict(key, **{'time/integrator': i}), {}) for i in integ]
+    sp += [(bx, 'int_mean_rk3', dict(mean, **{'time/integrator': 'rk3'}), {})]
+    d = dict(zip([q[1] for q in sp], c.runs(sp)))
+    out = {}
+    for r in HYD_RS:
+        vm = box_wave(d['box_mean_' + r], 'hydro_w')['v_in']
+        out['v_in_' + r] = box_wave(d['box_' + r], 'hydro_w')['v_in']
+        out['v_ratio_' + r] = out['v_in_' + r]/vm
+        for t in ('', '_shear'):
+            e = [vett.read_blocks(q) for q in vett.bins(d['ct%s_%s' % (t, r)], 'vet')]
+            out['dE%s_%s' % (t, r)] = max(float(np.abs(b[1]['vet_e']/a[1]['vet_e'] -
+                                                       1.0).max()) for a, b in
+                                          zip(e[0], e[-1]))
+    v3 = box_wave(d['int_rk3'], 'hydro_w')['v_in']
+    for i in integ:
+        out['dv_' + i] = abs(box_wave(d['int_' + i], 'hydro_w')['v_in']/v3 - 1.0)
+    out['dv_mean'] = abs(box_wave(d['int_mean_rk3'], 'hydro_w')['v_in']/v3 - 1.0)
+    for r in ('hllc', 'hlle'):
+        L = []
+        for n in (128, 256, 512):
+            sub = copy.copy(c)
+            sub.dir = os.path.join(c.dir, 'pulse_%s_%d' % (r, n))
+            os.makedirs(sub.dir, exist_ok=True)
+            sub.keys = dict(c.keys, **key, **{'hydro/rsolver': r, 'mesh/nx1': n,
+                                               'meshblock/nx1': n})
+            L.append(t_advect_pulse(sub)['L1'][-1])
+        out['L1_' + r] = L
+        out['order_' + r] = float(np.log2(L[-2]/L[-1]))
+    cs = 'shell_cs.athinput'
+    _, out['seam_ppm'], out['inside_ppm'] = cs_turn(c, cs, 'turn_ppm', dict(key, **{
+        'hydro/reconstruct': 'ppm4'}))
+    _, out['seam_hlle'], out['inside_hlle'] = cs_turn(c, cs, 'turn_hlle', dict(key, **{
+        'hydro/rsolver': 'hlle'}))
+    pol = {'mesh/x2min': 0.0, 'mesh/x2max': np.pi, 'mesh/ix2_bc': 'polar',
+           'mesh/ox2_bc': 'polar', 'mesh/use_polar_boundary': 'true',
+           'mesh/x3max': 2.0*np.pi, 'mesh/nx2': 16, 'mesh/nx3': 32, 'meshblock/nx2': 8,
+           'meshblock/nx3': 8, 'time/nlim': 8, 'hydro/rsolver': 'hlle', **key}
+    p = c.runs([('shell_sp.athinput', 'pol', pol, {}),
+                ('shell_sp.athinput', 'pol4', pol, {'ranks': 4})])
+    out.update({k + '_pol': v for k, v in am_budget(p[0], 'sp').items() if k != 'dLz_gr'})
+    out['maxdiff_ranks'] = vett.compare_dirs(p[0], p[1])[1]
+    sub = copy.copy(c)
+    sub.dir = os.path.join(c.dir, 'pol_rst')
+    os.makedirs(sub.dir, exist_ok=True)
+    out['maxdiff_restart'] = restart_pair(sub, 'shell_sp.athinput', 8, 4, pol)['maxdiff']
+    out['warnings'] = warn(*d.values(), *p)
+    return out
+
 def t_x1_force(c):
     """a static scattering column, rho ~ exp(-x1/H), dr = H, steady flux F, one cycle: an
     opaque cell takes the momentum rho kappa F/c dt, so v = kappa F/c dt.
@@ -4131,6 +4215,7 @@ TESTS = [  # name, function, in --quick
     ('advect_face_cs', t_advect_face_cs, False),
     ('x1_step', t_x1_step, False),
     ('advect_face_mhd', t_advect_face_mhd, False),
+    ('advect_face_all', t_advect_face_all, False),
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
     ('lat_dark', t_lat_dark, False),
