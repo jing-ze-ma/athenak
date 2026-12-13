@@ -417,6 +417,7 @@ void RadiationVet::ScCsOvTable() {
   // lattice 4x finer (a blend of two tables costs the moments' order ~.3)
   T.sw = cln_foot_surf;
   T.hsf = T.sw ? 0.25 : 1.0;
+  T.sq = T.sw ? cln_foot_sphere : 0;
   // (several MeshBlocks along x1: the radii of every level, each block's rows its own,
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable;
   // a layered mesh: one shell per row lf, a table per 2:1 interface, Layers, whose
@@ -484,6 +485,7 @@ void RadiationVet::ScCsOvTable() {
   for (int p = 0; p < 2; ++p) {
     tab[p].Tables(ka, la);
     tab[p].sw = T.sw;
+    tab[p].sq = T.sq;
   }
   std::vector<ScOvShell> gs(nlf);
   for (int d = 0; d < n; ++d) {

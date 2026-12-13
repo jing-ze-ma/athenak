@@ -137,6 +137,7 @@ struct ScOvBuild {
   double worst = 0.0;         // a reader's |cover - 1| before its scaling
   bool sw = false;            // + the entries' reader-surface moments (OvRow::Over)
   int wc = 3;                 // the weights per entry: 3, 7 with sw
+  int sq = 0;                 // with sw: the mixed rows by OvRow::Sphere, sq x sq
   int longest = 0;            // entries of a row
   int64_t ne = 0, rows = 0, fine = 0;   // entries; rows; those made with ScDd
   // (public: nvcc's lambdas)

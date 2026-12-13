@@ -125,6 +125,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     // (default on the cubed sphere only: on sp it is not yet decomposition-independent,
     // ray_foot poles 1 | 4 ranks 1e-4)
     cln_foot_surf = pin->GetOrAddBoolean("rad_vet","mixed_foot_surface",cs_geom);
+    cln_foot_sphere = pin->GetOrAddInteger("rad_vet","mixed_foot_sphere",0);
   }
   if (cs_geom) {
     CubedInit();

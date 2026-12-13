@@ -149,6 +149,132 @@ double OvSurf(const ScOvShell &g, const int a, const double rc) {
   return (fabs(cz) > 0.0) ? sqrt(cx*cx + cy*cy + cz*cz)/fabs(cz) : 1.0;
 }
 
+// mixed_foot_sphere: the true-sphere quadrature of a mixed row.  Corner i of g lifted
+// onto the unit sphere, on the side s (+1 facing the direction, -1 away)
+KOKKOS_INLINE_FUNCTION
+void OvLift(const ScOvShell &g, const int i, const double s, double X[3]) {
+  X[0] = g.P(i,0) + g.P(i,2);
+  X[1] = g.P(i,1) + g.P(i,3);
+  X[2] = s*sqrt(fmax(1.0 - X[0]*X[0] - X[1]*X[1], 0.0));
+}
+
+KOKKOS_INLINE_FUNCTION
+double OvDet(const double a[3], const double b[3], const double c[3]) {
+  return a[0]*(b[1]*c[2] - b[2]*c[1]) + a[1]*(b[2]*c[0] - b[0]*c[2]) +
+         a[2]*(b[0]*c[1] - b[1]*c[0]);
+}
+
+// the unit vector Q in cell u of g (side s): inside a piece bounded by the great circles
+// through its corners (the cells' edges on the sphere, not their planar facets)
+KOKKOS_INLINE_FUNCTION
+bool OvInSph(const ScOvShell &g, const int u, const double s, const double Q[3]) {
+  for (int f = g.ps(u); f < g.ps(u+1); ++f) {
+    double C[4][3];
+    for (int e = 0; e < 4; ++e) {OvLift(g, g.pc(f,e), s, C[e]);}
+    // (the orientation: the corners' fan about corner 0)
+    const double o = OvDet(C[0], C[1], C[2]) + OvDet(C[0], C[2], C[3]);
+    if (o == 0.0) {continue;}
+    bool in = true;
+    for (int e = 0; e < 4 && in; ++e) {
+      if (g.pc(f,e) == g.pc(f,(e+1)%4)) {continue;}
+      in = (OvDet(C[e], C[(e+1)%4], Q)*o >= -1.0e-15);
+    }
+    if (in) {return true;}
+  }
+  return false;
+}
+
+// the index offsets (from the node, corners at +-1/2, labelled by the signs of the
+// cell's map g.fr) of the unit vector Q in cell u of g (side s): the cell's corners and Q
+// projected onto the plane tangent at the cell's centre (great circles stay straight),
+// bilinear in the corners there (an affine map of three if the cell has no four);
+// false: the cell has no map (no slopes)
+KOKKOS_INLINE_FUNCTION
+bool OvSphIndex(const ScOvShell &g, const int u, const double s, const double Q[3],
+                double &oi, double &oj) {
+  oi = oj = 0.0;
+  if (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0) {return false;}
+  const int c0 = g.pc(g.ps(u),0);
+  const double cx = g.P(c0,0) + g.S(u,1), cy = g.P(c0,1) + g.S(u,2);
+  int id[4] = {-1, -1, -1, -1}, nd = 0;   // (distinct corners by label (I, J) -> 2 I + J)
+  double C[4][3], I[4], J[4];
+  int nc = 0;
+  for (int f = g.ps(u); f < g.ps(u+1) && nc < 4; ++f) {
+    for (int e = 0; e < 4 && nc < 4; ++e) {
+      const int c = g.pc(f,e);
+      bool dup = false;
+      for (int d = 0; d < nc; ++d) {dup = dup || (id[d] == c);}
+      if (dup) {continue;}
+      id[nc] = c;
+      OvLift(g, c, s, C[nc]);
+      const double dx = g.P(c,0) - cx, dy = g.P(c,1) - cy;
+      I[nc] = (g.fr(u,0)*dx + g.fr(u,1)*dy >= 0.0) ? 0.5 : -0.5;
+      J[nc] = (g.fr(u,2)*dx + g.fr(u,3)*dy >= 0.0) ? 0.5 : -0.5;
+      ++nc;
+    }
+  }
+  if (nc < 3) {return false;}
+  double m[3] = {0.0, 0.0, 0.0};
+  for (int d = 0; d < nc; ++d) {
+    for (int e = 0; e < 3; ++e) {m[e] += C[d][e];}
+  }
+  const double mn = sqrt(m[0]*m[0] + m[1]*m[1] + m[2]*m[2]);
+  if (!(mn > 0.0)) {return false;}
+  for (int e = 0; e < 3; ++e) {m[e] /= mn;}
+  // (a tangent basis at m)
+  double a[3] = {fabs(m[0]) < 0.9 ? 1.0 : 0.0, fabs(m[0]) < 0.9 ? 0.0 : 1.0, 0.0};
+  const double am = a[0]*m[0] + a[1]*m[1];
+  for (int e = 0; e < 3; ++e) {a[e] -= am*m[e];}
+  const double an = sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+  for (int e = 0; e < 3; ++e) {a[e] /= an;}
+  const double b[3] = {m[1]*a[2] - m[2]*a[1], m[2]*a[0] - m[0]*a[2],
+                       m[0]*a[1] - m[1]*a[0]};
+  auto pr = [&](const double V[3], double &x, double &y) {
+    const double h = V[0]*m[0] + V[1]*m[1] + V[2]*m[2];
+    x = (V[0]*a[0] + V[1]*a[1] + V[2]*a[2])/h;
+    y = (V[0]*b[0] + V[1]*b[1] + V[2]*b[2])/h;
+  };
+  if (Q[0]*m[0] + Q[1]*m[1] + Q[2]*m[2] <= 0.0) {return false;}
+  double X[4], Y[4], qx, qy;
+  for (int d = 0; d < nc; ++d) {pr(C[d], X[d], Y[d]);}
+  pr(Q, qx, qy);
+  int lab[4] = {-1, -1, -1, -1};   // (corner of label 2 (I + 1/2) + (J + 1/2))
+  for (int d = 0; d < nc; ++d) {
+    const int l = 2*static_cast<int>(I[d] + 0.5) + static_cast<int>(J[d] + 0.5);
+    if (lab[l] < 0) {lab[l] = d; ++nd;}
+  }
+  if (nc == 4 && nd == 4) {   // bilinear: p(i, j), i, j in [-1/2, 1/2], Newton
+    const double x00 = X[lab[0]], x01 = X[lab[1]], x10 = X[lab[2]], x11 = X[lab[3]];
+    const double y00 = Y[lab[0]], y01 = Y[lab[1]], y10 = Y[lab[2]], y11 = Y[lab[3]];
+    double i = 0.0, j = 0.0;
+    for (int it = 0; it < 8; ++it) {
+      const double s0 = 0.5 - i, s1 = 0.5 + i, t0 = 0.5 - j, t1 = 0.5 + j;
+      const double fx = s0*t0*x00 + s0*t1*x01 + s1*t0*x10 + s1*t1*x11 - qx;
+      const double fy = s0*t0*y00 + s0*t1*y01 + s1*t0*y10 + s1*t1*y11 - qy;
+      const double xi = t0*(x10 - x00) + t1*(x11 - x01);
+      const double yi = t0*(y10 - y00) + t1*(y11 - y01);
+      const double xj = s0*(x01 - x00) + s1*(x11 - x10);
+      const double yj = s0*(y01 - y00) + s1*(y11 - y10);
+      const double D = xi*yj - xj*yi;
+      if (!(fabs(D) > 0.0)) {return false;}
+      i -= (fx*yj - fy*xj)/D;
+      j -= (xi*fy - yi*fx)/D;
+    }
+    oi = i;
+    oj = j;
+    return (fabs(i) < 4.0 && fabs(j) < 4.0);
+  }
+  // (affine through the first three corners)
+  const double a1 = X[1] - X[0], b1 = Y[1] - Y[0], a2 = X[2] - X[0], b2 = Y[2] - Y[0];
+  const double D = a1*b2 - a2*b1;
+  if (!(fabs(D) > 1.0e-14*(a1*a1 + b1*b1 + a2*a2 + b2*b2))) {return false;}
+  const double dx = qx - X[0], dy = qy - Y[0];
+  const double u1 = (dx*b2 - dy*a2)/D, u2 = (a1*dy - b1*dx)/D;
+  oi = I[0] + u1*(I[1] - I[0]) + u2*(I[2] - I[0]);
+  oj = J[0] + u1*(J[1] - J[0]) + u2*(J[2] - J[0]);
+  return true;
+}
+
 // q cut by the piece c
 template <class T>
 KOKKOS_INLINE_FUNCTION
@@ -252,6 +378,7 @@ struct OvRow {
   bool full = false, edge = false;   // too many entries; a cell for ScDd
   T sum = T(0.0);
   bool sw = false;   // + the entries' reader-surface moments, W(k,3..6)
+  int sq = 0;        // mixed_foot_sphere: the samples per reader edge (Sphere)
 
   KOKKOS_INLINE_FUNCTION
   void Put(const int k, const int u, const Real a, const Real x, const Real y,
@@ -365,6 +492,105 @@ struct OvRow {
     }
   }
 
+  // mixed_foot_sphere (sq > 0, a mixed row of the outward pass): the entries' surface
+  // moments W(k,3..6) by quadrature on the true spheres.  The reader cell c of gc (radius
+  // rc) sampled sq x sq per piece (bilinear in its corners on the sphere, the surface
+  // element as weight), each point carried along -n onto the donor sphere ru (direct) or
+  // across its own shell (turned), its donor found by the cell edges' great circles among
+  // the row's entries (else the nearest of its kind), its index offsets by OvSphIndex,
+  // its chord exact.  A: the reader's perp area (the scale of W(k,3), as Over's)
+  KOKKOS_INLINE_FUNCTION
+  void Sphere(const ScOvShell &gc, const ScOvShell &gu, const int c, const double rc,
+              const double ru, const double A) const {
+    bool h0 = false, h1 = false;
+    for (int k = row; k < row + n; ++k) {
+      h0 = h0 || (U(k) % 2 == 0);
+      h1 = h1 || (U(k) % 2 == 1);
+    }
+    if (!(h0 && h1) || !(A > 0.0)) {return;}
+    for (int k = row; k < row + n; ++k) {
+      for (int e = 3; e < 7; ++e) {W(k,e) = 0.0;}
+    }
+    const double ds = 1.0/sq;
+    for (int a = gc.ps(c); a < gc.ps(c+1); ++a) {
+      double C[4][3];
+      for (int e = 0; e < 4; ++e) {OvLift(gc, gc.pc(a,e), 1.0, C[e]);}
+      for (int is = 0; is < sq; ++is) {
+        for (int js = 0; js < sq; ++js) {
+          const double s = (is + 0.5)*ds, t = (js + 0.5)*ds;
+          double B[3], Bs[3], Bt[3];
+          for (int e = 0; e < 3; ++e) {
+            B[e] = (1.0 - s)*(1.0 - t)*C[0][e] + s*(1.0 - t)*C[1][e] + s*t*C[2][e] +
+                   (1.0 - s)*t*C[3][e];
+            Bs[e] = (1.0 - t)*(C[1][e] - C[0][e]) + t*(C[2][e] - C[3][e]);
+            Bt[e] = (1.0 - s)*(C[3][e] - C[0][e]) + s*(C[2][e] - C[1][e]);
+          }
+          const double bn = sqrt(B[0]*B[0] + B[1]*B[1] + B[2]*B[2]);
+          if (!(bn > 0.0)) {continue;}
+          double X[3];
+          for (int e = 0; e < 3; ++e) {X[e] = B[e]/bn;}
+          const double xs = X[0]*Bs[0] + X[1]*Bs[1] + X[2]*Bs[2];
+          const double xt = X[0]*Bt[0] + X[1]*Bt[1] + X[2]*Bt[2];
+          double Ts[3], Tt[3];
+          for (int e = 0; e < 3; ++e) {
+            Ts[e] = Bs[e] - xs*X[e];
+            Tt[e] = Bt[e] - xt*X[e];
+          }
+          const double cx = Ts[1]*Tt[2] - Ts[2]*Tt[1], cy = Ts[2]*Tt[0] - Ts[0]*Tt[2],
+                       cz = Ts[0]*Tt[1] - Ts[1]*Tt[0];
+          const double w = sqrt(cx*cx + cy*cy + cz*cz)/(bn*bn)*rc*rc*ds*ds;
+          if (!(w > 0.0) || X[2] <= 0.0) {continue;}
+          const double px = rc*X[0], py = rc*X[1], p2 = px*px + py*py, zr = rc*X[2];
+          const int ty = (p2 < ru*ru) ? 0 : 1;
+          const double rq = ty ? rc : ru;
+          const double Q[3] = {px/rq, py/rq,
+                               ty ? -zr/rc : sqrt(fmax(ru*ru - p2, 0.0))/ru};
+          const double L = ty ? 2.0*zr : zr - sqrt(fmax(ru*ru - p2, 0.0));
+          const ScOvShell &g = ty ? gc : gu;
+          const double sd = ty ? -1.0 : 1.0;
+          int hit = -1;
+          double best = 1.0e300;
+          for (int k = row; k < row + n && hit < 0; ++k) {
+            if (U(k) % 2 != ty) {continue;}
+            if (OvInSph(g, static_cast<int>(U(k)/2), sd, Q)) {hit = k;}
+          }
+          // (outside every entry's cell: the nearest centroid of its kind)
+          if (hit < 0) {
+            int nb = -1;
+            for (int k = row; k < row + n; ++k) {
+              if (U(k) % 2 != ty) {continue;}
+              const int u = static_cast<int>(U(k)/2), q0 = g.pc(g.ps(u),0);
+              double M[3] = {g.P(q0,0) + g.S(u,1), g.P(q0,1) + g.S(u,2), 0.0};
+              M[2] = sd*sqrt(fmax(1.0 - M[0]*M[0] - M[1]*M[1], 0.0));
+              const double d2 = (M[0] - Q[0])*(M[0] - Q[0]) +
+                                (M[1] - Q[1])*(M[1] - Q[1]) +
+                                (M[2] - Q[2])*(M[2] - Q[2]);
+              if (d2 < best) {
+                best = d2;
+                nb = k;
+              }
+            }
+            hit = nb;
+          }
+          if (hit < 0) {continue;}
+          double oi, oj;
+          OvSphIndex(g, static_cast<int>(U(hit)/2), sd, Q, oi, oj);
+          W(hit,3) += w;
+          W(hit,4) += w*oi;
+          W(hit,5) += w*oj;
+          W(hit,6) += w*L;
+        }
+      }
+    }
+    for (int k = row; k < row + n; ++k) {
+      const double a = W(k,3);
+      W(k,4) = (a > 0.0) ? W(k,4)/a : 0.0;
+      W(k,5) = (a > 0.0) ? W(k,5)/a : 0.0;
+      W(k,6) = (a > 0.0) ? W(k,6)/a : 0.0;
+      W(k,3) = a/A;
+    }
+  }
+
   // reader c of pass p at the ratio l; false: to be made with ScDd
   KOKKOS_INLINE_FUNCTION
   bool Make(const ScOvShell &gc, const ScOvShell &gu, const int c, const int p,
@@ -397,6 +623,7 @@ struct OvRow {
       const bool rest = (OvD(T(1.0) - sum) > (dbl ? 1.0e-14 : 1.0e-26));
       if (rest || dbl) {Over(gc, gc, gu, c, rc, 0, rc, ru, 1, m.a, n, !rest);}
     }
+    if (sw && sq > 0 && p == 1 && !edge && !full) {Sphere(gc, gu, c, rc, ru, OvD(m.a));}
     return !dbl || full || (!edge && fabs(OvD(sum) - 1.0) <= COVER);
   }
 };
@@ -536,6 +763,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
   const auto wo_ = wo;
   const double rim_ = rim;
   const bool sw_ = sw;
+  const int sq_ = sq;
   const auto lm_ = lm;
   // ct: a row's entries, or -1: to be made with ScDd, -2: too long, -3: a donor is not at
   // hand
@@ -547,6 +775,7 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
     if (c < 0 || gc.br(c) != p) {return;}
     OvRow<double> r{uo_, wo_, y*me, me};
     r.sw = sw_;
+    r.sq = sq_;
     ct_(y) = r.Make(gc, gu, c, p, lm_(x/nr), rim_) ?
              OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v) : -1;
   }, Kokkos::Max<Real>(c1));
@@ -563,6 +792,8 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
       const int y = ls_(l), x = x0 + y;
       OvRow<ScDd> r{uo_, wo_, y*me, me};
       r.sw = sw_;
+      r.sq = sq_;
+    r.sq = sq_;
       r.Make(gc, gu, rd(x % nr), p, lm_(x/nr), rim_);
       ct_(y) = OvKeep(r, mu, mc, nx_, n_, d, rim_ == 0.0, v);
     }, Kokkos::Max<Real>(c2));

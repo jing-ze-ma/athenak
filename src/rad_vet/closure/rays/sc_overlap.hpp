@@ -261,6 +261,7 @@ struct ScOverlap {
   bool lat = false;                       // the ratios: a lattice, not the shells' own
   double hsf = 1.0;                       // the lattice's step times this
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
+  int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
   std::vector<char> use;                  // (level along x1, table): read by a shell
   DvceArray3D<int> na[2];                 // ScOvK's
   DvceArray3D<Real> cf[2];
