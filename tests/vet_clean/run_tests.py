@@ -983,7 +983,7 @@ def t_advect_face_all(c):
         out['order_' + r] = float(np.log2(L[-2]/L[-1]))
     cs = 'shell_cs.athinput'
     _, out['seam_ppm'], out['inside_ppm'] = cs_turn(c, cs, 'turn_ppm', dict(key, **{
-        'hydro/reconstruct': 'ppm4'}))
+        'hydro/reconstruct': 'ppm4', 'mesh/nghost': 4}))
     _, out['seam_hlle'], out['inside_hlle'] = cs_turn(c, cs, 'turn_hlle', dict(key, **{
         'hydro/rsolver': 'hlle'}))
     pol = {'mesh/x2min': 0.0, 'mesh/x2max': np.pi, 'mesh/ix2_bc': 'polar',
