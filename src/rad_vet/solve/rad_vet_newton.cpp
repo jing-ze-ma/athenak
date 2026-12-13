@@ -880,6 +880,18 @@ void RadiationVet::PassUpdate(SolvePass &p) {
 bool RadiationVet::PassSettled(SolvePass &p) {
   p.dnl0 = (p.n + 1 == p.nmax) ? p.dnl : -1.0;
   p.dnl = fmax(p.de, p.dv);
+  // a change that is not finite (a diverged iterate) settles at no later pass: the solve
+  // ends here unconverged, printed and counted (the stage then takes its BE redo)
+  if (!std::isfinite(p.dnl)) {
+    cln_nnfin += 1.0;
+    if (global_variable::my_rank == 0) {
+      std::printf("CLEAN WARNING cycle %d t2s %d pass %d: the pass change is not finite, "
+                  "the solve stops unconverged (%.0f so far)\n", pmy_pack->pmesh->ncycle,
+                  t2_solve, p.n, cln_nnfin);
+    }
+    if (p.nit >= 0) p.nit = -1;
+    return true;
+  }
   // a stalled solve (pass + 1 >= 6, the minimum over the last 4 passes >= 1/2 the one
   // before, up at least twice in the window) drops the gas Newton slope for its
   // remaining passes: the gas T takes the bracketed root of its row, a contraction

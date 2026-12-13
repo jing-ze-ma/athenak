@@ -916,6 +916,7 @@ class RadiationVet {
   std::array<uint32_t, 5> HaloKey(const std::vector<GSeg<T>> &sg);
   SolveHaloList::Mask &HaloMask(const std::array<uint32_t, 5> &key);
   Real cln_nfail = 0.0, cln_nneg = 0.0;
+  Real cln_nnfin = 0.0;   // solves ended at a non-finite pass change
 
   bool vray_ready{};            // VetRayInit has run
   bool vscat = false;   // vet_scatter: the electron-scattering opacity split (VET_OP_S)
