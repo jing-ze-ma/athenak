@@ -1,0 +1,3 @@
+/resnick/scratch/jingze/fsarm_1212/A5: vet_e cycles 5001..5018 (18)
+windows: 5002-5009:0/8(max 0.118) 5010-5017:0/1(max 0.091)
+total < 160: 0, >= 160: 9
