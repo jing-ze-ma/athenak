@@ -1908,17 +1908,18 @@ WB_LVL = {'hydro/wellbalance_static': 'false',
           'output2/dt': 1e30, 'output2/variable': 'hydro_w'}
 
 
-def t_wb(c, deck, rot, lvl, tlim):
+def t_wb(c, deck, rot, lvl, tlim, top=None):
     """max v / c_s of the envelope with the fixed set and with the rotating one; lvl:
-    wb_level's envelope (WB_LVL) to tlim on 4 ranks, and 20 cycles: 1 vs 4 ranks, 10 + a
-    restart and a forced dt_retry at cycle 4 against straight (maxdiff, bitwise)"""
+    wb_level's envelope (WB_LVL) to tlim on 4 ranks (top: that run's own keys), and 20
+    cycles: 1 vs 4 ranks, 10 + a restart and a forced dt_retry at cycle 4 against straight
+    (maxdiff, bitwise)"""
     out = {}
     for tag, o in (('', None), ('_rot', rot)):
         d = c.run(deck, 'run' + tag, o)
         v = hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max')
         out['vmax_over_cs' + tag] = float(v.max())
     o = dict(WB_LVL, **lvl)
-    d = c.run(deck, 'lvl', dict(o, **{'time/tlim': tlim}), ranks=4)
+    d = c.run(deck, 'lvl', dict(o, **dict(top or {}, **{'time/tlim': tlim})), ranks=4)
     out['lvl_vmax_over_cs'] = float(hst_col(os.path.join(d, 'rh.user.hst'),
                                             'vcs_max').max())
     o.update({'time/nlim': 20, 'time/dt_retry': 'true'})
@@ -1964,7 +1965,11 @@ def t_wb_ext(c):
 
 
 def t_wb_cs(c):
-    return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5)
+    # (lvl at 16 cells per panel edge: the overlap foot reads a footprint average, which
+    # differs from a point value at O(h^2) by the cells' second moments, largest at the
+    # cube corners; at 8 that alone exceeds the bound (USER 12-13))
+    n16 = {'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}
+    return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5, n16)
 
 
 def t_mhd_wb(c):
