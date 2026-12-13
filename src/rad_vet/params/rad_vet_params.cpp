@@ -608,9 +608,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // intensity array)
     cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",
                                      fix("ring_fuse", "true", "false"));
-    // face_xdonor_freeze (0 off): from this pass on the xdonor cross flux C is held
+    // face_xdonor_freeze (0 off, the default since 12-13: t9 bitwise 0 | 4, bsg as
+    // stable, and the held C fixed the converged state): from this pass on the xdonor
+    // cross flux C is held
     // (no donor/cap flip between passes)
-    cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",4);
+    cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",0);
     if (cln_xdfz == 1) {   // (pass 1's ray build overwrites the held C: its slots lie
                            // over the intensities, MemArenaBind)
       RadVetFatal("<rad_vet>/face_xdonor_freeze = 1: use 0 (off) or >= 2");
