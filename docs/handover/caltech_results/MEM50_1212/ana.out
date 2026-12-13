@@ -1,0 +1,44 @@
+== t9
+T0a  median s/cycle 10-39 3.3015 | peak MiB [109189, 108867, 108867, 109189] | steady (median 2nd half) [98729, 98407, 98407, 98729] | CW 1 DT_RETRY 0 | hst vs T0a: n/a
+L2   median s/cycle 10-39 3.2812 | peak MiB [106481, 106159, 106159, 106481] | steady (median 2nd half) [96021, 95699, 95699, 96021] | CW 1 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+L1   median s/cycle 10-39 3.4890 | peak MiB [96045, 95723, 95723, 96045] | steady (median 2nd half) [96045, 95723, 95723, 96045] | CW 1 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+L1h  median s/cycle 10-39 3.5642 | peak MiB [91079, 90757, 90757, 91079] | steady (median 2nd half) [91079, 90757, 90757, 91079] | CW 1 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+T0b  median s/cycle 10-39 3.2923 | peak MiB [109189, 108867, 108867, 109189] | steady (median 2nd half) [98729, 98407, 98407, 98729] | CW 1 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+  T0a mem_arena/hrflux lines (14):
+    <rad_vet> mem_arena: 18.6034 GB of solver and hydro scratch over the intensities
+    ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_hrrg 0.402653 GB over the intensities (own allocation)
+    <rad_vet> mem_arena: intensities 1.748159e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+  L1 mem_arena/hrflux lines (23):
+    ### NOTE: parameter 'hrflux_rays_td_inplace' in block 'rad_vet' is absent from the input: added from the command line (= true)
+    <rad_vet> mem_arena: 18.6034 GB of solver and hydro scratch over the intensities
+    <rad_vet> mem_arena: intensities 1.748159e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+    ### NOTE: mem_arena: no room for cln_ekdp 4.464580e-01 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_ekdp 0.446458 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_ekdp 0.446458 GB over the intensities (own allocation)
+  L1h mem_arena/hrflux lines (23):
+    ### NOTE: parameter 'hrflux_rays_td_inplace' in block 'rad_vet' is absent from the input: added from the command line (= true)
+    <rad_vet> mem_arena: 18.6034 GB of solver and hydro scratch over the intensities
+    <rad_vet> mem_arena: intensities 1.748159e+01 GB in one allocation; solve scratch moved over them (5.059857e+00 GB on rank 0):
+    ### NOTE: mem_arena: no room for cln_ekdp 4.464580e-01 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_ekdp 0.446458 GB over the intensities (own allocation)
+    ### NOTE: mem_arena: no room for cln_ekdp 0.446458 GB over the intensities (own allocation)
+== bsg
+T0a  median s/cycle 10-39 0.7775 | peak MiB [29469, 29469, 29469, 29469] | steady (median 2nd half) [28199, 28199, 28199, 28199] | CW 0 DT_RETRY 0 | hst vs T0a: n/a
+L2   median s/cycle 10-39 0.7791 | peak MiB [28975, 28975, 28975, 28975] | steady (median 2nd half) [27710, 27710, 27710, 27710] | CW 0 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+L1   median s/cycle 10-39 0.7941 | peak MiB [27717, 27717, 27717, 27717] | steady (median 2nd half) [27709, 27709, 27709, 27709] | CW 0 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+L1h  median s/cycle 10-39 0.8112 | peak MiB [26787, 26787, 26787, 26787] | steady (median 2nd half) [26781, 26779, 26779, 26779] | CW 0 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+T0b  median s/cycle 10-39 0.7785 | peak MiB [29469, 29469, 29469, 29469] | steady (median 2nd half) [28205, 28205, 28205, 28205] | CW 0 DT_RETRY 0 | hst vs T0a: user BITWISE hydro BITWISE
+  T0a mem_arena/hrflux lines (2):
+    <rad_vet> mem_arena: 3.21074 GB of solver and hydro scratch over the intensities
+    <rad_vet> mem_arena: intensities 5.160436e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):
+  L1 mem_arena/hrflux lines (3):
+    ### NOTE: parameter 'hrflux_rays_td_inplace' in block 'rad_vet' is absent from the input: added from the command line (= true)
+    <rad_vet> mem_arena: 3.21074 GB of solver and hydro scratch over the intensities
+    <rad_vet> mem_arena: intensities 5.160436e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):
+  L1h mem_arena/hrflux lines (3):
+    ### NOTE: parameter 'hrflux_rays_td_inplace' in block 'rad_vet' is absent from the input: added from the command line (= true)
+    <rad_vet> mem_arena: 3.21074 GB of solver and hydro scratch over the intensities
+    <rad_vet> mem_arena: intensities 5.160436e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):

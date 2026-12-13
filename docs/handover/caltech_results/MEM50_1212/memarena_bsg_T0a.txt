@@ -1,0 +1,2 @@
+<rad_vet> mem_arena: 3.21074 GB of solver and hydro scratch over the intensities
+<rad_vet> mem_arena: intensities 5.160436e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):

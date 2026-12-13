@@ -1,0 +1,3 @@
+### NOTE: parameter 'hrflux_rays_td_inplace' in block 'rad_vet' is absent from the input: added from the command line (= true)
+<rad_vet> mem_arena: 3.21074 GB of solver and hydro scratch over the intensities
+<rad_vet> mem_arena: intensities 5.160436e+00 GB in one allocation; solve scratch moved over them (9.329603e-01 GB on rank 0):
