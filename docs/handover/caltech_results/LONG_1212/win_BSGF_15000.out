@@ -1,0 +1,5 @@
+BSGF window 15000-15064: vet_e files 64, missing [15000]
+edge census at cycle 15001: cells (shells < 160) with E > 9x off a face neighbour: 0 (>= 160: 0); E<=0 cells: 0
+rule (b): 7 windows, flips < 160: 0, >= 160: 0; distinct cells 0 (< 160: 0)
+|s| bins (0.05, 0.1, 0.2, 0.5, 1.0): < 160 [0, 0, 0, 0, 0] max 0.002 | >= 160 [0, 0, 0, 0, 0] max 0.003
+per window: 15002-15009:0/0 15010-15017:0/0 15018-15025:0/0 15026-15033:0/0 15034-15041:0/0 15042-15049:0/0 15050-15057:0/0
