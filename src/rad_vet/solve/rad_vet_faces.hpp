@@ -438,31 +438,93 @@ Real FaceMeanL(const DvceArray2D<Real> &xf, const bool un, const int m, const in
   return un ? (xf(m,p+1) - xf(m,p))/(xf(m,p+1) - xf(m,p-1)) : 0.5;
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn Real CsFaceS
+//! \brief cubed sphere: the closed vector area S (|S| sa) of face s of cell
+//! (k,j,i) along dir: lateral A n; x1 r_f^2 K, K = -(the column's lateral A n)/(r_+^2 -
+//! r_-^2), so sum_f S_f = 0 per cell: the rays' r-face area over r_f^2 (vgd_cfa, from
+//! the mesh's inner face: layout invariant along x1); returns DivW's area A
+
+KOKKOS_INLINE_FUNCTION
+Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+             const int i, const int s, Real sv[3], Real &sa) {
+  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
+  const Real af = (dir == 0) ? x.ae0(m,kf,jf,iff) : x.area[dir](m,kf,jf,iff);
+  sa = 0.0;
+  for (int b = 0; b < 3; ++b) {
+    sv[b] = dir ? af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)
+                : SQR(x.x1f(m,iff))*x.cfa(m,b,k-x.ks,j-x.js);
+    sa += sv[b]*sv[b];
+  }
+  sa = std::sqrt(sa);
+  return af;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real SeamShare
+//! \brief the share (CLG_L, CsSeamShift) of the cells next along the seam, (tk, tj), in
+//! the stress of face (k,j,i): every product at a seam face's centre (0 elsewhere)
+
+KOKKOS_INLINE_FUNCTION
+Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, int &tk, int &tj) {
+  const Real lam = (x.cub && dir > 0) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
+  tk = (dir == 1)*((lam > 0.0) ? 1 : -1);
+  tj = (dir == 2)*((lam > 0.0) ? 1 : -1);
+  return fabs(lam);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real HrLever
+//! \brief spherical polar: the lever of face s in row c (rad_vet_flux.hpp: HrCurv)
+
+KOKKOS_INLINE_FUNCTION
+Real HrLever(const SolveArgs &x, const int dir, const int c, const int m, const int j,
+             const int i, const int s) {
+  if (!x.sph || c == 0 || dir == 2 || (dir == 1 && c == 1)) return 1.0;
+  return (dir == 0) ? x.x1f(m,i+s)/x.x1v(m,i) : x.tg(m,3,j+s)/x.tg(m,2,j);
+}
+
 // (rad_vet_momentum.hpp)
 KOKKOS_INLINE_FUNCTION
 void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
             const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
 
 //----------------------------------------------------------------------------------------
-//! \fn Real FaceDv
-//! \brief n.D.v at face (kf,jf,iff): D of cell (kd,jd,id), v = c beta of cell (kv,jv,iv)
-//! (advect_pressure = cross)
+//! \fn Real FaceStressW, FaceStressSide
+//! \brief HrPi's (1 - w) part, the face stress wl D_L E_L + (1 - wl) D_R E_R:
+//! FaceStressW its weight wl of D E (linear in optical depth, HcTauW; cs lateral 1/2);
+//! FaceStressSide component c of cell (k,j,i)'s D at face along dir: cs (D S)_c/A with
+//! the face's closed vector area S and DivW's area af (CsFaceS), else D_{dir,c}.  The
+//! cross advective flux (FaceCross) takes the same pieces
 
 KOKKOS_INLINE_FUNCTION
-Real FaceDv(const SolveArgs &x, const int dir, const int m, const int kf, const int jf,
-            const int iff, const int kd, const int jd, const int id, const int kv,
-            const int jv, const int iv) {
-  Real d = 0.0;
-  for (int a = 0; a < 3; ++a) {
-    const Real na = x.cub ? x.g.At<CLG_N>(m,3*dir+a,kf,jf,iff) : (a == dir);
-    if (na == 0.0) continue;
-    for (int b = 0; b < 3; ++b) {
-      d += na*x.cs(m,CLN_D11+((a == b) ? a : 2 + a + b),kd,jd,id)*
-           x.w(m,CLW_BT+b,kv,jv,iv);
-    }
+Real FaceStressW(const SolveArgs &x, const int dir, const int m, const int kf,
+                 const int jf, const int iff) {
+  Real wl = 0.5, wr, tg[4];
+  if (dir == 0 || !x.cub) {
+    HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
+    wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
   }
-  return x.c*d;
+  return wl;
 }
+
+KOKKOS_INLINE_FUNCTION
+Real FaceStressSide(const SolveArgs &x, const int dir, const int c, const int m,
+                    const int k, const int j, const int i, const Real sv[3],
+                    const Real af) {
+  if (!x.cub) return x.cs(m,CLN_D11+((dir == c) ? c : 2 + dir + c),k,j,i);
+  Real t = 0.0;
+  for (int b = 0; b < 3; ++b) {
+    t += x.cs(m,CLN_D11+((b == c) ? c : 2 + b + c),k,j,i)*sv[b];
+  }
+  return t/af;
+}
+
+// (rad_vet_momentum.hpp)
+KOKKOS_INLINE_FUNCTION
+void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, Real &cl, Real &cr, Real *own = nullptr);
 
 //----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
@@ -485,25 +547,21 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
     ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
     ul = ur = gl*ul + (1.0 - gl)*ur;
   }
-  // advect_pressure = cross: the pressure part of the flux
-  // wl n.D_L.v_R E_L + wr n.D_R.v_L E_R, wl HrPi's face weight of D E (linear in
-  // optical depth), so that with the gas's force from those face stresses a cell's E
-  // pays only its own P div v; the E part as above (the cells' n.v, advect_face =
-  // hydro: plus the slip, one value)
+  // advect_pressure = cross: the pressure part of the flux cl E_L + cr E_R (FaceCross):
+  // each side's share of HrPi's (1 - w) face stress times the other cell's velocity, so
+  // that with the gas's force from that stress a cell's E pays only its own P div v; the
+  // E part as above (the cells' n.v, advect_face = hydro: plus the slip, one value)
   if (x.apx) {
-    Real wl = 0.5, wr, tg[4];
-    if (dir == 0 || !x.cub) {
-      HcTauW(x, dir, m, k, j, i, wl, wr, tg);
-      wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
-    }
     Real el = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
     Real er = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
     if (x.slp) {
       const Real s = x.slip(m,dir,k,j,i);
       el = er = gl*(el + s) + (1.0 - gl)*(er + s);
     }
-    ul = el + wl/gl*FaceDv(x, dir, m, k, j, i, kl, jl, il, k, j, i);
-    ur = er + (1.0 - wl)/(1.0 - gl)*FaceDv(x, dir, m, k, j, i, k, j, i, kl, jl, il);
+    Real cl, cr;
+    FaceCross(x, dir, m, k, j, i, cl, cr);
+    ul = el + cl/gl;
+    ur = er + cr/(1.0 - gl);
   }
 }
 

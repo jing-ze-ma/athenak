@@ -685,6 +685,96 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
   return x.h*ct*x.w(m,e,k,j,i)*((w < 1.0) ? (q + w*ct + ws)/(q + ct + ws) : 1.0);
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void FaceCross
+//! \brief advect_pressure = cross at the inner face (k,j,i), L its low cell: the P v part
+//! of the advective flux, cl E_L + cr E_R, from HrPi's (1 - w) face stress sigma_L E_L +
+//! sigma_R E_R (FaceStressW, FaceStressSide; cs: the seam's share of the cells next along
+//! it, SeamShare, and the lateral faces' depth drop, HrDrop): cl = sigma_L.u_R, cr =
+//! sigma_R.u_L, u = c beta of a cell in the form its row takes the face's stress (sph:
+//! HrLever; cs: plus CsTorque's lever on its phi part), so that cell L's work less its
+//! transport is sigma_L.(u_L - u_R) E_L, its own side's stress only.  What HrPi takes
+//! from other cells' E (the seam's next cells, CsLat's lateral sums) goes with the side's
+//! E at the iterate's ratio (CLW_EK).  own: sigma_L.u_L, sigma_R.u_R.  Not covered:
+//! face_surface's E* (the face's E as without it), a layered mesh's x1 sub-faces
+
+KOKKOS_INLINE_FUNCTION
+void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i, Real &cl, Real &cr, Real *own) {
+  const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+  const int kl = k - dk, jl = j - dj, il = i - di;
+  Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
+  const Real af = x.cub ? CsFaceS(x, dir, m, kl, jl, il, 1, sv, sa) : 1.0;
+  Real u[2][3];   // (0: R, 1: L, whose high face this is)
+  for (int s = 0; s < 2; ++s) {
+    const int kc = k - s*dk, jc = j - s*dj, ic = i - s*di;
+    for (int c = 0; c < 3; ++c) {
+      u[s][c] = x.c*x.w(m,CLW_BT+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
+    }
+    if (!x.cub) continue;
+    // (CsTorque: (M_f/A - X_c) x Pi_f into F_phi over the arm R)
+    Real qf[3][3];
+    const Real rc = CsFrame(x, m, kc, jc, ic, qf);
+    const Real xc = x.x1v(m,ic)*qf[0][0], yc = x.x1v(m,ic)*qf[0][1];
+    const Real mx = dir ? x.g.At<CLG_M>(m,3*(dir-1),k,j,i)/af : x.x1f(m,i)*sv[0]/sa;
+    const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,k,j,i)/af : x.x1f(m,i)*sv[1]/sa;
+    const Real vp = (qf[2][0]*u[s][0] + qf[2][1]*u[s][1])/rc;
+    u[s][0] -= (my - yc)*vp;
+    u[s][1] += (mx - xc)*vp;
+  }
+  auto dot = [&](const int kc, const int jc, const int ic, const Real *v) {
+    Real d = 0.0;
+    for (int c = 0; c < 3; ++c) {
+      d += FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af)*v[c];
+    }
+    return d;
+  };
+  const Real wl = FaceStressW(x, dir, m, k, j, i), wr = 1.0 - wl;
+  int tk, tj;
+  const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj), l0 = 1.0 - lam;
+  cl = l0*wl*dot(kl, jl, il, u[0]);
+  cr = l0*wr*dot(k, j, i, u[1]);
+  Real ol = own ? l0*wl*dot(kl, jl, il, u[1]) : 0.0;
+  Real orr = own ? l0*wr*dot(k, j, i, u[0]) : 0.0;
+  if (lam > 0.0) {   // (the cells next along the seam, per E of the side)
+    auto rt = [&](const int kc, const int jc, const int ic) {
+      const Real e0 = x.w(m,CLW_EK,kc,jc,ic);
+      return (e0 > 0.0) ? x.w(m,CLW_EK,kc+tk,jc+tj,ic)/e0 : 0.0;
+    };
+    const Real ql = lam*wl*rt(kl, jl, il), qr = lam*wr*rt(k, j, i);
+    cl += ql*dot(kl + tk, jl + tj, il, u[0]);
+    cr += qr*dot(k + tk, j + tj, i, u[1]);
+    if (own) {
+      ol += ql*dot(kl + tk, jl + tj, il, u[1]);
+      orr += qr*dot(k + tk, j + tj, i, u[0]);
+    }
+  }
+  // (cs lateral: HrDrop's (1/2 - wl) d of the depth weights wl, d = n.div(D E) v/a: each
+  // side's normal stress and lateral sum, along S)
+  if (x.cub && dir > 0 && !IsBoundaryFace(x, dir, m, k, j, i)) {
+    Real a, b, tg[4];
+    HcTauW(x, dir, m, k, j, i, a, b, tg);
+    const Real wd = 0.5 - ((tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5);
+    const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+    Real dl = -FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+    Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+    if (!CsSeamFace(x, dir, m, k, j, i)) {
+      const Real el = x.w(m,CLW_EK,kl,jl,il), er = x.w(m,CLW_EK,k,j,i);
+      if (el > 0.0) dl += CsLat(x, dir, m, k, j, i, kl, jl, il)/(fm.a*el);
+      if (er > 0.0) dr += CsLat(x, dir, m, k, j, i, k, j, i)/(fm.a*er);
+    }
+    auto sn = [&](const Real *v) {return (sv[0]*v[0] + sv[1]*v[1] + sv[2]*v[2])/af;};
+    cl += wd*dl*sn(u[0]);
+    cr += wd*dr*sn(u[1]);
+    ol += own ? wd*dl*sn(u[1]) : 0.0;
+    orr += own ? wd*dr*sn(u[0]) : 0.0;
+  }
+  if (own) {
+    own[0] = ol;
+    own[1] = orr;
+  }
+}
+
 }  // namespace radvet
 
 #endif  // RAD_VET_RAD_VET_MOMENTUM_HPP_

@@ -17,28 +17,6 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn Real CsFaceS
-//! \brief cubed sphere: the closed vector area S (|S| sa) of face s of cell
-//! (k,j,i) along dir: lateral A n; x1 r_f^2 K, K = -(the column's lateral A n)/(r_+^2 -
-//! r_-^2), so sum_f S_f = 0 per cell: the rays' r-face area over r_f^2 (vgd_cfa, from
-//! the mesh's inner face: layout invariant along x1); returns DivW's area A
-
-KOKKOS_INLINE_FUNCTION
-Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-             const int i, const int s, Real sv[3], Real &sa) {
-  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
-  const Real af = (dir == 0) ? x.ae0(m,kf,jf,iff) : x.area[dir](m,kf,jf,iff);
-  sa = 0.0;
-  for (int b = 0; b < 3; ++b) {
-    sv[b] = dir ? af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)
-                : SQR(x.x1f(m,iff))*x.cfa(m,b,k-x.ks,j-x.js);
-    sa += sv[b]*sv[b];
-  }
-  sa = std::sqrt(sa);
-  return af;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn bool FluxConeCut
 //! \brief flux_cone: d = (1 - ce/|F|) F, what a flux above ce = c E loses, else 0 (a
 //! flux at ce to round-off is not cut again)
@@ -79,20 +57,6 @@ Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const i
          (x.w(m,CLW_ES,kt,jt,i) - x.w(m,e,kt,jt,i));
   }
   return (0.5 - wl)*d;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real SeamShare
-//! \brief the share (CLG_L, CsSeamShift) of the cells next along the seam, (tk, tj), in
-//! the stress of face (k,j,i): every product at a seam face's centre (0 elsewhere)
-
-KOKKOS_INLINE_FUNCTION
-Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-               const int i, int &tk, int &tj) {
-  const Real lam = (x.cub && dir > 0) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
-  tk = (dir == 1)*((lam > 0.0) ? 1 : -1);
-  tj = (dir == 2)*((lam > 0.0) ? 1 : -1);
-  return fabs(lam);
 }
 
 //----------------------------------------------------------------------------------------
@@ -154,12 +118,8 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     const int q = dir ? CsSlot(x, dir, m, kf, jf, iff, kc, jc, ic, false, sg)/2 : 0;
     return sg*x.cs(m,((pl == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc+tk,jc+tj,ic);
   };
-  auto dns = [&](const int o) {   // (cs: (D S)_c/A)
-    Real t = 0.0;
-    for (int b = 0; b < 3; ++b) {
-      t += x.cs(m,CLN_D11+((b == c) ? c : 2 + b + c),k+o*dk+tk,j+o*dj+tj,i+o*di)*sv[b];
-    }
-    return t/af;
+  auto dns = [&](const int o) {   // (cs: (D S)_c/A, FaceStressSide)
+    return FaceStressSide(x, dir, c, m, k+o*dk+tk, j+o*dj+tj, i+o*di, sv, af);
   };
   auto odd = [&](const int o) {return 0.5*(hk(o, true) - hk(o, false))*sa/af;};
   auto dd = [&](const int o) {
@@ -180,11 +140,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
                                 : x.fc[dir](m,CLF_W,kf,jf,iff);
     // (D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
     // opacity jump keeps a diffusive cell F = -c grad P/chi)
-    Real wl = 0.5, wr, tg[4];
-    if (dir == 0 || !x.cub) {
-      HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
-      wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
-    }
+    const Real wl = FaceStressW(x, dir, m, kf, jf, iff);
     const Real pn = sv[c]/af*drop;
     FaceSurf f;
     if (S && x.fsf) f = fp ? *fp : SurfaceFace(x, dir, m, kf, jf, iff);
@@ -301,20 +257,13 @@ Real CsTorque(const SolveArgs &x, const int dir, const int m, const int k, const
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real HrLever, HrCurv
-//! \brief spherical polar (orthonormal components c): HrLever, the lever of face s
-//! of cell (j,i) along dir in row c over the centre's: the theta and phi rows take the r
-//! faces in the form (1/r^3) d_r(r^3 Pi), the phi row the theta faces in (1/sin^2)
-//! d_th(sin^2 Pi), so L_z telescopes (1 elsewhere).  HrCurv, the rest of the curvature
-//! force, -(P_tt + P_pp)/r (r) and -cot P_pp/r (theta) in the hydro pressure's area
-//! form dA_r/(2V), dA_th/V, so an isotropic uniform E keeps F = 0 (E = work vector e)
-
-KOKKOS_INLINE_FUNCTION
-Real HrLever(const SolveArgs &x, const int dir, const int c, const int m, const int j,
-             const int i, const int s) {
-  if (!x.sph || c == 0 || dir == 2 || (dir == 1 && c == 1)) return 1.0;
-  return (dir == 0) ? x.x1f(m,i+s)/x.x1v(m,i) : x.tg(m,3,j+s)/x.tg(m,2,j);
-}
+//! \fn Real HrCurv
+//! \brief spherical polar (orthonormal components c): with HrLever (rad_vet_faces.hpp),
+//! the lever of face s of cell (j,i) along dir in row c over the centre's (the theta and
+//! phi rows take the r faces in the form (1/r^3) d_r(r^3 Pi), the phi row the theta faces
+//! in (1/sin^2) d_th(sin^2 Pi), so L_z telescopes), the rest of the curvature force,
+//! -(P_tt + P_pp)/r (r) and -cot P_pp/r (theta) in the hydro pressure's area form
+//! dA_r/(2V), dA_th/V, so an isotropic uniform E keeps F = 0 (E = work vector e)
 
 KOKKOS_INLINE_FUNCTION
 Real HrCurv(const SolveArgs &x, const int e, const int c, const int m, const int k,
