@@ -3871,7 +3871,7 @@ def t_mlt_time(c):
 
 
 def t_wb_star(c):
-    """the stars' well-balance mode (wellbalance_dynamic, wb_x1, force_reference = wb_arad,
+    """the stars' well-balance mode (wellbalance_dynamic, wb_x1, force_reference = wb_level,
     fixed GL 7 x 18 rays) on the unseeded BSG column, 20 cycles; largest velocities / c_s.
     prof: the production start (the MESA profile as supplied, point mass); in_vr, r <
     2.4e12: the profile's own residual (0.6 - 0.9 % g: M(r) is 1 % above star_gm, mu), so

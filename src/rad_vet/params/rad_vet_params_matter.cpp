@@ -276,21 +276,18 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     line("kappa_unit", otab.kunit, kexp, "code opacity per cm^2/g");
   }
 
-  // force_reference: wb_arad = an external well-balanced scheme delivers rho*arad_ref to
-  // the gas (SetForceReference, required); clean = the solve's own force of its first
+  // force_reference: wb_level = the dynamic well-balanced hydro holds rho*arad_ref on
+  // Phi's level sets (SetForceReference); clean = the solve's own force of its first
   // coupled solve, the hydro's static well-balanced background
   {std::string fr = pin->GetOrAddString("rad_vet","force_reference","none");
   if (fr.compare("none") == 0) {
     force_ref = VET_FREF_NONE;
-  } else if (fr.compare("wb_arad") == 0) {
-    force_ref = VET_FREF_WB_ARAD;
   } else if (fr.compare("clean") == 0) {
     force_ref = VET_FREF_CLEAN;
-  } else if (fr.compare("wb_arad_md") == 0) {   // (a restart stores its key: named)
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-      << std::endl << "<rad_vet>/force_reference = wb_arad_md is removed: set wb_level "
-      << "(on a restart: rad_vet/force_reference=wb_level on the command line)"
-      << std::endl;
+  } else if (fr.compare(0, 7, "wb_arad") == 0) {   // wb_arad, wb_arad_md: removed
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+              << "<rad_vet>/force_reference = " << fr << " was removed: set wb_level"
+              << std::endl;
     std::exit(EXIT_FAILURE);
   } else if (fr.compare("wb_level") == 0) {   // wb_arad on Phi's level sets
     force_ref = VET_FREF_WB_ARAD;
@@ -301,7 +298,7 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/force_reference = '" << fr << "' is not a valid choice "
-      << "(none | wb_arad | wb_level | clean)"
+      << "(none | wb_level | clean)"
       << std::endl;
     std::exit(EXIT_FAILURE);
   }
