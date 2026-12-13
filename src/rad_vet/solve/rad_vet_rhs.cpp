@@ -147,7 +147,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     const Real t = x.w(m,CLW_T,k,j,i);
     const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
     Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
-    Real eg = 0.0, wq = 0.0;
+    Real eg = 0.0, wq = 0.0, hf = 0.0;
     bool gr = false;
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
@@ -182,6 +182,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       const Real d = uh(m,IDN,k,j,i);
       Real p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, eg, p, chi_rho, chi_t, cv);
+      // the kick's heat dm.dm/(2 rho) (its work less the kinetic gain (p + dm/2).dm/rho):
+      // the gas row's eint target, as the write-back's, so the root's T is the final T
+      for (int n = 0; n < 3; ++n) hf += 0.5*SQR(x.w(m,CLW_DM+n,k,j,i))/d;
+      const Real eih = x.w(m,CLW_EI,k,j,i) + hf;
       // exchange slopes: the tangent at the iterate's T (Newton, quadratic) where the
       // exchange in B, EO + (1 - r) hc kP a T^4 - r (e(T) - eint), is >= 0; else the
       // secant through T_o (the old vector's gas T) and T, exact at T, so the solution is
@@ -190,7 +194,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // cold gas, giving E < 0).
       Real s = 4.0*hckp*arad_*t*t*t, cg = d*cv;
       // a carried deficit eint < 0 takes the chord's T_o at 0
-      const Real ei = fmax(x.w(m,CLW_EI,k,j,i), 0.0), eo = x.w(m,CLW_EO,k,j,i);
+      const Real ei = fmax(eih, 0.0), eo = x.w(m,CLW_EO,k,j,i);
       const bool sec = eg > ei && eo*(cg + s) + cg*hckp*arad_*SQR(SQR(t)) < s*(eg - ei);
       const Real to = sec ? eos.Temperature(d, ei, t) : t;
       if (sec && t - to > 1.0e-6*t) {
@@ -223,7 +227,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // the gas row's residual at the iterate with these sb, share r: a change of sb
       // between passes enters E with 1 - r (taken whole it contracts only ~0.5 per pass
       // in radiation-dominated opaque gas)
-      if (gr) gres = rr*(x.w(m,CLW_EI,k,j,i) + hcke*ek - sb - eg -
+      if (gr) gres = rr*(eih + hcke*ek - sb - eg -
                          hckp*arad_*SQR(SQR(t)));
       // the Doppler part hcke dop E of sb is taken in the Newton step as the
       // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
@@ -261,7 +265,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     const Real sdv = fsf ? 0.0 : SourceDivergence(x, m, k, j, i);
     const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
     x.w(m,CLW_B,k,j,i) = eqr ?
-        x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) - eg - work
+        x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
         + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
         x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
         - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes;

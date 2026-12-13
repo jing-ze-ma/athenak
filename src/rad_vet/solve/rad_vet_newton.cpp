@@ -362,9 +362,12 @@ Real RadiationVet::NewtonUpdate() {
     // (lagged at E_k, T and E drifted apart pass by pass in moving opaque cells)
     if (gfd) w(m,CLW_EP,k,j,i) -= w(m,CLW_JV+1,k,j,i)*(e - e_old);
     const Real hcke = hc*op(m,VET_OP_E,k,j,i);
+    // (the gas also takes the kick's heat dm.dm/(2 rho), as the write-back's root)
+    Real hf = 0.0;
+    for (int c = 0; gfd && c < 3; ++c) hf += 0.5*SQR(w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
     const Real t = tfix ? t_old : ExchangeTemperature(eos, uh(m,IDN,k,j,i),
         hc*op(m,VET_OP_P,k,j,i)*g*arad_,
-        w(m,CLW_EI,k,j,i) + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
+        w(m,CLW_EI,k,j,i) + hf + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
     const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), 1.0e-300);

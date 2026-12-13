@@ -466,7 +466,9 @@ void RadiationVet::WriteBack() {
         const Real sp = x.w(m,CLW_EP,k,j,i);
         const Real lb = x.h*x.c*x.op(m,VET_OP_E,k,j,i);
         if (!prb) {
-          const Real d = uh(m,IDN,k,j,i), e0 = x.w(m,CLW_EI,k,j,i);
+          // (the gas starts from eint + the kick's heat wk - kg = dm.dm/(2 rho), which the
+          // books below give it: eint ends at e(rho, T) of this root)
+          const Real d = uh(m,IDN,k,j,i), e0 = x.w(m,CLW_EI,k,j,i) + wk - kg;
           const Real c4 = x.h*x.c*x.op(m,VET_OP_P,k,j,i)*x.w(m,CLW_GM,k,j,i)*arad_;
           auto fx = [&](const Real tt, Real &df) {
             Real ee, p, chi_rho, chi_t, cv;
