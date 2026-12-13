@@ -244,6 +244,7 @@ struct VetOpacTab {
   Real kes = 0.0;    // constant kappa_e (vet_kappa_es)
   Real kfl = 0.0;    // floor: kappa_e <= kappa_R - kfl (vet_kappa_floor)
   Real kxe = 0.0;    // sigma_T/m_u: kappa_e = kxe n_e/(n_tot mu)
+  bool kcnt = true;  // count VET_CC_KE (only where VET_OP_S is read: face_closure = nda)
   DvceArray1D<Real> cnt;   // clamp counts (cln_ccnt, VET_CC_*)
 };
 

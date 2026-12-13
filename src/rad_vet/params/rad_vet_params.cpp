@@ -592,6 +592,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         RadVetFatal("<rad_vet>/face_closure = trunk | nda");
       }
       cln_nda = (fcl == "nda");
+      otab.kcnt = cln_nda;   // the kappa_e guard's split is read only by NdaFaces
     }
     if (cln_nda && cln_fsf) {
       RadVetFatal("<rad_vet>/face_closure = nda: not with face_surface (it replaces it)");
