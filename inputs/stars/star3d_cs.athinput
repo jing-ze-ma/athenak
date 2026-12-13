@@ -162,9 +162,7 @@ star_ic_equil_tol = 1.0e-9
 star_ic_equil_last_march = true
 mlt_closure = adaptive
 mlt_closure_taper = 0.01
-star_seed_k = 4
 star_seed_rng = 1234
-star_seed_kdist = box
 star_seed_lmin = 16
 star_seed_lmax = 32
 star_ic_rad_hse = true
@@ -177,7 +175,6 @@ star_ic_rad_dlnr = 0.002
 star_ic_rad_ncore = 64
 star_ic_rad_tol = 1e-08
 star_ic_rad_hse_tol = 1e-06
-star_ic_rad_thin = 0
 mlt_relax_time = 1.5e4
 # the values the start-up decides (a restart with -i takes them from the deck)
 star_sponge_form      = lawson

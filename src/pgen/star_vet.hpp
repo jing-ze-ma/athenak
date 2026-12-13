@@ -76,10 +76,10 @@ inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, Star
 // problem/star_bc_outer = hse (star_bhse_): the top ghosts continue the last active cell
 // in hydrostatic balance (StarBC), T held, or with star_bc_hse_tgrad along the interior's
 // dT/dPhi_eff.  star_sponge_mode = radial (star_sp_rad_): the top sponge damps v_r only.
-// star_sponge_form = lawson (star_sp_law_): the integrating-factor form of the SSP-RK
-// stages (2nd order in time, weights >= 0), else exp(-bdt rate w) after each stage
+// The sponge takes the integrating-factor form of the SSP-RK stages (2nd order in time,
+// weights >= 0; star_sponge_form = lawson)
 inline bool star_bhse_ = false, star_bhse_tg_ = false;
-inline bool star_sp_rad_ = false, star_sp_law_ = false;
+inline bool star_sp_rad_ = false;
 // the hse top's Gamma: its radial flux is the transported comoving face flux (true, f0x1,
 // mean of the top cell's two x1 faces) or the clipped lab-frame cell F1
 // (star_bc_hse_flux), Gamma <= star_bc_hse_gmax.  star_sponge_dmax: the sponge also acts,
@@ -131,8 +131,6 @@ struct StarN2Col {
   std::vector<Real> r, sg, dm, pt, dd, gg, tt, g1;
 };
 inline StarN2Col star_n2_;
-// problem/star_esrc_const, star_esrc_rmax (the esrc test, kept when w is re-applied)
-inline Real star_esc_ = 0.0, star_esrmx_ = 0.0;
 // problem/mlt_closure = adaptive: the subgrid flux F_sub (x1 faces) relaxes toward
 // s(r) max(0, L - L_rad - L_conv,res)/A over mlt_relax_time, updated at the start of
 // every cycle from shell sums over all ranks: L_rad = sum A F_0 (the comoving face flux),
@@ -140,15 +138,7 @@ inline Real star_esc_ = 0.0, star_esrmx_ = 0.0;
 // clamp(fmlt_IC/mlt_closure_taper, 0, 1).  F_sub(t=0) = F_MLT of the IC.  star_fsub_ and
 // the update clock star_ad_tl_ are restart state (the pgen block of pgen.hpp)
 inline bool star_ad_ = false;
-// problem/mlt_closure = pressure: the same F_sub with the target fm_IC(P_face)
-// F_tot,IC(face), P the shell-mean total pressure: the scaffold moves with the envelope.
-// star_plnp_, star_pfm_: ln P_tot, fm of the IC (ascending in ln P), star_ftot_: F_r +
-// F_MLT of the IC on the faces
-inline bool star_adp_ = false;
-inline std::vector<Real> star_plnp_, star_pfm_, star_ftot_;
-inline DvceArray2D<Real> star_shp_;
-inline Real star_ad_tau_ = 1500.0, star_ad_tl_ = 0.0;
-inline Real star_ad_dout_ = 0.0, star_ad_tout_ = 0.0, star_lsub_ = 0.0;
+inline Real star_ad_tau_ = 1500.0, star_ad_tl_ = 0.0, star_lsub_ = 0.0;
 inline int star_ad_cyc_ = -1;
 inline DvceArray1D<Real> star_fsub_;
 // problem/mlt_src_time = stage (star_mtc_, StarMltC): the ramp w and the adaptive esrc at
@@ -161,7 +151,6 @@ inline int star_tgp_ok_ = 0;
 inline DvceArray1D<Real> star_tgp_;
 inline DvceArray2D<Real> star_shs_;
 inline std::vector<Real> star_tap_, star_r2o_;
-inline char star_ad_file_[1024] = {0};
 // Picard counters at the previous history output (StarHist)
 inline Real star_pic_n0_ = 0.0, star_pic_s0_ = 0.0;
 // the open Picard window in the restart file (trailer: tag, solves, passes since the last
@@ -594,11 +583,10 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
                       const StarProfile &prof, const DvceArray1D<Real> &cE,
                       const DvceArray1D<Real> &cF, StarColumn &col);
 void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col);
-void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart, const bool star_rmp,
+void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
                   std::vector<char> &pgen_rststate, StarColumn &col);
 void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
-                       const bool star_rmp, const std::vector<char> &pgen_rststate,
-                       StarColumn &col);
+                       const std::vector<char> &pgen_rststate, StarColumn &col);
 void StarSeedField(ParameterInput *pin, Mesh *pm);
 void StarHist(HistoryData *pdata, Mesh *pm);
 void StarApplyMltW(Mesh *pm, const Real w, const Real h);
@@ -607,8 +595,6 @@ std::vector<char> StarAdaptiveRstWrite();
 void StarFinal(ParameterInput *pin, Mesh *pm);
 void StarIcPost(Mesh *pm);
 void StarIcEquil(Mesh *pm);
-void StarRemapLoad(Mesh *pm, const std::string &fn, const std::int64_t off,
-                   const int *n);
 void StarAtmPhiEff(const int ia, const int ie, const std::vector<Real> &a,
                    const std::vector<Real> &pc0, const std::vector<Real> &pf0,
                    const std::vector<Real> &p0c, const std::vector<Real> &p0f,

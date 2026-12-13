@@ -129,7 +129,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       {"star_bc_inner_table", "(none)"}, {"star_wall_closed", "true"},
       {"star_wall_zero_flux", "true"}, {"star_wb_grav_window", "true"},
       {"star_bc_linhao", "false"}, {"star_gm_table", "(none)"},
-      {"star_drive_t0", "0"}, {"star_drive_closure_lin", "const"}};
+      {"star_drive_t0", "0"}, {"star_drive_closure_lin", "const"},
+      {"star_ic_remap_file", "(none)"}, {"star_ic_rad_thin", "false"},
+      {"star_esrc_const", "0"}, {"star_esrc_rmax", "(none)"},
+      {"mlt_closure_dout", "0"}, {"star_sponge_form", "lawson"},
+      {"star_seed_k", "4"}, {"star_seed_kdist", "box"}, {"star_seed_ylm", "false"}};
   for (const auto &k : kRemoved) recipe::Rule(pin, "problem", k[0], k[1]);
   if (!(wbdyn && ph->use_wb_x1 && etg)) {
     StarFatal("needs <hydro>/etotgrav = true, wellbalance_dynamic = true and wb_x1 = "
@@ -308,11 +312,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- problem/star_ic_rad = file | sph1d (StarSph1dColumn)
   // default sph1d on a fresh start with opacity = table, star_ic_cols = 4 (a 5-column
-  // file carries a relaxed E), no star_wind_ic and no star_ic_rad_thin; else file
+  // file carries a relaxed E) and no star_wind_ic; else file
   const bool icrdef = !global_variable::restart_run && ncols != 5 &&
-      (pvet->opacity_type == radvet::VET_OPAC_TABLE) && !wic &&
-      !(pin->DoesParameterExist("problem","star_ic_rad_thin") &&
-        pin->GetBoolean("problem","star_ic_rad_thin"));
+      (pvet->opacity_type == radvet::VET_OPAC_TABLE) && !wic;
   const std::string icr0 = pin->GetOrAddString("problem","star_ic_rad",
                                                icrdef ? "sph1d" : "file");
   if (icr0 != "file") StarSph1dColumn(pin, pmy_mesh_, fn, icr0, col);
@@ -450,59 +452,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     if (tau[n] >= tau_int) {
       star_rint_ = std::max(hr[n], star_rin_);
       break;
-    }
-  }
-  // problem/star_ic_rad_thin: the initial radiation above the photosphere (tau_R < 2/3
-  // from the mesh top, this column) is the uniformly bright sphere's, E = F_r/(c f), f =
-  // (1 + mu_c)/2, mu_c = sqrt(1 - (R_ph/r)^2), instead of the column's a T^4; F_r is the
-  // column's own (= L/(4 pi r^2) there; printed).  Below R_ph E is blended into the
-  // column's: E = w 2F/c + (1 - w) E_col with w a smoothstep in tau from 1 at 2/3 to 0
-  // at tau 2, so E is continuous at R_ph (f = 1/2 there).  Gas T, rho, F, a_ref unchanged
-  // (the thin gas is decoupled; changing T would break the column's balance).
-  if (pin->GetOrAddBoolean("problem","star_ic_rad_thin",false)) {
-    const Real taub = 2.0, t23 = 2.0/3.0;
-    Real rph = -1.0;
-    for (int n=nf-2; n>=0; --n) {
-      if (tau[n] >= t23 && tau[n+1] < t23) {
-        rph = hr[n] + star_dr_*(tau[n] - t23)/(tau[n] - tau[n+1]);
-        break;
-      }
-    }
-    if (!(rph > 0.0)) StarFatal("problem/star_ic_rad_thin: tau_R = 2/3 not on the column",
-                                __FILE__, __LINE__);
-    auto hEc = Kokkos::create_mirror_view(cE);
-    Kokkos::deep_copy(hEc, cE);
-    const Real lph = 4.0*M_PI*rph*rph;
-    Real fdev = 0.0, lum = 0.0;
-    {
-      const Real x = (rph - star_rlo_)/star_dr_;
-      const int i = std::min(std::max(static_cast<int>(floor(x)), 0), nf - 2);
-      const Real w = x - i;
-      lum = lph*((1.0 - w)*hF[i] + w*hF[i+1]);
-    }
-    int nmod = 0;
-    for (int n=0; n<nf; ++n) {
-      if (tau[n] >= taub) continue;
-      const Real r = hr[n], f = hF[n];
-      Real e;
-      if (r >= rph) {
-        const Real mu = sqrt(fmax(1.0 - SQR(rph/r), 0.0));
-        e = f/(cl*0.5*(1.0 + mu));
-        if (r <= rtop) fdev = std::max(fdev, std::fabs(4.0*M_PI*r*r*f/lum - 1.0));
-      } else {
-        const Real x = (taub - tau[n])/(taub - t23);   // 0 at taub, 1 at 2/3
-        const Real w = (x >= 1.0) ? 1.0 : x*x*(3.0 - 2.0*x);
-        e = w*2.0*f/cl + (1.0 - w)*hEc(n);
-      }
-      hEc(n) = e;
-      ++nmod;
-    }
-    Kokkos::deep_copy(cE, hEc);
-    if (global_variable::my_rank == 0) {
-      std::cout << "star_vet: star_ic_rad_thin: R_ph (tau_R = 2/3) = " << rph
-                << ", L = " << lum << ", blend to tau " << taub << ", column points "
-                << nmod << ", max |4 pi r^2 F/L - 1| above R_ph (mesh) = " << fdev
-                << std::endl;
     }
   }
   for (int n=1; n<nf; ++n) cum[n] = cum[n-1] + 0.5*star_dr_*(aref[n-1] + aref[n]);
@@ -684,27 +633,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   if (star_mlt_) StarMltFlux(pin, pmy_mesh_, col);
 
-  // TEST of <rad_vet>/esrc (default off): a constant source star_esrc_const (erg/cm^3/s)
-  // in the cells with r < star_esrc_rmax, ON TOP of the frozen MLT deposit if that is on
-  const Real esc = pin->GetOrAddReal("problem","star_esrc_const",0.0);
-  star_esc_ = esc;
-  if (esc != 0.0) {
-    const Real rmx = pin->GetOrAddReal("problem","star_esrc_rmax",star_rin_);
-    star_esrmx_ = rmx;
-    if (!pvet->esrc_on) {
-      Kokkos::realloc(pvet->esrc, nmb1+1, n3m1+1, n2m1+1, n1m1+1);
-      Kokkos::deep_copy(pvet->esrc, 0.0);
-      pvet->esrc_on = true;
-    }
-    auto es = pvet->esrc;
-    const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-    const int ks = indcs.ks, ke = indcs.ke;
-    par_for("star_esrc_t", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (x1v(m,i) < rmx) es(m,k,j,i) += esc;
-    });
-  }
-
   // problem/mlt_ramp_start (s, default -1 = no ramp) and mlt_ramp_time (s): the weight
   // w(t) on the frozen MLT deposit, w = 1 for t < start, 0.5 (1 + cos(pi (t - start)/
   // time)) during the ramp, 0 after.  A function of t only, re-applied on a restart (both
@@ -718,88 +646,17 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // so the adaptive state below reads the block as before); the rad_vet counters restart
   // at 0, so the window base is minus the open window's sums
   star_mesh_ = pmy_mesh_;
-  // problem/star_ic_remap_file: a FRESH start whose state is a remapped restart of
-  // another run (tools: remap_e1w.py).  The file carries the parent's time, its pgen
-  // restart block (Picard window + the star_ic_equil a_ref trailer, applied below
-  // exactly as a restart applies them) and u0, the VET u0 and f0x1 of this mesh
-  // including ghosts.  <time>/start_time must equal the parent's time (bitwise; the
-  // generated deck sets it) so that w_mlt(t), the vet_gd rotation clock (physical) and
-  // the outputs continue.  No ic_rad, no star_ic_equil, no seed; everything else is a
-  // fresh start (sdirk2 starts with time2_start, the implicit F0 faces from
-  // implicit_f0_init, empty rotavg history).
-  const bool star_rmp = !restart &&
-                        pin->DoesParameterExist("problem","star_ic_remap_file");
-  std::string star_rmp_fn;
-  std::int64_t star_rmp_data = 0;   // byte offset of the arrays
-  int star_rmp_n[4] = {0, 0, 0, 0};  // ng, nx1, nx2, nx3
-  if (star_rmp) {
-    star_rmp_fn = pin->GetString("problem","star_ic_remap_file");
-    std::ifstream rf(star_rmp_fn, std::ios::binary);
-    if (!rf) StarFatal("cannot open problem/star_ic_remap_file " + star_rmp_fn,
-                       __FILE__, __LINE__);
-    char mg[8];
-    std::int32_t hi[8];
-    double hd[7];
-    std::uint64_t npg = 0;
-    rf.read(mg, 8);
-    rf.read(reinterpret_cast<char*>(hi), sizeof(hi));
-    rf.read(reinterpret_cast<char*>(hd), sizeof(hd));
-    rf.read(reinterpret_cast<char*>(&npg), sizeof(npg));
-    if (!rf || std::memcmp(mg, "HSREMAP1", 8) != 0 || hi[0] != 1 || hi[5] != 5 ||
-        hi[6] != 4 || npg > (1u << 30)) {
-      StarFatal("problem/star_ic_remap_file: not a version-1 HSREMAP1 file",
-                __FILE__, __LINE__);
-    }
-    auto &ms = pmy_mesh_->mesh_size;
-    auto &mi = pmy_mesh_->mesh_indcs;
-    auto rel = [](Real a, Real b) {return std::abs(a - b) <= 1.0e-12*std::abs(b) +
-                                          1.0e-14;};
-    if (hi[1] != mi.ng || hi[2] != mi.nx1 || hi[3] != mi.nx2 || hi[4] != mi.nx3 ||
-        !rel(hd[1], ms.x1min) || !rel(hd[2], ms.x1max) || !rel(hd[3], ms.x2min) ||
-        !rel(hd[4], ms.x2max) || !rel(hd[5], ms.x3min) || !rel(hd[6], ms.x3max)) {
-      StarFatal("problem/star_ic_remap_file: its mesh (ng, nx1..3, extents) differs from "
-                "<mesh>", __FILE__, __LINE__);
-    }
-    if (hd[0] != pmy_mesh_->time) {
-      char buf[128];
-      snprintf(buf, sizeof(buf), "%.17g", hd[0]);
-      StarFatal(std::string("problem/star_ic_remap_file: set <time>/start_time = ") +
-                buf + " (the parent's time; the remap deck from remap_e1w.py does)",
-                __FILE__, __LINE__);
-    }
-    pgen_rststate.resize(npg);
-    if (npg > 0) rf.read(pgen_rststate.data(), npg);
-    if (!rf) StarFatal("problem/star_ic_remap_file: truncated pgen block",
-                       __FILE__, __LINE__);
-    star_rmp_data = 8 + sizeof(hi) + sizeof(hd) + sizeof(npg) + npg;
-    for (int n=0; n<4; ++n) star_rmp_n[n] = hi[n+1];
-    const std::int64_t c1 = hi[2] + 2*hi[1], c2 = hi[3] + 2*hi[1], c3 = hi[4] + 2*hi[1];
-    const std::int64_t want = star_rmp_data + 8*(9*c1*c2*c3 + (c1 + 1)*c2*c3);
-    rf.seekg(0, std::ios::end);
-    if (static_cast<std::int64_t>(rf.tellg()) != want) {
-      StarFatal("problem/star_ic_remap_file: file size does not match its header",
-                __FILE__, __LINE__);
-    }
-    if (global_variable::my_rank == 0) {
-      std::cout << "star_vet: star_ic_remap_file " << star_rmp_fn << ": t = " << hd[0]
-                << ", pgen block " << npg << " bytes (remapped fresh start)" << std::endl;
-    }
-  }
   // The drive's trailer is the last one: strip it first (star_drive.cpp)
-  if (restart || star_rmp) {stardrive::RestartStrip(&pgen_rststate);}
-  StarRampKeys(pin, pmy_mesh_, restart, star_rmp, pgen_rststate, col);
+  if (restart) {stardrive::RestartStrip(&pgen_rststate);}
+  StarRampKeys(pin, pmy_mesh_, restart, pgen_rststate, col);
   // (star_ic_equil): the equilibrium's a_ref of the active cells travels in the
   // pgen restart block as the LAST tagged trailer (a_ref..., Real n, tag); a restart
   // re-applies it with the Phi_eff rebuilt from it above the face x1f(is), exactly as the
   // fresh start's StarIcEquil left them (stripped here, before the Picard trailer)
   if (restart) {
-    Real lw;
-    StarStripTrailer(pgen_rststate, kStarLbcTag, 1, &lw);
-  }
-  // (also from a star_ic_remap_file's copy of the parent's block)
-  if (restart || star_rmp) {
     auto &blk = pgen_rststate;
     Real rn;
+    StarStripTrailer(blk, kStarLbcTag, 1, &rn);
     if (StarStripTrailer(blk, kStarDicTag, 1, &rn)) {
       const int na = static_cast<int>(rn);
       const std::size_t nb = static_cast<std::size_t>(na)*sizeof(Real);
@@ -824,33 +681,19 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 "star_ic_equil trailer", __FILE__, __LINE__);
     }
   }
-  if (restart || star_rmp) {
-    auto &blk = pgen_rststate;
-    Real w[2];
-    // (a remapped start opens a new window: the trailer is only stripped)
-    if (StarStripTrailer(blk, kStarPicTag, 2, w, true) && restart) {
-      star_pic_n0_ = -w[0];
-      star_pic_s0_ = -w[1];
-    }
-    // an adaptive-closure remap keeps the adaptive state at the block's
-    // front (read below as a restart reads it); anything else left is refused
-    const bool rmp_ad = star_rmp && (pin->GetOrAddString("problem","mlt_closure",
-                                                         "frozen") != "frozen");
-    if (star_rmp && !blk.empty() && !rmp_ad) {
-      StarFatal("problem/star_ic_remap_file: the parent's pgen block carries state this "
-                "start cannot take (adaptive MLT?)", __FILE__, __LINE__);
-    }
+  Real pw[2];
+  if (restart && StarStripTrailer(pgen_rststate, kStarPicTag, 2, pw, true)) {
+    star_pic_n0_ = -pw[0];
+    star_pic_s0_ = -pw[1];
   }
   // problem/mlt_closure: frozen (default: the IC's F_MLT, times w(t)) or adaptive (see
   // star_ad_ above; w(t) caps it as an overall factor)
   {
     const std::string mc = pin->GetOrAddString("problem","mlt_closure","frozen");
-    if (mc != "frozen" && mc != "adaptive" && mc != "pressure") {
-      StarFatal("problem/mlt_closure must be frozen, adaptive or pressure",
-                __FILE__, __LINE__);
+    if (mc != "frozen" && mc != "adaptive") {
+      StarFatal("problem/mlt_closure must be frozen or adaptive", __FILE__, __LINE__);
     }
-    star_ad_ = (mc == "adaptive" || mc == "pressure");
-    star_adp_ = (mc == "pressure");
+    star_ad_ = (mc == "adaptive");
     if (star_mlt_) {
       recipe::Fix(pin, "problem", "mlt_src_time", "stage", "start");
       recipe::OldStored(pin, "problem", "mlt_src_time", "start", "stage");
@@ -862,7 +705,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     star_mtc_ = (tc == "stage");
   }
   if (star_ad_) {
-    StarAdaptiveSetup(pin, pmy_mesh_, restart, star_rmp, pgen_rststate, col);
+    StarAdaptiveSetup(pin, pmy_mesh_, restart, pgen_rststate, col);
   }
   if (star_mlt_) {
     const Real w = StarMltW(pmy_mesh_->time);
@@ -891,13 +734,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   if (pin->DoesParameterExist("problem","star_sponge_dmax")) {
     star_sp_dmax_ = pin->GetReal("problem","star_sponge_dmax");
   }
-  {StarOldDefault(pin, "star_sponge_form", "exp");
-  const std::string sf = pin->GetOrAddString("problem","star_sponge_form",
-                                  global_variable::restart_run ? "exp" : "lawson");
-  if (sf != "exp" && sf != "lawson") {
-    StarFatal("problem/star_sponge_form must be exp|lawson", __FILE__, __LINE__);
+  // (the sponge form exp of older restart files was removed: lawson)
+  if (star_sp_rate_ > 0.0 && restart &&
+      !pin->DoesParameterExist("problem","star_sponge_form")) {
+    StarFatal("this restart file's sponge has the removed form exp: name "
+              "problem/star_sponge_form = lawson to continue", __FILE__, __LINE__);
   }
-  star_sp_law_ = (sf == "lawson");}
+  pin->GetOrAddString("problem","star_sponge_form","lawson");   // (recorded)
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
   hydro::fofc_trial_src = StarGravMom;
@@ -910,7 +753,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   dtretry::RegisterValue("star_mw", &star_mw_);
   dtretry::RegisterValue("star_ad_cyc", &star_ad_cyc_);
   dtretry::RegisterValue("star_ad_tl", &star_ad_tl_);
-  dtretry::RegisterValue("star_ad_tout", &star_ad_tout_);
   dtretry::RegisterValue("star_lsub", &star_lsub_);
   dtretry::RegisterView("star_fsub", &star_fsub_);
   if (star_mtc_ && star_ad_) {
@@ -943,12 +785,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_rad_atm_post = true needs star_ic_rad_atm_force = "
                 "module", __FILE__, __LINE__);
     }
-    star_atp_ = atp && !global_variable::restart_run && wbdyn && !star_rmp;
+    star_atp_ = atp && !global_variable::restart_run && wbdyn;
     if (star_atp_) user_icpost_func = StarIcPost;
   }
   // problem/star_ic_equil (StarIcEquil): needs star_ic_balance, ic_rad, the WB pair, a
   // fresh start; replaces star_ic_rad_atm_post
-  if (star_eq_ && !restart && !star_rmp) {
+  if (star_eq_ && !restart) {
     if (!star_bal_ || !pvet->cln_steady || star_atp_) {
       StarFatal("problem/star_ic_equil = true needs star_ic_balance = true, "
                 "<rad_vet>/ic_rad != none (scheme = clean: steady_init = steady) "
@@ -1019,12 +861,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     pin->SetBoolean("problem", "eos_reinit_from_t", false);
     pin->SetBoolean("problem", "eos_reinit_done", true);
   }
-  if (star_rmp) {
-    // no <rad_vet>/ic_rad (the state is an evolved one), then the arrays
-    StarRemapLoad(pmy_mesh_, star_rmp_fn, star_rmp_data, star_rmp_n);
-    if (smhd) StarSeedField(pin, pmy_mesh_);   // (the remapped gas: no field)
-    return;
-  }
 
   StarInitialState(pin, pmy_mesh_, hlin, prof, cE, cF, col);
 }
@@ -1058,13 +894,10 @@ void StarGravity(Mesh *pm, const Real bdt) {
   // the closure is skipped once the ramp has ended (w(t) = 0 AND w = 0 already applied
   // to esrc): F_sub then enters nothing (esrc = w F_sub deposit, history slot 21 =
   // w L_sub), so F_sub and its clock stay FROZEN at their last values (also in the
-  // restart files), except when a problem/mlt_closure_dout profile is due (diagnostic
-  // cadence kept: the update runs and writes its lines)
+  // restart files)
   if (ad) {
     star_ad_cyc_ = pm->ncycle;
-    const bool off = (star_mrs_ >= 0.0 && wc == 0.0 && star_mw_ == 0.0);
-    const bool dout = (star_ad_dout_ > 0.0 && pm->time >= star_ad_tout_);
-    if (!off || dout) StarAdaptiveUpdate(pm);
+    if (!(star_mrs_ >= 0.0 && wc == 0.0 && star_mw_ == 0.0)) StarAdaptiveUpdate(pm);
   }
   if (star_mlt_ && (wc != star_mw_ || (star_ad_ && wc > 0.0 && (ad || star_mtc_)))) {
     StarApplyMltW(pm, wc, tc);
@@ -1208,25 +1041,19 @@ void StarSponge(Mesh *pm, const Real bdt) {
   auto u0 = fl.u0, u1 = fl.u1;
   auto &x1v = pmbp->pcoord->x1v;
   const Real rate = star_sp_rate_, r0 = star_sp_r0_, rt = star_rtop_, spd = star_sp_dmax_;
-  // star_sponge_form = lawson: this stage's abscissa c (c_s = gam0_s c_{s-1} + beta_s)
-  // from the integrator's weights (found by beta_s dt = bdt): u0 = fa (u0 - g1 u^n) +
-  // fb g1 u^n, fa = exp(-ca rate w), fb = exp(-cb rate w)
-  const bool law = star_sp_law_;
-  Real ca = bdt, cb = bdt, g1 = 0.0;
-  if (law) {
-    Real c = 0.0, cp = 0.0;
-    int s = -1;
-    for (int q = 0; q < pvet->fref_hnst && s < 0; ++q) {
-      cp = c;
-      c = pvet->fref_hgam0[q]*c + pvet->fref_hbeta[q];
-      if (std::abs(bdt - pvet->fref_hbeta[q]*pm->dt) <= 1.0e-12*bdt) s = q;
-    }
-    if (s < 0) StarFatal("problem/star_sponge_form = lawson: no rk1/rk2/rk3 stage has "
-                         "this beta dt", __FILE__, __LINE__);
-    ca = (c - cp)*pm->dt;
-    cb = c*pm->dt;
-    g1 = 1.0 - pvet->fref_hgam0[s];
+  // the integrating-factor (Lawson) form: this stage's abscissa c (c_s = gam0_s c_{s-1} +
+  // beta_s) from the integrator's weights (found by beta_s dt = bdt): u0 = fa (u0 - g1
+  // u^n) + fb g1 u^n, fa = exp(-ca rate w), fb = exp(-cb rate w)
+  Real c = 0.0, cp = 0.0;
+  int s = -1;
+  for (int q = 0; q < pvet->fref_hnst && s < 0; ++q) {
+    cp = c;
+    c = pvet->fref_hgam0[q]*c + pvet->fref_hbeta[q];
+    if (std::abs(bdt - pvet->fref_hbeta[q]*pm->dt) <= 1.0e-12*bdt) s = q;
   }
+  if (s < 0) StarFatal("the top sponge: no rk1/rk2/rk3 stage has this beta dt",
+                       __FILE__, __LINE__);
+  const Real ca = (c - cp)*pm->dt, cb = c*pm->dt, g1 = 1.0 - pvet->fref_hgam0[s];
   // (p_ledger: two passes, the low-density branch, a velocity clamp, its own: flr_sp)
   const int nsp = p_ledger::on ? 2 : 1;
   if (star_sp_rad_) {
@@ -1234,18 +1061,13 @@ void StarSponge(Mesh *pm, const Real bdt) {
     par_for("star_sponge_r", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real r = x1v(m,i);
-      const bool low = ((law ? u1(m,IDN,k,j,i) : u0(m,IDN,k,j,i)) < spd);
+      const bool low = (u1(m,IDN,k,j,i) < spd);
       if ((r <= r0 && !low) || (nsp == 2 && low != (sp == 1))) return;
       const Real w = low ? 1.0 : SQR((r - r0)/(rt - r0));
       const Real f = exp(-ca*rate*w);
       const Real ke1 = 0.5*SQR(u0(m,IM1,k,j,i))/u0(m,IDN,k,j,i);
-      if (law) {
-        u0(m,IM1,k,j,i) = f*u0(m,IM1,k,j,i) + (exp(-cb*rate*w) - f)*g1*u1(m,IM1,k,j,i);
-        u0(m,IEN,k,j,i) -= ke1 - 0.5*SQR(u0(m,IM1,k,j,i))/u0(m,IDN,k,j,i);
-        return;
-      }
-      u0(m,IM1,k,j,i) *= f;
-      u0(m,IEN,k,j,i) -= (1.0 - f*f)*ke1;
+      u0(m,IM1,k,j,i) = f*u0(m,IM1,k,j,i) + (exp(-cb*rate*w) - f)*g1*u1(m,IM1,k,j,i);
+      u0(m,IEN,k,j,i) -= ke1 - 0.5*SQR(u0(m,IM1,k,j,i))/u0(m,IDN,k,j,i);
     });
     p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
     }
@@ -1257,7 +1079,7 @@ void StarSponge(Mesh *pm, const Real bdt) {
   par_for("star_sponge", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real r = x1v(m,i);
-    const bool low = ((law ? u1(m,IDN,k,j,i) : u0(m,IDN,k,j,i)) < spd);
+    const bool low = (u1(m,IDN,k,j,i) < spd);
     if ((r <= r0 && !low) || (nsp == 2 && low != (sp == 1))) return;
     const Real w = low ? 1.0 : SQR((r - r0)/(rt - r0));
     const Real f = exp(-ca*rate*w);
@@ -1266,22 +1088,15 @@ void StarSponge(Mesh *pm, const Real bdt) {
                                      hccl(m,k,j))
                           : 0.5*(SQR(u0(m,IM1,k,j,i)) + SQR(u0(m,IM2,k,j,i))
                           + SQR(u0(m,IM3,k,j,i)))/d;
-    if (law) {
-      const Real fu = (exp(-cb*rate*w) - f)*g1;
-      const Real m1 = f*u0(m,IM1,k,j,i) + fu*u1(m,IM1,k,j,i);
-      const Real m2 = f*u0(m,IM2,k,j,i) + fu*u1(m,IM2,k,j,i);
-      const Real m3 = f*u0(m,IM3,k,j,i) + fu*u1(m,IM3,k,j,i);
-      u0(m,IM1,k,j,i) = m1;
-      u0(m,IM2,k,j,i) = m2;
-      u0(m,IM3,k,j,i) = m3;
-      u0(m,IEN,k,j,i) -= ke0 - (hcsg ? StarKeCs(m1, m2, m3, d, hccl(m,k,j))
-                                     : 0.5*(SQR(m1) + SQR(m2) + SQR(m3))/d);
-      return;
-    }
-    u0(m,IM1,k,j,i) *= f;
-    u0(m,IM2,k,j,i) *= f;
-    u0(m,IM3,k,j,i) *= f;
-    u0(m,IEN,k,j,i) -= (1.0 - f*f)*ke0;
+    const Real fu = (exp(-cb*rate*w) - f)*g1;
+    const Real m1 = f*u0(m,IM1,k,j,i) + fu*u1(m,IM1,k,j,i);
+    const Real m2 = f*u0(m,IM2,k,j,i) + fu*u1(m,IM2,k,j,i);
+    const Real m3 = f*u0(m,IM3,k,j,i) + fu*u1(m,IM3,k,j,i);
+    u0(m,IM1,k,j,i) = m1;
+    u0(m,IM2,k,j,i) = m2;
+    u0(m,IM3,k,j,i) = m3;
+    u0(m,IEN,k,j,i) -= ke0 - (hcsg ? StarKeCs(m1, m2, m3, d, hccl(m,k,j))
+                                   : 0.5*(SQR(m1) + SQR(m2) + SQR(m3))/d);
   });
   p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
   }

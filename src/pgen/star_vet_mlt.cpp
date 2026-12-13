@@ -97,24 +97,15 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarAdaptiveSetup()
-//! \brief problem/mlt_closure = adaptive | pressure: the closure's column and its state,
-//! fresh or from the restart file's block
+//! \brief problem/mlt_closure = adaptive: the closure's column and its state, fresh or
+//! from the restart file's block
 
 void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
-                       const bool star_rmp, const std::vector<char> &pgen_rststate,
-                       StarColumn &col) {
+                       const std::vector<char> &pgen_rststate, StarColumn &col) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
-  const Real ar = pvet->arad;
   const int nx1r = x1rows::Rows(pm);
-  const Real rtop = pm->mesh_size.x1max;
-  auto &eos = col.eos;
-  const Real star_tk = col.star_tk;
-  const int nf = star_nf_;
   const int cn1 = col.cn1;
-  bool &tcol_read = col.tcol_read;
-  auto &hr = col.hr, &hd = col.hd, &hF = col.hF, &hE = col.hE, &hM = col.hM,
-       &hTcol = col.hTcol, &gx1f = col.gx1f;
   if (!star_mlt_) {
     StarFatal("problem/mlt_closure = adaptive needs problem/mlt_flux_frozen = true "
               "(the IC's F_MLT is its start profile and its FeCZ mask)",
@@ -125,7 +116,6 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
               __FILE__, __LINE__);
   }
   star_ad_tau_ = pin->GetOrAddReal("problem","mlt_relax_time",1500.0);
-  star_ad_dout_ = pin->GetOrAddReal("problem","mlt_closure_dout",0.0);
   if (!(star_ad_tau_ > 0.0)) {
     StarFatal("problem/mlt_relax_time must be > 0", __FILE__, __LINE__);
   }
@@ -139,49 +129,9 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
   Kokkos::deep_copy(star_fsub_, star_fm_);
   if (star_mtc_) Kokkos::realloc(star_tgp_, nfc);
   Kokkos::realloc(star_shs_, nfc, 8);
-  if (star_adp_) {
-    // the IC's F_MLT/F against ln P_tot (P_gas(rho, T) + E/3 of the start-up column,
-    // the fine grid between x1min and x1max), and F_tot = F_r/(1 - fm) on the faces
-    if (!tcol_read) {
-      StarFatal("problem/mlt_closure = pressure needs the 7-column file",
-                __FILE__, __LINE__);
-    }
-    std::vector<std::pair<Real, Real>> pf;
-    for (int n=0; n<nf; ++n) {
-      if (hr[n] < star_rin_ || hr[n] > rtop) continue;
-      Real ee, pp, cr, ct, cv;
-      eos.ThermoAt(hd[n], hTcol[n]/star_tk, ee, pp, cr, ct, cv);
-      const Real er = (hE[n] > 0.0) ? hE[n] : ar*SQR(SQR(hTcol[n]/star_tk));
-      pf.emplace_back(log(pp + er/3.0), hM[n]);
-    }
-    std::sort(pf.begin(), pf.end());
-    star_plnp_.clear();
-    star_pfm_.clear();
-    for (const auto &q : pf) {
-      if (!star_plnp_.empty() && !(q.first > star_plnp_.back())) continue;
-      star_plnp_.push_back(q.first);
-      star_pfm_.push_back(q.second);
-    }
-      star_ftot_.assign(nfc, 0.0);
-    for (int i=0; i<nfc; ++i) {
-      const Real r = gx1f[i];
-      int n; Real w;
-      StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
-      const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
-      const Real fr = exp((1.0 - w)*log(hF[n]) + w*log(hF[n+1]));
-      star_ftot_[i] = (fm < 1.0) ? fr/(1.0 - fm) : fr;
-    }
-    Kokkos::realloc(star_shp_, nfc, 3);
-    if (star_plnp_.size() < 2) {
-      StarFatal("problem/mlt_closure = pressure: no IC pressure table",
-                __FILE__, __LINE__);
-    }
-  }
   star_ad_tl_ = pm->time;
   star_ad_cyc_ = -1;
-  // a star_ic_remap_file start takes F_sub from the file's adaptive state
-  // (the parent's), and its update clock restarts at this start's time
-  if (restart || star_rmp) {
+  if (restart) {
     const auto &blk = pgen_rststate;
     if (blk.size() < 2*sizeof(std::int32_t) + sizeof(Real)) {
       if (global_variable::my_rank == 0) {
@@ -200,11 +150,11 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
       }
       std::vector<Real> tmp(nfc + 1 + ntg);
       std::memcpy(tmp.data(), blk.data() + sizeof(hdr), tmp.size()*sizeof(Real));
-      star_ad_tl_ = star_rmp ? pm->time : tmp[0];
+      star_ad_tl_ = tmp[0];
       auto hf = Kokkos::create_mirror_view(star_fsub_);
       for (int i=0; i<nfc; ++i) hf(i) = tmp[i+1];
       Kokkos::deep_copy(star_fsub_, hf);
-      if (star_mtc_ && ntg > 0 && !star_rmp) {
+      if (star_mtc_ && ntg > 0) {
         auto hp = Kokkos::create_mirror_view(star_tgp_);
         for (int i=0; i<nfc; ++i) hp(i) = tmp[nfc+1+i];
         Kokkos::deep_copy(star_tgp_, hp);
@@ -222,17 +172,10 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
     star_lsub_ = 0.0;
     for (int i=0; i<nfc; ++i) star_lsub_ = std::max(star_lsub_, hf(i)*star_r2o_[i]);
   }
-  if (star_ad_dout_ > 0.0) {
-    snprintf(star_ad_file_, sizeof(star_ad_file_), "%s.fsub.txt",
-             pin->GetString("job","basename").c_str());
-    star_ad_tout_ = star_ad_dout_*floor(pm->time/star_ad_dout_ + 1.0);
-    if (!restart) star_ad_tout_ = 0.0;
-  }
   // esrc from F_sub (bitwise the start-up esrc when F_sub = F_MLT and w = 1)
   StarApplyMltW(pm, StarMltW(pm->time), 0.0);
   if (global_variable::my_rank == 0) {
-    std::cout << "star_vet: mlt_closure = " << (star_adp_ ? "pressure" : "adaptive")
-              << ", relax time " << star_ad_tau_
+    std::cout << "star_vet: mlt_closure = adaptive, relax time " << star_ad_tau_
               << " s, every cycle, taper "
               << pin->GetReal("problem","mlt_closure_taper") << ", update clock "
               << star_ad_tl_ << ", max L_sub = " << star_lsub_ << std::endl;
@@ -241,9 +184,9 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarApplyMltW()
-//! \brief rebuild <rad_vet>/esrc = w (frozen MLT deposit) + the star_esrc_const test
-//! source, with exactly the operations of the start-up kernels (w = 1: bitwise the same
-//! esrc).  h: the time past F_sub's (mlt_src_time = stage: c dt).
+//! \brief rebuild <rad_vet>/esrc = w (frozen MLT deposit), with exactly the operations of
+//! the start-up kernels (w = 1: bitwise the same esrc).  h: the time past F_sub's
+//! (mlt_src_time = stage: c dt).
 
 void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -257,8 +200,6 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
   const Real a = 1.0 - exp(-h/star_ad_tau_);
   auto &area1 = pmbp->pcoord->area.x1f;
   auto &volume = pmbp->pcoord->volume;
-  auto &x1v = pmbp->pcoord->x1v;
-  const Real esc = star_esc_, rmx = star_esrmx_;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
   par_for("star_esrc_w", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -266,9 +207,7 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
     const int g = i + nx1b*x1r(m);
     const Real fl = fmd(g) + a*(ftg(g) - fmd(g));
     const Real fr = fmd(g+1) + a*(ftg(g+1) - fmd(g+1));
-    Real e = w*(-(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i));
-    if (esc != 0.0 && x1v(m,i) < rmx) e += esc;
-    es(m,k,j,i) = e;
+    es(m,k,j,i) = w*(-(area1(m,k,j,i+1)*fr - area1(m,k,j,i)*fl)/volume(m,k,j,i));
   });
   star_mw_ = w;
 }
@@ -375,72 +314,6 @@ void StarAdaptiveUpdate(Mesh *pm) {
     const Real def = lin - lrad[i] - lcf[i];
     tgt[i] = star_tap_[i]*((def > 0.0) ? def : 0.0)/hsh(i,1);
   }
-  if (star_adp_) {
-    // mlt_closure = pressure: target fm_IC(ln P_face) F_tot,IC(face); P_face =
-    // the log-mean of the adjacent shell-mean P_gas + E/3 (the edge cell's at is, ie+1)
-    auto sp = star_shp_;
-    auto ww = w0;
-    auto eo = eos;
-    auto uu = ur;
-    auto vv = volume;
-    if (!dead) {
-    par_for("star_adp_shell", DevExeSpace(), is, ieb, KOKKOS_LAMBDA(const int i) {
-      Real s0 = 0.0, s1 = 0.0, s2 = 0.0;
-      for (int m=0; m<nmb; ++m) {
-        for (int k=ks; k<=ke; ++k) {
-          for (int j=js; j<=je; ++j) {
-            const Real vol = vv(m,k,j,i);
-            s0 += vol;
-            s1 += vol*eo.Pressure(ww(m,IDN,k,j,i), ww(m,IEN,k,j,i));
-            s2 += vol*uu(m,radvet::VET_E,k,j,i);
-          }
-        }
-      }
-      sp(i,0) = s0; sp(i,1) = s1; sp(i,2) = s2;
-    });
-    }
-    auto hsp = Kokkos::create_mirror_view(HostMemSpace(), sp);
-    if (!dead) {Kokkos::deep_copy(hsp, sp);}
-    if (pm->layout_invariant) {   // order-independent
-      const int nsp = hsp.extent_int(0);
-      std::vector<Real> rs;
-      repro::ShellSums("star_adp_shell_r", 3, nsp, nmb, ks, ke, js, je, is, ie,
-                       KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
-                                     const int g) {
-        const int i = g - nx1b*x1r(m);
-        if (i < is || i > ieb) {return 0.0;}
-        const Real vol = vv(m,k,j,i);
-        if (q == 0) {return vol;}
-        if (q == 1) {return vol*eo.Pressure(ww(m,IDN,k,j,i), ww(m,IEN,k,j,i));}
-        return vol*uu(m,radvet::VET_E,k,j,i);
-      }, rs);
-      for (int i=is; i<=ie; ++i) {
-        for (int q=0; q<3; ++q) {hsp(i,q) = rs[static_cast<size_t>(q)*nsp + i];}
-      }
-    } else {
-      stardrive::DetSum(&hsp(is,0), 3*(ie + 1 - is));   // rank-ordered
-    }
-    std::vector<Real> lp(nfc, 0.0);
-    for (int i=is; i<=ie; ++i) lp[i] = log((hsp(i,1) + hsp(i,2)/3.0)/hsp(i,0));
-    const int np = static_cast<int>(star_plnp_.size());
-    for (int i=is; i<=ie+1; ++i) {
-      const Real x = (i == is) ? lp[is] : ((i == ie + 1) ? lp[ie]
-                                           : 0.5*(lp[i-1] + lp[i]));
-      Real fm;
-      if (x <= star_plnp_[0]) {
-        fm = star_pfm_[0];
-      } else if (x >= star_plnp_[np-1]) {
-        fm = star_pfm_[np-1];
-      } else {
-        const int k = static_cast<int>(std::upper_bound(star_plnp_.begin(),
-                                                        star_plnp_.end(), x)
-                                       - star_plnp_.begin()) - 1;
-        const Real a = (x - star_plnp_[k])/(star_plnp_[k+1] - star_plnp_[k]);
-        fm = (1.0 - a)*star_pfm_[k] + a*star_pfm_[k+1];
-      }
-      tgt[i] = fm*star_ftot_[i];
-    }
-  }
   const Real t = pm->time;
   const Real a = 1.0 - exp(-(t - star_ad_tl_)/star_ad_tau_);
   star_ad_tl_ = t;
@@ -463,38 +336,6 @@ void StarAdaptiveUpdate(Mesh *pm) {
     star_lsub_ = std::max(star_lsub_, hf(i)*star_r2o_[i]);
   }
   Kokkos::deep_copy(star_fsub_, hf);
-  // profiles (problem/mlt_closure_dout > 0): rank 0 appends, per output, three lines
-  // "t <kind> values over the faces is..ie+1" in units of L_in: fsub (w A F_sub),
-  // lrad, lconv; and one "t fmlt" line (A F_MLT) at the first output
-  if (star_ad_dout_ > 0.0 && t >= star_ad_tout_ && global_variable::my_rank == 0) {
-    auto hm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fm_);
-    FILE *fp = fopen(star_ad_file_, "a");
-    if (fp != nullptr) {
-      const char *kind[4] = {"fsub", "lrad", "lconv", "fmlt"};
-      for (int q=0; q<4; ++q) {
-        if (q == 3 && star_ad_tout_ > 0.0) break;
-        fprintf(fp, "%.10e %s", t, kind[q]);
-        for (int i=is; i<=ie+1; ++i) {
-          Real v = 0.0;
-          if (q == 0) v = StarMltW(t)*hf(i)*hsh(i,1);
-          if (q == 1) v = lrad[i];
-          if (q == 2) v = lcf[i];
-          if (q == 3) v = hm(i)*hsh(i,1);
-          fprintf(fp, " %.6e", v/lin);
-        }
-        fprintf(fp, "\n");
-      }
-      // the shell-mean radiation energy density per CELL is..ie
-      // (code units, not normalised; a trailing 0 keeps the face count)
-      fprintf(fp, "%.10e emean", t);
-      for (int i=is; i<=ie; ++i) {fprintf(fp, " %.6e", hsh(i,5)/hsh(i,2));}
-      fprintf(fp, " 0\n");
-      fclose(fp);
-    }
-    star_ad_tout_ = star_ad_dout_*floor(t/star_ad_dout_ + 1.0);
-  } else if (star_ad_dout_ > 0.0 && t >= star_ad_tout_) {
-    star_ad_tout_ = star_ad_dout_*floor(t/star_ad_dout_ + 1.0);
-  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -506,10 +347,9 @@ void StarAdaptiveUpdate(Mesh *pm) {
 //! (defaults 10.5 = ln(v_MLT/v_seed) and 0.61 = sigma_eff/sigma_max of a red
 //! supergiant), sigma_max from the IC column (StarN2Compute); the mass-weighted median
 //! 1/sigma (StarN2Median) is printed.  Computed once and kept in the restart file
-//! (kStarRmpTag).  A restart or star_ic_remap_file start with auto and no stored
-//! numbers: no ramp.
+//! (kStarRmpTag).  A restart with auto and no stored numbers: no ramp.
 
-void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart, const bool star_rmp,
+void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
                   std::vector<char> &pgen_rststate, StarColumn &col) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto *pvet = pmbp->pradvet;
@@ -522,13 +362,13 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart, const bool 
   star_mrt_ = ta ? 0.0 : static_cast<Real>(atof(mt.c_str()));
   Real st[2] = {-1.0, 0.0};
   bool have = false;
-  if (restart || star_rmp) {   // strip the trailer (the last one) whatever the keys say
+  if (restart) {   // strip the trailer (the last one) whatever the keys say
     have = StarStripTrailer(pgen_rststate, kStarRmpTag, 2, st);
   }
   const bool on = !(!sa && star_mrs_ < 0.0);   // an explicit negative start: no ramp
   if ((sa || ta) && on) {
     std::string how;
-    if (restart || star_rmp) {
+    if (restart) {
       if (have) {
         if (sa) star_mrs_ = st[0];
         if (ta) star_mrt_ = st[1];

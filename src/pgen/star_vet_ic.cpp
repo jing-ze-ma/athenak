@@ -5,8 +5,8 @@
 //========================================================================================
 //! \file star_vet_ic.cpp
 //! \brief star_vet (piece): the initial-state passes -- the seed field, StarIcPost
-//! (the thin atmosphere), StarIcEquil (the discrete equilibrium), the remap load and
-//! the N^2 band of the seed.
+//! (the thin atmosphere), StarIcEquil (the discrete equilibrium) and the N^2 band of the
+//! seed.
 
 #include "pgen/star_vet.hpp"
 
@@ -14,7 +14,7 @@ namespace star {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarSeedField()
-//! \brief <mhd>, fresh start (and after a remap): the weak seed field B = curl A,
+//! \brief <mhd>, fresh start: the weak seed field B = curl A,
 //! A = a r sqrt(2 P(r)) (-y, x, 0)/2 (Cartesian, unit radius: the axial field's
 //! potential, A_phi = a r sin(theta) sqrt(2 P)/2), P of the initial column at the edge
 //! radius: about an axial field of a plasma beta that falls with the column's pressure.
@@ -926,73 +926,6 @@ void StarIcEquil(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void StarRemapLoad()
-//! \brief problem/star_ic_remap_file: hydro u0 (5), VET u0 (4) and f0x1 of
-//! every MeshBlock of this rank, ghosts included, from the file's global arrays
-//! [nx3+2ng][nx2+2ng][nx1+2ng(+1)] (header checked by the caller; uniform mesh only)
-
-void StarRemapLoad(Mesh *pm, const std::string &fn, const std::int64_t off,
-                   const int *n) {
-  MeshBlockPack *pmbp = pm->pmb_pack;
-  auto *pvet = pmbp->pradvet;
-  auto &indcs = pm->mb_indcs;
-  const int ng = indcs.ng;
-  if (pm->multilevel) StarFatal("star_ic_remap_file needs a uniform mesh",
-                                __FILE__, __LINE__);
-  const int nout1 = indcs.nx1 + 2*ng, nout2 = indcs.nx2 + 2*ng, nout3 = indcs.nx3 + 2*ng;
-  const std::int64_t c1 = n[1] + 2*n[0], c2 = n[2] + 2*n[0], c3 = n[3] + 2*n[0];
-  const std::int64_t cc = c1*c2*c3;
-  std::ifstream rf(fn, std::ios::binary);
-  if (!rf) StarFatal("cannot open problem/star_ic_remap_file " + fn, __FILE__, __LINE__);
-  auto uh = Kokkos::create_mirror_view(radvet::FluidRef::Get(pmbp).u0);
-  auto ur = Kokkos::create_mirror_view(pvet->u0);
-  const bool hf0 = (pvet->f0x1.extent_int(0) >= pmbp->nmb_thispack);
-  auto uf = Kokkos::create_mirror_view(pvet->f0x1);
-  std::vector<double> row(nout1 + 1);
-  auto rd = [&](const std::int64_t pos, const int len) {
-    rf.seekg(pos);
-    rf.read(reinterpret_cast<char*>(row.data()), len*sizeof(double));
-    if (!rf) StarFatal("problem/star_ic_remap_file: read failed", __FILE__, __LINE__);
-  };
-  for (int m=0; m<pmbp->nmb_thispack; ++m) {
-    const LogicalLocation &ll = pm->lloc_eachmb[pmbp->gids + m];
-    const std::int64_t o1 = static_cast<std::int64_t>(ll.lx1)*indcs.nx1;
-    const std::int64_t o2 = static_cast<std::int64_t>(ll.lx2)*indcs.nx2;
-    const std::int64_t o3 = static_cast<std::int64_t>(ll.lx3)*indcs.nx3;
-    for (int v=0; v<9; ++v) {
-      for (int k=0; k<nout3; ++k) {
-        for (int j=0; j<nout2; ++j) {
-          rd(off + 8*(v*cc + ((o3 + k)*c2 + (o2 + j))*c1 + o1), nout1);
-          for (int i=0; i<nout1; ++i) {
-            if (v < 5) {
-              uh(m,v,k,j,i) = row[i];
-            } else {
-              ur(m,v-5,k,j,i) = row[i];
-            }
-          }
-        }
-      }
-    }
-    if (hf0) {
-      for (int k=0; k<nout3; ++k) {
-        for (int j=0; j<nout2; ++j) {
-          rd(off + 8*(9*cc + ((o3 + k)*c2 + (o2 + j))*(c1 + 1) + o1), nout1 + 1);
-          for (int i=0; i<=nout1; ++i) uf(m,k,j,i) = row[i];
-        }
-      }
-    }
-  }
-  Kokkos::deep_copy(radvet::FluidRef::Get(pmbp).u0, uh);
-  Kokkos::deep_copy(pvet->u0, ur);
-  if (hf0) Kokkos::deep_copy(pvet->f0x1, uf);
-  if (global_variable::my_rank == 0) {
-    std::cout << "star_vet: star_ic_remap_file: u0, VET u0" << (hf0 ? ", f0x1" : "")
-              << " loaded (" << pmbp->nmb_thispack << " MeshBlock(s) on rank 0); "
-              << "no ic_rad, no star_ic_equil, no seed" << std::endl;
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void StarN2Compute
 //! \brief the IC column's convective growth rate on the radial cells of the
 //! (single, full-length) x1 MeshBlock column, from the initial column as the IC kernel
@@ -1490,8 +1423,8 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   // old = the seed exactly as the keys below name it (star_seed default 0 = no seed).  n2
   // = the radial band, the Y_lm l range and (star_seed default 1e-3) the amplitude come
   // from the convective growth rate of the initial column (StarN2Band);
-  // star_seed_rlo/rhi, _ylm/_lmin/_lmax are then ignored, star_seed_rad/_rng are used as
-  // named.  Fresh starts only (UserProblem returns before on restarts, remaps).
+  // star_seed_rlo/rhi are then ignored, a named _lmin/_lmax overrides, star_seed_rad/_rng
+  // are used as named.  Fresh starts only (UserProblem returns before on restarts).
   const std::string sband = pin->GetOrAddString("problem","star_seed_band","n2");
   if (sband != "n2" && sband != "old") {
     StarFatal("star_seed_band must be n2 or old", __FILE__, __LINE__);
@@ -1503,7 +1436,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
     StarFatal("problem/star_ic_profile = true has its own perturbation: set star_seed or "
               "star_ic_profile_amp = 0", __FILE__, __LINE__);
   }
-  const Real seedk = pin->GetOrAddReal("problem","star_seed_k",4.0);
   Real srlo = pin->GetOrAddReal("problem","star_seed_rlo",star_rin_);
   Real srhi = pin->GetOrAddReal("problem","star_seed_rhi",star_rint_);
   int n2lmin = 1, n2lmax = 1;
@@ -1533,7 +1465,7 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
       seed = 0.0;   // no unstable band: no seed (said in the log)
     }
   }
-  // multi-mode seed (star_seed_nk > 0, default 0 = the single mode above): nk random
+  // multi-mode seed (star_seed_nk > 0; band old: needed for a seed != 0): nk random
   // lateral modes sin(2 pi (k2 (theta - theta_a)/L_theta + k3 (phi - phi_a)/L_phi) + ph),
   // integer k2, k3 drawn uniformly in [star_seed_kmin, star_seed_kmax] (periodic in the
   // wedge), amplitudes normalised to sum a_n^2 = 1 (field rms 1/sqrt 2), under the radial
@@ -1548,26 +1480,20 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   const int srng = pin->GetOrAddInteger("problem","star_seed_rng",1234);
   // star_seed_signs = positive (default: k2, k3 >= 0, so every
   // wavefront tilts the same diagonal way) | random (an independent random sign for k2
-  // and for k3 of each mode).  star_seed_kdist = box (default: k2, k3 independently
-  // uniform in [kmin, kmax]) | shell (|k| = sqrt(k2^2 + k3^2) uniform in [kmin, kmax],
-  // direction uniform, both rounded to integers, k = 0 rejected; with signs = positive
-  // the direction is limited to the first quadrant).  Both extra draws come after
-  // the per-mode draws, on the same RNG stream.
+  // and for k3 of each mode); k2, k3 independently uniform in [kmin, kmax].  The sign
+  // draws come after the per-mode draws, on the same RNG stream.
   const std::string ssign = pin->GetOrAddString("problem","star_seed_signs","positive");
-  const std::string skdist = pin->GetOrAddString("problem","star_seed_kdist","box");
   if (ssign != "positive" && ssign != "random") {
     StarFatal("star_seed_signs must be positive or random", __FILE__, __LINE__);
   }
-  if (skdist != "box" && skdist != "shell") {
-    StarFatal("star_seed_kdist must be box or shell", __FILE__, __LINE__);
-  }
-  const bool srsign = (ssign == "random"), sshell = (skdist == "shell");
+  const bool srsign = (ssign == "random");
   if (snk > 0 && (skmin < 0 || skmax < skmin || !(srhi > srlo))) {
     StarFatal("need 0 <= star_seed_kmin <= star_seed_kmax and star_seed_rhi > "
               "star_seed_rlo", __FILE__, __LINE__);
   }
-  if (snk > 0 && sshell && skmax < 1) {
-    StarFatal("star_seed_kdist = shell needs star_seed_kmax >= 1", __FILE__, __LINE__);
+  if (!sn2 && seed != 0.0 && snk <= 0) {
+    StarFatal("star_seed_band = old with star_seed != 0 needs star_seed_nk > 0 (the "
+              "single-mode seed was removed)", __FILE__, __LINE__);
   }
   DualArray2D<Real> smd("star_seed_modes", std::max(snk, 1), 4);   // k2, k3, amp, phase
   {
@@ -1584,21 +1510,7 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
     }
     norm = (norm > 0.0) ? 1.0/std::sqrt(norm) : 1.0;
     for (int n=0; n<snk; ++n) smd.h_view(n,2) *= norm;
-    // opt-in wave-vector redraws (separate pass: the default path draws nothing here)
-    if (sshell) {
-      const Real amax = srsign ? 2.0*M_PI : 0.5*M_PI;
-      for (int n=0; n<snk; ++n) {
-        Real k2 = 0.0, k3 = 0.0;
-        while (k2 == 0.0 && k3 == 0.0) {
-          const Real kk = skmin + (skmax - skmin)*u01(rng);
-          const Real an = amax*u01(rng);
-          k2 = std::round(kk*std::cos(an));
-          k3 = std::round(kk*std::sin(an));
-        }
-        smd.h_view(n,0) = k2;
-        smd.h_view(n,1) = k3;
-      }
-    } else if (srsign) {
+    if (srsign) {
       for (int n=0; n<snk; ++n) {
         if (u01(rng) < 0.5) smd.h_view(n,0) = -smd.h_view(n,0);
         if (u01(rng) < 0.5) smd.h_view(n,1) = -smd.h_view(n,1);
@@ -1607,8 +1519,8 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
     if (snk > 0 && global_variable::my_rank == 0) {
       std::cout << "star_vet: seed " << snk << " modes, amplitude " << seed
                 << (srad ? " (temperature: eint and E)" : " (eint)") << ", k in ["
-                << skmin << "," << skmax << "], signs " << ssign << ", kdist "
-                << skdist << ", r " << srlo << " .. " << srhi << std::endl;
+                << skmin << "," << skmax << "], signs " << ssign << ", kdist box, r "
+                << srlo << " .. " << srhi << std::endl;
       for (int n=0; n<snk; ++n) {
         std::cout << "  seed mode " << n << ": k2 " << smd.h_view(n,0) << " k3 "
                   << smd.h_view(n,1) << " a " << smd.h_view(n,2) << std::endl;
@@ -1618,7 +1530,7 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   smd.modify_host();
   smd.sync_device();
   auto smd_d = smd.d_view;
-  // problem/star_seed_ylm = true replaces the lateral modes by a random combination of
+  // star_seed_band = n2: the lateral field is a random combination of
   // REAL spherical harmonics Y_lm(theta, phi) in the GLOBAL polar angles of the cell
   // centre (cubed sphere and spherical polar alike), l in [star_seed_lmin,
   // star_seed_lmax], every m = -l..l, each coefficient Gaussian (own mt19937 stream
@@ -1626,16 +1538,15 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   // full sphere (the multi-mode convention), under the same radial envelope.  Smooth at
   // the poles (no taper) and with no preferred azimuthal period: the 90-degree wedge
   // periods of the modes above are exactly 4-fold symmetric in phi, which is the cubed
-  // sphere's own panel symmetry. (star_seed_band = n2 forces Y_lm with its own l range)
-  const bool sylm = sn2 || (pin->DoesParameterExist("problem","star_seed_ylm") &&
-                            pin->GetBoolean("problem","star_seed_ylm"));
+  // sphere's own panel symmetry (the l range: StarN2Band)
+  const bool sylm = sn2;
   // (n2: an explicit star_seed_lmin / star_seed_lmax in the deck overrides the l window)
   const int slmin = sylm ? pin->GetOrAddInteger("problem","star_seed_lmin",
                                                 sn2 ? n2lmin : 1) : 0;
   const int slmax = sylm ? pin->GetOrAddInteger("problem","star_seed_lmax",
                                                 sn2 ? n2lmax : 8) : 0;
   if (sylm && (slmin < 1 || slmax < slmin || slmax > 64 || !(srhi > srlo))) {
-    StarFatal("star_seed_ylm needs 1 <= star_seed_lmin <= star_seed_lmax <= 64 and "
+    StarFatal("star_seed_band = n2 needs 1 <= star_seed_lmin <= star_seed_lmax <= 64 and "
               "star_seed_rhi > star_seed_rlo", __FILE__, __LINE__);
   }
   const int nylm = sylm ? (slmax + 1)*(slmax + 1) : 1;
@@ -1718,7 +1629,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
     const int g = i + nx1b*x1r(m);
     const Real d = bal ? cbd(g) : StarLogInterp(crho, rlo, dr, nf, r);
     Real e = bal ? cbe(g) : StarLogInterp(ceint, rlo, dr, nf, r);
-    // seed (default off): one smooth lateral mode in eint, wave number star_seed_k
     Real er = StarLogInterp(cE, rlo, dr, nf, r);
     if (seed != 0.0 && r >= srlo && r <= srhi) {
       Real fac;
@@ -1761,7 +1671,7 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
           }
         }
         fac = 1.0 + seed*sin(M_PI*(r - srlo)/(srhi - srlo))*amp;
-      } else if (snk > 0) {
+      } else {
         Real amp = 0.0;
         for (int n=0; n<snk; ++n) {
           amp += smd_d(n,2)*sin(2.0*M_PI*(smd_d(n,0)*(th2 - x2a)/lth
@@ -1770,10 +1680,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
         }
         if (hcs) {amp *= tap;}
         fac = 1.0 + seed*sin(M_PI*(r - srlo)/(srhi - srlo))*amp;
-      } else {
-        fac = 1.0 + seed*sin(2.0*M_PI*seedk*(th2 - x2a)/lth + 0.3)
-                        *sin(2.0*M_PI*seedk*(ph3 - x3a)/lph + 1.1);
-        if (hcs) {fac = 1.0 + (fac - 1.0)*tap;}
       }
       if (sdef) {
         sfc(m,k,j,i) = fac;

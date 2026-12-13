@@ -326,7 +326,6 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_fsub_ = DvceArray1D<Real>();
   star_tgp_ = DvceArray1D<Real>();
   star_shs_ = DvceArray2D<Real>();
-  star_shp_ = DvceArray2D<Real>();
   star_be_ = DvceArray1D<Real>();
   star_phig_ = DvceArray1D<Real>();
   star_gmr_ = DvceArray1D<Real>();
