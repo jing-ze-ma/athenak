@@ -143,10 +143,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
-    // advect_face (read only when named): the normal velocity that carries E through a
-    // face: mean (default) of the two cells; hydro: the mass flux's (FaceSlip)
-    if (pin->DoesParameterExist("rad_vet","advect_face")) {
-      const std::string af = pin->GetString("rad_vet","advect_face");
+    // advect_face (default hydro, USER 12-13): the normal velocity that carries E through a
+    // face: hydro the mass flux's (FaceSlip); mean the two cells'.  Without <hydro> or
+    // <mhd> there is no gas velocity: mean
+    {
+      const bool gas = (pmy_pack->phydro != nullptr || pmy_pack->pmhd != nullptr);
+      const std::string af = pin->GetOrAddString("rad_vet","advect_face",
+                                                 gas ? "hydro" : "mean");
       if (af != "mean" && af != "hydro") {
         RadVetFatal("<rad_vet>/advect_face = mean | hydro");
       }
