@@ -78,6 +78,10 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
   }
   const bool rfon_ = rhof.size() > 0;
   auto rhof_ = rhof;
+  // (llf, hlle write their own rhof, of the HLL velocity (HllDensity); the others the
+  // donor's)
+  constexpr bool dnr_ = rsolver_method_ != Hydro_RSolver::llf &&
+                        rsolver_method_ != Hydro_RSolver::hlle;
 
   // --- <problem>/nan_report: the HLLC in-kernel capture (see hllc_hyd.hpp). Zeroed once
   // per Fluxes call; the first face with a non-finite energy flux wins the record. When
@@ -503,12 +507,15 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
     const auto &size = size_;
     const auto &coord = coord_;
     const auto &flx1 = flx1_;
+    const auto &rhf = rhof_;   // (captured outside the if constexpr)
     if constexpr (rsolver_method_ == Hydro_RSolver::advect) {
       Advect(member, eos, indcs, size, coord, m, k, j, il, iu, IVX, wl, wr, flx1);
     } else if constexpr (rsolver_method_ == Hydro_RSolver::llf) {
-      LLF(member, eos, indcs, size, coord, m, k, j, il, iu, IVX, wl, wr, dl, dr, flx1);
+      LLF(member, eos, indcs, size, coord, m, k, j, il, iu, IVX, wl, wr, dl, dr, flx1,
+          rhf);
     } else if constexpr (rsolver_method_ == Hydro_RSolver::hlle) {
-      HLLE(member, eos, indcs, size, coord, m, k, j, il, iu, IVX, wl, wr, dl, dr, flx1);
+      HLLE(member, eos, indcs, size, coord, m, k, j, il, iu, IVX, wl, wr, dl, dr, flx1,
+           rhf);
     } else if constexpr (rsolver_method_ == Hydro_RSolver::hllc) {
       HLLC(member,eos,indcs,size,coord,m,k,j,il,iu,IVX,wl,wr,dl,dr,flx1,
            nanrep_r,rscnt,rsrec);
@@ -534,7 +541,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           GnomonicEquiangleFluxX1(gtrig_cell,member,m,k,j,il,iu,flx1);
       }
     member.team_barrier();
-    if (rfon_) DonorDensity(member, 0, m, k, j, il, iu, wl, wr, flx1, rhof_);
+    if (rfon_ && dnr_) DonorDensity(member, 0, m, k, j, il, iu, wl, wr, flx1, rhf);
 
     // calculate fluxes of scalars (if any)
     if (nvars > nhyd_) {
@@ -834,6 +841,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &size = size_;
           const auto &coord = coord_;
           const auto &flx2 = flx2_;
+          const auto &rhf = rhof_;   // (captured outside the if constexpr)
           // shared seam: the ghost-side state of a panel-seam face is replaced
           // by the neighbour panel's OWN reconstruction of its edge cell
           // (CsSeamFaceStates), written in this face's frame (after
@@ -856,9 +864,9 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           if constexpr (rsolver_method_ == Hydro_RSolver::advect) {
             Advect(member, eos, indcs, size, coord, m, k, j, il, iu, IVY, wl, wr, flx2);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::llf) {
-            LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVY,wl,wr,dl,dr,flx2);
+            LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVY,wl,wr,dl,dr,flx2,rhf);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::hlle) {
-            HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVY,wl,wr,dl,dr,flx2);
+            HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVY,wl,wr,dl,dr,flx2,rhf);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::hllc) {
             HLLC(member,eos,indcs,size,coord,m,k,j,il,iu,IVY,wl,wr,dl,dr,flx2,
                  nanrep_r,rscnt,rsrec);
@@ -883,7 +891,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                 GnomonicEquiangleFluxX2(gtrig_xi,member,m,k,j,il,iu,flx2);
             }
           member.team_barrier();
-          if (rfon_) DonorDensity(member, 1, m, k, j, il, iu, wl, wr, flx2, rhof_);
+          if (rfon_ && dnr_) DonorDensity(member,1,m,k,j,il,iu,wl,wr,flx2,rhf);
         }
 
         // calculate fluxes of scalars (if any); a later chunk's first row is the
@@ -1132,6 +1140,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           const auto &size = size_;
           const auto &coord = coord_;
           const auto &flx3 = flx3_;
+          const auto &rhf = rhof_;   // (captured outside the if constexpr)
           // shared seam (see the x2 sweep): after GnomonicEquianglePrimFaceX3
           // IVZ = v.n and IVY = the covariant along-seam component
           if (cs_shr_ && use_cubed_sphere && j >= js && j <= je &&
@@ -1150,9 +1159,9 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
           if constexpr (rsolver_method_ == Hydro_RSolver::advect) {
             Advect(member, eos, indcs, size, coord, m, k, j, il, iu, IVZ, wl, wr, flx3);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::llf) {
-            LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVZ,wl,wr,dl,dr,flx3);
+            LLF(member,eos,indcs,size,coord,m,k,j,il,iu,IVZ,wl,wr,dl,dr,flx3,rhf);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::hlle) {
-            HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVZ,wl,wr,dl,dr,flx3);
+            HLLE(member,eos,indcs,size,coord,m,k,j,il,iu,IVZ,wl,wr,dl,dr,flx3,rhf);
           } else if constexpr (rsolver_method_ == Hydro_RSolver::hllc) {
             HLLC(member,eos,indcs,size,coord,m,k,j,il,iu,IVZ,wl,wr,dl,dr,flx3,
                  nanrep_r,rscnt,rsrec);
@@ -1177,7 +1186,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                 GnomonicEquiangleFluxX3(gtrig_eta,member,m,k,j,il,iu,flx3);
             }
           member.team_barrier();
-          if (rfon_) DonorDensity(member, 2, m, k, j, il, iu, wl, wr, flx3, rhof_);
+          if (rfon_ && dnr_) DonorDensity(member,2,m,k,j,il,iu,wl,wr,flx3,rhf);
         }
 
         // calculate fluxes of scalars (if any); see the x2 sweep

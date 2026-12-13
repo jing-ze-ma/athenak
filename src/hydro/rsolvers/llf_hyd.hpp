@@ -9,6 +9,7 @@
 //! \brief Local Lax Friedrichs (LLF) Riemann solver for hydrodynamics
 
 #include "llf_hyd_singlestate.hpp"
+#include "hydro/face_density.hpp"
 
 namespace hydro {
 //----------------------------------------------------------------------------------------
@@ -21,7 +22,8 @@ void LLF(TeamMember_t const &member, const EOS_Data &eos,
      const RegionIndcs &indcs,const DualArray1D<RegionSize> &size,const CoordData &coord,
      const int m, const int k, const int j, const int il, const int iu, const int ivx,
      const ScrArray2D<Real> &wl, const ScrArray2D<Real> &wr,
-     const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr, DvceArray5D<Real> flx) {
+     const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr, DvceArray5D<Real> flx,
+     const DvceArray5D<Real> &rhof) {
   int ivy = IVX + ((ivx-IVX)+1)%3;
   int ivz = IVX + ((ivx-IVX)+2)%3;
 
@@ -59,6 +61,9 @@ void LLF(TeamMember_t const &member, const EOS_Data &eos,
     flx(m,ivy,k,j,i) = flux.my;
     flx(m,ivz,k,j,i) = flux.mz;
     if (eos.is_ideal) {flx(m,IEN,k,j,i) = flux.e;}
+    if (rhof.size() > 0) {   // (advect_face = hydro, as MHD's LLF)
+      rhof(m,ivx-IVX,k,j,i) = HllDensity(flux.d, 0.5*(wli.vx + wri.vx), wli.d, wri.d);
+    }
   });
 
   return;

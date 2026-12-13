@@ -29,6 +29,7 @@
 #include "mesh/mesh.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro.hpp"
+#include "hydro/face_density.hpp"
 
 namespace hydro {
 
@@ -41,7 +42,8 @@ void HLLE(TeamMember_t const &member, const EOS_Data &eos,
      const RegionIndcs &indcs,const DualArray1D<RegionSize> &size,const CoordData &coord,
      const int m, const int k, const int j, const int il, const int iu, const int ivx,
      const ScrArray2D<Real> &wl, const ScrArray2D<Real> &wr,
-     const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr, DvceArray5D<Real> flx) {
+     const ScrArray2D<Real> &dl, const ScrArray2D<Real> &dr, DvceArray5D<Real> flx,
+     const DvceArray5D<Real> &rhof) {
   int ivy = IVX + ((ivx-IVX)+1)%3;
   int ivz = IVX + ((ivx-IVX)+2)%3;
   Real gm1 = eos.gamma - 1.0;
@@ -173,6 +175,10 @@ void HLLE(TeamMember_t const &member, const EOS_Data &eos,
     flx(m,ivy,k,j,i) = 0.5*(fl.my + fr.my) + qa*(fl.my - fr.my);
     flx(m,ivz,k,j,i) = 0.5*(fl.mz + fr.mz) + qa*(fl.mz - fr.mz);
     if (eos.is_ideal) flx(m,IEN,k,j,i) = 0.5*(fl.e + fr.e) + qa*(fl.e - fr.e);
+    if (rhof.size() > 0) {   // (advect_face = hydro, as MHD's HLLE)
+      rhof(m,ivx-IVX,k,j,i) = HllDensity(flx(m,IDN,k,j,i), 0.5*(wl_ivx + wr_ivx) +
+                                         qa*(wl_ivx - wr_ivx), wl_idn, wr_idn);
+    }
   });
 
   return;

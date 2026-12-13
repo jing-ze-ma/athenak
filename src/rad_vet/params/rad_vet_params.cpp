@@ -477,23 +477,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         RadVetFatal("<rad_vet>/advect_face = mean | hydro");
       }
       if (af == "hydro") {
+        // every non-relativistic solver, integrator and mesh rad_vet runs on (rad_vet
+        // itself stops on SMR and relativistic coordinates)
         Mesh *pm = pmy_pack->pmesh;
         hydro::Hydro *ph = pmy_pack->phydro;
-        const std::string it = pin->GetString("time","integrator");
         mhd::MHD *pb = pmy_pack->pmhd;
-        const bool ok = (pb != nullptr) ?
-            (pb->rsolver_method == MHD_RSolver::advect ||
-             pb->rsolver_method == MHD_RSolver::llf ||
-             pb->rsolver_method == MHD_RSolver::hlle ||
-             pb->rsolver_method == MHD_RSolver::hlld ||
-             pb->rsolver_method == MHD_RSolver::lhlld) :
-            (ph != nullptr && (ph->rsolver_method == Hydro_RSolver::advect ||
-             ph->rsolver_method == Hydro_RSolver::hllc ||
-             ph->rsolver_method == Hydro_RSolver::lhllc));
-        if (!ok || pm->multilevel || (it != "rk1" && it != "rk2" && it != "rk3")) {
-          RadVetFatal("<rad_vet>/advect_face = hydro needs rk1, rk2 or rk3, no SMR, and "
-                      "<hydro> with rsolver = hllc, lhllc or advect or <mhd> with a "
-                      "non-relativistic one");
+        if (pb == nullptr && ph == nullptr) {
+          RadVetFatal("<rad_vet>/advect_face = hydro needs <hydro> or <mhd>");
         }
         auto &id = pm->mb_indcs;
         const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;

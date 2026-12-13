@@ -190,7 +190,9 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
 //! s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and g then
 //! add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes the sum of the
 //! integrator's stages itself.  Cubed sphere: the cells' v is Cartesian and exchanged as
-//! the advective coefficients are (the hydro's seam ghosts are interpolated)
+//! the advective coefficients are (the hydro's seam ghosts are interpolated); a seam
+//! face's rho_f is the two panels' mean (CsFaceTie), as its flux is without the shared
+//! seam flux (two solves, RecvFlux)
 
 void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   const FluidRef fl = FluidRef::Get(pmy_pack);
@@ -200,14 +202,26 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   auto w_ = fl.w0;
   const Real g = kT2G;
   const bool t2 = Time2Active();
-  const Real c2 = (t2 && stage == 2) ? 0.5/g : pdrive->beta[stage-1];
-  const Real c1 = (t2 && stage == 2) ? 1.0 - 0.5/g : pdrive->gam0[stage-1];
+  // the step's sum of the stages' s with their weights in U^{n+1}: the stage update's
+  // own (its gam1 part, U^n, carries no flux; stage 1 has none of the last step's, also
+  // where gam0 = 1, imex2*); rk4's register u1 += delta u0 carries flux: the final
+  // weights b_s; sdirk2 as above
+  Real c2 = pdrive->beta[stage-1], c1 = (stage == 1) ? 0.0 : pdrive->gam0[stage-1];
+  if (pdrive->integrator == "rk4") {
+    Real w0[4] = {0.0, 0.0, 0.0, 0.0}, w1[4] = {0.0, 0.0, 0.0, 0.0};
+    for (int s = 0; s < pdrive->nexp_stages; ++s) {
+      for (int q = 0; q < 4; ++q) {
+        if (s > 0) w1[q] += pdrive->delta[s]*w0[q];
+        w0[q] = pdrive->gam0[s]*w0[q] + pdrive->gam1[s]*w1[q] + ((q == s) ? pdrive->beta[s]
+                                                                          : 0.0);
+      }
+    }
+    c2 = w0[stage-1];
+    c1 = (stage == 1) ? 0.0 : 1.0;
+  }
+  if (t2 && stage == 2) {c2 = 0.5/g; c1 = 1.0 - 0.5/g;}
   const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  if (cub && !fl.mhd && !fl.ph->cs_seam_shared) {   // (two solves, two face densities)
-    RadVetFatal("<rad_vet>/advect_face = hydro needs the cubed sphere's shared seam flux: "
-                "<hydro>/reconstruct = plm, no static x2/x3 well-balanced reconstruction");
-  }
   if (cub && !cln_init) InitArrays();   // (its basis, before the first solve)
   auto gn = cln_gn;
   // the cells' v_1 across a layer interface, and on the cubed sphere all of v (Cartesian),
