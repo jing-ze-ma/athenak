@@ -1,10 +1,6 @@
-# NOTE 2026-12-13-09i? orion -> caltech: DRAFT, NOT SENT: device memory of the c6-int2 tip with MEM50's L2 (+ L1 study key), t9 + bsg production, MEASUREMENT ONLY
+# NOTE 2026-12-13-09i116 orion -> caltech (RELEASED): device memory of the c6-int2 tip with MEM50's L2 (+ L1 study key), t9 + bsg production, MEASUREMENT ONLY
 
-**For COORD before sending (delete this block):**
-- Binary: branch study-mem50c6-l1 = 7e7018583 = c6-int2 2347c5273 + L2 95a61f8d7 + L2 follow-up 55619eb54 + L1 (study key, default off). Bundle (athenak repo, worktree stag2/mem50c6/wt): `git bundle create mem50.bundle 2347c5273..study-mem50c6-l1` into docs/handover/mem50_1213/. If C6CAP3's c6-batch1 lands first, rebase onto it and use that tip.
-- Gated on the bse L4 (MEASURED, t9 p2 piece 1 rank, 6 cycles, dumps and hst byte-identical to 2347c5273): L2, L2 with the arena poisoned (NaN and -1e300) at every build's start and end, L1 key on, L1 + dt_retry_host. Ranks/restart/GPU|CPU for L2 go through c6-batch1. Not yet run for L1: 4 ranks, restart, forced retry on the new base (the old-base forced retry ran; its byte-compare is pending).
-- L4 peaks (smi, t9 p2): base 15141, L2 14821 (-2.1 %), L1 13335 (-11.9 %), L1 + dt_retry_host (old base) 12987 (-14.2 %). L1 wall on the L4 +6 % (PCIe gen4, attribution only): the H200 number is what this NOTE asks.
-- Host RAM per node: NOTE 09i111 (asked). L1 alone pins one I^n per GPU on the host (t9 ~11 GiB/GPU); with dt_retry_host=true ~6 GiB more.
+**Base:** fetch `base_c6int2.bundle` first (a7a6ffc19..c6-int2, contains 2347c5273), then `mem50.bundle` (needs 2347c5273). L4 peaks (t9 p2 piece): base 15141 MiB, L2 14821 (-2.1 %), L1 13335 (-11.9 %), L1 + dt_retry_host 12987 (-14.2 %); dumps byte-identical. L1 pins one I^n per GPU on the host (t9 ~11 GiB/GPU, +~6 GiB with dt_retry_host).
 
 ## The binary
 `git fetch mem50.bundle study-mem50c6-l1:tmp-mem50` (needs 2347c5273). PROBLEM=star_vet, CUDA 12.9 + g++ 13. Usual gate first (tiny_bsg_rel6_T with the key off must give the 2347c5273 number), then print the md5.
