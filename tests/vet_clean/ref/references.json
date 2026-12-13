@@ -341,9 +341,12 @@
    "dLz": 1e-13
   }
  },
- "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); closure_c1_line = true (recipe since 12-13) removes that O(dt); false fails (1.5/1.4/1.3); bounds not loosened",
+ "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14 (kinematic advect: O(dt) in T); EXPECTED TO FAIL on order2_E/order2_F (1.81/1.82, bse 11520: E 1.67/1.81/1.90, F 1.67/1.82/1.91, T 1.65/1.81/1.90) until WFORM's thin-share w fix lands; bounds not loosened; pins: bse 11520",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.7, "order2_E": 1.9, "order2_F": 1.9},
-  "near": {"err_E": [2.060e-05, 0.05], "err_F": [4.478e-05, 0.05], "err_T": [4.384e-06, 0.05]}},
+  "near": {"err_E": [2.362e-05, 0.05], "err_F": [4.899e-05, 0.05], "err_T": [5.105e-06, 0.05]}},
+ "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 36014",
+  "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
+  "near": {"err_E": [3.083e-06, 0.05], "err_F": [6.475e-06, 0.05], "err_T": [4.509e-07, 0.05]}},
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_thick": {"_about": "deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays), dynamic gas (hllc; kinematic advect has no IEN flux: O(dt) in T, POLESD 12-13); bounds as order_time, never loosened",

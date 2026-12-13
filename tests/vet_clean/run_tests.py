@@ -1408,13 +1408,18 @@ def succ_orders(fields):
 
 
 def t_order_time(c, key=None):
-    """deck D (spherical shell, kinematic gas, Marshak walls): time step halved 2 (quick)
-    or 4 times at a fixed grid from deckD's dt/2 (dt itself is pre-asymptotic for hrflux's
-    blend); successive orders of E, F_r and T (order2_: the pair before the last)."""
+    """deck D (spherical shell, Marshak walls), dynamic gas (hllc, the production path;
+    TORDER 12-14: deck D's kinematic advect has no IEN flux and no coordinate sources,
+    an O(dt) in T: kappa_s 0.2 T 1.94/1.85/1.75 kinematic, 2.01/2.01/2.01 dynamic): time
+    step halved 2 (quick) or 4 times at a fixed grid from deckD's dt/2 (dt itself is
+    pre-asymptotic for hrflux's blend); successive orders of E, F_r and T (order2_: the
+    pair before the last)."""
     dts = ([] if c.quick else [0.03125, 0.015625]) + [0.0078125, 0.00390625, 0.001953125]
     S = {'E': [], 'F': [], 'T': []}
+    dyn = {'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc'}
     for dt in dts:
-        d = c.run('deckD.athinput', 'dt%g' % dt, dict(key or {}, **{'time/dt_fixed': dt}))
+        d = c.run('deckD.athinput', 'dt%g' % dt, dict(dyn, **dict(key or {}, **{
+            'time/dt_fixed': dt})))
         m, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
         S['E'].append(m['vet_e'])
         S['F'].append(m['vet_f1'])
@@ -1457,6 +1462,12 @@ def t_order_steady(c):
         out['order_' + k] = p
         out['order2_' + k] = p[-2]
     return out
+
+
+def t_order_time_mixed(c):
+    """order_time with scattering mixed in (kappa_s 0.2, WFORM's mixed deck), dynamic gas:
+    the gas temperature's order with a scattering share (TORDER 12-14)."""
+    return t_order_time(c, {'rad_vet/kappa_s': 0.2})
 
 
 def t_order_thick(c):
@@ -4190,6 +4201,7 @@ TESTS = [  # name, function, in --quick
     ('layout_cs', t_layout_cs, True),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time, True),
+    ('order_time_mixed', t_order_time_mixed, False),
     ('order_thick', t_order_thick, False),
     ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),
