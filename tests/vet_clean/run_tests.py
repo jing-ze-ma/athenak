@@ -676,7 +676,7 @@ def t_advect_face(c):
     poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
     the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
     with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
-    drifts, and its F_r against mean's (key_fofc, stored on the overlap ray foot: corners gives 0.0106; with a slip on
+    drifts, and its F_r against mean's (key_fofc, stored on the overlap ray foot: 0.00756 on c6-batch1; corners 0.0106; with a slip on
     those faces 1.5e-2).
     layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
@@ -930,7 +930,11 @@ def t_advect_face_all(c):
     dE_shear_<rs>): no velocity across the x2 faces, so none for E (an HLL flux's density
     diffusion over the donor's density: a slip ~ c_s drho/rho, 1e-6 and more).
     integ: the box with each other integrator against rk3 (dv_<int>: |v_in/v_in(rk3) - 1|;
-    wrong stage weights of the slip move it by up to 30 %, the key's own size).
+    the key itself moves v_in by 11.6 %, dv_mean).  imex2, imex2+ and imex3 within 0.14 %.
+    rk4: 4.7 %, OPEN (its own item, COORD 12-13): at fixed dt 6, 3 and 1.5 s rk4 stays
+    3.9 % (hydro) and 0.40 % (mean) off rk3, not shrinking, so the offset is there without
+    the slip too; the slip's rk4 weights (2S register) reproduce exp(z) at fourth order.
+    rk1: forward Euler, 46 %, bounded only.
     order: advect_pulse's moving pulse against the one at rest (L1) at 128, 256 and 512
     cells, hllc and hlle: its order.
     cs: advect_face_cs's turning gas without the shared seam flux (reconstruct ppm4: the

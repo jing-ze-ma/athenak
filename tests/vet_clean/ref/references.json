@@ -133,7 +133,8 @@
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
   "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
   "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
-  "near": {"key_fofc": [0.00969, 0.05]},
+  "near": {"key_fofc": [0.00756, 0.05]},
+  "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD)",
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "advect_face_cs": {
@@ -153,6 +154,22 @@
   "max": {"step": 0.02, "dK": 3.5e-4},
   "min": {"order": 1.7},
   "equal": {"warnings": 0}
+ },
+ "advect_face_all": {
+  "_about": "advect_face = hydro on every setup (ADVHYD): the box with each hydro rsolver (v_in near; HLL velocity for llf/hlle), static and sheared contacts (no slip: E stays; a donor-density slip ~1e-3), every integrator against rk3 (rk4 OPEN, see the docstring), the pulse's order (hllc, hlle), the cubed sphere without the shared seam flux, the poles; values of c6-batch1 + the hydro default (obs/bse ahd)",
+  "max": {"dE_llf": 1e-08, "dE_hlle": 1e-08, "dE_hllc": 1e-08, "dE_lhllc": 1e-08,
+         "dE_roe": 1e-08, "dE_ausmpup": 1e-08, "dE_shear_llf": 1e-07,
+         "dE_shear_hlle": 1e-07, "dE_shear_hllc": 1e-07, "dE_shear_lhllc": 1e-07,
+         "dE_shear_roe": 1e-07, "dE_shear_ausmpup": 1e-07, "dv_imex2": 0.01,
+         "dv_imex2+": 0.01, "dv_imex3": 1e-12, "dv_rk4": 0.06, "dv_rk1": 0.6,
+         "seam_ppm": 0.03, "inside_ppm": 0.03, "seam_hlle": 0.03, "inside_hlle": 0.03,
+         "dE_pol": 1e-13, "dM_pol": 1e-13, "dLz_pol": 1e-13},
+  "min": {"order_hllc": 1.8, "order_hlle": 1.8, "v_ratio_hllc": 1.1,
+         "v_ratio_lhllc": 1.1, "v_ratio_roe": 1.1, "dv_mean": 0.05},
+  "near": {"v_in_llf": [0.00362, 0.15], "v_in_hlle": [0.00361, 0.15],
+          "v_in_hllc": [1180.0, 0.05], "v_in_lhllc": [1270.0, 0.05],
+          "v_in_roe": [1180.0, 0.05], "v_in_ausmpup": [1300.0, 0.05]},
+  "equal": {"dv_rk3": 0.0, "maxdiff_ranks": 0.0, "maxdiff_restart": 0.0, "warnings": 0}
  },
  "advect_face_mhd": {
   "_about": "advect_face = hydro under <mhd>: advect_face's unstable box with HLLD, B = 0 (HLLC 1178 cm/s, 0.120); the closed mhd_vet shell on 2:1:2 layers with HLLE; the cubed sphere: the closed shell, and advect_face_cs's turning gas (B = 0) and half turn (with a field), HLLD",
