@@ -338,8 +338,6 @@ struct SolveArgs {
   bool icd;                    // sp, cs without a ray cut: D = I/3 at the inner x1 face
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
-  bool pld;                    // D E linear in depth at every face (HrPi)
-  bool rld;                    // the rays' flux by depth at sp's, cs' lateral faces too
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool fsl = true;             //   with its flux of E* (FaceSource)

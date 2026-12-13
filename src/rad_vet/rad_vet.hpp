@@ -691,9 +691,6 @@ class RadiationVet {
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
-  bool cln_foar = false;        // face_average = depth: chi of the x1 faces
-  bool cln_pld = false;         // face_average = depth: D E of the lateral faces
-  bool cln_rld = false;         // face_average = depth: the rays' flux there
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   Real cln_raymin = 1.0e-3;     // closure_ray_min: rays describe a cell when J >= this E

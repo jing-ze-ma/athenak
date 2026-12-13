@@ -56,7 +56,7 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 
 //----------------------------------------------------------------------------------------
 //! \fn Real HrDrop
-//! \brief cubed sphere, lateral faces, face_average = depth: what weights by optical depth
+//! \brief cubed sphere, lateral faces: what weights by optical depth
 //! add to the mean normal pressure at face s of cell (k,j,i).  Only the normal pressure's
 //! drop between the cells, v/a n.div (D E) as in the face's energy flux (FaceStress), goes
 //! by depth: D is Cartesian, the centres are skewed, so uneven weights on all of D.n would
@@ -67,7 +67,7 @@ KOKKOS_INLINE_FUNCTION
 Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const int k,
             const int j, const int i, const int s, const FaceSurf *fp = nullptr) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1);
-  if (!(x.cub && dir > 0 && x.pld) || IsBoundaryFace(x, dir, m, kf, jf, i)) return 0.0;
+  if (!(x.cub && dir > 0) || IsBoundaryFace(x, dir, m, kf, jf, i)) return 0.0;
   Real wl, wr, tg[4];
   HcTauW(x, dir, m, kf, jf, i, wl, wr, tg);
   wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
@@ -89,7 +89,7 @@ Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const i
 KOKKOS_INLINE_FUNCTION
 Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                const int i, int &tk, int &tj) {
-  const Real lam = (x.cub && dir > 0 && x.pld) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
+  const Real lam = (x.cub && dir > 0) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
   tk = (dir == 1)*((lam > 0.0) ? 1 : -1);
   tj = (dir == 2)*((lam > 0.0) ? 1 : -1);
   return fabs(lam);
@@ -181,7 +181,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
     // (D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
     // opacity jump keeps a diffusive cell F = -c grad P/chi)
     Real wl = 0.5, wr, tg[4];
-    if (dir == 0 || (x.pld && !x.cub)) {
+    if (dir == 0 || !x.cub) {
       HcTauW(x, dir, m, kf, jf, iff, wl, wr, tg);
       wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
     }

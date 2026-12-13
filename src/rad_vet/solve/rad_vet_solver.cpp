@@ -115,7 +115,6 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     });
   }
 
-  const bool foar = cln_foar;   // (face_average)
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -128,7 +127,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int kl = k - dk, jl = j - dj, il = i - di;
       Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
-      if (foar && (dir == 0 || px->pld) && !IsBoundaryFace(*px, dir, m, k, j, i)) {
+      if (!IsBoundaryFace(*px, dir, m, k, j, i)) {
         // (by the radiation force's half-cell depths, HrPi)
         Real wl, wr, tg[4], hw[2];
         HcTauW(*px, dir, m, k, j, i, wl, wr, tg, hw);
@@ -743,9 +742,9 @@ int RadiationVet::SolveBiCGStab() {
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
     tol = 0.1*cln_bmax;
-    // face_average = depth: at least a factor 10 below the start, which a quiet
-    // surface leaves below 0.1 newton_conv_max (0 iterations, and a time error of 0)
-    if (cln_foar) tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
+    // at least a factor 10 below the start, which a quiet surface leaves below 0.1
+    // newton_conv_max (0 iterations, and a time error of 0)
+    tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
   } else if (bud) {
     const Real r0 = mn ? rmx : std::sqrt(rr);
     Real eta = 0.1;

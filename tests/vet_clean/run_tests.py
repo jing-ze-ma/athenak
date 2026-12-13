@@ -403,8 +403,7 @@ def t_mpi_ranks(c):
     blk = {'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16,
            'meshblock/nx3': 16, 'mesh/layout_invariant_mode': 'tile',
            'mesh/layout_tile': 8, 'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
-           'rad_vet/advect_face': 'hydro', 'rad_vet/face_average': 'depth',
-           'rad_vet/lz_return': 'star', 'time/nlim': 6}
+           'rad_vet/advect_face': 'hydro', 'rad_vet/lz_return': 'star', 'time/nlim': 6}
     out = {'warnings': 0, 'fcone_lz': 0, 'files': 0}
     for tag, deck, o in (
             ('sp', 'shell_sp.athinput', dict(LZ_KEYS, **dict(fc, **sp))),
@@ -1013,9 +1012,8 @@ def t_advect_face_all(c):
 def t_x1_force(c):
     """a static scattering column, rho ~ exp(-x1/H), dr = H, steady flux F, one cycle: an
     opaque cell takes the momentum rho kappa F/c dt, so v = kappa F/c dt.
-    err: max |v c/(kappa F dt) - 1| over the opaque cells (face_average = depth: the x1
-    face's opacity by optical depth; the harmonic mean gave 4 R/(1 + R)^2 = 1/cosh(1/2)^2 =
-    0.786 of the force, err 0.214)."""
+    err: max |v c/(kappa F dt) - 1| over the opaque cells (the x1 face opacity by depth;
+    the harmonic mean gave 4 R/(1 + R)^2 = 1/cosh(1/2)^2 = 0.786 of the force, err 0.214)."""
     d = c.run('nlte_eps1e-1.athinput', 'run', {
         'mesh/nx1': 20, 'meshblock/nx1': 20, 'time/nlim': 1, 'rad_vet/kappa_p': 0,
         'rad_vet/kappa_s': 1, 'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 1,
@@ -1029,8 +1027,8 @@ def t_x1_force(c):
 
 def t_lat_force(c):
     """static opaque scattering gas on a spherical-polar wedge, E ~ 1 + 0.3 cos(x2 or x3),
-    every other cell along it 3 or 10 times as dense, one cycle, face_average = depth:
-    each cell takes the momentum rho kappa F/c dt of its energy flux F.
+    every other cell along it 3 or 10 times as dense, one cycle, the lateral pressure by
+    depth: each cell takes the momentum rho kappa F/c dt of its energy flux F.
     err: max |v c/(kappa F dt) - 1| where F > 0.3 max F.
     (mean: (1 + R)/(2 R) of the force in the dense cells, (1 + R)/2 in the others.)"""
     err, w = 0.0, 0
@@ -1055,42 +1053,6 @@ def t_lat_force(c):
     return dict(err=err, warnings=w)
 
 
-def t_lat_dark(c):
-    """gas at T = 1 on a spherical-polar wedge, every 16th of 32 cells along theta or phi R
-    times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between thin
-    (about 0.01 a cell) and darker: the sheets' light crosses into it with face_average =
-    depth as with split, whose flux there is the rays' own face sum.
-    err_R: max over theta, phi of |F/F_split - 1|, F the flux out of a sheet on both sides
-    (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a known limit of depth: H is
-    small on both sides of a glowing cell, and so is the face sum's share e.
-    (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes 0; the opaque
-    cell's donor share 3/4: err_2000 0.2.)"""
-    out = dict(warnings=0)
-    for R in (30, 100, 300, 2000):
-        err = 0.0
-        for n in (2, 3):
-            F, nx = [], {2: 8, 3: 8, n: 32}
-            for a in ('split', 'depth'):
-                d = c.run('shell_sp.athinput', 'x%d_%d_%s' % (n, R, a), {
-                    'mesh/x1min': 3, 'mesh/ox1_bc': 'outflow', 'mesh/nx1': 8,
-                    'meshblock/nx1': 8, 'mesh/nx2': nx[2], 'meshblock/nx2': nx[2],
-                    'mesh/nx3': nx[3], 'meshblock/nx3': nx[3], 'time/nlim': 6,
-                    'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
-                    'problem/gas_rot': 0, 'problem/gas_rho': 1e4, 'problem/gas_temp': 1,
-                    'problem/e_amp': 0, 'problem/e_out': 1e-3, 'problem/lat_amp': 0,
-                    'problem/rho_step_lat': R, 'problem/rho_step_dir': n,
-                    'problem/rho_step_n': 16, 'problem/user_hist': 'false',
-                    'problem/am_hist': 'false', 'rad_vet/kappa_s': 0,
-                    'rad_vet/kappa_p': 5e-6, 'rad_vet/implicit_bc_x1max': 'marshak',
-                    'rad_vet/implicit_ebath_x1max': 1e-12, 'rad_vet/face_average': a})
-                f = np.moveaxis(vett.last_bin(d, 'vet')['vet_phi%d' % n], 3 - n, 0)
-                F.append(f[16].sum() - f[14].sum())
-                out['warnings'] += warn(d)
-            err = max(err, abs(float(F[1]/F[0]) - 1.0))
-        out['err_%d' % R] = err
-    return out
-
-
 def t_face_surface(c):
     """face_surface with face_donor_both: the closed rotating shell, every 4th theta ring
     100 times as dense, thin share lowered as in layer_lz, without and with 2:1 layers, 12
@@ -1101,7 +1063,7 @@ def t_face_surface(c):
          'mesh/ox2_bc': 'periodic', 'mesh/layout_tile_x1': 16, 'meshblock/nx1': 16,
          'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/nlim': 12,
          'problem/rho_step_lat': 100, 'problem/rho_step_dir': 2, 'problem/rho_step_n': 4,
-         'rad_vet/face_average': 'depth', 'rad_vet/closure_w_c0': 1e-3,
+         'rad_vet/closure_w_c0': 1e-3,
          'rad_vet/closure_w_c1': 0.02}
     keys = {'rad_vet/face_surface': 'true', 'rad_vet/face_donor_both': 'true'}
     out = dict(warnings=0)
@@ -1131,8 +1093,8 @@ CS_PANELS = np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[-1, 0, 0], [0, 0, 1],
 
 def t_lat_force_cs(c):
     """lat_force on the cubed sphere, 16 x 16 cells a panel, E ~ 1 + 0.3 mu about a vertex,
-    every other cell along xi or eta of each panel 1, 3 or 10 times as dense, face_average =
-    depth: max |n.F/n.Phi - 1| of the cell's flux F (force) against its mean energy flux
+    every other cell along xi or eta of each panel 1, 3 or 10 times as dense, the lateral
+    pressure by depth: max |n.F/n.Phi - 1| of the cell's flux F (force) against its mean energy flux
     Phi, n the stepped faces' normal, where n.Phi > 0.3 of its max.  in: the dense cells
     inside the panels, seam: those at a panel's edge and corners."""
     n, out, w = 16, {}, 0
@@ -1156,7 +1118,7 @@ def t_lat_force_cs(c):
             'problem/lat_amp': 0.3, 'problem/rho_step_lat': R,
             'problem/rho_step_dir': q if R != 1 else None,   # (read only with a step)
             'problem/user_hist': 'false', 'problem/am_hist': 'false', 'rad_vet/kappa_s': 1,
-            'rad_vet/kappa_p': 0, 'rad_vet/face_average': 'depth'})
+            'rad_vet/kappa_p': 0})
         bl = [[y for _, y in vett.read_blocks(vett.bins(d, v)[-1])] for v in
               ('vet', 'hydro_u')]
         f, g = [sum(np.array([y[v + str(i + 1)] for y in bl[0]])*(e*nf).sum(1)[..., None]
@@ -2913,22 +2875,13 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
-    face_average = depth with face_opacity_x1 = harmonic, face_surface without face_average
-    = depth (named split), face_donor_both without face_surface, lz_return = star
-    on a Cartesian mesh and without gas feedback; a removed key named, even at the value
-    the one scheme runs (rm_closure: face_closure = trunk).
-    The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps;
-    avg_same: face_average = depth vs its two old names in opaque gas, where the rays'
-    energy flux, which the old names do not change, has no share; one of them missing:
-    2e-6; avg_rays: the same in the deck's thin gas, where that flux must differ)."""
+    face_donor_both without face_surface, lz_return = star on a Cartesian mesh and without
+    gas feedback; a removed key named, even at the value the one scheme runs (rm_closure:
+    face_closure = trunk, rm_average: face_average = depth).
+    The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps)."""
     o = {'time/nlim': 2}
     out = dict(same=vett.compare_dirs(c.run('shell_sp.athinput', 'plain', o), c.run(
         'shell_sp.athinput', 'plm', dict(o, **{'hydro/reconstruct': 'plm'})))[1])
-    avg = {'rad_vet/face_average': 'depth'}
-    old = {'rad_vet/face_opacity_x1': 'arithmetic', 'rad_vet/face_pressure_lat': 'depth'}
-    for t, k in (('avg_same', {'rad_vet/kappa_s': 100}), ('avg_rays', {})):
-        out[t] = vett.compare_dirs(*[c.run('shell_sp.athinput', t + n, dict(o, **k, **a))
-                                     for n, a in (('', avg), ('_old', old))])[1]
     for t, deck, k, msg in (
             ('sp_ppm4', 'shell_sp', {'hydro/reconstruct': 'ppm4'}, 'spherical-polar'),
             ('mhd_wenoz', 'mhd_noise', dict(MHD_SP, **{'mhd/reconstruct': 'wenoz'}),
@@ -2944,13 +2897,11 @@ def t_key_fatal(c):
             ('wb_rho', 'shell_sp', {'hydro/wb_rho': 'true'}, 'wellbalance_dynamic'),
             ('fofc_hlle', 'mhd_noise', {'mhd/fofc': 'false', 'mhd/fofc_rsolver': 'hlle'},
              'fofc_rsolver'),
-            ('avg_differ', 'shell_sp', dict(avg, **{'rad_vet/face_opacity_x1': 'harmonic'}),
-             'face_average = depth'),
-            ('surf_split', 'shell_sp', {'rad_vet/face_surface': 'true',
-                                        'rad_vet/face_average': 'split'}, 'face_surface'),
+            ('rm_average', 'shell_sp', {'rad_vet/face_average': 'depth'},
+             'the key was removed'),
             ('rm_closure', 'shell_cs', {'rad_vet/face_closure': 'trunk'},
              'the key was removed'),
-            ('donor_alone', 'shell_sp', dict(avg, **{'rad_vet/face_donor_both': 'true'}),
+            ('donor_alone', 'shell_sp', {'rad_vet/face_donor_both': 'true'},
              'face_donor_both'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
@@ -3693,7 +3644,7 @@ def t_star_smoke(c):
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
     CFL-step answer, whose time error is larger than the bound.  It guards the stars'
-    recipe (advect_face = hydro, face_average = depth, the code defaults); its start is cell
+    recipe (advect_face = hydro, the faces by optical depth, the code defaults); its start is cell
     noise, so it cannot tell which form is right (star_wave can).  Stored on the overlap
     ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's resolution
     error, so the bound guards against change, not accuracy."""
@@ -3728,7 +3679,7 @@ def t_star_noscat(c):
 
 def t_star_wave(c):
     """star_small started with one smooth wave of the temperature (the same on every grid)
-    instead of cell noise, advect_face = hydro, face_average = depth, 40 steps of
+    instead of cell noise, advect_face = hydro, the faces by optical depth, 40 steps of
     164 s: the rms over time of L_bot, L_mid and L_intE less those of 1024 x 32 x 32 cells
     with dt/4 (ref/star_wave.txt), over the rms of these."""
     d = star_run(c, 'run', {
@@ -4226,7 +4177,6 @@ TESTS = [  # name, function, in --quick
     ('advect_face_all', t_advect_face_all, False),
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
-    ('lat_dark', t_lat_dark, False),
     ('face_surface', t_face_surface, False),
     ('lat_force_cs', t_lat_force_cs, False),
     ('ray_mirror', t_ray_mirror, False),

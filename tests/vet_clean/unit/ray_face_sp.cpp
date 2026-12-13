@@ -3,12 +3,12 @@
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
-// ray_face_sp.cpp: the rays' energy flux at spherical-polar faces, face_average = depth
+// ray_face_sp.cpp: the rays' energy flux at spherical-polar faces by optical depth
 // (RayFaceDepth, then AreaStream's area factor as in FaceWeights at w = 1).  A stream
 // without sources keeps A H: across theta faces H = 1/sin(theta), so the face flux is
 // 1/sin(theta_f); across phi faces H = 1.  Both signs; cells of depth 0, 1 and steps of
 // 100; a wedge 45-135 deg and 0-180 deg, all faces off the poles.  PASS: <= 1e-13.
-// split: the same for the rays' donor sum.  unequal: two faces with a step in A H
+// unequal: two faces with a step in A H
 // against the formula worked out by hand (the half depths).  Build as ceiling_cell.cpp.
 #include <cmath>
 #include <cstdio>
@@ -21,7 +21,7 @@ using namespace radvet;   // NOLINT
 
 int main(int argc, char *argv[]) {
   Kokkos::initialize(argc, argv);
-  double worst[2] = {0.0, 0.0}, hand = 0.0;   // split, depth; unequal A H
+  double worst = 0.0, hand = 0.0;   // depth; unequal A H
   {
     const int n = 32;
     SolveArgs x{};
@@ -52,23 +52,21 @@ int main(int argc, char *argv[]) {
         const double tc = (o == 0) ? 0.0 : ((o == 2 && (j + k)%2) ? 100.0 : 1.0);
         x.op(0,VET_OP_T,k,j,0) = tc/dt;
       }
-      for (int j = 1; j < n; ++j) for (int rld = 0; rld < 2; ++rld) {
+      for (int j = 1; j < n; ++j) {
         const int k = (d == 2), jd = (d == 1 && sg > 0) ? j - 1 : j;
         const double hd = sg*((d == 1) ? 1.0/x.tg(0,2,jd) : 1.0);   // the donor's
-        x.rld = rld;
-        const double f = rld ? RayFaceDepth(x, d, 0, k, j, 0, hd) : hd;
+        const double f = RayFaceDepth(x, d, 0, k, j, 0, hd);
         x.fc[d](0,CLF_HP,k,j,0) = (sg > 0) ? f : 0.0;
         x.fc[d](0,CLF_HM,k,j,0) = (sg > 0) ? 0.0 : f;
         Real pl = 0.0, pr = 0.0;
         AreaStream(x, d, 0, k, j, 0, 1.0, pl, pr);
         const double ex = sg*((d == 1) ? 1.0/x.tg(0,3,j) : 1.0);
-        worst[rld] = std::fmax(worst[rld], std::fabs((f + pl + pr)/ex - 1.0));
+        worst = std::fmax(worst, std::fabs((f + pl + pr)/ex - 1.0));
       }
     }
     // H = 1 | 2 to the right, chi 2 | 4, r 3, half cell 0.05 rad: half depths
     // 0.3 | 0.6 (theta; sin 0.5 | 0.6, face 0.55), 0.18 | 0.36 (phi; sin 0.6)
     x.idx[1] = x.idx[2] = 10.0;
-    x.rld = true;
     x.tg(0,2,0) = 0.5, x.tg(0,2,1) = 0.6, x.tg(0,3,1) = 0.55;
     const double ex[2] = {1.141118066654848, 1.190446505702888};
     for (int d = 1; d < 3; ++d) {
@@ -84,8 +82,8 @@ int main(int argc, char *argv[]) {
     }
   }
   Kokkos::finalize();
-  const bool bad = !(worst[0] <= 1e-13 && worst[1] <= 1e-13 && hand <= 1e-13);
-  std::printf("ray_face_sp: worst error split %.1e depth %.1e unequal %.1e, %s\n",
-              worst[0], worst[1], hand, bad ? "FAIL" : "PASS");
+  const bool bad = !(worst <= 1e-13 && hand <= 1e-13);
+  std::printf("ray_face_sp: worst error depth %.1e unequal %.1e, %s\n", worst, hand,
+              bad ? "FAIL" : "PASS");
   return bad;
 }

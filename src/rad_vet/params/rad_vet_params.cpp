@@ -342,7 +342,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_gd_allow_clamp", "=false"},
     // the one scheme (CLEAN6 12-13): options removed
     {"rad_vet/face_closure", "-trunk"}, {"rad_vet/nda_wcone", "-true"},
-    {"rad_vet/nda_one", "-false"}};
+    {"rad_vet/nda_one", "-false"}, {"rad_vet/face_average", "-depth"},
+    {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -551,38 +552,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // only to the time error leave a mirror asymmetry that a lateral mode grows)
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
-    // face_average: chi of an inner face (FaceChi) and D E at a lateral face of sp, cs
-    // (HrPi); split: the harmonic (x1) and the plain mean, depth: both by optical depth.  The
-    // old names face_opacity_x1 and face_pressure_lat set one each, read only when named
-    auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
-    const bool fan = named("face_average");
-    std::string fa = "split";
-    if (fan || !(named("face_opacity_x1") || named("face_pressure_lat"))) {
-      fa = pin->GetOrAddString("rad_vet","face_average","depth");
-    }
-    if (fa != "split" && fa != "depth") {
-      RadVetFatal("<rad_vet>/face_average = split | depth");
-    }
-    auto by_depth = [&](const char *key, const std::string &split,
-                        const std::string &depth) {
-      const std::string own = (fa == "depth") ? depth : split;
-      const std::string v = named(key) ? pin->GetString("rad_vet",key) : own;
-      if ((v != split && v != depth) || (fan && v != own)) {
-        RadVetFatal(std::string("<rad_vet>/") + key + " (old name) = " + split + " | " +
-                    depth + ", with face_average = " + fa + " only " + own);
-      }
-      return v == depth;
-    };
-    cln_foar = by_depth("face_opacity_x1", "harmonic", "arithmetic");
-    cln_pld = by_depth("face_pressure_lat", "mean", "depth");
-    cln_rld = (fa == "depth");   // (the rays' flux at lateral faces: no old name)
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
+    auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    if (cln_fsf && (pmy_pack->pmesh->multilevel || !cln_rld)) {
-      RadVetFatal("<rad_vet>/face_surface: only with face_average = depth; not with SMR "
-                  "yet");
-    }
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");

@@ -376,7 +376,7 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
             const int i, Real &wl, Real &wr, Real tg[4], Real *hw) {
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
   const bool rad = (dir == 0 && x.geo), sq = rad && !x.str1;   // (sq: (r/r_f)^2)
-  const bool th = x.sph && x.pld && dir == 1;   // (the centroids' true distances)
+  const bool th = x.sph && dir == 1;   // (the centroids' true distances)
   Real dl = 1.0, dr = 1.0;
   if (rad || th) {
     dl = rad ? x.x1f(m,i) - x.x1v(m,il) : x.x2f(m,j) - x.x2v(m,jl);
@@ -397,7 +397,7 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
   wr *= gr;
   // (other faces: chi -> the half-cell depth)
   Real hd = (rad || th) ? 1.0 : 0.5/InvDx(x, dir, m);
-  if (x.sph && x.rld && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
+  if (x.sph && !rad) hd *= x.x1v(m,i)*((dir == 2) ? x.tg(m,2,j) : 1.0);
   if (cl) {   // (AreaRatio x the face's area: the cell's own A)
     hd = 0.25*(x.g(m,CLG_F+3,kl,jl,il)/gl + x.g(m,CLG_F+3,k,j,i)/gr)/x.area[dir](m,k,j,i);
   }
@@ -466,8 +466,7 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real BracketFace
 //! \brief the rays' face flux H that FaceBracket takes: by optical depth
-//! (RayFaceDepth) at every x1 face, every face on Cartesian, sp's and cs' lateral faces
-//! with face_average = depth.  Cubed sphere, lateral: the rays' face sum taken as
+//! (RayFaceDepth) at every face.  Cubed sphere, lateral: the rays' face sum taken as
 //! h+ J_L + h- J_R, which the faces' upwind half ranges already carry
 
 KOKKOS_INLINE_FUNCTION
@@ -480,8 +479,7 @@ Real BracketFace(const SolveArgs &x, const int dir, const int m, const int k,
     const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
     fy = hp*rl + hm*rr;
   }
-  const bool dp = !dir || x.rld || !(x.sph || x.cub);   // (by depth)
-  return dp ? RayFaceDepth(x, dir, m, k, j, i, fy) : fy;
+  return RayFaceDepth(x, dir, m, k, j, i, fy);
 }
 
 //----------------------------------------------------------------------------------------
