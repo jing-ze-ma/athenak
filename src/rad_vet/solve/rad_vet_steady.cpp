@@ -181,10 +181,11 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     const bool cv = d < cln_steady_tol;
     if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
     if (cv && (!lad || fac >= cln_steady_dtfac)) big = false;
-    if (lad) fac = fmin(10.0*fac, cln_steady_dtfac);
-    // a pass that halves the change less: the pseudo step is short of the slowest
-    // relaxation (opaque columns), so it grows 10x (dt -> infinity: the fixed point)
-    if (!lad && big && n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
+    // the icr_fmeas ladder up to its cap; past it (and without it) a pass halving the
+    // change less grows the pseudo step 10x: it is short of the slowest relaxation
+    // (opaque columns; dt -> infinity is the fixed point)
+    if (lad && fac < cln_steady_dtfac) fac = fmin(10.0*fac, cln_steady_dtfac);
+    else if (big && n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
     ok = ok || !big;
     dp = d;
   }
