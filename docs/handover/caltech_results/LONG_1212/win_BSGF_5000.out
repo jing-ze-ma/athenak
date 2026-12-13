@@ -1,0 +1,6 @@
+BSGF window 5000-5064: vet_e files 65, missing []
+  cycle 5000 file has no vet_e field (bsg3d.vet_e.03000.bin): skipped
+edge census at cycle 5001: cells (shells < 160) with E > 9x off a face neighbour: 0 (>= 160: 0); E<=0 cells: 0
+rule (b): 7 windows, flips < 160: 0, >= 160: 0; distinct cells 0 (< 160: 0)
+|s| bins (0.05, 0.1, 0.2, 0.5, 1.0): < 160 [0, 0, 0, 0, 0] max 0.001 | >= 160 [0, 0, 0, 0, 0] max 0.001
+per window: 5002-5009:0/0 5010-5017:0/0 5018-5025:0/0 5026-5033:0/0 5034-5041:0/0 5042-5049:0/0 5050-5057:0/0

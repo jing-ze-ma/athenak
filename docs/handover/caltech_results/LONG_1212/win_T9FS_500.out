@@ -1,0 +1,8 @@
+T9FS window 500-564: vet_e files 64, missing [500]
+Traceback (most recent call last):
+  File "/resnick/scratch/jingze/long_1212/winflip.py", line 13, in <module>
+    e=E(C); lr=np.log(np.abs(e)+1e-300); edge=np.zeros(e.shape,bool)
+  File "/resnick/scratch/jingze/long_1212/winflip.py", line 10, in <lambda>
+    E=lambda n:vett.read_bin(f[n])['vet_e'].astype(float)
+KeyError: 500
+srun: error: hpc-sm-01-15: task 0: Exited with exit code 1

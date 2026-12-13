@@ -1,0 +1,6 @@
+T9NF window 1000-1064: vet_e files 65, missing []
+  cycle 1000 file has no vet_e field (t9l62.vet_e.00500.bin): skipped
+edge census at cycle 1001: cells (shells < 160) with E > 9x off a face neighbour: 0 (>= 160: 9872); E<=0 cells: 0
+rule (b): 7 windows, flips < 160: 0, >= 160: 0; distinct cells 0 (< 160: 0)
+|s| bins (0.05, 0.1, 0.2, 0.5, 1.0): < 160 [0, 0, 0, 0, 0] max 0.000 | >= 160 [0, 0, 0, 0, 0] max 0.009
+per window: 1002-1009:0/0 1010-1017:0/0 1018-1025:0/0 1026-1033:0/0 1034-1041:0/0 1042-1049:0/0 1050-1057:0/0
