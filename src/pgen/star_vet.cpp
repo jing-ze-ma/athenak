@@ -10,12 +10,12 @@
 //! star3d_*.athinput.
 //!
 //! It sets up any star from a 1-D column (problem/star_ic_file) and opacity tables:
-//! gas and radiation in the column's balance, gravity (star_gravity, star_gm*), walls
-//! (star_bc_inner, star_bc_outer, star_wall_*), seeds (star_seed*, star_ic_profile*),
-//! a top sponge (star_sponge_*), a frozen or adaptive MLT++ scaffold (mlt_*) and an
-//! optional time-dependent base (star_drive.hpp).  <hydro>, or <mhd> with a weak seed
-//! field (problem/star_mhd_beta = its smallest beta; StarSeedField, both meshes); every
-//! rebalance of the gas energy keeps |B|^2/2 (zerocontact: <hydro> only):
+//! gas and radiation in the column's balance, gravity (star_gm*), walls
+//! (star_bc_outer), seeds (star_seed*, star_ic_profile*), a top sponge (star_sponge_*),
+//! a frozen or adaptive MLT++ scaffold (mlt_*) and an optional live gravity and ledgers
+//! (star_drive.hpp).  <hydro>, or <mhd> with a weak seed field (problem/star_mhd_beta =
+//! its smallest beta; StarSeedField, both meshes); every rebalance of the gas energy
+//! keeps |B|^2/2:
 //!   * the gas-only tabulated EOS (<hydro>/eos_radiation = false, enforced by the module)
 //!     or an ideal gas (eos = ideal; <units>/mu sets its kelvin scale, which
 //!     <rad_vet>/temp_unit_kelvin must equal; no EOS range check then)
@@ -122,38 +122,23 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   col.star_tk = star_tk;
   const bool etg = ph->use_etotgrav;
   const bool wbdyn = ph->use_wellbalance_dynamic;
-  {
-    const std::string hg = pin->GetOrAddString("problem","star_gravity","wb");
-    if (hg != "wb" && hg != "pointmass") {
-      StarFatal("problem/star_gravity must be wb|pointmass", __FILE__, __LINE__);
-    }
-    star_pm_ = (hg == "pointmass");
+  // the keys of removed options: FATAL when named with another value than the one the
+  // code runs (a restart file's stored copy: NOTE), see recipe::Rule
+  static const char *const kRemoved[][2] = {
+      {"star_gravity", "wb"}, {"star_bc_inner", "wall"},
+      {"star_bc_inner_table", "(none)"}, {"star_wall_closed", "true"},
+      {"star_wall_zero_flux", "true"}, {"star_wb_grav_window", "true"},
+      {"star_bc_linhao", "false"}, {"star_gm_table", "(none)"},
+      {"star_drive_t0", "0"}, {"star_drive_closure_lin", "const"}};
+  for (const auto &k : kRemoved) recipe::Rule(pin, "problem", k[0], k[1]);
+  if (!(wbdyn && ph->use_wb_x1 && etg)) {
+    StarFatal("needs <hydro>/etotgrav = true, wellbalance_dynamic = true and wb_x1 = "
+              "true (the gravity source reads the x1 well-balanced cache)",
+              __FILE__, __LINE__);
   }
-  if (star_pm_) {
-    // plain (not well-balanced) hydro with the full VET force
-    if (wbdyn || !etg) {
-      StarFatal("problem/star_gravity = pointmass needs <hydro>/etotgrav = true and "
-                "wellbalance_dynamic = false", __FILE__, __LINE__);
-    }
-    if (pvet->force_ref != radvet::VET_FREF_NONE) {
-      StarFatal("problem/star_gravity = pointmass needs <rad_vet>/force_reference = none "
-                "(no well-balanced pair to carry a reference force)", __FILE__, __LINE__);
-    }
-    if (pin->DoesParameterExist("problem","star_gm_column") &&
-        pin->GetBoolean("problem","star_gm_column")) {
-      StarFatal("problem/star_gravity = pointmass does not support star_gm_column",
-                __FILE__, __LINE__);
-    }
-  } else {
-    if (!(wbdyn && ph->use_wb_x1 && etg)) {
-      StarFatal("needs <hydro>/etotgrav = true, wellbalance_dynamic = true and wb_x1 = "
-                "true (the gravity source reads the x1 well-balanced cache)",
-                __FILE__, __LINE__);
-    }
-    if (pvet->force_ref != radvet::VET_FREF_WB_ARAD) {
-      StarFatal("needs <rad_vet>/force_reference = wb_arad (the well-balanced pair "
-                "carries the reference force of the initial column)", __FILE__, __LINE__);
-    }
+  if (pvet->force_ref != radvet::VET_FREF_WB_ARAD) {
+    StarFatal("needs <rad_vet>/force_reference = wb_arad (the well-balanced pair "
+              "carries the reference force of the initial column)", __FILE__, __LINE__);
   }
   if (pvet->opacity_type != radvet::VET_OPAC_TABLE) {
     StarFatal("needs <rad_vet>/opacity = table", __FILE__, __LINE__);
@@ -619,8 +604,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   // ... and the EFFECTIVE one of the x1 well-balanced pair
   const Real rlo = star_rlo_, dr = star_dr_;
-  // (star_gravity = pointmass: no WB pair, no reference force; phicc_wb aliases phicc0)
-  if (!star_pm_) {
+  {
     ph->EnableWBEffectivePotential();
     auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
     par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
@@ -632,7 +616,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   // the reference acceleration, face form: kt(cell) (F(r_l) + F(r_r))/(2c), from the
   // INITIAL column (identical on a restart)
-  if (!star_pm_) {
+  {
     DvceArray4D<Real> aref_d("star_aref", nmb1+1, n3m1+1, n2m1+1, n1m1+1);
     par_for("star_aref", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -668,10 +652,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                     pin->GetBoolean("problem",StarIcKey(pin,"star_ic_profile"));
   StarProfile prof;
   if (hlin && (star_bal_ || !restart)) prof.Read(pin);
-  if (star_bal_ && star_pm_) {
-    StarFatal("problem/star_ic_balance = true needs the well-balanced pair (star_gravity "
-              "= wb)", __FILE__, __LINE__);
-  }
   if (star_bal_) StarBalance(pin, pmy_mesh_, hlin, prof, col);
 
   // ---- a RESTART of a run whose fresh start re-balanced the atmosphere
@@ -895,20 +875,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
 
   // top sponge (default off) and hooks
-  star_zflux_ = pin->GetOrAddBoolean("problem","star_wall_zero_flux",true);
-  star_wbwin_ = true;
-  if (pin->DoesParameterExist("problem","star_wb_grav_window")) {
-    star_wbwin_ = pin->GetBoolean("problem","star_wb_grav_window");
-  }
   StarBcKeys(pin, pmy_mesh_, restart, col);
-  // star_wall_closed: the inner wall face sees the exact mirror of the interior-side
-  // state (hydro_fluxes.cpp, wall_closed_ix1): zero mass flux to round-off
-  bool &wci = smhd ? pmbp->pmhd->wall_closed_ix1 : pmbp->phydro->wall_closed_ix1;
-  wci = pin->GetOrAddBoolean("problem","star_wall_closed", !(star_binf_ || star_bzc_));
-  if ((star_binf_ || star_bzc_) && wci) {
-    StarFatal("problem/star_bc_inner = inflow|zerocontact needs star_wall_closed = false",
-              __FILE__, __LINE__);
-  }
+  // the closed inner wall: its face sees the exact mirror of the interior-side state
+  // (hydro_fluxes.cpp, wall_closed_ix1): zero mass flux to round-off
+  (smhd ? pmbp->pmhd->wall_closed_ix1 : pmbp->phydro->wall_closed_ix1) = true;
   star_sp_rate_ = pin->GetOrAddReal("problem","star_sponge_rate",0.0);
   star_sp_r0_ = pin->GetOrAddReal("problem","star_sponge_r0",star_rint_);
   if (pin->DoesParameterExist("problem","star_sponge_mode")) {
@@ -931,11 +901,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
   hydro::fofc_trial_src = StarGravMom;
-  if (star_zflux_) {
-    user_hydro_flux_func = StarWallFlux;
-    Kokkos::realloc(star_min_, pmbp->nmb_thispack, indcs.nx3 + 2*indcs.ng,
-                    indcs.nx2 + 2*indcs.ng);
-  }
+  user_hydro_flux_func = StarWallFlux;
+  Kokkos::realloc(star_min_, pmbp->nmb_thispack, indcs.nx3 + 2*indcs.ng,
+                  indcs.nx2 + 2*indcs.ng);
   // fin51-r-fix: the per-cycle state of StarGravity joins the <time>/dt_retry
   // checkpoint (a retried cycle redoes the ramp weight / adaptive closure update exactly
   // as the straight cycle; esrc itself is in the m1 minimal list)
@@ -975,16 +943,15 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_rad_atm_post = true needs star_ic_rad_atm_force = "
                 "module", __FILE__, __LINE__);
     }
-    star_atp_ = atp && !global_variable::restart_run && wbdyn && !star_pm_ && !star_rmp;
+    star_atp_ = atp && !global_variable::restart_run && wbdyn && !star_rmp;
     if (star_atp_) user_icpost_func = StarIcPost;
   }
   // problem/star_ic_equil (StarIcEquil): needs star_ic_balance, ic_rad, the WB pair, a
   // fresh start; replaces star_ic_rad_atm_post
   if (star_eq_ && !restart && !star_rmp) {
-    if (!star_bal_ || star_pm_ || !pvet->cln_steady || star_atp_)
-        {
-      StarFatal("problem/star_ic_equil = true needs star_ic_balance = true, star_gravity "
-                "= wb, <rad_vet>/ic_rad != none (scheme = clean: steady_init = steady) "
+    if (!star_bal_ || !pvet->cln_steady || star_atp_) {
+      StarFatal("problem/star_ic_equil = true needs star_ic_balance = true, "
+                "<rad_vet>/ic_rad != none (scheme = clean: steady_init = steady) "
                 "and star_ic_rad_atm_post = false", __FILE__, __LINE__);
     }
     // (scheme = clean: each round's relax is SteadyStart, E and the face F at the
@@ -1024,7 +991,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               << ", sponge rate = " << star_sp_rate_ << " above r = " << star_sp_r0_
               << std::endl;
   }
-  // star_drive.hpp: the inflow table, the live monopole gravity and the boundary ledgers
+  // star_drive.hpp: the live monopole gravity and the boundary ledgers
   {
     stardrive::SetupArgs da;
     if (pmbp->punit != nullptr) {
@@ -1032,27 +999,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       da.gcode = units::Units::grav_constant_cgs*pmbp->punit->mass_cgs()*tu*tu/
                  (lu*lu*lu);
     }
-    da.tk = star_tk;
     da.gm = star_gm_;
     da.fconst = star_fin_;
-    da.binf = star_binf_;
-    da.pointmass = star_pm_;
     da.bc_hse = star_bhse_;
-    if (pin->DoesParameterExist("problem","star_bc_inner_table")) {
-      DvceArray1D<Real> c2("star_drv_c", 2);
-      auto crho = star_rho_, ceint = star_eint_;
-      const Real rlo = star_rlo_, dr = star_dr_, rin = star_rin_;
-      const int nf2 = star_nf_;
-      par_for("star_drv_col", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int n) {
-        c2(0) = StarLogInterp(crho, rlo, dr, nf2, rin);
-        c2(1) = StarLogInterp(ceint, rlo, dr, nf2, rin);
-      });
-      auto hc2 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), c2);
-      da.rho_rin = hc2(0);
-      da.eint_rin = hc2(1);
-      star_drv_d0_ = hc2(0);
-      star_drv_e0_ = hc2(1);
-    }
     stardrive::Setup(pin, pmy_mesh_, restart, da);
     if (stardrive::On()) {user_cycle_func = stardrive::Cycle;}
   }
@@ -1197,10 +1146,9 @@ void StarGravity(Mesh *pm, const Real bdt) {
       });
     }
   }
-  if (p_ledger::on && !star_pm_) {
+  if (p_ledger::on) {
     // (p_ledger: the pressure form's face term at a physical x1 face, A (p - pl) inner,
     // A (pr - p) outer, the gas's momentum through it: hflx, as the WB perturbation's)
-    const bool win = star_wbwin_;
     const Real wrm = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
     const Real wpm = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
     auto &x1vb = pmbp->pcoord->x1v;
@@ -1221,7 +1169,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
       WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
       const Real e_ = w0(m,IEN,k,j,i);
       const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-      if (win && ((wrm > 0.0 && x1vb(m,i) > wrm) || pwcb(m,k,j,i) > wpm)) {
+      if ((wrm > 0.0 && x1vb(m,i) > wrm) || pwcb(m,k,j,i) > wpm) {
         pl = p + d*(pwcb(m,k,j,i) - pwfb(m,k,j,i));
         pr = p - d*(pwfb(m,k,j,i+1) - pwcb(m,k,j,i));
       }
@@ -1240,7 +1188,7 @@ void StarGravity(Mesh *pm, const Real bdt) {
     StarSponge(pm, bdt);
     if (hdrv) de = htsum() - e0;
   }
-  if (hdrv) {stardrive::StageLedger(pm, bdt, star_binf_, star_zflux_, de);}
+  if (hdrv) {stardrive::StageLedger(pm, bdt, de);}
 }
 
 //----------------------------------------------------------------------------------------
@@ -1341,7 +1289,7 @@ void StarSponge(Mesh *pm, const Real bdt) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarGravMom()
-//! \brief StarGravity's momentum source (the point mass, or the x1 WB pressure form) on
+//! \brief StarGravity's momentum source (the x1 WB pressure form) on
 //! u over the cells [il, iu] x [jl, ju] x [kl, ku], from w0 and this stage's WB cache;
 //! also Hydro::fofc_trial_src (the FOFC trial state, ghosts included)
 
@@ -1356,23 +1304,7 @@ void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
   auto wbq0 = ph->wbq0;
   auto &area1 = pmbp->pcoord->area.x1f;
   auto &volume = pmbp->pcoord->volume;
-  if (star_pm_) {
-    // star_gravity = pointmass: the Athena++ point-mass source
-    // (srcterms PointMass): d(rho v_r) = -dt rho GM coord_src1/x1v, coord_src1 =
-    // (r_+^2 - r_-^2)/2 / ((r_+^3 - r_-^3)/3).  The energy needs no source: etotgrav
-    // carries rho Phi in the total energy and its flux.
-    auto &x1vg = pmbp->pcoord->x1v;
-    auto &x1fg = pmbp->pcoord->xx1f;
-    const Real gmp = star_gm_;
-    par_for("star_grav_pm", DevExeSpace(), 0, nmb1, kl, ku, jl, ju, il, iu,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real rm = x1fg(m,i), rp = x1fg(m,i+1);
-      const Real src1 = 1.5*(rp*rp - rm*rm)/(rp*rp*rp - rm*rm*rm);
-      u(m,IM1,k,j,i) -= bdt*w0(m,IDN,k,j,i)*gmp*src1/x1vg(m,i);
-    });
-    return;
-  }
-  // outside the fluid's WB window (star_wb_grav_window: x1v > wb_rmax > 0 or phicc_wb >
+  // outside the fluid's WB window (x1v > wb_rmax > 0 or phicc_wb >
   // wb_phimax, the cells whose x1 reconstruction is plain) the cached hydrostatic walk
   // describes no supported atmosphere (H << dr above a star): its face pressures fall by
   // orders of magnitude across the cell and the pressure form over-pulls the gas.  There,
@@ -1380,7 +1312,6 @@ void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
   // the CELL density, pl = p + d (Phi_c - Phi_l), pr = p - d (Phi_r - Phi_c): the plain
   // -rho dPhi_wb/dr in the same face form and on the same effective potential (the a_ref
   // split and the energy flux are untouched)
-  const bool win = star_wbwin_;
   const Real wrmax = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
   const Real wphmax = fl.mhd ? fl.pm->wb_phimax : fl.ph->wb_phimax;
   auto &x1v = pmbp->pcoord->x1v;
@@ -1392,7 +1323,7 @@ void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
     WBReadCache(wbq0, WBVar::wb_pres, m, k, j, i, d1, pl, d2, pr, d3);
     const Real e_ = w0(m,IEN,k,j,i);
     const Real p = (e_ > 0.0) ? eos.Pressure(d, e_) : 0.5*(pl + pr);
-    if ((win && ((wrmax > 0.0 && x1v(m,i) > wrmax) || pwc(m,k,j,i) > wphmax)) ||
+    if ((wrmax > 0.0 && x1v(m,i) > wrmax) || pwc(m,k,j,i) > wphmax ||
         WBFlat(d1, pl, d2, pr, d3)) {
       pl = p + d*(pwc(m,k,j,i) - pwf(m,k,j,i));
       pr = p - d*(pwf(m,k,j,i+1) - pwc(m,k,j,i));

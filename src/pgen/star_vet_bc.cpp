@@ -12,56 +12,27 @@ namespace star {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarBcKeys()
-//! \brief problem/star_bc_inner: wall (default: closed, star_wall_closed) | inflow:
-//! the ghosts hold the (balanced) initial column at fixed rho and eint, UNSCALED, with
-//! v_r copied from the first active cell (zero gradient), so mass may enter or leave;
-//! no wall-face correction.  problem/star_bc_outer: outflow (default on a fresh start
-//! with <rad_vet>, PgenEarlyDefaults; star_vet.hpp star_bout_) | noinflow (the code
-//! default; a restart file without the key keeps it) | hse: the ghosts are the edge
-//! cell walked outward in hydrostatic balance with the effective gravity of the code's
-//! own forces (see StarBC), T held (or continued along the interior's dT/dPhi_eff with
-//! star_bc_hse_tgrad), v_r copied where it points out and zero where it points in, v_t
-//! copied (box_convection bc_mode_top 4).
+//! \brief the inner x1 boundary is a closed wall.  problem/star_bc_outer: outflow
+//! (default on a fresh start with <rad_vet>, PgenEarlyDefaults; star_vet.hpp star_bout_)
+//! | noinflow (the code default; a restart file without the key keeps it) | hse: the
+//! ghosts are the edge cell walked outward in hydrostatic balance with the effective
+//! gravity of the code's own forces (see StarBC), T held (or continued along the
+//! interior's dT/dPhi_eff with star_bc_hse_tgrad), v_r copied where it points out and
+//! zero where it points in, v_t copied (box_convection bc_mode_top 4).
 
 void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &col) {
   MeshBlockPack *pmbp = pm->pmb_pack;
-  const bool smhd = (pmbp->pmhd != nullptr);
-  auto &indcs = pm->mb_indcs;
-  const int ng = indcs.ng;
-  auto &eos = col.eos;
-  const std::string bi = pin->GetOrAddString("problem","star_bc_inner","wall");
-  // problem/star_bc_names = 2 (recorded): the names above.  A restart file without it
-  // holds the old names: its stored copy is today's outflow (NOTE); its stored outflow
-  // was the removed rho ~ r^-2 wind ghosts (FATAL unless a value is named)
-  const bool oldn = global_variable::restart_run &&
-                    !pin->DoesParameterExist("problem","star_bc_names");
+  // problem/star_bc_names = 2 (recorded): today's names.  A restart file without it holds
+  // the old ones (its outflow was the removed rho ~ r^-2 wind ghosts)
+  if (restart && !pin->DoesParameterExist("problem","star_bc_names")) {
+    StarFatal("this restart file has the old boundary names (no problem/star_bc_names): "
+              "name star_bc_outer and star_bc_names = 2 to continue", __FILE__, __LINE__);
+  }
   pin->GetOrAddInteger("problem","star_bc_names",2);
-  std::string bo = pin->GetOrAddString("problem","star_bc_outer","noinflow");
-  bool stored = false;
-  for (auto &b : pin->block) {
-    if (b.block_name == "problem") stored = (b.GetPtrToLine("star_bc_outer")->origin ==
-                                             ParameterInput::kOriginRestart);
+  const std::string bo = pin->GetOrAddString("problem","star_bc_outer","noinflow");
+  if (bo != "noinflow" && bo != "outflow" && bo != "hse") {
+    StarFatal("problem/star_bc_outer must be noinflow|outflow|hse", __FILE__, __LINE__);
   }
-  if (bo == "copy") {   // (named, aliased or stored: the old name)
-    bo = pin->SetString("problem","star_bc_outer","outflow");
-    if (global_variable::my_rank == 0) {
-      std::cout << "### NOTE: <problem>/star_bc_outer = copy is the old name of outflow: "
-                << "runs outflow" << std::endl;
-    }
-  } else if (oldn && stored && bo == "outflow") {
-    StarFatal("problem/star_bc_outer = outflow in this restart file is the old wind "
-              "boundary (rho ~ r^-2 ghosts), which was removed: name problem/"
-              "star_bc_outer = outflow on the command line to continue with the "
-              "outflow (edge-copy) boundary", __FILE__, __LINE__);
-  }
-  if ((bi != "wall" && bi != "inflow" && bi != "zerocontact") ||
-      (bo != "noinflow" && bo != "outflow" && bo != "hse")) {
-    StarFatal("problem/star_bc_inner must be wall|inflow|zerocontact, star_bc_outer "
-              "noinflow|outflow|hse (copy = outflow; the wind form was "
-              "removed)", __FILE__, __LINE__);
-  }
-  star_binf_ = (bi == "inflow");
-  star_bzc_ = (bi == "zerocontact");
   star_bhse_ = (bo == "hse");
   star_bout_ = (bo == "outflow");
   if (pin->DoesParameterExist("problem","star_bc_outer_r2")) {
@@ -70,25 +41,6 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
       StarFatal("problem/star_bc_outer_r2 = true needs star_bc_outer = outflow",
                 __FILE__, __LINE__);
     }
-  }
-  if (star_bzc_) {
-    // the root find replays the plain (non-WB) spherical-polar
-    // PLM (Hydro::PLM_nonuniform) and the ideal-gas HLLC contact speed
-    auto *phy = pmbp->phydro;
-    if (smhd || phy->use_wellbalance_dynamic ||
-        phy->rsolver_method != Hydro_RSolver::hllc ||
-        !pm->use_spherical_polar || eos.IsGeneral() || star_bal_ ||
-        indcs.nx1 < 2 || ng < 2) {
-      StarFatal("problem/star_bc_inner = zerocontact needs spherical polar, an ideal "
-                "gas, <hydro>/rsolver = hllc, no well-balanced scheme, "
-                "star_ic_balance = false, nx1 >= 2 and nghost >= 2",
-                __FILE__, __LINE__);
-    }
-  }
-  if (pin->DoesParameterExist("problem","star_bc_linhao") &&
-      pin->GetBoolean("problem","star_bc_linhao")) {
-    StarFatal("problem/star_bc_linhao was removed with the old solver",
-              __FILE__, __LINE__);
   }
   if (star_bhse_) {
     star_bhse_gmax_ = pin->GetOrAddReal("problem","star_bc_hse_gmax",0.9);
@@ -122,7 +74,7 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarWallFlux()
-//! \brief star_wall_zero_flux (user_hydro_flux_func): the scaled-profile ghosts are not a
+//! \brief the wall fluxes (user_hydro_flux_func): the scaled-profile ghosts are not a
 //! mirror image of the edge cell, so the Riemann flux through a "closed" x1 wall carries
 //! mass.  The inner wall's fluxes are set to 0, the pressure (IM1) flux stays; the outer
 //! face keeps OUTFLOW and is closed only where its mass flux is inflow or exactly 0 here.
@@ -138,13 +90,12 @@ void StarWallFlux(Mesh *pm) {
   auto w0 = radvet::FluidRef::Get(pmbp).w0;
   const int nv = flx1.extent_int(1);
   auto &mbbcs = pmbp->pmb->mb_bcs;
-  const bool binf = star_binf_;
   auto mn = star_min_;
   par_for("star_wallflux", DevExeSpace(), 0, pmbp->nmb_thispack - 1, indcs.ks, indcs.ke,
           indcs.js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     const bool z[2] = {
-      !binf && mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user,
+      mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user,
       mbbcs.d_view(m, BoundaryFace::outer_x1) == BoundaryFlag::user &&
       !(flx1(m,IDN,k,j,ie+1) > 0.0)};
     mn(m,k,j) = z[1] ? flx1(m,IDN,k,j,ie+1) : 0.0;   // (Min_top)
@@ -159,40 +110,6 @@ void StarWallFlux(Mesh *pm) {
       if (z[1]) flx1(m,n,k,j,ie+1) = 0.0;
     }
   });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real StarZcAm()
-//! \brief star_bc_inner = zerocontact: the HLLC contact speed S_M at the inner wall face
-//! for a trial v_r = vg of the first ghost (index is-1), exactly as the x1 sweep forms
-//! it: the plain spherical-polar PLM (Hydro::PLM_nonuniform, Mignone 2014) of the left
-//! state from cells (is-2, is-1, is) and of the right state from (is-1, is, is+1), then
-//! hllc_hyd.hpp steps 2-5 (ideal gas).  dl/el, dr/er: the reconstructed density and
-//! internal energy (independent of vg); v2g: v_r of the second ghost (0); va, vb: v_r of
-//! the cells is, is+1; cl* / cr*: the PLM grid factors (dxL, dxR, dxLh, dxRh) of the
-//! cells is-1 and is.
-
-KOKKOS_INLINE_FUNCTION
-Real StarZcAm(const EOS_Data &eos, const Real vg, const Real v2g, const Real va,
-              const Real vb, const Real dl, const Real el, const Real dr, const Real er,
-              const Real *cl4, const Real *cr4) {
-  Real vl, vr, dum;
-  hydro::Hydro::PLM_nonuniform(v2g, vg, va, cl4[0], cl4[1], cl4[2], cl4[3], vl, dum);
-  hydro::Hydro::PLM_nonuniform(vg, va, vb, cr4[0], cr4[1], cr4[2], cr4[3], dum, vr);
-  const Real g = eos.gamma, alpha = (g + 1.0)/(2.0*g);
-  const Real pl = eos.IdealGasPressure(el), pr = eos.IdealGasPressure(er);
-  const Real qa = eos.SoundSpeedFromP(dl, pl, g);
-  const Real qb = eos.SoundSpeedFromP(dr, pr, g);
-  const Real qc = 0.25*(dl + dr)*(qa + qb);
-  const Real pm = 0.5*(pl + pr + (vl - vr)*qc);
-  const Real ql = (pm <= pl) ? 1.0 : sqrt(1.0 + alpha*((pm/pl) - 1.0));
-  const Real qr = (pm <= pr) ? 1.0 : sqrt(1.0 + alpha*((pm/pr) - 1.0));
-  const Real al = vl - qa*ql;
-  const Real ar = vr + qb*qr;
-  const Real vxl = vl - al, vxr = vr - ar;
-  const Real tl = pl + vxl*dl*vl, tr = pr + vxr*dr*vr;
-  const Real ml = dl*vxl, mr = -(dr*vxr);
-  return (tl - tr)/(ml + mr);
 }
 
 //----------------------------------------------------------------------------------------
@@ -223,7 +140,6 @@ void StarBC(Mesh *pm) {
   auto cbd = star_bd_, cbe = star_be_;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
-  const bool binf = star_binf_;
   const bool bhse = star_bhse_, bhtg = star_bhse_tg_;
   auto ur = pmbp->pradvet->u0;
   const Real cl = pmbp->pradvet->c_light;
@@ -240,19 +156,12 @@ void StarBC(Mesh *pm) {
   const Real dfl = eos.dfloor;
   const bool bhfc = bhse && star_bhse_face_;
   auto ff1 = pmbp->pradvet->f0x1;
-  // star_bc_inner = zerocontact, star_bc_outer = outflow
-  const bool bzc = star_bzc_, bout = star_bout_;
+  const bool bout = star_bout_;
   const bool bcr2 = star_bcr2_;
   auto &x1fb = pmbp->pcoord->xx1f;
   const bool hcsb = pm->use_cubed_sphere;   // metric KE (StarKeCs)
   auto hcclb = pmbp->pcoord->cos_cell;
   auto hsnb = pmbp->pcoord->sin_cell;
-  // problem/star_bc_inner_table (star_bc_inner = inflow): the table's rho,
-  // T (code units) and v_r at r_in at the BC time
-  const bool itab = stardrive::InflowOn();
-  Real tbd = 0.0, tbt = 0.0, tbv = 0.0;
-  if (itab) {stardrive::InflowAt(pm, &tbd, &tbt, &tbv);}
-  const Real tbd0 = star_drv_d0_, tbe0 = star_drv_e0_, tbr2 = SQR(star_rin_);
   // <mhd>: the x1 ghost faces of B at the user faces, before the ghost energies (which
   // carry their |B|^2/2): B_r r^2 and the tangential faces continued from the edge
   mhd::MHD *pmh = pmbp->pmhd;
@@ -305,101 +214,6 @@ void StarBC(Mesh *pm) {
                             : 0.5*(SQR(uh(m,IM1,k,j,ia)) + SQR(uh(m,IM2,k,j,ia))
                             + SQR(uh(m,IM3,k,j,ia)))/da;
       const Real ea = uh(m,IEN,k,j,ia) - kea - da*phicc(m,k,j,ia) - emc(ia);
-      const bool inflo = lo && binf;
-      if (lo && bzc) {
-        // ZERO-CONTACT INNER WALL (Ma, Bildsten & Jiang 2026, sect. 2.2.3).  All inner
-        // ghosts hold the UNSCALED initial column (rho, eint at their radii) and v = 0,
-        // except the first ghost (is-1): its v_r is the root vg of the HLLC contact speed
-        // S_M(vg) = 0 at the wall face, with the left/right states the x1 sweep will
-        // reconstruct (plain PLM, StarZcAm), v_t = 0 there.  S_M = 0 makes the HLLC mass,
-        // transverse-momentum and energy fluxes vanish; the momentum flux is p*.
-        // S_M increases with vg; bracketed Illinois iteration; no bracket -> mirror v.
-        const int g0 = is - 1, g1 = is - 2, ib = is + 1;
-        const Real d0 = StarLogInterp(crho, rlo, dr, nf, x1v(m,g0));
-        const Real e0 = StarLogInterp(ceint, rlo, dr, nf, x1v(m,g0));
-        const Real d1 = StarLogInterp(crho, rlo, dr, nf, x1v(m,g1));
-        const Real e1 = StarLogInterp(ceint, rlo, dr, nf, x1v(m,g1));
-        const Real db = uh(m,IDN,k,j,ib);
-        const Real vb = uh(m,IM1,k,j,ib)/db;
-        const Real eb = uh(m,IEN,k,j,ib) - 0.5*(SQR(uh(m,IM1,k,j,ib))
-                        + SQR(uh(m,IM2,k,j,ib)) + SQR(uh(m,IM3,k,j,ib)))/db
-                        - db*phicc(m,k,j,ib);
-        const Real va = uh(m,IM1,k,j,is)/da;
-        Real cl4[4], cr4[4];
-        cl4[0] = x1v(m,g0) - x1v(m,g1);
-        cl4[1] = x1v(m,is) - x1v(m,g0);
-        cl4[2] = x1v(m,g0) - x1fb(m,g0);
-        cl4[3] = x1fb(m,is) - x1v(m,g0);
-        cr4[0] = x1v(m,is) - x1v(m,g0);
-        cr4[1] = x1v(m,ib) - x1v(m,is);
-        cr4[2] = x1v(m,is) - x1fb(m,is);
-        cr4[3] = x1fb(m,ib) - x1v(m,is);
-        Real dlf, elf, drf, erf, dum;
-        hydro::Hydro::PLM_nonuniform(d1, d0, da, cl4[0], cl4[1], cl4[2], cl4[3],
-                                     dlf, dum);
-        hydro::Hydro::PLM_nonuniform(e1, e0, ea, cl4[0], cl4[1], cl4[2], cl4[3],
-                                     elf, dum);
-        hydro::Hydro::PLM_nonuniform(d0, da, db, cr4[0], cr4[1], cr4[2], cr4[3],
-                                     dum, drf);
-        hydro::Hydro::PLM_nonuniform(e0, ea, eb, cr4[0], cr4[1], cr4[2], cr4[3],
-                                     dum, erf);
-        const Real csa = sqrt(eos.gamma*eos.IdealGasPressure(ea)/da);
-        Real w = 2.0*(csa + fabs(va) + fabs(vb));
-        Real xa = -w, xb = w;
-        Real fa = StarZcAm(eos, xa, 0.0, va, vb, dlf, elf, drf, erf, cl4, cr4);
-        Real fb = StarZcAm(eos, xb, 0.0, va, vb, dlf, elf, drf, erf, cl4, cr4);
-        for (int it=0; it<30 && !(fa < 0.0 && fb > 0.0); ++it) {
-          w *= 2.0;
-          if (!(fa < 0.0)) {
-            xa = -w;
-            fa = StarZcAm(eos, xa, 0.0, va, vb, dlf, elf, drf, erf, cl4, cr4);
-          }
-          if (!(fb > 0.0)) {
-            xb = w;
-            fb = StarZcAm(eos, xb, 0.0, va, vb, dlf, elf, drf, erf, cl4, cr4);
-          }
-        }
-        Real vg = -va;
-        if (fa < 0.0 && fb > 0.0) {
-          // Illinois (modified regula falsi), stopped at |S_M| <= 1e-14 c_s
-          const Real ftol = 1.0e-14*csa;
-          int side = 0;
-          Real xc = xa, fc = fa;
-          for (int it=0; it<100; ++it) {
-            xc = (xa*fb - xb*fa)/(fb - fa);
-            fc = StarZcAm(eos, xc, 0.0, va, vb, dlf, elf, drf, erf, cl4, cr4);
-            if (fabs(fc) <= ftol || !(xb - xa > 1.0e-15*w)) break;
-            if (fc < 0.0) {
-              xa = xc;
-              fa = fc;
-              if (side == -1) fb *= 0.5;
-              side = -1;
-            } else {
-              xb = xc;
-              fb = fc;
-              if (side == 1) fa *= 0.5;
-              side = 1;
-            }
-          }
-          vg = xc;
-        }
-        for (int g=0; g<ng; ++g) {
-          const int ig = is - 1 - g;
-          const Real rg = x1v(m,ig);
-          const Real dg = (g == 0) ? d0 : ((g == 1) ? d1 :
-                                           StarLogInterp(crho, rlo, dr, nf, rg));
-          const Real eg = (g == 0) ? e0 : ((g == 1) ? e1 :
-                                           StarLogInterp(ceint, rlo, dr, nf, rg));
-          const Real v1 = (g == 0) ? vg : 0.0;
-          uh(m,IDN,k,j,ig) = dg;
-          uh(m,IM1,k,j,ig) = dg*v1;
-          uh(m,IM2,k,j,ig) = 0.0;
-          uh(m,IM3,k,j,ig) = 0.0;
-          uh(m,IEN,k,j,ig) = eg + 0.5*dg*v1*v1 + dg*phicc(m,k,j,ig) + emc(ig);
-          radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 0, -1.0, cl, efl);
-        }
-        continue;
-      }
       if (!lo && bout) {
         // Ma+2026 OUTFLOW TOP: rho, eint and v_t of the edge cell copied into every
         // ghost, v_r copied where it points out and 0 where it points in
@@ -504,32 +318,9 @@ void StarBC(Mesh *pm) {
         }
         continue;
       }
-      if (inflo && itab) {
-        // the initial column's shape scaled to the table's (rho,
-        // e(rho, T)) at r_in; v_r carries the table's mass flux rho v r^2 through every
-        // ghost; v_t = 0 (non-rotating interior)
-        Real tbe, tbp, tcr, tct, tcv;
-        eos.ThermoAt(tbd, tbt, tbe, tbp, tcr, tct, tcv);
-        const Real sdt = tbd/tbd0, set = tbe/tbe0;
-        for (int g=0; g<ng; ++g) {
-          const int ig = is - 1 - g;
-          const Real rg = x1v(m,ig);
-          const Real dg = sdt*StarLogInterp(crho, rlo, dr, nf, rg);
-          const Real eg = set*StarLogInterp(ceint, rlo, dr, nf, rg);
-          const Real v1 = tbv*tbr2*tbd/(SQR(rg)*dg);
-          uh(m,IDN,k,j,ig) = dg;
-          uh(m,IM1,k,j,ig) = dg*v1;
-          uh(m,IM2,k,j,ig) = 0.0;
-          uh(m,IM3,k,j,ig) = 0.0;
-          uh(m,IEN,k,j,ig) = eg + 0.5*dg*v1*v1 + dg*phicc(m,k,j,ig) + emc(ig);
-          radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 0, -1.0, cl, efl);
-        }
-        continue;
-      }
-      const Real sd = inflo ? 1.0 :
-        da/(bal ? cbd(ia + o) : StarLogInterp(crho, rlo, dr, nf, x1v(m,ia)));
-      const Real se = inflo ? 1.0 :
-        ea/(bal ? cbe(ia + o) : StarLogInterp(ceint, rlo, dr, nf, x1v(m,ia)));
+      const Real ra = x1v(m,ia);
+      const Real sd = da/(bal ? cbd(ia + o) : StarLogInterp(crho, rlo, dr, nf, ra));
+      const Real se = ea/(bal ? cbe(ia + o) : StarLogInterp(ceint, rlo, dr, nf, ra));
       for (int g=0; g<ng; ++g) {
         const int ig = lo ? (is - 1 - g) : (ie + 1 + g);
         const int im = lo ? (is + g) : (ie - g);        // the mirror cell
@@ -539,7 +330,7 @@ void StarBC(Mesh *pm) {
         const Real dm = uh(m,IDN,k,j,im);
         // wall: v1 mirrored; outer edge: v1 of the edge cell where it flows out
         const Real v1e = uh(m,IM1,k,j,ia)/da;
-        const Real v1 = inflo ? v1e : ((!lo && v1e > 0.0) ? v1e : -uh(m,IM1,k,j,im)/dm);
+        const Real v1 = (!lo && v1e > 0.0) ? v1e : -uh(m,IM1,k,j,im)/dm;
         const Real v2 = uh(m,IM2,k,j,im)/dm;
         const Real v3 = uh(m,IM3,k,j,im)/dm;
         uh(m,IDN,k,j,ig) = dg;

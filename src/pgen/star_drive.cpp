@@ -4,9 +4,9 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file star_drive.cpp
-//! \brief the driven inner boundary of star_vet (see star_drive.hpp
-//! for the keys): the inflow table, the live monopole gravity and the RK-exact boundary
-//! ledgers.  State lives in this file; the pgen calls the functions of star_drive.hpp.
+//! \brief the live monopole gravity of star_vet and its RK-exact boundary ledgers (see
+//! star_drive.hpp for the keys).  State lives in this file; the pgen calls the functions
+//! of star_drive.hpp.
 
 #include <cmath>
 #include <cstdio>
@@ -27,7 +27,6 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "utils/repro_sum.hpp"
-#include "utils/time_table.hpp"
 #include "utils/x1_rows.hpp"
 #include "pgen/star_drive.hpp"
 
@@ -40,10 +39,7 @@ constexpr char kTag[8] = {'H', 'S', 'D', 'R', 'V', '0', '0', '1'};
 // stage changes of IEN V, negative)
 constexpr int kNL = 5;
 
-bool on_ = false, inf_ = false, live_ = false;
-timetable::Table itab_, mtab_;
-bool mtab_on_ = false;
-Real t0_ = 0.0;
+bool on_ = false, live_ = false;
 SetupArgs a_;
 int every_ = 1;
 char logfn_[1024] = {0};   // <basename>.stardrive.txt
@@ -64,11 +60,9 @@ Real flr_[2] = {0.0, 0.0};
 // x1max (the Marshak top).  ebd_ = false: the transport cannot book it (columns 0).
 bool ebd_ = false;
 Mesh *pmesh_ = nullptr;
-// the BC time: t_n + dt inside a cycle (set by StageLedger), else the mesh time
-bool bct_set_ = false;
-Real bct_ = 0.0;
-// live gravity: reference shell-mean densities (active x1 cells), the table mass at the
-// reference, and the APPLIED increments (cell shell-mass changes dM_i, interior dM_int)
+// live gravity: reference shell-mean densities (active x1 cells), the interior mass
+// change at the reference (0), and the APPLIED increments (cell shell-mass changes dM_i,
+// interior dM_int = 0; both kept in the restart trailer)
 bool ref_ = false;
 Real mref_ = 0.0, dmint_ = 0.0;
 std::vector<Real> rhoref_, ddm_;
@@ -251,8 +245,6 @@ void SetPhi(Mesh *pm, const std::vector<Real> &dpc, const std::vector<Real> &dpf
   });
 }
 
-Real MtabAt(const Real t) {return mtab_on_ ? mtab_.At(0, t - t0_) : 0.0;}
-
 //! the live-gravity refresh at the current state (energy: E += rho dPhi_increment).
 //! sh = the shell sums of this state (ShellSums).  Returns the work sum rho d(dPhi) V.
 Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
@@ -261,14 +253,14 @@ Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
   if (!ref_) {
     rhoref_.assign(nx1_, 0.0);
     for (int i = is; i <= ie; ++i) {rhoref_[i - is] = sh[i]/sh[nc1 + i];}
-    mref_ = MtabAt(pm->time);
+    mref_ = 0.0;
     dmint_ = 0.0;
     ddm_.assign(nx1_, 0.0);
     ref_ = true;
     TakeRef(pm);
     if (global_variable::my_rank == 0) {
       std::cout << "star_drive: live gravity reference taken at cycle " << pm->ncycle
-                << ", t = " << pm->time << " (M_int table " << mref_ << ")" << std::endl;
+                << ", t = " << pm->time << std::endl;
     }
     return 0.0;
   }
@@ -278,7 +270,7 @@ Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
     const Real drho = sh[i]/sh[nc1 + i] - rhoref_[i - is];
     nddm[i - is] = (4.0*M_PI/3.0)*drho*(r1*r1*r1 - r0*r0*r0);
   }
-  const Real ndmi = MtabAt(pm->time) - mref_;
+  const Real ndmi = -mref_;   // (the interior mass stays the reference's)
   std::vector<Real> pc0, pf0, pc1, pf1;
   DPhi(pm, dmint_, ddm_, &pc0, &pf0);
   DPhi(pm, ndmi, nddm, &pc1, &pf1);
@@ -293,8 +285,9 @@ Real Refresh(Mesh *pm, const std::vector<Real> &sh, const bool energy) {
 }
 
 //! the four boundary-face sums of this stage (mass in at is, mass out at ie+1, energy
-//! in, energy out), with the effective fluxes of the pgen's wall corrections (star_zflux)
-void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
+//! in, energy out), with the effective fluxes of the pgen's wall corrections
+//! (StarWallFlux)
+void FaceSums(Mesh *pm, Real *f) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, ks = indcs.ks;
@@ -312,19 +305,15 @@ void FaceSums(Mesh *pm, const bool binf, const bool zflux, Real *f) {
     const int k = (n/nx2)%nx3 + ks, j = n%nx2 + js;
     array_sum::GlobalSum h;
     for (int q = 0; q < NREDUCTION_VARIABLES; ++q) {h.the_array[q] = 0.0;}
-    if (mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user) {
-      // the wall correction removes the inner mass and energy fluxes (wall mode)
-      if (binf || !zflux) {
-        h.the_array[0] = flx1(m,IDN,k,j,is)*area1(m,k,j,is);
-        h.the_array[2] = flx1(m,IEN,k,j,is)*area1(m,k,j,is);
-      }
-    } else if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::block) {
+    // (a user inner face: the wall correction removes its mass and energy fluxes)
+    const BoundaryFlag fi = mbbcs.d_view(m, BoundaryFace::inner_x1);
+    if (fi != BoundaryFlag::user && fi != BoundaryFlag::block) {
       h.the_array[0] = flx1(m,IDN,k,j,is)*area1(m,k,j,is);
       h.the_array[2] = flx1(m,IEN,k,j,is)*area1(m,k,j,is);
     }
     if (mbbcs.d_view(m, BoundaryFace::outer_x1) == BoundaryFlag::user) {
       // the outer correction removes inflow (flux <= 0)
-      if (!zflux || flx1(m,IDN,k,j,ie+1) > 0.0) {
+      if (flx1(m,IDN,k,j,ie+1) > 0.0) {
         h.the_array[1] = flx1(m,IDN,k,j,ie+1)*area1(m,k,j,ie+1);
         h.the_array[3] = flx1(m,IEN,k,j,ie+1)*area1(m,k,j,ie+1);
       }
@@ -408,27 +397,20 @@ void DetSum(Real *v, const int n) {
 }
 
 bool On() {return on_;}
-bool InflowOn() {return inf_;}
 bool LiveOn() {return live_;}
 
 void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a) {
   a_ = a;
-  const bool hinf = pin->DoesParameterExist("problem","star_bc_inner_table");
   const bool hlive = pin->DoesParameterExist("problem","star_gm_live") &&
                      pin->GetBoolean("problem","star_gm_live");
   radvet::RadiationVet *pvet = pm->pmb_pack->pradvet;
-  bool led = hinf || hlive;
+  bool led = hlive;
   if (pin->DoesParameterExist("problem","star_drive_ledger")) {
     led = pin->GetBoolean("problem","star_drive_ledger");
-    if (!led && (hinf || hlive)) {
-      Fatal("problem/star_drive_ledger = false is not allowed with star_bc_inner_table "
-            "or star_gm_live (their state travels with the ledger)");
+    if (!led && hlive) {
+      Fatal("problem/star_drive_ledger = false is not allowed with star_gm_live (its "
+            "state travels with the ledger)");
     }
-  }
-  if (pin->DoesParameterExist("problem","star_drive_closure_lin") &&
-      pin->GetString("problem","star_drive_closure_lin") != "const") {
-    Fatal("problem/star_drive_closure_lin = table is removed with the rad_vet inner flux "
-          "table; only const");
   }
   on_ = led;
   pmesh_ = pm;
@@ -449,7 +431,6 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   }
   if (pm->pmb_pack->phydro != nullptr) pm->pmb_pack->phydro->dual.drv = true;
   if (pm->pmb_pack->pmhd != nullptr) pm->pmb_pack->pmhd->dual.drv = true;
-  t0_ = pin->GetOrAddReal("problem","star_drive_t0",0.0);
   every_ = pin->GetOrAddInteger("problem","star_gm_live_every",1);
   if (every_ < 1) {
     Fatal("problem/star_gm_live_every must be >= 1");
@@ -470,28 +451,9 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   } else {
     Fatal("the drive ledger supports <time>/integrator = rk1 | rk2 | rk3");
   }
-  if (hinf) {
-    if (!a.binf) {
-      Fatal("problem/star_bc_inner_table needs problem/star_bc_inner = inflow");
-    }
-    const std::string fn = pin->GetString("problem","star_bc_inner_table");
-    const std::string err = itab_.Read(fn, 3);
-    if (!err.empty()) Fatal("problem/star_bc_inner_table: " + err);
-    if (!(a.rho_rin > 0.0 && a.eint_rin > 0.0)) {
-      Fatal("problem/star_bc_inner_table: the initial column at r_in is not positive");
-    }
-    inf_ = true;
-  }
   if (hlive) {
-    if (a.pointmass) Fatal("problem/star_gm_live needs star_gravity = wb");
     if (a.bc_hse) Fatal("problem/star_gm_live does not support star_bc_outer = hse");
     if (!(a.gcode > 0.0)) Fatal("problem/star_gm_live needs <units> (G in code units)");
-    if (pin->DoesParameterExist("problem","star_gm_table")) {
-      const std::string fn = pin->GetString("problem","star_gm_table");
-      const std::string err = mtab_.Read(fn, 1);
-      if (!err.empty()) Fatal("problem/star_gm_table: " + err);
-      mtab_on_ = true;
-    }
     live_ = true;
   }
   // The scheme's own x1-face radiation energy (Ebnd, split), so the
@@ -526,15 +488,10 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   }
   tprev_ = pm->time;
   if (global_variable::my_rank == 0) {
-    std::cout << "star_drive: ledger on (log " << logfn_ << " every cycle), inflow table "
-              << (inf_ ? "on" : "off")
-              << ", live gravity " << (live_ ? "on" : "off");
-    if (live_) {
-      std::cout << " (every " << every_ << " cycles, M_int table "
-                << (mtab_on_ ? "on" : "off") << ")";
-    }
-    std::cout << ", A_in " << ain_
-              << ", table t0 " << t0_ << ", Ebnd faces " << (ebd_ ? "on" : "off")
+    std::cout << "star_drive: ledger on (log " << logfn_ << " every cycle), live gravity "
+              << (live_ ? "on" : "off");
+    if (live_) std::cout << " (every " << every_ << " cycles)";
+    std::cout << ", A_in " << ain_ << ", Ebnd faces " << (ebd_ ? "on" : "off")
               << (restart ? " (restart)" : "") << std::endl;
   }
   if (!restart && global_variable::my_rank == 0) {
@@ -676,15 +633,7 @@ void RestartApply(Mesh *pm) {
   Refresh(pm, sh, false);   // no trailer: the reference is this restart state
 }
 
-void InflowAt(Mesh *pm, Real *d, Real *t, Real *v) {
-  const Real tt = (bct_set_ ? bct_ : pm->time) - t0_;
-  *d = itab_.At(0, tt);
-  *t = itab_.At(1, tt)/a_.tk;
-  *v = itab_.At(2, tt);
-}
-
-void StageLedger(Mesh *pm, const Real bdt, const bool binf, const bool zflux,
-                 const Real dsp) {
+void StageLedger(Mesh *pm, const Real bdt, const Real dsp) {
   int s = -1;
   for (int q = 0; q < nst_; ++q) {
     if (bdt == beta_[q]*pm->dt) {s = q; break;}
@@ -695,12 +644,10 @@ void StageLedger(Mesh *pm, const Real bdt, const bool binf, const bool zflux,
     led_cyc_ = pm->ncycle;
   }
   Real f[4];
-  FaceSums(pm, binf, zflux, f);
+  FaceSums(pm, f);
   const Real g0 = gam0_[s], g1 = gam1_[s];
   for (int q = 0; q < 4; ++q) {led_[q] = g0*led_[q] + g1*ledn_[q] + bdt*f[q];}
   led_[4] = g0*led_[4] + g1*ledn_[4] + dsp;
-  bct_set_ = true;
-  bct_ = pm->time + pm->dt;
 }
 
 //! the end-of-cycle work; log = false on a restart (the straight run wrote that line)
@@ -735,8 +682,6 @@ void Final() {
   x1r_ = DvceArray1D<int>();
   grf_.clear();
   grc_.clear();
-  itab_ = timetable::Table();
-  mtab_ = timetable::Table();
 }
 
 }  // namespace stardrive

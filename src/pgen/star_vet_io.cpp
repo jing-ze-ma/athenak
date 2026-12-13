@@ -70,7 +70,6 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   auto w0 = ph->w0;
   auto u0 = ph->u0;
   auto fl1 = ph->uflx->x1f;
-  const bool hmn = star_zflux_;
   auto mn = star_min_;
   auto eos = ph->peos->eos_data;
   auto *pvet = pmbp->pradvet;
@@ -148,7 +147,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     if (it) {
       const Real fm = fl1(m,IDN,k,j,i+1)*area1(m,k,j,i+1);
       h.the_array[14] = (fm > 0.0) ? fm : 0.0;
-      h.the_array[17] = hmn ? mn(m,k,j)*area1(m,k,j,i+1) : ((fm > 0.0) ? 0.0 : fm);
+      h.the_array[17] = mn(m,k,j)*area1(m,k,j,i+1);
     }
     if (ib) {
       h.the_array[15] = fl1(m,IDN,k,j,i)*area1(m,k,j,i);

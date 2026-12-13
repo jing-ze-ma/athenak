@@ -72,15 +72,7 @@ inline Real star_gm_ = 0.0, star_rin_ = 1.0, star_rint_ = 0.0, star_fin_ = 0.0;
 inline bool star_gmc_ = false;
 inline DvceArray1D<Real> star_phig_, star_gmr_;
 inline Real star_sp_rate_ = 0.0, star_sp_r0_ = 0.0, star_rtop_ = 1.0;
-inline bool star_zflux_ = true;
 inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlux)
-// problem/star_wb_grav_window: the x1 WB gravity source honours the fluid's wb_rmax /
-// wb_phimax window (StarGravMom)
-inline bool star_wbwin_ = false;
-// problem/star_bc_inner = inflow (StarBcKeys)
-inline bool star_binf_ = false;
-// the initial column's rho, eint at r_in (scales of the table ghosts)
-inline Real star_drv_d0_ = 1.0, star_drv_e0_ = 1.0;
 // problem/star_bc_outer = hse (star_bhse_): the top ghosts continue the last active cell
 // in hydrostatic balance (StarBC), T held, or with star_bc_hse_tgrad along the interior's
 // dT/dPhi_eff.  star_sponge_mode = radial (star_sp_rad_): the top sponge damps v_r only.
@@ -112,14 +104,9 @@ inline bool star_atp_ = false;
 inline ParameterInput *star_pin_ = nullptr;   // the input (StarIcPost records a_ref)
 inline int star_atp_ia_ = -1;
 inline Real star_atp_dfl_ = 0.0;
-// problem/star_gravity = pointmass (star_pm_): no well-balanced pair, the point-mass
-//   momentum source rho GM <1/r>_vol/x1v (etotgrav keeps the energy);
-// problem/star_bc_inner = zerocontact (star_bzc_): the inner ghosts hold the unscaled
-//   initial column, v = 0, except the first layer, whose v_r makes the HLLC contact speed
-//   of the PLM states at the wall face 0;
 // problem/star_bc_outer = outflow (star_bout_): the edge cell's rho, eint, v_t copied,
-//   v_r copied where it points out and 0 where it points in
-inline bool star_pm_ = false, star_bzc_ = false, star_bout_ = false;
+// v_r copied where it points out and 0 where it points in
+inline bool star_bout_ = false;
 // problem/star_bc_outer_r2 (with outflow): where the edge v_r >= 0 the ghost rho falls as
 // r^-2 (the BSG reference setup's Outflow_X1)
 inline bool star_bcr2_ = false;
