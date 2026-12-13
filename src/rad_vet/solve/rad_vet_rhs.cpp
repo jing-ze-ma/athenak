@@ -238,17 +238,20 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       Real pg[3], rf[3] = {0.0, 0.0, 0.0};
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       if (wsp) RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+      Real wb = 0.0;   // (the kick's own part dm.dm/rho)
       for (int n = 0; n < 3; ++n) {
         const Real dm = x.w(m,CLW_DM+n,k,j,i);
         work += (pg[n] + dm)*dm/d;
+        wb += dm*dm/d;
         if (wsp && !wpa) work += x.h*rf[n]*(pg[n] + dm)/d;
       }
       if (wpa) work += fra*wc(m,k,j,i);
-      // a drain W > 0 goes on the diagonal as q X, q = W/E_k (same
-      // fixed point, b >= 0, X > 0; the write-back books q X); a source stays in B
+      // a drain W > 0 goes on the diagonal as q X with its Newton slope: the kick moves
+      // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >= 0
+      // (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in B
       if (work > 0.0 && ek > 0.0) {
-        wq = work/ek;
-        work = 0.0;
+        wq = (work + wb)/ek;
+        work = -wb;
       }
     }
     x.w(m,CLW_RR,k,j,i) = gsc ? t : rr;
