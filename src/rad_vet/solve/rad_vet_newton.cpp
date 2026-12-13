@@ -436,7 +436,10 @@ Real RadiationVet::VelocityUpdate() {
   auto fr = cln_fref;
   auto aref = arad_ref;
 
-  Real dvmax = 0.0, vmax = 0.0, fvmax = 0.0;
+  // floor gas (rho < floorcap_rho) against its own |v| max, the rest against theirs: the
+  // floor's fast gas does not loosen the star's test (no floorcap: unchanged)
+  Real dvmax = 0.0, vmax = 0.0, fvmax = 0.0, dvf = 0.0, vf = 0.0, fvf = 0.0;
+  const Real frho = fcap_rho;
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);)
   auto cell = KOKKOS_LAMBDA(const int idx, int &m, int &k, int &j, int &i) {
     m = idx/nkji;
@@ -445,19 +448,24 @@ Real RadiationVet::VelocityUpdate() {
     i = idx - m*nkji - (k - ks)*nji - (j - js)*nx1 + is;
   };
   AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max) {
+  KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max, Real &dv_f,
+                Real &v_f, Real &fv_f) {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // device memory
     int m, k, j, i;
     cell(idx, m, k, j, i);
-    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, m, k, j, i, dv_max, v_max,
-                 fv_max);
-  }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax));
+    const bool fc = uh(m,IDN,k,j,i) < frho;
+    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, m, k, j, i,
+                 fc ? dv_f : dv_max, fc ? v_f : v_max, fc ? fv_f : fv_max);
+  }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax),
+     Kokkos::Max<Real>(dvf), Kokkos::Max<Real>(vf), Kokkos::Max<Real>(fvf));
   ReduceMax(dvmax, vmax, fvmax);
+  ReduceMax(dvf, vf, fvf);
   FaceDrag(false, false, false);   // this dm's coefficients
   AdvectiveCoefficients();
   vmax = fmax(vmax, 1.0e-300);
-  cln_fv = std::numeric_limits<Real>::epsilon()*fvmax/vmax;
-  return dvmax/vmax;
+  vf = fmax(vf, 1.0e-300);
+  cln_fv = std::numeric_limits<Real>::epsilon()*fmax(fvmax/vmax, fvf/vf);
+  return fmax(dvmax/vmax, dvf/vf);
 }
 
 //----------------------------------------------------------------------------------------
