@@ -712,6 +712,7 @@ class RadiationVet {
   int cln_lzrc = -1;
   ParameterInput *cln_lzpin = nullptr;
   void LzBook(const Real s, const bool start, const Real sr = 0.0, const Real si = 0.0);
+  void LzBookFluid(const Real s);   // the fluid's L_z not taken (hydro vceil_phi)
   // gas + radiation + ledger L_z (part 1: gas of ug or u0 alone, 2: radiation alone)
   Real LzTotal(const int part = 0, const DvceArray5D<Real> *ug = nullptr);
   bool cln_gpic = false;   // a stalled solve's passes without the gas Newton slope

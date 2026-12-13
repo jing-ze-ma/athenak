@@ -107,6 +107,16 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const R
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LzBookFluid
+//! \brief books s, L_z the fluid lost outside the radiation solve (hydro vceil_phi, its
+//! stage share applied), in the L_z ledger at once (and its restart value)
+
+void RadiationVet::LzBookFluid(const Real s) {
+  cln_lzl += s;
+  cln_lzpin->SetReal("rad_vet", VetLzKey(false), cln_lzl);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::LzTotal
 //! \brief history L_z: sum V R (p_phi + F_phi/c^2) of gas and radiation plus the L_z
 //! ledger (LzBook); 0 before the first solve and on Cartesian meshes.  part 1: the gas's

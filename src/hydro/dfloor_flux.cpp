@@ -35,6 +35,7 @@
 #include "utils/scratch_view.hpp"
 #include "utils/eint_from_cons.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
+#include "rad_vet/rad_vet.hpp"
 
 namespace hydro {
 
@@ -545,14 +546,15 @@ void Hydro::DflMomentum(const Real bdt) {DflMomentumT(*this, pmy_pack, bdt);}
 //! \fn void Hydro::VphiCap
 //! \brief <hydro>/vceil_phi (default true under floor_from_ekin on a 3-D spherical-polar
 //! mesh with vceil and <rad_vet>): the inversion's ceiling keeps v_phi (EkinScaleTo, L_z
-//! exact), so floor gas could spin up without bound.  Here v_phi above vceil is capped
-//! (E fixed: the kinetic energy taken is heat) and the L_z X the capped cells lose goes,
-//! as rad_vet's removed floorcap_lz_spin did, to the gas above the floor (rho > dfloor) as
-//! one rigid rotation dOmega = X/I, I = sum rho V R^2 (exact sums, GlobalSums), each
-//! receiver's kinetic energy paid from its own internal energy (E fixed): L_z and E
-//! exact, no floor cell takes any.  Nothing changes where no cell is above the cap.
+//! exact), so floor gas could spin up without bound.  Here the m_phi above the cap
+//! rho vceil is taken in the share s = dfloor/rho of the floor in the cell (pure floor
+//! gas: all of it; dense gas: s -> 0 continuously, no density switch), E fixed (the
+//! kinetic energy taken is heat), and the L_z X the capped cells lose is
+//! booked in rad_vet's L_z ledger (exact sums, GlobalSums), times w, the stage's share of
+//! the step: no other gas takes any (USER 12-13, local momentum).  Nothing changes where
+//! no cell is above the cap.
 
-void Hydro::VphiCap() {
+void Hydro::VphiCap(const Real w) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
   const int nmb = pmy_pack->nmb_thispack;
@@ -560,47 +562,42 @@ void Hydro::VphiCap() {
   auto vol = pmy_pack->pcoord->volume;
   auto x1v = pmy_pack->pcoord->x1v, x2v = pmy_pack->pcoord->x2v;
   const Real vc = peos->eos_data.vceil, df = peos->eos_data.dfloor;
-  auto a = ScratchView<DvceArray5D<Real>>("vcap_a", nmb, 2, n3, n2, n1);
+  auto a = ScratchView<DvceArray4D<Real>>("vcap_a", nmb, n3, n2, n1);
   Real sm[2] = {0.0, 0.0};   // (capped cells, their kinetic energy x vol)
   Kokkos::parallel_reduce("vcap", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*n3*n2*n1),
   KOKKOS_LAMBDA(const int t, Real &sn, Real &se) {
     const int i = t % n1, j = (t/n1) % n2, k = (t/(n1*n2)) % n3, m = t/(n1*n2*n3);
     const Real d = u0_(m,IDN,k+ks,j+js,i+is), m3 = u0_(m,IM3,k+ks,j+js,i+is);
     const Real r = x1v(m,i+is)*sin(x2v(m,j+js)), v = vol(m,k+ks,j+js,i+is);
-    const Real mc = copysign(fmax(d, df)*vc, m3);
+    const Real dd = fmax(d, df), mc = copysign(dd*vc, m3);
     const bool cap = fabs(m3) > fabs(mc);
-    a(m,0,k,j,i) = cap ? (m3 - mc)*r*v : 0.0;
-    a(m,1,k,j,i) = (d > df) ? d*v*r*r : 0.0;   // (the receivers' I: above the floor)
+    const Real mn = cap ? m3 - (df/dd)*(m3 - mc) : m3;
+    a(m,k,j,i) = (m3 - mn)*r*v;
     if (!cap) return;
-    u0_(m,IM3,k+ks,j+js,i+is) = mc;
+    u0_(m,IM3,k+ks,j+js,i+is) = mn;
     sn += 1.0;
-    se += 0.5*(m3*m3 - mc*mc)/fmax(d, df)*v;
+    se += 0.5*(m3*m3 - mn*mn)/dd*v;
   }, Kokkos::Sum<Real>(sm[0]), Kokkos::Sum<Real>(sm[1]));
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, sm, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (!(sm[0] > 0.0)) return;
-  const auto xi = radvet::GlobalSums(pmy_pack, "vcap_xi", 2,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
-    s0 += a(m,0,k-ks,j-js,i-is);
-    s1 += a(m,1,k-ks,j-js,i-is);
-  });
-  if (!(xi[1] > 0.0)) {
-    std::cout << "### FATAL ERROR: <hydro>/vceil_phi: the cap removed L_z " << xi[0]
-              << " but no gas above the floor is left to take it" << std::endl;
+  const Real xi = radvet::GlobalSums(pmy_pack, "vcap_xi", 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &) {
+    s0 += a(m,k-ks,j-js,i-is);
+  })[0];
+  auto *pr = pmy_pack->pradvet;
+  if (pr == nullptr || !pr->cln_lzbook) {
+    std::cout << "### FATAL ERROR: <hydro>/vceil_phi books the capped L_z in rad_vet's L_z "
+              << "ledger (3-D spherical polar or cubed sphere): name vceil_phi = false"
+              << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  const Real dom = xi[0]/xi[1];
-  par_for("vcap_rot", DevExeSpace(), 0, nmb - 1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    if (!(a(m,1,k,j,i) > 0.0)) return;
-    const Real r = x1v(m,i+is)*sin(x2v(m,j+js));
-    u0_(m,IM3,k+ks,j+js,i+is) += u0_(m,IDN,k+ks,j+js,i+is)*r*dom;
-  });
+  pr->LzBookFluid(w*xi);
   if (global_variable::my_rank == 0) {
-    std::printf("<hydro> vceil_phi cycle %d: capped cells %.0f, their L_z %.6e to the "
-                "gas above the floor (dOmega %.6e), kinetic energy x vol made heat "
-                "%.6e\n", pmy_pack->pmesh->ncycle, sm[0], xi[0], dom, sm[1]);
+    std::printf("<hydro> vceil_phi cycle %d: capped cells %.0f, their L_z %.6e (x %.3g "
+                "to the L_z ledger), kinetic energy x vol made heat %.6e\n",
+                pmy_pack->pmesh->ncycle, sm[0], xi, w, sm[1]);
   }
 }
 
