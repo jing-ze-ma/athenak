@@ -1,0 +1,29 @@
+(1) stage-1 faces printed in >= 4 consecutive cycles: 1676; w alternating (>= 3 sign changes of dw, |dw| > .02): 10 (upper cell shell < 160: 2)
+(2)/(c) per cycle (stage 1 and 2 summed): faces printed / tel<0 / tel*kin<0 / tel<0 bordering a flipping cell / faces bordering a flipping cell
+  cycle 30038: 3259 / 1296 / 1043 / 185 / 386   (frac of tel<0 faces at flipping cells: 0.14)
+  cycle 30039: 3241 / 1281 / 1021 / 180 / 386   (frac of tel<0 faces at flipping cells: 0.14)
+  cycle 30040: 3226 / 1270 / 1004 / 172 / 386   (frac of tel<0 faces at flipping cells: 0.14)
+  cycle 30041: 3227 / 1269 / 1007 / 168 / 386   (frac of tel<0 faces at flipping cells: 0.13)
+  cycle 30042: 3223 / 1269 / 999 / 456 / 1102   (frac of tel<0 faces at flipping cells: 0.36)
+  cycle 30043: 3208 / 1273 / 1006 / 469 / 1102   (frac of tel<0 faces at flipping cells: 0.37)
+  cycle 30044: 3197 / 1271 / 984 / 478 / 1102   (frac of tel<0 faces at flipping cells: 0.38)
+  cycle 30045: 3187 / 1273 / 962 / 476 / 1102   (frac of tel<0 faces at flipping cells: 0.37)
+  cycle 30046: 3174 / 1267 / 960 / 471 / 1102   (frac of tel<0 faces at flipping cells: 0.37)
+  cycle 30047: 3150 / 1257 / 945 / 469 / 1101   (frac of tel<0 faces at flipping cells: 0.37)
+  cycle 30048: 3140 / 1246 / 938 / 473 / 1100   (frac of tel<0 faces at flipping cells: 0.38)
+  cycle 30049: 3138 / 1258 / 937 / 480 / 1101   (frac of tel<0 faces at flipping cells: 0.38)
+  cycle 30050: 3132 / 1256 / 940 / 412 / 864   (frac of tel<0 faces at flipping cells: 0.33)
+  cycle 30051: 3109 / 1261 / 903 / 409 / 864   (frac of tel<0 faces at flipping cells: 0.32)
+  cycle 30052: 3081 / 1262 / 886 / 412 / 864   (frac of tel<0 faces at flipping cells: 0.33)
+  cycle 30053: 3065 / 1258 / 879 / 412 / 864   (frac of tel<0 faces at flipping cells: 0.33)
+  cycle 30054: 3047 / 1253 / 859 / 404 / 864   (frac of tel<0 faces at flipping cells: 0.32)
+  cycle 30055: 3030 / 1252 / 859 / 404 / 864   (frac of tel<0 faces at flipping cells: 0.32)
+  cycle 30056: 3025 / 1254 / 852 / 411 / 864   (frac of tel<0 faces at flipping cells: 0.33)
+  cycle 30057: 3025 / 1255 / 862 / 406 / 864   (frac of tel<0 faces at flipping cells: 0.32)
+  cycle 30058: 3002 / 1250 / 843 / 0 / 0   (frac of tel<0 faces at flipping cells: 0.00)
+  cycle 30059: 2995 / 1246 / 820 / 0 / 0   (frac of tel<0 faces at flipping cells: 0.00)
+  cycle 30060: 2966 / 1235 / 818 / 0 / 0   (frac of tel<0 faces at flipping cells: 0.00)
+(a) faces of flipping cells (all printed stages, 17268 face-stages): |tel|/(c E_upwind) median 0.418 p90 1.28 max 2.19; (1-w)|tel|/|F| median 0.692 p90 1.49 max 721
+(b) D11 of the 179 box cells that flip in some window, cycles 30001-30064: sign changes of dD11 (|dD11| > 1e-3 D11) median 2 of 62 possible (max 11); any sign change median 5; D11 range/mean median 0.177
+isotropic-fallback D (=1/3 I) in the box, per cycle: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+flipping box cells: 179; cycles in isotropic fallback median 0 (max 0) of 64; switches rays<->isotropic median 0 (max 0); cells that switch at least once: 0
