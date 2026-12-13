@@ -388,7 +388,6 @@ void RadiationVet::SeamImage() {
 void RadiationVet::SphericalCheck(ParameterInput *pin) {
   std::string why;
   auto *pm = pmy_pack->pmesh;
-  if (pm->multilevel) {why += " SMR/AMR;";}
   // cubed sphere
   if (cs_geom) {
     std::string wcs;

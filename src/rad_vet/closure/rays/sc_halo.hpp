@@ -113,43 +113,6 @@ static void ScShCode(int t, const int n, const int nkj, const int nj, const int 
   j = js + (t % nj);
 }
 
-KOKKOS_INLINE_FUNCTION
-static void ScIpcWaitGE(const long long *f, const long long target, int *err) {
-#if defined(__CUDA_ARCH__)
-  const volatile long long *vf = f;
-  const long long t0 = clock64();
-  while (*vf < target) {
-    if (clock64() - t0 > VGD_IPC_SPIN) {*err = 1; return;}
-  }
-  __threadfence_system();
-#elif defined(__HIP_DEVICE_COMPILE__)
-  const long long t0 = wall_clock64();
-  while (__hip_atomic_load(f, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM) < target) {
-    if (wall_clock64() - t0 > VGD_IPC_SPIN_HIP) {*err = 1; return;}
-    __builtin_amdgcn_s_sleep(1);
-  }
-  __threadfence_system();
-#else
-  (void)f; (void)target; (void)err;
-#endif
-}
-
-KOKKOS_INLINE_FUNCTION
-static void ScIpcSet(long long *f, const long long v) {
-#if defined(__CUDA_ARCH__)
-  __threadfence_system();
-  volatile long long *vf = f;
-  *vf = v;
-  __threadfence_system();
-#elif defined(__HIP_DEVICE_COMPILE__)
-  __threadfence_system();
-  __hip_atomic_store(f, v, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
-  __threadfence_system();
-#else
-  (void)f; (void)v;
-#endif
-}
-
 // lean IPC protocol: one system fence (orders the pack's peer stores before the
 // flags), then the arrival flag v into every partner's slot; the wait: every own
 // arrival flag >= v, then one fence

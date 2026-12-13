@@ -52,7 +52,6 @@ void RadiationVet::VetRayInit() {
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   if (!trans_on) {VrayFatal("needs <rad_vet>/transport = implicit on a MULTI-D mesh");}
-  if (pm->multilevel) {VrayFatal("SMR/AMR is not supported");}
   if (ibc_x1min == VET_IBC_PERIODIC && !(vgd_slab == 1 && vet_x1per)) {
     VrayFatal("a periodic x1 boundary has no top");
   }

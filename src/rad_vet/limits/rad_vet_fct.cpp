@@ -358,9 +358,9 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   const int ca = Time2FctSlot(0), cb = Time2FctSlot(1);
   const bool tr2 = trans_on, tr3 = trans_on && trans_x3;
   auto &mbsize = pmy_pack->pmb->mb_size;
-  // (one level, no layers: the mesh's cell widths, the same bits for every MeshBlock
-  // split, NewTimeStep)
-  const bool mw = !pmy_pack->pmesh->multilevel && !pmy_pack->pmesh->layered;
+  // (no layers: the mesh's cell widths, the same bits for every MeshBlock split,
+  // NewTimeStep)
+  const bool mw = !pmy_pack->pmesh->layered;
   const Real w1 = MeshBlock0Dx(0), w2 = MeshBlock0Dx(1), w3 = MeshBlock0Dx(2);
   // (the areas and volumes the write-back moved E with, DivW)
   const SolveArgs xg = MakeArgs();

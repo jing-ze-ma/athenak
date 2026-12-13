@@ -120,26 +120,13 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
 //! \brief post non-blocking receives (with MPI) and reset boundary receive flags
 
 TaskStatus RadiationVet::InitRecv(Driver *pdrive, int stage) {
-  TaskStatus tstat = pbval_u->InitRecv(VET_NVAR);
-  if (tstat != TaskStatus::complete) return tstat;
-
-  // do not post receives for fluxes when stage < 0 (i.e. ICs)
-  if (stage >= 0) {
-    if (pmy_pack->pmesh->multilevel) {
-      tstat = pbval_u->InitFluxRecv(VET_NVAR);
-      if (tstat != TaskStatus::complete) return tstat;
-    }
-  }
-  return TaskStatus::complete;
+  return pbval_u->InitRecv(VET_NVAR);
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn TaskStatus RadiationVet::RestrictU
 
 TaskStatus RadiationVet::RestrictU(Driver *pdrive, int stage) {
-  if (pmy_pack->pmesh->multilevel) {
-    pmy_pack->pmesh->pmr->RestrictCC(u0, coarse_u0);
-  }
   return TaskStatus::complete;
 }
 
@@ -177,10 +164,6 @@ TaskStatus RadiationVet::ApplyPhysicalBCs(Driver *pdrive, int stage) {
 //! \fn TaskStatus RadiationVet::Prolongate
 
 TaskStatus RadiationVet::Prolongate(Driver *pdrive, int stage) {
-  if (pmy_pack->pmesh->multilevel) {
-    pbval_u->FillCoarseInBndryCC(u0, coarse_u0);
-    pbval_u->ProlongateCC(u0, coarse_u0);
-  }
   TmrMark(10);
   return TaskStatus::complete;
 }
@@ -189,30 +172,14 @@ TaskStatus RadiationVet::Prolongate(Driver *pdrive, int stage) {
 //! \fn TaskStatus RadiationVet::ClearSend
 
 TaskStatus RadiationVet::ClearSend(Driver *pdrive, int stage) {
-  TaskStatus tstat = pbval_u->ClearSend();
-  if (tstat != TaskStatus::complete) return tstat;
-  if (stage >= 0) {
-    if (pmy_pack->pmesh->multilevel) {
-      tstat = pbval_u->ClearFluxSend();
-      if (tstat != TaskStatus::complete) return tstat;
-    }
-  }
-  return TaskStatus::complete;
+  return pbval_u->ClearSend();
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn TaskStatus RadiationVet::ClearRecv
 
 TaskStatus RadiationVet::ClearRecv(Driver *pdrive, int stage) {
-  TaskStatus tstat = pbval_u->ClearRecv();
-  if (tstat != TaskStatus::complete) return tstat;
-  if (stage >= 0) {
-    if (pmy_pack->pmesh->multilevel) {
-      tstat = pbval_u->ClearFluxRecv();
-      if (tstat != TaskStatus::complete) return tstat;
-    }
-  }
-  return TaskStatus::complete;
+  return pbval_u->ClearRecv();
 }
 
 //----------------------------------------------------------------------------------------

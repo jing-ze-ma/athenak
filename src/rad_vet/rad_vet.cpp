@@ -111,20 +111,13 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   cnt.modify_host();
   cnt.sync_device();
 
-  if (ppack->pmesh->multilevel) {
-    int nccells1 = indcs.cnx1 + 2*(indcs.ng);
-    int nccells2 = (indcs.cnx2 > 1)? (indcs.cnx2 + 2*(indcs.ng)) : 1;
-    int nccells3 = (indcs.cnx3 > 1)? (indcs.cnx3 + 2*(indcs.ng)) : 1;
-    Kokkos::realloc(coarse_u0, nmb, VET_NVAR, nccells3, nccells2, nccells1);
-  }
-
   // the implicit solver's parameters, checks and arrays
   ImplicitInit(pin);
   // clean sc rays with a reflecting top: the mirror reads the last build
   cln_scmem = vgd_on && sph_geom && ibc_x1max == VET_IBC_REFLECT;
   // ray_cut: the ray cut (RayCut), sc rays on 3-D sp without a reflecting top
   const Mesh *pm = ppack->pmesh;
-  const bool ok = vgd_on && sph_geom && pm->three_d && !pm->multilevel && !cln_scmem;
+  const bool ok = vgd_on && sph_geom && pm->three_d && !cln_scmem;
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on 3-D spherical polar "

@@ -15,19 +15,6 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn Real CsArm
-//! \brief cubed sphere: L_z arm lambda = (M x n)_z/A of lateral face (kf,jf,iff), M =
-//! int x dA (CLG_M): momentum p n carries L_z lambda p
-
-KOKKOS_INLINE_FUNCTION
-Real CsArm(const SolveArgs &x, const int q, const int m, const int kf, const int jf,
-           const int iff) {
-  return (x.g.At<CLG_M>(m,3*(q-1),kf,jf,iff)*x.g.At<CLG_N>(m,3*q+1,kf,jf,iff) -
-          x.g.At<CLG_M>(m,3*(q-1)+1,kf,jf,iff)*x.g.At<CLG_N>(m,3*q,kf,jf,iff))/
-         x.area[q](m,kf,jf,iff);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void CsVector
 //! \brief cubed sphere: the cell vector u from its six face projections p (c = w p,
 //! face 2 q + s) by weighted least squares, (sum w n n^T) u = sum c n; exact for uniform

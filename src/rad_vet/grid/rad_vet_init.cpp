@@ -148,9 +148,6 @@ void RadiationVet::InitArrays() {
     }
   }
   Mesh *pm = pmy_pack->pmesh;
-  if (pm->multilevel) {
-    RadVetFatal("<rad_vet>/scheme = clean currently needs a uniform mesh");
-  }
   // boundaries: open (bath, beam; outflow without a bath), reflect, periodic and an
   // imposed x1 flux, the face's whole energy flux with no E weights (FaceWeights,
   // FaceSource); the inner half cell absorbs its momentum (FaceMomentumChange)

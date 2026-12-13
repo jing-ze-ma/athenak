@@ -56,7 +56,6 @@ void RadiationVet::ScCsInit() {
   if (nc < 2 || pm->mesh_indcs.nx3 != nc || (nc % nx2) != 0 || (nc % nx3) != 0) {
     ScCsFatal("needs mesh nx2 = nx3 = N >= 2 per panel, divided by the MeshBlock sizes");
   }
-  if (pm->multilevel) {ScCsFatal("SMR/AMR not supported");}
   vgd_csn = nc;
   // a layered mesh: each x1 row has N/f cells per panel edge (f = 2^lf its lateral
   // factor); ncr, h: the row being set up, the tables per lf (CM, vgd_csblk(m,3))

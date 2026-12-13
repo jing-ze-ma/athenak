@@ -62,7 +62,6 @@ void RadiationVet::ScGlobalBandInit() {
   const int nt2m = pm->mesh_indcs.nx2, nt3m = pm->mesh_indcs.nx3;
   const int nt2 = nt2m, nt3 = nt3m;
   const int nb2 = vgd_nb2, nb3 = vgd_nb3;
-  if (pm->multilevel) {ScFatal("vet_gd_band_global: SMR/AMR not supported");}
   if (nb2*nx2 != nt2 || nb3*nx3 != nt3 || (vgd_pol && (nt3 % 2) != 0)) {
     ScFatal("vet_gd_band_global: the MeshBlocks must tile the mesh, nx3 even");
   }

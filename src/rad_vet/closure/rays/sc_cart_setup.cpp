@@ -478,9 +478,9 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
         // beams enter through the x1min face of the mesh
         auto bf = pmy_pack->pmb->mb_bcs.h_view(m,BoundaryFace::inner_x1);
         if (bf == BoundaryFlag::block) continue;
-        // (one level: the cell's global row on the mesh's width, any split bitwise)
+        // (no layers: the cell's global row on the mesh's width, any split bitwise)
         Mesh *pm = pmy_pack->pmesh;
-        const bool one = !pm->multilevel && !pm->layered;
+        const bool one = !pm->layered;
         const int j0 = one ? pm->lloc_eachmb[pmy_pack->gids + m].lx2*nx2 : 0;
         const Real x2a = one ? pm->mesh_size.x2min : msz.h_view(m).x2min;
         const Real dx2 = one ? MeshBlock0Dx(1) : msz.h_view(m).dx2;
@@ -526,7 +526,6 @@ void RadiationVet::ScSlabSelect() {
   auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
   need(vet_x1per == (ibc_x1min == VET_IBC_PERIODIC),
        " a periodic x1 mesh needs vet_x1_periodic = true;");
-  need(!pm->multilevel, " SMR/AMR;");
   need(pm->multi_d && pm->mb_indcs.nx1 >= 3, " a multi-D mesh, MeshBlock nx1 >= 3;");
   if (!lack.empty()) {
     VetFatal("<rad_vet>/closure = sc on a Cartesian mesh (the slab sweep) does not "
