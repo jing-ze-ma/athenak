@@ -230,10 +230,7 @@ void RadiationVet::VetRaySource() {
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    // (the rays' extinction holds at least the absorption kE: S = E0 (1 - kE/chi) +
-    // kP B/chi >= 0 by construction, also where a deck or table has kE > kF + ks)
-    const Real chi = fmax(fmax(iw_(m,VET_IW_KT,k,j,i),
-                               thermal ? opac_(m,VET_OP_E,k,j,i) : 0.0), 1.0e-300);
+    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300);
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {
@@ -272,7 +269,8 @@ void RadiationVet::VetRaySource() {
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
-      // stage (the energy row's, Sr), chi = rho max(kF + ks, kE); unclipped
+      // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
+      // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
       s = rea ? e
               : e + (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
