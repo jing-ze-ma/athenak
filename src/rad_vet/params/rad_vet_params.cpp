@@ -46,7 +46,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
-    {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
+    {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", nullptr},
     {"rad_vet/newton_conv", "=budget"}, {"rad_vet/clean_stag_kpat", "=false"},
     {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
     {"rad_vet/cs_cross_mono", "=true"}, {"rad_vet/report_newton_fb", "=false"},
