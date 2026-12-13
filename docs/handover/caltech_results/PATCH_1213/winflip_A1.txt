@@ -1,0 +1,3 @@
+/resnick/scratch/jingze/patch114_1212/A1: vet_e cycles 5001..5018 (18)
+windows: 5002-5009:0/315(max 0.400) 5010-5017:0/283(max 0.294)
+total < 160: 0, >= 160: 598
