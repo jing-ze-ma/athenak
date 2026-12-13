@@ -417,19 +417,18 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
       }
     }
   }
-  if (vgd_thvac > 0) {
-    // vet_gd_theta_wall = vacuum (flag 3) / extrap (flag 4): theta ghost rows beyond a
-    // physical wall; only the flag changes. The periodic maps stay for the twin (which
+  if (vgd_thvac) {
+    // vet_gd_theta_wall = vacuum (flag 3): theta ghost rows beyond a physical wall; only
+    // the flag changes. The periodic maps stay for the twin (which
     // continues the uniform shell state beyond the wall) and its periodic halo reads
     const int wb = vgd_w, nx2 = indcs.nx2;
-    const int fl = (vgd_thvac == 1) ? 3 : 4;
     for (int m = 0; m < nmb; ++m) {
       for (int k = 0; k < c3; ++k) {
         for (int sd = 0; sd < 2; ++sd) {
           for (int g = 0; g < wb; ++g) {
             const int j = (sd == 1) ? (wb + nx2 + g) : (wb - 1 - g);
             const double th = x2_h(m,j);
-            if (th < t0 || th > t1) {w_h(m,k,j) = fl;}   // not an interior boundary
+            if (th < t0 || th > t1) {w_h(m,k,j) = 3;}   // not an interior boundary
           }
         }
       }

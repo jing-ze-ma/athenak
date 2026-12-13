@@ -409,6 +409,9 @@ Scheme options (in brackets the templates' values):
   (finest), `vet_bc_diff` (face), `vet_bc_bath` (true), `flux_balance_lat` (true on the
   cubed sphere), `closure_c1_line` (true), `face_xdonor_freeze` (0), `update_floor_diag`,
   `dbg_nan`.
+- Removed value (CLEAN6-RV2 12-13): `vet_gd_theta_wall` = `extrap` (zero-gradient theta
+  ghosts; no deck or test used it); the values are `periodic`, `mirror` (the default on a
+  reflecting theta wall) and `vacuum`.
 
 - `closure_w_c0` (0.3), `closure_w_c1` (0.6): thresholds of the weight of the kinetic share.
 - `face_surface` (false, read only when named): an opaque cell shines into thin gas beside it from its surface, not from its centre, in the energy flux and in the pressure at the face (SCHEME.md). Every geometry, also with `layer_f`. Test `face_surface`.

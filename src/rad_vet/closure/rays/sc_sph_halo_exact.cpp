@@ -574,20 +574,18 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                 if (ek == 0 && ej == 0) {continue;}
                 if (wl_(m,kk,jj) >= 8) {continue;}   // slab vacuum: I = 0, no read
                 if (ej != 0 && wl_(m,kk,jj) >= 2) {
-                 // the main sweep reads the mirror row (flag 2) or the edge row
-                 // (extrap, 4) through the phi-edge slot; vacuum (3) reads nothing.
-                 // Flags 3, 4: the twin's periodic reads below too
+                 // the main sweep reads the mirror row (flag 2) through the phi-edge
+                 // slot; vacuum (3) reads nothing. Flag 3: the twin's periodic reads
+                 // below too
                  const int wf = wl_(m,kk,jj);
                  const int o2 = 3*(ek + 1) + 1;
                  if (wf != 3 && ek != 0 && hl_(8*m + ((o2 < 4) ? o2 : (o2 - 1))) < 0) {
                     const bool hi = (ej > 0);
                     const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
-                    const int jm = (wf == 4) ? (hi ? (wb + nx2b - 1) : wb)
-                                             : ScMirRow(g, hi, wb, nx2b);
-                    for (int t = 0; t < ((wint && wf == 2) ? 3 : 1); ++t) {
+                    const int jm = ScMirRow(g, hi, wb, nx2b);
+                    for (int t = 0; t < (wint ? 3 : 1); ++t) {
                       if (t > 0 && w3_(m,kk,jj,dr,t) == 0.0) {continue;}
-                      const int dq = (wf == 4) ? dr : (wint ? m3_(m,kk,jj,dr,t)
-                                                           : mp_(m,kk,jj,dr));
+                      const int dq = wint ? m3_(m,kk,jj,dr,t) : mp_(m,kk,jj,dr);
                       mk_(((m*n + dq)*c3 + kk)*c2 + jm) = stamp;
                     }
                     if (kk < wb - wsx || kk >= wb + nx3b + wsx) {

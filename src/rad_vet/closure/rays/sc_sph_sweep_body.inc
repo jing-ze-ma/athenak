@@ -98,17 +98,8 @@
             if (VET_VGD_SWEEP_SLAB && wl_(m,kk,jj) >= 8) {return 0.0;}
             if ((jj < wb || jj >= wb + nx2b) && wl_(m,kk,jj) >= 2) {
               const bool hi = (jj >= wb + nx2b);
-              // vacuum (flag 3): zero; extrap (4): the edge row's (zero gradient)
+              // vacuum (flag 3): zero
               if (wl_(m,kk,jj) == 3) {return 0.0;}
-              if (wl_(m,kk,jj) == 4) {
-                // edge value only if of the ghost's branch (the other branch of the
-                // own shell is being written); else the periodic read
-                const int je = hi ? (wb + nx2b - 1) : wb;
-                if ((mr_.c(m,kk,je,dq) == 0) == (mr_.c(m,kk,jj,dq) == 0)) {
-                  return rd0(kk,je,ii,dq);
-                }
-                return rd0(kk,jj,ii,dq);
-              }
               const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
               const int jm = ScMirRow(g, hi, wb, nx2b);
               if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq));}

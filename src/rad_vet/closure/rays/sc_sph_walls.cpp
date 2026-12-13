@@ -53,8 +53,8 @@ void ScColR(const bool cub, const DvceArray4D<Real> &tg, const DvceArray4D<Real>
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScThVacCs
-//! \brief vet_gd_theta_wall = vacuum / extrap: ln chi, ln S (and beta) of the theta
-//! ghost rows beyond a physical wall (flags 3, 4) = the edge row's (zero gradient)
+//! \brief vet_gd_theta_wall = vacuum: ln chi, ln S (and beta) of the theta ghost rows
+//! beyond a physical wall (flag 3) = the edge row's (zero gradient)
 
 void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;

@@ -1207,8 +1207,8 @@ class RadiationVet {
   void ScTopCopy();
   int cln_rqm = 0;              // ring: the sp top-mirror slot (blk mod 2)
   void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  // vet_gd_theta_wall = vacuum (1): I = 0 entering | extrap (2): ghosts read the edge row
-  int vgd_thvac = 0;
+  // vet_gd_theta_wall = vacuum: I = 0 entering
+  bool vgd_thvac = false;
   void ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
   // exact per-shell lateral halo: vgd_i and vgd_cs carry a ghost band of vgd_w cells,
   // filled shell by shell from the 8 lateral neighbours

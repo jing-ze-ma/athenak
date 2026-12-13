@@ -59,7 +59,7 @@ void RadiationVet::ScSource() {
   auto cs_ = vray_cs;
   auto cw_ = vgd_cs;
   // a moving gas: beta too (ScLab); sp: as local r, theta, phi components for the band
-  // copies (periodic wedge, nx3 = 1 columns, mirror and extrap walls), back to global
+  // copies (periodic wedge, nx3 = 1 columns, mirror walls), back to global
   // Cartesian below at each band cell's own (theta, phi)
   const bool dop = ScDop(), sph = dop && pmy_pack->pmesh->use_spherical_polar;
   const int wb = vgd_w;
@@ -100,7 +100,7 @@ void RadiationVet::ScSource() {
     for (int lv = 0; lv < vgd_nb1; ++lv) {
       vgd_csgate[lv] = (vgd_lcl[lv] < indcs.nx1) ? 1 : 0;
     }
-    if (static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && vgd_thvac == 0) {
+    if (static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && !vgd_thvac) {
       ws = 0;
       for (int lv = 0; lv < vgd_nb1; ++lv) {
         if (vgd_lcl[lv] < indcs.nx1) {ws = std::max(ws, vgd_wlv[lv]);}

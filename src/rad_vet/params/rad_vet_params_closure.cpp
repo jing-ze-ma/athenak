@@ -273,19 +273,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (vet_gd_theta_seam_sym), where they apply (ScInit): symmetric and exact
     vgd_wint = vgd_wsym = vgd_wst = vgd_on;
     // vet_gd_theta_wall: periodic | mirror (specular) | vacuum (no incoming intensity at
-    // a physical theta wall) | extrap (zero gradient)
+    // a physical theta wall)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_theta_wall")) {
       const std::string tw = pin->GetString("rad_vet","vet_gd_theta_wall");
       if (tw.compare("mirror") == 0) {
         vgd_thmir = true;
       } else if (tw.compare("vacuum") == 0) {
-        vgd_thvac = 1;
-      } else if (tw.compare("extrap") == 0) {
-        vgd_thvac = 2;
+        vgd_thvac = true;
       } else if (tw.compare("periodic") != 0) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                  << std::endl << "<rad_vet>/vet_gd_theta_wall must be periodic, mirror,"
-                  << " vacuum or extrap" << std::endl;
+                  << std::endl << "<rad_vet>/vet_gd_theta_wall must be periodic, mirror"
+                  << " or vacuum (extrap was removed)" << std::endl;
         std::exit(EXIT_FAILURE);
       }
     } else if (vgd_on && pmy_pack->pmesh->use_spherical_polar &&
@@ -299,7 +297,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // vet_gd_halo_ipc: default on CUDA, HIP without a theta wall (ScSetup keeps it on
     // the raw 3-D sweep only; off-node partners take MPI)
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-    vgd_ipc_on = vgd_on && !vgd_thmir && vgd_thvac == 0;
+    vgd_ipc_on = vgd_on && !vgd_thmir && !vgd_thvac;
 #endif
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_halo_ipc")) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");

@@ -45,8 +45,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool wint = vgd_wint;
   auto m3_ = vgd_m3;
   auto w3_ = vgd_w3;
-  // the wall kernel (bodym) for mirror, vacuum and extrap theta walls
-  const bool thm = vgd_thmir || (vgd_thvac > 0) ||
+  // the wall kernel (bodym) for mirror and vacuum theta walls
+  const bool thm = vgd_thmir || vgd_thvac ||
                    (VET_VGD_SWEEP_SLAB && (vet_x2open || vet_x3open));
   // (the mesh's inner face, no ray cut: vray_icut, several levels' lcut is a level's)
   const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
@@ -518,20 +518,18 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 }
                 if (wl_(m,kk,jj) >= 8) {continue;}   // slab vacuum: I = 0, no read
                 if (ej != 0 && wl_(m,kk,jj) >= 2) {
-                 // the main sweep reads the mirror row (flag 2) or the edge row
-                 // (extrap, 4) through the phi-edge slot; vacuum (3) reads nothing.
-                 // Flags 3, 4: the twin's periodic reads below too
+                 // the main sweep reads the mirror row (flag 2) through the phi-edge
+                 // slot; vacuum (3) reads nothing. Flag 3: the twin's periodic reads
+                 // below too
                  const int wf = wl_(m,kk,jj);
                  const int o2 = 3*(ek + 1) + 1;
                  if (wf != 3 && ek != 0 && hl_(8*m + ((o2 < 4) ? o2 : (o2 - 1))) < 0) {
                     const bool hi = (ej > 0);
                     const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
-                    const int jm = (wf == 4) ? (hi ? (wb + nx2b - 1) : wb)
-                                             : ScMirRow(g, hi, wb, nx2b);
-                    for (int t = 0; t < ((wint && wf == 2) ? 3 : 1); ++t) {
+                    const int jm = ScMirRow(g, hi, wb, nx2b);
+                    for (int t = 0; t < (wint ? 3 : 1); ++t) {
                       if (t > 0 && w3_(m,kk,jj,dr,t) == 0.0) {continue;}
-                      const int dq = (wf == 4) ? dr : (wint ? m3_(m,kk,jj,dr,t)
-                                                           : mp_(m,kk,jj,dr));
+                      const int dq = wint ? m3_(m,kk,jj,dr,t) : mp_(m,kk,jj,dr);
                       mk_(((m*n + dq)*c3b + kk)*c2b + jm) = stamp;
                     }
                     if (kk < wb - wsx || kk >= wb + nx3b + wsx) {
@@ -574,7 +572,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // vet_gd_band_exact: the raw band's lists from the same read marks (theta walls:
     // the overlap foot's, whose reach the compact keep test does not hold)
     const bool gbx = vgd_gbx && vgd_raw && vgd_hmpi && (vgd_hcomp > 0) &&
-                     (ovt_ || (!vgd_thmir && vgd_thvac == 0)) && !VET_VGD_SWEEP_SLAB;
+                     (ovt_ || (!vgd_thmir && !vgd_thvac)) && !VET_VGD_SWEEP_SLAB;
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;

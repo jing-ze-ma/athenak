@@ -144,7 +144,7 @@ void RadiationVet::ScGlobalBandInit() {
         const bool pw = (kr < 0 || kr >= nr3);
         const int tw = (vgd_pol || !(pw || jr < 0 || jr >= nr2)) ? 0
                        : ((pw && jr >= 0 && jr < nr2 && vgd_raw && !vgd_thmir &&
-                           vgd_thvac == 0) ? 2 : 1);
+                           !vgd_thvac) ? 2 : 1);
         if (rr == me && ro == me) {
           lb[d].insert(lb[d].end(), {gr - g0, kk, jj, go - g0, ko, jo, d});
         } else if (rr == me) {

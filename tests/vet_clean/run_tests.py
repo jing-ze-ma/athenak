@@ -2156,7 +2156,7 @@ def t_ray_foot(c):
     the walls: every cell and direction; any: radii at equal steps (a lattice of tables),
     one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
     light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
-    (in uniform) between the two baths; walls_mirror, _vacuum, _extrap: theta walls of each
+    (in uniform) between the two baths; walls_mirror, _vacuum: theta walls of each
     kind, the worst light per (shell, direction); walls_dE, _dM: the mirror's books."""
     o = FOOT
     shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
@@ -2192,7 +2192,7 @@ def t_ray_foot(c):
                                 open(os.path.join(a, 'run.log')).read()).group(1))
     am = am_budget(a, 'sp')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    for w in ('mirror', 'vacuum', 'extrap'):
+    for w in ('mirror', 'vacuum'):
         d = c.run('shell_sp.athinput', 'walls_' + w, dict(shell, **{
             'mesh/ix2_bc': 'reflect', 'mesh/ox2_bc': 'reflect',
             'rad_vet/vet_gd_theta_wall': w}))

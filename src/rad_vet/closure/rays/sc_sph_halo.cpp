@@ -204,7 +204,7 @@ void RadiationVet::ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1,
     ScHalo(a, nv, c0, std::min(c0 + nch - 1, i1), (ws < 0) ? vgd_w : ws, false);
   }
   if (vgd_thmir) {ScThMirCs(a, i0, i1);}
-  if (vgd_thvac > 0) {ScThVacCs(a, i0, i1);}
+  if (vgd_thvac) {ScThVacCs(a, i0, i1);}
 }
 
 namespace {
@@ -240,8 +240,8 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   const bool inw = inw0;
   const int mode = vgd_hcomp;
   const int nb2m = vgd_nb2, nb3m = vgd_nb3;
-  // mirror / extrap theta walls: rows within ws of a wall keep their branch (gj global)
-  const bool thm = vgd_thmir || (vgd_thvac == 2);
+  // mirror theta walls: rows within ws of a wall keep their branch (gj global)
+  const bool thm = vgd_thmir;
   const int nx2mm = pm->mesh_indcs.nx2;
   const Real t0 = pm->mesh_size.x2min, p0 = pm->mesh_size.x3min;
   const Real dthm = (pm->mesh_size.x2max - t0)/pm->mesh_indcs.nx2;

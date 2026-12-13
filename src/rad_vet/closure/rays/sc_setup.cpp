@@ -160,7 +160,7 @@ void RadiationVet::ScInit() {
   // (same values)
   if (vgd_sth) {
     std::string bad;
-    if (vgd_thmir || vgd_thvac > 0) {bad += " vet_gd_theta_wall = mirror|vacuum|extrap;";}
+    if (vgd_thmir || vgd_thvac) {bad += " vet_gd_theta_wall = mirror|vacuum;";}
     if (!bad.empty()) {
       ScFatal("not available on a stretched theta / the full sphere:" +
               bad);
@@ -649,16 +649,11 @@ void RadiationVet::ScInit() {
     }
     if (vgd_ipc_on) {ScFatal("vet_gd_theta_wall = mirror: vet_gd_halo_ipc not ported");}
   }
-  if (vgd_thvac > 0) {
-    // vet_gd_theta_wall = vacuum / extrap: only the theta ghosts beyond a physical wall
-    // change (ScTabCompute flags 3 / 4); vacuum allows any MeshBlock count in theta
-    if (vgd_csg) {ScFatal("vet_gd_theta_wall = vacuum/extrap: not on the cubed sphere");}
-    if (vgd_ipc_on) {
-      ScFatal("vet_gd_theta_wall = vacuum/extrap: vet_gd_halo_ipc not ported");
-    }
-    if (vgd_thvac == 2 && vgd_nb2 != 1) {
-      ScFatal("vet_gd_theta_wall = extrap needs ONE MeshBlock along x2 (theta)");
-    }
+  if (vgd_thvac) {
+    // vet_gd_theta_wall = vacuum: only the theta ghosts beyond a physical wall change
+    // (ScTabCompute flag 3); any MeshBlock count in theta
+    if (vgd_csg) {ScFatal("vet_gd_theta_wall = vacuum: not on the cubed sphere");}
+    if (vgd_ipc_on) {ScFatal("vet_gd_theta_wall = vacuum: vet_gd_halo_ipc not ported");}
   }
   // vet_gd_halo_exact marks the reads in the shell-list sweep
   if (vgd_hx_on && (!vgd_hmpi || vgd_hcomp <= 0)) {
