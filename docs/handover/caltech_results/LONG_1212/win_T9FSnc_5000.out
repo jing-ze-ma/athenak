@@ -1,0 +1,5 @@
+T9FSnc window 5000-5064: vet_e files 64, missing [5000]
+edge census at cycle 5001: cells (shells < 160) with E > 9x off a face neighbour: 0 (>= 160: 19481); E<=0 cells: 0
+rule (b): 7 windows, flips < 160: 0, >= 160: 13; distinct cells 13 (< 160: 0)
+|s| bins (0.05, 0.1, 0.2, 0.5, 1.0): < 160 [0, 0, 0, 0, 0] max 0.002 | >= 160 [13, 3, 0, 0, 0] max 0.126
+per window: 5002-5009:0/0 5010-5017:0/2 5018-5025:0/0 5026-5033:0/1 5034-5041:0/2 5042-5049:0/6 5050-5057:0/2
