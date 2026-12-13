@@ -40,8 +40,13 @@ namespace radvet {
 //! dt -> infinity the fixed point is the scheme's own steady solution (closure included).
 //! A failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.  The
 //! passes then go on at the run's dt, to the tolerance or until the change contracts by
-//! less than 1/2 per pass.  Only E and F change, except the gas internal energy with
-//! force_reference = clean or icr_fmeas; the closure history is dropped afterwards.
+//! less than 1/2 per pass: they move the state toward the run's own discrete steady
+//! state, which depends on dt (12-14: holding the large step instead, converged to tol,
+//! dropped order_steady from 1.82/1.89/1.69 to 1.32/1.24/1.13).  The log reports the
+//! large-step residual (the convergence test, steady_tol) and the run's-dt passes' last
+//! change separately (until 12-14 it said "converged" with the latter, ~1e-3, POLESD).
+//! Only E and F change, except the gas internal energy with force_reference = clean or
+//! icr_fmeas; the closure history is dropped afterwards.
 
 void RadiationVet::SteadyStart(Driver *pdrive) {
   if (!cln_steady) return;
@@ -70,6 +75,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   nsub = 1;
   bool big = true, ok = false;
   int n2 = 0;
+  Real dbig = -1.0;   // the residual at which the large-step phase converged
+  int ndt = 0;        // passes at the run's dt
   // icr_fmeas: reach the large step by x10 per pass from dt (the gas solves fail when
   // started at the top)
   const bool lad = relax && icr_fmeas;
@@ -179,8 +186,12 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
                   n, d);
     }
     const bool cv = d < cln_steady_tol;
+    if (!big) ++ndt;
     if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
-    if (cv && (!lad || fac >= cln_steady_dtfac)) big = false;
+    if (cv && (!lad || fac >= cln_steady_dtfac)) {
+      if (big) dbig = d;
+      big = false;
+    }
     // the icr_fmeas ladder up to its cap; past it (and without it) a pass halving the
     // change less grows the pseudo step 10x: it is short of the slowest relaxation
     // (opaque columns; dt -> infinity is the fixed point)
@@ -208,11 +219,13 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   pm->dt = dt0;
   (void) SetSubsteps(dt0);
   if (global_variable::my_rank == 0) {
-    std::printf("<rad_vet> clean_init steady: %s after %d passes, residual %.3e "
-                "(tol %.1e; %.0f formal solutions); radiation E %.10e -> %.10e, F/c "
+    std::printf("<rad_vet> clean_init steady: %s after %d passes, large-step residual "
+                "%.3e, then %d passes at the run's dt, last change %.3e (tol %.1e; %.0f "
+                "formal solutions); radiation E %.10e -> %.10e, F/c "
                 "%.4e %.4e %.4e -> %.4e %.4e %.4e (volume sums)\n",
                 ok ? "converged" : "NOT converged",
-                std::min(n + 1, cln_steady_n), d, cln_steady_tol, vet_ncall - nc0, t0[0],
+                std::min(n + 1, cln_steady_n), dbig, ndt, d, cln_steady_tol,
+                vet_ncall - nc0, t0[0],
                 t1[0], t0[1]/cl, t0[2]/cl, t0[3]/cl, t1[1]/cl, t1[2]/cl, t1[3]/cl);
     if (!ok) std::printf("CLEAN WARNING clean_init steady: not converged (residual %.3e, "
                          "tol %.1e)\n", d, cln_steady_tol);
