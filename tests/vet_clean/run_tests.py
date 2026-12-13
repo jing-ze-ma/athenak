@@ -1421,8 +1421,12 @@ def t_order_time(c, key=None):
 
 def t_order_thick(c):
     """order_time on deck D made optically thick (kappa_s 0.8: FLUXCPP's k08, sp + GD
-    rays): the same orders and bounds."""
-    return t_order_time(c, {'rad_vet/kappa_s': 0.8})
+    rays): the same orders and bounds.  Dynamic gas (hllc, the production path): the
+    radiation pushes deck D's gas to |v| ~ 0.05, and kinematic advect carries density and
+    momentum but no IEN flux, which leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic,
+    2.01/2.01/2.01 dynamic; POLESD 12-13)."""
+    return t_order_time(c, {'rad_vet/kappa_s': 0.8, 'time/evolution': 'dynamic',
+                            'hydro/rsolver': 'hllc'})
 
 
 def coarsen(a):
