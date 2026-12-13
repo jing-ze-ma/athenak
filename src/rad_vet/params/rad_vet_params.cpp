@@ -346,7 +346,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"},
     {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"},
     {"rad_vet/flux_balance_lat", "-true"}, {"rad_vet/closure_c1_line", "-true"},
-    {"rad_vet/update_floor_diag", "x"}, {"rad_vet/dbg_nan", "x"}};
+    {"rad_vet/update_floor_diag", "x"}, {"rad_vet/dbg_nan", "x"},
+    {"rad_vet/face_xdonor_freeze", "-0"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -547,15 +548,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // intensity array)
     cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",
                                      fix("ring_fuse", "true", "false"));
-    // face_xdonor_freeze (0 off, the default since 12-13: t9 bitwise 0 | 4, bsg as
-    // stable, and the held C fixed the converged state): from this pass on the xdonor
-    // cross flux C is held
-    // (no donor/cap flip between passes)
-    cln_xdfz = pin->GetOrAddInteger("rad_vet","face_xdonor_freeze",0);
-    if (cln_xdfz == 1) {   // (pass 1's ray build overwrites the held C: its slots lie
-                           // over the intensities, MemArenaBind)
-      RadVetFatal("<rad_vet>/face_xdonor_freeze = 1: use 0 (off) or >= 2");
-    }
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;

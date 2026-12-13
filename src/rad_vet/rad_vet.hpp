@@ -696,7 +696,7 @@ class RadiationVet {
   Real cln_rcut_r = 0.003;
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
-  void FaceDonor(const bool first, const bool lat = true, const bool hold = false);
+  void FaceDonor(const bool first, const bool lat = true);
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
@@ -706,8 +706,6 @@ class RadiationVet {
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
   DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
-  int cln_xdfz = 0;         // face_xdonor_freeze
-  bool cln_xdh = false;     // its hold in this pass
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
   // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
   // booked as the radiation's, with its slopes K1, K2, stage-start increment and

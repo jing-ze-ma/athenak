@@ -378,7 +378,7 @@ void RadiationVet::RhsFaces() {
   const SolveArgs *pxr = DevArgs(xr, 3);
   // each face's source once, for its two cells (CLF_SR)
   const int nf = x.nf;
-  const bool xsp = (x.xq >= 0) && !cln_xdh;
+  const bool xsp = (x.xq >= 0);
   // one launch per direction, its face code for a compile-time direction (DirCase)
   for (int dir = 0; dir < nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -571,7 +571,7 @@ void RadiationVet::OldVector() {
 //! face whose change turns back, d = l x the last (l < 0), takes d/(1 - l), the fixed
 //! point of that mode.  first: a solve's first iterate, no history.
 
-void RadiationVet::FaceDonor(const bool first, const bool lat, const bool hold) {
+void RadiationVet::FaceDonor(const bool first, const bool lat) {
   if (!pmy_pack->pmesh->multi_d) return;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
@@ -581,9 +581,6 @@ void RadiationVet::FaceDonor(const bool first, const bool lat, const bool hold) 
   GhostDefer(cln_w, CLW_EK, 1, 1);   // one exchange, depth 1
   GhostFill(cln_w, CLW_EO, 1, 0, 1);   // donors' E_old of the lag split
   if (lat) CsLateralStress(CLW_EK);
-  // hold (face_xdonor_freeze): keep C, q and the explicit part of the last pass
-  cln_xdh = hold;
-  if (hold) {cln_xd_on = true; return;}
   SolveArgs x = MakeArgs();   // x.xq = -1: the central cross flux
   const int xq = cln_xqs;
   for (int dir = 0; dir < x.nf; ++dir) {

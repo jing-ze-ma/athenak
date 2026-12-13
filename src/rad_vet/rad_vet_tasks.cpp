@@ -80,7 +80,6 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
 
   // 1. what the stage starts from
   StageClosure();                 // D, h+-, face sums from the rays       (_closure)
-  cln_xdh = false;                  // no donor hold before this solve's passes
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
   const bool opu = cln_opt && cln_feedback;   // FirstPass: both, with its opacities
   if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
