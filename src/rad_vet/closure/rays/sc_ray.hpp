@@ -158,7 +158,7 @@ Real ScTopInflow(const Real ch0, const Real ds, const Real s0, const Real sbl,
 //----------------------------------------------------------------------------------------
 //! \fn ScInnerFace
 //! \brief typ 2 value: emit (ie0 carried in) or diffusion S + mu (-dS/dtau_r) at the
-//! inner face rf (bfc: face S = 1.5 S_a - 0.5 S_b); ra, rb = first two shell radii;
+//! inner face rf (face S = 1.5 S_a - 0.5 S_b); ra, rb = first two shell radii;
 //! mus >= 0: the face cosine mu (Cartesian slab), else from the impact parameter p2;
 //! bad: a beam's intensity added to the diffusion intensity; ifc: the face intensity;
 //! fC: lab ln chi, ln S of a cell, its own Gamma on them (ScLab); ncl: counts a
@@ -166,7 +166,7 @@ Real ScTopInflow(const Real ch0, const Real ds, const Real s0, const Real sbl,
 template <typename A, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
-                 const Real ie0, const bool bfc, const Real rf, const Real ra,
+                 const Real ie0, const Real rf, const Real ra,
                  const Real rb, const Real p2, const Real ch0, const Real ds,
                  const Real s0, const Real mus = -1.0, const Real bad = 0.0,
                  Real *ifc = nullptr, Real *ncl = nullptr) {
@@ -185,7 +185,7 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   auto ib = [&](const int kk, const int jj) {
     const Real sa = exp(fC(1,kk,jj,i)), sb = exp(fC(1,kk,jj,i1));
     const Real g0 = -(sb - sa)/(rb - ra)/exp(fC(0,kk,jj,i));
-    return (bfc ? (1.5*sa - 0.5*sb) : sa) + g0*muf;
+    return (1.5*sa - 0.5*sb) + g0*muf;
   };
   Real ex, w0, wu;
   VetSegW(ch0*ds, ex, w0, wu);

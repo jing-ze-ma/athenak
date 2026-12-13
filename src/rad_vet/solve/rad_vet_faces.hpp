@@ -190,13 +190,13 @@ bool CsSeamFace(const SolveArgs &x, const int dir, const int m, const int k,
 //! \brief cubed sphere: area A_n in the face momentum's A_n (P_R - P_L)/V_f: the face
 //! area, but on a seam face (mirror-image cells, whose volume variation adds in V_f)
 //! A_n = V_f/d, d = 2 |X| |r_hat.n_f| the chord of the mirror pair's centres
-//! flux_balance_lat: a radial face takes the hydro's r^2 Omega (as V_f), not its vector
+//! A radial face takes the hydro's r^2 Omega (as V_f), not its vector
 //! area r^2 |S| (|S|/Omega - 1 = O(dtheta^2) varies over the panel)
 
 KOKKOS_INLINE_FUNCTION
 Real CsNormA(const SolveArgs &x, const int dir, const int m, const int k,
              const int j, const int i) {
-  if (x.lwb && dir == 0) return x.ae0(m,k,j,i);
+  if (x.cub && dir == 0) return x.ae0(m,k,j,i);
   if (!CsSeamFace(x, dir, m, k, j, i)) return x.area[dir](m,k,j,i);
   const int kl = k - (dir == 2), jl = j - (dir == 1);
   const bool lo = ((dir == 1) ? j : k) == ((dir == 1) ? x.js : x.ks);
@@ -380,7 +380,7 @@ Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const in
 //----------------------------------------------------------------------------------------
 //! \fn Real CsLat
 //! \brief cubed sphere: n.(Y_p + Y_p') of cell (k,j,i), n the face's normal, p, p' the
-//! other two face families (owner's axes).  flux_balance_lat, a lateral face: n less its
+//! other two face families (owner's axes).  Cubed sphere, a lateral face: n less its
 //! part along the cell's radial (centroid) direction, unit: the radial sum of a
 //! spherically symmetric P gives the face no force (the equiangular cells are not mirror
 //! images about it); O(dtheta^2) for a smooth P
@@ -393,7 +393,7 @@ Real CsLat(const SolveArgs &x, const int dir, const int m, const int kf,
   const int p = (q == 0) ? 1 : 0, pp = (q == 2) ? 1 : 2;
   for (int c = 0; c < 3; ++c) n[c] = x.cub ? x.g.At<CLG_N>(m,3*dir+c,kf,jf,iff)
                                            : (c == q);
-  if (x.lwb && dir > 0) {
+  if (x.cub && dir > 0) {
     Real a[3], aa = 0.0, an = 0.0, nn = 0.0;
     for (int c = 0; c < 3; ++c) {
       a[c] = x.g.At<CLG_X>(m,c,k,j,i);

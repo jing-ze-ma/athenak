@@ -84,7 +84,6 @@ void RadiationVet::ScCsSweep() {
   auto nb_ = vgd_csnb;
   auto ow_ = vgd_csown;
   const int nc = vgd_csn;
-  const bool bfc = vet_bc_face;
   constexpr bool spl = true;   // (the segment rule: split, emission and jump terms)
   constexpr int spe = 3;
   constexpr int vim = 3;   // (corner at a material edge, log elsewhere)
@@ -98,7 +97,7 @@ void RadiationVet::ScCsSweep() {
   auto xf_ = vgd_x1f;
   auto fi_ = vgd_x1fi;   // (the finer sides of 1:2 x1 interfaces)
   const Real iemit = VetBathLo();
-  const bool tbh = vgd_tbath && (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
+  const bool tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   const Real itop = tbh ? iebath_x1max : 0.0;
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;

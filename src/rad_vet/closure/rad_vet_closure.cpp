@@ -286,7 +286,6 @@ void RadiationVet::ClosureExtrap() {
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   Real wm = wx;
-  const bool c1h = line && !cln_c1line;
   // RingHb: the x1 bath sums on the line of the same buffers (a file before version 11
   // holds none: the last build's stay, NOTE)
   const bool hbx = cln_hbx.is_allocated();
@@ -363,9 +362,6 @@ void RadiationVet::ClosureExtrap() {
         }
       }
       StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
-      if (c1h && mb(m,CLN_J,kr,jr,ir) > 0.0) {   // (closure_c1_line = false)
-        cs(m,CLN_C1,k,j,i) = fmax(mb(m,CLN_C1,kr,jr,ir)*(1.0/mb(m,CLN_J,kr,jr,ir)), 0.0);
-      }
     }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad));
     if (!line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
   }

@@ -293,7 +293,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
-  x.lwb = x.cub && cln_latwb;
   x.yl = cln_yl;
   if (x.sph || x.str1) {
     auto *pc = pmy_pack->pcoord;

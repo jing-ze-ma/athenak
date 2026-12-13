@@ -369,11 +369,11 @@
               const Real ie0 = psrc ? ScPos(1.5*s0 - 0.5*exp(fC(1,k,j,i+1)))
                                     : iemit;
               Real fc = 0.0;
-              iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), bfc, cx1f(m,i), cx1v(m,i),
+              iv = ScInnerFace(st4, fC, i, true, ie0 + bmv(), cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, &fc);
               gq[0] = dir_(d,3)*nx*fc;
 #else
-              iv = ScInnerFace(st4, fC, i, true, iemit, bfc, cx1f(m,i), cx1v(m,i),
+              iv = ScInnerFace(st4, fC, i, true, iemit, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr);
 #endif
             } else if (typ == 2 && imir) {
@@ -400,19 +400,19 @@
                 return rdq(kk,jj,i,dm);
               }, ok, all);
               iv = ScInnerFace(st4, fC, i, true, (im < 0.0) ? s0 : isc_(m,k-ks,j-js)*im,
-                               bfc, cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0,
-                               -1.0, 0.0, nullptr);
+                               cx1f(m,i), cx1v(m,i), cx1v(m,i+1), p2, ch0, ds, s0, -1.0,
+                               0.0, nullptr);
             } else if (typ == 2) {
-              // diffusion intensity S + mu (-dS/dtau_r) at the inner face; vet_bc_diff =
-              // face: face S = 1.5 S_a - 0.5 S_b (cell S is O(dtau_cell) low)
+              // diffusion intensity S + mu (-dS/dtau_r) at the inner face, the face S =
+              // 1.5 S_a - 0.5 S_b (cell S is O(dtau_cell) low)
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
+              iv = ScInnerFace(st4, fC, i, false, 0.0, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, fabs(mr), bmv(),
                                &fc, &cnt_(3));
               gq[0] = dir_(d,3)*nx*fc;
 #else
-              iv = ScInnerFace(st4, fC, i, false, 0.0, bfc, cx1f(m,i), cx1v(m,i),
+              iv = ScInnerFace(st4, fC, i, false, 0.0, cx1f(m,i), cx1v(m,i),
                                cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0,
                                nullptr, &cnt_(3));
 #endif

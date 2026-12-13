@@ -138,13 +138,9 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   }
   vet_nmu = pin->GetOrAddInteger("rad_vet", "vet_nmu", 4);
   vet_nphi = pin->GetOrAddInteger("rad_vet", "vet_nphi", 8);
-  // the x1 ends' entering rays (VetBcInit); vet_bc_bath: an x1 end with
-  // implicit_bc = marshak gives its entering rays the bath implicit_ebath
+  // the x1 ends' entering rays (VetBcInit): an x1 end with implicit_bc = marshak gives
+  // its entering rays the bath implicit_ebath
   VetBcInit(pin, false);
-  vet_bc_bath = true;
-  // the bottom diffusion intensity's E moved to the face by the source's linear
-  // extrapolation, E + (S_f - S_0), S_f = 1.5 S_0 - 0.5 S_1
-  vet_bc_face = true;
   vet_full = true;
   if (vet_nmu < 1 || vet_nphi < 1) {VetFatal("<rad_vet>/vet_nmu, vet_nphi must be >= 1");}
   // vet_x1_periodic: periodic x1 sweep, up to vet_x1_npass passes, each entering from
@@ -241,8 +237,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
               << (vsc_gd ? " rays (vet_sc_set = gd: the vet_gd set, pole on x1"
                          : " rays (double-Gauss nmu=" + std::to_string(vet_nmu) +
                            " x nphi=" + std::to_string(vet_nphi))
-              << "), vet_bc_diff = " << (vet_bc_face ? "face" : "cell")
-              << std::endl;
+              << ")" << std::endl;
   }
 }
 
@@ -534,9 +529,8 @@ void RadiationVet::ScSlabSelect() {
   vgd_slab = 1;
   // the foot's PLM remap reads one cell beyond the 2x2 stencil (sc_foot.hpp)
   vgd_xr = 1;
-  // the top bath of vet_bc_bath; the halo (compact masks, exact lists, IPC, band ring)
-  // with sp's defaults, on the slab's read boxes (ScCand) and branch (ScHaloKeepTP)
-  vgd_tbath = vet_bc_bath;
+  // the halo (compact masks, exact lists, IPC, band ring) with sp's defaults, on the
+  // slab's read boxes (ScCand) and branch (ScHaloKeepTP)
   vgd_hcomp = 2;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
   vgd_ipc_on = true;

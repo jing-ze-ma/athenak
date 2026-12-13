@@ -1162,7 +1162,7 @@ def t_ray_mirror(c):
 
 def t_restart_fixes(c):
     """a restart file without a key that corrects the scheme takes the new default, with a
-    NOTE (recipe::Fix), and the old one when it is named; per key (cs flux_balance_lat, cs
+    NOTE (recipe::Fix), and the old one when it is named; per key (cs
     fofc_flag_exchange, merge_lat_mom / _blockend): a run with the old value,
     its restart file, the key's line removed from it.  named: that file restarted with the
     old value against the file as written: bitwise (maxdiff); fixed: without naming it: the
@@ -1171,8 +1171,7 @@ def t_restart_fixes(c):
     # (fofc: the density floor fires in most cells, block edges included)
     fo = {'meshblock/nx2': 8, 'meshblock/nx3': 8, 'hydro/dfloor': 0.9,
           'problem/cs2': 0.03, 'problem/rot': 4.0}
-    cases = (('lat_wb', 'shell_cs.athinput', {}, {'rad_vet/flux_balance_lat': 'false'}, 4),
-             ('fofc', 'fofc_cs.athinput', fo, {'hydro/fofc_flag_exchange': 'false'}, 1),
+    cases = (('fofc', 'fofc_cs.athinput', fo, {'hydro/fofc_flag_exchange': 'false'}, 1),
              ('merge', 'merge_sp.athinput', {}, {'hydro/merge_lat_mom': 'rigid'}, 4),
              ('blockend', 'merge_sp.athinput', {'meshblock/nx2': 8, 'meshblock/nx3': 8},
               {'hydro/merge_lat_blockend': 'flat'}, 4))

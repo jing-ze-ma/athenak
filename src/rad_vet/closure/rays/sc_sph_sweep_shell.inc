@@ -48,7 +48,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // the wall kernel (bodym) for mirror, vacuum and extrap theta walls
   const bool thm = vgd_thmir || (vgd_thvac > 0) ||
                    (VET_VGD_SWEEP_SLAB && (vet_x2open || vet_x3open));
-  const bool bfc = vet_bc_face;   // vet_bc_diff = face
   // (the mesh's inner face, no ray cut: vray_icut, several levels' lcut is a level's)
   const bool imir = (ibc_x1min == VET_IBC_REFLECT) && vray_icut == 0 &&
                     !VET_VGD_SWEEP_SLAB;
@@ -59,9 +58,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // (VetBcEmit: at a Marshak face)
   const bool emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   const Real iemit = VetBathLo();
-  // top bath (vet_bc_bath, Marshak outer x1, implicit_ebath_x1max != 0): carried by the
+  // top bath (Marshak outer x1, implicit_ebath_x1max != 0): carried by the
   // top shell's inward rays, attenuated from the top face (as vet_sc)
-  const bool tbh = vgd_tbath && (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
+  const bool tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   const Real itop = tbh ? iebath_x1max : 0.0;
   const Real mt0 = pm->mesh_size.x2min, mtl = pm->mesh_size.x2max - mt0;
   auto cx1v = VET_VGD_SWEEP_SLAB ? vgd_sx1v : pmy_pack->pcoord->x1v;

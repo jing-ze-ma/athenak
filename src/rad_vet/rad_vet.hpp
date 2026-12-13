@@ -111,14 +111,12 @@ class RadiationVet {
   // ---- Cartesian short characteristics (rays/sc_cart_*.cpp)
   bool vet_sc{};             // closure = sc on a Cartesian mesh
   int vet_nmu = 0, vet_nphi = 0, vet_nray = 0;  // mu nodes per hemisphere, azimuths, rays
-  bool vet_bc_bath = false;  // a Marshak x1 end gives the rays its bath
   // the rays entering at the inner x1 face: emission at a Marshak face, the bottom cell's
   // diffusion intensity at a flux face (VetBcEmit); no mirror at a reflecting x1min
   bool vet_bc_mirror_hi = false;   // ... at a reflecting x1max (mirror or auto)
   void VetBcInit(ParameterInput *pin, const bool gd);
   bool VetBcEmit() const;    // the inner rule at the current implicit_bc_x1min is emit
   Real VetBathLo() const;    // entering inner intensity of emit (-1: diff)
-  bool vet_bc_face = false;  // vet_bc_diff = face: inner diffusion I at the face
   bool vet_x1per = false;    // vet_x1_periodic: periodic x1 sweep
   int vet_x1npass = 0;       // its number of passes
   Real vet_x1ptol = 0.0;     // vet_x1_ptol: stop when d_p/(1 - q) < it (0: npass)
@@ -671,7 +669,6 @@ class RadiationVet {
 
   Real cln_c0 = 0.1;            // closure_w_c0: C1 below which w = 0
   Real cln_c1 = 0.5;            // closure_w_c1: C1 above which w = 1
-  bool cln_c1line = true;       // closure_c1_line: C1 on the stages' line
   Real cln_tol = 1.0e-10;       // solver_tol: relative residual of the linear solve
   bool cln_insteady = false;    // in SteadyStart's passes
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
@@ -709,7 +706,6 @@ class RadiationVet {
   int cln_xqs = -1;
   int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
-  bool cln_latwb = false;   // flux_balance_lat
   DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   int cln_xdfz = 0;         // face_xdonor_freeze
@@ -1006,7 +1002,6 @@ class RadiationVet {
   static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
   bool RotAvgRstLoad(const int64_t *h, const DvceArray5D<Real> &src, const int nmb);
   void ScSweepPost();       // sweep, moments, ScPost
-  bool vgd_tbath = false;   // the top (x1max Marshak) bath enters the sweep
   std::vector<double> vgd_base;   // unrotated set (x, y, z, w)
   DvceArray2D<Real> vgd_dir;   // (d, 0..3): n_x, n_y, n_z, weight (sum 1)
   DvceArray4D<Real> vgd_hin;   // (m,k,j,0): the set's sum w mu over mu = n . e_1 > 0

@@ -89,11 +89,6 @@ void RadiationVet::RotAvgParse(ParameterInput *pin) {
 //! \brief the closure: rays, rotation, boundary emission
 
 void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
-  const bool nw = !global_variable::restart_run;
-  // the fresh default of a scheme key, on a restart without it too (fix)
-  auto fix = [&](const char *k, const char *v, const char *o) {
-    return nw || recipe::Fix(pin, "rad_vet", k, v, o);
-  };
   MeshBlockPack *ppack = pmy_pack;
   const bool fresh = !global_variable::restart_run;
   // closure
@@ -153,23 +148,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   } else {
     // spherical polar, cubed sphere (rays/sc_source.cpp, rays/sc_sph_sweep.cpp)
     vgd_on = VetCurvedRays(pin);
-    // vet_bc_diff = face | cell: inner diffusion intensity of the formal solutions at the
-    // face (S + mu(-dS/dtau) with S of the face, 1.5 S_a - 0.5 S_b) or from the first
-    // cell
-    {
-      const char *bdd = fix("vet_bc_diff", "face", "cell") ? "face" : "cell";
-      std::string bd = pin->GetOrAddString("rad_vet","vet_bc_diff",bdd);
-      if (bd.compare("face") == 0) {
-        vet_bc_face = true;
-      } else if (bd.compare("cell") == 0) {
-        vet_bc_face = false;
-      } else {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                  << std::endl << "<rad_vet>/vet_bc_diff must be cell or face"
-                  << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
     // Athena++ x2rat / x3rat (not AthenaK keys) noted for VetRayInit
     for (const char *rk : {"x2rat", "x3rat"}) {
       if (pin->DoesParameterExist("mesh", rk) && pin->GetReal("mesh", rk) != 1.0) {
@@ -262,12 +240,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     RotAvgParse(pin);
     // the cubed sphere with clean_rays = sc: vet_gd's own sweep (intensities to cln_fvi)
     cln_cssc = pmy_pack->pmesh->use_cubed_sphere && vgd_on;
-    // vet_bc_bath: the top shell's inward rays start from the incident bath
-    // implicit_ebath_x1max of a Marshak outer x1
-    if (vgd_on) {
-      vgd_tbath = pin->GetOrAddBoolean("rad_vet", "vet_bc_bath",
-                                       fix("vet_bc_bath", "true", "false"));
-    }
     // the x1 ends' entering rays as vet_sc's (VetBcInit)
     if (vgd_on) {VetBcInit(pin, true);}
     // an sp full sphere: the global band

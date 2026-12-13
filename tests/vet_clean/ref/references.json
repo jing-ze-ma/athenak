@@ -97,18 +97,16 @@
   }
  },
  "restart_fixes": {
-  "_about": "a restart file without a scheme-correcting key takes the new default (NOTE 'the fix applies'); the old value named is bitwise the old run; maxdiff: named vs the run with the key stored; moved: the nameless restart differs from it; notes: keys with their NOTE; stored: NOTES on stored old values",
+  "_about": "a restart file without a scheme-correcting key takes the new default (NOTE 'the fix applies'); the old value named is bitwise the old run; maxdiff: named vs the run with the key stored; moved: the nameless restart differs from it; notes: keys with their NOTE; stored: NOTES on stored old values (the lat_wb case removed with the flux_balance_lat key, CLEAN6 12-13: 4 -> 3)",
   "equal": {
-   "maxdiff_lat_wb": 0.0,
    "maxdiff_fofc": 0.0,
    "maxdiff_merge": 0.0,
    "maxdiff_blockend": 0.0,
-   "notes": 4,
-   "stored": 4,
+   "notes": 3,
+   "stored": 3,
    "warnings": 0
   },
   "min": {
-   "moved_lat_wb": 1e-30,
    "moved_fofc": 1e-30,
    "moved_merge": 1e-30,
    "moved_blockend": 1e-30

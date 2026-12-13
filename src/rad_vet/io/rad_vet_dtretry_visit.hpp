@@ -62,9 +62,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vet_nmu", vet_nmu);
   v.value("vet_nphi", vet_nphi);
   v.value("vet_nray", vet_nray);
-  v.value("vet_bc_bath", vet_bc_bath);
   v.value("vet_bc_mirror_hi", vet_bc_mirror_hi);
-  v.value("vet_bc_face", vet_bc_face);
   v.value("vet_x1per", vet_x1per);
   v.value("vet_x1npass", vet_x1npass);
   v.value("vet_x1ptol", vet_x1ptol);
@@ -311,7 +309,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_xqs", cln_xqs);
   v.value("cln_lza", cln_lza);
   v.value("cln_lzbook", cln_lzbook);
-  v.value("cln_latwb", cln_latwb);
   v.view("cln_mclc", cln_mclc);
   v.view("cln_ccnt", cln_ccnt);
   v.value("cln_xdfz", cln_xdfz);
@@ -482,7 +479,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_xf_alt", vgd_xf_alt);
   v.value("vra_on", vra_on);
   v.value("vra_gen", vra_gen);
-  v.value("vgd_tbath", vgd_tbath);
   v.value("vgd_base", vgd_base);
   v.view("vgd_dir", vgd_dir);
   v.view("vgd_hin", vgd_hin);

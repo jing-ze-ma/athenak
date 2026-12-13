@@ -90,7 +90,7 @@
               }
               im = isc_(m,k-wb,j-wb)*va(m,dm,k,j,i);
             }
-            iv = ScInnerFace(acc, fC, i, emi || imir, im, bfc, cx1f(m,i), cx1v(m,i),
+            iv = ScInnerFace(acc, fC, i, emi || imir, im, cx1f(m,i), cx1v(m,i),
                              cx1v(m,i+1), p2, ch0, ds, s0, -1.0, 0.0, nullptr, &cnt_(3));
           } else {
             // stencil-cell intensity: owner's interior if on this rank (shell iu done;

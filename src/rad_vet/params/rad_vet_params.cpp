@@ -332,8 +332,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_tol_rel_max", ""},
     // C's ray boundary forms (VetBcInit) and the curved meshes' gd rays
     {"rad_vet/vet_bc_inner", "=auto"}, {"rad_vet/vet_gd_inner", "=auto"},
-    {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "=true"},
-    {"rad_vet/vet_bc_diff", "=face"}, {"rad_vet/vet_gd", "=true"},
+    {"rad_vet/vet_bc_reflect", "=auto"}, {"rad_vet/vet_bc_bath", "-true"},
+    {"rad_vet/vet_bc_diff", "-face"}, {"rad_vet/vet_gd", "=true"},
     // opacities of the Newton passes 0, 1, 2, then frozen; the split work's stiff form
     {"rad_vet/gas_opac_passes", "=3"}, {"rad_vet/force_reference_work_stiff", "=true"},
     // a rotating set's one form (RotAvgParse): the time clock, no window average; a
@@ -344,7 +344,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/face_closure", "-trunk"}, {"rad_vet/nda_wcone", "-true"},
     {"rad_vet/nda_one", "-false"}, {"rad_vet/face_average", "-depth"},
     {"rad_vet/face_opacity_x1", "-arithmetic"}, {"rad_vet/face_pressure_lat", "-depth"},
-    {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"}};
+    {"rad_vet/ray_foot", "-overlap"}, {"rad_vet/ray_foot_layers", "-finest"},
+    {"rad_vet/flux_balance_lat", "-true"}, {"rad_vet/closure_c1_line", "-true"}};
   const bool say = (global_variable::my_rank == 0);
   std::string none;
   std::vector<std::string> drop;
@@ -484,9 +485,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
-    // closure_c1_line = true (default, USER 12-13): C1 of the stages on the line of the
-    // sets (second order in time); false: from the newest set (O(dt) in order_time)
-    cln_c1line = pin->GetOrAddBoolean("rad_vet","closure_c1_line",true);
     // advect_face (read only when named): the normal velocity that carries E through a
     // face: mean (default) of the two cells; hydro: the mass flux's (FaceSlip)
     if (pin->DoesParameterExist("rad_vet","advect_face")) {
@@ -562,18 +560,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
     cln_lzbook = (cln_lza == 2) || (pmy_pack->pmesh->use_spherical_polar &&
                                     pmy_pack->pmesh->three_d);
-    // flux_balance_lat (cubed sphere only): a spherically symmetric P gives the lateral
-    // faces no force (CsLat); on, also on a restart without it
-    if (cln_lza == 2) {
-      cln_latwb = pin->GetOrAddBoolean("rad_vet","flux_balance_lat",
-                                       fix("flux_balance_lat", "true", "false"));
-      recipe::OldStored(pin, "rad_vet", "flux_balance_lat", "false", "true");
-    } else if (pin->DoesParameterExist("rad_vet","flux_balance_lat") &&
-               pin->GetBoolean("rad_vet","flux_balance_lat")) {
-      std::cout << "### FATAL ERROR: <rad_vet>/flux_balance_lat needs the cubed sphere"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     if (cln_lzbook) {
       const bool cs = (cln_lza == 2);
       cln_lzpin = pin;

@@ -352,7 +352,6 @@ struct SolveArgs {
   // cubed sphere: y in the cell's frame (r, theta, phi); g the geometry (CLG_*)
   bool cub;
   bool ys = false;    // lateral sums Y off the cubed sphere
-  bool lwb = false;   // flux_balance_lat (CsLat)
   DvceArray5D<Real> yl;   //   (cln_yl: CLW_L + 3 q on the cubed sphere)
   DvceArray4D<Real> ae0;   // cubed sphere: pcoord's radial face area (DivW)
   DvceArray4D<Real> cfa;   // cubed sphere: r-face vector area / r_f^2 (vgd_cfa, CsFaceS)
