@@ -1,0 +1,4 @@
+NOTE vet_e: cycle 30064 again in /resnick/scratch/jingze/long_1212/runs/BSGF/bin/bsg3d.vet_e.04321.bin, the same data: dropped
+== BSGF cycles 1-64: 740 flips (< 160: 605, >= 160: 135). Of the < 160: r1 < -.5: 268, -.5..-.2: 263, > -.2: 74; nalt >= 6: 146; |s1| > .05 without the largest step: 162
+distinct cells, all runs: 467; in n runs: [467]
+fc30.npz 1.5 MB, states: ['s_BSGF_-30000', 's_BSGF_64', 's_start']
