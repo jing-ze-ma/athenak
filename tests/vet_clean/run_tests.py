@@ -1428,6 +1428,37 @@ def t_order_time(c, key=None):
     return out
 
 
+
+def t_order_steady(c):
+    """order_time after a steady start (POLESD 12-14): deck D with gas at T = (E/arad)^1/4
+    (gas_teq), dynamic gas (hllc), steady_init = steady (steady_n 600); ONE steady start
+    written as a restart file at t = 0, every rung (dt 1/32 ... 1/512 to t = 1) restarts
+    from it, so the rungs share the initial state (a steady start per rung ended each at
+    its own dt-dependent state, an initial-condition floor at the finest pair).  rt:I from
+    cycle 0 (USER 12-13, decision 4).  Successive orders of E, F_r and T."""
+    o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
+         'rad_vet/steady_init': 'steady', 'rad_vet/steady_n': 600}
+    s0 = c.run('deckD.athinput', 'steady', dict(o, **{
+        'time/nlim': 0, 'time/dt_fixed': 0.03125, 'output9/file_type': 'rst',
+        'output9/dt': 1.0e30}))
+    rst = vett.glob_rst(s0)[-1]
+    S = {'E': [], 'F': [], 'T': []}
+    for dt in (0.03125, 0.015625, 0.0078125, 0.00390625, 0.001953125):
+        d = c.run('deckD.athinput', 'dt%g' % dt, {'time/dt_fixed': dt, 'time/nlim': -1},
+                  restart=os.path.abspath(rst))
+        m, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+        S['E'].append(m['vet_e'])
+        S['F'].append(m['vet_f1'])
+        S['T'].append(h['eint']/h['dens'])
+    out = {}
+    for k, v in S.items():
+        e, p = succ_orders(v)
+        out['err_' + k] = e
+        out['order_' + k] = p
+        out['order2_' + k] = p[-2]
+    return out
+
+
 def t_order_thick(c):
     """order_time on deck D made optically thick (kappa_s 0.8: FLUXCPP's k08, sp + GD
     rays): the same orders and bounds.  Dynamic gas (hllc, the production path): the
@@ -4160,6 +4191,7 @@ TESTS = [  # name, function, in --quick
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time, True),
     ('order_thick', t_order_thick, False),
+    ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
     ('order_stiff', t_order_stiff, False),

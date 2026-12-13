@@ -348,6 +348,8 @@
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_thick": {"_about": "deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays), dynamic gas (hllc; kinematic advect has no IEN flux: O(dt) in T, POLESD 12-13); bounds as order_time, never loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order2_E": 1.9, "order2_F": 1.9}},
+ "order_steady": {"_about": "order_time after ONE shared steady start (rst at t = 0; gas_teq, dynamic hllc; POLESD 12-14): rt:I from cycle 0 and one initial state for every rung; POLESD 9aea8cd95 with per-rung starts: E 1.76/1.72/1.31 (the 1.31 = per-rung IC floor). Bound: the finest pair above that floor; the base scheme on thin deck D is ~1.64 (order_time), so not 1.9 here",
+  "last": true, "min": {"order_E": 1.5, "order2_E": 1.6}},
  "order_stiff": {
   "last": true,
   "min": {
