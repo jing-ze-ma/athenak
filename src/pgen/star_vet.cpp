@@ -695,10 +695,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/mlt_closure must be frozen or adaptive", __FILE__, __LINE__);
     }
     star_ad_ = (mc == "adaptive");
-    if (star_mlt_) {
-      recipe::Fix(pin, "problem", "mlt_src_time", "stage", "start");
-      recipe::OldStored(pin, "problem", "mlt_src_time", "start", "stage");
-    }
     const std::string tc = pin->GetOrAddString("problem","mlt_src_time","stage");
     if (tc != "start" && tc != "stage") {
       StarFatal("problem/mlt_src_time must be start|stage", __FILE__, __LINE__);

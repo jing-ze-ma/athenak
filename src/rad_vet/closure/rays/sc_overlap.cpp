@@ -1133,7 +1133,7 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
 ScOvRd RadiationVet::ScOvReader() const {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   return {{vgd_own, vgd_hloc, vgd_wall, vgd_raw, vgd_w, indcs.nx2, indcs.nx3}, vgd_i,
-          vgd_map, vgd_m3, vgd_w3, vgd_wint, vgd_mrt.c};
+          vgd_map, vgd_m3, vgd_w3, vgd_wint};
 }
 
 //----------------------------------------------------------------------------------------

@@ -37,26 +37,6 @@ void CheckRemoved(ParameterInput *pin) {
 
 void Log(const std::string &line) {Lines().push_back(line);}
 
-bool Fix(ParameterInput *pin, const std::string &block, const std::string &key,
-         const std::string &value, const std::string &old) {
-  if (!global_variable::restart_run) return true;
-  if (!pin->DoesParameterExist(block, key) && global_variable::my_rank == 0) {
-    std::cout << "### NOTE: <" << block << ">/" << key << " = " << value << " (restart "
-              << "file without it: the fix applies; name " << key << "=" << old
-              << " to keep the old behaviour)" << std::endl;
-  }
-  return true;
-}
-
-void OldStored(ParameterInput *pin, const std::string &block, const std::string &key,
-               const std::string &old, const std::string &value) {
-  if (!global_variable::restart_run || global_variable::my_rank != 0 ||
-      !pin->DoesParameterExist(block, key) || pin->GetString(block, key) != old) return;
-  std::cout << "### NOTE: <" << block << ">/" << key << " = " << old << " (stored in the "
-            << "restart file or named) is the old behaviour; name " << key << "="
-            << value << " to switch" << std::endl;
-}
-
 void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
           const std::string &value) {
   if (!pin->DoesParameterExist(block, key) ||

@@ -19,12 +19,6 @@ namespace recipe {
 bool NewDefaults(ParameterInput *pin);    // a fresh run (not a restart)
 void CheckRemoved(ParameterInput *pin);   // FATAL if <job>/recipe is named
 void Log(const std::string &line);        // one defaulted key (or why it stayed off)
-// star_vet's mlt_src_time only (src/pgen/star_vet.cpp): true; a restart file without
-// the key: NOTE; stored old value: NOTE
-bool Fix(ParameterInput *pin, const std::string &block, const std::string &key,
-         const std::string &value, const std::string &old);
-void OldStored(ParameterInput *pin, const std::string &block, const std::string &key,
-               const std::string &old, const std::string &value);
 // a removed key whose value the code derives: FATAL if named, or stored in a restart
 // file, with a value other than the rule's
 void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
