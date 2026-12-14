@@ -182,7 +182,7 @@ void RadiationVet::RayFaceSums() {
   // (axi: the cell's phi width w; ray_foot = overlap folds 3-D columns of the rays' width
   // dw (ScInit), the band's next column the cell turned by dw; else dw = w)
   const auto &msz = pmy_pack->pmesh->mesh_size;
-  const bool fo = axi && vgd_lg.on;
+  const bool fo = axi && !vgd_cfoot && vgd_lg.on;
   const Real w = msz.x3max - msz.x3min, dw = fo ? vgd_lg.dx3 : w;
   const Real sw = std::sin(0.5*w)/(0.5*w), sdw = std::sin(0.5*dw)/(0.5*dw);
   auto bnd = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,

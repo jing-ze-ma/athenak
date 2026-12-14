@@ -237,7 +237,7 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
   };
   const double t0 = pm->mesh_size.x2min, t1 = pm->mesh_size.x2max;
   // (the overlap foot, nx3 = 1: the cell's own column of the rays' phi lattice, ScInit)
-  const bool ax = !pm->three_d && vgd_lg.on && vgd_slab != 1;
+  const bool ax = !vgd_cfoot && !pm->three_d && vgd_lg.on && vgd_slab != 1;
   const double p0 = ax ? vgd_lg.x3a : pm->mesh_size.x3min;
   const double p1 = ax ? (vgd_lg.x3a + vgd_lg.dx3) : pm->mesh_size.x3max;
   int nwall = 0, nexact = 0, nmap = 0, nphx = 0, nthx = 0;
@@ -254,7 +254,7 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
         while (phw < p0) {phw += p1 - p0;}
         while (phw > p1) {phw -= p1 - p0;}
         // (the overlap foot on a full sphere: phi closes, no image)
-        const bool wall = (thw != th) || (phw != ph && !vgd_pol);
+        const bool wall = (thw != th) || (phw != ph && !(vgd_pol && !vgd_cfoot));
         w_h(m,k,j) = wall ? 1 : 0;
         for (int q = 0; q < n; ++q) {mp_h(m,k,j,q) = q;}
         if (!wall) {continue;}

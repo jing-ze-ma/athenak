@@ -1524,6 +1524,9 @@ class RadiationVet {
   // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
   // the read boxes (ScCand) and the interior / edge split alike
   int vgd_xr = 0;
+  // vet_gd_corner_foot (study, sp; read only when named): the rays' foot from the 2x2
+  // corners (the general body), no overlap table (ScOvTable / ScOvFoot / ScOvSolve)
+  bool vgd_cfoot = false;
   // (a rotating set: the table of the set's angle; the last angles' tables are kept,
   // ScOvKept)
   ScOverlap *vgd_ov = nullptr;

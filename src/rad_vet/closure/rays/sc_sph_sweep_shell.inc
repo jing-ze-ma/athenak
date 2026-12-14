@@ -172,7 +172,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
-  const bool ovt_ = !VET_VGD_SWEEP_SLAB;   // the overlap foot (the slab: PLM corners)
+  // the overlap foot (the slab: PLM corners; vet_gd_corner_foot: the 2x2 corners)
+  const bool ovt_ = !VET_VGD_SWEEP_SLAB && !vgd_cfoot;
   if (ovt_) {ScOvTable();}
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
