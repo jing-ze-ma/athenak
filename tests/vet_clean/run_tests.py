@@ -3980,7 +3980,8 @@ def t_wb_star(c):
     from round 8 on: 6 rounds, no march stopped (eq_stopped), the last round's residual / g
     at r < 2.4e12 (eq_res)."""
     eq = {'problem/star_ic_profile': 'false', 'problem/star_gm_column': 'true',
-          'problem/star_ic_balance': 'true', 'problem/star_ic_balance_rmax': '3.6e12',
+          'problem/star_ic_balance': 'true', 'problem/star_ic_balance_t': 'column',
+          'problem/star_ic_balance_rmax': '3.6e12',
           'problem/star_ic_equil': 'true', 'problem/star_ic_equil_maxit': 6,
           'problem/star_ic_equil_last_march': 'true'}
     out = {'warnings': 0}

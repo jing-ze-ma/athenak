@@ -106,6 +106,7 @@ wb_x1               = true
 etotgrav            = true
 
 <rad_vet>
+steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
 vet_gd_rotate_dt = 2.2e4
 c_light = 2.99792458e10
 arad = 1.583122e-46
@@ -123,6 +124,8 @@ vet_scatter       = true
 closure           = sc
 
 <problem>
+star_ic_balance_t = column  # pinned: the default before cleanup 12-14
+star_grid_dump = false  # pinned: the default before cleanup 12-14
 star_ic_eint_from_t = true
 star_seed = 1.0e-3
 star_seed_nk = 16

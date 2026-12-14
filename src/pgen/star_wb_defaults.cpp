@@ -58,7 +58,8 @@ void PgenEarlyDefaults(ParameterInput *pin) {
     Log("<" + fb + ">/wb_option = polytropic (default with wellbalance_dynamic)");
   }
   // star_vet with <rad_vet> (a fresh start): the well-balanced radiative envelope, the
-  // fine IC grid, the outflow top, the star's gravity and history, the steady start, the
+  // fine IC grid, the outflow top, the star's gravity and history, the steady start (to
+  // 1e-8) on the balanced IC (newton), the radiation energy floor, the grid dump, the
   // imposed inner flux, floored cells keep their velocity and pay from their kinetic
   // energy
   if (!star_pgen || !pin->DoesBlockExist("rad_vet") || global_variable::restart_run) {
@@ -75,6 +76,13 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   add("problem", "user_srcs", "true");
   add("problem", "user_hist", "true");
   add("rad_vet", "steady_init", "steady");
+  add("rad_vet", "steady_tol", "1.0e-8");
+  add("rad_vet", "e_floor", "1.0e-4");
+  add("problem", "star_grid_dump", "true");
+  add("problem", "star_ic_balance", "true");
+  if (pin->GetBoolean("problem", "star_ic_balance")) {
+    add("problem", "star_ic_balance_t", "newton");
+  }
   if (named("rad_vet", "implicit_flux_x1min")) {
     add("rad_vet", "implicit_bc_x1min", "flux");
   }

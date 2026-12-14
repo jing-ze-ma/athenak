@@ -61,6 +61,7 @@ tfloor = 134104228155.32465
 wb_rmax = 4.231839e+12
 
 <rad_vet>
+steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
 floorcap_v = 3e7
 floorcap_rho = 1e-14
 c_light = 2.99792458e10
@@ -70,6 +71,8 @@ e_floor = 1.0e-4
 implicit_flux_x1min = 2.2942145641e+13
 
 <problem>
+star_ic_balance = false  # pinned: the default before cleanup 12-14
+star_grid_dump = false  # pinned: the default before cleanup 12-14
 star_seed_band = old
 star_seed = 0.0
 star_ic_profile = true
