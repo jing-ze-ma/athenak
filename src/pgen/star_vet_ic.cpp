@@ -9,6 +9,7 @@
 //! seed.
 
 #include "pgen/star_vet.hpp"
+#include "hydro/hydro_wball.hpp"   // (WbRadRef: the wb_level rr potentials)
 
 namespace star {
 
@@ -801,7 +802,10 @@ void StarIcEquil(Mesh *pm) {
   }
   // ---- the update: a = f/rho, Phi_eff from a above x1f(is), rho re-marched
   std::vector<Real> a(ie - is + 1), an(ie - is + 1);
-  for (int i=is; i<=ie; ++i) a[i - is] = above(i) ? fv[i]/bd[i] : ar0[i];
+  // (star_ic_balance_t = diffusion: the cells up to its anchor keep the march's rho
+  // and a_ref; the rounds re-march only the thin layer above it)
+  const int ian = std::max(is, star_bal_anc_);
+  for (int i=is; i<=ie; ++i) a[i - is] = (above(i) && i > ian) ? fv[i]/bd[i] : ar0[i];
   std::vector<Real> ap(a);   // a of the previous pass (convergence of the passes)
   int ilast = ie, npass = 0, nstop = 0, istop = -1;   // (nstop: passes stopped early)
   Real chg = 0.0, rmx = 0.0, rstop = 0.0;
@@ -828,22 +832,39 @@ void StarIcEquil(Mesh *pm) {
     a[i - is] = fv[i]/exp(r.first);
     return r;
   };
-  for (int pass=0; pass<200; ++pass) {
+  // star_ic_equil_tail = hse: above the taper top the march solves with a_ref = 0
+  // (star_ic_equil_tail = hse needs opac_floor_taper, absent here: never true)
+  const Real dtop = 0.0;
+  auto solve0 = [&](const int i, const Real target) {
+    auto res = [&](const Real lx) {
+      Real q1, q2;
+      setphi(i, 0.0);
+      walk(i, exp(lx), q1, q2);
+      return q1/target - 1.0;
+    };
+    const auto r = StarSecant(log(bd[i-1]), res);
+    setphi(i, 0.0);
+    a[i - is] = 0.0;
+    return r;
+  };
+  for (int pass=0; pass<(star_eq_wb_ ? 0 : 200); ++pass) {
     ++npass;
     StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
     rmx = 0.0;
     ghosts();
     // from the wall cell (its rho kept) to the floor: at fixed f the march is stable only
     // outward, a rho error grows inward like (rho_in/rho_out)^(Gamma/(1 - Gamma))
-    ilast = is;
+    ilast = ian;
     bool flo = false;   // the march fell to the floor: the cells above it take the floor
-    for (int i=is+1; i<=ie; ++i) {
-      if (!(d0[i] > dfl*(1.0 + 1.0e-6))) break;
+    for (int i=ian+1; i<=ie; ++i) {
+      const bool tli = star_eq_tail_ && bd[i-1] <= dtop;   // (the tail: a_ref = 0)
+      if (!tli && !(d0[i] > dfl*(1.0 + 1.0e-6))) break;
       Real pl, pr;
       walk(i-1, bd[i-1], pl, pr);
       const Real asv = a[i - is];
-      const auto r = solve(i, pr);
-      if (!std::isfinite(r.first) || !(exp(r.first) > dfl*(1.0 + 1.0e-6)) ||
+      const auto r = tli ? solve0(i, pr) : solve(i, pr);
+      const Real dst = tli ? eos.dfloor : dfl;   // (the tail ends at the EOS dfloor)
+      if (!std::isfinite(r.first) || !(exp(r.first) > dst*(1.0 + 1.0e-6)) ||
           fabs(r.second) > 1.0e-10) {
         a[i - is] = asv;
         if (!std::isfinite(r.first) || fabs(r.second) > 1.0e-10) {   // (not the floor)
@@ -861,20 +882,96 @@ void StarIcEquil(Mesh *pm) {
       ilast = i;
     }
     for (int i=ilast+1; i<=ie; ++i) {
-      bd[i] = (flo && d0[i] > dfl*(1.0 + 1.0e-6)) ? dfl : d0[i];
+      bd[i] = (star_eq_tail_ && i > is && bd[i-1] <= dtop) ? eos.dfloor :
+              ((flo && d0[i] > dfl*(1.0 + 1.0e-6)) ? dfl : d0[i]);
       setcell(i);
     }
     ghosts();
     chg = 0.0;
     for (int i=is; i<=ie; ++i) {
-      an[i - is] = (i <= ilast) ? fv[i]/bd[i] : ar0[i];
+      an[i - is] = (i <= ian) ? ar0[i] :
+                   ((i <= ilast) ? ((star_eq_tail_ && bd[i-1] <= dtop) ? 0.0 :
+                                    fv[i]/bd[i]) : ar0[i]);
       chg = std::max(chg, fabs(an[i - is]/ap[i - is] - 1.0));
     }
     a = an;
     ap = an;
     if (chg < 1.0e-14) break;
   }
-  StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
+  if (star_eq_wb_) {   // the thin layer in the current Phi_wb, outward from the anchor
+    // wb_level: the reference the first step will use (its rr half-cell potentials,
+    // WbRadPhi, on top of Phi_wb): measured now from the round's last solve, since the
+    // steady start does not for stars whose a_ref0 is in Phi_wb (WBSP review)
+    pc = pc0;
+    pf = pf0;
+    if (pvet->fref_lvl) {
+      pvet->fref_lvl_meas = true;
+      pvet->FrefLevel(true);
+      DvceArray5D<Real> rr = hydro::WbRadRef(pmbp);
+      if (rr.extent_int(0) > 0) {
+        auto hr = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rr);
+        const std::vector<Real> r3 = x1rows::Column(pmbp, n1, [&](const int m,
+            const int i) {return hr(m,3,ks,js,i);});
+        const std::vector<Real> r4 = x1rows::Column(pmbp, n1, [&](const int m,
+            const int i) {return hr(m,4,ks,js,i);});
+        Real qc = 0.0;   // cumulative: Q_c(i) = Q_c(i-1) - (rr3(i) + rr4(i-1))
+        for (int i=1; i<n1; ++i) {
+          qc -= r3[i] + r4[i-1];
+          pc[i] += qc;
+          pf[i] += qc + r3[i];   // the face i - 1/2
+        }
+      }
+    }
+    ghosts();
+    ilast = ian;
+    bool flo = false;
+    for (int i=ian+1; i<=ie; ++i) {
+      if (!(d0[i] > dfl*(1.0 + 1.0e-6))) {flo = true; break;}
+      Real pl, pr;
+      walk(i-1, bd[i-1], pl, pr);
+      const auto r = StarSecant(log(bd[i]), [&](const Real lx) {
+        Real q1, q2;
+        walk(i, exp(lx), q1, q2);
+        return q1/pr - 1.0;
+      });
+      if (!std::isfinite(r.first) || fabs(r.second) > 1.0e-10 ||
+          !(exp(r.first) > dfl*(1.0 + 1.0e-6))) {
+        if (!std::isfinite(r.first) || fabs(r.second) > 1.0e-10) {
+          ++nstop; istop = i; rstop = r.second;
+        } else {
+          flo = true;
+        }
+        break;
+      }
+      rmx = std::max(rmx, fabs(r.second));
+      bd[i] = exp(r.first);
+      setcell(i);
+      ilast = i;
+    }
+    for (int i=ilast+1; i<=ie; ++i) {
+      bd[i] = (flo && d0[i] > dfl*(1.0 + 1.0e-6)) ? dfl : d0[i];
+      setcell(i);
+    }
+    ghosts();
+    for (int i=is; i<=ie; ++i) a[i - is] = ar0[i];
+    // the final jump over the whole re-marched layer (bd[i+1] moved after cell i was set)
+    Real jmx = 0.0, rj = 0.0;
+    for (int i=ian; i<ilast; ++i) {
+      Real pl0, pr0, pl1, pr1;
+      walk(i, bd[i], pl0, pr0);
+      walk(i+1, bd[i+1], pl1, pr1);
+      const Real jq = fabs(pr0/pl1 - 1.0);
+      if (jq > jmx) {jmx = jq; rj = x1f[i+1];}
+    }
+    if (global_variable::my_rank == 0) {
+      std::printf("star_vet: star_ic_equil_wb round %d: cells %d .. %d re-marched in "
+                  "Phi_wb%s; final max walk jump |pr_i/pl_{i+1} - 1| %.3e at r %.5e\n",
+                  star_eq_it_, ian + 1 - is, ilast - is,
+                  pvet->fref_lvl ? " + the wb_level rr" : "", jmx, rj);
+    }
+  } else {
+    StarAtmPhiEff(is, ie, a, pc0, pf0, p0c, p0f, x1v, x1f, pc, pf);
+  }
   // write back: rho of every cell times its shell's ratio, e from (rho, the cell's own
   // T), v kept; a_ref and Phi_eff of the last pass
   Real dmx = 0.0, rdm = 0.0;
@@ -903,9 +1000,31 @@ void StarIcEquil(Mesh *pm) {
     }
   }
   Kokkos::deep_copy(fl.u0, hu);
-  StarAtmWrite(pmbp, is, a, pc, pf);
+  if (!star_eq_wb_) StarAtmWrite(pmbp, is, a, pc, pf);
   pm->pgen->user_icpost_again = true;
   if (lastm) finish(a);
+  // divergence watch above the march's anchor: the round's max change of rho and of the
+  // relaxed T; two growing rounds in a row stop the equilibrium (loud)
+  Real dta = 0.0, dra = 0.0;
+  for (int i=ian+1; i<=ie; ++i) {
+    dra = std::max(dra, fabs(bd[i]/d0[i] - 1.0));
+    if (star_eq_tprev_.size() == static_cast<std::size_t>(n1)) {
+      dta = std::max(dta, fabs(tc[i]/star_eq_tprev_[i] - 1.0));
+    }
+  }
+  star_eq_tprev_.assign(tc.begin(), tc.end());
+  const Real cnow = std::max(dta, dra);
+  star_eq_ngrow_ = (star_eq_it_ > 2 && cnow > star_eq_cprev_) ? star_eq_ngrow_ + 1 : 0;
+  star_eq_cprev_ = cnow;
+  if (global_variable::my_rank == 0) {
+    std::printf("star_vet: star_ic_equil round %d above cell %d: max |drho/rho| %.3e, "
+                "max |dT/T| %.3e%s\n", star_eq_it_, ian - is, dra, dta,
+                star_eq_ngrow_ > 0 ? " (GROWING)" : "");
+  }
+  if (star_eq_ngrow_ >= 2) {
+    StarFatal("problem/star_ic_equil: the rounds diverge above the anchor (two growing "
+              "rounds in a row)", __FILE__, __LINE__);
+  }
   if (global_variable::my_rank == 0) {
     std::printf("star_vet: star_ic_equil round %d update: anchor cell %d (r %.5e), "
                 "cells %d .. %d re-marched, %d passes (last max |da/a| %.3e, face "

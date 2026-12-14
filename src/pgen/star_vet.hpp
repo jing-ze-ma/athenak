@@ -90,6 +90,16 @@ inline Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
 // all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
 // also of a seeded star_ic_profile (StarN2Compute)
 inline bool star_bal_ = false;
+// star_ic_balance_t = diffusion: the march's anchor cell (global x1 index); the
+// StarIcEquil rounds re-march only the cells above it (-1: from the wall)
+inline int star_bal_anc_ = -1;
+// problem/star_ic_equil_wb: the rounds re-march the thin layer in the scheme's own
+// Phi_wb (the reference the steady start set), without measuring or rebuilding a_ref
+inline bool star_eq_wb_ = false;
+// StarIcEquil's divergence watch above the anchor: the previous round's T and change
+inline std::vector<Real> star_eq_tprev_;
+inline Real star_eq_cprev_ = 0.0;
+inline int star_eq_ngrow_ = 0;
 inline DvceArray1D<Real> star_bd_, star_be_;
 inline void StarSetColumn(const std::vector<Real> &d, const std::vector<Real> &e) {
   Kokkos::realloc(star_bd_, d.size());
@@ -163,7 +173,7 @@ inline Mesh *star_mesh_ = nullptr;   // (StarAdaptiveRstWrite: the rad_vet count
 // kStarDicTag); star_sfac_: the star_seed factor of every cell, applied after the
 // equilibrium
 inline bool star_eq_ = false, star_eq_srad_ = false;
-inline bool star_eq_seed_ = false, star_eq_last_ = false;
+inline bool star_eq_seed_ = false, star_eq_last_ = false, star_eq_tail_ = false;
 inline int star_eq_it_ = 0, star_eq_maxit_ = 30;
 inline Real star_eq_tol_ = 1.0e-9, star_eq_dfl_ = 0.0;
 inline std::vector<Real> star_eq_a_;

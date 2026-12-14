@@ -282,9 +282,18 @@ def column_mesa(st, c, mesa, ms, log=print):
     def top_event(rr, y):
         return y[0] - np.log(rho_floor)
     top_event.terminal = True
-    su = solve_ivp(rhs_iso, [R, 3.0*R], [np.log(rho_ph), 2.0/3.0], events=[top_event],
+
+    def gam_event(rr, y):   # atm_rad: stop where Gamma_rad = kappa F/(c g) reaches 0.99
+        return st.kap(Tph, np.exp(y[0]))*LUM/(4*np.pi*rr**2)/CL/(GMj/rr**2) - 0.99
+    gam_event.terminal = True
+    ev = [top_event, gam_event] if c['atm_rad'] else [top_event]
+    su = solve_ivp(rhs_iso, [R, 3.0*R], [np.log(rho_ph), 2.0/3.0], events=ev,
                    method='LSODA', rtol=c['rtol'], atol=1e-13, dense_output=True)
     rfl = su.t_events[0][0] if su.t_events[0].size else 3.0*R
+    if c['atm_rad'] and su.t_events[1].size:
+        rfl = su.t_events[1][0]
+        print('mode mesa: atm_rad atmosphere cut where Gamma_rad = 0.99: r %.6e (R_ph %.6e), '
+              'rho %.4e; the floor above' % (rfl, R, np.exp(su.y_events[1][0][0])))
     r_u = np.arange(R + drn, rfl, drn)
     yu = su.sol(r_u)
     r_f = np.arange((r_u[-1] if r_u.size else R) + drn, c['r_col_top'] + drn*c['fl_step'],

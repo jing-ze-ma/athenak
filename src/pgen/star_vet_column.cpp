@@ -7,6 +7,10 @@
 //! \brief star_vet (piece): the initial column -- the file, the sph1d radiation, the
 //! star_ic_profile table and the discrete balance.
 
+#include <algorithm>
+#include <limits>
+#include <utility>
+
 #include "pgen/star_vet.hpp"
 
 namespace star {
@@ -1006,6 +1010,402 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     scat(hpf, cpf, n1m1 + 2, 1, n1 + 1);
     scat(har, af, n1m1 + 1, 0, n1);
     Kokkos::deep_copy(pvet->arad_ref, har);
+  }
+  // problem/star_ic_balance_t = column (default: T of the column) | diffusion: the
+  // column is re-marched INWARD from the cell where its Rosseland depth from the top
+  // reaches star_ic_balance_tau (default 3; that cell and those above keep the column),
+  // T and rho TOGETHER, shell by shell, in the module's thick discrete forms: the face
+  // flux c (E_i - E_{i+1})/(3 chi_f dl) = F_r(face) of the column (radiative part; with
+  // an MLT column F_r = F - F_MLT), chi_f = FaceChi's distance-weighted harmonic mean,
+  // and a_ref of every cell the mean of its two faces' chi_f F_r/(c rho) (the gradient
+  // form -dP_r/dr of that E), Phi_eff rebuilt downward from the anchor, rho from the WB
+  // face condition.  Sweeps repeat until rho, T change < 1e-12.  The wall ghosts follow
+  // the marched edge cell (StarBC reads star_bd_/star_be_).  RE + HSE of the scheme
+  // in the thick part; the thin layer is StarIcEquil's.
+  const std::string sbt = pin->GetOrAddString("problem","star_ic_balance_t","column");
+  if (sbt == "diffusion" || sbt == "newton") {
+    const Real tau0 = pin->GetOrAddReal("problem","star_ic_balance_tau",3.0);
+    const Real dfl_x = 1.0;   // (opac_floor_taper's x_t: no taper on this branch)
+    DvceArray1D<Real> qd("star_qd", n1), qt("star_qt", n1), qk("star_qk", n1);
+    auto hqd = Kokkos::create_mirror_view(qd);
+    auto hqt = Kokkos::create_mirror_view(qt);
+    radvet::VetOpacTab otk = pvet->otab;
+    auto kap = [&](const int i0, const int i1) {   // kappa_t of cells i0..i1 (host)
+      for (int i=i0; i<=i1; ++i) {hqd(i) = bd[i]; hqt(i) = tc[i];}
+      Kokkos::deep_copy(qd, hqd);
+      Kokkos::deep_copy(qt, hqt);
+      par_for("star_kapq", DevExeSpace(), i0, i1, KOKKOS_LAMBDA(const int i) {
+        Real op, oe, of, os;
+        radvet::VetTableOpacities(otk, qd(i), qt(i), op, oe, of, os);
+        qk(i) = of + os;
+      });
+      return Kokkos::create_mirror_view_and_copy(HostMemSpace(), qk);
+    };
+    {   // the anchor: Rosseland depth of the column from the top face
+      auto hk = kap(is, ie);
+      Real tau = 0.0;
+      int ia = ie;
+      for (int i=ie; i>=is; --i) {
+        tau += bd[i]*hk(i)*(gx1f[i+1] - gx1f[i]);
+        ia = i;
+        if (tau >= tau0) break;
+      }
+      ianc = std::min(ianc, ia - 1);
+    }
+    // face x1f(i+1): the run's chi of an inner x1 face (rad_vet FaceChi; face_average =
+    // depth: the half-cell depths' sum over the centre distance, HcTauW)
+    const bool foar = true;   // (only the depth form of the x1 face chi on this branch)
+    auto chif = [&](const int i, const Real ki, const Real ku) {
+      if (foar) {
+        const Real dl = gx1f[i+1] - gx1v[i], dr = gx1v[i+1] - gx1f[i+1];
+        return (bd[i]*ki*dl + bd[i+1]*ku*dr)/(dl + dr);
+      }
+      const Real hl = gx1f[i+1] - gx1f[i], hr = gx1f[i+2] - gx1f[i+1];
+      return (hl + hr)/(hl/(bd[i]*ki) + hr/(bd[i+1]*ku));
+    };
+    std::vector<Real> d0(bd), t0(tc), af(n1 + 1, 0.0);
+    Real chg = 1.0, cbest = 1.0e300;
+    int sw = 0, nstag = 0;
+    // star_ic_balance_t = newton: the same RE + HSE face rows for ALL cells below the
+    // anchor at once (damped Newton, finite-difference Jacobian), the wall cell's rho
+    // pinned to the column's and the anchor's T free (L stays the column's): a two-point
+    // problem, so no growing mode of the inward march.  FATAL if not converged or
+    // |dT_anchor/T| > 5 %; the cells above the anchor take the anchor's T factor
+    const bool newt = (sbt == "newton");
+    if (newt) {
+      // problem/star_ic_balance_pin = rho (default: the wall's rho, the anchor's T
+      // free) | T (the wall's T, the anchor's T free) | wall (the wall's rho AND T, the
+      // anchor's rho and T free: the outward problem, measured not to converge) | anchor
+      // (the anchor is the column's, the wall free)
+      const std::string bpin = pin->GetOrAddString("problem","star_ic_balance_pin","rho");
+      const bool wpt = (bpin == "T"), wfr = (bpin == "anchor"), wal = (bpin == "wall");
+      const int ia = ianc + 1, nc = ianc - is + 1, N = 2*nc + (wfr ? 0 : (wal ? 2 : 1));
+      const Real ta0 = tc[ia], tw0 = tc[is];
+      const std::vector<Real> dcol(bd), tcol(tc);
+      // problem/star_ic_flux_cap (default false; radiation-only columns, IC only, the run
+      // stays uncapped): F_r = min(F, (1 - beta) c g/kappa) on the faces, 1 - beta =
+      // P_rad/P_tot and kappa (the module's flux-mean) of the column, the face value the
+      // mean of its two cells'
+      std::vector<Real> ffc(n1 + 1, 0.0), ff0(n1 + 1, 0.0), ffk(n1 + 1, 0.0);
+      const bool fcap = pin->GetOrAddBoolean("problem","star_ic_flux_cap",false);
+      {
+        auto hk = kap(is, ia);
+        std::vector<Real> fc(n1, 0.0);
+        for (int i=is; i<=ia; ++i) {
+          Real p, cr, ct, cv, e;
+          eos.ThermoAt(bd[i], tc[i], e, p, cr, ct, cv);
+          const Real pr = ar*SQR(SQR(tc[i]))/3.0;
+          fc[i] = pr/(p + pr)*cl*star_gm_/SQR(gx1v[i])/hk(i);
+        }
+        int nk = 0;
+        Real rk0 = 0.0, rk1 = 0.0, fk = 0.0;
+        for (int i=is; i<=ia; ++i) {
+          ffc[i] = ff0[i] = ffk[i] = linF(gx1f[i]);
+          const Real fm = (i > is) ? 0.5*(fc[i-1] + fc[i]) : fc[i];
+          if (fcap && fm < ffc[i]) {
+            fk = std::max(fk, 1.0 - fm/ffc[i]);
+            rk0 = (nk++ == 0) ? gx1f[i] : rk0;
+            rk1 = gx1f[i];
+            ffk[i] = fm;
+          }
+        }
+        if (fcap && global_variable::my_rank == 0) {
+          std::cout << "star_vet: star_ic_flux_cap: " << nk << " faces capped below the "
+                    << "anchor, r " << rk0 << " .. " << rk1 << ", max flux removed "
+                    << fk << " of F_r" << std::endl;
+        }
+      }
+      auto thermo = [&](const int i) {
+        Real p, cr, ct, cv;
+        eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
+      };
+      auto resid = [&](const std::vector<Real> &x, std::vector<Real> &R) {
+        for (int i=is; i<=ia; ++i) {
+          if (i < ia || wal) bd[i] = exp(x[(i < ia) ? 2*(i-is) : N - 2]);
+          tc[i] = (i < ia) ? exp(x[2*(i-is) + 1]) : (wfr ? ta0 : exp(x[N-1]));
+          thermo(i);
+        }
+        auto hk = kap(is, ia);
+        for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1))*ffc[i+1]/cl;
+        af[is] = bd[is]*hk(is)*ffc[is]/cl;
+        for (int i=ianc; i>=is; --i) {
+          car[i] = 0.5*(af[i] + af[i+1])/bd[i];
+          cpf[i] = cpf[i+1] - seg(car[i], gx1f[i], gx1f[i+1]);
+          cpc[i] = cpf[i] + seg(car[i], gx1f[i], gx1v[i]);
+        }
+        for (int i=is; i<=ianc; ++i) {
+          Real pl, pr, ql, qr;
+          walk(i, bd[i], pl, pr);
+          walk(i+1, bd[i+1], ql, qr);
+          // (c dE/(3 chi_f dl) = F_r, with af = chi_f F_r/c)
+          R[2*(i-is)] = ar*(SQR(SQR(tc[i])) - SQR(SQR(tc[i+1])))/(3.0*af[i+1]
+                        *(gx1v[i+1] - gx1v[i])) - 1.0;
+          R[2*(i-is) + 1] = pr/ql - 1.0;
+        }
+        if (!wfr) R[N-1] = wpt ? x[1] - log(tw0) : x[0] - log(dc[is]);
+        if (wal) R[N-2] = x[1] - log(tw0);
+      };
+      std::vector<Real> x(N), R(N), Rp(N), xt(N), dx(N), J(N*N);
+      for (int i=is; i<=ianc; ++i) {
+        x[2*(i-is)] = log(bd[i]);
+        x[2*(i-is) + 1] = log(tc[i]);
+      }
+      if (!wfr) x[N-1] = log(ta0);
+      if (wal) x[N-2] = log(bd[ia]);
+      auto nrm = [&](const std::vector<Real> &v) {
+        Real q = 0.0;
+        for (Real e : v) q = std::isfinite(e) ? q + e*e : 1.0e300;
+        return q;
+      };
+      resid(x, R);
+      // the column's own rows (how far from the scheme)
+      if (global_variable::my_rank == 0) {
+        int ir = 0, ih = 1;
+        for (int q=0; q<N-1; q+=2) {
+          if (fabs(R[q]) > fabs(R[ir])) ir = q;
+          if (fabs(R[q+1]) > fabs(R[ih])) ih = q + 1;
+        }
+        std::cout << "star_vet: star_ic_balance_t = newton: the column's rows: max |RE| "
+                  << R[ir] << " (r " << gx1v[is + ir/2] << "), max |HSE| " << R[ih]
+                  << " (r " << gx1v[is + ih/2] << ")" << std::endl;
+      }
+      // the cap by continuation: F_r = F - s (F - F_cap), s = 0.1 .. 1, each Newton
+      // warm-started from the last (one step without the cap)
+      const int ncs = fcap ? 10 : 1;
+      int swt = 0;
+      for (int cs=1; cs<=ncs; ++cs) {
+      for (int i=is; i<=ia; ++i) ffc[i] = ff0[i] - Real(cs)/ncs*(ff0[i] - ffk[i]);
+      resid(x, R);
+      auto absmax = [](Real u, Real w) {return fabs(u) < fabs(w);};
+      for (sw=0; sw<100 && (chg = *std::max_element(R.begin(), R.end(), absmax),
+                            fabs(chg) > 1.0e-11); ++sw) {
+        for (int q=0; q<N; ++q) {   // the Jacobian, one column per unknown
+          xt = x;
+          xt[q] += 1.0e-7;
+          resid(xt, Rp);
+          for (int r=0; r<N; ++r) J[r*N + q] = (Rp[r] - R[r])/1.0e-7;
+        }
+        for (int r=0; r<N; ++r) dx[r] = -R[r];
+        for (int c=0; c<N; ++c) {   // Gaussian elimination, partial pivoting
+          int pv = c;
+          for (int r=c+1; r<N; ++r) {
+            if (fabs(J[r*N + c]) > fabs(J[pv*N + c])) pv = r;
+          }
+          if (pv != c) {
+            for (int q=0; q<N; ++q) std::swap(J[c*N + q], J[pv*N + q]);
+            std::swap(dx[c], dx[pv]);
+          }
+          for (int r=c+1; r<N; ++r) {
+            const Real f = J[r*N + c]/J[c*N + c];
+            for (int q=c; q<N; ++q) J[r*N + q] -= f*J[c*N + q];
+            dx[r] -= f*dx[c];
+          }
+        }
+        for (int c=N-1; c>=0; --c) {
+          for (int q=c+1; q<N; ++q) dx[c] -= J[c*N + q]*dx[q];
+          dx[c] /= J[c*N + c];
+        }
+        Real t = 1.0;
+        for (Real e : dx) t = std::min(t, 0.3/std::max(fabs(e), 1.0e-300));
+        const Real n0 = nrm(R);
+        int nb = 0;
+        for (; nb<30; ++nb, t*=0.5) {   // backtracking on |R|
+          for (int q=0; q<N; ++q) xt[q] = x[q] + t*dx[q];
+          resid(xt, Rp);
+          if (nrm(Rp) < n0) break;
+        }
+        if (nb == 30) break;
+        x = xt;
+        R = Rp;
+      }
+      swt += sw;
+      if (!(fabs(chg) <= 1.0e-11)) break;   // (the continuation stops at this s)
+      }
+      sw = swt;
+      resid(x, R);
+      int iw = 0;
+      for (int q=0; q<N; ++q) {
+        if (!(fabs(R[q]) <= fabs(R[iw]))) iw = q;
+      }
+      chg = fabs(R[iw]);
+      const Real dta = tc[ia]/ta0 - 1.0;
+      if (global_variable::my_rank == 0) {
+        std::cout << "star_vet: star_ic_balance_t = newton: " << sw
+                  << " iterations, max |R| "
+                  << chg << " (" << ((iw == N-1) ? "wall pin" : ((iw % 2) ? "HSE" : "RE"))
+                  << " row, cell " << iw/2 << "); anchor T x " << 1.0 + dta << " rho x "
+                  << bd[ia]/dcol[ia] << ", wall rho x "
+                  << bd[is]/dc[is] << " T x " << tc[is]/tw0 << std::endl;
+      }
+      if (!(chg <= 1.0e-11)) {
+        std::ostringstream os;
+        os << "problem/star_ic_balance_t = newton: not converged after " << sw
+           << " iterations: max |R| " << chg << " in the " << ((iw % 2) ? "HSE" : "RE")
+           << " row of cell " << iw/2 << " (r " << gx1v[is + iw/2] << "): no static RE + "
+           "HSE state of the scheme's forms with the anchor T free";
+        StarFatal(os.str(), __FILE__, __LINE__);
+      }
+      // the state's deviation from the column below the anchor
+      Real mdt = 0.0, mdd = 0.0;
+      for (int i=is; i<=ia; ++i) {
+        mdt = std::max(mdt, fabs(log(tc[i]/tcol[i])));
+        mdd = std::max(mdd, fabs(log(bd[i]/dcol[i])));
+      }
+      if (global_variable::my_rank == 0) {
+        std::cout << "star_vet: star_ic_balance_t = newton (pin " << bpin
+                  << "): max |dln T| "
+                  << mdt << ", max |dln rho| " << mdd << " below the anchor" << std::endl;
+      }
+      if (fabs(dta) > 0.05 && global_variable::my_rank == 0) {   // (reported; USER item)
+        std::cout << "### WARNING star_vet: star_ic_balance_t = newton: anchor T shift "
+                  << dta << " > 5 %" << std::endl;
+      }
+      for (int i=ia+1; i<n1; ++i) {tc[i] *= tc[ia]/ta0; thermo(i);}
+      for (int g=0; g<is; ++g) {
+        bd[g] = dc[g]*bd[is]/dc[is];
+        be[g] = ec[g]*be[is]/ec[is];
+        tc[g] = eos.Temperature(bd[g], be[g]);
+      }
+      for (int g=is-1; g>=0; --g) {
+        cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
+        cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
+      }
+    }
+    // (stop on stagnation)
+    for (; !newt && sw<2000 && chg > 1.0e-12 && nstag < 50; ++sw) {
+      if (chg < 0.5*cbest) {cbest = chg; nstag = 0;} else {++nstag;}
+      chg = 0.0;
+      auto hk = kap(0, std::min(ianc + 2, n1 - 1));
+      for (int i=ianc; i>=is; --i) {
+        const Real ff = linF(gx1f[i+1]), dl = gx1v[i+1] - gx1v[i];
+        const Real e1 = ar*SQR(SQR(tc[i+1]));
+        // g(T) = T - T_new(T): rho of the cell at fixed T (the face force iterated with
+        // the WB face solve), then the T the face flux F_r demands; the root is bracketed
+        // (Illinois): near an opacity peak the plain iteration T <- T_new(T) diverges
+        const Real dst = bd[i];   // (every trial starts from the same rho)
+        auto gofT = [&](const Real T) {
+          tc[i] = T;
+          bd[i] = dst;
+          for (int jt=0; jt<60; ++jt) {
+            const Real dp = bd[i];
+            const Real ki = kap(i, i)(i);
+            af[i+1] = chif(i, ki, hk(i+1))*ff/cl;   // the face's -dP_r/dr
+            // the lower face with the cell below as it stands (the next sweep updates it)
+            af[i] = ((i > is) ? chif(i-1, hk(i-1), ki) : bd[i]*ki)*linF(gx1f[i])/cl;
+            const Real ai = 0.5*(af[i] + af[i+1])/bd[i];
+            cpf[i] = cpf[i+1] - seg(ai, gx1f[i], gx1f[i+1]);
+            cpc[i] = cpf[i] + seg(ai, gx1f[i], gx1v[i]);
+            car[i] = ai;
+            Real pl, pr;
+            walk(i+1, bd[i+1], pl, pr);
+            solve(i, pl);
+            if (fabs(bd[i]/dp - 1.0) < 1.0e-14) break;
+          }
+          if (!std::isfinite(bd[i]) || !(bd[i] > 0.0)) {   // (no rho root at this T)
+            bd[i] = dst;
+            return std::numeric_limits<Real>::quiet_NaN();
+          }
+          const Real cf = chif(i, kap(i, i)(i), hk(i+1));
+          return T - pow((e1 + 3.0*ff*cf*dl/cl)/ar, 0.25);
+        };
+        // the bracket: the lower end is T_{i+1} (the face flux F_r >= 0 makes T_new >=
+        // T_{i+1}, so g < 0 there); the upper end steps up by x1.02 from the current T
+        // until g > 0
+        // (if the WB face condition has no rho root at T_{i+1}, as near Gamma_rad ~ 1
+        // where the face force grows with rho, the lower end moves up by x1.02 until it
+        // has one)
+        Real ta = tc[i+1]*(1.0 + 1.0e-9), ga = gofT(ta);
+        int ng = 0;
+        while (!std::isfinite(ga) && ng < 400) {ta *= 1.02; ga = gofT(ta); ++ng;}
+        Real tb = std::max(tc[i], ta*1.02), gb = gofT(tb);
+        Real kl0 = kap(i, i)(i), kl1 = kl0;
+        while (std::isfinite(gb) && !(gb > 0.0) && ng < 400) {
+          ta = tb; ga = gb;
+          tb *= 1.02; gb = gofT(tb);
+          kl0 = kl1; kl1 = kap(i, i)(i);
+          ++ng;
+        }
+        if (!(ga < 0.0) || !(gb > 0.0)) {
+          std::ostringstream os;
+          os << "problem/star_ic_balance_t = diffusion: no root for T in cell " << i - is
+             << " (r " << gx1v[i] << "): g(T_lo = " << ta << ") = " << ga << ", g(T_hi = "
+             << tb << ") = " << gb << " after " << ng
+             << " x1.02 steps (code units; T_{i+1} " << tc[i+1] << ")"
+             << (std::isfinite(gb) ? ""
+                                   : ": no rho root of the WB face condition at T_hi")
+             << "; dln kappa/dln T over the last step "
+             << log(kl1/kl0)/log(1.02) << ": no static RE + HSE solution of the scheme's "
+             "forms in this shell";
+          StarFatal(os.str(), __FILE__, __LINE__);
+        }
+        int side = 0;
+        for (int it=0; it<200 && fabs(tb/ta - 1.0) > 1.0e-14; ++it) {   // Illinois
+          const Real tm = (ta*gb - tb*ga)/(gb - ga);
+          const Real gm = gofT(tm);
+          if (gm > 0.0) {
+            tb = tm; gb = gm;
+            if (side == -1) ga *= 0.5;
+            side = -1;
+          } else {
+            ta = tm; ga = gm;
+            if (side == 1) gb *= 0.5;
+            side = 1;
+          }
+          if (gm == 0.0) {ta = tb = tm; break;}
+        }
+        gofT((fabs(ga) < fabs(gb)) ? ta : tb);
+        hk(i) = kap(i, i)(i);
+        chg = std::max(chg, std::max(fabs(bd[i]/d0[i] - 1.0), fabs(tc[i]/t0[i] - 1.0)));
+        d0[i] = bd[i];
+        t0[i] = tc[i];
+      }
+      // the inner ghosts: the column scaled to the edge cell (as StarBC), Phi_eff shifted
+      for (int g=0; g<is; ++g) {
+        bd[g] = dc[g]*bd[is]/dc[is];
+        be[g] = ec[g]*be[is]/ec[is];
+        tc[g] = eos.Temperature(bd[g], be[g]);
+      }
+      for (int g=is-1; g>=0; --g) {   // their Phi_eff below the wall face, a of the edge
+        cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
+        cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
+      }
+    }
+    scat(hpc, cpc, n1m1 + 1, 0, ianc + 1);
+    scat(hpf, cpf, n1m1 + 2, 0, ianc + 2);
+    scat(har, car, n1m1 + 1, is, ianc + 1);
+    Kokkos::deep_copy(ph->phicc_wb, hpc);
+    Kokkos::deep_copy(ph->phi_wb_x1f, hpf);
+    Kokkos::deep_copy(pvet->arad_ref, har);
+    Real dm = 0.0, tm = 0.0, rd = 0.0, rt = 0.0;
+    for (int i=is; i<=ianc; ++i) {
+      if (fabs(bd[i]/dc[i] - 1.0) > dm) {dm = fabs(bd[i]/dc[i] - 1.0); rd = gx1v[i];}
+      if (fabs(tc[i]/eos.Temperature(dc[i], ec[i]) - 1.0) > tm) {
+        tm = fabs(tc[i]/eos.Temperature(dc[i], ec[i]) - 1.0);
+        rt = gx1v[i];
+      }
+    }
+    int nthin = 0;   // the column's cells above the anchor down to x_t dfloor
+    for (int i=ianc+2; i<=ie; ++i) {
+      if (bd[i] > dfl_x*pvet->otab.dfl) ++nthin;
+    }
+    if (!newt && chg > 1.0e-12 && global_variable::my_rank == 0) {
+      std::cout << "### WARNING star_vet: star_ic_balance_t = diffusion: the sweeps "
+                << "stopped at change " << chg << " > 1e-12 after " << sw << " sweeps ("
+                << (nstag >= 50 ? "stagnation" : "cap") << ")" << std::endl;
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "star_vet: star_ic_balance_t = diffusion: " << nthin << " cells above "
+                << "the anchor to the taper top; anchor cell " << ianc + 1 - is
+                << " (r " << gx1v[ianc+1] << ", tau_R from the top " << tau0 << "), "
+                << sw << " sweeps (last change " << chg << "); max |rho/rho_col - 1| "
+                << dm << " at r " << rd << ", max |T/T_col - 1| " << tm << " at r " << rt
+                << "; wall rho " << bd[is]/dc[is] << " T "
+                << tc[is]/eos.Temperature(dc[is], ec[is]) << " x the column's"
+                << std::endl;
+    }
+    StarSetColumn(bd, be);
+    star_bal_anc_ = ianc + 1;
+    return;
   }
   const int NW = adpr ? 0 : std::min(4, ie - is);
   DvceArray1D<Real> kd_d("star_kd", NW + 1), kt_d("star_kt", NW + 1);

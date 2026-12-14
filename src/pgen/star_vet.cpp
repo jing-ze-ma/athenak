@@ -320,12 +320,31 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                                                icrdef ? "sph1d" : "file");
   if (icr0 != "file") StarSph1dColumn(pin, pmy_mesh_, fn, icr0, col);
 
-  // problem/star_ic_equil (StarIcEquil): its floor density is the column's minimum
+  // problem/star_ic_equil (StarIcEquil): its floor density is the column's minimum, or
+  // the EOS dfloor where that is higher (the cells the IC set to max(rho, dfloor))
   star_eq_ = pin->DoesParameterExist("problem","star_ic_equil") &&
              pin->GetBoolean("problem","star_ic_equil");
   if (star_eq_) {
     star_eq_dfl_ = 1.0e300;
     for (int n=0; n<nf; ++n) star_eq_dfl_ = std::min(star_eq_dfl_, hd[n]);
+    star_eq_dfl_ = std::max(star_eq_dfl_, eos.dfloor);
+    // star_ic_equil_tail = floor (the march stops where rho reaches the floor) | hse
+    // (above the opacity taper's top x_t dfloor the march goes on with a_ref = 0, the
+    // discrete HSE of gravity and gas pressure, down to dfloor; the floor above)
+    const std::string tl = pin->GetOrAddString("problem","star_ic_equil_tail","floor");
+    if (tl != "floor" && tl != "hse") {
+      StarFatal("problem/star_ic_equil_tail must be floor | hse", __FILE__, __LINE__);
+    }
+    star_eq_tail_ = (tl == "hse");
+    // star_ic_equil_wb (default false): each round re-marches the cells above the coupled
+    // march's anchor to the floor at the relaxed T, hydrostatic in the CURRENT Phi_wb
+    // (wb_level's reference after the steady start) with the scheme's walk, so the walk
+    // jump between neighbours is 0; a_ref and Phi_wb are not rebuilt (WBSP H38)
+    star_eq_wb_ = pin->GetOrAddBoolean("problem","star_ic_equil_wb",false);
+    if (star_eq_tail_) {
+      StarFatal("problem/star_ic_equil_tail = hse needs <rad_vet>/opac_floor_taper "
+                "(not on this branch)", __FILE__, __LINE__);
+    }
   }
   // ---- the column on the device: T, E = a T^4 and kappa_t
   Kokkos::realloc(star_rho_, nf);
