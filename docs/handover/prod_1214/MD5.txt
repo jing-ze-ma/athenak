@@ -8,3 +8,4 @@ ef1fea025b3381f730936da37e27347d  c6int2_9772bec2d.bundle
 3bfe9ecd97f1d7e492843c1f377d5bda  c6int2_8da8b1172.bundle
 dc4776e567b847f8484cdf4ee149f404  decks/bsg.athinput
 68b83d14066662c4039c175f118febf5  prod2r_6a8be7ec7.bundle
+98d35a0cdd8f54d771b0258a9371e48b  spd3_2b4bf883e.bundle
