@@ -65,10 +65,14 @@ void StarReadColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
     const Real w = (r - fr[kk])/(fr[kk+1] - fr[kk]);
     hd[n] = exp((1.0 - w)*log(fd[kk]) + w*log(fd[kk+1]));
     he[n] = exp((1.0 - w)*log(fe[kk]) + w*log(fe[kk+1]));
-    hF[n] = exp((1.0 - w)*log(fF[kk]) + w*log(fF[kk+1]));
+    hF[n] = StarFluxInterp(fF[kk], fF[kk+1], w);   // F_r = 0 rows in the files
     if (ncols == 5) hE[n] = exp((1.0 - w)*log(fE[kk]) + w*log(fE[kk+1]));
     if (star_mlt_) hM[n] = (1.0 - w)*fM[kk] + w*fM[kk+1];
     if (star_mlt_ || eft) hTcol[n] = exp((1.0 - w)*log(fT[kk]) + w*log(fT[kk+1]));
+    if (!std::isfinite(hF[n])) {
+      StarFatal("problem/star_ic_file: F_r is not finite on the fine grid", __FILE__,
+                __LINE__);
+    }
   }
   tcol_read = (star_mlt_ || eft);
   hfr_keep = fr;
@@ -256,6 +260,11 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
     StarProfIdx(r, star_rlo_, star_dr_, nf, i, w);
     return exp((1.0 - w)*log(a[i]) + w*log(a[i+1]));
   };
+  auto flin = [&](const std::vector<Real> &a, const Real r) {   // fine grid, F (may be 0)
+    int i; Real w;
+    StarProfIdx(r, star_rlo_, star_dr_, nf, i, w);
+    return StarFluxInterp(a[i], a[i+1], w);
+  };
   auto glog = [](const std::vector<Real> &x, const std::vector<Real> &y, const Real r) {
     const int n = static_cast<int>(x.size());
     int i = static_cast<int>(std::upper_bound(x.begin(), x.end(), r) - x.begin()) - 1;
@@ -320,7 +329,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
     for (int g=0; g<ngr; ++g) {
       dg[g] = flog(hd, rg[g]);
       tg[g] = flog(tcur, rg[g]);
-      fg[g] = flog(hF, rg[g]);
+      fg[g] = flin(hF, rg[g]);
       eg[g] = flog(ef, rg[g]);
     }
     for (int it=0; it<maxit; ++it) {
@@ -485,7 +494,8 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
                              /(cdx[i-1] + cdx[i]);
             const Real rkr = (i == aie) ? rkc
                 : (cdx[i+1]*rkc + cdx[i]*cd[i+1]*ckk[i+1])/(cdx[i] + cdx[i+1]);
-            ph = (rkl*cf[i] + rkr*cf[i+1])/(rkc*(cf[i] + cf[i+1]));
+            const Real csum = cf[i] + cf[i+1];   // F may be 0 (file rows): 0/0
+            if (csum > 0.0) ph = (rkl*cf[i] + rkr*cf[i+1])/(rkc*csum);
             ++natm;
           }
           if (it > 0 && arel < 1.0) {
@@ -661,7 +671,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
                 << flog(ef, r)/flog(e0, r)
                 << ", T [K] " << flog(tcur, r)*star_tk << " (/T_col " << flog(tcur, r)/
                 flog(t0, r) << "), rho/rho_col " << flog(hd, r)/flog(d0, r)
-                << ", F/(cE) " << flog(hF, r)/(cl*flog(ef, r)) << std::endl;
+                << ", F/(cE) " << flin(hF, r)/(cl*flog(ef, r)) << std::endl;
     }
   }
   // star_ic_rad_dump: the new column on the union of the file radii and the solve grid
@@ -703,7 +713,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
         fm = (1.0 - w)*hfM_keep[i] + w*hfM_keep[i+1];
       }
       fprintf(fp, "%.10e %.10e %.10e %.10e %.10e %.10e %.6e\n", r, flog(hd, r),
-              flog(he, r), flog(hF, r), flog(ef, r), flog(tk, r), fm);
+              flog(he, r), flin(hF, r), flog(ef, r), flog(tk, r), fm);
     }
     fclose(fp);
     std::cout << "star_vet: star_ic_rad = sph1d: column written to " << dfn << " ("

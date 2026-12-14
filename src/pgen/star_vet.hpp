@@ -294,6 +294,15 @@ Real StarLogInterp(const DvceArray1D<Real> &a, const Real rlo, const Real dr,
   return exp((1.0 - w)*log(a(i)) + w*log(a(i+1)));
 }
 
+//! F_r between two nodes: log-linear where both are > 0 (as d, e and E), linear where
+//! either is 0 (the IC files have F_r = 0 rows: log gave 0 x -inf = NaN at w = 0 or 1
+//! and a step to 0 one interval early)
+KOKKOS_INLINE_FUNCTION
+Real StarFluxInterp(const Real a, const Real b, const Real w) {
+  return (a > 0.0 && b > 0.0) ? exp((1.0 - w)*log(a) + w*log(b))
+                              : (1.0 - w)*a + w*b;
+}
+
 //! linear interpolation on the fine grid, clamped
 KOKKOS_INLINE_FUNCTION
 Real StarLinInterp(const DvceArray1D<Real> &a, const Real rlo, const Real dr,

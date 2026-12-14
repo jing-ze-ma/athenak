@@ -37,7 +37,7 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
     int n; Real w;
     StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
     const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
-    const Real fr = exp((1.0 - w)*log(hF[n]) + w*log(hF[n+1]));
+    const Real fr = StarFluxInterp(hF[n], hF[n+1], w);   // F may be 0
     hfm(i) = (fm > 0.0) ? fr*fm/(1.0 - fm) : 0.0;
     if (fm > fmax) {
       fmax = fm;
