@@ -7,8 +7,8 @@
 //========================================================================================
 //! \file rad_vet_ekinpay.hpp
 //! \brief the floor-gas cap's momentum split (FloorCapMomentum) and floor_from_ekin's
-//! payment of a gas raise from the kinetic energy (EkinFloorPay), shared by FloorGasCap and
-//! the write-back's funding chain
+//! payment of a gas raise from the kinetic energy (EkinFloorPay), shared by FloorGasCap
+//! and the write-back's funding chain
 
 #include <math.h>
 
@@ -58,10 +58,10 @@ void FloorCapMomentum(const bool sph, const bool cub, const bool lz, const int p
 
 //----------------------------------------------------------------------------------------
 //! \fn Real EkinFloorPay
-//! \brief floor_from_ekin: up to un of a gas raise from the cell's kinetic energy at fixed
-//! total energy, as the inversion pays its tfloor raise (EkinScale: the L_z part pf phi_hat
-//! of FloorCapMomentum never scaled); p (density d) becomes the scaled momentum, dp its
-//! change; returns what it paid
+//! \brief floor_from_ekin: up to un of a gas raise from the cell's kinetic energy at
+//! fixed total energy, as the inversion pays its tfloor raise (EkinScale: the L_z part pf
+//! phi_hat of FloorCapMomentum never scaled); p (density d) becomes the scaled momentum,
+//! dp its change; returns what it paid
 
 KOKKOS_INLINE_FUNCTION
 Real EkinFloorPay(const bool sph, const bool cub, const int pnl, const RegionSize &sz,
@@ -69,7 +69,8 @@ Real EkinFloorPay(const bool sph, const bool cub, const int pnl, const RegionSiz
                   const int nx2, const int nx3, const Real d, const Real un, Real p[3],
                   Real dp[3]) {
   Real f[3], msq, pf, r, fs;
-  FloorCapMomentum(sph, cub, true, pnl, sz, c, ii, jj, kk, nx1, nx2, nx3, p, f, msq, pf, r);
+  FloorCapMomentum(sph, cub, true, pnl, sz, c, ii, jj, kk, nx1, nx2, nx3, p, f, msq, pf,
+                   r);
   const Real ek = 0.5*msq/d, ekk = 0.5*pf*pf/d;
   const Real pay = fmin(un, fmax(ek - ekk, 0.0));
   dp[0] = dp[1] = dp[2] = 0.0;

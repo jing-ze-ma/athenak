@@ -2111,7 +2111,8 @@ void RyPerRadBook(Mesh *pm) {
 //! Dirichlet row of the solve, so it supplies whatever its faces carry.  Book, for the
 //! solve just taken and with the weights of RyPerRadBook, the outward energy flux of the
 //! held set: per face of a held cell the comoving face flux the solve applied (f0x1..3;
-//! the K1 part from the stage-start faces t2f1..3), x (c_hat/c) x face area.  Faces between two held cells cancel; a held cell's physical
+//! the K1 part from the stage-start faces t2f1..3), x (c_hat/c) x face area.  Faces
+//! between two held cells cancel; a held cell's physical
 //! boundary face counts too (the boundary booking of RyPerRadBook books it as out).
 //! Added to erinj_ (a plain sum, like the held cells' stage resets, which now vanish).
 void RyPerHoldBook(Mesh *pm) {
@@ -4749,7 +4750,8 @@ void EnvSetup(ParameterInput *pin, MeshBlockPack *pmbp, const Real racc,
     if (amb_radeq_) {
       if (env_tro_ != 0.0) {
         fatal5("env_amb_mode = radeq needs problem/env_t_relax = 0 (the floor gas "
-               "reaches radiative equilibrium through the VET coupling, no T relaxation)");
+               "reaches radiative equilibrium through the VET coupling, no T "
+               "relaxation)");
       }
       if (pmbp->pradvet->otab.amask_rho > 0.0) {
         fatal5("env_amb_mode = radeq needs absorption ON: remove "

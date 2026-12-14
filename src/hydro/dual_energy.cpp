@@ -442,7 +442,7 @@ static void LedgerText(const char *pre, const std::string &when, const Real *t) 
 void DualEnergy::LedgerLine(const std::string &when) {
   if (!led) return;
   repro::AllMerge(lsum, 3*nlq);
-  Real v[3*nlq];
+  Real v[3*nlq];  // NOLINT(runtime/arrays): nlq is static constexpr
   for (int q = 0; q < 3*nlq; ++q) {
     v[q] = lsum[q].Value();
     ltot[q] += v[q];
@@ -643,7 +643,8 @@ Real DualPayFromRad(MeshBlockPack *pp, DualEnergy &de, DvceArray5D<Real> &urad,
           const int qa = i - d, qb = i + d;
           const Real aa = (qa >= is) ? fmax(urad(m,ie,k,j,qa) - eb(m,k,j,qa), 0.0)*vol(qa)
                                      : 0.0;
-          const Real ab = (qb <= ie_) ? fmax(urad(m,ie,k,j,qb) - eb(m,k,j,qb), 0.0)*vol(qb)
+          const Real ab = (qb <= ie_) ?
+                              fmax(urad(m,ie,k,j,qb) - eb(m,k,j,qb), 0.0)*vol(qb)
                                       : 0.0;
           const Real at = aa + ab;
           if (!(at > 0.0)) continue;

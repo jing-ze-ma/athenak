@@ -414,8 +414,8 @@ void RadiationVet::SphericalCheck(ParameterInput *pin) {
   if (!cs_geom && pm->use_polar_boundary) {
     const bool p2lo = (pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::polar);
     const bool p2hi = (pm->mesh_bcs[BoundaryFace::outer_x2] == BoundaryFlag::polar);
-    if ((p2lo && ibc_x2min != VET_IBC_REFLECT) || (p2hi && ibc_x2max != VET_IBC_REFLECT))
-        {
+    if ((p2lo && ibc_x2min != VET_IBC_REFLECT) ||
+        (p2hi && ibc_x2max != VET_IBC_REFLECT)) {
       why += " implicit_bc_x2min|max != auto | reflect at a polar face;";
     }
   }

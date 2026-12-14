@@ -101,7 +101,8 @@ MeshBoundaryValues::~MeshBoundaryValues() {
 void MeshBoundaryValues::CheckNvar(const int nvar, const char *fn) const {
   if (nvar <= nvar_cap) return;   // (no silent overrun of the buffers)
   std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-            << fn << ": " << nvar << " variables, the buffers hold " << nvar_cap << std::endl;
+            << fn << ": " << nvar << " variables, the buffers hold " << nvar_cap
+            << std::endl;
   std::exit(EXIT_FAILURE);
 }
 

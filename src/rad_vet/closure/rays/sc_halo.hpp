@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_HALO_HPP_
-#define RAD_VET_RAYS_SC_HALO_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_HALO_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_HALO_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -57,10 +57,10 @@ struct ScSt4 {
 // partner slot, [NS, 2 NS) acks; a spin gives up after ~20 s and raises the error flag
 constexpr int VGD_IPC_NS = 32;
 
-constexpr long long VGD_IPC_SPIN = 40000000000LL;
+constexpr long long VGD_IPC_SPIN = 40000000000LL;  // NOLINT(runtime/int)
 
 // HIP: wall_clock64() runs at 100 MHz on gfx942: 2e9 ticks = 20 s
-constexpr long long VGD_IPC_SPIN_HIP = 2000000000LL;
+constexpr long long VGD_IPC_SPIN_HIP = 2000000000LL;  // NOLINT(runtime/int)
 
 struct ScIpcIdx {int v[VGD_IPC_NS + 1];};
 
@@ -117,12 +117,14 @@ static void ScShCode(int t, const int n, const int nkj, const int nj, const int 
 // flags), then the arrival flag v into every partner's slot; the wait: every own
 // arrival flag >= v, then one fence
 static KOKKOS_INLINE_FUNCTION
+// NOLINTNEXTLINE(runtime/int)
 void ScIpcSetN(const unsigned long long *psig, const int *pslot, const int np,
-               const long long v, const unsigned msk = ~0u) {
+               const long long v, const unsigned msk = ~0u) {  // NOLINT(runtime/int)
 #if defined(__CUDA_ARCH__)
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
     if (!((msk >> p) & 1u)) {continue;}   // (a pair over MPI in this exchange)
+    // NOLINTNEXTLINE(runtime/int)
     volatile long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     *vf = v;
   }
@@ -130,6 +132,7 @@ void ScIpcSetN(const unsigned long long *psig, const int *pslot, const int np,
   __threadfence_system();
   for (int p = 0; p < np; ++p) {
     if (!((msk >> p) & 1u)) {continue;}
+    // NOLINTNEXTLINE(runtime/int)
     long long *vf = reinterpret_cast<long long *>(psig[p]) + pslot[p];
     __hip_atomic_store(vf, v, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
   }
@@ -139,20 +142,21 @@ void ScIpcSetN(const unsigned long long *psig, const int *pslot, const int np,
 }
 
 static KOKKOS_INLINE_FUNCTION
+// NOLINTNEXTLINE(runtime/int)
 void ScIpcWaitN(const long long *f, const int np, const long long target, int *err,
                 const unsigned msk = ~0u) {
 #if defined(__CUDA_ARCH__)
-  const long long t0 = clock64();
+  const long long t0 = clock64();  // NOLINT(runtime/int)
   for (int p = 0; p < np; ++p) {
     if (!((msk >> p) & 1u)) {continue;}
-    const volatile long long *vf = f + p;
+    const volatile long long *vf = f + p;  // NOLINT(runtime/int)
     while (*vf < target) {
       if (clock64() - t0 > VGD_IPC_SPIN) {*err = 1; return;}
     }
   }
   __threadfence_system();
 #elif defined(__HIP_DEVICE_COMPILE__)
-  const long long t0 = wall_clock64();
+  const long long t0 = wall_clock64();  // NOLINT(runtime/int)
   for (int p = 0; p < np; ++p) {
     if (!((msk >> p) & 1u)) {continue;}
     while (__hip_atomic_load(f + p, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM) <
@@ -416,4 +420,4 @@ static inline double ScThetaFace(const Mesh *pm, const int n) {
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAYS_SC_HALO_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_HALO_HPP_

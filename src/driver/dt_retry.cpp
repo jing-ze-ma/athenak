@@ -218,7 +218,8 @@ struct ViewEntry : public Entry {
         hclone = HClone(Kokkos::view_alloc(std::string("dtrh:") + name,
                                            Kokkos::WithoutInitializing), p->layout());
       }
-      Kokkos::deep_copy(DevExeSpace(), hclone, *p);   // (async: DtRetry::Save fences once)
+      // (async: DtRetry::Save fences once)
+      Kokkos::deep_copy(DevExeSpace(), hclone, *p);
       if (gen != nullptr) {gsaved = *gen; dsaved = p->data();}
     } else {
       if (!Same(*p, clone)) {
@@ -238,7 +239,8 @@ struct ViewEntry : public Entry {
     // keeps that binding: cycle 0's checkpoint precedes the first solve's bind, the arena
     // holds scratch, and a put-back to none would rebind it under unvisited Views)
     const char *d = reinterpret_cast<const char *>(p->data());
-    if (moved && !(orig.data() == nullptr && d >= g_arena_lo && d < g_arena_hi)) {*p = orig;}
+    if (moved && !(orig.data() == nullptr && d >= g_arena_lo
+                   && d < g_arena_hi)) {*p = orig;}
     if (have) {
       if (onhost) {
         Kokkos::deep_copy(*p, hclone);
@@ -450,7 +452,8 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   for (const char *k : {"dt_retry_grow", "dt_retry_ngood"}) {
     if (pin->DoesParameterExist("time", k) && global_variable::my_rank == 0) {
       std::printf("CLEAN NOTE: <time>/%s is no longer read; the cap regrows by "
-                  "dt_retry_regrow, dt_retry_regrow_slow after dt_retry_regrow_hold\n", k);
+                  "dt_retry_regrow, dt_retry_regrow_slow after dt_retry_regrow_hold\n",
+                  k);
     }
   }
   grow_ = pin->GetOrAddReal("time", "dt_retry_regrow", 2.0);
@@ -931,7 +934,8 @@ void DtRetry::Report(Mesh *pm) {
   for (auto &e : ent_) {ns += e->NSkip();}
   if (host_ || ns > 0) {
     std::cout << "<time> dt_retry: " << ns << " View copies skipped (unwritten since the "
-              << "last copy, dt_retry_host; not written in the cycle, SetSkip)" << std::endl;
+              << "last copy, dt_retry_host; not written in the cycle, SetSkip)"
+              << std::endl;
   }
 }
 

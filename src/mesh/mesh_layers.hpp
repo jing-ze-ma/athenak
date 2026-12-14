@@ -121,7 +121,9 @@ class LayerBV {
   enum Kind {kCC, kFlx, kB1, kB2, kB3, kE2, kE3, kNKind};
   // an exchange (of kind k; -1: any) posted and not yet taken (the task's next call)
   bool Pending(const int k = -1) const {
-    for (int q = 0; q < kNKind; ++q) {if ((k < 0 || q == k) && plan[q].st) return true;}
+    for (int q = 0; q < kNKind; ++q) {
+      if ((k < 0 || q == k) && plan[q].st) return true;
+    }
     return false;
   }
   // (public: CUDA's extended device lambdas need an accessible enclosing function)
@@ -142,11 +144,11 @@ class LayerBV {
     // send element its IPC peer (-1: self) and its element in that peer's receive layout
     int ipc = 0, npi = 0, nvx = 0;
     std::size_t hx = 0;
-    long long seq = 0;
+    long long seq = 0;  // NOLINT(runtime/int)
     Real *ib = nullptr;
-    long long *isg = nullptr;
+    long long *isg = nullptr;  // NOLINT(runtime/int)
     int *ier = nullptr;
-    DvceArray1D<unsigned long long> pbuf, psig;
+    DvceArray1D<unsigned long long> pbuf, psig;  // NOLINT(runtime/int)
     DvceArray1D<int> pslt, eps, epo;
 #if MPI_PARALLEL_ENABLED
     std::vector<MPI_Request> req;

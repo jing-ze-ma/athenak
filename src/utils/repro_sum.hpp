@@ -349,7 +349,8 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
     // (tile mode: the units are the tiles, (k, j) in increasing order in the tile)
     const int nk = ke - ks + 1, nj = je - js + 1;
     const int t2 = (tile_n > 0 && nj > 1) ? tile_n : nj;
-    const int t3 = (tile_n > 0 && nk > 1) ? tile_n : nk, nt2 = nj/t2, nu = nmb*nt2*(nk/t3);
+    const int t3 = (tile_n > 0 && nk > 1) ? tile_n : nk, nt2 = nj/t2,
+        nu = nmb*nt2*(nk/t3);
     auto bp = ScratchView<Kokkos::View<Real***, DevMemSpace>>(std::string(name) + "_blk",
                                                               nq, nu, c1);
     const int nqm = nq*nu;
@@ -471,7 +472,7 @@ void HistSums(const char *name, const int nmb, const int nkji, const int nx1, co
       vx(q) = a;
     });
     auto hv = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), vx);
-    ReproSum v[nq];
+    ReproSum v[nq];  // NOLINT(runtime/arrays): nq is constexpr
     for (int q = 0; q < nq; ++q) {v[q] = hv(q);}
     AllMerge(v, nq);
     const bool r0 = (global_variable::my_rank == 0);
@@ -511,7 +512,7 @@ void HistSums(const char *name, const int nmb, const int nkji, const int nx1, co
   });
   auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), bp);
   if (hist_exact) {
-    ReproSum v[nq];
+    ReproSum v[nq];  // NOLINT(runtime/arrays): nq is constexpr
     for (int q = 0; q < nq; ++q) {
       v[q].Init();
       for (int m = 0; m < nmb*nu; ++m) {v[q].Add(h(q, m));}

@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_MOMENTUM_HPP_
-#define RAD_VET_RAD_VET_MOMENTUM_HPP_
+#ifndef RAD_VET_MATTER_RAD_VET_MOMENTUM_HPP_
+#define RAD_VET_MATTER_RAD_VET_MOMENTUM_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -808,4 +808,4 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_MOMENTUM_HPP_
+#endif  // RAD_VET_MATTER_RAD_VET_MOMENTUM_HPP_

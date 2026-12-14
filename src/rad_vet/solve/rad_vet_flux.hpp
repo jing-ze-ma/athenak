@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_FLUX_HPP_
-#define RAD_VET_RAD_VET_FLUX_HPP_
+#ifndef RAD_VET_SOLVE_RAD_VET_FLUX_HPP_
+#define RAD_VET_SOLVE_RAD_VET_FLUX_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -36,9 +36,9 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 //! \fn Real HrDrop
 //! \brief cubed sphere, lateral faces: what weights by optical depth
 //! add to the mean normal pressure at face s of cell (k,j,i).  Only the normal pressure's
-//! drop between the cells, v/a n.div (D E) as in the face's energy flux (FaceStress), goes
-//! by depth: D is Cartesian, the centres are skewed, so uneven weights on all of D.n would
-//! push along r where nothing varies sideways, and along the layers' own gradient.
+//! drop between the cells, v/a n.div (D E) as in the face's energy flux (FaceStress),
+//! goes by depth: D is Cartesian, the centres are skewed, so uneven weights on all of D.n
+//! would push along r where nothing varies sideways, and along the layers' own gradient.
 //! fp (face_surface): the opaque cell's E with its share l of E*
 
 KOKKOS_INLINE_FUNCTION
@@ -268,4 +268,4 @@ Real HrCurv(const SolveArgs &x, const int e, const int c, const int m, const int
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_FLUX_HPP_
+#endif  // RAD_VET_SOLVE_RAD_VET_FLUX_HPP_

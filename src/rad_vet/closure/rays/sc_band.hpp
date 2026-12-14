@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_BAND_HPP_
-#define RAD_VET_RAYS_SC_BAND_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_BAND_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_BAND_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -72,4 +72,4 @@ struct ScLG {
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAYS_SC_BAND_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_BAND_HPP_

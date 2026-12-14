@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_FLUID_HPP_
-#define RAD_VET_RAD_VET_FLUID_HPP_
+#ifndef RAD_VET_MATTER_RAD_VET_FLUID_HPP_
+#define RAD_VET_MATTER_RAD_VET_FLUID_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -153,4 +153,4 @@ Real VetEmagCs(const F &b1f, const F &b2f, const F &b3f, const C &cc, const C &s
 
 } // namespace radvet
 
-#endif // RAD_VET_RAD_VET_FLUID_HPP_
+#endif  // RAD_VET_MATTER_RAD_VET_FLUID_HPP_

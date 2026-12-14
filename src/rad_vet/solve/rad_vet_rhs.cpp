@@ -176,9 +176,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         b2 += SQR(bt);
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
-      // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >= 0:
-      // a cut only past that bound, |y| > E/(2 |beta|) (none at |y| ~ E, a free stream);
-      // the gas eint takes the same sb (CLW_EP): energy exact
+      // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >=
+      // 0: a cut only past that bound, |y| > E/(2 |beta|) (none at |y| ~ E, a free
+      // stream); the gas eint takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       gm = 1.0 - 0.5*b2;
       if (2.0*by > (gm + ba)*ek) {
@@ -268,8 +268,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       }
       if (wpa) work += fra*wc(m,k,j,i);
       // a drain W > 0 goes on the diagonal as q X with its Newton slope: the kick moves
-      // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >= 0
-      // (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in B
+      // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >=
+      // 0 (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in
+      // B
       if (work > 0.0 && ek > ekfl) {
         wq = (work + wb)/ek;
         work = -wb;

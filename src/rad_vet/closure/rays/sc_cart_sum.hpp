@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_CART_SUM_HPP_
-#define RAD_VET_RAYS_SC_CART_SUM_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_CART_SUM_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_CART_SUM_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -55,4 +55,4 @@ void VetScFaceSum(const int c, const A &ang, const int nray, const FA &active,
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAYS_SC_CART_SUM_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_CART_SUM_HPP_

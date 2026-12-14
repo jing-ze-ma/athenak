@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_CLOSURE_HPP_
-#define RAD_VET_RAD_VET_CLOSURE_HPP_
+#ifndef RAD_VET_CLOSURE_RAD_VET_CLOSURE_HPP_
+#define RAD_VET_CLOSURE_RAD_VET_CLOSURE_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -70,4 +70,4 @@ void VetFillGhost(const DvceArray5D<Real> &u, const int m,
 }
 
 } // namespace radvet
-#endif // RAD_VET_RAD_VET_CLOSURE_HPP_
+#endif  // RAD_VET_CLOSURE_RAD_VET_CLOSURE_HPP_

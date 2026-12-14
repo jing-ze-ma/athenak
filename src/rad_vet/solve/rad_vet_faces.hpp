@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_FACES_HPP_
-#define RAD_VET_RAD_VET_FACES_HPP_
+#ifndef RAD_VET_SOLVE_RAD_VET_FACES_HPP_
+#define RAD_VET_SOLVE_RAD_VET_FACES_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -356,8 +356,8 @@ Real CellHalfK(const SolveArgs &x, const int dir, const int m, const int k, cons
 //----------------------------------------------------------------------------------------
 //! \fn Real ThinG
 //! \brief the rays' thin measure of cell (kk,jj,ii) seen from face (k,j,i) normal to dir:
-//! g = max(hc, eps C1/1.5), hc = |H'|/J of the comoving ray flux (FaceCoefficients), eps =
-//! 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d = chi V/A_f; the blend weight is w =
+//! g = max(hc, eps C1/1.5), hc = |H'|/J of the comoving ray flux (FaceCoefficients), eps
+//! = 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d = chi V/A_f; the blend weight is w =
 //! S((g - c0)/(c1 - c0))
 
 KOKKOS_INLINE_FUNCTION
@@ -574,10 +574,10 @@ struct FacePre {
 
 //----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
-//! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
-//! plus (1 + n.D.n) x the face's slip, and one value for both cells, their mean, so that
-//! E moves with the gas's mass: a jump of the cells' v in a gradient of E carries no heat
-//! (gl: cell L's share in that mean, FaceMeanL)
+//! \brief the two cells' advective coefficients n.a at an inner face; advect_face =
+//! hydro: plus (1 + n.D.n) x the face's slip, and one value for both cells, their mean,
+//! so that E moves with the gas's mass: a jump of the cells' v in a gradient of E carries
+//! no heat (gl: cell L's share in that mean, FaceMeanL)
 
 KOKKOS_INLINE_FUNCTION
 void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -1489,4 +1489,4 @@ Real FaceStressCall(const SolveArgs &x, const int e, const int dir, const int m,
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_FACES_HPP_
+#endif  // RAD_VET_SOLVE_RAD_VET_FACES_HPP_

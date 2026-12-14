@@ -176,7 +176,8 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   for (auto &s : sg) nc += s.nc;
   if (nc > cln_hmax) {   // (no silent overrun: callers split, GhostFillT / GhostDefer)
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "GhostExchange: " << nc << " variables > cln_hmax " << cln_hmax << std::endl;
+              << "GhostExchange: " << nc << " variables > cln_hmax " << cln_hmax
+              << std::endl;
     std::exit(EXIT_FAILURE);
   }
   if (!cln_hpb) {
@@ -493,8 +494,12 @@ void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
     q.nrx.assign(ng, 0);
     for (int d = 1; d < ng; ++d) {
       std::vector<int> xs, xr;
-      for (size_t p = 0; p < sdv.size(); ++p) {if (sdv[p] <= d) xs.push_back(p);}
-      for (size_t p = 0; p < lrd.size(); ++p) {if (lrd[p] <= d) xr.push_back(p);}
+      for (size_t p = 0; p < sdv.size(); ++p) {
+        if (sdv[p] <= d) xs.push_back(p);
+      }
+      for (size_t p = 0; p < lrd.size(); ++p) {
+        if (lrd[p] <= d) xr.push_back(p);
+      }
       q.nsx[d-1] = static_cast<int>(xs.size());
       q.nrx[d-1] = static_cast<int>(xr.size());
       q.sdx[d-1] = mk("cln_hdl_sdx", xs);

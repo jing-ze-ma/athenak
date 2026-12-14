@@ -16,7 +16,9 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <map>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"

@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_REDUCE_HPP_
-#define RAD_VET_RAD_VET_REDUCE_HPP_
+#ifndef RAD_VET_GRID_RAD_VET_REDUCE_HPP_
+#define RAD_VET_GRID_RAD_VET_REDUCE_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -299,4 +299,4 @@ Real SumExact(MeshBlockPack *pp, const char *name, const F &f) {
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_REDUCE_HPP_
+#endif  // RAD_VET_GRID_RAD_VET_REDUCE_HPP_

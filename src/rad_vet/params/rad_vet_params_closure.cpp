@@ -30,7 +30,8 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetBcInit
-//! \brief x1 boundary intensity of the formal solutions (vet_sc and vet_gd): rays entering
+//! \brief x1 boundary intensity of the formal solutions (vet_sc and vet_gd):
+//! rays entering
 //!   at a Marshak inner face take the face's own emission (bath implicit_ebath_x1min, or
 //!   black sphere 4 F/c), at a flux face the bottom cell's diffusion intensity; at a
 //!   reflecting x1 end the inner end takes the diffusion intensity, the outer end a
@@ -198,7 +199,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // one direction set: the product set takes precedence over vet_gd_geo, so
     // naming both would silently ignore the latter (rule 12: FATAL, name one; 0 = off)
     if (vgd_on && vgd_gl_nmu > 0 && vgd_ls != 0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl
                 << "<rad_vet>: both a product set (vet_gd_gl_nmu = " << vgd_gl_nmu
                 << ") and vet_gd_geo are named; "
                 << "the product set would be used and the other ignored. Name one set "
@@ -231,7 +233,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_band_ring")) {
       vgd_ring_par = pin->GetBoolean("rad_vet","vet_gd_band_ring");
       const auto *pm = ppack->pmesh;
-      if (vgd_ring_par && pm->use_cubed_sphere && pm->mesh_indcs.nx1 != pm->mb_indcs.nx1) {
+      if (vgd_ring_par && pm->use_cubed_sphere
+          && pm->mesh_indcs.nx1 != pm->mb_indcs.nx1) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                   << std::endl << "<rad_vet>/vet_gd_band_ring = true: the cubed sphere "
                   << "with several MeshBlocks along x1 has no band ring (no compact "

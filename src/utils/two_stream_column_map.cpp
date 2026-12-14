@@ -8,9 +8,11 @@
 //! same global order, so both ends of a message agree) and Gather
 
 #include <algorithm>
+#include <iostream>
 #include <map>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -34,7 +36,9 @@ ColumnMap::ColumnMap(Mesh *pm) : pmesh(pm) {
   }
   rmax = fmax/fmin;
   root = 0;
-  for (int r = 1; r < nrow; ++r) {if (fac(r) >= fac(root)) root = r;}
+  for (int r = 1; r < nrow; ++r) {
+    if (fac(r) >= fac(root)) root = r;
+  }
   ncol = 0;
   for (int b = 0; b < pm->nmb_total; ++b) {
     if (pm->lloc_eachmb[b].lx1 == root) ncol += static_cast<int64_t>(nx2)*nx3;

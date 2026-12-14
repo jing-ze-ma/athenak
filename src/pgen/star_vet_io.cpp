@@ -7,6 +7,8 @@
 //! \brief star_vet (piece): the history (StarHist), the restart payload
 //! (StarAdaptiveRstWrite) and StarFinal.
 
+#include <vector>
+
 #include "driver/dt_retry.hpp"
 #include "pgen/star_vet.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"

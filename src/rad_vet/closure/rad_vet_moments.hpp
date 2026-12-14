@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_MOMENTS_HPP_
-#define RAD_VET_RAD_VET_MOMENTS_HPP_
+#ifndef RAD_VET_CLOSURE_RAD_VET_MOMENTS_HPP_
+#define RAD_VET_CLOSURE_RAD_VET_MOMENTS_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -212,4 +212,4 @@ DirRow ScDirRow(const RadiationVet::ScRag &vi, const int m, const int kb, const 
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_MOMENTS_HPP_
+#endif  // RAD_VET_CLOSURE_RAD_VET_MOMENTS_HPP_

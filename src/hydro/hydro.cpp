@@ -611,7 +611,8 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     // default true with <rad_vet>; false without, but for the problem generators that set
     // fofc_pgen_default (hydro.hpp; not on a restart whose file lacks the key)
     const bool rad_fofc = pin->DoesBlockExist("rad_vet") &&
-                          pmy_pack->pmesh->mb_indcs.ng >= 3 && !pmy_pack->pmesh->multilevel;
+                          pmy_pack->pmesh->mb_indcs.ng >= 3
+                              && !pmy_pack->pmesh->multilevel;
     bool fofc_dflt = rad_fofc;
     if (!rad_fofc && fofc_pgen_default && !pin->DoesParameterExist("hydro","fofc")) {
       if (global_variable::restart_run) {

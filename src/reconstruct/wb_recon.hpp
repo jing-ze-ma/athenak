@@ -18,7 +18,6 @@
 #include "utils/wb_background.hpp"
 
 struct WbRecon {
-
       //---------------------------------------------------------------------------------
       //! \fn AddWbPrimFace
       //! \brief Adds background face-centered variables onto ql(i+1) and qr(i).
@@ -838,7 +837,6 @@ struct WbRecon {
 
       return;
     }
-
 };
 
 #endif // RECONSTRUCT_WB_RECON_HPP_

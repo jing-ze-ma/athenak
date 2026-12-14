@@ -354,7 +354,8 @@ TaskStatus MHD::MHDSrcTerms(Driver *pdrive, int stage) {
   }
 
   // Add coordinate source terms in curvi-linear grid. Again, must be computed with only
-  // primitives. Kinematic (advect): none, as its fluxes carry no pressure / Maxwell stress
+  // primitives. Kinematic (advect): none, as its fluxes carry no pressure /
+  // Maxwell stress
   const bool kin = (pdrive->time_evolution == TimeEvolution::kinematic);
   if (pmy_pack->pmesh->use_cubed_sphere && !kin) {
     pmy_pack->pcoord->SrcTermsGnomonicEquiangleMHD(w0, bcc0, wder, pwb, uflx,
@@ -567,7 +568,8 @@ TaskStatus MHD::RecvE(Driver *pdrive, int stage) {
   LayerBV *play = pmy_pack->pmesh->play;
   TaskStatus tstat = (play != nullptr && play->Pending()) ? TaskStatus::complete
                      : pbval_b->RecvAndUnpackFluxFC(efld);
-  if (tstat == TaskStatus::complete && play != nullptr && !play->FixEMF(efld, stage <= 0)) {
+  if (tstat == TaskStatus::complete && play != nullptr &&
+      !play->FixEMF(efld, stage <= 0)) {
     return TaskStatus::incomplete;
   }
   return tstat;

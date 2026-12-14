@@ -467,8 +467,11 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
             f = ScHaloKeepTP(nx, ny, nz, th_(J), p0 + (K + 0.5)*dph, inw, mode, all, dep,
                              rs, rm, rp, hasm, hasp, gam, dmin, slb_) ? 1 : 0;
           }
-          if (sd == 0) {fs_(static_cast<size_t>(e)*nv + v) = f;}
-          else {fr_(static_cast<size_t>(e)*nv + v) = f;}
+          if (sd == 0) {
+            fs_(static_cast<size_t>(e)*nv + v) = f;
+          } else {
+            fr_(static_cast<size_t>(e)*nv + v) = f;
+          }
         }
       });
     }
@@ -634,7 +637,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   // Parity buffers: a partner's flag of exchange s follows its unpack of s - 1.
   if (vgd_raw && !cb.empty() && vgd_ipc_state == 1 && lean) {
     ++vgd_ipc_seq;
-    const long long seq = vgd_ipc_seq, par = seq & 1;
+    const long long seq = vgd_ipc_seq, par = seq & 1;  // NOLINT(runtime/int)
     const int np_ = np;
     auto pslot = vgd_ipc_pslot.d_view;
     ScIpcIdx b0{}, b1{};
@@ -646,7 +649,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     auto phalf = vgd_ipc_phalf.d_view;
     auto psig = vgd_ipc_psig.d_view;
     auto ls_ = cf[0], lr_ = cf[1];
-    long long *sig = vgd_ipc_sig;
+    long long *sig = vgd_ipc_sig;  // NOLINT(runtime/int)
     int *err = vgd_ipc_err;
     const Real *rb = vgd_ipc_rbuf + par*vgd_ipc_half;
     for (int p = 0; p < np; ++p) {
@@ -664,9 +667,10 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
     unsigned ok = 0;
     vgd_ipc_rneed.resize(np, 0);
     for (int p = 0; p < np; ++p) {
-      const long long rm = vgd_ipc_roff[p+1] - vgd_ipc_roff[p];
+      const long long rm = vgd_ipc_roff[p+1] - vgd_ipc_roff[p];  // NOLINT(runtime/int)
       vgd_ipc_kfr = std::max(vgd_ipc_kfr, (c1.v[p] - c0.v[p])/static_cast<double>(
                              std::max(rm, 1LL)));
+      // NOLINTNEXTLINE(runtime/int)
       vgd_ipc_rneed[p] = std::max<long long>(vgd_ipc_rneed[p], c1.v[p] - c0.v[p]);
       const bool fit = c1.v[p] - c0.v[p] <= rm && b1.v[p] - b0.v[p] <= vgd_ipc_pcap[p];
       if (fit) {ok |= 1u << p;}

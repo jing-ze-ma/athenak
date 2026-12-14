@@ -9,6 +9,7 @@
 
 #include <math.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <iostream>
 
@@ -80,23 +81,25 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FloorEkinBook
 //! \brief floor_from_ekin (PDIVV (A)): the write-back's payments of gas raises from the
-//! kinetic energy (EkinFloorPay, momentum change ekd): printed per solve and booked in the
-//! hydro's FLOORMOM ledger (cause ekin)
+//! kinetic energy (EkinFloorPay, momentum change ekd): printed per solve and booked in
+//! the hydro's FLOORMOM ledger (cause ekin)
 
 void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   Real n = 0.0;
-  Kokkos::parallel_reduce("cln_ekpn", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(DevExeSpace(),
+  Kokkos::parallel_reduce("cln_ekpn", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
+      DevExeSpace(),
       {0, id.ks, id.js, id.is}, {nmb1 + 1, id.ke + 1, id.je + 1, id.ie + 1}),
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &nn) {
-    if (ekd(m,0,k,j,i) != 0.0 || ekd(m,1,k,j,i) != 0.0 || ekd(m,2,k,j,i) != 0.0) nn += 1.0;
+    if (ekd(m,0,k,j,i) != 0.0 || ekd(m,1,k,j,i) != 0.0
+        || ekd(m,2,k,j,i) != 0.0) nn += 1.0;
   }, Kokkos::Sum<Real>(n));
   const Real ng = GlobalReduce(n, false);
   if (ng > 0.0 && global_variable::my_rank == 0) {
-    std::printf("CLEAN FLOOREKIN cycle %d t2s %d: %.0f cells raised toward e(rho, tfloor) "
-                "by their kinetic energy (floor_from_ekin)\n", pmy_pack->pmesh->ncycle,
-                t2_solve, ng);
+    std::printf("CLEAN FLOOREKIN cycle %d t2s %d: %.0f cells raised toward "
+                "e(rho, tfloor) by their kinetic energy (floor_from_ekin)\n",
+                pmy_pack->pmesh->ncycle, t2_solve, ng);
   }
   auto &du = pmy_pack->phydro->dual;
   if (du.led && n > 0.0) du.Book(pmy_pack, pmy_pack->phydro->u0,

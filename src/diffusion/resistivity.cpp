@@ -72,7 +72,8 @@ Resistivity::Resistivity(MeshBlockPack *pp, ParameterInput *pin) :
     }
     // a stretched Cartesian mesh: the current density takes the uniform dx (no dual mesh)
     if (pp->pmesh->cart_str1) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl
                 << "<mhd> Ohmic / ambipolar diffusion: not on a stretched Cartesian mesh "
                 << "(the current density takes the uniform dx1)" << std::endl;
       std::exit(EXIT_FAILURE);

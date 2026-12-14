@@ -665,9 +665,9 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
     // parity, gather my values into their receive buffers, set their arrival flags,
     // wait for mine; all on the sweep stream (bitwise the MPI path)
     if (xe && vgd_ipc_state == 1 && static_cast<int>(X.dsto.size()) == np) {
-      const long long seq = ++vgd_ipc_seq;
-      const long long par = seq & 1;
-      long long *sig = vgd_ipc_sig;
+      const long long seq = ++vgd_ipc_seq;  // NOLINT(runtime/int)
+      const long long par = seq & 1;  // NOLINT(runtime/int)
+      long long *sig = vgd_ipc_sig;  // NOLINT(runtime/int)
       int *err = vgd_ipc_err;
       auto psig = vgd_ipc_psig.d_view;
       auto pslot = vgd_ipc_pslot.d_view;
@@ -690,7 +690,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
         }
         auto cnt_ = vgd_hlp.cnt;
-        long long *sig = vgd_ipc_sig;
+        long long *sig = vgd_ipc_sig;  // NOLINT(runtime/int)
         int *err = vgd_ipc_err;
         const Real *rb_ = vgd_ipc_rbuf + par*vgd_ipc_half;
         const int ns_ = X.ns, nr = X.nr, nw = X.nw;
@@ -748,7 +748,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           }
         });
         vgd_hlp.done = true;
-      } else
+      } else  // NOLINT(readability/braces): else-if split by the #endif
 #endif
       if (X.ns > 0) {
         Kokkos::parallel_for("vet_vgd_ipc_pack", ScLight(vgd_cur, 0, X.ns),
@@ -874,7 +874,7 @@ void RadiationVet::ScHlEnd() {
   if (vgd_hlp.ipc) {
     // vet_gd_halo_ipc: the values are in my IPC buffer of this parity (k2 waited for
     // them); the scatter reads it in place of crb
-    const long long par = vgd_hlp.seq & 1;
+    const long long par = vgd_hlp.seq & 1;  // NOLINT(runtime/int)
     crb_ = DvceArray1D<Real>(vgd_ipc_rbuf + par*vgd_ipc_half, vgd_ipc_cs);
     vgd_nexch += 1.0;
     for (int p = 0; p < np; ++p) {

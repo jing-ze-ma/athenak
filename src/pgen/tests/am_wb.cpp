@@ -163,7 +163,8 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
                   pin->GetBoolean("problem", "alfven_axis");
   if ((br != 0.0 || alf != 0.0) && !(mhd && !cart)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "am_wb: problem/br, alfven need <mhd> on spherical polar or "
+              << std::endl
+              << "am_wb: problem/br, alfven need <mhd> on spherical polar or "
               << "the cubed sphere"
               << std::endl;
     exit(EXIT_FAILURE);
@@ -237,8 +238,9 @@ void ProblemGenerator::AmWb(ParameterInput *pin, const bool restart) {
     // (cs: e_phi = (-y, x, 0)/(r sin theta))
     const Real st = sqrt(st2), th = csm ? atan2(st, rh[2]) : (cart ? 0.0 : x2v(m,j));
     for (int n = 0; n < 3 && alf != 0.0; ++n) {
-      v[n] += alf*AmWbAlf(r, th, ar, wb, ax)*(csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
-                                                         : 0.0) : tb[n]);
+      v[n] += alf*AmWbAlf(r, th, ar, wb, ax)*
+              (csm ? ((n < 2) ? ((n == 0) ? -rh[1] : rh[0])/st
+                              : 0.0) : tb[n]);
     }
     rho *= pow(10.0, drand*(hash(0.0) - 0.5));
     u0(m,IDN,k,j,i) = rho;

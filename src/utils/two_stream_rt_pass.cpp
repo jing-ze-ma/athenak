@@ -1100,8 +1100,9 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   ccol(m,r+1,0,kk,jj) < is + (r+1)*nx1_) n += 1;
             }, nmix);
           if (nmix > 0) {
-            std::cout << "### FATAL ERROR in two_stream_rt: the cut (problem/ck_pcut_bar) "
-                      << "splits a tree of layered columns: " << nmix << " fine "
+            std::cout << "### FATAL ERROR in two_stream_rt: the cut "
+                      << "(problem/ck_pcut_bar) splits a tree of layered columns: "
+                      << nmix << " fine "
                       << "sub-columns have none under a coarse row that takes it below"
                       << std::endl;
             std::exit(EXIT_FAILURE);
@@ -6245,9 +6246,11 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
           u0(m,IM1,k,j,i) += f1*bdt;
           if (md_f) u0(m,IM2,k,j,i) += f2*bdt;
           if (td_f) u0(m,IM3,k,j,i) += f3*bdt;
-          // (cubed sphere: f_a, m_a covariant on the unit tangents, the work g^ab f_a v_b)
+          // (cubed sphere: f_a, m_a covariant on the unit tangents, the work g^ab
+          // f_a v_b)
           const Real cc = cs_uc_ ? cosc_uc_(m,k,j) : 0.0;
-          const Real wk = cs_uc_ ? v1*f1 + (f2*(v2 - cc*v3) + f3*(v3 - cc*v2))/(1.0 - cc*cc)
+          const Real wk = cs_uc_ ? v1*f1 +
+                                   (f2*(v2 - cc*v3) + f3*(v3 - cc*v2))/(1.0 - cc*cc)
                                  : v1*f1 + v2*f2 + v3*f3;
           u0(m,IEN,k,j,i) += wk*bdt;
           if (budg_) {

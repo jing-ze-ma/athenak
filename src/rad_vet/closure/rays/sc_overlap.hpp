@@ -266,7 +266,8 @@ struct ScOvRays {
 
 extern Real g_vgd_tab_alpha;   // the angle of the set in vgd_dir (rays/sc_tables.cpp)
 
-//! the table of this rank's readers, made once per set (ScOvTable); index p: the pass, 0 inward
+//! the table of this rank's readers, made once per set (ScOvTable); index p: the pass,
+//! 0 inward
 struct ScOverlap {
   bool check = false;                     // the light balance's line (verbose >= 2)
   double alpha = -9.0;                    // the set's angle (g_vgd_tab_alpha)

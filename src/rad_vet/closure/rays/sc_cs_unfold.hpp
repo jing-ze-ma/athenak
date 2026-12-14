@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_CS_UNFOLD_HPP_
-#define RAD_VET_RAYS_SC_CS_UNFOLD_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_CS_UNFOLD_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_CS_UNFOLD_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -177,4 +177,4 @@ int ScCsFoot(const Real x[3], const int nc, const Real h, const NB &nb, int qc[4
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAYS_SC_CS_UNFOLD_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_CS_UNFOLD_HPP_

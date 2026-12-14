@@ -6,6 +6,11 @@
 //! \file star_vet_mlt.cpp
 //! \brief star_vet (piece): the frozen, ramped or adaptive MLT flux and its deposit.
 
+#include <algorithm>
+#include <iostream>
+#include <string>
+#include <vector>
+
 #include "pgen/star_vet.hpp"
 
 namespace star {

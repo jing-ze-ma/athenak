@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_DEFS_HPP_
-#define RAD_VET_RAD_VET_DEFS_HPP_
+#ifndef RAD_VET_PARAMS_RAD_VET_DEFS_HPP_
+#define RAD_VET_PARAMS_RAD_VET_DEFS_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -18,7 +18,7 @@
 #include <map>
 #include <memory>
 #include <string>
-#include <future>
+#include <future>  // NOLINT(build/c++11)
 #include <iostream>
 #include <thread>  // NOLINT(build/c++11)
 #include <vector>
@@ -437,4 +437,4 @@ void VetCsSeamGeom(const int q, const int n, Real &dth, Real &angm, Real &sfoot,
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAD_VET_DEFS_HPP_
+#endif  // RAD_VET_PARAMS_RAD_VET_DEFS_HPP_

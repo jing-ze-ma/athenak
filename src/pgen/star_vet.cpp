@@ -60,6 +60,12 @@
 //! CUDA-safe: no lambdas inside kernels, no host reads of device Views (the fine column
 //! is built on the host and copied), no class members inside kernels.
 
+#include <algorithm>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <vector>
+
 #include "pgen/star_vet.hpp"
 
 

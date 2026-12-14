@@ -1040,6 +1040,7 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
   vgd_ipc_half = half;
   vgd_ipc_roff.assign(np + 1, 0);
   for (int p = 0; p < np; ++p) {
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_roff[p + 1] = vgd_ipc_roff[p] + static_cast<long long>(cap.empty() ? cs
                                                                                : cap[p]);
   }
@@ -1049,15 +1050,18 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
         != VETG(Success)) {ok = 0;}
 #if defined(KOKKOS_ENABLE_HIP)
     if (ok && hipExtMallocWithFlags(reinterpret_cast<void **>(&vgd_ipc_sig),
+                                    // NOLINTNEXTLINE(runtime/int)
                                     2*VGD_IPC_NS*sizeof(long long),
                                     hipDeviceMallocUncached) != hipSuccess) {ok = 0;}
 #else
     if (ok && cudaMalloc(reinterpret_cast<void **>(&vgd_ipc_sig),
+                         // NOLINTNEXTLINE(runtime/int)
                          2*VGD_IPC_NS*sizeof(long long)) != cudaSuccess) {ok = 0;}
 #endif
     if (ok && VETG(Malloc)(reinterpret_cast<void **>(&vgd_ipc_err), sizeof(int))
         != VETG(Success)) {ok = 0;}
     if (ok) {
+      // NOLINTNEXTLINE(runtime/int)
       (void)VETG(Memset)(vgd_ipc_sig, 0, 2*VGD_IPC_NS*sizeof(long long));
       (void)VETG(Memset)(vgd_ipc_err, 0, sizeof(int));
       (void)VETG(Memset)(vgd_ipc_rbuf, 0, 2*vgd_ipc_half*sizeof(Real));
@@ -1073,11 +1077,13 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
     VETG(IpcMemHandle_t) hb, hs;
     (void)VETG(IpcGetMemHandle)(&hb, vgd_ipc_rbuf);
     (void)VETG(IpcGetMemHandle)(&hs, vgd_ipc_sig);
+    // NOLINTNEXTLINE(runtime/int)
     struct Info {VETG(IpcMemHandle_t) b, s; long long half, cs, off, cap; int slot;};
     std::vector<Info> mine(np), theirs(np);
     std::vector<MPI_Request> rq(2*np);
     for (int p = 0; p < np; ++p) {
-      mine[p] = Info{hb, hs, static_cast<long long>(vgd_ipc_half),
+      mine[p] = Info{hb, hs, static_cast<long long>(vgd_ipc_half),  // NOLINT(runtime/int)
+                     // NOLINTNEXTLINE(runtime/int)
                      static_cast<long long>(vgd_ipc_cs), vgd_ipc_roff[p],
                      vgd_ipc_roff[p + 1] - vgd_ipc_roff[p], p};
       MPI_Irecv(&theirs[p], sizeof(Info), MPI_BYTE, prk[p], 7010, vgd_comm, &rq[p]);
@@ -1087,11 +1093,16 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
                 &rq[np + p]);
     }
     MPI_Waitall(2*np, rq.data(), MPI_STATUSES_IGNORE);
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_prb = DualArray1D<unsigned long long>("vet_vgd_ipc_prb", std::max(np, 1));
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_psig = DualArray1D<unsigned long long>("vet_vgd_ipc_psig", std::max(np, 1));
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_phalf = DualArray1D<long long>("vet_vgd_ipc_phalf", std::max(np, 1));
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_pcs = DualArray1D<long long>("vet_vgd_ipc_pcs", std::max(np, 1));
     vgd_ipc_pslot = DualArray1D<int>("vet_vgd_ipc_pslot", std::max(np, 1));
+    // NOLINTNEXTLINE(runtime/int)
     vgd_ipc_poff = DualArray1D<long long>("vet_vgd_ipc_poff", std::max(np, 1));
     vgd_ipc_pcap.assign(np, 0);
     vgd_ipc_open.assign(2*np, nullptr);
@@ -1103,7 +1114,9 @@ void RadiationVet::ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half
           != VETG(Success)) {ok = 0;}
       vgd_ipc_open[2*p] = pb;
       vgd_ipc_open[2*p + 1] = ps;
+      // NOLINTNEXTLINE(runtime/int)
       vgd_ipc_prb.h_view(p) = reinterpret_cast<unsigned long long>(pb);
+      // NOLINTNEXTLINE(runtime/int)
       vgd_ipc_psig.h_view(p) = reinterpret_cast<unsigned long long>(ps);
       vgd_ipc_phalf.h_view(p) = theirs[p].half;
       vgd_ipc_pcs.h_view(p) = theirs[p].cs;

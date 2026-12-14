@@ -1208,8 +1208,8 @@ void Conduction::RklConductionUpdate(DvceArray5D<Real> &u0, const EOS_Data &eos,
     // exchange and never overshoots.  The cell on the far side forms the same
     // expression with the roles swapped, up to the along-seam RESAMPLE of the halo, and
     // the two are averaged (ShareSeamFluxes): the exchange is exactly conservative.
-    // (rad_ang_solver = sts needs no sub-step: RKL1 has no line structure, a panel face is
-    // an ordinary open face to it whose two fluxes are averaged the same way.)
+    // (rad_ang_solver = sts needs no sub-step: RKL1 has no line structure, a panel face
+    // is an ordinary open face to it whose two fluxes are averaged the same way.)
     if (anyseam) {
       pbval_tr->InitRecv(1);
       pbval_tr->PackAndSendCC(yy, tr_ycoar, sla_, sua_);

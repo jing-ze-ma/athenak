@@ -95,8 +95,8 @@ void RadiationVet::ScOvHand(const bool inw, const int ig) {
       for (int e = 0; e < ((z_(o) & 1) ? 5 : 1); ++e) {
         int kk, jj;
         int c = ScOvNb(z_(o)/2, k, j, e, kk, jj);
-        // (a ghost cell over a pole: the band's rows run back, its owner's child (ScX1Layer's)
-        // has the other j)
+        // (a ghost cell over a pole: the band's rows run back, its owner's child
+        // (ScX1Layer's) has the other j)
         const int J = lg_.o(m,0) + jj - wb;
         if (pol && c < 4 && (J < 0 || J >= N2)) {c ^= 1;}
         // (a coarser donor: the mean of its 2x2 finer ghost cells, each with its own wall

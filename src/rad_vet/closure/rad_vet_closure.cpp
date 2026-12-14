@@ -21,6 +21,7 @@
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rad_vet_closure.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
@@ -678,8 +679,11 @@ void RadiationVet::ClosureFill() {
       for (int t = 0; t < nfl; ++t) {
         const int n = (t < CLN_C1) ? t : kb + t - CLN_C1;
         const Real f = sum[t]/nv;
-        if (v0 > 0.0) fsc(m,t,k,j,i) = v0*cs(m,n,k,j,i) + (1.0 - v0)*f;
-        else cs(m,n,k,j,i) = f;
+        if (v0 > 0.0) {
+          fsc(m,t,k,j,i) = v0*cs(m,n,k,j,i) + (1.0 - v0)*f;
+        } else {
+          cs(m,n,k,j,i) = f;
+        }
       }
     });
     par_for("cln_fill_mark", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,

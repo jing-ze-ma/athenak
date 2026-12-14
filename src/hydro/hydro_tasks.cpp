@@ -742,8 +742,8 @@ TaskStatus Hydro::RecvU(Driver *pdrive, int stage) {
   TaskStatus tstat = (play != nullptr && play->Pending()) ? TaskStatus::complete
                      : pbval_u->RecvAndUnpackCC(u0, coarse_u0);
   if (tstat == TaskStatus::complete && play != nullptr &&
-      !play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1, use_etotgrav ? &phicc0 : nullptr,
-                    0, -1, true, IM1, stage <= 0)) {
+      !play->FillCC(u0, nullptr, (nhydro > 4) ? IEN : -1,
+                    use_etotgrav ? &phicc0 : nullptr, 0, -1, true, IM1, stage <= 0)) {
     return TaskStatus::incomplete;
   }
   // a ghost refresh; the next ConToPrim takes the split_bval_fast snapshot

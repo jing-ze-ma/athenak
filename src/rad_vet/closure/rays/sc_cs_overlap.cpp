@@ -548,7 +548,8 @@ void RadiationVet::ScCsOvTable() {
         const int p = lv - T.fl[q];
         if (p < 0 || p > 1) {continue;}
         const int u = ex[T.fl[q] + 1 - p], ou = B.Off(u);
-        par_for("vet_cs_across", DevExeSpace(), 0, H[u].nc - 1, KOKKOS_LAMBDA(const int c) {
+        par_for("vet_cs_across", DevExeSpace(), 0, H[u].nc - 1,
+                KOKKOS_LAMBDA(const int c) {
           int z, zf, y = B.Across(m, ou + c, u, z);
           int x = (y < 0) ? -1 : (nb + 5*y + z);
           for (int f = 0; f < 4 && br(ou + c,d) > 1; ++f) {
@@ -875,7 +876,8 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
   }
   std::cout << "CLEAN FOOT light per (shell, direction) in | out " << wd[0] << " | "
             << wd[1] << "; min I before the guard (all sweeps) " << T.mn
-            << " (" << np << " pairs; of this set's table, " << vgd_ov_n << " tables made)"
+            << " (" << np << " pairs; of this set's table, " << vgd_ov_n
+            << " tables made)"
             << std::endl;
 }
 

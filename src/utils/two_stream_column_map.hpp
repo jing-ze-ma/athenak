@@ -26,6 +26,7 @@
 //! coarser cell's value is shared out by solid angle (Red::ext); a verdict is the largest
 //! (Red::max; TreeMax makes it the whole tree's).  Rows of equal factor copy (bitwise).
 
+#include <iostream>
 #include <vector>
 
 #include "athena.hpp"

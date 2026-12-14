@@ -558,8 +558,8 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
     }
     // Now write data using MPI-IO
     MPI_Status status;
-    int errcode = (collective ? MPI_File_write_at_all : MPI_File_write_at)(fh_, offset, buf,
-                                  cnt, mpitype, &status);
+    int errcode = (collective ? MPI_File_write_at_all : MPI_File_write_at)(
+                                  fh_, offset, buf, cnt, mpitype, &status);
     if (errcode != MPI_SUCCESS) {
       char msg[MPI_MAX_ERROR_STRING];
       int resultlen;

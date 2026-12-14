@@ -8,6 +8,7 @@
 //! the module's arrays.
 
 #include <float.h>
+#include <utility>
 
 #include <algorithm>
 #include <cmath>

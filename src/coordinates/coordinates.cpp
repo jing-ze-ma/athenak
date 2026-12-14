@@ -867,7 +867,8 @@ void Coordinates::GnomonicEquiangleRaiseVel(DvceArray5D<Real> &u0,
     auto lvol_ = volume;
     Real lde_ = 0.0;
     Kokkos::parallel_reduce("cs_raisev", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
-                            DevExeSpace(), {0, kl, jl, il}, {nmb1 + 1, ku + 1, ju + 1, iu + 1}),
+                            DevExeSpace(), {0, kl, jl, il},
+                            {nmb1 + 1, ku + 1, ju + 1, iu + 1}),
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &sde) {
       const bool lact = (i >= lis && i <= lie && j >= ljs && j <= lje && k >= lks &&
                          k <= lke);

@@ -550,8 +550,7 @@ MeshBlockTree* MeshBlockTree::FindNeighborGlobal(LogicalLocation lloc, int ox1, 
           if (pn.swap_ax) {
             da = ox3;
             db = 0;
-          }
-          else {
+          } else {
             da = 0;
             db = ox3;
           }

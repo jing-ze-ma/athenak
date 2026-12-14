@@ -260,7 +260,8 @@ void RadiationVet::WriteBack() {
   const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
   fref_lvl_meas = fref_lvl_meas || lvl;
   const bool lph = fref_lvl_phi;   // (lvs: SteadyStart's first wb_level reference)
-  const bool lvs = (lph || fref_lvl) && cln_insteady;   // (every wb_level run: fr 1 for a measure)
+  // (every wb_level run: fr 1 for a measure)
+  const bool lvs = (lph || fref_lvl) && cln_insteady;
   auto lf = fref_lvl_f;
   const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
@@ -300,8 +301,9 @@ void RadiationVet::WriteBack() {
   // PDIVV (A), floor_from_ekin: the kinetic energy pays the gas raise after E
   // (EkinFloorPay, as the inversion); its momentum change ekd to the FLOORMOM ledger
   const bool ekp = eos.ekin_heat && feedback && !x.vzero;
-  auto ekd = ekp ? ScratchView<DvceArray5D<Real>>("cln_ekdp", nmb1 + 1, 3, u0.extent_int(2),
-                   u0.extent_int(3), u0.extent_int(4)) : DvceArray5D<Real>();
+  auto ekd = ekp ? ScratchView<DvceArray5D<Real>>("cln_ekdp", nmb1 + 1, 3,
+                   u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
+                 : DvceArray5D<Real>();
   if (ekp) Kokkos::deep_copy(DevExeSpace(), ekd, 0.0);
   const bool esph = pmy_pack->pmesh->use_spherical_polar, ecub = x.cub;
   const int en1 = indcs.nx1, en2 = indcs.nx2, en3 = indcs.nx3;
@@ -449,8 +451,8 @@ void RadiationVet::WriteBack() {
         const Real sp = x.w(m,CLW_EP,k,j,i);
         const Real lb = x.h*x.c*x.op(m,VET_OP_E,k,j,i);
         if (!prb) {
-          // (the gas starts from eint + the kick's heat wk - kg = dm.dm/(2 rho), which the
-          // books below give it: eint ends at e(rho, T) of this root)
+          // (the gas starts from eint + the kick's heat wk - kg = dm.dm/(2 rho), which
+          // the books below give it: eint ends at e(rho, T) of this root)
           const Real d = uh(m,IDN,k,j,i), e0 = x.w(m,CLW_EI,k,j,i) + wk - kg;
           const Real c4 = x.h*x.c*x.op(m,VET_OP_P,k,j,i)*x.w(m,CLW_GM,k,j,i)*arad_;
           auto fx = [&](const Real tt, Real &df) {
@@ -480,7 +482,8 @@ void RadiationVet::WriteBack() {
         } else {
           Real ei, p, chi_rho, chi_t, cv;
           eos.ThermoAt(uh(m,IDN,k,j,i), fmax(t, tgf), ei, p, chi_rho, chi_t, cv);
-          eg = ei - x.w(m,CLW_EI,k,j,i) - (wk - kg);   // (the probe as the root: heat kept)
+          // (the probe as the root: heat kept)
+          eg = ei - x.w(m,CLW_EI,k,j,i) - (wk - kg);
         }
         // the work the row took (and q X) but the gas's kinetic energy did not receive
         // goes to E whole, eint the heating only

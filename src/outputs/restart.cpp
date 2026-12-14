@@ -10,8 +10,8 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
-#include <condition_variable>
+#include <chrono>  // NOLINT(build/c++11)
+#include <condition_variable>  // NOLINT(build/c++11)
 #include <cstdint>
 #include <cstdio>      // fwrite(), fclose(), fopen(), fnprintf(), snprintf()
 #include <cstdlib>
@@ -19,10 +19,10 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
-#include <mutex>
+#include <mutex>  // NOLINT(build/c++11)
 #include <sstream>
 #include <string>
-#include <thread>
+#include <thread>  // NOLINT(build/c++11)
 #include <type_traits>
 #include <utility> // make_pair
 #include <vector>
@@ -1532,8 +1532,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   };
   // a group of n slabs (a(m, n, k, j, i)): with independent I/O a MeshBlock's slabs are
   // contiguous in memory and in its record, so they go out in one write per MeshBlock (in
-  // pieces of at most 1 GiB: ROMIO fails a single request of 2^31 bytes); same bytes as the
-  // slab by slab loop
+  // pieces of at most 1 GiB: ROMIO fails a single request of 2^31 bytes); same bytes as
+  // the slab by slab loop
   using PackFn = std::function<void(DvceArray5D<Real> &, int, int)>;
   // (bx: the time2 record's boxes alone, t2bx at offsets t2o, gathered on the host)
   std::vector<Real> gb;

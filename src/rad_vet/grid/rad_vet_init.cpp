@@ -636,8 +636,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
 
 //----------------------------------------------------------------------------------------
 //! \fn int64_t RadiationVet::MemArenaBuildNeed
-//! \brief the most build scratch RayFaceSums asks MemArenaBuild for: the gl rays' direction
-//! chunks (cln_gd_ch) or the r face fluxes (cln_gd_rf)
+//! \brief the most build scratch RayFaceSums asks MemArenaBuild for: the gl rays'
+//! direction chunks (cln_gd_ch) or the r face fluxes (cln_gd_rf)
 
 int64_t RadiationVet::MemArenaBuildNeed() const {
   const Mesh *pm = pmy_pack->pmesh;

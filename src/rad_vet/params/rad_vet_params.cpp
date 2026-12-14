@@ -148,8 +148,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
-    // advect_face (default hydro, USER 12-13): the normal velocity that carries E through a
-    // face: hydro the mass flux's (FaceSlip); mean the two cells'.  Without <hydro> or
+    // advect_face (default hydro, USER 12-13): the normal velocity that carries E through
+    // a face: hydro the mass flux's (FaceSlip); mean the two cells'.  Without <hydro> or
     // <mhd> there is no gas velocity: mean
     {
       const bool gas = (pmy_pack->phydro != nullptr || pmy_pack->pmhd != nullptr);
@@ -176,11 +176,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
     }
     // advect_pressure (default cross): the P v part of the advective face flux.  cross
-    // (FaceCross): each side's share of HrPi's face stress (depth and thin shares, cs S/A,
-    // seams, levers) times the other cell's velocity, at the share g its row hands the
-    // gas, so with the gas's force v.grad P = div(P v) - P div v closes per cell on the
-    // cell's own P (an opaque cold clump beside 500x E does not pay its neighbours' P dV
-    // work out of its eint); mean (legacy, A/B only): (D E v) of the two cells, a cell
+    // (FaceCross): each side's share of HrPi's face stress (depth and thin shares, cs
+    // S/A, seams, levers) times the other cell's velocity, at the share g its row hands
+    // the gas, so with the gas's force v.grad P = div(P v) - P div v closes per cell on
+    // the cell's own P (an opaque cold clump beside 500x E does not pay its neighbours' P
+    // dV work out of its eint); mean (legacy, A/B only): (D E v) of the two cells, a cell
     // pays half its neighbour's P times their velocity jump
     {
       const std::string ap = pin->GetOrAddString("rad_vet","advect_pressure","cross");
@@ -256,9 +256,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       cln_dbgrej = pin->GetInteger("rad_vet","dbg_reject");
       cln_dbgrej_at = pin->GetOrAddInteger("rad_vet","dbg_reject_at", 2);
     }
-    // dbg_cone_state C (read when named): in cycle C (each stage, each attempt) the stored
-    // state's first active cell of rank 0 gets F_3 = 2 c E before FluxConeState, so its
-    // cut and the cut's L_z booking are exercised where the floors leave no cut
+    // dbg_cone_state C (read when named): in cycle C (each stage, each attempt) the
+    // stored state's first active cell of rank 0 gets F_3 = 2 c E before FluxConeState,
+    // so its cut and the cut's L_z booking are exercised where the floors leave no cut
     if (pin->DoesParameterExist("rad_vet","dbg_cone_state")) {
       cln_dbgcone = pin->GetInteger("rad_vet","dbg_cone_state");
     }

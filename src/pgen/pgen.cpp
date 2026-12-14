@@ -1973,7 +1973,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     // independent I/O: a MeshBlock's tail slabs are contiguous in its record, so they
     // are read ahead, up to 1 GiB per rank at a time (ROMIO fails a single request of
     // 2^31 bytes), with one read per MeshBlock
-    // (one slab per MeshBlock from the start: a read-ahead of k = 1 slab keeps this shape)
+    // (one slab per MeshBlock from the start: a read-ahead of k = 1 slab keeps
+    // this shape)
     HostArray5D<Real> rab("rst-tail-ahead", nmb, 1, nout3, nout2, nout1);
     const IOWrapperSizeT slab = nout1*nout2*nout3*sizeof(Real);
     IOWrapperSizeT rab0 = 0, rab1 = 0;   // the file range (of MeshBlock 0) rab holds
@@ -2266,8 +2267,8 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     }
     // the rad_vet applied face fluxes (kVetFaxRstMagic), last of the record
     if (nfax_file == 0 && pradvet != nullptr && global_variable::my_rank == 0) {
-      std::cout << "NOTE <rad_vet> restart: no time2_face_fct face fluxes in the file; the "
-                << "first stage takes the stage-start face F" << std::endl;
+      std::cout << "NOTE <rad_vet> restart: no time2_face_fct face fluxes in the file; "
+                << "the first stage takes the stage-start face F" << std::endl;
     }
     if (nfax_file > 0) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)

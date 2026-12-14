@@ -314,11 +314,11 @@ inline void AthFor(const std::string &name, const Policy &policy, const F &body)
     Kokkos::parallel_for(name, policy, body);
   }
 }
-// AthReduce(name, policy, body, reducers...): parallel_reduce with the same rule (h200-1120:
-// a body of 512 B .. 32 kB otherwise takes Kokkos' constant-memory launch, whose
-// cudaEventSynchronize on the previous such kernel is a host sync per launch).  The kernel
-// changes, so its block size may: only for reductions exact in any order (Max / Min /
-// whole-number counts)
+// AthReduce(name, policy, body, reducers...): parallel_reduce with the same rule
+// (h200-1120: a body of 512 B .. 32 kB otherwise takes Kokkos' constant-memory launch,
+// whose cudaEventSynchronize on the previous such kernel is a host sync per launch).  The
+// kernel changes, so its block size may: only for reductions exact in any order (Max /
+// Min / whole-number counts)
 template <typename F>
 struct AthRedBody {
   const F *f;

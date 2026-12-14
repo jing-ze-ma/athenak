@@ -185,12 +185,12 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceSlip
 //! \brief advect_face = hydro, called by the gas's update with the fluxes that move the
-//! mass: s = F_rho/rho_f - n.(the cells' mean v) of hydro stage `stage` (its w0; rho_f the
-//! donor's face density, Hydro::rhof), into cln_slip for the next implicit solve.  sdirk2:
-//! s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and g then
-//! add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes the sum of the
-//! integrator's stages itself.  Cubed sphere: the cells' v is Cartesian and exchanged as
-//! the advective coefficients are (the hydro's seam ghosts are interpolated); a seam
+//! mass: s = F_rho/rho_f - n.(the cells' mean v) of hydro stage `stage` (its w0; rho_f
+//! the donor's face density, Hydro::rhof), into cln_slip for the next implicit solve.
+//! sdirk2: s1 in stage 1 and (s2/2 - (1/2 - g) s1)/g in stage 2, whose weights 1 - g and
+//! g then add up to the Heun step's (s1 + s2)/2; a backward-Euler step takes the sum of
+//! the integrator's stages itself.  Cubed sphere: the cells' v is Cartesian and exchanged
+//! as the advective coefficients are (the hydro's seam ghosts are interpolated); a seam
 //! face's rho_f is the two panels' mean (CsFaceTie), as its flux is without the shared
 //! seam flux (two solves, RecvFlux)
 
@@ -212,8 +212,8 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
     for (int s = 0; s < pdrive->nexp_stages; ++s) {
       for (int q = 0; q < 4; ++q) {
         if (s > 0) w1[q] += pdrive->delta[s]*w0[q];
-        w0[q] = pdrive->gam0[s]*w0[q] + pdrive->gam1[s]*w1[q] + ((q == s) ? pdrive->beta[s]
-                                                                          : 0.0);
+        w0[q] = pdrive->gam0[s]*w0[q] + pdrive->gam1[s]*w1[q] +
+                ((q == s) ? pdrive->beta[s] : 0.0);
       }
     }
     c2 = w0[stage-1];
@@ -224,8 +224,9 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   if (cub && !cln_init) InitArrays();   // (its basis, before the first solve)
   auto gn = cln_gn;
-  // the cells' v_1 across a layer interface, and on the cubed sphere all of v (Cartesian),
-  // from the ghosts the solve's velocities have: w0's there are those of m over rho
+  // the cells' v_1 across a layer interface, and on the cubed sphere all of v
+  // (Cartesian), from the ghosts the solve's velocities have: w0's there are those of m
+  // over rho
   const bool lay = pmy_pack->pmesh->layered && !cub;
   const int n3 = s_.extent_int(2), n2 = s_.extent_int(3), n1 = s_.extent_int(4);
   DvceArray5D<Real> vc;
@@ -280,11 +281,11 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn DvceArray5D<Real> RadiationVet::PdvFaces
-//! \brief pdv_implicit: the gas pressure face flux P = p_f v_f of every inner face (m, dir,
-//! k, j, i), p_f and v_f the two cells' means (FaceMeanL), p in q's slot 0 (with ghosts);
-//! v: hyd, q's slots 1-3 (the face frame); else the iterate's c beta (CLW_BT).  0 on
-//! physical boundary faces (the hydro's flux keeps their P: its books unchanged); one
-//! value per face (the cubed sphere's tie, the layers' coarse faces)
+//! \brief pdv_implicit: the gas pressure face flux P = p_f v_f of every inner face (m,
+//! dir, k, j, i), p_f and v_f the two cells' means (FaceMeanL), p in q's slot 0 (with
+//! ghosts); v: hyd, q's slots 1-3 (the face frame); else the iterate's c beta (CLW_BT).
+//! 0 on physical boundary faces (the hydro's flux keeps their P: its books unchanged);
+//! one value per face (the cubed sphere's tie, the layers' coarse faces)
 
 DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool hyd) {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -309,7 +310,8 @@ DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool 
       const Real gl = (d == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
                                  FaceMeanL(x.x1f, x.x1w && d == 0, m, i);
       pf(m,d,k,j,i) = IsBoundaryFace(x, d, m, k, j, i) ? 0.0 :
-          (gl*q(m,0,k-dk,j-dj,i-di) + (1.0 - gl)*q(m,0,k,j,i))*(gl*v[0] + (1.0 - gl)*v[1]);
+          (gl*q(m,0,k-dk,j-dj,i-di) + (1.0 - gl)*q(m,0,k,j,i))*
+          (gl*v[0] + (1.0 - gl)*v[1]);
     });
   }
   if (x.cub) CsFaceTie(1, 0, 0, 0, pf, true);
@@ -319,8 +321,8 @@ DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool 
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PdvHydro
-//! \brief pdv_implicit, after the hydro's stage update: its energy gets back beta dt div P
-//! of its own flux state (w0), so the explicit stages leave the pressure work to the
+//! \brief pdv_implicit, after the hydro's stage update: its energy gets back beta dt div
+//! P of its own flux state (w0), so the explicit stages leave the pressure work to the
 //! stage solves (uflx keeps the full flux, as the diagnostics read it)
 
 void RadiationVet::PdvHydro(Driver *pdrive, const int stage) {

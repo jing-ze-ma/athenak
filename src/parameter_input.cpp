@@ -44,6 +44,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -939,8 +940,8 @@ bool ParameterInput::SameValue(std::string a, std::string b) {
 //! \fn void ParameterInput::PrintNonDefault()
 //  \brief the resolved scheme (rank 0, at start-up, runs with <rad_vet>): every
 //  <rad_vet>, <hydro>, <mhd>, <time>, <mesh> key read with a default (GetOrAdd*)
-//  whose value differs from it (on a restart the default of a file without the key), and where the
-//  value came from.
+//  whose value differs from it (on a restart the default of a file without the key), and
+//  where the value came from.
 
 void ParameterInput::PrintNonDefault() {
   if (global_variable::my_rank != 0 || !DoesBlockExist("rad_vet")) return;

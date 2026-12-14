@@ -9,11 +9,12 @@
 //! \brief the grey two-moment (M1 / VET) radiation module <rad_vet>: the RadiationVet
 //! class, its constants (array slots, key enums) and small inline helpers.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
-#include <future>
+#include <future>  // NOLINT(build/c++11)
 #include <iostream>
 #include <limits>
 #include <map>
@@ -392,7 +393,8 @@ class RadiationVet {
   // stage-start E raised to th E^n from the gas (OldVector); cells the gas did not cover
   Real t2_spos_n = 0.0, t2_spos_un = 0.0;
   void Time2FaceFct(int stage, Real c1, Real c2);
-  void Time2StagePos();   // the stage-2 start's local pairs (theta): positive by construction
+  // the stage-2 start's local pairs (theta): positive by construction
+  void Time2StagePos();
   Real t2_spl_n = 0.0, t2_spl_left = 0.0;   // cells with theta < 1, cells still below
   bool am_vec = false;             // <hydro>/am_vector: the vector form
   DvceArray4D<Real> amk1;         // spin slope (FSAL)
@@ -1389,19 +1391,23 @@ class RadiationVet {
   bool vgd_ipc_on = false;
   int vgd_ipc_state = 0;        // 0 not built, 1 on, -1 not possible (MPI path)
   Real *vgd_ipc_rbuf = nullptr;
-  long long *vgd_ipc_sig = nullptr;
+  long long *vgd_ipc_sig = nullptr;  // NOLINT(runtime/int)
   int *vgd_ipc_err = nullptr;
   size_t vgd_ipc_cs = 0, vgd_ipc_half = 0;
-  long long vgd_ipc_seq = 0;
-  DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;
-  DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;
+  long long vgd_ipc_seq = 0;  // NOLINT(runtime/int)
+  DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;  // NOLINT(runtime/int)
+  DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;  // NOLINT(runtime/int)
+  // NOLINTNEXTLINE(runtime/int)
   DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
+  // NOLINTNEXTLINE(runtime/int)
   std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
+  // NOLINTNEXTLINE(runtime/int)
   std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
   double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
   // regions start small: a list that does not fit goes over MPI for that pair, and the
   // next ScIpcCheck regrows them collectively
   bool vgd_ipc_grow = false;
+  // NOLINTNEXTLINE(runtime/int)
   std::vector<long long> vgd_ipc_rneed;   // largest kept receive per partner
   std::vector<size_t> vgd_ipc_dcap;      // the dense bound per partner (never above)
   double vgd_ipc_nmpi = 0.0;              // pair exchanges over MPI (report)
@@ -1420,7 +1426,7 @@ class RadiationVet {
     // the begin; done: the scatter ran; cnt: teams done packing
     bool now = false, done = false;
     Kokkos::View<int, DevMemSpace> cnt;
-    long long seq = 0;
+    long long seq = 0;  // NOLINT(runtime/int)
     int ex = -1, px = 0, i = -1;
     std::array<std::vector<int64_t>, 2> *gwa = nullptr;
     ScRag a;
@@ -1486,7 +1492,8 @@ class RadiationVet {
   Real RotAlignDt(const Real time, const Real dt);
   void ScTables(const Real alpha);
   void ScHalfSum();
-  void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h, const bool odd);
+  void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h,
+                   const bool odd);
   void ScHalfSumSet();   // vgd_hin of the current set (a rotating set: at each switch)
   // host part of the tables in persistent pinned buffers; the next rotation's tables
   // prefetched (host thread + upload into a second device set on vgd_tex)

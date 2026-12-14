@@ -19,6 +19,7 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -192,7 +193,9 @@ void Mesh::LayerSetup(ParameterInput *pin) {
       LayFatal("layer_rows and layer_f1 exclude each other");
     }
     std::vector<int> k;
-    for (auto &t : LaySplit(pin->GetString("mesh", "layer_rows"))) k.push_back(std::stoi(t));
+    for (auto &t : LaySplit(pin->GetString("mesh", "layer_rows"))) {
+      k.push_back(std::stoi(t));
+    }
     int nk = 0;
     for (int v : k) nk += v;
     if (k.size() != f.size() || *std::min_element(k.begin(), k.end()) < 1 ||
@@ -521,16 +524,17 @@ void LayerBV::IpcInit(Kind kind, int nvx) {
         VETG(Success)) ok = 0;
 #if defined(KOKKOS_ENABLE_HIP)
     if (ok && hipExtMallocWithFlags(reinterpret_cast<void **>(&p.isg),
-                                    VGD_IPC_NS*sizeof(long long),
+                                    VGD_IPC_NS*sizeof(long long),  // NOLINT(runtime/int)
                                     hipDeviceMallocUncached) != hipSuccess) ok = 0;
 #else
     if (ok && cudaMalloc(reinterpret_cast<void **>(&p.isg),
+                         // NOLINTNEXTLINE(runtime/int)
                          VGD_IPC_NS*sizeof(long long)) != cudaSuccess) ok = 0;
 #endif
     if (ok && VETG(Malloc)(reinterpret_cast<void **>(&p.ier), sizeof(int)) !=
         VETG(Success)) ok = 0;
     if (ok) {
-      (void)VETG(Memset)(p.isg, 0, VGD_IPC_NS*sizeof(long long));
+      (void)VETG(Memset)(p.isg, 0, VGD_IPC_NS*sizeof(long long));  // NOLINT(runtime/int)
       (void)VETG(Memset)(p.ier, 0, sizeof(int));
       (void)VETG(DeviceSynchronize)();
     }
@@ -553,8 +557,9 @@ void LayerBV::IpcInit(Kind kind, int nvx) {
                 &rq[np + k]);
     }
     MPI_Waitall(2*np, rq.data(), MPI_STATUSES_IGNORE);
+    // NOLINTNEXTLINE(runtime/int)
     p.pbuf = DvceArray1D<unsigned long long>("lay_pbuf", 2*np);   // (both parities)
-    p.psig = DvceArray1D<unsigned long long>("lay_psig", np);
+    p.psig = DvceArray1D<unsigned long long>("lay_psig", np);  // NOLINT(runtime/int)
     p.pslt = DvceArray1D<int>("lay_pslt", np);
     auto hb_ = Kokkos::create_mirror_view(p.pbuf);
     auto hs_ = Kokkos::create_mirror_view(p.psig);
@@ -566,10 +571,11 @@ void LayerBV::IpcInit(Kind kind, int nvx) {
           VETG(Success)) ok = 0;
       if (VETG(IpcOpenMemHandle)(&s, theirs[k].s, VETG(IpcMemLazyEnablePeerAccess)) !=
           VETG(Success)) ok = 0;
-      hb_(2*k) = reinterpret_cast<unsigned long long>(b);
+      hb_(2*k) = reinterpret_cast<unsigned long long>(b);  // NOLINT(runtime/int)
+      // NOLINTNEXTLINE(runtime/int)
       hb_(2*k + 1) = reinterpret_cast<unsigned long long>(static_cast<Real *>(b) +
                                                           theirs[k].hx);
-      hs_(k) = reinterpret_cast<unsigned long long>(s);
+      hs_(k) = reinterpret_cast<unsigned long long>(s);  // NOLINT(runtime/int)
       hl_(k) = theirs[k].slot;
       const int q = iq[k];
       for (int e = 0; e < p.scnt[q]; ++e) {
@@ -867,11 +873,11 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
   const bool ipc = post && remote && p.ipc == 1 && nv <= p.nvx;
   const Real *rbp = rb.data();
   if (ipc) {
-    const long long sq = ++p.seq, par = sq & 1;
+    const long long sq = ++p.seq, par = sq & 1;  // NOLINT(runtime/int)
     auto pb = p.pbuf, ps = p.psig;
     auto sl = p.pslt, es = p.eps, eo = p.epo;
     const int npi = p.npi;
-    long long *sg = p.isg;
+    long long *sg = p.isg;  // NOLINT(runtime/int)
     int *er = p.ier;
     if (p.ns > 0) {
       par_for("lay_put", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
@@ -1132,7 +1138,8 @@ bool LayerBV::FillCC(const DvceArray5D<Real> &u, const DvceFaceFld4D<Real> *b, i
       return ((fr - c)/(fr - fl))*bl + ((c - fl)/(fr - fl))*br;
     };
     if (hb && csg) {
-      e -= CsEmagFace(cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i), bb.x1f(m,k,j,i+1)),
+      e -= CsEmagFace(cw(x1f(m,i), x1f(m,i+1), x1v(m,i), bb.x1f(m,k,j,i),
+                         bb.x1f(m,k,j,i+1)),
                      0.5*(bb.x2f(m,k,j,i) + bb.x2f(m,k,j+1,i)),
                      0.5*(bb.x3f(m,k,j,i) + bb.x3f(m,k+1,j,i)), cosc(m,k,j), sinc(m,k,j));
     } else if (hb && spg) {
@@ -1308,10 +1315,10 @@ bool LayerBV::FixEMF(const DvceEdgeFld4D<Real> &e, const bool wait) {
 //! (rank 3; the free mode: the interior x2 face's x3 variation = the mean of the
 //! parent's x2 faces'),
 //! so every ghost cell is divergence-free.  Spherical polar, cubed sphere: the coarse
-//! side's means are area-weighted; the fine side solves 3. in A B (own areas; a child outside
-//! the arrays takes the nearest cell's area, it is not written), each parent face's
-//! children summing to the coarse face's A B (one child takes the rest, one outside
-//! the arrays if any, so the fine block's own interface faces are kept):
+//! side's means are area-weighted; the fine side solves 3. in A B (own areas; a child
+//! outside the arrays takes the nearest cell's area, it is not written), each parent
+//! face's children summing to the coarse face's A B (one child takes the rest, one
+//! outside the arrays if any, so the fine block's own interface faces are kept):
 //! sum A B = 0 in every written ghost cell.
 
 bool LayerBV::FillFC(const DvceFaceFld4D<Real> &b, const bool wait) {

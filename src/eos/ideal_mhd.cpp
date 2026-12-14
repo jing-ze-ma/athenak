@@ -44,7 +44,8 @@ void IdealMHD::ConsToPrim(DvceArray5D<Real> &cons, const DvceFaceFld4D<Real> &b,
   // cubed sphere AND a stretched radial grid: the one case where the plain face
   // average is not the field at the cell centre.  See CellCenteredRadialFld.
   const bool cs_str_x1_ = pmy_pack->pmesh->use_cubed_sphere;
-  auto &ccl_ = pmy_pack->pcoord->cos_cell;   // (the Alfven floor's |B|^2 on it)   // x1v is the centroid
+  // (the Alfven floor's |B|^2 on it)   // x1v is the centroid
+  auto &ccl_ = pmy_pack->pcoord->cos_cell;
   // ghosts behind a REFLECTING radial wall take mirror-consistent radial weights; see
   // CellCenteredRadialFldWall
   auto &wbc_ = pmy_pack->pmb->mb_bcs;

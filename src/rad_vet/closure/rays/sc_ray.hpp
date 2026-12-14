@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_RAY_HPP_
-#define RAD_VET_RAYS_SC_RAY_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_RAY_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_RAY_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -367,4 +367,4 @@ int ScMirRow(const int g, const bool hi, const int w, const int nx2) {
   return (hi == ((g/nx2) % 2 == 0)) ? (w + nx2 - 1 - p) : (w + p);
 }
 
-#endif  // RAD_VET_RAYS_SC_RAY_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_RAY_HPP_

@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_
-#define RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_
+#ifndef RAD_VET_IO_RAD_VET_DTRETRY_VISIT_HPP_
+#define RAD_VET_IO_RAD_VET_DTRETRY_VISIT_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -726,7 +726,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   pbval_u : MeshBoundaryValuesCC *
 //   id : RadiationVetTaskIDs
 //   cln_gdx : const SolveArgs *
-//   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter, kept monotonic)
+//   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter,
+//              kept monotonic)
 //   cln_dbginf : int (one-shot test injection, kept)
 //   cln_dbgrej : int (one-shot test injection, kept)
 //   cln_dbgcone : int (test injection, kept)
@@ -758,7 +759,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_esid : int (stamp id, kept monotonic)
 //   vgd_csmw_h : std::vector<uint32_t> (mark exchange scratch, written before read)
 //   vgd_csmw_r : std::vector<uint32_t> (mark exchange scratch, written before read)
-//   vgd_csmb : Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace>[2] (read-mask cache, rebuilt on reuse)
+//   vgd_csmb : Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace>[2]
+//              (read-mask cache, rebuilt on reuse)
 //   vgd_ipc_state : int (protocol counter, kept monotonic)
 //   vgd_ipc_rbuf : Real *
 //   vgd_ipc_sig : long long *
@@ -798,4 +800,4 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)
 //   pmy_pack : MeshBlockPack *
 
-#endif  // RAD_VET_RAD_VET_DTRETRY_VISIT_HPP_
+#endif  // RAD_VET_IO_RAD_VET_DTRETRY_VISIT_HPP_

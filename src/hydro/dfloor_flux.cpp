@@ -55,11 +55,12 @@ int NFluid(const mhd::MHD &h) {return h.nmhd;}
 //! sides of the face hold the same t: exact.
 //! A hydro face (of: no field stresses) scales all its fluxes but the normal momentum by
 //! t, and the normal momentum loses (1 - t) F_rho u_f, u_f = F_rho/rho_d the face's
-//! normal speed (cubed sphere: s u_f + c IM_t/F_rho): continuous into the closed face (its
-//! pressure).  KNOWN LIMIT (MHD, not of): the closed face's zeroing also drops the Maxwell
-//! stress -B_n B_t in F_t and the Poynting flux in F_E, which are not mass-carried, while
-//! the EMF keeps inducing: |B|^2/2 then changes with no energy flux and eint absorbs it
-//! (E stays conserved); splitting them off needs the face field (non-production).
+//! normal speed (cubed sphere: s u_f + c IM_t/F_rho): continuous into the closed face
+//! (its pressure).  KNOWN LIMIT (MHD, not of): the closed face's zeroing also drops the
+//! Maxwell stress -B_n B_t in F_t and the Poynting flux in F_E, which are not
+//! mass-carried, while the EMF keeps inducing: |B|^2/2 then changes with no energy flux
+//! and eint absorbs it (E stays conserved); splitting them off needs the face field
+//! (non-production).
 KOKKOS_INLINE_FUNCTION
 void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
              const int i, const Real t, const Real m1, const Real m2, const Real m3,
@@ -293,7 +294,8 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     const int kd = (dr == 3 && up) ? k - 1 : k, jd = (dr == 2 && up) ? j - 1 : j;
     const int id = (dr == 1 && up) ? i - 1 : i;
     const int bit = (dr == 2) ? ((j == js) ? 1 : ((j == je + 1) ? 2 : 0))
-                              : ((dr == 3) ? ((k == ks) ? 4 : ((k == ke + 1) ? 8 : 0)) : 0);
+                              : ((dr == 3) ? ((k == ks) ? 4 : ((k == ke + 1) ? 8 : 0))
+                                 : 0);
     const bool srec = cs && bit != 0 && (sm(m) & bit) &&
                       (((bit & 5) && up) || ((bit & 10) && !up));
     Real v[5];
@@ -310,8 +312,8 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     const Real rd = srec ? r(m,6,k,j,i) : u0_(m,IDN,kd,jd,id);
     v[dr] += sqrt(1.0 - cc*cc)*f(m,IDN,k,j,i)/rd - (v[dr] - cc*v[tp]);
     // a cubed-sphere hydro face (or a seam record's): F_rho = rho_d s u^n (the sweep's
-    // orthonormal normal), the covariant IM_t = F_rho b and IM_n = s (F_rho a + p) + c IM_t:
-    // the mass leaves with the face's normal specific s F_rho/rho_d + c IM_t/F_rho
+    // orthonormal normal), the covariant IM_t = F_rho b and IM_n = s (F_rho a + p) + c
+    // IM_t: the mass leaves with the face's normal specific s F_rho/rho_d + c IM_t/F_rho
     const Real fd = f(m,IDN,k,j,i);
     if (hyd && (cc != 0.0 || srec) && fd != 0.0) {
       v[dr] = sqrt(1.0 - cc*cc)*fd/rd + cc*f(m,tp,k,j,i)/fd;
@@ -588,8 +590,9 @@ void Hydro::VphiCap(const Real w) {
   })[0];
   auto *pr = pmy_pack->pradvet;
   if (pr == nullptr || !pr->cln_lzbook) {
-    std::cout << "### FATAL ERROR: <hydro>/vceil_phi books the capped L_z in rad_vet's L_z "
-              << "ledger (3-D spherical polar or cubed sphere): name vceil_phi = false"
+    std::cout << "### FATAL ERROR: <hydro>/vceil_phi books the capped L_z in rad_vet's "
+              << "L_z ledger (3-D spherical polar or cubed sphere): "
+              << "name vceil_phi = false"
               << std::endl;
     std::exit(EXIT_FAILURE);
   }

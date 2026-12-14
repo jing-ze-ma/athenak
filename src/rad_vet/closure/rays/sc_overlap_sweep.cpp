@@ -324,7 +324,8 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
                     ScOvReader(), vgd_mrt.c, vgd_ov->sw};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
-#if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && defined(KOKKOS_ARCH_HOPPER90)
+#if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
+    defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
 #endif
 #if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)

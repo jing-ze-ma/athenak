@@ -239,8 +239,8 @@ int CkImplStep(Mesh *pm, DvceArray5D<Real> u0, DvceArray3D<int> icut_,
     // residuals (TreeMax), sums and end cells (Gather);  3 the verdicts and the rows (to
     // rows); the Thomas sweeps as Pipes;  4 the fallback or the caps and the apply
     // (TreeMax); then the column's cap / prediction verdict.  One row: stage 0, the whole
-    // body.  On layered rows a column is a tree (a coarse column and its fine sub-columns):
-    // its maxima and verdicts are the whole tree's, the root row counts it.
+    // body.  On layered rows a column is a tree (a coarse column and its fine
+    // sub-columns): its maxima and verdicts are the whole tree's, the root row counts it.
     ColumnMap *cm_ = rt_colmap;
     const bool mr = (cm_ != nullptr);
     const int ntop = mr ? cm_->nrow - 1 : 0;

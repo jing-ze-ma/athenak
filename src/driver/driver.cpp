@@ -15,7 +15,7 @@
 #include <cmath>  // std::isfinite
 #include <cstdlib>  // std::_Exit
 #include <utility>  // std::pair
-#include <chrono>   // sdirk2 wall split
+#include <chrono>  // NOLINT(build/c++11)  sdirk2 wall split
 #include <memory>
 #include <csignal>  // graceful stop: SIGTERM, SIGUSR1
 #include <cstdio>   // std::remove
@@ -617,7 +617,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
                          pmesh->pmb_pack->pradvet != nullptr;
     if (rkg_rad && !prs0->rkg_strang) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/use_rkg_sts with <rad_vet> needs rkg_strang = true "
+                << std::endl
+                << "<mhd>/use_rkg_sts with <rad_vet> needs rkg_strang = true "
                 << "(the Lie split is first order)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
@@ -1313,8 +1314,8 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
 #endif
       if (global_variable::my_rank == 0) {
         std::cout << flu << " floor_pay skip cells (dfloor/vceil, all attempts, "
-                  << "RK-weighted): energy change x vol=" << sk[0] << " mass change x vol="
-                  << sk[1] << std::endl;
+                  << "RK-weighted): energy change x vol=" << sk[0]
+                  << " mass change x vol=" << sk[1] << std::endl;
       }
     }
     if (global_variable::my_rank == 0) {

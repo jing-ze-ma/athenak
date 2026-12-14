@@ -220,7 +220,8 @@ inline int CkRstCollect(Mesh *pm, HostArray5D<Real> &out, CkRstHdr &h, int nmb,
   const int ns = static_cast<int>(ids.size());
   if (ns > kCkRstMaxSlab) {   // was a silent 'return 0' (CK state dropped), AUDITG 12-11
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
-              << "the CK restart block needs " << ns << " slabs, more than kCkRstMaxSlab = "
+              << "the CK restart block needs " << ns
+              << " slabs, more than kCkRstMaxSlab = "
               << kCkRstMaxSlab << std::endl;
     std::exit(EXIT_FAILURE);
   }

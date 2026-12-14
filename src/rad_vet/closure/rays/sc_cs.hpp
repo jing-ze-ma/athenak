@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_CS_HPP_
-#define RAD_VET_RAYS_SC_CS_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_CS_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_CS_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -131,4 +131,4 @@ bool ScCsStencil(const Real x[3], const int p, const int j0, const int k0, const
 
 }  // namespace radvet
 
-#endif  // RAD_VET_RAYS_SC_CS_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_CS_HPP_

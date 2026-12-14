@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAYS_SC_SEGMENT_HPP_
-#define RAD_VET_RAYS_SC_SEGMENT_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_SEGMENT_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_SEGMENT_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -189,4 +189,4 @@ constexpr Real kVetCornerRatio = 4.0;
 KOKKOS_INLINE_FUNCTION
 bool ScInward(const Real mr) {return mr < 1.0e-12;}
 
-#endif  // RAD_VET_RAYS_SC_SEGMENT_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_SEGMENT_HPP_

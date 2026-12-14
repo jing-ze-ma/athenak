@@ -13,7 +13,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -389,7 +391,9 @@ void RadiationVet::FrefLevelPhi(const bool end) {
     std::printf("<rad_vet> wb_level bins: cycle %d, %d bins on Phi [%.6e, %.6e]; out of "
                 "the window (lobe / wb_rmax) %lld cells, gflat %lld cells; empty %lld "
                 "bins, Gamma >= 1 %lld bins\n", pm->ncycle, nb, lo, lo + nb*dp,
+                // NOLINTNEXTLINE(runtime/int)
                 static_cast<long long>(cnt[0]), static_cast<long long>(cnt[1]),
+                // NOLINTNEXTLINE(runtime/int)
                 static_cast<long long>(cnt[2]), static_cast<long long>(cnt[3]));
   }
   for (int n = 0; n < 4; ++n) fref_lvl_cnt[n] = cnt[n];
@@ -623,8 +627,8 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> rotating set: reference force of set %.17g on the background "
                 "(cycle %d, %.0f formal solutions, %.3f s; its equilibrium moved the gas "
-                "energy by %.3e, E by %.3e of their max)\n", key, pm->ncycle, ncall, w, de,
-                dr);
+                "energy by %.3e, E by %.3e of their max)\n", key, pm->ncycle, ncall, w,
+                de, dr);
   }
 }
 

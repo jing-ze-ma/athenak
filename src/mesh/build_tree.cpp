@@ -10,6 +10,7 @@
 #include <cinttypes>
 #include <limits> // numeric_limits<>
 #include <memory> // make_unique<>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -609,7 +610,8 @@ void Mesh::BuildTreeFromRestart(ParameterInput *pin, IOWrapper &resfile,
     }
     if (!same) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mesh>/layer_f, layer_x1, layer_f1, layer_order do not give"
+                << std::endl
+                << "<mesh>/layer_f, layer_x1, layer_f1, layer_order do not give"
                 << " the restart file's MeshBlocks" << std::endl;
       std::exit(EXIT_FAILURE);
     }

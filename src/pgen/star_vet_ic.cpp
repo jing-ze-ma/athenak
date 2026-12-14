@@ -8,6 +8,13 @@
 //! (the thin atmosphere), StarIcEquil (the discrete equilibrium) and the N^2 band of the
 //! seed.
 
+#include <algorithm>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "pgen/star_vet.hpp"
 #include "hydro/hydro_wball.hpp"   // (WbRadRef: the wb_level rr potentials)
 

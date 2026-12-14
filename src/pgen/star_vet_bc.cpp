@@ -6,6 +6,9 @@
 //! \file star_vet_bc.cpp
 //! \brief star_vet (piece): the x1 boundaries -- keys, wall fluxes, ghosts.
 
+#include <iostream>
+#include <string>
+
 #include "pgen/star_vet.hpp"
 
 namespace star {

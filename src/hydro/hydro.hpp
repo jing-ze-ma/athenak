@@ -528,6 +528,7 @@ class Hydro : public WbRecon {
               phi_im1, phi_imh, phi_i, phi_iph, phi_ip1,
               q0_im1, q0_imh, q0_i, q0_iph, q0_ip1, -1.0, -1.0, -1.0);
     }
+
  private:
   MeshBlockPack* pmy_pack;  // ptr to MeshBlockPack containing this Hydro
 };

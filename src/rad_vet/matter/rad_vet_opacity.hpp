@@ -1,5 +1,5 @@
-#ifndef RAD_VET_RAD_VET_OPACITY_HPP_
-#define RAD_VET_RAD_VET_OPACITY_HPP_
+#ifndef RAD_VET_MATTER_RAD_VET_OPACITY_HPP_
+#define RAD_VET_MATTER_RAD_VET_OPACITY_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics and numerical relativity code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
@@ -191,4 +191,4 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
 }
 
 } // namespace radvet
-#endif // RAD_VET_RAD_VET_OPACITY_HPP_
+#endif  // RAD_VET_MATTER_RAD_VET_OPACITY_HPP_

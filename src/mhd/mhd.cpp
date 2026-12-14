@@ -1173,7 +1173,8 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
                                           ind.nx1 + 2*ind.ng);
         Kokkos::realloc(pseamfs->x1f, nmbs, cs_seam_nfs, 1, 1, 1);
         Kokkos::realloc(pseamfs->x3f, nmbs, cs_seam_nfs, 1, 1, 1);
-        if (emf_uct || emf_uct_hlld) {   // the ghost rows' x1 / x3 face stores (SpWrapUct)
+        // the ghost rows' x1 / x3 face stores (SpWrapUct)
+        if (emf_uct || emf_uct_hlld) {
           pbval_us = new MeshBoundaryValuesCC(ppack, pin, false);
           pbval_us->exch_depth = 1;
           pbval_us->InitializeBuffers(6);

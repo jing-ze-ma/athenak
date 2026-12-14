@@ -8,8 +8,12 @@
 //! star_ic_profile table and the discrete balance.
 
 #include <algorithm>
+#include <cstdio>
+#include <iostream>
 #include <limits>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "pgen/star_vet.hpp"
 

@@ -86,7 +86,8 @@ void GnomonicRaiseVelFloors(const Real c, const EOS_Data &eos_, const bool gen_,
   if (keepv_) {
     if (fv > 0.0 && fv < 1.0) {
       etot -= ekin*(1.0/(fv*fv*fv) - 1.0);
-      if (eos_.ekin_heat) {   // (floor_from_ekin: the L_z part p.phi_hat is kept unscaled)
+      // (floor_from_ekin: the L_z part p.phi_hat is kept unscaled)
+      if (eos_.ekin_heat) {
         const Real g = (1.0/fv - 1.0)*(m2*(f2 - c*f3) + m3*(f3 - c*f2))/det;
         m2 += g*f2; m3 += g*f3;
         v2 = (m2 - c*m3)/(d*det); v3 = (m3 - c*m2)/(d*det);

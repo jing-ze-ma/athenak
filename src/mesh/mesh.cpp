@@ -711,7 +711,8 @@ Mesh::Mesh(ParameterInput *pin) :
       for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
         if (mesh_bcs[f] != BoundaryFlag::panel) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                    << std::endl << "use_cubed_sphere needs ix2_bc, ox2_bc, ix3_bc, ox3_bc"
+                    << std::endl
+                    << "use_cubed_sphere needs ix2_bc, ox2_bc, ix3_bc, ox3_bc"
                     << " = panel" << std::endl;
           std::exit(EXIT_FAILURE);
         }

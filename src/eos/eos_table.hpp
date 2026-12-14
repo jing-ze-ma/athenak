@@ -535,8 +535,8 @@ struct EOSTable {
   Real ElectronFractionCgs(const Real rho, const Real t) const {
     Real f, fx, fy;
     // x_e = n_e/n_tot with n_tot COUNTING the electrons (eos_composition.hpp), so it is
-    // below ~0.52 (full H+He ionisation) by construction.  Off the table it is HELD at the
-    // table edge, not continued linearly in the logs (which can pass any bound); the
+    // below ~0.52 (full H+He ionisation) by construction.  Off the table it is HELD at
+    // the table edge, not continued linearly in the logs (which can pass any bound); the
     // resistivity counts those cells (XeOffTable).  AUDITG 12-11.
     const Real x = fmin(fmax(log10(rho), xmin), xmax);
     const Real y = fmin(fmax(log10(t), ymin), ymax);
