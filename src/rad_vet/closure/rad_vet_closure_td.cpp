@@ -590,7 +590,8 @@ RadiationVet::ScIView RadiationVet::HrTdVi() {
 //! \brief before a sweep: I^n (and the stage vector) stored from shell vgd_tdb0 = lowest
 //! block cut - 4 (>= 0) up, on the blocks with shells at or above their cut - 4 (several
 //! x1 levels: the blocks wholly below it hold none, vgd_tdm -1); re-made (kept shells
-//! copied, new ones -1) when the cut moves below the base or a block's, or 8 shells above
+//! copied, new ones -1; with vgd_tdp and vgd_tdo) when the cut moves below the base or
+//! a block's, or 8 shells above
 
 void RadiationVet::HrTdBase() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -613,9 +614,11 @@ void RadiationVet::HrTdBase() {
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
   auto om = vgd_tdm;
-  for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp}) {
+  // closure_one = late: the BDF2 history I^{n-1} (vgd_tdo) too, read in ts's layout by
+  // HrTdBdfVec (a dt_retry or stage-fallback redo after a re-make reads it again)
+  for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
     // SDIRK2 rays: the stage vector only while it is live (HrTdStage1Vec)
-    if (a == &vgd_tdp && !a->is_allocated()) continue;
+    if (a != &vgd_tds && !a->is_allocated()) continue;
     DvceArray5D<Real> nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = *a;
     const bool keep = a->is_allocated();
