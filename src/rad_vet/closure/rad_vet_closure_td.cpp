@@ -289,8 +289,18 @@ bool RadiationVet::HrTdOneReady() const {
 
 bool RadiationVet::HrTdLateReady() const {
   const Mesh *pm = pmy_pack->pmesh;
-  return cln_late && (!ScRotOn() || vgd_tdoa == vgd_alpha) && vgd_tds2 && cln_used1 &&
-         vgd_tdook &&
+  // a rotating set: this step's set (as ScBuild takes it; vgd_alpha is still the last
+  // build's at stage 1 of a switch step)
+  bool rok = true;
+  if (ScRotOn()) {
+    Real key = RotAngle(pm->ncycle);
+    if (vgd_slab == 1) {
+      const Real tp = 2.0*M_PI, b = vsc_rot ? VetRotBeta(RotBlock(pm->ncycle)) : 0.0;
+      key = b - tp*std::floor(b/tp);
+    }
+    rok = (vgd_tda == key && vgd_tdoa == key);
+  }
+  return cln_late && rok && vgd_tds2 && cln_used1 && vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && vgd_tdo.is_allocated() &&
          vgd_tds.is_allocated();
 }
