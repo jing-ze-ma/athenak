@@ -1,0 +1,3 @@
+c4cba2f55bf767e9be66e6c87cb8837f  src_c6c1.tgz
+93591afcd7e808ce9d0179ad8b1b22ea  0001-rad_vet-vet_gd_corner_foot-study-key-sp-read-only-wh.patch
+65f2aed8444a43a45035dba0fbda4fc7  0002-rad_vet-vet_gd_corner_foot-the-full-band-at-a-pole-a.patch

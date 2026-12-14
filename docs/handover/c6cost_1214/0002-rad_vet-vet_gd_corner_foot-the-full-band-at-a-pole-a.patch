@@ -1,0 +1,37 @@
+From 742e48d5302405680ab843916a5e314e3fe9b0da Mon Sep 17 00:00:00 2001
+From: Jing-Ze Ma <jingzema0211@gmail.com>
+Date: Mon, 14 Dec 2026 08:35:25 +0100
+Subject: [PATCH 2/2] rad_vet vet_gd_corner_foot: the full band at a pole also
+ with the corner foot (the corner stencil's near-tangent reads there FATAL'd
+ as clamped, ray_foot ball)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/rad_vet/closure/rays/sc_setup.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/src/rad_vet/closure/rays/sc_setup.cpp b/src/rad_vet/closure/rays/sc_setup.cpp
+index 3471c066e..269c88833 100644
+--- a/src/rad_vet/closure/rays/sc_setup.cpp
++++ b/src/rad_vet/closure/rays/sc_setup.cpp
+@@ -587,7 +587,7 @@ void RadiationVet::ScInit() {
+         }
+       }
+   #endif
+-      if (vgd_gband && !vgd_cfoot) {wneed = nmax;}   // (a pole: donors all around)
++      if (vgd_gband) {wneed = nmax;}   // (at a pole: donors all around)
+       vgd_w = std::min(wneed, nmax);
+       if (pass == 0 && raw_ok && wneed > nmax) {
+         vgd_raw = true;
+@@ -603,7 +603,7 @@ void RadiationVet::ScInit() {
+       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
+       // by the next pass), a table's reads near the poles: every shell at the full band,
+       // the x1 ghosts too
+-      if (vgd_nb1 > 1 || (slb && vet_x1per) || (vgd_gband && !vgd_cfoot)) {
++      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband) {
+         vgd_wsh.assign(c1, vgd_w);
+         vgd_wsi = vgd_wsh;
+         vgd_wso = vgd_wsh;
+-- 
+2.51.0
+
