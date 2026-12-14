@@ -95,8 +95,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
-  // closure_builds (study): 2 the stage-2 closure sweep (default), 1 one build per step
-  // (HrTdOneReady); read without GetOrAdd so the default's restart file is unchanged
+  // closure_builds: 1 one ray build per step (default, USER 12-14), 2 the stage-2
+  // closure sweep (the earlier default; rotating sets take it with either value); read
+  // without GetOrAdd so a restart file keeps the keys it was written with
   if (pin->DoesParameterExist("rad_vet","closure_builds")) {
     cln_builds = pin->GetInteger("rad_vet","closure_builds");
     if (cln_builds != 1 && cln_builds != 2) {
@@ -106,8 +107,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
-  if (pin->DoesParameterExist("rad_vet","closure_one")) {
-    const std::string co = pin->GetString("rad_vet","closure_one");
+  // closure_one (closure_builds = 1): late (default) the one build is stage 2's BDF2
+  // sweep; early the stage-1 sweep (HrTdOneReady); late_bdf diagnostic
+  {
+    const std::string co = pin->DoesParameterExist("rad_vet","closure_one")
+                           ? pin->GetString("rad_vet","closure_one") : "late";
     if (co != "early" && co != "late" && co != "late_bdf") {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
         << std::endl << "<rad_vet>/closure_one = " << co
