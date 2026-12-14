@@ -620,7 +620,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   auto iw_ = iw;
   // closure_one = late: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
   const bool lo = cln_late, lok = cln_late && vgd_tdook && vgd_tdo.is_allocated();
-  const int nm = o + 2*n;
+  const int nm = 2*n;   // (no ring top-shell slots since ROTFIX2)
   const Real lt = lok ? vgd_tdot : -1.0e300;
   auto to = vgd_tdo;
   par_for("vet_hr_tdrw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,

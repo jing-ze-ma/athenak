@@ -86,8 +86,7 @@ void RadiationVet::ClosureIterate() {
     RayMoments(cln_mc, false);
     cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
     cln_have_c = true;
-    cln_cand_be = cln_rjump;
-    cln_rjump = false;
+    cln_cand_be = false;   // (no ring jump since ROTFIX2)
   }
   ClosureFill();
   HrShapes();   // (the filled cells' too, as StageClosure)
